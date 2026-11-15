@@ -351,6 +351,8 @@ impl RunnelApp {
 
     /// The note pad `i` plays: the notes of the key from the root in the pad octave, or every semitone.
     pub fn pad_note(&self, i: usize) -> u8 {
+        // Bottom-left is the lowest note and top-right the highest (`pad_order`).
+        let i = crate::pad_order::rank(i);
         if self.p.pads_in_key {
             key_note(self.p.root, self.p.scale, self.p.octave, i as i32)
         } else {

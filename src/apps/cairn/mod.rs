@@ -882,7 +882,8 @@ impl CairnApp {
                 }
             }
         } else {
-            self.play_key(i % 8);
+            // Bottom-left is the lowest key and top-right the highest (`pad_order`).
+            self.play_key(crate::pad_order::rank(i) % 8);
         }
     }
 
@@ -896,7 +897,7 @@ impl CairnApp {
                 let on = step < self.p.steps() && self.p.clip(scene, t).cells[step].lanes() >> self.cur_lane & 1 == 1;
                 out[i] = if self.running() && head >= 0 && head as usize == step { PadColor::Yellow } else if on { PadColor::Green } else { PadColor::Off };
             } else {
-                out[i] = if (self.row_off[t] + i as i32).rem_euclid(scale_len(self.p.scale)) == 0 { PadColor::Blue } else { PadColor::Off };
+                out[i] = if (self.row_off[t] + (crate::pad_order::rank(i) % 8) as i32).rem_euclid(scale_len(self.p.scale)) == 0 { PadColor::Blue } else { PadColor::Off };
             }
         }
         out

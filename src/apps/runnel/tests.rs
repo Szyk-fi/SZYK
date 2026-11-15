@@ -965,3 +965,14 @@ fn the_compact_layout_fits_320_by_240_with_text_of_14_and_no_touch() {
     a.view = View::Mix;
     assert!(!a.compact_frame().cells.is_empty(), "a screen without a compact layout says so");
 }
+
+#[test]
+fn the_note_pads_rise_from_the_bottom_left_to_the_top_right() {
+    let mut a = app();
+    for in_key in [false, true] {
+        a.p.pads_in_key = in_key;
+        let ranked: Vec<u8> = (0..16).map(|k| a.pad_note(crate::pad_order::pad_of(k))).collect();
+        assert!(ranked.windows(2).all(|w| w[0] < w[1]), "in key {in_key}: {ranked:?}");
+        assert!(a.pad_note(12) < a.pad_note(3));
+    }
+}

@@ -1660,7 +1660,7 @@ fn main() {
                         } else {
                             input.knob2 += touch.delta;
                         }
-                        input.knob1_press |= touch.activate; // one tap selects and activates
+                        if app.row_tap_presses_select() { input.knob1_press |= touch.activate; } // one tap selects and activates
                     }
                 }
             }

@@ -12,7 +12,7 @@
 //! As a ROVE app:
 //! - Pads: squeeze the tube there (pad 1 at the glottis, pad 16 at the lips). Touching any pad also voices it
 //!   at Root, so it plays on its own; routed notes voice it at their pitch (one voice, newest note wins).
-//! - Settings: Root, Tension (pressed to breathy-loose), Breath, Vibrato. Knob 1: Root. Knob 2: Tension.
+//! - Settings: Root, Tension (pressed to breathy-loose), Breath, Vibrato. Opens with Tension selected.
 //!   The stick pushes Tension (X) and Breath (Y).
 //! - L1: hold the shape (the tube stays as it is when the pads are let go). Stick click: let it go.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
@@ -124,7 +124,7 @@ impl App for ThroatApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Root {} (knob 1)   Tension {} (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_TENSION)), 20, 56, DIM);
+        small(fb, &format!("Root {}   Tension {}", self.host.params.text(P_ROOT), self.host.params.text(P_TENSION)), 20, 56, DIM);
         for i in 0..16 {
             let h = (self.host.scope[i].get() * 60.0) as i32;
             fill(fb, 60 + i as i32 * 36, 190 - h, 32, (2 * h).max(2) as u32, TITLE);

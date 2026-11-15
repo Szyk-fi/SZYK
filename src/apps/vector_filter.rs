@@ -733,6 +733,10 @@ impl PlayHost for VectorFilterApp {
     }
 }
 impl App for VectorFilterApp {
+    /// What audio input `port` listens to now (`None`: no such port; `Some(None)`: nothing).
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        (port == 0).then(|| crate::audio_bus::source_opt(self.p.source.load(Ordering::Relaxed)))
+    }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         if port != 0 { return false; }
         self.p.source.store(source.unwrap_or(NO_SOURCE), Ordering::Relaxed);

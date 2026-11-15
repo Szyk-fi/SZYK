@@ -259,8 +259,8 @@ fn shape(chord: i32) -> Shape {
 
 /// The MIDI note a pad plays, before any chord is built on it.
 pub fn pad_root(p: &Params, pad: usize) -> i32 {
-    let row = 3 - (pad / 4) as i32; // 0 = bottom row
-    let col = (pad % 4) as i32;
+    let rank = crate::pad_order::rank(pad) as i32;
+    let (row, col) = (rank / 4, rank % 4); // row 0 = bottom row
     let s = if p.get(P::Layout) == 0 {
         let iv = music_scales::intervals(p.get(P::Scale) as usize);
         deg_to_semi(iv, row * 4 + col)

@@ -88,7 +88,7 @@ pub mod tour{
         ("Welcome to ROVE","A pocket instrument made of apps. The synths, effects and sequencers run real DSP, and they all share one audio engine. This tour takes under a minute. Skip it whenever you like."),
         ("Play right away","Open the Keyboard tile and the 16 pads play any instrument: scales, chords with strum, a tempo-synced arpeggiator and hold. Pick the sound in the instrument list."),
         ("Wire things together","Patch is the map of your rig. Drag a cable from one app to another to play an instrument from a sequencer, send a sound through an effect, or move any dial with a modulation source."),
-        ("Your controls","D-pad up and down choose a row, left and right change its value. The two knobs turn the dials on the play screen. R1 opens an app's full menu. F1 always takes you home."),
+        ("Your controls","D-pad up and down choose a row, left and right change its value. Up and down pick a dial on the play screen and left and right change it; you can also drag a card. R1 opens an app's full menu. F1 always takes you home."),
         ("Find and keep","Apps lists everything installed: tap FIND and spell a name to search. On an instrument's pads, hold a Moments pad to store the whole sound and tap it to bring it back. Patches save the whole rig."),
         ("Record it","Studio records and layers what you play, Mixer balances every app, Projects and Files live on the SD card. Tap TOUR in Apps any time to see this again."),
     ];

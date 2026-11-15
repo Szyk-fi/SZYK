@@ -710,9 +710,15 @@ pub trait App {
     fn reset_setting(&mut self, _label: &str) -> bool { false }
     /// Double-tap on menu row `row` (an index into `slint_rows`): same, for a row of the full menu.
     fn reset_row(&mut self, _row: usize) -> bool { false }
-    /// A tap on the dial of the setting called `label` on an app's own panel: the app's knobs go to that
-    /// setting, if the app moves its knobs between settings (the glass panels of `szyk_kit` do). False = not taken.
+    /// A tap on the dial of the setting called `label` on an app's own panel: the app picks that setting (the D-pad
+    /// then changes and resets it), if it has such a pick (the glass panels of `szyk_kit` do). False = not taken.
     fn focus_setting(&mut self, _label: &str) -> bool { false }
+    /// What audio input `port` of an effect listens to now: `None` = this app has no such input (or does not say), `Some(None)` =
+    /// the input hears nothing, `Some(Some(i))` = bus source `i`. The shell uses it to tell the player an effect has no input.
+    fn audio_input_source(&self, _port: usize) -> Option<Option<usize>> { None }
+    /// Whether a tap on a menu row also presses SELECT (most apps: a tap opens or runs the row). False where SELECT means
+    /// something else on a row (the glass panels' apps: it resets the setting), so a tap only selects.
+    fn row_tap_presses_select(&self) -> bool { true }
 
     /// Explicit capability: controller banks may edit these without ticking
     /// the app's transport a second time. Other apps use
@@ -1783,8 +1789,8 @@ pub mod hints {
     pub const LIST: &str = "\u{2191}\u{2193} ROW \u{B7} L1 PAGE \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT OPEN";
     /// A play app's full menu: same as a list, plus the way back.
     pub const MENU_OF_PLAY_APP: &str = "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT OPEN \u{B7} R1 PLAY VIEW";
-    const CONTROLS: &str = "PAD PICKS A DIAL \u{B7} WIGGLE STICK OR HAND TO BIND \u{B7} \u{25C0}\u{25B6} TURN \u{B7} R1 MENU";
-    const PLAYING: &str = "L1 + STICK SETS DIAL \u{B7} \u{25C0}\u{25B6} TURN \u{B7} R1 MENU";
+    const CONTROLS: &str = "PAD PICKS A DIAL \u{B7} WIGGLE STICK OR HAND TO BIND \u{B7} \u{25C0}\u{25B6} CHANGE \u{B7} R1 MENU";
+    const PLAYING: &str = "L1 + STICK SETS DIAL \u{B7} \u{25C0}\u{25B6} CHANGE \u{B7} R1 MENU";
 
     /// The play view's line, by pad layer label.
     pub fn play(layer: &str) -> &'static str {

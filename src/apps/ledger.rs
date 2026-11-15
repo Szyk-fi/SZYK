@@ -594,7 +594,7 @@ impl LedgerApp {
     /// A pad pressed in the editor: write that note here, step down.
     fn enter_note(&mut self, pad: usize) {
         // chromatic, bottom-left = C of the edit octave
-        let pos = (3 - pad / 4) * 4 + pad % 4;
+        let pos = crate::pad_order::rank(pad);
         let note = (self.edit_octave * 12 + 12 + pos).min(127) as u8;
         let mut c = self.cell_at_cursor();
         c.note = note + 1;

@@ -12,7 +12,7 @@
 //! - `Gesture: End` pulses each time the playback reaches an end.
 //! - With nothing recorded, and while recording, the output is the source itself.
 //!
-//! R1 opens the menu. Knob 1: Speed. Knob 2: Smooth. The recording is not kept when the app is closed.
+//! R1 opens the menu. Opens with Smooth selected. The recording is not kept when the app is closed.
 //! Audio thread: atomics and its own preallocated buffer only.
 
 use super::szyk_kit::{draw_menu, fill, polyline, readout, scene, small, szyk_host_methods, title, trace_push, trace_read, Deck, ParamDef};
@@ -156,7 +156,7 @@ impl App for GestureApp {
             [0.0; 16],
             marks,
             "GESTURE: OUT",
-            "START record / play   KNOB 1 press: next pair   R1 menu",
+            "START record / play   R1 menu",
         )))
     }
 
@@ -186,7 +186,7 @@ impl App for GestureApp {
         title(fb, NAME, TITLE);
         let scope = &self.host.scope;
         let state = (scope[S_STATE].get() as usize).min(3);
-        small(fb, &format!("{}   {:.1} s   Source {}   Speed {} (knob 1)", ["thru", "RECORDING", "playing", "finished"][state], scope[S_SECONDS].get(), self.host.params.text(P_SOURCE), self.host.params.text(P_SPEED)), 20, 56, DIM);
+        small(fb, &format!("{}   {:.1} s   Source {}   Speed {}", ["thru", "RECORDING", "playing", "finished"][state], scope[S_SECONDS].get(), self.host.params.text(P_SOURCE), self.host.params.text(P_SPEED)), 20, 56, DIM);
         let v = scope[S_OUT].get().clamp(-1.0, 1.0);
         fill(fb, 320, 200 - (v * 100.0).max(0.0) as i32, 12, (v.abs() * 100.0).max(2.0) as u32, TITLE);
         small(fb, "START: record, START again: play it back from Gesture: Out   R1: menu", 20, 344, DIM);

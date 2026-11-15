@@ -5,6 +5,8 @@ category = "effect"
 description = "An equalizer: low shelf, two parametric sections and a high shelf. Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
 icon = "mi_icons/shelves.svg"
 audio_outputs = ["Shelves", "Shelves: Out", "Shelves: P1 LP", "Shelves: P1 BP", "Shelves: P1 HP", "Shelves: P2 LP", "Shelves: P2 BP", "Shelves: P2 HP"]
+audio_in = true
+audio_in_ports = ["In"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Shelves Level",

@@ -14,7 +14,7 @@
 //! As a ROVE app:
 //! - A pad both plays a note (minor pentatonic up from Root) and pins the surface under it, so playing is
 //!   what reshapes the timbre. Routed notes play it without pinning anything.
-//! - Settings: Root, Stiffness, Damping. Knob 1: Root. Knob 2: Stiffness. Stick X pushes Stiffness, Y Damping.
+//! - Settings: Root, Stiffness, Damping. Opens with Stiffness selected. Stick X pushes Stiffness, Y Damping.
 //! - L1: freeze the surface. Stick click: flatten it.
 //! - R1 opens the menu (every setting as a row); the panel's dials are the same settings.
 //! - It takes routed notes (`notes_in`), has a mixer channel, publishes its sound on the audio bus before
@@ -90,7 +90,7 @@ impl App for MembraneApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Root {} (knob 1)   Stiffness {} (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_STIFF)), 20, 56, DIM);
+        small(fb, &format!("Root {}   Stiffness {}", self.host.params.text(P_ROOT), self.host.params.text(P_STIFF)), 20, 56, DIM);
         // The surface, seen from above: brighter = pushed up, magenta = pulled below rest.
         let (x0, y0, cell) = (200, 70, 30);
         for i in 0..64 {
@@ -124,7 +124,7 @@ impl AudioProcessor for MembraneProcessor {
         for i in 0..16 {
             match (c.pads[i] > 0.02, self.held[i]) {
                 (true, None) => {
-                    let note = root + PAD_SCALE[i];
+                    let note = root + PAD_SCALE[crate::pad_order::rank(i)];
                     self.engine.note_on(note, c.pads[i]);
                     self.held[i] = Some(note);
                 }
@@ -240,11 +240,11 @@ mod tests {
 
         app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
         assert!(matches!(app.slint_extra(), SlintExtra::None), "R1: the shell's list of rows takes the screen");
-        app.tick(&Input { navigation_steps: 2, knob2: -3, ..Default::default() });
-        assert_eq!((app.slint_selected(), app.slint_rows()[2].1.as_str()), (2, "44%"), "the D-pad picks a row and knob 2 turns it");
+        app.tick(&Input { navigation_steps: 1, nav_x: -3, knob2: -3, ..Default::default() });
+        assert_eq!((app.slint_selected(), app.slint_rows()[2].1.as_str()), (2, "44%"), "the D-pad picks a row and changes it");
         let saved = app.instance_params();
-        app.tick(&Input { knob2_press: true, ..Default::default() });
-        assert_eq!(app.slint_rows()[2].1, "50%");
+        app.tick(&Input { knob1_press: true, ..Default::default() });
+        assert_eq!(app.slint_rows()[2].1, "50%", "SELECT puts the row back");
         app.restore_params(&saved);
         assert_eq!(app.slint_rows()[2].1, "44%", "saved parameters come back exactly");
         app.tick(&Input { shoulder_press: [false, true], ..Default::default() });

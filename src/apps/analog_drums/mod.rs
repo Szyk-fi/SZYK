@@ -690,7 +690,7 @@ impl DrumApp {
     // ---- input --------------------------------------------------------------
 
     fn pad_voice(i: usize) -> usize {
-        (3 - i / 4) * 4 + i % 4
+        crate::pad_order::rank(i)
     }
 
     fn pad_press(&mut self, i: usize, input: &Input) {

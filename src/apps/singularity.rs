@@ -450,6 +450,10 @@ impl PlayHost for SingularityApp {
 
 impl App for SingularityApp {
     /// Port 0: listen to this one source alone.
+    /// What audio input `port` listens to now (`None`: no such port; `Some(None)`: nothing).
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        (port == 0).then(|| self.params.input_levels.iter().position(|l| l.get() > 0.0))
+    }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         if port != 0 { return false; }
         for (i, l) in self.params.input_levels.iter().enumerate() {

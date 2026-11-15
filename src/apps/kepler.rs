@@ -10,7 +10,7 @@
 //! - Pads: suns. Routed notes: each note launches a planet at its pitch; it sings while the note is held and
 //!   then fades over Life.
 //! - L1: launch a planet at Root (so it plays without a keyboard). Stick click: clear the sky.
-//! - Settings: Root, Gravity, Doppler, Life. Knob 1: Root. Knob 2: Gravity. The stick pushes Gravity (X) and
+//! - Settings: Root, Gravity, Doppler, Life. Opens with Gravity selected. The stick pushes Gravity (X) and
 //!   Doppler (Y).
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 
@@ -140,7 +140,7 @@ impl App for KeplerApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Root {} (knob 1)   Gravity {} (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_GRAVITY)), 20, 56, DIM);
+        small(fb, &format!("Root {}   Gravity {}", self.host.params.text(P_ROOT), self.host.params.text(P_GRAVITY)), 20, 56, DIM);
         fill(fb, 318, 194, 4, 4, DIM);
         for p in 0..PLANETS {
             if self.host.scope[p * 3 + 2].get() > 0.002 {

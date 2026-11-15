@@ -303,6 +303,7 @@ pub fn all_facts() -> Vec<Facts> {
 /// A port the Eurorack rule asks for that an app deliberately does not have, and why. Anything
 /// else the rule asks for and the app lacks fails `the_eurorack_rule_holds_for_every_app`.
 pub const EXEMPT: &[(&str, &str, &str)] = &[
+    ("Streams", "Mix", "a dynamics gate: its two channel functions are the whole processing, there is no wet / dry blend to control."),
     ("Keyboard", "V/Oct", "the player surface: it is what plays. The Pads node taps its notes and carries V/Oct, Gate and Trig outputs for them."),
     ("Keyboard", "Trig", "the player surface: it is what plays (see V/Oct)."),
     ("Keyboard", "Level", "the player surface: the Mixer strip is its level."),

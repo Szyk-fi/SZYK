@@ -16,7 +16,7 @@
 //! - START lets the world run; stopped, it is silent and nothing ages.
 //! - Pads: food. A held pad feeds the creatures near that place, so you choose who thrives: you are the selection.
 //! - Settings: Root, Climate (how much energy the world gets), Mutation, Year (how long a year lasts), Space.
-//!   Knob 1: Root. Knob 2: Climate. The stick pushes Climate (X) and Mutation (Y).
+//!   Opens with Climate selected. The stick pushes Climate (X) and Mutation (Y).
 //! - L1: hold the world (no births, deaths or ageing; the choir as it is keeps singing). Stick click: a frost
 //!   (the weaker half dies).
 //! - Routed notes and the Trig jack: each note drops a new creature in whose melody starts on that note, and it
@@ -272,7 +272,7 @@ impl App for BiomeApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("{} alive   Root {} (knob 1)   Climate {} (knob 2)", self.alive(), self.host.params.text(P_ROOT), self.host.params.text(P_CLIMATE)), 20, 56, DIM);
+        small(fb, &format!("{} alive   Root {}   Climate {}", self.alive(), self.host.params.text(P_ROOT), self.host.params.text(P_CLIMATE)), 20, 56, DIM);
         for c in 0..CREATURES {
             if self.host.scope[c * FIELDS + 8].get() > 0.5 {
                 let s = 4 + (self.host.scope[c * FIELDS + 2].get() * 6.0) as u32;

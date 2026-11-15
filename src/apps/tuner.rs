@@ -537,8 +537,8 @@ impl App for TunerApp {
         if input.shoulder_press[1] {
             self.menu = !self.menu;
         }
-        let pad = (0..16).filter(|i| input.grid[*i]).min_by_key(|i| (3 - i / 4) * 4 + i % 4);
-        self.found.pad.store(pad.map_or(-1, |i| 60 + ((3 - i / 4) * 4 + i % 4) as i32), Ordering::Relaxed);
+        let pad = (0..16).filter(|i| input.grid[*i]).min_by_key(|i| crate::pad_order::rank(*i));
+        self.found.pad.store(pad.map_or(-1, |i| 60 + crate::pad_order::rank(i) as i32), Ordering::Relaxed);
         if self.menu {
             if input.navigation_steps != 0 {
                 self.row = (self.row as i32 + input.navigation_steps.signum()).clamp(0, NP as i32) as usize;

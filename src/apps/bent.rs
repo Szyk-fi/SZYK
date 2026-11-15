@@ -21,7 +21,7 @@
 //! - The pads are the solder points, so the voice is played by a built-in 16-step line (start/stop with the
 //!   transport button). Bend it as it runs. A routed note transposes the running line (in place of Root); with
 //!   the line stopped, routed notes play the voice themselves.
-//! - Settings: Tempo, Root, Cutoff, Resonance, Env mod, Decay. Knob 1: Root. Knob 2: Tempo. Stick X pushes
+//! - Settings: Tempo, Root, Cutoff, Resonance, Env mod, Decay. Opens with Tempo selected. Stick X pushes
 //!   Cutoff, Y Resonance. L1: latch the bends held. Stick click: clear the latched ones.
 //! - The filter is a four-pole ladder with a saturating input and feedback, in the Moog/transistor-ladder
 //!   family. It is NOT a component model of any specific instrument's filter (a TB-303's is a diode ladder
@@ -154,7 +154,7 @@ impl App for BentApp {
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
         let state = if self.running.load(Ordering::Relaxed) { "RUNNING" } else { "STOPPED" };
-        small(fb, &format!("{state}   root {} (knob 1)   {} (knob 2)   latched {:.0}/8", self.host.params.text(P_ROOT), self.host.params.text(P_TEMPO), self.host.scope[S_LATCHED].get()), 20, 56, DIM);
+        small(fb, &format!("{state}   root {}   {}   latched {:.0}/8", self.host.params.text(P_ROOT), self.host.params.text(P_TEMPO), self.host.scope[S_LATCHED].get()), 20, 56, DIM);
         let pads = self.host.surface.controls().pads;
         // Wires first so the nodes sit on top of them: pressed pads chain in pad order,
         // exactly the pairing the engine uses.
@@ -443,7 +443,7 @@ mod tests {
         assert!(x.paths[1].starts_with("M 157.0 38.0"), "the latched wire starts on SQR's solder dot: {}", x.paths[1]);
         assert!((0.0..16.0).contains(&x.values[16]), "running, a step is marked: {}", x.values[16]);
         assert_eq!(x.values.len(), 49);
-        assert_eq!(x.dials.iter().map(|d| d.setting.as_str()).collect::<Vec<_>>(), ["Root", "Tempo", "Cutoff", "Resonance"]);
+        assert_eq!(x.dials.iter().map(|d| d.setting.as_str()).collect::<Vec<_>>(), ["Tempo", "Root", "Cutoff", "Resonance"]);
     }
 
     #[test]

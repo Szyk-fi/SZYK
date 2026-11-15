@@ -414,7 +414,7 @@ impl App for BebotApp {
         let mut candidates = [None; 144];
         for i in 0..16 {
             if input.grid[i] {
-                let degree = ((3 - i / 4) * 4 + i % 4) as i32;
+                let degree = crate::pad_order::rank(i) as i32;
                 candidates[i] = Some((
                     dsp::degree_note(self.state.patch, degree),
                     0.8,

@@ -18,7 +18,7 @@
 //! - Play while it is answering and it stops to listen.
 //! - A click of the stick: it says its last answer again. L1 + a click: the next audio source.
 //! - Settings: Root, Answer, Wait, Octave (where its voice sits against yours), Tone, Space.
-//!   Knob 1: Answer. Knob 2: Wait. The stick pushes Tone (X) and Space (Y).
+//!   Opens with Wait selected. The stick pushes Tone (X) and Space (Y).
 //! - V/Oct moves everything it plays. R1 opens the menu.
 //!
 //! What it does not do: it follows one note at a time (a chord confuses it), between about 50 Hz and 1.5 kHz,
@@ -201,7 +201,7 @@ impl App for DuetApp {
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
         let state = (self.host.scope[S_STATE].get() as usize).min(2);
-        small(fb, &format!("{}   hears: {}   Answer {} (knob 1)   Wait {} (knob 2)", ["waiting", "listening", "answering"][state], self.bus.source_name(self.source.load(Ordering::Relaxed)), self.host.params.text(P_ANSWER), self.host.params.text(P_WAIT)), 20, 56, DIM);
+        small(fb, &format!("{}   hears: {}   Answer {}   Wait {}", ["waiting", "listening", "answering"][state], self.bus.source_name(self.source.load(Ordering::Relaxed)), self.host.params.text(P_ANSWER), self.host.params.text(P_WAIT)), 20, 56, DIM);
         let level = (self.host.scope[S_IN].get().min(1.0) * 400.0) as u32;
         fill(fb, 20, 120, level.max(2), 12, TITLE);
         small(fb, "Play or sing a phrase, then wait: Duet answers.", 20, 328, DIM);
@@ -232,7 +232,7 @@ impl AudioProcessor for DuetProcessor {
         for i in 0..16 {
             match (c.pads[i] > 0.02, self.held[i]) {
                 (true, None) => {
-                    let note = (root + 12 + PAD_SCALE[i]).min(127);
+                    let note = (root + 12 + PAD_SCALE[crate::pad_order::rank(i)]).min(127);
                     self.engine.note_on(note, c.pads[i]);
                     self.held[i] = Some(note);
                 }

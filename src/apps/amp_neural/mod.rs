@@ -1152,6 +1152,10 @@ impl App for AmpApp {
     fn needs_background_audio(&self) -> bool {
         true
     }
+    /// What audio input `port` listens to now (`None`: no such port; `Some(None)`: nothing).
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        (port == 0).then(|| if let InputSel::Bus(s) = self.input_sel { Some(s) } else { None })
+    }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         if port != 0 {
             return false;

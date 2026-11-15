@@ -669,6 +669,11 @@ impl PlayHost for NaturalGateApp {
 
 impl App for NaturalGateApp {
     /// Port 0 / 1: channel 1 / 2's input (and its hit source).
+    /// What audio input `port` listens to now (`None`: no such port; `Some(None)`: nothing).
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        let ch = self.params.channels.get(port)?;
+        Some(ch.in_source.load(Ordering::Relaxed).checked_sub(1))
+    }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         let Some(ch) = self.params.channels.get(port) else { return false; };
         let v = source.map_or(0, |i| i + 1);

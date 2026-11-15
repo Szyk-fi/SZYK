@@ -12,7 +12,7 @@
 //! - Repeat: ONCE or LOOP (it starts again when it ends: a strangely shaped LFO).
 //! - `Contour: End` pulses when the shape ends.
 //!
-//! A new trigger always starts the shape again from its beginning. R1 opens the menu. Knob 1: Shape. Knob 2: Time.
+//! A new trigger always starts the shape again from its beginning. R1 opens the menu. Opens with Time selected.
 //! Audio thread: atomics and locals only.
 
 use super::szyk_kit::{draw_menu, fill, polyline, readout, scene, small, szyk_host_methods, title, trace_push, trace_read, Deck, ParamDef};
@@ -127,7 +127,7 @@ impl App for ContourApp {
             std::array::from_fn(|i| if self.pads[i] { 1.0 } else { 0.0 }),
             marks,
             "CONTOUR: OUT",
-            "ANY PAD fires it   KNOB 1 press: next pair   R1 menu",
+            "ANY PAD fires it   R1 menu",
         )))
     }
 
@@ -152,7 +152,7 @@ impl App for ContourApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Shape {} (knob 1)   Time {} (knob 2)   Warp {}", self.host.params.text(P_SHAPE), self.host.params.text(P_TIME), self.host.params.text(P_WARP)), 20, 56, DIM);
+        small(fb, &format!("Shape {}   Time {}   Warp {}", self.host.params.text(P_SHAPE), self.host.params.text(P_TIME), self.host.params.text(P_WARP)), 20, 56, DIM);
         let (shape, warp, level) = (self.host.scope[S_SHAPE].get() as usize, self.host.scope[S_WARP].get(), self.host.params.norm(P_LEVEL));
         for x in 0..400 {
             let v = engine::shape(shape, engine::warp(x as f32 / 399.0, warp)) * level;

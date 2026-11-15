@@ -70,7 +70,7 @@ impl Params {
     /// Pad `i` (grid order, row 0 on top) as a MIDI note: the bottom-left pad
     /// is the root, degrees rise to the right and then up the rows.
     fn pad_note(&self, i: usize) -> usize {
-        let pos = (3 - i / 4) * 4 + i % 4;
+        let pos = crate::pad_order::rank(i);
         let n = BASE_NOTE + 12 * self.octave.load(Ordering::Relaxed) + self.root.load(Ordering::Relaxed) + degree(self.scale.load(Ordering::Relaxed), pos);
         n.clamp(0, 127) as usize
     }

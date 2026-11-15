@@ -910,6 +910,10 @@ impl App for PedalboardApp {
     fn needs_background_audio(&self) -> bool {
         !self.sh.demo.load(Ordering::Relaxed) && self.sh.source.load(Ordering::Relaxed) != NO_SOURCE
     }
+    /// What audio input `port` listens to now (`None`: no such port; `Some(None)`: nothing).
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        (port == 0).then(|| crate::audio_bus::source_opt(self.sh.source.load(Ordering::Relaxed)))
+    }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         if port != 0 {
             return false;

@@ -16,7 +16,7 @@
 //! - Called Murmur because a Swarm app already exists.
 //! - The drone sounds while a pad is held (which pads chooses the spectral bands) or while a routed note is
 //!   (every band, on the lowest note held, in place of Root).
-//! - Settings: Root, Partials, Stretch, Cloud. Knob 1: Root. Knob 2: Partials. Stick X pushes Stretch, Y Cloud.
+//! - Settings: Root, Partials, Stretch, Cloud. Opens with Partials selected. Stick X pushes Stretch, Y Cloud.
 //! - L1: narrow the cloud. Stick click: freeze / release the drift.
 //! - The simulator's output is stereo, so the one-jack-per-partial routing is not audible here; it engages
 //!   when `channels` is above 2.
@@ -101,7 +101,7 @@ impl App for MurmurApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Root {} (knob 1)   {} partials (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_PARTIALS)), 20, 56, DIM);
+        small(fb, &format!("Root {}   {} partials", self.host.params.text(P_ROOT), self.host.params.text(P_PARTIALS)), 20, 56, DIM);
         // Sixteen bands, low partials on the left: the same split the pads select.
         let pads = self.host.surface.controls().pads;
         for b in 0..16 {

@@ -20,7 +20,7 @@ pub(crate) fn reset_play_dial(app: &mut dyn app::App, dial: i32) -> bool {
     app.reset_setting(&label)
 }
 
-/// A single tap on dial `dial` of an app's own panel: the app's knobs go to the setting it names.
+/// A single tap on dial `dial` of an app's own panel: the app picks the setting it names.
 pub(crate) fn focus_play_dial(app: &mut dyn app::App, dial: i32) -> bool {
     let Some(label) = play_dial_label(app, dial) else { return false; };
     app.focus_setting(&label)

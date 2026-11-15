@@ -13,7 +13,7 @@
 //! - Pads: keys (minor pentatonic from Root), one voice, newest wins. Pressing harder adds chaos.
 //!   Routed notes play it too.
 //! - Settings: Root, Chaos, Warp (the inductor: it moves where the regimes fall and how the loop is shaped),
-//!   Tap (which voltage is heard: the smooth one to the jagged one). Knob 1: Root. Knob 2: Chaos.
+//!   Tap (which voltage is heard: the smooth one to the jagged one). Opens with Chaos selected.
 //!   The stick pushes Chaos (X) and Warp (Y).
 //! - L1: hold the note. Stick click: kick the circuit over to its mirror state.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
@@ -121,7 +121,7 @@ impl App for StrangeApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Root {} (knob 1)   Chaos {} (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_CHAOS)), 20, 56, DIM);
+        small(fb, &format!("Root {}   Chaos {}", self.host.params.text(P_ROOT), self.host.params.text(P_CHAOS)), 20, 56, DIM);
         for i in 0..TRACE {
             let (x, y) = (self.host.scope[i * 2].get(), self.host.scope[i * 2 + 1].get());
             fill(fb, 320 + (x * 90.0) as i32, 196 - (y * 220.0) as i32, 2, 2, TITLE);
@@ -156,7 +156,7 @@ impl AudioProcessor for StrangeProcessor {
         let mut press = 0.0f32;
         for i in 0..16 {
             if c.pads[i] > 0.02 {
-                down[(root + PAD_SCALE[i]).min(127) as usize] = true;
+                down[(root + PAD_SCALE[crate::pad_order::rank(i)]).min(127) as usize] = true;
                 press = press.max(c.pads[i]);
             }
         }

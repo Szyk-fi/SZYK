@@ -486,7 +486,7 @@ impl Arp {
 
     fn pad_note(&self, pad: usize) -> u8 {
         let c = self.s.cfg();
-        let d = (3 - pad / 4) * 4 + pad % 4;
+        let d = crate::pad_order::rank(pad);
         let scale = if c.scale > 0 { c.scale as usize - 1 } else { 0 };
         (48 + c.root as i32 + crate::app::music_scales::degree(scale, d)).clamp(0, 127) as u8
     }

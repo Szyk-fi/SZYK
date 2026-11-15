@@ -14,7 +14,7 @@
 //! - With L1 held, a pad instead raises a hill at that pad's place on the land, higher the longer and harder
 //!   it is held.
 //! - Settings: Root, Loop (the ellipse's size), Drift (how fast the land moves; 0 stops it), East, North
-//!   (where the loop is). Knob 1: Root. Knob 2: Loop. The stick flies the loop east-west and north-south.
+//!   (where the loop is). Opens with Loop selected. The stick flies the loop east-west and north-south.
 //! - Stick click: the hills are levelled.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 
@@ -153,7 +153,7 @@ impl App for TerrainApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Root {} (knob 1)   Loop {} (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_LOOP)), 20, 56, DIM);
+        small(fb, &format!("Root {}   Loop {}", self.host.params.text(P_ROOT), self.host.params.text(P_LOOP)), 20, 56, DIM);
         for i in 0..V * V {
             let h = self.host.scope[i].get().clamp(-1.0, 1.0);
             fill(fb, 200 + (i % V) as i32 * 15, 76 + (i / V) as i32 * 15, 14, 14, shade(DIM, TITLE, 0.5 + 0.5 * h));
@@ -186,7 +186,7 @@ impl AudioProcessor for TerrainProcessor {
             let down = c.pads[i] > 0.02 && !c.l1;
             match (down, self.held[i]) {
                 (true, None) => {
-                    let note = root + PAD_SCALE[i];
+                    let note = root + PAD_SCALE[crate::pad_order::rank(i)];
                     self.engine.note_on(note, c.pads[i]);
                     self.held[i] = Some(note);
                 }

@@ -13,9 +13,9 @@ things in the same places:
 | **Knob 1 press** | Next hero pair |
 | **Knob 2 press** | Reset the pair (or the grabbed control on Controls) |
 | **D-pad up/down** | Step the app's "browse" control (engine, preset, octave, algorithm...) |
-| **D-pad left/right** | Nudge knob 2's control |
+| **D-pad left/right** | Change the grabbed control |
 | **Stick / hands / mod wheel / aftertouch** | Push routed controls away from their knob setting; letting go returns exactly to it. Stick click keeps the pushed sound |
-| **Pads, Controls layer** | 16 controls, one per pad (bottom-left = most important); tap to grab for knob 2 |
+| **Pads, Controls layer** | 16 controls, one per pad (bottom-left = most important); tap to grab it, then D-pad left / right change it |
 | **Pads, Moments layer** | Tap = recall a whole sound, hold 0.6 s = store. Saved to `saves/<app>/moments.json` |
 | **Pads, Throws layer** | Hold = push a control to a set value; release = spring back |
 

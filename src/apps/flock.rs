@@ -13,7 +13,7 @@
 //!   and lets it sing: the flock is heard while a pad or a routed note is held and fades when let go.
 //! - Routed notes: the lowest held note is the bottom of the scale instead of Root.
 //! - Settings: Root, Birds, Cohesion (how strongly they flock rather than wander), Grain (length), Lift (where
-//!   in the square, low to high, the flock likes to be). Knob 1: Root. Knob 2: Cohesion.
+//!   in the square, low to high, the flock likes to be). Opens with Cohesion selected.
 //!   The stick pushes Cohesion (X) and Lift (Y).
 //! - L1: freeze (the birds hang where they are and keep singing). Stick click: scatter them.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
@@ -142,7 +142,7 @@ impl App for FlockApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Root {} (knob 1)   Cohesion {} (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_COHESION)), 20, 56, DIM);
+        small(fb, &format!("Root {}   Cohesion {}", self.host.params.text(P_ROOT), self.host.params.text(P_COHESION)), 20, 56, DIM);
         let count = (self.host.scope[S_COUNT].get() as usize).min(BIRDS);
         for b in 0..count {
             let (x, y) = (self.host.scope[b * 4].get(), self.host.scope[b * 4 + 1].get());

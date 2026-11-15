@@ -242,7 +242,7 @@ impl ThereminApp {
 
     /// The pitch (MIDI note) of pad `pad` on the current scale: the lowest pad is the Low note's first scale note.
     fn pad_note(&self, pad: usize) -> i32 {
-        let rank = (3 - pad / 4) * 4 + pad % 4;
+        let rank = crate::pad_order::rank(pad);
         let (low, scale, root) = (self.p.get(P_LOW), self.p.get(P_SCALE), self.p.get(P_ROOT));
         if scale <= 0 {
             return low + rank as i32;
@@ -496,7 +496,7 @@ impl App for ThereminApp {
         p.stick[0].set(input.stick[0]);
         p.stick[1].set(input.stick[1].max(input.mod_wheel));
         p.bend.set(input.pitch_bend);
-        let pad = (0..16).filter(|i| self.armed && input.grid[*i]).min_by_key(|i| (3 - i / 4) * 4 + i % 4);
+        let pad = (0..16).filter(|i| self.armed && input.grid[*i]).min_by_key(|i| crate::pad_order::rank(*i));
         p.pad.store(pad.map_or(-1, |i| self.pad_note(i)), Ordering::Relaxed);
         if self.menu {
             let rows = self.rows();

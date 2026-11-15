@@ -1470,6 +1470,8 @@ impl CollectionApp {
             let x = self.p.values[j].get();
             if step >= 1. { x.round() } else { x }
         };
+        // Bottom-left is the lowest pad and top-right the highest (`pad_order`), whatever the pitch rule.
+        let pad = crate::pad_order::rank(pad);
         let (degree, octave) = match self.kind {
             Kind::Constellation => (
                 (pad % 4) * 2 + v(2) as usize + if pad % 4 == 3 { (v(4) * 2.).round() as usize } else { 0 },
@@ -3498,12 +3500,14 @@ impl Processor {
                 self.env[i] = (self.env[i] + 0.004).min(1.);
             }
             let scale=perf[4] as usize;
+            // The pitch follows the pad's rank: bottom-left lowest, top-right highest (`pad_order`).
+            let rank = crate::pad_order::rank(i);
             let degree = if self.kind == Kind::Constellation {
-                (i%4)*2 + v[2] as usize + if i%4==3 {(v[4]*2.).round() as usize} else {0}
+                (rank%4)*2 + v[2] as usize + if rank%4==3 {(v[4]*2.).round() as usize} else {0}
             } else if self.kind == Kind::Dream {
-                i % ((v[3]*12.) as usize+1) + (state as f32*v[4]*3.).round() as usize
-            } else {i};
-            let octave = if self.kind==Kind::Constellation {(i/4) as f32*v[1]*12.}else{0.};
+                rank % ((v[3]*12.) as usize+1) + (state as f32*v[4]*3.).round() as usize
+            } else {rank};
+            let octave = if self.kind==Kind::Constellation {(rank/4) as f32*v[1]*12.}else{0.};
             let note=root + music_scales::degree(scale,degree) as f32 + octave + perf[5]*12. + self.voct;
             self.note_values[i] = note;
             if fire && self.notes.external() {
@@ -4387,6 +4391,16 @@ mod tests {
                 let _ = pulse;
             }
             assert!(heard > 1e-8, "{name}: trig edges step the generator ({heard})");
+        }
+    }
+    #[test]
+    fn the_synth_pads_rise_from_the_bottom_left_to_the_top_right() {
+        for kind in [Kind::Constellation, Kind::Swarm, Kind::Mutant, Kind::Orbit] {
+            let (app, _, _) = fixture(kind);
+            let note = |pad: usize| app.pad_note(pad).unwrap_or_else(|| panic!("{kind:?}: pad {pad} has no note"));
+            let ranked: Vec<i32> = (0..16).map(|r| note(crate::pad_order::pad_of(r))).collect();
+            assert!(ranked.windows(2).all(|w| w[0] <= w[1]), "{kind:?}: pads rise from the bottom left: {ranked:?}");
+            assert!(note(12) < note(3), "{kind:?}: bottom left is lower than top right");
         }
     }
     fn fixture(kind: Kind) -> (CollectionApp, Box<dyn AudioProcessor>, Arc<Mutex<Vec<f32>>>) {

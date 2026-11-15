@@ -416,7 +416,7 @@ impl PomplemouseApp {
         if only_drums {
             m_boom::LANE_NOTES[k % 8]
         } else {
-            (48 + k as i32).min(127) as u8
+            (48 + crate::pad_order::rank(k) as i32).min(127) as u8
         }
     }
 

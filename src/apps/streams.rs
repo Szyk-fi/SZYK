@@ -92,6 +92,22 @@ impl Streams {
 }
 
 impl Module for Streams {
+    /// Port 0 is channel A's audio, port 1 channel B's (the excite inputs stay on the menu rows and the pads).
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        let Some(&row) = [0usize, 2].get(port) else { return false };
+        let (was, now) = (self.sources[row].load(Ordering::Relaxed), source.unwrap_or(NO_SOURCE));
+        self.sources[row].store(now, Ordering::Relaxed);
+        // A channel's gate follows what it is given unless an excite source was chosen: the audio excites itself (as the
+        // module's follower does), so a cable into Audio A is heard through the channel and not shut out by a missing gate.
+        let excite = self.sources[row + 1].load(Ordering::Relaxed);
+        if excite == NO_SOURCE && now != NO_SOURCE { self.sources[row + 1].store(now, Ordering::Relaxed); }
+        else if excite == was && was != NO_SOURCE && now == NO_SOURCE { self.sources[row + 1].store(NO_SOURCE, Ordering::Relaxed); }
+        true
+    }
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        let row = [0usize, 2].get(port)?;
+        Some(crate::audio_bus::source_opt(self.sources[*row].load(Ordering::Relaxed)))
+    }
     /// Two channels, one bar each: what each function is doing right now.
     fn model(&self, _view: &crate::apps::mi_kit::View) -> Option<crate::apps::mi_kit::Model> {
         Some(crate::apps::mi_kit::Model {

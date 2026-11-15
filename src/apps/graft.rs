@@ -18,7 +18,7 @@
 //! As a ROVE app:
 //! - One voice. Pads are keys (minor pentatonic up from Root) and routed notes play it too; the newest note
 //!   wins, and letting it go falls back to the highest note still held.
-//! - Settings: Root, Morph, Vibrato. Knob 1: Root. Knob 2: Morph. Stick X pushes Morph, stick up adds Vibrato.
+//! - Settings: Root, Morph, Vibrato. Opens with Morph selected. Stick X pushes Morph, stick up adds Vibrato.
 //!   L1: hold the loudest level reached.
 //! - The engine can also boost harmonic pairs from pad pressure and follow an audio input's level. Both need
 //!   the pads / an input free, so they are not wired (the pads are the keys, and there is no Source row).
@@ -105,7 +105,7 @@ impl App for GraftApp {
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
         let morph = self.host.scope[S_MORPH].get();
-        small(fb, &format!("Root {} (knob 1)   Morph {} (knob 2)   A {:.0}% : {:.0}% B now", self.host.params.text(P_ROOT), self.host.params.text(P_MORPH), (1.0 - morph) * 100.0, morph * 100.0), 20, 56, DIM);
+        small(fb, &format!("Root {}   Morph {}   A {:.0}% : {:.0}% B now", self.host.params.text(P_ROOT), self.host.params.text(P_MORPH), (1.0 - morph) * 100.0, morph * 100.0), 20, 56, DIM);
         let colour = shade(A_COL, B_COL, morph);
         for k in 0..engine::HARMONICS {
             // sqrt so the weak upper harmonics, which carry the character, are visible at all
@@ -142,7 +142,7 @@ impl AudioProcessor for GraftProcessor {
         let mut down: [bool; 128] = std::array::from_fn(|n| held[n] != 0);
         for i in 0..16 {
             if c.pads[i] > 0.02 {
-                down[(root + PAD_SCALE[i]) as usize & 127] = true;
+                down[(root + PAD_SCALE[crate::pad_order::rank(i)]) as usize & 127] = true;
             }
         }
         let (off, on) = mono_step(&mut self.sounding, &mut self.prev, &down);
@@ -188,7 +188,7 @@ mod tests {
         let mut app = new_app();
         let mut p = app.audio_processor().unwrap();
         let mut buffer = vec![0.0f32; 512];
-        app.tick(&Input { grid: std::array::from_fn(|i| i == 4), stick: [stick_x, 0.0], ..Default::default() });
+        app.tick(&Input { grid: std::array::from_fn(|i| i == crate::pad_order::pad_of(4)), stick: [stick_x, 0.0], ..Default::default() });
         for _ in 0..200 {
             p.process(&mut buffer, 1, 48_000.0);
         }
@@ -224,7 +224,7 @@ mod tests {
             app.host.scope[S_NOTE].get()
         };
         assert_eq!(step(&mut app, Input { midi_keys: keys(&[60]), ..Default::default() }), 60.0, "a routed note plays it");
-        let both = Input { midi_keys: keys(&[60]), grid: std::array::from_fn(|i| i == 0), ..Default::default() };
+        let both = Input { midi_keys: keys(&[60]), grid: std::array::from_fn(|i| i == crate::pad_order::pad_of(0)), ..Default::default() };
         assert_eq!(step(&mut app, both), 45.0, "a pad pressed after it takes over (pad 0 is Root, A2)");
         assert_eq!(step(&mut app, Input { midi_keys: keys(&[60]), ..Default::default() }), 60.0, "letting the pad go falls back to the note still held");
         assert_eq!(step(&mut app, Input::default()), -1.0, "nothing held: no note");

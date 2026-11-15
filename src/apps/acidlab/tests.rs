@@ -726,13 +726,13 @@ fn the_pads_play_and_record() {
     let mut r = blank();
     r.a.ui.view = View::Bass1;
     let mut inp = Input::default();
-    inp.grid[0] = true;
+    inp.grid[12] = true; // bottom left: the lowest note
     r.a.tick(&inp);
     assert_eq!(r.a.sh.pats.bass(0, 0, 0).note, 36, "stopped: a pad writes the selected step and steps on");
     assert_eq!(r.a.cursor(), 1);
     r.a.tick(&Input::default());
     let mut acc = Input::default();
-    acc.grid[7] = true;
+    acc.grid[11] = true; // second row from the bottom, rightmost: 7 above the lowest
     acc.shoulders[0] = true;
     r.a.tick(&acc);
     let st = r.a.sh.pats.bass(0, 0, 1);

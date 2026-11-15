@@ -15,7 +15,7 @@
 //! - Pads: wave makers (minor pentatonic up from Root). Routed notes are wave makers too, each at a place of
 //!   its own. With L1 held, a pad instead builds or removes a wall over that pad's part of the tank.
 //! - Settings: Root, Calm (how fast the water settles), Speed (how fast waves travel: the tank's own tuning),
-//!   Mic X, Mic Y. Knob 1: Root. Knob 2: Calm. The stick moves the microphones.
+//!   Mic X, Mic Y. Opens with Calm selected. The stick moves the microphones.
 //! - Stick click: still water and no walls.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 
@@ -142,7 +142,7 @@ impl App for TankApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Root {} (knob 1)   Calm {} (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_CALM)), 20, 56, DIM);
+        small(fb, &format!("Root {}   Calm {}", self.host.params.text(P_ROOT), self.host.params.text(P_CALM)), 20, 56, DIM);
         for i in 0..VW * VH {
             let h = (self.host.scope[i].get() * 4.0).clamp(-1.0, 1.0);
             fill(fb, 160 + (i % VW) as i32 * 16, 76 + (i / VW) as i32 * 16, 15, 15, shade(DIM, TITLE, 0.5 + 0.5 * h));
@@ -327,7 +327,7 @@ pub(crate) mod engine {
                 // Smoothed, so a press does not click and a release rings out.
                 self.drive[p] += (self.pads[p] - self.drive[p]) * 0.002;
                 if self.drive[p] > 0.001 {
-                    self.phase[p] = wrap01(self.phase[p] + mtof(self.root + PAD_SCALE[p] as f32) * turn);
+                    self.phase[p] = wrap01(self.phase[p] + mtof(self.root + PAD_SCALE[crate::pad_order::rank(p)] as f32) * turn);
                     let cell = pad_cell(p);
                     self.u[cell] += 0.2 * self.drive[p] * sin01(self.phase[p]) * self.open[cell];
                 }
@@ -475,7 +475,7 @@ mod tests {
     fn a_held_pad_is_heard_at_its_pitch_and_the_water_settles_when_let_go() {
         let mut e = Tank::new(48_000.0);
         e.set(57.0, 0.4, 0.6); // pad 0 is A3, 220 Hz
-        let (l, r) = run(&mut e, &Controls { pads: pads(&[0]), joy_x: 0.4, joy_y: -0.2, ..Default::default() }, 1.5);
+        let (l, r) = run(&mut e, &Controls { pads: pads(&[crate::pad_order::pad_of(0)]), joy_x: 0.4, joy_y: -0.2, ..Default::default() }, 1.5);
         assert!(l.iter().chain(r.iter()).all(|s| s.is_finite() && s.abs() <= 1.0));
         let steady = &l[36_000..];
         assert!(rms(steady) > 0.003, "audible: {}", rms(steady));

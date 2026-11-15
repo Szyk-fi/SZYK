@@ -312,6 +312,10 @@ impl App for LooperApp {
     fn self_running(&self) -> bool {
         matches!(self.state(), S_PLAY | S_OVERDUB | S_MULT)
     }
+    /// What audio input `port` listens to now (`None`: no such port; `Some(None)`: nothing).
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        (port == 0).then(|| crate::audio_bus::source_opt(self.sh.source.load(Ordering::Relaxed)))
+    }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         if port != 0 {
             return false;

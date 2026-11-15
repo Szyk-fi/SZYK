@@ -22,6 +22,11 @@ pub mod gamepad;
 pub mod gamepad_gilrs;
 pub mod led_output;
 pub mod pad_lights;
+pub mod pad_order;
+#[cfg(test)]
+pub mod pad_order_audit;
+#[cfg(test)]
+pub mod effects_audit;
 pub mod manifest;
 pub mod midi_map;
 pub mod mixer_bus;
@@ -47,6 +52,8 @@ pub mod row_audit;
 pub mod rt_audit;
 #[cfg(test)]
 pub mod stop_audit;
+#[cfg(test)]
+pub mod glass_controls_audit;
 #[cfg(test)]
 pub mod layout_stability_audit;
 #[cfg(test)]

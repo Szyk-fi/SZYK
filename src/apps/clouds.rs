@@ -620,6 +620,10 @@ impl PlayHost for CloudsApp {
 }
 
 impl App for CloudsApp {
+    /// What audio input `port` listens to now (`None`: no such port; `Some(None)`: nothing).
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        (port == 0).then(|| self.input_choice())
+    }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         if port != 0 { return false; }
         self.select_input(source);

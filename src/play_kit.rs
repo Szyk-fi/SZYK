@@ -978,7 +978,7 @@ impl Knob<'_> {
 /// Pads are row-major with row 0 on top; musically rank 0 is bottom-left
 /// and rank 15 top-right. Its own inverse.
 pub fn pad_rank(pad: usize) -> usize {
-    (3 - pad / 4) * 4 + pad % 4
+    crate::pad_order::rank(pad)
 }
 
 /// Physical pad of a rank (same flip).
