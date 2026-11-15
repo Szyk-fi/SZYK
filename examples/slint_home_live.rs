@@ -32,7 +32,7 @@
 //! see live_midi.rs.
 
 // The simulator's modules come from the library (`src/lib.rs`); re-exported here so `crate::app::...` paths keep working.
-pub use portamax_sim::{app, arpeggiator, audio, clock, audio_bus, audio_devices, clouds_ffi, controller, controller_map, defaults, touch_range, trigger_buttons, gamepad_gilrs, display, led_output, pad_lights, manifest, midi_map, mixer_bus, modbus, studio_link, rig, contract, patch, patch_guide, patch_map, instances, keyboard, paramlist, presets, plaits_ffi, flavour, synthesis, registry, spleen_fonts, startup_logo, theme, util, apps, note_bus, player_bus, midi_devices, io_cards};
+pub use portamax_sim::{app, arpeggiator, audio, clock, audio_bus, audio_devices, clouds_ffi, controller, controller_map, defaults, touch_range, trigger_buttons, gamepad_gilrs, display, led_output, pad_lights, manifest, midi_map, mixer_bus, modbus, studio_link, rig, contract, patch, patch_guide, patch_map, instances, keyboard, paramlist, presets, plaits_ffi, flavour, synthesis, registry, spleen_fonts, startup_logo, theme, util, apps, note_bus, player_bus, midi_devices, io_cards, snap_input};
 #[cfg(target_os = "macos")]
 pub use portamax_sim::gamepad;
 pub use portamax_sim::run_inference;

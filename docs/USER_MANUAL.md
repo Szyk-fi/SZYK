@@ -1603,6 +1603,30 @@ Create = F3, D-pad = the device D-pad.
   hardware-derived timing and byte-for-byte ROM decode checks, not just
   "doesn't panic."
 
+## 12. The SNAP, keys only (Cairn and Runnel)
+
+The SNAP is the Rove's pocket sibling: a 320x240 screen, 16 pads, no touch, no stick. Cairn and Runnel have a layout for it.
+**Simulator only: nothing here has run on a SNAP, and nothing was heard on one.** The Rove's layout is unchanged.
+
+| Key | Cairn | Runnel |
+|---|---|---|
+| pad | a step on or off (KEYS: a note in the key) | a note; with REC, written at the cursor |
+| `-` / `+` | the value of the view | the value under the cursor |
+| F1 to F4 | the four labels on the screen (IDEA, TRACK, UNDO, BUILD in LOOP) | UP, DOWN, LEFT, RIGHT in PATTERN |
+| SHIFT + pad | track, bar, scene and more (the screen shows the map) | jump to a row (16 equal parts of the pattern) |
+| SHIFT + `-` / `+` | bigger steps | previous / next track |
+| SHIFT + F1 to F4 | the second labels | BLOCK, COPY, PASTE, UNDO |
+| SHIFT + PLAY | mute the track | mute the track |
+| SHIFT + REC | ACT: the pad commands | ACT: the command map (NOTE OFF, CLEAR, INSERT, DELETE, CUT, ...) |
+| HOME tap / hold | next view / the app browser | next view / the app browser |
+| SHIFT + HOME | the view before | the view before |
+| HOME + `-` / `+` | volume | volume |
+
+PLAY, REC and the tempo are on screen all the time. Key presses (counted by tests): Cairn hear the loop 1, new idea for
+BASS 3, one snare step 2, record eight notes 10, build a song 1, change the key 4, save 3, export a WAV 3. Runnel move 40
+rows 2, next track 2, enter eight notes 10, change an effect and its value 10, copy four rows and paste 11, chain a new
+pattern 2, chain pattern 05 again 7, undo 2, save and export 4. Details: `docs/CAIRN.md`, `docs/RUNNEL.md`.
+
 ## Polish notes (2026-11-07)
 - Studio arrangement: each lane has M (mute) and S (solo). The knob bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.
 - Drums: the 909 flam has Level and Gap; the 303 panel has a TAP button; there are twelve bass presets; the bass route is saved with the patterns.

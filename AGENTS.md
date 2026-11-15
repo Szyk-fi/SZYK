@@ -3077,3 +3077,14 @@ Three commits plus this docs one. Nothing merged or pushed.
 **P3 Silent effects.** Root causes: every effect defaulted to NO_SOURCE (silent unpatched); Blades, Ripples, Shelves had no `set_audio_input`/manifest audio_in so could not be patched; Streams had no audio input and its gate never opened from audio alone. Fix: manifests + `set_audio_input` for those, Streams self-excites from audio, new `audio_input_source` trait method, a "Test Tone" bus source (220 Hz) the player can pick, and an on-screen "NO INPUT PATCHED" toast on open. The tone is opt-in: `no_app_plays_by_itself_when_opened` forbids auto-selecting it. `effects_audit` (15 effects) checks noise/sine, muted, factory presets, unpatched and STOP. Vocoder and Warps are silent with one port patched by design (Warps oscillator replaces carrier; Vocoder synth carrier waits for a note). Starlab is an instrument, not an effect.
 
 **Not done.** Knob wording remains in other manual passages (encoder text near lines 138, 176-195, 238, 283, 526, 570, 650, 1002-1044), Vocoder, Retro, controller_setup, Arc, Settings sensitivity, Push 2, norns/CRT panels, drawn pedal/amp knobs. Nothing was heard by ear or tried on hardware. Known load flakes: stop_audit keeps-playing, oc hemisphere, patch_stress, Norns.
+
+## 2026-11-15 - Cairn and Runnel on the SNAP (Claude Sonnet 5.5, branch `snap-studio`, worktree wt-snap)
+
+Nothing merged or pushed. **Simulator only: nothing ran on a SNAP and nothing was heard.**
+
+- `src/snap_input.rs`: the shared SNAP key mapper (SHIFT chords, auto-repeat, HOME tap/hold, volume), `Layout` (`ROVE`, `SNAP`; Runnel's `ROMP` is gone), `Script` (counts key presses in tests). Both apps implement `SnapApp::snap_tick`; the simulator's stand-in keys are L1 = SHIFT, R1 = HOME, top buttons = F1 to F4, first control = `-`/`+` and PLAY, second control press = REC.
+- Cairn: `snap.rs`, `snap_views.rs` (LOOP, SONG, MIX, SETUP, FILE), pads are the 16 steps or in-key notes (KEYS).
+- Runnel: `snap.rs`, `snap_views.rs` (PATTERN, SONG, SOUND, MIX, FILE). F1 to F4 are the cursor, SHIFT + pad jumps to a row, SHIFT + REC opens the ACT command map. Press counts in `docs/RUNNEL.md`, checked by tests.
+- Tests: `snap_input` unit tests, `cairn/snap_tests.rs`, `runnel/snap_tests.rs` (keys-only walks that export a WAV, 14 px and 320x240 fit, press counts, Rove unchanged). Pictures: `verify_cairn`, `verify_runnel` write `progress-shots/snap1-*.png`.
+- Not done: CPU and RAM on the Cortex-M7 are unmeasured; no hardware driver for the real keys.
+
