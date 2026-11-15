@@ -35,8 +35,19 @@ pub struct Registry {
 /// Apps whose bus reads make their source "consumed" (docs/AUDIO_PATHS.md): every `effect`, plus the two instruments that
 /// take an audio exciter / resonator input (Elements, Rings). Anything else that reads the bus (Tuner, Analyzer, Studio,
 /// CV followers) only listens.
-fn is_processor(m: &AppManifest) -> bool {
-    m.category == "effect" || matches!(m.id.as_str(), "elements" | "rings")
+/// What opening an instrument that also processes an input says when nothing is patched: `None` for an effect (the
+/// default "no input" notice), `Some("")` where the internal source is the normal case (Elements, Rings), a sentence
+/// where the pads need explaining (Starlab).
+fn hybrid_notice(m: &AppManifest) -> Option<&'static str> {
+    if m.category == "effect" { return None; }
+    Some(match m.id.as_str() {
+        "starlab" => "NO INPUT PATCHED: PADS PLAY THE STRING. PICK A SOURCE (TEST TONE) FOR THE REVERB",
+        _ => "",
+    })
+}
+
+pub(crate) fn is_processor(m: &AppManifest) -> bool {
+    m.category == "effect" || matches!(m.id.as_str(), "elements" | "rings" | "starlab")
 }
 
 impl Registry {
@@ -125,7 +136,7 @@ impl Registry {
             app
         });
         let mut app = runtime::LazyApp::new(derived.id.clone(), make, Arc::clone(&self.audio_bus)).with_modbus(Arc::clone(&self.modbus)).with_notes(Arc::clone(&self.notes), inbox).with_scope(&derived.name).with_audio_in(derived.audio_in).with_processor(is_processor(&derived));
-        if derived.audio_in && is_processor(&derived) { let buf = self.test_tone(); app = app.with_test_tone(buf); }
+        if derived.audio_in && is_processor(&derived) { let buf = self.test_tone(); app = app.with_test_tone(buf).with_hybrid(hybrid_notice(&derived)); }
         if let Some(link) = self.ctx.try_get::<crate::studio_link::StudioLink>() {
             app = app.with_studio(link);
         }
@@ -157,7 +168,7 @@ impl Registry {
                 Some(make) => {
                     let inbox = if m.notes_in { self.notes.instrument_index(&m.name).map(|i| self.notes.inbox_ref(i)) } else { None };
                     let mut app = runtime::LazyApp::new(m.id.clone(), make, Arc::clone(&self.audio_bus)).with_modbus(Arc::clone(&self.modbus)).with_notes(Arc::clone(&self.notes), inbox).with_scope(&m.name).with_audio_in(m.audio_in).with_processor(is_processor(m));
-                    if m.audio_in && is_processor(m) { let buf = self.test_tone(); app = app.with_test_tone(buf); }
+                    if m.audio_in && is_processor(m) { let buf = self.test_tone(); app = app.with_test_tone(buf).with_hybrid(hybrid_notice(m)); }
                     if m.grid_client.is_some() {
                         app = app.with_grid();
                     }

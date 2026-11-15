@@ -57,6 +57,8 @@ pub struct LazyApp {
     audio_patched: u32,
     /// An effect can pick the built-in test tone (`audio_bus::TEST_TONE`) as its source; it plays only while the effect is on screen.
     tone: Option<ToneInput>,
+    /// An instrument that also takes an audio input (Starlab): it sounds from its pads, so an empty input is a hint, not a fault.
+    hybrid: Option<&'static str>,
     /// What the settings read when the app was first built (`defaults.rs`): the target of a double tap.
     defaults: Option<crate::defaults::Defaults>,
     defaults_ticks: u8,
@@ -80,7 +82,7 @@ impl LazyApp {
         self.generic.get_or_insert_with(|| GenericAssign::new(id, !cfg!(test))).tick(app.as_mut(), input);
     }
     pub fn new(id: String, make: Rc<dyn Fn() -> Box<dyn App>>, bus: Arc<AudioBus>) -> Self {
-        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None, gate: Arc::new(crate::audio_bus::SourceGate::new()), seen_epoch: bus.sound().epoch(), sound: bus.sound(), muted: Arc::new(AtomicBool::new(false)), faded: Arc::new(AtomicBool::new(false)), latched: false, hard_stopped: false, leave_at: None, audio_in: false, is_processor: false, audio_patched: 0, tone: None, defaults: None, defaults_ticks: 0, kit: false, generic: None, bus }
+        Self { id, make, instance: None, processor: Arc::new(crate::util::primed_mutex(None)), enabled: Arc::new(AtomicBool::new(false)), screen_open: false, performance_active: false, last_input: None, modbus: None, notes: None, inbox: None, view: Default::default(), delivering: false, outputs: Vec::new(), grid_client: false, studio: None, scope: None, gate: Arc::new(crate::audio_bus::SourceGate::new()), seen_epoch: bus.sound().epoch(), sound: bus.sound(), muted: Arc::new(AtomicBool::new(false)), faded: Arc::new(AtomicBool::new(false)), latched: false, hard_stopped: false, leave_at: None, audio_in: false, is_processor: false, audio_patched: 0, tone: None, hybrid: None, defaults: None, defaults_ticks: 0, kit: false, generic: None, bus }
     }
     /// The manifest says this app is an effect (takes an audio input).
     pub fn with_audio_in(mut self, audio_in: bool) -> Self { self.audio_in = audio_in; self }
@@ -96,9 +98,15 @@ impl LazyApp {
         let Some(app) = self.instance.as_ref() else { return };
         let ports: Vec<Option<usize>> = (0..4).map_while(|p| app.audio_input_source(p)).collect();
         if !ports.is_empty() && ports.iter().all(|p| p.is_none()) {
-            self.sound.flash("NO INPUT PATCHED: PICK TEST TONE AS THE SOURCE TO HEAR IT");
+            match self.hybrid {
+                Some("") => {}
+                Some(text) => self.sound.flash(text),
+                None => self.sound.flash("NO INPUT PATCHED: PICK TEST TONE AS THE SOURCE TO HEAR IT"),
+            }
         }
     }
+    /// The app is an instrument that also processes an input: opening it with nothing patched says the pads play it.
+    pub fn with_hybrid(mut self, notice: Option<&'static str>) -> Self { self.hybrid = notice; self }
     /// Marks the app as a processor (manifest category `effect`): what it reads from the bus is heard through it.
     pub fn with_processor(mut self, on: bool) -> Self { self.is_processor = on; self }
     /// Names this app's audio output for the Patch map's live scope (the manifest name). The audio

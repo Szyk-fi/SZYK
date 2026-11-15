@@ -6,6 +6,9 @@ description = "A plucked-string voice sharing a shimmering reverb tank."
 icon = "mi_icons/starlab.svg"
 audio_outputs = ["Starlab"]
 notes_in = true
+# Hybrid: the string plays from the pads; the reverb tank also listens to one audio input.
+audio_in = true
+audio_in_ports = ["In"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Starlab Level",
