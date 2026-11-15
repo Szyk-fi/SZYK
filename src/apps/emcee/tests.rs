@@ -557,3 +557,25 @@ fn render_emcee_pictures() {
         }
     }
 }
+
+#[test]
+fn play_starts_the_clock_and_the_voice_speaks() {
+    let mut r = rig();
+    // Opened, the flow waits for the clock: silent, and it says it is not running.
+    let idle = r.run(20, true);
+    assert!(rms(&idle.audio) < 1e-6, "Emcee speaks by itself when opened");
+    assert_eq!(r.a.running(), Some(false));
+    // PLAY starts the project clock the flow follows.
+    r.a.toggle_running();
+    r.clock.end_block(FR, SR);
+    let play = r.run(loop_blocks(2, 120.0), true);
+    assert!(rms(&play.audio) > 0.003, "PLAY starts the clock and the voice speaks (rms {})", rms(&play.audio));
+    assert!(play.audio.iter().all(|s| s.is_finite()));
+    assert_eq!(r.a.running(), Some(true));
+    // STOP: the clock stops, the tail dies away and nothing new is spoken.
+    r.a.toggle_running();
+    r.clock.end_block(FR, SR);
+    let quiet = r.run(60, true);
+    assert!(rms(&quiet.audio[quiet.audio.len() - FR * 2 * 10..]) < 1e-3, "the tail dies away after STOP");
+    assert_eq!(r.a.running(), Some(false));
+}

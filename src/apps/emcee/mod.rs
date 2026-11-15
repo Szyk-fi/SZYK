@@ -286,6 +286,14 @@ impl App for EmceeApp {
     fn wants_fullscreen(&self) -> bool {
         true
     }
+    /// PLAY starts the project clock the flow follows (it is silent while the clock is stopped, unless SYNC is AUTO);
+    /// STOP stops it again.
+    fn running(&self) -> Option<bool> {
+        Some(self.sh.state.load(Ordering::Relaxed) != 0)
+    }
+    fn toggle_running(&mut self) {
+        self.clock.toggle();
+    }
     fn needs_background_audio(&self) -> bool {
         self.sh.pick(P_NOTES) > 0 && self.route.route() != crate::note_bus::INTERNAL
     }

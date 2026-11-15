@@ -155,6 +155,74 @@ fn patch_ports(app: &mut dyn App, src: usize) -> usize {
     (0..4).filter(|p| app.set_audio_input(*p, Some(src))).count()
 }
 
+#[test]
+fn every_app_is_classified_and_every_instrument_sounds_after_its_first_action() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let ms = rig_ms();
+    for (id, _, why) in SILENT_BY_DESIGN {
+        assert!(!why.is_empty());
+        assert!(ms.iter().any(|m| m.id == *id), "SILENT_BY_DESIGN names {id}, which is not an app (any more)");
+    }
+    let mut rig = Rig::new();
+    let (mut bad, mut table) = (Vec::new(), Vec::new());
+    for (i, m) in ms.iter().enumerate() {
+        let listed = is_silent_by_design(&m.id);
+        if m.category == "effect" && m.audio_in {
+            table.push(format!("{:<16} effect      (effects_audit: noise, sine, presets, test tone, STOP)", m.id));
+            continue;
+        }
+        let mut results: Vec<(Action, Out)> = Vec::new();
+        for a in [Action::Pad, Action::Note, Action::Play] {
+            let o = after(&mut rig, i, a);
+            if !o.finite { bad.push(format!("{}: {a:?} gives non-finite samples", m.id)); }
+            if o.peak > 8.0 { bad.push(format!("{}: {a:?} runaway (peak {:.2})", m.id, o.peak)); }
+            let loud = o.peak >= AUDIBLE;
+            results.push((a, o));
+            if loud { break; }
+        }
+        let best = results.iter().filter(|(_, o)| o.peak >= AUDIBLE).map(|(a, o)| (*a, o.peak)).next();
+        match (listed, best) {
+            (Some(why), None) => table.push(format!("{:<16} silent      by design: {why}", m.id)),
+            (Some(why), Some((a, p))) => bad.push(format!("{}: is on SILENT_BY_DESIGN ({why}) but sounds from {a:?} (peak {p:.3}): take it off the list", m.id)),
+            (None, Some((a, p))) => {
+                let role = if is_hybrid(m) { "hybrid" } else { "instrument" };
+                table.push(format!("{:<16} {role:<11} first action {a:?}, peak {p:.3}", m.id));
+            }
+            (None, None) => bad.push(format!("{} ({}): silent after a pad, a note and PLAY at its defaults, and not on SILENT_BY_DESIGN: root-cause it, or list it with a reason", m.id, m.category)),
+        }
+    }
+    if print_on() { for l in &table { eprintln!("CLASS {l}"); } }
+    assert!(bad.is_empty(), "sound audit:\n{}", bad.join("\n"));
+    assert!(table.len() >= ms.len(), "{} of {} apps classified", table.len(), ms.len());
+}
+
+#[test]
+fn every_hybrid_also_sounds_with_the_test_tone_patched_in() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let ms = rig_ms();
+    let mut rig = Rig::new();
+    let tone = rig.bus.index_of(crate::audio_bus::TEST_TONE).expect("the test tone is on the bus");
+    let (mut bad, mut seen) = (Vec::new(), Vec::new());
+    for (i, m) in ms.iter().enumerate() {
+        if !is_hybrid(m) { continue; }
+        rig.apps[i].1.on_enter();
+        let ports = patch_ports(rig.apps[i].1.as_mut(), tone);
+        if ports == 0 { bad.push(format!("{}: a hybrid with no audio input port that answers", m.id)); rig.apps[i].1.on_exit(); continue; }
+        // The tone alone, no pad: the input path (its own, or the exciter / resonator) must pass it. Then with a pad as well.
+        let alone = rig.run_with(i, 80, Sig::Muted, 40, |b, app| { if b % 8 == 0 { app.tick(&Input::default()); } });
+        let with_pad = rig.run_with(i, 80, Sig::Muted, 20, |b, app| { app.tick(&if b < 3 { press(12) } else { Input::default() }); });
+        if print_on() { eprintln!("HYBRID {:<12} ports {ports} tone alone {:.4} with pad {:.4}", m.id, alone.peak, with_pad.peak); }
+        if !alone.finite || !with_pad.finite { bad.push(format!("{}: non-finite with the test tone", m.id)); }
+        if alone.peak < AUDIBLE { bad.push(format!("{}: the Test Tone patched in is silent (peak {:.5})", m.id, alone.peak)); }
+        if with_pad.peak < AUDIBLE { bad.push(format!("{}: the pad plus the Test Tone is silent (peak {:.5})", m.id, with_pad.peak)); }
+        rig.apps[i].1.stop_sound();
+        rig.apps[i].1.on_exit();
+        seen.push(m.id.clone());
+    }
+    assert!(bad.is_empty(), "hybrids:\n{}", bad.join("\n"));
+    assert!(seen.iter().any(|s| s == "starlab"), "Starlab must be a hybrid: {seen:?}");
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Starlab: a string voice (the pads) sharing a reverb tank that also listens to one audio input.
 // ---------------------------------------------------------------------------------------------------------------
