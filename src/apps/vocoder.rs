@@ -624,14 +624,14 @@ impl App for VocoderApp {
                 self.t.reset(self.row - 2);
             }
         } else {
-            if input.knob2 != 0 {
-                self.t.nudge(P_FORMANT, input.knob2.signum());
+            if input.dial2() != 0 {
+                self.t.nudge(P_FORMANT, input.dial2().signum());
             }
             if input.navigation_steps != 0 {
                 self.t.nudge(P_BANDS, input.navigation_steps.signum());
             }
-            if input.knob1 != 0 {
-                self.t.nudge(P_SIB, input.knob1.signum());
+            if input.dial1() != 0 {
+                self.t.nudge(P_SIB, input.dial1().signum());
             }
             // Pressing a knob steps the preset: knob 1 forward, knob 2 back.
             if input.knob1_press {
@@ -1147,7 +1147,7 @@ impl VocoderApp {
         }
         let help = if self.notice_ticks > 0 { self.notice.clone() } else if self.row == 2 { format!("PRESET: {} Tap SAVE to keep the current rows as a user preset.", self.preset_note()) } else { help_for(self.row.min(NP + 1)).to_string() };
         kit::text(f, &mm::fit(&help, 616, Size2::Small), 12, 314, Size2::Small, p.ink, -1);
-        kit::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: RESET   TAP - OR + TO CHANGE   R1: VOCODER", 12, 332, Size2::Small, p.dim, -1);
+        kit::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   L1+SELECT: RESET   TAP - OR + TO CHANGE   R1: VOCODER", 12, 332, Size2::Small, p.dim, -1);
     }
 }
 

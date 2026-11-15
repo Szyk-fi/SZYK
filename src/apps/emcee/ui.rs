@@ -296,10 +296,10 @@ impl Ui {
     fn footer(&mut self, c: &mut Canvas) {
         c.rect(0, 452, PW as i32, 28, PANEL);
         let hint = match self.view {
-            View::Flow => "PADS PICK STYLE   DPAD ROW   K2 VALUE   K1 COARSE   PRESS K1 MUTATE   STICK CLICK REGEN   R1 NEXT VIEW",
+            View::Flow => "PADS STYLE  UP/DOWN ROW  LEFT/RIGHT VALUE  L1+LEFT/RIGHT COARSE  SELECT MUTATE  R1 VIEW",
             View::Style => "PADS 1-16 PICK A STYLE   DPAD MOVES   R1 NEXT VIEW",
-            View::Voice => "DPAD ROW   K2 VALUE   K1 COARSE   PRESS K2 RESET   R1 NEXT VIEW",
-            View::Out => "DPAD ROW   K2 VALUE   ROUTE SENDS NOTES TO ANY INSTRUMENT   R1 NEXT VIEW",
+            View::Voice => "UP/DOWN ROW  LEFT/RIGHT VALUE  L1+LEFT/RIGHT COARSE  L1+SELECT RESET  R1 VIEW",
+            View::Out => "UP/DOWN ROW  LEFT/RIGHT VALUE  ROUTE SENDS NOTES TO ANY INSTRUMENT   R1 NEXT VIEW",
         };
         c.text(hint, 400, 459, Fnt::S, 1, DIM, 0);
     }

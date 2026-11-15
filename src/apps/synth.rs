@@ -294,11 +294,11 @@ impl App for SynthApp {
         let input = &step.input;
         *self.held.lock().unwrap() = input.grid;
 
-        if input.knob1 != 0 {
-            self.edit_cutoff(input.knob1);
+        if input.dial1() != 0 {
+            self.edit_cutoff(input.dial1());
         }
-        if input.knob2 != 0 {
-            self.edit_volume(input.knob2);
+        if input.dial2() != 0 {
+            self.edit_volume(input.dial2());
         }
         // Pushing knob1 resets cutoff, standard behavior for a
         // clickable encoder; pushing knob2 cycles the waveform instead
@@ -338,21 +338,21 @@ impl App for SynthApp {
 
         let waveform = Waveform::from_index(self.waveform.load(Ordering::Relaxed));
         Text::new(
-            &format!("Cutoff {:.0} Hz (knob 1)", self.cutoff.get()),
+            &format!("Cutoff {:.0} Hz (L1 + D-pad left / right)", self.cutoff.get()),
             Point::new(20, 60),
             dim,
         )
         .draw(fb)
         .ok();
         Text::new(
-            &format!("Volume {:.2} (knob 2)", self.volume.get()),
+            &format!("Volume {:.2} (D-pad left / right)", self.volume.get()),
             Point::new(20, 75),
             dim,
         )
         .draw(fb)
         .ok();
 
-        Text::new(&format!("Waveform: {} (knob 2 press to cycle)", waveform.name()), Point::new(20, 100), accent)
+        Text::new(&format!("Waveform: {} (L1 + SELECT to cycle)", waveform.name()), Point::new(20, 100), accent)
             .draw(fb)
             .ok();
 
@@ -364,9 +364,9 @@ impl App for SynthApp {
         }
 
         let hint = if self.kit.menu {
-            "Grid: hold to play. Knob1 press: reset cutoff."
+            "Grid: hold to play. SELECT: reset cutoff."
         } else {
-            "L/R: cutoff/volume   U/D: wave   R1: knobs direct"
+            "L/R: cutoff/volume   U/D: wave   R1: dials direct"
         };
         Text::new(hint, Point::new(20, 340), dim).draw(fb).ok();
     }

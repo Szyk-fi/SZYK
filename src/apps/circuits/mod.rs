@@ -342,8 +342,8 @@ impl App for CircuitsApp {
             self.ui.bench.adding = false;
             self.ui.bench.delete();
         }
-        if input.knob1 != 0 {
-            self.ui.next_page(input.knob1.signum());
+        if input.dial1() != 0 {
+            self.ui.next_page(input.dial1().signum());
         }
         if input.navigation_steps != 0 {
             self.ui.move_focus(input.navigation_steps.signum());

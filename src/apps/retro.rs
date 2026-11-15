@@ -2383,13 +2383,13 @@ impl App for RetroApp {
 
     fn hint(&self) -> String {
         if !self.menu_visible && self.loaded_console == Some(Console::NeoGeo) {
-            "PADS 1-4 DIR \u{B7} 6 A \u{B7} 5 B \u{B7} 8 C \u{B7} 7 D \u{B7} 11 COIN \u{B7} 12 START \u{B7} KNOB 1 MENU".into()
+            "PADS 1-4 DIR \u{B7} 6 A \u{B7} 5 B \u{B7} 8 C \u{B7} 7 D \u{B7} 11 COIN \u{B7} 12 START \u{B7} SELECT MENU".into()
         } else if !self.menu_visible {
-            "KNOB 1 OR STICK CLICK MENU \u{B7} F3 PAUSE \u{B7} TAP FOR BUTTONS".into()
+            "SELECT OR STICK CLICK MENU \u{B7} F3 PAUSE \u{B7} TAP FOR BUTTONS".into()
         } else if self.in_library {
             "\u{2191}\u{2193} GAME \u{B7} PRESS PLAY \u{B7} \u{25C0} BACK".into()
         } else {
-            "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} PRESS DO IT".into()
+            "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT DOES IT".into()
         }
     }
 

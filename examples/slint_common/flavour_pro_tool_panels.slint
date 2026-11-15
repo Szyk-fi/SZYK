@@ -242,7 +242,7 @@ export component FlavourControllerPanel inherits Rectangle {
             PcStick { f: root.f; sx: root.ax(0); sy: root.ax(1); pressed: root.down(8); x: body.w * 0.36 - 29px; y: body.h * 0.74 - 29px; width: 58px; height: 58px; }
             PcStick { f: root.f; sx: root.ax(2); sy: root.ax(3); pressed: root.down(9); x: body.w * 0.64 - 29px; y: body.h * 0.74 - 29px; width: 58px; height: 58px; }
         }
-        Text { text: root.status != "" ? root.status : "Knob 2 press: learn  ·  turn left: clear"; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; wrap: word-wrap; }
+        Text { text: root.status != "" ? root.status : "L1 + SELECT: learn  ·  D-pad left: clear"; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; wrap: word-wrap; }
     }
 }
 

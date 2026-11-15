@@ -217,10 +217,10 @@ impl EmceeApp {
 
     fn view_hint(&self) -> &'static str {
         match self.ui.view {
-            View::Flow => "PADS PICK STYLE - DPAD ROW - K2 VALUE - K1 COARSE - PRESS K1 MUTATE - R1 NEXT VIEW",
+            View::Flow => "PADS STYLE - UP/DOWN ROW - LEFT/RIGHT VALUE - L1+LEFT/RIGHT COARSE - SELECT MUTATE",
             View::Style => "PADS 1-16 PICK A STYLE - DPAD MOVES - R1 NEXT VIEW",
-            View::Voice => "DPAD ROW - K2 VALUE - K1 COARSE - PRESS K2 RESET - R1 NEXT VIEW",
-            View::Out => "DPAD ROW - K2 VALUE - ROUTE SENDS NOTES TO AN INSTRUMENT - R1 NEXT VIEW",
+            View::Voice => "UP/DOWN ROW - LEFT/RIGHT VALUE - L1+LEFT/RIGHT COARSE - L1+SELECT RESET",
+            View::Out => "UP/DOWN ROW - LEFT/RIGHT VALUE - ROUTE SENDS NOTES TO AN INSTRUMENT",
         }
     }
 
@@ -286,6 +286,14 @@ impl App for EmceeApp {
     fn wants_fullscreen(&self) -> bool {
         true
     }
+    /// PLAY starts the project clock the flow follows (it is silent while the clock is stopped, unless SYNC is AUTO);
+    /// STOP stops it again.
+    fn running(&self) -> Option<bool> {
+        Some(self.sh.state.load(Ordering::Relaxed) != 0)
+    }
+    fn toggle_running(&mut self) {
+        self.clock.toggle();
+    }
     fn needs_background_audio(&self) -> bool {
         self.sh.pick(P_NOTES) > 0 && self.route.route() != crate::note_bus::INTERNAL
     }
@@ -318,11 +326,11 @@ impl App for EmceeApp {
             }
         }
         let act = self.ui.items.get(self.ui.cursor).copied().unwrap_or(Act::Param(P_STYLE));
-        if input.knob2 != 0 {
-            self.edit(act, input.knob2, false);
+        if input.dial2() != 0 {
+            self.edit(act, input.dial2(), false);
         }
-        if input.knob1 != 0 {
-            self.edit(act, input.knob1, true);
+        if input.dial1() != 0 {
+            self.edit(act, input.dial1(), true);
         }
         if input.knob2_press {
             self.press(act);

@@ -21,25 +21,25 @@ const SR: f32 = 48_000.0;
 const AUDIBLE: f32 = 0.002;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Sig { Noise, Sine, Muted }
+pub(crate) enum Sig { Noise, Sine, Muted }
 
-struct Rig {
-    apps: Vec<(String, Box<dyn App>)>,
-    ids: Vec<String>,
+pub(crate) struct Rig {
+    pub(crate) apps: Vec<(String, Box<dyn App>)>,
+    pub(crate) ids: Vec<String>,
     procs: Vec<Box<dyn AudioProcessor>>,
-    bus: Arc<AudioBus>,
+    pub(crate) bus: Arc<AudioBus>,
     src: Arc<Mutex<Vec<f32>>>,
-    src_index: usize,
+    pub(crate) src_index: usize,
     buf: Vec<f32>,
     phase: f32,
     seed: u32,
 }
 
 #[derive(Default, Clone, Debug)]
-struct Out { peak: f32, dc: f32, finite: bool, energy: f64, sample: Vec<f32> }
+pub(crate) struct Out { pub(crate) peak: f32, pub(crate) dc: f32, pub(crate) finite: bool, pub(crate) energy: f64, pub(crate) sample: Vec<f32> }
 
 impl Rig {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
         let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| m.id != "oc").collect();
         let ctx = test_context(Arc::new(ModBus::new()));
@@ -54,7 +54,7 @@ impl Rig {
         Self { apps, ids, procs, bus, src, src_index, buf: vec![0.0; FRAMES * 2], phase: 0.0, seed: 12345 }
     }
 
-    fn block(&mut self, sig: Sig) {
+    pub(crate) fn block(&mut self, sig: Sig) {
         let mut v = self.src.lock().unwrap();
         v.clear();
         for _ in 0..FRAMES {
@@ -68,20 +68,25 @@ impl Rig {
     }
 
     /// `n` blocks with `sig` on the test source; app `i` is on screen when `screen`, and gets `input` each 8th block.
-    fn run(&mut self, i: usize, n: usize, sig: Sig, screen: bool, input: Option<&Input>) -> Out {
+    pub(crate) fn run(&mut self, i: usize, n: usize, sig: Sig, screen: bool, input: Option<&Input>) -> Out {
+        self.run_with(i, n, sig, n / 2, |b, app| { if let (true, Some(inp), 0) = (screen, input, b % 8) { app.tick(inp); } })
+    }
+
+    /// `n` blocks with `sig` on the test source; `act(block, app)` runs before each block (a pad press, a note, a tick), and
+    /// the output counts from block `from` on.
+    pub(crate) fn run_with(&mut self, i: usize, n: usize, sig: Sig, from: usize, mut act: impl FnMut(usize, &mut dyn App)) -> Out {
         let mut o = Out { finite: true, ..Out::default() };
-        let tail = n / 2;
         let mut count = 0usize;
         for b in 0..n {
             self.block(sig);
-            if let (true, Some(inp), 0) = (screen, input, b % 8) { self.apps[i].1.tick(inp); }
+            act(b, self.apps[i].1.as_mut());
             for (_, a) in self.apps.iter_mut() { a.background_tick(); }
             for (j, p) in self.procs.iter_mut().enumerate() {
                 self.buf.fill(0.0);
                 p.process(&mut self.buf, 2, SR);
                 if j == i {
                     o.finite &= self.buf.iter().all(|s| s.is_finite());
-                    if b >= tail {
+                    if b >= from {
                         for s in self.buf.iter() {
                             o.peak = o.peak.max(s.abs());
                             o.dc += *s;

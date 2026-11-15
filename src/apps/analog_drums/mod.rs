@@ -1284,8 +1284,8 @@ impl DrumApp {
             View::Sound => "\u{25B2}\u{25BC} MOVE \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} SELECT HIT \u{B7} L1+SELECT RESET \u{B7} R1 VIEW".into(),
             View::Pattern => "ARROWS MOVE \u{B7} SELECT CHOOSE \u{B7} L1+SELECT CLEAR \u{B7} R1 VIEW".into(),
             View::Locks => "\u{25C0}\u{25B6} STEP OR VALUE \u{B7} \u{25B2}\u{25BC} MOVE \u{B7} L1+SELECT UNLOCK \u{B7} R1 VIEW".into(),
-            View::Machine => "ARROWS MOVE \u{B7} \u{25C0}\u{25B6} KNOB \u{B7} SELECT HIT \u{B7} L1+SELECT RESET \u{B7} R1 VIEW".into(),
-            View::Acid => "ARROWS MOVE \u{B7} KEYS WRITE NOTES \u{B7} SELECT TOGGLE STEP \u{B7} \u{25C0}\u{25B6} KNOB \u{B7} R1 VIEW".into(),
+            View::Machine => "ARROWS MOVE \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} SELECT HIT \u{B7} L1+SELECT RESET \u{B7} R1 VIEW".into(),
+            View::Acid => "ARROWS MOVE \u{B7} KEYS WRITE NOTES \u{B7} SELECT TOGGLE STEP \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} R1 VIEW".into(),
             View::Kit => "ARROWS MOVE \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} SELECT PRESS \u{B7} L1+\u{25C0}\u{25B6} TEMPO \u{B7} R1 VIEW".into(),
         }
     }

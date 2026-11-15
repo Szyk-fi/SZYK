@@ -73,7 +73,7 @@ to the app's own panel. The layout is the same in every app:
 | **L1** | Peek at the Controls layer. On a touch screen or in the simulator, press it once to latch it on and again to release; on the device, hold it. |
 | **D-pad** | Left / right change the picked dial; SELECT puts it back to its default; a tap on a dial, or its pad on the Controls layer, picks it |
 | **D-pad up/down** | Step the app's main choice (engine, preset, algorithm, octave, track, scene...) |
-| **Stick, hands, mod wheel, aftertouch** | Push the routed controls away from their knob setting; letting go returns exactly to it; stick click keeps the pushed sound |
+| **Stick, hands, mod wheel, aftertouch** | Push the routed controls away from where the dial sits; letting go returns exactly to it; stick click keeps the pushed sound |
 | **ASSIGN** (title-bar chip; or hold L1 and click the stick) | Open the ASSIGN sheet: pick which parameter the stick, hands, mod wheel, aftertouch and pad pressure move, how much, with which curve, spring or latch. Saved per app. See [ASSIGN](ASSIGN.md) |
 | **Controls layer** | 16 parameters on the pads; press one (or tap it) to pick it, then D-pad left / right change it |
 | **Effects with no input** | An effect (Clouds, Beads, Warps, Vocoder, Blades, Ripples, Shelves, Streams and the rest) has nothing to process until a source is patched, so opened bare it is silent, and a toast says **NO INPUT PATCHED**. Pick **Test Tone** as its source (its own source row, or a cable from Test Tone on the Patch map) to hear it at once: a quiet 220 Hz tone that plays only while the effect is on screen. STOP silences it like anything else. An effect with two inputs (Warps, Vocoder, Beads, Streams) needs a source on each, or it has nothing to work with on the other |
@@ -97,7 +97,7 @@ Scope, Analyzer, Visualizer, Retro, Controller) keep their menus.
 
 Every app has the same three ways to stop, and nothing to learn per app.
 
-- **STOP (this app).** Hold the fourth key (MIXER) for half a second in any app. The app's sound fades out in 20 ms (no click), its transport stops, every held key and pad is let go, and the top line says `STOPPED: <APP>`. Touch the app again (a pad, a key, a knob, the screen, PLAY) and it sounds again.
+- **STOP (this app).** Hold the fourth key (MIXER) for half a second in any app. The app's sound fades out in 20 ms (no click), its transport stops, every held key and pad is let go, and the top line says `STOPPED: <APP>`. Touch the app again (a pad, a key, the D-pad, the screen, PLAY) and it sounds again.
 - **PANIC (everything).** Hold MIXER for two seconds in any app, hold it at once on Home, in the Mixer or in Settings, or press **PANIC** in Settings (Controls). Every app stops, patched or not, and the shared clock stops. The top line says `PANIC: ALL SOUND STOPPED`.
 - **Leaving an app.** An app that is not patched, pinned, pad-locked or playing by itself fades out and sleeps about a tenth of a second after you leave it (you can open the Mixer from it first: it stays on until the Mixer is left). Coming back resumes it. Turn this off with **Stop Sound On Leave** in Settings (Controls); then only STOP and PANIC stop things.
 
@@ -105,27 +105,27 @@ An app keeps playing when you leave it if: it is playing by itself (you started 
 
 ### 1.3 Double tap sets a dial to its default
 
-Double-tap (or double-click) any dial or any menu row in any app and it goes back to the value the app starts with. Two quick taps, within about a third of a second and a fingertip of each other, make a pair. A single tap, a drag, a tap then a drag, or two slow taps are not a pair, and the + / - stepper buttons never reset (double-tapping them steps twice). On the hardware, press the encoder (KNOB 1) twice quickly on the selected menu row. Play-view dials reset in the play view; menu rows reset in the menu.
+Double-tap (or double-click) any dial or any menu row in any app and it goes back to the value the app starts with. Two quick taps, within about a third of a second and a fingertip of each other, make a pair. A single tap, a drag, a tap then a drag, or two slow taps are not a pair, and the + / - stepper buttons never reset (double-tapping them steps twice). On the hardware, press SELECT twice quickly on the selected menu row. Play-view dials reset in the play view; menu rows reset in the menu.
 
 How it works: there is no central table of defaults. The first time an app is built its settings are read, and a reset steps the setting (the same click the D-pad makes) until it shows that first value again. That is why it works in every app without a per-app change, and why a few settings cannot return exactly. Not covered (and why):
 
 - Amp Neural: choosing an amp model rewrites the other amp rows; Gate, Boost and EQ steps depend on the model.
 - Plaits modulation targets (LFO, S&H, Follower, Ramp, Drift, Sequencer): a target is a menu pick, not a stepped value.
 - Analog Drums Voice, CV Tools Logic, Grid Pads row, Tinkertone Synchro Start, Vocoder Bands: selectors, one-way modes or one-shots with no default of their own.
-- Black Hole delay times: the shipped value sits between two knob steps (749 / 750 ms).
+- Black Hole delay times: the shipped value sits between two dial steps (749 / 750 ms).
 - Bespoke panels that draw and hit-test their own touch (Studio, Drums, Pedalboard, Sorter, Hunter, Arc, the Mixer board and grid pages of Trellis): their controls are not dials or menu rows. Oscillators & Co (O&C) apps are skipped.
 
 The unit test `defaults::tests::a_double_tap_puts_every_installed_apps_settings_back_to_their_defaults` runs every installed app; `PORTAMAX_VERIFY=double_tap` drives real pointer events (dial, flavoured dial, menu row, stepper buttons, slow taps, drags).
 
 ### 1.3a Touch controls: one drag covers the whole range
 
-Every knob, slider, bar and fader answers the same way, in every app, so a full sweep is one move of a finger, not many swipes.
+Every dial, slider, bar and fader answers the same way, in every app, so a full sweep is one move of a finger, not many swipes.
 
-- **Knobs and dials** (the dials down the side of an app, the mini dials in the play column, the knobs inside Neural Amp, Pedalboard, Analog Drums, Rev2 and the like): drag **up or right to raise, down or left to lower**. **120 px of drag (about a quarter of the screen height) is the whole range**, from minimum to maximum, mapped in a straight line, however many steps the setting has: a setting with three positions still crosses all three over the 120 px. A short drag moves it by the same fraction (12 px is a tenth of the range). The knob starts from where it was; nothing jumps when you touch it. If you pause for about half a second, the next drag starts from the new value.
+- **Dials** (the dials down the side of an app, the mini dials in the play column, the dials drawn inside Neural Amp, Pedalboard, Analog Drums, Rev2 and the like): drag **up or right to raise, down or left to lower**. **120 px of drag (about a quarter of the screen height) is the whole range**, from minimum to maximum, mapped in a straight line, however many steps the setting has: a setting with three positions still crosses all three over the 120 px. A short drag moves it by the same fraction (12 px is a tenth of the range). The dial starts from where it was; nothing jumps when you touch it. If you pause for about half a second, the next drag starts from the new value.
 - **Bars and sliders** (the bar under each row of a full-width menu, the narrow list's bar, the Mixer's faders): **touch the bar and the value goes to your finger** (left edge = minimum, right edge = maximum, for a fader the bottom and the top of its travel), and **dragging follows the finger one to one**. The whole width of the bar is the whole range. Touching a row's name only selects it; a long sideways drag that starts there moves the bar relatively.
 - **Picks and switches** (on/off, a short list of choices): the row is cut into one segment per choice; touch a segment or drag across them and the value follows the finger. A tap on the row (no drag) still presses it, as before.
 - **A row with no scale** (a name, a file, a button) has no range: a sideways drag steps it, 10 px per step.
-- **Unchanged:** double tap still puts a dial or a row back to its default (1.3), a long press on a dial still opens its modulation sheet, the hardware encoders still step by one click, the + and - buttons still step by one, and every control is at least 36 px tall.
+- **Unchanged:** double tap still puts a dial or a row back to its default (1.3), a long press on a dial still opens its modulation sheet, the D-pad still steps by one click, the + and - buttons still step by one, and every control is at least 36 px tall.
 
 The rule is one piece of code, `src/touch_range.rs` (Rust) with `examples/slint_common/touch_range.slint` (Slint), and `PORTAMAX_VERIFY=knob_range` checks it on every app. The few controls that cannot follow it, and why, are listed in `docs/TOUCH_CONTROLS.md`.
 
@@ -137,7 +137,7 @@ Envelope, trigger and gate-driven apps (ADSR, Peaks, Stages, Tides, Kinks, Chanc
 
 Hold **F2** for half a second in an app with presets (Rev2, Hydra, Tessera, Vocoder, June-60, Wisp) to open the preset sheet. With no F2 key (the simulator in a window), tap the **PRESETS** chip on the play screen of Plaits, Clouds, Beads, Rings, Elements or Braids, in the bottom row beside MENU. The sheet:
 category chips across the top (eight at a time, arrows page through them), seven presets a page, a letter filter, and **FAV / SAVE / INIT / RANDOM / MUTATE** along the bottom.
-D-pad up/down moves, left/right pages, knob 1 changes category, knob 2 the letter, a knob 2 press (or a tap on a row) loads it,
+D-pad up/down moves, left/right pages, a connected MIDI controller's first encoder changes category and its second the letter, SELECT (or a tap on a row) loads it,
 R1 or **CLOSE** leaves. A tap on F2 closes it. SAVE keeps the sound on the panel under the category you are browsing. Details in
 `docs/PRESETS.md`.
 
@@ -175,10 +175,10 @@ opens the input device until you do that.
 
 **Now Playing** is a single window onto all of this. Its first section lists
 every note source (sequencers, Anemone, Hum, Session...) with the instrument it
-plays, and a `*` while that instrument is sounding; turn knob 2 on a row to send
+plays, and a `*` while that instrument is sounding; press D-pad left / right on a row to send
 the source to another instrument, or press it to list that instrument's own
 settings underneath, ready to turn. Its second section lists every channel
-that is making sound this moment with a live level, and knob 2 on one moves its
+that is making sound this moment with a live level, and D-pad left / right on one moves its
 Mixer fader (press resets it to 100%). These are the note bus's own routes and
 the Mixer's own faders, so Portal's Notes page and each app's "Plays" row move
 with them.
@@ -192,9 +192,9 @@ first. Any modulation source (Turing Machine, Pam's Workout, Queen of Pentacles,
 Natural Gate's envelope out, Nautilus's sonar, Portal, MIDI Learn) picks a
 destination in two steps:
 
-1. **… App** — turn knob 2 to choose the app (or None). Landing on an app
+1. **… App** — press D-pad left / right to choose the app (or None). Landing on an app
    selects its first input.
-2. **… Input** — the row right below it; knob 2 now walks only that app's
+2. **… Input** — the row right below it; D-pad left / right now walks only that app's
    inputs.
 
 Each app's level fader also shows up as an input, under **Mixer**.
@@ -207,7 +207,7 @@ way.
 
 | App | What it does |
 |---|---|
-| **Plaits** | Plaits voice (ported DSP, not an approximation) — all 24 engines of the Eurorack module's 1.2 firmware, with a play view built around the whole device (see §3.1). It plays like a normal synth by default: **Poly** voices (a chord is about as loud as one note) and an **Envelope** row set to **Synth**, so a held note sustains under the Attack/Sustain/Release envelope. Set Voice Mode to Mono and Envelope to **Pluck** for the module's own behaviour, where every note is a strike that rings and dies away even with the key down. A new key pressed over a held one is always struck. **Output** (menu Voice, and knob page 5) is **Mix** by default: every voice sounds, so the last key's release rings under the next one. **Solo** lets only the newest key's voice speak (see `docs/PRESETS.md`). The eight engine lights follow the module: engines 1-8 yellow, 9-16 green, 17-24 red, the row says which. |
+| **Plaits** | Plaits voice (ported DSP, not an approximation) — all 24 engines of the Eurorack module's 1.2 firmware, with a play view built around the whole device (see §3.1). It plays like a normal synth by default: **Poly** voices (a chord is about as loud as one note) and an **Envelope** row set to **Synth**, so a held note sustains under the Attack/Sustain/Release envelope. Set Voice Mode to Mono and Envelope to **Pluck** for the module's own behaviour, where every note is a strike that rings and dies away even with the key down. A new key pressed over a held one is always struck. **Output** (menu Voice, and dial page 5) is **Mix** by default: every voice sounds, so the last key's release rings under the next one. **Solo** lets only the newest key's voice speak (see `docs/PRESETS.md`). The eight engine lights follow the module: engines 1-8 yellow, 9-16 green, 17-24 red, the row says which. |
 | **Voltage** | Classic 2-oscillator subtractive synth (Saw/Square/Triangle/Sine), filter, envelopes, mono/glide, chorus, delay and reverb. 100 preset slots, 20 synthwave factory presets. |
 | **Dexed** | A DX7-compatible 6-operator FM synth running Dexed's own engine — the DX7's envelopes, scaling, LFO and all 32 algorithms. Loads real `.syx` banks from `dx7_presets/`. A factory bank of 32 original voices, **Factory ROVE Voices** (electric pianos, mallets and bells, plucks, basses, organs, pads, brass and leads; regenerate it with `tools/make_dx7_bank.py`), is included and loads first. Add your own banks alongside it. Replaces the earlier Cascade (see §3.8). |
 | **SoundFont** | Plays your `.sf2`/`.sf3` sound banks with TinySoundFont: any General MIDI bank or single instrument. U/D browses a bank's presets. Banks go in `soundfonts/` (see §3.8). |
@@ -215,7 +215,7 @@ way.
 | **Madness** | Independent per-position phase drift warping a polygon into a generative voice (started life as "Bloom", renamed once the mechanic diverged). |
 | **Nebula** | A small real 2D gravity simulation — particles drift and get captured into orbits, each capture fires a note. |
 | **Queen of Pentacles** | CV/gate generator driven by real 1D chaotic maps (logistic map and two relatives), not a disguised sequencer. |
-| **Starlab** | A Karplus-Strong string voice sharing a comb/allpass reverb tank with the effect side. |
+| **Starlab** | A Karplus-Strong string voice sharing a comb/allpass reverb tank that also processes one audio input. The pads pluck the string the moment the app opens (bottom-left pad lowest, a tap is never lost); its reverb listens to nothing until you pick a source in the menu (R1 → Source), and the screen says so when you open it: pick **Test Tone** to hear the tank at once. DELAY mode (Delay/Karplus control) turns the string into a tap-tempo echo that needs an input. |
 | **Atlas** | The meta-synth: a library of designed sounds (wavetable, granular, modal, Plaits, supersaw, ladder...) all played with the same eight controls — CHARACTER, COLOR, MOTION, SPACE, SHAPE, ENERGY, TEXTURE and MORPH (see §3.3). |
 | **Trio** | Three layered Plaits engines that split what you play: Full, Bass, Top or Arp per layer; pads play the scale or diatonic chords. |
 | **Hydra** | The all-in-one hybrid synth (see §3.9): 16 voices, three oscillators each Analog / Wavetable / FM / Pluck / Noise, two filters, a 12-slot mod matrix, effects, an arpeggiator, chords, Hold, and over 250 presets in 16 folders. |
@@ -237,18 +237,18 @@ back. Notes keep sounding in both.
 
 | Surface | What it does |
 |---|---|
-| Knob 1 / Knob 2 | Turn the current pair of dials (badged 1 and 2). Knob 1 press: next pair (Harmonics/Timbre → Morph/Decay → Attack/Release → Colour/Octave). Knob 2 press: reset the pair. |
+| D-pad left / right, SELECT | D-pad left / right turn the picked dial of the current pair (badged 1 and 2). SELECT: next pair (Harmonics/Timbre → Morph/Decay → Attack/Release → Colour/Octave). L1 + SELECT: reset the pair. |
 | D-pad ▲▼ | Step through the 24 engines; the strip under the name shows where you are. |
 | F2 | Pad layer: **Notes** (in key) → **Chords** (each pad is that degree's chord in the key) → **Controls** (16 parameters; tap one, then D-pad left / right change it) → **Moments** (tap to recall a whole sound, hold 0.6 s to store it). |
 | L1 | Peek at the Controls layer without leaving the one you're on (the simulator and the website latch it: press once to open, again to close). |
 | F3 | Arpeggiator on/off (it walks the held Notes pads). |
-| Joystick | Bends Timbre (X) and Morph (Y) by up to half their range. **Click** keeps the bent sound: the offset is folded into the knobs. |
+| Joystick | Bends Timbre (X) and Morph (Y) by up to half their range. **Click** keeps the bent sound: the offset is folded into the dials. |
 | Depth sensors (L2/R2 on a gamepad, the lenses on the sim frame, O/P keys) | Right hand: a theremin — plays on its own, pitch from height over 12 semitones, unquantised. Left hand: Harmonics. |
 | MIDI keyboard | Real note numbers and velocity (louder and brighter), pitch bend (±2 semitones), mod wheel (Morph), aftertouch (Timbre). |
 | Audio in | Optional envelope follower (Play Surface → Audio In) from **Hardware input** to any target. |
 
 Every routing above lives in the menu's **Play Surface** group. Expression is
-always an offset on top of the knobs, never overwriting them. Moments are
+always an offset on top of the dials, never overwriting them. Moments are
 saved to `saves/plaits/moments.json` (the SD card on hardware). The camera is
 not used by Plaits.
 
@@ -282,7 +282,7 @@ effects wired into each other), but you always play it the same way:
 
 | Surface | What it does |
 |---|---|
-| Knobs | CHARACTER / COLOR → MOTION / TEXTURE → SPACE / SHAPE → ENERGY / MORPH (knob 1 press: next pair). A macro the preset doesn't use shows "—". |
+| Dials | CHARACTER / COLOR → MOTION / TEXTURE → SPACE / SHAPE → ENERGY / MORPH (SELECT: next pair). A macro the preset doesn't use shows "—". |
 | D-pad ▲▼ | Next / previous preset. |
 | MORPH | Glides every parameter through the preset's stored states, A → B (→ C → D). |
 | Joystick | X pushes MORPH, Y pushes COLOR. Depth sensors: left = MOTION, right = SPACE. |
@@ -363,7 +363,7 @@ every control, plus the module's routing rows.
 | **Braids** | Pads play it, one voice, last note wins; each note strikes it. U/D picks the model. | Turn **Env > VCA** off and it drones. |
 | **Peaks** | Pads are its two gate inputs (lower two rows fire A, upper two B; notes from other apps too). Each of its two processors is one of twelve functions: envelope, LFO, tap LFO, bass / snare / FM drums, hi-hat, pulse shaper, pulse randomizer, bouncing ball, mini sequencer, number station. Four pots each. | The drums and the number station are audio; the rest are control voltages: **Out A / B App / Input** patch them to a mod input. |
 | **Stages** | F3 starts it (it opens stopped). Pads are the gate input, high while held. U/D loads a preset group (ADSR, AR, LFOs, oscillators, pulse and gate generators, sample and hold, sequencer...). | The panel is the module's own: 1-6 segments, each with type, loop, slider and pot, so every preset stays editable. **Value / Phase App / Input**: patch its output to a mod input. The oscillator presets are audio. |
-| **Tides** | F3 starts it. Pads are its TRIG and V/OCT: they fire the AD/AR envelopes and transpose from C3, so in the Audio range they play it. | **Out 1–4 App / Input**: patch each output to a mod input. Looping slopes swing both ways around the knob; envelopes push one way. |
+| **Tides** | F3 starts it. Pads are its TRIG and V/OCT: they fire the AD/AR envelopes and transpose from C3, so in the Audio range they play it. | **Out 1–4 App / Input**: patch each output to a mod input. Looping slopes swing both ways around the set value; envelopes push one way. |
 
 Braids, Stages and Peaks follow the same pattern (below), and Streams is an effect (§4). Why these: they fill the gaps the other modules leave. Rings and
 Elements are physical-modelling voices (Plaits has only a simple modal
@@ -525,8 +525,8 @@ or group of keys, plays its own sound; zones that overlap layer. Sixteen
 voices, with a quick fade-out when a voice is stolen.
 
 The pads play chromatically (**Pad Octave** shifts them); MIDI keys and notes
-from any sequencer on the note bus play it too. Rows (knob 1 / D-pad moves,
-knob 2 edits, pressing a knob resets the row):
+from any sequencer on the note bus play it too. Rows (D-pad up / down moves,
+D-pad left / right edits, L1 + SELECT resets the row):
 
 - **Zone**: pick a zone; press to add one (a copy of the current one).
 - **Sound**: step through the audio files found in `samples/` (WAV at full
@@ -557,7 +557,7 @@ pitch every note starts at, by that many semitones), Trig (plays the last key, m
 (a 0..1 gain ahead of the Mixer fader) and Tune (+-12 semitones, continuous). A copy of the Sampler on the Patch map
 keeps its own zone map and captures in `saves/sampler-2/` and so on.
 
-**The screen is a touch screen** (mouse or finger; the knobs and pads work as well).
+**The screen is a touch screen** (mouse or finger; the D-pad and pads work as well).
 It shows the zones laid over the 128 keys (the selected zone is bright, its root
 is the dark tick, held keys are lit; tap a bar to select that zone and hear the key),
 the selected sound's waveform, a tab for each zone, and every parameter as a cell: tap
@@ -569,8 +569,8 @@ every folder: **Starter sounds**, **Captures** (your recordings), and your `samp
 folder with its sub-folders (WAV, FLAC, MP3, OGG, AIFF). Tap a folder to open it and a
 sound to hear it (the preview plays at the sound's own pitch, so a long sound can be
 stopped with STOP). **USE IN SELECTED ZONE** swaps the sound on the current zone;
-**NEW ZONE** adds a zone for it. Knob 1 picks, knob 1 press opens or listens, knob 2
-press uses the sound.
+**NEW ZONE** adds a zone for it. D-pad up / down picks, SELECT opens or listens, L1 +
+SELECT uses the sound.
 
 **Starter sounds** are made by the app, so there is something to play before you add
 any files: a sine, saw and square single cycle (exactly C4 at the root, so they play in
@@ -635,7 +635,7 @@ four macros; then drive, chorus, phaser, ping-pong delay and a reverb. Poly,
 mono and legato modes with glide, and an arpeggiator.
 
 **The play view.** Hydra opens on 16 controls, on the pads (F2 → Controls) and
-the knobs:
+the dials:
 
 | Slot | Control |
 |---|---|
@@ -649,8 +649,8 @@ Turn the **Page** control to swap the six: *Osc* (the oscillators' main
 controls, named for their type), *Filter* (ladder cutoff and resonance, envelope
 amounts, drive, key track), *Env* (attack to release), *Mod* (LFO rates, cross
 mod, glide, velocity, Morph), *FX* (drive, chorus, delay, reverb) and *Play*
-(Chord, Hold, Arp, arp rate, octave, unison). Knob 2 turns the control you
-grabbed; hold **L1** and move the stick to set it directly; knob 2 press resets
+(Chord, Hold, Arp, arp rate, octave, unison). D-pad left / right turns the control you
+grabbed; hold **L1** and move the stick to set it directly; L1 + SELECT resets
 it. Resetting **Preset** puts the sound back as it was saved.
 
 **Macros.** Every preset names its four macros and wires each to two things
@@ -775,13 +775,13 @@ validation and the complete list of current limits.
 ### 3.12 Analog Drums and its acid bass
 
 Seven views, R1 steps through them (L1 + R1 steps back): **SEQ** (eight voice rows and the accent lane), **SOUND** (one voice, five
-dials), **PANEL** (every knob of the kit's classic machine at once: Boom 8 shows the 808-style panel, Punch 9 the 909-style one; the other four kits show
-their own machine's knobs too, tune / decay / tone / snap on the main voices and level on the rest),
+dials), **PANEL** (every dial of the kit's classic machine at once: Boom 8 shows the 808-style panel, Punch 9 the 909-style one; the other four kits show
+their own machine's dials too, tune / decay / tone / snap on the main voices and level on the rest),
 **ACID** (the bass-line synth), **PATT** (16 patterns A1-D4, copy / paste / clear, song chain, FILL), **KIT** and **LOCKS**.
 
-- **Knobs.** Drag a knob up or down with a finger (it follows how far you drag, it does not jump); with the D-pad move to it and press
+- **Dials.** Drag a dial up or down with a finger (it follows how far you drag, it does not jump); with the D-pad move to it and press
   left / right; L1 + SELECT puts it back to its default. A short sound plays when you let go so you hear the change.
-- **ACID.** Twenty-one knobs and selectors (tuning, cut off, resonance, env mod, decay, accent, wave, accent decay, soft attack, VCA
+- **ACID.** Twenty-one dials and selectors (tuning, cut off, resonance, env mod, decay, accent, wave, accent decay, soft attack, VCA
   decay, slide time, sweep speed, muffler, filter FM, tracking, overdrive, distortion, sub, delay send / time / feedback, level, pan).
   Below them the sixteen steps of the bass line: tap a step to select it (tap again to switch it between note and rest), press a piano key
   to write its note and move on, then OCT- / OCT+, ACC, SLIDE (a bar under the step: glides into the next note without retriggering), TIE
@@ -824,7 +824,7 @@ gestures in all. When it is full the play screen says **LOOP FULL** and counts t
 
 **Sound.** Sound (24 factory sounds) on three engines: Analog, FM, Reed. Edit with Cutoff, Resonance, Attack, Decay, Sustain,
 Release, Filter Env, Timbre, Detune, Sub, Texture, LFO Rate, Vibrato, LFO Filter. Eight effects, each with its own amount (Effect
-picks which one the knob shows). Keep Play Mode and Keep Effects hold those across sound changes. The bass has its own level, octave,
+picks which one the dial shows). Keep Play Mode and Keep Effects hold those across sound changes. The bass has its own level, octave,
 mode and sound. Moments save and recall all of it. View picks the screen: Scope, Chord, Keys, Chord+Scope, Tones, Scope+Keys.
 
 **The play screen.** Four dials: Chord Style, Key, Scale and Sound. The D-pad's left and right turn Key and Scale (SELECT swaps which),
@@ -841,19 +841,19 @@ Every control has a modulation input ("Trellis: Cutoff" and so on). Two more: `T
 
 **Theremin: MIDI ARM / DISARM.** The Theremin now takes part in the shared arm switch (F2, or the MIDI ARM selector under the console). A green **ARMED** pill and a red **DISARMED** pill sit at the top of the play view so the state is never a guess. Disarmed, nothing reaches the instrument: not the depth sensors (O/P keys, L2/R2, the lenses on the frame), not the two hands dragged on the screen, not the pads. A hand left over a sensor stops sounding at once (the voice releases normally) and the dragged hands are put away. Arm again (F2) and it plays on the next frame. Armed from another app, the sensors play the Theremin in the background while you edit that app; leaving the Theremin lets go of any held hand so no note hangs.
 
-**Vector Filter: the menu (R1).** R1 flips between the play view and the menu. The play view is the glass screen, as it always was (the projected cube face you drag for cutoff and resonance, the glass dials, the Z strip for drive). The menu wears the same look: the near-black navy ground, glass cards with a thin rim, the cyan accent, a "[ VECTOR FILTER ]" kicker with the filter type as its title, a small filled response graph with the cutoff marked, and on each row a dial ring and a slim bar like the play screen's. The menu is one plain list with all seven rows on one page: **Source** (the app being filtered; NONE until you pick one), **X Cutoff**, **Y Resonance**, **Z Drive**, **Wet**, **Filter type** (LOW / BAND / HIGH) and **Filter** (ON / BYPASS). Each row has its label on the left, the value in big type, a bar (or segments) and [-] [+] (or [<] [>]) buttons; the selected row is highlighted and a line under the list always explains it. A small picture in the title bar shows the response you have set and the output level. **Buttons:** up/down moves the selection (it wraps from the last row to the first), left/right or the knob changes the selected value (2% a click on a bar, more when held; the bars stop at their ends, the source and the filter type step round), pressing the knob puts the selected row back to its default (a notch on each bar marks where that is). On the Filter row right is ON and left is BYPASS; F3 also toggles it from anywhere. **Touch:** tap a row to select it, tap or drag along a bar to set the value, tap a segment to pick it, [-] [+] step by one click, two quick taps on a row put it back to its default. R1 goes back to the play view; HOME leaves the app.
+**Vector Filter: the menu (R1).** R1 flips between the play view and the menu. The play view is the glass screen, as it always was (the projected cube face you drag for cutoff and resonance, the glass dials, the Z strip for drive). The menu wears the same look: the near-black navy ground, glass cards with a thin rim, the cyan accent, a "[ VECTOR FILTER ]" kicker with the filter type as its title, a small filled response graph with the cutoff marked, and on each row a dial ring and a slim bar like the play screen's. The menu is one plain list with all seven rows on one page: **Source** (the app being filtered; NONE until you pick one), **X Cutoff**, **Y Resonance**, **Z Drive**, **Wet**, **Filter type** (LOW / BAND / HIGH) and **Filter** (ON / BYPASS). Each row has its label on the left, the value in big type, a bar (or segments) and [-] [+] (or [<] [>]) buttons; the selected row is highlighted and a line under the list always explains it. A small picture in the title bar shows the response you have set and the output level. **Buttons:** up/down moves the selection (it wraps from the last row to the first), left/right changes the selected value (2% a click on a bar, more when held; the bars stop at their ends, the source and the filter type step round), L1 + SELECT puts the selected row back to its default (a notch on each bar marks where that is). On the Filter row right is ON and left is BYPASS; F3 also toggles it from anywhere. **Touch:** tap a row to select it, tap or drag along a bar to set the value, tap a segment to pick it, [-] [+] step by one click, two quick taps on a row put it back to its default. R1 goes back to the play view; HOME leaves the app.
 
 **Vistas: playing it.** Vistas stays quiet until you play it (no app plays by itself when opened): press any pad and it rings at once, or press F3 to start the generative scape. The pads open on **NOTES**: the sixteen pads play shimmer pings on the notes of the current mood and key, climbing from the middle octave, so every pad is in tune with the chords. MIDI keys from C2 up play the same pings, moved to the nearest note of the mode (velocity is the loudness); MIDI keys below C2 set the key. The note you played is shown at the top right for a moment. F2 steps through the pad layers: NOTES, MOOD (ten moods, play/stop, new progression, mode, next chord), KEY (twelve keys, octave), **SCAPE** (the twelve presets on twelve pads, plus PLAY/STOP, NEW and NEXT), then the dials and the moment snapshots. The pings sound through the Shimmer layer, so its level and timbre shape them.
 
 **Vocoder: how to use it.** The vocoder makes one sound (the **carrier**) speak with the shape of another (the **modulator**). Out of the box the modulator is a built-in talking voice and the carrier is a built-in synth, so: hold a pad or a MIDI key and it speaks. The play view has two big buttons at the top: tap **MODULATOR** to step through the demo voice, **Mic / line in** (your microphone or line input), and every other app's output; tap **CARRIER** to step through the built-in synth and other apps. A line under them says what to do next (it warns NO SIGNAL when the chosen modulator is silent). The band columns show the modulator's level in each band (the orange markers are where the carrier's bands sit after the formant shift); IN and OUT meters show the levels; **HOLD** freezes the vowel; the last button flips Classic and Modern. A stray tap on the bands no longer freezes anything. With a quiet mic raise **Mod gain** in the menu (default +12 dB, up to +48 dB, applied only to an external modulator) until the IN meter moves on speech. An automatic leveller then evens out soft and loud speech (slow, bounded, with a noise gate so silence and mic hiss are not amplified), and in Classic mode a quiet carrier such as another app is levelled too, so speech through a typical carrier lands around -12 to -6 dBFS on the OUT meter. **Level** (-12 to +12 dB) is output makeup after the vocoder. The IN and OUT meters hold their peaks briefly so a syllable is visible, and OUT shows what leaves the app including the mixer fader. The built-in synth has a **Noise** wave for whispered speech. The menu (R1) shows all sixteen rows as cells with [-] [+] buttons, and a line explaining the selected row: Modulator, Carrier, Preset, Mode, Bands, Formant, Release, Sibilance, Hold, Carrier wave, Breath, Octave, Width, Mix, Mod gain, Level.
 
-**Vocoder presets.** A strip under the two source buttons shows the preset name in big letters: tap the name (or the **>** button) for the next preset, **<** for the previous one; with the hardware, press knob 1 for the next and knob 2 for the previous one. The menu has the same **Preset** row (bar, [-] [+], and a knob press on the row goes back to Default). A star after the name (`Choir*`) means you moved a row after choosing it. **SAVE** (play view and menu title bar) keeps the current rows as a user preset: it overwrites the user preset you are on, else fills the first empty one of four, else replaces the oldest; user presets come after the factory ones in the list and are kept between sessions. The last preset and your edits are kept with the app like its other settings. A preset sets the thirteen shaping rows (Mode to Level) and **never changes the Modulator and Carrier rows**: your mic and Plaits stay where you put them. The factory presets: **Classic Robot** (1970s buzz, 16 narrow bands, quick release), **Clear Speech** (20 bands, strong s and t, the one to start with), **Choir** (wide, thick, breathy), **Whisper** (noise carrier and high Breath; on Plaits it adds noise to the carrier too), **Deep Giant** and **Chipmunk** (formant down or up, with the built-in synth also an octave away), **Talk Box** (8 bands, hollow pulse), **Pad Talker** (long release and wide, for a pad), **Plaits Voice** (24 bands, crisp consonants, +18 dB mod gain, for another app as the carrier), **Gated Rhythm** (5 ms release, the carrier chops with each syllable), **Ghost** (12 bands, long release, 70% mix with the dry voice) and **Subtle Double** (40% mix: a vocoded layer behind your own voice). Every one was checked with a speech-like test signal through the built-in synth, a saw and a saw chord from another app, at a quiet and a hot mic: loud enough, no clipping, the output follows the voice's band envelopes, and silent when the voice or the carrier stops (numbers in `docs/VOCODER_PRESETS.md`). Some Vocoder changes came with them: the output now has a limiter (a saw carrier gives sharp pulses that used to be squashed and distorted), the leveller also turns a hot mic down so the output does not depend on the mic, and Breath above 25% adds noise to another app's carrier.
+**Vocoder presets.** A strip under the two source buttons shows the preset name in big letters: tap the name (or the **>** button) for the next preset, **<** for the previous one; with the hardware, press SELECT for the next and L1 + SELECT for the previous one. The menu has the same **Preset** row (bar, [-] [+], and L1 + SELECT on the row goes back to Default). A star after the name (`Choir*`) means you moved a row after choosing it. **SAVE** (play view and menu title bar) keeps the current rows as a user preset: it overwrites the user preset you are on, else fills the first empty one of four, else replaces the oldest; user presets come after the factory ones in the list and are kept between sessions. The last preset and your edits are kept with the app like its other settings. A preset sets the thirteen shaping rows (Mode to Level) and **never changes the Modulator and Carrier rows**: your mic and Plaits stay where you put them. The factory presets: **Classic Robot** (1970s buzz, 16 narrow bands, quick release), **Clear Speech** (20 bands, strong s and t, the one to start with), **Choir** (wide, thick, breathy), **Whisper** (noise carrier and high Breath; on Plaits it adds noise to the carrier too), **Deep Giant** and **Chipmunk** (formant down or up, with the built-in synth also an octave away), **Talk Box** (8 bands, hollow pulse), **Pad Talker** (long release and wide, for a pad), **Plaits Voice** (24 bands, crisp consonants, +18 dB mod gain, for another app as the carrier), **Gated Rhythm** (5 ms release, the carrier chops with each syllable), **Ghost** (12 bands, long release, 70% mix with the dry voice) and **Subtle Double** (40% mix: a vocoded layer behind your own voice). Every one was checked with a speech-like test signal through the built-in synth, a saw and a saw chord from another app, at a quiet and a hot mic: loud enough, no clipping, the output follows the voice's band envelopes, and silent when the voice or the carrier stops (numbers in `docs/VOCODER_PRESETS.md`). Some Vocoder changes came with them: the output now has a limiter (a saw carrier gives sharp pulses that used to be squashed and distorted), the leveller also turns a hot mic down so the output does not depend on the mic, and Breath above 25% adds noise to another app's carrier.
 
 **How to get a good vocoder sound.** (1) *Mic:* speak close to it (a hand's width, slightly off to the side so the p and b do not pop), in a quiet room, and watch the IN meter: it should move on every syllable and not sit at the top; raise **Mod gain** if it barely moves, lower it if it sits at the top. Headphones keep the vocoder out of the mic. Speak clearly and a little slowly: consonants matter. (2) *Choose the preset by carrier:* built-in synth (hold a chord on the pads) starts with **Clear Speech**, **Classic Robot** or **Choir**; Plaits or another harmonic app starts with **Plaits Voice**; a pad, strings or a drone with **Pad Talker** or **Ghost**; a drum or a plucked sound with **Gated Rhythm**; use **Whisper** with a noise engine; and **Subtle Double** to add a vocoded layer to your own voice (turn Level up if it is too quiet). Then change one row at a time: Bands for clarity, Release for smoothness, Sibilance for s and t, Formant for the size of the voice. (3) *Keep Plaits playing a chord:* a single low note leaves most of the bands empty (a vocoder can only speak where the carrier has energy), so hold a chord of three or four notes spread over two octaves, in a harmonic engine such as a saw, super saw or chord engine, and keep it sustained (envelope on Synth, not Pluck); the more harmonics, the clearer the words. (4) The carrier source is muted FX ONLY in the Mixer by default, so you hear the vocoder and not Plaits plus the vocoder; use the Mixer's DIRECT if you want both.
 
 ### 3.15 Tessera, a wavetable polysynth (2026-11-08)
 Tessera is an original 16-voice, two-layer polysynth with three oscillators per voice. Each oscillator is a wavetable, a waveform (band-limited saws, pulses and stacks with sync), a particle (sampler or granular), a resonator (a struck or bowed modal bank) or six FM/AM/ring/phase-modulating kernels. Two filters, a "former", six envelopes, six LFOs, the Komplex modulator, a 40-slot modulation matrix with a "via" amount, five effects per layer, an arpeggiator with rhythm patterns and a 32-step sequencer complete it. 330 factory programs in 23 categories (Bass, Lead, Pad, Keys, Pluck, Bells, Texture, Rhythm, FX, Organic, Strings, Brass, Organ, Choir, Drone, Ambient, Chiptune, Cinematic, Experimental, Soundscape, Percussion, Arp, Template), 16 user slots.
-* **Play screen**: a strip of eight sections is always on screen (OSC, KERNEL, FILTER, ENV, MOD, FX, ARP, MASTER), with a row of chips under it for the section's units (OSC 1/2/3, LFO 1-6, MATRIX, STEPS...) and, when a chip has more than twelve controls or several units, a pager at the right end. Every control is two taps away and the twelve dials never change shape. LAYER A/B flips the layer. **Finding a program**: the bar at the top always shows the name, category, character and place in the list, with previous / next and a star; tap the name (or hold F2) for the preset sheet: all 330 programs, 26 category chips (eight at a time, arrows to page; any category within three taps), favourites, recent, a letter filter, and a purpose line for each program. MENU keeps the old knob list (Page, Layer, Unit, Bank, Category, Search, Jump, Recent...) for the R1 knob.
+* **Play screen**: a strip of eight sections is always on screen (OSC, KERNEL, FILTER, ENV, MOD, FX, ARP, MASTER), with a row of chips under it for the section's units (OSC 1/2/3, LFO 1-6, MATRIX, STEPS...) and, when a chip has more than twelve controls or several units, a pager at the right end. Every control is two taps away and the twelve dials never change shape. LAYER A/B flips the layer. **Finding a program**: the bar at the top always shows the name, category, character and place in the list, with previous / next and a star; tap the name (or hold F2) for the preset sheet: all 330 programs, 26 category chips (eight at a time, arrows to page; any category within three taps), favourites, recent, a letter filter, and a purpose line for each program. MENU keeps the old row list (Page, Layer, Unit, Bank, Category, Search, Jump, Recent...) for R1.
 * **Keys**: the pads, MIDI keys, the V/Oct and Trig mod inputs. Bend and Mod wheel dials are on the screen. Macros 1-4, Cutoff and Resonance are mod-bus inputs.
 * **Saves**: each copy of the app keeps its own user slots and favourites.
 * Details, CPU figures and gaps: `docs/TESSERA.md`; feature checklist with sources: `docs/IRIDIUM_CLASS_SPEC.md`.
@@ -941,7 +941,7 @@ A studio for beginners. It opens with a loop ready: tap **PLAY**. Five tabs alon
 
 ### 3.24 Runnel (2026-11-14)
 
-A tracker. Eight tracks run down the screen as columns, each row is a sixteenth note, and a cell holds a note, an instrument slot, a volume and one effect command (slide, arpeggio, retrigger, chance, cut, delay, each explained in words under the grid). It opens on a song: tap **PLAY**. Five screens (tabs, or F1): **PATTERN** (the grid; F2 BLOCK, F3 COPY / CUT, F4 PASTE / MIX-IN, transpose, insert and delete row), **SONG** (the order of patterns, new and copied patterns, song or loop), **SOUND** (eight instrument slots a track: drums, bass, keys, lead, pluck), **MIX** (faders, meters, pan, mute, solo, room, master) and **FILE** (starter songs, five save slots, EXPORT WAV to the SD exports folder). The D-pad moves the cursor (left and right through the fields of a track, up and down through the rows), the first knob (**-** and **+**) changes the value under it, a press of it plays, L1 is SHIFT and turns the pads into a legend of commands (undo, redo, note off, clear, block, mute, solo and more). A pad plays a note; with **REC** armed it also writes it, at the cursor when stopped or at the playhead (snapped to the row) when playing. Everything works without touch. No sample playback; nothing heard by ear or run on the device. Full description: `docs/RUNNEL.md`.
+A tracker. Eight tracks run down the screen as columns, each row is a sixteenth note, and a cell holds a note, an instrument slot, a volume and one effect command (slide, arpeggio, retrigger, chance, cut, delay, each explained in words under the grid). It opens on a song: tap **PLAY**. Five screens (tabs, or F1): **PATTERN** (the grid; F2 BLOCK, F3 COPY / CUT, F4 PASTE / MIX-IN, transpose, insert and delete row), **SONG** (the order of patterns, new and copied patterns, song or loop), **SOUND** (eight instrument slots a track: drums, bass, keys, lead, pluck), **MIX** (faders, meters, pan, mute, solo, room, master) and **FILE** (starter songs, five save slots, EXPORT WAV to the SD exports folder). The D-pad moves the cursor (left and right through the fields of a track, up and down through the rows), D-pad left and right (**-** and **+**) change the value under it, SELECT plays, L1 is SHIFT and turns the pads into a legend of commands (undo, redo, note off, clear, block, mute, solo and more). A pad plays a note; with **REC** armed it also writes it, at the cursor when stopped or at the playhead (snapped to the row) when playing. Everything works without touch. No sample playback; nothing heard by ear or run on the device. Full description: `docs/RUNNEL.md`.
 
 ## 4. Effects
 
@@ -957,7 +957,7 @@ row) rather than generating their own signal.
 | **Emcee** | A rap-flow generator: pick one of 16 flow styles (STYLE page or the pads), and it makes the rhythm of syllables, locked to the project clock. It babbles them in a vocal-tract voice (not words), and sends Trig, Accent, Gate, Breath, Phrase, Phrase End, Bar, Env, Pitch and Ad-lib out as signals plus notes. MUTATE (K1) re-rolls some syllables, REGEN (stick click) draws a new seed, R1 changes page. Hold F2 for presets. |
 | **Acid Lab** | A groovebox: two acid bass synths (squealing ladder filter, accent, slide, tie), a 12-voice synthesised drum machine with two kits, 8 x 8 patterns per part, a song of up to 64 sections, a mixer with delay and drive sends, a kick-keyed compressor and a limiter. Tabs BASS 1, BASS 2, DRUMS, MIX, FX, SONG; pads play notes (L1 + pad = accent), K1 turns the step cursor and a K1 press plays, K2 edits, R1 changes tab, the stick click toggles REC. 110 factory sessions (hold F2 or tap PRESETS). Plays Bass 1 / Bass 2 / Drums sends notes to other instruments. See docs/ACID_LAB.md. |
 | **Dread** | An experimental synthesizer for enormous cinematic sounds: stacked oscillator banks of up to 16 unison voices (saw, pulse, a bank of generated wavetables, FM), a sub, noise colours, a formant choir and a struck-metal resonator, a ladder filter with a second formant or comb filter, drive, fold, bit-crush and a sub-harmonic Impact, three envelopes up to two minutes long, two LFOs and a slow random Evolve, a 12-route modulation matrix and five macros (MASS, DARK, MOTION, HEAT, DEPTH), a big hall, a shimmering Abyss, a tempo-synced multitap delay, an ensemble, a spectral freeze and a limiter. Six play modes: poly, mono, legato, drone (latched), arp and hit. Made for the 5 inch touch screen: big tiles, at most eight per card. Six tabs (PLAY, SOUND, TONE, MOVE, SPACE, VIZ), each split into cards by a row of chips; a preset bar on every page (previous, the name in big type, a star for favourites, next); tap a tile to select it and edit it with the big strip, the - and + buttons (COARSE or FINE) or by dragging it, double tap to reset. PLAY opens with five big macro faders (MASS, DARK, MOTION, HEAT, DEPTH), mode and arpeggiator switches and the visualiser; the full-screen neon visualiser (spectrum, scope, phase, spiral, particles) is the only colour. Tap the preset name or press K1 for the preset browser: category chips, a big scrolling list (a tap loads and plays), favourites, RANDOM and INIT. Pads play the scale, a MIDI keyboard and other apps' notes play it too, the stick and hands are mod sources. K1 turns the page, L1+K1 steps presets, K1 click opens the browser, K2 edits (press resets), R1 next card, stick click opens or leaves the visualiser. The 285 factory presets are in the browser. See docs/DREAD.md. |
-| **Circuits** | A synth workshop where every part is real and wears. A patch is made of blocks (101 kinds: oscillators, filters, a lamp-and-cell gate, amplifiers, envelopes, LFOs, mixers, five drum voices, a clock, an eight-step sequencer, logic and random voltages, bucket-brigade delay, chorus and flanger, spring reverb, tape echo, a string ensemble, a frequency shifter and an optical compressor, and the catalogue's second tier: more oscillators and noise, drums, filters, shapers, tube and transformer stages, a rotary cabinet, a vibrato, clock dividers, a sequential switch, a ribbon, a pressure pad and a touch plate); every block is a small circuit whose parts are drawn from the unit's SERIAL, worn by AGE, moved by TEMP and warmed up over minutes. Six pages. **PATCH**: the blocks as cards along the signal with their jacks and cables (audio solid, control dashed, gate dotted, the faint ones are normalled from KEYS); tap a block, then one of its jack buttons, then the block that feeds it (the jack again unplugs it); ADD opens the sheet of blocks, DELETE asks first, VIEW or a drag pans, the arrows at the bottom pick one of thirty-nine starter collections (in DRUM KIT, RHYTHM BOX and SEQUENCE hold a key: the clock runs while it is held; in HAND WAVE the role controls Detune and Depth are the two hands, so point HAND L and HAND R at them on the ASSIGN sheet). **BLOCK**: one block's knobs and its parts sorted by how much of its error each causes. **PLAY**: pads, level and the eight role controls a collection wires to its knobs (ASSIGN targets). **ENV**: AGE, TEMP, WARM-UP, SERIAL, CHAOS, QUALITY (HIGH by default), COLD START, SERVICE (trim), a wear map of the patch and a scope of the first oscillator's pitch drift. **WEAR**: any one part's own wear, NEW, REPLACE, REDRAW, back to AGE. **BENCH**: build a board from resistors, capacitors, diodes, transistors, OTAs and op-amps shown as a drawn schematic (tap a symbol, drag to pan; LIST shows the same parts as rows; FIELD picks a pin, the value, a pot's position or the part's own wear, - / + change it; NAME names the board), watch it on the bench's scope, and WRAP it into a block of the patch. Keys: K1 page, D-pad selection, K2 value (click: reset, or the next field on BENCH), L1 fine, R1 COLD START, L1+R1 SERVICE; on BENCH R1 opens the parts tray and adds, L1+R1 wraps, a K1 click deletes (twice), L1 with a K2 click names. On the schematic a finger on the part you have already chosen holds it, and dragging moves it to another row (only the picture moves). **DRAMA** on the ENV page is off at install: switch it on and worn parts fail audibly (a squeal, a hum, a drifting pitch, a thermal runaway); SAFE RESET, or L1+R1+K2, fixes them. Patches are saved as files in the presets sheet and come in Fresh, Aged and Climate variants. Not there yet: a FAIL button for one part, and no sound has been heard by ear or run on the device (`docs/CIRCUITS.md`). |
+| **Circuits** | A synth workshop where every part is real and wears. A patch is made of blocks (101 kinds: oscillators, filters, a lamp-and-cell gate, amplifiers, envelopes, LFOs, mixers, five drum voices, a clock, an eight-step sequencer, logic and random voltages, bucket-brigade delay, chorus and flanger, spring reverb, tape echo, a string ensemble, a frequency shifter and an optical compressor, and the catalogue's second tier: more oscillators and noise, drums, filters, shapers, tube and transformer stages, a rotary cabinet, a vibrato, clock dividers, a sequential switch, a ribbon, a pressure pad and a touch plate); every block is a small circuit whose parts are drawn from the unit's SERIAL, worn by AGE, moved by TEMP and warmed up over minutes. Six pages. **PATCH**: the blocks as cards along the signal with their jacks and cables (audio solid, control dashed, gate dotted, the faint ones are normalled from KEYS); tap a block, then one of its jack buttons, then the block that feeds it (the jack again unplugs it); ADD opens the sheet of blocks, DELETE asks first, VIEW or a drag pans, the arrows at the bottom pick one of thirty-nine starter collections (in DRUM KIT, RHYTHM BOX and SEQUENCE hold a key: the clock runs while it is held; in HAND WAVE the role controls Detune and Depth are the two hands, so point HAND L and HAND R at them on the ASSIGN sheet). **BLOCK**: one block's dials and its parts sorted by how much of its error each causes. **PLAY**: pads, level and the eight role controls a collection wires to its dials (ASSIGN targets). **ENV**: AGE, TEMP, WARM-UP, SERIAL, CHAOS, QUALITY (HIGH by default), COLD START, SERVICE (trim), a wear map of the patch and a scope of the first oscillator's pitch drift. **WEAR**: any one part's own wear, NEW, REPLACE, REDRAW, back to AGE. **BENCH**: build a board from resistors, capacitors, diodes, transistors, OTAs and op-amps shown as a drawn schematic (tap a symbol, drag to pan; LIST shows the same parts as rows; FIELD picks a pin, the value, a pot's position or the part's own wear, - / + change it; NAME names the board), watch it on the bench's scope, and WRAP it into a block of the patch. Keys: K1 page, D-pad selection, K2 value (click: reset, or the next field on BENCH), L1 fine, R1 COLD START, L1+R1 SERVICE; on BENCH R1 opens the parts tray and adds, L1+R1 wraps, a K1 click deletes (twice), L1 with a K2 click names. On the schematic a finger on the part you have already chosen holds it, and dragging moves it to another row (only the picture moves). **DRAMA** on the ENV page is off at install: switch it on and worn parts fail audibly (a squeal, a hum, a drifting pitch, a thermal runaway); SAFE RESET, or L1+R1+K2, fixes them. Patches are saved as files in the presets sheet and come in Fresh, Aged and Climate variants. Not there yet: a FAIL button for one part, and no sound has been heard by ear or run on the device (`docs/CIRCUITS.md`). |
 
 | **Colossus** | A model of the 1977 dual-layer, ribbon-controlled analog polysynth: 8 voices, two independent layers (oscillator with pulse width modulation, sub and noise, ring modulator, high-pass and low-pass filters, two multi-stage envelopes, delayed sine LFO), per-key pressure to level, brightness and pitch, a draggable ribbon along the foot for pitch glissando or filter sweeps, stereo ensemble, layer / split / balance, eight one-button voices and 134 original presets. Pads (KEYS layer) or any MIDI keyboard play it; stick, hands and wheel are its own bend, brilliance and vibrato, so ASSIGN is not offered. Details and honest limits: `docs/COLOSSUS.md`. |
 | **Pomplemouse** | One sunset-coloured French-touch rack: twelve voice models (ladder mono, chorus poly, pad poly, screamer, cube bass, duo, analog keys, vocoder / formant voice, pocket FM-string-drum, two drum machines, piano), two at once as a stack or a keyboard split, a shared arpeggiator (six modes, sample-exact), a 16-step pattern sequencer with accent, slide, tie, ratchet and eight drum lanes, tape echo with a live reel, chorus / flanger / phaser, reverb, a kick-keyed or clocked pump, a master sweep, a limiter, eight morphing scenes, 150 original presets, and mod outputs (gate, pitch, envelope, pump, step). Pads or a MIDI keyboard play it; the voice input feeds the vocoder. Stick, shoulders and pads are its own gestures, so ASSIGN is not offered. Details and honest limits: `docs/POMPLEMOUSE.md`. |
@@ -971,7 +971,7 @@ row) rather than generating their own signal.
 | **Natural Gate** | Dual-channel zero-bleed low-pass gate. |
 | **Tonestack** | Guitar amp-sim / effects-chain processor. |
 | **Vector Filter** | 3D "vector" filter interface — drag a projected cube face: X = cutoff (log, 40–16kHz), Y = resonance, Z-strip = drive. Low/band/high-pass share one control surface. R1 opens a plain seven-row list (source, cutoff, resonance, drive, wet, type, on/bypass). |
-| **Mosaic** | Four effects in series (filters, delay, repeat, reverse, crush, drive, gate, ring, pitch, reverb), each switched and shaped by its own 16-step pattern. Pads = the focused slot's steps; hold one and turn knob 2 to lock its Amount. |
+| **Mosaic** | Four effects in series (filters, delay, repeat, reverse, crush, drive, gate, ring, pitch, reverb), each switched and shaped by its own 16-step pattern. Pads = the focused slot's steps; hold one and press D-pad left / right to lock its Amount. |
 | **Streams** | Streams dual dynamics gate: per channel an envelope, vactrol, follower, compressor, filter controller or Lorenz generator turning an excite signal into gain. Pick each channel's **Audio** and **Excite** source in the menu (with no excite source the pads are the gate). | Gain and filter-frequency control voltages of both channels patch to any mod input. The module's analogue VCA is a digital one here. |
 | **Squeeze** | Compressor with soft knee, makeup and parallel mix; pick another app as Sidechain to duck under it. |
 | **Airwindows** | Chris Johnson's whole effect library — about 520 real plugins running their own code. Pick a **Source**, a Category (Airwindows' own grouping: Reverb, Tape, Consoles, Dynamics, Dithers...) and step through the Effect. Every plugin's parameters, units and value text come from the plugin itself. Pads and the stick/hands play the first parameters. |
@@ -981,7 +981,7 @@ row) rather than generating their own signal.
 
 A guitar rig for the audio-in: **input trim, noise gate, boost, amp, cabinet, delay, reverb, tuner**, three scenes (A, B, C)
 and saved rigs. With nothing on the audio-in (Input = Auto) it stays silent; set Input to *Test guitar* to hear a built-in
-plucked-string riff, so every knob can be heard without a guitar.
+plucked-string riff, so every dial can be heard without a guitar.
 
 - **Amp.** Four built-in physical models (no brand names; they are tube-stage waveshapers with a voiced tone stack and a
   power amp with sag): *Clean Twin*, *British Crunch*, *Modern High-Gain*, *Bass Drive*. Gain, Bass, Mid, Treble,
@@ -1001,14 +1001,14 @@ plucked-string riff, so every knob can be heard without a guitar.
 - **Effects.** Ping-pong delay (20 ms to 1 s, feedback, tone, mix) and a feedback-delay-network reverb (decay, damping,
   pre-delay, mix). Both ring out when switched off.
 - **Scenes and rigs.** Pads 1-3 switch scenes; a scene holds every setting up to Output Level, and crossfades without
-  clicks. **RIG** lists the factory and saved rigs; *Save Rig* (or press knob 2 on the Rig control) writes
+  clicks. **RIG** lists the factory and saved rigs; *Save Rig* (or L1 + SELECT on the Rig control) writes
   `amp/rigs/<name>.json` with the three scenes and the model and IR file names.
 - **Controls.** Pads: 1-3 scenes, 4 bypass, 5-8 views (Amp, Cab, FX, Chain), 9 boost, 10 gate, 11 delay, 12 reverb,
-  13/14 previous/next rig, 15 tuner, 16 cabinet. Knob 1 (or up/down) moves between controls, knob 2 (or left/right)
-  turns the focused one, pressing knob 2 resets it, pressing knob 1 changes view, R1 opens the full settings list. On
-  the touch screen drag a knob up or down, tap a switch, tap the left or right of a picker.
+  13/14 previous/next rig, 15 tuner, 16 cabinet. D-pad up / down moves between controls, D-pad left / right
+  turns the focused one, L1 + SELECT resets it, SELECT changes view, R1 opens the full settings list. On
+  the touch screen drag a dial up or down, tap a switch, tap the left or right of a picker.
 - **Tuner view.** Mutes the output (switchable) and shows note, cents and Hz (reference 430 to 450 Hz).
-- **MIDI / patching.** Every continuous knob has a ModBus input named "Neural Amp: <knob>" (MIDI Learn maps any CC),
+- **MIDI / patching.** Every continuous dial has a ModBus input named "Neural Amp: <dial>" (MIDI Learn maps any CC),
   every switch a gate input, and Scene A/B/C gates select scenes. The rig's output is a bus source ("Neural Amp") with a
   mixer fader.
 - **Performance.** The meter in the footer is the share of the audio budget the whole rig uses; the Chain view also
@@ -1025,9 +1025,9 @@ rig's Source row). The board is stereo: a mono input feeds both channels and the
 **Board.** Each tile is a pedal in its own colours. Tap the footswitch strip at the bottom of a tile to bypass it, tap the
 tile to open it, drag it onto another tile to reorder the chain. An empty tile opens the pedal browser. SERIES runs the
 chain in order; PARALLEL splits it into lanes A and B (tap the A / B chip on a tile) with a balance slider.
-**Pedal.** Knobs turn by dragging up and down; switches tap through their positions. The big switch bypasses; pedals with
+**Pedal.** Dials turn by dragging up and down; switches tap through their positions. The big switch bypasses; pedals with
 a second switch (TAP, HOLD, FREEZE, INFINITE, BRAKE, PERFORM, RUNAWAY) have it on the left. **EDIT** shows every control,
-including the hidden knobs and dip switches that are not on the face, and for each one a mapping: SOURCE (OFF, EXP 1-4,
+including the hidden dials and dip switches that are not on the face, and for each one a mapping: SOURCE (OFF, EXP 1-4,
 RAMP), DIRECTION (rise or fall) and the OTHER END position it travels to. RAMP is a per-pedal sweep that starts when you
 engage the pedal and lasts 0.3 s to 120 s (or eight beats of the tapped tempo), once or bouncing. EXP 1 and EXP 2 are the
 left and right depth sensors; EXP 1-4 are also mod inputs ("Pedalboard: Exp 1" ... "Exp 4").
@@ -1035,15 +1035,15 @@ left and right depth sensors; EXP 1-4 are also mod inputs ("Pedalboard: Exp 1" .
 `saves/pedalboard/scenes.json`; the board you leave is restored next time). The mod input "Pedalboard: Scene" (0..1 in eight
 steps) switches scenes. MIDI program change does not reach apps in this build.
 **Tuner and tap.** The tuner reads the board input before any pedal. TAP sets the tempo that synced delays, tremolos and
-RAMP follow. **Hardware:** D-pad and knobs do everything (Board: D-pad cursor, knob 2 opens, knob 1 moves the pedal; Pedal:
-D-pad picks a control, knob 2 fine, knob 1 coarse, knob 2 press bypasses; R1 is Edit / next view). Pads 1-10 are the ten
+RAMP follow. **Hardware:** the D-pad, SELECT and L1 do everything (Board: D-pad cursor, SELECT opens the pedal; Pedal:
+D-pad up / down picks a control, D-pad left / right fine, L1 + D-pad left / right coarse, L1 + SELECT bypasses; R1 is Edit / next view). Pads 1-10 are the ten
 footswitches, 11 tap, 12 tuner, 13 and 14 scene down / up, 15 mute, 16 series / parallel.
 
 **Stereo (Setup).** OUTPUT picks MONO (one channel, the old behaviour), STEREO, or PING/SPREAD (every delay ping-pongs and a
 decorrelator widens whatever is still mono). WIDTH goes from mono (0) through as played (100%) to double side (200%); BALANCE
 trims the far channel. With PARALLEL, MIX LANES sends both lanes to both channels and A>L B>R sends lane A left and lane B
 right. The top bar shows left and right output meters and a STEREO / MONO / PHASE! tag. Mod inputs: "Pedalboard: Width" and
-"Pedalboard: Balance" (added to the knobs). Scenes save all of this; older scenes load as STEREO at 100% width.
+"Pedalboard: Balance" (added to the dials). Scenes save all of this; older scenes load as STEREO at 100% width.
 
 | Control | Range | What it does |
 |---|---|---|
@@ -1162,12 +1162,12 @@ Design notes, the "inspired by" list, the trademark and trade-dress note and the
 | **Turing Machine** | Clocked 16-bit shift register, "Locks" sets random-vs-repeat. |
 | **Teletype** | Eight trigger scripts (S1-S8), a metro (M) and an init script (I) in its own little language, with four patterns. Plays any instrument through its **Plays** row and drives the grid (see §5.3). |
 | **Kria** | A four-track step sequencer where every parameter has its own loop, clock division and probability. Plays on the grid (see §5.3); Teletype can drive it with KR ops. |
-| **Grid** | The on-screen monome grid (8 × 16 up to 64 × 128) that apps play on, and the way to hand the grid to an app (see §5.3). Its menu shows the live keys and size tiles; Arc (five ring gauges) and Arc Knobs (bank chips and 16 knob cells) have matching touch menus. |
+| **Grid** | The on-screen monome grid (8 × 16 up to 64 × 128) that apps play on, and the way to hand the grid to an app (see §5.3). Its menu shows the live keys and size tiles; Arc (five ring gauges) and Arc Knobs (bank chips and 16 route cells) have matching touch menus. |
 | **Orca** | The Orca livecoding sequencer: a grid of letters that run as operators and play notes. Edited by pad (D-pad moves the cursor, pads type glyphs, F2 turns the pages, SELECT erases); bundled examples, Save. Plays its own plain voice or any instrument on the note bus (see §5.2). |
 | **Marbles** | Marbles: random rhythms and melodies with deja vu, played on any instrument (see §3.5). |
 | **Tides** | Tides (2018): four linked envelopes, LFOs or oscillators (see §3.5). |
 | **Sequencer** | Multi-track step sequencer in the spirit of Sugar Bytes DrumComputer. Per step (the step you last touched): pitch, rolls, delay, **velocity, accent, flam and chance**; per track: length, rate, probability, **accent amount**. The Drum instrument has the basic Kick/Snare/Hat/Clap plus **808 and 909 voices** (kicks, snares, claps, closed/open hats, toms, 808 rim and cowbell); a closed hat cuts an open one. The 808/909 voices model how those machines make their sounds; the 909's hats were ROM samples on the real machine, so here they are the same six-oscillator metal, brighter and tighter. |
-| **Ledger** | A tracker: 8 tracks × up to 64 rows × 16 patterns, each track a Plaits voice or (its Plays row) any instrument app. Plays only when started in Ledger; **Transport** (Own / Follow) can join the device clock (§5.1). Play view = performance (pads 1–8 mute, 9–16 loop / reverse / octave / half speed / dark); R1 = the editor (knob 1 rows, press for next field; knob 2 value, press to clear; pads enter notes). Effects: T M H D (sound locks), R retrigger, P chance, N nudge. |
+| **Ledger** | A tracker: 8 tracks × up to 64 rows × 16 patterns, each track a Plaits voice or (its Plays row) any instrument app. Plays only when started in Ledger; **Transport** (Own / Follow) can join the device clock (§5.1). Play view = performance (pads 1–8 mute, 9–16 loop / reverse / octave / half speed / dark); R1 = the editor (D-pad up / down rows, SELECT for the next field; D-pad left / right value, L1 + SELECT to clear; pads enter notes). Effects: T M H D (sound locks), R retrigger, P chance, N nudge. |
 | **CV Out** | 32 independent CV outputs sent as MIDI CC to an external MIDI-to-CV box. |
 | **MIDI Learn** | Browse/add/remove CC → modulation-target mappings. |
 | **Portal** | Eight-cable patch matrix: any registered source (LFOs, clocked random, audio buses) to any registered destination (Portal's own sends, or another app's modulation parameter). Direct monitor is off by default. Patches last for the session only — no patch-file persistence yet. |
@@ -1226,7 +1226,7 @@ code: thirteen apps (quantizers, shift register, sequencers, envelopes, LFOs,
 chords, Lorenz...) on its own 128x64 screen (four of them at once, see below). The D-pad is its two encoders
 (up/down the left one, left/right the right), SELECT the right encoder's button
 (hold for the app list), the top pad row its four buttons, the second pad row
-its four trigger inputs. CV 1–4 take a mod-bus input or the Controls knobs (the
+its four trigger inputs. CV 1–4 take a mod-bus input or the Controls dials (the
 stick and hands play them); triggers come from the pads or the mod bus. Its four
 outputs patch to any mod input, and one output can play notes on another app.
 Its settings persist in `saves/oc/`.
@@ -1556,8 +1556,8 @@ be detected on macOS — an Apple platform requirement, not a bug.
 
 What each button does is a mapping you can change in the **Controller** app
 (Utilities): two maps, **Navigate** (home screen and menus) and **Play**
-(apps on their play view). Select an action, press knob 2, then press the
-button or move the stick/trigger you want; knob 2 left clears it; "Reset
+(apps on their play view). Select an action, press L1 + SELECT, then press the
+button or move the stick/trigger you want; D-pad left clears it; "Reset
 this map" restores the defaults. Saved to `saves/controller_map.json`.
 
 Defaults: Navigate is the original DualSense layout (D-pad left/right
@@ -1604,6 +1604,6 @@ Create = F3, D-pad = the device D-pad.
   "doesn't panic."
 
 ## Polish notes (2026-11-07)
-- Studio arrangement: each lane has M (mute) and S (solo). The knob bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.
+- Studio arrangement: each lane has M (mute) and S (solo). The dial bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.
 - Drums: the 909 flam has Level and Gap; the 303 panel has a TAP button; there are twelve bass presets; the bass route is saved with the patterns.
 - Retro, Neo Geo: player 2 plays from MIDI notes 60 62 64 65 67 69 71 72 (up, down, left, right, A, B, C, D) and 74 (Start). Save data is kept in saves/neogeo/<game>.backup.

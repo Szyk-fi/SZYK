@@ -123,9 +123,9 @@ impl App for TemplateApp {
         Text::new("Template", Point::new(20, 30), title).draw(fb).ok();
 
         let dim = MonoTextStyle::new(&SPLEEN_6X12, DIM);
-        Text::new(&format!("Frequency {:.0} Hz (knob 1)", self.freq.get()), Point::new(20, 60), dim).draw(fb).ok();
-        Text::new(&format!("Volume {:.2} (knob 2)", self.volume.get()), Point::new(20, 75), dim).draw(fb).ok();
-        Text::new("Pad 0: hold to play. Knob1 press: reset frequency.", Point::new(20, 340), dim).draw(fb).ok();
+        Text::new(&format!("Frequency {:.0} Hz (L1 + D-pad left / right)", self.freq.get()), Point::new(20, 60), dim).draw(fb).ok();
+        Text::new(&format!("Volume {:.2} (D-pad left / right)", self.volume.get()), Point::new(20, 75), dim).draw(fb).ok();
+        Text::new("Pad 0: hold to play. SELECT: reset frequency.", Point::new(20, 340), dim).draw(fb).ok();
     }
 }
 

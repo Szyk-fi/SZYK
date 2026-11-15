@@ -26,7 +26,7 @@ use super::monome_menu::{self as mm, Act, Hit, Pal};
 use embedded_graphics::{mono_font::MonoTextStyle, pixelcolor::Rgb565, prelude::*, text::Text};
 use std::sync::Arc;
 
-const APP_NAME: &str = "Knobs";
+const APP_NAME: &str = "Rings";
 pub const BANKS: usize = 4;
 const KNOBS: usize = BANKS * MAX_ENCODERS;
 /// Steps for a knob's whole range (one turn of a real arc).
@@ -46,7 +46,7 @@ const C_ROUTES: usize = 1;
 const N_CONTROLS: usize = C_ROUTES + KNOBS;
 
 fn knob_name(k: usize) -> String {
-    format!("Knob {}{}", k % MAX_ENCODERS + 1, (b'A' + (k / MAX_ENCODERS) as u8) as char)
+    format!("Ring {}{}", k % MAX_ENCODERS + 1, (b'A' + (k / MAX_ENCODERS) as u8) as char)
 }
 
 /// One ring drawn as a knob at `v` (0..1), with the bank's dot.
@@ -81,7 +81,7 @@ pub struct ArcKnobsApp {
 fn kit_config() -> KitConfig {
     KitConfig {
         app_id: "arc_knobs",
-        layers: vec![Layer::Native(0, "KNOBS")],
+        layers: vec![Layer::Native(0, "RINGS")],
         hero: Vec::new(),
         browse: None,
         routes: Routes { stick_x: None, stick_y: None, hand_l: None, hand_r: None },
@@ -233,8 +233,8 @@ impl ArcKnobsApp {
     fn draw_menu(&mut self, f: &mut FrameBuffer) {
         let p = &MENU;
         kids_kit::text(f, "ARC KNOBS", 12, 4, Size2::Large, p.ink, -1);
-        kids_kit::text(f, "ROUTE EACH KNOB TO AN APP", 166, 10, Size2::Medium, p.dim, -1);
-        kids_kit::text(f, "R1: THE KNOBS", 628, 10, Size2::Medium, p.dim, 1);
+        kids_kit::text(f, "ROUTE EACH RING TO AN APP", 166, 10, Size2::Medium, p.dim, -1);
+        kids_kit::text(f, "R1: THE RINGS", 628, 10, Size2::Medium, p.dim, 1);
         let sel = self.list.selected.min(N_CONTROLS - 1);
 
         // Bank chips: the live bank lit.
@@ -280,7 +280,7 @@ impl ArcKnobsApp {
         if sel == C_BANK {
             kids_kit::text(f, &format!("BANK {value}"), dx + 12, dy + 15, Size2::Medium, p.accent, -1);
             let b = self.bank;
-            kids_kit::text(f, &mm::fit(&format!("THE RINGS TURN KNOBS 1{0}-4{0}", (b'A' + b as u8) as char), 320, Size2::Medium), dx + 96, dy + 15, Size2::Medium, p.ink, -1);
+            kids_kit::text(f, &mm::fit(&format!("THE RINGS TURN CELLS 1{0}-4{0}", (b'A' + b as u8) as char), 320, Size2::Medium), dx + 96, dy + 15, Size2::Medium, p.ink, -1);
         } else {
             kids_kit::text(f, &name.to_uppercase(), dx + 12, dy + 15, Size2::Medium, p.accent, -1);
             let to = if value == "None" { "NOT ROUTED".to_string() } else { value };
@@ -304,8 +304,8 @@ impl ArcKnobsApp {
             let (x, y, w, h) = cell_rect(sel - C_ROUTES);
             mm::focus(f, x, y, w, h, 6, p.accent);
         }
-        kids_kit::text(f, "UP/DOWN: KNOB   LEFT/RIGHT: ROUTE   PRESS KNOB: CLEAR   R1: BACK TO THE KNOBS", 12, 326, Size2::Small, p.dim, -1);
-        kids_kit::text(f, "THE ARC TURNS THE LIVE BANK'S FOUR KNOBS   PUSH A RING: NEXT BANK", 12, 342, Size2::Small, p.dim, -1);
+        kids_kit::text(f, "UP/DOWN: RING   LEFT/RIGHT: ROUTE   L1+SELECT: CLEAR   R1: BACK TO THE RINGS", 12, 326, Size2::Small, p.dim, -1);
+        kids_kit::text(f, "THE ARC TURNS THE LIVE BANK'S FOUR RINGS   PUSH A RING: NEXT BANK", 12, 342, Size2::Small, p.dim, -1);
     }
 }
 
@@ -416,7 +416,7 @@ impl App for ArcKnobsApp {
         let title = MonoTextStyle::new(&SPLEEN_8X16, INK);
         let small = MonoTextStyle::new(&SPLEEN_6X12, DIM);
         Text::new("ARC KNOBS", Point::new(8, 18), title).draw(f).ok();
-        let holds = if self.a.focus().as_deref() == Some(APP_NAME) { "arc: these knobs".to_string() } else { format!("arc: {} (SELECT takes it)", self.a.focus().unwrap_or_else(|| "nobody".into())) };
+        let holds = if self.a.focus().as_deref() == Some(APP_NAME) { "arc: these rings".to_string() } else { format!("arc: {} (SELECT takes it)", self.a.focus().unwrap_or_else(|| "nobody".into())) };
         Text::new(&holds, Point::new(200, 18), title).draw(f).ok();
         // Four banks of four, the live bank bright.
         let (x0, y0, cw, ch) = (16, 40, (WIDTH as i32 - 32) / 4, 68);
@@ -453,7 +453,7 @@ impl App for ArcKnobsApp {
                 Text::new(&to.chars().take(16).collect::<String>(), Point::new(x + 52, y + 50), MonoTextStyle::new(&SPLEEN_6X12, ink)).draw(f).ok();
             }
         }
-        Text::new("turn a ring: its knob   push: next bank   pads + knobs: without an arc   R1: routes", Point::new(8, 354), small).draw(f).ok();
+        Text::new("turn a ring: its cell   push: next bank   pads + D-pad: without an arc   R1: routes", Point::new(8, 354), small).draw(f).ok();
     }
     fn slint_extra(&mut self) -> SlintExtra {
         let mut fb = FrameBuffer::new();

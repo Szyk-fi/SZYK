@@ -383,9 +383,9 @@ impl Sorter {
             vec![("R1", "menu"), ("F2", "view")]
         } else {
             match VIEWS[self.view] {
-                View::Map => vec![("D-PAD", "walk"), ("K1", "zoom"), ("SELECT", "play"), ("PADS", "16 most alike"), ("L1", "kind"), ("F2", "view"), ("R1", "menu")],
-                View::List => vec![("UP DOWN", "sound"), ("LEFT RIGHT", "sort"), ("K1", "page"), ("SELECT", "play"), ("PADS", "most alike"), ("L1", "kind"), ("F2", "view")],
-                View::Kit => vec![("PADS", "play"), ("K1", "pad"), ("UP DOWN", "swap"), ("LEFT RIGHT", "take"), ("SELECT", "build"), ("L1", "lock"), ("K2", "export")],
+                View::Map => vec![("D-PAD", "walk"), ("L1+LEFT RIGHT", "zoom"), ("SELECT", "play"), ("PADS", "16 most alike"), ("L1", "kind"), ("F2", "view"), ("R1", "menu")],
+                View::List => vec![("UP DOWN", "sound"), ("LEFT RIGHT", "sort"), ("L1+LEFT RIGHT", "page"), ("SELECT", "play"), ("PADS", "most alike"), ("L1", "kind"), ("F2", "view")],
+                View::Kit => vec![("PADS", "play"), ("L1+LEFT RIGHT", "pad"), ("UP DOWN", "swap"), ("LEFT RIGHT", "take"), ("SELECT", "build"), ("L1", "lock"), ("K2", "export")],
             }
         };
         x.hint_keys = hints.iter().map(|h| h.0.to_string()).collect();

@@ -699,7 +699,7 @@ impl AtlasApp {
         if let Ok(mut slot) = self.s.pending.lock() {
             *slot = Some(Box::new(engine)); // a never-played pending engine is simply dropped here
         }
-        self.status = if dropped.is_empty() { String::new() } else { format!("no knob for macro {}", dropped.join(", ")) };
+        self.status = if dropped.is_empty() { String::new() } else { format!("no dial for macro {}", dropped.join(", ")) };
         self.patch = patch;
         self.loaded = self.panel_values();
     }

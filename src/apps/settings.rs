@@ -223,7 +223,7 @@ impl SettingsApp {
             Selection::OpenControls => "Controls page".into(),
             Selection::OutputDevice(i) => self.outputs.get(i).cloned().unwrap_or_default(),
             Selection::InputDevice(i) => self.inputs.get(i).cloned().unwrap_or_default(),
-            Selection::Sensitivity => "Knob Sensitivity".into(),
+            Selection::Sensitivity => "MIDI Encoder Sensitivity".into(),
             Selection::NavSpeed => "List Nav Speed".into(),
             Selection::ShowCpu => "Show CPU Usage".into(),
             Selection::StopOnLeave => "Stop Sound On Leave".into(),
@@ -400,7 +400,7 @@ impl SettingsApp {
         let (detail,value)=match row {Some(Row::Leaf(sel))=>(self.leaf_name(sel),self.leaf_value(sel)),_ => (self.group_name(section).into(), self.group_summary(section))};
         let help=match row {
             Some(Row::Leaf(Selection::OpenControls))=>"Opens the Controls page: a picture of the device, what every button does, and how to rebind it. Press to open.",
-            Some(Row::Leaf(Selection::Sensitivity))=>"Adjust how quickly MIDI knobs change a parameter. Left / right to adjust.",
+            Some(Row::Leaf(Selection::Sensitivity))=>"Adjust how quickly a connected MIDI controller's encoders change a parameter. Left / right to adjust.",
             Some(Row::Leaf(Selection::NavSpeed))=>"Encoder ticks per menu step. D-pad taps always move one row. Left / right to adjust.",
             Some(Row::Leaf(Selection::ShowCpu))=>"Show the live audio-engine load in the system header. Left / right to change.",
             Some(Row::Leaf(Selection::StopOnLeave))=>"On: an app that is not patched, pinned or pad-locked fades out and stops when you leave it. Left / right to change.",
@@ -535,7 +535,7 @@ impl App for SettingsApp {
         let hint = match rows.get(self.list.selected) {
             Some(Row::Group(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
             Some(Row::Leaf(Selection::OpenControls)) => "SELECT: open the Controls page".to_string(),
-            Some(Row::Leaf(sel)) => format!("knob2: change {}   press knob2: select/reset", self.leaf_name(*sel)),
+            Some(Row::Leaf(sel)) => format!("left/right: change {}   SELECT: select   L1+SELECT: reset", self.leaf_name(*sel)),
             None => String::new(),
         };
         Text::new(&hint, Point::new(20, 337), dim).draw(fb).ok();

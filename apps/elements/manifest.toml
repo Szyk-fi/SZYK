@@ -6,6 +6,9 @@ description = "Bowed, blown and struck physical models: an exciter feeding a res
 icon = "mi_icons/elements.svg"
 audio_outputs = ["Elements"]
 notes_in = true
+# Takes an external exciter (a cable, or the Test Tone); its internal exciters play without one.
+audio_in = true
+audio_in_ports = ["Exciter"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Elements Level",

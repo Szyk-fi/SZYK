@@ -697,8 +697,8 @@ impl App for MixerApp {
 
         let hint = match rows.get(self.list.selected) {
             Some(Row::Group(_)) => "up/down: browse   SELECT: expand/collapse".to_string(),
-            Some(Row::Leaf(Selection::ChannelLevel(_))) => "knob2: level   knob1 press: mute   L1: solo   R1: DIRECT / FX ONLY (processors: HEAR)".to_string(),
-            Some(Row::Leaf(sel)) => format!("knob2: change {}   press knob2: reset to 100%", self.leaf_name(*sel)),
+            Some(Row::Leaf(Selection::ChannelLevel(_))) => "left/right: level   SELECT: mute   L1: solo   R1: DIRECT / FX ONLY (processors: HEAR)".to_string(),
+            Some(Row::Leaf(sel)) => format!("left/right: change {}   L1+SELECT: reset to 100%", self.leaf_name(*sel)),
             None => String::new(),
         };
         Text::new(&hint, Point::new(16, 337), dim).draw(fb).ok();

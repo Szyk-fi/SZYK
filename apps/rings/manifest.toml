@@ -7,6 +7,9 @@ icon = "mi_icons/rings.svg"
 firmware = ["Stock", "Mini-Elements"]
 audio_outputs = ["Rings"]
 notes_in = true
+# Takes an external exciter (a cable, or the Test Tone); its built-in exciter plays without one.
+audio_in = true
+audio_in_ports = ["Exciter"]
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Rings Level",

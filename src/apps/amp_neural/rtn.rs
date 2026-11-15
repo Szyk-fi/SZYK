@@ -100,7 +100,7 @@ pub fn parse(root: &Value) -> Result<RtNet, String> {
     let in_shape = root.get("in_shape").and_then(|s| s.as_array()).ok_or("not an RTNeural model: no in_shape")?;
     let n_in0 = in_shape.last().and_then(|v| v.as_u64()).ok_or("in_shape has no size")? as usize;
     if n_in0 != 1 {
-        return Err(format!("models with {n_in0} inputs (knob-conditioned) are not supported; only a plain mono input"));
+        return Err(format!("models with {n_in0} inputs (dial-conditioned) are not supported; only a plain mono input"));
     }
     let layers_j = root.get("layers").and_then(|l| l.as_array()).ok_or("no layers")?;
     if layers_j.is_empty() {

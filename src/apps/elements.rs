@@ -184,6 +184,16 @@ impl Module for Elements {
         })]
     }
 
+    /// The external input (a cable, or the Test Tone from the Patch map) is the same pick as the menu row.
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        if port != 0 { return false; }
+        self.source.store(source.unwrap_or(NO_SOURCE), Ordering::Relaxed);
+        true
+    }
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        (port == 0).then(|| crate::audio_bus::source_opt(self.source.load(Ordering::Relaxed)))
+    }
+
     fn edit_extra(&mut self, _i: usize, delta: i32) {
         let cur = self.source.load(Ordering::Relaxed);
         self.source.store(self.audio_bus.cycle(cur, delta.signum()), Ordering::Relaxed);

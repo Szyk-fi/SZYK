@@ -303,3 +303,11 @@ One job, one control. What was found and what changed:
 | Tap a segment of the page strip | Go to that page |
 
 The hint lines say so: `↑↓ ROW (HOLD: FASTER) · L1 PAGE · ◀▶ VALUE · SELECT OPEN`.
+
+**4.7 There are no knobs, so the second dial is L1 + D-pad.** Some apps read two dials (`Input::knob1`, `Input::knob2`), a habit
+from encoder hardware. The console reaches them with what it has: D-pad left / right is the first (`Input::dial2`, L1 not held),
+**L1 held + D-pad left / right** is the second (`Input::dial1`; a connected MIDI controller's first encoder gives it too).
+SELECT is the old "press knob 1", **L1 + SELECT** the old "press knob 2" (reset, learn, load). Apps that have a second dial
+(Looper level, Cairn tempo, Vocoder sibilance, Theremin range, the demo synth's cutoff, Circuits pages, Sorter zoom) read
+`dial1()` and `dial2()`. Nothing the player reads may say "knob": `glass_controls_audit` scans every string of every app, the
+Slint panels, the manifests, the manual and the run-time text, with a short allowlist for hardware that really has them (Push 2).

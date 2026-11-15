@@ -220,6 +220,8 @@ struct Params {
     tap_active: AtomicBool,
     tap_ms: AtomicF32,
     held: Mutex<[bool; 16]>,
+    /// Pads pressed since the audio thread last looked (bit i = pad i). A tap shorter than one audio block still plucks.
+    pressed: AtomicU32,
     /// A downsampled snapshot of this block's real processed (dry+wet
     /// mixed) output, refreshed once per audio block, for the Slint
     /// oscilloscope -- real audio, not fabricated (same technique
@@ -261,7 +263,9 @@ impl Params {
             shimmer_regen: AtomicBool::new(true),
             glimmer_amount: AtomicF32::new(0.0),
             glimmer_high_band: AtomicBool::new(true),
-            karplus_mode: AtomicBool::new(false),
+            // The string is the voice: a pad plucks it as soon as the app opens. (DELAY mode, where the pads tap the echo
+            // time and nothing sounds without an input, is one switch away: the Delay/Karplus control.)
+            karplus_mode: AtomicBool::new(true),
             octave: AtomicI32::new(0),
             feedback: AtomicF32::new(0.3),
             echo_on: AtomicBool::new(false),
@@ -276,6 +280,7 @@ impl Params {
             tap_active: AtomicBool::new(false),
             tap_ms: AtomicF32::new(300.0),
             held: crate::util::primed_mutex([false; 16]),
+            pressed: AtomicU32::new(0),
             waveform_snapshot: crate::util::primed_mutex(Vec::with_capacity(96)),
             lfo_phase: AtomicF32::new(0.0),
             lfo_value: AtomicF32::new(0.0),
@@ -778,6 +783,11 @@ impl PlayHost for StarlabApp {
         CONTROLS[i % 16].1.to_string()
     }
     fn kit_value(&self, i: usize) -> String {
+        // The dial's value box is about nine characters wide; the menu row (leaf_value) has room for size and pitch both.
+        if CONTROLS[i % 16].0 == Selection::SizePitch {
+            let bipolar = (self.params.size_pitch.get().clamp(0.0, 1.0) - 0.5) * 2.0;
+            return format!("{:+.1}oct", -bipolar);
+        }
         self.leaf_value(CONTROLS[i % 16].0)
     }
     fn kit_norm(&self, i: usize) -> Option<f32> {
@@ -907,6 +917,15 @@ impl App for StarlabApp {
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         crate::app::play_kit::adjust_in(self, index, delta)
     }
+    /// The reverb tank listens to one input (the Source row of the menu); nothing until one is picked.
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        (port == 0).then(|| crate::audio_bus::source_opt(self.params.source.load(Ordering::Relaxed)))
+    }
+    fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
+        if port != 0 { return false; }
+        self.params.source.store(source.unwrap_or(crate::audio_bus::NO_SOURCE), Ordering::Relaxed);
+        true
+    }
     fn needs_background_audio(&self) -> bool { self.params.source.load(Ordering::Relaxed) != crate::audio_bus::NO_SOURCE }
     fn supports_pad_lock(&self) -> bool { true }
     fn play_surface(&self) -> bool { true }
@@ -952,6 +971,9 @@ impl App for StarlabApp {
 
         let mut held = self.params.held.lock().unwrap();
         for (i, pressed) in input.grid.iter().enumerate() {
+            if *pressed && !held[i] {
+                self.params.pressed.fetch_or(1 << i, Ordering::Release);
+            }
             held[i] = *pressed;
         }
     }
@@ -1380,6 +1402,7 @@ impl AudioProcessor for StarlabProcessor {
             self.held_cache = *g;
         }
         let held = self.held_cache;
+        let mut latched = self.params.pressed.swap(0, Ordering::Acquire);
 
         let fired = self.jacks.poll_trig();
         let gate = self.jacks.gate();
@@ -1411,6 +1434,11 @@ impl AudioProcessor for StarlabProcessor {
                 }
                 self.prev_held[i] = held[i];
             }
+            // A pad pressed and let go between two blocks never shows in `held`; the latch still has it.
+            if rising_pad.is_none() && latched != 0 {
+                rising_pad = Some(latched.trailing_zeros() as usize);
+            }
+            latched = 0;
             let any_held = held.iter().any(|&h| h);
 
             if let Some(i) = rising_pad {
@@ -1464,7 +1492,8 @@ impl AudioProcessor for StarlabProcessor {
                 } else if any_held || gate {
                     new_val += self.next_rand() * 0.15; // continuous "bow"
                 }
-                self.karplus_buf[idx] = new_val;
+                // A held pad bows the string with noise forever: bound it, so a long bow can never grow without limit.
+                self.karplus_buf[idx] = new_val.clamp(-3.0, 3.0);
                 self.karplus_pos = (self.karplus_pos + 1) % len;
                 out
             } else {
@@ -1563,7 +1592,7 @@ impl AudioProcessor for StarlabProcessor {
             // --- Regenerative shimmer (REGEN on): pitch-shift the tail, feed
             // back into next sample's comb input. ---
             self.shimmer_feedback_carry = if shimmer_regen && shimmer_amount > 0.0001 {
-                self.shimmer_shifter.process(pitched_tail, shimmer_rate) * shimmer_amount
+                (self.shimmer_shifter.process(pitched_tail, shimmer_rate) * shimmer_amount).clamp(-4.0, 4.0)
             } else {
                 0.0
             };
@@ -1582,7 +1611,10 @@ impl AudioProcessor for StarlabProcessor {
 
             let echo_contrib = if echo_on { dk_signal } else { 0.0 };
             let mixed = dry_raw * dry_level + wet_out * wet_level + echo_contrib * wet_level;
-            mono[n] = (mixed * (lv0 + (lv1 - lv0) * (n + 1) as f32 / frames as f32)).tanh();
+            let out = (mixed * (lv0 + (lv1 - lv0) * (n + 1) as f32 / frames as f32)).tanh();
+            // Whatever a storm of settings and inputs does to the tank, a non-finite sample never leaves it: empty the tank
+            // (a rare event, so the cost does not matter) and carry on in silence.
+            mono[n] = if out.is_finite() { out } else { self.clear_all(); 0.0 };
         }
 
         for (out, s) in buffer.chunks_mut(channels).zip(mono.iter()) {
@@ -1697,6 +1729,68 @@ mod tests {
         let (mut a, bus) = mk();
         let shut = run(&mut a, &bus, &[("Starlab: Trig", 1.0), ("Starlab: Level", 0.0)]);
         assert!(rms(&shut[2000..]) < rms(&base[2000..]) * 0.02, "Level 0 closes the output");
+    }
+
+    /// The pads run from the bottom-left (lowest) to the top-right, the same on every app (`pad_order`), and the default
+    /// voice is the string, so a pad sounds the moment the app opens.
+    #[test]
+    fn pads_run_up_from_the_bottom_left_and_the_default_voice_is_the_string() {
+        let (app, _bus) = new_app();
+        assert!(app.karplus(), "the string is the default voice");
+        assert_eq!(app.pad_note(12), 48, "the bottom-left pad is C3");
+        let notes: Vec<i32> = (0..16).map(|r| app.pad_note(crate::pad_order::pad_of(r))).collect();
+        assert!(notes.windows(2).all(|w| w[1] == w[0] + 1), "chromatic, bottom-left lowest: {notes:?}");
+        assert_eq!(app.pad_note(3), 63, "the top-right pad is the highest");
+        assert_eq!(app.kit_midi_pad(48), Some(12), "MIDI C3 plays the bottom-left pad");
+    }
+
+    /// Through the tank alone (no string, dry 0): a tapped source is heard, at the default input gain, decay and wet.
+    #[test]
+    fn the_tank_alone_makes_sound_from_a_tapped_source_at_default_gain_decay_and_wet() {
+        let (mut app, audio_bus) = new_app();
+        let source = audio_bus.register("Source");
+        app.params.source.store(1, Ordering::Relaxed);
+        app.params.dry.set(0.0);
+        *source.lock().unwrap() = (0..512).map(|n| 0.25 * (n as f32 * 0.0288).sin()).collect();
+        let mut processor = app.audio_processor().unwrap();
+        let mut buffer = vec![0.0f32; 512 * 2];
+        let mut peak = 0.0f32;
+        for _ in 0..60 {
+            processor.process(&mut buffer, 2, 48000.0);
+            assert!(buffer.iter().all(|s| s.is_finite()));
+            peak = peak.max(buffer.iter().fold(0.0f32, |m, &s| m.max(s.abs())));
+        }
+        assert!(peak > 0.01, "the tank is silent at default input gain / decay / wet: {peak}");
+    }
+
+    /// The reproduction of the silence report: DELAY mode (the old default) with nothing patched makes no sound from a pad,
+    /// because the pad only taps the echo time and there is nothing to echo. That is why the string is the default voice.
+    #[test]
+    fn delay_mode_with_no_input_is_silent_from_a_pad_which_is_why_the_string_is_the_default() {
+        let (mut app, _bus) = new_app();
+        app.params.karplus_mode.store(false, Ordering::Relaxed);
+        let mut processor = app.audio_processor().unwrap();
+        let mut buffer = vec![0.0f32; 512 * 2];
+        *app.params.held.lock().unwrap() = std::array::from_fn(|i| i == 12);
+        let mut peak = 0.0f32;
+        for i in 0..40 {
+            if i == 2 { *app.params.held.lock().unwrap() = [false; 16]; }
+            processor.process(&mut buffer, 2, 48000.0);
+            peak = peak.max(buffer.iter().fold(0.0f32, |m, &s| m.max(s.abs())));
+        }
+        assert!(peak < 1e-6, "delay mode has nothing to echo: {peak}");
+        // And the default voice, the same pad, sounds.
+        let (app, _bus) = new_app();
+        let mut app = app;
+        let mut processor = app.audio_processor().unwrap();
+        *app.params.held.lock().unwrap() = std::array::from_fn(|i| i == 12);
+        let mut peak = 0.0f32;
+        for i in 0..40 {
+            if i == 2 { *app.params.held.lock().unwrap() = [false; 16]; }
+            processor.process(&mut buffer, 2, 48000.0);
+            peak = peak.max(buffer.iter().fold(0.0f32, |m, &s| m.max(s.abs())));
+        }
+        assert!(peak > 0.05, "the default voice is the string and sounds from a pad: {peak}");
     }
 
     /// A silent tapped source, no pads held -- must be silence, not a

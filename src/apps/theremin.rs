@@ -516,11 +516,11 @@ impl App for ThereminApp {
             if input.navigation_steps != 0 {
                 p.nudge(P_SCALE, input.navigation_steps.signum());
             }
-            if input.knob2 != 0 {
-                p.nudge(P_VOICE, input.knob2.signum());
+            if input.dial2() != 0 {
+                p.nudge(P_VOICE, input.dial2().signum());
             }
-            if input.knob1 != 0 {
-                p.nudge(P_RANGE, input.knob1.signum());
+            if input.dial1() != 0 {
+                p.nudge(P_RANGE, input.dial1().signum());
             }
         }
     }

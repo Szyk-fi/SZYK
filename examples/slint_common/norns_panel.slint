@@ -49,8 +49,8 @@ export component NornsPanel inherits InstrumentPanel {
         }
         Text {
             text: root.mode == "SELECT"
-                ? "KNOB turn: choose  ·  press: run"
-                : "KNOB1/2 = E2/E3 (+PAD16 = E1)  ·  PRESS = K2/K3\nPADS 13-15 = K1-K3  ·  11 PARAMS  ·  12 SELECT  ·  1-8 NOTES";
+                ? "D-PAD: choose  ·  SELECT: run"
+                : "UP/DN = E2, LT/RT = E3 (+PAD16 = E1)  ·  SELECT = K2, L1+SELECT = K3\nPADS 13-15 = K1-K3  ·  11 PARAMS  ·  12 SELECT  ·  1-8 NOTES";
             color: root.ink.with-alpha(0.72);
             font-family: "JetBrains Mono";
             font-size: 14px;

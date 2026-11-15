@@ -1173,9 +1173,9 @@ impl App for AmpApp {
     fn hint(&self) -> String {
         if self.view == View::Library && !self.menu {
             if self.kb_open {
-                "\u{2191}\u{2193}\u{25C0}\u{25B6} KEY \u{B7} KNOB 2 TYPE \u{B7} OK CLOSES".into()
+                "\u{2191}\u{2193}\u{25C0}\u{25B6} KEY \u{B7} D-PAD TYPE \u{B7} OK CLOSES".into()
             } else {
-                "\u{2191}\u{2193} PICK \u{B7} \u{25C0}\u{25B6} FILTER \u{B7} KNOB 2 LOAD \u{B7} PAD 15 SORT \u{B7} PAD 16 SEARCH".into()
+                "\u{2191}\u{2193} PICK \u{B7} \u{25C0}\u{25B6} FILTER \u{B7} L1+SELECT LOAD \u{B7} PAD 15 SORT \u{B7} PAD 16 SEARCH".into()
             }
         } else if self.menu {
             "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} R1 AMP VIEW".into()

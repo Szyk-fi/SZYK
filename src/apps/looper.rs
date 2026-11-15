@@ -327,7 +327,7 @@ impl App for LooperApp {
         if self.menu {
             "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} R1 LOOP VIEW".into()
         } else {
-            "TAP OR PAD 1 LOOPS \u{B7} PADS STOP UNDO REDO \u{B7} KNOBS LEVEL FEEDBACK \u{B7} R1 MENU".into()
+            "TAP OR PAD 1 LOOPS \u{B7} PADS STOP UNDO REDO \u{B7} \u{25C0}\u{25B6} FEEDBACK L1 LEVEL \u{B7} R1 MENU".into()
         }
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
@@ -397,11 +397,11 @@ impl App for LooperApp {
                 self.t.reset(self.row - 1);
             }
         } else {
-            if input.knob1 != 0 {
-                self.t.nudge(P_LEVEL, input.knob1.signum());
+            if input.dial1() != 0 {
+                self.t.nudge(P_LEVEL, input.dial1().signum());
             }
-            if input.knob2 != 0 {
-                self.t.nudge(P_FEEDBACK, input.knob2.signum());
+            if input.dial2() != 0 {
+                self.t.nudge(P_FEEDBACK, input.dial2().signum());
             }
         }
         // The jacks in: the Button gate presses the button, the Undo gate undoes.

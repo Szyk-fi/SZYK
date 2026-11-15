@@ -620,7 +620,7 @@ impl Ui {
         self.chip(c, f, SC_MORPH, 170, y, 150);
         c.text("TAP A SCENE TO RECALL IT; THE MORPH TIME SETS HOW LONG", 330, y + 4, Fnt::S, 1, DIM, -1);
         c.text("THE SOUND TAKES TO GET THERE. MODELS AND CHOICES SWITCH", 330, y + 20, Fnt::S, 1, DIM, -1);
-        c.text("HALF WAY; KNOBS GLIDE. STORE KEEPS EVERYTHING.", 330, y + 36, Fnt::S, 1, DIM, -1);
+        c.text("HALF WAY; DIALS GLIDE. STORE KEEPS EVERYTHING.", 330, y + 36, Fnt::S, 1, DIM, -1);
     }
 
     // ---------------------------------------------------------------- hero pictures

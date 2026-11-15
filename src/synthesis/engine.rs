@@ -49,7 +49,7 @@ pub const GLOBAL_NAMES: &[(&str, &str)] = &[
     ("bpm", "Tempo in BPM"),
     ("beat", "song position in beats (advances while playing)"),
     ("playing", "1 while the transport runs (F3 Play/Stop, generator patches)"),
-    ("m1..m8", "macro knob values 0..1"),
+    ("m1..m8", "macro dial values 0..1"),
 ];
 pub const VOICE_NAMES: &[(&str, &str)] = &[
     ("pitch", "note frequency in Hz (with glide and transpose)"),

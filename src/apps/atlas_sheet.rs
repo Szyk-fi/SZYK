@@ -52,7 +52,7 @@ impl PresetSource for AtlasApp {
             return false;
         }
         self.load(idx);
-        self.status.is_empty() || self.status.starts_with("no knob")
+        self.status.is_empty() || self.status.starts_with("no dial")
     }
     fn init(&mut self) {
         if let Some(i) = self.library.iter().position(|e| e.name == "Init" && !matches!(e.source, Source::File(_))) {
