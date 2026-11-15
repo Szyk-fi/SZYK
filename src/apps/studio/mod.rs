@@ -298,8 +298,7 @@ impl StudioApp {
     }
 
     fn play_pad(&mut self, i: usize, base: u8) {
-        let (row, col) = (i / 4, i % 4);
-        let key = (base as usize + (3 - row) * 4 + col).min(127) as u8;
+        let key = (base as usize + crate::pad_order::rank(i)).min(127) as u8;
         self.held_pads[i] = key;
         self.st.live_note(key, 100);
     }

@@ -156,7 +156,7 @@ impl AudioProcessor for StrangeProcessor {
         let mut press = 0.0f32;
         for i in 0..16 {
             if c.pads[i] > 0.02 {
-                down[(root + PAD_SCALE[i]).min(127) as usize] = true;
+                down[(root + PAD_SCALE[crate::pad_order::rank(i)]).min(127) as usize] = true;
                 press = press.max(c.pads[i]);
             }
         }

@@ -82,8 +82,7 @@ pub const SCALES: &[(&str, &[i32])] = &[
 
 /// Pad index (row-major, row 0 = top) to scale degree, lowest bottom-left.
 pub fn pad_degree(pad: usize) -> i32 {
-    let (row, col) = (pad / 4, pad % 4);
-    ((3 - row) * 4 + col) as i32
+    crate::pad_order::rank(pad) as i32
 }
 
 pub fn pad_note(pad: usize, root: i32, scale: usize, transpose: i32) -> i32 {

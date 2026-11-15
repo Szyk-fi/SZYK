@@ -142,7 +142,7 @@ impl AudioProcessor for GraftProcessor {
         let mut down: [bool; 128] = std::array::from_fn(|n| held[n] != 0);
         for i in 0..16 {
             if c.pads[i] > 0.02 {
-                down[(root + PAD_SCALE[i]) as usize & 127] = true;
+                down[(root + PAD_SCALE[crate::pad_order::rank(i)]) as usize & 127] = true;
             }
         }
         let (off, on) = mono_step(&mut self.sounding, &mut self.prev, &down);
@@ -188,7 +188,7 @@ mod tests {
         let mut app = new_app();
         let mut p = app.audio_processor().unwrap();
         let mut buffer = vec![0.0f32; 512];
-        app.tick(&Input { grid: std::array::from_fn(|i| i == 4), stick: [stick_x, 0.0], ..Default::default() });
+        app.tick(&Input { grid: std::array::from_fn(|i| i == crate::pad_order::pad_of(4)), stick: [stick_x, 0.0], ..Default::default() });
         for _ in 0..200 {
             p.process(&mut buffer, 1, 48_000.0);
         }
@@ -224,7 +224,7 @@ mod tests {
             app.host.scope[S_NOTE].get()
         };
         assert_eq!(step(&mut app, Input { midi_keys: keys(&[60]), ..Default::default() }), 60.0, "a routed note plays it");
-        let both = Input { midi_keys: keys(&[60]), grid: std::array::from_fn(|i| i == 0), ..Default::default() };
+        let both = Input { midi_keys: keys(&[60]), grid: std::array::from_fn(|i| i == crate::pad_order::pad_of(0)), ..Default::default() };
         assert_eq!(step(&mut app, both), 45.0, "a pad pressed after it takes over (pad 0 is Root, A2)");
         assert_eq!(step(&mut app, Input { midi_keys: keys(&[60]), ..Default::default() }), 60.0, "letting the pad go falls back to the note still held");
         assert_eq!(step(&mut app, Input::default()), -1.0, "nothing held: no note");

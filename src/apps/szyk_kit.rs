@@ -135,7 +135,8 @@ pub trait RoveSynth {
     fn render(&mut self, out: &mut [f32], channels: usize);
 }
 
-/// Semitone offsets for pads used as keys: two and a half octaves of minor
+/// Semitone offsets for pads used as keys, indexed by pad rank (`pad_order::rank`: the bottom-left pad is 0 and the
+/// top-right 15): two and a half octaves of minor
 /// pentatonic, so any combination of pads is consonant and a first-time
 /// player can't hit a wrong note.
 pub const PAD_SCALE: [u8; 16] = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27, 29, 31, 34, 36];

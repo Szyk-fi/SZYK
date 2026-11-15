@@ -75,9 +75,7 @@ fn svf_lowpass_step(input: f32, lp: f32, bp: f32, f_coef: f32, q: f32) -> (f32, 
 }
 
 fn pad_rank(physical_index: i32) -> i32 {
-    let row = physical_index / 4;
-    let col = physical_index % 4;
-    (3 - row) * 4 + col
+    crate::pad_order::rank(physical_index as usize) as i32
 }
 
 fn note_for(rank: i32, octave: i32) -> i32 {

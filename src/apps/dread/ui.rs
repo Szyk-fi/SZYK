@@ -727,8 +727,7 @@ pub fn pad_note(sh: &Shared, pad: usize) -> u8 {
     let root = sh.pick(ix(P::Root)) as i32;
     let oct = sh.pick(ix(P::Octave)) as i32;
     // bottom-left is the lowest; rows climb, so each row is a run of the scale
-    let (row, col) = (pad / 4, pad % 4);
-    let d = ((3 - row) * 4 + col) as i32;
+    let d = crate::pad_order::rank(pad) as i32;
     let n = steps.len() as i32;
     (root + 12 * oct + 12 + steps[(d % n) as usize] + 12 * (d / n)).clamp(0, 127) as u8
 }

@@ -327,7 +327,7 @@ pub(crate) mod engine {
                 // Smoothed, so a press does not click and a release rings out.
                 self.drive[p] += (self.pads[p] - self.drive[p]) * 0.002;
                 if self.drive[p] > 0.001 {
-                    self.phase[p] = wrap01(self.phase[p] + mtof(self.root + PAD_SCALE[p] as f32) * turn);
+                    self.phase[p] = wrap01(self.phase[p] + mtof(self.root + PAD_SCALE[crate::pad_order::rank(p)] as f32) * turn);
                     let cell = pad_cell(p);
                     self.u[cell] += 0.2 * self.drive[p] * sin01(self.phase[p]) * self.open[cell];
                 }
@@ -475,7 +475,7 @@ mod tests {
     fn a_held_pad_is_heard_at_its_pitch_and_the_water_settles_when_let_go() {
         let mut e = Tank::new(48_000.0);
         e.set(57.0, 0.4, 0.6); // pad 0 is A3, 220 Hz
-        let (l, r) = run(&mut e, &Controls { pads: pads(&[0]), joy_x: 0.4, joy_y: -0.2, ..Default::default() }, 1.5);
+        let (l, r) = run(&mut e, &Controls { pads: pads(&[crate::pad_order::pad_of(0)]), joy_x: 0.4, joy_y: -0.2, ..Default::default() }, 1.5);
         assert!(l.iter().chain(r.iter()).all(|s| s.is_finite() && s.abs() <= 1.0));
         let steady = &l[36_000..];
         assert!(rms(steady) > 0.003, "audible: {}", rms(steady));

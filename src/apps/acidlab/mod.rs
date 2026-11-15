@@ -572,7 +572,7 @@ impl AcidLabApp {
         let pat = sh.cur_pat(part.min(2));
         match self.ui.view {
             View::Bass1 | View::Bass2 => {
-                let note = (36 + 12 * self.octave + k as i32).clamp(NOTE_LO as i32, NOTE_HI as i32) as u8;
+                let note = (36 + 12 * self.octave + crate::pad_order::rank(k) as i32).clamp(NOTE_LO as i32, NOTE_HI as i32) as u8;
                 sh.audition_bass(part, (note as i32 + sh.pats.xpose(part, pat)).clamp(0, 127) as u8, accent);
                 let target = if running && self.ui.rec {
                     Some(self.quantised_step(part))

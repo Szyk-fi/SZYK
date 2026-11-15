@@ -647,9 +647,7 @@ impl Params {
 /// flip is its own inverse, so the same function converts rank back to
 /// physical index too.
 fn pad_rank(index: i32) -> i32 {
-    let row = index / 4;
-    let col = index % 4;
-    (3 - row) * 4 + col
+    crate::pad_order::rank(index as usize) as i32
 }
 
 pub struct PlaitsApp {

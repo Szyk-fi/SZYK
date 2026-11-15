@@ -232,7 +232,7 @@ impl AudioProcessor for DuetProcessor {
         for i in 0..16 {
             match (c.pads[i] > 0.02, self.held[i]) {
                 (true, None) => {
-                    let note = (root + 12 + PAD_SCALE[i]).min(127);
+                    let note = (root + 12 + PAD_SCALE[crate::pad_order::rank(i)]).min(127);
                     self.engine.note_on(note, c.pads[i]);
                     self.held[i] = Some(note);
                 }

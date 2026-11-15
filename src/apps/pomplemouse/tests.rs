@@ -873,7 +873,7 @@ fn midi_keys_pads_and_the_sustain_pedal_reach_the_voices() {
     let mut i = Input::default();
     i.grid[5] = true;
     r.a.tick(&i);
-    assert!(r.sh().key_vel[53].load(Ordering::Relaxed) > 0, "pad 6 is a note");
+    assert!(r.sh().key_vel[57].load(Ordering::Relaxed) > 0, "pad 6 (second row from the top, second from the left) is note 48 + 9");
     r.model(0, 9);
     let mut i = Input::default();
     i.grid[1] = true;
@@ -1053,4 +1053,13 @@ fn cpu_per_model() {
     let t = std::time::Instant::now();
     let _ = r.secs(10.0);
     println!("CPU STACK CHORUS+KEYS {:5.2} %", t.elapsed().as_secs_f32() * 10.0);
+}
+
+#[test]
+fn the_note_pads_rise_from_the_bottom_left_to_the_top_right() {
+    let r = rig();
+    let note = |pad: usize| r.a.pad_note_for(pad);
+    assert_eq!((note(12), note(15), note(0), note(3)), (48, 51, 60, 63), "bottom row 48..51, top row 60..63");
+    let ranked: Vec<u8> = (0..16).map(|k| note(crate::pad_order::pad_of(k))).collect();
+    assert!(ranked.windows(2).all(|w| w[0] < w[1]), "{ranked:?}");
 }

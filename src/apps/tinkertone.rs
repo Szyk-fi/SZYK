@@ -1470,21 +1470,23 @@ impl TinkertoneApp {
             if now == was {
                 continue;
             }
+            // The pad's place from the bottom left (`pad_order`): keys and bass notes rise from there, Fill-in is the last.
+            let p = crate::pad_order::rank(i);
             if self.bass_layer {
-                if i == 15 {
+                if p == 15 {
                     if now {
                         s.fill_kind.store(1 - s.fill_kind.load(Ordering::Relaxed), Ordering::Relaxed);
                     }
                     s.fill_held.store(now, Ordering::Relaxed);
                 } else if now {
-                    s.press_bass(i);
-                } else if s.bass_key.load(Ordering::Relaxed) == i as i32 {
+                    s.press_bass(p);
+                } else if s.bass_key.load(Ordering::Relaxed) == p as i32 {
                     // fall back to another still-held bass pad, if any
-                    let other = (0..15).rev().find(|&j| j != i && grid[j]);
+                    let other = (0..15).rev().find(|&j| j != p && grid[crate::pad_order::pad_of(j)]);
                     s.bass_key.store(other.map_or(-1, |j| j as i32), Ordering::Relaxed);
                 }
             } else {
-                let key = self.window + i;
+                let key = self.window + p;
                 if now {
                     self.pad_keys[i] = Some(key);
                     s.keys[key].store(true, Ordering::Relaxed);
@@ -1630,13 +1632,15 @@ impl PlayHost for TinkertoneApp {
     /// outside the pads' range fold in by octaves.
     fn kit_midi_pad(&self, note: u8) -> Option<usize> {
         let fold = |d: i32, span: i32| if (0..span).contains(&d) { d } else { d.rem_euclid(12) };
-        Some(if self.bass_layer {
+        let rank = if self.bass_layer {
             fold(note as i32 - BASS_LOW, BASS_KEYS as i32) as usize
         } else {
             fold(note as i32 - (KEY_LOW + self.window as i32), 16) as usize
-        })
+        };
+        Some(crate::pad_order::pad_of(rank))
     }
     fn kit_pad_label(&self, layer: u8, pad: usize) -> String {
+        let pad = crate::pad_order::rank(pad);
         if layer == LAYER_BASS {
             if pad == 15 { "FILL".into() } else { note_name(BASS_LOW + pad as i32) }
         } else {
@@ -1645,6 +1649,7 @@ impl PlayHost for TinkertoneApp {
     }
     /// The colours the pads always had on each layer.
     fn kit_pad_color(&self, layer: u8, pad: usize, _held: bool) -> PadColor {
+        let pad = crate::pad_order::rank(pad);
         let s = &self.shared;
         if layer == LAYER_BASS {
             if pad == 15 {
@@ -1746,7 +1751,7 @@ impl App for TinkertoneApp {
         let input = &step.input;
         if self.menu_fill_frames > 0 {
             self.menu_fill_frames -= 1;
-            if self.menu_fill_frames == 0 && !(self.bass_layer && input.grid[15]) {
+            if self.menu_fill_frames == 0 && !(self.bass_layer && input.grid[crate::pad_order::pad_of(15)]) {
                 self.shared.fill_held.store(false, Ordering::Relaxed);
             }
         }
@@ -2024,10 +2029,11 @@ mod tests {
         (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
     }
 
+    /// The pads pressed, numbered from the bottom left (the lowest key) as the layers number them.
     fn pads(on: &[usize]) -> Input {
         let mut i = Input::default();
         for &p in on {
-            i.grid[p] = true;
+            i.grid[crate::pad_order::pad_of(p)] = true;
         }
         i
     }
