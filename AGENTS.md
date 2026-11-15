@@ -3087,3 +3087,14 @@ Four commits plus this docs one on top of 53bff9b. Nothing merged or pushed.
 **C No knob wording.** About 45 files: sources, panels, manifests, manual, `CONTROL_CONTRACT.md`, the circuits factory JSON. `Input::dial1()` / `dial2()` (L1 + D-pad left/right is the second dial) make knob1 paths reachable in Looper, Cairn, Vocoder, Theremin, Synth, Circuits, Sorter, Emcee. `glass_controls_audit` now scans all strings, panels, hints and manual passages of every app, with a short allowlist for external hardware.
 **D Pictures** `progress-shots/fix2-*.png`.
 **Not done:** Pedalboard hints still say K1 / K2 (its L1 + D-pad already means "next pedal", so a second dial needs a design decision); nothing heard by ear or run on hardware; Emcee needs a real clock to hear it.
+
+## 2026-11-15 - Cairn and Runnel on the SNAP (Claude Sonnet 5.5, branch `snap-studio`, worktree wt-snap)
+
+Nothing merged or pushed. **Simulator only: nothing ran on a SNAP and nothing was heard.**
+
+- `src/snap_input.rs`: the shared SNAP key mapper (SHIFT chords, auto-repeat, HOME tap/hold, volume), `Layout` (`ROVE`, `SNAP`; Runnel's `ROMP` is gone), `Script` (counts key presses in tests). Both apps implement `SnapApp::snap_tick`; the simulator's stand-in keys are L1 = SHIFT, R1 = HOME, top buttons = F1 to F4, first control = `-`/`+` and PLAY, second control press = REC.
+- Cairn: `snap.rs`, `snap_views.rs` (LOOP, SONG, MIX, SETUP, FILE), pads are the 16 steps or in-key notes (KEYS).
+- Runnel: `snap.rs`, `snap_views.rs` (PATTERN, SONG, SOUND, MIX, FILE). F1 to F4 are the cursor, SHIFT + pad jumps to a row, SHIFT + REC opens the ACT command map. Press counts in `docs/RUNNEL.md`, checked by tests.
+- Tests: `snap_input` unit tests, `cairn/snap_tests.rs`, `runnel/snap_tests.rs` (keys-only walks that export a WAV, 14 px and 320x240 fit, press counts, Rove unchanged). Pictures: `verify_cairn`, `verify_runnel` write `progress-shots/snap1-*.png`.
+- Not done: CPU and RAM on the Cortex-M7 are unmeasured; no hardware driver for the real keys.
+

@@ -3980,7 +3980,7 @@ fn render_home_tiles(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
 /// Runnel (the tracker) through the real Slint window: every screen by touch, the keys-only chords, the SHIFT legend
 /// and the 320x240 mock. Pictures are named tracker1-*.
 fn verify_runnel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
-    use apps::runnel::ui::{Id, View, ROMP, ROVE};
+    use apps::runnel::ui::{Id, View, SNAP, ROVE};
     use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
     window.set_size(PhysicalSize::new(800, 480));
     ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
@@ -4121,11 +4121,13 @@ fn verify_runnel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
         a.p.pat = a.p.order[0];
         a.cur.row = 5; a.cur.track = 2; a.cur.field = 0; a.top_row = 0;
         a.status.clear();
-        a.layout = ROMP;
+        a.layout = SNAP;
     }
     settle(&mut proc);
     shot("romp-320x240-MOCK-untested-on-device");
     app.borrow_mut().layout = ROVE;
+    refresh(ui);
+    verify_snap_runnel(ui, window, directory, &app);
     refresh(ui);
     // Keys only: the same job with no touch at all (the D-pad, the knob and the pads).
     {
@@ -4140,6 +4142,84 @@ fn verify_runnel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     }
     refresh(ui);
     shot("keys-only");
+}
+
+
+/// One SNAP picture: the real compact layout drawn through the real window, labelled as a picture
+/// from the simulator. The SNAP has never run on hardware.
+fn snap_picture<A: app::App + snap_input::SnapApp>(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str, app: &Rc<RefCell<A>>, name: &str) {
+    let draw = |label: &str| {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(label.into());
+        ui.set_transport_action("".into());
+        let extra = a.slint_extra();
+        drop(a);
+        apply_instrument_visual(ui, extra);
+        ui.set_hint_text(label.into());
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    draw("SIMULATOR PICTURE, NOT THE DEVICE");
+    save(window, directory, &format!("snap1-{name}"), 800, 480);
+}
+
+fn verify_snap_runnel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str, app: &Rc<RefCell<apps::runnel::RunnelApp>>) {
+    use apps::runnel::ui::{View, SNAP, ROVE};
+    use snap_input::{Key, Script};
+    {
+        let mut a = app.borrow_mut();
+        a.layout = SNAP;
+        a.view = View::Pattern;
+        a.status.clear();
+    }
+    let pic = |n: &str| snap_picture(ui, window, directory, app, &format!("runnel-{n}"));
+    pic("pattern");
+    let step = |f: &dyn Fn(&mut Script<apps::runnel::RunnelApp>)| { let mut a = app.borrow_mut(); let mut s = Script::new(&mut *a); f(&mut s); };
+    step(&|s| { s.tap(Key::Rec); for p in [12u8, 13, 14, 15] { s.tap(Key::Pad(p)); } s.tap(Key::Rec); });
+    pic("pattern-notes");
+    app.borrow_mut().snap.shift = true;
+    pic("pattern-shift-jump-map");
+    app.borrow_mut().snap.shift = false;
+    step(&|s| { s.chord(Key::Pad(10)); });
+    pic("pattern-jumped");
+    step(&|s| { s.chord(Key::Rec); });
+    pic("pattern-act-map");
+    step(&|s| { s.tap(Key::Pad(15)); });
+    step(&|s| { s.chord(Key::F(0)); s.times(Key::F(1), 3); });
+    pic("pattern-block");
+    for (name, v) in [("song", View::Song), ("sound", View::Sound), ("mix", View::Mix), ("file", View::File)] {
+        app.borrow_mut().view = v;
+        app.borrow_mut().status.clear();
+        pic(name);
+    }
+    app.borrow_mut().view = View::Pattern;
+    app.borrow_mut().layout = ROVE;
+}
+
+fn verify_snap_cairn(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str, app: &Rc<RefCell<apps::cairn::CairnApp>>) {
+    use apps::cairn::ui::{View, SNAP, ROVE};
+    use snap_input::{Key, Script};
+    {
+        let mut a = app.borrow_mut();
+        a.layout = SNAP;
+        a.view = View::Loop;
+    }
+    let pic = |n: &str| snap_picture(ui, window, directory, app, &format!("cairn-{n}"));
+    let step = |f: &dyn Fn(&mut Script<apps::cairn::CairnApp>)| { let mut a = app.borrow_mut(); let mut s = Script::new(&mut *a); f(&mut s); };
+    pic("loop");
+    step(&|s| { s.tap(Key::Pad(5)); s.tap(Key::Pad(9)); });
+    pic("loop-steps");
+    step(&|s| { s.chord(Key::Pad(0)); });
+    app.borrow_mut().snap.shift = true;
+    pic("loop-shift");
+    app.borrow_mut().snap.shift = false;
+    for (name, v) in [("song", View::Song), ("mix", View::Mix), ("setup", View::Setup), ("file", View::File)] {
+        app.borrow_mut().view = v;
+        pic(name);
+    }
+    app.borrow_mut().view = View::Loop;
+    app.borrow_mut().layout = ROVE;
 }
 
 fn verify_cairn(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
@@ -4320,6 +4400,7 @@ fn verify_cairn(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
     app.borrow_mut().coach_on = true;
     run(200, &mut proc); refresh(ui);
     shot("loop-coach");
+    verify_snap_cairn(ui, window, directory, &app);
     std::env::remove_var("PORTAMAX_SAVES_DIR");
     let _ = std::fs::remove_dir_all(&tmp);
 }

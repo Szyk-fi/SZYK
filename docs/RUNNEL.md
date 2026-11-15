@@ -55,22 +55,77 @@ PATTERN, SONG, SOUND, MIX and FILE, as tabs and as F1 (NEXT VIEW).
 - **FILE**: the starter songs, five save slots, SAVE, LOAD, NEW SONG, EXPORT WAV. The project is also kept as the AUTO slot a
   few seconds after each change and when you leave the app.
 
-## Without touch (the Romp has none)
+## Without touch (the Rove's own keys)
+
+On the Rove the D-pad, the two controls, L1 (SHIFT) and the pads drive the grid:
 
 | Key | Does |
 |---|---|
 | D-pad left / right | next field (SHIFT: next track) |
 | D-pad up / down | row (SHIFT: 16 rows) |
-| first knob, or `-` / `+` | change the value under the cursor (SHIFT: bigger steps) |
-| first knob press | PLAY / STOP |
-| second knob | tempo; second knob press: REC |
+| first control, or `-` / `+` | change the value under the cursor (SHIFT: bigger steps) |
+| first control press | PLAY / STOP |
+| second control | tempo; its press: REC |
 | L1 (hold) | SHIFT: the pads become the legend |
 | pads | play a note (a drum slot on a drum instrument), write it with REC armed |
 
 The legend (SHIFT + pad, row by row): NOTE -1, NOTE +1, CUT, MIX-IN / UNDO, REDO, NOTE OFF, CLEAR CELL / NEXT VIEW, BLOCK,
 COPY, PASTE / INSERT ROW, DELETE ROW, MUTE TRACK, SOLO TRACK. In SONG the pads of the first row are MOVE UP, MOVE DOWN,
 COPY PAT and PLAYS, and ADD, DELETE and NEW PAT replace BLOCK, COPY and PASTE. The OS owns F1 to F4 on the Rove, so the four
-soft keys are on-screen buttons and the legend's pads do the same jobs.
+soft keys are on-screen buttons and the legend's pads do the same jobs. This is unchanged.
+
+## On the SNAP: a tracker with no D-pad
+
+The SNAP has 16 pads, `-` and `+`, four soft keys F1 to F4 (named by the screen), SHIFT, HOME, PLAY and REC. No stick, no
+D-pad, no touch. A tracker needs a cursor in two dimensions, so the soft keys are the cursor, and the pads, which a tracker
+needs for notes, are only a map of the pattern while SHIFT is held. **Simulator only: it has never run on the SNAP and
+nothing was heard on it.** (Simulator stand-ins: SHIFT is L1, HOME is R1, the soft keys the four top buttons, `-`/`+` the
+first control, PLAY its press, REC the second control's press. `snap_input::Keys` is what the device driver fills.)
+
+| Key | Does |
+|---|---|
+| F1 / F2 | UP / DOWN one row (held: repeats). UP from row 0 enters the strip above the grid, DOWN leaves it |
+| F3 / F4 | LEFT / RIGHT one field (past the last field: the next track) |
+| `-` / `+` | change the value under the cursor |
+| SHIFT + `-` / `+` | previous / next track (the three-track window follows) |
+| SHIFT + pad | jump to a row: the 16 pads are the pattern in 16 equal parts, the screen shows the row numbers |
+| SHIFT + F1 / F2 / F3 / F4 | BLOCK (mark), COPY, PASTE, UNDO |
+| pad | play a note (a drum slot on a drum track); with REC armed it is written at the cursor and the cursor steps down |
+| SHIFT + REC | ACT: the screen shows a map of commands; the next pad runs one (below) |
+| SHIFT + PLAY | MUTE the cursor's track |
+| HOME tap / SHIFT + HOME | next / previous view; HOME hold: the app browser; HOME + `-` / `+`: volume |
+| PLAY, REC | on screen with the tempo at all times |
+
+ACT map, by pad (top-left first): NOTE OFF, CLEAR, INSERT, DELETE / REDO, CUT, MIX-IN, SOLO / NOTE -1, NOTE +1, TEMPO -,
+TEMPO + / PAT -, PAT +, LEN, STEP. Any other key closes the map and does its own job.
+
+Why this scheme. Moving by one row at a time is what a tracker does most, so it gets the two keys nearest the screen's
+labels and auto-repeat. The long moves are the part a four-key cursor does badly, so the pads become a jump map (a pad is
+1/16 of the pattern, so any row is at most 2 presses away, and the nearest row is within pattern length / 16). Tracks are
+three at a time on a 320 px screen, so track moves live on SHIFT + `-`/`+` and the window scrolls. The note pads stay note
+pads because the SNAP's pads are its instrument. Commands (rare, but many) sit behind one ACT key rather than a SHIFT
+chord per pad, so SHIFT + pad can be the jump map. A first design that put the jump on `-`/`+` was clumsy for values and was
+dropped.
+
+Key presses, counted by `snap_tests::the_press_counts_the_docs_quote_are_the_press_counts_of_the_code` (a press is one key
+going down; SHIFT held across several keys is one chord, but a chord counts as the two keys):
+
+| Job | Presses |
+|---|---|
+| move to a row 40 away (64-row pattern) | 2 (SHIFT + pad 11) |
+| move to the next track | 2 (SHIFT + `+`) |
+| enter eight notes | 10 (REC, eight pads, REC) |
+| change an effect and its value | 10 (RIGHT x3, `+` x2, RIGHT, `+` x4) |
+| copy four rows and paste them eight rows down | 11 (BLOCK, DOWN x3, COPY, jump, PASTE, each chord 2) |
+| chain a new empty pattern | 2 (HOME, NEW PAT) |
+| chain pattern 05 again | 7 (HOME, ADD, `+` x5) |
+| undo | 2 (SHIFT + F4) |
+| save and export a WAV | 4 (SHIFT + HOME, SAVE, EXPORT counted from the pattern view) |
+
+The tests also walk every view by keys alone, make a pattern and a song, save, export a WAV and load it back.
+
+RAM: the project is one 64-bit word per step, 8 tracks x 64 rows x 8 patterns at most (about 32 KB), the undo history is
+extra. CPU on the SNAP's Cortex-M7 is **unmeasured**.
 
 ## Sound
 
@@ -87,11 +142,13 @@ and `slot1.json` to `slot5.json`, written to a temporary file and renamed. WAV e
 
 ## Layouts
 
-`ui.rs` has a `Layout`: `ROVE` (800x480, panel 784x360, touch) and `ROMP` (320x240, no touch). `RunnelApp::layout` picks
-which the panel draws. The Romp layout exists for the PATTERN screen only (`compact_frame`: three tracks at a time, ten
-rows, 14 px text, the soft keys as a line of text); the other screens say they have none yet. **It has been drawn in the
-simulator only and never run on the device** (the Romp skin is on the unmerged branch `claude/pocket-os`, not on main).
-The picture `tracker1-romp-320x240-MOCK-untested-on-device.png` shows it.
+`ui.rs` re-exports the shared `Layout` (`src/snap_input.rs`): `ROVE` (800x480, panel 784x360, touch, 8 tracks of 18 px rows)
+and `SNAP` (320x240, no touch, three tracks of ten 15 px rows). `RunnelApp::layout` picks which the panel draws. The SNAP
+has a compact screen for every view (PATTERN, SONG, SOUND, MIX, FILE: `snap_views.rs`) with the same chrome: PLAY, REC and
+the tempo on the first line, what the cursor is on in two lines at the bottom, and the four soft-key labels. Text is 14 px
+or more, nothing leaves 320x240, labels are at most 9 characters (the cells are 78 px). **Drawn in the simulator only, never
+run on the device** (the SNAP skin is on the unmerged branch `claude/pocket-os`, not on main). The pictures are
+`progress-shots/snap1-runnel-*.png`, labelled as simulator pictures.
 
 Touch sizes: every button is at least 48 x 48 at 800x480 and text is never under 14 px. Two things are smaller and are also
 reachable by keys: the grid (one touch zone, 18 px rows; a tap picks the row, the 48 px UP and DN buttons nudge) and the
@@ -103,6 +160,6 @@ strip of eight fields above it (20 px high).
 - The shared preset store is not used: a Runnel project is a song, not a patch; instruments are four-sound families.
 - A track is monophonic (the last note ends the one before).
 - No per-note length (use NOTE OFF or CUT), no pattern names, no rename of the song on the device.
-- Nothing was heard by ear, and nothing was run on the Rove or the Romp. The tests check timing, the six effects, silence
+- Nothing was heard by ear, and nothing was run on the Rove or the SNAP. The tests check timing, the six effects, silence
   after STOP, the WAV, saves and every screen; whether it sounds good is unjudged.
-- The Romp layout is a mock (above).
+- The SNAP layout is simulator-only (above); its key scheme was measured in press counts, not tried by hand.

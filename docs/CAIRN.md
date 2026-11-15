@@ -55,6 +55,37 @@ generator over every scale, feel, length, progression, seed and key and fails on
 - Nothing was heard by ear and nothing ran on the device hardware. Tests check structure, key, level and export validity,
   not taste. The sounds, the balance of the starters and the fills are untuned.
 
+## On the SNAP (320x240, keys only)
+
+The SNAP is the Rove's pocket sibling: a 2.4 inch screen of 320x240, 16 pads, no touch, no stick, no D-pad, no knobs.
+`CairnApp::layout` is `ROVE` (the default, unchanged) or `SNAP`; both apps share `src/snap_input.rs` (the key mapper: SHIFT
+chords, auto-repeat, HOME tap or hold) so they cannot disagree. **Everything below was drawn and tested in the simulator
+only. It has never run on the SNAP, and nothing was heard on it.** In the simulator SHIFT is L1, HOME is R1, the soft keys
+are the four top buttons, `-`/`+` are the first control, PLAY is its press and REC is the second control's press: a stand-in
+for the real keys, which the device driver will fill into `Keys` directly.
+
+| Key | Does |
+|---|---|
+| pad (LOOP) | a step on or off in the edit row; with KEYS on, a note of the key (bottom-left lowest, top-right highest) |
+| `-` / `+` | the value of the view: LOOP the edit row, SONG the repeats, MIX the level, SETUP the row's value, FILE the pick |
+| F1 to F4 | the four labels along the bottom (they change with the view; SHIFT shows the second set) |
+| SHIFT + pad | the second job of the pad (the screen shows the map while SHIFT is held) |
+| HOME tap / hold | next view / the app browser; HOME with `-` or `+` is the volume |
+| SHIFT + HOME | the view before |
+| PLAY, REC | always on screen with the tempo; SHIFT + PLAY mutes the track, SHIFT + REC is ACT (the pad commands) |
+
+Soft keys per view (second set with SHIFT): LOOP IDEA, TRACK, UNDO, BUILD (CLEAR, SOUND, REDO, KEYS or STEPS); SONG BUILD,
+ADD, COPY, DELETE (PLAY SONG, EARLIER, LATER, UNDO); MIX PREV, NEXT, MUTE, SOLO; SETUP ROW, SURPRISE, UNDO, REDO; FILE OPEN,
+SAVE, EXPORT, NEW. Labels are at most 9 characters (the four cells are 78 px wide at 14 px text).
+
+Key presses (checked by `snap_tests::the_press_counts_the_docs_quote_are_the_press_counts_of_the_code`): hear the loop 1,
+a new idea for BASS 3, one step on the snare row 2, record eight notes 10 (REC, 8 pads, REC), build a song and hear it 1,
+change the key 4, save to a slot 3, export a WAV 3.
+
+Size: the compact frame is a list of about 60 cells, built each frame on the screen thread (no new audio memory). The
+audio engine is unchanged. CPU on the SNAP's 550 MHz Cortex-M7 is **unmeasured**; the app's RAM on the device is unmeasured
+too (the project is a few KB; the per-voice poly state is the larger part).
+
 ## Files
 
 `src/apps/cairn/`: `model.rs` (project data), `engine.rs` (audio and offline render), `ideas.rs` (generators, starters, song
