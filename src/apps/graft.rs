@@ -18,7 +18,7 @@
 //! As a ROVE app:
 //! - One voice. Pads are keys (minor pentatonic up from Root) and routed notes play it too; the newest note
 //!   wins, and letting it go falls back to the highest note still held.
-//! - Settings: Root, Morph, Vibrato. Knob 1: Root. Knob 2: Morph. Stick X pushes Morph, stick up adds Vibrato.
+//! - Settings: Root, Morph, Vibrato. Opens with Morph selected. Stick X pushes Morph, stick up adds Vibrato.
 //!   L1: hold the loudest level reached.
 //! - The engine can also boost harmonic pairs from pad pressure and follow an audio input's level. Both need
 //!   the pads / an input free, so they are not wired (the pads are the keys, and there is no Source row).
@@ -105,7 +105,7 @@ impl App for GraftApp {
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
         let morph = self.host.scope[S_MORPH].get();
-        small(fb, &format!("Root {} (knob 1)   Morph {} (knob 2)   A {:.0}% : {:.0}% B now", self.host.params.text(P_ROOT), self.host.params.text(P_MORPH), (1.0 - morph) * 100.0, morph * 100.0), 20, 56, DIM);
+        small(fb, &format!("Root {}   Morph {}   A {:.0}% : {:.0}% B now", self.host.params.text(P_ROOT), self.host.params.text(P_MORPH), (1.0 - morph) * 100.0, morph * 100.0), 20, 56, DIM);
         let colour = shade(A_COL, B_COL, morph);
         for k in 0..engine::HARMONICS {
             // sqrt so the weak upper harmonics, which carry the character, are visible at all

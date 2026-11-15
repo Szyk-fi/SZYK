@@ -19,7 +19,7 @@
 //!   Then HOLD (a fermata: time stops and the notes hang while it is held) and HIT (everyone strikes the chord
 //!   now). Bottom row: hold one to hear that section alone.
 //! - Settings: Root, Dynamics, Motion (how busy the lead and the pulse are), Space.
-//!   Knob 1: Root. Knob 2: Dynamics. The stick pushes Dynamics (X) and Motion (Y).
+//!   Opens with Dynamics selected. The stick pushes Dynamics (X) and Motion (Y).
 //! - Routed notes and the Trig jack: everyone strikes the chord built on that note. V/Oct moves the key.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 //!
@@ -177,7 +177,7 @@ impl App for ConductorApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("{:.0} bpm   Root {} (knob 1)   Dynamics {} (knob 2)", self.host.scope[S_TEMPO].get(), self.host.params.text(P_ROOT), self.host.params.text(P_DYNAMICS)), 20, 56, DIM);
+        small(fb, &format!("{:.0} bpm   Root {}   Dynamics {}", self.host.scope[S_TEMPO].get(), self.host.params.text(P_ROOT), self.host.params.text(P_DYNAMICS)), 20, 56, DIM);
         for s in 0..4 {
             let on = self.host.scope[S_IN + s].get() > 0.5;
             fill(fb, 60 + s as i32 * 140, 100, 120, 60, if on { TITLE } else { DIM });

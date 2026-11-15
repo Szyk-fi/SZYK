@@ -15,7 +15,7 @@
 //! - Pads: wave makers (minor pentatonic up from Root). Routed notes are wave makers too, each at a place of
 //!   its own. With L1 held, a pad instead builds or removes a wall over that pad's part of the tank.
 //! - Settings: Root, Calm (how fast the water settles), Speed (how fast waves travel: the tank's own tuning),
-//!   Mic X, Mic Y. Knob 1: Root. Knob 2: Calm. The stick moves the microphones.
+//!   Mic X, Mic Y. Opens with Calm selected. The stick moves the microphones.
 //! - Stick click: still water and no walls.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 
@@ -142,7 +142,7 @@ impl App for TankApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Root {} (knob 1)   Calm {} (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_CALM)), 20, 56, DIM);
+        small(fb, &format!("Root {}   Calm {}", self.host.params.text(P_ROOT), self.host.params.text(P_CALM)), 20, 56, DIM);
         for i in 0..VW * VH {
             let h = (self.host.scope[i].get() * 4.0).clamp(-1.0, 1.0);
             fill(fb, 160 + (i % VW) as i32 * 16, 76 + (i / VW) as i32 * 16, 15, 15, shade(DIM, TITLE, 0.5 + 0.5 * h));

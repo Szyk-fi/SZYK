@@ -2,7 +2,7 @@
 
 ROVE is a self-contained groovebox/instrument simulator: 89 installed
 apps sharing one audio engine, one clock, one modulation bus, and one 4x4 pad grid +
-D-pad + four knobs/encoders + F1-F4 control surface. This manual covers
+D-pad + joystick + 16 pads + F1-F4 control surface. This manual covers
 what's actually implemented today, not a roadmap.
 
 Run it with:
@@ -71,11 +71,11 @@ to the app's own panel. The layout is the same in every app:
 | **R1** | Toggle the full menu — everything is still there |
 | **F2** | Cycle pad layers: the app's own (notes, steps, slices, gates...) first, then **Controls**, **Moments**, and **Throws** on effects |
 | **L1** | Peek at the Controls layer. On a touch screen or in the simulator, press it once to latch it on and again to release; on the device, hold it. |
-| **Knob 1 / 2** | Turn the hero pair (badged 1 and 2); knob 1 press = next pair, knob 2 press = reset the pair |
+| **D-pad** | Left / right change the picked dial; SELECT puts it back to its default; a tap on a dial, or its pad on the Controls layer, picks it |
 | **D-pad up/down** | Step the app's main choice (engine, preset, algorithm, octave, track, scene...) |
 | **Stick, hands, mod wheel, aftertouch** | Push the routed controls away from their knob setting; letting go returns exactly to it; stick click keeps the pushed sound |
 | **ASSIGN** (title-bar chip; or hold L1 and click the stick) | Open the ASSIGN sheet: pick which parameter the stick, hands, mod wheel, aftertouch and pad pressure move, how much, with which curve, spring or latch. Saved per app. See [ASSIGN](ASSIGN.md) |
-| **Controls layer** | 16 parameters on the pads; tap one, knob 2 turns it |
+| **Controls layer** | 16 parameters on the pads; press one (or tap it) to pick it, then D-pad left / right change it |
 | **Moments layer** | Tap = recall a whole sound, hold 0.6 s = store (saved to `saves/<app>/moments.json`) |
 | **Throws layer** | Hold a pad to push a control somewhere (feedback up, freeze, octave...); release springs back |
 
@@ -101,11 +101,11 @@ Every app has the same three ways to stop, and nothing to learn per app.
 
 An app keeps playing when you leave it if: it is playing by itself (you started it and it goes on with nobody holding a key: a sequencer, a scape, a generative pattern, a drum machine, a loop or a player; Anemone while any of its eight shapes runs, Constellation after PLAY, the Studio's transport, a Looper or Trellis loop; only what your fingers were holding is let go, and its clock keeps time), a cable leaves it (an audio cable to an effect, a note route to another instrument, a modulation route), it is an effect with its input set, you pad-locked it (MIDI ARM), or you pinned it: **Keep Playing In Background** in Settings picks an app (left / right) and pins or unpins it (press). The patch is intentional, so leaving never touches it; PANIC and STOP still do. The hint line of every app that has room says `HOLD MIXER STOPS`. Pressing STOP in the app (F3), holding MIXER, or PANIC still ends a self-playing app. Apps you only play by hand (a synth voice, a keyboard) stop on leave because nothing in them is running. Apps whose menu has room also list a **Stop Sound** row that does the same as the hold (Trellis; the rest are in the audit's "Menu STOP rows" section). The list of what each app does when left is in `docs/STOP_SOUND_AUDIT.md`.
 
-### 1.3 Double tap sets a knob to its default
+### 1.3 Double tap sets a dial to its default
 
 Double-tap (or double-click) any dial or any menu row in any app and it goes back to the value the app starts with. Two quick taps, within about a third of a second and a fingertip of each other, make a pair. A single tap, a drag, a tap then a drag, or two slow taps are not a pair, and the + / - stepper buttons never reset (double-tapping them steps twice). On the hardware, press the encoder (KNOB 1) twice quickly on the selected menu row. Play-view dials reset in the play view; menu rows reset in the menu.
 
-How it works: there is no central table of defaults. The first time an app is built its settings are read, and a reset steps the setting (the same click the knob makes) until it shows that first value again. That is why it works in every app without a per-app change, and why a few settings cannot return exactly. Not covered (and why):
+How it works: there is no central table of defaults. The first time an app is built its settings are read, and a reset steps the setting (the same click the D-pad makes) until it shows that first value again. That is why it works in every app without a per-app change, and why a few settings cannot return exactly. Not covered (and why):
 
 - Amp Neural: choosing an amp model rewrites the other amp rows; Gate, Boost and EQ steps depend on the model.
 - Plaits modulation targets (LFO, S&H, Follower, Ramp, Drift, Sequencer): a target is a menu pick, not a stepped value.
@@ -209,7 +209,7 @@ way.
 | **Voltage** | Classic 2-oscillator subtractive synth (Saw/Square/Triangle/Sine), filter, envelopes, mono/glide, chorus, delay and reverb. 100 preset slots, 20 synthwave factory presets. |
 | **Dexed** | A DX7-compatible 6-operator FM synth running Dexed's own engine — the DX7's envelopes, scaling, LFO and all 32 algorithms. Loads real `.syx` banks from `dx7_presets/`. A factory bank of 32 original voices, **Factory ROVE Voices** (electric pianos, mallets and bells, plucks, basses, organs, pads, brass and leads; regenerate it with `tools/make_dx7_bank.py`), is included and loads first. Add your own banks alongside it. Replaces the earlier Cascade (see §3.8). |
 | **SoundFont** | Plays your `.sf2`/`.sf3` sound banks with TinySoundFont: any General MIDI bank or single instrument. U/D browses a bank's presets. Banks go in `soundfonts/` (see §3.8). |
-| **Synth** | The simplest instrument: 4x4 grid as a 16-note held keyboard, two knobs for cutoff/volume. |
+| **Synth** | The simplest instrument: 4x4 grid as a 16-note held keyboard, cutoff and volume as the two dials. |
 | **Madness** | Independent per-position phase drift warping a polygon into a generative voice (started life as "Bloom", renamed once the mechanic diverged). |
 | **Nebula** | A small real 2D gravity simulation — particles drift and get captured into orbits, each capture fires a note. |
 | **Queen of Pentacles** | CV/gate generator driven by real 1D chaotic maps (logistic map and two relatives), not a disguised sequencer. |
@@ -237,7 +237,7 @@ back. Notes keep sounding in both.
 |---|---|
 | Knob 1 / Knob 2 | Turn the current pair of dials (badged 1 and 2). Knob 1 press: next pair (Harmonics/Timbre → Morph/Decay → Attack/Release → Colour/Octave). Knob 2 press: reset the pair. |
 | D-pad ▲▼ | Step through the 24 engines; the strip under the name shows where you are. |
-| F2 | Pad layer: **Notes** (in key) → **Chords** (each pad is that degree's chord in the key) → **Controls** (16 parameters; tap one, knob 2 turns it) → **Moments** (tap to recall a whole sound, hold 0.6 s to store it). |
+| F2 | Pad layer: **Notes** (in key) → **Chords** (each pad is that degree's chord in the key) → **Controls** (16 parameters; tap one, then D-pad left / right change it) → **Moments** (tap to recall a whole sound, hold 0.6 s to store it). |
 | L1 | Peek at the Controls layer without leaving the one you're on (the simulator and the website latch it: press once to open, again to close). |
 | F3 | Arpeggiator on/off (it walks the held Notes pads). |
 | Joystick | Bends Timbre (X) and Morph (Y) by up to half their range. **Click** keeps the bent sound: the offset is folded into the knobs. |
@@ -858,7 +858,7 @@ Tessera is an original 16-voice, two-layer polysynth with three oscillators per 
 
 ### 3.16 Membrane, Murmur, Bent and Graft (2026-11-13)
 
-Four instruments that are not ports of anything. They share a few habits: **R1** (or MENU on the screen) opens the menu, where every setting is a row; the four dials on the play screen are the same settings (drag one, double tap for its default); **knob 1** is Root and **knob 2** the app's main setting; the **stick** pushes two settings away from where they are set and lets them return when you let go; **L1** and a **stick click** are each app's two extra actions. All four take notes from a keyboard or a sequencer (pick them in any "Plays" row), have a Mixer channel and can be the Source of an effect, and two settings of each can be patched (2.1).
+Four instruments that are not ports of anything. They share a few habits: **R1** (or MENU on the screen) opens the menu, where every setting is a row; the four dials on the play screen are the same settings (drag one, double tap for its default); the **D-pad** picks a setting (up / down), changes it (left / right) and puts it back (SELECT), the same way in all of them (3.22); the **stick** pushes two settings away from where they are set and lets them return when you let go; **L1** and a **stick click** are each app's two extra actions. All four take notes from a keyboard or a sequencer (pick them in any "Plays" row), have a Mixer channel and can be the Source of an effect, and two settings of each can be patched (2.1).
 
 **Membrane** is scanned synthesis. An 8x8 surface of masses on springs moves slowly, and the sound is that surface read as a waveform, so the tone is whatever shape the surface has. A pad plays a note (minor pentatonic up from Root) and holds the surface up under your finger: playing is what changes the tone. Stick X is Stiffness (how fast the tone moves), stick Y Damping (how long a strike rings in it). L1 freezes the surface; a stick click flattens it. The screen shows the surface, a pin for each held pad, and the wave being read off it.
 
@@ -870,7 +870,7 @@ Four instruments that are not ports of anything. They share a few habits: **R1**
 
 ### 3.17 Plate, Throat, Flock, Kepler and Strange (2026-11-13)
 
-Five more instruments that are not ports of anything, with the same habits as the four above (R1 or MENU for the menu, four dials that are the settings, knob 1 Root, knob 2 the main setting, a stick that pushes two settings and lets them return, routed notes, a mixer channel, V/Oct, Trig and Level jacks, two modulation inputs). On each, the picture is the engine's own state.
+Five more instruments that are not ports of anything, with the same habits as the four above (R1 or MENU for the menu, four dials that are the settings, the D-pad that picks, changes and resets them (3.22), a stick that pushes two settings and lets them return, routed notes, a mixer channel, V/Oct, Trig and Level jacks, two modulation inputs). On each, the picture is the engine's own state.
 
 **Plate** is a square metal plate made of its 36 resonant modes. The 4 x 4 pads are 16 places on it: a press strikes it there, and holding the pad keeps rubbing it, so it sustains. Where you strike decides which modes ring (the middle is round and low, a corner bright). The stick moves the pickup, which decides which modes you hear. L1 is a palm on the plate; a stick click is one hit in the middle. Routed notes strike it and retune it. Settings: Root, Decay, Material (glass to wood), Pickup X, Pickup Y. The screen shows the sand on the plate in slow motion (the modes at their real levels and ratios, turning far slower than they sound), with a grain wherever the plate is passing through rest, and under it the 36 modes from low to high.
 
@@ -890,7 +890,7 @@ The rhythm is in the drips. A few eaves drip at steady rates tied to the project
 
 The weather moves by itself and does not repeat: three slow cycles of about seven, three and one minute whose timing drifts at random. Weather sets where it sits, from calm to storm; Change sets how fast it moves (0 stops it). The strip under the picture is the barometer: the last three minutes, and the minute to come as the cycles stand now, which is a forecast, not a promise. The weather starts differently each time the app is opened and is not saved.
 
-Stick X pushes Weather, stick Y is Wind (which side the rain leans to). L1 holds the weather where it is; a stick click is lightning now. A routed note, or a pulse at the Trig jack, is one drop at that pitch (low notes are puddles, then wood, tin and glass), so a keyboard or a sequencer can play the rain; V/Oct moves the root. Settings: Root, Weather, Change, Wind, Lock, Space (the room). Knob 1 is Root, knob 2 Weather. On the screen every ring is a drop that is still sounding.
+Stick X pushes Weather, stick Y is Wind (which side the rain leans to). L1 holds the weather where it is; a stick click is lightning now. A routed note, or a pulse at the Trig jack, is one drop at that pitch (low notes are puddles, then wood, tin and glass), so a keyboard or a sequencer can play the rain; V/Oct moves the root. Settings: Root, Weather, Change, Wind, Lock, Space (the room). On the screen every ring is a drop that is still sounding.
 
 ### 3.19 Biome (2026-11-13)
 
@@ -898,13 +898,13 @@ Stick X pushes Weather, stick Y is Wind (which side the rain leans to). L1 holds
 
 The year turns. Summers are fertile and crowded; winters thin the world to a few survivors whose notes ring longer; each new year the key moves by a fifth. The header shows the oldest living generation, how many are alive and the key; the status shows the season.
 
-You are the climate. Hold a pad and the creatures near that place are fed and drawn to it, so you choose who thrives and whose melodies are passed on. Stick X pushes Climate (how much energy the world gets), stick Y Mutation. L1 holds the world as it is (no births, deaths or ageing; the choir keeps singing). A stick click is a frost: the weaker half dies. A routed note, or a pulse at the Trig jack, drops in a newcomer whose melody starts on that note, and it sings at once; V/Oct moves the key. Settings: Root, Climate, Mutation, Year (two to twenty minutes), Space (the room). Knob 1 is Root, knob 2 Climate.
+You are the climate. Hold a pad and the creatures near that place are fed and drawn to it, so you choose who thrives and whose melodies are passed on. Stick X pushes Climate (how much energy the world gets), stick Y Mutation. L1 holds the world as it is (no births, deaths or ageing; the choir keeps singing). A stick click is a frost: the weaker half dies. A routed note, or a pulse at the Trig jack, drops in a newcomer whose melody starts on that note, and it sings at once; V/Oct moves the key. Settings: Root, Climate, Mutation, Year (two to twenty minutes), Space (the room).
 
 On the screen each creature's body is its timbre (a bright one is spiky, a hollow one has every other spoke short), its size is its energy, the ones singing glow, and a thin line joins a creature to its living parent. The strip is how many were alive over the last three minutes, with a tick for the time of year. The world is kept: when you leave the app (and every half minute while it runs) it is written to `saves/biome/world.txt`, and the next time the app is opened the same creatures are there, with their genes, their energy and age, the season, the key and the counts. They come back standing still and silent until their next note. To start a new world, delete that file. A copy of the app keeps its own world.
 
 ### 3.20 Tank, Gearbox and Terrain (2026-11-13)
 
-Three more original instruments with the habits of the ones above (R1 or MENU for the menu, four dials that are the settings, knob 1 Root, knob 2 the main setting, a stick that pushes two settings, routed notes, a mixer channel, V/Oct, Trig and Level jacks, two modulation inputs).
+Three more original instruments with the habits of the ones above (R1 or MENU for the menu, four dials that are the settings, the D-pad that picks, changes and resets them (3.22), a stick that pushes two settings, routed notes, a mixer channel, V/Oct, Trig and Level jacks, two modulation inputs).
 
 **Tank** is a wave tank, and the picture is the water you hear. A sheet of water, 40 by 26 cells, obeys the wave equation; the edges and any walls reflect. A held pad is a wave maker at that pad's place, driving the water at that pad's pitch (minor pentatonic up from Root) as hard as you press, and a new press also drops a pebble. Two microphones a little apart listen to the surface, one for each speaker, so the tones arrive delayed by distance, coloured by the tank's own resonances and shadowed by walls. With L1 held, a pad builds or removes a wall over its part of the tank. The stick moves the microphones; a stick click stills the water and removes the walls. Routed notes are wave makers too, each at its own place. Settings: Root, Calm (how fast the water settles), Speed (how fast waves travel: the tank's own tuning), Mic X, Mic Y. The tank passes on little below its own lowest resonance, which is why Root starts at A3. It is the heaviest of these instruments on the processor.
 
@@ -920,13 +920,18 @@ Two instruments that play with you. They have the habits of the ones above (R1 o
 
 **Duet** listens to a phrase and answers it. Play or sing into the audio input (or any app chosen as its source: L1 + a click of the stick steps through them), or play on the pads or the keys. Duet follows the pitch note by note and writes the phrase down in the top half of the picture: where each note began, how long it was, how loud. When you have been quiet for the Wait time it plays an answer with its own voice (bottom half), then listens again. Answer chooses what it says: ECHO (your phrase), THIRD (a third higher, staying in the natural minor key on Root), MIRROR (upside down from your first note), REVERSE (backwards), VARY (your rhythm and your first and last notes, the ones between moved a step in the key). Play while it is answering and it stops to listen. A click of the stick says the last answer again. Octave moves its voice against yours. Its limits: it follows one note at a time (a chord confuses it), between about 50 Hz and 1.5 kHz, up to 32 notes or 30 seconds a phrase, and it does not listen while it is answering, because through a microphone it would hear itself. Settings: Root, Answer, Wait, Octave, Tone, Space.
 
-### 3.22 Knobs, taps and presets on the glass panels (2026-11-14)
+### 3.22 Picking, changing and resetting on the glass panels (2026-11-14, reworked 2026-11-15)
 
-This is for the instruments of 3.16 to 3.21 and the three CV tools of 5.4 (Membrane, Murmur, Bent, Graft, Plate, Throat, Flock, Kepler, Strange, Monsoon, Biome, Tank, Gearbox, Terrain, Conductor, Duet, Gesture, Contour, Compare). Their panels now follow the play view's rules (1.1), which they did not before.
+This is for the instruments of 3.16 to 3.21 and the three CV tools of 5.4 (Membrane, Murmur, Bent, Graft, Plate, Throat, Flock, Kepler, Strange, Monsoon, Biome, Tank, Gearbox, Terrain, Conductor, Duet, Gesture, Contour, Compare). The Rove has no rotary controls, so these apps are played with what it has: the pads, the D-pad with SELECT in its middle, the stick, L1 and R1, and the touch screen. All nineteen work the same way, on the play screen and in the menu (R1):
 
-- **The knobs turn the lit pair.** Two of the cards on the right are lit and marked KNOB 1 and KNOB 2: those are the settings the two knobs turn. **Press knob 1** for the next pair; pressing it again and again goes through every setting the app has, so nothing needs the menu. **Press knob 2** to put both settings of the pair back to their defaults. The first pair is the app's own (for most of them Root and its main control).
-- **The whole card is the control.** Drag anywhere on a card, up or right to raise, 120 px for the whole range; **tap a card once** and the knobs go to it; tap it twice and it goes back to its default. A card that is a reading (LEVEL, OUT, IT HEARS and the like) does nothing.
-- **Presets.** Each of the nineteen has a small factory bank (eight to ten presets): hold F2, as in 1 (Presets). A preset sets the app's settings, nothing else: not the gears of Gearbox, the walls of Tank, the hills of Terrain, a recorded Gesture or the world of Biome. SAVE, INIT, RANDOM and MUTATE work on the same settings.
+- **Pick with the D-pad.** **Up / down** moves through every setting the app has, and wraps round; the picked setting is the lit card. The four cards are a window on the settings (the app's readings, such as LEVEL or IT HEARS, stay on the panel); the window moves only when the pick would leave it. The app opens on its main setting.
+- **Change with the D-pad.** **Left / right** changes the picked setting by one step; hold it and it repeats. Nothing needs the menu: every setting of every app can be reached from the play screen.
+- **Reset with SELECT.** **SELECT** (the D-pad's middle) puts the picked setting back to the value the app starts with. It resets only that one.
+- **Touch is the same, on the card.** **Drag anywhere on a card**, up or right to raise, 120 px for the whole range; **tap a card once** to pick it (nothing moves under your finger, so the second tap of a double tap lands on the same card); **tap it twice** to put it back to its default. A card that is a reading does nothing. In the menu, tap a row to pick it and drag along its bar to set it; a tap on a row never resets it.
+- **Presets.** Each of the nineteen has a small factory bank (eight to ten presets): **hold F2**, as in 1 (Presets). A preset sets the app's settings, nothing else: not the gears of Gearbox, the walls of Tank, the hills of Terrain, a recorded Gesture or the world of Biome. SAVE, INIT, RANDOM and MUTATE work on the same settings.
+- **Stick, L1, stick click** are each app's own, as described under each app; they push settings away from where they are set and let them return, and never change what the D-pad has picked.
+
+The hint line at the bottom of the screen says the same: `UP / DOWN PICK, LEFT / RIGHT CHANGE, SELECT DEFAULT, R1 MENU` (in the menu: `ROW`, `VALUE`, `PLAY VIEW`). A test (`glass_controls_audit`) walks every one of these apps with the D-pad alone, setting by setting, and fails if one cannot be reached, changed or reset, or if any text on these screens, the apps' sources, their panel files or these manual passages names a physical control the device does not have.
 
 ### 3.23 Cairn (2026-11-14)
 

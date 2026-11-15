@@ -19,7 +19,7 @@
 //!   Columns set the rate (a beat, a half, three quarters, two thirds), rows halve or double it.
 //! - Settings: Root, Weather (where the weather sits, calm to storm), Change (how fast it moves; 0 stops it),
 //!   Wind (which side the rain leans to), Lock (the drips' timing, loose to exact), Space (the room).
-//!   Knob 1: Root. Knob 2: Weather. The stick pushes Weather (X) and Wind (Y).
+//!   Opens with Weather selected. The stick pushes Weather (X) and Wind (Y).
 //! - L1: hold the weather where it is. Stick click: lightning now.
 //! - START (the transport button) lets it rain; stopped, only your buckets and notes sound and the weather waits.
 //! - Routed notes and the Trig jack: each note is one drop at that pitch (low notes are puddles, then wood, tin,
@@ -211,7 +211,7 @@ impl App for MonsoonApp {
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
         let rain = self.host.scope[S_RAIN].get();
-        small(fb, &format!("{}   Root {} (knob 1)   Weather {} (knob 2)", weather_name(rain), self.host.params.text(P_ROOT), self.host.params.text(P_WEATHER)), 20, 56, DIM);
+        small(fb, &format!("{}   Root {}   Weather {}", weather_name(rain), self.host.params.text(P_ROOT), self.host.params.text(P_WEATHER)), 20, 56, DIM);
         for r in 0..RIPPLES {
             if self.host.scope[r * 4 + 3].get() > 0.0 && self.host.scope[r * 4 + 2].get() < 0.6 {
                 fill(fb, 200 + (self.host.scope[r * 4].get() * 240.0) as i32, 76 + (self.host.scope[r * 4 + 1].get() * 240.0) as i32, 5, 5, TITLE);

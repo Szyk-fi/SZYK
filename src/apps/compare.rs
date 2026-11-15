@@ -13,8 +13,8 @@
 //!   signal sitting on the line does not chatter.
 //!
 //! Uses: a gate from an LFO or an envelope follower at a level you choose; two sequences or two LFOs swapped by
-//! a third signal; a trigger each time a slow voltage crosses a line. R1 opens the menu. Knob 1: Threshold.
-//! Knob 2: Hysteresis. Audio thread: atomics and locals only.
+//! a third signal; a trigger each time a slow voltage crosses a line. R1 opens the menu. Opens with Hysteresis selected.
+//! Audio thread: atomics and locals only.
 
 use super::szyk_kit::{draw_menu, fill, polyline, readout, scene, small, szyk_host_methods, title, trace_push, trace_read, Deck, ParamDef};
 use crate::app::{App, Input, SlintExtra};
@@ -139,7 +139,7 @@ impl App for CompareApp {
             [0.0; 16],
             vec![500.0, y_of(now), 6.0, if yes { 2.0 } else { 1.0 }],
             "COMPARE: OUT (A OR B)",
-            "KNOB 1 press: next pair   KNOB 2 press: reset   R1 menu",
+            "IN: the voltage it compares   R1 menu",
         )))
     }
 
@@ -155,7 +155,7 @@ impl App for CompareApp {
         title(fb, NAME, TITLE);
         let scope = &self.host.scope;
         let yes = scope[S_NOW + 1].get() > 0.5;
-        small(fb, &format!("{}   In {:+.2}   {} {} (knob 1)   Hysteresis {} (knob 2)", if yes { "YES" } else { "no" }, scope[S_NOW].get(), self.host.params.text(P_MODE), self.host.params.text(P_THRESHOLD), self.host.params.text(P_HYST)), 20, 56, DIM);
+        small(fb, &format!("{}   In {:+.2}   {} {}   Hysteresis {}", if yes { "YES" } else { "no" }, scope[S_NOW].get(), self.host.params.text(P_MODE), self.host.params.text(P_THRESHOLD), self.host.params.text(P_HYST)), 20, 56, DIM);
         fill(fb, 300, 160, 40, 40, if yes { TITLE } else { DIM });
         small(fb, "Gate: In against the threshold.  Out: A while no, B while yes.   R1: menu", 20, 344, DIM);
     }

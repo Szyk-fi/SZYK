@@ -10,7 +10,7 @@
 //!   (a little noise, scaled by pressure), so a held pad sustains and shimmers instead of dying away.
 //! - Routed notes strike it too (each note at its own fixed place) and retune the whole plate to the note.
 //! - Settings: Root, Decay, Material (how much faster the high modes die: glass to wood), Pickup X, Pickup Y.
-//!   Knob 1: Root. Knob 2: Decay. The stick pushes the pickup around the plate.
+//!   Opens with Decay selected. The stick pushes the pickup around the plate.
 //! - L1: a palm on the plate (damps it while held). Stick click: one hit in the middle.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
 //!
@@ -175,7 +175,7 @@ impl App for PlateApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Root {} (knob 1)   Decay {} (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_DECAY)), 20, 56, DIM);
+        small(fb, &format!("Root {}   Decay {}", self.host.params.text(P_ROOT), self.host.params.text(P_DECAY)), 20, 56, DIM);
         // The 36 modes as a 6 x 6 block, brighter = ringing harder.
         for k in 0..36 {
             let l = (self.host.scope[k].get() * 3.0).min(1.0);

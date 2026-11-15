@@ -1,8 +1,8 @@
 //! `PORTAMAX_VERIFY=glass_card`: the cards of the glass panels (`SzCard`, flavour_glass_szyk.slint) through the real touch
 //! path and the shell's own wiring (`play_dial_edited` -> `drag_play_dial` / `focus_play_dial` / `reset_play_dial`), on real
-//! apps: a tap anywhere on a card brings the knobs to it without moving it, a drag on the card's text (not only on its dial)
-//! turns the setting, two taps put it back, a tap on a reading does nothing, and a press of knob 1 walks the lit pair through
-//! every setting. Apps: `PORTAMAX_GLASS_APPS` (comma separated ids), by default five of them.
+//! apps: a tap anywhere on a card selects it without moving it, a drag on the card's text (not only on its dial)
+//! turns the setting, two taps put it back, a tap on a reading does nothing, and D-pad down walks the pick through every
+//! setting (right changes it, SELECT resets it). Apps: `PORTAMAX_GLASS_APPS` (comma separated ids), by default five of them.
 use super::*;
 use slint::{platform::{PointerEventButton, WindowEvent}, LogicalPosition};
 use std::{cell::RefCell, rc::Rc};
@@ -13,7 +13,7 @@ fn cards(apps: &Apps) -> Vec<app::SzykDial> {
     match apps.borrow_mut()[0].1.slint_extra() { app::SlintExtra::Szyk(x) => x.dials, _ => Vec::new() }
 }
 
-pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, _directory: &str) {
+pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
     use crate::defaults::{DIAL_FOCUS, DIAL_RESET};
     let ids = std::env::var("PORTAMAX_GLASS_APPS").unwrap_or_else(|_| "conductor,duet,monsoon,gesture,membrane".to_string());
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
@@ -82,7 +82,7 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, _directory: &
         let after = cards(&apps);
         if *seen.borrow() != vec![(last as i32, DIAL_FOCUS)] { bad.push(format!("{id}: a tap on card {last} reported {:?}", seen.borrow())); }
         if after[last].setting != name || !after[last].lit { bad.push(format!("{id}: after a tap on {name} card {last} is {} (lit {})", after[last].setting, after[last].lit)); }
-        if after.iter().filter(|c| c.lit).count() != 2.min(settings.len()) { bad.push(format!("{id}: {} cards lit", after.iter().filter(|c| c.lit).count())); }
+        if after.iter().filter(|c| c.lit).count() != 1 { bad.push(format!("{id}: {} cards lit", after.iter().filter(|c| c.lit).count())); }
         // 2. A drag on the card's text turns it: 60 px down then 120 px up ends at the top of its range.
         down(720.0, y); mv(720.0, y + 30.0); mv(720.0, y + 60.0); up(720.0, y + 60.0); pause(600); frame();
         let low = cards(&apps)[last].norm;
@@ -107,30 +107,35 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, _directory: &
             let after = cards(&apps);
             if before.iter().zip(&after).any(|(a, b)| a.setting != b.setting || a.lit != b.lit || (!a.setting.is_empty() && a.value != b.value)) { bad.push(format!("{id}: a drag on the reading changed a setting")); }
         }
-        // 5. Knob 1 pressed again and again: every setting comes under a knob, and the cards marked KNOB 1 / KNOB 2 are
-        //    the ones the knobs turn.
+        // 5. The D-pad alone: down walks the pick through every setting (one card lit, the one the D-pad is on), right
+        //    changes it and comes back with left, SELECT puts it back to where the app started.
         let total = apps.borrow_mut()[0].1.instrument_settings().len();
         let mut reached = std::collections::BTreeSet::new();
         for _ in 0..total + 1 {
-            apps.borrow_mut()[0].1.tick(&Input { knob1_press: true, ..Input::default() });
+            apps.borrow_mut()[0].1.tick(&Input { navigation_steps: 1, ..Input::default() });
             frame();
             let now = cards(&apps);
-            let lit: Vec<(usize, String, String, String)> = now.iter().enumerate().filter(|(_, c)| c.lit).map(|(i, c)| (i, c.setting.clone(), c.unit.clone(), c.value.clone())).collect();
-            for (k, (i, setting, unit, value)) in lit.iter().enumerate() {
-                reached.insert(setting.clone());
-                if *unit != format!("KNOB {}", k + 1) { bad.push(format!("{id}: lit card {setting} is marked {unit:?}")); }
-                // Turn that knob one click each way: this card's value moves and comes back.
-                let turn = |d: i32| if k == 0 { Input { knob1: d, ..Input::default() } } else { Input { knob2: d, ..Input::default() } };
-                let at_top = now[*i].norm > 0.99;
-                apps.borrow_mut()[0].1.tick(&turn(if at_top { -1 } else { 1 }));
-                let moved = cards(&apps)[*i].value.clone();
-                apps.borrow_mut()[0].1.tick(&turn(if at_top { 1 } else { -1 }));
-                if moved == *value || cards(&apps)[*i].value != *value { bad.push(format!("{id}: knob {} does not turn {setting} ({value} -> {moved} -> {})", k + 1, cards(&apps)[*i].value)); }
+            let lit: Vec<(usize, String, String, f32)> = now.iter().enumerate().filter(|(_, c)| c.lit).map(|(i, c)| (i, c.setting.clone(), c.value.clone(), c.norm)).collect();
+            if lit.len() != 1 { bad.push(format!("{id}: {} cards lit after the D-pad moved", lit.len())); continue; }
+            let (i, setting, value, norm) = lit[0].clone();
+            if reached.insert(setting.clone()) && reached.len() == 2 { save(window, directory, &format!("fix1-glass-{id}"), 800, 480); }
+            if now.iter().any(|c| c.unit.to_lowercase().contains("knob")) { bad.push(format!("{id}: a card says knob: {:?}", now.iter().map(|c| c.unit.clone()).collect::<Vec<_>>())); }
+            let dpad = |d: i32| Input { nav_x: d, knob2: d, ..Input::default() };
+            let at_top = norm > 0.99;
+            // One click, or an octave of them where the shown value snaps to the song key (Root).
+            let sign = if at_top { -1 } else { 1 };
+            let mut moved = value.clone();
+            for k in [1, 12] {
+                apps.borrow_mut()[0].1.tick(&dpad(sign * k));
+                moved = cards(&apps)[i].value.clone();
+                apps.borrow_mut()[0].1.tick(&dpad(-sign * k));
+                if moved != value { break; }
             }
+            if moved == value || cards(&apps)[i].value != value { bad.push(format!("{id}: left / right does not change {setting} ({value} -> {moved} -> {})", cards(&apps)[i].value)); }
         }
-        if reached.len() != total { bad.push(format!("{id}: knob 1 presses reached {} of {total} settings: {reached:?}", reached.len())); }
+        if reached.len() != total { bad.push(format!("{id}: the D-pad reached {} of {total} settings: {reached:?}", reached.len())); }
         done += 1;
     }
     assert!(bad.is_empty(), "glass_card: {} problems:\n{}", bad.len(), bad.join("\n"));
-    println!("Glass cards passed on {done} apps: tap to focus, drag on the card, double tap, readings inert, knob 1 walks every setting");
+    println!("Glass cards passed on {done} apps: tap to focus, drag on the card, double tap, readings inert, the D-pad walks and changes every setting");
 }

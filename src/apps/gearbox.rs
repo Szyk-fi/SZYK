@@ -15,7 +15,7 @@
 //! - Pads: the two upper rows of each pair are the gears (1-4 on the top row, 5-8 on the third): a tap puts a
 //!   gear in the train or takes it out. The pad under each gear is its brake: held, that gear stands still.
 //!   L1 + a brake pad cuts that gear new (another number of teeth, another pattern).
-//! - Settings: Root, Motor (half speed to double), Slip, Wear, Space. Knob 1: Root. Knob 2: Motor.
+//! - Settings: Root, Motor (half speed to double), Slip, Wear, Space. Opens with Motor selected.
 //!   The stick pushes Motor (X) and Slip (Y).
 //! - Stick click: every gear back to its first tooth (they line up again).
 //! - Routed notes and the Trig jack hit a gear by hand (the note picks which); V/Oct tunes the lot.
@@ -172,7 +172,7 @@ impl App for GearboxApp {
         }
         fill(fb, 0, 0, WIDTH as u32, HEIGHT as u32, BG);
         title(fb, NAME, TITLE);
-        small(fb, &format!("Root {} (knob 1)   Motor {} (knob 2)", self.host.params.text(P_ROOT), self.host.params.text(P_MOTOR)), 20, 56, DIM);
+        small(fb, &format!("Root {}   Motor {}", self.host.params.text(P_ROOT), self.host.params.text(P_MOTOR)), 20, 56, DIM);
         for g in 0..GEARS {
             let (x, y) = (60 + (g % 4) as i32 * 140, 90 + (g / 4) as i32 * 110);
             let engaged = self.host.scope[g * FIELDS + 2].get() > 0.5;

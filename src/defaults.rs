@@ -20,7 +20,7 @@ pub const DOUBLE_TAP: Duration = Duration::from_millis(350);
 pub const DOUBLE_TAP_SLOP: f32 = 24.0;
 /// The `delta` a dial reports (`edited` / `play_dial_edited`) when it was double-tapped: not a drag step.
 pub const DIAL_RESET: i32 = 99_999;
-/// The `delta` a glass card reports (`play_dial_edited`) when it was tapped once: the knobs go to that setting
+/// The `delta` a glass card reports (`play_dial_edited`) when it was tapped once: that setting is picked
 /// (`App::focus_setting`). Only `SzCard` (flavour_glass_szyk.slint) sends it.
 pub const DIAL_FOCUS: i32 = 99_998;
 /// Most steps one reset takes in one direction.
@@ -145,6 +145,8 @@ fn ordinal_of<T: AsRef<str>>(labels: impl Iterator<Item = T>, upto: usize, label
 
 /// Puts the menu row `row` (an index into `slint_rows`) back to its starting value, stepping it with knob-2 clicks.
 pub fn reset_row(app: &mut dyn App, d: &Defaults, row: usize) -> bool {
+    // An app that can put a row back exactly (the glass panels set the setting to its default) is asked first: stepping a
+    // value that snaps to the song key can stall short of the target.
     let rows = app.slint_rows();
     let trace = std::env::var_os("PORTAMAX_DEFAULTS_TRACE").is_some();
     let Some((label, _, group)) = rows.get(row) else { if trace { eprintln!("  reset_row {row}: no such row"); } return false };
@@ -154,6 +156,9 @@ pub fn reset_row(app: &mut dyn App, d: &Defaults, row: usize) -> bool {
     let ordinal = ordinal_of(rows.iter().filter(|r| !r.2).map(|r| r.0.as_str()), rows[..row].iter().filter(|r| !r.2).count(), label);
     let Some(target) = d.row(label, ordinal).map(str::to_string) else { if trace { eprintln!("  reset_row {label:?}: no starting value known ({ordinal})"); } return false };
     if trace { eprintln!("  reset_row {label:?} (row {row}) -> {target:?}, selected {}", app.slint_selected()); }
+    // An app that can put a row back exactly (the glass panels set the setting to its default) goes first: stepping a value
+    // that snaps to the song key can stall short of the target. Taken only if it lands on the starting value.
+    if app.reset_row(row) && app.slint_rows().get(row).is_some_and(|r| same_text(&r.1, &target)) { return true; }
     seek(&mut |op| {
         if let Some(dir) = op {
             let steps = row as i32 - app.slint_selected() as i32;

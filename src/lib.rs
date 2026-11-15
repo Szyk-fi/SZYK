@@ -48,6 +48,8 @@ pub mod rt_audit;
 #[cfg(test)]
 pub mod stop_audit;
 #[cfg(test)]
+pub mod glass_controls_audit;
+#[cfg(test)]
 pub mod layout_stability_audit;
 #[cfg(test)]
 pub mod transport_audit;

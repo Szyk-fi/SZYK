@@ -81,7 +81,7 @@ component SzCard inherits Rectangle {
         Rectangle { x: parent.width * root.n - 1px; y: -3px; width: 2px; height: 8px; background: root.f.ink; }
     }
     // The whole card is the control, not only the dial on it: drag anywhere (up or right raises, 1 unit per px,
-    // the shell's one rule), tap once to bring the knobs to this setting (99998 = defaults::DIAL_FOCUS), tap
+    // the shell's one rule), tap once to pick this setting (99998 = defaults::DIAL_FOCUS), tap
     // twice to put it back to its default (99999 = defaults::DIAL_RESET).
     TouchArea {
         property <length> last-y; property <length> last-x;
