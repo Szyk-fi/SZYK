@@ -681,7 +681,7 @@ impl App for NornsApp {
                 kicker: "NORNS SCRIPT".into(),
                 title: self.script_name(),
                 layer: format!("{:?}", self.mode).to_uppercase(),
-                tag_left: "E1 \u{B7} E2 \u{B7} E3 ON THE KNOBS".into(),
+                tag_left: "E1 \u{B7} E2 \u{B7} E3 ON THE D-PAD, STICK AND L1".into(),
                 tag_right: "K1 \u{B7} K2 \u{B7} K3".into(),
                 dials,
                 footer: self.status(),

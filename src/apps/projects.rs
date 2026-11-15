@@ -618,9 +618,9 @@ impl App for ProjectsApp {
 
     fn hint(&self) -> String {
         match self.mode {
-            Mode::Browse => "\u{2191}\u{2193} PICK \u{B7} \u{25B6} OPEN \u{B7} KNOB 2 ACTION \u{B7} SELECT RUN".into(),
-            Mode::Delete(_) => "KNOB 2 CHOOSE \u{B7} SELECT CONFIRMS \u{B7} DELETE CANNOT BE UNDONE".into(),
-            Mode::Rename(_) => "D-PAD KEY \u{B7} SELECT TYPES \u{B7} KNOB 1 PRESS CANCELS".into(),
+            Mode::Browse => "\u{2191}\u{2193} PICK \u{B7} \u{25B6} OPEN \u{B7} D-PAD ACTION \u{B7} SELECT RUN".into(),
+            Mode::Delete(_) => "D-PAD CHOOSE \u{B7} SELECT CONFIRMS \u{B7} DELETE CANNOT BE UNDONE".into(),
+            Mode::Rename(_) => "D-PAD KEY \u{B7} SELECT TYPES \u{B7} L1+SELECT CANCELS".into(),
         }
     }
 

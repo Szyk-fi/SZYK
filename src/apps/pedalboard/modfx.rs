@@ -345,7 +345,7 @@ mk!(make_ring, Ring);
 pub static DEFS: [PedalDef; 8] = [
     PedalDef { id: "chorale", name: "Chorale", cat: Cat::Modulation, ctls: &CHORALE_CTLS, trails: false, aux: None, ramp_face: false,
         look: look(0x3AA6C8, 0x0A3340, 0x0A2530, 0xE4F7FF, 0x04202A, 0xFFFFFF, Case::Compact), make: make_chorale,
-        blurb: "Two-knob BBD chorus: rate and depth, a vibrato output, an optional second tap and chip age." },
+        blurb: "Two-dial BBD chorus: rate and depth, a vibrato output, an optional second tap and chip age." },
     PedalDef { id: "warble_vinyl", name: "Warble Vinyl", cat: Cat::Modulation, ctls: &WARBLE_CTLS, trails: false, aux: Some("TAP"), ramp_face: true,
         look: look(0xE8D5E2, 0x5B2A57, 0x3D1B3A, 0xFBEFF8, 0x2A0E27, 0xE0364F, Case::Boutique), make: make_warble,
         blurb: "Vibrato and chorus with a skewed LFO: separate rise and fall shapes, tap tempo, a lo-fi dip and the ramp layer." },
@@ -354,7 +354,7 @@ pub static DEFS: [PedalDef; 8] = [
         blurb: "BBD flanger with manual, width, regeneration of either polarity, and a frozen filter-matrix position." },
     PedalDef { id: "phase_four", name: "Phase Four", cat: Cat::Modulation, ctls: &PHASE_CTLS, trails: false, aux: None, ramp_face: false,
         look: look(0xF28A1E, 0x1B1005, 0x151008, 0xFFF3DF, 0x1B1005, 0xFFFFFF, Case::Compact), make: make_phase,
-        blurb: "Four-stage phase shifter with a single speed knob; block mode adds the resonant feedback." },
+        blurb: "Four-stage phase shifter with a single speed dial; block mode adds the resonant feedback." },
     PedalDef { id: "pulse_trem", name: "Pulse Trem", cat: Cat::Modulation, ctls: &TREM_CTLS, trails: false, aux: Some("TAP"), ramp_face: false,
         look: look(0x1F6F5C, 0xE6D9B2, 0x0E2D26, 0xF4EAC8, 0xF8F1D8, 0xFFB347, Case::Wide), make: make_trem,
         blurb: "Opto, bias and harmonic tremolo with sine, triangle and square waves, symmetry and tap tempo." },

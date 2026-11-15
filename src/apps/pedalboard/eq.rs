@@ -108,5 +108,5 @@ pub static DEFS: [PedalDef; 4] = [
     pdef("mid_push", "Mid Push", Cat::Filter, &MIDPUSH_CTLS, look(0xDC7C28, 0x2A1200, 0x1A0C02, 0xFFEBD4, 0x1A0C02, 0xFFFFFF, Case::Slab), make_midpush,
         "Mid boost: up to twenty decibels in a band you choose, with an optional soft clip to thicken the push."),
     pdef("tilt_balance", "Tilt Balance", Cat::Filter, &TILT_CTLS, look(0x1F4F4A, 0xD8F0EC, 0x0A1B19, 0xEEFBF8, 0xEEFBF8, 0xFFB45A, Case::Round), make_tilt,
-        "Tilt equaliser: one knob swings the whole spectrum around a pivot, darker one way and brighter the other."),
+        "Tilt equaliser: one dial swings the whole spectrum around a pivot, darker one way and brighter the other."),
 ];

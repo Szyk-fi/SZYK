@@ -1090,7 +1090,7 @@ impl Ui {
                     let n = sh.knob_n(self.sel, self.knob_sel);
                     (format!("{} {}", s.name, name.to_uppercase()), n, format!("{:.0}%", n * 100.0))
                 }
-                None => (s.name.to_string(), 0.0, "NO KNOBS".into()),
+                None => (s.name.to_string(), 0.0, "NO DIALS".into()),
             };
         }
         let p = self.focus;

@@ -328,13 +328,13 @@ impl ControllerSetupApp {
         self.rows()
             .into_iter()
             .map(|r| match r {
-                Row::Map => ("Map".into(), format!("{}  (knob 2)", self.ctx.name()), true),
+                Row::Map => ("Map".into(), format!("{}  (D-pad left / right)", self.ctx.name()), true),
                 Row::Action(a) => {
                     let learning = self.learning.as_ref().is_some_and(|l| l.action == a);
                     (a.name(), if learning { "press / move now...".into() } else { self.bound(a) }, false)
                 }
                 Row::Layout => ("Controls layout".into(), "select".into(), true),
-                Row::Reset => ("Reset this map".into(), "knob 2 press".into(), false),
+                Row::Reset => ("Reset this map".into(), "L1 + SELECT".into(), false),
             })
             .collect()
     }
@@ -520,7 +520,7 @@ impl App for ControllerSetupApp {
             let (x0, w) = if i >= 4 { (px + 90, (v.clamp(0.0, 1.0) * 120.0) as i32) } else if v >= 0.0 { (px + 150, (v.min(1.0) * 60.0) as i32) } else { (px + 150 + (v.max(-1.0) * 60.0) as i32, (-v.max(-1.0) * 60.0) as i32) };
             Rectangle::new(Point::new(x0, y + 2), Size::new(w.max(1) as u32, 6)).into_styled(PrimitiveStyle::with_fill(ACCENT)).draw(fb).ok();
         }
-        let hint = if self.learning.is_some() { self.status.clone() } else if !self.status.is_empty() { self.status.clone() } else { "knob 2 press: learn   knob 2 left: clear".into() };
+        let hint = if self.learning.is_some() { self.status.clone() } else if !self.status.is_empty() { self.status.clone() } else { "L1+SELECT: learn   D-pad left: clear".into() };
         Text::new(&hint, Point::new(16, 337), small).draw(fb).ok();
     }
 }

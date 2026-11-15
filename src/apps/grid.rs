@@ -453,7 +453,7 @@ impl GridApp {
         mm::focus(f, rx, ry, rw, rh, 6, p.accent);
         let (name, value) = self.text(sel);
         kids_kit::text(f, &mm::fit(&format!("{name}: {value}"), 616, Size2::Medium), 12, 324, Size2::Medium, p.ink, -1);
-        kids_kit::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: RESET   R1: BACK TO THE KEYS", 12, 343, Size2::Small, p.dim, -1);
+        kids_kit::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   L1+SELECT: RESET   R1: BACK TO THE KEYS", 12, 343, Size2::Small, p.dim, -1);
     }
 }
 

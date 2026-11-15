@@ -226,7 +226,7 @@ impl Action {
             Action::F(i) => format!("F{}", i + 1),
             Action::Home => "Home".into(),
             Action::Select => "Select (tap) / Reset (L1 + tap)".into(),
-            Action::Reset => "Reset only (knob 2 press)".into(),
+            Action::Reset => "Reset only (L1 + SELECT)".into(),
             Action::NavUp => "Up (row / browse)".into(),
             Action::NavDown => "Down (row / browse)".into(),
             Action::ValueUp => "Right (value +)".into(),

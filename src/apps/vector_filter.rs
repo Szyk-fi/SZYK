@@ -623,7 +623,7 @@ impl VectorFilterApp {
             }
         }
         kk::text(f, &mm::fit(help_for(sel), 616, Size2::Small), 12, 309, Size2::Small, p.ink, -1);
-        kk::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: DEFAULT   R1: PLAY VIEW", 12, 325, Size2::Small, p.dim, -1);
+        kk::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   L1+SELECT: DEFAULT   R1: PLAY VIEW", 12, 325, Size2::Small, p.dim, -1);
         kk::text(f, "TOUCH: TAP A ROW TO SELECT   TAP OR DRAG A BAR TO SET   TWO TAPS: DEFAULT", 12, 341, Size2::Small, p.dim, -1);
     }
 }

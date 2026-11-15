@@ -1769,8 +1769,8 @@ impl App for Sorter {
                 if l1 {
                     self.cycle_kind(1);
                 }
-                if input.knob1 != 0 {
-                    self.zoom_by(input.knob1);
+                if input.dial1() != 0 {
+                    self.zoom_by(input.dial1());
                 }
                 if input.navigation_steps != 0 {
                     self.walk(0.0, -input.navigation_steps.signum() as f32);

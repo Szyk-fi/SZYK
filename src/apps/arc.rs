@@ -365,7 +365,7 @@ impl ArcApp {
         mm::focus(f, rx, ry, rw, rh, 8, p.accent);
         let (name, value) = self.text(sel);
         kids_kit::text(f, &mm::fit(&format!("{name}: {value}"), 616, Size2::Medium), 12, 324, Size2::Medium, p.ink, -1);
-        kids_kit::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   PRESS KNOB: RESET   R1: BACK TO THE RINGS", 12, 343, Size2::Small, p.dim, -1);
+        kids_kit::text(f, "UP/DOWN: ROW   LEFT/RIGHT: VALUE   L1+SELECT: RESET   R1: BACK TO THE RINGS", 12, 343, Size2::Small, p.dim, -1);
     }
 }
 
@@ -560,7 +560,7 @@ impl App for ArcApp {
         let hw_x = WIDTH as i32 - 8 - 8 * hw.chars().count() as i32;
         Text::new(&hw, Point::new(hw_x, 18), MonoTextStyle::new(&SPLEEN_8X16, if s.device.is_some() { HARDWARE } else { DIM })).draw(f).ok();
         self.draw_rings(f, &s);
-        Text::new("drag a ring: turn   click its middle: push   knobs: the blue pair   SELECT: next app", Point::new(8, HEIGHT as i32 - 6), small).draw(f).ok();
+        Text::new("drag a ring: turn   click its middle: push   D-pad: the blue pair   SELECT: next app", Point::new(8, HEIGHT as i32 - 6), small).draw(f).ok();
     }
     fn slint_extra(&mut self) -> SlintExtra {
         let mut fb = FrameBuffer::new();

@@ -819,10 +819,10 @@ impl CairnApp {
             let d = if input.shoulders[0] { -1 } else { 1 };
             self.set_view(self.view.step(d));
         }
-        if input.knob1 != 0 {
-            self.set_tempo(self.p.bpm + input.knob1 as f32);
+        if input.dial1() != 0 {
+            self.set_tempo(self.p.bpm + input.dial1() as f32);
         }
-        if input.nav_x != 0 {
+        if input.nav_x != 0 && !input.shoulders[0] {
             let t = (self.track as i32 + input.nav_x.signum()).rem_euclid(TRACKS as i32) as usize;
             self.select_track(t);
         }
@@ -988,7 +988,7 @@ impl App for CairnApp {
         true
     }
     fn hint(&self) -> String {
-        "PADS PLAY \u{B7} \u{25C0}\u{25B6} TRACK \u{B7} KNOB TEMPO \u{B7} R1 NEXT SCREEN".to_string()
+        "PADS PLAY \u{B7} \u{25C0}\u{25B6} TRACK \u{B7} L1+D-PAD TEMPO \u{B7} R1 NEXT SCREEN".to_string()
     }
     fn needs_background_audio(&self) -> bool {
         self.running() || self.sh.meters[TRACKS].get() > 0.002

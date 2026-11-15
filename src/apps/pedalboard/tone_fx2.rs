@@ -232,7 +232,7 @@ pub static DEFS: [PedalDef; 8] = [
         blurb: "A transparent line driver with level, a tilt control, a top-end rolloff and a touch of warmth." },
     PedalDef { id: "swell_volume", name: "Swell Volume", cat: Cat::Utility, ctls: &SWELL_CTLS, trails: false, aux: None, ramp_face: false,
         look: look(0x6B5B2E, 0xFBEAB0, 0x241D08, 0xFFF4CF, 0xFFF8E0, 0xFFD23F, Case::Tall), make: make_swell,
-        blurb: "Takes the pick off every note and lets it bloom in like a hand on a volume knob." },
+        blurb: "Takes the pick off every note and lets it bloom in like a hand on a volume dial." },
     PedalDef { id: "trance_gate", name: "Trance Gate", cat: Cat::Utility, ctls: &TRANCE_CTLS, trails: false, aux: None, ramp_face: false,
         look: look(0x1E1E2E, 0x5CF2FF, 0x08080F, 0xDDFBFF, 0xE6FCFF, 0x5CF2FF, Case::Wide), make: make_trance,
         blurb: "Chops the sound into a rhythmic pattern that locks to the board tempo." },

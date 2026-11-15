@@ -230,4 +230,248 @@ mod tests {
             assert!(!app.row_tap_presses_select(), "{id}: a tap on a menu row would press SELECT, which resets here");
         }
     }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Every app, not only the glass family: no text a player can read names a physical knob.
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// Text that may name a knob because the device it talks about really has one: (file, why). A whole file is listed
+    /// only when everything in it is about that hardware.
+    const EXTERNAL_HARDWARE: &[(&str, &str)] = &[
+        ("src/push2.rs", "Ableton Push 2 is a connected device with real encoders (its own screen text)"),
+        ("src/remote.rs", "the remote-play command grammar a connected controller sends over the network; never shown to a player"),
+        ("src/bin/midi_poke.rs", "a developer tool that plays MIDI at the simulator; not part of the console"),
+    ];
+
+    /// Manual lines about external hardware (a connected Push 2 or MIDI controller named as such) may name its knobs.
+    const MANUAL_EXTERNAL: &[&str] = &["Push 2", "MIDI controller", "MIDI keyboard", "Arc hardware", "connected Arc"];
+
+    /// Names that contain the word on purpose: the app called "Arc Knobs" (kept by owner choice, docs/NAMING_AND_LICENCES.md; the
+    /// Arc is a connected monome device) and a saved-patch file key that cannot change without breaking saved patches.
+    const NAMES: &[&str] = &["arc knobs"];
+    const FILE_KEYS: &[(&str, &str)] = &[("src/apps/circuits/library.rs", "knob")];
+
+    /// `names_a_knob`, after the allowed names are taken out.
+    fn shown_knob(text: &str) -> bool {
+        let mut t = text.to_lowercase();
+        for n in NAMES { t = t.replace(n, ""); }
+        names_a_knob(&t)
+    }
+
+    /// Test-only files (their strings are assertion messages, never shown).
+    fn is_test_file(path: &str) -> bool {
+        let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".rs");
+        name == "tests" || name.starts_with("tests_") || name.ends_with("_tests") || name.ends_with("_test") || name.ends_with("_audit")
+            || name.ends_with("_preset_tests") || name == "catalogue_dump" || name.starts_with("finish_tests") || path.contains("/tests/")
+    }
+
+    /// The string literals of a Rust source that are not in a `#[cfg(test)]` / `#[test]` item and not in a comment:
+    /// (line, text). A small scanner (strings with escapes, raw strings, chars, line and block comments, braces).
+    fn code_strings(src: &str) -> Vec<(usize, String)> {
+        let b: Vec<char> = src.chars().collect();
+        let (mut i, mut line, mut depth) = (0usize, 1usize, 0i32);
+        let mut out = Vec::new();
+        let mut test_attr = false;
+        let mut skip_to: Option<i32> = None;
+        while i < b.len() {
+            let c = b[i];
+            if c == '\n' { line += 1; i += 1; continue; }
+            if c == '/' && b.get(i + 1) == Some(&'/') { while i < b.len() && b[i] != '\n' { i += 1; } continue; }
+            if c == '/' && b.get(i + 1) == Some(&'*') {
+                i += 2;
+                while i + 1 < b.len() && !(b[i] == '*' && b[i + 1] == '/') { if b[i] == '\n' { line += 1; } i += 1; }
+                i += 2;
+                continue;
+            }
+            if c == '#' && b.get(i + 1) == Some(&'[') {
+                let end = (i..b.len()).find(|&j| b[j] == ']').unwrap_or(b.len() - 1);
+                let attr: String = b[i..=end].iter().collect();
+                if attr.contains("cfg(test)") || attr.starts_with("#[test]") { test_attr = true; }
+                i = end + 1;
+                continue;
+            }
+            // raw string r"..." / r#"..."#
+            if c == 'r' && matches!(b.get(i + 1), Some('"') | Some('#')) && (i == 0 || !(b[i - 1].is_alphanumeric() || b[i - 1] == '_')) {
+                let mut j = i + 1;
+                let mut hashes = 0;
+                while b.get(j) == Some(&'#') { hashes += 1; j += 1; }
+                if b.get(j) == Some(&'"') {
+                    j += 1;
+                    let start = j;
+                    let closing: Vec<char> = std::iter::once('"').chain(std::iter::repeat('#').take(hashes)).collect();
+                    while j < b.len() && b[j..].iter().take(closing.len()).ne(closing.iter()) { if b[j] == '\n' { line += 1; } j += 1; }
+                    if skip_to.is_none() { out.push((line, b[start..j.min(b.len())].iter().collect())); }
+                    i = j + closing.len();
+                    continue;
+                }
+            }
+            if c == '"' {
+                let start_line = line;
+                let mut j = i + 1;
+                let mut s = String::new();
+                while j < b.len() && b[j] != '"' {
+                    if b[j] == '\\' { s.push(b[j]); j += 1; }
+                    if b[j] == '\n' { line += 1; }
+                    s.push(b[j]);
+                    j += 1;
+                }
+                if skip_to.is_none() { out.push((start_line, s)); }
+                i = j + 1;
+                continue;
+            }
+            if c == '\'' {
+                // a char literal ('x', '\n', '\u{..}') or a lifetime
+                if b.get(i + 1) == Some(&'\\') {
+                    let mut j = i + 2;
+                    while j < b.len() && b[j] != '\'' { j += 1; }
+                    i = j + 1;
+                } else if b.get(i + 2) == Some(&'\'') {
+                    i += 3;
+                } else {
+                    i += 1;
+                }
+                continue;
+            }
+            if c == '{' {
+                depth += 1;
+                if test_attr && skip_to.is_none() { skip_to = Some(depth - 1); }
+                test_attr = false;
+            } else if c == '}' {
+                depth -= 1;
+                if skip_to == Some(depth) { skip_to = None; }
+            } else if c == ';' {
+                test_attr = false; // `#[cfg(test)] mod x;` or a test-only `use`
+            }
+            i += 1;
+        }
+        out
+    }
+
+    fn rust_files(dir: &std::path::Path, out: &mut Vec<String>, base: &std::path::Path) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let mut entries: Vec<_> = rd.flatten().collect();
+        entries.sort_by_key(|e| e.path());
+        for e in entries {
+            let p = e.path();
+            if p.is_dir() {
+                rust_files(&p, out, base);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p.strip_prefix(base).unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+
+    #[test]
+    fn no_string_in_any_source_file_names_a_physical_knob() {
+        let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut files = Vec::new();
+        rust_files(&base.join("src"), &mut files, base);
+        let mut bad = Vec::new();
+        for f in &files {
+            if is_test_file(f) || EXTERNAL_HARDWARE.iter().any(|(p, _)| f == p) { continue; }
+            for (n, s) in code_strings(&root(f)) {
+                if FILE_KEYS.iter().any(|(p, k)| p == f && *k == s) { continue; }
+                if shown_knob(&s) { bad.push(format!("{f}:{n}: {}", s.chars().take(100).collect::<String>())); }
+            }
+        }
+        assert!(bad.is_empty(), "{} strings name a physical knob (the console has none: use SELECT, the D-pad, the stick, L1 / R1 or a \"dial\" a finger turns):\n{}", bad.len(), bad.join("\n"));
+    }
+
+    #[test]
+    fn no_panel_or_text_file_of_any_app_names_a_physical_knob() {
+        let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut bad = Vec::new();
+        // The Slint panels: text in quotes only (component and property names are not shown).
+        let dir = base.join("examples/slint_common");
+        let mut slints: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "slint")).collect();
+        slints.sort();
+        for p in slints {
+            let text = std::fs::read_to_string(&p).unwrap();
+            for (n, line) in text.lines().enumerate() {
+                let code = line.split("//").next().unwrap_or("");
+                let mut parts = code.split('"');
+                parts.next();
+                for (k, lit) in parts.enumerate() {
+                    if k % 2 == 0 && shown_knob(lit) { bad.push(format!("{}:{}: {}", p.file_name().unwrap().to_string_lossy(), n + 1, lit)); }
+                }
+            }
+        }
+        // The manifests' descriptions (shown on the launcher card).
+        for e in std::fs::read_dir(base.join("apps")).unwrap().flatten() {
+            let m = e.path().join("manifest.toml");
+            if let Ok(t) = std::fs::read_to_string(&m) {
+                for (n, line) in t.lines().enumerate() {
+                    if (line.starts_with("description") || line.starts_with("name")) && shown_knob(line) {
+                        bad.push(format!("apps/{}/manifest.toml:{}: {}", e.file_name().to_string_lossy(), n + 1, line.chars().take(100).collect::<String>()));
+                    }
+                }
+            }
+        }
+        // The manual: every line, except lines about a connected Push 2 / MIDI controller named as such.
+        for (n, line) in root("docs/USER_MANUAL.md").lines().enumerate() {
+            if shown_knob(line) && !MANUAL_EXTERNAL.iter().any(|k| line.contains(k)) {
+                bad.push(format!("docs/USER_MANUAL.md:{}: {}", n + 1, line.chars().take(110).collect::<String>()));
+            }
+        }
+        assert!(bad.is_empty(), "{} panel / manual lines name a physical knob:\n{}", bad.len(), bad.join("\n"));
+    }
+
+    #[test]
+    fn the_scanner_reads_code_strings_and_skips_tests_and_comments() {
+        let src = "fn a() { let _ = \"KNOB 1 MENU\"; } // \"knob in a comment\"\n#[cfg(test)]\nmod t { fn b() { assert!(true, \"knob 2 in a test\"); } }\nfn c() { let _ = r#\"the knobs\"#; let _ = 'k'; let _ = \"dial\"; }\n";
+        let got: Vec<String> = code_strings(src).into_iter().map(|(_, s)| s).collect();
+        assert_eq!(got, vec!["KNOB 1 MENU", "the knobs", "dial"]);
+        assert!(is_test_file("src/apps/circuits/finish_tests.rs") && is_test_file("src/apps/pedalboard/tests.rs") && !is_test_file("src/apps/retro.rs"));
+    }
+
+    /// Everything an app puts on screen at run time (hint, rows, play dials), in the play view and in the menu.
+    #[test]
+    fn no_app_shows_a_physical_knob_at_run_time() {
+        let _t = crate::instances::tests::TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps"));
+        let manifests: Vec<_> = crate::manifest::discover(dir).into_iter().filter(|m| !m.id.starts_with("oc")).collect();
+        let registry = Registry::new(test_context(Arc::new(ModBus::new())));
+        let built = registry.build(&manifests);
+        let mut bad = Vec::new();
+        for (m, (_, mut app)) in manifests.iter().zip(built) {
+            app.on_enter();
+            for _ in 0..3 { app.tick(&Input::default()); }
+            for menu in [false, true] {
+                if menu { app.tick(&Input { shoulder_press: [false, true], ..Default::default() }); app.tick(&Input::default()); }
+                let mut seen: Vec<String> = vec![app.hint()];
+                match app.slint_extra() {
+                    SlintExtra::Szyk(x) => {
+                        seen.extend([x.title, x.kicker, x.status, x.hint, x.level_text]);
+                        seen.extend(x.labels);
+                        for d in x.dials { seen.extend([d.label, d.setting, d.value, d.unit]); }
+                    }
+                    SlintExtra::Rove(x) => {
+                        seen.extend([x.kicker, x.title, x.layer, x.tag_left, x.tag_right, x.footer, x.level_text]);
+                        for d in x.dials { seen.extend([d.label, d.value]); }
+                    }
+                    _ => {}
+                }
+                for (label, value, _) in app.slint_rows() { seen.extend([label, value]); }
+                seen.extend(app.instrument_settings().into_iter().map(|s| s.label));
+                if let Some(c) = app.play_column() { seen.push(c.layer); for d in c.dials { seen.extend([d.label, d.value]); } }
+                for t in seen {
+                    if shown_knob(&t) { bad.push(format!("{} ({}): {t:?}", m.id, if menu { "menu" } else { "play screen" })); }
+                }
+            }
+            app.on_exit();
+        }
+        assert!(bad.is_empty(), "apps show a physical knob:\n{}", bad.join("\n"));
+    }
+
+    /// The console has no knobs, so the second dial an app reads (`knob1`) is reachable from the real controls: L1 held
+    /// and the D-pad's left / right. (A MIDI controller's first encoder still gives it too.)
+    #[test]
+    fn l1_and_the_dpad_are_the_consoles_second_dial() {
+        let plain = Input { knob2: 1, ..Default::default() };
+        assert_eq!((plain.dial1(), plain.dial2()), (0, 1), "D-pad right alone is the first dial");
+        let shifted = Input { knob2: -1, shoulders: [true, false], ..Default::default() };
+        assert_eq!((shifted.dial1(), shifted.dial2()), (-1, 0), "L1 + D-pad left is the second dial, and not the first as well");
+        let encoder = Input { knob1: 2, ..Default::default() };
+        assert_eq!(encoder.dial1(), 2, "a connected MIDI controller's first encoder");
+    }
 }

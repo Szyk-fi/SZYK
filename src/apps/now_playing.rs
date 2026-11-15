@@ -191,7 +191,7 @@ impl App for NowPlayingApp {
         Text::new("NOW PLAYING", Point::new(16, 30), MonoTextStyle::new(&SPLEEN_8X16, ACCENT)).draw(f).ok();
         let rows: Vec<(String, String)> = self.menu_rows().into_iter().map(|(a, b, _)| (a, b)).collect();
         self.list.draw_themed(f, 16, 54, 24, 11, &rows, INK, DIM, CHIP);
-        Text::new("knob 2: change what a source plays / a fader   press: open its settings", Point::new(16, 340), MonoTextStyle::new(&SPLEEN_6X12, DIM)).draw(f).ok();
+        Text::new("D-pad left/right: change what a source plays / a fader   SELECT: open its settings", Point::new(16, 340), MonoTextStyle::new(&SPLEEN_6X12, DIM)).draw(f).ok();
     }
 
     fn slint_rows(&self) -> Vec<(String, String, bool)> {

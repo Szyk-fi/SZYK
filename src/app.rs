@@ -121,6 +121,11 @@ impl Default for MidiKeys {
 }
 
 impl Input {
+    /// The console has no knobs. Its "first dial" (what a MIDI controller's first encoder turns) is L1 held and the
+    /// D-pad's left / right: a coarser or second control next to the plain D-pad one (`dial2`).
+    pub fn dial1(&self) -> i32 { self.knob1 + if self.shoulders[0] { self.knob2 } else { 0 } }
+    /// D-pad left / right with L1 not held (with L1 held they are `dial1`'s).
+    pub fn dial2(&self) -> i32 { if self.shoulders[0] { 0 } else { self.knob2 } }
     const GRID_KEYS: [Key; 16] = [
         Key::Key1,
         Key::Key2,

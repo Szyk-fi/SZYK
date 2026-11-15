@@ -173,12 +173,12 @@ pub fn from_json(src: &str) -> Result<PatchFile, String> {
         let kind = kind_of(kn).ok_or_else(|| format!("unknown block '{}'", kn.chars().take(20).collect::<String>()))?;
         let i = patch.add(kind);
         if let Some(k) = no.get("knob") {
-            let k = k.as_array().ok_or("a block's knobs are not a list")?;
+            let k = k.as_array().ok_or("a block's dials are not a list")?;
             if k.len() > spec(kind).knobs.len() {
-                return Err(format!("{} has {} knobs, not {}", spec(kind).name, spec(kind).knobs.len(), k.len()));
+                return Err(format!("{} has {} dials, not {}", spec(kind).name, spec(kind).knobs.len(), k.len()));
             }
             for (j, x) in k.iter().enumerate() {
-                patch.nodes[i].knob[j] = num(x).filter(|p| (0.0..=1.0).contains(p)).ok_or("a knob is outside 0..1")?;
+                patch.nodes[i].knob[j] = num(x).filter(|p| (0.0..=1.0).contains(p)).ok_or("a dial is outside 0..1")?;
             }
         }
         match (kind, no.get("board")) {
@@ -206,9 +206,9 @@ pub fn from_json(src: &str) -> Result<PatchFile, String> {
             if x.is_null() {
                 continue;
             }
-            let a = x.as_array().filter(|a| a.len() == 2).ok_or("a pin is [block, knob]")?;
+            let a = x.as_array().filter(|a| a.len() == 2).ok_or("a pin is [block, dial]")?;
             let b = index(&a[0], nb).ok_or("a pin points at a block that does not exist")?;
-            let k = index(&a[1], spec(patch.nodes[b].kind).knobs.len()).ok_or("a pin points at a knob that does not exist")?;
+            let k = index(&a[1], spec(patch.nodes[b].kind).knobs.len()).ok_or("a pin points at a dial that does not exist")?;
             patch.pins[r] = Some((b, k));
         }
     }
@@ -374,7 +374,7 @@ pub fn factory() -> Vec<PatchFile> {
     let (e0, e1) = (nth(&d, Kind::Adsr, 0), nth(&d, Kind::Adsr, 1));
     lab("Tired Pots", 2, "Every envelope pot is worn out: listen for the steps and the dropouts", &[("Age", norm_age(12.0))], vec![(e0, 1, 1.0), (e0, 2, 1.0), (e0, 3, 1.0), (e1, 1, 1.0), (e1, 2, 1.0), (e1, 3, 1.0)]);
     let pl = collections::build(3);
-    lab("Leaky Timing", 3, "The snap envelope's timing capacitor leaks: the decay is not what the knob says", &[("Age", 0.0)], vec![(nth(&pl, Kind::Ad, 0), 0, 1.0)]);
+    lab("Leaky Timing", 3, "The snap envelope's timing capacitor leaks: the decay is not what the dial says", &[("Age", 0.0)], vec![(nth(&pl, Kind::Ad, 0), 0, 1.0)]);
     lab("Hot Room", 4, "A bass in a 45 C room, warming up: pitch and filter slide", &[("Temp", norm_temp(45.0)), ("Warm-up", 1.0), ("Serial", norm_serial(17))], vec![]);
     lab("Cold Morning", 7, "Strings at minus 10 C, warming up: the first minute is flat", &[("Temp", norm_temp(-10.0)), ("Warm-up", 1.0), ("Serial", norm_serial(8))], vec![]);
     lab("Thirty Years", 8, "A lead and its delay after thirty years: every part has drifted by its own amount", &[("Age", norm_age(30.0)), ("Serial", norm_serial(61))], vec![]);

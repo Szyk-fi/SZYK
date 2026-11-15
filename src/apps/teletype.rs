@@ -2576,7 +2576,7 @@ impl TeletypeApp {
             C_SCENE => ("Scene".into(), format!("{} {}/{}", self.scenes.get(self.scene).map_or("?", |s| s.0.as_str()), self.scene + 1, self.scenes.len())),
             C_METRO => ("Metro (M)".into(), format!("{} ms", self.view().m)),
             C_METRO_ON => ("Metro on (M.ACT)".into(), if self.view().m_act { "on" } else { "off" }.into()),
-            C_PARAM => ("Param knob".into(), format!("{}", (self.p.param.get() * CV_MAX as f32) as i32)),
+            C_PARAM => ("Param dial".into(), format!("{}", (self.p.param.get() * CV_MAX as f32) as i32)),
             C_ROUTE => ("Plays".into(), self.route.label()),
             C_WAVE => ("Voice".into(), WAVES[self.p.wave.load(Ordering::Relaxed).min(3)].into()),
             C_RELEASE => ("Release".into(), format!("{:.0} ms", release_ms(self.p.release.get()))),

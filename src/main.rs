@@ -198,7 +198,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Running. Send MIDI CC1 on any connected port to sweep the synth cutoff.");
     println!("Prism: CC{PRISM_TIME_CC}=Time CC{PRISM_REPEATS_CC}=Repeats CC{PRISM_SHAPE_CC}=Shape CC{PRISM_FILTER_CC}=Filter CC{PRISM_MIX_CC}=Mix CC{PRISM_SPACE_CC}=Space");
     println!("Menu: arrows to navigate, Enter to select. Esc: home.");
-    println!("In an app: 1234/qwer/asdf/zxcv = grid, F1-F4 = top buttons, [ ] , . = knobs.");
+    println!("In an app: 1234/qwer/asdf/zxcv = grid, F1-F4 = top buttons, , . = D-pad left / right, [ ] = a MIDI controller's first encoder.");
 
     let sd_apps = manifest::sd_apps_dir();
     let manifests = manifest::discover_all(&[Path::new(APPS_DIR), sd_apps.as_path()]);

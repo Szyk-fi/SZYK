@@ -352,7 +352,7 @@ impl DrumApp {
         let fill = self.sh.fill.load(Relaxed);
         f.button_c(Id::Fill, (0.0, y, 96.0, 26.0), if fill { "FILL ON" } else { "FILL" }, fill, self.focused(Id::Fill), Some(0xE8574A));
         f.text((104.0, y, 680.0, 26.0), &format!("{}: {}", kit.name(), kit.blurb()), 10.0, ink(0.8), 0);
-        let line = if self.status.is_empty() { "DRAG A KNOB UP/DOWN \u{B7} SELECT HITS THE VOICE \u{B7} L1+SELECT RESETS".to_string() } else { self.status.clone() };
+        let line = if self.status.is_empty() { "DRAG A DIAL UP/DOWN \u{B7} SELECT HITS THE VOICE \u{B7} L1+SELECT RESETS".to_string() } else { self.status.clone() };
         f.text((0.0, 336.0, 784.0, 20.0), &line, 11.0, ink(0.7), 0);
     }
 

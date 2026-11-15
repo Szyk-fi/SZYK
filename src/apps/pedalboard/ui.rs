@@ -939,10 +939,10 @@ impl Ui {
                 c.text(line, px + 12, 414 + n as i32 * 14, Fnt::S, 1, if st.state == ST_FAULT { RED } else { DIM }, -1);
             }
         } else {
-            let tip = if def.aux.is_some() { format!("Second switch: {}", def.aux.unwrap_or("")) } else { String::from("Drag a knob up or down") };
+            let tip = if def.aux.is_some() { format!("Second switch: {}", def.aux.unwrap_or("")) } else { String::from("Drag a dial up or down") };
             c.text(&tip, px + 12, 424, Fnt::S, 1, DIM, -1);
         }
-        c.text("Double-tap a knob: back to default", px + 12, 442, Fnt::S, 1, DIM, -1);
+        c.text("Double-tap a dial: back to default", px + 12, 442, Fnt::S, 1, DIM, -1);
     }
 
 
@@ -970,7 +970,7 @@ impl Ui {
         c.rect(0, 44, W as i32, 40, PANEL_HI);
         c.rect(0, 44, 8, 40, lk.body);
         c.text(def.name, 14, 53, Fnt::L, 1, INK, -1);
-        c.text("EDIT: every knob, switch and hidden dip", 14 + text_w(def.name, Fnt::L, 1) + 14, 59, Fnt::S, 1, DIM, -1);
+        c.text("EDIT: every dial, switch and hidden dip", 14 + text_w(def.name, Fnt::L, 1) + 14, 59, Fnt::S, 1, DIM, -1);
         self.button(c, 690, 46, 104, 36, "DONE", false, Act::Back);
         // options row
         let bounce = ss.bounce.load(Ordering::Relaxed);
@@ -1283,7 +1283,7 @@ impl Ui {
         c.text(["one channel", "true stereo", "ping-pong + wide"][mode.min(2) as usize], 510, 350, Fnt::S, 1, DIM, -1);
         c.rrect(14, 384, 772, 88, 10.0, PANEL);
         let lines = [
-            "EXP 1 and 2 follow the depth sensors; Pedalboard: Exp 1-4 are mod inputs, so any LFO or knob can sweep.",
+            "EXP 1 and 2 follow the depth sensors; Pedalboard: Exp 1-4 are mod inputs, so any LFO or dial can sweep.",
             "Stereo: Pedalboard: Left and Right are cable outputs; the main output is their mono sum.",
             "Width and Balance are mod inputs too. Scene input picks 1-8. Pads 11-16: tap, tuner, scene -/+, mute, routing.",
         ];
