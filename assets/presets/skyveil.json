@@ -1,0 +1,433 @@
+{
+ "app": "skyveil",
+ "categories": [
+  "Calm",
+  "Colour",
+  "Motion",
+  "Storm",
+  "Dark",
+  "Night"
+ ],
+ "presets": [
+  {
+   "name": "First Light",
+   "category": "Calm",
+   "character": "gentle",
+   "purpose": "The sky the app opens on: a minor band, slow patches.",
+   "values": {
+    "Activity": 0.277778,
+    "Drift": 0.4,
+    "Pulse": 0.5,
+    "Colour": 0.5,
+    "Width": 0.7,
+    "Sky": 0.5,
+    "Scale": 0.285714,
+    "Root": 0.583333,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.666667,
+    "Preset": 0.0
+   }
+  },
+  {
+   "name": "Calm Arc",
+   "category": "Calm",
+   "character": "still",
+   "purpose": "Still, wide and green: one low steady sheet, no folds.",
+   "values": {
+    "Activity": 0.055556,
+    "Drift": 0.05,
+    "Pulse": 0.0,
+    "Colour": 0.5,
+    "Width": 1.0,
+    "Sky": 0.5,
+    "Scale": 0.142857,
+    "Root": 0.25,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.4,
+    "Preset": 0.052632
+   }
+  },
+  {
+   "name": "Slow Breath",
+   "category": "Calm",
+   "character": "breathing",
+   "purpose": "Slow patches breathe through a mirrored minor sky.",
+   "values": {
+    "Activity": 0.277778,
+    "Drift": 0.0,
+    "Pulse": 0.35,
+    "Colour": 0.5,
+    "Width": 1.0,
+    "Sky": 1.0,
+    "Scale": 0.285714,
+    "Root": 0.25,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.7,
+    "Preset": 0.105263
+   }
+  },
+  {
+   "name": "Open Hymn",
+   "category": "Calm",
+   "character": "hollow",
+   "purpose": "Bare fifths over six octaves with a hint of red.",
+   "values": {
+    "Activity": 0.166667,
+    "Drift": 0.5,
+    "Pulse": 0.0,
+    "Colour": 0.6,
+    "Width": 0.9,
+    "Sky": 0.0,
+    "Scale": 0.0,
+    "Root": 0.25,
+    "Second": 0.666667,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.4,
+    "Preset": 0.157895
+   }
+  },
+  {
+   "name": "Midsummer Dusk",
+   "category": "Calm",
+   "character": "warm",
+   "purpose": "A warm major sky, a third added, a red glow.",
+   "values": {
+    "Activity": 0.444444,
+    "Drift": 0.1,
+    "Pulse": 0.3,
+    "Colour": 0.65,
+    "Width": 0.8,
+    "Sky": 0.5,
+    "Scale": 0.428571,
+    "Root": 0.916667,
+    "Second": 0.333333,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.5,
+    "Preset": 0.210526
+   }
+  },
+  {
+   "name": "Hung Cloud",
+   "category": "Colour",
+   "character": "hazy",
+   "purpose": "Suspended chords hang in deep patches of light.",
+   "values": {
+    "Activity": 0.388889,
+    "Drift": 0.35,
+    "Pulse": 0.85,
+    "Colour": 0.5,
+    "Width": 0.8,
+    "Sky": 1.0,
+    "Scale": 0.142857,
+    "Root": 0.25,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.733333,
+    "Preset": 0.263158
+   }
+  },
+  {
+   "name": "Glass Nave",
+   "category": "Colour",
+   "character": "glassy",
+   "purpose": "Red glass partials high in a wide, still hall.",
+   "values": {
+    "Activity": 0.666667,
+    "Drift": 0.0,
+    "Pulse": 0.0,
+    "Colour": 0.95,
+    "Width": 1.0,
+    "Sky": 1.0,
+    "Scale": 0.142857,
+    "Root": 0.583333,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.3,
+    "Preset": 0.315789
+   }
+  },
+  {
+   "name": "Harmonic Choir",
+   "category": "Colour",
+   "character": "vocal",
+   "purpose": "The harmonic series of one note, drifting like a choir.",
+   "values": {
+    "Activity": 0.388889,
+    "Drift": 0.5,
+    "Pulse": 0.0,
+    "Colour": 0.5,
+    "Width": 0.5,
+    "Sky": 0.5,
+    "Scale": 0.714286,
+    "Root": 0.916667,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.333333,
+    "Preset": 0.368421
+   }
+  },
+  {
+   "name": "Tone Shimmer",
+   "category": "Colour",
+   "character": "bright",
+   "purpose": "Whole-tone pitches, the high shimmer awake, some red.",
+   "values": {
+    "Activity": 0.777778,
+    "Drift": 0.3,
+    "Pulse": 0.0,
+    "Colour": 0.7,
+    "Width": 0.9,
+    "Sky": 0.5,
+    "Scale": 0.857143,
+    "Root": 0.916667,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.266667,
+    "Preset": 0.421053
+   }
+  },
+  {
+   "name": "Quarter Drift",
+   "category": "Colour",
+   "character": "beating",
+   "purpose": "Quarter-tone pitches beat as the folds race past.",
+   "values": {
+    "Activity": 0.222222,
+    "Drift": 1.0,
+    "Pulse": 0.0,
+    "Colour": 0.5,
+    "Width": 0.6,
+    "Sky": 0.0,
+    "Scale": 1.0,
+    "Root": 0.583333,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.366667,
+    "Preset": 0.473684
+   }
+  },
+  {
+   "name": "Wide Drift",
+   "category": "Motion",
+   "character": "sweeping",
+   "purpose": "Fast folds thrown wide across a bright major sky.",
+   "values": {
+    "Activity": 0.555556,
+    "Drift": 1.0,
+    "Pulse": 0.0,
+    "Colour": 0.5,
+    "Width": 1.0,
+    "Sky": 1.0,
+    "Scale": 0.428571,
+    "Root": 0.583333,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.3,
+    "Preset": 0.526316
+   }
+  },
+  {
+   "name": "Pulse Patches",
+   "category": "Motion",
+   "character": "flickering",
+   "purpose": "Deep, quick patches, most with a shallow 3 Hz flicker.",
+   "values": {
+    "Activity": 0.388889,
+    "Drift": 0.5,
+    "Pulse": 0.95,
+    "Colour": 0.55,
+    "Width": 1.0,
+    "Sky": 0.5,
+    "Scale": 0.285714,
+    "Root": 0.916667,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.866667,
+    "Preset": 0.578947
+   }
+  },
+  {
+   "name": "Cluster Storm",
+   "category": "Storm",
+   "character": "dense",
+   "purpose": "A dissonant cluster with rays flaring across it.",
+   "values": {
+    "Activity": 0.722222,
+    "Drift": 0.4,
+    "Pulse": 0.3,
+    "Colour": 0.75,
+    "Width": 1.0,
+    "Sky": 0.5,
+    "Scale": 0.571429,
+    "Root": 0.25,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.3,
+    "Preset": 0.631579
+   }
+  },
+  {
+   "name": "Breakup Storm",
+   "category": "Storm",
+   "character": "fierce",
+   "purpose": "Kp 8.5: fast rays and bursts all over the sky.",
+   "values": {
+    "Activity": 0.944444,
+    "Drift": 0.8,
+    "Pulse": 0.0,
+    "Colour": 0.65,
+    "Width": 1.0,
+    "Sky": 0.5,
+    "Scale": 0.428571,
+    "Root": 0.583333,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.266667,
+    "Preset": 0.684211
+   }
+  },
+  {
+   "name": "Deep Rumble",
+   "category": "Dark",
+   "character": "low",
+   "purpose": "A sub-bass root under a purple edge that beats slowly.",
+   "values": {
+    "Activity": 0.111111,
+    "Drift": 0.4,
+    "Pulse": 0.0,
+    "Colour": 0.0,
+    "Width": 0.4,
+    "Sky": 0.0,
+    "Scale": 0.0,
+    "Root": 0.0,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.4,
+    "Preset": 0.736842
+   }
+  },
+  {
+   "name": "Polar Night",
+   "category": "Dark",
+   "character": "cold",
+   "purpose": "Dark and nearly still: a purple edge in a minor sky.",
+   "values": {
+    "Activity": 0.055556,
+    "Drift": 0.0,
+    "Pulse": 0.0,
+    "Colour": 0.15,
+    "Width": 0.6,
+    "Sky": 0.0,
+    "Scale": 0.285714,
+    "Root": 0.25,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.4,
+    "Preset": 0.789474
+   }
+  },
+  {
+   "name": "Narrow Hum",
+   "category": "Dark",
+   "character": "mono",
+   "purpose": "One mono hum: width zero, bare fifths, no folds.",
+   "values": {
+    "Activity": 0.166667,
+    "Drift": 0.0,
+    "Pulse": 0.0,
+    "Colour": 0.45,
+    "Width": 0.0,
+    "Sky": 0.0,
+    "Scale": 0.0,
+    "Root": 0.583333,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.4,
+    "Preset": 0.842105
+   }
+  },
+  {
+   "name": "Ghost Veil",
+   "category": "Colour",
+   "character": "airy",
+   "purpose": "High and soft: suspended pitches in a thin red haze.",
+   "values": {
+    "Activity": 0.333333,
+    "Drift": 0.0,
+    "Pulse": 0.0,
+    "Colour": 0.7,
+    "Width": 0.8,
+    "Sky": 0.0,
+    "Scale": 0.142857,
+    "Root": 0.916667,
+    "Second": 0.0,
+    "Night": 0.0,
+    "Seed": 0.061224,
+    "Level": 0.266667,
+    "Preset": 0.894737
+   }
+  },
+  {
+   "name": "Short Night",
+   "category": "Night",
+   "character": "story",
+   "purpose": "A whole night in 3 minutes: arc, breakup, fade.",
+   "values": {
+    "Activity": 0.111111,
+    "Drift": 0.7,
+    "Pulse": 0.7,
+    "Colour": 0.6,
+    "Width": 1.0,
+    "Sky": 0.5,
+    "Scale": 0.428571,
+    "Root": 0.916667,
+    "Second": 0.0,
+    "Night": 0.4,
+    "Seed": 0.061224,
+    "Level": 0.433333,
+    "Preset": 0.947368
+   }
+  },
+  {
+   "name": "Long Night",
+   "category": "Night",
+   "character": "patient",
+   "purpose": "A whole night in 30 minutes, for a long sit.",
+   "values": {
+    "Activity": 0.111111,
+    "Drift": 0.3,
+    "Pulse": 0.6,
+    "Colour": 0.3,
+    "Width": 0.9,
+    "Sky": 0.5,
+    "Scale": 0.285714,
+    "Root": 0.583333,
+    "Second": 0.0,
+    "Night": 0.8,
+    "Seed": 0.061224,
+    "Level": 0.4,
+    "Preset": 1.0
+   }
+  }
+ ]
+}

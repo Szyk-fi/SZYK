@@ -78,9 +78,14 @@ export component FlavourScenePanel inherits Rectangle {
                     background: @linear-gradient(0deg, root.f.accent.with-alpha(self.lit) 0%, root.f.accent.with-alpha(self.lit * 0.55) 55%, root.f.signal.with-alpha(self.lit * 0.9) 100%);
                 }
                 Rectangle { y: parent.base; height: parent.height - self.y; background: #010207; }
+                // A dark scrim keeps the text readable over bright columns.
+                Rectangle { x: 0px; y: 0px; width: parent.width; height: parent.height * 36 / 352 + 106px; background: @linear-gradient(180deg, #02060cd0 0%, #02060cb0 80%, #02060c00 100%); }
                 Text { x: 14px; y: parent.height * 36 / 352; text: root.s.labels[1]; color: root.f.ink; font-family: root.f.display-font; font-size: 24px; font-weight: 700; letter-spacing: 2px; }
                 Text { x: 14px; y: parent.height * 36 / 352 + 32px; text: root.s.labels[2]; color: root.f.dim; font-family: root.f.label-font; font-size: 14px; font-weight: 600; letter-spacing: 1.2px; }
                 Text { x: 14px; y: parent.height * 36 / 352 + 54px; text: root.s.labels[3]; color: root.f.accent; font-family: root.f.label-font; font-size: 16px; font-weight: 700; letter-spacing: 1.2px; }
+                // The preset: its place in the ladder and name on the top line, its one line of description under the readings.
+                Text { x: 14px; y: 8px; width: parent.width - 28px; text: root.s.labels[4]; color: root.f.ink; font-family: root.f.label-font; font-size: 16px; font-weight: 700; letter-spacing: 1.4px; overflow: elide; }
+                Text { x: 14px; y: parent.height * 36 / 352 + 82px; width: parent.width - 28px; text: root.s.labels[5]; color: root.f.dim; font-family: root.f.label-font; font-size: 14px; font-weight: 600; letter-spacing: 0.8px; overflow: elide; }
             }
             SzStroke { width: 100%; height: 100%; d: root.s.paths[0]; c: root.f.dim.with-alpha(0.55); w: 1px; }
             SzStroke { width: 100%; height: 100%; d: root.s.paths[1]; c: root.f.trace; w: 1.5px; }

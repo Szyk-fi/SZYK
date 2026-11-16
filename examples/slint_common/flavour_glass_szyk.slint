@@ -72,7 +72,7 @@ component SzCard inherits Rectangle {
     Text { x: 80px; y: parent.height / 2 - 27px; width: parent.width - 90px; height: 16px; text: root.d.label; color: root.d.lit ? root.f.accent : root.f.dim; font-family: root.f.label-font; font-size: 13px; font-weight: 600; letter-spacing: 1.6px; overflow: elide; }
     HorizontalLayout {
         x: 80px; y: parent.height / 2 - 10px; width: parent.width - 90px; height: 26px; spacing: 6px; alignment: start;
-        Text { text: root.d.value; color: root.f.ink; font-family: root.f.mono-font; font-size: 21px; font-weight: 500; vertical-alignment: center; }
+        Text { text: root.d.value; color: root.f.ink; font-family: root.f.mono-font; font-size: root.d.value.character-count > 11 ? 16px : 21px; font-weight: 500; vertical-alignment: center; }
         Text { text: root.d.unit; color: root.f.dim; font-family: root.f.mono-font; font-size: 12px; vertical-alignment: bottom; }
     }
     Rectangle {

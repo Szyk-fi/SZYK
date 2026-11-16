@@ -741,7 +741,7 @@ mod app {
         // The menu lists every setting.
         a.tick(&Input { shoulder_press: [false, true], ..Default::default() });
         assert!(matches!(a.slint_extra(), SlintExtra::None));
-        assert_eq!(a.slint_rows().len(), 12);
+        assert_eq!(a.slint_rows().len(), 13);
         let text: String = a.slint_rows().into_iter().flat_map(|(l, v, _)| [l, v]).chain([a.hint()]).collect::<Vec<_>>().join(" ").to_lowercase();
         assert!(!text.contains("knob") && !text.contains("k1") && !text.contains("k2"), "{text}");
     }
@@ -751,7 +751,7 @@ mod app {
         let (a, _p) = new();
         let rows = a.slint_rows();
         let labels: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
-        assert_eq!(labels, ["Activity", "Drift", "Pulse", "Colour", "Width", "Sky", "Scale", "Root", "Second", "Night", "Seed", "Level"]);
+        assert_eq!(labels, ["Activity", "Drift", "Pulse", "Colour", "Width", "Sky", "Scale", "Root", "Second", "Night", "Seed", "Level", "Preset"]);
         a.host.params.set(P_NIGHT, 2.0);
         assert_eq!(a.host.params.text(P_NIGHT), "AUTO 3 MIN");
         a.host.params.set(P_COLOUR, -40.0);

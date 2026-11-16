@@ -8,7 +8,8 @@ Status: simulator only. **Nothing here has been heard by ear and nothing has run
 measurement on the rendered audio or on the engine's own state, made by the tests in `src/apps/skyveil/tests.rs`.
 
 Source files: `src/apps/skyveil.rs` (the app), `src/apps/skyveil/engine.rs` (the sound, all fixed arrays, no
-allocation), `src/apps/skyveil/tests.rs`, the picture in `examples/slint_common/flavour_glass_scene.slint` (the block
+allocation), `src/apps/skyveil/tests.rs`, `src/apps/skyveil/preset_tests.rs`, `assets/presets/skyveil.json` (the twenty factory
+presets, written by `tools/gen_skyveil.py`), the picture in `examples/slint_common/flavour_glass_scene.slint` (the block
 for the panel titled SKYVEIL), `apps/skyveil/manifest.toml`.
 
 ## What the research says, and what it became
@@ -79,6 +80,7 @@ L1 with D-pad left and right moves ACTIVITY from anywhere. R1 opens the menu. Th
 | **Night** | manual, auto 1, 3, 10 or 30 min, hold | Manual uses ACTIVITY. Auto plays a whole night by itself (below). Hold freezes the night where it is. |
 | **Seed** | 1 to 99 | Which night: the same seed is always the same night. |
 | **Level** | 0 to 150 % | The loudness; the soft limiter is behind it. |
+| **Preset** | 1 to 20 | The last row. LEFT and RIGHT load the next or the previous factory preset (every setting above at once, gliding there); SELECT is the first. See Presets below. |
 
 Pads set the root and start the sky: the bottom-left pad is the Root setting and the others climb a minor pentatonic
 (0 3 5 7 10 12 ... 36 semitones; the order is `pad_order::rank`). The drone glides to a new root over 2.5 s. A routed note sets the root the same way. The V/Oct jack transposes. Trig
@@ -95,6 +97,71 @@ sound audit's rule (an instrument must sound within 36 blocks, 0.38 s, of its fi
 (a peak of about 0.015 in the first 0.4 s, the audit asks for 0.002) and the test
 `silent_until_started_then_a_whisper_swells...` checks that it is still far below full level in that window and that the
 whole swell takes the six seconds. Leaving the app, STOP, or PLAY again fades it out over 3 s to exact silence.
+
+## Presets
+
+Twenty factory presets, in the order of a ladder: still and calm first, then colour, then motion, then storms, then the dark
+ones, then two whole nights. They go through the shared preset system (`docs/PRESETS.md`), not a mechanism of their own:
+`assets/presets/skyveil.json` is the bank (written by `python3 tools/gen_skyveil.py`), the shell's preset sheet (hold F2)
+lists it through the generic backend (`instance_params` / `restore_params`), and the app reads the same file for its own
+PRESET row. Each preset sets all twelve settings, with the same seed (a new seed is a new set of patches, which would step),
+and a short name (14 characters at most), a one-line description and a category.
+
+**On the device:** D-pad up once from ACTIVITY is the PRESET row (it is the last row; it is also the last row of the menu).
+LEFT and RIGHT step through the twenty, one at a time; SELECT goes back to the first, which is the sky the app opens on
+(its twelve values are the defaults of the settings, a test holds the two together). The panel names the preset on its
+top line (`PRESET 7/20  GLASS NAVE`, with a star when a setting has been moved since) and describes it under the readings.
+Pads, L1 with D-pad left and right, the stick click and the hands work as before whichever row is picked.
+
+**The sound glides.** Loading a preset changes the settings at once; the engine moves the slow dials (drift, pulse, colour,
+width, level) and the stereo places of the steady layers to the new values over about a second (a 0.4 s time constant), the
+pitches over 2.5 s (as before) and activity over 0.8 s (as before). Nothing steps: the test renders all twenty in a row and the
+largest sample-to-sample step in the second after each switch is at most twice the step the sound makes anyway, plus 0.01
+(the closest was Tone Shimmer at 60 % of that bound).
+
+**Roots are registers.** Skyveil's ROOT is moved into the song key like every pad instrument's, so with the default song key
+(C major) a stored root of 33, 45 or 57 sounds as A1, A2 or A3 and 24 as A0 (27.5 Hz: a small speaker will not reproduce
+it; the line out can). In another song key the same presets sit on that key's pitch.
+
+| # | Name | Category, character | The sound | Key settings |
+|---|---|---|---|---|
+| 1 | **First Light** | Calm, gentle | The sky the app opens on: a minor band, slow patches. | Kp 2.5, drift 40%, pulse 50%, green, width 70%, sky linked, minor, root 45 (A2), level 100% |
+| 2 | **Calm Arc** | Calm, still | Still, wide and green: one low steady sheet, no folds. | Kp 0.5, drift 5%, pulse 0%, green, width 100%, sky linked, suspended, root 33 (A1), level 60% |
+| 3 | **Slow Breath** | Calm, breathing | Slow patches breathe through a mirrored minor sky. | Kp 2.5, drift 0%, pulse 35%, green, width 100%, sky mirror, minor, root 33 (A1), level 105% |
+| 4 | **Open Hymn** | Calm, hollow | Bare fifths over six octaves with a hint of red. | Kp 1.5, drift 50%, pulse 0%, red 20%, width 90%, sky off, open fifth + fifth, root 33 (A1), level 60% |
+| 5 | **Midsummer Dusk** | Calm, warm | A warm major sky, a third added, a red glow. | Kp 4, drift 10%, pulse 30%, red 30%, width 80%, sky linked, major + major 3rd, root 57 (A3), level 75% |
+| 6 | **Hung Cloud** | Colour, hazy | Suspended chords hang in deep patches of light. | Kp 3.5, drift 35%, pulse 85%, green, width 80%, sky mirror, suspended, root 33 (A1), level 110% |
+| 7 | **Glass Nave** | Colour, glassy | Red glass partials high in a wide, still hall. | Kp 6, drift 0%, pulse 0%, red 90%, width 100%, sky mirror, suspended, root 45 (A2), level 45% |
+| 8 | **Harmonic Choir** | Colour, vocal | The harmonic series of one note, drifting like a choir. | Kp 3.5, drift 50%, pulse 0%, green, width 50%, sky linked, harmonic, root 57 (A3), level 50% |
+| 9 | **Tone Shimmer** | Colour, bright | Whole-tone pitches, the high shimmer awake, some red. | Kp 7, drift 30%, pulse 0%, red 40%, width 90%, sky linked, whole tone, root 57 (A3), level 40% |
+| 10 | **Quarter Drift** | Colour, beating | Quarter-tone pitches beat as the folds race past. | Kp 2, drift 100%, pulse 0%, green, width 60%, sky off, quarter tone, root 45 (A2), level 55% |
+| 11 | **Wide Drift** | Motion, sweeping | Fast folds thrown wide across a bright major sky. | Kp 5, drift 100%, pulse 0%, green, width 100%, sky mirror, major, root 45 (A2), level 45% |
+| 12 | **Pulse Patches** | Motion, flickering | Deep, quick patches, most with a shallow 3 Hz flicker. | Kp 3.5, drift 50%, pulse 95%, red 10%, width 100%, sky linked, minor, root 57 (A3), level 130% |
+| 13 | **Cluster Storm** | Storm, dense | A dissonant cluster with rays flaring across it. | Kp 6.5, drift 40%, pulse 30%, red 50%, width 100%, sky linked, cluster, root 33 (A1), level 45% |
+| 14 | **Breakup Storm** | Storm, fierce | Kp 8.5: fast rays and bursts all over the sky. | Kp 8.5, drift 80%, pulse 0%, red 30%, width 100%, sky linked, major, root 45 (A2), level 40% |
+| 15 | **Deep Rumble** | Dark, low | A sub-bass root under a purple edge that beats slowly. | Kp 1, drift 40%, pulse 0%, purple 100%, width 40%, sky off, open fifth, root 24 (A0, 27.5 Hz), level 60% |
+| 16 | **Polar Night** | Dark, cold | Dark and nearly still: a purple edge in a minor sky. | Kp 0.5, drift 0%, pulse 0%, purple 70%, width 60%, sky off, minor, root 33 (A1), level 60% |
+| 17 | **Narrow Hum** | Dark, mono | One mono hum: width zero, bare fifths, no folds. | Kp 1.5, drift 0%, pulse 0%, purple 10%, width 0%, sky off, open fifth, root 45 (A2), level 60% |
+| 18 | **Ghost Veil** | Colour, airy | High and soft: suspended pitches in a thin red haze. | Kp 3, drift 0%, pulse 0%, red 40%, width 80%, sky off, suspended, root 57 (A3), level 40% |
+| 19 | **Short Night** | Night, story | A whole night in 3 minutes: arc, breakup, fade. | Kp 1, drift 70%, pulse 70%, red 20%, width 100%, sky linked, major, root 57 (A3), auto night 3 min, level 65% |
+| 20 | **Long Night** | Night, patient | A whole night in 30 minutes, for a long sit. | Kp 1, drift 30%, pulse 60%, purple 40%, width 90%, sky linked, minor, root 45 (A2), auto night 30 min, level 60% |
+
+All twenty keep Seed 7. Hold (a Night setting) is not a preset: it only means something while a night is already playing, where
+it freezes the night, so a preset that names it would do nothing on its own. The two Night presets are measured over their first
+36 s, that is, in the quiet arc; the other acts of a night are covered by the story tests.
+
+**How the twenty were told apart (measured, not heard).** `src/apps/skyveil/preset_tests.rs` renders each preset through the
+whole app (the preset restored, a first pad, 36 s of audio through the audio processor) and takes six numbers over the steady
+12 s to 36 s: spectral centroid, brightness range (how far the centroid of 2 s pieces moves, in octaves), stereo RMS in dB,
+modulation depth (the standard deviation of the 50 ms RMS, dB), stereo width (side over mid energy, dB) and the energy
+below 250 Hz over the rest (dB). In a space where one unit is half an octave of centroid, a quarter of an octave of brightness
+range, 3 dB of loudness, 1.5 dB of modulation, 8 dB of width and 6 dB of low-band balance, every pair of presets must be at
+least 1.0 apart; the closest pair is Wide Drift and Short Night at 1.33 (a first pass of the same twenty with the roots as
+plain numbers collapsed several presets into one, because the song key moves roots; that is how the registers above were
+found). The loudness of all twenty lies within 4 dB (the limit; the measured spread is in AGENTS.md), by the LEVEL of each
+preset: First Light keeps 100 % (it is the default), the others were set from the measured RMS to -28.8 dB, Ghost Veil to -30.8 dB
+on purpose (it is meant to be the softest). That is a measurement of RMS, not of how loud anything seems, and a
+distance of 1.0 in that space says nothing about whether two presets sound different to a listener.
 
 ## AUTO NIGHT
 
@@ -130,6 +197,7 @@ All from `cargo test --release --lib skyveil` on the Mac (see AGENTS.md for the 
 - WIDTH 0 is mono; SKY LINKED and MIRROR are more than 1.3 times as wide (side energy over mid energy) as OFF; the left-right balance travels more than 1.5 times as far in LINKED as in OFF.
 - The purple band is more than 2.5 times as strong in a purple sky as a red one and the red band 1.8 times in a red sky as a purple one; the body sits on the scale's own pitches and not between them.
 - The root, scale and second note set the pitches; changing the root glides (columns in flight after a second); at least 16 of the 32 are.
+- The twenty presets (see Presets): each sounds within 0.38 s of its first pad, is finite and under 1.0 after the limiter, all lie within 4 dB RMS of each other, every pair is at least 1.0 apart in the feature space; a load gives exactly the stored values, save then restore gives the same sound, the first preset is the default sky, the factory list is 20 unique names of at most 14 characters, the sheet lists and loads the same twenty, a switch makes no step larger than the bound, a jump of every slow dial in the engine is a glide, and the D-pad reaches the row, steps through all twenty and SELECT returns to the first.
 - The audio path makes no allocator call while starting, playing, breaking up, changing scale, a note, a new seed, stopping and restarting (`alloc_guard`), and `rt_audit` covers the app too.
 
 Not measured: the CPU on the Cortex-M7 (the engine is 61 oscillators, one `sine` each per sample, one control step of everything else per 32 samples; the Mac's worst median is quoted in AGENTS.md and is no

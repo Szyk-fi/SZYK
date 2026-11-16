@@ -921,7 +921,21 @@ pub fn trace_read(slots: &[AtomicF32]) -> Vec<f32> {
 /// The `App` methods that are the same for all four apps: the settings as rows, dials and saved parameters come
 /// straight from the app's `Host` (a field named `host`). Used inside each `impl App for ...`.
 macro_rules! szyk_host_methods {
+    // The same, except `restore_params`: an app whose settings include a preset row writes its own (it must note that
+    // the restored values are a whole sound, not a preset step to apply on top).
+    (own_restore) => {
+        szyk_host_methods!(@shared);
+    };
     () => {
+        szyk_host_methods!(@shared);
+        fn restore_params(&mut self, saved: &[crate::app::Param]) {
+            self.host.params.restore(saved);
+        }
+    };
+    (@shared) => {
+        fn instance_params(&self) -> Vec<crate::app::Param> {
+            self.host.params.save()
+        }
         fn slint_rows(&self) -> Vec<(String, String, bool)> {
             self.host.params.rows()
         }
@@ -952,12 +966,6 @@ macro_rules! szyk_host_methods {
         }
         fn hint(&self) -> String {
             crate::apps::szyk_kit::control_hint(self.host.menu).into()
-        }
-        fn instance_params(&self) -> Vec<crate::app::Param> {
-            self.host.params.save()
-        }
-        fn restore_params(&mut self, saved: &[crate::app::Param]) {
-            self.host.params.restore(saved);
         }
         fn play_surface(&self) -> bool {
             true
