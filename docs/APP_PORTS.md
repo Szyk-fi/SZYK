@@ -1107,6 +1107,18 @@ No ports (a screen-only app).
 | in | Sampler: Level | level | works | measured: driving it changes the sound |
 | out | audio Sampler | audio | works | audible in the audit |
 
+### Skyveil
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Skyveil: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Skyveil: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Skyveil: Level | level | works | measured: driving it changes the sound |
+| in | Skyveil: Activity | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Skyveil: Colour | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Skyveil | audio | works | audible in the audit |
+
 ### Slicer
 
 | dir | port | kind | status | note |
@@ -1867,4 +1879,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-125 apps. Port rows: 344 works, 750 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
+126 apps. Port rows: 349 works, 752 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
