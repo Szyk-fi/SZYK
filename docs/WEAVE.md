@@ -175,7 +175,7 @@ Key presses, counted by the tests (`snap_tests.rs`; a SHIFT chord with one key i
 | load a surprise code someone gave you | 1 (open SHARE) + the 13 characters (a character from G on is a chord, 2 presses) + 1 (REC) |
 | share the code you have | 1 (open SHARE; read it off the screen) |
 
-A pattern with a lot of character makes a code longer than the SNAP's screen shows (four lines of 36). The Rove shows more;
+A pattern with a lot of character makes a code longer than the SNAP's screen shows (five lines of 36). The Rove shows more;
 a very long code is better exchanged as a slot file or a WAV.
 
 ## What is tested, and what is not
