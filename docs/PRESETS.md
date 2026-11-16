@@ -39,6 +39,7 @@ Every target is at least 36 px high. The sheet takes the keys while open: nothin
 | Hydra | native wrapper over its own library, folders and favourites (stores not moved) |
 | Tessera | native wrapper over its 330 programs and 16 user slots (stores not moved); each program has a derived character and purpose line (`apps/tessera/describe.rs`); the play screen's patch bar (name, prev/next, star) opens the sheet with a tap |
 | Vocoder, June-60, Wisp (Bebot) | generic, `assets/presets/{vocoder,june_60,wisp}.json`; the original values are kept (tests assert equality with the old tables) |
+| Skyveil | generic, `assets/presets/skyveil.json` (20, from `tools/gen_skyveil.py`); also the last row of the app, PRESET (D-pad left and right, SELECT is the first). The app reads the same bank for the row and the panel's name and line, and writes its own `restore_params` (the `own_restore` arm of `szyk_host_methods!`) so a restored sound is not overwritten by the row's preset. See `docs/SKYVEIL.md`. |
 
 User presets: SAVE stores the sound on the panel under the category being browsed (Prophet: one `.syx` per preset under
 `saves/<copy>-presets/<category>/`). RANDOM and MUTATE never move loudness, pan or tuning.

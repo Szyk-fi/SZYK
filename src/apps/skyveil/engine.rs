@@ -49,6 +49,8 @@ pub const FLOOR: f32 = 0.03;
 const TOUCH_RAMP: f32 = 0.05;
 /// Glide time of every pitch when the root, the scale or the second note changes.
 const GLIDE: f32 = 2.5;
+/// Time constant of the slow dials (drift, pulse, colour, width, level) and of the stereo places of the steady layers.
+pub const SETTLE: f32 = 0.4;
 
 pub const SCALES: [&str; 8] = ["Open fifth", "Suspended", "Minor", "Major", "Cluster", "Harmonic", "Whole tone", "Quarter tone"];
 const DEGREES: [&[f32]; 8] = [
@@ -443,6 +445,10 @@ pub struct Sky {
     last_len: f32,
     norm: f32,
     hp: [[f32; 2]; 2],
+    /// The dials that glide (drift, pulse, colour, width, level) as they are now.
+    sm: [f32; 5],
+    /// Where each oscillator sits in the stereo image now (the steady layers glide to `pan`, the rays go there at once).
+    pan_s: [f32; NOSC],
     pub view: View,
 }
 
@@ -515,6 +521,8 @@ impl Sky {
             last_len: 60.0,
             norm: 1.0,
             hp: [[0.0; 2]; 2],
+            sm: [0.4, 0.5, 0.0, 0.7, 1.0],
+            pan_s: [0.0; NOSC],
             view: View::new(),
         };
         s.pitches[0] = 40.0;
@@ -763,8 +771,21 @@ impl Sky {
         if self.mode == Mode::Idle {
             return;
         }
-        let d = self.d;
+        let mut d = self.d;
         let sr = self.sr;
+
+        // ---- the slow dials glide: a preset (or any jump of a setting) is heard as a change over about a second,
+        // never as a step. ACTIVITY has its own glide below, the pitches theirs, the stereo places theirs. ----
+        let a_sm = if self.snap { 1.0 } else { (dt / SETTLE).min(1.0) };
+        let want = [d.drift, d.pulse, d.colour, d.width, d.level];
+        for (s, w) in self.sm.iter_mut().zip(want.iter()) {
+            *s += (*w - *s) * a_sm;
+        }
+        d.drift = self.sm[0];
+        d.pulse = self.sm[1];
+        d.colour = self.sm[2];
+        d.width = self.sm[3];
+        d.level = self.sm[4];
 
         // ---- the night, the activity and the breakup ----
         let auto = (1..=4).contains(&d.night);
@@ -1007,8 +1028,14 @@ impl Sky {
         }
         let gain = self.g * self.norm * (if self.touch < TOUCH_RAMP { self.touch / TOUCH_RAMP } else { 1.0 });
         let inv = 1.0 / CTRL as f32;
+        let a_pan = if self.snap { 1.0 } else { (dt / SETTLE).min(1.0) };
         for i in 0..NOSC {
-            let (gl, gr) = pan_gains(self.pan[i]);
+            if (O_RAY..O_SUB).contains(&i) {
+                self.pan_s[i] = self.pan[i];
+            } else {
+                self.pan_s[i] += (self.pan[i] - self.pan_s[i]) * a_pan;
+            }
+            let (gl, gr) = pan_gains(self.pan_s[i]);
             let a = if self.amp[i].is_finite() { self.amp[i] * gain } else { 0.0 };
             let (tl, tr) = (a * gl, a * gr);
             self.dl[i] = flush((tl - self.al[i]) * inv);

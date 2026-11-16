@@ -14,6 +14,12 @@
 //! left and right moves ACTIVITY from anywhere; a stick click is a breakup; the left depth sensor adds activity, the
 //! right one tilts the colour towards the high partials and a quick move towards the sensor throws a ray. R1 opens the menu.
 //!
+//! Presets: 20 factory presets (`assets/presets/skyveil.json`, written by `tools/gen_skyveil.py`) through the shared
+//! preset system (docs/PRESETS.md): the shell's preset sheet lists them (the generic backend drives `instance_params` /
+//! `restore_params`) and the last row, PRESET, steps through them with D-pad left and right (SELECT: the first one).
+//! A preset sets every other row at once; the engine glides the slow dials, the stereo places and the pitches to the
+//! new values, so loading never steps.
+//!
 //! Audio thread: no locks, no allocation (the engine is all fixed arrays), every sample finite and inside +-1.
 
 #[path = "skyveil/engine.rs"]
@@ -26,10 +32,11 @@ use crate::audio_bus::AudioBus;
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
 use crate::mixer_bus::MixerBus;
 use crate::modbus::ModBus;
+use crate::presets::bank::{Bank, GPreset};
 use embedded_graphics::pixelcolor::Rgb565;
 use engine::{Sky, NCOL, NPATCH, NRAY};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 pub const NAME: &str = "Skyveil";
 pub const ID: &str = "skyveil";
@@ -46,6 +53,21 @@ pub const P_SECOND: usize = 8;
 pub const P_NIGHT: usize = 9;
 pub const P_SEED: usize = 10;
 pub const P_LEVEL: usize = 11;
+/// The last row: which of the 20 factory presets the sky was set from (see `presets`).
+pub const P_PRESET: usize = 12;
+/// How many factory presets there are (`assets/presets/skyveil.json`, the same bank the preset sheet lists).
+pub const N_PRESETS: usize = 20;
+
+/// The factory bank, read once from the same JSON the shell's preset sheet uses (`crate::presets`). The first preset is
+/// the app's own opening sky: its values are the defaults of `DEFS` (a test holds the two together).
+pub fn presets() -> &'static [GPreset] {
+    static BANK: OnceLock<Vec<GPreset>> = OnceLock::new();
+    BANK.get_or_init(|| Bank::for_app("skyveil").map(|b| b.presets).unwrap_or_default())
+}
+
+fn preset_name(i: usize) -> String {
+    presets().get(i).map_or_else(|| "-".to_string(), |p| p.name.to_uppercase())
+}
 
 fn show_colour(v: f32) -> String {
     if v.abs() < 1.0 {
@@ -57,7 +79,7 @@ fn show_colour(v: f32) -> String {
     }
 }
 
-static DEFS: [ParamDef; 12] = [
+static DEFS: [ParamDef; 13] = [
     ParamDef { label: "Activity", lo: 0.0, hi: 9.0, default: 2.5, step: 0.5, show: |v| format!("Kp {v:.1}") },
     ParamDef { label: "Drift", lo: 0.0, hi: 100.0, default: 40.0, step: 5.0, show: show_percent },
     ParamDef { label: "Pulse", lo: 0.0, hi: 100.0, default: 50.0, step: 5.0, show: show_percent },
@@ -70,6 +92,8 @@ static DEFS: [ParamDef; 12] = [
     ParamDef { label: "Night", lo: 0.0, hi: 5.0, default: 0.0, step: 1.0, show: |v| engine::NIGHT_NAMES[(v as usize).min(5)].to_uppercase() },
     ParamDef { label: "Seed", lo: 1.0, hi: 99.0, default: 7.0, step: 1.0, show: |v| format!("{v:.0}") },
     ParamDef { label: "Level", lo: 0.0, hi: 150.0, default: 100.0, step: 5.0, show: show_percent },
+    // Last, so that every other row keeps its place. Stepping it loads a whole sound (`SkyveilApp::tick`); the other rows then glide there.
+    ParamDef { label: "Preset", lo: 0.0, hi: (N_PRESETS - 1) as f32, default: 0.0, step: 1.0, show: |v| preset_name(v as usize) },
 ];
 
 // What the audio thread publishes in `host.scope` (all real state of the sound).
@@ -105,6 +129,8 @@ pub struct SkyveilApp {
     host: Host,
     shared: Arc<Shared>,
     prev_pads: u32,
+    /// The preset whose values the other rows were last set from: a different `Preset` row loads the new one.
+    applied: usize,
 }
 
 impl SkyveilApp {
@@ -113,7 +139,25 @@ impl SkyveilApp {
             host: Host::new(NAME, &DEFS, &[P_ACTIVITY, P_COLOUR], S_LEN, &modbus, &mixer, &bus),
             shared: Arc::new(Shared { on: AtomicBool::new(false), pads: AtomicU32::new(0) }),
             prev_pads: 0,
+            applied: 0,
         }
+    }
+
+    /// Set every row from factory preset `idx` (all but the `Preset` row itself). The sound glides there: the engine
+    /// smooths the slow dials, the stereo places and the pitches, so nothing steps.
+    pub fn load_preset(&mut self, idx: usize) -> bool {
+        let Some(p) = presets().get(idx) else { return false };
+        let saved: Vec<crate::app::Param> = p.values.iter().filter(|(l, _)| l != "Preset").map(|(l, n)| crate::app::Param { label: l.clone(), value: String::new(), norm: Some(*n) }).collect();
+        self.host.params.restore(&saved);
+        self.host.params.set(P_PRESET, idx as f32);
+        self.applied = idx;
+        true
+    }
+
+    /// True when a row has been moved since the preset was loaded (the panel marks the name with a star).
+    pub fn edited(&self) -> bool {
+        let Some(p) = presets().get(self.host.params.get(P_PRESET) as usize) else { return true };
+        p.values.iter().filter(|(l, _)| l != "Preset").any(|(l, n)| self.host.params.index(l).map_or(true, |i| (self.host.params.norm(i) - n).abs() > 1.0e-3))
     }
 
     /// The pixel screen and the tests set a look in one go.
@@ -194,15 +238,26 @@ impl SkyveilApp {
             pads,
             values,
             "SKY FIELD \u{B7} LIGHT ACROSS THE COLUMNS",
-            "PADS root   STICK CLICK breakup   L1+D-PAD activity   HANDS left activity, right colour and rays   R1 menu",
+            "PADS root   UP then LEFT / RIGHT preset   STICK CLICK breakup   L1+D-PAD activity   HANDS sky   R1 menu",
         );
-        extra.labels.extend([form.to_string(), facts, prompt]);
+        // The preset: its place in the ladder and name (a star when a row has been moved since), and its one line.
+        let at = (self.host.params.get(P_PRESET) as usize).min(N_PRESETS - 1);
+        let line = format!("PRESET {}/{}   {}{}", at + 1, N_PRESETS, preset_name(at), if self.edited() { " *" } else { "" });
+        let about = presets().get(at).map_or_else(String::new, |p| p.purpose.clone());
+        extra.labels.extend([form.to_string(), facts, prompt, line, about]);
         extra
     }
 }
 
 impl App for SkyveilApp {
-    szyk_host_methods!();
+    szyk_host_methods!(own_restore);
+
+    // Restored settings are a whole sound (a saved patch, a sheet preset, a user preset), not a preset step: whatever
+    // `Preset` row they carry is taken as already loaded, so the values are not overwritten by the bank's.
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        self.host.params.restore(saved);
+        self.applied = (self.host.params.get(P_PRESET) as usize).min(N_PRESETS - 1);
+    }
 
     fn running(&self) -> Option<bool> {
         Some(self.shared.on.load(Ordering::Relaxed))
@@ -242,7 +297,14 @@ impl App for SkyveilApp {
             inp.knob1 = 0;
             inp.knob2 = 0;
         }
+        // SELECT on the Preset row sends the sky back to the first preset, even when the row is already there.
+        let select_first = (input.knob1_press || input.knob2_press) && self.host.row == P_PRESET;
         self.host.tick(&inp, [P_ACTIVITY, P_ACTIVITY]);
+        // LEFT / RIGHT (or a drag, a tap, a patch) moved the Preset row: load that preset; the engine glides there.
+        let want = (self.host.params.get(P_PRESET) as usize).min(N_PRESETS - 1);
+        if select_first || want != self.applied {
+            self.load_preset(want);
+        }
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
@@ -385,3 +447,7 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
 #[cfg(test)]
 #[path = "skyveil/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "skyveil/preset_tests.rs"]
+mod preset_tests;

@@ -4561,7 +4561,36 @@ fn verify_skyveil(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory
     app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
     refresh(&mut app, ui);
     save(window, directory, "aurora1-6-menu", 800, 480);
-    println!("skyveil: 7 stills written to {directory}");
+    // 7. Presets (`skypre1-<n>-<name>.png`): six of the twenty, each reached the way the D-pad does it (one step up from
+    // Activity is the Preset row, then LEFT / RIGHT one preset at a time), then 30 s of sound so the picture is what the
+    // sound did. The panel names the preset on its top line and describes it under the readings; the stills fail when the
+    // name or the line is missing or the sky has no light.
+    app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+    app.tick(&Input { navigation_steps: -1, ..Default::default() });
+    let mut at = params.get(apps::skyveil::P_PRESET) as i32;
+    let picks = ["Calm Arc", "Glass Nave", "Breakup Storm", "Ghost Veil", "Polar Night", "Quarter Drift", "Short Night"];
+    for (n, want) in picks.iter().enumerate() {
+        let idx = apps::skyveil::presets().iter().position(|p| p.name == *want).expect("a factory preset of that name") as i32;
+        while at != idx {
+            let step = if idx > at { 1 } else { -1 };
+            app.tick(&Input { nav_x: step, knob2: step, ..Default::default() });
+            at += step;
+        }
+        assert_eq!(params.get(apps::skyveil::P_PRESET) as i32, idx);
+        play(&mut app, &mut proc, 30.0, &Input::default());
+        let (lit, light) = refresh(&mut app, ui);
+        assert_eq!(lit, 1, "the Preset card is the lit one");
+        assert!(light > 0.1, "{want}: the sky has light ({light})");
+        match app.slint_extra() {
+            app::SlintExtra::Szyk(s) => {
+                assert!(s.labels[4].contains(&want.to_uppercase()) && !s.labels[5].is_empty(), "{:?}", s.labels);
+                assert!(s.dials.iter().any(|d| d.lit && d.setting == "Preset" && d.value == want.to_uppercase()));
+            }
+            _ => panic!("the panel"),
+        }
+        save(window, directory, &format!("skypre1-{}-{}", n + 1, want.to_lowercase().replace(' ', "-")), 800, 480);
+    }
+    println!("skyveil: 14 stills written to {directory}");
 }
 
 fn verify_cairn(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {

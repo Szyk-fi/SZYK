@@ -191,7 +191,8 @@ mod tests {
                     let after = values(&mut app);
                     if after[r] != before[r] {
                         changed = true;
-                        if (0..n).any(|o| o != r && after[o] != before[o]) {
+                        // A PRESET row (Skyveil) loads a whole sound: every other row moves with it, by design.
+                        if labels[r] != "Preset" && (0..n).any(|o| o != r && after[o] != before[o]) {
                             bad.push(format!("{id}: changing {:?} also changed another setting", labels[r]));
                         }
                         break;
