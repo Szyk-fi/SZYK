@@ -1887,4 +1887,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-126 apps. Port rows: 344 works, 753 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
+127 apps. Port rows: 349 works, 755 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
