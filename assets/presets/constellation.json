@@ -1,0 +1,240 @@
+{
+ "app": "constellation",
+ "categories": [
+  "Still",
+  "Deep",
+  "Drift",
+  "Bright",
+  "Wild"
+ ],
+ "init": {
+  "Sky": 0.2,
+  "Key": 0.0,
+  "Scale": 0.285714,
+  "Mood": 0.4,
+  "Pulse": 0.45,
+  "Density": 0.7,
+  "Motion": 0.35,
+  "Tone": 0.5,
+  "Spice": 0.333333,
+  "Sync": 0.0
+ },
+ "presets": [
+  {
+   "name": "Lantern Hours",
+   "category": "Still",
+   "character": "hushed",
+   "purpose": "Three slow lights over one held chord, for a quiet room.",
+   "values": {
+    "Sky": 0.0,
+    "Key": 0.181818,
+    "Scale": 0.285714,
+    "Mood": 0.15,
+    "Pulse": 0.15,
+    "Density": 0.6,
+    "Motion": 0.1,
+    "Tone": 0.35,
+    "Spice": 0.0,
+    "Sync": 0.0
+   }
+  },
+  {
+   "name": "Low Tide Choir",
+   "category": "Deep",
+   "character": "dark",
+   "purpose": "Low stars breathing in a minor key, a slow undertow.",
+   "values": {
+    "Sky": 0.2,
+    "Key": 0.818182,
+    "Scale": 0.142857,
+    "Mood": 0.25,
+    "Pulse": 0.2,
+    "Density": 0.7,
+    "Motion": 0.2,
+    "Tone": 0.2,
+    "Spice": 0.333333,
+    "Sync": 0.0
+   }
+  },
+  {
+   "name": "Paper Moons",
+   "category": "Still",
+   "character": "airy",
+   "purpose": "Soft pentatonic stars that can never clash, for background calm.",
+   "values": {
+    "Sky": 0.4,
+    "Key": 0.636364,
+    "Scale": 0.857143,
+    "Mood": 0.2,
+    "Pulse": 0.3,
+    "Density": 0.55,
+    "Motion": 0.15,
+    "Tone": 0.6,
+    "Spice": 0.0,
+    "Sync": 0.0
+   }
+  },
+  {
+   "name": "Glass Orchard",
+   "category": "Bright",
+   "character": "glassy",
+   "purpose": "Bright lydian bells trading answers over a bright floor.",
+   "values": {
+    "Sky": 0.6,
+    "Key": 0.0,
+    "Scale": 0.428571,
+    "Mood": 0.55,
+    "Pulse": 0.55,
+    "Density": 0.85,
+    "Motion": 0.3,
+    "Tone": 0.9,
+    "Spice": 0.333333,
+    "Sync": 0.0
+   }
+  },
+  {
+   "name": "Harbour Lamps",
+   "category": "Drift",
+   "character": "moving",
+   "purpose": "All seven stars drifting round a mixolydian harbour.",
+   "values": {
+    "Sky": 1.0,
+    "Key": 0.454545,
+    "Scale": 0.571429,
+    "Mood": 0.45,
+    "Pulse": 0.4,
+    "Density": 1.0,
+    "Motion": 0.45,
+    "Tone": 0.55,
+    "Spice": 0.333333,
+    "Sync": 0.0
+   }
+  },
+  {
+   "name": "Slow Comet",
+   "category": "Drift",
+   "character": "tense",
+   "purpose": "A phrygian sky with suspended chords sliding underneath.",
+   "values": {
+    "Sky": 0.0,
+    "Key": 0.363636,
+    "Scale": 0.714286,
+    "Mood": 0.6,
+    "Pulse": 0.25,
+    "Density": 1.0,
+    "Motion": 0.6,
+    "Tone": 0.45,
+    "Spice": 1.0,
+    "Sync": 0.0
+   }
+  },
+  {
+   "name": "Crown of Wires",
+   "category": "Wild",
+   "character": "busy",
+   "purpose": "Six stars at full tilt, ninths on top, the harmony restless.",
+   "values": {
+    "Sky": 0.8,
+    "Key": 0.909091,
+    "Scale": 0.142857,
+    "Mood": 0.85,
+    "Pulse": 0.8,
+    "Density": 1.0,
+    "Motion": 0.75,
+    "Tone": 0.7,
+    "Spice": 0.666667,
+    "Sync": 0.0
+   }
+  },
+  {
+   "name": "Night Ferry",
+   "category": "Deep",
+   "character": "wide",
+   "purpose": "Seven stars in a dorian night with ninths and a deep pedal.",
+   "values": {
+    "Sky": 1.0,
+    "Key": 0.636364,
+    "Scale": 0.285714,
+    "Mood": 0.4,
+    "Pulse": 0.35,
+    "Density": 0.75,
+    "Motion": 0.35,
+    "Tone": 0.3,
+    "Spice": 0.666667,
+    "Sync": 0.0
+   }
+  },
+  {
+   "name": "Sparrow Code",
+   "category": "Bright",
+   "character": "quick",
+   "purpose": "Fast bright pentatonic chatter that stays in key.",
+   "values": {
+    "Sky": 0.2,
+    "Key": 0.272727,
+    "Scale": 1.0,
+    "Mood": 0.5,
+    "Pulse": 0.9,
+    "Density": 1.0,
+    "Motion": 0.2,
+    "Tone": 0.8,
+    "Spice": 0.0,
+    "Sync": 0.0
+   }
+  },
+  {
+   "name": "Amber Weather",
+   "category": "Drift",
+   "character": "warm",
+   "purpose": "A major sky changing chord every few bars, warm and even.",
+   "values": {
+    "Sky": 0.8,
+    "Key": 0.818182,
+    "Scale": 0.0,
+    "Mood": 0.35,
+    "Pulse": 0.5,
+    "Density": 0.65,
+    "Motion": 0.5,
+    "Tone": 0.4,
+    "Spice": 0.333333,
+    "Sync": 0.0
+   }
+  },
+  {
+   "name": "Static Garden",
+   "category": "Wild",
+   "character": "edgy",
+   "purpose": "A dense phrygian tangle with suspended colour and fast chords.",
+   "values": {
+    "Sky": 0.4,
+    "Key": 0.090909,
+    "Scale": 0.714286,
+    "Mood": 0.95,
+    "Pulse": 0.65,
+    "Density": 0.9,
+    "Motion": 0.9,
+    "Tone": 0.85,
+    "Spice": 1.0,
+    "Sync": 0.0
+   }
+  },
+  {
+   "name": "Velvet Orbit",
+   "category": "Still",
+   "character": "soft",
+   "purpose": "One chord held, a few soft stars circling at their own pace.",
+   "values": {
+    "Sky": 0.6,
+    "Key": 0.545455,
+    "Scale": 0.142857,
+    "Mood": 0.1,
+    "Pulse": 0.1,
+    "Density": 0.45,
+    "Motion": 0.0,
+    "Tone": 0.1,
+    "Spice": 0.0,
+    "Sync": 0.0
+   }
+  }
+ ]
+}

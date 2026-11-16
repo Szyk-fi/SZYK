@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -235,6 +235,13 @@ pub static SKYVEIL: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Constellation: a star chart in ink blue, gold anchors, pale blue chord stars.
+pub static CONSTELLATION: FlavourDef = FlavourDef {
+    bg: 0x050914, ink: 0xE8F0FF, dim: 0x9DB0DC, panel: 0x0B1328, panel_hi: 0x142048, panel_ink: 0xE8F0FF, panel_dim: 0x9DB0DC,
+    edge: 0x2C3E7A, accent: 0x8FC4FF, accent2: 0xFFCF85, signal: 0xFF9CC4, well: 0x03060E, trace: 0xBFD4FF, material: 0x182454, chrome: 0x070C1C,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -268,5 +275,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "sweep", name: "Sweep", def: &SWEEP },
         Entry { id: "patina", name: "Patina", def: &PATINA },
         Entry { id: "skyveil", name: "Skyveil", def: &SKYVEIL },
+        Entry { id: "constellation", name: "Constellation", def: &CONSTELLATION },
     ],
 };
