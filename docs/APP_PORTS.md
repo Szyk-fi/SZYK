@@ -359,6 +359,15 @@ No ports (a screen-only app).
 | out | Streams: Gain B | CV | works | moved in the audit |
 | out | Streams: Freq B | CV | works | moved in the audit |
 
+### Sweep
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| in | Sweep: Depth | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Sweep | audio | wired | declared on the AudioBus |
+| n/a | Mix | - | missing | the Eurorack rule asks for it |
+
 ### Umbra
 
 | dir | port | kind | status | note |
@@ -1841,4 +1850,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-123 apps. Port rows: 339 works, 740 wired, 118 unverified, 0 declared only, 0 missing, 9 n/a.
+123 apps. Port rows: 339 works, 742 wired, 118 unverified, 0 declared only, 1 missing, 9 n/a.

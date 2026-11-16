@@ -924,7 +924,7 @@ Two instruments that play with you. They have the habits of the ones above (R1 o
 
 ### 3.22 Picking, changing and resetting on the glass panels (2026-11-14, reworked 2026-11-15)
 
-This is for the instruments of 3.16 to 3.21 and the three CV tools of 5.4 (Membrane, Murmur, Bent, Graft, Plate, Throat, Flock, Kepler, Strange, Monsoon, Biome, Tank, Gearbox, Terrain, Conductor, Duet, Gesture, Contour, Compare). The Rove has no rotary controls, so these apps are played with what it has: the pads, the D-pad with SELECT in its middle, the stick, L1 and R1, and the touch screen. All nineteen work the same way, on the play screen and in the menu (R1):
+This is for the instruments of 3.16 to 3.21 and the three CV tools of 5.4 (Membrane, Murmur, Bent, Graft, Plate, Throat, Flock, Kepler, Strange, Monsoon, Biome, Tank, Gearbox, Terrain, Conductor, Duet, Gesture, Contour, Compare, Sweep). The Rove has no rotary controls, so these apps are played with what it has: the pads, the D-pad with SELECT in its middle, the stick, L1 and R1, and the touch screen. All nineteen work the same way, on the play screen and in the menu (R1):
 
 - **Pick with the D-pad.** **Up / down** moves through every setting the app has, and wraps round; the picked setting is the lit card. The four cards are a window on the settings (the app's readings, such as LEVEL or IT HEARS, stay on the panel); the window moves only when the pick would leave it. The app opens on its main setting.
 - **Change with the D-pad.** **Left / right** changes the picked setting by one step; hold it and it repeats. Nothing needs the menu: every setting of every app can be reached from the play screen.
@@ -1304,6 +1304,14 @@ Three CV tools. They make no sound: patch their outputs to something. Each has a
 **Contour** is an envelope with a bank of 24 shapes: PLUCK, SNAP, FALL, SLOW FALL, RISE, SWELL, TRIANGLE, HILL, BELL, STRIKE, HOLD, TWO HILLS, THREE HILLS, BOUNCE (a bouncing ball), TREMOR, RATCHET, STAIRS DOWN, STAIRS UP, TEETH, PULSE, SHARK, SLIDE, WOBBLE, LADDER. A gate on `Contour: Trig`, any pad, or the FIRE button plays the chosen shape once from `Contour: Out` (0 up to Level); a new trigger always starts it again. Time is the length of the whole shape, 10 ms to 20 s. Warp bends time inside the shape: below zero the shape happens early and then waits, above zero it waits and then happens. Repeat LOOP starts it again when it ends, which makes it an LFO with that shape. `Contour: Shape` moves through the bank by voltage, `Contour: Time` halves or doubles the time up to four times, `Contour: Warp` adds to Warp, and `Contour: End` pulses when the shape ends. The shapes are formulas written for this app; the panel draws the same formula the output plays.
 
 **Compare** is a comparator and a switch. It asks whether `Compare: In` is over the Threshold. `Compare: Gate` is high while the answer is yes; `Compare: Rise` and `Compare: Fall` pulse when the answer changes; `Compare: Out` passes `Compare: A` while the answer is no and `Compare: B` while it is yes (Slew turns that into a crossfade of up to half a second). Mode: ABOVE, BELOW, or WINDOW (yes while the signal is within Width of the threshold, either side). Hysteresis is how far the signal must come back past the line before the answer changes again, so a signal resting on the line does not chatter. `Compare: Threshold` adds to the threshold. The panel shows the last second or so of the signal against the threshold, with the gate under it.
+
+### 5.5 Sweep (2026-11-14)
+
+**Sweep** puts sixteen DJ moves under the pads, for any sound, with no music to know. Choose the source in the `Input` row (the audio input, or any app) and hold a pad; let go and the sound comes back. With no pad held the source passes through unchanged. It works on the one chosen source, not on the whole mix.
+
+Row 1, filters that sweep over two beats while held: LOW CUT, HIGH CUT, BAND, WOOSH. Row 2: ECHO (eighth note), DUB ECHO (dotted eighth, darker each repeat), REVERB (rings on after you let go), FREEZE (the last moment held as a drone). Row 3: STUTTER (last eighth note), FAST (sixteenth), GATE (chopped in sixteenths), ROLL (a repeat that speeds up the longer you hold). Row 4: BRAKE (tape stop), REVERSE (the last beat backwards), CRUSH, DROP (silence). Several pads can be held together. The tempo is the shared clock's.
+
+Settings: Level, Depth (how far the moves go; a hand over a depth sensor pushes it further), Input level, Release (how fast a move lets go), Mix (the moves against the source). Jacks: `Sweep: Depth`, `Sweep: Mix`, and `Mixer: Sweep Level`. Knob 1 is Depth, knob 2 is Level, R1 opens the menu.
 
 ## 6. Recording & library
 
