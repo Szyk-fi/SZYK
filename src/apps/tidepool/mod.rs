@@ -11,12 +11,15 @@
 pub mod engine;
 pub mod files;
 pub mod model;
+pub mod snap; // snap
 pub mod ui;
 
 #[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
 mod model_tests;
+#[cfg(test)]
+mod snap_tests; // snap
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -94,6 +97,8 @@ pub struct TidepoolApp {
     pub chart_open: bool,
     /// A PLAY has been asked for and the pool has not shown a creature yet (frames left).
     starting: u32,
+    pub layout: crate::snap_input::Layout, // snap
+    pub snap: snap::SnapState, // snap
     last_select: u32,
     frames: u32,
 }
@@ -143,6 +148,8 @@ impl TidepoolApp {
             status_age: 0,
             chart_open: false,
             starting: 0,
+            layout: snap::ROVE, // snap
+            snap: snap::SnapState::default(), // snap
             last_select: 1000,
             frames: 0,
         }
@@ -391,7 +398,9 @@ impl TidepoolApp {
     }
 
     pub fn paint(&mut self) -> Vec<u8> {
-        let mut c = Canvas::new(W as usize, H as usize);
+        let on_snap = self.layout.is_snap(); // snap
+        let (cw, ch) = if on_snap { (SNAP_W, SNAP_H) } else { (W, H) }; // snap
+        let mut c = Canvas::new(cw as usize, ch as usize);
         let rows = self.texts();
         let hint = if self.status.is_empty() { self.hint_line() } else { self.status.clone() };
         let banner = self.banner.as_ref().map(|(a, b)| {
@@ -408,12 +417,16 @@ impl TidepoolApp {
             hint: &hint,
             banner,
             free: self.free(),
-            shift: false,
+            shift: self.snap.shift, // snap
             chart_open: self.chart_open,
             level_row: self.sh.level_row.load(Relaxed) as u8,
-            keys: [[""; 4]; 2],
+            keys: snap::KEYS, // snap
         };
-        paint_rove(&mut c, &sc);
+        if on_snap {
+            paint_snap(&mut c, &sc); // snap
+        } else {
+            paint_rove(&mut c, &sc);
+        }
         c.px
     }
 
@@ -445,6 +458,11 @@ impl TidepoolApp {
     }
 
     fn handle(&mut self, input: &Input) {
+        if self.layout.is_snap() {
+            // snap: the SNAP has its own keys (snap.rs)
+            crate::snap_input::SnapApp::snap_tick(self, &crate::snap_input::Keys::from_input(input)); // snap
+            return; // snap
+        } // snap
         let l1 = input.shoulders[0];
         // the stick is the current
         let (sx, sy) = (input.stick[0], input.stick[1]);
@@ -579,6 +597,8 @@ impl App for TidepoolApp {
     fn on_enter(&mut self) {}
     fn on_exit(&mut self) {
         self.prev_pads = [false; 16];
+        self.snap.map.reset(); // snap
+        self.snap.gust = [0.0; 2]; // snap
         Shared::set_f(&self.sh.stick[0], 0.0);
         Shared::set_f(&self.sh.stick[1], 0.0);
         self.save();
@@ -591,7 +611,8 @@ impl App for TidepoolApp {
     }
     fn slint_extra(&mut self) -> SlintExtra {
         let px = self.paint();
-        SlintExtra::Screen(ScreenExtra { frame_rgba: px, width: W as u32, height: H as u32 })
+        let (w, h) = if self.layout.is_snap() { (SNAP_W, SNAP_H) } else { (W, H) }; // snap
+        SlintExtra::Screen(ScreenExtra { frame_rgba: px, width: w as u32, height: h as u32 })
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         ROWS.iter().map(|&r| (self.label(r).to_string(), self.value(r), false)).collect()
