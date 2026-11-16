@@ -15,11 +15,11 @@
 //! whole mix (the audio bus has no master-mix source). It is a processor: with no pad held it passes the source
 //! through unchanged. Audio thread: no locks, no allocation (everything is allocated in `new`).
 
-use super::szyk_kit::{draw_menu, fill, polyline, readout, scene, small, title, trace_push, trace_read, Deck, ParamDef};
+use super::szyk_kit::{draw_menu, fill, polyline, scene, small, title, trace_push, trace_read, Deck, ParamDef};
 use super::voice_kit::{hardware_input, publish, source_shape, step_source, SourceReader};
-use crate::app::{App, Input, RowShape, SlintExtra};
+use crate::app::{App, Input, RowShape, SlintExtra, SzykDial};
 use crate::audio::AudioProcessor;
-use crate::audio_bus::{AudioBus, BUS_FRAMES, NO_SOURCE};
+use crate::audio_bus::{source_opt, AudioBus, BUS_FRAMES, NO_SOURCE};
 use crate::clock::Clock;
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
 use crate::mixer_bus::MixerBus;
@@ -79,6 +79,8 @@ pub struct SweepApp {
     mix_cv: Arc<AtomicF32>,
     bus_out: Arc<Mutex<Vec<f32>>>,
     taken: bool,
+    /// First of the four setting cards on the panel (a window over the rows).
+    from: usize,
 }
 
 impl SweepApp {
@@ -97,6 +99,7 @@ impl SweepApp {
             mix_cv: modbus.register("Sweep: Mix"),
             bus_out,
             taken: false,
+            from: 0,
         }
     }
 
@@ -109,6 +112,16 @@ impl SweepApp {
         let mut rows = vec![("Input".to_string(), self.source_name(), false)];
         rows.extend(self.host.params.rows());
         rows
+    }
+
+    /// The card for row `row` on the panel (row 0 is the input, the rest are the settings).
+    fn card(&self, row: usize, lit: bool) -> SzykDial {
+        if row == 0 {
+            let src = self.sh.source.load(Ordering::Relaxed) != NO_SOURCE;
+            SzykDial { label: "INPUT".into(), setting: "Input".into(), value: self.source_name().to_uppercase(), unit: String::new(), norm: if src { 1.0 } else { 0.0 }, lit }
+        } else {
+            self.host.params.dial(row - 1, lit)
+        }
     }
 
     fn edit(&mut self, row: usize, d: i32) {
@@ -128,6 +141,9 @@ impl App for SweepApp {
     fn owns_shoulders(&self) -> bool {
         true
     }
+    fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
+        (port == 0).then(|| source_opt(self.sh.source.load(Ordering::Relaxed)))
+    }
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         if port != 0 {
             return false;
@@ -135,11 +151,14 @@ impl App for SweepApp {
         self.sh.source.store(source.unwrap_or(NO_SOURCE), Ordering::Relaxed);
         true
     }
+    fn needs_background_audio(&self) -> bool {
+        self.sh.source.load(Ordering::Relaxed) != NO_SOURCE
+    }
     fn hint(&self) -> String {
         if self.host.menu {
             "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} R1 BACK".into()
         } else {
-            "HOLD PADS FOR MOVES \u{B7} KNOB 1 DEPTH \u{B7} KNOB 2 LEVEL \u{B7} R1 MENU".into()
+            "HOLD PADS FOR MOVES \u{B7} \u{2191}\u{2193} PICK \u{B7} \u{25C0}\u{25B6} CHANGE \u{B7} L1+\u{25C0}\u{25B6} LEVEL \u{B7} SELECT DEFAULT \u{B7} R1 MENU".into()
         }
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
@@ -157,7 +176,11 @@ impl App for SweepApp {
         self.edit(index, delta);
     }
     fn reset_setting(&mut self, label: &str) -> bool {
-        self.host.reset_label(label)
+        if label == "Input" { self.reset_row(0) } else { self.host.reset_label(label) }
+    }
+    // SELECT resets the selected setting here, so a tap on a menu row must not also press it.
+    fn row_tap_presses_select(&self) -> bool {
+        false
     }
     fn reset_row(&mut self, row: usize) -> bool {
         if row == 0 {
@@ -168,7 +191,17 @@ impl App for SweepApp {
         }
     }
     fn focus_setting(&mut self, label: &str) -> bool {
-        self.host.focus(label)
+        if label == "Input" {
+            self.host.row = 0;
+            return true;
+        }
+        match self.host.params.index(label) {
+            Some(i) => {
+                self.host.row = i + 1;
+                true
+            }
+            None => false,
+        }
     }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         self.host.params.save()
@@ -178,22 +211,26 @@ impl App for SweepApp {
     }
 
     fn tick(&mut self, input: &Input) {
-        if self.host.menu {
-            if input.shoulder_press[1] {
-                self.host.menu = false;
-            } else {
-                if input.navigation_steps != 0 {
-                    self.host.row = (self.host.row as i32 + input.navigation_steps).clamp(0, DEFS.len() as i32) as usize;
-                }
-                if input.knob2 != 0 {
-                    self.edit(self.host.row, input.knob2);
-                }
-                if input.knob2_press {
-                    self.reset_row(self.host.row);
-                }
+        if input.shoulder_press[1] {
+            self.host.menu = !self.host.menu;
+        }
+        let rows = DEFS.len() + 1;
+        if input.navigation_steps != 0 {
+            self.host.row = (self.host.row as i32 + input.navigation_steps).rem_euclid(rows as i32) as usize;
+        }
+        self.host.row = self.host.row.min(rows - 1);
+        // D-pad left / right change the picked row; with L1 held they are the second dial, which is Level.
+        let lr = if input.nav_x != 0 { input.nav_x } else { input.knob2 };
+        if input.shoulders[0] {
+            let d = lr + input.knob1;
+            if d != 0 {
+                self.edit(P_LEVEL + 1, d);
             }
-        } else {
-            self.host.tick(input, [P_DEPTH, P_LEVEL]);
+        } else if lr != 0 {
+            self.edit(self.host.row, lr);
+        }
+        if input.knob1_press || input.knob2_press {
+            self.reset_row(self.host.row);
         }
         let mask = if self.host.menu { 0 } else { input.grid.iter().enumerate().fold(0u32, |m, (i, d)| m | ((*d as u32) << i)) };
         self.sh.held.store(mask, Ordering::Relaxed);
@@ -205,7 +242,6 @@ impl App for SweepApp {
             return SlintExtra::None;
         }
         let scope = &self.host.scope;
-        let p = &self.host.params;
         let env: [f32; 16] = std::array::from_fn(|i| scope[S_ENV + i].get());
         let mut marks = Vec::new();
         for (i, e) in env.iter().enumerate() {
@@ -220,26 +256,39 @@ impl App for SweepApp {
         let input_trace = trace_read(&scope[S_IN..S_IN + HISTORY + 1]);
         let out_trace = trace_read(&scope[S_OUT..S_OUT + HISTORY + 1]);
         let names: Vec<&str> = (0..16).filter(|i| env[*i] > 0.3).map(|i| engine::NAMES[i]).collect();
+        let has_source = self.sh.source.load(Ordering::Relaxed) != NO_SOURCE;
+        let room = 4usize;
+        let rows = DEFS.len() + 1;
+        let sel = self.host.row.min(rows - 1);
+        let mut from = self.from.min(rows - room);
+        if sel < from {
+            from = sel;
+        } else if sel >= from + room {
+            from = sel + 1 - room;
+        }
+        self.from = from;
+        let cards: Vec<SzykDial> = (from..from + room).map(|i| self.card(i, i == sel)).collect();
+        let kicker = if has_source { format!("HOLD A PAD \u{B7} {}", self.source_name().to_uppercase()) } else { "NO INPUT PATCHED: PICK TEST TONE AS THE SOURCE TO HEAR IT".to_string() };
         let status = match names.len() {
             0 => "LIVE".to_string(),
             1 => names[0].to_string(),
             n => format!("{} +{}", names[0], n - 1),
         };
         let lines: String = (1..4).map(|r| format!("M 20 {} L 500 {} ", 19.0 + r as f32 * 62.0, 19.0 + r as f32 * 62.0)).collect();
-        SlintExtra::Szyk(self.host.dress(scene(
+        SlintExtra::Szyk(scene(
             19,
             "SWEEP",
-            &format!("HOLD A PAD \u{B7} {}", self.source_name().to_uppercase()),
+            &kicker,
             &status,
             !names.is_empty(),
             scope[S_PEAK].get().min(1.0),
-            vec![p.dial(P_DEPTH, true), p.dial(P_LEVEL, false), p.dial(P_RELEASE, false), readout("IN", format!("{:.0}%", p.get(P_INPUT)), p.get(P_INPUT) / 200.0)],
+            cards,
             [lines, polyline(input_trace.iter().enumerate().map(|(i, v)| (x_of(i), 34.0 - v.clamp(0.0, 1.0) * 22.0))), String::new(), polyline(out_trace.iter().enumerate().map(|(i, v)| (i as f32 * 520.0 / (HISTORY - 1) as f32, 26.0 - v.clamp(-1.0, 1.0) * 22.0)))],
             env,
             marks,
             "SWEEP: OUT",
-            "HOLD PADS   KNOB 1 depth   KNOB 2 level   R1 menu",
-        )))
+            "HOLD PADS   D-PAD up/down pick, left/right change   SELECT default   R1 menu",
+        ))
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
@@ -250,7 +299,7 @@ impl App for SweepApp {
         title(fb, NAME, TITLE);
         let held: Vec<&str> = (0..16).filter(|i| self.host.scope[S_ENV + i].get() > 0.3).map(|i| engine::NAMES[i]).collect();
         small(fb, &format!("{}   {}", self.source_name(), if held.is_empty() { "hold a pad".to_string() } else { held.join(" + ") }), 20, 120, TITLE);
-        small(fb, "Pads: filters, echoes, stutters, tape stop.  Knob 1 depth.  R1: menu", 20, 344, DIM);
+        small(fb, "Pads: filters, echoes, stutters, tape stop.  D-pad picks and changes.  R1: menu", 20, 344, DIM);
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {

@@ -3108,3 +3108,9 @@ Nothing merged or pushed. **Simulator only: nothing ran on a SNAP and nothing wa
 - Tests: `snap_input` unit tests, `cairn/snap_tests.rs`, `runnel/snap_tests.rs` (keys-only walks that export a WAV, 14 px and 320x240 fit, press counts, Rove unchanged). Pictures: `verify_cairn`, `verify_runnel` write `progress-shots/snap1-*.png`.
 - Not done: CPU and RAM on the Cortex-M7 are unmeasured; no hardware driver for the real keys.
 
+
+## 2026-11-16 - Sweep made to pass the shared audits (Claude Sonnet 5.5, branch `main`)
+
+- Sweep (`src/apps/sweep.rs`): added to `glass_controls_audit` IDS; no knob wording in the app or manual 3.x; one row model (Input + 5 settings) the D-pad picks and changes, SELECT resets, L1 + left/right is Level (`dial1`).
+- Patchable input like Patina: `audio_input_source`, `needs_background_audio`, "NO INPUT PATCHED" notice on the panel. Docs counts and `APP_PORTS.md` regenerated: no change needed. `sound_audit` needed no change.
+- `cargo test --release --lib`: 3406 passed, 0 failed, 68 ignored. stop_audit flake did not recur. Nothing heard by ear.

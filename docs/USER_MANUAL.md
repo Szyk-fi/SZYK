@@ -1311,7 +1311,7 @@ Three CV tools. They make no sound: patch their outputs to something. Each has a
 
 Row 1, filters that sweep over two beats while held: LOW CUT, HIGH CUT, BAND, WOOSH. Row 2: ECHO (eighth note), DUB ECHO (dotted eighth, darker each repeat), REVERB (rings on after you let go), FREEZE (the last moment held as a drone). Row 3: STUTTER (last eighth note), FAST (sixteenth), GATE (chopped in sixteenths), ROLL (a repeat that speeds up the longer you hold). Row 4: BRAKE (tape stop), REVERSE (the last beat backwards), CRUSH, DROP (silence). Several pads can be held together. The tempo is the shared clock's.
 
-Settings: Level, Depth (how far the moves go; a hand over a depth sensor pushes it further), Input level, Release (how fast a move lets go), Mix (the moves against the source). Jacks: `Sweep: Depth`, `Sweep: Mix`, and `Mixer: Sweep Level`. Knob 1 is Depth, knob 2 is Level, R1 opens the menu.
+Settings: Level, Depth (how far the moves go; a hand over a depth sensor pushes it further), Input level, Release (how fast a move lets go), Mix (the moves against the source). Jacks: `Sweep: Depth`, `Sweep: Mix`, and `Mixer: Sweep Level`. D-pad up and down pick a row, left and right change it, SELECT puts it back, double-tap restores the default, L1 with left or right turns Level, R1 opens the menu.
 
 ### 5.6 Patina (2026-11-16)
 
