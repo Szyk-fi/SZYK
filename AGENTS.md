@@ -3114,3 +3114,12 @@ Nothing merged or pushed. **Simulator only: nothing ran on a SNAP and nothing wa
 - Sweep (`src/apps/sweep.rs`): added to `glass_controls_audit` IDS; no knob wording in the app or manual 3.x; one row model (Input + 5 settings) the D-pad picks and changes, SELECT resets, L1 + left/right is Level (`dial1`).
 - Patchable input like Patina: `audio_input_source`, `needs_background_audio`, "NO INPUT PATCHED" notice on the panel. Docs counts and `APP_PORTS.md` regenerated: no change needed. `sound_audit` needed no change.
 - `cargo test --release --lib`: 3406 passed, 0 failed, 68 ignored. stop_audit flake did not recur. Nothing heard by ear.
+
+## 2026-11-16 - Skyveil, an aurora drone (Claude Sonnet 5.5, branch `aurora`, worktree wt-aurora)
+
+- New app `skyveil` (`src/apps/skyveil.rs`, `skyveil/engine.rs`, `skyveil/tests.rs`, `apps/skyveil/manifest.toml`): a drone that fades in and out like the northern lights. 61 sine oscillators (32 curtain columns, purple and red edge layers, rays, sub, shimmer), a control step every 32 samples, a sky field that travels across the columns, four pulsating patches (slow rise, quicker fall, 3 Hz flicker on some), a breakup event, and a seeded five-act night (quiet, growth, breakup, recovery, fade). Research table and the two sources: `docs/SKYVEIL.md`; manual section 3.25.
+- Controls: D-pad up/down picks a row, left/right changes it, SELECT resets, double-tap restores the default; L1 + D-pad left/right is Activity (`dial1`). No knob wording. Pads set the root and start the sky; a stick click is a breakup.
+- Registered: manifest, registry (generated), `assign_menu` EXCLUDED, `flavour/glass.rs`, `glass_controls_audit` IDS, `docs/APP_PORTS.md` and counts regenerated, `assets/app_previews/skyveil.png`, `display_preview` verify fn `verify_skyveil` (7 stills, `aurora1-*.png`). Glass panel kind 21 draws the aurora from the sound's own state; patches are feathered radial glows, stars soft twinklers (changed after owner feedback).
+- Tests: 25 skyveil tests. Full `cargo test --release --lib`: 3430 passed, 1 failed, 68 ignored; the one failure was `manifest::tests::every_app_has_a_tracked_launcher_preview` (preview png not yet `git add`ed), fixed and rerun alone. No load flake seen.
+- Mac worst median block was 0.083 ms per 480 frames (not the Cortex-M7). Nothing heard by ear, nothing run on hardware.
+- Not done: no 320 x 240 SNAP layout; no audio-in aurora filter; STEVE, picket fence and dunes are not separate layers. Nothing merged or pushed.
