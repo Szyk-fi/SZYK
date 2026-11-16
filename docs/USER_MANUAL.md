@@ -1313,6 +1313,16 @@ Row 1, filters that sweep over two beats while held: LOW CUT, HIGH CUT, BAND, WO
 
 Settings: Level, Depth (how far the moves go; a hand over a depth sensor pushes it further), Input level, Release (how fast a move lets go), Mix (the moves against the source). Jacks: `Sweep: Depth`, `Sweep: Mix`, and `Mixer: Sweep Level`. Knob 1 is Depth, knob 2 is Level, R1 opens the menu.
 
+### 5.6 Patina (2026-11-16)
+
+**Patina** adds wear to any sound: forty characters from a clean tape machine to a recording that is falling apart. Choose the source in the `Input` row (the audio input, or any app; Test Tone is the easy way to hear it) and pick a character with a pad. Bottom-left is the first of the page, rising to the right and then upward, so the gentlest are low and the roughest high. Page 1 is characters 1 to 16, page 2 17 to 32, page 3 33 to 40.
+
+The five banks of eight run from subtle to strange. CLEAN-ISH: a studio machine, two reel-to-reel speeds, a chrome cassette tape, an ordinary cassette, vinyl, a radio, a car stereo. LO-FI: worn tape, an 8-bit sampler, a phone, a weak AM station, shortwave, an answering machine, a tin speaker, an old TV. VIDEO + TOY: two video tapes, a toy keyboard, a talking toy, a music box, a handheld game, a dying battery, a walkie-talkie. WEIRD: chewed tape, eaten tape, erase, underwater, ghost, melt, between stations, haunted. RUIN: broken, dust, blown, shred, buried, loss, warble, collapse. `docs/PATINA.md` lists every character, what it models and its numbers.
+
+Settings: Wear, Age (how worn: every number of the character slides from mild to ruined), Amount (0% is exactly the input), Noise (0% removes the noise, 200% doubles it), Wow (the speed error), Morph to and Morph (a crossfade from the character to a second one; L1 and a pad picks the second), Page, Level. D-pad up and down pick a setting, left and right change it, SELECT resets it. L1 with D-pad left and right moves Age from anywhere. A hand over the left depth sensor ages the sound; a hand over the right one morphs toward the second character. Jacks: `Patina: Amount`, `Patina: Age`, `Mixer: Patina Level`. R1 opens the menu.
+
+With nothing patched it is silent, and says so: pick Test Tone as the source to hear it. The noise only lives while the input does. Patina has been measured in unit tests (stability, level, pitch wobble, crackle density, bit depth) but not listened to on the device.
+
 ## 6. Recording & library
 
 | App | What it does |

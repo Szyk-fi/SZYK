@@ -1,0 +1,13 @@
+id = "patina"
+name = "Patina"
+category = "effect"
+description = "Forty kinds of wear on any sound, from a clean tape machine to a recording that is falling apart: tape, cassette, vinyl, radio, video, toys, chewed tape, ruin. Pick one with a pad, age it, morph to another."
+audio_outputs = ["Patina"]
+audio_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Patina Level",
+    "Patina: Amount",
+    "Patina: Age",
+]
+mod_outputs = []
