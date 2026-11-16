@@ -84,7 +84,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -4591,6 +4591,78 @@ fn verify_skyveil(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory
         save(window, directory, &format!("skypre1-{}-{}", n + 1, want.to_lowercase().replace(' ', "-")), 800, 480);
     }
     println!("skyveil: 14 stills written to {directory}");
+}
+
+/// `PORTAMAX_VERIFY=constellation`: Constellation at 800x480 (`const1-<n>-<name>.png`): the sky before it is started, then six of the
+/// factory skies after the sound has run for a few seconds (the stars pulse with the engine's own state), then the MORE page of the
+/// settings (eight stills). The stills fail when no card is lit, when the picture's numbers are not finite, or when a sky that is playing shows no
+/// pulse at all.
+fn verify_constellation(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Constellation".into());
+    ui.set_play_view(0); ui.set_active_kind(0);
+    super::apply_flavour(ui, "Constellation");
+    let mut app = apps::constellation::ConstellationApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+    let mut proc = app.audio_processor().unwrap();
+    let play = |app: &mut apps::constellation::ConstellationApp, proc: &mut Box<dyn audio::AudioProcessor>, secs: f32, input: &Input| {
+        let mut buf = vec![0.0f32; 480 * 2];
+        app.tick(input);
+        for i in 0..(secs * 100.0) as usize {
+            proc.process(&mut buf, 2, 48_000.0);
+            if i % 3 == 0 { app.tick(&Input::default()); }
+        }
+    };
+    let refresh = |app: &mut apps::constellation::ConstellationApp, ui: &LiveHomeScreen| -> (usize, f32) {
+        ui.set_hint_text(app.hint().into());
+        let extra = app.slint_extra();
+        let (lit, pulse) = match &extra {
+            app::SlintExtra::Szyk(s) => {
+                assert!(s.values.iter().all(|v| v.is_finite()), "the picture's numbers are finite");
+                (s.dials.iter().filter(|d| d.lit).count(), (0..7).map(|i| s.values[i * 6 + 2]).fold(0.0f32, f32::max))
+            }
+            _ => (0, 0.0),
+        };
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+        (lit, pulse)
+    };
+    let bank = presets::bank::Bank::for_app("constellation").expect("the factory skies");
+    let (lit, pulse) = refresh(&mut app, ui);
+    assert_eq!(lit, 1, "one card is lit");
+    assert!(pulse < 0.01, "an unstarted sky does not pulse");
+    save(window, directory, "const1-0-not-started", 800, 480);
+    let mut start = true;
+    for (n, name) in [(1usize, "Harbour Lamps"), (2, "Lantern Hours"), (3, "Crown of Wires"), (4, "Glass Orchard"), (5, "Night Ferry"), (6, "Static Garden")] {
+        let p = bank.presets.iter().find(|p| p.name == name).expect("a factory sky");
+        let saved: Vec<app::Param> = p.values.iter().map(|(l, v)| app::Param { label: l.clone(), value: String::new(), norm: Some(*v) }).collect();
+        app.restore_params(&saved);
+        if start {
+            play(&mut app, &mut proc, 0.0, &Input { grid: std::array::from_fn(|i| i == 12), ..Default::default() });
+            start = false;
+        }
+        // Run on until a star is mid-pulse, so the picture shows light.
+        play(&mut app, &mut proc, 9.0, &Input::default());
+        let mut waited = 0.0;
+        loop {
+            let (_, pl) = refresh(&mut app, ui);
+            if pl > 0.5 || waited > 6.0 { break; }
+            play(&mut app, &mut proc, 0.07, &Input::default());
+            waited += 0.07;
+        }
+        let (lit, pulse) = refresh(&mut app, ui);
+        assert_eq!(lit, 1);
+        assert!(pulse > 0.2, "{name}: a playing sky shows a pulse ({pulse})");
+        save(window, directory, &format!("const1-{n}-{}", name.to_lowercase().replace(' ', "-")), 800, 480);
+    }
+    // The MORE page: down from the eighth row.
+    app.tick(&Input { navigation_steps: 7, ..Default::default() });
+    app.tick(&Input { navigation_steps: 1, ..Default::default() });
+    refresh(&mut app, ui);
+    save(window, directory, "const1-7-more-page", 800, 480);
+    println!("constellation: 8 stills written to {directory}");
 }
 
 fn verify_cairn(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {

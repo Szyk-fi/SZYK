@@ -2,7 +2,7 @@
 //!
 //! Each app has its own palette, type pairing and scene (see `flavour_family_organic.slint` and
 //! `flavour_organic_scenes_*.slint`). The scene is chosen by `bevel`, which for this family carries the app's
-//! scene code (1 Anemone, 2 Nebula, 3 Singularity, 4 Swarm, 5 Orbit, 6 Constellation, 7 Dream, 8 Vistas, 9 Wisp,
+//! scene code (1 Anemone, 2 Nebula, 3 Singularity, 4 Swarm, 5 Orbit, 6 (retired: Constellation moved to the glass family), 7 Dream, 8 Vistas, 9 Wisp,
 //! 10 Pam's Workout, 11 Natural Gate, 12 Turing Machine); the other style numbers still say what they say for the shared parts (buttons,
 //! the hint row). Nothing outside this file and the organic .slint files needs to change.
 use super::*;
@@ -40,7 +40,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["bloom", "nebula", "singularity", "swarm", "orbit", "constellation", "dream", "vistas", "bebot", "pams", "natural_gate", "turing_machine", "colossus", "pomplemouse"];
+pub const APPS: &[&str] = &["bloom", "nebula", "singularity", "swarm", "orbit", "dream", "vistas", "bebot", "pams", "natural_gate", "turing_machine", "colossus", "pomplemouse"];
 
 /// Anemone: blush rings and glowing chord dots over night moss.
 pub static ANEMONE: FlavourDef = FlavourDef { bevel: 1, ..BASE };
@@ -71,13 +71,6 @@ pub static ORBIT: FlavourDef = FlavourDef {
     bg: 0x0F1030, ink: 0xF6EBCB, dim: 0xB7B2E0, panel: 0x1A1A4A, panel_hi: 0x242266, panel_ink: 0xF6EBCB, panel_dim: 0xB7B2E0,
     edge: 0x5A52B0, accent: 0xF3C477, accent2: 0x9A8CFF, signal: 0xFFE2A0, well: 0x080920, trace: 0xF3C477, material: 0x3A3290, chrome: 0x0B0C26,
     button: 2, radius: 16, bevel: 5, display_font: "Barlow", label_font: "Barlow Condensed", mono_font: "Share Tech Mono", ..BASE
-};
-
-/// Constellation: a star chart in ink blue.
-pub static CONSTELLATION: FlavourDef = FlavourDef {
-    bg: 0x070B1C, ink: 0xE4ECFF, dim: 0xA3B5E0, panel: 0x101935, panel_hi: 0x182450, panel_ink: 0xE4ECFF, panel_dim: 0xA3B5E0,
-    edge: 0x3A4E92, accent: 0xFFD98A, accent2: 0x7AA2FF, signal: 0xBFD4FF, well: 0x04060F, trace: 0xE4ECFF, material: 0x24336A, chrome: 0x050818,
-    button: 2, radius: 4, bevel: 6, display_font: "Barlow Condensed", label_font: "Barlow Condensed", mono_font: "Share Tech Mono", ..BASE
 };
 
 /// Dream: pastel watercolour, the one daylight app of the family.
@@ -132,7 +125,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "singularity", name: "Singularity", def: &SINGULARITY },
         Entry { id: "swarm", name: "Swarm", def: &SWARM },
         Entry { id: "orbit", name: "Orbit", def: &ORBIT },
-        Entry { id: "constellation", name: "Constellation", def: &CONSTELLATION },
         Entry { id: "dream", name: "Dream", def: &DREAM },
         Entry { id: "vistas", name: "Vistas", def: &VISTAS },
         Entry { id: "bebot", name: "Wisp", def: &WISP },

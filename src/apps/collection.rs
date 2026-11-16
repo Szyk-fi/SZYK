@@ -68,7 +68,6 @@ pub enum Kind {
     Ghosts,
     Swarm,
     Mutant,
-    Constellation,
     TapeMachine,
     Dream,
     Portal,
@@ -89,7 +88,6 @@ pub const APPS: &[(Kind, &str, &str)] = &[
     (Kind::Ghosts, "ghosts", "Ghosts"),
     (Kind::Swarm, "swarm", "Swarm"),
     (Kind::Mutant, "mutant", "Mutant"),
-    (Kind::Constellation, "constellation", "Constellation"),
     (Kind::TapeMachine, "tape_machine", "Tape Machine"),
     (Kind::Dream, "dream", "Dream"),
     (Kind::Portal, "portal", "Portal"),
@@ -108,7 +106,7 @@ impl Kind {
     fn synth(self) -> bool {
         matches!(
             self,
-            Self::Orbit | Self::Swarm | Self::Mutant | Self::Constellation | Self::Dream
+            Self::Orbit | Self::Swarm | Self::Mutant | Self::Dream
         )
     }
     fn media(self) -> bool {
@@ -147,7 +145,6 @@ impl Kind {
             Self::Orbit => 3,
             Self::Swarm => 2,
             Self::Mutant => 4,
-            Self::Constellation => 4,
             Self::Dream => 1,
             _ => 0,
         }
@@ -156,7 +153,6 @@ impl Kind {
         match self {
             Self::Swarm => 4,
             Self::Mutant => 3,
-            Self::Constellation => 5,
             Self::Dream => 2,
             _ => 0,
         }
@@ -165,7 +161,6 @@ impl Kind {
         match self {
             Self::Swarm | Self::Dream => 2,
             Self::Mutant => 3,
-            Self::Constellation => 1,
             _ => 0,
         }
     }
@@ -233,14 +228,6 @@ impl Kind {
                 "Root note",
                 "Brightness",
                 "Release",
-            ],
-            Self::Constellation => [
-                "Root note",
-                "Octave spread",
-                "Inversion",
-                "Glide",
-                "Tension",
-                "Voices",
             ],
             Self::TapeMachine => [
                 "Speed",
@@ -348,7 +335,6 @@ impl Kind {
             Self::Ghosts => [2., 0.65, 0.1, 4000., 0., 0.7],
             Self::Swarm => [8., 0.7, 0.2, 48., 0.2, 0.4],
             Self::Mutant => [0.5, 0.2, 4., 48., 0.5, 0.4],
-            Self::Constellation => [48., 1., 0., 0.05, 0., 4.],
             Self::TapeMachine => [1., 0.25, 0.5, 0.15, 0.1, 1.],
             Self::Dream => [100., 4., 0.75, 0.5, 0.3, 0.8],
             Self::Portal => [1., 0., 20., 18000., 0., 0.],
@@ -405,14 +391,6 @@ impl Kind {
                 (24., 84., 1.),
                 (0., 1., 0.05),
                 (0.05, 3., 0.05),
-            ],
-            Self::Constellation => [
-                (24., 84., 1.),
-                (0., 3., 1.),
-                (0., 3., 1.),
-                (0., 0.5, 0.01),
-                (0., 1., 0.05),
-                (1., 8., 1.),
             ],
             Self::TapeMachine => [
                 (0.25, 2., 0.05),
@@ -808,10 +786,6 @@ fn controls(kind: Kind) -> &'static [Ctl] {
             Param(4), Param(0), Color, MotionDepth, Param(5), Attack, MotionRate, Param(1),
             Param(2), Param(3), Rhythm, Octave, Scale, Pattern, Voice, Scene,
         ],
-        Kind::Constellation => &[
-            Param(4), Param(3), Color, MotionDepth, Attack, Tail, MotionRate, Param(2),
-            Param(0), Param(1), Param(5), Scale, Pattern, Rhythm, Voice, Scene,
-        ],
         Kind::Dream => &[
             Param(4), Param(3), Color, Param(5), Param(2), Param(0), MotionDepth, Tail,
             Param(1), DreamRoot, Rhythm, Octave, Scale, Pattern, Voice, Scene,
@@ -843,7 +817,7 @@ fn kit_config(kind: Kind) -> KitConfig {
     let mut layers = match kind {
         Kind::Orbit => vec![Layer::Native(0, "GATES"), Layer::Native(1, "KEYS")],
         Kind::Dream => vec![Layer::Native(0, "STATES"), Layer::Native(1, "KEYS")],
-        Kind::Swarm | Kind::Mutant | Kind::Constellation => vec![Layer::Native(0, "KEYS"), Layer::Native(1, "SCENES")],
+        Kind::Swarm | Kind::Mutant => vec![Layer::Native(0, "KEYS"), Layer::Native(1, "SCENES")],
         Kind::SampleHunter => vec![Layer::Native(0, "RECORD"), Layer::Native(1, "KEYS")],
         Kind::Studio => vec![Layer::Native(0, "RECORD"), Layer::Native(1, "MUTE/SOLO")],
         Kind::Field => vec![Layer::Native(0, "RECORD")],
@@ -879,7 +853,6 @@ fn kit_config(kind: Kind) -> KitConfig {
         Kind::Orbit => Routes { stick_x: at(Ctl::Color), stick_y: at(Ctl::MotionDepth), hand_l: p(4), hand_r: p(3) },
         Kind::Swarm => Routes { stick_x: p(2), stick_y: at(Ctl::Color), hand_l: p(1), hand_r: at(Ctl::MotionDepth) },
         Kind::Mutant => Routes { stick_x: p(4), stick_y: p(0), hand_l: at(Ctl::Color), hand_r: at(Ctl::MotionDepth) },
-        Kind::Constellation => Routes { stick_x: p(4), stick_y: at(Ctl::Color), hand_l: p(3), hand_r: at(Ctl::MotionDepth) },
         Kind::Dream => Routes { stick_x: p(4), stick_y: at(Ctl::Color), hand_l: p(5), hand_r: p(3) },
         Kind::Fracture => Routes { stick_x: p(0), stick_y: p(3), hand_l: p(5), hand_r: p(4) },
         Kind::Ghosts => Routes { stick_x: p(3), stick_y: p(1), hand_l: p(2), hand_r: p(5) },
@@ -1449,7 +1422,7 @@ impl CollectionApp {
         let alt = self.p.alternate.load(Ordering::Relaxed);
         match self.kind {
             Kind::Orbit | Kind::Dream | Kind::SampleHunter => alt,
-            Kind::Swarm | Kind::Mutant | Kind::Constellation => !alt,
+            Kind::Swarm | Kind::Mutant => !alt,
             _ => false,
         }
     }
@@ -1473,10 +1446,6 @@ impl CollectionApp {
         // Bottom-left is the lowest pad and top-right the highest (`pad_order`), whatever the pitch rule.
         let pad = crate::pad_order::rank(pad);
         let (degree, octave) = match self.kind {
-            Kind::Constellation => (
-                (pad % 4) * 2 + v(2) as usize + if pad % 4 == 3 { (v(4) * 2.).round() as usize } else { 0 },
-                (pad / 4) as f32 * v(1) * 12.,
-            ),
             Kind::Dream => {
                 let state = self.p.step.load(Ordering::Relaxed) % 4;
                 (pad % ((v(3) * 12.) as usize + 1) + (state as f32 * v(4) * 3.).round() as usize, 0.)
@@ -1507,10 +1476,10 @@ impl CollectionApp {
         )
     }
     fn root_note(&self) -> i32 {
-        match self.kind {Kind::Orbit=>self.p.values[2].get() as i32,Kind::Swarm|Kind::Mutant=>self.p.values[3].get() as i32,Kind::Constellation=>self.p.values[0].get() as i32,_=>self.p.dream_root.load(Ordering::Relaxed) as i32}
+        match self.kind {Kind::Orbit=>self.p.values[2].get() as i32,Kind::Swarm|Kind::Mutant=>self.p.values[3].get() as i32,_=>self.p.dream_root.load(Ordering::Relaxed) as i32}
     }
     fn set_root(&self,root:i32) {
-        match self.kind {Kind::Orbit=>self.p.values[2].set(root as f32),Kind::Swarm|Kind::Mutant=>self.p.values[3].set(root as f32),Kind::Constellation=>self.p.values[0].set(root as f32),_=>self.p.dream_root.store(root as usize,Ordering::Relaxed)}
+        match self.kind {Kind::Orbit=>self.p.values[2].set(root as f32),Kind::Swarm|Kind::Mutant=>self.p.values[3].set(root as f32),_=>self.p.dream_root.store(root as usize,Ordering::Relaxed)}
     }
     fn performance_base(&self) -> usize {
         self.offset()
@@ -1538,7 +1507,6 @@ impl CollectionApp {
                 "Reed hybrid",
                 "Bass organism",
             ],
-            Kind::Constellation => ["Open organ", "Glass seventh", "Wide strings", "Minor reed"],
             Kind::Dream => ["Glass dawn", "Dark pulse", "String drift", "Reed release"],
             Kind::Fracture => [
                 "Clean cuts",
@@ -1596,11 +1564,6 @@ impl CollectionApp {
                     values[0] = [0.5, 0.9, 0.3, 0.65][index];
                     values[2] = [4., 9., 6., 3.][index];
                     values[4] = [0.5, 0.85, 0.65, 0.3][index];
-                }
-                Kind::Constellation => {
-                    values[1] = [1., 2., 3., 1.][index];
-                    values[2] = index as f32;
-                    values[4] = index as f32 * 0.25;
                 }
                 Kind::Dream => {
                     values[0] = [100., 135., 65., 88.][index];
@@ -1708,7 +1671,6 @@ impl CollectionApp {
                 Kind::Orbit => [3, 1, 5, 3],
                 Kind::Swarm => [2, 1, 3, 5],
                 Kind::Mutant => [4, 1, 2, 5],
-                Kind::Constellation => [4, 1, 3, 2],
                 _ => [1, 5, 3, 2],
             };
             self.p.voice.store(voices[index], Ordering::Relaxed);
@@ -2430,10 +2392,7 @@ impl App for CollectionApp {
             return;
         }
 
-        if self.kind==Kind::Constellation && (-72. ..=-70.).contains(&x) {
-            let slot=match x as i32 {-70=>0,-71=>2,_=>1};let (lo,hi,step)=self.kind.ranges()[slot];
-            self.p.values[slot].set(((lo+y.clamp(0.,1.)*(hi-lo))/step).round()*step);
-        } else if x == -1. && self.kind == Kind::Mutant {
+        if x == -1. && self.kind == Kind::Mutant {
             self.send(Command::Breed);
             self.status = "Bred a new harmonic genome".into();
         } else if x <= -100. && x > -108. && self.kind == Kind::SampleHunter {
@@ -2447,8 +2406,6 @@ impl App for CollectionApp {
             self.send(Command::Audition((-50. - x) as i32));
         } else if x <= -70. && x > -74. && self.kind == Kind::Dream {
             self.p.step.store((-70. - x) as usize, Ordering::Relaxed);
-        } else if x <= -30. && x > -42. && self.kind == Kind::Constellation {
-            self.p.values[0].set(48. + (-30. - x));
         } else if (x == -20. || x == -21.)
             && matches!(self.kind, Kind::SampleHunter | Kind::Practice)
         {
@@ -2530,9 +2487,9 @@ impl App for CollectionApp {
             if self.terrain.len()>=12*32 {self.terrain.drain(..32);}
             self.terrain.extend((0..32).map(|i|v.spectrum[i*v.spectrum.len()/32]));
         }
-        let mode=match self.kind {Kind::Scope=>self.p.values[4].get() as usize,Kind::Ghosts=>2,Kind::Fracture=>3,Kind::Constellation=>4,_=>0};
-        let visual_lines=visuals::geometry(mode,&v.wave,&v.spectrum,&self.terrain,if self.kind==Kind::Ghosts {&v.tracks}else if self.kind==Kind::Fracture{&v.buffer}else{&[]},if self.kind==Kind::Constellation{&v.notes}else{&[]},&v.levels,self.kind==Kind::Fracture&&self.p.values[2].get()>0.);
-        if matches!(self.kind, Kind::Orbit | Kind::Swarm | Kind::Constellation | Kind::Dream | Kind::Field | Kind::SampleHunter | Kind::Scope) && !self.kit.menu {
+        let mode=match self.kind {Kind::Scope=>self.p.values[4].get() as usize,Kind::Ghosts=>2,Kind::Fracture=>3,_=>0};
+        let visual_lines=visuals::geometry(mode,&v.wave,&v.spectrum,&self.terrain,if self.kind==Kind::Ghosts {&v.tracks}else if self.kind==Kind::Fracture{&v.buffer}else{&[]},&[],&v.levels,self.kind==Kind::Fracture&&self.p.values[2].get()>0.);
+        if matches!(self.kind, Kind::Orbit | Kind::Swarm | Kind::Dream | Kind::Field | Kind::SampleHunter | Kind::Scope) && !self.kit.menu {
             return self.rove_extra(&v, visual_lines);
         }
         SlintExtra::Collection(CollectionExtra {
@@ -2609,7 +2566,6 @@ impl App for CollectionApp {
                 Kind::Orbit => "Pads: gates / keys • Instrument selects sound • scenes below",
                 Kind::Swarm => "Play keys or switch Pads to Scenes • Motion moves the tone",
                 Kind::Mutant => "Breed changes real partials • load WAV or live instruments",
-                Kind::Constellation => "Keys voice chords • Scale / octave / instrument below",
                 Kind::Dream => "Pads choose states / keys • scenes change the musical arc",
                 Kind::Fracture => "Hold pads to punch slices • Freeze holds the input buffer",
                 Kind::Ghosts => "Hold pads 1–4 to solo generations • Freeze holds memory",
@@ -2649,7 +2605,6 @@ impl CollectionApp {
         let (kicker, title): (&str, String) = match self.kind {
             Kind::Orbit => ("GENERATIVE INSTRUMENT", format!("Orbit \u{B7} {}", VOICE_NAMES[p.voice.load(Ordering::Relaxed).min(7)])),
             Kind::Swarm => ("FLOCKING VOICES", format!("Swarm \u{B7} {}", VOICE_NAMES[p.voice.load(Ordering::Relaxed).min(7)])),
-            Kind::Constellation => ("HARMONY EXPLORER", format!("Constellation \u{B7} {}", VOICE_NAMES[p.voice.load(Ordering::Relaxed).min(7)])),
             Kind::Dream => ("DRIFTING INSTRUMENT", format!("Dream \u{B7} {}", ["Calm", "Tension", "Chaos", "Release"][p.step.load(Ordering::Relaxed) % 4])),
             Kind::Field => ("FIELD RECORDER", if recording { "Recording".into() } else if playing { "Playing the take".into() } else { "Field".into() }),
             Kind::SampleHunter => ("SAMPLE HUNTER", if recording { "Capturing".into() } else if playing { "Auditioning".into() } else { "Sample Hunter".into() }),
@@ -2947,7 +2902,7 @@ impl PlayHost for CollectionApp {
                 if on { format!("● /{every}") } else { format!("/{every}") }
             }
             Kind::Dream => ["Calm", "Tension", "Chaos", "Release"][pad % 4].to_string(),
-            Kind::Swarm | Kind::Mutant | Kind::Constellation => {
+            Kind::Swarm | Kind::Mutant => {
                 self.scene_names()[pad % 4].split(' ').next().unwrap_or("").to_string()
             }
             Kind::Fracture => format!("S{}", pad + 1),
@@ -3000,7 +2955,7 @@ impl PlayHost for CollectionApp {
         match self.kind {
             Kind::Studio if (4..12).contains(&pad) && pad - 4 == self.last_track => PadColor::Blue,
             Kind::Dream if !alt && pad == p.step.load(Ordering::Relaxed) % 4 => PadColor::Blue,
-            Kind::Swarm | Kind::Mutant | Kind::Constellation if alt && pad % 4 == p.variation.load(Ordering::Relaxed) % 4 => PadColor::Blue,
+            Kind::Swarm | Kind::Mutant if alt && pad % 4 == p.variation.load(Ordering::Relaxed) % 4 => PadColor::Blue,
             _ if self.keys_layer() && self.kind != Kind::SampleHunter => {
                 if self.pad_note(pad).is_some_and(|n| n.rem_euclid(12) == self.root_note().rem_euclid(12)) { PadColor::Blue } else { PadColor::Off }
             }
@@ -3431,7 +3386,6 @@ impl Processor {
         let root = match self.kind {
             Kind::Orbit => v[2],
             Kind::Swarm | Kind::Mutant => v[3],
-            Kind::Constellation => v[0],
             _ => self.p.dream_root.load(Ordering::Relaxed) as f32,
         };
         if self.kind == Kind::Dream
@@ -3448,13 +3402,12 @@ impl Processor {
         let state = self.p.step.load(Ordering::Relaxed) % 4;
         let count = match self.kind {
             Kind::Swarm => v[0] as usize,
-            Kind::Constellation => v[5] as usize,
             _ => 16,
         }
         .clamp(1, 16);
         let generated = if trigger && rhythm_gate(self.p.rhythm.load(Ordering::Relaxed),self.beat) {
             let choice=(self.random()*65536.) as usize;
-            if self.kind == Kind::Constellation && self.p.pattern.load(Ordering::Relaxed)==5 {(1<<count)-1} else {pattern_mask(self.p.pattern.load(Ordering::Relaxed),self.beat,count,choice,&mut self.walk)}
+            {pattern_mask(self.p.pattern.load(Ordering::Relaxed),self.beat,count,choice,&mut self.walk)}
         } else {0};
         let perf = self.perf;
         self.motion_clock = (self.motion_clock + perf[6] / rate).fract();
@@ -3502,12 +3455,10 @@ impl Processor {
             let scale=perf[4] as usize;
             // The pitch follows the pad's rank: bottom-left lowest, top-right highest (`pad_order`).
             let rank = crate::pad_order::rank(i);
-            let degree = if self.kind == Kind::Constellation {
-                (rank%4)*2 + v[2] as usize + if rank%4==3 {(v[4]*2.).round() as usize} else {0}
-            } else if self.kind == Kind::Dream {
+            let degree = if self.kind == Kind::Dream {
                 rank % ((v[3]*12.) as usize+1) + (state as f32*v[4]*3.).round() as usize
             } else {rank};
-            let octave = if self.kind==Kind::Constellation {(rank/4) as f32*v[1]*12.}else{0.};
+            let octave = 0.;
             let note=root + music_scales::degree(scale,degree) as f32 + octave + perf[5]*12. + self.voct;
             self.note_values[i] = note;
             if fire && self.notes.external() {
@@ -3521,11 +3472,7 @@ impl Processor {
                 continue;
             }
             let target = 440. * 2f32.powf((note - 69.) / 12.);
-            let glide = if self.kind == Kind::Constellation {
-                v[3]
-            } else {
-                0.
-            };
+            let glide = 0.0f32;
             self.freq[i] += (target - self.freq[i]) * (1. / (1. + glide * rate));
             let detune = if self.kind == Kind::Swarm {
                 1. + (i as f32 - 7.5) * v[2] * 0.003 * (1. - v[1])
@@ -4355,7 +4302,7 @@ mod tests {
             all
         };
         let crossings = |x: &[f32]| x.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
-        for kind in [Kind::Orbit, Kind::Swarm, Kind::Dream, Kind::Constellation] {
+        for kind in [Kind::Orbit, Kind::Swarm, Kind::Dream] {
             let name = kind.name();
             // A held pad sounds; V/Oct 0.2 puts it an octave up (for a sine voice).
             let (app, mut dsp, _) = mk(kind);
@@ -4395,7 +4342,7 @@ mod tests {
     }
     #[test]
     fn the_synth_pads_rise_from_the_bottom_left_to_the_top_right() {
-        for kind in [Kind::Constellation, Kind::Swarm, Kind::Mutant, Kind::Orbit] {
+        for kind in [Kind::Swarm, Kind::Mutant, Kind::Orbit] {
             let (app, _, _) = fixture(kind);
             let note = |pad: usize| app.pad_note(pad).unwrap_or_else(|| panic!("{kind:?}: pad {pad} has no note"));
             let ranked: Vec<i32> = (0..16).map(|r| note(crate::pad_order::pad_of(r))).collect();
@@ -4584,9 +4531,6 @@ mod tests {
         assert_eq!(practice.p.values[0].get(), 1.);
         assert!((practice.p.values[1].get() - 30.).abs() < 0.001);
         assert_eq!(practice.p.values[2].get(), 80.);
-        let (mut chord, _, _) = fixture(Kind::Constellation);
-        chord.slint_pointer_pick(-37., 0.);
-        assert_eq!(chord.p.values[0].get(), 55.);
         let (mut dream, _, _) = fixture(Kind::Dream);
         dream.slint_pointer_pick(-72., 0.);
         assert_eq!(dream.p.step.load(Ordering::Relaxed), 2);
@@ -4690,7 +4634,6 @@ mod tests {
             Kind::Orbit,
             Kind::Swarm,
             Kind::Mutant,
-            Kind::Constellation,
             Kind::Dream,
         ] {
             let (app, mut dsp, _) = fixture(kind);

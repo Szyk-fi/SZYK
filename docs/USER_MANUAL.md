@@ -101,7 +101,7 @@ Every app has the same three ways to stop, and nothing to learn per app.
 - **PANIC (everything).** Hold MIXER for two seconds in any app, hold it at once on Home, in the Mixer or in Settings, or press **PANIC** in Settings (Controls). Every app stops, patched or not, and the shared clock stops. The top line says `PANIC: ALL SOUND STOPPED`.
 - **Leaving an app.** An app that is not patched, pinned, pad-locked or playing by itself fades out and sleeps about a tenth of a second after you leave it (you can open the Mixer from it first: it stays on until the Mixer is left). Coming back resumes it. Turn this off with **Stop Sound On Leave** in Settings (Controls); then only STOP and PANIC stop things.
 
-An app keeps playing when you leave it if: it is playing by itself (you started it and it goes on with nobody holding a key: a sequencer, a scape, a generative pattern, a drum machine, a loop or a player; Anemone while any of its eight shapes runs, Constellation after PLAY, the Studio's transport, a Looper or Trellis loop; only what your fingers were holding is let go, and its clock keeps time), a cable leaves it (an audio cable to an effect, a note route to another instrument, a modulation route), it is an effect with its input set, you pad-locked it (MIDI ARM), or you pinned it: **Keep Playing In Background** in Settings picks an app (left / right) and pins or unpins it (press). The patch is intentional, so leaving never touches it; PANIC and STOP still do. The hint line of every app that has room says `HOLD MIXER STOPS`. Pressing STOP in the app (F3), holding MIXER, or PANIC still ends a self-playing app. Apps you only play by hand (a synth voice, a keyboard) stop on leave because nothing in them is running. Apps whose menu has room also list a **Stop Sound** row that does the same as the hold (Trellis; the rest are in the audit's "Menu STOP rows" section). The list of what each app does when left is in `docs/STOP_SOUND_AUDIT.md`.
+An app keeps playing when you leave it if: it is playing by itself (you started it and it goes on with nobody holding a key: a sequencer, a scape, a generative pattern, a drum machine, a loop or a player; Anemone while any of its eight shapes runs, Constellation after PLAY or a pad, the Studio's transport, a Looper or Trellis loop; only what your fingers were holding is let go, and its clock keeps time), a cable leaves it (an audio cable to an effect, a note route to another instrument, a modulation route), it is an effect with its input set, you pad-locked it (MIDI ARM), or you pinned it: **Keep Playing In Background** in Settings picks an app (left / right) and pins or unpins it (press). The patch is intentional, so leaving never touches it; PANIC and STOP still do. The hint line of every app that has room says `HOLD MIXER STOPS`. Pressing STOP in the app (F3), holding MIXER, or PANIC still ends a self-playing app. Apps you only play by hand (a synth voice, a keyboard) stop on leave because nothing in them is running. Apps whose menu has room also list a **Stop Sound** row that does the same as the hold (Trellis; the rest are in the audit's "Menu STOP rows" section). The list of what each app does when left is in `docs/STOP_SOUND_AUDIT.md`.
 
 ### 1.3 Double tap sets a dial to its default
 
@@ -221,7 +221,8 @@ way.
 | **Hydra** | The all-in-one hybrid synth (see §3.9): 16 voices, three oscillators each Analog / Wavetable / FM / Pluck / Noise, two filters, a 12-slot mod matrix, effects, an arpeggiator, chords, Hold, and over 250 presets in 16 folders. |
 | **Blaster** | Hold a key and it charges up; let go and it fires. A charge-and-release sound designer for video-game blasts, with 28 characters (see §3.10). |
 | **Tinkertone** | An early-80s home keyboard with the MT-40's feature set (37 keys, 22 tones, 15-key bass, 6 rhythms) in an original look. Analog-modelled bass and drums, and you can record your own looping bass line (see §3.2). |
-| **Orbit / Swarm / Mutant / Constellation / Dream** | Five Collection-engine instruments — see §7. |
+| **Orbit / Swarm / Mutant / Dream** | Four Collection-engine instruments — see §7. |
+| **Constellation** | A sky of three to seven stars, each its own voice group with its own pulse, drifting through a key-locked chord progression (see §3.27). |
 | **Rings** | Rings resonator: modal bodies, sympathetic and inharmonic strings, FM voice, and the hidden "Disastrous Peace" string synth (see §3.5). |
 | **Elements** | Elements: a bowed, blown and struck physical-modelling voice with its own reverb (see §3.5). |
 | **Braids** | Braids macro oscillator: 47 models (saws, sync, filtered and vocal shapes, FM, plucked/bowed/blown, drums, wavetables, noises), TIMBRE and COLOR, an AD envelope on timbre/colour/pitch/VCA, bit and rate reduction (see §3.5). |
@@ -957,6 +958,14 @@ The picture is the sound: each of the 32 curtains is one column of the sound, as
 
 One grid, four depths. It opens with a small groove in the grid, stopped: tap **PLAY** and it is music. Six tracks (KICK, SNARE, HAT, BASS, CHORD, LEAD) share sixteen squares; **tap a square** to switch a step, **slide** across squares to paint, and every pitch is a note of the key, so nothing is wrong. **Hold** a square for about half a second and **SHAPE** opens for that step: its note, a ratchet of 1 to 4 hits, a chance, a condition (every Nth loop, first, not first) and a nudge. **RULES** stacks up to four transforms on a track (Euclid, reverse, mirror, shift, skip, mutate, density), each with an amount and a bypass; the steps you tapped are never changed, so taking a rule off puts the track back exactly. **WIRE** lets the depth sensors, the wheel, two jacks, an LFO or a track's own loudness move a value. Every track has its own length (1 to 32), so a track of 3 and a track of 5 drift and meet again after 15 steps. **SHARE** shows the whole pattern as a short code (`ABCD-EFGH-...`), loads one typed in, keeps eight slots, exports a WAV and has **SURPRISE ME** (a new pattern from a number; its code is 13 characters) and **MUTATE**. UNDO goes 32 steps back. Controls: the pads are the squares, D-pad up and down pick a row, left and right change it, SELECT or a double tap puts it back to its default, L1 plus left or right is a bigger step, R1 is the next layer. Jacks: `Weave: Mod A`, `Weave: Mod B` and `Mixer: Weave Level`. Not heard by ear and not run on hardware. Details: `docs/WEAVE.md`.
 
+### 3.27 Constellation (2026-11-17)
+
+A sky of three to seven stars. Every star is its own voice group with its own chord tones, its own pulse and its own brightness on the screen, so the music is a slow polyrhythm that never comes round the same way twice. A low *anchor* star holds the root, *chord* stars take the other chord tones at mid pitch, fast *sparkle* stars ring on top, and some stars are linked (they fire together, or answer half a pulse later). Under all of them a slow progression of four chords moves through your key, each star going to the nearest octave of its next chord tone, and every note is a note of the scale and a tone of the chord that is sounding.
+
+It opens silent. Press PLAY (F3) or any pad and the sky comes up. The **bottom two pad rows** play the chords (scale degrees 1 to 8), the **top two rows** pluck stars 1 to 8 at once. Eight settings on the main screen: Sky (six: Trine, Kite, Lyre, Crane, Crown, Harbour), Key, Scale (eight), Mood (calm and close to adventurous: the progression, the register and the tension), Pulse (tempo and how far apart the stars' rates are), Density (how many stars play), Motion (how fast the chords change, or still), Tone. Press down from the eighth for three more: Spice (pure, sevenths, ninths, suspended), Sync (the device clock sets the tempo) and Level. D-pad up and down pick a row, left and right change it, SELECT resets it; L1 with D-pad left and right moves Mood from anywhere. The stick moves Mood and Pulse, the left depth sensor adds stars, the right one adds Mood. Twelve factory skies are in the preset sheet.
+
+Its Notes cable on the patch map can send the stars' notes to another instrument. Jacks: `Constellation: Tension` (Mood), `Root note`, `Tone color`, `Voices` (Density), `Pulse rate`, `Motion`, `V/Oct`, `Trig`, `Level`, `Mixer: Constellation Level`; outputs `V/Oct Out` (follows the latest note any star played), `Gate Out`, `Trig Out`. Full description, measurements and what is not done: `docs/CONSTELLATION.md`.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**
@@ -1345,9 +1354,9 @@ With nothing patched it is silent, and says so: pick Test Tone as the source to 
 | **Chip Player** *(shelved)* | Plays NES, SNES, Game Boy, Mega Drive/Genesis, Master System, PC Engine, MSX, ZX Spectrum and Atari chip music with real emulated chips (Game_Music_Emu). Files go in `chiptunes/`. F3 plays; the pads mute and unmute the chip's voices (see §3.8). |
 | **Reference / Field / Sample Hunter / Studio / Vinyl / Practice / Radio / Memories** | Collection-engine recording & library apps — see §7. |
 
-## 7. The Collection apps (<!--n:collection-->10<!--/n--> installed, one shared engine)
+## 7. The Collection apps (<!--n:collection-->9<!--/n--> installed, one shared engine)
 
-<!--n:collection-->10<!--/n--> installed apps share one `CollectionApp` engine, each with its own DSP
+<!--n:collection-->9<!--/n--> installed apps share one `CollectionApp` engine, each with its own DSP
 behavior selected by a `Kind`. The table lists every `Kind` the engine has; the ones marked *(shelved)* are not
 installed (their code is in `attic/`). All are real audio-clock-driven engines, not
 skinned duplicates.
@@ -1359,7 +1368,6 @@ skinned duplicates.
 | Ghosts *(shelved)* | Four delayed generations of the input with geometric decay, drift, filtering, reverse reading. |
 | Swarm | Up to 16 oscillators; cohesion/spread/mutation change detuning. |
 | Mutant *(shelved)* | Harmonic-parent blending, weighted partials, seeded patch mutation (Breed changes real synthesis coefficients). |
-| Constellation | Chord degrees, inversions, octave spread, glide, tension drive real oscillator pitches. |
 | Tape Machine *(shelved)* | Four delay heads, variable timing/speed, bounded feedback, wow/flutter, saturation. |
 | Dream | Audio-clock Calm/Tension/Chaos/Release state sequencing. |
 | Portal *(shelved)* | (see §5) |
@@ -1377,7 +1385,7 @@ skinned duplicates.
 Common recording pad layout: **1** Record/Stop, **2** Play/Stop, **3** Save
 WAV, **4** Marker; Studio uses pads 5–12 for track select.
 
-**Instruments** (Orbit/Swarm/Mutant/Constellation/Dream) share eight voice
+**Instruments** (Orbit/Swarm/Mutant/Dream) share eight voice
 choices (sine, glass FM, reed, plucked string, drawbar organ, round bass,
 live-input wavetable, imported sample) and six arp/timing combos (Up, Down,
 Bounce, Random, Random Walk, Chords × Straight, Offbeat, Euclidean 5/8,

@@ -202,7 +202,6 @@ mod tests {
         ("Scale Snap", "samples its input, and nothing is patched to it in the bare build"),
         ("Chop", "needs a loaded sample or audio input to produce sound"),
         ("Clouds", "granulates the audio input, none in a bare build"),
-        ("Constellation", "plays loaded content, none in a bare build"),
         ("Dream", "plays loaded content, none in a bare build"),
         ("Slicer", "needs a loaded sample"),
         ("SoundFont", "needs a loaded .sf2"),

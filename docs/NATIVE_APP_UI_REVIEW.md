@@ -22,7 +22,7 @@ firmware displays contain-fit their original proportions; they are not stretched
 | Chop | Larger action text, pad captions and headings; Cobalt palette, detailed waveform zoom, library, Sync and every view retained. |
 | Chordsmith | New native harmony panel, real chord/voicing display, readable settings rail and sixteen held touch pads; physical/MIDI input and routed instruments retained. |
 | Clouds | Larger mode heading with readable contrast on the light background; original mode indicators, freeze state and live trace retained. |
-| Constellation | Larger expression cards and 44px harmony controls for Root/Inversion/Spread; original harmonic visualizer and gesture mappings retained. |
+| Constellation | Redone 2026-11-17 as a glass-family app (see `docs/CONSTELLATION.md`): soft glowing stars with link lines, the four dial cards on the right, eight settings and three behind MORE. |
 | Dexed | New native FM panel: loaded bank/voice, actual algorithm and operator patch levels, active voice count, real audio waveform and output meter. |
 | Dream | Larger state labels, clearer parameter cards and status area; direct state controls and generative engine retained. |
 | Nebula | Larger, clearer live particle dots plus larger parameter values; gravity wells and capture states retained. |

@@ -704,16 +704,15 @@ No ports (a screen-only app).
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | notes | notes | works | a held note makes sound |
-| in | Constellation: Root note | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Constellation: Octave spread | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Constellation: Inversion | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Constellation: Glide | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Constellation: Tension | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Constellation: Voices | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Constellation: Tone color | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Constellation: V/Oct | V/Oct | works | measured: driving it changes the sound |
 | in | Constellation: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | Constellation: Level | level | works | measured: driving it changes the sound |
+| in | Constellation: Tension | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Constellation: Root note | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Constellation: Tone color | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Constellation: Voices | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Constellation: Pulse rate | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Constellation: Motion | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Constellation | audio | works | audible in the audit |
 | out | notes Constellation | notes | works | notes seen in the audit |
 | out | Constellation: V/Oct Out | V/Oct | works | moved in the audit |
@@ -1887,4 +1886,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-127 apps. Port rows: 349 works, 755 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
+127 apps. Port rows: 349 works, 754 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
