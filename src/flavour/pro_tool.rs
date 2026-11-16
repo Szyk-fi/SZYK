@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["mixer", "settings", "controller", "adsr", "cv_out", "cv_tools", "scale_snap", "chance", "oc", "arp", "tempo", "grid", "arc", "arc_knobs", "trellis", "cairn", "runnel"];
+pub const APPS: &[&str] = &["mixer", "settings", "controller", "adsr", "cv_out", "cv_tools", "scale_snap", "chance", "oc", "arp", "tempo", "grid", "arc", "arc_knobs", "trellis", "cairn", "runnel", "weave"];
 
 pub static MIXER: FlavourDef = FlavourDef { ..BASE };
 

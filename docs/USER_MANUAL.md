@@ -953,6 +953,10 @@ Settings (D-pad up and down pick one, left and right change it, SELECT resets it
 
 The picture is the sound: each of the 32 curtains is one column of the sound, as bright as it is loud, with its purple edge, its red crown and the rays and patches as they sound. It has been measured in unit tests (stability, loudness, pulsation, the 3 Hz flicker, the story order, stereo, colour bands, no allocation) but not listened to and not run on the device. The aurora behind it, and what each form became in the sound, is in `docs/SKYVEIL.md`.
 
+### 3.26 Weave (2026-11-16)
+
+One grid, four depths. It opens with a small groove in the grid, stopped: tap **PLAY** and it is music. Six tracks (KICK, SNARE, HAT, BASS, CHORD, LEAD) share sixteen squares; **tap a square** to switch a step, **slide** across squares to paint, and every pitch is a note of the key, so nothing is wrong. **Hold** a square for about half a second and **SHAPE** opens for that step: its note, a ratchet of 1 to 4 hits, a chance, a condition (every Nth loop, first, not first) and a nudge. **RULES** stacks up to four transforms on a track (Euclid, reverse, mirror, shift, skip, mutate, density), each with an amount and a bypass; the steps you tapped are never changed, so taking a rule off puts the track back exactly. **WIRE** lets the depth sensors, the wheel, two jacks, an LFO or a track's own loudness move a value. Every track has its own length (1 to 32), so a track of 3 and a track of 5 drift and meet again after 15 steps. **SHARE** shows the whole pattern as a short code (`ABCD-EFGH-...`), loads one typed in, keeps eight slots, exports a WAV and has **SURPRISE ME** (a new pattern from a number; its code is 13 characters) and **MUTATE**. UNDO goes 32 steps back. Controls: the pads are the squares, D-pad up and down pick a row, left and right change it, SELECT or a double tap puts it back to its default, L1 plus left or right is a bigger step, R1 is the next layer. Jacks: `Weave: Mod A`, `Weave: Mod B` and `Mixer: Weave Level`. Not heard by ear and not run on hardware. Details: `docs/WEAVE.md`.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**
@@ -1631,9 +1635,9 @@ Create = F3, D-pad = the device D-pad.
   hardware-derived timing and byte-for-byte ROM decode checks, not just
   "doesn't panic."
 
-## 12. The SNAP, keys only (Cairn and Runnel)
+## 12. The SNAP, keys only (Cairn, Runnel and Weave)
 
-The SNAP is the Rove's pocket sibling: a 320x240 screen, 16 pads, no touch, no stick. Cairn and Runnel have a layout for it.
+The SNAP is the Rove's pocket sibling: a 320x240 screen, 16 pads, no touch, no stick. Cairn, Runnel and Weave have a layout for it.
 **Simulator only: nothing here has run on a SNAP, and nothing was heard on one.** The Rove's layout is unchanged.
 
 | Key | Cairn | Runnel |
@@ -1654,6 +1658,8 @@ PLAY, REC and the tempo are on screen all the time. Key presses (counted by test
 BASS 3, one snare step 2, record eight notes 10, build a song 1, change the key 4, save 3, export a WAV 3. Runnel move 40
 rows 2, next track 2, enter eight notes 10, change an effect and its value 10, copy four rows and paste 11, chain a new
 pattern 2, chain pattern 05 again 7, undo 2, save and export 4. Details: `docs/CAIRN.md`, `docs/RUNNEL.md`.
+
+Weave on the SNAP: the pads are the sixteen steps; **F1** is the next layer (TAP, SHAPE, RULES, WIRE), **F2** the next track, **F3** the next row, **F4** SHARE; `-` and `+` change the row; SHIFT with them is the tempo; SHIFT + pad in TAP makes the track that many steps long; **REC** adds a rule or a wire; SHIFT + REC is SURPRISE ME. On SHARE the pads type the code (0 to F, and G to Z with SHIFT), **REC** loads it, F1 saves, F2 loads and F3 exports a WAV. Key presses (counted by tests): Weave hear the loop 1, four on the floor on the kick 4, add a ratchet 4, add a Euclidean rule 3, change a track's length 2, add a wire 4, a surprise pattern 2. Details: `docs/WEAVE.md`.
 
 ## Polish notes (2026-11-07)
 - Studio arrangement: each lane has M (mute) and S (solo). The dial bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.

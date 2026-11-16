@@ -1366,6 +1366,14 @@ No ports (a screen-only app).
 | out | audio Vistas | audio | works | audible in the audit |
 | n/a | V/Oct | - | n/a | chords are composed from the Root dial; there is no played pitch to transpose. |
 
+### Weave
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Weave: Mod A | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Weave: Mod B | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Weave | audio | wired | declared on the AudioBus |
+
 ### Wisp
 
 | dir | port | kind | status | note |
@@ -1879,4 +1887,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-126 apps. Port rows: 349 works, 752 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
+126 apps. Port rows: 344 works, 753 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
