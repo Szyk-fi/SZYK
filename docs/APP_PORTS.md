@@ -142,6 +142,7 @@ No ports (a screen-only app).
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
 | in | Blades: Frequency 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Blades: Resonance 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Blades: Drive 1–2 (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -266,6 +267,15 @@ No ports (a screen-only app).
 | in | Neural Amp: Scene C | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Neural Amp | audio | wired | declared on the AudioBus |
 
+### Patina
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| in | Patina: Amount | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Patina: Age | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Patina | audio | wired | declared on the AudioBus |
+
 ### Pedalboard
 
 | dir | port | kind | status | note |
@@ -284,6 +294,7 @@ No ports (a screen-only app).
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
 | in | Ripples: Frequency | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Ripples: Resonance | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Ripples: FM Amount | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -306,6 +317,7 @@ No ports (a screen-only app).
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
 | in | Shelves: Low Freq | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Shelves: Low Gain | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Shelves: P1–2 Freq (2) | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -344,6 +356,7 @@ No ports (a screen-only app).
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
 | in | notes | notes | wired | declared instrument; silent in the generic scenario (needs a loaded sample or voice) |
 | in | Streams: A Function | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Streams: A Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -358,6 +371,7 @@ No ports (a screen-only app).
 | out | Streams: Freq A | CV | works | moved in the audit |
 | out | Streams: Gain B | CV | works | moved in the audit |
 | out | Streams: Freq B | CV | works | moved in the audit |
+| n/a | Mix | - | n/a | a dynamics gate: its two channel functions are the whole processing, there is no wet / dry blend to control. |
 
 ### Sweep
 
@@ -365,8 +379,8 @@ No ports (a screen-only app).
 |---|---|---|---|---|
 | in | audio | audio | wired | takes another app's audio (contract test) |
 | in | Sweep: Depth | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Sweep: Mix | level | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Sweep | audio | wired | declared on the AudioBus |
-| n/a | Mix | - | missing | the Eurorack rule asks for it |
 
 ### Umbra
 
@@ -777,6 +791,7 @@ No ports (a screen-only app).
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
 | in | notes | notes | works | a held note makes sound |
 | in | Elements: Contour | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Elements: Bow | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -1065,6 +1080,7 @@ No ports (a screen-only app).
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
 | in | notes | notes | works | a held note makes sound |
 | in | Rings: Structure | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Rings: Brightness | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -1121,11 +1137,12 @@ No ports (a screen-only app).
 
 | dir | port | kind | status | note |
 |---|---|---|---|---|
-| in | notes | notes | wired | declared instrument; silent in the generic scenario (needs a loaded sample or voice) |
-| in | Starlab: V/Oct | V/Oct | wired | the app holds the input; the audit cannot drive it generically |
-| in | Starlab: Trig | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| in | Starlab: Level | level | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Starlab | audio | wired | declared on the AudioBus |
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| in | notes | notes | works | a held note makes sound |
+| in | Starlab: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Starlab: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Starlab: Level | level | works | measured: driving it changes the sound |
+| out | audio Starlab | audio | works | audible in the audit |
 
 ### Strange
 
@@ -1850,4 +1867,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-123 apps. Port rows: 339 works, 742 wired, 118 unverified, 0 declared only, 1 missing, 9 n/a.
+125 apps. Port rows: 344 works, 750 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.

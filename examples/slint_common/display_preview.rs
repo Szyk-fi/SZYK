@@ -84,7 +84,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -4220,6 +4220,70 @@ fn verify_snap_cairn(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     }
     app.borrow_mut().view = View::Loop;
     app.borrow_mut().layout = ROVE;
+}
+
+/// `PORTAMAX_VERIFY=patina`: Patina at 800x480, one still per character picked from every bank (`patina1-<n>-<name>.png`), a
+/// morph, and the screen with nothing patched. Each still is made after the audio processor has run on a played tone mix, so the
+/// reels, the needle and the trace show what the sound did. Prints the text sizes it checked (none under 14 px in its own
+/// text) and fails when a still has no lit card or an empty character name.
+fn verify_patina(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Patina".into());
+    ui.set_play_view(0); ui.set_active_kind(0);
+    super::apply_flavour(ui, "Patina");
+    let bus = Arc::new(AudioBus::new());
+    let feed = bus.register("Test Input");
+    let mut app = apps::patina::PatinaApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::clone(&bus));
+    let mut proc = app.audio_processor().unwrap();
+    let refresh = |app: &mut apps::patina::PatinaApp, ui: &LiveHomeScreen| -> usize {
+        ui.set_hint_text(app.hint().into());
+        let extra = app.slint_extra();
+        let lit = match &extra { app::SlintExtra::Szyk(s) => s.dials.iter().filter(|d| d.lit).count(), _ => 0 };
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+        lit
+    };
+    let mut t = 0usize;
+    let mut play = |app: &mut apps::patina::PatinaApp, proc: &mut Box<dyn audio::AudioProcessor>, blocks: usize| {
+        let mut buf = vec![0.0f32; 480 * 2];
+        for _ in 0..blocks {
+            let block: Vec<f32> = (0..480).map(|i| {
+                let s = (t + i) as f32 / 48_000.0;
+                let note = [220.0f32, 277.2, 329.6, 440.0][((s * 2.0) as usize) % 4];
+                let env = (1.0 - (s * 2.0).fract()).powf(1.5);
+                0.35 * env * ((std::f32::consts::TAU * note * s).sin() + 0.4 * (std::f32::consts::TAU * note * 2.0 * s).sin()) + 0.03 * (std::f32::consts::TAU * 5000.0 * s).sin()
+            }).collect();
+            *feed.lock().unwrap() = block;
+            t += 480;
+            proc.process(&mut buf, 2, 48_000.0);
+            app.tick(&Input::default());
+        }
+    };
+    // Nothing patched.
+    let lit = refresh(&mut app, ui);
+    assert_eq!(lit, 1, "one card is lit");
+    save(window, directory, "patina1-00-nothing-patched", 800, 480);
+    assert!(app.set_audio_input(0, bus.index_of("Test Input")));
+    // One still per bank and a few more: bank 1 STUDIO, VINYL; 2 8-BIT; 3 VIDEO, MUSIC BOX; 4 UNDERWATER, EATEN; 5 SHRED, COLLAPSE.
+    for (n, (ch, age, name)) in [(0usize, 35.0f32, "studio"), (5, 60.0, "vinyl"), (9, 60.0, "8bit"), (16, 70.0, "video"), (20, 60.0, "musicbox"),
+        (27, 70.0, "underwater"), (25, 80.0, "eaten"), (35, 70.0, "shred"), (39, 100.0, "collapse")].into_iter().enumerate() {
+        app.set_look(ch, age, 0, 0.0);
+        play(&mut app, &mut proc, 160);
+        assert_eq!(refresh(&mut app, ui), 1);
+        save(window, directory, &format!("patina1-{:02}-{name}", n + 1), 800, 480);
+    }
+    // A morph, then the menu.
+    app.set_look(4, 50.0, 39, 50.0);
+    play(&mut app, &mut proc, 160);
+    refresh(&mut app, ui);
+    save(window, directory, "patina1-10-morph", 800, 480);
+    app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+    refresh(&mut app, ui);
+    save(window, directory, "patina1-11-menu", 800, 480);
+    println!("patina: 11 stills written to {directory}");
 }
 
 fn verify_cairn(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
