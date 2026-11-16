@@ -84,7 +84,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -4284,6 +4284,97 @@ fn verify_patina(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     refresh(&mut app, ui);
     save(window, directory, "patina1-11-menu", 800, 480);
     println!("patina: 11 stills written to {directory}");
+}
+
+/// `PORTAMAX_VERIFY=skyveil`: Skyveil at 800x480, one still per form of aurora (`aurora1-<n>-<name>.png`): the sky before it is
+/// started, a quiet arc, a folding band, a breakup with rays, pulsating patches, a red glow and the menu. Each still is made after
+/// the audio processor has rendered the seconds that lead to it, so the picture shows what the sound did; the stills fail when no
+/// card is lit, when the picture's numbers are not finite or when a still that should show light has none.
+fn verify_skyveil(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Skyveil".into());
+    ui.set_play_view(0); ui.set_active_kind(0);
+    super::apply_flavour(ui, "Skyveil");
+    let mut app = apps::skyveil::SkyveilApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+    let mut proc = app.audio_processor().unwrap();
+    // Seconds of sound (blocks of 480 frames), the app ticked between blocks the way the shell does.
+    let play = |app: &mut apps::skyveil::SkyveilApp, proc: &mut Box<dyn audio::AudioProcessor>, secs: f32, input: &Input| {
+        let mut buf = vec![0.0f32; 480 * 2];
+        app.tick(input);
+        for i in 0..(secs * 100.0) as usize {
+            proc.process(&mut buf, 2, 48_000.0);
+            if i % 3 == 0 { app.tick(&Input::default()); }
+        }
+    };
+    let refresh = |app: &mut apps::skyveil::SkyveilApp, ui: &LiveHomeScreen| -> (usize, f32) {
+        ui.set_hint_text(app.hint().into());
+        let extra = app.slint_extra();
+        let (lit, light) = match &extra {
+            app::SlintExtra::Szyk(s) => {
+                assert!(s.values.iter().all(|v| v.is_finite()), "the picture's numbers are finite");
+                (s.dials.iter().filter(|d| d.lit).count(), (0..32).map(|c| s.values[c * 4]).fold(0.0f32, f32::max))
+            }
+            _ => (0, 0.0),
+        };
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+        (lit, light)
+    };
+    let params = Arc::clone(app.params());
+    // The sky nobody has started: stars only, and the way to start it.
+    let (lit, light) = refresh(&mut app, ui);
+    assert_eq!(lit, 1, "one card is lit");
+    assert!(light < 0.01, "an unstarted sky has no light");
+    save(window, directory, "aurora1-0-not-started", 800, 480);
+    // 1. A quiet arc, forty seconds in.
+    params.set(apps::skyveil::P_ACTIVITY, 1.0);
+    params.set(apps::skyveil::P_PULSE, 0.0);
+    play(&mut app, &mut proc, 0.0, &Input { grid: std::array::from_fn(|i| i == 12), ..Default::default() });
+    play(&mut app, &mut proc, 14.0, &Input::default());
+    let (lit, light) = refresh(&mut app, ui);
+    assert_eq!(lit, 1);
+    assert!(light > 0.2, "the arc has light ({light})");
+    save(window, directory, "aurora1-1-quiet-arc", 800, 480);
+    // 2. A folding band.
+    params.set(apps::skyveil::P_ACTIVITY, 4.0);
+    params.set(apps::skyveil::P_DRIFT, 70.0);
+    play(&mut app, &mut proc, 20.0, &Input::default());
+    assert!(refresh(&mut app, ui).1 > 0.2);
+    save(window, directory, "aurora1-2-folding-band", 800, 480);
+    // 3. A breakup with rays, a second and a half after the stick click.
+    play(&mut app, &mut proc, 0.0, &Input { stick_click: true, ..Default::default() });
+    play(&mut app, &mut proc, 1.6, &Input::default());
+    assert!(refresh(&mut app, ui).1 > 0.2);
+    save(window, directory, "aurora1-3-breakup-rays", 800, 480);
+    // 4. Pulsating patches: wait (in sound) until a patch is lit.
+    params.set(apps::skyveil::P_ACTIVITY, 2.5);
+    params.set(apps::skyveil::P_PULSE, 100.0);
+    params.set(apps::skyveil::P_DRIFT, 30.0);
+    play(&mut app, &mut proc, 45.0, &Input::default());
+    let mut waited = 0.0;
+    loop {
+        let lit_patch = match app.slint_extra() { app::SlintExtra::Szyk(s) => (0..4).map(|q| s.values[152 + q * 3 + 2]).fold(0.0f32, f32::max), _ => 0.0 };
+        if lit_patch > 0.6 || waited > 120.0 { break; }
+        play(&mut app, &mut proc, 0.5, &Input::default());
+        waited += 0.5;
+    }
+    assert!(refresh(&mut app, ui).1 > 0.1);
+    save(window, directory, "aurora1-4-pulsating-patches", 800, 480);
+    // 5. The red glow: colour to the red end, a steady sky.
+    params.set(apps::skyveil::P_COLOUR, 100.0);
+    params.set(apps::skyveil::P_ACTIVITY, 3.0);
+    params.set(apps::skyveil::P_PULSE, 0.0);
+    play(&mut app, &mut proc, 15.0, &Input::default());
+    assert!(refresh(&mut app, ui).1 > 0.1);
+    save(window, directory, "aurora1-5-red-sar-glow", 800, 480);
+    // 6. The menu.
+    app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
+    refresh(&mut app, ui);
+    save(window, directory, "aurora1-6-menu", 800, 480);
+    println!("skyveil: 7 stills written to {directory}");
 }
 
 fn verify_cairn(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
