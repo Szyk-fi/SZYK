@@ -236,6 +236,11 @@ pub fn encode(p: &Project) -> String {
 
 /// The pattern in a code (the canonical one: nothing past a track's length), or why it is not one.
 pub fn decode(code: &str) -> Result<Project, SeedError> {
+    decode_with_origin(code).map(|(p, _)| p)
+}
+
+/// Like `decode`, and the number a short code was made from (`generate(seed)`), if it was one.
+pub fn decode_with_origin(code: &str) -> Result<(Project, Option<u32>), SeedError> {
     let bytes = from_base32(code)?;
     if bytes.len() < 4 {
         return Err(SeedError::Short);
@@ -249,18 +254,18 @@ pub fn decode(code: &str) -> Result<Project, SeedError> {
     }
     let mut r = BitReader { bytes: &body[1..], at: 0 };
     let kind = r.get(2)?;
-    let p = match kind {
+    let (p, origin) = match kind {
         1 => {
             let seed = r.get(32)?;
-            generate(seed)
+            (generate(seed), Some(seed))
         }
-        0 => read_full(&mut r)?,
+        0 => (read_full(&mut r)?, None),
         _ => return Err(SeedError::Shape),
     };
     if !r.finished() {
         return Err(SeedError::Shape);
     }
-    Ok(p.canonical())
+    Ok((p.canonical(), origin))
 }
 
 fn read_full(r: &mut BitReader) -> Result<Project, SeedError> {

@@ -84,7 +84,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -253,6 +253,7 @@ pub fn render(directory: &str) {
     verify_drums(&ui, &window, directory);
     verify_cairn(&ui, &window, directory);
     verify_runnel(&ui, &window, directory);
+    verify_weave(&ui, &window, directory);
     verify_loom(&ui, &window, directory);
     verify_slicer(&ui, &window, directory);
     verify_oc_panel(&ui, &window, directory);
@@ -3977,6 +3978,192 @@ fn render_home_tiles(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
 
 /// Cairn on the real panel: a still of every screen and state, and real pointer sequences through the shell
 /// (tabs, play, a tap and a drag on the grid, IDEA, BUILD A SONG, a fader drag, save, export).
+/// `PORTAMAX_VERIFY=weave`: Weave through the real Slint window. Real pointer sequences on the Rove panel (a tap, a hold, a
+/// slide, the tabs, a rule, a wire, the SHARE view) with a still of each (`weave1-<name>.png`), then the SNAP layout, keys
+/// only (`weave1-snap-<name>.png`, labelled as a simulator picture). Nothing here is the device, and nothing was heard.
+fn verify_weave(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::weave::ui::{Id, Layer, View, F, SNAP, ROVE};
+    use snap_input::{Key, Script};
+    use slint::{LogicalPosition, platform::{WindowEvent, PointerEventButton}};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Weave".into());
+    let tmp = std::env::temp_dir().join(format!("weave-shots-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::env::set_var("PORTAMAX_SAVES_DIR", &tmp);
+    let clock = Arc::new(clock::Clock::new());
+    let bus = Arc::new(AudioBus::new());
+    let mut app = apps::weave::WeaveApp::new(Arc::clone(&clock), Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()));
+    app.export_dir = tmp.join("exports");
+    let app = Rc::new(RefCell::new(app));
+    let mut proc = app.borrow_mut().audio_processor().unwrap();
+    let run = |blocks: usize, proc: &mut Box<dyn audio::AudioProcessor>| {
+        let mut buf = vec![0.0f32; 512 * 2];
+        for _ in 0..blocks {
+            buf.iter_mut().for_each(|x| *x = 0.0);
+            proc.process(&mut buf, 2, 48_000.);
+            app.borrow_mut().tick(&Input::default());
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen, label: &str| {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(if label.is_empty() { a.hint() } else { label.to_string() }.into());
+        ui.set_transport_action(if label.is_empty() { a.transport_action().unwrap_or("").to_string() } else { String::new() }.into());
+        let extra = a.slint_extra();
+        drop(a);
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let shot = |name: &str| save(window, directory, &format!("weave1-{name}"), 800, 480);
+    let seen = Rc::new(RefCell::new(Vec::<(f32, f32)>::new()));
+    let (a2, s2) = (Rc::clone(&app), Rc::clone(&seen));
+    ui.on_screen_touched(move |x, y| { s2.borrow_mut().push((x, y)); a2.borrow_mut().pointer(x, y); });
+    refresh(ui, "");
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let mv = |x: f32, y: f32| ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    let down = |x: f32, y: f32| ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let up = |x: f32, y: f32| ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    // Find where the panel's units land on the window, from two real touches.
+    seen.borrow_mut().clear();
+    mv(300., 250.); down(300., 250.);
+    let p0 = *seen.borrow().last().expect("a press on Weave reaches the app");
+    mv(500., 400.);
+    let p1 = *seen.borrow().last().unwrap();
+    up(500., 400.);
+    let scale = (500. - 300.) / (p1.0 - p0.0);
+    let (ox, oy) = (300. - p0.0 * scale, 250. - p0.1 * scale);
+    let px = |x: f32, y: f32| (ox + x * scale, oy + y * scale);
+    let centre = |id: Id| -> (f32, f32) {
+        let mut a = app.borrow_mut();
+        a.extra();
+        let w = a.widgets.iter().find(|w| w.id == id).unwrap_or_else(|| panic!("no widget {id:?}")).r;
+        (w.0 + w.2 * 0.5, w.1 + w.3 * 0.5)
+    };
+    let tap_id = |id: Id| { let (x, y) = centre(id); let (a, b) = px(x, y); mv(a, b); down(a, b); up(a, b); };
+    let settle = |proc: &mut Box<dyn audio::AudioProcessor>| { run(6, proc); refresh(ui, ""); };
+    app.borrow_mut().p = apps::weave::model::Project::default();
+    settle(&mut proc);
+    shot("tap-fresh");
+    assert!(!app.borrow().transport.running(), "Weave does not play by itself");
+    tap_id(Id::Play);
+    assert!(app.borrow().transport.running(), "one tap on PLAY starts it");
+    run(80, &mut proc); refresh(ui, "");
+    assert!(app.borrow().sh.meters[apps::weave::model::TRACKS].get() > 0.002, "the first groove is audible");
+    shot("tap-playing");
+    // a tap switches a step on, and the audio side holds the same step
+    let was = app.borrow().p.tracks[0].steps[4].on;
+    tap_id(Id::Step(4));
+    assert_eq!(app.borrow().p.tracks[0].steps[4].on, !was, "a tap on a square switches the step");
+    assert_eq!(app.borrow().sh.read_back().tracks[0].steps[4].on, !was, "the audio thread's store follows");
+    // a slide paints
+    {
+        let (x0, y0) = centre(Id::Step(8));
+        let (x1, _) = centre(Id::Step(11));
+        let (a, b) = px(x0, y0); mv(a, b); down(a, b);
+        for i in 1..=6 { let (a, b) = px(x0 + (x1 - x0) * i as f32 / 6.0, y0); mv(a, b); }
+        let (a, b) = px(x1, y0); up(a, b);
+    }
+    assert!((8..12).all(|i| app.borrow().p.tracks[0].steps[i].on), "a slide paints the squares it crosses");
+    settle(&mut proc);
+    shot("tap-painted");
+    // a hold opens SHAPE for that step
+    {
+        let (x, y) = centre(Id::Step(10));
+        let (a, b) = px(x, y); mv(a, b); down(a, b);
+        for _ in 0..40 { app.borrow_mut().tick(&Input::default()); }
+        up(a, b);
+    }
+    assert_eq!(app.borrow().layer, Layer::Shape, "a hold on a square opens SHAPE");
+    assert_eq!(app.borrow().cur, 10);
+    tap_id(Id::Inc(F::Ratchet)); tap_id(Id::Inc(F::Ratchet));
+    tap_id(Id::Dec(F::Chance)); tap_id(Id::Dec(F::Chance));
+    tap_id(Id::Inc(F::Cond));
+    assert_eq!(app.borrow().p.tracks[0].steps[10].ratchet, 3);
+    settle(&mut proc);
+    shot("shape-held");
+    // RULES: add a Euclid rule, make it four hits
+    tap_id(Id::LayerTab(Layer::Rules));
+    tap_id(Id::Row(F::RuleAdd));
+    tap_id(Id::Dec(F::RuleA));
+    assert_eq!(app.borrow().tr().rules.len(), 1);
+    assert_eq!(app.borrow().rule().unwrap().a, 4);
+    settle(&mut proc);
+    shot("rules-euclid");
+    // WIRE: the left hand moves the kick's level
+    tap_id(Id::LayerTab(Layer::Wire));
+    tap_id(Id::Row(F::WireAdd));
+    assert_eq!(app.borrow().p.wires.len(), 1);
+    {
+        let mut hands = Input::default();
+        hands.hands = [0.9, 0.0];
+        app.borrow_mut().tick(&hands);
+    }
+    settle(&mut proc);
+    shot("wire-hand");
+    // SHARE: a surprise code, typed in by touch into a second copy of the pattern
+    tap_id(Id::ShareTab);
+    tap_id(Id::Surprise);
+    assert!(app.borrow().origin.is_some() && app.borrow().code.len() <= 14, "a surprise code is short");
+    let code = app.borrow().code.clone();
+    let made = app.borrow().p.clone();
+    tap_id(Id::Mutate);
+    for c in code.chars() { tap_id(Id::Sym(apps::weave::seed::symbol_value(c).unwrap())); }
+    settle(&mut proc);
+    shot("share-typed");
+    tap_id(Id::LoadCode);
+    assert_eq!(app.borrow().p, made, "typing the code by touch brings the pattern back");
+    settle(&mut proc);
+    shot("share-loaded");
+    tap_id(Id::GridTab);
+    app.borrow_mut().set_layer(Layer::Tap);
+    settle(&mut proc);
+    shot("tap-surprise");
+    // The SNAP layout, keys only. A picture from the simulator, never the device.
+    let pic = |n: &str| {
+        refresh(ui, "SIMULATOR PICTURE, NOT THE DEVICE");
+        save(window, directory, &format!("weave1-snap-{n}"), 800, 480);
+    };
+    {
+        let mut a = app.borrow_mut();
+        a.p = apps::weave::model::Project::default();
+        a.sync();
+        a.view = View::Grid;
+        a.set_layer(Layer::Tap);
+        a.select_track(0);
+        a.status.clear();
+        a.layout = SNAP;
+    }
+    pic("tap");
+    let step = |f: &dyn Fn(&mut Script<apps::weave::WeaveApp>)| { let mut a = app.borrow_mut(); let mut s = Script::new(&mut *a); f(&mut s); };
+    step(&|s| { for p in [10u8, 4, 8, 12] { s.tap(Key::Pad(p)); } });
+    assert_eq!((0..16).filter(|i| app.borrow().p.tracks[0].steps[*i].on).collect::<Vec<_>>(), vec![0, 4, 8, 12], "four on the floor with four presses");
+    pic("four-on-the-floor");
+    app.borrow_mut().snap.shift = true;
+    pic("shift-length");
+    app.borrow_mut().snap.shift = false;
+    step(&|s| { s.chord(Key::Pad(11)); });
+    assert_eq!(app.borrow().tr().len, 12);
+    pic("length-12");
+    step(&|s| { s.tap(Key::F(0)); s.tap(Key::Pad(0)); s.tap(Key::F(2)); s.tap(Key::Plus); });
+    assert_eq!(app.borrow().p.tracks[0].steps[0].ratchet, 2);
+    pic("shape-ratchet");
+    step(&|s| { s.tap(Key::F(0)); s.tap(Key::Rec); });
+    pic("rules-euclid");
+    step(&|s| { s.tap(Key::F(0)); s.tap(Key::Rec); });
+    pic("wire");
+    step(&|s| { s.tap(Key::F(3)); });
+    pic("share");
+    step(&|s| { s.tap(Key::Pad(1)); s.tap(Key::Pad(2)); s.chord(Key::Pad(3)); });
+    pic("share-typing");
+    app.borrow_mut().typed.clear();
+    app.borrow_mut().view = View::Grid;
+    app.borrow_mut().layout = ROVE;
+    refresh(ui, "");
+}
+
 /// Runnel (the tracker) through the real Slint window: every screen by touch, the keys-only chords, the SHIFT legend
 /// and the 320x240 mock. Pictures are named tracker1-*.
 fn verify_runnel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
