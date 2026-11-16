@@ -1,0 +1,19 @@
+id = "skyveil"
+name = "Skyveil"
+category = "instrument"
+description = "An ambient drone that behaves like the northern lights: curtains of sound that drift across the spectrum, pulsating patches that fade in and out, rays that flare in a breakup. Press a pad to raise the sky; one Activity control, or a whole night on its own."
+audio_outputs = ["Skyveil"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Skyveil Level",
+    "Skyveil: V/Oct",
+    "Skyveil: Trig",
+    "Skyveil: Level",
+    "Skyveil: Activity",
+    "Skyveil: Colour",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Skyveil: Trig" = "gate"

@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -228,6 +228,13 @@ pub static PATINA: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Skyveil: the northern lights, aurora green on a night sky with a purple lower edge and a red crown.
+pub static SKYVEIL: FlavourDef = FlavourDef {
+    bg: 0x02060C, ink: 0xE4FFF0, dim: 0x6FA391, panel: 0x07111B, panel_hi: 0x0E2230, panel_ink: 0xE4FFF0, panel_dim: 0x6FA391,
+    edge: 0x15303A, accent: 0x4DFFA0, accent2: 0xB06CFF, signal: 0xFF4F6A, well: 0x01040A, trace: 0x4DFFA0, material: 0x0E2230, chrome: 0x050D16,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -260,5 +267,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "compare", name: "Compare", def: &COMPARE },
         Entry { id: "sweep", name: "Sweep", def: &SWEEP },
         Entry { id: "patina", name: "Patina", def: &PATINA },
+        Entry { id: "skyveil", name: "Skyveil", def: &SKYVEIL },
     ],
 };
