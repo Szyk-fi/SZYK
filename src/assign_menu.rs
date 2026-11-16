@@ -339,6 +339,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("dread", "reads the stick, hands and shoulders itself (expression sources of its own mod matrix)"),
     ("membrane", "reads the stick, pad pressure and shoulders itself (the stick pushes stiffness and damping, L1 freezes the surface)"),
     ("skyveil", "reads the stick, pads, depth sensors and shoulders itself (pads set the root, the stick pushes activity and colour, L1 + left / right is activity, a stick click is a breakup)"),
+    ("tidepool", "reads the stick, pads, shoulders and D-pad itself (pads wake creatures, the stick is the current, R1 calls a predator, a stick click calms the pool)"),
     ("murmur", "reads the stick, pad pressure and shoulders itself (the stick pushes stretch and cloud, L1 narrows the cloud)"),
     ("bent", "reads the stick, pads and shoulders itself (the stick pushes cutoff and resonance, L1 latches bends)"),
     ("graft", "reads the stick, pad pressure and shoulders itself (the stick pushes morph and vibrato, L1 holds the level)"),
