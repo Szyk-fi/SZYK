@@ -38,7 +38,6 @@ the host OS. The simulator does not prove an embedded input driver.
 | Ghosts | Four delayed generations of the input with geometric decay, drift, filtering and reverse reading. |
 | Swarm | Up to 16 oscillators; cohesion, spread and mutation change detuning; pads play and F3 generates notes. |
 | Mutant | Harmonic-parent blending, weighted partials and seeded patch mutation. R1 on Breed changes the actual synthesis coefficients. |
-| Constellation | Chord degrees, inversions, octave spread, glide and tension determine real oscillator pitches. |
 | Tape Machine | Four delay heads, variable head timing/speed, bounded feedback, wow/flutter and saturation. |
 | Dream | Audio-clock Calm/Tension/Chaos/Release sequencing; state, dwell, transition chance, complexity and tension affect notes. Pads select state. |
 | Portal | Explicit bus send with gain, polarity, filters and delay; optional direct monitor. |
@@ -60,7 +59,7 @@ activation. Save finishes a bounded snapshot before writing on a worker.
 
 ## Instruments and performance controls
 
-Orbit, Swarm, Mutant, Constellation and Dream now have eight Instrument choices:
+Orbit, Swarm, Mutant and Dream now have eight Instrument choices:
 pure sine, glass FM, reed, plucked string, drawbar organ, round bass, live input
 wavetable and imported audio sample. Each app retains its own sequencing/harmony
 behavior. Tone color, attack, tail length, scale, octave and rate/depth of timbre motion
@@ -87,7 +86,6 @@ between keys and scene recall.
 | Ghosts | Four memory layers; hold pads 1–4 to isolate generations; freeze memory. |
 | Swarm | Voice population driven by actual oscillator phases and envelopes. |
 | Mutant | Harmonic parents and offspring bars; click Breed to mutate real coefficients. |
-| Constellation | Actual pitches mapped to a note circle; click a pitch class to change the root. |
 | Tape Machine | Four head markers and recorded history; pads 1–4 isolate heads; freeze tape. |
 | Dream | Click Calm/Tension/Chaos/Release to select a real engine state. |
 | Portal | Eight independent cables: select a source, destination, bipolar amount, offset, slew and transform. Pads 1–8 select; 9–16 mute. |
@@ -163,10 +161,11 @@ and highlighted keyboard. Settings stay independent per app/voice/channel.
 Anemone's custom scale remains available. Reference:
 https://pulse.berklee.edu/scales/index.html
 
-Orbit, Swarm, Mutant, Constellation and Dream offer Up, Down, Bounce, Random,
+Orbit, Swarm, Mutant and Dream offer Up, Down, Bounce, Random,
 Random walk and Chords, combined with Straight, Offbeat, Euclidean 5/8, Sparse
-or Bursts timing. Defaults vary between instruments. Constellation's chord mode
-triggers its complete selected voicing; manual pads still play immediately.
+or Bursts timing. Defaults vary between instruments. Manual pads still play immediately.
+
+Constellation left this engine on 2026-11-17: it is now its own app with its own engine (`docs/CONSTELLATION.md`).
 
 Portal is now an eight-cable patch matrix. Installed audio sources are listed
 immediately. Open a modulation destination app once to register its parameters,

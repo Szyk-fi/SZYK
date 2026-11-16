@@ -242,7 +242,7 @@ fills the body, dials float as minimal dots at the edge. Dials: minimal dot, arc
 | singularity | Singularity | Amber dune light, flowing sand grains; dot dials |
 | swarm | Swarm | Black field of green fireflies with trails; dot dials |
 | orbit | Orbit | Indigo and gold orbital rings, planets as notes; minimal |
-| constellation | Constellation | Star chart with joined stars; thin arcs |
+| constellation | Constellation | Soft glowing stars with faint link lines on a night wash (glass family, scene 22, redone 2026-11-17); soft glow dials |
 | dream | Dream | Pastel watercolour haze, soft blobs; dot dials |
 | vistas | Vistas | Layered mountain horizon with parallax bands; arc glow |
 | bebot | Wisp | Bioluminescent teal glow, wisp trails; dot dials |

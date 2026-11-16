@@ -53,6 +53,9 @@ Measured with the offline harness: open, press the app's own PLAY (if it has a t
 | Stops on leave by design: played by hand, nothing in it runs by itself. Held notes, tails and drones fade out in 20 ms; the patch exceptions above still apply | Atlas, Dexed, Hydra, June-60, Rings, SoundFont, Wisp, Vocoder, Theremin, Pads, Braids, Elements, Clouds, Beads, Plaits voice, Neural Amp (effect with an input set keeps going), Pedalboard, Turing Machine and the CV modules without a transport (their routes keep them awake) and every other app not listed above |
 | System apps | Mixer, Settings, Controller, Files, Projects, Samples, Now Playing, Radio: not stopped by a leave |
 
+
+**Constellation redo (2026-11-17).** The new Constellation (its own engine, `docs/CONSTELLATION.md`) keeps this rule for PLAY and for a pad: either one makes it self-running, so it plays on after you leave, and STOP, PANIC and the MIXER hold end it. A sky raised only by a note that arrives from another app (or by a held key) is *not* self-running: it plays while the app is open and goes quiet on leave, and notes that keep arriving unmute it. Tests: `stop_audit::constellation_*` (three), and the app's own `nothing_sounds_until_it_is_started_and_it_sounds_at_once_after`.
+
 ## Menu STOP rows (added 2026-11-07)
 
 The design above says why there is no STOP row in every app's menu. Where the menu is a list with room at the end, one is now added without
