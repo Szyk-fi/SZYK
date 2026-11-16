@@ -274,3 +274,31 @@ fn the_rove_is_unchanged_by_the_snap_layout() {
     a.extra();
     assert!(!a.widgets.is_empty());
 }
+
+fn overlap(a: &crate::app::DawCell, b: &crate::app::DawCell) -> bool {
+    a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5
+}
+
+#[test]
+fn nothing_with_words_sits_on_something_else_with_words() {
+    let mut a = snap_app();
+    for rove in [false, true] {
+        for view in [View::Grid, View::Share] {
+            for layer in LAYERS {
+                a.layout = if rove { ROVE } else { SNAP };
+                a.set_layer(layer);
+                a.view = view;
+                a.add_rule();
+                a.add_wire();
+                a.say("");
+                let f = if rove { a.frame() } else { a.snap_frame() };
+                let words: Vec<_> = f.cells.iter().filter(|c| !c.text.is_empty()).collect();
+                for i in 0..words.len() {
+                    for j in i + 1..words.len() {
+                        assert!(!overlap(words[i], words[j]), "{} {:?} {:?}: {:?} sits on {:?}", if rove { "ROVE" } else { "SNAP" }, view, layer, words[i].text, words[j].text);
+                    }
+                }
+            }
+        }
+    }
+}

@@ -13,7 +13,7 @@ use std::sync::atomic::Ordering::Relaxed;
 /// Where the pad grid sits, and how big a square is.
 const GX: f32 = 4.0;
 const GY: f32 = 46.0;
-const GC: f32 = 38.0;
+const GC: f32 = 34.0;
 /// Track names that fit a 51 px chip at 14 px.
 const SHORT: [&str; TRACKS] = ["KICK", "SNR", "HAT", "BASS", "CHRD", "LEAD"];
 
@@ -106,7 +106,7 @@ impl WeaveApp {
         let n = fields.len();
         let first = if n <= 7 { 0 } else { self.focus.saturating_sub(3).min(n - 7) };
         for (k, fl) in fields.iter().enumerate().skip(first).take(7) {
-            let r = (166.0, 46.0 + (k - first) as f32 * 22.0, 152.0, 21.0);
+            let r = (166.0, 46.0 + (k - first) as f32 * 20.0, 152.0, 19.0);
             let text = if fl.is_action() { self.label(*fl).to_string() } else { format!("{:<8}{}", fit(self.label(*fl), 7), self.value(*fl)) };
             f.chip(r, &fit(&text, 18), k == self.focus, None);
         }
@@ -166,7 +166,7 @@ impl WeaveApp {
             self.info_line()
         };
         let (a, b) = wrap2(&text);
-        f.text((0.0, 194.0, 320.0, 14.0), &a, 14.0, ink(0.85), 0);
+        f.text((0.0, 192.0, 320.0, 14.0), &a, 14.0, ink(0.85), 0);
         if !b.is_empty() {
             f.text((0.0, 206.0, 320.0, 14.0), &b, 14.0, ink(0.85), 0);
         }

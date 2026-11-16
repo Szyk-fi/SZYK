@@ -175,6 +175,9 @@ Key presses, counted by the tests (`snap_tests.rs`; a SHIFT chord with one key i
 | load a surprise code someone gave you | 1 (open SHARE) + the 13 characters (a character from G on is a chord, 2 presses) + 1 (REC) |
 | share the code you have | 1 (open SHARE; read it off the screen) |
 
+On the SNAP the pads reach steps 1 to 16 of a track only: there is no key for the second page of a track longer than
+16 steps (the Rove has the `17+` button). MIDI keyboard notes do not play Weave; the mod wheel reaches the wires.
+
 A pattern with a lot of character makes a code longer than the SNAP's screen shows (five lines of 36). The Rove shows more;
 a very long code is better exchanged as a slot file or a WAV.
 
