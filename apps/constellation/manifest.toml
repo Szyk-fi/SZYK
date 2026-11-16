@@ -1,24 +1,23 @@
 id = "constellation"
 name = "Constellation"
-module = "collection"
 category = "instrument"
-description = "Explore scales, chord voicings and harmonic motion."
+description = "A living chord cloud: stars pulse at their own rates and drift through a progression, always in your key and scale."
 audio_outputs = ["Constellation"]
 notes_in = true
 note_outputs = ["Constellation"]
+
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
     "Mixer: Constellation Level",
-    "Constellation: Root note",
-    "Constellation: Octave spread",
-    "Constellation: Inversion",
-    "Constellation: Glide",
-    "Constellation: Tension",
-    "Constellation: Voices",
-    "Constellation: Tone color",
     "Constellation: V/Oct",
     "Constellation: Trig",
     "Constellation: Level",
+    "Constellation: Tension",
+    "Constellation: Root note",
+    "Constellation: Tone color",
+    "Constellation: Voices",
+    "Constellation: Pulse rate",
+    "Constellation: Motion",
 ]
 # Modulation outputs this app publishes (checked by registry.rs's tests).
 mod_outputs = [
