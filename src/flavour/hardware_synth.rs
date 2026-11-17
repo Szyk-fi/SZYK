@@ -5,7 +5,7 @@
 //!
 //! One body per app. `HardwareSynthBody` (flavour_family_hardware_synth.slint) picks the app's own body by
 //! `bevel`, which in this family is the *variant code* and not a corner width (no body draws a bevel): 2 Plaits,
-//! 3 Braids, 4 Elements, 5 June-60, 6 Rev2, 7 Dexed, 8 Hydra, 9 Analog Drums, 10 Keyboard, 11 Vocoder, 12 Starlab. A test
+//! 3 Braids, 4 Elements, 5 June-60, 6 Rev2, 7 (was Dexed, now a glass app), 8 Hydra, 9 Analog Drums, 10 Keyboard, 11 Vocoder, 12 Starlab. A test
 //! keeps the codes unique.
 use super::*;
 
@@ -42,7 +42,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["plaits", "braids", "elements", "june60", "prophet", "dexed", "hydra", "analog_drums", "keyboard", "vocoder", "starlab", "amp_neural"];
+pub const APPS: &[&str] = &["plaits", "braids", "elements", "june60", "prophet", "hydra", "analog_drums", "keyboard", "vocoder", "starlab", "amp_neural"];
 
 pub static PLAITS: FlavourDef = FlavourDef { ..BASE };
 
@@ -162,36 +162,6 @@ pub static REV2: FlavourDef = FlavourDef {
     bevel: 6,
     display_font: "Rajdhani",
     label_font: "Rajdhani",
-    mono_font: "Share Tech Mono",
-    ..BASE
-};
-
-/// Dexed: beige-grey plastic, membrane keys, a cool-blue LCD with the six operators. Variant 7.
-pub static DEXED: FlavourDef = FlavourDef {
-    bg: 0x1B2024,
-    ink: 0xE9EEF1,
-    dim: 0xA7B3BB,
-    panel: 0xCBC6B8,
-    panel_hi: 0xDCD8CC,
-    panel_ink: 0x1E2429,
-    panel_dim: 0x4C5358,
-    edge: 0x8C887C,
-    accent: 0x6CC8FF,
-    accent2: 0xE0554A,
-    signal: 0x62D98A,
-    well: 0x0A2442,
-    trace: 0xB4E2FF,
-    material: 0x3A3F44,
-    chrome: 0x12161A,
-    backdrop: 0,
-    dial: 7,
-    meter: 0,
-    scope: 2,
-    button: 1,
-    radius: 4,
-    bevel: 7,
-    display_font: "Share Tech Mono",
-    label_font: "Barlow",
     mono_font: "Share Tech Mono",
     ..BASE
 };
@@ -386,7 +356,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "elements", name: "Elements", def: &ELEMENTS },
         Entry { id: "june60", name: "June-60", def: &JUNE_60 },
         Entry { id: "prophet", name: "Rev2", def: &REV2 },
-        Entry { id: "dexed", name: "Dexed", def: &DEXED },
         Entry { id: "hydra", name: "Hydra", def: &HYDRA },
         Entry { id: "analog_drums", name: "Analog Drums", def: &ANALOG_DRUMS },
         Entry { id: "keyboard", name: "Keyboard", def: &KEYBOARD },

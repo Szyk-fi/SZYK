@@ -37,6 +37,9 @@ struct Voice {
   bool sustained = false;
   bool live = false;
   uint32_t seq = 0;
+  // What the note was started with, so an edit can re-aim a sounding note (Dx7Note::update).
+  int pitch = 60;
+  int velocity = 100;
 };
 
 struct Handle {
@@ -225,6 +228,26 @@ void dexed_load_unpacked_voice(void* handle, const uint8_t* d155) {
   h->lfo.reset(h->patch + 137);
 }
 
+// An edit of the voice that is playing: the new parameters replace the old ones and every sounding note is re-aimed
+// at them (the way the DX7 and Dexed let an edit be heard on a held note) -- nothing is cut off.
+void dexed_edit_voice(void* handle, const uint8_t* d155) {
+  Handle* h = static_cast<Handle*>(handle);
+  std::memcpy(h->patch, d155, 155);
+  h->patch[155] = 63;
+  h->lfo.reset(h->patch + 137);
+  for (int i = 0; i < kVoices; ++i) {
+    Voice& v = h->voices[i];
+    if (v.live) v.note->update(h->patch, v.pitch, v.velocity, 1);
+  }
+}
+
+// Operator switches: bit k of `mask` is the DX7's operator k + 1 (1 = on). The engine counts operators from 6 down.
+void dexed_set_op_mask(void* handle, int mask) {
+  Handle* h = static_cast<Handle*>(handle);
+  for (int k = 0; k < 6; ++k) h->ctrl.opSwitch[5 - k] = (mask >> k) & 1 ? '1' : '0';
+  h->ctrl.opSwitch[6] = 0;
+}
+
 void dexed_note_on(void* handle, int midi, int velocity) {
   Handle* h = static_cast<Handle*>(handle);
   int pitch = midi + h->patch[144] - 24;
@@ -240,7 +263,9 @@ void dexed_note_on(void* handle, int midi, int velocity) {
   v.sustained = h->sustain;
   v.live = true;
   v.seq = h->next_seq++;
-  v.note->init(h->patch, pitch, velocity > 127 ? 127 : velocity, 1, &h->ctrl);
+  v.pitch = pitch;
+  v.velocity = velocity > 127 ? 127 : velocity;
+  v.note->init(h->patch, pitch, v.velocity, 1, &h->ctrl);
   if (h->patch[136] && !stolen) v.note->oscSync();
 }
 

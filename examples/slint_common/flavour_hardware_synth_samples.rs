@@ -31,21 +31,6 @@ fn circle(s: &mut String, cx: f32, cy: f32, r: f32) {
     let _ = write!(s, "M {:.1} {cy:.1} A {r:.1} {r:.1} 0 1 0 {:.1} {cy:.1} A {r:.1} {r:.1} 0 1 0 {:.1} {cy:.1} Z ", cx - r, cx + r, cx - r);
 }
 
-/// Dexed: the six operators' levels as columns on the left, the output on the right (graph 50).
-fn dexed_picture(h: f32) -> (String, String, String) {
-    let (mut fill, mut dim) = (String::new(), String::new());
-    let levels = [0.92f32, 0.55, 0.85, 0.7, 0.8, 0.42];
-    let colw = 270.0 / 6.0;
-    for (i, l) in levels.iter().enumerate() {
-        let bh = (l * (h - 40.0)).max(2.0);
-        rect(&mut fill, 10.0 + i as f32 * colw + 4.0, h - 14.0 - bh, colw - 8.0, bh);
-        let _ = write!(dim, "M {:.1} {:.1} L {:.1} {:.1} ", 10.0 + i as f32 * colw + 4.0, h - 14.0, 10.0 + (i as f32 + 1.0) * colw - 4.0, h - 14.0);
-    }
-    let stroke = wave_path(h, 300.0, 750.0, 200, |t| (t * 18.0).sin() * 0.55 + (t * 54.0).sin() * 0.25 + (t * 90.0).sin() * 0.1);
-    let _ = write!(dim, "M 300 {:.1} L 750 {:.1} ", h / 2.0, h / 2.0);
-    (stroke, fill, dim)
-}
-
 /// Rev2: the output across the top, two octaves of keys below (graph 55). `held` are key numbers 0..24.
 fn keys_picture(h: f32, held: &[usize]) -> (String, String, String, String) {
     let (mut fill, mut dim, mut accent) = (String::new(), String::new(), String::new());
@@ -202,27 +187,6 @@ fn samples() -> Vec<Sample> {
         st.tall = true;
         st.hint = "PADS PLAY \u{B7} \u{2191}\u{2193} ROW \u{B7} \u{25C4}\u{25BA} VALUE \u{B7} L1 A/B \u{B7} R1 MENU".into();
         out.push(Sample { id: "prophet", st });
-    }
-    // Dexed: operator levels and the output.
-    {
-        let mut st = base_state();
-        let (stroke, fill, dim) = dexed_picture(180.0);
-        st.kicker = "FM SYNTHESIZER".into();
-        st.title = "ROVE EP 1".into();
-        st.trace_path = stroke.into();
-        st.fill_path = fill.into();
-        st.dim_path = dim.into();
-        st.fill_alpha = 0.85;
-        st.tag_left = "ALGORITHM 5".into();
-        st.tag_right = "FACTORY ROVE VOICES \u{B7} 1/32 \u{B7} 3 VOICES".into();
-        st.dial_labels = strs(&["VOICE", "LEVEL", "BEND", "MOD"]);
-        st.dial_values = strs(&["ROVE E\u{2026}", "80%", "+0.0", "0%"]);
-        st.dial_subs = strs(&["", "", "st", ""]);
-        st.dial_norms = floats(&[0.3, 0.8, 0.5, 0.0]);
-        st.footer = "Factory ROVE Voices \u{B7} ROVE EP 1".into();
-        st.picture_height = 180;
-        st.tall = true;
-        out.push(Sample { id: "dexed", st });
     }
     // Hydra: a lead polysynth.
     {

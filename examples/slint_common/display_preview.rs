@@ -86,7 +86,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -259,6 +259,7 @@ pub fn render(directory: &str) {
     verify_weave(&ui, &window, directory);
     verify_tidepool(&ui, &window, directory);
     verify_orrery(&ui, &window, directory);
+    verify_dexed(&ui, &window, directory);
     verify_loom(&ui, &window, directory);
     verify_slicer(&ui, &window, directory);
     verify_oc_panel(&ui, &window, directory);
@@ -4230,6 +4231,74 @@ fn verify_orrery(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     refresh(ui, &app);
     shot("snap-shift");
     println!("Orrery: pictures written to {directory}");
+}
+
+fn verify_dexed(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::dexed::{ui::{Act, Page}, DexedApp};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Dexed".into());
+    let tmp = std::env::temp_dir().join(format!("dexed-shots-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::env::set_var("PORTAMAX_SAVES_DIR", &tmp);
+    let shot = |name: &str| save(window, directory, &format!("dexed1-{name}"), 800, 480);
+    let app = Rc::new(RefCell::new(DexedApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))));
+    let mut proc = app.borrow_mut().audio_processor().unwrap();
+    let run = |proc: &mut Box<dyn audio::AudioProcessor>, frames: usize, input: &Input| -> f32 {
+        let mut peak = 0.0f32;
+        for _ in 0..frames {
+            let mut buf = vec![0.0f32; 800 * 2];
+            proc.process(&mut buf, 2, 48_000.);
+            peak = buf.iter().fold(peak, |m, x| m.max(x.abs()));
+            app.borrow_mut().tick(input);
+        }
+        peak
+    };
+    let refresh = |ui: &LiveHomeScreen| {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(a.hint().into());
+        let extra = a.slint_extra();
+        drop(a);
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let idle = Input::default();
+    // 1. opens silent, on the sound page
+    assert_eq!(run(&mut proc, 90, &idle), 0.0, "Dexed is silent when it opens");
+    refresh(ui);
+    shot("sound");
+    // 2. one tap to hear a voice
+    assert!(app.borrow_mut().preview_tap(Act::Hear, true), "a HEAR button is on the first page");
+    let peak = run(&mut proc, 120, &idle);
+    assert!(peak > 0.01, "HEAR is heard ({peak})");
+    refresh(ui);
+    shot("hear");
+    // 3. the algorithm diagram
+    app.borrow_mut().preview_page(Page::Algo);
+    run(&mut proc, 4, &idle);
+    refresh(ui);
+    shot("algorithm");
+    // 4. an operator page
+    app.borrow_mut().preview_page(Page::Level);
+    run(&mut proc, 4, &idle);
+    refresh(ui);
+    shot("operator");
+    // 5. the envelope, a handle held mid-drag
+    app.borrow_mut().preview_page(Page::Env);
+    assert!(app.borrow_mut().preview_env_press(0.4, 0.35));
+    run(&mut proc, 4, &idle);
+    refresh(ui);
+    shot("envelope");
+    app.borrow_mut().pointer(-1.0, -1.0);
+    // 6. the bank browser
+    app.borrow_mut().preview_page(Page::Bank);
+    run(&mut proc, 4, &idle);
+    refresh(ui);
+    shot("bank");
+    println!("Dexed: pictures written to {directory}");
 }
 
 fn verify_weave(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
