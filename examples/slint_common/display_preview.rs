@@ -4129,10 +4129,11 @@ fn verify_tidepool(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
 }
 
 /// `PORTAMAX_VERIFY=orrery`: Orrery through the real Slint window and the real audio processor: silent when it opens, a pad
-/// starts a ring, a polyrhythm, evolve on, a kept moment, the preset row, then the SNAP layout (keys only). Pictures are
-/// `orrery1-<name>.png`. Nothing here is the device, and nothing was heard: the asserts are on the samples.
+/// starts a ring, steps edited by touch (hit, accent, ghost), an Analog Drums kit ring, scenes with one waiting for the bar,
+/// HOLD, a gentle EVOLVE, the instrument picker and the OUT page, then the SNAP layout (keys only). Pictures are
+/// `orrery2-<name>.png`. Nothing here is the device, and nothing was heard: the asserts are on the samples.
 fn verify_orrery(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
-    use apps::orrery::{files, snap, OrreryApp, Row};
+    use apps::orrery::{files, snap, ui as oui, OrreryApp, Row};
     use snap_input::{Key, Keys, SnapApp};
     window.set_size(PhysicalSize::new(800, 480));
     ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
@@ -4142,7 +4143,7 @@ fn verify_orrery(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     std::fs::create_dir_all(&tmp).unwrap();
     std::env::set_var("PORTAMAX_SAVES_DIR", &tmp);
     let dir = files::dir_for(&util::instance::save_key("orrery"));
-    let shot = |name: &str| save(window, directory, &format!("orrery1-{name}"), 800, 480);
+    let shot = |name: &str| save(window, directory, &format!("orrery2-{name}"), 800, 480);
     let make = || {
         let _ = std::fs::remove_dir_all(&dir);
         let mut a = OrreryApp::new(Arc::new(clock::Clock::new()), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
@@ -4171,48 +4172,88 @@ fn verify_orrery(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     };
     let idle = Input::default();
     let pad = |p: usize| { let mut i = Input::default(); i.grid[p] = true; i };
+    let cell = |s: usize| ((oui::GRID_X + (s as i32 % 8) * oui::CELL_W + 20) as f32, (oui::GRID_Y + (s as i32 / 8) * oui::CELL_H + 20) as f32);
 
     // 1. fresh: silent, nothing on the rings
     let (app, mut proc) = make();
     assert_eq!(run(&app, &mut proc, 90, &idle), 0.0, "Orrery is silent when it opens");
     refresh(ui, &app);
     shot("fresh");
-    // 2. a pad starts the first ring (a kick) and it sounds
+    // 2. a pad starts the first ring (a kick) and it sounds; then touch edits: a hit, an accent (two quick taps), a ghost note (three)
     run(&app, &mut proc, 2, &pad(4));
     let peak = run(&app, &mut proc, 150, &idle);
     assert!(peak > 0.01, "the first ring is heard ({peak})");
-    refresh(ui, &app);
-    shot("first-ring");
-    // 3. a polyrhythm: the factory 'Three Against Four' (a ring of three crossing the bar)
-    let at = (0..apps::orrery::presets().len()).find(|i| apps::orrery::presets()[*i].name == "Three Against Four").unwrap();
-    app.borrow_mut().load_preset(at);
-    run(&app, &mut proc, 200, &idle);
-    refresh(ui, &app);
-    shot("three-rings");
-    // 4. evolve on: it rewires itself, and the picture shows the ring that just changed
-    app.borrow_mut().adjust(Row::Evolve, 8, false);
-    app.borrow_mut().adjust(Row::Evolve, 4, false);
-    let mut changed = false;
-    for _ in 0..900 {
-        run(&app, &mut proc, 1, &idle);
-        if app.borrow().view.mut_n > 0 { changed = true; run(&app, &mut proc, 8, &idle); break; }
+    {
+        let mut a = app.borrow_mut();
+        let k = a.ring;
+        a.sh.set_ring(k, &apps::orrery::model::Ring { on: true, sound: 0, mask: 0b0001_0001_0001_0001, accent: 1, ..apps::orrery::model::Ring::OFF });
     }
-    assert!(changed, "evolve rewired a ring");
+    let tap = |app: &Rc<RefCell<OrreryApp>>, s: usize, n: usize| { for _ in 0..n { let (x, y) = cell(s); app.borrow_mut().pointer(x, y); } };
+    tap(&app, 2, 1);
+    tap(&app, 6, 2);
+    tap(&app, 10, 3);
+    tap(&app, 14, 1);
+    {
+        let a = app.borrow();
+        let r = a.sh.ring(a.ring);
+        assert_eq!((r.step_state(2), r.step_state(6), r.step_state(10)), (1, 2, 3), "tap, double tap, triple tap: hit, accent, ghost");
+    }
+    run(&app, &mut proc, 90, &idle);
     refresh(ui, &app);
-    shot("evolve-on");
-    // 5. L1 + SELECT keeps a moment
+    shot("first-ring-edit");
+    // 3. an Analog Drums kit ring: House (BOOM 8 kit, a chord stab), and the picture names what each ring plays
+    let find = |n: &str| (0..apps::orrery::presets().len()).find(|i| apps::orrery::presets()[*i].name == n).unwrap();
+    app.borrow_mut().load_preset(find("House"));
+    app.borrow_mut().focus = 5;
+    let peak = run(&app, &mut proc, 240, &idle);
+    assert!(peak > 0.05, "the drum-kit rings are heard ({peak})");
+    refresh(ui, &app);
+    shot("analog-kit-ring");
+    // 4. the instrument picker: the SOUND row on a kit voice, one step along
+    app.borrow_mut().select_ring(1);
+    app.borrow_mut().adjust(Row::Sound, 1, false);
+    run(&app, &mut proc, 60, &idle);
+    refresh(ui, &app);
+    shot("instrument-picker");
+    // 5. scenes: A kept, B kept with another rhythm, A recalled while it plays and waiting for the bar
+    app.borrow_mut().load_preset(find("Boom Bap"));
+    run(&app, &mut proc, 150, &idle);
     run(&app, &mut proc, 2, &Input { shoulders: [true, false], nav_select: true, ..Default::default() });
     assert!(app.borrow().moments[0].is_some());
-    run(&app, &mut proc, 2, &idle);
+    app.borrow_mut().load_preset(find("Electro"));
+    app.borrow_mut().scene_pick = 1;
+    app.borrow_mut().capture();
+    run(&app, &mut proc, 150, &idle);
+    app.borrow_mut().recall_scene(0);
+    assert_eq!(app.borrow().sh.scene_q.load(std::sync::atomic::Ordering::Relaxed), 1);
+    run(&app, &mut proc, 6, &idle);
+    app.borrow_mut().focus = 3;
     refresh(ui, &app);
-    shot("capture");
-    // 6. the preset row, a rhythm further along
-    app.borrow_mut().focus = 0;
-    app.borrow_mut().adjust(Row::Preset, 3, false);
-    run(&app, &mut proc, 240, &idle);
+    shot("scenes");
+    run(&app, &mut proc, 400, &idle);
+    assert_eq!(app.borrow().sh.scene_q.load(std::sync::atomic::Ordering::Relaxed), 0, "the scene came in on a bar");
+    // 6. HOLD
+    run(&app, &mut proc, 1, &Input { stick_click: true, ..Default::default() });
+    run(&app, &mut proc, 30, &idle);
+    assert!(app.borrow().view.hold);
     refresh(ui, &app);
-    shot("presets");
-    // 7. the SNAP layout, keys only (a picture from the simulator, never the device)
+    shot("hold");
+    run(&app, &mut proc, 1, &Input { stick_click: true, ..Default::default() });
+    // 7. a gentle evolve: the badge and the ripple over the ring that changed
+    app.borrow_mut().load_preset(find("Drifting Garden"));
+    let mut changed = false;
+    for _ in 0..4000 {
+        run(&app, &mut proc, 1, &idle);
+        if app.borrow().view.mut_n > 0 { changed = true; run(&app, &mut proc, 6, &idle); break; }
+    }
+    assert!(changed, "the gentle evolve changed one ring on a bar");
+    refresh(ui, &app);
+    shot("evolve-gentle");
+    // 8. the OUT page: MIDI and note outputs
+    app.borrow_mut().focus = 24;
+    refresh(ui, &app);
+    shot("out-page");
+    // 9. the SNAP layout, keys only (a picture from the simulator, never the device)
     let (app, mut proc) = make();
     app.borrow_mut().layout = snap::SNAP;
     let key = |app: &Rc<RefCell<OrreryApp>>, proc: &mut Box<dyn audio::AudioProcessor>, k: Key| {
@@ -4222,7 +4263,8 @@ fn verify_orrery(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     key(&app, &mut proc, Key::Pad(0));
     key(&app, &mut proc, Key::F(1));
     key(&app, &mut proc, Key::F(1));
-    key(&app, &mut proc, Key::F(2));
+    app.borrow_mut().snap_tick(&Keys::default().with(Key::Shift).with(Key::F(2)));
+    run(&app, &mut proc, 3, &idle);
     run(&app, &mut proc, 240, &idle);
     refresh(ui, &app);
     shot("snap");

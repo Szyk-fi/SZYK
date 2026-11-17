@@ -11,10 +11,14 @@
 
 pub mod engine;
 pub mod files;
+pub mod gains;
+pub mod midi;
 pub mod model;
 pub mod snap; // snap
 pub mod ui;
 
+#[cfg(test)]
+mod beat_tests;
 #[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
@@ -45,23 +49,61 @@ pub const NAME: &str = "Orrery";
 pub const ID: &str = "orrery";
 pub const MAXB: usize = 256;
 pub const SAVE_EVERY: u32 = 120;
+/// Taps on one step closer together than this (seconds) cycle it: hit, accent, ghost note, off.
+pub const TAP_WINDOW: f32 = 0.45;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Row {
     Preset,
     Tempo,
     Evolve,
-    Swing,
+    Scene,
     Ring,
     Sound,
-    Ratio,
     Hits,
+    Swing,
+    Humanize,
+    Micro,
     Chance,
+    Ratio,
+    Mix,
     Key,
+    Rotate,
+    ClearRing,
+    Undo,
+    Lock,
+    Hold,
+    Seed,
     Volume,
+    MidiCh,
+    MidiNote,
+    NoteOut,
+    MidiPort,
     Sync,
+    /// Turns to the next page of rows (the last row of every page).
+    Page,
 }
-pub const ROWS: [Row; 12] = [Row::Preset, Row::Tempo, Row::Evolve, Row::Swing, Row::Ring, Row::Sound, Row::Ratio, Row::Hits, Row::Chance, Row::Key, Row::Volume, Row::Sync];
+use Row as R;
+/// Every row, page after page. A page is at most eight rows and ends with PAGE.
+pub const ROWS: [Row; 30] = [
+    R::Preset, R::Tempo, R::Evolve, R::Scene, R::Ring, R::Sound, R::Hits, R::Page, // PLAY
+    R::Swing, R::Humanize, R::Micro, R::Chance, R::Ratio, R::Mix, R::Key, R::Page, // FEEL
+    R::Rotate, R::ClearRing, R::Undo, R::Lock, R::Hold, R::Seed, R::Volume, R::Page, // EDIT
+    R::MidiCh, R::MidiNote, R::NoteOut, R::MidiPort, R::Sync, R::Page, // OUT
+];
+pub const PAGE_START: [usize; 5] = [0, 8, 16, 24, 30];
+pub const PAGE_NAMES: [&str; 4] = ["PLAY", "FEEL", "EDIT", "OUT"];
+pub const PAGES: usize = 4;
+
+pub fn page_of(focus: usize) -> usize {
+    (0..PAGES).rev().find(|p| focus >= PAGE_START[*p]).unwrap_or(0)
+}
+
+/// The kit (0 to 5) the Analog Drums app was left on, for the drum rings to start from (kit 1 when there is none).
+fn drums_kit() -> u8 {
+    use crate::apps::analog_drums::persist;
+    persist::load_from(&persist::dir(), 1).map(|s| s.kit.min(5)).unwrap_or(0)
+}
 
 /// The factory rhythms (`assets/presets/orrery.json`, written by `tools/gen_orrery.py`), read once.
 pub fn presets() -> &'static [GPreset] {
@@ -76,7 +118,7 @@ pub fn preset_music(i: usize) -> Option<Orrery> {
 
 /// Same rings, evolve, swing, key, seed and tempo (the volume and the sync choice are the player's).
 pub fn same_music(a: &Orrery, b: &Orrery) -> bool {
-    a.rings == b.rings && a.evolve == b.evolve && a.drift == b.drift && a.swing == b.swing && a.seed == b.seed && a.key == b.key && a.bpm == b.bpm
+    a.rings == b.rings && a.evolve == b.evolve && a.drift == b.drift && a.swing == b.swing && a.humanize == b.humanize && a.seed == b.seed && a.key == b.key && a.bpm == b.bpm
 }
 
 pub struct Wiring {
@@ -89,6 +131,16 @@ pub struct Wiring {
     pub gates: [Option<usize>; RINGS],
     pub evolve_in: Arc<crate::util::AtomicF32>,
     pub swing_in: Arc<crate::util::AtomicF32>,
+    /// The six rings' note outputs on the note bus.
+    pub outs: Vec<crate::note_bus::NoteOut>,
+}
+
+/// The ring edit the UNDO row takes back.
+#[derive(Clone, Copy)]
+struct Undo {
+    ring: usize,
+    pat: u32,
+    ghost: u32,
 }
 
 pub struct OrreryApp {
@@ -104,7 +156,10 @@ pub struct OrreryApp {
     last_mut: u32,
     pub ripple: (usize, f32),
     pub capture_glow: f32,
+    /// The kept scenes A to D (the same four slots the older versions called moments).
     pub moments: [Option<Orrery>; MOMENTS],
+    /// The scene the SCENE row points at.
+    pub scene_pick: usize,
     next_slot: usize,
     pub preset: Option<usize>,
     /// What the orrery held when the app last saved (a recallable entry at the end of the PRESET row).
@@ -120,6 +175,14 @@ pub struct OrreryApp {
     status_age: u32,
     pub time: f32,
     last_select: u32,
+    undo: Option<Undo>,
+    /// The newest change was an evolve step (UNDO takes that back instead).
+    undo_evo: bool,
+    tap: (usize, f32),
+    /// The Analog Drums kit new drum rings start on (0 to 5).
+    pub kit: u8,
+    routes: Vec<crate::note_bus::NoteRoute>,
+    pub midi: midi::MidiLink,
     pub layout: crate::snap_input::Layout, // snap
     pub snap: snap::SnapState, // snap
     pub frames: u32,
@@ -127,6 +190,10 @@ pub struct OrreryApp {
 
 impl OrreryApp {
     pub fn new(clock: Arc<Clock>, modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: Arc<MixerBus>) -> OrreryApp {
+        OrreryApp::with_notes(clock, modbus, audio_bus, mixer_bus, None)
+    }
+
+    pub fn with_notes(clock: Arc<Clock>, modbus: Arc<ModBus>, audio_bus: Arc<AudioBus>, mixer_bus: Arc<MixerBus>, notes: Option<Arc<crate::note_bus::NoteBus>>) -> OrreryApp {
         let sh = Arc::new(Shared::new());
         let transport = Arc::new(Transport::new(clock));
         let (mix_level, ext_mix_level) = mixer_bus.register(NAME, &modbus);
@@ -138,9 +205,20 @@ impl OrreryApp {
         for (k, g) in gates.iter_mut().enumerate() {
             *g = modbus.declare_source("", &format!("Orrery: Ring {} Gate", k + 1));
         }
-        let wiring = Wiring { sh: Arc::clone(&sh), transport: Arc::clone(&transport), mix_level, ext_mix_level, bus_mix, modbus, gates, evolve_in, swing_in };
+        let mut routes = Vec::new();
+        let mut outs = Vec::new();
+        for k in 0..RINGS {
+            let (route, out) = crate::note_bus::NoteRoute::new(notes.clone(), &format!("Orrery Ring {}", k + 1), ID, false);
+            routes.push(route);
+            outs.push(out);
+        }
+        let wiring = Wiring { sh: Arc::clone(&sh), transport: Arc::clone(&transport), mix_level, ext_mix_level, bus_mix, modbus, gates, evolve_in, swing_in, outs };
         let dir = files::dir_for(&crate::util::instance::save_key(ID));
-        OrreryApp::build(sh, transport, Some(wiring), dir)
+        let mut app = OrreryApp::build(sh, transport, Some(wiring), dir);
+        app.kit = drums_kit();
+        app.routes = routes;
+        app.midi.spawn(&app.sh);
+        app
     }
 
     /// An app with no audio wiring, saving under `dir` (the tests).
@@ -163,6 +241,7 @@ impl OrreryApp {
             ripple: (0, 0.0),
             capture_glow: 0.0,
             moments: [None; MOMENTS],
+            scene_pick: 0,
             next_slot: 0,
             preset: None,
             last: None,
@@ -177,15 +256,27 @@ impl OrreryApp {
             status_age: 0,
             time: 0.0,
             last_select: 1000,
+            undo: None,
+            undo_evo: false,
+            tap: (99, -10.0),
+            kit: 0,
+            routes: Vec::new(),
+            midi: midi::MidiLink::new(),
             layout: snap::ROVE, // snap
             snap: snap::SnapState::default(), // snap
             frames: 0,
         };
-        // It always opens empty and silent. What was saved comes back as kept moments, and the last music as the final
-        // entry of the PRESET row (LAST SESSION): one step away, never sounding by itself.
+        // It always opens empty and silent. What was saved comes back as the kept scenes, and the last music as the
+        // final entry of the PRESET row (LAST SESSION): one step away, never sounding by itself.
         if let Some(sv) = files::load_from(&app.dir) {
             app.moments = sv.moments;
             app.last = if sv.now.active() > 0 { Some(sv.now) } else { None };
+            for k in 0..MOMENTS {
+                if let Some(o) = app.moments[k] {
+                    app.sh.put_scene(k, &o);
+                }
+            }
+            app.sh.scene_now.store(SCENES as u32, Relaxed);
         }
         let o = Orrery::default();
         app.load_state(&o, false, false);
@@ -221,6 +312,8 @@ impl OrreryApp {
             self.transport.set_mode(if o.follow { TransportMode::Follow } else { TransportMode::Own });
         }
         self.sh.resync.fetch_add(1, Relaxed);
+        self.undo = None;
+        self.undo_evo = false;
         if !o.rings[self.ring].on {
             if let Some(k) = (0..RINGS).find(|k| o.rings[*k].on) {
                 self.ring = k;
@@ -247,21 +340,17 @@ impl OrreryApp {
         (0..RINGS).filter(|k| self.sh.ring(*k).on).count()
     }
 
-    /// True when the music has moved since the preset (or moment) it was loaded from.
+    /// True when the music has moved since the preset it was loaded from.
     pub fn edited(&self) -> bool {
         !same_music(&self.state(), &self.reference)
     }
 
-    // ------------------------------------------------------------------------------------------ presets and moments
+    // ------------------------------------------------------------------------------------------ presets and scenes
 
+    /// The PRESET row's entries: the factory rhythms, then LAST SESSION when there is one (scenes are on the SCENE row).
     pub fn preset_ids(&self) -> Vec<usize> {
         let nf = presets().len();
         let mut v: Vec<usize> = (0..nf).collect();
-        for (k, m) in self.moments.iter().enumerate() {
-            if m.is_some() {
-                v.push(nf + k);
-            }
-        }
         if self.last.is_some() {
             v.push(nf + MOMENTS);
         }
@@ -276,8 +365,7 @@ impl OrreryApp {
         let base = match self.preset {
             Some(i) if i < nf => presets()[i].name.to_uppercase(),
             Some(i) if i == nf + MOMENTS => "LAST SESSION".to_string(),
-            Some(i) => format!("MOMENT {}", i - nf + 1),
-            None => "CUSTOM".to_string(),
+            _ => "CUSTOM".to_string(),
         };
         let base: String = base.chars().take(18).collect();
         if self.preset.is_some() && self.edited() {
@@ -294,7 +382,7 @@ impl OrreryApp {
         } else if id == nf + MOMENTS {
             self.last
         } else {
-            self.moments.get(id - nf).copied().flatten()
+            None
         };
         let Some(o) = music else { return false };
         self.load_state(&o, true, true);
@@ -310,10 +398,11 @@ impl OrreryApp {
         self.load_state(&o, true, true);
         self.preset = None;
         self.reference = o;
+        self.sh.hold.store(false, Relaxed);
         self.say("EMPTY: PRESS A PAD TO START");
     }
 
-    /// The PRESET row is a ring of entries: EMPTY, the factory rhythms, the kept moments, LAST SESSION.
+    /// The PRESET row is a ring of entries: EMPTY, the factory rhythms, LAST SESSION.
     fn preset_slot(&self) -> Option<usize> {
         if self.is_empty() {
             return Some(0);
@@ -336,29 +425,50 @@ impl OrreryApp {
         }
     }
 
+    /// Keeps the music as it is now in the scene the SCENE row points at.
     pub fn capture(&mut self) {
         if self.is_empty() {
             self.say("NOTHING TO KEEP YET");
             return;
         }
-        let slot = self.moments.iter().position(|m| m.is_none()).unwrap_or(self.next_slot % MOMENTS);
-        self.next_slot = slot + 1;
-        self.moments[slot] = Some(self.state());
+        let k = self.scene_pick.min(SCENES - 1);
+        let o = self.state();
+        self.moments[k] = Some(o);
+        self.sh.put_scene(k, &o);
         self.capture_glow = 1.0;
-        self.say(format!("MOMENT {} KEPT", slot + 1));
+        self.say(format!("SCENE {} KEPT", SCENE_NAMES[k]));
         self.save();
     }
 
+    /// Recalls scene `k` on the next bar (at once when nothing is playing).
+    pub fn recall_scene(&mut self, k: usize) {
+        let k = k.min(SCENES - 1);
+        self.scene_pick = k;
+        let Some(mut o) = self.sh.read_scene(k) else {
+            self.say(format!("SCENE {} IS EMPTY: L1 + SELECT KEEPS THE MUSIC HERE", SCENE_NAMES[k]));
+            return;
+        };
+        if self.transport.running() && self.view.running {
+            self.sh.scene_q.store(k as u32 + 1, Relaxed);
+            self.say(format!("SCENE {} ON THE NEXT BAR", SCENE_NAMES[k]));
+        } else {
+            o.bpm = self.bpm;
+            self.load_state(&o, true, true);
+            self.sh.scene_now.store(k as u32, Relaxed);
+            self.say(format!("SCENE {}", SCENE_NAMES[k]));
+        }
+    }
+
+    /// The next kept scene after the one the SCENE row points at (the SNAP's SHIFT + F4 is not used for this any more:
+    /// scenes are on the SCENE row).
     pub fn next_moment(&mut self) {
-        let nf = presets().len();
         let filled: Vec<usize> = (0..MOMENTS).filter(|k| self.moments[*k].is_some()).collect();
         if filled.is_empty() {
-            self.say("NO MOMENTS KEPT YET");
+            self.say("NO SCENES KEPT YET");
             return;
         }
-        let cur = self.preset.and_then(|p| p.checked_sub(nf)).and_then(|k| filled.iter().position(|f| *f == k));
-        let to = filled[cur.map_or(0, |c| (c + 1) % filled.len())];
-        self.load_preset(nf + to);
+        let to = filled.iter().find(|k| **k > self.scene_pick).copied().unwrap_or(filled[0]);
+        self.recall_scene(to);
     }
 
     // ------------------------------------------------------------------------------------------ the rings
@@ -404,12 +514,71 @@ impl OrreryApp {
         self.say(if on { format!("RING {} LOCKED: EVOLVE LEAVES IT", k + 1) } else { format!("RING {} FREE TO EVOLVE", k + 1) });
     }
 
+    /// HOLD: freezes everything that moves by itself. Pads, scenes and the rows still work.
+    pub fn toggle_hold(&mut self) {
+        let on = !self.sh.hold.load(Relaxed);
+        self.sh.hold.store(on, Relaxed);
+        self.say(if on { "HOLD: NOTHING MOVES BY ITSELF" } else { "HOLD OFF" });
+    }
+
+    fn remember(&mut self, k: usize) {
+        self.undo = Some(Undo { ring: k, pat: self.sh.pat[k].load(Relaxed), ghost: self.sh.ghost[k].load(Relaxed) });
+        self.undo_evo = false;
+    }
+
+    /// Takes back the last edit (or the last evolve step, whichever came later).
+    pub fn undo(&mut self) {
+        if self.undo_evo {
+            if let Some((r, p, g)) = self.sh.take_evo() {
+                self.sh.pat[r].store(p, Relaxed);
+                self.sh.ghost[r].store(g, Relaxed);
+                self.undo_evo = false;
+                self.say(format!("UNDONE: RING {} BACK AS IT WAS", r + 1));
+                return;
+            }
+        }
+        match self.undo.take() {
+            Some(u) => {
+                self.sh.pat[u.ring].store(u.pat, Relaxed);
+                self.sh.ghost[u.ring].store(u.ghost, Relaxed);
+                self.say(format!("UNDONE: RING {} BACK AS IT WAS", u.ring + 1));
+            }
+            None => self.say("NOTHING TO UNDO"),
+        }
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.undo.is_some() || (self.undo_evo && self.sh.evo_ring.load(Relaxed) < RINGS as u32)
+    }
+
+    pub fn clear_ring(&mut self) {
+        let k = self.ring;
+        if !self.sh.ring(k).on {
+            return;
+        }
+        self.remember(k);
+        self.sh.edit_pat3(k, |_, _, _| (0, 0, 0));
+        self.say(format!("RING {} CLEARED: UNDO BRINGS IT BACK", k + 1));
+    }
+
     pub fn spin(&mut self, d: i32) {
         let k = self.ring;
         if !self.sh.ring(k).on {
             return;
         }
-        self.sh.edit_pat(k, |m, a| (rotl(m, d), rotl(a, d)));
+        self.remember(k);
+        self.sh.edit_pat3(k, |m, a, g| (rotl(m, d), rotl(a, d), rotl(g, d)));
+    }
+
+    /// Fills the ring with `n` hits spread as evenly as they go (a Euclidean pattern); accents stay where they fit.
+    pub fn fill(&mut self, n: u32) {
+        let k = self.ring;
+        if !self.sh.ring(k).on {
+            return;
+        }
+        self.remember(k);
+        let n = n.clamp(0, 16);
+        self.sh.edit_pat3(k, move |_, a, g| (euclid(n), a, g));
     }
 
     pub fn reseed(&mut self) {
@@ -421,7 +590,7 @@ impl OrreryApp {
     pub fn toggle_evolve(&mut self) {
         let on = self.sh.evolve_pct() > 0;
         self.sh.evolve.store(if on { 0 } else { EVOLVE_ON as u32 }, Relaxed);
-        self.say(if on { "EVOLVE OFF" } else { "EVOLVE ON: THE RINGS REWIRE THEMSELVES" });
+        self.say(if on { "EVOLVE OFF: THE RINGS STAY AS THEY ARE" } else { "EVOLVE ON: ONE SMALL CHANGE A PHRASE" });
     }
 
     fn start_if_stopped(&mut self) {
@@ -430,7 +599,24 @@ impl OrreryApp {
         }
     }
 
-    /// A pad (step 0 to 15 of the focused ring) is pressed. On an empty orrery it starts the first ring.
+    /// Puts step `step` of the focused ring into `state` (0 off, 1 hit, 2 accent, 3 ghost note).
+    pub fn set_step(&mut self, step: usize, state: u8) {
+        let k = self.ring;
+        self.remember(k);
+        let b = 1u16 << (step & 15);
+        self.sh.edit_pat3(k, move |m, a, g| {
+            let (m, a, g) = (m & !b, a & !b, g & !b);
+            match state {
+                1 => (m | b, a, g),
+                2 => (m | b, a | b, g),
+                3 => (m | b, a, g | b),
+                _ => (m, a, g),
+            }
+        });
+    }
+
+    /// A pad (step 0 to 15 of the focused ring) is pressed. On an empty orrery it starts the first ring. `accent`
+    /// (L1 or SHIFT) steps the step round: hit, accent, ghost note, hit.
     pub fn press_pad(&mut self, pad: usize, accent: bool) {
         let pad = pad.min(15);
         self.pad_flash[pad] = 8;
@@ -444,22 +630,42 @@ impl OrreryApp {
         if !self.sh.ring(self.ring).on {
             self.ensure_ring();
             self.start_if_stopped();
-            self.say(format!("RING {}: {}", self.ring + 1, self.sh.ring(self.ring).sound().name()));
+            self.say(format!("RING {}: {}", self.ring + 1, self.sh.ring(self.ring).name()));
             return;
         }
-        let k = self.ring;
-        let before = self.sh.ring(k);
-        let bit = 1u16 << pad;
-        let (was_hit, was_acc) = (before.mask & bit != 0, before.accent & bit != 0);
-        let mut acc_now = false;
-        if accent {
-            self.sh.edit_pat(k, |m, a| (m | bit, if was_hit && was_acc { a & !bit } else { a | bit }));
-            acc_now = !(was_hit && was_acc);
+        let before = self.sh.ring(self.ring).step_state(pad);
+        let now = if accent {
+            match before {
+                0 => 2,
+                1 => 2,
+                2 => 3,
+                _ => 1,
+            }
+        } else if before == 0 {
+            1
         } else {
-            self.sh.edit_pat(k, |m, a| if was_hit { (m & !bit, a & !bit) } else { (m | bit, a) });
+            0
+        };
+        self.set_step(pad, now);
+        if now > 0 {
+            self.audition(self.ring, pad, now == 2);
         }
-        if !was_hit || accent {
-            self.audition(k, pad, acc_now);
+        self.start_if_stopped();
+    }
+
+    /// A tap on a step cell: a plain toggle, and taps in quick succession on the same step cycle it.
+    pub fn tap_step(&mut self, step: usize) {
+        if !self.sh.ring(self.ring).on {
+            self.press_pad(step, false);
+            return;
+        }
+        let before = self.sh.ring(self.ring).step_state(step);
+        let quick = self.tap.0 == step && self.time - self.tap.1 < TAP_WINDOW;
+        let now = if quick { (before + 1) % 4 } else if before == 0 { 1 } else { 0 };
+        self.tap = (step, self.time);
+        self.set_step(step, now);
+        if now > 0 {
+            self.audition(self.ring, step, now == 2);
         }
         self.start_if_stopped();
     }
@@ -476,21 +682,50 @@ impl OrreryApp {
             Row::Preset => "PRESET",
             Row::Tempo => "TEMPO",
             Row::Evolve => "EVOLVE",
-            Row::Swing => "SWING",
+            Row::Scene => "SCENE",
             Row::Ring => "RING",
             Row::Sound => "SOUND",
-            Row::Ratio => "RATIO",
             Row::Hits => "HITS",
+            Row::Swing => "SWING",
+            Row::Humanize => "HUMANIZE",
+            Row::Micro => "MICRO",
             Row::Chance => "CHANCE",
+            Row::Ratio => "RATIO",
+            Row::Mix => "MIX",
             Row::Key => "KEY",
+            Row::Rotate => "ROTATE",
+            Row::ClearRing => "CLEAR RING",
+            Row::Undo => "UNDO",
+            Row::Lock => "LOCK",
+            Row::Hold => "HOLD",
+            Row::Seed => "SEED",
             Row::Volume => "VOLUME",
+            Row::MidiCh => "MIDI CH",
+            Row::MidiNote => "MIDI NOTE",
+            Row::NoteOut => "NOTE OUT",
+            Row::MidiPort => "MIDI PORT",
             Row::Sync => "SYNC",
+            Row::Page => "PAGE",
+        }
+    }
+
+    fn scene_state(&self, k: usize) -> &'static str {
+        if self.view.scene_q == Some(k) {
+            "NEXT BAR"
+        } else if self.view.scene_now == k {
+            "PLAYING"
+        } else if self.sh.has_scene(k) {
+            "KEPT"
+        } else {
+            "EMPTY"
         }
     }
 
     pub fn value(&self, r: Row) -> String {
         let sh = &self.sh;
         let ring = sh.ring(self.ring);
+        let on = ring.on;
+        let dash = || "-".to_string();
         match r {
             Row::Preset => self.preset_name(),
             Row::Tempo => if self.transport.follows() { format!("{} FOLLOW", self.transport.bpm().round() as i32) } else { format!("{} BPM", self.bpm) },
@@ -503,21 +738,47 @@ impl OrreryApp {
                     format!("{}%", sh.evolve_pct())
                 }
             }
+            Row::Scene => format!("{} {}", SCENE_NAMES[self.scene_pick.min(SCENES - 1)], self.scene_state(self.scene_pick.min(SCENES - 1))),
+            Row::Ring => format!("{} {}", self.ring + 1, if on { if ring.lock { "LOCKED" } else { "ON" } } else { "EMPTY" }),
+            Row::Sound => if on { ring.name() } else { dash() },
+            Row::Hits => if on { format!("{} / 16", ring.hits()) } else { dash() },
             Row::Swing => format!("{}%", sh.swing_pct()),
-            Row::Ring => format!("{} {}", self.ring + 1, if ring.on { if ring.lock { "LOCKED" } else { "ON" } } else { "EMPTY" }),
-            Row::Sound => if ring.on { ring.sound().name().to_string() } else { "-".to_string() },
-            Row::Ratio => if ring.on { ratio_name(ring.ratio as usize) } else { "-".to_string() },
-            Row::Hits => if ring.on { format!("{} / 16", ring.hits()) } else { "-".to_string() },
-            Row::Chance => if ring.on { format!("{}%", ring.chance) } else { "-".to_string() },
+            Row::Humanize => if sh.humanize_pct() == 0 { "OFF".to_string() } else { format!("{}%", sh.humanize_pct()) },
+            Row::Micro => if !on { dash() } else if ring.micro == 0 { "ON THE GRID".to_string() } else { format!("{:+} {}", ring.micro, if ring.micro > 0 { "LATE" } else { "EARLY" }) },
+            Row::Chance => if on { format!("{}%", ring.chance) } else { dash() },
+            Row::Ratio => if on { ratio_name(ring.ratio as usize) } else { dash() },
+            Row::Mix => if on { format!("{}%", ring.mix) } else { dash() },
             Row::Key => key_name(sh.key.load(Relaxed).min(24) as u8),
+            Row::Rotate => if on { "TURN THE STEPS".to_string() } else { dash() },
+            Row::ClearRing => if on { "EMPTY THE RING".to_string() } else { dash() },
+            Row::Undo => if self.can_undo() { "READY".to_string() } else { "NOTHING YET".to_string() },
+            Row::Lock => if on { if ring.lock { "LOCKED" } else { "FREE" }.to_string() } else { dash() },
+            Row::Hold => if sh.hold.load(Relaxed) { "HELD" } else { "OFF" }.to_string(),
+            Row::Seed => format!("{}", sh.seed()),
             Row::Volume => format!("{}%", sh.volume_pct()),
+            Row::MidiCh => if !on { dash() } else if ring.midi_ch == 0 { "OFF".to_string() } else { format!("CH {}", ring.midi_ch) },
+            Row::MidiNote => if !on { dash() } else if ring.midi_note == 0 { "ITS OWN".to_string() } else { format!("{} {}", ring.midi_note, gm_name(ring.midi_note)) },
+            Row::NoteOut => match self.routes.get(self.ring) {
+                Some(rt) => { let l = rt.label(); if l.starts_with("None") { "NONE".to_string() } else { l.chars().take(16).collect() } }
+                None => "NONE".to_string(),
+            },
+            Row::MidiPort => {
+                let c = self.midi.chosen();
+                if c.is_empty() { "NONE".to_string() } else { c.chars().take(16).collect() }
+            }
             Row::Sync => if self.transport.follows() { "Follow" } else { "Own" }.to_string(),
+            Row::Page => {
+                let p = page_of(self.focus);
+                format!("MORE: {}", PAGE_NAMES[(p + 1) % PAGES])
+            }
         }
     }
 
     pub fn frac(&self, r: Row) -> f32 {
         let sh = &self.sh;
         let ring = sh.ring(self.ring);
+        let on = ring.on;
+        let b = |x: bool| if x { 1.0 } else { 0.0 };
         match r {
             Row::Preset => {
                 let n = self.preset_ids().len() + 1;
@@ -525,19 +786,53 @@ impl OrreryApp {
             }
             Row::Tempo => (self.bpm as f32 - MIN_BPM as f32) / (MAX_BPM - MIN_BPM) as f32,
             Row::Evolve => sh.evolve_pct() as f32 / 100.0,
-            Row::Swing => sh.swing_pct() as f32 / 100.0,
+            Row::Scene => self.scene_pick as f32 / (SCENES - 1) as f32,
             Row::Ring => self.ring as f32 / (RINGS - 1) as f32,
-            Row::Sound => if ring.on { ring.sound as f32 / (N_SOUNDS - 1) as f32 } else { 0.0 },
-            Row::Ratio => if ring.on { ring.ratio as f32 / (N_RATIOS - 1) as f32 } else { 0.0 },
-            Row::Hits => if ring.on { ring.hits() as f32 / 16.0 } else { 0.0 },
-            Row::Chance => if ring.on { ring.chance as f32 / 100.0 } else { 0.0 },
+            Row::Sound => if on { sound_pos(ring.fam, ring.sound) as f32 / (SOUND_COUNT - 1) as f32 } else { 0.0 },
+            Row::Hits => if on { ring.hits() as f32 / 16.0 } else { 0.0 },
+            Row::Swing => sh.swing_pct() as f32 / 100.0,
+            Row::Humanize => sh.humanize_pct() as f32 / 100.0,
+            Row::Micro => if on { (ring.micro as f32 + MICRO_MAX as f32) / (2 * MICRO_MAX) as f32 } else { 0.0 },
+            Row::Chance => if on { ring.chance as f32 / 100.0 } else { 0.0 },
+            Row::Ratio => if on { ring.ratio as f32 / (N_RATIOS - 1) as f32 } else { 0.0 },
+            Row::Mix => if on { ring.mix as f32 / 100.0 } else { 0.0 },
             Row::Key => sh.key.load(Relaxed).min(24) as f32 / 24.0,
+            Row::Rotate | Row::ClearRing => 0.0,
+            Row::Undo => b(self.can_undo()),
+            Row::Lock => b(on && ring.lock),
+            Row::Hold => b(sh.hold.load(Relaxed)),
+            Row::Seed => sh.seed() as f32 / 1023.0,
             Row::Volume => sh.volume_pct() as f32 / 100.0,
-            Row::Sync => self.transport.follows() as u8 as f32,
+            Row::MidiCh => if on { ring.midi_ch as f32 / 16.0 } else { 0.0 },
+            Row::MidiNote => if on { ring.midi_note as f32 / 127.0 } else { 0.0 },
+            Row::NoteOut => 0.0,
+            Row::MidiPort => b(!self.midi.chosen().is_empty()),
+            Row::Sync => b(self.transport.follows()),
+            Row::Page => page_of(self.focus) as f32 / (PAGES - 1) as f32,
         }
     }
 
-    /// Changes a row by `d` steps. `coarse` is the second dial: drift on EVOLVE, spin on HITS, bigger steps elsewhere.
+    /// The family one coarse step of the SOUND row goes to (ORRERY's own, a drum kit, bass, mallet, chord, MIDI out).
+    fn next_family(&self, fam: u8, d: i32) -> u8 {
+        let kit = FAM_DRUMS + self.kit.min(5);
+        // the order the coarse step walks: own, drums, bass, mallet, chord, midi
+        let order = [FAM_ORRERY, kit, FAM_BASS, FAM_MALLET, FAM_CHORD, FAM_MIDI];
+        let at = order.iter().position(|f| *f == fam || (is_drums(fam) && is_drums(*f))).unwrap_or(0);
+        order[(at as i32 + d.signum()).rem_euclid(order.len() as i32) as usize]
+    }
+
+    fn set_sound(&mut self, fam: u8, voice: u8) {
+        let k = self.ring;
+        self.sh.edit_cfg(k, |x| {
+            x.fam = fam;
+            x.sound = voice.min(n_voices(fam) as u8 - 1);
+        });
+        if fam == FAM_MIDI && self.sh.ring(k).midi_ch == 0 {
+            self.sh.edit_ext(k, |x| x.midi_ch = 1);
+        }
+    }
+
+    /// Changes a row by `d` steps. `coarse` is the second dial: drift on EVOLVE, a whole family on SOUND, bigger steps elsewhere.
     pub fn adjust(&mut self, r: Row, d: i32, coarse: bool) {
         if d == 0 {
             return;
@@ -545,6 +840,12 @@ impl OrreryApp {
         let d = d.clamp(-8, 8);
         let sh = Arc::clone(&self.sh);
         let k = self.ring;
+        let step = d.signum();
+        let needs_ring = matches!(r, Row::Sound | Row::Ratio | Row::Hits | Row::Chance | Row::Mix | Row::Micro | Row::MidiCh | Row::MidiNote | Row::Rotate | Row::ClearRing | Row::Lock);
+        if needs_ring && !sh.ring(k).on {
+            self.say(format!("RING {} IS EMPTY: R1 OR A PAD ADDS IT", k + 1));
+            return;
+        }
         match r {
             Row::Preset => self.step_preset(d),
             Row::Tempo => {
@@ -558,35 +859,83 @@ impl OrreryApp {
                     sh.evolve.store((sh.evolve_pct() as i32 + d * 5).clamp(0, 100) as u32, Relaxed);
                 }
             }
-            Row::Swing => sh.swing.store((sh.swing_pct() as i32 + d * if coarse { 20 } else { 5 }).clamp(0, 100) as u32, Relaxed),
-            Row::Ring => self.ring = (self.ring as i32 + d.signum()).rem_euclid(RINGS as i32) as usize,
-            Row::Sound | Row::Ratio | Row::Hits | Row::Chance if !sh.ring(k).on => self.say(format!("RING {} IS EMPTY: R1 OR A PAD ADDS IT", k + 1)),
-            Row::Sound => {
-                let n = (sh.ring(k).sound as i32 + d.signum()).rem_euclid(N_SOUNDS as i32) as u8;
-                sh.edit_cfg(k, |x| x.sound = n);
+            Row::Scene => {
+                self.scene_pick = (self.scene_pick as i32 + step).rem_euclid(SCENES as i32) as usize;
+                if sh.has_scene(self.scene_pick) {
+                    self.recall_scene(self.scene_pick);
+                } else {
+                    self.say(format!("SCENE {} IS EMPTY: L1 + SELECT KEEPS THE MUSIC HERE", SCENE_NAMES[self.scene_pick]));
+                }
             }
-            Row::Ratio => {
-                let n = (sh.ring(k).ratio as i32 + d.signum()).rem_euclid(N_RATIOS as i32) as u8;
-                sh.edit_cfg(k, |x| x.ratio = n);
+            Row::Ring => self.ring = (self.ring as i32 + step).rem_euclid(RINGS as i32) as usize,
+            Row::Sound => {
+                let ring = sh.ring(k);
+                if coarse {
+                    let f = self.next_family(ring.fam, d);
+                    self.set_sound(f, 0);
+                } else {
+                    let (f, v) = sound_at((sound_pos(ring.fam, ring.sound) as i32 + step).rem_euclid(SOUND_COUNT as i32) as usize);
+                    self.set_sound(f, v);
+                }
             }
             Row::Hits => {
                 if coarse {
-                    self.spin(d.signum());
+                    self.spin(step);
                 } else {
-                    let ring = sh.ring(k);
-                    let n = (ring.hits() as i32 + d.signum()).clamp(1, 16) as u32;
-                    sh.edit_pat(k, |_, a| (euclid(n), a));
+                    let n = (sh.ring(k).hits() as i32 + step).clamp(1, 16) as u32;
+                    self.fill(n);
                 }
+            }
+            Row::Swing => sh.swing.store((sh.swing_pct() as i32 + d * if coarse { 20 } else { 5 }).clamp(0, 100) as u32, Relaxed),
+            Row::Humanize => sh.humanize.store((sh.humanize_pct() as i32 + d * if coarse { 20 } else { 5 }).clamp(0, 100) as u32, Relaxed),
+            Row::Micro => {
+                let n = (sh.ring(k).micro as i32 + d * if coarse { 3 } else { 1 }).clamp(-(MICRO_MAX as i32), MICRO_MAX as i32) as i8;
+                sh.edit_ext(k, |x| x.micro = n);
             }
             Row::Chance => {
                 let n = (sh.ring(k).chance as i32 + d * if coarse { 20 } else { 5 }).clamp(5, 100) as u8;
                 sh.edit_cfg(k, |x| x.chance = n);
             }
+            Row::Ratio => {
+                let n = (sh.ring(k).ratio as i32 + step).rem_euclid(N_RATIOS as i32) as u8;
+                sh.edit_cfg(k, |x| x.ratio = n);
+            }
+            Row::Mix => {
+                let n = (sh.ring(k).mix as i32 + d * if coarse { 20 } else { 5 }).clamp(0, 100) as u8;
+                sh.edit_cfg(k, |x| x.mix = n);
+            }
             Row::Key => sh.key.store((sh.key.load(Relaxed) as i32 + d * if coarse { 2 } else { 1 }).rem_euclid(N_KEYS as i32) as u32, Relaxed),
+            Row::Rotate => self.spin(step),
+            Row::ClearRing => self.clear_ring(),
+            Row::Undo => self.undo(),
+            Row::Lock => self.toggle_lock(),
+            Row::Hold => self.toggle_hold(),
+            Row::Seed => {
+                let s = (sh.seed() as i32 + d * if coarse { 16 } else { 1 }).rem_euclid(1024) as u32;
+                sh.seed.store(s, Relaxed);
+            }
             Row::Volume => sh.volume.store((sh.volume_pct() as i32 + d * if coarse { 20 } else { 5 }).clamp(0, 100) as u32, Relaxed),
+            Row::MidiCh => {
+                let n = (sh.ring(k).midi_ch as i32 + step).rem_euclid(17) as u8;
+                sh.edit_ext(k, |x| x.midi_ch = n);
+            }
+            Row::MidiNote => {
+                let n = (sh.ring(k).midi_note as i32 + d * if coarse { 12 } else { 1 }).clamp(0, 127) as u8;
+                sh.edit_ext(k, |x| x.midi_note = n);
+            }
+            Row::NoteOut => {
+                if let Some(rt) = self.routes.get(k) {
+                    rt.step(step);
+                }
+            }
+            Row::MidiPort => self.midi.step(step),
             Row::Sync => {
                 let to = if self.transport.follows() { TransportMode::Own } else { TransportMode::Follow };
                 self.transport.set_mode(to);
+            }
+            Row::Page => {
+                let p = (page_of(self.focus) as i32 + step).rem_euclid(PAGES as i32) as usize;
+                self.focus = PAGE_START[p + 1] - 1;
             }
         }
     }
@@ -604,25 +953,42 @@ impl OrreryApp {
                 sh.evolve.store(0, Relaxed);
                 sh.drift.store(100, Relaxed);
             }
-            Row::Swing => sh.swing.store(0, Relaxed),
+            Row::Scene => self.scene_pick = 0,
             Row::Ring => self.ring = 0,
             Row::Sound => {
                 let s = PLAN[k].sound.index() as u8;
-                sh.edit_cfg(k, |x| x.sound = s);
-            }
-            Row::Ratio => {
-                let n = PLAN[k].ratio;
-                sh.edit_cfg(k, |x| x.ratio = n);
+                self.set_sound(FAM_ORRERY, s);
             }
             Row::Hits => {
                 if sh.ring(k).on {
                     let m = steps_mask(PLAN[k].steps);
-                    sh.edit_pat(k, |_, _| (m, steps_mask(PLAN[k].accents)));
+                    self.remember(k);
+                    sh.edit_pat3(k, |_, _, _| (m, steps_mask(PLAN[k].accents), 0));
                 }
             }
+            Row::Swing => sh.swing.store(0, Relaxed),
+            Row::Humanize => sh.humanize.store(0, Relaxed),
+            Row::Micro => sh.edit_ext(k, |x| x.micro = 0),
             Row::Chance => sh.edit_cfg(k, |x| x.chance = 100),
+            Row::Ratio => {
+                let n = PLAN[k].ratio;
+                sh.edit_cfg(k, |x| x.ratio = n);
+            }
+            Row::Mix => sh.edit_cfg(k, |x| x.mix = 80),
             Row::Key => sh.key.store(1, Relaxed),
+            Row::Rotate | Row::ClearRing | Row::Undo | Row::Page => {}
+            Row::Lock => sh.edit_cfg(k, |x| x.lock = false),
+            Row::Hold => sh.hold.store(false, Relaxed),
+            Row::Seed => sh.seed.store(0, Relaxed),
             Row::Volume => sh.volume.store(DEFAULT_VOLUME as u32, Relaxed),
+            Row::MidiCh => sh.edit_ext(k, |x| x.midi_ch = 0),
+            Row::MidiNote => sh.edit_ext(k, |x| x.midi_note = 0),
+            Row::NoteOut => {
+                if let Some(rt) = self.routes.get(k) {
+                    rt.reset();
+                }
+            }
+            Row::MidiPort => self.midi.choose(""),
             Row::Sync => self.transport.set_mode(TransportMode::Own),
         }
     }
@@ -631,21 +997,42 @@ impl OrreryApp {
         ROWS[self.focus.min(ROWS.len() - 1)]
     }
 
+    /// The rows of the page the focus is on.
+    pub fn page_rows(&self) -> &'static [Row] {
+        let p = page_of(self.focus.min(ROWS.len() - 1));
+        &ROWS[PAGE_START[p]..PAGE_START[p + 1]]
+    }
+
     pub fn texts(&self) -> Vec<RowText> {
-        ROWS.iter().map(|&r| RowText { label: self.label(r).to_string(), value: self.value(r), frac: self.frac(r) }).collect()
+        self.page_rows().iter().map(|&r| RowText { label: self.label(r).to_string(), value: self.value(r), frac: self.frac(r) }).collect()
     }
 
     pub fn hint_line(&self) -> String {
         if !self.status.is_empty() {
             return self.status.clone();
         }
+        if self.layout.is_snap() {
+            // no touch on the SNAP: the pads and the keys, in about 32 letters
+            return if self.is_empty() {
+                "PRESS ANY PAD".to_string()
+            } else if !self.transport.running() && !self.transport.follows() {
+                "PLAY STARTS IT. PADS EDIT".to_string()
+            } else if self.sh.hold.load(Relaxed) {
+                "HOLD ON. F3 RELEASES".to_string()
+            } else {
+                format!("RING {}  PAD STEP  SHIFT ACCENT", self.ring + 1)
+            };
+        }
         if self.is_empty() {
             return "PRESS ANY PAD TO START A KICK".to_string();
         }
         if !self.transport.running() && !self.transport.follows() {
-            return "PLAY STARTS IT. PADS TOGGLE THE STEPS OF THE RING".to_string();
+            return "PLAY STARTS IT. TAP OR PRESS STEPS TO EDIT THE RING".to_string();
         }
-        format!("RING {}: PADS EDIT IT. R1 ADDS A RING. EVOLVE REWIRES", self.ring + 1)
+        if self.sh.hold.load(Relaxed) {
+            return "HELD: NOTHING MOVES BY ITSELF. HOLD AGAIN TO RELEASE".to_string();
+        }
+        format!("RING {}: TAP A STEP TO TOGGLE, TAP AGAIN FOR ACCENT", self.ring + 1)
     }
 
     // ------------------------------------------------------------------------------------------ the picture
@@ -657,6 +1044,7 @@ impl OrreryApp {
         let rows = self.texts();
         let hint = self.hint_line();
         let key = format!("KEY {}", key_name(self.sh.key.load(Relaxed).min(24) as u8));
+        let page = page_of(self.focus);
         let sc = Scene {
             view: &self.view,
             flash: &self.flash,
@@ -664,13 +1052,18 @@ impl OrreryApp {
             capture: self.capture_glow,
             time: self.time,
             rows: &rows,
-            focus: self.focus,
+            focus: self.focus - PAGE_START[page],
             ring: self.ring,
             hint: &hint,
             shift: self.snap.shift, // snap
             keys: snap::KEYS, // snap
-            moments: [self.moments[0].is_some(), self.moments[1].is_some(), self.moments[2].is_some(), self.moments[3].is_some()],
             key_name: &key,
+            page,
+            page_name: PAGE_NAMES[page],
+            undo_ready: self.can_undo(),
+            scene_pick: self.scene_pick,
+            evolve: self.sh.evolve_pct(),
+            tap_step: if self.time - self.tap.1 < TAP_WINDOW { Some(self.tap.0) } else { None },
         };
         if on_snap {
             paint_snap(&mut c, &sc); // snap
@@ -684,18 +1077,34 @@ impl OrreryApp {
         if x < 0.0 || y < 0.0 {
             return;
         }
-        let top = first_row(self.focus, ROWS.len());
-        match hit(x, y, top) {
-            Some(HitId::Row(i)) if i < ROWS.len() => {
-                if self.focus == i {
+        let page = page_of(self.focus);
+        let n = PAGE_START[page + 1] - PAGE_START[page];
+        match hit(x, y, n) {
+            Some(HitId::Row(i)) => {
+                let idx = PAGE_START[page] + i;
+                if self.focus == idx {
                     let mid = (ROW_X + ROW_W / 2) as f32;
-                    self.adjust(ROWS[i], if x >= mid { 1 } else { -1 }, false);
+                    self.adjust(ROWS[idx], if x >= mid { 1 } else { -1 }, false);
                 } else {
-                    self.focus = i;
+                    self.focus = idx;
                 }
             }
-            Some(HitId::Ring(k)) => self.select_ring(k),
-            _ => {}
+            Some(HitId::Step(s)) => self.tap_step(s),
+            Some(HitId::Hold) => self.toggle_hold(),
+            Some(HitId::Undo) => self.undo(),
+            Some(HitId::Scene(k)) => {
+                if self.sh.has_scene(k) {
+                    self.recall_scene(k);
+                } else {
+                    self.scene_pick = k;
+                    self.capture();
+                }
+            }
+            Some(HitId::Disc) => {
+                let next = (1..=RINGS).map(|d| (self.ring + d) % RINGS).find(|k| self.sh.ring(*k).on);
+                self.select_ring(next.unwrap_or((self.ring + 1) % RINGS));
+            }
+            None => {}
         }
     }
 
@@ -715,10 +1124,8 @@ impl OrreryApp {
             if l1 {
                 self.capture();
             } else if self.last_select < 40 {
-                for &q in ROWS.iter() {
-                    if q != Row::Preset && q != Row::Ring {
-                        self.reset(q);
-                    }
+                for &q in [Row::Tempo, Row::Evolve, Row::Sound, Row::Hits, Row::Swing, Row::Humanize, Row::Micro, Row::Chance, Row::Ratio, Row::Mix, Row::Key, Row::Volume, Row::Sync].iter() {
+                    self.reset(q);
                 }
                 self.say("EVERY ROW BACK TO ITS DEFAULT");
             } else {
@@ -748,11 +1155,12 @@ impl OrreryApp {
             self.adjust(Row::Sound, st[1] as i32, false);
         }
         self.prev_stick = st;
+        // one press of the stick holds everything; with L1 it locks the ring
         if input.stick_click {
             if l1 {
-                self.reseed();
-            } else {
                 self.toggle_lock();
+            } else {
+                self.toggle_hold();
             }
         }
         if input.shoulder_press[1] {
@@ -808,6 +1216,8 @@ impl OrreryApp {
         if self.view.mut_n != self.last_mut {
             self.last_mut = self.view.mut_n;
             self.ripple = (self.view.mut_ring, 1.0);
+            self.undo_evo = true;
+            self.undo = None;
             self.say(format!("EVOLVE: RING {} {}", self.view.mut_ring + 1, self.view.mut_kind.name()));
         }
         self.ripple.1 = (self.ripple.1 - 0.025).max(0.0);
@@ -844,7 +1254,7 @@ impl App for OrreryApp {
         true
     }
     fn hint(&self) -> String {
-        "PADS TOGGLE STEPS \u{B7} STICK PICKS RING AND SOUND \u{B7} R1 ADDS A RING \u{B7} L1 + SELECT KEEPS A MOMENT".to_string()
+        "PADS TOGGLE STEPS \u{B7} L1 + PAD ACCENTS \u{B7} STICK PICKS RING AND SOUND \u{B7} STICK CLICK HOLDS \u{B7} L1 + SELECT KEEPS A SCENE".to_string()
     }
     /// A running orrery keeps playing when the player leaves the app (like the other generative apps).
     fn needs_background_audio(&self) -> bool {
@@ -893,33 +1303,18 @@ impl App for OrreryApp {
         SlintExtra::Screen(ScreenExtra { frame_rgba: px, width: w as u32, height: h as u32 })
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
-        ROWS.iter().map(|&r| (if r == Row::Sync { TRANSPORT_LABEL.to_string() } else { self.label(r).to_string() }, self.value(r), false)).collect()
+        self.page_rows().iter().map(|&r| (if r == Row::Sync { TRANSPORT_LABEL.to_string() } else { self.label(r).to_string() }, self.value(r), false)).collect()
     }
     fn slint_row_shapes(&self) -> Vec<RowShape> {
-        let sh = &self.sh;
-        let ring = sh.ring(self.ring);
-        let n = self.preset_ids().len() + 1;
-        let at = self.preset_slot().unwrap_or(0);
-        vec![
-            RowShape::choice(at, n.max(2)),
-            RowShape::slider(self.bpm as f32, MIN_BPM as f32, MAX_BPM as f32),
-            RowShape::Slider(sh.evolve_pct() as f32 / 100.0),
-            RowShape::Slider(sh.swing_pct() as f32 / 100.0),
-            RowShape::choice(self.ring, RINGS),
-            RowShape::choice(ring.sound as usize % N_SOUNDS, N_SOUNDS),
-            RowShape::choice(ring.ratio as usize % N_RATIOS, N_RATIOS),
-            RowShape::slider(ring.hits() as f32, 0.0, 16.0),
-            RowShape::Slider(ring.chance as f32 / 100.0),
-            RowShape::choice(sh.key.load(Relaxed).min(24) as usize, N_KEYS),
-            RowShape::Slider(sh.volume_pct() as f32 / 100.0),
-            RowShape::choice(self.transport.follows() as usize, 2),
-        ]
+        self.page_rows().iter().map(|&r| self.shape(r)).collect()
     }
     fn slint_selected(&self) -> usize {
-        self.focus.min(ROWS.len() - 1)
+        let f = self.focus.min(ROWS.len() - 1);
+        f - PAGE_START[page_of(f)]
     }
     fn reset_row(&mut self, row: usize) -> bool {
-        match ROWS.get(row) {
+        let p = page_of(self.focus.min(ROWS.len() - 1));
+        match ROWS.get(PAGE_START[p] + row).filter(|_| PAGE_START[p] + row < PAGE_START[p + 1]) {
             Some(&r) => {
                 self.reset(r);
                 true
@@ -928,8 +1323,10 @@ impl App for OrreryApp {
         }
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
-        if let Some(&r) = ROWS.get(index) {
-            self.focus = index;
+        let p = page_of(self.focus.min(ROWS.len() - 1));
+        if PAGE_START[p] + index < PAGE_START[p + 1] {
+            self.focus = PAGE_START[p] + index;
+            let r = ROWS[self.focus];
             self.adjust(r, delta, delta.abs() > 1);
         }
     }
@@ -979,8 +1376,8 @@ pub struct OrreryProcessor {
 }
 
 impl OrreryProcessor {
-    pub fn new(w: Wiring) -> OrreryProcessor {
-        OrreryProcessor { w, eng: Engine::new(48_000.0), l: [0.0; MAXB], r: [0.0; MAXB], mono: [0.0; MAXB] }
+    pub fn new(mut w: Wiring) -> OrreryProcessor {
+        OrreryProcessor { eng: { let mut e = Engine::new(48_000.0); e.set_outs(std::mem::take(&mut w.outs)); e }, w, l: [0.0; MAXB], r: [0.0; MAXB], mono: [0.0; MAXB] }
     }
 }
 
@@ -1028,5 +1425,48 @@ impl AudioProcessor for OrreryProcessor {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(OrreryApp::new(Clock::shared(), ctx.get(), ctx.get(), ctx.get()))
+    Box::new(OrreryApp::with_notes(Clock::shared(), ctx.get(), ctx.get(), ctx.get(), ctx.try_get()))
+}
+
+impl OrreryApp {
+    /// How row `r` draws and steps on a touch screen.
+    fn shape(&self, r: Row) -> RowShape {
+        let sh = &self.sh;
+        let ring = sh.ring(self.ring);
+        let n = self.preset_ids().len() + 1;
+        let at = self.preset_slot().unwrap_or(0);
+        match r {
+            Row::Preset => RowShape::choice(at, n.max(2)),
+            Row::Tempo => RowShape::slider(self.bpm as f32, MIN_BPM as f32, MAX_BPM as f32),
+            Row::Evolve => RowShape::Slider(sh.evolve_pct() as f32 / 100.0),
+            Row::Scene => RowShape::choice(self.scene_pick.min(SCENES - 1), SCENES),
+            Row::Ring => RowShape::choice(self.ring, RINGS),
+            Row::Sound => RowShape::choice(sound_pos(ring.fam, ring.sound), SOUND_COUNT),
+            Row::Hits => RowShape::slider(ring.hits() as f32, 0.0, 16.0),
+            Row::Swing => RowShape::Slider(sh.swing_pct() as f32 / 100.0),
+            Row::Humanize => RowShape::Slider(sh.humanize_pct() as f32 / 100.0),
+            Row::Micro => RowShape::slider(ring.micro as f32, -(MICRO_MAX as f32), MICRO_MAX as f32),
+            Row::Chance => RowShape::Slider(ring.chance as f32 / 100.0),
+            Row::Ratio => RowShape::choice(ring.ratio as usize % N_RATIOS, N_RATIOS),
+            Row::Mix => RowShape::Slider(ring.mix as f32 / 100.0),
+            Row::Key => RowShape::choice(sh.key.load(Relaxed).min(24) as usize, N_KEYS),
+            Row::Rotate | Row::ClearRing | Row::Undo => RowShape::choice(0, 2),
+            Row::Lock => RowShape::choice(ring.lock as usize, 2),
+            Row::Hold => RowShape::choice(sh.hold.load(Relaxed) as usize, 2),
+            Row::Seed => RowShape::slider(sh.seed() as f32, 0.0, 1023.0),
+            Row::Volume => RowShape::Slider(sh.volume_pct() as f32 / 100.0),
+            Row::MidiCh => RowShape::slider(ring.midi_ch as f32, 0.0, 16.0),
+            Row::MidiNote => RowShape::slider(ring.midi_note as f32, 0.0, 127.0),
+            Row::NoteOut => RowShape::choice(0, 2),
+            Row::MidiPort => RowShape::choice(!self.midi.chosen().is_empty() as usize, 2),
+            Row::Sync => RowShape::choice(self.transport.follows() as usize, 2),
+            Row::Page => RowShape::Plain, // a view position, not a stored setting
+        }
+    }
+}
+
+/// A MIDI note's name (middle C is C4).
+pub fn gm_name(n: u8) -> String {
+    const N: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    format!("{}{}", N[(n % 12) as usize], n as i32 / 12 - 1)
 }

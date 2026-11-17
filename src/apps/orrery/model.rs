@@ -13,13 +13,23 @@ pub const N_SOUNDS: usize = 12;
 pub const N_RATIOS: usize = 12;
 /// The Key row: 0 follows the song key, then C major, C minor, C# major ... B minor.
 pub const N_KEYS: usize = 25;
+/// Scene slots A to D (kept under the old name `moments` in saved files, so an old save still loads).
 pub const MOMENTS: usize = 4;
+pub const SCENES: usize = MOMENTS;
+pub const SCENE_NAMES: [&str; SCENES] = ["A", "B", "C", "D"];
 pub const MIN_BPM: u32 = 40;
 pub const MAX_BPM: u32 = 220;
 pub const DEFAULT_BPM: u32 = 110;
 pub const DEFAULT_VOLUME: u8 = 80;
-/// The evolve amount the SNAP's EVOLVE key and the "evolve on" gesture switch to.
-pub const EVOLVE_ON: u8 = 45;
+/// The evolve amount the SNAP's EVOLVE key and the "evolve on" gesture switch to: gentle (one small change every four
+/// bars).
+pub const EVOLVE_ON: u8 = 25;
+/// Micro-timing is in ticks of 1/24 of a step (a sixteenth is 24 ticks at 1:1, a quarter of a beat): plus pulls a ring
+/// behind the beat, minus pushes it ahead. At most half a step either way.
+pub const MICRO_MAX: i8 = 12;
+pub const TICKS_PER_STEP: f64 = 24.0;
+/// Ghost notes play at this fraction of a normal hit's velocity.
+pub const GHOST_VEL: f32 = 0.34;
 
 /// A ring's speed against the main tempo as p : q. 1 : 1 is sixteenth notes (a ring turns once a bar of four beats);
 /// 3 : 4 turns at three quarters of that, so its steps are a third of a beat long against the main ring's quarter.
@@ -200,11 +210,154 @@ impl Sound {
 
 // ------------------------------------------------------------------------------------------------ one ring
 
+/// Which instrument a ring plays: one of ORRERY's own twelve sounds, one of the six Analog Drums kits (sixteen voices
+/// each, the very engine of the Analog Drums app), an acid bass, a mallet, a chord stab, or no sound at all (MIDI OUT:
+/// the ring only sends notes).
+pub const FAM_ORRERY: u8 = 0;
+/// Families 1 to 6 are the Analog Drums kits 1 to 6.
+pub const FAM_DRUMS: u8 = 1;
+pub const N_KITS: usize = 6;
+pub const FAM_BASS: u8 = 7;
+pub const FAM_MALLET: u8 = 8;
+pub const FAM_CHORD: u8 = 9;
+pub const FAM_MIDI: u8 = 10;
+pub const N_FAMS: usize = 11;
+/// Every (family, voice) pair, in the order the SOUND row steps through them.
+pub const SOUND_COUNT: usize = 12 + 6 * 16 + 4 + 4 + 4 + 12;
+pub const BASS_VOICES: [&str; 4] = ["ACID", "DEEP", "SQUELCH", "SOFT"];
+pub const MALLET_VOICES: [&str; 4] = ["MARIMBA", "VIBES", "PLUCK", "BLOCK"];
+pub const CHORD_VOICES: [&str; 4] = ["STAB", "7TH", "OPEN", "PAD"];
+
+pub fn is_drums(fam: u8) -> bool {
+    (FAM_DRUMS..FAM_DRUMS + N_KITS as u8).contains(&fam)
+}
+pub fn kit_of(fam: u8) -> usize {
+    (fam.saturating_sub(FAM_DRUMS) as usize).min(N_KITS - 1)
+}
+
+/// How many voices a family has.
+pub fn n_voices(fam: u8) -> usize {
+    match fam {
+        FAM_ORRERY | FAM_MIDI => N_SOUNDS,
+        FAM_BASS | FAM_MALLET | FAM_CHORD => 4,
+        _ => 16,
+    }
+}
+
+/// The family's name as the SOUND row shows it.
+pub fn fam_name(fam: u8) -> &'static str {
+    use crate::apps::analog_drums::kits::{Kit, KITS};
+    match fam {
+        FAM_ORRERY => "ORRERY",
+        FAM_BASS => "BASS",
+        FAM_MALLET => "MALLET",
+        FAM_CHORD => "CHORD",
+        FAM_MIDI => "MIDI OUT",
+        f => Kit::name(KITS[kit_of(f)]),
+    }
+}
+
+/// The voice's name inside its family.
+pub fn voice_name(fam: u8, voice: u8) -> &'static str {
+    use crate::apps::analog_drums::kits;
+    let v = (voice as usize).min(n_voices(fam) - 1);
+    match fam {
+        FAM_ORRERY | FAM_MIDI => Sound::from_index(v).name(),
+        FAM_BASS => BASS_VOICES[v],
+        FAM_MALLET => MALLET_VOICES[v],
+        FAM_CHORD => CHORD_VOICES[v],
+        f => kits::long(kits::KITS[kit_of(f)], v),
+    }
+}
+
+/// What the picture and the SOUND row call a ring's instrument: the family and the voice, or the voice alone for
+/// ORRERY's own sounds.
+pub fn instrument_name(fam: u8, voice: u8) -> String {
+    use crate::apps::analog_drums::kits;
+    match fam {
+        FAM_ORRERY => voice_name(fam, voice).to_string(),
+        FAM_MIDI => format!("MIDI {}", voice_name(fam, voice)),
+        f if is_drums(f) => format!("{} {}", fam_name(f), kits::short(kits::KITS[kit_of(f)], voice as usize % 16)),
+        f => format!("{} {}", fam_name(f), voice_name(f, voice)),
+    }
+}
+
+/// The position of (family, voice) in the SOUND row's list of all instruments.
+pub fn sound_pos(fam: u8, voice: u8) -> usize {
+    let fam = fam.min(N_FAMS as u8 - 1);
+    let v = (voice as usize).min(n_voices(fam) - 1);
+    let mut p = 0;
+    for f in 0..fam {
+        p += n_voices(f);
+    }
+    p + v
+}
+
+/// The (family, voice) at position `pos` of the SOUND row (wraps).
+pub fn sound_at(pos: usize) -> (u8, u8) {
+    let mut p = pos % SOUND_COUNT;
+    for f in 0..N_FAMS as u8 {
+        let n = n_voices(f);
+        if p < n {
+            return (f, p as u8);
+        }
+        p -= n;
+    }
+    (0, 0)
+}
+
+/// The rules' view of an instrument: which of ORRERY's twelve sounds it behaves like for the backbeat anchors, the
+/// density bound and how many notes may ring at once. A kick keeps step 0, a snare or clap keeps 4 and 12, whatever
+/// instrument plays it.
+pub fn role_of(fam: u8, voice: u8) -> Sound {
+    let v = voice as usize;
+    match fam {
+        FAM_ORRERY | FAM_MIDI => Sound::from_index(v),
+        FAM_BASS => Sound::Bass,
+        FAM_MALLET => Sound::Marimba,
+        FAM_CHORD => Sound::Marimba,
+        _ => match v {
+            0 => Sound::Kick,
+            1 => Sound::Snare,
+            2..=4 => Sound::Tom,
+            5 => Sound::Clave,
+            6 => Sound::Clap,
+            7..=10 => Sound::Hat,
+            11 | 12 => Sound::Clave,
+            13 | 15 => Sound::Shaker,
+            _ => Sound::Conga,
+        },
+    }
+}
+
+/// The note a ring sends out for `step`: the tuned instruments send what they play, the others the General MIDI
+/// percussion note of their voice.
+pub fn gm_note(fam: u8, voice: u8) -> u8 {
+    match fam {
+        f if is_drums(f) => crate::apps::analog_drums::kits::voice_note(voice as usize % 16),
+        _ => match Sound::from_index(voice as usize) {
+            Sound::Kick => 36,
+            Sound::Snare => 38,
+            Sound::Clap => 39,
+            Sound::Hat => 42,
+            Sound::Shaker => 70,
+            Sound::Tom => 45,
+            Sound::Clave => 75,
+            Sound::Conga => 63,
+            _ => 60,
+        },
+    }
+}
+
+/// The scale degree a chord stab is built on at `step`: one, six, four, five (I vi IV V), a chord to a four steps.
+const CHORD_ROOTS: [i32; 16] = [0, 0, 0, 0, 5, 5, 5, 5, 3, 3, 3, 3, 4, 4, 4, 4];
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Ring {
     pub on: bool,
     /// Frozen: evolve leaves the ring alone.
     pub lock: bool,
+    /// The voice inside the instrument family (0 to 15; ORRERY's twelve sounds are 0 to 11).
     pub sound: u8,
     pub ratio: u8,
     /// Bit s is a hit on step s (step 0 at the top, turning clockwise).
@@ -217,44 +370,121 @@ pub struct Ring {
     pub mix: u8,
     /// A tuned ring's starting scale degree (0 to 7).
     pub degree: u8,
+    /// The instrument family (`FAM_*`).
+    pub fam: u8,
+    /// Bit s: that hit is a ghost note, quiet (only a hit that is not accented can be).
+    pub ghost: u16,
+    /// Micro-timing in ticks (-12 to 12): plus is later, minus is earlier.
+    pub micro: i8,
+    /// The MIDI channel the ring sends its notes on (1 to 16), 0 for none. A MIDI OUT ring always sends.
+    pub midi_ch: u8,
+    /// The note the ring sends for every hit, 0 for the instrument's own (key-following or General MIDI) notes.
+    pub midi_note: u8,
 }
 
 impl Ring {
-    pub const OFF: Ring = Ring { on: false, lock: false, sound: 0, ratio: RATIO_ONE as u8, mask: 0, accent: 0, chance: 100, mix: 80, degree: 0 };
+    pub const OFF: Ring = Ring { on: false, lock: false, sound: 0, ratio: RATIO_ONE as u8, mask: 0, accent: 0, chance: 100, mix: 80, degree: 0, fam: 0, ghost: 0, micro: 0, midi_ch: 0, midi_note: 0 };
 
+    /// The rules' view of the ring's instrument (ORRERY's own sound for family 0).
     pub fn sound(&self) -> Sound {
-        Sound::from_index(self.sound as usize)
+        role_of(self.fam, self.sound)
     }
     pub fn hits(&self) -> u32 {
         self.mask.count_ones()
     }
+    pub fn name(&self) -> String {
+        instrument_name(self.fam, self.sound)
+    }
+    /// True when the ring's notes go out as MIDI.
+    pub fn sends_midi(&self) -> bool {
+        self.midi_ch > 0 || self.fam == FAM_MIDI
+    }
     pub fn cfg(&self) -> u32 {
-        (self.on as u32) | (self.lock as u32) << 1 | (self.sound.min(11) as u32) << 2 | (self.ratio.min(11) as u32) << 6 | (self.chance.min(100) as u32) << 10 | (self.mix.min(100) as u32) << 17 | (self.degree.min(7) as u32) << 24
+        (self.on as u32)
+            | (self.lock as u32) << 1
+            | (self.sound.min(15) as u32) << 2
+            | (self.ratio.min(11) as u32) << 6
+            | (self.chance.min(100) as u32) << 10
+            | (self.mix.min(100) as u32) << 17
+            | (self.degree.min(7) as u32) << 24
+            | (self.fam.min(N_FAMS as u8 - 1) as u32) << 27
     }
     pub fn pat(&self) -> u32 {
         (self.accent as u32 & self.mask as u32) << 16 | self.mask as u32
     }
-    pub fn from_bits(cfg: u32, pat: u32) -> Ring {
+    /// Micro-timing, the MIDI channel and the MIDI note in one word.
+    pub fn ext(&self) -> u32 {
+        ((self.micro.clamp(-MICRO_MAX, MICRO_MAX) + MICRO_MAX) as u32) | (self.midi_ch.min(16) as u32) << 5 | (self.midi_note.min(127) as u32) << 10
+    }
+    pub fn from_words(cfg: u32, pat: u32, ext: u32, ghost: u32) -> Ring {
         let mask = (pat & 0xFFFF) as u16;
+        let accent = ((pat >> 16) as u16) & mask;
+        let fam = ((cfg >> 27 & 15) as u8).min(N_FAMS as u8 - 1);
         Ring {
             on: cfg & 1 == 1,
             lock: cfg >> 1 & 1 == 1,
-            sound: ((cfg >> 2 & 15) as u8).min(11),
+            sound: ((cfg >> 2 & 15) as u8).min(n_voices(fam) as u8 - 1),
             ratio: ((cfg >> 6 & 15) as u8).min(11),
             chance: ((cfg >> 10 & 127) as u8).min(100),
             mix: ((cfg >> 17 & 127) as u8).min(100),
             degree: (cfg >> 24 & 7) as u8,
+            fam,
             mask,
-            accent: ((pat >> 16) as u16) & mask,
+            accent,
+            ghost: (ghost & 0xFFFF) as u16 & mask & !accent,
+            micro: ((ext & 31) as i8 - MICRO_MAX).clamp(-MICRO_MAX, MICRO_MAX),
+            midi_ch: ((ext >> 5 & 31) as u8).min(16),
+            midi_note: ((ext >> 10 & 127) as u8).min(127),
         }
     }
+    pub fn from_bits(cfg: u32, pat: u32) -> Ring {
+        Ring::from_words(cfg, pat, Ring::OFF.ext(), 0)
+    }
     pub fn sanitise(&mut self) {
-        self.sound = self.sound.min(11);
+        self.fam = self.fam.min(N_FAMS as u8 - 1);
+        self.sound = self.sound.min(n_voices(self.fam) as u8 - 1);
         self.ratio = self.ratio.min(11);
         self.chance = self.chance.min(100);
         self.mix = self.mix.min(100);
         self.degree = self.degree.min(7);
+        self.micro = self.micro.clamp(-MICRO_MAX, MICRO_MAX);
+        self.midi_ch = self.midi_ch.min(16);
+        self.midi_note = self.midi_note.min(127);
         self.accent &= self.mask;
+        self.ghost &= self.mask & !self.accent;
+    }
+
+    /// Step `s` as it is: 0 off, 1 a hit, 2 an accent, 3 a ghost note.
+    pub fn step_state(&self, s: usize) -> u8 {
+        let b = 1u16 << (s & 15);
+        if self.mask & b == 0 {
+            0
+        } else if self.accent & b != 0 {
+            2
+        } else if self.ghost & b != 0 {
+            3
+        } else {
+            1
+        }
+    }
+    /// Puts step `s` into `state` (see `step_state`).
+    pub fn set_step_state(&mut self, s: usize, state: u8) {
+        let b = 1u16 << (s & 15);
+        self.mask &= !b;
+        self.accent &= !b;
+        self.ghost &= !b;
+        match state {
+            1 => self.mask |= b,
+            2 => {
+                self.mask |= b;
+                self.accent |= b
+            }
+            3 => {
+                self.mask |= b;
+                self.ghost |= b
+            }
+            _ => {}
+        }
     }
 }
 
@@ -271,12 +501,12 @@ pub struct Starter {
 /// The order rings are added in: kick, backbeat, offbeat hat, then three that cross the bar (3 : 4 clave, 5 : 4
 /// marimba, 7 : 4 bell), each a pattern that sounds right against the ones before it.
 pub const PLAN: [Starter; RINGS] = [
-    Starter { sound: Sound::Kick, ratio: 4, steps: &[0, 4, 8, 12], accents: &[0], degree: 0, mix: 90 },
-    Starter { sound: Sound::Snare, ratio: 4, steps: &[4, 12], accents: &[12], degree: 0, mix: 70 },
-    Starter { sound: Sound::Hat, ratio: 4, steps: &[2, 6, 10, 14], accents: &[10], degree: 0, mix: 60 },
-    Starter { sound: Sound::Clave, ratio: 3, steps: &[0, 3, 6, 10, 13], accents: &[0], degree: 0, mix: 60 },
-    Starter { sound: Sound::Marimba, ratio: 5, steps: &[0, 6, 11], accents: &[0], degree: 0, mix: 55 },
-    Starter { sound: Sound::Bell, ratio: 8, steps: &[0, 9], accents: &[0], degree: 2, mix: 45 },
+    Starter { sound: Sound::Kick, ratio: 4, steps: &[0, 4, 8, 12], accents: &[0], degree: 0, mix: 72 },
+    Starter { sound: Sound::Snare, ratio: 4, steps: &[4, 12], accents: &[12], degree: 0, mix: 56 },
+    Starter { sound: Sound::Hat, ratio: 4, steps: &[2, 6, 10, 14], accents: &[10], degree: 0, mix: 48 },
+    Starter { sound: Sound::Clave, ratio: 3, steps: &[0, 3, 6, 10, 13], accents: &[0], degree: 0, mix: 48 },
+    Starter { sound: Sound::Marimba, ratio: 5, steps: &[0, 6, 11], accents: &[0], degree: 0, mix: 44 },
+    Starter { sound: Sound::Bell, ratio: 8, steps: &[0, 9], accents: &[0], degree: 2, mix: 36 },
 ];
 
 /// Sixteen first kick patterns, one per pad: the pad you press on an empty orrery picks the groove. Every one has the
@@ -301,7 +531,7 @@ pub const KICK_STARTS: [&[u8]; 16] = [
 ];
 
 pub fn ring_from(s: &Starter) -> Ring {
-    Ring { on: true, lock: false, sound: s.sound.index() as u8, ratio: s.ratio, mask: steps_mask(s.steps), accent: steps_mask(s.accents), chance: 100, mix: s.mix, degree: s.degree }
+    Ring { on: true, mix: s.mix, degree: s.degree, sound: s.sound.index() as u8, ratio: s.ratio, mask: steps_mask(s.steps), accent: steps_mask(s.accents), ..Ring::OFF }
 }
 /// The ring that `PLAN` puts in slot `k`.
 pub fn starter_ring(k: usize) -> Ring {
@@ -367,6 +597,51 @@ pub fn note_of(sound: Sound, step: usize, degree: u8, tonic: u8, minor: bool) ->
         _ => 60,
     };
     n.clamp(12, 108) as u8
+}
+
+/// The root of the chord a CHORD ring plays at `step`: I vi IV V of the key, a chord to four steps, always a note of the
+/// scale.
+pub fn chord_root(step: usize, degree: u8, tonic: u8, minor: bool) -> u8 {
+    scale_note(48, tonic, minor, CHORD_ROOTS[step & 15] + degree as i32).clamp(24, 96) as u8
+}
+
+/// Whether the triad on that scale degree is minor in the key (the diminished triad is played minor).
+pub fn chord_is_minor(step: usize, degree: u8, minor: bool) -> bool {
+    let d = (CHORD_ROOTS[step & 15] + degree as i32).rem_euclid(7);
+    if minor {
+        matches!(d, 0 | 1 | 3 | 4)
+    } else {
+        matches!(d, 1 | 2 | 5 | 6)
+    }
+}
+
+/// The chord table entry of Plaits' chord engine a CHORD voice asks for (major, minor, the sevenths, the fifth).
+pub fn chord_index(voice: u8, minor: bool) -> usize {
+    match (voice, minor) {
+        (1, false) => 9,
+        (1, true) => 4,
+        (2, _) => 1,
+        (_, false) => 10,
+        (_, true) => 3,
+    }
+}
+
+/// The note a ring plays on `step` (the key's scale for every pitched instrument, the General MIDI note for a drum).
+pub fn ring_note(r: &Ring, step: usize, tonic: u8, minor: bool) -> u8 {
+    match r.fam {
+        FAM_ORRERY | FAM_MIDI => {
+            let s = r.sound();
+            if s.tuned() {
+                note_of(s, step, r.degree, tonic, minor)
+            } else {
+                gm_note(r.fam, r.sound)
+            }
+        }
+        FAM_BASS => note_of(Sound::Bass, step, r.degree, tonic, minor),
+        FAM_MALLET => note_of(Sound::Marimba, step, r.degree, tonic, minor),
+        FAM_CHORD => chord_root(step, r.degree, tonic, minor),
+        f => gm_note(f, r.sound),
+    }
 }
 
 /// True when `note` belongs to the scale of (tonic, minor).
@@ -511,7 +786,9 @@ pub fn evolve_once(rings: &mut [Ring; RINGS], amount: f32, drift: f32, d: &mut D
             which -= 1;
         }
     }
-    let weights = [4.0, 2.5 * (1.0 + dr) + 0.1, 2.5 * (1.0 - dr) + 0.1, 2.0, 0.6 + 2.4 * a, 2.0 * a * a, 2.5 * a * a, if a > 0.7 { (a - 0.7) * 10.0 } else { 0.0 }];
+    // Gentle: small moves (a hit shifts one step, one is added or taken away, an accent moves) at every amount; only
+    // the upper half of the dial may also rotate or nest a ring; a ring's ratio is never changed by evolve.
+    let weights = [4.0, 2.5 * (1.0 + dr) + 0.1, 2.5 * (1.0 - dr) + 0.1, 2.0, 0.6 + 1.4 * a, if a > 0.6 { 2.0 * a * a } else { 0.0 }, if a > 0.6 { 2.5 * a * a } else { 0.0 }, 0.0];
     for _ in 0..6 {
         let kind = MOVES[pick(&weights, d)];
         let before = rings[ring];
@@ -525,7 +802,8 @@ pub fn evolve_once(rings: &mut [Ring; RINGS], amount: f32, drift: f32, d: &mut D
                     continue;
                 }
                 let h = nth_bit(movable, d.below(movable.count_ones()));
-                let step = 1 + d.below(2) as i32;
+                let two = d.below(2) as i32;
+                let step = if a > 0.6 { 1 + two } else { 1 };
                 let dest = (h as i32 + if d.below(2) == 0 { step } else { -step }).rem_euclid(16) as u32;
                 if m >> dest & 1 == 1 || coincident(rings, ring, dest) >= 2 {
                     continue;
@@ -693,17 +971,10 @@ pub fn evolve_once(rings: &mut [Ring; RINGS], amount: f32, drift: f32, d: &mut D
                     return Some(Change { ring, kind });
                 }
             }
+            // a ring never leaves its grid by itself: a ratio changes by hand only
             Move::Ratio => {
-                if Some(ring) == pulse {
-                    continue;
-                }
-                let r = before.ratio as i32;
-                let to = r + if d.below(2) == 0 { 1 } else { -1 };
-                if to < 0 || to >= N_RATIOS as i32 || to == r {
-                    continue;
-                }
-                rings[ring].ratio = to as u8;
-                return Some(Change { ring, kind });
+                let _ = pulse;
+                continue;
             }
         }
     }
@@ -736,11 +1007,13 @@ pub struct Orrery {
     pub volume: u8,
     /// Transport follows the device clock instead of running on its own.
     pub follow: bool,
+    /// How loose the player is, percent: 0 is exactly on the grid, every hit the same.
+    pub humanize: u8,
 }
 
 impl Default for Orrery {
     fn default() -> Orrery {
-        Orrery { rings: [Ring::OFF; RINGS], bpm: DEFAULT_BPM, evolve: 0, drift: 0, swing: 0, seed: 0, key: 1, volume: DEFAULT_VOLUME, follow: false }
+        Orrery { rings: [Ring::OFF; RINGS], bpm: DEFAULT_BPM, evolve: 0, drift: 0, swing: 0, seed: 0, key: 1, volume: DEFAULT_VOLUME, follow: false, humanize: 0 }
     }
 }
 
@@ -760,6 +1033,7 @@ impl Orrery {
         self.seed = self.seed.min(1023);
         self.key = self.key.min(24);
         self.volume = self.volume.min(100);
+        self.humanize = self.humanize.min(100);
     }
 
     pub fn active(&self) -> usize {
@@ -778,11 +1052,13 @@ impl Orrery {
             ("Key".into(), self.key as f32 / 24.0),
             ("Volume".into(), self.volume as f32 / 100.0),
             ("Transport".into(), self.follow as u8 as f32),
+            ("Humanize".into(), self.humanize as f32 / 100.0),
         ];
         for (i, r) in self.rings.iter().enumerate() {
             let n = i + 1;
             v.push((format!("R{n} On"), r.on as u8 as f32));
-            v.push((format!("R{n} Sound"), r.sound as f32 / 11.0));
+            v.push((format!("R{n} Voice"), r.sound as f32 / 15.0));
+            v.push((format!("R{n} Inst"), r.fam as f32 / (N_FAMS - 1) as f32));
             v.push((format!("R{n} Ratio"), r.ratio as f32 / 11.0));
             v.push((format!("R{n} Hits"), r.mask as f32 / 65535.0));
             v.push((format!("R{n} Accent"), r.accent as f32 / 65535.0));
@@ -790,6 +1066,10 @@ impl Orrery {
             v.push((format!("R{n} Mix"), r.mix as f32 / 100.0));
             v.push((format!("R{n} Note"), r.degree as f32 / 7.0));
             v.push((format!("R{n} Lock"), r.lock as u8 as f32));
+            v.push((format!("R{n} Micro"), (r.micro + MICRO_MAX) as f32 / (2 * MICRO_MAX) as f32));
+            v.push((format!("R{n} MidiCh"), r.midi_ch as f32 / 16.0));
+            v.push((format!("R{n} MidiNote"), r.midi_note as f32 / 127.0));
+            v.push((format!("R{n} Ghost"), r.ghost as f32 / 65535.0));
         }
         v
     }
@@ -810,6 +1090,7 @@ impl Orrery {
                 "Key" => self.key = q(n, 24.0) as u8,
                 "Volume" => self.volume = q(n, 100.0) as u8,
                 "Transport" => self.follow = n >= 0.5,
+                "Humanize" => self.humanize = q(n, 100.0) as u8,
                 _ => {
                     let b = label.as_bytes();
                     if b.len() > 3 && b[0] == b'R' && b[1].is_ascii_digit() && b[2] == b' ' {
@@ -819,6 +1100,12 @@ impl Orrery {
                             match &label[3..] {
                                 "On" => ring.on = n >= 0.5,
                                 "Sound" => ring.sound = q(n, 11.0) as u8,
+                                "Voice" => ring.sound = q(n, 15.0) as u8,
+                                "Inst" => ring.fam = q(n, (N_FAMS - 1) as f32) as u8,
+                                "Micro" => ring.micro = q(n, (2 * MICRO_MAX) as f32) as i8 - MICRO_MAX,
+                                "MidiCh" => ring.midi_ch = q(n, 16.0) as u8,
+                                "MidiNote" => ring.midi_note = q(n, 127.0) as u8,
+                                "Ghost" => ring.ghost = q(n, 65535.0) as u16,
                                 "Ratio" => ring.ratio = q(n, 11.0) as u8,
                                 "Hits" => ring.mask = q(n, 65535.0) as u16,
                                 "Accent" => ring.accent = q(n, 65535.0) as u16,
@@ -846,9 +1133,9 @@ impl Orrery {
         let rings: Vec<Value> = self
             .rings
             .iter()
-            .map(|r| json!({"on": r.on, "lock": r.lock, "sound": r.sound, "ratio": r.ratio, "mask": r.mask, "accent": r.accent, "chance": r.chance, "mix": r.mix, "degree": r.degree}))
+            .map(|r| json!({"on": r.on, "lock": r.lock, "sound": r.sound, "ratio": r.ratio, "mask": r.mask, "accent": r.accent, "chance": r.chance, "mix": r.mix, "degree": r.degree, "fam": r.fam, "ghost": r.ghost, "micro": r.micro, "midi_ch": r.midi_ch, "midi_note": r.midi_note}))
             .collect();
-        json!({"bpm": self.bpm, "evolve": self.evolve, "drift": self.drift, "swing": self.swing, "seed": self.seed, "key": self.key, "volume": self.volume, "follow": self.follow, "rings": rings})
+        json!({"bpm": self.bpm, "evolve": self.evolve, "drift": self.drift, "swing": self.swing, "seed": self.seed, "key": self.key, "volume": self.volume, "follow": self.follow, "humanize": self.humanize, "rings": rings})
     }
 
     /// Reads whatever it can; a missing, out-of-range or wrongly typed field takes its default. Never panics.
@@ -880,6 +1167,9 @@ impl Orrery {
         if let Some(x) = flag(v, "follow") {
             o.follow = x;
         }
+        if let Some(x) = int(v, "humanize") {
+            o.humanize = x.clamp(0, 100) as u8;
+        }
         if let Some(list) = v.get("rings").and_then(|r| r.as_array()) {
             for (i, rv) in list.iter().take(RINGS).enumerate() {
                 let r = &mut o.rings[i];
@@ -890,7 +1180,22 @@ impl Orrery {
                     r.lock = x;
                 }
                 if let Some(x) = int(rv, "sound") {
-                    r.sound = x.clamp(0, 11) as u8;
+                    r.sound = x.clamp(0, 15) as u8;
+                }
+                if let Some(x) = int(rv, "fam") {
+                    r.fam = x.clamp(0, N_FAMS as i64 - 1) as u8;
+                }
+                if let Some(x) = int(rv, "ghost") {
+                    r.ghost = (x & 0xFFFF) as u16;
+                }
+                if let Some(x) = int(rv, "micro") {
+                    r.micro = x.clamp(-(MICRO_MAX as i64), MICRO_MAX as i64) as i8;
+                }
+                if let Some(x) = int(rv, "midi_ch") {
+                    r.midi_ch = x.clamp(0, 16) as u8;
+                }
+                if let Some(x) = int(rv, "midi_note") {
+                    r.midi_note = x.clamp(0, 127) as u8;
                 }
                 if let Some(x) = int(rv, "ratio") {
                     r.ratio = x.clamp(0, 11) as u8;
@@ -946,7 +1251,7 @@ impl Save {
                 }
             }
         }
-        let preset = v.get("preset").and_then(|x| x.as_u64()).unwrap_or(0).min(15 + MOMENTS as u64) as usize;
+        let preset = v.get("preset").and_then(|x| x.as_u64()).unwrap_or(0).min(60 + MOMENTS as u64) as usize;
         let ring = v.get("ring").and_then(|x| x.as_u64()).unwrap_or(0).min(RINGS as u64 - 1) as usize;
         Some(Save { now, moments, preset, ring })
     }
