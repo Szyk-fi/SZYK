@@ -3170,3 +3170,12 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Tests: Monsoon 29 (+1 ignored calibration), Biome 24 including the 50-seed 10-minute stability run; sound_audit, stop_audit, rt_audit, docs/port/row/manifest audits pass. rt_audit needed the test-only `record` flag so no Vec allocates.
 - Pictures: `PORTAMAX_VERIFY=monsoon,biome` writes `monsoon1-*` and `biome1-*` to `progress-shots/`.
 - Not done: SNAP keys-only layout for Biome.
+
+## 2026-11-17 - Tidepool, a game that is really music-making (Claude Sonnet 5.5, branch `tidepool`, worktree wt-tidepool)
+
+- New app `tidepool` (`src/apps/tidepool/`: `model.rs`, `engine.rs`, `ui.rs`, `files.rs`, `snap.rs`, `mod.rs`, tests; `apps/tidepool/manifest.toml`; `docs/TIDEPOOL.md`; manual 3.27). Pads wake creatures in a pool, the stick is a current, touching creatures sync and then merge. Every note is in key. Six levels open from musical events, never a fail state; free play opens all. Progress is saved under `saves_dir()/instance::save_key("tidepool")`.
+- The pool simulation runs inside the audio engine (32-sample control steps, atomics for the UI), so it keeps playing when left. Eight species voices plus Cairn's `Poly` for pad and rich voices, voice stealing, soft limiter, NaN guard, denormal flush.
+- Controls: D-pad up/down picks a row (8 rows), left/right changes it, SELECT resets, double-tap restores defaults, L1 + D-pad is the second dial. No knob wording. SNAP: keys only; gusts stand in for the stick (counted presses in `docs/TIDEPOOL.md`).
+- Registered: manifest, registry (generated), `assign_menu` EXCLUDED, `flavour/glass.rs` APPS, docs counts and `APP_PORTS.md` regenerated, `assets/app_previews/tidepool.png`, `verify_tidepool` in `display_preview.rs` (`progress-shots/tidepool1-*.png`). The Screen picture is 720 x 432 so it maps 1:1 under the shell's bottom bar.
+- Mac block cost: median about 0.18 ms, p99 about 1 ms per 480 frames at 16 creatures plus 4 predators (single worst blocks vary with machine load).
+- Not done: nobody listened to it; nothing ran on a Rove or SNAP; CPU on the Cortex-M7 unmeasured. Nothing merged or pushed.

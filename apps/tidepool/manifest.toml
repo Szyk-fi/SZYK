@@ -1,0 +1,12 @@
+id = "tidepool"
+name = "Tidepool"
+category = "instrument"
+description = "A pool of little creatures that play music. Press a pad to wake one, push them about with the stick, and when two touch and stay together they merge into something richer. The levels open as you make music; nothing is ever wrong."
+audio_outputs = ["Tidepool"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Tidepool Level",
+    "Tidepool: Current X",
+    "Tidepool: Current Y",
+]
+mod_outputs = []

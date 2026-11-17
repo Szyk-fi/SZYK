@@ -972,6 +972,14 @@ It opens silent. Press PLAY (F3) or any pad and the sky comes up. The **bottom t
 
 Its Notes cable on the patch map can send the stars' notes to another instrument. Jacks: `Constellation: Tension` (Mood), `Root note`, `Tone color`, `Voices` (Density), `Pulse rate`, `Motion`, `V/Oct`, `Trig`, `Level`, `Mixer: Constellation Level`; outputs `V/Oct Out` (follows the latest note any star played), `Gate Out`, `Trig Out`. Full description, measurements and what is not done: `docs/CONSTELLATION.md`.
 
+### 3.28 Tidepool (2026-11-17)
+
+A game that is really music-making. You look down on a pool. **Press a pad** and a little creature wakes where that pad sits; it plays a short pattern of notes, every one of them in the key and scale you chose, so there is no wrong note. The **stick is the current**: it pushes the creatures about the pool (half the stick, half the push; the heavy ones, bass and kick, move less). Two creatures that touch **sync** (their pulses lock and they play chord tones, louder and sweeter); if they stay together for a bar they **merge** into one richer creature, which can merge again into a chord of three or four notes. The pool opens silent; nothing plays until you press a pad, and nothing in it can be lost, scored or timed.
+
+The levels open as you make music, and the soft **tide chart** under the pool shows them as six lights on a slow wave with what to try next: SHALLOWS (pluck, bell), REEF (pad, kick, hat; opens with a first merge), TIDE (a tide every eight bars, glass and chirp, and four predators that mute, raise, speed up or echo whatever they sit on; opens with two merges and eight synced bars), UNDERTOW (a bass line that answers the melody, patterns of different lengths; opens with a triad and two kinds of predator), OPEN SEA (the tide changes key and a conductor walks the pool through a chord progression; opens with eight bars of polymeter and two tides), DEEP SONG (the pool records sixteen bars and plays them back; opens with a seventh chord and sixteen conducted bars). The last line of the screen always says what to do next. **R1** calls a predator, **L1 + a pad** sends a creature to sleep, a **stick click** calms the whole pool. A creature that is awake keeps playing when you leave the app.
+
+Settings (D-pad up and down pick one, left and right change it, SELECT resets it and a second SELECT puts every row back; L1 + left / right is the bigger step): Key, Scale (eight), Tempo, Mood (one macro for brightness, density and colour notes), Level (AUTO or any level that is open), Mode (LEVELS, or FREE PLAY which has everything open and counts nothing), Species (mixed or one of the eight) and Volume. How far you have got is saved with the app. Details, the exact unlock events and the SNAP key table: `docs/TIDEPOOL.md`. Simulator only: nothing here has been heard on a device.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**
@@ -1649,7 +1657,7 @@ Create = F3, D-pad = the device D-pad.
   hardware-derived timing and byte-for-byte ROM decode checks, not just
   "doesn't panic."
 
-## 12. The SNAP, keys only (Cairn, Runnel and Weave)
+## 12. The SNAP, keys only (Cairn, Runnel, Weave and Tidepool)
 
 The SNAP is the Rove's pocket sibling: a 320x240 screen, 16 pads, no touch, no stick. Cairn, Runnel and Weave have a layout for it.
 **Simulator only: nothing here has run on a SNAP, and nothing was heard on one.** The Rove's layout is unchanged.
@@ -1674,6 +1682,8 @@ rows 2, next track 2, enter eight notes 10, change an effect and its value 10, c
 pattern 2, chain pattern 05 again 7, undo 2, save and export 4. Details: `docs/CAIRN.md`, `docs/RUNNEL.md`.
 
 Weave on the SNAP: the pads are the sixteen steps; **F1** is the next layer (TAP, SHAPE, RULES, WIRE), **F2** the next track, **F3** the next row, **F4** SHARE; `-` and `+` change the row; SHIFT with them is the tempo; SHIFT + pad in TAP makes the track that many steps long; **REC** adds a rule or a wire; SHIFT + REC is SURPRISE ME. On SHARE the pads type the code (0 to F, and G to Z with SHIFT), **REC** loads it, F1 saves, F2 loads and F3 exports a WAV. Key presses (counted by tests): Weave hear the loop 1, four on the floor on the kick 4, add a ratchet 4, add a Euclidean rule 3, change a track's length 2, add a wire 4, a surprise pattern 2. Details: `docs/WEAVE.md`.
+
+Tidepool on the SNAP: pads wake creatures (SHIFT + pad sends one to sleep); there is no stick, so **SHIFT + F1 / F2 / F3 / F4** blow a gust left, up, down or right (it fades over a second or two); **F1** next row, **F2** calls a predator, **F3** shows the tide chart, **F4** (or PLAY) calms the pool; `-` and `+` change the row, SHIFT with them is the tempo. Key presses (counted by a test): wake a creature 1, a first sync 2 (two neighbouring pads, then about seven seconds), a first merge 2 (the same, about two and a half seconds more), a gust 2, call a predator 1. Details: `docs/TIDEPOOL.md`.
 
 ## Polish notes (2026-11-07)
 - Studio arrangement: each lane has M (mute) and S (solo). The dial bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.
