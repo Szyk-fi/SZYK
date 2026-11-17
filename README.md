@@ -17,7 +17,7 @@ reimplementations. See
 each one actually does today.
 
 The proposed screen target is **800 × 480 landscape (5:3)**. The Slint
-preview and enclosure mockup use that geometry; existing pixel artwork and
+preview and the enclosure view (the Rove body drawn to scale, see [docs/ROVE_BODY.md](docs/ROVE_BODY.md)) use that geometry; existing pixel artwork and
 console video retain their own proportions. See [display conventions and
 verification](docs/DISPLAY_800_480.md), including the current hardware
 multitouch limitations.

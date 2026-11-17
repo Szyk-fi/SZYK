@@ -20,7 +20,7 @@ pub fn render(directory: &str) {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(std::cell::Cell::new(std::time::Duration::ZERO));
     slint::platform::set_platform(Box::new(PreviewPlatform(window.clone(), clock.clone()))).unwrap();
-    window.set_size(PhysicalSize::new(1460, 656));
+    window.set_size(PhysicalSize::new(1530, 664));
     std::fs::create_dir_all(directory).unwrap();
     let ui = LiveHomeScreen::new().unwrap();
     ui.set_splash_active(false);
@@ -222,12 +222,12 @@ pub fn render(directory: &str) {
         apply_instrument_visual(&ui, app.slint_extra());
         slint::platform::update_timers_and_animations();
         window.request_redraw();
-        let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1460, 656);
-        window.draw_if_needed(|renderer| { renderer.render(pixels.make_mut_slice(), 1460); });
+        let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1530, 664);
+        window.draw_if_needed(|renderer| { renderer.render(pixels.make_mut_slice(), 1530); });
         // Save only the actual 640x360 display, omitting simulator controls.
         let mut screen = Vec::with_capacity(800 * 480 * 3);
-        for y in 92..572 {
-            let start = (y * 1460 + 208) * 3;
+        for y in 95..575 {
+            let start = (y * 1530 + 265) * 3;
             screen.extend_from_slice(&pixels.as_bytes()[start..start + 800 * 3]);
         }
         let slug = name.to_lowercase().replace(' ', "-").replace('\'', "");
@@ -238,14 +238,14 @@ pub fn render(directory: &str) {
         encoder.write_header().unwrap().write_image_data(&screen).unwrap();
         println!("Rendered {} from real module state", path.display());
         let enclosure = std::path::Path::new(directory).join(format!("{slug}-console.png"));
-        let mut encoder = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&enclosure).unwrap()), 1460, 656);
+        let mut encoder = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&enclosure).unwrap()), 1530, 664);
         encoder.set_color(png::ColorType::Rgb);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.write_header().unwrap().write_image_data(pixels.as_bytes()).unwrap();
         if name=="Chordsmith" {
             let events=Rc::new(RefCell::new(Vec::new()));let received=events.clone();
             ui.on_screen_touched(move|x,y|received.borrow_mut().push((x,y)));
-            let position=slint::LogicalPosition::new(208.+450.,92.+367.);
+            let position=slint::LogicalPosition::new(265.+450.,95.+367.);
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed{position,button:slint::platform::PointerEventButton::Left});
             assert!(events.borrow().contains(&(3002.,12.)),"native chord pad must send a press");
             for (x,y) in events.borrow_mut().drain(..){app.slint_pointer_pick(x,y);}
@@ -264,7 +264,7 @@ pub fn render(directory: &str) {
             let received = events.clone();
             ui.on_screen_touched(move |x, y| received.borrow_mut().push((x, y)));
             let click = |x: f32, y: f32| {
-                let position = slint::LogicalPosition::new(208. + x, 92. + y);
+                let position = slint::LogicalPosition::new(265. + x, 95. + y);
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left });
             };
@@ -322,9 +322,9 @@ pub fn render(directory: &str) {
                 position, button: slint::platform::PointerEventButton::Left,
             });
             window.request_redraw();
-            window.draw_if_needed(|renderer| { renderer.render(pixels.make_mut_slice(), 1460); });
+            window.draw_if_needed(|renderer| { renderer.render(pixels.make_mut_slice(), 1530); });
             let pressed = std::path::Path::new(directory).join("plaits-pressed-console.png");
-            let mut encoder = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(pressed).unwrap()), 1460, 656);
+            let mut encoder = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(pressed).unwrap()), 1530, 664);
             encoder.set_color(png::ColorType::Rgb);
             encoder.set_depth(png::BitDepth::Eight);
             encoder.write_header().unwrap().write_image_data(pixels.as_bytes()).unwrap();
@@ -357,9 +357,9 @@ pub fn render(directory: &str) {
             }
             assert_eq!(transport.get(), 2, "Anemone status button must route to F3 transport");
             window.request_redraw();
-            window.draw_if_needed(|renderer| { renderer.render(pixels.make_mut_slice(), 1460); });
+            window.draw_if_needed(|renderer| { renderer.render(pixels.make_mut_slice(), 1530); });
             let path = std::path::Path::new(directory).join("bloom-expanded-console.png");
-            let mut encoder = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(path).unwrap()), 1460, 656);
+            let mut encoder = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(path).unwrap()), 1530, 664);
             encoder.set_color(png::ColorType::Rgb);
             encoder.set_depth(png::BitDepth::Eight);
             encoder.write_header().unwrap().write_image_data(pixels.as_bytes()).unwrap();
@@ -484,15 +484,15 @@ pub fn render(directory: &str) {
 
 fn save_extra_frame(window: &MinimalSoftwareWindow, directory: &str, slug: &str) {
     window.request_redraw();
-    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1460, 656);
+    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1530, 664);
     let started = std::time::Instant::now();
-    window.draw_if_needed(|renderer| { renderer.render(pixels.make_mut_slice(), 1460); });
+    window.draw_if_needed(|renderer| { renderer.render(pixels.make_mut_slice(), 1530); });
     println!("{slug}: full software frame {:.1} ms", started.elapsed().as_secs_f64() * 1000.0);
     for full in [false, true] {
-        let (width, height, bytes) = if full { (1460, 656, pixels.as_bytes().to_vec()) } else {
+        let (width, height, bytes) = if full { (1530, 664, pixels.as_bytes().to_vec()) } else {
             let mut crop = Vec::with_capacity(800 * 480 * 3);
-            for y in 92..572 {
-                let start = (y * 1460 + 208) * 3;
+            for y in 95..575 {
+                let start = (y * 1530 + 265) * 3;
                 crop.extend_from_slice(&pixels.as_bytes()[start..start + 800 * 3]);
             }
             (800, 480, crop)
@@ -516,21 +516,21 @@ fn verify_console_controls(ui: &LiveHomeScreen, clock: &std::cell::Cell<std::tim
         position: LogicalPosition::new(x, y), button: PointerEventButton::Left,
     });
     let click = |x, y| { press(x, y); release(x, y); };
-    click(113.0, 167.0);
+    click(137.5, 217.8);
     assert_eq!(ui.get_navigation_delta(), -1, "D-pad up");
-    click(113.0, 249.0);
+    click(137.5, 313.8);
     assert_eq!(ui.get_navigation_delta(), 0, "D-pad down");
-    click(157.0, 205.0);
+    click(185.5, 265.8);
     assert_eq!(ui.get_knob2_delta(), 1.0, "D-pad right edits value");
-    click(75.0, 205.0);
+    click(89.5, 265.8);
     assert_eq!(ui.get_knob2_delta(), 0.0, "D-pad left edits value");
     // Deterministic timing: no real sleeps, and exact checks around the 250 ms boundary.
     let advance = |milliseconds| {
         clock.set(clock.get() + std::time::Duration::from_millis(milliseconds));
         slint::platform::update_timers_and_animations();
     };
-    for (x, y, nav, edit) in [(113.0, 167.0, -1, 0.0), (157.0, 205.0, 0, 1.0),
-                             (113.0, 249.0, 1, 0.0), (75.0, 205.0, 0, -1.0)] {
+    for (x, y, nav, edit) in [(137.5, 217.8, -1, 0.0), (185.5, 265.8, 0, 1.0),
+                             (137.5, 313.8, 1, 0.0), (89.5, 265.8, 0, -1.0)] {
         ui.set_navigation_delta(0);
         ui.set_knob2_delta(0.0);
         press(x, y);
@@ -559,14 +559,14 @@ fn verify_console_controls(ui: &LiveHomeScreen, clock: &std::cell::Cell<std::tim
     let selections = Rc::new(std::cell::Cell::new(0));
     let count = selections.clone();
     ui.on_knob1_clicked(move || count.set(count.get() + 1));
-    click(116.0, 208.0);
-    click(1333.0, 41.0);
-    click(116.0, 380.0);
+    click(137.5, 265.8);
+    click(1350.0, 30.0);
+    click(137.5, 457.6);
     assert_eq!(selections.get(), 3, "D-pad center, R1 and stick click select");
-    press(116.0, 380.0);
-    ui.window().dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(142.0, 380.0) });
+    press(137.5, 457.6);
+    ui.window().dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(163.5, 457.6) });
     assert!(ui.get_live_stick_x() > 0.9, "stick axis responds to drag");
-    release(142.0, 380.0);
+    release(163.5, 457.6);
     assert_eq!(ui.get_live_stick_x(), 0.0, "stick returns to center");
     assert_eq!(ui.get_live_stick_y(), 0.0);
     assert_eq!(selections.get(), 3, "stick drag must not also select");
@@ -574,18 +574,18 @@ fn verify_console_controls(ui: &LiveHomeScreen, clock: &std::cell::Cell<std::tim
     let events = buttons.clone();
     ui.on_f_clicked(move |i| events.borrow_mut().push(i));
     ui.set_transport_action("".into()); ui.set_pad_lock_available(false); ui.set_grid_mode_label("".into()); ui.set_midi_target_label("".into());
-    click(506.5, 548.0); click(709.5, 548.0);
+    click(563.5, 551.0); click(766.5, 551.0);
     assert!(buttons.borrow().is_empty(), "unsupported F2/F3 must not fire");
     ui.set_pad_lock_available(true); ui.set_transport_action("PLAY".into());
-    for i in 0..4 { click(308.0 + i as f32 * 200.0, 548.0); }
-    click(127.0, 41.0);
+    for i in 0..4 { click(365.0 + i as f32 * 200.0, 551.0); }
+    click(140.0, 30.0);
     assert_eq!(*buttons.borrow(), vec![0, 1, 2, 3, 0], "F1–F4 and L1 Home");
     let pads = Rc::new(RefCell::new(Vec::new()));
     let events = pads.clone();
     ui.on_pad_toggled(move |i, down| events.borrow_mut().push((i, down)));
     for i in 0..16 {
-        let x = 1093.5 + (i % 4) as f32 * 91.0;
-        let y = 191.5 + (i / 4) as f32 * 91.0;
+        let x = 1161.0 + (i % 4) as f32 * 91.76;
+        let y = 194.2 + (i / 4) as f32 * 91.76;
         click(x, y);
     }
     let expected: Vec<_> = (0..16).flat_map(|i| [(i, true), (i, false)]).collect();

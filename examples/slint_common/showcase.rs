@@ -871,7 +871,7 @@ pub fn render(directory: &str) {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(std::cell::Cell::new(std::time::Duration::ZERO));
     slint::platform::set_platform(Box::new(FilmPlatform(window.clone(), clock.clone()))).unwrap();
-    window.set_size(PhysicalSize::new(1460, 656));
+    window.set_size(PhysicalSize::new(1530, 664));
     let ui = LiveHomeScreen::new().unwrap();
     ui.set_preview_render(false);
     ui.set_audio_connected(true);
@@ -922,14 +922,14 @@ pub fn render(directory: &str) {
         let out = format!("{directory}/showcase-silent.mp4");
         Some(
             std::process::Command::new("ffmpeg")
-                .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "1460x656", "-r", &fps.to_string(), "-i", "-"])
+                .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "1530x664", "-r", &fps.to_string(), "-i", "-"])
                 .args(["-c:v", "libx264", "-preset", "slow", "-crf", "15", "-pix_fmt", "yuv420p", &out])
                 .stdin(std::process::Stdio::piped())
                 .spawn()
                 .expect("ffmpeg"),
         )
     };
-    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1460, 656);
+    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1530, 664);
 
     enum View {
         Splash(bool),
@@ -1043,7 +1043,7 @@ pub fn render(directory: &str) {
             slint::platform::update_timers_and_animations();
             window.request_redraw();
             window.draw_if_needed(|renderer| {
-                renderer.render(pixels.make_mut_slice(), 1460);
+                renderer.render(pixels.make_mut_slice(), 1530);
             });
             if let Some(child) = ffmpeg.as_mut() {
                 child.stdin.as_mut().unwrap().write_all(pixels.as_bytes()).unwrap();
@@ -1083,19 +1083,19 @@ pub fn stills(directory: &str) {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(std::cell::Cell::new(std::time::Duration::ZERO));
     slint::platform::set_platform(Box::new(StillPlatform(window.clone(), clock.clone()))).unwrap();
-    window.set_size(PhysicalSize::new(1460, 656));
+    window.set_size(PhysicalSize::new(1530, 664));
     let ui = LiveHomeScreen::new().unwrap();
     ui.set_preview_render(false);
     ui.set_audio_connected(true);
     ui.show().unwrap();
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     launcher::install_catalog(manifests.iter().map(|m| (m.name.clone(), m.category.clone(), m.description.clone())));
-    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1460, 656);
+    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1530, 664);
     let save = |window: &MinimalSoftwareWindow, pixels: &mut SharedPixelBuffer<Rgb8Pixel>, slug: &str| {
         slint::platform::update_timers_and_animations();
         window.request_redraw();
         window.draw_if_needed(|renderer| {
-            renderer.render(pixels.make_mut_slice(), 1460);
+            renderer.render(pixels.make_mut_slice(), 1530);
         });
         let write = |path: String, w: u32, h: u32, data: &[u8]| {
             let mut enc = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(path).unwrap()), w, h);
@@ -1103,10 +1103,10 @@ pub fn stills(directory: &str) {
             enc.set_depth(png::BitDepth::Eight);
             enc.write_header().unwrap().write_image_data(data).unwrap();
         };
-        write(format!("{directory}/{slug}-console.png"), 1460, 656, pixels.as_bytes());
+        write(format!("{directory}/{slug}-console.png"), 1530, 664, pixels.as_bytes());
         let mut screen = Vec::with_capacity(800 * 480 * 3);
-        for y in 92..572 {
-            let start = (y * 1460 + 208) * 3;
+        for y in 95..575 {
+            let start = (y * 1530 + 265) * 3;
             screen.extend_from_slice(&pixels.as_bytes()[start..start + 800 * 3]);
         }
         write(format!("{directory}/{slug}.png"), 800, 480, &screen);
@@ -1279,7 +1279,7 @@ pub fn record_turing(directory: &str) {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(std::cell::Cell::new(std::time::Duration::ZERO));
     slint::platform::set_platform(Box::new(RecPlatform(window.clone(), clock.clone()))).unwrap();
-    window.set_size(PhysicalSize::new(1460, 656));
+    window.set_size(PhysicalSize::new(1530, 664));
     let ui = LiveHomeScreen::new().unwrap();
     ui.set_preview_render(false);
     ui.set_audio_connected(true);
@@ -1292,7 +1292,7 @@ pub fn record_turing(directory: &str) {
     app.on_enter();
     let mut dsp = app.audio_processor();
     dress_play("Turing Machine", &mut app);
-    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1460, 656);
+    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1530, 664);
     let mut buf = vec![0.0f32; BLOCK * 2];
     let blocks_per_frame = (SR as usize / BLOCK) / fps;
     let frames = (secs * fps as f64) as usize;
@@ -1320,11 +1320,11 @@ pub fn record_turing(directory: &str) {
         slint::platform::update_timers_and_animations();
         window.request_redraw();
         window.draw_if_needed(|renderer| {
-            renderer.render(pixels.make_mut_slice(), 1460);
+            renderer.render(pixels.make_mut_slice(), 1530);
         });
         let mut screen = Vec::with_capacity(800 * 480 * 3);
-        for y in 92..572 {
-            let start = (y * 1460 + 208) * 3;
+        for y in 95..575 {
+            let start = (y * 1530 + 265) * 3;
             screen.extend_from_slice(&pixels.as_bytes()[start..start + 800 * 3]);
         }
         let mut enc = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(format!("{directory}/screens/screen_{f:05}.png")).unwrap()), 800, 480);

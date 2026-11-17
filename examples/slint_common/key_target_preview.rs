@@ -13,7 +13,7 @@ pub fn render(directory: &str) {
     }
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Preview(window.clone()))).unwrap();
-    window.set_size(PhysicalSize::new(1460, 656));
+    window.set_size(PhysicalSize::new(1530, 664));
     let ui = LiveHomeScreen::new().unwrap();
     ui.set_splash_active(false);
     ui.set_preview_render(true);
@@ -145,16 +145,16 @@ pub fn render(directory: &str) {
         })
         .collect::<Vec<_>>();
     ui.set_live_pad_colors(Rc::new(slint::VecModel::from(colors)).into());
-    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1460, 656);
+    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1530, 664);
     window.request_redraw();
     window.draw_if_needed(|r| {
-        r.render(pixels.make_mut_slice(), 1460);
+        r.render(pixels.make_mut_slice(), 1530);
     });
     let file = std::fs::File::create(
         std::path::Path::new(directory).join("rove-bebot-keys-beads-controls.png"),
     )
     .unwrap();
-    let mut encoder = png::Encoder::new(file, 1460, 656);
+    let mut encoder = png::Encoder::new(file, 1530, 664);
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
     encoder

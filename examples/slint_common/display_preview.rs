@@ -14,6 +14,8 @@ mod preset_sheet_check;
 mod pedboards_check;
 #[path = "assign_sheet_check.rs"]
 mod assign_sheet_check;
+#[path = "rove_body_check.rs"]
+mod rove_body_check;
 #[path = "tessera_menu_check.rs"]
 mod tessera_menu_check;
 #[path = "glass_card_check.rs"]
@@ -93,7 +95,7 @@ pub fn render(directory: &str) {
                 "detail_scroll" => verify_detail_scroll(&ui, &window, directory), "page_stills" => verify_page_stills(&ui, &window, directory),
                 "menu_walk" => verify_menu_walk(&ui, &window, directory), "app_pointer" => verify_app_pointer_walk(&ui, &window, directory),
                 "pedboards" => pedboards_check::verify(&ui, &window, directory),
-                "double_tap" => verify_double_tap(&ui, &window, directory), "knob_range" => knob_range::verify(&ui, &window, directory), "trigger_button" => verify_trigger_button(&ui, &window, directory), "layout_stability" => layout_stability::verify(&ui, &window, directory), "preset_sheet" => preset_sheet_check::verify(&ui, &window, directory), "assign_sheet" => assign_sheet_check::verify(&ui, &window, directory), "tessera_menu" => tessera_menu_check::verify(&ui, &window, directory), "glass_card" => glass_card_check::verify(&ui, &window, directory), "home_tiles" => render_home_tiles(&ui, &window, directory),
+                "double_tap" => verify_double_tap(&ui, &window, directory), "knob_range" => knob_range::verify(&ui, &window, directory), "trigger_button" => verify_trigger_button(&ui, &window, directory), "layout_stability" => layout_stability::verify(&ui, &window, directory), "preset_sheet" => preset_sheet_check::verify(&ui, &window, directory), "assign_sheet" => assign_sheet_check::verify(&ui, &window, directory), "rove_body" => rove_body_check::verify(&ui, &window, directory), "tessera_menu" => tessera_menu_check::verify(&ui, &window, directory), "glass_card" => glass_card_check::verify(&ui, &window, directory), "home_tiles" => render_home_tiles(&ui, &window, directory),
                 other => panic!("PORTAMAX_VERIFY: unknown check {other:?}"),
             }
         }
@@ -208,12 +210,12 @@ pub fn render(directory: &str) {
             apply_scale_visual(&ui, app.slint_scale_info());
             apply_play_column(&ui, app.play_column());
             apply_instrument_visual(&ui, app.slint_extra());
-            for (w, h) in [(800,480), (1000,600), (1460,656), (1600,900)] {
+            for (w, h) in [(800,480), (1000,600), (1530,664), (1600,900)] {
                 if previews_only && w != 800 { continue; }
                 window.set_size(PhysicalSize::new(w,h));
                 slint::platform::update_timers_and_animations();
-                assert_eq!(ui.get_live_display_width(), if w < 1460 {w as f32} else {800.});
-                assert_eq!(ui.get_live_display_height(), if w < 1460 {h as f32} else {480.});
+                assert_eq!(ui.get_live_display_width(), if w < 1530 {w as f32} else {800.});
+                assert_eq!(ui.get_live_display_height(), if w < 1530 {h as f32} else {480.});
                 let slug = format!("{}-{}-{w}x{h}", manifest.id, if menu {"menu"} else {"play"});
                 save(&window, directory, &slug, w, h);
                 report.push_str(&format!("{},{},{w},{h}\n",manifest.id,if menu {"menu"} else {"play"}));
@@ -234,7 +236,7 @@ pub fn render(directory: &str) {
         ui.set_home_title(manifests[0].name.as_str().into());
         ui.set_home_description(manifests[0].description.as_str().into());
         ui.set_home_names(Rc::new(slint::VecModel::from(manifests.iter().take(6).map(|m|m.name.clone().into()).collect::<Vec<slint::SharedString>>())).into());
-        for (w,h) in [(800,480),(1460,656)] {
+        for (w,h) in [(800,480),(1530,664)] {
             window.set_size(PhysicalSize::new(w,h)); slint::platform::update_timers_and_animations();
             save(&window,directory,&format!("{name}-{w}x{h}"),w,h);
         }

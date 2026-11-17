@@ -23,7 +23,7 @@ pub fn render(directory: &str) {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(std::cell::Cell::new(std::time::Duration::ZERO));
     slint::platform::set_platform(Box::new(HowtoPlatform(window.clone(), clock.clone()))).unwrap();
-    window.set_size(PhysicalSize::new(1460, 656));
+    window.set_size(PhysicalSize::new(1530, 664));
     std::fs::create_dir_all(directory).unwrap();
     // The run stores a moment and binds a route; keep those out of the
     // player's real saves/.
@@ -87,12 +87,12 @@ pub fn render(directory: &str) {
         clock.set(clock.get() + std::time::Duration::from_secs(2));
         slint::platform::update_timers_and_animations();
         window.request_redraw();
-        let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1460, 656);
+        let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(1530, 664);
         window.draw_if_needed(|renderer| {
-            renderer.render(pixels.make_mut_slice(), 1460);
+            renderer.render(pixels.make_mut_slice(), 1530);
         });
         let path = std::path::Path::new(directory).join(file);
-        let mut encoder = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&path).unwrap()), 1460, 656);
+        let mut encoder = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&path).unwrap()), 1530, 664);
         encoder.set_color(png::ColorType::Rgb);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.write_header().unwrap().write_image_data(pixels.as_bytes()).unwrap();
