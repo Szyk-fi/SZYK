@@ -157,7 +157,7 @@ in the manual and are only on the Edit screen.
 ## NAM captures: two pedals
 
 `NAM Capture` (Drive) and `NAM Amp` (Amp & Cab) each hold one `.nam` capture, chosen on the pedal face with the
-PREV / NEXT buttons either side of the name display (hardware: L1 + K1 steps forward). The list is every `.nam`
+PREV / NEXT buttons either side of the name display (hardware: L1 + D-pad left / right steps). The list is every `.nam`
 in `sd/nam/` followed by the factory models in `assets/amp/models`. With nothing available the display reads
 `EMPTY - add .nam files to sd/nam/`. The engine is the amp app's (`amp_neural::neural`, nothing forked).
 
@@ -219,7 +219,7 @@ New files (all additive): `looper.rs`, `time_fx.rs`, `time_fx_verbs.rs`, `tone_f
 
 The catalogue is 78 pedals (was 37) in ten families; `tools/pedal_catalogue.txt` is regenerated.
 
-**The picker** (Browse view): two rows of chips (ALL, FAVOURITES, RECENT and the ten families), eight cards a page with a small coloured miniature, family glyph, knob row and LED for each pedal, a page stepper (`<  n / N  >`, wraps), a first-letter stepper (`< ANY >`, only letters that exist in the current filter), a star on every card (own 46 px wide touch target) and a RECENT list of the last twelve pedals added. Favourites and recents are stored by id in `picker.json` beside the board and survive a restart; the picker opens on RECENT when there is one. Hardware: K1 steps the filter, K2 steps the pedal and carries into the neighbouring filter at the ends, press K2 adds, R1 cancels. Blurbs longer than three lines end in "...". Board ordering and dragging are untouched.
+**The picker** (Browse view): two rows of chips (ALL, FAVOURITES, RECENT and the ten families), eight cards a page with a small coloured miniature, family glyph, knob row and LED for each pedal, a page stepper (`<  n / N  >`, wraps), a first-letter stepper (`< ANY >`, only letters that exist in the current filter), a star on every card (own 46 px wide touch target) and a RECENT list of the last twelve pedals added. Favourites and recents are stored by id in `picker.json` beside the board and survive a restart; the picker opens on RECENT when there is one. Hardware: L1 + D-pad left / right steps the filter, D-pad left / right steps the pedal and carries into the neighbouring filter at the ends, SELECT adds, R1 cancels. Blurbs longer than three lines end in "...". Board ordering and dragging are untouched.
 
 **Tests added**: `tests_fx.rs` (registered in the right family; each pedal sounds in a -30..+24 dB band and differs from the dry signal; siblings differ; every control moves the sound; delays and reverbs ring out; moving effects keep moving; the Loop Station records, repeats, overdubs and undoes; catchers hold; octave down lands near 110 Hz; the gate verb's hold changes its tail; blurbs fit a card) and `tests_picker.rs` (every family list, A to Z for ALL, the letter stepper reaches every pedal, real taps on chips / pages / cards / stars, targets of at least 36 px and no overlapping zones on every page of every filter, favourites and recents persist across a restart). The existing global tests (finite and bounded at extremes, tails settle, CPU per pedal, stereo identity, legible looks, distinct enclosures, touch targets) cover the new pedals too. Pictures: `PEDAL_SHOTS=dir PEDAL_PREFIX=fix24b cargo test --release --lib render_picker_pictures -- --ignored`.
 
@@ -244,3 +244,16 @@ New files: `amps.rs` (family AMP & CAB: 8 amp heads / preamps and 6 cabinets), `
 ## Demo bass (`bass.rs`)
 
 The Input row cycles Live / Demo guitar / Demo bass. Demo bass is a plucked-finger bass: Karplus-Strong on a variable-length delay line (so notes can slide), a soft finger excitation (two one-pole filters, no DC), a one-pole output filter near 1.1 kHz for the round tone, and a decay time of about 4 s whatever the pitch. Four voices, one string: a new note damps the old one. The groove is four bars of E minor funk/rock at 96 bpm, E1 (41.2 Hz) up to G3, with ghost notes (muted thumps), a slide up (D2 to E2) and a long slide down to the low E at the end of the loop. The delay line is 8192 samples: E1 needs 1165 at 48 kHz, 2330 at 96 kHz and 4660 at 192 kHz, so every rate the engine accepts is exact. Nothing is allocated in `render`. The choice is runtime state like the demo/live switch (`Shared::bass` beside `Shared::demo`; nothing about it is saved in boards or scenes, so older files load unchanged, and choosing a live source puts it back to Live). PLAY AGAIN restarts the guitar and the bass from the top of their loops. Tests in `bass.rs` (non-silent, bounded, deterministic restart, fundamental within 1.5 % at 44.1 to 192 kHz, slide, duller than the guitar, finite through every amp and drive) and `tests.rs` (cycling, setup buttons, the BOARDS button, replay through the processor). Not heard by ear.
+
+## 2026-11-17: reaching your own boards (branch `pedalboard-boards`)
+Owner report: "I can't access my own boards in pedalboard". The boards were saved correctly (`presets_user.json` beside the
+scenes, keyed by the instance's `save_key`); they were not reachable. The shared sheet had no MINE chip, its category chips
+ran past the screen edge so a category the player invented was off screen, the D-pad had no way to a chip at all, and the
+shell blanked L1 for a play-surface app. Now: MINE is always on screen (newest first, "3 boards", empty state "Nothing saved
+yet. Press SAVE"), the chips are a window of four that the arrows slide, the D-pad and pads reach every chip, the sheet
+opens on MINE when the current board is the player's, a board that does not read back is listed greyed with the reason
+and written back untouched (a corrupt boards file is copied to `presets_user.json.unreadable` before a save, where it used
+to be overwritten), RENAME and DELETE (with a confirm) work on a player's board. Pedalboard answers `owns_shoulders()`.
+The strip and help no longer say K1 / K2: L1 + D-pad, SELECT and R1 are named as the other apps do. Tests:
+`src/apps/pedalboard/boards_tests.rs`, `src/presets/boards_tests.rs`; pictures `PORTAMAX_VERIFY=pedboards`
+(`examples/slint_common/pedboards_check.rs`). Pedalboard has no SNAP layout, and SNAP has no preset sheet. Not run on hardware.

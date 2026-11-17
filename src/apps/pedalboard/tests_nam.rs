@@ -672,7 +672,7 @@ fn the_picker_on_the_face_steps_through_the_cards_files_and_the_name_changes() {
     app.paint();
     assert!(app.ui.zones.iter().all(|z| z.w >= 36 && z.h >= 36));
     assert!(app.ui.zones.iter().filter(|z| matches!(z.act, Act::Cap(_))).count() >= 3, "previous, next and the name display");
-    assert!(app.hint().contains("L1+K1 CAPTURE"));
+    assert!(app.hint().contains("PREV/NEXT FOR CAPTURES"));
 }
 
 #[test]

@@ -17,6 +17,8 @@ pub mod browser;
 pub mod factory_data;
 pub mod features;
 pub mod generic;
+pub mod keys;
+pub mod sheet;
 pub mod store;
 
 use crate::app::App;
@@ -45,6 +47,11 @@ pub fn slug(name: &str) -> String {
         }
     }
     out.trim_matches('-').to_string()
+}
+
+/// "User 1", "User 2" ...: the first name no entry of the player's own already has (in any category).
+pub fn next_user_name(entries: &[Entry]) -> String {
+    (1..).map(|n| format!("User {n}")).find(|name| !entries.iter().any(|e| e.user && e.name == *name)).unwrap_or_else(|| "User".into())
 }
 
 /// A small deterministic generator for RANDOM / MUTATE (no allocation, no clock).
@@ -100,6 +107,49 @@ impl Session {
         Some(Session { shell_name: shell_name.to_string(), backend, store, favs })
     }
 
+    /// The sheet's list model as it opens: it starts on MINE when the loaded entry is one of the player's own.
+    pub fn open_browser(&mut self, app: &mut dyn App) -> browser::Browser {
+        let entries = self.entries(app);
+        let cats = self.categories(app);
+        let favs = entries.iter().enumerate().map(|(i, e)| self.is_favourite(app, i, e)).collect();
+        let cur = self.current(app);
+        let mut b = browser::Browser::new(entries, cats, favs, cur, self.recents());
+        b.set_noun(self.noun(app));
+        let p = self.problems(app);
+        b.set_problems(p);
+        b
+    }
+    /// After a save, a rename, a delete or a load: the list model follows the app's store.
+    pub fn refresh(&mut self, app: &mut dyn App, b: &mut browser::Browser) {
+        let entries = self.entries(app);
+        let cats = self.categories(app);
+        let favs = entries.iter().enumerate().map(|(i, e)| self.is_favourite(app, i, e)).collect();
+        let cur = self.current(app);
+        b.replace(entries, cats, favs, cur);
+        b.set_noun(self.noun(app));
+        let p = self.problems(app);
+        b.set_problems(p);
+    }
+
+    /// SAVE on the sheet: the sound on the panel becomes one of the player's own entries, named "User 1", "User 2" ... (the
+    /// first number no entry of theirs uses, so a delete never makes the next save replace another board). It is filed in the
+    /// category being browsed; with none chosen, in the app's own place for them, else the loaded entry's category.
+    /// Returns (index, name, category).
+    pub fn save_from_sheet(&mut self, app: &mut dyn App, b: &browser::Browser) -> Result<(usize, String, String), String> {
+        let entries = self.entries(app);
+        let cat = match b.category_chip() {
+            Some(c) => c.to_string(),
+            None => self
+                .user_category(app)
+                .or_else(|| b.current().and_then(|c| entries.get(c)).map(|e| e.category.clone()))
+                .or_else(|| self.categories(app).first().cloned())
+                .unwrap_or_else(|| "User".into()),
+        };
+        let name = next_user_name(&entries);
+        let idx = self.save_user(app, &name, &cat)?;
+        Ok((idx, name, cat))
+    }
+
     pub fn has_presets(shell_name: &str, app: &mut dyn App) -> bool {
         app.presets().is_some() || factory_data::json(&base_id(shell_name)).is_some()
     }
@@ -150,6 +200,59 @@ impl Session {
             Backend::Native => app.presets().ok_or("no presets")?.save_user(name, category),
             Backend::Generic(g) => g.save_user(app, &self.store, name, category),
         }
+    }
+    /// Per entry: why it cannot be loaded (`None`: it can). Only an app's own store can hold a board that fails to read.
+    pub fn problems(&mut self, app: &mut dyn App) -> Vec<Option<String>> {
+        match &self.backend {
+            Backend::Native => match app.presets() {
+                Some(s) => (0..s.entries().len()).map(|i| s.unreadable(i)).collect(),
+                None => Vec::new(),
+            },
+            Backend::Generic(g) => vec![None; g.entries().len()],
+        }
+    }
+    /// What the entries are called in the plural.
+    pub fn noun(&mut self, app: &mut dyn App) -> &'static str {
+        match &self.backend {
+            Backend::Native => app.presets().map_or("presets", |s| s.noun()),
+            Backend::Generic(_) => "presets",
+        }
+    }
+    /// The category SAVE files under when none is being browsed (the app's own choice, if it has one).
+    pub fn user_category(&mut self, app: &mut dyn App) -> Option<String> {
+        match &self.backend {
+            Backend::Native => app.presets().and_then(|s| s.user_category()),
+            Backend::Generic(_) => None,
+        }
+    }
+    /// Whether the sheet offers RENAME and DELETE for the player's own entries.
+    pub fn manages_user(&mut self, app: &mut dyn App) -> bool {
+        match &self.backend {
+            Backend::Native => app.presets().is_some_and(|s| s.manages_user()),
+            Backend::Generic(_) => true,
+        }
+    }
+    pub fn rename_user(&mut self, app: &mut dyn App, idx: usize, name: &str) -> Result<usize, String> {
+        match &mut self.backend {
+            Backend::Native => app.presets().ok_or("no presets")?.rename_user(idx, name),
+            Backend::Generic(g) => g.rename_user(&self.store, idx, name),
+        }
+    }
+    pub fn delete_user(&mut self, app: &mut dyn App, idx: usize) -> Result<(), String> {
+        let key = self.entries(app).get(idx).map(|e| store::key(&e.category, &e.name));
+        let r = match &mut self.backend {
+            Backend::Native => app.presets().ok_or("no presets")?.delete_user(idx),
+            Backend::Generic(g) => g.delete_user(&self.store, idx),
+        };
+        // A deleted entry must not stay a favourite: its index will be reused by the next one saved.
+        if r.is_ok() {
+            if let Some(k) = key {
+                if self.favs.remove(&k) {
+                    self.store.set_favourite(&k, false);
+                }
+            }
+        }
+        r
     }
     pub fn randomize(&mut self, app: &mut dyn App, seed: u64) {
         match &mut self.backend {
@@ -211,3 +314,5 @@ mod tests;
 mod wave1a_tests;
 #[cfg(test)]
 pub mod granular_harness;
+#[cfg(test)]
+mod boards_tests;

@@ -11,8 +11,8 @@ use std::{cell::RefCell, rc::Rc};
 use super::super::{preset_frame, PresetEv, PresetUi};
 
 const IDS: &[&str] = &["prophet", "june60", "bebot", "vocoder", "hydra", "tessera", "braids", "plaits", "dexed", "elements", "rings", "atlas", "trellis", "analog_drums", "pedalboard", "clouds", "beads", "sylph", "emcee"];
-const ROW_Y: f32 = 68.0;
-const ROW_H: f32 = 36.0;
+const ROW_Y: f32 = 72.0;
+const ROW_H: f32 = 48.0;
 
 fn grab(window: &MinimalSoftwareWindow, w: u32, h: u32) -> Vec<u8> {
     let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(w, h);
@@ -67,13 +67,13 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
         pu.borrow_mut().pending.push(PresetEv::Open(0));
         frame(&pu, &mut apps);
         if !pu.borrow().open { bad.push(format!("{id}: the sheet did not open")); continue; }
-        let listed = pu.borrow().browser.as_ref().map_or(0, |b| b.len());
+        let listed = pu.borrow().browser().map_or(0, |b| b.len());
         if listed == 0 { bad.push(format!("{id}: the sheet lists nothing")); }
 
         window.set_size(PhysicalSize::new(800, 480));
         let first = grab(window, 800, 480);
 
-        // Find where the sheet sits on screen: the y offset at which a tap on row 2 selects row 2.
+        // Find where the sheet sits on screen: the y offset at which a tap on row 2 selects row 2 (rows are 48 px).
         let mut offset = None;
         for off in (-60..=80).step_by(12).map(|v| v as f32) {
             *pu.borrow_mut() = PresetUi::new();
@@ -86,15 +86,15 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
         let Some(off) = offset else { bad.push(format!("{id}: a tap on a list row did not select it")); continue };
 
         // A tap on a row loads that preset: it is the one marked current afterwards.
-        let want = pu.borrow().browser.as_ref().and_then(|b| b.rows().get(2).map(|r| r.idx));
-        let got = pu.borrow().browser.as_ref().and_then(|b| b.current());
+        let want = pu.borrow().browser().and_then(|b| b.rows().get(2).map(|r| r.idx));
+        let got = pu.borrow().browser().and_then(|b| b.current());
         if want.is_none() || want != got { bad.push(format!("{id}: tapping row 3 loaded {got:?}, not {want:?}")); }
 
         // The category arrow in the chip row steps to the next category.
-        let chip0 = pu.borrow().browser.as_ref().map_or(0, |b| b.chip);
-        tap(window, 800.0 - 46.0 + 18.0, off + 30.0 + 18.0);
+        let chip0 = pu.borrow().browser().map_or(0, |b| b.chip);
+        tap(window, 800.0 - 54.0 + 24.0, off + 24.0 + 24.0);
         frame(&pu, &mut apps);
-        let chip1 = pu.borrow().browser.as_ref().map_or(0, |b| b.chip);
+        let chip1 = pu.borrow().browser().map_or(0, |b| b.chip);
         if chip1 == chip0 { bad.push(format!("{id}: the category arrow did not change the category")); }
 
         // Pictures.

@@ -20,13 +20,37 @@ pub struct Item {
     pub scene: Scene,
 }
 
+/// One of the player's boards as the file holds it. A board that does not read back is kept (listed greyed, with the
+/// reason) and written back untouched, so nothing the player saved is ever dropped by a save, a rename or a delete.
+struct UserBoard {
+    entry: PresetEntry,
+    /// `None` when the board does not read back (`problem` says why).
+    scene: Option<Scene>,
+    problem: Option<String>,
+    /// The file's own text for this board, written back as it was (so a pedal this build does not know survives a save).
+    /// `None` for a board made this session, and, with no scene, for the stand-in of a file that cannot be read at all.
+    raw: Option<Value>,
+}
+
+impl UserBoard {
+    fn to_json(&self) -> Option<Value> {
+        match (&self.raw, &self.scene) {
+            (Some(r), _) => Some(r.clone()),
+            (None, Some(s)) => Some(json!({ "name": self.entry.name, "category": self.entry.category, "scene": s.to_json() })),
+            (None, None) => None,
+        }
+    }
+}
+
 pub struct PedPresets {
     sh: Arc<Shared>,
     dir: PathBuf,
     factory: Vec<Item>,
-    user: Vec<Item>,
+    user: Vec<UserBoard>,
     cats: Vec<String>,
     cur: Option<usize>,
+    /// The whole boards file could not be read: why. The next write keeps a copy of it first.
+    damaged: Option<String>,
 }
 
 fn snap(id: &str, on: bool, set: &serde_json::Map<String, Value>) -> Option<SlotSnap> {
@@ -91,6 +115,24 @@ impl Rng {
     }
 }
 
+/// The name a board file entry is listed under: its own, else a numbered stand-in.
+fn board_name(v: &Value, i: usize) -> String {
+    v.get("name").and_then(|n| n.as_str()).map(|n| n.trim().chars().take(24).collect::<String>()).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("Board {}", i + 1))
+}
+
+/// Pedal ids a saved board names that this build does not have (they are left out when the board loads).
+fn unknown_pedals(scene: &Value) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in scene.get("slots").and_then(|a| a.as_array()).into_iter().flatten() {
+        if let Some(id) = s.get("id").and_then(|x| x.as_str()) {
+            if by_id(id).is_none() && !out.iter().any(|o| o == id) {
+                out.push(id.to_string());
+            }
+        }
+    }
+    out
+}
+
 impl PedPresets {
     pub fn new(sh: Arc<Shared>, dir: PathBuf) -> Self {
         let factory = factory_items();
@@ -100,34 +142,90 @@ impl PedPresets {
                 cats.push(it.entry.category.clone());
             }
         }
-        let mut p = PedPresets { sh, dir, factory, user: Vec::new(), cats, cur: None };
-        p.user = p.read_user();
-        p
+        let (user, damaged) = Self::read_user(&dir);
+        PedPresets { sh, dir, factory, user, cats, cur: None, damaged }
     }
 
-    fn read_user(&self) -> Vec<Item> {
-        let Ok(text) = std::fs::read_to_string(self.dir.join(USER_FILE)) else { return Vec::new() };
-        let Ok(Value::Array(a)) = serde_json::from_str::<Value>(&text) else { return Vec::new() };
-        a.iter()
-            .filter_map(|v| {
-                let name = v.get("name")?.as_str()?.chars().take(24).collect::<String>();
-                let category = v.get("category").and_then(|c| c.as_str()).unwrap_or("User").to_string();
-                let scene = Scene::from_json(v.get("scene")?)?;
-                Some(Item { entry: PresetEntry { name, category, character: "user".into(), purpose: "Saved from the board.".into(), user: true }, scene })
+    fn ghost(reason: &str) -> UserBoard {
+        UserBoard {
+            entry: PresetEntry { name: USER_FILE.into(), category: "User".into(), character: "unreadable".into(), purpose: reason.into(), user: true },
+            scene: None,
+            problem: Some(reason.into()),
+            raw: None,
+        }
+    }
+
+    /// The player's boards from the file: every entry in it is listed, readable or not. A file that cannot be read at all
+    /// gives one stand-in entry that says so (and the reason is kept to copy the file aside before the next write).
+    fn read_user(dir: &std::path::Path) -> (Vec<UserBoard>, Option<String>) {
+        let damaged = |why: String| {
+            let reason = format!("{USER_FILE} {why}. The next SAVE keeps a copy of it as {USER_FILE}.unreadable");
+            (vec![Self::ghost(&reason)], Some(reason))
+        };
+        let text = match std::fs::read_to_string(dir.join(USER_FILE)) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Vec::new(), None),
+            Err(e) => return damaged(format!("cannot be read ({e})")),
+        };
+        let list = match serde_json::from_str::<Value>(&text) {
+            Ok(Value::Array(a)) => a,
+            Ok(_) => return damaged("is not a list of boards".into()),
+            Err(e) => return damaged(format!("is damaged ({e})")),
+        };
+        let boards = list
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let name = board_name(&v, i);
+                let category = v.get("category").and_then(|c| c.as_str()).map(str::trim).filter(|c| !c.is_empty()).unwrap_or("User").to_string();
+                let (scene, problem, purpose) = match v.get("scene") {
+                    None => (None, Some("The file has no board data for this one".to_string()), String::new()),
+                    Some(sv) => match Scene::from_json(sv) {
+                        None => (None, Some("Its board data does not read back".to_string()), String::new()),
+                        Some(sc) => {
+                            let missing = unknown_pedals(sv);
+                            let note = if missing.is_empty() { "Saved from the board.".to_string() } else { format!("Saved from the board. Left out, not in this version: {}", missing.join(", ")) };
+                            (Some(sc), None, note)
+                        }
+                    },
+                };
+                let purpose = problem.clone().unwrap_or(purpose);
+                let character = if problem.is_some() { "unreadable" } else { "user" }.to_string();
+                UserBoard { entry: PresetEntry { name, category, character, purpose, user: true }, scene, problem, raw: Some(v) }
             })
-            .collect()
+            .collect();
+        (boards, None)
     }
 
-    fn write_user(&self) -> std::io::Result<()> {
-        let a: Vec<Value> = self.user.iter().map(|u| json!({ "name": u.entry.name, "category": u.entry.category, "scene": u.scene.to_json() })).collect();
+    /// Writes the boards file. A file that could not be read is copied aside first, never overwritten blind.
+    fn write_user(&mut self) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.dir)?;
+        let path = self.dir.join(USER_FILE);
+        if self.damaged.is_some() && path.exists() {
+            let mut bak = self.dir.join(format!("{USER_FILE}.unreadable"));
+            let mut n = 1;
+            while bak.exists() {
+                n += 1;
+                bak = self.dir.join(format!("{USER_FILE}.unreadable{n}"));
+            }
+            std::fs::copy(&path, &bak)?;
+        }
+        let a: Vec<Value> = self.user.iter().filter_map(|u| u.to_json()).collect();
         let tmp = self.dir.join(format!("{USER_FILE}.tmp"));
         std::fs::write(&tmp, serde_json::to_string_pretty(&Value::Array(a))?)?;
-        std::fs::rename(tmp, self.dir.join(USER_FILE))
+        std::fs::rename(tmp, path)?;
+        self.damaged = None;
+        self.user.retain(|u| u.scene.is_some() || u.raw.is_some());
+        Ok(())
     }
 
-    fn item(&self, idx: usize) -> Option<&Item> {
-        if idx < self.factory.len() { self.factory.get(idx) } else { self.user.get(idx - self.factory.len()) }
+    fn scene_at(&self, idx: usize) -> Option<&Scene> {
+        if idx < self.factory.len() { self.factory.get(idx).map(|f| &f.scene) } else { self.user.get(idx - self.factory.len()).and_then(|u| u.scene.as_ref()) }
+    }
+
+    /// Index into `user` for an entry index, when it is one of the player's.
+    fn user_at(&self, idx: usize) -> Option<usize> {
+        idx.checked_sub(self.factory.len()).filter(|u| *u < self.user.len())
     }
 
     fn knob_nudge(&mut self, seed: u64, span: f32) {
@@ -148,7 +246,7 @@ impl PedPresets {
 
 impl PresetSource for PedPresets {
     fn entries(&self) -> Vec<PresetEntry> {
-        self.factory.iter().chain(self.user.iter()).map(|i| i.entry.clone()).collect()
+        self.factory.iter().map(|i| i.entry.clone()).chain(self.user.iter().map(|u| u.entry.clone())).collect()
     }
     fn categories(&self) -> Vec<String> {
         let mut c = self.cats.clone();
@@ -160,13 +258,19 @@ impl PresetSource for PedPresets {
         c
     }
     fn current(&self) -> Option<usize> {
-        let i = self.cur?;
-        let it = self.item(i)?;
-        (Scene::capture(&self.sh, "").slots == it.scene.slots).then_some(i)
+        let panel = Scene::capture(&self.sh, "").slots;
+        if let Some(i) = self.cur {
+            if self.scene_at(i).is_some_and(|sc| sc.slots == panel) {
+                return Some(i);
+            }
+        }
+        // After a restart nothing was loaded in this run, but the board that was left on the panel may be one of the
+        // player's own: find it (newest first), so the sheet opens on MINE with that board highlighted.
+        (0..self.user.len()).rev().find(|&u| self.user[u].scene.as_ref().is_some_and(|sc| sc.slots == panel)).map(|u| self.factory.len() + u)
     }
     fn load(&mut self, idx: usize) -> bool {
-        let Some(it) = self.item(idx).cloned() else { return false };
-        it.scene.apply(&self.sh);
+        let Some(sc) = self.scene_at(idx).cloned() else { return false };
+        sc.apply(&self.sh);
         self.cur = Some(idx);
         true
     }
@@ -181,25 +285,76 @@ impl PresetSource for PedPresets {
     fn save_user(&mut self, name: &str, category: &str) -> Result<usize, String> {
         let name: String = name.trim().chars().take(24).collect();
         if name.is_empty() {
-            return Err("Give the preset a name".into());
+            return Err("Give the board a name".into());
         }
         let category = if category.trim().is_empty() { "User".to_string() } else { category.trim().to_string() };
         let scene = Scene::capture(&self.sh, &name);
-        let item = Item { entry: PresetEntry { name: name.clone(), category: category.clone(), character: "user".into(), purpose: "Saved from the board.".into(), user: true }, scene };
-        let at = match self.user.iter().position(|u| u.entry.name == name && u.entry.category == category) {
-            Some(p) => {
-                self.user[p] = item;
-                p
-            }
-            None => {
-                self.user.push(item);
-                self.user.len() - 1
-            }
-        };
+        let entry = PresetEntry { name: name.clone(), category: category.clone(), character: "user".into(), purpose: "Saved from the board.".into(), user: true };
+        // The same name in the same category is the same board: saving again replaces it, and it becomes the newest.
+        self.user.retain(|u| !(u.entry.name == name && u.entry.category == category));
+        self.user.push(UserBoard { entry, scene: Some(scene), problem: None, raw: None });
         self.write_user().map_err(|e| format!("Could not save: {e}"))?;
-        let idx = self.factory.len() + at;
+        let idx = self.factory.len() + self.user.len() - 1;
         self.cur = Some(idx);
         Ok(idx)
+    }
+    fn unreadable(&self, idx: usize) -> Option<String> {
+        self.user_at(idx).and_then(|u| self.user[u].problem.clone())
+    }
+    fn noun(&self) -> &'static str {
+        "boards"
+    }
+    fn user_category(&self) -> Option<String> {
+        Some("User".into())
+    }
+    fn manages_user(&self) -> bool {
+        true
+    }
+    fn rename_user(&mut self, idx: usize, name: &str) -> Result<usize, String> {
+        let u = self.user_at(idx).ok_or("Only your own boards can be renamed")?;
+        let name: String = name.trim().chars().take(24).collect();
+        if name.is_empty() {
+            return Err("Give the board a name".into());
+        }
+        let cat = self.user[u].entry.category.clone();
+        if self.user.iter().enumerate().any(|(k, b)| k != u && b.entry.name == name && b.entry.category == cat) {
+            return Err(format!("A board called {name} is already in {cat}"));
+        }
+        let before = (self.user[u].entry.name.clone(), self.user[u].raw.clone(), self.user[u].scene.as_ref().map(|s| s.name.clone()));
+        let short: String = name.chars().take(16).collect();
+        self.user[u].entry.name = name.clone();
+        if let Some(r) = self.user[u].raw.as_mut() {
+            r["name"] = json!(name);
+            if let Some(s) = r.get_mut("scene").and_then(|s| s.as_object_mut()) {
+                s.insert("name".into(), json!(short));
+            }
+        }
+        if let Some(s) = self.user[u].scene.as_mut() {
+            s.name = short;
+        }
+        if let Err(e) = self.write_user() {
+            self.user[u].entry.name = before.0;
+            self.user[u].raw = before.1;
+            if let (Some(s), Some(n)) = (self.user[u].scene.as_mut(), before.2) {
+                s.name = n;
+            }
+            return Err(format!("Could not rename: {e}"));
+        }
+        Ok(idx)
+    }
+    fn delete_user(&mut self, idx: usize) -> Result<(), String> {
+        let u = self.user_at(idx).ok_or("Only your own boards can be deleted")?;
+        let gone = self.user.remove(u);
+        if let Err(e) = self.write_user() {
+            self.user.insert(u, gone);
+            return Err(format!("Could not delete: {e}"));
+        }
+        self.cur = match self.cur {
+            Some(c) if c == idx => None,
+            Some(c) if c > idx => Some(c - 1),
+            c => c,
+        };
+        Ok(())
     }
     fn randomize(&mut self, seed: u64) {
         // A new board of 2..4 pedals from different families, every knob somewhere in the middle of its travel.

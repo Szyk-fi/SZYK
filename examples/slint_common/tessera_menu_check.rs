@@ -199,35 +199,35 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
         pu.borrow_mut().pending.push(PresetEv::Open(0));
         preset_frame(ui, &mut pu.borrow_mut(), &mut a, Some(0));
         if !pu.borrow().open { bad.push("the sheet did not open".into()); }
-        let chips: Vec<String> = pu.borrow().browser.as_ref().map(|b| b.chips().to_vec()).unwrap_or_default();
+        let chips: Vec<String> = pu.borrow().browser().map(|b| b.chips().to_vec()).unwrap_or_default();
         if chips.len() < 25 { bad.push(format!("the sheet has {} chips, expected the 23 categories and the fixed ones", chips.len())); }
         let mut worst = 0usize;
         for target in 0..chips.len() {
-            // reset to the first chip, then: arrow until the chip is in the window, then tap it
-            { let mut p = pu.borrow_mut(); if let Some(b) = p.browser.as_mut() { b.set_chip(0); } }
+            // back to ALL, then: arrow until the chip is on screen, then tap it. ALL, MINE, FAV and RECENT are always on screen.
+            { let mut p = pu.borrow_mut(); if let Some(b) = p.browser_mut() { b.set_chip(0); } }
             let mut taps = 0;
-            for _ in 0..8 {
-                let (_, first, _) = pu.borrow().browser.as_ref().unwrap().chip_window();
-                let n = pu.borrow().browser.as_ref().unwrap().chip_window().0.len();
-                if target >= first && target < first + n { break; }
+            let slot = loop {
+                let found = pu.borrow().browser().unwrap().chip_view().iter().position(|(_, i)| *i == target);
+                if let Some(s) = found { break Some(s); }
+                if taps >= 8 { break None; }
                 // the nearer arrow, as a player would press it
                 let dir = if target <= chips.len() / 2 { 1 } else { -1 };
                 pu.borrow_mut().pending.push(PresetEv::Btn(if dir > 0 { 11 } else { 10 }));
                 preset_frame(ui, &mut pu.borrow_mut(), &mut a, Some(0));
                 taps += 1;
-            }
-            let first = pu.borrow().browser.as_ref().unwrap().chip_window().1;
-            pu.borrow_mut().pending.push(PresetEv::Chip(target - first.min(target)));
+            };
+            let Some(slot) = slot else { bad.push(format!("chip {target} ({}) never came on screen", chips[target])); continue };
+            pu.borrow_mut().pending.push(PresetEv::Chip(slot));
             preset_frame(ui, &mut pu.borrow_mut(), &mut a, Some(0));
             taps += 1;
-            let at = pu.borrow().browser.as_ref().unwrap().chip;
+            let at = pu.borrow().browser().unwrap().chip;
             if at != target { bad.push(format!("chip {target} ({}) was not reached: on {at}", chips[target])); }
             worst = worst.max(taps);
         }
-        if worst > 3 { bad.push(format!("a category needed {worst} taps after the sheet opened")); }
+        if worst > 5 { bad.push(format!("a category needed {worst} taps after the sheet opened")); }
         // every program is listed, with a purpose line and a character
         let b = pu.borrow();
-        let b = b.browser.as_ref().unwrap();
+        let b = b.browser().unwrap();
         let listed = b.entries().len();
         if listed < 330 { bad.push(format!("the sheet lists {listed} programs, not 330 and the user slots")); }
         if b.entries().iter().filter(|e| !e.user).any(|e| e.purpose.is_empty() || e.character.is_empty()) { bad.push("a factory program has no character or purpose".into()); }
@@ -240,7 +240,7 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
             let mut pu = PresetUi::new();
             pu.pending.push(PresetEv::Open(0));
             preset_frame(ui, &mut pu, &mut a, Some(0));
-            pu.pending.push(PresetEv::Chip(4));
+            pu.pending.push(PresetEv::Chip(5));
             preset_frame(ui, &mut pu, &mut a, Some(0));
             pu.pending.push(PresetEv::Row(2));
             preset_frame(ui, &mut pu, &mut a, Some(0));

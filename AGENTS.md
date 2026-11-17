@@ -88,6 +88,9 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-17: Claude: Reaching your own boards in Pedalboard (branch `pedalboard-boards`, worktree wt-pedboards)
+- Ask (Max): "I can't access my own boards in pedalboard." Cause: the boards were saved but the shared preset sheet had no way to them (no MINE chip, categories off screen, D-pad could not reach chips, L1 blanked for play apps). Fixed generically in `src/presets/` (`sheet.rs`, `keys.rs`, `browser.rs`, `store.rs`) and `examples/slint_common/preset_sheet.slint`, plus `src/apps/pedalboard/presets.rs` (greyed unreadable boards, raw JSON kept, `.unreadable` copy, rename, delete). New `App::owns_shoulders`. Docs: `docs/PRESETS.md`, `docs/PEDALBOARD.md`, manual 4.2. Tests: `boards_tests.rs` in both places; pictures `PORTAMAX_VERIFY=pedboards`. Nothing run on hardware.
+
 ### 2026-11-17: Claude: Constellation redone (branch `constellation-redo`, worktree wt-constel)
 - Ask (Max): "Constellation is a bit boring in that it only pulses a single set of notes at a time. Redo it and give it more depth and less insanely deep controls. There's like 100 parameters." New description: `docs/CONSTELLATION.md`.
 - Why it was boring: one pad-driven chord pulsing at one rate, inside the shared Collection engine, behind that engine's whole menu (Max counted about 100 rows; I did not re-measure the old count). Now: its own engine (`src/apps/constellation/engine.rs`), a sky of 3 to 7 stars (six skies: Trine, Kite, Lyre, Crane, Crown, Harbour), each star its own voice group (own chord tones, pulse period and phase, pan, brightness), three layers (anchor, chord, sparkle), links (together, answer), a four-chord progression moving under them with voice leading, always key-locked.
