@@ -84,7 +84,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -255,6 +255,7 @@ pub fn render(directory: &str) {
     verify_runnel(&ui, &window, directory);
     verify_weave(&ui, &window, directory);
     verify_tidepool(&ui, &window, directory);
+    verify_orrery(&ui, &window, directory);
     verify_loom(&ui, &window, directory);
     verify_slicer(&ui, &window, directory);
     verify_oc_panel(&ui, &window, directory);
@@ -4122,6 +4123,110 @@ fn verify_tidepool(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     refresh(ui, &app);
     shot("snap-shift");
     println!("Tidepool: pictures written to {directory}");
+}
+
+/// `PORTAMAX_VERIFY=orrery`: Orrery through the real Slint window and the real audio processor: silent when it opens, a pad
+/// starts a ring, a polyrhythm, evolve on, a kept moment, the preset row, then the SNAP layout (keys only). Pictures are
+/// `orrery1-<name>.png`. Nothing here is the device, and nothing was heard: the asserts are on the samples.
+fn verify_orrery(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::orrery::{files, snap, OrreryApp, Row};
+    use snap_input::{Key, Keys, SnapApp};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Orrery".into());
+    let tmp = std::env::temp_dir().join(format!("orrery-shots-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::env::set_var("PORTAMAX_SAVES_DIR", &tmp);
+    let dir = files::dir_for(&util::instance::save_key("orrery"));
+    let shot = |name: &str| save(window, directory, &format!("orrery1-{name}"), 800, 480);
+    let make = || {
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut a = OrreryApp::new(Arc::new(clock::Clock::new()), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+        let proc = a.audio_processor().unwrap();
+        (Rc::new(RefCell::new(a)), proc)
+    };
+    let run = |app: &Rc<RefCell<OrreryApp>>, proc: &mut Box<dyn audio::AudioProcessor>, frames: usize, input: &Input| -> f32 {
+        let mut peak = 0.0f32;
+        for _ in 0..frames {
+            let mut buf = vec![0.0f32; 800 * 2];
+            proc.process(&mut buf, 2, 48_000.);
+            peak = buf.iter().fold(peak, |m, x| m.max(x.abs()));
+            app.borrow_mut().tick(input);
+        }
+        peak
+    };
+    let refresh = |ui: &LiveHomeScreen, app: &Rc<RefCell<OrreryApp>>| {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(a.hint().into());
+        let extra = a.slint_extra();
+        drop(a);
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let idle = Input::default();
+    let pad = |p: usize| { let mut i = Input::default(); i.grid[p] = true; i };
+
+    // 1. fresh: silent, nothing on the rings
+    let (app, mut proc) = make();
+    assert_eq!(run(&app, &mut proc, 90, &idle), 0.0, "Orrery is silent when it opens");
+    refresh(ui, &app);
+    shot("fresh");
+    // 2. a pad starts the first ring (a kick) and it sounds
+    run(&app, &mut proc, 2, &pad(4));
+    let peak = run(&app, &mut proc, 150, &idle);
+    assert!(peak > 0.01, "the first ring is heard ({peak})");
+    refresh(ui, &app);
+    shot("first-ring");
+    // 3. a polyrhythm: the factory 'Three Against Four' (a ring of three crossing the bar)
+    let at = (0..apps::orrery::presets().len()).find(|i| apps::orrery::presets()[*i].name == "Three Against Four").unwrap();
+    app.borrow_mut().load_preset(at);
+    run(&app, &mut proc, 200, &idle);
+    refresh(ui, &app);
+    shot("three-rings");
+    // 4. evolve on: it rewires itself, and the picture shows the ring that just changed
+    app.borrow_mut().adjust(Row::Evolve, 8, false);
+    app.borrow_mut().adjust(Row::Evolve, 4, false);
+    let mut changed = false;
+    for _ in 0..900 {
+        run(&app, &mut proc, 1, &idle);
+        if app.borrow().view.mut_n > 0 { changed = true; run(&app, &mut proc, 8, &idle); break; }
+    }
+    assert!(changed, "evolve rewired a ring");
+    refresh(ui, &app);
+    shot("evolve-on");
+    // 5. L1 + SELECT keeps a moment
+    run(&app, &mut proc, 2, &Input { shoulders: [true, false], nav_select: true, ..Default::default() });
+    assert!(app.borrow().moments[0].is_some());
+    run(&app, &mut proc, 2, &idle);
+    refresh(ui, &app);
+    shot("capture");
+    // 6. the preset row, a rhythm further along
+    app.borrow_mut().focus = 0;
+    app.borrow_mut().adjust(Row::Preset, 3, false);
+    run(&app, &mut proc, 240, &idle);
+    refresh(ui, &app);
+    shot("presets");
+    // 7. the SNAP layout, keys only (a picture from the simulator, never the device)
+    let (app, mut proc) = make();
+    app.borrow_mut().layout = snap::SNAP;
+    let key = |app: &Rc<RefCell<OrreryApp>>, proc: &mut Box<dyn audio::AudioProcessor>, k: Key| {
+        app.borrow_mut().snap_tick(&Keys::default().with(k));
+        run(app, proc, 3, &Input::default());
+    };
+    key(&app, &mut proc, Key::Pad(0));
+    key(&app, &mut proc, Key::F(1));
+    key(&app, &mut proc, Key::F(1));
+    key(&app, &mut proc, Key::F(2));
+    run(&app, &mut proc, 240, &idle);
+    refresh(ui, &app);
+    shot("snap");
+    app.borrow_mut().snap_tick(&Keys::default().with(Key::Shift));
+    refresh(ui, &app);
+    shot("snap-shift");
+    println!("Orrery: pictures written to {directory}");
 }
 
 fn verify_weave(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {

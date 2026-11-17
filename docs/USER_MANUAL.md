@@ -980,6 +980,14 @@ The levels open as you make music, and the soft **tide chart** under the pool sh
 
 Settings (D-pad up and down pick one, left and right change it, SELECT resets it and a second SELECT puts every row back; L1 + left / right is the bigger step): Key, Scale (eight), Tempo, Mood (one macro for brightness, density and colour notes), Level (AUTO or any level that is open), Mode (LEVELS, or FREE PLAY which has everything open and counts nothing), Species (mixed or one of the eight) and Volume. How far you have got is saved with the app. Details, the exact unlock events and the SNAP key table: `docs/TIDEPOOL.md`. Simulator only: nothing here has been heard on a device.
 
+### 3.29 Orrery (2026-11-17)
+
+An orrery of rhythm. Up to six rings turn round a middle, each at a ratio of the main tempo (1:1, 3:4, 5:4, 7:4, 2:3 and seven more), and a hit sounds when a ring's hand passes a planet. Rings at different ratios slide against each other and come back exactly together at the least common multiple of their turns, so a ring of three crossing a bar of four meets it again every sixteen beats. It opens silent. **Press any pad** (each of the sixteen starts a different kick groove) or PLAY and ring 1 starts as a kick; after that the 16 pads are the 16 steps of the focused ring (press one to toggle a hit, L1 + pad for an accent). **Stick left and right** pick the ring, **up and down** change its sound (twelve, all synthesized here: kick, snare, clap, hat, shaker, tom, clave, conga, bell, bass, marimba, log drum; the tuned ones play the key's scale, so there is no wrong note), **R1** adds the next ring, **L1 + R1** drops it, a **stick click** locks it, **L1 + SELECT** keeps the moment as one of four slots.
+
+**EVOLVE** slowly rewires the rings: shifting, adding or removing a hit, moving an accent, re-spreading, rotating, echoing another ring, even changing a ratio. It is seeded (the same seed gives the same music) and kept musical: the kick and snare backbeat stay, the number of hits stays inside bounds, no run of hits grows past three, and a locked ring is never touched. DRIFT leans it towards fuller or sparser; the left depth sensor pushes EVOLVE up while a hand is over it.
+
+Settings (up and down pick one, left and right change it, SELECT resets it, a second SELECT resets the rest; L1 + left / right is the second dial): Preset (sixteen factory rhythms from a one-ring four-on-the-floor and a slow bossa, through three-against-four and five-against-seven, to a self-rewiring broken beat and six rings evolving; then your kept moments and LAST SESSION; EMPTY is the blank orrery and where SELECT goes back to; a `*` marks a preset you have changed), Tempo, Evolve (second dial: drift), Swing, Ring, Sound, Ratio, Hits (second dial: spin), Chance, Key (or SONG to follow the song key), Volume and Sync (Own, or Follow the device clock). Jacks: `Orrery: Evolve`, `Orrery: Swing`, `Mixer: Orrery Level`; gate outputs `Orrery: Ring 1 Gate` to `Ring 6 Gate`. A running orrery keeps playing when you leave the app; it always opens empty and silent (what you had comes back as LAST SESSION). Details, the ratio table, the evolve rules and what was measured: `docs/ORRERY.md`. Simulator only: nothing here has been heard on a device.
+
 ## 4. Effects
 
 All effects tap another app's live audio via the shared bus (the **Source**
@@ -1657,7 +1665,7 @@ Create = F3, D-pad = the device D-pad.
   hardware-derived timing and byte-for-byte ROM decode checks, not just
   "doesn't panic."
 
-## 12. The SNAP, keys only (Cairn, Runnel, Weave and Tidepool)
+## 12. The SNAP, keys only (Cairn, Runnel, Weave, Tidepool and Orrery)
 
 The SNAP is the Rove's pocket sibling: a 320x240 screen, 16 pads, no touch, no stick. Cairn, Runnel and Weave have a layout for it.
 **Simulator only: nothing here has run on a SNAP, and nothing was heard on one.** The Rove's layout is unchanged.
@@ -1684,6 +1692,8 @@ pattern 2, chain pattern 05 again 7, undo 2, save and export 4. Details: `docs/C
 Weave on the SNAP: the pads are the sixteen steps; **F1** is the next layer (TAP, SHAPE, RULES, WIRE), **F2** the next track, **F3** the next row, **F4** SHARE; `-` and `+` change the row; SHIFT with them is the tempo; SHIFT + pad in TAP makes the track that many steps long; **REC** adds a rule or a wire; SHIFT + REC is SURPRISE ME. On SHARE the pads type the code (0 to F, and G to Z with SHIFT), **REC** loads it, F1 saves, F2 loads and F3 exports a WAV. Key presses (counted by tests): Weave hear the loop 1, four on the floor on the kick 4, add a ratchet 4, add a Euclidean rule 3, change a track's length 2, add a wire 4, a surprise pattern 2. Details: `docs/WEAVE.md`.
 
 Tidepool on the SNAP: pads wake creatures (SHIFT + pad sends one to sleep); there is no stick, so **SHIFT + F1 / F2 / F3 / F4** blow a gust left, up, down or right (it fades over a second or two); **F1** next row, **F2** calls a predator, **F3** shows the tide chart, **F4** (or PLAY) calms the pool; `-` and `+` change the row, SHIFT with them is the tempo. Key presses (counted by a test): wake a creature 1, a first sync 2 (two neighbouring pads, then about seven seconds), a first merge 2 (the same, about two and a half seconds more), a gust 2, call a predator 1. Details: `docs/TIDEPOOL.md`.
+
+Orrery on the SNAP: a pad starts a kick on an empty orrery (then each pad toggles a step of the focused ring, SHIFT + pad its accent); **F1** next ring, **F2** adds a ring, **F3** switches evolve on and off, **F4** next row; with SHIFT the same keys lock the ring, drop it, spin it and recall the next kept moment; `-` and `+` change the row, SHIFT with them is the tempo; PLAY starts and stops, **REC** keeps a moment. Key presses (counted by a test): start a pattern 1, add a ring 1, evolve on 1, capture 1, a three-ring evolving orrery from nothing 4. Details: `docs/ORRERY.md`.
 
 ## Polish notes (2026-11-07)
 - Studio arrangement: each lane has M (mute) and S (solo). The dial bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.
