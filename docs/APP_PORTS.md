@@ -1002,6 +1002,15 @@ No ports (a screen-only app).
 | out | Orbit: Gate Out | gate/trig | works | moved in the audit |
 | out | Orbit: Trig Out | gate/trig | works | moved in the audit |
 
+### Orrery
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Orrery: Evolve | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Orrery: Swing | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Orrery | audio | wired | declared on the AudioBus |
+| out | Orrery: Ring 1–6 Gate (6) | gate/trig | works/unverified | moved in the audit |
+
 ### Plaits
 
 | dir | port | kind | status | note |
@@ -1894,4 +1903,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-128 apps. Port rows: 349 works, 757 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
+129 apps. Port rows: 350 works, 760 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
