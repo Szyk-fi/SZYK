@@ -84,7 +84,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -4774,4 +4774,140 @@ fn verify_cairn(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
     verify_snap_cairn(ui, window, directory, &app);
     std::env::remove_var("PORTAMAX_SAVES_DIR");
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// One still of a Szyk-style panel: the app's panel through the real window, the numbers checked, the picture saved.
+fn szyk_still(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str, slug: &str, extra: app::SlintExtra) -> (usize, usize) {
+    let (lit, marks) = match &extra {
+        app::SlintExtra::Szyk(s) => {
+            assert!(s.values.iter().all(|v| v.is_finite()) && s.values.iter().all(|v| v.is_finite()), "{slug}: the picture's numbers are finite");
+            assert_eq!(s.values.len() % 4, 0, "{slug}: marks come in fours");
+            (s.dials.iter().filter(|d| d.lit).count(), s.values.len() / 4)
+        }
+        _ => (0, 0),
+    };
+    apply_instrument_visual(ui, extra);
+    slint::platform::update_timers_and_animations();
+    window.request_redraw();
+    window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    save(window, directory, slug, 800, 480);
+    (lit, marks)
+}
+
+/// `PORTAMAX_VERIFY=monsoon`: Monsoon at 800x480, one still per kit (`monsoon1-<n>-<name>.png`) after the audio has rendered
+/// the seconds that lead to it, then a lightning flash and the menu. Each still fails if no card is lit or the kit's name is
+/// not on the panel.
+fn verify_monsoon(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Monsoon".into());
+    ui.set_play_view(0); ui.set_active_kind(0);
+    super::apply_flavour(ui, "Monsoon");
+    let mut app = apps::monsoon::MonsoonApp::new(Arc::new(clock::Clock::new()), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+    let mut proc = app.audio_processor().unwrap();
+    app.toggle_running();
+    let play = |app: &mut apps::monsoon::MonsoonApp, proc: &mut Box<dyn audio::AudioProcessor>, secs: f32, input: &Input| {
+        let mut buf = vec![0.0f32; 480 * 2];
+        app.tick(input);
+        for i in 0..(secs * 100.0) as usize {
+            proc.process(&mut buf, 2, 48_000.0);
+            if i % 3 == 0 { app.tick(&Input::default()); }
+        }
+    };
+    let mut n = 0;
+    for (kit, hold) in [(0usize, 30.0f32), (1, 20.0), (7, 40.0), (8, 25.0), (12, 25.0), (14, 25.0), (17, 40.0), (18, 25.0)] {
+        assert!(app.load_preset(kit));
+        play(&mut app, &mut proc, hold, &Input::default());
+        let extra = app.slint_extra();
+        let name = match &extra { app::SlintExtra::Szyk(s) => s.labels.get(2).cloned().unwrap_or_default(), _ => String::new() };
+        let want = apps::monsoon::presets()[kit].name.to_uppercase();
+        assert!(name.starts_with(&want), "the panel names the kit: {name:?} for {want:?}");
+        let (lit, _marks) = szyk_still(ui, window, directory, &format!("monsoon1-{n}-{}", want.to_lowercase().replace(' ', "-")), extra);
+        assert_eq!(lit, 1, "one card is lit");
+        n += 1;
+    }
+    // Lightning: the stick click, and a tenth of a second later the flash is at its brightest.
+    assert!(app.load_preset(17));
+    play(&mut app, &mut proc, 6.0, &Input::default());
+    play(&mut app, &mut proc, 0.0, &Input { stick_click: true, ..Default::default() });
+    play(&mut app, &mut proc, 0.12, &Input::default());
+    let extra = app.slint_extra();
+    if let app::SlintExtra::Szyk(s) = &extra {
+        assert!(s.values.chunks(4).any(|m| m[3] == 5.0 && m[2] > 100.0), "a flash is drawn");
+    }
+    szyk_still(ui, window, directory, &format!("monsoon1-{n}-lightning"), extra);
+    n += 1;
+    let _ = n;
+    println!("monsoon: stills written to {directory}");
+}
+
+/// `PORTAMAX_VERIFY=biome`: Biome at 800x480 (`biome1-<n>-<name>.png`): the four seasons of one world (a year of two minutes), a
+/// hunt (the moment after one), a bloom, a family with its lines, and a frost.
+fn verify_biome(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Biome".into());
+    ui.set_play_view(0); ui.set_active_kind(0);
+    super::apply_flavour(ui, "Biome");
+    let mut app = apps::biome::BiomeApp::seeded(Arc::new(clock::Clock::new()), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), 20261117);
+    let mut proc = app.audio_processor().unwrap();
+    let params = Arc::clone(app.params());
+    params.set(apps::biome::P_YEAR, 0.0);
+    params.set(apps::biome::P_HUNTERS, 100.0);
+    params.set(apps::biome::P_CLIMATE, 80.0);
+    app.toggle_running();
+    let play = |app: &mut apps::biome::BiomeApp, proc: &mut Box<dyn audio::AudioProcessor>, secs: f32, input: &Input| {
+        let mut buf = vec![0.0f32; 480 * 2];
+        app.tick(input);
+        for i in 0..(secs * 100.0) as usize {
+            proc.process(&mut buf, 2, 48_000.0);
+            if i % 3 == 0 { app.tick(&Input::default()); }
+        }
+    };
+    let mut at = 0.0f32;
+    let mut n = 0;
+    // The four seasons: the middle of each quarter (a year is 120 s, so 15, 45, 75 and 105 s).
+    for (name, t) in [("spring", 15.0f32), ("summer", 45.0), ("autumn", 75.0), ("winter", 105.0)] {
+        play(&mut app, &mut proc, t - at, &Input::default());
+        at = t;
+        let extra = app.slint_extra();
+        if let app::SlintExtra::Szyk(s) = &extra {
+            assert!(s.values.chunks(4).any(|m| m[2] >= 240.0 && (8.0..=11.0).contains(&m[3])), "{name}: the season's wash is drawn");
+        }
+        let (lit, marks) = szyk_still(ui, window, directory, &format!("biome1-{n}-{name}"), extra);
+        assert_eq!(lit, 1, "{name}: one card is lit");
+        assert!(marks > 3, "{name}: the world has drawn something");
+        n += 1;
+    }
+    // A hunt: wait (in sound) for one, then still a moment after it.
+    let mut waited = 0.0;
+    while app.ripple_age(2).map_or(true, |a| a > 0.25) && waited < 900.0 {
+        play(&mut app, &mut proc, 0.1, &Input::default());
+        waited += 0.1;
+    }
+    assert!(app.ripple_age(2).is_some(), "a hunt happened within fifteen minutes");
+    szyk_still(ui, window, directory, &format!("biome1-{n}-hunt"), app.slint_extra());
+    n += 1;
+    // A bloom.
+    waited = 0.0;
+    while app.ripple_age(3).map_or(true, |a| a > 0.25) && waited < 900.0 {
+        play(&mut app, &mut proc, 0.1, &Input::default());
+        waited += 0.1;
+    }
+    assert!(app.ripple_age(3).is_some(), "a bloom happened within fifteen minutes");
+    szyk_still(ui, window, directory, &format!("biome1-{n}-bloom"), app.slint_extra());
+    n += 1;
+    // The hand, feeding at the right of the world, with a pad pressed (a finch is called there).
+    params.set(apps::biome::P_HAND, 0.0);
+    let mut grid = [false; 16];
+    grid[12] = true;
+    play(&mut app, &mut proc, 0.0, &Input { stick: [0.7, -0.2], grid, pad_pressure: [0.9; 16], ..Default::default() });
+    play(&mut app, &mut proc, 1.5, &Input { stick: [0.7, -0.2], ..Default::default() });
+    szyk_still(ui, window, directory, &format!("biome1-{n}-hand-and-pad"), app.slint_extra());
+    n += 1;
+    // A frost.
+    play(&mut app, &mut proc, 0.0, &Input { stick_click: true, ..Default::default() });
+    play(&mut app, &mut proc, 0.5, &Input::default());
+    szyk_still(ui, window, directory, &format!("biome1-{n}-frost"), app.slint_extra());
+    println!("biome: stills written to {directory}");
 }
