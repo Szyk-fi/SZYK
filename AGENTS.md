@@ -3235,7 +3235,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Tests added: bell_tests (peak/RMS, decay length and order, partials, beating, soft strike, exact silence, kill, 44.1/48 kHz, allocation), face_tests (every row of every page on both halves, every hit target 48 px and inside, picture on black, loudness, greeting once per opening), snap_tests (every key and chord, every row reachable). Full `cargo test --release --lib`: see the report numbers below.
 - Docs: new `docs/ANEMONE.md`, USER_MANUAL section 3.30 and the SNAP section, apps-table row. Pictures: `anemone1-*.png` in progress-shots (verify_anemone in `examples/slint_common/display_preview.rs`).
 - Not done: nobody listened to the bell (every figure is measured on samples, none by ear); CPU on the Cortex-M7 unmeasured (about 150 multiplies per sample while it rings); nothing ran on a Rove or SNAP (SNAP picture is the simulator); the PLAYS and GATE rows depend on other apps being present and are tested only for presence.
-=======
+
 ## 2026-11-17 - Rove body in the simulator redrawn to the newest mechanical master (Claude Sonnet 5.5, branch `rove-body-latest`, worktree wt-body)
 
 - Owner request: "update the controller in the simulator for rove to the newest body style". The "controller" is the enclosure view of `DeviceFrame` (`examples/slint_common/device_frame.slint`): the pads, D-pad, stick, L1/R1 and depth sensors drawn around the 800 x 480 screen. There is no computer-keyboard mapping on the shell (input is pointer/touch on the drawn body, MIDI, or a game controller), so nothing changed there.
