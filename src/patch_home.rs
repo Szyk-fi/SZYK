@@ -1057,6 +1057,72 @@ fn draw_thumb(f: &mut Cells, t: &Thumb, ox: f32, oy: f32, sx: f32, sy: f32, alph
 }
 
 
+// ---------------------------------------------------------------------------------------------------------------------
+// AUTO ROUTE
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The map's own settings. Today there is one: AUTO ROUTE (off until the player turns it on). Kept in
+/// `map_settings.json` next to the patches, so it survives a restart like the patches do.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MapSettings {
+    pub auto_route: bool,
+}
+
+impl MapSettings {
+    const FILE: &'static str = "map_settings.json";
+
+    /// Reads the settings from a folder; a missing or unreadable file means the defaults.
+    pub fn load_from(dir: &std::path::Path) -> Self {
+        let Ok(text) = std::fs::read_to_string(dir.join(Self::FILE)) else { return Self::default() };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return Self::default() };
+        Self { auto_route: v.get("auto_route").and_then(|x| x.as_bool()).unwrap_or(false) }
+    }
+
+    pub fn save_in(&self, dir: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        let text = serde_json::json!({ "auto_route": self.auto_route }).to_string();
+        std::fs::write(dir.join(Self::FILE), text)
+    }
+
+    pub fn load() -> Self {
+        Self::load_from(&crate::util::saves_dir())
+    }
+
+    pub fn save(&self) -> std::io::Result<()> {
+        self.save_in(&crate::util::saves_dir())
+    }
+}
+
+/// AUTO ROUTE: the cables an app that was just added to `patch` should get, using the same plans as a tap on two ports
+/// (`patch_map::plan`). Only plans with one obvious answer count; anything that needs a choice (several outputs, several
+/// inputs, dials) is left to the player. At most one notes cable and one audio cable come in, and one of each goes out
+/// to a neighbour that has nothing feeding it yet. Moving a box never changes a cable (a cable follows its apps), so
+/// there is nothing to re-route on a move.
+pub fn auto_route_links(ports: &HashMap<String, crate::patch_map::Ports>, patch: &Patch, new_app: &str) -> Vec<Link> {
+    use crate::patch_map::{plan, Plan};
+    let Some(me) = ports.get(new_app) else { return Vec::new() };
+    let others: Vec<&str> = patch.boxes.iter().map(|b| b.app.as_str()).filter(|a| *a != new_app).collect();
+    let has_notes_in = |a: &str| patch.links.iter().any(|l| matches!(l, Link::Notes { to, .. } if to == a));
+    let has_audio_in = |a: &str| patch.links.iter().any(|l| matches!(l, Link::Audio { to, .. } if to == a));
+    let one = |kind: usize, src: &str, dst: &str| match plan(ports, kind, src, dst) { Ok(Plan::Link(l)) => Some(l), _ => None };
+    let mut out = Vec::new();
+    // Notes into the new app: from the newest neighbour that sends notes.
+    if me.notes_in {
+        if let Some(l) = others.iter().rev().filter(|a| ports.get(**a).is_some_and(|p| !p.notes_out.is_empty())).find_map(|a| one(1, a, new_app)) { out.push(l); }
+    }
+    // Notes out of the new app: into the first neighbour that takes notes and has none yet.
+    if !me.notes_out.is_empty() {
+        if let Some(l) = others.iter().filter(|a| !has_notes_in(a)).find_map(|a| one(1, new_app, a)) { out.push(l); }
+    }
+    // An effect (audio in and out) takes the newest neighbour's sound; a sound source feeds the first effect with nothing in.
+    if me.audio_in && !me.audio_out.is_empty() {
+        if let Some(l) = others.iter().rev().filter(|a| ports.get(**a).is_some_and(|p| !p.audio_out.is_empty())).find_map(|a| one(0, a, new_app)) { out.push(l); }
+    } else if !me.audio_out.is_empty() {
+        if let Some(l) = others.iter().filter(|a| !has_audio_in(a) && ports.get(**a).is_some_and(|p| p.audio_in && !p.audio_out.is_empty())).find_map(|a| one(0, new_app, a)) { out.push(l); }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1601,4 +1667,90 @@ mod tests {
         assert!(book.patches[0].boxes.is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    fn mk_ports(audio_in: bool, audio_out: usize, notes_in: bool, notes_out: usize) -> crate::patch_map::Ports {
+        crate::patch_map::Ports {
+            audio_in,
+            audio_out: (0..audio_out).map(|k| format!("Out {k}")).collect(),
+            notes_in,
+            notes_out: (0..notes_out).map(|k| format!("Notes {k}")).collect(),
+            ..Default::default()
+        }
+    }
+
+    /// seq (notes out), synth (notes in, one audio out), verb (audio in and out), drums (two audio outs).
+    fn rig() -> HashMap<String, crate::patch_map::Ports> {
+        let mut m = HashMap::new();
+        m.insert("Seq".to_string(), mk_ports(false, 0, false, 1));
+        m.insert("Synth".to_string(), mk_ports(false, 1, true, 0));
+        m.insert("Verb".to_string(), mk_ports(true, 1, false, 0));
+        m.insert("Drums".to_string(), mk_ports(false, 2, true, 0));
+        m.insert("Seq2".to_string(), mk_ports(false, 0, false, 1));
+        m
+    }
+
+    fn patch_with(apps: &[&str]) -> Patch {
+        let mut p = Patch::new("T");
+        for a in apps { p.add(a); }
+        p
+    }
+
+    #[test]
+    fn auto_route_is_off_until_it_is_turned_on_and_remembers_the_choice() {
+        let d = tmp("auto-settings");
+        assert!(!MapSettings::load_from(&d).auto_route, "a fresh card: off");
+        MapSettings { auto_route: true }.save_in(&d).unwrap();
+        assert!(MapSettings::load_from(&d).auto_route, "on is remembered");
+        MapSettings { auto_route: false }.save_in(&d).unwrap();
+        assert!(!MapSettings::load_from(&d).auto_route, "and off again");
+        std::fs::write(d.join("map_settings.json"), "not json").unwrap();
+        assert!(!MapSettings::load_from(&d).auto_route, "a broken file means the default");
+    }
+
+    #[test]
+    fn auto_route_cables_a_new_app_to_its_obvious_neighbours() {
+        let ports = rig();
+        // A synth added after a sequencer gets the sequencer's notes.
+        let p = patch_with(&["Seq", "Synth"]);
+        assert_eq!(auto_route_links(&ports, &p, "Synth"), vec![Link::Notes { from: "Seq".into(), to: "Synth".into() }]);
+        // A sequencer added after a synth plays it.
+        let p = patch_with(&["Synth", "Seq"]);
+        assert_eq!(auto_route_links(&ports, &p, "Seq"), vec![Link::Notes { from: "Seq".into(), to: "Synth".into() }]);
+        // An effect added after a synth takes its sound.
+        let p = patch_with(&["Synth", "Verb"]);
+        assert_eq!(auto_route_links(&ports, &p, "Verb"), vec![Link::Audio { from: "Synth".into(), to: "Verb".into(), port: 0, out: 0 }]);
+        // A synth added after an effect feeds it.
+        let p = patch_with(&["Verb", "Synth"]);
+        assert_eq!(auto_route_links(&ports, &p, "Synth"), vec![Link::Audio { from: "Synth".into(), to: "Verb".into(), port: 0, out: 0 }]);
+    }
+
+    #[test]
+    fn auto_route_leaves_a_choice_to_the_player_and_never_steals_a_feed() {
+        let ports = rig();
+        // Drums have two outputs: which one goes to the effect is the player's call.
+        let p = patch_with(&["Drums", "Verb"]);
+        assert!(auto_route_links(&ports, &p, "Verb").is_empty(), "several outputs: no guess");
+        // The first synth already has notes: a second sequencer does not take them over.
+        let mut p = patch_with(&["Seq", "Synth", "Seq2"]);
+        p.links.push(Link::Notes { from: "Seq".into(), to: "Synth".into() });
+        assert!(auto_route_links(&ports, &p, "Seq2").is_empty(), "a fed input is left alone");
+        // Alone on the map, or not installed: nothing to join.
+        assert!(auto_route_links(&ports, &patch_with(&["Synth"]), "Synth").is_empty());
+        assert!(auto_route_links(&ports, &patch_with(&["Seq", "Ghost"]), "Ghost").is_empty());
+    }
+
+    #[test]
+    fn auto_route_uses_only_cables_the_plan_allows() {
+        let ports = rig();
+        for apps in [["Seq", "Synth"], ["Synth", "Seq"], ["Synth", "Verb"], ["Verb", "Synth"]] {
+            let p = patch_with(&apps);
+            for new in apps {
+                for l in auto_route_links(&ports, &p, new) {
+                    let (kind, from, to) = match &l { Link::Notes { from, to } => (1, from, to), Link::Audio { from, to, .. } => (0, from, to), _ => panic!("only notes and audio") };
+                    assert!(matches!(crate::patch_map::plan(&ports, kind, from, to), Ok(crate::patch_map::Plan::Link(ref x)) if *x == l), "{l:?} is the plan's own cable");
+                }
+            }
+        }
+    }
+
 }

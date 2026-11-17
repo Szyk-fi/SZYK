@@ -1274,7 +1274,7 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     ])).into());
     draw(); save(window,directory,"patch-pads",800,480);
     ui.set_map_boxes(original_boxes); ui.set_map_cables(original_cables);
-    tap(60.,56.); assert_eq!(tabp.get(),0,"the first patch tab answers a tap");
+    assert_eq!(tabp.get(),-1,"there is no row of patch tabs any more: patches are chosen on ALL PATCHES");
     let dp=Rc::new(std::cell::Cell::new(false)); let sink=dp.clone(); ui.on_map_delete_patch(move || sink.set(true));
     'del: for x in (60..760).step_by(8) { tap(x as f32,56.); if dp.get() { break 'del; } }
     assert!(dp.get(),"the DELETE button answers a tap");
@@ -1700,49 +1700,6 @@ fn verify_map_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     assert!(m.borrow().status.contains("not on this device") || !m.borrow().choices.is_empty() || !m.borrow().choices_title.is_empty(), "dropping on a box tries to connect (status {:?})", m.borrow().status);
     m.borrow_mut().status.clear(); m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear(); frame();
 
-    // --- Tabs: more than fit scroll by drag and by wheel, and the chosen one is brought into view.
-    {
-        let mut mm = m.borrow_mut();
-        for i in 1..20 { mm.book.patches.push(patch::Patch::new(&format!("Patch number {i}"))); }
-        mm.tab = 0;
-    }
-    frame(); frame();
-    assert_eq!(ui.get_map_tab_scroll().round() as i32, 0, "the first tab is in view");
-    let strip_y = off.1 - 24.;
-    let (wx, wy) = (off.0 + 150., strip_y);
-    mv(wx, wy);
-    for _ in 0..4 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wx, wy), delta_x: 0., delta_y: -60. }); frame(); }
-    let wheeled = ui.get_map_tab_scroll();
-    assert!(wheeled > 100., "the wheel scrolls the tabs, got {wheeled}");
-    for _ in 0..8 { ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(wx, wy), delta_x: 0., delta_y: 200. }); }
-    frame();
-    assert!(ui.get_map_tab_scroll() < 1., "and back");
-    mv(wx + 100., wy); down(wx + 100., wy);
-    for k in 1..=25 { mv(wx + 100. - k as f32 * 8., wy); std::thread::sleep(std::time::Duration::from_millis(3)); }
-    up(wx - 100., wy); frame();
-    assert!(ui.get_map_tab_scroll() > 100., "dragging the tab row scrolls it, got {}", ui.get_map_tab_scroll());
-    m.borrow_mut().tab = 19; frame(); frame(); frame();
-    let far = ui.get_map_tab_scroll();
-    assert!(far > wheeled, "choosing the last tab (the D-pad) scrolls it into view, got {far}");
-    m.borrow_mut().tab = 0; frame(); frame(); frame();
-    assert!(ui.get_map_tab_scroll() < 1., "and the first one back again");
-    draw_and_save(window, directory, "patch-tabs-scroll");
-
-    // --- A click that takes longer than a frame still lands: the rows under the pointer stay alive.
-    let (cx, cy) = (off.0 + 22., strip_y);
-    m.borrow_mut().tab = 1; frame(); frame();
-    mv(cx, cy); down(cx, cy);
-    for _ in 0..5 { std::thread::sleep(std::time::Duration::from_millis(33)); frame(); }
-    up(cx, cy);
-    frame(); frame();
-    assert_eq!(m.borrow().tab, 0, "a click on a tab that lasts several frames still picks it");
-    // For the record (the bug this guards): the same click with the tab model REPLACED every frame.
-    m.borrow_mut().tab = 1; frame(); frame();
-    let names: Vec<slint::SharedString> = m.borrow().book.patches.iter().map(|p| p.name.as_str().into()).collect();
-    mv(cx, cy); down(cx, cy);
-    for _ in 0..5 { std::thread::sleep(std::time::Duration::from_millis(33)); ui.set_map_tabs(Rc::new(slint::VecModel::from(names.clone())).into()); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); }); }
-    up(cx, cy); frame(); frame();
-    println!("a slow click lands when the tab model is replaced each frame: {}", m.borrow().tab == 0);
     // --- The wheel anywhere else on a screen is the D-pad's up/down (menus, lists).
     ui.set_play_view(0); ui.set_on_home(false); ui.set_active_kind(0);
     ui.set_navigation_delta(0);
@@ -1756,7 +1713,7 @@ fn verify_map_pointer(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direc
     assert_eq!(ui.get_navigation_delta(), 0, "a few pixels of trackpad scroll are not yet a step");
     ui.set_navigation_delta(0);
     ui.set_play_view(5); ui.set_on_home(true);
-    println!("Map pointer passed (drag, tap, hold, pan, wheel, +/-/fit, port drag, tab scroll, wheel as D-pad)");
+    println!("Map pointer passed (drag, tap, hold, pan, wheel, +/-/fit, port drag, wheel as D-pad)");
 }
 
 fn draw_and_save(window: &MinimalSoftwareWindow, directory: &str, name: &str) {
@@ -2327,6 +2284,58 @@ fn verify_patchhome(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directo
     assert_eq!(m.borrow().book.patches[m.borrow().tab].name, "Evening Jam");
     settle(10);
 
+    // AUTO ROUTE: the pill left of + NEW PATCH. Off on a fresh card; a touch turns it on and the card remembers it; an app added
+    // to the map is cabled to its neighbour only while it is on.
+    {
+        let len0 = m.borrow().book.patches.len();
+        let evening = m.borrow().book.patches.iter().position(|p| p.name == "Evening Jam").unwrap();
+        assert!(!m.borrow().auto_route && !patch_home::MapSettings::load().auto_route, "AUTO ROUTE starts off");
+        let find_pill = || -> f32 {
+            let before = m.borrow().auto_route;
+            for x in (new_x as i32 - 420..new_x as i32 - 140).rev().step_by(4) {
+                tap(x as f32, bar_y);
+                assert_eq!(m.borrow().book.patches.len(), len0, "feeling for the pill must not touch + NEW PATCH");
+                if m.borrow().auto_route != before { return x as f32; }
+            }
+            panic!("the AUTO ROUTE pill answers a touch");
+        };
+        let ax = find_pill();
+        assert!(m.borrow().auto_route && patch_home::MapSettings::load().auto_route, "a touch turns it on and writes it to the card");
+        assert!(ui.get_map_auto_route(), "and the pill shows it");
+        settle(20);
+        save(window, directory, "patchhome1-auto-route", 800, 480);
+        let try_add = |tag: &str| -> (usize, Vec<patch::Link>) {
+            m.borrow_mut().pending.push(MapEvent::NewPatch); settle(6);
+            let t = m.borrow().tab;
+            let mut n = 0;
+            {
+                let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); let r = roles.borrow();
+                for name in ["Marbles", "Plaits"] {
+                    add_app_to_map(&mut mm, t, name, &mut a, &wiring);
+                    n += auto_route_added(&mut mm, t, name, &r, &mut a, &wiring);
+                }
+            }
+            let links = m.borrow().book.patches[t].links.clone();
+            println!("auto route {tag}: {n} cable(s) put on, {} on the patch", links.len());
+            (n, links)
+        };
+        let (n_on, links_on) = try_add("on");
+        assert!(n_on >= 1 && links_on.iter().any(|l| matches!(l, patch::Link::Notes { from, to } if from == "Marbles" && to == "Plaits")), "ON: Marbles' notes are cabled to Plaits by themselves: {links_on:?}");
+        assert!(m.borrow().status.contains("routed"), "and the status says so: {:?}", m.borrow().status);
+        // Back the way it came: the second touch turns it off and the card remembers that too.
+        tap(ax, bar_y);
+        assert!(!m.borrow().auto_route && !patch_home::MapSettings::load().auto_route, "a second touch turns it off, and that is written too");
+        let (n_off, links_off) = try_add("off");
+        assert!(n_off == 0 && links_off.is_empty(), "OFF: nothing is cabled for you: {links_off:?}");
+        // Take the two throw-away patches off again so the pictures after this see the same cards.
+        for _ in 0..2 {
+            ui.invoke_map_delete_patch(); frame(); frame();
+            ui.invoke_map_choice_picked(0); frame(); frame();
+        }
+        assert_eq!(m.borrow().book.patches.len(), len0, "the throw-away patches are gone");
+        m.borrow_mut().pending.push(MapEvent::Tab(evening)); settle(6);
+    }
+
     // The SNAP: 320 x 240, no touch. Simulator pictures, never the device.
     {
         let mut snap = patch_home::HomeSnap::default();
@@ -2346,7 +2355,7 @@ fn verify_patchhome(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directo
         snap.view = patch_home::SnapView::All;
         shot(&snap, "patchhome1-snap-grid");
     }
-    println!("Patch home passed: + NEW PATCH (tap, hold), ALL PATCHES (cards, delete asks, filter, sort, rename, open), SNAP pictures");
+    println!("Patch home passed: + NEW PATCH (tap, hold), AUTO ROUTE (on, off, remembered), ALL PATCHES (cards, delete asks, filter, sort, rename, open), SNAP pictures");
 }
 
 /// The Patch map's whole workflow with REAL pointer events, the real shell loop (`map_frame`) and real

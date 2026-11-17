@@ -37,7 +37,7 @@ pub(crate) enum MapEvent {
     NewPatch, NewHeld,
     /// ALL PATCHES: show / close it, a card tapped (by its place in the shown list), a button of the action row
     /// (0 OPEN, 1 NEW, 2 COPY, 3 NAME, 4 DELETE), a filter chip, the next filter, the next sort.
-    AllShow, AllClose, AllTap(usize), AllAct(usize), AllChip(usize), AllFilterNext, AllSort,
+    AllShow, AllClose, AllTap(usize), AllAct(usize), AllChip(usize), AllFilterNext, AllSort, AutoRoute,
 }
 
 pub(crate) enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Invert(usize), Mixer(String, bool), Edit(usize), Swap(usize), Replace(usize, patch::Link), MoreDup, MoreRemove, MoreOpen, NewFrom(patch_home::NewKind), DeleteCard(String) }
@@ -463,6 +463,8 @@ pub(crate) struct MapUi {
     pub(crate) home: Option<HomeUi>,
     /// The tab whose name the keyboard is typing (None = the open one).
     pub(crate) rename_tab: Option<usize>,
+    /// AUTO ROUTE: an app added to the map is cabled to its obvious neighbours (saved in `map_settings.json`).
+    pub(crate) auto_route: bool,
 }
 
 impl MapUi {
@@ -472,7 +474,7 @@ impl MapUi {
             choices_title: String::new(), sel: None, pinned: false, palette: None, bus: None, pending: Vec::new(), status: String::new(), guide: Vec::new(), guide_at: None, ready: false, dirty: None,
             boxes: Rc::new(slint::VecModel::default()), cables_key: String::new(), rows_key: String::new(), preview: None, fbox: 0, frow: 0, fchoice: 0, had_choices: false,
             cable_model: Rc::new(slint::VecModel::default()), flows: Default::default(), mod_last: Default::default(), pulse_at: std::time::Instant::now(), step_dt: None, wire_menu: None, wire_focus: None, kb: None, focus: None,
-            gesture: Default::default(), views: Vec::new(), view_tab: 0, view_init: false, canvas: (764.0, 330.0), t0: std::time::Instant::now(), l1_prev: true, r1_prev: true, home: None, rename_tab: None,
+            gesture: Default::default(), views: Vec::new(), view_tab: 0, view_init: false, canvas: (764.0, 330.0), t0: std::time::Instant::now(), l1_prev: true, r1_prev: true, home: None, auto_route: false, rename_tab: None,
         }
     }
 }
@@ -633,6 +635,17 @@ pub(crate) fn add_app_to_map(m: &mut MapUi, tab: usize, name: &str, apps: &mut [
     }
 }
 
+/// AUTO ROUTE: with the setting on, an app that was just added is cabled to its obvious neighbours (the same plans a
+/// tap on two ports makes; anything that needs a choice is left to you). Returns how many cables it put on.
+pub(crate) fn auto_route_added(m: &mut MapUi, tab: usize, name: &str, roles: &rig::Roles, apps: &mut [(String, Box<dyn app::App>)], w: &rig::Wiring) -> usize {
+    if !m.auto_route { return 0; }
+    let links = patch_home::auto_route_links(&m.ports, &m.book.patches[tab], name);
+    let n = links.len();
+    for l in links { plug(m, tab, l, roles, apps, w); }
+    if n > 0 { m.status = format!("{name} added and routed: {n} cable{} put on. Tap a glowing port to change them.", if n == 1 { "" } else { "s" }); }
+    n
+}
+
 /// One frame of the map: take the touches, change the patch, make it true on
 /// the device, hand the screen what to draw.
 pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Roles, apps: &mut Vec<(String, Box<dyn app::App>)>, mut host: Option<&mut instances::Host>, w: &rig::Wiring, open_app: &mut Option<String>, leave: &mut bool, nav: MapNav) {
@@ -653,6 +666,7 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
         let t = m.tab.min(m.book.patches.len() - 1);
         m.book.patches[t].apply_params(apps);
         ui.set_map_boxes(m.boxes.clone().into());
+        m.auto_route = patch_home::MapSettings::load().auto_route;
         m.ready = true;
     }
     sync_devices(m, roles, w);
@@ -938,6 +952,7 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
                     }
                     Some(patch_map::Add::App(name)) => {
                         add_app_to_map(m, tab, &name, apps, w);
+                        auto_route_added(m, tab, &name, roles, apps, w);
                         let _ = m.book.save(tab);
                         m.sel = Some(name.clone()); m.pinned = true; m.palette = None;
                         if let Some(k) = m.book.patches[tab].boxes.iter().position(|b| b.app == name) { m.fbox = k; }
@@ -1089,6 +1104,12 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
                 if let Some(f) = patch_home::FILTERS.get(i) { h.home.set_filter(*f); h.at = None; }
             }
             MapEvent::AllFilterNext => { if let Some(h) = m.home.as_mut() { h.home.next_filter(); h.at = None; } }
+            MapEvent::AutoRoute => {
+                m.auto_route = !m.auto_route;
+                let st = patch_home::MapSettings { auto_route: m.auto_route };
+                if let Err(e) = st.save() { m.status = format!("Could not save the setting: {e}"); }
+                else { m.status = if m.auto_route { "AUTO ROUTE is on: an app you add is cabled to its obvious neighbours.".into() } else { "AUTO ROUTE is off: you place every cable yourself.".into() }; }
+            }
             MapEvent::AllSort => { if let Some(h) = m.home.as_mut() { h.home.sort = h.home.sort.next(); h.at = None; } }
             MapEvent::AllAct(k) => {
                 let Some(h) = m.home.as_ref() else { continue };
@@ -1348,6 +1369,7 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
     let tabs: Vec<slint::SharedString> = m.book.patches.iter().map(|p| p.name.as_str().into()).collect();
     set_model!(ui, get_map_tabs, set_map_tabs, tabs);
     ui.set_map_tab_sel(tab as i32);
+    ui.set_map_auto_route(m.auto_route);
     let view = m.gesture.view;
     // The Patch Guide: ~0.5 ms for a big patch, so twice a second and on a tab change, not every frame.
     if m.guide_at.map_or(true, |(t, at)| t != tab || at.elapsed() > std::time::Duration::from_millis(500)) {
@@ -1818,6 +1840,7 @@ pub(crate) fn wire_map(ui: &LiveHomeScreen, mapui: &Rc<RefCell<MapUi>>) {
     let m = Rc::clone(mapui); ui.on_map_all_tapped(move |i| m.borrow_mut().pending.push(MapEvent::AllTap(i.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_all_act(move |k| m.borrow_mut().pending.push(MapEvent::AllAct(k.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_all_chip_picked(move |i| m.borrow_mut().pending.push(MapEvent::AllChip(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_auto_route_toggle(move || m.borrow_mut().pending.push(MapEvent::AutoRoute));
     let m = Rc::clone(mapui); ui.on_map_all_sort_next(move || m.borrow_mut().pending.push(MapEvent::AllSort));
 }
 

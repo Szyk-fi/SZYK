@@ -223,7 +223,7 @@ component SoftPill inherits Rectangle {
     border-radius: 24px; border-width: 1px;
     opacity: root.enabled ? 1.0 : 0.4;
     border-color: root.on ? root.accent : root.ink.with-alpha(0.26);
-    background: root.on ? @linear-gradient(180deg, root.accent.brighter(0.2) 0%, root.accent 100%) : @linear-gradient(180deg, root.ink.with-alpha(0.12) 0%, root.ink.with-alpha(0.05) 100%);
+    background: root.on ? root.accent : root.ink.with-alpha(0.08);
     drop-shadow-blur: root.on ? 16px : 0px; drop-shadow-color: root.accent.with-alpha(0.55);
     t := Text { text: root.text; color: root.on ? root.paper : root.ink; font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
     ta := TouchArea {
@@ -249,15 +249,7 @@ component Backdrop inherits Rectangle {
     property <color> plum: #7a2f66;
     property <color> amber: #f0963c;
     clip: true;
-    background: @linear-gradient(180deg, root.indigo.mix(root.paper, 0.45) 0%, root.plum.mix(root.paper, 0.4) 58%, root.amber.mix(root.paper, 0.3) 100%);
-    Rectangle {
-        x: parent.width * 0.5; y: parent.height * 0.15; width: parent.width * 0.6; height: parent.height * 1.1;
-        background: @radial-gradient(circle, root.accent.with-alpha(0.22) 0%, root.accent.with-alpha(0.09) 42%, root.accent.with-alpha(0.0) 74%);
-    }
-    Rectangle {
-        x: -parent.width * 0.1; y: -parent.height * 0.3; width: parent.width * 0.5; height: parent.height * 1.0;
-        background: @radial-gradient(circle, #8f7bff30 0%, #8f7bff12 45%, #8f7bff00 74%);
-    }
+    background: root.paper;
 }
 
 // One card of the ALL PATCHES screen: its name, a live picture of its boxes and cables, what is in it, how recently it
@@ -279,7 +271,7 @@ component PatchCard inherits Rectangle {
     opacity: root.shown ? 1.0 : 0.0;
     animate opacity { duration: 240ms + min(root.idx, 8) * 40ms; easing: ease-out; }
     border-radius: 18px;
-    background: @linear-gradient(180deg, root.ink.with-alpha(root.c.sel ? 0.20 : 0.11) 0%, root.ink.with-alpha(root.c.sel ? 0.10 : 0.05) 100%);
+    background: root.ink.with-alpha(root.c.sel ? 0.14 : 0.07);
     border-width: root.c.sel ? 2px : 1px;
     border-color: root.c.sel ? root.accent.with-alpha(0.6 + 0.4 * root.breathe) : root.ink.with-alpha(0.14);
     drop-shadow-blur: root.c.sel ? 18px + 8px * root.breathe : 12px;
@@ -288,7 +280,7 @@ component PatchCard inherits Rectangle {
     Text { x: 16px; y: 6px; width: parent.width - 32px - root.c.dots.length * 22px; height: 22px; text: root.c.name; color: root.ink; font-family: "Space Grotesk"; font-size: 16px; font-weight: 700; vertical-alignment: center; overflow: elide; }
     Rectangle {
         x: (parent.width - 216px) / 2; y: 30px; width: 216px; height: 76px; border-radius: 12px; clip: true;
-        background: @linear-gradient(180deg, root.paper.with-alpha(0.55) 0%, root.paper.with-alpha(0.30) 100%);
+        background: root.paper;
         if root.c.rects.length == 0 : Text { text: "EMPTY"; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; color: root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 14px; letter-spacing: 2px; }
         for p in root.c.paths : Path {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
@@ -475,6 +467,8 @@ export component MapPanel inherits Rectangle {
 
     // NEW PATCH (tap: an empty one; hold: the chooser) and the ALL PATCHES screen.
     callback new-patch();
+    in property <bool> auto-route: false;
+    callback auto-route-toggle();
     callback new-held();
     callback all-show();
     callback all-close();
@@ -507,50 +501,17 @@ export component MapPanel inherits Rectangle {
     pure function bit(v: int, k: int) -> bool { return mod(floor(v / pow(2, k)), 2) == 1; }
     function route-color(k: int) -> color { return k == 1 ? root.c-notes : k == 2 ? root.c-warn : k == 3 ? root.c-audio : root.ink.with-alpha(0.5); }
 
-    // Tabs: scroll sideways (drag, wheel, or the selected one is brought into view); the buttons stay put.
+    // The top strip is only buttons: patches are chosen on the ALL PATCHES screen (or with the D-pad edge), not as a row of tabs.
     Rectangle {
         y: 0px; height: 52px;
         // NEW PATCH is always here (tap: an empty patch; hold: choose where to start from); ALL shows every patch as a card.
         actions := HorizontalLayout {
             x: parent.width - self.preferred-width; width: self.preferred-width; height: 48px; spacing: 8px;
+            SoftPill { text: root.auto-route ? "AUTO ROUTE ON" : "AUTO ROUTE OFF"; on: root.auto-route; pad: 16px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.auto-route-toggle(); } }
             SoftPill { text: "+ NEW PATCH"; on: true; pad: 16px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.new-patch(); } held => { root.new-held(); } }
             SoftPill { text: "ALL"; pad: 16px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.all-show(); } }
             SoftPill { text: "NAME"; pad: 16px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.rename(); } }
             SoftPill { text: "DELETE"; pad: 16px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.delete-patch(); } }
-        }
-        tabs-area := TouchArea {
-            x: 0px; y: 0px; height: 48px; width: parent.width - actions.preferred-width - 12px;
-            scroll-event(e) => {
-                tabs-flick.content-x = clamp(tabs-flick.content-x + (e.delta-y != 0px ? e.delta-y : e.delta-x), -max(0px, tabs-row.preferred-width - tabs-flick.width), 0px);
-                return accept;
-            }
-            tabs-flick := Flickable {
-                content-width: tabs-row.preferred-width;
-                content-height: self.height;
-                changed content-x => { root.tab-scroll = -self.content-x; }
-                function reveal(px: length, pw: length) {
-                    if (px + self.content-x < 0px) { self.content-x = -px; }
-                    else if (px + pw + self.content-x > self.width) { self.content-x = self.width - px - pw; }
-                }
-                tabs-row := HorizontalLayout {
-                    spacing: 8px; alignment: start;
-                    for t[i] in root.tabs : SoftPill {
-                        text: t; on: i == root.tab-sel; pad: 18px; ink: root.ink; accent: root.accent; paper: root.paper;
-                        clicked => { root.tab-picked(i); }
-                        revealed(px, pw) => { tabs-flick.reveal(px, pw); }
-                    }
-                }
-            }
-        }
-        // The thin scroll bar, only when the tabs do not all fit.
-        Rectangle {
-            visible: tabs-row.preferred-width > tabs-flick.width + 1px;
-            x: 0px; y: 49px; height: 3px; width: tabs-area.width; border-radius: 1.5px; background: root.ink.with-alpha(0.12);
-            Rectangle {
-                height: parent.height; border-radius: 1.5px; background: root.accent.with-alpha(0.8);
-                width: max(18px, parent.width * tabs-flick.width / max(tabs-row.preferred-width, 1px));
-                x: (parent.width - self.width) * (-tabs-flick.content-x) / max(tabs-row.preferred-width - tabs-flick.width, 1px);
-            }
         }
     }
 
@@ -605,7 +566,7 @@ export component MapPanel inherits Rectangle {
         for b[i] in root.boxes : Rectangle {
             x: b.x; y: b.y; width: root.s(150px); height: root.s(150px);
             opacity: b.dim ? 0.3 : 1.0;
-            border-radius: root.s(16px); background: @linear-gradient(170deg, root.surf-a 0%, root.surf-b 100%);
+            border-radius: root.s(16px); background: root.surf-a;
             border-width: (b.sel || b.focus) ? 2px : 1.5px; border-color: (b.sel || b.focus) ? root.accent : root.ink.with-alpha(0.3);
             drop-shadow-blur: (b.sel || b.focus) ? root.s(20px) : 0px; drop-shadow-offset-y: root.s(4px);
             drop-shadow-color: root.accent.with-alpha(0.45);
@@ -618,14 +579,14 @@ export component MapPanel inherits Rectangle {
                     viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
                     commands: b.glyph; stroke: b.sel ? root.paper : b.cat-c; stroke-width: 2.4px; stroke-line-cap: round; stroke-line-join: round;
                 }
-                Text { x: root.s(root.zoom >= 0.5 ? 28px : 10px); text: b.name; color: b.sel ? root.paper : root.ink; font-family: "JetBrains Mono"; font-size: max(root.s(14px), 14px); font-weight: 700; vertical-alignment: center; overflow: elide; width: parent.width - root.s(root.zoom >= 0.5 ? 36px : 20px); }
+                Text { x: root.s(root.zoom >= 0.5 ? 28px : 10px); text: b.name; color: b.sel ? root.paper : root.ink; font-family: "JetBrains Mono"; font-size: max(root.s(12px), 14px); font-weight: 600; vertical-alignment: center; overflow: elide; width: parent.width - root.s(root.zoom >= 0.5 ? 36px : 20px); }
             }
-            Text { visible: b.sub == "MISSING APP"; x: root.s(10px); y: root.s(126px); height: root.s(18px); width: parent.width - root.s(20px); text: b.sub; color: root.c-warn; font-family: "JetBrains Mono"; font-size: max(root.s(14px), 11px); font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+            Text { visible: b.sub == "MISSING APP"; x: root.s(10px); y: root.s(126px); height: root.s(18px); width: parent.width - root.s(20px); text: b.sub; color: root.c-warn; font-family: "JetBrains Mono"; font-size: max(root.s(12px), 14px); font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
             for k in [0, 1, 2] : Text {
                 visible: root.zoom >= 0.55 && (mod(floor(b.ins / pow(2, k)), 2) == 1 || mod(floor(b.outs / pow(2, k)), 2) == 1);
                 x: root.s(18px); y: root.s(40px + k * 34px - 8px); height: root.s(16px); width: parent.width - root.s(36px); vertical-alignment: center;
                 text: k == 0 ? "AUDIO" : k == 1 ? "NOTES" : (b.mods > 0 ? "MOD \u{D7}" + b.mods : "MOD");
-                color: root.kind-color(k).with-alpha(0.9); font-family: "JetBrains Mono"; font-size: max(root.s(14px), 11px); horizontal-alignment: center;
+                color: root.kind-color(k).with-alpha(0.9); font-family: "JetBrains Mono"; font-size: max(root.s(12px), 14px); horizontal-alignment: center;
             }
             // Patch Guide dot: blue tip, amber warning, red error.
             Rectangle {
@@ -637,7 +598,7 @@ export component MapPanel inherits Rectangle {
             Text {
                 visible: b.route != "" && root.zoom >= 0.45;
                 x: root.s(10px); y: root.s(126px); height: root.s(18px); width: parent.width - root.s(20px);
-                text: b.route; color: root.route-color(b.route-kind); font-family: "JetBrains Mono"; font-size: max(root.s(14px), 8px); font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                text: b.route; color: root.route-color(b.route-kind); font-family: "JetBrains Mono"; font-size: max(root.s(12px), 14px); font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
             }
             // Port dots on the edges: inputs left, outputs right.
             // A port the selection can connect to is drawn big, ringed and bright; the rest step back.
@@ -1018,7 +979,7 @@ export component MapPanel inherits Rectangle {
             }
         }
         if root.all-cards.length == 0 : Text { y: 112px; width: parent.width; height: 100px; text: "No patches match. Try another filter, or start one with + NEW."; color: root.ink.with-alpha(0.75); font-family: "JetBrains Mono"; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
-        Rectangle { y: parent.height - 34px; height: 34px; background: @linear-gradient(180deg, root.paper.with-alpha(0.0) 0%, root.paper.with-alpha(0.85) 60%, root.paper.with-alpha(0.95) 100%); }
+        Rectangle { y: parent.height - 34px; height: 34px; background: root.paper.with-alpha(0.94); }
         Text {
             y: parent.height - 26px; height: 22px; width: 100%; vertical-alignment: center;
             text: root.status != "" ? root.status : root.all-count;
