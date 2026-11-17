@@ -2,128 +2,411 @@
  "app": "monsoon",
  "categories": [
   "Light",
+  "Deep",
+  "Rhythm",
+  "Place",
   "Storm",
-  "Rhythm"
+  "Strange"
  ],
- "init": {
-  "Root": 0.583333,
-  "Weather": 0.4,
-  "Change": 0.5,
-  "Wind": 0.5,
-  "Lock": 0.7,
-  "Space": 0.6
- },
  "presets": [
   {
-   "name": "Light Rain",
+   "name": "Open Sky",
    "category": "Light",
-   "character": "sparse",
-   "purpose": "A few drops, weather that hardly changes.",
-   "values": {
-    "Root": 0.583333,
-    "Weather": 0.1,
-    "Change": 0.2,
-    "Wind": 0.2,
-    "Lock": 0.7,
-    "Space": 0.5
-   }
-  },
-  {
-   "name": "Dry Wind",
-   "category": "Light",
-   "character": "airy",
-   "purpose": "Almost no rain, the wind up.",
-   "values": {
-    "Root": 0.583333,
-    "Weather": 0.04,
-    "Change": 0.3,
-    "Wind": 1.0,
-    "Lock": 0.5,
-    "Space": 0.4
-   }
-  },
-  {
-   "name": "Steady Shower",
-   "category": "Light",
-   "character": "even",
-   "purpose": "A constant medium rain.",
+   "character": "open",
+   "purpose": "The rain the app opens on: sevenths, eaves, a roll.",
    "values": {
     "Root": 0.583333,
     "Weather": 0.4,
-    "Change": 0.1,
-    "Wind": 0.4,
-    "Lock": 0.8,
-    "Space": 0.6
+    "Change": 0.5,
+    "Wind": 0.5,
+    "Lock": 0.7,
+    "Space": 0.6,
+    "Tuning": 0.0,
+    "Surface": 0.0,
+    "Groove": 0.0,
+    "Swing": 0.0,
+    "Thunder": 0.333333,
+    "Preset": 0.0
    }
   },
   {
-   "name": "Gathering Storm",
-   "category": "Storm",
-   "character": "building",
-   "purpose": "Weather that moves quickly towards a storm.",
+   "name": "Soft Mist",
+   "category": "Light",
+   "character": "hushed",
+   "purpose": "A hush of tiny drops in a pentatonic mist.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.08,
+    "Change": 0.12,
+    "Wind": 0.3,
+    "Lock": 0.7,
+    "Space": 0.76,
+    "Tuning": 0.285714,
+    "Surface": 0.0,
+    "Groove": 0.0,
+    "Swing": 0.0,
+    "Thunder": 0.0,
+    "Preset": 0.052632
+   }
+  },
+  {
+   "name": "Glass Chimes",
+   "category": "Light",
+   "character": "bright",
+   "purpose": "Slow chimes on glass, a few notes at a time.",
+   "values": {
+    "Root": 0.916667,
+    "Weather": 0.22,
+    "Change": 0.3,
+    "Wind": 0.4,
+    "Lock": 0.7,
+    "Space": 0.7,
+    "Tuning": 0.142857,
+    "Surface": 0.142857,
+    "Groove": 0.857143,
+    "Swing": 0.2,
+    "Thunder": 0.0,
+    "Preset": 0.105263
+   }
+  },
+  {
+   "name": "Garden After",
+   "category": "Light",
+   "character": "gentle",
+   "purpose": "After the rain: soft wood drips, far thunder.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.12,
+    "Change": 0.2,
+    "Wind": 0.2,
+    "Lock": 0.6,
+    "Space": 0.56,
+    "Tuning": 0.142857,
+    "Surface": 0.428571,
+    "Groove": 0.0,
+    "Swing": 0.0,
+    "Thunder": 0.166667,
+    "Preset": 0.157895
+   }
+  },
+  {
+   "name": "Music Box Rain",
+   "category": "Light",
+   "character": "tinkling",
+   "purpose": "Tines of a music box in triplets, pentatonic.",
+   "values": {
+    "Root": 0.916667,
+    "Weather": 0.3,
+    "Change": 0.26,
+    "Wind": 0.4,
+    "Lock": 0.9,
+    "Space": 0.6,
+    "Tuning": 0.285714,
+    "Surface": 0.714286,
+    "Groove": 0.571429,
+    "Swing": 0.35,
+    "Thunder": 0.0,
+    "Preset": 0.210526
+   }
+  },
+  {
+   "name": "Frozen Drips",
+   "category": "Light",
+   "character": "cold",
+   "purpose": "Tiny glass ticks, whole tone, a long cold room.",
+   "values": {
+    "Root": 0.916667,
+    "Weather": 0.14,
+    "Change": 0.16,
+    "Wind": 0.3,
+    "Lock": 1.0,
+    "Space": 0.86,
+    "Tuning": 0.428571,
+    "Surface": 0.857143,
+    "Groove": 0.857143,
+    "Swing": 0.0,
+    "Thunder": 0.166667,
+    "Preset": 0.263158
+   }
+  },
+  {
+   "name": "Sub Drops",
+   "category": "Deep",
+   "character": "deep",
+   "purpose": "Bass drops that fall into their note, long rolls.",
+   "values": {
+    "Root": 0.25,
+    "Weather": 0.36,
+    "Change": 0.3,
+    "Wind": 0.4,
+    "Lock": 0.7,
+    "Space": 0.7,
+    "Tuning": 1.0,
+    "Surface": 0.571429,
+    "Groove": 0.0,
+    "Swing": 0.0,
+    "Thunder": 0.5,
+    "Preset": 0.315789
+   }
+  },
+  {
+   "name": "Rolling Deep",
+   "category": "Deep",
+   "character": "rolling",
+   "purpose": "Storm weather over sub drops and a huge rumble.",
+   "values": {
+    "Root": 0.0,
+    "Weather": 0.76,
+    "Change": 0.26,
+    "Wind": 0.6,
+    "Lock": 0.7,
+    "Space": 0.8,
+    "Tuning": 0.571429,
+    "Surface": 0.571429,
+    "Groove": 0.857143,
+    "Swing": 0.0,
+    "Thunder": 0.5,
+    "Preset": 0.368421
+   }
+  },
+  {
+   "name": "Drip Groove",
+   "category": "Rhythm",
+   "character": "steady",
+   "purpose": "Drips as a four-on-the-floor kit, thunder on the beat.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.4,
+    "Change": 0.3,
+    "Wind": 0.4,
+    "Lock": 1.0,
+    "Space": 0.5,
+    "Tuning": 0.714286,
+    "Surface": 0.0,
+    "Groove": 0.142857,
+    "Swing": 0.0,
+    "Thunder": 1.0,
+    "Preset": 0.421053
+   }
+  },
+  {
+   "name": "Swung Gutter",
+   "category": "Rhythm",
+   "character": "swung",
+   "purpose": "Wood drips on the off-beat with a heavy swing.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.36,
+    "Change": 0.3,
+    "Wind": 0.3,
+    "Lock": 0.9,
+    "Space": 0.5,
+    "Tuning": 0.285714,
+    "Surface": 0.428571,
+    "Groove": 0.285714,
+    "Swing": 0.7,
+    "Thunder": 0.0,
+    "Preset": 0.473684
+   }
+  },
+  {
+   "name": "Broken Kit",
+   "category": "Rhythm",
+   "character": "skipping",
+   "purpose": "Tins in a broken pattern, ghost drips between.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.46,
+    "Change": 0.3,
+    "Wind": 0.5,
+    "Lock": 0.8,
+    "Space": 0.46,
+    "Tuning": 0.714286,
+    "Surface": 1.0,
+    "Groove": 0.428571,
+    "Swing": 0.4,
+    "Thunder": 0.0,
+    "Preset": 0.526316
+   }
+  },
+  {
+   "name": "Triplet Rain",
+   "category": "Rhythm",
+   "character": "rolling",
+   "purpose": "Three to a beat: glass drips in triplets.",
+   "values": {
+    "Root": 0.916667,
+    "Weather": 0.5,
+    "Change": 0.3,
+    "Wind": 0.4,
+    "Lock": 0.9,
+    "Space": 0.56,
+    "Tuning": 0.142857,
+    "Surface": 0.0,
+    "Groove": 0.571429,
+    "Swing": 0.0,
+    "Thunder": 0.0,
+    "Preset": 0.578947
+   }
+  },
+  {
+   "name": "Metal Roof",
+   "category": "Place",
+   "character": "hard",
+   "purpose": "Hard rain on sheet metal and a crack of thunder.",
    "values": {
     "Root": 0.583333,
     "Weather": 0.6,
-    "Change": 0.8,
-    "Wind": 0.6,
-    "Lock": 0.6,
-    "Space": 0.7
+    "Change": 0.4,
+    "Wind": 0.4,
+    "Lock": 0.7,
+    "Space": 0.36,
+    "Tuning": 0.571429,
+    "Surface": 0.285714,
+    "Groove": 0.0,
+    "Swing": 0.0,
+    "Thunder": 0.666667,
+    "Preset": 0.631579
    }
   },
   {
-   "name": "Monsoon",
-   "category": "Storm",
-   "character": "massive",
-   "purpose": "The full storm in a large space.",
+   "name": "Jungle Canopy",
+   "category": "Place",
+   "character": "dense",
+   "purpose": "A wet canopy: wood drips, a crack and a roll.",
    "values": {
     "Root": 0.583333,
-    "Weather": 1.0,
+    "Weather": 0.78,
     "Change": 0.3,
-    "Wind": 0.8,
-    "Lock": 0.4,
-    "Space": 0.9
+    "Wind": 0.7,
+    "Lock": 0.6,
+    "Space": 0.86,
+    "Tuning": 0.714286,
+    "Surface": 0.428571,
+    "Groove": 0.0,
+    "Swing": 0.0,
+    "Thunder": 0.833333,
+    "Preset": 0.684211
    }
   },
   {
-   "name": "Loose Weather",
+   "name": "City Rain",
+   "category": "Place",
+   "character": "busy",
+   "purpose": "Gutters and cars: metal drips off the beat.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.56,
+    "Change": 0.36,
+    "Wind": 0.36,
+    "Lock": 0.8,
+    "Space": 0.4,
+    "Tuning": 0.857143,
+    "Surface": 0.285714,
+    "Groove": 0.285714,
+    "Swing": 0.25,
+    "Thunder": 0.166667,
+    "Preset": 0.736842
+   }
+  },
+  {
+   "name": "Wooden Temple",
+   "category": "Place",
+   "character": "calm",
+   "purpose": "Temple blocks and open fifths in a vast hall.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.26,
+    "Change": 0.2,
+    "Wind": 0.2,
+    "Lock": 0.7,
+    "Space": 0.92,
+    "Tuning": 0.571429,
+    "Surface": 0.428571,
+    "Groove": 0.857143,
+    "Swing": 0.0,
+    "Thunder": 0.166667,
+    "Preset": 0.789474
+   }
+  },
+  {
+   "name": "Tin Cans",
+   "category": "Place",
+   "character": "clanking",
+   "purpose": "Rain on a row of cans, a dense dorian patter.",
+   "values": {
+    "Root": 0.583333,
+    "Weather": 0.36,
+    "Change": 0.3,
+    "Wind": 0.3,
+    "Lock": 0.86,
+    "Space": 0.4,
+    "Tuning": 0.714286,
+    "Surface": 1.0,
+    "Groove": 1.0,
+    "Swing": 0.25,
+    "Thunder": 0.0,
+    "Preset": 0.842105
+   }
+  },
+  {
+   "name": "Far Storm",
    "category": "Storm",
-   "character": "free",
-   "purpose": "Changing fast, with the drips off the beat.",
+   "character": "far",
+   "purpose": "A storm over the hill: distant rolls and gusts.",
+   "values": {
+    "Root": 0.25,
+    "Weather": 0.72,
+    "Change": 0.2,
+    "Wind": 0.6,
+    "Lock": 0.7,
+    "Space": 0.86,
+    "Tuning": 0.0,
+    "Surface": 0.0,
+    "Groove": 0.0,
+    "Swing": 0.0,
+    "Thunder": 0.166667,
+    "Preset": 0.894737
+   }
+  },
+  {
+   "name": "Odd Weather",
+   "category": "Strange",
+   "character": "odd",
+   "purpose": "Diminished chords, a polyrhythm, thunder on the beat.",
    "values": {
     "Root": 0.583333,
     "Weather": 0.5,
-    "Change": 1.0,
-    "Wind": 0.5,
-    "Lock": 0.0,
-    "Space": 0.6
+    "Change": 0.9,
+    "Wind": 0.9,
+    "Lock": 0.6,
+    "Space": 0.6,
+    "Tuning": 0.857143,
+    "Surface": 0.285714,
+    "Groove": 0.714286,
+    "Swing": 0.6,
+    "Thunder": 1.0,
+    "Preset": 0.947368
    }
   },
   {
-   "name": "Clockwork Drips",
-   "category": "Rhythm",
-   "character": "precise",
-   "purpose": "Light rain with the eaves locked to the tempo.",
+   "name": "Drone Downpour",
+   "category": "Storm",
+   "character": "wash",
+   "purpose": "A wall of long chimes in a flooded room.",
    "values": {
     "Root": 0.583333,
-    "Weather": 0.2,
-    "Change": 0.0,
-    "Wind": 0.1,
-    "Lock": 1.0,
-    "Space": 0.3
-   }
-  },
-  {
-   "name": "Tin Roof",
-   "category": "Rhythm",
-   "character": "bright",
-   "purpose": "A higher key, locked and dry.",
-   "values": {
-    "Root": 0.777778,
-    "Weather": 0.44,
-    "Change": 0.4,
-    "Wind": 0.3,
-    "Lock": 0.9,
-    "Space": 0.2
+    "Weather": 1.0,
+    "Change": 0.06,
+    "Wind": 0.5,
+    "Lock": 0.7,
+    "Space": 1.0,
+    "Tuning": 0.571429,
+    "Surface": 0.142857,
+    "Groove": 0.0,
+    "Swing": 0.0,
+    "Thunder": 0.5,
+    "Preset": 1.0
    }
   }
  ]

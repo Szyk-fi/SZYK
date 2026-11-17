@@ -1,30 +1,48 @@
 //! MONSOON: rain you can play, from a mist to a storm, that never comes round the same way twice.
 //!
-//! Every raindrop is a note: a short tuned strike on one of 16 surfaces (the pads). The top row is glass, then tin,
-//! then wood, then puddles; across a row the four surfaces are the four notes of the chord. Rain is those strikes
-//! arriving at random, a few a second in a drizzle and dozens in a storm. Under the random rain a few eaves drip
-//! at steady rates tied to the project tempo, which is the rhythm in it.
+//! Every raindrop is a note: a short tuned strike on one of 16 surfaces (the pads). The top row is the high surface,
+//! the bottom row the low one; across a row the four surfaces are the four notes of the chord. Rain is those strikes
+//! arriving at random, a few a second in a drizzle and dozens in a storm.
 //!
 //! A storm is bigger, not louder: as the rain thickens each drop gets shorter and quieter, the room (a small
-//! stereo reverb) gets larger, a low band of wind comes up underneath and ducks under the drops, and thunder is a
-//! distant low rumble. Lightning moves the chord.
+//! stereo reverb) gets larger and a low band of wind comes up underneath and ducks under the drops. Lightning moves
+//! the chord, and thunder follows it.
 //!
 //! The weather moves by itself: three slow cycles (about seven, three and one minute) whose timing drifts at
 //! random, so it does not repeat. The strip under the picture is the barometer: the last three minutes, and the
 //! minute to come as the cycles stand now (the drift makes that a forecast, not a promise). The weather starts
 //! from the time of day the app was opened; it is not saved between sessions.
 //!
+//! What is new in this version (see docs/MONSOON.md):
+//! - Thunder is a family of tuned events, picked by the Thunder row: a distant roll, a roll, a deep rumble, a crack,
+//!   a crack with a roll after it, and a rumble that lands on the beat. Each is built on the pitch of the chord the
+//!   lightning moved to (a sine and its fifth under rolling noise), so it sits in the key. A routed note below C2
+//!   is a thunder clap at that pitch. The screen flashes at the strike and glows again when the thunder arrives.
+//! - The Groove row adds a rhythm layer: drips laid on a step grid that follows the project tempo, on three
+//!   lanes (puddles as the kick, wood or tin in the middle, glass as the hat), with Swing on the off steps, Lock
+//!   deciding how exactly they keep time, and quiet ghost drips between them. Groove 0 is the original three eaves.
+//! - Tuning picks the chord set the lightning moves through, Surface the material of the four rows (rain, chimes,
+//!   metal, wood, sub, music box, frozen, tins).
+//! - 20 factory kits (`assets/presets/monsoon.json`, made by `tools/gen_monsoon.py`) through the shared preset
+//!   system: the F2 sheet lists them and the last row, PRESET, steps through them. A kit sets every other row; the
+//!   engine glides the room, the wind and the loudness so a switch does not click. Each kit has a loudness trim
+//!   (`KIT_TRIM`) measured offline so the 20 sit at about the same level.
+//!
 //! As a ROVE app:
 //! - Pads: hold one to put a bucket under that surface: it drips there in time, as loud as the pressure.
 //!   Columns set the rate (a beat, a half, three quarters, two thirds), rows halve or double it.
 //! - Settings: Root, Weather (where the weather sits, calm to storm), Change (how fast it moves; 0 stops it),
-//!   Wind (which side the rain leans to), Lock (the drips' timing, loose to exact), Space (the room).
-//!   Opens with Weather selected. The stick pushes Weather (X) and Wind (Y).
+//!   Wind (which side the rain leans to), Lock (the drips' timing, loose to exact), Space (the room), Tuning,
+//!   Surface, Groove, Swing, Thunder, and Preset (the 20 kits: D-pad up from Weather wraps round to it, left and
+//!   right step, SELECT is the first kit). Opens with Weather selected. The stick pushes Weather (X) and Wind (Y).
 //! - L1: hold the weather where it is. Stick click: lightning now.
 //! - START (the transport button) lets it rain; stopped, only your buckets and notes sound and the weather waits.
 //! - Routed notes and the Trig jack: each note is one drop at that pitch (low notes are puddles, then wood, tin,
-//!   glass). V/Oct moves the root.
+//!   glass); a note below C2 is a thunder clap. V/Oct moves the root.
 //! - R1 opens the menu. Notes, mixer channel, audio bus, jacks and modulation come from `szyk_kit`.
+//!
+//! Audio thread: no locks, no allocation (every buffer is a fixed array or built before the stream starts), no
+//! panics, every sample finite and inside +-1.
 
 use super::szyk_kit::{draw_menu, fill, note_name, polyline, scene, show_percent, small, szyk_host_methods, title, Audio, Host, ParamDef, RoveSynth};
 use crate::app::{App, Input, SlintExtra};
@@ -34,28 +52,70 @@ use crate::clock::Clock;
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
 use crate::mixer_bus::MixerBus;
 use crate::modbus::ModBus;
+use crate::presets::bank::{Bank, GPreset};
 use embedded_graphics::pixelcolor::Rgb565;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 const NAME: &str = "Monsoon";
 const RIPPLES: usize = 28;
 const FORECAST: usize = 16;
 const HISTORY: usize = 120;
 
-const P_ROOT: usize = 0;
-const P_WEATHER: usize = 1;
-const P_CHANGE: usize = 2;
-const P_WIND: usize = 3;
-const P_LOCK: usize = 4;
-const P_SPACE: usize = 5;
-static DEFS: [ParamDef; 6] = [
+pub const P_ROOT: usize = 0;
+pub const P_WEATHER: usize = 1;
+pub const P_CHANGE: usize = 2;
+pub const P_WIND: usize = 3;
+pub const P_LOCK: usize = 4;
+pub const P_SPACE: usize = 5;
+pub const P_TUNING: usize = 6;
+pub const P_SURFACE: usize = 7;
+pub const P_GROOVE: usize = 8;
+pub const P_SWING: usize = 9;
+pub const P_THUNDER: usize = 10;
+/// The last row: which of the 20 factory kits the sound was set from (see `presets`).
+pub const P_PRESET: usize = 11;
+/// How many factory kits there are (`assets/presets/monsoon.json`, the same bank the preset sheet lists).
+pub const N_PRESETS: usize = 20;
+
+pub const TUNINGS: [&str; 8] = ["Sevenths", "Major", "Pentatonic", "Whole tone", "Open", "Dorian", "Strange", "Low fifths"];
+pub const SURFACES: [&str; 8] = ["Rain", "Chimes", "Metal", "Wood", "Sub", "Music box", "Frozen", "Tins"];
+pub const GROOVES: [&str; 8] = ["Eaves", "Four", "Off-beat", "Broken", "Triplet", "Poly", "Sparse", "Dense"];
+pub const THUNDERS: [&str; 7] = ["Off", "Distant", "Roll", "Rumble", "Crack", "Storm", "On beat"];
+
+fn pick(names: &'static [&'static str], v: f32) -> String {
+    names[(v.round().max(0.0) as usize).min(names.len() - 1)].to_uppercase()
+}
+
+static DEFS: [ParamDef; 12] = [
     ParamDef { label: "Root", lo: 24.0, hi: 60.0, default: 45.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Weather", lo: 0.0, hi: 100.0, default: 40.0, step: 2.0, show: show_percent },
     ParamDef { label: "Change", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Wind", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Lock", lo: 0.0, hi: 100.0, default: 70.0, step: 2.0, show: show_percent },
     ParamDef { label: "Space", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Tuning", lo: 0.0, hi: 7.0, default: 0.0, step: 1.0, show: |v| pick(&TUNINGS, v) },
+    ParamDef { label: "Surface", lo: 0.0, hi: 7.0, default: 0.0, step: 1.0, show: |v| pick(&SURFACES, v) },
+    ParamDef { label: "Groove", lo: 0.0, hi: 7.0, default: 0.0, step: 1.0, show: |v| pick(&GROOVES, v) },
+    ParamDef { label: "Swing", lo: 0.0, hi: 100.0, default: 0.0, step: 5.0, show: show_percent },
+    ParamDef { label: "Thunder", lo: 0.0, hi: 6.0, default: 2.0, step: 1.0, show: |v| pick(&THUNDERS, v) },
+    // Last, so that every other row keeps its place. Stepping it loads a whole kit (`MonsoonApp::tick`).
+    ParamDef { label: "Preset", lo: 0.0, hi: (N_PRESETS - 1) as f32, default: 0.0, step: 1.0, show: |v| preset_name(v as usize) },
 ];
+
+/// The factory bank, read once from the same JSON the shell's preset sheet uses (`crate::presets`). The first kit is
+/// the app's own opening sound: its values are the defaults of `DEFS` (a test holds the two together).
+pub fn presets() -> &'static [GPreset] {
+    static BANK: OnceLock<Vec<GPreset>> = OnceLock::new();
+    BANK.get_or_init(|| Bank::for_app("monsoon").map(|b| b.presets).unwrap_or_default())
+}
+
+fn preset_name(i: usize) -> String {
+    presets().get(i).map_or_else(|| "-".to_string(), |p| p.name.to_uppercase())
+}
+
+/// The trim of each kit, as a gain on the whole output (the loudness of the 20 kits, measured offline, set equal: the
+/// table is printed by `calibrate_trims` in `monsoon/preset_tests.rs`). Kit 0, the opening sound, is 1.
+pub const KIT_TRIM: [f32; N_PRESETS] = [1.000, 1.395, 0.899, 1.399, 0.761, 1.877, 0.461, 0.208, 0.948, 1.467, 1.327, 0.937, 1.614, 0.480, 1.594, 1.218, 1.135, 0.450, 1.260, 0.247];
 
 // `host.scope`: per ripple x, y, age in seconds, strength; then:
 const S_FORECAST: usize = RIPPLES * 4; // ..+FORECAST: the rain to come, four seconds apart
@@ -66,13 +126,34 @@ const S_FLASH: usize = S_RAIN + 3;
 const S_ROOT: usize = S_RAIN + 4;
 const S_RUN: usize = S_RAIN + 5;
 const S_LEVEL: usize = S_RAIN + 6;
+const S_BOOM: usize = S_RAIN + 7; // how loud the thunder is now, 0..1
+const S_STEP: usize = S_RAIN + 8; // the groove's step, 0..15, or -1 when there is no groove
+const S_LEN: usize = S_RAIN + 9;
 
 const BG: Rgb565 = Rgb565::new(1, 3, 5);
 const TITLE: Rgb565 = Rgb565::new(19, 54, 31);
 const DIM: Rgb565 = Rgb565::new(10, 26, 17);
 
-/// The chords the lightning moves between, as (semitones above the root, the four notes above that, name).
-const CHORDS: [(u8, [u8; 4], &str); 6] = [(0, [0, 3, 7, 10], "m7"), (8, [0, 4, 7, 11], "maj7"), (3, [0, 4, 7, 11], "maj7"), (5, [0, 3, 7, 10], "m7"), (7, [0, 3, 7, 10], "m7"), (10, [0, 4, 7, 10], "7")];
+/// The chord sets the lightning moves through, one per Tuning: (semitones above the root, the four notes above that,
+/// name). The four surfaces of a row are the four notes of the chord.
+pub const CHORD_SETS: [[(u8, [u8; 4], &str); 6]; 8] = [
+    // Sevenths (the original six).
+    [(0, [0, 3, 7, 10], "m7"), (8, [0, 4, 7, 11], "maj7"), (3, [0, 4, 7, 11], "maj7"), (5, [0, 3, 7, 10], "m7"), (7, [0, 3, 7, 10], "m7"), (10, [0, 4, 7, 10], "7")],
+    // Major.
+    [(0, [0, 4, 7, 11], "maj7"), (5, [0, 4, 7, 11], "maj7"), (7, [0, 4, 7, 10], "7"), (9, [0, 3, 7, 10], "m7"), (2, [0, 3, 7, 10], "m7"), (4, [0, 3, 7, 10], "m7")],
+    // Pentatonic: every chord is four of the five notes of one minor pentatonic scale.
+    [(0, [0, 3, 7, 10], "pent"), (0, [0, 5, 7, 10], "pent"), (0, [3, 5, 7, 10], "pent"), (0, [0, 3, 5, 7], "pent"), (0, [0, 3, 5, 10], "pent"), (0, [5, 7, 10, 3], "pent")],
+    // Whole tone.
+    [(0, [0, 2, 4, 6], "wt"), (2, [0, 2, 4, 6], "wt"), (4, [0, 2, 4, 6], "wt"), (6, [0, 2, 4, 6], "wt"), (8, [0, 2, 4, 6], "wt"), (10, [0, 2, 4, 6], "wt")],
+    // Open: suspended fourths and seconds.
+    [(0, [0, 2, 7, 9], "sus"), (5, [0, 2, 7, 9], "sus"), (7, [0, 2, 7, 9], "sus"), (10, [0, 2, 7, 9], "sus"), (3, [0, 2, 7, 9], "sus"), (2, [0, 2, 7, 9], "sus")],
+    // Dorian.
+    [(0, [0, 3, 7, 10], "m7"), (5, [0, 4, 7, 10], "7"), (10, [0, 4, 7, 11], "maj7"), (2, [0, 3, 7, 10], "m7"), (7, [0, 3, 7, 10], "m7"), (3, [0, 4, 7, 11], "maj7")],
+    // Strange: diminished, augmented and tritone shapes.
+    [(0, [0, 3, 6, 9], "dim"), (1, [0, 4, 6, 10], "alt"), (6, [0, 1, 6, 7], "tri"), (3, [0, 3, 6, 10], "hd"), (8, [0, 4, 8, 10], "aug"), (11, [0, 2, 6, 7], "lyd")],
+    // Low fifths.
+    [(0, [0, 7, 0, 7], "5"), (7, [0, 7, 0, 7], "5"), (5, [0, 7, 0, 7], "5"), (10, [0, 7, 0, 7], "5"), (3, [0, 7, 0, 7], "5"), (8, [0, 7, 0, 7], "5")],
+];
 
 pub struct MonsoonApp {
     host: Host,
@@ -83,6 +164,8 @@ pub struct MonsoonApp {
     /// How hard it rained, one point every second and a half, newest last. UI thread only.
     history: Vec<f32>,
     ticks: u32,
+    /// The kit whose values the other rows were last set from: a different `Preset` row loads the new one.
+    applied: usize,
 }
 
 impl MonsoonApp {
@@ -93,7 +176,28 @@ impl MonsoonApp {
     }
 
     pub fn seeded(clock: Arc<Clock>, modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, seed: u32) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &[P_WEATHER, P_WIND], S_LEVEL + 1, &modbus, &mixer, &bus), clock, running: Arc::new(std::sync::atomic::AtomicBool::new(false)), seed, history: Vec::with_capacity(HISTORY + 1), ticks: 0 }
+        Self { host: Host::new(NAME, &DEFS, &[P_WEATHER, P_WIND], S_LEN, &modbus, &mixer, &bus), clock, running: Arc::new(std::sync::atomic::AtomicBool::new(false)), seed, history: Vec::with_capacity(HISTORY + 1), ticks: 0, applied: 0 }
+    }
+
+    pub fn params(&self) -> &Arc<super::szyk_kit::Params> {
+        &self.host.params
+    }
+
+    /// Set every row from factory kit `idx` (all but the `Preset` row itself). The engine glides the room, the wind and
+    /// the loudness, and only new drops use the new surfaces, so nothing steps.
+    pub fn load_preset(&mut self, idx: usize) -> bool {
+        let Some(p) = presets().get(idx) else { return false };
+        let saved: Vec<crate::app::Param> = p.values.iter().filter(|(l, _)| l != "Preset").map(|(l, n)| crate::app::Param { label: l.clone(), value: String::new(), norm: Some(*n) }).collect();
+        self.host.params.restore(&saved);
+        self.host.params.set(P_PRESET, idx as f32);
+        self.applied = idx;
+        true
+    }
+
+    /// True when a row has been moved since the kit was loaded (the panel marks the name with a star).
+    pub fn edited(&self) -> bool {
+        let Some(p) = presets().get(self.host.params.get(P_PRESET) as usize) else { return true };
+        p.values.iter().filter(|(l, _)| l != "Preset").any(|(l, n)| self.host.params.index(l).map_or(true, |i| (self.host.params.norm(i) - n).abs() > 1.0e-3))
     }
 }
 
@@ -113,7 +217,14 @@ fn weather_name(rain: f32) -> &'static str {
 }
 
 impl App for MonsoonApp {
-    szyk_host_methods!();
+    szyk_host_methods!(own_restore);
+
+    // Restored settings are a whole sound (a saved patch, a sheet kit, a user preset), not a kit step: whatever `Preset`
+    // row they carry is taken as already loaded, so the values are not overwritten by the bank's.
+    fn restore_params(&mut self, saved: &[crate::app::Param]) {
+        self.host.params.restore(saved);
+        self.applied = (self.host.params.get(P_PRESET) as usize).min(N_PRESETS - 1);
+    }
 
     fn running(&self) -> Option<bool> {
         Some(self.running.load(std::sync::atomic::Ordering::Relaxed))
@@ -124,7 +235,13 @@ impl App for MonsoonApp {
     }
 
     fn tick(&mut self, input: &Input) {
+        // SELECT on the Preset row sends the sound back to the first kit, even when the row is already there.
+        let select_first = (input.knob1_press || input.knob2_press) && self.host.row == P_PRESET;
         self.host.tick(input, [P_ROOT, P_WEATHER]);
+        let want = (self.host.params.get(P_PRESET) as usize).min(N_PRESETS - 1);
+        if select_first || want != self.applied {
+            self.load_preset(want);
+        }
         if self.ticks % 90 == 0 {
             self.history.push(self.host.scope[S_RAIN].get());
             if self.history.len() > HISTORY {
@@ -159,11 +276,16 @@ impl App for MonsoonApp {
             let len = 5.0 + 9.0 * rain;
             streaks.push_str(&format!("M {x:.1} {y:.1} l {:.1} {len:.1} ", wind * len * 0.8));
         }
-        // Every drop that is still ringing: a ring that widens as it fades. Held pads: a bucket.
+        // Every drop that is still ringing: a ring that widens as it fades. Held pads: a bucket. Marks of style 5 and 7
+        // are soft glows (a radial falloff to nothing, no edge): the lightning, and the thunder arriving.
         let mut marks = Vec::new();
         let flash = scope[S_FLASH].get();
-        if flash > 0.05 {
-            marks.extend([260.0, 131.0, 60.0 + 200.0 * flash, 3.0]);
+        if flash > 0.04 {
+            marks.extend([260.0, 120.0, 80.0 + 260.0 * flash, 5.0]);
+        }
+        let boom = scope[S_BOOM].get();
+        if boom > 0.03 {
+            marks.extend([260.0, 250.0, 70.0 + 190.0 * boom.min(1.0), 7.0]);
         }
         for r in 0..RIPPLES {
             let (x, y, age, strength) = (scope[r * 4].get(), scope[r * 4 + 1].get(), scope[r * 4 + 2].get(), scope[r * 4 + 3].get());
@@ -178,13 +300,22 @@ impl App for MonsoonApp {
                 marks.extend([x, y, 9.0 + 9.0 * p, 0.0]);
             }
         }
+        // The groove's 16 steps under the field: a dot each, the present step a small soft glow.
+        let step = scope[S_STEP].get();
+        if step >= 0.0 {
+            for i in 0..16 {
+                marks.extend([135.0 + i as f32 * 250.0 / 15.0, 268.0, 1.6, 1.0]);
+            }
+            marks.extend([135.0 + step.clamp(0.0, 15.0) * 250.0 / 15.0, 268.0, 12.0, 7.0]);
+        }
         // The barometer: what it did (left three quarters) and what the cycles say comes next (the last quarter).
         let past = polyline(self.history.iter().enumerate().map(|(i, v)| (390.0 - (self.history.len() - 1 - i) as f32 * 390.0 / (HISTORY - 1) as f32, 50.0 - v * 46.0)));
         let next = polyline((0..FORECAST).map(|i| (396.0 + i as f32 * 124.0 / (FORECAST - 1) as f32, 50.0 - scope[S_FORECAST + i].get() * 46.0)));
-        let chord = CHORDS[(scope[S_CHORD].get() as usize).min(CHORDS.len() - 1)];
+        let tuning = (self.host.params.get(P_TUNING) as usize).min(7);
+        let chord = CHORD_SETS[tuning][(scope[S_CHORD].get() as usize).min(5)];
         let root = note_name(((scope[S_ROOT].get() as u8).saturating_add(chord.0)) % 12 + 12);
         let chord_name = format!("{}{}", root.trim_end_matches(|c: char| c.is_ascii_digit() || c == '-'), chord.2);
-        SlintExtra::Szyk(self.host.dress(scene(
+        let mut extra = self.host.dress(scene(
             9,
             "MONSOON",
             &format!("16 SURFACES \u{B7} CHORD {chord_name}"),
@@ -196,8 +327,19 @@ impl App for MonsoonApp {
             pads,
             marks,
             "BAROMETER \u{B7} 3 MIN BACK \u{B7} 1 MIN AHEAD",
-            "START rain   PADS drip in time   STICK weather / wind   L1 hold   CLICK lightning",
-        )))
+            "START rain   PADS drip in time   UP then LEFT / RIGHT kit   STICK weather / wind   L1 hold   CLICK lightning",
+        ));
+        // The kit: its place in the list and name (a star once a row has been moved), its one line, and the settings
+        // the four cards may not show.
+        let at = (self.host.params.get(P_PRESET) as usize).min(N_PRESETS - 1);
+        let p = &self.host.params;
+        extra.labels.extend([
+            format!("KIT {}/{}", at + 1, N_PRESETS),
+            format!("{}{}", preset_name(at), if self.edited() { " *" } else { "" }),
+            presets().get(at).map_or_else(String::new, |k| k.purpose.clone()),
+            format!("TUNING {}\nSURFACE {}\nGROOVE {}\nTHUNDER {}", p.text(P_TUNING), p.text(P_SURFACE), p.text(P_GROOVE), p.text(P_THUNDER)),
+        ]);
+        SlintExtra::Szyk(extra)
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
@@ -245,6 +387,8 @@ impl AudioProcessor for MonsoonProcessor {
         let p = &self.audio.params;
         let root = root as f32 + transpose;
         self.engine.set(root, p.norm(P_CHANGE), p.norm(P_LOCK), p.norm(P_SPACE), self.clock.bpm());
+        let kit = (p.get(P_PRESET) as usize).min(N_PRESETS - 1);
+        self.engine.set_kit(p.get(P_TUNING) as usize, p.get(P_SURFACE) as usize, p.get(P_GROOVE) as usize, p.norm(P_SWING), p.get(P_THUNDER) as usize, KIT_TRIM[kit]);
         self.engine.run(self.running.load(std::sync::atomic::Ordering::Relaxed));
         self.engine.set_controls(&c);
         self.engine.render(buffer, channels);
@@ -254,448 +398,16 @@ impl AudioProcessor for MonsoonProcessor {
         scope[S_WIND].set(c.joy_y);
         scope[S_CHORD].set(self.engine.chord() as f32);
         scope[S_FLASH].set(self.engine.flash());
+        scope[S_BOOM].set(self.engine.boom());
+        scope[S_STEP].set(self.engine.step());
         scope[S_ROOT].set(root.clamp(0.0, 127.0));
         scope[S_RUN].set(if self.running.load(std::sync::atomic::Ordering::Relaxed) { 1.0 } else { 0.0 });
         self.audio.finish(buffer, channels, S_LEVEL);
     }
 }
 
-mod engine {
-    use super::super::szyk_kit::libm;
-    use super::super::szyk_kit::math::*;
-    use super::super::szyk_kit::{Controls, Room, RoveSynth};
-    use super::{CHORDS, FORECAST, RIPPLES};
-    use crate::util::AtomicF32;
-
-    const VOICES: usize = 40;
-    const TAU: f32 = core::f32::consts::TAU;
-    /// The three weather cycles, in seconds.
-    const CYCLES: [f32; 3] = [437.0, 173.0, 61.0];
-    const WEIGHTS: [f32; 3] = [0.5, 0.3, 0.2];
-    /// Per row of surfaces (glass, tin, wood, puddle): octave above the root, the second partial's ratio and
-    /// level, the ring time in seconds, and where the pitch starts from (a puddle's "bloop" rises into its note).
-    const MATERIAL: [(f32, f32, f32, f32, f32); 4] = [(36.0, 2.76, 0.35, 0.55, 1.0), (24.0, 1.51, 0.6, 0.22, 1.0), (12.0, 2.0, 0.15, 0.07, 1.0), (12.0, 0.0, 0.0, 0.14, 0.62)];
-    /// The eaves that always drip once it rains at all: surface, beats between drips, and how hard it must rain.
-    const EAVES: [(usize, f32, f32); 3] = [(5, 1.0, 0.05), (10, 0.75, 0.25), (0, 1.5, 0.45)];
-    /// A bucket's rate: beats between drips by column, times this by row.
-    const BUCKET_BEATS: [f32; 4] = [1.0, 0.5, 0.75, 2.0 / 3.0];
-    const BUCKET_ROWS: [f32; 4] = [0.5, 1.0, 1.0, 2.0];
-
-    #[derive(Clone, Copy, Default)]
-    struct Voice {
-        on: bool,
-        /// Samples until it starts (a drop lands somewhere inside the block, not at its start).
-        wait: u32,
-        ph1: f32,
-        ph2: f32,
-        w1: f32,
-        w2: f32,
-        /// The pitch slides by this factor a sample for `slide` more samples.
-        glide: f32,
-        slide: u32,
-        g2: f32,
-        amp: f32,
-        decay: f32,
-        rise: f32,
-        left: f32,
-        right: f32,
-    }
-
-    #[derive(Clone, Copy, Default)]
-    struct Ripple {
-        x: f32,
-        y: f32,
-        age: f32,
-        strength: f32,
-    }
-
-    pub struct Monsoon {
-        sr: f32,
-        rng: Rng,
-        voices: [Voice; VOICES],
-        ripples: [Ripple; RIPPLES],
-        next_ripple: usize,
-        // The weather.
-        phase: [f32; 3],
-        bias: f32,
-        change: f32,
-        held: bool,
-        /// Raining by itself. When false only buckets and played drops sound, and the weather waits.
-        running: bool,
-        rain: f32,
-        // The rain.
-        until_drop: f32,
-        eaves: [f32; 3],
-        buckets: [f32; 16],
-        pads: [f32; 16],
-        lock: f32,
-        beat: f32,
-        root: f32,
-        chord: usize,
-        wind: f32,
-        // The storm.
-        until_flash: f32,
-        strike: bool,
-        flash: f32,
-        thunder_in: f32,
-        thunder: f32,
-        rumble: [f32; 2],
-        gust: [[f32; 2]; 2],
-        loud: f32,
-        // The room.
-        space: f32,
-        room: Room,
-        /// Counters for the tests: drops that fell at random, and drips from eaves and buckets.
-        pub drops: u32,
-        pub drips: u32,
-    }
-
-    impl Monsoon {
-        /// Not for the audio thread: it allocates the room.
-        pub fn new(sr: f32, seed: u32) -> Self {
-            let mut rng = Rng(seed | 1);
-            let phase = [0.5 + 0.5 * rng.bipolar(), 0.5 + 0.5 * rng.bipolar(), 0.5 + 0.5 * rng.bipolar()];
-            let mut s = Self {
-                sr,
-                rng,
-                voices: [Voice::default(); VOICES],
-                ripples: [Ripple::default(); RIPPLES],
-                next_ripple: 0,
-                phase,
-                bias: 0.4,
-                change: 0.5,
-                held: false,
-                running: true,
-                rain: 0.3,
-                until_drop: 0.2,
-                eaves: [0.0; 3],
-                buckets: [0.0; 16],
-                pads: [0.0; 16],
-                lock: 0.7,
-                beat: 0.5,
-                root: 45.0,
-                chord: 0,
-                wind: 0.0,
-                until_flash: 20.0,
-                strike: false,
-                flash: 0.0,
-                thunder_in: -1.0,
-                thunder: 0.0,
-                rumble: [0.0; 2],
-                gust: [[0.0; 2]; 2],
-                loud: 0.0,
-                space: 0.6,
-                room: Room::new(sr),
-                drops: 0,
-                drips: 0,
-            };
-            s.set_rate(sr);
-            s.rain = s.weather(0.0);
-            s
-        }
-
-        /// A new sample rate: the room's lines change length. Nothing is allocated.
-        pub fn set_rate(&mut self, sr: f32) {
-            self.sr = sr;
-            self.room.set_rate(sr);
-        }
-
-        pub fn set(&mut self, root: f32, change: f32, lock: f32, space: f32, bpm: f32) {
-            self.root = root;
-            self.change = change;
-            self.lock = lock;
-            self.space = space;
-            self.beat = 60.0 / bpm.clamp(30.0, 300.0);
-        }
-
-        pub fn run(&mut self, running: bool) {
-            self.running = running;
-        }
-
-        /// One drop at `note` (a note number), on the material its register suggests.
-        pub fn play(&mut self, note: f32, vel: f32) {
-            let row = if note < 48.0 { 3 } else if note < 60.0 { 2 } else if note < 72.0 { 1 } else { 0 };
-            let col = (self.rng.next_u32() >> 30) as usize;
-            self.drop_at(row * 4 + col, 0, 0.35 + 0.5 * vel, Some(note));
-            self.drips += 1;
-        }
-
-        pub fn rain(&self) -> f32 {
-            self.rain
-        }
-
-        /// For a test: every ringing drop stops now, leaving the wind, the thunder and the room.
-        #[cfg(test)]
-        pub fn silence_drops(&mut self) {
-            for v in self.voices.iter_mut() {
-                v.on = false;
-            }
-        }
-
-        pub fn chord(&self) -> usize {
-            self.chord
-        }
-
-        pub fn flash(&self) -> f32 {
-            self.flash
-        }
-
-        /// The ripples (x, y, age, strength each), then the forecast.
-        pub fn publish(&self, out: &[AtomicF32]) {
-            for (i, r) in self.ripples.iter().enumerate() {
-                out[i * 4].set(r.x);
-                out[i * 4 + 1].set(r.y);
-                out[i * 4 + 2].set(r.age);
-                out[i * 4 + 3].set(r.strength);
-            }
-            for k in 0..FORECAST {
-                out[RIPPLES * 4 + k].set(self.weather(k as f32 * 4.0));
-            }
-        }
-
-        /// How hard it rains `ahead` seconds from now if the cycles keep their present timing: the three cycles
-        /// added, moved up or down by the Weather setting, kept in 0..1.
-        fn weather(&self, ahead: f32) -> f32 {
-            let speed = self.speed();
-            let mut w = 0.0;
-            for k in 0..3 {
-                w += WEIGHTS[k] * sin01(wrap01(self.phase[k] + ahead * speed / CYCLES[k]));
-            }
-            clamp(0.5 + 0.5 * w + (self.bias - 0.5) * 1.3, 0.0, 1.0)
-        }
-
-        /// How fast the weather's clock runs: stopped at Change 0, real time at 50%, four times that at 100%.
-        fn speed(&self) -> f32 {
-            if self.change <= 0.0 || self.held { 0.0 } else { libm::powf(16.0, self.change - 0.5) }
-        }
-
-        /// Move the weather on by `dt` seconds. The cycles' timing is nudged at random as it goes, which is what
-        /// keeps it from repeating.
-        pub fn weather_step(&mut self, dt: f32) {
-            let speed = self.speed();
-            for k in 0..3 {
-                let drift = 1.0 + 0.5 * self.rng.bipolar();
-                self.phase[k] = wrap01(self.phase[k] + dt * speed * drift / CYCLES[k]);
-            }
-            // The rain follows the weather over a couple of seconds, so a turn of the Weather dial is a change
-            // in the air, not a switch.
-            let target = self.weather(0.0);
-            self.rain += (target - self.rain) * (dt / 1.5).min(1.0);
-        }
-
-        /// The pitch of surface `s`, as a note number: its column's note of the chord, in its row's octave.
-        fn note(&self, s: usize) -> f32 {
-            let (offset, tones, _) = CHORDS[self.chord];
-            self.root + MATERIAL[s / 4].0 + ((offset + tones[s % 4]) % 12) as f32
-        }
-
-        /// A drop on surface `s`, `wait` samples into the block, with loudness `amp` (0..1).
-        fn drop_on(&mut self, s: usize, wait: u32, amp: f32) {
-            self.drop_at(s, wait, amp, None);
-        }
-
-        /// The same, at `pitch` instead of the surface's own note when one is given.
-        fn drop_at(&mut self, s: usize, wait: u32, amp: f32, pitch: Option<f32>) {
-            let (_, ratio, g2, ring, from) = MATERIAL[s / 4];
-            // The fuller the rain, the shorter each drop rings.
-            let seconds = ring * (1.0 - 0.5 * self.rain) * (0.8 + 0.4 * (0.5 + 0.5 * self.rng.bipolar()));
-            let f = mtof(pitch.unwrap_or_else(|| self.note(s)) + 0.08 * self.rng.bipolar()).min(self.sr * 0.3);
-            let slide = if from < 1.0 { (0.05 * self.sr) as u32 } else { 0 };
-            // Where it lands: its column, pushed across by the wind.
-            let x = clamp((s % 4) as f32 * 0.25 + 0.125 + 0.1 * self.rng.bipolar(), 0.02, 0.98);
-            let y = clamp((s / 4) as f32 * 0.25 + 0.125 + 0.1 * self.rng.bipolar(), 0.02, 0.98);
-            let pan = clamp(0.5 + (x - 0.5) * 0.9 + self.wind * 0.3, 0.0, 1.0);
-            let slot = (0..VOICES).find(|i| !self.voices[*i].on).unwrap_or_else(|| {
-                // All taken: the quietest one gives way.
-                (0..VOICES).fold(0, |q, i| if self.voices[i].amp < self.voices[q].amp { i } else { q })
-            });
-            self.voices[slot] = Voice {
-                on: true,
-                wait,
-                ph1: 0.0,
-                ph2: 0.0,
-                w1: f * from / self.sr,
-                w2: (f * ratio).min(self.sr * 0.45) / self.sr,
-                glide: if slide > 0 { libm::powf(1.0 / from, 1.0 / slide as f32) } else { 1.0 },
-                slide,
-                g2,
-                amp,
-                decay: libm::expf(-6.9 / (seconds * self.sr)),
-                rise: 0.0,
-                left: libm::sqrtf(1.0 - pan),
-                right: libm::sqrtf(pan),
-            };
-            self.ripples[self.next_ripple] = Ripple { x, y, age: 0.0, strength: amp };
-            self.next_ripple = (self.next_ripple + 1) % RIPPLES;
-        }
-
-        /// Everything that happens once a block: the weather, which drops fall in this block, lightning.
-        fn block(&mut self, frames: usize) {
-            let dt = frames as f32 / self.sr;
-            for r in self.ripples.iter_mut() {
-                r.age += dt;
-            }
-            if self.running {
-                self.weather_step(dt);
-            }
-            // Random rain: about one drop a second in a mist, about seventy in a storm, each quieter the more
-            // there are. Where they fall leans with the wind.
-            let rate = 0.8 * libm::powf(90.0, self.rain);
-            if self.running {
-                self.until_drop -= dt;
-            }
-            while self.until_drop <= 0.0 {
-                let wait = ((self.until_drop + dt).max(0.0) * self.sr) as u32;
-                let col = clamp(2.0 + 2.2 * self.rng.bipolar() + self.wind * 1.2, 0.0, 3.99) as usize;
-                let row = (self.rng.next_u32() >> 30) as usize;
-                let amp = (0.35 + 0.3 * (0.5 + 0.5 * self.rng.bipolar())) * (1.0 - 0.55 * self.rain);
-                self.drop_on(row * 4 + col, wait, amp);
-                self.drops += 1;
-                let u = ((self.rng.next_u32() >> 8) as f32 + 1.0) / 16_777_217.0;
-                self.until_drop += -libm::logf(u) / rate;
-            }
-            // The eaves and the buckets: steady, in beats. Lock decides how exactly they keep time.
-            let loose = 0.35 * (1.0 - self.lock);
-            for k in 0..3 {
-                let (surface, beats, needs) = EAVES[k];
-                if self.rain < needs || !self.running {
-                    self.eaves[k] = 0.0;
-                    continue;
-                }
-                self.eaves[k] -= dt;
-                if self.eaves[k] <= 0.0 {
-                    let wait = ((self.eaves[k] + dt).max(0.0) * self.sr) as u32;
-                    self.drop_on(surface, wait, 0.5 * (1.0 - 0.3 * self.rain));
-                    self.drips += 1;
-                    self.eaves[k] += beats * self.beat * (1.0 + loose * self.rng.bipolar());
-                }
-            }
-            for p in 0..16 {
-                if self.pads[p] <= 0.02 {
-                    self.buckets[p] = 0.0; // the next press drips at once
-                    continue;
-                }
-                self.buckets[p] -= dt;
-                if self.buckets[p] <= 0.0 {
-                    let wait = ((self.buckets[p] + dt).max(0.0) * self.sr) as u32;
-                    self.drop_on(p, wait, 0.45 + 0.4 * self.pads[p]);
-                    self.drips += 1;
-                    self.buckets[p] += BUCKET_BEATS[p % 4] * BUCKET_ROWS[p / 4] * self.beat * (1.0 + loose * self.rng.bipolar());
-                }
-            }
-            // Lightning: by itself only in heavy rain (about every 25 s in a full storm), or when asked for.
-            if self.rain > 0.6 && self.running {
-                self.until_flash -= dt * (self.rain - 0.6) / 0.4;
-            }
-            if self.until_flash <= 0.0 || self.strike {
-                self.strike = false;
-                self.until_flash = 25.0 * (0.6 + 0.8 * (0.5 + 0.5 * self.rng.bipolar()));
-                self.flash = 1.0;
-                // The chord moves to one of the other five.
-                self.chord = (self.chord + 1 + (self.rng.next_u32() % (CHORDS.len() as u32 - 1)) as usize) % CHORDS.len();
-                // The thunder comes after, later the further off the strike was.
-                self.thunder_in = 0.3 + 2.2 * (0.5 + 0.5 * self.rng.bipolar());
-            }
-            self.flash *= libm::expf(-dt / 0.25);
-            if self.thunder_in >= 0.0 {
-                self.thunder_in -= dt;
-                if self.thunder_in < 0.0 {
-                    self.thunder = 1.0;
-                }
-            }
-            self.thunder *= libm::expf(-dt / 1.6);
-            // The room: about a second of tail in a mist, up to five in a storm with Space full.
-            let t60 = 0.8 + 4.2 * self.space * (0.3 + 0.7 * self.rain);
-            self.room.set_tail(t60);
-        }
-    }
-
-    impl RoveSynth for Monsoon {
-        fn note_on(&mut self, _note: u8, _vel: f32) {}
-        fn note_off(&mut self, _note: u8) {}
-
-        fn set_controls(&mut self, c: &Controls) {
-            self.bias = 0.5 + 0.5 * c.joy_x;
-            self.wind = c.joy_y;
-            self.held = c.l1;
-            self.strike |= c.r1;
-            self.pads = c.pads;
-        }
-
-        fn render(&mut self, out: &mut [f32], channels: usize) {
-            let channels = channels.max(1);
-            self.block(out.len() / channels);
-            // Wind: a narrow low band of noise from 35% rain up, never more than a murmur.
-            let wind_level = if self.running { clamp((self.rain - 0.35) / 0.65, 0.0, 1.0) * 0.07 } else { 0.0 };
-            let f = 2.0 * libm::sinf(core::f32::consts::PI * (260.0 + 240.0 * self.rain) / self.sr);
-            // The room is fed more, and the dry rain turned down a little, as the weather grows.
-            let wet = self.space * (0.25 + 0.5 * self.rain);
-            let dry = 1.0 / (1.0 + 0.6 * self.rain);
-            let rumble_cut = TAU * 70.0 / self.sr;
-            for frame in out.chunks_mut(channels) {
-                let (mut l, mut r) = (0.0, 0.0);
-                for v in self.voices.iter_mut() {
-                    if !v.on {
-                        continue;
-                    }
-                    if v.wait > 0 {
-                        v.wait -= 1;
-                        continue;
-                    }
-                    v.rise = (v.rise + 1000.0 / self.sr).min(1.0);
-                    let s = (sin01(v.ph1) + v.g2 * sin01(v.ph2)) * v.amp * v.rise;
-                    v.ph1 = wrap01(v.ph1 + v.w1);
-                    v.ph2 = wrap01(v.ph2 + v.w2);
-                    if v.slide > 0 {
-                        v.w1 *= v.glide;
-                        v.slide -= 1;
-                    }
-                    v.amp *= v.decay;
-                    if v.amp < 0.0003 {
-                        v.on = false;
-                    }
-                    l += s * v.left;
-                    r += s * v.right;
-                }
-                // How loud the drops are right now: the wind ducks under them.
-                self.loud = (self.loud * 0.9995).max(fabs(l) + fabs(r));
-                let duck = wind_level / (1.0 + 3.0 * self.loud);
-                let mut airs = [0.0; 2];
-                for (side, air) in airs.iter_mut().enumerate() {
-                    let g = &mut self.gust[side];
-                    let high = self.rng.bipolar() - g[0] - 0.6 * g[1];
-                    g[1] += f * high;
-                    g[0] += f * g[1];
-                    *air = g[1] * duck * (1.0 + (if side == 0 { -0.5 } else { 0.5 }) * self.wind);
-                }
-                // Thunder: noise through two low filters, far away and in the middle.
-                let n = self.rng.bipolar();
-                self.rumble[0] += (n - self.rumble[0]) * rumble_cut;
-                self.rumble[1] += (self.rumble[0] - self.rumble[1]) * rumble_cut;
-                let thunder = self.rumble[1] * self.thunder * 9.0;
-                let (l, r) = (l * 0.5 + airs[0] + thunder, r * 0.5 + airs[1] + thunder);
-
-                // The room: four delay lines feeding each other through a lossless mix, a little duller each lap.
-                let (wl, wr) = self.room.step(l, r);
-                let (l, r) = (sat((l * dry + wl * wet) * 1.2), sat((r * dry + wr * wet) * 1.2));
-                let (l, r) = if l.is_finite() && r.is_finite() { (l, r) } else { (0.0, 0.0) };
-                if channels == 1 {
-                    frame[0] = (l + r) * 0.5;
-                } else {
-                    for (c, o) in frame.iter_mut().enumerate() {
-                        *o = if c % 2 == 0 { l } else { r };
-                    }
-                }
-            }
-            if !self.loud.is_finite() {
-                self.room.clear();
-                self.loud = 0.0;
-                self.gust = [[0.0; 2]; 2];
-                self.rumble = [0.0; 2];
-            }
-        }
-    }
-}
+#[path = "monsoon/engine.rs"]
+mod engine;
 
 // `ctx` by that exact name: build.rs finds an app by this signature's text.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
@@ -703,212 +415,9 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use super::super::szyk_kit::Controls;
+#[path = "monsoon/tests.rs"]
+mod tests;
 
-    fn new_app() -> MonsoonApp {
-        MonsoonApp::seeded(Arc::new(Clock::new()), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), 12345)
-    }
-
-    /// An engine with the weather stopped at `weather` (0..1), settled.
-    fn still(weather: f32) -> engine::Monsoon {
-        let mut e = engine::Monsoon::new(48_000.0, 99);
-        e.set(45.0, 0.0, 1.0, 0.6, 120.0);
-        // With the cycles stopped the rain is the cycles' present value plus the bias: find the bias that gives `weather`.
-        let (mut lo, mut hi) = (-1.0f32, 1.0f32);
-        for _ in 0..30 {
-            let mid = (lo + hi) * 0.5;
-            e.set_controls(&Controls { joy_x: mid, ..Default::default() });
-            for _ in 0..40 {
-                e.weather_step(1.0);
-            }
-            if e.rain() < weather { lo = mid } else { hi = mid }
-        }
-        e
-    }
-
-    fn seconds(e: &mut engine::Monsoon, s: f32, channels: usize) -> Vec<f32> {
-        let mut all = Vec::new();
-        let mut b = vec![0.0f32; 512 * channels];
-        for _ in 0..(s * 48_000.0 / 512.0) as usize {
-            e.render(&mut b, channels);
-            all.extend_from_slice(&b);
-        }
-        all
-    }
-
-    fn rms(b: &[f32]) -> f32 {
-        (b.iter().map(|s| s * s).sum::<f32>() / b.len() as f32).sqrt()
-    }
-
-    #[test]
-    fn a_mist_is_a_few_drops_a_second_and_a_storm_is_dozens() {
-        let (mut mist, mut storm) = (still(0.05), still(0.97));
-        let (d0, d1) = (mist.drops, storm.drops);
-        seconds(&mut mist, 10.0, 1);
-        seconds(&mut storm, 10.0, 1);
-        let (m, s) = ((mist.drops - d0) as f32 / 10.0, (storm.drops - d1) as f32 / 10.0);
-        assert!((0.4..3.0).contains(&m), "mist: {m} drops a second");
-        assert!((35.0..110.0).contains(&s), "storm: {s} drops a second");
-    }
-
-    #[test]
-    fn a_storm_is_bigger_not_louder_and_stays_in_range() {
-        let (mut rain, mut storm) = (still(0.5), still(1.0));
-        let (a, b) = (seconds(&mut rain, 8.0, 2), seconds(&mut storm, 8.0, 2));
-        assert!(b.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
-        let ratio = rms(&b) / rms(&a);
-        assert!((0.8..2.6).contains(&ratio), "storm against steady rain, by level: {ratio}");
-        assert!(rms(&b) < 0.3, "and it leaves headroom: {}", rms(&b));
-    }
-
-    #[test]
-    fn the_storm_is_drops_not_hiss() {
-        // The same storm with no drops falling (the same engine, the drop voices emptied every block) is what the wind
-        // and the room leave: it must be a small part of the whole.
-        let mut storm = still(1.0);
-        let whole = rms(&seconds(&mut storm, 6.0, 1));
-        let mut bare = still(1.0);
-        let mut air = Vec::new();
-        let mut b = vec![0.0f32; 64];
-        for _ in 0..(6.0 * 48_000.0 / 64.0) as usize {
-            bare.silence_drops();
-            bare.render(&mut b, 1);
-            air.extend_from_slice(&b);
-        }
-        assert!(rms(&air) < whole * 0.4, "wind alone {} against the whole {whole}", rms(&air));
-    }
-
-    #[test]
-    fn a_bucket_drips_on_the_beat() {
-        // Pad 5 (second row, second column): a drip every half beat. At 120 that is four a second.
-        let mut e = still(0.0);
-        e.set_controls(&Controls { joy_x: -1.0, pads: std::array::from_fn(|i| if i == 5 { 1.0 } else { 0.0 }), ..Default::default() });
-        let before = e.drips;
-        seconds(&mut e, 10.0, 1);
-        let drips = e.drips - before;
-        assert!((39..=42).contains(&drips), "{drips} drips in ten seconds");
-        // At half the tempo, half as many.
-        e.set(45.0, 0.0, 1.0, 0.6, 60.0);
-        let before = e.drips;
-        seconds(&mut e, 10.0, 1);
-        assert!((19..=22).contains(&(e.drips - before)), "{} at 60", e.drips - before);
-    }
-
-    #[test]
-    fn lightning_moves_the_chord_and_thunder_follows() {
-        let mut e = still(0.5);
-        let chord = e.chord();
-        let quiet = seconds(&mut e, 3.0, 1);
-        e.set_controls(&Controls { joy_x: 0.0, r1: true, ..Default::default() });
-        let mut b = vec![0.0f32; 512];
-        e.render(&mut b, 1);
-        assert!(e.chord() != chord && e.flash() > 0.5, "a strike: a new chord and a flash");
-        e.set_controls(&Controls { joy_x: 0.0, ..Default::default() });
-        let after = seconds(&mut e, 4.0, 1);
-        // Energy under 100 Hz: a slow average of the signal.
-        let low = |x: &[f32]| {
-            let mut y = 0.0f32;
-            (x.iter().map(|s| { y += (s - y) * 0.01; y * y }).sum::<f32>() / x.len() as f32).sqrt()
-        };
-        assert!(low(&after) > low(&quiet) * 3.0, "thunder: the low end rises ({} from {})", low(&after), low(&quiet));
-    }
-
-    #[test]
-    fn the_weather_moves_by_itself_stops_when_held_and_never_runs_the_same_way_twice() {
-        let run = |seed: u32, hold: bool| {
-            let mut e = engine::Monsoon::new(48_000.0, seed);
-            e.set(45.0, 1.0, 0.7, 0.6, 120.0);
-            e.set_controls(&Controls { joy_x: 0.0, l1: hold, ..Default::default() });
-            (0..600).map(|_| { e.weather_step(1.0); e.rain() }).collect::<Vec<f32>>()
-        };
-        let a = run(1, false);
-        let range = a.iter().cloned().fold(0.0, f32::max) - a.iter().cloned().fold(1.0, f32::min);
-        assert!(range > 0.4, "ten minutes at full Change cover a wide range of weather: {range}");
-        let b = run(2, false);
-        assert!(a.iter().zip(&b).any(|(x, y)| (x - y).abs() > 0.2), "another start, another day");
-        let held = run(1, true);
-        assert!(held.iter().all(|v| (v - held[599]).abs() < 0.05) , "L1 holds it");
-    }
-
-    #[test]
-    fn it_is_stereo_takes_any_rate_and_survives_a_storm_of_controls() {
-        let mut e = still(0.8);
-        e.set_controls(&Controls { joy_x: 1.0, joy_y: -1.0, ..Default::default() });
-        let b = seconds(&mut e, 6.0, 2);
-        let (l, r) = (rms(&b.iter().step_by(2).cloned().collect::<Vec<_>>()), rms(&b.iter().skip(1).step_by(2).cloned().collect::<Vec<_>>()));
-        assert!(l > r * 1.15, "wind from the right pushes the rain left: {l} {r}");
-
-        let mut seed = 21u32;
-        let mut next = || {
-            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            (seed >> 8) as f32 / 16_777_216.0
-        };
-        let mut out = vec![0.0f32; 512];
-        for i in 0..1500 {
-            if i % 300 == 0 {
-                e.set_rate([22_050.0, 44_100.0, 96_000.0, 192_000.0, 48_000.0][i / 300]);
-            }
-            let mut c = Controls::default();
-            for p in c.pads.iter_mut() {
-                *p = if next() > 0.5 { next() } else { 0.0 };
-            }
-            c.joy_x = next() * 2.0 - 1.0;
-            c.joy_y = next() * 2.0 - 1.0;
-            c.l1 = next() > 0.8;
-            c.r1 = next() > 0.9;
-            e.set(next() * 127.0, next(), next(), next(), 20.0 + next() * 400.0);
-            e.set_controls(&c);
-            e.render(&mut out, 2);
-            assert!(out.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
-        }
-    }
-
-    #[test]
-    fn it_is_silent_when_opened_start_makes_it_rain_and_a_note_is_a_drop() {
-        let mut app = new_app();
-        app.host.params.set(P_WEATHER, 100.0);
-        let mut p = app.audio_processor().unwrap();
-        let mut b = vec![0.0f32; 1024];
-        let mut peak = |app: &mut MonsoonApp, input: &Input, blocks: usize| {
-            let mut m = 0.0f32;
-            for _ in 0..blocks {
-                app.tick(input);
-                p.process(&mut b, 2, 48_000.0);
-                m = m.max(b.iter().fold(0.0, |m, s| m.max(s.abs())));
-            }
-            m
-        };
-        assert_eq!(peak(&mut app, &Input::default(), 200), 0.0, "opened: nothing sounds by itself");
-        let mut keys = crate::app::MidiKeys::default();
-        keys.0[72] = 100;
-        assert!(peak(&mut app, &Input { midi_keys: keys, ..Default::default() }, 4) > 0.05, "a routed note is a drop");
-        app.toggle_running();
-        assert!(peak(&mut app, &Input::default(), 200) > 0.05, "START: it rains");
-        app.toggle_running();
-        peak(&mut app, &Input::default(), 600);
-        assert!(peak(&mut app, &Input::default(), 50) < 0.002, "stopped: it dies away");
-    }
-
-    #[test]
-    fn the_app_plays_and_the_menu_and_panel_work() {
-        let mut app = new_app();
-        let mut p = app.audio_processor().unwrap();
-        let mut b = vec![0.0f32; 1024];
-        app.tick(&Input { grid: std::array::from_fn(|i| i == 9), ..Default::default() });
-        let mut loudest = 0.0f32;
-        for _ in 0..100 {
-            p.process(&mut b, 2, 48_000.0);
-            loudest = loudest.max(b.iter().fold(0.0, |m, s| m.max(s.abs())));
-        }
-        assert!(loudest > 0.05, "a bucket alone is heard: {loudest}");
-        assert_eq!(app.running(), Some(false));
-        let SlintExtra::Szyk(x) = app.slint_extra() else { panic!("the panel") };
-        assert_eq!((x.kind, x.dials.len(), x.paths.len()), (9, 4, 4));
-        assert!(x.kicker.contains("CHORD A") && !x.status.is_empty(), "the header names the chord and the weather: {} / {}", x.kicker, x.status);
-        app.tick(&Input { shoulder_press: [false, true], ..Default::default() });
-        assert!(app.host.menu && matches!(app.slint_extra(), SlintExtra::None));
-        assert_eq!(app.slint_rows().len(), 6);
-    }
-}
+#[cfg(test)]
+#[path = "monsoon/preset_tests.rs"]
+mod preset_tests;
