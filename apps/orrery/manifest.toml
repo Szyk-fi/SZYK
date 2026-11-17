@@ -1,0 +1,27 @@
+id = "orrery"
+name = "Orrery"
+category = "instrument"
+description = "An orrery of rhythm. Up to six rings turn at ratios of the tempo and play a hit as each passes a planet; rings at 3:4 or 7:4 slide against the beat and fall back in together, and EVOLVE slowly rewires them. Press a pad to start; nothing is ever wrong."
+audio_outputs = ["Orrery"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Orrery Level",
+    "Orrery: Evolve",
+    "Orrery: Swing",
+]
+mod_outputs = [
+    "Orrery: Ring 1 Gate",
+    "Orrery: Ring 2 Gate",
+    "Orrery: Ring 3 Gate",
+    "Orrery: Ring 4 Gate",
+    "Orrery: Ring 5 Gate",
+    "Orrery: Ring 6 Gate",
+]
+
+[port_kinds]
+"Orrery: Ring 1 Gate" = "gate"
+"Orrery: Ring 2 Gate" = "gate"
+"Orrery: Ring 3 Gate" = "gate"
+"Orrery: Ring 4 Gate" = "gate"
+"Orrery: Ring 5 Gate" = "gate"
+"Orrery: Ring 6 Gate" = "gate"
