@@ -5,7 +5,7 @@
 //! round centre act (at the drawn key and at the edge of its 48 px box); the stick follows a drag and springs back, a click
 //! without a drag is a stick click; L1 latches, R1 is momentary; Vol+ and Vol- move the volume steps (and meet cleanly on
 //! their midline); Prog 1, Prog 2 and Power change nothing; a depth sensor takes a drag and lets go. Pictures:
-//! `body1-after.png` (the body at rest), `body1-after-pressed.png` (keys held: a pad, a D-pad key, Vol+, L1, a hand).
+//! `body2-after.png` (the body at rest), `body2-pressed.png` (keys held: a pad, a D-pad key, Vol+, L1, a hand).
 use super::*;
 use slint::{platform::{PointerEventButton, WindowEvent}, LogicalPosition};
 use std::{cell::{Cell, RefCell}, rc::Rc};
@@ -43,7 +43,7 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
     assert_eq!(ui.get_live_display_height(), 480.0);
     let shots = std::env::var("PORTAMAX_BODY_DIR").unwrap_or_else(|_| directory.to_string());
     let _ = std::fs::create_dir_all(&shots);
-    save(window, &shots, "body1-after");
+    save(window, &shots, "body2-after");
 
     // pads
     let pads = Rc::new(RefCell::new(Vec::new()));
@@ -152,9 +152,9 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
     down(window, centre(body::pad(6)));
     ui.set_live_l1_held(true);
     ui.set_live_hand_r(0.6);
-    save(window, &shots, "body1-after-pressed");
+    save(window, &shots, "body2-pressed");
     up(window, centre(body::pad(6)));
     ui.set_live_l1_held(false);
     ui.set_live_hand_r(0.0);
-    println!("Rove body checks passed: 16 pads, D-pad, stick, L1/R1, Vol+/Vol-, inert Prog/Power, both depth sensors; pictures body1-after*.png in {shots}");
+    println!("Rove body checks passed: 16 pads, D-pad, stick, L1/R1, Vol+/Vol-, inert Prog/Power, both depth sensors; pictures body2-*.png in {shots}");
 }
