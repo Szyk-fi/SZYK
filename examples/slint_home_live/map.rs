@@ -33,9 +33,14 @@ pub(crate) enum MapEvent {
     DSelect(usize), DSlide(usize, f32), DAdjust(i32),
     /// DUPLICATE on the zoomed box: a copy of the app on the open patch.
     Duplicate,
+    /// NEW PATCH: a tap starts an empty patch (opened and focused), a long press asks where to start from.
+    NewPatch, NewHeld,
+    /// ALL PATCHES: show / close it, a card tapped (by its place in the shown list), a button of the action row
+    /// (0 OPEN, 1 NEW, 2 COPY, 3 NAME, 4 DELETE), a filter chip, the next filter, the next sort.
+    AllShow, AllClose, AllTap(usize), AllAct(usize), AllChip(usize), AllFilterNext, AllSort,
 }
 
-pub(crate) enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Invert(usize), Mixer(String, bool), Edit(usize), Swap(usize), Replace(usize, patch::Link), MoreDup, MoreRemove, MoreOpen }
+pub(crate) enum MapPick { Nothing, Connect(usize, String, String), ModFrom(String, String), DeletePatch, Link(patch::Link), Unplug(Vec<usize>), Depth(usize, f32), Invert(usize), Mixer(String, bool), Edit(usize), Swap(usize), Replace(usize, patch::Link), MoreDup, MoreRemove, MoreOpen, NewFrom(patch_home::NewKind), DeleteCard(String) }
 
 /// A setting of the zoomed page: how to change it in the app, and the dial port that routes into it.
 #[derive(Clone, Debug)]
@@ -454,6 +459,10 @@ pub(crate) struct MapUi {
     pub(crate) t0: std::time::Instant,
     pub(crate) l1_prev: bool,
     pub(crate) r1_prev: bool,
+    /// The ALL PATCHES screen while it is open (None = the map itself).
+    pub(crate) home: Option<HomeUi>,
+    /// The tab whose name the keyboard is typing (None = the open one).
+    pub(crate) rename_tab: Option<usize>,
 }
 
 impl MapUi {
@@ -463,7 +472,7 @@ impl MapUi {
             choices_title: String::new(), sel: None, pinned: false, palette: None, bus: None, pending: Vec::new(), status: String::new(), guide: Vec::new(), guide_at: None, ready: false, dirty: None,
             boxes: Rc::new(slint::VecModel::default()), cables_key: String::new(), rows_key: String::new(), preview: None, fbox: 0, frow: 0, fchoice: 0, had_choices: false,
             cable_model: Rc::new(slint::VecModel::default()), flows: Default::default(), mod_last: Default::default(), pulse_at: std::time::Instant::now(), step_dt: None, wire_menu: None, wire_focus: None, kb: None, focus: None,
-            gesture: Default::default(), views: Vec::new(), view_tab: 0, view_init: false, canvas: (764.0, 330.0), t0: std::time::Instant::now(), l1_prev: true, r1_prev: true,
+            gesture: Default::default(), views: Vec::new(), view_tab: 0, view_init: false, canvas: (764.0, 330.0), t0: std::time::Instant::now(), l1_prev: true, r1_prev: true, home: None, rename_tab: None,
         }
     }
 }
@@ -472,15 +481,17 @@ impl MapUi {
 pub(crate) fn start_rename(m: &mut MapUi, tab: usize) {
     if let Some(p) = m.book.patches.get(tab) {
         m.kb = Some(keyboard::Keyboard::new(&format!("NAME {}", p.name.to_uppercase()), &p.name, keyboard::NAME_MAX));
+        m.rename_tab = Some(tab);
     }
 }
 
-/// A finished name goes on the open patch and is saved (the map saves a dirty patch shortly after).
+/// A finished name goes on patch `tab` and is written at once (to that patch's own file, whichever tab is open).
 pub(crate) fn rename_patch(m: &mut MapUi, tab: usize, name: &str) {
-    if let Some(p) = m.book.patches.get_mut(tab) {
-        p.name = name.to_string();
-        m.dirty = Some(std::time::Instant::now());
+    match patch_home::rename(&mut m.book, tab, name, &patch::saves_dir()) {
+        Ok(n) => m.status = format!("Named {n}."),
+        Err(e) => m.status = e,
     }
+    home_stale(m);
 }
 
 /// One frame of the keyboard: taps and the D-pad press keys, the screen shows the result.
@@ -507,7 +518,8 @@ pub(crate) fn kb_frame(ui: &LiveHomeScreen, m: &mut MapUi, nav: &MapNav) -> Opti
     if let Some(o) = out {
         m.kb = None;
         ui.set_kb_open(false);
-        if let Outcome::Submit(name) = &o { let tab = m.tab; rename_patch(m, tab, name); }
+        let tab = m.rename_tab.take().unwrap_or(m.tab);
+        if let Outcome::Submit(name) = &o { rename_patch(m, tab, name); }
         return Some(o);
     }
     let kb = m.kb.as_ref().unwrap();
@@ -670,7 +682,7 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
     let nav = if m.kb.is_some() { kb_frame(ui, m, &nav); MapNav { dx: 0, dy: 0, press: false, cancel: false, l1: false, r1: false, fit: false } } else { ui.set_kb_open(false); nav };
     let hide: Vec<String> = roles.manifests.iter().filter(|x| x.category == "system").map(|x| x.name.clone()).collect();
     // The hardware: the D-pad does what a finger does; L1/R1 zoom out/in, a stick click fits everything.
-    if m.kb.is_none() && m.choices.is_empty() && m.choices_title.is_empty() && m.zoom.is_none() && m.palette.is_none() && m.bus.is_none() && m.wire_menu.is_none() {
+    if m.kb.is_none() && m.choices.is_empty() && m.choices_title.is_empty() && m.zoom.is_none() && m.palette.is_none() && m.bus.is_none() && m.wire_menu.is_none() && m.home.is_none() {
         if l1_edge { m.pending.push(MapEvent::ZoomStep(-1)); }
         if r1_edge { m.pending.push(MapEvent::ZoomStep(1)); }
         if fit_click { m.pending.push(MapEvent::Fit); }
@@ -692,6 +704,13 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
             if nav.dy != 0 && !m.choices.is_empty() { m.fchoice = (m.fchoice as i32 + nav.dy.signum()).rem_euclid(m.choices.len() as i32) as usize; }
             if nav.press && !m.choices.is_empty() { let c = m.fchoice.min(m.choices.len() - 1); m.pending.push(MapEvent::Choice(c)); }
             else if nav.dx < 0 { m.pending.push(MapEvent::Cancel); }
+        } else if let Some(h) = m.home.as_mut() {
+            // ALL PATCHES: the arrows walk the cards (left / right through the rows, up / down by a row), SELECT opens the
+            // chosen one, L1 + SELECT deletes it (after asking), BACK returns to the map.
+            if nav.dx != 0 || nav.dy != 0 { h.home.step(&h.cards, HOME_COLS, nav.dx, nav.dy); }
+            if nav.press && nav.l1 { m.pending.push(MapEvent::AllAct(4)); }
+            else if nav.press { m.pending.push(MapEvent::AllAct(0)); }
+            else if nav.cancel { m.pending.push(MapEvent::AllClose); }
         } else if m.palette.is_some() {
             let hide_refs: Vec<&str> = hide.iter().map(|x| x.as_str()).collect();
             let (cats, rows) = pal_rows(m, tab, &hide_refs);
@@ -854,11 +873,17 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
                     m.dirty = Some(std::time::Instant::now());
                 }
             }
-            MapEvent::Tab(i) => { if i < n { m.tab = i; m.wire_menu = None; m.wire_focus = None; m.zoom = None; m.sel = None; m.pinned = false; m.choices.clear(); m.choices_title.clear(); m.status.clear(); } }
+            MapEvent::Tab(i) => { if i < n { goto_tab(m, i); } }
             MapEvent::Deselect => { m.sel = None; m.pinned = false; }
             MapEvent::Close => { m.palette = None; leave_bus(m); }
             MapEvent::F(k) => {
                 if m.kb.is_some() || !m.choices.is_empty() || !m.choices_title.is_empty() || m.palette.is_some() || m.wire_menu.is_some() {
+                } else if m.home.is_some() {
+                    // On the cards: F2 NEW (where to start from), F3 FILTER; with L1 held F3 is SORT.
+                    queue.push_front(if k == 0 { MapEvent::AllAct(1) } else if nav.l1 { MapEvent::AllSort } else { MapEvent::AllFilterNext });
+                } else if nav.l1 && m.zoom.is_none() && m.bus.is_none() {
+                    // The hardware chords on the map: L1 + F2 starts a new patch, L1 + F3 shows them all.
+                    queue.push_front(if k == 0 { MapEvent::NewPatch } else { MapEvent::AllShow });
                 } else if m.zoom.is_some() && m.bus.is_none() {
                     // In the zoomed box F2 is MORE (app info, DUPLICATE, REMOVE, OPEN FULL APP) and F3 is LINK (the bus list, on this box's dials).
                     if k == 0 { if let Some(app) = m.zoom.clone() { more_menu(m, &roles.manifests, &app); } }
@@ -902,13 +927,8 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
                 let (_, rows) = pal_rows(m, tab, &hide_refs);
                 match rows.get(i).map(|r| r.add.clone()) {
                     Some(patch_map::Add::NewPatch) => {
-                        let name = next_patch_name(&m.book);
-                        m.book.patches.push(new_patch(&name));
-                        m.tab = m.book.patches.len() - 1;
-                        m.views.resize(m.book.patches.len(), None);
-                        let _ = m.book.save(m.tab);
-                        m.zoom = None; m.sel = None; m.pinned = false; m.palette = None;
-                        m.status = format!("{name} started. Press ADD to put apps on it.");
+                        m.palette = None;
+                        new_patch_of(m, patch_home::NewKind::Empty, roles, apps, w);
                     }
                     Some(patch_map::Add::Copy(base)) => {
                         match add_copy_to_map(m, tab, &base, roles, apps) {
@@ -1054,6 +1074,40 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
                     Err(e) => m.status = e,
                 }
             }
+            MapEvent::NewPatch => new_patch_of(m, patch_home::NewKind::Empty, roles, apps, w),
+            MapEvent::NewHeld => new_menu(m, tab),
+            MapEvent::AllShow => home_open(m, apps),
+            MapEvent::AllClose => { m.home = None; m.status.clear(); }
+            MapEvent::AllTap(i) => {
+                let Some(h) = m.home.as_mut() else { continue };
+                let view = h.home.view(&h.cards);
+                let Some(&ci) = view.get(i) else { continue };
+                if h.home.selected_index(&h.cards) == Some(ci) { queue.push_front(MapEvent::AllAct(0)); } else { h.home.select(&h.cards, ci); h.at = None; }
+            }
+            MapEvent::AllChip(i) => {
+                let Some(h) = m.home.as_mut() else { continue };
+                if let Some(f) = patch_home::FILTERS.get(i) { h.home.set_filter(*f); h.at = None; }
+            }
+            MapEvent::AllFilterNext => { if let Some(h) = m.home.as_mut() { h.home.next_filter(); h.at = None; } }
+            MapEvent::AllSort => { if let Some(h) = m.home.as_mut() { h.home.sort = h.home.sort.next(); h.at = None; } }
+            MapEvent::AllAct(k) => {
+                let Some(h) = m.home.as_ref() else { continue };
+                let sel = h.home.selected_index(&h.cards).map(|i| h.cards[i].clone());
+                match (k, sel) {
+                    (1, sel) => { let at = sel.and_then(|c| c.tab).unwrap_or(m.tab); new_menu(m, at); }
+                    (_, None) => {}
+                    (0, Some(c)) => { open_card(m, &c.key, roles, apps, w); }
+                    (2, Some(c)) => {
+                        let kind = match (c.tab, c.factory_id) { (Some(t), _) => patch_home::NewKind::Duplicate(t), (None, Some(id)) => patch_home::NewKind::Factory(id), _ => continue };
+                        new_patch_of(m, kind, roles, apps, w);
+                    }
+                    (3, Some(c)) => match c.tab {
+                        Some(t) => start_rename(m, t),
+                        None => m.status = format!("{} is on the factory shelf: open it first, then name it.", c.name),
+                    },
+                    (_, Some(c)) => delete_ask(m, &c),
+                }
+            }
             MapEvent::DRow(v) => { if let Some(ev) = detail_press(m, tab, v, false) { queue.push_front(ev); } }
             MapEvent::DHold(v) => { if let Some(ev) = detail_press(m, tab, v, true) { queue.push_front(ev); } }
             MapEvent::DSelect(v) => { if m.detail.get(v).is_some_and(|sl| sl.focusable()) { m.frow = v; } }
@@ -1098,8 +1152,9 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
             MapEvent::Back => {
                 if m.palette.is_some() || m.bus.is_some() { m.palette = None; leave_bus(m); }
                 else if !m.choices.is_empty() || !m.choices_title.is_empty() { m.choices.clear(); m.choices_title.clear(); }
+                else if m.home.is_some() { m.home = None; m.status.clear(); }
                 else if m.zoom.is_some() { m.zoom = None; m.status.clear(); }
-                else { *leave = true; }
+                else { flush_dirty(m); *leave = true; }
             }
             MapEvent::Cancel => { m.choices.clear(); m.choices_title.clear(); }
             MapEvent::Row(i) => {
@@ -1216,13 +1271,13 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
                         m.choices_title = format!("{} \u{25B8} {}: WHICH DIAL?", patch_map::short(&source, "").to_uppercase(), dst.to_uppercase());
                         m.choices = targets.iter().map(|t| (patch_map::short(t, &dst), MapPick::Link(patch_map::mod_link(&source, t)))).collect();
                     }
+                    MapPick::NewFrom(kind) => { new_patch_of(m, kind, roles, apps, w); continue; }
+                    MapPick::DeleteCard(key) => { delete_card(m, &key, apps, w); continue; }
                     MapPick::DeletePatch => {
-                        m.book.patches[tab].release_all(apps, w);
-                        m.book.delete(tab);
+                        flush_dirty(m);
+                        if let Err(e) = patch_home::remove(&mut m.book, tab, apps, w) { m.status = e; continue; }
                         m.sel = None; m.pinned = false;
-                        if m.book.patches.is_empty() {
-                            m.book.patches.push(new_patch(&next_patch_name(&m.book)));
-                        }
+                        home_stale(m);
                         if tab < m.views.len() { m.views.remove(tab); }
                         m.view_init = false;
                         m.tab = m.tab.saturating_sub(1).min(m.book.patches.len() - 1);
@@ -1308,7 +1363,8 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
         let c = compat.as_ref().and_then(|c| c.get(bi)).copied().unwrap_or_default();
         let mods = patch.links.iter().filter(|l| matches!(l, patch::Link::Mod { target, .. } if crate::patch::owner_of(target) == b.app)).count() as i32;
         let missing = !m.ports.contains_key(&b.app);
-        MapBox { name: b.app.as_str().into(), x: sx, y: sy, sel: m.zoom.as_deref() == Some(b.app.as_str()) || m.sel.as_deref() == Some(b.app.as_str()), hl_in: mask(c.in_ok), hl_out: mask(c.out_ok), dim: missing || (compat.is_some() && !c.is_sel && !c.any()), mods, focus: m.zoom.is_none() && patch.boxes.get(m.fbox).is_some_and(|f| f.app == b.app), ins: mask(i), outs: mask(o), sub: if missing { "MISSING APP".into() } else { m.cats.get(&b.app).cloned().unwrap_or_default().into() }, route: route.into(), route_kind, guide: match patch_guide::worst_for_box(&m.guide, &b.app) { None => 0, Some(patch_guide::Severity::Tip) => 1, Some(patch_guide::Severity::Warn) => 2, Some(patch_guide::Severity::Error) => 3 } }
+        let (cat_rgb, cat_glyph) = patch_home::category_style(m.cats.get(&b.app).or_else(|| b.copy_of.as_ref().and_then(|c| m.cats.get(c))).map_or("", |c| c.as_str()));
+        MapBox { name: b.app.as_str().into(), x: sx, y: sy, sel: m.zoom.as_deref() == Some(b.app.as_str()) || m.sel.as_deref() == Some(b.app.as_str()), hl_in: mask(c.in_ok), hl_out: mask(c.out_ok), dim: missing || (compat.is_some() && !c.is_sel && !c.any()), mods, focus: m.zoom.is_none() && patch.boxes.get(m.fbox).is_some_and(|f| f.app == b.app), ins: mask(i), outs: mask(o), sub: if missing { "MISSING APP".into() } else { m.cats.get(&b.app).cloned().unwrap_or_default().into() }, route: route.into(), route_kind, cat_c: slint::Color::from_rgb_u8((cat_rgb >> 16) as u8, (cat_rgb >> 8) as u8, cat_rgb as u8), glyph: cat_glyph.into(), guide: match patch_guide::worst_for_box(&m.guide, &b.app) { None => 0, Some(patch_guide::Severity::Tip) => 1, Some(patch_guide::Severity::Warn) => 2, Some(patch_guide::Severity::Error) => 3 } }
     }).collect();
     if m.boxes.row_count() != want.len() {
         m.boxes.set_vec(want);
@@ -1679,9 +1735,11 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
     }
     if m.palette.is_some() { f2 = "\u{2014}".into(); f3 = "\u{2014}".into(); }
     else if m.zoom.is_some() && m.bus.is_none() { f2 = "MORE".into(); f3 = "LINK".into(); }
-    ui.set_map_f1(if m.zoom.is_some() && m.palette.is_none() && m.bus.is_none() { "MAP" } else { "BACK" }.into());
+    if m.home.is_some() { f2 = "NEW".into(); f3 = "FILTER".into(); }
+    ui.set_map_f1(if (m.zoom.is_some() && m.palette.is_none() && m.bus.is_none()) || m.home.is_some() { "MAP" } else { "BACK" }.into());
     ui.set_map_f2(f2.as_str().into());
     ui.set_map_f3(f3.as_str().into());
+    publish_home(ui, m, apps);
     // A menu with a title and no rows is a dead end: say why in the status line instead of drawing an empty list.
     if m.choices.is_empty() && !m.choices_title.is_empty() {
         if m.status.is_empty() { m.status = format!("{}: nothing to choose here.", m.choices_title.to_lowercase()); }
@@ -1706,7 +1764,8 @@ pub(crate) fn map_frame(ui: &LiveHomeScreen, m: &mut MapUi, roles: &mut rig::Rol
     ui.set_map_preview(m.preview.as_ref().map(|p| p.0.as_str()).unwrap_or("").into());
     ui.set_map_preview_kind(m.preview.as_ref().map(|p| p.1).unwrap_or(0));
     ui.set_map_choice_focus(if m.choices.is_empty() { -1 } else { m.fchoice.min(m.choices.len() - 1) as i32 });
-    ui.set_hint_text(if m.wire_menu.is_some() { "\u{2191}\u{2193} LINK \u{B7} SELECT UNPLUG IT \u{B7} BACK CLOSE" }
+    ui.set_hint_text(if m.home.is_some() && m.choices.is_empty() { "ARROWS CARD \u{B7} SELECT OPEN \u{B7} L1+SELECT DELETE \u{B7} BACK MAP" }
+        else if m.wire_menu.is_some() { "\u{2191}\u{2193} LINK \u{B7} SELECT UNPLUG IT \u{B7} BACK CLOSE" }
         else if m.wire_focus.is_some() && m.choices.is_empty() { "ARROWS WIRE \u{B7} SELECT OPEN ITS LINKS \u{B7} BACK BOXES" }
         else if !m.choices.is_empty() { "\u{2191}\u{2193} CHOOSE \u{B7} SELECT PICK \u{B7} \u{25C0} CANCEL" }
         else if m.palette.is_some() { "\u{2191}\u{2193} APP \u{B7} \u{25C0}\u{25B6} CATEGORY \u{B7} SELECT ADD \u{B7} HOME BACK" }
@@ -1752,6 +1811,14 @@ pub(crate) fn wire_map(ui: &LiveHomeScreen, mapui: &Rc<RefCell<MapUi>>) {
     let m = Rc::clone(mapui); ui.on_map_wire_delete(move |i| m.borrow_mut().pending.push(MapEvent::WireDelete(i.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_wire_row_focus(move |i| m.borrow_mut().pending.push(MapEvent::WireRow(i.max(0) as usize)));
     let m = Rc::clone(mapui); ui.on_map_wire_close(move || m.borrow_mut().pending.push(MapEvent::WireClose));
+    let m = Rc::clone(mapui); ui.on_map_new_patch(move || m.borrow_mut().pending.push(MapEvent::NewPatch));
+    let m = Rc::clone(mapui); ui.on_map_new_held(move || m.borrow_mut().pending.push(MapEvent::NewHeld));
+    let m = Rc::clone(mapui); ui.on_map_all_show(move || m.borrow_mut().pending.push(MapEvent::AllShow));
+    let m = Rc::clone(mapui); ui.on_map_all_close(move || m.borrow_mut().pending.push(MapEvent::AllClose));
+    let m = Rc::clone(mapui); ui.on_map_all_tapped(move |i| m.borrow_mut().pending.push(MapEvent::AllTap(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_all_act(move |k| m.borrow_mut().pending.push(MapEvent::AllAct(k.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_all_chip_picked(move |i| m.borrow_mut().pending.push(MapEvent::AllChip(i.max(0) as usize)));
+    let m = Rc::clone(mapui); ui.on_map_all_sort_next(move || m.borrow_mut().pending.push(MapEvent::AllSort));
 }
 
 impl Play {
@@ -1760,3 +1827,166 @@ impl Play {
     }
 }
 
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// NEW PATCH and ALL PATCHES (the model is `patch_home`; this is the shell: the events, the apps, the screen).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// Cards per row on the ALL PATCHES screen (the D-pad steps by this many for up / down).
+pub(crate) const HOME_COLS: usize = 3;
+
+/// The ALL PATCHES screen: what is filtered and sorted, the cards, and what was last sent to the panel.
+pub(crate) struct HomeUi {
+    pub(crate) home: patch_home::Home,
+    pub(crate) cards: Vec<patch_home::Card>,
+    /// When the cards were last built from the book and the running apps (None: build them next frame).
+    pub(crate) at: Option<std::time::Instant>,
+    /// What the panel shows now (filter, sort, selection, card version): sent again only when it changes.
+    sig: String,
+    version: u32,
+}
+
+/// Writes a patch changed a moment ago (a box moved) before anything changes which patch is open.
+pub(crate) fn flush_dirty(m: &mut MapUi) {
+    if m.dirty.take().is_some() {
+        let t = m.tab;
+        let _ = m.book.save(t);
+    }
+}
+
+/// The cards are built again next frame.
+pub(crate) fn home_stale(m: &mut MapUi) {
+    if let Some(h) = m.home.as_mut() { h.at = None; }
+}
+
+/// Shows patch `i`: the tab row follows, every overlay of the old tab lets go.
+pub(crate) fn goto_tab(m: &mut MapUi, i: usize) {
+    flush_dirty(m);
+    m.tab = i;
+    m.wire_menu = None; m.wire_focus = None; m.zoom = None; m.sel = None; m.pinned = false;
+    m.choices.clear(); m.choices_title.clear(); m.status.clear();
+    home_stale(m);
+}
+
+/// Starts a patch (empty, a copy of one, or a factory patch), writes it, makes it real on the buses, opens it in a new tab
+/// and focuses that tab. The ALL PATCHES screen, if it was up, goes away to show it.
+pub(crate) fn new_patch_of(m: &mut MapUi, kind: patch_home::NewKind, roles: &mut rig::Roles, apps: &mut Vec<(String, Box<dyn app::App>)>, w: &rig::Wiring) {
+    flush_dirty(m);
+    match patch_home::create(&mut m.book, kind, &roles.manifests, &patch::saves_dir()) {
+        Ok(i) => {
+            let problems = m.book.patches[i].apply(apps, roles, w);
+            goto_tab(m, i);
+            m.home = None;
+            m.palette = None;
+            let p = &m.book.patches[i];
+            m.status = if !problems.is_empty() { problems.join(" \u{B7} ") }
+                else if p.boxes.is_empty() { format!("{} started. Press ADD to put apps on it.", p.name) }
+                else { format!("{} started: {} apps, {} cables.", p.name, p.boxes.len(), p.links.len()) };
+        }
+        Err(e) => m.status = e,
+    }
+}
+
+/// The sheet of ways to start a patch (an empty one, a copy of the one on tab `at`, each factory patch).
+pub(crate) fn new_menu(m: &mut MapUi, at: usize) {
+    m.choices_title = "START A NEW PATCH FROM".into();
+    m.choices = patch_home::new_kinds(&m.book, at).into_iter().map(|(l, k)| (l, MapPick::NewFrom(k))).collect();
+}
+
+/// The cards of every patch: the ones on the card in tab order, then the factory patches that are not on it.
+pub(crate) fn home_cards(m: &MapUi, apps: &[(String, Box<dyn app::App>)]) -> Vec<patch_home::Card> {
+    patch_home::cards(&m.book, m.tab, &m.cats, &|name| apps.iter().any(|(n, a)| n == name && a.running() == Some(true)))
+}
+
+/// Opens the ALL PATCHES screen with the open patch's card chosen.
+pub(crate) fn home_open(m: &mut MapUi, apps: &[(String, Box<dyn app::App>)]) {
+    flush_dirty(m);
+    let cards = home_cards(m, apps);
+    let mut home = m.home.take().map(|h| h.home).unwrap_or_default();
+    home.selected = m.book.patches.get(m.tab).map(|p| format!("p{}", p.uid));
+    m.home = Some(HomeUi { home, cards, at: Some(std::time::Instant::now()), sig: String::new(), version: 0 });
+    m.zoom = None; m.palette = None; m.bus = None; m.wire_menu = None; m.sel = None; m.pinned = false;
+    m.status.clear();
+}
+
+/// Show the card `key`: its tab, or a factory patch that is not on the card yet (written to the card, then shown).
+pub(crate) fn open_card(m: &mut MapUi, key: &str, roles: &mut rig::Roles, apps: &mut Vec<(String, Box<dyn app::App>)>, w: &rig::Wiring) {
+    if let Some(i) = m.book.patches.iter().position(|p| format!("p{}", p.uid) == key) {
+        goto_tab(m, i);
+        m.home = None;
+    } else if let Some(id) = key.strip_prefix("f:").and_then(|id| patch_home::factory().iter().find(|f| f.id == id)).map(|f| f.id) {
+        new_patch_of(m, patch_home::NewKind::Factory(id), roles, apps, w);
+    }
+}
+
+/// DELETE on a card: ask first (a patch's file is gone for good).
+pub(crate) fn delete_ask(m: &mut MapUi, c: &patch_home::Card) {
+    if c.shelf {
+        m.status = format!("{} is on the factory shelf, not on the card: nothing to delete.", c.name);
+        return;
+    }
+    m.choices_title = format!("DELETE {}?", c.name.to_uppercase());
+    m.choices = vec![(format!("DELETE {} FOR GOOD", c.name.to_uppercase()), MapPick::DeleteCard(c.key.clone())), ("KEEP IT".into(), MapPick::Nothing)];
+}
+
+/// The yes of the question above: the patch's own cables are let go, its file removed, the tabs follow.
+pub(crate) fn delete_card(m: &mut MapUi, key: &str, apps: &mut Vec<(String, Box<dyn app::App>)>, w: &rig::Wiring) {
+    flush_dirty(m);
+    let Some(i) = m.book.patches.iter().position(|p| format!("p{}", p.uid) == key) else { return };
+    let name = m.book.patches[i].name.clone();
+    if let Err(e) = patch_home::remove(&mut m.book, i, apps, w) { m.status = e; return; }
+    if i < m.views.len() { m.views.remove(i); }
+    m.view_init = false;
+    m.tab = (if i < m.tab { m.tab - 1 } else if i == m.tab { i.saturating_sub(1) } else { m.tab }).min(m.book.patches.len() - 1);
+    m.sel = None; m.pinned = false; m.zoom = None;
+    m.status = format!("{name} deleted.");
+    home_stale(m);
+}
+
+/// A card as the panel draws it: from the real boxes and cables of the patch.
+fn home_card(c: &patch_home::Card, sel: bool, now: u64) -> HomeCard {
+    let rgb = |v: u32| slint::Color::from_rgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8);
+    let rects: Vec<ThumbRect> = c.thumb.boxes.iter().map(|b| ThumbRect { x: b.x, y: b.y, w: b.w, h: b.h, c: rgb(b.rgb) }).collect();
+    let paths: Vec<ThumbPath> = c.thumb.cables.iter().map(|(k, d)| ThumbPath { d: d.as_str().into(), kind: *k as i32 }).collect();
+    let dots: Vec<HomeDot> = c.kinds.iter().take(4).map(|(_, v, g, _)| HomeDot { c: rgb(*v), g: (*g).into() }).collect();
+    HomeCard {
+        name: c.name.as_str().into(), counts: c.counts().into(), badge: c.badge().into(),
+        ago: if c.shelf { "".into() } else { c.modified.map_or("UNSAVED".to_string(), |t| patch_home::ago(now, t)).into() },
+        sel, open: c.open, running: c.running, shelf: c.shelf,
+        rects: Rc::new(slint::VecModel::from(rects)).into(), paths: Rc::new(slint::VecModel::from(paths)).into(), dots: Rc::new(slint::VecModel::from(dots)).into(),
+    }
+}
+
+/// The ALL PATCHES screen's side of the panel: the cards in the shown order, the chips, the count line.
+pub(crate) fn publish_home(ui: &LiveHomeScreen, m: &mut MapUi, apps: &[(String, Box<dyn app::App>)]) {
+    if m.home.is_none() {
+        if ui.get_map_all_open() { ui.set_map_all_open(false); }
+        return;
+    }
+    // The cards are rebuilt about once a second (their pictures cost a little), and at once after anything changed.
+    if m.home.as_ref().is_some_and(|h| h.at.map_or(true, |t| t.elapsed() > std::time::Duration::from_millis(900))) {
+        let cards = home_cards(m, apps);
+        if let Some(h) = m.home.as_mut() { h.cards = cards; h.at = Some(std::time::Instant::now()); h.version = h.version.wrapping_add(1); }
+    }
+    let Some(h) = m.home.as_mut() else { return };
+    let sel = h.home.selected_index(&h.cards);
+    // Keep the choice where it is shown (a filter may have hidden the chosen card).
+    if let Some(i) = sel { h.home.select(&h.cards, i); }
+    let sig = format!("{:?}{:?}{:?}{}", h.home.filter, h.home.sort, h.home.selected, h.version);
+    ui.set_map_all_open(true);
+    if sig != h.sig {
+        h.sig = sig;
+        let view = h.home.view(&h.cards);
+        let now = patch_home::now_secs();
+        let cards: Vec<HomeCard> = view.iter().map(|&i| home_card(&h.cards[i], sel == Some(i), now)).collect();
+        set_model!(ui, get_map_all_cards, set_map_all_cards, cards);
+        ui.set_map_all_focus(sel.and_then(|s| view.iter().position(|&i| i == s)).map_or(-1, |p| p as i32));
+        let chips: Vec<slint::SharedString> = patch_home::FILTERS.iter().map(|f| format!("{} {}", f.name(), h.cards.iter().filter(|c| f.keeps(c)).count()).into()).collect();
+        set_model!(ui, get_map_all_chips, set_map_all_chips, chips);
+        ui.set_map_all_chip(patch_home::FILTERS.iter().position(|f| *f == h.home.filter).unwrap_or(0) as i32);
+        ui.set_map_all_sort(h.home.sort.name().into());
+        let (open, shelf) = (h.cards.iter().filter(|c| !c.shelf).count(), h.cards.iter().filter(|c| c.shelf).count());
+        ui.set_map_all_count(format!("SHOWING {} \u{B7} {open} OPEN \u{B7} {shelf} ON THE FACTORY SHELF \u{B7} TAP A CARD, TAP AGAIN TO OPEN", h.home.count_text(&h.cards)).into());
+    }
+}

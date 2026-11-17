@@ -5,9 +5,9 @@ The PATCH tile on the home screen opens the patch map: an infinite canvas of app
 ## 1. Patches and tabs
 
 - A patch is a set of boxes (one per app or copy, with position and saved settings) and cables.
-- A tab bar lists your patches. **NAME** opens the keyboard to rename (16 characters maximum). **DELETE** asks for confirmation.
+- A tab bar lists your patches. **+ NEW PATCH** starts one (section 13), **ALL** shows every patch as a card (section 14), **NAME** opens the keyboard to rename (16 characters maximum), **DELETE** asks for confirmation. All four are 48 px tall and always on screen.
 - Patches are saved as JSON in `saves/patches`. Saves are atomic (written to a temporary file, then renamed). A file over 4 MB is ignored on load.
-- Moves are saved 600 ms after you stop; other edits save at once.
+- Moves are saved 600 ms after you stop; other edits save at once. A move that is still waiting is written before the open patch changes (a tab, + NEW PATCH, ALL, leaving the map), so switching quickly never saves it to the wrong patch.
 
 ## 2. The map
 
@@ -43,6 +43,8 @@ Zooming into a box shows one scrolling page with the sections **OUTPUTS**, **INP
 - **BUS** is the modulation list: tick sources and dials, **CONNECT n x m**; **WIRED** edits depth, invert, remove.
 - **MORE** menu: OPEN FULL APP, DUPLICATE (a copy of this app, when the app can be copied), REMOVE FROM THIS PATCH, then information rows.
 - **LINK** from a box returns to that box when you press BACK.
+- On the ALL PATCHES screen the bar reads MAP / NEW / FILTER / MIXER (section 14).
+- The four keys are all taken on the map, so the two new actions are chords: **L1 + F2** starts a new empty patch and **L1 + F3** shows all patches (touching L1 also nudges the zoom one step, as it always does).
 
 ## 5. Cables
 
@@ -83,7 +85,7 @@ Five are created once in `saves/patches`: Garden, Acid Line, Beat Factory, Drift
 
 ## 11. Hardware controls
 
-D-pad moves focus. SELECT pins a box and zooms or connects. BACK walks the wires. L1 / R1 zoom (previous/next box when zoomed). Stick click fits the view. Moving past the edge goes to the next patch.
+D-pad moves focus. SELECT pins a box and zooms or connects. BACK walks the wires. L1 / R1 zoom (previous/next box when zoomed). Stick click fits the view. Moving past the edge goes to the next patch. L1 + F2 starts a new patch, L1 + F3 shows all patches (sections 13 and 14).
 
 ### Stopping and leaving
 
@@ -97,3 +99,24 @@ A patch is intentional, so the app switch never touches it: a source with a cabl
 - **No DUPLICATE**: the app cannot be copied, or a copy limit has been reached.
 - **Instrument silent after a cable**: audio into an effect closes the source's dry send (strip shows TO FX); the effect still hears it. Use SEND TO THE MIXER on the output to hear the dry sound as well.
 - **Patch missing after restart**: files over 4 MB are ignored.
+
+## 13. NEW PATCH
+
+- **+ NEW PATCH** is the first button at the right end of the tab strip and is always on screen. One touch makes an empty patch named `Patch N` (the first N no patch has), writes it to `saves/patches` at once, opens it in a new tab and focuses that tab. The Add palette's **+ NEW PATCH** row does the same.
+- **Press and hold** it (about 0.6 s) for the sheet **START A NEW PATCH FROM**: **EMPTY PATCH**, **COPY OF <this patch>** and **FROM FACTORY: <name>** for each of the five factory patches. Nothing is made until you pick a row, and CANCEL leaves it.
+- A copy keeps every app and every cable of its source, with the saved settings. The name is the source's name, with " 2", " 3"... on the end when a patch already has it (cut so it still fits 16 characters). A copy of an app ("Plaits 2") that another patch already uses gets the next number nobody uses, because a copy's name is its identity. A modulation cable keeps its CV lane: the new patch and its source name the same live cable, as any two patches that name the same cable do, and deleting one of them leaves that cable alone for the other.
+- A factory patch started this way is a copy: the original stays as it is. A factory patch that was deleted comes back from the sheet or from ALL PATCHES.
+- Hardware: **L1 + F2** starts an empty patch. In ALL PATCHES **F2** (NEW) opens the sheet.
+- SNAP (no touch): **F1** NEW starts an empty patch, **SHIFT + F1** (NEW FROM) opens the sheet; `-` / `+` and the pads pick a row, **F1** starts it, **F4** goes back.
+
+## 14. ALL PATCHES
+
+The tab strip only has room for a few names. **ALL** (or **L1 + F3**) opens a screen with every patch as a card, three to a row, scrolling vertically. **MAP** (or BACK, or F1) returns.
+
+- **Which patches.** Every patch on the card (the ones in the tab row: badge OPEN, or RUNNING when one of its apps is running right now), then each factory patch that is not on the card (badge **NOT ON THE CARD**; opening one writes a copy to the card). A factory patch on the card shows FACTORY. A patch counts as a factory patch when it has a factory patch's name and the same apps; a renamed one is yours.
+- **A card** shows the name, a picture of the patch's real boxes (coloured by the app's category, at their real places) and real cables (audio, notes, modulation each in their colour), how many apps and cables, a glyph for each category it uses, when it was last written (JUST NOW, 5 MIN AGO, 3 H AGO, 2 DAYS AGO, then a date) and the badge. The picture is made from the saved patch, not drawn by hand, and is rebuilt about once a second.
+- **Choosing.** Touch a card to choose it (it glows and breathes); touch the chosen card again to open it. The buttons under the chips act on the chosen card: **OPEN**, **+ NEW** (the sheet of section 13, with COPY OF the chosen patch), **COPY** (a copy of it, opened), **NAME** (the keyboard, 16 characters), **DELETE** (asks: "DELETE <name> FOR GOOD" or KEEP IT; a patch's file is gone for good, a factory patch can be brought back from the shelf). A card on the shelf cannot be deleted or renamed; COPY and OPEN put it on the card.
+- **Chips** filter: **ALL**, **OPEN** (on the card), **MINE** (not factory) and **FACTORY** (on the card or on the shelf), each with its count. **SORT** steps RECENT (last written first; a patch never written counts as newest, shelf cards last), NAME and OPEN FIRST.
+- **Keys.** D-pad: left / right walk the cards (through the rows), up / down move a row; SELECT opens; L1 + SELECT deletes (asks first); BACK or F1 returns. F2 is NEW (the sheet), F3 FILTER steps the chips, L1 + F3 steps SORT.
+- **Unsaved work.** A moved box is written before ALL PATCHES opens and before any tab changes. New patches, copies and names are written at once. Delete asks first and removes only the cables no other patch holds.
+- **SNAP** (320 x 240, no touch, sixteen pads, `-` / `+`, F1 to F4, HOME, SHIFT): on the map screen **F1** NEW, **F2** ALL, **F3** COPY, **F4** DELETE, `-` / `+` the tab before / after. On the cards screen six cards per page (two across, three down), the pads numbered 0, 1, 4, 5, 8 and 9 (counting from 0, row by row) choose a card and **SHIFT + pad** opens it, `-` / `+` walk the cards (the page turns by itself), **SHIFT + `-` / `+`** goes a row, **F1** OPEN, **F2** NEW, **F3** FILTER, **F4** SORT, SHIFT + F1 COPY, SHIFT + F2 DELETE, SHIFT + F3 NEW FROM, SHIFT + F4 MAP; HOME toggles the map and the cards. Delete asks: **F1** DELETE, **F4** KEEP IT. These screens exist as a tested model (`src/patch_home.rs`, `HomeSnap`) and as simulator pictures; the repository has no SNAP shell yet, so nothing runs them on a device.

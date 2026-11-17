@@ -33,6 +33,9 @@ export struct MapBox {
     mods: int,
     // The Patch Guide's worst finding on this box: 0 none, 1 tip, 2 warning, 3 error.
     guide: int,
+    // The box's category colour and its little glyph (a path in a 24 x 24 box): `patch_home::category_style`.
+    cat-c: color,
+    glyph: string,
 }
 
 export struct MapCable {
@@ -114,6 +117,35 @@ export struct PickRow {
     kind: int,
 }
 
+// One little rectangle of a card's picture of its patch (px inside 216 x 76) and one cable path.
+export struct ThumbRect {
+    x: length, y: length, w: length, h: length, c: color,
+}
+export struct ThumbPath {
+    d: string,
+    // 0 audio, 1 notes, 2 modulation.
+    kind: int,
+}
+// A category glyph on a card: its colour and a path in a 24 x 24 box.
+export struct HomeDot {
+    c: color,
+    g: string,
+}
+// One card of the ALL PATCHES screen: a patch (open on the card, saved, or on the factory shelf).
+export struct HomeCard {
+    name: string,
+    counts: string,
+    badge: string,
+    ago: string,
+    sel: bool,
+    open: bool,
+    running: bool,
+    shelf: bool,
+    rects: [ThumbRect],
+    paths: [ThumbPath],
+    dots: [HomeDot],
+}
+
 component Pill inherits Rectangle {
     in property <string> text;
     in property <bool> on: false;
@@ -123,11 +155,12 @@ component Pill inherits Rectangle {
     callback clicked;
     // The pill's place in its row, whenever it is the lit one (so a scrolling row can bring it into view).
     callback revealed(length, length);
-    height: 36px; width: max(t.preferred-width + 22px, 44px);
-    border-radius: 4px; border-width: 1px;
-    border-color: root.on ? root.accent : root.ink.with-alpha(0.35);
-    background: root.on ? root.accent : transparent;
-    t := Text { text: root.text; color: root.on ? root.paper : root.ink; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    height: 36px; width: max(t.preferred-width + 24px, 48px);
+    border-radius: self.height / 2; border-width: 1px;
+    border-color: root.on ? root.accent : root.ink.with-alpha(0.32);
+    background: root.on ? root.accent : root.ink.with-alpha(0.06);
+    drop-shadow-blur: root.on ? 12px : 0px; drop-shadow-color: root.accent.with-alpha(0.5);
+    t := Text { text: root.text; color: root.on ? root.paper : root.ink; font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
     TouchArea { clicked => { root.clicked(); } }
     changed on => { if root.on { root.revealed(root.x, root.width); } }
     changed x => { if root.on { root.revealed(root.x, root.width); } }
@@ -174,6 +207,113 @@ component PickList inherits Rectangle {
     }
 }
 
+// A 48 px pill: the touch size of the tab row and the ALL PATCHES screen. Lit it glows; a long press reports `held`.
+component SoftPill inherits Rectangle {
+    in property <string> text;
+    in property <bool> on: false;
+    in property <bool> enabled: true;
+    in property <length> pad: 20px;
+    in property <color> ink;
+    in property <color> accent;
+    in property <color> paper;
+    callback clicked;
+    callback held;
+    callback revealed(length, length);
+    height: 48px; width: max(t.preferred-width + 2 * root.pad, 56px);
+    border-radius: 24px; border-width: 1px;
+    opacity: root.enabled ? 1.0 : 0.4;
+    border-color: root.on ? root.accent : root.ink.with-alpha(0.26);
+    background: root.on ? @linear-gradient(180deg, root.accent.brighter(0.2) 0%, root.accent 100%) : @linear-gradient(180deg, root.ink.with-alpha(0.12) 0%, root.ink.with-alpha(0.05) 100%);
+    drop-shadow-blur: root.on ? 16px : 0px; drop-shadow-color: root.accent.with-alpha(0.55);
+    t := Text { text: root.text; color: root.on ? root.paper : root.ink; font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea {
+        enabled: root.enabled;
+        property <bool> long: false;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.long = false; lp.running = true; }
+            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { lp.running = false; }
+        }
+        lp := Timer { interval: 600ms; running: false; triggered => { self.running = false; ta.long = true; root.held(); } }
+        clicked => { if !self.long { root.clicked(); } }
+    }
+    changed on => { if root.on { root.revealed(root.x, root.width); } }
+    changed x => { if root.on { root.revealed(root.x, root.width); } }
+    changed width => { if root.on { root.revealed(root.x, root.width); } }
+}
+
+// The warm backdrop: deep indigo through plum to a soft amber corner, with two feathered glows (no hard edges).
+component Backdrop inherits Rectangle {
+    in property <color> paper;
+    in property <color> accent;
+    property <color> indigo: #3a2c96;
+    property <color> plum: #7a2f66;
+    property <color> amber: #f0963c;
+    clip: true;
+    background: @linear-gradient(180deg, root.indigo.mix(root.paper, 0.45) 0%, root.plum.mix(root.paper, 0.4) 58%, root.amber.mix(root.paper, 0.3) 100%);
+    Rectangle {
+        x: parent.width * 0.5; y: parent.height * 0.15; width: parent.width * 0.6; height: parent.height * 1.1;
+        background: @radial-gradient(circle, root.accent.with-alpha(0.22) 0%, root.accent.with-alpha(0.09) 42%, root.accent.with-alpha(0.0) 74%);
+    }
+    Rectangle {
+        x: -parent.width * 0.1; y: -parent.height * 0.3; width: parent.width * 0.5; height: parent.height * 1.0;
+        background: @radial-gradient(circle, #8f7bff30 0%, #8f7bff12 45%, #8f7bff00 74%);
+    }
+}
+
+// One card of the ALL PATCHES screen: its name, a live picture of its boxes and cables, what is in it, how recently it
+// changed and whether it is open / running. The chosen card breathes.
+component PatchCard inherits Rectangle {
+    in property <HomeCard> c;
+    in property <int> idx: 0;
+    in property <color> ink;
+    in property <color> accent;
+    in property <color> paper;
+    in property <color> k0;
+    in property <color> k1;
+    in property <color> k2;
+    callback tapped();
+    property <bool> shown: false;
+    property <float> breathe: root.c.sel ? 0.5 + 0.5 * Math.sin(animation-tick() / 1s * 2.6rad) : 0.0;
+    init => { root.shown = true; }
+    height: 148px;
+    opacity: root.shown ? 1.0 : 0.0;
+    animate opacity { duration: 240ms + min(root.idx, 8) * 40ms; easing: ease-out; }
+    border-radius: 18px;
+    background: @linear-gradient(180deg, root.ink.with-alpha(root.c.sel ? 0.20 : 0.11) 0%, root.ink.with-alpha(root.c.sel ? 0.10 : 0.05) 100%);
+    border-width: root.c.sel ? 2px : 1px;
+    border-color: root.c.sel ? root.accent.with-alpha(0.6 + 0.4 * root.breathe) : root.ink.with-alpha(0.14);
+    drop-shadow-blur: root.c.sel ? 18px + 8px * root.breathe : 12px;
+    drop-shadow-offset-y: 5px;
+    drop-shadow-color: root.c.sel ? root.accent.with-alpha(0.28 + 0.2 * root.breathe) : #00000055;
+    Text { x: 16px; y: 6px; width: parent.width - 32px - root.c.dots.length * 22px; height: 22px; text: root.c.name; color: root.ink; font-family: "Space Grotesk"; font-size: 16px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+    Rectangle {
+        x: (parent.width - 216px) / 2; y: 30px; width: 216px; height: 76px; border-radius: 12px; clip: true;
+        background: @linear-gradient(180deg, root.paper.with-alpha(0.55) 0%, root.paper.with-alpha(0.30) 100%);
+        if root.c.rects.length == 0 : Text { text: "EMPTY"; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; color: root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: 14px; letter-spacing: 2px; }
+        for p in root.c.paths : Path {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            viewbox-x: 0; viewbox-y: 0; viewbox-width: 216; viewbox-height: 76;
+            commands: p.d;
+            stroke: (p.kind == 0 ? root.k0 : p.kind == 1 ? root.k1 : root.k2).with-alpha(0.85);
+            stroke-width: p.kind == 0 ? 2.2px : 1.6px; stroke-line-cap: round;
+        }
+        for r in root.c.rects : Rectangle { x: r.x; y: r.y; width: r.w; height: r.h; border-radius: 4px; background: r.c.with-alpha(0.92); }
+    }
+    Text { x: 16px; y: 108px; width: parent.width - 32px; height: 18px; text: root.c.counts; color: root.ink.with-alpha(0.8); font-family: "JetBrains Mono"; font-size: 14px; vertical-alignment: center; overflow: elide; }
+    for d[k] in root.c.dots : Path {
+        x: parent.width - 16px - (root.c.dots.length - k) * 22px + 2px; y: 9px; width: 16px; height: 16px;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+        commands: d.g; stroke: d.c; stroke-width: 2.4px; stroke-line-cap: round; stroke-line-join: round;
+    }
+    if root.c.badge != "" : Rectangle {
+        x: 14px; y: 126px; height: 20px; width: bt.preferred-width + 16px; border-radius: 10px;
+        background: root.c.running ? #7fe3b838 : root.c.open ? root.accent.with-alpha(0.28) : root.ink.with-alpha(0.12);
+        bt := Text { text: root.c.badge; color: root.c.running ? #9af0c8 : root.c.open ? root.accent : root.ink.with-alpha(0.75); font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    Text { x: parent.width - 16px - self.preferred-width; y: 126px; height: 20px; text: root.c.ago; color: root.ink.with-alpha(0.55); font-family: "JetBrains Mono"; font-size: 14px; vertical-alignment: center; }
+    TouchArea { clicked => { root.tapped(); } }
+}
+
 // One particle of a flow: a comet (head and two fading tail dots) at a place `t` (0..1) along a cable.
 component Comet inherits Rectangle {
     in property <MapCable> c;
@@ -192,9 +332,10 @@ component Comet inherits Rectangle {
     property <float> tau: root.size * 1.05 / max(root.c.len, 40px);
     for j in 3 : Rectangle {
         property <float> u: mod(mod(root.t - root.c.dir * j * root.tau, 1.0) + 1.0, 1.0);
-        property <length> sz: root.size * (j == 0 ? 1.0 : j == 1 ? 0.72 : 0.5);
-        x: root.px(self.u) - self.sz / 2; y: root.py(self.u) - self.sz / 2; width: self.sz; height: self.sz; border-radius: self.sz / 2;
-        background: root.tint.with-alpha(clamp(root.alpha * (j == 0 ? 1.0 : j == 1 ? 0.5 : 0.22) * root.ends(self.u), 0, 1));
+        property <length> sz: root.size * (j == 0 ? 2.6 : j == 1 ? 1.9 : 1.3);
+        property <float> a: clamp(root.alpha * (j == 0 ? 1.0 : j == 1 ? 0.6 : 0.3) * root.ends(self.u), 0, 1);
+        x: root.px(self.u) - self.sz / 2; y: root.py(self.u) - self.sz / 2; width: self.sz; height: self.sz;
+        background: @radial-gradient(circle, root.tint.with-alpha(self.a) 0%, root.tint.with-alpha(self.a * 0.55) 38%, root.tint.with-alpha(0.0) 100%);
     }
 }
 
@@ -332,6 +473,28 @@ export component MapPanel inherits Rectangle {
     callback choice-picked(int);
     callback choices-cancel();
 
+    // NEW PATCH (tap: an empty one; hold: the chooser) and the ALL PATCHES screen.
+    callback new-patch();
+    callback new-held();
+    callback all-show();
+    callback all-close();
+    callback all-tapped(int);
+    callback all-act(int);
+    callback all-chip-picked(int);
+    callback all-sort-next();
+    in property <bool> all-open: false;
+    in property <[HomeCard]> all-cards;
+    in property <[string]> all-chips;
+    in property <int> all-chip: 0;
+    in property <string> all-sort: "RECENT";
+    in property <string> all-count: "";
+    in property <int> all-focus: -1;
+    // The warm look of the map: the backdrop of the canvas and the surface of the boxes.
+    property <color> plum-a: #4a3772;
+    property <color> plum-b: #2b1d45;
+    property <color> surf-a: root.plum-a.mix(root.paper, 0.6);
+    property <color> surf-b: root.plum-b.mix(root.paper, 0.6);
+
     background: root.paper;
     property <color> c-audio: root.accent;
     property <color> c-notes: #8AE0A0;
@@ -346,15 +509,17 @@ export component MapPanel inherits Rectangle {
 
     // Tabs: scroll sideways (drag, wheel, or the selected one is brought into view); the buttons stay put.
     Rectangle {
-        y: 0px; height: 40px;
-        // Per-patch actions only: starting a patch and adding apps are in the Add palette (F2).
+        y: 0px; height: 52px;
+        // NEW PATCH is always here (tap: an empty patch; hold: choose where to start from); ALL shows every patch as a card.
         actions := HorizontalLayout {
-            x: parent.width - self.preferred-width; width: self.preferred-width; height: 36px; spacing: 8px;
-            Pill { text: "NAME"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.rename(); } }
-            Pill { text: "DELETE"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.delete-patch(); } }
+            x: parent.width - self.preferred-width; width: self.preferred-width; height: 48px; spacing: 8px;
+            SoftPill { text: "+ NEW PATCH"; on: true; pad: 16px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.new-patch(); } held => { root.new-held(); } }
+            SoftPill { text: "ALL"; pad: 16px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.all-show(); } }
+            SoftPill { text: "NAME"; pad: 16px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.rename(); } }
+            SoftPill { text: "DELETE"; pad: 16px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.delete-patch(); } }
         }
         tabs-area := TouchArea {
-            x: 0px; y: 0px; height: 36px; width: parent.width - actions.preferred-width - 10px;
+            x: 0px; y: 0px; height: 48px; width: parent.width - actions.preferred-width - 12px;
             scroll-event(e) => {
                 tabs-flick.content-x = clamp(tabs-flick.content-x + (e.delta-y != 0px ? e.delta-y : e.delta-x), -max(0px, tabs-row.preferred-width - tabs-flick.width), 0px);
                 return accept;
@@ -369,8 +534,8 @@ export component MapPanel inherits Rectangle {
                 }
                 tabs-row := HorizontalLayout {
                     spacing: 8px; alignment: start;
-                    for t[i] in root.tabs : Pill {
-                        text: t; on: i == root.tab-sel; ink: root.ink; accent: root.accent; paper: root.paper;
+                    for t[i] in root.tabs : SoftPill {
+                        text: t; on: i == root.tab-sel; pad: 18px; ink: root.ink; accent: root.accent; paper: root.paper;
                         clicked => { root.tab-picked(i); }
                         revealed(px, pw) => { tabs-flick.reveal(px, pw); }
                     }
@@ -380,7 +545,7 @@ export component MapPanel inherits Rectangle {
         // The thin scroll bar, only when the tabs do not all fit.
         Rectangle {
             visible: tabs-row.preferred-width > tabs-flick.width + 1px;
-            x: 0px; y: 37px; height: 3px; width: tabs-area.width; border-radius: 1.5px; background: root.ink.with-alpha(0.12);
+            x: 0px; y: 49px; height: 3px; width: tabs-area.width; border-radius: 1.5px; background: root.ink.with-alpha(0.12);
             Rectangle {
                 height: parent.height; border-radius: 1.5px; background: root.accent.with-alpha(0.8);
                 width: max(18px, parent.width * tabs-flick.width / max(tabs-row.preferred-width, 1px));
@@ -391,23 +556,36 @@ export component MapPanel inherits Rectangle {
 
     // The map.
     canvas := Rectangle {
-        y: 44px; width: 100%; height: parent.height - 44px - 22px; clip: true;
-        border-width: 1px; border-color: root.ink.with-alpha(0.12); border-radius: 6px;
+        y: 54px; width: 100%; height: parent.height - 54px - 48px; clip: true;
+        border-width: 1px; border-color: root.ink.with-alpha(0.16); border-radius: 16px;
         init => { root.resized(self.width, self.height); }
         changed width => { root.resized(self.width, self.height); }
         changed height => { root.resized(self.width, self.height); }
+        Backdrop { x: 0px; y: 0px; width: canvas.width; height: canvas.height; paper: root.paper; accent: root.accent; }
         if root.boxes.length == 0 : Text {
             text: "Nothing here yet. Press ADD (F2) to put the apps you want on the map.";
-            color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; width: 80%;
+            color: root.ink.with-alpha(0.7); font-family: "JetBrains Mono"; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; width: 80%;
         }
-        for c[i] in root.cables : Path {
+        for c[i] in root.cables : Rectangle {
             x: 0px; y: 0px; width: canvas.width; height: canvas.height;
-            viewbox-x: 0; viewbox-y: 0; viewbox-width: canvas.width / 1px; viewbox-height: canvas.height / 1px;
-            commands: c.path;
-            // Idle cables sit back; the more is flowing, the brighter the wire.
-            stroke: root.kind-color(c.kind).with-alpha(c.dim ? 0.35 : c.faded ? 0.18 : 0.55 + 0.45 * c.glow);
-            stroke-width: max(1.5px, (c.kind == 0 ? 3.5px : c.kind == 1 ? 2.5px : 2px) * max(root.zoom, 0.6));
-            stroke-line-cap: round;
+            // A soft glow under the wire that breathes a little with the level (nothing for a dim or faded cable).
+            if !c.dim && !c.faded && c.glow > 0.02 : Path {
+                x: 0px; y: 0px; width: canvas.width; height: canvas.height;
+                viewbox-x: 0; viewbox-y: 0; viewbox-width: canvas.width / 1px; viewbox-height: canvas.height / 1px;
+                commands: c.path;
+                stroke: root.kind-color(c.kind).with-alpha(0.08 + 0.22 * c.glow * (0.8 + 0.2 * Math.sin(animation-tick() / 1s * 3.1rad)));
+                stroke-width: max(6px, (c.kind == 0 ? 10px : 7px) * max(root.zoom, 0.6));
+                stroke-line-cap: round;
+            }
+            Path {
+                x: 0px; y: 0px; width: canvas.width; height: canvas.height;
+                viewbox-x: 0; viewbox-y: 0; viewbox-width: canvas.width / 1px; viewbox-height: canvas.height / 1px;
+                commands: c.path;
+                // Idle cables sit back; the more is flowing, the brighter the wire.
+                stroke: root.kind-color(c.kind).with-alpha(c.dim ? 0.35 : c.faded ? 0.18 : 0.55 + 0.45 * c.glow);
+                stroke-width: max(1.5px, (c.kind == 0 ? 3.5px : c.kind == 1 ? 2.5px : 2px) * max(root.zoom, 0.6));
+                stroke-line-cap: round;
+            }
         }
         if root.preview != "" : Path {
             x: 0px; y: 0px; width: canvas.width; height: canvas.height;
@@ -420,25 +598,34 @@ export component MapPanel inherits Rectangle {
         }
         for c[i] in root.cables : Rectangle {
             visible: c.label != "";
-            x: c.mx - self.width / 2; y: c.my - 8px; height: 16px; width: lt.preferred-width + 14px; border-radius: 8px;
-            background: root.paper; border-width: 1px; border-color: root.kind-color(c.kind);
-            lt := Text { text: c.label; color: root.kind-color(c.kind); font-family: "JetBrains Mono"; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            x: c.mx - self.width / 2; y: c.my - 11px; height: 22px; width: lt.preferred-width + 16px; border-radius: 11px;
+            background: root.paper.with-alpha(0.88); border-width: 1px; border-color: root.kind-color(c.kind);
+            lt := Text { text: c.label; color: root.kind-color(c.kind); font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
         }
         for b[i] in root.boxes : Rectangle {
             x: b.x; y: b.y; width: root.s(150px); height: root.s(150px);
             opacity: b.dim ? 0.3 : 1.0;
-            border-radius: root.s(6px); background: #0b0b0b;
-            border-width: (b.sel || b.focus) ? 2px : 1.5px; border-color: (b.sel || b.focus) ? root.accent : root.ink.with-alpha(0.4);
+            border-radius: root.s(16px); background: @linear-gradient(170deg, root.surf-a 0%, root.surf-b 100%);
+            border-width: (b.sel || b.focus) ? 2px : 1.5px; border-color: (b.sel || b.focus) ? root.accent : root.ink.with-alpha(0.3);
+            drop-shadow-blur: (b.sel || b.focus) ? root.s(20px) : 0px; drop-shadow-offset-y: root.s(4px);
+            drop-shadow-color: root.accent.with-alpha(0.45);
             Rectangle {
-                y: 0px; height: root.s(22px); border-radius: root.s(6px); background: b.sel ? root.accent : root.ink.with-alpha(0.14);
-                Text { x: root.s(10px); text: b.name; color: b.sel ? root.paper : root.ink; font-family: "JetBrains Mono"; font-size: max(root.s(12px), 7px); font-weight: 700; vertical-alignment: center; overflow: elide; width: parent.width - root.s(20px); }
+                y: 0px; height: max(root.s(26px), 22px); border-top-left-radius: root.s(15px); border-top-right-radius: root.s(15px);
+                background: b.sel ? root.accent : b.cat-c.with-alpha(0.22);
+                Path {
+                    visible: root.zoom >= 0.5;
+                    x: root.s(8px); y: root.s(5px); width: root.s(16px); height: root.s(16px);
+                    viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                    commands: b.glyph; stroke: b.sel ? root.paper : b.cat-c; stroke-width: 2.4px; stroke-line-cap: round; stroke-line-join: round;
+                }
+                Text { x: root.s(root.zoom >= 0.5 ? 28px : 10px); text: b.name; color: b.sel ? root.paper : root.ink; font-family: "JetBrains Mono"; font-size: max(root.s(14px), 14px); font-weight: 700; vertical-alignment: center; overflow: elide; width: parent.width - root.s(root.zoom >= 0.5 ? 36px : 20px); }
             }
-            Text { visible: root.zoom >= 0.55; x: root.s(10px); y: 0px; height: root.s(22px); width: parent.width - root.s(20px); text: b.sub; color: b.sel ? root.paper.with-alpha(0.7) : root.ink.with-alpha(0.5); font-family: "JetBrains Mono"; font-size: root.s(8px); letter-spacing: 1px; horizontal-alignment: right; vertical-alignment: center; }
+            Text { visible: b.sub == "MISSING APP"; x: root.s(10px); y: root.s(126px); height: root.s(18px); width: parent.width - root.s(20px); text: b.sub; color: root.c-warn; font-family: "JetBrains Mono"; font-size: max(root.s(14px), 11px); font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
             for k in [0, 1, 2] : Text {
                 visible: root.zoom >= 0.55 && (mod(floor(b.ins / pow(2, k)), 2) == 1 || mod(floor(b.outs / pow(2, k)), 2) == 1);
                 x: root.s(18px); y: root.s(40px + k * 34px - 8px); height: root.s(16px); width: parent.width - root.s(36px); vertical-alignment: center;
                 text: k == 0 ? "AUDIO" : k == 1 ? "NOTES" : (b.mods > 0 ? "MOD \u{D7}" + b.mods : "MOD");
-                color: root.ink.with-alpha(0.7); font-family: "JetBrains Mono"; font-size: root.s(10px); horizontal-alignment: center;
+                color: root.kind-color(k).with-alpha(0.9); font-family: "JetBrains Mono"; font-size: max(root.s(14px), 11px); horizontal-alignment: center;
             }
             // Patch Guide dot: blue tip, amber warning, red error.
             Rectangle {
@@ -449,8 +636,8 @@ export component MapPanel inherits Rectangle {
             // Where the sound goes (instruments and effects): the Mixer, an effect, or nowhere.
             Text {
                 visible: b.route != "" && root.zoom >= 0.45;
-                x: root.s(10px); y: root.s(128px); height: root.s(16px); width: parent.width - root.s(20px);
-                text: b.route; color: root.route-color(b.route-kind); font-family: "JetBrains Mono"; font-size: max(root.s(9px), 6px); font-weight: 700; letter-spacing: 0.5px; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                x: root.s(10px); y: root.s(126px); height: root.s(18px); width: parent.width - root.s(20px);
+                text: b.route; color: root.route-color(b.route-kind); font-family: "JetBrains Mono"; font-size: max(root.s(14px), 8px); font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
             }
             // Port dots on the edges: inputs left, outputs right.
             // A port the selection can connect to is drawn big, ringed and bright; the rest step back.
@@ -476,7 +663,7 @@ export component MapPanel inherits Rectangle {
             opacity: c.faded ? 0.4 : 1.0;
             background: c.hfocus ? root.accent.with-alpha(0.35) : root.paper; border-width: c.hfocus ? 2px : 1px;
             border-color: c.hfocus ? root.accent : c.n > 1 ? root.ink.with-alpha(0.85) : root.kind-color(c.kind).with-alpha(0.8);
-            Text { text: (c.n > 1 ? c.n + " " : "") + "\u{25BE}"; color: root.kind-color(c.kind); font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            Text { text: (c.n > 1 ? c.n + " " : "") + "\u{25BE}"; color: root.kind-color(c.kind); font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
         }
         // The one pointer surface of the canvas.
         ScaleRotateGestureHandler {
@@ -540,33 +727,33 @@ export component MapPanel inherits Rectangle {
         }
         // Zoom controls and what the colours mean.
         HorizontalLayout {
-            x: 8px; y: parent.height - 44px; height: 36px; spacing: 6px;
+            x: 8px; y: parent.height - 48px; height: 36px; spacing: 6px;
             Pill { text: "\u{2212}"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.zoom-step(-1); } }
-            Text { text: round(root.zoom * 100) + "%"; width: 46px; color: root.ink.with-alpha(0.75); font-family: "JetBrains Mono"; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            Text { text: round(root.zoom * 100) + "%"; width: 52px; color: root.ink.with-alpha(0.8); font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
             Pill { text: "+"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.zoom-step(1); } }
             Pill { text: "FIT"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.zoom-fit(); } }
         }
         HorizontalLayout {
-            x: parent.width - self.preferred-width - 10px; y: parent.height - 20px; spacing: 12px; height: 16px;
+            x: parent.width - self.preferred-width - 12px; y: parent.height - 26px; spacing: 14px; height: 20px;
             for lg[k] in ["AUDIO", "NOTES", "MOD"] : HorizontalLayout {
-                spacing: 4px;
-                Rectangle { width: 8px; height: 8px; y: 4px; border-radius: 4px; background: root.kind-color(k); }
-                Text { text: lg; color: root.kind-color(k); font-family: "JetBrains Mono"; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+                spacing: 5px;
+                Rectangle { width: 10px; height: 10px; y: 5px; border-radius: 5px; background: root.kind-color(k); drop-shadow-blur: 6px; drop-shadow-color: root.kind-color(k).with-alpha(0.7); }
+                Text { text: lg; color: root.kind-color(k); font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; }
             }
         }
     }
     Text {
         visible: root.guide != "" && root.status == "";
-        y: parent.height - 34px; width: 100%;
-        text: root.guide; overflow: elide;
+        y: parent.height - 46px; height: 22px; width: 100%;
+        text: root.guide; overflow: elide; vertical-alignment: center;
         color: root.guide-level == 3 ? #FF5A4F : root.guide-level == 2 ? #FFB020 : #5AA9FF;
-        font-family: "JetBrains Mono"; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
-        TouchArea { y: -6px; height: parent.height + 12px; clicked => { root.guide-open = true; } }
+        font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700;
+        TouchArea { clicked => { root.guide-open = true; } }
     }
     Text {
-        y: parent.height - 18px; width: 100%;
-        text: root.status != "" ? root.status : root.selecting ? "TAP A GLOWING PORT TO CONNECT \u{B7} TAP THE BOX AGAIN TO OPEN IT \u{B7} TAP THE BACKGROUND TO LET GO" : "TAP A BOX TO ZOOM IN \u{B7} DRAG IT TO MOVE \u{B7} DRAG FROM A PORT TO CONNECT";
-        color: root.ink.with-alpha(0.7); font-family: "JetBrains Mono"; font-size: 10px; letter-spacing: 1px; overflow: elide;
+        y: parent.height - 24px; height: 22px; width: 100%; vertical-alignment: center;
+        text: root.status != "" ? root.status : root.selecting ? "TAP A GLOWING PORT TO CONNECT \u{B7} TAP THE BOX AGAIN TO OPEN IT" : "TAP A BOX TO ZOOM \u{B7} DRAG TO MOVE \u{B7} HOLD + NEW PATCH FOR MORE \u{B7} L1+F2 NEW \u{B7} L1+F3 ALL";
+        color: root.ink.with-alpha(0.78); font-family: "JetBrains Mono"; font-size: 14px; overflow: elide;
     }
 
     // Zoomed in on one box, in place, as ONE scrolling page: its outputs (the audio scope first), its inputs
@@ -579,7 +766,7 @@ export component MapPanel inherits Rectangle {
     if root.zoom-title != "" : Rectangle {
         background: root.paper;
         property <length> box-w: self.width - 12px;
-        property <length> box-h: self.height - 6px - 24px;
+        property <length> box-h: self.height - 6px - 28px;
         property <length> fy: root.zoom-focus-y;
         property <int> fc: root.zoom-focus-col;
         property <length> ch: root.zoom-content-l;
@@ -777,28 +964,96 @@ export component MapPanel inherits Rectangle {
             }
         }
         Text {
-            y: parent.height - 18px; width: 100%;
-            text: root.status != "" ? root.status : "TAP A CHIP \u{B7} RE-ROUTE    HOLD \u{B7} UNPLUG    DRAG A SLIDER \u{B7} SET IT    BACK \u{B7} MAP";
-            color: root.ink.with-alpha(0.7); font-family: "JetBrains Mono"; font-size: 10px; letter-spacing: 1px; overflow: elide;
+            y: parent.height - 24px; height: 22px; width: 100%; vertical-alignment: center;
+            text: root.status != "" ? root.status : "TAP A CHIP \u{B7} RE-ROUTE   HOLD \u{B7} UNPLUG   DRAG A SLIDER \u{B7} SET IT";
+            color: root.ink.with-alpha(0.78); font-family: "JetBrains Mono"; font-size: 14px; overflow: elide;
         }
     }
 
-    // Picking a source (or an app to add).
-    if root.choices-title != "" : Rectangle {
-        background: root.paper.with-alpha(0.97);
-        TouchArea { }
-        Pill { x: 0px; y: 0px; text: "CANCEL"; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.choices-cancel(); } }
-        Text { x: 110px; y: 0px; height: 36px; text: root.choices-title; color: root.accent; font-family: "JetBrains Mono"; font-size: 16px; font-weight: 700; vertical-alignment: center; }
-        Flickable {
-            y: 40px; height: parent.height - 40px; width: 100%;
-            content-height: max(root.choices.length * 38px, self.height);
-            if root.choices.length == 0 : Text { text: "Nothing on this map can feed that yet. Add an app that has outputs."; color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 13px; wrap: word-wrap; width: 90%; }
-            for c[i] in root.choices : Rectangle {
-                y: i * 38px; height: 36px; width: parent.width; border-radius: 4px; background: i == root.choice-focus ? root.accent.with-alpha(0.35) : root.ink.with-alpha(0.07);
-                Text { x: 14px; text: c; color: root.ink; font-family: "JetBrains Mono"; font-size: 14px; vertical-alignment: center; overflow: elide; width: parent.width - 28px; }
-                TouchArea { clicked => { root.choice-picked(i); } }
+    // ALL PATCHES: every patch as a card (open, saved, or on the factory shelf), three to a row, scrolling.
+    // Tap a card to choose it, tap it again to open it; the buttons under the chips act on the chosen card.
+    if root.all-open : allv := Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        property <int> cols: 3;
+        property <length> gap: 10px;
+        property <length> pad: 8px;
+        property <length> cw: (self.width - 2 * self.pad - (self.cols - 1) * self.gap) / self.cols;
+        property <length> chh: 148px;
+        property <int> nrows: ceil(root.all-cards.length / self.cols);
+        property <length> fy: root.all-focus >= 0 ? floor(root.all-focus / self.cols) * (self.chh + self.gap) : 0px;
+        function reveal() {
+            if (root.all-focus >= 0) {
+                if (self.fy + gflick.content-y < 0px) { gflick.content-y = -self.fy; }
+                else if (self.fy + self.chh + 2 * self.pad + gflick.content-y > gflick.height) { gflick.content-y = gflick.height - self.fy - self.chh - 2 * self.pad; }
             }
         }
+        changed fy => { self.reveal(); }
+        Backdrop { x: 0px; y: 0px; width: parent.width; height: parent.height; paper: root.paper; accent: root.accent; border-radius: 16px; }
+        TouchArea { }
+        SoftPill { x: 0px; y: 0px; text: "\u{25C0} MAP"; pad: 16px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.all-close(); } }
+        Flickable {
+            x: 108px; y: 0px; width: parent.width - 108px - sortp.width - 10px; height: 48px;
+            content-width: chiprow.preferred-width; content-height: 48px;
+            chiprow := HorizontalLayout {
+                spacing: 8px; alignment: start;
+                for ch[i] in root.all-chips : SoftPill { text: ch; on: i == root.all-chip; pad: 14px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.all-chip-picked(i); } }
+            }
+        }
+        sortp := SoftPill { x: parent.width - self.width; y: 0px; text: "SORT: " + root.all-sort; pad: 16px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.all-sort-next(); } }
+        HorizontalLayout {
+            x: 0px; y: 56px; width: parent.width; height: 48px; spacing: 8px;
+            for a[k] in ["OPEN", "+ NEW", "COPY", "NAME", "DELETE"] : SoftPill {
+                text: a; pad: 8px; on: k == 1; enabled: k == 1 || root.all-focus >= 0;
+                ink: root.ink; accent: root.accent; paper: root.paper;
+                clicked => { root.all-act(k); }
+            }
+        }
+        gflick := Flickable {
+            x: 0px; y: 112px; width: parent.width; height: parent.height - 112px - 28px;
+            content-height: max(self.height, allv.nrows * (allv.chh + allv.gap) + 2 * allv.pad);
+            for c[i] in root.all-cards : PatchCard {
+                x: allv.pad + mod(i, allv.cols) * (allv.cw + allv.gap); y: allv.pad + floor(i / allv.cols) * (allv.chh + allv.gap); width: allv.cw;
+                c: c; idx: i; ink: root.ink; accent: root.accent; paper: root.paper; k0: root.c-audio; k1: root.c-notes; k2: root.c-mod;
+                tapped => { root.all-tapped(i); }
+            }
+        }
+        if root.all-cards.length == 0 : Text { y: 112px; width: parent.width; height: 100px; text: "No patches match. Try another filter, or start one with + NEW."; color: root.ink.with-alpha(0.75); font-family: "JetBrains Mono"; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+        Rectangle { y: parent.height - 34px; height: 34px; background: @linear-gradient(180deg, root.paper.with-alpha(0.0) 0%, root.paper.with-alpha(0.85) 60%, root.paper.with-alpha(0.95) 100%); }
+        Text {
+            y: parent.height - 26px; height: 22px; width: 100%; vertical-alignment: center;
+            text: root.status != "" ? root.status : root.all-count;
+            color: root.ink.with-alpha(0.8); font-family: "JetBrains Mono"; font-size: 14px; overflow: elide;
+        }
+    }
+
+    // Picking a source (or an app to add), or where a new patch starts from, or a yes / no: rows of 48 px.
+    if root.choices-title != "" : Rectangle {
+        Backdrop { x: 0px; y: 0px; width: parent.width; height: parent.height; paper: root.paper; accent: root.accent; border-radius: 14px; }
+        TouchArea { }
+        SoftPill { x: 0px; y: 0px; text: "CANCEL"; pad: 18px; ink: root.ink; accent: root.accent; paper: root.paper; clicked => { root.choices-cancel(); } }
+        Text { x: 128px; y: 0px; height: 48px; width: parent.width - 140px; text: root.choices-title; color: root.accent; font-family: "JetBrains Mono"; font-size: 16px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+        chflick := Flickable {
+            y: 56px; height: parent.height - 56px; width: 100%;
+            content-height: max(root.choices.length * 54px, self.height);
+            function reveal() {
+                if (root.choice-focus >= 0) {
+                    if (root.choice-focus * 54px + self.content-y < 0px) { self.content-y = -(root.choice-focus * 54px); }
+                    else if ((root.choice-focus + 1) * 54px + self.content-y > self.height) { self.content-y = self.height - (root.choice-focus + 1) * 54px; }
+                }
+            }
+            if root.choices.length == 0 : Text { text: "Nothing on this map can feed that yet. Add an app that has outputs."; color: root.ink.with-alpha(0.7); font-family: "JetBrains Mono"; font-size: 14px; wrap: word-wrap; width: 90%; }
+            for c[i] in root.choices : Rectangle {
+                y: i * 54px; height: 48px; width: parent.width; border-radius: 16px;
+                background: i == root.choice-focus ? root.accent.with-alpha(0.34) : root.ink.with-alpha(0.09);
+                border-width: i == root.choice-focus ? 1px : 0px; border-color: root.accent;
+                drop-shadow-blur: i == root.choice-focus ? 14px : 0px; drop-shadow-color: root.accent.with-alpha(0.4);
+                Text { x: 18px; text: c; color: root.ink; font-family: "JetBrains Mono"; font-size: 15px; vertical-alignment: center; overflow: elide; width: parent.width - 36px; }
+                TouchArea { clicked => { root.choice-picked(i); } }
+            }
+            changed height => { self.reveal(); }
+        }
+        property <int> chf: root.choice-focus;
+        changed chf => { chflick.reveal(); }
     }
     // The Add palette: one place for a new patch and every app, filtered by category.
     if root.palette-open : Rectangle {

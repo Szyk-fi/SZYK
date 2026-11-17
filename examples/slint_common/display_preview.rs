@@ -82,7 +82,7 @@ pub fn render(directory: &str) {
                 "launcher_find" => verify_launcher_find_and_tour(&ui, &window, directory), "play_dial" => verify_play_dial_touch(&ui, &window),
                 "rove_dial" => verify_rove_dial_touch(&ui, &window, directory), "flavour_touch" => verify_flavour_touch(&ui, &window, directory), "play_touch" => verify_play_touch(&ui, &window, directory),
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
-                "map_workflow" => verify_map_workflow(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
+                "map_workflow" => verify_map_workflow(&ui, &window, directory), "patchhome" => verify_patchhome(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
                 "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
@@ -1255,7 +1255,7 @@ fn verify_play_touch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     // The Patch map: boxes, cables, tabs, drag, hold-to-zoom rows.
     ui.set_play_view(5);
     ui.set_map_tabs(strings(vec!["Drift","Pulse"])); ui.set_map_tab_sel(0);
-    let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into(),route:"".into(),route_kind:0,hl_in:0,hl_out:0,dim:false,mods:0,guide:0};
+    let mb=|n:&str,x:f32,y:f32,sel:bool,i:i32,o:i32,sub:&str| MapBox{name:n.into(),x,y,sel,focus:false,ins:i,outs:o,sub:sub.into(),route:"".into(),route_kind:0,hl_in:0,hl_out:0,dim:false,mods:0,guide:0,cat_c:slint::Color::from_rgb_u8(255,180,90),glyph:"M2 12 C5 3 9 3 12 12 S19 21 22 12".into()};
     // A cable as the shell sends it: the curve ends, and what flows (mode 1 stream / 2 note pulses / 0 idle).
     let mc=|path:&str,kind:i32,label:&str,mid:(f32,f32),link:i32,e:[f32;4],mode:i32,phase:f32,glow:f32,dim:bool| MapCable{path:path.into(),kind,label:label.into(),mx:mid.0,my:mid.1,link,ax:e[0],ay:e[1],bx:e[2],by:e[3],hdx:((e[2]-e[0]).abs()*0.5).max(40.),cy1:e[1],cy2:e[3],len:(e[2]-e[0]).abs()*1.05+(e[3]-e[1]).abs(),mode,phase,dir:1.,dots:4,e1:-1.,e2:-1.,e3:-1.,glow,dim,faded:false,handle:true,n:1,hfocus:false};
     ui.set_map_boxes(Rc::new(slint::VecModel::from(vec![mb("Marbles",30.,30.,false,4,7,"SEQUENCER"),mb("Plaits",280.,20.,false,6,1,"INSTRUMENT"),mb("Clouds",520.,60.,false,5,1,"EFFECT")])).into());
@@ -2067,6 +2067,288 @@ fn verify_studio(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     let _ = SA::Undo;
 }
 
+/// `PORTAMAX_VERIFY=patchhome`: the Patch map with the five factory patches on the card (real boxes, real cables, the apps
+/// built). `patchhome1-*.png`, 800x480.
+fn verify_patchhome(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(true); ui.set_home_tiles(true); ui.set_play_view(5);
+    ui.set_map_zoom_title("".into()); ui.set_map_choices_title("".into()); ui.set_map_choices(Rc::new(slint::VecModel::<slint::SharedString>::default()).into());
+    ui.set_map_palette_open(false); ui.set_map_bus_open(false);
+    let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
+    let modbus = Arc::new(ModBus::new());
+    let audio = Arc::new(AudioBus::new());
+    let mixer = Arc::new(MixerBus::new());
+    let notes = Arc::new(note_bus::NoteBus::new());
+    let registry = Rc::new(Registry::new(registry::standard_context(
+        Arc::new(AtomicF32::new(1000.0)), Arc::new(audio_devices::AudioDeviceState::new("Offline preview".into())),
+        Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::clone(&audio),
+        Arc::new(AtomicF32::new(1.0)), Arc::clone(&mixer), Arc::new(apps::prism::PrismCcTargets::new()),
+        Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(midi_map::MidiMap::new()),
+        Arc::new(theme::ThemeColor::new(theme::ACCENT_DEFAULT_HUE, theme::ACCENT_DEFAULT_SAT, theme::ACCENT_DEFAULT_VAL)),
+        Arc::new(theme::ThemeColor::new(theme::BG_DEFAULT_HUE, theme::BG_DEFAULT_SAT, theme::BG_DEFAULT_VAL)),
+        Arc::clone(&notes),
+    )));
+    // The apps the five factory patches name (a copy "Plaits 2" is built by the Host from "Plaits").
+    let mut wanted: std::collections::BTreeSet<String> = Default::default();
+    for (_, text) in patch::FACTORY {
+        let p: patch::Patch = serde_json::from_str(text).unwrap();
+        for b in &p.boxes { wanted.insert(b.copy_of.clone().unwrap_or(b.app.clone())); }
+    }
+    // CV Tools carries the modulation cables; PORTAMAX_PH_NOCV=1 leaves it out (the first picture, "before", was made without it).
+    let with_cv = std::env::var_os("PORTAMAX_PH_NOCV").is_none();
+    let subset: Vec<_> = manifests.iter().filter(|x| wanted.contains(&x.name) || (with_cv && x.id == "cv_tools")).cloned().collect();
+    let apps = RefCell::new(registry.build(&subset));
+    let engine = audio::new_engine(Arc::new(AtomicF32::new(1.0)));
+    for (_, a) in apps.borrow_mut().iter_mut() { if let Some(p) = a.audio_processor() { engine.add(p); } }
+    let roles = RefCell::new(rig::Roles::new(subset.clone()));
+    let host = RefCell::new(instances::Host::new(Rc::clone(&registry), Arc::clone(&engine), subset.iter().filter(|x| registry.implements(x)).cloned().collect()));
+    let wiring = rig::Wiring { notes: Arc::clone(&notes), audio: Arc::clone(&audio), mixer: Arc::clone(&mixer), modbus: Arc::clone(&modbus) };
+    let _ = std::fs::remove_dir_all(patch::saves_dir());
+    patch::seed_factory(&patch::saves_dir());
+    let m = Rc::new(RefCell::new(MapUi::new()));
+    wire_map(ui, &m);
+    ui.set_play_view(0);
+    slint::platform::update_timers_and_animations(); window.request_redraw(); window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    ui.set_play_view(5);
+    let idle = MapNav { dx: 0, dy: 0, press: false, cancel: false, l1: false, r1: false, fit: false };
+    let frame_nav = |nav: MapNav| {
+        slint::platform::update_timers_and_animations();
+        let (mut open_app, mut leave) = (None, false);
+        { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); map_frame(ui, &mut mm, &mut roles.borrow_mut(), &mut a, Some(&mut host.borrow_mut()), &wiring, &mut open_app, &mut leave, nav); }
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let frame = || frame_nav(idle);
+    for _ in 0..3 { frame(); }
+    let garden = m.borrow().book.patches.iter().position(|p| p.name == "Garden").expect("the Garden patch is on the card");
+    m.borrow_mut().pending.push(MapEvent::Tab(garden));
+    for _ in 0..10 { frame(); }
+    if std::env::var_os("PORTAMAX_PH_BEFORE_PICTURE").is_some() { save(window, directory, "patchhome1-map-before", 800, 480); }
+    // Frame time of the map: the shell's work (map_frame) and the software renderer's, per frame, over 150 frames
+    // after 20 of warm-up, with the flows animating. Printed and written beside the pictures.
+    let mut logic = Vec::new(); let mut render = Vec::new();
+    for k in 0..170 {
+        let t0 = std::time::Instant::now();
+        slint::platform::update_timers_and_animations();
+        let (mut open_app, mut leave) = (None, false);
+        { let mut mm = m.borrow_mut(); let mut a = apps.borrow_mut(); map_frame(ui, &mut mm, &mut roles.borrow_mut(), &mut a, Some(&mut host.borrow_mut()), &wiring, &mut open_app, &mut leave, idle); }
+        let t1 = std::time::Instant::now();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+        let t2 = std::time::Instant::now();
+        if k >= 20 { logic.push((t1 - t0).as_secs_f64() * 1000.0); render.push((t2 - t1).as_secs_f64() * 1000.0); }
+    }
+    let stat = |v: &mut Vec<f64>| { v.sort_by(|a, b| a.total_cmp(b)); (v.iter().sum::<f64>() / v.len() as f64, v[v.len() / 2], v[v.len() * 95 / 100]) };
+    let (l, r) = (stat(&mut logic), stat(&mut render));
+    let line = format!("map frame time ({}): logic mean {:.2} median {:.2} p95 {:.2} ms; render mean {:.2} median {:.2} p95 {:.2} ms; total mean {:.2} ms", if with_cv { "with CV Tools" } else { "no CV Tools" }, l.0, l.1, l.2, r.0, r.1, r.2, l.0 + r.0);
+    println!("{line}");
+    let _ = std::fs::write(std::path::Path::new(directory).join(if with_cv { "patchhome1-frametime-cv.txt" } else { "patchhome1-frametime-nocv.txt" }), format!("{line}\n"));
+
+    // ---- NEW PATCH and ALL PATCHES by real touches, the real shell loop, real apps on real buses ----
+    use slint::{LogicalPosition, Model, platform::{WindowEvent, PointerEventButton}};
+    let ev = |e: WindowEvent| ui.window().dispatch_event(e);
+    let mv = |x: f32, y: f32| ev(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    let down = |x: f32, y: f32| ev(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let up = |x: f32, y: f32| ev(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+    let tap = |x: f32, y: f32| { mv(x, y); down(x, y); std::thread::sleep(std::time::Duration::from_millis(20)); frame(); up(x, y); frame(); frame(); };
+    let settle = |n: usize| { for _ in 0..n { std::thread::sleep(std::time::Duration::from_millis(25)); frame(); } };
+    mv(400., 200.); down(400., 200.);
+    let off = match m.borrow().pending.iter().find_map(|e| if let MapEvent::Ptr(0, x, y) = e { Some((400. - x, 200. - y)) } else { None }) { Some(o) => o, None => panic!("a press on the canvas reaches the map") };
+    up(400., 200.);
+    m.borrow_mut().pending.clear(); m.borrow_mut().gesture.cancel();
+    let bar_y = off.1 - 54. + 24.;
+    let hints_ok = |what: &str| { let h = ui.get_hint_text().to_string(); assert!(contract::hint_problems(&h).is_empty(), "{what}: hint {h:?} breaks the control contract: {:?}", contract::hint_problems(&h)); };
+    let suffix = if with_cv { "-cv" } else { "" };
+    m.borrow_mut().pending.push(MapEvent::Tab(garden));
+    settle(40);
+    save(window, directory, &format!("patchhome1-map-after{suffix}"), 800, 480);
+    hints_ok("the map");
+
+    // The buttons of the top strip, found by touching from the right: DELETE asks, NAME types, ALL shows the cards, NEW PATCH starts one.
+    let n0 = m.borrow().book.patches.len();
+    let mut pill: [Option<f32>; 4] = [None; 4];
+    for x in (300..790).step_by(4).rev() {
+        let px = off.0 + x as f32 - 20.;
+        tap(px, bar_y);
+        let (choices, kb, home, len) = { let mm = m.borrow(); (!mm.choices.is_empty(), mm.kb.is_some(), mm.home.is_some(), mm.book.patches.len()) };
+        if choices { pill[0].get_or_insert(px); let mut mm = m.borrow_mut(); mm.choices.clear(); mm.choices_title.clear(); }
+        else if kb { pill[1].get_or_insert(px); let mut mm = m.borrow_mut(); mm.kb = None; mm.rename_tab = None; }
+        else if home { pill[2].get_or_insert(px); m.borrow_mut().home = None; }
+        else if len > n0 { pill[3] = Some(px); break; }
+    }
+    assert!(pill.iter().all(|p| p.is_some()), "DELETE, NAME, ALL and + NEW PATCH all answer a touch: {pill:?}");
+    let new_x = pill[3].unwrap();
+    // A touch on + NEW PATCH made an empty patch, wrote it, opened it in a new tab and focused it.
+    {
+        let mm = m.borrow();
+        assert_eq!(mm.book.patches.len(), n0 + 1, "one touch, one new patch");
+        assert_eq!(mm.tab, n0, "the new tab is the open one");
+        let p = &mm.book.patches[n0];
+        assert!(p.boxes.is_empty() && p.links.is_empty(), "it starts empty");
+        assert_eq!(p.name, "Patch 1", "named Patch N, the first N no patch has");
+        assert!(p.path.as_ref().is_some_and(|f| f.exists()), "and it is written to the card at once");
+        assert_eq!(ui.get_map_tab_sel() as usize, n0, "the panel shows that tab");
+        assert_eq!(ui.get_map_tabs().row_count(), n0 + 1);
+    }
+    settle(25);
+    save(window, directory, "patchhome1-new-patch-button", 800, 480);
+
+    // A long press on + NEW PATCH asks where to start from: an empty patch, a copy of this one, or a factory patch.
+    m.borrow_mut().pending.push(MapEvent::Tab(garden));
+    settle(5);
+    mv(new_x, bar_y); down(new_x, bar_y);
+    for _ in 0..30 { std::thread::sleep(std::time::Duration::from_millis(25)); frame(); }
+    up(new_x, bar_y); frame();
+    let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
+    assert_eq!(m.borrow().choices_title, "START A NEW PATCH FROM", "a long press opens the chooser, not a patch");
+    assert_eq!(m.borrow().book.patches.len(), n0 + 1, "and makes none yet");
+    assert_eq!(labels.len(), 2 + patch_home::factory().len(), "empty, a copy of this one, and every factory patch: {labels:?}");
+    assert!(labels[0].contains("EMPTY") && labels[1].contains("GARDEN"), "{labels:?}");
+    settle(25);
+    save(window, directory, "patchhome1-new-sheet", 800, 480);
+    let (gb, gl) = { let mm = m.borrow(); (mm.book.patches[garden].boxes.len(), mm.book.patches[garden].links.len()) };
+    ui.invoke_map_choice_picked(1);
+    frame(); frame();
+    {
+        let mm = m.borrow();
+        assert_eq!(mm.book.patches.len(), n0 + 2);
+        assert_eq!(mm.tab, n0 + 1, "the copy is opened and focused");
+        let p = &mm.book.patches[n0 + 1];
+        assert!(p.name.starts_with("Garden") && p.name != "Garden", "a copy is named for the patch, never the same name: {}", p.name);
+        assert_eq!((p.boxes.len(), p.links.len()), (gb, gl), "every app and every cable comes with it");
+        assert!(p.path.as_ref().is_some_and(|f| f.exists()));
+    }
+
+    // ALL PATCHES: every patch on the card and every factory patch that is not, as cards.
+    tap(pill[2].unwrap(), bar_y);
+    assert!(m.borrow().home.is_some() && ui.get_map_all_open(), "ALL opens the cards");
+    settle(40);
+    let shelf_of = |book: &patch::PatchBook| patch_home::factory().iter().filter(|f| !book.patches.iter().any(|p| patch_home::factory_id_of(p) == Some(f.id))).count();
+    {
+        let mm = m.borrow();
+        let want = mm.book.patches.len() + shelf_of(&mm.book);
+        assert_eq!(ui.get_map_all_cards().row_count(), want, "one card per patch on the card plus the factory shelf");
+        let chips: Vec<String> = ui.get_map_all_chips().iter().map(|c| c.to_string()).collect();
+        assert_eq!(chips[0], format!("ALL {want}"), "{chips:?}");
+        assert_eq!(chips[1], format!("OPEN {}", mm.book.patches.len()), "{chips:?}");
+        let names: Vec<String> = ui.get_map_all_cards().iter().map(|c| c.name.to_string()).collect();
+        for p in &mm.book.patches { assert!(names.contains(&p.name), "{} has a card: {names:?}", p.name); }
+        let cur = ui.get_map_all_focus();
+        assert!(cur >= 0 && ui.get_map_all_cards().row_data(cur as usize).unwrap().sel, "the open patch's card is the chosen one");
+        let g = ui.get_map_all_cards().iter().find(|c| c.name == "Garden").expect("Garden's card");
+        assert_eq!(g.rects.row_count(), mm.book.patches[garden].boxes.len(), "the picture has a rectangle per box of the real patch");
+        assert!(g.paths.row_count() >= 1, "and its cables");
+        assert!(g.counts.contains("APPS") && g.counts.contains("CABLE"), "{}", g.counts);
+    }
+    hints_ok("all patches");
+    save(window, directory, "patchhome1-all-patches-grid", 800, 480);
+
+    // DELETE asks first; KEEP IT keeps it; the second time it goes, with its file, and its factory card comes back on the shelf.
+    let fname = patch_home::factory()[0].name.clone();
+    let pos_of = |name: &str| -> usize { let mm = m.borrow(); let h = mm.home.as_ref().unwrap(); h.home.view(&h.cards).iter().position(|&i| h.cards[i].name == name && !h.cards[i].shelf).unwrap_or_else(|| panic!("{name} has a card on the card")) };
+    ui.invoke_map_all_tapped(pos_of(&fname) as i32); frame(); frame();
+    assert_eq!(m.borrow().book.patches.iter().filter(|p| p.name == fname).count(), 1);
+    let (fpath, nb) = { let mm = m.borrow(); (mm.book.patches.iter().find(|p| p.name == fname).unwrap().path.clone().unwrap(), mm.book.patches.len()) };
+    assert!(fpath.exists());
+    ui.invoke_map_all_act(4); frame(); frame();
+    assert!(m.borrow().choices_title.contains("DELETE") && m.borrow().choices.len() == 2, "DELETE asks first: {:?}", m.borrow().choices_title);
+    assert_eq!(m.borrow().book.patches.len(), nb, "nothing is deleted by asking");
+    settle(20);
+    save(window, directory, "patchhome1-delete-confirm", 800, 480);
+    ui.invoke_map_choice_picked(1); frame(); frame();
+    assert_eq!(m.borrow().book.patches.len(), nb, "KEEP IT keeps it");
+    assert!(fpath.exists());
+    ui.invoke_map_all_act(4); frame(); frame();
+    ui.invoke_map_choice_picked(0); settle(4);
+    {
+        let mm = m.borrow();
+        assert_eq!(mm.book.patches.len(), nb - 1, "the patch is gone");
+        assert!(!fpath.exists(), "and its file");
+        assert!(mm.home.is_some(), "the cards stay up");
+        assert_eq!(ui.get_map_all_cards().row_count(), mm.book.patches.len() + shelf_of(&mm.book));
+        assert!(ui.get_map_all_cards().iter().any(|c| c.name == fname && c.shelf && c.badge == "NOT ON THE CARD"), "a deleted factory patch is back on the shelf");
+    }
+
+    // The filter chips: FACTORY shows the factory patches on the card and the one on the shelf; MINE shows none of them.
+    ui.invoke_map_all_chip_picked(3); settle(6);
+    {
+        let mm = m.borrow();
+        let cards = ui.get_map_all_cards();
+        let want = patch_home::factory().len();
+        assert_eq!(cards.row_count(), want, "FACTORY: the five factory patches, on the card or on the shelf");
+        assert!(cards.iter().all(|c| c.badge == "FACTORY" || c.badge == "OPEN" || c.badge == "RUNNING" || c.badge == "NOT ON THE CARD"), "{:?}", cards.iter().map(|c| c.badge.to_string()).collect::<Vec<_>>());
+        assert!(cards.iter().any(|c| c.shelf), "the shelf card is among them");
+        assert_eq!(ui.get_map_all_chip(), 3);
+        let _ = &mm;
+    }
+    settle(20);
+    save(window, directory, "patchhome1-all-patches-filter", 800, 480);
+    ui.invoke_map_all_chip_picked(2); settle(6);
+    for f in patch_home::factory() { assert!(!ui.get_map_all_cards().iter().any(|c| c.name == f.name), "MINE leaves {} out", f.name); }
+    assert!(ui.get_map_all_cards().row_count() >= 2, "the new patches are mine");
+    ui.invoke_map_all_chip_picked(0); settle(6);
+
+    // SORT: by name, in order.
+    ui.invoke_map_all_sort_next(); settle(4);
+    assert_eq!(ui.get_map_all_sort().as_str(), "NAME");
+    let names: Vec<String> = ui.get_map_all_cards().iter().map(|c| c.name.to_lowercase()).collect();
+    let mut sorted = names.clone(); sorted.sort();
+    assert_eq!(names, sorted, "NAME sorts by name");
+
+    // RENAME with the on-screen keyboard.
+    let target = pos_of("Patch 1");
+    ui.invoke_map_all_tapped(target as i32); frame(); frame();
+    ui.invoke_map_all_act(3); frame(); frame();
+    assert!(m.borrow().kb.is_some() && ui.get_kb_open(), "NAME opens the keyboard");
+    let key = |label: &str| { let i = m.borrow().kb.as_ref().unwrap().cells().iter().position(|c| c.label == label).unwrap_or_else(|| panic!("a key {label:?}")); ui.invoke_kb_tapped(i as i32); frame(); };
+    let n_del = m.borrow().kb.as_ref().unwrap().text().chars().count();
+    for _ in 0..n_del { key("DEL"); }
+    for ch in "Evening Jam".chars() { key(&if ch == ' ' { "SPACE".to_string() } else { ch.to_string() }); }
+    assert_eq!(m.borrow().kb.as_ref().unwrap().text(), "Evening Jam");
+    settle(15);
+    save(window, directory, "patchhome1-rename", 800, 480);
+    key("OK"); settle(4);
+    {
+        let mm = m.borrow();
+        let p = mm.book.patches.iter().find(|p| p.name == "Evening Jam").expect("the patch has its new name");
+        assert!(std::fs::read_to_string(p.path.as_ref().unwrap()).unwrap().contains("Evening Jam"), "and the name is in its file");
+        assert!(mm.book.patches.iter().all(|p| p.name != "Patch 1"));
+        assert!(ui.get_map_all_cards().iter().any(|c| c.name == "Evening Jam"), "the card shows it");
+    }
+    // A saved name comes back on the next start.
+    let reloaded = patch::PatchBook::load();
+    assert!(reloaded.patches.iter().any(|p| p.name == "Evening Jam"), "the new name survives a restart");
+
+    // OPEN: tapping the chosen card opens that patch.
+    let pos = pos_of("Evening Jam");
+    ui.invoke_map_all_tapped(pos as i32); frame(); frame();
+    ui.invoke_map_all_tapped(pos as i32); frame(); frame();
+    assert!(m.borrow().home.is_none(), "tapping the chosen card opens it");
+    assert_eq!(m.borrow().book.patches[m.borrow().tab].name, "Evening Jam");
+    settle(10);
+
+    // The SNAP: 320 x 240, no touch. Simulator pictures, never the device.
+    {
+        let mut snap = patch_home::HomeSnap::default();
+        let cards = { let mm = m.borrow(); patch_home::cards(&mm.book, mm.tab, &mm.cats, &|_| false) };
+        snap.set_cards(cards);
+        ui.set_on_home(false); ui.set_active_app_name("Patches".into());
+        let shot = |snap: &patch_home::HomeSnap, name: &str| {
+            ui.set_hint_text("SIMULATOR PICTURE, NOT THE DEVICE".into());
+            apply_instrument_visual(ui, app::SlintExtra::Daw(snap.frame()));
+            slint::platform::update_timers_and_animations();
+            window.request_redraw();
+            window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+            save(window, directory, name, 800, 480);
+        };
+        snap.view = patch_home::SnapView::Map;
+        shot(&snap, "patchhome1-snap-map");
+        snap.view = patch_home::SnapView::All;
+        shot(&snap, "patchhome1-snap-grid");
+    }
+    println!("Patch home passed: + NEW PATCH (tap, hold), ALL PATCHES (cards, delete asks, filter, sort, rename, open), SNAP pictures");
+}
+
 /// The Patch map's whole workflow with REAL pointer events, the real shell loop (`map_frame`) and real
 /// apps on the real buses: a fresh start is one empty patch; ADD puts apps on it; selecting a box lights
 /// the ports that connect to it and tapping one connects; two sources stack on one dial (and really
@@ -2131,7 +2413,7 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     let off = match m.borrow().pending.iter().find_map(|e| if let MapEvent::Ptr(0, x, y) = e { Some((400. - x, 200. - y)) } else { None }) { Some(o) => o, None => panic!("a press on the canvas reaches the map") };
     up(400., 200.);
     m.borrow_mut().pending.clear(); m.borrow_mut().gesture.cancel();
-    let panel_y = off.1 - 44.;
+    let panel_y = off.1 - 54.;
     let win = |sx: f32, sy: f32| (off.0 + sx, off.1 + sy);
     let view = || m.borrow().gesture.view;
     let box_at = |app: &str| -> (f32, f32) { let mm = m.borrow(); let b = mm.book.patches[mm.tab].boxes.iter().find(|b| b.app == app).unwrap_or_else(|| panic!("{app} is on the map")); (b.x, b.y) };
@@ -2166,6 +2448,10 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     assert!(!filtered.iter().any(|r| r == "+ NEW PATCH") && filtered.iter().any(|r| r == "Marbles"), "the filter keeps that category's apps only: {filtered:?}");
     // Tap Marbles' row.
     let row_y = |top: f32, j: usize| panel_y + top + 38. * j as f32 + 18.;
+    // The choice sheet: a 48 px CANCEL row, then 48 px rows on a 54 px stride.
+    let choice_y = |j: usize| panel_y + 56. + 54. * j as f32 + 24.;
+    // Rows 0..4 are tapped; a sixth row is below the fold (the sheet scrolls), so that one is picked by the same event a tap sends.
+    let pick_choice = |k: usize| { if k < 5 { tap(off.0 + 300., choice_y(k)); } else { m.borrow_mut().pending.push(MapEvent::Choice(k)); frame(); } };
     let j = filtered.iter().position(|r| r == "Marbles").unwrap();
     if j < 6 { tap(off.0 + 300., row_y(82., j)); } else {
         // Marbles is below the first page of its category (more apps are installed in it now): focus its row, which scrolls
@@ -2229,12 +2515,12 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
         let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
         let k = labels.iter().position(|l| l == out).unwrap_or_else(|| panic!("{out} in {labels:?}"));
         assert!(k < 7);
-        tap(off.0 + 300., row_y(40., k));
+        pick_choice(k);
         let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
         assert!(m.borrow().choices_title.contains("WHICH DIAL"), "then which dial: {:?}", m.borrow().choices_title);
         let k = labels.iter().position(|l| l == "Harmonics").unwrap();
         assert!(k < 7, "Harmonics is in view");
-        tap(off.0 + 300., row_y(40., k));
+        pick_choice(k);
         assert!(m.borrow().choices.is_empty(), "the pick connected (status {:?})", m.borrow().status);
     }
     assert_eq!(m.borrow().book.patches[0].mods_into(dial).len(), 2, "a second source did not replace the first");
@@ -2410,23 +2696,23 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     // The per-wire menu: pick the Y wire, then take it off.
     let k = labels.iter().position(|l| l.starts_with("Marbles Y \u{25B8} ")).unwrap();
     assert!(k < 7);
-    tap(off.0 + 300., row_y(40., k));
+    pick_choice(k);
     let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
     assert!(labels.iter().any(|l| l.starts_with("DEPTH ")) && labels.iter().any(|l| l == "TAKE IT OFF"), "the wire's own menu: {labels:?}");
     let k = labels.iter().position(|l| l == "TAKE IT OFF").unwrap();
-    tap(off.0 + 300., row_y(40., k));
+    pick_choice(k);
     assert_eq!(m.borrow().book.patches[0].mods_into(dial).len(), 1, "that one source came off and the other stays");
     assert_eq!(harm().source.as_str(), "Marbles X1", "the label follows");
     // Re-route: SWAP THE SOURCE puts another source on the dial in its place.
     let (lx, ly) = line("HARMONICS"); tap(lx, ly);
     let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
     let k = labels.iter().position(|l| l == "SWAP THE SOURCE").unwrap_or_else(|| panic!("a dial with one source can swap it: {labels:?}"));
-    tap(off.0 + 300., row_y(40., k));
+    pick_choice(k);
     assert!(m.borrow().choices_title.contains("SWAP"), "{:?}", m.borrow().choices_title);
     let labels: Vec<String> = m.borrow().choices.iter().map(|c| c.0.clone()).collect();
     let k = labels.iter().position(|l| l.contains("Y")).unwrap_or_else(|| panic!("Y is on offer: {labels:?}"));
     assert!(k < 7);
-    tap(off.0 + 300., row_y(40., k));
+    pick_choice(k);
     {
         let mm = m.borrow();
         let now: Vec<String> = mm.book.patches[0].mods_into(dial).iter().filter_map(|i| match &mm.book.patches[0].links[*i] { patch::Link::Mod { source, .. } => Some(source.clone()), _ => None }).collect();
@@ -2778,12 +3064,13 @@ fn verify_map_workflow(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, dire
     'del: for x in (300..790).step_by(6).rev() { tap(off.0 + x as f32 - 20., panel_y + 18.); if !m.borrow().choices.is_empty() { deleting = true; break 'del; } }
     assert!(deleting, "DELETE (top strip) asks first");
     assert!(m.borrow().choices_title.contains("DELETE"));
-    tap(off.0 + 300., row_y(40., 0));
+    tap(off.0 + 300., choice_y(0));
     assert_eq!(m.borrow().book.patches.len(), 1, "and deletes the patch");
     assert_eq!(m.borrow().book.patches[0].name, "Patch 1");
     // The top strip is only patch tabs plus NAME and DELETE: the old + PATCH and + ADD APP pills are gone.
     let mut named = false;
-    for x in (300..790).step_by(6) { tap(off.0 + x as f32 - 20., panel_y + 18.); if m.borrow().kb.is_some() { named = true; break; } }
+    // From the right: DELETE (asks, so say no), then NAME; the tabs and + NEW PATCH sit to the left of them.
+    for x in (300..790).step_by(6).rev() { tap(off.0 + x as f32 - 20., panel_y + 18.); if m.borrow().kb.is_some() { named = true; break; } m.borrow_mut().choices.clear(); m.borrow_mut().choices_title.clear(); }
     assert!(named, "NAME (top strip) opens the keyboard");
     m.borrow_mut().kb = None; frame();
     println!("Map workflow passed: empty start, ADD palette, selection highlight, tap-to-connect, stacked sources, bundled wires and their link list (touch and D-pad), animated signals, bus list (touch and D-pad), new/delete patch");
@@ -2848,7 +3135,7 @@ fn verify_map_copies(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, direct
     let off = match m.borrow().pending.iter().find_map(|e| if let MapEvent::Ptr(0, x, y) = e { Some((400. - x, 200. - y)) } else { None }) { Some(o) => o, None => panic!("a press on the canvas reaches the map") };
     up(400., 200.);
     m.borrow_mut().pending.clear(); m.borrow_mut().gesture.cancel();
-    let panel_y = off.1 - 44.;
+    let panel_y = off.1 - 54.;
     let win = |sx: f32, sy: f32| (off.0 + sx, off.1 + sy);
     let view = || m.borrow().gesture.view;
     let body = |app: &str| -> (f32, f32) { let mm = m.borrow(); let b = mm.book.patches[mm.tab].boxes.iter().find(|b| b.app == app).unwrap_or_else(|| panic!("{app} is on the map")); let (sx, sy) = view().to_screen(b.x, b.y); win(sx + 75. * view().z, sy + 75. * view().z) };
