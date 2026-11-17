@@ -3,8 +3,9 @@
 The proposed panel is 5:3. The shared Slint device shell now lays out an
 800 × 480 screen, with 40px title, 24px hint and 48px function bar: the
 ordinary app body is 800 × 368. Full-screen apps receive 800 × 432 above a persistent 48px touchscreen action bar. Boot logos alone occupy the complete panel.
-The 1460 × 656 enclosure preview has a wider and taller screen opening,
-vertically centered pad deck, 50% larger camera lens and relocated shoulder/sensor controls. Function actions live in the touchscreen; there is no physical F-button row. Smaller
+The 1530 × 664 enclosure view draws the body to scale from the mechanical master (7.4 px per mm, see
+[ROVE_BODY](ROVE_BODY.md)): the plate window is the 800 × 480 screen, the pad deck, D-pad, stick, depth sensors and rim keys
+sit where the CAD puts them, and the camera is gone. Function actions live in the touchscreen; there is no physical F-button row. Smaller
 windows show a centered 5:3 panel without the surrounding enclosure; larger
 windows center the enclosure. The native simulator window resizes with
 aspect-preserving scaling.
@@ -54,7 +55,7 @@ this work does not claim to configure an RGB888 MCU framebuffer.
 `cargo run --example slint_home_live -- --render-display OUTPUT_DIRECTORY`
 
 The display renderer enumerates all 116 installed manifests and captures actual app
-play/menu states at 800×480, 1000×600, 1460×656 and 1600×900. It also captures
+play/menu states at 800×480, 1000×600, 1530×664 and 1600×900. It also captures
 the launcher and startup logos and writes coverage.csv. Use
 `PORTAMAX_RENDER_APP` with comma-separated app names/IDs for a smaller run.
 Rendering does not prove every state fits; inspect captures, particularly
@@ -69,9 +70,7 @@ The images are decoded when an app is first highlighted and cached (`launcher_pr
 scrolling swaps cached images. `manifest::tests::every_app_has_a_tracked_launcher_preview` requires a 400x240 file per
 app id (or an entry in its ALLOWED_MISSING list) that git tracks, and no file for an app that is gone.
 
-Console refinement: enclosure 1420×560 (60 wider, 40 shorter), with 87px pads
-(previously 78px), a centered pad deck, and recessed SZYK speaker perforations.
-The display remains 800×480; these are preview coordinates, not enclosure millimetres.
+Console refinement (superseded by the scale drawing above): the older 1420×560 enclosure had 87px pads and a camera lens. The display remains 800×480; the enclosure view is now drawn in millimetres (`src/rove_body.rs`).
 
 Touchscreen gestures: tap an app to open it; drag the app rows vertically to
 browse without launching. The launcher scrollbar also supports click/drag

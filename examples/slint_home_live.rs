@@ -1137,6 +1137,7 @@ fn main() {
     let show_cpu_for_timer = Arc::clone(&show_cpu);
     let accent_for_timer = Arc::clone(&accent);
     let background_for_timer = Arc::clone(&background);
+    let master_volume_for_timer = Arc::clone(&master_volume);
     let timer = slint::Timer::default();
     let stick_repeat = std::time::Duration::from_millis(120);
     let mut last_stick_step = std::time::Instant::now() - stick_repeat;
@@ -1209,6 +1210,12 @@ fn main() {
         ui.set_theme_accent_swatch(slint::Color::from_rgb_u8(ar, ag, ab));
         ui.set_theme_bg_swatch(slint::Color::from_rgb_u8(br, bg, bb));
 
+        // Vol+ / Vol- on the Rove's right edge (the drawn body, docs/ROVE_BODY.md): the same master volume the audio engine and Push 2 use.
+        let vol_steps = ui.get_volume_delta();
+        if vol_steps != 0 {
+            ui.set_volume_delta(0);
+            master_volume_for_timer.set(portamax_sim::rove_body::volume_after(master_volume_for_timer.get(), vol_steps));
+        }
         let midi_k1 = controller.take_knob1_delta();
         let midi_k2 = controller.take_knob2_delta();
         // A play-surface app on screen takes the stick, shoulders, depth

@@ -1,0 +1,56 @@
+# The Rove body in the simulator
+
+The enclosure view of the simulator (a window of 1530 x 664 px or more; smaller windows show only the 800 x 480 screen) draws
+the Rove's front, rim keys and depth sensors from the mechanical master, not from a sketch.
+
+**Source of truth:** `ROVE KICAD/Rove_Mainboard/case/v15b/scripts/rove_mech.py`, mech **v15o** (file dated 17 Nov 2026,
+22:01) for main board **rev B**. Its port insert files (`laser/v15n/ROVE_v15o_PORT_INSERT_x3.*`) and `print/v15n/` are the
+newest in the folder. Where the master and older notes disagree the master wins:
+
+| Older note (v15k, 2 Nov) | Master now (rev B, v15o) | Drawn |
+|---|---|---|
+| HDMI on the top wall at x 150 | no HDMI; **power key** on the top wall at x 150 | power cap at x 150 |
+| right-edge keys Power / Fn / Vol+ / Vol- | right-edge keys **Vol+ / Vol- / Prog 1 / Prog 2** at y 20 / 26 / 32 / 38 | those four |
+| camera in the plate | camera, module and flex removed | no camera |
+| 6 LEDs beside the sensors | 2 hand LEDs (WS2812B-2020), one beside each sensor, plus 2 status LEDs | those four LEDs |
+| stick opening 18.3 mm | 16.9 mm (travel 1.0, clearance 0.2; the script's comment is stale) | 16.9 mm |
+| jack bezel strips | full-height port insert per card (tongue and groove) | marks on the rim |
+
+Same as v15k except the stick opening: body 199.7 x 84.0 mm, corner radius 5 mm; 16 pads 11.7 mm at 12.4 mm pitch (grid x 147.53 to 196.43,
+y 17.55 to 66.45); D-pad of four 5.4 mm square keys 6 mm from a 4.8 mm round centre key (centre x 15.07, y 33.08); stick cap
+14.5 mm in a 16.9 mm opening (cap + 2 x (1.0 travel + 0.2 clearance); rev B cut the travel from 1.6 and the clearance from 0.3, so
+the 18.3 mm of v15k, which the script's own comment still quotes, is out of date) at (15.07, 59.0); L1 at x 5.3 to 34.35 and R1 at x 164.0 to 194.7 on the top wall; display
+and window moved 1.0 mm left, window 108.2 x 65.0 mm at x 32.28, y 10.04; speaker 30 x 10 mm at (171.35, 73.12) with the
+SZYK slot pattern kept (the master's `GRILLE` switch also has plain slots; the laser file keeps SZYK).
+
+Scale: 7.4 px per mm, so the window is 800 x 480 px and the body 1478 x 622 px. The numbers live in `src/rove_body.rs`; its
+tests read `examples/slint_common/device_frame.slint` and fail if the drawing drifts from them.
+
+## What does what
+
+| Part | In the simulator |
+|---|---|
+| 16 pads | press and release, row-major IDs, light with the app's pad colours |
+| D-pad (4 square keys, round centre) | up / right / down / left with hold-to-repeat (250 ms, then 100 ms, speeding up); centre is SELECT, held 0.5 s resets |
+| Stick | drag inside the opening (26 px = full deflection), springs back; a click without a drag is a stick click |
+| L1 / R1 | caps on the top wall; L1 latches on and off, R1 is momentary |
+| Depth sensors | press a sensor window and drag up (closer) or down (away); letting go removes the hand. The LED beside each lights with the hand, and a reading sits under it |
+| **Vol+ / Vol-** | move the master volume 2 % a step, repeating while held (the same master volume the audio engine and Push 2 use) |
+| Power, Prog 1, Prog 2 | **drawn, not clickable.** The simulator has no power state to switch, and nothing in the repository says what the two programmable keys do |
+| Status LEDs | drawn dark; nothing in the simulator drives them |
+| Port inserts (3 cards x 2 jacks), microSD, phones, mic, USB-C | the three top-wall card inserts are marked on the rim; the bottom-wall parts cannot be seen from the front and are not drawn |
+
+There is no computer-keyboard mapping on the Rove shell: the pads, D-pad, stick and keys are the on-screen body (mouse or
+touch), a MIDI controller, or a game controller (`docs/USER_MANUAL.md` section 9).
+
+## Touch boxes
+
+Every clickable part is at least 48 px in both directions. The D-pad's arm boxes are pushed outward so they do not overlap the
+centre box; the Vol+ and Vol- boxes (6 mm apart, 44 px) meet on the line midway between them. The L1 / R1 and sensor boxes
+reach 12 px above the rim or 24 px either side of the sensor and clear each other by 2 px. These are the only places the
+8 px gap rule of `docs/LAYOUT_STABILITY.md` is not kept; a picture of hardware cannot be spaced further than the hardware is.
+
+## Not verified
+
+Nothing here has been checked against a physical unit or the real CAD render; proportions come from the script's numbers. The
+Prog keys' function and the power key's behaviour need a decision from the owner.

@@ -358,6 +358,9 @@ slint::slint! {
         in-out property <bool> live-l1-held <=> self.l1-held;
         in-out property <bool> live-r1-held <=> self.r1-held;
         in-out property <float> knob1-delta: 0;
+        // Vol+ / Vol- on the Rove's right edge: steps since the host last read them (the host moves the master volume).
+        in-out property <int> volume-delta: 0;
+        volume-step(n) => { root.volume-delta += n; }
         in-out property <float> knob2-delta: 0;
         // D-pad left/right, also counted into knob2-delta (see Input::nav_x)
         in-out property <int> nav-x-delta: 0;
