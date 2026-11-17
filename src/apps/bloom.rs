@@ -56,6 +56,27 @@ use crate::note_bus::{NoteBus, NoteOut, NoteRoute};
 use crate::paramlist::ParamList;
 use crate::plaits_ffi::{PlaitsParams, PlaitsVoice};
 use crate::util::{accelerate, AtomicF32};
+
+#[path = "bloom/bell.rs"]
+pub mod bell;
+#[path = "bloom/face.rs"]
+pub mod face;
+#[path = "bloom/snap.rs"]
+pub mod snap; // snap
+#[path = "bloom/ui.rs"]
+pub mod ui;
+
+#[cfg(test)]
+#[path = "bloom/bell_tests.rs"]
+mod bell_tests;
+#[cfg(test)]
+#[path = "bloom/face_tests.rs"]
+mod face_tests;
+#[cfg(test)]
+#[path = "bloom/snap_tests.rs"]
+mod snap_tests; // snap
+
+use face::{FaceRow, FaceState};
 use crate::spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12};
 use embedded_graphics::mono_font::MonoTextStyle;
 use embedded_graphics::pixelcolor::Rgb565;
@@ -1069,6 +1090,9 @@ struct ShapeParams {
     ext_outer_angle_offset: Arc<AtomicF32>,
     ext_dot_angle_offset: Arc<AtomicF32>,
     ext_ring_rotation_offset: Arc<AtomicF32>,
+    /// Counts every note this shape fires (the audio thread adds one per trigger); the screen compares it with
+    /// what it last saw to flare the dot that fired.
+    fires: AtomicU32,
 }
 
 impl ShapeParams {
@@ -1117,6 +1141,7 @@ impl ShapeParams {
             ext_outer_angle_offset: modbus.register(format!("Anemone {shape_num}: Outer Angle")),
             ext_dot_angle_offset: modbus.register(format!("Anemone {shape_num}: Dot Angle")),
             ext_ring_rotation_offset: modbus.register(format!("Anemone {shape_num}: Ring Rotation")),
+            fires: AtomicU32::new(0),
         }
     }
 }
@@ -1127,6 +1152,11 @@ struct Params {
     gate_cv: AtomicUsize,
     pitch_cv: AtomicUsize,
     shapes: [ShapeParams; NUM_SHAPES],
+    /// The temple bell (`bell.rs`): the screen counts rings and says which note (MIDI) the prime is; the audio thread
+    /// strikes once per count it has not seen. `bell_kill` counts the stops (STOP ALL, STOP SOUND).
+    bell_ring: AtomicU32,
+    bell_note: AtomicU32,
+    bell_kill: AtomicU32,
     /// This app's rendered mono output, republished every block for
     /// another app (Clouds) to tap -- see audio_bus.rs.
     bus_out: Arc<Mutex<Vec<f32>>>,
@@ -1144,6 +1174,9 @@ impl Params {
             gate_cv: AtomicUsize::new(0),
             pitch_cv: AtomicUsize::new(0),
             shapes: std::array::from_fn(|i| ShapeParams::new(i + 1, modbus)),
+            bell_ring: AtomicU32::new(0),
+            bell_note: AtomicU32::new(60),
+            bell_kill: AtomicU32::new(0),
             bus_out: audio_bus.register("Anemone"),
             mix_level,
             ext_mix_level,
@@ -1176,6 +1209,11 @@ pub struct BloomApp {
     cv_plan: Option<crate::note_bus::NoteCvPlan>,
     /// For the names of the audio sources a shape can gate.
     audio_bus: Arc<AudioBus>,
+    /// The paged rows, the picture's flares and the greeting bell (face.rs).
+    pub face: FaceState,
+    /// ROVE (touch) or SNAP (keys only); the simulator and the tests set it.
+    pub layout: crate::snap_input::Layout, // snap
+    pub snap: snap::SnapState, // snap
 }
 
 /// One note route per shape: shape 1's is "Anemone Shape 1" on the note bus.
@@ -1263,6 +1301,9 @@ impl BloomApp {
             note_outs: Some(note_outs),
             cv_plan: None,
             audio_bus: Arc::clone(&audio_bus),
+            face: FaceState::new(),
+            layout: snap::ROVE, // snap
+            snap: snap::SnapState::default(), // snap
         }
     }
 
@@ -2323,35 +2364,31 @@ impl App for BloomApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        if self.kit.menu {
+        // The full menu (R1) is the list; the play view is the face: the orbit, the shapes and the paged rows (face.rs).
+        if self.kit.menu && !self.layout.is_snap() {
             return crate::app::SlintExtra::None;
         }
-        // The Rove screen: the shape's orbits as they are, outer trigger
-        // dots on the ring, inner note dots at their radius, the ones that
-        // just fired in the accent.
-        let v = self.bloom_visual();
-        let col = self.kit.column(self);
-        let mut grains: Vec<[f32; 4]> = v.outer.iter().map(|(x, y, active, lit)| [*x, *y, if *active { 1.0 } else { 0.5 }, if *lit { 1.0 } else { 0.0 }]).collect();
-        grains.extend(v.inner.iter().map(|(x, y, lit, frac)| [*x, *y, -(*frac).max(0.05), if *lit { 1.0 } else { 0.0 }]));
-        crate::app::SlintExtra::Rove(crate::app::RoveExtra {
-            graph: 38,
-            grains,
-            kicker: "ORBITAL SEQUENCER".into(),
-            title: format!("Shape {} \u{B7} {}", v.shape_index + 1, v.pattern_name),
-            layer: col.layer,
-            tag_left: if v.running { "RUNNING".into() } else { "STOPPED".into() },
-            tag_right: format!("{} TRIGGERS \u{B7} {} NOTES", v.outer.len(), v.inner.len()),
-            dials: col.dials,
-            footer: self.kit_line(),
-            level: 0.0,
-            level_text: String::new(),
-            picture_height: 300,
-            picture_width: 520,
-            split: true,
-            tall: true,
-            action: format!("SHAPE {} \u{25B8}", v.shape_index + 1),
-            ..Default::default()
-        })
+        let px = self.paint();
+        let (w, h) = if self.layout.is_snap() { (ui::SNAP_W, ui::SNAP_H) } else { (ui::W, ui::H) };
+        crate::app::SlintExtra::Screen(crate::app::ScreenExtra { frame_rgba: px, width: w as u32, height: h as u32 })
+    }
+
+    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
+        self.face_pointer(x, y);
+    }
+
+    fn on_enter(&mut self) {
+        // the bell rings once more on the first thing done after each opening
+        self.face.greeted = false;
+    }
+
+    fn on_exit(&mut self) {
+        self.snap.map.reset(); // snap
+    }
+
+    /// STOP SOUND: the bell ends with everything else (the shapes' transport is stopped by the runtime wrapper).
+    fn silence(&mut self) {
+        self.params.bell_kill.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Reflects/controls whichever shape is currently focused (the
@@ -2386,6 +2423,15 @@ impl App for BloomApp {
     }
 
     fn tick(&mut self, input: &Input) {
+        self.face_advance();
+        if self.layout.is_snap() {
+            // snap: the SNAP has its own keys (snap.rs)
+            crate::snap_input::SnapApp::snap_tick(self, &crate::snap_input::Keys::from_input(input)); // snap
+            return; // snap
+        } // snap
+        if face::is_action(input) {
+            self.greet();
+        }
         // Custom Scale Edit mode needs the pads, which only a native layer
         // passes through -- so entering it from the menu (or any other
         // way) puts the pads on the SCALE layer.
@@ -2453,6 +2499,9 @@ impl App for BloomApp {
             gate_mix: Vec::new(),
             gate_scratch: Vec::new(),
             cables: Default::default(),
+            bell: bell::Bell::new(48_000.0),
+            bell_seen: self.params.bell_ring.load(Ordering::Relaxed),
+            kill_seen: self.params.bell_kill.load(Ordering::Relaxed),
         }))
     }
 
@@ -2693,6 +2742,10 @@ struct BloomProcessor {
     gate_scratch: Vec<f32>,
     /// The Gate and Pitch CV outputs, each a cable on the dial it is patched to (adds, never overwrites).
     cables: [crate::modbus::CableOut; 2],
+    /// The temple bell and the counts of rings and stops it has answered.
+    bell: bell::Bell,
+    bell_seen: u32,
+    kill_seen: u32,
 }
 
 impl AudioProcessor for BloomProcessor {
@@ -2703,6 +2756,18 @@ impl AudioProcessor for BloomProcessor {
         self.gate_mix.clear();
         self.gate_mix.resize(frames, 0.0);
         let dt = frames as f32 / sample_rate;
+        // The temple bell: a stop first, then a ring (both are counts the screen raised; nothing allocates here).
+        self.bell.set_rate(sample_rate);
+        let kills = self.params.bell_kill.load(Ordering::Relaxed);
+        if kills != self.kill_seen {
+            self.kill_seen = kills;
+            self.bell.kill();
+        }
+        let rings = self.params.bell_ring.load(Ordering::Relaxed);
+        if rings != self.bell_seen {
+            self.bell_seen = rings;
+            self.bell.strike(bell::midi_to_hz(self.params.bell_note.load(Ordering::Relaxed)), bell::GREETING_VELOCITY);
+        }
         let master_bpm = self.params.master_bpm.get().max(1.0);
 
         // Counts how many voices actually contributed audible signal
@@ -2822,6 +2887,7 @@ impl AudioProcessor for BloomProcessor {
                             self.pitch = (note / 127.0).clamp(0.0, 1.0);
                             sp.last_fired_dot.store(d, Ordering::Relaxed);
                             sp.last_fired_outer.store(o, Ordering::Relaxed);
+                            sp.fires.fetch_add(1, Ordering::Relaxed);
                         }
                     }
                 }
@@ -2897,6 +2963,8 @@ impl AudioProcessor for BloomProcessor {
         for (m, g) in self.mono_buf.iter_mut().zip(self.gate_mix.iter()) {
             *m = *m / headroom + *g;
         }
+        // the bell sits on top of the shapes, not divided by how many voices are sounding
+        self.bell.render_add(&mut self.mono_buf);
 
         // Notes sent elsewhere end on time; the CVs follow the last note.
         for n in self.notes.iter_mut() {
@@ -2947,7 +3015,7 @@ mod tests {
         params.shapes[0].running.store(true, Ordering::Relaxed);
         params.shapes[0].speed_hz.set(2.0); // fast, so the test doesn't need many blocks
 
-        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default() };
+        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default(), bell: bell::Bell::new(48_000.0), bell_seen: 0, kill_seen: 0 };
 
         let dot0_start = params.shapes[0].dot_phases[0].get();
         let gen_start = proc.shapes[0].voice_gen;
@@ -3050,7 +3118,7 @@ mod tests {
             params.shapes[s].vel_max.set(1.0);
         }
 
-        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default() };
+        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default(), bell: bell::Bell::new(48_000.0), bell_seen: 0, kill_seen: 0 };
 
         for s in 0..NUM_SHAPES {
             for _ in 0..NUM_VOICES {
@@ -3152,17 +3220,15 @@ mod tests {
         assert!(app.play_column().is_none(), "R1 opens the full menu");
     }
 
-    /// The SHAPE button on the Rove screen steps through all eight shapes and wraps.
+    /// The SHAPE action (`rove_action`) steps through all eight shapes and wraps; the picture's tile follows.
     #[test]
     fn the_shape_button_steps_through_the_eight_shapes() {
         let mut app = new_app();
-        let label = |app: &mut BloomApp| match app.slint_extra() { crate::app::SlintExtra::Rove(r) => r.action, _ => String::new() };
         let first = app.focus_shape();
-        assert_eq!(label(&mut app), format!("SHAPE {} \u{25B8}", first + 1));
         for step in 1..=NUM_SHAPES {
             app.rove_action();
             assert_eq!(app.focus_shape(), (first + step) % NUM_SHAPES, "step {step}");
-            assert_eq!(label(&mut app), format!("SHAPE {} \u{25B8}", app.focus_shape() + 1), "the button names the shape it is on");
+            assert_eq!(app.bloom_visual().shape_index, app.focus_shape(), "the picture shows the shape it is on");
         }
         assert_eq!(app.focus_shape(), first, "eight presses come back round");
     }
@@ -3212,7 +3278,7 @@ mod tests {
             params.shapes[0].running.store(true, Ordering::Relaxed);
             params.shapes[0].speed_hz.set(4.0);
             params.shapes[0].octave_transpose.store(octave_transpose_index, Ordering::Relaxed);
-            let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default() };
+            let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default(), bell: bell::Bell::new(48_000.0), bell_seen: 0, kill_seen: 0 };
             let mut buffer = vec![0.0f32; 512 * 2];
             for _ in 0..400 {
                 proc.process(&mut buffer, 2, 48000.0);
@@ -3248,7 +3314,7 @@ mod tests {
         params.shapes[0].octave_range.store(MAX_OCTAVE_RANGE, Ordering::Relaxed); // wide native range
         params.shapes[0].min_note.store(60, Ordering::Relaxed);
         params.shapes[0].max_note.store(61, Ordering::Relaxed); // deliberately narrow
-        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default() };
+        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default(), bell: bell::Bell::new(48_000.0), bell_seen: 0, kill_seen: 0 };
 
         let mut buffer = vec![0.0f32; 512 * 2];
         let mut saw_a_trigger = false;
@@ -3285,7 +3351,7 @@ mod tests {
         params.shapes[0].outer.store(2, Ordering::Relaxed);
         params.shapes[0].outer_octave[0].store(0, Ordering::Relaxed);
         params.shapes[0].outer_octave[1].store(2, Ordering::Relaxed); // +2 octaves = +24 semitones
-        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default() };
+        let mut proc = BloomProcessor { params: Arc::clone(&params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default(), bell: bell::Bell::new(48_000.0), bell_seen: 0, kill_seen: 0 };
 
         let mut notes_by_outer: [Vec<f32>; 2] = [Vec::new(), Vec::new()];
         let mut buffer = vec![0.0f32; 512 * 2];
@@ -3486,7 +3552,7 @@ mod tests {
     #[test]
     fn every_pattern_applies_and_runs_without_panicking() {
         let mut app = new_app();
-        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default() };
+        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: None, gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default(), bell: bell::Bell::new(48_000.0), bell_seen: 0, kill_seen: 0 };
         let mut buffer = vec![0.0f32; 128 * 2];
         for idx in 0..PATTERN_PRESETS.len() {
             app.apply_pattern(0, idx);
@@ -3638,7 +3704,7 @@ mod tests {
         let mut app = BloomApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), Arc::new(ModBus::new()), Arc::clone(&audio), Arc::new(MixerBus::new()));
         app.edit(Selection::GateSource(0), 1);
         app.params.shapes[0].decay.set(0.0);
-        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: Some(Arc::clone(&audio)), gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default() };
+        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: Some(Arc::clone(&audio)), gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default(), bell: bell::Bell::new(48_000.0), bell_seen: 0, kill_seen: 0 };
         let mut buf = vec![0.0f32; 1024];
         let mut block = |proc: &mut BloomProcessor| {
             *source.lock().unwrap() = vec![0.5; 512];
@@ -3671,7 +3737,7 @@ mod tests {
         let audio = Arc::new(AudioBus::new());
         let app = BloomApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), Arc::new(ModBus::new()), Arc::clone(&audio), Arc::new(MixerBus::new()));
         app.params.shapes[0].gate_src.store(9, Ordering::Relaxed); // no such source
-        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: Some(Arc::clone(&audio)), gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default() };
+        let mut proc = BloomProcessor { params: Arc::clone(&app.params), shapes: std::array::from_fn(|i| ShapeRuntime::new(i as u32)), mono_buf: Vec::new(), notes: std::array::from_fn(|_| NoteOut::detached()), cv: None, modbus: Arc::new(ModBus::new()), gate_left: 0.0, pitch: 0.0, audio: Some(Arc::clone(&audio)), gate_mix: Vec::new(), gate_scratch: Vec::new(), cables: Default::default(), bell: bell::Bell::new(48_000.0), bell_seen: 0, kill_seen: 0 };
         proc.shapes[0].gate_hold = 1.0;
         let mut buf = vec![0.0f32; 1024];
         proc.process(&mut buf, 2, 48_000.0);

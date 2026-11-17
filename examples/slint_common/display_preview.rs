@@ -86,7 +86,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "patchhome" => verify_patchhome(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -258,6 +258,7 @@ pub fn render(directory: &str) {
     verify_runnel(&ui, &window, directory);
     verify_weave(&ui, &window, directory);
     verify_tidepool(&ui, &window, directory);
+    verify_anemone(&ui, &window, directory);
     verify_orrery(&ui, &window, directory);
     verify_dexed(&ui, &window, directory);
     verify_loom(&ui, &window, directory);
@@ -4423,6 +4424,140 @@ fn verify_tidepool(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     refresh(ui, &app);
     shot("snap-shift");
     println!("Tidepool: pictures written to {directory}");
+}
+
+/// `PORTAMAX_VERIFY=anemone`: Anemone's new face through the real Slint window and the real audio processor: silent when it
+/// opens, the first touch rings the temple bell (and only the first), the orbit runs, the four pages of rows, a flare when a
+/// note fires, STOP ALL, then the SNAP layout (keys only). Pictures are `anemone1-<name>.png`. Nothing here is the device
+/// and nothing was heard: the asserts are on the samples.
+fn verify_anemone(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::bloom::{face::FaceRow, snap, ui as bui, BloomApp};
+    use snap_input::{Key, Keys, SnapApp};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Anemone".into());
+    let shot = |name: &str| save(window, directory, &format!("anemone1-{name}"), 800, 480);
+    let make = || {
+        let mut a = BloomApp::new(Arc::new(util::AtomicF32::new(0.1)), Arc::new(util::AtomicF32::new(1.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+        let proc = a.audio_processor().unwrap();
+        a.on_enter();
+        (Rc::new(RefCell::new(a)), proc)
+    };
+    // One screen frame (60 a second) and the 800 samples that go with it; the loudest sample is returned.
+    let run = |app: &Rc<RefCell<BloomApp>>, proc: &mut Box<dyn audio::AudioProcessor>, frames: usize, input: &Input| -> f32 {
+        let mut peak = 0.0f32;
+        for _ in 0..frames {
+            let mut buf = vec![0.0f32; 800 * 2];
+            proc.process(&mut buf, 2, 48_000.);
+            peak = buf.iter().fold(peak, |m, x| m.max(x.abs()));
+            app.borrow_mut().tick(input);
+        }
+        peak
+    };
+    let refresh = |ui: &LiveHomeScreen, app: &Rc<RefCell<BloomApp>>| {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(a.hint().into());
+        let extra = a.slint_extra();
+        drop(a);
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let idle = Input::default();
+    let tap = |app: &Rc<RefCell<BloomApp>>, id: bui::HitId| {
+        let h = bui::hits().into_iter().find(|h| h.id == id).unwrap();
+        app.borrow_mut().slint_pointer_pick(h.x + h.w / 2.0, h.y + h.h / 2.0);
+    };
+    let tap_row = |app: &Rc<RefCell<BloomApp>>, i: usize, right: bool| {
+        let x = bui::ROW_X as f32 + if right { bui::ROW_W as f32 - 12.0 } else { 12.0 };
+        app.borrow_mut().slint_pointer_pick(x, (bui::ROW_Y + i as i32 * bui::ROW_H) as f32 + 20.0);
+    };
+
+    // 1. a fresh Anemone: silent, every shape stopped
+    let (app, mut proc) = make();
+    let quiet = run(&app, &mut proc, 120, &idle);
+    assert!(quiet < 0.01, "Anemone is silent when it opens ({quiet})");
+    refresh(ui, &app);
+    shot("fresh-orbit");
+
+    // 2. the first touch rings the temple bell, once
+    tap(&app, bui::HitId::Tile(0));
+    let bell = run(&app, &mut proc, 60, &idle);
+    assert!(bell > 0.1 && bell < 0.5, "the first touch rings the bell ({bell})");
+    let rings = app.borrow().bell_rings();
+    tap(&app, bui::HitId::Tile(2));
+    tap(&app, bui::HitId::Tile(0));
+    assert_eq!(app.borrow().bell_rings(), rings, "and only the first touch does");
+    run(&app, &mut proc, 90, &idle);
+    refresh(ui, &app);
+    shot("bell-ring");
+
+    // 3. the orbit runs: tap it; wait for a note and a flare
+    tap(&app, bui::HitId::Orbit);
+    let mut flared = false;
+    for _ in 0..3000 {
+        run(&app, &mut proc, 1, &idle);
+        if app.borrow().face.flash_outer.iter().any(|f| *f > 0.8) { flared = true; break; }
+    }
+    assert!(flared, "a running orbit fires a note and flares");
+    refresh(ui, &app);
+    shot("running-flare");
+
+    // 4. the pages: RHYTHM (with a row picked), NOTES, VOICE, SHAPE
+    tap_row(&app, 1, true);
+    run(&app, &mut proc, 4, &idle);
+    refresh(ui, &app);
+    shot("page-rhythm");
+    for (name, page) in [("page-notes", 1usize), ("page-voice", 2), ("page-shape", 3)] {
+        let last = app.borrow().face_rows().len() - 1;
+        tap_row(&app, last, true);
+        assert_eq!(app.borrow().face.page, page);
+        tap_row(&app, 1, true);
+        run(&app, &mut proc, 30, &idle);
+        refresh(ui, &app);
+        shot(name);
+    }
+    // the bell row rings it again (VOICE page)
+    for _ in 0..3 { let last = app.borrow().face_rows().len() - 1; tap_row(&app, last, true); if app.borrow().face.page == 2 { break; } }
+    let at = app.borrow().face_rows().iter().position(|r| *r == FaceRow::Bell).unwrap();
+    tap_row(&app, at, true);
+    let again = run(&app, &mut proc, 40, &idle);
+    assert!(again > 0.1, "the TEMPLE BELL row rings it again ({again})");
+
+    // 5. other shapes running, then STOP ALL
+    for s in [1usize, 4, 6] { tap(&app, bui::HitId::Tile(s)); tap(&app, bui::HitId::Run); }
+    run(&app, &mut proc, 600, &idle);
+    refresh(ui, &app);
+    shot("three-shapes");
+    tap(&app, bui::HitId::StopAll);
+    run(&app, &mut proc, 300, &idle);
+    let after = run(&app, &mut proc, 60, &idle);
+    assert!(after < 0.02, "STOP ALL ends the shapes and the bell once the last notes have faded ({after})");
+    refresh(ui, &app);
+    shot("stopped");
+
+    // 6. the SNAP layout, keys only (a picture from the simulator, never the device)
+    let (app, mut proc) = make();
+    app.borrow_mut().layout = snap::SNAP;
+    let key = |app: &Rc<RefCell<BloomApp>>, proc: &mut Box<dyn audio::AudioProcessor>, k: Key| {
+        app.borrow_mut().snap_tick(&Keys::default().with(k));
+        run(app, proc, 3, &Input::default());
+    };
+    key(&app, &mut proc, Key::Pad(0));
+    key(&app, &mut proc, Key::Pad(9));
+    key(&app, &mut proc, Key::Pad(11));
+    run(&app, &mut proc, 420, &idle);
+    refresh(ui, &app);
+    shot("snap-orbit");
+    key(&app, &mut proc, Key::F(1));
+    key(&app, &mut proc, Key::F(0));
+    refresh(ui, &app);
+    shot("snap-notes");
+    app.borrow_mut().snap_tick(&Keys::default().with(Key::Shift));
+    refresh(ui, &app);
+    shot("snap-shift");
+    println!("Anemone: pictures written to {directory}");
 }
 
 /// `PORTAMAX_VERIFY=orrery`: Orrery through the real Slint window and the real audio processor: silent when it opens, a pad
