@@ -1081,8 +1081,15 @@ left and right depth sensors; EXP 1-4 are also mod inputs ("Pedalboard: Exp 1" .
 steps) switches scenes. MIDI program change does not reach apps in this build.
 **Tuner and tap.** The tuner reads the board input before any pedal. TAP sets the tempo that synced delays, tremolos and
 RAMP follow. **Hardware:** the D-pad, SELECT and L1 do everything (Board: D-pad cursor, SELECT opens the pedal; Pedal:
-D-pad up / down picks a control, D-pad left / right fine, L1 + D-pad left / right coarse, L1 + SELECT bypasses; R1 is Edit / next view). Pads 1-10 are the ten
+D-pad up / down picks a control, D-pad left / right changes the value, L1 + SELECT bypasses; R1 is Edit / next view). Pads 1-10 are the ten
 footswitches, 11 tap, 12 tuner, 13 and 14 scene down / up, 15 mute, 16 series / parallel.
+**Boards.** BOARDS (or a tap on the board name) opens the preset sheet: 200 factory boards by category, and yours.
+**MINE** is always on screen and lists only the boards you saved, newest first, with a count ("3 boards"); the sheet
+opens on it when you have boards and the current one is yours. SAVE stores the chain on the panel as a new board
+(the same name in the same category replaces it). RENAME and DELETE appear when one of your boards is highlighted, and
+DELETE asks twice. A board this build cannot read stays in the list, greyed, with the reason, and is never dropped.
+On the hardware: D-pad up / down a row, left / right a page, L1 + left / right the chip, SELECT loads, L1 + SELECT or R1
+closes; pads 1-4 are ALL, MINE, FAV, RECENT.
 
 **Stereo (Setup).** OUTPUT picks MONO (one channel, the old behaviour), STEREO, or PING/SPREAD (every delay ping-pongs and a
 decorrelator widens whatever is still mono). WIDTH goes from mono (0) through as played (100%) to double side (200%); BALANCE

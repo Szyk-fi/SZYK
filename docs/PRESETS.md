@@ -6,17 +6,32 @@ every app and needs no panel of its own.
 
 ## Keys and touch
 
-| Input | While the sheet is open |
-|---|---|
-| D-pad up / down | Move the selection (it loads when you press knob 2, or tap the row) |
-| D-pad left / right | Previous / next page (7 rows a page) |
-| Knob 1 turn | Previous / next category (ALL, FAV, RECENT, then the app's categories) |
-| Knob 2 turn | Letter filter (ANY, A..Z) |
-| Knob 2 press | Load the selected preset |
-| Knob 1 press, R1, CLOSE | Close |
-| Tap a row | Select and load it; tap the `+` / star to favourite |
+The Rove's own controls (code: `src/presets/keys.rs`, pure and tested; the shell only turns a command into a sheet event):
 
-Every target is at least 36 px high. The sheet takes the keys while open: nothing reaches the app behind it.
+| Control | While the sheet is open |
+|---|---|
+| D-pad up / down | One row (hold: faster) |
+| D-pad left / right | Previous / next page (5 rows a page) |
+| L1 + D-pad left / right | Previous / next chip: ALL, MINE, FAV, RECENT one by one, then the categories |
+| SELECT | Load the highlighted entry; the sheet stays open so another can be tried |
+| L1 + SELECT, R1 | Close |
+| Pads 1 to 4 | ALL, MINE, FAV, RECENT |
+| Pads 5 to 8 | The four category chips on screen |
+| Pads 9 to 13 | The five rows of the page: highlight and load |
+| Pads 14 / 15, pad 16 | Previous / next page, SAVE |
+| Encoder 1 / 2 (if fitted) | Category arrows / letter filter, as before |
+| Tap a row | Select and load it; tap the star to favourite |
+
+**MINE** is always on screen, second after ALL. It lists only the player's own saved entries, newest first (apps whose
+store keeps no time list them in reverse save order). The sheet opens on MINE when the player has entries and the
+current one is theirs. The title carries a count ("3 boards" in Pedalboard, "3 presets" elsewhere); an empty MINE says
+"Nothing saved yet. Press SAVE". The category chips are a window of four that the arrows slide, so a category the
+player invented is never unreachable. An entry that does not read back stays in the list greyed with the reason, and
+the file it came from is written back as it was (an older or newer build's boards survive a SAVE). RENAME and DELETE
+show when one of the player's own entries is highlighted; DELETE asks twice. SAVE of the same name in the same category
+replaces it. Rows are 48 px high, chips and buttons at least 48 px, text at least 14 px (the USER tag too).
+The sheet takes the keys while open: nothing reaches the app behind it. A play-surface app's L1 is blanked by the shell
+except where the app answers `owns_shoulders()`; the sheet's L1 is read raw.
 
 ## Where things live (code)
 
