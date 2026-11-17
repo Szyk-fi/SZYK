@@ -108,6 +108,39 @@ impl Generic {
         self.current = Some(idx);
         Ok(idx)
     }
+    /// Deletes the player's own preset `idx` (an index into `entries`; the bank's own presets cannot go).
+    pub fn delete_user(&mut self, store: &Store, idx: usize) -> Result<(), String> {
+        let n = self.bank.presets.len();
+        let i = idx.checked_sub(n).filter(|i| *i < self.user.len()).ok_or("Only your own presets can be deleted")?;
+        store.delete_user(&self.user[i]).map_err(|e| format!("Could not delete: {e}"))?;
+        self.user.remove(i);
+        self.current = match self.current {
+            Some(c) if c == idx => None,
+            Some(c) if c > idx => Some(c - 1),
+            c => c,
+        };
+        Ok(())
+    }
+    /// Renames the player's own preset `idx`; the saved file moves with it. Returns the new index.
+    pub fn rename_user(&mut self, store: &Store, idx: usize, name: &str) -> Result<usize, String> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > super::bank::MAX_NAME {
+            return Err("name must be 1..24 characters".into());
+        }
+        let n = self.bank.presets.len();
+        let i = idx.checked_sub(n).filter(|i| *i < self.user.len()).ok_or("Only your own presets can be renamed")?;
+        if self.user.iter().enumerate().any(|(k, u)| k != i && u.name == name && u.category == self.user[i].category) {
+            return Err(format!("A preset called {name} is already there"));
+        }
+        let mut p = self.user[i].clone();
+        p.name = name.into();
+        store.save_user(&p).map_err(|e| format!("Could not rename: {e}"))?;
+        if super::slug(&self.user[i].name) != super::slug(name) {
+            store.delete_user(&self.user[i]).map_err(|e| format!("Could not rename: {e}"))?;
+        }
+        self.user[i] = p;
+        Ok(idx)
+    }
     pub fn randomize(&mut self, app: &mut dyn App, seed: u64) {
         let mut r = Rng(seed ^ 0x9e37_79b9_7f4a_7c15);
         let out: Vec<Param> = app

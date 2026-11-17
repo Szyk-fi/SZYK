@@ -1199,6 +1199,9 @@ slint::slint! {
         in-out property <[bool]> preset-current: [];
         in-out property <[bool]> preset-fav: [];
         in-out property <[bool]> preset-user: [];
+        in-out property <[bool]> preset-broken: [];
+        in-out property <bool> preset-can-manage: false;
+        in-out property <bool> preset-confirm: false;
         in-out property <int> preset-selected: -1;
         in-out property <string> preset-letter: "ANY";
         in-out property <string> preset-page: "";
@@ -4250,6 +4253,18 @@ slint::slint! {
             }
         }
         // The on-screen keyboard covers the screen while a text field is being edited.
+        // The preset sheet over everything but the bars (the name keyboard of RENAME is drawn above it).
+        if root.preset-open && !root.splash-active : PresetSheet {
+            y: -4px; width: root.display-width; height: root.display-height - 40px - 48px;
+            ink: root.screen-ink; paper: root.screen-bg; accent: root.accent;
+            title: root.preset-title; chips: root.preset-chips; chip-sel: root.preset-chip-sel;
+            names: root.preset-names; cats: root.preset-cats; current: root.preset-current; fav: root.preset-fav; user: root.preset-user; broken: root.preset-broken; can-manage: root.preset-can-manage; confirm: root.preset-confirm;
+            selected: root.preset-selected; letter: root.preset-letter; page: root.preset-page; note: root.preset-note; selected-fav: root.preset-selected-fav;
+            pick(i) => { root.preset-row(i); }
+            star(i) => { root.preset-star(i); }
+            chip(i) => { root.preset-chip(i); }
+            btn(i) => { root.preset-btn(i); }
+        }
         if root.kb-open && !root.splash-active : NameKeyboard {
             y: 0px; width: root.display-width; height: root.body-height;
             title: root.kb-title; text: root.kb-text; keys: root.kb-keys;
@@ -4282,18 +4297,6 @@ slint::slint! {
         }
         // Cover the complete display, including the title and footer. The
         // launcher is not instantiated during boot, so no rows can bleed out.
-        // The preset sheet over everything but the bars.
-        if root.preset-open && !root.splash-active : PresetSheet {
-            y: -4px; width: root.display-width; height: root.display-height - 40px - 48px;
-            ink: root.screen-ink; paper: root.screen-bg; accent: root.accent;
-            title: root.preset-title; chips: root.preset-chips; chip-sel: root.preset-chip-sel;
-            names: root.preset-names; cats: root.preset-cats; current: root.preset-current; fav: root.preset-fav; user: root.preset-user;
-            selected: root.preset-selected; letter: root.preset-letter; page: root.preset-page; note: root.preset-note; selected-fav: root.preset-selected-fav;
-            pick(i) => { root.preset-row(i); }
-            star(i) => { root.preset-star(i); }
-            chip(i) => { root.preset-chip(i); }
-            btn(i) => { root.preset-btn(i); }
-        }
         // The ASSIGN sheet, and the slim bar that stands in for it while Learn waits for a parameter.
         if root.assign-open && !root.splash-active : AssignSheet {
             y: -4px; width: root.display-width; height: root.display-height - 40px - 48px;

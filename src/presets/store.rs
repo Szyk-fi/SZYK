@@ -94,6 +94,17 @@ impl Store {
     }
 }
 
+impl Store {
+    /// Removes a user preset's file (a file already gone is not an error: the preset is gone either way).
+    pub fn delete_user(&self, p: &GPreset) -> std::io::Result<()> {
+        let f = self.root.join("user").join(super::slug(&p.category)).join(format!("{}.json", super::slug(&p.name)));
+        match std::fs::remove_file(f) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct UserFile {
     name: String,

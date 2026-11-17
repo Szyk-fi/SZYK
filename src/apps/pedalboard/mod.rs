@@ -61,6 +61,8 @@ mod catalogue_dump;
 mod presets;
 #[cfg(test)]
 mod preset_tests;
+#[cfg(test)]
+mod boards_tests;
 
 use crate::app::{PresetSource, App, Input, RowShape, ScreenExtra, SlintExtra};
 use crate::audio::AudioProcessor;
@@ -904,6 +906,11 @@ impl App for PedalboardApp {
     fn play_surface(&self) -> bool {
         true
     }
+    /// L1 is this app's own: with it held, left / right goes to the next pedal and SELECT is the second press (bypass,
+    /// open, add). Without this the shell blanks L1 in a play app's screen and none of that was reachable from the D-pad.
+    fn owns_shoulders(&self) -> bool {
+        true
+    }
     fn wants_fullscreen(&self) -> bool {
         true
     }
@@ -925,14 +932,14 @@ impl App for PedalboardApp {
     }
     fn hint(&self) -> String {
         match self.ui.view {
-            View::Board => "DPAD CURSOR - K2 OPEN - K1 MOVE - PADS 1-10 FOOTSWITCH - R1 NEXT VIEW",
-            View::Face if self.def(self.ui.slot).is_some_and(capture::is_capture) => "DPAD CONTROL - K2 FINE - L1+K1 CAPTURE - PRESS K2 BYPASS - R1 EDIT",
-            View::Face => "DPAD CONTROL - K2 FINE - K1 COARSE - PRESS K2 BYPASS - R1 EDIT",
-            View::Edit => "DPAD ROW - K2 VALUE - K1 SOURCE - PRESS K2 RISE/FALL - R1 BACK",
-            View::Browse => "K1 FILTER - K2 PEDAL - PRESS K2 ADD - R1 CANCEL",
-            View::Scenes => "K2 PICK - PRESS K2 LOAD OR SAVE - K1 RECALL/SAVE",
-            View::Setup => "DPAD ROW - K2 FINE - K1 COARSE - LAST ROW OUTPUT MODE - PRESS K2 INPUT",
-            View::Tuner => "PLAY A STRING - K2 REFERENCE PITCH - PRESS K2 MUTE",
+            View::Board => "D-PAD CURSOR - SELECT BYPASS - L1+SELECT OPEN - PADS 1-10 FOOTSWITCH - R1 NEXT VIEW",
+            View::Face if self.def(self.ui.slot).is_some_and(capture::is_capture) => "UP/DOWN CONTROL - LEFT/RIGHT VALUE - SELECT RESET - L1+SELECT BYPASS - TAP PREV/NEXT FOR CAPTURES",
+            View::Face => "UP/DOWN CONTROL - LEFT/RIGHT VALUE - SELECT RESET - L1+SELECT BYPASS - R1 EDIT",
+            View::Edit => "UP/DOWN ROW - LEFT/RIGHT VALUE - L1+SELECT RISE/FALL - TAP A SOURCE - SELECT BACK",
+            View::Browse => "UP/DOWN ROW - LEFT/RIGHT PEDAL - L1+SELECT ADD - SELECT BACK - R1 CANCEL",
+            View::Scenes => "LEFT/RIGHT PICK - L1+SELECT LOAD OR SAVE - SELECT RECALL/SAVE - R1 NEXT VIEW",
+            View::Setup => "UP/DOWN ROW - LEFT/RIGHT VALUE - LAST ROW OUTPUT MODE - L1+SELECT INPUT",
+            View::Tuner => "PLAY A STRING - LEFT/RIGHT REFERENCE PITCH - L1+SELECT MUTE",
         }
         .into()
     }

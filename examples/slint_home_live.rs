@@ -961,7 +961,13 @@ fn main() {
     let mapui = Rc::new(RefCell::new(MapUi::new()));
     {
         wire_map(&ui, &mapui);
-    { let m = Rc::clone(&mapui); ui.on_kb_tapped(move |i| m.borrow_mut().pending.push(MapEvent::Kb(i.max(0) as usize))); }
+    // The name keyboard is shared: while RENAME on the preset sheet has it up, its keys go to the sheet, else to the map.
+    { let m = Rc::clone(&mapui); let ps = Rc::clone(&preset_ui);
+      ui.on_kb_tapped(move |i| {
+          let i = i.max(0) as usize;
+          let for_sheet = ps.borrow().sheet.as_ref().is_some_and(|s| s.kb.is_some());
+          if for_sheet { ps.borrow_mut().pending.push(PresetEv::Kb(i)); } else { m.borrow_mut().pending.push(MapEvent::Kb(i)); }
+      }); }
     }
     let map_for_f = Rc::clone(&mapui);
     let deck_for_f = Rc::clone(&deck);
@@ -1379,19 +1385,23 @@ fn main() {
                 input.navigation_steps = 0; input.nav_x = 0; input.knob1 = 0; input.knob2 = 0; input.knob1_press = false; input.knob2_press = false;
             }
         }
-        // The preset sheet takes the keys while it is open: up/down moves, knob 1 the category, knob 2 the letter,
-        // left/right the page, a knob 2 press loads the selected preset, a knob 1 press or R1 closes.
+        // The preset sheet takes the controls while it is open (src/presets/keys.rs has the whole table): up/down a row,
+        // left/right a page, L1 + left/right the chips, SELECT loads, L1 + SELECT or R1 closes, the pads are chips and rows.
+        // While RENAME has the keyboard up the same controls drive the keyboard.
         {
             let mut pu = preset_for_timer.borrow_mut();
             if pu.open {
-                if input.navigation_steps != 0 { pu.pending.push(PresetEv::Step(input.navigation_steps.signum())); }
-                if input.nav_x != 0 { pu.pending.push(PresetEv::Btn(if input.nav_x > 0 { 7 } else { 6 })); }
-                if input.knob1 != 0 { pu.pending.push(PresetEv::Btn(if input.knob1 > 0 { 11 } else { 10 })); }
-                if input.knob2 != 0 { pu.pending.push(PresetEv::Btn(if input.knob2 > 0 { 9 } else { 8 })); }
-                if input.knob2_press { pu.pending.push(PresetEv::Load); }
-                if input.knob1_press || input.shoulder_press[1] { pu.pending.push(PresetEv::Btn(0)); }
+                if pu.sheet.as_ref().is_some_and(|s| s.kb.is_some()) {
+                    let (dx, dy, press, cancel) = presets::keys::keyboard_keys(&input);
+                    if dx != 0 || dy != 0 || press || cancel { pu.pending.push(PresetEv::KbKeys(dx, dy, press, cancel)); }
+                    pu.pads = input.grid;
+                } else {
+                    let mut prev = pu.pads;
+                    for c in presets::keys::sheet_cmds(&input, ui.get_live_l1_held(), &mut prev) { pu.pending.push(c.into()); }
+                    pu.pads = prev;
+                }
                 input.navigation_steps = 0; input.nav_x = 0; input.knob1 = 0; input.knob2 = 0; input.knob1_press = false; input.knob2_press = false;
-                input.shoulder_press = [false, false]; input.shoulders = [false, false];
+                input.shoulder_press = [false, false]; input.shoulders = [false, false]; input.grid = [false; 16];
             }
             // An app's own on-screen presets button (the Pedalboard's BOARDS) asks for the same sheet an F2 hold opens.
             if let Some(i) = *active_for_timer.borrow() {

@@ -458,6 +458,20 @@ pub trait PresetSource {
     /// An app with its own favourites answers here; `None` leaves them to the shell's store.
     fn favourite(&self, _idx: usize) -> Option<bool> { None }
     fn set_favourite(&mut self, _idx: usize, _on: bool) -> bool { false }
+    /// Why entry `idx` cannot be loaded (a saved board that does not read back). The sheet lists it greyed with this
+    /// text instead of dropping it, so a player's own work never just vanishes.
+    fn unreadable(&self, _idx: usize) -> Option<String> { None }
+    /// What the app calls one entry in the plural ("boards", "presets"): the sheet's count line uses it.
+    fn noun(&self) -> &'static str { "presets" }
+    /// The category the sheet's SAVE files a new entry under when no category is being browsed (`None`: the sheet picks
+    /// the loaded entry's category, else the first one).
+    fn user_category(&self) -> Option<String> { None }
+    /// Whether the player's own entries can be renamed and deleted from the sheet.
+    fn manages_user(&self) -> bool { false }
+    /// Renames the player's own entry `idx`; returns its (new) index.
+    fn rename_user(&mut self, _idx: usize, _name: &str) -> Result<usize, String> { Err("This app cannot rename here".into()) }
+    /// Deletes the player's own entry `idx`.
+    fn delete_user(&mut self, _idx: usize) -> Result<(), String> { Err("This app cannot delete here".into()) }
 }
 
 pub trait App {
