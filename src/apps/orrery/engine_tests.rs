@@ -72,7 +72,7 @@ fn db(x: f32) -> f32 {
 }
 
 fn all_steps(sound: Sound, ratio: usize) -> Ring {
-    Ring { on: true, lock: false, sound: sound.index() as u8, ratio: ratio as u8, mask: 0xFFFF, accent: 0, chance: 100, mix: 80, degree: 0 }
+    Ring { on: true, sound: sound.index() as u8, ratio: ratio as u8, mask: 0xFFFF, ..Ring::OFF }
 }
 
 #[test]

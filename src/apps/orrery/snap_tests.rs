@@ -55,7 +55,7 @@ fn start_a_pattern_is_one_press() {
 }
 
 #[test]
-fn add_a_ring_evolve_on_and_capture_are_one_press_each() {
+fn add_a_ring_hold_and_keep_a_scene_are_one_press_each_and_evolve_two() {
     let mut r = Rig::snap();
     r.press(Key::Pad(2));
     let base = r.presses;
@@ -65,23 +65,30 @@ fn add_a_ring_evolve_on_and_capture_are_one_press_each() {
     assert_eq!(r.app.ring, 1);
     let base = r.presses;
     r.press(Key::F(2));
-    assert_eq!(r.presses - base, 1, "evolve on: 1 press");
-    assert_eq!(r.app.sh.evolve_pct(), EVOLVE_ON);
+    assert_eq!(r.presses - base, 1, "hold: 1 press");
+    assert!(r.app.sh.hold.load(Relaxed) && r.app.view.hold);
     r.press(Key::F(2));
+    assert!(!r.app.sh.hold.load(Relaxed), "and released with one more");
+    assert_eq!(r.app.sh.evolve_pct(), 0, "evolve is off unless asked for");
+    let base = r.presses;
+    r.shifted(Key::F(2));
+    assert_eq!(r.presses - base, 2, "evolve on: SHIFT + F3, 2 presses");
+    assert_eq!(r.app.sh.evolve_pct(), EVOLVE_ON);
+    r.shifted(Key::F(2));
     assert_eq!(r.app.sh.evolve_pct(), 0, "and off again");
     let base = r.presses;
     r.press(Key::Rec);
-    assert_eq!(r.presses - base, 1, "capture a moment: 1 press");
+    assert_eq!(r.presses - base, 1, "keep a scene: 1 press");
     assert!(r.app.moments[0].is_some());
-    // three rings and evolving, from nothing: pad, ADD, ADD, EVOLVE = 4 presses
+    // three rings and evolving, from nothing: pad, ADD, ADD, SHIFT + EVOLVE = 5 presses
     let mut q = Rig::snap();
     q.press(Key::Pad(0));
     q.press(Key::F(1));
     q.press(Key::F(1));
-    q.press(Key::F(2));
-    assert_eq!(q.presses, 4, "a three-ring evolving orrery from nothing: 4 presses");
+    q.shifted(Key::F(2));
+    assert_eq!(q.presses, 5, "a three-ring evolving orrery from nothing: 5 presses");
     assert_eq!((q.app.active(), q.app.sh.evolve_pct()), (3, EVOLVE_ON));
-    eprintln!("SNAP presses: start 1, add a ring 1, evolve 1, capture 1, a three-ring evolving orrery 4");
+    eprintln!("SNAP presses: start 1, add a ring 1, hold 1, evolve 2, keep a scene 1, a three-ring evolving orrery 5");
 }
 
 #[test]
@@ -94,19 +101,20 @@ fn the_other_keys_do_what_they_say() {
     assert_eq!(r.app.ring, (ring + 1) % RINGS, "RING");
     r.press(Key::F(3));
     assert_eq!(r.app.focus, 1, "ROW");
-    // pad toggles a step of the focused ring, SHIFT + pad its accent
+    // pad toggles a step of the focused ring, SHIFT + pad steps it round hit, accent, ghost
     r.app.select_ring(0);
     let before = r.app.sh.ring(0);
     r.press(Key::Pad(3));
     assert_ne!(r.app.sh.ring(0).mask, before.mask);
     r.shifted(Key::Pad(3));
-    assert_ne!(r.app.sh.ring(0).accent >> 3 & 1, before.accent >> 3 & 1);
-    // lock, spin, drop
+    assert_eq!(r.app.sh.ring(0).step_state(3), 2, "SHIFT + pad: accent");
+    r.shifted(Key::Pad(3));
+    assert_eq!(r.app.sh.ring(0).step_state(3), 3, "again: a ghost note");
+    // lock, undo, drop
     r.shifted(Key::F(0));
     assert!(r.app.sh.ring(0).lock);
-    let m = r.app.sh.ring(0).mask;
-    r.shifted(Key::F(2));
-    assert_eq!(r.app.sh.ring(0).mask, rotl(m, 1));
+    r.shifted(Key::F(3));
+    assert_ne!(r.app.sh.ring(0).step_state(3), 3, "UNDO takes the last edit back");
     r.app.select_ring(1);
     r.shifted(Key::F(1));
     assert!(!r.app.sh.ring(1).on, "DROP");
@@ -126,11 +134,25 @@ fn the_other_keys_do_what_they_say() {
     let s = r.app.sh.seed();
     r.shifted(Key::Rec);
     assert_ne!(r.app.sh.seed(), s);
-    // MOMENT recalls
+    // the scene row recalls
     r.press(Key::Rec);
     r.app.adjust(Row::Tempo, 5, true);
-    r.shifted(Key::F(3));
-    assert!(r.app.preset.is_some());
+    r.app.focus = 3;
+    r.app.adjust(Row::Scene, 1, false);
+    r.app.adjust(Row::Scene, -1, false);
+    assert!(r.app.moments[0].is_some());
+}
+
+#[test]
+fn every_row_is_reachable_with_the_keys_alone() {
+    let mut r = Rig::snap();
+    r.press(Key::Pad(0));
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..ROWS.len() {
+        seen.insert(r.app.focus);
+        r.press(Key::F(3));
+    }
+    assert_eq!(seen.len(), ROWS.len(), "ROW walks all {} rows, PAGE rows included", ROWS.len());
 }
 
 #[test]

@@ -1009,7 +1009,9 @@ No ports (a screen-only app).
 | in | Orrery: Evolve | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Orrery: Swing | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Orrery | audio | wired | declared on the AudioBus |
+| out | notes Orrery Ring 1–6 (6) | notes | works | notes seen in the audit |
 | out | Orrery: Ring 1–6 Gate (6) | gate/trig | works/unverified | moved in the audit |
+| n/a | Gate Out | - | n/a | each ring has its own gate (Orrery: Ring N Gate) and its own Notes cable (Orrery Ring N); there is no single pitch value to give a CV jack. |
 
 ### Plaits
 
@@ -1903,4 +1905,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-129 apps. Port rows: 350 works, 760 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
+129 apps. Port rows: 351 works, 760 wired, 118 unverified, 0 declared only, 0 missing, 11 n/a.

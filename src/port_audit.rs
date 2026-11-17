@@ -310,6 +310,7 @@ pub const EXEMPT: &[(&str, &str, &str)] = &[
     ("Keyboard", "Gate Out", "its notes already leave through the Notes cable and through the Pads node's V/Oct, Gate and Trig outputs."),
     ("Vistas", "V/Oct", "chords are composed from the Root dial; there is no played pitch to transpose."),
     ("Analog Drums", "V/Oct", "unpitched drum voices: every voice has its own Tune input (BD Tune ...) instead, and its own Trig, Level and Gate."),
+    ("Orrery", "Gate Out", "each ring has its own gate (Orrery: Ring N Gate) and its own Notes cable (Orrery Ring N); there is no single pitch value to give a CV jack."),
     ("Norns", "Gate Out", "a script decides what it sends; the host only forwards its notes and audio."),
     ("O&C", "Gate Out", "outputs A-D are whatever the running applet makes of them (CV or gate); they are not typed in advance."),
     ("Natural Gate", "Mix", "a gate: Decay CV and Ctrl CV are its controls and the Mixer strip is its level."),
