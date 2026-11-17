@@ -144,8 +144,10 @@ R1 or **CLOSE** leaves. A tap on F2 closes it. SAVE keeps the sound on the panel
 ### 1.5 The body in the simulator window
 
 A window of 1530 x 664 px or more shows the Rove's body drawn to scale from the mechanical master (mech v15o, main board rev B,
-see [ROVE_BODY](ROVE_BODY.md)): sixteen pads on the right, the D-pad (four square keys and a round centre) and the stick on
-the left, two depth sensors with a hand LED each above the screen, L1 and R1 on the top edge, and on the right edge **Vol+**,
+see [ROVE_BODY](ROVE_BODY.md)), in the light silver aluminium finish of the owner's reference render: sixteen pads on the right, the D-pad (four square keys and a round centre) and the stick on
+the left, two depth sensors above the screen (two small status LEDs and a slot at the top left, one LED and a slot at the top
+right; hover a sensor for its hint, press it and drag up to bring a hand closer, down to pull it away), a speaker grille of thin
+slots under the pads, L1 and R1 on the top edge, and on the right edge **Vol+**,
 **Vol-**, **Prog 1** and **Prog 2**. Vol+ and Vol- change the master volume in 2 % steps and repeat while held. Prog 1, Prog 2 and
 the power key on the top edge are drawn but do nothing in the simulator. A smaller window shows only the 800 x 480 screen.
 

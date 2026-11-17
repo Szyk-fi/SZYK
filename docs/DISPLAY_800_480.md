@@ -70,7 +70,7 @@ The images are decoded when an app is first highlighted and cached (`launcher_pr
 scrolling swaps cached images. `manifest::tests::every_app_has_a_tracked_launcher_preview` requires a 400x240 file per
 app id (or an entry in its ALLOWED_MISSING list) that git tracks, and no file for an app that is gone.
 
-Console refinement (superseded by the scale drawing above): the older 1420×560 enclosure had 87px pads and a camera lens. The display remains 800×480; the enclosure view is now drawn in millimetres (`src/rove_body.rs`).
+Console refinement (superseded by the scale drawing above): the older 1420×560 enclosure had 87px pads and a camera lens. The display remains 800×480; the enclosure view is now drawn in millimetres (`src/rove_body.rs`) and finished as the owner's silver reference render (`docs/ROVE_BODY.md`, "Look"); the screen window is still exactly 800×480 and the SZYK speaker slots mentioned below are now thin horizontal slots.
 
 Touchscreen gestures: tap an app to open it; drag the app rows vertically to
 browse without launching. The launcher scrollbar also supports click/drag
