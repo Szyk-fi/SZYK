@@ -1,4 +1,4 @@
-//! Tidepool's picture: the pool seen from above, painted into an RGBA canvas (800 x 480 for the Rove, 320 x 240 for the
+//! Tidepool's picture: the pool seen from above, painted into an RGBA canvas (720 x 432 for the Rove, 320 x 240 for the
 //! SNAP). Everything that glows is a soft falloff added to the water (`(1 - (d / r)^2)^2`, zero slope at the edge), so no
 //! creature, ripple or line has a hard edge. The water is a slow caustic web, the current is a field of drifting arrows,
 //! bonded creatures are joined by a faint line, every note sends a ripple ring out.
@@ -9,19 +9,19 @@ use super::engine::View;
 use super::model::*;
 use crate::apps::pedalboard::canvas::{mix, sd_rrect, Canvas, Fnt};
 
-pub const W: i32 = 800;
-pub const H: i32 = 480;
+pub const W: i32 = 720;
+pub const H: i32 = 432;
 pub const SNAP_W: i32 = 320;
 pub const SNAP_H: i32 = 240;
 /// The Rove's pool: x, y and side, in pixels.
-pub const POOL: (i32, i32, i32) = (16, 8, 380);
+pub const POOL: (i32, i32, i32) = (12, 6, 300);
 /// The SNAP's.
 pub const SNAP_POOL: (i32, i32, i32) = (4, 2, 200);
 /// Touch rows of the Rove: x, first y, width, height (48 each way or more).
-pub const ROW_X: i32 = 412;
-pub const ROW_W: i32 = 372;
+pub const ROW_X: i32 = 330;
+pub const ROW_W: i32 = 378;
 pub const ROW_H: i32 = 48;
-pub const ROW_Y: i32 = 8;
+pub const ROW_Y: i32 = 6;
 
 pub const INK: u32 = 0xE4F6F4;
 pub const DIM: u32 = 0x86B0B6;
@@ -405,14 +405,15 @@ fn paint_rows(c: &mut Canvas, sc: &Scene) {
 
 /// The soft tide chart strip: the six levels as lights on a slow wave, and what to try next.
 fn paint_chart(c: &mut Canvas, sc: &Scene, y0: i32) {
+    let (x0, cw) = (12.0f32, 300.0f32);
     let v = sc.view;
     let unlocked = if sc.free { 6 } else { v.progress.unlocked.clamp(1, 6) };
     let inforce = v.level.clamp(1, 6);
     let t = sc.time;
     // the wave
-    let mut prev = (16.0f32, 0.0f32);
+    let mut prev = (x0, 0.0f32);
     for i in 0..=96 {
-        let x = 16.0 + i as f32 * 8.0;
+        let x = x0 + i as f32 * (cw / 96.0);
         let y = y0 as f32 + 10.0 + 4.0 * (x * 0.021 + t * 0.9).sin() + 2.0 * (x * 0.043 - t * 0.6).sin();
         if i > 0 {
             soft_line(c, prev.0, prev.1, x, y, 1.6, 0x3E9AA6, 0.32);
@@ -421,11 +422,11 @@ fn paint_chart(c: &mut Canvas, sc: &Scene, y0: i32) {
     }
     // the tide's mark moving along it (level 3 and up)
     if inforce >= 3 {
-        let x = 16.0 + v.tide.clamp(0.0, 1.0) * 768.0;
+        let x = x0 + v.tide.clamp(0.0, 1.0) * cw;
         glow(c, x, y0 as f32 + 10.0, 22.0, 0x7FE8FF, 0.25);
     }
     for l in 1..=6i32 {
-        let x = 76.0 + (l - 1) as f32 * 130.0;
+        let x = x0 + 24.0 + (l - 1) as f32 * (cw - 48.0) / 5.0;
         let y = y0 as f32 + 10.0 + 4.0 * (x * 0.021 + t * 0.9).sin() + 2.0 * (x * 0.043 - t * 0.6).sin();
         let open = l <= unlocked as i32;
         if open {
@@ -437,7 +438,7 @@ fn paint_chart(c: &mut Canvas, sc: &Scene, y0: i32) {
         if l as u8 == inforce {
             soft_ring(c, x, y, 17.0, 3.0, 0xBFF6FA, 0.5 + 0.2 * (t * 2.0).sin());
         }
-        c.text(LEVEL_NAMES[(l - 1) as usize], x as i32, y0 + 24, Fnt::M, 1, if open { INK } else { 0x4C7F88 }, 0);
+        c.text(&l.to_string(), x as i32, y0 + 24, Fnt::M, 1, if open { INK } else { 0x4C7F88 }, 0);
     }
     // what to try next
     let next = if sc.free {
@@ -449,7 +450,20 @@ fn paint_chart(c: &mut Canvas, sc: &Scene, y0: i32) {
         let g: Vec<String> = goals.iter().map(|g| format!("{} {}/{}", g.text, g.have, g.need)).collect();
         format!("NEXT, {}: {}", LEVEL_NAMES[unlocked as usize], g.join("  +  "))
     };
-    c.text(&next, 400, y0 + 42, Fnt::M, 1, 0xA6D6DB, 0);
+    let mut line = String::new();
+    let mut ly = y0 + 46;
+    for word in next.split(' ').filter(|w| !w.is_empty()) {
+        if !line.is_empty() && line.len() + 1 + word.len() > 37 {
+            c.text(&line, x0 as i32 + 2, ly, Fnt::M, 1, 0xA6D6DB, -1);
+            ly += 18;
+            line.clear();
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    c.text(&line, x0 as i32 + 2, ly, Fnt::M, 1, 0xA6D6DB, -1);
 }
 
 /// The whole Rove screen. Returns nothing; the touch targets are `hits()`.
@@ -457,8 +471,8 @@ pub fn paint_rove(c: &mut Canvas, sc: &Scene) {
     c.fill(BG);
     paint_pool(c, POOL, sc, false);
     paint_rows(c, sc);
-    paint_chart(c, sc, 398);
-    c.text(sc.hint, 400, 462, Fnt::M, 1, mix(DIM, INK, 0.6), 0);
+    paint_chart(c, sc, 314);
+    c.text(sc.hint, 360, 412, Fnt::M, 1, mix(DIM, INK, 0.6), 0);
 }
 
 // ------------------------------------------------------------------------------------------------ the SNAP screen

@@ -1264,6 +1264,14 @@ No ports (a screen-only app).
 | in | Throat: Breath | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Throat | audio | works | audible in the audit |
 
+### Tidepool
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Tidepool: Current X | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Tidepool: Current Y | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Tidepool | audio | wired | declared on the AudioBus |
+
 ### Tinkertone
 
 | dir | port | kind | status | note |
@@ -1887,4 +1895,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-126 apps. Port rows: 344 works, 753 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.
+128 apps. Port rows: 349 works, 758 wired, 118 unverified, 0 declared only, 0 missing, 10 n/a.

@@ -214,7 +214,7 @@ fn the_picture_is_full_size_and_alive() {
     r.pad(6);
     r.idle(60);
     let a = r.app.paint();
-    assert_eq!(a.len(), 800 * 480 * 4);
+    assert_eq!(a.len(), 720 * 432 * 4);
     assert!(a.chunks(4).all(|p| p[3] == 255));
     r.idle(10);
     let b = r.app.paint();
@@ -222,7 +222,7 @@ fn the_picture_is_full_size_and_alive() {
     // a creature is a soft light: no pixel next to another jumps by more than a hard edge would
     let (hx, hy) = pad_home(5);
     let (cx, cy) = (POOL.0 as f32 + hx * POOL.2 as f32, POOL.1 as f32 + hy * POOL.2 as f32);
-    let at = |x: i32, y: i32| b[((y * 800 + x) * 4) as usize + 1] as i32;
+    let at = |x: i32, y: i32| b[((y * 720 + x) * 4) as usize + 1] as i32;
     let mut worst = 0;
     for dx in -40..40 {
         let x = cx as i32 + dx;
