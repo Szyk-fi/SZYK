@@ -628,6 +628,32 @@ impl Patch {
         }
     }
 
+    /// True when `a` and `b` are the same cable (same kind, same ends, same input): one live cable serves both.
+    pub fn same_cable(a: &Link, b: &Link) -> bool {
+        match (a, b) {
+            (Link::Notes { from: f, to: t }, Link::Notes { from: g, to: u }) => f == g && t == u,
+            (Link::Audio { from: f, to: t, port: p, .. }, Link::Audio { from: g, to: u, port: q, .. }) => f == g && t == u && p == q,
+            (Link::Mod { source: s, target: t, .. }, Link::Mod { source: r, target: u, .. }) => s == r && t == u,
+            _ => false,
+        }
+    }
+
+    /// `release_all` for a patch that goes while others stay: a cable that one of `others` (the cables of every other
+    /// patch) also holds is one live cable on the buses, so it is left alone (letting go of it would silence the other
+    /// patch), and so is a Mixer cut another patch also has.
+    pub fn release_unshared(&self, others: &[Link], other_cuts: &[String], apps: &mut [(String, Box<dyn App>)], w: &Wiring) {
+        for l in self.links.iter().rev() {
+            if !others.iter().any(|o| Self::same_cable(o, l)) {
+                release_link(l, &[], apps, w);
+            }
+        }
+        for a in &self.mixer_cut {
+            if !other_cuts.contains(a) {
+                set_dry(w, a, true);
+            }
+        }
+    }
+
     pub fn slug(&self) -> String {
         let s: String = self.name.chars().take(48).map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
         let s = s.trim_matches('-').to_string();

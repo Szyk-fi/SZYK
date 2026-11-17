@@ -72,6 +72,7 @@ pub mod plaits_palette_tests;
 pub mod patch;
 pub mod patch_guide;
 pub mod patch_map;
+pub mod patch_home;
 #[cfg(test)]
 pub mod patch_stress;
 #[cfg(test)]

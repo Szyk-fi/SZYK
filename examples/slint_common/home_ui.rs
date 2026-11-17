@@ -69,7 +69,7 @@ slint::slint! {
     import { HomeTiles } from "home_tiles.slint";
     import { PresetSheet } from "preset_sheet.slint";
     import { AssignSheet, AssignBanner } from "assign_sheet.slint";
-    import { MapPanel, MapBox, MapCable, MapRow, MapMini, PickRow, GuideRow } from "map_panel.slint";
+    import { MapPanel, MapBox, MapCable, MapRow, MapMini, PickRow, GuideRow, HomeCard } from "map_panel.slint";
     import { NameKeyboard, KbCell } from "keyboard.slint";
     import { ControlsPanel, CtlCell } from "controls_panel.slint";
     import { RoveScreen } from "rove_screen.slint";
@@ -241,6 +241,16 @@ slint::slint! {
         in-out property <float> map-zoom: 1.0;
         in-out property <length> map-tab-scroll: 0px;
         callback map-delete-patch();
+        // NEW PATCH (tap: an empty patch, hold: choose where it starts from) and ALL PATCHES (every patch as a card).
+        in-out property <bool> map-auto-route: false; callback map-auto-route-toggle(); callback map-new-patch(); callback map-new-held(); callback map-all-show(); callback map-all-close();
+        callback map-all-tapped(int); callback map-all-act(int); callback map-all-chip-picked(int); callback map-all-sort-next();
+        in-out property <bool> map-all-open: false;
+        in-out property <[HomeCard]> map-all-cards: [];
+        in-out property <[string]> map-all-chips: [];
+        in-out property <int> map-all-chip: 0;
+        in-out property <string> map-all-sort: "RECENT";
+        in-out property <string> map-all-count: "";
+        in-out property <int> map-all-focus: -1;
         // The Add palette (F2) and the bus list (F3) over the map.
         in-out property <bool> map-palette-open: false;
         in-out property <[string]> map-palette-cats: [];
@@ -1263,6 +1273,9 @@ slint::slint! {
                 zoom-title: root.map-zoom-title; zoom-rows: root.map-zoom-rows; zoom-sub: root.map-zoom-sub; zoom-mini: root.map-zoom-mini; zoom-focus-y: root.map-zoom-focus-y; zoom-focus-h: root.map-zoom-focus-h; zoom-focus-col: root.map-zoom-focus-col; zoom-content-l: root.map-zoom-content-l; zoom-scroll-l <=> root.map-zoom-scroll-l; choices-title: root.map-choices-title; choices: root.map-choices; choice-focus: root.map-choice-focus; preview: root.map-preview; preview-kind: root.map-preview-kind; status: root.map-status; guide: root.map-guide; guide-level: root.map-guide-level; guide-rows: root.map-guide-rows; zoom: root.map-zoom; tab-scroll <=> root.map-tab-scroll;
                 accent: root.accent; ink: root.live-ink; paper: root.live-bg;
                 tab-picked(i) => { root.map-tab-picked(i); } rename => { root.map-rename(); } delete-patch => { root.map-delete-patch(); }
+                auto-route: root.map-auto-route; auto-route-toggle => { root.map-auto-route-toggle(); } new-patch => { root.map-new-patch(); } new-held => { root.map-new-held(); } all-show => { root.map-all-show(); } all-close => { root.map-all-close(); }
+                all-tapped(i) => { root.map-all-tapped(i); } all-act(k) => { root.map-all-act(k); } all-chip-picked(i) => { root.map-all-chip-picked(i); } all-sort-next => { root.map-all-sort-next(); }
+                all-open: root.map-all-open; all-cards: root.map-all-cards; all-chips: root.map-all-chips; all-chip: root.map-all-chip; all-sort: root.map-all-sort; all-count: root.map-all-count; all-focus: root.map-all-focus;
                 palette-open: root.map-palette-open; palette-cats: root.map-palette-cats; palette-cat: root.map-palette-cat; palette-rows: root.map-palette-rows; palette-focus: root.map-palette-focus;
                 bus-open: root.map-bus-open; bus-wired: root.map-bus-wired; bus-title: root.map-bus-title; bus-src: root.map-bus-src; bus-tgt: root.map-bus-tgt; bus-wires: root.map-bus-wires;
                 bus-col: root.map-bus-col; bus-src-focus: root.map-bus-src-focus; bus-tgt-focus: root.map-bus-tgt-focus; bus-wire-focus: root.map-bus-wire-focus; zoom-focus: root.map-zoom-focus; selecting: root.map-selecting;
