@@ -3202,3 +3202,13 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Loudness: per-voice trims in `gains.rs` (made by the ignored `mix_scale_tool` test), MASTER 3.2, `tools/orrery_mixscale.json` at -14 dB: instruments within 1.6 dB except the own CLAP (-1.9 dB); presets within 0.6 dB; a hand-built set +0.9 dB.
 - Mac block cost: own sounds median 28 us, p99 34 us; with Analog Drums and chord rings median 50 us, p99 57 us, max 99 us, per 128 samples (2667 us available).
 - Not done: nobody listened; nothing ran on a Rove or SNAP; CPU on the Cortex-M7 unmeasured; MIDI untested on a real port; no free per-step probability (ghost level only); no long-press (the pointer has no press length; taps cycle instead). Nothing merged or pushed.
+
+## 2026-11-17 - Dexed redesigned as an interactive DX7 editor (Claude Sonnet 5.5, branch `dexed-redesign`, worktree wt-dexed)
+
+- `src/apps/dexed.rs` became `src/apps/dexed/` (`algo.rs`, `voice.rs`, `ui.rs`, `files.rs`, `mod.rs`, `tests.rs`); docs `docs/DEXED.md`, manual 3.30. A touch-first screen app (the Orrery pattern: `SlintExtra::Screen`, `slint_pointer_pick`, one widget list for paint and hit-test) with nine tabs: SOUND, ALGO (all 32 algorithms drawn from the engine's own flag table), LEVEL, PITCH, SCALE, ENV (draggable 4-rate / 4-level graph), LFO, PEG, BANK (search, favourites, import, export). Compare A/B, STORE into MY VOICES (32, `my_voices.syx`), RECALL, an edit buffer kept across leaving. Five non-destructive macros on the hero encoders and Controls pads. Operator on/off through the engine's op mask. 215 voice fields, each at most two taps from any page.
+- Engine: `vendor/bridge/dexed_bridge.cc` gained `dexed_edit_voice` (live edit through the engine's `update`, no all-off) and `dexed_set_op_mask`. Audio thread: `try_lock` on the pending slot and atomics only.
+- Flavour: Dexed moved from the hardware_synth family (variant code 7 retired, `DexedBody` and its slint deleted, sample removed) to the glass `APPS`. SNAP: Dexed is not SNAP-listed, so no SNAP layout.
+- Test fixes learned: the decoded carrier counts (algorithms 21 to 28) are the engine's truth; a bank file always holds 32 voices so `load_user_bank` drops trailing empty INIT padding; `wave1a_tests` no longer expects Dexed's `save_user` to fail.
+- `verify_dexed` in `display_preview.rs` (`progress-shots/dexed1-*.png`).
+- Not done / honest limits: see the final lines of `docs/DEXED.md` (nobody listened to it, nothing ran on hardware, CPU unmeasured). Nothing merged or pushed.
+

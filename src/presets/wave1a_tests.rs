@@ -261,7 +261,6 @@ fn dexed_sheet_lists_96_factory_voices_by_category_and_the_rest_as_imported() {
     let mut a = dexed();
     let p = a.presets().unwrap();
     assert!(!p.load(100_000));
-    assert!(p.save_user("x", "Keys").is_err());
     p.randomize(7);
     p.mutate(3);
     p.init();
