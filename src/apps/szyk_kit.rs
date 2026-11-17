@@ -517,6 +517,16 @@ impl Audio {
         c
     }
 
+    /// This block's surface with the stick as it is: no setting is pushed by it (an app whose stick moves something
+    /// else, such as a hand). `r1` is true for the one block after a stick click, as for `controls`.
+    pub fn raw_controls(&mut self) -> Controls {
+        let mut c = self.surface.controls();
+        let clicks = self.surface.clicks.load(Ordering::Relaxed);
+        c.r1 = clicks != self.clicks_seen;
+        self.clicks_seen = clicks;
+        c
+    }
+
     /// Calls `f(note, velocity)` for every note that started (velocity 1..127) or ended (0) since the last
     /// block: the routed notes, and the Trig jack, which holds one note while its gate is high, "like a note
     /// held" (modbus.rs). That note is `trig_note`, or middle C when V/Oct is patched too (the CV is then the

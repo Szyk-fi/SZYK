@@ -1,7 +1,7 @@
 id = "biome"
 name = "Biome"
 category = "instrument"
-description = "A small ecosystem where every creature is a voice with inherited melody and timbre: they sing, breed, mutate and die through the seasons, and you are the climate."
+description = "An ecosystem that makes music: grazers sing, hunters keep the bass and thin them, plants drone. Pads call species, the stick moves a hand that feeds, scares, shelters or herds, and the seasons change the song."
 audio_outputs = ["Biome"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).

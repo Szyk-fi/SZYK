@@ -151,6 +151,35 @@ export component FlavourScenePanel inherits Rectangle {
                 border-width: self.style == 0 ? 1.5px : self.style == 4 ? 1.2px : 0px; border-color: self.style == 4 ? root.f.trace : root.f.accent2;
                 background: self.style == 0 ? root.f.accent2.with-alpha(0.14) : self.style == 1 ? root.f.trace : self.style == 2 ? root.f.accent2 : self.style == 3 ? root.f.accent2.with-alpha(0.10) : transparent;
             }
+            // Soft glows (marks of style 5 and up): a radial falloff to nothing before the edge of the square, so there is no
+            // outline and no flat fill. 5 white (a flash), 6 and 7 the two panel colours, 8 to 11 the four seasons (spring
+            // green, summer gold, autumn orange, winter ice), 12 a plant, 13 a hunt.
+            for i in root.s.values.length / 4 : Rectangle {
+                property <float> px: root.s.values[i * 4];
+                property <float> py: root.s.values[i * 4 + 1];
+                property <length> r: parent.width * root.s.values[i * 4 + 2] / 520;
+                property <int> style: Math.round(root.s.values[i * 4 + 3]);
+                property <color> gc: self.style == 5 ? root.f.ink : self.style == 6 ? root.f.trace : self.style == 7 ? root.f.accent2 : self.style == 8 ? #7BE0A0 : self.style == 9 ? #FFD36E : self.style == 10 ? #FF8F5A : self.style == 11 ? #8EC9FF : self.style == 12 ? #6FE08A : #FF6B8A;
+                visible: self.style >= 5 && root.s.title != "SKYVEIL";
+                x: parent.width * self.px / 520 - self.r; y: parent.height * self.py / 352 - self.r;
+                width: 2 * self.r; height: 2 * self.r;
+                background: @radial-gradient(circle, self.gc.with-alpha(0.36) 0%, self.gc.with-alpha(0.14) 30%, self.gc.with-alpha(0.0) 62%);
+            }
+            // Biome: the family lines, one colour per lineage (paths 4 to 7).
+            if root.s.title == "BIOME" && root.s.paths.length > 7 : Rectangle {
+                SzStroke { width: 100%; height: 100%; d: root.s.paths[4]; c: #FFD36E; w: 1.4px; }
+                SzStroke { width: 100%; height: 100%; d: root.s.paths[5]; c: #6FE0D0; w: 1.4px; }
+                SzStroke { width: 100%; height: 100%; d: root.s.paths[6]; c: #FF8FB0; w: 1.4px; }
+                SzStroke { width: 100%; height: 100%; d: root.s.paths[7]; c: #B79BFF; w: 1.4px; }
+            }
+            // Monsoon and Biome: the kit or the world named at the left (labels 1 to 3: a small line, the name, one line about it)
+            // and what the four cards do not show at the right (label 4, one reading a line).
+            if root.s.title == "MONSOON" || root.s.title == "BIOME" : Rectangle {
+                Text { x: parent.width * 8 / 520; y: parent.height * 6 / 352; width: parent.width * 124 / 520; text: root.s.labels[1]; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 1.2px; overflow: elide; }
+                Text { x: parent.width * 8 / 520; y: parent.height * 6 / 352 + 16px; width: parent.width * 124 / 520; text: root.s.labels[2]; color: root.f.ink; font-family: root.f.label-font; font-size: 15px; font-weight: 700; letter-spacing: 1px; overflow: elide; }
+                Text { x: parent.width * 8 / 520; y: parent.height * 6 / 352 + 38px; width: parent.width * 124 / 520; height: 92px; text: root.s.labels[3]; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 600; wrap: word-wrap; overflow: elide; }
+                Text { x: parent.width * 392 / 520; y: parent.height * 6 / 352; width: parent.width * 124 / 520; text: root.s.labels[4]; color: root.f.dim; font-family: root.f.label-font; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; overflow: elide; }
+            }
             // Patina's big name, its line of facts and the character it morphs to (the panel titled PATINA).
             if root.s.title == "PATINA" : Rectangle {
                 Text { x: 14px; y: parent.height * 36 / 352; text: root.s.labels[1]; color: root.f.ink; font-family: root.f.display-font; font-size: 24px; font-weight: 700; letter-spacing: 2px; }
