@@ -34,7 +34,8 @@ pub const P_PATTERN: usize = 20;
 pub const P_RATE: usize = 21;
 pub const P_BPM: usize = 22;
 pub const P_OFFSET: usize = 23;
-pub const NP: usize = 24;
+pub const P_DEPTH: usize = 24;
+pub const NP: usize = 25;
 
 pub const MODES: [&str; 4] = ["LEAD", "DUET", "CHORD", "ARP"];
 pub const VOICES: [&str; 6] = ["SINE", "SAW", "BELL", "PULSE", "CHOIR", "PLUCK"];
@@ -43,6 +44,8 @@ pub const OTHERS: [&str; 5] = ["VOLUME", "TIMBRE", "BOTH", "SPACE", "MOTION"];
 pub const CURVES: [&str; 5] = ["LINEAR", "EASE IN", "EASE OUT", "S-CURVE", "REVERSE"];
 pub const HOLDS: [&str; 2] = ["OFF", "LATCH"];
 pub const VIEWS: [&str; 5] = ["LIDAR", "CLOUD", "TERRAIN", "AURORA", "RINGS"];
+/// Where zone grids come from: whatever the sensors give (AUTO), the simulator's sensor model, or never.
+pub const DEPTHS: [&str; 3] = ["AUTO", "MODEL", "OFF"];
 pub const CHORDS: [&str; 7] = ["TRIAD", "7TH", "SUS2", "SUS4", "9TH", "POWER", "OPEN"];
 pub const PATTERNS: [&str; 5] = ["UP", "DOWN", "UP-DOWN", "RANDOM", "SKIP"];
 /// Arpeggio steps, in beats (a beat is a quarter note).
@@ -79,6 +82,7 @@ pub static DEFS: [Def; NP] = [
     d("Rate", 0, 5, 1, 1, true),
     d("Tempo", 60, 200, 100, 2, false),
     d("Duet offset", -12, 24, 12, 1, false),
+    d("Depth data", 0, 2, 0, 1, true),
 ];
 
 /// Scale 0 is "FREE" (the pitch is continuous); scale n is `music_scales::SCALE_TYPES[n - 1]`.

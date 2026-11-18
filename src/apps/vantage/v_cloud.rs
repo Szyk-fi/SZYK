@@ -5,9 +5,13 @@
 //! 27 degree field of view cuts the beam at that range (turned a golden angle each reading, so the rings fill a
 //! cone's surface over time). The axis points are measurements; the ring points are the field of view, not a shape.
 
+use super::depth::REACH_CM;
 use super::live::*;
 use super::model::*;
 use super::ui::*;
+use crate::apps::chisel::gfx::height_rgb;
+use crate::apps::chisel::model::closeness;
+use crate::zones::Layout;
 use crate::apps::pedalboard::canvas::{mix, Canvas, Fnt};
 
 struct Cam {
@@ -21,8 +25,8 @@ struct Cam {
     f: f32,
 }
 impl Cam {
-    fn new(t: f32) -> Cam {
-        let yaw = 0.62 * (t * 0.17).sin() + 0.08 * t;
+    fn new(t: f32, depth: bool) -> Cam {
+        let yaw = if depth { 0.18 * (t * 0.3).sin() } else { 0.62 * (t * 0.17).sin() + 0.08 * t };
         let pitch = 0.42 + 0.08 * (t * 0.23).sin();
         Cam { cx: 360.0, cy: PY as f32 + 178.0, cos_y: yaw.cos(), sin_y: yaw.sin(), cos_p: pitch.cos(), sin_p: pitch.sin(), dist: 3.5, f: 640.0 }
     }
@@ -47,7 +51,7 @@ const CONE_TAN: f32 = 0.2401; // tan(13.5 degrees)
 const COL: [u32; 2] = [0x7FD8FF, 0xFFA8E8];
 
 pub fn paint(vs: &mut Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
-    let cam = Cam::new(vs.t);
+    let cam = Cam::new(vs.t, live.depth.on());
     // the floor: a grid, fading with distance
     for i in -4..=4 {
         let x = i as f32 * 0.35;
@@ -90,6 +94,10 @@ pub fn paint(vs: &mut Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
         let base = cam.project([SENSOR_X[b], FLOOR_Y, Z_NEW]);
         glow(c, base.0, base.1, 16.0, COL[b], 0.5);
         label(c, if b == 0 { "L" } else { "R" }, base.0 as i32, base.1 as i32 + 8, Fnt::M, COL[b], 0);
+    }
+    if live.depth.on() {
+        depth_cloud(c, &cam, live);
+        return;
     }
     // the history: points, newest to oldest
     for h in 0..2 {
@@ -141,4 +149,49 @@ pub fn paint(vs: &mut Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
     label(c, "TIME", 40, PY + PH - 24, Fnt::M, mix(0x000000, 0x6AC8FF, 0.7), -1);
     label(c, "NEWEST NEAR, 6 S AGO FAR", 40, PY + 8, Fnt::M, mix(0x000000, 0x6AC8FF, 0.55), -1);
     let _ = vs;
+}
+
+/// The real zones as points in the same room: x across the device, height from the distance, depth from the zone's row.
+/// Neighbouring zones of one sensor are joined, so the silhouette of the hand shows as a net.
+fn depth_cloud(c: &mut Canvas, cam: &Cam, live: &Live) {
+    let d = &live.depth;
+    let to_world = |s: usize, p: [f32; 3]| [SENSOR_X[s] + p[0] * 0.0775, FLOOR_Y + (TOP_Y - FLOOR_Y) * (p[2] / REACH_CM).clamp(0.0, 1.3), Z_NEW - p[1] * 0.0775];
+    for s in 0..2 {
+        if !d.frame.have[s] {
+            continue;
+        }
+        let l = Layout::new(d.frame.grid[s]);
+        let (nc, nr) = (l.cols(), l.rows());
+        for j in 0..nr {
+            for i in 0..nc {
+                let q = &d.frame.cells[s][j * nc + i];
+                if !q.ok {
+                    continue;
+                }
+                let a = cam.project(to_world(s, q.p));
+                let col = height_rgb(closeness(q.p[2], REACH_CM));
+                let fog = 1.0 - 0.45 * a.3;
+                for (di, dj) in [(1usize, 0usize), (0, 1)] {
+                    if i + di < nc && j + dj < nr {
+                        let n = &d.frame.cells[s][(j + dj) * nc + i + di];
+                        if n.ok && (n.p[2] - q.p[2]).abs() < 6.0 {
+                            let b = cam.project(to_world(s, n.p));
+                            soft_line(c, a.0, a.1, b.0, b.1, 1.0, col, 0.45 * fog);
+                        }
+                    }
+                }
+                glow(c, a.0, a.1, 5.0 + a.2 * 0.02, col, 0.95 * fog);
+            }
+        }
+    }
+    for h in 0..2 {
+        let p = &d.pose[h];
+        if p.present {
+            let a = cam.project(to_world(h, [p.x_cm, p.y_cm, p.z_cm]));
+            glow(c, a.0, a.1, 26.0, COL[h], 0.35);
+            soft_ring(c, a.0, a.1, 9.0, 1.6, 0xFFFFFF, 0.8);
+        }
+    }
+    label(c, "EVERY POINT IS A MEASURED ZONE", 40, PY + 8, Fnt::M, mix(0x000000, 0x6AC8FF, 0.7), -1);
+    label(c, "LINES JOIN NEIGHBOURS THAT ARE WITHIN 6 CM", 40, PY + 28, Fnt::M, mix(0x000000, 0x6AC8FF, 0.5), -1);
 }

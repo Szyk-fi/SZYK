@@ -14,6 +14,7 @@
 
 #![allow(dead_code)]
 
+pub mod depth;
 pub mod dsp;
 pub mod engine;
 pub mod live;
@@ -64,8 +65,8 @@ pub enum Row {
 }
 
 /// The sheet's rows, in pages of at most twelve: PLAY, RESPONSE and SOUND, PATTERNS.
-pub const PAGES: [(usize, usize); 3] = [(0, 12), (12, 8), (20, 5)];
-pub const ROWS: [Row; 25] = [
+pub const PAGES: [(usize, usize); 3] = [(0, 12), (12, 8), (20, 6)];
+pub const ROWS: [Row; 26] = [
     Row::P(P_MODE),
     Row::P(P_VOICE),
     Row::P(P_HAND),
@@ -91,6 +92,7 @@ pub const ROWS: [Row; 25] = [
     Row::P(P_RATE),
     Row::P(P_BPM),
     Row::P(P_OFFSET),
+    Row::P(P_DEPTH),
 ];
 
 pub fn page_of(row: usize) -> usize {
@@ -114,6 +116,7 @@ pub struct VantageApp {
     wiring: Option<Wiring>,
     route: NoteRoute,
     pub visuals: Visuals,
+    pub depth: depth::Depth,
     pub live: Live,
     pub focus: usize,
     pub menu: bool,
@@ -155,6 +158,7 @@ impl VantageApp {
             wiring,
             route,
             visuals: Visuals::new(),
+            depth: depth::Depth::new(),
             live: Live::default(),
             focus: 0,
             menu: false,
@@ -209,6 +213,7 @@ impl VantageApp {
             P_RATE => RATES[v.clamp(0, 5) as usize].0.to_string(),
             P_BPM => format!("{v} BPM"),
             P_OFFSET => format!("{:+} ST", v),
+            P_DEPTH => pick(&DEPTHS),
             _ => v.to_string(),
         }
     }
@@ -388,7 +393,14 @@ impl VantageApp {
             self.vhand = [0.0; 2];
         }
         // the hands: the sensors, and the ones a finger or mouse put on the picture
-        let hands = [input.hands[0].max(self.vhand[0]), input.hands[1].max(self.vhand[1])];
+        let mut hands = [input.hands[0].max(self.vhand[0]), input.hands[1].max(self.vhand[1])];
+        // zone grids, from the sensors or the simulator's model, give a better hand: its height from the whole silhouette
+        let mut open = 0.5;
+        if let Some((h, o)) = self.depth.step(sh.get(P_DEPTH), input, hands, 1.0 / 60.0) {
+            hands = [h[0].max(self.vhand[0]), h[1].max(self.vhand[1])];
+            open = o;
+        }
+        sh.open.set(open);
         sh.publish_hands(if self.armed { hands } else { [0.0; 2] });
         // pads and MIDI keys play the scale (lowest first), for a player with no sensors
         let pad = (0..16).filter(|i| self.armed && input.grid[*i]).min_by_key(|i| crate::pad_order::rank(*i));
@@ -477,6 +489,7 @@ impl VantageApp {
         l.scale = sh.get(P_SCALE);
         l.mode = sh.get(P_MODE);
         l.pitch_hand = sh.get(P_HAND).clamp(0, 1) as usize;
+        l.depth = self.depth.live;
         l.armed = self.armed;
         l.latched = o.latched.load(Relaxed);
     }
@@ -557,6 +570,7 @@ impl VantageApp {
         self.grab = None;
         self.down = false;
         self.vhand = [0.0; 2];
+        self.depth.clear();
         self.sh.publish_hands([0.0; 2]);
         self.sh.pad.store(-1, Relaxed);
         self.sh.key.store(-1, Relaxed);
@@ -625,7 +639,7 @@ impl App for VantageApp {
             .map(|r| match r {
                 Row::P(i) => {
                     let d = &DEFS[*i];
-                    if d.max - d.min < 2 || matches!(*i, P_MODE | P_VOICE | P_HAND | P_OTHER | P_SCALE | P_ROOT | P_GLIDE | P_HOLD | P_VIEW | P_CURVE_P | P_CURVE_O | P_CHORD | P_PATTERN | P_RATE) {
+                    if d.max - d.min < 2 || matches!(*i, P_MODE | P_VOICE | P_HAND | P_OTHER | P_SCALE | P_ROOT | P_GLIDE | P_HOLD | P_VIEW | P_CURVE_P | P_CURVE_O | P_CHORD | P_PATTERN | P_RATE | P_DEPTH) {
                         self.sh.t.choice(*i)
                     } else {
                         self.sh.t.slider(*i)

@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -249,6 +249,13 @@ pub static VANTAGE: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Chisel: a sculptor's bench, warm amber relief on black with a cool blue for the shadow side.
+pub static CHISEL: FlavourDef = FlavourDef {
+    bg: 0x050403, ink: 0xFFF1DC, dim: 0xA8906E, panel: 0x120D07, panel_hi: 0x261A0C, panel_ink: 0xFFF1DC, panel_dim: 0xA8906E,
+    edge: 0x3F2C14, accent: 0xFFB347, accent2: 0x6FB8FF, signal: 0xFF4FA3, well: 0x020201, trace: 0xFFB347, material: 0x261A0C, chrome: 0x0A0705,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -284,5 +291,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "skyveil", name: "Skyveil", def: &SKYVEIL },
         Entry { id: "constellation", name: "Constellation", def: &CONSTELLATION },
         Entry { id: "vantage", name: "Vantage", def: &VANTAGE },
+        Entry { id: "chisel", name: "Chisel", def: &CHISEL },
     ],
 };

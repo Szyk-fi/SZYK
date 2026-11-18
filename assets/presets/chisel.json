@@ -1,0 +1,249 @@
+{
+ "app": "chisel",
+ "categories": [
+  "Classic",
+  "Pads",
+  "Bright",
+  "Deep",
+  "Wild"
+ ],
+ "init": {
+  "Sculpt": 0.0,
+  "Scale": 0.4375,
+  "Root": 0.0,
+  "Low note": 0.333333,
+  "Range": 0.5,
+  "Glide": 0.555556,
+  "Brightness": 0.6,
+  "Tilt depth": 0.6,
+  "Width": 0.4,
+  "Echo": 0.3,
+  "Space": 0.4,
+  "Gestures": 1.0
+ },
+ "presets": [
+  {
+   "name": "First Clay",
+   "category": "Classic",
+   "character": "gentle",
+   "purpose": "The way in: a pentatonic voice whose colour is the outline of your hand. Wrong notes do not exist.",
+   "values": {
+    "Sculpt": 0.0,
+    "Scale": 0.4375,
+    "Range": 0.5,
+    "Glide": 0.555556,
+    "Brightness": 0.6,
+    "Tilt depth": 0.6,
+    "Width": 0.4,
+    "Echo": 0.3,
+    "Space": 0.4
+   }
+  },
+  {
+   "name": "Open Palm",
+   "category": "Classic",
+   "character": "airy",
+   "purpose": "Spread your fingers and it blooms; make a fist and it closes to a soft sine.",
+   "values": {
+    "Sculpt": 0.0,
+    "Scale": 0.4375,
+    "Range": 0.5,
+    "Glide": 0.666667,
+    "Brightness": 0.9,
+    "Tilt depth": 0.5,
+    "Width": 0.5,
+    "Echo": 0.4,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Free Hand",
+   "category": "Classic",
+   "character": "expressive",
+   "purpose": "No scale at all: height is pitch, glide is short. You find the notes, like the old instruments.",
+   "values": {
+    "Sculpt": 0.0,
+    "Scale": 0.0,
+    "Range": 0.5,
+    "Glide": 0.333333,
+    "Brightness": 0.7,
+    "Tilt depth": 0.6,
+    "Width": 0.4,
+    "Echo": 0.4,
+    "Space": 0.5
+   }
+  },
+  {
+   "name": "Slice Choir",
+   "category": "Pads",
+   "character": "warm",
+   "purpose": "Each row of the hand is a different voice; tilt walks through them. Slow glide, long hall.",
+   "values": {
+    "Sculpt": 1.0,
+    "Scale": 0.4375,
+    "Range": 0.25,
+    "Glide": 0.777778,
+    "Brightness": 0.5,
+    "Tilt depth": 0.8,
+    "Width": 0.7,
+    "Echo": 0.3,
+    "Space": 0.8
+   }
+  },
+  {
+   "name": "Held Breath",
+   "category": "Pads",
+   "character": "floating",
+   "purpose": "A minor pad: nothing sharp, everything slow. Freeze with SELECT and walk away.",
+   "values": {
+    "Sculpt": 0.0,
+    "Scale": 0.1875,
+    "Range": 0.25,
+    "Glide": 0.888889,
+    "Brightness": 0.4,
+    "Tilt depth": 0.4,
+    "Width": 0.6,
+    "Echo": 0.4,
+    "Space": 0.9
+   }
+  },
+  {
+   "name": "Wide Water",
+   "category": "Pads",
+   "character": "wide",
+   "purpose": "Stereo width up (the mono sum stays honest), tilt pans it side to side.",
+   "values": {
+    "Sculpt": 1.0,
+    "Scale": 0.4375,
+    "Range": 0.5,
+    "Glide": 0.666667,
+    "Brightness": 0.6,
+    "Tilt depth": 0.9,
+    "Width": 0.9,
+    "Echo": 0.5,
+    "Space": 0.7
+   }
+  },
+  {
+   "name": "Glass Relief",
+   "category": "Bright",
+   "character": "glassy",
+   "purpose": "Few high harmonics, lots of air: the ridge of your knuckles rings like a bell.",
+   "values": {
+    "Sculpt": 0.0,
+    "Scale": 0.4375,
+    "Range": 0.75,
+    "Glide": 0.222222,
+    "Brightness": 0.9,
+    "Tilt depth": 0.5,
+    "Width": 0.5,
+    "Echo": 0.5,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Etched",
+   "category": "Bright",
+   "character": "crisp",
+   "purpose": "Fast glide and a dry echo: every move draws a clean line.",
+   "values": {
+    "Sculpt": 0.0,
+    "Scale": 0.125,
+    "Range": 0.5,
+    "Glide": 0.111111,
+    "Brightness": 0.8,
+    "Tilt depth": 0.7,
+    "Width": 0.3,
+    "Echo": 0.6,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Quartz Rows",
+   "category": "Bright",
+   "character": "sparkling",
+   "purpose": "Slices on a wide range: lift one side of the hand and the colour changes.",
+   "values": {
+    "Sculpt": 1.0,
+    "Scale": 0.4375,
+    "Range": 0.75,
+    "Glide": 0.333333,
+    "Brightness": 0.8,
+    "Tilt depth": 0.9,
+    "Width": 0.6,
+    "Echo": 0.4,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Bedrock",
+   "category": "Deep",
+   "character": "huge",
+   "purpose": "A low voice, dark and thick. The near zone is high, so reach down to go deeper.",
+   "values": {
+    "Sculpt": 0.0,
+    "Scale": 0.4375,
+    "Range": 0.25,
+    "Low note": 0.083333,
+    "Glide": 0.666667,
+    "Brightness": 0.3,
+    "Tilt depth": 0.4,
+    "Width": 0.3,
+    "Echo": 0.3,
+    "Space": 0.5
+   }
+  },
+  {
+   "name": "Cave Mouth",
+   "category": "Deep",
+   "character": "hollow",
+   "purpose": "Slices over a minor scale with the hall turned up. Tilt opens and closes the cave.",
+   "values": {
+    "Sculpt": 1.0,
+    "Scale": 0.1875,
+    "Range": 0.25,
+    "Low note": 0.125,
+    "Glide": 0.777778,
+    "Brightness": 0.4,
+    "Tilt depth": 0.8,
+    "Width": 0.5,
+    "Echo": 0.5,
+    "Space": 0.9
+   }
+  },
+  {
+   "name": "Siren",
+   "category": "Wild",
+   "character": "urgent",
+   "purpose": "Free pitch, quick glide and a bright edge: every move is a siren.",
+   "values": {
+    "Sculpt": 0.0,
+    "Scale": 0.0,
+    "Range": 0.75,
+    "Glide": 0.222222,
+    "Brightness": 0.9,
+    "Tilt depth": 0.7,
+    "Width": 0.4,
+    "Echo": 0.5,
+    "Space": 0.4
+   }
+  },
+  {
+   "name": "Shatter",
+   "category": "Wild",
+   "character": "brittle",
+   "purpose": "Bright slices, short glide, long echo: shake your fingers and it breaks apart.",
+   "values": {
+    "Sculpt": 1.0,
+    "Scale": 0.125,
+    "Range": 0.75,
+    "Glide": 0.111111,
+    "Brightness": 1.0,
+    "Tilt depth": 1.0,
+    "Width": 0.8,
+    "Echo": 0.8,
+    "Space": 0.5
+   }
+  }
+ ]
+}

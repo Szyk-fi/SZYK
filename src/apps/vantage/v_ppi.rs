@@ -7,8 +7,11 @@
 //! scan-converter's sweep, each sensor reports one range with no bearing, so the arc spans the cone), and the angle
 //! the two cones are fanned out to (the sensors really look the same way).
 
+use super::depth::REACH_CM;
 use super::live::*;
 use super::ui::*;
+use crate::apps::chisel::model::closeness;
+use crate::zones::Layout;
 use crate::apps::pedalboard::canvas::{mix, Canvas, Fnt};
 use std::f32::consts::TAU;
 
@@ -23,11 +26,51 @@ fn range_px(v: f32) -> f32 {
     R * (0.06 + 0.94 * (1.0 - v.clamp(0.0, 1.0)))
 }
 
+/// Where a zone's return sits on the radar: the bearing is the sensor's beam plus the zone's own angle (the beams are fanned
+/// out for legibility, the angles within a beam are real) and the range is the zone's distance in the playing window.
+fn zone_polar(live: &Live, s: usize, k: usize) -> Option<(f32, f32, f32)> {
+    let d = &live.depth;
+    let l = Layout::new(d.frame.grid[s]);
+    let c = &d.frame.cells[s][k];
+    if !c.ok {
+        return None;
+    }
+    let (i, _) = l.cell(k);
+    let cl = closeness(c.d_cm, REACH_CM);
+    Some((BEAM_AT[s] + l.angle_x(i).to_radians(), range_px(1.0 - cl), cl))
+}
+
+/// With zone grids the sweep reads real returns: every zone paints an arc of its own width at its own range when the arm
+/// passes its bearing, and a faint mark stays where it was measured.
+fn depth_returns(vs: &mut Visuals, live: &Live, a0: f32, a1: f32) {
+    for s in 0..2 {
+        if !live.depth.frame.have[s] {
+            continue;
+        }
+        let l = Layout::new(live.depth.frame.grid[s]);
+        let half = l.half_x().to_radians();
+        for k in 0..l.zones() {
+            let Some((a, r, cl)) = zone_polar(live, s, k) else { continue };
+            let swept = wrap_pi(a - a0).rem_euclid(TAU) <= (a1 - a0).max(0.0) + 0.001;
+            let bright = 0.5 + 0.5 * cl;
+            soft_arc(&mut vs.phos, CX, CY, r, a - half * 0.8, a + half * 0.8, 3.0, GREEN[s], 0.16 * bright);
+            if swept {
+                soft_arc(&mut vs.phos, CX, CY, r, a - half * 0.9, a + half * 0.9, 7.0, GREEN[s], 0.12 * bright);
+                soft_arc(&mut vs.phos, CX, CY, r, a - half * 0.9, a + half * 0.9, 3.0, mix(GREEN[s], 0xFFFFFF, 0.3), 0.7);
+            }
+        }
+    }
+}
+
 pub fn update(vs: &mut Visuals, live: &Live, dt: f32) {
     fade(&mut vs.phos, 254);
     let a0 = vs.sweep;
     let a1 = a0 + SWEEP_REV_S * TAU * dt;
     vs.sweep = a1 % TAU;
+    if live.depth.on() {
+        depth_returns(vs, live, a0, a1);
+        return;
+    }
     for b in 0..2 {
         if !live.present[b] {
             continue;
@@ -77,9 +120,10 @@ pub fn paint(vs: &mut Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
         label(c, name, CX as i32 + 18, (cy - r) as i32 - 8, Fnt::M, mix(0x000000, 0x4FD98A, 0.8), 0);
     }
     // the two beams: their edges, and a faint light along their middle
+    let beam_half = if live.depth.on() { Layout::new(live.depth.frame.grid[if live.depth.frame.have[0] { 0 } else { 1 }]).grid.fov_x_deg().to_radians() / 2.0 } else { BEAM_HALF };
     for b in 0..2 {
         for sgn in [-1.0f32, 1.0] {
-            let a = BEAM_AT[b] + sgn * BEAM_HALF;
+            let a = BEAM_AT[b] + sgn * beam_half;
             let (x, y) = polar(R, a);
             soft_line(c, CX, cy, x, y, 1.0, GREEN[b], if live.present[b] { 0.34 } else { 0.14 });
         }
@@ -121,7 +165,8 @@ pub fn paint(vs: &mut Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
 
 fn paint_console(vs: &Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
     let x0 = 440;
-    label(c, "RETURNS", x0, PY + 4, Fnt::M, mix(0x000000, 0x4FD98A, 0.9), -1);
+    let cap = if live.depth.on() { "ZONE RETURNS" } else { "RETURNS" };
+    label(c, cap, x0, PY + 4, Fnt::M, mix(0x000000, 0x4FD98A, 0.9), -1);
     for h in 0..2 {
         let (cx, cy, w, hh) = (x0 + h as i32 * 140, PY + 28, 130, 206);
         let g = GREEN[h];
@@ -135,6 +180,11 @@ fn paint_console(vs: &Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
         let big = if on { format!("{}%", ((1.0 - live.v[h]) * 100.0).round() as i32) } else { "--".to_string() };
         label(c, &big, cx + 12, cy + 62, Fnt::L, if on { 0xE8FFF2 } else { DIM }, -1);
         let st = if on { "LOCK" } else if live.touch[h] { "TOUCH" } else { "NO RETURN" };
+        if live.depth.on() && live.depth.pose[h].present {
+            let p = &live.depth.pose[h];
+            label(c, &format!("OPEN {:.0}%", p.open * 100.0), cx + 12, cy + 148, Fnt::M, mix(0x000000, g, 0.85), -1);
+            label(c, &format!("TILT {:+.0}/{:+.0}", p.roll_deg, p.pitch_deg), cx + 12, cy + 168, Fnt::M, mix(0x000000, g, 0.85), -1);
+        }
         label(c, st, cx + 12, cy + 94, Fnt::M, if on { g } else { DIM }, -1);
         let nm = if on && (bars.pitch_hand == h || live.mode == 1) { bars.note[h].clone() } else { String::new() };
         label(c, &nm, cx + 12, cy + 120, Fnt::L, 0xFFFFFF, -1);

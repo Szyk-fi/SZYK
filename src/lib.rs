@@ -89,6 +89,8 @@ pub mod synthesis;
 pub mod flavour;
 pub mod theme;
 pub mod util;
+pub mod zones;
+pub mod zone_sim;
 
 /// Stand-in for the eventual STM32Cube.AI inference call.
 /// Called once per audio block. Replace the body with a real model call
