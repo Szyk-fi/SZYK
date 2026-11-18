@@ -88,7 +88,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "patchhome" => verify_patchhome(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -263,6 +263,7 @@ pub fn render(directory: &str) {
     verify_anemone(&ui, &window, directory);
     verify_orrery(&ui, &window, directory);
     verify_vantage(&ui, &window, directory);
+    verify_chisel(&ui, &window, directory);
     verify_dexed(&ui, &window, directory);
     verify_loom(&ui, &window, directory);
     verify_slicer(&ui, &window, directory);
@@ -5845,5 +5846,108 @@ fn verify_vantage(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory
     play(&mut app, &mut proc, 90, 90.0, &|_| [0.0, 0.0]);
     refresh(ui, &mut app);
     shot("8-touch-hand");
+    // depth data: the sensor model's 8x8 grids made from the same hands (the Depth data setting), in the three views that use them
+    app.sh.t.set(P_DEPTH, 1);
+    for (v, name) in ["lidar", "cloud", "terrain"].iter().enumerate() {
+        app.set_view(v);
+        play(&mut app, &mut proc, 420, 100.0 + 10.0 * v as f32, &hands);
+        refresh(ui, &mut app);
+        save(window, directory, &format!("depth1-vantage-{name}"), 800, 480);
+    }
+    app.sh.t.set(P_DEPTH, 0);
     println!("Vantage: pictures written to {directory}");
+}
+
+fn verify_chisel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::chisel::{model::*, ChiselApp};
+    use portamax_sim::zone_sim::{Scene, Shape};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Chisel".into());
+    let shot = |name: &str| save(window, directory, &format!("depth1-{name}"), 800, 480);
+    let mut app = ChiselApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), None);
+    app.auto = false;
+    let mut proc = app.audio_processor().unwrap();
+    let peak = std::cell::Cell::new(0.0f32);
+    // 60 screen frames a second, with the audio that goes with them (800 samples a frame)
+    let play = |app: &mut ChiselApp, proc: &mut Box<dyn audio::AudioProcessor>, frames: usize, t0: f32, scene: &dyn Fn(f32) -> Scene| {
+        for k in 0..frames {
+            let t = t0 + k as f32 / 60.0;
+            app.sim.scene = scene(t);
+            app.tick(&Input::default());
+            let mut buf = vec![0.0f32; 800 * 2];
+            proc.process(&mut buf, 2, 48_000.);
+            peak.set(buf.iter().fold(peak.get(), |m, x| m.max(x.abs())));
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen, app: &mut ChiselApp| {
+        ui.set_hint_text(app.hint().into());
+        let extra = app.slint_extra();
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    // 0. nobody has started: silent, with the way to start it
+    play(&mut app, &mut proc, 90, 0.0, &|_| Scene::away());
+    assert_eq!(peak.get(), 0.0, "Chisel is silent when it opens");
+    refresh(ui, &mut app);
+    shot("0-waiting");
+    // a hand that opens and closes, tilts and drifts over the gap between the two windows
+    let hand = |t: f32| {
+        let mut s = Scene::at(Shape::Hand, 6.5 * (t * 0.5).sin(), 1.5 * (t * 0.8).cos(), 19.0 + 4.0 * (t * 0.7).sin());
+        s.roll = 0.35 * (t * 0.45).sin();
+        s.pitch = 0.2 * (t * 0.6 + 1.0).cos();
+        s.open = 0.55 + 0.45 * (t * 0.35 + 0.4).sin();
+        s
+    };
+    let names = ["1-mesh", "2-wire", "3-points", "4-height", "5-contour"];
+    for (v, name) in names.iter().enumerate() {
+        app.set_view(v);
+        play(&mut app, &mut proc, 240, 3.0, &hand);
+        assert!(peak.get() > 0.02, "the hand is heard ({})", peak.get());
+        refresh(ui, &mut app);
+        shot(name);
+    }
+    // the scan: a cup carried over both windows, no IMU, so only what passes the sensors is kept
+    app.set_view(5);
+    play(&mut app, &mut proc, 480, 20.0, &|t| { let mut s = Scene::at(Shape::Cup, -12.0 + 24.0 * (0.5 + 0.5 * (t * 0.5).sin()), 3.0 * (t * 0.9).cos(), 17.0); s.roll = 0.0; s });
+    refresh(ui, &mut app);
+    shot("6-scan");
+    // a ball, to show the surface of something that is not a hand, in the mesh
+    app.set_view(0);
+    app.sim.scene = Scene::at(Shape::Ball, -8.0, 0.0, 17.0);
+    play(&mut app, &mut proc, 120, 30.0, &|_| Scene::at(Shape::Ball, -8.0, 0.0, 17.0));
+    refresh(ui, &mut app);
+    shot("7-ball-mesh");
+    // the slices sculpt mode, a take looping, and the grid at 3x3 for comparison
+    app.sh.t.set(P_MAP, 1);
+    play(&mut app, &mut proc, 120, 40.0, &hand);
+    app.toggle_rec();
+    play(&mut app, &mut proc, 180, 41.0, &hand);
+    app.toggle_rec();
+    app.toggle_loop();
+    play(&mut app, &mut proc, 90, 44.0, &|_| Scene::away());
+    refresh(ui, &mut app);
+    shot("8-take-loop");
+    app.take.playing = false;
+    app.sh.t.set(P_GRID, 0);
+    play(&mut app, &mut proc, 200, 50.0, &hand);
+    refresh(ui, &mut app);
+    shot("9-grid-3x3");
+    app.sh.t.set(P_GRID, 3);
+    // the settings sheet, every page
+    app.menu = true;
+    for pg in 0..3 {
+        app.focus = [0usize, 12, 24][pg] + 1;
+        refresh(ui, &mut app);
+        shot(&format!("10-settings-{}", pg + 1));
+    }
+    app.menu = false;
+    // a finger holding the virtual hand on the stage
+    app.pointer(580.0, 150.0);
+    play(&mut app, &mut proc, 90, 60.0, &|_| Scene::away());
+    refresh(ui, &mut app);
+    shot("11-touch-stage");
+    println!("Chisel: pictures written to {directory}");
 }

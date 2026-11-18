@@ -73,6 +73,9 @@ pub struct ControllerState {
     pub stick: [AtomicF32; 2],
     stick_click: AtomicBool,
     pub hands: [AtomicF32; 2],
+    /// The newest zone-grid scan of each depth sensor, set by the sensor driver's ROI-scan mode (`set_zones`). `None`
+    /// while the firmware only gives the single closeness number in `hands`, which is how it is today.
+    zones: std::sync::Mutex<[Option<crate::zones::ZoneReading>; 2]>,
     pub shoulders: [AtomicBool; 2],
     shoulder_press: [AtomicBool; 2],
     pub midi_keys: [AtomicU8; 128],
@@ -106,6 +109,7 @@ impl ControllerState {
             stick: std::array::from_fn(|_| AtomicF32::new(0.0)),
             stick_click: AtomicBool::new(false),
             hands: std::array::from_fn(|_| AtomicF32::new(0.0)),
+            zones: std::sync::Mutex::new([None; 2]),
             shoulders: std::array::from_fn(|_| AtomicBool::new(false)),
             shoulder_press: std::array::from_fn(|_| AtomicBool::new(false)),
             midi_keys: std::array::from_fn(|_| AtomicU8::new(0)),
@@ -113,6 +117,17 @@ impl ControllerState {
             mod_wheel: AtomicF32::new(0.0),
             aftertouch: AtomicF32::new(0.0),
             pad_pressure: std::array::from_fn(|_| AtomicF32::new(0.0)),
+        }
+    }
+
+    /// The sensor driver's newest zone-grid scan for `side` (0 = left, 1 = right); `None` when that sensor stopped or is not
+    /// in zone mode. The same path the simulator's sensor model uses is `Input::zones`, so an app cannot tell them apart
+    /// except by `ZoneReading::source`.
+    pub fn set_zones(&self, side: usize, reading: Option<crate::zones::ZoneReading>) {
+        if side < 2 {
+            if let Ok(mut z) = self.zones.lock() {
+                z[side] = reading;
+            }
         }
     }
 
@@ -161,6 +176,10 @@ impl ControllerState {
             stick: [pick(self.stick[0].get(), other.stick[0]), pick(self.stick[1].get(), other.stick[1])],
             stick_click: self.stick_click.swap(false, r) || other.stick_click,
             hands: [self.hands[0].get().max(other.hands[0]), self.hands[1].get().max(other.hands[1])],
+            zones: {
+                let ours = self.zones.lock().map(|z| *z).unwrap_or([None; 2]);
+                [other.zones[0].or(ours[0]), other.zones[1].or(ours[1])]
+            },
             shoulders: [self.shoulders[0].load(r) || other.shoulders[0], self.shoulders[1].load(r) || other.shoulders[1]],
             shoulder_press: [self.shoulder_press[0].swap(false, r) || other.shoulder_press[0], self.shoulder_press[1].swap(false, r) || other.shoulder_press[1]],
             midi_keys: midi,

@@ -1,0 +1,25 @@
+id = "chisel"
+name = "Chisel"
+category = "instrument"
+description = "Sculpt sound with the shape of your hand. The two depth sensors give a 3D zone grid, shown as a mesh, wireframe, points, height map, contour map or scan. Relief becomes the spectrum, tilt the filter and pan. Freeze or loop a take; MIDI and CV out."
+audio_outputs = ["Chisel"]
+note_outputs = ["Chisel"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Chisel Level",
+    "Chisel: Space",
+    "Chisel: Brightness",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Chisel: V/Oct Out",
+    "Chisel: Gate Out",
+    "Chisel: Height",
+    "Chisel: Tilt",
+    "Chisel: Open",
+    "Chisel: Take",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Chisel: Gate Out" = "gate"

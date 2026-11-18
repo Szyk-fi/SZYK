@@ -73,6 +73,11 @@ pub struct Input {
     /// comes closer. On hardware these are the two time-of-flight
     /// sensors; in the sim, the frame's sensor strips or L2/R2.
     pub hands: [f32; 2],
+    /// Optional zone grid of each depth sensor (`zones.rs`): up to 5 x 5 ranges per sensor with status and signal. `None`
+    /// on today's path (one closeness number in `hands`); an app that wants zones asks for them and falls back when
+    /// they are absent. Filled by `ControllerState::set_zones` on the device (needs the ROI-scan firmware mode, see
+    /// docs/DEPTH_IMAGING.md) and by the simulator's sensor model, which says so (`ZoneReading::source`).
+    pub zones: [Option<crate::zones::ZoneReading>; 2],
     /// Set by the performance router on the screen's input when nothing owns the performance (MIDI disarmed):
     /// an app that reads the depth sensors itself (Theremin) must then ignore every hand source, including its own
     /// on-screen hands. Defaults to false (armed).

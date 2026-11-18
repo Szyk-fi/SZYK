@@ -55,6 +55,8 @@ pub struct Shared {
     pub armed: AtomicBool,
     /// The Space and Brightness modulation inputs (-1..1), read by the audio callback.
     pub cv: [AtomicF32; 2],
+    /// How open the hands are, 0..1 (0.5 when there is no depth data: no effect). Brightens the sound.
+    pub open: AtomicF32,
     pub out: Out,
 }
 
@@ -71,6 +73,7 @@ impl Shared {
             release: AtomicU32::new(0),
             armed: AtomicBool::new(true),
             cv: [AtomicF32::new(0.0), AtomicF32::new(0.0)],
+            open: AtomicF32::new(0.5),
             out: Out {
                 level: AtomicF32::new(0.0),
                 bands: std::array::from_fn(|_| AtomicF32::new(0.0)),
@@ -323,7 +326,7 @@ impl Engine {
 
         let (ph, oh) = (cfg.hand, 1 - cfg.hand);
         let (hp, ho) = (self.hands[ph], self.hands[oh]);
-        let mut perf = Perf { amp: 1.0, bright: cfg.bright + sh.cv[1].get() * 0.5, space: cfg.space + sh.cv[0].get() * 0.5, vib: cfg.vib * 0.5 + stick_vib, speed: 1.0, ..Default::default() };
+        let mut perf = Perf { amp: 1.0, bright: cfg.bright + sh.cv[1].get() * 0.5 + (sh.open.get().clamp(0.0, 1.0) - 0.5) * 0.5, space: cfg.space + sh.cv[0].get() * 0.5, vib: cfg.vib * 0.5 + stick_vib, speed: 1.0, ..Default::default() };
 
         // 1. where the pitch comes from: a hand, else a pad, else a MIDI key
         let mut shown = [0.0f32; 2];

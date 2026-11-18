@@ -634,6 +634,21 @@ No ports (a screen-only app).
 |---|---|---|---|---|
 | out | audio Cairn | audio | wired | declared on the AudioBus |
 
+### Chisel
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Chisel: Space | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Chisel: Brightness | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Chisel | audio | wired | declared on the AudioBus |
+| out | notes Chisel | notes | works | notes seen in the audit |
+| out | Chisel: V/Oct Out | V/Oct | works | moved in the audit |
+| out | Chisel: Gate Out | gate/trig | works | moved in the audit |
+| out | Chisel: Height | CV | works | moved in the audit |
+| out | Chisel: Tilt | CV | works | moved in the audit |
+| out | Chisel: Open | CV | works | moved in the audit |
+| out | Chisel: Take | CV | unverified | declared; did not move in the generic scenario |
+
 ### Chop
 
 | dir | port | kind | status | note |
@@ -1918,4 +1933,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-130 apps. Port rows: 354 works, 763 wired, 120 unverified, 0 declared only, 0 missing, 11 n/a.
+131 apps. Port rows: 360 works, 766 wired, 121 unverified, 0 declared only, 0 missing, 11 n/a.

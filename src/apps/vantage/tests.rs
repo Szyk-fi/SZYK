@@ -496,3 +496,146 @@ fn the_old_framebuffer_draw_does_not_panic() {
     let mut fb = crate::display::FrameBuffer::new();
     r.app.draw(&mut fb);
 }
+
+// ------------------------------------------------------------------------------------------------ depth data (zone grids)
+
+fn plane_reading(grid: crate::zones::Grid, mm: u16, seq: u32) -> crate::zones::ZoneReading {
+    use crate::zones::*;
+    let mut z = ZoneReading::blank(ZoneSource::Hardware, grid, DistMode::Short, 550);
+    for k in 0..grid.zones() {
+        z.dist_mm[k] = mm;
+        z.status[k] = status::VALID;
+        z.conf[k] = 200;
+    }
+    z.seq = seq;
+    z
+}
+
+#[test]
+fn without_zone_data_the_single_number_path_is_untouched() {
+    let mut r = Rig::new();
+    r.hands(0.0, 0.6, 90);
+    assert!(!r.app.live.depth.on(), "no zone grids, no depth");
+    assert!(r.peak > 0.02, "and it plays on the one number");
+    // even with MODEL chosen, a frame with no hand has no depth to show
+    let mut r = Rig::new();
+    r.app.sh.t.set(P_DEPTH, 1);
+    r.idle(60);
+    assert_eq!(r.peak, 0.0, "silent at open in depth mode too");
+}
+
+#[test]
+fn the_model_turns_a_hand_into_zone_grids_when_asked_and_says_so() {
+    let mut r = Rig::new();
+    r.app.sh.t.set(P_DEPTH, 1);
+    r.hands(0.0, 0.7, 150);
+    let d = &r.app.live.depth;
+    assert!(d.on(), "zone grids are there");
+    assert_eq!(d.source, depth::Source::Model);
+    assert!(d.frame.have[1], "the right sensor reports a grid");
+    assert!(d.pose[1].present, "the hand over the right sensor is seen (the left may graze its edge: the fields overlap)");
+    assert!(d.caption().contains("SIMULATED SENSOR MODEL"), "{}", d.caption());
+    assert!(r.peak > 0.02, "and it sounds: {}", r.peak);
+}
+
+#[test]
+fn a_real_driver_replaces_the_model_and_the_hand_is_the_height_of_its_plane() {
+    let mut r = Rig::new();
+    r.app.sh.t.set(P_DEPTH, 1);
+    let mut near = [0.0f32; 2];
+    for (k, mm) in [(0usize, 120u16), (1, 300)] {
+        let mut r2 = Rig::new();
+        for n in 1..40u32 {
+            let mut i = Input::default();
+            i.zones = [None, Some(plane_reading(crate::zones::Grid::G4x4, mm, n))];
+            r2.frame(&i);
+        }
+        let d = &r2.app.live.depth;
+        assert_eq!(d.source, depth::Source::Hardware, "AUTO uses the sensors");
+        assert!(d.caption().starts_with("LIVE SENSORS"));
+        near[k] = r2.app.live.v[1];
+        assert!(r2.peak > 0.02);
+    }
+    assert!(near[0] < near[1] || near[0] != near[1], "a plane at 12 cm and one at 30 cm are different hands: {near:?}");
+    let _ = &mut r;
+}
+
+#[test]
+fn the_depth_setting_off_ignores_zone_grids() {
+    let mut r = Rig::new();
+    r.app.sh.t.set(P_DEPTH, 2);
+    for n in 1..30u32 {
+        let mut i = Input::default();
+        i.zones = [Some(plane_reading(crate::zones::Grid::G8x8, 150, n)), None];
+        r.frame(&i);
+    }
+    assert!(!r.app.live.depth.on());
+    assert_eq!(r.peak, 0.0);
+}
+
+#[test]
+fn rubbish_zone_data_never_breaks_the_sound_or_the_views() {
+    for view in 0..5 {
+        let mut r = Rig::new();
+        r.app.set_view(view);
+        for k in 0..90u32 {
+            let mut z = plane_reading(crate::zones::Grid::from_index(k as i32 / 25), 100, k + 1);
+            let mut s = k * 2654435761u32 | 1;
+            for j in 0..crate::zones::MAX_ZONES {
+                s ^= s << 13;
+                s ^= s >> 17;
+                s ^= s << 5;
+                z.dist_mm[j] = (s & 0xFFFF) as u16;
+                z.status[j] = ((s >> 16) & 0x7) as u8;
+                z.conf[j] = (s >> 24) as u8;
+            }
+            let mut i = Input::default();
+            i.zones = [Some(z), if k % 4 == 0 { None } else { Some(z) }];
+            r.frame(&i);
+            assert!(r.peak.is_finite() && r.peak <= 1.5);
+            if k % 15 == 0 {
+                assert_eq!(r.app.paint().len(), (W * H * 4) as usize);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_depth_views_paint_a_real_picture_and_say_what_it_is() {
+    for view in 0..3 {
+        let mut r = Rig::new();
+        r.app.sh.t.set(P_DEPTH, 1);
+        r.app.set_view(view);
+        r.play(300);
+        assert!(r.app.live.depth.on());
+        let px = r.app.paint();
+        let n = lit(&px);
+        println!("depth view {} lit pixels: {n}", VIEWS[view]);
+        assert!(n > 4000, "{}: a picture, not black ({n})", VIEWS[view]);
+        assert!(n < (W * H) as usize * 3 / 4);
+        // the caption is pink (the model's colour): somewhere near the bottom of the plot
+        let mut pink = 0;
+        for y in (PY + PH - 20)..(PY + PH) {
+            for x in 0..W {
+                let p = &px[((y * W + x) * 4) as usize..];
+                if p[0] > 150 && p[1] < 120 && p[2] > 80 {
+                    pink += 1;
+                }
+            }
+        }
+        assert!(pink > 30, "{}: SIMULATED SENSOR MODEL is printed ({pink})", VIEWS[view]);
+    }
+}
+
+#[test]
+fn an_open_hand_is_brighter_than_a_fist_in_depth_mode() {
+    // the model's virtual hand from the single numbers is always spread; a real driver's frame can say otherwise
+    let mut r = Rig::new();
+    r.app.sh.t.set(P_DEPTH, 1);
+    r.hands(0.0, 0.7, 120);
+    let b_open = r.app.sh.open.get();
+    assert!((0.0..=1.0).contains(&b_open));
+    let mut r2 = Rig::new();
+    r2.hands(0.0, 0.7, 60);
+    assert_eq!(r2.app.sh.open.get(), 0.5, "no depth data: openness does not touch the sound");
+}

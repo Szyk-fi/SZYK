@@ -3,9 +3,12 @@
 //! width at the left and right: the height is the hand's closeness and the colour is its pitch. The ridge between them
 //! is not measured (there is no sensor there); a small ripple on each row is the real audio spectrum of that moment.
 
+use super::depth::REACH_CM;
 use super::live::*;
 use super::model::*;
 use super::ui::*;
+use crate::apps::chisel::gfx::height_rgb;
+use crate::apps::chisel::model::closeness;
 use crate::apps::pedalboard::canvas::{mix, Canvas, Fnt};
 
 const ROWS: usize = 44;
@@ -19,6 +22,10 @@ fn gauss(u: f32, c: f32, s: f32) -> f32 {
 }
 
 pub fn paint(vs: &mut Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
+    if live.depth.on() {
+        depth_terrain(c, live);
+        return;
+    }
     let front = (PY + PH - 30) as f32;
     let span = PH as f32 * 0.58;
     for k in (0..ROWS).rev() {
@@ -90,4 +97,68 @@ pub fn paint(vs: &mut Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
     label(c, "NOW", 32, (front + 4.0) as i32, Fnt::M, mix(0x000000, 0xFFB86B, 0.8), -1);
     label(c, "4 S AGO", 32, (front - span) as i32 - 6, Fnt::M, mix(0x000000, 0xFFB86B, 0.5), -1);
     label(c, "HEIGHT = CLOSENESS  COLOUR = PITCH", 700, PY + 6, Fnt::M, mix(0x000000, 0xFFB86B, 0.55), 1);
+}
+
+/// With zone grids the terrain is the depth image itself: one ridge for each row of the grid (the far row at the back), each
+/// made of the columns of both sensors side by side, height = how close. A zone that returned nothing is a flat gap.
+fn depth_terrain(c: &mut Canvas, live: &Live) {
+    let d = &live.depth;
+    let mut cols: Vec<(usize, usize)> = Vec::with_capacity(16);
+    let mut rows = 0;
+    for s in 0..2 {
+        if d.frame.have[s] {
+            for i in 0..d.frame.grid[s].cols() {
+                cols.push((s, i));
+            }
+            rows = rows.max(d.frame.grid[s].rows());
+        }
+    }
+    if cols.is_empty() || rows == 0 {
+        return;
+    }
+    let front = (PY + PH - 34) as f32;
+    let span = PH as f32 * 0.52;
+    for j in 0..rows {
+        let t = (j as f32 + 0.5) / rows as f32;
+        let base_y = front - span * (1.0 - t).powf(0.9);
+        let s = 0.55 + 0.45 * t;
+        let width = 660.0 * s;
+        let x0 = 360.0 - width / 2.0;
+        let amp = 140.0 * s;
+        let mut pts: Vec<(f32, f32, f32)> = Vec::with_capacity(cols.len());
+        for (ci, (sd, i)) in cols.iter().enumerate() {
+            let g = d.frame.grid[*sd];
+            let cl = if j < g.rows() {
+                let q = &d.frame.cells[*sd][j * g.cols() + i];
+                if q.ok { closeness(q.p[2], REACH_CM) } else { 0.0 }
+            } else {
+                0.0
+            };
+            pts.push((x0 + width * (ci as f32 + 0.5) / cols.len() as f32, base_y - amp * cl, cl));
+        }
+        // hide what is behind: black from the ridge down to this row's floor
+        for w in pts.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            for xx in (a.0 as i32)..(b.0 as i32) {
+                let u = (xx as f32 - a.0) / (b.0 - a.0).max(1.0);
+                let y = a.1 + (b.1 - a.1) * u;
+                for yy in (y.max(PY as f32) as i32)..((base_y + 3.0) as i32).min(PY + PH) {
+                    c.put(xx, yy, 0x000000, 1.0);
+                }
+            }
+        }
+        for w in pts.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let col = height_rgb((a.2 + b.2) / 2.0);
+            soft_line(c, a.0, a.1, b.0, b.1, 1.3, col, 0.55 + 0.4 * t);
+        }
+        for p in &pts {
+            if p.2 > 0.0 {
+                glow(c, p.0, p.1, 5.0 + 5.0 * t, height_rgb(p.2), 0.5);
+            }
+        }
+    }
+    label(c, "ONE RIDGE PER ROW OF THE GRID . HEIGHT = CLOSENESS", 700, PY + 6, Fnt::M, mix(0x000000, 0xFFB86B, 0.55), 1);
+    label(c, "FAR ROW", 32, (front - span) as i32 - 6, Fnt::M, mix(0x000000, 0xFFB86B, 0.5), -1);
+    label(c, "NEAR ROW", 32, (front + 4.0) as i32, Fnt::M, mix(0x000000, 0xFFB86B, 0.8), -1);
 }

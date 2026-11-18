@@ -8,17 +8,32 @@ Nothing here has been heard by ear and nothing has run on a Rove: it is built an
 
 ## What the sensors really give (read this first)
 
-Each sensor gives **one number**: how close the nearest thing is, 0 for nothing there up to 1 for as close as it reads.
-There is no angle, no grid and no depth image. So Vantage does not pretend to scan a room: every "scanning" picture is
-drawn from the **history** of those two numbers (the last six seconds), and the pictures say so (the lidar view's
-caption is `TWO RANGE SENSORS: ONE DISTANCE EACH`). The radar sweep arm turns because that is how the picture is drawn,
-not because anything is scanning; it re-reads the newest range on each pass.
+**Today** each sensor gives **one number** to the apps: how close the nearest thing is, 0 for nothing there up to 1 for as close as
+it reads. There is no angle, no grid and no depth image. On that path Vantage does not pretend to scan a room: every "scanning"
+picture is drawn from the **history** of those two numbers (the last six seconds), and the pictures say so. The radar sweep arm turns
+because that is how the picture is drawn, not because anything is scanning; it re-reads the newest range on each pass.
 
-Assumptions that have not been checked on hardware: the sensors are time-of-flight parts with a field of view of about
-27 degrees (the cones in the picture are drawn that wide), they report about 30 to 100 times a second, and the first
-reading after a hand arrives can be a few tens of milliseconds late. The engine takes all of that into account the same
-way: it follows each hand with a short smoothing, waits 60 ms before it decides a hand has gone (a ToF sensor drops
-single readings), and treats anything that is not a finite number as "no hand".
+**With the new sensors** (the plan is two ams OSRAM TMF8828 multizone sensors, `docs/DEPTH_IMAGING.md`), each sensor gives a **grid of
+distances** (up to 8 x 8) at about 8 to 15 frames a second. When the firmware driver hands those grids to the apps
+(`Input::zones`), or when you ask for the simulator's **sensor model** with the `Depth data` setting (MODEL), Vantage uses them:
+
+* each hand's **height** is taken from the whole silhouette, not from one beam, so it is steadier and does not jump when a finger moves;
+* each hand's **tilt** (roll and pitch, degrees) and **openness** (a proxy: width and roughness of what is seen, not a finger
+  count) are read; openness brightens the sound (an open hand is brighter, a fist darker, up to half the brightness setting either way);
+  tilt and openness are shown on the console;
+* a **sweep, push or pull** of the nearer hand is recognised and shown (Chisel uses the same rules to change octave and accent; Vantage
+  only shows them);
+* LIDAR, CLOUD and TERRAIN show the **real depth image** instead of the history (below).
+
+`Depth data`: AUTO (the default) uses zone grids if the sensors give them and the single number otherwise; MODEL asks the simulator's model for
+grids made from the same hands (a virtual hand over each sensor at the height the hand's number says; the pictures say `SIMULATED SENSOR
+MODEL` in pink); OFF never uses them. **Nothing has run on a Rove**: the firmware has no such driver yet, so on the device AUTO means the single number
+until it does. Without zone data every test and every picture of the old path is unchanged.
+
+The model: the single-number path assumes time-of-flight sensors that report about 30 to 100 times a second, and the first reading after a hand
+arrives can be a few tens of milliseconds late. The engine takes that into account: it follows each hand with a short smoothing, waits 60 ms
+before it decides a hand has gone, and treats anything that is not a finite number as "no hand". On the depth path the frame is held between
+frames, glides at 50 ms and counts as "no hand" if it stops changing for 0.6 s.
 
 In the simulator the hands are the two sensor strips of the frame, the O and P keys, or a finger or mouse on this
 app's picture (left half is the left hand, right half the right hand; up is closer; the bottom edge takes the hand away;
@@ -55,9 +70,9 @@ It opens silent and stays silent until a hand arrives. Leaving the app, STOP or 
 
 | View | What it shows |
 |---|---|
-| LIDAR | The classic: a radar screen. A bright arm sweeps (one turn in 0.42 s), range rings, bearing ticks, and each hand leaves a decaying phosphor-green return where it was when the arm passed. Two cones show the sensors' fields of view; each hand has a labelled contact (note and range). To the right a console with RANGE %, LOCK or NO RETURN, the note, a range bar and a six second range strip. |
-| CLOUD | A point cloud in perspective, slowly orbiting: each reading becomes a point in space (time along one axis, range along another, pitch up), the live hands are bright discs, and the floor grid and sensor cones give it a room. |
-| TERRAIN | Forty-four ridge lines, hidden-line, scrolling away. The hands raise peaks in them; the sound's own spectrum ripples the ridges; colour follows the pitch. |
+| LIDAR | The classic: a radar screen. (With zone grids the sweep reads **real returns**: each zone paints an arc of its own width at its own distance as the arm passes its bearing, the beams are drawn at the real field of view, and the console adds OPEN and TILT. The bearings within a beam are real; the two beams are fanned apart for legibility.) A bright arm sweeps (one turn in 0.42 s), range rings, bearing ticks, and each hand leaves a decaying phosphor-green return where it was when the arm passed. Two cones show the sensors' fields of view; each hand has a labelled contact (note and range). To the right a console with RANGE %, LOCK or NO RETURN, the note, a range bar and a six second range strip. |
+| CLOUD | (With zone grids: every point is a measured zone placed in the room, neighbouring zones within 6 cm are joined into a net, and the history is not drawn.) A point cloud in perspective, slowly orbiting: each reading becomes a point in space (time along one axis, range along another, pitch up), the live hands are bright discs, and the floor grid and sensor cones give it a room. |
+| TERRAIN | (With zone grids: **the depth image itself**, one ridge for each row of the grid with both sensors' columns side by side, height = how close, a flat gap where a zone returned nothing.) Forty-four ridge lines, hidden-line, scrolling away. The hands raise peaks in them; the sound's own spectrum ripples the ridges; colour follows the pitch. |
 | AURORA | Curtains of light that follow the sound's eight bands, particles that the hands attract and swirl, ribbons and stars. |
 | RINGS | A pitch wheel (one turn is one octave) with the scale's notes as nodes, comets for each hand, a ripple every time the note changes and a ring of bars for the spectrum. |
 
@@ -69,7 +84,7 @@ Everything is drawn in black with soft light; text is at least 14 px and every t
 
 Three pages: PLAY (Mode, Voice, Pitch hand, Other hand, Scale, Root, Low note, Range, Glide, Hold, View, Plays),
 RESPONSE AND SOUND (Pitch curve, Other curve, Far cut, Near cut, Brightness, Vibrato, Echo, Space) and PATTERNS (Chord,
-Pattern, Rate, Tempo, Duet offset). Up and down walk the rows, left and right change, SELECT resets a row, a second
+Pattern, Rate, Tempo, Duet offset, Depth data). Up and down walk the rows, left and right change, SELECT resets a row, a second
 SELECT resets all, a tap on a row's left or right half steps it. (In the list view `Plays` comes first with the chosen instrument's own settings listed under it, as for every note source; on this app's own sheet only `Plays` is shown.) `Plays` sends the notes to another instrument or MIDI
 (the audio stays on this app unless the notes are routed away).
 
@@ -109,6 +124,12 @@ requires the level to stay within 3 dB, 12 dB for the voices that ring out by th
 None of this has been measured on the device's CPU. The painting is done in software into one RGBA canvas; if a view is
 too slow on the device the TERRAIN and CLOUD views are the ones to look at first (the ridge fill is the heaviest part).
 
+## Tests for the depth path
+
+No zone data means no depth (the single-number path is unchanged and silent at open); the model turns a hand into grids when asked and says so; a hand-made
+hardware reading replaces the model and is called LIVE SENSORS; OFF ignores grids; rubbish zone data (any grid, status, distance) never breaks the sound or the
+views; the three depth views paint a real picture with the pink tag; openness reaches the sound only when there is depth data.
+
 ## SNAP
 
 The SNAP has no depth sensors, so Vantage has no SNAP layout and nothing is faked for it.
@@ -117,5 +138,5 @@ The SNAP has no depth sensors, so Vantage has no SNAP layout and nothing is fake
 
 `src/apps/vantage/`: `model.rs` (the rules: curves, window, scale, chords, arpeggios, the hand follower),
 `dsp.rs` (voices, echo, reverb, meter), `engine.rs` (the audio thread), `ui.rs` (bars, sheet, hit targets),
-`live.rs` (what the pictures remember), `v_ppi.rs`, `v_cloud.rs`, `v_terrain.rs`, `v_aurora.rs`, `v_rings.rs` (the five
+`live.rs` (what the pictures remember), `depth.rs` (zone grids: the model, the frame, the poses, the gestures), `v_ppi.rs`, `v_cloud.rs`, `v_terrain.rs`, `v_aurora.rs`, `v_rings.rs` (the five
 views), `mod.rs` (the app and the processor). Presets: `assets/presets/vantage.json`, written by `tools/gen_vantage.py`.

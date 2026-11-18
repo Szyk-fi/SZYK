@@ -23,6 +23,8 @@ pub const BEAM_HALF: f32 = 0.236;
 /// The numbers one frame of the picture is made from.
 #[derive(Clone, Copy)]
 pub struct Live {
+    /// Zone grids, poses and gestures when there are any (`depth.rs`); `depth.on()` says whether to use them.
+    pub depth: super::depth::DepthLive,
     /// Window-normalised closeness per hand, 0..1 (0 when absent).
     pub v: [f32; 2],
     pub present: [bool; 2],
@@ -47,6 +49,7 @@ pub struct Live {
 impl Default for Live {
     fn default() -> Live {
         Live {
+            depth: super::depth::DepthLive::default(),
             v: [0.0; 2],
             present: [false; 2],
             semis: [0.0; 2],
@@ -183,6 +186,10 @@ impl Visuals {
             2 => super::v_terrain::paint(self, c, live, bars),
             3 => super::v_aurora::paint(self, c, live, bars),
             _ => super::v_rings::paint(self, c, live, bars),
+        }
+        if live.depth.on() {
+            let col = if live.depth.source == super::depth::Source::Model { 0xFF4FA3 } else { 0x4DFF8A };
+            label(c, &live.depth.caption(), 360, PY + PH - 14, crate::apps::pedalboard::canvas::Fnt::M, col, 0);
         }
         if self.engaged < 1.2 && live.armed {
             let a = (0.55 + 0.45 * (self.t * 2.6).sin()) * (1.0 - self.engaged / 1.2).clamp(0.0, 1.0);
