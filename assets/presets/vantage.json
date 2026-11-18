@@ -1,0 +1,307 @@
+{
+ "app": "vantage",
+ "categories": [
+  "Classic",
+  "Pads",
+  "Pluck",
+  "Rhythm",
+  "Wild"
+ ],
+ "init": {
+  "Mode": 0.0,
+  "Voice": 0.0,
+  "Pitch hand": 1.0,
+  "Other hand": 0.25,
+  "Scale": 0.4375,
+  "Root": 0.0,
+  "Low note": 0.5,
+  "Range": 0.25,
+  "Glide": 0.444444,
+  "Hold": 0.0,
+  "Pitch curve": 0.0,
+  "Other curve": 0.0,
+  "Far cut": 0.111111,
+  "Near cut": 0.125,
+  "Brightness": 0.6,
+  "Vibrato": 0.0,
+  "Echo": 0.3,
+  "Space": 0.4,
+  "Chord": 0.0,
+  "Pattern": 0.0,
+  "Rate": 0.2,
+  "Tempo": 0.285714,
+  "Duet offset": 0.666667
+ },
+ "presets": [
+  {
+   "name": "Etherwave",
+   "category": "Classic",
+   "character": "airy",
+   "purpose": "The old instrument: a free sine, gliding, volume under the left hand. Nothing snaps; you find the notes.",
+   "values": {
+    "Mode": 0.0,
+    "Voice": 0.0,
+    "Scale": 0.0,
+    "Other hand": 0.5,
+    "Glide": 0.666667,
+    "Vibrato": 0.3,
+    "Echo": 0.5,
+    "Space": 0.7,
+    "Brightness": 1.0
+   }
+  },
+  {
+   "name": "Quiet Pentatonic",
+   "category": "Classic",
+   "character": "gentle",
+   "purpose": "A sine on the major pentatonic: wrong notes do not exist. The easiest way to start.",
+   "values": {
+    "Mode": 0.0,
+    "Voice": 0.0,
+    "Scale": 0.4375,
+    "Glide": 0.444444,
+    "Echo": 0.5,
+    "Space": 0.6,
+    "Brightness": 1.0
+   }
+  },
+  {
+   "name": "Glass Harp",
+   "category": "Classic",
+   "character": "glassy",
+   "purpose": "Bell tones on a wide range; far is low, near is high; the other hand brightens it.",
+   "values": {
+    "Mode": 0.0,
+    "Voice": 0.4,
+    "Scale": 0.4375,
+    "Range": 0.5,
+    "Other hand": 0.25,
+    "Brightness": 0.7,
+    "Echo": 0.4,
+    "Space": 0.6,
+    "Glide": 0.222222
+   }
+  },
+  {
+   "name": "Choir Of One",
+   "category": "Pads",
+   "character": "warm",
+   "purpose": "A vowel that opens as the other hand comes near. Slow glide, a long hall.",
+   "values": {
+    "Mode": 0.0,
+    "Voice": 0.8,
+    "Scale": 0.4375,
+    "Glide": 0.777778,
+    "Other hand": 0.25,
+    "Brightness": 0.5,
+    "Space": 0.8,
+    "Echo": 0.3,
+    "Vibrato": 0.3
+   }
+  },
+  {
+   "name": "Held Chord",
+   "category": "Pads",
+   "character": "lush",
+   "purpose": "A pad triad that follows your hand up and down the scale. Latch it and walk away.",
+   "values": {
+    "Mode": 0.666667,
+    "Voice": 0.2,
+    "Scale": 0.125,
+    "Chord": 0.0,
+    "Glide": 0.666667,
+    "Brightness": 0.4,
+    "Space": 0.7,
+    "Echo": 0.3,
+    "Hold": 1.0
+   }
+  },
+  {
+   "name": "Open Fifths",
+   "category": "Pads",
+   "character": "wide",
+   "purpose": "Open voicings on pulse waves, wide and slow. Brightness is the other hand.",
+   "values": {
+    "Mode": 0.666667,
+    "Voice": 0.6,
+    "Scale": 0.125,
+    "Chord": 1.0,
+    "Other hand": 0.25,
+    "Glide": 0.555556,
+    "Space": 0.6,
+    "Echo": 0.4,
+    "Brightness": 0.5
+   }
+  },
+  {
+   "name": "Sus Cloud",
+   "category": "Pads",
+   "character": "floating",
+   "purpose": "Suspended chords on a choir: nothing resolves, so nothing is ever wrong.",
+   "values": {
+    "Mode": 0.666667,
+    "Voice": 0.8,
+    "Scale": 0.4375,
+    "Chord": 0.5,
+    "Glide": 0.777778,
+    "Space": 0.9,
+    "Echo": 0.4,
+    "Brightness": 0.4
+   }
+  },
+  {
+   "name": "Two Hands Duet",
+   "category": "Classic",
+   "character": "playful",
+   "purpose": "Each hand plays a voice, a fifth-and-octave apart. Play one against the other.",
+   "values": {
+    "Mode": 0.333333,
+    "Voice": 0.4,
+    "Scale": 0.4375,
+    "Range": 0.25,
+    "Other hand": 0.0,
+    "Space": 0.5,
+    "Echo": 0.4,
+    "Glide": 0.333333
+   }
+  },
+  {
+   "name": "Pluck The Air",
+   "category": "Pluck",
+   "character": "bright",
+   "purpose": "Strings plucked as you move through notes. Quick moves ring, slow moves whisper.",
+   "values": {
+    "Mode": 0.0,
+    "Voice": 1.0,
+    "Scale": 0.4375,
+    "Glide": 0.0,
+    "Brightness": 0.7,
+    "Space": 0.4,
+    "Echo": 0.3,
+    "Range": 0.5
+   }
+  },
+  {
+   "name": "Harp Sweep",
+   "category": "Pluck",
+   "character": "silky",
+   "purpose": "A harp across four octaves: sweep a hand and every scale note rings.",
+   "values": {
+    "Mode": 0.0,
+    "Voice": 1.0,
+    "Scale": 0.125,
+    "Range": 0.75,
+    "Glide": 0.0,
+    "Brightness": 0.8,
+    "Echo": 0.5,
+    "Space": 0.6,
+    "Other hand": 0.75
+   }
+  },
+  {
+   "name": "Lidar Arp",
+   "category": "Rhythm",
+   "character": "driving",
+   "purpose": "A sixteenth arpeggio of the chord under the hand. Left hand sets the speed of the sweep.",
+   "values": {
+    "Mode": 1.0,
+    "Voice": 0.2,
+    "Scale": 0.125,
+    "Chord": 0.166667,
+    "Pattern": 0.0,
+    "Rate": 0.6,
+    "Tempo": 0.428571,
+    "Brightness": 0.6,
+    "Echo": 0.5,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Bell Rain",
+   "category": "Rhythm",
+   "character": "twinkling",
+   "purpose": "A random walk through a bell arpeggio at triplet speed.",
+   "values": {
+    "Mode": 1.0,
+    "Voice": 0.4,
+    "Scale": 0.4375,
+    "Chord": 0.333333,
+    "Pattern": 0.75,
+    "Rate": 0.4,
+    "Tempo": 0.257143,
+    "Space": 0.7,
+    "Echo": 0.5
+   }
+  },
+  {
+   "name": "Pulse Chase",
+   "category": "Rhythm",
+   "character": "pulsing",
+   "purpose": "Up and down a pulse arpeggio, fast. The other hand pushes the tempo of the ear.",
+   "values": {
+    "Mode": 1.0,
+    "Voice": 0.6,
+    "Scale": 0.125,
+    "Chord": 0.0,
+    "Pattern": 0.5,
+    "Rate": 0.6,
+    "Tempo": 0.514286,
+    "Other hand": 1.0,
+    "Brightness": 0.7,
+    "Echo": 0.4
+   }
+  },
+  {
+   "name": "Siren",
+   "category": "Wild",
+   "character": "urgent",
+   "purpose": "A free saw with deep vibrato and a fast glide: every move is a siren.",
+   "values": {
+    "Mode": 0.0,
+    "Voice": 0.2,
+    "Scale": 0.0,
+    "Glide": 0.222222,
+    "Vibrato": 0.6,
+    "Brightness": 0.8,
+    "Echo": 0.5,
+    "Space": 0.4,
+    "Range": 0.75
+   }
+  },
+  {
+   "name": "Sub And Sparkle",
+   "category": "Wild",
+   "character": "huge",
+   "purpose": "A low saw lead with a lot of reverb; the near zone is the loud one.",
+   "values": {
+    "Mode": 0.0,
+    "Voice": 0.2,
+    "Scale": 0.4375,
+    "Range": 0.25,
+    "Low note": 0.25,
+    "Glide": 0.555556,
+    "Space": 0.8,
+    "Echo": 0.4,
+    "Brightness": 0.4,
+    "Other hand": 0.75
+   }
+  },
+  {
+   "name": "Drift Lock",
+   "category": "Wild",
+   "character": "hypnotic",
+   "purpose": "A latched bell on a minor scale: set a note, let go, then colour it with the other hand.",
+   "values": {
+    "Mode": 0.0,
+    "Voice": 0.4,
+    "Scale": 0.1875,
+    "Hold": 1.0,
+    "Glide": 0.666667,
+    "Other hand": 0.25,
+    "Space": 0.7,
+    "Echo": 0.6,
+    "Brightness": 0.6
+   }
+  }
+ ]
+}

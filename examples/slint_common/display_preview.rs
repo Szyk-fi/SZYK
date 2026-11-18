@@ -88,7 +88,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "patchhome" => verify_patchhome(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -262,6 +262,7 @@ pub fn render(directory: &str) {
     verify_tidepool(&ui, &window, directory);
     verify_anemone(&ui, &window, directory);
     verify_orrery(&ui, &window, directory);
+    verify_vantage(&ui, &window, directory);
     verify_dexed(&ui, &window, directory);
     verify_loom(&ui, &window, directory);
     verify_slicer(&ui, &window, directory);
@@ -5777,4 +5778,72 @@ fn verify_biome(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
     play(&mut app, &mut proc, 0.5, &Input::default());
     szyk_still(ui, window, directory, &format!("biome1-{n}-frost"), app.slint_extra());
     println!("biome: stills written to {directory}");
+}
+
+/// Vantage: one picture per view with two simulated hands playing, then the settings pages and a finger on the picture.
+fn verify_vantage(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::vantage::{model::*, VantageApp};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Vantage".into());
+    let shot = |name: &str| save(window, directory, &format!("lidar1-{name}"), 800, 480);
+    let mut app = VantageApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), None);
+    let mut proc = app.audio_processor().unwrap();
+    let peak = std::cell::Cell::new(0.0f32);
+    // 60 screen frames a second, with the audio that goes with them (800 samples a frame)
+    let play = |app: &mut VantageApp, proc: &mut Box<dyn audio::AudioProcessor>, frames: usize, t0: f32, hands: &dyn Fn(f32) -> [f32; 2]| {
+        for k in 0..frames {
+            let t = t0 + k as f32 / 60.0;
+            let mut input = Input::default();
+            input.hands = hands(t);
+            app.tick(&input);
+            let mut buf = vec![0.0f32; 800 * 2];
+            proc.process(&mut buf, 2, 48_000.);
+            peak.set(buf.iter().fold(peak.get(), |m, x| m.max(x.abs())));
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen, app: &mut VantageApp| {
+        ui.set_hint_text(app.hint().into());
+        let extra = app.slint_extra();
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    // 0. nobody has started: silent, with the way to start it
+    play(&mut app, &mut proc, 90, 0.0, &|_| [0.0, 0.0]);
+    assert_eq!(peak.get(), 0.0, "Vantage is silent when it opens");
+    refresh(ui, &mut app);
+    shot("0-waiting");
+    // the hands: a slow sweep and a circle, the way two people move them
+    let hands = |t: f32| [0.52 + 0.38 * (t * 0.8).sin(), 0.55 + 0.33 * (t * 1.15 + 1.0).cos()];
+    let names = ["1-lidar", "2-cloud", "3-terrain", "4-aurora", "5-rings"];
+    for (v, name) in names.iter().enumerate() {
+        app.set_view(v);
+        play(&mut app, &mut proc, 420, 10.0 * v as f32, &hands);
+        assert!(peak.get() > 0.02, "the hands are heard ({})", peak.get());
+        refresh(ui, &mut app);
+        shot(name);
+    }
+    // a chord with both hands close, on the lidar
+    app.set_view(0);
+    app.sh.t.set(P_MODE, 2);
+    play(&mut app, &mut proc, 300, 60.0, &|t| [0.0, 0.5 + 0.3 * (t * 0.6).sin()]);
+    refresh(ui, &mut app);
+    shot("6-lidar-chord");
+    // the settings sheet, every page
+    app.menu = true;
+    for pg in 0..3 {
+        app.focus = [0usize, 12, 20][pg] + 1;
+        refresh(ui, &mut app);
+        shot(&format!("7-settings-{}", pg + 1));
+    }
+    app.menu = false;
+    // a finger holding a hand on the picture
+    app.sh.t.set(P_MODE, 0);
+    app.pointer(520.0, 150.0);
+    play(&mut app, &mut proc, 90, 90.0, &|_| [0.0, 0.0]);
+    refresh(ui, &mut app);
+    shot("8-touch-hand");
+    println!("Vantage: pictures written to {directory}");
 }

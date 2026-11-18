@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -242,6 +242,13 @@ pub static CONSTELLATION: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Vantage: a radar room, phosphor green on black with a warm amber for the second hand.
+pub static VANTAGE: FlavourDef = FlavourDef {
+    bg: 0x010503, ink: 0xDFFFE6, dim: 0x5FA074, panel: 0x061109, panel_hi: 0x0D2415, panel_ink: 0xDFFFE6, panel_dim: 0x5FA074,
+    edge: 0x14381F, accent: 0x4DFF8A, accent2: 0xFFB84D, signal: 0xFF5A5A, well: 0x000302, trace: 0x4DFF8A, material: 0x0D2415, chrome: 0x040C07,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -276,5 +283,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "patina", name: "Patina", def: &PATINA },
         Entry { id: "skyveil", name: "Skyveil", def: &SKYVEIL },
         Entry { id: "constellation", name: "Constellation", def: &CONSTELLATION },
+        Entry { id: "vantage", name: "Vantage", def: &VANTAGE },
     ],
 };

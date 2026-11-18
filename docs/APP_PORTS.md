@@ -1366,6 +1366,19 @@ No ports (a screen-only app).
 | out | Trellis: Gate Out | gate/trig | works | moved in the audit |
 | out | Trellis: Trig Out | gate/trig | works | moved in the audit |
 
+### Vantage
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Vantage: Space | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Vantage: Brightness | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Vantage | audio | wired | declared on the AudioBus |
+| out | notes Vantage | notes | works | notes seen in the audit |
+| out | Vantage: V/Oct Out | V/Oct | works | moved in the audit |
+| out | Vantage: Gate Out | gate/trig | works | moved in the audit |
+| out | Vantage: Left Hand | CV | unverified | declared; did not move in the generic scenario |
+| out | Vantage: Right Hand | CV | unverified | declared; did not move in the generic scenario |
+
 ### Vistas
 
 | dir | port | kind | status | note |
@@ -1905,4 +1918,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-129 apps. Port rows: 351 works, 760 wired, 118 unverified, 0 declared only, 0 missing, 11 n/a.
+130 apps. Port rows: 354 works, 763 wired, 120 unverified, 0 declared only, 0 missing, 11 n/a.

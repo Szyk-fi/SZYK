@@ -1,0 +1,23 @@
+id = "vantage"
+name = "Vantage"
+category = "instrument"
+description = "Play the two depth sensors and watch your hands as a lidar: a classic radar sweep, a point cloud, a terrain, an aurora and a pitch wheel. Scales, latch, chords, arpeggios and six voices."
+audio_outputs = ["Vantage"]
+note_outputs = ["Vantage"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Vantage Level",
+    "Vantage: Space",
+    "Vantage: Brightness",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Vantage: V/Oct Out",
+    "Vantage: Gate Out",
+    "Vantage: Left Hand",
+    "Vantage: Right Hand",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Vantage: Gate Out" = "gate"
