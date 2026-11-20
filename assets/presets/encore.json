@@ -1,0 +1,168 @@
+{
+  "app": "encore",
+  "categories": [
+    "Dance",
+    "Beats",
+    "Dub",
+    "Ambient",
+    "Empty"
+  ],
+  "init": {
+    "Band joins": 0.0,
+    "Ceiling": 0.916667,
+    "Click": 0.0,
+    "Duck release": 0.333333,
+    "Echo feedback": 0.444444,
+    "Echo level": 0.6,
+    "Echo time": 0.666667,
+    "Flux pair": 0.0,
+    "Glide": 0.4,
+    "Keep mode": 0.0,
+    "Key": 0.818182,
+    "Key snap": 1.0,
+    "Lane 1 duck": 0.0,
+    "Lane 1 echo": 0.0,
+    "Lane 1 left hand": 0.0,
+    "Lane 1 level": 0.8,
+    "Lane 1 mode": 0.0,
+    "Lane 1 octave": 0.5,
+    "Lane 1 pads": 1.0,
+    "Lane 1 pan": 0.5,
+    "Lane 1 right hand": 0.25,
+    "Lane 1 space": 0.1,
+    "Lane 1 tone": 1.0,
+    "Lane 1 voice": 0.0,
+    "Lane 2 duck": 0.6,
+    "Lane 2 echo": 0.0,
+    "Lane 2 left hand": 0.0,
+    "Lane 2 level": 0.75,
+    "Lane 2 mode": 0.0,
+    "Lane 2 octave": 0.5,
+    "Lane 2 pads": 0.0,
+    "Lane 2 pan": 0.5,
+    "Lane 2 right hand": 0.25,
+    "Lane 2 space": 0.0,
+    "Lane 2 tone": 0.7,
+    "Lane 2 voice": 0.25,
+    "Lane 3 duck": 0.2,
+    "Lane 3 echo": 0.1,
+    "Lane 3 left hand": 0.0,
+    "Lane 3 level": 0.6,
+    "Lane 3 mode": 0.0,
+    "Lane 3 octave": 0.5,
+    "Lane 3 pads": 0.0,
+    "Lane 3 pan": 0.35,
+    "Lane 3 right hand": 0.25,
+    "Lane 3 space": 0.3,
+    "Lane 3 tone": 0.8,
+    "Lane 3 voice": 0.5,
+    "Lane 4 duck": 0.0,
+    "Lane 4 echo": 0.25,
+    "Lane 4 left hand": 0.0,
+    "Lane 4 level": 0.65,
+    "Lane 4 mode": 0.0,
+    "Lane 4 octave": 0.5,
+    "Lane 4 pads": 0.0,
+    "Lane 4 pan": 0.65,
+    "Lane 4 right hand": 0.25,
+    "Lane 4 space": 0.35,
+    "Lane 4 tone": 0.85,
+    "Lane 4 voice": 0.75,
+    "Master": 0.8,
+    "Reverb level": 0.6,
+    "Reverb size": 0.55,
+    "Scale": 0.133333,
+    "Starter band": 0.2,
+    "Tempo": 0.413333,
+    "Timing grid": 0.5,
+    "Timing pull": 0.6,
+    "Transport": 0.0
+  },
+  "presets": [
+    {
+      "category": "Dance",
+      "character": "driving",
+      "name": "First Night",
+      "purpose": "Four on the floor in A minor at 122: kick, off-beat hats and clap, an off-beat bass, two chord stabs. The lead lane is yours.",
+      "values": {
+        "Key": 0.818182,
+        "Scale": 0.133333,
+        "Starter band": 0.2,
+        "Tempo": 0.48
+      }
+    },
+    {
+      "category": "Beats",
+      "character": "laid back",
+      "name": "Back Room",
+      "purpose": "A slow head-nod beat in D dorian at 88 with a walking bass and two long chords. Timing pull is low, so a loose take stays loose.",
+      "values": {
+        "Key": 0.181818,
+        "Reverb size": 0.4,
+        "Scale": 0.2,
+        "Starter band": 0.4,
+        "Tempo": 0.253333,
+        "Timing pull": 0.4
+      }
+    },
+    {
+      "category": "Dub",
+      "character": "spacious",
+      "name": "One Drop",
+      "purpose": "A one-drop in G minor at 74: the kick on three, off-beat chords into a long dotted echo.",
+      "values": {
+        "Echo feedback": 0.666667,
+        "Echo time": 0.666667,
+        "Key": 0.636364,
+        "Lane 1 space": 0.2,
+        "Lane 3 echo": 0.45,
+        "Scale": 0.133333,
+        "Starter band": 0.6,
+        "Tempo": 0.16
+      }
+    },
+    {
+      "category": "Ambient",
+      "character": "calm",
+      "name": "Slow Glass",
+      "purpose": "No drums: eight bars of long bass notes and pad chords in C lydian at 68, in a large room.",
+      "values": {
+        "Key": 0.0,
+        "Lane 2 duck": 0.0,
+        "Lane 3 space": 0.6,
+        "Lane 3 voice": 1.0,
+        "Lane 4 echo": 0.4,
+        "Lane 4 voice": 1.0,
+        "Reverb size": 0.85,
+        "Scale": 0.6,
+        "Starter band": 0.8,
+        "Tempo": 0.12
+      }
+    },
+    {
+      "category": "Beats",
+      "character": "busy",
+      "name": "Broken Clock",
+      "purpose": "A two-bar break in E minor pentatonic at 138 with a moving bass; the keys and lead lanes are empty.",
+      "values": {
+        "Key": 0.363636,
+        "Scale": 0.466667,
+        "Starter band": 1.0,
+        "Tempo": 0.586667,
+        "Timing pull": 0.8
+      }
+    },
+    {
+      "category": "Empty",
+      "character": "empty",
+      "name": "Blank Stage",
+      "purpose": "Four empty lanes at 110 in A minor: build the band yourself, one KEEP at a time.",
+      "values": {
+        "Key": 0.818182,
+        "Scale": 0.133333,
+        "Starter band": 0.0,
+        "Tempo": 0.4
+      }
+    }
+  ]
+}

@@ -849,6 +849,18 @@ No ports (a screen-only app).
 | out | Emcee: Pitch | CV | works | moved in the audit |
 | out | Emcee: Ad-lib | CV | unverified | declared; did not move in the generic scenario |
 
+### Encore
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| in | notes | notes | works | a held note makes sound |
+| out | audio Encore | audio | works | audible in the audit |
+| out | notes Encore Lane 1–4 (4) | notes | unverified | declared; the generic scenario did not make it play |
+| n/a | V/Oct | - | missing | the Eurorack rule asks for it |
+| n/a | Trig | - | missing | the Eurorack rule asks for it |
+| n/a | Gate Out | - | missing | the Eurorack rule asks for it |
+
 ### Flock
 
 | dir | port | kind | status | note |
@@ -963,7 +975,7 @@ No ports (a screen-only app).
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | notes | notes | works | a held note makes sound |
-| in | Monsoon: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Monsoon: V/Oct | V/Oct | unverified | no response in the generic scenario |
 | in | Monsoon: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | Monsoon: Level | level | works | measured: driving it changes the sound |
 | in | Monsoon: Weather | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -1963,4 +1975,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-133 apps. Port rows: 372 works, 772 wired, 123 unverified, 0 declared only, 0 missing, 11 n/a.
+134 apps. Port rows: 373 works, 773 wired, 125 unverified, 0 declared only, 3 missing, 11 n/a.

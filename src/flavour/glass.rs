@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "nibble", "fabula"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "nibble", "fabula", "encore"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -263,6 +263,13 @@ pub static NIBBLE: FlavourDef = FlavourDef {
     dial: 1, radius: 2, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Encore: a dark stage, warm white ink, one colour per lane (coral, blue, violet, yellow) and a green for KEEP.
+pub static ENCORE: FlavourDef = FlavourDef {
+    bg: 0x000000, ink: 0xF2EEE6, dim: 0x8E897E, panel: 0x0C0C10, panel_hi: 0x1A1A22, panel_ink: 0xF2EEE6, panel_dim: 0x8E897E,
+    edge: 0x30303A, accent: 0x7CFFB2, accent2: 0x5AB8FF, signal: 0xFF6B5A, well: 0x000000, trace: 0x7CFFB2, material: 0x1A1A22, chrome: 0x08080B,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 /// Fabula: a pattern loom, amber threads on black with a cool blue for the bass and a violet for the chords.
 pub static FABULA: FlavourDef = FlavourDef {
     bg: 0x030305, ink: 0xF2EEE6, dim: 0x8E897E, panel: 0x0D0C10, panel_hi: 0x1C1A22, panel_ink: 0xF2EEE6, panel_dim: 0x8E897E,
@@ -308,5 +315,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "chisel", name: "Chisel", def: &CHISEL },
         Entry { id: "nibble", name: "Nibble", def: &NIBBLE },
         Entry { id: "fabula", name: "Fabula", def: &FABULA },
+        Entry { id: "encore", name: "Encore", def: &ENCORE },
     ],
 };

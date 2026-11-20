@@ -1,0 +1,14 @@
+id = "encore"
+name = "Encore"
+category = "instrument"
+description = "A live jam for a band of four lanes. It always remembers the last 8 bars you played; KEEP 1, 2, 4 or 8 makes them that lane's loop, in time and in key. Hold a lane pad to play it. Lanes can play other instruments. Auto mix."
+audio_outputs = ["Encore"]
+notes_in = true
+note_outputs = ["Encore Lane 1", "Encore Lane 2", "Encore Lane 3", "Encore Lane 4"]
+# Hybrid: each lane can take one audio input (the instrument it plays, or any source) through its strip.
+audio_in = true
+audio_in_ports = ["Lane 1 In", "Lane 2 In", "Lane 3 In", "Lane 4 In"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Encore Level",
+]

@@ -1762,7 +1762,10 @@ mod tests {
         assert_eq!(b.focus, 0, "up on the first row stays");
         let n = b.items.len();
         let mut guard = 0;
-        while b.focus + 1 < n && guard < 1000 {
+        // Down moves by rows, so it ends on the last ROW (on the last app only when that row holds one app, which
+        // depends on how many apps are installed)
+        let last_row = (n - 1) / cols;
+        while b.focus / cols < last_row && guard < 1000 {
             b.command(Cmd::Down);
             guard += 1;
             settle(&mut b);
@@ -1770,7 +1773,7 @@ mod tests {
             let hot = f.hots.iter().find(|h| h.target == Target::Item(b.focus)).unwrap_or_else(|| panic!("the focused tile has a target at {}", b.focus));
             assert!(hot.y >= b.wall_top() - 0.5 && hot.y + hot.h <= b.h + 0.5, "focused tile on screen: {hot:?}");
         }
-        assert_eq!(b.focus, n - 1, "down reaches the last app");
+        assert_eq!(b.focus / cols, last_row, "down reaches the last row");
     }
 
     #[test]

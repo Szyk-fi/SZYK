@@ -1,0 +1,213 @@
+# Encore
+
+A live jam instrument for a band of four lanes. One idea: you never stop playing to work the machine.
+
+The working name was STAGE. The app is called **Encore** (id `encore`) because the device already has an app called
+Stages (the Mutable Instruments module), and "Stage" beside "Stages" in the launcher, in FIND and in port names
+("Stage: ..." / "Stages: ...") would be mistaken for it. The pictures in `progress-shots/` keep the `stage1-` prefix.
+
+Source: `src/apps/encore/` (`mod.rs` the app, `engine.rs` the audio thread, `catch.rs` the catch, `voices.rs`,
+`fx.rs`, `ui.rs`, `snap.rs`, `bands.rs`, `modes/` one file per play mode). Tests: `engine_tests.rs`, `tests.rs`.
+
+Nobody has listened to it and it has not run on a Rove or a SNAP. Every number below is from the code or from a test.
+
+## 1. The three moves
+
+**Catch.** Encore always remembers the last eight bars of what was played on each lane: the notes, and the movements
+of the two hands made while that lane was held. There is no record button. KEEP 1 / 2 / 4 / 8 keeps that many bars of
+what was just played as the current lane's loop:
+
+- the loop is the bars that end on the last bar line (asked in the last beat of a bar, it waits for the bar line that
+  is coming and says KEEPING AT THE BAR LINE);
+- every note's start moves toward the timing grid by **Timing pull** (default 60 %: tighter, with some of the feel
+  left; 0 = as played, 100 = on the grid; **Timing grid** 1/8, 1/8 T, 1/16, 1/16 T, 1/32);
+- on a SCALE lane every note moves to the nearest note of the key (**Key snap**, on by default; a tie goes down);
+- a note never runs longer than the loop less 3 ticks; each hand line's last eighth of a bar is blended toward its
+  first point so the line is continuous at the join, and the engine slews every control over 20 ms; the lanes' own
+  voices restart from where they are (oscillator phase and envelope), and a drum hit struck again hands its last
+  sample to a 2 ms decaying offset. Measured: the largest sample step within 10 ms of the join is no larger than
+  elsewhere in the loop (`the_loop_comes_round_without_a_click`);
+- a note played up to half a grid step before the first bar line is the downbeat; one in the last half step before
+  the end belongs to the next bar and is left out;
+- with nothing playing, the first note after a bar or more of silence becomes a downbeat (the bar count moves to
+  the next bar line), so a take started from nothing is cut where it began;
+- a keep starts the band if it was stopped; the new loop carries on from where the player is;
+- **Keep mode** REPLACE (default) or LAYER (the lane's old loop stays under the new take; a shorter old loop is
+  repeated, a longer one gives its first bars);
+- limits: 128 notes per loop and 256 notes of history over all four lanes; more than that and the oldest are lost
+  (the engine counts when a catch was full; the screen does not show it yet).
+
+**Grab.** The top row of pads is the four lanes. Hold one: that lane is in your hands. The eight play pads (the two
+middle rows, lowest at the bottom left) play it: the notes of the key up from the lane's tonic, or the eight drum hits
+on a HITS lane. Both depth sensors and the stick act on it. Let go: it keeps doing what it was doing. A tap (18 frames
+or less, with nothing played, kept or moved while it was down) mutes the lane, another tap brings it back. A muted
+lane's loop is silent; playing it live is still heard. With no pad held the play pads and KEEP act on the lane held
+last. L1 + a lane pad empties the lane (undoable). The bottom row is KEEP 1 / 2 / 4 / 8. A stick click undoes the last
+keep or clear (eight steps).
+
+**The mix.** Per lane: a two-pole low-pass (Tone), level, pan, a send to the shared echo and one to the shared reverb.
+The kick of a HITS lane (note 36) pulls down every lane by its **Duck** amount (lane 2, the bass: 60 %; lane 3: 20 %)
+with a 3 ms attack and **Duck release** (160 ms). A limiter with an instant attack and an 80 ms release sits on the
+app's output at **Ceiling** (-1 dB): no sample passes it (`the_limiter_never_lets_a_sample_past_the_ceiling`). The
+Mixer strip comes after it.
+
+## 2. The controls
+
+| Control | Does |
+|---|---|
+| Top pads 1 to 4 | hold: that lane is in your hands; tap: mute / unmute; L1 + pad: empty the lane |
+| Middle eight pads | play the current lane (PADS mode), lowest at the bottom left |
+| Bottom pads | KEEP 1 / 2 / 4 / 8 bars on the current lane |
+| Left hand, right hand | two controls of the lane in your hands (**Left hand** / **Right hand** rows: TONE, SPACE, ECHO, LEVEL, APP INPUT; default TONE and SPACE). They move only a held (or touch-latched) lane |
+| Stick left / right | pitch bend of that lane's own voice, 2 semitones each way (live only, not kept) |
+| Stick up | more of that lane into the echo (live only, not kept) |
+| Stick click | undo |
+| D-pad left / right | the current lane |
+| D-pad up / down (the two scroll buttons) | the play mode of the current lane |
+| L1 + left / right | tempo |
+| SELECT, F3 | PLAY / STOP |
+| R1 | the settings sheet |
+| MIDI keyboard, or notes another app sends to "Encore" | play the current lane; they are remembered and kept like pad notes |
+
+Touch: a ring takes that lane into your hands and keeps it there (HELD BY TOUCH) until the ring, the big ring or HOLD
+is touched again; the eight on-screen pads play; the two bars beside the big ring are the hands; KEEP 1 / 2 / 4 / 8,
+MUTE, UNDO, CLEAR, HOLD, MODE, PLAY and MENU are buttons. So everything but pitch bend and the echo throw can be done
+by touch alone.
+
+The screen: BPM and key in the title; a strip of the last eight bars (what was played, one colour per lane; the
+hands as dots; the bracket shows the bars a KEEP would take now, amber while it waits for the bar line); each lane a
+ring with its loop going round (start at the top, clockwise; higher notes further out; louder ones brighter) and a
+playhead; the lane in your hands as the big ring with its name, its kept hand lines inside and outside.
+
+## 3. Lanes and other apps (the engine check)
+
+**A lane can use an installed instrument as its sound. It cannot host an effect or a sequencer inside itself.**
+
+What works, and how:
+
+- **Notes out.** Each lane has a "Plays" row: its own voice, or any instrument on the note bus (every app with
+  `notes_in`, and MIDI outputs). Live notes and loop notes go there through a `NoteOut` from the audio thread. The
+  instrument takes them the way it takes a MIDI keyboard.
+- **Sound back.** Encore is registered as a processor (`registry::is_processor`, like Starlab, Elements and Rings). A
+  lane that plays an instrument reads that instrument's output from the audio bus ("Hears: AUTO") and puts it through
+  the lane's strip: tone, level, pan, duck, echo and reverb sends, FLUX, the limiter. Because a processor reads it, the
+  instrument's own path to the Mixer closes (docs/AUDIO_PATHS.md): it is heard only through its lane, so mute, duck
+  and the limiter really act on it. The Mixer's MONITOR button brings its direct sound back.
+- **Any source.** "Hears" can also name any audio source (another app's output, the mic). The four inputs are ports
+  ("Lane 1 In" ...), so a Patch map cable works too. So an effect app can sit *before* a lane: point the effect at a
+  synth, and the lane at the effect.
+- **Its parameters.** A hand set to APP INPUT moves one modulation input of the instrument (the **App input** row
+  lists the inputs of the instrument the lane plays), through a ModBus cable, 0..1, added to the instrument's own
+  setting. The movement is kept and replayed like any hand movement.
+- The instrument's own settings are listed under Plays in the list view, as in other note sources.
+
+What does not work, or is limited:
+
+- **Timing of notes to another app.** An instrument reads its inbox once per screen frame (`app_runtime.rs`
+  `with_bus_notes`), so a note sent to another app can be up to about 17 ms late and two notes inside one frame land
+  together. Encore's own voices are timed to 1.3 ms. This is the note bus as it is; Encore does not change it.
+- **Sound is mono and up to one block late.** A bus source is one mono block per callback, read in the same callback
+  or the next one (0 or 1 block, 2.7 to 5.3 ms). A stereo instrument is summed.
+- **Mute** on a lane that plays an instrument stops the loop's notes; the instrument's tails ring out as it decides.
+- **Pitch bend and GLIDE's slide** act on Encore's own voices only.
+- **Effects and sequencers are not hosted.** There is no way in this code base to run another app's engine inside
+  an app, and Encore does not try. An effect can process a lane's source before the lane (above) or Encore's whole
+  output after it (the effect's Source row: "Encore"); it cannot be inserted on one lane *after* the lane's strip,
+  because Encore publishes one output, not four. A sequencer can play a lane (send its notes to "Encore": they land
+  on the current lane) but cannot be a lane.
+- Two lanes that listen to the same source both carry it.
+- Not checked with real instruments by ear. The test (`a_lane_plays_another_instrument...`) uses a stand-in on the
+  real note, audio and modulation buses.
+
+## 4. Play modes
+
+The lane in your hands can be played in different ways. A mode is a surface (`modes/mod.rs` `Surface`, one file per
+mode) that turns touch, pads and hands into held notes and the two hand values of the current lane. Those are the same
+notes and values the pads and sensors give, so the history remembers them and KEEP works the same in every mode. Each
+lane remembers its own mode ("Lane N mode"). D-pad up / down, the MODE chip and the menu row step through them.
+
+Built (4 of the 10 asked for), in the order asked:
+
+1. **PADS** (default). The eight play pads, as above. The centre of the screen is the big ring and the hand bars.
+2. **GLIDE.** Hold and drag. Left to right is pitch: two octaves of the scale from the lane's tonic and the tonic
+   above (15 columns for a seven-note scale), always a note of the key; on a HITS lane the eight hits. Up and down is
+   the left-hand control (TONE by default). Moving to another column is legato: the new note goes down one frame
+   before the old one comes up, and the lane's own voice slides to it over **Glide** (0 to 400 ms, default 160 ms)
+   without starting its envelope again. An instrument played through "Plays" gets the same overlapping notes and
+   slides only if it has a glide of its own. A trail follows the finger.
+3. **FLUX.** An XY effects pad. Touch = the effect in, let go = out (5 ms crossfade); the HOLD chip keeps it in. The
+   PAIR chip (and the **Flux pair** row) steps through FILTER (cutoff, resonance), ECHO (time 30 to 600 ms,
+   feedback), CRUSH (sample rate, drive), STUTTER (the last 1, 1/2, 1/4 or 1/8 beat repeated; pitch an octave down to
+   an octave up). With a lane in your hands the effect is on that lane and X and Y are its two hand values, so KEEP
+   keeps the movement and, while the lane stays in FLUX, the kept movement plays the effect again. With no lane in
+   your hands it is on the whole band's output, live only. Note: a lane in FLUX uses its two hand lines for the
+   effect, not for the Left hand / Right hand rows; change the mode and the same kept lines move those instead.
+4. **STRUM.** Six strings across the screen tuned to a chord of the key: root, third and fifth by scale steps, then
+   the same an octave up. The play pads pick the chord (pad 1 the chord on the tonic ... pad 7; pad 8 the tonic chord
+   an octave up) and play no notes of their own in this mode. A swipe across the strings strums them, the distance
+   moved per frame setting the loudness; a single touch plucks the nearest string. A string is held for 40 frames.
+
+Not started: **CHOP, ORBIT, DRAW, AIR, WHEEL, REEL.** They are not in the mode list. Two of them need engine work that
+is not there: CHOP and REEL move or scrub a lane's loop position (the loops are notes, not audio, so REEL's falling
+pitch would need a per-lane audio buffer as well). ORBIT, DRAW, AIR and WHEEL are note surfaces like GLIDE and STRUM
+and need no engine change.
+
+## 5. Settings
+
+The sheet (R1 or MENU) has four pages; the first two are about the lane in the title (NEXT LANE steps it).
+
+Per lane: Plays, Mode, Voice (KIT, BASS, KEYS, LEAD, PAD), Pads (SCALE / HITS), Octave, Level, Pan, Tone, Space
+(reverb send), Echo (echo send), Duck, Hears, Left hand, Right hand, App input.
+
+For the whole app: Timing pull, Timing grid, Key snap, Keep mode, Band joins (ON PLAY: the band starts with PLAY;
+FIRST NOTE: with the first note played), Click, Starter band, Key, Scale, Tempo, Transport (Own / Follow), Duck
+release, Reverb size, Reverb level, Echo time, Echo feedback, Echo level, Ceiling, Master, Glide, Flux pair.
+
+Changing Key or Scale moves every SCALE lane's loop into the new key (and empties the undo list). Changing Starter
+band replaces lanes 1 to 3 and empties lane 4.
+
+## 6. Voices, starter bands and presets
+
+The lanes' own voices are plain on purpose (a lane can play any instrument): a synthesised kit of eight hits (kick,
+snare, hat, open hat, clap, tom, rim, crash) and one subtractive synth (two polyBLEP saws, a polyBLEP square, a sub
+sine, a two-pole low-pass with an envelope) in four timbres.
+
+Five starter bands (HOUSE, BOOM BAP, DUB, AMBIENT, BREAKS) and EMPTY, written as steps and scale degrees in
+`bands.rs` and turned into notes in the key chosen. Six factory presets (First Night, Back Room, One Drop, Slow Glass,
+Broken Clock, Blank Stage) in `assets/presets/encore.json`, each a band with a tempo, a key and a few mix settings.
+**None of the bands, presets or voices has been judged by ear**; the tests check that each preset loads, is silent
+until PLAY, plays in key and stays under the ceiling. A saved patch keeps the loops themselves (notes and hand lines)
+and what each lane plays, hears and moves.
+
+## 7. The SNAP (320 x 240, no touch, no depth sensors, no stick)
+
+It works with the sixteen pads exactly as on the Rove: top row the lanes (hold / tap), middle rows the play pads,
+bottom row KEEP. F1 the row that `-` and `+` change (SHIFT: back), F2 mute (SHIFT: clear), F3 next lane (SHIFT: next
+starter band), F4 presets (SHIFT: the other view), PLAY start / stop, REC undo, SHIFT + PLAY silence. Two views:
+RINGS (the strip and the four lanes) and PADS (what each pad does).
+
+Missing there, plainly: no hand movement can be played or kept (no sensors; kept lines in a patch still replay); no
+pitch bend or echo throw; no touch latch (a lane is in your hands only while its pad is held); the Hears and App
+input rows and the mix rows of page 3 are not on the `-` / `+` list; only PADS mode (GLIDE, FLUX and STRUM need a
+finger on a screen). Nothing ran on a SNAP: the pictures are from the simulator.
+
+## 8. Left for stage 2
+
+LIFT, MORPH, band-follow and LIFE variation are not built. The seams: a lane's loop is one `Loop` value the engine
+swaps whole (`Engine::do_catch`, undo), so a variation or a morph is another `Loop` put in the same place; the
+history (`shared::History`) and the catch (`catch::catch`) are separate from playback; play modes are `Surface`s.
+
+## 9. Cost
+
+Measured on the owner's Mac (release build, `PORTAMAX_VERIFY=encore`, the whole picture run: the starter band
+playing, live notes, hands, keeps, the three touch modes), other builds running on the machine at the time:
+
+- audio: 4,410 blocks of 256 frames (a block lasts 5,333 us at 48 kHz): mean **39.5 us (0.74 % of the block)**,
+  worst **81.9 us (1.54 %)**;
+- picture (the app's own 720 x 432 frame, before the shell draws it): mean **1.54 ms**, worst **2.46 ms** over 23
+  frames (few frames: only the ones a picture was taken of);
+- the peak of the whole run was 0.891, the ceiling (-1 dB).
+
+Not measured on the Cortex-M7. The engine's memory is fixed at start: about 7 MB by the sizes in the code, most of it delay lines
+sized for 96 kHz (the echo 1.9 MB, six FLUX units 4.5 MB); that is too much for the device as it stands and would be cut to
+the device's rate there.

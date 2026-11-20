@@ -313,6 +313,9 @@ pub const EXEMPT: &[(&str, &str, &str)] = &[
     ("Orrery", "Gate Out", "each ring has its own gate (Orrery: Ring N Gate) and its own Notes cable (Orrery Ring N); there is no single pitch value to give a CV jack."),
     ("Norns", "Gate Out", "a script decides what it sends; the host only forwards its notes and audio."),
     ("O&C", "Gate Out", "outputs A-D are whatever the running applet makes of them (CV or gate); they are not typed in advance."),
+    ("Encore", "V/Oct", "four lanes in one key: a lane's pitch comes from its pads, its kept loop or the Notes input (which plays the current lane); one V/Oct jack would have to pick a lane."),
+    ("Encore", "Trig", "what plays a lane is its pads, its kept loop or the Notes input; there is no single voice to trigger."),
+    ("Encore", "Gate Out", "each lane has its own Notes cable (Encore Lane 1 to 4); there is no single pitch or gate for the whole band."),
     ("Natural Gate", "Mix", "a gate: Decay CV and Ctrl CV are its controls and the Mixer strip is its level."),
 ];
 

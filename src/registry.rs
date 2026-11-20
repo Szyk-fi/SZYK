@@ -47,7 +47,7 @@ fn hybrid_notice(m: &AppManifest) -> Option<&'static str> {
 }
 
 pub(crate) fn is_processor(m: &AppManifest) -> bool {
-    m.category == "effect" || matches!(m.id.as_str(), "elements" | "rings" | "starlab")
+    m.category == "effect" || matches!(m.id.as_str(), "elements" | "rings" | "starlab" | "encore")
 }
 
 impl Registry {

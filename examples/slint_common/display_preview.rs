@@ -90,7 +90,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "patchhome" => verify_patchhome(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "nibble" => verify_nibble(&ui, &window, directory), "fabula" => verify_fabula(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "nibble" => verify_nibble(&ui, &window, directory), "fabula" => verify_fabula(&ui, &window, directory), "encore" | "stage" => verify_encore(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -6122,6 +6122,177 @@ fn verify_chisel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     refresh(ui, &mut app);
     shot("11-touch-stage");
     println!("Chisel: pictures written to {directory}");
+}
+
+/// Encore (working name STAGE): the real screens, written as `stage1-<state>.png`. Everything shown is the running app
+/// and its real audio processor; the checks beside each picture fail the run if the state is not what the name says.
+fn verify_encore(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::encore::{model::*, modes, snap, ui as eui, EncoreApp};
+    use std::sync::atomic::Ordering::Relaxed;
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Encore".into());
+    let shot = |name: &str| save(window, directory, &format!("stage1-{name}"), 800, 480);
+    let mut app = EncoreApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), None, Arc::new(clock::Clock::new()));
+    let mut proc = app.audio_processor().unwrap();
+    let peak = std::cell::Cell::new(0.0f32);
+    let paint_ms = std::cell::Cell::new((0.0f64, 0usize, 0.0f64));
+    let audio_us = std::cell::Cell::new((0.0f64, 0usize, 0.0f64));
+    let play = |app: &mut EncoreApp, proc: &mut Box<dyn audio::AudioProcessor>, frames: usize, input: &dyn Fn(usize) -> Input| {
+        for k in 0..frames {
+            app.tick(&input(k));
+            // 800 frames a screen frame, in blocks of 256 as the device asks its sound card for
+            for n in [256usize, 256, 256, 32] {
+                let mut buf = vec![0.0f32; n * 2];
+                let t = std::time::Instant::now();
+                proc.process(&mut buf, 2, 48_000.);
+                if n == 256 {
+                    let us = t.elapsed().as_secs_f64() * 1e6;
+                    let (sum, count, worst) = audio_us.get();
+                    audio_us.set((sum + us, count + 1, worst.max(us)));
+                }
+                peak.set(buf.iter().fold(peak.get(), |m, x| m.max(x.abs())));
+            }
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen, app: &mut EncoreApp| {
+        ui.set_hint_text(app.hint().into());
+        let t = std::time::Instant::now();
+        let extra = app.slint_extra();
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        let (sum, count, worst) = paint_ms.get();
+        paint_ms.set((sum + ms, count + 1, worst.max(ms)));
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let idle = |_: usize| Input::default();
+    let pads = |list: &'static [usize]| move |_: usize| { let mut i = Input::default(); for p in list { i.grid[*p] = true; i.pad_pressure[*p] = 0.7; } i };
+    app.sh.t.set(P_TEMPO, 120);
+    // 0. as it opens: the starter band is loaded, nothing sounds
+    play(&mut app, &mut proc, 90, &idle);
+    assert_eq!(peak.get(), 0.0, "Encore is silent when it opens");
+    refresh(ui, &mut app);
+    shot("0-opens-silent");
+    // 1. an empty band
+    app.sh.t.set(P_BAND, 0);
+    app.load_band();
+    play(&mut app, &mut proc, 30, &idle);
+    refresh(ui, &mut app);
+    shot("1-empty-band");
+    // 2. the starter band playing
+    app.sh.t.set(P_BAND, 1);
+    app.load_band();
+    app.toggle_play();
+    play(&mut app, &mut proc, 200, &idle);
+    assert!(peak.get() > 0.05, "the band is heard ({})", peak.get());
+    refresh(ui, &mut app);
+    shot("2-playing");
+    // 3. lane 4 (the lead) held, played on the pads with both hands over the sensors: a bar and a half of it
+    let tune = |k: usize| {
+        let mut i = Input::default();
+        i.grid[3] = true;
+        let seq = [8usize, 10, 9, 11, 4, 10, 6, 5];
+        if k % 15 < 9 { let p = seq[(k / 15) % 8]; i.grid[p] = true; i.pad_pressure[p] = 0.5 + 0.05 * (k / 15 % 8) as f32; }
+        i.hands = [0.25 + 0.5 * ((k as f32 / 40.0).sin() * 0.5 + 0.5), 0.3 + 0.4 * ((k as f32 / 23.0).cos() * 0.5 + 0.5)];
+        i
+    };
+    play(&mut app, &mut proc, 300, &tune);
+    assert_eq!(app.in_hands(), Some(3));
+    refresh(ui, &mut app);
+    shot("3-lane-held");
+    // 4. the KEEP bracket at 1, 2, 4 and 8 bars (the bracket is what a KEEP would take now; nothing is kept yet)
+    for bars in [1u8, 2, 4, 8] {
+        app.bracket = bars;
+        play(&mut app, &mut proc, 20, &tune);
+        refresh(ui, &mut app);
+        shot(&format!("4-keep-bracket-{bars}"));
+    }
+    // 5. KEEP 2: the lead's last two bars are its loop now
+    let keep2 = |k: usize| { let mut i = Input::default(); i.grid[3] = true; if k < 2 { i.grid[13] = true; } i };
+    // (asked in the last beat of a bar it waits for the bar line, so give it a bar)
+    play(&mut app, &mut proc, 6, &keep2);
+    if app.sh.loops[3].load().is_empty() {
+        refresh(ui, &mut app);
+        shot("5a-keep-waits-for-the-bar-line");
+        play(&mut app, &mut proc, 124, &pads(&[3]));
+    }
+    let lead = app.sh.loops[3].load();
+    assert!(lead.bars == 2 && lead.n > 4 && lead.has_ctl(0) && lead.has_ctl(1), "kept: {}", app.status);
+    refresh(ui, &mut app);
+    shot("5-kept-2-bars");
+    play(&mut app, &mut proc, 150, &idle);
+    assert!(app.sh.out.ctl[3][0].get() >= 0.0, "the kept hand movement plays again");
+    refresh(ui, &mut app);
+    shot("6-released-keeps-playing");
+    // 7. a tap on lane 1's pad mutes the drums
+    play(&mut app, &mut proc, 5, &pads(&[0]));
+    play(&mut app, &mut proc, 60, &idle);
+    assert!(app.sh.mute[0].load(Relaxed));
+    refresh(ui, &mut app);
+    shot("7-muted-lane");
+    play(&mut app, &mut proc, 5, &pads(&[0]));
+    play(&mut app, &mut proc, 20, &idle);
+    // 8. touch alone: a ring touched (the bass is in your hands), a play pad and a hand bar
+    app.pointer(eui::RING_X as f32, (eui::RING_Y0 + eui::RING_STEP) as f32);
+    play(&mut app, &mut proc, 2, &idle);
+    app.pointer(-1.0, -1.0);
+    app.pointer(eui::HAND_X[0] as f32 + 20.0, 200.0);
+    play(&mut app, &mut proc, 30, &idle);
+    assert_eq!((app.in_hands(), app.latched), (Some(1), true));
+    refresh(ui, &mut app);
+    shot("8-touch-latch-hand-bar");
+    app.pointer(-1.0, -1.0);
+    // 9. the settings sheet, every page
+    app.menu = true;
+    for page in 0..apps::encore::PAGES {
+        app.focus = page * 12 + if page == 0 { 2 } else { 0 };
+        play(&mut app, &mut proc, 2, &idle);
+        refresh(ui, &mut app);
+        shot(&format!("9-menu-page-{}", page + 1));
+    }
+    app.menu = false;
+    // 10. the play modes of the lead lane, each with a real touch on it
+    app.pointer(eui::RING_X as f32, (eui::RING_Y0 + 3 * eui::RING_STEP) as f32);
+    play(&mut app, &mut proc, 2, &idle);
+    app.pointer(-1.0, -1.0);
+    let at = |x: f32, y: f32| (modes::AX as f32 + x, modes::AY as f32 + y);
+    for (mode, name) in [(modes::M_GLIDE, "glide"), (modes::M_FLUX, "flux"), (modes::M_STRUM, "strum")] {
+        app.sh.t.set(lp(3, L_MODE), mode);
+        play(&mut app, &mut proc, 2, &idle);
+        for k in 0..40 {
+            let (x, y) = match mode {
+                modes::M_STRUM => at(200.0, 30.0 + 5.5 * k as f32),
+                _ => at(60.0 + 6.0 * k as f32, 200.0 - 2.5 * k as f32 + 30.0 * (k as f32 / 5.0).sin()),
+            };
+            app.pointer(x, y);
+            play(&mut app, &mut proc, 1, &idle);
+        }
+        refresh(ui, &mut app);
+        shot(&format!("mode-{name}"));
+        app.pointer(-1.0, -1.0);
+        play(&mut app, &mut proc, 50, &idle);
+    }
+    app.sh.t.set(lp(3, L_MODE), modes::M_PADS);
+    play(&mut app, &mut proc, 2, &idle);
+    refresh(ui, &mut app);
+    shot("mode-pads");
+    // 11. the SNAP layout, keys only (pictures from the simulator, never the device)
+    app.layout = snap::SNAP;
+    for (view, name) in [(0usize, "rings"), (1, "pads")] {
+        app.snap.view = view;
+        play(&mut app, &mut proc, 40, &pads(&[1, 9]));
+        refresh(ui, &mut app);
+        shot(&format!("snap-{name}"));
+    }
+    app.layout = snap::ROVE;
+    assert!(peak.get() <= 0.892, "the limiter held the whole run under its ceiling (peak {})", peak.get());
+    let (asum, an, aworst) = audio_us.get();
+    let (psum, pn, pworst) = paint_ms.get();
+    println!("ENCORE audio: {} blocks of 256 frames (5333 us each at 48 kHz): mean {:.1} us ({:.2} % of the block), worst {:.1} us ({:.2} %)", an, asum / an as f64, asum / an as f64 / 53.33, aworst, aworst / 53.33);
+    println!("ENCORE paint (app picture, 720 x 432, before the shell draws it): {} frames, mean {:.2} ms, worst {:.2} ms", pn, psum / pn as f64, pworst);
+    println!("ENCORE peak over the run: {:.3}", peak.get());
 }
 
 fn verify_fabula(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
