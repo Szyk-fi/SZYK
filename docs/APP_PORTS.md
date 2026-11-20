@@ -599,7 +599,7 @@ No ports (a screen-only app).
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | notes | notes | works | a held note makes sound |
-| in | Biome: V/Oct | V/Oct | unverified | no response in the generic scenario |
+| in | Biome: V/Oct | V/Oct | works | measured: driving it changes the sound |
 | in | Biome: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | Biome: Level | level | works | measured: driving it changes the sound |
 | in | Biome: Climate | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -1517,6 +1517,25 @@ No ports (a screen-only app).
 | out | ARP: Gate Out | gate/trig | works | moved in the audit |
 | out | ARP: Trig Out | gate/trig | works | moved in the audit |
 
+### Fabula
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Fabula: Thin | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Fabula: Swing | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Fabula | audio | wired | declared on the AudioBus |
+| out | notes Fabula Lead | notes | works | notes seen in the audit |
+| out | notes Fabula Bass | notes | works | notes seen in the audit |
+| out | notes Fabula Chords | notes | works | notes seen in the audit |
+| out | notes Fabula Drums | notes | works | notes seen in the audit |
+| out | Fabula: Lead V/Oct | CV | works | moved in the audit |
+| out | Fabula: Lead Gate | gate/trig | works | moved in the audit |
+| out | Fabula: Bass V/Oct | CV | works | moved in the audit |
+| out | Fabula: Bass Gate | gate/trig | works | moved in the audit |
+| out | Fabula: Chords Gate | gate/trig | works | moved in the audit |
+| out | Fabula: Drums Trig | gate/trig | works | moved in the audit |
+| out | Fabula: Bar Trig | gate/trig | unverified | declared; did not move in the generic scenario |
+
 ### Ledger
 
 | dir | port | kind | status | note |
@@ -1944,4 +1963,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-132 apps. Port rows: 361 works, 769 wired, 123 unverified, 0 declared only, 0 missing, 11 n/a.
+133 apps. Port rows: 372 works, 772 wired, 123 unverified, 0 declared only, 0 missing, 11 n/a.
