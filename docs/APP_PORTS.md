@@ -599,7 +599,7 @@ No ports (a screen-only app).
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | notes | notes | works | a held note makes sound |
-| in | Biome: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Biome: V/Oct | V/Oct | unverified | no response in the generic scenario |
 | in | Biome: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | Biome: Level | level | works | measured: driving it changes the sound |
 | in | Biome: Climate | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -987,6 +987,17 @@ No ports (a screen-only app).
 | in | Murmur: Stretch | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Murmur: Cloud | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Murmur | audio | works | audible in the audit |
+
+### Nibble
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Nibble: Space | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Nibble: Crush | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Nibble | audio | wired | declared on the AudioBus |
+| out | notes Nibble | notes | unverified | declared; the generic scenario did not make it play |
+| out | Nibble: V/Oct Out | V/Oct | works | moved in the audit |
+| out | Nibble: Gate Out | gate/trig | works | moved in the audit |
 
 ### Norns
 
@@ -1933,4 +1944,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-131 apps. Port rows: 360 works, 766 wired, 121 unverified, 0 declared only, 0 missing, 11 n/a.
+132 apps. Port rows: 361 works, 769 wired, 123 unverified, 0 declared only, 0 missing, 11 n/a.
