@@ -42,6 +42,8 @@ pub enum LauncherStyle {
 }
 
 impl LauncherStyle {
+    /// What a fresh install shows.
+    pub const DEFAULT: LauncherStyle = LauncherStyle::Deck;
     pub const ALL: [LauncherStyle; 6] = [Self::Classic, Self::Deck, Self::Orbit, Self::Wall, Self::Marquee, Self::Shelf];
     pub fn label(self) -> &'static str {
         match self {
@@ -79,7 +81,7 @@ impl LauncherStyle {
     }
 }
 
-static CURRENT: AtomicU8 = AtomicU8::new(0);
+static CURRENT: AtomicU8 = AtomicU8::new(1); // = LauncherStyle::DEFAULT (DECK); a test keeps the two in step
 
 pub fn current() -> LauncherStyle {
     LauncherStyle::from_index(CURRENT.load(Ordering::Relaxed) as usize)
@@ -104,13 +106,13 @@ pub fn save_to(path: &std::path::Path, style: LauncherStyle) {
     let _ = std::fs::write(path, format!("{{\"style\": \"{}\"}}\n", style.label()));
 }
 
-/// The saved style; CLASSIC when there is no file or it says something else.
+/// The saved style; DECK (the default) when there is no file or it says something else.
 pub fn load_from(path: &std::path::Path) -> LauncherStyle {
     std::fs::read_to_string(path)
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
         .and_then(|v| v.get("style").and_then(|s| s.as_str()).and_then(LauncherStyle::from_label))
-        .unwrap_or(LauncherStyle::Classic)
+        .unwrap_or(LauncherStyle::DEFAULT)
 }
 
 /// Reads the saved style into the running setting (call once at start-up).
@@ -1709,22 +1711,22 @@ mod tests {
             assert_eq!(LauncherStyle::from_label(s.label()), Some(*s));
             assert!(!s.blurb().is_empty());
         }
-        assert_eq!(LauncherStyle::ALL[0], LauncherStyle::Classic, "CLASSIC is the default");
+        assert_eq!(LauncherStyle::DEFAULT, LauncherStyle::Deck, "DECK is the default");
         assert_eq!(LauncherStyle::Classic.stepped(-1), LauncherStyle::Classic);
         assert_eq!(LauncherStyle::Shelf.stepped(1), LauncherStyle::Shelf);
         assert_eq!(LauncherStyle::Classic.stepped(1), LauncherStyle::Deck);
         let dir = std::env::temp_dir().join(format!("lstyle_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("launcher_style.json");
-        assert_eq!(load_from(&path), LauncherStyle::Classic, "no file: classic");
+        assert_eq!(load_from(&path), LauncherStyle::DEFAULT, "no file: the default");
         for s in LauncherStyle::ALL {
             save_to(&path, s);
             assert_eq!(load_from(&path), s);
         }
         std::fs::write(&path, "{\"style\": \"NOPE\"}").unwrap();
-        assert_eq!(load_from(&path), LauncherStyle::Classic, "something else: classic");
+        assert_eq!(load_from(&path), LauncherStyle::DEFAULT, "something else: the default");
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(current(), LauncherStyle::Classic, "the running setting starts as classic");
+        assert_eq!(current(), LauncherStyle::DEFAULT, "the running setting starts as the default");
     }
 
     #[test]

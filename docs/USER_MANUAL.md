@@ -51,7 +51,7 @@ own play screen in a small device frame, the frame's rim in the app's colour, wi
 beneath. Move the highlight and the picture follows; tap the picture (or OPEN APPLICATION) to open the app. An app
 without a picture shows its icon instead. The pictures are regenerated with `tools/gen_app_previews.sh`.
 
-**Launcher styles.** Settings > Appearance > Launcher Style swaps this list for DECK, ORBIT, WALL, MARQUEE or SHELF (section 17); CLASSIC stays the default.
+**Launcher styles.** Settings > Appearance > Launcher Style swaps this list for DECK, ORBIT, WALL, MARQUEE or SHELF (section 17); DECK is the default and CLASSIC is still there.
 
 **FIND and TOUR (Apps list).** Under the sections, **FIND** opens a letter pad in the right-hand column (A to Z, 1 to 4,
 SPACE, DEL, CLEAR, DONE; every key is at least 36 px). The list narrows as you spell: apps whose name starts with the
@@ -1772,7 +1772,7 @@ Each lane has its own note output (`Fabula Lead`, `Bass`, `Chords`, `Drums`): th
 
 ## 17. Launcher styles: DECK, ORBIT, WALL, MARQUEE and SHELF
 
-The Apps screen has six looks. **CLASSIC** is the list described in section 1 and is the default. Choose another in **Settings > Appearance > Launcher Style** (left / right, SELECT puts it back to CLASSIC); the choice is kept across restarts. All of them list the same real apps, with the same sections, search and Recent, and open an app exactly as the list does (opening never starts sound).
+The Apps screen has six looks. **DECK** (a coverflow of big picture cards) is the default and **CLASSIC** is the list described in section 1. Choose another in **Settings > Appearance > Launcher Style** (left / right, SELECT puts it back to DECK); the choice is kept across restarts. All of them list the same real apps, with the same sections, search and Recent, and open an app exactly as the list does (opening never starts sound).
 
 **DECK**: a row of big cards, the middle one large with a soft glow, its neighbours smaller and dimmer; name, section, description and a big PLAY under it. Swipe or flick, step with left / right, up / down changes section. **ORBIT**: a ring of app pictures around a glowing hub; the app at the top of the ring opens in the hub and in a panel with the description, PLAY, FIND and FAV; turn it with a drag, the wheel or left / right; the < > buttons (or up / down) change section. **WALL**: six columns of picture tiles, section tabs along the top, a row of your favourites, FIND; the focused tile grows and glows; left / right / up / down move, L1 / R1 change section. **MARQUEE**: the app's picture fills the screen with its name and description over it; a rail on the right has RECENT, FAVS and CATS tabs and the list under them; up / down choose, left / right change section; changing app dips the picture to black and back. **SHELF**: cartridges standing on a shelf; the chosen one lifts, and PLAY (or SELECT, or a tap on it) carries it to the console and slides it in; the app opens when it is in.
 

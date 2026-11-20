@@ -64,7 +64,7 @@ enum Selection {
     Hue,
     Saturation,
     Brightness,
-    /// Launcher style: CLASSIC (the list), DECK, ORBIT, WALL, MARQUEE or SHELF (`crate::launcher_styles`); kept in the saves folder.
+    /// Launcher style: DECK (default), CLASSIC (the list), ORBIT, WALL, MARQUEE or SHELF (`crate::launcher_styles`); kept in the saves folder.
     LauncherStyle,
     /// About: the version line, and the third-party licence list (opens it; `LicenceBack` closes it).
     AboutVersion,
@@ -343,7 +343,7 @@ impl SettingsApp {
             Selection::KeepPlaying => if let (Some(s), Some((id, _))) = (self.sound.as_ref(), self.pin_apps.get(self.pin_cursor)) { s.set_pinned(id, !s.pinned(id)); },
             Selection::Panic => if let Some(s) = self.sound.as_ref() { s.panic(); },
             Selection::ColorTarget => self.editing_background = false,
-            Selection::LauncherStyle => crate::launcher_styles::set(crate::launcher_styles::LauncherStyle::Classic),
+            Selection::LauncherStyle => crate::launcher_styles::set(crate::launcher_styles::LauncherStyle::DEFAULT),
             Selection::Hue | Selection::Saturation | Selection::Brightness => {
                 let (h, s, v) = if self.editing_background {
                     (crate::theme::BG_DEFAULT_HUE, crate::theme::BG_DEFAULT_SAT, crate::theme::BG_DEFAULT_VAL)

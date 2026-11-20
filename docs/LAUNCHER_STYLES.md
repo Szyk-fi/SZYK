@@ -1,8 +1,8 @@
 # Launcher styles
 
-The app chooser (Home, then Apps) has six looks. **CLASSIC** is the list that has always been there and is still the
-default. **DECK**, **ORBIT**, **WALL**, **MARQUEE** and **SHELF** are new. Pick one in **Settings > Appearance >
-Launcher Style** (left / right changes it, SELECT puts it back to CLASSIC). The choice is kept in the saves folder
+The app chooser (Home, then Apps) has six looks. **DECK** is the default. **CLASSIC** is the list that has always been there; **DECK**, **ORBIT**, **WALL**,
+**MARQUEE** and **SHELF** are new. Pick one in **Settings > Appearance >
+Launcher Style** (left / right changes it, SELECT puts it back to DECK). The choice is kept in the saves folder
 (`launcher_style.json`), so it survives a restart; favourites are kept in `launcher_favourites.json` there too.
 
 All five show the same real data as the list: every installed app, its manifest section and description, its preview
