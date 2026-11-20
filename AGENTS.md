@@ -88,6 +88,13 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-20: Claude: Probe app (branch `claude/probe`, worktree wt-probe, cut from `main`)
+- Ask (Max): an original Probe launcher app for the I/O cards, not a port of another device's firmware, so no GPL code in this repo. Written from the cards' own specifications; no code, protocol tables, icons or names taken from another device's firmware.
+- New: `src/apps/probe.rs` (Home list of five tools; the four card tools say which card they need; Files is a real SD browser: folders first, open, go up) and `apps/probe/manifest.toml` (category utility, no audio ports). Five unit tests (list wraps and a tool opens and closes, file browser, missing SD folder, sizes and wrapping, every screen draws).
+- Shared files touched (Max decides): the app count in `docs/ARCHITECTURE.md`, `README.md`, `CLAUDE.md` (133 to 134, the generated `n:total` number). Nothing else; `io_cards.rs` and `cards.rs` (ChatGPT) untouched.
+- Not run: nothing was built here (the sim builds only on the internal drive). On the internal drive run `cargo test --lib probe` and then `cargo test --lib docs_audit registry`, plus `tools/gen_counts.sh` if the count test complains.
+- Not done: the card tools are placeholders until the card drivers exist.
+
 ### 2026-11-17: Claude: Reaching your own boards in Pedalboard (branch `pedalboard-boards`, worktree wt-pedboards)
 - Ask (Max): "I can't access my own boards in pedalboard." Cause: the boards were saved but the shared preset sheet had no way to them (no MINE chip, categories off screen, D-pad could not reach chips, L1 blanked for play apps). Fixed generically in `src/presets/` (`sheet.rs`, `keys.rs`, `browser.rs`, `store.rs`) and `examples/slint_common/preset_sheet.slint`, plus `src/apps/pedalboard/presets.rs` (greyed unreadable boards, raw JSON kept, `.unreadable` copy, rename, delete). New `App::owns_shoulders`. Docs: `docs/PRESETS.md`, `docs/PEDALBOARD.md`, manual 4.2. Tests: `boards_tests.rs` in both places; pictures `PORTAMAX_VERIFY=pedboards`. Nothing run on hardware.
 
