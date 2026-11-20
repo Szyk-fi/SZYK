@@ -25,6 +25,7 @@ pub mod pad_lights;
 pub mod pad_order;
 pub mod rove_body;
 pub mod snap_input;
+pub mod launcher_styles;
 #[cfg(test)]
 pub mod pad_order_audit;
 #[cfg(test)]

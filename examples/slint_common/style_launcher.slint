@@ -1,0 +1,56 @@
+// The five launcher styles (DECK, ORBIT, WALL, MARQUEE, SHELF) are one painter: Rust (src/launcher_styles.rs) builds a
+// display list of flat rectangles, discs, pictures and text and this component draws it in order, black behind, no
+// gradients and no shadows (the software renderer draws neither). All the layout, the touch targets and the motion are
+// Rust; this file only paints and forwards the pointer.
+export struct LPrim {
+    // 0 nothing, 1 rectangle, 2 disc, 3 picture, 4 text
+    kind: int,
+    x: float, y: float, w: float, h: float,
+    color: color,
+    radius: float,
+    text: string,
+    size: float,
+    // text: 0 left, 1 centre, 2 right
+    align: int,
+    bold: bool,
+    img: image,
+    cover: bool,
+}
+
+export component StyleLauncher inherits Rectangle {
+    in property <[LPrim]> prims;
+    // The pointer: 0 down, 1 move, 2 up (panel pixels); the wheel; the size, when it is known or changes.
+    callback pointer(int, float, float);
+    callback wheel(float, float);
+    callback resized(float, float);
+    background: #000000;
+    clip: true;
+    init => { root.resized(self.width / 1px, self.height / 1px); }
+    changed width => { root.resized(self.width / 1px, self.height / 1px); }
+    changed height => { root.resized(self.width / 1px, self.height / 1px); }
+    for p in root.prims : Rectangle {
+        x: p.x * 1px; y: p.y * 1px; width: p.w * 1px; height: p.h * 1px;
+        visible: p.kind != 0;
+        if p.kind == 1 : Rectangle { width: parent.width; height: parent.height; background: p.color; border-radius: p.radius * 1px; }
+        if p.kind == 2 : Rectangle { width: parent.width; height: parent.height; background: p.color; border-radius: self.width / 2; }
+        if p.kind == 3 : Rectangle {
+            width: parent.width; height: parent.height; border-radius: p.radius * 1px; clip: true; background: #000000;
+            Image { width: parent.width; height: parent.height; source: p.img; image-fit: p.cover ? ImageFit.cover : ImageFit.contain; }
+        }
+        if p.kind == 4 : Text {
+            width: parent.width; height: parent.height; text: p.text; color: p.color; font-size: p.size * 1px;
+            font-weight: p.bold ? 700 : 400; overflow: elide;
+            horizontal-alignment: p.align == 0 ? TextHorizontalAlignment.left : p.align == 1 ? TextHorizontalAlignment.center : TextHorizontalAlignment.right;
+            vertical-alignment: center;
+        }
+    }
+    TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { root.pointer(0, self.mouse-x / 1px, self.mouse-y / 1px); }
+            else if e.kind == PointerEventKind.up { root.pointer(2, self.mouse-x / 1px, self.mouse-y / 1px); }
+            else if e.kind == PointerEventKind.cancel { root.pointer(2, -100000, -100000); }
+        }
+        moved => { if self.pressed { root.pointer(1, self.mouse-x / 1px, self.mouse-y / 1px); } }
+        scroll-event(e) => { root.wheel(e.delta-x / 1px, e.delta-y / 1px); return accept; }
+    }
+}

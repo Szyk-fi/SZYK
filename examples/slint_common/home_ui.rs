@@ -66,6 +66,8 @@ slint::slint! {
     import { VectorFilterPanel } from "vector_filter_panel.slint";
     import { SettingsPanel } from "settings_panel.slint";
     import { LauncherPanel } from "launcher_panel.slint";
+    import { StyleLauncher, LPrim } from "style_launcher.slint";
+    export { LPrim }
     import { HomeTiles } from "home_tiles.slint";
     import { PresetSheet } from "preset_sheet.slint";
     import { AssignSheet, AssignBanner } from "assign_sheet.slint";
@@ -206,6 +208,14 @@ slint::slint! {
         callback play-dial-edited(int, int);
         callback home-scroll-to(float);
         in-out property <int> home-offset: 0;
+        // Launcher style (Settings > Appearance): 0 the list above, 1 to 5 DECK, ORBIT, WALL, MARQUEE, SHELF, painted from the
+        // display list `style-prims` (src/launcher_styles.rs). `snap-launcher` draws the same list over the whole window at the SNAP size.
+        in property <int> launcher-style: 0;
+        in property <[LPrim]> style-prims;
+        in property <bool> snap-launcher: false;
+        callback style-pointer(int, float, float);
+        callback style-wheel(float, float);
+        callback style-resized(float, float);
         callback home-category-picked(int); callback home-open(int);
         // Home has two levels: the 4x2 tile grid, and (behind the Apps,
         // Files and Tools tiles) the launcher list.
@@ -1302,7 +1312,18 @@ slint::slint! {
                 picked(i) => { root.home-tile-picked(i); }
                 focused(i) => { root.home-tile-focused(i); }
             }
-            if root.on-home && !root.home-tiles : LauncherPanel {
+            // The layout is taller than the visible body (the bar below sits over it), so the panel takes the body's own height.
+            if root.on-home && !root.home-tiles && root.launcher-style != 0 : VerticalLayout {
+                width: parent.width - 36px; alignment: start;
+                StyleLauncher {
+                    height: root.body-height - 4px;
+                    prims: root.style-prims;
+                    pointer(k, x, y) => { root.style-pointer(k, x, y); }
+                    wheel(x, y) => { root.style-wheel(x, y); }
+                    resized(w, h) => { if !root.snap-launcher { root.style-resized(w, h); } }
+                }
+            }
+            if root.on-home && !root.home-tiles && root.launcher-style == 0 : LauncherPanel {
                 width: parent.width - 36px;names:root.home-names;ids:root.home-ids;running:root.home-running;selected:root.home-selected;
                 offset:root.home-offset;scroll-to(p)=>{root.home-scroll-to(p);}
                 category:root.home-category;total:root.home-total;count:root.home-count;above:root.home-more-above;below:root.home-more-below;
@@ -4341,6 +4362,14 @@ slint::slint! {
             x: 8px; y: 0px; width: root.display-width - 16px; height: 44px;
             ink: root.screen-ink; paper: root.screen-bg; accent: root.accent; text: root.assign-learn-text;
             cancel => { root.assign-cancel(); }
+        }
+        if root.snap-launcher && !root.splash-active : StyleLauncher {
+            // The SNAP's 320 x 240 screen at the top left corner of the window (the picture is cropped to it, below the 40 px title bar).
+            x: 0px; y: 0px; width: 320px; height: 240px;
+            prims: root.style-prims;
+            pointer(k, x, y) => { root.style-pointer(k, x, y); }
+            wheel(x, y) => { root.style-wheel(x, y); }
+            resized(w, h) => { root.style-resized(w, h); }
         }
         if root.splash-active : Rectangle {
             y: root.hide-chrome ? 0px : -40px; width: root.display-width; height: root.display-height;
