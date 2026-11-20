@@ -88,7 +88,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "patchhome" => verify_patchhome(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "nibble" => verify_nibble(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -264,6 +264,7 @@ pub fn render(directory: &str) {
     verify_orrery(&ui, &window, directory);
     verify_vantage(&ui, &window, directory);
     verify_chisel(&ui, &window, directory);
+    verify_nibble(&ui, &window, directory);
     verify_dexed(&ui, &window, directory);
     verify_loom(&ui, &window, directory);
     verify_slicer(&ui, &window, directory);
@@ -5856,6 +5857,174 @@ fn verify_vantage(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory
     }
     app.sh.t.set(P_DEPTH, 0);
     println!("Vantage: pictures written to {directory}");
+}
+
+/// Nibble: every view in every theme with a tune playing, the wave and macro editors with a finger on them, the settings
+/// pages, the drum kit and the SNAP layout (keys only). Pictures are `chip1-<name>.png`. Simulator pictures, never the device.
+fn verify_nibble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::nibble::{model::*, snap, NibbleApp};
+    use snap_input::{Key, Keys, SnapApp};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Nibble".into());
+    let shot = |name: &str| save(window, directory, &format!("chip1-{name}"), 800, 480);
+    let mut app = NibbleApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), None);
+    let mut proc = app.audio_processor().unwrap();
+    let peak = std::cell::Cell::new(0.0f32);
+    let seq = [0usize, 4, 8, 12, 9, 5, 1, 6];
+    let play = |app: &mut NibbleApp, proc: &mut Box<dyn audio::AudioProcessor>, frames: usize, t0: usize, tune: bool| {
+        for k in 0..frames {
+            let mut input = Input::default();
+            if tune {
+                let t = t0 + k;
+                if t % 10 < 7 {
+                    let p = seq[(t / 10) % 8];
+                    input.grid[p] = true;
+                    input.pad_pressure[p] = 0.7;
+                    if (t / 10) % 4 == 0 {
+                        input.grid[(p + 5) % 16] = true;
+                        input.pad_pressure[(p + 5) % 16] = 0.6;
+                    }
+                }
+            }
+            app.tick(&input);
+            let mut buf = vec![0.0f32; 800 * 2];
+            proc.process(&mut buf, 2, 48_000.);
+            peak.set(buf.iter().fold(peak.get(), |m, x| m.max(x.abs())));
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen, app: &mut NibbleApp| {
+        ui.set_hint_text(app.hint().into());
+        let extra = app.slint_extra();
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    play(&mut app, &mut proc, 60, 0, false);
+    assert_eq!(peak.get(), 0.0, "Nibble is silent when it opens");
+    refresh(ui, &mut app);
+    shot("0-waiting");
+    let vnames = ["strip", "pixels", "wave", "macro", "spectrum", "sprite"];
+    let tnames = ["green", "amber", "sprite", "neon"];
+    let voices = [0, 8, 4, 13];
+    for th in 0..4 {
+        app.sh.t.set(P_THEME, th as i32);
+        app.sh.t.set(P_VOICE, voices[th]);
+        app.sh.load_voice();
+        for (v, vn) in vnames.iter().enumerate() {
+            app.set_view(v);
+            play(&mut app, &mut proc, 150, 40 * v, true);
+            assert!(peak.get() > 0.02, "the tune is heard ({})", peak.get());
+            refresh(ui, &mut app);
+            shot(&format!("{}-{}", tnames[th], vn));
+        }
+    }
+    // the retro screen options
+    app.sh.t.set(P_THEME, 0);
+    for (crt, name) in [(1, "lines"), (2, "crt")] {
+        app.sh.t.set(P_CRT, crt);
+        for (v, vn) in [(0usize, "strip"), (1, "pixels"), (5, "sprite")] {
+            app.set_view(v);
+            play(&mut app, &mut proc, 120, 30 * v, true);
+            refresh(ui, &mut app);
+            shot(&format!("look-{name}-{vn}"));
+        }
+    }
+    app.sh.t.set(P_CRT, 0);
+    // eight channels with a chord shape
+    app.sh.t.set(P_VOICING, 2);
+    app.sh.t.set(P_VOICE, 12);
+    app.sh.load_voice();
+    app.sh.t.set(P_CHORD, 1);
+    app.set_view(0);
+    app.sh.t.set(P_THEME, 2);
+    play(&mut app, &mut proc, 160, 0, true);
+    refresh(ui, &mut app);
+    shot("strip-8ch");
+    app.sh.t.set(P_VOICING, 1);
+    app.sh.t.set(P_CHORD, 0);
+    // the wave editor with a finger drawing a ramp-and-notch
+    app.sh.t.set(P_VOICE, 4);
+    app.sh.load_voice();
+    app.set_view(2);
+    app.pointer(8.0 + 18.0 * 2.0, 56.0 + 17.0 * 12.0);
+    app.pointer(8.0 + 18.0 * 12.0, 56.0 + 17.0 * 2.0);
+    app.pointer(8.0 + 18.0 * 20.0, 56.0 + 17.0 * 14.0);
+    app.pointer(8.0 + 18.0 * 28.0, 56.0 + 17.0 * 5.0);
+    app.pointer(-1.0, -1.0);
+    play(&mut app, &mut proc, 90, 0, true);
+    refresh(ui, &mut app);
+    shot("wave-editor");
+    // the macro editor on the lead's volume line, then the arpeggio line of the arpeggio voice
+    app.sh.t.set(P_VOICE, 0);
+    app.sh.load_voice();
+    app.set_view(3);
+    play(&mut app, &mut proc, 30, 0, true);
+    refresh(ui, &mut app);
+    shot("macro-volume");
+    app.sh.t.set(P_VOICE, 20);
+    app.sh.load_voice();
+    app.mac_line = 1;
+    play(&mut app, &mut proc, 40, 0, true);
+    refresh(ui, &mut app);
+    shot("macro-arp");
+    app.mac_line = 2;
+    app.sh.t.set(P_VOICE, 7);
+    app.sh.load_voice();
+    app.mac_instr = 1;
+    play(&mut app, &mut proc, 40, 0, true);
+    refresh(ui, &mut app);
+    shot("macro-pitch-bass");
+    app.mac_instr = 0;
+    // the drum kit on the pixel keys
+    app.sh.t.set(P_VOICE, 18);
+    app.sh.load_voice();
+    app.sh.t.set(P_KEYS, 2);
+    app.set_view(1);
+    play(&mut app, &mut proc, 150, 0, true);
+    refresh(ui, &mut app);
+    shot("pixels-drums");
+    app.sh.t.set(P_KEYS, 0);
+    // the settings sheet, every page
+    app.menu = true;
+    for (pg, f) in [1usize, 13, 25, 37].iter().enumerate() {
+        app.focus = *f;
+        refresh(ui, &mut app);
+        shot(&format!("settings-{}", pg + 1));
+    }
+    app.menu = false;
+    // the spectrum, CLEAN against RAW on a high pulse
+    app.sh.t.set(P_VOICE, 0);
+    app.sh.load_voice();
+    app.set_view(4);
+    for (a, name) in [(0, "clean"), (1, "raw")] {
+        app.sh.t.set(P_ALIAS, a);
+        play(&mut app, &mut proc, 120, 0, true);
+        refresh(ui, &mut app);
+        shot(&format!("spectrum-{name}"));
+    }
+    app.sh.t.set(P_ALIAS, 0);
+    // the SNAP layout, keys only
+    app.layout = snap::SNAP;
+    app.sh.t.set(P_THEME, 0);
+    for v in 0..4 {
+        app.snap.view = v;
+        for k in 0..90 {
+            let mut input = Input::default();
+            let p = seq[(k / 10) % 8];
+            input.grid[p] = k % 10 < 7;
+            app.tick(&input);
+            let mut buf = vec![0.0f32; 800 * 2];
+            proc.process(&mut buf, 2, 48_000.);
+        }
+        refresh(ui, &mut app);
+        shot(&format!("snap-{}", v));
+    }
+    app.snap_tick(&Keys::default().with(Key::Shift));
+    refresh(ui, &mut app);
+    shot("snap-shift");
+    println!("Nibble: pictures written to {directory}");
 }
 
 fn verify_chisel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {

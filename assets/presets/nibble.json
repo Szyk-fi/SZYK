@@ -1,0 +1,633 @@
+{
+ "app": "nibble",
+ "categories": [
+  "Lead",
+  "Bass",
+  "Arp",
+  "Pad",
+  "Drums",
+  "Sfx",
+  "Lo-fi"
+ ],
+ "init": {
+  "Voice": 0.0,
+  "Voicing": 0.5,
+  "Keys": 0.0,
+  "Scale": 0.4375,
+  "Root": 0.0,
+  "Low note": 0.5,
+  "Chord": 0.0,
+  "Arp speed": 0.142857,
+  "Arp order": 0.0,
+  "Glide": 0.0,
+  "Bass split": 0.0,
+  "Clock": 0.0,
+  "Tuning": 0.0,
+  "Duty sweep": 0.0,
+  "Decay": 0.0,
+  "Length": 0.0,
+  "Vibrato": 0.0,
+  "Vib speed": 0.5,
+  "Vib delay": 0.3,
+  "Tremolo": 0.0,
+  "Slide": 0.5,
+  "Noise mode": 0.0,
+  "Noise pitch": 0.0,
+  "Anti-alias": 0.0,
+  "Mixer": 0.0,
+  "Bit depth": 0.0,
+  "Sample rate": 0.0,
+  "Speaker": 0.0,
+  "Pan": 0.5,
+  "Velocity": 0.5,
+  "Pressure": 0.333333,
+  "Bend range": 0.090909,
+  "Echo": 0.2,
+  "Space": 0.2,
+  "Wave": 0.0
+ },
+ "presets": [
+  {
+   "name": "Pocket Hero",
+   "category": "Lead",
+   "character": "bright",
+   "purpose": "The default hero: two pulse channels on a pentatonic scale, a little echo.",
+   "values": {
+    "Voice": 0.0,
+    "Scale": 0.4375,
+    "Echo": 0.3,
+    "Space": 0.2
+   }
+  },
+  {
+   "name": "Needle",
+   "category": "Lead",
+   "character": "thin",
+   "purpose": "A 12.5 percent pulse: narrow and bitey, with a short slide in from below.",
+   "values": {
+    "Voice": 0.043478,
+    "Scale": 0.4375,
+    "Slide": 0.375,
+    "Vibrato": 0.2,
+    "Echo": 0.3
+   }
+  },
+  {
+   "name": "Breathing Square",
+   "category": "Lead",
+   "character": "moving",
+   "purpose": "The duty sweeps by itself: the tone opens and closes while you hold.",
+   "values": {
+    "Voice": 0.086957,
+    "Scale": 0.4375,
+    "Duty sweep": 0.666667,
+    "Echo": 0.3,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Bite Marks",
+   "category": "Lead",
+   "character": "aggressive",
+   "purpose": "A scooped, bitey lead with raw aliasing left in.",
+   "values": {
+    "Voice": 0.130435,
+    "Scale": 0.1875,
+    "Anti-alias": 1.0,
+    "Echo": 0.2
+   }
+  },
+  {
+   "name": "Saw Tooth",
+   "category": "Lead",
+   "character": "buzzy",
+   "purpose": "A saw from the 32-step wave channel over a pulse. Hold the stick for vibrato.",
+   "values": {
+    "Voice": 0.173913,
+    "Scale": 0.4375,
+    "Vibrato": 0.2,
+    "Echo": 0.3,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Late Vibrato",
+   "category": "Lead",
+   "character": "singing",
+   "purpose": "Vibrato that waits a beat, then blooms: a held note comes alive.",
+   "values": {
+    "Voice": 0.0,
+    "Scale": 0.4375,
+    "Vibrato": 0.4,
+    "Vib delay": 0.6,
+    "Vib speed": 0.6,
+    "Echo": 0.3,
+    "Space": 0.4
+   }
+  },
+  {
+   "name": "Portamento Cat",
+   "category": "Lead",
+   "character": "sliding",
+   "purpose": "A long glide between notes on one channel: it never leaves the floor.",
+   "values": {
+    "Voice": 0.0,
+    "Scale": 0.0,
+    "Glide": 0.555556,
+    "Voicing": 0.0,
+    "Echo": 0.3
+   }
+  },
+  {
+   "name": "Console Lead",
+   "category": "Lead",
+   "character": "warm",
+   "purpose": "The same lead through the console mixer and the handheld speaker.",
+   "values": {
+    "Voice": 0.0,
+    "Scale": 0.4375,
+    "Mixer": 1.0,
+    "Speaker": 0.333333,
+    "Echo": 0.2
+   }
+  },
+  {
+   "name": "Round Triangle",
+   "category": "Bass",
+   "character": "deep",
+   "purpose": "A 4-bit triangle bass: round, a little gritty, sixteen levels only.",
+   "values": {
+    "Voice": 0.217391,
+    "Scale": 0.1875,
+    "Low note": 0.25,
+    "Echo": 0.1,
+    "Space": 0.1
+   }
+  },
+  {
+   "name": "Pulse Pluck Bass",
+   "category": "Bass",
+   "character": "punchy",
+   "purpose": "A quarter-width pulse with a scoop: the classic walking bass.",
+   "values": {
+    "Voice": 0.26087,
+    "Scale": 0.1875,
+    "Low note": 0.25,
+    "Echo": 0.1,
+    "Space": 0.1
+   }
+  },
+  {
+   "name": "Wobble Table",
+   "category": "Bass",
+   "character": "wobbly",
+   "purpose": "The wave channel with a pitch wobble in its macro.",
+   "values": {
+    "Voice": 0.304348,
+    "Scale": 0.1875,
+    "Low note": 0.25,
+    "Echo": 0.2,
+    "Space": 0.1
+   }
+  },
+  {
+   "name": "Split Keys",
+   "category": "Bass",
+   "character": "layered",
+   "purpose": "Notes under the split go to the bass channel, the rest to the leads.",
+   "values": {
+    "Voice": 0.0,
+    "Scale": 0.4375,
+    "Low note": 0.25,
+    "Bass split": 0.4,
+    "Echo": 0.2
+   }
+  },
+  {
+   "name": "Register Bass",
+   "category": "Bass",
+   "character": "authentic",
+   "purpose": "Tuning snapped to the chip's timer register: low notes are a touch out, like the real thing.",
+   "values": {
+    "Voice": 0.217391,
+    "Scale": 0.1875,
+    "Low note": 0.25,
+    "Tuning": 1.0,
+    "Echo": 0.0,
+    "Space": 0.0
+   }
+  },
+  {
+   "name": "Major Run",
+   "category": "Arp",
+   "character": "happy",
+   "purpose": "A macro arpeggio of a major chord: three notes on one channel, 60 times a second.",
+   "values": {
+    "Voice": 0.347826,
+    "Scale": 0.4375,
+    "Echo": 0.3,
+    "Space": 0.2
+   }
+  },
+  {
+   "name": "Minor Run",
+   "category": "Arp",
+   "character": "wistful",
+   "purpose": "The same trick on a minor chord.",
+   "values": {
+    "Voice": 0.391304,
+    "Scale": 0.1875,
+    "Echo": 0.3,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Octave Bounce",
+   "category": "Arp",
+   "character": "bouncy",
+   "purpose": "Jumps between the note and the one above it.",
+   "values": {
+    "Voice": 0.434783,
+    "Scale": 0.4375,
+    "Echo": 0.3
+   }
+  },
+  {
+   "name": "Fifth Stack",
+   "category": "Arp",
+   "character": "open",
+   "purpose": "Root, fifth and octave: a wide stack from one channel.",
+   "values": {
+    "Voice": 0.478261,
+    "Scale": 0.4375,
+    "Echo": 0.3,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Held Chord Trick",
+   "category": "Arp",
+   "character": "classic",
+   "purpose": "Hold three keys: the one channel plays them as a fast chord. Faster arp speed makes it a cloud.",
+   "values": {
+    "Voice": 0.0,
+    "Keys": 0.5,
+    "Arp speed": 0.0,
+    "Scale": 0.0,
+    "Echo": 0.2
+   }
+  },
+  {
+   "name": "Down the Stairs",
+   "category": "Arp",
+   "character": "falling",
+   "purpose": "Arp order DOWN, three frames a step.",
+   "values": {
+    "Voice": 0.0,
+    "Keys": 0.5,
+    "Arp order": 0.333333,
+    "Arp speed": 0.285714,
+    "Scale": 0.0,
+    "Echo": 0.3
+   }
+  },
+  {
+   "name": "Ping Pong Arp",
+   "category": "Arp",
+   "character": "wide",
+   "purpose": "Up and back, hard-panned each step: sum to mono and nothing cancels.",
+   "values": {
+    "Voice": 0.0,
+    "Keys": 0.5,
+    "Arp order": 0.666667,
+    "Arp speed": 0.142857,
+    "Pan": 1.0,
+    "Scale": 0.0,
+    "Echo": 0.3
+   }
+  },
+  {
+   "name": "PAL Chord",
+   "category": "Arp",
+   "character": "european",
+   "purpose": "The frame clock at 50 Hz, as a PAL console ran it: every step is a little slower.",
+   "values": {
+    "Voice": 0.347826,
+    "Chord": 0.111111,
+    "Clock": 0.333333,
+    "Scale": 0.4375,
+    "Echo": 0.3
+   }
+  },
+  {
+   "name": "Double Time",
+   "category": "Arp",
+   "character": "frantic",
+   "purpose": "The frame clock at 120 Hz: the same macro, twice as fast.",
+   "values": {
+    "Voice": 0.434783,
+    "Clock": 0.666667,
+    "Scale": 0.4375,
+    "Echo": 0.2
+   }
+  },
+  {
+   "name": "Duty Cloud",
+   "category": "Pad",
+   "character": "hazy",
+   "purpose": "Two pulses sweeping their duty slowly over a swell.",
+   "values": {
+    "Voice": 0.521739,
+    "Scale": 0.4375,
+    "Duty sweep": 0.333333,
+    "Echo": 0.4,
+    "Space": 0.5
+   }
+  },
+  {
+   "name": "Glass Table",
+   "category": "Pad",
+   "character": "glassy",
+   "purpose": "A glassy 32-step table that swells up over a third of a second.",
+   "values": {
+    "Voice": 0.565217,
+    "Scale": 0.4375,
+    "Echo": 0.4,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Four Bit Choir",
+   "category": "Pad",
+   "character": "vocal",
+   "purpose": "A vowel-ish table, quantised to sixteen levels, with a shiver.",
+   "values": {
+    "Voice": 0.608696,
+    "Scale": 0.1875,
+    "Echo": 0.4,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Pipe Organ",
+   "category": "Pad",
+   "character": "reedy",
+   "purpose": "Organ table, held and then a quick fall.",
+   "values": {
+    "Voice": 0.652174,
+    "Scale": 0.4375,
+    "Echo": 0.3,
+    "Space": 0.5
+   }
+  },
+  {
+   "name": "Triad Pad",
+   "category": "Pad",
+   "character": "full",
+   "purpose": "A chord shape on every key: major on three channels.",
+   "values": {
+    "Voice": 0.565217,
+    "Chord": 0.111111,
+    "Scale": 0.4375,
+    "Echo": 0.4,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Slow Tide",
+   "category": "Pad",
+   "character": "slow",
+   "purpose": "A long glide, long echo and a hall: notes arrive like water.",
+   "values": {
+    "Voice": 0.521739,
+    "Glide": 0.777778,
+    "Scale": 0.1875,
+    "Echo": 0.6,
+    "Space": 0.7
+   }
+  },
+  {
+   "name": "Chip Kit",
+   "category": "Drums",
+   "character": "tight",
+   "purpose": "Sixteen drums on notes 36 to 51: kick, snare, hats, toms, a clap and a crash.",
+   "values": {
+    "Voice": 0.782609,
+    "Keys": 1.0,
+    "Echo": 0.1,
+    "Space": 0.1
+   }
+  },
+  {
+   "name": "Hat Machine",
+   "category": "Drums",
+   "character": "fizzy",
+   "purpose": "Hats on the noise channel: closed, pedal and open, with the short 93-step register for a metallic tick.",
+   "values": {
+    "Voice": 0.695652,
+    "Keys": 1.0,
+    "Voicing": 1.0,
+    "Echo": 0.1
+   }
+  },
+  {
+   "name": "Snare Roll",
+   "category": "Drums",
+   "character": "snappy",
+   "purpose": "The noise snare as a held pitched sound: hold a key and hear the register.",
+   "values": {
+    "Voice": 0.73913,
+    "Scale": 0.4375,
+    "Echo": 0.1
+   }
+  },
+  {
+   "name": "Tom Fall",
+   "category": "Drums",
+   "character": "boomy",
+   "purpose": "Pulse toms that fall from the note.",
+   "values": {
+    "Voice": 0.826087,
+    "Scale": 0.4375,
+    "Echo": 0.2,
+    "Space": 0.2
+   }
+  },
+  {
+   "name": "Crushed Kit",
+   "category": "Drums",
+   "character": "gritty",
+   "purpose": "The kit through 6-bit, 11 kHz crush and the TV speaker.",
+   "values": {
+    "Voice": 0.782609,
+    "Keys": 1.0,
+    "Bit depth": 0.5,
+    "Sample rate": 0.571429,
+    "Speaker": 0.666667,
+    "Echo": 0.0
+   }
+  },
+  {
+   "name": "Laser Tag",
+   "category": "Sfx",
+   "character": "zippy",
+   "purpose": "A falling arpeggio macro: pew.",
+   "values": {
+    "Voice": 0.869565,
+    "Scale": 0.0,
+    "Echo": 0.3,
+    "Space": 0.2
+   }
+  },
+  {
+   "name": "Coin Box",
+   "category": "Sfx",
+   "character": "classic",
+   "purpose": "A held note, then a jump up five semitones. Collect.",
+   "values": {
+    "Voice": 0.913043,
+    "Scale": 0.4375,
+    "Echo": 0.2
+   }
+  },
+  {
+   "name": "Level Up",
+   "category": "Sfx",
+   "character": "triumphant",
+   "purpose": "A two-octave rise in a quarter second.",
+   "values": {
+    "Voice": 0.956522,
+    "Scale": 0.4375,
+    "Echo": 0.3,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Idle Engine",
+   "category": "Sfx",
+   "character": "rumbling",
+   "purpose": "Short-mode noise with a low arpeggio: a motor on a long road.",
+   "values": {
+    "Voice": 1.0,
+    "Noise mode": 1.0,
+    "Noise pitch": 0.5625,
+    "Echo": 0.1
+   }
+  },
+  {
+   "name": "Siren Slide",
+   "category": "Sfx",
+   "character": "urgent",
+   "purpose": "Pitch slides down from an octave on every note.",
+   "values": {
+    "Voice": 0.0,
+    "Slide": 1.0,
+    "Scale": 0.0,
+    "Echo": 0.3
+   }
+  },
+  {
+   "name": "Handheld Speaker",
+   "category": "Lo-fi",
+   "character": "tinny",
+   "purpose": "The CLEAN synth heard through a pocket speaker: no lows, a bright edge, 8 kHz sample rate.",
+   "values": {
+    "Voice": 0.0,
+    "Speaker": 0.333333,
+    "Sample rate": 0.714286,
+    "Bit depth": 0.375,
+    "Echo": 0.1,
+    "Space": 0.0
+   }
+  },
+  {
+   "name": "TV Glow",
+   "category": "Lo-fi",
+   "character": "warm",
+   "purpose": "A tube-TV colour: rolled-off highs and a little saturation.",
+   "values": {
+    "Voice": 0.347826,
+    "Speaker": 0.666667,
+    "Echo": 0.3,
+    "Space": 0.3
+   }
+  },
+  {
+   "name": "Raw Aliasing",
+   "category": "Lo-fi",
+   "character": "harsh",
+   "purpose": "Band-limiting off: the folded harmonics a real chip would make.",
+   "values": {
+    "Voice": 0.086957,
+    "Anti-alias": 1.0,
+    "Scale": 0.4375,
+    "Echo": 0.2
+   }
+  },
+  {
+   "name": "Three Bit Sunset",
+   "category": "Lo-fi",
+   "character": "dusty",
+   "purpose": "3-bit, 6 kHz and a hall: everything is steps.",
+   "values": {
+    "Voice": 0.565217,
+    "Bit depth": 0.75,
+    "Sample rate": 0.857143,
+    "Scale": 0.1875,
+    "Echo": 0.5,
+    "Space": 0.6
+   }
+  },
+  {
+   "name": "Duty Decay",
+   "category": "Lo-fi",
+   "character": "plucky",
+   "purpose": "The hardware decay counter shortens every note by itself.",
+   "values": {
+    "Voice": 0.0,
+    "Decay": 0.266667,
+    "Scale": 0.4375,
+    "Echo": 0.3
+   }
+  },
+  {
+   "name": "Length Counter",
+   "category": "Lo-fi",
+   "character": "staccato",
+   "purpose": "The length counter cuts each note after a few frames: every key is a blip.",
+   "values": {
+    "Voice": 0.0,
+    "Length": 0.333333,
+    "Scale": 0.4375,
+    "Echo": 0.3
+   }
+  },
+  {
+   "name": "Power Chord",
+   "category": "Lo-fi",
+   "character": "crunchy",
+   "purpose": "Root and fifth and octave through the console mixer.",
+   "values": {
+    "Voice": 0.130435,
+    "Chord": 1.0,
+    "Mixer": 1.0,
+    "Scale": 0.0,
+    "Echo": 0.2
+   }
+  },
+  {
+   "name": "Eight Channel Choir",
+   "category": "Lo-fi",
+   "character": "huge",
+   "purpose": "The eight-channel voicing: four leads, two basses, two percussion.",
+   "values": {
+    "Voice": 0.565217,
+    "Voicing": 1.0,
+    "Chord": 0.111111,
+    "Scale": 0.4375,
+    "Echo": 0.4,
+    "Space": 0.5
+   }
+  }
+ ]
+}

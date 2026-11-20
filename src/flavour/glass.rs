@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "nibble"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -256,6 +256,13 @@ pub static CHISEL: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Nibble: a pocket console's screen, phosphor green on black with a hot amber and a cool cyan for the second and third voices.
+pub static NIBBLE: FlavourDef = FlavourDef {
+    bg: 0x010302, ink: 0xD6FFD9, dim: 0x4E9A5C, panel: 0x061409, panel_hi: 0x0E2A14, panel_ink: 0xD6FFD9, panel_dim: 0x4E9A5C,
+    edge: 0x17421F, accent: 0x7CFF8C, accent2: 0xFFB000, signal: 0xFF5A4F, well: 0x000201, trace: 0x7CFF8C, material: 0x0E2A14, chrome: 0x040D06,
+    dial: 1, radius: 2, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -292,5 +299,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "constellation", name: "Constellation", def: &CONSTELLATION },
         Entry { id: "vantage", name: "Vantage", def: &VANTAGE },
         Entry { id: "chisel", name: "Chisel", def: &CHISEL },
+        Entry { id: "nibble", name: "Nibble", def: &NIBBLE },
     ],
 };
