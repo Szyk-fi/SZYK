@@ -1,8 +1,9 @@
-//! Probe: the toolbox for the I/O cards (Sub-GHz, NFC, infrared, 1-Wire) and a browser for the SD card.
+//! Probe: the toolbox for the I/O cards (Sub-GHz, NFC, LF RFID, infrared, 1-Wire, SDR, Wi-Fi/BLE, hardware probe,
+//! CAN FD) and a browser for the SD card.
 //!
 //! This is the first original version, written for the Rove from the cards' own specifications. It contains no code,
 //! protocol tables, icons or names from any other device's firmware, so the app stays under the simulator's own licence.
-//! The four card tools are screens that say what they need; each becomes live when its card driver exists (the cards
+//! The card tools are screens that say what they need; each becomes live when its card driver exists (the cards
 //! belong to `io_cards.rs`, which this app does not touch). The file browser is real: it lists the SD folder, opens
 //! folders and goes back up.
 
@@ -23,14 +24,22 @@ const DIM: Rgb565 = Rgb565::new(10, 20, 14);
 const SEL: Rgb565 = Rgb565::new(4, 14, 24);
 
 /// The tools, with what each one needs. Card tools wait for their card driver.
-const TOOLS: [(&str, &str); 5] = [
+const TOOLS: [(&str, &str); 13] = [
     ("Sub-GHz", "Needs the Sub-GHz card in slot A or B. Will listen on 315, 433 and 868 MHz and show what it hears."),
     ("NFC", "Needs the NFC card in slot A or B. Will read the type and ID of tags and cards held to the antenna."),
+    ("LF RFID", "Needs the 125 kHz RFID card in any slot. Will read EM4100 and EM4305-class tags and show their ID."),
     ("Infrared", "Needs the IR card in slot A or B. Will learn a remote's buttons and send them back."),
     ("1-Wire", "Needs the IR / 1-Wire card in slot A or B. Will read the ID of 1-Wire keys and sensors."),
+    ("SDR", "Needs the SDR card in slot A. Will scan 325 MHz to 3.8 GHz, show a spectrum waterfall, and capture and replay wideband signals."),
+    ("Wi-Fi / BLE", "Needs the Wi-Fi/BLE test radio card in any slot. Will survey access points and BLE devices and capture handshakes. Transmit stays locked until a region is set and the target is confirmed."),
+    ("Pin Finder", "Needs the hardware probe card in any slot. Will try pin combinations on an unknown header and report which ones are JTAG, SWD or UART."),
+    ("UART Bridge", "Needs the hardware probe card in any slot. Will auto-detect baud rate and bridge a target's UART to the Rove's console."),
+    ("SWD / JTAG", "Needs the hardware probe card in any slot. Will read a target's identity, flash state and readout-protection status."),
+    ("Logic Analyzer", "Needs the hardware probe card in any slot. Will capture up to 8 channels and decode SPI, I2C, UART, 1-Wire and CAN."),
+    ("CAN FD", "Needs the hardware probe card in any slot. Will sniff and send CAN FD frames for vehicle and industrial testing."),
     ("Files", "Browse the SD card."),
 ];
-const FILES: usize = 4;
+const FILES: usize = 12;
 
 #[derive(Clone, PartialEq, Debug)]
 enum Screen {

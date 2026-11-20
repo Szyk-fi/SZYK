@@ -88,6 +88,11 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-20 (2): Claude: Probe pen-test toolbox expanded (branch `claude/probe`, worktree wt-probe)
+- Ask (Max): "continue on the firmware. Make as many apps as you can for pen testing." Added eight more tool screens to `src/apps/probe.rs`, matching the four new I/O cards drafted in the Portamax project (`io-card-probe-pro-20nov.md` / `io-cards-pentest-20nov.md`): LF RFID (125 kHz), SDR, Wi-Fi / BLE, and four hardware-probe sub-tools (Pin Finder, UART Bridge, SWD/JTAG, Logic Analyzer) plus CAN FD. Same placeholder pattern as the original five: each screen states which card it needs and stays inert until that card's driver exists in `io_cards.rs` (untouched, ChatGPT's area). TOOLS grew from 5 to 13 entries; `FILES` index moved from 4 to 12. Updated `apps/probe/manifest.toml` description to match. No new installed app, no manifest count change.
+- Not run: nothing built here (sim builds only on the internal drive). On the internal drive run `cargo test --lib probe`, then `cargo test --lib docs_audit registry`.
+- Not done: all nine new tools are placeholders, same as the original four, until their card drivers land.
+
 ### 2026-11-20: Claude: Probe app (branch `claude/probe`, worktree wt-probe, cut from `main`)
 - Ask (Max): an original Probe launcher app for the I/O cards, not a port of another device's firmware, so no GPL code in this repo. Written from the cards' own specifications; no code, protocol tables, icons or names taken from another device's firmware.
 - New: `src/apps/probe.rs` (Home list of five tools; the four card tools say which card they need; Files is a real SD browser: folders first, open, go up) and `apps/probe/manifest.toml` (category utility, no audio ports). Five unit tests (list wraps and a tool opens and closes, file browser, missing SD folder, sizes and wrapping, every screen draws).

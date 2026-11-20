@@ -1,4 +1,4 @@
 id = "probe"
 name = "Probe"
 category = "utility"
-description = "Radio and tag toolbox for the I/O cards: Sub-GHz, NFC, infrared and 1-Wire tools, plus a browser for the SD card."
+description = "Pen-testing toolbox for the I/O cards: Sub-GHz, NFC, LF RFID, infrared, 1-Wire, SDR, Wi-Fi/BLE and hardware probe (pin finder, UART, SWD/JTAG, logic analyzer, CAN FD) tools, plus a browser for the SD card."
