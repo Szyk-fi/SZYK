@@ -3276,3 +3276,12 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Measured (release, Mac desktop only): Chisel audio block (128 samples) about 10.6 us; frame (tick + paint) 2.8 to 3.5 ms per view; loudness spread across shapes about 0.3 dB. Nothing heard by ear, nothing on a Rove, device CPU unmeasured.
 - Assumptions to check on hardware: model constants (skin reflectance, noise, dropout), 8x8 interleave order and which axis of the 41x52 deg field lies along the baseline, 4x4/3x6 reach, "open" is a heuristic from the zone spread.
 - Hardware notes (KiCad not edited): BOM swap VL53L1CX to TMF8828 (OLGA12, 2.0x4.6x1.4, pad drawing not yet checked); 2.7 to 3.3 V supply and bypass caps; both parts default to I2C 0x41 so use TOFx_XSHUT (EN) one at a time and change addresses; INT pull-ups; firmware download at every boot (~100 ms) and calibration reload; cover window thickness, air gap and IR-absorbing baffle; the firmware driver must call `Controller::set_zones`.
+
+## 2026-11-20 - Fabula, a deep pattern generator (Claude Sonnet 5.5, branch `patgen-app`, worktree wt-patgen)
+
+- Owner request: a very in-depth pattern generator with strong visualizations, patterns from one note to 16 bars. Built as app `fabula` (`src/apps/fabula/`, `apps/fabula/manifest.toml`, `docs/FABULA.md`, manual section 15, `assets/presets/fabula.json` made by `tools/gen_fabula.py`).
+- Files: `theory.rs` (rng, meters, scales, chords, euclid, cellular automata, L-system, Markov, kits), `model.rs` (47 settings, Spec, Pattern), `gens.rs` (all generators, deterministic from the seed, lock/reroll per lane), `ops.rs` (swing, rotate, reverse, mutate, freeze, copy/paste, morph, history, MIDI file), `engine.rs` (3-bank lock-free publish, sample-counted notes, built-in voices, no allocation on the audio path), `views.rs` (TERRAIN, SPIRAL, STARS, LAB, FALL, HEAT; all tied to the transport), `ui.rs`, `snap.rs` (compact SNAP layout), `mod.rs`.
+- Output: note bus per lane (`Plays` row first), MIDI out, CV/gate/V-Oct and trigger mod outputs, shared transport, MIDI file export. Opens silent.
+- Tests in `gens_tests.rs` and `tests.rs` (generators, silent open, GENERATE sounds, kick timing, no allocation, every view paints at 1 note and 16 bars, hit targets, presets round trip, SNAP).
+- Measured (release, Mac only): audio block (128 samples, 16 bars, 563 notes) about 22 us; frame 1.9 to 5.6 ms per view at 16 bars.
+- Not done: nobody listened to it; nothing ran on a Rove or a SNAP; device CPU unmeasured; hand edits are not part of a preset or a share code.

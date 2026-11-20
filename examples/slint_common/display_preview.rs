@@ -88,7 +88,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "patchhome" => verify_patchhome(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "fabula" => verify_fabula(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -264,6 +264,7 @@ pub fn render(directory: &str) {
     verify_orrery(&ui, &window, directory);
     verify_vantage(&ui, &window, directory);
     verify_chisel(&ui, &window, directory);
+    verify_fabula(&ui, &window, directory);
     verify_dexed(&ui, &window, directory);
     verify_loom(&ui, &window, directory);
     verify_slicer(&ui, &window, directory);
@@ -5950,4 +5951,98 @@ fn verify_chisel(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     refresh(ui, &mut app);
     shot("11-touch-stage");
     println!("Chisel: pictures written to {directory}");
+}
+
+fn verify_fabula(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::fabula::{model::*, Act, FabulaApp};
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Fabula".into());
+    let tmp = std::env::temp_dir().join(format!("fabula-shots-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::env::set_var("PORTAMAX_SAVES_DIR", &tmp);
+    let shot = |name: &str| save(window, directory, &format!("patgen1-{name}"), 800, 480);
+    let mut app = FabulaApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), None, Arc::new(clock::Clock::new()));
+    let mut proc = app.audio_processor().unwrap();
+    let peak = std::cell::Cell::new(0.0f32);
+    let play = |app: &mut FabulaApp, proc: &mut Box<dyn audio::AudioProcessor>, frames: usize| {
+        for _ in 0..frames {
+            app.tick(&Input::default());
+            let mut buf = vec![0.0f32; 800 * 2];
+            proc.process(&mut buf, 2, 48_000.);
+            peak.set(buf.iter().fold(peak.get(), |m, x| m.max(x.abs())));
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen, app: &mut FabulaApp| {
+        ui.set_hint_text(app.hint().into());
+        let extra = app.slint_extra();
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    // silent on open
+    play(&mut app, &mut proc, 60);
+    assert_eq!(peak.get(), 0.0, "Fabula is silent when it opens");
+    refresh(ui, &mut app);
+    shot("00-fresh-quick");
+    // the first deliberate act makes something
+    app.act(Act::Generate);
+    play(&mut app, &mut proc, 240);
+    assert!(peak.get() > 0.02, "GENERATE is heard ({})", peak.get());
+    refresh(ui, &mut app);
+    shot("01-quick-terrain-4bars");
+    // each length, advanced mode, every view
+    let lens = [(0, "1note"), (3, "1bar"), (10, "16bars")];
+    for (len, name) in lens {
+        app.sh.t.set(P_LEN, len);
+        app.sh.t.set(P_MODE, 1);
+        app.sh.t.set(P_SEED, 7 + len);
+        app.generate(false, true);
+        for v in 0..6 {
+            app.sh.t.set(P_VIEW, v);
+            play(&mut app, &mut proc, 150 + 37 * v as usize);
+            refresh(ui, &mut app);
+            shot(&format!("{name}-{}", ["1-terrain", "2-spiral", "3-stars", "4-lab", "5-fall", "6-heat"][v as usize]));
+        }
+    }
+    // the settings sheet, every page
+    app.menu = true;
+    for pg in 0..6 {
+        app.focus = apps::fabula::PAGES[pg].0 + 1;
+        refresh(ui, &mut app);
+        shot(&format!("settings-{}", pg + 1));
+    }
+    app.menu = false;
+    // quick mode on the other pictures
+    app.sh.t.set(P_MODE, 0);
+    app.sh.t.set(P_LEN, 6);
+    app.sh.t.set(P_STYLE, 2);
+    app.generate(true, true);
+    for v in 0..3 {
+        app.sh.t.set(P_VIEW, v);
+        play(&mut app, &mut proc, 200);
+        refresh(ui, &mut app);
+        shot(&format!("quick-{}", v + 1));
+    }
+    // the SNAP layout, keys only (a picture from the simulator, never the device)
+    {
+        use snap_input::{Key, Keys, SnapApp};
+        app.layout = apps::fabula::snap::SNAP;
+        app.sh.t.set(P_VIEW, 0);
+        for k in [Key::Pad(7), Key::Pad(10)] {
+            app.snap_tick(&Keys::default().with(k));
+            play(&mut app, &mut proc, 3);
+        }
+        app.snap_tick(&Keys::default().with(Key::F(1)));
+        play(&mut app, &mut proc, 260);
+        refresh(ui, &mut app);
+        shot("snap-roll");
+        app.snap_tick(&Keys::default().with(Key::F(4)));
+        app.snap_tick(&Keys::default().with(Key::Shift));
+        refresh(ui, &mut app);
+        shot("snap-shift");
+    }
+    println!("Fabula: pictures written to {directory}");
 }

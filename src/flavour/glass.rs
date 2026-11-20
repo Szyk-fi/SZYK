@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "fabula"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -256,6 +256,13 @@ pub static CHISEL: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
+/// Fabula: a pattern loom, amber threads on black with a cool blue for the bass and a violet for the chords.
+pub static FABULA: FlavourDef = FlavourDef {
+    bg: 0x030305, ink: 0xF2EEE6, dim: 0x8E897E, panel: 0x0D0C10, panel_hi: 0x1C1A22, panel_ink: 0xF2EEE6, panel_dim: 0x8E897E,
+    edge: 0x34303E, accent: 0xFFB347, accent2: 0x6CC4FF, signal: 0xC59BFF, well: 0x010102, trace: 0xFFB347, material: 0x1C1A22, chrome: 0x08070B,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -292,5 +299,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "constellation", name: "Constellation", def: &CONSTELLATION },
         Entry { id: "vantage", name: "Vantage", def: &VANTAGE },
         Entry { id: "chisel", name: "Chisel", def: &CHISEL },
+        Entry { id: "fabula", name: "Fabula", def: &FABULA },
     ],
 };

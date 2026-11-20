@@ -343,6 +343,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("tidepool", "reads the stick, pads, shoulders and D-pad itself (pads wake creatures, the stick is the current, R1 calls a predator, a stick click calms the pool)"),
     ("orrery", "reads the stick, pads, shoulders and D-pad itself (pads toggle the steps of the focused ring, the stick picks the ring and its sound, R1 adds a ring, L1 + SELECT keeps a moment)"),
     ("chisel", "reads the stick, depth sensors and shoulders itself (a hand over the sensors sculpts the sound, the stick turns the 3D view, left / right picks the view, select freezes, a stick click records a take, R1 opens the settings)"),
+    ("fabula", "reads the pads, stick click, shoulders and D-pad itself (pads 1 to 4 pick and lock the lane, pad 5 plays, 6 generates, 7 and 8 undo and redo, 9 compares A and B, L1 generates, the left and right keys change the view, a stick click plays, R1 opens the settings)"),
     ("vantage", "reads the stick, pads, depth sensors and shoulders itself (the hands play, pads play the scale, the stick bends and adds vibrato, L1 + left / right is the mode, a stick click latches, R1 opens the settings)"),
     ("murmur", "reads the stick, pad pressure and shoulders itself (the stick pushes stretch and cloud, L1 narrows the cloud)"),
     ("bent", "reads the stick, pads and shoulders itself (the stick pushes cutoff and resonance, L1 latches bends)"),
