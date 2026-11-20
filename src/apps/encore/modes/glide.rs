@@ -7,8 +7,9 @@
 use super::{Ctx, Play, Surface, Touch, AH, AW, AX, AY};
 use crate::app::music_scales;
 use crate::apps::encore::model::{degree_semis, note_name, HIT_NAMES, HIT_NOTES};
-use crate::apps::encore::ui::{glow, label, DIM, INK};
-use crate::apps::pedalboard::canvas::{Canvas, Fnt};
+use crate::apps::encore::draw::{arrow, halo, text, Face};
+use crate::apps::encore::ui::{DIM, INK};
+use crate::apps::pedalboard::canvas::Canvas;
 
 pub const TRAIL: usize = 28;
 
@@ -91,30 +92,38 @@ impl Surface for Glide {
         }
     }
     fn paint(&self, c: &mut Canvas, cx: &Ctx) {
+        let light = cx.light();
         let n = columns(cx);
         let cw = AW as f32 / n as f32;
+        let over = self.at.map(|(px, _)| ((px / cw) as usize).min(n - 1));
         for i in 0..n {
             let x = AX as f32 + i as f32 * cw;
             let tonic = !cx.hits && i % music_scales::intervals(cx.scale).len() == 0;
-            let on = self.at.is_some_and(|(px, _)| ((px / cw) as usize).min(n - 1) == i);
-            c.rect_a(x as i32 + 1, AY, cw as i32 - 2, AH - 22, cx.rgb, if on { 0.30 } else if tonic { 0.13 } else { 0.06 });
-            // every column is named where there is room, else the tonics and the one under the finger
-            if cw >= 40.0 || tonic || on {
+            let on = over == Some(i);
+            let (x0, x1) = (x.round() as i32 + 1, (x + cw).round() as i32 - 1);
+            c.rect_a(x0, AY, x1 - x0, AH - 24, if on { light } else { INK }, if on { 0.16 } else if tonic { 0.07 } else { 0.03 });
+            // every column is named where there is room, else the tonics and the one under the finger (a tonic
+            // right beside the finger gives way to it)
+            let beside = over.is_some_and(|o| o != i && o.abs_diff(i) < 2);
+            if cw >= 40.0 || on || (tonic && !beside) {
                 let name = if cx.hits { HIT_NAMES[i].chars().take(4).collect() } else { note_name(cx.tonic + degree_semis(cx.scale, i as i32)) };
-                label(c, &name, (x + cw / 2.0) as i32, AY + AH - 18, Fnt::M, if on { INK } else { DIM }, 0);
+                text(c, &name, (x + cw / 2.0) as i32, AY + AH - 5, Face::M14, if on { INK } else { DIM }, 0, 1.0);
             }
         }
         for (x, y, a) in self.trail.iter() {
             if *a > 0 {
                 let k = *a as f32 / 255.0;
-                glow(c, AX as f32 + x, AY as f32 + y, 6.0 + 12.0 * k, cx.rgb, 0.35 * k);
+                c.circle_a(AX as f32 + x, AY as f32 + y, 2.0 + 7.0 * k, light, 0.08 + 0.5 * k);
             }
         }
+        let w = text(c, "TONE", AX + 8, AY + 20, Face::R14, DIM, -1, 2.0);
+        arrow(c, (AX + 8 + w + 11) as f32, AY as f32 + 15.0, true, DIM);
         if let Some((x, y)) = self.at {
-            glow(c, AX as f32 + x, AY as f32 + y, 30.0, cx.rgb, 0.6);
-            c.circle_a(AX as f32 + x, AY as f32 + y, 7.0, 0xFFFFFF, 0.95);
+            let (px, py) = (AX as f32 + x, AY as f32 + y);
+            halo(c, px, py, &[(30.0, 0.08), (21.0, 0.12), (14.0, 0.2)], 0.0, light);
+            c.circle(px, py, 7.0, INK);
         } else {
-            label(c, "HOLD AND DRAG: ACROSS = PITCH, UP = TONE", AX + AW / 2, AY + AH / 2 - 8, Fnt::M, DIM, 0);
+            text(c, "HOLD AND DRAG  \u{b7}  ACROSS IS PITCH", AX + AW / 2, AY + (AH - 24) / 2 + 5, Face::R14, DIM, 0, 2.0);
         }
     }
     fn let_go(&mut self) {

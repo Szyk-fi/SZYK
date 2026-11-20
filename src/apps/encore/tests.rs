@@ -278,7 +278,7 @@ fn it_is_playable_with_touch_alone() {
     r.idle(2);
     assert!(r.held(1).is_empty());
     assert!(r.peak > 0.02);
-    // a hand bar is a hand
+    // a hand arc is a hand
     r.app.pointer(HAND_X[0] as f32 + 20.0, (HAND_Y + HAND_H / 2) as f32);
     r.idle(4);
     assert!((r.app.sh.out.ctl[1][0].get() - 0.5).abs() < 0.03, "{}", r.app.sh.out.ctl[1][0].get());
@@ -294,13 +294,13 @@ fn it_is_playable_with_touch_alone() {
     r.touch((PX0 + PSTEP + 10) as f32, (ACT_Y + 10) as f32, 2);
     assert!(r.lp(1).is_empty(), "UNDO");
     assert_eq!(r.app.running(), Some(true));
-    r.touch(580.0, 20.0, 1);
+    r.touch((PLAY.0 + 20) as f32, 20.0, 1);
     assert_eq!(r.app.running(), Some(false), "the PLAY / STOP button");
     // the same ring again lets go
     r.touch(RING_X as f32, (RING_Y0 + RING_STEP) as f32, 1);
     assert_eq!((r.app.latched, r.app.in_hands()), (false, None));
     // MENU opens the sheet, a row is picked and changed, CLOSE closes it
-    r.touch(660.0, 20.0, 1);
+    r.touch((MENU.0 + 20) as f32, 20.0, 1);
     assert!(r.app.menu);
     let (rx, ry, rw, _) = row_rect(6);
     r.touch(rx as f32 + 10.0, ry as f32 + 10.0, 1);
@@ -308,7 +308,7 @@ fn it_is_playable_with_touch_alone() {
     let before = r.app.sh.lane(1, L_LEVEL);
     r.touch((rx + rw - 10) as f32, ry as f32 + 10.0, 1);
     assert_eq!(r.app.sh.lane(1, L_LEVEL), before + 5);
-    r.touch(600.0, 390.0, 1);
+    r.touch((SHEET_CLOSE + 20) as f32, (SHEET_Y + 20) as f32, 1);
     assert!(!r.app.menu);
 }
 
@@ -330,8 +330,11 @@ fn every_touch_target_is_48_px_or_more_and_none_overlap() {
     for chip in [modes::flux::PAIR_CHIP, modes::flux::HOLD_CHIP] {
         assert!(chip.2 >= 48 && chip.3 >= 48);
     }
-    // the only fonts used are 8 x 16 and larger
-    assert!(crate::apps::pedalboard::canvas::Fnt::M.ch() >= 14);
+    // no face is smaller than 14 px
+    use crate::apps::encore::draw::Face;
+    for f in [Face::R14, Face::M14, Face::S14, Face::C14, Face::C24, Face::C46] {
+        assert!(f.px() >= 14, "{f:?}");
+    }
 }
 
 #[test]

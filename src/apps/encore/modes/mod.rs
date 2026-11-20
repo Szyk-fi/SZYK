@@ -22,11 +22,11 @@ pub const MODE_NAMES: [&str; 4] = ["PADS", "GLIDE", "FLUX", "STRUM"];
 /// Modes that work with pads and keys only (the SNAP has no touch): PADS. STRUM needs a swipe, GLIDE and FLUX a drag.
 pub const SNAP_MODES: [i32; 1] = [M_PADS];
 
-/// The surface's rectangle on the 720 x 432 picture.
-pub const AX: i32 = 96;
-pub const AY: i32 = 118;
-pub const AW: i32 = 402;
-pub const AH: i32 = 268;
+/// The surface's rectangle on the 800 x 432 picture.
+pub const AX: i32 = 112;
+pub const AY: i32 = 112;
+pub const AW: i32 = 344;
+pub const AH: i32 = 316;
 
 /// What a surface is told about the lane it plays.
 #[derive(Clone, Copy)]
@@ -68,6 +68,17 @@ pub enum Touch {
     Down(f32, f32),
     Move(f32, f32),
     Up,
+}
+
+impl Ctx {
+    /// The colour the surface is lit with: the lane's when it is in the player's hands, ink when none is.
+    pub fn light(&self) -> u32 {
+        if self.in_hands {
+            self.rgb
+        } else {
+            crate::apps::encore::ui::INK
+        }
+    }
 }
 
 pub trait Surface {

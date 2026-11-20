@@ -1,5 +1,5 @@
 //! PADS, the first play mode: the eight play pads play the lane (scale notes up from the lane's tonic, or the eight
-//! drum hits), on the pad grid and on screen. The screen shows the lane's big ring and the two hand bars.
+//! drum hits), on the pad grid and on screen. The screen shows the lane's big ring and the two hand arcs.
 //!
 //! The app holds the pads' notes itself (a pad's note stays on the lane it was pressed on, even if another lane is
 //! taken while it is down), so this surface has nothing to add: it exists so that PADS is a mode like the others.

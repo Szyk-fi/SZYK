@@ -21,14 +21,16 @@
 //! | SHIFT + PLAY | silence everything | 2 |
 //! | HOME tap (SHIFT + HOME) | next (previous) view | 1 (2) |
 
+use super::draw::{clip, text, Face};
 use super::*;
-use crate::apps::pedalboard::canvas::Fnt;
 use crate::snap_input::{fkey_cell, Action, Keys, Layout, Mapper, SnapApp};
 
 pub const ROVE: Layout = Layout { name: "ROVE", w: 800.0, h: 480.0, tracks_shown: 1, row_h: 48.0, touch: true };
 pub const SNAP: Layout = Layout { name: "SNAP", w: 320.0, h: 240.0, tracks_shown: 1, row_h: 20.0, touch: false };
 pub const SNAP_W: i32 = 320;
 pub const SNAP_H: i32 = 240;
+/// The SNAP's timeline: the same as the Rove's, with the lanes' rows closer together.
+pub const SNAP_STRIP: Strip = Strip { x: 8, y: 26, w: 304, h: 34, first: 14, row: 4 };
 
 pub const KEYS: [[&str; 4]; 2] = [["ROW", "MUTE", "LANE", "PRESETS"], ["PREV ROW", "CLEAR", "BAND", "VIEW"]];
 pub const VIEWS_SNAP: [&str; 2] = ["RINGS", "PADS"];
@@ -119,56 +121,93 @@ impl EncoreApp {
         "TOP PADS LANES, BOTTOM KEEP".to_string()
     }
 
-    /// The 320 x 240 picture.
+    /// The 320 x 240 picture: the Rove's type, colours and shapes at the SNAP's size.
     pub fn paint_snap(&mut self) -> Vec<u8> {
         let mut c = Canvas::new(SNAP_W as usize, SNAP_H as usize);
         c.fill(BG);
         let v = self.view();
-        label(&mut c, &format!("ENCORE {:.0} {}", v.bpm, v.key), 6, 1, Fnt::M, INK, -1);
-        label(&mut c, if v.running { "PLAYING" } else { "STOPPED" }, SNAP_W - 6, 1, Fnt::M, if v.running { ACCENT } else { DIM }, 1);
         let cur = self.current;
+        let light = v.light();
+        let x = 8 + text(&mut c, "ENCORE", 8, 16, Face::C14, INK, -1, 4.0) + 12;
+        text(&mut c, &format!("{:.0}  \u{b7}  {}", v.bpm, v.key.to_uppercase()), x, 16, Face::R14, DIM, -1, 1.0);
+        text(&mut c, if v.running { "PLAYING" } else { "STOPPED" }, SNAP_W - 8, 16, Face::M14, if v.running { INK } else { DIM }, 1, 1.5);
         if self.snap.view % 2 == 0 {
-            // the strip of the last eight bars with the KEEP bracket, then the four lanes
-            paint_strip(&mut c, &v, (4, 24, 312, 30));
+            // the timeline with the KEEP bracket, the four lanes, and a line about the current one
+            paint_strip(&mut c, &v, &SNAP_STRIP);
             for l in 0..LANES {
-                let cx = 40.0 + l as f32 * 80.0;
-                paint_ring(&mut c, cx, 118.0, 26.0, LANE_RGB[l], &v.lanes[l], false, l == cur);
-                let name: String = if v.lanes[l].muted { "MUTE".into() } else { v.lanes[l].name.chars().take(5).collect() };
-                label(&mut c, &name, cx as i32, 110, Fnt::M, if v.lanes[l].muted { DIM } else { INK }, 0);
+                let mark = match (l == cur, v.in_hands) {
+                    (true, true) => Mark::Held,
+                    (true, false) => Mark::Current,
+                    _ => Mark::None,
+                };
+                paint_ring(&mut c, 40.0 + l as f32 * 80.0, 112.0, LANE_RGB[l], &v.lanes[l], mark);
             }
             let lv = &v.lanes[cur];
-            let words = if lv.lp.is_empty() { format!("{} EMPTY", lv.name) } else { format!("{} {} BAR{} {} N", lv.name, lv.lp.bars, if lv.lp.bars == 1 { "" } else { "S" }, lv.lp.n) };
-            label(&mut c, &crate::snap_input::fit(&words, crate::snap_input::LINE_CHARS), 6, 160, Fnt::M, LANE_RGB[cur], -1);
+            let w = text(&mut c, &clip(&lv.name.to_uppercase(), Face::C24, 3.0, 150), 8, 178, Face::C24, if lv.muted { DIM } else { INK }, -1, 3.0);
+            let words = if lv.muted {
+                "MUTED".to_string()
+            } else if lv.lp.is_empty() {
+                "EMPTY".to_string()
+            } else {
+                format!("{}  \u{b7}  {} NOTE{}", bars_words(lv.lp.bars), lv.lp.n, if lv.lp.n == 1 { "" } else { "S" })
+            };
+            text(&mut c, &words, 8 + w + 14, 177, Face::R14, DIM, -1, 1.5);
         } else {
-            // what each pad does
+            // what each pad does: the lanes, the eight play pads, KEEP
+            let cell = |pad: usize| (7 + (pad % 4) as i32 * 78, 24 + (pad / 4) as i32 * 43);
+            tile(&mut c, 7, cell(12).1, 306, 39, 9.0, TILE);
             for pad in 0..16 {
                 let (r, k) = (pad / 4, pad % 4);
-                let (x, y) = (4 + k as i32 * 78, 22 + r as i32 * 44);
-                let (name, col, on) = match r {
-                    0 => (v.lanes[k].name.chars().take(8).collect::<String>(), LANE_RGB[k], k == cur),
-                    3 => (format!("KEEP {}", KEEP_BARS[k]), ACCENT, KEEP_BARS[k] == v.bracket),
+                let (x, y) = cell(pad);
+                match r {
+                    0 => {
+                        let on = k == cur && v.in_hands;
+                        tile(&mut c, x, y, 72, 39, 8.0, if on { LANE_RGB[k] } else { TILE });
+                        let ink = if on {
+                            0x000000
+                        } else if v.lanes[k].muted {
+                            OFF
+                        } else if k == cur {
+                            INK
+                        } else {
+                            SOFT
+                        };
+                        text(&mut c, &clip(&v.lanes[k].name.to_uppercase(), Face::C14, 1.5, 44), x + 8, y + 29, Face::C14, ink, -1, 1.5);
+                        c.circle(x as f32 + 61.0, y as f32 + 11.0, 3.0, if on { 0x000000 } else { LANE_RGB[k] });
+                    }
+                    3 => {
+                        let on = KEEP_BARS[k] == v.bracket;
+                        if on {
+                            tile(&mut c, x + 3, y + 3, 66, 33, 6.0, INK);
+                        }
+                        text(&mut c, "KEEP", x + 9, y + 25, Face::R14, if on { 0x000000 } else { DIM }, -1, 0.5);
+                        text(&mut c, &KEEP_BARS[k].to_string(), x + 64, y + 28, Face::C24, if on { 0x000000 } else { INK }, 1, 0.0);
+                    }
                     _ => {
                         let n = crate::pad_order::rank(pad) - 4;
-                        (v.pad_names[n].clone(), LANE_RGB[cur], v.pad_down[n])
+                        let on = v.pad_down[n];
+                        tile(&mut c, x, y, 72, 39, 8.0, if on { light } else { TILE });
+                        text(&mut c, &clip(&v.pad_names[n].to_uppercase(), Face::S14, 0.5, 56), x + 8, y + 29, Face::S14, if on { 0x000000 } else { SOFT }, -1, 0.5);
                     }
-                };
-                c.rect_a(x, y, 72, 40, col, if on { 0.55 } else { 0.14 });
-                c.rect_a(x, y, 72, 2, col, 0.6);
-                label(&mut c, &name, x + 36, y + 12, Fnt::M, INK, 0);
+                }
             }
         }
-        let status = if v.status.is_empty() {
+        // the row `-` and `+` change (or what just happened), then the four keys as plain words
+        if v.status.is_empty() {
             let r = self.snap_row();
-            format!("{}: {}", self.sheet_label(r).to_uppercase(), self.value(r))
+            let w = text(&mut c, &clip(&self.sheet_label(r).to_uppercase(), Face::R14, 1.5, 150), 8, 210, Face::R14, DIM, -1, 1.5);
+            text(&mut c, &clip(&self.value(r).to_uppercase(), Face::M14, 1.0, 290 - w), 8 + w + 10, 210, Face::M14, INK, -1, 1.0);
         } else {
-            v.status.clone()
-        };
-        label(&mut c, &crate::snap_input::fit(&status, crate::snap_input::LINE_CHARS), 6, 198, Fnt::M, ACCENT, -1);
+            text(&mut c, &clip(&v.status.to_uppercase(), Face::M14, 1.0, 304), 8, 210, Face::M14, INK, -1, 1.0);
+        }
+        c.rect(0, 219, SNAP_W, 1, LINE);
         let set = if self.snap.shift { 1 } else { 0 };
         for i in 0..4 {
-            let (x, y, w, h) = fkey_cell(i);
-            c.rrect_a(x as i32 + 1, y as i32, w as i32 - 2, h as i32, 4.0, LANE_RGB[i], 0.22);
-            label(&mut c, KEYS[set][i], (x + w / 2.0) as i32, y as i32 + 2, Fnt::M, INK, 0);
+            let (x, y, w, _) = fkey_cell(i);
+            text(&mut c, &clip(KEYS[set][i], Face::M14, 1.0, w as i32 - 4), (x + w / 2.0) as i32, y as i32 + 15, Face::M14, if set == 1 { INK } else { SOFT }, 0, 1.0);
+            if i > 0 {
+                c.rect(x as i32 - 1, y as i32 + 4, 1, 12, LINE2);
+            }
         }
         c.px
     }

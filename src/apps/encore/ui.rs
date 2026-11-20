@@ -1,51 +1,93 @@
-//! Encore's screen: the strip of the last eight bars with the KEEP bracket, the four lane rings, the big ring of the
-//! lane in the player's hands, the two hand bars, the eight play pads, KEEP 1 / 2 / 4 / 8 and the settings sheet.
+//! Encore's screen: the timeline of the last eight bars with the KEEP bracket, the rail of four lane rings, the big
+//! ring of the lane in the player's hands with the two hand arcs, the eight play pads, KEEP 1 / 2 / 4 / 8, the lane's
+//! four words (MUTE, UNDO, CLEAR, HOLD), the MODE row and the settings sheet.
 //!
-//! The picture is 720 x 432 (it maps 1:1 under the shell's bottom bar). Text is the 8 x 16 font or larger (nothing
-//! under 14 px), every touch target is 48 px each way or more, the background is black and nothing is a gradient
-//! fill: glows are layered translucent discs.
+//! The picture is 800 x 432 (the whole width, 1:1, above the shell's bottom bar). The look: a black background, warm
+//! ink, flat dark tiles and hairlines; Barlow for labels and Barlow Condensed for the wordmark, the lane names, the
+//! numerals and the mode name, in three sizes (14, 24, 46), capitals letter-spaced. Each lane has its colour on the
+//! rail and on the timeline, and only the lane in the player's hands lights the rest of the screen with it; with no
+//! lane held the screen is ink alone. No gradients, shadows or blur: the one glow is three flat translucent discs.
+//! Every touch target is 48 px each way or more.
 
+use super::draw::{arc, chevron, clip, halo, steps, text, width, Face};
 use super::model::*;
+use super::modes::MODE_NAMES;
 use super::shared::{History, HCTL, HN};
-use crate::apps::pedalboard::canvas::{mix, Canvas, Fnt};
-pub use crate::apps::vantage::ui::{glow, label, pill, row_rect, soft_arc, soft_line, soft_ring, RowText, ROWS_PER_PAGE};
-use std::f32::consts::TAU;
+use crate::apps::pedalboard::canvas::{mix, Canvas};
+pub use crate::apps::vantage::ui::{RowText, ROWS_PER_PAGE};
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
-pub const W: i32 = 720;
+pub const W: i32 = 800;
 pub const H: i32 = 432;
 pub const BG: u32 = 0x000000;
-pub const INK: u32 = 0xF2EEE6;
-pub const DIM: u32 = 0x8E897E;
-pub const ACCENT: u32 = 0x7CFFB2;
-pub const WARN: u32 = 0xFFB454;
-pub const LANE_RGB: [u32; LANES] = [0xFF6B5A, 0x5AB8FF, 0xB58CFF, 0xFFD23F];
+pub const INK: u32 = 0xEDE8DF;
+pub const DIM: u32 = 0x8A857C;
+/// A word that cannot be used now.
+pub const OFF: u32 = 0x5A564F;
+pub const TILE: u32 = 0x131313;
+pub const LINE: u32 = 0x1E1E1E;
+pub const LINE2: u32 = 0x2A2A2A;
+pub const TICK: u32 = 0x4A4740;
+/// The notes on the pads: a step under full ink.
+pub const SOFT: u32 = 0xCFCAC0;
+pub const LANE_RGB: [u32; LANES] = [0xE8705F, 0x4FB6D9, 0xA58BE8, 0xE9B44C];
 
-// the strip
-pub const SX: i32 = 8;
-pub const SY: i32 = 54;
-pub const SW: i32 = 704;
-pub const SH: i32 = 50;
-// the rings
-pub const RING_X: i32 = 44;
-pub const RING_Y0: i32 = 148;
-pub const RING_STEP: i32 = 72;
-pub const RING_R: f32 = 30.0;
-pub const BIG_X: f32 = 297.0;
-pub const BIG_Y: f32 = 262.0;
-pub const BIG_R: f32 = 100.0;
-// the hand bars
-pub const HAND_X: [i32; HANDS] = [96, 450];
-pub const HAND_Y: i32 = 118;
-pub const HAND_W: i32 = 48;
-pub const HAND_H: i32 = 268;
-// the pad panel
-pub const PX0: i32 = 508;
-pub const PSTEP: i32 = 52;
-pub const PCELL: i32 = 48;
-pub const PAD_Y: [i32; 2] = [114, 166];
-pub const KEEP_Y: i32 = 226;
-pub const ACT_Y: i32 = 286;
-pub const MODE_Y: i32 = 340;
+/// Where a timeline is drawn, and where its lanes' dashes sit in it (`first`: the first lane's row from the top,
+/// `row`: the step from lane to lane). The KEEP words have the rows above `first` to themselves.
+#[derive(Clone, Copy)]
+pub struct Strip {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub first: i32,
+    pub row: i32,
+}
+pub const STRIP: Strip = Strip { x: 24, y: 56, w: 752, h: 40, first: 15, row: 5 };
+// the rail
+pub const RING_X: i32 = 58;
+pub const RING_Y0: i32 = 150;
+pub const RING_STEP: i32 = 74;
+pub const RING_R: f32 = 25.0;
+// the big ring and the hand arcs round it
+pub const BIG_X: f32 = 292.0;
+pub const BIG_Y: f32 = 268.0;
+pub const BIG_R: f32 = 110.0;
+pub const HAND_R: f32 = 146.0;
+/// The two hands' touch zones: a column over each arc.
+pub const HAND_X: [i32; HANDS] = [122, 398];
+pub const HAND_Y: i32 = 150;
+pub const HAND_W: i32 = 64;
+pub const HAND_H: i32 = 236;
+// the panel
+pub const PX0: i32 = 480;
+pub const PSTEP: i32 = 76;
+pub const PAD_W: i32 = 68;
+pub const PAD_H: i32 = 58;
+pub const PAD_Y: [i32; 2] = [104, 170];
+/// KEEP and the four words share one step: four segments across the panel.
+pub const SEG: i32 = 74;
+pub const KEEP_Y: i32 = 260;
+pub const KEEP_H: i32 = 50;
+pub const ACT_Y: i32 = 319;
+pub const ACT_H: i32 = 49;
+pub const MODE_Y: i32 = 372;
+pub const MODE_H: i32 = 56;
+// the top bar
+pub const PLAY: (i32, i32, i32, i32) = (662, 0, 56, 48);
+pub const MENU: (i32, i32, i32, i32) = (722, 0, 78, 48);
+// the settings sheet
+const COL_X: [i32; 2] = [24, 424];
+const COL_W: i32 = 352;
+const ROW_Y0: i32 = 56;
+pub const ROW_H: i32 = 48;
+pub const SHEET_Y: i32 = 376;
+pub const SHEET_H: i32 = 52;
+pub const SHEET_PAGE: i32 = 24;
+pub const SHEET_PRESETS: i32 = 174;
+pub const SHEET_LANE: i32 = 324;
+pub const SHEET_CLOSE: i32 = 626;
+pub const SHEET_W: i32 = 150;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum HitId {
@@ -61,7 +103,7 @@ pub enum HitId {
     Undo,
     Clear,
     Hold,
-    /// The MODE chip: the next play mode of the current lane.
+    /// The MODE row: the next play mode of the current lane.
     Mode,
     /// The play mode's own surface (every mode but PADS).
     Surface,
@@ -92,6 +134,18 @@ pub fn pad_cell(k: usize) -> (i32, i32) {
     (PX0 + (k % 4) as i32 * PSTEP, PAD_Y[if k < 4 { 1 } else { 0 }])
 }
 
+/// The rectangle of sheet row `i` on its page (0..12), column-major: six down the left, six down the right.
+pub fn row_rect(i: usize) -> (i32, i32, i32, i32) {
+    let (col, r) = (i / 6, i % 6);
+    (COL_X[col.min(1)], ROW_Y0 + r as i32 * ROW_H, COL_W, ROW_H)
+}
+
+/// The value a touch at height `y` on a hand arc gives: 0 at the arc's lower end, 1 at its upper end.
+pub fn hand_value(y: f32) -> f32 {
+    let s = ((BIG_Y - y) / HAND_R).clamp(-1.0, 1.0);
+    (s.asin() / FRAC_PI_2 + 0.5).clamp(0.0, 1.0)
+}
+
 /// The touch targets on screen. `menu`: the settings sheet is open (`rows`: how many rows this page has).
 pub fn hits(menu: bool, rows: usize, pads_mode: bool) -> Vec<Hit> {
     let mut v = Vec::new();
@@ -101,38 +155,37 @@ pub fn hits(menu: bool, rows: usize, pads_mode: bool) -> Vec<Hit> {
             let (x, y, w, hh) = row_rect(i);
             v.push(h(x, y, w, hh, HitId::Row(i)));
         }
-        v.push(h(8, 372, 148, 52, HitId::Page));
-        v.push(h(164, 372, 148, 52, HitId::SheetPresets));
-        v.push(h(320, 372, 148, 52, HitId::LaneNext));
-        v.push(h(564, 372, 148, 52, HitId::Close));
+        v.push(h(SHEET_PAGE, SHEET_Y, SHEET_W, SHEET_H, HitId::Page));
+        v.push(h(SHEET_PRESETS, SHEET_Y, SHEET_W, SHEET_H, HitId::SheetPresets));
+        v.push(h(SHEET_LANE, SHEET_Y, SHEET_W, SHEET_H, HitId::LaneNext));
+        v.push(h(SHEET_CLOSE, SHEET_Y, SHEET_W, SHEET_H, HitId::Close));
         return v;
     }
-    v.push(h(556, 2, 76, 48, HitId::Play));
-    v.push(h(640, 2, 72, 48, HitId::Menu));
+    v.push(h(PLAY.0, PLAY.1, PLAY.2, PLAY.3, HitId::Play));
+    v.push(h(MENU.0, MENU.1, MENU.2, MENU.3, HitId::Menu));
     for i in 0..LANES {
-        v.push(h(4, RING_Y0 + i as i32 * RING_STEP - 34, 80, 68, HitId::Ring(i)));
+        v.push(h(RING_X - 42, RING_Y0 + i as i32 * RING_STEP - RING_STEP / 2, 84, RING_STEP, HitId::Ring(i)));
     }
     if pads_mode {
         for i in 0..HANDS {
             v.push(h(HAND_X[i], HAND_Y, HAND_W, HAND_H, HitId::Hand(i)));
         }
-        v.push(h(160, 140, 274, 244, HitId::Big));
+        v.push(h(HAND_X[0] + HAND_W, HAND_Y, HAND_X[1] - HAND_X[0] - HAND_W, HAND_H, HitId::Big));
     } else {
         use crate::apps::encore::modes::{AH, AW, AX, AY};
         v.push(h(AX, AY, AW, AH, HitId::Surface));
     }
-    v.push(h(PX0, MODE_Y, 204, PCELL, HitId::Mode));
+    v.push(h(PX0, MODE_Y, 4 * SEG, MODE_H, HitId::Mode));
     for k in 0..8 {
         let (x, y) = pad_cell(k);
-        v.push(h(x, y, PCELL, PCELL, HitId::Pad(k)));
+        v.push(h(x, y, PAD_W, PAD_H, HitId::Pad(k)));
     }
     for k in 0..4 {
-        v.push(h(PX0 + k as i32 * PSTEP, KEEP_Y, PCELL, PCELL, HitId::Keep(k)));
+        v.push(h(PX0 + k as i32 * SEG, KEEP_Y, SEG, KEEP_H, HitId::Keep(k)));
     }
-    v.push(h(PX0, ACT_Y, PCELL, PCELL, HitId::Mute));
-    v.push(h(PX0 + PSTEP, ACT_Y, PCELL, PCELL, HitId::Undo));
-    v.push(h(PX0 + 2 * PSTEP, ACT_Y, PCELL, PCELL, HitId::Clear));
-    v.push(h(PX0 + 3 * PSTEP, ACT_Y, PCELL, PCELL, HitId::Hold));
+    for (k, id) in [HitId::Mute, HitId::Undo, HitId::Clear, HitId::Hold].into_iter().enumerate() {
+        v.push(h(PX0 + k as i32 * SEG, ACT_Y, SEG, ACT_H, id));
+    }
     v
 }
 
@@ -180,35 +233,55 @@ pub struct View<'a> {
     pub pads_mode: bool,
 }
 
-/// Where a strip is drawn: x, y, width, height.
-pub type Strip = (i32, i32, i32, i32);
-pub const STRIP: Strip = (SX, SY, SW, SH);
-
-fn strip_x(g: Strip, now: i64, tick: i64) -> f32 {
-    let (sx, _, sw, _) = g;
-    (sx + sw) as f32 - (now - tick) as f32 * sw as f32 / (MAX_BARS as i64 * BAR_TICKS) as f32
+impl View<'_> {
+    /// The colour that lights the screen: the held lane's, or ink when no lane is in the player's hands.
+    pub fn light(&self) -> u32 {
+        if self.in_hands {
+            LANE_RGB[self.current]
+        } else {
+            INK
+        }
+    }
 }
 
-/// The last eight bars: bar lines, what was played (one colour per lane), the hands, and the KEEP bracket.
-pub fn paint_strip(c: &mut Canvas, v: &View, g: Strip) {
-    let (sx, sy, sw, sh) = g;
-    c.rrect_a(sx, sy, sw, sh, 6.0, 0x14141A, 1.0);
-    let first_bar = (v.now - MAX_BARS as i64 * BAR_TICKS).div_euclid(BAR_TICKS);
-    let mut bar = first_bar;
+fn strip_x(g: &Strip, now: i64, tick: i64) -> f32 {
+    (g.x + g.w) as f32 - (now - tick) as f32 * g.w as f32 / (MAX_BARS as i64 * BAR_TICKS) as f32
+}
+
+pub fn bars_words(n: u8) -> String {
+    format!("{} BAR{}", n, if n == 1 { "" } else { "S" })
+}
+
+/// The last eight bars on one hairline rule with a tick at every bar: what was played as fine dashes, a row and a
+/// colour per lane; the hands as fainter marks behind them; and the KEEP bracket, a pair of ink brackets over a
+/// faint ink fill with its words inside at the top left (beside it when it is too narrow for them).
+pub fn paint_strip(c: &mut Canvas, v: &View, g: &Strip) {
+    let (sx, sy, sw, sh) = (g.x, g.y, g.w, g.h);
+    // the bracket: the bars a KEEP takes now
+    let phase = v.now.rem_euclid(BAR_TICKS);
+    let end = if v.waiting || phase >= BAR_TICKS - TPB { v.now - phase + BAR_TICKS } else { v.now - phase };
+    let x0 = strip_x(g, v.now, end - v.bracket as i64 * BAR_TICKS).max(sx as f32) as i32;
+    let x1 = strip_x(g, v.now, end).min((sx + sw) as f32) as i32;
+    c.rect_a(x0, sy, x1 - x0, sh, INK, 0.07 + 0.25 * v.flash);
+    // bar and beat ticks on the rule, short enough to stay under the dashes
+    let tick = sh / 8 + 1;
+    let mut bar = (v.now - MAX_BARS as i64 * BAR_TICKS).div_euclid(BAR_TICKS);
     while bar * BAR_TICKS <= v.now {
         let x = strip_x(g, v.now, bar * BAR_TICKS);
         if x >= sx as f32 {
-            c.rect_a(x as i32, sy, 1, sh, INK, 0.30);
-            for beat in 1..4 {
-                let bx = strip_x(g, v.now, bar * BAR_TICKS + beat * TPB);
-                if bx < (sx + sw) as f32 && bx >= sx as f32 {
-                    c.rect_a(bx as i32, sy + sh - 8, 1, 8, INK, 0.14);
-                }
+            c.rect(x as i32, sy + sh - tick, 1, tick, TICK);
+        }
+        for beat in 1..4 {
+            let bx = strip_x(g, v.now, bar * BAR_TICKS + beat * TPB);
+            if bx < (sx + sw) as f32 && bx >= sx as f32 {
+                c.rect(bx as i32, sy + sh - 3, 1, 3, LINE2);
             }
         }
         bar += 1;
     }
+    c.rect(sx, sy + sh, sw, 1, LINE2);
     // the hands
+    let (top, span) = ((sy + g.first) as f32, (LANES as i32 * g.row - 2) as f32);
     let now_idx = v.now.div_euclid(CTL_TICKS);
     for k in 0..(HCTL as i64).min(MAX_BARS as i64 * CTL_PER_BAR as i64) {
         let idx = now_idx - k;
@@ -222,8 +295,8 @@ pub fn paint_strip(c: &mut Canvas, v: &View, g: Strip) {
         }
         for h in 0..HANDS {
             if vals[h] != CTL_NONE {
-                let y = sy as f32 + 3.0 + (sh as f32 - 7.0) * (1.0 - vals[h] as f32 / 254.0);
-                c.rect_a(x as i32, y as i32, 2, 2, mix(LANE_RGB[lane as usize], 0xFFFFFF, if h == 0 { 0.0 } else { 0.5 }), 0.55);
+                let y = top + span * (1.0 - vals[h] as f32 / 254.0);
+                c.put(x as i32, y as i32, mix(LANE_RGB[lane as usize], INK, if h == 0 { 0.0 } else { 0.5 }), 0.45);
             }
         }
     }
@@ -231,152 +304,195 @@ pub fn paint_strip(c: &mut Canvas, v: &View, g: Strip) {
     for slot in 0..HN {
         let Some(n) = v.hist.get(slot) else { continue };
         let off = n.on + n.len.unwrap_or(v.now - n.on);
-        let (x0, x1) = (strip_x(g, v.now, n.on), strip_x(g, v.now, off).min((sx + sw) as f32));
-        if x1 < sx as f32 + 1.0 || n.lane as usize >= LANES {
+        let (n0, n1) = (strip_x(g, v.now, n.on), strip_x(g, v.now, off).min((sx + sw) as f32));
+        if n1 < sx as f32 + 1.0 || n.lane as usize >= LANES {
             continue;
         }
-        let x0 = x0.max(sx as f32);
-        let y = sy as f32 + 4.0 + (sh as f32 - 10.0) * (1.0 - ((n.note as f32 - 28.0) / 68.0).clamp(0.0, 1.0));
-        c.rect_a(x0 as i32, y as i32, ((x1 - x0) as i32).max(3), 3, LANE_RGB[n.lane as usize], 0.55 + 0.45 * n.vel as f32 / 127.0);
+        let n0 = n0.max(sx as f32);
+        let y = sy + g.first + n.lane as i32 * g.row;
+        let a = (0.6 + 0.4 * n.vel as f32 / 127.0) * if (n0 as i32) >= x0 && (n0 as i32) < x1 { 1.0 } else { 0.5 };
+        c.rect_a(n0 as i32, y, ((n1 - n0) as i32 - 1).max(3), 3, LANE_RGB[n.lane as usize], a);
     }
-    // the bracket: the bars a KEEP takes now
-    let phase = v.now.rem_euclid(BAR_TICKS);
-    let end = if v.waiting || phase >= BAR_TICKS - TPB { v.now - phase + BAR_TICKS } else { v.now - phase };
-    let (x0, x1) = (strip_x(g, v.now, end - v.bracket as i64 * BAR_TICKS).max(sx as f32), strip_x(g, v.now, end).min((sx + sw) as f32 - 1.0));
-    let col = if v.waiting { WARN } else { ACCENT };
-    let a = 0.75 + 0.25 * v.flash;
-    c.rect_a(x0 as i32, sy - 3, (x1 - x0) as i32 + 1, 2 + (v.flash * 2.0) as i32, col, a);
-    c.rect_a(x0 as i32, sy - 3, 2, sh + 6, col, a);
-    c.rect_a(x1 as i32, sy - 3, 2, sh + 6, col, a);
-    c.rect_a(x0 as i32, sy + sh + 1, (x1 - x0) as i32 + 1, 2, col, a);
-    if v.flash > 0.0 {
-        c.rect_a(x0 as i32, sy, (x1 - x0) as i32, sh, col, 0.20 * v.flash);
-    }
-    let words = format!("{} BAR{}", v.bracket, if v.bracket == 1 { "" } else { "S" });
-    // the words sit inside the bracket, at its left end (a one-bar bracket is 88 px wide, the words 40 to 48)
-    label(c, &words, x0 as i32 + 6, sy + 2, Fnt::M, col, -1);
-}
-
-/// One lane as a ring: the loop going round (start at the top, clockwise), its notes as arcs (higher notes further
-/// out, louder ones brighter), the kept hand lines inside and outside, and the playhead.
-pub fn paint_ring(c: &mut Canvas, cx: f32, cy: f32, r: f32, rgb: u32, lv: &LaneView, big: bool, lit: bool) {
-    let band = if big { 15.0 } else { 6.0 };
-    let dimmed = lv.muted;
-    let col = if dimmed { mix(rgb, 0x555555, 0.7) } else { rgb };
-    glow(c, cx, cy, r * 0.95, col, 0.04 + 0.30 * lv.level.clamp(0.0, 1.0));
-    if lv.lp.is_empty() {
-        // an empty lane: a dotted ring
-        let dots = if big { 48 } else { 20 };
-        for k in 0..dots {
-            let a = k as f32 / dots as f32 * TAU;
-            soft_arc(c, cx, cy, r, a, a + TAU / dots as f32 * 0.4, if big { 2.0 } else { 1.5 }, col, 0.45);
+    // the bracket pair (dimmer while a KEEP waits for the bar line)
+    let a = if v.waiting { 0.55 } else { 1.0 };
+    for (x, d) in [(x0, 1), (x1 - 1, -1)] {
+        c.rect_a(x, sy, 1, sh + 1, INK, a);
+        c.rect_a(x + d, sy, 1, sh + 1, INK, a * 0.5);
+        let sx0 = if d > 0 { x } else { x - 7 };
+        for (yy, dy) in [(sy, 1), (sy + sh, -1)] {
+            c.rect_a(sx0, yy, 8, 1, INK, a);
+            c.rect_a(sx0, yy + dy, 8, 1, INK, a * 0.5);
         }
+    }
+    let bars = bars_words(v.bracket);
+    let keep = format!("KEEP {bars}");
+    let long = if v.waiting { format!("{keep}  \u{b7}  WAITING") } else { keep.clone() };
+    let short = if v.waiting { "WAITING".to_string() } else { bars.clone() };
+    let room = x1 - x0 - 22;
+    let (face, track) = (Face::M14, 2.0);
+    let inside = [&long, &keep, &short].into_iter().find(|s| width(s, face, track) <= room).cloned();
+    if let Some(words) = inside {
+        text(c, &words, x0 + 12, sy + 12, face, INK, -1, track);
     } else {
-        soft_ring(c, cx, cy, r, if big { 2.0 } else { 1.5 }, col, 0.30);
-        let ticks = lv.lp.ticks() as f32;
-        let (lo, hi) = lv.lp.notes().iter().fold((127u8, 0u8), |(lo, hi), n| (lo.min(n.note), hi.max(n.note)));
-        let span = (hi.saturating_sub(lo)).max(1) as f32;
-        for n in lv.lp.notes() {
-            let a0 = n.at as f32 / ticks * TAU;
-            let a1 = (a0 + (n.len as f32 / ticks * TAU)).max(a0 + if big { 0.035 } else { 0.09 });
-            let off = if hi == lo { 0.0 } else { ((n.note - lo) as f32 / span - 0.5) * 2.0 * band };
-            soft_arc(c, cx, cy, r + off, a0, a1, if big { 4.0 } else { 2.5 }, col, 0.45 + 0.55 * n.vel as f32 / 127.0);
-        }
-        // bar marks
-        for b in 0..lv.lp.bars {
-            let a = b as f32 / lv.lp.bars as f32 * TAU;
-            let (s, co) = (a.sin(), a.cos());
-            let (r0, r1) = (r - band - if big { 10.0 } else { 4.0 }, r - band - if big { 4.0 } else { 1.0 });
-            soft_line(c, cx + r0 * s, cy - r0 * co, cx + r1 * s, cy - r1 * co, 1.5, INK, 0.5);
-        }
-        if big {
-            let pts = lv.lp.points();
-            for h in 0..HANDS {
-                let base = if h == 0 { r - band - 30.0 } else { r + band + 6.0 };
-                let mut i = 0;
-                while i < pts {
-                    let v = lv.lp.ctl[h][i];
-                    if v != CTL_NONE {
-                        let a = i as f32 / pts as f32 * TAU;
-                        let rr = base + v as f32 / 254.0 * 10.0;
-                        c.circle_a(cx + rr * a.sin(), cy - rr * a.cos(), 1.4, mix(col, 0xFFFFFF, 0.4), 0.8);
-                    }
-                    i += 2;
-                }
-            }
-        }
-        if lv.pos >= 0.0 {
-            let a = lv.pos * TAU;
-            let (s, co) = (a.sin(), a.cos());
-            let (r0, r1) = (r - band - if big { 8.0 } else { 3.0 }, r + band + if big { 8.0 } else { 3.0 });
-            soft_line(c, cx + r0 * s, cy - r0 * co, cx + r1 * s, cy - r1 * co, if big { 3.0 } else { 2.0 }, 0xFFFFFF, 0.95);
-            glow(c, cx + r * s, cy - r * co, if big { 14.0 } else { 8.0 }, col, 0.5);
-        }
-    }
-    if lit {
-        soft_ring(c, cx, cy, r + band + if big { 22.0 } else { 5.0 }, 1.5, 0xFFFFFF, if big { 0.35 } else { 0.8 });
+        // too narrow for any words: they go beside it, on the rows the dashes leave free
+        let words = if x0 - 8 - width(&long, face, track) >= sx { long } else { short };
+        text(c, &words, x0 - 8, sy + 12, face, INK, 1, track);
     }
 }
 
-fn fit(s: &str, chars: usize) -> String {
-    s.chars().take(chars).collect::<String>().to_uppercase()
+/// Which of `n` steps round the loop have a note starting in them, as opacities (0: none).
+fn pattern(lp: &Loop, n: usize, k: f32) -> Vec<f32> {
+    let mut lit = vec![0.0f32; n];
+    if !lp.is_empty() {
+        let ticks = lp.ticks() as f32;
+        for note in lp.notes() {
+            let i = ((note.at as f32 / ticks * n as f32) as usize).min(n - 1);
+            lit[i] = lit[i].max((0.55 + 0.45 * note.vel as f32 / 127.0) * k);
+        }
+    }
+    lit
+}
+
+/// The white playhead: a short line across the ring at `pos` (0..1 round it).
+fn playhead(c: &mut Canvas, cx: f32, cy: f32, r: f32, reach: f32, pos: f32) {
+    let a = pos * TAU;
+    let (s, co) = (a.sin(), a.cos());
+    c.line(cx + (r - reach) * s, cy - (r - reach) * co, cx + (r + reach) * s, cy - (r + reach) * co, 2.0, INK);
+}
+
+/// What an outer circle says about a small ring: nothing, the current lane, or the lane in the player's hands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    None,
+    Current,
+    Held,
+}
+
+/// One lane on the rail: a small ring of sixteen steps in the lane's colour with its name inside. The held lane
+/// has a white circle round it, the current one a grey one, and a muted lane is dimmed.
+pub fn paint_ring(c: &mut Canvas, cx: f32, cy: f32, rgb: u32, lv: &LaneView, mark: Mark) {
+    match mark {
+        Mark::Held => c.ring(cx, cy, RING_R + 8.0, 1.5, INK),
+        Mark::Current => c.ring(cx, cy, RING_R + 8.0, 1.5, TICK),
+        Mark::None => {}
+    }
+    steps(c, cx, cy, RING_R, 4.0, &pattern(&lv.lp, 16, if lv.muted { 0.45 } else { 1.0 }), rgb, 2.0);
+    if lv.pos >= 0.0 && mark != Mark::Held && !lv.lp.is_empty() {
+        playhead(c, cx, cy, RING_R, 5.6, lv.pos);
+    }
+    let name: String = lv.name.chars().take(5).collect::<String>().to_uppercase();
+    text(c, &name, cx as i32, cy as i32 + 5, Face::C14, if lv.muted { DIM } else { INK }, 0, 1.5);
+}
+
+/// A flat tile.
+pub fn tile(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, r: f32, rgb: u32) {
+    c.rrect_a(x, y, w, h, r, rgb, 1.0);
+}
+
+/// A word in a row of plain words: lit with a 2 px underline when it is on, grey when it cannot be used.
+pub fn word(c: &mut Canvas, s: &str, cx: i32, y: i32, on: bool, usable: bool, light: u32) {
+    let col = if !usable {
+        OFF
+    } else if on {
+        light
+    } else {
+        INK
+    };
+    text(c, s, cx, y, Face::M14, col, 0, 2.0);
+    if on {
+        c.rect(cx - 15, y + 9, 30, 2, light);
+    }
 }
 
 pub fn paint_main(c: &mut Canvas, v: &View) {
-    // the top bar
-    c.text("ENCORE", 10, 14, Fnt::L, 1, INK, -1);
-    label(c, &format!("{:.0} BPM  {}", v.bpm, v.key), 104, 20, Fnt::M, DIM, -1);
-    let mut x = 320;
-    for (words, col, on) in [("DUCK", LANE_RGB[1], v.duck > 0.05), ("LIMIT", WARN, v.limit < 0.98), ("DISARMED", 0xFF6B7A, !v.armed)] {
-        if on {
-            label(c, words, x, 20, Fnt::M, col, -1);
+    // the top bar: the wordmark, then the tempo and key (or what just happened), the transport and MENU
+    let x = 24 + text(c, "ENCORE", 24, 31, Face::C24, INK, -1, 7.0) + 22;
+    if !v.status.is_empty() {
+        text(c, &clip(&v.status.to_uppercase(), Face::M14, 1.5, 640 - x), x, 30, Face::M14, INK, -1, 1.5);
+    } else {
+        text(c, &format!("{:.0} BPM  \u{b7}  {}", v.bpm, v.key.to_uppercase()), x, 30, Face::R14, DIM, -1, 1.5);
+        let mut fx = 640;
+        for (words, on) in [("DISARMED", !v.armed), ("LIMIT", v.limit < 0.98), ("DUCK", v.duck > 0.05)] {
+            if on {
+                fx -= text(c, words, fx, 30, Face::R14, DIM, 1, 2.0) + 18;
+            }
         }
-        x += 8 * (words.len() as i32 + 1);
     }
-    pill(c, 556, 4, 76, 44, if v.running { WARN } else { ACCENT }, 1.0, v.running);
-    label(c, if v.running { "STOP" } else { "PLAY" }, 556 + 38, 4 + 14, Fnt::M, INK, 0);
-    pill(c, 640, 4, 72, 44, INK, 1.0, false);
-    label(c, "MENU", 640 + 36, 4 + 14, Fnt::M, INK, 0);
-    paint_strip(c, v, STRIP);
-    // the four lanes
+    c.ring(690.0, 24.0, 17.0, 1.5, INK);
+    if v.running {
+        c.rect(684, 18, 12, 12, INK);
+    } else {
+        for dy in -7i32..=7 {
+            c.rect(686, 24 + dy, 12 - dy.abs() * 12 / 7, 1, INK);
+        }
+    }
+    text(c, "MENU", 776, 29, Face::M14, INK, 1, 2.5);
+    paint_strip(c, v, &STRIP);
+    // the rail
     for i in 0..LANES {
-        let lv = &v.lanes[i];
-        let cy = (RING_Y0 + i as i32 * RING_STEP) as f32;
-        paint_ring(c, RING_X as f32, cy, RING_R, LANE_RGB[i], lv, false, i == v.current);
-        let words = if lv.muted { "MUTE".to_string() } else { fit(&lv.name, 5) };
-        label(c, &words, RING_X, cy as i32 - 8, Fnt::M, if lv.muted { DIM } else { INK }, 0);
+        let mark = match (i == v.current, v.in_hands) {
+            (true, true) => Mark::Held,
+            (true, false) => Mark::Current,
+            _ => Mark::None,
+        };
+        paint_ring(c, RING_X as f32, (RING_Y0 + i as i32 * RING_STEP) as f32, LANE_RGB[i], &v.lanes[i], mark);
     }
-    let cur = &v.lanes[v.current];
-    let rgb = LANE_RGB[v.current];
     if v.pads_mode {
         paint_centre(c, v);
     }
     paint_panel(c, v);
 }
 
-/// PADS mode's centre: the two hand bars and the big ring of the lane in the player's hands.
+/// PADS mode's centre: the big ring of the current lane, its name inside, and the two hand arcs outside it. In the
+/// player's hands it is in the lane's colour over the glow; otherwise it is ink, and calm.
 pub fn paint_centre(c: &mut Canvas, v: &View) {
     let cur = &v.lanes[v.current];
-    let rgb = LANE_RGB[v.current];
-    // the hand bars: what each hand moves on this lane, and where it is
+    let light = v.light();
+    let (cx, cy) = (BIG_X, BIG_Y);
+    if v.in_hands {
+        halo(c, cx, cy, &[(150.0, 0.035), (128.0, 0.04), (104.0, 0.045)], 96.0, light);
+    }
+    let n = if cur.lp.is_empty() { 32 } else { (cur.lp.bars as usize * 16).clamp(16, 64) };
+    let k = if cur.muted {
+        0.45
+    } else if v.in_hands {
+        1.0
+    } else {
+        0.8
+    };
+    steps(c, cx, cy, BIG_R, 10.0, &pattern(&cur.lp, n, k), light, if n > 32 { 2.0 } else { 3.0 });
+    if cur.pos >= 0.0 && !cur.lp.is_empty() {
+        playhead(c, cx, cy, BIG_R, 14.0, cur.pos);
+    }
+    // the hands: each arc fills from its lower end, with a white dot at the value
     for h in 0..HANDS {
-        let (x, y) = (HAND_X[h], HAND_Y);
-        c.rrect_a(x + 14, y + 22, HAND_W - 28, HAND_H - 44, 8.0, rgb, 0.10);
-        label(c, if h == 0 { "LEFT" } else { "RIGHT" }, x + HAND_W / 2, y + 2, Fnt::M, DIM, 0);
-        label(c, &fit(cur.targets[h], 6), x + HAND_W / 2, y + HAND_H - 18, Fnt::M, if v.in_hands { INK } else { DIM }, 0);
+        let (lo, hi) = if h == 0 { (5.0 * FRAC_PI_4, 7.0 * FRAC_PI_4) } else { (FRAC_PI_4, 3.0 * FRAC_PI_4) };
+        arc(c, cx, cy, HAND_R, 3.0, lo, hi, if cur.lp.has_ctl(h) { TICK } else { 0x2C2C2C }, 1.0);
+        let words = cur.targets[h];
+        let (tx, align) = if h == 0 { (150, -1) } else { (434, 1) };
         if cur.ctl[h] >= 0.0 {
-            let span = (HAND_H - 60) as f32;
-            let fy = y as f32 + 30.0 + span * (1.0 - cur.ctl[h].clamp(0.0, 1.0));
-            c.rrect_a(x + 14, fy as i32, HAND_W - 28, ((y + HAND_H - 30) as f32 - fy) as i32 + 8, 8.0, rgb, 0.55);
-            glow(c, (x + HAND_W / 2) as f32, fy, 16.0, rgb, 0.5);
+            let val = cur.ctl[h].clamp(0.0, 1.0);
+            let at = if h == 0 { lo + (hi - lo) * val } else { hi - (hi - lo) * val };
+            if h == 0 {
+                arc(c, cx, cy, HAND_R, 3.0, lo, at, light, 1.0);
+            } else {
+                arc(c, cx, cy, HAND_R, 3.0, at, hi, light, 1.0);
+            }
+            c.circle(cx + HAND_R * at.sin(), cy - HAND_R * at.cos(), 6.0, INK);
+            let num = format!("{:.0}", val * 100.0);
+            if h == 0 {
+                let w = text(c, words, tx, 424, Face::R14, DIM, -1, 2.0);
+                text(c, &num, tx + w + 7, 424, Face::M14, INK, -1, 2.0);
+            } else {
+                let w = text(c, &num, tx, 424, Face::M14, INK, 1, 2.0);
+                text(c, words, tx - w - 7, 424, Face::R14, DIM, 1, 2.0);
+            }
+        } else {
+            text(c, words, tx, 424, Face::R14, DIM, align, 2.0);
         }
     }
-    // the lane in the player's hands
-    paint_ring(c, BIG_X, BIG_Y, BIG_R, rgb, cur, true, v.in_hands);
-    label(c, &fit(&cur.name, 8), BIG_X as i32, BIG_Y as i32 - 34, Fnt::L, INK, 0);
-    let line2 = if cur.lp.is_empty() { "EMPTY".to_string() } else { format!("{} BAR{} {} N", cur.lp.bars, if cur.lp.bars == 1 { "" } else { "S" }, cur.lp.n) };
-    label(c, &line2, BIG_X as i32, BIG_Y as i32 - 4, Fnt::M, DIM, 0);
-    let line3 = if cur.muted {
+    // inside the ring
+    let line = if cur.muted {
         "MUTED"
     } else if v.latched {
         "HELD BY TOUCH"
@@ -385,67 +501,104 @@ pub fn paint_centre(c: &mut Canvas, v: &View) {
     } else {
         ""
     };
-    label(c, line3, BIG_X as i32, BIG_Y as i32 + 18, Fnt::M, if cur.muted { WARN } else { rgb }, 0);
+    text(c, line, cx as i32, cy as i32 - 46, Face::M14, if cur.muted { DIM } else { light }, 0, 3.0);
+    let name = cur.name.to_uppercase();
+    let ink = if cur.muted { DIM } else { INK };
+    if width(&name, Face::C46, 6.0) <= 176 {
+        text(c, &name, cx as i32, cy as i32 + 8, Face::C46, ink, 0, 6.0);
+    } else {
+        text(c, &clip(&name, Face::C24, 4.0, 176), cx as i32, cy as i32 + 2, Face::C24, ink, 0, 4.0);
+    }
+    let line2 = if cur.lp.is_empty() { "EMPTY".to_string() } else { format!("{}  \u{b7}  {} NOTE{}", bars_words(cur.lp.bars), cur.lp.n, if cur.lp.n == 1 { "" } else { "S" }) };
+    text(c, &line2, cx as i32, cy as i32 + 34, Face::R14, DIM, 0, 1.5);
 }
 
-/// The right-hand panel: the play pads, KEEP, the lane's buttons and the MODE chip.
+/// The right-hand panel: the play pads, KEEP, the lane's four words and the MODE row.
 fn paint_panel(c: &mut Canvas, v: &View) {
     let cur = &v.lanes[v.current];
-    let rgb = LANE_RGB[v.current];
-    // the play pads
+    let light = v.light();
+    // the play pads: flat tiles, the note at the bottom left, a dot on the root notes, filled when pressed
+    let letters = |s: &str| s.trim_end_matches(|ch: char| ch.is_ascii_digit() || ch == '-').to_string();
     for k in 0..8 {
         let (x, y) = pad_cell(k);
         let on = v.pad_down[k];
-        c.rrect_a(x, y, PCELL, PCELL, 8.0, rgb, if on { 0.85 } else { 0.16 });
-        c.rrect_line(x, y, PCELL, PCELL, 8.0, 1.2, mix(0x000000, rgb, 0.7));
-        label(c, &fit(&v.pad_names[k], 5), x + PCELL / 2, y + 16, Fnt::M, if on { 0x000000 } else { INK }, 0);
+        tile(c, x, y, PAD_W, PAD_H, 10.0, if on { light } else { TILE });
+        text(c, &clip(&v.pad_names[k].to_uppercase(), Face::S14, 0.5, PAD_W - 18), x + 11, y + 46, Face::S14, if on { 0x000000 } else { SOFT }, -1, 0.5);
+        if !cur.hits && letters(&v.pad_names[k]) == letters(&v.pad_names[0]) {
+            c.circle(x as f32 + PAD_W as f32 - 13.0, y as f32 + 13.0, 3.0, if on { 0x000000 } else { light });
+        }
     }
+    // KEEP: one segmented control
+    text(c, "KEEP", PX0, 251, Face::R14, DIM, -1, 2.5);
+    text(c, "BARS", PX0 + 4 * SEG, 251, Face::R14, DIM, 1, 2.5);
+    tile(c, PX0, KEEP_Y, 4 * SEG, KEEP_H, 12.0, TILE);
     for k in 0..4 {
-        let x = PX0 + k as i32 * PSTEP;
+        let x = PX0 + k as i32 * SEG;
         let on = v.bracket == KEEP_BARS[k];
-        c.rrect_a(x, KEEP_Y, PCELL, PCELL, 8.0, ACCENT, if on { 0.30 + 0.5 * v.flash } else { 0.10 });
-        c.rrect_line(x, KEEP_Y, PCELL, PCELL, 8.0, 1.2, mix(0x000000, ACCENT, if on { 0.9 } else { 0.4 }));
-        label(c, "KEEP", x + PCELL / 2, KEEP_Y + 6, Fnt::M, DIM, 0);
-        label(c, &KEEP_BARS[k].to_string(), x + PCELL / 2, KEEP_Y + 24, Fnt::M, INK, 0);
+        if on {
+            tile(c, x + 3, KEEP_Y + 3, SEG - 6, KEEP_H - 6, 9.0, INK);
+        }
+        text(c, &KEEP_BARS[k].to_string(), x + SEG / 2, KEEP_Y + 33, Face::C24, if on { 0x000000 } else { INK }, 0, 0.0);
     }
-    let acts: [(&str, u32, bool); 4] = [("MUTE", WARN, cur.muted), ("UNDO", INK, false), ("CLEAR", 0xFF6B7A, false), ("HOLD", rgb, v.latched)];
-    for (k, (name, col, on)) in acts.iter().enumerate() {
-        let x = PX0 + k as i32 * PSTEP;
-        c.rrect_a(x, ACT_Y, PCELL, PCELL, 8.0, *col, if *on { 0.45 } else { 0.10 });
-        c.rrect_line(x, ACT_Y, PCELL, PCELL, 8.0, 1.2, mix(0x000000, *col, 0.5));
-        let dim = *name == "UNDO" && v.undo == 0;
-        label(c, name, x + PCELL / 2, ACT_Y + 16, Fnt::M, if dim { DIM } else { INK }, 0);
+    // the lane's four words between two hairlines
+    c.rect(PX0, ACT_Y - 1, 4 * SEG, 1, LINE);
+    c.rect(PX0, ACT_Y + ACT_H, 4 * SEG, 1, LINE);
+    let acts: [(&str, bool, bool); 4] = [("MUTE", cur.muted, true), ("UNDO", false, v.undo > 0), ("CLEAR", false, true), ("HOLD", v.latched, true)];
+    for (k, (name, on, usable)) in acts.iter().enumerate() {
+        let x = PX0 + k as i32 * SEG;
+        word(c, name, x + SEG / 2, ACT_Y + 28, *on, *usable, light);
+        if k > 0 {
+            c.rect(x, ACT_Y + 11, 1, 24, LINE2);
+        }
     }
-    pill(c, PX0, MODE_Y, 204, PCELL - 4, rgb, 1.0, !v.pads_mode);
-    label(c, &format!("MODE: {}", v.mode), PX0 + 102, MODE_Y + 14, Fnt::M, INK, 0);
-    // the status line
-    if !v.status.is_empty() {
-        label(c, &v.status, W / 2, 404, Fnt::M, ACCENT, 0);
+    // MODE: the caption, the name between two chevrons, a dot for every mode
+    text(c, "MODE", PX0, 403, Face::R14, DIM, -1, 2.5);
+    text(c, v.mode, 640, 406, Face::C24, INK, 0, 4.0);
+    chevron(c, 578.0, 398.0, -1.0, INK);
+    chevron(c, 702.0, 398.0, 1.0, INK);
+    let at = MODE_NAMES.iter().position(|m| *m == v.mode).unwrap_or(0);
+    for i in 0..MODE_NAMES.len() {
+        let x = (PX0 + 4 * SEG - 3) as f32 - (MODE_NAMES.len() - 1 - i) as f32 * 11.0;
+        c.circle(x, 398.0, if i == at { 3.5 } else { 2.5 }, if i == at { light } else { TICK });
     }
 }
 
-/// The settings sheet: twelve rows a page, the lane the first page edits in its title.
-pub fn paint_menu(c: &mut Canvas, title: &str, rows: &[RowText], focus: usize, page: usize, pages: usize, rgb: u32) {
+/// The settings sheet: twelve rows a page in two columns, each a caption, its value and a hairline that fills with
+/// the value; the row in focus is lit in the colour of the lane the sheet edits. Four plain words along the bottom.
+pub fn paint_menu(c: &mut Canvas, lane: usize, lane_name: &str, rows: &[RowText], focus: usize, page: usize, pages: usize, status: &str) {
     c.fill(BG);
-    label(c, title, 360, 16, Fnt::L, INK, 0);
+    let rgb = LANE_RGB[lane.min(LANES - 1)];
+    let x = 24 + text(c, "SETTINGS", 24, 31, Face::C24, INK, -1, 5.0) + 22;
+    let x = x + text(c, &format!("LANE {}  \u{b7}", lane + 1), x, 30, Face::R14, DIM, -1, 1.5) + 8;
+    text(c, &lane_name.to_uppercase(), x, 30, Face::M14, rgb, -1, 1.5);
+    for i in 0..pages {
+        let px = 776.0 - 3.5 - (pages - 1 - i) as f32 * 11.0;
+        c.circle(px, 24.0, if i == page { 3.5 } else { 2.5 }, if i == page { INK } else { TICK });
+    }
+    c.rect(24, 48, 752, 1, LINE);
     for (i, row) in rows.iter().enumerate().take(ROWS_PER_PAGE) {
-        let (x, y, w, h) = row_rect(i);
+        let (x, y, w, _) = row_rect(i);
         let on = i == focus;
         if on {
-            c.rrect_a(x, y + 2, w, h - 4, 12.0, rgb, 0.14);
-            glow(c, (x + 14) as f32, (y + h / 2) as f32, 28.0, rgb, 0.30);
+            c.circle(x as f32 - 10.0, y as f32 + 17.5, 3.0, rgb);
         }
-        c.text(&fit(&row.label, 20), x + 22, y + 7, Fnt::M, 1, if on { INK } else { DIM }, -1);
-        c.text(&fit(&row.value, 20), x + w - 16, y + 7, Fnt::M, 1, if on { INK } else { mix(DIM, INK, 0.55) }, 1);
-        let (bx, bw) = (x + 22, w - 38);
-        c.rrect_a(bx, y + h - 15, bw, 4, 2.0, 0x2A2A30, 0.9);
-        let fw = (bw as f32 * row.frac.clamp(0.0, 1.0)) as i32;
-        if fw > 3 {
-            c.rrect_a(bx, y + h - 15, fw, 4, 2.0, rgb, if on { 0.95 } else { 0.55 });
+        let lw = text(c, &clip(&row.label.to_uppercase(), Face::R14, 1.5, w / 2), x, y + 22, Face::R14, if on { INK } else { DIM }, -1, 1.5);
+        text(c, &clip(&row.value.to_uppercase(), Face::M14, 1.0, w - lw - 16), x + w, y + 22, Face::M14, if on { rgb } else { SOFT }, 1, 1.0);
+        c.rect(x, y + 34, w, 1, LINE2);
+        let fw = (w as f32 * row.frac.clamp(0.0, 1.0)) as i32;
+        if fw > 0 {
+            c.rect(x, y + 33, fw, 2, if on { rgb } else { DIM });
         }
     }
-    for (x, name, on) in [(8, format!("PAGE {}/{}", page + 1, pages), false), (164, "PRESETS".to_string(), false), (320, "NEXT LANE".to_string(), false), (564, "CLOSE".to_string(), true)] {
-        pill(c, x, 374, 148, 48, if on { ACCENT } else { rgb }, 1.0, on);
-        label(c, &name, x + 74, 374 + 16, Fnt::M, INK, 0);
+    if !status.is_empty() {
+        text(c, &clip(&status.to_uppercase(), Face::M14, 1.5, 720), W / 2, 364, Face::M14, INK, 0, 1.5);
+    }
+    c.rect(24, SHEET_Y, 752, 1, LINE);
+    let words = [(SHEET_PAGE, format!("PAGE {}/{}", page + 1, pages)), (SHEET_PRESETS, "PRESETS".to_string()), (SHEET_LANE, "NEXT LANE".to_string()), (SHEET_CLOSE, "CLOSE".to_string())];
+    for (k, (x, name)) in words.iter().enumerate() {
+        text(c, name, x + SHEET_W / 2, SHEET_Y + 32, Face::M14, INK, 0, 2.0);
+        if k > 0 {
+            c.rect(*x, SHEET_Y + 15, 1, 24, LINE2);
+        }
     }
 }

@@ -14,12 +14,14 @@
 //! instrument is then heard only through its lane). See docs/ENCORE.md for exactly what works with other apps.
 //!
 //! The engine is in `engine.rs` (audio thread), the catch in `catch.rs`, the voices in `voices.rs`, the effects in
-//! `fx.rs`, the screen in `ui.rs`, the SNAP layout in `snap.rs`.
+//! `fx.rs`, the screen in `ui.rs` (its type and shapes in `draw.rs`), the SNAP
+//! layout in `snap.rs`.
 
 #![allow(dead_code)]
 
 pub mod bands;
 pub mod catch;
+pub mod draw;
 pub mod engine;
 pub mod fx;
 pub mod model;
@@ -847,7 +849,6 @@ impl EncoreApp {
         }
         let first = !self.down;
         self.down = true;
-        let hand_value = |y: f32| (1.0 - (y - (HAND_Y + 30) as f32) / (HAND_H - 60) as f32).clamp(0.0, 1.0);
         if !first {
             match self.grab {
                 Grab::Hand(h) => self.touch_hand[h] = Some(hand_value(y)),
@@ -1064,11 +1065,7 @@ impl EncoreApp {
         if self.menu {
             let rows: Vec<RowText> = self.page_rows().into_iter().map(|r| RowText { label: self.sheet_label(r), value: self.value(r), frac: self.frac(r) }).collect();
             let l = self.menu_lane();
-            let title = format!("SETTINGS: LANE {} {}", l + 1, self.lane_name(l));
-            paint_menu(&mut c, &title, &rows, self.focus - self.page() * 12, self.page(), PAGES, LANE_RGB[l]);
-            if !self.status.is_empty() {
-                label(&mut c, &self.status, 360, 350, crate::apps::pedalboard::canvas::Fnt::M, ACCENT, 0);
-            }
+            paint_menu(&mut c, l, &self.lane_name(l), &rows, self.focus - self.page() * 12, self.page(), PAGES, &self.status);
         } else {
             let v = self.view();
             paint_main(&mut c, &v);

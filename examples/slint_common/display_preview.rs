@@ -6263,7 +6263,7 @@ fn verify_encore(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
         play(&mut app, &mut proc, 2, &idle);
         for k in 0..40 {
             let (x, y) = match mode {
-                modes::M_STRUM => at(200.0, 30.0 + 5.5 * k as f32),
+                modes::M_STRUM => at(200.0, 50.0 + 6.5 * k as f32),
                 _ => at(60.0 + 6.0 * k as f32, 200.0 - 2.5 * k as f32 + 30.0 * (k as f32 / 5.0).sin()),
             };
             app.pointer(x, y);
@@ -6291,7 +6291,7 @@ fn verify_encore(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     let (asum, an, aworst) = audio_us.get();
     let (psum, pn, pworst) = paint_ms.get();
     println!("ENCORE audio: {} blocks of 256 frames (5333 us each at 48 kHz): mean {:.1} us ({:.2} % of the block), worst {:.1} us ({:.2} %)", an, asum / an as f64, asum / an as f64 / 53.33, aworst, aworst / 53.33);
-    println!("ENCORE paint (app picture, 720 x 432, before the shell draws it): {} frames, mean {:.2} ms, worst {:.2} ms", pn, psum / pn as f64, pworst);
+    println!("ENCORE paint (app picture, 800 x 432, before the shell draws it): {} frames, mean {:.2} ms, worst {:.2} ms", pn, psum / pn as f64, pworst);
     println!("ENCORE peak over the run: {:.3}", peak.get());
 }
 

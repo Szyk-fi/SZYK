@@ -70,14 +70,33 @@ Mixer strip comes after it.
 | MIDI keyboard, or notes another app sends to "Encore" | play the current lane; they are remembered and kept like pad notes |
 
 Touch: a ring takes that lane into your hands and keeps it there (HELD BY TOUCH) until the ring, the big ring or HOLD
-is touched again; the eight on-screen pads play; the two bars beside the big ring are the hands; KEEP 1 / 2 / 4 / 8,
-MUTE, UNDO, CLEAR, HOLD, MODE, PLAY and MENU are buttons. So everything but pitch bend and the echo throw can be done
+is touched again; the eight on-screen pads play; the two arcs beside the big ring are the hands (how high the touch is on an arc is its value); KEEP 1 / 2 / 4 / 8,
+MUTE, UNDO, CLEAR, HOLD, MODE, PLAY and MENU can all be touched. So everything but pitch bend and the echo throw can be done
 by touch alone.
 
-The screen: BPM and key in the title; a strip of the last eight bars (what was played, one colour per lane; the
-hands as dots; the bracket shows the bars a KEEP would take now, amber while it waits for the bar line); each lane a
-ring with its loop going round (start at the top, clockwise; higher notes further out; louder ones brighter) and a
-playhead; the lane in your hands as the big ring with its name, its kept hand lines inside and outside.
+The screen (800 x 432, black, warm ink; Barlow and Barlow Condensed in three sizes, 14, 24 and 46 px). Top: the
+wordmark, the tempo and key (replaced for a moment by what just happened), DUCK / LIMIT / DISARMED when they apply,
+the transport and MENU. Under it the timeline of the last eight bars on one hairline rule with a tick at every bar:
+what you played as fine dashes, a row and a colour per lane, the hands as fainter dots behind them, and the KEEP
+bracket (a pair of ink brackets over a faint fill, its words inside at the top left; dimmer while a keep waits for
+the bar line). Left, the rail: each lane a small ring of sixteen steps in its colour (a step is lit where a note
+starts, brighter for a louder one) with its name inside and a white playhead; the lane in your hands has a white
+circle round it, the current lane a grey one, a muted lane is dimmed. Centre (PADS mode): the current lane's loop as
+a large ring of stepped segments (16 a bar, at most 64) with a white playhead and its name, length and note count
+inside; outside it the two hands as thin arcs that fill from their lower end with a white dot at the value, named
+and numbered below (TONE 62, SPACE 48); an arc's track is lighter when the loop holds a kept line for that hand.
+Right: the eight play pads as flat tiles (the note at the bottom left, a dot on the root notes, filled when
+pressed), KEEP as one segmented control, MUTE / UNDO / CLEAR / HOLD as plain words (lit and underlined when on, grey
+when there is nothing to undo) and the MODE row (the name between two chevrons, a dot per mode; a touch anywhere on
+the row steps to the next mode, the left chevron included).
+
+Colour: each lane keeps its colour on the rail and on the timeline. Everything else is lit by the lane in your hands
+only (the big ring and its glow, the hand arcs, a pressed pad, the root dots, the mode dot, IN YOUR HANDS); with no
+lane in your hands those are ink. Nothing is a gradient, a shadow or a blur: the glow is three flat translucent
+discs. The settings sheet is drawn the same way (caption, value, a hairline that fills with the value; the row in
+focus in the colour of the lane it edits). The app canvas has no font engine, so the type is baked from
+`assets/fonts/` into coverage atlases by `tools/gen_encore_type.py` (`src/apps/encore/type/`, drawn by `draw.rs`).
+The kept hand lines are not drawn round the big ring any more; a kept line shows as the arc moving when it plays.
 
 ## 3. Lanes and other apps (the engine check)
 
@@ -124,19 +143,19 @@ What does not work, or is limited:
 The lane in your hands can be played in different ways. A mode is a surface (`modes/mod.rs` `Surface`, one file per
 mode) that turns touch, pads and hands into held notes and the two hand values of the current lane. Those are the same
 notes and values the pads and sensors give, so the history remembers them and KEEP works the same in every mode. Each
-lane remembers its own mode ("Lane N mode"). D-pad up / down, the MODE chip and the menu row step through them.
+lane remembers its own mode ("Lane N mode"). D-pad up / down, the MODE row on screen and the menu row step through them.
 
 Built (4 of the 10 asked for), in the order asked:
 
-1. **PADS** (default). The eight play pads, as above. The centre of the screen is the big ring and the hand bars.
+1. **PADS** (default). The eight play pads, as above. The centre of the screen is the big ring and the hand arcs.
 2. **GLIDE.** Hold and drag. Left to right is pitch: two octaves of the scale from the lane's tonic and the tonic
    above (15 columns for a seven-note scale), always a note of the key; on a HITS lane the eight hits. Up and down is
    the left-hand control (TONE by default). Moving to another column is legato: the new note goes down one frame
    before the old one comes up, and the lane's own voice slides to it over **Glide** (0 to 400 ms, default 160 ms)
    without starting its envelope again. An instrument played through "Plays" gets the same overlapping notes and
    slides only if it has a glide of its own. A trail follows the finger.
-3. **FLUX.** An XY effects pad. Touch = the effect in, let go = out (5 ms crossfade); the HOLD chip keeps it in. The
-   PAIR chip (and the **Flux pair** row) steps through FILTER (cutoff, resonance), ECHO (time 30 to 600 ms,
+3. **FLUX.** An XY effects pad. Touch = the effect in, let go = out (5 ms crossfade); the word HOLD on the surface keeps it in. A
+   touch on the pair's name (and the **Flux pair** row) steps through FILTER (cutoff, resonance), ECHO (time 30 to 600 ms,
    feedback), CRUSH (sample rate, drive), STUTTER (the last 1, 1/2, 1/4 or 1/8 beat repeated; pitch an octave down to
    an octave up). With a lane in your hands the effect is on that lane and X and Y are its two hand values, so KEEP
    keeps the movement and, while the lane stays in FLUX, the kept movement plays the effect again. With no lane in
@@ -184,7 +203,8 @@ and what each lane plays, hears and moves.
 It works with the sixteen pads exactly as on the Rove: top row the lanes (hold / tap), middle rows the play pads,
 bottom row KEEP. F1 the row that `-` and `+` change (SHIFT: back), F2 mute (SHIFT: clear), F3 next lane (SHIFT: next
 starter band), F4 presets (SHIFT: the other view), PLAY start / stop, REC undo, SHIFT + PLAY silence. Two views:
-RINGS (the strip and the four lanes) and PADS (what each pad does).
+RINGS (the timeline and the four lanes) and PADS (what each pad does). The type, colours and shapes are the Rove's;
+when the bracket is too narrow for its words they sit beside it, above the dashes, never over the notes.
 
 Missing there, plainly: no hand movement can be played or kept (no sensors; kept lines in a patch still replay); no
 pitch bend or echo throw; no touch latch (a lane is in your hands only while its pad is held); the Hears and App
@@ -204,8 +224,9 @@ playing, live notes, hands, keeps, the three touch modes), other builds running 
 
 - audio: 4,410 blocks of 256 frames (a block lasts 5,333 us at 48 kHz): mean **39.5 us (0.74 % of the block)**,
   worst **81.9 us (1.54 %)**;
-- picture (the app's own 720 x 432 frame, before the shell draws it): mean **1.54 ms**, worst **2.46 ms** over 23
-  frames (few frames: only the ones a picture was taken of);
+- picture (the app's own 800 x 432 frame, before the shell draws it): mean **1.00 ms**, worst **1.59 ms** over 23
+  frames (few frames: only the ones a picture was taken of; a later run than the audio figures). Before the screens
+  were restyled, at 720 x 432: mean 1.54 ms, worst 2.46 ms;
 - the peak of the whole run was 0.891, the ceiling (-1 dB).
 
 Not measured on the Cortex-M7. The engine's memory is fixed at start: about 7 MB by the sizes in the code, most of it delay lines

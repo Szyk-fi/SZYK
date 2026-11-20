@@ -9,13 +9,14 @@
 
 use super::{Ctx, Play, Surface, Touch, AH, AW, AX, AY};
 use crate::apps::encore::model::{degree_semis, note_name, HIT_NAMES, HIT_NOTES};
-use crate::apps::encore::ui::{glow, label, DIM, INK};
-use crate::apps::pedalboard::canvas::{Canvas, Fnt};
+use crate::apps::encore::draw::{text, Face};
+use crate::apps::encore::ui::{DIM, INK, TICK};
+use crate::apps::pedalboard::canvas::Canvas;
 
 pub const STRINGS: usize = 6;
 /// Frames a plucked string is held.
 pub const RING: u8 = 40;
-const TOP: f32 = 52.0;
+const TOP: f32 = 64.0;
 const GAP: f32 = 38.0;
 
 pub struct Strum {
@@ -105,20 +106,25 @@ impl Surface for Strum {
         }
     }
     fn paint(&self, c: &mut Canvas, cx: &Ctx) {
+        let light = cx.light();
         let names = ["I", "II", "III", "IV", "V", "VI", "VII", "I UP"];
-        let chord = if cx.hits { "HITS".to_string() } else { format!("CHORD {}  {}", names[self.chord.min(7)], note_name(string_note(cx, self.chord, 0) as i32)) };
-        label(c, &chord, AX + 8, AY + 6, Fnt::L, INK, -1);
-        label(c, "PADS PICK THE CHORD", AX + AW - 8, AY + 12, Fnt::M, DIM, 1);
+        if cx.hits {
+            text(c, "HITS", AX + 4, AY + 36, Face::C24, INK, -1, 3.0);
+        } else {
+            let w = text(c, &format!("CHORD {}", names[self.chord.min(7)]), AX + 4, AY + 36, Face::C24, INK, -1, 3.0);
+            text(c, &note_name(string_note(cx, self.chord, 0) as i32), AX + 4 + w + 14, AY + 36, Face::M14, DIM, -1, 1.0);
+        }
+        text(c, "PADS PICK THE CHORD", AX + AW, AY + 33, Face::R14, DIM, 1, 2.0);
+        text(c, "SWIPE TO STRUM  \u{b7}  TOUCH TO PLUCK", AX + AW / 2, AY + AH - 5, Face::R14, DIM, 0, 2.0);
         for i in 0..STRINGS {
-            let y = AY as f32 + string_y(i);
-            let on = self.ring[i] > 0;
+            let y = (AY as f32 + string_y(i)) as i32;
             let k = self.ring[i] as f32 / RING as f32;
-            c.rect_a(AX + 44, y as i32 - 1, AW - 52, if on { 3 } else { 2 }, cx.rgb, 0.35 + 0.65 * k);
-            if on {
-                glow(c, (AX + AW / 2) as f32, y, 60.0, cx.rgb, 0.25 * k);
+            c.rect(AX + 48, y, AW - 48, 1, TICK);
+            if self.ring[i] > 0 {
+                c.rect_a(AX + 48, y - 1, AW - 48, 3, light, 0.35 + 0.65 * k);
             }
             let name = if cx.hits { HIT_NAMES[i % 8].chars().take(4).collect() } else { note_name(string_note(cx, self.chord, i) as i32) };
-            label(c, &name, AX + 4, y as i32 - 8, Fnt::M, if on { INK } else { DIM }, -1);
+            text(c, &name, AX + 4, y + 5, Face::M14, if self.ring[i] > 0 { INK } else { DIM }, -1, 1.0);
         }
     }
     fn let_go(&mut self) {

@@ -7,8 +7,9 @@
 
 use super::{Ctx, Play, Surface, Touch, AH, AW, AX, AY};
 use crate::apps::encore::fx::FLUX_PAIRS;
-use crate::apps::encore::ui::{glow, label, pill, DIM, INK};
-use crate::apps::pedalboard::canvas::{Canvas, Fnt};
+use crate::apps::encore::draw::{arrow, chevron, halo, text, Face};
+use crate::apps::encore::ui::{word, DIM, INK, LINE};
+use crate::apps::pedalboard::canvas::Canvas;
 
 /// The chips: (x, y, w, h) from the surface's top-left corner.
 pub const PAIR_CHIP: (i32, i32, i32, i32) = (4, 4, 128, 48);
@@ -73,24 +74,29 @@ impl Surface for Flux {
         out.next_pair = std::mem::take(&mut self.next_pair);
     }
     fn paint(&self, c: &mut Canvas, cx: &Ctx) {
+        let light = cx.light();
         let (name, xn, yn) = FLUX_PAIRS[cx.pair.min(FLUX_PAIRS.len() - 1)];
-        c.rrect_a(AX, AY + 56, AW, AH - 60, 10.0, cx.rgb, 0.07);
-        c.rrect_line(AX, AY + 56, AW, AH - 60, 10.0, 1.2, cx.rgb);
-        pill(c, AX + PAIR_CHIP.0, AY + PAIR_CHIP.1, PAIR_CHIP.2, PAIR_CHIP.3 - 4, cx.rgb, 1.0, false);
-        label(c, name, AX + PAIR_CHIP.0 + PAIR_CHIP.2 / 2, AY + PAIR_CHIP.1 + 14, Fnt::M, INK, 0);
-        pill(c, AX + HOLD_CHIP.0, AY + HOLD_CHIP.1, HOLD_CHIP.2, HOLD_CHIP.3 - 4, cx.rgb, 1.0, self.hold);
-        label(c, "HOLD", AX + HOLD_CHIP.0 + HOLD_CHIP.2 / 2, AY + HOLD_CHIP.1 + 14, Fnt::M, INK, 0);
-        label(c, if cx.in_hands { "ON THIS LANE" } else { "ON THE BAND" }, AX + AW / 2 + 14, AY + 18, Fnt::M, DIM, 0);
-        label(c, &format!("{xn} >"), AX + AW - 10, AY + AH - 24, Fnt::M, DIM, 1);
-        label(c, &format!("^ {yn}"), AX + 10, AY + 62, Fnt::M, DIM, -1);
+        // the top row: the pair (a touch steps to the next), what the effect is on, and HOLD
+        let w = text(c, name, AX + PAIR_CHIP.0 + 4, AY + 36, Face::C24, INK, -1, 3.0);
+        chevron(c, (AX + PAIR_CHIP.0 + 4 + w + 18) as f32, AY as f32 + 28.0, 1.0, DIM);
+        text(c, if cx.in_hands { "ON THIS LANE" } else { "ON THE BAND" }, AX + AW / 2 + 14, AY + 33, Face::R14, DIM, 0, 2.0);
+        word(c, "HOLD", AX + HOLD_CHIP.0 + HOLD_CHIP.2 / 2, AY + 33, self.hold, true, light);
+        c.rect(AX, AY + 52, AW, 1, LINE);
+        // the pad
+        let (py0, ph) = (AY + 56, AH - 60);
+        c.rect_a(AX, py0, AW, ph, INK, 0.03);
+        arrow(c, AX as f32 + 15.0, py0 as f32 + 17.0, true, DIM);
+        text(c, yn, AX + 28, py0 + 22, Face::R14, DIM, -1, 2.0);
+        arrow(c, (AX + AW) as f32 - 15.0, (py0 + ph) as f32 - 17.0, false, DIM);
+        text(c, xn, AX + AW - 28, py0 + ph - 12, Face::R14, DIM, 1, 2.0);
         if let Some((x, y)) = self.xy {
-            let (px, py) = (AX as f32 + x * AW as f32, AY as f32 + 56.0 + (1.0 - y) * (AH as f32 - 60.0));
-            c.rect_a(AX, py as i32, AW, 1, cx.rgb, 0.6);
-            c.rect_a(px as i32, AY + 56, 1, AH - 60, cx.rgb, 0.6);
-            glow(c, px, py, 34.0, cx.rgb, 0.6);
-            c.circle_a(px, py, 8.0, 0xFFFFFF, 0.95);
+            let (px, py) = (AX as f32 + x * AW as f32, py0 as f32 + (1.0 - y) * ph as f32);
+            c.rect_a(AX, py as i32, AW, 1, light, 0.5);
+            c.rect_a(px as i32, py0, 1, ph, light, 0.5);
+            halo(c, px, py, &[(34.0, 0.08), (24.0, 0.12), (15.0, 0.2)], 0.0, light);
+            c.circle(px, py, 7.0, INK);
         } else {
-            label(c, "TOUCH = EFFECT IN", AX + AW / 2, AY + AH / 2 + 20, Fnt::M, DIM, 0);
+            text(c, "TOUCH TO BRING THE EFFECT IN", AX + AW / 2, py0 + ph / 2 + 5, Face::R14, DIM, 0, 2.0);
         }
     }
     fn let_go(&mut self) {
