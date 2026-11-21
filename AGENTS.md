@@ -3339,3 +3339,9 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Tests: the `launcher_styles` unit tests (navigation reaches every app, index math, section and search filters, favourites, launch once, touch targets >= 48 and text >= 14 in every state, non-blank paint at both sizes, no uninstalled app, rest and idle, SNAP keys, frame build time).
 - Measured (release, Mac only): build + write display list 0.01 to 0.08 ms mean, whole-window software render 1.1 to 1.5 ms mean.
 - Not done: nothing run on a Rove or a SNAP (the sim has no SNAP home screen; SNAP is layout plus key map); nothing heard; device CPU unmeasured; pictures are square; typing is the letter pad only.
+
+### 22 Nov 2026 (claude/frame-v22): device frame follows case v22
+- Files: `examples/slint_common/device_frame.slint`, `docs/ROVE_BODY.md` (update section). Only the drawing changed; every property, callback and touch box name is the same.
+- What: matte black plates (front #151515, frame #0f0f0f), 1 mm corners, white keys with engraved legends, power on the right edge, 23 mm platter, honeycomb grille (31 hexes) at the top right, 6.0 x 2.8 mm ToF slots.
+- Sources: geometry from `rove_mech_v16.py` (v22 scripts not on the Mac), speaker / finish / legends from the 21 Nov notes. Compared to the model's numbers only, not to a physical unit.
+- Not done: SZYK end engraving and the ROVE decal (position unknown).

@@ -412,9 +412,12 @@ component HoldRepeat inherits Rectangle {
 export component DeviceFrame inherits Window {
     // Steps the current D-pad press is worth (held ◄/► ramps up).
     in-out property <int> dpad-step: 1;
-    // The simulated Rove body, drawn from the mechanical master (ROVE KICAD/Rove_Mainboard/case/v15b/scripts/rove_mech.py,
-    // mech v15o on main board rev B). One millimetre is `mm` pixels; the 108.2 x 65.0 mm window of the front plate is the
-    // 800 x 480 screen, so the whole body is 199.7 x 84.0 mm = 1478 x 622 px, corner radius 5 mm.
+    // The simulated Rove body, drawn from the mechanical master (Boards/Rove_MainBoard/order_package/4_case_and_mould/
+    // rove_mech_v16.py for the geometry, and the 21 Nov 2026 design notes, case v22, for the speaker, the finish and the
+    // legends). One millimetre is `mm` pixels; the 108.2 x 65.0 mm window of the front plate is the 800 x 480 screen, so
+    // the whole body is 199.7 x 84.0 mm = 1478 x 622 px, corner radius 1 mm, 0.2 mm edge chamfers. Finish (owner, 21 Nov):
+    // front plate #151515, frame / back plate #0f0f0f, platter and speaker matte black, all flat colours; white side keys
+    // and L1/R1 with legends engraved 0.2 mm; #CC2C00 on the platter dot.
     property <length> mm: 7.4px;
     property <length> body-w: 199.7 * root.mm;
     property <length> body-h: 84.0 * root.mm;
@@ -524,43 +527,57 @@ export component DeviceFrame inherits Window {
     Rectangle {
         visible: !root.panel-only;
         x: root.enclosure-x + 14px; y: root.enclosure-y + 8px; width: root.body-w; height: root.body-h;
-        border-radius: 5.0 * root.mm;
-        background: #737981; border-width: 1px; border-color: #5d636a;
+        border-radius: 1.0 * root.mm;
+        background: #0f0f0f; border-width: 1px; border-color: #050505;
     }
-    for k[side] in [{ x0: 5.3, x1: 34.35 }, { x0: 164.0, x1: 194.7 }] : Rectangle {
+    for k[side] in [{ x0: 1.3, x1: 34.35, t: "L1" }, { x0: 164.0, x1: 198.4, t: "R1" }] : Rectangle {
         visible: !root.panel-only;
         x: root.enclosure-x + k.x0 * root.mm; y: root.enclosure-y - 1.2 * root.mm;
         width: (k.x1 - k.x0) * root.mm; height: 1.2 * root.mm + 8px;
         border-radius: 1.0 * root.mm;
-        background: (side == 0 && root.l1-held) || (side == 1 && root.r1-held) ? #ffffff : (side == 0 ? l1-touch.pressed : r1-touch.pressed) ? #9ea4ab : #dadde0;
-        border-width: 1px; border-color: #8f959c;
+        background: (side == 0 && root.l1-held) || (side == 1 && root.r1-held) ? #ffffff : (side == 0 ? l1-touch.pressed : r1-touch.pressed) ? #c9cdd1 : #f1f2f3;
+        border-width: 1px; border-color: #b7bbc0;
+        // legend, engraved 0.2 mm into the white cap
+        Text {
+            x: 0px; y: 0px; width: parent.width; height: 1.2 * root.mm;
+            text: k.t; color: #858a90; font-family: "JetBrains Mono"; font-size: 8px; font-weight: 700; letter-spacing: 2px;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
     }
-    Rectangle {   // Power: a short cap on the top wall, no action in the simulator (see docs/ROVE_BODY.md)
-        visible: !root.panel-only;
-        x: root.enclosure-x + (150.0 - 2.75) * root.mm; y: root.enclosure-y - 1.35 * root.mm;
-        width: 5.5 * root.mm; height: 1.35 * root.mm + 8px;
-        border-radius: 0.6 * root.mm; background: #dadde0; border-width: 1px; border-color: #8f959c;
-    }
-    for ky[n] in [20.0, 26.0, 32.0, 38.0] : Rectangle {   // right wall: Vol+, Vol-, Prog 1, Prog 2
+    // Right wall, white caps standing 1.6 mm proud, 4.6 mm tall (v16 FKEYS): Power y 14 (no action in the simulator, see
+    // docs/ROVE_BODY.md), Vol+ 20, Vol- 26, Prog 1 32, Prog 2 38. Legends engraved 0.2 mm: power symbol, +, -, 1, 2.
+    for ky[n] in [14.0, 20.0, 26.0, 32.0, 38.0] : Rectangle {
         visible: !root.panel-only;
         x: root.enclosure-x + root.body-w - 8px; y: root.enclosure-y + (ky - 2.3) * root.mm;
         width: 1.6 * root.mm + 8px; height: 4.6 * root.mm;
         border-radius: 0.6 * root.mm;
-        background: (n == 0 ? vol-up.pressed : n == 1 ? vol-down.pressed : false) ? #9ea4ab : #dbdee1;
-        border-width: 1px; border-color: #8f959c;
+        background: (n == 1 ? vol-up.pressed : n == 2 ? vol-down.pressed : false) ? #c9cdd1 : #f1f2f3;
+        border-width: 1px; border-color: #b7bbc0;
+        if n == 0 : Path {
+            x: 8px + 1.6 * root.mm / 2 - 4px; y: parent.height / 2 - 4px; width: 8px; height: 8px;
+            viewbox-width: 100; viewbox-height: 100;
+            commands: "M 30 14 A 40 40 0 1 0 70 14 M 50 4 L 50 46";
+            stroke: #858a90; stroke-width: 1.4px; fill: transparent;
+        }
+        if n > 0 : Text {
+            x: 8px; y: 0px; width: 1.6 * root.mm; height: parent.height;
+            text: n == 1 ? "+" : n == 2 ? "−" : n == 3 ? "1" : "2";
+            color: #858a90; font-family: "JetBrains Mono"; font-size: 12px; font-weight: 700;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
     }
     Rectangle {
         x: root.panel-only ? 0px : root.enclosure-x;
         y: root.panel-only ? 0px : root.enclosure-y;
         width: root.panel-only ? root.width : root.body-w;
         height: root.panel-only ? root.height : root.body-h;
-        border-radius: root.panel-only ? 34px : 5.0 * root.mm;
-        background: #c8ccd0;
-        border-width: 2px; border-color: #f3f5f6;
-        // Chamfer: a faint inner line just inside the bright edge.
+        border-radius: root.panel-only ? 34px : 1.0 * root.mm;
+        background: #151515;
+        border-width: 2px; border-color: #2c2c2c;
+        // Chamfer (0.2 mm = 1.5 px): a faint inner line just inside the lighter edge.
         Rectangle {
-            x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px;
-            border-radius: root.panel-only ? 31px : 5.0 * root.mm - 3px; border-width: 1px; border-color: #a9aeb4;
+            x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+            border-radius: root.panel-only ? 32px : 1.0 * root.mm - 2px; border-width: 1px; border-color: #1f1f1f;
             background: transparent;
         }
         // Lens plate over the display: 112.2 x 69.0 mm glass, a bluish bezel as in the reference render, 1.3 mm flush in the front plate.
@@ -574,37 +591,44 @@ export component DeviceFrame inherits Window {
         for cx in [51.38, 87.38, 123.38] : Rectangle {
             visible: !root.panel-only;
             x: (cx - 14.3) * root.mm; y: 1px; width: 28.6 * root.mm; height: 5px;
-            border-radius: 2px; background: #aeb3b9; border-width: 1px; border-color: #8f959c;
+            border-radius: 2px; background: #0a0a0a; border-width: 1px; border-color: #2c2c2c;
             for d in [-9.0, 9.0] : Rectangle {
-                x: parent.width / 2 + d * root.mm - 4px; y: 0px; width: 8px; height: 3px; border-radius: 1.5px; background: #5d636a;
+                x: parent.width / 2 + d * root.mm - 4px; y: 0px; width: 8px; height: 3px; border-radius: 1.5px; background: #4a4d51;
             }
+        }
+        // The link-only USB-C (J20) on the top wall, x 150, 9.4 x 3.7 mm opening.
+        Rectangle {
+            visible: !root.panel-only;
+            x: (150.0 - 4.7) * root.mm; y: 1px; width: 9.4 * root.mm; height: 5px;
+            border-radius: 2.5px; background: #0a0a0a; border-width: 1px; border-color: #2c2c2c;
+            Rectangle { x: 8px; y: 1px; width: parent.width - 16px; height: 2px; border-radius: 1px; background: #3c3f43; }
         }
         // Status LEDs, left of the left depth sensor (x 10.0 and 12.3, y 8.4 mm): two tiny dots, as in the reference render.
         for lx in [10.0, 12.3] : Rectangle {
             visible: !root.panel-only;
             x: lx * root.mm - 3.5px; y: 8.4 * root.mm - 3.5px; width: 7px; height: 7px; border-radius: 3.5px;
-            background: #949ba2; border-width: 1px; border-color: #eef0f2;
+            background: #3d4146; border-width: 1px; border-color: #5a5e63;
         }
         // Two depth (time-of-flight) sensors: a small slot each (4.2 x 2.0 mm) with a hand LED beside it, a tiny dot that is
         // nearly the plate's colour until a hand is present and then glows softly. The large touch window is invisible: the
         // 48 px box over each sensor (below) shows a hint on hover. Press and drag up to bring the hand closer, down to pull it away.
-        for w[side] in [{ x0: 14.3, x1: 25.75, sx: 17.45, lx: 21.5 }, { x0: 176.1, x1: 188.1, sx: 184.85, lx: 180.4 }] : Rectangle {
+        for w[side] in [{ sx: 17.45, sy: 9.25, lx: 21.5 }, { sx: 185.65, sy: 8.45, lx: 180.4 }] : Rectangle {
             property <float> value: side == 0 ? root.hand-l : root.hand-r;
             visible: !root.panel-only;
-            x: (w.sx - 2.1) * root.mm; y: 8.385 * root.mm - 1.0 * root.mm; width: 4.2 * root.mm; height: 2.0 * root.mm;
-            border-radius: 1.0 * root.mm;
-            background: #939aa1;
-            border-width: 1px; border-color: self.value > 0 ? #5cf07a.with-alpha(0.5 + 0.5 * self.value) : #eef0f2;
+            x: (w.sx - 3.0) * root.mm; y: w.sy * root.mm - 1.4 * root.mm; width: 6.0 * root.mm; height: 2.8 * root.mm;
+            border-radius: 1.4 * root.mm;
+            background: #050505;
+            border-width: 1px; border-color: self.value > 0 ? #5cf07a.with-alpha(0.5 + 0.5 * self.value) : #3a3a3a;
             Rectangle {   // the hand LED (WS2812B-2020) beside it
-                x: (w.lx - w.sx) * root.mm + parent.width / 2 - 3.5px; y: parent.height / 2 - 3.5px;
+                x: (w.lx - w.sx) * root.mm + parent.width / 2 - 3.5px; y: (8.385 - w.sy) * root.mm + parent.height / 2 - 3.5px;
                 width: 7px; height: 7px; border-radius: 3.5px;
-                background: parent.value > 0 ? #5cf07a.with-alpha(0.55 + 0.45 * parent.value) : #b0b5bb;
-                border-width: 1px; border-color: parent.value > 0 ? #5cf07a.with-alpha(0.4) : #e4e7ea;
+                background: parent.value > 0 ? #5cf07a.with-alpha(0.55 + 0.45 * parent.value) : #3d4146;
+                border-width: 1px; border-color: parent.value > 0 ? #5cf07a.with-alpha(0.4) : #55595e;
             }
             Rectangle {   // soft glow round the LED: two translucent discs, only while a hand is present
                 property <float> glow: parent.value;
                 visible: self.glow > 0;
-                x: (w.lx - w.sx) * root.mm + parent.width / 2 - 11px; y: parent.height / 2 - 11px; width: 22px; height: 22px; border-radius: 11px;
+                x: (w.lx - w.sx) * root.mm + parent.width / 2 - 11px; y: (8.385 - w.sy) * root.mm + parent.height / 2 - 11px; width: 22px; height: 22px; border-radius: 11px;
                 background: #5cf07a.with-alpha(0.10 + 0.14 * self.glow);
                 Rectangle { x: 4px; y: 4px; width: 14px; height: 14px; border-radius: 7px; background: #5cf07a.with-alpha(0.18 + 0.22 * parent.glow); }
             }
@@ -616,23 +640,14 @@ export component DeviceFrame inherits Window {
             x: (side == 0 ? 20.0 : 182.1) * root.mm - 44px; y: 88px; width: 88px; height: 32px;
             Text {
                 x: 0px; y: 0px; width: 100%; height: 18px; text: side == 0 ? "HAND L" : "HAND R";
-                color: #4d535a; font-family: "JetBrains Mono"; font-size: 14px; horizontal-alignment: center; vertical-alignment: center;
+                color: #aeb3b9; font-family: "JetBrains Mono"; font-size: 14px; horizontal-alignment: center; vertical-alignment: center;
             }
             Rectangle {
-                x: 4px; y: 22px; width: parent.width - 8px; height: 5px; border-radius: 2px; background: #a4aab0;
+                x: 4px; y: 22px; width: parent.width - 8px; height: 5px; border-radius: 2px; background: #3a3d41;
                 Rectangle { x: 0px; y: 0px; width: parent.width * meter.value; height: 100%; border-radius: 2px; background: #2fb84f; }
             }
         }
-        // Key labels inside the rim: the caps themselves are too shallow to carry text.
-        Text { visible: !root.panel-only; x: 5.3 * root.mm; y: 4px; width: 29.05 * root.mm; height: 18px; text: "L1"; color: root.l1-held ? #1a1d20 : #5d636a; font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; letter-spacing: 1px; }
-        Text { visible: !root.panel-only; x: 164.0 * root.mm; y: 4px; width: 30.7 * root.mm; height: 18px; text: "R1"; color: root.r1-held ? #1a1d20 : #5d636a; font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; letter-spacing: 1px; }
-        Text { visible: !root.panel-only; x: (150.0 - 2.75) * root.mm - 6px; y: 4px; width: 5.5 * root.mm + 12px; height: 18px; text: "PWR"; color: #7b8188; font-family: "JetBrains Mono"; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
-        for t[n] in ["+", "−", "P1", "P2"] : Text {
-            visible: !root.panel-only;
-            x: parent.width - 24px; y: (20.0 + n * 6.0) * root.mm - 9px; width: 22px; height: 18px; text: t;
-            color: n < 2 ? #4d535a : #858b92; font-family: "JetBrains Mono"; font-size: 14px; font-weight: 700;
-            horizontal-alignment: center; vertical-alignment: center;
-        }
+        // (Key legends are engraved on the white caps themselves, drawn with the caps above.)
         // Native 5:3 panel; raster apps contain-fit their own coordinate canvas.
         Rectangle {
             x: root.panel-only ? (parent.width - root.display-width) / 2 : 231px;
@@ -891,28 +906,28 @@ export component DeviceFrame inherits Window {
                 triggered => { center-touch.held-fired = true; root.knob2-pressed(); }
             }
         }
-        // Spring-return stick: a 14.5 mm cap in a 16.9 mm opening at (15.07, 59.0) mm; the cap slides 1 mm each way.
-        // The whole opening is the touch area. Normalized axes remain available to the host.
+        // Platter: 23.0 mm disc in a 23.2 mm hole at (15.07, 59.0) mm (case v16 / v22). The whole opening is the touch area.
+        // Normalized axes remain available to the host.
         platter := Rectangle {
             // The platter is the Rove's only wheel (there is no joystick): it is always here, always shows the simulated
             // platter's real angle, and can be grabbed, flicked and (double-click) set spinning at 33 rpm.
             visible: !root.panel-only;
-            x: 15.07 * root.mm - 8.45 * root.mm; y: 59.0 * root.mm - 8.45 * root.mm; width: 16.9 * root.mm; height: 16.9 * root.mm;
-            border-radius: 8.45 * root.mm; background: #a1a6ac;
-            border-width: 2px; border-color: #eef0f2;
+            x: 15.07 * root.mm - 11.6 * root.mm; y: 59.0 * root.mm - 11.6 * root.mm; width: 23.2 * root.mm; height: 23.2 * root.mm;
+            border-radius: 11.6 * root.mm; background: #050505;
+            border-width: 1px; border-color: #2c2c2c;
             Rectangle {
-                x: parent.width / 2 - 7.6 * root.mm; y: parent.height / 2 - 7.6 * root.mm;
-                width: 15.2 * root.mm; height: 15.2 * root.mm; border-radius: 7.6 * root.mm;
-                background: root.platter-held ? #2a2d31 : #1b1c1e;
-                border-width: 1px; border-color: #3a3d41;
+                x: parent.width / 2 - 11.5 * root.mm; y: parent.height / 2 - 11.5 * root.mm;
+                width: 23.0 * root.mm; height: 23.0 * root.mm; border-radius: 11.5 * root.mm;
+                background: root.platter-held ? #2a2a2a : #1b1b1b;
+                border-width: 1px; border-color: #303030;
                 // two grooves
                 Rectangle {
-                    x: parent.width / 2 - 5.9 * root.mm; y: parent.height / 2 - 5.9 * root.mm; width: 11.8 * root.mm; height: 11.8 * root.mm;
-                    border-radius: 5.9 * root.mm; border-width: 1px; border-color: #2c2f33;
+                    x: parent.width / 2 - 8.95 * root.mm; y: parent.height / 2 - 8.95 * root.mm; width: 17.9 * root.mm; height: 17.9 * root.mm;
+                    border-radius: 8.95 * root.mm; border-width: 1px; border-color: #2c2f33;
                 }
                 Rectangle {
-                    x: parent.width / 2 - 3.6 * root.mm; y: parent.height / 2 - 3.6 * root.mm; width: 7.2 * root.mm; height: 7.2 * root.mm;
-                    border-radius: 3.6 * root.mm; border-width: 1px; border-color: #2c2f33;
+                    x: parent.width / 2 - 5.2 * root.mm; y: parent.height / 2 - 5.2 * root.mm; width: 10.4 * root.mm; height: 10.4 * root.mm;
+                    border-radius: 5.2 * root.mm; border-width: 1px; border-color: #2c2f33;
                 }
                 // strobe ring: 48 marks that turn with the platter, every twelfth one larger
                 for k in 48 : Rectangle {
@@ -920,21 +935,21 @@ export component DeviceFrame inherits Window {
                     property <bool> big: Math.mod(k, 12) == 0;
                     width: (self.big ? 1.2 : 0.6) * root.mm; height: self.width; border-radius: self.width / 2;
                     background: self.big ? #c4c8cc : #5a5f65;
-                    x: parent.width / 2 + Math.sin(self.a * 1deg) * 6.85 * root.mm - self.width / 2;
-                    y: parent.height / 2 - Math.cos(self.a * 1deg) * 6.85 * root.mm - self.height / 2;
+                    x: parent.width / 2 + Math.sin(self.a * 1deg) * 10.35 * root.mm - self.width / 2;
+                    y: parent.height / 2 - Math.cos(self.a * 1deg) * 10.35 * root.mm - self.height / 2;
                 }
                 // a pointer line from the hub to the strobe ring, opposite the red dot
-                for j in 5 : Rectangle {
+                for j in 7 : Rectangle {
                     property <float> a: root.platter-angle + 180;
                     width: 0.9 * root.mm; height: self.width; border-radius: self.width / 2; background: #d8dbde;
-                    x: parent.width / 2 + Math.sin(self.a * 1deg) * (2.9 + j * 0.8) * root.mm - self.width / 2;
-                    y: parent.height / 2 - Math.cos(self.a * 1deg) * (2.9 + j * 0.8) * root.mm - self.height / 2;
+                    x: parent.width / 2 + Math.sin(self.a * 1deg) * (3.3 + j * 0.95) * root.mm - self.width / 2;
+                    y: parent.height / 2 - Math.cos(self.a * 1deg) * (3.3 + j * 0.95) * root.mm - self.height / 2;
                 }
-                // the dot on the real disc is #CC2C00; it turns with the simulated platter
+                // the dot on the real disc is #CC2C00, 3.2 mm at 0.62 of the 11.5 mm radius; it turns with the simulated platter
                 Rectangle {
-                    width: 2.4 * root.mm; height: 2.4 * root.mm; border-radius: 1.2 * root.mm; background: #CC2C00;
-                    x: parent.width / 2 + Math.sin(root.platter-angle * 1deg) * 4.7 * root.mm - 1.2 * root.mm;
-                    y: parent.height / 2 - Math.cos(root.platter-angle * 1deg) * 4.7 * root.mm - 1.2 * root.mm;
+                    width: 3.2 * root.mm; height: 3.2 * root.mm; border-radius: 1.6 * root.mm; background: #CC2C00;
+                    x: parent.width / 2 + Math.sin(root.platter-angle * 1deg) * 7.13 * root.mm - 1.6 * root.mm;
+                    y: parent.height / 2 - Math.cos(root.platter-angle * 1deg) * 7.13 * root.mm - 1.6 * root.mm;
                 }
                 // the hub (the old stick click: a tap here)
                 Rectangle {
@@ -1048,13 +1063,24 @@ export component DeviceFrame inherits Window {
                 }
             }
         }
-        // Speaker grille: thin horizontal slots, 30 x 10 mm centred at (171.35, 73.12) mm, as in the reference render
-        // (the SZYK logo pattern the laser file keeps is not drawn here). Each slot is a shaded groove with a lit lower lip.
-        for n in 6 : Rectangle {
+        // Speaker grille (case v22): Taoglas SPKM.289.8.A at the top right, plate (158.85, 8.25) mm. A 25 x 6 mm stadium
+        // opening holding 31 pointy-top hexagons (R 0.95 mm, pitch 2.245 mm) in 3 rows of 10 / 11 / 10, the hole pattern
+        // of rove_mech_v16.py's GRILLE = 'HEX' cut to the new field.
+        Rectangle {
             visible: !root.panel-only;
-            x: (171.35 - 15.0) * root.mm; y: (73.12 - 5.0) * root.mm + 3px + n * 12px; width: 30.0 * root.mm; height: 4px; border-radius: 2px;
-            background: #8b9199;
-            Rectangle { x: 2px; y: parent.height; width: parent.width - 4px; height: 1px; background: #f4f6f7; }
+            x: (158.85 - 12.5) * root.mm; y: (8.25 - 3.0) * root.mm; width: 25.0 * root.mm; height: 6.0 * root.mm;
+            border-radius: 3.0 * root.mm; border-width: 1px; border-color: #2c2c2c; background: transparent;
+        }
+        for hr in 3 : Rectangle {
+            visible: !root.panel-only;
+            for hc in (hr == 1 ? 11 : 10) : Path {
+                x: (158.85 + (hc - ((hr == 1 ? 11 : 10) - 1) / 2) * 2.245 - 0.8225) * root.mm;
+                y: (8.25 + (hr - 1) * 1.944 - 0.95) * root.mm;
+                width: 1.645 * root.mm; height: 1.9 * root.mm;
+                viewbox-width: 1645; viewbox-height: 1900;
+                commands: "M 822.5 0 L 1645 475 L 1645 1425 L 822.5 1900 L 0 1425 L 0 475 Z";
+                fill: #050505;
+            }
         }
     }
     // Touch boxes of the keys on the rim, all at least 48 px, above the body so they win over it.
@@ -1062,13 +1088,13 @@ export component DeviceFrame inherits Window {
         // L1 latches: a touch screen or trackpad can't hold it while using the controls it opens, so a press
         // toggles it on and off. R1 stays momentary.
         visible: !root.panel-only;
-        x: root.enclosure-x + 5.3 * root.mm; y: root.enclosure-y - 12px; width: 29.05 * root.mm; height: 48px;
+        x: root.enclosure-x + 1.3 * root.mm; y: root.enclosure-y - 12px; width: 33.05 * root.mm; height: 48px;
         pointer-event(event) => { if event.kind == PointerEventKind.down { root.l1-held = !root.l1-held; } }
         clicked => { root.shoulder-pressed(0); }
     }
     r1-touch := TouchArea {
         visible: !root.panel-only;
-        x: root.enclosure-x + 164.0 * root.mm; y: root.enclosure-y - 12px; width: 30.7 * root.mm; height: 48px;
+        x: root.enclosure-x + 164.0 * root.mm; y: root.enclosure-y - 12px; width: 34.4 * root.mm; height: 48px;
         pointer-event(event) => {
             if event.kind == PointerEventKind.down { root.r1-held = true; }
             if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.r1-held = false; }
@@ -1091,11 +1117,11 @@ export component DeviceFrame inherits Window {
     for side in [0, 1] : TouchArea {
         visible: !root.panel-only;
         x: root.enclosure-x + (side == 0 ? 14.3 : 176.1) * root.mm; y: root.enclosure-y + 8.385 * root.mm - 24px;
-        width: (side == 0 ? 11.45 : 12.0) * root.mm; height: 48px;
+        width: (side == 0 ? 11.45 : 12.9) * root.mm; height: 48px;
         // Invisible box; its hint (a soft pill under the sensor) shows on hover and while the hand is held.
         Rectangle {
             visible: parent.has-hover || parent.pressed;
-            x: (side == 0 ? 3.15 : 8.85) * root.mm - 80px; y: 52px; width: 160px; height: 24px; border-radius: 12px;
+            x: (side == 0 ? 3.15 : 9.55) * root.mm - 80px; y: 52px; width: 160px; height: 24px; border-radius: 12px;
             background: #f4f5f6e6; border-width: 1px; border-color: #b9bec4;
             Text { text: side == 0 ? "HAND L: drag up/down" : "HAND R: drag up/down"; color: #4d535a; font-family: "JetBrains Mono"; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
         }
