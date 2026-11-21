@@ -1,4 +1,4 @@
-//! Fabula's musical building blocks, all pure functions of their inputs (no clocks, no globals): a seeded random
+//! Phrase's musical building blocks, all pure functions of their inputs (no clocks, no globals): a seeded random
 //! source, scale ladders, chords and progressions, meters and the step grid, rhythm makers (Euclidean, cellular
 //! automata, Game of Life, L-systems), a Markov chain and the drum kits. Everything is deterministic from a seed, so a
 //! pattern can be reproduced and shared as a handful of numbers.

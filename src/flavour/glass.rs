@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "nibble", "fabula", "encore"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "chipset", "phrase", "encore"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -256,11 +256,11 @@ pub static CHISEL: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
-/// Nibble: a pocket console's screen, phosphor green on black with a hot amber and a cool cyan for the second and third voices.
-pub static NIBBLE: FlavourDef = FlavourDef {
-    bg: 0x010302, ink: 0xD6FFD9, dim: 0x4E9A5C, panel: 0x061409, panel_hi: 0x0E2A14, panel_ink: 0xD6FFD9, panel_dim: 0x4E9A5C,
-    edge: 0x17421F, accent: 0x7CFF8C, accent2: 0xFFB000, signal: 0xFF5A4F, well: 0x000201, trace: 0x7CFF8C, material: 0x0E2A14, chrome: 0x040D06,
-    dial: 1, radius: 2, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+/// Chipset: the plain look of its own picture (black, warm ink, flat dark tiles) with its one accent, a phosphor green.
+pub static CHIPSET: FlavourDef = FlavourDef {
+    bg: 0x000000, ink: 0xEDE8DF, dim: 0x8A857C, panel: 0x131313, panel_hi: 0x1E1E1E, panel_ink: 0xEDE8DF, panel_dim: 0x8A857C,
+    edge: 0x2A2A2A, accent: 0x9BD67A, accent2: 0xEDE8DF, signal: 0x9BD67A, well: 0x000000, trace: 0x9BD67A, material: 0x1E1E1E, chrome: 0x0A0A0A,
+    dial: 1, radius: 4, display_font: "Barlow Condensed", label_font: "Barlow", ..BASE
 };
 
 /// Encore: a dark stage, warm white ink, one colour per lane (coral, blue, violet, yellow) and a green for KEEP.
@@ -270,11 +270,11 @@ pub static ENCORE: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
-/// Fabula: a pattern loom, amber threads on black with a cool blue for the bass and a violet for the chords.
-pub static FABULA: FlavourDef = FlavourDef {
-    bg: 0x030305, ink: 0xF2EEE6, dim: 0x8E897E, panel: 0x0D0C10, panel_hi: 0x1C1A22, panel_ink: 0xF2EEE6, panel_dim: 0x8E897E,
-    edge: 0x34303E, accent: 0xFFB347, accent2: 0x6CC4FF, signal: 0xC59BFF, well: 0x010102, trace: 0xFFB347, material: 0x1C1A22, chrome: 0x08070B,
-    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+/// Phrase: the plain look of its own picture (black, warm ink, flat dark tiles) with its one accent, a mint green.
+pub static PHRASE: FlavourDef = FlavourDef {
+    bg: 0x000000, ink: 0xEDE8DF, dim: 0x8A857C, panel: 0x131313, panel_hi: 0x1E1E1E, panel_ink: 0xEDE8DF, panel_dim: 0x8A857C,
+    edge: 0x2A2A2A, accent: 0x7FE0C0, accent2: 0xEDE8DF, signal: 0x7FE0C0, well: 0x000000, trace: 0x7FE0C0, material: 0x1E1E1E, chrome: 0x0A0A0A,
+    dial: 1, radius: 4, display_font: "Barlow Condensed", label_font: "Barlow", ..BASE
 };
 
 pub static TABLE: FamilyTable = FamilyTable {
@@ -313,8 +313,8 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "constellation", name: "Constellation", def: &CONSTELLATION },
         Entry { id: "vantage", name: "Vantage", def: &VANTAGE },
         Entry { id: "chisel", name: "Chisel", def: &CHISEL },
-        Entry { id: "nibble", name: "Nibble", def: &NIBBLE },
-        Entry { id: "fabula", name: "Fabula", def: &FABULA },
+        Entry { id: "chipset", name: "Chipset", def: &CHIPSET },
+        Entry { id: "phrase", name: "Phrase", def: &PHRASE },
         Entry { id: "encore", name: "Encore", def: &ENCORE },
     ],
 };

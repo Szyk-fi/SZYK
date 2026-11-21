@@ -1,0 +1,30 @@
+id = "phrase"
+name = "Phrase"
+category = "sequencer"
+description = "A pattern generator for any instrument, from one note to sixteen bars. Euclid, Markov, automata and motif engines, its own voices, six live pictures, undo, A/B, morph, MIDI out and a MIDI file."
+audio_outputs = ["Phrase"]
+note_outputs = ["Phrase Lead", "Phrase Bass", "Phrase Chords", "Phrase Drums"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Phrase Level",
+    "Phrase: Thin",
+    "Phrase: Swing",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Phrase: Lead V/Oct",
+    "Phrase: Lead Gate",
+    "Phrase: Bass V/Oct",
+    "Phrase: Bass Gate",
+    "Phrase: Chords Gate",
+    "Phrase: Drums Trig",
+    "Phrase: Bar Trig",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Phrase: Lead Gate" = "gate"
+"Phrase: Bass Gate" = "gate"
+"Phrase: Chords Gate" = "gate"
+"Phrase: Drums Trig" = "gate"
+"Phrase: Bar Trig" = "gate"

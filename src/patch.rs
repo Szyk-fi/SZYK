@@ -894,9 +894,119 @@ pub mod legacy_names {
         n
     }
 
-    /// Everything a saves folder needs, whatever era it is from: the v5 pass is the only one (it knows every interim name).
+    /// Everything a saves folder needs, whatever era it is from: the v5 pass (it knows every interim name of the
+    /// module apps), then the v6 pass (Nibble is Chipset, Fabula is Phrase).
     pub fn migrate_all(root: &Path) -> usize {
-        migrate_root(root)
+        migrate_root(root) + migrate_root_v6(root)
+    }
+
+    /// 2026-11-21: two apps were renamed for good, ids and all: Nibble is **Chipset** (`nibble` -> `chipset`) and
+    /// Fabula is **Phrase** (`fabula` -> `phrase`). Old display name, new display name, old id, new id.
+    pub const RENAMED_V6: &[(&str, &str, &str, &str)] = &[("Nibble", "Chipset", "nibble", "chipset"), ("Fabula", "Phrase", "fabula", "phrase")];
+
+    /// What follows the old name in one of Fabula's four note sources ("Fabula Lead", and "Fabula 2 Lead" for a copy),
+    /// with or without a port after it.
+    fn lane_rest(rest: &str) -> bool {
+        let r = rest.strip_prefix(' ').unwrap_or("");
+        let d = r.chars().take_while(|c| c.is_ascii_digit()).count();
+        let r = if d > 0 { r[d..].strip_prefix(' ').unwrap_or("") } else { r };
+        ["Lead", "Bass", "Chords", "Drums"].iter().any(|l| r.strip_prefix(l).is_some_and(|after| after.is_empty() || after.starts_with(':')))
+    }
+
+    /// The new spelling of one saved string, or None when it does not name one of the two renamed apps. A display
+    /// name moves with whatever follows it in a save (a port, a copy number, "Level", a lane); alone it moves only
+    /// where the file says "this is an app" (`app_field`), so a preset a player called "Nibble" keeps its name.
+    pub fn migrate_str_v6(s: &str, app_field: bool) -> Option<String> {
+        for prefix in ["", "Mixer: "] {
+            let Some(body) = s.strip_prefix(prefix) else { continue };
+            for (old, new, _, _) in RENAMED_V6 {
+                if let Some(rest) = body.strip_prefix(old) {
+                    if !(rest_ok(rest) || lane_rest(rest)) || (rest.is_empty() && !(app_field && prefix.is_empty())) {
+                        continue;
+                    }
+                    return Some(format!("{prefix}{new}{rest}"));
+                }
+            }
+        }
+        None
+    }
+
+    /// An app's id as a save may hold it: the id itself, or the id of a copy made at run time ("nibble~2").
+    fn migrate_id_v6(s: &str) -> Option<String> {
+        RENAMED_V6.iter().find_map(|(_, _, old, new)| s.strip_prefix(old).filter(|rest| rest.is_empty() || rest.starts_with('~')).map(|rest| format!("{new}{rest}")))
+    }
+
+    /// Rewrites the two old names in a JSON value: display names in string values and object keys, ids under the keys
+    /// that hold one. `key` is the object key the value sits under. True when something changed.
+    pub fn migrate_json_v6(v: &mut serde_json::Value, key: Option<&str>) -> bool {
+        match v {
+            serde_json::Value::String(s) => {
+                let app_field = key.is_some_and(|k| APP_FIELDS.contains(&k) || matches!(k, "mixer_cut" | "favourites" | "pins"));
+                let id_field = key.is_some_and(|k| matches!(k, "app" | "id" | "app_id" | "module"));
+                match migrate_str_v6(s, app_field).or_else(|| if id_field { migrate_id_v6(s) } else { None }) {
+                    Some(n) => { *s = n; true }
+                    None => false,
+                }
+            }
+            serde_json::Value::Array(a) => a.iter_mut().fold(false, |c, x| migrate_json_v6(x, key) | c),
+            serde_json::Value::Object(m) => {
+                // the Mixer's MONITOR / HEAR choices are kept in an object whose keys are source names
+                let keys_are_apps = key == Some("monitor");
+                let mut changed = false;
+                let old: Vec<String> = m.keys().cloned().collect();
+                let mut out = serde_json::Map::new();
+                for k in old {
+                    let mut val = m.remove(&k).unwrap();
+                    changed |= migrate_json_v6(&mut val, Some(&k));
+                    let nk = match migrate_str_v6(&k, keys_are_apps) { Some(n) => { changed = true; n } None => k };
+                    out.insert(nk, val);
+                }
+                *m = out;
+                changed
+            }
+            _ => false,
+        }
+    }
+
+    /// The v6 pass over a saves folder, once (`.names_v6` is the marker). First the folders an app's own files live in
+    /// move to the new id (`saves/nibble` -> `saves/chipset`, `saves/presets/fabula-2` -> `saves/presets/phrase-2`:
+    /// routes, MIDI-learn tables, presets, favourites, Fabula's MIDI files), unless the new folder is already there.
+    /// Then every `*.json` is rewritten as in the v5 pass, the original kept as `<file>.pre-rename6`. Returns how many
+    /// folders and files changed. A folder that names neither app is left byte for byte as it was.
+    pub fn migrate_root_v6(root: &Path) -> usize {
+        let marker = root.join(".names_v6");
+        if marker.exists() || !root.is_dir() { return 0; }
+        let mut n = 0;
+        for dir in [root.to_path_buf(), root.join("presets")] {
+            let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+            for e in rd.flatten() {
+                let (path, name) = (e.path(), e.file_name().to_string_lossy().to_string());
+                if !path.is_dir() { continue; }
+                for (_, _, old, new) in RENAMED_V6 {
+                    let Some(rest) = name.strip_prefix(old) else { continue };
+                    let copy = rest.strip_prefix('-').is_some_and(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()));
+                    let to = dir.join(format!("{new}{rest}"));
+                    if (rest.is_empty() || copy) && !to.exists() && std::fs::rename(&path, &to).is_ok() { n += 1; }
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(root, 0, &mut files);
+        for f in files {
+            let Ok(text) = std::fs::read_to_string(&f) else { continue };
+            let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+            if !migrate_json_v6(&mut v, None) { continue; }
+            let mut backup = f.clone().into_os_string();
+            backup.push(".pre-rename6");
+            let backup = PathBuf::from(backup);
+            if !backup.exists() { let _ = std::fs::copy(&f, &backup); }
+            if let Ok(out) = serde_json::to_string_pretty(&v) {
+                let tmp = f.with_extension("json.tmp");
+                if std::fs::write(&tmp, out).is_ok() && std::fs::rename(&tmp, &f).is_ok() { n += 1; }
+            }
+        }
+        let _ = std::fs::write(&marker, "1\n");
+        n
     }
 
     /// The player's own saves folder (`PORTAMAX_SAVES_DIR` or the project's `saves/`), migrated once per process.
@@ -905,7 +1015,7 @@ pub mod legacy_names {
         ONCE.call_once(|| {
             let root = crate::util::saves_dir();
             let n = migrate_all(&root);
-            if n > 0 { eprintln!("saves: {n} file(s) moved back to the original app names (originals kept as *.pre-rename5)"); }
+            if n > 0 { eprintln!("saves: {n} file(s) or folder(s) moved to the apps' current names (originals of changed files kept as *.pre-rename5 / *.pre-rename6)"); }
         });
     }
 
@@ -920,6 +1030,75 @@ pub mod legacy_names {
             for m in markers { std::fs::write(dir.join(m), "1\n").unwrap(); }
             std::fs::write(dir.join("rigs/a.json"), file).unwrap();
             dir
+        }
+
+        #[test]
+        fn nibble_and_fabula_saves_load_as_chipset_and_phrase() {
+            for (from, to) in [
+                ("Nibble: Space", "Chipset: Space"), ("Mixer: Nibble Level", "Mixer: Chipset Level"), ("Nibble 2", "Chipset 2"), ("Nibble 2: Gate Out", "Chipset 2: Gate Out"),
+                ("Mixer: Nibble 2 Level", "Mixer: Chipset 2 Level"), ("Nibble (Aux)", "Chipset (Aux)"), ("Fabula: Lead V/Oct", "Phrase: Lead V/Oct"), ("Fabula Lead", "Phrase Lead"),
+                ("Fabula Drums", "Phrase Drums"), ("Fabula 2 Chords", "Phrase 2 Chords"), ("Fabula 3: Bar Trig", "Phrase 3: Bar Trig"), ("Mixer: Fabula Level", "Mixer: Phrase Level"),
+            ] {
+                assert_eq!(migrate_str_v6(from, false).as_deref(), Some(to), "{from}");
+                assert_eq!(migrate_str_v6(to, true), None, "{to}: a second run changes nothing");
+                assert_eq!(migrate_str(from, true), None, "{from}: the v5 pass leaves it alone");
+            }
+            for keep in ["Nibbles", "Nibble jam", "Fabulas", "Fabula Leads", "Fabula Lead guitar", "My Fabula", "Chipset", "Phrase", "Phrase Lead", "nibble", "fabula"] {
+                assert_eq!(migrate_str_v6(keep, true), None, "{keep}");
+            }
+            for (old, new) in [("Nibble", "Chipset"), ("Fabula", "Phrase")] {
+                assert_eq!(migrate_str_v6(old, false), None, "{old} alone is the player's own text outside an app field");
+                assert_eq!(migrate_str_v6(old, true).as_deref(), Some(new));
+            }
+
+            // a whole saves folder of the old names: a patch, the Mixer's choices, the launcher's favourites, each app's own folder
+            let dir = std::env::temp_dir().join(format!("portamax-names6-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            for d in ["rigs", "nibble", "fabula", "fabula-2", "presets/nibble/user/lead", "presets/fabula-2", "presets/plaits"] { std::fs::create_dir_all(dir.join(d)).unwrap(); }
+            let rig = r#"{"name":"Nibble","boxes":[{"app":"Nibble"},{"app":"Fabula 2","copy_of":"Fabula"},{"app":"Plaits"}],
+                "links":[{"from":"Fabula Lead","to":"Nibble"},{"source":"Fabula: Bar Trig","target":"Nibble: Crush"},"Mixer: Nibble Level"],"mixer_cut":["Fabula"]}"#;
+            std::fs::write(dir.join("rigs/a.json"), rig).unwrap();
+            std::fs::write(dir.join("sound.json"), r#"{"pins":["Nibble"],"monitor":{"Fabula":{"direct":true,"hear":"dry"}}}"#).unwrap();
+            std::fs::write(dir.join("launcher_favourites.json"), r#"{"favourites":["Fabula","Plaits","Nibble"]}"#).unwrap();
+            std::fs::write(dir.join("nibble/routes.json"), r#"{"app":"nibble","rows":[{"label":"Voice","source":"cc 21"}]}"#).unwrap();
+            std::fs::write(dir.join("fabula/fabula-dub-9-12bars.mid"), b"MThd").unwrap();
+            let user = r#"{"name":"Nibble","category":"Lead","values":[["Voice",0.25]]}"#;
+            std::fs::write(dir.join("presets/nibble/user/lead/nibble.json"), user).unwrap();
+            std::fs::write(dir.join("presets/nibble/favorites.json"), r#"["Lead/Nibble"]"#).unwrap();
+            let plaits = r#"{"name":"Mine","values":[["Harmonics",0.5]]}"#;
+            std::fs::write(dir.join("presets/plaits/a.json"), plaits).unwrap();
+            assert_eq!(migrate_all(&dir), 9, "five folders and four files");
+            // the folders: routes (MIDI learn), presets and Fabula's MIDI files are where the new ids look for them
+            assert_eq!(std::fs::read_to_string(dir.join("chipset/routes.json")).unwrap().matches("\"chipset\"").count(), 1, "the id inside moved too");
+            assert!(dir.join("chipset/routes.json.pre-rename6").exists());
+            assert!(dir.join("phrase/fabula-dub-9-12bars.mid").exists() && dir.join("phrase-2").is_dir() && dir.join("presets/phrase-2").is_dir());
+            assert!(!dir.join("nibble").exists() && !dir.join("fabula").exists() && !dir.join("presets/nibble").exists());
+            assert_eq!(std::fs::read_to_string(dir.join("presets/chipset/user/lead/nibble.json")).unwrap(), user, "a preset the player called Nibble keeps its name and its file");
+            assert_eq!(std::fs::read_to_string(dir.join("presets/chipset/favorites.json")).unwrap(), r#"["Lead/Nibble"]"#);
+            assert_eq!(std::fs::read_to_string(dir.join("presets/plaits/a.json")).unwrap(), plaits, "another app's files are untouched");
+            // the files
+            let new = std::fs::read_to_string(dir.join("rigs/a.json")).unwrap();
+            for want in ["\"name\": \"Nibble\"", "\"app\": \"Chipset\"", "\"app\": \"Phrase 2\"", "\"copy_of\": \"Phrase\"", "\"from\": \"Phrase Lead\"", "\"to\": \"Chipset\"",
+                "\"Phrase: Bar Trig\"", "\"Chipset: Crush\"", "\"Mixer: Chipset Level\"", "\"app\": \"Plaits\""] {
+                assert!(new.contains(want), "{want} in {new}");
+            }
+            assert!(!new.contains("Fabula") && new.matches("Nibble").count() == 1, "only the patch's own name is left: {new}");
+            assert_eq!(std::fs::read_to_string(dir.join("rigs/a.json.pre-rename6")).unwrap(), rig, "the old file is kept beside it");
+            let sound: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("sound.json")).unwrap()).unwrap();
+            assert_eq!(sound["pins"][0], "Chipset");
+            assert_eq!(sound["monitor"]["Phrase"]["hear"], "dry");
+            let favs: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("launcher_favourites.json")).unwrap()).unwrap();
+            assert_eq!(favs["favourites"], serde_json::json!(["Phrase", "Plaits", "Chipset"]));
+            assert!(dir.join(".names_v5").exists() && dir.join(".names_v6").exists());
+            assert_eq!(migrate_all(&dir), 0, "runs once");
+            // the registry knows the apps by the new ids and names, and by nothing else
+            let apps = crate::manifest::discover(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps")));
+            for (old_name, new_name, old_id, new_id) in RENAMED_V6 {
+                assert!(apps.iter().any(|m| m.id == *new_id && m.name == *new_name), "{new_id}");
+                assert!(!apps.iter().any(|m| m.id == *old_id || m.name == *old_name), "{old_id} is gone");
+                assert!(crate::presets::factory_data::IDS.contains(new_id) && !crate::presets::factory_data::IDS.contains(old_id));
+            }
+            let _ = std::fs::remove_dir_all(&dir);
         }
 
         #[test]

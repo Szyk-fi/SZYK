@@ -1,4 +1,4 @@
-//! Nibble's settings and the small rules around them: the list of settings and their words, the scale a pad plays,
+//! Chipset's settings and the small rules around them: the list of settings and their words, the scale a pad plays,
 //! the chord shapes of the fast-arpeggio trick, the wavetable presets, the channel roles of each voicing.
 //! No sound and no picture in this file.
 
@@ -64,9 +64,9 @@ pub const COLOURS: [&str; 4] = ["CLEAN", "HANDHELD", "TV", "TINNY"];
 pub const PANS: [&str; 3] = ["CENTRE", "SPREAD", "PING-PONG"];
 pub const VELS: [&str; 3] = ["OFF", "SOFT", "FULL"];
 pub const PRESSES: [&str; 4] = ["OFF", "VOLUME", "VIBRATO", "DUTY"];
-pub const THEMES: [&str; 4] = ["GREEN", "AMBER", "SPRITE", "NEON"];
+pub const THEMES: [&str; 4] = ["GREEN", "AMBER", "CORAL", "NEON"];
 pub const CRTS: [&str; 3] = ["OFF", "LINES", "CRT"];
-pub const VIEWS: [&str; 6] = ["STRIP", "PIXELS", "WAVE", "MACRO", "SPECTRUM", "SPRITE"];
+pub const VIEWS: [&str; 5] = ["STRIP", "PLAY", "WAVE", "MACRO", "SPECTRUM"];
 
 /// The chord shapes of the fast-arpeggio trick: name, semitone offsets, how many.
 pub const CHORDS: [(&str, [i8; 4], u8); 10] = [
@@ -127,7 +127,7 @@ pub static DEFS: [Def; NP] = [
     d("Wave", 0, 16, 0, 1, true),
     d("Theme", 0, 3, 0, 1, true),
     d("Look", 0, 2, 1, 1, true),
-    d("View", 0, 5, 0, 1, true),
+    d("View", 0, 4, 0, 1, true),
 ];
 
 /// Scale 0 is "FREE" (every note); scale n is `music_scales::SCALE_TYPES[n - 1]`.

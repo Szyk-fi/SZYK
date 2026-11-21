@@ -1,4 +1,4 @@
-//! Fabula's settings table, the pattern and its notes. A pattern is made from its settings (the seed is one of them), so
+//! Phrase's settings table, the pattern and its notes. A pattern is made from its settings (the seed is one of them), so
 //! the settings are also the shareable "code" of a pattern. Nothing here touches audio or the screen.
 
 pub use super::theory::*;

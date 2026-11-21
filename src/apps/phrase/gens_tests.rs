@@ -2,8 +2,8 @@
 //! motif transforms, chord-tone targeting, locks. Every number here is checked by running the real generator.
 
 use super::*;
-use crate::apps::fabula::ops;
-use crate::apps::fabula::theory::*;
+use crate::apps::phrase::ops;
+use crate::apps::phrase::theory::*;
 
 fn make(s: &Spec) -> (Pattern, GenInfo) {
     generate(s, &Layers::default(), &Pattern::default(), &[])

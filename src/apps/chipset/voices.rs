@@ -107,7 +107,7 @@ pub fn voice(i: i32) -> &'static VoiceDef {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::apps::nibble::macros::{MACRO_MAX, MACRO_MIN, MACROS};
+    use crate::apps::chipset::macros::{MACRO_MAX, MACRO_MIN, MACROS};
 
     #[test]
     fn every_voice_is_named_grouped_and_its_macros_stay_in_range() {

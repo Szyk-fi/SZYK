@@ -1,9 +1,10 @@
-//! NIBBLE on the SNAP (320 x 240, no touch): sixteen pads play the scale (or the drum kit), the soft keys pick the voice,
+//! CHIPSET on the SNAP (320 x 240, no touch): sixteen pads play the scale (or the drum kit), the soft keys pick the voice,
 //! the key mode and the look, `-` and `+` change the row the screen names. Nothing here ran on the SNAP: it is drawn and
 //! tested in the simulator only.
 //!
 //! The wave and macro editors draw with a finger, so they are not on the SNAP: pick a voice (or a preset with SHIFT + F3)
-//! and play. The picture shows four views, HOME steps through them: STRIP, PADS, SPECTRUM and SPRITE.
+//! and play. The picture shows three views, HOME steps through them: STRIP, PADS and SPECTRUM. It is drawn in the
+//! same plain look as the Rove's picture (`crate::ui_kit`), at the SNAP's size.
 //!
 //! | Key | Does | Presses |
 //! |---|---|---|
@@ -19,8 +20,8 @@
 //! | HOME tap (SHIFT + HOME) | next (previous) view | 1 (2) |
 
 use super::*;
-use crate::apps::pedalboard::canvas::{mix, Fnt};
-use crate::snap_input::{fkey_cell, Action, Keys, Layout, Mapper, SnapApp};
+use crate::snap_input::{Action, Keys, Layout, Mapper, SnapApp};
+use crate::ui_kit::snap_keys;
 
 pub const ROVE: Layout = Layout { name: "ROVE", w: 800.0, h: 480.0, tracks_shown: 1, row_h: 48.0, touch: true };
 pub const SNAP: Layout = Layout { name: "SNAP", w: 320.0, h: 240.0, tracks_shown: 1, row_h: 20.0, touch: false };
@@ -28,7 +29,7 @@ pub const SNAP_W: i32 = 320;
 pub const SNAP_H: i32 = 240;
 
 pub const KEYS: [[&str; 4]; 2] = [["ROW", "KEYS", "VOICE", "LOOK"], ["PREV ROW", "VOICING", "PRESETS", "THEME"]];
-pub const VIEWS_SNAP: [&str; 4] = ["STRIP", "PADS", "SPECTRUM", "SPRITE"];
+pub const VIEWS_SNAP: [&str; 3] = ["STRIP", "PADS", "SPECTRUM"];
 
 /// The rows `-` and `+` change on the SNAP.
 pub const SNAP_ROWS: [usize; 12] = [P_VOICE, P_SCALE, P_ROOT, P_LOW, P_CHORD, P_GLIDE, P_DECAY, P_VIB, P_BITS, P_COLOUR, P_ECHO, P_SPACE];
@@ -41,7 +42,7 @@ pub struct SnapState {
     pub view: usize,
 }
 
-impl SnapApp for NibbleApp {
+impl SnapApp for ChipsetApp {
     fn snap_tick(&mut self, keys: &Keys) {
         self.snap.shift = keys.shift;
         // the held pads are the held notes
@@ -65,7 +66,7 @@ impl SnapApp for NibbleApp {
     }
 }
 
-impl NibbleApp {
+impl ChipsetApp {
     pub fn snap_row(&self) -> usize {
         SNAP_ROWS[self.snap.row % SNAP_ROWS.len()]
     }
@@ -96,125 +97,93 @@ impl NibbleApp {
             Action::Rec => self.adjust(Row::P(P_TUNING), 1, false),
             Action::Mute => self.let_go(),
             Action::Act => {}
-            Action::NextView => self.snap.view = (self.snap.view + 1) % 4,
-            Action::PrevView => self.snap.view = (self.snap.view + 3) % 4,
+            Action::NextView => self.snap.view = (self.snap.view + 1) % 3,
+            Action::PrevView => self.snap.view = (self.snap.view + 2) % 3,
             Action::OpenDeck => {}
             Action::Volume(_) => {}
         }
     }
 
-    /// The 320 x 240 picture.
+    /// The 320 x 240 picture: the Rove's type, colours and shapes at the SNAP's size.
     pub fn paint_snap(&mut self) -> Vec<u8> {
         let mut c = Canvas::new(SNAP_W as usize, SNAP_H as usize);
         c.fill(BG);
         let th = self.theme();
-        let name = voices::voice(self.sh.get(P_VOICE)).name.to_uppercase();
-        label(&mut c, &name, 6, 1, Fnt::M, th.ink, -1);
-        label(&mut c, &format!("{} {}", self.show(P_KEYS), VIEWS_SNAP[self.snap.view % 4]), SNAP_W - 6, 1, Fnt::M, th.dim, 1);
-        match self.snap.view % 4 {
+        let x = 8 + text(&mut c, "CHIPSET", 8, 16, Face::C14, INK, -1, 4.0) + 12;
+        let vw = text(&mut c, VIEWS_SNAP[self.snap.view % 3], SNAP_W - 8, 16, Face::M14, INK, 1, 1.5);
+        let name = format!("{}  \u{b7}  {}", self.show(P_KEYS), self.show(P_VOICING));
+        text(&mut c, &clip(&name, Face::R14, 1.0, SNAP_W - 20 - vw - x), x, 16, Face::R14, DIM, -1, 1.0);
+        match self.snap.view % 3 {
             0 => self.snap_strip(&mut c, &th),
             1 => self.snap_pads(&mut c, &th),
-            2 => self.snap_spectrum(&mut c, &th),
-            _ => self.snap_sprite(&mut c, &th),
+            _ => self.snap_spectrum(&mut c, &th),
         }
-        // the row the keys - and + change
-        let r = self.snap_row();
-        label(&mut c, &format!("{}: {}", DEFS[r].label.to_uppercase(), self.show(r)), 6, 198, Fnt::M, th.pal[4], -1);
-        let set = if self.snap.shift { 1 } else { 0 };
-        for i in 0..4 {
-            let (x, y, w, h) = fkey_cell(i);
-            c.rrect_a(x as i32 + 1, y as i32, w as i32 - 2, h as i32, 4.0, th.pal[i % 4], 0.22);
-            label(&mut c, KEYS[set][i], (x + w / 2.0) as i32, y as i32 + 2, Fnt::M, th.ink, 0);
+        // the row `-` and `+` change (or what just happened), then the four keys as plain words
+        if self.status.is_empty() {
+            let r = self.snap_row();
+            let w = text(&mut c, &clip(&DEFS[r].label.to_uppercase(), Face::R14, 1.5, 150), 8, 210, Face::R14, DIM, -1, 1.5);
+            text(&mut c, &clip(&self.show(r), Face::M14, 1.0, 290 - w), 8 + w + 10, 210, Face::M14, INK, -1, 1.0);
+        } else {
+            text(&mut c, &clip(&self.status.to_uppercase(), Face::M14, 1.0, 304), 8, 210, Face::M14, INK, -1, 1.0);
         }
+        snap_keys(&mut c, &KEYS[if self.snap.shift { 1 } else { 0 }], self.snap.shift);
         c.px
     }
 
+    /// One row a channel: its kind, and its shape on a hairline when it sounds.
     fn snap_strip(&self, c: &mut Canvas, th: &Theme) {
         let n = self.live.nch.clamp(1, MAX_CH);
         let (cols, rows) = if n > 4 { (2, 4) } else { (1, n) };
-        let cw = 316 / cols as i32;
-        let ch = 172 / rows as i32;
+        let cw = 304 / cols as i32;
+        let ch = 168 / rows as i32;
+        let mut pts = [(0.0f32, 0.0f32); SCOPE_N];
         for i in 0..n {
             let l = &self.live.chans[i];
-            let (cx, cy) = (2 + (i / rows) as i32 * cw, 22 + (i % rows) as i32 * ch);
-            let col = th.pal[(l.kind as usize).min(3)];
-            c.rrect_a(cx, cy + 1, cw - 4, ch - 2, 6.0, th.deep, 1.0);
-            let tag = ["PL", "TR", "WV", "NZ"][(l.kind as usize).min(3)];
-            label(c, tag, cx + 4, cy + ch / 2 - 8, Fnt::M, if l.on { col } else { th.dim }, -1);
-            let (sx, sw) = (cx + 30, cw - 30 - 10);
-            let mid = (cy + ch / 2) as f32;
-            let amp = (ch / 2 - 4) as f32 * if l.on { 0.2 + 0.8 * l.vol as f32 / 15.0 } else { 0.0 };
-            c.rect_a(sx, mid as i32, sw, 1, col, 0.25);
-            let mut prev: Option<(f32, f32)> = None;
-            for k in 0..SCOPE_N {
-                let px = sx as f32 + k as f32 * (sw as f32 - 1.0) / (SCOPE_N as f32 - 1.0);
-                let py = mid - l.scope[k] * amp;
-                if let (Some(p), true) = (prev, l.on) {
-                    soft_line(c, p.0, p.1, px, py, 1.0, col, 0.95);
+            let (cx, cy) = (8 + (i / rows) as i32 * (cw + 4), 26 + (i % rows) as i32 * ch);
+            if i % rows > 0 {
+                c.rect(cx, cy, cw - 4, 1, LINE);
+            }
+            let tag = ["PULSE", "TRI", "WAVE", "NOISE"][(l.kind as usize).min(3)];
+            let mid = cy + ch / 2;
+            text(c, tag, cx, mid + 5, Face::C14, if l.on { INK } else { OFF }, -1, 1.5);
+            let (sx, sw) = (cx + 46, cw - 46 - 6);
+            c.rect(sx, mid, sw, 1, LINE2);
+            if l.on {
+                let amp = (ch / 2 - 4) as f32 * (0.2 + 0.8 * l.vol as f32 / 15.0);
+                for (k, p) in pts.iter_mut().enumerate() {
+                    *p = (sx as f32 + k as f32 * (sw as f32 - 1.0) / (SCOPE_N as f32 - 1.0), mid as f32 + 0.5 - l.scope[k] * amp);
                 }
-                prev = Some((px, py));
+                trace(c, &pts, 1.2, th.accent);
             }
         }
     }
 
+    /// What each pad plays: sixteen flat tiles, filled while held, with a dot on the root notes.
     fn snap_pads(&self, c: &mut Canvas, th: &Theme) {
+        let drums = self.sh.get(P_KEYS) == 2;
+        let root = self.sh.get(P_ROOT);
         for pad in 0..16 {
-            let (r, k) = (pad / 4, pad % 4);
-            let (x, y) = (4 + k as i32 * 78, 22 + r as i32 * 44);
+            let (x, y) = (7 + (pad % 4) as i32 * 78, 24 + (pad / 4) as i32 * 43);
             let n = self.pad_note_of(pad);
-            let held = self.sh.keys[n.clamp(0, 127) as usize].load(Relaxed) > 0;
-            let col = th.pal[pad % 4];
-            if held {
-                block(c, x, y, 72, 40, col, 0.8);
-            } else {
-                c.rect_a(x, y, 72, 40, col, 0.14);
-                c.rect_a(x, y, 72, 2, col, 0.55);
+            let on = self.sh.keys[n.clamp(0, 127) as usize].load(Relaxed) > 0;
+            tile(c, x, y, 72, 39, 8.0, if on { th.accent } else { TILE });
+            let name = if drums { drums::KIT_NAMES[crate::pad_order::rank(pad) % 16].to_string() } else { note_name(n) };
+            text(c, &clip(&name, Face::S14, 0.5, 56), x + 8, y + 29, Face::S14, if on { 0x000000 } else { SOFT }, -1, 0.5);
+            if !drums && (n - root).rem_euclid(12) == 0 {
+                c.circle(x as f32 + 61.0, y as f32 + 11.0, 2.5, if on { 0x000000 } else { th.accent });
             }
-            let name = if self.sh.get(P_KEYS) == 2 { drums::KIT_NAMES[crate::pad_order::rank(pad) % 16].to_string() } else { note_name(n) };
-            label(c, &name, x + 36, y + 12, Fnt::M, if held { 0x000000 } else { th.ink }, 0);
         }
     }
 
+    /// The output's forty-eight bands as thin lines on a rule.
     fn snap_spectrum(&self, c: &mut Canvas, th: &Theme) {
         let base = 190;
+        c.rect(8, base, 304, 1, LINE2);
         for i in 0..BANDS {
             let h = (self.vis.spec[i] * 150.0) as i32;
-            let x = 8 + i as i32 * 6;
-            let col = th.pal[(i * 4 / BANDS).min(3)];
             if h > 1 {
-                c.rect_a(x - 1, base - h - 1, 6, h + 1, col, 0.12);
-                c.rect(x, base - h, 4, h, mix(0x000000, col, 0.6 + 0.4 * self.vis.spec[i]));
+                c.rect_a(12 + i as i32 * 6, base - h, 2, h, th.accent, 0.45 + 0.55 * self.vis.spec[i]);
             }
         }
-        c.rect_a(6, base, 300, 1, th.dim, 0.6);
-    }
-
-    fn snap_sprite(&self, c: &mut Canvas, th: &Theme) {
-        let px = 8;
-        let ground = 186;
-        let loud = self.live.level.clamp(0.0, 1.0);
-        let oy = ground - 13 * px - self.vis.jump_px();
-        let ox = 160 - 8 * px;
-        glow(c, 160.0, (oy + 6 * px) as f32, 90.0, th.pal[0], 0.10 + 0.3 * loud);
-        for (r, row) in views::SPRITE.iter().enumerate() {
-            for (k, ch) in row.chars().enumerate() {
-                let col = match ch {
-                    '#' => mix(0x000000, th.pal[0], 0.35),
-                    '@' => th.pal[0],
-                    'W' => th.ink,
-                    'K' => 0x000000,
-                    'M' => {
-                        if self.vis.mouth_open() > 0.5 {
-                            0x000000
-                        } else {
-                            th.pal[0]
-                        }
-                    }
-                    _ => continue,
-                };
-                c.rect(ox + k as i32 * px, oy + r as i32 * px, px, px, col);
-            }
-        }
-        c.rect(0, ground, SNAP_W, 10, mix(0x000000, th.pal[2], 0.25));
     }
 }

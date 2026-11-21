@@ -44,12 +44,12 @@ pub fn json(id: &str) -> Option<&'static str> {
         "orrery" => include_str!("../../assets/presets/orrery.json"),
         "vantage" => include_str!("../../assets/presets/vantage.json"),
         "chisel" => include_str!("../../assets/presets/chisel.json"),
-        "nibble" => include_str!("../../assets/presets/nibble.json"),
-        "fabula" => include_str!("../../assets/presets/fabula.json"),
+        "chipset" => include_str!("../../assets/presets/chipset.json"),
+        "phrase" => include_str!("../../assets/presets/phrase.json"),
         "encore" => include_str!("../../assets/presets/encore.json"),
         _ => return None,
     })
 }
 
 /// Every id that has a bank.
-pub const IDS: &[&str] = &["vocoder", "colossus", "june_60", "wisp", "braids", "plaits", "elements", "rings", "trellis", "analog_drums", "clouds", "beads", "sylph", "emcee", "dread", "pomplemouse", "circuits", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "skyveil", "constellation", "orrery", "vantage", "chisel", "nibble", "fabula", "encore"];
+pub const IDS: &[&str] = &["vocoder", "colossus", "june_60", "wisp", "braids", "plaits", "elements", "rings", "trellis", "analog_drums", "clouds", "beads", "sylph", "emcee", "dread", "pomplemouse", "circuits", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "skyveil", "constellation", "orrery", "vantage", "chisel", "chipset", "phrase", "encore"];

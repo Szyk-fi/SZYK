@@ -1,14 +1,14 @@
-//! Fabula: a pattern generator for any instrument, from one note to sixteen bars.
+//! Phrase: a pattern generator for any instrument, from one note to sixteen bars.
 //!
-//! What it is. Fabula makes note patterns with real algorithms (Euclidean rhythms, probability fields, Markov chains of scale
+//! What it is. Phrase makes note patterns with real algorithms (Euclidean rhythms, probability fields, Markov chains of scale
 //! degrees, cellular automata and Life, L-systems, melodic contours, motifs with development, polyrhythm), over a chord
 //! progression, in a scale, in any of twelve meters and seven step resolutions. Everything is deterministic from a seed: the same
 //! settings give the same pattern on every machine, and the settings are the pattern's shareable code. A pattern has four lanes
 //! (lead, bass, chords, drums). Each lane plays on its own note output (to any instrument on the note bus, or to a MIDI out
-//! route) or on Fabula's own small voices, so the app is never silent for want of another instrument.
+//! route) or on Phrase's own small voices, so the app is never silent for want of another instrument.
 //!
 //! The screen thread makes patterns (`gens.rs`, `ops.rs`), the audio thread plays them against the shared transport
-//! (`engine.rs`), and six views draw them (`views.rs`): TERRAIN, SPIRAL, STARS, LAB, FALL, HEAT. See docs/FABULA.md.
+//! (`engine.rs`), and six views draw them (`views.rs`): TERRAIN, SPIRAL, STARS, LAB, FALL, HEAT. See docs/PHRASE.md.
 
 #![allow(dead_code)]
 
@@ -41,11 +41,11 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use ui::*;
 
-pub const NAME: &str = "Fabula";
-pub const ID: &str = "fabula";
+pub const NAME: &str = "Phrase";
+pub const ID: &str = "phrase";
 pub const STATUS_FRAMES: u32 = 170;
 pub const TICK_S: f32 = 1.0 / 60.0;
-pub const LANE_ROUTE_NAMES: [&str; 4] = ["Fabula Lead", "Fabula Bass", "Fabula Chords", "Fabula Drums"];
+pub const LANE_ROUTE_NAMES: [&str; 4] = ["Phrase Lead", "Phrase Bass", "Phrase Chords", "Phrase Drums"];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Act {
@@ -195,7 +195,7 @@ pub struct Wiring {
 
 pub const SRC_NAMES: [&str; 7] = ["Lead V/Oct", "Lead Gate", "Bass V/Oct", "Bass Gate", "Chords Gate", "Drums Trig", "Bar Trig"];
 
-pub struct FabulaApp {
+pub struct PhraseApp {
     pub sh: Arc<Shared>,
     wiring: Option<Wiring>,
     routes: Vec<NoteRoute>,
@@ -239,12 +239,12 @@ pub struct FabulaApp {
     pub exported: Option<std::path::PathBuf>,
 }
 
-impl FabulaApp {
-    pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, notes: Option<Arc<NoteBus>>, clock: Arc<Clock>) -> FabulaApp {
+impl PhraseApp {
+    pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, notes: Option<Arc<NoteBus>>, clock: Arc<Clock>) -> PhraseApp {
         let (mix_level, ext_mix_level) = mixer.register(NAME, &modbus);
         let bus_mix = bus.register(NAME);
         bus_mix.lock().unwrap().reserve(16_384);
-        let cv = [modbus.register("Fabula: Thin"), modbus.register("Fabula: Swing")];
+        let cv = [modbus.register("Phrase: Thin"), modbus.register("Phrase: Swing")];
         let src = std::array::from_fn(|i| modbus.declare_source(ID, &format!("{NAME}: {}", SRC_NAMES[i])).unwrap_or(usize::MAX));
         let (routes, outs): (Vec<_>, Vec<_>) = (0..4).map(|i| NoteRoute::new(notes.clone(), LANE_ROUTE_NAMES[i], ID, true)).unzip();
         let outs: [NoteOut; 4] = match outs.try_into() {
@@ -254,18 +254,18 @@ impl FabulaApp {
         let transport = Arc::new(Transport::new(clock));
         let sh = Arc::new(Shared::new());
         let wiring = Wiring { sh: Arc::clone(&sh), transport: Arc::clone(&transport), mix_level, ext_mix_level, bus_mix, modbus, src, cv, outs };
-        FabulaApp::build(sh, transport, Some(wiring), routes)
+        PhraseApp::build(sh, transport, Some(wiring), routes)
     }
 
     /// An app with no audio wiring (the tests build their own engine on its link and clock).
-    pub fn bare(clock: Arc<Clock>) -> FabulaApp {
+    pub fn bare(clock: Arc<Clock>) -> PhraseApp {
         let routes: Vec<NoteRoute> = (0..4).map(|i| NoteRoute::new(None, LANE_ROUTE_NAMES[i], ID, true).0).collect();
-        FabulaApp::build(Arc::new(Shared::new()), Arc::new(Transport::new(clock)), None, routes)
+        PhraseApp::build(Arc::new(Shared::new()), Arc::new(Transport::new(clock)), None, routes)
     }
 
-    fn build(sh: Arc<Shared>, transport: Arc<Transport>, wiring: Option<Wiring>, routes: Vec<NoteRoute>) -> FabulaApp {
+    fn build(sh: Arc<Shared>, transport: Arc<Transport>, wiring: Option<Wiring>, routes: Vec<NoteRoute>) -> PhraseApp {
         let made = Spec::from_table(&sh.t);
-        FabulaApp {
+        PhraseApp {
             sh,
             wiring,
             routes,
@@ -765,9 +765,9 @@ impl FabulaApp {
         }
         let spec = self.made.clone();
         let (n, d) = METERS[spec.v[P_METER] as usize % METERS.len()];
-        let bytes = ops::midi_file(&self.pat, spec.v[P_BPM] as u32, (n, d), spec.v[P_SWING], &format!("Fabula {}", spec.v[P_SEED]));
-        let dir = crate::util::saves_dir().join(crate::util::instance::save_key("fabula"));
-        let name = format!("fabula-{}-{}-{}.mid", STYLES[spec.v[P_STYLE] as usize % 12].to_lowercase(), spec.v[P_SEED], LEN_NAMES[spec.v[P_LEN] as usize % 11].replace(' ', "").to_lowercase());
+        let bytes = ops::midi_file(&self.pat, spec.v[P_BPM] as u32, (n, d), spec.v[P_SWING], &format!("Phrase {}", spec.v[P_SEED]));
+        let dir = crate::util::saves_dir().join(crate::util::instance::save_key("phrase"));
+        let name = format!("phrase-{}-{}-{}.mid", STYLES[spec.v[P_STYLE] as usize % 12].to_lowercase(), spec.v[P_SEED], LEN_NAMES[spec.v[P_LEN] as usize % 11].replace(' ', "").to_lowercase());
         match std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join(&name), &bytes)) {
             Ok(()) => {
                 self.exported = Some(dir.join(&name));
@@ -981,7 +981,7 @@ impl FabulaApp {
             Some(HitId::Plot) if self.moved >= 10.0 && self.view() == 0 => {
                 let (_, span) = self.window();
                 if dx.abs() >= dy.abs() {
-                    self.scroll -= dx / W as f32 * span;
+                    self.scroll -= dx / PW as f32 * span;
                 } else {
                     self.zoom = (self.zoom * (1.0 + dy * 0.01)).clamp(1.0, 16.0);
                 }
@@ -1137,7 +1137,6 @@ impl FabulaApp {
         let mut sub = Canvas::new(pw as usize, ph as usize);
         views::paint(&mut sub, self.view(), &vd);
         add_layer(&mut c, &sub, px, py);
-        paint_top(&mut c, self.view(), self.quick(), &VIEWS);
         if qp {
             paint_quick(&mut c, &STYLES, self.sh.get(P_STYLE) as usize, self.sh.get(P_LEN) as usize, self.sh.get(P_DENS), self.sh.get(P_SURP));
         }
@@ -1145,25 +1144,27 @@ impl FabulaApp {
             self.status.clone()
         } else if self.dirty && !self.is_empty() {
             "SETTINGS CHANGED: PRESS GENERATE".to_string()
-        } else if self.is_empty() {
-            "PRESS GENERATE".to_string()
         } else {
             String::new()
         };
-        let b = Bottom {
-            playing: self.transport.running(),
-            can_undo: self.hist.depth().0 > 0,
-            can_redo: self.hist.depth().1 > 0,
-            b_side: self.side == 1,
-            lane: self.lane(),
-            lock: self.layers.lock,
-            on: lane_on,
-            status: String::new(),
-        };
-        paint_bottom(&mut c, &b, &views::LANE_RGB);
-        if !status.is_empty() {
-            label(&mut c, &status, W / 2, py + ph - 22, crate::apps::pedalboard::canvas::Fnt::M, ACCENT, 0);
-        }
+        let info = format!("{}  \u{b7}  {}  \u{b7}  {} BPM", self.show(P_STYLE), self.show(P_LEN), self.transport.bpm().round() as i32);
+        paint_bars(
+            &mut c,
+            &Bars {
+                view: self.view(),
+                names: &VIEWS,
+                quick: self.quick(),
+                playing: self.transport.running(),
+                info: &info,
+                status: &status,
+                can_undo: self.hist.depth().0 > 0,
+                can_redo: self.hist.depth().1 > 0,
+                b_side: self.side == 1,
+                lane: self.lane(),
+                lock: self.layers.lock,
+                on: lane_on,
+            },
+        );
         c.px
     }
 
@@ -1174,7 +1175,7 @@ impl FabulaApp {
     }
 }
 
-impl App for FabulaApp {
+impl App for PhraseApp {
     fn instance_params(&self) -> Vec<Param> {
         self.sh.t.params(&[P_VIEW, P_MODE, P_LANE], |i| self.show(i))
     }
@@ -1204,7 +1205,7 @@ impl App for FabulaApp {
     fn on_performance_blur(&mut self) {
         self.let_go();
     }
-    /// A running Fabula keeps playing when the player leaves the app, like the other generative apps.
+    /// A running Phrase keeps playing when the player leaves the app, like the other generative apps.
     fn needs_background_audio(&self) -> bool {
         self.transport.running()
     }
@@ -1306,11 +1307,11 @@ impl App for FabulaApp {
         Text::new(&line, Point::new(16, 60), MonoTextStyle::new(&crate::spleen_fonts::SPLEEN_6X12, ink)).draw(fb).ok();
     }
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        self.wiring.take().map(|w| Box::new(FabulaProcessor::new(w)) as Box<dyn AudioProcessor>)
+        self.wiring.take().map(|w| Box::new(PhraseProcessor::new(w)) as Box<dyn AudioProcessor>)
     }
 }
 
-pub struct FabulaProcessor {
+pub struct PhraseProcessor {
     w: Wiring,
     eng: Box<Engine>,
     l: [f32; MAXB],
@@ -1318,13 +1319,13 @@ pub struct FabulaProcessor {
     mono: [f32; MAXB],
 }
 
-impl FabulaProcessor {
-    pub fn new(w: Wiring) -> FabulaProcessor {
-        FabulaProcessor { w, eng: Engine::new(48_000.0), l: [0.0; MAXB], r: [0.0; MAXB], mono: [0.0; MAXB] }
+impl PhraseProcessor {
+    pub fn new(w: Wiring) -> PhraseProcessor {
+        PhraseProcessor { w, eng: Engine::new(48_000.0), l: [0.0; MAXB], r: [0.0; MAXB], mono: [0.0; MAXB] }
     }
 }
 
-impl AudioProcessor for FabulaProcessor {
+impl AudioProcessor for PhraseProcessor {
     fn process(&mut self, buffer: &mut [f32], channels: usize, sample_rate: f32) {
         let ch = channels.max(1);
         let frames = buffer.len() / ch;
@@ -1377,5 +1378,5 @@ impl AudioProcessor for FabulaProcessor {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(FabulaApp::new(ctx.get(), ctx.get(), ctx.get(), ctx.try_get(), Clock::shared()))
+    Box::new(PhraseApp::new(ctx.get(), ctx.get(), ctx.get(), ctx.try_get(), Clock::shared()))
 }

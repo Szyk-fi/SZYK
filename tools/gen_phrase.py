@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Writes assets/presets/fabula.json: factory patterns for FABULA (the pattern generator).
+"""Writes assets/presets/phrase.json: factory patterns for PHRASE (the pattern generator).
 
-A Fabula preset names raw settings (the labels are the ones src/apps/fabula/model.rs DEFS uses); the file stores each as 0..1 (where
+A Phrase preset names raw settings (the labels are the ones src/apps/phrase/model.rs DEFS uses); the file stores each as 0..1 (where
 the setting sits between its ends). A pattern is made from its settings and its seed, so loading a preset regenerates exactly the
 same pattern on every machine; nothing else is stored. View, mode, lane and transport are the player's, so presets leave them alone.
 The DEFS table is read from model.rs so the two can never disagree.
@@ -11,7 +11,7 @@ import os
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MODEL = os.path.join(HERE, "..", "src", "apps", "fabula", "model.rs")
+MODEL = os.path.join(HERE, "..", "src", "apps", "phrase", "model.rs")
 
 
 def read_defs():
@@ -147,8 +147,8 @@ def main():
             assert k in DEFS, (n, k)
         presets.append({"name": n, "category": c, "character": ch, "purpose": pu, "values": {k: norm(k, v) for k, v in vals.items()}})
     assert len({p["name"] for p in presets}) == len(presets)
-    bank = {"app": "fabula", "categories": CATS, "init": init, "presets": presets}
-    out = os.path.join(HERE, "..", "assets", "presets", "fabula.json")
+    bank = {"app": "phrase", "categories": CATS, "init": init, "presets": presets}
+    out = os.path.join(HERE, "..", "assets", "presets", "phrase.json")
     with open(out, "w") as f:
         json.dump(bank, f, indent=1)
         f.write("\n")

@@ -1,0 +1,21 @@
+id = "chipset"
+name = "Chipset"
+category = "instrument"
+description = "A chiptune instrument: two pulse channels with four duties, a 16-step triangle, a noise register, a 32-step wave you draw, step macros, the fast-arpeggio chord trick, drums, bit crush and speaker colours. Five pictures, 24 voices and 46 presets."
+audio_outputs = ["Chipset"]
+note_outputs = ["Chipset"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Chipset Level",
+    "Chipset: Space",
+    "Chipset: Crush",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Chipset: V/Oct Out",
+    "Chipset: Gate Out",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Chipset: Gate Out" = "gate"

@@ -1,4 +1,4 @@
-//! Nibble's audio: silence at open, pitch within a cent, the register tuning, 4-bit levels, the envelope and the length
+//! Chipset's audio: silence at open, pitch within a cent, the register tuning, 4-bit levels, the envelope and the length
 //! counter, the arpeggio clock, no clicks, no DC, loudness-matched voices, a mono-safe pan, no allocation, bad input.
 
 use super::engine::*;
@@ -465,7 +465,7 @@ fn clean_mode_has_far_less_alias_energy_than_raw_for_pulse_triangle_wave_and_noi
         report.push(format!("{name}: CLEAN {:.1} dB, RAW {:.1} dB", res[0], res[1]));
         assert!(res[1] > res[0] + 6.0, "{name}: CLEAN {:.1} RAW {:.1}", res[0], res[1]);
     }
-    eprintln!("NIBBLE alias energy (non-harmonic vs harmonic, A=93 = 1.4 kHz+): {}", report.join(" | "));
+    eprintln!("CHIPSET alias energy (non-harmonic vs harmonic, A=93 = 1.4 kHz+): {}", report.join(" | "));
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! Fabula: the app around the engine, the editing operations, the engine's timing, the views and the touch targets.
+//! Phrase: the app around the engine, the editing operations, the engine's timing, the views and the touch targets.
 //! Everything here runs on this machine: nothing has been heard by ear or run on the device.
 
 use super::*;
@@ -7,7 +7,7 @@ use crate::apps::studio::tests::alloc_guard;
 
 /// An app and an engine on the same link and the same clock, the way the screen thread and the audio thread see each other.
 pub(crate) struct Rig {
-    pub app: FabulaApp,
+    pub app: PhraseApp,
     pub eng: Box<Engine>,
     pub clock: Arc<Clock>,
     pub outs: [NoteOut; 4],
@@ -20,7 +20,7 @@ pub(crate) struct Rig {
 impl Rig {
     pub(crate) fn new() -> Rig {
         let clock = Arc::new(Clock::new());
-        let app = FabulaApp::bare(Arc::clone(&clock));
+        let app = PhraseApp::bare(Arc::clone(&clock));
         Rig { app, eng: Engine::new(48_000.0), clock, outs: std::array::from_fn(|_| NoteOut::detached()), l: vec![0.0; 128], r: vec![0.0; 128], peak: 0.0, sr: 48_000.0 }
     }
     /// One block of audio against the transport.
@@ -56,7 +56,7 @@ fn silent_on_open_even_with_the_transport_running() {
     assert!(r.app.is_empty());
     r.app.transport.start();
     r.run(1.0);
-    assert_eq!(r.peak, 0.0, "an empty Fabula made sound");
+    assert_eq!(r.peak, 0.0, "an empty Phrase made sound");
     assert!(!r.eng.sounding());
 }
 
@@ -250,7 +250,7 @@ fn audio_block_cost_is_measured() {
     }
     let per = t0.elapsed().as_secs_f64() / n as f64;
     let budget = 128.0 / 48_000.0;
-    eprintln!("fabula audio: {:.1} us per 128-sample block ({:.2} percent of real time), {} notes", per * 1e6, per / budget * 100.0, r.app.pat.notes.len());
+    eprintln!("phrase audio: {:.1} us per 128-sample block ({:.2} percent of real time), {} notes", per * 1e6, per / budget * 100.0, r.app.pat.notes.len());
     assert!(per < budget * 0.5, "{per} s per block");
 }
 
@@ -314,7 +314,7 @@ fn the_midi_file_holds_the_pattern() {
     let mut r = Rig::new();
     r.app.sh.t.set(P_LEN, 6);
     r.app.act(Act::Generate);
-    let dir = std::env::temp_dir().join(format!("fabula-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("phrase-test-{}", std::process::id()));
     std::env::set_var("PORTAMAX_SAVES_DIR", &dir);
     r.app.export();
     std::env::remove_var("PORTAMAX_SAVES_DIR");
@@ -355,10 +355,10 @@ fn views_paint_plausible_pictures_for_one_note_and_sixteen_bars() {
                 r.app.sh.t.set(P_VIEW, view);
                 r.app.sh.t.set(P_MODE, mode);
                 let px = r.app.paint();
-                assert_eq!(px.len(), 720 * 432 * 4);
+                assert_eq!(px.len(), (W * H * 4) as usize);
                 let n = lit(&px);
                 assert!(n > 3000, "len {len} view {view} mode {mode}: only {n} lit pixels");
-                assert!(n < 720 * 432 * 8 / 10, "len {len} view {view}: nearly all lit ({n})");
+                assert!(n < (W * H) as usize * 8 / 10, "len {len} view {view}: nearly all lit ({n})");
             }
         }
     }
@@ -386,7 +386,7 @@ fn every_hit_target_is_big_enough_and_works() {
             if h.id != HitId::Plot {
                 assert!(h.w >= 48.0 && h.h >= 48.0, "{:?} is {}x{}", h.id, h.w, h.h);
             }
-            assert!(h.x >= 0.0 && h.y >= 0.0 && h.x + h.w <= 720.0 && h.y + h.h <= 432.0, "{:?} leaves the screen", h.id);
+            assert!(h.x >= 0.0 && h.y >= 0.0 && h.x + h.w <= W as f32 && h.y + h.h <= H as f32, "{:?} leaves the screen", h.id);
         }
     }
     for h in hits(false, true, 12) {
@@ -446,7 +446,7 @@ fn the_quick_sliders_regenerate() {
     r.app.act(Act::Generate);
     let a = r.app.pat.clone();
     let rect = slider_rect(0);
-    r.app.pointer((rect.0 + rect.2 - 25) as f32, (rect.1 + 24) as f32);
+    r.app.pointer((rect.0 + rect.2 - 2) as f32, (rect.1 + 24) as f32);
     r.app.pointer(-1.0, -1.0);
     assert_eq!(r.app.sh.get(P_DENS), 10);
     assert_ne!(r.app.pat, a);
@@ -465,7 +465,7 @@ fn tapping_the_terrain_adds_and_removes_notes_and_a_long_press_sets_the_chance()
     // find a free spot: try columns until a note was added
     let mut added = false;
     for col in 1..70 {
-        let x = col as f32 * 10.0;
+        let x = plot_rect(false).0 as f32 + col as f32 * 8.5;
         let before = r.app.pat.notes.len();
         r.app.pointer(x, y);
         r.app.pointer(-1.0, -1.0);
@@ -498,7 +498,7 @@ fn frame_time_per_view_is_measured() {
             let _ = r.app.paint();
         }
         let ms = t0.elapsed().as_secs_f64() * 1000.0 / n as f64;
-        eprintln!("fabula frame: {} {:.2} ms (16 bars, {} notes)", VIEWS[view as usize], ms, r.app.pat.notes.len());
+        eprintln!("phrase frame: {} {:.2} ms (16 bars, {} notes)", VIEWS[view as usize], ms, r.app.pat.notes.len());
         assert!(ms < 60.0, "{} takes {ms} ms", VIEWS[view as usize]);
     }
 }

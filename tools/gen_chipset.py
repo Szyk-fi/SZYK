@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Writes assets/presets/nibble.json: factory presets for NIBBLE (the chiptune instrument).
+"""Writes assets/presets/chipset.json: factory presets for CHIPSET (the chiptune instrument).
 
-A preset names raw settings (the labels are the ones src/apps/nibble/model.rs DEFS uses); the file stores each as 0..1
-(where the setting sits between its ends). Voice is an index of src/apps/nibble/voices.rs VOICES:
+A preset names raw settings (the labels are the ones src/apps/chipset/model.rs DEFS uses); the file stores each as 0..1
+(where the setting sits between its ends). Voice is an index of src/apps/chipset/voices.rs VOICES:
  0 Square Lead, 1 Narrow Lead, 2 Duty Sweep, 3 Bite Lead, 4 Saw Lead, 5 Triangle Bass, 6 Pulse Bass, 7 Wobble Bass,
  8 Major Arp, 9 Minor Arp, 10 Octave Jump, 11 Fifth Stack, 12 Duty Pad, 13 Glass Pad, 14 Choir Pad, 15 Organ,
  16 Hat Noise, 17 Snare Noise, 18 Kick Drop, 19 Tom Pulse, 20 Laser, 21 Coin, 22 Power Up, 23 Engine.
@@ -103,14 +103,14 @@ def main():
     names = [p[0] for p in P]
     assert len(set(names)) == len(names)
     bank = {
-        "app": "nibble",
+        "app": "chipset",
         "categories": CATS,
         "init": init,
         "presets": [
             {"name": n, "category": c, "character": ch, "purpose": pu, "values": values(o)} for (n, c, ch, pu, o) in P
         ],
     }
-    out = os.path.join(os.path.dirname(__file__), "..", "assets", "presets", "nibble.json")
+    out = os.path.join(os.path.dirname(__file__), "..", "assets", "presets", "chipset.json")
     with open(out, "w") as f:
         json.dump(bank, f, indent=1)
         f.write("\n")

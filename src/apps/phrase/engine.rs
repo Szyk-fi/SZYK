@@ -1,4 +1,4 @@
-//! The audio thread's side of Fabula: the pattern banks the screen thread publishes into, the sequencer that reads them against
+//! The audio thread's side of Phrase: the pattern banks the screen thread publishes into, the sequencer that reads them against
 //! the shared transport, and four small synthesised voices (lead, bass, chords, drums) so the app is never silent for want of
 //! another instrument.
 //!

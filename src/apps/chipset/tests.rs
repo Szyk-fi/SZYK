@@ -11,14 +11,14 @@ use crate::app::{App, Input};
 use crate::snap_input::{Key, Keys, SnapApp};
 
 pub struct Rig {
-    pub app: NibbleApp,
+    pub app: ChipsetApp,
     pub eng: Box<Engine>,
     pub heard: Vec<f32>,
 }
 
 impl Rig {
     pub fn new() -> Rig {
-        Rig { app: NibbleApp::bare(), eng: Engine::new(48_000.0), heard: Vec::new() }
+        Rig { app: ChipsetApp::bare(), eng: Engine::new(48_000.0), heard: Vec::new() }
     }
     pub fn frame(&mut self, input: &Input) {
         self.app.tick(input);
@@ -124,7 +124,7 @@ fn every_view_paints_something_plausible() {
     for theme in 0..4 {
         let mut r = Rig::new();
         r.app.sh.t.set(P_THEME, theme);
-        for view in 0..6 {
+        for view in 0..NVIEWS {
             r.app.set_view(view);
             for crt in 0..3 {
                 r.app.sh.t.set(P_CRT, crt);
@@ -142,7 +142,12 @@ fn every_view_paints_something_plausible() {
                 assert!(colours(&px) > 6, "view {view} theme {theme}: flat");
                 // the background is black: the corner of the plot is not a fill
                 let corner = ((PY + 2) * W + W - 3) as usize * 4;
-                assert!(px[corner] < 60 && px[corner + 1] < 60 && px[corner + 2] < 60 || view == 0, "view {view} corner {:?}", &px[corner..corner + 3]);
+                assert!(px[corner] < 60 && px[corner + 1] < 60 && px[corner + 2] < 60, "view {view} corner {:?}", &px[corner..corner + 3]);
+                // one accent: the theme's colour is on the screen, and no other theme's is
+                let has = |rgb: u32| px.chunks_exact(4).any(|p| p[0] == (rgb >> 16) as u8 && p[1] == (rgb >> 8) as u8 && p[2] == rgb as u8);
+                for (k, t) in THEMES_RGB.iter().enumerate() {
+                    assert_eq!(has(t.accent), k == theme as usize, "view {view} theme {theme}: accent {} on screen", t.name);
+                }
             }
         }
     }
@@ -162,11 +167,16 @@ fn the_settings_sheet_paints_every_page() {
 
 #[test]
 fn every_touch_target_is_at_least_48_px_each_way() {
-    for view in 0..6 {
+    for view in 0..NVIEWS {
         for menu in [false, true] {
-            for h in hits(view, menu, 12) {
+            let hs = hits(view, menu, 12);
+            for (i, h) in hs.iter().enumerate() {
                 assert!(h.w >= 48.0 && h.h >= 48.0, "view {view} menu {menu}: {:?} is {}x{}", h.id, h.w, h.h);
                 assert!(h.x >= 0.0 && h.y >= 0.0 && h.x + h.w <= W as f32 && h.y + h.h <= H as f32, "{:?} is off the picture", h.id);
+                for o in &hs[i + 1..] {
+                    let apart = h.x + h.w <= o.x || o.x + o.w <= h.x || h.y + h.h <= o.y || o.y + o.h <= h.y;
+                    assert!(apart, "view {view} menu {menu}: {:?} and {:?} overlap", h.id, o.id);
+                }
             }
         }
     }
@@ -191,26 +201,43 @@ fn centre(h: &Hit) -> (f32, f32) {
 #[test]
 fn the_bars_and_the_sheet_respond_to_a_touch() {
     let mut r = Rig::new();
-    for i in 0..6 {
+    for i in 0..NVIEWS {
         let h = hits(0, false, 12).into_iter().find(|h| h.id == HitId::Tab(i)).unwrap();
         let (x, y) = centre(&h);
         tap(&mut r, x, y);
         assert_eq!(r.app.view(), i);
     }
     let find = |view, id| hits(view, false, 12).into_iter().find(|h| h.id == id).unwrap();
-    let before = (r.app.sh.get(P_THEME), r.app.sh.get(P_VOICE), r.app.sh.get(P_KEYS), r.app.sh.get(P_CRT));
-    let (x, y) = centre(&find(0, HitId::Theme));
-    tap(&mut r, x, y);
+    let before = r.app.sh.get(P_VOICE);
     let (x, y) = centre(&find(0, HitId::VoiceNext));
     tap(&mut r, x, y);
-    let (x, y) = centre(&find(0, HitId::Keys));
+    assert_eq!(r.app.sh.get(P_VOICE), before + 1);
+    let (x, y) = centre(&find(0, HitId::VoicePrev));
     tap(&mut r, x, y);
-    let (x, y) = centre(&find(0, HitId::Look));
+    assert_eq!(r.app.sh.get(P_VOICE), before);
+    // KEYS is one segmented control: a touch on a segment chooses it
+    let keys = find(0, HitId::Keys);
+    for k in [2, 1, 0] {
+        tap(&mut r, keys.x + keys.w * (k as f32 + 0.5) / 3.0, keys.y + keys.h / 2.0);
+        assert_eq!(r.app.sh.get(P_KEYS), k);
+    }
+    // the theme and the look are settings (and SELECT and the stick click): the sheet's rows change them
+    let (theme, look) = (r.app.sh.get(P_THEME), r.app.sh.get(P_CRT));
+    r.app.adjust(Row::P(P_THEME), 1, false);
+    r.app.adjust(Row::P(P_CRT), 1, false);
+    assert!(r.app.sh.get(P_THEME) != theme && r.app.sh.get(P_CRT) != look);
+    // the macro editor's two segmented controls
+    r.app.set_view(3);
+    let (ins, mode) = (find(3, HitId::MacInstr), find(3, HitId::MacMode));
+    tap(&mut r, ins.x + ins.w * 0.75, ins.y + 24.0);
+    assert_eq!(r.app.mac_instr, 1);
+    tap(&mut r, mode.x + mode.w * 0.625, mode.y + 24.0);
+    assert_eq!(r.app.mac_mode, 2);
+    let line = find(3, HitId::MacLine(2));
+    let (x, y) = centre(&line);
     tap(&mut r, x, y);
-    assert_ne!(r.app.sh.get(P_THEME), before.0);
-    assert_eq!(r.app.sh.get(P_VOICE), before.1 + 1);
-    assert_ne!(r.app.sh.get(P_KEYS), before.2);
-    assert_ne!(r.app.sh.get(P_CRT), before.3);
+    assert_eq!(r.app.mac_line, 2);
+    r.app.set_view(0);
     let (x, y) = centre(&find(0, HitId::Presets));
     tap(&mut r, x, y);
     assert!(r.app.take_preset_request());
@@ -299,7 +326,7 @@ fn the_macro_editor_edits_values_markers_and_length() {
 
 #[test]
 fn a_preset_round_trips_settings_wave_and_macros() {
-    let mut a = NibbleApp::bare();
+    let mut a = ChipsetApp::bare();
     for (i, v) in [(P_VOICE, 4), (P_VOICING, 2), (P_CHORD, 3), (P_BITS, 4), (P_COLOUR, 2), (P_ECHO, 7), (P_SLIDE, -5), (P_THEME, 3)] {
         a.sh.t.set(i, v);
     }
@@ -311,7 +338,7 @@ fn a_preset_round_trips_settings_wave_and_macros() {
     a.sh.edit.set_wave(&w);
     a.sh.edit.put_macro(1, M_PIT, &Macro::new(&[3, -3, 6], 0, NONE));
     let saved = a.instance_params();
-    let mut b = NibbleApp::bare();
+    let mut b = ChipsetApp::bare();
     b.restore_params(&saved);
     for i in 0..NP {
         if i != P_VIEW {
@@ -326,7 +353,7 @@ fn a_preset_round_trips_settings_wave_and_macros() {
     }
     // a factory preset has only the settings: the voice they name is loaded
     let only: Vec<Param> = saved.iter().filter(|p| p.norm.is_some()).cloned().collect();
-    let mut c = NibbleApp::bare();
+    let mut c = ChipsetApp::bare();
     c.restore_params(&only);
     assert_eq!(c.sh.get(P_VOICE), 4);
     assert_eq!(c.sh.edit.macro_of(0, M_VOL), voices::voice(4).instr[0].m[M_VOL]);
@@ -374,8 +401,7 @@ impl Rig {
             self.eng.run_block(&self.app.sh, &mut l, &mut rr);
         }
         self.app.live.read(&self.app.sh, true, true);
-        let th = self.app.theme();
-        self.app.vis.update(&self.app.live, 0, &th, 1.0 / 60.0);
+        self.app.vis.update(&self.app.live, 4, 1.0 / 60.0);
     }
 }
 
@@ -404,9 +430,9 @@ fn the_snap_pads_play_and_the_soft_keys_change_things() {
 }
 
 #[test]
-fn the_snap_paints_all_four_views_at_320_by_240() {
+fn the_snap_paints_all_three_views_at_320_by_240() {
     let mut r = snap_rig();
-    for v in 0..4 {
+    for v in 0..3 {
         r.app.snap.view = v;
         for f in 0..40 {
             r.app.snap_tick(&if f < 30 { Keys::default().with(Key::Pad((f % 16) as u8)) } else { Keys::default() });
@@ -414,7 +440,7 @@ fn the_snap_paints_all_four_views_at_320_by_240() {
         }
         let px = r.app.paint_snap();
         assert_eq!(px.len(), (SNAP_W * SNAP_H * 4) as usize);
-        assert!(lit(&px) > 2500, "snap view {v}: {}", lit(&px));
+        assert!(lit(&px) > 1500, "snap view {v}: {}", lit(&px));
         assert!(colours(&px) > 5);
     }
     if let crate::app::SlintExtra::Screen(s) = r.app.slint_extra() {
@@ -430,7 +456,7 @@ fn the_snap_paints_all_four_views_at_320_by_240() {
 fn each_picture_is_cheap_to_paint() {
     let mut r = Rig::new();
     r.frames(20, &pad(1));
-    for view in 0..6 {
+    for view in 0..NVIEWS {
         r.app.set_view(view);
         r.frames(3, &pad(1));
         let t = std::time::Instant::now();
@@ -438,7 +464,7 @@ fn each_picture_is_cheap_to_paint() {
             let _ = r.app.paint();
         }
         let ms = t.elapsed().as_secs_f64() * 100.0;
-        eprintln!("NIBBLE paint view {view} ({}): {ms:.2} ms", TABS[view]);
+        eprintln!("CHIPSET paint view {view} ({}): {ms:.2} ms", TABS[view]);
         assert!(ms < 60.0, "view {view} takes {ms} ms");
     }
 }
@@ -469,6 +495,6 @@ fn a_block_costs_little_even_in_eight_channels_with_every_effect() {
     }
     let per = t.elapsed().as_secs_f64() / blocks as f64;
     let budget = MAXB as f64 / 48_000.0;
-    eprintln!("NIBBLE block of {MAXB}: {:.1} us = {:.2}% of the {:.2} ms it plays", per * 1e6, per / budget * 100.0, budget * 1e3);
+    eprintln!("CHIPSET block of {MAXB}: {:.1} us = {:.2}% of the {:.2} ms it plays", per * 1e6, per / budget * 100.0, budget * 1e3);
     assert!(per < budget * 0.25, "a block takes {:.0}% of its own time", per / budget * 100.0);
 }

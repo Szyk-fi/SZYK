@@ -1,11 +1,11 @@
-//! Nibble: a chiptune instrument. Two pulse channels with four duties, a 16-step triangle, a 15-bit noise register and a
+//! Chipset: a chiptune instrument. Two pulse channels with four duties, a 16-step triangle, a 15-bit noise register and a
 //! 32-step 4-bit wave channel, driven by a 60 Hz frame clock with step macros (volume, arpeggio, pitch, duty), the
 //! fast-arpeggio chord trick, 4-bit volume steps, a speaker colour and bit/sample-rate crush. Everything is synthesised
-//! here; see docs/NIBBLE.md for what the idea is and what is original.
+//! here; see docs/CHIPSET.md for what the idea is and what is original.
 //!
 //! The sound runs on the audio thread (`engine.rs`, channels in `chan.rs`, generators in `chip.rs`, drums in
-//! `drums.rs`); the six pictures are in `views.rs` and the furniture in `ui.rs`. The notes it plays go to whatever
-//! instrument "Plays" names (the note-bus convention); with it left on Nibble itself, Nibble is heard.
+//! `drums.rs`); the five pictures are in `views.rs` and the furniture in `ui.rs`. The notes it plays go to whatever
+//! instrument "Plays" names (the note-bus convention); with it left on Chipset itself, Chipset is heard.
 
 #![allow(dead_code)]
 
@@ -46,8 +46,8 @@ use std::sync::{Arc, Mutex};
 use ui::*;
 use views::*;
 
-pub const NAME: &str = "Nibble";
-pub const ID: &str = "nibble";
+pub const NAME: &str = "Chipset";
+pub const ID: &str = "chipset";
 pub const STATUS_FRAMES: u32 = 150;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -60,6 +60,7 @@ pub enum Row {
 
 /// The settings sheet in pages of twelve: PLAY, CHIP, SOUND and LOOK.
 pub const PAGES: [(usize, usize); 4] = [(0, 12), (12, 12), (24, 12), (36, 3)];
+pub const PAGE_TITLES: [&str; 4] = ["PLAY", "CHIP", "SOUND", "LOOK"];
 pub const ROWS: [Row; 39] = [
     Row::Plays,
     Row::P(P_VOICE),
@@ -128,10 +129,9 @@ enum Grab {
     Key(u8),
     Wave(i32),
     Mac(i32),
-    Hop,
 }
 
-pub struct NibbleApp {
+pub struct ChipsetApp {
     pub sh: Arc<Shared>,
     wiring: Option<Wiring>,
     route: NoteRoute,
@@ -157,31 +157,31 @@ pub struct NibbleApp {
     pub snap: snap::SnapState,
 }
 
-impl NibbleApp {
-    pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, notes: Option<Arc<NoteBus>>) -> NibbleApp {
+impl ChipsetApp {
+    pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, notes: Option<Arc<NoteBus>>) -> ChipsetApp {
         let (mix_level, ext_mix_level) = mixer.register(NAME, &modbus);
         let bus_mix = bus.register(NAME);
         bus_mix.lock().unwrap().reserve(16_384);
-        let cv = [modbus.register("Nibble: Space"), modbus.register("Nibble: Crush")];
+        let cv = [modbus.register("Chipset: Space"), modbus.register("Chipset: Crush")];
         let names = ["V/Oct Out", "Gate Out"];
         let src = std::array::from_fn(|i| modbus.declare_source(ID, &format!("{NAME}: {}", names[i])).unwrap_or(usize::MAX));
         let (route, out) = NoteRoute::new(notes, NAME, ID, true);
         let sh = Arc::new(Shared::new());
         sh.load_voice();
         let wiring = Wiring { sh: Arc::clone(&sh), mix_level, ext_mix_level, bus_mix, notes: out, modbus, src, cv };
-        NibbleApp::build(sh, Some(wiring), route)
+        ChipsetApp::build(sh, Some(wiring), route)
     }
 
     /// An app with no audio wiring (the tests build their own engine on its link).
-    pub fn bare() -> NibbleApp {
+    pub fn bare() -> ChipsetApp {
         let (route, _out) = NoteRoute::new(None, NAME, ID, true);
         let sh = Arc::new(Shared::new());
         sh.load_voice();
-        NibbleApp::build(sh, None, route)
+        ChipsetApp::build(sh, None, route)
     }
 
-    fn build(sh: Arc<Shared>, wiring: Option<Wiring>, route: NoteRoute) -> NibbleApp {
-        NibbleApp {
+    fn build(sh: Arc<Shared>, wiring: Option<Wiring>, route: NoteRoute) -> ChipsetApp {
+        ChipsetApp {
             sh,
             wiring,
             route,
@@ -367,7 +367,7 @@ impl NibbleApp {
     }
 
     pub fn view(&self) -> usize {
-        self.sh.get(P_VIEW).clamp(0, 5) as usize
+        self.sh.get(P_VIEW).clamp(0, NVIEWS as i32 - 1) as usize
     }
 
     pub fn set_view(&mut self, v: usize) {
@@ -484,7 +484,6 @@ impl NibbleApp {
             }
             match hit.id {
                 HitId::Tab(i) => self.set_view(i),
-                HitId::Theme => self.adjust(Row::P(P_THEME), 1, false),
                 HitId::Menu => self.menu = true,
                 HitId::VoicePrev => {
                     self.adjust(Row::P(P_VOICE), -1, false);
@@ -494,24 +493,22 @@ impl NibbleApp {
                     self.adjust(Row::P(P_VOICE), 1, false);
                     self.say(self.show(P_VOICE));
                 }
-                HitId::Keys => self.adjust(Row::P(P_KEYS), 1, false),
-                HitId::Look => self.adjust(Row::P(P_CRT), 1, false),
+                HitId::Keys => {
+                    let k = segment_at(KEYS_SEG, 3, x) as i32;
+                    if k != self.sh.get(P_KEYS) {
+                        self.sh.t.set(P_KEYS, k);
+                        self.sh.lift_all();
+                    }
+                }
                 HitId::Presets | HitId::SheetPresets => self.preset_request = true,
-                HitId::Plot => match self.view() {
-                    1 => {
-                        if self.armed {
-                            if let Some(k) = self.key_at(x, y) {
-                                self.touch_note = Some(k);
-                                self.grab = Grab::Key(k.0);
-                            }
+                HitId::Plot => {
+                    if self.view() == 1 && self.armed {
+                        if let Some(k) = self.key_at(x, y) {
+                            self.touch_note = Some(k);
+                            self.grab = Grab::Key(k.0);
                         }
                     }
-                    5 => {
-                        self.vis.hop(0.6);
-                        self.grab = Grab::Hop;
-                    }
-                    _ => {}
-                },
+                }
                 HitId::Row(i) => {
                     let (a, _) = PAGES[self.page()];
                     let g = a + i;
@@ -551,8 +548,8 @@ impl NibbleApp {
                     self.sh.edit.set_wave(&sm);
                 }
                 HitId::MacLine(i) => self.mac_line = i.min(3),
-                HitId::MacInstr => self.mac_instr = 1 - self.mac_instr.min(1),
-                HitId::MacMode => self.mac_mode = (self.mac_mode + 1) % 4,
+                HitId::MacInstr => self.mac_instr = segment_at(MAC_INSTR, 2, x),
+                HitId::MacMode => self.mac_mode = segment_at(MAC_MODE, 4, x),
                 HitId::MacGrid => self.mac_at(x, y, true),
             }
             return;
@@ -635,7 +632,7 @@ impl NibbleApp {
             }
         } else {
             if input.dial2() != 0 {
-                let v = (self.view() as i32 + input.dial2().signum()).rem_euclid(6) as usize;
+                let v = (self.view() as i32 + input.dial2().signum()).rem_euclid(NVIEWS as i32) as usize;
                 self.set_view(v);
             }
             if input.dial1() != 0 {
@@ -653,38 +650,54 @@ impl NibbleApp {
         self.last_select = self.last_select.saturating_add(1);
     }
 
-    fn bottom_texts(&self) -> (String, String, String) {
-        (voices::voice(self.sh.get(P_VOICE)).name.to_uppercase(), self.show(P_KEYS), self.show(P_CRT))
-    }
-
     pub fn paint(&mut self) -> Vec<u8> {
         let mut c = Canvas::new(W as usize, H as usize);
         c.fill(BG);
         let th = self.theme();
+        if self.menu {
+            let texts = self.page_texts();
+            let rows: Vec<crate::ui_kit::SheetRow> = texts.iter().map(|r| crate::ui_kit::SheetRow { label: &r.label, value: &r.value, frac: r.frac }).collect();
+            let (a, _) = PAGES[self.page()];
+            let page_words = format!("PAGE {}/{}", self.page() + 1, PAGES.len());
+            crate::ui_kit::sheet(
+                &mut c,
+                &crate::ui_kit::Sheet {
+                    sub: "CHIPSET  \u{b7}",
+                    name: PAGE_TITLES[self.page()],
+                    accent: th.accent,
+                    rows: &rows,
+                    focus: self.focus - a,
+                    page: self.page(),
+                    pages: PAGES.len(),
+                    status: &self.status,
+                    words: [&page_words, "PRESETS", "RELEASE", "CLOSE"],
+                },
+            );
+            return c.px;
+        }
         let view = self.view();
         match view {
             0 => strip(&mut c, &self.live, &th),
-            1 => pixels(&mut c, &self.live, &self.vis, &th),
+            1 => play(&mut c, &self.live, &self.vis, &th),
             2 => wave(&mut c, &self.live, &self.vis, &th),
             3 => macros_view(&mut c, &self.live, &th, self.mac_instr, self.mac_line, self.mac_mode),
-            4 => spectrum(&mut c, &self.live, &self.vis, &th),
-            _ => sprite(&mut c, &self.live, &self.vis, &th),
+            _ => spectrum(&mut c, &self.live, &self.vis, &th),
         }
         if view != 2 && view != 3 {
             crt(&mut c, self.sh.get(P_CRT), self.vis.t);
         }
-        if self.menu {
-            let rows = self.page_texts();
-            let (a, _) = PAGES[self.page()];
-            paint_menu(&mut c, &rows, self.focus - a, self.page(), PAGES.len(), &self.status);
-        } else {
-            paint_top(&mut c, &th, view);
-            let (voice, keys, look) = self.bottom_texts();
-            paint_bottom(&mut c, &th, &Bottom { voice: &voice, keys: &keys, look: &look, status: &self.status });
-            if !self.armed {
-                label(&mut c, "DISARMED", 360, 62, crate::apps::pedalboard::canvas::Fnt::M, 0xFF6B7A, 0);
-            }
+        let voice = voices::voice(self.sh.get(P_VOICE)).name.to_uppercase();
+        let chord = if self.sh.get(P_CHORD) > 0 { format!("  \u{b7}  CHORD {}", self.show(P_CHORD)) } else { String::new() };
+        let info = format!("{}  \u{b7}  {} {}{}", self.show(P_VOICING), self.show(P_ROOT), self.show(P_SCALE), chord);
+        let mut flags: Vec<&str> = Vec::new();
+        if !self.armed {
+            flags.push("DISARMED");
         }
+        if self.sh.get(P_ALIAS) == 1 && view != 4 {
+            // (the spectrum says RAW itself)
+            flags.push("RAW");
+        }
+        paint_bars(&mut c, &th, &Bars { view, voice: &voice, info: &info, status: &self.status, flags: &flags, keys: self.sh.get(P_KEYS).max(0) as usize });
         c.px
     }
 
@@ -758,7 +771,7 @@ impl NibbleApp {
     }
 }
 
-impl App for NibbleApp {
+impl App for ChipsetApp {
     fn instance_params(&self) -> Vec<Param> {
         let mut v = self.sh.t.params(&[P_VIEW], |i| self.show(i));
         v.extend(self.extras());
@@ -864,11 +877,10 @@ impl App for NibbleApp {
         } else {
             self.handle(input);
         }
-        let view = if self.layout.is_snap() { [0usize, 1, 4, 5][self.snap.view % 4] } else { self.view() };
+        let view = if self.layout.is_snap() { [0usize, 1, 4][self.snap.view % 3] } else { self.view() };
         self.live.read(&self.sh, view == 4, true);
-        let th = self.theme();
         let live = &self.live;
-        self.vis.update(live, view, &th, 1.0 / 60.0);
+        self.vis.update(live, view, 1.0 / 60.0);
     }
     fn draw(&mut self, fb: &mut FrameBuffer) {
         use embedded_graphics::mono_font::MonoTextStyle;
@@ -883,11 +895,11 @@ impl App for NibbleApp {
         Text::new(&line, Point::new(16, 60), MonoTextStyle::new(&crate::spleen_fonts::SPLEEN_6X12, ink)).draw(fb).ok();
     }
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        self.wiring.take().map(|w| Box::new(NibbleProcessor::new(w)) as Box<dyn AudioProcessor>)
+        self.wiring.take().map(|w| Box::new(ChipsetProcessor::new(w)) as Box<dyn AudioProcessor>)
     }
 }
 
-pub struct NibbleProcessor {
+pub struct ChipsetProcessor {
     w: Wiring,
     eng: Box<Engine>,
     l: [f32; MAXB],
@@ -895,13 +907,13 @@ pub struct NibbleProcessor {
     prev: [u8; 128],
 }
 
-impl NibbleProcessor {
-    pub fn new(w: Wiring) -> NibbleProcessor {
-        NibbleProcessor { w, eng: Engine::new(48_000.0), l: [0.0; MAXB], r: [0.0; MAXB], prev: [0; 128] }
+impl ChipsetProcessor {
+    pub fn new(w: Wiring) -> ChipsetProcessor {
+        ChipsetProcessor { w, eng: Engine::new(48_000.0), l: [0.0; MAXB], r: [0.0; MAXB], prev: [0; 128] }
     }
 }
 
-impl AudioProcessor for NibbleProcessor {
+impl AudioProcessor for ChipsetProcessor {
     fn process(&mut self, buffer: &mut [f32], channels: usize, sample_rate: f32) {
         let ch = channels.max(1);
         let frames = buffer.len() / ch;
@@ -958,5 +970,5 @@ impl AudioProcessor for NibbleProcessor {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(NibbleApp::new(ctx.get(), ctx.get(), ctx.get(), ctx.try_get()))
+    Box::new(ChipsetApp::new(ctx.get(), ctx.get(), ctx.get(), ctx.try_get()))
 }

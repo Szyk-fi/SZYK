@@ -1,8 +1,13 @@
-# Nibble: a chiptune instrument
+# Chipset: a chiptune instrument
 
-App id `nibble` (instrument category). Code: `src/apps/nibble/`, manifest `apps/nibble/manifest.toml`, presets
-`assets/presets/nibble.json` (written by `tools/gen_nibble.py`). User manual section 15. Simulator only: nothing here has
+App id `chipset` (instrument category). Code: `src/apps/chipset/`, manifest `apps/chipset/manifest.toml`, presets
+`assets/presets/chipset.json` (written by `tools/gen_chipset.py`). User manual section 15. Simulator only: nothing here has
 run on a Rove or a SNAP, and nothing was heard by ear (every claim below is a measurement from the tests).
+
+Until 2026-11-21 the app was called **Nibble** (id `nibble`). Saves written under the old name load: the first start of
+a build with the new name moves `saves/nibble*` and `saves/presets/nibble*` to `chipset*` and rewrites `Nibble`,
+`Nibble: Space`, `Mixer: Nibble Level` and the id in every saved JSON file (`patch::legacy_names::migrate_root_v6`, the
+old file kept as `*.pre-rename6`).
 
 ## What was asked, and what was taken from where
 
@@ -13,7 +18,7 @@ that plays like an 8-bit console's sound chip. That idea is public and generic (
 five channels of pulse, triangle, noise and a small sample or wave channel, and every tracker of that era drove them
 from a frame clock with step macros). Everything below is written for this repository:
 
-| Concept (generic, public) | What Nibble does (own code) |
+| Concept (generic, public) | What Chipset does (own code) |
 |---|---|
 | Pulse channels with a few fixed duties | Two pulse generators, 12.5 / 25 / 50 / 75 %, PolyBLEP band-limited in CLEAN mode, nearest-sample in RAW mode, with a per-note duty sweep |
 | A stepped triangle | 32 steps, 16 levels (4-bit), each step edge band-limited |
@@ -48,44 +53,57 @@ public facts about old hardware; the code that uses them is new.
   to the same number) and there is no detune between channels, so the mono sum of every voice is identical in all three
   pans (tested: within 0.6 dB per quarter second, every voice).
 * **Output chain.** Mixer (LINEAR or CONSOLE soft knee), bit depth (16 down to 2) and sample rate (48 kHz down to 4 kHz)
-  crush, speaker colour (CLEAN, HANDHELD, TV, TINNY), echo, space (a hall), a soft clip and a DC blocker. `Nibble: Space`
-  and `Nibble: Crush` are modulation inputs.
+  crush, speaker colour (CLEAN, HANDHELD, TV, TINNY), echo, space (a hall), a soft clip and a DC blocker. `Chipset: Space`
+  and `Chipset: Crush` are modulation inputs.
 * **Anti-alias.** CLEAN: every edge (pulse edges, each triangle and wave step boundary) gets a PolyBLEP correction, the
   noise register is area-sampled. RAW: nearest-sample, aliasing and all.
 
 ## Pictures (one tap each)
 
-STRIP (a live oscilloscope per channel: the true pulse width, the 16-level triangle, the 32-step table or the register,
-with its volume steps and note), PIXELS (a pixel keyboard that plays the scale, or the drum kit in DRUMS mode, with glowing
-flat blocks rising as notes sound), WAVE (a 32 x 16 grid you draw on, with PREV / NEXT table, INVERT, SMOOTH and a preview),
-MACRO (the volume, arpeggio, pitch and duty lines of the lead or bass instrument: draw steps, set the LOOP and RELEASE
-markers or the END, with a playhead on each channel that runs the line), SPECTRUM (48 log bands of the real output, with
-peak caps; the label says CLEAN or RAW), SPRITE (a small creature that hops on the beat, opens its mouth with the level and
-sends the notes up as pixels). Four colour themes (GREEN, AMBER, SPRITE, NEON), each a limited palette on black. The LOOK
-button adds flat translucent scan lines (LINES) or lines plus a darkened frame and a slow bright band (CRT).
+Five views, named on the rail at the left: STRIP (a live oscilloscope per channel: the true pulse width, the 16-level
+triangle, the 32-step table or the register, with the channel's name, its note and its sixteen volume steps), PLAY (the
+keys as flat tiles: the pads' scale, or the drum kit in DRUMS mode; the notes held in large type, and a mark that rises
+from a key each time its note starts), WAVE (the 32-step, 16-level table you draw on, each step a column with its level
+marked across it, with PREV / NEXT table, INVERT and SMOOTH), MACRO (the volume, arpeggio, pitch and duty lines of the
+lead or bass instrument: draw steps, set the LOOP and RELEASE markers or the END, with a playhead on each channel that
+runs the line) and SPECTRUM (48 log bands of the real output as thin lines, each with a tick where it last peaked; the
+label says CLEAN or RAW).
 
-UI rules kept: black background, no gradient fill (glows are layered translucent discs and rectangles), text 8 x 16 or
-larger, every touch target 48 px or more (tested), no "knob" wording.
+The look is the plain one Chipset shares with Encore and Phrase (`src/ui_kit/`): the whole 800 x 432 picture, black,
+warm ink, flat dark tiles and hairlines, Barlow and Barlow Condensed at 14, 24 and 46 px, plain words with a 2 px
+underline for what is on, segmented controls for small choices (KEYS; LEAD / BASS and DRAW / LOOP / RELEASE / END in the
+macro editor). There is one accent colour on the screen; the `Theme` setting picks it (GREEN, AMBER, CORAL, NEON). The
+`Look` setting lays flat translucent scan lines over the plot (LINES), with a slow bright band as well (CRT). Top bar:
+the name, what just happened (or the voicing and key), MENU. Bottom bar: the voice between two chevrons, KEYS, PRESETS.
+
+Removed on 2026-11-21 (Max: "get rid of the sprites"): the SPRITE view (a pixel creature that hopped on the beat; it
+carried no control), the pixel blocks of the old PIXELS view (now PLAY, with plain marks), the four multi-colour themes
+(a theme is now one accent; the third, SPRITE, is CORAL) and the THEME and LOOK buttons of the bars (both are settings on
+the LOOK page, SELECT and a stick click still step them), and the small two-cycle preview beside the wave grid (the grid
+is the wave). Nothing was a file: the creature was a table in `views.rs`.
+
+UI rules kept: black background, no gradient, shadow or blur, text 14 px or larger, every touch target 48 px or more
+and none overlapping (tested), one accent on screen (tested), no "knob" wording.
 
 ## SNAP
 
-320 x 240, keys only (`snap.rs`): pads play, F1 to F4 and SHIFT + F1 to F4 pick the row, key mode, voice, look, voicing,
-presets and theme; `-` and `+` change the row; PLAY toggles CLEAN / RAW; REC toggles EXACT / REGISTER; HOME steps STRIP,
-PADS, SPECTRUM, SPRITE. The WAVE and MACRO editors are drawn with a finger and are not on the SNAP; on the SNAP you pick a
-voice or a preset. Drawn and tested in the simulator only.
+320 x 240, keys only (`snap.rs`), in the same look: pads play, F1 to F4 and SHIFT + F1 to F4 pick the row, key mode,
+voice, look, voicing, presets and theme; `-` and `+` change the row; PLAY toggles CLEAN / RAW; REC toggles EXACT /
+REGISTER; HOME steps STRIP, PADS, SPECTRUM. The WAVE and MACRO editors are drawn with a finger and are not on the SNAP;
+on the SNAP you pick a voice or a preset. Drawn and tested in the simulator only.
 
 ## Notes, MIDI and ports
 
-`Plays` is the first row (the note-bus convention): with it on Nibble, Nibble is heard; pointed at another instrument,
-Nibble's held keys (pads, MIDI keys, touch) play that instrument and Nibble is silent. Inputs: `Mixer: Nibble Level`,
-`Nibble: Space`, `Nibble: Crush`. Outputs: `Nibble: V/Oct Out`, `Nibble: Gate Out`. MIDI in plays the keys; pitch bend,
+`Plays` is the first row (the note-bus convention): with it on Chipset, Chipset is heard; pointed at another instrument,
+Chipset's held keys (pads, MIDI keys, touch) play that instrument and Chipset is silent. Inputs: `Mixer: Chipset Level`,
+`Chipset: Space`, `Chipset: Crush`. Outputs: `Chipset: V/Oct Out`, `Chipset: Gate Out`. MIDI in plays the keys; pitch bend,
 mod wheel and channel aftertouch are read. Stop and panic let every note go.
 
 ## Measured (release, Mac desktop only)
 
 * One block of 256 samples at 48 kHz, 8-CH, eight keys held with a chord shape, echo, space, crush and speaker colour all
   on: 24 us, which is 0.45 % of the 5.33 ms the block plays. (Device CPU is unmeasured.)
-* Paint time per view (tick not included): STRIP 3.1 ms, PIXELS 1.3, WAVE 1.7, MACRO 2.7, SPECTRUM 1.3, SPRITE 2.1.
+* Paint time per view (tick not included, 800 x 432, measured 2026-11-21 after the redraw): STRIP 0.42 ms, PLAY 0.65, WAVE 0.71, MACRO 0.40, SPECTRUM 0.36. Over the 43 pictures of the picture run: mean 0.44 ms, worst 0.74 ms (before the redraw, 720 x 432: mean 2.03, worst 3.75).
 * Aliasing (non-harmonic energy relative to the harmonics, a 1.76 kHz note, one Hann FFT of 1024): pulse CLEAN -31.6 dB
   against RAW -15.4 dB; triangle -41.8 against -24.5; wave -37.8 against -18.6.
 * Loudness: the 24 voices' loudest 60 ms stretch within 3 dB of each other, as the test asserts (per-voice `trim`, tuned from measurement; the last measured spread was about 0.1 dB apart from the hat), the

@@ -634,6 +634,17 @@ No ports (a screen-only app).
 |---|---|---|---|---|
 | out | audio Cairn | audio | wired | declared on the AudioBus |
 
+### Chipset
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Chipset: Space | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Chipset: Crush | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Chipset | audio | wired | declared on the AudioBus |
+| out | notes Chipset | notes | unverified | declared; the generic scenario did not make it play |
+| out | Chipset: V/Oct Out | V/Oct | works | moved in the audit |
+| out | Chipset: Gate Out | gate/trig | works | moved in the audit |
+
 ### Chisel
 
 | dir | port | kind | status | note |
@@ -857,9 +868,9 @@ No ports (a screen-only app).
 | in | notes | notes | works | a held note makes sound |
 | out | audio Encore | audio | works | audible in the audit |
 | out | notes Encore Lane 1–4 (4) | notes | unverified | declared; the generic scenario did not make it play |
-| n/a | V/Oct | - | missing | the Eurorack rule asks for it |
-| n/a | Trig | - | missing | the Eurorack rule asks for it |
-| n/a | Gate Out | - | missing | the Eurorack rule asks for it |
+| n/a | V/Oct | - | n/a | four lanes in one key: a lane's pitch comes from its pads, its kept loop or the Notes input (which plays the current lane); one V/Oct jack would have to pick a lane. |
+| n/a | Trig | - | n/a | what plays a lane is its pads, its kept loop or the Notes input; there is no single voice to trigger. |
+| n/a | Gate Out | - | n/a | each lane has its own Notes cable (Encore Lane 1 to 4); there is no single pitch or gate for the whole band. |
 
 ### Flock
 
@@ -975,7 +986,7 @@ No ports (a screen-only app).
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | notes | notes | works | a held note makes sound |
-| in | Monsoon: V/Oct | V/Oct | unverified | no response in the generic scenario |
+| in | Monsoon: V/Oct | V/Oct | works | measured: driving it changes the sound |
 | in | Monsoon: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | Monsoon: Level | level | works | measured: driving it changes the sound |
 | in | Monsoon: Weather | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -999,17 +1010,6 @@ No ports (a screen-only app).
 | in | Murmur: Stretch | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Murmur: Cloud | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Murmur | audio | works | audible in the audit |
-
-### Nibble
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | Nibble: Space | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Nibble: Crush | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Nibble | audio | wired | declared on the AudioBus |
-| out | notes Nibble | notes | unverified | declared; the generic scenario did not make it play |
-| out | Nibble: V/Oct Out | V/Oct | works | moved in the audit |
-| out | Nibble: Gate Out | gate/trig | works | moved in the audit |
 
 ### Norns
 
@@ -1529,25 +1529,6 @@ No ports (a screen-only app).
 | out | ARP: Gate Out | gate/trig | works | moved in the audit |
 | out | ARP: Trig Out | gate/trig | works | moved in the audit |
 
-### Fabula
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | Fabula: Thin | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Fabula: Swing | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Fabula | audio | wired | declared on the AudioBus |
-| out | notes Fabula Lead | notes | works | notes seen in the audit |
-| out | notes Fabula Bass | notes | works | notes seen in the audit |
-| out | notes Fabula Chords | notes | works | notes seen in the audit |
-| out | notes Fabula Drums | notes | works | notes seen in the audit |
-| out | Fabula: Lead V/Oct | CV | works | moved in the audit |
-| out | Fabula: Lead Gate | gate/trig | works | moved in the audit |
-| out | Fabula: Bass V/Oct | CV | works | moved in the audit |
-| out | Fabula: Bass Gate | gate/trig | works | moved in the audit |
-| out | Fabula: Chords Gate | gate/trig | works | moved in the audit |
-| out | Fabula: Drums Trig | gate/trig | works | moved in the audit |
-| out | Fabula: Bar Trig | gate/trig | unverified | declared; did not move in the generic scenario |
-
 ### Ledger
 
 | dir | port | kind | status | note |
@@ -1648,6 +1629,25 @@ No ports (a screen-only app).
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | out | Pam's Workout: Ch 1–10 (10) | CV | works | moved in the audit |
+
+### Phrase
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Phrase: Thin | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Phrase: Swing | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Phrase | audio | wired | declared on the AudioBus |
+| out | notes Phrase Lead | notes | works | notes seen in the audit |
+| out | notes Phrase Bass | notes | works | notes seen in the audit |
+| out | notes Phrase Chords | notes | works | notes seen in the audit |
+| out | notes Phrase Drums | notes | works | notes seen in the audit |
+| out | Phrase: Lead V/Oct | CV | works | moved in the audit |
+| out | Phrase: Lead Gate | gate/trig | works | moved in the audit |
+| out | Phrase: Bass V/Oct | CV | works | moved in the audit |
+| out | Phrase: Bass Gate | gate/trig | works | moved in the audit |
+| out | Phrase: Chords Gate | gate/trig | works | moved in the audit |
+| out | Phrase: Drums Trig | gate/trig | works | moved in the audit |
+| out | Phrase: Bar Trig | gate/trig | unverified | declared; did not move in the generic scenario |
 
 ### Runnel
 
@@ -1975,4 +1975,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-134 apps. Port rows: 373 works, 773 wired, 125 unverified, 0 declared only, 3 missing, 11 n/a.
+134 apps. Port rows: 374 works, 773 wired, 124 unverified, 0 declared only, 0 missing, 14 n/a.
