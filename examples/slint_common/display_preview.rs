@@ -6418,7 +6418,7 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     ui.set_active_app_name("Scribble".into());
     let shot = |name: &str| save(window, directory, &format!("scribble1-{name}"), 800, 480);
     let bus = Arc::new(AudioBus::new());
-    let mut app = ScribbleApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::clone(&bus), Arc::new(clock::Clock::new()));
+    let mut app = ScribbleApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::clone(&bus), None, Arc::new(clock::Clock::new()));
     // another app for REEL to hear: a plucked arpeggio written to the bus as an instrument's output would be
     let keys = bus.register("Keys");
     let keys_at = std::cell::Cell::new(0u64);
@@ -6670,8 +6670,92 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     refresh(ui, &mut app);
     shot("bow-4-settings");
     touch(&mut app, sui::HitId::Close);
-    app.set_mode(M_SCRATCH as usize);
+
+    // ------------------------------------------------------------------ GRAIN
+    app.set_mode(M_GRAIN as usize);
+    app.sim.release();
+    play(&mut app, &mut proc, 90, &idle);
+    audio_us.set((0.0, 0, 0.0));
+    let quiet = peak.get();
+    peak.set(0.0);
+    play(&mut app, &mut proc, 30, &idle);
+    assert_eq!(peak.get(), 0.0, "GRAIN is silent until the platter is touched");
+    refresh(ui, &mut app);
+    shot("grain-0-untouched");
+    // 1. a hand holds the platter a third of the way round: a frozen moment
+    app.sim.grab();
+    app.sim.turn(2.1, 0.6);
+    play(&mut app, &mut proc, 50, &idle);
+    assert!(peak.get() > 0.02 && app.reading.velocity.abs() < 0.01, "frozen and sounding");
+    refresh(ui, &mut app);
+    shot("grain-1-frozen");
+    // 2. three spots remembered on the way round, the hand turning slowly: a smear
+    for (pad, turn) in [(0usize, 0.9f64), (1, 1.3), (2, 1.1)] {
+        let press = move |k: usize| { let mut i = Input::default(); i.grid[pad] = k < 2; i };
+        play(&mut app, &mut proc, 4, &press);
+        app.sim.turn(turn, 0.5);
+        play(&mut app, &mut proc, 20, &idle);
+    }
+    app.sim.turn(1.5, 4.0);
     play(&mut app, &mut proc, 40, &idle);
+    assert!(app.sh.spots[2].get() >= 0.0);
+    refresh(ui, &mut app);
+    shot("grain-2-smear-spots");
+    // 3. no hand: HOLD and WIDE on, the motor drifting at 1 rpm, the grains long and scattered
+    app.sim.release();
+    touch(&mut app, sui::HitId::Word(0));
+    touch(&mut app, sui::HitId::Word(3));
+    touch(&mut app, sui::HitId::Seg(1));
+    app.sh.t.set(G_SIZE, 300);
+    app.sh.t.set(G_SPREAD, 60);
+    app.toggle_play();
+    play(&mut app, &mut proc, 150, &idle);
+    assert!((app.reading.rpm() - 1.0).abs() < 0.1, "DRIFT is 1 rpm: {}", app.reading.rpm());
+    refresh(ui, &mut app);
+    shot("grain-3-hold-drift");
+    cost("GRAIN");
+    app.toggle_play();
+    touch(&mut app, sui::HitId::Word(0));
+    touch(&mut app, sui::HitId::Word(3));
+    touch(&mut app, sui::HitId::Seg(0));
+    peak.set(peak.get().max(quiet));
+
+    // ------------------------------------------------------------------ STEP
+    app.set_mode(M_STEP as usize);
+    play(&mut app, &mut proc, 60, &idle);
+    audio_us.set((0.0, 0, 0.0));
+    refresh(ui, &mut app);
+    shot("step-0-empty");
+    // 1. stopped: notes placed by hand, a click at a time (the platter is turned from step to step, a pad at each)
+    app.sim.grab();
+    let here = app.reading.angle;
+    let base = (here / (std::f64::consts::TAU / 16.0)).round() * (std::f64::consts::TAU / 16.0);
+    for (k, pad) in [0usize, 3, 2, 4, 0, 5, 3, 1].into_iter().enumerate() {
+        app.sim.hand_to(base + (k * 2) as f64 * std::f64::consts::TAU / 16.0, 0.2);
+        play(&mut app, &mut proc, 10, &idle);
+        let press = move |t: usize| { let mut i = Input::default(); i.grid[pad] = t < 2; i };
+        play(&mut app, &mut proc, 4, &press);
+    }
+    assert_eq!(app.sh.step_cells.iter().filter(|c| c.load(Relaxed) != 0).count(), 8, "eight steps have a note");
+    refresh(ui, &mut app);
+    shot("step-1-placing-by-hand");
+    app.sim.release();
+    // 2. running: the motor turns the platter once a bar
+    app.toggle_play();
+    play(&mut app, &mut proc, 137, &idle);
+    assert!((app.reading.rpm() - 23.0).abs() < 1.5, "one turn a bar at 92: {}", app.reading.rpm());
+    refresh(ui, &mut app);
+    shot("step-2-playing");
+    // 3. thirty-two steps
+    touch(&mut app, sui::HitId::Seg(1));
+    play(&mut app, &mut proc, 100, &idle);
+    refresh(ui, &mut app);
+    shot("step-3-thirty-two");
+    cost("STEP");
+    app.toggle_play();
+    touch(&mut app, sui::HitId::Seg(0));
+    app.set_mode(M_SCRATCH as usize);
+    play(&mut app, &mut proc, 60, &idle);
 
     let (psum, pn, pworst) = paint_ms.get();
     println!("SCRIBBLE paint (app picture, 800 x 432, before the shell draws it): {pn} frames, mean {:.2} ms, worst {:.2} ms", psum / pn.max(1) as f64, pworst);

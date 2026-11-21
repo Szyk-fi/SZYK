@@ -316,6 +316,7 @@ pub const EXEMPT: &[(&str, &str, &str)] = &[
     ("Encore", "V/Oct", "four lanes in one key: a lane's pitch comes from its pads, its kept loop or the Notes input (which plays the current lane); one V/Oct jack would have to pick a lane."),
     ("Encore", "Trig", "what plays a lane is its pads, its kept loop or the Notes input; there is no single voice to trigger."),
     ("Encore", "Gate Out", "each lane has its own Notes cable (Encore Lane 1 to 4); there is no single pitch or gate for the whole band."),
+    ("Scribble", "Gate Out", "STEP sends up to eight notes a step on its Notes cable (Scribble Step) and its other modes send none; one gate and pitch pair would have to pick a note."),
     ("Natural Gate", "Mix", "a gate: Decay CV and Ctrl CV are its controls and the Mixer strip is its level."),
 ];
 

@@ -35,6 +35,7 @@ use crate::clock::{Clock, Transport, TransportMode, TRANSPORT_ITEMS};
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
 use crate::mixer_bus::MixerBus;
 use crate::modbus::ModBus;
+use crate::note_bus::{NoteBus, NoteOut, NoteRoute};
 use crate::platter::{Motor, Port, Reading, Sim};
 use crate::ui_kit::{self as kit, H, W};
 use crate::util::AtomicF32;
@@ -50,12 +51,17 @@ use ui::*;
 
 pub const NAME: &str = "Scribble";
 pub const ID: &str = "scribble";
+pub const ROUTE_NAME: &str = "Scribble Step";
 pub const STATUS_FRAMES: u32 = 90;
 /// The torque the motor may use to take the platter where a finger on the screen's disc goes, mN m.
 const FINGER_TORQUE: f32 = 6.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Row {
+    /// What STEP's notes play: Scribble's own voice, or an instrument.
+    Plays,
+    /// A setting of that instrument, listed under Plays.
+    Inst(usize),
     /// The sound on the platter.
     Sound,
     /// What REEL hears: a source of the audio bus.
@@ -122,6 +128,7 @@ pub struct Wiring {
     pub device: Arc<Port>,
     pub own: Arc<Port>,
     pub reader: SourceReader,
+    pub out: NoteOut,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -138,6 +145,9 @@ pub struct ScribbleApp {
     pub transport: Arc<Transport>,
     pub modes: Vec<Box<dyn Mode>>,
     pub lib: Library,
+    pub route: NoteRoute,
+    /// The route's audio-thread end, where the app was built without audio wiring (the tests take it).
+    pub note_out: Option<NoteOut>,
     bus: Option<Arc<AudioBus>>,
     /// Scribble's own AudioBus source (REEL must not listen to it).
     own_src: usize,
@@ -178,7 +188,8 @@ fn samples_dir() -> Option<PathBuf> {
 }
 
 impl ScribbleApp {
-    pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, clock: Arc<Clock>) -> ScribbleApp {
+    pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, notes: Option<Arc<NoteBus>>, clock: Arc<Clock>) -> ScribbleApp {
+        let (route, out) = NoteRoute::new(notes, ROUTE_NAME, ID, true);
         let (mix_level, ext_mix_level) = mixer.register(NAME, &modbus);
         let bus_mix = bus.register(NAME);
         bus_mix.lock().unwrap().reserve(16_384);
@@ -186,8 +197,8 @@ impl ScribbleApp {
         let sh = Arc::new(Shared::new());
         let (device, own) = (Port::shared(), Arc::new(Port::new()));
         let own_src = bus.index_of(NAME).unwrap_or(NO_SOURCE);
-        let wiring = Wiring { sh: Arc::clone(&sh), transport: Arc::clone(&transport), mix_level, ext_mix_level, bus_mix, device: Arc::clone(&device), own: Arc::clone(&own), reader: SourceReader::new(Arc::clone(&bus)) };
-        let mut app = ScribbleApp::build(sh, transport, Some(wiring), device, own, samples_dir());
+        let wiring = Wiring { sh: Arc::clone(&sh), transport: Arc::clone(&transport), mix_level, ext_mix_level, bus_mix, device: Arc::clone(&device), own: Arc::clone(&own), reader: SourceReader::new(Arc::clone(&bus)), out };
+        let mut app = ScribbleApp::build(sh, transport, Some(wiring), route, device, own, samples_dir());
         app.bus = Some(bus);
         app.own_src = own_src;
         app
@@ -195,10 +206,13 @@ impl ScribbleApp {
 
     /// An app with no audio wiring and no device platter (the tests build their own engine on its link).
     pub fn bare(clock: Arc<Clock>) -> ScribbleApp {
-        ScribbleApp::build(Arc::new(Shared::new()), Arc::new(Transport::new(clock)), None, Arc::new(Port::new()), Arc::new(Port::new()), None)
+        let (route, out) = NoteRoute::new(None, ROUTE_NAME, ID, true);
+        let mut app = ScribbleApp::build(Arc::new(Shared::new()), Arc::new(Transport::new(clock)), None, route, Arc::new(Port::new()), Arc::new(Port::new()), None);
+        app.note_out = Some(out);
+        app
     }
 
-    fn build(sh: Arc<Shared>, transport: Arc<Transport>, wiring: Option<Wiring>, device: Arc<Port>, own: Arc<Port>, dir: Option<PathBuf>) -> ScribbleApp {
+    fn build(sh: Arc<Shared>, transport: Arc<Transport>, wiring: Option<Wiring>, route: NoteRoute, device: Arc<Port>, own: Arc<Port>, dir: Option<PathBuf>) -> ScribbleApp {
         let lib = Library::new(dir);
         sh.put_sound(&lib.current);
         let sim = Sim::new();
@@ -209,6 +223,8 @@ impl ScribbleApp {
             transport,
             modes: modes::all(),
             lib,
+            route,
+            note_out: None,
             bus: None,
             own_src: NO_SOURCE,
             listen: NO_SOURCE,
@@ -254,10 +270,14 @@ impl ScribbleApp {
         let sh = Arc::clone(&self.sh);
         let sound = Arc::clone(&self.lib.current);
         let source = self.source_name();
-        let mut cx = Cx { sh: &sh, sound: &sound, shift, running: self.transport.running(), bpm: self.transport.bpm(), frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0 };
+        let (beat, plays) = (self.transport.snap().beat, self.route.label());
+        let mut cx = Cx { sh: &sh, sound: &sound, shift, running: self.transport.running(), bpm: self.transport.bpm(), frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0, beat, plays: &plays, route_step: 0 };
         let m = self.mode();
         let out = f(self.modes[m].as_mut(), &mut cx);
-        let (say, step, src_step) = (cx.say.take(), cx.sound_step, cx.source_step);
+        let (say, step, src_step, route_step) = (cx.say.take(), cx.sound_step, cx.source_step, cx.route_step);
+        if route_step != 0 {
+            self.route.step(route_step.signum());
+        }
         if step != 0 {
             self.step_sound(step);
         }
@@ -272,7 +292,8 @@ impl ScribbleApp {
 
     fn cx_view<R>(&self, f: impl FnOnce(&dyn Mode, &Cx) -> R) -> R {
         let source = self.source_name();
-        let cx = Cx { sh: &self.sh, sound: &self.lib.current, shift: false, running: self.transport.running(), bpm: self.transport.bpm(), frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0 };
+        let (beat, plays) = (self.transport.snap().beat, self.route.label());
+        let cx = Cx { sh: &self.sh, sound: &self.lib.current, shift: false, running: self.transport.running(), bpm: self.transport.bpm(), frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0, beat, plays: &plays, route_step: 0 };
         f(self.modes[self.mode()].as_ref(), &cx)
     }
 
@@ -342,6 +363,8 @@ impl ScribbleApp {
 
     pub fn label(&self, r: Row) -> String {
         match r {
+            Row::Plays => "Plays".to_string(),
+            Row::Inst(i) => format!("  {}", self.route.settings().get(i).map_or(String::new(), |s| s.label.clone())),
             Row::Sound => "Sound".to_string(),
             Row::Source => "Reel hears".to_string(),
             Row::P(i) => DEFS[i].label.to_string(),
@@ -373,12 +396,16 @@ impl ScribbleApp {
             G_SIZE => format!("{v} MS"),
             G_DENS => format!("{v} A SECOND"),
             G_PITCH => format!("{v:+} SEMITONES"),
+            ST_LEN => pick(&modes::step::LENGTHS),
+            ST_OCT => format!("{v:+}"),
             _ => format!("{v}%"),
         }
     }
 
     pub fn value(&self, r: Row) -> String {
         match r {
+            Row::Plays => self.route.label(),
+            Row::Inst(i) => self.route.settings().get(i).map_or(String::new(), |s| s.value.clone()),
             Row::Sound => self.lib.current.name.clone(),
             Row::Source => {
                 let n = self.source_name();
@@ -395,7 +422,7 @@ impl ScribbleApp {
     pub fn frac(&self, r: Row) -> f32 {
         match r {
             Row::Sound => self.lib.index as f32 / (self.lib.count().max(2) - 1) as f32,
-            Row::Source => 0.0,
+            Row::Source | Row::Plays | Row::Inst(_) => 0.0,
             Row::P(i) => self.sh.t.norm(i),
         }
     }
@@ -405,6 +432,8 @@ impl ScribbleApp {
             return;
         }
         match r {
+            Row::Plays => self.route.step(d.signum()),
+            Row::Inst(i) => self.route.adjust(i, d.signum()),
             Row::Sound => self.step_sound(d),
             Row::Source => self.step_source(d),
             Row::P(i) => {
@@ -428,6 +457,8 @@ impl ScribbleApp {
                     self.step_sound(-1);
                 }
             }
+            Row::Plays => self.route.reset(),
+            Row::Inst(_) => {}
             Row::Source => {
                 self.listen = NO_SOURCE;
                 self.sh.listen.store(NO_SOURCE, Relaxed);
@@ -436,9 +467,12 @@ impl ScribbleApp {
         }
     }
 
-    /// The rows as the list view sees them: the sound, then every setting of every finished mode.
+    /// The rows as the list view sees them: what STEP plays first (with that instrument's own settings under it),
+    /// the sound, what REEL hears, then every setting of every finished mode.
     pub fn list(&self) -> Vec<Row> {
-        let mut v = vec![Row::Sound, Row::Source];
+        let mut v = vec![Row::Plays];
+        v.extend((0..self.route.settings().len()).map(Row::Inst));
+        v.extend([Row::Sound, Row::Source]);
         v.extend((0..NP).map(Row::P));
         v
     }
@@ -446,7 +480,7 @@ impl ScribbleApp {
     /// The settings sheet: the mode, the sound, the settings every mode shares, then those of the mode on screen.
     pub fn sheet(&self) -> Vec<Row> {
         let m = self.mode() as i32;
-        let mut v = vec![Row::P(P_MODE), if m == M_REEL { Row::Source } else { Row::Sound }];
+        let mut v = vec![Row::P(P_MODE), if m == M_REEL { Row::Source } else if m == M_STEP { Row::Plays } else { Row::Sound }];
         v.extend((1..NP).filter(|i| mode_of(*i).is_none()).map(Row::P));
         v.extend((0..NP).filter(|i| mode_of(*i) == Some(m)).map(Row::P));
         v
@@ -613,7 +647,8 @@ impl ScribbleApp {
                 let sh = Arc::clone(&self.sh);
                 let sound = Arc::clone(&self.lib.current);
                 let source = String::new();
-                let mut cx = Cx { sh: &sh, sound: &sound, shift: false, running: false, bpm: 0.0, frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0 };
+                let (beat, plays) = (0.0, String::new());
+                let mut cx = Cx { sh: &sh, sound: &sound, shift: false, running: false, bpm: 0.0, frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0, beat, plays: &plays, route_step: 0 };
                 self.modes[old.min(MODES - 1)].leave(&mut cx);
             }
             self.mode_seen = m;
@@ -749,7 +784,7 @@ impl ScribbleApp {
     }
 
     fn extras(&self) -> Vec<Param> {
-        let mut v = vec![Param { label: "Sound".into(), value: self.lib.current.name.clone(), norm: None }, Param { label: "Reel hears".into(), value: self.source_name(), norm: None }];
+        let mut v = vec![Param { label: "Sound".into(), value: self.lib.current.name.clone(), norm: None }, Param { label: "Reel hears".into(), value: self.source_name(), norm: None }, Param { label: "Step plays".into(), value: self.route.label(), norm: None }];
         for m in self.modes.iter() {
             v.extend(m.extras(&self.sh));
         }
@@ -777,6 +812,9 @@ impl App for ScribbleApp {
                 _ => NO_SOURCE,
             };
             self.sh.listen.store(self.listen, Relaxed);
+        }
+        if let Some(name) = saved.iter().find(|s| s.norm.is_none() && s.label == "Step plays") {
+            self.route.set_by_label(&name.value);
         }
         let sh = Arc::clone(&self.sh);
         for m in self.modes.iter_mut() {
@@ -855,7 +893,8 @@ impl App for ScribbleApp {
         self.list().into_iter().map(|r| (self.label(r), self.value(r), false)).collect()
     }
     fn slint_row_shapes(&self) -> Vec<RowShape> {
-        self.list()
+        let mut shapes: Vec<RowShape> = self
+            .list()
             .iter()
             .map(|r| match r {
                 Row::P(i) => {
@@ -871,8 +910,11 @@ impl App for ScribbleApp {
                     Some(bus) => voice_kit::source_shape(bus, self.listen, &[self.own_src]),
                     None => RowShape::Plain,
                 },
+                Row::Plays | Row::Inst(_) => RowShape::from_text(&self.value(*r), false),
             })
-            .collect()
+            .collect();
+        crate::app::place_route_shapes(&mut shapes, &self.slint_rows(), &self.route.labelled_shapes());
+        shapes
     }
     fn slint_selected(&self) -> usize {
         let r = self.row();
@@ -972,7 +1014,7 @@ impl AudioProcessor for ScribbleProcessor {
         while done < frames {
             let n = (frames - done).min(engine::CHUNK);
             let sub = crate::clock::Snap { beat: snap.beat_at(done, sample_rate), ..snap };
-            self.eng.run(&self.w.sh, &sub, src.get(done..).unwrap_or(&[]), &mut self.l[..n], &mut self.r[..n]);
+            self.eng.run(&self.w.sh, &sub, src.get(done..).unwrap_or(&[]), &mut self.w.out, &mut self.l[..n], &mut self.r[..n]);
             for i in 0..n {
                 let at = (done + i) * ch;
                 // the bus tap is taken before the Mixer fader, so a processor reading it does not follow the fader
@@ -997,5 +1039,5 @@ impl AudioProcessor for ScribbleProcessor {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(ScribbleApp::new(ctx.get(), ctx.get(), ctx.get(), Clock::shared()))
+    Box::new(ScribbleApp::new(ctx.get(), ctx.get(), ctx.get(), ctx.try_get(), Clock::shared()))
 }

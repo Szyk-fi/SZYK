@@ -5,7 +5,7 @@ use super::model::*;
 use super::sounds::Sound;
 use crate::apps::voice_kit::Table;
 use crate::util::AtomicF32;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU8, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
 /// What the audio thread tells the screen. Every one of these comes from the running engine.
@@ -25,6 +25,9 @@ pub struct Out {
     pub crank_plucks: AtomicU32,
     /// BOW: the level of the bowed sound (a decaying peak).
     pub bow_amp: AtomicF32,
+    /// STEP: the step at the playhead, and how many notes have been played since the app was made.
+    pub step_now: AtomicU32,
+    pub step_notes: AtomicU32,
 }
 
 pub struct Shared {
@@ -81,6 +84,10 @@ pub struct Shared {
     pub grain_wide: AtomicBool,
     /// Where each sounding grain is reading, 0..1 of the sound (-1: that grain is not sounding).
     pub grain_at: [AtomicF32; super::modes::grain::GRAINS],
+    // --- STEP
+    /// The notes on each step: one bit for each of the eight pads.
+    pub step_cells: [AtomicU8; 32],
+    pub step_mute: AtomicBool,
     pub out: Out,
 }
 
@@ -118,7 +125,9 @@ impl Shared {
             grain_oct: AtomicBool::new(false),
             grain_wide: AtomicBool::new(false),
             grain_at: std::array::from_fn(|_| AtomicF32::new(-1.0)),
-            out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0) },
+            step_cells: std::array::from_fn(|_| AtomicU8::new(0)),
+            step_mute: AtomicBool::new(false),
+            out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0), step_now: AtomicU32::new(0), step_notes: AtomicU32::new(0) },
         }
     }
     pub fn get(&self, i: usize) -> i32 {

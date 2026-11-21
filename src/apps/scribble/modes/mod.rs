@@ -12,6 +12,7 @@ pub mod crank;
 pub mod grain;
 pub mod reel;
 pub mod scratch;
+pub mod step;
 
 use super::model::*;
 use super::shared::Shared;
@@ -84,6 +85,10 @@ pub struct Cx<'a> {
     /// What REEL hears (empty: nothing), and a step of that choice.
     pub source: &'a str,
     pub source_step: i32,
+    /// The transport's beat, what STEP's notes play (a name), and a step of that choice.
+    pub beat: f64,
+    pub plays: &'a str,
+    pub route_step: i32,
 }
 
 impl Cx<'_> {
@@ -117,7 +122,7 @@ pub trait Mode {
 }
 
 pub fn all() -> Vec<Box<dyn Mode>> {
-    vec![Box::new(scratch::Scratch::new()), Box::new(reel::Reel::new()), Box::new(crank::Crank::new()), Box::new(bow::Bow::new()), Box::new(grain::GrainMode::new())]
+    vec![Box::new(scratch::Scratch::new()), Box::new(reel::Reel::new()), Box::new(crank::Crank::new()), Box::new(bow::Bow::new()), Box::new(grain::GrainMode::new()), Box::new(step::Step::new())]
 }
 
 /// A point on a circle round the platter: `a` in radians, 0 = up, clockwise.

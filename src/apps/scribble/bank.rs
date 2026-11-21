@@ -4,7 +4,7 @@
 
 use super::model::*;
 
-pub const CATEGORIES: [&str; 5] = ["Scratch", "Reel", "Crank", "Bow", "Grain"];
+pub const CATEGORIES: [&str; 6] = ["Scratch", "Reel", "Crank", "Bow", "Grain", "Step"];
 
 pub type Preset = (&'static str, &'static str, &'static str, &'static str, &'static [(usize, i32)]);
 
@@ -26,4 +26,6 @@ pub const PRESETS: &[Preset] = &[
     ("Frozen", "Grain", "still", "Touch the platter and the sound stops where it is and goes on sounding. Turn it slowly to move through the sound.", &[(P_MODE, M_GRAIN), (G_SIZE, 120), (G_DENS, 20), (G_SPREAD, 15)]),
     ("Dust", "Grain", "sparse", "Short grains, few of them, scattered wide: the sound in pieces.", &[(P_MODE, M_GRAIN), (G_SIZE, 30), (G_DENS, 12), (G_SPREAD, 60)]),
     ("Slow Drift", "Grain", "moving", "Long grains and the motor at 1 rpm: with HOLD on, the whole sound passes in a minute.", &[(P_MODE, M_GRAIN), (G_SIZE, 300), (G_DENS, 16), (G_SPREAD, 25), (G_MOTOR, 1)]),
+    ("Sixteen", "Step", "plain", "An empty bar of sixteen steps. Stopped, turn the platter a click at a time and place notes with the pads; running, the platter is the playhead.", &[(P_MODE, M_STEP), (ST_LEN, 0), (ST_DETENT, 60)]),
+    ("Two Bars", "Step", "long", "Thirty-two steps, one turn every two bars, light clicks and short notes.", &[(P_MODE, M_STEP), (ST_LEN, 1), (ST_DETENT, 35), (ST_GATE, 40)]),
 ];

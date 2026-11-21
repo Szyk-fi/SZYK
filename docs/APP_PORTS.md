@@ -1161,6 +1161,8 @@ No ports (a screen-only app).
 |---|---|---|---|---|
 | in | audio | audio | wired | takes another app's audio (contract test) |
 | out | audio Scribble | audio | wired | declared on the AudioBus |
+| out | notes Scribble Step | notes | unverified | declared; the generic scenario did not make it play |
+| n/a | Gate Out | - | missing | the Eurorack rule asks for it |
 
 ### Skyveil
 
@@ -1982,4 +1984,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-135 apps. Port rows: 374 works, 775 wired, 124 unverified, 0 declared only, 0 missing, 14 n/a.
+135 apps. Port rows: 374 works, 775 wired, 125 unverified, 0 declared only, 1 missing, 14 n/a.

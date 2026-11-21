@@ -3,6 +3,7 @@ name = "Scribble"
 category = "instrument"
 description = "The app for the platter, the small motorised disc you spin, hold and push. SCRATCH a sound, put another app's sound on a tape (REEL), CRANK a music box, BOW a string, a glass or a bowl, freeze and smear a sound in GRAIN. More modes to come."
 audio_outputs = ["Scribble"]
+note_outputs = ["Scribble Step"]
 # Hybrid: REEL takes one audio input (another app's sound on a tape the platter drives).
 audio_in = true
 audio_in_ports = ["Reel In"]

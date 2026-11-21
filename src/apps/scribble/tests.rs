@@ -18,6 +18,7 @@ pub struct Rig {
     /// What the app hears from another app: nothing, a tone of this many hertz, or noise.
     pub src: Src,
     src_at: u64,
+    pub note_out: NoteOut,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -31,8 +32,9 @@ pub enum Src {
 
 impl Rig {
     pub fn new() -> Rig {
-        let app = ScribbleApp::bare(Arc::new(Clock::new()));
-        Rig { app, eng: Engine::new(48_000.0), out: Vec::new(), input: Input::default(), src: Src::None, src_at: 0 }
+        let mut app = ScribbleApp::bare(Arc::new(Clock::new()));
+        let note_out = app.note_out.take().expect("a bare app keeps its note output for the test");
+        Rig { app, eng: Engine::new(48_000.0), out: Vec::new(), input: Input::default(), src: Src::None, src_at: 0, note_out }
     }
     /// A rig with sound `name` on the platter.
     pub fn with(name: &str) -> Rig {
@@ -69,7 +71,7 @@ impl Rig {
                 self.src_at += 1;
             }
             let src_n = if self.src == Src::None { 0 } else { n };
-            self.eng.run(&sh, &snap, &src[..src_n], &mut l[..n], &mut r[..n]);
+            self.eng.run(&sh, &snap, &src[..src_n], &mut self.note_out, &mut l[..n], &mut r[..n]);
             self.app.transport.end_block(n, 48_000.0);
             self.out.extend_from_slice(&l[..n]);
             done += n;
@@ -148,7 +150,8 @@ fn every_setting_has_a_default_inside_its_range_and_a_row() {
         }
     }
     let rows = app.slint_rows();
-    assert_eq!(rows.len(), NP + 2);
+    assert_eq!(rows.len(), NP + 3);
+    assert_eq!(rows[0].0, "Plays", "a note source lists Plays first");
     assert_eq!(rows.len(), app.slint_row_shapes().len());
     assert_eq!(MODE_NAMES.len(), app.modes.len(), "every mode in the list is built");
     // the sheet of each mode holds the shared rows and its own, and no other mode's
@@ -663,8 +666,9 @@ fn the_engine_never_allocates() {
     let (mut l, mut rr) = ([0.0f32; CHUNK], [0.0f32; CHUNK]);
     let src: Vec<f32> = (0..256).map(|i| (i as f32 * 0.1).sin() * 0.4).collect();
     let eng = &mut r.eng;
+    let note_out = &mut r.note_out;
     let ((), n) = alloc_guard::count(|| {
-        for block in 0..1300 {
+        for block in 0..1500 {
             // the platter turns, is held, is thrown back; pads, cues, cut, the hand, a mode change asked for
             match block {
                 100 => sim.grab(),
@@ -706,12 +710,17 @@ fn the_engine_never_allocates() {
                 1050 => sh.grain_spot.store(2, Relaxed),
                 1070 => sh.grain_oct.store(true, Relaxed),
                 1080 => sh.grain_wide.store(true, Relaxed),
+                // STEP: notes on steps, turned by hand, a pad
+                1300 => sh.t.set(P_MODE, M_STEP),
+                1310 => sh.step_cells[1].store(0b101, Relaxed),
+                1320 => sim.turn(3.0, 1.0),
+                1400 => sh.press(3, true),
                 _ => {}
             }
             sim.advance(256.0 / 48_000.0);
             own.publish(sim.reading());
             eng.begin(&sh, own.reading());
-            eng.run(&sh, &snap, &src[..256], &mut l[..256], &mut rr[..256]);
+            eng.run(&sh, &snap, &src[..256], note_out, &mut l[..256], &mut rr[..256]);
         }
     });
     assert_eq!(n, 0, "the engine made {n} allocator calls");
@@ -959,7 +968,7 @@ fn reel_mute_and_no_source_are_silence() {
 #[test]
 fn reel_hears_one_source_of_the_audio_bus_and_never_itself() {
     let (modbus, mixer, bus) = (Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
-    let mut app = ScribbleApp::new(modbus, mixer, Arc::clone(&bus), Arc::new(Clock::new()));
+    let mut app = ScribbleApp::new(modbus, mixer, Arc::clone(&bus), None, Arc::new(Clock::new()));
     let synth = bus.register("Synth");
     let idx = bus.index_of("Synth").unwrap();
     let mut proc = app.audio_processor().unwrap();
@@ -1571,4 +1580,169 @@ fn grain_the_motor_drifts_at_one_rpm_or_turns_and_the_cloud_moves_with_it() {
     r.take();
     r.seconds(2.0);
     assert!(peak(&r.out) <= 1.0 && rms(&r.out) > 0.01 && r.out.iter().all(|v| v.is_finite()));
+}
+
+// ---------------------------------------------------------------------------------------------- STEP
+
+fn step() -> Rig {
+    let mut r = Rig::new();
+    r.app.set_mode(M_STEP as usize);
+    r.run(3);
+    r.out.clear();
+    r
+}
+fn step_notes(r: &Rig) -> u32 {
+    r.app.sh.out.step_notes.load(Relaxed)
+}
+fn cell(r: &Rig, s: usize) -> u8 {
+    r.app.sh.step_cells[s].load(Relaxed)
+}
+
+#[test]
+fn step_stopped_the_platter_clicks_from_step_to_step_and_pads_place_notes() {
+    use crate::platter::Haptic;
+    let mut r = step();
+    r.seconds(0.5);
+    assert_eq!((peak(&r.out), step_notes(&r)), (0.0, 0), "an empty sequence at rest is silent");
+    assert!(matches!(r.app.platter().unwrap().haptic, Haptic::Detents { count: 16, .. }), "sixteen detents a turn");
+    r.tap(2);
+    assert_eq!((cell(&r, 0), step_notes(&r)), (0b100, 1), "the third pad's note is on step 1, and was heard");
+    assert!(r.app.panel().tiles[2].dot.is_some());
+    let hz = {
+        r.seconds(0.4);
+        let x = r.take();
+        pitch(&x[x.len() - 14_000..], 200.0, 400.0)
+    };
+    assert!((hz - 293.66).abs() < 1.5, "D4 on the own voice: {hz}");
+    // three steps on by hand: steps 2 and 3 are empty, nothing sounds; the pad puts a note on step 4
+    r.app.sim.grab();
+    r.app.sim.turn(3.0 * std::f64::consts::TAU / 16.0, 0.4);
+    r.seconds(0.8);
+    assert_eq!((step_notes(&r), r.app.panel().right.as_str()), (1, "STEP 4 OF 16"));
+    r.tap(5);
+    assert_eq!(cell(&r, 3), 1 << 5);
+    // back to step 1: its note sounds as the platter arrives
+    r.app.sim.turn(-3.0 * std::f64::consts::TAU / 16.0, 0.4);
+    r.seconds(0.8);
+    assert_eq!(step_notes(&r), 3, "the pad, then step 1 on arriving");
+    // let go between two steps: the detent takes it to one
+    r.app.sim.turn(0.4 * std::f64::consts::TAU / 16.0, 0.2);
+    r.seconds(0.4);
+    r.app.sim.release();
+    r.seconds(1.5);
+    let at = r.app.reading.angle / (std::f64::consts::TAU / 16.0);
+    assert!((at - at.round()).abs() < 0.03, "it rests in a detent: {at} steps");
+    // a pad on its own note takes it off; ERASE empties the step; CLEAR everything
+    r.tap(2);
+    assert_eq!(cell(&r, 0), 0);
+    r.tap(1);
+    r.tap(9);
+    assert_eq!(cell(&r, 0), 0, "ERASE");
+    r.tap(8);
+    assert!((0..32).all(|s| cell(&r, s) == 0) && r.app.status.contains("EMPTIED"));
+}
+
+#[test]
+fn step_running_the_clock_times_the_notes_and_the_motor_keeps_the_platter_in_step() {
+    let mut r = step();
+    for s in [0usize, 4, 8, 12] {
+        r.app.sh.step_cells[s].store(1, Relaxed);
+    }
+    r.app.toggle_play();
+    let mut times = Vec::new();
+    let mut seen = 0;
+    for tick in 0..240 {
+        r.run(1);
+        if step_notes(&r) != seen {
+            seen = step_notes(&r);
+            times.push(tick);
+        }
+    }
+    // a note every beat at 92 BPM: 19.57 ticks
+    let gaps: Vec<i32> = times.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(times.len() >= 12 && gaps.iter().all(|g| (19..=20).contains(g)), "{times:?}");
+    assert_eq!(times[0], 0, "the first step plays as the transport starts");
+    assert!(rms(&r.out) > 0.01, "on the own voice");
+    // one turn a bar: 23 rpm, and the platter is where the clock is
+    let want = (r.app.transport.snap().beat / 4.0).rem_euclid(1.0);
+    let have = (r.app.reading.angle / std::f64::consts::TAU).rem_euclid(1.0);
+    assert!((r.app.reading.rpm() - 23.0).abs() < 1.0, "{} rpm (clock at {want} of a turn, platter at {have}, beat {}, asked {:?})", r.app.reading.rpm(), r.app.transport.snap().beat, r.app.platter());
+    let off = ((want - have + 0.5).rem_euclid(1.0) - 0.5).abs();
+    assert!(off < 0.03, "the platter is {off} of a turn from the clock");
+    // a hand on the platter does not move the timing
+    r.app.sim.grab();
+    let before = step_notes(&r);
+    r.seconds(60.0 / 92.0 * 4.0);
+    assert_eq!(step_notes(&r) - before, 4, "held, a bar is still four notes");
+    r.app.sim.release();
+    r.seconds(3.0);
+    let want = (r.app.transport.snap().beat / 4.0).rem_euclid(1.0);
+    let have = (r.app.reading.angle / std::f64::consts::TAU).rem_euclid(1.0);
+    assert!(((want - have + 0.5).rem_euclid(1.0) - 0.5).abs() < 0.03, "let go, it catches the clock up");
+    // a pad while it runs goes on the step that is playing
+    r.tap(6);
+    assert_eq!((0..16).filter(|s| cell(&r, *s) & 0x40 != 0).count(), 1);
+    // 32 steps: one turn every two bars; MUTE: nothing
+    r.touch_hit(HitId::Seg(1));
+    // the platter may be up to half a turn from where the longer sequence is, and closes a third of its speed at most
+    r.seconds(9.0);
+    assert!((r.app.reading.rpm() - 11.5).abs() < 0.6, "{} rpm", r.app.reading.rpm());
+    r.tap(11);
+    let before = step_notes(&r);
+    r.seconds(3.0);
+    assert_eq!(step_notes(&r), before, "MUTE");
+}
+
+#[test]
+fn step_plays_any_instrument_on_the_note_bus_and_the_state_comes_back() {
+    let (modbus, mixer, bus, notes) = (Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), Arc::new(crate::note_bus::NoteBus::new()));
+    let synth = notes.declare_instrument("synth", "Synth").expect("an instrument");
+    let mut app = ScribbleApp::new(modbus, mixer, bus, Some(Arc::clone(&notes)), Arc::new(Clock::new()));
+    let mut proc = app.audio_processor().unwrap();
+    app.set_mode(M_STEP as usize);
+    app.tick(&Input::default());
+    assert_eq!(app.slint_rows()[0].0, "Plays", "a note source lists Plays first");
+    assert_eq!(app.panel().foot, app.slint_rows()[0].1);
+    let h = hits(false, 0, MODES, 2).into_iter().find(|h| h.id == HitId::FootNext).unwrap();
+    for _ in 0..8 {
+        if app.panel().foot == "Synth" {
+            break;
+        }
+        app.pointer(h.x as f32 + 5.0, h.y as f32 + 5.0);
+        app.pointer(-1.0, -1.0);
+    }
+    assert_eq!(app.panel().foot, "Synth", "the chevrons step through the instruments");
+    for s in [0usize, 2, 4, 6] {
+        app.sh.step_cells[s].store(0b11, Relaxed);
+    }
+    app.toggle_play();
+    let mut top = 0.0f32;
+    for b in 0..600 {
+        if b % 6 == 0 {
+            app.tick(&Input::default());
+        }
+        let mut buf = vec![0.0f32; 512];
+        proc.process(&mut buf, 2, 48_000.0);
+        top = buf.iter().fold(top, |m, v| m.max(v.abs()));
+    }
+    let struck = notes.inbox(synth).unwrap().strike_total();
+    assert!(struck >= 8, "the instrument was sent the notes: {struck}");
+    assert_eq!(top, 0.0, "and Scribble's own voice is silent");
+    app.toggle_play();
+    for _ in 0..40 {
+        let mut buf = vec![0.0f32; 512];
+        proc.process(&mut buf, 2, 48_000.0);
+    }
+    assert!(!notes.inbox(synth).unwrap().any_held(), "stopped, no note is left held");
+    let saved = app.instance_params();
+    assert!(saved.iter().any(|p| p.label == "Step plays" && p.value == "Synth"));
+    let mut b = Rig::new();
+    b.app.restore_params(&saved);
+    assert_eq!(b.app.sh.step_cells[4].load(Relaxed), 0b11);
+    // OCT moves the notes
+    let mut r = step();
+    r.tap(10);
+    assert_eq!(r.app.panel().tiles[0].text, "A4");
+    r.tap(10);
+    assert_eq!(r.app.panel().tiles[0].text, "A2");
 }

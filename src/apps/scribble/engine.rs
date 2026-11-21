@@ -11,6 +11,8 @@ use super::modes::crank::CrankEng;
 use super::modes::grain::GrainEng;
 use super::modes::reel::ReelEng;
 use super::modes::scratch::ScratchEng;
+use super::modes::step::StepEng;
+use crate::note_bus::NoteOut;
 use super::shared::Shared;
 use super::sounds::{self, Sound};
 use crate::clock::Snap;
@@ -102,6 +104,7 @@ pub struct Engine {
     pub crank: CrankEng,
     pub bow: BowEng,
     pub grain: GrainEng,
+    pub step: StepEng,
 }
 
 impl Engine {
@@ -125,6 +128,7 @@ impl Engine {
             crank: CrankEng::new(),
             bow: BowEng::new(),
             grain: GrainEng::new(),
+            step: StepEng::new(),
         })
     }
 
@@ -150,7 +154,7 @@ impl Engine {
     }
 
     /// Renders `l.len()` frames (at most `CHUNK`) into `l` and `r`.
-    pub fn run(&mut self, sh: &Shared, snap: &Snap, src: &[f32], l: &mut [f32], r: &mut [f32]) {
+    pub fn run(&mut self, sh: &Shared, snap: &Snap, src: &[f32], out: &mut NoteOut, l: &mut [f32], r: &mut [f32]) {
         let n = l.len().min(r.len()).min(CHUNK);
         let dt = 1.0 / self.sr as f64;
         for i in 0..n {
@@ -173,6 +177,8 @@ impl Engine {
             self.crank.panic();
             self.bow.panic();
             self.grain.panic();
+            self.step.panic();
+            out.all_off();
         }
         {
             let io = Io { sr: self.sr, ang: &self.ang[..n], vel: &self.vel[..n], snap: *snap, sound: &self.sound, src, fresh: self.fresh };
@@ -182,9 +188,14 @@ impl Engine {
                 M_CRANK => self.crank.run(sh, &io, &mut l[..n], &mut r[..n]),
                 M_BOW => self.bow.run(sh, &io, &mut l[..n], &mut r[..n]),
                 M_GRAIN => self.grain.run(sh, &io, &mut l[..n], &mut r[..n]),
+                M_STEP => self.step.run(sh, &io, out, &mut l[..n], &mut r[..n]),
                 _ => {}
             }
             self.fresh = false;
+            if self.mode != M_STEP {
+                // notes STEP sent to another instrument end on time after the mode is left
+                out.advance(n as u32);
+            }
         }
         let lv = sh.get(P_LEVEL) as f32 / 100.0;
         let target = lv * lv / 0.64;

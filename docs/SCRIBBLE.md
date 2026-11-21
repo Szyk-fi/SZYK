@@ -4,8 +4,8 @@ Scribble is the app for the platter: the small motorised disc that takes the joy
 ([PLATTER.md](PLATTER.md)). It is one screen with a rail of modes down the left and the platter in the middle. Each
 mode gives the platter a different job.
 
-**Twelve modes were asked for. Five are finished and in the list: SCRATCH, REEL, CRANK, BOW and GRAIN.** The other
-seven (STEP, DIAL, JUGGLE, FLIP, ROLL, RISER, PHASE) are not in the list; nothing of them is on screen and none of
+**Twelve modes were asked for. Six are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN and STEP.** The
+other six (DIAL, JUGGLE, FLIP, ROLL, RISER, PHASE) are not in the list; nothing of them is on screen and none of
 their settings exist. The rail already pages for twelve (section 2).
 
 **Nobody has heard it and no real motor has turned.** Everything below was checked by tests that count cycles,
@@ -173,6 +173,26 @@ the platter is not the pitch here.
 * The picture: the sound round the ring, its start at the top; a line at the platter's place; a dot for every grain
   that is sounding, where it is reading; the spots as numbered dots.
 
+## 6b. STEP: a sequence round the circle, the platter its playhead
+
+Sixteen or thirty-two steps (LENGTH). Each step holds any of the eight pads' notes (the same eight notes as CRANK,
+`Step octave` up or down).
+
+* **Stopped**, the platter has one detent a step (`Step detent`, up to 3 mN m) and turning it by hand steps through
+  the sequence; each step sounds as the platter arrives at it. A pad puts its note on the step at the playhead, or
+  takes it off, and sounds it.
+* **Running**, the steps are timed by the clock (sixteenths, placed to the sample) and the motor turns the platter
+  once round the sequence in step with it: one turn a bar for 16 steps (23 rpm at 92 BPM), one every two bars for
+  32. The motor runs up to a third fast or slow to stay where the clock is. A hand on the platter does not move the
+  timing (tested: held for a bar, the bar still has its four notes); let go, the platter catches the clock up. A pad
+  goes on the step that is playing.
+* **PLAYS** (the chevrons; the row `Plays`, first in the list): Scribble's own tine voice (CRANK's), or any
+  instrument on the note bus. Notes to another app leave the audio thread at the sample their step falls on, held for
+  `Step gate` of a step; that app plays them in its next block. The other app's own settings are listed under Plays.
+* **CLEAR** empties every step, **ERASE** the step at the playhead, **OCT** steps the octave, **MUTE** plays nothing.
+* Not built: an undo, velocity per note, swing, more than eight notes, a pattern longer than 32 steps. An empty
+  sequence is what a new one is.
+
 ## 7. Settings (every amount is a row with a default)
 
 | Row | Range | Default |
@@ -207,14 +227,19 @@ the platter is not the pitch here.
 | Grain density | 2 to 60 a second | 20 |
 | Grain spread | 0 to 100 % | 15 % |
 | Grain pitch | -12 to +12 semitones | 0 |
+| Plays | own voice, or an instrument | own voice |
+| Step length | 16, 32 | 16 |
+| Step octave | -1 to +1 | 0 |
+| Step gate | 10 to 100 % of a step | 60 % |
+| Step detent | 0 to 100 % of 3 mN m | 60 % |
 
 Root and Scale do nothing in SCRATCH and REEL (they have no notes). A patch keeps the rows, the sound's name, what
-REEL hears (by name), the cue points, the words that are on, CRANK's pins and GRAIN's spots. Seventeen factory presets
+REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays. Nineteen factory presets
 (`assets/presets/scribble.json`, written from `src/apps/scribble/bank.rs` by a test).
 
 ## 8. Where things are
 
-`src/apps/scribble/`: `mod.rs` (the app), `engine.rs` (the audio thread's frame), `modes/{scratch,reel,crank,bow,grain}.rs`
+`src/apps/scribble/`: `mod.rs` (the app), `engine.rs` (the audio thread's frame), `modes/{scratch,reel,crank,bow,grain,step}.rs`
 (each mode: what the screen thread does and what the audio thread plays), `sounds.rs`, `ui.rs`, `model.rs`,
 `shared.rs`, `bank.rs`, `tests.rs`. The look is `src/ui_kit/`. Pictures: `PORTAMAX_VERIFY=scribble`
 (`examples/slint_common/display_preview.rs`, `verify_scribble`) writes `progress-shots/scribble1-*.png`.

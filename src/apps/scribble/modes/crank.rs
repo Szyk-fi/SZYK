@@ -80,7 +80,7 @@ impl CrankEng {
         }
     }
 
-    fn pluck(&mut self, note: i32, vel: f32, tone: f32, sr: f32) {
+    pub fn pluck(&mut self, note: i32, vel: f32, tone: f32, sr: f32) {
         // the quietest tine is taken, so a new note never cuts a loud one
         let k = (0..TINES).min_by(|a, b| self.tines[*a].amp.total_cmp(&self.tines[*b].amp)).unwrap_or(0);
         let hz = 440.0 * 2f32.powf((note as f32 - 69.0) / 12.0);
@@ -92,6 +92,30 @@ impl CrankEng {
         t.amp2 = if inc * 6.27 < 2.6 { vel * tone * 0.2 } else { 0.0 };
         t.ph2 = 0.0;
         self.plucks = self.plucks.wrapping_add(1);
+    }
+
+    /// The next sample of every ringing tine; `d1` and `d2` are what the two partials lose each sample.
+    #[inline]
+    pub fn sample(&mut self, d1: f32, d2: f32) -> f32 {
+        let mut y = 0.0;
+        for t in self.tines.iter_mut() {
+            if t.amp < 1e-5 {
+                t.amp = 0.0;
+                continue;
+            }
+            y += t.ph.sin() * t.amp + t.ph2.sin() * t.amp2;
+            t.ph += t.inc;
+            if t.ph > std::f32::consts::TAU {
+                t.ph -= std::f32::consts::TAU;
+            }
+            t.ph2 += t.inc * 6.27;
+            if t.ph2 > std::f32::consts::TAU {
+                t.ph2 -= std::f32::consts::TAU;
+            }
+            t.amp *= d1;
+            t.amp2 *= d2;
+        }
+        y
     }
 
     pub fn run(&mut self, sh: &Shared, io: &Io, l: &mut [f32], r: &mut [f32]) {
@@ -141,24 +165,7 @@ impl CrankEng {
                 // faster than any hand or motor: nothing sensible to play
                 self.last = sf.round() as i64;
             }
-            let mut y = 0.0;
-            for t in self.tines.iter_mut() {
-                if t.amp < 1e-5 {
-                    t.amp = 0.0;
-                    continue;
-                }
-                y += t.ph.sin() * t.amp + t.ph2.sin() * t.amp2;
-                t.ph += t.inc;
-                if t.ph > std::f32::consts::TAU {
-                    t.ph -= std::f32::consts::TAU;
-                }
-                t.ph2 += t.inc * 6.27;
-                if t.ph2 > std::f32::consts::TAU {
-                    t.ph2 -= std::f32::consts::TAU;
-                }
-                t.amp *= d1;
-                t.amp2 *= d2;
-            }
+            let y = self.sample(d1, d2);
             l[i] = y;
             r[i] = y;
         }

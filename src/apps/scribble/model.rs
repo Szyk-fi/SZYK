@@ -5,13 +5,14 @@ use crate::apps::voice_kit::Def;
 
 /// The modes that are finished, in the order of the rail. A mode that is not finished is not in this list, so it
 /// cannot be chosen and none of its rows are shown.
-pub const MODE_NAMES: [&str; MODES] = ["SCRATCH", "REEL", "CRANK", "BOW", "GRAIN"];
-pub const MODES: usize = 5;
+pub const MODE_NAMES: [&str; MODES] = ["SCRATCH", "REEL", "CRANK", "BOW", "GRAIN", "STEP"];
+pub const MODES: usize = 6;
 pub const M_SCRATCH: i32 = 0;
 pub const M_REEL: i32 = 1;
 pub const M_CRANK: i32 = 2;
 pub const M_BOW: i32 = 3;
 pub const M_GRAIN: i32 = 4;
+pub const M_STEP: i32 = 5;
 
 pub const ACCENT: u32 = 0xE4572E;
 /// The colours of the four cue points.
@@ -60,7 +61,11 @@ pub const G_SIZE: usize = 25;
 pub const G_DENS: usize = 26;
 pub const G_SPREAD: usize = 27;
 pub const G_PITCH: usize = 28;
-pub const NP: usize = 29;
+pub const ST_LEN: usize = 29;
+pub const ST_OCT: usize = 30;
+pub const ST_GATE: usize = 31;
+pub const ST_DETENT: usize = 32;
+pub const NP: usize = 33;
 
 pub static DEFS: [Def; NP] = [
     dw("Mode", 0, MODES as i32 - 1, 0),
@@ -103,6 +108,12 @@ pub static DEFS: [Def; NP] = [
     // how far round the centre the grains start: 100 is a quarter of the sound either way
     d("Grain spread", 0, 100, 15, 5),
     d("Grain pitch", -12, 12, 0, 1),
+    dw("Step length", 0, 1, 0),
+    d("Step octave", -1, 1, 0, 1),
+    // how much of a step a note sent to another instrument is held
+    d("Step gate", 10, 100, 60, 5),
+    // how firmly the platter clicks from step to step when it is turned by hand (100 is 3 mN m)
+    d("Step detent", 0, 100, 60, 5),
 ];
 
 pub const SPEEDS: [&str; 3] = ["33", "45", "FREE"];
@@ -111,7 +122,7 @@ pub const SCALE_SHORT: [&str; 16] = ["CHROMATIC", "MAJOR", "MINOR", "DORIAN", "M
 
 /// True for a setting that is a pick from a few names, not a number.
 pub fn is_choice(i: usize) -> bool {
-    matches!(i, P_MODE | P_ROOT | P_SCALE | P_SYNC | S_SPEED | S_CURVE | R_CATCH | C_MOTOR | C_TUNE | B_BODY | B_GRIP | G_MOTOR)
+    matches!(i, P_MODE | P_ROOT | P_SCALE | P_SYNC | S_SPEED | S_CURVE | R_CATCH | C_MOTOR | C_TUNE | B_BODY | B_GRIP | G_MOTOR | ST_LEN)
 }
 
 /// The mode a setting belongs to (`None`: it is for every mode).
@@ -122,6 +133,7 @@ pub fn mode_of(i: usize) -> Option<i32> {
         C_MOTOR..=C_TONE => Some(M_CRANK),
         B_BODY..=B_SPACE => Some(M_BOW),
         G_MOTOR..=G_PITCH => Some(M_GRAIN),
+        ST_LEN..=ST_DETENT => Some(M_STEP),
         _ => None,
     }
 }
