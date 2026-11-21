@@ -6873,6 +6873,33 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
         play(&mut app, &mut proc, 8, &pad);
     }
     cost("FLIP");
+
+    // ------------------------------------------------------------------ ROLL
+    app.set_mode(M_ROLL as usize);
+    if !app.transport.running() { app.toggle_play(); }
+    play(&mut app, &mut proc, 30, &idle);
+    audio_us.set((0.0, 0, 0.0));
+    // 0. nothing held: the platter in the notch of 1/16
+    refresh(ui, &mut app);
+    shot("roll-0-sixteenths-nothing-held");
+    // 1. the hat held, rolling on sixteenths
+    let hat = |_: usize| { let mut i = Input::default(); i.grid[2] = true; i };
+    play(&mut app, &mut proc, 40, &hat);
+    assert!(app.sh.out.roll_hits.load(Relaxed) >= 6);
+    refresh(ui, &mut app);
+    shot("roll-1-hat-rolling");
+    // 2. the platter turned up two rates while it is held, the left hand over its sensor for the pitch
+    let hat_hand = |_: usize| { let mut i = Input::default(); i.grid[2] = true; i.grid[1] = true; i.hands = [0.6, 0.0]; i };
+    app.sim.grab();
+    app.sim.turn(2.0 * std::f64::consts::TAU / 12.0, 0.5);
+    play(&mut app, &mut proc, 10, &hat_hand);
+    refresh(ui, &mut app);
+    shot("roll-2-turning-up-to-32nds-hand-pitch");
+    play(&mut app, &mut proc, 20, &hat_hand);
+    assert_eq!(app.sh.get(RO_RATE), 5);
+    app.sim.release();
+    play(&mut app, &mut proc, 20, &idle);
+    cost("ROLL");
     app.set_mode(M_SCRATCH as usize);
     play(&mut app, &mut proc, 60, &idle);
 

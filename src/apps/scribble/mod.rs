@@ -414,6 +414,9 @@ impl ScribbleApp {
             J_QUANT => pick(&modes::juggle::QUANT),
             F_TURN => pick(&modes::flip::TURNS),
             F_RELEASE => format!("{v} MS"),
+            RO_RATE => pick(&modes::roll::RATES),
+            RO_BEND => format!("{v} SEMITONES"),
+            RO_LATCH => pick(&modes::roll::PADS),
             _ => format!("{v}%"),
         }
     }
@@ -496,7 +499,7 @@ impl ScribbleApp {
     /// The settings sheet: the mode, the sound, the settings every mode shares, then those of the mode on screen.
     pub fn sheet(&self) -> Vec<Row> {
         let m = self.mode() as i32;
-        let mut v = vec![Row::P(P_MODE), if m == M_REEL { Row::Source } else if m == M_STEP { Row::Plays } else { Row::Sound }];
+        let mut v = vec![Row::P(P_MODE), if m == M_REEL { Row::Source } else if m == M_STEP || m == M_ROLL { Row::Plays } else { Row::Sound }];
         v.extend((1..NP).filter(|i| mode_of(*i).is_none()).map(Row::P));
         v.extend((0..NP).filter(|i| mode_of(*i) == Some(m)).map(Row::P));
         v

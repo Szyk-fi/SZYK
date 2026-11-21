@@ -12,6 +12,7 @@ use super::modes::flip::FlipEng;
 use super::modes::grain::GrainEng;
 use super::modes::juggle::JuggleEng;
 use super::modes::reel::ReelEng;
+use super::modes::roll::RollEng;
 use super::modes::scratch::ScratchEng;
 use super::modes::step::StepEng;
 use crate::note_bus::NoteOut;
@@ -109,6 +110,7 @@ pub struct Engine {
     pub step: StepEng,
     pub juggle: JuggleEng,
     pub flip: FlipEng,
+    pub roll: RollEng,
 }
 
 impl Engine {
@@ -135,6 +137,7 @@ impl Engine {
             step: StepEng::new(),
             juggle: JuggleEng::new(),
             flip: FlipEng::new(),
+            roll: RollEng::new(),
         })
     }
 
@@ -188,6 +191,7 @@ impl Engine {
             self.step.panic();
             self.juggle.panic();
             self.flip.panic();
+            self.roll.panic();
             out.all_off();
         }
         {
@@ -201,11 +205,12 @@ impl Engine {
                 M_STEP => self.step.run(sh, &io, out, &mut l[..n], &mut r[..n]),
                 M_JUGGLE => self.juggle.run(sh, &io, &mut l[..n], &mut r[..n]),
                 M_FLIP => self.flip.run(sh, &io, &mut l[..n], &mut r[..n]),
+                M_ROLL => self.roll.run(sh, &io, out, &mut l[..n], &mut r[..n]),
                 _ => {}
             }
             self.fresh = false;
-            if self.mode != M_STEP {
-                // notes STEP sent to another instrument end on time after the mode is left
+            if !matches!(self.mode, M_STEP | M_ROLL) {
+                // notes STEP or ROLL sent to another instrument end on time after the mode is left
                 out.advance(n as u32);
             }
         }

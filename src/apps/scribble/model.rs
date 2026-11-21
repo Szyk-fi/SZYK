@@ -5,8 +5,8 @@ use crate::apps::voice_kit::Def;
 
 /// The modes that are finished, in the order of the rail. A mode that is not finished is not in this list, so it
 /// cannot be chosen and none of its rows are shown.
-pub const MODE_NAMES: [&str; MODES] = ["SCRATCH", "REEL", "CRANK", "BOW", "GRAIN", "STEP", "DIAL", "JUGGLE", "FLIP"];
-pub const MODES: usize = 9;
+pub const MODE_NAMES: [&str; MODES] = ["SCRATCH", "REEL", "CRANK", "BOW", "GRAIN", "STEP", "DIAL", "JUGGLE", "FLIP", "ROLL"];
+pub const MODES: usize = 10;
 pub const M_SCRATCH: i32 = 0;
 pub const M_REEL: i32 = 1;
 pub const M_CRANK: i32 = 2;
@@ -16,6 +16,7 @@ pub const M_STEP: i32 = 5;
 pub const M_DIAL: i32 = 6;
 pub const M_JUGGLE: i32 = 7;
 pub const M_FLIP: i32 = 8;
+pub const M_ROLL: i32 = 9;
 
 pub const ACCENT: u32 = 0xE4572E;
 /// The colours of the four cue points.
@@ -80,7 +81,12 @@ pub const J_DRAG: usize = 41;
 pub const F_TURN: usize = 42;
 pub const F_DETENT: usize = 43;
 pub const F_RELEASE: usize = 44;
-pub const NP: usize = 45;
+pub const RO_RATE: usize = 45;
+pub const RO_ACCENT: usize = 46;
+pub const RO_BEND: usize = 47;
+pub const RO_DETENT: usize = 48;
+pub const RO_LATCH: usize = 49;
+pub const NP: usize = 50;
 
 pub static DEFS: [Def; NP] = [
     dw("Mode", 0, MODES as i32 - 1, 0),
@@ -152,6 +158,15 @@ pub static DEFS: [Def; NP] = [
     d("Flip notch", 0, 100, 50, 5),
     // how long a chop takes to die away when it is cut short or reaches its end, milliseconds
     d("Flip release", 5, 500, 20, 5),
+    // the rate the platter is on: 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/64
+    d("Roll rate", 0, 6, 3, 1),
+    // how much of a hit's loudness comes from how fast the platter is moving (0: every hit is full)
+    d("Roll accent", 0, 100, 50, 5),
+    // how far the left hand right over its sensor moves the pitch, semitones
+    d("Roll hand pitch", 0, 24, 12, 1),
+    // how firmly the platter clicks from rate to rate (100 is 10 mN m a radian)
+    d("Roll notch", 0, 100, 60, 5),
+    dw("Roll pads", 0, 1, 0),
 ];
 
 pub const SPEEDS: [&str; 3] = ["33", "45", "FREE"];
@@ -160,7 +175,7 @@ pub const SCALE_SHORT: [&str; 16] = ["CHROMATIC", "MAJOR", "MINOR", "DORIAN", "M
 
 /// True for a setting that is a pick from a few names, not a number.
 pub fn is_choice(i: usize) -> bool {
-    matches!(i, P_MODE | P_ROOT | P_SCALE | P_SYNC | S_SPEED | S_CURVE | R_CATCH | C_MOTOR | C_TUNE | B_BODY | B_GRIP | G_MOTOR | ST_LEN | D_FEEL | D_TURN | J_LOOP | J_QUANT | F_TURN)
+    matches!(i, P_MODE | P_ROOT | P_SCALE | P_SYNC | S_SPEED | S_CURVE | R_CATCH | C_MOTOR | C_TUNE | B_BODY | B_GRIP | G_MOTOR | ST_LEN | D_FEEL | D_TURN | J_LOOP | J_QUANT | F_TURN | RO_RATE | RO_LATCH)
 }
 
 /// The mode a setting belongs to (`None`: it is for every mode).
@@ -175,6 +190,7 @@ pub fn mode_of(i: usize) -> Option<i32> {
         D_FEEL..=D_STRENGTH => Some(M_DIAL),
         J_LOOP..=J_DRAG => Some(M_JUGGLE),
         F_TURN..=F_RELEASE => Some(M_FLIP),
+        RO_RATE..=RO_LATCH => Some(M_ROLL),
         _ => None,
     }
 }

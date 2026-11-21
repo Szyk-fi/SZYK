@@ -4,8 +4,8 @@ Scribble is the app for the platter: the small motorised disc that takes the joy
 ([PLATTER.md](PLATTER.md)). It is one screen with a rail of modes down the left and the platter in the middle. Each
 mode gives the platter a different job.
 
-**Twelve modes were asked for. Nine are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN, STEP, DIAL,
-JUGGLE and FLIP.** The other three (ROLL, RISER, PHASE) are not in the list; nothing of them is on screen and none of
+**Twelve modes were asked for. Ten are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN, STEP, DIAL,
+JUGGLE, FLIP and ROLL.** The other two (RISER, PHASE) are not in the list; nothing of them is on screen and none of
 their settings exist. The rail pages (section 2): six modes and MORE on the first page, the rest on the second.
 
 **Nobody has heard it and no real motor has turned.** Everything below was checked by tests that count cycles,
@@ -266,6 +266,33 @@ motor is off.
 * Limits: the hit finder looks at level only, so a new note inside a held chord is not found; a chop has no loop and
   no reverse; the pads are not velocity sensitive here.
 
+## 6f. ROLL: note repeat by wheel
+
+Hold a pad and its hit repeats. The platter chooses how fast.
+
+* **The pads** are eight drums made in code (KICK, SNARE, HAT, OPEN, CLAP, RIM, 808, PERC; no samples from anyone
+  else). PADS HELD: a pad rolls while it is down. PADS LATCH: a press starts its roll and another ends it; STOP ends
+  them all.
+* **The platter has one notch a rate**: 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/64, a twelfth of a turn apart, with a
+  soft wall past each end (`Roll notch` is how firm). The seven rates are drawn where their notches are and the
+  platter's dot points at the one it is on. The scale sits wherever the platter was when the mode came on screen.
+  Turning it while a pad is held runs the roll up or down through the rates. The `Roll rate` row is the same value;
+  changed in the menu, the notch the platter is in becomes that rate.
+* **Timing.** With the transport running the hits fall on its grid of that rate, exact to the sample: a pad pressed
+  between two lines waits for the next line. Stopped, the first hit comes as the pad goes down and the rest follow at
+  the project's tempo. A change of rate takes effect on the next line of the new rate.
+* **Loudness.** How fast the platter is moving at the moment of a hit is how loud that hit is: at rest it is
+  100 % minus `Roll accent` (50 % by default), at 60 rpm or more it is full. FULL makes every hit full.
+* **Pitch.** The left hand over its sensor raises the pitch of each new hit, up to `Roll hand pitch` semitones with
+  the hand right over it. DOWN turns that over.
+* **Plays.** The hits are Scribble's own drums, or go to any instrument on the note bus (the PLAYS chevrons and the
+  `Plays` row; it is the one choice STEP has, so the two modes play the same instrument). To another instrument each
+  pad is a note of the Root and Scale rows (as in STEP), the hand's pitch is added in whole semitones, the spin is the
+  velocity, and each note lasts half the rate's length. Notes to another app leave at the start of the audio block
+  the hit falls in, not at its exact sample.
+* The outer ring is one bar of the rate (a tick a hit); the tick the transport is on is lit, orange while a roll is
+  sounding.
+
 ## 7. Settings (every amount is a row with a default)
 
 | Row | Range | Default |
@@ -317,9 +344,14 @@ motor is off.
 | Flip turn | 1 S, 2 S, 4 S of the sound a turn | 2 S |
 | Flip notch | 0 to 100 % (100 is 12 mN m a radian) | 50 % |
 | Flip release | 5 to 500 ms | 20 ms |
+| Roll rate | 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/64 | 1/16 |
+| Roll accent | 0 to 100 % | 50 % |
+| Roll hand pitch | 0 to 24 semitones | 12 |
+| Roll notch | 0 to 100 % (100 is 10 mN m a radian) | 60 % |
+| Roll pads | HELD, LATCH | HELD |
 
 Root and Scale do nothing in SCRATCH and REEL (they have no notes). A patch keeps the rows, the sound's name, what
-REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays, and DIAL's wheels, JUGGLE's cue points and its CUT and SNAP, FLIP's chops with their pitches, HOLD and CHOKE. Twenty-two factory presets
+REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays, and DIAL's wheels, JUGGLE's cue points and its CUT and SNAP, FLIP's chops with their pitches, HOLD and CHOKE, ROLL's MUTE, FULL and DOWN. Twenty-two factory presets
 (`assets/presets/scribble.json`, written from `src/apps/scribble/bank.rs` by a test).
 
 ## 8. Where things are

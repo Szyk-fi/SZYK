@@ -14,6 +14,7 @@ pub mod flip;
 pub mod grain;
 pub mod juggle;
 pub mod reel;
+pub mod roll;
 pub mod scratch;
 pub mod step;
 
@@ -130,7 +131,7 @@ pub trait Mode {
 }
 
 pub fn all() -> Vec<Box<dyn Mode>> {
-    vec![Box::new(scratch::Scratch::new()), Box::new(reel::Reel::new()), Box::new(crank::Crank::new()), Box::new(bow::Bow::new()), Box::new(grain::GrainMode::new()), Box::new(step::Step::new()), Box::new(dial::Dial::new()), Box::new(juggle::Juggle::new()), Box::new(flip::Flip::new())]
+    vec![Box::new(scratch::Scratch::new()), Box::new(reel::Reel::new()), Box::new(crank::Crank::new()), Box::new(bow::Bow::new()), Box::new(grain::GrainMode::new()), Box::new(step::Step::new()), Box::new(dial::Dial::new()), Box::new(juggle::Juggle::new()), Box::new(flip::Flip::new()), Box::new(roll::Roll::new())]
 }
 
 /// A point on a circle round the platter: `a` in radians, 0 = up, clockwise.

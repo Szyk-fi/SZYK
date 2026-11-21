@@ -1818,6 +1818,8 @@ One screen: the modes on a rail at the left (up / down), the platter in the midd
 
 **FLIP.** Dig and chop. The platter reads the sound slowly (ONE TURN: 1, 2 or 4 s), heard as it turns; every hit found in the sound is a fine notch the platter clicks into. A pad with no chop takes the place the platter is at; after that the pad plays its chop (to the next pad's place). Hold a pad and turn the platter to tune it, a semitone a notch. AUTO fills the pads with the eight strongest hits, HOLD plays only while the pad is down, CHOKE lets a new chop silence the others, CLEAR empties the pads.
 
+**ROLL.** Note repeat by wheel. Hold a pad (eight drums made in code) and its hit repeats at the rate the platter is on: one notch a rate, 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/64. Turn the platter while holding to run the roll through the rates. The faster the platter is moving at a hit, the louder the hit; the left hand over its sensor raises its pitch. Hits are on the transport's grid when it runs. PADS HELD / LATCH, MUTE, FULL (every hit full), DOWN (the hand lowers the pitch), STOP. The PLAYS chevrons send the roll to any instrument instead of the drums.
+
 The SNAP has no platter: Scribble is not offered there. Nobody has heard it yet and no real motor has turned: see [SCRIBBLE.md](SCRIBBLE.md) for what was tested and what was not.
 
 ## Polish notes (2026-11-07)

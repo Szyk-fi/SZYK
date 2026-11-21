@@ -674,7 +674,7 @@ fn the_engine_never_allocates() {
     let eng = &mut r.eng;
     let note_out = &mut r.note_out;
     let ((), n) = alloc_guard::count(|| {
-        for block in 0..1900 {
+        for block in 0..2100 {
             // the platter turns, is held, is thrown back; pads, cues, cut, the hand, a mode change asked for
             match block {
                 100 => sim.grab(),
@@ -743,6 +743,20 @@ fn the_engine_never_allocates() {
                     sh.flip_fire[1].fetch_add(1, Relaxed);
                 }
                 1780 => sh.flip_choke.store(true, Relaxed),
+                // ROLL: two pads rolling while the platter is turned through the rates, the hand, a faster rate
+                1900 => {
+                    sh.t.set(P_MODE, M_ROLL);
+                    sh.press(0, false);
+                    sh.press(2, false);
+                    sh.press(3, false);
+                    sh.press(4, false);
+                }
+                1910 => sh.press(2, true),
+                1920 => sh.press(0, true),
+                1930 => sim.turn(3.0, 0.5),
+                1950 => sh.t.set(RO_RATE, 6),
+                1990 => sh.hands[0].set(0.5),
+                2050 => sh.press(2, false),
                 1800 => {
                     sh.flip_fire[0].fetch_add(1, Relaxed);
                 }
@@ -2301,4 +2315,254 @@ fn flip_auto_fills_the_pads_and_a_patch_keeps_them() {
     r.touch_hit(HitId::FootNext);
     r.run(2);
     assert!(chops(&r).iter().all(|p| *p < 0.0), "{:?}", chops(&r));
+}
+
+// ------------------------------------------------------------------ ROLL
+
+fn roll() -> Rig {
+    let mut r = Rig::new();
+    r.app.set_mode(M_ROLL as usize);
+    r.run(2);
+    r.take();
+    r
+}
+fn roll_hits(r: &Rig) -> u32 {
+    r.app.sh.out.roll_hits.load(Relaxed)
+}
+/// The lines of `rate_beats` the transport crosses from beat `a` to beat `b`.
+fn lines(a: f64, b: f64, rate_beats: f64) -> i64 {
+    (b / rate_beats).floor() as i64 - (a / rate_beats).floor() as i64
+}
+
+#[test]
+fn roll_a_held_pad_repeats_on_the_transports_grid_and_is_silent_otherwise() {
+    use modes::roll::RATE_BEATS;
+    let mut r = roll();
+    r.app.toggle_play();
+    r.seconds(1.0);
+    assert!(peak(&r.take()) == 0.0 && roll_hits(&r) == 0, "no pad, no hit");
+    assert_eq!(r.app.sh.get(RO_RATE), 3, "it opens on sixteenths");
+    // the hat held for two seconds: a hit on every sixteenth the transport crosses, the first on a line
+    let a = r.app.transport.snap().beat;
+    r.input.grid[2] = true;
+    r.seconds(2.0);
+    let b = r.app.transport.snap().beat;
+    r.input.grid[2] = false;
+    let x = r.take();
+    assert_eq!(roll_hits(&r) as i64, lines(a, b, RATE_BEATS[3]), "from beat {a} to {b}");
+    let first = x.iter().position(|v| *v != 0.0).expect("it sounds");
+    let bps = r.app.transport.bpm() as f64 / 60.0 / 48_000.0;
+    let at = (a + first as f64 * bps) / RATE_BEATS[3];
+    assert!((at - at.round()).abs() < 0.002, "the first hit is on a sixteenth, not as the pad goes down: {at}");
+    r.seconds(1.0);
+    let before = roll_hits(&r);
+    r.take();
+    r.seconds(0.5);
+    assert!(roll_hits(&r) == before && peak(&r.take()) == 0.0, "let go, it stops and the last hit dies away");
+    // every rate
+    for (i, rb) in RATE_BEATS.iter().enumerate() {
+        r.app.sh.t.set(RO_RATE, i as i32);
+        r.run(2);
+        let (a, n0) = (r.app.transport.snap().beat, roll_hits(&r));
+        r.input.grid[0] = true;
+        r.seconds(1.5);
+        let b = r.app.transport.snap().beat;
+        r.input.grid[0] = false;
+        r.run(2);
+        let got = (roll_hits(&r) - n0) as i64;
+        assert!((got - lines(a, b, *rb)).abs() <= 1, "{}: {got} hits for {} lines", modes::roll::RATES[i], lines(a, b, *rb));
+    }
+    // two pads roll together; MUTE is silence
+    r.app.sh.t.set(RO_RATE, 3);
+    r.run(2);
+    let n0 = roll_hits(&r);
+    let a = r.app.transport.snap().beat;
+    r.input.grid[0] = true;
+    r.input.grid[1] = true;
+    r.seconds(1.0);
+    let b = r.app.transport.snap().beat;
+    assert_eq!((roll_hits(&r) - n0) as i64, 2 * lines(a, b, 0.25));
+    r.touch_hit(HitId::Word(0));
+    let n0 = roll_hits(&r);
+    r.seconds(0.6);
+    r.take();
+    r.seconds(0.5);
+    assert!(roll_hits(&r) == n0 && peak(&r.take()) == 0.0);
+}
+
+#[test]
+fn roll_the_platter_clicks_from_rate_to_rate_with_a_wall_at_each_end() {
+    use modes::roll::NOTCH;
+    let mut r = roll();
+    let a0 = r.app.reading.angle;
+    // two notches on: 1/32
+    r.app.sim.grab();
+    r.app.sim.turn(2.0 * NOTCH, 0.3);
+    r.seconds(0.5);
+    assert_eq!(r.app.sh.get(RO_RATE), 5);
+    assert_eq!(r.app.panel().left.split_whitespace().nth(1), Some("1/32"));
+    // let go a third of a notch short of 1/64: it falls back into 1/32
+    r.app.sim.turn(0.3 * NOTCH, 0.2);
+    r.seconds(0.3);
+    r.app.sim.release();
+    r.seconds(1.5);
+    assert!((r.app.reading.angle - a0 - 2.0 * NOTCH).abs() < 0.02, "it rests in the notch: {}", (r.app.reading.angle - a0) / NOTCH);
+    assert_eq!(r.app.sh.get(RO_RATE), 5);
+    // past the last rate there is a wall: let go far beyond it, the platter comes back to 1/64
+    r.app.sim.grab();
+    r.app.sim.turn(2.5 * NOTCH, 0.3);
+    r.seconds(0.5);
+    assert_eq!(r.app.sh.get(RO_RATE), 6);
+    r.app.sim.release();
+    r.seconds(2.0);
+    assert!((r.app.reading.angle - a0 - 3.0 * NOTCH).abs() < 0.03, "back on 1/64: {}", (r.app.reading.angle - a0) / NOTCH);
+    // all the way back: 1/4, and no further
+    r.app.sim.grab();
+    r.app.sim.turn(-8.0 * NOTCH, 0.6);
+    r.seconds(0.8);
+    assert_eq!(r.app.sh.get(RO_RATE), 0);
+    r.app.sim.release();
+    r.seconds(2.0);
+    assert!((r.app.reading.angle - a0 + 3.0 * NOTCH).abs() < 0.03);
+    // the row changed in the menu: the notch the platter is in is now that rate
+    r.app.sh.t.set(RO_RATE, 4);
+    r.run(3);
+    assert_eq!(r.app.sh.get(RO_RATE), 4, "the platter does not take the row back");
+    r.app.sim.grab();
+    r.app.sim.turn(NOTCH, 0.2);
+    r.seconds(0.4);
+    assert_eq!(r.app.sh.get(RO_RATE), 5);
+    // turning while a pad is held runs the roll through the rates
+    r.app.toggle_play();
+    r.input.grid[2] = true;
+    r.app.sim.turn(-5.0 * NOTCH, 1.5);
+    let mut seen = Vec::new();
+    for _ in 0..50 {
+        r.run(1);
+        let v = r.app.sh.get(RO_RATE);
+        if seen.last() != Some(&v) {
+            seen.push(v);
+        }
+    }
+    assert_eq!(seen, vec![5, 4, 3, 2, 1, 0], "every rate on the way down");
+}
+
+#[test]
+fn roll_the_spin_is_the_loudness_and_the_left_hand_the_pitch() {
+    let mut r = roll();
+    // stopped: the first hit comes as the pad goes down, the rest at the project's tempo
+    r.input.grid[5] = true;
+    r.run(1);
+    assert_eq!(roll_hits(&r), 1, "the first hit comes at once");
+    r.input.grid[5] = false;
+    r.seconds(0.5);
+    let x = r.take();
+    assert!(x[0] != 0.0 || x[1] != 0.0, "from the first sample");
+    // the platter at rest: half loudness with Roll accent at 50
+    assert!((r.app.sh.out.roll_gain.get() - 0.5).abs() < 0.01, "{}", r.app.sh.out.roll_gain.get());
+    let quiet = peak(&x);
+    let long = x.iter().rposition(|v| v.abs() > 1e-3).unwrap();
+    // FULL: every hit as loud as it gets
+    r.touch_hit(HitId::Word(1));
+    r.input.grid[5] = true;
+    r.run(1);
+    r.input.grid[5] = false;
+    r.seconds(0.5);
+    let loud = peak(&r.take());
+    assert!((loud / quiet - 2.0).abs() < 0.05, "twice the level: {quiet} then {loud}");
+    r.touch_hit(HitId::Word(1));
+    // spun by hand at 60 rpm or more, a hit is full
+    r.app.sh.t.set(RO_DETENT, 0);
+    r.app.sim.grab();
+    r.app.sim.turn(8.0, 0.8);
+    r.run(6);
+    r.input.grid[5] = true;
+    r.run(1);
+    r.input.grid[5] = false;
+    assert!(r.app.sh.out.roll_gain.get() > 0.99, "{}", r.app.sh.out.roll_gain.get());
+    r.app.sh.t.set(RO_DETENT, 60);
+    r.app.sim.release();
+    r.seconds(3.0);
+    assert!(r.app.reading.velocity.abs() < 0.01, "at rest again");
+    r.take();
+    // the left hand right over its sensor: an octave up with Roll hand pitch at 12, so the rim shot is half as long
+    r.input.hands = [1.0, 0.0];
+    r.run(1);
+    r.input.grid[5] = true;
+    r.run(1);
+    r.input.grid[5] = false;
+    r.seconds(0.5);
+    assert_eq!(r.app.sh.out.roll_semis.get(), 12.0);
+    let x = r.take();
+    let short = x.iter().rposition(|v| v.abs() > 1e-3).unwrap() - x.iter().position(|v| *v != 0.0).unwrap();
+    assert!((short as f32 / long as f32 - 0.5).abs() < 0.1, "{short} samples for {long}");
+    // DOWN turns the hand over
+    r.touch_hit(HitId::Word(2));
+    r.input.grid[5] = true;
+    r.run(1);
+    r.input.grid[5] = false;
+    r.run(1);
+    assert_eq!(r.app.sh.out.roll_semis.get(), -12.0);
+}
+
+#[test]
+fn roll_latch_and_any_instrument_on_the_note_bus() {
+    let mut r = roll();
+    r.app.toggle_play();
+    r.touch_hit(HitId::Seg(1));
+    assert_eq!(r.app.sh.get(RO_LATCH), 1);
+    r.tap(3);
+    let n0 = roll_hits(&r);
+    r.seconds(1.0);
+    assert!(roll_hits(&r) >= n0 + 5 && r.app.panel().tiles[3].on, "a press starts the roll and it goes on");
+    r.tap(3);
+    let n0 = roll_hits(&r);
+    r.seconds(0.5);
+    assert_eq!(roll_hits(&r), n0, "another press ends it");
+    r.tap(1);
+    r.touch_hit(HitId::Word(3));
+    let n0 = roll_hits(&r);
+    r.seconds(0.5);
+    assert_eq!(roll_hits(&r), n0, "STOP ends every roll");
+    // to another instrument: the notes of the scale, their loudness the spin, and none left held
+    let (modbus, mixer, bus, notes) = (Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), Arc::new(crate::note_bus::NoteBus::new()));
+    let synth = notes.declare_instrument("synth", "Synth").expect("an instrument");
+    let mut app = ScribbleApp::new(modbus, mixer, bus, Some(Arc::clone(&notes)), Arc::new(Clock::new()));
+    let mut proc = app.audio_processor().unwrap();
+    app.set_mode(M_ROLL as usize);
+    app.tick(&Input::default());
+    assert!(app.sheet().contains(&Row::Plays), "ROLL has the Plays row");
+    let h = hits(false, 0, MODES, 2).into_iter().find(|h| h.id == HitId::FootNext).unwrap();
+    for _ in 0..8 {
+        if app.panel().foot == "Synth" {
+            break;
+        }
+        app.pointer(h.x as f32 + 5.0, h.y as f32 + 5.0);
+        app.pointer(-1.0, -1.0);
+    }
+    assert_eq!(app.panel().foot, "Synth");
+    app.toggle_play();
+    let mut held = Input::default();
+    held.grid[0] = true;
+    let mut top = 0.0f32;
+    for b in 0..300 {
+        if b % 6 == 0 {
+            app.tick(&held);
+        }
+        let mut buf = vec![0.0f32; 512];
+        proc.process(&mut buf, 2, 48_000.0);
+        top = buf.iter().fold(top, |m, v| m.max(v.abs()));
+    }
+    let struck = notes.inbox(synth).unwrap().strike_total();
+    let want = app.sh.out.roll_hits.load(Relaxed);
+    assert!(struck >= 8 && struck == want, "the instrument was sent every hit: {struck} of {want}");
+    assert_eq!(top, 0.0, "and Scribble's own drums are silent");
+    for b in 0..60 {
+        if b % 6 == 0 {
+            app.tick(&Input::default());
+        }
+        let mut buf = vec![0.0f32; 512];
+        proc.process(&mut buf, 2, 48_000.0);
+    }
+    assert!(!notes.inbox(synth).unwrap().any_held(), "let go, no note is left held");
 }
