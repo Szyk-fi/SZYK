@@ -1824,7 +1824,7 @@ One screen: the modes on a rail at the left (up / down), the platter in the midd
 
 **PHASE.** Two copies of one sequence (Scribble's own, written with the pads, or STEP's pattern). The first is on the transport's sixteenths; the platter is how far ahead the second is: a sixteenth of a turn is a step, with a notch at each step where the two lock and a free platter in between. `Phase drift` lets the motor slide it slowly by itself. LOCK (to the nearest notch), RESET (no offset), HALF / DOUBLE for the second copy, PAN MIDDLE / SPLIT (first copy left, second right).
 
-The SNAP has no platter: Scribble is not offered there. Nobody has heard it yet and no real motor has turned: see [SCRIBBLE.md](SCRIBBLE.md) for what was tested and what was not.
+The SNAP has no platter: Scribble is not offered there. Nobody has heard it yet and no real motor has turned; the simulator's platter has been driven by tests, not by a person at the mouse. See [SCRIBBLE.md](SCRIBBLE.md) section 9 for exactly what was tested and what was not.
 
 ## Polish notes (2026-11-07)
 - Studio arrangement: each lane has M (mute) and S (solo). The dial bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.

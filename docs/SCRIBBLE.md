@@ -327,7 +327,7 @@ the build is wound. With nothing chosen the build is the noise, the roll and the
 Both copies play the same steps on Scribble's own tine voice (the one CRANK and STEP have; it has no `Plays` row
 here). The first copy is on the transport's sixteenths. The second is ahead of it by the platter's angle.
 
-* **The sequence** (the SEQUENCE chevrons): OWN is Scribble's own short one, `Phase length` steps (8), one note or a
+* **The sequence** (the FROM chevrons): OWN is Scribble's own short one, `Phase length` steps (8), one note or a
   rest a step. It opens with eight notes of the scale so that it can be heard at once. A pad writes its note on the
   next step and moves on (the dot outside the ring is where the next one goes; L1 + pad writes a rest); the pad's
   note sounds as it is written. STEP is STEP's pattern, as it is now, with its 16 or 32 steps; it is written in STEP.
@@ -338,7 +338,8 @@ here). The first copy is on the transport's sixteenths. The second is ahead of i
 * **`Phase drift`** (0 to 60 steps a minute, 0 is off): the motor turns the platter slowly by itself so the two slide
   in and out of phase. A hand on the platter stops it; let go, it goes on from there. It drifts only while the
   transport runs.
-* **LOCK**: the motor takes the platter to the nearest notch. **RESET**: where the platter is now is "no offset" (it
+* **LOCK**: the motor takes the platter to the nearest notch (pressed with a hand on the platter, when the hand
+  lets go). **RESET**: where the platter is now is "no offset" (it
   does not move). **HALF** / **DOUBLE**: the second copy at half or twice the speed. **PAN** MIDDLE / SPLIT: with
   SPLIT the first copy is on the left and the second on the right (`Phase split` is how far apart).
 * Stopped, turning the platter steps the second copy through the sequence by hand; the first is silent.
@@ -427,11 +428,39 @@ REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN
 
 ## 8. Where things are
 
-`src/apps/scribble/`: `mod.rs` (the app), `engine.rs` (the audio thread's frame), `modes/{scratch,reel,crank,bow,grain,step,dial}.rs`
+`src/apps/scribble/`: `mod.rs` (the app), `engine.rs` (the audio thread's frame), `modes/{scratch,reel,crank,bow,grain,step,dial,juggle,flip,roll,riser,phase}.rs`
 (each mode: what the screen thread does and what the audio thread plays), `sounds.rs`, `ui.rs`, `model.rs`,
 `shared.rs`, `bank.rs`, `tests.rs`. The look is `src/ui_kit/`. Pictures: `PORTAMAX_VERIFY=scribble`
 (`examples/slint_common/display_preview.rs`, `verify_scribble`) writes `progress-shots/scribble1-*.png`.
 
-The audio thread never waits, allocates or frees (tested with the allocation counter over all four modes): settings
+The audio thread never waits, allocates or frees (tested with the allocation counter over the modes the test names): settings
 and readings are atomics, and a new sound for the platter arrives through a slot the audio thread only tries, while
 the screen thread keeps the old one alive until the audio thread has let go of it.
+
+## 9. What was checked, and what was not (2026-11-21)
+
+Run on one Mac (release build), nothing else heavy running when the costs were taken.
+
+* **Tests.** `cargo test --release --lib -j2 -- apps::scribble platter`: 86 passed, 0 failed. The full
+  `cargo test --release --lib -j2`: 4257 passed, 3 failed, 72 ignored. The three failures were
+  `instances::a_copy_of_every_copyable_app...`, `port_audit::every_jack_the_audit_could_drive_responds` and
+  `stop_audit::every_app_that_plays_by_itself_keeps_playing_after_it_is_left` (all on the known flaky list); run alone with
+  `--test-threads=1` all three passed. Scribble's own tests passed in both runs.
+* **Pictures.** `PORTAMAX_VERIFY=scribble` asserts and writes 52 stills (`progress-shots/scribble1-<mode>-<state>.png`):
+  all twelve modes, two to six states each, the settings sheet, and the shell with and without the platter. Every text in
+  the app is drawn at 14 px or more (the faces are `R14`/`M14`/`C14`/`C24`), cut to its box rather than shrunk. The checking agent
+  looked at 27 of the 52 (every mode, from both rail pages, the settings sheet and the shell with the platter; the rest were not opened). It found one cut-off line (CRANK's "ONE TURN EVERY TWO BARS AT 92", now "TWO BARS A TURN AT 92") and fixed it.
+  The left rail shows six modes and MORE; MORE turns to the other six (two dots show the page). Both pages were seen in the stills.
+* **Cost** (mean / worst per 256-frame block, a block is 5333 us; three runs, microseconds; the run-to-run spread is
+  the range given): SCRATCH 9.3-9.7 / 22-29, REEL 8.6-8.7 / 174-196, CRANK 27-29 / 60-64, BOW 19-20 / 27-34,
+  GRAIN 21-23 / 94-101, STEP 37-40 / 57-69, DIAL 5.0-5.4 / 13-23, JUGGLE 6.7-7.2 / 13-20, FLIP 11.6-12.3 / 25-32,
+  ROLL 10.3-11.1 / 15-23, RISER 11.1-11.2 / 27-30, PHASE 87-92 / 103-113 (the dearest: about 1.7 % of a block).
+  The app picture (800 x 432) costs 1.48-1.55 ms mean, 4.5-4.8 ms worst, over all modes together; the check does not split it per mode.
+  These are an M-series Mac, not the Cortex-M7 of the Rove.
+* **PHASE LOCK** now waits for the hand: pressed with a hand on the platter it chooses the notch when the hand lets go.
+* **First guesses** (made to be changed once heard): every physical constant of the platter and its motor; the
+  torque, drag and spring values of every mode; the speeds of the RISER's build and its roll curve; PHASE's drift
+  rate; FLIP's hit finder (level only); the built-in sounds and drums.
+* **Not checked.** Nothing was heard by ear. Nothing ran on a real motor. The simulator's platter (drag, flick,
+  jog, double-click to spin at 33 rpm) was driven by the tests and the verify, never by a person at the mouse. No
+  Cortex-M7 measurement. Nothing on a real panel.
