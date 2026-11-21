@@ -239,6 +239,15 @@ pub struct Shared {
     /// FLUX with no lane in the player's hands: the effect is on the band's output, at these two amounts.
     pub band_flux: AtomicBool,
     pub band_xy: [AtomicF32; 2],
+    /// A play mode is playing from the engine's count (DRAW): a first note out of silence does not move the count.
+    pub clocked: AtomicBool,
+    /// The device has no touch screen (the SNAP): every lane is played as PADS, so CHOP and REEL are not at work
+    /// and the catch does not remember what a loop plays by itself.
+    pub touchless: AtomicBool,
+    /// What each lane's loop position is asked to do (CHOP, REEL): `modes::Head::pack`.
+    pub head: [AtomicU64; LANES],
+    /// Pitch bend of each lane's own voice from its play mode, in semitones (AIR's vibrato).
+    pub lane_bend: [AtomicF32; LANES],
     pub hist: History,
     pub loops: [LoopAtoms; LANES],
     pub out: Out,
@@ -267,6 +276,10 @@ impl Shared {
             glide: std::array::from_fn(|_| AtomicF32::new(0.0)),
             band_flux: AtomicBool::new(false),
             band_xy: std::array::from_fn(|_| AtomicF32::new(0.0)),
+            clocked: AtomicBool::new(false),
+            touchless: AtomicBool::new(false),
+            head: std::array::from_fn(|_| AtomicU64::new(0)),
+            lane_bend: std::array::from_fn(|_| AtomicF32::new(0.0)),
             hist: History::new(),
             loops: std::array::from_fn(|_| LoopAtoms::new()),
             out: Out {

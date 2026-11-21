@@ -77,7 +77,12 @@ pub const P_CEIL: usize = G + 18;
 pub const P_MASTER: usize = G + 19;
 pub const P_GLIDE: usize = G + 20;
 pub const P_FLUX: usize = G + 21;
-pub const NP: usize = G + 22;
+pub const P_CHOP: usize = G + 22;
+pub const P_GRAV: usize = G + 23;
+pub const P_VIBRATO: usize = G + 24;
+pub const P_VOICING: usize = G + 25;
+pub const P_FALL: usize = G + 26;
+pub const NP: usize = G + 27;
 
 pub const VOICES: [&str; 5] = ["KIT", "BASS", "KEYS", "LEAD", "PAD"];
 pub const PADS: [&str; 2] = ["SCALE", "HITS"];
@@ -149,6 +154,16 @@ const GLOBALS: [Def; NP - G] = [
     // GLIDE mode: how long the lane's own voice takes to slide to the next note, 0 to 400 ms. 40 % = 160 ms.
     d("Glide", 0, 100, 40, 5),
     dw("Flux pair", 0, 3, 0),
+    // CHOP: how much of a held slice is repeated: all of it, a half, a quarter, an eighth. All of it is the plain chop.
+    dw("Chop repeat", 0, 3, 0),
+    // ORBIT: how hard the balls are pulled down when no left hand says. 0: none, they fly straight for ever.
+    d("Orbit gravity", 0, 100, 0, 5),
+    // AIR: how far small quick movements of the right hand bend the pitch. 50 % = up to half a semitone each way.
+    d("Air vibrato", 0, 100, 50, 5),
+    // WHEEL: the voicing the play pads use, and the one last touched: CLOSE, WIDE, OPEN.
+    dw("Wheel voicing", 0, 2, 0),
+    // REEL: how long the pitch takes to fall when the reel is stopped by hand, in ms. 400 ms is about a tape deck's.
+    d("Reel fall", 100, 1000, 400, 50),
 ];
 
 const fn build_defs() -> [Def; NP] {
@@ -180,7 +195,7 @@ pub fn is_choice(i: usize) -> bool {
     if i < G {
         return matches!(i % LP, L_VOICE | L_PADS | L_HANDL | L_HANDR | L_MODE);
     }
-    matches!(i, P_LANE | P_BAND | P_ROOT | P_SCALE | P_SYNC | P_GRID | P_SNAP | P_MODE | P_JOIN | P_CLICK | P_ECHOTIME | P_FLUX)
+    matches!(i, P_LANE | P_BAND | P_ROOT | P_SCALE | P_SYNC | P_GRID | P_SNAP | P_MODE | P_JOIN | P_CLICK | P_ECHOTIME | P_FLUX | P_CHOP | P_VOICING)
 }
 
 // ---------------------------------------------------------------------------------------------------------------

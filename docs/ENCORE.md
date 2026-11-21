@@ -7,7 +7,8 @@ Stages (the Mutable Instruments module), and "Stage" beside "Stages" in the laun
 ("Stage: ..." / "Stages: ...") would be mistaken for it. The pictures in `progress-shots/` keep the `stage1-` prefix.
 
 Source: `src/apps/encore/` (`mod.rs` the app, `engine.rs` the audio thread, `catch.rs` the catch, `voices.rs`,
-`fx.rs`, `ui.rs`, `snap.rs`, `bands.rs`, `modes/` one file per play mode). Tests: `engine_tests.rs`, `tests.rs`.
+`fx.rs`, `ui.rs`, `snap.rs`, `bands.rs`, `modes/` one file per play mode, ten of them). Tests: `engine_tests.rs`,
+`tests.rs`. Pictures: `progress-shots/stage1-*.png` (38), written by `PORTAMAX_VERIFY=encore`.
 
 Nobody has listened to it and it has not run on a Rove or a SNAP. Every number below is from the code or from a test.
 
@@ -85,7 +86,8 @@ the bar line). Left, the rail: each lane a small ring of sixteen steps in its co
 starts, brighter for a louder one) with its name inside (cut to the letters that fit the ring: five of most names) and a white playhead; the lane in your hands has a white
 circle round it, the current lane a grey one, a muted lane is dimmed. Centre (PADS mode): the current lane's loop as
 a large ring of stepped segments (16 a bar, at most 64) with a white playhead and its name, length and note count
-inside; outside it the two hands as thin arcs that fill from their lower end with a white dot at the value, named
+inside (a name too wide for the ring, such as an instrument's, goes down a size, and one still too wide ends in two
+dots: MIDNIGHT OR..); outside it the two hands as thin arcs that fill from their lower end with a white dot at the value, named
 and numbered below (TONE 62, SPACE 48); an arc's track is lighter when the loop holds a kept line for that hand.
 Right: the eight play pads as flat tiles (the note at the bottom left, a dot on the root notes, filled when
 pressed), KEEP as one segmented control, MUTE / UNDO / CLEAR / HOLD as plain words (lit and underlined when on, grey
@@ -147,7 +149,8 @@ mode) that turns touch, pads and hands into held notes and the two hand values o
 notes and values the pads and sensors give, so the history remembers them and KEEP works the same in every mode. Each
 lane remembers its own mode ("Lane N mode"). D-pad up / down, the MODE row on screen and the menu row step through them.
 
-Built (4 of the 10 asked for), in the order asked:
+Built: all ten that were asked for, in the order asked. Every one is in the mode list, has tests and a picture
+(`progress-shots/stage1-mode-<name>.png`); none has been judged by ear or by a hand on a real screen.
 
 1. **PADS** (default). The eight play pads, as above. The centre of the screen is the big ring and the hand arcs.
 2. **GLIDE.** Hold and drag. Left to right is pitch: two octaves of the scale from the lane's tonic and the tonic
@@ -167,22 +170,92 @@ Built (4 of the 10 asked for), in the order asked:
    the same an octave up. The play pads pick the chord (pad 1 the chord on the tonic ... pad 7; pad 8 the tonic chord
    an octave up) and play no notes of their own in this mode. A swipe across the strings strums them, the distance
    moved per frame setting the loudness; a single touch plucks the nearest string. A string is held for 40 frames.
+5. **CHOP.** The lane's kept loop as sixteen slices (four rows of four, 86 x 54 px each). Touch a slice: the loop
+   jumps to its start. Hold it: the slice is played again and again. Let go: the loop is where it would have been,
+   in time. **Chop repeat** (the row under the slices, or the stick left and right, one step a push) is how much of
+   the slice repeats: all of it, 1/2, 1/4 or 1/8 (never less than 6 ticks). A finger sliding over the slices chops
+   from one to the next. With no kept loop on the lane the surface says NO LOOP ON THIS LANE YET and does nothing.
+   What it is: the loops are notes, so the engine moves the loop's *position* and plays that slice's notes again
+   (each cut where the repeat comes round); the loop's own time runs on underneath. It works the same on a lane
+   that plays another instrument (it is that instrument's notes that repeat). A muted lane is not chopped. In this
+   mode the stick does not bend the pitch.
+6. **ORBIT.** Flick a ball onto the field (drag and let go: where the finger went in its last three frames is the
+   throw, at most 14 px a frame). Balls fly straight, bounce off the four edges, and every bounce plays a note:
+   where across the field it hits is the pitch (GLIDE's columns), how fast is the loudness (velocity 28 to 127).
+   **Orbit gravity** pulls them down: the left hand's height over its sensor when a hand is there, else the strip
+   at the right edge (the row; default 0, so they fly for ever). With gravity a ball keeps 90 % of its speed at each
+   bounce on the floor and is taken away when it comes to rest. CLEAR removes them all. At most eight balls; a ninth
+   replaces the oldest. The physics is one fixed step per screen frame, no random numbers: the same flicks give the
+   same notes (tested). It runs on the screen thread and holds its notes as a pad does, so a bounce is timed to the
+   frame (about 17 ms), not to the sample. The balls go on while another lane is played. In this mode the left
+   hand is the gravity and does not move the lane's Left hand control.
+7. **DRAW.** Draw a line across the field: left to right is one bar, up and down is pitch (GLIDE's notes as rows,
+   or the eight hits). When the finger lifts, the line is snapped: one note for each step of **Timing grid** it
+   crosses (16 on the 1/16 grid), taken at the middle of the step, on a note of the key; neighbouring steps on the
+   same note are one long note (on a HITS lane every step is struck). It starts at the next bar line and plays every
+   bar until another line is drawn (which takes over at the bar line after it) or CLEAR is touched. The bar is the
+   engine's own count, which runs whether the band plays or not; while a drawn bar plays, the rule that a first
+   note out of silence is a downbeat is switched off, so the bar is not restarted by its own first note. A drawn
+   note starts up to a frame late (about 17 ms), like a pad's; KEEP pulls it onto the grid.
+8. **AIR.** Hands only. The left hand's height is the pitch: GLIDE's two octaves of the key, snapped (the hand has
+   to move a fifth of a row past an edge to leave the row it is on), and the lane's own voice slides to each new
+   note over **Glide**. The right hand's height is the loudness, and it has to be there for a note to sound. Small
+   quick movements of the right hand are vibrato: what is left of its height when its slow movement is taken out,
+   up to a semitone each way at **Air vibrato** 100 % (default 50 %). The lane has to be in your hands (its pad, or
+   HOLD; a touch anywhere on the surface holds it): that is the one thing a finger does here. The screen shows both
+   hands and the note. Loudness is the lane's level, multiplied by the right hand in the engine, so a kept right
+   hand line plays the loudness again. Loudness acts on whatever the lane plays; vibrato only on the lane's own
+   voice. It cannot be played by touch alone, and not at all without the two sensors.
+9. **WHEEL.** The chords of the key round a wheel, the tonic's at the top (seven in a seven-note scale, one per
+   note of the scale up to eight; the eight hits on a HITS lane). Touch a chord: it sounds while the finger is down.
+   How far out the finger is sets the voicing, and dragging outward widens it: CLOSE (root, third, fifth), WIDE
+   (with the root an octave up), OPEN (root, fifth, octave, the third and the fifth above that). Dragging round
+   does not change the chord. A tap on the hub (72 px across) strums the last chord from its lowest note up, two
+   frames between notes, and lets it ring for 40 frames. The play pads pick chords too, held while the pad is
+   down, in the voicing of the **Wheel voicing** row (which follows the finger). The chords are thirds of the
+   scale, as in STRUM. Note on the wording asked for ("tap to strum"): a tap on a chord plays it as a chord; the
+   strum is the hub, so that a touch never has to wait to find out whether it is a tap.
+10. **REEL.** The lane's kept loop as a reel. A finger on the reel stops it, and the pitch of the lane's own
+    voice falls two octaves over **Reel fall** (100 to 1000 ms, default 400); when the fall is over the notes are
+    let go. Turning the finger round the reel scrubs: once round is a bar, clockwise is forward; the loop follows
+    the hand at up to 24 times its speed and plays each note it passes for 18 ticks. Lifting the finger while
+    turning backward faster than about one turn in 1.4 s is a flick: the loop runs in reverse (the notes in reverse
+    order, each for its own length, starting where it would have ended) until the reel is touched again. Any
+    other lift lets the loop go, back in its own time. With no kept loop it says so.
+    **What it cannot do.** There is no tape: a loop is notes, and Encore keeps no audio of any lane. So a stop is
+    silence after the fall, not a slowing sound; a scrub is notes played out of time, not sound dragged across a
+    head; reverse is the notes backward, not each sound backward. The pitch fall is a bend of the lane's own synth
+    voice. The kit's hits have no pitch to bend and are not held, so a stopped kit lane just plays nothing more.
+    **Another app's sound is not touched at all**: an instrument played through "Plays" gets the scrubbed and
+    reversed notes, and on a stop its notes are held for the fall time and then let go, with no fall, because
+    Encore can send it notes but cannot bend or slow what it makes.
 
-Not started: **CHOP, ORBIT, DRAW, AIR, WHEEL, REEL.** They are not in the mode list. Two of them need engine work that
-is not there: CHOP and REEL move or scrub a lane's loop position (the loops are notes, not audio, so REEL's falling
-pitch would need a per-lane audio buffer as well). ORBIT, DRAW, AIR and WHEEL are note surfaces like GLIDE and STRUM
-and need no engine change.
+**CHOP and REEL and the catch.** These two play no notes of their own, so while a lane is in either the catch
+remembers what the lane's loop itself plays (chops, scrubs and reverse included): KEEP then makes the last bars as
+they were heard the lane's loop. Three things follow. The lane's loop uses up the history of 256 notes even when
+nobody touches it (CATCH FULL says when that bit). A kept bar is pulled toward the grid again by Timing pull. And
+LAYER does not lay the old loop under such a take, because the take already is the loop.
+
+**Every lane's surface runs every frame**, so ORBIT's balls and DRAW's bar go on while another lane is in your
+hands; touch, pads, hands and stick go to the current lane's surface only. Everything a surface holds is let go
+when the app is left (the balls and the drawn bar with it): keep it if it should stay.
+
+The names: CHOP is also the name of an installed app (the slicer `chop`); as a play mode it is the owner's word
+and is only ever shown in Encore's MODE row.
 
 ## 5. Settings
 
-The sheet (R1 or MENU) has four pages; the first two are about the lane in the title (NEXT LANE steps it).
+The sheet (R1 or MENU) has four pages (12, 12, 12 and 6 rows); the first two are about the lane in the title (NEXT LANE steps it).
 
 Per lane: Plays, Mode, Voice (KIT, BASS, KEYS, LEAD, PAD), Pads (SCALE / HITS), Octave, Level, Pan, Tone, Space
 (reverb send), Echo (echo send), Duck, Hears, Left hand, Right hand, App input.
 
 For the whole app: Timing pull, Timing grid, Key snap, Keep mode, Band joins (ON PLAY: the band starts with PLAY;
 FIRST NOTE: with the first note played), Click, Starter band, Key, Scale, Tempo, Transport (Own / Follow), Duck
-release, Reverb size, Reverb level, Echo time, Echo feedback, Echo level, Ceiling, Master, Glide, Flux pair.
+release, Reverb size, Reverb level, Echo time, Echo feedback, Echo level, Ceiling, Master, Glide, Flux pair, and
+the play modes' own amounts: Chop repeat (1, 1/2, 1/4, 1/8; default 1), Orbit gravity (0 to 100 %, default 0),
+Air vibrato (0 to 100 %, default 50), Wheel voicing (CLOSE, WIDE, OPEN; default CLOSE), Reel fall (100 to 1000 ms,
+default 400). The last page of the sheet holds Flux pair and these five.
 
 Changing Key or Scale moves every SCALE lane's loop into the new key (and empties the undo list). Changing Starter
 band replaces lanes 1 to 3 and empties lane 4.
@@ -210,25 +283,37 @@ when the bracket is too narrow for its words they sit beside it, above the dashe
 
 Missing there, plainly: no hand movement can be played or kept (no sensors; kept lines in a patch still replay); no
 pitch bend or echo throw; no touch latch (a lane is in your hands only while its pad is held); the Hears and App
-input rows and the mix rows of page 3 are not on the `-` / `+` list; only PADS mode (GLIDE, FLUX and STRUM need a
-finger on a screen). Nothing ran on a SNAP: the pictures are from the simulator.
+input rows and the mix rows of page 3 are not on the `-` / `+` list; only PADS mode. The other nine are simply not
+offered there: GLIDE, FLUX, STRUM, CHOP, ORBIT, DRAW, WHEEL and REEL need a finger on a screen, and AIR needs the two
+depth sensors. A lane saved in one of them on a Rove plays as PADS on the SNAP (its Mode row keeps its value; a
+kept FLUX movement or AIR loudness line still replays; the catch does not remember a CHOP or REEL lane's loop there).
+Nothing ran on a SNAP: the pictures are from the simulator.
 
 ## 8. Left for stage 2
 
 LIFT, MORPH, band-follow and LIFE variation are not built. The seams: a lane's loop is one `Loop` value the engine
 swaps whole (`Engine::do_catch`, undo), so a variation or a morph is another `Loop` put in the same place; the
-history (`shared::History`) and the catch (`catch::catch`) are separate from playback; play modes are `Surface`s.
+history (`shared::History`) and the catch (`catch::catch`) are separate from playback; play modes are `Surface`s,
+and a mode that acts on the loop asks for a `Head` (repeat, stop, scrub, reverse), which is where a per-lane audio
+buffer would be driven from if lanes ever kept sound.
 
 ## 9. Cost
 
 Measured on the owner's Mac (release build, `PORTAMAX_VERIFY=encore`, the whole picture run: the starter band
-playing, live notes, hands, keeps, the three touch modes), other builds running on the machine at the time:
+playing, live notes, hands, keeps, all nine touch and hand modes, a keep of 150 notes), 2026-11-21:
 
-- audio: 4,410 blocks of 256 frames (a block lasts 5,333 us at 48 kHz): mean **39.5 us (0.74 % of the block)**,
-  worst **81.9 us (1.54 %)**;
-- picture (the app's own 800 x 432 frame, before the shell draws it): mean **1.00 ms**, worst **1.59 ms** over 23
-  frames (few frames: only the ones a picture was taken of; a later run than the audio figures). Before the screens
-  were restyled, at 720 x 432: mean 1.54 ms, worst 2.46 ms;
+- audio: 8,421 blocks of 256 frames (a block lasts 5,333 us at 48 kHz): mean **40.8 us (0.77 % of the block)** with
+  nothing else building on the machine (three runs: 40.8, 40.9, 40.8), 42.6 to 42.9 us with another build running.
+  Before the six new modes the same run (6,621 blocks) gave 39.9 us: the loop-position code costs nothing that can
+  be measured here;
+- the **worst block** of a run is the machine, not the engine. The same binary, run again and again: 62.0, 137.3,
+  60.5 us (nothing else building); 70.0, 62.5, 77.5 us (another build running); 163.2 and 117.6 us (straight after
+  a build of its own). Before the new modes: 71.2, 64.1, 66.8 us quiet, 120.8 us after a build. So the 163 us seen
+  once against 81.9 us earlier was noise: one block in eight thousand that the scheduler interrupted. Even that is
+  3 % of the block;
+- picture (the app's own 800 x 432 frame, before the shell draws it): mean **0.95 ms**, worst **2.1 ms** over 38
+  frames (few frames: only the ones a picture was taken of). The worst is WHEEL with a chord held (its wedge is
+  filled with four samples a pixel). Before the screens were restyled, at 720 x 432: mean 1.54 ms, worst 2.46 ms;
 - the peak of the whole run was 0.891, the ceiling (-1 dB).
 
 Not measured on the Cortex-M7. The engine's memory is fixed at start: about 7 MB by the sizes in the code, most of it delay lines

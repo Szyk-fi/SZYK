@@ -127,6 +127,6 @@ impl Surface for Glide {
         }
     }
     fn let_go(&mut self) {
-        self.touch(Touch::Up, &Ctx { tonic: 60, scale: 0, hits: false, rgb: 0, pad_held: [false; 8], pad_hit: [false; 8], in_hands: false, pair: 0 });
+        self.touch(Touch::Up, &Ctx::plain());
     }
 }
