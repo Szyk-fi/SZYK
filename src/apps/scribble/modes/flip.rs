@@ -309,7 +309,7 @@ impl Mode for Flip {
             words_on: [false, cx.sh.flip_hold.load(Relaxed), cx.sh.flip_choke.load(Relaxed), false],
             foot_cap: "SOUND",
             foot: s.name.clone(),
-            hint: if self.held.is_some() { "PLATTER TUNES THE HELD PAD".into() } else { "A PAD TAKES THIS PLACE".into() },
+            hint: if self.held.is_some() { "PLATTER TUNES THE HELD PAD".into() } else if Flip::chops(cx.sh) == 8 { "L1 + PAD TAKES THIS PLACE".into() } else { "A PAD TAKES THIS PLACE".into() },
             left: format!("{:.2} OF {:.1} S", pos * s.seconds(), s.seconds()),
             right: format!("{} OF 8 CHOPS", Flip::chops(cx.sh)),
         }

@@ -256,8 +256,8 @@ impl Mode for Juggle {
             foot_cap: "SOUND",
             foot: s.name.clone(),
             hint: "OUTER RING A, INNER RING B".into(),
-            left: format!("{} SOUNDING  \u{b7}  {}", deck_name(live), bar_beat(s, cx.bpm, o.jug_pos[live].get())),
-            right: format!("{} IN HAND  \u{b7}  {}", deck_name(1 - live), bar_beat(s, cx.bpm, o.jug_pos[1 - live].get())),
+            left: format!("{} PLAYS  \u{b7}  {}", deck_name(live), bar_beat(s, cx.bpm, o.jug_pos[live].get())),
+            right: format!("{} HELD  \u{b7}  {}", deck_name(1 - live), bar_beat(s, cx.bpm, o.jug_pos[1 - live].get())),
         }
     }
 

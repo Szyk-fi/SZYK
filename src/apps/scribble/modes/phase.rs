@@ -159,6 +159,9 @@ pub struct Phase {
     zero: Option<f64>,
     /// LOCK: the motor is taking the platter to this notch.
     lock: Option<f64>,
+    /// LOCK was pressed with a hand on the platter: it locks when the hand lets go.
+    lock_wanted: bool,
+    was_touched: bool,
     /// The angle the drifting motor is holding now.
     drift_at: Option<f64>,
     /// Where the next pad writes its note.
@@ -168,7 +171,7 @@ pub struct Phase {
 
 impl Phase {
     pub fn new() -> Phase {
-        Phase { zero: None, lock: None, drift_at: None, cursor: 0, flash: [0; 8] }
+        Phase { zero: None, lock: None, lock_wanted: false, was_touched: false, drift_at: None, cursor: 0, flash: [0; 8] }
     }
     /// The offset in steps (any number: it goes on round the sequence).
     fn offset(&self, angle: f64) -> f64 {
@@ -187,6 +190,7 @@ impl Phase {
     fn rezero(&mut self, sh: &Shared, angle: f64) {
         self.zero = Some(angle);
         self.lock = None;
+        self.lock_wanted = false;
         self.drift_at = None;
         sh.phase_zero.store(angle.to_bits(), Relaxed);
     }
@@ -211,12 +215,12 @@ impl Mode for Phase {
             seg: PANS.to_vec(),
             seg_on: Some(sh.get(PH_PAN).clamp(0, 1) as usize),
             words: ["LOCK", "RESET", "HALF", "DOUBLE"],
-            words_on: [self.lock.is_some(), false, speed == 0, speed == 2],
-            foot_cap: "SEQUENCE",
+            words_on: [self.lock.is_some() || self.lock_wanted, false, speed == 0, speed == 2],
+            foot_cap: "FROM",
             foot: SOURCES[sh.get(PH_SRC).clamp(0, 1) as usize].to_string(),
-            hint: if own { format!("A PAD WRITES STEP {} (L1: A REST)", self.cursor % len + 1) } else { "STEP'S PATTERN, WRITTEN IN STEP".into() },
+            hint: if own { format!("PAD WRITES STEP {}  \u{b7}  L1 = REST", self.cursor % len + 1) } else { "STEP'S PATTERN, WRITTEN IN STEP".into() },
             left: format!("SECOND IS {:.2} STEPS ON", off),
-            right: if drift > 0 { format!("DRIFT {} STEPS A MINUTE", drift) } else { "DRIFT OFF".into() },
+            right: if drift > 0 { format!("DRIFT {}/MIN", drift) } else { "DRIFT OFF".into() },
         }
     }
 
@@ -242,10 +246,9 @@ impl Mode for Phase {
     fn word(&mut self, cx: &mut Cx, k: usize) {
         match k {
             0 => {
-                if let Some(z) = self.zero {
-                    self.lock = Some(z + ((cx.angle - z) / STEP_RADS).round() * STEP_RADS);
-                    self.drift_at = None;
-                }
+                // the notch is chosen as the hand lets go (at once when no hand is on the platter)
+                self.lock_wanted = true;
+                self.drift_at = None;
             }
             1 => self.rezero(cx.sh, cx.angle),
             2 => cx.sh.t.set(PH_SPEED, if cx.sh.get(PH_SPEED) == 0 { 1 } else { 0 }),
@@ -273,13 +276,20 @@ impl Mode for Phase {
         };
         let touched = p.touched || sh.touched.load(Relaxed);
         if touched {
-            self.lock = None;
             self.drift_at = None;
+            if !self.was_touched {
+                // a hand taking the platter ends a LOCK that is on its way
+                self.lock = None;
+            }
+        } else if self.lock_wanted {
+            self.lock_wanted = false;
+            self.lock = Some(zero + ((p.angle - zero) / STEP_RADS).round() * STEP_RADS);
         }
+        self.was_touched = touched;
         if let Some(to) = self.lock {
             if (p.angle - to).abs() < 0.004 && p.velocity.abs() < 0.05 {
                 self.lock = None;
-            } else {
+            } else if !touched {
                 return Motor { torque: TORQUE, hold: Some(to), ..Motor::OFF };
             }
         }

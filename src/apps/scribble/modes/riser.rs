@@ -281,9 +281,9 @@ impl Mode for Riser {
             hint: "WIND FORWARD, LET GO TO DROP".into(),
             left: format!("WOUND {:.0} %  \u{b7}  ROLL {}", w * 100.0, ROLL_NAMES[((w * 4.0) as usize).min(3)]),
             right: match self.state {
-                State::Armed(_) => "DROP ON THE BAR LINE".into(),
+                State::Armed(_) => "ON THE BAR".into(),
                 State::Back => "SPINNING BACK".into(),
-                State::Open if self.auto.is_some() => format!("BUILDING OVER {} BAR{}", BARS[bars], if bars == 0 { "" } else { "S" }),
+                State::Open if self.auto.is_some() => format!("OVER {} BAR{}", BARS[bars], if bars == 0 { "" } else { "S" }),
                 State::Open => format!("{} DROPS", cx.sh.out.riser_drops.load(Relaxed)),
             },
         }

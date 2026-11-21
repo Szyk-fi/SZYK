@@ -2674,7 +2674,7 @@ fn riser_let_go_it_drops_on_the_bar_line_with_an_impact_and_the_platter_spins_ba
     assert!(r.app.transport.snap().beat < 3.0);
     r.app.sim.release();
     r.run(12);
-    assert_eq!(r.app.panel().right, "DROP ON THE BAR LINE");
+    assert_eq!(r.app.panel().right, "ON THE BAR");
     assert!(drops(&r) == 0 && (wound(&r) - 2.0 / 3.0).abs() < 0.02, "until the bar line the build stays: {}", wound(&r));
     assert!((r.app.reading.angle - a0 - 2.0 * TURN).abs() < 0.1, "the motor holds the platter where it was let go");
     let tick_beats = r.app.transport.bpm() as f64 / 60.0 / 30.0;
@@ -2726,7 +2726,7 @@ fn riser_build_winds_it_by_motor_and_stays_keeps_it_wound() {
     r.app.toggle_play();
     r.seconds(0.2);
     r.tap(0);
-    assert!(r.app.panel().tiles[0].on && r.app.panel().right == "BUILDING OVER 1 BAR");
+    assert!(r.app.panel().tiles[0].on && r.app.panel().right == "OVER 1 BAR");
     // it starts on the next bar line (beat 4) and is half wound at beat 6
     while r.app.transport.snap().beat < 4.0 {
         r.run(1);
@@ -2885,9 +2885,10 @@ fn phase_notches_where_the_copies_lock_free_between_and_lock_reset() {
     r.app.sim.grab();
     r.app.sim.turn(0.2 * NOTCH16, 0.2);
     r.seconds(0.4);
-    r.app.sim.release();
-    r.run(2);
+    // (pressed with the hand still on, it waits for the hand to let go)
     r.touch_hit(HitId::Word(0));
+    assert!(r.app.panel().words_on[0] && (phase_off(&r) - 3.7).abs() < 0.02);
+    r.app.sim.release();
     r.seconds(1.5);
     assert!((phase_off(&r) - 4.0).abs() < 0.015, "3.7 goes to 4: {}", phase_off(&r));
     assert_eq!(r.app.panel().words_on[0], false, "and LOCK is done");
@@ -2948,7 +2949,7 @@ fn phase_half_double_split_and_drift() {
     r.app.sh.t.set(PH_DRIFT, 60);
     r.seconds(4.0);
     assert!((phase_off(&r) - 4.0).abs() < 0.3, "four seconds, four steps: {}", phase_off(&r));
-    assert!(r.app.panel().right.contains("60 STEPS A MINUTE"));
+    assert_eq!(r.app.panel().right, "DRIFT 60/MIN");
     r.app.sim.grab();
     r.seconds(0.2);
     let held = phase_off(&r);

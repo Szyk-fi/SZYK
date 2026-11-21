@@ -228,7 +228,7 @@ impl Mode for Crank {
                 0 => "TURN IT AND IT PLAYS".into(),
                 1 if self.pace.abs() < 1.0 => "TURN IT: THE MOTOR KEEPS YOUR PACE".into(),
                 1 => format!("THE MOTOR KEEPS {:.0} BPM", self.pace.abs() * 8.0),
-                _ if cx.running => format!("ONE TURN EVERY TWO BARS AT {:.0}", cx.bpm),
+                _ if cx.running => format!("TWO BARS A TURN AT {:.0}", cx.bpm),
                 _ => "AUTO: START THE TRANSPORT".into(),
             },
             right: format!("STEP {}", Self::step_at(p.angle) + 1),
