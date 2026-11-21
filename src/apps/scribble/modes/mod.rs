@@ -9,6 +9,7 @@
 
 pub mod bow;
 pub mod crank;
+pub mod dial;
 pub mod grain;
 pub mod reel;
 pub mod scratch;
@@ -89,6 +90,8 @@ pub struct Cx<'a> {
     pub beat: f64,
     pub plays: &'a str,
     pub route_step: i32,
+    /// The modulation bus (none in a host without one).
+    pub modbus: Option<&'a crate::modbus::ModBus>,
 }
 
 impl Cx<'_> {
@@ -119,10 +122,13 @@ pub trait Mode {
         Vec::new()
     }
     fn restore(&mut self, _sh: &Shared, _saved: &[Param]) {}
+    /// Every tick, whichever mode is on screen: what must go on when the mode is not being played (DIAL's wheels
+    /// keep sending their values).
+    fn always(&mut self, _sh: &Shared, _modbus: Option<&crate::modbus::ModBus>) {}
 }
 
 pub fn all() -> Vec<Box<dyn Mode>> {
-    vec![Box::new(scratch::Scratch::new()), Box::new(reel::Reel::new()), Box::new(crank::Crank::new()), Box::new(bow::Bow::new()), Box::new(grain::GrainMode::new()), Box::new(step::Step::new())]
+    vec![Box::new(scratch::Scratch::new()), Box::new(reel::Reel::new()), Box::new(crank::Crank::new()), Box::new(bow::Bow::new()), Box::new(grain::GrainMode::new()), Box::new(step::Step::new()), Box::new(dial::Dial::new())]
 }
 
 /// A point on a circle round the platter: `a` in radians, 0 = up, clockwise.

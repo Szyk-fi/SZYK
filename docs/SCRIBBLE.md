@@ -4,8 +4,8 @@ Scribble is the app for the platter: the small motorised disc that takes the joy
 ([PLATTER.md](PLATTER.md)). It is one screen with a rail of modes down the left and the platter in the middle. Each
 mode gives the platter a different job.
 
-**Twelve modes were asked for. Six are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN and STEP.** The
-other six (DIAL, JUGGLE, FLIP, ROLL, RISER, PHASE) are not in the list; nothing of them is on screen and none of
+**Twelve modes were asked for. Seven are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN, STEP and
+DIAL.** The other five (JUGGLE, FLIP, ROLL, RISER, PHASE) are not in the list; nothing of them is on screen and none of
 their settings exist. The rail already pages for twelve (section 2).
 
 **Nobody has heard it and no real motor has turned.** Everything below was checked by tests that count cycles,
@@ -193,6 +193,27 @@ Sixteen or thirty-two steps (LENGTH). Each step holds any of the eight pads' not
 * Not built: an undo, velocity per note, swing, more than eight notes, a pattern longer than 32 steps. An empty
   sequence is what a new one is.
 
+## 6c. DIAL: a control wheel for any other app
+
+This is how another app gets a wheel now that the stick is going. Eight wheels, one a pad: the platter turns the one
+that is chosen, the others keep their values (the tiles show them, 0 to 100).
+
+* Each wheel is a **source on the mod bus** ("Scribble: Dial 1" to "Dial 8", 0..1). Any app's dial can be given one
+  in its mod sheet or on the Patch map, the same way as any other source. Nothing new was added to that routing.
+* Each wheel can also be **sent straight to one input** of another app (TO, the chevrons; every input on the bus but
+  the Mixer's and Scribble's own). It adds to that input: nothing at the wheel's middle, down the input's range at 0
+  and up at 1, times `Dial amount`.
+* **FEEL** is what the motor makes the wheel feel like: SMOOTH (free), DETENT (24 clicks a turn, and the value moves
+  through `Dial steps` values, one a click), SPRING (it goes back to the middle when let go, for a bend), STOPS (a
+  wall at 0 and at 1). `Dial strength` is how firm the clicks and the spring are. `Dial turn` is how far the platter
+  turns for the whole range (a quarter, half, one or two turns). In SMOOTH, DETENT and SPRING a wheel turned past its
+  end stays at the end and answers at once when turned back.
+* **CENTRE**, **ZERO**, **FULL** set the chosen wheel. **INVERT** turns it over.
+* The wheels keep sending their values when another mode, or another app, is on screen. A patch keeps the values,
+  what each wheel is sent to (by name) and which are inverted.
+* The values are written by the screen thread, thirty times a second: a control, not an audio-rate signal. DIAL
+  makes no sound.
+
 ## 7. Settings (every amount is a row with a default)
 
 | Row | Range | Default |
@@ -232,14 +253,19 @@ Sixteen or thirty-two steps (LENGTH). Each step holds any of the eight pads' not
 | Step octave | -1 to +1 | 0 |
 | Step gate | 10 to 100 % of a step | 60 % |
 | Step detent | 0 to 100 % of 3 mN m | 60 % |
+| Dial feel | SMOOTH, DETENT, SPRING, STOPS | SMOOTH |
+| Dial turn | 1/4, 1/2, 1, 2 turns | 1/2 turn |
+| Dial steps | 2 to 32 | 12 |
+| Dial amount | 0 to 100 % | 100 % |
+| Dial strength | 0 to 100 % | 60 % |
 
 Root and Scale do nothing in SCRATCH and REEL (they have no notes). A patch keeps the rows, the sound's name, what
-REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays. Nineteen factory presets
+REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays, and DIAL's wheels. Twenty-two factory presets
 (`assets/presets/scribble.json`, written from `src/apps/scribble/bank.rs` by a test).
 
 ## 8. Where things are
 
-`src/apps/scribble/`: `mod.rs` (the app), `engine.rs` (the audio thread's frame), `modes/{scratch,reel,crank,bow,grain,step}.rs`
+`src/apps/scribble/`: `mod.rs` (the app), `engine.rs` (the audio thread's frame), `modes/{scratch,reel,crank,bow,grain,step,dial}.rs`
 (each mode: what the screen thread does and what the audio thread plays), `sounds.rs`, `ui.rs`, `model.rs`,
 `shared.rs`, `bank.rs`, `tests.rs`. The look is `src/ui_kit/`. Pictures: `PORTAMAX_VERIFY=scribble`
 (`examples/slint_common/display_preview.rs`, `verify_scribble`) writes `progress-shots/scribble1-*.png`.

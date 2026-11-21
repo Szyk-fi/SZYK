@@ -83,7 +83,8 @@ that uses the platter keeps it. Otherwise the motor is off.
   bench), so its behaviour is the same and its tests are exact.
 * **Apps that only know the stick are left alone.** The stick is still drawn and still works for every other app;
   nothing maps the platter onto stick axes (a spinning disc has no rest position to spring back to, so any such
-  mapping would be a guess per app). Scribble's DIAL mode is the intended way for other apps to get a wheel.
+  mapping would be a guess per app). Scribble's DIAL mode is how another app gets a wheel: eight wheels that are
+  sources on the mod bus and can be sent to any input ([SCRIBBLE.md](SCRIBBLE.md)).
 
 ## 5. What is estimated (in `src/platter.rs`, all named constants)
 

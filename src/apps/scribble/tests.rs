@@ -1746,3 +1746,153 @@ fn step_plays_any_instrument_on_the_note_bus_and_the_state_comes_back() {
     r.tap(10);
     assert_eq!(r.app.panel().tiles[0].text, "A2");
 }
+
+// ---------------------------------------------------------------------------------------------- DIAL
+
+fn dial() -> Rig {
+    let mut r = Rig::new();
+    r.app.set_mode(M_DIAL as usize);
+    r.run(3);
+    r.out.clear();
+    r
+}
+fn wheel(r: &Rig, w: usize) -> f32 {
+    r.app.sh.dials[w].get()
+}
+
+#[test]
+fn dial_the_platter_turns_the_chosen_wheel_and_the_others_keep_their_values() {
+    use std::f64::consts::TAU;
+    let mut r = dial();
+    assert!((0..8).all(|w| wheel(&r, w) == 0.5), "every wheel starts in the middle");
+    r.app.sim.grab();
+    // the whole range is half a turn: an eighth of a turn is a quarter of the range
+    r.app.sim.turn(TAU / 8.0, 0.3);
+    r.seconds(0.6);
+    assert!((wheel(&r, 0) - 0.75).abs() < 0.01, "{}", wheel(&r, 0));
+    r.app.sim.turn(-TAU / 4.0, 0.4);
+    r.seconds(0.8);
+    assert!((wheel(&r, 0) - 0.25).abs() < 0.01);
+    // past the end it stays at the end, and turning back answers at once
+    r.app.sim.turn(TAU, 0.8);
+    r.seconds(1.2);
+    assert_eq!(wheel(&r, 0), 1.0);
+    r.app.sim.turn(-TAU / 8.0, 0.3);
+    r.seconds(0.6);
+    assert!((wheel(&r, 0) - 0.75).abs() < 0.01, "back from the end at once: {}", wheel(&r, 0));
+    // another wheel
+    r.tap(2);
+    r.app.sim.turn(-TAU / 8.0, 0.3);
+    r.seconds(0.6);
+    assert!((wheel(&r, 2) - 0.25).abs() < 0.01 && (wheel(&r, 0) - 0.75).abs() < 0.01, "the third moves, the first keeps its value");
+    assert!(r.app.panel().tiles[2].on && r.app.panel().tiles[0].text == "75");
+    // the words
+    r.tap(10);
+    assert_eq!(wheel(&r, 2), 1.0, "FULL");
+    r.tap(9);
+    assert_eq!(wheel(&r, 2), 0.0, "ZERO");
+    r.tap(8);
+    assert_eq!(wheel(&r, 2), 0.5, "CENTRE");
+    // a longer turn for the range is a setting
+    r.app.sh.t.set(D_TURN, 3);
+    r.run(1);
+    r.app.sim.turn(TAU / 2.0, 0.5);
+    r.seconds(1.0);
+    assert!((wheel(&r, 2) - 0.75).abs() < 0.01, "two turns for the range: half a turn is a quarter");
+    assert_eq!(peak(&r.out), 0.0, "DIAL makes no sound");
+    let saved = r.app.instance_params();
+    let mut b = Rig::new();
+    b.app.restore_params(&saved);
+    assert_eq!(b.app.instance_params(), saved);
+    assert!((wheel(&b, 0) - 0.75).abs() < 0.01);
+}
+
+#[test]
+fn dial_the_motor_gives_the_wheel_its_feel() {
+    use crate::platter::Haptic;
+    use std::f64::consts::TAU;
+    // DETENT: clicks, and the value in steps
+    let mut r = dial();
+    r.touch_hit(HitId::Seg(1));
+    r.run(2);
+    assert!(matches!(r.app.platter().unwrap().haptic, Haptic::Detents { count: 24, .. }));
+    r.app.sim.grab();
+    r.app.sim.turn(3.0 * TAU / 24.0, 0.4);
+    r.seconds(0.8);
+    r.app.sim.release();
+    r.seconds(1.0);
+    // twelve steps: the middle is step 6 of 0..11 (5.5 rounds up), three clicks on is step 9
+    assert!((wheel(&r, 0) - 9.0 / 11.0).abs() < 1e-4, "{}", wheel(&r, 0));
+    let at = r.app.reading.angle / (TAU / 24.0);
+    assert!((at - at.round()).abs() < 0.05, "it rests in a click");
+    // SPRING: let go and it is back in the middle
+    let mut r = dial();
+    r.touch_hit(HitId::Seg(2));
+    r.run(2);
+    r.app.sim.grab();
+    r.app.sim.turn(0.6, 0.3);
+    r.seconds(0.6);
+    assert!(wheel(&r, 0) > 0.65, "bent: {}", wheel(&r, 0));
+    assert!(matches!(r.app.platter().unwrap().haptic, Haptic::Spring { .. }));
+    r.app.sim.release();
+    r.seconds(2.0);
+    assert!((wheel(&r, 0) - 0.5).abs() < 0.02, "let go, it springs back to the middle: {}", wheel(&r, 0));
+    // STOPS: a wall at each end
+    let mut r = dial();
+    r.touch_hit(HitId::Seg(3));
+    r.run(2);
+    r.app.sim.flick(25.0);
+    r.seconds(2.5);
+    assert!(matches!(r.app.platter().unwrap().haptic, Haptic::Stops { .. }));
+    assert!(wheel(&r, 0) > 0.97 && r.app.reading.angle < TAU / 4.0 + 0.1, "thrown at the wall it ends at the wall: value {}, {} rad", wheel(&r, 0), r.app.reading.angle);
+    // (a wall is 6 mN m: a throw this hard goes a way into it and is brought back)
+    r.app.sim.flick(-30.0);
+    r.seconds(5.0);
+    assert!(wheel(&r, 0) < 0.03 && r.app.reading.angle > -TAU / 4.0 - 0.1, "value {}, {} rad", wheel(&r, 0), r.app.reading.angle);
+}
+
+#[test]
+fn dial_each_wheel_is_a_source_on_the_mod_bus_and_can_move_one_input_of_another_app() {
+    let (modbus, mixer, bus) = (Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+    let cutoff = modbus.register("Synth: Cutoff");
+    let input = modbus.index_of("Synth: Cutoff").unwrap();
+    let mut app = ScribbleApp::new(Arc::clone(&modbus), mixer, bus, None, Arc::new(Clock::new()));
+    let src: Vec<usize> = (0..8).map(|w| modbus.source_index(&modes::dial::source_name(w)).expect("each wheel is a source")).collect();
+    app.set_mode(M_DIAL as usize);
+    app.tick(&Input::default());
+    assert!((modbus.peek_source(src[0]) - 0.5).abs() < 1e-6);
+    let rest = (cutoff.get(), modbus.peek(input));
+    // the chevrons choose where the chosen wheel goes
+    let h = hits(false, 0, MODES, 4).into_iter().find(|h| h.id == HitId::FootNext).unwrap();
+    for _ in 0..40 {
+        if app.panel().foot == "Synth: Cutoff" {
+            break;
+        }
+        app.pointer(h.x as f32 + 5.0, h.y as f32 + 5.0);
+        app.pointer(-1.0, -1.0);
+    }
+    assert_eq!(app.panel().foot, "Synth: Cutoff");
+    assert!(!modes::dial::Dial::choices(&modbus).iter().any(|n| n.starts_with("Mixer: ") || n.starts_with("Scribble")));
+    app.sim.grab();
+    app.sim.turn(std::f64::consts::TAU / 4.0, 0.3);
+    for _ in 0..20 {
+        app.tick(&Input::default());
+    }
+    assert!((modbus.peek_source(src[0]) - 1.0).abs() < 0.01, "the source is the wheel's value");
+    let moved = (cutoff.get(), modbus.peek(input));
+    assert!(moved != rest, "and the input it is sent to has moved: {rest:?} to {moved:?}");
+    // INVERT turns it over; the other wheels are untouched
+    let w = hits(false, 0, MODES, 4).into_iter().find(|h| h.id == HitId::Word(3)).unwrap();
+    app.pointer(w.x as f32 + 5.0, w.y as f32 + 5.0);
+    app.pointer(-1.0, -1.0);
+    app.tick(&Input::default());
+    assert!(modbus.peek_source(src[0]) < 0.01 && (modbus.peek_source(src[5]) - 0.5).abs() < 1e-6);
+    // in another mode the wheels keep what they were left at
+    app.set_mode(M_SCRATCH as usize);
+    for _ in 0..5 {
+        app.tick(&Input::default());
+    }
+    assert!(modbus.peek_source(src[0]) < 0.01);
+    let saved = app.instance_params();
+    assert!(saved.iter().any(|p| p.label == "Dial 1 to" && p.value == "Synth: Cutoff"));
+}

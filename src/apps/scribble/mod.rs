@@ -149,6 +149,7 @@ pub struct ScribbleApp {
     /// The route's audio-thread end, where the app was built without audio wiring (the tests take it).
     pub note_out: Option<NoteOut>,
     bus: Option<Arc<AudioBus>>,
+    modbus: Option<Arc<ModBus>>,
     /// Scribble's own AudioBus source (REEL must not listen to it).
     own_src: usize,
     /// What REEL hears.
@@ -199,7 +200,12 @@ impl ScribbleApp {
         let own_src = bus.index_of(NAME).unwrap_or(NO_SOURCE);
         let wiring = Wiring { sh: Arc::clone(&sh), transport: Arc::clone(&transport), mix_level, ext_mix_level, bus_mix, device: Arc::clone(&device), own: Arc::clone(&own), reader: SourceReader::new(Arc::clone(&bus)), out };
         let mut app = ScribbleApp::build(sh, transport, Some(wiring), route, device, own, samples_dir());
+        // DIAL's eight wheels are sources on the mod bus from the start, so other apps can be given them
+        for w in 0..modes::dial::WHEELS {
+            modbus.declare_source(ID, &modes::dial::source_name(w));
+        }
         app.bus = Some(bus);
+        app.modbus = Some(modbus);
         app.own_src = own_src;
         app
     }
@@ -226,6 +232,7 @@ impl ScribbleApp {
             route,
             note_out: None,
             bus: None,
+            modbus: None,
             own_src: NO_SOURCE,
             listen: NO_SOURCE,
             device,
@@ -271,7 +278,8 @@ impl ScribbleApp {
         let sound = Arc::clone(&self.lib.current);
         let source = self.source_name();
         let (beat, plays) = (self.transport.snap().beat, self.route.label());
-        let mut cx = Cx { sh: &sh, sound: &sound, shift, running: self.transport.running(), bpm: self.transport.bpm(), frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0, beat, plays: &plays, route_step: 0 };
+        let mb = self.modbus.clone();
+        let mut cx = Cx { sh: &sh, sound: &sound, shift, running: self.transport.running(), bpm: self.transport.bpm(), frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0, beat, plays: &plays, route_step: 0, modbus: mb.as_deref() };
         let m = self.mode();
         let out = f(self.modes[m].as_mut(), &mut cx);
         let (say, step, src_step, route_step) = (cx.say.take(), cx.sound_step, cx.source_step, cx.route_step);
@@ -293,7 +301,8 @@ impl ScribbleApp {
     fn cx_view<R>(&self, f: impl FnOnce(&dyn Mode, &Cx) -> R) -> R {
         let source = self.source_name();
         let (beat, plays) = (self.transport.snap().beat, self.route.label());
-        let cx = Cx { sh: &self.sh, sound: &self.lib.current, shift: false, running: self.transport.running(), bpm: self.transport.bpm(), frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0, beat, plays: &plays, route_step: 0 };
+        let mb = self.modbus.clone();
+        let cx = Cx { sh: &self.sh, sound: &self.lib.current, shift: false, running: self.transport.running(), bpm: self.transport.bpm(), frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0, beat, plays: &plays, route_step: 0, modbus: mb.as_deref() };
         f(self.modes[self.mode()].as_ref(), &cx)
     }
 
@@ -398,6 +407,9 @@ impl ScribbleApp {
             G_PITCH => format!("{v:+} SEMITONES"),
             ST_LEN => pick(&modes::step::LENGTHS),
             ST_OCT => format!("{v:+}"),
+            D_FEEL => pick(&modes::dial::FEELS),
+            D_TURN => modes::dial::TURNS[v.clamp(0, 3) as usize].0.to_string(),
+            D_STEPS => format!("{v} STEPS"),
             _ => format!("{v}%"),
         }
     }
@@ -648,7 +660,8 @@ impl ScribbleApp {
                 let sound = Arc::clone(&self.lib.current);
                 let source = String::new();
                 let (beat, plays) = (0.0, String::new());
-                let mut cx = Cx { sh: &sh, sound: &sound, shift: false, running: false, bpm: 0.0, frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0, beat, plays: &plays, route_step: 0 };
+                let mb = self.modbus.clone();
+                let mut cx = Cx { sh: &sh, sound: &sound, shift: false, running: false, bpm: 0.0, frames: self.frames, angle: self.reading.angle, say: None, sound_step: 0, source: &source, source_step: 0, beat, plays: &plays, route_step: 0, modbus: mb.as_deref() };
                 self.modes[old.min(MODES - 1)].leave(&mut cx);
             }
             self.mode_seen = m;
@@ -719,6 +732,10 @@ impl ScribbleApp {
         self.motor = motor.sane();
         self.sh.touched.store(self.armed && (r.touched || self.finger.is_some()), Relaxed);
         self.lib.tidy(&self.sh);
+        let (sh, mb) = (Arc::clone(&self.sh), self.modbus.clone());
+        for m in self.modes.iter_mut() {
+            m.always(&sh, mb.as_deref());
+        }
     }
 
     pub fn paint(&mut self) -> Vec<u8> {

@@ -4,7 +4,7 @@
 
 use super::model::*;
 
-pub const CATEGORIES: [&str; 6] = ["Scratch", "Reel", "Crank", "Bow", "Grain", "Step"];
+pub const CATEGORIES: [&str; 7] = ["Scratch", "Reel", "Crank", "Bow", "Grain", "Step", "Dial"];
 
 pub type Preset = (&'static str, &'static str, &'static str, &'static str, &'static [(usize, i32)]);
 
@@ -28,4 +28,7 @@ pub const PRESETS: &[Preset] = &[
     ("Slow Drift", "Grain", "moving", "Long grains and the motor at 1 rpm: with HOLD on, the whole sound passes in a minute.", &[(P_MODE, M_GRAIN), (G_SIZE, 300), (G_DENS, 16), (G_SPREAD, 25), (G_MOTOR, 1)]),
     ("Sixteen", "Step", "plain", "An empty bar of sixteen steps. Stopped, turn the platter a click at a time and place notes with the pads; running, the platter is the playhead.", &[(P_MODE, M_STEP), (ST_LEN, 0), (ST_DETENT, 60)]),
     ("Two Bars", "Step", "long", "Thirty-two steps, one turn every two bars, light clicks and short notes.", &[(P_MODE, M_STEP), (ST_LEN, 1), (ST_DETENT, 35), (ST_GATE, 40)]),
+    ("Bend Wheel", "Dial", "sprung", "A wheel that springs back to its middle, a quarter turn for its whole range: send it to a pitch or a filter and let go.", &[(P_MODE, M_DIAL), (D_FEEL, 2), (D_TURN, 0), (D_STRENGTH, 70)]),
+    ("Twelve Clicks", "Dial", "stepped", "A wheel that clicks through twelve values in half a turn.", &[(P_MODE, M_DIAL), (D_FEEL, 1), (D_TURN, 1), (D_STEPS, 12)]),
+    ("End To End", "Dial", "plain", "A wheel with a wall at each end, one turn from 0 to 100.", &[(P_MODE, M_DIAL), (D_FEEL, 3), (D_TURN, 2)]),
 ];

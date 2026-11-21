@@ -11,3 +11,14 @@ audio_in_ports = ["Reel In"]
 mod_inputs = [
     "Mixer: Scribble Level",
 ]
+# Modulation outputs this app publishes (checked by registry.rs's tests): DIAL's eight wheels.
+mod_outputs = [
+    "Scribble: Dial 1",
+    "Scribble: Dial 2",
+    "Scribble: Dial 3",
+    "Scribble: Dial 4",
+    "Scribble: Dial 5",
+    "Scribble: Dial 6",
+    "Scribble: Dial 7",
+    "Scribble: Dial 8",
+]

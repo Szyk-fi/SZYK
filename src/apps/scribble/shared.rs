@@ -88,6 +88,9 @@ pub struct Shared {
     /// The notes on each step: one bit for each of the eight pads.
     pub step_cells: [AtomicU8; 32],
     pub step_mute: AtomicBool,
+    // --- DIAL
+    /// The eight wheels, 0..1.
+    pub dials: [AtomicF32; 8],
     pub out: Out,
 }
 
@@ -127,6 +130,7 @@ impl Shared {
             grain_at: std::array::from_fn(|_| AtomicF32::new(-1.0)),
             step_cells: std::array::from_fn(|_| AtomicU8::new(0)),
             step_mute: AtomicBool::new(false),
+            dials: std::array::from_fn(|_| AtomicF32::new(0.5)),
             out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0), step_now: AtomicU32::new(0), step_notes: AtomicU32::new(0) },
         }
     }

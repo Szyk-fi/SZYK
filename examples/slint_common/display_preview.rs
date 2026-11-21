@@ -6418,7 +6418,10 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     ui.set_active_app_name("Scribble".into());
     let shot = |name: &str| save(window, directory, &format!("scribble1-{name}"), 800, 480);
     let bus = Arc::new(AudioBus::new());
-    let mut app = ScribbleApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::clone(&bus), None, Arc::new(clock::Clock::new()));
+    // an input of another app for DIAL to move
+    let modbus = Arc::new(ModBus::new());
+    let _cutoff = modbus.register("Keys: Cutoff");
+    let mut app = ScribbleApp::new(Arc::clone(&modbus), Arc::new(MixerBus::new()), Arc::clone(&bus), None, Arc::new(clock::Clock::new()));
     // another app for REEL to hear: a plucked arpeggio written to the bus as an instrument's output would be
     let keys = bus.register("Keys");
     let keys_at = std::cell::Cell::new(0u64);
@@ -6753,6 +6756,50 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     shot("step-3-thirty-two");
     cost("STEP");
     app.toggle_play();
+    touch(&mut app, sui::HitId::Seg(0));
+
+    // ------------------------------------------------------------------ DIAL
+    app.set_mode(M_DIAL as usize);
+    play(&mut app, &mut proc, 60, &idle);
+    audio_us.set((0.0, 0, 0.0));
+    // 0. the first wheel sent to another app's input and turned up by hand; the third and sixth wheels left elsewhere
+    app.sh.dials[2].set(0.2);
+    app.sh.dials[5].set(0.9);
+    for _ in 0..8 {
+        if app.panel().foot == "Keys: Cutoff" { break; }
+        touch(&mut app, sui::HitId::FootNext);
+    }
+    assert_eq!(app.panel().foot, "Keys: Cutoff");
+    app.sim.grab();
+    app.sim.turn(std::f64::consts::TAU / 8.0, 0.4);
+    play(&mut app, &mut proc, 25, &idle);
+    assert!((app.sh.dials[0].get() - 0.75).abs() < 0.02, "an eighth of a turn is a quarter of the range: {}", app.sh.dials[0].get());
+    let src = modbus.source_index("Scribble: Dial 1").expect("the wheel is a source");
+    assert!((modbus.peek_source(src) - 0.75).abs() < 0.02);
+    refresh(ui, &mut app);
+    shot("dial-0-smooth-to-an-input");
+    // 1. DETENT on the fourth wheel: twelve values
+    let pad3 = |k: usize| { let mut i = Input::default(); i.grid[3] = k < 2; i };
+    play(&mut app, &mut proc, 4, &pad3);
+    touch(&mut app, sui::HitId::Seg(1));
+    app.sim.turn(-2.0 * std::f64::consts::TAU / 24.0, 0.3);
+    play(&mut app, &mut proc, 25, &idle);
+    refresh(ui, &mut app);
+    shot("dial-1-detent");
+    // 2. SPRING on the second wheel, held bent
+    let pad1 = |k: usize| { let mut i = Input::default(); i.grid[1] = k < 2; i };
+    play(&mut app, &mut proc, 4, &pad1);
+    touch(&mut app, sui::HitId::Seg(2));
+    play(&mut app, &mut proc, 2, &idle);
+    app.sim.turn(0.7, 0.3);
+    play(&mut app, &mut proc, 20, &idle);
+    assert!(app.sh.dials[1].get() > 0.65);
+    refresh(ui, &mut app);
+    shot("dial-2-spring-bent");
+    app.sim.release();
+    play(&mut app, &mut proc, 60, &idle);
+    assert!((app.sh.dials[1].get() - 0.5).abs() < 0.03, "let go, the wheel is back in the middle: {}", app.sh.dials[1].get());
+    cost("DIAL");
     touch(&mut app, sui::HitId::Seg(0));
     app.set_mode(M_SCRATCH as usize);
     play(&mut app, &mut proc, 60, &idle);

@@ -1162,7 +1162,8 @@ No ports (a screen-only app).
 | in | audio | audio | wired | takes another app's audio (contract test) |
 | out | audio Scribble | audio | wired | declared on the AudioBus |
 | out | notes Scribble Step | notes | unverified | declared; the generic scenario did not make it play |
-| n/a | Gate Out | - | missing | the Eurorack rule asks for it |
+| out | Scribble: Dial 1–8 (8) | CV | works | moved in the audit |
+| n/a | Gate Out | - | n/a | STEP sends up to eight notes a step on its Notes cable (Scribble Step) and its other modes send none; one gate and pitch pair would have to pick a note. |
 
 ### Skyveil
 
@@ -1984,4 +1985,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-135 apps. Port rows: 374 works, 775 wired, 125 unverified, 0 declared only, 1 missing, 14 n/a.
+135 apps. Port rows: 375 works, 775 wired, 125 unverified, 0 declared only, 0 missing, 15 n/a.
