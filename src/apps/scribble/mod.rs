@@ -410,6 +410,8 @@ impl ScribbleApp {
             D_FEEL => pick(&modes::dial::FEELS),
             D_TURN => modes::dial::TURNS[v.clamp(0, 3) as usize].0.to_string(),
             D_STEPS => format!("{v} STEPS"),
+            J_LOOP => pick(&modes::juggle::LOOPS),
+            J_QUANT => pick(&modes::juggle::QUANT),
             _ => format!("{v}%"),
         }
     }

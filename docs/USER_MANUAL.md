@@ -1814,6 +1814,8 @@ One screen: the modes on a rail at the left (up / down), the platter in the midd
 
 **DIAL.** A control wheel for any other app: eight wheels, one a pad, the platter turning the chosen one. Each is a source on the mod bus (`Scribble: Dial 1` to `Dial 8`) that any dial can be given, and TO sends it straight to one input. FEEL: SMOOTH, DETENT, SPRING (back to the middle, for a bend) or STOPS. CENTRE, ZERO, FULL, INVERT.
 
+**JUGGLE.** Two decks of the sound, A and B; one sounds, in time with the transport, and the platter holds the other, stopped (a turn is a bar, a notch marks each bar line). Pull the held deck back to where it should come in and press SWITCH (or pass the left hand over its sensor): on the next beat it sounds and the platter holds the other. Pads: three cue points a deck and SWITCH. LOOP OFF / 1/2 BAR / 1 BAR, CUT, SNAP (in time to the sixteenth), NOW, RESET.
+
 The SNAP has no platter: Scribble is not offered there. Nobody has heard it yet and no real motor has turned: see [SCRIBBLE.md](SCRIBBLE.md) for what was tested and what was not.
 
 ## Polish notes (2026-11-07)

@@ -6804,6 +6804,39 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     assert!((app.sh.dials[1].get() - 0.5).abs() < 0.03, "let go, the wheel is back in the middle: {}", app.sh.dials[1].get());
     cost("DIAL");
     touch(&mut app, sui::HitId::Seg(0));
+
+    // ------------------------------------------------------------------ JUGGLE
+    app.sim.release();
+    app.set_mode(M_JUGGLE as usize);
+    if !app.transport.running() { app.toggle_play(); }
+    play(&mut app, &mut proc, 30, &idle);
+    audio_us.set((0.0, 0, 0.0));
+    // 0. deck A sounding, deck B held on its first cue
+    play(&mut app, &mut proc, 70, &idle);
+    assert_eq!(app.sh.out.jug_sounding.load(Relaxed), 0);
+    refresh(ui, &mut app);
+    shot("juggle-0-a-sounds-b-held");
+    // 1. deck B pulled back by hand and a cue set on it there
+    app.sim.grab();
+    app.sim.turn(-2.2, 0.4);
+    play(&mut app, &mut proc, 16, &idle);
+    touch(&mut app, sui::HitId::Tile(5));
+    play(&mut app, &mut proc, 2, &idle);
+    refresh(ui, &mut app);
+    shot("juggle-1-b-pulled-back-cue-set");
+    // 2. SWITCH asked for: it waits for the beat, then B sounds and the platter holds A
+    app.sim.release();
+    touch(&mut app, sui::HitId::Tile(3));
+    let mut waited = 0;
+    while app.sh.out.jug_sounding.load(Relaxed) == 0 && waited < 60 {
+        play(&mut app, &mut proc, 1, &idle);
+        waited += 1;
+    }
+    assert_eq!(app.sh.out.jug_sounding.load(Relaxed), 1, "the switch came on a beat");
+    play(&mut app, &mut proc, 24, &idle);
+    refresh(ui, &mut app);
+    shot("juggle-2-switched-b-sounds");
+    cost("JUGGLE");
     app.set_mode(M_SCRATCH as usize);
     play(&mut app, &mut proc, 60, &idle);
 

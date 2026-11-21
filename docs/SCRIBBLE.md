@@ -4,9 +4,9 @@ Scribble is the app for the platter: the small motorised disc that takes the joy
 ([PLATTER.md](PLATTER.md)). It is one screen with a rail of modes down the left and the platter in the middle. Each
 mode gives the platter a different job.
 
-**Twelve modes were asked for. Seven are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN, STEP and
-DIAL.** The other five (JUGGLE, FLIP, ROLL, RISER, PHASE) are not in the list; nothing of them is on screen and none of
-their settings exist. The rail already pages for twelve (section 2).
+**Twelve modes were asked for. Eight are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN, STEP, DIAL and
+JUGGLE.** The other four (FLIP, ROLL, RISER, PHASE) are not in the list; nothing of them is on screen and none of
+their settings exist. The rail pages (section 2): six modes and MORE on the first page, the rest on the second.
 
 **Nobody has heard it and no real motor has turned.** Everything below was checked by tests that count cycles,
 measure levels and places, and by looking at the pictures. The platter is a model with estimated constants.
@@ -214,6 +214,32 @@ that is chosen, the others keep their values (the tiles show them, 0 to 100).
 * The values are written by the screen thread, thirty times a second: a control, not an audio-rate signal. DIAL
   makes no sound.
 
+## 6d. JUGGLE: two decks of one sound
+
+Two copies of the sound on the platter, decks A and B. Only one is heard. It runs with the transport (stopped, nothing
+sounds), at the project's tempo when the sound's own tempo is known (the built-in breaks) and at its own speed when
+it is not.
+
+* **The platter always holds the deck that is not sounding**, stopped. One turn is one bar of it, either way; it is
+  not heard while it is held. The motor does not turn it: it adds a light drag (`Juggle drag`) and a notch on every
+  bar line of the sound (`Juggle notch`), so the downbeat is found by feel.
+* **SWITCH** (the fourth pad of each row, or a pass of the left hand over its sensor): the held deck starts sounding
+  from where the platter put it, the other stops, and the platter now holds that one where it stopped. `Juggle
+  switch` says when: NOW, on the next BEAT (default) or on the next BAR of the transport. The two decks are
+  crossfaded over 3 ms. The tile is lit while a switch waits for its beat.
+* **A 1 to A 3, B 1 to B 3**: each deck's cue points. A pad with no cue sets it where its deck is; a set one sends its
+  deck there (the sounding deck jumps with a crossfade, the held deck moves without the platter moving); L1 + pad
+  sets it anew. Each deck's first cue starts at the start of the sound.
+* **LOOP** (OFF, 1/2 BAR, 1 BAR): the sounding deck goes round that length from where it came in.
+* **CUT** silences. **SNAP** rounds the place a deck comes in at to the nearest sixteenth, so a pull back that is a
+  little off is still in time. **NOW** is the NOW setting of `Juggle switch`. **RESET** puts both decks on their
+  first cue with A sounding.
+* The screen: deck A is the outer ring and deck B the inner; each turns so that the place it is at is under the line
+  at the top; the sounding one is orange.
+* The notch is a spring toward the bar line that the screen thread re-aims thirty times a second, within 0.3 rad of
+  it; outside that the platter stays where it is put. A sound with no known tempo is measured in beats of the
+  project's tempo.
+
 ## 7. Settings (every amount is a row with a default)
 
 | Row | Range | Default |
@@ -258,9 +284,13 @@ that is chosen, the others keep their values (the tiles show them, 0 to 100).
 | Dial steps | 2 to 32 | 12 |
 | Dial amount | 0 to 100 % | 100 % |
 | Dial strength | 0 to 100 % | 60 % |
+| Juggle loop | OFF, 1/2 BAR, 1 BAR | 1 BAR |
+| Juggle switch | NOW, BEAT, BAR | BEAT |
+| Juggle notch | 0 to 100 % (100 is 8 mN m a radian) | 50 % |
+| Juggle drag | 0 to 100 % | 30 % |
 
 Root and Scale do nothing in SCRATCH and REEL (they have no notes). A patch keeps the rows, the sound's name, what
-REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays, and DIAL's wheels. Twenty-two factory presets
+REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays, and DIAL's wheels, JUGGLE's cue points and its CUT and SNAP. Twenty-two factory presets
 (`assets/presets/scribble.json`, written from `src/apps/scribble/bank.rs` by a test).
 
 ## 8. Where things are

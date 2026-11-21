@@ -674,7 +674,7 @@ fn the_engine_never_allocates() {
     let eng = &mut r.eng;
     let note_out = &mut r.note_out;
     let ((), n) = alloc_guard::count(|| {
-        for block in 0..1500 {
+        for block in 0..1700 {
             // the platter turns, is held, is thrown back; pads, cues, cut, the hand, a mode change asked for
             match block {
                 100 => sim.grab(),
@@ -721,6 +721,16 @@ fn the_engine_never_allocates() {
                 1310 => sh.step_cells[1].store(0b101, Relaxed),
                 1320 => sim.turn(3.0, 1.0),
                 1400 => sh.press(3, true),
+                // JUGGLE: the held deck turned, a switch, a cue, both decks back to the start
+                1500 => sh.t.set(P_MODE, M_JUGGLE),
+                1520 => sim.turn(-2.0, 0.5),
+                1540 => {
+                    sh.jug_switch.fetch_add(1, Relaxed);
+                }
+                1560 => sh.jug_jump.store(1 << 8, Relaxed),
+                1580 => {
+                    sh.jug_reset.fetch_add(1, Relaxed);
+                }
                 _ => {}
             }
             sim.advance(256.0 / 48_000.0);
@@ -1901,4 +1911,187 @@ fn dial_each_wheel_is_a_source_on_the_mod_bus_and_can_move_one_input_of_another_
     assert!(modbus.peek_source(src[0]) < 0.01);
     let saved = app.instance_params();
     assert!(saved.iter().any(|p| p.label == "Dial 1 to" && p.value == "Synth: Cutoff"));
+}
+
+// ------------------------------------------------------------------ JUGGLE
+
+fn juggle(sound: &str) -> Rig {
+    let mut r = Rig::with(sound);
+    r.app.set_mode(M_JUGGLE as usize);
+    r.run(2);
+    r.take();
+    r
+}
+fn deck(r: &Rig, d: usize) -> f32 {
+    r.app.sh.out.jug_pos[d].get()
+}
+fn sounding(r: &Rig) -> u32 {
+    r.app.sh.out.jug_sounding.load(Relaxed)
+}
+/// How far `a` is from `b` round a loop of length 1.
+fn round_gap(a: f32, b: f32) -> f32 {
+    ((a - b + 0.5).rem_euclid(1.0) - 0.5).abs()
+}
+
+#[test]
+fn juggle_one_deck_sounds_in_time_and_the_platter_holds_the_other() {
+    let mut r = juggle("TONE");
+    r.seconds(0.5);
+    assert_eq!(peak(&r.take()), 0.0, "stopped, nothing sounds");
+    r.app.toggle_play();
+    r.seconds(0.5);
+    r.take();
+    r.seconds(1.0);
+    let c = cycles(&r.take());
+    assert!((439..=441).contains(&c), "deck A plays the sound at its own speed: {c}");
+    assert_eq!(sounding(&r), 0);
+    assert!(r.app.reading.rpm().abs() < 0.1, "the motor does not turn the held deck");
+    let (b0, a0) = (deck(&r, 1), r.app.reading.angle);
+    // a quarter turn back by hand is a quarter of a bar of deck B: one beat
+    let beat = 60.0 / r.app.transport.bpm();
+    r.app.sim.grab();
+    r.app.sim.turn(-std::f64::consts::TAU / 4.0, 0.4);
+    r.seconds(0.6);
+    let want = (b0 - beat).rem_euclid(1.0);
+    assert!(round_gap(deck(&r, 1), want) < 0.01, "deck B went back a beat: {} for {want}", deck(&r, 1));
+    let c = cycles(&r.take());
+    assert!((263..=265).contains(&c), "and deck A played on untouched: {c} cycles in 0.6 s");
+    // let go a little short of the bar line: the notch pulls the platter onto it
+    r.app.sim.turn(std::f64::consts::TAU / 4.0 - 0.2, 0.3);
+    r.seconds(0.4);
+    r.app.sim.release();
+    r.seconds(1.5);
+    assert!((r.app.reading.angle - a0).abs() < 0.03, "the platter rests in the notch: {} for {a0}", r.app.reading.angle);
+    assert!(round_gap(deck(&r, 1), b0) < 0.005, "and deck B is on its bar line: {}", deck(&r, 1));
+    // outside the notch it stays where it is put
+    r.app.sim.grab();
+    r.app.sim.turn(1.0, 0.3);
+    r.seconds(0.4);
+    r.app.sim.release();
+    r.seconds(1.0);
+    assert!((r.app.reading.angle - a0 - 1.0).abs() < 0.05, "no pull away from a bar line: {}", r.app.reading.angle - a0);
+    // switched at once, B sounds from where the platter put it and the platter holds A where it stopped
+    r.app.sh.t.set(J_QUANT, 0);
+    let (b, a) = (deck(&r, 1), deck(&r, 0));
+    r.tap(3);
+    assert_eq!(sounding(&r), 1);
+    let ran = 2.0 * TICK_FRAMES as f32 / 48_000.0;
+    assert!(round_gap(deck(&r, 1), b + ran) < 0.02, "B came in where it was held: {} from {b}", deck(&r, 1));
+    assert!(round_gap(deck(&r, 0), a) < 0.04, "A stopped where it was: {} from {a}", deck(&r, 0));
+    let a = deck(&r, 0);
+    r.app.sim.grab();
+    r.app.sim.turn(std::f64::consts::TAU / 8.0, 0.3);
+    r.seconds(0.5);
+    assert!(round_gap(deck(&r, 0), a + beat / 2.0) < 0.01, "and the platter now moves A: {}", deck(&r, 0));
+    assert_eq!(r.app.panel().left.split_whitespace().next(), Some("B"));
+}
+
+#[test]
+fn juggle_a_switch_waits_for_the_beat_and_is_a_crossfade() {
+    let mut r = juggle("TONE");
+    r.app.toggle_play();
+    r.seconds(0.2);
+    r.take();
+    let tick_beats = r.app.transport.bpm() as f64 / 60.0 / 30.0;
+    r.input.grid[3] = true;
+    r.run(1);
+    r.input.grid[3] = false;
+    assert!(r.app.sh.out.jug_pending.load(Relaxed) && sounding(&r) == 0, "asked for mid beat, it waits");
+    let mut ticks = 0;
+    while sounding(&r) == 0 && ticks < 60 {
+        r.run(1);
+        ticks += 1;
+    }
+    let beat = r.app.transport.snap().beat;
+    assert!(sounding(&r) == 1 && beat >= 1.0 && beat < 1.0 + tick_beats + 0.01, "the switch came on beat 1: {beat}");
+    r.run(2);
+    let x = r.take();
+    assert!(max_step(&x) < 0.05, "a crossfade, not a click: {}", max_step(&x));
+    assert!(rms(&x) > 0.25, "and no gap");
+    // BAR: the next bar line
+    r.app.sh.t.set(J_QUANT, 2);
+    r.tap(7);
+    ticks = 0;
+    while sounding(&r) == 1 && ticks < 120 {
+        r.run(1);
+        ticks += 1;
+    }
+    let beat = r.app.transport.snap().beat;
+    assert!(sounding(&r) == 0 && beat >= 4.0 && beat < 4.0 + tick_beats + 0.01, "the switch came on the bar: {beat}");
+    // the left hand over its sensor is a switch; holding it there is not another
+    r.app.sh.t.set(J_QUANT, 0);
+    r.input.hands = [0.9, 0.0];
+    r.run(2);
+    assert_eq!(sounding(&r), 1);
+    r.run(8);
+    assert_eq!(sounding(&r), 1);
+    r.input.hands = [0.0, 0.0];
+    r.run(2);
+    r.input.hands = [0.9, 0.0];
+    r.run(2);
+    assert_eq!(sounding(&r), 0);
+    // CUT is silence
+    r.input.hands = [0.0, 0.0];
+    r.touch_hit(HitId::Word(0));
+    r.seconds(0.2);
+    r.take();
+    r.seconds(0.3);
+    assert_eq!(peak(&r.take()), 0.0);
+}
+
+#[test]
+fn juggle_cues_the_loop_reset_and_what_a_patch_keeps() {
+    let mut r = juggle("BREAK 01");
+    let beats = r.app.lib.current.beats;
+    r.app.sh.t.set(J_LOOP, 0);
+    r.app.sh.t.set(J_QUANT, 0);
+    r.app.toggle_play();
+    r.seconds(1.0);
+    let here = deck(&r, 0);
+    r.tap(1);
+    let cue = r.app.sh.jug_cues[1].get();
+    assert!((cue - here).abs() < 0.02 && r.app.status.contains("A CUE 2 SET"), "a pad with no cue sets it where its deck is");
+    assert!(r.app.panel().tiles[1].dot.is_some() && r.app.panel().tiles[2].dot.is_none());
+    r.seconds(0.5);
+    r.tap(1);
+    assert!((deck(&r, 0) - cue).rem_euclid(1.0) < 0.03, "and then sends its deck there: {} for {cue}", deck(&r, 0));
+    // the held deck's cue: set where the platter has put it, and come back to
+    r.app.sim.grab();
+    r.app.sim.turn(1.0, 0.2);
+    r.seconds(0.4);
+    r.tap(5);
+    let cue_b = r.app.sh.jug_cues[4].get();
+    assert!(cue_b > 0.01 && round_gap(cue_b, deck(&r, 1)) < 0.002, "B 2 is where deck B is held: {cue_b}");
+    r.app.sim.turn(1.5, 0.2);
+    r.seconds(0.4);
+    assert!(round_gap(deck(&r, 1), cue_b) > 0.02);
+    r.tap(5);
+    assert!(round_gap(deck(&r, 1), cue_b) < 0.002, "the held deck is back on its cue without the platter moving");
+    r.app.sim.release();
+    // LOOP 1/2 BAR: the deck that comes in goes round two beats from where it came in
+    r.touch_hit(HitId::Seg(1));
+    assert_eq!(r.app.sh.get(J_LOOP), 1);
+    let from = deck(&r, 1);
+    r.tap(3);
+    let half = 2.0 / beats;
+    let mut far = 0.0f32;
+    for _ in 0..150 {
+        r.run(1);
+        far = far.max((deck(&r, 1) - from).rem_euclid(1.0));
+    }
+    assert!(far <= half + 0.002 && far > half * 0.9, "five seconds on it has stayed inside half a bar: {far} of {half}");
+    // RESET: both decks on their first cue, A sounding
+    r.touch_hit(HitId::Word(3));
+    assert!(sounding(&r) == 0 && deck(&r, 0) < 0.03 && deck(&r, 1) < 0.001, "A {} B {}", deck(&r, 0), deck(&r, 1));
+    // a patch keeps the cues and the words
+    r.touch_hit(HitId::Word(1));
+    let saved = r.app.instance_params();
+    let mut b = Rig::new();
+    b.app.restore_params(&saved);
+    b.run(1);
+    assert_eq!(b.app.instance_params(), saved);
+    for k in [1, 4] {
+        assert!((b.app.sh.jug_cues[k].get() - r.app.sh.jug_cues[k].get()).abs() < 1e-4, "cue {k} came back");
+    }
+    assert_eq!(b.app.panel().words_on, [false, true, true, false], "SNAP came back, and NOW is the Juggle switch row");
 }

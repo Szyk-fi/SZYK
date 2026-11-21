@@ -28,6 +28,13 @@ pub struct Out {
     /// STEP: the step at the playhead, and how many notes have been played since the app was made.
     pub step_now: AtomicU32,
     pub step_notes: AtomicU32,
+    /// JUGGLE: where each deck is (0..1 of the sound), which one sounds, a switch is waiting for its beat, how many
+    /// switches there have been, and the platter angle (0..TAU) at which the held deck is on a bar line.
+    pub jug_pos: [AtomicF32; 2],
+    pub jug_sounding: AtomicU32,
+    pub jug_pending: AtomicBool,
+    pub jug_switches: AtomicU32,
+    pub jug_zero: AtomicF32,
 }
 
 pub struct Shared {
@@ -91,6 +98,15 @@ pub struct Shared {
     // --- DIAL
     /// The eight wheels, 0..1.
     pub dials: [AtomicF32; 8],
+    // --- JUGGLE
+    /// Three cue points for deck A, then three for deck B, 0..1 of the sound (-1: not set).
+    pub jug_cues: [AtomicF32; 6],
+    /// Send a deck to a cue: `count << 8 | deck << 2 | cue`. And counts of SWITCH and RESET.
+    pub jug_jump: AtomicU32,
+    pub jug_switch: AtomicU32,
+    pub jug_reset: AtomicU32,
+    pub jug_cut: AtomicBool,
+    pub jug_snap: AtomicBool,
     pub out: Out,
 }
 
@@ -131,7 +147,13 @@ impl Shared {
             step_cells: std::array::from_fn(|_| AtomicU8::new(0)),
             step_mute: AtomicBool::new(false),
             dials: std::array::from_fn(|_| AtomicF32::new(0.5)),
-            out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0), step_now: AtomicU32::new(0), step_notes: AtomicU32::new(0) },
+            jug_cues: std::array::from_fn(|k| AtomicF32::new(if k % 3 == 0 { 0.0 } else { -1.0 })),
+            jug_jump: AtomicU32::new(0),
+            jug_switch: AtomicU32::new(0),
+            jug_reset: AtomicU32::new(0),
+            jug_cut: AtomicBool::new(false),
+            jug_snap: AtomicBool::new(false),
+            out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0), step_now: AtomicU32::new(0), step_notes: AtomicU32::new(0), jug_pos: std::array::from_fn(|_| AtomicF32::new(0.0)), jug_sounding: AtomicU32::new(0), jug_pending: AtomicBool::new(false), jug_switches: AtomicU32::new(0), jug_zero: AtomicF32::new(0.0) },
         }
     }
     pub fn get(&self, i: usize) -> i32 {
