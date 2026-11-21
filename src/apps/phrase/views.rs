@@ -118,7 +118,12 @@ pub struct TerrainGeo {
     pub drum_h: i32,
     pub lo: u8,
     pub hi: u8,
+    /// The strip at the right edge that belongs to the row names (C6 .. C2, KICK .. PERC): the roll ends before it.
+    pub gutter: i32,
 }
+
+/// The width of the terrain's name gutter on the full-size picture (the widest name, SNARE, and a margin).
+pub const TERRAIN_GUTTER: i32 = 48;
 
 pub fn terrain_geo(p: &Pattern, h: i32) -> TerrainGeo {
     let small = h < 200;
@@ -127,17 +132,21 @@ pub fn terrain_geo(p: &Pattern, h: i32) -> TerrainGeo {
     let drum_h = if has_drums { if small { 20 } else { 60 } } else { 0 };
     let (lo, hi) = pitch_range(p);
     let roll_h = h - top - drum_h - 6;
-    TerrainGeo { top, roll_h, drum_y: top + roll_h + 4, drum_h, lo, hi }
+    TerrainGeo { top, roll_h, drum_y: top + roll_h + 4, drum_h, lo, hi, gutter: if small { 0 } else { TERRAIN_GUTTER } }
 }
 
 fn tx(d: &VD, t: f32, w: i32) -> f32 {
     (t - d.scroll) / d.span.max(1.0) * w as f32
 }
 
+pub const DRUM_ROW_NAMES: [&str; 4] = ["KICK", "SNARE", "HAT", "PERC"];
+
 pub fn terrain(c: &mut Canvas, d: &VD) {
-    let (w, h) = (c.w, c.h);
+    let (cw, h) = (c.w, c.h);
     let p = d.pat;
     let g = terrain_geo(p, h);
+    // the roll: everything in time is drawn in `w`; the names have the gutter to the right of it to themselves
+    let w = cw - g.gutter;
     let len = p.len.max(1) as f32;
     let full_h = g.roll_h + g.drum_h + 4;
     // the whole loop on one rule: every note a mark, the part on screen between two brackets
@@ -164,6 +173,9 @@ pub fn terrain(c: &mut Canvas, d: &VD) {
     while (k as f32 * step) < d.scroll + d.span + step && (k as f32) * step <= len {
         let t = k as f32 * step;
         let x = tx(d, t, w) as i32;
+        if x > w {
+            break;
+        }
         if (t % bar).abs() < 0.5 {
             c.rect(x, g.top, 1, full_h, LINE2);
             if g.top > 40 && x < w - 12 {
@@ -191,7 +203,7 @@ pub fn terrain(c: &mut Canvas, d: &VD) {
             let y = (g.top as f32 + g.roll_h as f32 - (pc - g.lo) as f32 * row_h) as i32;
             c.rect(0, y, w, 1, LINE);
             if g.top > 40 && y - 16 > g.top {
-                text(c, &crate::util::note_name(pc as i32), w - 2, y - 5, Face::R14, DIM, 1, 0.5);
+                text(c, &crate::util::note_name(pc as i32), cw - 2, y - 5, Face::R14, DIM, 1, 0.5);
             }
         }
     }
@@ -204,13 +216,14 @@ pub fn terrain(c: &mut Canvas, d: &VD) {
         }
         let x0 = tx(d, n.t as f32, w);
         let x1 = tx(d, n.end() as f32, w);
-        if x1 < -20.0 || x0 > w as f32 + 20.0 {
+        if x1 < -20.0 || x0 >= w as f32 - 1.0 {
             continue;
         }
         let col = lane_rgb(n.lane);
         let vel = n.v as f32 / 127.0;
         let live = d.running && sounding(n, d.pos, p.len) >= 0.0;
-        let ww = ((x1 - x0) as i32 - 1).max(3);
+        // a note that runs past the roll's right edge is cut there, never drawn into the gutter
+        let ww = ((x1 - x0) as i32 - 1).max(3).min(w - x0 as i32);
         let (y, hh) = if n.lane == 3 { (g.drum_y as f32 + drum_row(n.p) as f32 * drow + 1.0, (drow - 3.0).clamp(3.0, 6.0)) } else { (g.top as f32 + g.roll_h as f32 - (n.p.saturating_sub(g.lo) as f32 + 1.0) * row_h + (row_h - dash) * 0.5, dash) };
         if live {
             c.rrect_a(x0 as i32, y as i32, ww, hh as i32, (hh / 2.0).min(3.0), mix(col, INK, 0.55), 1.0);
@@ -237,21 +250,26 @@ pub fn terrain(c: &mut Canvas, d: &VD) {
     }
     if d.running {
         let px = tx(d, d.pos, w) as i32;
-        c.rect(px, g.top - 4, 2, full_h + 4, ACCENT);
+        if px < w - 1 {
+            c.rect(px, g.top - 4, 2, full_h + 4, ACCENT);
+        }
     }
     if let Some((l, t, pitch)) = d.cursor {
         let x = tx(d, t as f32, w);
         let y = if l == 3 { g.drum_y as f32 + drum_row(pitch) as f32 * drow } else { g.top as f32 + g.roll_h as f32 - (pitch.saturating_sub(g.lo) as f32 + 1.0) * row_h };
-        c.rrect_line(x as i32 - 2, y as i32 - 2, ((p.step as f32 / d.span * w as f32) as i32).max(10), (row_h as i32).clamp(8, 24) + 4, 3.0, 1.0, INK);
+        if (x as i32) < w - 8 {
+            c.rrect_line(x as i32 - 2, y as i32 - 2, ((p.step as f32 / d.span * w as f32) as i32).max(10).min(w - x as i32 + 2), (row_h as i32).clamp(8, 24) + 4, 3.0, 1.0, INK);
+        }
     }
-    // the drum rows' names, at the right edge with the octaves
+    if g.gutter > 0 {
+        c.rect(w, g.top, 1, full_h, LINE2);
+    }
+    // the drum rows' names, in the gutter with the octaves
     if g.drum_h >= 56 {
         c.rect(0, g.drum_y - 2, w, 1, LINE);
-        for (i, n) in ["KICK", "SNARE", "HAT", "PERC"].iter().enumerate() {
+        for (i, n) in DRUM_ROW_NAMES.iter().enumerate() {
             let y = g.drum_y + (i as f32 * drow) as i32;
-            let tw = width(n, Face::C14, 1.0);
-            c.rect_a(w - tw - 8, y, tw + 8, drow as i32, 0x000000, 0.85);
-            text(c, n, w - 2, y + 12, Face::C14, DIM, 1, 1.0);
+            text(c, n, cw - 2, y + 12, Face::C14, DIM, 1, 1.0);
         }
     }
 }
@@ -580,6 +598,9 @@ fn lab_motifs(c: &mut Canvas, d: &VD, r: R, cur_bar: usize) {
 
 // ---------------------------------------------------------------------------------------------- fall
 
+/// The width of FALL's drum strip (four columns of discs, 10 px apart from x = 6).
+pub const FALL_GUTTER: i32 = 46;
+
 pub fn fall(c: &mut Canvas, d: &VD) {
     let (w, h) = (c.w as f32, c.h as f32);
     let p = d.pat;
@@ -589,8 +610,10 @@ pub fn fall(c: &mut Canvas, d: &VD) {
     let line_y = h - 44.0;
     let top = 4.0;
     let span = (hi - lo + 1) as f32;
-    let col_w = w / span;
-    let kx = |pitch: u8| (pitch.saturating_sub(lo)) as f32 * col_w;
+    // the drums fall down a strip of their own at the left edge; the keys start after it
+    let gut = if p.notes.iter().any(|n| n.lane == 3) { FALL_GUTTER as f32 } else { 0.0 };
+    let col_w = (w - gut) / span;
+    let kx = |pitch: u8| gut + (pitch.saturating_sub(lo)) as f32 * col_w;
     for pc in lo..=hi {
         if pc % 12 == 0 {
             c.rect(kx(pc) as i32, top as i32, 1, (line_y - top) as i32, LINE);
@@ -612,6 +635,9 @@ pub fn fall(c: &mut Canvas, d: &VD) {
         let near = (1.0 - (r0.max(0.0) / window)).clamp(0.25, 1.0);
         let bw = (col_w as i32 - 2).clamp(3, 14);
         c.rrect_a(kx(n.p) as i32 + (col_w as i32 - bw) / 2, ya as i32, bw, ((yb - ya) as i32).max(3), 2.0, lane_rgb(n.lane), (0.3 + 0.7 * vel) * near);
+    }
+    if gut > 0.0 {
+        c.rect(gut as i32 - 3, top as i32, 1, (line_y - top) as i32, LINE2);
     }
     // the drums as small discs down the left edge, a column for each kind
     for n in p.notes.iter().filter(|n| n.lane == 3 && d.lane_on[3]) {
