@@ -7,7 +7,7 @@
 
 use super::{Ctx, Play, Surface, Touch, AH, AW, AX, AY};
 use crate::apps::encore::fx::FLUX_PAIRS;
-use crate::apps::encore::draw::{arrow, chevron, halo, text, Face};
+use crate::ui_kit::{arrow, chevron, halo, text, Face};
 use crate::apps::encore::ui::{word, DIM, INK, LINE};
 use crate::apps::pedalboard::canvas::Canvas;
 

@@ -21,7 +21,7 @@
 //! | SHIFT + PLAY | silence everything | 2 |
 //! | HOME tap (SHIFT + HOME) | next (previous) view | 1 (2) |
 
-use super::draw::{clip, text, Face};
+use crate::ui_kit::{clip, text, Face};
 use super::*;
 use crate::snap_input::{fkey_cell, Action, Keys, Layout, Mapper, SnapApp};
 

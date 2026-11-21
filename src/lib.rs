@@ -15,6 +15,7 @@ pub mod contract;
 pub mod controller_map;
 pub mod defaults;
 pub mod trigger_buttons;
+pub mod ui_kit;
 pub mod touch_range;
 pub mod display;
 #[cfg(target_os = "macos")]

@@ -14,14 +14,13 @@
 //! instrument is then heard only through its lane). See docs/ENCORE.md for exactly what works with other apps.
 //!
 //! The engine is in `engine.rs` (audio thread), the catch in `catch.rs`, the voices in `voices.rs`, the effects in
-//! `fx.rs`, the screen in `ui.rs` (its type and shapes in `draw.rs`), the SNAP
+//! `fx.rs`, the screen in `ui.rs` (its type and shapes in `crate::ui_kit`, shared with Chipset and Phrase), the SNAP
 //! layout in `snap.rs`.
 
 #![allow(dead_code)]
 
 pub mod bands;
 pub mod catch;
-pub mod draw;
 pub mod engine;
 pub mod fx;
 pub mod model;

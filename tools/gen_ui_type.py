@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Bakes the Barlow faces Encore's own picture uses into small coverage atlases.
+"""Bakes the Barlow faces the plain app pictures (Encore, Chipset, Phrase) use into small coverage atlases.
 
 The app pictures are drawn on a plain RGBA canvas with no font engine, so (like the Spleen bitmaps in
 `src/spleen_fonts.rs`) the glyphs are rendered once, here, and included in the build. Each atlas holds the printable
 ASCII characters and the middle dot at one pixel size, as 8-bit coverage, so the text is anti-aliased.
 
-Run from the repository root:  python3 tools/gen_encore_type.py   (needs Pillow)
+Run from the repository root:  python3 tools/gen_ui_type.py   (needs Pillow)
 
 File layout (little endian): "ENCF", u8 size, u8 glyph count, then per glyph 12 bytes
 (u16 advance in 1/16 px, i16 left, i16 top above the baseline, u8 width, u8 height, u32 offset of its coverage),
@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONTS = os.path.join(ROOT, "assets", "fonts")
-OUT = os.path.join(ROOT, "src", "apps", "encore", "type")
+OUT = os.path.join(ROOT, "src", "ui_kit", "type")
 CHARS = [chr(c) for c in range(32, 127)] + ["·"]
 FACES = [
     ("barlow-regular-14", "Barlow-Regular.ttf", 14),

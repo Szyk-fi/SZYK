@@ -331,7 +331,7 @@ fn every_touch_target_is_48_px_or_more_and_none_overlap() {
         assert!(chip.2 >= 48 && chip.3 >= 48);
     }
     // no face is smaller than 14 px
-    use crate::apps::encore::draw::Face;
+    use crate::ui_kit::Face;
     for f in [Face::R14, Face::M14, Face::S14, Face::C14, Face::C24, Face::C46] {
         assert!(f.px() >= 14, "{f:?}");
     }

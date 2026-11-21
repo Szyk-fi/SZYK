@@ -7,7 +7,7 @@
 use super::{Ctx, Play, Surface, Touch, AH, AW, AX, AY};
 use crate::app::music_scales;
 use crate::apps::encore::model::{degree_semis, note_name, HIT_NAMES, HIT_NOTES};
-use crate::apps::encore::draw::{arrow, halo, text, Face};
+use crate::ui_kit::{arrow, halo, text, Face};
 use crate::apps::encore::ui::{DIM, INK};
 use crate::apps::pedalboard::canvas::Canvas;
 

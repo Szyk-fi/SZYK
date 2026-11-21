@@ -9,7 +9,7 @@
 
 use super::{Ctx, Play, Surface, Touch, AH, AW, AX, AY};
 use crate::apps::encore::model::{degree_semis, note_name, HIT_NAMES, HIT_NOTES};
-use crate::apps::encore::draw::{text, Face};
+use crate::ui_kit::{text, Face};
 use crate::apps::encore::ui::{DIM, INK, TICK};
 use crate::apps::pedalboard::canvas::Canvas;
 

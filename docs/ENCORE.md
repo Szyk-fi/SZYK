@@ -95,7 +95,7 @@ only (the big ring and its glow, the hand arcs, a pressed pad, the root dots, th
 lane in your hands those are ink. Nothing is a gradient, a shadow or a blur: the glow is three flat translucent
 discs. The settings sheet is drawn the same way (caption, value, a hairline that fills with the value; the row in
 focus in the colour of the lane it edits). The app canvas has no font engine, so the type is baked from
-`assets/fonts/` into coverage atlases by `tools/gen_encore_type.py` (`src/apps/encore/type/`, drawn by `draw.rs`).
+`assets/fonts/` into coverage atlases by `tools/gen_ui_type.py` (`src/ui_kit/type/`, drawn by `src/ui_kit/mod.rs`, the look Encore shares with Chipset and Phrase since 2026-11-21).
 The kept hand lines are not drawn round the big ring any more; a kept line shows as the arc moving when it plays.
 
 ## 3. Lanes and other apps (the engine check)

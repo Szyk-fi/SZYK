@@ -9,7 +9,7 @@
 //! lane held the screen is ink alone. No gradients, shadows or blur: the one glow is three flat translucent discs.
 //! Every touch target is 48 px each way or more.
 
-use super::draw::{arc, chevron, clip, halo, steps, text, width, Face};
+use crate::ui_kit::{arc, chevron, clip, halo, steps, text, width, Face};
 use super::model::*;
 use super::modes::MODE_NAMES;
 use super::shared::{History, HCTL, HN};
@@ -17,20 +17,7 @@ use crate::apps::pedalboard::canvas::{mix, Canvas};
 pub use crate::apps::vantage::ui::{RowText, ROWS_PER_PAGE};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
-pub const W: i32 = 800;
-pub const H: i32 = 432;
-pub const BG: u32 = 0x000000;
-pub const INK: u32 = 0xEDE8DF;
-pub const DIM: u32 = 0x8A857C;
-/// A word that cannot be used now.
-pub const OFF: u32 = 0x5A564F;
-pub const TILE: u32 = 0x131313;
-pub const LINE: u32 = 0x1E1E1E;
-pub const LINE2: u32 = 0x2A2A2A;
-pub const TICK: u32 = 0x4A4740;
-/// The notes on the pads: a step under full ink.
-pub const SOFT: u32 = 0xCFCAC0;
-pub const LANE_RGB: [u32; LANES] = [0xE8705F, 0x4FB6D9, 0xA58BE8, 0xE9B44C];
+pub use crate::ui_kit::{tile, word, BG, DIM, H, INK, LANE_RGB, LINE, LINE2, OFF, ROW_H, SHEET_H, SHEET_W, SHEET_Y, SOFT, TICK, TILE, W};
 
 /// Where a timeline is drawn, and where its lanes' dashes sit in it (`first`: the first lane's row from the top,
 /// `row`: the step from lane to lane). The KEEP words have the rows above `first` to themselves.
@@ -76,18 +63,11 @@ pub const MODE_H: i32 = 56;
 // the top bar
 pub const PLAY: (i32, i32, i32, i32) = (662, 0, 56, 48);
 pub const MENU: (i32, i32, i32, i32) = (722, 0, 78, 48);
-// the settings sheet
-const COL_X: [i32; 2] = [24, 424];
-const COL_W: i32 = 352;
-const ROW_Y0: i32 = 56;
-pub const ROW_H: i32 = 48;
-pub const SHEET_Y: i32 = 376;
-pub const SHEET_H: i32 = 52;
-pub const SHEET_PAGE: i32 = 24;
-pub const SHEET_PRESETS: i32 = 174;
-pub const SHEET_LANE: i32 = 324;
-pub const SHEET_CLOSE: i32 = 626;
-pub const SHEET_W: i32 = 150;
+// the settings sheet's four words
+pub const SHEET_PAGE: i32 = crate::ui_kit::SHEET_X[0];
+pub const SHEET_PRESETS: i32 = crate::ui_kit::SHEET_X[1];
+pub const SHEET_LANE: i32 = crate::ui_kit::SHEET_X[2];
+pub const SHEET_CLOSE: i32 = crate::ui_kit::SHEET_X[3];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum HitId {
@@ -136,8 +116,7 @@ pub fn pad_cell(k: usize) -> (i32, i32) {
 
 /// The rectangle of sheet row `i` on its page (0..12), column-major: six down the left, six down the right.
 pub fn row_rect(i: usize) -> (i32, i32, i32, i32) {
-    let (col, r) = (i / 6, i % 6);
-    (COL_X[col.min(1)], ROW_Y0 + r as i32 * ROW_H, COL_W, ROW_H)
+    crate::ui_kit::sheet_row(i)
 }
 
 /// The value a touch at height `y` on a hand arc gives: 0 at the arc's lower end, 1 at its upper end.
@@ -384,26 +363,6 @@ pub fn paint_ring(c: &mut Canvas, cx: f32, cy: f32, rgb: u32, lv: &LaneView, mar
     text(c, &name, cx as i32, cy as i32 + 5, Face::C14, if lv.muted { DIM } else { INK }, 0, 1.5);
 }
 
-/// A flat tile.
-pub fn tile(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, r: f32, rgb: u32) {
-    c.rrect_a(x, y, w, h, r, rgb, 1.0);
-}
-
-/// A word in a row of plain words: lit with a 2 px underline when it is on, grey when it cannot be used.
-pub fn word(c: &mut Canvas, s: &str, cx: i32, y: i32, on: bool, usable: bool, light: u32) {
-    let col = if !usable {
-        OFF
-    } else if on {
-        light
-    } else {
-        INK
-    };
-    text(c, s, cx, y, Face::M14, col, 0, 2.0);
-    if on {
-        c.rect(cx - 15, y + 9, 30, 2, light);
-    }
-}
-
 pub fn paint_main(c: &mut Canvas, v: &View) {
     // the top bar: the wordmark, then the tempo and key (or what just happened), the transport and MENU
     let x = 24 + text(c, "ENCORE", 24, 31, Face::C24, INK, -1, 7.0) + 22;
@@ -563,42 +522,22 @@ fn paint_panel(c: &mut Canvas, v: &View) {
     }
 }
 
-/// The settings sheet: twelve rows a page in two columns, each a caption, its value and a hairline that fills with
-/// the value; the row in focus is lit in the colour of the lane the sheet edits. Four plain words along the bottom.
+/// The settings sheet (the shared one), lit in the colour of the lane it edits.
 pub fn paint_menu(c: &mut Canvas, lane: usize, lane_name: &str, rows: &[RowText], focus: usize, page: usize, pages: usize, status: &str) {
-    c.fill(BG);
-    let rgb = LANE_RGB[lane.min(LANES - 1)];
-    let x = 24 + text(c, "SETTINGS", 24, 31, Face::C24, INK, -1, 5.0) + 22;
-    let x = x + text(c, &format!("LANE {}  \u{b7}", lane + 1), x, 30, Face::R14, DIM, -1, 1.5) + 8;
-    text(c, &lane_name.to_uppercase(), x, 30, Face::M14, rgb, -1, 1.5);
-    for i in 0..pages {
-        let px = 776.0 - 3.5 - (pages - 1 - i) as f32 * 11.0;
-        c.circle(px, 24.0, if i == page { 3.5 } else { 2.5 }, if i == page { INK } else { TICK });
-    }
-    c.rect(24, 48, 752, 1, LINE);
-    for (i, row) in rows.iter().enumerate().take(ROWS_PER_PAGE) {
-        let (x, y, w, _) = row_rect(i);
-        let on = i == focus;
-        if on {
-            c.circle(x as f32 - 10.0, y as f32 + 17.5, 3.0, rgb);
-        }
-        let lw = text(c, &clip(&row.label.to_uppercase(), Face::R14, 1.5, w / 2), x, y + 22, Face::R14, if on { INK } else { DIM }, -1, 1.5);
-        text(c, &clip(&row.value.to_uppercase(), Face::M14, 1.0, w - lw - 16), x + w, y + 22, Face::M14, if on { rgb } else { SOFT }, 1, 1.0);
-        c.rect(x, y + 34, w, 1, LINE2);
-        let fw = (w as f32 * row.frac.clamp(0.0, 1.0)) as i32;
-        if fw > 0 {
-            c.rect(x, y + 33, fw, 2, if on { rgb } else { DIM });
-        }
-    }
-    if !status.is_empty() {
-        text(c, &clip(&status.to_uppercase(), Face::M14, 1.5, 720), W / 2, 364, Face::M14, INK, 0, 1.5);
-    }
-    c.rect(24, SHEET_Y, 752, 1, LINE);
-    let words = [(SHEET_PAGE, format!("PAGE {}/{}", page + 1, pages)), (SHEET_PRESETS, "PRESETS".to_string()), (SHEET_LANE, "NEXT LANE".to_string()), (SHEET_CLOSE, "CLOSE".to_string())];
-    for (k, (x, name)) in words.iter().enumerate() {
-        text(c, name, x + SHEET_W / 2, SHEET_Y + 32, Face::M14, INK, 0, 2.0);
-        if k > 0 {
-            c.rect(*x, SHEET_Y + 15, 1, 24, LINE2);
-        }
-    }
+    let rows: Vec<crate::ui_kit::SheetRow> = rows.iter().map(|r| crate::ui_kit::SheetRow { label: &r.label, value: &r.value, frac: r.frac }).collect();
+    let page_words = format!("PAGE {}/{}", page + 1, pages);
+    crate::ui_kit::sheet(
+        c,
+        &crate::ui_kit::Sheet {
+            sub: &format!("LANE {}  \u{b7}", lane + 1),
+            name: &lane_name.to_uppercase(),
+            accent: LANE_RGB[lane.min(LANES - 1)],
+            rows: &rows,
+            focus,
+            page,
+            pages,
+            status,
+            words: [&page_words, "PRESETS", "NEXT LANE", "CLOSE"],
+        },
+    );
 }
