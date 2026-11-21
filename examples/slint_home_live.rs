@@ -1145,6 +1145,8 @@ fn main() {
     let timer = slint::Timer::default();
     let stick_repeat = std::time::Duration::from_millis(120);
     let mut last_stick_step = std::time::Instant::now() - stick_repeat;
+    // The on-screen platter's grip: (held last frame, the disc's angle less the pointer's when it came down, the last target).
+    let mut platter_grip = (false, 0.0f64, 0.0f64);
     let mut nav_run: (i32, std::time::Instant, u32) = (0, std::time::Instant::now(), 0);
     let mut push2_ui = controller::push2::Host::new(controller.clone());
     let sound_for_timer = sound.clone();
@@ -1364,6 +1366,32 @@ fn main() {
         // Home pressed inside the launcher list goes back to the tiles.
         if home_pressed && is_home && !home_tiles_for_timer.get() {
             home_tiles_for_timer.set(true);
+        }
+        // The platter (src/platter.rs): the app on screen says what it wants of the motor; the on-screen disc, the wheel
+        // over it and the arrow keys are the simulator's hand. It takes the stick's place only for an app that uses it.
+        {
+            let bench = portamax_sim::platter::Bench::shared();
+            bench.start();
+            let motor = active_for_timer.borrow().and_then(|i| apps_ref[i].1.platter());
+            // An app left running in the background keeps the motor while the app on screen has no use for the platter.
+            let command = motor.or_else(|| apps_ref.iter().find_map(|(_, a)| if a.needs_background_audio() { a.platter() } else { None }));
+            bench.port.set_motor(command.unwrap_or(portamax_sim::platter::Motor::OFF));
+            ui.set_live_platter_shown(motor.is_some());
+            let held = ui.get_live_platter_held() && motor.is_some();
+            let wheel = ui.get_live_platter_wheel() as f64;
+            ui.set_live_platter_wheel(0.0);
+            let raw = (ui.get_live_platter_px() as f64).atan2(-(ui.get_live_platter_py() as f64));
+            let angle = bench.with(|sim| {
+                // the pointer's angle is unwrapped against the disc, so a drag round and round keeps counting
+                let turn = std::f64::consts::TAU;
+                if held && !platter_grip.0 { platter_grip.1 = sim.model.angle - raw; }
+                let mut target = raw + platter_grip.1;
+                if held { target += ((platter_grip.2 - target) / turn).round() * turn; platter_grip.2 = target; } else { platter_grip.2 = sim.model.angle; }
+                platter_grip.0 = held;
+                portamax_sim::platter::shell_hand(sim, held, target, if motor.is_some() { wheel } else { 0.0 }, if motor.is_some() { ui.get_live_platter_keys() } else { 0 }, 0.033);
+                sim.model.angle
+            }).unwrap_or(0.0);
+            ui.set_live_platter_angle(angle.to_degrees().rem_euclid(360.0) as f32);
         }
         let clicks = ui.get_live_stick_clicks();
         let (l1p, r1p) = (ui.get_l1_presses(), ui.get_r1_presses());

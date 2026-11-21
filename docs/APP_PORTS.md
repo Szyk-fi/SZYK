@@ -1155,6 +1155,13 @@ No ports (a screen-only app).
 | in | Sampler: Level | level | works | measured: driving it changes the sound |
 | out | audio Sampler | audio | works | audible in the audit |
 
+### Scribble
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | audio | audio | wired | takes another app's audio (contract test) |
+| out | audio Scribble | audio | wired | declared on the AudioBus |
+
 ### Skyveil
 
 | dir | port | kind | status | note |
@@ -1975,4 +1982,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-134 apps. Port rows: 374 works, 773 wired, 124 unverified, 0 declared only, 0 missing, 14 n/a.
+135 apps. Port rows: 374 works, 775 wired, 124 unverified, 0 declared only, 0 missing, 14 n/a.

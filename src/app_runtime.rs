@@ -348,6 +348,7 @@ impl App for LazyApp {
     fn reset_row(&mut self, row: usize) -> bool { self.unlatch(); self.ensure(); let d = self.defaults.clone().unwrap_or_default(); let ok = crate::defaults::reset_row(self.instance.as_mut().unwrap().as_mut(), &d, row); self.wake(); ok }
     fn play_surface(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.play_surface()) }
     fn owns_shoulders(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.owns_shoulders()) }
+    fn platter(&self) -> Option<crate::platter::Motor> { self.instance.as_ref().and_then(|a| a.platter()) }
     fn play_column(&self) -> Option<crate::app::PlayColumn> { self.instance.as_ref().and_then(|a| a.play_column()) }
     fn assign_view(&self) -> Option<crate::app::assign::AssignView> {
         let a = self.instance.as_ref()?;

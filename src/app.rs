@@ -108,6 +108,9 @@ pub struct Input {
     pub assign: Option<assign::Cmd>,
     /// The ASSIGN sheet is open: the app shows its play view and puts its routing model on the play column.
     pub assign_open: bool,
+    /// The platter (`platter.rs`): its angle, its speed and whether a hand is on it. `present` is false where there is
+    /// none (a SNAP, a host that runs no platter). An app answers with `App::platter`.
+    pub platter: crate::platter::Reading,
 }
 
 /// What a held pad with no real pressure data reports (see
@@ -510,6 +513,9 @@ pub trait App {
     /// itself (the Studio: L1 held + arrows = tempo, L1 + R1 = previous view).
     /// Without it the shell blanks L1 in such an app's screen.
     fn owns_shoulders(&self) -> bool { false }
+    /// What the app asks of the platter's motor this frame (`platter.rs`): a speed, a torque limit, a feel. `None`: the
+    /// app does not use the platter (the motor is off and the shell shows the stick).
+    fn platter(&self) -> Option<crate::platter::Motor> { None }
     /// The shared play column (see play_kit.rs) when the app is on its
     /// play view; `None` shows the usual parameter list instead.
     fn play_column(&self) -> Option<PlayColumn> { None }

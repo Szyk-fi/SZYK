@@ -1,0 +1,146 @@
+//! Scribble's settings and the few numbers every part of it agrees on.
+
+use crate::app::music_scales;
+use crate::apps::voice_kit::Def;
+
+/// The modes that are finished, in the order of the rail. A mode that is not finished is not in this list, so it
+/// cannot be chosen and none of its rows are shown.
+pub const MODE_NAMES: [&str; MODES] = ["SCRATCH", "REEL", "CRANK", "BOW"];
+pub const MODES: usize = 4;
+pub const M_SCRATCH: i32 = 0;
+pub const M_REEL: i32 = 1;
+pub const M_CRANK: i32 = 2;
+pub const M_BOW: i32 = 3;
+
+pub const ACCENT: u32 = 0xE4572E;
+/// The colours of the four cue points.
+pub const CUE_RGB: [u32; 4] = [0xE9B44C, 0x4FB6D9, 0xA58BE8, 0x7FE0C0];
+
+/// One turn of the platter at 33 1/3 rpm lasts this long, and that is the speed a sound plays at its own pitch.
+pub const TURN_SECONDS: f64 = 1.8;
+pub const RPM_33: f32 = 100.0 / 3.0;
+pub const RPM_45: f32 = 45.0;
+/// The screen is ticked this often; an app with no platter under it steps its own stand-in by this much a tick.
+pub const TICK_S: f64 = 1.0 / 30.0;
+
+const fn d(label: &'static str, min: i32, max: i32, default: i32, step: i32) -> Def {
+    Def { label, min, max, default, step, wrap: false }
+}
+const fn dw(label: &'static str, min: i32, max: i32, default: i32) -> Def {
+    Def { label, min, max, default, step: 1, wrap: true }
+}
+
+pub const P_MODE: usize = 0;
+pub const P_LEVEL: usize = 1;
+pub const P_ROOT: usize = 2;
+pub const P_SCALE: usize = 3;
+pub const P_TEMPO: usize = 4;
+pub const P_SYNC: usize = 5;
+pub const P_TORQUE: usize = 6;
+pub const S_SPEED: usize = 7;
+pub const S_PITCH: usize = 8;
+pub const S_CURVE: usize = 9;
+pub const S_SHOTS: usize = 10;
+pub const S_FADE: usize = 11;
+pub const R_CATCH: usize = 12;
+pub const R_RATE: usize = 13;
+pub const R_FALL: usize = 14;
+pub const C_MOTOR: usize = 15;
+pub const C_TUNE: usize = 16;
+pub const C_DECAY: usize = 17;
+pub const C_TONE: usize = 18;
+pub const B_BODY: usize = 19;
+pub const B_GRIP: usize = 20;
+pub const B_OCT: usize = 21;
+pub const B_DRAG: usize = 22;
+pub const B_SPACE: usize = 23;
+pub const NP: usize = 24;
+
+pub static DEFS: [Def; NP] = [
+    dw("Mode", 0, MODES as i32 - 1, 0),
+    d("Level", 0, 100, 80, 5),
+    // A minor pentatonic: five notes that cannot clash, for the modes whose pads are notes
+    dw("Root", 0, 11, 9),
+    dw("Scale", 0, 15, 7),
+    d("Tempo", 40, 220, 92, 1),
+    dw("Transport", 0, 1, 0),
+    // 3 % of the motor's most (about 0.25 mN m) starts the platter in a third of a second and lets a finger stop it,
+    // as a slipmat does
+    d("Platter torque", 1, 100, 3, 1),
+    dw("Scratch platter", 0, 2, 0),
+    // tenths of a percent, as a deck's pitch slider: -8.0 % to +8.0 %
+    d("Scratch pitch", -80, 80, 0, 1),
+    dw("Scratch fader curve", 0, 2, 1),
+    d("Scratch one-shots", 0, 100, 80, 5),
+    d("Scratch cue fade", 1, 20, 3, 1),
+    dw("Reel catch up", 0, 2, 0),
+    // how much faster than it arrived the sound is played while it catches up
+    d("Reel catch speed", 5, 100, 25, 5),
+    // how long the pitch takes to fall when the platter is held, milliseconds
+    d("Reel hold fall", 0, 2000, 300, 50),
+    dw("Crank motor", 0, 2, 0),
+    dw("Crank tune", 0, 4, 0),
+    // how long a tine rings: 10 is 0.55 s, 100 is 2.8 s (to 1/e)
+    d("Crank ring", 10, 100, 50, 5),
+    d("Crank tone", 0, 100, 60, 5),
+    dw("Bow body", 0, 2, 0),
+    dw("Bow grip", 0, 2, 1),
+    d("Bow octave", -1, 2, 0, 1),
+    // how much the platter pushes back as the note sings
+    d("Bow drag", 0, 100, 50, 5),
+    d("Bow space", 0, 100, 25, 5),
+];
+
+pub const SPEEDS: [&str; 3] = ["33", "45", "FREE"];
+pub const CURVES: [&str; 3] = ["SMOOTH", "SHARP", "CUT"];
+pub const SCALE_SHORT: [&str; 16] = ["CHROMATIC", "MAJOR", "MINOR", "DORIAN", "MIXOLYDIAN", "HARM MINOR", "MAJ PENTA", "MIN PENTA", "PHRYGIAN", "LYDIAN", "LOCRIAN", "MAJ BLUES", "MIN BLUES", "WHOLE TONE", "DIM W-H", "DIM H-W"];
+
+/// True for a setting that is a pick from a few names, not a number.
+pub fn is_choice(i: usize) -> bool {
+    matches!(i, P_MODE | P_ROOT | P_SCALE | P_SYNC | S_SPEED | S_CURVE | R_CATCH | C_MOTOR | C_TUNE | B_BODY | B_GRIP)
+}
+
+/// The mode a setting belongs to (`None`: it is for every mode).
+pub fn mode_of(i: usize) -> Option<i32> {
+    match i {
+        S_SPEED..=S_FADE => Some(M_SCRATCH),
+        R_CATCH..=R_FALL => Some(M_REEL),
+        C_MOTOR..=C_TONE => Some(M_CRANK),
+        B_BODY..=B_SPACE => Some(M_BOW),
+        _ => None,
+    }
+}
+
+/// The torque limit in mN m for the Platter torque setting (a percentage of the motor's most).
+pub fn torque_of(percent: i32) -> f32 {
+    crate::platter::MAX_TORQUE_MNM * percent.clamp(1, 100) as f32 / 100.0
+}
+
+/// The semitones of scale step `deg` (any whole number: it runs on through the octaves).
+pub fn degree_semis(scale: usize, deg: i32) -> i32 {
+    let iv = music_scales::intervals(scale);
+    let n = iv.len() as i32;
+    iv[deg.rem_euclid(n) as usize] + 12 * deg.div_euclid(n)
+}
+
+pub fn note_name(n: i32) -> String {
+    format!("{}{}", music_scales::ROOT_NAMES[n.rem_euclid(12) as usize], n.div_euclid(12) - 1)
+}
+
+/// The crossfader: how much of the platter is heard with the left hand at `hand` (0 away .. 1 close), for each curve.
+/// SMOOTH is an equal-power fade over the whole reach; SHARP stays full until the hand is half way and is shut at
+/// three quarters; CUT is a switch at half way.
+pub fn fader(curve: i32, hand: f32) -> f32 {
+    let h = hand.clamp(0.0, 1.0);
+    match curve {
+        0 => (std::f32::consts::FRAC_PI_2 * (1.0 - h)).sin(),
+        1 => (1.0 - (h - 0.5) / 0.25).clamp(0.0, 1.0),
+        _ => {
+            if h < 0.5 {
+                1.0
+            } else {
+                0.0
+            }
+        }
+    }
+}

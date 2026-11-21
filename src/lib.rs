@@ -48,6 +48,7 @@ pub mod os;
 pub mod paramlist;
 pub mod presets;
 pub mod plaits_ffi;
+pub mod platter;
 pub mod registry;
 pub mod rig;
 #[cfg(test)]

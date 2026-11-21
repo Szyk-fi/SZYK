@@ -186,6 +186,8 @@ impl ControllerState {
             pitch_bend: pick(self.pitch_bend.get(), other.pitch_bend),
             mod_wheel: self.mod_wheel.get().max(other.mod_wheel),
             aftertouch: self.aftertouch.get().max(other.aftertouch),
+            // the device's one platter, unless the caller brought a reading of its own
+            platter: if other.platter.present { other.platter } else { crate::platter::Port::shared().reading() },
             ..other
         }
     }

@@ -1,0 +1,140 @@
+//! The link between the screen thread and the audio thread: atomics, and one slot for the sound on the platter that
+//! the audio thread only ever tries to open (it never waits).
+
+use super::model::*;
+use super::sounds::Sound;
+use crate::apps::voice_kit::Table;
+use crate::util::AtomicF32;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+
+/// What the audio thread tells the screen. Every one of these comes from the running engine.
+pub struct Out {
+    /// Where the platter's sound is being read, 0..1 of its length.
+    pub pos: AtomicF32,
+    /// How fast it is being read: 1 = its own pitch, negative = backwards.
+    pub rate: AtomicF32,
+    /// The level of what the app puts out (a decaying peak).
+    pub peak: AtomicF32,
+    /// How much of the platter the crossfader lets through, 0..1.
+    pub fader: AtomicF32,
+    /// REEL: how far the read head is behind the present, in beats.
+    pub reel_behind: AtomicF32,
+    /// CRANK: the step at the comb, and how many pins have been plucked since the app was made.
+    pub crank_step: AtomicU32,
+    pub crank_plucks: AtomicU32,
+    /// BOW: the level of the bowed sound (a decaying peak).
+    pub bow_amp: AtomicF32,
+}
+
+pub struct Shared {
+    pub t: Table<NP>,
+    /// False while nothing owns the performance: the pads and hands do nothing.
+    pub armed: AtomicBool,
+    pub panic: AtomicU32,
+    /// The two depth sensors, 0 (no hand) .. 1.
+    pub hands: [AtomicF32; 2],
+    /// A hand is on the platter (or a finger is turning the disc on the screen).
+    pub touched: AtomicBool,
+    /// The eight pads of the two top rows: held now, and how many times each has gone down.
+    pub pads: [AtomicBool; 8],
+    pub hits: [AtomicU32; 8],
+    /// The sound for the platter, waiting for the audio thread to take it; `sound_gen` counts the ones put in and
+    /// `sound_ack` is the last one the audio thread took.
+    pub sound: Mutex<Option<Arc<Sound>>>,
+    pub sound_gen: AtomicU32,
+    pub sound_ack: AtomicU32,
+    // --- SCRATCH
+    /// The four cue points, 0..1 of the sound (-1: not set).
+    pub cues: [AtomicF32; 4],
+    /// Jump to a cue: `count << 8 | cue`.
+    pub cue_jump: AtomicU32,
+    pub cut: AtomicBool,
+    pub slip: AtomicBool,
+    /// The speed the motor is asked to hold, as a ratio of 33 1/3 rpm (signed; 0: stopped, braked or FREE). SLIP
+    /// uses it to know where the sound would be had the hand not held it.
+    pub nominal: AtomicF32,
+    // --- REEL
+    /// The AudioBus source REEL hears (`NO_SOURCE`: none).
+    pub listen: AtomicUsize,
+    /// Counts presses of LIVE.
+    pub reel_live: AtomicU32,
+    pub reel_mute: AtomicBool,
+    /// The level of what came in over the last eight beats, a ring of bars; `reel_bin_head` is the newest.
+    pub reel_bins: [AtomicF32; super::modes::reel::BINS],
+    pub reel_bin_head: AtomicU32,
+    // --- CRANK
+    /// The pins: one word of 32 steps for each of the eight rings.
+    pub crank_pins: [AtomicU32; 8],
+    pub crank_hold: AtomicBool,
+    // --- BOW
+    /// The note under the bow (MIDI), or -1 with the bow off the string.
+    pub bow_note: AtomicI32,
+    pub bow_mute: AtomicBool,
+    pub out: Out,
+}
+
+impl Shared {
+    pub fn new() -> Shared {
+        Shared {
+            t: Table::new(&DEFS),
+            armed: AtomicBool::new(true),
+            panic: AtomicU32::new(0),
+            hands: std::array::from_fn(|_| AtomicF32::new(0.0)),
+            touched: AtomicBool::new(false),
+            pads: std::array::from_fn(|_| AtomicBool::new(false)),
+            hits: std::array::from_fn(|_| AtomicU32::new(0)),
+            sound: Mutex::new(None),
+            sound_gen: AtomicU32::new(0),
+            sound_ack: AtomicU32::new(0),
+            cues: std::array::from_fn(|k| AtomicF32::new(if k == 0 { 0.0 } else { -1.0 })),
+            cue_jump: AtomicU32::new(0),
+            cut: AtomicBool::new(false),
+            slip: AtomicBool::new(false),
+            nominal: AtomicF32::new(0.0),
+            listen: AtomicUsize::new(crate::audio_bus::NO_SOURCE),
+            reel_live: AtomicU32::new(0),
+            reel_mute: AtomicBool::new(false),
+            reel_bins: std::array::from_fn(|_| AtomicF32::new(0.0)),
+            reel_bin_head: AtomicU32::new(0),
+            crank_pins: std::array::from_fn(|_| AtomicU32::new(0)),
+            crank_hold: AtomicBool::new(false),
+            bow_note: AtomicI32::new(-1),
+            bow_mute: AtomicBool::new(false),
+            out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0) },
+        }
+    }
+    pub fn get(&self, i: usize) -> i32 {
+        self.t.get(i)
+    }
+    pub fn mode(&self) -> i32 {
+        self.t.get(P_MODE).clamp(0, MODES as i32 - 1)
+    }
+    /// The screen thread puts a sound on the platter. It keeps its own `Arc` to every sound it has put here until
+    /// the audio thread has moved on (`sound_ack`), so the audio thread never frees one.
+    pub fn put_sound(&self, s: &Arc<Sound>) {
+        if let Ok(mut g) = self.sound.lock() {
+            *g = Some(Arc::clone(s));
+            self.sound_gen.fetch_add(1, Relaxed);
+        }
+    }
+    pub fn jump_to_cue(&self, k: usize) {
+        let n = (self.cue_jump.load(Relaxed) >> 8).wrapping_add(1) & 0xFF_FFFF;
+        self.cue_jump.store(n << 8 | (k as u32 & 3), Relaxed);
+    }
+    pub fn press(&self, k: usize, down: bool) {
+        if down && !self.pads[k].load(Relaxed) {
+            self.hits[k].fetch_add(1, Relaxed);
+        }
+        self.pads[k].store(down, Relaxed);
+    }
+    pub fn lift_all(&self) {
+        for p in self.pads.iter() {
+            p.store(false, Relaxed);
+        }
+        self.touched.store(false, Relaxed);
+        for h in self.hands.iter() {
+            h.set(0.0);
+        }
+    }
+}

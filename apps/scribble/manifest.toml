@@ -1,0 +1,12 @@
+id = "scribble"
+name = "Scribble"
+category = "instrument"
+description = "The app for the platter, the small motorised disc you spin, hold and push. SCRATCH: a sound on it at 33, 45 or free. REEL: another app's sound on a tape it drives. CRANK: a music box that plays as it turns. BOW: its speed is a bow on a string, glass or bowl."
+audio_outputs = ["Scribble"]
+# Hybrid: REEL takes one audio input (another app's sound on a tape the platter drives).
+audio_in = true
+audio_in_ports = ["Reel In"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Scribble Level",
+]

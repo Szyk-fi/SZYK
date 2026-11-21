@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "chipset", "phrase", "encore"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "chipset", "phrase", "encore", "scribble"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -277,6 +277,14 @@ pub static PHRASE: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Barlow Condensed", label_font: "Barlow", ..BASE
 };
 
+/// Scribble: the plain look of its own picture (black, warm ink, flat dark tiles) with its one accent, the orange of
+/// the platter's dot.
+pub static SCRIBBLE: FlavourDef = FlavourDef {
+    bg: 0x000000, ink: 0xEDE8DF, dim: 0x8A857C, panel: 0x131313, panel_hi: 0x1E1E1E, panel_ink: 0xEDE8DF, panel_dim: 0x8A857C,
+    edge: 0x2A2A2A, accent: 0xE4572E, accent2: 0xEDE8DF, signal: 0xE4572E, well: 0x000000, trace: 0xE4572E, material: 0x1E1E1E, chrome: 0x0A0A0A,
+    dial: 1, radius: 4, display_font: "Barlow Condensed", label_font: "Barlow", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -316,5 +324,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "chipset", name: "Chipset", def: &CHIPSET },
         Entry { id: "phrase", name: "Phrase", def: &PHRASE },
         Entry { id: "encore", name: "Encore", def: &ENCORE },
+        Entry { id: "scribble", name: "Scribble", def: &SCRIBBLE },
     ],
 };

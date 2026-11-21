@@ -178,6 +178,16 @@ impl Os {
             let play_surface = self.splash.is_none() && self.active.is_some_and(|i| self.apps[i].1.play_surface());
             self.controller.set_keyboard_target_active(self.routing.captures_keyboard(self.active, &self.apps));
             self.controller.set_play_surface(play_surface);
+            // The platter: the simulator's stand-in runs on its own thread; - and = held are a hand turning it.
+            {
+                let bench = crate::platter::Bench::shared();
+                bench.start();
+                let keys = window.is_key_down(minifb::Key::Equal) as i32 - window.is_key_down(minifb::Key::Minus) as i32;
+                bench.with(|s| crate::platter::shell_hand(s, false, 0.0, 0.0, keys, 1.0 / 60.0));
+                // the app on screen has the motor; with none that uses it, an app left running in the background keeps it
+                let command = if self.splash.is_some() { None } else { self.active.and_then(|i| self.apps[i].1.platter()).or_else(|| self.apps.iter().find_map(|(_, a)| if a.needs_background_audio() { a.platter() } else { None })) };
+                bench.port.set_motor(command.unwrap_or(crate::platter::Motor::OFF));
+            }
             let mut input = Input::poll(&window, &self.controller, midi_armed);
             if midi_armed { push2_ui.performance(&mut input); }
             if let Some(player) = &self.player { player.publish(&input); }

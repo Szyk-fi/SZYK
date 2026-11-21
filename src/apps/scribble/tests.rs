@@ -1,0 +1,1406 @@
+//! Scribble's tests: the app with its own stand-in platter and a real engine on its link, a tick of the screen and
+//! the audio of that tick, turn about. Nothing is heard here: the tests count cycles, measure levels and places.
+
+use super::engine::{Engine, CHUNK};
+use super::modes::{polar, CX, CY, DOT_R};
+use super::*;
+use crate::apps::studio::tests::alloc_guard;
+
+/// Audio frames to one tick of the screen.
+pub const TICK_FRAMES: usize = 1600;
+
+pub struct Rig {
+    pub app: ScribbleApp,
+    pub eng: Box<Engine>,
+    /// Everything played since the last `take`.
+    pub out: Vec<f32>,
+    pub input: Input,
+    /// What the app hears from another app: nothing, a tone of this many hertz, or noise.
+    pub src: Src,
+    src_at: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Src {
+    None,
+    Tone(f32),
+    Noise,
+    /// A tone that rises from 200 Hz by 300 Hz a second, starting again every four seconds.
+    Sweep,
+}
+
+impl Rig {
+    pub fn new() -> Rig {
+        let app = ScribbleApp::bare(Arc::new(Clock::new()));
+        Rig { app, eng: Engine::new(48_000.0), out: Vec::new(), input: Input::default(), src: Src::None, src_at: 0 }
+    }
+    /// A rig with sound `name` on the platter.
+    pub fn with(name: &str) -> Rig {
+        let mut r = Rig::new();
+        assert!(r.app.lib.pick_by_name(name, &r.app.sh), "{name} is a built-in sound");
+        r.run(2);
+        r.out.clear();
+        r
+    }
+    pub fn audio(&mut self, frames: usize) {
+        let sh = Arc::clone(&self.app.sh);
+        self.eng.begin(&sh, self.app.own.reading());
+        let (mut l, mut r) = ([0.0f32; CHUNK], [0.0f32; CHUNK]);
+        let mut done = 0;
+        while done < frames {
+            let n = (frames - done).min(CHUNK);
+            let snap = self.app.transport.snap();
+            let mut src = [0.0f32; CHUNK];
+            for v in src[..n].iter_mut() {
+                *v = match self.src {
+                    Src::None => 0.0,
+                    Src::Tone(hz) => (std::f64::consts::TAU * hz as f64 * self.src_at as f64 / 48_000.0).sin() as f32 * 0.5,
+                    Src::Sweep => {
+                        let t = (self.src_at % 192_000) as f64 / 48_000.0;
+                        (std::f64::consts::TAU * (200.0 * t + 150.0 * t * t)).sin() as f32 * 0.5
+                    }
+                    Src::Noise => {
+                        let mut h = self.src_at.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                        h ^= h >> 29;
+                        h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                        ((h >> 40) as f32 / (1u64 << 24) as f32) - 0.5
+                    }
+                };
+                self.src_at += 1;
+            }
+            let src_n = if self.src == Src::None { 0 } else { n };
+            self.eng.run(&sh, &snap, &src[..src_n], &mut l[..n], &mut r[..n]);
+            self.app.transport.end_block(n, 48_000.0);
+            self.out.extend_from_slice(&l[..n]);
+            done += n;
+        }
+    }
+    pub fn run(&mut self, ticks: usize) {
+        for _ in 0..ticks {
+            let i = self.input;
+            self.app.tick(&i);
+            self.audio(TICK_FRAMES);
+        }
+    }
+    pub fn seconds(&mut self, s: f32) {
+        self.run((s * 30.0).round() as usize);
+    }
+    pub fn take(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.out)
+    }
+    /// A press and release of pad `pad` (0..16).
+    pub fn tap(&mut self, pad: usize) {
+        self.input.grid[pad] = true;
+        self.run(1);
+        self.input.grid[pad] = false;
+        self.run(1);
+    }
+    /// A finger down at (x, y), held one tick and lifted.
+    pub fn touch(&mut self, x: f32, y: f32) {
+        self.app.pointer(x, y);
+        self.run(1);
+        self.app.pointer(-1.0, -1.0);
+        self.run(1);
+    }
+    pub fn touch_hit(&mut self, id: HitId) {
+        let segs = self.app.panel().seg.len();
+        let rows = self.app.sheet().len().min(12);
+        let h = hits(self.app.menu, rows, MODES, segs).into_iter().find(|h| h.id == id).unwrap_or_else(|| panic!("{id:?} is on the screen"));
+        self.touch(h.x as f32 + h.w as f32 / 2.0, h.y as f32 + h.h as f32 / 2.0);
+    }
+}
+
+pub fn peak(x: &[f32]) -> f32 {
+    x.iter().fold(0.0f32, |m, v| m.max(v.abs()))
+}
+pub fn rms(x: &[f32]) -> f32 {
+    (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+}
+/// Upward zero crossings: the cycles of a tone.
+pub fn cycles(x: &[f32]) -> usize {
+    x.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count()
+}
+pub fn max_step(x: &[f32]) -> f32 {
+    x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()))
+}
+
+// ---------------------------------------------------------------------------------------------- the app's frame
+
+#[test]
+fn it_is_silent_when_it_opens_and_the_motor_is_off() {
+    let mut r = Rig::new();
+    r.seconds(1.0);
+    assert_eq!(peak(&r.out), 0.0, "nothing sounds until the platter turns or a pad is pressed");
+    assert!(!r.app.transport.running());
+    let m = r.app.platter().expect("the app uses the platter");
+    assert_eq!(m.rpm, 0.0, "the motor holds no speed");
+    assert_eq!(r.app.reading.velocity, 0.0);
+}
+
+#[test]
+fn every_setting_has_a_default_inside_its_range_and_a_row() {
+    let app = ScribbleApp::bare(Arc::new(Clock::new()));
+    for (i, d) in DEFS.iter().enumerate() {
+        assert!(d.min <= d.default && d.default <= d.max && d.step >= 1, "{}", d.label);
+        assert!(!app.show(i).is_empty());
+        if let Some(m) = mode_of(i) {
+            assert!(d.label.starts_with(&MODE_NAMES[m as usize][..1]), "{} is named after its mode", d.label);
+        }
+    }
+    let rows = app.slint_rows();
+    assert_eq!(rows.len(), NP + 2);
+    assert_eq!(rows.len(), app.slint_row_shapes().len());
+    assert_eq!(MODE_NAMES.len(), app.modes.len(), "every mode in the list is built");
+    // the sheet of each mode holds the shared rows and its own, and no other mode's
+    for m in 0..MODES {
+        let mut a = ScribbleApp::bare(Arc::new(Clock::new()));
+        a.set_mode(m);
+        for r in a.sheet() {
+            if let Row::P(i) = r {
+                assert!(mode_of(i).is_none() || mode_of(i) == Some(m as i32));
+            }
+        }
+    }
+}
+
+#[test]
+fn every_target_is_48_px_or_more_inside_the_picture_and_none_overlap() {
+    for menu in [false, true] {
+        for modes in 1..=12 {
+            for segs in 2..=4 {
+                let hs = hits(menu, 12, modes, segs);
+                for (i, a) in hs.iter().enumerate() {
+                    assert!(a.w >= 48 && a.h >= 48, "{:?} is {} x {}", a.id, a.w, a.h);
+                    assert!(a.x >= 0 && a.y >= 0 && a.x + a.w <= W && a.y + a.h <= H, "{:?} is inside the picture", a.id);
+                    for b in &hs[i + 1..] {
+                        assert!(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, "{:?} overlaps {:?}", a.id, b.id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_rail_of_any_number_of_modes_reaches_every_mode() {
+    for modes in 1..=12 {
+        let pages = rail_pages(modes);
+        let mut seen = vec![false; modes];
+        for p in 0..pages {
+            for s in 0..RAIL_SLOTS {
+                if let Some(m) = rail_mode(modes, p, s) {
+                    assert!(!seen[m], "mode {m} is on the rail once");
+                    seen[m] = true;
+                    assert_eq!(rail_page_of(modes, m), p);
+                }
+            }
+        }
+        assert!(seen.iter().all(|s| *s), "{modes} modes: all on the rail");
+        assert_eq!(pages > 1, modes > RAIL_SLOTS, "MORE appears only when it is needed");
+        if pages > 1 {
+            assert_eq!(rail_mode(modes, 0, RAIL_SLOTS - 1), None, "the seventh place is MORE");
+        }
+    }
+    assert_eq!(rail_pages(12), 2, "twelve modes are two pages of six");
+}
+
+#[test]
+fn the_picture_is_the_whole_screen_and_the_dot_turns_with_the_platter() {
+    let mut r = Rig::new();
+    r.run(2);
+    let px = r.app.paint();
+    assert_eq!(px.len(), (W * H * 4) as usize);
+    let at = |px: &[u8], x: f32, y: f32| {
+        let i = ((y as i32 * W + x as i32) * 4) as usize;
+        (px[i] as u32) << 16 | (px[i + 1] as u32) << 8 | px[i + 2] as u32
+    };
+    let (x, y) = polar(DOT_R, 0.0);
+    assert_eq!(at(&px, x, y), ACCENT, "the dot is at the top while the platter is at 0");
+    // a quarter turn by hand
+    r.app.sim.grab();
+    r.app.sim.turn(std::f64::consts::FRAC_PI_2, 0.3);
+    r.seconds(0.6);
+    let px = r.app.paint();
+    let (x1, y1) = polar(DOT_R, std::f32::consts::FRAC_PI_2);
+    assert_eq!(at(&px, x1, y1), ACCENT, "a quarter turn of the platter is a quarter turn of the dot");
+    assert_ne!(at(&px, x, y), ACCENT);
+    assert_eq!(at(&px, 2.0, 2.0), 0, "the ground is black");
+    assert!((x1 - CX - DOT_R).abs() < 0.01 && (y1 - CY).abs() < 0.01);
+    // the sheet paints too
+    r.app.menu = true;
+    assert_eq!(r.app.paint().len(), px.len());
+}
+
+#[test]
+fn touch_alone_works_every_control_of_the_frame() {
+    let mut r = Rig::new();
+    r.run(1);
+    r.touch_hit(HitId::Play);
+    assert!(r.app.transport.running(), "the ring starts the motor");
+    r.touch_hit(HitId::Play);
+    assert!(!r.app.transport.running());
+    r.touch_hit(HitId::Seg(1));
+    assert_eq!(r.app.sh.get(S_SPEED), 1, "a touch on a segment chooses it");
+    let before = r.app.lib.index;
+    r.touch_hit(HitId::FootNext);
+    assert_eq!(r.app.lib.index, before + 1, "the right chevron is the next sound");
+    r.touch_hit(HitId::FootPrev);
+    assert_eq!(r.app.lib.index, before);
+    r.touch_hit(HitId::Word(0));
+    assert!(r.app.panel().words_on[0], "a touch on a word turns it on");
+    r.touch_hit(HitId::Word(0));
+    assert!(!r.app.panel().words_on[0]);
+    r.touch_hit(HitId::Menu);
+    assert!(r.app.menu);
+    // the sheet: a touch on a row takes the focus, a second touch on its right half raises it
+    let row = r.app.sheet().iter().position(|x| *x == Row::P(P_LEVEL)).unwrap();
+    let (x, y, w, h) = row_rect(row);
+    r.touch(x as f32 + w as f32 * 0.75, y as f32 + h as f32 / 2.0);
+    assert_eq!(r.app.row(), Row::P(P_LEVEL));
+    r.touch(x as f32 + w as f32 * 0.75, y as f32 + h as f32 / 2.0);
+    assert_eq!(r.app.sh.get(P_LEVEL), 85);
+    r.touch(x as f32 + w as f32 * 0.25, y as f32 + h as f32 / 2.0);
+    assert_eq!(r.app.sh.get(P_LEVEL), 80);
+    r.touch_hit(HitId::SheetPresets);
+    assert!(r.app.take_preset_request());
+    r.touch_hit(HitId::Close);
+    assert!(!r.app.menu);
+}
+
+#[test]
+fn a_finger_on_the_discs_picture_turns_the_real_platter() {
+    let mut r = Rig::with("TONE");
+    // down at three o'clock, round to six o'clock: a quarter turn clockwise
+    r.app.pointer(CX + 100.0, CY);
+    r.run(1);
+    for k in 1..=15 {
+        let a = std::f32::consts::FRAC_PI_2 * (1.0 + k as f32 / 15.0);
+        let (x, y) = polar(100.0, a);
+        r.app.pointer(x, y);
+        r.run(1);
+    }
+    assert!(r.app.sh.touched.load(Relaxed), "a finger on the disc counts as a hand on the platter");
+    assert!(r.app.platter().unwrap().hold.is_some(), "the motor is asked to take the platter there");
+    r.run(6);
+    assert!((r.app.reading.angle - std::f64::consts::FRAC_PI_2).abs() < 0.05, "the platter went a quarter turn: {}", r.app.reading.angle);
+    assert!(peak(&r.out) > 0.2, "and the sound was scratched by it");
+    r.app.pointer(-1.0, -1.0);
+    r.run(2);
+    assert!(!r.app.sh.touched.load(Relaxed) && r.app.platter().unwrap().hold.is_none());
+    // a touch in the very middle does not spin it
+    let a0 = r.app.reading.angle;
+    r.touch(CX + 2.0, CY + 1.0);
+    r.run(10);
+    assert!((r.app.reading.angle - a0).abs() < 0.01);
+}
+
+#[test]
+fn midi_off_means_the_pads_hands_and_the_disc_do_nothing() {
+    let mut r = Rig::with("TONE");
+    r.input.performance_off = true;
+    r.input.grid[4] = true;
+    r.input.hands = [0.9, 0.9];
+    r.seconds(0.3);
+    r.app.pointer(CX + 100.0, CY);
+    r.seconds(0.3);
+    assert_eq!(peak(&r.out), 0.0, "no one-shot, no scratch");
+    assert_eq!(r.app.sh.hands[0].get(), 0.0);
+    assert!(r.app.platter().unwrap().hold.is_none());
+}
+
+#[test]
+fn the_state_comes_back_from_what_a_patch_keeps() {
+    let mut r = Rig::with("BREAK 03");
+    r.app.sh.t.set(S_SPEED, 1);
+    r.app.sh.t.set(S_PITCH, -35);
+    r.app.sh.t.set(P_LEVEL, 55);
+    r.app.sh.t.set(P_TORQUE, 12);
+    r.app.sh.cues[2].set(0.625);
+    r.touch_hit(HitId::Word(1));
+    r.touch_hit(HitId::Word(3));
+    let saved = r.app.instance_params();
+    let mut b = Rig::new();
+    b.app.restore_params(&saved);
+    b.run(1);
+    assert_eq!(b.app.instance_params(), saved);
+    assert_eq!(b.app.lib.current.name, "BREAK 03");
+    assert_eq!((b.app.sh.get(S_SPEED), b.app.sh.get(S_PITCH), b.app.sh.cues[2].get()), (1, -35, 0.625));
+    let p = b.app.panel();
+    assert_eq!(p.words_on, [false, true, false, true], "REV and SLIP came back");
+    // a sound that is not here says so and keeps what is there
+    let mut odd = saved.clone();
+    odd.iter_mut().find(|s| s.label == "Sound").unwrap().value = "NOT A SOUND".into();
+    let mut c = Rig::new();
+    c.app.restore_params(&odd);
+    assert_eq!(c.app.lib.current.name, "BREAK 01");
+    assert!(c.app.status.contains("IS NOT HERE"));
+}
+
+#[test]
+fn the_keys_work_the_frame_and_stop_lets_go_of_everything() {
+    let mut r = Rig::new();
+    r.input.nav_select = true;
+    r.run(1);
+    r.input.nav_select = false;
+    assert!(r.app.transport.running(), "SELECT is play");
+    assert_eq!(r.app.running(), Some(true));
+    assert_eq!(r.app.transport_action(), Some("STOP"));
+    r.input.knob2 = 1;
+    r.run(1);
+    r.input.knob2 = 0;
+    assert_eq!(r.app.lib.index, 1, "right is the next sound");
+    r.input.shoulder_press[1] = true;
+    r.run(1);
+    r.input.shoulder_press[1] = false;
+    assert!(r.app.menu, "R1 opens the sheet");
+    r.input.navigation_steps = -1;
+    r.run(1);
+    r.input.navigation_steps = 0;
+    assert_eq!(r.app.focus, 1);
+    r.app.on_exit();
+    assert!(!r.app.menu);
+    r.input.grid[4] = true;
+    r.run(2);
+    r.app.silence();
+    assert!(!r.app.transport.running());
+    assert!(!r.app.sh.pads[4].load(Relaxed));
+    r.input.grid[4] = false;
+    r.seconds(1.5);
+    r.take();
+    r.seconds(0.5);
+    assert_eq!(peak(&r.out), 0.0, "stopped: silent once the platter has come to rest");
+}
+
+// ---------------------------------------------------------------------------------------------- SCRATCH
+
+#[test]
+fn scratch_the_motor_at_33_plays_the_sound_at_its_own_pitch_and_45_a_third_higher() {
+    let mut r = Rig::with("TONE");
+    r.app.toggle_play();
+    r.seconds(2.0);
+    assert!((r.app.reading.rpm() - RPM_33).abs() < 0.1, "{} rpm", r.app.reading.rpm());
+    r.take();
+    r.seconds(1.0);
+    let c = cycles(&r.take());
+    assert!((439..=441).contains(&c), "440 Hz in, {c} cycles a second out");
+    r.touch_hit(HitId::Seg(1));
+    r.seconds(2.0);
+    r.take();
+    r.seconds(1.0);
+    let c = cycles(&r.take());
+    assert!((592..=596).contains(&c), "a 33 at 45 is 594 Hz: {c}");
+    // the pitch slider: +8 %
+    r.touch_hit(HitId::Seg(0));
+    r.app.sh.t.set(S_PITCH, 80);
+    r.seconds(2.0);
+    r.take();
+    r.seconds(1.0);
+    let c = cycles(&r.take());
+    assert!((474..=477).contains(&c), "+8 % is 475 Hz: {c}");
+    assert!(r.app.panel().left.contains("PITCH +8.0"), "{}", r.app.panel().left);
+    // REV: the same pitch, backwards
+    r.app.sh.t.set(S_PITCH, 0);
+    r.touch_hit(HitId::Word(1));
+    r.seconds(3.0);
+    assert!((r.app.reading.rpm() + RPM_33).abs() < 0.1, "REV runs the motor backwards: {}", r.app.reading.rpm());
+    assert!(r.app.sh.out.rate.get() < -0.99);
+    r.take();
+    r.seconds(1.0);
+    let c = cycles(&r.take());
+    assert!((439..=441).contains(&c), "{c}");
+}
+
+#[test]
+fn scratch_the_sound_follows_the_hand_both_ways_and_is_silent_at_rest() {
+    let mut r = Rig::with("TONE");
+    // the motor is off; a hand turns the platter one radian forward in half a second: 1 rad is 13751 samples of the
+    // sound, 126 cycles of 440 Hz
+    r.app.sim.grab();
+    r.app.sim.turn(1.0, 0.5);
+    r.seconds(0.8);
+    let fwd = r.take();
+    let c = cycles(&fwd);
+    let pos = r.app.sh.out.pos.get();
+    assert!((pos - 13_751.0 / 48_000.0).abs() < 0.002, "the sound is one radian in: {pos} (platter at {} rad, {c} cycles)", r.app.reading.angle);
+    assert!((124..=128).contains(&c), "one radian forward is 126 cycles: {c}");
+    assert!(peak(&fwd) > 0.4);
+    r.seconds(0.5);
+    r.take();
+    r.seconds(0.3);
+    assert!(peak(&r.out) < 1e-4, "held still it is silent: {}", peak(&r.out));
+    r.take();
+    r.app.sim.turn(-1.0, 0.25);
+    r.seconds(0.6);
+    let back = r.take();
+    let c = cycles(&back);
+    assert!((124..=128).contains(&c), "and one radian back is the same 126, twice as fast: {c}");
+    let pos = r.app.sh.out.pos.get();
+    assert!(pos < 0.002 || pos > 0.998, "back where it began: {pos}");
+    assert!(r.app.sh.out.rate.get().abs() < 0.01);
+}
+
+#[test]
+fn scratch_a_change_of_direction_makes_no_click() {
+    let mut r = Rig::with("TONE");
+    r.app.toggle_play();
+    r.seconds(1.5);
+    r.take();
+    r.app.sim.grab();
+    for k in 0..12 {
+        r.app.sim.turn(if k % 2 == 0 { -0.6 } else { 0.6 }, 0.12);
+        r.seconds(0.15);
+    }
+    r.app.sim.release();
+    r.seconds(1.0);
+    let x = r.take();
+    assert!(peak(&x) > 0.3, "it was scratched");
+    // a 440 Hz tone of 0.5 at the platter's fastest here (about 2 x) steps 0.06 a sample; a click is 0.3 or more
+    assert!(max_step(&x) < 0.15, "largest step between two samples: {}", max_step(&x));
+    assert!(peak(&x) <= 0.55, "and nothing is louder than the sound itself: {}", peak(&x));
+}
+
+#[test]
+fn scratch_cue_points_are_set_jumped_to_set_anew_and_emptied() {
+    let mut r = Rig::with("TONE");
+    r.app.toggle_play();
+    r.seconds(0.9);
+    assert!(r.app.panel().tiles[0].dot.is_some() && r.app.panel().tiles[1].dot.is_none(), "cue 1 is the start; the others are not set");
+    let here = r.app.sh.out.pos.get();
+    r.tap(1);
+    let cue = r.app.sh.cues[1].get();
+    assert!((cue - here).abs() < 0.07 && r.app.panel().tiles[1].dot == Some(CUE_RGB[1]), "a pad with no cue sets it where the sound is");
+    assert!(r.app.status.contains("CUE 2 SET"));
+    r.seconds(0.3);
+    r.take();
+    r.tap(1);
+    let now = r.app.sh.out.pos.get();
+    let ahead = (now - cue).rem_euclid(1.0);
+    assert!(ahead < 0.08, "the pad jumps back to its cue: cue {cue}, now {now}");
+    let x = r.take();
+    assert!(max_step(&x) < 0.08, "the jump is a crossfade, not a click: {}", max_step(&x));
+    assert!(rms(&x) > 0.25, "and the sound does not drop out");
+    // the first pad goes to the start
+    r.tap(0);
+    assert!(r.app.sh.out.pos.get() < 0.08);
+    // L1 + pad sets it anew
+    r.seconds(0.4);
+    r.input.shoulders[0] = true;
+    r.tap(1);
+    r.input.shoulders[0] = false;
+    assert!((r.app.sh.cues[1].get() - cue).abs() > 0.05, "moved");
+    // holding the pad empties it
+    r.input.grid[1] = true;
+    r.seconds(0.8);
+    r.input.grid[1] = false;
+    r.run(1);
+    assert!(r.app.sh.cues[1].get() < 0.0 && r.app.panel().tiles[1].dot.is_none());
+    // by touch alone: a touch sets, a touch jumps
+    r.touch_hit(HitId::Tile(2));
+    assert!(r.app.sh.cues[2].get() >= 0.0);
+    // a new sound has no cues but its start
+    r.touch_hit(HitId::FootNext);
+    assert!(r.app.sh.cues[2].get() < 0.0 && r.app.sh.cues[0].get() == 0.0);
+}
+
+#[test]
+fn scratch_the_one_shots_play_straight_and_die_away() {
+    let mut r = Rig::new();
+    r.run(2);
+    for pad in 4..8 {
+        r.input.grid[pad] = true;
+        r.run(1);
+        r.input.grid[pad] = false;
+        r.seconds(0.2);
+        assert!(peak(&r.take()) > 0.1, "pad {pad} plays with the platter at rest");
+    }
+    r.seconds(2.5);
+    r.take();
+    r.seconds(0.2);
+    assert_eq!(peak(&r.out), 0.0, "and it ends");
+    let names: Vec<String> = r.app.panel().tiles[4..].iter().map(|t| t.text.clone()).collect();
+    assert_eq!(names, ["KICK", "SNARE", "STAB", "AH"]);
+    // their level is a setting
+    r.app.sh.t.set(S_SHOTS, 0);
+    r.tap(4);
+    r.seconds(0.2);
+    assert_eq!(peak(&r.out), 0.0);
+}
+
+#[test]
+fn scratch_cut_and_the_left_hand_close_the_platters_sound_and_not_the_one_shots() {
+    let mut r = Rig::with("TONE");
+    r.app.toggle_play();
+    r.seconds(1.5);
+    r.take();
+    r.seconds(0.3);
+    let open = rms(&r.take());
+    assert!(open > 0.3);
+    r.tap(8);
+    assert!(r.app.sh.cut.load(Relaxed), "the first pad of the third row is CUT");
+    r.seconds(0.2);
+    r.take();
+    r.seconds(0.2);
+    assert!(rms(&r.take()) < 1e-4, "CUT is silence");
+    r.tap(4);
+    r.seconds(0.1);
+    assert!(peak(&r.take()) > 0.1, "a one-shot is still heard");
+    r.tap(8);
+    r.seconds(1.5);
+    r.take();
+    // the hand: half way is open on SHARP, three quarters is shut
+    for (hand, want) in [(0.0, 1.0), (0.45, 1.0), (0.625, 0.5), (0.8, 0.0)] {
+        r.input.hands[0] = hand;
+        r.seconds(0.2);
+        r.take();
+        r.seconds(0.2);
+        let got = rms(&r.take()) / open;
+        assert!((got - want).abs() < 0.05, "hand at {hand}: {got} of the sound, wanted {want}");
+    }
+    assert_eq!((fader(0, 0.0), fader(0, 1.0), fader(2, 0.49), fader(2, 0.5)), (1.0, fader(0, 1.0), 1.0, 0.0));
+    assert!(fader(0, 1.0) < 1e-6 && (fader(0, 0.5) - 0.7071).abs() < 1e-3, "SMOOTH is an equal-power fade");
+}
+
+#[test]
+fn scratch_slip_goes_to_where_the_sound_would_have_been() {
+    let run = |slip: bool, hold: bool| {
+        let mut r = Rig::with("BREAK 01");
+        // a strong motor, so the platter is back at speed almost at once and what is measured is SLIP
+        r.app.sh.t.set(P_TORQUE, 50);
+        if slip {
+            r.touch_hit(HitId::Word(3));
+        }
+        r.app.toggle_play();
+        r.seconds(1.5);
+        if hold {
+            r.app.sim.grab();
+            r.app.sim.turn(-0.8, 0.2);
+        }
+        r.seconds(0.5);
+        r.app.sim.release();
+        r.take();
+        r.seconds(1.5);
+        (r.app.sh.out.pos.get(), max_step(&r.out))
+    };
+    let (free, _) = run(false, false);
+    let (slipped, step) = run(true, true);
+    let (held, _) = run(false, true);
+    let d = |a: f32, b: f32| ((a - b + 0.5).rem_euclid(1.0) - 0.5).abs();
+    // while the platter picks its speed up again it loses a little more; the place is the one it would have had
+    assert!(d(free, slipped) < 0.012, "with SLIP the sound is where it would have been: {free} against {slipped}");
+    assert!(d(free, held) > 0.08, "without it the sound is behind by what the hand held back: {free} against {held}");
+    assert!(step.is_finite());
+}
+
+#[test]
+fn scratch_brake_lets_it_run_down_slowly_and_stop_brings_it_to_rest_quickly() {
+    let mut r = Rig::with("TONE");
+    r.app.toggle_play();
+    r.seconds(1.5);
+    r.touch_hit(HitId::Word(2));
+    r.seconds(0.5);
+    let v = r.app.reading.rpm();
+    assert!(v > 12.0 && v < 30.0, "half a second into BRAKE it is still falling: {v} rpm");
+    r.seconds(8.0);
+    assert!(r.app.reading.rpm().abs() < 0.5);
+    r.touch_hit(HitId::Word(2));
+    r.seconds(1.0);
+    assert!((r.app.reading.rpm() - RPM_33).abs() < 0.5, "BRAKE off: back to speed");
+    r.app.toggle_play();
+    r.seconds(0.5);
+    assert!(r.app.reading.rpm().abs() < 1.0, "STOP is quick: {}", r.app.reading.rpm());
+    // FREE: no motor at all, a flick coasts
+    r.touch_hit(HitId::Seg(2));
+    r.app.toggle_play();
+    r.app.sim.flick(6.0);
+    r.seconds(1.0);
+    assert!(r.app.reading.velocity > 3.0 && r.app.platter().unwrap().rpm == 0.0, "FREE: it coasts with the motor off");
+}
+
+#[test]
+fn scratch_the_torque_row_is_how_hard_the_motor_pulls() {
+    let spin_up = |percent: i32| {
+        let mut r = Rig::with("TONE");
+        r.app.sh.t.set(P_TORQUE, percent);
+        r.app.toggle_play();
+        let mut ticks = 0;
+        while r.app.reading.rpm() < 30.0 && ticks < 200 {
+            r.run(1);
+            ticks += 1;
+        }
+        (ticks, r.app.platter().unwrap().torque)
+    };
+    let (slow, t3) = spin_up(3);
+    let (fast, t50) = spin_up(50);
+    assert!((t3 - 0.24).abs() < 0.001 && (t50 - 4.0).abs() < 0.001);
+    assert!((8..=14).contains(&slow), "3 % starts it in about a third of a second: {slow} ticks");
+    assert!(fast <= 3, "50 % in under a tenth: {fast} ticks");
+}
+
+#[test]
+fn scratch_a_new_sound_arrives_without_the_audio_thread_freeing_the_old_one() {
+    let mut r = Rig::with("BREAK 01");
+    r.app.toggle_play();
+    r.seconds(0.5);
+    let old = Arc::clone(&r.app.lib.current);
+    r.touch_hit(HitId::FootNext);
+    assert_eq!(r.app.lib.current.name, "BREAK 02");
+    r.seconds(0.2);
+    assert_eq!(r.app.sh.sound_ack.load(Relaxed), r.app.sh.sound_gen.load(Relaxed), "the audio thread took it");
+    assert_eq!(Arc::strong_count(&old), 2, "only the built-in list and this test hold the old one now");
+    assert!(r.app.panel().sub.contains("100 BPM"));
+    assert!(rms(&r.out) > 0.02);
+}
+
+#[test]
+fn the_engine_never_allocates() {
+    let mut r = Rig::with("BREAK 01");
+    r.app.toggle_play();
+    r.seconds(0.5);
+    let sh = Arc::clone(&r.app.sh);
+    let own = Arc::clone(&r.app.own);
+    let snap = r.app.transport.snap();
+    let mut sim = r.app.sim;
+    let (mut l, mut rr) = ([0.0f32; CHUNK], [0.0f32; CHUNK]);
+    let src: Vec<f32> = (0..256).map(|i| (i as f32 * 0.1).sin() * 0.4).collect();
+    let eng = &mut r.eng;
+    let ((), n) = alloc_guard::count(|| {
+        for block in 0..1100 {
+            // the platter turns, is held, is thrown back; pads, cues, cut, the hand, a mode change asked for
+            match block {
+                100 => sim.grab(),
+                150 => sim.turn(-3.0, 0.2),
+                300 => sim.release(),
+                320 => sh.jump_to_cue(0),
+                340 => sh.press(4, true),
+                360 => sh.cut.store(true, Relaxed),
+                380 => sh.cut.store(false, Relaxed),
+                400 => sh.hands[0].set(0.7),
+                420 => sh.slip.store(true, Relaxed),
+                440 => {
+                    sh.panic.fetch_add(1, Relaxed);
+                }
+                // REEL: the same platter on the tape, a stutter, a step back, LIVE
+                460 => sh.t.set(P_MODE, M_REEL),
+                480 => sim.grab(),
+                500 => sim.release(),
+                520 => sh.press(1, true),
+                540 => sh.press(1, false),
+                550 => sh.press(6, true),
+                570 => {
+                    sh.reel_live.fetch_add(1, Relaxed);
+                }
+                // CRANK and BOW: the platter turned by hand, pads, a note under the bow
+                600 => sh.t.set(P_MODE, M_CRANK),
+                620 => sim.turn(9.0, 1.0),
+                640 => sh.press(2, true),
+                800 => sh.t.set(P_MODE, M_BOW),
+                820 => sh.bow_note.store(45, Relaxed),
+                830 => sim.turn(9.0, 1.0),
+                900 => sh.t.set(B_BODY, 1),
+                960 => sh.t.set(B_BODY, 2),
+                1000 => sh.bow_note.store(-1, Relaxed),
+                _ => {}
+            }
+            sim.advance(256.0 / 48_000.0);
+            own.publish(sim.reading());
+            eng.begin(&sh, own.reading());
+            eng.run(&sh, &snap, &src[..256], &mut l[..256], &mut rr[..256]);
+        }
+    });
+    assert_eq!(n, 0, "the engine made {n} allocator calls");
+}
+
+/// `PORTAMAX_WRITE_SCRIBBLE_BANK=1 cargo test --release --lib apps::scribble::tests::the_factory_bank` writes the file.
+#[test]
+fn the_factory_bank_is_the_table_in_bank_rs_and_every_preset_loads() {
+    let norm = |p: usize, v: i32| ((v - DEFS[p].min) as f64 / (DEFS[p].max - DEFS[p].min).max(1) as f64 * 1e6).round() / 1e6;
+    let init: serde_json::Map<String, serde_json::Value> = (0..NP).map(|p| (DEFS[p].label.to_string(), serde_json::json!(norm(p, DEFS[p].default)))).collect();
+    let presets: Vec<serde_json::Value> = bank::PRESETS
+        .iter()
+        .map(|(name, cat, ch, purpose, values)| {
+            let vals: serde_json::Map<String, serde_json::Value> = values.iter().map(|(p, v)| (DEFS[*p].label.to_string(), serde_json::json!(norm(*p, *v)))).collect();
+            serde_json::json!({"name": name, "category": cat, "character": ch, "purpose": purpose, "values": vals})
+        })
+        .collect();
+    let file_bank = serde_json::json!({"app": ID, "categories": bank::CATEGORIES, "init": init, "presets": presets});
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/presets/scribble.json");
+    if std::env::var("PORTAMAX_WRITE_SCRIBBLE_BANK").is_ok() {
+        std::fs::write(path, serde_json::to_string_pretty(&file_bank).unwrap() + "\n").unwrap();
+    }
+    let file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).expect("assets/presets/scribble.json")).unwrap();
+    assert_eq!(file, file_bank, "assets/presets/scribble.json is out of date: write it again (see this test's comment)");
+    let mut names = std::collections::HashSet::new();
+    for (name, cat, _, purpose, values) in bank::PRESETS {
+        assert!(names.insert(*name) && bank::CATEGORIES.contains(cat) && purpose.len() > 20, "{name}");
+        let mut r = Rig::new();
+        let saved: Vec<Param> = values.iter().map(|(p, v)| Param { label: DEFS[*p].label.into(), value: String::new(), norm: Some(norm(*p, *v) as f32) }).collect();
+        r.app.restore_params(&saved);
+        for (p, v) in values.iter() {
+            assert!((DEFS[*p].min..=DEFS[*p].max).contains(v) && r.app.sh.get(*p) == *v, "{name}: {} = {v}", DEFS[*p].label);
+        }
+        r.seconds(0.5);
+        assert_eq!(peak(&r.out), 0.0, "{name} is silent until it is played");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------- REEL
+
+fn reel(src: Src) -> Rig {
+    let mut r = Rig::new();
+    r.app.set_mode(M_REEL as usize);
+    r.src = src;
+    r.run(3);
+    r.out.clear();
+    r
+}
+fn behind(r: &Rig) -> f32 {
+    r.app.sh.out.reel_behind.get()
+}
+
+#[test]
+fn reel_with_the_motor_off_the_sound_passes_through_untouched() {
+    let mut r = reel(Src::Tone(440.0));
+    r.seconds(0.5);
+    let x = r.take();
+    let worst = x.iter().enumerate().fold(0.0f32, |m, (j, v)| m.max((v - (std::f64::consts::TAU * 440.0 * (4800 + j) as f64 / 48_000.0).sin() as f32 * 0.5).abs()));
+    assert!(worst < 1e-3, "sample for sample what came in: off by {worst}");
+    assert!(r.app.panel().left.contains("PASSES THROUGH"));
+    r.tap(0);
+    assert!(r.app.status.contains("START THE MOTOR"), "a pad with the motor off says why nothing happens");
+}
+
+#[test]
+fn reel_left_alone_at_33_it_is_the_sound_as_it_arrives() {
+    let mut r = reel(Src::Tone(440.0));
+    r.app.toggle_play();
+    // while the platter picks up speed the tape is slow; GLIDE then catches up
+    r.seconds(6.0);
+    assert!(behind(&r) < 0.02, "caught up: {} beats behind", behind(&r));
+    r.take();
+    r.seconds(1.0);
+    let x = r.take();
+    assert!((439..=441).contains(&cycles(&x)), "{} cycles a second", cycles(&x));
+    assert!((rms(&x) - 0.3535).abs() < 0.01, "at its own level: {}", rms(&x));
+    assert!(r.app.panel().words_on[0], "LIVE is lit");
+    assert_eq!(r.app.panel().left, "AT THE PRESENT");
+}
+
+#[test]
+fn reel_a_held_platter_stops_the_sound_with_a_falling_pitch_and_glide_catches_up() {
+    let mut r = reel(Src::Tone(440.0));
+    r.app.toggle_play();
+    r.seconds(6.0);
+    r.app.sim.grab();
+    r.run(3);
+    let rate = r.app.sh.out.rate.get();
+    assert!(rate > 0.5 && rate < 0.9, "a tenth of a second into the hold the pitch is falling: {rate}");
+    r.seconds(2.5);
+    r.take();
+    r.seconds(0.3);
+    assert!(peak(&r.out) < 0.01, "then it is stopped and silent: {}", peak(&r.out));
+    let b = behind(&r);
+    assert!(b > 3.5, "and the sound is {b} beats behind");
+    r.app.sim.release();
+    r.seconds(1.5);
+    let rate = r.app.sh.out.rate.get();
+    assert!((rate - 1.25).abs() < 0.03, "let go, it plays a quarter faster to catch up: {rate}");
+    r.take();
+    r.seconds(1.0);
+    let c = cycles(&r.take());
+    assert!((545..=555).contains(&c), "which is 550 Hz: {c}");
+    r.seconds(14.0);
+    assert!(behind(&r) < 0.02, "and it catches up: {}", behind(&r));
+    r.take();
+    r.seconds(1.0);
+    let x = r.take();
+    assert!((439..=441).contains(&cycles(&x)) && max_step(&x) < 0.04, "back at pitch, with no bump on landing");
+    // a faster catch is a setting
+    r.app.sh.t.set(R_RATE, 100);
+    r.app.sim.grab();
+    r.seconds(1.0);
+    r.app.sim.release();
+    r.seconds(0.8);
+    assert!((r.app.sh.out.rate.get() - 2.0).abs() < 0.05, "{}", r.app.sh.out.rate.get());
+}
+
+#[test]
+fn reel_jump_crosses_to_the_present_and_stay_stays_behind() {
+    let mut r = reel(Src::Tone(440.0));
+    r.touch_hit(HitId::Seg(1));
+    assert_eq!(r.app.sh.get(R_CATCH), 1);
+    r.app.toggle_play();
+    r.seconds(3.0);
+    r.app.sim.grab();
+    r.seconds(1.0);
+    assert!(behind(&r) > 0.9);
+    r.app.sim.release();
+    r.take();
+    r.seconds(1.0);
+    assert!(behind(&r) < 0.02, "JUMP: at the present as soon as the platter is back at speed ({})", behind(&r));
+    assert!(max_step(&r.out) < 0.1, "by a crossfade: {}", max_step(&r.out));
+    r.touch_hit(HitId::Seg(2));
+    r.app.sim.grab();
+    r.seconds(1.0);
+    r.app.sim.release();
+    r.seconds(1.5);
+    let b1 = behind(&r);
+    r.take();
+    r.seconds(3.0);
+    let b2 = behind(&r);
+    assert!(b1 > 1.2 && (b1 - b2).abs() < 0.05, "STAY: {b1} beats behind, and still {b2}");
+    assert!((rms(&r.out) - 0.3535).abs() < 0.02, "what is heard is what was played then");
+    // LIVE (the first pad of the third row) goes to the present from anywhere
+    r.tap(8);
+    r.run(3);
+    assert!(behind(&r) < 0.02);
+}
+
+#[test]
+fn reel_a_throw_backwards_plays_backwards_and_spin_does_it_for_one_beat() {
+    let mut r = reel(Src::Tone(440.0));
+    r.app.toggle_play();
+    r.seconds(6.0);
+    r.app.sim.flick(-25.0);
+    r.run(2);
+    assert!(r.app.sh.out.rate.get() < -1.0, "thrown back, the tape runs backwards: {}", r.app.sh.out.rate.get());
+    r.seconds(3.0);
+    assert!(r.app.sh.out.rate.get() > 0.9, "and the motor takes it up again");
+    assert!(behind(&r) > 4.0, "a long way behind: {}", behind(&r));
+    r.tap(8);
+    r.run(3);
+    assert!(behind(&r) < 0.02, "LIVE brings it back");
+    // SPIN: the motor itself throws the platter back for one beat (20 ticks at 92)
+    r.tap(10);
+    assert_eq!(r.app.platter().unwrap().rpm, -150.0);
+    assert!(r.app.panel().words_on[2]);
+    r.run(8);
+    assert!(r.app.reading.velocity < -5.0 && r.app.sh.out.rate.get() < -1.0, "the platter is going backwards: {}", r.app.reading.velocity);
+    r.run(14);
+    assert_eq!(r.app.platter().unwrap().rpm, RPM_33, "after a beat the motor runs forwards again");
+    r.seconds(2.0);
+    assert!(r.app.sh.out.rate.get() > 0.9);
+    r.take();
+    r.seconds(1.0);
+    assert!(peak(&r.out) <= 0.55, "nothing was louder than the sound: {}", peak(&r.out));
+}
+
+#[test]
+fn reel_a_held_pad_goes_round_a_slice_and_the_second_row_steps_back() {
+    let mut r = reel(Src::Sweep);
+    r.app.sh.t.set(R_CATCH, 2);
+    r.app.toggle_play();
+    r.seconds(6.0);
+    r.tap(8);
+    r.seconds(0.5);
+    r.take();
+    // half a beat at 92 is 15652 samples
+    let lap = (60.0f32 / 92.0 * 48_000.0 * 0.5).round() as usize;
+    // the tape's speed is the platter's, which is 33 1/3 to a part in a thousand: the lap is looked for a little
+    // either side of half a beat
+    let differ = |x: &[f32], from: usize| (lap - 60..=lap + 60).map(|lag| (from..from + 12_000).fold(0.0f32, |m, t| m.max((x[t] - x[t + lag]).abs()))).fold(f32::MAX, f32::min);
+    r.seconds(1.0);
+    let live = r.take();
+    assert!(differ(&live, 2000) > 0.3, "a rising tone is never the same half a beat later");
+    r.input.grid[1] = true;
+    r.seconds(1.2);
+    let held = r.take();
+    assert!(differ(&held, 4000) < 0.06, "held, the same half beat goes round: {}", differ(&held, 4000));
+    assert!(r.app.panel().tiles[1].on);
+    r.input.grid[1] = false;
+    r.seconds(0.5);
+    let b0 = behind(&r);
+    assert!(b0 > 1.5, "it has fallen behind by the time it was held: {b0}");
+    r.tap(5);
+    r.run(2);
+    assert!((behind(&r) - b0 - 1.0).abs() < 0.05, "-1 is one beat further back: {} from {b0}", behind(&r));
+    r.tap(4);
+    r.run(2);
+    assert!((behind(&r) - b0 - 1.5).abs() < 0.05, "-1/2 another half");
+    // the tape has an end: twelve seconds
+    for _ in 0..8 {
+        r.tap(7);
+    }
+    let most = 12.0 * 92.0 / 60.0;
+    assert!(behind(&r) < most + 0.01 && behind(&r) > most - 0.5, "no further back than the tape is long: {}", behind(&r));
+    assert!(r.out.iter().all(|v| v.is_finite()));
+}
+
+#[test]
+fn reel_mute_and_no_source_are_silence() {
+    let mut r = reel(Src::Tone(440.0));
+    r.app.toggle_play();
+    r.seconds(3.0);
+    r.tap(11);
+    r.seconds(0.3);
+    r.take();
+    r.seconds(0.3);
+    assert!(peak(&r.take()) < 1e-4 && r.app.panel().words_on[3], "MUTE");
+    r.tap(11);
+    r.seconds(0.3);
+    assert!(peak(&r.take()) > 0.3);
+    let mut n = reel(Src::None);
+    n.app.toggle_play();
+    n.seconds(1.0);
+    n.app.sim.flick(-20.0);
+    n.tap(1);
+    n.tap(6);
+    n.seconds(2.0);
+    assert_eq!(peak(&n.out), 0.0, "nothing in, nothing out");
+    assert!(n.app.panel().sub.contains("NO SOURCE"));
+}
+
+#[test]
+fn reel_hears_one_source_of_the_audio_bus_and_never_itself() {
+    let (modbus, mixer, bus) = (Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+    let mut app = ScribbleApp::new(modbus, mixer, Arc::clone(&bus), Arc::new(Clock::new()));
+    let synth = bus.register("Synth");
+    let idx = bus.index_of("Synth").unwrap();
+    let mut proc = app.audio_processor().unwrap();
+    app.set_mode(M_REEL as usize);
+    app.tick(&Input::default());
+    assert_eq!(app.source_name(), "");
+    let h = hits(false, 0, MODES, 3).into_iter().find(|h| h.id == HitId::FootNext).unwrap();
+    let mut seen = Vec::new();
+    for _ in 0..(bus.len() + 2) {
+        app.pointer(h.x as f32 + 5.0, h.y as f32 + 5.0);
+        app.pointer(-1.0, -1.0);
+        seen.push(app.source_name());
+    }
+    assert!(seen.contains(&"Synth".to_string()) && !seen.contains(&NAME.to_string()), "the chevrons step through the sources, not Scribble's own: {seen:?}");
+    app.set_mode(M_SCRATCH as usize);
+    assert!(app.set_audio_input(0, Some(idx)) && app.audio_input_source(0) == Some(Some(idx)));
+    assert_eq!(app.mode(), M_REEL as usize, "a cable into Reel In brings REEL on screen");
+    assert!(!app.set_audio_input(1, Some(idx)), "there is one input");
+    assert!(app.set_audio_input(0, bus.index_of(NAME)) && app.audio_input_source(0) == Some(None), "its own output is refused");
+    app.set_audio_input(0, Some(idx));
+    assert!(app.panel().sub.contains("HEARS SYNTH"));
+    let mut play = |app: &mut ScribbleApp, blocks: usize| {
+        let mut top = 0.0f32;
+        for b in 0..blocks {
+            if b % 6 == 0 {
+                app.tick(&Input::default());
+            }
+            {
+                let mut s = synth.lock().unwrap();
+                s.clear();
+                s.extend((0..256).map(|i| ((b * 256 + i) as f32 * 0.05).sin() * 0.5));
+            }
+            let mut buf = vec![0.0f32; 512];
+            proc.process(&mut buf, 2, 48_000.0);
+            top = buf.iter().fold(top, |m, v| m.max(v.abs()));
+        }
+        top
+    };
+    assert!(play(&mut app, 60) > 0.3, "the source is heard through REEL");
+    // saved by name and found again
+    let saved = app.instance_params();
+    assert!(saved.iter().any(|p| p.label == "Reel hears" && p.value == "Synth"));
+    app.set_audio_input(0, None);
+    app.restore_params(&saved);
+    assert_eq!(app.source_name(), "Synth");
+    // in another mode the source is not taken
+    app.set_mode(M_SCRATCH as usize);
+    play(&mut app, 30);
+    assert_eq!(play(&mut app, 30), 0.0, "SCRATCH does not hear it");
+}
+
+// ---------------------------------------------------------------------------------------------- CRANK
+
+fn crank(tune: i32) -> Rig {
+    let mut r = Rig::new();
+    r.app.set_mode(M_CRANK as usize);
+    r.app.sh.t.set(C_TUNE, tune);
+    r.run(3);
+    r.out.clear();
+    r
+}
+fn plucks(r: &Rig) -> u32 {
+    r.app.sh.out.crank_plucks.load(Relaxed)
+}
+fn pins(r: &Rig) -> [u32; 8] {
+    std::array::from_fn(|k| r.app.sh.crank_pins[k].load(Relaxed))
+}
+/// The pitch of `x` in hertz between `lo` and `hi`, from where it best matches itself moved along.
+pub fn pitch(x: &[f32], lo: f32, hi: f32) -> f32 {
+    let (a, b) = ((48_000.0 / hi) as usize, (48_000.0 / lo) as usize);
+    let n = x.len() - b - 1;
+    let score = |lag: usize| (0..n).map(|i| x[i] * x[i + lag]).sum::<f32>();
+    let scores: Vec<f32> = (a..=b).map(score).collect();
+    let k = (1..scores.len() - 1).max_by(|i, j| scores[*i].total_cmp(&scores[*j])).unwrap();
+    let (y0, y1, y2) = (scores[k - 1], scores[k], scores[k + 1]);
+    let fine = 0.5 * (y0 - y2) / (y0 - 2.0 * y1 + y2).min(-1e-12);
+    48_000.0 / ((a + k) as f32 + fine)
+}
+
+#[test]
+fn crank_it_plays_only_as_the_platter_turns_one_pin_at_a_time_forwards_or_back() {
+    let mut r = crank(0);
+    r.seconds(1.0);
+    assert_eq!((peak(&r.out), plucks(&r)), (0.0, 0), "at rest a music box is silent");
+    assert_eq!(pins(&r).iter().map(|p| p.count_ones()).sum::<u32>(), 12, "LULLABY has twelve pins");
+    r.app.sim.grab();
+    // half a turn in two seconds: the pins of steps 1 to 16
+    r.app.sim.turn(std::f64::consts::PI + 0.05, 2.0);
+    r.seconds(2.5);
+    assert_eq!(plucks(&r), 6, "half the drum: the pins of steps 4, 8, 12, 14 and 16 (two at 16), none twice");
+    assert!(peak(&r.out) > 0.05);
+    r.app.sim.turn(std::f64::consts::PI, 2.0);
+    r.seconds(2.5);
+    assert_eq!(plucks(&r), 12, "the whole drum: every pin once (the two of step 0 as the turn closes)");
+    // held still: nothing more
+    r.seconds(1.0);
+    assert_eq!(plucks(&r), 12);
+    // backwards it plays backwards: the same pins at the same places
+    r.app.sim.turn(-std::f64::consts::TAU, 3.0);
+    r.seconds(3.5);
+    assert_eq!(plucks(&r), 24);
+    r.seconds(10.0);
+    r.take();
+    r.seconds(0.5);
+    assert!(peak(&r.out) < 1e-3, "and the tines ring out");
+}
+
+#[test]
+fn crank_the_speed_of_the_turn_is_the_tempo_and_the_strength_of_the_pluck() {
+    let run = |seconds: f64| {
+        let mut r = crank(1);
+        r.app.sim.grab();
+        r.app.sim.turn(std::f64::consts::TAU + 0.05, seconds);
+        let mut times = Vec::new();
+        let mut seen = 0;
+        for tick in 0..((seconds * 30.0) as usize + 20) {
+            r.run(1);
+            if plucks(&r) != seen {
+                seen = plucks(&r);
+                times.push(tick);
+            }
+        }
+        (seen, times, peak(&r.out))
+    };
+    let (n_slow, t_slow, p_slow) = run(8.0);
+    let (n_fast, _, p_fast) = run(1.5);
+    assert_eq!((n_slow, n_fast), (16, 16), "CLOCKWORK: sixteen pins a turn at any speed");
+    // at 8 s a turn the pins are half a second apart: 15 ticks
+    let gaps: Vec<usize> = t_slow.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(gaps.iter().all(|g| (14..=16).contains(g)), "an even turn is an even tempo: {gaps:?}");
+    assert!(p_fast > p_slow * 1.3, "turned faster it is plucked harder: {p_fast} against {p_slow}");
+}
+
+#[test]
+fn crank_a_pad_sets_a_pin_where_the_comb_is_and_plays_its_note() {
+    let mut r = crank(4);
+    assert_eq!(pins(&r), [0; 8], "EMPTY has no pins");
+    // step 5 is under the comb
+    r.app.sim.grab();
+    r.app.sim.turn(5.0 * std::f64::consts::TAU / 32.0, 0.3);
+    r.seconds(0.6);
+    assert_eq!(r.app.panel().right, "STEP 6");
+    r.take();
+    r.tap(2);
+    assert_eq!(pins(&r)[2], 1 << 5, "the third pad's ring has a pin at this step");
+    r.seconds(0.4);
+    let x = r.take();
+    // the third pad of A minor pentatonic from A3 is D4, 293.7 Hz
+    let hz = pitch(&x[4000..16_000], 200.0, 400.0);
+    assert!((hz - 293.66).abs() < 1.5, "the pad sounds its note: {hz} Hz");
+    let names: Vec<String> = r.app.panel().tiles.iter().map(|t| t.text.clone()).collect();
+    assert_eq!(names, ["A3", "C4", "D4", "E4", "G4", "A4", "C5", "D5"]);
+    r.touch_hit(HitId::Tile(6));
+    assert_eq!(pins(&r)[6], 1 << 5, "by touch too");
+    r.tap(2);
+    assert_eq!(pins(&r)[2], 0, "a pad on its own pin takes it out");
+    // PIN off: the pads only play
+    r.tap(8);
+    assert!(!r.app.panel().words_on[0] && r.app.panel().hint.contains("PLAY A NOTE"));
+    let before = plucks(&r);
+    r.tap(3);
+    assert_eq!((pins(&r)[3], plucks(&r)), (0, before + 1));
+    // CLEAR and UNDO (the second and third pads of the third row)
+    r.tap(9);
+    assert_eq!(pins(&r), [0; 8]);
+    r.tap(10);
+    assert_eq!(pins(&r)[6], 1 << 5, "UNDO puts the pins back");
+    // the pin plays when the drum is turned past it again
+    let before = plucks(&r);
+    r.app.sim.turn(-0.4, 0.3);
+    r.seconds(0.5);
+    assert_eq!(plucks(&r), before, "turned away from it, the pin is not plucked");
+    r.app.sim.turn(0.8, 0.3);
+    r.seconds(0.5);
+    assert_eq!(plucks(&r), before + 1, "it is plucked as its step comes to the comb");
+    r.app.sim.turn(-0.8, 0.3);
+    r.seconds(0.5);
+    assert_eq!(plucks(&r), before + 2, "and again coming back the other way");
+    // resting on the step it does not chatter
+    r.app.sim.turn(0.4, 0.3);
+    r.seconds(2.0);
+    assert_eq!(plucks(&r), before + 3);
+}
+
+#[test]
+fn crank_the_motor_helps_at_your_pace_or_turns_with_the_tempo() {
+    // AUTO: one turn every two bars while the transport runs
+    let mut r = crank(0);
+    r.touch_hit(HitId::Seg(2));
+    r.seconds(1.0);
+    assert_eq!(r.app.platter().unwrap().rpm, 0.0, "AUTO waits for the transport");
+    r.app.toggle_play();
+    r.seconds(3.0);
+    assert!((r.app.reading.rpm() - 11.5).abs() < 0.1, "92 BPM is 11.5 rpm: {}", r.app.reading.rpm());
+    let before = plucks(&r);
+    r.seconds(60.0 / 11.5);
+    assert_eq!(plucks(&r) - before, 12, "one turn, the twelve pins, in two bars");
+    assert!(r.app.panel().left.contains("EVERY TWO BARS"));
+    r.app.toggle_play();
+    r.seconds(1.5);
+    assert!(r.app.reading.rpm().abs() < 0.5, "it stops with the transport");
+    // HELP: it keeps the pace the hand had
+    r.touch_hit(HitId::Seg(1));
+    r.app.sim.grab();
+    r.app.sim.turn(2.094 * 1.5, 1.5);
+    r.seconds(1.5);
+    r.app.sim.release();
+    r.seconds(3.0);
+    let rpm = r.app.reading.rpm();
+    assert!((rpm - 20.0).abs() < 2.5, "turned at 20 rpm and let go, the motor keeps about that: {rpm}");
+    assert!(r.app.panel().left.contains("THE MOTOR KEEPS"));
+    // OFF: it runs down
+    r.touch_hit(HitId::Seg(0));
+    r.seconds(6.0);
+    assert!(r.app.reading.rpm().abs() < 0.5);
+}
+
+#[test]
+fn crank_a_tune_is_pins_that_can_be_changed_undone_and_saved() {
+    let mut r = crank(0);
+    let lullaby = pins(&r);
+    r.touch_hit(HitId::FootNext);
+    r.run(1);
+    assert_eq!(r.app.panel().foot, "CLOCKWORK");
+    assert_ne!(pins(&r), lullaby);
+    r.tap(10);
+    assert_eq!(pins(&r), lullaby, "UNDO after a change of tune brings the old pins back");
+    r.tap(0);
+    let mine = pins(&r);
+    assert_ne!(mine, lullaby);
+    r.tap(11);
+    let saved = r.app.instance_params();
+    let mut b = Rig::new();
+    b.app.restore_params(&saved);
+    b.run(2);
+    assert_eq!(pins(&b), mine, "a patch keeps the pins as they are, not the tune's name");
+    assert_eq!(b.app.instance_params(), saved);
+    assert!(b.app.panel().words_on[3], "and HOLD");
+    // every built-in tune but EMPTY has pins
+    for t in 0..5 {
+        let p = modes::crank::tune_pins(t);
+        assert_eq!(t == 4, p.iter().all(|r| *r == 0), "{}", modes::crank::TUNE_NAMES[t]);
+    }
+    // HOLD lets the tines ring three times as long
+    let ring = |hold: bool| {
+        let mut r = crank(4);
+        if hold {
+            r.tap(11);
+        }
+        r.tap(8);
+        r.tap(0);
+        r.seconds(1.5);
+        r.take();
+        r.seconds(0.2);
+        rms(&r.out)
+    };
+    assert!(ring(true) > ring(false) * 2.0);
+}
+
+// ---------------------------------------------------------------------------------------------- BOW
+
+fn bow(body: i32) -> Rig {
+    let mut r = Rig::new();
+    r.app.set_mode(M_BOW as usize);
+    r.app.sh.t.set(B_BODY, body);
+    r.app.sh.t.set(B_SPACE, 0);
+    r.run(3);
+    r.out.clear();
+    r
+}
+
+#[test]
+fn bow_nothing_sounds_without_a_note_under_the_bow_or_without_the_platter_turning() {
+    for body in 0..3 {
+        let mut r = bow(body);
+        r.input.grid[0] = true;
+        r.seconds(1.0);
+        assert_eq!(peak(&r.out), 0.0, "{}: a held pad with the platter at rest is silent", modes::bow::BODIES[body as usize]);
+        r.input.grid[0] = false;
+        r.seconds(0.5);
+        r.app.sim.grab();
+        r.app.sim.turn(7.0, 2.0);
+        r.seconds(2.0);
+        assert_eq!(peak(&r.out), 0.0, "and a turning platter with no pad held");
+    }
+}
+
+#[test]
+fn bow_each_body_sings_at_the_pads_pitch_with_the_platter_as_the_bow() {
+    let mut found = Vec::new();
+    for body in 0..3 {
+        let mut r = bow(body);
+        r.input.grid[0] = true;
+        r.app.sim.grab();
+        // about 33 rpm by hand for four seconds
+        r.app.sim.turn(3.49 * 4.0, 4.0);
+        r.seconds(3.0);
+        r.take();
+        r.seconds(1.0);
+        let x = r.take();
+        let name = modes::bow::BODIES[body as usize];
+        assert!(rms(&x) > 0.02, "{name} sounds: rms {}", rms(&x));
+        assert!(peak(&x) <= 1.0, "{name} stays inside full scale: {}", peak(&x));
+        // the note is the lowest mode: the higher ones (they are not harmonics in the glass and the bowl) are
+        // filtered off before the pitch is measured
+        let mut low = x.clone();
+        for _ in 0..3 {
+            let mut z = 0.0f32;
+            for v in low.iter_mut() {
+                z += 0.02 * (*v - z);
+                *v = z;
+            }
+        }
+        found.push(pitch(&low[4000..28_000], 80.0, 150.0));
+        assert_eq!(r.app.panel().tiles[0].text, "A2");
+        // the other way it sounds too (a bow has two directions)
+        r.app.sim.turn(-3.49 * 2.0, 2.0);
+        r.seconds(1.0);
+        r.take();
+        r.seconds(1.0);
+        assert!(rms(&r.take()) > 0.02, "{name} bowed the other way");
+        // the bow stops on the string and stays there: the sound dies
+        r.seconds(4.5);
+        r.take();
+        r.seconds(0.3);
+        assert!(peak(&r.take()) < 0.02, "{name}: the bow at rest, the sound dies");
+        assert!(r.out.iter().all(|v| v.is_finite()));
+    }
+    // the first pad is A2, 110 Hz; the bow's friction pulls the pitch a little, as it does on the real things
+    assert!(found.iter().all(|hz| (hz - 110.0).abs() < 1.2), "STRING, GLASS, BOWL at 33 rpm: {found:?} Hz");
+}
+
+#[test]
+fn bow_the_fastest_spin_and_the_roughest_grip_stay_bounded() {
+    for body in 0..3 {
+        let mut r = bow(body);
+        r.app.sh.t.set(B_GRIP, 2);
+        r.app.sh.t.set(B_SPACE, 100);
+        r.input.grid[7] = true;
+        r.input.hands[1] = 1.0;
+        r.run(2);
+        r.app.sim.flick(31.0);
+        r.seconds(2.0);
+        r.app.sim.flick(-60.0);
+        r.seconds(2.0);
+        let x = r.take();
+        assert!(x.iter().all(|v| v.is_finite()) && peak(&x) < 1.6, "{}: peak {}", modes::bow::BODIES[body as usize], peak(&x));
+        assert!(rms(&x) > 0.01);
+    }
+}
+
+#[test]
+fn bow_the_pads_choose_the_note_hold_keeps_it_and_oct_moves_it() {
+    let mut r = bow(0);
+    r.input.grid[0] = true;
+    r.run(2);
+    assert_eq!(r.app.sh.bow_note.load(Relaxed), 45, "A2");
+    r.input.grid[3] = true;
+    r.run(2);
+    assert_eq!(r.app.sh.bow_note.load(Relaxed), 52, "the last pad down is the note: E3");
+    assert!(r.app.panel().tiles[3].on && !r.app.panel().tiles[0].on);
+    r.input.grid[3] = false;
+    r.run(2);
+    assert_eq!(r.app.sh.bow_note.load(Relaxed), 45, "let go, the one still held comes back");
+    r.input.grid[0] = false;
+    r.run(2);
+    assert_eq!(r.app.sh.bow_note.load(Relaxed), -1, "no pad: the bow is off the string");
+    r.tap(8);
+    r.tap(2);
+    assert_eq!(r.app.sh.bow_note.load(Relaxed), 50, "HOLD keeps the last note: D3");
+    r.tap(10);
+    r.run(1);
+    assert_eq!(r.app.sh.bow_note.load(Relaxed), 62, "OCT: an octave up");
+    assert_eq!(r.app.panel().tiles[2].text, "D4");
+    r.tap(8);
+    r.run(1);
+    assert_eq!(r.app.sh.bow_note.load(Relaxed), -1, "HOLD off with no pad held lifts the bow");
+    // the pitch follows: E3 is 164.8 Hz
+    r.app.sh.t.set(B_OCT, 0);
+    r.input.grid[3] = true;
+    r.app.sim.grab();
+    r.app.sim.turn(3.49 * 3.0, 3.0);
+    r.seconds(2.0);
+    r.take();
+    r.seconds(0.8);
+    let hz = pitch(&r.take()[..24_000], 120.0, 220.0);
+    assert!((hz - 164.81).abs() < 2.5, "E3: {hz}");
+}
+
+#[test]
+fn bow_the_platter_pushes_back_as_the_note_sings_and_drone_keeps_it_turning() {
+    let mut r = bow(0);
+    let rest = r.app.platter().unwrap().drag;
+    r.input.grid[0] = true;
+    r.app.sim.grab();
+    r.app.sim.turn(3.49 * 3.0, 3.0);
+    r.seconds(2.5);
+    let singing = r.app.platter().unwrap().drag;
+    assert!(singing > rest * 4.0, "the drag rises with the sound: {rest} at rest, {singing} singing");
+    assert_eq!(r.app.panel().left, "THE PLATTER PUSHES BACK");
+    assert_eq!(r.app.platter().unwrap().rpm, 0.0, "and the motor holds no speed of its own");
+    r.app.sh.t.set(B_DRAG, 0);
+    r.run(2);
+    assert!((r.app.platter().unwrap().drag - rest).abs() < 1e-6, "Drag at 0 is no push at all");
+    // without DRONE the platter runs down when the hand lets go
+    r.app.sh.t.set(B_DRAG, 50);
+    r.seconds(0.5);
+    r.app.sim.release();
+    r.seconds(4.0);
+    assert!(r.app.reading.rpm().abs() < 1.0);
+    // with it the motor keeps the bow moving at the hand's speed
+    r.tap(9);
+    r.app.sim.grab();
+    r.app.sim.turn(3.49 * 2.0, 2.0);
+    r.seconds(2.0);
+    r.app.sim.release();
+    r.seconds(3.0);
+    assert!((r.app.reading.rpm() - RPM_33).abs() < 5.0, "DRONE: still turning at about the hand's 33 rpm: {}", r.app.reading.rpm());
+    r.take();
+    r.seconds(1.0);
+    assert!(rms(&r.out) > 0.02, "and still sounding");
+}
+
+#[test]
+fn bow_the_right_hand_adds_space_and_mute_is_silence() {
+    let tail = |hand: f32| {
+        let mut r = bow(0);
+        r.input.hands[1] = hand;
+        r.input.grid[0] = true;
+        r.app.sim.grab();
+        r.app.sim.turn(3.49 * 2.0, 2.0);
+        r.seconds(2.0);
+        // the platter has stopped with the bow on the string: what is left is the room
+        r.seconds(0.6);
+        r.take();
+        r.seconds(0.4);
+        rms(&r.out)
+    };
+    let (dry, wet) = (tail(0.0), tail(1.0));
+    assert!(wet > dry * 1.5 && wet > 1e-4, "the room is still sounding: {wet} against {dry}");
+    let mut r = bow(1);
+    r.input.grid[0] = true;
+    r.app.sim.grab();
+    r.app.sim.turn(3.49 * 4.0, 4.0);
+    r.seconds(2.0);
+    r.tap(11);
+    r.seconds(0.3);
+    r.take();
+    r.seconds(0.5);
+    assert!(peak(&r.out) < 1e-3 && r.app.panel().words_on[3], "MUTE");
+}

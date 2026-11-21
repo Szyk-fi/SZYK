@@ -90,7 +90,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "patchhome" => verify_patchhome(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "chipset" => verify_chipset(&ui, &window, directory), "phrase" => verify_phrase(&ui, &window, directory), "encore" | "stage" => verify_encore(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "chipset" => verify_chipset(&ui, &window, directory), "phrase" => verify_phrase(&ui, &window, directory), "encore" | "stage" => verify_encore(&ui, &window, directory), "scribble" => verify_scribble(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -6403,4 +6403,320 @@ fn verify_phrase(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     let (psum, pn, pworst) = paint_ms.get();
     println!("PHRASE paint (app picture, 800 x 432, before the shell draws it): {} frames, mean {:.2} ms, worst {:.2} ms", pn, psum / pn as f64, pworst);
     println!("Phrase: pictures written to {directory}");
+}
+
+/// Scribble: the real screens, written as `scribble1-<mode>-<state>.png`, and the shell with the platter where the stick
+/// was. Everything shown is the running app, its own stand-in platter (the model the simulator runs) and its real
+/// audio processor; the checks beside each picture fail the run if the state is not what the name says. Prints the
+/// audio cost of each mode per 256-frame block and the cost of a picture.
+fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::scribble::{model::*, ui as sui, ScribbleApp};
+    use slint::{platform::{PointerEventButton, WindowEvent}, LogicalPosition};
+    use std::sync::atomic::Ordering::Relaxed;
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Scribble".into());
+    let shot = |name: &str| save(window, directory, &format!("scribble1-{name}"), 800, 480);
+    let bus = Arc::new(AudioBus::new());
+    let mut app = ScribbleApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::clone(&bus), Arc::new(clock::Clock::new()));
+    // another app for REEL to hear: a plucked arpeggio written to the bus as an instrument's output would be
+    let keys = bus.register("Keys");
+    let keys_at = std::cell::Cell::new(0u64);
+    let mut proc = app.audio_processor().unwrap();
+    let peak = std::cell::Cell::new(0.0f32);
+    let paint_ms = std::cell::Cell::new((0.0f64, 0usize, 0.0f64));
+    let audio_us = std::cell::Cell::new((0.0f64, 0usize, 0.0f64));
+    // one tick of the screen (a thirtieth of a second) and its 1600 frames of sound, in blocks of 256
+    let play = |app: &mut ScribbleApp, proc: &mut Box<dyn audio::AudioProcessor>, ticks: usize, input: &dyn Fn(usize) -> Input| {
+        for k in 0..ticks {
+            app.tick(&input(k));
+            for n in [256usize, 256, 256, 256, 256, 256, 64] {
+                {
+                    let mut k = keys.lock().unwrap();
+                    k.clear();
+                    for _ in 0..n {
+                        let at = keys_at.get();
+                        keys_at.set(at + 1);
+                        // a note every eighth at 92: A C E G up and down, each a decaying tone
+                        let step = (at / 15_652) as usize;
+                        let t = (at % 15_652) as f32 / 48_000.0;
+                        let hz = [220.0f32, 261.63, 329.63, 392.0, 329.63, 261.63][step % 6];
+                        k.push((std::f32::consts::TAU * hz * t).sin() * 0.45 * (-t * 7.0).exp());
+                    }
+                }
+                let mut buf = vec![0.0f32; n * 2];
+                let t = std::time::Instant::now();
+                proc.process(&mut buf, 2, 48_000.);
+                if n == 256 {
+                    let us = t.elapsed().as_secs_f64() * 1e6;
+                    let (sum, count, worst) = audio_us.get();
+                    audio_us.set((sum + us, count + 1, worst.max(us)));
+                }
+                peak.set(buf.iter().fold(peak.get(), |m, x| m.max(x.abs())));
+            }
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen, app: &mut ScribbleApp| {
+        ui.set_hint_text(app.hint().into());
+        let t = std::time::Instant::now();
+        let extra = app.slint_extra();
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        let (sum, count, worst) = paint_ms.get();
+        paint_ms.set((sum + ms, count + 1, worst.max(ms)));
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let cost = |what: &str| {
+        let (sum, n, worst) = audio_us.get();
+        println!("SCRIBBLE {what} audio: {n} blocks of 256 frames (5333 us each at 48 kHz): mean {:.1} us ({:.2} % of the block), worst {:.1} us ({:.2} %)", sum / n.max(1) as f64, sum / n.max(1) as f64 / 53.33, worst, worst / 53.33);
+        audio_us.set((0.0, 0, 0.0));
+    };
+    let idle = |_: usize| Input::default();
+    let touch = |app: &mut ScribbleApp, id: sui::HitId| {
+        let segs = app.panel().seg.len();
+        let h = sui::hits(app.menu, 12, MODES, segs).into_iter().find(|h| h.id == id).unwrap();
+        app.pointer(h.x as f32 + h.w as f32 / 2.0, h.y as f32 + h.h as f32 / 2.0);
+        app.pointer(-1.0, -1.0);
+    };
+
+    // ------------------------------------------------------------------ SCRATCH
+    // 0. as it opens: the motor is off, nothing sounds
+    play(&mut app, &mut proc, 45, &idle);
+    assert_eq!(peak.get(), 0.0, "Scribble is silent when it opens");
+    assert_eq!(app.platter().unwrap().rpm, 0.0);
+    refresh(ui, &mut app);
+    shot("scratch-0-opens-silent");
+    // 1. the motor at 33, two cue points set on the way, a bar and a half in
+    app.toggle_play();
+    play(&mut app, &mut proc, 40, &idle);
+    touch(&mut app, sui::HitId::Tile(1));
+    play(&mut app, &mut proc, 28, &idle);
+    touch(&mut app, sui::HitId::Tile(2));
+    play(&mut app, &mut proc, 40, &idle);
+    assert!((app.reading.rpm() - RPM_33).abs() < 0.2 && peak.get() > 0.1, "playing at 33 ({} rpm, peak {})", app.reading.rpm(), peak.get());
+    assert!(app.sh.cues[1].get() > 0.0 && app.sh.cues[2].get() > app.sh.cues[1].get());
+    refresh(ui, &mut app);
+    shot("scratch-1-playing-33");
+    // 2. a hand on the platter, pulling back, SLIP on, a one-shot held
+    touch(&mut app, sui::HitId::Word(3));
+    app.sim.grab();
+    app.sim.turn(-1.2, 0.3);
+    let snare = |_: usize| { let mut i = Input::default(); i.grid[5] = true; i };
+    play(&mut app, &mut proc, 5, &snare);
+    assert!(app.sh.touched.load(Relaxed) && app.reading.velocity < -1.0, "a hand is pulling it back");
+    refresh(ui, &mut app);
+    shot("scratch-2-hand-on-slip");
+    app.sim.release();
+    play(&mut app, &mut proc, 30, &idle);
+    // 3. 45, REV and CUT on, the left hand half over the fader
+    touch(&mut app, sui::HitId::Seg(1));
+    touch(&mut app, sui::HitId::Word(1));
+    touch(&mut app, sui::HitId::Word(0));
+    let hand = |_: usize| { let mut i = Input::default(); i.hands[0] = 0.6; i };
+    play(&mut app, &mut proc, 90, &hand);
+    assert!((app.reading.rpm() + 45.0).abs() < 0.3, "45 backwards: {}", app.reading.rpm());
+    refresh(ui, &mut app);
+    shot("scratch-3-45-rev-cut");
+    touch(&mut app, sui::HitId::Word(1));
+    touch(&mut app, sui::HitId::Word(0));
+    touch(&mut app, sui::HitId::Word(3));
+    touch(&mut app, sui::HitId::Seg(0));
+    // 4. another sound: a single note, one turn long
+    for _ in 0..4 { touch(&mut app, sui::HitId::FootNext); }
+    play(&mut app, &mut proc, 50, &idle);
+    assert_eq!(app.lib.current.name, "AH");
+    refresh(ui, &mut app);
+    shot("scratch-4-sound-ah");
+    for _ in 0..4 { touch(&mut app, sui::HitId::FootPrev); }
+    cost("SCRATCH");
+    // 5. the settings sheet
+    app.toggle_play();
+    touch(&mut app, sui::HitId::Menu);
+    play(&mut app, &mut proc, 2, &idle);
+    refresh(ui, &mut app);
+    shot("scratch-5-settings");
+    touch(&mut app, sui::HitId::Close);
+    play(&mut app, &mut proc, 40, &idle);
+
+    // ------------------------------------------------------------------ REEL
+    app.set_mode(M_REEL as usize);
+    assert!(app.set_audio_input(0, bus.index_of("Keys")));
+    audio_us.set((0.0, 0, 0.0));
+    // 0. the motor off: the other app's sound passes through
+    play(&mut app, &mut proc, 60, &idle);
+    assert_eq!(app.source_name(), "Keys");
+    assert!(app.panel().left.contains("PASSES THROUGH"));
+    refresh(ui, &mut app);
+    shot("reel-0-through");
+    // 1. the motor at 33: the sound as it arrives
+    app.toggle_play();
+    play(&mut app, &mut proc, 150, &idle);
+    assert!(app.sh.out.reel_behind.get() < 0.02, "at the present ({})", app.sh.out.reel_behind.get());
+    refresh(ui, &mut app);
+    shot("reel-1-live");
+    // 2. a hand holds the platter: the tape has stopped, two beats behind and falling further
+    app.sim.grab();
+    play(&mut app, &mut proc, 50, &idle);
+    assert!(app.sh.out.reel_behind.get() > 1.8 && app.sh.touched.load(Relaxed));
+    refresh(ui, &mut app);
+    shot("reel-2-held-behind");
+    // 3. let go: it plays faster and catches up
+    app.sim.release();
+    play(&mut app, &mut proc, 45, &idle);
+    assert!(app.sh.out.rate.get() > 1.2, "catching up at {}", app.sh.out.rate.get());
+    refresh(ui, &mut app);
+    shot("reel-3-catching-up");
+    // 4. a stutter held on STAY, the tape going round a quarter of a beat
+    touch(&mut app, sui::HitId::Seg(2));
+    let stutter = |_: usize| { let mut i = Input::default(); i.grid[2] = true; i };
+    play(&mut app, &mut proc, 30, &stutter);
+    assert!(app.panel().tiles[2].on);
+    refresh(ui, &mut app);
+    shot("reel-4-stutter-stay");
+    play(&mut app, &mut proc, 10, &idle);
+    touch(&mut app, sui::HitId::Word(0));
+    touch(&mut app, sui::HitId::Seg(0));
+    cost("REEL");
+    app.toggle_play();
+
+    // ------------------------------------------------------------------ CRANK
+    app.set_mode(M_CRANK as usize);
+    play(&mut app, &mut proc, 60, &idle);
+    audio_us.set((0.0, 0, 0.0));
+    // 0. at rest: the drum with LULLABY's pins, nothing sounding
+    assert_eq!(app.sh.out.crank_plucks.load(Relaxed), 0);
+    refresh(ui, &mut app);
+    shot("crank-0-at-rest");
+    // 1. turned by hand, a third of a turn in: pins behind the comb are dim, the pace is shown as a tempo
+    app.sim.grab();
+    app.sim.turn(2.3, 1.6);
+    play(&mut app, &mut proc, 44, &idle);
+    assert!(app.sh.out.crank_plucks.load(Relaxed) >= 3 && app.reading.rpm() > 10.0);
+    refresh(ui, &mut app);
+    shot("crank-1-by-hand");
+    play(&mut app, &mut proc, 20, &idle);
+    // 2. a pad sets a pin under the comb (the drum held still)
+    let pad6 = |_: usize| { let mut i = Input::default(); i.grid[6] = true; i };
+    play(&mut app, &mut proc, 3, &pad6);
+    assert_ne!(app.sh.crank_pins[6].load(Relaxed), 0, "a pin was set on the seventh ring");
+    refresh(ui, &mut app);
+    shot("crank-2-pin-set");
+    app.sim.release();
+    // 3. CLOCKWORK with the motor on AUTO, the transport running
+    touch(&mut app, sui::HitId::FootNext);
+    touch(&mut app, sui::HitId::Seg(2));
+    app.toggle_play();
+    play(&mut app, &mut proc, 130, &idle);
+    assert!((app.reading.rpm() - 11.5).abs() < 0.3, "AUTO at 92 BPM is 11.5 rpm: {}", app.reading.rpm());
+    refresh(ui, &mut app);
+    shot("crank-3-clockwork-auto");
+    cost("CRANK");
+    app.toggle_play();
+    touch(&mut app, sui::HitId::Seg(0));
+    touch(&mut app, sui::HitId::FootPrev);
+
+    // ------------------------------------------------------------------ BOW
+    app.set_mode(M_BOW as usize);
+    play(&mut app, &mut proc, 90, &idle);
+    audio_us.set((0.0, 0, 0.0));
+    // 0. at rest: no pad, the bow off the string
+    refresh(ui, &mut app);
+    shot("bow-0-at-rest");
+    // 1. a string bowed: the first pad held, the platter turned by hand at about 38 rpm
+    let a2 = |_: usize| { let mut i = Input::default(); i.grid[0] = true; i };
+    app.sim.grab();
+    app.sim.turn(4.0 * 3.5, 3.5);
+    play(&mut app, &mut proc, 75, &a2);
+    assert!(app.sh.out.bow_amp.get() > 0.1 && app.platter().unwrap().drag > 0.01, "the string sings and the platter pushes back (amp {}, drag {})", app.sh.out.bow_amp.get(), app.platter().unwrap().drag);
+    refresh(ui, &mut app);
+    shot("bow-1-string-singing");
+    play(&mut app, &mut proc, 40, &idle);
+    // 2. a glass an octave up, DRONE keeping the bow moving, the right hand opening the room
+    touch(&mut app, sui::HitId::Seg(1));
+    touch(&mut app, sui::HitId::Word(1));
+    touch(&mut app, sui::HitId::Word(2));
+    let e_hand = |_: usize| { let mut i = Input::default(); i.grid[3] = true; i.hands[1] = 0.7; i };
+    app.sim.turn(2.0 * 3.0, 3.0);
+    play(&mut app, &mut proc, 90, &e_hand);
+    app.sim.release();
+    play(&mut app, &mut proc, 60, &e_hand);
+    assert!(app.platter().unwrap().rpm > 5.0, "DRONE keeps it turning: {}", app.platter().unwrap().rpm);
+    refresh(ui, &mut app);
+    shot("bow-2-glass-drone");
+    // 3. the bowl, GRIT, HOLD
+    touch(&mut app, sui::HitId::Seg(2));
+    touch(&mut app, sui::HitId::FootNext);
+    touch(&mut app, sui::HitId::Word(0));
+    play(&mut app, &mut proc, 120, &e_hand);
+    play(&mut app, &mut proc, 30, &idle);
+    refresh(ui, &mut app);
+    shot("bow-3-bowl-hold");
+    cost("BOW");
+    touch(&mut app, sui::HitId::Word(0));
+    touch(&mut app, sui::HitId::Word(1));
+    touch(&mut app, sui::HitId::Word(2));
+    touch(&mut app, sui::HitId::Word(2));
+    touch(&mut app, sui::HitId::Word(2));
+    touch(&mut app, sui::HitId::Seg(0));
+    touch(&mut app, sui::HitId::FootPrev);
+    // the sheet of a mode with its own rows
+    touch(&mut app, sui::HitId::Menu);
+    play(&mut app, &mut proc, 2, &idle);
+    refresh(ui, &mut app);
+    shot("bow-4-settings");
+    touch(&mut app, sui::HitId::Close);
+    app.set_mode(M_SCRATCH as usize);
+    play(&mut app, &mut proc, 40, &idle);
+
+    let (psum, pn, pworst) = paint_ms.get();
+    println!("SCRIBBLE paint (app picture, 800 x 432, before the shell draws it): {pn} frames, mean {:.2} ms, worst {:.2} ms", psum / pn.max(1) as f64, pworst);
+    println!("SCRIBBLE peak over the run: {:.3}", peak.get());
+
+    // ------------------------------------------------------------------ the shell: the platter where the stick was
+    refresh(ui, &mut app);
+    window.set_size(PhysicalSize::new(1530, 664));
+    let body_shot = |name: &str| {
+        let (w, h) = (1530u32, 664u32);
+        slint::platform::update_timers_and_animations();
+        let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(w, h);
+        window.request_redraw();
+        window.draw_if_needed(|r| { r.render(px.make_mut_slice(), w as usize); });
+        let file = std::path::Path::new(directory).join(format!("scribble1-{name}.png"));
+        let mut e = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&file).unwrap()), w, h);
+        e.set_color(png::ColorType::Rgb); e.set_depth(png::BitDepth::Eight);
+        e.write_header().unwrap().write_image_data(px.as_bytes()).unwrap();
+    };
+    let ev = |e: WindowEvent| { window.dispatch_event(e); slint::platform::update_timers_and_animations(); };
+    // the stick's place on the body: (15.07, 59.0) mm at 7.4 px a millimetre, the enclosure at (26, 21)
+    let (cx, cy) = (26.0 + 15.07 * 7.4, 21.0 + 59.0 * 7.4);
+    ui.set_live_platter_shown(false);
+    body_shot("shell-0-stick-for-other-apps");
+    ui.set_live_platter_shown(true);
+    ui.set_live_platter_angle(40.0);
+    body_shot("shell-1-platter");
+    // a drag on the on-screen platter is a hand: held, and the pointer's place on the disc
+    ev(WindowEvent::PointerMoved { position: LogicalPosition::new(cx + 30.0, cy) });
+    ev(WindowEvent::PointerPressed { position: LogicalPosition::new(cx + 30.0, cy), button: PointerEventButton::Left });
+    assert!(ui.get_live_platter_held() && ui.get_live_platter_px() > 0.3 && ui.get_live_platter_py().abs() < 0.1, "the on-screen platter takes a hand ({}, {})", ui.get_live_platter_px(), ui.get_live_platter_py());
+    ev(WindowEvent::PointerMoved { position: LogicalPosition::new(cx, cy + 30.0) });
+    assert!(ui.get_live_platter_py() > 0.3 && ui.get_live_platter_px().abs() < 0.1, "and follows it round");
+    ui.set_live_platter_angle(130.0);
+    body_shot("shell-2-platter-held");
+    ev(WindowEvent::PointerReleased { position: LogicalPosition::new(cx, cy + 30.0), button: PointerEventButton::Left });
+    assert!(!ui.get_live_platter_held(), "and lets go");
+    // the wheel over it pushes it
+    ev(WindowEvent::PointerScrolled { position: LogicalPosition::new(cx, cy), delta_x: 0.0, delta_y: 120.0 });
+    assert!(ui.get_live_platter_wheel() > 0.5, "the scroll wheel is counted: {}", ui.get_live_platter_wheel());
+    // the same hand through the simulator's platter: a drag of a quarter turn turns the model a quarter turn
+    let mut sim = portamax_sim::platter::Sim::new();
+    for k in 0..=15 {
+        portamax_sim::platter::shell_hand(&mut sim, true, k as f64 / 15.0 * std::f64::consts::FRAC_PI_2, 0.0, 0, 0.033);
+        sim.advance(0.033);
+    }
+    sim.advance(0.2);
+    assert!((sim.model.angle - std::f64::consts::FRAC_PI_2).abs() < 0.02, "the model follows the shell's hand: {}", sim.model.angle);
+    window.set_size(PhysicalSize::new(800, 480));
+    println!("Scribble verified");
 }

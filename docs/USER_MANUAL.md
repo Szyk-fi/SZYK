@@ -1794,6 +1794,22 @@ Encore (app id `encore`, instrument category; its working name was STAGE) is for
 
 Screen: the tempo and key beside the name; a timeline of the last eight bars with the KEEP bracket; on the left a rail of four small rings, one per lane in its colour; in the centre the current lane's loop as the big ring, with the two hands as arcs beside it and their values under it; on the right the play pads, KEEP 1 / 2 / 4 / 8, MUTE / UNDO / CLEAR / HOLD and MODE. Only the lane in your hands lights the screen with its colour; with none held it is plain ink. Six presets (starter bands in different styles). On the SNAP the pads work the same and F1 to F4 are row, mute, lane and presets; there are no hands, no stick and only PADS mode there. Double tap exceptions: none. Simulator only: nothing has been heard by ear and nothing has run on a Rove or a SNAP.
 
+## 19. Scribble, the app for the platter
+
+Scribble (app id `scribble`, instrument category) is for the platter, the small motorised disc that takes the joystick's place: it spins by itself, it can be held and turned, and it can push back ([PLATTER.md](PLATTER.md)). In the simulator, while Scribble is on screen the shell draws the platter where the stick was: drag it with the mouse, flick it, turn the scroll wheel over it, or click it and hold the left / right arrow keys. A finger on the disc in the app's own picture turns the platter too (the motor takes it where the finger goes). It opens silent with the motor off; the ring at the top right (SELECT, F3) starts it.
+
+One screen: the modes on a rail at the left (up / down), the platter in the middle, and the same furniture in every mode: eight tiles (the two top rows of pads), four words (the third row), a segmented choice (the bottom row), one stepped choice between chevrons (left / right), MENU (R1). Four modes are built; eight more are planned and not started.
+
+**SCRATCH.** A sound on the platter, read at the platter's angle: one turn is 1.8 s of it, either way, at any speed. PLATTER 33 / 45 / FREE; at 45 it is a third faster and higher. Top tiles: four cue points (a pad with no cue sets it where the sound is; a set one jumps there; L1 + pad sets it anew; hold to empty). Second row: one-shots. CUT, REV, BRAKE, SLIP. The left hand over its sensor is the crossfader (`Scratch fader curve`). SOUND steps through seven built-in sounds and every WAV under `samples/`.
+
+**REEL.** Another app's sound on a tape the platter drives. Choose what it hears with SOURCE. With the motor running, push the platter and the sound runs fast, drag it and it falls behind, hold it and it stops with a falling pitch, throw it back and it plays backwards. CATCH UP: GLIDE (faster until caught up), JUMP (crossfade to the present), STAY. Top tiles: hold to go round the last beat, half, quarter or eighth; second row: step back. LIVE, BRAKE, SPIN, MUTE. With the motor stopped the sound passes through. It acts on one source of the audio bus, which is then heard only through Scribble; it cannot reach the master mix.
+
+**CRANK.** A music box: eight rings of pins on a drum that is the platter. It plays only as the platter turns, at the speed it turns, forwards or backwards. PIN on: a pad sets or removes a pin at the comb. CLEAR, UNDO, HOLD. MOTOR: OFF, HELP (keeps your pace), AUTO (one turn every two bars while the transport runs). Five built-in tunes.
+
+**BOW.** The platter is a bow on a physical model: STRING, GLASS or BOWL. Hold a pad for the note and turn the platter; faster is louder, and the motor adds drag as the note sings. HOLD, DRONE (the motor keeps the bow moving), OCT, MUTE; GRIP is the bow's pressure; the right hand adds space.
+
+The SNAP has no platter: Scribble is not offered there. Nobody has heard it yet and no real motor has turned: see [SCRIBBLE.md](SCRIBBLE.md) for what was tested and what was not.
+
 ## Polish notes (2026-11-07)
 - Studio arrangement: each lane has M (mute) and S (solo). The dial bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.
 - Drums: the 909 flam has Level and Gap; the 303 panel has a TAP button; there are twelve bass presets; the bass route is saved with the patterns.

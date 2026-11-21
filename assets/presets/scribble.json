@@ -1,0 +1,207 @@
+{
+  "app": "scribble",
+  "categories": [
+    "Scratch",
+    "Reel",
+    "Crank",
+    "Bow"
+  ],
+  "init": {
+    "Bow body": 0.0,
+    "Bow drag": 0.5,
+    "Bow grip": 0.5,
+    "Bow octave": 0.333333,
+    "Bow space": 0.25,
+    "Crank motor": 0.0,
+    "Crank ring": 0.444444,
+    "Crank tone": 0.6,
+    "Crank tune": 0.0,
+    "Level": 0.8,
+    "Mode": 0.0,
+    "Platter torque": 0.020202,
+    "Reel catch speed": 0.210526,
+    "Reel catch up": 0.0,
+    "Reel hold fall": 0.15,
+    "Root": 0.818182,
+    "Scale": 0.466667,
+    "Scratch cue fade": 0.105263,
+    "Scratch fader curve": 0.5,
+    "Scratch one-shots": 0.8,
+    "Scratch pitch": 0.5,
+    "Scratch platter": 0.0,
+    "Tempo": 0.288889,
+    "Transport": 0.0
+  },
+  "presets": [
+    {
+      "category": "Scratch",
+      "character": "loose",
+      "name": "Slipmat",
+      "purpose": "33 with a light motor: a finger stops the platter and it takes a third of a second to come back. The fader shuts in the last quarter of the hand's reach.",
+      "values": {
+        "Mode": 0.0,
+        "Platter torque": 0.020202,
+        "Scratch fader curve": 0.5,
+        "Scratch platter": 0.0
+      }
+    },
+    {
+      "category": "Scratch",
+      "character": "bright",
+      "name": "Forty-Five",
+      "purpose": "The same sound a third faster and higher, as a 33 played at 45.",
+      "values": {
+        "Mode": 0.0,
+        "Platter torque": 0.020202,
+        "Scratch platter": 0.5
+      }
+    },
+    {
+      "category": "Scratch",
+      "character": "sharp",
+      "name": "Hard Cut",
+      "purpose": "A strong motor that is back at speed at once and a fader that is a switch: for cuts and chirps.",
+      "values": {
+        "Mode": 0.0,
+        "Platter torque": 0.292929,
+        "Scratch cue fade": 0.0,
+        "Scratch fader curve": 1.0,
+        "Scratch platter": 0.0
+      }
+    },
+    {
+      "category": "Scratch",
+      "character": "slow",
+      "name": "Heavy Deck",
+      "purpose": "The weakest motor: the platter leans into its speed and every touch drags the pitch. The fader is a long smooth fade.",
+      "values": {
+        "Mode": 0.0,
+        "Platter torque": 0.0,
+        "Scratch cue fade": 0.368421,
+        "Scratch fader curve": 0.0,
+        "Scratch platter": 0.0
+      }
+    },
+    {
+      "category": "Scratch",
+      "character": "free",
+      "name": "By Hand",
+      "purpose": "FREE: the motor is off and the platter is yours. Nothing sounds until you turn it.",
+      "values": {
+        "Mode": 0.0,
+        "Scratch platter": 1.0
+      }
+    },
+    {
+      "category": "Reel",
+      "character": "smooth",
+      "name": "Tape Stop",
+      "purpose": "Another app's sound on the tape. Hold the platter and it winds down over half a second; let go and it plays a quarter faster until it has caught up.",
+      "values": {
+        "Mode": 0.333333,
+        "Reel catch speed": 0.210526,
+        "Reel catch up": 0.0,
+        "Reel hold fall": 0.25
+      }
+    },
+    {
+      "category": "Reel",
+      "character": "tight",
+      "name": "Snap Back",
+      "purpose": "Hold or throw the platter, and the moment it is back at speed the sound is back at the present: for stops and spin-backs in time.",
+      "values": {
+        "Mode": 0.333333,
+        "Platter torque": 0.191919,
+        "Reel catch up": 0.5,
+        "Reel hold fall": 0.075
+      }
+    },
+    {
+      "category": "Reel",
+      "character": "echo",
+      "name": "Fall Behind",
+      "purpose": "STAY: whatever the platter loses stays lost, so the sound you hear is the sound from a moment ago.",
+      "values": {
+        "Mode": 0.333333,
+        "Reel catch up": 1.0,
+        "Reel hold fall": 0.15
+      }
+    },
+    {
+      "category": "Crank",
+      "character": "gentle",
+      "name": "Lullaby",
+      "purpose": "A music box in A minor pentatonic: turn the platter and the tune plays at the speed you turn it. The pads add and take out pins.",
+      "values": {
+        "Crank motor": 0.0,
+        "Crank ring": 0.555556,
+        "Crank tune": 0.0,
+        "Mode": 0.666667
+      }
+    },
+    {
+      "category": "Crank",
+      "character": "steady",
+      "name": "Clockwork",
+      "purpose": "A running figure with the motor keeping the pace you last turned at: wind it up and let go.",
+      "values": {
+        "Crank motor": 0.5,
+        "Crank ring": 0.222222,
+        "Crank tone": 0.8,
+        "Crank tune": 0.25,
+        "Mode": 0.666667
+      }
+    },
+    {
+      "category": "Crank",
+      "character": "empty",
+      "name": "Blank Drum",
+      "purpose": "No pins. AUTO turns the drum once every two bars of the tempo while the transport runs; each pad sets a pin as it passes.",
+      "values": {
+        "Crank motor": 1.0,
+        "Crank tune": 1.0,
+        "Mode": 0.666667
+      }
+    },
+    {
+      "category": "Bow",
+      "character": "dark",
+      "name": "Low String",
+      "purpose": "A bowed string: hold a pad and turn the platter. Slow is quiet, fast is loud, and the platter drags as the note sings.",
+      "values": {
+        "Bow body": 0.0,
+        "Bow drag": 0.5,
+        "Bow grip": 0.5,
+        "Bow space": 0.25,
+        "Mode": 1.0
+      }
+    },
+    {
+      "category": "Bow",
+      "character": "clear",
+      "name": "Glass",
+      "purpose": "A rubbed glass an octave up with a long room: turn slowly and evenly.",
+      "values": {
+        "Bow body": 0.5,
+        "Bow drag": 0.3,
+        "Bow grip": 0.0,
+        "Bow octave": 0.666667,
+        "Bow space": 0.55,
+        "Mode": 1.0
+      }
+    },
+    {
+      "category": "Bow",
+      "character": "slow",
+      "name": "Singing Bowl",
+      "purpose": "A bowl with its two close modes beating against each other. A firm grip and the full drag: it resists as it rings.",
+      "values": {
+        "Bow body": 1.0,
+        "Bow drag": 1.0,
+        "Bow grip": 0.5,
+        "Bow space": 0.4,
+        "Mode": 1.0
+      }
+    }
+  ]
+}

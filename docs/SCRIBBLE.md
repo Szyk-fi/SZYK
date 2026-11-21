@@ -1,0 +1,198 @@
+# Scribble
+
+Scribble is the app for the platter: the small motorised disc that takes the joystick's place on the Rove
+([PLATTER.md](PLATTER.md)). It is one screen with a rail of modes down the left and the platter in the middle. Each
+mode gives the platter a different job.
+
+**Twelve modes were asked for. Four are finished and in the list: SCRATCH, REEL, CRANK and BOW.** The other eight
+(GRAIN, STEP, DIAL, JUGGLE, FLIP, ROLL, RISER, PHASE) are not started; nothing of them is on screen and none of their
+settings exist. The rail already pages for twelve (section 2).
+
+**Nobody has heard it and no real motor has turned.** Everything below was checked by tests that count cycles,
+measure levels and places, and by looking at the pictures. The platter is a model with estimated constants.
+
+## 1. The platter in this app
+
+* The sound follows the platter's **angle**, read on the audio thread for every sample (`platter::Follower`). In the
+  simulator's shell the platter is stepped at 1 kHz and the sound is where the platter is now (about 3 ms of
+  smoothing). Where a host only steps a platter once a screen frame (the tests; a host that starts no platter, where
+  Scribble steps a stand-in of its own) the sound is one frame (33 ms) late, and passes through every reading exactly.
+* Every mode says what it wants of the motor each frame (`App::platter`): a speed, a torque limit, drag, or nothing.
+  `Platter torque` (a row, 1 to 100 % of the motor's 8 mN m, default 3 %) is how hard the motor may pull in every
+  mode: low is a slipmat.
+* **Touch.** The disc on the screen carries a dot that turns with the real platter. A finger on the disc turns the
+  real platter: the motor takes it where the finger goes (a position hold at 6 mN m). So every mode can be played by
+  touch alone, on a device with a platter. This is the motor moving, not the hand: it feels nothing like holding the
+  platter, and it has not been tried on hardware.
+* **No platter (SNAP).** The SNAP has no platter and no touch screen. Scribble has no SNAP layout and nothing in this
+  branch offers it there. It must not be listed on a SNAP: without a platter the app runs on its stand-in, which only
+  the screen's disc can turn.
+
+## 2. The screen (800 x 432) and the controls every mode shares
+
+| Where | What | Pads | Keys |
+|---|---|---|---|
+| Left rail | the modes; the one on screen is orange and underlined. Up to seven fit; with more, the seventh place is MORE and turns the page (six modes a page) | | up / down: previous / next mode |
+| Middle | the platter: its art, the disc with the dot, a word or number | | |
+| Top right | eight tiles | the two top rows | |
+| | a segmented control (two to four choices) | bottom row, one pad a choice | |
+| | four words (on / off, or an action) | third row | |
+| | a stepped choice between two chevrons | | left / right |
+| Top bar | the transport ring (play / stop), MENU | | SELECT: play / stop; R1: MENU |
+
+L1 is shift where a mode has a second meaning for a pad. MENU opens the settings sheet: the mode, then the rows every
+mode shares, then the rows of the mode on screen; PRESETS and CLOSE along the bottom. In the sheet: up / down a row,
+left / right the value, SELECT back to its default (twice quickly: everything back). Every touch target is 48 px or
+more and none overlap (tested for one to twelve modes and two to four segments).
+
+Only the mode on screen sounds. Changing mode fades the old one out in 5 ms and the new one in.
+
+## 3. SCRATCH: a sound on the platter
+
+The sound is read at the platter's angle: one turn is 1.8 s of it, whichever way and however fast the platter goes.
+The motor at 33 1/3 plays it at its own pitch; at 45 it is a third faster and higher (a 33 played at 45); a hand on
+the platter is a scratch. There is no play head apart from the platter.
+
+* **Reading.** Four-point Hermite between samples, in either direction. The sound is kept at four sizes (each a
+  half-band filter and every second sample of the one before) and faster reading mixes in the smaller ones, so reading
+  at up to 8 times does not alias (tested: 9 kHz read at 4 times is gone, 500 Hz is whole). Under 3 % of its own speed
+  the level falls with the speed, over 15 ms, so a platter at rest is silent wherever it rests and a quick change of
+  direction has no gap.
+* **PLATTER** 33 / 45 / FREE (motor off). The transport ring starts and stops the motor. Stopped, the platter is
+  braked and can still be scratched by hand. `Scratch pitch` is +/- 8.0 %.
+* **Tiles, top row: four cue points.** A pad whose cue is not set sets it where the sound is; a set one jumps there,
+  crossfaded over `Scratch cue fade` (1 to 20 ms, default 3). L1 + pad sets it anew. Holding a pad 0.6 s empties it
+  (not the first, which is the start unless moved). A new sound has only its start.
+* **Tiles, second row: four one-shots** (KICK, SNARE, STAB, AH), played straight, not through the platter.
+* **CUT** silences the platter (not the one-shots). **REV** runs the motor backwards. **BRAKE** lets the platter run
+  down over about two seconds. **SLIP**: while a hand holds the platter the place the sound would have reached is
+  kept, and the sound goes there when the hand lets go. What the platter loses while it picks its speed up again
+  after the hand is not made up.
+* **Left hand over its sensor = crossfader.** `Scratch fader curve`: SMOOTH (equal power over the whole reach), SHARP
+  (open to half way, shut at three quarters; the default), CUT (a switch at half way).
+* **SOUND** (the chevrons): seven built-in sounds made in code from sines and noise (four two-bar drum breaks at 92,
+  100, 86 and 110 BPM, AH, STAB, TONE), then every WAV under `samples/`, read with the reader the other sample apps
+  use (`chop::read_wav`, mono, 48 kHz), cut to 30 s. A file that cannot be read says so and the sound stays. There is
+  no file browser in the app: the chevrons and the Sound row step through the list.
+* **The picture.** The ring of bars is the whole sound; it turns so the place being read is under the fixed needle.
+  Bars already played are orange (darker when the fader is shut). Cue points are numbered dots on the ring.
+
+## 4. REEL: another app's sound on a tape the platter drives
+
+What Scribble hears is written into twelve seconds of memory all the time. With the motor running, a read head plays
+it back at the platter's speed against 33 1/3: left alone that is the sound as it arrives (3 samples late).
+
+* Push the platter: fast. Drag it: slow, and it falls behind. Hold it: it stops, the pitch falling over `Reel hold
+  fall` (0 to 2000 ms, default 300). Throw it backwards: the sound runs backwards.
+* **CATCH UP**, when the hand is off and the platter is back near 33: GLIDE plays faster by `Reel catch speed` (5 to
+  100 %, default 25) until it has caught up, easing off over the last tenth of a second; JUMP crossfades to the
+  present (10 ms) once the platter is back at speed; STAY stays behind.
+* **Tiles, top row:** hold one to go round the last 1, 1/2, 1/4 or 1/8 beat (labelled 1/4, 1/8, 1/16, 1/32 notes),
+  the join crossfaded. **Second row:** step back 1/2, 1, 2 or 4 beats. Beats are the transport's tempo.
+* **LIVE** jumps to the present. **BRAKE** lets the platter run down. **SPIN**: the motor throws the platter backwards
+  at 150 rpm for one beat, then takes it up again. **MUTE**.
+* With the motor stopped the sound passes through untouched (tested sample for sample).
+* Read faster than it was recorded, a one-pole filter takes the top off. That softens aliasing; it is not the proper
+  band-limiting SCRATCH has.
+
+**What REEL can reach, exactly.** One source of the audio bus at a time: another app's published output, or the
+device's audio input. The chevrons (and the row `Reel hears`, and the Patch map's cable into `Reel In`) choose it.
+While REEL is the mode on screen and has a source, that source is heard only through Scribble (Scribble is a
+processor for that input, like an effect); in any other mode Scribble does not read it and it is heard as usual.
+**REEL cannot reach the master mix.** The device's mix is summed after the apps (`audio::MixBus`) and is not a source
+on the audio bus, so there is nothing to read. It never starts the other app: a source that is not playing is silence.
+Scribble's own output is refused as a source.
+
+## 5. CRANK: a music box
+
+The tune is pins on a drum and the drum is the platter: it plays only as the platter turns, at the speed it turns,
+forwards or backwards. One turn is 32 steps (two bars of sixteenths).
+
+* Eight rings of pins, one for each pad's note: eight steps of the scale up from the root at or above C3 (`Root`,
+  `Scale`; A minor pentatonic by default: A3 C4 D4 E4 G4 A4 C5 D5). The request said five notes; there are eight
+  pads, so there are eight rings.
+* A pin sounds when its step arrives at the comb (the fixed mark at the bottom) from either side. How fast it arrives
+  is how hard it is plucked. The drum has to turn a little more than half a step to be at the next step, so a drum
+  resting on a step never chatters.
+* **PIN** on: a pad sets a pin where the comb is (or takes it out) and sounds its note. PIN off: the pads only play.
+  **CLEAR** takes every pin out. **UNDO** takes back the last change (24 deep). **HOLD** lets the tines ring three
+  times as long.
+* **MOTOR** OFF (yours to turn), HELP (the motor keeps the pace you last turned it at, in either direction), AUTO (one
+  turn every two bars of the tempo while the transport runs: 92 BPM is 11.5 rpm).
+* **TUNE**: LULLABY, CLOCKWORK, RAIN, LADDER, EMPTY. All were written for this app. Choosing one replaces the pins
+  (UNDO brings the old ones back). A saved patch keeps the pins themselves.
+* The voice is a tine: a sine with a short bright second partial at 6.27 times its pitch (the ratio of a bar clamped
+  at one end, which is what the comb of a music box is). `Crank ring` 0.55 to 2.8 s, `Crank tone` the level of the
+  second partial. Twelve tines; a new note takes the quietest. It is a model of the idea, not a measured instrument.
+* It plays its own voice only. Sending the notes to another instrument is not built.
+
+## 6. BOW: the platter is a bow
+
+The platter's speed is the bow's speed on a physical model, and its direction the bow's.
+
+* **STRING**: a bowed string as a digital waveguide: two delay lines (bow to nut, bow to bridge), a one-pole loss
+  filter at the bridge, and the stick-slip friction of the bow as a table of the difference between the bow's speed
+  and the string's.
+* **GLASS**, **BOWL**: bowed banded waveguides, one delay line and one narrow band-pass for each mode, all driven by
+  the same friction table. GLASS has five modes (1, 2.32, 4.25, 6.63, 9.38), the higher ones losing more. BOWL has
+  six in close pairs (0.996, 1.0038, 2.979, 2.993, 5.704, 8.998), which is where its beating comes from.
+* The pads choose the note: eight steps of the scale from the root at or above C2 (A2 C3 D3 E3 G3 A3 C4 D4 by
+  default). The last pad down is the note and the pitch slides to it. With no pad held the bow is off the string and
+  the sound rings out. **HOLD** keeps the last note under the bow. **OCT** steps the octave (+1, +2, -1, back).
+  **MUTE**.
+* **DRONE**: the motor keeps the bow moving at the speed the hand left it.
+* **The platter pushes back.** The motor adds drag that grows with the level of the sound, up to `Bow drag` (0 to
+  100, default 50; at 100 and full level 0.12 mN m per rad/s). At 0 there is none.
+* **GRIP** (the chevrons): SILK, ROSIN, GRIT: the bow's pressure (0.35, 0.6, 0.85); GRIT also roughens the bow's
+  speed with noise.
+* **Right hand over its sensor = space**: a small reverb (four damped combs into two all-passes, a little different
+  left and right), added to `Bow space`.
+* Tested: nothing sounds without a pad or without the platter turning; each body is within 1.2 Hz of 110 Hz on the
+  first pad at 33 rpm; it sounds bowed either way; it stops when the bow stops on the string; it stays bounded at the
+  fastest spin with GRIT. Low notes need the 48 kHz the device runs at: the delay lines hold 2046 samples.
+* Not done: the string has no body resonances; DRONE is the motor holding a speed, not a second string.
+
+## 7. Settings (every amount is a row with a default)
+
+| Row | Range | Default |
+|---|---|---|
+| Sound | built-in sounds, then `samples/` | BREAK 01 |
+| Reel hears | a source of the audio bus | none |
+| Mode | SCRATCH, REEL, CRANK, BOW | SCRATCH |
+| Level | 0 to 100 % | 80 % |
+| Root, Scale | 12 roots, 16 scales | A, minor pentatonic |
+| Tempo | 40 to 220 BPM | 92 |
+| Transport | Own, Follow | Own |
+| Platter torque | 1 to 100 % of 8 mN m | 3 % (0.24 mN m) |
+| Scratch platter | 33, 45, FREE | 33 |
+| Scratch pitch | -8.0 to +8.0 % | 0 |
+| Scratch fader curve | SMOOTH, SHARP, CUT | SHARP |
+| Scratch one-shots | 0 to 100 % | 80 % |
+| Scratch cue fade | 1 to 20 ms | 3 ms |
+| Reel catch up | GLIDE, JUMP, STAY | GLIDE |
+| Reel catch speed | +5 to +100 % | +25 % |
+| Reel hold fall | 0 to 2000 ms | 300 ms |
+| Crank motor | OFF, HELP, AUTO | OFF |
+| Crank tune | five tunes | LULLABY |
+| Crank ring | 10 to 100 | 50 |
+| Crank tone | 0 to 100 % | 60 % |
+| Bow body | STRING, GLASS, BOWL | STRING |
+| Bow grip | SILK, ROSIN, GRIT | ROSIN |
+| Bow octave | -1 to +2 | 0 |
+| Bow drag | 0 to 100 % | 50 % |
+| Bow space | 0 to 100 % | 25 % |
+
+Root and Scale do nothing in SCRATCH and REEL (they have no notes). A patch keeps the rows, the sound's name, what
+REEL hears (by name), the cue points, the words that are on, and CRANK's pins. Fourteen factory presets
+(`assets/presets/scribble.json`, written from `src/apps/scribble/bank.rs` by a test).
+
+## 8. Where things are
+
+`src/apps/scribble/`: `mod.rs` (the app), `engine.rs` (the audio thread's frame), `modes/{scratch,reel,crank,bow}.rs`
+(each mode: what the screen thread does and what the audio thread plays), `sounds.rs`, `ui.rs`, `model.rs`,
+`shared.rs`, `bank.rs`, `tests.rs`. The look is `src/ui_kit/`. Pictures: `PORTAMAX_VERIFY=scribble`
+(`examples/slint_common/display_preview.rs`, `verify_scribble`) writes `progress-shots/scribble1-*.png`.
+
+The audio thread never waits, allocates or frees (tested with the allocation counter over all four modes): settings
+and readings are atomics, and a new sound for the platter arrives through a slot the audio thread only tries, while
+the screen thread keeps the old one alive until the audio thread has let go of it.

@@ -486,6 +486,16 @@ export component DeviceFrame inherits Window {
     // Directions: up, right, down, left, select. Shoulders: L1, R1.
     callback navigation-pressed(int);
     callback shoulder-pressed(int);
+    // The platter (src/platter.rs) takes the stick's place while the app on screen uses it. The host draws the dot from
+    // the simulated disc's angle; a held pointer's place on the disc (-1..1 from its middle), wheel notches and the
+    // left / right arrow keys (after a click on the disc) are the simulator's hand.
+    in property <bool> platter-shown: false;
+    in property <float> platter-angle: 0;
+    in-out property <bool> platter-held: false;
+    in-out property <float> platter-px: 0;
+    in-out property <float> platter-py: 0;
+    in-out property <float> platter-wheel: 0;
+    in-out property <int> platter-keys: 0;
     in-out property <float> stick-x: 0;
     in-out property <float> stick-y: 0;
     // Play surface (see App::play_surface): held shoulders, stick clicks
@@ -882,8 +892,56 @@ export component DeviceFrame inherits Window {
         }
         // Spring-return stick: a 14.5 mm cap in a 16.9 mm opening at (15.07, 59.0) mm; the cap slides 1 mm each way.
         // The whole opening is the touch area. Normalized axes remain available to the host.
+        platter := Rectangle {
+            visible: !root.panel-only && root.platter-shown;
+            x: 15.07 * root.mm - 8.45 * root.mm; y: 59.0 * root.mm - 8.45 * root.mm; width: 16.9 * root.mm; height: 16.9 * root.mm;
+            border-radius: 8.45 * root.mm; background: #a1a6ac;
+            border-width: 2px; border-color: #eef0f2;
+            Rectangle {
+                x: parent.width / 2 - 7.6 * root.mm; y: parent.height / 2 - 7.6 * root.mm;
+                width: 15.2 * root.mm; height: 15.2 * root.mm; border-radius: 7.6 * root.mm;
+                background: root.platter-held ? #26282b : #1b1c1e;
+                border-width: 1px; border-color: #3a3d41;
+                Rectangle {
+                    x: parent.width / 2 - 2.2 * root.mm; y: parent.height / 2 - 2.2 * root.mm; width: 4.4 * root.mm; height: 4.4 * root.mm;
+                    border-radius: 2.2 * root.mm; border-width: 1px; border-color: #3a3d41;
+                }
+                // the dot on the real disc is #CC2C00; it turns with the simulated platter
+                Rectangle {
+                    width: 2.4 * root.mm; height: 2.4 * root.mm; border-radius: 1.2 * root.mm; background: #CC2C00;
+                    x: parent.width / 2 + Math.sin(root.platter-angle * 1deg) * 5.4 * root.mm - 1.2 * root.mm;
+                    y: parent.height / 2 - Math.cos(root.platter-angle * 1deg) * 5.4 * root.mm - 1.2 * root.mm;
+                }
+            }
+            platter-focus := FocusScope {
+                key-pressed(event) => {
+                    if event.text == Key.LeftArrow { root.platter-keys = -1; return accept; }
+                    if event.text == Key.RightArrow { root.platter-keys = 1; return accept; }
+                    reject
+                }
+                key-released(event) => { root.platter-keys = 0; accept }
+                platter-touch := TouchArea {
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.down {
+                            platter-focus.focus();
+                            root.platter-px = (self.mouse-x - self.width / 2) / (self.width / 2);
+                            root.platter-py = (self.mouse-y - self.height / 2) / (self.height / 2);
+                            root.platter-held = true;
+                        }
+                        if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.platter-held = false; }
+                    }
+                    moved => {
+                        if self.pressed {
+                            root.platter-px = (self.mouse-x - self.width / 2) / (self.width / 2);
+                            root.platter-py = (self.mouse-y - self.height / 2) / (self.height / 2);
+                        }
+                    }
+                    scroll-event(e) => { root.platter-wheel += (e.delta-y + e.delta-x) / 40px; return accept; }
+                }
+            }
+        }
         stick := Rectangle {
-            visible: !root.panel-only;
+            visible: !root.panel-only && !root.platter-shown;
             x: 15.07 * root.mm - 8.45 * root.mm; y: 59.0 * root.mm - 8.45 * root.mm; width: 16.9 * root.mm; height: 16.9 * root.mm;
             border-radius: 8.45 * root.mm; background: #a1a6ac;
             border-width: 2px; border-color: #eef0f2;
