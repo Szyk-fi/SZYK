@@ -5,7 +5,7 @@ use super::model::*;
 use super::sounds::Sound;
 use crate::apps::voice_kit::Table;
 use crate::util::AtomicF32;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU8, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
 /// What the audio thread tells the screen. Every one of these comes from the running engine.
@@ -47,6 +47,11 @@ pub struct Out {
     pub roll_on: AtomicU32,
     pub roll_gain: AtomicF32,
     pub roll_semis: AtomicF32,
+    /// RISER: how far the build is wound as it is heard (0..1), how many drops there have been, and the snare
+    /// roll's rate (0..3: quarters to thirty-seconds).
+    pub riser_wind: AtomicF32,
+    pub riser_drops: AtomicU32,
+    pub riser_rate: AtomicU32,
 }
 
 pub struct Shared {
@@ -132,6 +137,17 @@ pub struct Shared {
     pub roll_mute: AtomicBool,
     pub roll_full: AtomicBool,
     pub roll_down: AtomicBool,
+    // --- RISER
+    /// The platter angle that is "not wound" (the bits of an f64; not a number until the mode has been on screen).
+    pub riser_zero: AtomicU64,
+    /// Drop on the next bar line (the audio thread clears it as it drops).
+    pub riser_arm: AtomicBool,
+    /// Counts: the platter is back where it started, CANCEL, IMPACT.
+    pub riser_rewind: AtomicU32,
+    pub riser_cancel: AtomicU32,
+    pub riser_hit: AtomicU32,
+    /// FILTER, NOISE, ROLL and PITCH are in.
+    pub riser_on: [AtomicBool; 4],
     pub out: Out,
 }
 
@@ -187,7 +203,13 @@ impl Shared {
             roll_mute: AtomicBool::new(false),
             roll_full: AtomicBool::new(false),
             roll_down: AtomicBool::new(false),
-            out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0), step_now: AtomicU32::new(0), step_notes: AtomicU32::new(0), jug_pos: std::array::from_fn(|_| AtomicF32::new(0.0)), jug_sounding: AtomicU32::new(0), jug_pending: AtomicBool::new(false), jug_switches: AtomicU32::new(0), jug_zero: AtomicF32::new(0.0), flip_pos: AtomicF32::new(0.0), flip_zero: AtomicF32::new(0.0), flip_on: AtomicU32::new(0), flip_plays: AtomicU32::new(0), roll_hits: AtomicU32::new(0), roll_on: AtomicU32::new(0), roll_gain: AtomicF32::new(0.0), roll_semis: AtomicF32::new(0.0) },
+            riser_zero: AtomicU64::new(f64::NAN.to_bits()),
+            riser_arm: AtomicBool::new(false),
+            riser_rewind: AtomicU32::new(0),
+            riser_cancel: AtomicU32::new(0),
+            riser_hit: AtomicU32::new(0),
+            riser_on: std::array::from_fn(|_| AtomicBool::new(true)),
+            out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0), step_now: AtomicU32::new(0), step_notes: AtomicU32::new(0), jug_pos: std::array::from_fn(|_| AtomicF32::new(0.0)), jug_sounding: AtomicU32::new(0), jug_pending: AtomicBool::new(false), jug_switches: AtomicU32::new(0), jug_zero: AtomicF32::new(0.0), flip_pos: AtomicF32::new(0.0), flip_zero: AtomicF32::new(0.0), flip_on: AtomicU32::new(0), flip_plays: AtomicU32::new(0), roll_hits: AtomicU32::new(0), roll_on: AtomicU32::new(0), roll_gain: AtomicF32::new(0.0), roll_semis: AtomicF32::new(0.0), riser_wind: AtomicF32::new(0.0), riser_drops: AtomicU32::new(0), riser_rate: AtomicU32::new(0) },
         }
     }
     pub fn get(&self, i: usize) -> i32 {

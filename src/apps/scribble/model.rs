@@ -5,8 +5,8 @@ use crate::apps::voice_kit::Def;
 
 /// The modes that are finished, in the order of the rail. A mode that is not finished is not in this list, so it
 /// cannot be chosen and none of its rows are shown.
-pub const MODE_NAMES: [&str; MODES] = ["SCRATCH", "REEL", "CRANK", "BOW", "GRAIN", "STEP", "DIAL", "JUGGLE", "FLIP", "ROLL"];
-pub const MODES: usize = 10;
+pub const MODE_NAMES: [&str; MODES] = ["SCRATCH", "REEL", "CRANK", "BOW", "GRAIN", "STEP", "DIAL", "JUGGLE", "FLIP", "ROLL", "RISER"];
+pub const MODES: usize = 11;
 pub const M_SCRATCH: i32 = 0;
 pub const M_REEL: i32 = 1;
 pub const M_CRANK: i32 = 2;
@@ -17,6 +17,7 @@ pub const M_DIAL: i32 = 6;
 pub const M_JUGGLE: i32 = 7;
 pub const M_FLIP: i32 = 8;
 pub const M_ROLL: i32 = 9;
+pub const M_RISER: i32 = 10;
 
 pub const ACCENT: u32 = 0xE4572E;
 /// The colours of the four cue points.
@@ -86,7 +87,16 @@ pub const RO_ACCENT: usize = 46;
 pub const RO_BEND: usize = 47;
 pub const RO_DETENT: usize = 48;
 pub const RO_LATCH: usize = 49;
-pub const NP: usize = 50;
+pub const RI_FILTER: usize = 50;
+pub const RI_NOISE: usize = 51;
+pub const RI_ROLL: usize = 52;
+pub const RI_PITCH: usize = 53;
+pub const RI_IMPACT: usize = 54;
+pub const RI_BARS: usize = 55;
+pub const RI_TURNS: usize = 56;
+pub const RI_PULL: usize = 57;
+pub const RI_LETGO: usize = 58;
+pub const NP: usize = 59;
 
 pub static DEFS: [Def; NP] = [
     dw("Mode", 0, MODES as i32 - 1, 0),
@@ -167,6 +177,19 @@ pub static DEFS: [Def; NP] = [
     // how firmly the platter clicks from rate to rate (100 is 10 mN m a radian)
     d("Roll notch", 0, 100, 60, 5),
     dw("Roll pads", 0, 1, 0),
+    // how far the high-pass on what Scribble hears rises: 100 is 20 Hz to 4 kHz
+    d("Riser filter", 0, 100, 100, 5),
+    d("Riser noise", 0, 100, 60, 5),
+    d("Riser snare roll", 0, 100, 70, 5),
+    d("Riser pitch", 0, 100, 50, 5),
+    d("Riser impact", 0, 100, 80, 5),
+    // how long BUILD takes to wind it by motor: 1, 2, 4, 8 or 16 bars
+    dw("Riser bars", 0, 4, 2),
+    // how many turns of the platter are the whole way
+    d("Riser turns", 1, 8, 3, 1),
+    // how hard the motor pushes back at full (100 is 5 mN m)
+    d("Riser pull", 0, 100, 50, 5),
+    dw("Riser let go", 0, 1, 0),
 ];
 
 pub const SPEEDS: [&str; 3] = ["33", "45", "FREE"];
@@ -175,7 +198,7 @@ pub const SCALE_SHORT: [&str; 16] = ["CHROMATIC", "MAJOR", "MINOR", "DORIAN", "M
 
 /// True for a setting that is a pick from a few names, not a number.
 pub fn is_choice(i: usize) -> bool {
-    matches!(i, P_MODE | P_ROOT | P_SCALE | P_SYNC | S_SPEED | S_CURVE | R_CATCH | C_MOTOR | C_TUNE | B_BODY | B_GRIP | G_MOTOR | ST_LEN | D_FEEL | D_TURN | J_LOOP | J_QUANT | F_TURN | RO_RATE | RO_LATCH)
+    matches!(i, P_MODE | P_ROOT | P_SCALE | P_SYNC | S_SPEED | S_CURVE | R_CATCH | C_MOTOR | C_TUNE | B_BODY | B_GRIP | G_MOTOR | ST_LEN | D_FEEL | D_TURN | J_LOOP | J_QUANT | F_TURN | RO_RATE | RO_LATCH | RI_BARS | RI_LETGO)
 }
 
 /// The mode a setting belongs to (`None`: it is for every mode).
@@ -191,6 +214,7 @@ pub fn mode_of(i: usize) -> Option<i32> {
         J_LOOP..=J_DRAG => Some(M_JUGGLE),
         F_TURN..=F_RELEASE => Some(M_FLIP),
         RO_RATE..=RO_LATCH => Some(M_ROLL),
+        RI_FILTER..=RI_LETGO => Some(M_RISER),
         _ => None,
     }
 }

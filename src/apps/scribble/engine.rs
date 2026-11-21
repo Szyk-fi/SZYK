@@ -12,6 +12,7 @@ use super::modes::flip::FlipEng;
 use super::modes::grain::GrainEng;
 use super::modes::juggle::JuggleEng;
 use super::modes::reel::ReelEng;
+use super::modes::riser::RiserEng;
 use super::modes::roll::RollEng;
 use super::modes::scratch::ScratchEng;
 use super::modes::step::StepEng;
@@ -111,6 +112,7 @@ pub struct Engine {
     pub juggle: JuggleEng,
     pub flip: FlipEng,
     pub roll: RollEng,
+    pub riser: RiserEng,
 }
 
 impl Engine {
@@ -138,6 +140,7 @@ impl Engine {
             juggle: JuggleEng::new(),
             flip: FlipEng::new(),
             roll: RollEng::new(),
+            riser: RiserEng::new(),
         })
     }
 
@@ -192,6 +195,7 @@ impl Engine {
             self.juggle.panic();
             self.flip.panic();
             self.roll.panic();
+            self.riser.panic();
             out.all_off();
         }
         {
@@ -206,6 +210,7 @@ impl Engine {
                 M_JUGGLE => self.juggle.run(sh, &io, &mut l[..n], &mut r[..n]),
                 M_FLIP => self.flip.run(sh, &io, &mut l[..n], &mut r[..n]),
                 M_ROLL => self.roll.run(sh, &io, out, &mut l[..n], &mut r[..n]),
+                M_RISER => self.riser.run(sh, &io, &mut l[..n], &mut r[..n]),
                 _ => {}
             }
             self.fresh = false;

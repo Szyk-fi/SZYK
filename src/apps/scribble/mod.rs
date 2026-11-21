@@ -417,6 +417,9 @@ impl ScribbleApp {
             RO_RATE => pick(&modes::roll::RATES),
             RO_BEND => format!("{v} SEMITONES"),
             RO_LATCH => pick(&modes::roll::PADS),
+            RI_BARS => format!("{} BAR{}", pick(&modes::riser::BARS), if v == 0 { "" } else { "S" }),
+            RI_TURNS => format!("{v} TURN{}", if v == 1 { "" } else { "S" }),
+            RI_LETGO => pick(&modes::riser::LET_GO),
             _ => format!("{v}%"),
         }
     }
@@ -499,7 +502,7 @@ impl ScribbleApp {
     /// The settings sheet: the mode, the sound, the settings every mode shares, then those of the mode on screen.
     pub fn sheet(&self) -> Vec<Row> {
         let m = self.mode() as i32;
-        let mut v = vec![Row::P(P_MODE), if m == M_REEL { Row::Source } else if m == M_STEP || m == M_ROLL { Row::Plays } else { Row::Sound }];
+        let mut v = vec![Row::P(P_MODE), if m == M_REEL || m == M_RISER { Row::Source } else if m == M_STEP || m == M_ROLL { Row::Plays } else { Row::Sound }];
         v.extend((1..NP).filter(|i| mode_of(*i).is_none()).map(Row::P));
         v.extend((0..NP).filter(|i| mode_of(*i) == Some(m)).map(Row::P));
         v
@@ -1031,9 +1034,9 @@ impl AudioProcessor for ScribbleProcessor {
         let master = (self.w.mix_level.get() + self.w.ext_mix_level.get()).clamp(0.0, 2.0);
         let dev = self.w.device.reading();
         self.eng.begin(&self.w.sh, if dev.present { dev } else { self.w.own.reading() });
-        // REEL is the only mode that hears another app, and only while it is the mode on screen is that app's sound
+        // REEL and RISER are the modes that hear another app, and only while one is the mode on screen is that app's sound
         // taken (reading it is what takes it out of the Mixer, see docs/AUDIO_PATHS.md)
-        let src: &[f32] = if self.w.sh.mode() == M_REEL { self.w.reader.read(self.w.sh.listen.load(Relaxed)) } else { &[] };
+        let src: &[f32] = if matches!(self.w.sh.mode(), M_REEL | M_RISER) { self.w.reader.read(self.w.sh.listen.load(Relaxed)) } else { &[] };
         let mut done = 0;
         while done < frames {
             let n = (frames - done).min(engine::CHUNK);

@@ -4,9 +4,9 @@ Scribble is the app for the platter: the small motorised disc that takes the joy
 ([PLATTER.md](PLATTER.md)). It is one screen with a rail of modes down the left and the platter in the middle. Each
 mode gives the platter a different job.
 
-**Twelve modes were asked for. Ten are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN, STEP, DIAL,
-JUGGLE, FLIP and ROLL.** The other two (RISER, PHASE) are not in the list; nothing of them is on screen and none of
-their settings exist. The rail pages (section 2): six modes and MORE on the first page, the rest on the second.
+**Twelve modes were asked for. Eleven are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN, STEP, DIAL,
+JUGGLE, FLIP, ROLL and RISER.** The last (PHASE) is not in the list; nothing of it is on screen and none of its
+settings exist. The rail pages (section 2): six modes and MORE on the first page, the rest on the second.
 
 **Nobody has heard it and no real motor has turned.** Everything below was checked by tests that count cycles,
 measure levels and places, and by looking at the pictures. The platter is a model with estimated constants.
@@ -293,6 +293,35 @@ Hold a pad and its hit repeats. The platter chooses how fast.
 * The outer ring is one bar of the rate (a tick a hit); the tick the transport is on is lit, orange while a roll is
   sounding.
 
+## 6g. RISER: the build and the drop
+
+**What it acts on.** Not the master mix: the master is not on the audio bus, so no app can reach it. RISER acts on
+Scribble's own output, and on the one source of the audio bus that Scribble hears (the HEARS chevrons; it is the same
+choice as REEL's `Reel hears`). While RISER is on screen that source is heard through Scribble only, untouched until
+the build is wound. With nothing chosen the build is the noise, the roll and the tone alone.
+
+* **Winding.** Where the platter is when the mode comes on screen is "not wound". Turning it forward winds the
+  build, `Riser turns` turns (3) for the whole way. The motor pushes back toward the start, harder the further it is
+  wound (`Riser pull`: 2.5 mN m at full by default), and is a wall at full. The gauge shows how far it is wound.
+* **The four parts**, each scaled by how far it is wound, each with its own amount row and its own word to take it
+  out:
+  FILTER, a high-pass on what Scribble hears that rises from 20 Hz to 4 kHz at full (so the low end goes, and comes
+  back on the drop); NOISE, a band of noise climbing from 300 Hz to 10 kHz and getting louder; ROLL, the snare on
+  quarters, then eighths, sixteenths and thirty-seconds, doubling at each quarter of the way (on the transport's grid
+  when it runs); PITCH, a tone that rises two octaves from the Root row's note.
+* **The drop.** LET GO DROPS (the default): taking the hand off arms the drop, the motor holds the platter where it
+  was let go, and on the next bar line of the transport the build is gone within 5 ms, the impact plays (`Riser
+  impact`: a kick, a falling low sine and a burst of noise) and the motor spins the platter back to where it started.
+  The bar line is found on the audio thread, so the drop is on the exact sample. With the transport stopped the drop
+  is at once. **DROP** does the same from a pad. LET GO STAYS: the motor keeps the platter wound when the hand comes
+  off, until DROP.
+* **BUILD** winds it by motor: from the next bar line the motor turns the platter from the start to full over `Riser
+  bars` bars (the 1 / 2 / 4 / 8 BARS pads, or 16 in the row) and it drops on the bar line that ends them. A hand on
+  the platter takes over. BUILD needs the transport running and says so.
+* **CANCEL** takes the build away without a drop and spins the platter back. **IMPACT** plays the impact alone.
+* Limits: "the hand came off" is the platter's touch reading; the constants of the motor are estimates, so how the
+  push back feels is not known. Nothing here was heard.
+
 ## 7. Settings (every amount is a row with a default)
 
 | Row | Range | Default |
@@ -349,9 +378,18 @@ Hold a pad and its hit repeats. The platter chooses how fast.
 | Roll hand pitch | 0 to 24 semitones | 12 |
 | Roll notch | 0 to 100 % (100 is 10 mN m a radian) | 60 % |
 | Roll pads | HELD, LATCH | HELD |
+| Riser filter | 0 to 100 % (100: the high-pass reaches 4 kHz) | 100 % |
+| Riser noise | 0 to 100 % | 60 % |
+| Riser snare roll | 0 to 100 % | 70 % |
+| Riser pitch | 0 to 100 % | 50 % |
+| Riser impact | 0 to 100 % | 80 % |
+| Riser bars | 1, 2, 4, 8, 16 bars | 4 |
+| Riser turns | 1 to 8 turns | 3 |
+| Riser pull | 0 to 100 % (100 is 5 mN m at full) | 50 % |
+| Riser let go | DROPS, STAYS | DROPS |
 
 Root and Scale do nothing in SCRATCH and REEL (they have no notes). A patch keeps the rows, the sound's name, what
-REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays, and DIAL's wheels, JUGGLE's cue points and its CUT and SNAP, FLIP's chops with their pitches, HOLD and CHOKE, ROLL's MUTE, FULL and DOWN. Twenty-two factory presets
+REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays, and DIAL's wheels, JUGGLE's cue points and its CUT and SNAP, FLIP's chops with their pitches, HOLD and CHOKE, ROLL's MUTE, FULL and DOWN, RISER's four parts. Twenty-two factory presets
 (`assets/presets/scribble.json`, written from `src/apps/scribble/bank.rs` by a test).
 
 ## 8. Where things are

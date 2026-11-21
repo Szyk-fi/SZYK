@@ -674,7 +674,7 @@ fn the_engine_never_allocates() {
     let eng = &mut r.eng;
     let note_out = &mut r.note_out;
     let ((), n) = alloc_guard::count(|| {
-        for block in 0..2100 {
+        for block in 0..2300 {
             // the platter turns, is held, is thrown back; pads, cues, cut, the hand, a mode change asked for
             match block {
                 100 => sim.grab(),
@@ -757,6 +757,20 @@ fn the_engine_never_allocates() {
                 1950 => sh.t.set(RO_RATE, 6),
                 1990 => sh.hands[0].set(0.5),
                 2050 => sh.press(2, false),
+                // RISER: wound by hand with everything in, a drop, an impact, wound again
+                2100 => {
+                    sh.press(0, false);
+                    sh.riser_zero.store(sim.reading().angle.to_bits(), Relaxed);
+                    sh.t.set(P_MODE, M_RISER);
+                }
+                2110 => sim.turn(12.0, 0.5),
+                2200 => sh.riser_arm.store(true, Relaxed),
+                2230 => {
+                    sh.riser_hit.fetch_add(1, Relaxed);
+                }
+                2250 => {
+                    sh.riser_rewind.fetch_add(1, Relaxed);
+                }
                 1800 => {
                     sh.flip_fire[0].fetch_add(1, Relaxed);
                 }
@@ -2565,4 +2579,213 @@ fn roll_latch_and_any_instrument_on_the_note_bus() {
         proc.process(&mut buf, 2, 48_000.0);
     }
     assert!(!notes.inbox(synth).unwrap().any_held(), "let go, no note is left held");
+}
+
+// ------------------------------------------------------------------ RISER
+
+fn riser() -> Rig {
+    let mut r = Rig::new();
+    r.app.set_mode(M_RISER as usize);
+    r.run(3);
+    r.take();
+    r
+}
+fn wound(r: &Rig) -> f32 {
+    r.app.sh.out.riser_wind.get()
+}
+fn drops(r: &Rig) -> u32 {
+    r.app.sh.out.riser_drops.load(Relaxed)
+}
+const TURN: f64 = std::f64::consts::TAU;
+
+#[test]
+fn riser_winding_the_platter_winds_the_build_and_unwound_it_is_silent() {
+    let mut r = riser();
+    r.app.toggle_play();
+    r.seconds(1.0);
+    assert!(peak(&r.take()) == 0.0 && wound(&r) == 0.0, "not wound, nothing is added");
+    // a little over half way: 1.65 turns of the three
+    r.app.sim.grab();
+    r.app.sim.turn(1.65 * TURN, 1.0);
+    r.seconds(1.5);
+    assert!((wound(&r) - 0.55).abs() < 0.01, "{}", wound(&r));
+    let x = r.take();
+    assert!(rms(&x[x.len() - 24_000..]) > 0.02, "the build sounds: {}", rms(&x[x.len() - 24_000..]));
+    let p = r.app.panel();
+    assert!(p.left.contains("WOUND 55 %") && p.left.contains("ROLL 1/16"), "{}", p.left);
+    assert_eq!(r.app.sh.out.riser_rate.load(Relaxed), 2);
+    // the motor pushes back toward where it started, harder the further it is wound
+    let a0 = r.app.reading.angle - 1.65 * TURN;
+    match r.app.platter().unwrap().haptic {
+        crate::platter::Haptic::Spring { centre, strength } => {
+            assert!((centre - a0).abs() < 0.01 && (strength * 3.0 * TURN as f32 - 2.5).abs() < 0.01, "2.5 mN m at full with Riser pull at 50: {strength}")
+        }
+        other => panic!("{other:?}"),
+    }
+    // with every part out there is nothing (no sound is heard from another app here)
+    for k in 0..4 {
+        r.touch_hit(HitId::Word(k));
+    }
+    r.seconds(0.8);
+    r.take();
+    r.seconds(0.5);
+    assert_eq!(peak(&r.take()), 0.0);
+    // NOISE, ROLL and PITCH each sound alone
+    for k in 1..4 {
+        r.touch_hit(HitId::Word(k));
+        r.seconds(0.8);
+        r.take();
+        r.seconds(0.7);
+        let level = rms(&r.take());
+        assert!(level > 0.003, "{} alone: {level}", r.app.panel().words[k]);
+        r.touch_hit(HitId::Word(k));
+        r.seconds(0.8);
+    }
+    // past full there is a wall, and the build is full
+    r.app.sim.turn(2.0 * TURN, 1.0);
+    r.seconds(1.5);
+    assert!(wound(&r) > 0.999, "{}", wound(&r));
+    assert!(matches!(r.app.platter().unwrap().haptic, crate::platter::Haptic::Stops { hi, .. } if (hi - a0 - 3.0 * TURN).abs() < 0.01));
+    // Riser turns: one turn is now the whole way
+    r.app.sh.t.set(RI_TURNS, 1);
+    r.app.sim.turn(-3.0 * TURN, 1.0);
+    r.seconds(1.5);
+    assert!((wound(&r) - 0.65).abs() < 0.01, "0.65 of a turn of one: {}", wound(&r));
+}
+
+#[test]
+fn riser_let_go_it_drops_on_the_bar_line_with_an_impact_and_the_platter_spins_back() {
+    let mut r = riser();
+    let a0 = r.app.reading.angle;
+    r.app.toggle_play();
+    r.seconds(0.3);
+    r.app.sim.grab();
+    r.app.sim.turn(2.0 * TURN, 0.8);
+    r.seconds(1.0);
+    assert!(r.app.transport.snap().beat < 3.0);
+    r.app.sim.release();
+    r.run(12);
+    assert_eq!(r.app.panel().right, "DROP ON THE BAR LINE");
+    assert!(drops(&r) == 0 && (wound(&r) - 2.0 / 3.0).abs() < 0.02, "until the bar line the build stays: {}", wound(&r));
+    assert!((r.app.reading.angle - a0 - 2.0 * TURN).abs() < 0.1, "the motor holds the platter where it was let go");
+    let tick_beats = r.app.transport.bpm() as f64 / 60.0 / 30.0;
+    let mut k = 0;
+    while drops(&r) == 0 && k < 120 {
+        r.run(1);
+        k += 1;
+    }
+    let beat = r.app.transport.snap().beat;
+    assert!(drops(&r) == 1 && beat >= 4.0 && beat < 4.0 + tick_beats + 0.01, "the drop came on the bar line: {beat}");
+    r.take();
+    r.run(3);
+    assert!(wound(&r) < 0.01, "the build is gone at once: {}", wound(&r));
+    r.seconds(0.3);
+    assert!(rms(&r.take()) > 0.03, "and the impact plays");
+    r.seconds(3.0);
+    assert!((r.app.reading.angle - a0).abs() < 0.06, "the platter span back to where it started: {}", r.app.reading.angle - a0);
+    assert_eq!(r.app.panel().right, "1 DROPS");
+    r.take();
+    r.seconds(0.5);
+    assert_eq!(peak(&r.take()), 0.0, "and it is silent again");
+    // wound again it is a new build
+    r.app.sim.grab();
+    r.app.sim.turn(TURN, 0.5);
+    r.seconds(0.8);
+    assert!((wound(&r) - 1.0 / 3.0).abs() < 0.02, "{}", wound(&r));
+    // the transport stopped: DROP is at once
+    r.app.toggle_play();
+    r.tap(1);
+    r.run(2);
+    assert_eq!(drops(&r), 2);
+    r.app.sim.release();
+    // midi off: no impact is played
+    r.seconds(3.0);
+    r.take();
+    r.input.performance_off = true;
+    r.tap(3);
+    r.seconds(0.3);
+    assert_eq!(peak(&r.take()), 0.0);
+}
+
+#[test]
+fn riser_build_winds_it_by_motor_and_stays_keeps_it_wound() {
+    let mut r = riser();
+    let a0 = r.app.reading.angle;
+    r.tap(0);
+    assert!(r.app.status.contains("PRESS PLAY"), "BUILD needs the transport: {}", r.app.status);
+    r.app.sh.t.set(RI_BARS, 0);
+    r.app.toggle_play();
+    r.seconds(0.2);
+    r.tap(0);
+    assert!(r.app.panel().tiles[0].on && r.app.panel().right == "BUILDING OVER 1 BAR");
+    // it starts on the next bar line (beat 4) and is half wound at beat 6
+    while r.app.transport.snap().beat < 4.0 {
+        r.run(1);
+    }
+    assert!(wound(&r) < 0.03, "nothing before the bar line: {}", wound(&r));
+    while r.app.transport.snap().beat < 6.0 {
+        r.run(1);
+    }
+    assert!((wound(&r) - 0.5).abs() < 0.08, "the motor has wound it half way: {}", wound(&r));
+    assert_eq!(drops(&r), 0);
+    let tick_beats = r.app.transport.bpm() as f64 / 60.0 / 30.0;
+    let mut k = 0;
+    while drops(&r) == 0 && k < 200 {
+        r.run(1);
+        k += 1;
+    }
+    let beat = r.app.transport.snap().beat;
+    assert!(beat >= 8.0 && beat < 8.0 + tick_beats + 0.01, "the drop ends the bar: {beat}");
+    r.seconds(3.0);
+    assert!((r.app.reading.angle - a0).abs() < 0.06);
+    // LET GO STAYS: the motor keeps it wound until DROP, and CANCEL takes it back without a drop
+    r.touch_hit(HitId::Seg(1));
+    r.app.sim.grab();
+    r.app.sim.turn(TURN, 0.5);
+    r.seconds(0.8);
+    r.app.sim.release();
+    r.seconds(4.0);
+    assert!(drops(&r) == 1 && (wound(&r) - 1.0 / 3.0).abs() < 0.03, "it stays wound: {}", wound(&r));
+    r.take();
+    r.tap(2);
+    r.seconds(2.5);
+    assert!(drops(&r) == 1 && wound(&r) == 0.0 && (r.app.reading.angle - a0).abs() < 0.06, "CANCEL: back, no drop");
+    r.take();
+    r.seconds(0.5);
+    assert_eq!(peak(&r.take()), 0.0, "and no impact");
+    let saved = r.app.instance_params();
+    r.touch_hit(HitId::Word(1));
+    let mut b = Rig::new();
+    b.app.restore_params(&r.app.instance_params());
+    b.run(1);
+    assert_eq!(b.app.panel().words_on, [true, false, true, true], "the parts that are in come back");
+    assert_ne!(saved, b.app.instance_params());
+}
+
+#[test]
+fn riser_the_filter_takes_the_low_end_off_what_scribble_hears() {
+    let mut r = riser();
+    r.src = Src::Tone(100.0);
+    for k in 1..4 {
+        r.touch_hit(HitId::Word(k));
+    }
+    r.seconds(0.5);
+    r.take();
+    r.seconds(0.5);
+    let dry = rms(&r.take());
+    assert!((dry - 0.3536).abs() < 0.005, "unwound, what it hears passes untouched: {dry}");
+    r.app.sim.grab();
+    r.app.sim.turn(3.0 * TURN, 1.0);
+    r.seconds(1.5);
+    r.take();
+    r.seconds(0.5);
+    let thin = rms(&r.take());
+    assert!(thin < 0.01, "full, a 100 Hz tone is gone (the high-pass is at 4 kHz): {thin}");
+    r.app.sh.t.set(RI_FILTER, 0);
+    r.seconds(0.3);
+    r.take();
+    r.seconds(0.5);
+    let open = rms(&r.take());
+    assert!(open > 0.34, "with Riser filter at 0 it passes: {open}");
+    assert_eq!(r.app.panel().foot, "NOTHING", "the foot names what it hears (nothing is chosen in this rig)");
 }

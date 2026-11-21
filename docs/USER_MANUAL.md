@@ -1820,6 +1820,8 @@ One screen: the modes on a rail at the left (up / down), the platter in the midd
 
 **ROLL.** Note repeat by wheel. Hold a pad (eight drums made in code) and its hit repeats at the rate the platter is on: one notch a rate, 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/64. Turn the platter while holding to run the roll through the rates. The faster the platter is moving at a hit, the louder the hit; the left hand over its sensor raises its pitch. Hits are on the transport's grid when it runs. PADS HELD / LATCH, MUTE, FULL (every hit full), DOWN (the hand lowers the pitch), STOP. The PLAYS chevrons send the roll to any instrument instead of the drums.
 
+**RISER.** The build and the drop, on Scribble's own sound and on the one source it hears (HEARS chevrons): not on the master mix, which no app can reach. Wind the platter forward (three turns is full; the motor pushes back harder as it goes and is a wall at full): a high-pass rises on what it hears, noise sweeps up, the snare roll doubles, a tone rises. Let go and on the next bar line it all stops, an impact plays and the platter spins back by itself. Pads: BUILD (the motor winds it over 1, 2, 4 or 8 bars), DROP, CANCEL, IMPACT. FILTER, NOISE, ROLL, PITCH take each part out. LET GO DROPS / STAYS.
+
 The SNAP has no platter: Scribble is not offered there. Nobody has heard it yet and no real motor has turned: see [SCRIBBLE.md](SCRIBBLE.md) for what was tested and what was not.
 
 ## Polish notes (2026-11-07)

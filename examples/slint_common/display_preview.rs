@@ -6900,6 +6900,59 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     app.sim.release();
     play(&mut app, &mut proc, 20, &idle);
     cost("ROLL");
+
+    // ------------------------------------------------------------------ RISER
+    app.set_mode(M_RISER as usize);
+    if !app.transport.running() { app.toggle_play(); }
+    play(&mut app, &mut proc, 30, &idle);
+    audio_us.set((0.0, 0, 0.0));
+    // 0. not wound: nothing is added to what it hears
+    refresh(ui, &mut app);
+    shot("riser-0-not-wound");
+    // 1. wound by hand to two thirds: the roll on sixteenths
+    app.sim.grab();
+    app.sim.turn(2.0 * std::f64::consts::TAU, 0.9);
+    play(&mut app, &mut proc, 36, &idle);
+    assert!((app.sh.out.riser_wind.get() - 2.0 / 3.0).abs() < 0.03, "{}", app.sh.out.riser_wind.get());
+    refresh(ui, &mut app);
+    shot("riser-1-wound-by-hand");
+    // 2. let go: the drop waits for the bar line, the motor holding the platter
+    app.sim.release();
+    play(&mut app, &mut proc, 3, &idle);
+    if app.sh.out.riser_drops.load(Relaxed) == 0 {
+        refresh(ui, &mut app);
+        shot("riser-2-drop-armed");
+    }
+    let mut waited = 0;
+    while app.sh.out.riser_drops.load(Relaxed) == 0 && waited < 120 {
+        play(&mut app, &mut proc, 1, &idle);
+        waited += 1;
+    }
+    assert_eq!(app.sh.out.riser_drops.load(Relaxed), 1, "the drop came");
+    // 3. the platter spinning back by itself
+    play(&mut app, &mut proc, 5, &idle);
+    refresh(ui, &mut app);
+    shot("riser-3-dropped-spinning-back");
+    play(&mut app, &mut proc, 90, &idle);
+    // 4. BUILD: the motor winds it over one bar
+    app.sh.t.set(RI_BARS, 0);
+    touch(&mut app, sui::HitId::Tile(0));
+    let mut waited = 0;
+    while app.sh.out.riser_wind.get() < 0.45 && waited < 300 {
+        play(&mut app, &mut proc, 1, &idle);
+        waited += 1;
+    }
+    assert!(app.sh.out.riser_wind.get() >= 0.45, "BUILD wound it");
+    refresh(ui, &mut app);
+    shot("riser-4-build-by-motor");
+    let mut waited = 0;
+    while app.sh.out.riser_drops.load(Relaxed) < 2 && waited < 200 {
+        play(&mut app, &mut proc, 1, &idle);
+        waited += 1;
+    }
+    assert_eq!(app.sh.out.riser_drops.load(Relaxed), 2);
+    play(&mut app, &mut proc, 90, &idle);
+    cost("RISER");
     app.set_mode(M_SCRATCH as usize);
     play(&mut app, &mut proc, 60, &idle);
 
