@@ -674,7 +674,7 @@ fn the_engine_never_allocates() {
     let eng = &mut r.eng;
     let note_out = &mut r.note_out;
     let ((), n) = alloc_guard::count(|| {
-        for block in 0..2300 {
+        for block in 0..2500 {
             // the platter turns, is held, is thrown back; pads, cues, cut, the hand, a mode change asked for
             match block {
                 100 => sim.grab(),
@@ -765,6 +765,15 @@ fn the_engine_never_allocates() {
                 }
                 2110 => sim.turn(12.0, 0.5),
                 2200 => sh.riser_arm.store(true, Relaxed),
+                // PHASE: both copies running, the second moved by hand, DOUBLE, a pad
+                2300 => {
+                    sh.phase_zero.store(sim.reading().angle.to_bits(), Relaxed);
+                    sh.t.set(P_MODE, M_PHASE);
+                }
+                2320 => sim.turn(2.0, 0.5),
+                2380 => sh.t.set(PH_SPEED, 2),
+                2420 => sh.press(1, true),
+                2450 => sh.t.set(PH_SRC, 1),
                 2230 => {
                     sh.riser_hit.fetch_add(1, Relaxed);
                 }
@@ -2788,4 +2797,220 @@ fn riser_the_filter_takes_the_low_end_off_what_scribble_hears() {
     let open = rms(&r.take());
     assert!(open > 0.34, "with Riser filter at 0 it passes: {open}");
     assert_eq!(r.app.panel().foot, "NOTHING", "the foot names what it hears (nothing is chosen in this rig)");
+}
+
+// ------------------------------------------------------------------ PHASE
+
+fn phase() -> Rig {
+    let mut r = Rig::new();
+    r.app.set_mode(M_PHASE as usize);
+    r.run(3);
+    r.take();
+    r
+}
+fn phase_notes(r: &Rig) -> [u32; 2] {
+    std::array::from_fn(|c| r.app.sh.out.phase_notes[c].load(Relaxed))
+}
+fn phase_step(r: &Rig) -> [u32; 2] {
+    std::array::from_fn(|c| r.app.sh.out.phase_step[c].load(Relaxed))
+}
+/// The offset as the screen says it: "SECOND IS +2.50 STEPS ON".
+fn phase_off(r: &Rig) -> f32 {
+    r.app.panel().left.split_whitespace().nth(2).unwrap().parse().unwrap()
+}
+const NOTCH16: f64 = std::f64::consts::TAU / 16.0;
+
+#[test]
+fn phase_two_copies_play_the_sequence_and_the_platter_moves_the_second() {
+    let mut r = phase();
+    r.seconds(0.5);
+    assert!(peak(&r.take()) == 0.0 && phase_notes(&r) == [0, 0], "stopped and untouched, nothing sounds");
+    assert_eq!(r.app.platter().unwrap().rpm, 0.0);
+    // running with no offset: the opening sequence has a note on each of its eight steps, both copies play each
+    r.app.toggle_play();
+    let a = r.app.transport.snap().beat;
+    r.seconds(2.0);
+    let b = r.app.transport.snap().beat;
+    let steps = ((b * 4.0).floor() - (a * 4.0).floor()) as u32 + 1;
+    assert_eq!(phase_notes(&r), [steps, steps], "a note a sixteenth from each, from beat {a} to {b}");
+    assert!(rms(&r.take()) > 0.02);
+    assert_eq!(phase_step(&r)[0], phase_step(&r)[1], "on the same step");
+    assert_eq!(phase_off(&r), 0.0);
+    // two notches and a half on: the second copy is two or three steps ahead, between the first one's steps
+    r.app.sim.grab();
+    r.app.sim.turn(2.5 * NOTCH16, 0.4);
+    r.seconds(0.6);
+    assert!((phase_off(&r) - 2.5).abs() < 0.02, "{}", phase_off(&r));
+    let s = phase_step(&r);
+    let ahead = (s[1] + 8 - s[0]) % 8;
+    assert!(ahead == 2 || ahead == 3, "{s:?}");
+    // the offset does not change how many notes each plays
+    let (n0, a) = (phase_notes(&r), r.app.transport.snap().beat);
+    r.seconds(2.0);
+    let b = r.app.transport.snap().beat;
+    let n1 = phase_notes(&r);
+    let steps = ((b * 4.0).floor() - (a * 4.0).floor()) as i64;
+    assert_eq!((n1[0] - n0[0]) as i64, steps);
+    assert!(((n1[1] - n0[1]) as i64 - steps).abs() <= 1);
+    // stopped, the platter steps the second copy through the sequence by hand
+    r.app.toggle_play();
+    r.seconds(0.5);
+    let n0 = phase_notes(&r);
+    r.app.sim.turn(4.0 * NOTCH16, 0.5);
+    r.seconds(0.8);
+    let n1 = phase_notes(&r);
+    assert_eq!((n1[0] - n0[0], n1[1] - n0[1]), (0, 4), "four steps of the second copy, none of the first");
+}
+
+#[test]
+fn phase_notches_where_the_copies_lock_free_between_and_lock_reset() {
+    let mut r = phase();
+    let a0 = r.app.reading.angle;
+    // let go 0.05 rad short of the third notch: it is pulled onto it
+    r.app.sim.grab();
+    r.app.sim.turn(3.0 * NOTCH16 - 0.05, 0.3);
+    r.seconds(0.5);
+    r.app.sim.release();
+    r.seconds(1.5);
+    assert!((r.app.reading.angle - a0 - 3.0 * NOTCH16).abs() < 0.006, "{}", (r.app.reading.angle - a0) / NOTCH16);
+    assert!((phase_off(&r) - 3.0).abs() < 0.015, "{}", phase_off(&r));
+    // half way between two notches it stays where it is put
+    r.app.sim.grab();
+    r.app.sim.turn(0.5 * NOTCH16, 0.3);
+    r.seconds(0.5);
+    r.app.sim.release();
+    r.seconds(1.5);
+    assert!((phase_off(&r) - 3.5).abs() < 0.03, "free between the notches: {}", phase_off(&r));
+    // LOCK takes it to the nearest notch
+    r.app.sim.grab();
+    r.app.sim.turn(0.2 * NOTCH16, 0.2);
+    r.seconds(0.4);
+    r.app.sim.release();
+    r.run(2);
+    r.touch_hit(HitId::Word(0));
+    r.seconds(1.5);
+    assert!((phase_off(&r) - 4.0).abs() < 0.015, "3.7 goes to 4: {}", phase_off(&r));
+    assert_eq!(r.app.panel().words_on[0], false, "and LOCK is done");
+    // RESET: where the platter is now is no offset; the platter does not move
+    let here = r.app.reading.angle;
+    r.touch_hit(HitId::Word(1));
+    r.run(2);
+    assert!(phase_off(&r) == 0.0 && (r.app.reading.angle - here).abs() < 0.002);
+    // the offset goes round the sequence: nine steps on of eight is one step on
+    r.app.sim.grab();
+    r.app.sim.turn(9.0 * NOTCH16, 0.6);
+    r.seconds(0.9);
+    assert!((phase_off(&r) - 1.0).abs() < 0.02, "{}", phase_off(&r));
+}
+
+#[test]
+fn phase_half_double_split_and_drift() {
+    let mut r = phase();
+    r.app.toggle_play();
+    r.seconds(0.5);
+    // DOUBLE: the second copy plays two notes to the first one's one; HALF: one to two
+    r.touch_hit(HitId::Word(3));
+    assert_eq!(r.app.sh.get(PH_SPEED), 2);
+    r.run(2);
+    let n0 = phase_notes(&r);
+    r.seconds(3.0);
+    let n1 = phase_notes(&r);
+    let (one, two) = ((n1[0] - n0[0]) as i64, (n1[1] - n0[1]) as i64);
+    assert!((two - 2 * one).abs() <= 2, "{one} and {two}");
+    r.touch_hit(HitId::Word(2));
+    assert_eq!(r.app.sh.get(PH_SPEED), 0);
+    r.run(2);
+    let n0 = phase_notes(&r);
+    r.seconds(3.0);
+    let n1 = phase_notes(&r);
+    let (one, two) = ((n1[0] - n0[0]) as i64, (n1[1] - n0[1]) as i64);
+    assert!((one - 2 * two).abs() <= 2, "{one} and {two}");
+    r.touch_hit(HitId::Word(2));
+    assert_eq!(r.app.sh.get(PH_SPEED), 1);
+    // PAN SPLIT (the rig records the left side): the second copy leaves the left; MIDDLE has both
+    r.app.sim.grab();
+    r.app.sim.turn(0.5 * NOTCH16, 0.2);
+    r.seconds(1.0);
+    assert_eq!(r.app.sh.get(PH_PAN), 1, "it opens split");
+    r.take();
+    r.seconds(3.0);
+    let split = rms(&r.take());
+    r.touch_hit(HitId::Seg(0));
+    r.seconds(1.0);
+    r.take();
+    r.seconds(3.0);
+    let middle = rms(&r.take());
+    let ratio = (split / middle).powi(2);
+    assert!(ratio > 0.3 && ratio < 0.7, "one copy has about half the energy of two: {ratio}");
+    r.app.sim.release();
+    r.touch_hit(HitId::Word(1));
+    // DRIFT: sixty steps a minute is a step a second, by motor, and a hand stops it
+    r.app.sh.t.set(PH_DRIFT, 60);
+    r.seconds(4.0);
+    assert!((phase_off(&r) - 4.0).abs() < 0.3, "four seconds, four steps: {}", phase_off(&r));
+    assert!(r.app.panel().right.contains("60 STEPS A MINUTE"));
+    r.app.sim.grab();
+    r.seconds(0.2);
+    let held = phase_off(&r);
+    r.seconds(2.0);
+    assert!((phase_off(&r) - held).abs() < 0.02, "a hand on the platter wins");
+    r.app.sim.release();
+    r.seconds(2.0);
+    assert!((phase_off(&r) - held - 2.0).abs() < 0.3, "let go, it drifts on from there: {}", phase_off(&r));
+    // stopped, it does not drift (it would play the second copy by itself)
+    r.app.toggle_play();
+    r.seconds(0.5);
+    let (at, n0) = (phase_off(&r), phase_notes(&r));
+    r.seconds(3.0);
+    assert!((phase_off(&r) - at).abs() < 0.05 && phase_notes(&r) == n0);
+}
+
+#[test]
+fn phase_pads_write_the_own_sequence_or_it_plays_steps_pattern() {
+    let mut r = phase();
+    let seq = |r: &Rig| -> Vec<u8> { (0..16).map(|k| r.app.sh.phase_seq[k].load(Relaxed)).collect() };
+    assert_eq!(seq(&r)[..8], modes::phase::OPENING[..8]);
+    // a pad writes its note on the next step and sounds it; L1 + pad writes a rest
+    r.tap(6);
+    r.tap(0);
+    assert_eq!(seq(&r)[..3], [7, 1, 5]);
+    assert!(rms(&r.take()) > 0.005, "the pad's note is heard as it is written");
+    r.input.shoulders[0] = true;
+    r.tap(3);
+    r.input.shoulders[0] = false;
+    assert_eq!(seq(&r)[..4], [7, 1, 0, 2]);
+    assert!(r.app.panel().hint.contains("STEP 4"), "{}", r.app.panel().hint);
+    // the rest is not played
+    r.app.toggle_play();
+    let a = r.app.transport.snap().beat;
+    r.seconds(60.0 / r.app.transport.bpm() * 2.0 - 0.1);
+    let b = r.app.transport.snap().beat;
+    assert!(a < 0.2 && b > 1.76 && b < 2.0, "eight sixteenths: {a} to {b}");
+    assert_eq!(phase_notes(&r), [7, 7], "seven notes and a rest in the eight steps");
+    // Phase length: four steps
+    r.app.sh.t.set(PH_LEN, 4);
+    r.run(4);
+    assert!(phase_step(&r)[0] < 4 && r.app.panel().sub.starts_with("4 STEPS"));
+    // STEP's pattern: two notes in a bar of sixteen, and the pads leave it alone
+    r.touch_hit(HitId::FootNext);
+    assert_eq!((r.app.sh.get(PH_SRC), r.app.panel().foot.as_str()), (1, "STEP"));
+    r.app.sh.step_cells[0].store(0b1, Relaxed);
+    r.app.sh.step_cells[8].store(0b110, Relaxed);
+    r.run(2);
+    let (n0, a) = (phase_notes(&r), r.app.transport.snap().beat);
+    while r.app.transport.snap().beat < (a / 4.0).floor() * 4.0 + 8.0 {
+        r.run(1);
+    }
+    let n1 = phase_notes(&r);
+    assert!((3..=6).contains(&(n1[0] - n0[0])) && n1[0] - n0[0] == n1[1] - n0[1], "three notes a bar from each: {n0:?} to {n1:?}");
+    r.tap(2);
+    assert!(r.app.status.contains("WRITTEN IN STEP") && r.app.sh.step_cells[0].load(Relaxed) == 0b1);
+    // a patch keeps the sequence and the rows
+    let saved = r.app.instance_params();
+    let mut b = Rig::new();
+    b.app.restore_params(&saved);
+    b.run(2);
+    assert_eq!(b.app.instance_params(), saved);
+    assert_eq!(seq(&b)[..4], [7, 1, 0, 2]);
+    assert_eq!((b.app.sh.get(PH_SRC), b.app.sh.get(PH_LEN)), (1, 4));
 }

@@ -5,8 +5,8 @@ use crate::apps::voice_kit::Def;
 
 /// The modes that are finished, in the order of the rail. A mode that is not finished is not in this list, so it
 /// cannot be chosen and none of its rows are shown.
-pub const MODE_NAMES: [&str; MODES] = ["SCRATCH", "REEL", "CRANK", "BOW", "GRAIN", "STEP", "DIAL", "JUGGLE", "FLIP", "ROLL", "RISER"];
-pub const MODES: usize = 11;
+pub const MODE_NAMES: [&str; MODES] = ["SCRATCH", "REEL", "CRANK", "BOW", "GRAIN", "STEP", "DIAL", "JUGGLE", "FLIP", "ROLL", "RISER", "PHASE"];
+pub const MODES: usize = 12;
 pub const M_SCRATCH: i32 = 0;
 pub const M_REEL: i32 = 1;
 pub const M_CRANK: i32 = 2;
@@ -18,6 +18,7 @@ pub const M_JUGGLE: i32 = 7;
 pub const M_FLIP: i32 = 8;
 pub const M_ROLL: i32 = 9;
 pub const M_RISER: i32 = 10;
+pub const M_PHASE: i32 = 11;
 
 pub const ACCENT: u32 = 0xE4572E;
 /// The colours of the four cue points.
@@ -96,7 +97,15 @@ pub const RI_BARS: usize = 55;
 pub const RI_TURNS: usize = 56;
 pub const RI_PULL: usize = 57;
 pub const RI_LETGO: usize = 58;
-pub const NP: usize = 59;
+pub const PH_SRC: usize = 59;
+pub const PH_LEN: usize = 60;
+pub const PH_SPEED: usize = 61;
+pub const PH_DRIFT: usize = 62;
+pub const PH_DETENT: usize = 63;
+pub const PH_PAN: usize = 64;
+pub const PH_SPLIT: usize = 65;
+pub const PH_OCT: usize = 66;
+pub const NP: usize = 67;
 
 pub static DEFS: [Def; NP] = [
     dw("Mode", 0, MODES as i32 - 1, 0),
@@ -190,6 +199,20 @@ pub static DEFS: [Def; NP] = [
     // how hard the motor pushes back at full (100 is 5 mN m)
     d("Riser pull", 0, 100, 50, 5),
     dw("Riser let go", 0, 1, 0),
+    // what the two copies play: Scribble's own short sequence, or STEP's pattern
+    dw("Phase sequence", 0, 1, 0),
+    // how many steps the own sequence has
+    d("Phase length", 2, 16, 8, 1),
+    // the second copy at half, the same or twice the speed
+    dw("Phase second copy", 0, 2, 1),
+    // the motor turns the platter by itself: steps of offset a minute (0: off)
+    d("Phase drift", 0, 60, 0, 1),
+    // how firmly the platter clicks into an offset where the copies lock (100 is 14 mN m a radian)
+    d("Phase notch", 0, 100, 50, 5),
+    dw("Phase pan", 0, 1, 1),
+    // SPLIT: how far apart the two copies are (100: the first all left, the second all right)
+    d("Phase split", 0, 100, 100, 5),
+    d("Phase octave", -1, 1, 0, 1),
 ];
 
 pub const SPEEDS: [&str; 3] = ["33", "45", "FREE"];
@@ -198,7 +221,7 @@ pub const SCALE_SHORT: [&str; 16] = ["CHROMATIC", "MAJOR", "MINOR", "DORIAN", "M
 
 /// True for a setting that is a pick from a few names, not a number.
 pub fn is_choice(i: usize) -> bool {
-    matches!(i, P_MODE | P_ROOT | P_SCALE | P_SYNC | S_SPEED | S_CURVE | R_CATCH | C_MOTOR | C_TUNE | B_BODY | B_GRIP | G_MOTOR | ST_LEN | D_FEEL | D_TURN | J_LOOP | J_QUANT | F_TURN | RO_RATE | RO_LATCH | RI_BARS | RI_LETGO)
+    matches!(i, P_MODE | P_ROOT | P_SCALE | P_SYNC | S_SPEED | S_CURVE | R_CATCH | C_MOTOR | C_TUNE | B_BODY | B_GRIP | G_MOTOR | ST_LEN | D_FEEL | D_TURN | J_LOOP | J_QUANT | F_TURN | RO_RATE | RO_LATCH | RI_BARS | RI_LETGO | PH_SRC | PH_SPEED | PH_PAN)
 }
 
 /// The mode a setting belongs to (`None`: it is for every mode).
@@ -215,6 +238,7 @@ pub fn mode_of(i: usize) -> Option<i32> {
         F_TURN..=F_RELEASE => Some(M_FLIP),
         RO_RATE..=RO_LATCH => Some(M_ROLL),
         RI_FILTER..=RI_LETGO => Some(M_RISER),
+        PH_SRC..=PH_OCT => Some(M_PHASE),
         _ => None,
     }
 }

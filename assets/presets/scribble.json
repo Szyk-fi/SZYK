@@ -38,6 +38,14 @@
     "Juggle switch": 0.5,
     "Level": 0.8,
     "Mode": 0.0,
+    "Phase drift": 0.0,
+    "Phase length": 0.428571,
+    "Phase notch": 0.5,
+    "Phase octave": 0.5,
+    "Phase pan": 1.0,
+    "Phase second copy": 0.5,
+    "Phase sequence": 0.0,
+    "Phase split": 1.0,
     "Platter torque": 0.020202,
     "Reel catch speed": 0.210526,
     "Reel catch up": 0.0,
@@ -136,7 +144,7 @@
       "name": "Tape Stop",
       "purpose": "Another app's sound on the tape. Hold the platter and it winds down over half a second; let go and it plays a quarter faster until it has caught up.",
       "values": {
-        "Mode": 0.1,
+        "Mode": 0.090909,
         "Reel catch speed": 0.210526,
         "Reel catch up": 0.0,
         "Reel hold fall": 0.25
@@ -148,7 +156,7 @@
       "name": "Snap Back",
       "purpose": "Hold or throw the platter, and the moment it is back at speed the sound is back at the present: for stops and spin-backs in time.",
       "values": {
-        "Mode": 0.1,
+        "Mode": 0.090909,
         "Platter torque": 0.191919,
         "Reel catch up": 0.5,
         "Reel hold fall": 0.075
@@ -160,7 +168,7 @@
       "name": "Fall Behind",
       "purpose": "STAY: whatever the platter loses stays lost, so the sound you hear is the sound from a moment ago.",
       "values": {
-        "Mode": 0.1,
+        "Mode": 0.090909,
         "Reel catch up": 1.0,
         "Reel hold fall": 0.15
       }
@@ -174,7 +182,7 @@
         "Crank motor": 0.0,
         "Crank ring": 0.555556,
         "Crank tune": 0.0,
-        "Mode": 0.2
+        "Mode": 0.181818
       }
     },
     {
@@ -187,7 +195,7 @@
         "Crank ring": 0.222222,
         "Crank tone": 0.8,
         "Crank tune": 0.25,
-        "Mode": 0.2
+        "Mode": 0.181818
       }
     },
     {
@@ -198,7 +206,7 @@
       "values": {
         "Crank motor": 1.0,
         "Crank tune": 1.0,
-        "Mode": 0.2
+        "Mode": 0.181818
       }
     },
     {
@@ -211,7 +219,7 @@
         "Bow drag": 0.5,
         "Bow grip": 0.5,
         "Bow space": 0.25,
-        "Mode": 0.3
+        "Mode": 0.272727
       }
     },
     {
@@ -225,7 +233,7 @@
         "Bow grip": 0.0,
         "Bow octave": 0.666667,
         "Bow space": 0.55,
-        "Mode": 0.3
+        "Mode": 0.272727
       }
     },
     {
@@ -238,7 +246,7 @@
         "Bow drag": 1.0,
         "Bow grip": 0.5,
         "Bow space": 0.4,
-        "Mode": 0.3
+        "Mode": 0.272727
       }
     },
     {
@@ -250,7 +258,7 @@
         "Grain density": 0.310345,
         "Grain size": 0.22449,
         "Grain spread": 0.15,
-        "Mode": 0.4
+        "Mode": 0.363636
       }
     },
     {
@@ -262,7 +270,7 @@
         "Grain density": 0.172414,
         "Grain size": 0.040816,
         "Grain spread": 0.6,
-        "Mode": 0.4
+        "Mode": 0.363636
       }
     },
     {
@@ -275,7 +283,7 @@
         "Grain motor": 0.5,
         "Grain size": 0.591837,
         "Grain spread": 0.25,
-        "Mode": 0.4
+        "Mode": 0.363636
       }
     },
     {
@@ -284,7 +292,7 @@
       "name": "Sixteen",
       "purpose": "An empty bar of sixteen steps. Stopped, turn the platter a click at a time and place notes with the pads; running, the platter is the playhead.",
       "values": {
-        "Mode": 0.5,
+        "Mode": 0.454545,
         "Step detent": 0.6,
         "Step length": 0.0
       }
@@ -295,7 +303,7 @@
       "name": "Two Bars",
       "purpose": "Thirty-two steps, one turn every two bars, light clicks and short notes.",
       "values": {
-        "Mode": 0.5,
+        "Mode": 0.454545,
         "Step detent": 0.35,
         "Step gate": 0.333333,
         "Step length": 1.0
@@ -310,7 +318,7 @@
         "Dial feel": 0.666667,
         "Dial strength": 0.7,
         "Dial turn": 0.0,
-        "Mode": 0.6
+        "Mode": 0.545455
       }
     },
     {
@@ -322,7 +330,7 @@
         "Dial feel": 0.333333,
         "Dial steps": 0.333333,
         "Dial turn": 0.333333,
-        "Mode": 0.6
+        "Mode": 0.545455
       }
     },
     {
@@ -333,7 +341,7 @@
       "values": {
         "Dial feel": 1.0,
         "Dial turn": 0.666667,
-        "Mode": 0.6
+        "Mode": 0.545455
       }
     }
   ]

@@ -1,7 +1,7 @@
 id = "scribble"
 name = "Scribble"
 category = "instrument"
-description = "The app for the platter, the small motorised disc you spin, hold and push. SCRATCH a sound, put another app's sound on a tape (REEL), CRANK a music box, BOW a string, a glass or a bowl, freeze and smear a sound in GRAIN. More modes to come."
+description = "The app for the platter, the small motorised disc you spin, hold and push. Twelve modes: scratch a sound, juggle two decks, dig and chop, roll drums, wind up a build and drop it, phase two sequences, a tape, a music box, a bow, grains, steps, a control wheel."
 audio_outputs = ["Scribble"]
 note_outputs = ["Scribble Step"]
 # Hybrid: REEL takes one audio input (another app's sound on a tape the platter drives).

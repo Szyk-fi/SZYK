@@ -6858,6 +6858,9 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     shot("flip-1-auto-eight-chops");
     // 2. the third pad held and tuned up three notches by the platter, its chop sounding
     let pad2 = |_: usize| { let mut i = Input::default(); i.grid[2] = true; i };
+    // (a hand stops the platter first, so the pad's tuning starts from a platter at rest)
+    app.sim.grab();
+    play(&mut app, &mut proc, 4, &idle);
     play(&mut app, &mut proc, 2, &pad2);
     app.sim.grab();
     app.sim.turn(3.0 * std::f64::consts::TAU / 12.0, 0.3);
@@ -6953,6 +6956,40 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     assert_eq!(app.sh.out.riser_drops.load(Relaxed), 2);
     play(&mut app, &mut proc, 90, &idle);
     cost("RISER");
+
+    // ------------------------------------------------------------------ PHASE
+    app.sim.release();
+    app.set_mode(M_PHASE as usize);
+    if !app.transport.running() { app.toggle_play(); }
+    play(&mut app, &mut proc, 40, &idle);
+    audio_us.set((0.0, 0, 0.0));
+    // 0. the two copies together: no offset
+    refresh(ui, &mut app);
+    shot("phase-0-together");
+    // 1. the second copy turned two and a half steps on by hand: between the first one's steps
+    app.sim.grab();
+    app.sim.turn(2.5 * std::f64::consts::TAU / 16.0, 0.4);
+    play(&mut app, &mut proc, 20, &idle);
+    refresh(ui, &mut app);
+    shot("phase-1-two-and-a-half-steps-on");
+    // 2. let go and LOCK: the motor takes it to the nearest notch; DOUBLE for the second copy
+    app.sim.release();
+    touch(&mut app, sui::HitId::Word(0));
+    play(&mut app, &mut proc, 40, &idle);
+    touch(&mut app, sui::HitId::Word(3));
+    play(&mut app, &mut proc, 20, &idle);
+    refresh(ui, &mut app);
+    shot("phase-2-locked-second-copy-double");
+    touch(&mut app, sui::HitId::Word(3));
+    // 3. the motor drifting it, thirty steps a minute
+    app.sh.t.set(PH_DRIFT, 30);
+    play(&mut app, &mut proc, 75, &idle);
+    refresh(ui, &mut app);
+    shot("phase-3-drifting");
+    app.sh.t.set(PH_DRIFT, 0);
+    play(&mut app, &mut proc, 20, &idle);
+    cost("PHASE");
+    if app.transport.running() { app.toggle_play(); }
     app.set_mode(M_SCRATCH as usize);
     play(&mut app, &mut proc, 60, &idle);
 

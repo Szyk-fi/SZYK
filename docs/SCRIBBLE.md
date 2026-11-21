@@ -4,9 +4,9 @@ Scribble is the app for the platter: the small motorised disc that takes the joy
 ([PLATTER.md](PLATTER.md)). It is one screen with a rail of modes down the left and the platter in the middle. Each
 mode gives the platter a different job.
 
-**Twelve modes were asked for. Eleven are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN, STEP, DIAL,
-JUGGLE, FLIP, ROLL and RISER.** The last (PHASE) is not in the list; nothing of it is on screen and none of its
-settings exist. The rail pages (section 2): six modes and MORE on the first page, the rest on the second.
+**Twelve modes were asked for and twelve are in the list: SCRATCH, REEL, CRANK, BOW, GRAIN, STEP, DIAL, JUGGLE, FLIP,
+ROLL, RISER and PHASE.** The rail pages (section 2): six modes and MORE on the first page, the other six on the
+second.
 
 **Nobody has heard it and no real motor has turned.** Everything below was checked by tests that count cycles,
 measure levels and places, and by looking at the pictures. The platter is a model with estimated constants.
@@ -322,6 +322,31 @@ the build is wound. With nothing chosen the build is the noise, the roll and the
 * Limits: "the hand came off" is the platter's touch reading; the constants of the motor are estimates, so how the
   push back feels is not known. Nothing here was heard.
 
+## 6h. PHASE: two copies of one sequence
+
+Both copies play the same steps on Scribble's own tine voice (the one CRANK and STEP have; it has no `Plays` row
+here). The first copy is on the transport's sixteenths. The second is ahead of it by the platter's angle.
+
+* **The sequence** (the SEQUENCE chevrons): OWN is Scribble's own short one, `Phase length` steps (8), one note or a
+  rest a step. It opens with eight notes of the scale so that it can be heard at once. A pad writes its note on the
+  next step and moves on (the dot outside the ring is where the next one goes; L1 + pad writes a rest); the pad's
+  note sounds as it is written. STEP is STEP's pattern, as it is now, with its 16 or 32 steps; it is written in STEP.
+* **The platter is the offset.** A sixteenth of a turn is one step. Sixteen notches a turn are the offsets where the
+  two copies lock together (`Phase notch`); a notch reaches 0.08 rad either side, and between two notches the
+  platter is free, so the second copy falls between the first one's steps. The offset is counted from where the
+  platter was when the mode came on screen. The number on the disc is the offset in steps, round the sequence.
+* **`Phase drift`** (0 to 60 steps a minute, 0 is off): the motor turns the platter slowly by itself so the two slide
+  in and out of phase. A hand on the platter stops it; let go, it goes on from there. It drifts only while the
+  transport runs.
+* **LOCK**: the motor takes the platter to the nearest notch. **RESET**: where the platter is now is "no offset" (it
+  does not move). **HALF** / **DOUBLE**: the second copy at half or twice the speed. **PAN** MIDDLE / SPLIT: with
+  SPLIT the first copy is on the left and the second on the right (`Phase split` is how far apart).
+* Stopped, turning the platter steps the second copy through the sequence by hand; the first is silent.
+* The screen: the first copy is the outer ring and stands still, the second is the inner ring, turned so that the
+  steps the two are playing are under the same line. A long tick is a step with a note.
+* Limits: one note a step in the own sequence; no swing; the two copies have the same sound, so with PAN MIDDLE and
+  no offset they are one louder voice.
+
 ## 7. Settings (every amount is a row with a default)
 
 | Row | Range | Default |
@@ -387,9 +412,17 @@ the build is wound. With nothing chosen the build is the noise, the roll and the
 | Riser turns | 1 to 8 turns | 3 |
 | Riser pull | 0 to 100 % (100 is 5 mN m at full) | 50 % |
 | Riser let go | DROPS, STAYS | DROPS |
+| Phase sequence | OWN, STEP | OWN |
+| Phase length | 2 to 16 steps | 8 |
+| Phase second copy | HALF, SAME, DOUBLE | SAME |
+| Phase drift | 0 (off) to 60 steps a minute | off |
+| Phase notch | 0 to 100 % (100 is 14 mN m a radian) | 50 % |
+| Phase pan | MIDDLE, SPLIT | SPLIT |
+| Phase split | 0 to 100 % | 100 % |
+| Phase octave | -1 to +1 | 0 |
 
 Root and Scale do nothing in SCRATCH and REEL (they have no notes). A patch keeps the rows, the sound's name, what
-REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays, and DIAL's wheels, JUGGLE's cue points and its CUT and SNAP, FLIP's chops with their pitches, HOLD and CHOKE, ROLL's MUTE, FULL and DOWN, RISER's four parts. Twenty-two factory presets
+REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays, and DIAL's wheels, JUGGLE's cue points and its CUT and SNAP, FLIP's chops with their pitches, HOLD and CHOKE, ROLL's MUTE, FULL and DOWN, RISER's four parts, and PHASE's own sequence. Twenty-two factory presets
 (`assets/presets/scribble.json`, written from `src/apps/scribble/bank.rs` by a test).
 
 ## 8. Where things are

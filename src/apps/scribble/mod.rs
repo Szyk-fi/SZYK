@@ -420,6 +420,12 @@ impl ScribbleApp {
             RI_BARS => format!("{} BAR{}", pick(&modes::riser::BARS), if v == 0 { "" } else { "S" }),
             RI_TURNS => format!("{v} TURN{}", if v == 1 { "" } else { "S" }),
             RI_LETGO => pick(&modes::riser::LET_GO),
+            PH_SRC => pick(&modes::phase::SOURCES),
+            PH_LEN => format!("{v} STEPS"),
+            PH_SPEED => pick(&modes::phase::SPEEDS),
+            PH_DRIFT => if v == 0 { "OFF".to_string() } else { format!("{v} STEPS A MINUTE") },
+            PH_PAN => pick(&modes::phase::PANS),
+            PH_OCT => format!("{v:+}"),
             _ => format!("{v}%"),
         }
     }

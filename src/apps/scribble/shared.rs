@@ -52,6 +52,10 @@ pub struct Out {
     pub riser_wind: AtomicF32,
     pub riser_drops: AtomicU32,
     pub riser_rate: AtomicU32,
+    /// PHASE, for each copy: the step it is on, how many notes it has played, and where it is in the sequence (0..1).
+    pub phase_step: [AtomicU32; 2],
+    pub phase_notes: [AtomicU32; 2],
+    pub phase_at: [AtomicF32; 2],
 }
 
 pub struct Shared {
@@ -148,6 +152,11 @@ pub struct Shared {
     pub riser_hit: AtomicU32,
     /// FILTER, NOISE, ROLL and PITCH are in.
     pub riser_on: [AtomicBool; 4],
+    // --- PHASE
+    /// The own sequence: for each step 0 (a rest) or a pad's number, 1 to 8.
+    pub phase_seq: [AtomicU8; 16],
+    /// The platter angle that is "no offset" (the bits of an f64; not a number until the mode has been on screen).
+    pub phase_zero: AtomicU64,
     pub out: Out,
 }
 
@@ -209,7 +218,9 @@ impl Shared {
             riser_cancel: AtomicU32::new(0),
             riser_hit: AtomicU32::new(0),
             riser_on: std::array::from_fn(|_| AtomicBool::new(true)),
-            out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0), step_now: AtomicU32::new(0), step_notes: AtomicU32::new(0), jug_pos: std::array::from_fn(|_| AtomicF32::new(0.0)), jug_sounding: AtomicU32::new(0), jug_pending: AtomicBool::new(false), jug_switches: AtomicU32::new(0), jug_zero: AtomicF32::new(0.0), flip_pos: AtomicF32::new(0.0), flip_zero: AtomicF32::new(0.0), flip_on: AtomicU32::new(0), flip_plays: AtomicU32::new(0), roll_hits: AtomicU32::new(0), roll_on: AtomicU32::new(0), roll_gain: AtomicF32::new(0.0), roll_semis: AtomicF32::new(0.0), riser_wind: AtomicF32::new(0.0), riser_drops: AtomicU32::new(0), riser_rate: AtomicU32::new(0) },
+            phase_seq: std::array::from_fn(|k| AtomicU8::new(super::modes::phase::OPENING[k])),
+            phase_zero: AtomicU64::new(f64::NAN.to_bits()),
+            out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0), step_now: AtomicU32::new(0), step_notes: AtomicU32::new(0), jug_pos: std::array::from_fn(|_| AtomicF32::new(0.0)), jug_sounding: AtomicU32::new(0), jug_pending: AtomicBool::new(false), jug_switches: AtomicU32::new(0), jug_zero: AtomicF32::new(0.0), flip_pos: AtomicF32::new(0.0), flip_zero: AtomicF32::new(0.0), flip_on: AtomicU32::new(0), flip_plays: AtomicU32::new(0), roll_hits: AtomicU32::new(0), roll_on: AtomicU32::new(0), roll_gain: AtomicF32::new(0.0), roll_semis: AtomicF32::new(0.0), riser_wind: AtomicF32::new(0.0), riser_drops: AtomicU32::new(0), riser_rate: AtomicU32::new(0), phase_step: std::array::from_fn(|_| AtomicU32::new(0)), phase_notes: std::array::from_fn(|_| AtomicU32::new(0)), phase_at: std::array::from_fn(|_| AtomicF32::new(0.0)) },
         }
     }
     pub fn get(&self, i: usize) -> i32 {

@@ -1822,6 +1822,8 @@ One screen: the modes on a rail at the left (up / down), the platter in the midd
 
 **RISER.** The build and the drop, on Scribble's own sound and on the one source it hears (HEARS chevrons): not on the master mix, which no app can reach. Wind the platter forward (three turns is full; the motor pushes back harder as it goes and is a wall at full): a high-pass rises on what it hears, noise sweeps up, the snare roll doubles, a tone rises. Let go and on the next bar line it all stops, an impact plays and the platter spins back by itself. Pads: BUILD (the motor winds it over 1, 2, 4 or 8 bars), DROP, CANCEL, IMPACT. FILTER, NOISE, ROLL, PITCH take each part out. LET GO DROPS / STAYS.
 
+**PHASE.** Two copies of one sequence (Scribble's own, written with the pads, or STEP's pattern). The first is on the transport's sixteenths; the platter is how far ahead the second is: a sixteenth of a turn is a step, with a notch at each step where the two lock and a free platter in between. `Phase drift` lets the motor slide it slowly by itself. LOCK (to the nearest notch), RESET (no offset), HALF / DOUBLE for the second copy, PAN MIDDLE / SPLIT (first copy left, second right).
+
 The SNAP has no platter: Scribble is not offered there. Nobody has heard it yet and no real motor has turned: see [SCRIBBLE.md](SCRIBBLE.md) for what was tested and what was not.
 
 ## Polish notes (2026-11-07)
