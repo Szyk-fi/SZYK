@@ -642,14 +642,20 @@ fn scratch_the_torque_row_is_how_hard_the_motor_pulls() {
 #[test]
 fn scratch_a_new_sound_arrives_without_the_audio_thread_freeing_the_old_one() {
     let mut r = Rig::with("BREAK 01");
+    // a sound of this test's own on the platter (the built-in ones are shared with every other app there is)
+    let mine = Arc::new(Sound::new("mine", (0..48_000).map(|i| (i as f32 * 0.05).sin() * 0.4).collect(), 0.0, 0.0));
+    r.app.lib.current = Arc::clone(&mine);
+    r.app.sh.put_sound(&mine);
     r.app.toggle_play();
     r.seconds(0.5);
-    let old = Arc::clone(&r.app.lib.current);
-    r.touch_hit(HitId::FootNext);
+    assert!(Arc::strong_count(&mine) >= 3, "the app and the audio thread both hold it");
+    // the next sound is asked for; no audio has run yet
+    r.app.step_sound(1);
     assert_eq!(r.app.lib.current.name, "BREAK 02");
+    assert_eq!(Arc::strong_count(&mine), 3, "the screen thread keeps the old one while the audio thread is still reading it");
     r.seconds(0.2);
-    assert_eq!(r.app.sh.sound_ack.load(Relaxed), r.app.sh.sound_gen.load(Relaxed), "the audio thread took it");
-    assert_eq!(Arc::strong_count(&old), 2, "only the built-in list and this test hold the old one now");
+    assert_eq!(r.app.sh.sound_ack.load(Relaxed), r.app.sh.sound_gen.load(Relaxed), "the audio thread took the new one");
+    assert_eq!(Arc::strong_count(&mine), 1, "and now only this test holds the old one: the screen thread let it go last");
     assert!(r.app.panel().sub.contains("100 BPM"));
     assert!(rms(&r.out) > 0.02);
 }
@@ -1315,7 +1321,7 @@ fn bow_the_fastest_spin_and_the_roughest_grip_stay_bounded() {
         r.app.sim.flick(-60.0);
         r.seconds(2.0);
         let x = r.take();
-        assert!(x.iter().all(|v| v.is_finite()) && peak(&x) < 1.6, "{}: peak {}", modes::bow::BODIES[body as usize], peak(&x));
+        assert!(x.iter().all(|v| v.is_finite()) && peak(&x) <= 1.0, "{}: peak {}", modes::bow::BODIES[body as usize], peak(&x));
         assert!(rms(&x) > 0.01);
     }
 }

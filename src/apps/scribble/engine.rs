@@ -206,8 +206,9 @@ impl Engine {
             let to = if self.mode == want { 1.0 } else { 0.0 };
             self.fade = (self.fade + (to - self.fade).clamp(-1.0 / FADE_FRAMES, 1.0 / FADE_FRAMES)).clamp(0.0, 1.0);
             let g = glide(&mut self.level, target, k) * self.fade;
-            l[i] = if l[i].is_finite() { l[i] * g } else { 0.0 };
-            r[i] = if r[i].is_finite() { r[i] * g } else { 0.0 };
+            // held to full scale: many tines at once (CRANK, STEP) can add up to a little more
+            l[i] = if l[i].is_finite() { (l[i] * g).clamp(-1.0, 1.0) } else { 0.0 };
+            r[i] = if r[i].is_finite() { (r[i] * g).clamp(-1.0, 1.0) } else { 0.0 };
             peak = peak.max(l[i].abs()).max(r[i].abs());
         }
         if self.mode != want && self.fade <= 0.0 {

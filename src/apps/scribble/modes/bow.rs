@@ -302,8 +302,9 @@ impl BowEng {
             let y = (y * 0.7).tanh();
             amp = amp.max(y.abs()) * 0.9997;
             let (wl, wr) = self.space.tick(y);
-            l[i] = y + (wl - y * 0.3) * space;
-            r[i] = y + (wr - y * 0.3) * space;
+            // the sound and its room together stay inside full scale
+            l[i] = (y + (wl - y * 0.3) * space).clamp(-1.0, 1.0);
+            r[i] = (y + (wr - y * 0.3) * space).clamp(-1.0, 1.0);
         }
         self.amp = amp;
         sh.out.bow_amp.set(amp);

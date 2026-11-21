@@ -96,7 +96,7 @@ impl Mode for Dial {
             words_on: [false, false, false, self.invert[self.chosen]],
             foot_cap: "TO",
             foot: if to.is_empty() { "NOTHING".into() } else { to.clone() },
-            hint: "ALSO A SOURCE: SCRIBBLE: DIAL 1 TO 8".into(),
+            hint: "EACH IS ALSO A MOD SOURCE".into(),
             left: if cx.modbus.is_none() { "NO MOD BUS HERE: THE WHEELS GO NOWHERE".into() } else if to.is_empty() { format!("SOURCE {}", source_name(self.chosen).to_uppercase()) } else { format!("MOVES {}", to.to_uppercase()) },
             right: String::new(),
         }

@@ -6770,7 +6770,10 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
         touch(&mut app, sui::HitId::FootNext);
     }
     assert_eq!(app.panel().foot, "Keys: Cutoff");
+    // (the platter was still running down from STEP as DIAL came on screen and took the wheel with it: back to the middle)
     app.sim.grab();
+    play(&mut app, &mut proc, 6, &idle);
+    touch(&mut app, sui::HitId::Word(0));
     app.sim.turn(std::f64::consts::TAU / 8.0, 0.4);
     play(&mut app, &mut proc, 25, &idle);
     assert!((app.sh.dials[0].get() - 0.75).abs() < 0.02, "an eighth of a turn is a quarter of the range: {}", app.sh.dials[0].get());

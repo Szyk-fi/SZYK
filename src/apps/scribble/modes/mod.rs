@@ -29,7 +29,7 @@ pub const CY: f32 = 244.0;
 pub const ART_R: f32 = 176.0;
 /// The disc in the middle (the platter itself) and the circle its dot runs on.
 pub const DISC_R: f32 = 70.0;
-pub const DOT_R: f32 = 58.0;
+pub const DOT_R: f32 = 62.0;
 
 #[derive(Clone, Default)]
 pub struct Tile {

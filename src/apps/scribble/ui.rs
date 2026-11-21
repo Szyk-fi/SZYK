@@ -198,7 +198,10 @@ pub fn paint_chrome(c: &mut Canvas, v: &View) {
         }
     }
     kit::text(c, p.seg_cap, RX, 212, Face::R14, kit::DIM, -1, 2.5);
-    kit::segments(c, &p.seg, RX, SEG_Y, RW, SEG_H, p.seg_on, Face::M14);
+    // four choices are narrow: words that would be cut are set in the condensed face
+    let seg_w = RW / p.seg.len().max(1) as i32 - 10;
+    let seg_face = if p.seg.iter().all(|n| kit::width(n, Face::M14, 1.5) <= seg_w) { Face::M14 } else { Face::C14 };
+    kit::segments(c, &p.seg, RX, SEG_Y, RW, SEG_H, p.seg_on, seg_face);
     c.rect(RX, 286, RW, 1, kit::LINE);
     c.rect(RX, 340, RW, 1, kit::LINE);
     for (k, name) in p.words.iter().enumerate() {

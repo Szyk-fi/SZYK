@@ -153,7 +153,7 @@ impl Mode for GrainMode {
             words_on: [cx.sh.grain_hold.load(Relaxed), cx.sh.grain_rev.load(Relaxed), cx.sh.grain_oct.load(Relaxed), cx.sh.grain_wide.load(Relaxed)],
             foot_cap: "SOUND",
             foot: s.name.clone(),
-            hint: "PAD = REMEMBER OR PLAY A SPOT".into(),
+            hint: "PAD = KEEP OR PLAY A SPOT".into(),
             left: if motor > 0 && !cx.running { "START THE MOTOR WITH THE RING".into() } else if p.velocity.abs() < 0.02 { "STILL: A FROZEN MOMENT".into() } else { "TURNING: IT SMEARS".into() },
             right: format!("{:.2} S", cx.sh.out.pos.get() * s.seconds()),
         }
