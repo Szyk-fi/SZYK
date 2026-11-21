@@ -1237,7 +1237,7 @@ fn crank_the_motor_helps_at_your_pace_or_turns_with_the_tempo() {
     let before = plucks(&r);
     r.seconds(60.0 / 11.5);
     assert_eq!(plucks(&r) - before, 12, "one turn, the twelve pins, in two bars");
-    assert!(r.app.panel().left.contains("EVERY TWO BARS"));
+    assert!(r.app.panel().left.contains("TWO BARS A TURN"));
     r.app.toggle_play();
     r.seconds(1.5);
     assert!(r.app.reading.rpm().abs() < 0.5, "it stops with the transport");
