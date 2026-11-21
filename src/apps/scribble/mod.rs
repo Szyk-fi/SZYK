@@ -276,6 +276,12 @@ impl ScribbleApp {
         f(self.modes[self.mode()].as_ref(), &cx)
     }
 
+    /// What the disc says now: the large word, whether it is a numeral, the small line and its colour.
+    pub fn cx_disc(&self) -> (String, bool, String, u32) {
+        let r = self.reading;
+        self.cx_view(|m, cx| m.disc(cx, &r))
+    }
+
     pub fn panel(&self) -> Panel {
         let r = self.reading;
         self.cx_view(|m, cx| m.panel(cx, &r))
@@ -289,6 +295,9 @@ impl ScribbleApp {
                 // the cue points belong to the sound that was there
                 for k in 0..4 {
                     self.sh.cues[k].set(if k == 0 { 0.0 } else { -1.0 });
+                }
+                for k in 0..8 {
+                    self.sh.spots[k].set(-1.0);
                 }
             }
             Err(e) => self.say(format!("CANNOT READ {}: {e}", self.lib.name_of(i))),
@@ -360,6 +369,10 @@ impl ScribbleApp {
             B_BODY => pick(&modes::bow::BODIES),
             B_GRIP => pick(&modes::bow::GRIPS),
             B_OCT => format!("{v:+}"),
+            G_MOTOR => pick(&modes::grain::MOTORS),
+            G_SIZE => format!("{v} MS"),
+            G_DENS => format!("{v} A SECOND"),
+            G_PITCH => format!("{v:+} SEMITONES"),
             _ => format!("{v}%"),
         }
     }

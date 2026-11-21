@@ -4,7 +4,8 @@
     "Scratch",
     "Reel",
     "Crank",
-    "Bow"
+    "Bow",
+    "Grain"
   ],
   "init": {
     "Bow body": 0.0,
@@ -16,6 +17,11 @@
     "Crank ring": 0.444444,
     "Crank tone": 0.6,
     "Crank tune": 0.0,
+    "Grain density": 0.310345,
+    "Grain motor": 0.0,
+    "Grain pitch": 0.5,
+    "Grain size": 0.22449,
+    "Grain spread": 0.15,
     "Level": 0.8,
     "Mode": 0.0,
     "Platter torque": 0.020202,
@@ -98,7 +104,7 @@
       "name": "Tape Stop",
       "purpose": "Another app's sound on the tape. Hold the platter and it winds down over half a second; let go and it plays a quarter faster until it has caught up.",
       "values": {
-        "Mode": 0.333333,
+        "Mode": 0.25,
         "Reel catch speed": 0.210526,
         "Reel catch up": 0.0,
         "Reel hold fall": 0.25
@@ -110,7 +116,7 @@
       "name": "Snap Back",
       "purpose": "Hold or throw the platter, and the moment it is back at speed the sound is back at the present: for stops and spin-backs in time.",
       "values": {
-        "Mode": 0.333333,
+        "Mode": 0.25,
         "Platter torque": 0.191919,
         "Reel catch up": 0.5,
         "Reel hold fall": 0.075
@@ -122,7 +128,7 @@
       "name": "Fall Behind",
       "purpose": "STAY: whatever the platter loses stays lost, so the sound you hear is the sound from a moment ago.",
       "values": {
-        "Mode": 0.333333,
+        "Mode": 0.25,
         "Reel catch up": 1.0,
         "Reel hold fall": 0.15
       }
@@ -136,7 +142,7 @@
         "Crank motor": 0.0,
         "Crank ring": 0.555556,
         "Crank tune": 0.0,
-        "Mode": 0.666667
+        "Mode": 0.5
       }
     },
     {
@@ -149,7 +155,7 @@
         "Crank ring": 0.222222,
         "Crank tone": 0.8,
         "Crank tune": 0.25,
-        "Mode": 0.666667
+        "Mode": 0.5
       }
     },
     {
@@ -160,7 +166,7 @@
       "values": {
         "Crank motor": 1.0,
         "Crank tune": 1.0,
-        "Mode": 0.666667
+        "Mode": 0.5
       }
     },
     {
@@ -173,7 +179,7 @@
         "Bow drag": 0.5,
         "Bow grip": 0.5,
         "Bow space": 0.25,
-        "Mode": 1.0
+        "Mode": 0.75
       }
     },
     {
@@ -187,7 +193,7 @@
         "Bow grip": 0.0,
         "Bow octave": 0.666667,
         "Bow space": 0.55,
-        "Mode": 1.0
+        "Mode": 0.75
       }
     },
     {
@@ -200,6 +206,43 @@
         "Bow drag": 1.0,
         "Bow grip": 0.5,
         "Bow space": 0.4,
+        "Mode": 0.75
+      }
+    },
+    {
+      "category": "Grain",
+      "character": "still",
+      "name": "Frozen",
+      "purpose": "Touch the platter and the sound stops where it is and goes on sounding. Turn it slowly to move through the sound.",
+      "values": {
+        "Grain density": 0.310345,
+        "Grain size": 0.22449,
+        "Grain spread": 0.15,
+        "Mode": 1.0
+      }
+    },
+    {
+      "category": "Grain",
+      "character": "sparse",
+      "name": "Dust",
+      "purpose": "Short grains, few of them, scattered wide: the sound in pieces.",
+      "values": {
+        "Grain density": 0.172414,
+        "Grain size": 0.040816,
+        "Grain spread": 0.6,
+        "Mode": 1.0
+      }
+    },
+    {
+      "category": "Grain",
+      "character": "moving",
+      "name": "Slow Drift",
+      "purpose": "Long grains and the motor at 1 rpm: with HOLD on, the whole sound passes in a minute.",
+      "values": {
+        "Grain density": 0.241379,
+        "Grain motor": 0.5,
+        "Grain size": 0.591837,
+        "Grain spread": 0.25,
         "Mode": 1.0
       }
     }

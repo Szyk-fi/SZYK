@@ -4,7 +4,7 @@
 
 use super::model::*;
 
-pub const CATEGORIES: [&str; 4] = ["Scratch", "Reel", "Crank", "Bow"];
+pub const CATEGORIES: [&str; 5] = ["Scratch", "Reel", "Crank", "Bow", "Grain"];
 
 pub type Preset = (&'static str, &'static str, &'static str, &'static str, &'static [(usize, i32)]);
 
@@ -23,4 +23,7 @@ pub const PRESETS: &[Preset] = &[
     ("Low String", "Bow", "dark", "A bowed string: hold a pad and turn the platter. Slow is quiet, fast is loud, and the platter drags as the note sings.", &[(P_MODE, M_BOW), (B_BODY, 0), (B_GRIP, 1), (B_DRAG, 50), (B_SPACE, 25)]),
     ("Glass", "Bow", "clear", "A rubbed glass an octave up with a long room: turn slowly and evenly.", &[(P_MODE, M_BOW), (B_BODY, 1), (B_GRIP, 0), (B_OCT, 1), (B_SPACE, 55), (B_DRAG, 30)]),
     ("Singing Bowl", "Bow", "slow", "A bowl with its two close modes beating against each other. A firm grip and the full drag: it resists as it rings.", &[(P_MODE, M_BOW), (B_BODY, 2), (B_GRIP, 1), (B_SPACE, 40), (B_DRAG, 100)]),
+    ("Frozen", "Grain", "still", "Touch the platter and the sound stops where it is and goes on sounding. Turn it slowly to move through the sound.", &[(P_MODE, M_GRAIN), (G_SIZE, 120), (G_DENS, 20), (G_SPREAD, 15)]),
+    ("Dust", "Grain", "sparse", "Short grains, few of them, scattered wide: the sound in pieces.", &[(P_MODE, M_GRAIN), (G_SIZE, 30), (G_DENS, 12), (G_SPREAD, 60)]),
+    ("Slow Drift", "Grain", "moving", "Long grains and the motor at 1 rpm: with HOLD on, the whole sound passes in a minute.", &[(P_MODE, M_GRAIN), (G_SIZE, 300), (G_DENS, 16), (G_SPREAD, 25), (G_MOTOR, 1)]),
 ];

@@ -71,6 +71,16 @@ pub struct Shared {
     /// The note under the bow (MIDI), or -1 with the bow off the string.
     pub bow_note: AtomicI32,
     pub bow_mute: AtomicBool,
+    // --- GRAIN
+    /// The eight spots, 0..1 of the sound (-1: not set), and the one whose pad is held (-1: none).
+    pub spots: [AtomicF32; 8],
+    pub grain_spot: AtomicI32,
+    pub grain_hold: AtomicBool,
+    pub grain_rev: AtomicBool,
+    pub grain_oct: AtomicBool,
+    pub grain_wide: AtomicBool,
+    /// Where each sounding grain is reading, 0..1 of the sound (-1: that grain is not sounding).
+    pub grain_at: [AtomicF32; super::modes::grain::GRAINS],
     pub out: Out,
 }
 
@@ -101,6 +111,13 @@ impl Shared {
             crank_hold: AtomicBool::new(false),
             bow_note: AtomicI32::new(-1),
             bow_mute: AtomicBool::new(false),
+            spots: std::array::from_fn(|_| AtomicF32::new(-1.0)),
+            grain_spot: AtomicI32::new(-1),
+            grain_hold: AtomicBool::new(false),
+            grain_rev: AtomicBool::new(false),
+            grain_oct: AtomicBool::new(false),
+            grain_wide: AtomicBool::new(false),
+            grain_at: std::array::from_fn(|_| AtomicF32::new(-1.0)),
             out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0) },
         }
     }

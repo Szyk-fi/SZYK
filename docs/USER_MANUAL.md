@@ -1798,7 +1798,7 @@ Screen: the tempo and key beside the name; a timeline of the last eight bars wit
 
 Scribble (app id `scribble`, instrument category) is for the platter, the small motorised disc that takes the joystick's place: it spins by itself, it can be held and turned, and it can push back ([PLATTER.md](PLATTER.md)). In the simulator, while Scribble is on screen the shell draws the platter where the stick was: drag it with the mouse, flick it, turn the scroll wheel over it, or click it and hold the left / right arrow keys. A finger on the disc in the app's own picture turns the platter too (the motor takes it where the finger goes). It opens silent with the motor off; the ring at the top right (SELECT, F3) starts it.
 
-One screen: the modes on a rail at the left (up / down), the platter in the middle, and the same furniture in every mode: eight tiles (the two top rows of pads), four words (the third row), a segmented choice (the bottom row), one stepped choice between chevrons (left / right), MENU (R1). Four modes are built; eight more are planned and not started.
+One screen: the modes on a rail at the left (up / down), the platter in the middle, and the same furniture in every mode: eight tiles (the two top rows of pads), four words (the third row), a segmented choice (the bottom row), one stepped choice between chevrons (left / right), MENU (R1). Five modes are built; seven more are planned.
 
 **SCRATCH.** A sound on the platter, read at the platter's angle: one turn is 1.8 s of it, either way, at any speed. PLATTER 33 / 45 / FREE; at 45 it is a third faster and higher. Top tiles: four cue points (a pad with no cue sets it where the sound is; a set one jumps there; L1 + pad sets it anew; hold to empty). Second row: one-shots. CUT, REV, BRAKE, SLIP. The left hand over its sensor is the crossfader (`Scratch fader curve`). SOUND steps through seven built-in sounds and every WAV under `samples/`.
 
@@ -1807,6 +1807,8 @@ One screen: the modes on a rail at the left (up / down), the platter in the midd
 **CRANK.** A music box: eight rings of pins on a drum that is the platter. It plays only as the platter turns, at the speed it turns, forwards or backwards. PIN on: a pad sets or removes a pin at the comb. CLEAR, UNDO, HOLD. MOTOR: OFF, HELP (keeps your pace), AUTO (one turn every two bars while the transport runs). Five built-in tunes.
 
 **BOW.** The platter is a bow on a physical model: STRING, GLASS or BOWL. Hold a pad for the note and turn the platter; faster is louder, and the motor adds drag as the note sings. HOLD, DRONE (the motor keeps the bow moving), OCT, MUTE; GRIP is the bow's pressure; the right hand adds space.
+
+**GRAIN.** The platter's angle is a place in the sound and a cloud of grains plays what is there: still is a frozen moment, a slow turn smears. It sounds while a hand is on the platter, a spot's pad is held, or HOLD is on. The pads remember and play spots. REV, OCT, WIDE; MOTOR OFF, DRIFT (1 rpm) or TURN.
 
 The SNAP has no platter: Scribble is not offered there. Nobody has heard it yet and no real motor has turned: see [SCRIBBLE.md](SCRIBBLE.md) for what was tested and what was not.
 

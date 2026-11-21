@@ -9,6 +9,7 @@
 
 pub mod bow;
 pub mod crank;
+pub mod grain;
 pub mod reel;
 pub mod scratch;
 
@@ -116,7 +117,7 @@ pub trait Mode {
 }
 
 pub fn all() -> Vec<Box<dyn Mode>> {
-    vec![Box::new(scratch::Scratch::new()), Box::new(reel::Reel::new()), Box::new(crank::Crank::new()), Box::new(bow::Bow::new())]
+    vec![Box::new(scratch::Scratch::new()), Box::new(reel::Reel::new()), Box::new(crank::Crank::new()), Box::new(bow::Bow::new()), Box::new(grain::GrainMode::new())]
 }
 
 /// A point on a circle round the platter: `a` in radians, 0 = up, clockwise.
@@ -136,8 +137,10 @@ pub fn draw_disc(c: &mut Canvas, angle: f64, big: &str, numeral: bool, small: &s
         kit::text(c, big, CX as i32, CY as i32 + 12, Face::C46, kit::INK, 0, 2.0);
         kit::text(c, small, CX as i32, CY as i32 + 34, Face::R14, small_rgb, 0, 2.0);
     } else {
-        let big = kit::clip(big, Face::C24, 3.0, 96);
-        kit::text(c, &big, CX as i32, CY as i32 + 4, Face::C24, kit::INK, 0, 3.0);
+        // a name too long for the disc at its usual spacing is set closer
+        let track = if kit::width(big, Face::C24, 3.0) <= 100 { 3.0 } else { 1.0 };
+        let big = kit::clip(big, Face::C24, track, 100);
+        kit::text(c, &big, CX as i32, CY as i32 + 4, Face::C24, kit::INK, 0, track);
         kit::text(c, small, CX as i32, CY as i32 + 26, Face::R14, small_rgb, 0, 2.0);
     }
 }

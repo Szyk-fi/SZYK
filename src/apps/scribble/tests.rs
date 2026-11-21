@@ -664,7 +664,7 @@ fn the_engine_never_allocates() {
     let src: Vec<f32> = (0..256).map(|i| (i as f32 * 0.1).sin() * 0.4).collect();
     let eng = &mut r.eng;
     let ((), n) = alloc_guard::count(|| {
-        for block in 0..1100 {
+        for block in 0..1300 {
             // the platter turns, is held, is thrown back; pads, cues, cut, the hand, a mode change asked for
             match block {
                 100 => sim.grab(),
@@ -699,6 +699,13 @@ fn the_engine_never_allocates() {
                 900 => sh.t.set(B_BODY, 1),
                 960 => sh.t.set(B_BODY, 2),
                 1000 => sh.bow_note.store(-1, Relaxed),
+                // GRAIN: a cloud under the hand, a spot, the words
+                1010 => sh.t.set(P_MODE, M_GRAIN),
+                1020 => sim.turn(2.0, 0.5),
+                1040 => sh.spots[2].set(0.4),
+                1050 => sh.grain_spot.store(2, Relaxed),
+                1070 => sh.grain_oct.store(true, Relaxed),
+                1080 => sh.grain_wide.store(true, Relaxed),
                 _ => {}
             }
             sim.advance(256.0 / 48_000.0);
@@ -1403,4 +1410,165 @@ fn bow_the_right_hand_adds_space_and_mute_is_silence() {
     r.take();
     r.seconds(0.5);
     assert!(peak(&r.out) < 1e-3 && r.app.panel().words_on[3], "MUTE");
+}
+
+// ---------------------------------------------------------------------------------------------- GRAIN
+
+fn grain(sound: &str) -> Rig {
+    let mut r = Rig::with(sound);
+    r.app.set_mode(M_GRAIN as usize);
+    r.run(3);
+    r.out.clear();
+    r
+}
+fn grains_on(r: &Rig) -> Vec<f32> {
+    r.app.sh.grain_at.iter().map(|g| g.get()).filter(|g| *g >= 0.0).collect()
+}
+
+#[test]
+fn grain_it_is_silent_until_touched_and_a_still_platter_goes_on_sounding() {
+    let mut r = grain("TONE");
+    r.seconds(1.0);
+    assert_eq!(peak(&r.out), 0.0, "untouched, nothing sounds");
+    r.app.sim.grab();
+    r.seconds(1.0);
+    r.take();
+    r.seconds(1.0);
+    let x = r.take();
+    assert_eq!(r.app.reading.velocity, 0.0, "the platter is held still");
+    assert!(rms(&x) > 0.1, "and the cloud sounds: a frozen moment ({})", rms(&x));
+    // the grains play the sound at its own pitch whatever the platter does: 440 Hz
+    let hz = pitch(&x[..24_000], 300.0, 600.0);
+    assert!((hz - 440.0).abs() < 3.0, "{hz} Hz");
+    assert!(peak(&x) <= 1.0);
+    assert_eq!(r.app.cx_disc().0, "FROZEN");
+    // let go: it fades and is silent
+    r.app.sim.release();
+    r.seconds(1.5);
+    r.take();
+    r.seconds(0.3);
+    assert_eq!(peak(&r.out), 0.0);
+    // Grain pitch moves it: an octave up
+    r.app.sh.t.set(G_PITCH, 12);
+    r.app.sim.grab();
+    r.seconds(1.0);
+    r.take();
+    r.seconds(0.6);
+    let hz = pitch(&r.take()[..24_000], 600.0, 1200.0);
+    assert!((hz - 880.0).abs() < 6.0, "{hz} Hz");
+}
+
+#[test]
+fn grain_the_platters_angle_is_the_place_in_the_sound() {
+    let mut r = grain("BREAK 01");
+    r.app.sh.t.set(G_SPREAD, 0);
+    r.app.sim.grab();
+    r.app.sim.turn(std::f64::consts::PI / 2.0, 0.5);
+    r.seconds(1.0);
+    assert!((r.app.sh.out.pos.get() - 0.25).abs() < 0.005, "a quarter turn is a quarter of the way in: {}", r.app.sh.out.pos.get());
+    // with no spread every grain starts at that place and reads on from it for its size (120 ms of 5.2 s)
+    let g = grains_on(&r);
+    assert!(!g.is_empty() && g.iter().all(|at| *at >= 0.249 && *at < 0.25 + 0.03), "{g:?}");
+    // spread scatters them
+    r.app.sh.t.set(G_SPREAD, 100);
+    r.seconds(1.0);
+    let g = grains_on(&r);
+    let (lo, hi) = (g.iter().cloned().fold(1.0f32, f32::min), g.iter().cloned().fold(0.0f32, f32::max));
+    assert!(hi - lo > 0.1, "spread: the grains are from {lo} to {hi}");
+    // more density and longer grains are more grains at once; the level stays about the same
+    let count = |size: i32, dens: i32| {
+        let mut r = grain("TONE");
+        r.app.sh.t.set(G_SIZE, size);
+        r.app.sh.t.set(G_DENS, dens);
+        r.app.sim.grab();
+        r.seconds(1.5);
+        r.take();
+        r.seconds(1.0);
+        (grains_on(&r).len(), rms(&r.out))
+    };
+    let (few, quiet) = count(50, 10);
+    let (many, loud) = count(400, 40);
+    assert!(few <= 2 && (12..=20).contains(&many), "{few} and {many} grains at once");
+    assert!(loud / quiet > 0.4 && loud / quiet < 2.5, "the level: {quiet} and {loud}");
+}
+
+#[test]
+fn grain_pads_remember_spots_and_play_them_and_hold_keeps_the_cloud_going() {
+    let mut r = grain("BREAK 02");
+    r.app.sim.grab();
+    r.app.sim.turn(2.0, 0.4);
+    r.seconds(0.8);
+    r.app.sim.release();
+    r.seconds(1.5);
+    let here = r.app.sh.out.pos.get();
+    r.tap(3);
+    assert!((r.app.sh.spots[3].get() - here).abs() < 0.002 && r.app.status.contains("SPOT 4 REMEMBERED"));
+    assert!(r.app.panel().tiles[3].dot.is_some());
+    // somewhere else, the pad plays its spot while it is held, with no hand on the platter
+    r.app.sim.grab();
+    r.app.sim.turn(2.0, 0.4);
+    r.seconds(0.8);
+    r.app.sim.release();
+    r.seconds(1.5);
+    r.take();
+    r.input.grid[3] = true;
+    r.seconds(0.4);
+    assert!((r.app.sh.out.pos.get() - here).abs() < 0.002 && peak(&r.out) > 0.02, "the cloud is at the spot and sounding");
+    assert!(r.app.panel().tiles[3].on);
+    // held on, the spot moves to where the platter is
+    r.seconds(0.5);
+    assert!((r.app.sh.spots[3].get() - here).abs() > 0.1 && r.app.status.contains("MOVED"));
+    r.input.grid[3] = false;
+    r.seconds(1.5);
+    r.take();
+    r.seconds(0.3);
+    assert_eq!(peak(&r.out), 0.0, "let go, it stops");
+    // by touch: a touch on an empty tile remembers
+    r.touch_hit(HitId::Tile(6));
+    assert!(r.app.sh.spots[6].get() >= 0.0);
+    // HOLD: sounding with nothing touched
+    r.tap(8);
+    r.seconds(1.0);
+    r.take();
+    r.seconds(0.5);
+    assert!(rms(&r.out) > 0.01 && r.app.panel().words_on[0], "HOLD");
+    r.tap(8);
+    // a patch keeps the spots and the words; a new sound has none
+    r.tap(9);
+    let saved = r.app.instance_params();
+    let mut b = Rig::new();
+    b.app.restore_params(&saved);
+    assert_eq!(b.app.instance_params(), saved);
+    assert!(b.app.sh.grain_rev.load(Relaxed) && b.app.sh.spots[6].get() >= 0.0);
+    r.touch_hit(HitId::FootNext);
+    assert!(r.app.sh.spots[6].get() < 0.0);
+}
+
+#[test]
+fn grain_the_motor_drifts_at_one_rpm_or_turns_and_the_cloud_moves_with_it() {
+    let mut r = grain("BREAK 01");
+    r.touch_hit(HitId::Seg(1));
+    r.seconds(0.5);
+    assert_eq!(r.app.platter().unwrap().rpm, 0.0, "DRIFT waits for the ring");
+    assert!(r.app.panel().left.contains("START THE MOTOR"));
+    r.app.toggle_play();
+    r.tap(8);
+    r.seconds(4.0);
+    assert!((r.app.reading.rpm() - 1.0).abs() < 0.05, "DRIFT is 1 rpm, the slowest the motor goes: {}", r.app.reading.rpm());
+    let a = r.app.sh.out.pos.get();
+    r.take();
+    r.seconds(6.0);
+    let moved = (r.app.sh.out.pos.get() - a).rem_euclid(1.0);
+    assert!((moved - 0.1).abs() < 0.01, "six seconds at 1 rpm is a tenth of the sound: {moved}");
+    assert!(rms(&r.out) > 0.01, "sounding all the way (HOLD)");
+    r.touch_hit(HitId::Seg(2));
+    r.seconds(3.0);
+    assert!((r.app.reading.rpm() - 8.0).abs() < 0.1);
+    // REV, OCT and WIDE stay bounded
+    for w in [9, 10, 11] {
+        r.tap(w);
+    }
+    r.take();
+    r.seconds(2.0);
+    assert!(peak(&r.out) <= 1.0 && rms(&r.out) > 0.01 && r.out.iter().all(|v| v.is_finite()));
 }

@@ -8,6 +8,7 @@
 use super::model::*;
 use super::modes::bow::BowEng;
 use super::modes::crank::CrankEng;
+use super::modes::grain::GrainEng;
 use super::modes::reel::ReelEng;
 use super::modes::scratch::ScratchEng;
 use super::shared::Shared;
@@ -100,10 +101,13 @@ pub struct Engine {
     pub reel: ReelEng,
     pub crank: CrankEng,
     pub bow: BowEng,
+    pub grain: GrainEng,
 }
 
 impl Engine {
     pub fn new(sr: f32) -> Box<Engine> {
+        // the kit and the one-shots are made here, on the thread that builds the engine, never on the audio thread
+        let _ = (sounds::kit(), sounds::extras());
         Box::new(Engine {
             sr,
             follower: Follower::new(),
@@ -120,6 +124,7 @@ impl Engine {
             reel: ReelEng::new(),
             crank: CrankEng::new(),
             bow: BowEng::new(),
+            grain: GrainEng::new(),
         })
     }
 
@@ -167,6 +172,7 @@ impl Engine {
             self.reel.panic();
             self.crank.panic();
             self.bow.panic();
+            self.grain.panic();
         }
         {
             let io = Io { sr: self.sr, ang: &self.ang[..n], vel: &self.vel[..n], snap: *snap, sound: &self.sound, src, fresh: self.fresh };
@@ -175,6 +181,7 @@ impl Engine {
                 M_REEL => self.reel.run(sh, &io, &mut l[..n], &mut r[..n]),
                 M_CRANK => self.crank.run(sh, &io, &mut l[..n], &mut r[..n]),
                 M_BOW => self.bow.run(sh, &io, &mut l[..n], &mut r[..n]),
+                M_GRAIN => self.grain.run(sh, &io, &mut l[..n], &mut r[..n]),
                 _ => {}
             }
             self.fresh = false;

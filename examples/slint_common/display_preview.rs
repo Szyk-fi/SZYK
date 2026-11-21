@@ -6580,20 +6580,23 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     touch(&mut app, sui::HitId::Seg(0));
     cost("REEL");
     app.toggle_play();
+    play(&mut app, &mut proc, 90, &idle);
 
     // ------------------------------------------------------------------ CRANK
     app.set_mode(M_CRANK as usize);
-    play(&mut app, &mut proc, 60, &idle);
+    play(&mut app, &mut proc, 30, &idle);
     audio_us.set((0.0, 0, 0.0));
     // 0. at rest: the drum with LULLABY's pins, nothing sounding
-    assert_eq!(app.sh.out.crank_plucks.load(Relaxed), 0);
+    let plucked = app.sh.out.crank_plucks.load(Relaxed);
+    play(&mut app, &mut proc, 30, &idle);
+    assert_eq!(app.sh.out.crank_plucks.load(Relaxed), plucked, "at rest nothing is plucked");
     refresh(ui, &mut app);
     shot("crank-0-at-rest");
     // 1. turned by hand, a third of a turn in: pins behind the comb are dim, the pace is shown as a tempo
     app.sim.grab();
     app.sim.turn(2.3, 1.6);
     play(&mut app, &mut proc, 44, &idle);
-    assert!(app.sh.out.crank_plucks.load(Relaxed) >= 3 && app.reading.rpm() > 10.0);
+    assert!(app.sh.out.crank_plucks.load(Relaxed) >= plucked + 3 && app.reading.rpm() > 10.0);
     refresh(ui, &mut app);
     shot("crank-1-by-hand");
     play(&mut app, &mut proc, 20, &idle);

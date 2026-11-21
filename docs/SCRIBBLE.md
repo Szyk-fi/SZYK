@@ -4,9 +4,9 @@ Scribble is the app for the platter: the small motorised disc that takes the joy
 ([PLATTER.md](PLATTER.md)). It is one screen with a rail of modes down the left and the platter in the middle. Each
 mode gives the platter a different job.
 
-**Twelve modes were asked for. Four are finished and in the list: SCRATCH, REEL, CRANK and BOW.** The other eight
-(GRAIN, STEP, DIAL, JUGGLE, FLIP, ROLL, RISER, PHASE) are not started; nothing of them is on screen and none of their
-settings exist. The rail already pages for twelve (section 2).
+**Twelve modes were asked for. Five are finished and in the list: SCRATCH, REEL, CRANK, BOW and GRAIN.** The other
+seven (STEP, DIAL, JUGGLE, FLIP, ROLL, RISER, PHASE) are not in the list; nothing of them is on screen and none of
+their settings exist. The rail already pages for twelve (section 2).
 
 **Nobody has heard it and no real motor has turned.** Everything below was checked by tests that count cycles,
 measure levels and places, and by looking at the pictures. The platter is a model with estimated constants.
@@ -152,13 +152,34 @@ The platter's speed is the bow's speed on a physical model, and its direction th
   fastest spin with GRIT. Low notes need the 48 kHz the device runs at: the delay lines hold 2046 samples.
 * Not done: the string has no body resonances; DRONE is the motor holding a speed, not a second string.
 
+## 6a. GRAIN: the platter's angle is a place in a sound
+
+One turn of the platter is the whole sound (the one SCRATCH uses). A cloud of grains plays what is at the platter's
+place: held still it is a frozen moment that goes on sounding; turned slowly it smears through the sound. The speed of
+the platter is not the pitch here.
+
+* Grains are pieces `Grain size` long (10 to 500 ms, default 120) under a Hann window, started `Grain density` times
+  a second (2 to 60, default 20, each a little early or late so the cloud has no pitch of its own), at places
+  scattered round the centre by `Grain spread` (at 100, a quarter of the sound either way; default 15), read at the
+  sound's own pitch or `Grain pitch` semitones from it (-12 to +12). Twenty-four grains at most. The level is scaled
+  by the square root of how many overlap, so it stays about even.
+* It sounds while a hand is on the platter, while a spot's pad is held, or with **HOLD** on. Otherwise it is silent.
+* **The eight pads are spots.** A pad with no spot remembers the platter's place; a pad with one plays there while it
+  is held. L1 + pad, or holding the pad 0.6 s, moves it to where the platter is. A new sound has no spots.
+* **REV** reads the grains backwards, **OCT** plays every other grain an octave up, **WIDE** scatters them left and
+  right.
+* **MOTOR** OFF, DRIFT (1 rpm, the slowest the motor goes: the whole sound in a minute), TURN (8 rpm), while the
+  transport runs.
+* The picture: the sound round the ring, its start at the top; a line at the platter's place; a dot for every grain
+  that is sounding, where it is reading; the spots as numbered dots.
+
 ## 7. Settings (every amount is a row with a default)
 
 | Row | Range | Default |
 |---|---|---|
 | Sound | built-in sounds, then `samples/` | BREAK 01 |
 | Reel hears | a source of the audio bus | none |
-| Mode | SCRATCH, REEL, CRANK, BOW | SCRATCH |
+| Mode | the finished modes | SCRATCH |
 | Level | 0 to 100 % | 80 % |
 | Root, Scale | 12 roots, 16 scales | A, minor pentatonic |
 | Tempo | 40 to 220 BPM | 92 |
@@ -181,14 +202,19 @@ The platter's speed is the bow's speed on a physical model, and its direction th
 | Bow octave | -1 to +2 | 0 |
 | Bow drag | 0 to 100 % | 50 % |
 | Bow space | 0 to 100 % | 25 % |
+| Grain motor | OFF, DRIFT, TURN | OFF |
+| Grain size | 10 to 500 ms | 120 ms |
+| Grain density | 2 to 60 a second | 20 |
+| Grain spread | 0 to 100 % | 15 % |
+| Grain pitch | -12 to +12 semitones | 0 |
 
 Root and Scale do nothing in SCRATCH and REEL (they have no notes). A patch keeps the rows, the sound's name, what
-REEL hears (by name), the cue points, the words that are on, and CRANK's pins. Fourteen factory presets
+REEL hears (by name), the cue points, the words that are on, CRANK's pins and GRAIN's spots. Seventeen factory presets
 (`assets/presets/scribble.json`, written from `src/apps/scribble/bank.rs` by a test).
 
 ## 8. Where things are
 
-`src/apps/scribble/`: `mod.rs` (the app), `engine.rs` (the audio thread's frame), `modes/{scratch,reel,crank,bow}.rs`
+`src/apps/scribble/`: `mod.rs` (the app), `engine.rs` (the audio thread's frame), `modes/{scratch,reel,crank,bow,grain}.rs`
 (each mode: what the screen thread does and what the audio thread plays), `sounds.rs`, `ui.rs`, `model.rs`,
 `shared.rs`, `bank.rs`, `tests.rs`. The look is `src/ui_kit/`. Pictures: `PORTAMAX_VERIFY=scribble`
 (`examples/slint_common/display_preview.rs`, `verify_scribble`) writes `progress-shots/scribble1-*.png`.

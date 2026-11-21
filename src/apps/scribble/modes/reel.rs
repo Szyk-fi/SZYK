@@ -249,9 +249,9 @@ impl Mode for Reel {
             words_on: [cx.running && behind < 0.02, self.brake, self.spin > 0, cx.sh.reel_mute.load(Relaxed)],
             foot_cap: "SOURCE",
             foot: if cx.source.is_empty() { "NONE".into() } else { cx.source.to_string() },
-            hint: "PUSH, DRAG, HOLD OR THROW THE PLATTER".into(),
+            hint: "PUSH, DRAG, HOLD OR THROW IT".into(),
             left: if !cx.running { "MOTOR OFF: THE SOUND PASSES THROUGH".into() } else if behind < 0.02 { "AT THE PRESENT".into() } else { format!("{behind:.2} BEATS BEHIND") },
-            right: if cx.running { format!("{:+.0} % SPEED", cx.sh.out.rate.get() * 100.0) } else { String::new() },
+            right: if cx.running { format!("{:.0} % SPEED", (cx.sh.out.rate.get() * 100.0).round() + 0.0) } else { String::new() },
         }
     }
 
