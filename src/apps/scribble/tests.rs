@@ -674,7 +674,7 @@ fn the_engine_never_allocates() {
     let eng = &mut r.eng;
     let note_out = &mut r.note_out;
     let ((), n) = alloc_guard::count(|| {
-        for block in 0..1700 {
+        for block in 0..1900 {
             // the platter turns, is held, is thrown back; pads, cues, cut, the hand, a mode change asked for
             match block {
                 100 => sim.grab(),
@@ -728,6 +728,24 @@ fn the_engine_never_allocates() {
                     sh.jug_switch.fetch_add(1, Relaxed);
                 }
                 1560 => sh.jug_jump.store(1 << 8, Relaxed),
+                // FLIP: the dig, two chops played, one tuned, CHOKE
+                1700 => sh.t.set(P_MODE, M_FLIP),
+                1710 => sim.turn(2.0, 0.5),
+                1720 => {
+                    sh.flip_pins[0].set(0.1);
+                    sh.flip_pins[1].set(0.4);
+                }
+                1730 => {
+                    sh.flip_fire[0].fetch_add(1, Relaxed);
+                }
+                1740 => sh.flip_pitch[0].store(5, Relaxed),
+                1760 => {
+                    sh.flip_fire[1].fetch_add(1, Relaxed);
+                }
+                1780 => sh.flip_choke.store(true, Relaxed),
+                1800 => {
+                    sh.flip_fire[0].fetch_add(1, Relaxed);
+                }
                 1580 => {
                     sh.jug_reset.fetch_add(1, Relaxed);
                 }
@@ -2094,4 +2112,193 @@ fn juggle_cues_the_loop_reset_and_what_a_patch_keeps() {
         assert!((b.app.sh.jug_cues[k].get() - r.app.sh.jug_cues[k].get()).abs() < 1e-4, "cue {k} came back");
     }
     assert_eq!(b.app.panel().words_on, [false, true, true, false], "SNAP came back, and NOW is the Juggle switch row");
+}
+
+// ------------------------------------------------------------------ FLIP
+
+fn flip(sound: &str) -> Rig {
+    let mut r = Rig::with(sound);
+    r.app.set_mode(M_FLIP as usize);
+    r.run(2);
+    r.take();
+    r
+}
+fn dig(r: &Rig) -> f32 {
+    r.app.sh.out.flip_pos.get()
+}
+fn chops(r: &Rig) -> [f32; 8] {
+    std::array::from_fn(|k| r.app.sh.flip_pins[k].get())
+}
+/// Platter radians for `samples` of the sound at two seconds a turn.
+fn dig_rads(samples: f64) -> f64 {
+    samples / (48_000.0 * 2.0 / std::f64::consts::TAU)
+}
+
+#[test]
+fn flip_the_platter_digs_slowly_and_is_silent_at_rest() {
+    let mut r = flip("TONE");
+    r.seconds(0.5);
+    assert_eq!(peak(&r.take()), 0.0, "nothing sounds until the platter turns");
+    assert_eq!(r.app.platter().unwrap().rpm, 0.0, "the motor is off");
+    // one radian at two seconds a turn is 15279 samples: 140 cycles of the 440 Hz tone
+    r.app.sim.grab();
+    r.app.sim.turn(1.0, 0.5);
+    r.seconds(1.0);
+    let c = cycles(&r.take());
+    assert!((137..=143).contains(&c), "{c} cycles");
+    assert!((dig(&r) - 15_279.0 / 48_000.0).abs() < 0.003, "{}", dig(&r));
+    r.seconds(0.3);
+    r.take();
+    r.seconds(0.3);
+    assert_eq!(peak(&r.take()), 0.0, "at rest it is silent");
+    // four seconds a turn: the place does not move when the row changes, and the same hand covers twice the sound
+    let before = dig(&r);
+    r.touch_hit(HitId::Seg(2));
+    r.run(2);
+    assert!((dig(&r) - before).abs() < 1e-4);
+    r.take();
+    r.app.sim.turn(0.5, 0.5);
+    r.seconds(1.0);
+    let c = cycles(&r.take());
+    assert!((137..=143).contains(&c), "half a radian at four seconds a turn is the same 140 cycles: {c}");
+}
+
+#[test]
+fn flip_finds_the_hits_and_the_platter_clicks_into_them() {
+    let mut r = flip("BREAK 02");
+    let s = Arc::clone(&r.app.lib.current);
+    let hits = modes::flip::find_hits(&s);
+    assert!(hits.len() >= 12 && hits.len() <= modes::flip::MAX_HITS, "{} hits", hits.len());
+    // Break 02 is straight sixteenths at 100: every hit starts on one, give or take 12 ms
+    for h in hits.iter() {
+        let t = h.0 * s.seconds();
+        let off = (t / 0.15 - (t / 0.15).round()).abs() * 0.15;
+        assert!(off < 0.012, "a hit at {t} s is {off} s off the grid");
+    }
+    assert!(hits[0].0 * s.seconds() < 0.006, "the first is the kick at the start: {}", hits[0].0);
+    assert!(hits.windows(2).all(|w| w[0].0 < w[1].0), "in the order they come");
+    assert_eq!(r.app.panel().sub, format!("{} HITS FOUND", hits.len()));
+    assert!(modes::flip::find_hits(&sounds::builtins()[6]).is_empty(), "a steady tone has none");
+    // let go a little short of the third hit: its notch pulls the platter onto it
+    let target = dig_rads(hits[2].0 as f64 * s.len() as f64);
+    r.app.sim.grab();
+    r.app.sim.turn(target - 0.06, 0.4);
+    r.seconds(0.6);
+    r.app.sim.release();
+    r.seconds(1.5);
+    let off = (dig(&r) - hits[2].0).abs() * s.seconds();
+    assert!(off < 0.004, "the platter rests on the hit: {off} s off");
+    // with the notches off it stays where it is let go
+    r.app.sh.t.set(F_DETENT, 0);
+    r.app.sim.grab();
+    r.app.sim.turn(-0.06, 0.2);
+    r.seconds(0.4);
+    r.app.sim.release();
+    r.seconds(1.0);
+    let off = (dig(&r) - hits[2].0) * s.seconds();
+    assert!(off < -0.012, "no pull with Flip notch at 0: {off}");
+}
+
+#[test]
+fn flip_pads_take_places_and_play_them_tuned_held_and_choked() {
+    let mut r = flip("TONE");
+    r.app.sim.grab();
+    r.app.sim.turn(dig_rads(12_000.0), 0.3);
+    r.seconds(0.6);
+    r.tap(0);
+    assert!((chops(&r)[0] - 0.25).abs() < 0.002 && r.app.status.contains("CHOP 1 PINNED"), "{:?}", chops(&r));
+    assert_eq!(r.app.sh.out.flip_plays.load(Relaxed), 0, "taking a place does not play it");
+    r.app.sim.turn(dig_rads(12_000.0), 0.3);
+    r.seconds(0.6);
+    r.tap(1);
+    assert!((chops(&r)[1] - 0.5).abs() < 0.002);
+    r.app.sim.release();
+    r.seconds(0.4);
+    r.take();
+    // pad 1 plays from its place to pad 2's: a quarter of a second of the tone, then nothing
+    r.tap(0);
+    r.seconds(0.5);
+    let x = r.take();
+    assert_eq!(r.app.sh.out.flip_plays.load(Relaxed), 1);
+    let c = cycles(&x[..9600]);
+    assert!((87..=89).contains(&c), "440 Hz for the first fifth of a second: {c}");
+    assert!(rms(&x[..9600]) > 0.3 && peak(&x[19_200..]) == 0.0, "it ends at the next pad's place");
+    assert!(max_step(&x) < 0.05, "it starts and ends without a click: {}", max_step(&x));
+    // held, the platter tunes the pad: seven notches up is a fifth, and the dig stays where it was
+    let at = dig(&r);
+    r.input.grid[0] = true;
+    r.run(2);
+    r.app.sim.grab();
+    r.app.sim.turn(7.0 * std::f64::consts::TAU / 12.0, 0.4);
+    r.seconds(0.6);
+    assert_eq!(r.app.sh.flip_pitch[0].load(Relaxed), 7);
+    assert_eq!(r.app.panel().tiles[0].text, "1 +7");
+    r.input.grid[0] = false;
+    r.run(2);
+    r.app.sim.release();
+    r.seconds(0.5);
+    assert!((dig(&r) - at).abs() < 0.002, "the dig did not move while the pad was tuned: {} from {at}", dig(&r));
+    r.take();
+    r.tap(0);
+    r.seconds(0.1);
+    let c = cycles(&r.take()[..4800]);
+    assert!((64..=68).contains(&c), "a fifth up is 659 Hz: {c} cycles in a tenth of a second");
+    r.seconds(0.4);
+    // without CHOKE two chops sound together; with it the new one silences the other
+    r.tap(1);
+    r.tap(0);
+    assert_eq!(r.app.sh.out.flip_on.load(Relaxed), 0b11);
+    r.seconds(0.6);
+    r.touch_hit(HitId::Word(2));
+    r.tap(1);
+    r.tap(0);
+    assert_eq!(r.app.sh.out.flip_on.load(Relaxed), 0b01);
+    r.seconds(0.6);
+    // HOLD: a chop sounds only while its pad is down
+    r.touch_hit(HitId::Word(1));
+    r.take();
+    r.input.grid[1] = true;
+    r.run(3);
+    assert!(rms(&r.take()) > 0.2);
+    r.input.grid[1] = false;
+    r.run(4);
+    r.take();
+    r.seconds(0.2);
+    assert_eq!(peak(&r.take()), 0.0, "let go, pad 2's half second is cut short");
+    // CLEAR empties the pads
+    r.touch_hit(HitId::Word(3));
+    assert!(chops(&r).iter().all(|p| *p < 0.0) && r.app.sh.flip_pitch[0].load(Relaxed) == 0);
+    r.touch_hit(HitId::Word(0));
+    assert!(r.app.status.contains("NO HITS FOUND"), "AUTO on a steady tone says so: {}", r.app.status);
+}
+
+#[test]
+fn flip_auto_fills_the_pads_and_a_patch_keeps_them() {
+    let mut r = flip("BREAK 02");
+    let hits = modes::flip::find_hits(&r.app.lib.current);
+    r.touch_hit(HitId::Word(0));
+    let c = chops(&r);
+    assert!(r.app.status.contains("8 PADS FILLED"), "{}", r.app.status);
+    assert!(c.windows(2).all(|w| w[0] >= 0.0 && w[0] < w[1]), "eight places in the order they come: {c:?}");
+    assert!(c.iter().all(|p| hits.iter().any(|h| h.0 == *p)), "each on a hit that was found");
+    // they are the eight strongest
+    let weakest = c.iter().map(|p| hits.iter().find(|h| h.0 == *p).unwrap().1).fold(f32::MAX, f32::min);
+    assert!(hits.iter().filter(|h| h.1 > weakest).count() < 8);
+    r.take();
+    r.tap(2);
+    assert!(r.app.sh.out.flip_plays.load(Relaxed) == 1 && rms(&r.take()) > 0.01);
+    r.app.sh.flip_pitch[3].store(-5, Relaxed);
+    r.touch_hit(HitId::Word(2));
+    let saved = r.app.instance_params();
+    let mut b = Rig::new();
+    b.app.restore_params(&saved);
+    b.run(3);
+    assert_eq!(b.app.instance_params(), saved);
+    assert!(chops(&b).iter().zip(c.iter()).all(|(p, q)| (p - q).abs() < 1e-6), "the places came back with their sound: {:?}", chops(&b));
+    assert_eq!(b.app.sh.flip_pitch[3].load(Relaxed), -5);
+    assert_eq!(b.app.panel().words_on, [false, false, true, false]);
+    // another sound on the platter empties the pads: their places were in the old one
+    r.touch_hit(HitId::FootNext);
+    r.run(2);
+    assert!(chops(&r).iter().all(|p| *p < 0.0), "{:?}", chops(&r));
 }

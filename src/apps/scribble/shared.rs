@@ -35,6 +35,12 @@ pub struct Out {
     pub jug_pending: AtomicBool,
     pub jug_switches: AtomicU32,
     pub jug_zero: AtomicF32,
+    /// FLIP: where the dig is (0..1 of the sound), the platter angle at which it is at the start of the sound, the
+    /// pads whose chops sound (a bit each), and how many chops have been played.
+    pub flip_pos: AtomicF32,
+    pub flip_zero: AtomicF32,
+    pub flip_on: AtomicU32,
+    pub flip_plays: AtomicU32,
 }
 
 pub struct Shared {
@@ -107,6 +113,13 @@ pub struct Shared {
     pub jug_reset: AtomicU32,
     pub jug_cut: AtomicBool,
     pub jug_snap: AtomicBool,
+    // --- FLIP
+    /// Each pad's place, 0..1 of the sound (-1: none), its pitch in semitones, and a count of the times it was played.
+    pub flip_pins: [AtomicF32; 8],
+    pub flip_pitch: [AtomicI32; 8],
+    pub flip_fire: [AtomicU32; 8],
+    pub flip_hold: AtomicBool,
+    pub flip_choke: AtomicBool,
     pub out: Out,
 }
 
@@ -153,7 +166,12 @@ impl Shared {
             jug_reset: AtomicU32::new(0),
             jug_cut: AtomicBool::new(false),
             jug_snap: AtomicBool::new(false),
-            out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0), step_now: AtomicU32::new(0), step_notes: AtomicU32::new(0), jug_pos: std::array::from_fn(|_| AtomicF32::new(0.0)), jug_sounding: AtomicU32::new(0), jug_pending: AtomicBool::new(false), jug_switches: AtomicU32::new(0), jug_zero: AtomicF32::new(0.0) },
+            flip_pins: std::array::from_fn(|_| AtomicF32::new(-1.0)),
+            flip_pitch: std::array::from_fn(|_| AtomicI32::new(0)),
+            flip_fire: std::array::from_fn(|_| AtomicU32::new(0)),
+            flip_hold: AtomicBool::new(false),
+            flip_choke: AtomicBool::new(false),
+            out: Out { pos: AtomicF32::new(0.0), rate: AtomicF32::new(0.0), peak: AtomicF32::new(0.0), fader: AtomicF32::new(1.0), reel_behind: AtomicF32::new(0.0), crank_step: AtomicU32::new(0), crank_plucks: AtomicU32::new(0), bow_amp: AtomicF32::new(0.0), step_now: AtomicU32::new(0), step_notes: AtomicU32::new(0), jug_pos: std::array::from_fn(|_| AtomicF32::new(0.0)), jug_sounding: AtomicU32::new(0), jug_pending: AtomicBool::new(false), jug_switches: AtomicU32::new(0), jug_zero: AtomicF32::new(0.0), flip_pos: AtomicF32::new(0.0), flip_zero: AtomicF32::new(0.0), flip_on: AtomicU32::new(0), flip_plays: AtomicU32::new(0) },
         }
     }
     pub fn get(&self, i: usize) -> i32 {

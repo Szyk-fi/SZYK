@@ -1816,6 +1816,8 @@ One screen: the modes on a rail at the left (up / down), the platter in the midd
 
 **JUGGLE.** Two decks of the sound, A and B; one sounds, in time with the transport, and the platter holds the other, stopped (a turn is a bar, a notch marks each bar line). Pull the held deck back to where it should come in and press SWITCH (or pass the left hand over its sensor): on the next beat it sounds and the platter holds the other. Pads: three cue points a deck and SWITCH. LOOP OFF / 1/2 BAR / 1 BAR, CUT, SNAP (in time to the sixteenth), NOW, RESET.
 
+**FLIP.** Dig and chop. The platter reads the sound slowly (ONE TURN: 1, 2 or 4 s), heard as it turns; every hit found in the sound is a fine notch the platter clicks into. A pad with no chop takes the place the platter is at; after that the pad plays its chop (to the next pad's place). Hold a pad and turn the platter to tune it, a semitone a notch. AUTO fills the pads with the eight strongest hits, HOLD plays only while the pad is down, CHOKE lets a new chop silence the others, CLEAR empties the pads.
+
 The SNAP has no platter: Scribble is not offered there. Nobody has heard it yet and no real motor has turned: see [SCRIBBLE.md](SCRIBBLE.md) for what was tested and what was not.
 
 ## Polish notes (2026-11-07)

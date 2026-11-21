@@ -412,6 +412,8 @@ impl ScribbleApp {
             D_STEPS => format!("{v} STEPS"),
             J_LOOP => pick(&modes::juggle::LOOPS),
             J_QUANT => pick(&modes::juggle::QUANT),
+            F_TURN => pick(&modes::flip::TURNS),
+            F_RELEASE => format!("{v} MS"),
             _ => format!("{v}%"),
         }
     }

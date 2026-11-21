@@ -6837,6 +6837,42 @@ fn verify_scribble(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, director
     refresh(ui, &mut app);
     shot("juggle-2-switched-b-sounds");
     cost("JUGGLE");
+
+    // ------------------------------------------------------------------ FLIP
+    app.set_mode(M_FLIP as usize);
+    if app.transport.running() { app.toggle_play(); }
+    play(&mut app, &mut proc, 30, &idle);
+    audio_us.set((0.0, 0, 0.0));
+    // 0. digging by hand through the break, no pad has a place yet
+    app.sim.grab();
+    app.sim.turn(2.6, 0.8);
+    play(&mut app, &mut proc, 14, &idle);
+    refresh(ui, &mut app);
+    shot("flip-0-digging");
+    // 1. AUTO: the eight strongest hits on the pads; let go near a hit, the platter rests in its notch
+    touch(&mut app, sui::HitId::Word(0));
+    app.sim.release();
+    play(&mut app, &mut proc, 45, &idle);
+    assert!(app.sh.flip_pins.iter().all(|p| p.get() >= 0.0), "AUTO filled the eight pads");
+    refresh(ui, &mut app);
+    shot("flip-1-auto-eight-chops");
+    // 2. the third pad held and tuned up three notches by the platter, its chop sounding
+    let pad2 = |_: usize| { let mut i = Input::default(); i.grid[2] = true; i };
+    play(&mut app, &mut proc, 2, &pad2);
+    app.sim.grab();
+    app.sim.turn(3.0 * std::f64::consts::TAU / 12.0, 0.3);
+    play(&mut app, &mut proc, 12, &pad2);
+    assert_eq!(app.sh.flip_pitch[2].load(Relaxed), 3);
+    refresh(ui, &mut app);
+    shot("flip-2-pad-held-tuned");
+    app.sim.release();
+    play(&mut app, &mut proc, 20, &idle);
+    // the chops played one after another, as a pad sampler
+    for k in [0usize, 3, 5, 1, 6] {
+        let pad = move |t: usize| { let mut i = Input::default(); i.grid[k] = t < 3; i };
+        play(&mut app, &mut proc, 8, &pad);
+    }
+    cost("FLIP");
     app.set_mode(M_SCRATCH as usize);
     play(&mut app, &mut proc, 60, &idle);
 

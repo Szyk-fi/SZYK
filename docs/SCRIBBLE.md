@@ -4,8 +4,8 @@ Scribble is the app for the platter: the small motorised disc that takes the joy
 ([PLATTER.md](PLATTER.md)). It is one screen with a rail of modes down the left and the platter in the middle. Each
 mode gives the platter a different job.
 
-**Twelve modes were asked for. Eight are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN, STEP, DIAL and
-JUGGLE.** The other four (FLIP, ROLL, RISER, PHASE) are not in the list; nothing of them is on screen and none of
+**Twelve modes were asked for. Nine are finished and in the list: SCRATCH, REEL, CRANK, BOW, GRAIN, STEP, DIAL,
+JUGGLE and FLIP.** The other three (ROLL, RISER, PHASE) are not in the list; nothing of them is on screen and none of
 their settings exist. The rail pages (section 2): six modes and MORE on the first page, the rest on the second.
 
 **Nobody has heard it and no real motor has turned.** Everything below was checked by tests that count cycles,
@@ -240,6 +240,32 @@ it is not.
   it; outside that the platter stays where it is put. A sound with no known tempo is measured in beats of the
   project's tempo.
 
+## 6e. FLIP: dig and chop
+
+The sound on the platter is the same one SCRATCH has (the SOUND chevrons: the built-in sounds, then `samples/`). The
+motor is off.
+
+* **Digging.** The platter reads the sound at its angle, as SCRATCH does, but slowly: ONE TURN is 1, 2 or 4 seconds of
+  it. It is heard while the platter turns and is silent at rest.
+* **Hits.** When a sound arrives its hits are found (the level over 21 ms rising by 40 % or more over the 16 ms before
+  it, and by more than anywhere within 48 ms either side; then its first sample is looked for; the 64 strongest are
+  kept; the count is on screen). Each is a tick inside the ring and a fine notch
+  for the hand: within 0.1 rad of a hit the platter is pulled onto it (`Flip notch`), so it clicks into every hit it
+  passes. A sound with no such rises (a steady tone, a pad) has no notches.
+* **Pads.** A pad with no chop takes the place the platter is at (PIN 1 to PIN 8 become CHOP 1 to CHOP 8; L1 + pad
+  takes the place anew). After that the pad plays its chop, straight (not through the platter): from its place to the
+  next pad's place, or to the end of the sound, with a 1 ms start and `Flip release` at the end.
+* **Tuning a pad.** While a pad that has a chop is held the platter does not dig: it tunes that pad, a semitone a
+  notch (twelve notches a turn), an octave either way. The tile shows the pitch. The dig is where it was when the pad
+  is let go.
+* **AUTO** gives the eight pads the eight strongest hits, in the order they come in the sound (fewer if fewer were
+  found; none found is said on screen). **HOLD**: a chop sounds only while its pad is down. **CHOKE**: a new chop
+  silences the ones sounding. **CLEAR** empties the pads.
+* Another sound on the platter empties the pads, because their places were in the old one. A patch keeps the places,
+  the pitches, HOLD and CHOKE, and puts them back with their sound.
+* Limits: the hit finder looks at level only, so a new note inside a held chord is not found; a chop has no loop and
+  no reverse; the pads are not velocity sensitive here.
+
 ## 7. Settings (every amount is a row with a default)
 
 | Row | Range | Default |
@@ -288,9 +314,12 @@ it is not.
 | Juggle switch | NOW, BEAT, BAR | BEAT |
 | Juggle notch | 0 to 100 % (100 is 8 mN m a radian) | 50 % |
 | Juggle drag | 0 to 100 % | 30 % |
+| Flip turn | 1 S, 2 S, 4 S of the sound a turn | 2 S |
+| Flip notch | 0 to 100 % (100 is 12 mN m a radian) | 50 % |
+| Flip release | 5 to 500 ms | 20 ms |
 
 Root and Scale do nothing in SCRATCH and REEL (they have no notes). A patch keeps the rows, the sound's name, what
-REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays, and DIAL's wheels, JUGGLE's cue points and its CUT and SNAP. Twenty-two factory presets
+REEL hears (by name), the cue points, the words that are on, CRANK's pins, GRAIN's spots, STEP's notes and what it plays, and DIAL's wheels, JUGGLE's cue points and its CUT and SNAP, FLIP's chops with their pitches, HOLD and CHOKE. Twenty-two factory presets
 (`assets/presets/scribble.json`, written from `src/apps/scribble/bank.rs` by a test).
 
 ## 8. Where things are

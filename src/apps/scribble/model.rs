@@ -5,8 +5,8 @@ use crate::apps::voice_kit::Def;
 
 /// The modes that are finished, in the order of the rail. A mode that is not finished is not in this list, so it
 /// cannot be chosen and none of its rows are shown.
-pub const MODE_NAMES: [&str; MODES] = ["SCRATCH", "REEL", "CRANK", "BOW", "GRAIN", "STEP", "DIAL", "JUGGLE"];
-pub const MODES: usize = 8;
+pub const MODE_NAMES: [&str; MODES] = ["SCRATCH", "REEL", "CRANK", "BOW", "GRAIN", "STEP", "DIAL", "JUGGLE", "FLIP"];
+pub const MODES: usize = 9;
 pub const M_SCRATCH: i32 = 0;
 pub const M_REEL: i32 = 1;
 pub const M_CRANK: i32 = 2;
@@ -15,6 +15,7 @@ pub const M_GRAIN: i32 = 4;
 pub const M_STEP: i32 = 5;
 pub const M_DIAL: i32 = 6;
 pub const M_JUGGLE: i32 = 7;
+pub const M_FLIP: i32 = 8;
 
 pub const ACCENT: u32 = 0xE4572E;
 /// The colours of the four cue points.
@@ -76,7 +77,10 @@ pub const J_LOOP: usize = 38;
 pub const J_QUANT: usize = 39;
 pub const J_DETENT: usize = 40;
 pub const J_DRAG: usize = 41;
-pub const NP: usize = 42;
+pub const F_TURN: usize = 42;
+pub const F_DETENT: usize = 43;
+pub const F_RELEASE: usize = 44;
+pub const NP: usize = 45;
 
 pub static DEFS: [Def; NP] = [
     dw("Mode", 0, MODES as i32 - 1, 0),
@@ -142,6 +146,12 @@ pub static DEFS: [Def; NP] = [
     d("Juggle notch", 0, 100, 50, 5),
     // how much the held deck resists the hand
     d("Juggle drag", 0, 100, 30, 5),
+    // how much of the sound one turn of the platter digs through: one, two or four seconds
+    dw("Flip turn", 0, 2, 1),
+    // how firmly the platter clicks into a hit (100 is 12 mN m a radian)
+    d("Flip notch", 0, 100, 50, 5),
+    // how long a chop takes to die away when it is cut short or reaches its end, milliseconds
+    d("Flip release", 5, 500, 20, 5),
 ];
 
 pub const SPEEDS: [&str; 3] = ["33", "45", "FREE"];
@@ -150,7 +160,7 @@ pub const SCALE_SHORT: [&str; 16] = ["CHROMATIC", "MAJOR", "MINOR", "DORIAN", "M
 
 /// True for a setting that is a pick from a few names, not a number.
 pub fn is_choice(i: usize) -> bool {
-    matches!(i, P_MODE | P_ROOT | P_SCALE | P_SYNC | S_SPEED | S_CURVE | R_CATCH | C_MOTOR | C_TUNE | B_BODY | B_GRIP | G_MOTOR | ST_LEN | D_FEEL | D_TURN | J_LOOP | J_QUANT)
+    matches!(i, P_MODE | P_ROOT | P_SCALE | P_SYNC | S_SPEED | S_CURVE | R_CATCH | C_MOTOR | C_TUNE | B_BODY | B_GRIP | G_MOTOR | ST_LEN | D_FEEL | D_TURN | J_LOOP | J_QUANT | F_TURN)
 }
 
 /// The mode a setting belongs to (`None`: it is for every mode).
@@ -164,6 +174,7 @@ pub fn mode_of(i: usize) -> Option<i32> {
         ST_LEN..=ST_DETENT => Some(M_STEP),
         D_FEEL..=D_STRENGTH => Some(M_DIAL),
         J_LOOP..=J_DRAG => Some(M_JUGGLE),
+        F_TURN..=F_RELEASE => Some(M_FLIP),
         _ => None,
     }
 }

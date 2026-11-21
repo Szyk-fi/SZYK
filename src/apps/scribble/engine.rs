@@ -8,6 +8,7 @@
 use super::model::*;
 use super::modes::bow::BowEng;
 use super::modes::crank::CrankEng;
+use super::modes::flip::FlipEng;
 use super::modes::grain::GrainEng;
 use super::modes::juggle::JuggleEng;
 use super::modes::reel::ReelEng;
@@ -107,6 +108,7 @@ pub struct Engine {
     pub grain: GrainEng,
     pub step: StepEng,
     pub juggle: JuggleEng,
+    pub flip: FlipEng,
 }
 
 impl Engine {
@@ -132,6 +134,7 @@ impl Engine {
             grain: GrainEng::new(),
             step: StepEng::new(),
             juggle: JuggleEng::new(),
+            flip: FlipEng::new(),
         })
     }
 
@@ -151,6 +154,7 @@ impl Engine {
                     self.fresh = true;
                     self.scratch.new_sound();
                     self.juggle.new_sound();
+                    self.flip.new_sound();
                 }
                 sh.sound_ack.store(g, Relaxed);
             }
@@ -183,6 +187,7 @@ impl Engine {
             self.grain.panic();
             self.step.panic();
             self.juggle.panic();
+            self.flip.panic();
             out.all_off();
         }
         {
@@ -195,6 +200,7 @@ impl Engine {
                 M_GRAIN => self.grain.run(sh, &io, &mut l[..n], &mut r[..n]),
                 M_STEP => self.step.run(sh, &io, out, &mut l[..n], &mut r[..n]),
                 M_JUGGLE => self.juggle.run(sh, &io, &mut l[..n], &mut r[..n]),
+                M_FLIP => self.flip.run(sh, &io, &mut l[..n], &mut r[..n]),
                 _ => {}
             }
             self.fresh = false;
