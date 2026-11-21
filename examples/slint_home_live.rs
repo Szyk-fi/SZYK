@@ -1368,30 +1368,39 @@ fn main() {
             home_tiles_for_timer.set(true);
         }
         // The platter (src/platter.rs): the app on screen says what it wants of the motor; the on-screen disc, the wheel
-        // over it and the arrow keys are the simulator's hand. It takes the stick's place only for an app that uses it.
+        // over it and the arrow keys are the simulator's hand. The Rove has no joystick, so the disc is always here and
+        // always shows the simulated platter's real angle. Double-click on it sets it spinning at 33 rpm (a simulator
+        // aid: a real motor command) while no app asks for the motor.
         {
             let bench = portamax_sim::platter::Bench::shared();
             bench.start();
             let motor = active_for_timer.borrow().and_then(|i| apps_ref[i].1.platter());
             // An app left running in the background keeps the motor while the app on screen has no use for the platter.
             let command = motor.or_else(|| apps_ref.iter().find_map(|(_, a)| if a.needs_background_audio() { a.platter() } else { None }));
+            let command = command.or_else(|| {
+                if ui.get_live_platter_spin() { Some(portamax_sim::platter::Motor::spin(33.0, portamax_sim::platter::MAX_TORQUE_MNM * 0.6)) } else { None }
+            });
             bench.port.set_motor(command.unwrap_or(portamax_sim::platter::Motor::OFF));
-            ui.set_live_platter_shown(motor.is_some());
-            let held = ui.get_live_platter_held() && motor.is_some();
+            ui.set_live_platter_shown(true);
+            let held = ui.get_live_platter_held();
             let wheel = ui.get_live_platter_wheel() as f64;
             ui.set_live_platter_wheel(0.0);
             let raw = (ui.get_live_platter_px() as f64).atan2(-(ui.get_live_platter_py() as f64));
-            let angle = bench.with(|sim| {
+            let (angle, vel) = bench.with(|sim| {
                 // the pointer's angle is unwrapped against the disc, so a drag round and round keeps counting
                 let turn = std::f64::consts::TAU;
                 if held && !platter_grip.0 { platter_grip.1 = sim.model.angle - raw; }
                 let mut target = raw + platter_grip.1;
                 if held { target += ((platter_grip.2 - target) / turn).round() * turn; platter_grip.2 = target; } else { platter_grip.2 = sim.model.angle; }
                 platter_grip.0 = held;
-                portamax_sim::platter::shell_hand(sim, held, target, if motor.is_some() { wheel } else { 0.0 }, if motor.is_some() { ui.get_live_platter_keys() } else { 0 }, 0.033);
-                sim.model.angle
-            }).unwrap_or(0.0);
+                portamax_sim::platter::shell_hand(sim, held, target, wheel, ui.get_live_platter_keys(), 0.033);
+                (sim.model.angle, sim.model.vel)
+            }).unwrap_or((0.0, 0.0));
             ui.set_live_platter_angle(angle.to_degrees().rem_euclid(360.0) as f32);
+            // An app that has no use for the motor sees the platter as a jog wheel: turning it by hand scrolls
+            // (half a turn a second is a full push on the old stick's vertical axis).
+            let jog = if motor.is_none() && held { (vel / std::f64::consts::PI).clamp(-1.0, 1.0) as f32 } else { 0.0 };
+            ui.set_live_stick_y(jog);
         }
         let clicks = ui.get_live_stick_clicks();
         let (l1p, r1p) = (ui.get_l1_presses(), ui.get_r1_presses());

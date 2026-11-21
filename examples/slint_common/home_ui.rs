@@ -368,6 +368,7 @@ slint::slint! {
         in-out property <float> live-platter-py <=> self.platter-py;
         in-out property <float> live-platter-wheel <=> self.platter-wheel;
         in-out property <int> live-platter-keys <=> self.platter-keys;
+        in-out property <bool> live-platter-spin <=> self.platter-spin;
         in property <bool> live-platter-shown; platter-shown: root.live-platter-shown;
         in property <float> live-platter-angle; platter-angle: root.live-platter-angle;
         in-out property <float> live-hand-l <=> self.hand-l;
