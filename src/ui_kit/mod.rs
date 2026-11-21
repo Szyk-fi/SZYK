@@ -95,6 +95,15 @@ pub fn clip(s: &str, face: Face, track: f32, max: i32) -> String {
     out.trim_end().to_string()
 }
 
+/// `s` if it fits in `max` pixels; else its start and two dots, so a cut name reads as cut.
+pub fn elide(s: &str, face: Face, track: f32, max: i32) -> String {
+    if width(s, face, track) <= max {
+        return s.to_string();
+    }
+    let dots = "..";
+    format!("{}{}", clip(s, face, track, max - width(dots, face, track) - track.ceil() as i32), dots)
+}
+
 /// Text with its baseline at `y`; `align`: -1 left, 0 centre, 1 right of `x`. Returns the width drawn.
 pub fn text(c: &mut Canvas, s: &str, x: i32, y: i32, face: Face, rgb: u32, align: i8, track: f32) -> i32 {
     let w = width(s, face, track);

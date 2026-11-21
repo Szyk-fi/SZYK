@@ -21,7 +21,7 @@
 //! | SHIFT + PLAY | silence everything | 2 |
 //! | HOME tap (SHIFT + HOME) | next (previous) view | 1 (2) |
 
-use crate::ui_kit::{clip, text, Face};
+use crate::ui_kit::{clip, elide, text, Face};
 use super::*;
 use crate::snap_input::{fkey_cell, Action, Keys, Layout, Mapper, SnapApp};
 
@@ -143,15 +143,15 @@ impl EncoreApp {
                 paint_ring(&mut c, 40.0 + l as f32 * 80.0, 112.0, LANE_RGB[l], &v.lanes[l], mark);
             }
             let lv = &v.lanes[cur];
-            let w = text(&mut c, &clip(&lv.name.to_uppercase(), Face::C24, 3.0, 150), 8, 178, Face::C24, if lv.muted { DIM } else { INK }, -1, 3.0);
+            let w = text(&mut c, &elide(&lv.name.to_uppercase(), Face::C24, 3.0, SNAP_NAME_W), 8, 178, Face::C24, if lv.muted { DIM } else { INK }, -1, 3.0);
             let words = if lv.muted {
                 "MUTED".to_string()
             } else if lv.lp.is_empty() {
                 "EMPTY".to_string()
             } else {
-                format!("{}  \u{b7}  {} NOTE{}", bars_words(lv.lp.bars), lv.lp.n, if lv.lp.n == 1 { "" } else { "S" })
+                format!("{}  \u{b7}  {} NOTE{}{}", bars_words(lv.lp.bars), lv.lp.n, if lv.lp.n == 1 { "" } else { "S" }, if v.full { "  \u{b7}  FULL" } else { "" })
             };
-            text(&mut c, &words, 8 + w + 14, 177, Face::R14, DIM, -1, 1.5);
+            text(&mut c, &clip(&words, Face::R14, 1.5, SNAP_W - 8 - (8 + w + 14)), 8 + w + 14, 177, Face::R14, DIM, -1, 1.5);
         } else {
             // what each pad does: the lanes, the eight play pads, KEEP
             let cell = |pad: usize| (7 + (pad % 4) as i32 * 78, 24 + (pad / 4) as i32 * 43);

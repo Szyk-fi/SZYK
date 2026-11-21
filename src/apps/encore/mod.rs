@@ -154,6 +154,9 @@ pub struct EncoreApp {
     keep_seq: u32,
     keep_open: bool,
     keep_lane: usize,
+    /// The catch-full count when the open keep was asked, and per lane the loop (its revision) a full catch cut short.
+    full_seen: u32,
+    full_mark: [Option<u32>; LANES],
     flash: f32,
     key_seen: (i32, i32),
     pub focus: usize,
@@ -235,6 +238,8 @@ impl EncoreApp {
             keep_seq: 0,
             keep_open: false,
             keep_lane: 0,
+            full_seen: 0,
+            full_mark: [None; LANES],
             flash: 0.0,
             focus: 0,
             menu: false,
@@ -361,6 +366,12 @@ impl EncoreApp {
         self.held.or(self.latched.then_some(self.current))
     }
 
+    /// Lane `l`'s loop is one a full catch cut short (more than 128 notes in the loop, or notes the history of 256
+    /// had already lost).
+    pub fn catch_full(&self, l: usize) -> bool {
+        self.full_mark[l] == Some(self.sh.loops[l].rev.load(Relaxed))
+    }
+
     pub fn toggle_mute(&mut self, l: usize) {
         let m = !self.sh.mute[l].load(Relaxed);
         self.sh.mute[l].store(m, Relaxed);
@@ -371,6 +382,7 @@ impl EncoreApp {
     pub fn keep(&mut self, bars: u8) {
         self.bracket = bars;
         self.keep_lane = self.current;
+        self.full_seen = self.sh.out.full.load(Relaxed);
         self.keep_seq = self.sh.ask_keep(self.current, bars);
         self.keep_open = true;
     }
@@ -413,6 +425,9 @@ impl EncoreApp {
         let s = if bars == 1 { "" } else { "S" };
         if r & 0x8000 != 0 {
             self.flash = 1.0;
+            // the catch was full: notes were left out. The words stay while this loop is the lane's loop.
+            let full = self.sh.out.full.load(Relaxed) != self.full_seen;
+            self.full_mark[self.keep_lane] = full.then(|| self.sh.loops[self.keep_lane].rev.load(Relaxed));
             self.say(format!("KEPT {bars} BAR{s} ON {name}: {} NOTES", r & 0x7FFF));
             if !self.transport.running() {
                 // the loop starts where the player is, not from its top
@@ -908,7 +923,8 @@ impl EncoreApp {
                     self.grab = Grab::Pad(k);
                 }
             }
-            HitId::Mode => self.next_mode(1),
+            HitId::ModePrev => self.next_mode(-1),
+            HitId::ModeNext => self.next_mode(1),
             HitId::Surface => {
                 let (l, m) = (self.current, self.mode(self.current));
                 // a touch on a surface takes the lane into your hands (FLUX does not: untaken, it plays the band)
@@ -1050,6 +1066,7 @@ impl EncoreApp {
             limit: self.sh.out.limit.get(),
             duck: self.sh.out.duck.get(),
             armed: self.armed,
+            full: self.catch_full(cur),
             mode: MODE_NAMES[self.mode(cur) as usize],
             pads_mode: self.mode(cur) == M_PADS,
         }

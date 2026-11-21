@@ -35,7 +35,8 @@ pub struct Caught {
     pub notes: usize,
     /// Control points that hold a hand's value.
     pub points: usize,
-    /// More notes were played than a loop holds; the first `MAXN` were kept.
+    /// More notes were played than a loop holds (the first `MAXN` were kept), or than the history remembers (the
+    /// oldest were already gone).
     pub full: bool,
 }
 
@@ -77,6 +78,11 @@ pub fn catch(hist: &History, spec: &Spec, out: &mut Loop) -> Caught {
         if !out.push(Note { at: at as u16, len: dur as u16, note, vel: h.vel.max(1) }) {
             res.full = true;
         }
+    }
+    // the history holds 256 notes over all lanes: if it has already dropped one of this lane's that started inside
+    // the window, the loop is short of it
+    if hist.lost(spec.lane) >= w0 - early {
+        res.full = true;
     }
     res.notes = out.n as usize;
     // the hands: only points made while this lane was the one in the player's hands, and only those the ring still holds

@@ -35,7 +35,9 @@ what was just played as the current lane's loop:
 - **Keep mode** REPLACE (default) or LAYER (the lane's old loop stays under the new take; a shorter old loop is
   repeated, a longer one gives its first bars);
 - limits: 128 notes per loop and 256 notes of history over all four lanes; more than that and the oldest are lost
-  (the engine counts when a catch was full; the screen does not show it yet).
+  A keep that lost notes this way says so: the dim words CATCH FULL stand in the top bar (FULL on the SNAP's lane
+  line) for as long as that loop is the lane's loop. The 256 are counted per lane: only a note of this lane that
+  started inside the kept bars and has already left the history counts.
 
 **Grab.** The top row of pads is the four lanes. Hold one: that lane is in your hands. The eight play pads (the two
 middle rows, lowest at the bottom left) play it: the notes of the key up from the lane's tonic, or the eight drum hits
@@ -80,15 +82,15 @@ the transport and MENU. Under it the timeline of the last eight bars on one hair
 what you played as fine dashes, a row and a colour per lane, the hands as fainter dots behind them, and the KEEP
 bracket (a pair of ink brackets over a faint fill, its words inside at the top left; dimmer while a keep waits for
 the bar line). Left, the rail: each lane a small ring of sixteen steps in its colour (a step is lit where a note
-starts, brighter for a louder one) with its name inside and a white playhead; the lane in your hands has a white
+starts, brighter for a louder one) with its name inside (cut to the letters that fit the ring: five of most names) and a white playhead; the lane in your hands has a white
 circle round it, the current lane a grey one, a muted lane is dimmed. Centre (PADS mode): the current lane's loop as
 a large ring of stepped segments (16 a bar, at most 64) with a white playhead and its name, length and note count
 inside; outside it the two hands as thin arcs that fill from their lower end with a white dot at the value, named
 and numbered below (TONE 62, SPACE 48); an arc's track is lighter when the loop holds a kept line for that hand.
 Right: the eight play pads as flat tiles (the note at the bottom left, a dot on the root notes, filled when
 pressed), KEEP as one segmented control, MUTE / UNDO / CLEAR / HOLD as plain words (lit and underlined when on, grey
-when there is nothing to undo) and the MODE row (the name between two chevrons, a dot per mode; a touch anywhere on
-the row steps to the next mode, the left chevron included).
+when there is nothing to undo) and the MODE row (the name between two chevrons, under it a dot per mode; the row is
+two touch targets: the left half, with the left chevron, steps back, the right half steps forward).
 
 Colour: each lane keeps its colour on the rail and on the timeline. Everything else is lit by the lane in your hands
 only (the big ring and its glow, the hand arcs, a pressed pad, the root dots, the mode dot, IN YOUR HANDS); with no

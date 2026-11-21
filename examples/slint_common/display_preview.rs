@@ -6296,7 +6296,62 @@ fn verify_encore(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
         shot(&format!("snap-{name}"));
     }
     app.layout = snap::ROVE;
+    // 12. a keep of more notes than a loop holds: a MIDI keyboard plays 150 notes into the lead in under four bars
+    app.sh.t.set(lp(3, L_MODE), modes::M_PADS);
+    app.current = 3;
+    for k in 0..150usize {
+        let key = move |f: usize| { let mut i = Input::default(); if f < 2 { i.midi_keys.0[60 + k % 24] = 90; } i };
+        play(&mut app, &mut proc, 3, &key);
+    }
+    while app.sh.out.tick.load(Relaxed).rem_euclid(BAR_TICKS) > 24 { play(&mut app, &mut proc, 1, &idle); }
+    app.keep(4);
+    play(&mut app, &mut proc, 8, &idle);
+    assert!(app.catch_full(3) && app.sh.loops[3].load().n as usize == MAXN, "the catch was full: {}", app.status);
+    refresh(ui, &mut app);
+    shot("catch-full");
+    play(&mut app, &mut proc, 200, &idle);
+    refresh(ui, &mut app);
+    shot("catch-full-later");
+    app.layout = snap::SNAP;
+    app.snap.view = 0;
+    play(&mut app, &mut proc, 2, &idle);
+    refresh(ui, &mut app);
+    shot("snap-catch-full");
+    app.layout = snap::ROVE;
+    app.undo();
+    play(&mut app, &mut proc, 4, &idle);
+    assert!(!app.catch_full(3));
     assert!(peak.get() <= 0.892, "the limiter held the whole run under its ceiling (peak {})", peak.get());
+    // 13. a lane that plays an instrument with a long name. The instrument here is a stand-in declared on a real
+    // note bus for this picture only ("Midnight Organ", 14 characters); no such app is installed.
+    {
+        let notes = Arc::new(note_bus::NoteBus::new());
+        notes.declare_instrument("midnight_organ", "Midnight Organ");
+        let mut app = EncoreApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), Some(notes), Arc::new(clock::Clock::new()));
+        let mut proc = app.audio_processor().unwrap();
+        app.sh.t.set(P_LANE, 3);
+        for _ in 0..40 {
+            if app.lane_name(3) == "MIDNIGHT ORGAN" { break; }
+            app.adjust(apps::encore::Row::Plays, 1, false);
+        }
+        assert_eq!(app.lane_name(3), "MIDNIGHT ORGAN");
+        play(&mut app, &mut proc, 30, &pads(&[3]));
+        refresh(ui, &mut app);
+        shot("long-name-held");
+        app.menu = true;
+        app.focus = 1;
+        play(&mut app, &mut proc, 2, &idle);
+        refresh(ui, &mut app);
+        shot("long-name-menu");
+        app.menu = false;
+        app.layout = snap::SNAP;
+        for (view, name) in [(0usize, "rings"), (1, "pads")] {
+            app.snap.view = view;
+            play(&mut app, &mut proc, 20, &pads(&[3]));
+            refresh(ui, &mut app);
+            shot(&format!("long-name-snap-{name}"));
+        }
+    }
     let (asum, an, aworst) = audio_us.get();
     let (psum, pn, pworst) = paint_ms.get();
     println!("ENCORE audio: {} blocks of 256 frames (5333 us each at 48 kHz): mean {:.1} us ({:.2} % of the block), worst {:.1} us ({:.2} %)", an, asum / an as f64, asum / an as f64 / 53.33, aworst, aworst / 53.33);

@@ -9,7 +9,7 @@
 //! lane held the screen is ink alone. No gradients, shadows or blur: the one glow is three flat translucent discs.
 //! Every touch target is 48 px each way or more.
 
-use crate::ui_kit::{arc, chevron, clip, halo, steps, text, width, Face};
+use crate::ui_kit::{arc, chevron, clip, elide, halo, steps, text, width, Face};
 use super::model::*;
 use super::modes::MODE_NAMES;
 use super::shared::{History, HCTL, HN};
@@ -60,6 +60,12 @@ pub const ACT_Y: i32 = 319;
 pub const ACT_H: i32 = 49;
 pub const MODE_Y: i32 = 372;
 pub const MODE_H: i32 = 56;
+/// Where the MODE row's two halves meet: the middle of the mode's name, between the two chevrons.
+pub const MODE_MID: i32 = 640;
+/// Most pixels a lane's name has inside its ring on the rail, inside the big ring, and on the SNAP's line.
+pub const RAIL_NAME_W: i32 = 42;
+pub const BIG_NAME_W: i32 = 176;
+pub const SNAP_NAME_W: i32 = 150;
 // the top bar
 pub const PLAY: (i32, i32, i32, i32) = (662, 0, 56, 48);
 pub const MENU: (i32, i32, i32, i32) = (722, 0, 78, 48);
@@ -83,8 +89,10 @@ pub enum HitId {
     Undo,
     Clear,
     Hold,
-    /// The MODE row: the next play mode of the current lane.
-    Mode,
+    /// The MODE row's left half (the left chevron): the play mode before this one.
+    ModePrev,
+    /// The MODE row's right half (the right chevron): the next play mode.
+    ModeNext,
     /// The play mode's own surface (every mode but PADS).
     Surface,
     // the settings sheet
@@ -154,7 +162,8 @@ pub fn hits(menu: bool, rows: usize, pads_mode: bool) -> Vec<Hit> {
         use crate::apps::encore::modes::{AH, AW, AX, AY};
         v.push(h(AX, AY, AW, AH, HitId::Surface));
     }
-    v.push(h(PX0, MODE_Y, 4 * SEG, MODE_H, HitId::Mode));
+    v.push(h(PX0, MODE_Y, MODE_MID - PX0, MODE_H, HitId::ModePrev));
+    v.push(h(MODE_MID, MODE_Y, PX0 + 4 * SEG - MODE_MID, MODE_H, HitId::ModeNext));
     for k in 0..8 {
         let (x, y) = pad_cell(k);
         v.push(h(x, y, PAD_W, PAD_H, HitId::Pad(k)));
@@ -207,6 +216,8 @@ pub struct View<'a> {
     pub limit: f32,
     pub duck: f32,
     pub armed: bool,
+    /// The current lane's loop was cut short: the last keep on it had more notes than a loop (or the history) holds.
+    pub full: bool,
     /// The current lane's play mode.
     pub mode: &'static str,
     pub pads_mode: bool,
@@ -359,18 +370,26 @@ pub fn paint_ring(c: &mut Canvas, cx: f32, cy: f32, rgb: u32, lv: &LaneView, mar
     if lv.pos >= 0.0 && mark != Mark::Held && !lv.lp.is_empty() {
         playhead(c, cx, cy, RING_R, 5.6, lv.pos);
     }
-    let name: String = lv.name.chars().take(5).collect::<String>().to_uppercase();
+    // a name wider than the ring's inside is cut to the letters that fit (five of most names)
+    let name = clip(&lv.name.to_uppercase(), Face::C14, 1.5, RAIL_NAME_W);
     text(c, &name, cx as i32, cy as i32 + 5, Face::C14, if lv.muted { DIM } else { INK }, 0, 1.5);
 }
+
+/// The dim words the top bar shows while the current lane's loop is one a full catch cut short.
+pub const FULL_WORDS: &str = "CATCH FULL";
 
 pub fn paint_main(c: &mut Canvas, v: &View) {
     // the top bar: the wordmark, then the tempo and key (or what just happened), the transport and MENU
     let x = 24 + text(c, "ENCORE", 24, 31, Face::C24, INK, -1, 7.0) + 22;
+    // CATCH FULL stays beside whatever else the bar says, for as long as the loop it is about is the lane's loop
+    let mut fx = 640;
+    if v.full {
+        fx -= text(c, FULL_WORDS, fx, 30, Face::R14, DIM, 1, 2.0) + 18;
+    }
     if !v.status.is_empty() {
-        text(c, &clip(&v.status.to_uppercase(), Face::M14, 1.5, 640 - x), x, 30, Face::M14, INK, -1, 1.5);
+        text(c, &clip(&v.status.to_uppercase(), Face::M14, 1.5, fx - x), x, 30, Face::M14, INK, -1, 1.5);
     } else {
         text(c, &format!("{:.0} BPM  \u{b7}  {}", v.bpm, v.key.to_uppercase()), x, 30, Face::R14, DIM, -1, 1.5);
-        let mut fx = 640;
         for (words, on) in [("DISARMED", !v.armed), ("LIMIT", v.limit < 0.98), ("DUCK", v.duck > 0.05)] {
             if on {
                 fx -= text(c, words, fx, 30, Face::R14, DIM, 1, 2.0) + 18;
@@ -463,10 +482,11 @@ pub fn paint_centre(c: &mut Canvas, v: &View) {
     text(c, line, cx as i32, cy as i32 - 46, Face::M14, if cur.muted { DIM } else { light }, 0, 3.0);
     let name = cur.name.to_uppercase();
     let ink = if cur.muted { DIM } else { INK };
-    if width(&name, Face::C46, 6.0) <= 176 {
+    if width(&name, Face::C46, 6.0) <= BIG_NAME_W {
         text(c, &name, cx as i32, cy as i32 + 8, Face::C46, ink, 0, 6.0);
     } else {
-        text(c, &clip(&name, Face::C24, 4.0, 176), cx as i32, cy as i32 + 2, Face::C24, ink, 0, 4.0);
+        // a long name (an instrument's) goes down a size, and one still too long ends in two dots
+        text(c, &elide(&name, Face::C24, 4.0, BIG_NAME_W), cx as i32, cy as i32 + 2, Face::C24, ink, 0, 4.0);
     }
     let line2 = if cur.lp.is_empty() { "EMPTY".to_string() } else { format!("{}  \u{b7}  {} NOTE{}", bars_words(cur.lp.bars), cur.lp.n, if cur.lp.n == 1 { "" } else { "S" }) };
     text(c, &line2, cx as i32, cy as i32 + 34, Face::R14, DIM, 0, 1.5);
@@ -510,15 +530,17 @@ fn paint_panel(c: &mut Canvas, v: &View) {
             c.rect(x, ACT_Y + 11, 1, 24, LINE2);
         }
     }
-    // MODE: the caption, the name between two chevrons, a dot for every mode
-    text(c, "MODE", PX0, 403, Face::R14, DIM, -1, 2.5);
-    text(c, v.mode, 640, 406, Face::C24, INK, 0, 4.0);
-    chevron(c, 578.0, 398.0, -1.0, INK);
-    chevron(c, 702.0, 398.0, 1.0, INK);
+    // MODE: the caption, the name between two chevrons (the left one steps back, the right one forward), and
+    // under the name a dot for every mode
+    text(c, "MODE", PX0, 401, Face::R14, DIM, -1, 2.5);
+    text(c, v.mode, MODE_MID, 404, Face::C24, INK, 0, 4.0);
+    chevron(c, (MODE_MID - 62) as f32, 396.0, -1.0, INK);
+    chevron(c, (MODE_MID + 62) as f32, 396.0, 1.0, INK);
     let at = MODE_NAMES.iter().position(|m| *m == v.mode).unwrap_or(0);
-    for i in 0..MODE_NAMES.len() {
-        let x = (PX0 + 4 * SEG - 3) as f32 - (MODE_NAMES.len() - 1 - i) as f32 * 11.0;
-        c.circle(x, 398.0, if i == at { 3.5 } else { 2.5 }, if i == at { light } else { TICK });
+    let n = MODE_NAMES.len();
+    for i in 0..n {
+        let x = MODE_MID as f32 + (i as f32 - (n - 1) as f32 / 2.0) * 11.0;
+        c.circle(x, 420.0, if i == at { 3.5 } else { 2.5 }, if i == at { light } else { TICK });
     }
 }
 

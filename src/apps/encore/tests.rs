@@ -586,8 +586,30 @@ fn the_scroll_buttons_and_the_mode_chip_step_the_current_lanes_mode_and_each_lan
     r.frame(&down);
     assert_eq!(r.app.mode(3), M_GLIDE);
     assert_eq!(r.app.status, "LEAD MODE: GLIDE");
-    r.touch((PX0 + 50) as f32, (MODE_Y + 10) as f32, 1);
+    // the MODE row: the right chevron steps forward, the left one back; each is a target of its own
+    let (prev, next) = (((MODE_MID - 62) as f32, (MODE_Y + 24) as f32), ((MODE_MID + 62) as f32, (MODE_Y + 24) as f32));
+    let hs = hits(false, 0, false);
+    let of = |p: (f32, f32)| hs.iter().find(|h| h.contains(p.0, p.1)).map(|h| h.id);
+    assert_eq!((of(prev), of(next)), (Some(HitId::ModePrev), Some(HitId::ModeNext)));
+    for h in hs.iter().filter(|h| matches!(h.id, HitId::ModePrev | HitId::ModeNext)) {
+        assert!(h.w >= 48.0 && h.h >= 48.0, "{:?} is {} x {}", h.id, h.w, h.h);
+    }
+    r.touch(next.0, next.1, 1);
     assert_eq!(r.app.mode(3), M_FLUX);
+    r.touch(next.0, next.1, 1);
+    assert_eq!(r.app.mode(3), M_STRUM);
+    r.touch(prev.0, prev.1, 1);
+    assert_eq!(r.app.mode(3), M_FLUX);
+    assert_eq!(r.app.status, "LEAD MODE: FLUX");
+    // the row's far ends belong to the same two targets, and back from the first mode wraps to the last
+    r.touch((PX0 + 10) as f32, (MODE_Y + 10) as f32, 1);
+    r.touch((PX0 + 10) as f32, (MODE_Y + 10) as f32, 1);
+    assert_eq!(r.app.mode(3), M_PADS);
+    r.touch((PX0 + 10) as f32, (MODE_Y + 10) as f32, 1);
+    assert_eq!(r.app.mode(3), modes::MODE_NAMES.len() as i32 - 1);
+    r.touch((PX0 + 4 * SEG - 10) as f32, (MODE_Y + 10) as f32, 1);
+    assert_eq!(r.app.mode(3), M_PADS);
+    r.app.sh.t.set(lp(3, L_MODE), M_FLUX);
     let mut up = Input::default();
     up.navigation_steps = 1;
     r.frame(&up);
@@ -605,6 +627,160 @@ fn the_scroll_buttons_and_the_mode_chip_step_the_current_lanes_mode_and_each_lan
         r.frame(&down);
     }
     assert_eq!(r.app.mode(1), M_FLUX);
+}
+
+/// The pixels of two pictures of the same size that differ, as (x, y).
+fn differing(a: &[u8], b: &[u8], w: i32) -> Vec<(i32, i32)> {
+    a.chunks_exact(4).zip(b.chunks_exact(4)).enumerate().filter(|(_, (p, q))| p != q).map(|(i, _)| (i as i32 % w, i as i32 / w)).collect()
+}
+
+#[test]
+fn a_long_instrument_name_stays_inside_its_ring_its_line_and_its_pad_on_both_screens() {
+    use crate::ui_kit::{clip, elide, width, Face};
+    let name = "Midnight Organ";
+    assert_eq!(name.chars().count(), 14);
+    let (modbus, mixer, bus, notes) = (Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), Arc::new(NoteBus::new()));
+    notes.declare_instrument("midnight_organ", name).unwrap();
+    let mut app = EncoreApp::new(modbus, mixer, bus, Some(notes), Arc::new(Clock::new()));
+    app.sh.t.set(P_LANE, 3);
+    app.tick(&Input::default());
+    let short = app.paint();
+    let short_menu = {
+        app.menu = true;
+        let p = app.paint();
+        app.menu = false;
+        p
+    };
+    assert!(app.routes[3].set_by_label(name), "the instrument is in the Plays list");
+    assert_eq!(app.lane_name(3), "MIDNIGHT ORGAN");
+    // what each place draws of it: whole letters that fit, and two dots where there is room to say it was cut
+    let upper = app.lane_name(3);
+    let rail = clip(&upper, Face::C14, 1.5, RAIL_NAME_W);
+    let big = elide(&upper, Face::C24, 4.0, BIG_NAME_W);
+    let snap_line = elide(&upper, Face::C24, 3.0, SNAP_NAME_W);
+    assert!(width(&rail, Face::C14, 1.5) <= RAIL_NAME_W && !rail.is_empty() && upper.starts_with(&rail), "{rail}");
+    assert!(width(&big, Face::C24, 4.0) <= BIG_NAME_W && big.ends_with("..") && big.len() > 6, "{big}");
+    assert!(width(&snap_line, Face::C24, 3.0) <= SNAP_NAME_W && snap_line.ends_with(".."), "{snap_line}");
+    assert_eq!(elide("LEAD", Face::C24, 4.0, BIG_NAME_W), "LEAD", "a name that fits is left alone");
+    // the Rove's main screen: nothing changes outside lane 4's ring and the big ring's name
+    let long = app.paint();
+    let cy = RING_Y0 + 3 * RING_STEP;
+    let d = differing(&short, &long, W);
+    assert!(!d.is_empty());
+    for (x, y) in d {
+        let in_rail = (x - RING_X).abs() <= RAIL_NAME_W / 2 + 1 && (y - cy).abs() <= 10;
+        let in_big = (x as f32 - BIG_X).abs() <= BIG_NAME_W as f32 / 2.0 + 2.0 && (y as f32 - BIG_Y - 4.0).abs() <= 34.0;
+        assert!(in_rail || in_big, "the long name reaches {x},{y}");
+    }
+    // the settings sheet: only the title and the rows that name the lane or what it plays
+    app.menu = true;
+    let long_menu = app.paint();
+    app.menu = false;
+    for (x, y) in differing(&short_menu, &long_menu, W) {
+        let title = y < 50;
+        let (r0, r1) = (row_rect(0), row_rect(1));
+        let rows = [r0, r1].iter().any(|r| x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3);
+        assert!(title || rows, "the long name reaches {x},{y} of the sheet");
+    }
+    // the SNAP: lane 4's ring and the name's line (RINGS); lane 4's pad (PADS)
+    app.layout = snap::SNAP;
+    for (view, boxes) in [(0usize, vec![(280 - 22, 112 - 10, 44, 20), (8, 158, 304, 26)]), (1, vec![(7 + 3 * 78, 24, 72, 39)])] {
+        app.snap.view = view;
+        app.routes[3].reset();
+        let a = app.paint();
+        assert!(app.routes[3].set_by_label(name));
+        let b = app.paint();
+        assert_eq!(a.len(), (snap::SNAP_W * snap::SNAP_H * 4) as usize);
+        let d = differing(&a, &b, snap::SNAP_W);
+        assert!(!d.is_empty(), "SNAP view {view} shows the name");
+        for (x, y) in d {
+            // (the row line at the bottom shows Plays when that is the row in focus)
+            let row_line = y >= 196 && y < 218;
+            assert!(row_line || boxes.iter().any(|r| x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3), "SNAP view {view}: the long name reaches {x},{y}");
+        }
+    }
+}
+
+/// Plays `n` short notes on the current lane from a MIDI keyboard, one every `every` frames, each a different pitch
+/// or time so none is merged by the catch.
+fn play_many(r: &mut Rig, n: usize, every: usize) {
+    for k in 0..n {
+        let mut i = Input::default();
+        i.midi_keys.0[48 + k % 24] = 90;
+        r.frames(every - 1, &i);
+        r.idle(1);
+    }
+}
+
+#[test]
+fn a_keep_that_drops_notes_says_catch_full_until_that_loop_is_replaced() {
+    // more than a loop holds: 150 notes in under four bars (a bar is 120 frames)
+    let mut r = Rig::empty();
+    r.app.sh.t.set(P_PULL, 0);
+    r.idle(10);
+    play_many(&mut r, 150, 3);
+    r.to_bar_plus(8);
+    assert!(!r.app.view().full);
+    let clean = r.app.paint();
+    r.app.keep(4);
+    r.idle(4);
+    assert!(r.app.status.starts_with("KEPT 4 BARS ON LEAD: 128 NOTES"), "{}", r.app.status);
+    assert_eq!(r.lp(3).n as usize, MAXN);
+    assert_eq!(r.app.sh.out.full.load(Relaxed), 1);
+    assert!(r.app.view().full && r.app.catch_full(3) && !r.app.catch_full(2));
+    // the words are on the picture, dim, in the top bar, also once the KEPT line has gone
+    use crate::ui_kit::{width, Face};
+    let w = width(FULL_WORDS, Face::R14, 2.0);
+    let words_lit = |px: &[u8]| (16..34).flat_map(|y| (640 - w..640).map(move |x| (x, y))).filter(|(x, y)| px[((y * W + x) * 4) as usize] > 50).count();
+    assert_eq!(words_lit(&clean), 0);
+    let px = r.app.paint();
+    assert!(words_lit(&px) > 60, "CATCH FULL is drawn ({} lit pixels)", words_lit(&px));
+    let brightest = (16..34).flat_map(|y| (640 - w..640).map(move |x| (x, y))).map(|(x, y)| px[((y * W + x) * 4) as usize]).max().unwrap();
+    assert!(brightest <= (DIM >> 16) as u8 + 2, "the words are dim ({brightest})");
+    r.idle(STATUS_FRAMES as usize + 5);
+    assert!(r.app.status.is_empty() && words_lit(&r.app.paint()) > 60);
+    // another lane does not show it; the SNAP says FULL on the lane's line
+    r.app.sh.mute[3].store(true, Relaxed);
+    r.idle(90);
+    r.app.current = 2;
+    assert!(!r.app.view().full && words_lit(&r.app.paint()) == 0);
+    r.app.current = 3;
+    r.app.sh.mute[3].store(false, Relaxed);
+    r.app.layout = snap::SNAP;
+    let with = r.app.paint();
+    r.app.full_mark[3] = None;
+    let without = r.app.paint();
+    assert!(differing(&with, &without, snap::SNAP_W).iter().all(|(_, y)| (164..182).contains(y)) && with != without, "the SNAP's line says FULL");
+    r.app.layout = snap::ROVE;
+    r.app.full_mark[3] = Some(r.app.sh.loops[3].rev.load(Relaxed));
+    assert!(r.app.view().full);
+    // UNDO takes the short loop away, and the words with it; a keep that fits does not say it
+    r.app.undo();
+    r.idle(3);
+    assert!(!r.app.view().full);
+    r.idle(600);
+    play_many(&mut r, 6, 12);
+    r.to_bar_plus(8);
+    r.app.keep(1);
+    r.idle(4);
+    assert!(r.app.status.starts_with("KEPT 1 BAR ON LEAD"), "{}", r.app.status);
+    assert!(!r.app.view().full && r.app.sh.out.full.load(Relaxed) == 1);
+
+    // more than the history remembers: 300 notes in eight bars, of which the ring of 256 has lost the first
+    let mut r = Rig::empty();
+    r.app.sh.t.set(P_PULL, 0);
+    r.idle(10);
+    play_many(&mut r, 300, 3);
+    r.to_bar_plus(8);
+    r.app.keep(8);
+    r.idle(4);
+    assert!(r.app.status.starts_with("KEPT 8 BARS ON LEAD"), "{}", r.app.status);
+    assert!(r.app.view().full, "the history had lost notes inside the eight bars");
+    // a keep of the last bar alone lost nothing
+    r.app.keep(1);
+    r.idle(4);
+    assert!(r.app.status.starts_with("KEPT 1 BAR ON LEAD"), "{}", r.app.status);
+    assert!(!r.app.view().full);
 }
 
 #[test]
