@@ -970,7 +970,9 @@ pub mod legacy_names {
 
     /// The v6 pass over a saves folder, once (`.names_v6` is the marker). First the folders an app's own files live in
     /// move to the new id (`saves/nibble` -> `saves/chipset`, `saves/presets/fabula-2` -> `saves/presets/phrase-2`:
-    /// routes, MIDI-learn tables, presets, favourites, Fabula's MIDI files), unless the new folder is already there.
+    /// routes, MIDI-learn tables, presets, favourites, Fabula's MIDI files). Where the new folder is already there
+    /// (a build with the new name ran first), what it lacks moves into it and nothing in it is replaced; a file both
+    /// folders have stays in the old folder, which is then left where it is.
     /// Then every `*.json` is rewritten as in the v5 pass, the original kept as `<file>.pre-rename6`. Returns how many
     /// folders and files changed. A folder that names neither app is left byte for byte as it was.
     pub fn migrate_root_v6(root: &Path) -> usize {
@@ -986,7 +988,18 @@ pub mod legacy_names {
                     let Some(rest) = name.strip_prefix(old) else { continue };
                     let copy = rest.strip_prefix('-').is_some_and(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()));
                     let to = dir.join(format!("{new}{rest}"));
-                    if (rest.is_empty() || copy) && !to.exists() && std::fs::rename(&path, &to).is_ok() { n += 1; }
+                    if !(rest.is_empty() || copy) { continue; }
+                    if !to.exists() {
+                        if std::fs::rename(&path, &to).is_ok() { n += 1; }
+                    } else if to.is_dir() {
+                        let mut moved = false;
+                        for f in std::fs::read_dir(&path).into_iter().flatten().flatten() {
+                            let dst = to.join(f.file_name());
+                            if !dst.exists() && std::fs::rename(f.path(), &dst).is_ok() { moved = true; }
+                        }
+                        let _ = std::fs::remove_dir(&path); // goes only when it is empty now
+                        if moved { n += 1; }
+                    }
                 }
             }
         }
@@ -1098,6 +1111,26 @@ pub mod legacy_names {
                 assert!(!apps.iter().any(|m| m.id == *old_id || m.name == *old_name), "{old_id} is gone");
                 assert!(crate::presets::factory_data::IDS.contains(new_id) && !crate::presets::factory_data::IDS.contains(old_id));
             }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn an_old_folder_moves_into_a_new_one_that_is_already_there_without_replacing_anything() {
+            // a build with the new names ran first (a test run saves a MIDI file into saves/phrase), then the pass runs
+            let dir = std::env::temp_dir().join(format!("portamax-names6-merge-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            for d in ["fabula/takes", "phrase", "nibble", "chipset"] { std::fs::create_dir_all(dir.join(d)).unwrap(); }
+            std::fs::write(dir.join("fabula/routes.json"), r#"{"rows":[]}"#).unwrap();
+            std::fs::write(dir.join("fabula/takes/one.mid"), b"old").unwrap();
+            std::fs::write(dir.join("fabula/a.mid"), b"old").unwrap();
+            std::fs::write(dir.join("phrase/a.mid"), b"new").unwrap();
+            std::fs::write(dir.join("nibble/routes.json"), r#"{"rows":[]}"#).unwrap();
+            assert_eq!(migrate_all(&dir), 2, "two folders gave something");
+            assert!(dir.join("phrase/routes.json").exists() && dir.join("phrase/takes/one.mid").exists(), "what the new folder lacked moved in");
+            assert_eq!(std::fs::read(dir.join("phrase/a.mid")).unwrap(), b"new", "nothing in the new folder is replaced");
+            assert_eq!(std::fs::read(dir.join("fabula/a.mid")).unwrap(), b"old", "and the file both had is still in the old folder");
+            assert!(dir.join("chipset/routes.json").exists() && !dir.join("nibble").exists(), "an old folder that is empty afterwards is removed");
+            assert_eq!(migrate_all(&dir), 0, "runs once");
             let _ = std::fs::remove_dir_all(&dir);
         }
 
