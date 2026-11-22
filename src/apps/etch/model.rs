@@ -504,7 +504,13 @@ pub const M_HOLDK: usize = 34;
 pub const M_LAGDEG: usize = 35;
 pub const M_INERTIA: usize = 36;
 pub const M_CEIL: usize = 37;
-pub const NP: usize = 38;
+// the platter's feel layer (docs/PLATTER.md section 5b), appended after the motor settings
+pub const V_ON: usize = 38;
+pub const V_INERTIA: usize = 39;
+pub const V_START: usize = 40;
+pub const V_BRAKE: usize = 41;
+pub const V_COAST: usize = 42;
+pub const NP: usize = 43;
 
 pub static DEFS: [Def; NP] = [
     dw("Mode", 0, MODES as i32 - 1, 0),
@@ -556,10 +562,20 @@ pub static DEFS: [Def; NP] = [
     // the position loop's stiffness in mN m a radian
     d("Hold stiffness", 10, 600, 300, 10),
     d("Lag flag", 1, 45, 6, 1),
-    // tenths of a g cm2 (2000 = 200 g cm2 = 2.0e-5 kg m2, the simulator's old estimate)
-    d("Platter inertia", 10, 3000, 2000, 1),
-    // tenths of a mN m (80 = the simulator's old estimate of 8)
-    d("Motor ceiling", 10, 80, 80, 1),
+    // tenths of a g cm2 (42 = 4.2 g cm2 = 4.2e-7 kg m2, the real disc and rotor; 2000 is the simulator's old estimate)
+    d("Platter inertia", 10, 3000, 42, 1),
+    // tenths of a mN m (52 = the BO2008's stall at 7.6 V; 80 is the simulator's old estimate)
+    d("Motor ceiling", 10, 80, 52, 1),
+    // the feel layer: a heavy virtual platter the controller renders (a Technics SL-1200's by default)
+    dw("Feel layer", 0, 1, 1),
+    // kg cm2 (295 = 0.0295 kg m2, worked out from the SL-1200's start torque and start time)
+    d("Virtual platter", 5, 1000, 295, 5),
+    // milliseconds to 33 1/3 rpm from rest
+    d("Start time", 100, 3000, 700, 10),
+    // milliseconds to stop from 33 1/3 rpm with the full brake
+    d("Brake time", 100, 5000, 1000, 10),
+    // seconds: the coast's time constant with no drive and no brake
+    d("Coast time", 1, 120, 20, 1),
 ];
 
 pub const CURVES: [&str; 3] = ["SMOOTH", "SHARP", "CUT"];
@@ -570,7 +586,7 @@ pub const SIMPLIFY: [&str; 4] = ["OFF", "LOW", "MEDIUM", "HIGH"];
 pub const SIMPLIFY_EPS: [f32; 4] = [0.002, 0.006, 0.015, 0.03];
 
 pub fn is_choice(i: usize) -> bool {
-    matches!(i, P_MODE | P_SYNC | P_SNAP | P_CURVE | P_FHOLD | P_CLICK | P_OVERDUB | P_TAKES | P_SIMPLIFY | P_CHAIN | H_ON | H_EACH | M_LEAD)
+    matches!(i, P_MODE | P_SYNC | P_SNAP | P_CURVE | P_FHOLD | P_CLICK | P_OVERDUB | P_TAKES | P_SIMPLIFY | P_CHAIN | H_ON | H_EACH | M_LEAD | V_ON)
 }
 
 /// The torque limit in mN m for the Platter torque setting, as a share of the platter's old ceiling of 8 mN m.
@@ -589,9 +605,33 @@ pub fn torque_for(t: &crate::apps::voice_kit::Table<NP>) -> f32 {
     ceiling_mnm(t) * t.get(P_TORQUE).clamp(10, 100) as f32 / 100.0
 }
 
-/// The platter model's numbers from the MOTOR settings (their defaults are the simulator's old constants exactly).
+/// The platter model's numbers from the MOTOR and FEEL settings (their defaults are `ModelParams::technics`).
 pub fn model_params(t: &crate::apps::voice_kit::Table<NP>) -> crate::platter::ModelParams {
-    crate::platter::ModelParams { inertia: t.get(M_INERTIA) as f64 / 1.0e8, torque_ceiling: ceiling_mnm(t), hold_k: t.get(M_HOLDK) as f64 / 1000.0 }
+    crate::platter::ModelParams {
+        inertia: t.get(M_INERTIA) as f64 / 1.0e8,
+        torque_ceiling: ceiling_mnm(t),
+        hold_k: t.get(M_HOLDK) as f64 / 1000.0,
+        virt_inertia: if t.get(V_ON) != 0 { t.get(V_INERTIA) as f64 / 1.0e4 } else { 0.0 },
+        start_s: t.get(V_START) as f64 / 1000.0,
+        brake_s: t.get(V_BRAKE) as f64 / 1000.0,
+        coast_s: t.get(V_COAST) as f64,
+    }
+}
+
+/// The whole-feel presets the FEEL page offers: the settings each one sets, in the order
+/// (platter inertia, motor ceiling, hold stiffness, feel layer, virtual platter, start, brake, coast).
+pub const FEEL_SETTINGS: [usize; 8] = [M_INERTIA, M_CEIL, M_HOLDK, V_ON, V_INERTIA, V_START, V_BRAKE, V_COAST];
+pub const FEEL_PRESETS: [(&str, [i32; 8]); 2] = [
+    ("TECHNICS SL-1200", [42, 52, 300, 1, 295, 700, 1000, 20]),
+    ("SIM ESTIMATE (OLD)", [2000, 80, 300, 0, 295, 700, 1000, 20]),
+];
+/// The index of the feel preset the settings hold, or `None` (custom).
+pub fn feel_preset_at(t: &crate::apps::voice_kit::Table<NP>) -> Option<usize> {
+    FEEL_PRESETS.iter().position(|(_, v)| {
+        // the four numbers of the feel layer only count while the layer is on
+        let n = if t.get(V_ON) != 0 { 8 } else { 4 };
+        FEEL_SETTINGS.iter().zip(v).take(n).all(|(s, x)| t.get(*s) == *x)
+    })
 }
 
 /// The torque ceilings the MOTOR page offers (name, tenths of mN m). The first is the simulator's old estimate; the

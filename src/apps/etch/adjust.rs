@@ -21,6 +21,10 @@ pub enum Fld {
     Tech(usize),
     TechReset,
     TechKeep,
+    /// With new numbers waiting on an EDITED pattern: replace the edits with the new curve.
+    TechRegen,
+    /// With new numbers waiting on an EDITED pattern: make the new curve and replay the hand edits on it.
+    TechMerge,
     NodeT,
     NodeP,
     NodeShape,
@@ -132,6 +136,12 @@ impl EtchApp {
             0 => match &self.tech {
                 None => vec![Note(0), Note(10)],
                 Some(t) => {
+                    if let Some(p) = self.pending() {
+                        // new numbers wait on an edited pattern: the numbers that moved, and the three choices
+                        let mut v: Vec<Fld> = (0..library::all()[t.entry].tech.count()).filter(|i| p.vals.get(*i) != t.vals.get(*i)).map(Tech).collect();
+                        v.extend([TechKeep, TechRegen, TechMerge]);
+                        return v;
+                    }
                     let mut v: Vec<Fld> = (0..library::all()[t.entry].tech.count()).map(Tech).collect();
                     v.push(TechReset);
                     v.push(TechKeep);
@@ -241,14 +251,18 @@ impl EtchApp {
             Tech(i) => match &self.tech {
                 Some(t) => match library::all()[t.entry].tech.spec(i) {
                     Some((sp, _)) => {
-                        let v = t.vals.get(i).copied().unwrap_or(sp.min);
-                        num(&library::all()[t.entry].tech.label(i), tq::show(sp, v), tq::frac(sp, v), !t.edited)
+                        // the numbers waiting for a choice are the ones shown while there are any
+                        let v = self.pending().and_then(|p| p.vals.get(i)).or(t.vals.get(i)).copied().unwrap_or(sp.min);
+                        num(&library::all()[t.entry].tech.label(i), tq::show(sp, v), tq::frac(sp, v), true)
                     }
                     None => mk(SlotKind::None, "", String::new(), None, false),
                 },
                 None => mk(SlotKind::None, "", String::new(), None, false),
             },
             TechReset => tile(if confirm(TechReset) { "TAP AGAIN: REPLACES YOUR EDITS" } else { "RESET TO DEFAULTS" }, confirm(TechReset)),
+            TechRegen => tile(if confirm(TechRegen) { "TAP AGAIN: REPLACES YOUR EDITS" } else { "REGENERATE FROM NUMBERS" }, confirm(TechRegen)),
+            TechMerge => tile("MERGE EDITS", false),
+            TechKeep if self.pending().is_some() => tile("KEEP AS EDITED", false),
             TechKeep => match &self.tech {
                 Some(t) if t.edited => tile(if confirm(TechKeep) { "TAP AGAIN: REPLACES YOUR EDITS" } else { "REGENERATE FROM NUMBERS" }, confirm(TechKeep)),
                 _ => tile("KEEP AS EDITED", false),
@@ -343,7 +357,60 @@ impl EtchApp {
         let steps = (self.pat.len() * 64.0) as usize;
         let fastest = (0..steps).map(|k| (r.pos((k + 1) as f32 / 64.0) - r.pos(k as f32 / 64.0)).abs() * 64.0 * bpm).fold(0.0f32, f32::max);
         if fastest > crate::platter::MAX_RPM {
-            self.say(&format!("{:.0} RPM: FASTER THAN THE MOTOR CAN TURN ({:.0})", fastest, crate::platter::MAX_RPM));
+            self.say(&format!("{:.0} RPM: MOTOR TOPS OUT AT {:.0}", fastest, crate::platter::MAX_RPM));
+        }
+    }
+
+    /// The numbers waiting for a choice, while they still belong to this pattern (any change to the pattern ends the wait).
+    pub fn pending(&self) -> Option<&Pending> {
+        let (p, t) = (self.tech_pending.as_ref()?, self.tech.as_ref()?);
+        (t.edited && p.entry == t.entry && p.gen == self.gen).then_some(p)
+    }
+
+    /// The page's fields changed shape (new numbers waiting, or the wait over): focus and a held button start again.
+    fn adj_reshape(&mut self) {
+        self.adj_focus = 0;
+        self.adj_sub = 0;
+        self.adj_hold = None;
+        self.adj_confirm = None;
+    }
+
+    /// What merging the edited pattern onto the curve `vals` make would do now: (edits that find a place, edits that do not).
+    pub fn merge_preview(&self, vals: &[f32]) -> Option<(usize, usize)> {
+        let t = self.tech.as_ref()?;
+        let e = library::all().get(t.entry)?;
+        let (old, new) = (e.make(&self.pat, &t.vals), e.make(&self.pat, vals));
+        merge::merge(&old, &self.pat, &new).ok().map(|r| (r.applied, r.dropped.len()))
+    }
+
+    /// MERGE EDITS: the curve the waiting numbers make, with every hand edit replayed on it. One undo step; the result is
+    /// EDITED, with the new numbers as its base. What could not be replayed is listed on the graph.
+    pub fn merge_edits(&mut self) {
+        let (Some(p), Some(t)) = (self.pending().cloned(), self.tech.clone()) else { return };
+        let Some(e) = library::all().get(t.entry) else { return };
+        let (old, new) = (e.make(&self.pat, &t.vals), e.make(&self.pat, &p.vals));
+        match merge::merge(&old, &self.pat, &new) {
+            Err(why) => self.say(why),
+            Ok(r) => {
+                self.push_hist();
+                let differs = r.pat.nodes != new.nodes || r.pat.gates != new.gates;
+                self.pat = r.pat;
+                if let Some(t) = self.tech.as_mut() {
+                    t.vals = p.vals;
+                    t.edited = differs;
+                }
+                self.tech_pending = None;
+                self.sel_node = None;
+                self.sel_gate = None;
+                self.sel = None;
+                self.adj_changed();
+                self.adj_reshape();
+                let n = r.dropped.len();
+                self.say(format!("MERGED: {} EDIT{} APPLIED, {} DROPPED", r.applied, if r.applied == 1 { "" } else { "S" }, n));
+                let mut lines = vec![format!("MERGED: {} EDIT{} APPLIED{}", r.applied, if r.applied == 1 { "" } else { "S" }, if n > 0 { format!(", {n} DROPPED:") } else { String::new() })];
+                lines.extend(r.dropped);
+                self.merge_note = Some((lines, 0));
+            }
         }
     }
 
@@ -358,11 +425,37 @@ impl EtchApp {
         match f {
             Tech(i) => {
                 let Some(t) = self.tech.clone() else { return };
+                let Some((sp, _)) = library::all()[t.entry].tech.spec(i) else { return };
                 if t.edited {
-                    self.say("EDITED BY HAND: REGENERATE TO USE THE NUMBERS AGAIN");
+                    // a number moved on an edited pattern is a proposal: the pattern is not touched until one of the three
+                    // choices is made (KEEP AS EDITED, REGENERATE FROM NUMBERS, MERGE EDITS)
+                    let before = self.pending().map(|p| p.vals.clone());
+                    let mut vals = before.clone().unwrap_or_else(|| t.vals.clone());
+                    let cur = vals.get(i).copied().unwrap_or(sp.min);
+                    let nv = tq::nudge(sp, cur, d, m);
+                    if nv == cur {
+                        return;
+                    }
+                    vals[i] = nv;
+                    let moved = vals.iter().zip(&t.vals).filter(|(a, b)| (**a - **b).abs() > 1e-6).count();
+                    if moved > 3 {
+                        self.say("THREE NUMBERS AT A TIME: MERGE, REGENERATE OR KEEP FIRST");
+                        return;
+                    }
+                    if moved == 0 {
+                        self.tech_pending = None;
+                        self.adj_reshape();
+                        self.say("THE NUMBERS ARE BACK AS THEY WERE");
+                        return;
+                    }
+                    let (kept, dropped) = self.merge_preview(&vals).unwrap_or((0, 0));
+                    self.tech_pending = Some(Pending { entry: t.entry, vals, gen: self.gen, kept, dropped });
+                    if before.is_none() {
+                        self.adj_reshape();
+                    }
+                    self.say(format!("MERGE WOULD KEEP {kept} EDIT{} AND DROP {dropped}", if kept == 1 { "" } else { "S" }));
                     return;
                 }
-                let Some((sp, _)) = library::all()[t.entry].tech.spec(i) else { return };
                 let cur = t.vals.get(i).copied().unwrap_or(sp.min);
                 let nv = tq::nudge(sp, cur, d, m);
                 if nv == cur {
@@ -471,6 +564,30 @@ impl EtchApp {
         use Fld::*;
         match f {
             NodeShape | PatSound | PatBars | PatSwing => {}
+            TechKeep if self.pending().is_some() => {
+                self.tech_pending = None;
+                self.adj_reshape();
+                self.say("KEPT AS EDITED: THE NUMBERS ARE BACK AS THEY WERE");
+            }
+            TechRegen => {
+                let Some(p) = self.pending().cloned() else { return };
+                if self.adj_confirm.map(|c| c.0) != Some(TechRegen) {
+                    self.adj_confirm = Some((TechRegen, 90));
+                    self.say("TAP AGAIN TO REPLACE WHAT YOU EDITED (UNDO BRINGS IT BACK)");
+                    return;
+                }
+                self.adj_confirm = None;
+                self.push_hist();
+                if let Some(t) = self.tech.as_mut() {
+                    t.vals = p.vals;
+                    t.edited = false;
+                }
+                self.tech_pending = None;
+                self.tech_apply();
+                self.adj_reshape();
+                self.say("REGENERATED FROM THE NEW NUMBERS");
+            }
+            TechMerge => self.merge_edits(),
             TechReset | TechKeep => {
                 let edited = self.tech.as_ref().is_some_and(|t| t.edited);
                 if f == TechKeep && !edited {

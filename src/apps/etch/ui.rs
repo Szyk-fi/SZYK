@@ -26,6 +26,10 @@ pub const GH: i32 = 210;
 pub const FX: i32 = 76;
 pub const FY: i32 = 318;
 pub const FW: i32 = 560;
+/// The plot inside the graph and the fader lane: a gutter on the left for the turn numbers, a small margin on the right.
+pub const PLOT_L: f32 = 28.0;
+pub const PLOT_R: f32 = 8.0;
+pub const PLOT_W: f32 = GW as f32 - PLOT_L - PLOT_R;
 pub const FH: i32 = 48;
 pub const HUM_X: i32 = 76;
 pub const HUM_Y: i32 = 372;
@@ -240,10 +244,10 @@ impl Frame {
         Frame { len: p.len(), lo: r(lo), hi: r(hi).max(r(lo) + 0.5), geo }
     }
     pub fn x(&self, t: f32) -> f32 {
-        GX as f32 + 6.0 + t / self.len * (GW as f32 - 12.0)
+        GX as f32 + PLOT_L + t / self.len * PLOT_W
     }
     pub fn t(&self, x: f32) -> f32 {
-        ((x - GX as f32 - 6.0) / (GW as f32 - 12.0) * self.len).clamp(0.0, self.len)
+        ((x - GX as f32 - PLOT_L) / PLOT_W * self.len).clamp(0.0, self.len)
     }
     pub fn y(&self, p: f32) -> f32 {
         self.geo.gy as f32 + 8.0 + (self.hi - p) / (self.hi - self.lo) * (self.geo.gh as f32 - 16.0)
@@ -315,6 +319,40 @@ pub struct View<'a> {
     pub lag_deg: Option<f32>,
     /// A change waits for the start of the next loop.
     pub pending: bool,
+    /// The library's chosen technique is the one making this pattern: its key numbers now (label, value).
+    pub live: Option<Vec<(String, String)>>,
+    /// What the last MERGE EDITS did, line by line (the first line says how many edits landed, the rest are the dropped ones).
+    pub merge_note: Option<&'a [String]>,
+}
+
+/// A number with at most two decimals and no trailing zeros: 0.25, 1.4, 3, -1.
+/// A line that fits `room` pixels: whole words and three dots, never a word cut in two.
+pub fn fit_words(text: &str, face: Face, spacing: f32, room: i32) -> String {
+    if kit::width(text, face, spacing) <= room {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for w in text.split(' ') {
+        let next = if out.is_empty() { w.to_string() } else { format!("{out} {w}") };
+        if kit::width(&format!("{next}..."), face, spacing) > room {
+            break;
+        }
+        out = next;
+    }
+    if out.is_empty() {
+        return kit::clip(text, face, spacing, room);
+    }
+    format!("{out}...")
+}
+
+pub fn plain(v: f32) -> String {
+    let s = format!("{v:.2}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s.is_empty() || s == "-0" {
+        "0".to_string()
+    } else {
+        s.to_string()
+    }
 }
 
 /// `s` broken into lines of at most `w` pixels (at most `max` lines; the last is cut with its tail if the words
@@ -360,11 +398,19 @@ fn curve(c: &mut Canvas, geo: Geo, x0: i32, ys: &[f32], thick: f32, rgb: u32, al
 
 fn header(c: &mut Canvas, v: &View) {
     let x = 24 + kit::text(c, "ETCH", 24, 31, Face::C24, kit::INK, -1, 7.0) + 22;
-    let room = MENU_X - 8 - x;
+    // what makes the pattern (PARAMETRIC: its numbers; EDITED: by hand since) sits in the header, out of the graph's way
+    let tag = v.tech_tag.map(|on| if on { ("EDITED", 74) } else { ("PARAMETRIC", 112) });
+    let room = MENU_X - 8 - x - tag.map_or(0, |t| t.1 + 10);
+    if let Some((txt, w)) = tag {
+        let on = v.tech_tag == Some(true);
+        let tx = MENU_X - 8 - w;
+        kit::tile(c, tx, 12, w, 24, 6.0, if on { kit::TILE } else { ACCENT });
+        kit::text(c, txt, tx + w / 2, 29, Face::M14, if on { kit::INK } else { 0x000000 }, 0, 1.0);
+    }
     if !v.armed {
         kit::text(c, &kit::clip("MIDI IS OFF: THE PADS AND HANDS ARE NOT PLAYED", Face::R14, 1.5, room), x, 30, Face::R14, kit::DIM, -1, 1.5);
     } else if !v.status.is_empty() {
-        kit::text(c, &kit::clip(&v.status.to_uppercase(), Face::M14, 1.5, room), x, 30, Face::M14, kit::INK, -1, 1.5);
+        kit::text(c, &fit_words(&v.status.to_uppercase(), Face::M14, 1.5, room), x, 30, Face::M14, kit::INK, -1, 1.5);
     } else {
         let sub = format!("{} BPM \u{b7} {} BAR{} \u{b7} {}", v.pat.bpm, v.pat.bars, if v.pat.bars == 1 { "" } else { "S" }, v.pat.name);
         kit::text(c, &kit::clip(&sub, Face::R14, 1.5, room), x, 30, Face::R14, kit::DIM, -1, 1.5);
@@ -452,12 +498,20 @@ fn graph(c: &mut Canvas, v: &View) {
             kit::text(c, &format!("{}", b / 4 + 1), x + 4, geo.gy + 20, Face::R14, kit::DIM, -1, 0.0);
         }
     }
-    // zero, and the whole turns
+    // zero, and the whole turns, each with its number in the gutter on the left
     let mut turn = f.lo.ceil();
     while turn <= f.hi {
         let y = f.y(turn) as i32;
         c.rect(GX + 1, y, GW - 2, 1, if turn == 0.0 { kit::TICK } else { kit::LINE2 });
+        if y - 7 > geo.gy && y + 7 < geo.gy + geo.gh - 16 {
+            kit::text(c, &plain(turn), GX + PLOT_L as i32 - 8, y + 5, Face::R14, kit::DIM, 1, 0.0);
+        }
         turn += 1.0;
+    }
+    // a number on every beat along the bottom (beats from the start of the pattern)
+    for b in 0..=beats {
+        let x = f.x(b as f32) as i32;
+        kit::text(c, &format!("{b}"), x, geo.gy + geo.gh - 4, Face::R14, kit::DIM, 0, 0.0);
     }
     if let Some((a, b)) = v.range {
         let (xa, xb) = (f.x(a) as i32, f.x(b) as i32);
@@ -498,6 +552,28 @@ fn graph(c: &mut Canvas, v: &View) {
             c.rect(x as i32 - 3, y as i32 + 10, 7, 1, kit::DIM);
         }
     }
+    // the value (turns) of each turning point, once for each value: the top of a push, the foot of a spin back
+    let mut said: Vec<f32> = Vec::new();
+    let n = v.pat.nodes.len();
+    for (i, nd) in v.pat.nodes.iter().enumerate() {
+        let (prev, next) = (if i > 0 { Some(v.pat.nodes[i - 1].p) } else { None }, v.pat.nodes.get(i + 1).map(|x| x.p));
+        // a turning point is also a flat top or foot of two nodes at the same value (BACKSPIN-FORWARD's 1.4 turns)
+        let top = prev.map_or(true, |a| nd.p >= a - 1e-4) && next.map_or(true, |b| nd.p >= b - 1e-4) && (prev.map_or(true, |a| nd.p > a + 1e-4) || next.map_or(true, |b| nd.p > b + 1e-4));
+        let foot = prev.map_or(true, |a| nd.p <= a + 1e-4) && next.map_or(true, |b| nd.p <= b + 1e-4) && (prev.map_or(true, |a| nd.p < a - 1e-4) || next.map_or(true, |b| nd.p < b - 1e-4));
+        if (!top && !foot) || (i == 0 && n > 2) || (i + 1 == n && n > 2) || said.iter().any(|x| (x - nd.p).abs() < 0.005) {
+            continue;
+        }
+        said.push(nd.p);
+        let (x, y) = (f.x(nd.t), f.y(nd.p));
+        let txt = plain(nd.p);
+        let w = kit::width(&txt, Face::R14, 0.0);
+        // a foot is labelled below it, or above it when it is too near the bottom of the graph for that
+        let ly = if top || y as i32 + 22 >= geo.gy + geo.gh - 14 { y as i32 - 10 } else { y as i32 + 22 };
+        if ly - 12 > geo.gy && ly < geo.gy + geo.gh - 14 {
+            let lx = if x as i32 + 10 + w < GX + GW - 4 { x as i32 + 10 } else { x as i32 - 10 - w };
+            kit::text(c, &txt, lx, ly, Face::R14, kit::INK, -1, 0.0);
+        }
+    }
     if let Some(ph) = v.playhead {
         let x = f.x(ph.clamp(0.0, f.len)) as i32;
         c.rect(x, geo.gy + 1, 2, geo.gh - 2, kit::INK);
@@ -524,17 +600,21 @@ fn graph(c: &mut Canvas, v: &View) {
         kit::tile(c, GX + 8, geo.gy + 8, 200, 24, 6.0, ACCENT);
         kit::text(c, &format!("RECORDING PASS {}", v.rec_pass.unwrap_or(1)), GX + 16, geo.gy + 25, Face::M14, 0x000000, -1, 1.5);
     }
-    // top right: what makes the pattern, and how far the platter is from the curve
-    let mut right = GX + GW - 8;
-    if let Some(on) = v.tech_tag {
-        let (txt, w) = if on { ("EDITED", 74) } else { ("PARAMETRIC", 112) };
-        kit::tile(c, right - w, geo.gy + 8, w, 24, 6.0, if on { kit::TILE } else { ACCENT });
-        kit::text(c, txt, right - w / 2, geo.gy + 25, Face::M14, if on { kit::INK } else { 0x000000 }, 0, 1.0);
-        right -= w + 8;
-    }
+    // top right: how far the platter is from the curve
     if let Some(deg) = v.lag_deg {
         let t = format!("LAG {deg:.1} DEG");
-        kit::text(c, &t, right, geo.gy + 25, Face::R14, if v.lag { kit::INK } else { kit::DIM }, 1, 1.0);
+        kit::text(c, &t, GX + GW - 8, geo.gy + 25, Face::R14, if v.lag { kit::INK } else { kit::DIM }, 1, 1.0);
+    }
+    // what a merge did: how many edits landed and every one that did not
+    if let Some(lines) = v.merge_note {
+        let shown = lines.len().min(5);
+        let (bx, by, bw) = (GX + PLOT_L as i32 + 8, geo.gy + 36, 400);
+        kit::tile(c, bx, by, bw, 8 + shown as i32 * 18, 6.0, kit::TILE);
+        for (k, l) in lines.iter().take(shown).enumerate() {
+            let more = k + 1 == shown && lines.len() > shown;
+            let txt = if more { format!("AND {} MORE", lines.len() - shown + 1) } else { l.clone() };
+            kit::text(c, &kit::clip(&txt, Face::R14, 0.5, bw - 16), bx + 8, by + 18 + k as i32 * 18, if k == 0 { Face::M14 } else { Face::R14 }, if k == 0 { kit::INK } else { ACCENT }, -1, 0.5);
+        }
     }
     if v.pending {
         kit::text(c, "CHANGE ARRIVES AT THE NEXT LOOP", GX + GW / 2, geo.gy + geo.gh - 10, Face::R14, kit::SOFT, 0, 1.0);
@@ -562,7 +642,7 @@ fn fader_lane(c: &mut Canvas, v: &View) {
         c.rect(x, geo.fy + geo.fh - 4 - h as i32, w, h as i32, if sel { ACCENT } else { kit::SOFT });
         if g.attack > 0.0 || g.release > 0.0 {
             // the ramps: a notch of black over the corner where it is not fully open yet
-            let (ra, rb) = ((g.attack / f.len * (FW as f32 - 12.0)) as i32, (g.release / f.len * (FW as f32 - 12.0)) as i32);
+            let (ra, rb) = ((g.attack / f.len * PLOT_W) as i32, (g.release / f.len * PLOT_W) as i32);
             for k in 0..ra.min(w) {
                 let cut = ((1.0 - (k as f32 + 0.5) / ra as f32) * h) as i32;
                 c.rect(x + k, geo.fy + geo.fh - 4 - h as i32, 1, cut, 0x000000);
@@ -662,7 +742,14 @@ fn library_panel(c: &mut Canvas, v: &View) {
     }
     // the chosen one's description
     c.rect(LIB_X, DESC_Y - 4, LIB_W, 1, kit::LINE);
-    if let Some(i) = v.lib_sel {
+    if let (Some(live), Some(_)) = (v.live.as_ref(), v.lib_sel) {
+        // the chosen technique is the one on the graph: its numbers as they are now, not the words written for its defaults
+        for (k, (lab, val)) in live.iter().enumerate().take(3) {
+            let y = DESC_Y + 14 + k as i32 * 17;
+            let vw = kit::text(c, val, LIB_X + LIB_W - 10, y, Face::M14, kit::INK, 1, 0.0);
+            kit::text(c, &kit::clip(lab, Face::R14, 0.0, LIB_W - 22 - vw), LIB_X + 4, y, Face::R14, kit::SOFT, -1, 0.0);
+        }
+    } else if let Some(i) = v.lib_sel {
         let e = &library::all()[i];
         for (k, line) in wrap(&e.description, Face::R14, 0.0, LIB_W - 8, 3).iter().enumerate() {
             kit::text(c, line, LIB_X + 4, DESC_Y + 14 + k as i32 * 17, Face::R14, kit::SOFT, -1, 0.0);

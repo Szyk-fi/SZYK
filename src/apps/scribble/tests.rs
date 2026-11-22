@@ -486,7 +486,7 @@ fn scratch_cue_points_are_set_jumped_to_set_anew_and_emptied() {
     r.tap(0);
     assert!(r.app.sh.out.pos.get() < 0.08);
     // L1 + pad sets it anew
-    r.seconds(0.4);
+    r.seconds(1.2);
     r.input.shoulders[0] = true;
     r.tap(1);
     r.input.shoulders[0] = false;
@@ -609,10 +609,11 @@ fn scratch_brake_lets_it_run_down_slowly_and_stop_brings_it_to_rest_quickly() {
     r.seconds(1.0);
     assert!((r.app.reading.rpm() - RPM_33).abs() < 0.5, "BRAKE off: back to speed");
     r.app.toggle_play();
-    r.seconds(0.5);
-    assert!(r.app.reading.rpm().abs() < 1.0, "STOP is quick: {}", r.app.reading.rpm());
-    // FREE: no motor at all, a flick coasts
+    r.seconds(1.2);
+    assert!(r.app.reading.rpm().abs() < 1.0, "STOP is quick, the SL-1200's second: {}", r.app.reading.rpm());
+    // FREE: no motor at all, a flick coasts (a light real disc stops in a tenth of a second, so on the old model)
     r.touch_hit(HitId::Seg(2));
+    old_feel(&mut r);
     r.app.toggle_play();
     r.app.sim.flick(6.0);
     r.seconds(1.0);
@@ -635,8 +636,10 @@ fn scratch_the_torque_row_is_how_hard_the_motor_pulls() {
     let (slow, t3) = spin_up(3);
     let (fast, t50) = spin_up(50);
     assert!((t3 - 0.24).abs() < 0.001 && (t50 - 4.0).abs() < 0.001);
-    assert!((8..=14).contains(&slow), "3 % starts it in about a third of a second: {slow} ticks");
-    assert!(fast <= 3, "50 % in under a tenth: {fast} ticks");
+    // the start is the SL-1200's 0.7 s whatever the torque: the torque row is how hard the motor can push the disc
+    // (against a hand, and for the clutch), not how fast the platter is allowed to start
+    assert!((19..=24).contains(&slow), "3 % starts it in the Technics' 0.7 s: {slow} ticks");
+    assert!((19..=24).contains(&fast), "and so does 50 %: {fast} ticks");
 }
 
 #[test]
@@ -840,6 +843,11 @@ fn reel(src: Src) -> Rig {
     r.out.clear();
     r
 }
+/// A test of what a mode does with a platter that keeps its momentum (a flick, a throw) runs on the old light model:
+/// the Technics feel (the default) brings a thrown disc back to speed in a tick or two, which is the point of it.
+fn old_feel(r: &mut Rig) {
+    r.app.sim.set_params(crate::platter::ModelParams::sim_estimate());
+}
 fn behind(r: &Rig) -> f32 {
     r.app.sh.out.reel_behind.get()
 }
@@ -906,7 +914,7 @@ fn reel_a_held_platter_stops_the_sound_with_a_falling_pitch_and_glide_catches_up
     r.app.sim.grab();
     r.seconds(1.0);
     r.app.sim.release();
-    r.seconds(0.8);
+    r.seconds(0.3);
     assert!((r.app.sh.out.rate.get() - 2.0).abs() < 0.05, "{}", r.app.sh.out.rate.get());
 }
 
@@ -934,7 +942,7 @@ fn reel_jump_crosses_to_the_present_and_stay_stays_behind() {
     r.take();
     r.seconds(3.0);
     let b2 = behind(&r);
-    assert!(b1 > 1.2 && (b1 - b2).abs() < 0.05, "STAY: {b1} beats behind, and still {b2}");
+    assert!(b1 > 0.95 && (b1 - b2).abs() < 0.05, "STAY: {b1} beats behind, and still {b2}");
     assert!((rms(&r.out) - 0.3535).abs() < 0.02, "what is heard is what was played then");
     // LIVE (the first pad of the third row) goes to the present from anywhere
     r.tap(8);
@@ -945,6 +953,7 @@ fn reel_jump_crosses_to_the_present_and_stay_stays_behind() {
 #[test]
 fn reel_a_throw_backwards_plays_backwards_and_spin_does_it_for_one_beat() {
     let mut r = reel(Src::Tone(440.0));
+    old_feel(&mut r);
     r.app.toggle_play();
     r.seconds(6.0);
     r.app.sim.flick(-25.0);
@@ -1245,7 +1254,9 @@ fn crank_the_motor_helps_at_your_pace_or_turns_with_the_tempo() {
     r.touch_hit(HitId::Seg(1));
     r.app.sim.grab();
     r.app.sim.turn(2.094 * 1.5, 1.5);
-    r.seconds(1.5);
+    // (let go while the hand is still turning: the light real disc follows the hand so closely that it has stopped
+    // a moment before the 1.5 s are up, and the pace follows the hand down to nothing while it holds a stopped disc)
+    r.seconds(1.2);
     r.app.sim.release();
     r.seconds(3.0);
     let rpm = r.app.reading.rpm();
@@ -1376,6 +1387,7 @@ fn bow_each_body_sings_at_the_pads_pitch_with_the_platter_as_the_bow() {
 fn bow_the_fastest_spin_and_the_roughest_grip_stay_bounded() {
     for body in 0..3 {
         let mut r = bow(body);
+        old_feel(&mut r);
         r.app.sh.t.set(B_GRIP, 2);
         r.app.sh.t.set(B_SPACE, 100);
         r.input.grid[7] = true;
@@ -1910,6 +1922,7 @@ fn dial_the_motor_gives_the_wheel_its_feel() {
     assert!((wheel(&r, 0) - 0.5).abs() < 0.02, "let go, it springs back to the middle: {}", wheel(&r, 0));
     // STOPS: a wall at each end
     let mut r = dial();
+    old_feel(&mut r);
     r.touch_hit(HitId::Seg(3));
     r.run(2);
     r.app.sim.flick(25.0);
@@ -2665,6 +2678,7 @@ fn riser_winding_the_platter_winds_the_build_and_unwound_it_is_silent() {
 #[test]
 fn riser_let_go_it_drops_on_the_bar_line_with_an_impact_and_the_platter_spins_back() {
     let mut r = riser();
+    old_feel(&mut r);
     let a0 = r.app.reading.angle;
     r.app.toggle_play();
     r.seconds(0.3);

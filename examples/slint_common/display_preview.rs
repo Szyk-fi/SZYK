@@ -6710,6 +6710,55 @@ fn verify_etch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &
     app.set_mode(M_DRAW as usize);
     app.load_library(lib("BABY"), false);
 
+    // ------------------------------------------------------------------ the platter feel, MERGE EDITS, the graph's numbers (etch3-*)
+    {
+        use apps::etch::adjust::Fld;
+        let shot3 = |name: &str| save(window, directory, &format!("etch3-{name}"), 800, 480);
+        app.set_mode(M_DRAW as usize);
+        // the graph with its numbers at 1.4, 0.25 and 3 turns, and the tag in the header
+        for (turns, tag) in [(0usize, "1.4"), (1, "0.25"), (2, "3")] {
+            app.load_library(lib("BACKSPIN-FORWARD"), false);
+            if turns == 1 { app.fld_step(Fld::Tech(0), -1, 23); }
+            if turns == 2 { app.fld_step(Fld::Tech(0), 1, 32); }
+            play(&mut app, &mut proc, 3, &idle);
+            refresh(ui, &mut app);
+            shot3(&format!("backspin-graph-{tag}-turns"));
+        }
+        // MERGE EDITS: hand edits, then a number: three choices
+        app.load_library(lib("BACKSPIN-FORWARD"), false);
+        app.sel_node = Some(3);
+        app.fld_step(Fld::NodeP, 1, 16);
+        app.sel_node = Some(4);
+        app.fld_step(Fld::NodeP, 1, 8);
+        app.sel_node = Some(1);
+        app.fld_step(Fld::NodeT, 1, 6);
+        touch(&mut app, eui::HitId::Adjust);
+        touch(&mut app, eui::HitId::AdjTab(0));
+        app.fld_step(Fld::Tech(6), -1, 14);
+        play(&mut app, &mut proc, 3, &idle);
+        refresh(ui, &mut app);
+        shot3("adjust-merge-choices");
+        app.fld_act(Fld::TechMerge);
+        play(&mut app, &mut proc, 3, &idle);
+        refresh(ui, &mut app);
+        shot3("adjust-merged");
+        touch(&mut app, eui::HitId::Adjust);
+        play(&mut app, &mut proc, 3, &idle);
+        refresh(ui, &mut app);
+        shot3("merge-note-on-graph");
+        // the PLATTER FEEL page, at the default (the earlier pictures of this run set the old numbers)
+        app.set_feel_preset(0);
+        touch(&mut app, eui::HitId::Menu);
+        for _ in 0..6 { if app.page() == 4 { break; } touch(&mut app, eui::HitId::Page); play(&mut app, &mut proc, 2, &idle); }
+        assert_eq!(app.page(), 4, "the PLATTER FEEL page is open");
+        play(&mut app, &mut proc, 2, &idle);
+        refresh(ui, &mut app);
+        shot3("platter-feel-page");
+        touch(&mut app, eui::HitId::Close);
+        play(&mut app, &mut proc, 3, &idle);
+        app.load_library(lib("BABY"), false);
+    }
+
     let (psum, pn, pworst) = paint_ms.get();
     println!("ETCH paint (app picture, 800 x 432, before the shell draws it): {pn} frames, mean {:.2} ms, worst {:.2} ms", psum / pn.max(1) as f64, pworst);
     println!("ETCH peak over the run: {:.3}", peak.get());

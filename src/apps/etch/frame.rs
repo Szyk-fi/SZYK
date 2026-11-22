@@ -3,6 +3,12 @@
 
 use super::*;
 
+/// Whether the motor is not keeping up: the platter is further from the curve than the threshold (radians). Position
+/// error only; the torque the curve asks for has no say.
+pub fn lag_over(err: f64, threshold: f64) -> bool {
+    err.abs() > threshold
+}
+
 impl EtchApp {
     // ------------------------------------------------------------------ the settings
 
@@ -12,6 +18,7 @@ impl EtchApp {
             Row::P(i) => DEFS[i].label.to_string(),
             Row::TorquePreset => "Torque preset".to_string(),
             Row::InertiaPreset => "Inertia preset".to_string(),
+            Row::FeelPreset => "Feel preset".to_string(),
         }
     }
 
@@ -31,7 +38,7 @@ impl EtchApp {
             P_FHOLD => pick(&FHOLDS),
             P_TAKES => pick(&TAKES),
             P_SIMPLIFY => pick(&SIMPLIFY),
-            P_CLICK | P_OVERDUB | P_CHAIN | H_ON | M_LEAD => onoff(),
+            P_CLICK | P_OVERDUB | P_CHAIN | H_ON | M_LEAD | V_ON => onoff(),
             H_EACH => if v != 0 { "A NEW TAKE" } else { "THE SAME TAKE" }.to_string(),
             H_PUSH => format!("{v:+}%"),
             P_PITCH => format!("{v:+} ST"),
@@ -45,6 +52,9 @@ impl EtchApp {
             M_LAGDEG => format!("{v} DEG"),
             M_INERTIA => format!("{:.1} g cm2", v as f32 / 10.0),
             M_CEIL => format!("{:.1} MNM", v as f32 / 10.0),
+            V_INERTIA => format!("{v} KG CM2"),
+            V_START | V_BRAKE => format!("{v} MS"),
+            V_COAST => format!("{v} S"),
             _ => format!("{v}"),
         }
     }
@@ -59,6 +69,7 @@ impl EtchApp {
             Row::P(i) => self.show(i),
             Row::TorquePreset => Self::preset_name(&TORQUE_PRESETS, self.sh.get(M_CEIL)),
             Row::InertiaPreset => Self::preset_name(&INERTIA_PRESETS, self.sh.get(M_INERTIA)),
+            Row::FeelPreset => feel_preset_at(&self.sh.t).map_or_else(|| "CUSTOM".to_string(), |k| FEEL_PRESETS[k].0.to_string()),
         }
     }
 
@@ -68,6 +79,7 @@ impl EtchApp {
             Row::P(i) => self.sh.t.norm(i),
             Row::TorquePreset => preset_at(&TORQUE_PRESETS, self.sh.get(M_CEIL)).map_or(0.0, |k| k as f32 / (TORQUE_PRESETS.len() - 1) as f32),
             Row::InertiaPreset => preset_at(&INERTIA_PRESETS, self.sh.get(M_INERTIA)).map_or(0.0, |k| k as f32 / (INERTIA_PRESETS.len() - 1) as f32),
+            Row::FeelPreset => feel_preset_at(&self.sh.t).map_or(0.0, |k| k as f32 / (FEEL_PRESETS.len() - 1) as f32),
         }
     }
 
@@ -79,6 +91,14 @@ impl EtchApp {
             None => if d > 0 { 0 } else { n - 1 },
         };
         self.sh.t.set(setting, list[k as usize].1);
+    }
+
+    /// Sets every setting of whole-feel preset `k`.
+    pub fn set_feel_preset(&mut self, k: usize) {
+        let (_, v) = FEEL_PRESETS[k % FEEL_PRESETS.len()];
+        for (s, x) in FEEL_SETTINGS.iter().zip(v) {
+            self.sh.t.set(*s, x);
+        }
     }
 
     pub fn adjust(&mut self, r: Row, d: i32, coarse: bool) {
@@ -93,10 +113,19 @@ impl EtchApp {
             }
             Row::TorquePreset => self.step_preset(&TORQUE_PRESETS, M_CEIL, d),
             Row::InertiaPreset => self.step_preset(&INERTIA_PRESETS, M_INERTIA, d),
+            Row::FeelPreset => {
+                let n = FEEL_PRESETS.len() as i32;
+                let k = match feel_preset_at(&self.sh.t) {
+                    Some(k) => (k as i32 + d.signum()).rem_euclid(n),
+                    None => 0,
+                };
+                self.set_feel_preset(k as usize);
+            }
             Row::P(i) => {
                 let big = match i {
                     P_TEMPO | H_TIMING | H_DRIFT | H_PUSH | H_LAG | H_GHOST | H_TIRED | P_LEVEL | P_CUE | M_HOLDK | P_REDUCE => 5,
                     M_INERTIA => 20,
+                    V_INERTIA | V_START | V_BRAKE => 10,
                     P_GRID => 4,
                     _ => 1,
                 };
@@ -118,6 +147,7 @@ impl EtchApp {
             Row::P(i) => self.sh.t.reset(i),
             Row::TorquePreset => self.sh.t.reset(M_CEIL),
             Row::InertiaPreset => self.sh.t.reset(M_INERTIA),
+            Row::FeelPreset => self.set_feel_preset(0),
         }
     }
 
@@ -126,6 +156,7 @@ impl EtchApp {
         v.extend((0..NP).map(Row::P));
         v.push(Row::TorquePreset);
         v.push(Row::InertiaPreset);
+        v.push(Row::FeelPreset);
         v
     }
 
@@ -137,6 +168,7 @@ impl EtchApp {
             ("GRID AND RECORD", vec![P(P_SNAP), P(P_GRID), P(P_COUNTIN), P(P_CLICK), P(P_CLICKLVL), P(P_OVERDUB), P(P_TAKES), P(P_SIMPLIFY), P(P_REDUCE), P(P_QSTR), P(P_STRETCH), P(P_SHIFT)]),
             ("HUMANISE", vec![P(H_ON), P(H_TIMING), P(H_DRIFT), P(H_PUSH), P(H_LAG), P(H_GHOST), P(H_TIRED), P(H_EACH), P(H_SEED)]),
             ("MOTOR", vec![P(P_TORQUE), TorquePreset, P(M_INERTIA), InertiaPreset, P(M_CEIL), P(M_LEAD), P(M_LEADMS), P(M_HOLDK), P(M_LAGDEG)]),
+            ("PLATTER FEEL", vec![FeelPreset, P(V_ON), P(V_INERTIA), P(V_START), P(V_BRAKE), P(V_COAST)]),
         ]
     }
 
@@ -215,7 +247,15 @@ impl EtchApp {
             let accel = (p2 - 2.0 * p1 + p0) / (hs * hs) * TAU;
             self.lag.demand = (model_params(&self.sh.t).inertia * accel.abs() * 1e3) as f32 + crate::platter::COULOMB_MNM as f32;
             let thr = (self.sh.get(M_LAGDEG) as f64).to_radians();
-            let over = self.lag.err.abs() > thr || self.lag.demand > torque;
+            // the flag is POSITION ERROR and nothing else: the platter is further from the curve than the threshold
+            // (the torque the curve asks for is kept in `lag.demand` for the numbers, and does not raise the flag)
+            let off = lag_over(self.lag.err, thr);
+            if !off {
+                self.lag.locked = true;
+            }
+            self.lag.settle = (self.lag.settle + 1).min(LAG_SETTLE_FRAMES);
+            // coming to the curve at the start of play is not falling behind it
+            let over = off && (self.lag.locked || self.lag.settle >= LAG_SETTLE_FRAMES);
             if over && !self.reading.touched {
                 self.lag.held = LAG_HOLD_FRAMES;
                 self.lag.frames_flagged += 1;
@@ -228,6 +268,8 @@ impl EtchApp {
             }
         } else {
             self.motor = Motor { torque: FREE_TORQUE, drag: FREE_DRAG, ..Motor::OFF };
+            self.lag.settle = 0;
+            self.lag.locked = false;
             self.lag.held = self.lag.held.saturating_sub(1);
             self.lag.flag = self.lag.held > 0;
             if !snap.running {
@@ -461,8 +503,34 @@ impl EtchApp {
             tech_tag: self.tech.as_ref().map(|t| t.edited),
             lag_deg: if running && !self.rec && self.play.is_some() { Some(self.lag.err.to_degrees().abs() as f32) } else { None },
             pending,
+            live: self.live_numbers(),
+            merge_note: self.merge_note.as_ref().map(|m| m.0.as_slice()),
         };
         ui::paint(c, &v);
+    }
+
+    /// The key numbers of the technique the library has chosen, as they are NOW (the waiting ones while a merge is being
+    /// decided), when it is the technique that makes the pattern on screen: label and value, three of them.
+    pub fn live_numbers(&self) -> Option<Vec<(String, String)>> {
+        let t = self.tech.as_ref()?;
+        if self.lib_sel != Some(t.entry) {
+            return None;
+        }
+        let e = library::all().get(t.entry)?;
+        let vals = self.pending().map(|p| &p.vals).unwrap_or(&t.vals);
+        let mut out = Vec::new();
+        for i in 0..e.tech.count() {
+            let Some((sp, _)) = e.tech.spec(i) else { continue };
+            if sp.unit == techniques::Unit::Choice {
+                continue;
+            }
+            let v = vals.get(i).copied().unwrap_or(sp.min);
+            out.push((e.tech.label(i), techniques::short(sp, v)));
+            if out.len() == 3 {
+                break;
+            }
+        }
+        Some(out)
     }
 
     pub fn lights(&self) -> [crate::led_output::PadColor; 16] {
@@ -631,7 +699,7 @@ impl App for EtchApp {
                         self.sh.t.slider(*i)
                     }
                 }
-                Row::Sound | Row::TorquePreset | Row::InertiaPreset => RowShape::Plain,
+                Row::Sound | Row::TorquePreset | Row::InertiaPreset | Row::FeelPreset => RowShape::Plain,
             })
             .collect()
     }
@@ -666,6 +734,12 @@ impl App for EtchApp {
             self.status_age += 1;
             if self.status_age > STATUS_FRAMES {
                 self.status.clear();
+            }
+        }
+        if let Some((_, age)) = self.merge_note.as_mut() {
+            *age += 1;
+            if *age > MERGE_NOTE_FRAMES {
+                self.merge_note = None;
             }
         }
         self.apply_sync();

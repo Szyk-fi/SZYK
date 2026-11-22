@@ -13,13 +13,14 @@
 
 #![allow(dead_code)]
 
-mod adjust;
+pub mod adjust;
 mod control;
 pub mod edit;
 pub mod engine;
 mod frame;
 pub mod humanise;
 pub mod library;
+pub mod merge;
 #[cfg(test)]
 pub(crate) mod legacy_library;
 pub mod model;
@@ -65,10 +66,12 @@ pub const TICK_S: f64 = 1.0 / 30.0;
 /// A pad held this many frames saves the pattern into its slot (0.6 s); a shorter touch recalls.
 pub const SAVE_FRAMES: u32 = 18;
 /// The motor is flagged as not keeping up when the platter is further than this from where the curve says (radians,
-/// 6 degrees: the default of the LAG FLAG setting), or when the curve asks for more torque than the limit.
+/// 6 degrees: the default of the LAG FLAG setting). Position error only: the torque the curve asks for does not raise it.
 pub const LAG_FLAG_RAD: f64 = 6.0 * std::f64::consts::PI / 180.0;
 /// How long a flag stays up once it is raised, frames.
 pub const LAG_HOLD_FRAMES: u32 = 12;
+/// How long the list of what a merge dropped stays on the graph, frames (8 s), unless the pattern is touched.
+pub const MERGE_NOTE_FRAMES: u32 = 240;
 /// The torque the motor is given to stay out of the way while the platter is free (a slipmat) and its drag.
 const FREE_TORQUE: f32 = 0.25;
 const FREE_DRAG: f32 = 0.3;
@@ -216,6 +219,18 @@ pub struct BuiltFor {
     pub chain: Vec<Pattern>,
 }
 
+/// A technique number moved on an EDITED pattern: the new numbers wait here for a choice (KEEP AS EDITED, REGENERATE
+/// FROM NUMBERS or MERGE EDITS). It is valid only while the pattern is the one it was proposed for (`gen`).
+#[derive(Clone, Debug)]
+pub struct Pending {
+    pub entry: usize,
+    pub vals: Vec<f32>,
+    pub gen: u64,
+    /// What merging would do now: edits that find their place, edits that find none.
+    pub kept: usize,
+    pub dropped: usize,
+}
+
 /// What the motor is doing against the curve.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Lag {
@@ -228,7 +243,14 @@ pub struct Lag {
     /// The torque the curve asks for now, mN m.
     pub demand: f32,
     pub frames_flagged: u32,
+    /// Play has just begun and the platter has not yet come to the curve (it starts wherever the hand left it): the
+    /// flag stays down until it has been on the curve once, or this many frames have passed.
+    pub settle: u32,
+    pub locked: bool,
 }
+
+/// How many frames the platter has to come to the curve at the start of play before an error counts as a lag.
+pub const LAG_SETTLE_FRAMES: u32 = 12;
 
 // ---------------------------------------------------------------------------------------------- the sounds
 
@@ -315,6 +337,8 @@ pub enum Row {
     /// The torque ceilings and platter inertias the MOTOR page offers by name (they set the numbers beside them).
     TorquePreset,
     InertiaPreset,
+    /// The whole-feel presets (TECHNICS SL-1200, SIM ESTIMATE): they set the inertia, ceiling and the feel layer together.
+    FeelPreset,
 }
 
 pub struct EtchApp {
@@ -340,6 +364,10 @@ pub struct EtchApp {
     pub edit_page: usize,
     /// The technique that makes the pattern (its library entry and numbers), if there is one.
     pub tech: Option<TechState>,
+    /// New numbers proposed for an EDITED pattern, waiting for the choice (see `Pending`).
+    pub tech_pending: Option<Pending>,
+    /// What the last MERGE EDITS did: the lines (the edits that found no place) and how many frames they have been up.
+    pub merge_note: Option<(Vec<String>, u32)>,
     /// The technique each saved slot was made with.
     pub slot_tech: [Option<TechState>; SLOTS],
     /// The field being edited (a run of steps on it is one undo step).
@@ -435,6 +463,8 @@ impl EtchApp {
             sel_gate: None,
             edit_page: 0,
             tech: Some(library::fresh(0)),
+            tech_pending: None,
+            merge_note: None,
             slot_tech: std::array::from_fn(|_| None),
             edit_fld: None,
             defer_gen: 0,
@@ -493,6 +523,7 @@ impl EtchApp {
     }
     fn touched_pattern(&mut self) {
         self.gen += 1;
+        self.merge_note = None;
         if let Some(n) = self.sel_node {
             if n >= self.pat.nodes.len() {
                 self.sel_node = None;

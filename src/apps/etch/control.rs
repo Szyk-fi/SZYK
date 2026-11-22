@@ -655,7 +655,7 @@ impl EtchApp {
         let f = self.frame_of(&self.pat);
         self.frame_lock = Some(f);
         let t = f.t(x);
-        let e = EDGE_PX / (FW as f32 - 12.0) * f.len;
+        let e = EDGE_PX / PLOT_W * f.len;
         self.sel_node = None;
         if let Some(i) = self.pat.gates.iter().position(|g| t >= g.t0 - e && t <= g.t1 + e) {
             let g = self.pat.gates[i];

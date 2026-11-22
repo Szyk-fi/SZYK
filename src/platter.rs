@@ -144,10 +144,38 @@ impl Default for Motor {
     }
 }
 
-/// The numbers of the platter model that are estimates and that an app may be allowed to change: the moment of
-/// inertia, the most torque the motor can give, and the stiffness of the position loop of `Motor::hold`. The defaults
-/// are the constants above, so a model nobody sets is the model it always was (Scribble keeps them). Etch sets them
-/// from its MOTOR settings (docs/PLATTER.md has the real motor's figures and the presets).
+/// 33 1/3 rpm, the speed the feel is measured at.
+pub const RPM_33F: f32 = 100.0 / 3.0;
+/// The Technics SL-1200 MK2's figures (service manual; docs/PLATTER.md has the sources): starting torque 1.5 kg cm
+/// (0.147 N m), 33 1/3 rpm reached from standstill in 0.7 s, brake to a stop within 1.0 s. The platter inertia worked out
+/// from them (constant torque: J = T t / w) is 0.0295 kg m^2; a 2 kg, 332 mm disc would be 0.0276 as a solid disc.
+pub const SL1200_INERTIA: f64 = 0.0295;
+pub const SL1200_START_S: f64 = 0.7;
+pub const SL1200_BRAKE_S: f64 = 1.0;
+/// How long the SL-1200's platter coasts (time constant) with the motor off and no brake. NOT in any data sheet: an
+/// estimate for a heavy direct-drive platter on a good bearing.
+pub const SL1200_COAST_S: f64 = 20.0;
+/// The real disc and rotor of the Rove's motor with a 23 x 1 mm steel disc (docs/PLATTER.md section 5a), kg m^2.
+pub const ROVE_DISC_INERTIA: f64 = 4.2e-7;
+/// The BO2008's stall torque at 7.6 V, mN m (KOCO drawing).
+pub const BO2008_STALL_MNM: f32 = 5.2;
+/// The virtual platter's speed loop, seconds.
+const VIRT_TAU: f64 = 0.02;
+/// A `drag` this big (mN m per rad/s) is the whole of the virtual platter's brake (Scribble's stop uses 0.3).
+const BRAKE_DRAG_FULL: f64 = 0.3;
+/// A virtual platter slower than this (rad/s) with no speed asked of it has stopped.
+const VIRT_REST: f64 = 0.02;
+
+/// The numbers of the platter model that are estimates and that an app may be allowed to change.
+///
+/// Two layers. The REAL platter: `inertia` (disc and rotor), `torque_ceiling` (what the motor can give) and `hold_k`
+/// (the position loop of `Motor::hold`). And the FEEL layer, which the controller renders and the motor only carries
+/// out: a virtual platter of `virt_inertia` that a speed command spins up (in `start_s` to 33 1/3 rpm), a brake
+/// (`brake_s` to stop from 33 1/3 rpm) and a coast (`coast_s`), joined to the real disc by a slip clutch that can give
+/// no more than the torque ceiling (docs/PLATTER.md section 5b). `virt_inertia` 0 turns the layer off.
+///
+/// The default is the Technics SL-1200's feel on the BO2008's real disc and ceiling (`technics`); the old simulator
+/// estimate is `sim_estimate` (a 200 g cm^2 disc, 8 mN m, no feel layer). Etch sets them from its MOTOR settings.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ModelParams {
     /// Disc and rotor, kg m^2.
@@ -156,26 +184,60 @@ pub struct ModelParams {
     pub torque_ceiling: f32,
     /// The position loop of `Motor::hold`, N m / rad.
     pub hold_k: f64,
+    /// The virtual platter's inertia, kg m^2 (0: no feel layer).
+    pub virt_inertia: f64,
+    /// Seconds for the virtual platter to reach 33 1/3 rpm from rest (sets its drive torque).
+    pub start_s: f64,
+    /// Seconds for it to stop from 33 1/3 rpm under a full brake (a `drag` of 0.3 or more).
+    pub brake_s: f64,
+    /// The time constant of its coast with no drive and no brake, seconds.
+    pub coast_s: f64,
 }
 
 impl Default for ModelParams {
     fn default() -> ModelParams {
-        ModelParams { inertia: INERTIA, torque_ceiling: MAX_TORQUE_MNM, hold_k: HOLD_K }
+        ModelParams::technics()
     }
 }
 
 impl ModelParams {
+    /// The default: a Technics SL-1200 as far as a BO2008 can render it.
+    pub fn technics() -> ModelParams {
+        ModelParams {
+            inertia: ROVE_DISC_INERTIA,
+            torque_ceiling: BO2008_STALL_MNM,
+            hold_k: HOLD_K,
+            virt_inertia: SL1200_INERTIA,
+            start_s: SL1200_START_S,
+            brake_s: SL1200_BRAKE_S,
+            coast_s: SL1200_COAST_S,
+        }
+    }
+    /// The simulator's first estimate, the model the platter always was before the feel layer: 200 g cm^2, 8 mN m, none.
+    pub fn sim_estimate() -> ModelParams {
+        ModelParams { inertia: INERTIA, torque_ceiling: MAX_TORQUE_MNM, hold_k: HOLD_K, virt_inertia: 0.0, ..ModelParams::technics() }
+    }
     /// Moment of inertia in g cm^2 (1 g cm^2 = 1e-7 kg m^2).
     pub fn inertia_gcm2(&self) -> f64 {
         self.inertia * 1e7
     }
+    /// The virtual platter's drive torque (N m): what it takes to reach 33 1/3 rpm in `start_s`.
+    pub fn drive_torque(&self) -> f64 {
+        self.virt_inertia * rpm_to_rads(RPM_33F) / self.start_s
+    }
     /// The model is stepped in the 1 ms tick; a light disc under a stiff loop is stepped in finer parts (the same
-    /// number every time, so the same commands still give the same motion). With the default numbers it is one part,
+    /// number every time, so the same commands still give the same motion). With the old numbers it is one part,
     /// and the arithmetic is exactly what it was before there were parameters.
     fn substeps(&self) -> u32 {
         let stiff = self.hold_k.max(HAND_K).max(STOP_K);
         let w = (stiff / self.inertia.max(1e-9)).sqrt();
-        ((2.0 * w * DT / 0.6).ceil() as u32).clamp(1, 16)
+        let mut n = (2.0 * w * DT / 0.6).ceil() as u32;
+        if self.virt_inertia > 0.0 {
+            // the slip clutch's gain (the ceiling over 33 1/3 rpm) acts on the light disc
+            let b = self.torque_ceiling as f64 * 1e-3 / rpm_to_rads(RPM_33F);
+            n = n.max((b * DT / self.inertia.max(1e-9) / 0.6).ceil() as u32);
+        }
+        n.clamp(1, 16)
     }
 }
 
@@ -200,6 +262,12 @@ pub struct Model {
     hold_rate_cmd: f32,
     hold_age: f64,
     hand: Hand,
+    /// The feel layer: the virtual platter is running, its speed and the integral of its speed loop.
+    pub virt_on: bool,
+    pub virt_vel: f64,
+    integ_v: f64,
+    /// The torque the slip clutch put on the disc in the last step, N m (0 with no feel layer).
+    pub clutch: f64,
     pub ticks: u64,
 }
 
@@ -210,6 +278,7 @@ impl Model {
         let lim = (m.torque.min(self.params.torque_ceiling)) as f64 * 1e-3;
         if lim <= 0.0 {
             self.integ = 0.0;
+            self.virt_on = false;
             return 0.0;
         }
         let (th, w) = (self.angle, self.vel);
@@ -217,6 +286,8 @@ impl Model {
         let mut t = 0.0;
         if let Some(h) = m.hold {
             self.integ = 0.0;
+            // a position command is the app's own servo: it is not a platter to be made heavy (docs/PLATTER.md 5b)
+            self.virt_on = false;
             if self.hold_cmd != Some(h) || self.hold_rate_cmd != m.hold_rate {
                 (self.hold_cmd, self.hold_rate_cmd, self.hold_age) = (Some(h), m.hold_rate, 0.0);
             } else {
@@ -228,7 +299,15 @@ impl Model {
         } else {
             self.hold_cmd = None;
         }
-        if m.hold.is_some() && false {} else if m.rpm != 0.0 {
+        // the feel layer: a speed command (or the coast and brake that follow one) acts on the virtual platter
+        // a haptic profile (detents, spring, stops) is the app's own feel of the real disc: it ends the layer
+        if m.rpm == 0.0 && !matches!(m.haptic, Haptic::Free) {
+            self.virt_on = false;
+        }
+        let virt = m.hold.is_none() && self.params.virt_inertia > 0.0 && (m.rpm != 0.0 || self.virt_on);
+        if virt {
+            t += self.virtual_platter(m, dt, lim);
+        } else if m.rpm != 0.0 {
             let e = rpm_to_rads(m.rpm) - w;
             let kp = inertia / SPEED_TAU;
             // the integral part is what holds 1 rpm against the bearing's friction; it does not wind up while the
@@ -260,8 +339,64 @@ impl Model {
                 }
             }
         }
-        t -= m.drag as f64 * 1e-3 * w;
+        // with the feel layer running, drag is the virtual platter's brake (above), not a load on the light disc
+        if !virt {
+            t -= m.drag as f64 * 1e-3 * w;
+            self.clutch = 0.0;
+        }
         t.clamp(-lim, lim)
+    }
+
+    /// One step of the feel layer; returns the torque the motor puts on the real disc (N m).
+    ///
+    /// A virtual platter (inertia `virt_inertia`) is driven by a speed loop that cannot give more than the drive
+    /// torque (so it reaches 33 1/3 rpm in `start_s`), braked by a `drag` (constant torque, a full brake stops it from
+    /// 33 1/3 rpm in `brake_s`) and slowed by a coast. The real disc follows it through a slip clutch: a speed-difference
+    /// gain that reaches the torque limit at one 33 1/3 rpm of difference and gives no more. A hand holding the disc
+    /// is pushed on with at most the limit (the clutch slips), and the virtual platter, which carries the same
+    /// torque back, hardly notices. Everything here is the controller; the motor only supplies the clutch's torque.
+    fn virtual_platter(&mut self, m: &Motor, dt: f64, lim: f64) -> f64 {
+        let p = self.params;
+        let jv = p.virt_inertia;
+        let w33 = rpm_to_rads(RPM_33F);
+        if !self.virt_on {
+            // joins the platter as it is, so nothing jumps
+            (self.virt_on, self.virt_vel, self.integ_v, self.integ) = (true, self.vel, 0.0, 0.0);
+        }
+        let tau_max = p.drive_torque();
+        let tau_brk = jv * w33 / p.brake_s;
+        let mut drive = 0.0;
+        if m.rpm != 0.0 {
+            let e = rpm_to_rads(m.rpm) - self.virt_vel;
+            let kp = jv / VIRT_TAU;
+            if (kp * e + self.integ_v).abs() < tau_max || e * self.integ_v < 0.0 {
+                self.integ_v = (self.integ_v + e * kp / 0.1 * dt).clamp(-tau_max, tau_max);
+            }
+            drive = (kp * e + self.integ_v).clamp(-tau_max, tau_max);
+        } else {
+            self.integ_v = 0.0;
+        }
+        // the slip clutch (never more than the disc can take in this step, so it does not overshoot)
+        let dw = self.virt_vel - self.vel;
+        let bc = lim / w33;
+        if (bc * dw + self.integ).abs() < lim || dw * self.integ < 0.0 {
+            // the integral is there to make up the disc's own friction, so it is held to that (a hand that holds the disc
+            // for a second must not wind it up, or letting go would throw the disc down by the whole limit)
+            let fric = 1.5 * (COULOMB_MNM * 1e-3 + VISCOUS * self.virt_vel.abs());
+            self.integ = (self.integ + dw * bc / 0.1 * dt).clamp(-lim.min(fric), lim.min(fric));
+        }
+        // (what the disc needs to just reach the virtual speed this step, and what its own friction takes)
+        let room = p.inertia * dw.abs() / dt + COULOMB_MNM * 1e-3 + VISCOUS * self.vel.abs();
+        let tc = (bc * dw + self.integ).clamp(-lim, lim).clamp(-room, room);
+        // the brake only works when no speed is asked for
+        let brake = if m.rpm == 0.0 && m.drag > 0.0 { (m.drag as f64 / BRAKE_DRAG_FULL).min(1.0).sqrt() * tau_brk } else { 0.0 };
+        let brk = brake.min(jv * self.virt_vel.abs() / dt) * self.virt_vel.signum();
+        self.virt_vel += (drive - jv / p.coast_s * self.virt_vel - tc - brk) / jv * dt;
+        if m.rpm == 0.0 && self.virt_vel.abs() < VIRT_REST {
+            (self.virt_on, self.virt_vel, self.integ) = (false, 0.0, 0.0);
+        }
+        self.clutch = tc;
+        tc
     }
 
     /// One tick of 1 ms under motor command `m` (use `Motor::sane` first).
@@ -319,6 +454,11 @@ impl Sim {
             inertia: fin(p.inertia, INERTIA).clamp(1.0e-8, 1.0e-3),
             torque_ceiling: if p.torque_ceiling.is_finite() { p.torque_ceiling.clamp(0.1, MAX_TORQUE_MNM) } else { MAX_TORQUE_MNM },
             hold_k: fin(p.hold_k, HOLD_K).clamp(0.001, 1.0),
+            // 0 is "no feel layer"; anything else is a platter from 1 kg cm^2 to 1 kg m^2
+            virt_inertia: if p.virt_inertia.is_finite() && p.virt_inertia > 0.0 { p.virt_inertia.clamp(1.0e-4, 1.0) } else { 0.0 },
+            start_s: fin(p.start_s, SL1200_START_S).clamp(0.05, 10.0),
+            brake_s: fin(p.brake_s, SL1200_BRAKE_S).clamp(0.05, 20.0),
+            coast_s: fin(p.coast_s, SL1200_COAST_S).clamp(0.5, 600.0),
         };
     }
     pub fn params(&self) -> ModelParams {
@@ -618,6 +758,13 @@ impl Follower {
 mod tests {
     use super::*;
 
+    /// The platter as it was before the feel layer and the Technics default: the first estimate (200 g cm^2, 8 mN m).
+    fn old_sim() -> Sim {
+        let mut s = Sim::new();
+        s.set_params(ModelParams::sim_estimate());
+        s
+    }
+
     fn run(s: &mut Sim, seconds: f64) {
         s.advance(seconds);
     }
@@ -625,7 +772,7 @@ mod tests {
     #[test]
     fn it_spins_up_to_33_and_45_and_holds_1_and_300_rpm() {
         // a light torque limit is a slow start, as a deck's: 0.25 mN m brings it to 33 1/3 in about 0.3 s
-        let mut s = Sim::new();
+        let mut s = old_sim();
         s.set_motor(Motor::spin(100.0 / 3.0, 0.25));
         let mut t90 = None;
         for ms in 0..2000 {
@@ -638,12 +785,12 @@ mod tests {
         assert!((200..=450).contains(&t90), "33 rpm at 0.25 mN m takes about 0.3 s, took {t90} ms");
         assert!((s.reading().rpm() - 33.333).abs() < 0.05, "it holds 33 1/3: {}", s.reading().rpm());
         // more torque is a quicker start
-        let mut q = Sim::new();
+        let mut q = old_sim();
         q.set_motor(Motor::spin(100.0 / 3.0, 2.0));
         run(&mut q, 0.12);
         assert!(q.reading().rpm() > 30.0, "2 mN m is there in 0.12 s: {}", q.reading().rpm());
         for rpm in [1.0f32, -1.0, 45.0, 300.0, -300.0] {
-            let mut s = Sim::new();
+            let mut s = old_sim();
             s.set_motor(Motor::spin(rpm, MAX_TORQUE_MNM));
             run(&mut s, 3.0);
             let a0 = s.model.angle;
@@ -664,7 +811,7 @@ mod tests {
 
     #[test]
     fn a_hand_stops_it_and_letting_go_brings_it_back_to_speed() {
-        let mut s = Sim::new();
+        let mut s = old_sim();
         s.set_motor(Motor::spin(100.0 / 3.0, 0.25));
         run(&mut s, 1.5);
         s.grab();
@@ -683,7 +830,7 @@ mod tests {
 
     #[test]
     fn the_hand_turns_it_both_ways_and_the_platter_follows_the_hand() {
-        let mut s = Sim::new();
+        let mut s = old_sim();
         s.set_motor(Motor::spin(100.0 / 3.0, 0.25));
         run(&mut s, 1.0);
         s.grab();
@@ -701,7 +848,7 @@ mod tests {
     #[test]
     fn detents_settle_on_a_detent() {
         for count in [7u16, 16, 32] {
-            let mut s = Sim::new();
+            let mut s = old_sim();
             s.set_motor(Motor::feel(Haptic::Detents { count, strength: 2.0 }, 4.0));
             // left a little past a third of the way to the next notch
             s.model.angle = TAU / count as f64 * 3.36;
@@ -721,7 +868,7 @@ mod tests {
 
     #[test]
     fn a_spring_returns_it_to_the_centre_and_stops_hold_it_in() {
-        let mut s = Sim::new();
+        let mut s = old_sim();
         s.model.angle = 10.0;
         s.set_motor(Motor::feel(Haptic::Spring { centre: 10.0, strength: 3.0 }, 6.0));
         s.grab();
@@ -732,7 +879,7 @@ mod tests {
         run(&mut s, 1.5);
         assert!((s.model.angle - 10.0).abs() < 0.02 && s.model.vel.abs() < 0.01, "back at the centre: {}", s.model.angle);
 
-        let mut s = Sim::new();
+        let mut s = old_sim();
         s.set_motor(Motor::feel(Haptic::Stops { lo: -1.0, hi: 1.0, strength: 8.0 }, 8.0));
         s.flick(12.0);
         run(&mut s, 2.0);
@@ -744,7 +891,7 @@ mod tests {
 
     #[test]
     fn a_flick_coasts_and_dies_away_and_drag_stops_it_sooner() {
-        let mut s = Sim::new();
+        let mut s = old_sim();
         s.flick(10.0);
         run(&mut s, 0.5);
         let v1 = s.model.vel;
@@ -752,7 +899,7 @@ mod tests {
         run(&mut s, 30.0);
         assert_eq!(s.model.vel, 0.0, "friction has stopped it");
         let free_turn = s.model.angle;
-        let mut d = Sim::new();
+        let mut d = old_sim();
         d.set_motor(Motor { drag: 0.05, torque: 4.0, ..Motor::OFF });
         d.flick(10.0);
         run(&mut d, 30.0);
@@ -761,7 +908,7 @@ mod tests {
 
     #[test]
     fn hold_turns_it_to_an_angle_and_keeps_it_there() {
-        let mut s = Sim::new();
+        let mut s = old_sim();
         s.set_motor(Motor { hold: Some(3.0), torque: 4.0, ..Motor::OFF });
         run(&mut s, 1.0);
         assert!((s.model.angle - 3.0).abs() < 0.01, "{}", s.model.angle);
@@ -775,7 +922,7 @@ mod tests {
         // a target that moves at 2 rad/s, commanded 30 times a second the way Etch does: with the rate the platter keeps
         // within a degree or two of it; without the rate it lags by the step and the spring
         let track = |with_rate: bool| {
-            let mut s = Sim::new();
+            let mut s = old_sim();
             let (rate, tick) = (2.0f64, 1.0 / 30.0);
             let mut worst = 0.0f64;
             for k in 0..90 {
@@ -798,7 +945,7 @@ mod tests {
     #[test]
     fn the_same_commands_give_the_same_motion_whatever_the_frame_times() {
         let script = |frames: &[f64]| {
-            let mut s = Sim::new();
+            let mut s = old_sim();
             let mut t = 0.0f64;
             let mut i = 0;
             let mut stage = 0;
@@ -835,7 +982,7 @@ mod tests {
     fn the_port_carries_readings_and_commands_and_says_when_there_is_no_platter() {
         let p = Port::new();
         assert_eq!(p.reading(), Reading::default(), "no driver yet: not present");
-        let mut s = Sim::new();
+        let mut s = old_sim();
         p.set_motor(Motor::spin(500.0, 1.0));
         assert_eq!(p.motor().rpm, 300.0, "the port holds a command the motor can do");
         s.set_motor(p.motor());
@@ -850,7 +997,7 @@ mod tests {
     fn the_follower_gives_every_sample_a_position_with_no_jump() {
         let dt = 1.0 / 48_000.0;
         // 1. readings every millisecond, as the driver gives them: the sound is where the platter is now
-        let mut s = Sim::new();
+        let mut s = old_sim();
         let mut f = Follower::new();
         s.set_motor(Motor::spin(100.0 / 3.0, 0.25));
         s.advance(2.0);
@@ -881,7 +1028,7 @@ mod tests {
         assert!(worst_step < 4e-4, "fast readings: largest step between samples {worst_step} rad");
         assert!(worst_err < 0.03, "fast readings: never further from the platter than {worst_err} rad, through a grab and a pull back");
         // 2. readings every 33 ms (a host that steps its platter once a frame): one interval late, through every reading
-        let mut s = Sim::new();
+        let mut s = old_sim();
         let mut f = Follower::new();
         s.set_motor(Motor::spin(100.0 / 3.0, 0.25));
         s.advance(2.0);
@@ -933,7 +1080,7 @@ mod tests {
 
     #[test]
     fn the_shell_hand_drags_pushes_and_lets_go() {
-        let mut s = Sim::new();
+        let mut s = old_sim();
         for k in 0..30 {
             shell_hand(&mut s, true, k as f64 * 0.1, 0.0, 0, 1.0 / 30.0);
             s.advance(1.0 / 30.0);
@@ -941,10 +1088,10 @@ mod tests {
         assert!(s.touched() && (s.model.angle - 2.9).abs() < 0.15, "dragged round: {}", s.model.angle);
         shell_hand(&mut s, false, 0.0, 0.0, 0, 1.0 / 30.0);
         assert!(!s.touched() && s.model.vel > 2.0, "let go while moving: it keeps turning (a flick)");
-        let mut w = Sim::new();
+        let mut w = old_sim();
         shell_hand(&mut w, false, 0.0, 3.0, 0, 1.0 / 30.0);
         assert!(w.model.vel > 1.0 && !w.touched(), "the wheel pushes");
-        let mut k = Sim::new();
+        let mut k = old_sim();
         for _ in 0..30 {
             shell_hand(&mut k, false, 0.0, 0.0, -1, 1.0 / 30.0);
             k.advance(1.0 / 30.0);
@@ -957,11 +1104,11 @@ mod tests {
     /// The bits of a run on the model as it was before it had parameters (taken from that code, then compared to the
     /// new code with the defaults): the default parameters change nothing, so Scribble's platter is the platter it was.
     #[test]
-    fn the_default_parameters_are_the_model_it_always_was() {
-        assert_eq!(ModelParams::default(), ModelParams { inertia: INERTIA, torque_ceiling: MAX_TORQUE_MNM, hold_k: HOLD_K });
-        assert_eq!(ModelParams::default().substeps(), 1, "one part to a tick at the defaults");
+    fn the_sim_estimate_preset_is_the_model_it_always_was() {
+        assert_eq!(ModelParams::sim_estimate(), ModelParams { inertia: INERTIA, torque_ceiling: MAX_TORQUE_MNM, hold_k: HOLD_K, virt_inertia: 0.0, ..ModelParams::technics() });
+        assert_eq!(ModelParams::sim_estimate().substeps(), 1, "one part to a tick at the old estimate");
         let bits = |s: &Sim| (s.model.angle.to_bits(), s.model.vel.to_bits());
-        let mut s = Sim::new();
+        let mut s = old_sim();
         s.set_motor(Motor::spin(100.0 / 3.0, 0.25));
         s.advance(1.5);
         s.grab();
@@ -970,7 +1117,7 @@ mod tests {
         s.release();
         s.advance(0.7);
         assert_eq!(bits(&s), (0x40147631b34a03af, 0x400bedd1c0715f2d), "spin, hand, let go");
-        let mut s = Sim::new();
+        let mut s = old_sim();
         let (rate, tick) = (2.0f64, 1.0 / 30.0);
         for k in 0..90 {
             let t = k as f64 * tick;
@@ -979,7 +1126,7 @@ mod tests {
             s.advance(tick);
         }
         assert_eq!(bits(&s), (0x401801395e92103e, 0x40000b04343c0fd9), "a hold that runs on at a rate");
-        let mut s = Sim::new();
+        let mut s = old_sim();
         s.set_motor(Motor::feel(Haptic::Detents { count: 16, strength: 2.0 }, 4.0));
         s.model.angle = TAU * 0.2;
         s.advance(1.0);
@@ -991,12 +1138,12 @@ mod tests {
 
     #[test]
     fn model_parameters_are_brought_inside_what_makes_sense() {
-        let mut s = Sim::new();
-        s.set_params(ModelParams { inertia: f64::NAN, torque_ceiling: 99.0, hold_k: -3.0 });
+        let mut s = old_sim();
+        s.set_params(ModelParams { inertia: f64::NAN, torque_ceiling: 99.0, hold_k: -3.0, ..ModelParams::sim_estimate() });
         let p = s.params();
         assert_eq!((p.inertia, p.torque_ceiling), (INERTIA, MAX_TORQUE_MNM));
         assert!(p.hold_k > 0.0);
-        s.set_params(ModelParams { inertia: 0.0, torque_ceiling: 0.0, hold_k: 9.0 });
+        s.set_params(ModelParams { inertia: 0.0, torque_ceiling: 0.0, hold_k: 9.0, ..ModelParams::sim_estimate() });
         let p = s.params();
         assert!(p.inertia >= 1e-8 && p.torque_ceiling >= 0.1 && p.hold_k <= 1.0);
         assert!((ModelParams { inertia: 4.2e-7, ..ModelParams::default() }.inertia_gcm2() - 4.2).abs() < 1e-9);
@@ -1006,8 +1153,8 @@ mod tests {
     fn a_torque_ceiling_is_the_most_the_motor_gives_whatever_is_asked() {
         // asked for 8 mN m with a ceiling of 2.8: the speed loop gets no more than 2.8, so it spins up as 2.8 would
         let up = |ceiling: f32, asked: f32| {
-            let mut s = Sim::new();
-            s.set_params(ModelParams { torque_ceiling: ceiling, ..ModelParams::default() });
+            let mut s = old_sim();
+            s.set_params(ModelParams { torque_ceiling: ceiling, ..ModelParams::sim_estimate() });
             s.set_motor(Motor::spin(300.0, asked));
             let mut t = 0;
             for ms in 0..3000 {
@@ -1027,8 +1174,8 @@ mod tests {
     fn a_light_disc_is_stable_under_the_hold_loop_and_the_hand() {
         // the real motor's rotor and disc are about 4e-7 kg m^2: the loops must not ring at that inertia
         for (j, ceiling) in [(2.7e-7, 5.2f32), (4.2e-7, 5.2), (4.2e-7, 2.8), (2.0e-5, 8.0)] {
-            let mut s = Sim::new();
-            s.set_params(ModelParams { inertia: j, torque_ceiling: ceiling, hold_k: HOLD_K });
+            let mut s = old_sim();
+            s.set_params(ModelParams { inertia: j, torque_ceiling: ceiling, hold_k: HOLD_K, ..ModelParams::sim_estimate() });
             let (rate, tick) = (2.0f64, 1.0 / 30.0);
             let mut worst = 0.0f64;
             for k in 0..120 {
@@ -1043,8 +1190,8 @@ mod tests {
             assert!(worst < 0.06, "J {j:e} ceiling {ceiling}: {worst} rad off a moving target");
             assert!(s.model.vel.is_finite() && s.model.vel.abs() < 6.0, "J {j:e}: speed {}", s.model.vel);
             // a hand on a light disc does not make it buzz
-            let mut h = Sim::new();
-            h.set_params(ModelParams { inertia: j, torque_ceiling: ceiling, hold_k: HOLD_K });
+            let mut h = old_sim();
+            h.set_params(ModelParams { inertia: j, torque_ceiling: ceiling, hold_k: HOLD_K, ..ModelParams::sim_estimate() });
             h.grab();
             h.turn(1.0, 0.2);
             h.advance(0.5);
@@ -1054,6 +1201,285 @@ mod tests {
                 wiggle = wiggle.max((h.model.angle - a).abs());
             }
             assert!((a - 1.0).abs() < 0.05 && wiggle < 0.01, "J {j:e}: the hand holds it still, moved {wiggle}");
+        }
+    }
+
+    // ------------------------------------------------------------------ the Technics feel (the default)
+
+    /// The seconds until the disc first reads `rpm` (or more), spinning up from rest at `asked` rpm.
+    fn seconds_to(s: &mut Sim, rpm: f32, limit_s: f64) -> f64 {
+        for ms in 0..(limit_s * 1000.0) as usize {
+            s.advance(0.001);
+            if s.reading().rpm() >= rpm {
+                return (ms + 1) as f64 / 1000.0;
+            }
+        }
+        f64::INFINITY
+    }
+
+    #[test]
+    fn the_default_is_the_technics_feel_on_the_real_disc_and_the_real_ceiling() {
+        let p = ModelParams::default();
+        assert_eq!(p, ModelParams::technics());
+        assert!((p.inertia_gcm2() - 4.2).abs() < 1e-9 && p.torque_ceiling == 5.2, "the real disc and the BO2008's stall at 7.6 V");
+        // the SL-1200's drive torque from its own figures: 0.0295 kg m^2 x 3.49 rad/s / 0.7 s = 0.147 N m = 1.5 kg cm
+        assert!((p.drive_torque() - 0.147).abs() < 0.002, "{} N m", p.drive_torque());
+        assert!((p.drive_torque() / 9.80665 * 100.0 - 1.5).abs() < 0.03, "1.5 kg cm");
+        // a platter that is a solid 2 kg, 332 mm disc would be 0.0276: the figure is within 7 % of that
+        let solid = 0.5 * 2.0 * 0.166f64 * 0.166;
+        assert!((SL1200_INERTIA / solid - 1.0).abs() < 0.08, "{} against {solid}", SL1200_INERTIA);
+    }
+
+    #[test]
+    fn it_starts_in_0_7_seconds_like_the_sl1200_and_the_old_estimate_did_not() {
+        let mut s = Sim::new();
+        s.set_motor(Motor::spin(RPM_33F, 8.0));
+        let t99 = seconds_to(&mut s, RPM_33F * 0.99, 3.0);
+        assert!((t99 - 0.70).abs() < 0.04, "99 % of 33 1/3 rpm in {t99} s (the SL-1200: 0.7 s)");
+        let mut h = Sim::new();
+        h.set_motor(Motor::spin(RPM_33F, 8.0));
+        let t_half = seconds_to(&mut h, RPM_33F * 0.5, 3.0);
+        assert!((0.30..0.40).contains(&t_half), "a steady push: half speed at half the time ({t_half} s)");
+        // the same command on the old estimate: 200 g cm^2 at 8 mN m
+        let mut o = old_sim();
+        o.set_motor(Motor::spin(RPM_33F, 8.0));
+        let t_old = seconds_to(&mut o, RPM_33F * 0.99, 3.0);
+        assert!(t_old < 0.25, "the old default was about {t_old} s");
+        // 45 rpm takes longer on the same drive torque, as on the deck
+        let mut f = Sim::new();
+        f.set_motor(Motor::spin(45.0, 8.0));
+        let t45 = seconds_to(&mut f, 45.0 * 0.99, 4.0);
+        assert!(t45 > 0.9 && t45 < 1.1, "45 rpm in {t45} s");
+    }
+
+    #[test]
+    fn the_brake_stops_it_in_a_second_from_33_and_a_light_brake_takes_longer() {
+        let stop = |drag: f32| {
+            let mut s = Sim::new();
+            s.set_motor(Motor::spin(RPM_33F, 8.0));
+            s.advance(2.0);
+            s.set_motor(Motor { torque: 8.0, drag, ..Motor::OFF });
+            for ms in 0..60_000 {
+                s.advance(0.001);
+                if s.reading().rpm().abs() < 0.33 {
+                    return (ms + 1) as f64 / 1000.0;
+                }
+            }
+            f64::INFINITY
+        };
+        let full = stop(0.3);
+        assert!((full - 0.99).abs() < 0.06, "a full brake: 99 % slower in {full} s (the SL-1200: to 0 within 1.0 s)");
+        let soft = stop(0.1);
+        // the drag number is mapped to the brake by its square root, so a light drag still stops the platter in seconds
+        // (a third of a full brake is 0.58 of the torque: 1.7 times the time)
+        assert!(soft > 1.55 * full && soft < 1.9 * full, "a third of the drag: a little under twice the time ({soft} s)");
+        let light = stop(0.01);
+        assert!(light > 4.0 && light < 8.0, "Scribble's BRAKE (drag 0.01) runs down in a few seconds ({light} s)");
+        assert_eq!(stop(0.6), full, "more than a full brake is a full brake");
+    }
+
+    #[test]
+    fn with_no_drive_and_no_brake_it_coasts_for_tens_of_seconds() {
+        let mut s = Sim::new();
+        s.set_motor(Motor::spin(RPM_33F, 8.0));
+        s.advance(2.0);
+        s.set_motor(Motor { torque: 8.0, ..Motor::OFF });
+        s.advance(20.0);
+        let left = s.reading().rpm() / RPM_33F;
+        assert!((left - (-1.0f32).exp()).abs() < 0.03, "after one time constant (20 s) it keeps 1/e of its speed: {left}");
+        s.advance(120.0);
+        assert!(s.reading().rpm().abs() < 0.2, "and it stops: {}", s.reading().rpm());
+        // with the motor off altogether nothing can be rendered: the light disc is free and coasts as the disc does
+        let mut f = Sim::new();
+        f.set_motor(Motor::spin(RPM_33F, 8.0));
+        f.advance(2.0);
+        f.set_motor(Motor::OFF);
+        f.advance(0.5);
+        assert!(f.reading().rpm() < 10.0, "a heavy platter with the power off cannot be rendered: the light disc stops by itself ({} rpm)", f.reading().rpm());
+    }
+
+    #[test]
+    fn a_hand_stalls_the_disc_with_the_motor_pushing_back_at_its_ceiling_and_the_speed_comes_straight_back() {
+        let mut s = Sim::new();
+        s.set_motor(Motor::spin(RPM_33F, 8.0));
+        s.advance(2.0);
+        let steady = s.model.vel;
+        s.grab();
+        s.advance(1.0);
+        assert!(s.reading().rpm().abs() < 0.2, "held: {} rpm", s.reading().rpm());
+        let ceiling = ModelParams::default().torque_ceiling as f64 * 1e-3;
+        assert!((s.model.clutch - ceiling).abs() < ceiling * 0.01, "the clutch pushes at the ceiling: {} N m of {ceiling}", s.model.clutch);
+        let dip = 1.0 - s.model.virt_vel / steady;
+        assert!(dip > 0.0 && dip < 0.01, "the heavy platter under a held record loses {:.3} % in a second", dip * 100.0);
+        s.release();
+        let back = seconds_to(&mut s, RPM_33F * 0.99, 2.0);
+        assert!(back < 0.05, "let go: at speed again in {back} s, no run-up");
+        s.advance(1.0);
+        assert!(((s.model.vel - steady) / steady).abs() < 2e-3, "and as steady as before: {} against {steady}", s.model.vel);
+    }
+
+    #[test]
+    fn at_speed_it_is_steady_and_a_hand_pushing_it_faster_meets_the_clutch() {
+        let mut s = Sim::new();
+        s.set_motor(Motor::spin(RPM_33F, 8.0));
+        s.advance(3.0);
+        let want = rpm_to_rads(RPM_33F);
+        let mut worst = 0.0f64;
+        for _ in 0..2000 {
+            s.advance(0.001);
+            worst = worst.max(((s.model.vel - want) / want).abs());
+        }
+        assert!(worst < 5e-4, "steady within {:.4} % (the SL-1200 is quoted at 0.025 % wrms)", worst * 100.0);
+        // a hand turns it at 100 rpm for a second: the clutch holds it at the ceiling, and the platter is not dragged along
+        s.grab();
+        s.turn(rpm_to_rads(100.0), 1.0);
+        s.advance(0.5);
+        let ceiling = ModelParams::default().torque_ceiling as f64 * 1e-3;
+        assert!((s.model.clutch.abs() - ceiling).abs() < ceiling * 0.02, "slipping at the ceiling: {}", s.model.clutch);
+        assert!(s.model.clutch < 0.0, "pulling it back");
+        assert!((s.model.virt_vel - want).abs() / want < 0.01, "the virtual platter did not follow the hand: {}", s.model.virt_vel);
+    }
+
+    #[test]
+    fn any_speed_is_held_to_a_percent_even_by_a_weak_motor_and_from_a_standing_start() {
+        for torque in [0.24f32, 1.0, 5.2] {
+            for rpm in [1.0f32, 11.5, 20.0, 33.333, 45.0, 78.0] {
+                let mut s = Sim::new();
+                s.set_motor(Motor::spin(rpm, torque));
+                s.advance(8.0);
+                let got = rads_to_rpm(s.model.vel) as f32;
+                assert!((got - rpm).abs() < rpm * 0.01 + 0.02, "{rpm} rpm at {torque} mN m: {got}");
+                // and after a hand held it for a second and let go
+                s.grab();
+                s.advance(1.0);
+                s.release();
+                s.advance(4.0);
+                let got = rads_to_rpm(s.model.vel) as f32;
+                assert!((got - rpm).abs() < rpm * 0.01 + 0.02, "{rpm} rpm at {torque} mN m after a hand: {got}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_motor_that_is_told_to_keep_the_pace_the_hand_had_keeps_it_after_the_hand_lets_go() {
+        // Scribble's CRANK in HELP: the command follows the hand's speed at 30 Hz, then holds the last pace
+        for torque in [0.24f32, 5.2] {
+            let mut s = Sim::new();
+            let mut pace = 0.0f32;
+            s.grab();
+            s.turn(2.094 * 1.5, 1.5);
+            for _ in 0..36 {
+                pace += 0.25 * (rads_to_rpm(s.model.vel) as f32 - pace);
+                s.set_motor(if pace.abs() >= 1.0 { Motor::spin(pace, torque) } else { Motor { torque, drag: 0.01, ..Motor::OFF } });
+                s.advance(1.0 / 30.0);
+            }
+            let at_release = rads_to_rpm(s.model.vel);
+            s.release();
+            s.set_motor(Motor::spin(pace, torque));
+            s.advance(3.0);
+            let got = rads_to_rpm(s.model.vel);
+            eprintln!("KEEP PACE {torque} mN m: pace {pace}, disc {at_release} at release, {got} three seconds later");
+            assert!((got - 20.0).abs() < 1.0, "{got} rpm (pace {pace}, {at_release} at release)");
+        }
+    }
+
+    #[test]
+    fn a_position_command_is_not_made_heavy() {
+        // Etch and the end stops hold the disc where an app says; the feel layer is off for them
+        let mut s = Sim::new();
+        s.set_motor(Motor::spin(RPM_33F, 8.0));
+        s.advance(2.0);
+        s.set_motor(Motor { hold: Some(s.model.angle + 1.0), torque: 8.0, ..Motor::OFF });
+        s.advance(0.5);
+        assert!(!s.model.virt_on, "the virtual platter is gone");
+        assert!((s.model.angle - s.model.angle.round()).is_finite());
+        let a = s.model.angle;
+        s.advance(0.5);
+        assert!((s.model.angle - a).abs() < 0.01, "held still");
+    }
+
+    #[test]
+    fn the_default_model_is_bit_for_bit_repeatable_and_these_are_its_numbers() {
+        let bits = |s: &Sim| (s.model.angle.to_bits(), s.model.vel.to_bits());
+        let mut s = Sim::new();
+        s.set_motor(Motor::spin(RPM_33F, 0.5));
+        s.advance(1.5);
+        s.grab();
+        s.turn(-1.5, 0.3);
+        s.advance(0.5);
+        s.release();
+        s.advance(0.7);
+        eprintln!("GOLDEN default spin {:#x} {:#x}", bits(&s).0, bits(&s).1);
+        assert_eq!(bits(&s), (0x4013b48cdb2012af, 0x400bed208c225be8), "spin, hand, let go (the default model)");
+    }
+
+    /// Prints the feel of a model for docs/PLATTER.md (`cargo test --release --lib print_the_feel_numbers -- --ignored --nocapture`).
+    #[test]
+    #[ignore]
+    fn print_the_feel_numbers() {
+        let rows: [(&str, ModelParams, f32); 4] = [
+            ("OLD ESTIMATE, Scribble's 3 % (0.24 mN m)", ModelParams::sim_estimate(), 0.24),
+            ("OLD ESTIMATE, full (8 mN m)", ModelParams::sim_estimate(), 8.0),
+            ("TECHNICS, Scribble's 3 % (0.24 mN m)", ModelParams::technics(), 0.24),
+            ("TECHNICS, full (5.2 mN m)", ModelParams::technics(), 8.0),
+        ];
+        for (name, p, torque) in rows {
+            let mk = || {
+                let mut s = Sim::new();
+                s.set_params(p);
+                s
+            };
+            let mut s = mk();
+            s.set_motor(Motor::spin(RPM_33F, torque));
+            let t50 = seconds_to(&mut s, RPM_33F * 0.5, 20.0);
+            let t90 = seconds_to(&mut s, RPM_33F * 0.9, 20.0) + t50;
+            let t99 = seconds_to(&mut s, RPM_33F * 0.99, 20.0) + t90;
+            s.advance(2.0);
+            let steady = s.model.vel;
+            let want = rpm_to_rads(RPM_33F);
+            let mut worst = 0.0f64;
+            for _ in 0..2000 {
+                s.advance(0.001);
+                worst = worst.max(((s.model.vel - want) / want).abs());
+            }
+            // a hand holds it for a second
+            s.grab();
+            s.advance(1.0);
+            let held_push = s.model.clutch.abs().max(0.0) * 1e3;
+            s.release();
+            let mut back = f64::INFINITY;
+            for ms in 0..5000 {
+                s.advance(0.001);
+                if s.reading().rpm() >= RPM_33F * 0.99 {
+                    back = ms as f64 / 1000.0;
+                    break;
+                }
+            }
+            // the brake: the Scribble stop (drag 0.3)
+            let mut b = mk();
+            b.set_motor(Motor::spin(RPM_33F, torque));
+            b.advance(3.0);
+            b.set_motor(Motor { torque, drag: 0.3, ..Motor::OFF });
+            let mut stop = f64::INFINITY;
+            for ms in 0..30000 {
+                b.advance(0.001);
+                if b.reading().rpm().abs() < 0.33 {
+                    stop = ms as f64 / 1000.0;
+                    break;
+                }
+            }
+            // the coast: motor on, nothing asked, 10 s
+            let mut c = mk();
+            c.set_motor(Motor::spin(RPM_33F, torque));
+            c.advance(3.0);
+            c.set_motor(Motor { torque, ..Motor::OFF });
+            c.advance(10.0);
+            println!(
+                "FEEL {name}: 50% {t50:.3} s, 90% {t90:.3} s, 99% {t99:.3} s; steady within {:.4} %; hand held 1 s, clutch push {held_push:.2} mN m, back to 99 % {back:.3} s after letting go; stop (drag 0.3) to <1 % {stop:.3} s; coast 10 s keeps {:.1} % of 33 rpm; steady speed {:.4} rpm",
+                worst * 100.0,
+                c.reading().rpm() / RPM_33F * 100.0,
+                rads_to_rpm(steady)
+            );
         }
     }
 }

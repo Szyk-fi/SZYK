@@ -89,6 +89,8 @@ that uses the platter keeps it. Otherwise the motor is off.
 
 ## 5. What is estimated (in `src/platter.rs`, all named constants)
 
+These are the constants of the old model (`ModelParams::sim_estimate()`); the default model is section 5b.
+
 | Constant | Value | Why this value |
 |---|---|---|
 | `INERTIA` | 2.0e-5 kg m^2 | a 30 mm disc with a weighted rim; not weighed |
@@ -100,14 +102,55 @@ that uses the platter keeps it. Otherwise the motor is off.
 | speed loop | 20 ms, PI | chosen so the loop is well inside what a 1 kHz update can do |
 | hand | 0.5 N m/rad, at most 50 mN m | how firmly a finger couples to the disc; only the simulator uses it |
 
-With these: 0.25 mN m brings the platter to 33 1/3 in about 0.3 s; 2 mN m in about 0.1 s; it holds 1, 45 and 300 rpm
+With the old model (`sim_estimate`, no feel layer): 0.25 mN m brings the platter to 33 1/3 in about 0.3 s; 2 mN m in about 0.1 s; it holds 1, 45 and 300 rpm
 within 1 % (tested in the model, both directions).
 
 ### 5a. The model's numbers can be set (`ModelParams`)
 
-`Model` carries `ModelParams { inertia (kg m^2), torque_ceiling (mN m), hold_k (mN m per rad) }`. The default is exactly the constants above (`INERTIA`, `MAX_TORQUE_MNM`, `HOLD_K`), so nothing changes for an app that sets nothing (Scribble); `the_default_parameters_are_the_model_it_always_was` checks the model's output bit for bit against recorded values. `Sim::set_params`, `Bench::set_params` bring the numbers inside what makes sense (inertia 1e-8 to 1e-3, ceiling 0.1 to 8, hold 0.001 to 1). A light disc is stepped in sub-steps (up to 16 a millisecond) so the model stays stable; with the default there is exactly one step as before. Etch sets them from its MOTOR page (presets for the BO2008NBH2B at 7.6 V, 5 V and continuous, and a 2.7 and a 4.2 g cm2 platter) and puts the defaults back when it closes.
+`Model` carries `ModelParams { inertia (kg m^2), torque_ceiling (mN m), hold_k (mN m per rad), virt_inertia (kg m^2), start_s, brake_s, coast_s }`. **The default is now `ModelParams::technics()`** (section 5b): the real disc (4.2 g cm2 = 4.2e-7 kg m^2, the BO2008 rotor and the 23 x 1 mm steel disc), the BO2008's stall torque as the ceiling (5.2 mN m) and the SL-1200 feel layer. The old numbers are `ModelParams::sim_estimate()` (inertia 2.0e-5, ceiling 8 mN m, no feel layer: the model as it was); the platter's old bit-for-bit test runs on it (`the_sim_estimate_preset_is_the_model_it_always_was`) and the new default has its own recorded numbers (`the_default_model_is_bit_for_bit_repeatable_and_these_are_its_numbers`). `Sim::set_params` and `Bench::set_params` bring the numbers inside what makes sense (inertia 1e-8 to 1e-3, ceiling 0.1 to 8, hold 0.001 to 1, virtual inertia 0 or 1e-4 to 1, start 0.05 to 10 s, brake 0.05 to 20 s, coast 0.5 to 600 s). A light disc is stepped in sub-steps (up to 16 a millisecond; the clutch gain counts when the layer is on) so the model stays stable. Etch sets them from its MOTOR and PLATTER FEEL pages and puts the defaults back when it closes.
 
 What is from the motor's drawing: stall 5.2 mN m at 657 mA (7.6 V), nominal 2.8 mN m, Kt 8.9 mN m/A, 11.5 ohm, 0.93 mV/rpm, rotor 2 g cm2. What is worked out: 3.9 mN m at 5 V. What is a guess: the platter's material (so 2.7 to 4.2 g cm2), bearing friction, and everything in section 5 that is not in this paragraph. None is measured.
+
+### 5b. The Technics SL-1200 feel (the default)
+
+The owner's answer: the default platter model is as close to a Technics SL-1200 as the real BO2008 motor allows. The motor is a 20 mm motor with 5.2 mN m of stall torque. The SL-1200 starts with 147 mN m. A model that is only the real motor can never feel like it, so the default adds a **feel layer**, and the three things below are kept apart on purpose.
+
+**The SL-1200 figures** (what was looked up, and what was not found):
+
+| Figure | Value | Source |
+|---|---|---|
+| Starting torque | 1.5 kg cm (MK2), 0.18 N m = 1.8 kg cm (MK7) | MK2 service manual (manualmachine.com copy of the Technics SL-1200MK2 manual); Panasonic SL-1200MK7 specifications PDF (help.na.panasonic.com, SL1200MK7_Specifications_US_1.pdf); petervis.com (MK2: 1.5 kg.cm, 0.7 s) |
+| Build-up time | 0.7 s from standstill to 33 1/3 rpm | the same three |
+| Electronic brake | to 0 % within 1.0 s | MK2 service manual |
+| Platter | 33.2 cm die-cast aluminium, about 2 kg (MK7: 332 mm, about 1.8 kg with slipmat and slipsheet) | MK2 manual; MK7 specifications |
+| Speed accuracy | wow and flutter 0.025 % WRMS; pitch +-8 % (MK2), +-16 % (MK7 option, +-8 % also quoted) | MK2 manual; MK7 specifications |
+| Not found in any source | slipmat friction, how much a hand slows the platter, the coast time with the power off, the pitch fader's feel | **20 s coast is this document's estimate, not a data sheet figure** |
+
+Chosen: starting torque 1.5 kg cm = 0.147 N m, 0.7 s to 33 1/3 rpm, brake 1.0 s. The virtual platter's inertia follows from them: J = T t / w = 0.147 x 0.7 / 3.49 = 0.0295 kg m^2 (295 kg cm2). A solid 2 kg, 332 mm disc has 0.0276, within 7 %, which is a check on the figures. Rim force, for a feel against a hand: the Technics stalls at about 1 N at a 150 mm radius (147 mN m); the Rove's 3.9 to 5.2 mN m is about 0.26 to 0.35 N at 15 mm. That is an estimate, not measured.
+
+**What is real physics:** the real disc (BO2008 rotor 2 g cm2 plus the 23 x 1 mm steel disc, 4.2 g cm2), its bearing friction (a guess), the 5.2 mN m torque ceiling and the stall: a hand that holds the disc is pushed on with at most the ceiling, as with the real motor.
+
+**What the controller renders:** a *virtual platter* of the SL-1200's inertia (`virt_inertia`), driven by a speed loop (PI, 20 ms) that cannot give more than the SL-1200's starting torque, so 33 1/3 rpm is reached in `start_s` (0.7 s); braked by a constant torque so a full brake stops it in `brake_s` (1.0 s; the app's `drag` of 0.3 is a full brake, less drag is a weaker brake by the square root of its share, so Scribble's BRAKE, drag 0.01, runs the platter down in about 5.5 s and not in half a minute); slowed by a coast with time constant `coast_s` (20 s, an estimate). The real disc follows it through a slip clutch: a gain on the speed difference that reaches the torque limit at one 33 1/3 rpm of difference and gives no more than `min(torque, ceiling)`, with an anti-overshoot clamp and an integral held to the disc's own friction (so a hand that holds the disc cannot wind it up; before this was fixed, letting go of a hand-held disc threw it down by 11 rpm for a tick or two, which a CRANK test caught). In steady running the clutch holds the real disc to the virtual speed (error under 0.0005 %); under a hand the motor pushes back at its limit and the virtual platter does not notice, then the speed comes straight back.
+
+**What the motor cannot do:**
+* Give the SL-1200's 147 mN m: the Rove tops out at 5.2 mN m, 3.5 % of it. A hand can stall the real disc with a finger where it cannot stall a Technics. The layer makes the *speeds* behave like the Technics; it cannot make the *push* feel like it.
+* Coast like a heavy platter with the power off: a light disc stops by itself (with the motor off it is the light disc; `Motor::OFF` bypasses the layer).
+* Be heavy under a position command: a position command (`hold`, which Etch playback uses) is bypassed by the layer, because a heavy virtual platter would need J x acceleration of torque. At 92 BPM the 24 Etch patterns would need 326 to 11 745 mN m of the virtual platter (CRAB and TRANSFORMER lowest, HYDROPLANE highest), against 5.2: every one of them is impossible for a heavy virtual platter (the lowest, CRAB and TRANSFORMER, still needs 63 times the ceiling). The real 4.2 g cm2 disc needs 0.00 to 0.17 mN m (`print_the_torque_each_library_pattern_would_ask_at_92_bpm`). So Etch playback sees the real disc only, and tracks as before. Haptic profiles (detents, spring, stops) are likewise the real disc's.
+
+**What is measured** (the model, `print_the_feel_numbers`; 33 1/3 rpm is 3.49 rad/s; nothing here is measured on a real motor):
+
+| Case | 50 % | 90 % | 99 % to 33 1/3 rpm | Back to 99 % after a 1 s hand hold | Stop with drag 0.3, to under 1 % | Coast, 10 s |
+|---|---|---|---|---|---|---|
+| OLD model, Scribble's 0.24 mN m | 0.160 s | 0.290 s | 0.336 s | 0.330 s | 0.344 s | keeps 0 % |
+| OLD model, 8 mN m | 0.013 s | 0.033 s | 0.042 s | 0.010 s | 0.234 s | keeps 0 % |
+| TECHNICS, Scribble's 0.24 mN m | 0.359 s | 0.644 s | 0.713 s | 0.017 s | 0.968 s | keeps 60.5 % (e^-0.5) |
+| TECHNICS, Etch's 5.2 mN m | 0.354 s | 0.641 s | 0.712 s | 0.000 s | 0.965 s | keeps 60.5 % (e^-0.5) |
+
+The start-up is the SL-1200's 0.7 s whatever the ceiling (the layer's speed does not depend on the torque; the clutch only has to follow it), the stop is its 1 s, a hand that holds the disc for a second is pushed against at the limit (0.24 and 5.2 mN m) and the speed is back within a tick or two. A hand stall of the real disc is the same as before: the motor's limit.
+
+**Presets on Etch's PLATTER FEEL page:** TECHNICS SL-1200 (the default), SIM ESTIMATE (OLD) (the old model whole), and every number is a setting (feel layer on or off, virtual inertia, start, brake, coast). The MOTOR page keeps BO2008 AT 7.6 V (default), 5 V, CONTINUOUS and the old estimate, and LIGHT and STEEL DISC.
+
+**Scribble** sets no model, so it gets the new default. Its tests that measured the old light model's timing were updated deliberately (see AGENTS.md); its modes that hold the platter or turn it by hand behave as above.
 
 ## 6. What must be measured on the real motor
 

@@ -319,6 +319,17 @@ pub fn frac(sp: &Spec, v: f32) -> f32 {
 }
 
 /// The words for a value.
+/// A number in as few characters as will do (the library's live numbers): `1.40 T`, `1.00 B`, `50%`, `8`.
+pub fn short(sp: &Spec, v: f32) -> String {
+    let near = |x: f32| (x - x.round()).abs() < 1e-3;
+    let dec = if near(sp.step * 100.0) { 2 } else if near(sp.step * 1000.0) { 3 } else { 4 };
+    match sp.unit {
+        Unit::Turns => format!("{v:.2} T"),
+        Unit::Beats => format!("{v:.dec$} B"),
+        _ => show(sp, v),
+    }
+}
+
 pub fn show(sp: &Spec, v: f32) -> String {
     let near = |x: f32| (x - x.round()).abs() < 1e-3;
     let dec = if near(sp.step * 100.0) { 2 } else if near(sp.step * 1000.0) { 3 } else { 4 };

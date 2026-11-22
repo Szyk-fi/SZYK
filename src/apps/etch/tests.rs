@@ -718,7 +718,7 @@ fn the_motor_is_commanded_the_curves_value() {
 #[test]
 fn when_the_torque_runs_out_the_lag_is_shown_not_hidden() {
     let p = long(&entry("TEAR").pattern, 2);
-    let (t, r) = track(p, 140, 25, 1.0);
+    let (t, r) = track_with(p, 140, 25, 1.0, &|r: &mut Rig| r.app.set_feel_preset(1));
     eprintln!("LAG TEAR 140 BPM 25% torque: max {:.1} deg ({:.1} ms), flagged {} of {}", t.max_deg, t.max_ms, t.flagged, t.ticks);
     assert!(t.max_deg > 20.0, "the weak motor really does fall behind ({:.1} deg)", t.max_deg);
     assert!(t.flagged > 5, "and it says so ({} ticks flagged)", t.flagged);
@@ -744,7 +744,7 @@ fn the_motor_is_never_asked_for_more_than_its_limit() {
         for _ in 0..90 {
             r.tick();
             assert!(r.app.motor.torque <= crate::platter::MAX_TORQUE_MNM + 1e-3, "{} mN m", r.app.motor.torque);
-            assert!((r.app.motor.torque - torque_of(pct)).abs() < 1e-3, "{} vs {}", r.app.motor.torque, torque_of(pct));
+            assert!((r.app.motor.torque - torque_for(&r.app.sh.t)).abs() < 1e-3, "{} vs {}", r.app.motor.torque, torque_for(&r.app.sh.t));
         }
     }
 }
@@ -1260,10 +1260,13 @@ fn a_hand_edit_makes_it_edited_and_a_number_never_costs_the_edit() {
     r.app.pointer(-1.0, -1.0);
     assert!(r.app.tech.as_ref().unwrap().edited, "a dragged node: edited");
     let edited = r.app.pat.clone();
-    // a number now does nothing and says so
+    // a number now only proposes: the pattern is not touched until KEEP, REGENERATE or MERGE is chosen
     r.app.fld_step(Fld::Tech(0), 1, 1);
     assert_eq!(r.app.pat, edited, "the hand edit is not lost");
-    assert!(r.app.status.contains("EDITED"), "{}", r.app.status);
+    assert!(r.app.pending().is_some() && r.app.status.contains("MERGE WOULD KEEP"), "{}", r.app.status);
+    r.app.fld_act(Fld::TechKeep);
+    assert!(r.app.pending().is_none(), "KEEP AS EDITED drops the proposal");
+    assert_eq!(r.app.tech.as_ref().unwrap().vals, library::all()[idx("BABY")].defaults, "the numbers are as they were");
     // regenerating asks first, then replaces, and undo brings the edit back
     r.app.fld_act(Fld::TechKeep);
     assert_eq!(r.app.pat, edited, "the first tap only asks");
@@ -1569,7 +1572,7 @@ fn every_setting_is_on_exactly_one_page_of_the_sheet() {
     for (name, rows) in a.groups() {
         assert!(rows.len() <= kit::ROWS_PER_PAGE, "{name} fits a page");
     }
-    assert_eq!(a.pages(), 4);
+    assert_eq!(a.pages(), 5);
     // the pages and their rows cover the sheet in order
     let mut at = 0;
     for k in 0..a.pages() {
@@ -1596,9 +1599,8 @@ fn the_new_settings_save_and_restore_under_their_labels() {
 #[test]
 fn the_presets_set_the_numbers_beside_them_and_custom_is_custom() {
     let mut r = bare_rig();
-    r.app.adjust(Row::TorquePreset, 1, false);
     assert_eq!(r.app.sh.get(M_CEIL), 52);
-    assert!(r.app.value(Row::TorquePreset).contains("7.6 V"));
+    assert!(r.app.value(Row::TorquePreset).contains("7.6 V"), "the default is the BO2008 at 7.6 V");
     r.app.adjust(Row::TorquePreset, 1, false);
     assert_eq!(r.app.sh.get(M_CEIL), 39);
     r.app.adjust(Row::TorquePreset, 1, false);
@@ -1606,13 +1608,15 @@ fn the_presets_set_the_numbers_beside_them_and_custom_is_custom() {
     r.app.adjust(Row::TorquePreset, 1, false);
     assert_eq!(r.app.sh.get(M_CEIL), 80, "round to the old estimate");
     r.app.adjust(Row::InertiaPreset, 1, false);
+    assert_eq!(r.app.sh.get(M_INERTIA), 2000, "from the default 4.2 round to the old estimate");
+    r.app.adjust(Row::InertiaPreset, 1, false);
     assert_eq!(r.app.sh.get(M_INERTIA), 27);
     r.app.adjust(Row::InertiaPreset, 1, false);
     assert_eq!(r.app.sh.get(M_INERTIA), 42);
     r.app.sh.t.set(M_INERTIA, 33);
     assert_eq!(r.app.value(Row::InertiaPreset), "CUSTOM");
     r.app.reset(Row::InertiaPreset);
-    assert_eq!(r.app.sh.get(M_INERTIA), 2000);
+    assert_eq!(r.app.sh.get(M_INERTIA), 42);
     for (name, v) in TORQUE_PRESETS.iter().chain(INERTIA_PRESETS.iter()) {
         assert!(!name.is_empty() && *v > 0);
     }
@@ -1812,6 +1816,9 @@ fn track_with(pat: Pattern, bpm: i32, torque: i32, loops: f32, pre: &dyn Fn(&mut
     let (mut max, mut sq, mut worst_ms, mut n) = (0.0f64, 0.0f64, 0.0f64, 0);
     for k in 0..ticks {
         r.tick();
+        if r.app.lag.flag && std::env::var("ETCH_DIAG").is_ok() {
+            eprintln!("FLAG tick {k} of {ticks}: err {:.2} deg", deg(r.app.lag.err));
+        }
         if k < 12 {
             continue;
         }
@@ -1831,15 +1838,45 @@ fn track_with(pat: Pattern, bpm: i32, torque: i32, loops: f32, pre: &dyn Fn(&mut
 }
 
 #[test]
-fn etchs_default_model_numbers_are_the_platters_old_constants() {
+fn etchs_default_model_numbers_are_the_technics_default_scribble_has_too() {
     let a = EtchApp::bare(Arc::new(Clock::new()));
     assert_eq!(model_params(&a.sh.t), crate::platter::ModelParams::default(), "Scribble, which sets nothing, has the same");
-    assert_eq!(torque_for(&a.sh.t), crate::platter::MAX_TORQUE_MNM);
+    assert_eq!(model_params(&a.sh.t), crate::platter::ModelParams::technics());
+    assert_eq!(torque_for(&a.sh.t), crate::platter::BO2008_STALL_MNM);
+    assert_eq!(feel_preset_at(&a.sh.t), Some(0), "the TECHNICS SL-1200 preset is the default");
     for pct in [10, 25, 50, 100] {
         let mut b = EtchApp::bare(Arc::new(Clock::new()));
         b.sh.t.set(P_TORQUE, pct);
-        assert_eq!(torque_for(&b.sh.t), torque_of(pct), "{pct}%");
+        assert!((torque_for(&b.sh.t) - 5.2 * pct as f32 / 100.0).abs() < 1e-5, "{pct}%");
     }
+}
+
+#[test]
+fn the_feel_presets_set_the_models_numbers_and_the_old_ones_stay_reachable() {
+    let mut r = bare_rig();
+    r.app.set_feel_preset(1);
+    assert_eq!(model_params(&r.app.sh.t), crate::platter::ModelParams::sim_estimate(), "SIM ESTIMATE (OLD) is the old model, whole");
+    assert_eq!(r.app.value(Row::FeelPreset), "SIM ESTIMATE (OLD)");
+    r.app.adjust(Row::FeelPreset, 1, false);
+    assert_eq!(r.app.value(Row::FeelPreset), "TECHNICS SL-1200", "stepping goes round");
+    assert_eq!(model_params(&r.app.sh.t), crate::platter::ModelParams::technics());
+    r.app.sh.t.set(V_START, 900);
+    assert_eq!(r.app.value(Row::FeelPreset), "CUSTOM");
+    r.app.reset(Row::FeelPreset);
+    assert_eq!(r.app.value(Row::FeelPreset), "TECHNICS SL-1200");
+    // every number of the feel is a setting on the page of its own, and the old torque and inertia presets are still there
+    let page = r.app.groups().into_iter().find(|g| g.0 == "PLATTER FEEL").expect("a PLATTER FEEL page");
+    assert_eq!(page.1.len(), 6);
+    assert_eq!(TORQUE_PRESETS[0].0, "SIM ESTIMATE (OLD)");
+    assert_eq!(INERTIA_PRESETS[1].0, "LIGHT (2.7 G CM2)");
+    assert_eq!(INERTIA_PRESETS[2].0, "STEEL DISC (4.2 G CM2)");
+    // the numbers reach the platter
+    r.app.sh.t.set(V_INERTIA, 100);
+    r.run(2);
+    assert!((r.app.sim.params().virt_inertia - 0.01).abs() < 1e-9, "{:?}", r.app.sim.params());
+    r.app.sh.t.set(V_ON, 0);
+    r.run(2);
+    assert_eq!(r.app.sim.params().virt_inertia, 0.0, "the feel layer can be turned off");
 }
 
 #[test]
@@ -1876,11 +1913,8 @@ fn etch_tracks_the_whole_library_with_the_bo2008_numbers() {
                 }
                 assert!(t.max_deg < TOL_DEG, "{} at {cname} mN m, {iname} g cm2: {:.2} deg off", e.name, t.max_deg);
                 assert!(t.max_ms < TOL_MS, "{} at {cname} mN m, {iname} g cm2: {:.1} ms behind", e.name, t.max_ms);
-                // the flag also rises when the curve asks for more torque than the ceiling for a tick: a stated allowance of 2%
-                if t.flagged > 0 {
-                    eprintln!("FLAGGED {} at {cname} mN m, {iname} g cm2: {} of {} ticks", e.name, t.flagged, t.ticks);
-                }
-                assert!(t.flagged as usize * 50 <= t.ticks, "{} at {cname} mN m, {iname} g cm2: the flag was up for {} of {} ticks", e.name, t.flagged, t.ticks);
+                // the flag is position error and nothing else, and there is no allowance: it never rises
+                assert_eq!(t.flagged, 0, "{} at {cname} mN m, {iname} g cm2: the flag was up for {} of {} ticks", e.name, t.flagged, t.ticks);
             }
         }
     }
@@ -1891,7 +1925,7 @@ fn etch_tracks_the_whole_library_with_the_bo2008_numbers() {
 fn the_old_estimate_still_tracks_as_it_did() {
     for name in ["BABY", "FORWARD", "ORBIT", "CHIRP", "HYDROPLANE"] {
         let p = entry(name).pattern.clone();
-        let (t, _) = track_with(long(&p, 2), 92, 100, 1.0, &|_| {});
+        let (t, _) = track_with(long(&p, 2), 92, 100, 1.0, &|r: &mut Rig| r.app.set_feel_preset(1));
         assert!(t.max_deg < 25.0, "{name}: {:.2} deg", t.max_deg);
     }
 }
@@ -1900,14 +1934,17 @@ fn the_old_estimate_still_tracks_as_it_did() {
 fn the_lag_flag_appears_when_the_ceiling_is_set_too_low() {
     // a ceiling of 1 mN m with the old (heavy) disc cannot turn a fast tear
     let p = long(&entry("TEAR").pattern, 2);
-    let (low, r) = track_with(p.clone(), 140, 100, 1.0, &|r: &mut Rig| r.app.sh.t.set(M_CEIL, 10));
+    let (low, r) = track_with(p.clone(), 140, 100, 1.0, &|r: &mut Rig| {
+        r.app.set_feel_preset(1);
+        r.app.sh.t.set(M_CEIL, 10);
+    });
     eprintln!("LAG low ceiling: max {:.1} deg, flagged {} of {}", low.max_deg, low.flagged, low.ticks);
     assert!(low.flagged > 5 && low.max_deg > 20.0, "the flag is up ({} ticks, {:.1} deg)", low.flagged, low.max_deg);
     assert!(r.app.lag.max_err > 0.3);
     // the same pattern with the old ceiling is fine
-    let (ok, _) = track_with(p, 140, 100, 1.0, &|_| {});
+    let (ok, _) = track_with(p, 140, 100, 1.0, &|r: &mut Rig| r.app.set_feel_preset(1));
     assert!(ok.flagged < low.flagged / 2, "{} against {}", ok.flagged, low.flagged);
-    // and the real light disc with a small share of a 1 mN m ceiling: the demand itself is the flag
+    // and the real light disc with a small share of a 1 mN m ceiling: it falls behind, and that is what raises the flag
     let (steel, _) = track_with(entry("BABY 16THS").pattern.clone(), 190, 10, 2.0, &|r: &mut Rig| {
         r.app.sh.t.set(M_CEIL, 10);
         r.app.sh.t.set(M_INERTIA, 42);
@@ -1985,9 +2022,333 @@ fn the_page_tile_of_the_sheet_turns_the_page_and_every_page_is_reached() {
     let mut r = bare_rig();
     r.touch_hit(HitId::Menu);
     assert!(r.app.menu);
-    for want in [1usize, 2, 3, 0] {
+    for want in [1usize, 2, 3, 4, 0] {
         r.touch_hit(HitId::Page);
         r.run(2);
         assert_eq!(r.app.page(), want, "focus {}", r.app.focus);
+    }
+}
+
+
+// ============================================================================================== the lag flag is position error
+
+#[test]
+fn the_flag_is_position_error_and_the_torque_the_curve_asks_for_never_raises_it() {
+    // what the platter does about it is not the flag's business: only how far it is from the curve
+    assert!(frame::lag_over(0.2, LAG_FLAG_RAD), "12 degrees off against 6");
+    assert!(!frame::lag_over(0.05, LAG_FLAG_RAD), "3 degrees off against 6");
+    assert!(!frame::lag_over(-0.05, LAG_FLAG_RAD));
+    assert!(frame::lag_over(-0.2, LAG_FLAG_RAD), "behind or ahead");
+    // in play: the flag is only ever up within a few frames of an error beyond the threshold
+    let p = long(&entry("TEAR").pattern, 2);
+    let mut r = Rig::playing(p, 140, 100);
+    r.app.set_feel_preset(1);
+    r.app.sh.t.set(M_CEIL, 10);
+    r.app.sh.t.set(M_HOLDK, 60);
+    let thr = (r.app.sh.get(M_LAGDEG) as f64).to_radians();
+    let (mut recent, mut worst_demand, mut ups, mut stray) = (0u32, 0.0f32, 0, 0);
+    for _ in 0..120 {
+        r.tick();
+        recent = if r.app.lag.err.abs() > thr { LAG_HOLD_FRAMES } else { recent.saturating_sub(1) };
+        worst_demand = worst_demand.max(r.app.lag.demand);
+        if r.app.lag.flag {
+            ups += 1;
+            if recent == 0 {
+                stray += 1;
+            }
+        }
+    }
+    assert!(ups > 5 && stray == 0, "the flag was up {ups} ticks, {stray} of them with no error beyond the threshold in the last {LAG_HOLD_FRAMES}");
+    assert!(worst_demand > 0.0);
+}
+
+// ============================================================================================== MERGE EDITS
+
+fn backspin_rig() -> Rig {
+    let mut r = bare_rig();
+    r.app.load_library(idx("BACKSPIN-FORWARD"), false);
+    r.app.set_mode(M_DRAW as usize);
+    r.app.adjust_open = true;
+    r
+}
+
+/// The hand edits of the tests: the foot of the spin moved, the first push later, the settle node deleted, a node added,
+/// the first gate quieter, a gate added.
+fn hand_edit_backspin(r: &mut Rig) {
+    r.app.sel_node = Some(3);
+    r.app.fld_step(Fld::NodeP, 1, 16);
+    r.app.sel_node = Some(1);
+    r.app.fld_step(Fld::NodeT, 1, 6);
+    r.app.sel_node = Some(4);
+    r.app.tool(Tool::Delete);
+    r.app.sel_gate = Some(0);
+    r.app.fld_step(Fld::GateLevel, -1, 30);
+    r.app.pat.nodes.insert(3, Node { t: 2.0, p: 0.0, smooth: true });
+    r.app.pat.gates.insert(1, Gate { t0: 2.7, t1: 3.0, level: 0.5, attack: 0.0, release: 0.0 });
+    r.app.pat.sanitise();
+    r.app.mark_edited();
+    r.app.touched_pattern();
+}
+
+#[test]
+fn a_pattern_that_was_not_edited_has_no_edits_and_every_edit_is_found_against_the_curve() {
+    for (i, e) in library::all().iter().enumerate() {
+        let base = e.make(&e.pattern, &e.defaults);
+        assert!(merge::diff(&base, &base).is_empty(), "{}", e.name);
+        // replaying nothing on the same curve is the same curve
+        let r = merge::replay(&[], &base, &base).expect("whole");
+        assert_eq!((r.pat.nodes.clone(), r.pat.gates.clone(), r.applied, r.dropped.len()), (base.nodes.clone(), base.gates.clone(), 0, 0), "{} ({i})", e.name);
+    }
+    let mut r = backspin_rig();
+    let e = &library::all()[idx("BACKSPIN-FORWARD")];
+    let base = e.make(&r.app.pat, &e.defaults);
+    hand_edit_backspin(&mut r);
+    let ops = merge::diff(&base, &r.app.pat);
+    let words: Vec<String> = ops.iter().map(|o| o.describe()).collect();
+    assert_eq!(ops.len(), 6, "{words:?}");
+    assert!(ops.iter().any(|o| matches!(o, merge::EditOp::NodeMove { i: 3, dp, .. } if (dp - 0.25).abs() < 0.01)), "{words:?}");
+    assert!(ops.iter().any(|o| matches!(o, merge::EditOp::NodeMove { i: 1, dt, .. } if (dt - 6.0 / 64.0).abs() < 1e-3)), "{words:?}");
+    assert!(ops.iter().any(|o| matches!(o, merge::EditOp::NodeDelete { i: 4 })), "{words:?}");
+    assert!(ops.iter().any(|o| matches!(o, merge::EditOp::NodeAdd { prev: 2, next: 3, .. })), "{words:?}");
+    assert!(ops.iter().any(|o| matches!(o, merge::EditOp::GateChange { i: 0, d } if (d[2] + 0.3).abs() < 1e-3)), "{words:?}");
+    assert!(ops.iter().any(|o| matches!(o, merge::EditOp::GateAdd { .. })), "{words:?}");
+    // replayed on the curve it came from, the edits make the pattern they were found in
+    let again = merge::replay(&ops, &base, &base).expect("whole");
+    assert_eq!(again.dropped.len(), 0);
+    assert_eq!(again.applied, 6);
+    assert_eq!(again.pat.nodes.len(), r.app.pat.nodes.len());
+    for (a, b) in again.pat.nodes.iter().zip(&r.app.pat.nodes) {
+        assert!((a.t - b.t).abs() < 2e-3 && (a.p - b.p).abs() < 2e-3, "{a:?} against {b:?}");
+    }
+    assert_eq!(again.pat.gates.len(), r.app.pat.gates.len());
+}
+
+#[test]
+fn a_number_moved_on_an_edited_pattern_offers_three_choices_and_changes_nothing_until_one_is_made() {
+    let mut r = backspin_rig();
+    hand_edit_backspin(&mut r);
+    let edited = r.app.pat.clone();
+    r.app.adj_select_page(0);
+    assert!(r.app.adj_fields(0).contains(&Fld::TechReset), "before: all the numbers");
+    r.app.fld_step(Fld::Tech(0), 1, 4);
+    assert_eq!(r.app.pat, edited, "nothing is touched");
+    let p = r.app.pending().expect("the new numbers wait");
+    assert!((p.vals[0] - 1.6).abs() < 1e-4 && (p.kept, p.dropped) == (6, 0), "{p:?}");
+    let f = r.app.adj_fields(0);
+    assert_eq!(f, vec![Fld::Tech(0), Fld::TechKeep, Fld::TechRegen, Fld::TechMerge], "the number that moved and the three choices");
+    let slots = r.app.adj_slots();
+    assert_eq!(slots[1].label, "KEEP AS EDITED");
+    assert_eq!(slots[2].label, "REGENERATE FROM NUMBERS");
+    assert_eq!(slots[3].label, "MERGE EDITS");
+    assert!(slots[0].value.contains("1.60"), "{}", slots[0].value);
+    // any other change to the pattern ends the wait
+    r.app.sel_node = Some(2);
+    r.app.fld_step(Fld::NodeP, 1, 1);
+    assert!(r.app.pending().is_none(), "the pattern moved on: the proposal is stale");
+}
+
+#[test]
+fn merge_replays_every_hand_edit_on_the_new_curve_in_one_undo_step() {
+    let mut r = backspin_rig();
+    let e = &library::all()[idx("BACKSPIN-FORWARD")];
+    hand_edit_backspin(&mut r);
+    let before = r.app.pat.clone();
+    let vals_before = r.app.tech.as_ref().unwrap().vals.clone();
+    r.app.fld_step(Fld::Tech(0), 1, 4);
+    r.app.fld_act(Fld::TechMerge);
+    let t = r.app.tech.clone().unwrap();
+    assert!(t.edited, "a merged pattern is EDITED");
+    assert!((t.vals[0] - 1.6).abs() < 1e-4, "with the new numbers as its base: {:?}", t.vals);
+    assert!(r.app.pending().is_none());
+    let new_base = e.make(&r.app.pat, &t.vals);
+    let p = &r.app.pat;
+    assert_eq!(p.nodes.len(), 6, "5 generated nodes less the deleted one plus the added one: {:?}", p.nodes);
+    // the foot of the spin: the new curve's -1.6, with the hand's +0.25 on it
+    let foot = p.nodes.iter().map(|n| n.p).fold(f32::MAX, f32::min);
+    assert!((foot - (-1.6 + 0.25)).abs() < 0.02, "the moved foot is at about -1.35: {foot} in {:?}", p.nodes);
+    // the first push is later by the same 6/64 of a beat
+    assert!((p.nodes[1].t - (new_base.nodes[1].t + 6.0 / 64.0)).abs() < 1e-3, "{}", p.nodes[1].t);
+    // the settle node is gone, as the hand deleted it
+    assert!(!p.nodes.iter().any(|n| (n.t - 3.2).abs() < 1e-3), "{:?}", p.nodes);
+    // the node that was added sits as far above the new curve as it did above the old
+    let old_base = e.make(&before, &vals_before);
+    let (old_c, new_c) = (Rendered::grid(&old_base), Rendered::grid(&new_base));
+    let added_before = before.nodes.iter().find(|n| (n.t - 2.0).abs() < 1e-3).copied().expect("it was added");
+    let dp = added_before.p - old_c.pos_grid(added_before.t);
+    let added_after = p.nodes.iter().find(|n| n.t > 1.6 && n.t < 2.4).copied().expect("and is still there");
+    assert!((added_after.p - (new_c.pos_grid(added_after.t) + dp)).abs() < 5e-3, "{added_after:?} dp {dp}");
+    // the gates: the first one quieter, one added
+    assert!((p.gates[0].level - 0.7).abs() < 1e-3, "{:?}", p.gates);
+    assert_eq!(p.gates.len(), 3);
+    // nothing was dropped, and it says so
+    assert!(r.app.status.contains("6 EDITS APPLIED, 0 DROPPED"), "{}", r.app.status);
+    assert_eq!(r.app.merge_note.as_ref().map(|m| m.0.len()), Some(1));
+    assert_eq!(p.validate(), Ok(()));
+    // ONE undo step puts the edited pattern and its old numbers back
+    let merged = r.app.pat.clone();
+    r.app.undo();
+    assert_eq!(r.app.pat, before);
+    assert_eq!(r.app.tech.as_ref().unwrap().vals, vals_before);
+    assert!(r.app.tech.as_ref().unwrap().edited);
+    assert!(r.app.pending().is_none());
+    r.app.redo();
+    assert_eq!(r.app.pat, merged, "and redo brings the merge back");
+    // the merged pattern and its numbers are saved and restored like any other
+    let back = Pattern::from_text(&r.app.pat.to_text()).expect("reads back");
+    assert_eq!(back.nodes.len(), r.app.pat.nodes.len());
+    let st = library::state_from_text(&library::state_to_text(r.app.tech.as_ref().unwrap())).expect("reads back");
+    assert!(st.edited && (st.vals[0] - 1.6).abs() < 1e-4);
+    // and a second merge works from the new base
+    r.app.fld_step(Fld::Tech(0), -1, 2);
+    assert!(r.app.pending().is_some());
+    r.app.fld_act(Fld::TechMerge);
+    assert!((r.app.tech.as_ref().unwrap().vals[0] - 1.5).abs() < 1e-4);
+    assert!(r.app.pat.nodes.iter().any(|n| (n.p - (-1.5 + 0.25)).abs() < 0.02), "the foot follows: {:?}", r.app.pat.nodes);
+}
+
+#[test]
+fn an_edit_whose_target_is_gone_is_dropped_and_listed_never_silently() {
+    let mut r = backspin_rig();
+    // the settle node (index 4) is moved by hand, and so is the foot (index 3)
+    r.app.sel_node = Some(4);
+    r.app.fld_step(Fld::NodeP, 1, 8);
+    r.app.sel_node = Some(3);
+    r.app.fld_step(Fld::NodeP, 1, 16);
+    let before = r.app.pat.clone();
+    // SETTLE (number 6) down to 0: the settle node is not made at all
+    r.app.fld_step(Fld::Tech(6), -1, 14);
+    let p = r.app.pending().expect("waiting").clone();
+    assert!(p.vals[6].abs() < 1e-4);
+    assert_eq!((p.kept, p.dropped), (1, 1), "the preview says what a merge would do");
+    assert!(r.app.status.contains("KEEP 1 EDIT AND DROP 1"), "{}", r.app.status);
+    r.app.fld_act(Fld::TechMerge);
+    assert!(r.app.status.contains("1 EDIT APPLIED, 1 DROPPED"), "{}", r.app.status);
+    let note = r.app.merge_note.clone().expect("the list stays on the graph");
+    assert_eq!(note.0.len(), 2, "{:?}", note.0);
+    assert!(note.0[1].starts_with("NODE 5 MOVED") && note.0[1].ends_with("GONE"), "{:?}", note.0);
+    assert!(r.app.pat.nodes.iter().any(|n| (n.p - (-1.4 + 0.25)).abs() < 0.02), "the other edit landed: {:?}", r.app.pat.nodes);
+    assert_eq!(r.app.pat.nodes.len(), 5, "no settle node");
+    // any further change takes the note away; undo brings the whole old pattern back
+    r.app.undo();
+    assert_eq!(r.app.pat, before);
+    assert!(r.app.merge_note.is_none());
+}
+
+#[test]
+fn merge_is_refused_when_the_length_was_changed_and_regenerate_and_keep_still_work() {
+    let mut r = backspin_rig();
+    hand_edit_backspin(&mut r);
+    let p = edit::with_bars(&r.app.pat, 2);
+    r.app.replace(p);
+    r.app.fld_step(Fld::Tech(0), 1, 2);
+    let before = r.app.pat.clone();
+    r.app.fld_act(Fld::TechMerge);
+    assert_eq!(r.app.pat, before, "nothing changed");
+    assert!(r.app.status.contains("LENGTH"), "{}", r.app.status);
+    // REGENERATE asks twice and then replaces the edits with the new curve
+    let mut q = backspin_rig();
+    hand_edit_backspin(&mut q);
+    q.app.fld_step(Fld::Tech(0), 1, 4);
+    let edited = q.app.pat.clone();
+    q.app.fld_act(Fld::TechRegen);
+    assert_eq!(q.app.pat, edited, "the first tap only asks");
+    q.app.fld_act(Fld::TechRegen);
+    let t = q.app.tech.clone().unwrap();
+    assert!(!t.edited && (t.vals[0] - 1.6).abs() < 1e-4);
+    assert_eq!(q.app.pat.nodes, library::all()[idx("BACKSPIN-FORWARD")].make(&edited, &t.vals).nodes);
+    q.app.undo();
+    assert_eq!(q.app.pat, edited);
+    // three numbers at a time at most
+    let mut w = backspin_rig();
+    hand_edit_backspin(&mut w);
+    for i in 0..4 {
+        w.app.fld_step(Fld::Tech(i * 3 % 7), 1, 1);
+    }
+    assert!(w.app.pending().is_some_and(|p| p.vals.iter().zip(&w.app.tech.as_ref().unwrap().vals).filter(|(a, b)| a != b).count() <= 3));
+}
+
+#[test]
+fn saved_patterns_and_technique_lines_from_before_merge_still_load_and_the_text_is_unchanged() {
+    // a line as it was saved before MERGE existed: the format is the same, so it reads and writes back as it was
+    let old = "BACKSPIN-FORWARD|E|1.40000,1.00000,1.00000,0.25000,1.00000,0.50000,0.70000,0.10000,0.10000,0.03000,0.00000";
+    let st = library::state_from_text(old).expect("an old line loads");
+    assert!(st.edited);
+    assert_eq!(st.vals, library::all()[idx("BACKSPIN-FORWARD")].defaults);
+    assert_eq!(library::state_to_text(&st), old, "and is written exactly as before");
+    let p = "P|".to_string() + &old.replace("|E|", "|P|").split_off(0);
+    assert!(library::state_from_text(&p[2..]).is_some_and(|s| !s.edited));
+    // a pattern line from the library reads back to the pattern, and merges (as an edited one) with no edits
+    let e = &library::all()[idx("BACKSPIN-FORWARD")];
+    let line = e.pattern.to_text();
+    let back = Pattern::from_text(&line).expect("an old pattern line loads");
+    let base = e.make(&back, &e.defaults);
+    assert!(merge::diff(&base, &back).is_empty(), "a saved library pattern has no edits on it");
+    let mut r = bare_rig();
+    r.app.load_library(idx("BACKSPIN-FORWARD"), false);
+    r.app.pat = back;
+    r.app.tech = Some(st);
+    r.app.gen += 1;
+    r.app.fld_step(Fld::Tech(0), 1, 4);
+    r.app.fld_act(Fld::TechMerge);
+    assert!(!r.app.tech.as_ref().unwrap().edited, "nothing was edited: the merge is the new curve, and it is PARAMETRIC again");
+    assert_eq!(r.app.pat.nodes, e.make(&r.app.pat, &r.app.tech.as_ref().unwrap().vals).nodes);
+}
+
+// ============================================================================================== the screen's small things
+
+#[test]
+fn the_library_numbers_follow_the_technique_numbers_live() {
+    let mut r = bare_rig();
+    r.app.load_library(idx("BACKSPIN-FORWARD"), false);
+    let live = r.app.live_numbers().expect("the chosen technique is the one on the graph");
+    assert_eq!(live.len(), 3);
+    assert_eq!(live[0], ("SPIN BACK".to_string(), "1.40 T".to_string()));
+    assert_eq!(live[1], ("SPIN TIME".to_string(), "1.00 B".to_string()));
+    r.app.fld_step(Fld::Tech(0), 1, 30);
+    assert_eq!(r.app.live_numbers().unwrap()[0].1, "2.90 T", "the number on the screen moved with the numbers");
+    r.app.lib_sel = Some(idx("BABY"));
+    assert!(r.app.live_numbers().is_none(), "another technique chosen: its words");
+    assert_eq!(ui::plain(1.4), "1.4");
+    assert_eq!(ui::plain(0.25), "0.25");
+    assert_eq!(ui::plain(3.0), "3");
+    assert_eq!(ui::plain(-1.0), "-1");
+    assert_eq!(ui::plain(-0.001), "0");
+}
+
+#[test]
+fn the_parametric_tag_is_in_the_header_and_never_over_the_graph() {
+    // the header's tag rectangle (x from MENU_X - 8 - 112, y 12 to 36) is above the graph (from y 104) at every geometry
+    for geo in [GEO_PLAY, GEO_ADJUST] {
+        assert!(12 + 24 <= geo.gy, "the tag ends above the graph");
+    }
+    // and the plot leaves a gutter for the turn numbers: the first node's circle (7 px) and the number do not meet
+    assert!(PLOT_L >= 26.0);
+    let p = entry("BACKSPIN-FORWARD").pattern.clone();
+    let f = Frame::of(&p);
+    assert!(f.x(0.0) - 7.0 >= GX as f32 + 20.0 && f.x(f.len) + 7.0 <= (GX + GW) as f32);
+    assert!((f.t(f.x(2.5)) - 2.5).abs() < 1e-4, "x and t are each other's inverse");
+}
+
+#[test]
+#[ignore = "prints numbers for the docs"]
+fn print_the_torque_each_library_pattern_would_ask_at_92_bpm() {
+    // the most torque the curve asks of the platter (inertia x the curve's peak acceleration), for the real disc and
+    // for the heavy virtual SL-1200 platter, against the BO2008's 5.2 mN m
+    let spb = 60.0 / 92.0f64;
+    let h = 0.005 / spb;
+    let (j_real, j_virt) = (4.2e-7f64, 0.0295f64);
+    println!("| Pattern | Peak accel (rad/s2) | Real disc 4.2 g cm2 (mN m) | Heavy virtual platter (mN m) |\n|---|---|---|---|");
+    for e in library::all() {
+        let p = long(&e.pattern, 2);
+        let r = Rig::playing(p, 92, 100);
+        let len = r.app.pat.len() as f64;
+        let mut peak = 0.0f64;
+        let mut b = h;
+        while b < len - h {
+            let a = (r.app.pos_abs(b + h) as f64 - 2.0 * r.app.pos_abs(b) as f64 + r.app.pos_abs(b - h) as f64) / (h * h * spb * spb) * TAU;
+            peak = peak.max(a.abs());
+            b += h;
+        }
+        println!("| {} | {:.0} | {:.2} | {:.0} |", e.name, peak, j_real * peak * 1e3, j_virt * peak * 1e3);
     }
 }
