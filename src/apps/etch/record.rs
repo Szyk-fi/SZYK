@@ -99,6 +99,11 @@ pub fn gates_from_levels(levels: &[f32]) -> Vec<Gate> {
 
 /// The pattern `old` with a pass written over it (or, without OVERDUB, in place of what it had).
 pub fn merge(old: &Pattern, take: &Take, overdub: bool, simplify: usize) -> Pattern {
+    merge_eps(old, take, overdub, SIMPLIFY_EPS[simplify.min(3)])
+}
+
+/// Like `merge`, with the tolerance of the reduction in turns (the most a point of the take may be from the nodes).
+pub fn merge_eps(old: &Pattern, take: &Take, overdub: bool, eps: f32) -> Pattern {
     let cells = old.cells().min(take.pos.len()).min(take.fad.len()).min(take.flags.len());
     let r = Rendered::grid(old);
     let mut pos = Vec::with_capacity(cells);
@@ -134,7 +139,7 @@ pub fn merge(old: &Pattern, take: &Take, overdub: bool, simplify: usize) -> Patt
         });
     }
     let mut q = old.clone();
-    q.nodes = nodes_from_series(&pos, old.len(), SIMPLIFY_EPS[simplify.min(3)]);
+    q.nodes = nodes_from_series(&pos, old.len(), eps.clamp(0.0005, 0.2));
     q.gates = gates_from_levels(&fad);
     q.sanitise();
     q

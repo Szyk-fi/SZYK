@@ -1842,6 +1842,8 @@ One screen: the four modes on a rail at the left (touch, or up / down), eight to
 
 **The pads** are sixteen slots: tap recalls, hold saves, a filled slot is lit. The library's twenty-four patterns are original; they copy into the pattern you work on. **HUMANISE** (TIMING, DRIFT, PUSH, FADER LAG, GHOSTS, TIRED HAND) is applied as it plays and never changes the pattern; the same seed is the same take.
 
+**Everything is adjustable.** ADJUST on the rail (DRAW and PLAY) opens eight pages of numbers with a minus and a plus for each: TECH (the numbers of the library pattern you loaded: for BACKSPIN-FORWARD how far the record spins back, how long, its shape, the push before, the hold and when the fader closes and opens; the other patterns have their stroke length, count, clicks, fader level and so on), NODE and GATE (the one you touched, in 1/64 of a beat), TEMPO (and swing, bars, snap), SOUND (and pitch), REC (count-in bars, click level, reduce), EDIT (quantise strength, stretch factor, shift step) and HUMAN (the six sliders and the seed). A change to a library pattern's numbers makes the pattern again, at the next loop if it is playing; if you have drawn on it by hand it says EDITED and asks before it replaces your work. The MOTOR page of the settings holds the motor lead, the lag flag, the platter and motor model (presets for the Constar BO2008 motor). Those motor figures are the drawing's and a calculation; no real motor has turned.
+
 The SNAP has no platter: Etch is not offered there. Nobody has heard it yet and no real motor has turned; the simulator's platter has been driven by tests, not by a person at the mouse.
 
 ## Polish notes (2026-11-07)

@@ -13,15 +13,19 @@
 
 #![allow(dead_code)]
 
+mod adjust;
 mod control;
 pub mod edit;
 pub mod engine;
 mod frame;
 pub mod humanise;
 pub mod library;
+#[cfg(test)]
+pub(crate) mod legacy_library;
 pub mod model;
 pub mod record;
 pub mod shared;
+pub mod techniques;
 pub mod ui;
 
 pub use frame::EtchProcessor;
@@ -41,11 +45,13 @@ use crate::modbus::ModBus;
 use crate::platter::{Motor, Port, Reading, Sim};
 use crate::ui_kit::{self as kit, H, W};
 use crate::util::AtomicF32;
-use edit::{Clip, History};
+use adjust::{AdjHold, Fld};
+use edit::{Clip, History, Snap};
 use engine::Engine;
 use humanise::Humanise;
 use model::*;
 use shared::Shared;
+use techniques::TechState;
 use std::f64::consts::TAU;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
@@ -59,7 +65,7 @@ pub const TICK_S: f64 = 1.0 / 30.0;
 /// A pad held this many frames saves the pattern into its slot (0.6 s); a shorter touch recalls.
 pub const SAVE_FRAMES: u32 = 18;
 /// The motor is flagged as not keeping up when the platter is further than this from where the curve says (radians,
-/// 6 degrees), or when the curve asks for more torque than the limit.
+/// 6 degrees: the default of the LAG FLAG setting), or when the curve asks for more torque than the limit.
 pub const LAG_FLAG_RAD: f64 = 6.0 * std::f64::consts::PI / 180.0;
 /// How long a flag stays up once it is raised, frames.
 pub const LAG_HOLD_FRAMES: u32 = 12;
@@ -195,6 +201,8 @@ impl Seq {
 /// The play state: the loop being played and the next, and how far the position has gone round in the loops before.
 pub struct Play {
     pub cur: Seq,
+    /// The pattern generation `cur` was built from (a change made since waits for the next loop).
+    pub cur_gen: u64,
     pub next: Seq,
     pub loop_idx: i64,
     pub acc: f32,
@@ -288,6 +296,8 @@ enum Grab {
     Hum(usize),
     /// A press in the library list: where it came from, the scroll then, and whether it has become a scroll.
     Lib(f32, usize, bool, usize),
+    /// A drag along the value of an adjust slot: the slot, where it began, the steps already made.
+    Slide(usize, f32, i32),
     Other,
 }
 
@@ -302,6 +312,9 @@ enum GateDrag {
 pub enum Row {
     Sound,
     P(usize),
+    /// The torque ceilings and platter inertias the MOTOR page offers by name (they set the numbers beside them).
+    TorquePreset,
+    InertiaPreset,
 }
 
 pub struct EtchApp {
@@ -325,6 +338,23 @@ pub struct EtchApp {
     pub sel_node: Option<usize>,
     pub sel_gate: Option<usize>,
     pub edit_page: usize,
+    /// The technique that makes the pattern (its library entry and numbers), if there is one.
+    pub tech: Option<TechState>,
+    /// The technique each saved slot was made with.
+    pub slot_tech: [Option<TechState>; SLOTS],
+    /// The field being edited (a run of steps on it is one undo step).
+    edit_fld: Option<Fld>,
+    /// The latest change was made on the adjust screen: while playing it waits for the next loop.
+    defer_gen: u64,
+    // the adjust screen
+    pub adjust_open: bool,
+    pub adj_page: usize,
+    pub adj_sub: usize,
+    pub adj_focus: usize,
+    adj_hold: Option<AdjHold>,
+    adj_confirm: Option<(Fld, u32)>,
+    /// The platter model's numbers the platters were last given.
+    applied_params: Option<crate::platter::ModelParams>,
     /// Counts every change of the pattern (what is built for playing is rebuilt when it moves).
     pub gen: u64,
     // the library
@@ -404,6 +434,17 @@ impl EtchApp {
             sel_node: None,
             sel_gate: None,
             edit_page: 0,
+            tech: Some(library::fresh(0)),
+            slot_tech: std::array::from_fn(|_| None),
+            edit_fld: None,
+            defer_gen: 0,
+            adjust_open: false,
+            adj_page: 0,
+            adj_sub: 0,
+            adj_focus: 0,
+            adj_hold: None,
+            adj_confirm: None,
+            applied_params: None,
             gen: 1,
             lib_cat: 0,
             lib_scroll: 0,
@@ -448,6 +489,7 @@ impl EtchApp {
     pub fn set_mode(&mut self, m: usize) {
         self.sh.t.set(P_MODE, m.min(MODES - 1) as i32);
         self.edit_page = 0;
+        self.status.clear();
     }
     fn touched_pattern(&mut self) {
         self.gen += 1;
@@ -462,9 +504,55 @@ impl EtchApp {
             }
         }
     }
+    /// A technique that says its numbers make the pattern is checked against the pattern (to what a saved line of text
+    /// can hold); where they differ the pattern is called edited and the numbers are kept for REGENERATE.
+    fn check_tech(&mut self) {
+        let Some(t) = self.tech.as_mut() else { return };
+        if t.edited {
+            return;
+        }
+        let Some(e) = library::all().get(t.entry) else {
+            self.tech = None;
+            return;
+        };
+        let (nodes, gates) = e.tech.generate(&t.vals);
+        let near = |a: f32, b: f32| (a - b).abs() < 2e-3;
+        let p = &self.pat;
+        let same = nodes.len() == p.nodes.len()
+            && gates.len() == p.gates.len()
+            && p.bars == e.tech.bars()
+            && nodes.iter().zip(&p.nodes).all(|(a, b)| near(a.t, b.t) && near(a.p, b.p) && a.smooth == b.smooth)
+            && gates.iter().zip(&p.gates).all(|(a, b)| near(a.t0, b.t0) && near(a.t1, b.t1) && near(a.level, b.level) && near(a.attack, b.attack) && near(a.release, b.release));
+        if !same {
+            t.edited = true;
+        }
+    }
+    /// The pattern as it is now goes in the undo list, with what made it.
+    pub fn push_hist(&mut self) {
+        self.hist.push_snap(Snap { pat: self.pat.clone(), tech: self.tech.clone() });
+        self.edit_fld = None;
+    }
+    /// The pattern was changed by hand: a technique's numbers no longer make it (they are kept for REGENERATE).
+    pub fn mark_edited(&mut self) {
+        if let Some(t) = self.tech.as_mut() {
+            t.edited = true;
+        }
+    }
+    /// How the graph is laid out: squeezed while the adjust screen is open.
+    pub fn geo(&self) -> Geo {
+        if self.adjust_open && !self.menu {
+            GEO_ADJUST
+        } else {
+            GEO_PLAY
+        }
+    }
+    pub fn frame_of(&self, p: &Pattern) -> Frame {
+        Frame::of_geo(p, self.geo())
+    }
     /// Puts a whole pattern in place of the one being worked on (what it was can be got back with UNDO).
     fn replace(&mut self, p: Pattern) {
-        self.hist.push(&self.pat);
+        self.push_hist();
+        self.mark_edited();
         self.pat = p;
         self.sel_node = None;
         self.sel_gate = None;
@@ -482,6 +570,7 @@ impl EtchApp {
         } else {
             self.rec = false;
             self.sh.rec.store(false, Relaxed);
+            self.status.clear();
             self.prepare_play();
             self.transport.start();
         }
@@ -493,13 +582,13 @@ impl EtchApp {
             self.transport.set_mode(if follow { TransportMode::Follow } else { TransportMode::Own });
         }
         if !follow {
-            let b = self.sh.get(P_TEMPO) as f32;
+            let b = self.sh.get(P_TEMPO) as f32 + self.sh.get(P_TEMPO_FINE) as f32 / 10.0;
             if (self.transport.bpm() - b).abs() > 0.01 {
                 self.transport.set_bpm(b);
             }
         }
         // the pattern says the tempo it is played at
-        let bpm = if follow { self.transport.bpm().round() as i32 } else { self.sh.get(P_TEMPO) };
+        let bpm = if follow { self.transport.bpm().round() as i32 } else { (self.sh.get(P_TEMPO) as f32 + self.sh.get(P_TEMPO_FINE) as f32 / 10.0).round() as i32 };
         self.pat.bpm = bpm.clamp(40, 220) as u16;
     }
 
@@ -527,7 +616,7 @@ impl EtchApp {
         let next = Seq::build(&pats, &h, 1);
         self.sh.set_zero(self.reading.angle - cur.pos(0.0) as f64 * TAU);
         self.publish_seq(&cur, 0, &next);
-        self.play = Some(Play { cur, next, loop_idx: 0, acc: 0.0, built: self.build_for() });
+        self.play = Some(Play { cur, cur_gen: self.gen, next, loop_idx: 0, acc: 0.0, built: self.build_for() });
         self.lag = Lag::default();
     }
 
@@ -553,8 +642,14 @@ impl EtchApp {
     }
 
     /// Keeps the loop being played, the next one and the fader table in step with the beat and with the pattern.
+    ///
+    /// A change made on the adjust screen (a technique's number, a node or gate typed in, swing, bars) does not touch
+    /// the loop that is playing: only the loop after it is rebuilt, so the platter and the fader go on along the curve
+    /// they were on and the change arrives at the start of the next loop, where the pattern begins and ends at rest.
+    /// A change made by hand on the graph (a node dragged) is applied at once, as before.
     fn maintain_play(&mut self, b: f64) {
         let built = self.build_for();
+        let defer = self.defer_gen;
         let Some(pl) = self.play.as_mut() else { return };
         let total = pl.cur.total as f64;
         let l = (b / total).floor() as i64;
@@ -562,21 +657,27 @@ impl EtchApp {
         if l == pl.loop_idx && !changed {
             return;
         }
+        let soft = changed && built.gen == defer && built.h == pl.built.h && built.chain == pl.built.chain;
         let h = built.h;
         let pats = if built.chain.is_empty() { vec![self.pat.clone()] } else { built.chain.clone() };
-        if l > pl.loop_idx && !changed {
+        if soft && l == pl.loop_idx {
+            pl.next = Seq::build(&pats, &h, (l + 1).max(0) as u32);
+            pl.built = built;
+            self.sh.put_fader(((l + 1) & 1) as usize, &pl.next.levels());
+            return;
+        }
+        if l > pl.loop_idx {
             pl.acc += pl.cur.shift * (l - pl.loop_idx) as f32;
-            if l == pl.loop_idx + 1 {
-                // the loop that was next is now this one, and the one after it is made
-                let after = Seq::build(&pats, &h, (l + 1) as u32);
-                pl.cur = std::mem::replace(&mut pl.next, after);
-            } else {
-                pl.cur = Seq::build(&pats, &h, l as u32);
-                pl.next = Seq::build(&pats, &h, (l + 1) as u32);
-            }
+        }
+        if l > pl.loop_idx && l == pl.loop_idx + 1 && !changed {
+            // the loop that was next is now this one, and the one after it is made
+            let after = Seq::build(&pats, &h, (l + 1) as u32);
+            pl.cur = std::mem::replace(&mut pl.next, after);
+            pl.cur_gen = pl.built.gen;
         } else {
             pl.cur = Seq::build(&pats, &h, l.max(0) as u32);
             pl.next = Seq::build(&pats, &h, (l + 1).max(0) as u32);
+            pl.cur_gen = built.gen;
         }
         pl.loop_idx = l;
         pl.built = built;
@@ -607,7 +708,7 @@ impl EtchApp {
         if self.transport.running() {
             self.transport.stop();
         }
-        self.hist.push(&self.pat);
+        self.push_hist();
         self.rec = true;
         self.rec_merged = 0;
         self.rec_session += 1;
@@ -615,12 +716,26 @@ impl EtchApp {
         self.sh.out.rec_passes.store(0, Relaxed);
         self.sh.out.rec_cell.store(0, Relaxed);
         self.sh.set_zero(self.reading.angle);
+        let cin = self.sh.get(P_COUNTIN) as f32 * BEATS_PER_BAR;
+        self.sh.cin.set(cin);
         self.sh.seq_len.set(self.pat.len());
         self.sh.seq_cells.store(self.pat.cells() as u32, Relaxed);
         self.play = None;
         self.set_mode(M_REC as usize);
         self.transport.start();
-        self.say("COUNT-IN: ONE BAR");
+        self.say(match self.sh.get(P_COUNTIN) {
+            0 => "RECORDING FROM THE FIRST BEAT".to_string(),
+            1 => "COUNT-IN: ONE BAR".to_string(),
+            n => format!("COUNT-IN: {n} BARS"),
+        });
+    }
+
+    /// The tolerance of REDUCE in turns: the custom one if it is set, else the level's.
+    pub fn reduce_eps(&self) -> f32 {
+        match self.sh.get(P_REDUCE) {
+            0 => SIMPLIFY_EPS[self.sh.get(P_SIMPLIFY).clamp(0, 3) as usize],
+            n => n as f32 / 1000.0,
+        }
     }
 
     /// Takes what the audio thread wrote in pass `pass` and puts it in the pattern.
@@ -631,8 +746,10 @@ impl EtchApp {
         let fad: Vec<f32> = (0..n).map(|c| f32::from_bits(self.sh.rfad[b][c].load(Relaxed))).collect();
         let flags: Vec<u8> = (0..n).map(|c| self.sh.rflag[b][c].load(Relaxed)).collect();
         let take = record::Take { pos: &pos, fad: &fad, flags: &flags };
-        let merged = record::merge(&self.pat, &take, self.sh.get(P_OVERDUB) != 0, self.sh.get(P_SIMPLIFY) as usize);
+        let eps = self.reduce_eps();
+        let merged = record::merge_eps(&self.pat, &take, self.sh.get(P_OVERDUB) != 0, eps);
         self.pat = merged;
+        self.mark_edited();
         self.sel_node = None;
         self.sel_gate = None;
         self.touched_pattern();
@@ -666,7 +783,7 @@ impl EtchApp {
         }
         self.poll_rec_merge_only();
         let cell = self.sh.out.rec_cell.load(Relaxed) as usize;
-        let recording = self.transport.snap().beat >= shared::COUNT_IN;
+        let recording = self.transport.snap().beat >= self.sh.count_in();
         if recording && cell >= RES {
             self.merge_pass(self.rec_merged);
             self.rec_merged += 1;

@@ -6455,7 +6455,7 @@ fn verify_etch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &
     };
     let idle = |_: usize| Input::default();
     let touch = |app: &mut EtchApp, id: eui::HitId| {
-        let h = eui::hits(app.menu, 8).into_iter().find(|h| h.id == id).unwrap();
+        let h = app.hit_list(8).into_iter().find(|h| h.id == id).unwrap_or_else(|| panic!("{id:?} is on the screen"));
         app.pointer(h.x as f32 + h.w as f32 / 2.0, h.y as f32 + h.h as f32 / 2.0);
         app.pointer(-1.0, -1.0);
     };
@@ -6616,6 +6616,97 @@ fn verify_etch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &
     shot("settings-1-page-two");
     touch(&mut app, eui::HitId::Close);
     play(&mut app, &mut proc, 5, &idle);
+    app.set_mode(M_DRAW as usize);
+    app.load_library(lib("BABY"), false);
+
+
+    // ------------------------------------------------------------------ everything adjustable (etch2-*)
+    let shot2 = |name: &str| save(window, directory, &format!("etch2-{name}"), 800, 480);
+    app.set_mode(M_DRAW as usize);
+    app.load_library(lib("BACKSPIN-FORWARD"), false);
+    touch(&mut app, eui::HitId::Adjust);
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot2("tech-backspin-1.4");
+    for _ in 0..23 { touch(&mut app, eui::HitId::AdjMinus(0)); }
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot2("tech-backspin-0.25");
+    for _ in 0..55 { touch(&mut app, eui::HitId::AdjPlus(0)); }
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot2("tech-backspin-3");
+    // the node and the gate by number
+    app.load_library(lib("BABY"), false);
+    app.sel_node = Some(1);
+    touch(&mut app, eui::HitId::AdjTab(1));
+    touch(&mut app, eui::HitId::AdjPlus(0));
+    touch(&mut app, eui::HitId::AdjPlus(0));
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot2("node-numbers");
+    app.sel_gate = Some(0);
+    touch(&mut app, eui::HitId::AdjTab(2));
+    touch(&mut app, eui::HitId::AdjMinus(2));
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot2("gate-numbers");
+    touch(&mut app, eui::HitId::AdjTab(3));
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot2("tempo-numbers");
+    touch(&mut app, eui::HitId::AdjTab(7));
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot2("humanise-numbers");
+    touch(&mut app, eui::HitId::Adjust);
+    // the hint after a load, and the library tabs
+    app.load_library(lib("TEAR"), false);
+    touch(&mut app, eui::HitId::Tab(2));
+    play(&mut app, &mut proc, 2, &idle);
+    refresh(ui, &mut app);
+    shot2("draw-library-tabs");
+    // the MOTOR page and its presets
+    touch(&mut app, eui::HitId::Menu);
+    for _ in 0..4 { if app.page() == 3 { break; } touch(&mut app, eui::HitId::Page); play(&mut app, &mut proc, 2, &idle); }
+    assert_eq!(app.page(), 3, "the MOTOR page is open");
+    play(&mut app, &mut proc, 2, &idle);
+    refresh(ui, &mut app);
+    shot2("motor-page-old");
+    app.adjust(apps::etch::Row::TorquePreset, 1, false);
+    app.adjust(apps::etch::Row::InertiaPreset, 1, false);
+    play(&mut app, &mut proc, 2, &idle);
+    refresh(ui, &mut app);
+    shot2("motor-page-bo2008");
+    touch(&mut app, eui::HitId::Close);
+    play(&mut app, &mut proc, 5, &idle);
+    // the lag flag with a ceiling that is too low, and a small lag
+    app.load_library(lib("TEAR"), false);
+    app.set_mode(M_PLAY as usize);
+    app.sh.t.set(P_TEMPO, 140);
+    app.sh.t.set(P_TORQUE, 100);
+    app.sh.t.set(M_CEIL, 10);
+    app.sh.t.set(M_INERTIA, 2000);
+    app.toggle_play();
+    play(&mut app, &mut proc, 62, &idle);
+    refresh(ui, &mut app);
+    shot2("play-lag-low-ceiling");
+    report("PLAY TEAR 140 BPM, ceiling 1.0 mN m", &app);
+    assert!(app.lag.frames_flagged > 3, "the flag rises when the ceiling is too low");
+    app.toggle_play();
+    play(&mut app, &mut proc, 10, &idle);
+    app.sh.t.set(M_CEIL, 80);
+    app.sh.t.set(M_LEAD, 0);
+    app.load_library(lib("BABY"), false);
+    app.sh.t.set(P_TEMPO, 100);
+    app.toggle_play();
+    play(&mut app, &mut proc, 45, &idle);
+    refresh(ui, &mut app);
+    shot2("play-small-lag-lead-off");
+    report("PLAY BABY 100 BPM, lead off", &app);
+    app.toggle_play();
+    play(&mut app, &mut proc, 10, &idle);
+    app.sh.t.set(M_LEAD, 1);
     app.set_mode(M_DRAW as usize);
     app.load_library(lib("BABY"), false);
 

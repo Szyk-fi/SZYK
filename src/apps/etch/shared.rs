@@ -47,6 +47,8 @@ pub struct Shared {
     pub zero: AtomicU64,
     /// REC is engaged (the transport is running a count-in and then recording passes).
     pub rec: AtomicBool,
+    /// The count-in of the recording that is going on, beats (the setting is read when REC starts).
+    pub cin: AtomicF32,
     /// The length of what is played, beats, and how many cells its fader table holds.
     pub seq_len: AtomicF32,
     pub seq_cells: AtomicU32,
@@ -80,6 +82,7 @@ impl Shared {
             sound_ack: AtomicU32::new(0),
             zero: AtomicU64::new(0f64.to_bits()),
             rec: AtomicBool::new(false),
+            cin: AtomicF32::new(COUNT_IN as f32),
             seq_len: AtomicF32::new(BEATS_PER_BAR * 2.0),
             seq_cells: AtomicU32::new(0),
             ftab: std::array::from_fn(|_| bank32(MAX_SEQ_CELLS + 1)),
@@ -94,6 +97,10 @@ impl Shared {
     }
     pub fn mode(&self) -> i32 {
         self.t.get(P_MODE).clamp(0, MODES as i32 - 1)
+    }
+    /// The count-in of the recording going on, beats.
+    pub fn count_in(&self) -> f64 {
+        self.cin.get() as f64
     }
     pub fn zero(&self) -> f64 {
         f64::from_bits(self.zero.load(Relaxed))

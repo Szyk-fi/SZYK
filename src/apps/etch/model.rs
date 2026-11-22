@@ -489,7 +489,22 @@ pub const H_GHOST: usize = 19;
 pub const H_TIRED: usize = 20;
 pub const H_EACH: usize = 21;
 pub const H_SEED: usize = 22;
-pub const NP: usize = 23;
+pub const P_TEMPO_FINE: usize = 23;
+pub const P_PITCH: usize = 24;
+pub const P_GRID: usize = 25;
+pub const P_COUNTIN: usize = 26;
+pub const P_CLICKLVL: usize = 27;
+pub const P_REDUCE: usize = 28;
+pub const P_QSTR: usize = 29;
+pub const P_STRETCH: usize = 30;
+pub const P_SHIFT: usize = 31;
+pub const M_LEAD: usize = 32;
+pub const M_LEADMS: usize = 33;
+pub const M_HOLDK: usize = 34;
+pub const M_LAGDEG: usize = 35;
+pub const M_INERTIA: usize = 36;
+pub const M_CEIL: usize = 37;
+pub const NP: usize = 38;
 
 pub static DEFS: [Def; NP] = [
     dw("Mode", 0, MODES as i32 - 1, 0),
@@ -518,6 +533,33 @@ pub static DEFS: [Def; NP] = [
     d("Humanise tired hand", 0, 100, 0, 1),
     dw("Fresh each loop", 0, 1, 0),
     d("Humanise seed", 1, 999, 1, 1),
+    // the settings below were added with the parametric library; the ones above keep their labels, ranges and defaults
+    // (a saved patch keeps a setting by its label and its place between the two ends of its range)
+    // tenths of a BPM added to the tempo
+    d("Tempo fine", 0, 9, 0, 1),
+    // semitones: the sound is read faster or slower than its own speed for the same platter angle
+    d("Sound pitch", -12, 12, 0, 1),
+    // a snap grid of its own in 64ths of a beat (0: the SNAP setting is used)
+    d("Snap custom", 0, 256, 0, 1),
+    d("Count-in bars", 0, 2, 1, 1),
+    d("Click level", 0, 100, 30, 5),
+    // the tolerance of REDUCE in thousandths of a turn (0: the level of SIMPLIFY is used)
+    d("Reduce custom", 0, 100, 0, 1),
+    d("Quantise strength", 10, 100, 100, 5),
+    d("Stretch factor", 110, 400, 150, 5),
+    // the step of UP and DOWN in 64ths of a turn
+    d("Shift step", 1, 64, 8, 1),
+    // the motor: the platter follows the curve with a lead (a feed-forward of the curve's speed), and the platter
+    // model's estimates (see docs/PLATTER.md)
+    dw("Motor lead", 0, 1, 1),
+    d("Lead extra", 0, 60, 0, 1),
+    // the position loop's stiffness in mN m a radian
+    d("Hold stiffness", 10, 600, 300, 10),
+    d("Lag flag", 1, 45, 6, 1),
+    // tenths of a g cm2 (2000 = 200 g cm2 = 2.0e-5 kg m2, the simulator's old estimate)
+    d("Platter inertia", 10, 3000, 2000, 1),
+    // tenths of a mN m (80 = the simulator's old estimate of 8)
+    d("Motor ceiling", 10, 80, 80, 1),
 ];
 
 pub const CURVES: [&str; 3] = ["SMOOTH", "SHARP", "CUT"];
@@ -528,10 +570,40 @@ pub const SIMPLIFY: [&str; 4] = ["OFF", "LOW", "MEDIUM", "HIGH"];
 pub const SIMPLIFY_EPS: [f32; 4] = [0.002, 0.006, 0.015, 0.03];
 
 pub fn is_choice(i: usize) -> bool {
-    matches!(i, P_MODE | P_SYNC | P_SNAP | P_CURVE | P_FHOLD | P_CLICK | P_OVERDUB | P_TAKES | P_SIMPLIFY | P_CHAIN | H_ON | H_EACH)
+    matches!(i, P_MODE | P_SYNC | P_SNAP | P_CURVE | P_FHOLD | P_CLICK | P_OVERDUB | P_TAKES | P_SIMPLIFY | P_CHAIN | H_ON | H_EACH | M_LEAD)
 }
 
-/// The torque limit in mN m for the Platter torque setting.
+/// The torque limit in mN m for the Platter torque setting, as a share of the platter's old ceiling of 8 mN m.
 pub fn torque_of(percent: i32) -> f32 {
     crate::platter::MAX_TORQUE_MNM * percent.clamp(10, 100) as f32 / 100.0
+}
+
+/// The motor's torque ceiling in mN m, from the MOTOR settings.
+pub fn ceiling_mnm(t: &crate::apps::voice_kit::Table<NP>) -> f32 {
+    t.get(M_CEIL) as f32 / 10.0
+}
+
+/// The torque limit Etch commands: the Platter torque share of the motor's ceiling (with the ceiling at its default
+/// this is `torque_of`).
+pub fn torque_for(t: &crate::apps::voice_kit::Table<NP>) -> f32 {
+    ceiling_mnm(t) * t.get(P_TORQUE).clamp(10, 100) as f32 / 100.0
+}
+
+/// The platter model's numbers from the MOTOR settings (their defaults are the simulator's old constants exactly).
+pub fn model_params(t: &crate::apps::voice_kit::Table<NP>) -> crate::platter::ModelParams {
+    crate::platter::ModelParams { inertia: t.get(M_INERTIA) as f64 / 1.0e8, torque_ceiling: ceiling_mnm(t), hold_k: t.get(M_HOLDK) as f64 / 1000.0 }
+}
+
+/// The torque ceilings the MOTOR page offers (name, tenths of mN m). The first is the simulator's old estimate; the
+/// others are the Constar BO2008NBH2B's figures from the KOCO drawing: stall torque 5.2 mN m at 7.6 V, the nominal
+/// 2.8 mN m, and at 5 V a stall of Kt x V / R = 8.9 mN m/A x 5 V / 11.5 ohm = 3.9 mN m (worked out here from the
+/// drawing's Kt and resistance, not measured).
+pub const TORQUE_PRESETS: [(&str, i32); 4] = [("SIM ESTIMATE (OLD)", 80), ("BO2008 AT 7.6 V (5.2)", 52), ("BO2008 AT 5 V (3.9)", 39), ("BO2008 CONTINUOUS (2.8)", 28)];
+/// The platter inertias it offers (name, tenths of g cm2): the old estimate, and the real rotor with the 23 x 1 mm disc
+/// as a light one or a steel one.
+pub const INERTIA_PRESETS: [(&str, i32); 3] = [("SIM ESTIMATE (200)", 2000), ("LIGHT (2.7 G CM2)", 27), ("STEEL DISC (4.2 G CM2)", 42)];
+
+/// The index of the preset that holds `v`, or `None` (custom).
+pub fn preset_at(list: &[(&str, i32)], v: i32) -> Option<usize> {
+    list.iter().position(|p| p.1 == v)
 }

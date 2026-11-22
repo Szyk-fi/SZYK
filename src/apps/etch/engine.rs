@@ -12,7 +12,7 @@
 //! and the fader are written into the pass's banks 96 times a beat.
 
 use super::model::*;
-use super::shared::{Shared, COUNT_IN};
+use super::shared::Shared;
 use crate::apps::scribble::model::fader;
 use crate::apps::scribble::sounds::{self, Sound};
 use crate::clock::Snap;
@@ -128,6 +128,10 @@ impl Engine {
         let cut_mode = sh.get(P_FHOLD) == 0;
         let curve = sh.get(P_CURVE);
         let click_on = sh.get(P_CLICK) != 0;
+        let click_amp = sh.get(P_CLICKLVL).clamp(0, 100) as f32 / 100.0;
+        let cin = sh.count_in();
+        // the pitch: the sound is read this much faster (or slower) than its own speed for the same platter angle
+        let ratio = 2f64.powf(sh.get(P_PITCH) as f64 / 12.0);
         let seq_len = sh.seq_len.get().max(1.0) as f64;
         let cells = sh.seq_cells.load(Relaxed) as usize;
         let live_fader = {
@@ -157,7 +161,7 @@ impl Engine {
                 let bi = beat.floor() as i64;
                 if bi != self.last_beat_i {
                     self.last_beat_i = bi;
-                    if rec && (click_on || beat < COUNT_IN) {
+                    if rec && (click_on || beat < cin) {
                         self.click_left = CLICK_FRAMES;
                         self.click_hz = if bi.rem_euclid(4) == 0 { 1600.0 } else { 1000.0 };
                     }
@@ -184,8 +188,8 @@ impl Engine {
                 0.0
             };
             // the sound at the platter's angle
-            pos = cue + (self.ang[i] - zero) * SPR;
-            rate = (self.vel[i] as f64 * SPR / self.sr as f64) as f32;
+            pos = cue + (self.ang[i] - zero) * SPR * ratio;
+            rate = (self.vel[i] as f64 * SPR / self.sr as f64 * ratio) as f32;
             let mut y = s.read(pos, rate);
             let slow = rate.abs();
             glide(&mut self.rest_g, if slow < 1e-4 { 0.0 } else { (slow / REST_RATE).min(1.0) }, krest);
@@ -196,8 +200,8 @@ impl Engine {
             fad_now = glide(&mut self.fad_g, want, kf);
             y *= fad_now;
             // recording: what the platter and the fader are doing, written into the pass's banks
-            if rec && beat >= COUNT_IN && cells > 0 {
-                let rb = beat - COUNT_IN;
+            if rec && beat >= cin && cells > 0 {
+                let rb = beat - cin;
                 let pass = (rb / seq_len).floor() as i64;
                 let cell = (((rb - pass as f64 * seq_len) * RES as f64) as i64).clamp(0, MAX_CELLS as i64 - 1);
                 if cell != self.rec_cell || pass != self.rec_pass {
@@ -223,7 +227,7 @@ impl Engine {
             if self.click_left > 0 {
                 let k = CLICK_FRAMES - self.click_left;
                 let env = (1.0 - k as f32 / CLICK_FRAMES as f32).powi(2);
-                y += (std::f32::consts::TAU * self.click_hz * k as f32 / self.sr).sin() * env * 0.3;
+                y += (std::f32::consts::TAU * self.click_hz * k as f32 / self.sr).sin() * env * click_amp;
                 self.click_left -= 1;
             }
             let y = if y.is_finite() { (y * gain).clamp(-1.0, 1.0) } else { 0.0 };

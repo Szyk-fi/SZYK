@@ -144,6 +144,41 @@ impl Default for Motor {
     }
 }
 
+/// The numbers of the platter model that are estimates and that an app may be allowed to change: the moment of
+/// inertia, the most torque the motor can give, and the stiffness of the position loop of `Motor::hold`. The defaults
+/// are the constants above, so a model nobody sets is the model it always was (Scribble keeps them). Etch sets them
+/// from its MOTOR settings (docs/PLATTER.md has the real motor's figures and the presets).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ModelParams {
+    /// Disc and rotor, kg m^2.
+    pub inertia: f64,
+    /// The most torque the motor can give, mN m (a command above it is cut to it).
+    pub torque_ceiling: f32,
+    /// The position loop of `Motor::hold`, N m / rad.
+    pub hold_k: f64,
+}
+
+impl Default for ModelParams {
+    fn default() -> ModelParams {
+        ModelParams { inertia: INERTIA, torque_ceiling: MAX_TORQUE_MNM, hold_k: HOLD_K }
+    }
+}
+
+impl ModelParams {
+    /// Moment of inertia in g cm^2 (1 g cm^2 = 1e-7 kg m^2).
+    pub fn inertia_gcm2(&self) -> f64 {
+        self.inertia * 1e7
+    }
+    /// The model is stepped in the 1 ms tick; a light disc under a stiff loop is stepped in finer parts (the same
+    /// number every time, so the same commands still give the same motion). With the default numbers it is one part,
+    /// and the arithmetic is exactly what it was before there were parameters.
+    fn substeps(&self) -> u32 {
+        let stiff = self.hold_k.max(HAND_K).max(STOP_K);
+        let w = (stiff / self.inertia.max(1e-9)).sqrt();
+        ((2.0 * w * DT / 0.6).ceil() as u32).clamp(1, 16)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Hand {
     on: bool,
@@ -155,6 +190,7 @@ struct Hand {
 /// The disc, the motor and a hand, advanced one tick at a time.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Model {
+    pub params: ModelParams,
     pub angle: f64,
     /// Radians per second.
     pub vel: f64,
@@ -169,35 +205,36 @@ pub struct Model {
 
 impl Model {
     /// The motor's torque for this tick, N m.
-    fn motor_torque(&mut self, m: &Motor) -> f64 {
-        let lim = m.torque as f64 * 1e-3;
+    fn motor_torque(&mut self, m: &Motor, dt: f64) -> f64 {
+        let (inertia, hold_k) = (self.params.inertia, self.params.hold_k);
+        let lim = (m.torque.min(self.params.torque_ceiling)) as f64 * 1e-3;
         if lim <= 0.0 {
             self.integ = 0.0;
             return 0.0;
         }
         let (th, w) = (self.angle, self.vel);
-        let damp = |k: f64| 1.4 * (k * INERTIA).sqrt();
+        let damp = |k: f64| 1.4 * (k * inertia).sqrt();
         let mut t = 0.0;
         if let Some(h) = m.hold {
             self.integ = 0.0;
             if self.hold_cmd != Some(h) || self.hold_rate_cmd != m.hold_rate {
                 (self.hold_cmd, self.hold_rate_cmd, self.hold_age) = (Some(h), m.hold_rate, 0.0);
             } else {
-                self.hold_age += DT;
+                self.hold_age += dt;
             }
             let v = m.hold_rate as f64;
             let target = h + v * self.hold_age.min(HOLD_AGE_MAX);
-            t += HOLD_K * (target - th) - 2.0 * (HOLD_K * INERTIA).sqrt() * (w - v);
+            t += hold_k * (target - th) - 2.0 * (hold_k * inertia).sqrt() * (w - v);
         } else {
             self.hold_cmd = None;
         }
         if m.hold.is_some() && false {} else if m.rpm != 0.0 {
             let e = rpm_to_rads(m.rpm) - w;
-            let kp = INERTIA / SPEED_TAU;
+            let kp = inertia / SPEED_TAU;
             // the integral part is what holds 1 rpm against the bearing's friction; it does not wind up while the
             // motor is already at its limit (a hand holding the platter), so letting go does not overshoot
             if (kp * e + self.integ).abs() < lim || e * self.integ < 0.0 {
-                self.integ = (self.integ + e * kp / 0.1 * DT).clamp(-lim, lim);
+                self.integ = (self.integ + e * kp / 0.1 * dt).clamp(-lim, lim);
             }
             t += kp * e + self.integ;
         } else {
@@ -229,12 +266,22 @@ impl Model {
 
     /// One tick of 1 ms under motor command `m` (use `Motor::sane` first).
     pub fn tick(&mut self, m: &Motor) {
-        let mut net = self.motor_torque(m) - VISCOUS * self.vel;
+        let n = self.params.substeps();
+        let dt = DT / n as f64;
+        for _ in 0..n {
+            self.step(m, dt);
+        }
+        self.ticks += 1;
+    }
+
+    fn step(&mut self, m: &Motor, dt: f64) {
+        let inertia = self.params.inertia;
+        let mut net = self.motor_torque(m, dt) - VISCOUS * self.vel;
         if self.hand.on {
-            let step = self.hand.rate * DT;
+            let step = self.hand.rate * dt;
             let d = self.hand.target - self.hand.pos;
             self.hand.pos += d.clamp(-step, step);
-            net += (HAND_K * (self.hand.pos - self.angle) - 2.0 * (HAND_K * INERTIA).sqrt() * self.vel).clamp(-HAND_MAX, HAND_MAX);
+            net += (HAND_K * (self.hand.pos - self.angle) - 2.0 * (HAND_K * inertia).sqrt() * self.vel).clamp(-HAND_MAX, HAND_MAX);
         }
         let coul = COULOMB_MNM * 1e-3;
         let still = self.vel.abs() < 1e-4;
@@ -242,12 +289,11 @@ impl Model {
             self.vel = 0.0;
         } else {
             let fr = coul * if still { net.signum() } else { self.vel.signum() };
-            let next = self.vel + (net - fr) / INERTIA * DT;
+            let next = self.vel + (net - fr) / inertia * dt;
             // friction stops the disc, it never turns it round
             self.vel = if !still && next * self.vel < 0.0 && net.abs() <= coul { 0.0 } else { next };
         }
-        self.angle += self.vel * DT;
-        self.ticks += 1;
+        self.angle += self.vel * dt;
     }
 }
 
@@ -265,6 +311,18 @@ impl Sim {
     }
     pub fn set_motor(&mut self, m: Motor) {
         self.motor = m.sane();
+    }
+    /// Sets the model's estimates (inertia, torque ceiling, hold stiffness), each brought inside a sane range.
+    pub fn set_params(&mut self, p: ModelParams) {
+        let fin = |v: f64, d: f64| if v.is_finite() { v } else { d };
+        self.model.params = ModelParams {
+            inertia: fin(p.inertia, INERTIA).clamp(1.0e-8, 1.0e-3),
+            torque_ceiling: if p.torque_ceiling.is_finite() { p.torque_ceiling.clamp(0.1, MAX_TORQUE_MNM) } else { MAX_TORQUE_MNM },
+            hold_k: fin(p.hold_k, HOLD_K).clamp(0.001, 1.0),
+        };
+    }
+    pub fn params(&self) -> ModelParams {
+        self.model.params
     }
     /// Advances by `seconds` in whole ticks (the rest is carried to the next call).
     pub fn advance(&mut self, seconds: f64) {
@@ -416,6 +474,15 @@ impl Bench {
                 }
             })
             .ok();
+    }
+    /// Sets the simulated platter's model numbers (see `ModelParams`).
+    pub fn set_params(&self, p: ModelParams) {
+        if let Ok(mut s) = self.sim.lock() {
+            s.set_params(p);
+        }
+    }
+    pub fn params(&self) -> ModelParams {
+        self.sim.lock().map(|s| s.params()).unwrap_or_default()
     }
     /// The shell's hand on the simulated platter.
     pub fn with<R>(&self, f: impl FnOnce(&mut Sim) -> R) -> Option<R> {
@@ -883,5 +950,110 @@ mod tests {
             k.advance(1.0 / 30.0);
         }
         assert!(k.model.angle < -2.5 && k.touched(), "a held key turns it: {}", k.model.angle);
+    }
+
+    // ------------------------------------------------------------------ model parameters
+
+    /// The bits of a run on the model as it was before it had parameters (taken from that code, then compared to the
+    /// new code with the defaults): the default parameters change nothing, so Scribble's platter is the platter it was.
+    #[test]
+    fn the_default_parameters_are_the_model_it_always_was() {
+        assert_eq!(ModelParams::default(), ModelParams { inertia: INERTIA, torque_ceiling: MAX_TORQUE_MNM, hold_k: HOLD_K });
+        assert_eq!(ModelParams::default().substeps(), 1, "one part to a tick at the defaults");
+        let bits = |s: &Sim| (s.model.angle.to_bits(), s.model.vel.to_bits());
+        let mut s = Sim::new();
+        s.set_motor(Motor::spin(100.0 / 3.0, 0.25));
+        s.advance(1.5);
+        s.grab();
+        s.turn(-1.5, 0.3);
+        s.advance(0.5);
+        s.release();
+        s.advance(0.7);
+        assert_eq!(bits(&s), (0x40147631b34a03af, 0x400bedd1c0715f2d), "spin, hand, let go");
+        let mut s = Sim::new();
+        let (rate, tick) = (2.0f64, 1.0 / 30.0);
+        for k in 0..90 {
+            let t = k as f64 * tick;
+            let mid = rate * (t + tick / 2.0);
+            s.set_motor(Motor { hold: Some(mid - rate * tick / 2.0), hold_rate: rate as f32, torque: 8.0, ..Motor::OFF });
+            s.advance(tick);
+        }
+        assert_eq!(bits(&s), (0x401801395e92103e, 0x40000b04343c0fd9), "a hold that runs on at a rate");
+        let mut s = Sim::new();
+        s.set_motor(Motor::feel(Haptic::Detents { count: 16, strength: 2.0 }, 4.0));
+        s.model.angle = TAU * 0.2;
+        s.advance(1.0);
+        s.set_motor(Motor::feel(Haptic::Stops { lo: -1.0, hi: 1.0, strength: 8.0 }, 8.0));
+        s.flick(12.0);
+        s.advance(2.0);
+        assert_eq!(bits(&s), (0x3feeffd0ea0ed859, 0), "detents, then a wall");
+    }
+
+    #[test]
+    fn model_parameters_are_brought_inside_what_makes_sense() {
+        let mut s = Sim::new();
+        s.set_params(ModelParams { inertia: f64::NAN, torque_ceiling: 99.0, hold_k: -3.0 });
+        let p = s.params();
+        assert_eq!((p.inertia, p.torque_ceiling), (INERTIA, MAX_TORQUE_MNM));
+        assert!(p.hold_k > 0.0);
+        s.set_params(ModelParams { inertia: 0.0, torque_ceiling: 0.0, hold_k: 9.0 });
+        let p = s.params();
+        assert!(p.inertia >= 1e-8 && p.torque_ceiling >= 0.1 && p.hold_k <= 1.0);
+        assert!((ModelParams { inertia: 4.2e-7, ..ModelParams::default() }.inertia_gcm2() - 4.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_torque_ceiling_is_the_most_the_motor_gives_whatever_is_asked() {
+        // asked for 8 mN m with a ceiling of 2.8: the speed loop gets no more than 2.8, so it spins up as 2.8 would
+        let up = |ceiling: f32, asked: f32| {
+            let mut s = Sim::new();
+            s.set_params(ModelParams { torque_ceiling: ceiling, ..ModelParams::default() });
+            s.set_motor(Motor::spin(300.0, asked));
+            let mut t = 0;
+            for ms in 0..3000 {
+                s.advance(0.001);
+                if t == 0 && s.reading().rpm() >= 150.0 {
+                    t = ms;
+                }
+            }
+            t
+        };
+        let (capped, same) = (up(2.8, 8.0), up(8.0, 2.8));
+        assert!((capped as i64 - same as i64).abs() <= 3, "a ceiling is a cap: {capped} ms against {same} ms");
+        assert!(up(2.8, 2.8) > up(8.0, 8.0) * 2, "less torque is a slower start");
+    }
+
+    #[test]
+    fn a_light_disc_is_stable_under_the_hold_loop_and_the_hand() {
+        // the real motor's rotor and disc are about 4e-7 kg m^2: the loops must not ring at that inertia
+        for (j, ceiling) in [(2.7e-7, 5.2f32), (4.2e-7, 5.2), (4.2e-7, 2.8), (2.0e-5, 8.0)] {
+            let mut s = Sim::new();
+            s.set_params(ModelParams { inertia: j, torque_ceiling: ceiling, hold_k: HOLD_K });
+            let (rate, tick) = (2.0f64, 1.0 / 30.0);
+            let mut worst = 0.0f64;
+            for k in 0..120 {
+                let t = k as f64 * tick;
+                let mid = rate * (t + tick / 2.0);
+                s.set_motor(Motor { hold: Some(mid - rate * tick / 2.0), hold_rate: rate as f32, torque: ceiling, ..Motor::OFF });
+                s.advance(tick);
+                if k > 15 {
+                    worst = worst.max((s.model.angle - rate * (t + tick)).abs());
+                }
+            }
+            assert!(worst < 0.06, "J {j:e} ceiling {ceiling}: {worst} rad off a moving target");
+            assert!(s.model.vel.is_finite() && s.model.vel.abs() < 6.0, "J {j:e}: speed {}", s.model.vel);
+            // a hand on a light disc does not make it buzz
+            let mut h = Sim::new();
+            h.set_params(ModelParams { inertia: j, torque_ceiling: ceiling, hold_k: HOLD_K });
+            h.grab();
+            h.turn(1.0, 0.2);
+            h.advance(0.5);
+            let (a, mut wiggle) = (h.model.angle, 0.0f64);
+            for _ in 0..200 {
+                h.advance(0.001);
+                wiggle = wiggle.max((h.model.angle - a).abs());
+            }
+            assert!((a - 1.0).abs() < 0.05 && wiggle < 0.01, "J {j:e}: the hand holds it still, moved {wiggle}");
+        }
     }
 }

@@ -46,6 +46,60 @@ pub const BTN_W: i32 = 72;
 pub const MENU_X: i32 = 560;
 pub const MENU_W: i32 = 76;
 
+/// The adjust screen: the six slots under the compact graph and fader lane. A slot is a number with a 48 px button
+/// each side, or a tile. Three to a column, two columns.
+pub const ADJ_X: i32 = 76;
+pub const ADJ_Y: i32 = 270;
+pub const ADJ_W: i32 = 276;
+pub const ADJ_H: i32 = 48;
+pub const ADJ_COL: i32 = 284;
+pub const ADJ_ROW: i32 = 50;
+pub const ADJ_BTN: i32 = 48;
+/// The ADJUST button under the rail's four modes.
+pub const ADJ_BTN_Y: i32 = 280;
+
+/// Where the graph and the fader lane sit (the adjust screen squeezes them to make room for the numbers).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Geo {
+    pub gy: i32,
+    pub gh: i32,
+    pub fy: i32,
+    pub fh: i32,
+}
+pub const GEO_PLAY: Geo = Geo { gy: GY, gh: GH, fy: FY, fh: FH };
+pub const GEO_ADJUST: Geo = Geo { gy: 104, gh: 118, fy: 226, fh: 40 };
+
+/// The rectangle of slot `s` (0..6) of the adjust screen.
+pub fn slot_rect(s: usize) -> (i32, i32, i32, i32) {
+    (ADJ_X + (s as i32 / 3) * ADJ_COL, ADJ_Y + (s as i32 % 3) * ADJ_ROW, ADJ_W, ADJ_H)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SlotKind {
+    None,
+    /// A number: a button each side and the value between.
+    Num,
+    /// A tile that does one thing, or a note.
+    Tile,
+}
+
+/// One slot as it is drawn.
+#[derive(Clone, Debug)]
+pub struct SlotView {
+    pub kind: SlotKind,
+    pub label: String,
+    pub value: String,
+    /// Where the value sits in its range (a hairline fills to it); `None` for none.
+    pub frac: Option<f32>,
+    /// The bar runs both ways from the middle.
+    pub centred: bool,
+    /// False: shown dim (the number does nothing now).
+    pub enabled: bool,
+    /// A tile that is lit (a state that is on).
+    pub on: bool,
+    pub focus: bool,
+}
+
 pub const HUM_NAMES: [&str; 6] = ["TIMING", "DRIFT", "PUSH", "FADER LAG", "GHOSTS", "TIRED HAND"];
 pub const HUM_SETTINGS: [usize; 6] = [H_TIMING, H_DRIFT, H_PUSH, H_LAG, H_GHOST, H_TIRED];
 
@@ -55,7 +109,15 @@ pub enum HitId {
     Play,
     Menu,
     Rail(usize),
+    /// The ADJUST button.
+    Adjust,
     Tool(usize),
+    /// The adjust screen: a page tab (in the tool row), a slot's minus button, its value, its plus button, or a tile.
+    AdjTab(usize),
+    AdjMinus(usize),
+    AdjMid(usize),
+    AdjPlus(usize),
+    AdjTile(usize),
     Graph,
     Fader,
     Hum(usize),
@@ -89,6 +151,11 @@ impl Hit {
 
 /// Everything a finger can land on: the play screen, or the settings sheet with `rows` rows on its page.
 pub fn hits(menu: bool, rows: usize) -> Vec<Hit> {
+    hits_ex(menu, rows, None)
+}
+
+/// Like `hits`; with `adj` (the kind of each of the six slots) it is the adjust screen's.
+pub fn hits_ex(menu: bool, rows: usize, adj: Option<&[SlotKind; 6]>) -> Vec<Hit> {
     let h = |id, x, y, w, h| Hit { id, x, y, w, h };
     let mut v = Vec::new();
     if menu {
@@ -107,13 +174,34 @@ pub fn hits(menu: bool, rows: usize) -> Vec<Hit> {
     for m in 0..MODES {
         v.push(h(HitId::Rail(m), RAIL_X, RAIL_Y + m as i32 * RAIL_H, RAIL_W, RAIL_H));
     }
+    v.push(h(HitId::Adjust, RAIL_X, ADJ_BTN_Y, RAIL_W, 48));
     for k in 0..TOOLS {
-        v.push(h(HitId::Tool(k), TOOL_X + k as i32 * TOOL_W, TOOL_Y, TOOL_W, TOOL_H));
+        let id = if adj.is_some() { HitId::AdjTab(k) } else { HitId::Tool(k) };
+        v.push(h(id, TOOL_X + k as i32 * TOOL_W, TOOL_Y, TOOL_W, TOOL_H));
     }
-    v.push(h(HitId::Graph, GX, GY, GW, GH));
-    v.push(h(HitId::Fader, FX, FY, FW, FH));
-    for k in 0..6 {
-        v.push(h(HitId::Hum(k), HUM_X + k as i32 * HUM_W, HUM_Y, HUM_W, HUM_H));
+    let geo = if adj.is_some() { GEO_ADJUST } else { GEO_PLAY };
+    v.push(h(HitId::Graph, GX, geo.gy, GW, geo.gh));
+    v.push(h(HitId::Fader, FX, geo.fy, FW, geo.fh));
+    match adj {
+        None => {
+            for k in 0..6 {
+                v.push(h(HitId::Hum(k), HUM_X + k as i32 * HUM_W, HUM_Y, HUM_W, HUM_H));
+            }
+        }
+        Some(kinds) => {
+            for (s, kind) in kinds.iter().enumerate() {
+                let (x, y, w, hh) = slot_rect(s);
+                match kind {
+                    SlotKind::None => {}
+                    SlotKind::Num => {
+                        v.push(h(HitId::AdjMinus(s), x, y, ADJ_BTN, hh));
+                        v.push(h(HitId::AdjMid(s), x + ADJ_BTN + 4, y, w - 2 * ADJ_BTN - 8, hh));
+                        v.push(h(HitId::AdjPlus(s), x + w - ADJ_BTN, y, ADJ_BTN, hh));
+                    }
+                    SlotKind::Tile => v.push(h(HitId::AdjTile(s), x, y, w, hh)),
+                }
+            }
+        }
     }
     let tw = LIB_W / 3;
     for k in 0..3 {
@@ -133,11 +221,15 @@ pub struct Frame {
     pub len: f32,
     pub lo: f32,
     pub hi: f32,
+    pub geo: Geo,
 }
 
 impl Frame {
     /// A frame for a pattern: at least -0.5..0.5 turns, wider to hold every node.
     pub fn of(p: &Pattern) -> Frame {
+        Frame::of_geo(p, GEO_PLAY)
+    }
+    pub fn of_geo(p: &Pattern, geo: Geo) -> Frame {
         let (mut lo, mut hi) = (-0.5f32, 0.5f32);
         for n in p.nodes.iter() {
             lo = lo.min(n.p - 0.125);
@@ -145,7 +237,7 @@ impl Frame {
         }
         // round out to eighths of a turn so the picture does not breathe as a node is dragged
         let r = |v: f32| (v * 8.0).round() / 8.0;
-        Frame { len: p.len(), lo: r(lo), hi: r(hi).max(r(lo) + 0.5) }
+        Frame { len: p.len(), lo: r(lo), hi: r(hi).max(r(lo) + 0.5), geo }
     }
     pub fn x(&self, t: f32) -> f32 {
         GX as f32 + 6.0 + t / self.len * (GW as f32 - 12.0)
@@ -154,10 +246,10 @@ impl Frame {
         ((x - GX as f32 - 6.0) / (GW as f32 - 12.0) * self.len).clamp(0.0, self.len)
     }
     pub fn y(&self, p: f32) -> f32 {
-        GY as f32 + 8.0 + (self.hi - p) / (self.hi - self.lo) * (GH as f32 - 16.0)
+        self.geo.gy as f32 + 8.0 + (self.hi - p) / (self.hi - self.lo) * (self.geo.gh as f32 - 16.0)
     }
     pub fn p(&self, y: f32) -> f32 {
-        (self.hi - (y - GY as f32 - 8.0) / (GH as f32 - 16.0) * (self.hi - self.lo)).clamp(POS_MIN, POS_MAX)
+        (self.hi - (y - self.geo.gy as f32 - 8.0) / (self.geo.gh as f32 - 16.0) * (self.hi - self.lo)).clamp(POS_MIN, POS_MAX)
     }
 }
 
@@ -215,6 +307,14 @@ pub struct View<'a> {
     /// start of the pass.
     pub trace: &'a [(f32, f32)],
     pub trace_step: f32,
+    /// The adjust screen's six slots (with it the tool row shows the page tabs).
+    pub adj: Option<&'a [SlotView]>,
+    /// Whether the technique's numbers make the pattern (PARAMETRIC) or it was edited by hand (EDITED); `None`: none.
+    pub tech_tag: Option<bool>,
+    /// How far the platter is from the curve now, degrees (while playing).
+    pub lag_deg: Option<f32>,
+    /// A change waits for the start of the next loop.
+    pub pending: bool,
 }
 
 /// `s` broken into lines of at most `w` pixels (at most `max` lines; the last is cut with its tail if the words
@@ -240,7 +340,7 @@ pub fn wrap(s: &str, face: Face, track: f32, w: i32, max: usize) -> Vec<String> 
 
 /// A curve one column of pixels at a time: `ys` are the heights of consecutive columns from `x0`; each column is
 /// filled between its own height and the next so a steep part has no gaps. `alpha` is how much of the colour goes on.
-fn curve(c: &mut Canvas, x0: i32, ys: &[f32], thick: f32, rgb: u32, alpha: f32) {
+fn curve(c: &mut Canvas, geo: Geo, x0: i32, ys: &[f32], thick: f32, rgb: u32, alpha: f32) {
     for (i, w) in ys.windows(2).enumerate() {
         let (a, b) = (w[0].min(w[1]) - thick / 2.0, w[0].max(w[1]) + thick / 2.0);
         let x = x0 + i as i32;
@@ -249,7 +349,7 @@ fn curve(c: &mut Canvas, x0: i32, ys: &[f32], thick: f32, rgb: u32, alpha: f32) 
         }
         let mut y = a.floor() as i32;
         while (y as f32) < b {
-            if y >= GY && y < GY + GH {
+            if y >= geo.gy && y < geo.gy + geo.gh {
                 let cover = ((y as f32 + 1.0).min(b) - (y as f32).max(a)).clamp(0.0, 1.0);
                 c.put(x, y, rgb, alpha * cover);
             }
@@ -304,15 +404,19 @@ fn rail(c: &mut Canvas, v: &View) {
             c.rect(RAIL_X + 8, y + RAIL_H - 1, 48, 1, kit::LINE);
         }
     }
-    // the slot and the chain, below the rail (shown, not touched)
-    let y = RAIL_Y + MODES as i32 * RAIL_H + 12;
-    kit::text(c, "SLOT", RAIL_X + 8, y + 12, Face::R14, kit::DIM, -1, 1.5);
-    kit::text(c, &format!("{:02}", v.slot + 1), RAIL_X + 8, y + 40, Face::C24, kit::INK, -1, 2.0);
-    kit::text(c, "CHAIN", RAIL_X + 8, y + 72, Face::R14, if v.chain_on { kit::DIM } else { kit::OFF }, -1, 1.5);
+    // ADJUST: the numbers of everything (lit while its screen is open)
+    let open = v.adj.is_some();
+    kit::tile(c, RAIL_X + 2, ADJ_BTN_Y, RAIL_W - 4, 44, 8.0, if open { ACCENT } else { kit::TILE });
+    kit::text(c, "ADJUST", RAIL_X + RAIL_W / 2, ADJ_BTN_Y + 28, Face::C14, if open { 0x000000 } else { kit::INK }, 0, 0.5);
+    // the slot and the chain, below (shown, not touched)
+    let y = ADJ_BTN_Y + 48;
+    kit::text(c, "SLOT", RAIL_X + 8, y + 18, Face::R14, kit::DIM, -1, 1.5);
+    kit::text(c, &format!("{:02}", v.slot + 1), RAIL_X + 8, y + 40, Face::M14, kit::INK, -1, 1.0);
+    kit::text(c, "CHAIN", RAIL_X + 8, y + 64, Face::R14, if v.chain_on { kit::DIM } else { kit::OFF }, -1, 1.5);
     for k in 0..CHAIN {
-        let (cx, cy) = (RAIL_X + 8 + (k as i32 % 2) * 28, y + 94 + (k as i32 / 2) * 24);
+        let cx = RAIL_X + 8 + k as i32 * 14;
         let txt = if v.chain[k] == NO_SLOT { "-".to_string() } else { format!("{}", v.chain[k] + 1) };
-        kit::text(c, &txt, cx, cy, Face::M14, if v.chain[k] == NO_SLOT || !v.chain_on { kit::OFF } else { kit::INK }, -1, 0.0);
+        kit::text(c, &txt, cx, y + 86, Face::M14, if v.chain[k] == NO_SLOT || !v.chain_on { kit::OFF } else { kit::INK }, -1, 0.0);
     }
 }
 
@@ -335,16 +439,17 @@ fn tools(c: &mut Canvas, v: &View) {
 
 fn graph(c: &mut Canvas, v: &View) {
     let f = v.frame;
-    c.rect(GX, GY, GW, GH, 0x000000);
-    c.rect(GX, GY, GW, 1, kit::LINE2);
-    c.rect(GX, GY + GH - 1, GW, 1, kit::LINE2);
+    let geo = f.geo;
+    c.rect(GX, geo.gy, GW, geo.gh, 0x000000);
+    c.rect(GX, geo.gy, GW, 1, kit::LINE2);
+    c.rect(GX, geo.gy + geo.gh - 1, GW, 1, kit::LINE2);
     // the beat grid: a line a beat, a brighter one at each bar, the snap grid between where it is coarse enough
     let beats = f.len as i32;
     for b in 0..=beats {
         let x = f.x(b as f32) as i32;
-        c.rect(x, GY + 1, 1, GH - 2, if b % 4 == 0 { kit::TICK } else { kit::LINE2 });
+        c.rect(x, geo.gy + 1, 1, geo.gh - 2, if b % 4 == 0 { kit::TICK } else { kit::LINE2 });
         if b < beats && b % 4 == 0 {
-            kit::text(c, &format!("{}", b / 4 + 1), x + 4, GY + 20, Face::R14, kit::DIM, -1, 0.0);
+            kit::text(c, &format!("{}", b / 4 + 1), x + 4, geo.gy + 20, Face::R14, kit::DIM, -1, 0.0);
         }
     }
     // zero, and the whole turns
@@ -356,21 +461,21 @@ fn graph(c: &mut Canvas, v: &View) {
     }
     if let Some((a, b)) = v.range {
         let (xa, xb) = (f.x(a) as i32, f.x(b) as i32);
-        c.rect_a(xa, GY + 1, (xb - xa).max(1), GH - 2, kit::INK, 0.1);
-        c.rect(xa, GY + 1, 1, GH - 2, kit::SOFT);
-        c.rect(xb, GY + 1, 1, GH - 2, kit::SOFT);
+        c.rect_a(xa, geo.gy + 1, (xb - xa).max(1), geo.gh - 2, kit::INK, 0.1);
+        c.rect(xa, geo.gy + 1, 1, geo.gh - 2, kit::SOFT);
+        c.rect(xb, geo.gy + 1, 1, geo.gh - 2, kit::SOFT);
     }
     let x0 = f.x(0.0) as i32;
     let cols = (f.x(f.len) as i32 - x0).max(1);
     // the ghost: the humanised curve, translucent
     if let Some(g) = v.ghost {
         let ys: Vec<f32> = (0..=cols).map(|i| f.y(g.pos(i as f32 / cols as f32 * f.len))).collect();
-        curve(c, x0, &ys, 3.0, ACCENT, 0.4);
+        curve(c, geo, x0, &ys, 3.0, ACCENT, 0.4);
     }
     // the curve as drawn
     let r = Rendered::grid(v.pat);
     let ys: Vec<f32> = (0..=cols).map(|i| f.y(r.pos_grid(i as f32 / cols as f32 * f.len))).collect();
-    curve(c, x0, &ys, 2.5, ACCENT, 1.0);
+    curve(c, geo, x0, &ys, 2.5, ACCENT, 1.0);
     if v.trace.len() > 1 {
         let last = (v.trace.len() - 1) as f32 * v.trace_step;
         let n = ((f.x(last) - x0 as f32) as i32).max(1);
@@ -381,7 +486,7 @@ fn graph(c: &mut Canvas, v: &View) {
                 f.y(v.trace[a].0 + (v.trace[b].0 - v.trace[a].0) * (k - a as f32))
             })
             .collect();
-        curve(c, x0, &ys, 2.0, kit::INK, 1.0);
+        curve(c, geo, x0, &ys, 2.0, kit::INK, 1.0);
     }
     for (i, n) in v.pat.nodes.iter().enumerate() {
         let (x, y) = (f.x(n.t), f.y(n.p));
@@ -395,58 +500,76 @@ fn graph(c: &mut Canvas, v: &View) {
     }
     if let Some(ph) = v.playhead {
         let x = f.x(ph.clamp(0.0, f.len)) as i32;
-        c.rect(x, GY + 1, 2, GH - 2, kit::INK);
+        c.rect(x, geo.gy + 1, 2, geo.gh - 2, kit::INK);
         if let Some((ideal, real)) = v.actual {
-            // where the platter really is, beside the curve: a ring on the playhead
-            let (yi, yr) = (f.y(ideal), f.y(real).clamp(GY as f32 + 4.0, (GY + GH) as f32 - 4.0));
-            c.circle(x as f32 + 1.0, yi, 3.0, ACCENT);
-            c.ring(x as f32 + 1.0, yr, 7.0, 2.0, kit::INK);
+            // where the platter really is, beside the curve: a ring round the playhead's dot. It has a black halo so it
+            // reads on the white playhead even when the platter is on the curve (a small lag is a ring on the dot).
+            let (yi, yr) = (f.y(ideal), f.y(real).clamp(geo.gy as f32 + 4.0, (geo.gy + geo.gh) as f32 - 4.0));
             if (yr - yi).abs() > 9.0 {
                 c.rect(x + 1, yi.min(yr) as i32, 1, (yr - yi).abs() as i32, kit::INK);
             }
+            c.ring(x as f32 + 1.0, yr, 9.5, 3.5, 0x000000);
+            c.circle(x as f32 + 1.0, yi, 3.0, ACCENT);
+            c.ring(x as f32 + 1.0, yr, 8.0, 2.0, kit::INK);
         }
     }
     // what the graph says it is doing
     if v.lag {
-        kit::tile(c, GX + 8, GY + 8, 214, 24, 6.0, ACCENT);
-        kit::text(c, "MOTOR CAN'T KEEP UP", GX + 16, GY + 25, Face::M14, 0x000000, -1, 1.5);
+        kit::tile(c, GX + 8, geo.gy + 8, 214, 24, 6.0, ACCENT);
+        kit::text(c, "MOTOR CAN'T KEEP UP", GX + 16, geo.gy + 25, Face::M14, 0x000000, -1, 1.5);
     } else if let Some(beat) = v.count_in {
-        kit::text(c, "COUNT-IN", GX + GW / 2, GY + 80, Face::R14, kit::DIM, 0, 3.0);
-        kit::text(c, &format!("{beat}"), GX + GW / 2, GY + 140, Face::C46, kit::INK, 0, 0.0);
+        kit::text(c, "COUNT-IN", GX + GW / 2, geo.gy + geo.gh * 2 / 5, Face::R14, kit::DIM, 0, 3.0);
+        kit::text(c, &format!("{beat}"), GX + GW / 2, geo.gy + geo.gh * 2 / 3, Face::C46, kit::INK, 0, 0.0);
     } else if v.rec && v.running {
-        kit::tile(c, GX + 8, GY + 8, 200, 24, 6.0, ACCENT);
-        kit::text(c, &format!("RECORDING PASS {}", v.rec_pass.unwrap_or(1)), GX + 16, GY + 25, Face::M14, 0x000000, -1, 1.5);
+        kit::tile(c, GX + 8, geo.gy + 8, 200, 24, 6.0, ACCENT);
+        kit::text(c, &format!("RECORDING PASS {}", v.rec_pass.unwrap_or(1)), GX + 16, geo.gy + 25, Face::M14, 0x000000, -1, 1.5);
+    }
+    // top right: what makes the pattern, and how far the platter is from the curve
+    let mut right = GX + GW - 8;
+    if let Some(on) = v.tech_tag {
+        let (txt, w) = if on { ("EDITED", 74) } else { ("PARAMETRIC", 112) };
+        kit::tile(c, right - w, geo.gy + 8, w, 24, 6.0, if on { kit::TILE } else { ACCENT });
+        kit::text(c, txt, right - w / 2, geo.gy + 25, Face::M14, if on { kit::INK } else { 0x000000 }, 0, 1.0);
+        right -= w + 8;
+    }
+    if let Some(deg) = v.lag_deg {
+        let t = format!("LAG {deg:.1} DEG");
+        kit::text(c, &t, right, geo.gy + 25, Face::R14, if v.lag { kit::INK } else { kit::DIM }, 1, 1.0);
+    }
+    if v.pending {
+        kit::text(c, "CHANGE ARRIVES AT THE NEXT LOOP", GX + GW / 2, geo.gy + geo.gh - 10, Face::R14, kit::SOFT, 0, 1.0);
     }
 }
 
 fn fader_lane(c: &mut Canvas, v: &View) {
     let f = v.frame;
-    c.rect(FX, FY, FW, FH, 0x000000);
-    c.rect(FX, FY, FW, 1, kit::LINE2);
-    c.rect(FX, FY + FH - 1, FW, 1, kit::LINE2);
+    let geo = f.geo;
+    c.rect(FX, geo.fy, FW, geo.fh, 0x000000);
+    c.rect(FX, geo.fy, FW, 1, kit::LINE2);
+    c.rect(FX, geo.fy + geo.fh - 1, FW, 1, kit::LINE2);
     for b in 0..=(f.len as i32) {
         let x = f.x(b as f32) as i32;
-        c.rect(x, FY + 1, 1, FH - 2, if b % 4 == 0 { kit::TICK } else { kit::LINE2 });
+        c.rect(x, geo.fy + 1, 1, geo.fh - 2, if b % 4 == 0 { kit::TICK } else { kit::LINE2 });
     }
-    kit::text(c, "FADER", FX + 6, FY + 14, Face::R14, kit::DIM, -1, 1.5);
+    kit::text(c, "FADER", FX + 6, geo.fy + 14, Face::R14, kit::DIM, -1, 1.5);
     // the gates sit under the label: the lane's lower 30 px at the full level
-    const GATE_H: f32 = 24.0;
+    let gate_h: f32 = (geo.fh - 24) as f32;
     for (i, g) in v.pat.gates.iter().enumerate() {
         let (xa, xb) = (f.x(g.t0), f.x(g.t1));
-        let h = 6.0 + GATE_H * g.level.clamp(0.0, 1.0);
+        let h = 6.0 + gate_h * g.level.clamp(0.0, 1.0);
         let (x, w) = (xa as i32, ((xb - xa) as i32).max(2));
         let sel = v.sel_gate == Some(i);
-        c.rect(x, FY + FH - 4 - h as i32, w, h as i32, if sel { ACCENT } else { kit::SOFT });
+        c.rect(x, geo.fy + geo.fh - 4 - h as i32, w, h as i32, if sel { ACCENT } else { kit::SOFT });
         if g.attack > 0.0 || g.release > 0.0 {
             // the ramps: a notch of black over the corner where it is not fully open yet
             let (ra, rb) = ((g.attack / f.len * (FW as f32 - 12.0)) as i32, (g.release / f.len * (FW as f32 - 12.0)) as i32);
             for k in 0..ra.min(w) {
                 let cut = ((1.0 - (k as f32 + 0.5) / ra as f32) * h) as i32;
-                c.rect(x + k, FY + FH - 4 - h as i32, 1, cut, 0x000000);
+                c.rect(x + k, geo.fy + geo.fh - 4 - h as i32, 1, cut, 0x000000);
             }
             for k in 0..rb.min(w) {
                 let cut = ((1.0 - (k as f32 + 0.5) / rb as f32) * h) as i32;
-                c.rect(x + w - 1 - k, FY + FH - 4 - h as i32, 1, cut, 0x000000);
+                c.rect(x + w - 1 - k, geo.fy + geo.fh - 4 - h as i32, 1, cut, 0x000000);
             }
         }
     }
@@ -455,18 +578,18 @@ fn fader_lane(c: &mut Canvas, v: &View) {
         if s.1 > 0.05 {
             let x = f.x(i as f32 * v.trace_step) as i32;
             let w = ((f.x((i + 1) as f32 * v.trace_step) as i32) - x).max(1);
-            let h = 6.0 + GATE_H * s.1.clamp(0.0, 1.0);
-            c.rect(x, FY + FH - 4 - h as i32, w, h as i32, kit::INK);
+            let h = 6.0 + gate_h * s.1.clamp(0.0, 1.0);
+            c.rect(x, geo.fy + geo.fh - 4 - h as i32, w, h as i32, kit::INK);
         }
     }
     if let Some(ph) = v.playhead {
-        c.rect(f.x(ph.clamp(0.0, f.len)) as i32, FY + 1, 2, FH - 2, kit::INK);
+        c.rect(f.x(ph.clamp(0.0, f.len)) as i32, geo.fy + 1, 2, geo.fh - 2, kit::INK);
     }
     // the fader as the audio thread applies it now
     let lvl = v.fader_live.clamp(0.0, 1.0);
-    c.rect(FX + FW - 14, FY + 2, 12, FH - 4, 0x000000);
-    c.rect(FX + FW - 12, FY + 6, 6, FH - 12, kit::LINE2);
-    c.rect(FX + FW - 12, FY + FH - 6 - ((FH - 12) as f32 * lvl) as i32, 6, ((FH - 12) as f32 * lvl) as i32, kit::INK);
+    c.rect(FX + FW - 14, geo.fy + 2, 12, geo.fh - 4, 0x000000);
+    c.rect(FX + FW - 12, geo.fy + 6, 6, geo.fh - 12, kit::LINE2);
+    c.rect(FX + FW - 12, geo.fy + geo.fh - 6 - ((geo.fh - 12) as f32 * lvl) as i32, 6, ((geo.fh - 12) as f32 * lvl) as i32, kit::INK);
 }
 
 fn humanise(c: &mut Canvas, v: &View) {
@@ -501,9 +624,10 @@ fn library_panel(c: &mut Canvas, v: &View) {
     for k in 0..3 {
         let x = LIB_X + k as i32 * tw;
         let on = k as usize == v.lib_cat;
-        kit::text(c, library::CATEGORIES[k], x + tw / 2, TAB_Y + 29, Face::M14, if on { ACCENT } else { kit::INK }, 0, 0.5);
+        let cx = x + if k == 2 { (LIB_W - 2 * tw) / 2 - 4 } else { tw / 2 };
+        kit::text(c, library::CATEGORIES[k], cx, TAB_Y + 29, Face::C14, if on { ACCENT } else { kit::INK }, 0, 0.0);
         if on {
-            c.rect(x + tw / 2 - 13, TAB_Y + 37, 26, 2, ACCENT);
+            c.rect(cx - 13, TAB_Y + 37, 26, 2, ACCENT);
         }
     }
     c.rect(LIB_X, ROW_Y - 2, LIB_W, 1, kit::LINE);
@@ -548,6 +672,64 @@ fn library_panel(c: &mut Canvas, v: &View) {
     }
 }
 
+/// The adjust screen's six slots.
+fn adjust_panel(c: &mut Canvas, slots: &[SlotView]) {
+    c.rect(ADJ_X, ADJ_Y - 2, 560, 1, kit::LINE);
+    for (s, sv) in slots.iter().enumerate().take(6) {
+        let (x, y, w, _) = slot_rect(s);
+        match sv.kind {
+            SlotKind::None => {
+                if !sv.label.is_empty() {
+                    kit::text(c, &kit::clip(&sv.label, Face::R14, 1.0, w), x + 4, y + 28, Face::R14, kit::DIM, -1, 1.0);
+                }
+            }
+            SlotKind::Tile => {
+                let fill = if sv.on { ACCENT } else { kit::TILE };
+                kit::tile(c, x, y, w, 44, 8.0, fill);
+                let ink = if sv.on { 0x000000 } else if sv.enabled { kit::INK } else { kit::OFF };
+                let face = if kit::width(&sv.label, Face::M14, 1.0) <= w - 16 { Face::M14 } else { Face::C14 };
+                kit::text(c, &kit::clip(&sv.label, face, 1.0, w - 16), x + w / 2, y + 28, face, ink, 0, 1.0);
+                if sv.focus {
+                    c.rect(x + 8, y + 40, w - 16, 2, if sv.on { 0x000000 } else { ACCENT });
+                }
+            }
+            SlotKind::Num => {
+                let (lab, val) = if sv.enabled { (kit::DIM, kit::INK) } else { (kit::OFF, kit::OFF) };
+                for (bx, glyph) in [(x, "-"), (x + w - ADJ_BTN, "+")] {
+                    kit::tile(c, bx, y, ADJ_BTN, 44, 8.0, kit::TILE);
+                    // a minus and a plus drawn as bars so they are big and clear whatever the font has
+                    let (cx, cy) = (bx + ADJ_BTN / 2, y + 22);
+                    let ink = if sv.enabled { kit::INK } else { kit::OFF };
+                    c.rect(cx - 8, cy - 1, 16, 3, ink);
+                    if glyph == "+" {
+                        c.rect(cx - 1, cy - 8, 3, 16, ink);
+                    }
+                }
+                let (mx, mw) = (x + ADJ_BTN + 8, w - 2 * ADJ_BTN - 16);
+                kit::text(c, &kit::clip(&sv.label, Face::R14, 1.0, mw), mx + mw / 2, y + 17, Face::R14, if sv.focus { kit::INK } else { lab }, 0, 1.0);
+                let face = if kit::width(&sv.value, Face::M14, 0.5) <= mw { Face::M14 } else { Face::C14 };
+                kit::text(c, &kit::clip(&sv.value, face, 0.5, mw), mx + mw / 2, y + 36, face, if sv.focus && sv.enabled { ACCENT } else { val }, 0, 0.5);
+                if let Some(fr) = sv.frac {
+                    c.rect(mx, y + 42, mw, 1, kit::LINE2);
+                    let col = if sv.enabled { if sv.focus { ACCENT } else { kit::DIM } } else { kit::OFF };
+                    if sv.centred {
+                        let mid = mx + mw / 2;
+                        let wd = ((fr - 0.5).abs() * mw as f32) as i32;
+                        if wd > 0 {
+                            c.rect(if fr >= 0.5 { mid } else { mid - wd }, y + 41, wd, 3, col);
+                        }
+                    } else {
+                        let wd = (fr.clamp(0.0, 1.0) * mw as f32) as i32;
+                        if wd > 0 {
+                            c.rect(mx, y + 41, wd, 3, col);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The whole play screen.
 pub fn paint(c: &mut Canvas, v: &View) {
     c.fill(kit::BG);
@@ -556,7 +738,10 @@ pub fn paint(c: &mut Canvas, v: &View) {
     tools(c, v);
     graph(c, v);
     fader_lane(c, v);
-    humanise(c, v);
+    match v.adj {
+        Some(slots) => adjust_panel(c, slots),
+        None => humanise(c, v),
+    }
     library_panel(c, v);
     let _ = (W, H, mix(0, 0, 0.0));
 }

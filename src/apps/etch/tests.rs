@@ -82,7 +82,7 @@ impl Rig {
         self.run(1);
     }
     pub fn touch_hit(&mut self, id: HitId) {
-        let h = hits(self.app.menu, 8).into_iter().find(|h| h.id == id).unwrap_or_else(|| panic!("{id:?} is on the screen"));
+        let h = self.app.hit_list(8).into_iter().find(|h| h.id == id).unwrap_or_else(|| panic!("{id:?} is on the screen"));
         let (x, y) = h.centre();
         self.touch(x, y);
     }
@@ -956,4 +956,1038 @@ fn the_audio_block_cost_is_small_in_every_mode() {
         worst.push(mean);
     }
     assert!(worst.iter().all(|m| *m < 1000.0), "a block's budget is 5300 us: {worst:?}");
+}
+
+// ============================================================================================== parametric library
+
+use super::techniques::{self as tq, Kind, Tech};
+
+fn idx(name: &str) -> usize {
+    library::all().iter().position(|e| e.name == name).unwrap_or_else(|| panic!("{name} is in the library"))
+}
+
+/// The nodes and gates of two patterns agree to `tol` (float rounding of a sum against a typed number).
+fn same_pattern(a: &Pattern, b: &Pattern, tol: f32) -> Result<(), String> {
+    if a.bars != b.bars || a.sound != b.sound || a.bpm != b.bpm || a.swing != b.swing || a.name != b.name {
+        return Err(format!("{}: bars/sound/bpm/swing/name differ", a.name));
+    }
+    if a.nodes.len() != b.nodes.len() || a.gates.len() != b.gates.len() {
+        return Err(format!("{}: {}+{} against {}+{} nodes and gates", a.name, a.nodes.len(), a.gates.len(), b.nodes.len(), b.gates.len()));
+    }
+    for (i, (x, y)) in a.nodes.iter().zip(&b.nodes).enumerate() {
+        if (x.t - y.t).abs() > tol || (x.p - y.p).abs() > tol || (x.smooth != y.smooth && i + 1 < a.nodes.len()) {
+            return Err(format!("{}: node {i} {x:?} against {y:?}", a.name));
+        }
+    }
+    for (i, (x, y)) in a.gates.iter().zip(&b.gates).enumerate() {
+        if (x.t0 - y.t0).abs() > tol || (x.t1 - y.t1).abs() > tol || (x.level - y.level).abs() > tol || (x.attack - y.attack).abs() > tol || (x.release - y.release).abs() > tol {
+            return Err(format!("{}: gate {i} {x:?} against {y:?}", a.name));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn the_default_numbers_make_the_old_library() {
+    // the library was a table of text; it is kept (legacy_library) and every default must make its patterns again
+    let old = super::legacy_library::all();
+    let new = library::all();
+    assert_eq!(old.len(), new.len());
+    for (o, n) in old.iter().zip(new.iter()) {
+        assert_eq!(o.name, n.name);
+        assert_eq!((o.category, o.difficulty, &o.description), (n.category, n.difficulty, &n.description), "{}", o.name);
+        same_pattern(&o.pattern, &n.pattern, 1e-5).unwrap_or_else(|e| panic!("{e}"));
+    }
+}
+
+#[test]
+fn every_technique_number_has_a_range_a_step_and_a_default_inside_it() {
+    for k in Kind::ALL {
+        let mut keys: Vec<&str> = k.specs().iter().map(|s| s.key).collect();
+        let n = keys.len();
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), n, "{k:?}: keys are unique");
+        for sp in k.specs() {
+            assert!(sp.min < sp.max && sp.step > 0.0, "{k:?} {}", sp.key);
+            assert!(sp.label.chars().count() <= 14, "{} fits its place", sp.label);
+            if sp.unit == tq::Unit::Choice {
+                assert_eq!(sp.max as usize + 1, sp.choices.len(), "{}", sp.key);
+            }
+        }
+    }
+    for e in library::all() {
+        assert_eq!(e.defaults.len(), e.tech.count(), "{}", e.name);
+        for (i, v) in e.defaults.iter().enumerate() {
+            let (sp, _) = e.tech.spec(i).expect("a spec for every number");
+            assert!(*v >= sp.min - 1e-6 && *v <= sp.max + 1e-6, "{} {}: default {v} outside {}..{}", e.name, sp.key, sp.min, sp.max);
+            assert!(!tq::show(sp, *v).is_empty());
+            assert!(e.tech.label(i).chars().count() <= 18, "{}", e.tech.label(i));
+        }
+    }
+}
+
+#[test]
+fn technique_numbers_step_snap_and_stay_inside_their_range() {
+    let sp = &Kind::Backspin.specs()[0];
+    assert_eq!(tq::nudge(sp, 1.4, 1, 1), tq::snap_to(sp, 1.45));
+    assert_eq!(tq::nudge(sp, 4.0, 1, 1), 4.0, "the top is a stop, not a wrap");
+    assert_eq!(tq::nudge(sp, 0.25, -1, 1), 0.25);
+    assert!((tq::nudge(sp, 1.4, 1, 10) - 1.9).abs() < 1e-4, "ten steps");
+    let sh = &Kind::Backspin.specs()[2];
+    assert_eq!(tq::nudge(sh, 2.0, 1, 1), 0.0, "a choice goes round");
+    assert_eq!(tq::nudge(sh, 0.0, -1, 1), 2.0);
+    assert_eq!(tq::clamp_to(sp, f32::NAN), sp.min);
+    assert_eq!(tq::show(sp, 1.4), "1.40 TURNS");
+    assert_eq!(tq::show(sh, 1.0), "EVEN");
+}
+
+#[test]
+fn generation_is_pure_and_valid_at_both_ends_of_every_number() {
+    for e in library::all() {
+        let again = e.tech.generate(&e.defaults);
+        assert_eq!(again.0, e.pattern.nodes, "{}: the same numbers make the same nodes", e.name);
+        assert_eq!(again.1, e.pattern.gates, "{}: and the same gates", e.name);
+        for i in 0..e.tech.count() {
+            let (sp, _) = e.tech.spec(i).unwrap();
+            for v in [sp.min, sp.max, (sp.min + sp.max) / 2.0] {
+                let mut vals = e.defaults.clone();
+                vals[i] = tq::snap_to(sp, v);
+                let p = e.make(&e.pattern, &vals);
+                assert_eq!(p.validate(), Ok(()), "{} with {} = {}", e.name, sp.key, vals[i]);
+                let (a, b) = (p.nodes[0].p, p.nodes.last().unwrap().p);
+                assert!((a - b).abs() < 1e-4, "{} with {} = {}: begins and ends at rest so it repeats", e.name, sp.key, vals[i]);
+                
+            }
+        }
+    }
+}
+
+#[test]
+fn a_walk_over_every_number_at_once_stays_valid() {
+    let mut rng = Rng::new(7);
+    for e in library::all() {
+        for _ in 0..60 {
+            let vals: Vec<f32> = (0..e.tech.count()).map(|i| {
+                let (sp, _) = e.tech.spec(i).unwrap();
+                tq::snap_to(sp, sp.min + rng.unit() * (sp.max - sp.min))
+            }).collect();
+            let p = e.make(&e.pattern, &vals);
+            assert_eq!(p.validate(), Ok(()), "{} with {:?}", e.name, vals);
+            let r = Rendered::plain(&p);
+            for k in 0..(p.len() * 16.0) as usize {
+                let t = k as f32 / 16.0;
+                assert!((0.0..=1.0).contains(&r.fader(t)) && (POS_MIN..=POS_MAX).contains(&r.pos(t)), "{} at {t}", e.name);
+            }
+        }
+    }
+}
+
+#[test]
+fn backspin_numbers_do_what_they_say() {
+    let e = &library::all()[idx("BACKSPIN-FORWARD")];
+    let with = |k: usize, v: f32| {
+        let mut vals = e.defaults.clone();
+        vals[k] = v;
+        e.make(&e.pattern, &vals)
+    };
+    let low = |p: &Pattern| p.nodes.iter().map(|n| n.p).fold(f32::MAX, f32::min);
+    // SPIN BACK: the record goes back that far behind where it began (0.25, 1.4 and 3 turns)
+    for back in [0.25f32, 1.4, 3.0] {
+        let p = with(0, back);
+        assert!((low(&p) + back).abs() < 1e-4, "{back} turns back: lowest {}", low(&p));
+        let r = Rendered::plain(&p);
+        let deepest = (0..400).map(|k| r.pos(k as f32 / 100.0)).fold(f32::MAX, f32::min);
+        assert!(deepest > -back - 1e-3, "the curve never goes past the node ({deepest})");
+    }
+    // SPIN TIME: a longer spin ends later; the sum is held inside the bar
+    let (a, b) = (with(1, 0.5), with(1, 2.0));
+    let end = |p: &Pattern| p.nodes.iter().find(|n| n.p < -1.0).map(|n| n.t).unwrap();
+    assert!(end(&b) > end(&a) + 1.0, "{} against {}", end(&a), end(&b));
+    // the three shapes: halfway through the spin, the snap-back is furthest along and the slow one least
+    let half = |shape: f32| {
+        let p = with(2, shape);
+        let r = Rendered::plain(&p);
+        let t0 = 1.0 + 0.5; // push time + hold
+        r.pos(t0 + 0.5)
+    };
+    let (fast, even, slow) = (half(0.0), half(1.0), half(2.0));
+    assert!(fast < even - 0.05 && even < slow - 0.05, "snap back {fast}, even {even}, slow then fast {slow}");
+    // PUSH BEFORE and HOLD
+    assert!((with(3, 0.5).nodes[1].p - 0.5).abs() < 1e-5);
+    assert!(with(5, 0.0).nodes.len() < e.pattern.nodes.len(), "no hold, no node for it");
+    // FADER CLOSE and OPEN move the gate edges
+    let g = |p: &Pattern| (p.gates[0].t1, p.gates[1].t0);
+    let (c0, o0) = g(&e.pattern);
+    let (c1, _) = g(&with(7, 0.5));
+    let (_, o1) = g(&with(8, 0.5));
+    assert!((c1 - c0 - 0.4).abs() < 1e-4 && (o1 - o0 - 0.4).abs() < 1e-4, "{c0} {c1} {o0} {o1}");
+    // too much for a bar: scaled to fit, still a whole pattern that ends at rest
+    let mut vals = e.defaults.clone();
+    (vals[1], vals[4], vals[5], vals[6]) = (3.0, 2.0, 2.0, 2.0);
+    let p = e.make(&e.pattern, &vals);
+    assert_eq!(p.validate(), Ok(()));
+    assert!(p.nodes[p.nodes.len() - 2].t <= 3.76, "the way back is never shorter than a sixteenth");
+}
+
+#[test]
+fn the_other_techniques_numbers_do_what_they_say() {
+    let make = |name: &str, k: usize, v: f32| {
+        let e = &library::all()[idx(name)];
+        let mut vals = e.defaults.clone();
+        vals[k] = v;
+        e.make(&e.pattern, &vals)
+    };
+    // baby: strokes a bar and stroke length
+    let p = make("BABY", 1, 8.0);
+    assert_eq!(p.nodes.len(), 9);
+    assert!((make("BABY", 0, 0.9).nodes[1].p - 0.9).abs() < 1e-5);
+    assert!(make("BABY", 2, 1.0).nodes.iter().all(|n| !n.smooth), "linear");
+    assert!((make("BABY", 3, 40.0).gates[0].level - 0.4).abs() < 1e-5);
+    // flares: clicks make gates (a push of one click is two gates)
+    let flare = |c: f32| make("FLARE 1-CLICK", 2, c);
+    assert_eq!(flare(0.0).gates.len(), 2, "no click: one open push each");
+    assert_eq!(flare(1.0).gates.len(), 4);
+    assert_eq!(flare(3.0).gates.len(), 8);
+    assert!(make("FLARE 1-CLICK", 5, 1.0).gates.len() > 4, "flares on the pull too");
+    // stab rhythm and length
+    assert_eq!(make("STAB", 2, 4.0).gates.len(), 16, "sixteenths");
+    assert!((make("STAB", 3, 0.3).gates[0].t1 - 0.3).abs() < 1e-5);
+    assert!((make("STAB", 4, 0.1).gates[0].t0 - 0.1).abs() < 1e-5, "the offset moves the stab");
+    // tear: cycles
+    assert_eq!(make("TEAR", 2, 4.0).nodes.len(), 4 * 4 + 1);
+    // scribble: duration and rate; twiddle's taps follow the rate
+    assert!(make("SCRIBBLE", 2, 1.0).nodes.len() < library::all()[idx("SCRIBBLE")].pattern.nodes.len());
+    assert_eq!(make("TWIDDLE", 1, 4.0).gates.len(), 8);
+    // transformer cuts a beat, crab groups and taps
+    assert_eq!(make("TRANSFORMER", 1, 4.0).gates.len(), 16);
+    assert_eq!(make("CRAB", 1, 2.0).gates.len(), 8);
+    // drag, hydroplane
+    assert!((make("DRAG", 0, 0.8).nodes[1].p + 0.8).abs() < 1e-5);
+    let slow = make("HYDROPLANE", 2, 60.0);
+    let fast = make("HYDROPLANE", 2, 6.0);
+    let amp = |p: &Pattern| p.nodes.iter().map(|n| n.p).fold(0.0f32, f32::max);
+    let tail = |p: &Pattern| p.nodes.iter().rev().take(6).map(|n| n.p).fold(0.0f32, f32::max);
+    assert!(tail(&slow) > tail(&fast) && amp(&slow) == amp(&fast), "a longer decay dies away later");
+    // chirp: where in the push and how long
+    let c = make("CHIRP", 2, 30.0);
+    assert!((c.gates[0].t0 - 0.15).abs() < 1e-5, "{:?}", c.gates[0]);
+    // a fill exposes the numbers of both parts, labelled by bar
+    let f = &library::all()[idx("BABY>CHIRP FILL")];
+    assert_eq!(f.tech.count(), 5 + 7);
+    assert_eq!(f.tech.label(0), "1 STROKE");
+    assert_eq!(f.tech.label(5), "2 STROKE");
+    let mut vals = f.defaults.clone();
+    vals[5] = 0.9;
+    let p = f.make(&f.pattern, &vals);
+    assert!(p.nodes.iter().any(|n| (n.p - 0.9).abs() < 1e-5) && p.bars == 2);
+    assert_eq!(Tech::fill(Kind::Baby, Kind::Push).bars(), 2);
+}
+
+#[test]
+fn a_technique_state_survives_text_and_a_stranger_is_refused() {
+    let mut st = library::fresh(idx("BACKSPIN-FORWARD"));
+    st.vals[0] = 2.25;
+    st.edited = true;
+    let back = library::state_from_text(&library::state_to_text(&st)).expect("reads back");
+    assert_eq!(back.entry, st.entry);
+    assert!(back.edited);
+    assert!((back.vals[0] - 2.25).abs() < 1e-4);
+    assert!(library::state_from_text("NOT A PATTERN|P|1,2").is_none());
+    assert!(library::state_from_text("garbage").is_none());
+    let wrong = library::state_from_text("BABY|P|0.5,4").expect("the wrong count gives the defaults");
+    assert_eq!(wrong.vals, library::all()[0].defaults);
+}
+
+// ============================================================================================== the adjust screen
+
+fn bare_rig() -> Rig {
+    let mut r = Rig::new();
+    r.run(2);
+    r
+}
+
+#[test]
+fn loading_a_library_pattern_attaches_its_technique_at_its_defaults() {
+    let mut r = bare_rig();
+    let i = idx("BACKSPIN-FORWARD");
+    r.app.load_library(i, false);
+    let t = r.app.tech.clone().expect("a technique");
+    assert_eq!((t.entry, t.edited), (i, false));
+    assert_eq!(t.vals, library::all()[i].defaults);
+    assert_eq!(r.app.pat.nodes, library::all()[i].pattern.nodes);
+}
+
+#[test]
+fn a_number_regenerates_the_pattern_and_reset_brings_the_defaults_back() {
+    let mut r = bare_rig();
+    r.app.load_library(idx("BACKSPIN-FORWARD"), false);
+    let before = r.app.pat.clone();
+    r.app.fld_step(Fld::Tech(0), 1, 10);
+    assert!((r.app.tech.as_ref().unwrap().vals[0] - 1.9).abs() < 1e-4);
+    assert_ne!(r.app.pat.nodes, before.nodes, "the curve changed");
+    assert!((r.app.pat.nodes.iter().map(|n| n.p).fold(f32::MAX, f32::min) + 1.9).abs() < 1e-3);
+    assert_eq!(r.app.pat.name, "BACKSPIN-FORWARD");
+    assert!(!r.app.tech.as_ref().unwrap().edited, "a number is not a hand edit");
+    // a run of steps is one undo step
+    r.app.fld_step(Fld::Tech(0), 1, 1);
+    r.app.fld_step(Fld::Tech(0), 1, 1);
+    r.app.undo();
+    assert!((r.app.tech.as_ref().unwrap().vals[0] - 1.4).abs() < 1e-4, "undo brings the numbers back with the pattern");
+    assert_eq!(r.app.pat.nodes, before.nodes);
+    r.app.redo();
+    assert!(r.app.tech.as_ref().unwrap().vals[0] > 1.8);
+    // reset
+    r.app.fld_act(Fld::TechReset);
+    assert_eq!(r.app.tech.as_ref().unwrap().vals, library::all()[idx("BACKSPIN-FORWARD")].defaults);
+    assert_eq!(r.app.pat.nodes, before.nodes);
+}
+
+#[test]
+fn a_hand_edit_makes_it_edited_and_a_number_never_costs_the_edit() {
+    let mut r = bare_rig();
+    r.app.load_library(idx("BABY"), false);
+    r.app.set_mode(M_DRAW as usize);
+    // touching a node to choose it is not an edit
+    let f = r.app.frame_of(&r.app.pat);
+    let n = r.app.pat.nodes[1];
+    r.touch(f.x(n.t), f.y(n.p));
+    assert_eq!(r.app.sel_node, Some(1));
+    assert!(!r.app.tech.as_ref().unwrap().edited, "choosing a node leaves it parametric");
+    // dragging it is
+    r.app.pointer(f.x(n.t), f.y(n.p));
+    r.app.pointer(f.x(n.t), f.y(n.p) - 30.0);
+    r.app.pointer(-1.0, -1.0);
+    assert!(r.app.tech.as_ref().unwrap().edited, "a dragged node: edited");
+    let edited = r.app.pat.clone();
+    // a number now does nothing and says so
+    r.app.fld_step(Fld::Tech(0), 1, 1);
+    assert_eq!(r.app.pat, edited, "the hand edit is not lost");
+    assert!(r.app.status.contains("EDITED"), "{}", r.app.status);
+    // regenerating asks first, then replaces, and undo brings the edit back
+    r.app.fld_act(Fld::TechKeep);
+    assert_eq!(r.app.pat, edited, "the first tap only asks");
+    assert!(r.app.status.contains("AGAIN"));
+    r.app.fld_act(Fld::TechKeep);
+    assert_eq!(r.app.pat.nodes, library::all()[idx("BABY")].pattern.nodes);
+    assert!(!r.app.tech.as_ref().unwrap().edited);
+    r.app.undo();
+    assert_eq!(r.app.pat, edited);
+    assert!(r.app.tech.as_ref().unwrap().edited, "undo brings the state back too");
+    // KEEP AS EDITED by choice
+    r.app.load_library(idx("BABY"), false);
+    r.app.fld_act(Fld::TechKeep);
+    assert!(r.app.tech.as_ref().unwrap().edited);
+}
+
+#[test]
+fn every_kind_of_hand_edit_is_noticed() {
+    for what in 0..7 {
+        let mut r = bare_rig();
+        r.app.load_library(idx("TEAR"), false);
+        r.app.set_mode(M_DRAW as usize);
+        r.app.sel_node = Some(1);
+        r.app.sel_gate = Some(0);
+        match what {
+            0 => r.app.tool(Tool::Seg),
+            1 => r.app.tool(Tool::Level),
+            2 => r.app.tool(Tool::Fade),
+            3 => r.app.tool(Tool::Delete),
+            4 => r.app.tool(Tool::Clear),
+            5 => {
+                r.app.set_mode(M_EDIT as usize);
+                r.app.tool(Tool::Reverse)
+            }
+            _ => {
+                let f = r.app.frame_of(&r.app.pat);
+                r.touch(f.x(0.9), f.y(0.45));
+            }
+        }
+        let edited = r.app.tech.as_ref().map_or(true, |t| t.edited);
+        assert!(edited, "edit kind {what} is noticed");
+    }
+}
+
+#[test]
+fn a_node_and_a_gate_can_be_typed_in_to_a_64th() {
+    let mut r = bare_rig();
+    r.app.load_library(idx("BABY"), false);
+    r.app.sel_node = Some(1);
+    let n = r.app.pat.nodes[1];
+    r.app.fld_step(Fld::NodeT, 1, 1);
+    assert!((r.app.pat.nodes[1].t - (n.t + 1.0 / 64.0)).abs() < 1e-6, "{}", r.app.pat.nodes[1].t);
+    r.app.fld_step(Fld::NodeT, -1, 3);
+    assert!((r.app.pat.nodes[1].t - (n.t - 2.0 / 64.0)).abs() < 1e-6);
+    r.app.fld_step(Fld::NodeP, 1, 4);
+    assert!((r.app.pat.nodes[1].p - ((n.p * 64.0).round() / 64.0 + 4.0 / 64.0)).abs() < 1e-3, "{} from {}", r.app.pat.nodes[1].p, n.p);
+    r.app.fld_step(Fld::NodeShape, 1, 1);
+    assert!(!r.app.pat.nodes[1].smooth);
+    assert!(r.app.tech.as_ref().unwrap().edited, "typing a node is a hand edit");
+    // the ends stay at the ends; a node cannot cross its neighbour
+    r.app.sel_node = Some(0);
+    let first = r.app.pat.nodes[0];
+    r.app.fld_step(Fld::NodeT, 1, 5);
+    assert_eq!(r.app.pat.nodes[0], first);
+    r.app.sel_node = Some(1);
+    r.app.fld_step(Fld::NodeT, 1, 640);
+    assert!(r.app.pat.nodes[1].t < r.app.pat.nodes[2].t, "stays before the next");
+    assert_eq!(r.app.pat.validate(), Ok(()));
+    // gates
+    r.app.sel_gate = Some(0);
+    r.app.fld_step(Fld::GateLevel, -1, 25);
+    assert!((r.app.pat.gates[0].level - 0.75).abs() < 1e-6);
+    r.app.fld_step(Fld::GateT0, 1, 8);
+    assert!((r.app.pat.gates[0].t0 - 0.125).abs() < 1e-6);
+    r.app.fld_step(Fld::GateT1, -1, 16);
+    assert!((r.app.pat.gates[0].t1 - 3.75).abs() < 1e-6);
+    r.app.fld_step(Fld::GateAttack, 1, 7);
+    r.app.fld_step(Fld::GateRelease, 1, 3);
+    let g = r.app.pat.gates[0];
+    assert!((g.attack - 0.07).abs() < 1e-6 && (g.release - 0.03).abs() < 1e-6, "{g:?}");
+    assert_eq!(r.app.pat.validate(), Ok(()));
+    // out of range stops at the end
+    r.app.fld_step(Fld::GateLevel, 1, 500);
+    assert_eq!(r.app.pat.gates[0].level, 1.0);
+    r.app.fld_step(Fld::GateLevel, -1, 500);
+    assert_eq!(r.app.pat.gates[0].level, 0.0);
+    assert_eq!(r.app.pat.validate(), Ok(()));
+}
+
+#[test]
+fn the_pattern_numbers_swing_bars_sound() {
+    let mut r = bare_rig();
+    r.app.fld_step(Fld::PatSwing, 1, 12);
+    assert_eq!(r.app.pat.swing, 12);
+    r.app.fld_step(Fld::PatSwing, 1, 99);
+    assert_eq!(r.app.pat.swing, 40);
+    r.app.fld_step(Fld::PatBars, 1, 1);
+    assert_eq!(r.app.pat.bars, 2);
+    assert_eq!(r.app.pat.validate(), Ok(()));
+    r.app.fld_step(Fld::PatBars, 1, 1);
+    assert_eq!(r.app.pat.bars, 3);
+    assert_eq!(r.app.pat.validate(), Ok(()));
+    assert!((r.app.pat.nodes.last().unwrap().t - 12.0).abs() < 1e-4, "three bars of the loop it was");
+    r.app.fld_step(Fld::PatBars, 1, 1);
+    r.app.fld_step(Fld::PatBars, 1, 1);
+    assert_eq!(r.app.pat.bars, 4, "four is the most");
+    r.app.fld_step(Fld::PatBars, -1, 3);
+    assert_eq!(r.app.pat.bars, 1);
+    assert_eq!(r.app.pat.validate(), Ok(()));
+    let was = r.app.sounds.index;
+    r.app.fld_step(Fld::PatSound, 1, 1);
+    assert_ne!(r.app.sounds.index, was);
+    assert_eq!(r.app.pat.sound, clean_name(&r.app.sounds.current.name));
+    // the tempo, whole and fine
+    r.app.fld_step(Fld::Set(P_TEMPO), 1, 7);
+    assert_eq!(r.app.sh.get(P_TEMPO), 99);
+    r.app.fld_step(Fld::Set(P_TEMPO_FINE), 1, 3);
+    r.run(2);
+    assert!((r.app.transport.bpm() - 99.3).abs() < 0.01, "{}", r.app.transport.bpm());
+    assert_eq!(r.app.pat.bpm, 99);
+}
+
+#[test]
+fn the_adjust_screen_opens_pages_and_its_buttons_work() {
+    let mut r = bare_rig();
+    r.touch_hit(HitId::Adjust);
+    assert!(r.app.adjust_open);
+    assert_eq!(r.app.tools().len(), 8);
+    assert_eq!(r.app.tools()[0].cap, "TECH");
+    assert!(r.app.tools()[0].on);
+    let before = r.app.pat.nodes[1].p;
+    r.touch_hit(HitId::AdjPlus(0));
+    assert!((r.app.pat.nodes[1].p - (before + 0.05)).abs() < 1e-4, "STROKE +0.05: {}", r.app.pat.nodes[1].p);
+    r.touch_hit(HitId::AdjMinus(0));
+    assert!((r.app.pat.nodes[1].p - before).abs() < 1e-4);
+    r.touch_hit(HitId::AdjTab(3));
+    assert_eq!(r.app.adj_page, 3);
+    let t0 = r.app.sh.get(P_TEMPO);
+    r.touch_hit(HitId::AdjPlus(0));
+    assert_eq!(r.app.sh.get(P_TEMPO), t0 + 1);
+    // a page with more than six fields shows five and MORE
+    r.touch_hit(HitId::AdjTab(7));
+    assert_eq!(r.app.adj_slots().len(), 6);
+    assert!(r.app.adj_slots()[5].label.starts_with("MORE"));
+    r.touch_hit(HitId::AdjTile(5));
+    assert_eq!(r.app.adj_sub, 1);
+    r.touch_hit(HitId::AdjTile(5));
+    assert_eq!(r.app.adj_sub, 0, "round again");
+    // close
+    r.touch_hit(HitId::Adjust);
+    assert!(!r.app.adjust_open);
+}
+
+#[test]
+fn a_held_button_repeats_and_speeds_up_and_a_drag_runs_a_number() {
+    let mut r = bare_rig();
+    r.touch_hit(HitId::Adjust);
+    r.touch_hit(HitId::AdjTab(7));
+    r.app.sh.t.set(H_TIMING, 0);
+    let h = r.app.hit_list(8).into_iter().find(|h| h.id == HitId::AdjPlus(1)).unwrap();
+    let (x, y) = h.centre();
+    r.app.pointer(x, y);
+    r.run(1);
+    assert_eq!(r.app.sh.get(H_TIMING), 1, "a touch is one step");
+    r.run(10);
+    assert_eq!(r.app.sh.get(H_TIMING), 1, "it waits before it repeats");
+    r.run(20);
+    let slow = r.app.sh.get(H_TIMING);
+    assert!(slow > 3, "then repeats: {slow}");
+    r.run(60);
+    let fast = r.app.sh.get(H_TIMING);
+    assert!(fast - slow > 3 * (slow - 1), "and speeds up the longer it is held: {slow} then {fast}");
+    r.app.pointer(-1.0, -1.0);
+    r.run(1);
+    let at = r.app.sh.get(H_TIMING);
+    r.run(30);
+    assert_eq!(r.app.sh.get(H_TIMING), at, "letting go stops it");
+    // a drag along the value: one step for ten pixels
+    r.app.sh.t.set(H_DRIFT, 50);
+    let h = r.app.hit_list(8).into_iter().find(|h| h.id == HitId::AdjMid(2)).unwrap();
+    let (x, y) = h.centre();
+    r.app.pointer(x, y);
+    r.app.pointer(x + 42.0, y);
+    r.app.pointer(x + 42.0, y);
+    assert_eq!(r.app.sh.get(H_DRIFT), 54);
+    r.app.pointer(x - 8.0, y);
+    assert_eq!(r.app.sh.get(H_DRIFT), 50 - 0, "back to where it began (a drag moves by the distance)");
+    r.app.pointer(-1.0, -1.0);
+}
+
+#[test]
+fn the_dials_move_the_chosen_number_on_the_adjust_screen() {
+    let mut r = bare_rig();
+    r.touch_hit(HitId::Adjust);
+    r.app.adj_select_page(7);
+    let at = r.app.adj_fields(7).iter().position(|f| *f == Fld::Set(H_TIMING)).expect("timing is on the page");
+    r.app.adj_focus = 0;
+    r.app.adj_nav(-1, 0, 0);
+    assert!(r.app.adj_focus > 0, "up and down choose");
+    r.app.adj_focus = at;
+    r.app.sh.t.set(H_TIMING, 20);
+    let t = r.app.sh.get(H_TIMING);
+    r.app.adj_nav(0, 1, 0);
+    assert_eq!(r.app.sh.get(H_TIMING), t + 5, "the first dial: five steps");
+    r.app.adj_nav(0, 0, -1);
+    assert_eq!(r.app.sh.get(H_TIMING), t + 4, "the second: one");
+    r.app.adj_reset_focus();
+    assert_eq!(r.app.sh.get(H_TIMING), DEFS[H_TIMING].default, "select puts it back");
+}
+
+#[test]
+fn adjust_screen_touch_targets_are_big_and_apart() {
+    let mut r = bare_rig();
+    r.touch_hit(HitId::Adjust);
+    for page in 0..8 {
+        r.app.adj_select_page(page);
+        for tech in [false, true] {
+            if tech {
+                r.app.load_library(idx("BACKSPIN>BABY FILL"), false);
+            }
+            let v = r.app.hit_list(8);
+            for h in &v {
+                if matches!(h.id, HitId::Graph | HitId::Fader) {
+                    continue;
+                }
+                assert!(h.w >= 48 && h.h >= 48, "page {page}: {:?} is {}x{}", h.id, h.w, h.h);
+                assert!(h.x >= 0 && h.y >= 0 && h.x + h.w <= W as i32 && h.y + h.h <= H as i32, "{:?} leaves the picture", h.id);
+            }
+            for (i, a) in v.iter().enumerate() {
+                for b in &v[i + 1..] {
+                    let overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+                    assert!(!overlap, "page {page}: {:?} and {:?} overlap", a.id, b.id);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_library_tabs_fit_and_the_status_after_a_load_is_true() {
+    // the three tabs' words sit inside their own tab and well inside the screen edge
+    let tw = LIB_W / 3;
+    for (k, name) in library::CATEGORIES.iter().enumerate() {
+        let w = crate::ui_kit::width(name, Face::C14, 0.0);
+        let room = if k == 2 { LIB_W - 2 * tw } else { tw };
+        assert!(w + 10 <= room, "{name} is {w} px in a tab of {room}");
+    }
+    let mut r = bare_rig();
+    r.app.load_library(idx("TEAR"), false);
+    assert!(r.app.status.contains("HOLD A PAD TO SAVE"));
+    r.app.save_slot(0);
+    r.app.load_library(idx("TEAR"), false);
+    assert!(!r.app.status.contains("HOLD A PAD"), "already saved: no hint ({})", r.app.status);
+    // a touch of anything else clears it
+    r.app.say("OLD NEWS");
+    r.touch_hit(HitId::Rail(0));
+    assert!(r.app.status.is_empty(), "{}", r.app.status);
+}
+
+// ============================================================================================== settings
+
+#[test]
+fn the_settings_that_were_there_keep_their_labels_ranges_and_defaults() {
+    // a saved patch keeps a setting by its label and its place in its range: none of these may change
+    let old: [(&str, i32, i32, i32, i32, bool); 23] = [
+        ("Mode", 0, 3, 0, 1, true), ("Level", 0, 100, 80, 5, false), ("Tempo", 40, 220, 92, 1, false), ("Transport", 0, 1, 0, 1, true),
+        ("Platter torque", 10, 100, 100, 5, false), ("Cue", 0, 100, 0, 1, false), ("Snap", 0, 4, 2, 1, true), ("Fader curve", 0, 2, 1, 1, true),
+        ("Fader hold", 0, 1, 0, 1, true), ("Click", 0, 1, 1, 1, true), ("Overdub", 0, 1, 0, 1, true), ("Takes", 0, 2, 0, 1, true),
+        ("Simplify", 0, 3, 2, 1, true), ("Chain", 0, 1, 0, 1, true), ("Humanise", 0, 1, 1, 1, true), ("Humanise timing", 0, 100, 10, 1, false),
+        ("Humanise drift", 0, 100, 8, 1, false), ("Humanise push", -100, 100, 0, 1, false), ("Humanise fader lag", 0, 100, 10, 1, false),
+        ("Humanise ghosts", 0, 100, 0, 1, false), ("Humanise tired hand", 0, 100, 0, 1, false), ("Fresh each loop", 0, 1, 0, 1, true), ("Humanise seed", 1, 999, 1, 1, false),
+    ];
+    for (i, (label, min, max, def, step, wrap)) in old.iter().enumerate() {
+        let d = &DEFS[i];
+        assert_eq!((d.label, d.min, d.max, d.default, d.step, d.wrap), (*label, *min, *max, *def, *step, *wrap), "setting {i}");
+    }
+    let mut labels: Vec<&str> = DEFS.iter().map(|d| d.label).collect();
+    labels.sort();
+    labels.dedup();
+    assert_eq!(labels.len(), NP, "labels are the saved keys: unique");
+    // an old patch (only those) restores, and the new settings are at their defaults
+    let mut a = EtchApp::bare(Arc::new(Clock::new()));
+    a.sh.t.set(P_TEMPO, 120);
+    a.sh.t.set(H_SEED, 77);
+    let saved: Vec<crate::app::Param> = a.instance_params().into_iter().filter(|p| old.iter().any(|o| o.0 == p.label) || p.norm.is_none()).collect();
+    let mut b = EtchApp::bare(Arc::new(Clock::new()));
+    b.sh.t.set(M_CEIL, 30);
+    b.restore_params(&saved);
+    assert_eq!((b.sh.get(P_TEMPO), b.sh.get(H_SEED)), (120, 77));
+    assert_eq!(b.sh.get(M_CEIL), 30, "a setting the patch does not know is left alone");
+    assert_eq!(b.tech.as_ref().map(|t| t.entry), Some(0).filter(|_| b.tech.is_some()).or(b.tech.as_ref().map(|t| t.entry)));
+}
+
+#[test]
+fn every_setting_is_on_exactly_one_page_of_the_sheet() {
+    let a = EtchApp::bare(Arc::new(Clock::new()));
+    let sheet = a.sheet();
+    for i in 0..NP {
+        assert_eq!(sheet.iter().filter(|r| **r == Row::P(i)).count(), 1, "{} is on one page", DEFS[i].label);
+    }
+    assert_eq!(sheet.iter().filter(|r| **r == Row::Sound).count(), 1);
+    assert!(a.groups().iter().any(|g| g.0 == "MOTOR"), "a MOTOR page");
+    for (name, rows) in a.groups() {
+        assert!(rows.len() <= kit::ROWS_PER_PAGE, "{name} fits a page");
+    }
+    assert_eq!(a.pages(), 4);
+    // the pages and their rows cover the sheet in order
+    let mut at = 0;
+    for k in 0..a.pages() {
+        assert_eq!(a.page_start(k), at);
+        at += a.groups()[k].1.len();
+    }
+    assert_eq!(at, sheet.len());
+}
+
+#[test]
+fn the_new_settings_save_and_restore_under_their_labels() {
+    let mut a = EtchApp::bare(Arc::new(Clock::new()));
+    for (i, v) in [(P_TEMPO_FINE, 7), (P_PITCH, -5), (P_GRID, 24), (P_COUNTIN, 2), (P_CLICKLVL, 55), (P_REDUCE, 12), (P_QSTR, 60), (P_STRETCH, 200), (P_SHIFT, 16), (M_LEAD, 0), (M_LEADMS, 25), (M_HOLDK, 120), (M_LAGDEG, 12), (M_INERTIA, 42), (M_CEIL, 52)] {
+        a.sh.t.set(i, v);
+    }
+    let saved = a.instance_params();
+    let mut b = EtchApp::bare(Arc::new(Clock::new()));
+    b.restore_params(&saved);
+    for i in 0..NP {
+        assert_eq!(a.sh.get(i), b.sh.get(i), "{} came back", DEFS[i].label);
+    }
+}
+
+#[test]
+fn the_presets_set_the_numbers_beside_them_and_custom_is_custom() {
+    let mut r = bare_rig();
+    r.app.adjust(Row::TorquePreset, 1, false);
+    assert_eq!(r.app.sh.get(M_CEIL), 52);
+    assert!(r.app.value(Row::TorquePreset).contains("7.6 V"));
+    r.app.adjust(Row::TorquePreset, 1, false);
+    assert_eq!(r.app.sh.get(M_CEIL), 39);
+    r.app.adjust(Row::TorquePreset, 1, false);
+    assert_eq!(r.app.sh.get(M_CEIL), 28);
+    r.app.adjust(Row::TorquePreset, 1, false);
+    assert_eq!(r.app.sh.get(M_CEIL), 80, "round to the old estimate");
+    r.app.adjust(Row::InertiaPreset, 1, false);
+    assert_eq!(r.app.sh.get(M_INERTIA), 27);
+    r.app.adjust(Row::InertiaPreset, 1, false);
+    assert_eq!(r.app.sh.get(M_INERTIA), 42);
+    r.app.sh.t.set(M_INERTIA, 33);
+    assert_eq!(r.app.value(Row::InertiaPreset), "CUSTOM");
+    r.app.reset(Row::InertiaPreset);
+    assert_eq!(r.app.sh.get(M_INERTIA), 2000);
+    for (name, v) in TORQUE_PRESETS.iter().chain(INERTIA_PRESETS.iter()) {
+        assert!(!name.is_empty() && *v > 0);
+    }
+    assert_eq!(TORQUE_PRESETS.map(|p| p.1), [80, 52, 39, 28]);
+    assert_eq!(INERTIA_PRESETS.map(|p| p.1), [2000, 27, 42]);
+}
+
+// ============================================================================================== count-in, click, pitch
+
+#[test]
+fn the_count_in_is_set_before_recording_and_zero_records_at_once() {
+    for (bars, beats) in [(0, 0.0f32), (1, 4.0), (2, 8.0)] {
+        let mut r = bare_rig();
+        r.app.sh.t.set(P_COUNTIN, bars);
+        r.app.toggle_rec();
+        assert_eq!(r.app.sh.cin.get(), beats, "{bars} bars");
+        assert_eq!(r.app.sh.count_in(), beats as f64);
+        r.seconds(0.5);
+        let recording_now = r.app.sh.count_in() <= r.app.transport.snap().beat;
+        assert_eq!(recording_now, bars == 0, "{bars} bars: recording after half a second is {recording_now}");
+        r.app.toggle_rec();
+        r.run(2);
+    }
+}
+
+#[test]
+fn the_click_level_is_the_loudness_of_the_click() {
+    let loud = |level: i32| {
+        let mut r = bare_rig();
+        r.app.sh.t.set(P_CLICKLVL, level);
+        r.app.sh.t.set(P_CLICK, 1);
+        r.app.toggle_rec();
+        r.seconds(0.4);
+        peak(&r.out)
+    };
+    let (low, high) = (loud(20), loud(100));
+    assert!(low > 0.01, "a click is heard ({low})");
+    assert!((high / low - 5.0).abs() < 0.6, "five times the level, five times the click: {low} then {high}");
+    assert!(loud(0) < 1e-4, "zero is silent");
+}
+
+#[test]
+fn the_pitch_reads_the_sound_faster_or_slower_for_the_same_platter() {
+    let rate = |st: i32| {
+        let mut r = Rig::playing(sweep(2), 100, 100);
+        r.app.sh.t.set(P_PITCH, st);
+        r.seconds(0.7);
+        r.app.sh.out.rate.get().abs()
+    };
+    let base = rate(0);
+    assert!(base > 0.01, "{base}");
+    assert!((rate(12) / base - 2.0).abs() < 0.05, "an octave up reads twice as fast");
+    assert!((rate(-12) / base - 0.5).abs() < 0.03);
+}
+
+// ============================================================================================== editing numbers
+
+#[test]
+fn quantise_strength_stretch_factor_and_shift_step_are_used() {
+    let mut r = bare_rig();
+    r.app.load_library(idx("BABY"), false);
+    r.app.pat.nodes[1].t = 0.9;
+    r.app.sh.t.set(P_SNAP, 0); // 1/4
+    r.app.sh.t.set(P_GRID, 0);
+    r.app.set_mode(M_EDIT as usize);
+    r.app.sh.t.set(P_QSTR, 50);
+    r.app.tool(Tool::Quant);
+    assert!((r.app.pat.nodes[1].t - 0.95).abs() < 1e-4, "half way to the grid: {}", r.app.pat.nodes[1].t);
+    r.app.sh.t.set(P_QSTR, 100);
+    r.app.tool(Tool::Quant);
+    assert!((r.app.pat.nodes[1].t - 1.0).abs() < 1e-4, "all the way");
+    // stretch
+    let len = r.app.pat.len();
+    r.app.sh.t.set(P_STRETCH, 200);
+    assert_eq!(r.app.stretch_factor(), 2.0);
+    r.app.sel = Some((0.0, 2.0));
+    r.app.tool(Tool::Stretch);
+    assert!(r.app.pat.nodes.iter().any(|n| (n.t - 2.0).abs() < 0.05) && r.app.pat.len() == len);
+    // shift
+    r.app.sel = None;
+    let p0 = r.app.pat.nodes[1].p;
+    r.app.sh.t.set(P_SHIFT, 16);
+    assert_eq!(r.app.shift_step(), 0.25);
+    r.app.tool(Tool::Up);
+    assert!((r.app.pat.nodes[1].p - (p0 + 0.25)).abs() < 1e-4);
+    // a custom grid in 64ths is the snap grid
+    r.app.sh.t.set(P_GRID, 12);
+    assert!((r.app.grid() - 12.0 / 64.0).abs() < 1e-6);
+    r.app.sh.t.set(P_GRID, 0);
+    assert_eq!(r.app.grid(), SNAP_BEATS[0]);
+    // the reduction: custom tolerance beats the level
+    assert_eq!(r.app.reduce_eps(), SIMPLIFY_EPS[2]);
+    r.app.sh.t.set(P_REDUCE, 40);
+    assert!((r.app.reduce_eps() - 0.04).abs() < 1e-6);
+}
+
+#[test]
+fn quantise_by_strength_zero_leaves_everything_and_one_is_quantise() {
+    let p = library::all()[idx("TEAR")].pattern.clone();
+    let mut q = p.clone();
+    q.nodes[2].t += 0.07;
+    assert_eq!(quantise_by(&q, (0.0, 4.0), 0.25, 0.0).nodes, q.nodes);
+    assert_eq!(quantise_by(&q, (0.0, 4.0), 0.25, 1.0), quantise(&q, (0.0, 4.0), 0.25));
+}
+
+#[test]
+fn with_bars_repeats_or_cuts_and_stays_valid() {
+    for e in library::all() {
+        for bars in 1..=4u8 {
+            let p = with_bars(&e.pattern, bars);
+            assert_eq!(p.validate(), Ok(()), "{} at {bars} bars", e.name);
+            assert_eq!(p.bars, bars);
+        }
+    }
+    let two = with_bars(&library::all()[0].pattern, 2);
+    let r = Rendered::grid(&two);
+    assert!((r.pos_grid(1.0) - r.pos_grid(5.0)).abs() < 1e-5, "the second bar is the first again");
+}
+
+// ============================================================================================== playing while a number changes
+
+#[test]
+fn a_number_changed_while_playing_arrives_at_the_next_loop_and_nothing_jumps() {
+    let i = idx("BACKSPIN-FORWARD");
+    let mut r = Rig::playing(library::all()[i].pattern.clone(), 70, 100);
+    r.app.tech = Some(library::fresh(i));
+    r.app.defer_gen = 0;
+    let spb = 60.0 / 70.0f64;
+    // play into the first loop
+    r.seconds(1.0);
+    let b = r.app.transport.snap().beat;
+    assert!(b > 1.0 && b < 3.0, "inside the first loop: {b}");
+    let total = 4.0f64;
+    let beats: Vec<f64> = (0..40).map(|k| b + 0.05 + k as f64 * 0.05).take_while(|x| *x < total).collect();
+    let now: Vec<f32> = beats.iter().map(|x| r.app.pos_abs(*x)).collect();
+    let fader_bank = |r: &Rig, bank: usize| (0..r.app.sh.seq_cells.load(Relaxed) as usize).map(|c| r.app.sh.ftab[bank][c].load(Relaxed)).collect::<Vec<_>>();
+    let (cur_before, next_before) = (fader_bank(&r, 0), fader_bank(&r, 1));
+    // the change: a deeper spin back and a different fader close
+    r.app.fld_step(Fld::Tech(0), 1, 12);
+    r.app.fld_step(Fld::Tech(7), 1, 6);
+    r.tick();
+    let after: Vec<f32> = beats.iter().map(|x| r.app.pos_abs(*x)).collect();
+    assert_eq!(now, after, "the loop that is playing is not touched");
+    assert_eq!(fader_bank(&r, 0), cur_before, "nor is its fader");
+    assert_ne!(fader_bank(&r, 1), next_before, "the next loop's fader has the change");
+    let next_pos: Vec<f32> = (0..38).map(|k| r.app.pos_abs(total + 0.2 + k as f64 * 0.1)).collect();
+    let new_low = r.app.pat.nodes.iter().map(|n| n.p).fold(f32::MAX, f32::min);
+    assert!(next_pos.iter().cloned().fold(f32::MAX, f32::min) < -1.9 && new_low <= -1.9, "the next loop has the deeper spin ({new_low})");
+    assert!(r.app.play.as_ref().unwrap().cur_gen != r.app.gen, "pending until the loop ends");
+    // run through the boundary and a loop more: the platter never jumps and never lags beyond the flag
+    let mut last = r.app.reading.angle;
+    let mut worst = 0.0f64;
+    let planned_max = (0..(8.0 * spb * 30.0) as usize).map(|k| {
+        let b0 = b + k as f64 / 30.0 / spb;
+        ((r.app.pos_abs(b0 + 1.0 / 30.0 / spb) - r.app.pos_abs(b0)) as f64 * TAU).abs()
+    }).fold(0.0f64, f64::max);
+    for _ in 0..(8.0 * spb * 30.0) as usize {
+        r.tick();
+        worst = worst.max((r.app.reading.angle - last).abs());
+        last = r.app.reading.angle;
+    }
+    assert!(worst < planned_max * 1.4 + 0.1, "no jump: the largest step a tick was {worst:.3} rad, the curve's own {planned_max:.3}");
+    assert!(r.app.play.as_ref().unwrap().cur_gen == r.app.gen, "the change has arrived");
+    assert!(r.app.lag.max_err < 20f64.to_radians(), "{:.1} deg", r.app.lag.max_err.to_degrees());
+}
+
+#[test]
+fn a_hand_edit_while_playing_is_applied_at_once_as_before() {
+    let mut r = Rig::playing(library::all()[0].pattern.clone(), 100, 100);
+    r.seconds(0.5);
+    let g0 = r.app.play.as_ref().unwrap().cur_gen;
+    r.app.pat.nodes[1].p += 0.2;
+    r.app.gen += 1;
+    r.tick();
+    assert_ne!(r.app.play.as_ref().unwrap().cur_gen, g0);
+    assert_eq!(r.app.play.as_ref().unwrap().cur_gen, r.app.gen);
+}
+
+#[test]
+fn a_curve_faster_than_the_motor_says_so() {
+    let mut r = bare_rig();
+    r.app.load_library(idx("BACKSPIN-FORWARD"), false);
+    r.app.sh.t.set(P_TEMPO, 200);
+    r.app.apply_sync();
+    r.app.fld_step(Fld::Tech(0), 1, 40);
+    assert!(r.app.status.contains("RPM"), "{}", r.app.status);
+}
+
+// ============================================================================================== the motor page
+
+fn track_with(pat: Pattern, bpm: i32, torque: i32, loops: f32, pre: &dyn Fn(&mut Rig)) -> (Track, Rig) {
+    let mut r = Rig::playing(pat, bpm, torque);
+    pre(&mut r);
+    let len = r.app.pat.len() as f64;
+    let spb = 60.0 / bpm as f64;
+    let ticks = (len * spb * loops as f64 * 30.0).ceil() as usize;
+    let (mut max, mut sq, mut worst_ms, mut n) = (0.0f64, 0.0f64, 0.0f64, 0);
+    for k in 0..ticks {
+        r.tick();
+        if k < 12 {
+            continue;
+        }
+        let err = r.app.lag.err;
+        max = max.max(err.abs());
+        sq += err * err;
+        n += 1;
+        let b = r.app.transport.snap().beat - TICK_FRAMES as f64 / SR / spb;
+        let h = 0.01 / spb;
+        let rate = ((r.app.pos_abs(b + h) - r.app.pos_abs((b - h).max(0.0))) as f64 / (2.0 * h) / spb * TAU).abs();
+        if rate > 1.0 {
+            worst_ms = worst_ms.max(err.abs() / rate * 1e3);
+        }
+    }
+    let t = Track { max_deg: deg(max), max_ms: worst_ms, rms_deg: deg((sq / n.max(1) as f64).sqrt()), delay_ms: 0.0, flagged: r.app.lag.frames_flagged, ticks, worst_gap: 0.0, mean_gap: 0.0 };
+    (t, r)
+}
+
+#[test]
+fn etchs_default_model_numbers_are_the_platters_old_constants() {
+    let a = EtchApp::bare(Arc::new(Clock::new()));
+    assert_eq!(model_params(&a.sh.t), crate::platter::ModelParams::default(), "Scribble, which sets nothing, has the same");
+    assert_eq!(torque_for(&a.sh.t), crate::platter::MAX_TORQUE_MNM);
+    for pct in [10, 25, 50, 100] {
+        let mut b = EtchApp::bare(Arc::new(Clock::new()));
+        b.sh.t.set(P_TORQUE, pct);
+        assert_eq!(torque_for(&b.sh.t), torque_of(pct), "{pct}%");
+    }
+}
+
+#[test]
+fn the_model_numbers_reach_the_platter_and_the_torque_limit_follows_the_ceiling() {
+    let mut r = bare_rig();
+    r.app.sh.t.set(M_CEIL, 28);
+    r.app.sh.t.set(M_INERTIA, 42);
+    r.run(2);
+    let p = r.app.sim.params();
+    assert!((p.torque_ceiling - 2.8).abs() < 1e-6 && (p.inertia_gcm2() - 4.2).abs() < 1e-6, "{p:?}");
+    assert!((torque_for(&r.app.sh.t) - 2.8).abs() < 1e-6, "100% of the ceiling");
+    r.app.sh.t.set(P_TORQUE, 50);
+    assert!((torque_for(&r.app.sh.t) - 1.4).abs() < 1e-6, "a share of the ceiling");
+    assert!(r.app.show(P_TORQUE).contains("1.4"));
+}
+
+#[test]
+fn etch_tracks_the_whole_library_with_the_bo2008_numbers() {
+    // the stated tolerance: the platter stays within 12 degrees of the curve and 40 ms of it, the flag stays down.
+    // Every torque ceiling of the BO2008 and both inertias (real figures; whether the real motor does this is not measured)
+    const TOL_DEG: f64 = 12.0;
+    const TOL_MS: f64 = 40.0;
+    let mut worst = (0.0f64, String::new());
+    for (cname, ceil) in [("5.2", 52), ("3.9", 39), ("2.8", 28)] {
+        for (iname, inertia) in [("2.7", 27), ("4.2", 42)] {
+            for e in library::all() {
+                let pre = move |r: &mut Rig| {
+                    r.app.sh.t.set(M_CEIL, ceil);
+                    r.app.sh.t.set(M_INERTIA, inertia);
+                };
+                let (t, _) = track_with(long(&e.pattern, 2), 92, 100, 1.0, &pre);
+                if t.max_deg > worst.0 {
+                    worst = (t.max_deg, format!("{} at {cname} mN m, {iname} g cm2", e.name));
+                }
+                assert!(t.max_deg < TOL_DEG, "{} at {cname} mN m, {iname} g cm2: {:.2} deg off", e.name, t.max_deg);
+                assert!(t.max_ms < TOL_MS, "{} at {cname} mN m, {iname} g cm2: {:.1} ms behind", e.name, t.max_ms);
+                // the flag also rises when the curve asks for more torque than the ceiling for a tick: a stated allowance of 2%
+                if t.flagged > 0 {
+                    eprintln!("FLAGGED {} at {cname} mN m, {iname} g cm2: {} of {} ticks", e.name, t.flagged, t.ticks);
+                }
+                assert!(t.flagged as usize * 50 <= t.ticks, "{} at {cname} mN m, {iname} g cm2: the flag was up for {} of {} ticks", e.name, t.flagged, t.ticks);
+            }
+        }
+    }
+    eprintln!("BO2008 WORST {:.2} deg: {}", worst.0, worst.1);
+}
+
+#[test]
+fn the_old_estimate_still_tracks_as_it_did() {
+    for name in ["BABY", "FORWARD", "ORBIT", "CHIRP", "HYDROPLANE"] {
+        let p = entry(name).pattern.clone();
+        let (t, _) = track_with(long(&p, 2), 92, 100, 1.0, &|_| {});
+        assert!(t.max_deg < 25.0, "{name}: {:.2} deg", t.max_deg);
+    }
+}
+
+#[test]
+fn the_lag_flag_appears_when_the_ceiling_is_set_too_low() {
+    // a ceiling of 1 mN m with the old (heavy) disc cannot turn a fast tear
+    let p = long(&entry("TEAR").pattern, 2);
+    let (low, r) = track_with(p.clone(), 140, 100, 1.0, &|r: &mut Rig| r.app.sh.t.set(M_CEIL, 10));
+    eprintln!("LAG low ceiling: max {:.1} deg, flagged {} of {}", low.max_deg, low.flagged, low.ticks);
+    assert!(low.flagged > 5 && low.max_deg > 20.0, "the flag is up ({} ticks, {:.1} deg)", low.flagged, low.max_deg);
+    assert!(r.app.lag.max_err > 0.3);
+    // the same pattern with the old ceiling is fine
+    let (ok, _) = track_with(p, 140, 100, 1.0, &|_| {});
+    assert!(ok.flagged < low.flagged / 2, "{} against {}", ok.flagged, low.flagged);
+    // and the real light disc with a small share of a 1 mN m ceiling: the demand itself is the flag
+    let (steel, _) = track_with(entry("BABY 16THS").pattern.clone(), 190, 10, 2.0, &|r: &mut Rig| {
+        r.app.sh.t.set(M_CEIL, 10);
+        r.app.sh.t.set(M_INERTIA, 42);
+    });
+    assert!(steel.flagged > 5, "{} ticks flagged", steel.flagged);
+}
+
+#[test]
+fn lead_off_and_extra_lead_change_how_the_motor_is_told_the_curve() {
+    let (with, _) = track_with(sweep(2), 100, 100, 1.0, &|_| {});
+    let (without, _) = track_with(sweep(2), 100, 100, 1.0, &|r: &mut Rig| r.app.sh.t.set(M_LEAD, 0));
+    eprintln!("LEAD on {:.2} deg, off {:.2} deg", with.max_deg, without.max_deg);
+    assert!(without.max_deg > with.max_deg, "the lead helps: {:.2} against {:.2}", with.max_deg, without.max_deg);
+    // with the lead off the command stands still for the tick
+    let mut r = Rig::playing(sweep(2), 100, 100);
+    r.app.sh.t.set(M_LEAD, 0);
+    r.seconds(0.6);
+    assert_eq!(r.app.motor.hold_rate, 0.0);
+    r.app.sh.t.set(M_LEAD, 1);
+    r.seconds(0.2);
+    assert_ne!(r.app.motor.hold_rate, 0.0);
+    // extra lead aims further ahead: the commanded angle is further along the curve's direction
+    let mut a = Rig::playing(sweep(2), 100, 100);
+    a.seconds(0.7);
+    a.app.tick(&a.input.clone());
+    let base = a.app.motor.hold.unwrap();
+    let mut b = Rig::playing(sweep(2), 100, 100);
+    b.app.sh.t.set(M_LEADMS, 40);
+    b.seconds(0.7);
+    b.app.tick(&b.input.clone());
+    assert!((b.app.motor.hold.unwrap() - base).abs() > 1e-4, "the extra lead moves the aim");
+}
+
+#[test]
+fn the_lag_flag_threshold_is_a_setting() {
+    // a threshold of 1 degree flags a small lag that the default of 6 does not
+    let run = |deg: i32| {
+        let (t, _) = track_with(sweep(2), 100, 100, 1.0, &|r: &mut Rig| {
+            r.app.sh.t.set(M_LAGDEG, deg);
+            r.app.sh.t.set(M_LEAD, 0);
+        });
+        t.flagged
+    };
+    let (tight, loose) = (run(1), run(45));
+    assert!(tight > loose, "{tight} flagged at 1 degree, {loose} at 45");
+    assert_eq!(loose, 0, "a wide threshold never flags");
+}
+
+#[test]
+fn hold_stiffness_is_a_setting_and_a_soft_loop_follows_looser() {
+    let (stiff, _) = track_with(sweep(2), 100, 100, 1.0, &|_| {});
+    let (soft, _) = track_with(sweep(2), 100, 100, 1.0, &|r: &mut Rig| r.app.sh.t.set(M_HOLDK, 10));
+    eprintln!("HOLD stiff {:.2} deg, soft {:.2} deg", stiff.max_deg, soft.max_deg);
+    assert!(soft.max_deg > stiff.max_deg, "a softer loop is further off: {:.2} against {:.2}", soft.max_deg, stiff.max_deg);
+}
+
+/// Prints the table of technique numbers for docs/ETCH.md (`cargo test --release --lib dump_technique_table -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn dump_technique_table() {
+    for e in library::all() {
+        println!("### {}\n\n| Number | Range | Step | Default |\n|---|---|---|---|", e.name);
+        for i in 0..e.tech.count() {
+            let (sp, _) = e.tech.spec(i).unwrap();
+            let r = if sp.unit == tq::Unit::Choice { sp.choices.join(" / ") } else { format!("{} to {}", tq::show(sp, sp.min), tq::show(sp, sp.max)) };
+            let st = if sp.unit == tq::Unit::Choice { "-".to_string() } else { format!("{}", sp.step) };
+            println!("| {} | {} | {} | {} |", e.tech.label(i), r, st, tq::show(sp, e.defaults[i]));
+        }
+        println!();
+    }
+}
+
+#[test]
+fn the_page_tile_of_the_sheet_turns_the_page_and_every_page_is_reached() {
+    let mut r = bare_rig();
+    r.touch_hit(HitId::Menu);
+    assert!(r.app.menu);
+    for want in [1usize, 2, 3, 0] {
+        r.touch_hit(HitId::Page);
+        r.run(2);
+        assert_eq!(r.app.page(), want, "focus {}", r.app.focus);
+    }
 }

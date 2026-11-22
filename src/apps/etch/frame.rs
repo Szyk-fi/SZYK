@@ -10,6 +10,8 @@ impl EtchApp {
         match r {
             Row::Sound => "Sound".to_string(),
             Row::P(i) => DEFS[i].label.to_string(),
+            Row::TorquePreset => "Torque preset".to_string(),
+            Row::InertiaPreset => "Inertia preset".to_string(),
         }
     }
 
@@ -19,26 +21,44 @@ impl EtchApp {
         let onoff = || if v != 0 { "ON" } else { "OFF" }.to_string();
         match i {
             P_MODE => pick(&MODE_NAMES),
-            P_LEVEL | P_CUE | H_TIMING | H_DRIFT | H_LAG | H_GHOST | H_TIRED => format!("{v}%"),
+            P_LEVEL | P_CUE | H_TIMING | H_DRIFT | H_LAG | H_GHOST | H_TIRED | P_CLICKLVL | P_QSTR => format!("{v}%"),
             P_TEMPO => format!("{v} BPM"),
+            P_TEMPO_FINE => format!("+{:.1} BPM", v as f32 / 10.0),
             P_SYNC => TRANSPORT_ITEMS[(v.max(0) as usize).min(1)].to_string(),
-            P_TORQUE => format!("{:.1} mN m", torque_of(v)),
+            P_TORQUE => format!("{:.1} MNM", torque_for(&self.sh.t)),
             P_SNAP => pick(&SNAPS),
             P_CURVE => pick(&CURVES),
             P_FHOLD => pick(&FHOLDS),
             P_TAKES => pick(&TAKES),
             P_SIMPLIFY => pick(&SIMPLIFY),
-            P_CLICK | P_OVERDUB | P_CHAIN | H_ON => onoff(),
+            P_CLICK | P_OVERDUB | P_CHAIN | H_ON | M_LEAD => onoff(),
             H_EACH => if v != 0 { "A NEW TAKE" } else { "THE SAME TAKE" }.to_string(),
             H_PUSH => format!("{v:+}%"),
+            P_PITCH => format!("{v:+} ST"),
+            P_GRID => if v == 0 { "OFF".to_string() } else { format!("{v}/64 BEAT") },
+            P_COUNTIN => pick(&["NONE", "1 BAR", "2 BARS"]),
+            P_REDUCE => if v == 0 { "USE LEVEL".to_string() } else { format!("{:.3} TURN", v as f32 / 1000.0) },
+            P_STRETCH => format!("{:.2}X", v as f32 / 100.0),
+            P_SHIFT => format!("{:.3} TURN", v as f32 / 64.0),
+            M_LEADMS => format!("+{v} MS"),
+            M_HOLDK => format!("{v} MNM/RAD"),
+            M_LAGDEG => format!("{v} DEG"),
+            M_INERTIA => format!("{:.1} g cm2", v as f32 / 10.0),
+            M_CEIL => format!("{:.1} MNM", v as f32 / 10.0),
             _ => format!("{v}"),
         }
+    }
+
+    fn preset_name(list: &[(&'static str, i32)], v: i32) -> String {
+        preset_at(list, v).map_or_else(|| "CUSTOM".to_string(), |k| list[k].0.to_string())
     }
 
     pub fn value(&self, r: Row) -> String {
         match r {
             Row::Sound => self.sounds.current.name.clone(),
             Row::P(i) => self.show(i),
+            Row::TorquePreset => Self::preset_name(&TORQUE_PRESETS, self.sh.get(M_CEIL)),
+            Row::InertiaPreset => Self::preset_name(&INERTIA_PRESETS, self.sh.get(M_INERTIA)),
         }
     }
 
@@ -46,7 +66,19 @@ impl EtchApp {
         match r {
             Row::Sound => self.sounds.index as f32 / (self.sounds.count().max(2) - 1) as f32,
             Row::P(i) => self.sh.t.norm(i),
+            Row::TorquePreset => preset_at(&TORQUE_PRESETS, self.sh.get(M_CEIL)).map_or(0.0, |k| k as f32 / (TORQUE_PRESETS.len() - 1) as f32),
+            Row::InertiaPreset => preset_at(&INERTIA_PRESETS, self.sh.get(M_INERTIA)).map_or(0.0, |k| k as f32 / (INERTIA_PRESETS.len() - 1) as f32),
         }
+    }
+
+    /// The preset after (`d` > 0) or before the one the setting holds; from a custom value, the first or the last.
+    fn step_preset(&mut self, list: &[(&'static str, i32)], setting: usize, d: i32) {
+        let n = list.len() as i32;
+        let k = match preset_at(list, self.sh.get(setting)) {
+            Some(k) => (k as i32 + d.signum()).rem_euclid(n),
+            None => if d > 0 { 0 } else { n - 1 },
+        };
+        self.sh.t.set(setting, list[k as usize].1);
     }
 
     pub fn adjust(&mut self, r: Row, d: i32, coarse: bool) {
@@ -59,8 +91,16 @@ impl EtchApp {
                 let i = (self.sounds.index as i32 + d.signum()).rem_euclid(n.max(1)) as usize;
                 self.sounds.pick(i, &self.sh);
             }
+            Row::TorquePreset => self.step_preset(&TORQUE_PRESETS, M_CEIL, d),
+            Row::InertiaPreset => self.step_preset(&INERTIA_PRESETS, M_INERTIA, d),
             Row::P(i) => {
-                let n = if coarse && matches!(i, P_TEMPO | H_TIMING | H_DRIFT | H_PUSH | H_LAG | H_GHOST | H_TIRED | P_LEVEL | P_CUE) { 5 } else { d.abs().min(8) };
+                let big = match i {
+                    P_TEMPO | H_TIMING | H_DRIFT | H_PUSH | H_LAG | H_GHOST | H_TIRED | P_LEVEL | P_CUE | M_HOLDK | P_REDUCE => 5,
+                    M_INERTIA => 20,
+                    P_GRID => 4,
+                    _ => 1,
+                };
+                let n = if coarse && big > 1 { big } else { d.abs().min(8) };
                 for _ in 0..n {
                     self.sh.t.nudge(i, d);
                 }
@@ -76,39 +116,61 @@ impl EtchApp {
         match r {
             Row::Sound => self.sounds.pick(0, &self.sh),
             Row::P(i) => self.sh.t.reset(i),
+            Row::TorquePreset => self.sh.t.reset(M_CEIL),
+            Row::InertiaPreset => self.sh.t.reset(M_INERTIA),
         }
     }
 
     pub fn list(&self) -> Vec<Row> {
         let mut v = vec![Row::Sound];
         v.extend((0..NP).map(Row::P));
+        v.push(Row::TorquePreset);
+        v.push(Row::InertiaPreset);
         v
     }
 
-    /// The settings sheet: the mode, the sound, then every setting.
+    /// The settings sheet's pages: each a group of settings that belong together, the page's name along the top.
+    pub fn groups(&self) -> Vec<(&'static str, Vec<Row>)> {
+        use Row::*;
+        vec![
+            ("TEMPO AND SOUND", vec![P(P_MODE), Sound, P(P_LEVEL), P(P_TEMPO), P(P_TEMPO_FINE), P(P_SYNC), P(P_CUE), P(P_PITCH), P(P_CURVE), P(P_FHOLD), P(P_CHAIN)]),
+            ("GRID AND RECORD", vec![P(P_SNAP), P(P_GRID), P(P_COUNTIN), P(P_CLICK), P(P_CLICKLVL), P(P_OVERDUB), P(P_TAKES), P(P_SIMPLIFY), P(P_REDUCE), P(P_QSTR), P(P_STRETCH), P(P_SHIFT)]),
+            ("HUMANISE", vec![P(H_ON), P(H_TIMING), P(H_DRIFT), P(H_PUSH), P(H_LAG), P(H_GHOST), P(H_TIRED), P(H_EACH), P(H_SEED)]),
+            ("MOTOR", vec![P(P_TORQUE), TorquePreset, P(M_INERTIA), InertiaPreset, P(M_CEIL), P(M_LEAD), P(M_LEADMS), P(M_HOLDK), P(M_LAGDEG)]),
+        ]
+    }
+
+    /// The settings sheet: every setting once, a page after a page.
     pub fn sheet(&self) -> Vec<Row> {
-        let mut v = vec![Row::P(P_MODE), Row::Sound];
-        v.extend((1..NP).map(Row::P));
-        v
+        self.groups().into_iter().flat_map(|g| g.1).collect()
     }
     pub fn pages(&self) -> usize {
-        self.sheet().len().div_ceil(kit::ROWS_PER_PAGE).max(1)
+        self.groups().len()
+    }
+    /// The first row (an index of `sheet()`) of page `k`.
+    pub fn page_start(&self, k: usize) -> usize {
+        self.groups().iter().take(k).map(|g| g.1.len()).sum()
     }
     pub fn page(&self) -> usize {
-        (self.focus / kit::ROWS_PER_PAGE).min(self.pages() - 1)
+        let mut at = 0;
+        for (k, g) in self.groups().iter().enumerate() {
+            at += g.1.len();
+            if self.focus < at {
+                return k;
+            }
+        }
+        self.pages() - 1
     }
     pub fn row(&self) -> Row {
         let s = self.sheet();
         s[self.focus.min(s.len() - 1)]
     }
-    fn page_rows(&self) -> Vec<Row> {
-        let all = self.sheet();
-        let a = self.page() * kit::ROWS_PER_PAGE;
-        all[a..(a + kit::ROWS_PER_PAGE).min(all.len())].to_vec()
+    pub fn page_rows(&self) -> Vec<Row> {
+        self.groups().into_iter().nth(self.page()).map(|g| g.1).unwrap_or_default()
     }
     fn sheet_label(&self, r: Row) -> String {
         match r {
-            Row::P(i) if i >= H_ON && i != H_EACH => DEFS[i].label.strip_prefix("Humanise ").unwrap_or(DEFS[i].label).to_string(),
+            Row::P(i) if i >= H_ON && i <= H_SEED && i != H_EACH => DEFS[i].label.strip_prefix("Humanise ").unwrap_or(DEFS[i].label).to_string(),
             _ => self.label(r),
         }
     }
@@ -120,7 +182,7 @@ impl EtchApp {
     /// Also measures how far the platter is from the curve and what the curve asks of the motor.
     pub fn drive(&mut self) {
         let snap = self.transport.snap();
-        let torque = torque_of(self.sh.get(P_TORQUE));
+        let torque = torque_for(&self.sh.t);
         if snap.running && !self.rec {
             if self.play.is_none() {
                 self.prepare_play();
@@ -128,21 +190,32 @@ impl EtchApp {
             let b0 = snap.beat;
             self.maintain_play(b0);
             let spb = 60.0 / snap.bpm.max(1.0) as f64;
-            let c = b0 + TICK_S / 2.0 / spb;
+            // the lead: with it on, the motor is told where the curve will be a little ahead and how fast it is going
+            // (a feed-forward), so it is on the curve and not behind it; EXTRA aims it further ahead still
+            let lead = self.sh.get(M_LEAD) != 0;
+            let extra = if lead { self.sh.get(M_LEADMS) as f64 / 1000.0 } else { 0.0 };
+            let c = b0 + (TICK_S / 2.0 + extra) / spb;
             let hs = 0.01;
             let hb = hs / spb;
             let zero = self.sh.zero();
             let p_c = self.pos_abs(c) as f64;
             let slope = (self.pos_abs(c + hb) as f64 - self.pos_abs((c - hb).max(0.0)) as f64) / ((c + hb) - (c - hb).max(0.0)) / spb;
             let rate = slope * TAU;
-            self.motor = Motor { hold: Some(zero + p_c * TAU - rate * TICK_S / 2.0), hold_rate: rate as f32, torque, ..Motor::OFF };
+            self.motor = if lead {
+                Motor { hold: Some(zero + p_c * TAU - rate * TICK_S / 2.0), hold_rate: rate as f32, torque, ..Motor::OFF }
+            } else {
+                // no lead: a held angle for the middle of the tick, standing still (a staircase of thirty steps a second)
+                let mid = self.pos_abs(b0 + TICK_S / 2.0 / spb) as f64;
+                Motor { hold: Some(zero + mid * TAU), hold_rate: 0.0, torque, ..Motor::OFF }
+            };
             // where the platter is against where the curve says it should be, and what the curve asks of the motor
             let ideal = zero + self.pos_abs(b0) as f64 * TAU;
             self.lag.err = self.reading.angle - ideal;
             let (p0, p1, p2) = (self.pos_abs((b0 - hb).max(0.0)) as f64, self.pos_abs(b0) as f64, self.pos_abs(b0 + hb) as f64);
             let accel = (p2 - 2.0 * p1 + p0) / (hs * hs) * TAU;
-            self.lag.demand = (crate::platter::INERTIA * accel.abs() * 1e3) as f32 + crate::platter::COULOMB_MNM as f32;
-            let over = self.lag.err.abs() > LAG_FLAG_RAD || self.lag.demand > torque;
+            self.lag.demand = (model_params(&self.sh.t).inertia * accel.abs() * 1e3) as f32 + crate::platter::COULOMB_MNM as f32;
+            let thr = (self.sh.get(M_LAGDEG) as f64).to_radians();
+            let over = self.lag.err.abs() > thr || self.lag.demand > torque;
             if over && !self.reading.touched {
                 self.lag.held = LAG_HOLD_FRAMES;
                 self.lag.frames_flagged += 1;
@@ -163,6 +236,22 @@ impl EtchApp {
         }
     }
 
+    /// The platter model's numbers (the MOTOR settings) are given to the platter this app steps, and to the
+    /// simulator's own platter when it is the one under the app.
+    pub fn apply_model(&mut self) {
+        let p = model_params(&self.sh.t);
+        if self.applied_params != Some(p) {
+            self.sim.set_params(p);
+            self.applied_params = Some(p);
+        }
+        if self.device.present() {
+            let b = crate::platter::Bench::shared();
+            if b.params() != self.sim.params() {
+                b.set_params(p);
+            }
+        }
+    }
+
     fn refresh_ghost(&mut self) {
         let h = self.humanise();
         if !h.active() {
@@ -179,6 +268,7 @@ impl EtchApp {
     fn handle(&mut self, input: &Input) {
         self.armed = !input.performance_off;
         self.sh.armed.store(self.armed, Relaxed);
+        self.apply_model();
         self.read_platter(input);
         self.pads(&if self.armed { input.grid } else { [false; 16] });
         // L1 is the fader (held); the left hand's sensor is a second, analogue one
@@ -207,6 +297,17 @@ impl EtchApp {
             if input.dial2() != 0 {
                 self.adjust(r, input.dial2(), false);
             }
+        } else if self.adjust_open {
+            // the adjust screen: up and down choose a number, the first dial moves it by five steps, the second by one,
+            // select puts it back; the first knob is still the tempo
+            self.adj_nav(input.navigation_steps, input.dial1(), input.dial2());
+            if input.nav_select {
+                self.adj_reset_focus();
+            }
+            if input.knob1 != 0 {
+                self.adjust(Row::P(P_TEMPO), input.knob1.signum(), false);
+                self.say(format!("TEMPO: {}", self.show(P_TEMPO)));
+            }
         } else {
             // up and down: the mode; left and right: the library; the first knob: the tempo; select: play
             if input.navigation_steps != 0 {
@@ -231,6 +332,10 @@ impl EtchApp {
         self.was_running = snap.running;
         self.poll_rec();
         self.drive();
+        self.adj_hold_tick();
+        if let Some((f, n)) = self.adj_confirm {
+            self.adj_confirm = if n > 1 { Some((f, n - 1)) } else { None };
+        }
         self.refresh_ghost();
         self.sh.touched.store(self.armed && self.reading.touched, Relaxed);
         self.sounds.tidy(&self.sh);
@@ -245,7 +350,8 @@ impl EtchApp {
             let rows: Vec<(String, String, f32)> = self.page_rows().into_iter().map(|r| (self.sheet_label(r), self.value(r), self.frac(r))).collect();
             let rows: Vec<kit::SheetRow> = rows.iter().map(|r| kit::SheetRow { label: &r.0, value: &r.1, frac: r.2 }).collect();
             let page = format!("PAGE {}/{}", self.page() + 1, self.pages());
-            kit::sheet(&mut c, &kit::Sheet { sub: "ETCH  \u{b7}", name: MODE_NAMES[self.mode()], accent: ACCENT, rows: &rows, focus: self.focus - self.page() * kit::ROWS_PER_PAGE, page: self.page(), pages: self.pages(), status: &self.status, words: [&page, "PRESETS", "", "CLOSE"] });
+            let name = self.groups()[self.page()].0;
+            kit::sheet(&mut c, &kit::Sheet { sub: "ETCH  \u{b7}", name, accent: ACCENT, rows: &rows, focus: self.focus - self.page_start(self.page()), page: self.page(), pages: self.pages(), status: &self.status, words: [&page, "PRESETS", "", "CLOSE"] });
             return c.px;
         }
         self.paint_play(&mut c);
@@ -257,6 +363,7 @@ impl EtchApp {
         let snap = self.transport.snap();
         let running = snap.running;
         let b = snap.beat;
+        let cin = self.sh.count_in();
         let tools = self.tools();
         let h = self.humanise();
         let hum: Vec<HumCell> = HUM_SETTINGS
@@ -267,14 +374,16 @@ impl EtchApp {
                 HumCell { value: if k == 2 { format!("{v:+}%") } else { format!("{v}%") }, frac: self.sh.t.norm(*i), centred: k == 2 }
             })
             .collect();
+        let adj_slots = if self.adjust_open && !self.menu { Some(self.adj_slots()) } else { None };
+        let mut pending = false;
         let mut shown: &Pattern = &self.pat;
         let mut ghost: Option<&Rendered> = self.ghost.as_ref();
         let (mut playhead, mut actual, mut count_in, mut rec_pass) = (None, None, None, None);
         if running && self.rec {
-            if b >= shared::COUNT_IN {
+            if b >= cin {
                 let len = self.pat.len() as f64;
-                playhead = Some(((b - shared::COUNT_IN) % len) as f32);
-                rec_pass = Some(((b - shared::COUNT_IN) / len) as u32 + 1);
+                playhead = Some(((b - cin) % len) as f32);
+                rec_pass = Some(((b - cin) / len) as u32 + 1);
                 let real = ((self.reading.angle - self.sh.zero()) / TAU) as f32;
                 actual = Some((real, real));
             } else {
@@ -288,19 +397,26 @@ impl EtchApp {
                 let k = pl.cur.part_index(phase);
                 let part = &pl.cur.parts[k];
                 let local = phase - part.start;
-                shown = &part.pat;
-                ghost = if h.active() { Some(&part.r) } else { None };
-                playhead = Some(local);
-                let ideal = part.r.pos(local);
-                let err_turns = (self.lag.err / TAU) as f32;
-                actual = Some((ideal, ideal + err_turns));
+                if pl.cur_gen != self.gen {
+                    // a change made on the adjust screen is drawn at once, and played from the next loop's start
+                    pending = true;
+                    ghost = None;
+                    playhead = Some(local);
+                } else {
+                    shown = &part.pat;
+                    ghost = if h.active() { Some(&part.r) } else { None };
+                    playhead = Some(local);
+                    let ideal = part.r.pos(local);
+                    let err_turns = (self.lag.err / TAU) as f32;
+                    actual = Some((ideal, ideal + err_turns));
+                }
             }
         }
         // REC: what the hand has done so far in this pass, a sample every sixth of a beat
         const TRACE_EVERY: usize = RES / 16;
         let mut trace: Vec<(f32, f32)> = Vec::new();
-        if running && self.rec && b >= shared::COUNT_IN {
-            let pass = ((b - shared::COUNT_IN) / self.pat.len() as f64).floor() as i64;
+        if running && self.rec && b >= cin {
+            let pass = ((b - cin) / self.pat.len() as f64).floor() as i64;
             let bank = (pass & 1) as usize;
             let upto = (self.sh.out.rec_cell.load(Relaxed) as usize).min(MAX_CELLS - 1);
             for cell in (0..=upto).step_by(TRACE_EVERY) {
@@ -315,7 +431,7 @@ impl EtchApp {
             mode: self.mode(),
             pat: shown,
             ghost,
-            frame: self.frame_lock.filter(|_| self.down).unwrap_or_else(|| Frame::of(shown)),
+            frame: self.frame_lock.filter(|_| self.down).unwrap_or_else(|| self.frame_of(shown)),
             playhead,
             actual,
             sel_node: self.sel_node.filter(|_| std::ptr::eq(shown, &self.pat)),
@@ -341,6 +457,10 @@ impl EtchApp {
             armed: self.armed,
             trace: &trace,
             trace_step: TRACE_EVERY as f32 / RES as f32,
+            adj: adj_slots.as_deref(),
+            tech_tag: self.tech.as_ref().map(|t| t.edited),
+            lag_deg: if running && !self.rec && self.play.is_some() { Some(self.lag.err.to_degrees().abs() as f32) } else { None },
+            pending,
         };
         ui::paint(c, &v);
     }
@@ -375,6 +495,14 @@ impl EtchApp {
         for (i, s) in self.slots.iter().enumerate() {
             v.push(Param { label: format!("Etch slot {}", i + 1), value: s.as_ref().map_or(String::new(), |p| p.to_text()), norm: None });
         }
+        if let Some(t) = &self.tech {
+            v.push(Param { label: "Etch technique".into(), value: library::state_to_text(t), norm: None });
+        }
+        for (i, t) in self.slot_tech.iter().enumerate() {
+            if let Some(t) = t {
+                v.push(Param { label: format!("Etch slot {} technique", i + 1), value: library::state_to_text(t), norm: None });
+            }
+        }
         let chain: Vec<String> = self.chain.iter().map(|s| if *s == NO_SLOT { "-".to_string() } else { format!("{}", *s + 1) }).collect();
         v.push(Param { label: "Etch chain".into(), value: chain.join(" "), norm: None });
         v
@@ -398,9 +526,13 @@ impl App for EtchApp {
         }
         if let Some(p) = find("Etch pattern").and_then(|t| Pattern::from_text(&t)) {
             self.pat = p;
+            // an older patch has no technique: its pattern is a plain one
+            self.tech = find("Etch technique").and_then(|t| library::state_from_text(&t));
+            self.check_tech();
         }
         for i in 0..SLOTS {
             self.slots[i] = find(&format!("Etch slot {}", i + 1)).and_then(|t| Pattern::from_text(&t));
+            self.slot_tech[i] = find(&format!("Etch slot {} technique", i + 1)).and_then(|t| library::state_from_text(&t));
         }
         if let Some(s) = find("Etch slot").and_then(|t| t.trim().parse::<usize>().ok()) {
             self.slot = s.clamp(1, SLOTS) - 1;
@@ -417,6 +549,8 @@ impl App for EtchApp {
             self.chain = chain;
         }
         self.hist.clear();
+        self.adjust_open = false;
+        self.adj_hold = None;
         self.sel_node = None;
         self.sel_gate = None;
         self.sel = None;
@@ -440,6 +574,11 @@ impl App for EtchApp {
     fn on_exit(&mut self) {
         self.let_go();
         self.menu = false;
+        self.adj_hold = None;
+        // Scribble and the rest get the platter model they always had, unless Etch goes on playing behind them
+        if !self.transport.running() && self.device.present() {
+            crate::platter::Bench::shared().set_params(crate::platter::ModelParams::default());
+        }
     }
     fn on_performance_blur(&mut self) {
         self.let_go();
@@ -464,6 +603,8 @@ impl App for EtchApp {
     fn hint(&self) -> String {
         if self.menu {
             "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT RESETS \u{B7} R1 CLOSES".into()
+        } else if self.adjust_open {
+            "\u{2191}\u{2193} NUMBER \u{B7} DIAL 1 BIG STEP \u{B7} DIAL 2 FINE STEP \u{B7} SELECT RESETS \u{B7} ADJUST CLOSES".into()
         } else {
             "PADS ARE SLOTS: TAP RECALLS, HOLD SAVES \u{B7} L1 FADER \u{B7} \u{2191}\u{2193} MODE \u{B7} \u{25C0}\u{25B6} LIBRARY \u{B7} SELECT PLAY \u{B7} R1 MENU".into()
         }
@@ -490,7 +631,7 @@ impl App for EtchApp {
                         self.sh.t.slider(*i)
                     }
                 }
-                Row::Sound => RowShape::Plain,
+                Row::Sound | Row::TorquePreset | Row::InertiaPreset => RowShape::Plain,
             })
             .collect()
     }
@@ -534,6 +675,7 @@ impl App for EtchApp {
     /// the curve goes on being played.
     fn background_tick(&mut self) {
         if !std::mem::take(&mut self.ticked) && self.transport.running() {
+            self.apply_model();
             if !self.device.present() {
                 self.sim.set_motor(self.motor);
                 self.sim.advance(TICK_S);

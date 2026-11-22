@@ -52,6 +52,14 @@ fn split_gate(p: &mut Pattern, t: f32) {
 }
 
 pub fn quantise(p: &Pattern, r: Range, grid: f32) -> Pattern {
+    quantise_by(p, r, grid, 1.0)
+}
+
+/// Like `quantise`, but each time goes only `strength` (0..1) of the way to the grid: 1 puts it on the grid, a half
+/// tightens it by half.
+pub fn quantise_by(p: &Pattern, r: Range, grid: f32, strength: f32) -> Pattern {
+    let k = if strength.is_finite() { strength.clamp(0.0, 1.0) } else { 1.0 };
+    let pull = |t: f32, len: f32| t + (snap(t, grid, len) - t) * k;
     let mut q = p.clone();
     if grid <= 0.0 {
         return q;
@@ -61,15 +69,15 @@ pub fn quantise(p: &Pattern, r: Range, grid: f32) -> Pattern {
     let last = q.nodes.len() - 1;
     for (i, n) in q.nodes.iter_mut().enumerate() {
         if i != 0 && i != last && n.t >= a && n.t <= b {
-            n.t = snap(n.t, grid, len);
+            n.t = pull(n.t, len);
         }
     }
     for g in q.gates.iter_mut() {
         if g.t0 >= a && g.t0 <= b {
-            g.t0 = snap(g.t0, grid, len);
+            g.t0 = pull(g.t0, len);
         }
         if g.t1 >= a && g.t1 <= b {
-            g.t1 = snap(g.t1, grid, len);
+            g.t1 = pull(g.t1, len);
         }
     }
     q.sanitise();
@@ -236,34 +244,77 @@ pub fn halve(p: &Pattern) -> Option<Pattern> {
     Some(q)
 }
 
+/// The pattern made `bars` bars long: a longer one repeats what it was to fill the new length, a shorter one is cut.
+pub fn with_bars(p: &Pattern, bars: u8) -> Pattern {
+    let bars = bars.clamp(MIN_BARS, MAX_BARS);
+    let mut q = p.clone();
+    if bars == p.bars {
+        return q;
+    }
+    let (old, new) = (p.len(), bars as f32 * BEATS_PER_BAR);
+    let reps = if new > old { (new / old).ceil() as usize } else { 1 };
+    let (mut nodes, mut gates) = (Vec::new(), Vec::new());
+    for k in 0..reps {
+        let sh = k as f32 * old;
+        for (i, n) in p.nodes.iter().enumerate() {
+            if k > 0 && i == 0 {
+                continue;
+            }
+            nodes.push(Node { t: n.t + sh, ..*n });
+        }
+        gates.extend(p.gates.iter().map(|g| Gate { t0: g.t0 + sh, t1: g.t1 + sh, ..*g }));
+    }
+    q.bars = bars;
+    q.nodes = fit_nodes(nodes, new);
+    q.gates = gates.into_iter().filter(|g| g.t0 < new - MIN_GATE).map(|g| Gate { t1: g.t1.min(new), ..g }).collect();
+    q.sanitise();
+    q
+}
+
+/// A pattern with what made it, as the undo list keeps it (so UNDO brings the numbers of a technique back too).
+#[derive(Clone, PartialEq, Debug)]
+pub struct Snap {
+    pub pat: Pattern,
+    pub tech: Option<super::techniques::TechState>,
+}
+
 /// The undo and redo lists.
 #[derive(Default)]
 pub struct History {
-    undo: Vec<Pattern>,
-    redo: Vec<Pattern>,
+    undo: Vec<Snap>,
+    redo: Vec<Snap>,
 }
 
 impl History {
     pub const DEPTH: usize = 32;
     /// `before` is what the pattern was, about to change.
     pub fn push(&mut self, before: &Pattern) {
-        if self.undo.last() == Some(before) {
+        self.push_snap(Snap { pat: before.clone(), tech: None });
+    }
+    pub fn push_snap(&mut self, before: Snap) {
+        if self.undo.last() == Some(&before) {
             return;
         }
-        self.undo.push(before.clone());
+        self.undo.push(before);
         if self.undo.len() > Self::DEPTH {
             self.undo.remove(0);
         }
         self.redo.clear();
     }
     pub fn undo(&mut self, now: &Pattern) -> Option<Pattern> {
+        self.undo_snap(Snap { pat: now.clone(), tech: None }).map(|s| s.pat)
+    }
+    pub fn undo_snap(&mut self, now: Snap) -> Option<Snap> {
         let p = self.undo.pop()?;
-        self.redo.push(now.clone());
+        self.redo.push(now);
         Some(p)
     }
     pub fn redo(&mut self, now: &Pattern) -> Option<Pattern> {
+        self.redo_snap(Snap { pat: now.clone(), tech: None }).map(|s| s.pat)
+    }
+    pub fn redo_snap(&mut self, now: Snap) -> Option<Snap> {
         let p = self.redo.pop()?;
-        self.undo.push(now.clone());
+        self.undo.push(now);
         Some(p)
     }
     pub fn can_undo(&self) -> bool {

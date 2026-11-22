@@ -84,6 +84,406 @@ The stated tolerances in the tests: 12 degrees and 40 ms for the sweeps (the mea
 * **Nothing has been heard** by a person. The tests prove the sound is read at the platter's angle and gated by the fader; they cannot say it sounds like a scratch.
 * The library patterns are drawn from general knowledge and have not been played by a DJ; their positions, speeds and fader timings are first guesses.
 
+## Everything is adjustable
+
+Nothing in Etch is a fixed number the owner cannot reach from the device. The ADJUST tile on the rail (DRAW and PLAY) opens a screen with eight pages of numbers; each number has a label, a value, a 48 px minus and plus (a touch is one step, hold repeats and speeds up, drag along the value to run it) and the dials move the chosen one (the first dial five steps, the second one). The settings sheet (MENU) holds the rest, in four pages: TEMPO AND SOUND, GRID AND RECORD, HUMANISE, MOTOR.
+
+### Technique numbers (the TECH page)
+
+Every library pattern is a technique with named numbers that make its nodes and gates; the generator (`techniques.rs`) is pure and deterministic, and the defaults make exactly the 24 patterns the library always had (`the_default_numbers_make_the_old_library` compares them node for node with the old text table, kept in `legacy_library.rs` for the test). Ranges and steps are the table beside the generator. A fill is two techniques one after the other: it shows the numbers of both, prefixed `1 ` and `2 `. A number changed at the touch regenerates the pattern at once; RESET TO DEFAULTS puts the defaults back (after a hand edit it asks first); the other tile is KEEP AS EDITED on a parametric pattern and REGENERATE FROM NUMBERS on an edited one.
+
+* **PARAMETRIC and EDITED.** A pattern from the library starts PARAMETRIC (tag at the top right of the graph). Any hand edit (a node dragged, a gate drawn, SHAPE, LEVEL, FADE, DELETE, CLEAR, QUANTISE, STRETCH, a typed node or gate number, a take merged) makes it EDITED. Choosing a node does not. While EDITED a technique number does nothing and says so; REGENERATE and RESET ask twice (the second touch within three seconds) before it replaces the hand edit, and UNDO brings the edit back with its state. KEEP AS EDITED makes the choice by hand. The pattern's numbers are saved with its slot.
+* **While playing.** A technique number changed during PLAY arrives at the next loop boundary (the loop that is playing is not touched, so the platter never jumps and the fader table is not changed under the audio thread); the screen says CHANGE ARRIVES AT THE NEXT LOOP until then. A drag on the graph is applied at once as before. Both are tested (`a_number_changed_while_playing_arrives_at_the_next_loop_and_nothing_jumps`).
+* **Speed warning.** A number that makes the curve ask for more than 300 rpm (the motor's top speed) says so (FASTER THAN THE MOTOR CAN TURN); the platter will lag and the lag flag will show it. For BACKSPIN-FORWARD, 3 turns of SPIN BACK in 1 beat at 120 BPM is such a case.
+* **BACKSPIN-FORWARD** in particular: SPIN BACK is how far behind where it began the record goes (0.25 to 4 turns, step 0.05, default 1.4); SPIN TIME is how long the spin takes; SPIN SHAPE is SNAP BACK (fast at first), EVEN or SLOW THEN FAST; PUSH BEFORE, HOLD, SETTLE and the fader's CLOSE and OPEN timing are numbers too. If the times add up to more than a bar the spin and the return are scaled to fit.
+
+### The other numbers
+
+| Page | Numbers |
+|---|---|
+| NODE (the chosen node) | TIME in beats (steps of 1/64), POSITION in turns (1/64), SMOOTH or LINEAR, PREVIOUS, NEXT, DELETE. The ends stay at the ends and a node cannot cross its neighbour. Not done: a tangent override per node (it would change the saved pattern format). |
+| GATE (the chosen gate) | START and END (1/64 beat), LEVEL 0 to 100 %, ATTACK, RELEASE, NEXT. |
+| TEMPO | TEMPO 40 to 220 (and a fine 0 to 0.9 BPM), SWING 0 to 40 %, BARS 1 to 4 (repeats or cuts, one undo step), SNAP, SNAP CUSTOM (0 to 256 sixty-fourths of a beat; 0 = use SNAP). |
+| SOUND | the sound, CUE, PITCH (-12 to +12 semitones: the sound is read faster or slower for the same platter angle), LEVEL, FADER CURVE, FADER HOLD (cuts or opens). |
+| REC | COUNT-IN 0 to 2 bars (read when the recording starts), CLICK on or off, CLICK LEVEL 0 to 100 %, TAKES, OVERDUB, SIMPLIFY and REDUCE CUSTOM (0 to 0.1 turn, 0 = use SIMPLIFY). |
+| EDIT | QUANTISE STRENGTH 10 to 100 %, STRETCH FACTOR 1.1 to 4, SHIFT STEP 1 to 64 sixty-fourths of a turn (UP and DOWN), and the actions QUANTISE, STRETCH, SQUASH. |
+| HUMAN | the six humanise sliders, FRESH EACH LOOP (REPEAT) and the RNG SEED (1 to 999, shown and set, and a new random one). |
+
+New settings are saved under their own labels, appended after the old ones; no old label, range or step changed (`the_settings_that_were_there_keep_their_labels_ranges_and_defaults`), and a patch saved before restores with every new setting at its default.
+
+### The MOTOR page (and what is a first guess)
+
+| Setting | Range | Default | What |
+|---|---|---|---|
+| MOTOR LEAD | on / off | on | the command is the curve's value with its slope for the middle of the coming tick; off holds a standing angle for the tick (a staircase) and lags more (measured 2.3 degrees against 0.08 on a sweep at 100 BPM) |
+| LEAD EXTRA | 0 to 60 ms | 0 | aims that far further ahead |
+| HOLD STIFFNESS | 10 to 600 mN m per rad (shown MNM/RAD) | 300 | the simulator's angle loop; softer follows looser (0.74 degree against 0.08 at 10) |
+| LAG FLAG | 1 to 45 degrees | 6 | how far from the curve the ring may be before MOTOR CAN'T KEEP UP |
+| PLATTER INERTIA | 1 to 300 g cm2 | 200 (the old estimate) | presets SIM ESTIMATE (old), LIGHT (2.7), STEEL DISC (4.2) |
+| MOTOR CEILING | 1 to 8 mN m | 8 (the old estimate) | presets SIM ESTIMATE (old), BO2008 AT 7.6 V (5.2), BO2008 AT 5 V (3.9), BO2008 CONTINUOUS (2.8) |
+| PLATTER TORQUE | 10 to 100 % | 100 | now a share of the ceiling |
+
+* The BO2008NBH2B figures are from the motor's drawing (stall 5.2 mN m at 657 mA, nominal 2.8 mN m, Kt 8.9 mN m/A, 11.5 ohm, rotor 2 g cm2). **3.9 mN m is worked out (Kt x 5 V / 11.5 ohm = 3.87), not measured.** The platter is 23 mm x 1 mm, material not known: 2.7 g cm2 (light) and 4.2 g cm2 (steel disc) are the two ends of what it could be, with the rotor. Nothing here is measured on a real motor; no real motor has turned.
+* The old simulator numbers (inertia 2e-5 kg m2, ceiling 8 mN m) are about fifty times too heavy and above stall; **they stay the default so that Scribble does not change** (the platter's golden test checks the arithmetic bit for bit). Etch sets the model from its own settings and puts the defaults back when it closes.
+* Tracking with the BO2008 numbers: every library pattern at 92 BPM with the three BO2008 ceilings and both inertias stays within 12 degrees and 40 ms (tolerance stated in `etch_tracks_the_whole_library_with_the_bo2008_numbers`; the worst measured was 2.8 degrees, HYDROPLANE). The lag flag also rises when a tick of the curve asks for more torque than the ceiling, so a flag on a tick or two is the model saying it is at its limit, not an error; the test allows 2 % of the ticks. With the ceiling too low the flag is up for nearly the whole pattern (TEAR at 140 BPM with 1 mN m: 99 of 103 ticks, 192 degrees).
+* The simulator's platter is shared; when Etch is in the background and the music runs, the motor model stays as Etch set it; when Etch is closed and nothing runs, the defaults return.
+
+### Technique tables
+
+Generated from the code (`dump_technique_table`, an ignored test), so the table cannot drift from it. Steps are in the number's own unit; the touch step is one of them, the held step grows.
+
+### BABY
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| STROKE | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.30 TURNS |
+| STROKES A BAR | 2 to 32 | 2 | 4 |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+
+### BABY 16THS
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| STROKE | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.12 TURNS |
+| STROKES A BAR | 2 to 32 | 2 | 16 |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+
+### FORWARD
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| STROKE | 0.05 TURNS to 1.00 TURNS | 0.05 | 0.30 TURNS |
+| PAIRS A BAR | 1 to 8 | 1 | 4 |
+| GATE START | 0% to 90% | 5 | 0% |
+| GATE LENGTH | 10% to 100% | 5 | 100% |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.02 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### BACKSPIN-FORWARD
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| SPIN BACK | 0.25 TURNS to 4.00 TURNS | 0.05 | 1.40 TURNS |
+| SPIN TIME | 0.25 BEATS to 3.00 BEATS | 0.05 | 1.00 BEATS |
+| SPIN SHAPE | SNAP BACK / EVEN / SLOW THEN FAST | - | EVEN |
+| PUSH BEFORE | 0.00 TURNS to 1.50 TURNS | 0.05 | 0.25 TURNS |
+| PUSH TIME | 0.25 BEATS to 2.00 BEATS | 0.05 | 1.00 BEATS |
+| HOLD | 0.00 BEATS to 2.00 BEATS | 0.05 | 0.50 BEATS |
+| SETTLE | 0.00 BEATS to 2.00 BEATS | 0.05 | 0.70 BEATS |
+| FADER CLOSE | -1.00 BEATS to 1.00 BEATS | 0.05 | 0.10 BEATS |
+| FADER OPEN | -0.50 BEATS to 1.50 BEATS | 0.05 | 0.10 BEATS |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.03 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+
+### TEAR
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| FIRST HALF | 0.05 TURNS to 1.00 TURNS | 0.05 | 0.20 TURNS |
+| SECOND HALF | 0.10 TURNS to 1.50 TURNS | 0.05 | 0.40 TURNS |
+| CYCLES A BAR | 1 to 4 | 1 | 2 |
+| FIRST TIME | 5% to 40% | 2.5 | 25% |
+| PAUSE | 0% to 30% | 2.5 | 12.5% |
+| SECOND TIME | 5% to 40% | 2.5 | 25% |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### SCRIBBLE
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| SHAKE SIZE | 0.01 TURNS to 0.50 TURNS | 0.01 | 0.05 TURNS |
+| SHAKES A BEAT | 1 to 16 | 1 | 8 |
+| DURATION | 0.50 BEATS to 4.00 BEATS | 0.25 | 3.00 BEATS |
+| FADER | OPEN / TAPS | - | OPEN |
+| OPEN AFTER | 0.00 BEATS to 1.00 BEATS | 0.05 | 0.25 BEATS |
+| TAP LENGTH | 10% to 100% | 5 | 50% |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.01 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### DRAG
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| PULL BACK | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.35 TURNS |
+| PULL TIME | 1.00 BEATS to 3.75 BEATS | 0.25 | 3.00 BEATS |
+| OPEN UNTIL | 1.00 BEATS to 4.00 BEATS | 0.05 | 3.90 BEATS |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### HYDROPLANE
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| SHAKE SIZE | 0.02 TURNS to 0.40 TURNS | 0.01 | 0.08 TURNS |
+| SHAKES A BEAT | 2 to 8 | 1 | 4 |
+| DIES OUT OVER | 4 to 64 | 1 | 18 |
+| FADER LEVEL | 10% to 100% | 5 | 50% |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.05 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+
+### CHIRP
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| STROKE | 0.05 TURNS to 1.00 TURNS | 0.05 | 0.30 TURNS |
+| PAIRS A BAR | 1 to 8 | 1 | 4 |
+| GATE START | 0% to 90% | 5 | 60% |
+| GATE LENGTH | 10% to 100% | 5 | 40% |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.02 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### STAB
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| CREEP | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.55 TURNS |
+| CREEP TIME | 1.00 BEATS to 3.75 BEATS | 0.25 | 3.00 BEATS |
+| STAB RHYTHM | 1-2-3-3+ / EIGHTHS / QUARTERS / OFFBEATS / SIXTEENTHS / HALVES | - | 1-2-3-3+ |
+| STAB LENGTH | 0.02 BEATS to 0.50 BEATS | 0.01 | 0.18 BEATS |
+| STAB OFFSET | -0.25 BEATS to 0.25 BEATS | 0.01 | 0.00 BEATS |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### STAB 8THS
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| CREEP | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.65 TURNS |
+| CREEP TIME | 1.00 BEATS to 3.75 BEATS | 0.25 | 3.50 BEATS |
+| STAB RHYTHM | 1-2-3-3+ / EIGHTHS / QUARTERS / OFFBEATS / SIXTEENTHS / HALVES | - | EIGHTHS |
+| STAB LENGTH | 0.02 BEATS to 0.50 BEATS | 0.01 | 0.18 BEATS |
+| STAB OFFSET | -0.25 BEATS to 0.25 BEATS | 0.01 | 0.00 BEATS |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### TRANSFORMER
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| DRIFT | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.50 TURNS |
+| CUTS A BEAT | 1 to 8 | 1 | 2 |
+| OPEN SHARE | 10% to 90% | 5 | 50% |
+| CUT OFFSET | -50% to 50% | 5 | 0% |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### FLARE 1-CLICK
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| STROKE | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.40 TURNS |
+| PAIRS A BAR | 1 to 4 | 1 | 2 |
+| CLICKS | 0 to 4 | 1 | 1 |
+| CLICK SHUT | 0.02 BEATS to 0.40 BEATS | 0.01 | 0.10 BEATS |
+| CLICK SPACING | 0.10 BEATS to 0.60 BEATS | 0.05 | 0.30 BEATS |
+| FLARES ON | PUSH / PUSH AND PULL | - | PUSH |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### FLARE 2-CLICK
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| STROKE | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.40 TURNS |
+| PAIRS A BAR | 1 to 4 | 1 | 2 |
+| CLICKS | 0 to 4 | 1 | 2 |
+| CLICK SHUT | 0.02 BEATS to 0.40 BEATS | 0.01 | 0.10 BEATS |
+| CLICK SPACING | 0.10 BEATS to 0.60 BEATS | 0.05 | 0.30 BEATS |
+| FLARES ON | PUSH / PUSH AND PULL | - | PUSH |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### TWIDDLE
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| SHAKE SIZE | 0.01 TURNS to 0.50 TURNS | 0.01 | 0.06 TURNS |
+| SHAKES A BEAT | 1 to 16 | 1 | 8 |
+| DURATION | 0.50 BEATS to 4.00 BEATS | 0.25 | 2.00 BEATS |
+| FADER | OPEN / TAPS | - | TAPS |
+| OPEN AFTER | 0.00 BEATS to 1.00 BEATS | 0.05 | 0.25 BEATS |
+| TAP LENGTH | 10% to 100% | 5 | 50% |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### CRAB
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| DRIFT | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.50 TURNS |
+| GROUPS A BAR | 1 to 8 | 1 | 4 |
+| TAPS A GROUP | 1 to 8 | 1 | 4 |
+| TAP SPACING | 0.0312 BEATS to 0.5000 BEATS | 0.03125 | 0.1250 BEATS |
+| TAP LENGTH | 0.0156 BEATS to 0.2500 BEATS | 0.015625 | 0.0625 BEATS |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### ORBIT
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| STROKE | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.40 TURNS |
+| PAIRS A BAR | 1 to 4 | 1 | 2 |
+| CLICKS | 0 to 4 | 1 | 1 |
+| CLICK SHUT | 0.02 BEATS to 0.40 BEATS | 0.01 | 0.10 BEATS |
+| CLICK SPACING | 0.10 BEATS to 0.60 BEATS | 0.05 | 0.30 BEATS |
+| FLARES ON | PUSH / PUSH AND PULL | - | PUSH AND PULL |
+| FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### CHIRP-FLARE
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| CHIRP STROKE | 0.05 TURNS to 1.00 TURNS | 0.05 | 0.30 TURNS |
+| CHIRPS | 1 to 3 | 1 | 2 |
+| CHIRP START | 0% to 90% | 5 | 60% |
+| CHIRP LENGTH | 10% to 100% | 5 | 40% |
+| CHIRP FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.02 BEATS |
+| FLARE STROKE | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.40 TURNS |
+| CLICKS | 0 to 4 | 1 | 1 |
+| CLICK SHUT | 0.02 BEATS to 0.40 BEATS | 0.01 | 0.10 BEATS |
+| CLICK SPACING | 0.10 BEATS to 0.60 BEATS | 0.05 | 0.30 BEATS |
+| SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### BABY>CHIRP FILL
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| 1 STROKE | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.30 TURNS |
+| 1 STROKES A BAR | 2 to 32 | 2 | 4 |
+| 1 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| 1 FADER LEVEL | 10% to 100% | 5 | 100% |
+| 1 FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| 2 STROKE | 0.05 TURNS to 1.00 TURNS | 0.05 | 0.30 TURNS |
+| 2 PAIRS A BAR | 1 to 8 | 1 | 4 |
+| 2 GATE START | 0% to 90% | 5 | 60% |
+| 2 GATE LENGTH | 10% to 100% | 5 | 40% |
+| 2 FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.02 BEATS |
+| 2 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| 2 FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### FWD>TEAR FILL
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| 1 STROKE | 0.05 TURNS to 1.00 TURNS | 0.05 | 0.30 TURNS |
+| 1 PAIRS A BAR | 1 to 8 | 1 | 4 |
+| 1 GATE START | 0% to 90% | 5 | 0% |
+| 1 GATE LENGTH | 10% to 100% | 5 | 100% |
+| 1 FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.02 BEATS |
+| 1 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| 1 FADER LEVEL | 10% to 100% | 5 | 100% |
+| 2 FIRST HALF | 0.05 TURNS to 1.00 TURNS | 0.05 | 0.20 TURNS |
+| 2 SECOND HALF | 0.10 TURNS to 1.50 TURNS | 0.05 | 0.40 TURNS |
+| 2 CYCLES A BAR | 1 to 4 | 1 | 2 |
+| 2 FIRST TIME | 5% to 40% | 2.5 | 25% |
+| 2 PAUSE | 0% to 30% | 2.5 | 12.5% |
+| 2 SECOND TIME | 5% to 40% | 2.5 | 25% |
+| 2 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| 2 FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### SCRIB>STAB FILL
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| 1 SHAKE SIZE | 0.01 TURNS to 0.50 TURNS | 0.01 | 0.05 TURNS |
+| 1 SHAKES A BEAT | 1 to 16 | 1 | 8 |
+| 1 DURATION | 0.50 BEATS to 4.00 BEATS | 0.25 | 3.00 BEATS |
+| 1 FADER | OPEN / TAPS | - | OPEN |
+| 1 OPEN AFTER | 0.00 BEATS to 1.00 BEATS | 0.05 | 0.25 BEATS |
+| 1 TAP LENGTH | 10% to 100% | 5 | 50% |
+| 1 FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.01 BEATS |
+| 1 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| 1 FADER LEVEL | 10% to 100% | 5 | 100% |
+| 2 CREEP | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.55 TURNS |
+| 2 CREEP TIME | 1.00 BEATS to 3.75 BEATS | 0.25 | 3.00 BEATS |
+| 2 STAB RHYTHM | 1-2-3-3+ / EIGHTHS / QUARTERS / OFFBEATS / SIXTEENTHS / HALVES | - | 1-2-3-3+ |
+| 2 STAB LENGTH | 0.02 BEATS to 0.50 BEATS | 0.01 | 0.18 BEATS |
+| 2 STAB OFFSET | -0.25 BEATS to 0.25 BEATS | 0.01 | 0.00 BEATS |
+| 2 FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| 2 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| 2 FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### BACKSPIN>BABY FILL
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| 1 SPIN BACK | 0.25 TURNS to 4.00 TURNS | 0.05 | 1.40 TURNS |
+| 1 SPIN TIME | 0.25 BEATS to 3.00 BEATS | 0.05 | 1.00 BEATS |
+| 1 SPIN SHAPE | SNAP BACK / EVEN / SLOW THEN FAST | - | EVEN |
+| 1 PUSH BEFORE | 0.00 TURNS to 1.50 TURNS | 0.05 | 0.25 TURNS |
+| 1 PUSH TIME | 0.25 BEATS to 2.00 BEATS | 0.05 | 1.00 BEATS |
+| 1 HOLD | 0.00 BEATS to 2.00 BEATS | 0.05 | 0.50 BEATS |
+| 1 SETTLE | 0.00 BEATS to 2.00 BEATS | 0.05 | 0.70 BEATS |
+| 1 FADER CLOSE | -1.00 BEATS to 1.00 BEATS | 0.05 | 0.10 BEATS |
+| 1 FADER OPEN | -0.50 BEATS to 1.50 BEATS | 0.05 | 0.10 BEATS |
+| 1 FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.03 BEATS |
+| 1 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| 2 STROKE | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.30 TURNS |
+| 2 STROKES A BAR | 2 to 32 | 2 | 4 |
+| 2 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| 2 FADER LEVEL | 10% to 100% | 5 | 100% |
+| 2 FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+
+### TRANS>FLARE FILL
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| 1 DRIFT | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.50 TURNS |
+| 1 CUTS A BEAT | 1 to 8 | 1 | 2 |
+| 1 OPEN SHARE | 10% to 90% | 5 | 50% |
+| 1 CUT OFFSET | -50% to 50% | 5 | 0% |
+| 1 FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| 1 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| 1 FADER LEVEL | 10% to 100% | 5 | 100% |
+| 2 STROKE | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.40 TURNS |
+| 2 PAIRS A BAR | 1 to 4 | 1 | 2 |
+| 2 CLICKS | 0 to 4 | 1 | 1 |
+| 2 CLICK SHUT | 0.02 BEATS to 0.40 BEATS | 0.01 | 0.10 BEATS |
+| 2 CLICK SPACING | 0.10 BEATS to 0.60 BEATS | 0.05 | 0.30 BEATS |
+| 2 FLARES ON | PUSH / PUSH AND PULL | - | PUSH |
+| 2 FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| 2 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| 2 FADER LEVEL | 10% to 100% | 5 | 100% |
+
+### CRAB>HYDRO FILL
+
+| Number | Range | Step | Default |
+|---|---|---|---|
+| 1 DRIFT | 0.05 TURNS to 1.50 TURNS | 0.05 | 0.50 TURNS |
+| 1 GROUPS A BAR | 1 to 8 | 1 | 4 |
+| 1 TAPS A GROUP | 1 to 8 | 1 | 4 |
+| 1 TAP SPACING | 0.0312 BEATS to 0.5000 BEATS | 0.03125 | 0.1250 BEATS |
+| 1 TAP LENGTH | 0.0156 BEATS to 0.2500 BEATS | 0.015625 | 0.0625 BEATS |
+| 1 FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.00 BEATS |
+| 1 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+| 1 FADER LEVEL | 10% to 100% | 5 | 100% |
+| 2 SHAKE SIZE | 0.02 TURNS to 0.40 TURNS | 0.01 | 0.08 TURNS |
+| 2 SHAKES A BEAT | 2 to 8 | 1 | 4 |
+| 2 DIES OUT OVER | 4 to 64 | 1 | 18 |
+| 2 FADER LEVEL | 10% to 100% | 5 | 50% |
+| 2 FADER FADE | 0.00 BEATS to 0.20 BEATS | 0.01 | 0.05 BEATS |
+| 2 SHAPE | SMOOTH / LINEAR | - | SMOOTH |
+
 ## The library (24)
 
 BASIC: BABY, BABY 16THS, FORWARD, BACKSPIN-FORWARD, TEAR, SCRIBBLE, DRAG, HYDROPLANE.

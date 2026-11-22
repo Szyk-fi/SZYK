@@ -103,6 +103,12 @@ that uses the platter keeps it. Otherwise the motor is off.
 With these: 0.25 mN m brings the platter to 33 1/3 in about 0.3 s; 2 mN m in about 0.1 s; it holds 1, 45 and 300 rpm
 within 1 % (tested in the model, both directions).
 
+### 5a. The model's numbers can be set (`ModelParams`)
+
+`Model` carries `ModelParams { inertia (kg m^2), torque_ceiling (mN m), hold_k (mN m per rad) }`. The default is exactly the constants above (`INERTIA`, `MAX_TORQUE_MNM`, `HOLD_K`), so nothing changes for an app that sets nothing (Scribble); `the_default_parameters_are_the_model_it_always_was` checks the model's output bit for bit against recorded values. `Sim::set_params`, `Bench::set_params` bring the numbers inside what makes sense (inertia 1e-8 to 1e-3, ceiling 0.1 to 8, hold 0.001 to 1). A light disc is stepped in sub-steps (up to 16 a millisecond) so the model stays stable; with the default there is exactly one step as before. Etch sets them from its MOTOR page (presets for the BO2008NBH2B at 7.6 V, 5 V and continuous, and a 2.7 and a 4.2 g cm2 platter) and puts the defaults back when it closes.
+
+What is from the motor's drawing: stall 5.2 mN m at 657 mA (7.6 V), nominal 2.8 mN m, Kt 8.9 mN m/A, 11.5 ohm, 0.93 mV/rpm, rotor 2 g cm2. What is worked out: 3.9 mN m at 5 V. What is a guess: the platter's material (so 2.7 to 4.2 g cm2), bearing friction, and everything in section 5 that is not in this paragraph. None is measured.
+
 ## 6. What must be measured on the real motor
 
 * The torque it can really give, continuously and for a second, and the torque ripple (cogging): a motor with strong

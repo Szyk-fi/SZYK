@@ -9,6 +9,9 @@ impl EtchApp {
     // ------------------------------------------------------------------ the tools
 
     pub fn tools(&self) -> Vec<ToolCell> {
+        if self.adjust_open && !self.menu {
+            return adjust::PAGE_NAMES.iter().enumerate().map(|(k, n)| ToolCell { cap: n.to_string(), val: String::new(), on: k == self.adj_page, usable: true }).collect();
+        }
         tools_of(self.sh.mode(), self.edit_page).iter().map(|t| self.tool_cell(*t)).collect()
     }
 
@@ -24,7 +27,7 @@ impl EtchApp {
         let node = self.sel_node.and_then(|i| self.pat.nodes.get(i));
         let gate = self.sel_gate.and_then(|i| self.pat.gates.get(i));
         match t {
-            Snap => kv("SNAP", SNAPS[g(P_SNAP).clamp(0, 4) as usize].to_string(), false),
+            Snap => kv("SNAP", if g(P_GRID) > 0 { format!("{}/64", g(P_GRID)) } else { SNAPS[g(P_SNAP).clamp(0, 4) as usize].to_string() }, false),
             Seg => kv("SHAPE", node.map_or("-".into(), |n| if n.smooth { "SMOOTH".into() } else { "LINEAR".into() }), false),
             Level => kv("LEVEL", gate.map_or("-".into(), |g| format!("{:.0}%", g.level * 100.0)), false),
             Fade => kv("FADE", gate.map_or("-".into(), |g| ["OFF", "SHORT", "MID", "LONG"][ramp_index(g.attack)].to_string()), false),
@@ -65,8 +68,20 @@ impl EtchApp {
     pub fn range(&self) -> (f32, f32) {
         self.sel.filter(|r| r.1 - r.0 >= MIN_GAP).unwrap_or((0.0, self.pat.len()))
     }
+    /// The snap grid in beats: the custom one when it is set, else the SNAP setting's (0: off).
     pub fn grid(&self) -> f32 {
-        SNAP_BEATS[self.sh.get(P_SNAP).clamp(0, 4) as usize]
+        match self.sh.get(P_GRID) {
+            0 => SNAP_BEATS[self.sh.get(P_SNAP).clamp(0, 4) as usize],
+            n => n as f32 / 64.0,
+        }
+    }
+    /// How much STRETCH lengthens a range (SQUASH shortens it by the same factor).
+    pub fn stretch_factor(&self) -> f32 {
+        self.sh.get(P_STRETCH) as f32 / 100.0
+    }
+    /// One step of UP and DOWN, turns.
+    pub fn shift_step(&self) -> f32 {
+        self.sh.get(P_SHIFT) as f32 / 64.0
     }
 
     pub fn tool(&mut self, t: Tool) {
@@ -76,42 +91,47 @@ impl EtchApp {
             Snap => self.sh.t.nudge(P_SNAP, 1),
             Seg => match self.sel_node {
                 Some(i) if i + 1 < self.pat.nodes.len() => {
-                    self.hist.push(&self.pat);
+                    self.push_hist();
                     self.pat.nodes[i].smooth = !self.pat.nodes[i].smooth;
+                    self.mark_edited();
                     self.touched_pattern();
                 }
                 _ => self.say("TOUCH A NODE FIRST"),
             },
             Level => match self.sel_gate {
                 Some(i) if i < self.pat.gates.len() => {
-                    self.hist.push(&self.pat);
+                    self.push_hist();
                     let now = self.pat.gates[i].level;
                     let k = LEVELS.iter().position(|l| (l - now).abs() < 0.02).map_or(0, |k| (k + 1) % LEVELS.len());
                     self.pat.gates[i].level = LEVELS[k];
+                    self.mark_edited();
                     self.touched_pattern();
                 }
                 _ => self.say("TOUCH A GATE FIRST"),
             },
             Fade => match self.sel_gate {
                 Some(i) if i < self.pat.gates.len() => {
-                    self.hist.push(&self.pat);
+                    self.push_hist();
                     let k = (ramp_index(self.pat.gates[i].attack) + 1) % RAMPS.len();
                     let half = (self.pat.gates[i].t1 - self.pat.gates[i].t0) / 2.0;
                     self.pat.gates[i].attack = RAMPS[k].min(half);
                     self.pat.gates[i].release = RAMPS[k].min(half);
+                    self.mark_edited();
                     self.touched_pattern();
                 }
                 _ => self.say("TOUCH A GATE FIRST"),
             },
             Delete => {
                 if let Some(i) = self.sel_gate.filter(|i| *i < self.pat.gates.len()) {
-                    self.hist.push(&self.pat);
+                    self.push_hist();
                     self.pat.gates.remove(i);
+                    self.mark_edited();
                     self.sel_gate = None;
                     self.touched_pattern();
                 } else if let Some(i) = self.sel_node.filter(|i| *i > 0 && *i + 1 < self.pat.nodes.len()) {
-                    self.hist.push(&self.pat);
+                    self.push_hist();
                     self.pat.nodes.remove(i);
+                    self.mark_edited();
                     self.sel_node = None;
                     self.touched_pattern();
                 } else {
@@ -122,6 +142,7 @@ impl EtchApp {
                 let mut p = Pattern::blank(self.pat.bars);
                 (p.name, p.sound, p.bpm, p.swing) = (self.pat.name.clone(), self.pat.sound.clone(), self.pat.bpm, self.pat.swing);
                 self.replace(p);
+                self.tech = None;
                 self.say("CLEARED: UNDO BRINGS IT BACK");
             }
             Undo => self.undo(),
@@ -146,7 +167,7 @@ impl EtchApp {
             Chain => self.sh.t.nudge(P_CHAIN, 1),
             Swing => {
                 let k = SWINGS.iter().position(|v| *v == self.pat.swing).map_or(0, |k| (k + 1) % SWINGS.len());
-                self.hist.push(&self.pat);
+                self.push_hist();
                 self.pat.swing = SWINGS[k];
                 self.touched_pattern();
             }
@@ -154,16 +175,16 @@ impl EtchApp {
             SlotNext => self.recall((self.slot + 1) % SLOTS),
             Quant => {
                 let grid = if self.grid() > 0.0 { self.grid() } else { 0.25 };
-                let p = edit::quantise(&self.pat, r, grid);
+                let p = edit::quantise_by(&self.pat, r, grid, self.sh.get(P_QSTR) as f32 / 100.0);
                 self.replace(p);
                 self.say(format!("QUANTISED TO {}", if self.grid() > 0.0 { SNAPS[self.sh.get(P_SNAP) as usize] } else { "1/16" }));
             }
             Stretch => {
-                let p = edit::stretch(&self.pat, r, STRETCH);
+                let p = edit::stretch(&self.pat, r, self.stretch_factor());
                 self.replace(p);
             }
             Squash => {
-                let p = edit::stretch(&self.pat, r, 1.0 / STRETCH);
+                let p = edit::stretch(&self.pat, r, 1.0 / self.stretch_factor());
                 self.replace(p);
             }
             Reverse => {
@@ -184,11 +205,11 @@ impl EtchApp {
             },
             More => self.edit_page = (self.edit_page + 1) % 2,
             Up => {
-                let p = edit::transpose(&self.pat, r, TRANSPOSE);
+                let p = edit::transpose(&self.pat, r, self.shift_step());
                 self.replace(p);
             }
             Down => {
-                let p = edit::transpose(&self.pat, r, -TRANSPOSE);
+                let p = edit::transpose(&self.pat, r, -self.shift_step());
                 self.replace(p);
             }
             Double => match edit::double(&self.pat) {
@@ -202,6 +223,7 @@ impl EtchApp {
             ChainAdd => {
                 if self.slots[self.slot].is_none() {
                     self.slots[self.slot] = Some(self.pat.clone());
+                    self.slot_tech[self.slot] = self.tech.clone();
                 }
                 let at = self.chain.iter().position(|s| *s == NO_SLOT).unwrap_or_else(|| {
                     self.chain = [NO_SLOT; CHAIN];
@@ -215,23 +237,28 @@ impl EtchApp {
         }
     }
 
+    fn snap_now(&self) -> Snap {
+        Snap { pat: self.pat.clone(), tech: self.tech.clone() }
+    }
     pub fn undo(&mut self) {
-        match self.hist.undo(&self.pat) {
-            Some(p) => {
-                self.pat = p;
+        match self.hist.undo_snap(self.snap_now()) {
+            Some(s) => {
+                (self.pat, self.tech) = (s.pat, s.tech);
                 self.sel_node = None;
                 self.sel_gate = None;
+                self.edit_fld = None;
                 self.touched_pattern();
             }
             None => self.say("NOTHING TO UNDO"),
         }
     }
     pub fn redo(&mut self) {
-        match self.hist.redo(&self.pat) {
-            Some(p) => {
-                self.pat = p;
+        match self.hist.redo_snap(self.snap_now()) {
+            Some(s) => {
+                (self.pat, self.tech) = (s.pat, s.tech);
                 self.sel_node = None;
                 self.sel_gate = None;
+                self.edit_fld = None;
                 self.touched_pattern();
             }
             None => self.say("NOTHING TO REDO"),
@@ -257,6 +284,8 @@ impl EtchApp {
         match self.slots[slot].clone() {
             Some(p) => {
                 self.replace(p);
+                // a pattern that was saved with its technique comes back with it (as it was saved: parametric or edited)
+                self.tech = self.slot_tech[slot].clone();
                 self.adopt();
                 self.say(format!("SLOT {}: {}", slot + 1, self.pat.name));
             }
@@ -267,6 +296,7 @@ impl EtchApp {
     pub fn save_slot(&mut self, slot: usize) {
         let slot = slot % SLOTS;
         self.slots[slot] = Some(self.pat.clone());
+        self.slot_tech[slot] = self.tech.clone();
         self.slot = slot;
         self.gen += 1;
         self.say(format!("SAVED IN SLOT {}", slot + 1));
@@ -310,9 +340,10 @@ impl EtchApp {
     pub fn load_library(&mut self, idx: usize, browse: bool) {
         let Some(e) = library::all().get(idx) else { return };
         if !browse || self.lib_loaded.as_ref() != Some(&self.pat) {
-            self.hist.push(&self.pat);
+            self.push_hist();
         }
         self.pat = e.pattern.clone();
+        self.tech = Some(library::fresh(idx));
         self.lib_loaded = Some(self.pat.clone());
         self.lib_sel = Some(idx);
         self.sel_node = None;
@@ -320,7 +351,9 @@ impl EtchApp {
         self.sel = None;
         self.touched_pattern();
         self.adopt();
-        self.say(format!("{}: HOLD A PAD TO KEEP IT", e.name));
+        // the saving hint only where it is true: not when this very pattern is already in the slot
+        let saved = self.slots[self.slot].as_ref() == Some(&self.pat);
+        self.say(if saved { format!("{} LOADED", e.name) } else { format!("{} LOADED: HOLD A PAD TO SAVE", e.name) });
     }
 
     /// The dial: the next or previous pattern of the category, loaded.
@@ -342,18 +375,29 @@ impl EtchApp {
     // ------------------------------------------------------------------ touch
 
     fn rows_on_page(&self) -> usize {
-        self.sheet().len().saturating_sub(self.page() * kit::ROWS_PER_PAGE).min(kit::ROWS_PER_PAGE)
+        self.page_rows().len()
+    }
+
+    /// What a finger can land on now.
+    pub fn hit_list(&self, rows: usize) -> Vec<Hit> {
+        if self.adjust_open && !self.menu {
+            hits_ex(false, rows, Some(&self.adj_kinds()))
+        } else {
+            hits(self.menu, rows)
+        }
     }
 
     pub fn current_frame(&self) -> Frame {
-        self.frame_lock.unwrap_or_else(|| Frame::of(&self.pat))
+        self.frame_lock.unwrap_or_else(|| self.frame_of(&self.pat))
     }
+
 
     pub fn pointer(&mut self, x: f32, y: f32) {
         if x < 0.0 || y < 0.0 {
             self.release();
             return;
         }
+
         let first = !self.down;
         self.down = true;
         if first {
@@ -381,6 +425,7 @@ impl EtchApp {
                     self.sel = None;
                 }
             }
+            Grab::Slide(..) => {}
             Grab::Node(_) | Grab::Gate(..) => {
                 let keep = (self.sel_node.map(|i| self.pat.nodes.get(i).copied()), self.sel_gate.map(|i| self.pat.gates.get(i).copied()));
                 self.pat.sanitise();
@@ -394,6 +439,8 @@ impl EtchApp {
         self.grab = Grab::None;
         self.down = false;
         self.frame_lock = None;
+        self.adj_hold = None;
+        self.edit_fld = None;
     }
 
     fn tap_row(&mut self, row: usize) {
@@ -409,16 +456,34 @@ impl EtchApp {
 
     fn press(&mut self, x: f32, y: f32) {
         let rows = self.rows_on_page();
-        let Some(hit) = hits(self.menu, rows).into_iter().find(|h| h.contains(x, y)) else {
+        let Some(hit) = self.hit_list(rows).into_iter().find(|h| h.contains(x, y)) else {
             self.grab = Grab::Other;
             return;
         };
         self.grab = Grab::Other;
+        // whatever the last thing said is not about this
+        if !self.menu {
+            self.status.clear();
+        }
         match hit.id {
             HitId::Rec => self.toggle_rec(),
             HitId::Play => self.toggle_play(),
             HitId::Menu => self.menu = true,
             HitId::Rail(m) => self.set_mode(m),
+            HitId::Adjust => {
+                self.adjust_open = !self.adjust_open;
+                self.adj_hold = None;
+                self.frame_lock = None;
+                self.edit_fld = None;
+            }
+            HitId::AdjTab(k) => self.adj_select_page(k),
+            HitId::AdjMinus(sl) => self.adj_press_step(sl, -1),
+            HitId::AdjPlus(sl) => self.adj_press_step(sl, 1),
+            HitId::AdjMid(sl) => {
+                self.grab = Grab::Slide(sl, x, 0);
+                self.adj_focus_slot(sl);
+            }
+            HitId::AdjTile(sl) => self.adj_press_tile(sl),
             HitId::Tool(k) => {
                 let t = tools_of(self.sh.mode(), self.edit_page)[k];
                 self.grab = Grab::Tool(k);
@@ -438,7 +503,7 @@ impl EtchApp {
             HitId::Tab(k) => self.lib_tab(k),
             HitId::Row(r) => self.grab = Grab::Lib(y, self.lib_scroll, false, r),
             HitId::SheetRow(i) => {
-                let g = self.page() * kit::ROWS_PER_PAGE + i;
+                let g = self.page_start(self.page()) + i;
                 if self.focus == g {
                     let (rx, _, rw, _) = kit::sheet_row(i);
                     let r = self.row();
@@ -447,7 +512,7 @@ impl EtchApp {
                     self.focus = g.min(self.sheet().len() - 1);
                 }
             }
-            HitId::Page => self.focus = ((self.page() + 1) % self.pages()) * kit::ROWS_PER_PAGE,
+            HitId::Page => self.focus = self.page_start((self.page() + 1) % self.pages()),
             HitId::SheetPresets => self.preset_request = true,
             HitId::Close => self.menu = false,
         }
@@ -463,6 +528,13 @@ impl EtchApp {
         let grid = self.grid();
         match self.grab {
             Grab::Hum(k) => self.hum_set(k, x),
+            Grab::Slide(sl, x0, done) => {
+                let steps = ((x - x0) / adjust::DRAG_PX).trunc() as i32;
+                if steps != done {
+                    self.adj_drag_steps(sl, steps - done);
+                    self.grab = Grab::Slide(sl, x0, steps);
+                }
+            }
             Grab::Lib(y0, s0, _, row) => {
                 let total = self.lib_list().len();
                 let dy = y - y0;
@@ -486,6 +558,9 @@ impl EtchApp {
                 } else {
                     t = t.clamp(self.pat.nodes[i - 1].t + MIN_GAP, self.pat.nodes[i + 1].t - MIN_GAP);
                 }
+                if (self.pat.nodes[i].t - t).abs() > 1e-6 || (self.pat.nodes[i].p - p.clamp(POS_MIN, POS_MAX)).abs() > 1e-6 {
+                    self.mark_edited();
+                }
                 self.pat.nodes[i].t = t;
                 self.pat.nodes[i].p = p.clamp(POS_MIN, POS_MAX);
                 self.gen += 1;
@@ -505,6 +580,9 @@ impl EtchApp {
                     GateDrag::Left => (snap(t).clamp(lo, g.t1 - MIN_GATE), g.t1),
                     GateDrag::Right => (g.t0, snap(t).clamp(g.t0 + MIN_GATE, hi)),
                 };
+                if (self.pat.gates[i].t0 - t0).abs() > 1e-6 || (self.pat.gates[i].t1 - t1).abs() > 1e-6 {
+                    self.mark_edited();
+                }
                 self.pat.gates[i].t0 = t0;
                 self.pat.gates[i].t1 = t1;
                 let half = (t1 - t0) / 2.0;
@@ -521,7 +599,7 @@ impl EtchApp {
     }
 
     fn graph_press(&mut self, x: f32, y: f32) {
-        let f = Frame::of(&self.pat);
+        let f = self.frame_of(&self.pat);
         let grid = self.grid();
         match self.sh.mode() {
             M_DRAW => {
@@ -529,7 +607,7 @@ impl EtchApp {
                 let near = self.pat.nodes.iter().enumerate().map(|(i, n)| (i, (f.x(n.t) - x).hypot(f.y(n.p) - y))).filter(|(_, d)| *d <= NODE_HIT).min_by(|a, b| a.1.total_cmp(&b.1));
                 self.sel_gate = None;
                 if let Some((i, _)) = near {
-                    self.hist.push(&self.pat);
+                    self.push_hist();
                     self.sel_node = Some(i);
                     self.grab = Grab::Node(i);
                     return;
@@ -546,16 +624,17 @@ impl EtchApp {
                 if self.pat.nodes.iter().any(|n| (n.t - t).abs() < MIN_GAP) {
                     // on top of a node: take that one
                     if let Some(i) = self.pat.nodes.iter().position(|n| (n.t - t).abs() < MIN_GAP) {
-                        self.hist.push(&self.pat);
+                        self.push_hist();
                         self.sel_node = Some(i);
                         self.grab = Grab::Node(i);
                     }
                     return;
                 }
-                self.hist.push(&self.pat);
+                self.push_hist();
                 let i = self.pat.nodes.iter().position(|n| n.t > t).unwrap_or(self.pat.nodes.len());
                 let smooth = if i > 0 { self.pat.nodes[i - 1].smooth } else { true };
                 self.pat.nodes.insert(i, Node { t, p: p.clamp(POS_MIN, POS_MAX), smooth });
+                self.mark_edited();
                 self.sel_node = Some(i);
                 self.grab = Grab::Node(i);
                 self.gen += 1;
@@ -573,14 +652,14 @@ impl EtchApp {
         if self.sh.mode() != M_DRAW {
             return;
         }
-        let f = Frame::of(&self.pat);
+        let f = self.frame_of(&self.pat);
         self.frame_lock = Some(f);
         let t = f.t(x);
         let e = EDGE_PX / (FW as f32 - 12.0) * f.len;
         self.sel_node = None;
         if let Some(i) = self.pat.gates.iter().position(|g| t >= g.t0 - e && t <= g.t1 + e) {
             let g = self.pat.gates[i];
-            self.hist.push(&self.pat);
+            self.push_hist();
             self.sel_gate = Some(i);
             let how = if (t - g.t0).abs() <= e && (t - g.t0).abs() <= (g.t1 - t).abs() {
                 GateDrag::Left
@@ -603,9 +682,10 @@ impl EtchApp {
         if t1 - t0 < MIN_GATE {
             return;
         }
-        self.hist.push(&self.pat);
+        self.push_hist();
         let i = self.pat.gates.iter().position(|g| g.t0 > t0).unwrap_or(self.pat.gates.len());
         self.pat.gates.insert(i, Gate::open(t0, t1));
+        self.mark_edited();
         self.sel_gate = Some(i);
         self.grab = Grab::Gate(i, GateDrag::Right);
         self.gen += 1;
