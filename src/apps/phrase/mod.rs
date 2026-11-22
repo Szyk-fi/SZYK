@@ -826,7 +826,12 @@ impl PhraseApp {
         let (lx, ly) = (x - px as f32, y - py as f32);
         let g = views::terrain_geo(&self.pat, ph);
         let (scroll, span) = self.window();
-        let time = scroll + lx / pw as f32 * span;
+        // the roll ends where the names' gutter starts; a tap on the names does nothing
+        let rw = pw - g.gutter;
+        if lx >= rw as f32 {
+            return;
+        }
+        let time = scroll + lx / rw as f32 * span;
         let (step, len) = (self.pat.step.max(1), self.pat.len);
         if time < 0.0 || time >= len as f32 {
             return;
@@ -981,7 +986,7 @@ impl PhraseApp {
             Some(HitId::Plot) if self.moved >= 10.0 && self.view() == 0 => {
                 let (_, span) = self.window();
                 if dx.abs() >= dy.abs() {
-                    self.scroll -= dx / PW as f32 * span;
+                    self.scroll -= dx / (PW - views::TERRAIN_GUTTER) as f32 * span;
                 } else {
                     self.zoom = (self.zoom * (1.0 + dy * 0.01)).clamp(1.0, 16.0);
                 }

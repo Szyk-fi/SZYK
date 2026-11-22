@@ -68,7 +68,10 @@ translucent disc behind it and nothing else glows. Every position is the audio t
 
 1. **TERRAIN**: a piano roll under a strip of the whole loop (every note a mark on one rule, the part on screen between two
    brackets), bar and step lines, chord names over the bar numbers, drum rows, velocity as brightness, a line under a note that
-   plays only some of the time. Tap a step to edit, drag sideways to scroll, drag up and down to zoom.
+   plays only some of the time. Tap a step to edit, drag sideways to scroll, drag up and down to zoom. The row names (the
+   octave Cs, and KICK, SNARE, HAT, PERC) have a gutter of 48 px at the right edge to themselves: the roll ends before it, a
+   note that would run into it is cut at its edge, and a tap on the names does nothing (the compact picture has no names and
+   no gutter).
 2. **SPIRAL**: the loop is a spiral, one turn per bar, beads for notes (size is velocity), the playhead a hairline from the middle;
    the polyrhythm layers are polygons in the middle whose corners light as the cycles come round, and with no polyrhythm the
    middle shows the bar the playhead is in.
@@ -76,7 +79,8 @@ translucent disc behind it and nothing else glows. Every position is the audio t
 4. **LAB**: how the pattern was made, and only what this pattern used: the Euclidean rhythm as a stepped ring (with the playhead),
    the automaton's rows, the Markov table with the walked transitions, over the tension curve per bar and the motifs with their
    developments. An engine the pattern did not use has no panel (there used to be three that said NOT USED).
-5. **FALL**: the next bar falling onto a keyboard, lit as the notes sound.
+5. **FALL**: the next bar falling onto a keyboard, lit as the notes sound. The drums fall as small discs down a strip of their
+   own at the left edge (46 px, when the pattern has drums); the keyboard starts after it.
 6. **HEAT**: where the notes are, by time and pitch, in steps of the accent.
 
 ## Touch and hardware

@@ -617,7 +617,12 @@ fn the_engine_never_allocates_playing_keeping_or_undoing() {
             b.sh.hand_lane.store((k / 300 % 5) as i32 - 1, Relaxed);
             b.sh.hand_on[0].store(k % 3 == 0, Relaxed);
             b.sh.hand[0].set((k % 100) as f32 / 100.0);
-            b.sh.t.set(lp(k / 400 % LANES, L_MODE), (k / 800 % 4) as i32);
+            b.sh.t.set(lp(k / 400 % LANES, L_MODE), (k / 150 % crate::apps::encore::modes::MODE_NAMES.len()) as i32);
+            // the loop-position gestures of CHOP and REEL, on every lane in turn
+            use crate::apps::encore::modes::Head;
+            let head = [Head::Free, Head::Repeat { from: 96, len: 12 }, Head::Stop, Head::Scrub { to: (k * 7 % 384) as u16 }, Head::Reverse][k / 60 % 5];
+            b.sh.head[k / 240 % LANES].store(head.pack((k / 60) as u32), Relaxed);
+            b.sh.lane_bend[k / 90 % LANES].set((k % 7) as f32 * 0.1);
             b.sh.band_flux.store(k % 1000 > 800, Relaxed);
             b.sh.t.set(P_FLUX, (k / 250 % 4) as i32);
             let snap = b.tr.snap();
@@ -663,4 +668,189 @@ fn every_flux_pair_changes_the_sound_while_it_is_in_and_gives_it_back_unchanged(
         }
         assert_eq!(f.run(sig(64_000)), sig(64_000), "pair {pair}: and it is out again within 80 ms");
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the loop's position moved by a play mode (CHOP, REEL)
+// ---------------------------------------------------------------------------------------------------------------
+
+use super::modes::{Head, M_PADS, M_REEL};
+
+/// What the history remembers of `lane`, in time order: (tick, note, length if it has ended).
+fn remembered(b: &Bench, lane: u8) -> Vec<(i64, u8, Option<i64>)> {
+    let mut v: Vec<(i64, u8, Option<i64>)> = (0..HN).filter_map(|s| b.sh.hist.get(s)).filter(|h| h.lane == lane).map(|h| (h.on, h.note, h.len)).collect();
+    v.sort();
+    v
+}
+
+/// Sign changes in a stretch of the tape: a rough measure of pitch.
+fn crossings(b: &Bench, from: usize, to: usize) -> usize {
+    b.tape[from..to].windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count()
+}
+
+#[test]
+fn a_loop_playing_by_itself_is_remembered_only_on_a_lane_in_chop_or_reel() {
+    let mut b = Bench::new();
+    b.sh.put_loop(1, &kick_loop());
+    b.sh.put_loop(2, &kick_loop());
+    b.sh.t.set(lp(1, L_MODE), M_PADS);
+    b.sh.t.set(lp(2, L_MODE), M_REEL);
+    b.tr.start();
+    b.block();
+    // (PLAY starts the loops on the next bar line of the count)
+    let top = remembered_wait(&mut b, 2);
+    b.until(top + 2 * BAR_TICKS - 2);
+    assert!(remembered(&b, 1).is_empty(), "the catch is what was played, not what the loop plays");
+    let r = remembered(&b, 2);
+    let n = kick_loop().n as usize * 2 / kick_loop().bars as usize;
+    assert!(r.len() >= n && r.len() <= n + 2, "a lane in REEL: what its loop plays is remembered ({} notes, {n} in two bars): {r:?} at {}", r.len(), b.eng.now());
+    assert!(r.iter().take(r.len() - 1).all(|h| h.2.is_some()), "and each note's end");
+    // on a device with no touch (the SNAP) the two modes cannot be worked, and the loop is not remembered
+    b.sh.touchless.store(true, Relaxed);
+    b.ticks(BAR_TICKS);
+    assert_eq!(remembered(&b, 2).len(), r.len());
+}
+
+#[test]
+fn a_stopped_reel_lets_the_pitch_of_the_lanes_own_voice_fall_and_then_lets_go_of_its_notes() {
+    let mut b = Bench::new();
+    let mut lp1 = Loop::EMPTY;
+    lp1.bars = 1;
+    lp1.push(Note { at: 0, len: 380, note: 69, vel: 110 });
+    b.sh.t.set(lp(2, L_VOICE), 4);
+    b.sh.t.set(lp(2, L_MODE), M_REEL);
+    b.sh.t.set(lp(2, L_SPACE), 0);
+    b.sh.t.set(lp(2, L_ECHO), 0);
+    b.sh.t.set(P_FALL, 400);
+    b.sh.put_loop(2, &lp1);
+    b.tr.start();
+    b.block();
+    let top = remembered_wait(&mut b, 2);
+    b.until(top + 150);
+    // the pitch before the stop
+    let n0 = b.tape.len();
+    let before = crossings(&b, n0 - 4800, n0);
+    b.sh.head[2].store(Head::Stop.pack(1), Relaxed);
+    b.block();
+    let stopped = b.eng.now();
+    let s0 = b.tape.len();
+    assert!(b.eng.own_bend(2) <= 0.0 && b.eng.own_bend(2) > -0.1, "the fall starts from the note's own pitch");
+    // the bend of the lane's own voice: down all the way, never back up, two octaves when the 400 ms are over
+    let mut last = 0.0f32;
+    let mut half = 0.0f32;
+    while b.tape.len() < s0 + 19_400 {
+        b.block();
+        let bend = b.eng.own_bend(2);
+        assert!(bend <= last + 1e-6, "the pitch only falls ({bend} after {last})");
+        last = bend;
+        if b.tape.len() <= s0 + 9_600 {
+            half = bend;
+        }
+    }
+    assert!((half + FALL_SEMIS / 4.0).abs() < 0.6, "half way through, a quarter of the way down ({half})");
+    assert!((last + FALL_SEMIS).abs() < 0.01, "two octaves down at the end ({last})");
+    b.until(stopped + 180);
+    assert!((b.eng.own_bend(2) + FALL_SEMIS).abs() < 0.01, "and it stays there while the reel stands");
+    // and it is heard: fewer crossings in the fall's last quarter than before it (the voice's filter does not
+    // follow the bend, so this is not a measure of the pitch, only that the sound went down)
+    let late = crossings(&b, s0 + 14_400, s0 + 19_200);
+    assert!(before > 40, "the note sounds before the stop ({before} crossings in 100 ms)");
+    assert!((late as f32) < before as f32 * 0.85, "the sound has gone down: {late} crossings against {before}");
+    assert!(late > 0, "and it still sounds while it falls");
+    // nothing new was played while it stood, and the note it held was let go when the fall was over (0.4 s = 77 ticks)
+    let r = remembered(&b, 2);
+    assert_eq!(r.len(), 1, "{r:?}");
+    let ended = r[0].0 + r[0].2.expect("the held note was let go");
+    assert!((ended - stopped - 77).abs() <= 4, "let go {} ticks after the stop", ended - stopped);
+    assert!((b.sh.out.pos[2].get() - 150.0 / 384.0).abs() < 0.02, "the playhead stands ({})", b.sh.out.pos[2].get());
+    // let go: the loop is back in its own time, at its own pitch
+    b.sh.head[2].store(Head::Free.pack(2), Relaxed);
+    b.ticks(6);
+    assert_eq!(b.eng.own_bend(2), 0.0, "the pitch is back within 6 ticks (31 ms)");
+    b.until(top + 2 * BAR_TICKS + 150);
+    let r = remembered(&b, 2);
+    assert!(r.iter().skip(1).all(|h| (h.0 - top).rem_euclid(BAR_TICKS) == 0) && r.len() >= 2, "{r:?}");
+    let n1 = b.tape.len();
+    let again = crossings(&b, n1 - 4800, n1);
+    assert!((again as f32 - before as f32).abs() < before as f32 * 0.25, "the pitch is back: {again} against {before}");
+    // the kit has no pitch to fall and no notes to hold: a stop on a KIT lane just plays nothing more
+    let mut b = Bench::new();
+    b.sh.t.set(lp(0, L_MODE), M_REEL);
+    b.sh.put_loop(0, &kick_loop());
+    b.tr.start();
+    b.block();
+    b.ticks(100);
+    b.sh.head[0].store(Head::Stop.pack(1), Relaxed);
+    b.block();
+    let n = remembered(&b, 0).len();
+    b.ticks(BAR_TICKS);
+    assert_eq!(remembered(&b, 0).len(), n);
+}
+
+/// Renders until `lane`'s loop has played its first note; returns that note's tick (the loop's top).
+fn remembered_wait(b: &mut Bench, lane: u8) -> i64 {
+    for _ in 0..4000 {
+        if let Some(h) = remembered(b, lane).first() {
+            return h.0;
+        }
+        b.block();
+    }
+    panic!("the loop never played");
+}
+
+#[test]
+fn a_scrubbed_loop_moves_to_where_the_hand_puts_it_no_faster_than_24_ticks_a_tick_and_plays_what_it_passes() {
+    let mut b = Bench::new();
+    let mut lp1 = Loop::EMPTY;
+    lp1.bars = 1;
+    for (k, note) in [60u8, 62, 64, 65].into_iter().enumerate() {
+        lp1.push(Note { at: (k as i64 * TPB) as u16, len: 60, note, vel: 100 });
+    }
+    b.sh.t.set(lp(3, L_MODE), M_REEL);
+    b.sh.put_loop(3, &lp1);
+    b.tr.start();
+    b.block();
+    let top = remembered_wait(&mut b, 3);
+    b.until(top + 10);
+    // the hand puts the loop at tick 150: it gets there in 6 ticks (140 / 24), not at once
+    b.sh.head[3].store(Head::Scrub { to: 150 }.pack(1), Relaxed);
+    b.ticks(4);
+    let p = b.sh.out.pos[3].get() * 384.0;
+    assert!(p > 60.0 && p < 150.0, "after four ticks it is at {p}");
+    b.ticks(6);
+    assert!((b.sh.out.pos[3].get() * 384.0 - 150.0).abs() < 1.0, "it has arrived ({})", b.sh.out.pos[3].get() * 384.0);
+    assert_eq!(remembered(&b, 3).into_iter().skip(1).map(|h| h.1).collect::<Vec<_>>(), vec![62], "the beat it passed");
+    // and on to 300 (the same gesture, a new place)
+    b.sh.head[3].store(Head::Scrub { to: 300 }.pack(1), Relaxed);
+    b.ticks(10);
+    assert!((b.sh.out.pos[3].get() * 384.0 - 300.0).abs() < 1.0, "it has arrived ({})", b.sh.out.pos[3].get() * 384.0);
+    let r: Vec<(u8, Option<i64>)> = remembered(&b, 3).into_iter().skip(1).map(|h| (h.1, h.2)).collect();
+    assert_eq!(r.iter().map(|h| h.0).collect::<Vec<_>>(), vec![62, 64, 65], "the three beats it passed");
+    b.ticks(SCRUB_LEN + 2);
+    assert!(remembered(&b, 3).iter().skip(1).all(|h| h.2 == Some(SCRUB_LEN)), "each for a scrubbed note's length");
+    // the shorter way round: from 300 to 20 is forward over the loop's end
+    b.sh.head[3].store(Head::Scrub { to: 20 }.pack(1), Relaxed);
+    b.ticks(10);
+    assert!((b.sh.out.pos[3].get() * 384.0 - 20.0).abs() < 1.0);
+    assert_eq!(remembered(&b, 3).last().unwrap().1, 60, "it passed the loop's top");
+    // a repeat: 12 ticks from 96, again and again, each time the note that starts there
+    let from = b.eng.now();
+    b.sh.head[3].store(Head::Repeat { from: 96, len: 12 }.pack(2), Relaxed);
+    b.ticks(60);
+    let rep: Vec<(i64, u8, Option<i64>)> = remembered(&b, 3).into_iter().filter(|h| h.0 > from).collect();
+    assert!(rep.len() >= 4 && rep.iter().all(|h| h.1 == 62) && rep.windows(2).all(|w| w[1].0 - w[0].0 == 12), "{rep:?}");
+    assert!(rep.iter().take(rep.len() - 1).all(|h| h.2 == Some(12)), "a repeated note is cut where the repeat comes round: {rep:?}");
+    // reverse: the notes in reverse order, each starting where it would have ended
+    let from = b.eng.now();
+    b.sh.head[3].store(Head::Reverse.pack(3), Relaxed);
+    b.ticks(BAR_TICKS);
+    let rev: Vec<u8> = remembered(&b, 3).into_iter().filter(|h| h.0 > from).map(|h| h.1).collect();
+    assert_eq!(rev.len(), 4);
+    assert!(rev.windows(2).all(|w| w[1] < w[0] || (w[0], w[1]) == (60, 65)), "{rev:?}");
+    // an empty lane and a muted one take no gesture
+    b.sh.mute[3].store(true, Relaxed);
+    b.sh.head[3].store(Head::Repeat { from: 0, len: 12 }.pack(4), Relaxed);
+    let n = remembered(&b, 3).len();
+    b.ticks(100);
+    assert_eq!(remembered(&b, 3).len(), n);
 }

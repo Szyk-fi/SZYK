@@ -49,7 +49,7 @@ use crate::note_bus::{NoteBus, NoteOut, NoteRoute};
 use crate::util::AtomicF32;
 use engine::Engine;
 use model::*;
-use modes::{Ctx, Play, Surfaces, Touch, MODE_NAMES, M_FLUX, M_GLIDE, M_PADS};
+use modes::{Ctx, Head, Play, Surfaces, Touch, MODE_NAMES, M_AIR, M_FLUX, M_GLIDE, M_PADS};
 use shared::*;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
@@ -77,17 +77,17 @@ pub enum Row {
     AppIn,
 }
 
-/// The settings sheet's four pages (12, 12, 12 and 1 rows) for menu lane `l`.
+/// The settings sheet's four pages (12, 12, 12 and 6 rows) for menu lane `l`.
 pub fn sheet(l: usize) -> Vec<Row> {
     let p = |k: usize| Row::P(lp(l, k));
     vec![
         Row::P(P_LANE), Row::Plays, p(L_MODE), p(L_VOICE), p(L_PADS), p(L_OCT), p(L_LEVEL), p(L_PAN), p(L_TONE), p(L_SPACE), p(L_ECHO), p(L_DUCK),
         Row::Hears, p(L_HANDL), p(L_HANDR), Row::AppIn, Row::P(P_PULL), Row::P(P_GRID), Row::P(P_SNAP), Row::P(P_MODE), Row::P(P_JOIN), Row::P(P_CLICK), Row::P(P_BAND), Row::P(P_ROOT),
         Row::P(P_SCALE), Row::P(P_TEMPO), Row::P(P_SYNC), Row::P(P_DUCKREL), Row::P(P_REVSIZE), Row::P(P_REVLVL), Row::P(P_ECHOTIME), Row::P(P_ECHOFB), Row::P(P_ECHOLVL), Row::P(P_CEIL), Row::P(P_MASTER), Row::P(P_GLIDE),
-        Row::P(P_FLUX),
+        Row::P(P_FLUX), Row::P(P_CHOP), Row::P(P_GRAV), Row::P(P_VIBRATO), Row::P(P_VOICING), Row::P(P_FALL),
     ]
 }
-pub const SHEET_ROWS: usize = 37;
+pub const SHEET_ROWS: usize = 42;
 pub const PAGES: usize = 4;
 
 pub struct Wiring {
@@ -145,15 +145,30 @@ pub struct EncoreApp {
     pub surfaces: Vec<Surfaces>,
     pad_held: [bool; 8],
     pad_hit: [bool; 8],
-    mode_notes: [u8; 128],
+    /// What each lane's surface holds this frame.
+    mode_notes: [[u8; 128]; LANES],
     mode_hands: [Option<f32>; HANDS],
     mode_seen: [i32; LANES],
+    /// The current lane's mode uses the sensors / the stick itself this frame.
+    own_hands: bool,
+    own_stick: bool,
+    /// The depth sensors and the stick as last read, for the surfaces.
+    sensors: [Option<f32>; HANDS],
+    stick: [f32; 2],
+    /// Each lane's loop-position gesture as last sent, and its number.
+    head_was: [(u8, u16); LANES],
+    head_seq: [u32; LANES],
+    /// Each lane's loop as the surfaces see it: its revision, its bars, its sixteen slices.
+    slices: [(u32, u8, [u8; 16]); LANES],
     grab: Grab,
     down: bool,
     pub bracket: u8,
     keep_seq: u32,
     keep_open: bool,
     keep_lane: usize,
+    /// The catch-full count when the open keep was asked, and per lane the loop (its revision) a full catch cut short.
+    full_seen: u32,
+    full_mark: [Option<u32>; LANES],
     flash: f32,
     key_seen: (i32, i32),
     pub focus: usize,
@@ -226,15 +241,24 @@ impl EncoreApp {
             surfaces: (0..LANES).map(|_| Surfaces::new()).collect(),
             pad_held: [false; 8],
             pad_hit: [false; 8],
-            mode_notes: [0; 128],
+            mode_notes: [[0; 128]; LANES],
             mode_hands: [None; HANDS],
             mode_seen: [0; LANES],
+            own_hands: false,
+            own_stick: false,
+            sensors: [None; HANDS],
+            stick: [0.0; 2],
+            head_was: [(0, 0); LANES],
+            head_seq: [0; LANES],
+            slices: [(u32::MAX, 0, [0; 16]); LANES],
             grab: Grab::None,
             down: false,
             bracket: 2,
             keep_seq: 0,
             keep_open: false,
             keep_lane: 0,
+            full_seen: 0,
+            full_mark: [None; LANES],
             flash: 0.0,
             focus: 0,
             menu: false,
@@ -278,17 +302,49 @@ impl EncoreApp {
         }
     }
 
-    /// What the current lane's surface is told.
+    /// What lane `l`'s surface is told. The pads, the sensors and the stick are the current lane's alone.
     pub fn ctx(&self, l: usize) -> Ctx {
+        let cur = l == self.current;
+        let held = cur && self.in_hands().is_some();
         Ctx {
             tonic: lane_tonic(self.sh.lane(l, L_VOICE), self.sh.lane(l, L_OCT), self.sh.get(P_ROOT)),
             scale: self.sh.get(P_SCALE) as usize,
             hits: self.is_hits(l),
             rgb: LANE_RGB[l],
-            pad_held: self.pad_held,
-            pad_hit: self.pad_hit,
+            pad_held: if cur { self.pad_held } else { [false; 8] },
+            pad_hit: if cur { self.pad_hit } else { [false; 8] },
             in_hands: self.in_hands().is_some(),
             pair: self.sh.get(P_FLUX).clamp(0, 3) as usize,
+            sensors: if held { self.sensors } else { [None; HANDS] },
+            stick: if cur { self.stick } else { [0.0; 2] },
+            now: self.sh.out.tick.load(Relaxed),
+            grid: GRIDS[self.sh.get(P_GRID).clamp(0, 4) as usize].1,
+            bars: self.slices[l].1,
+            pos: self.sh.out.pos[l].get(),
+            slices: self.slices[l].2,
+            rep: self.sh.get(P_CHOP).clamp(0, 3) as usize,
+            gravity: self.sh.get(P_GRAV) as f32 / 100.0,
+            voicing: self.sh.get(P_VOICING).clamp(0, 2) as usize,
+            vibrato: self.sh.get(P_VIBRATO) as f32 / 100.0,
+        }
+    }
+
+    /// Each lane's loop as sixteen slices, read again only when the loop has changed.
+    fn refresh_slices(&mut self) {
+        for l in 0..LANES {
+            let rev = self.sh.loops[l].rev.load(Relaxed);
+            if rev == self.slices[l].0 {
+                continue;
+            }
+            let lp = self.sh.loops[l].load();
+            let mut s = [0u8; 16];
+            if !lp.is_empty() {
+                for n in lp.notes() {
+                    let k = ((n.at as i64 * 16 / lp.ticks()) as usize).min(15);
+                    s[k] = s[k].max(n.vel.max(1));
+                }
+            }
+            self.slices[l] = (rev, lp.bars, s);
         }
     }
 
@@ -298,28 +354,50 @@ impl EncoreApp {
         self.say(format!("{} MODE: {}", self.lane_name(l), MODE_NAMES[self.mode(l) as usize]));
     }
 
-    /// One frame of the current lane's surface: the notes and control values it holds.
+    /// One frame of every lane's surface: the notes each holds, what it asks of its lane's loop, and (the current
+    /// lane's only) the two control values, the pitch bend and the rows it sets.
     fn run_surface(&mut self) {
-        self.mode_notes = [0; 128];
+        self.mode_notes = [[0; 128]; LANES];
         self.mode_hands = [None; HANDS];
+        self.own_hands = false;
+        self.own_stick = false;
+        self.refresh_slices();
+        let mut band = false;
+        let mut clocked = false;
         for l in 0..LANES {
             let m = self.mode(l);
             if m != self.mode_seen[l] {
                 self.surfaces[l].let_go();
                 self.mode_seen[l] = m;
             }
-            self.sh.glide[l].set(if m == M_GLIDE { self.sh.get(P_GLIDE) as f32 / 100.0 * 0.4 } else { 0.0 });
-        }
-        let l = self.current;
-        let m = self.mode(l);
-        let mut band = false;
-        if m != M_PADS && self.armed {
-            let cx = self.ctx(l);
+            self.sh.glide[l].set(if m == M_GLIDE || m == M_AIR { self.sh.get(P_GLIDE) as f32 / 100.0 * 0.4 } else { 0.0 });
             let mut play = Play::new();
-            self.surfaces[l].get(m).tick(&cx, &mut play);
-            self.mode_notes = play.notes;
+            if m != M_PADS && self.armed {
+                let cx = self.ctx(l);
+                self.surfaces[l].get(m).tick(&cx, &mut play);
+            }
+            self.mode_notes[l] = play.notes;
+            clocked |= play.clocked;
+            self.sh.lane_bend[l].set(play.bend);
+            // the loop's position: a new gesture gets a new number, so the audio thread starts it afresh
+            let g = play.head.gesture();
+            if g != self.head_was[l] {
+                self.head_was[l] = g;
+                self.head_seq[l] = self.head_seq[l].wrapping_add(1) & 0xFFFF;
+            }
+            self.sh.head[l].store(play.head.pack(self.head_seq[l]), Relaxed);
+            if l != self.current {
+                continue;
+            }
+            self.own_hands = play.own_hands;
+            self.own_stick = play.own_stick;
             if play.next_pair {
                 self.sh.t.nudge(P_FLUX, 1);
+            }
+            if let Some((row, v)) = play.set {
+                if row < NP {
+                    self.sh.t.set(row, v.clamp(DEFS[row].min, DEFS[row].max));
+                }
             }
             if m == M_FLUX && self.in_hands().is_none() {
                 // no lane in your hands: the effect is on the whole band
@@ -333,6 +411,8 @@ impl EncoreApp {
             }
         }
         self.sh.band_flux.store(band, Relaxed);
+        self.sh.clocked.store(clocked, Relaxed);
+        self.sh.touchless.store(self.layout.is_snap(), Relaxed);
     }
 
     pub fn is_hits(&self, l: usize) -> bool {
@@ -361,6 +441,12 @@ impl EncoreApp {
         self.held.or(self.latched.then_some(self.current))
     }
 
+    /// Lane `l`'s loop is one a full catch cut short (more than 128 notes in the loop, or notes the history of 256
+    /// had already lost).
+    pub fn catch_full(&self, l: usize) -> bool {
+        self.full_mark[l] == Some(self.sh.loops[l].rev.load(Relaxed))
+    }
+
     pub fn toggle_mute(&mut self, l: usize) {
         let m = !self.sh.mute[l].load(Relaxed);
         self.sh.mute[l].store(m, Relaxed);
@@ -371,6 +457,7 @@ impl EncoreApp {
     pub fn keep(&mut self, bars: u8) {
         self.bracket = bars;
         self.keep_lane = self.current;
+        self.full_seen = self.sh.out.full.load(Relaxed);
         self.keep_seq = self.sh.ask_keep(self.current, bars);
         self.keep_open = true;
     }
@@ -413,6 +500,9 @@ impl EncoreApp {
         let s = if bars == 1 { "" } else { "S" };
         if r & 0x8000 != 0 {
             self.flash = 1.0;
+            // the catch was full: notes were left out. The words stay while this loop is the lane's loop.
+            let full = self.sh.out.full.load(Relaxed) != self.full_seen;
+            self.full_mark[self.keep_lane] = full.then(|| self.sh.loops[self.keep_lane].rev.load(Relaxed));
             self.say(format!("KEPT {bars} BAR{s} ON {name}: {} NOTES", r & 0x7FFF));
             if !self.transport.running() {
                 // the loop starts where the player is, not from its top
@@ -582,6 +672,9 @@ impl EncoreApp {
             P_DUCKREL => format!("{v} MS"),
             P_ECHOTIME => ECHO_TIMES[v.clamp(0, 3) as usize].0.to_string(),
             P_FLUX => fx::FLUX_PAIRS[v.clamp(0, 3) as usize].0.to_string(),
+            P_CHOP => pick(&modes::chop::REP_NAMES),
+            P_VOICING => pick(&modes::wheel::VOICINGS),
+            P_FALL => format!("{v} MS"),
             P_CEIL => format!("{v} DB"),
             _ => format!("{v}%"),
         }
@@ -781,8 +874,10 @@ impl EncoreApp {
             if let Some((l, n)) = self.touch_hold {
                 want[l][n as usize] = want[l][n as usize].max(100);
             }
-            for n in 0..128 {
-                want[self.current][n] = want[self.current][n].max(self.mode_notes[n]);
+            for l in 0..LANES {
+                for n in 0..128 {
+                    want[l][n] = want[l][n].max(self.mode_notes[l][n]);
+                }
             }
             for n in 0..128 {
                 if midi[n] > 0 {
@@ -813,13 +908,15 @@ impl EncoreApp {
         self.sh.hand_lane.store(lane.map_or(-1, |l| l as i32), Relaxed);
         let mut any = false;
         for h in 0..HANDS {
-            let v = self.touch_hand[h].or(self.mode_hands[h]).or((hands[h] > 0.02).then_some(hands[h]));
+            // (a mode that reads the sensors itself keeps them from the lane's two controls)
+            let v = self.touch_hand[h].or(self.mode_hands[h]).or((hands[h] > 0.02 && !self.own_hands).then_some(hands[h]));
             self.sh.hand_on[h].store(v.is_some(), Relaxed);
             if let Some(v) = v {
                 self.sh.hand[h].set(v.clamp(0.0, 1.0));
                 any = true;
             }
         }
+        let stick = if self.own_stick { [0.0; 2] } else { stick };
         let dead = |v: f32| if v.abs() < 0.06 { 0.0 } else { v };
         self.sh.bend.set(dead(stick[0]));
         self.sh.throw.set(dead(stick[1]).max(0.0));
@@ -908,7 +1005,8 @@ impl EncoreApp {
                     self.grab = Grab::Pad(k);
                 }
             }
-            HitId::Mode => self.next_mode(1),
+            HitId::ModePrev => self.next_mode(-1),
+            HitId::ModeNext => self.next_mode(1),
             HitId::Surface => {
                 let (l, m) = (self.current, self.mode(self.current));
                 // a touch on a surface takes the lane into your hands (FLUX does not: untaken, it plays the band)
@@ -952,6 +1050,8 @@ impl EncoreApp {
             self.pad_hold = [None; 16];
         }
         self.pads(&input.grid, &input.pad_pressure, input.shoulders[0]);
+        self.sensors = std::array::from_fn(|h| (input.hands[h] > 0.02).then_some(input.hands[h].clamp(0.0, 1.0)));
+        self.stick = input.stick;
         self.run_surface();
         self.publish_keys(&input.midi_keys.0);
         self.publish_hands(input.hands, input.stick);
@@ -1050,6 +1150,7 @@ impl EncoreApp {
             limit: self.sh.out.limit.get(),
             duck: self.sh.out.duck.get(),
             armed: self.armed,
+            full: self.catch_full(cur),
             mode: MODE_NAMES[self.mode(cur) as usize],
             pads_mode: self.mode(cur) == M_PADS,
         }
@@ -1116,8 +1217,16 @@ impl EncoreApp {
         for s in self.surfaces.iter_mut() {
             s.let_go();
         }
-        self.mode_notes = [0; 128];
+        self.mode_notes = [[0; 128]; LANES];
         self.mode_hands = [None; HANDS];
+        self.sensors = [None; HANDS];
+        self.stick = [0.0; 2];
+        for l in 0..LANES {
+            self.head_was[l] = (0, 0);
+            self.sh.head[l].store(Head::Free.pack(self.head_seq[l]), Relaxed);
+            self.sh.lane_bend[l].set(0.0);
+        }
+        self.sh.clocked.store(false, Relaxed);
         self.sh.band_flux.store(false, Relaxed);
         self.held = None;
         self.latched = false;

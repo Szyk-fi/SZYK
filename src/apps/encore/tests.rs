@@ -586,8 +586,30 @@ fn the_scroll_buttons_and_the_mode_chip_step_the_current_lanes_mode_and_each_lan
     r.frame(&down);
     assert_eq!(r.app.mode(3), M_GLIDE);
     assert_eq!(r.app.status, "LEAD MODE: GLIDE");
-    r.touch((PX0 + 50) as f32, (MODE_Y + 10) as f32, 1);
+    // the MODE row: the right chevron steps forward, the left one back; each is a target of its own
+    let (prev, next) = (((MODE_MID - 62) as f32, (MODE_Y + 24) as f32), ((MODE_MID + 62) as f32, (MODE_Y + 24) as f32));
+    let hs = hits(false, 0, false);
+    let of = |p: (f32, f32)| hs.iter().find(|h| h.contains(p.0, p.1)).map(|h| h.id);
+    assert_eq!((of(prev), of(next)), (Some(HitId::ModePrev), Some(HitId::ModeNext)));
+    for h in hs.iter().filter(|h| matches!(h.id, HitId::ModePrev | HitId::ModeNext)) {
+        assert!(h.w >= 48.0 && h.h >= 48.0, "{:?} is {} x {}", h.id, h.w, h.h);
+    }
+    r.touch(next.0, next.1, 1);
     assert_eq!(r.app.mode(3), M_FLUX);
+    r.touch(next.0, next.1, 1);
+    assert_eq!(r.app.mode(3), M_STRUM);
+    r.touch(prev.0, prev.1, 1);
+    assert_eq!(r.app.mode(3), M_FLUX);
+    assert_eq!(r.app.status, "LEAD MODE: FLUX");
+    // the row's far ends belong to the same two targets, and back from the first mode wraps to the last
+    r.touch((PX0 + 10) as f32, (MODE_Y + 10) as f32, 1);
+    r.touch((PX0 + 10) as f32, (MODE_Y + 10) as f32, 1);
+    assert_eq!(r.app.mode(3), M_PADS);
+    r.touch((PX0 + 10) as f32, (MODE_Y + 10) as f32, 1);
+    assert_eq!(r.app.mode(3), modes::MODE_NAMES.len() as i32 - 1);
+    r.touch((PX0 + 4 * SEG - 10) as f32, (MODE_Y + 10) as f32, 1);
+    assert_eq!(r.app.mode(3), M_PADS);
+    r.app.sh.t.set(lp(3, L_MODE), M_FLUX);
     let mut up = Input::default();
     up.navigation_steps = 1;
     r.frame(&up);
@@ -605,6 +627,160 @@ fn the_scroll_buttons_and_the_mode_chip_step_the_current_lanes_mode_and_each_lan
         r.frame(&down);
     }
     assert_eq!(r.app.mode(1), M_FLUX);
+}
+
+/// The pixels of two pictures of the same size that differ, as (x, y).
+fn differing(a: &[u8], b: &[u8], w: i32) -> Vec<(i32, i32)> {
+    a.chunks_exact(4).zip(b.chunks_exact(4)).enumerate().filter(|(_, (p, q))| p != q).map(|(i, _)| (i as i32 % w, i as i32 / w)).collect()
+}
+
+#[test]
+fn a_long_instrument_name_stays_inside_its_ring_its_line_and_its_pad_on_both_screens() {
+    use crate::ui_kit::{clip, elide, width, Face};
+    let name = "Midnight Organ";
+    assert_eq!(name.chars().count(), 14);
+    let (modbus, mixer, bus, notes) = (Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), Arc::new(NoteBus::new()));
+    notes.declare_instrument("midnight_organ", name).unwrap();
+    let mut app = EncoreApp::new(modbus, mixer, bus, Some(notes), Arc::new(Clock::new()));
+    app.sh.t.set(P_LANE, 3);
+    app.tick(&Input::default());
+    let short = app.paint();
+    let short_menu = {
+        app.menu = true;
+        let p = app.paint();
+        app.menu = false;
+        p
+    };
+    assert!(app.routes[3].set_by_label(name), "the instrument is in the Plays list");
+    assert_eq!(app.lane_name(3), "MIDNIGHT ORGAN");
+    // what each place draws of it: whole letters that fit, and two dots where there is room to say it was cut
+    let upper = app.lane_name(3);
+    let rail = clip(&upper, Face::C14, 1.5, RAIL_NAME_W);
+    let big = elide(&upper, Face::C24, 4.0, BIG_NAME_W);
+    let snap_line = elide(&upper, Face::C24, 3.0, SNAP_NAME_W);
+    assert!(width(&rail, Face::C14, 1.5) <= RAIL_NAME_W && !rail.is_empty() && upper.starts_with(&rail), "{rail}");
+    assert!(width(&big, Face::C24, 4.0) <= BIG_NAME_W && big.ends_with("..") && big.len() > 6, "{big}");
+    assert!(width(&snap_line, Face::C24, 3.0) <= SNAP_NAME_W && snap_line.ends_with(".."), "{snap_line}");
+    assert_eq!(elide("LEAD", Face::C24, 4.0, BIG_NAME_W), "LEAD", "a name that fits is left alone");
+    // the Rove's main screen: nothing changes outside lane 4's ring and the big ring's name
+    let long = app.paint();
+    let cy = RING_Y0 + 3 * RING_STEP;
+    let d = differing(&short, &long, W);
+    assert!(!d.is_empty());
+    for (x, y) in d {
+        let in_rail = (x - RING_X).abs() <= RAIL_NAME_W / 2 + 1 && (y - cy).abs() <= 10;
+        let in_big = (x as f32 - BIG_X).abs() <= BIG_NAME_W as f32 / 2.0 + 2.0 && (y as f32 - BIG_Y - 4.0).abs() <= 34.0;
+        assert!(in_rail || in_big, "the long name reaches {x},{y}");
+    }
+    // the settings sheet: only the title and the rows that name the lane or what it plays
+    app.menu = true;
+    let long_menu = app.paint();
+    app.menu = false;
+    for (x, y) in differing(&short_menu, &long_menu, W) {
+        let title = y < 50;
+        let (r0, r1) = (row_rect(0), row_rect(1));
+        let rows = [r0, r1].iter().any(|r| x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3);
+        assert!(title || rows, "the long name reaches {x},{y} of the sheet");
+    }
+    // the SNAP: lane 4's ring and the name's line (RINGS); lane 4's pad (PADS)
+    app.layout = snap::SNAP;
+    for (view, boxes) in [(0usize, vec![(280 - 22, 112 - 10, 44, 20), (8, 158, 304, 26)]), (1, vec![(7 + 3 * 78, 24, 72, 39)])] {
+        app.snap.view = view;
+        app.routes[3].reset();
+        let a = app.paint();
+        assert!(app.routes[3].set_by_label(name));
+        let b = app.paint();
+        assert_eq!(a.len(), (snap::SNAP_W * snap::SNAP_H * 4) as usize);
+        let d = differing(&a, &b, snap::SNAP_W);
+        assert!(!d.is_empty(), "SNAP view {view} shows the name");
+        for (x, y) in d {
+            // (the row line at the bottom shows Plays when that is the row in focus)
+            let row_line = y >= 196 && y < 218;
+            assert!(row_line || boxes.iter().any(|r| x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3), "SNAP view {view}: the long name reaches {x},{y}");
+        }
+    }
+}
+
+/// Plays `n` short notes on the current lane from a MIDI keyboard, one every `every` frames, each a different pitch
+/// or time so none is merged by the catch.
+fn play_many(r: &mut Rig, n: usize, every: usize) {
+    for k in 0..n {
+        let mut i = Input::default();
+        i.midi_keys.0[48 + k % 24] = 90;
+        r.frames(every - 1, &i);
+        r.idle(1);
+    }
+}
+
+#[test]
+fn a_keep_that_drops_notes_says_catch_full_until_that_loop_is_replaced() {
+    // more than a loop holds: 150 notes in under four bars (a bar is 120 frames)
+    let mut r = Rig::empty();
+    r.app.sh.t.set(P_PULL, 0);
+    r.idle(10);
+    play_many(&mut r, 150, 3);
+    r.to_bar_plus(8);
+    assert!(!r.app.view().full);
+    let clean = r.app.paint();
+    r.app.keep(4);
+    r.idle(4);
+    assert!(r.app.status.starts_with("KEPT 4 BARS ON LEAD: 128 NOTES"), "{}", r.app.status);
+    assert_eq!(r.lp(3).n as usize, MAXN);
+    assert_eq!(r.app.sh.out.full.load(Relaxed), 1);
+    assert!(r.app.view().full && r.app.catch_full(3) && !r.app.catch_full(2));
+    // the words are on the picture, dim, in the top bar, also once the KEPT line has gone
+    use crate::ui_kit::{width, Face};
+    let w = width(FULL_WORDS, Face::R14, 2.0);
+    let words_lit = |px: &[u8]| (16..34).flat_map(|y| (640 - w..640).map(move |x| (x, y))).filter(|(x, y)| px[((y * W + x) * 4) as usize] > 50).count();
+    assert_eq!(words_lit(&clean), 0);
+    let px = r.app.paint();
+    assert!(words_lit(&px) > 60, "CATCH FULL is drawn ({} lit pixels)", words_lit(&px));
+    let brightest = (16..34).flat_map(|y| (640 - w..640).map(move |x| (x, y))).map(|(x, y)| px[((y * W + x) * 4) as usize]).max().unwrap();
+    assert!(brightest <= (DIM >> 16) as u8 + 2, "the words are dim ({brightest})");
+    r.idle(STATUS_FRAMES as usize + 5);
+    assert!(r.app.status.is_empty() && words_lit(&r.app.paint()) > 60);
+    // another lane does not show it; the SNAP says FULL on the lane's line
+    r.app.sh.mute[3].store(true, Relaxed);
+    r.idle(90);
+    r.app.current = 2;
+    assert!(!r.app.view().full && words_lit(&r.app.paint()) == 0);
+    r.app.current = 3;
+    r.app.sh.mute[3].store(false, Relaxed);
+    r.app.layout = snap::SNAP;
+    let with = r.app.paint();
+    r.app.full_mark[3] = None;
+    let without = r.app.paint();
+    assert!(differing(&with, &without, snap::SNAP_W).iter().all(|(_, y)| (164..182).contains(y)) && with != without, "the SNAP's line says FULL");
+    r.app.layout = snap::ROVE;
+    r.app.full_mark[3] = Some(r.app.sh.loops[3].rev.load(Relaxed));
+    assert!(r.app.view().full);
+    // UNDO takes the short loop away, and the words with it; a keep that fits does not say it
+    r.app.undo();
+    r.idle(3);
+    assert!(!r.app.view().full);
+    r.idle(600);
+    play_many(&mut r, 6, 12);
+    r.to_bar_plus(8);
+    r.app.keep(1);
+    r.idle(4);
+    assert!(r.app.status.starts_with("KEPT 1 BAR ON LEAD"), "{}", r.app.status);
+    assert!(!r.app.view().full && r.app.sh.out.full.load(Relaxed) == 1);
+
+    // more than the history remembers: 300 notes in eight bars, of which the ring of 256 has lost the first
+    let mut r = Rig::empty();
+    r.app.sh.t.set(P_PULL, 0);
+    r.idle(10);
+    play_many(&mut r, 300, 3);
+    r.to_bar_plus(8);
+    r.app.keep(8);
+    r.idle(4);
+    assert!(r.app.status.starts_with("KEPT 8 BARS ON LEAD"), "{}", r.app.status);
+    assert!(r.app.view().full, "the history had lost notes inside the eight bars");
+    // a keep of the last bar alone lost nothing
+    r.app.keep(1);
+    r.idle(4);
+    assert!(r.app.status.starts_with("KEPT 1 BAR ON LEAD"), "{}", r.app.status);
+    assert!(!r.app.view().full);
 }
 
 #[test]
@@ -833,6 +1009,680 @@ fn every_modes_surface_lets_go_of_everything_when_the_app_is_left() {
         let cx = r.app.ctx(3);
         let s: &mut dyn Surface = r.app.surfaces[3].get(mode);
         s.touch(Touch::Up, &cx);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// CHOP, ORBIT, DRAW, AIR, WHEEL, REEL
+// ---------------------------------------------------------------------------------------------------------------
+
+use super::modes::{Head, H_FREE, H_REPEAT, H_REVERSE, H_SCRUB, H_STOP, M_AIR, M_CHOP, M_DRAW, M_ORBIT, M_REEL, M_WHEEL};
+
+/// A one-bar loop of four notes of A minor, one on each beat: A4, B4, C5, D5.
+fn four_beats() -> Loop {
+    let mut lp = Loop::EMPTY;
+    lp.bars = 1;
+    for (k, note) in [69u8, 71, 72, 74].into_iter().enumerate() {
+        lp.push(Note { at: (k as i64 * TPB) as u16, len: 20, note, vel: 100 });
+    }
+    lp
+}
+
+/// What the history remembers of `lane`, in time order: (tick, note, length if it has ended).
+fn remembered(r: &Rig, lane: u8) -> Vec<(i64, u8, Option<i64>)> {
+    let mut v: Vec<(i64, u8, Option<i64>)> = (0..HN).filter_map(|s| r.app.sh.hist.get(s)).filter(|h| h.lane == lane).map(|h| (h.on, h.note, h.len)).collect();
+    v.sort();
+    v
+}
+
+/// The lead lane in `mode` with `four_beats` as its loop, the band playing, just past a bar line.
+fn with_loop(mode: i32) -> Rig {
+    let mut r = Rig::empty();
+    r.app.sh.put_loop(3, &four_beats());
+    r.app.sh.t.set(lp(3, L_MODE), mode);
+    r.idle(20);
+    assert_eq!(r.peak, 0.0, "nothing sounds when a mode is chosen, loop or not");
+    r.app.toggle_play();
+    r.idle(4);
+    r.to_bar_plus(4);
+    r
+}
+
+fn head_kind(r: &Rig, lane: usize) -> u8 {
+    Head::unpack(r.app.sh.head[lane].load(Relaxed)).0
+}
+
+/// Every note the lead lane's surface (or anything else) holds, frame by frame, as the notes that went down.
+fn note_ons(r: &mut Rig, frames: usize, input: &Input) -> Vec<(usize, u8, u8)> {
+    let mut out = Vec::new();
+    let mut prev = [0u8; 128];
+    for f in 0..frames {
+        r.frame(input);
+        for n in 0..128 {
+            let v = r.app.sh.keys[3][n].load(Relaxed);
+            if v > 0 && prev[n] == 0 {
+                out.push((f, n as u8, v));
+            }
+            prev[n] = v;
+        }
+    }
+    out
+}
+
+fn in_key(r: &Rig, note: u8) -> bool {
+    in_scale(note as i32, r.app.sh.get(P_ROOT), r.app.sh.get(P_SCALE) as usize)
+}
+
+#[test]
+fn the_new_modes_surface_controls_are_48_px_or_more_and_apart() {
+    use modes::{chop, draw, orbit, wheel, AH, AW};
+    let mut rects: Vec<(i32, i32, i32, i32)> = (0..chop::SLICES).map(chop::slice_rect).collect();
+    rects.extend((0..4).map(|k| (chop::REP.0 + k * chop::REP.2 / 4, chop::REP.1, chop::REP.2 / 4, chop::REP.3)));
+    let apart = |rects: &[(i32, i32, i32, i32)], what: &str| {
+        for (i, a) in rects.iter().enumerate() {
+            assert!(a.2 >= 48 && a.3 >= 48, "{what}: {a:?} is smaller than 48 px");
+            assert!(a.0 >= 0 && a.1 >= 0 && a.0 + a.2 <= AW && a.1 + a.3 <= AH, "{what}: {a:?} leaves the surface");
+            for b in rects.iter().skip(i + 1) {
+                assert!(a.0 + a.2 <= b.0 || b.0 + b.2 <= a.0 || a.1 + a.3 <= b.1 || b.1 + b.3 <= a.1, "{what}: {a:?} and {b:?} overlap");
+            }
+        }
+    };
+    apart(&rects, "CHOP");
+    apart(&[orbit::CLEAR, orbit::GRAV, (orbit::FX as i32, orbit::FY as i32, orbit::FW as i32, orbit::FH as i32)], "ORBIT");
+    apart(&[draw::CLEAR, draw::FIELD], "DRAW");
+    // WHEEL: the hub is a disc 72 px across; a chord's wedge is at least 48 px wide where its name is and 116 long
+    assert!(wheel::HUB_R * 2.0 >= 48.0);
+    assert!(std::f32::consts::TAU * 100.0 / 8.0 >= 48.0 && wheel::RIM_R - wheel::HUB_R >= 48.0);
+    assert!(wheel::BANDS[0] - wheel::HUB_R >= 34.0 && wheel::RIM_R - wheel::BANDS[1] >= 34.0);
+    // all ten modes are in the list, each lane can be in any of them, and the SNAP offers PADS alone
+    assert_eq!(modes::MODE_NAMES, ["PADS", "GLIDE", "FLUX", "STRUM", "CHOP", "ORBIT", "DRAW", "AIR", "WHEEL", "REEL"]);
+    assert_eq!(DEFS[lp(0, L_MODE)].max, 9);
+    let mut r = Rig::empty();
+    r.app.sh.t.set(lp(3, L_MODE), M_REEL);
+    r.app.layout = snap::SNAP;
+    assert_eq!(r.app.mode(3), M_PADS);
+}
+
+#[test]
+fn chop_says_so_when_the_lane_has_no_loop() {
+    let mut r = in_mode(M_CHOP);
+    r.app.toggle_play();
+    let (x, y) = at(100.0, 100.0);
+    r.app.pointer(x, y);
+    r.idle(20);
+    assert_eq!(head_kind(&r, 3), H_FREE, "there is nothing to chop");
+    assert_eq!(r.app.surfaces[3].chop.held, None);
+    r.app.pointer(-1.0, -1.0);
+    assert_eq!(r.peak, 0.0);
+    // the picture says it in words where the slices would be
+    let empty = r.app.paint();
+    r.app.sh.put_loop(3, &four_beats());
+    r.idle(2);
+    let full = r.app.paint();
+    assert!(differing(&empty, &full, W).len() > 2000, "the slices appear with a loop");
+}
+
+#[test]
+fn chop_jumps_to_the_slice_touched_repeats_it_while_held_and_is_back_in_time_on_release() {
+    use modes::chop::{repeat_of, slice_rect, REP};
+    let mut r = with_loop(M_CHOP);
+    // free: the loop's own notes, each on its beat (and remembered, because the lane is in CHOP)
+    r.idle(130);
+    let free = remembered(&r, 3);
+    assert!(free.len() >= 4);
+    for (on, note, _) in &free {
+        let beat = on.rem_euclid(BAR_TICKS) / TPB;
+        assert_eq!((on.rem_euclid(TPB), *note), (0, [69u8, 71, 72, 74][beat as usize]), "the loop plays in time");
+    }
+    // hold slice 9 (the third beat, C5): it is struck every slice length (24 ticks) while the finger is down
+    r.to_bar_plus(4);
+    let from = r.eng.now();
+    let (sx, sy, sw, sh) = slice_rect(8);
+    let (x, y) = at((sx + sw / 2) as f32, (sy + sh / 2) as f32);
+    r.app.pointer(x, y);
+    r.idle(60);
+    assert_eq!(r.app.surfaces[3].chop.held, Some(8));
+    assert_eq!(Head::unpack(r.app.sh.head[3].load(Relaxed)), (H_REPEAT, Head::unpack(r.app.sh.head[3].load(Relaxed)).1, 192, 24));
+    assert_eq!(repeat_of(1, 8, 0), (192, 24));
+    let to = r.eng.now();
+    let chopped: Vec<(i64, u8)> = remembered(&r, 3).into_iter().filter(|h| h.0 > from && h.0 <= to).map(|h| (h.0, h.1)).collect();
+    assert!(chopped.len() >= 6, "the slice repeats ({} times)", chopped.len());
+    assert!(chopped.iter().all(|c| c.1 == 72), "only the slice's note: {chopped:?}");
+    assert!(chopped.windows(2).all(|w| w[1].0 - w[0].0 == 24), "every 24 ticks: {chopped:?}");
+    assert!((r.app.sh.out.pos[3].get() - 0.5).abs() < 0.07, "the playhead is in the slice ({})", r.app.sh.out.pos[3].get());
+    // let go: the loop is where it would have been, so every note after it is on its own beat again
+    r.app.pointer(-1.0, -1.0);
+    r.idle(2);
+    assert_eq!(head_kind(&r, 3), H_FREE);
+    let back = r.eng.now();
+    r.idle(140);
+    let after: Vec<(i64, u8)> = remembered(&r, 3).into_iter().filter(|h| h.0 > back + 2).map(|h| (h.0, h.1)).collect();
+    assert!(after.len() >= 4);
+    for (on, note) in &after {
+        assert_eq!((on.rem_euclid(TPB), *note), (0, [69u8, 71, 72, 74][(on.rem_euclid(BAR_TICKS) / TPB) as usize]), "back in time: {after:?}");
+    }
+    // REPEAT: a touch on the row, or the stick; a quarter of the slice is 6 ticks
+    let (x, y) = at((REP.0 + REP.2 * 5 / 8) as f32, (REP.1 + 20) as f32);
+    r.touch(x, y, 1);
+    assert_eq!(r.app.sh.get(P_CHOP), 2);
+    let mut stick = Input::default();
+    stick.stick = [1.0, 0.0];
+    r.frames(5, &stick);
+    assert_eq!(r.app.sh.get(P_CHOP), 3, "one step for one push of the stick");
+    assert_eq!(r.app.sh.bend.get(), 0.0, "the stick does not bend the pitch in CHOP");
+    stick.stick = [-1.0, 0.0];
+    r.idle(2);
+    r.frames(3, &stick);
+    r.idle(2);
+    assert_eq!(r.app.sh.get(P_CHOP), 2);
+    r.to_bar_plus(30);
+    let from = r.eng.now();
+    let (sx, sy, _, _) = slice_rect(0);
+    let (x, y) = at((sx + 30) as f32, (sy + 30) as f32);
+    r.app.pointer(x, y);
+    r.idle(20);
+    r.app.pointer(-1.0, -1.0);
+    let quick: Vec<i64> = remembered(&r, 3).into_iter().filter(|h| h.0 > from && h.1 == 69).map(|h| h.0).collect();
+    assert!(quick.len() >= 6 && quick.windows(2).take(5).all(|w| w[1] - w[0] == 6), "a quarter of the slice: {quick:?}");
+}
+
+#[test]
+fn chop_is_kept_as_the_lanes_loop_chops_and_all() {
+    use modes::chop::slice_rect;
+    let mut r = with_loop(M_CHOP);
+    r.app.sh.t.set(P_PULL, 0);
+    r.to_bar_plus(360);
+    // from just before a bar line, most of the bar with the second beat's slice held, then the bar's end as it is
+    let (sx, sy, _, _) = slice_rect(4);
+    let (x, y) = at((sx + 30) as f32, (sy + 30) as f32);
+    r.app.pointer(x, y);
+    r.idle(85);
+    r.app.pointer(-1.0, -1.0);
+    r.to_bar_plus(8);
+    r.app.keep(1);
+    r.idle(4);
+    assert!(r.app.status.starts_with("KEPT 1 BAR ON LEAD"), "{}", r.app.status);
+    let kept = r.lp(3);
+    let b: Vec<u8> = kept.notes().iter().map(|n| n.note).collect();
+    assert!(b.iter().filter(|n| **n == 71).count() >= 8, "the repeats are in the loop: {b:?}");
+    assert!(b.contains(&74), "and so is what the loop played after the finger lifted: {b:?}");
+    assert!(!b.contains(&69), "the first beat was chopped over: {b:?}");
+    // LAYER does not lay the old loop under a chopped take (the take is the loop already)
+    r.app.sh.t.set(P_MODE, 1);
+    r.idle(125);
+    r.to_bar_plus(8);
+    r.app.keep(1);
+    r.idle(4);
+    assert_eq!(r.lp(3).n, kept.n, "{:?}", r.lp(3).notes().iter().map(|n| (n.at, n.note)).collect::<Vec<_>>());
+}
+
+/// A flick on the ORBIT field: the finger goes down at (x, y) of the field and moves (dx, dy) a frame for 6 frames.
+fn flick(r: &mut Rig, x: f32, y: f32, dx: f32, dy: f32) {
+    use modes::orbit::FY;
+    for k in 0..6 {
+        let (px, py) = at(x + dx * k as f32, FY + y + dy * k as f32);
+        r.app.pointer(px, py);
+        r.idle(1);
+    }
+    r.app.pointer(-1.0, -1.0);
+}
+
+#[test]
+fn orbit_balls_bounce_and_play_notes_of_the_key_where_they_hit_as_loud_as_they_hit() {
+    use modes::orbit::{note_at_field, BALLS, CLEAR, FW, GRAV};
+    let run = || {
+        let mut r = in_mode(M_ORBIT);
+        flick(&mut r, 60.0, 100.0, 7.0, 3.0);
+        assert_eq!(r.app.surfaces[3].orbit.count(), 1);
+        assert!(r.app.latched, "a touch on the surface takes the lane");
+        let ons = note_ons(&mut r, 400, &Input::default());
+        (r, ons)
+    };
+    let (mut r, ons) = run();
+    assert!(ons.len() >= 8, "the ball keeps bouncing: {} notes", ons.len());
+    assert!(ons.iter().all(|o| in_key(&r, o.1)), "every bounce is a note of the key: {ons:?}");
+    assert!(r.peak > 0.02, "and is heard");
+    assert!(ons.iter().map(|o| o.1).collect::<std::collections::BTreeSet<_>>().len() >= 3, "different places, different notes");
+    // the same flick gives the same notes on the same frames
+    let (_, again) = run();
+    assert_eq!(ons, again, "the physics is deterministic");
+    // where across the field is the pitch: a ball going straight up and down plays one note, low at the left, high at the right
+    let cx = r.app.ctx(3);
+    for (x, want) in [(10.0, note_at_field(&cx, 10.0)), (FW - 10.0, note_at_field(&cx, FW - 10.0))] {
+        r.app.surfaces[3].orbit.clear();
+        r.app.surfaces[3].orbit.throw(x, 100.0, 0.0, 6.0);
+        let ons = note_ons(&mut r, 200, &Input::default());
+        assert!(ons.len() >= 3 && ons.iter().all(|o| o.1 == want), "x {x}: {ons:?}, want {want}");
+    }
+    assert!(note_at_field(&cx, 10.0) < note_at_field(&cx, FW - 10.0));
+    // how fast is how loud
+    let mut loud = [0u8; 2];
+    for (k, v) in [2.0f32, 12.0].into_iter().enumerate() {
+        r.app.surfaces[3].orbit.clear();
+        r.idle(10);
+        r.app.surfaces[3].orbit.throw(100.0, 100.0, 0.0, v);
+        loud[k] = note_ons(&mut r, 200, &Input::default())[0].2;
+    }
+    assert!(loud[1] > loud[0] + 30, "slow {} fast {}", loud[0], loud[1]);
+    // never more than eight balls
+    for k in 0..12 {
+        flick(&mut r, 40.0 + 15.0 * k as f32, 80.0, 3.0, 2.0);
+    }
+    assert_eq!(r.app.surfaces[3].orbit.count(), BALLS);
+    // they go on while another lane is played, and stop with CLEAR
+    r.app.current = 1;
+    r.app.latched = false;
+    assert!(!note_ons(&mut r, 120, &Input::default()).is_empty(), "the balls play while lane 2 is current");
+    r.app.current = 3;
+    let (x, y) = at((CLEAR.0 + 50) as f32, (CLEAR.1 + 24) as f32);
+    r.touch(x, y, 1);
+    assert_eq!(r.app.surfaces[3].orbit.count(), 0);
+    r.idle(12);
+    assert!(r.held(3).is_empty(), "CLEAR: silence");
+    assert!(note_ons(&mut r, 100, &Input::default()).is_empty());
+    // GRAVITY: the strip sets the row; the left hand over its sensor is gravity too, and does not move TONE
+    let (x, y) = at((GRAV.0 + 24) as f32, (GRAV.1 + GRAV.3 - 9) as f32);
+    r.touch(x, y, 1);
+    assert_eq!(r.app.sh.get(P_GRAV), 100);
+    r.app.sh.t.set(P_GRAV, 0);
+    r.app.surfaces[3].orbit.throw(100.0, 40.0, 3.0, 0.0);
+    r.idle(30);
+    assert_eq!(r.app.surfaces[3].orbit.balls[0].vy, 0.0, "no gravity: it flies level");
+    let mut hand = Input::default();
+    hand.hands = [0.8, 0.0];
+    r.app.latched = true;
+    r.frames(30, &hand);
+    assert!(r.app.surfaces[3].orbit.balls[0].vy != 0.0 && (r.app.surfaces[3].orbit.gravity - 0.8).abs() < 1e-3, "the left hand pulls it down");
+    assert_eq!(r.app.sh.out.ctl[3][0].get(), -1.0, "the hand is the gravity, not the lane's TONE");
+    // with gravity every ball comes to rest and is taken away
+    r.frames(2400, &hand);
+    assert_eq!(r.app.surfaces[3].orbit.count(), 0, "the balls come to rest");
+}
+
+#[test]
+fn orbit_is_kept_like_played_notes() {
+    let mut r = in_mode(M_ORBIT);
+    flick(&mut r, 60.0, 100.0, 8.0, 5.0);
+    r.idle(150);
+    r.to_bar_plus(8);
+    r.app.keep(1);
+    r.idle(4);
+    assert!(r.app.status.starts_with("KEPT 1 BAR ON LEAD"), "{}", r.app.status);
+    let kept = r.lp(3);
+    assert!(kept.n >= 2 && kept.notes().iter().all(|n| in_key(&r, n.note)), "{:?}", kept.notes());
+}
+
+/// Draws a straight line on the DRAW field from (u0, v0) to (u1, v1), each 0..1 (v: 1 at the top), then lifts.
+fn draw_line(r: &mut Rig, u0: f32, v0: f32, u1: f32, v1: f32) {
+    use modes::draw::FIELD;
+    for k in 0..=24 {
+        let t = k as f32 / 24.0;
+        let (u, v) = (u0 + (u1 - u0) * t, v0 + (v1 - v0) * t);
+        let (x, y) = at(FIELD.0 as f32 + u * (FIELD.2 - 1) as f32, FIELD.1 as f32 + (1.0 - v) * (FIELD.3 - 1) as f32);
+        r.app.pointer(x, y);
+        r.idle(1);
+    }
+    r.app.pointer(-1.0, -1.0);
+    r.idle(1);
+}
+
+#[test]
+fn draw_turns_a_line_into_the_next_bars_melody_in_key_and_on_the_grid_and_replays_it() {
+    use modes::draw::CLEAR;
+    let mut r = in_mode(M_DRAW);
+    r.to_bar_plus(8);
+    // a line from the bottom left to the top right: nothing sounds until the next bar line
+    draw_line(&mut r, 0.01, 0.02, 0.99, 0.98);
+    assert!(r.app.surfaces[3].draw.pending && r.held(3).is_empty());
+    assert_eq!(r.peak, 0.0, "drawing makes no sound");
+    let cx = r.app.ctx(3);
+    r.to_bar_plus(0);
+    r.idle(1);
+    assert!(!r.app.surfaces[3].draw.pending, "the bar line took the line");
+    let melody = r.app.surfaces[3].draw.melody(&cx);
+    // sixteen steps (the 1/16 grid), fifteen rows: a rising line is a rising run of notes of the key, no step empty
+    assert!(melody.len() >= 12 && melody.iter().map(|m| m.1).sum::<usize>() == 16, "{melody:?}");
+    assert!(melody.windows(2).all(|w| w[1].2 > w[0].2), "rising: {melody:?}");
+    assert!(melody.iter().all(|m| in_key(&r, m.2)));
+    assert_eq!((melody[0].2 as i32, melody.last().unwrap().2 as i32), (cx.tonic, cx.tonic + 24), "from the tonic to two octaves above");
+    // it plays: each note goes down on its step of the grid (a frame is 3.2 ticks), in order, and again next bar
+    let bar0 = r.eng.now() - r.eng.now().rem_euclid(BAR_TICKS);
+    let mut heard: Vec<(i64, u8)> = Vec::new();
+    let mut prev: Vec<u8> = r.held(3);
+    for _ in 0..236 {
+        r.idle(1);
+        let now = r.held(3);
+        for n in &now {
+            if !prev.contains(n) {
+                heard.push((r.eng.now() - bar0, *n));
+            }
+        }
+        prev = now;
+    }
+    let first: Vec<u8> = heard.iter().filter(|h| h.0 < BAR_TICKS).map(|h| h.1).collect();
+    let second: Vec<u8> = heard.iter().filter(|h| h.0 >= BAR_TICKS).map(|h| h.1).collect();
+    let want: Vec<u8> = melody.iter().map(|m| m.2).collect();
+    assert!(first == want || first == want[1..], "the bar plays the line: {first:?} of {want:?}");
+    assert!(second.len() >= want.len() - 1 && second.iter().all(|n| want.contains(n)), "and plays it again: {second:?}");
+    for (t, n) in heard.iter().filter(|h| h.0 >= BAR_TICKS) {
+        let step = melody.iter().find(|m| m.2 == *n).unwrap().0 as i64 * 24;
+        let late = (t - BAR_TICKS - step).rem_euclid(BAR_TICKS);
+        assert!(late <= 12, "note {n} is {late} ticks after its step");
+    }
+    assert!(r.peak > 0.02);
+    // KEEP keeps it
+    r.to_bar_plus(8);
+    r.app.keep(1);
+    r.idle(4);
+    let kept: Vec<u8> = r.lp(3).notes().iter().map(|n| n.note).collect();
+    assert!(kept.len() >= want.len() - 1 && kept.windows(2).all(|w| w[1] > w[0]), "kept {kept:?} of {want:?}");
+    // a new line takes over at the next bar line; a short one leaves the rest of the bar empty
+    draw_line(&mut r, 0.26, 0.9, 0.49, 0.9);
+    assert!(r.app.surfaces[3].draw.pending);
+    r.to_bar_plus(0);
+    r.idle(1);
+    let cx = r.app.ctx(3);
+    let melody = r.app.surfaces[3].draw.melody(&cx);
+    assert_eq!(melody.len(), 1, "a level line is one long note: {melody:?}");
+    assert_eq!((melody[0].0, melody[0].1), (4, 4), "the second beat, four steps long");
+    // CLEAR
+    let (x, y) = at((CLEAR.0 + 50) as f32, (CLEAR.1 + 24) as f32);
+    r.touch(x, y, 1);
+    r.idle(130);
+    assert!(r.held(3).is_empty() && r.app.surfaces[3].draw.melody(&cx).is_empty());
+    // a HITS lane: the rows are the eight hits, struck again on every step
+    r.app.sh.t.set(model::lp(3, L_PADS), 1);
+    r.app.sh.t.set(model::lp(3, L_VOICE), 0);
+    draw_line(&mut r, 0.0, 0.05, 0.24, 0.05);
+    r.to_bar_plus(0);
+    let ons = note_ons(&mut r, 118, &Input::default());
+    assert_eq!(ons.iter().map(|o| o.1).collect::<Vec<_>>(), vec![HIT_NOTES[0]; 4], "four kicks on the first four steps: {ons:?}");
+}
+
+#[test]
+fn air_plays_the_key_from_the_left_hand_as_loud_as_the_right_hand_with_nothing_touched() {
+    let mut r = in_mode(M_AIR);
+    let hands = |l: f32, rr: f32, hold: bool| {
+        let mut i = Input::default();
+        i.grid[3] = hold;
+        i.hands = [l, rr];
+        i
+    };
+    // hands over the sensors do nothing to a lane that is not in the player's hands
+    r.frames(10, &hands(0.3, 0.6, false));
+    assert!(r.held(3).is_empty());
+    // the lane held: left hand low = the tonic, and only with the right hand there
+    r.frames(6, &hands(0.02 + 0.01, 0.0, true));
+    assert!(r.held(3).is_empty(), "one hand alone makes no sound");
+    r.frames(6, &hands(0.03, 0.6, true));
+    let cx = r.app.ctx(3);
+    assert_eq!(r.held(3), vec![cx.tonic as u8]);
+    assert!(r.app.sh.glide[3].get() > 0.1, "the lane's own voice slides");
+    // up the left hand's height: always a note of the key, two octaves in all, one note at a time (two for a frame)
+    let mut seen = std::collections::BTreeSet::new();
+    for k in 0..200 {
+        r.frame(&hands(0.03 + 0.96 * k as f32 / 199.0, 0.6, true));
+        let h = r.held(3);
+        assert!((1..=2).contains(&h.len()), "{h:?}");
+        assert!(h.iter().all(|n| in_key(&r, *n)));
+        seen.extend(h);
+    }
+    assert_eq!(seen.len(), 15, "fifteen notes: two octaves of a seven-note scale and the tonic above");
+    assert_eq!((*seen.first().unwrap() as i32, *seen.last().unwrap() as i32), (cx.tonic, cx.tonic + 24));
+    // the right hand is the loudness of the lane
+    let level = |r: &mut Rig, v: f32| {
+        r.frames(30, &hands(0.5, v, true));
+        r.peak = 0.0;
+        r.frames(30, &hands(0.5, v, true));
+        r.peak
+    };
+    let (soft, loud) = (level(&mut r, 0.2), level(&mut r, 0.9));
+    assert!(loud > soft * 3.0 && soft > 0.0, "soft {soft} loud {loud}");
+    // small quick movements of the right hand are vibrato, up to the row's amount; a still hand has none
+    let mut most = 0.0f32;
+    for k in 0..40 {
+        r.frame(&hands(0.5, 0.6 + if k % 6 < 3 { 0.03 } else { -0.03 }, true));
+        most = most.max(r.app.sh.lane_bend[3].get().abs());
+    }
+    assert!(most > 0.2 && most <= 0.5 + 1e-3, "vibrato of {most} semitones at 50 %");
+    r.frames(80, &hands(0.5, 0.6, true));
+    assert!(r.app.sh.lane_bend[3].get().abs() < 0.01);
+    // the right hand away: the note stops
+    r.frames(4, &hands(0.5, 0.0, true));
+    assert!(r.held(3).is_empty());
+    // what was played is kept: the notes, and the right hand's line as the loop's loudness
+    r.to_bar_plus(8);
+    for k in 0..100 {
+        r.frame(&hands(0.1 + 0.6 * k as f32 / 99.0, 0.6, true));
+    }
+    r.to_bar_plus(8);
+    r.app.keep(1);
+    r.idle(4);
+    let kept = r.lp(3);
+    assert!(kept.n >= 3 && kept.has_ctl(1), "{}", r.app.status);
+    // a touch on the surface holds the lane (the one thing a finger does here)
+    let mut r = in_mode(M_AIR);
+    let (x, y) = at(170.0, 150.0);
+    r.touch(x, y, 1);
+    assert_eq!(r.app.in_hands(), Some(3));
+    r.frames(6, &hands(0.03, 0.6, false));
+    assert_eq!(r.held(3).len(), 1);
+}
+
+#[test]
+fn wheel_plays_the_chords_of_the_key_wider_as_the_finger_goes_out_and_the_hub_strums() {
+    use modes::wheel::{chord_notes, chords, point, BANDS, CX, CY, HUB_R, RIM_R};
+    let mut r = in_mode(M_WHEEL);
+    let cx = r.app.ctx(3);
+    assert_eq!(chords(&cx), 7);
+    let t = cx.tonic as u8;
+    // chord I, close to the hub: the triad on the tonic (A minor: A C E)
+    let p = point(0.0, 60.0);
+    let (x, y) = at(p.0, p.1);
+    r.app.pointer(x, y);
+    r.idle(3);
+    assert_eq!(r.held(3), vec![t, t + 3, t + 7]);
+    assert!(r.peak > 0.02);
+    // dragged outward: WIDE adds the root an octave up, OPEN spreads it over two octaves; the row follows
+    let p = point(0.02, (BANDS[0] + BANDS[1]) / 2.0);
+    let (x, y) = at(p.0, p.1);
+    r.app.pointer(x, y);
+    r.idle(3);
+    assert_eq!(r.held(3), vec![t, t + 3, t + 7, t + 12]);
+    assert_eq!(r.app.sh.get(P_VOICING), 1);
+    let p = point(0.02, (BANDS[1] + RIM_R) / 2.0);
+    let (x, y) = at(p.0, p.1);
+    r.app.pointer(x, y);
+    r.idle(3);
+    assert_eq!(r.held(3), vec![t, t + 7, t + 12, t + 15, t + 19]);
+    assert!(r.held(3).iter().all(|n| in_key(&r, *n)));
+    // dragging round does not change the chord, only out and in does
+    let p = point(0.3, 60.0);
+    let (x, y) = at(p.0, p.1);
+    r.app.pointer(x, y);
+    r.idle(3);
+    assert_eq!(r.held(3), vec![t, t + 3, t + 7]);
+    r.app.pointer(-1.0, -1.0);
+    r.idle(3);
+    assert!(r.held(3).is_empty(), "lifted: silence");
+    // every chord round the wheel is made of notes of the key, and each is a different chord
+    let mut roots = Vec::new();
+    for k in 0..7 {
+        let p = point(k as f32 / 7.0, 60.0);
+        let (x, y) = at(p.0, p.1);
+        r.app.pointer(x, y);
+        r.idle(2);
+        let h = r.held(3);
+        assert_eq!(h, chord_notes(&cx, k, 0).0[..3].to_vec());
+        assert!(h.iter().all(|n| in_key(&r, *n)), "chord {k}: {h:?}");
+        roots.push(h[0]);
+        r.app.pointer(-1.0, -1.0);
+        r.idle(2);
+    }
+    assert!(roots.windows(2).all(|w| w[1] > w[0]));
+    // the hub: the last chord (VII, close), one note after another, and it rings by itself
+    assert!((HUB_R * 2.0) as i32 >= 48);
+    let (x, y) = at(CX + 5.0, CY - 5.0);
+    r.app.pointer(x, y);
+    let mut counts = Vec::new();
+    for _ in 0..8 {
+        r.idle(1);
+        counts.push(r.held(3).len());
+    }
+    r.app.pointer(-1.0, -1.0);
+    assert!(counts.windows(2).all(|w| w[1] >= w[0]) && counts[0] < 3 && *counts.last().unwrap() == 3, "strummed from the lowest up: {counts:?}");
+    r.idle(20);
+    assert_eq!(r.held(3), chord_notes(&cx, 6, 0).0[..3].to_vec(), "it rings with the finger gone");
+    r.idle(40);
+    assert!(r.held(3).is_empty());
+    // the play pads pick chords too, in the row's voicing, and play no notes of their own
+    r.app.sh.t.set(P_VOICING, 1);
+    r.frames(3, &pads(&[3, 8]));
+    assert_eq!(r.held(3), vec![t, t + 3, t + 7, t + 12]);
+    r.frames(3, &pads(&[3]));
+    assert!(r.held(3).is_empty());
+    // KEEP keeps a chord played
+    let mut r = in_mode(M_WHEEL);
+    let p = point(4.0 / 7.0, 60.0);
+    let (x, y) = at(p.0, p.1);
+    r.app.pointer(x, y);
+    r.idle(40);
+    r.app.pointer(-1.0, -1.0);
+    r.to_bar_plus(8);
+    r.app.keep(1);
+    r.idle(4);
+    assert_eq!(r.lp(3).notes().iter().map(|n| n.note).collect::<Vec<_>>(), chord_notes(&cx, 4, 0).0[..3].to_vec(), "{}", r.app.status);
+}
+
+#[test]
+fn reel_stops_scrubs_and_reverses_the_loop_by_hand_and_lets_it_go_back_in_time() {
+    use modes::reel::{State, CX, CY};
+    // no loop: it says so and does nothing
+    let mut r = in_mode(M_REEL);
+    r.app.toggle_play();
+    let (x, y) = at(CX + 80.0, CY);
+    r.app.pointer(x, y);
+    r.idle(10);
+    assert_eq!((head_kind(&r, 3), r.app.surfaces[3].reel.state), (H_FREE, State::Free));
+    r.app.pointer(-1.0, -1.0);
+
+    let mut r = with_loop(M_REEL);
+    let on_reel = |turn: f32| at(CX + 80.0 * (turn * std::f32::consts::TAU).sin(), CY - 80.0 * (turn * std::f32::consts::TAU).cos());
+    // a finger held still on the reel stops it: nothing more plays, the playhead stands
+    r.to_bar_plus(30);
+    let (x, y) = on_reel(0.25);
+    r.app.pointer(x, y);
+    r.idle(3);
+    assert_eq!((head_kind(&r, 3), r.app.surfaces[3].reel.state), (H_STOP, State::Stop));
+    let (from, pos) = (r.eng.now(), r.app.sh.out.pos[3].get());
+    r.idle(100);
+    assert!(remembered(&r, 3).iter().all(|h| h.0 <= from), "a stopped reel plays nothing");
+    assert_eq!(r.app.sh.out.pos[3].get(), pos, "and stands where it was stopped");
+    // lifted: it is back where the loop would have been
+    r.app.pointer(-1.0, -1.0);
+    r.idle(2);
+    assert_eq!(head_kind(&r, 3), H_FREE);
+    let back = r.eng.now();
+    r.idle(130);
+    let after: Vec<(i64, u8)> = remembered(&r, 3).into_iter().filter(|h| h.0 > back + 2).map(|h| (h.0, h.1)).collect();
+    assert!(after.len() >= 4);
+    for (on, note) in &after {
+        assert_eq!((on.rem_euclid(TPB), *note), (0, [69u8, 71, 72, 74][(on.rem_euclid(BAR_TICKS) / TPB) as usize]), "back in time: {after:?}");
+    }
+    // turning the reel scrubs: half a turn forward is half a bar, and the notes it passes are played, short
+    r.to_bar_plus(10);
+    let from = r.eng.now();
+    for k in 0..=30 {
+        let (x, y) = on_reel(0.1 + 0.5 * k as f32 / 30.0);
+        r.app.pointer(x, y);
+        r.idle(1);
+    }
+    assert_eq!((head_kind(&r, 3), r.app.surfaces[3].reel.state), (H_SCRUB, State::Scrub));
+    r.idle(10);
+    let p = r.app.sh.out.pos[3].get();
+    assert!((p - 0.5).abs() < 0.08, "half a turn from the bar's start is the middle of the bar ({p})");
+    let scrubbed: Vec<(i64, u8, Option<i64>)> = remembered(&r, 3).into_iter().filter(|h| h.0 > from).collect();
+    assert_eq!(scrubbed.iter().map(|h| h.1).collect::<Vec<_>>(), vec![71, 72], "the two beats the hand passed: {scrubbed:?}");
+    assert!(scrubbed.iter().all(|h| h.2.is_some_and(|l| l <= super::engine::SCRUB_LEN)), "{scrubbed:?}");
+    // and back again, backward
+    let from = r.eng.now();
+    for k in 0..=30 {
+        let (x, y) = on_reel(0.6 - 0.5 * k as f32 / 30.0);
+        r.app.pointer(x, y);
+        r.idle(1);
+    }
+    r.idle(10);
+    let scrubbed: Vec<u8> = remembered(&r, 3).into_iter().filter(|h| h.0 > from).map(|h| h.1).collect();
+    assert_eq!(scrubbed, vec![72, 71], "backward: the same beats the other way round");
+    // a slow lift is not a flick
+    r.app.pointer(-1.0, -1.0);
+    r.idle(2);
+    assert_eq!(r.app.surfaces[3].reel.state, State::Free);
+    // a quick turn backward as the finger lifts: reverse, until the reel is touched again
+    r.to_bar_plus(10);
+    for k in 0..6 {
+        let (x, y) = on_reel(0.5 - 0.03 * k as f32);
+        r.app.pointer(x, y);
+        r.idle(1);
+    }
+    r.app.pointer(-1.0, -1.0);
+    r.idle(2);
+    assert_eq!((head_kind(&r, 3), r.app.surfaces[3].reel.state), (H_REVERSE, State::Reverse));
+    let from = r.eng.now();
+    r.idle(125);
+    let rev: Vec<u8> = remembered(&r, 3).into_iter().filter(|h| h.0 > from).map(|h| h.1).collect();
+    assert!(rev.len() >= 4, "{rev:?}");
+    assert!(rev.windows(2).all(|w| (w[0], w[1]) == (69, 74) || w[1] < w[0]), "the notes come in reverse order: {rev:?}");
+    let (x, y) = on_reel(0.2);
+    r.touch(x, y, 1);
+    r.idle(2);
+    assert_eq!((head_kind(&r, 3), r.app.surfaces[3].reel.state), (H_FREE, State::Free));
+    // what the hand did is kept: a bar in reverse becomes the loop
+    for k in 0..6 {
+        let (x, y) = on_reel(0.5 - 0.03 * k as f32);
+        r.app.pointer(x, y);
+        r.idle(1);
+    }
+    r.app.pointer(-1.0, -1.0);
+    r.idle(130);
+    r.to_bar_plus(8);
+    r.app.sh.t.set(P_PULL, 0);
+    r.app.keep(1);
+    r.idle(4);
+    let kept: Vec<u8> = r.lp(3).notes().iter().map(|n| n.note).collect();
+    assert_eq!(kept.len(), 4, "{kept:?}: {}", r.app.status);
+    let mut sorted = kept.clone();
+    sorted.sort();
+    assert_eq!(sorted, vec![69, 71, 72, 74]);
+    assert_ne!(kept, vec![69, 71, 72, 74], "kept as it was played, backward");
+}
+
+#[test]
+fn every_new_mode_paints_its_surface_and_the_app_stays_silent_until_it_is_played() {
+    for mode in [M_CHOP, M_ORBIT, M_DRAW, M_AIR, M_WHEEL, M_REEL] {
+        let mut r = in_mode(mode);
+        let a = r.app.paint();
+        r.app.sh.t.set(lp(3, L_MODE), M_PADS);
+        r.idle(2);
+        let b = r.app.paint();
+        assert!(differing(&a, &b, W).len() > 1500, "mode {mode} has a picture of its own");
+        r.app.sh.t.set(lp(3, L_MODE), mode);
+        r.idle(300);
+        assert_eq!(r.peak, 0.0, "mode {mode}: nothing sounds by itself");
+        // nothing a mode draws is outside its surface (the MODE row and its dots are the panel's)
+        r.app.sh.put_loop(3, &four_beats());
+        r.idle(2);
+        let a = r.app.paint();
+        r.app.sh.t.set(lp(3, L_MODE), M_GLIDE);
+        r.idle(2);
+        let b = r.app.paint();
+        for (x, y) in differing(&a, &b, W) {
+            let inside = x >= modes::AX && x < modes::AX + modes::AW && y >= modes::AY && y < modes::AY + modes::AH;
+            let panel = x >= PX0 && y >= MODE_Y;
+            // (the top bar and the timeline move with time between two pictures)
+            let bar = y < 100;
+            assert!(inside || panel || bar, "mode {mode} draws at {x},{y}, outside its surface");
+        }
     }
 }
 

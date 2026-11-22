@@ -364,6 +364,58 @@ fn views_paint_plausible_pictures_for_one_note_and_sixteen_bars() {
     }
 }
 
+/// A pixel that is in a colour (a note, the playhead), not in ink or grey (a name, a hairline).
+fn coloured(p: &[u8]) -> bool {
+    let (hi, lo) = (p[0].max(p[1]).max(p[2]), p[0].min(p[1]).min(p[2]));
+    hi as i32 - lo as i32 > 40
+}
+
+#[test]
+fn the_row_names_have_a_gutter_of_their_own_and_no_note_is_drawn_in_it() {
+    let (px0, py0, pw, ph) = plot_rect(false);
+    for (len, res) in [(0, 2), (3, 2), (10, 3)] {
+        let mut r = Rig::new();
+        r.app.sh.t.set(P_MODE, 1);
+        r.app.sh.t.set(P_LEN, len);
+        r.app.sh.t.set(P_RES, res);
+        r.app.act(Act::Generate);
+        for (zoom, secs) in [(1.0, 0.0), (1.0, 1.3), (4.0, 0.7), (16.0, 2.1)] {
+            r.app.zoom = zoom;
+            r.run(secs);
+            // TERRAIN: the names (C6 .. C2, KICK .. PERC) are alone in the gutter at the right edge
+            r.app.sh.t.set(P_VIEW, 0);
+            let px = r.app.paint();
+            let g = views::terrain_geo(&r.app.pat, ph);
+            assert_eq!(g.gutter, views::TERRAIN_GUTTER);
+            let mut names = 0;
+            for y in py0 + g.top..py0 + ph {
+                for x in px0 + pw - g.gutter + 2..px0 + pw {
+                    let p = &px[((y * W + x) * 4) as usize..][..4];
+                    assert!(!coloured(p), "len {len} zoom {zoom}: a note or the playhead is in the names' gutter at {x},{y}");
+                    names += (p[0] > 60) as usize;
+                }
+            }
+            assert!(names > 40, "len {len}: the names are drawn in the gutter ({names} lit pixels)");
+            // a tap on the names adds no note
+            let before = r.app.pat.clone();
+            r.app.pointer((px0 + pw - g.gutter / 2) as f32, (py0 + g.top + g.roll_h / 2) as f32);
+            r.app.pointer(-1.0, -1.0);
+            assert_eq!(r.app.pat, before, "a tap in the gutter changed the pattern");
+            // FALL: the drums' strip at the left edge holds drums only
+            r.app.sh.t.set(P_VIEW, 4);
+            let px = r.app.paint();
+            if r.app.pat.notes.iter().any(|n| n.lane == 3) {
+                for y in py0 + 4..py0 + ph - 46 {
+                    for x in px0..px0 + views::FALL_GUTTER - 4 {
+                        let p = &px[((y * W + x) * 4) as usize..][..4];
+                        assert!(!coloured(p) || (p[1] as f32) < 0.62 * p[0] as f32, "len {len}: a note of another lane is in the drums' strip at {x},{y}: {p:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn an_empty_pattern_paints_every_view_without_panicking() {
     let mut r = Rig::new();

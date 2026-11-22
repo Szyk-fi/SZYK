@@ -6283,6 +6283,102 @@ fn verify_encore(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
         app.pointer(-1.0, -1.0);
         play(&mut app, &mut proc, 50, &idle);
     }
+    // CHOP: the lead's kept loop in sixteen slices, the seventh held (and the same surface with no loop on the lane)
+    app.sh.t.set(lp(3, L_MODE), modes::M_CHOP);
+    play(&mut app, &mut proc, 2, &idle);
+    {
+        let r = modes::chop::slice_rect(6);
+        let (x, y) = at((r.0 + r.2 / 2) as f32, (r.1 + r.3 / 2) as f32);
+        app.pointer(x, y);
+        play(&mut app, &mut proc, 22, &idle);
+        assert_eq!(app.surfaces[3].chop.held, Some(6));
+        refresh(ui, &mut app);
+        shot("mode-chop");
+        app.pointer(-1.0, -1.0);
+        play(&mut app, &mut proc, 30, &idle);
+        app.clear_lane(3);
+        play(&mut app, &mut proc, 6, &idle);
+        refresh(ui, &mut app);
+        shot("mode-chop-no-loop");
+        app.undo();
+        play(&mut app, &mut proc, 6, &idle);
+        assert!(!app.sh.loops[3].load().is_empty());
+    }
+    // ORBIT: five balls flicked onto the field, bouncing
+    app.sh.t.set(lp(3, L_MODE), modes::M_ORBIT);
+    play(&mut app, &mut proc, 2, &idle);
+    for (k, (x0, y0, dx, dy)) in [(40.0f32, 60.0f32, 6.0f32, 3.0f32), (200.0, 40.0, -4.0, 5.0), (120.0, 150.0, 7.0, -2.0), (60.0, 200.0, 3.0, -6.0), (240.0, 120.0, -8.0, -1.0)].into_iter().enumerate() {
+        for f in 0..6 {
+            let (x, y) = at(x0 + dx * f as f32, modes::orbit::FY + y0 + dy * f as f32);
+            app.pointer(x, y);
+            play(&mut app, &mut proc, 1, &idle);
+        }
+        app.pointer(-1.0, -1.0);
+        play(&mut app, &mut proc, 9 + k, &idle);
+    }
+    play(&mut app, &mut proc, 47, &idle);
+    assert_eq!(app.surfaces[3].orbit.count(), 5);
+    refresh(ui, &mut app);
+    shot("mode-orbit");
+    // DRAW: a line drawn across the bar (the picture while the finger is down), then the bar it became, playing
+    app.sh.t.set(lp(3, L_MODE), modes::M_DRAW);
+    play(&mut app, &mut proc, 2, &idle);
+    for k in 0..=40 {
+        let u = k as f32 / 40.0;
+        let v = 0.5 + 0.38 * (u * 7.0).sin() * (0.4 + 0.6 * u);
+        let f = modes::draw::FIELD;
+        let (x, y) = at(f.0 as f32 + u * (f.2 - 1) as f32, f.1 as f32 + (1.0 - v) * (f.3 - 1) as f32);
+        app.pointer(x, y);
+        play(&mut app, &mut proc, 1, &idle);
+        if k == 30 {
+            refresh(ui, &mut app);
+            shot("mode-draw-drawing");
+        }
+    }
+    app.pointer(-1.0, -1.0);
+    play(&mut app, &mut proc, 1, &idle);
+    assert!(app.surfaces[3].draw.pending);
+    while app.surfaces[3].draw.pending { play(&mut app, &mut proc, 1, &idle); }
+    play(&mut app, &mut proc, 55, &idle);
+    refresh(ui, &mut app);
+    shot("mode-draw");
+    // AIR: both hands over the sensors, the right one moving a little (the lane is held by touch)
+    app.sh.t.set(lp(3, L_MODE), modes::M_AIR);
+    play(&mut app, &mut proc, 2, &idle);
+    let air = |k: usize| { let mut i = Input::default(); i.hands = [0.62, 0.7 + if k % 6 < 3 { 0.02 } else { -0.02 }]; i };
+    play(&mut app, &mut proc, 44, &air);
+    assert!(app.surfaces[3].air.note().is_some());
+    refresh(ui, &mut app);
+    shot("mode-air");
+    play(&mut app, &mut proc, 20, &idle);
+    // WHEEL: the chord on the fourth step held, the finger in the WIDE band
+    app.sh.t.set(lp(3, L_MODE), modes::M_WHEEL);
+    play(&mut app, &mut proc, 2, &idle);
+    {
+        let p = modes::wheel::point(3.0 / 7.0, 104.0);
+        let (x, y) = at(p.0, p.1);
+        app.pointer(x, y);
+        play(&mut app, &mut proc, 14, &idle);
+        assert_eq!(app.surfaces[3].wheel.held, Some((3, 1)));
+        refresh(ui, &mut app);
+        shot("mode-wheel");
+        app.pointer(-1.0, -1.0);
+        play(&mut app, &mut proc, 30, &idle);
+    }
+    // REEL: the lead's loop on the reel, turned by hand (a scrub)
+    app.sh.t.set(lp(3, L_MODE), modes::M_REEL);
+    play(&mut app, &mut proc, 20, &idle);
+    for k in 0..=16 {
+        let turn = (0.18 + 0.3 * k as f32 / 16.0) * std::f32::consts::TAU;
+        let (x, y) = at(modes::reel::CX + 84.0 * turn.sin(), modes::reel::CY - 84.0 * turn.cos());
+        app.pointer(x, y);
+        play(&mut app, &mut proc, 1, &idle);
+    }
+    assert_eq!(app.surfaces[3].reel.state, modes::reel::State::Scrub);
+    refresh(ui, &mut app);
+    shot("mode-reel");
+    app.pointer(-1.0, -1.0);
+    play(&mut app, &mut proc, 30, &idle);
     app.sh.t.set(lp(3, L_MODE), modes::M_PADS);
     play(&mut app, &mut proc, 2, &idle);
     refresh(ui, &mut app);
@@ -6296,7 +6392,62 @@ fn verify_encore(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
         shot(&format!("snap-{name}"));
     }
     app.layout = snap::ROVE;
+    // 12. a keep of more notes than a loop holds: a MIDI keyboard plays 150 notes into the lead in under four bars
+    app.sh.t.set(lp(3, L_MODE), modes::M_PADS);
+    app.current = 3;
+    for k in 0..150usize {
+        let key = move |f: usize| { let mut i = Input::default(); if f < 2 { i.midi_keys.0[60 + k % 24] = 90; } i };
+        play(&mut app, &mut proc, 3, &key);
+    }
+    while app.sh.out.tick.load(Relaxed).rem_euclid(BAR_TICKS) > 24 { play(&mut app, &mut proc, 1, &idle); }
+    app.keep(4);
+    play(&mut app, &mut proc, 8, &idle);
+    assert!(app.catch_full(3) && app.sh.loops[3].load().n as usize == MAXN, "the catch was full: {}", app.status);
+    refresh(ui, &mut app);
+    shot("catch-full");
+    play(&mut app, &mut proc, 200, &idle);
+    refresh(ui, &mut app);
+    shot("catch-full-later");
+    app.layout = snap::SNAP;
+    app.snap.view = 0;
+    play(&mut app, &mut proc, 2, &idle);
+    refresh(ui, &mut app);
+    shot("snap-catch-full");
+    app.layout = snap::ROVE;
+    app.undo();
+    play(&mut app, &mut proc, 4, &idle);
+    assert!(!app.catch_full(3));
     assert!(peak.get() <= 0.892, "the limiter held the whole run under its ceiling (peak {})", peak.get());
+    // 13. a lane that plays an instrument with a long name. The instrument here is a stand-in declared on a real
+    // note bus for this picture only ("Midnight Organ", 14 characters); no such app is installed.
+    {
+        let notes = Arc::new(note_bus::NoteBus::new());
+        notes.declare_instrument("midnight_organ", "Midnight Organ");
+        let mut app = EncoreApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), Some(notes), Arc::new(clock::Clock::new()));
+        let mut proc = app.audio_processor().unwrap();
+        app.sh.t.set(P_LANE, 3);
+        for _ in 0..40 {
+            if app.lane_name(3) == "MIDNIGHT ORGAN" { break; }
+            app.adjust(apps::encore::Row::Plays, 1, false);
+        }
+        assert_eq!(app.lane_name(3), "MIDNIGHT ORGAN");
+        play(&mut app, &mut proc, 30, &pads(&[3]));
+        refresh(ui, &mut app);
+        shot("long-name-held");
+        app.menu = true;
+        app.focus = 1;
+        play(&mut app, &mut proc, 2, &idle);
+        refresh(ui, &mut app);
+        shot("long-name-menu");
+        app.menu = false;
+        app.layout = snap::SNAP;
+        for (view, name) in [(0usize, "rings"), (1, "pads")] {
+            app.snap.view = view;
+            play(&mut app, &mut proc, 20, &pads(&[3]));
+            refresh(ui, &mut app);
+            shot(&format!("long-name-snap-{name}"));
+        }
+    }
     let (asum, an, aworst) = audio_us.get();
     let (psum, pn, pworst) = paint_ms.get();
     println!("ENCORE audio: {} blocks of 256 frames (5333 us each at 48 kHz): mean {:.1} us ({:.2} % of the block), worst {:.1} us ({:.2} %)", an, asum / an as f64, asum / an as f64 / 53.33, aworst, aworst / 53.33);

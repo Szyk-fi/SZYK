@@ -8,8 +8,10 @@
     "Empty"
   ],
   "init": {
+    "Air vibrato": 0.5,
     "Band joins": 0.0,
     "Ceiling": 0.916667,
+    "Chop repeat": 0.0,
     "Click": 0.0,
     "Duck release": 0.333333,
     "Echo feedback": 0.444444,
@@ -69,6 +71,8 @@
     "Lane 4 tone": 0.85,
     "Lane 4 voice": 0.75,
     "Master": 0.8,
+    "Orbit gravity": 0.0,
+    "Reel fall": 0.333333,
     "Reverb level": 0.6,
     "Reverb size": 0.55,
     "Scale": 0.133333,
@@ -76,7 +80,8 @@
     "Tempo": 0.413333,
     "Timing grid": 0.5,
     "Timing pull": 0.6,
-    "Transport": 0.0
+    "Transport": 0.0,
+    "Wheel voicing": 0.0
   },
   "presets": [
     {

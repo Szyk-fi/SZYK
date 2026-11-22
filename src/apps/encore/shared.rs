@@ -41,16 +41,28 @@ pub struct History {
     head: AtomicU32,
     ctl: [[AtomicU8; HCTL]; HANDS],
     ctl_lane: [AtomicU8; HCTL],
+    /// Per lane, the start of the newest note the ring has overwritten (`i64::MIN`: none): a catch whose window
+    /// reaches back to it has lost notes.
+    lost: [AtomicI64; LANES],
 }
 
 impl History {
     pub fn new() -> History {
-        History { notes: std::array::from_fn(|_| AtomicU64::new(EMPTY)), head: AtomicU32::new(0), ctl: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU8::new(CTL_NONE))), ctl_lane: std::array::from_fn(|_| AtomicU8::new(255)) }
+        History { notes: std::array::from_fn(|_| AtomicU64::new(EMPTY)), head: AtomicU32::new(0), ctl: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU8::new(CTL_NONE))), ctl_lane: std::array::from_fn(|_| AtomicU8::new(255)), lost: std::array::from_fn(|_| AtomicI64::new(i64::MIN)) }
+    }
+
+    /// The start of the newest note of `lane` that the ring has overwritten (`i64::MIN`: none).
+    pub fn lost(&self, lane: u8) -> i64 {
+        self.lost[(lane & 3) as usize].load(Relaxed)
     }
 
     /// A note went down. Returns its slot, for `close`.
     pub fn push(&self, on: i64, note: u8, vel: u8, lane: u8) -> usize {
         let slot = self.head.fetch_add(1, Relaxed) as usize % HN;
+        if let Some(old) = self.get(slot) {
+            let l = &self.lost[(old.lane & 3) as usize];
+            l.store(l.load(Relaxed).max(old.on), Relaxed);
+        }
         self.notes[slot].store(pack(on, HELD, note, vel.max(1), lane), Relaxed);
         slot
     }
@@ -95,6 +107,9 @@ impl History {
     pub fn clear(&self) {
         for n in self.notes.iter() {
             n.store(EMPTY, Relaxed);
+        }
+        for l in self.lost.iter() {
+            l.store(i64::MIN, Relaxed);
         }
         for i in 0..HCTL {
             self.ctl_lane[i].store(255, Relaxed);
@@ -224,6 +239,15 @@ pub struct Shared {
     /// FLUX with no lane in the player's hands: the effect is on the band's output, at these two amounts.
     pub band_flux: AtomicBool,
     pub band_xy: [AtomicF32; 2],
+    /// A play mode is playing from the engine's count (DRAW): a first note out of silence does not move the count.
+    pub clocked: AtomicBool,
+    /// The device has no touch screen (the SNAP): every lane is played as PADS, so CHOP and REEL are not at work
+    /// and the catch does not remember what a loop plays by itself.
+    pub touchless: AtomicBool,
+    /// What each lane's loop position is asked to do (CHOP, REEL): `modes::Head::pack`.
+    pub head: [AtomicU64; LANES],
+    /// Pitch bend of each lane's own voice from its play mode, in semitones (AIR's vibrato).
+    pub lane_bend: [AtomicF32; LANES],
     pub hist: History,
     pub loops: [LoopAtoms; LANES],
     pub out: Out,
@@ -252,6 +276,10 @@ impl Shared {
             glide: std::array::from_fn(|_| AtomicF32::new(0.0)),
             band_flux: AtomicBool::new(false),
             band_xy: std::array::from_fn(|_| AtomicF32::new(0.0)),
+            clocked: AtomicBool::new(false),
+            touchless: AtomicBool::new(false),
+            head: std::array::from_fn(|_| AtomicU64::new(0)),
+            lane_bend: std::array::from_fn(|_| AtomicF32::new(0.0)),
             hist: History::new(),
             loops: std::array::from_fn(|_| LoopAtoms::new()),
             out: Out {

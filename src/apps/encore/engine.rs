@@ -16,7 +16,7 @@
 
 use super::catch::{self, Spec};
 use super::fx::{Click, Echo, Flux, Limiter, Reverb};
-use super::modes::M_FLUX;
+use super::modes::{remembers_loop, Head, H_FREE, H_REPEAT, H_REVERSE, H_SCRUB, H_STOP, M_AIR, M_FLUX};
 use super::model::*;
 use super::shared::*;
 use super::voices::{Kit, Poly};
@@ -31,6 +31,21 @@ pub const MAXB: usize = 64;
 pub const UNDO: usize = 8;
 /// Loop notes one lane can hold down at once.
 const ACTIVE: usize = 24;
+/// The most ticks a scrubbed loop moves in one tick (24 times the tempo), and how long a scrubbed note is held.
+pub const SCRUB_MAX: i64 = 24;
+pub const SCRUB_LEN: i64 = 18;
+/// How far the pitch of a stopped reel falls, in semitones.
+pub const FALL_SEMIS: f32 = 24.0;
+
+/// A note the loop holds down: how many ticks it has left, and where the history has it (if it is remembered).
+#[derive(Clone, Copy)]
+struct Held {
+    note: u8,
+    left: i32,
+    slot: u16,
+    on: i64,
+}
+const NO_HELD: Held = Held { note: 0, left: 0, slot: u16::MAX, on: 0 };
 
 pub fn tick_of(beat: f64) -> i64 {
     (beat * TPB as f64).floor() as i64
@@ -45,8 +60,15 @@ struct Lane {
     lp: Loop,
     /// A bar line the loop's start sits on, in ticks.
     anchor: i64,
-    active: [(u8, i32); ACTIVE],
+    active: [Held; ACTIVE],
     nactive: usize,
+    /// The loop position's gesture (`Head`): its kind and number as last seen, the tick it began on, where the
+    /// position is now (ticks from the loop's start), and how far a stop's pitch fall has got (0..1).
+    head_seen: u32,
+    head_kind: u8,
+    head_t0: i64,
+    head_pos: i64,
+    fall: f32,
     live_prev: [u8; 128],
     live_slot: [u16; 128],
     live_on: [i64; 128],
@@ -72,8 +94,13 @@ impl Lane {
         Lane {
             lp: Loop::EMPTY,
             anchor: 0,
-            active: [(0, 0); ACTIVE],
+            active: [NO_HELD; ACTIVE],
             nactive: 0,
+            head_seen: 0,
+            head_kind: H_FREE,
+            head_t0: 0,
+            head_pos: 0,
+            fall: 0.0,
             live_prev: [0; 128],
             live_slot: [u16::MAX; 128],
             live_on: [0; 128],
@@ -177,6 +204,10 @@ impl Engine {
     pub fn now(&self) -> i64 {
         tick_of(self.beat)
     }
+    /// The pitch bend of a lane's own synth voice as it is applied now, in semitones (tests).
+    pub fn own_bend(&self, lane: usize) -> f32 {
+        self.lanes[lane.min(LANES - 1)].synth.bend
+    }
 
     fn note_on(&mut self, l: usize, note: u8, vel: u8, outs: &mut [NoteOut; LANES]) {
         let lane = &mut self.lanes[l];
@@ -206,12 +237,48 @@ impl Engine {
         }
     }
 
-    fn release_loop_notes(&mut self, l: usize, outs: &mut [NoteOut; LANES]) {
+    fn release_loop_notes(&mut self, sh: &Shared, l: usize, outs: &mut [NoteOut; LANES]) {
+        let now = self.now();
         for i in 0..self.lanes[l].nactive {
-            let n = self.lanes[l].active[i].0;
-            self.note_off(l, n, outs);
+            let h = self.lanes[l].active[i];
+            self.note_off(l, h.note, outs);
+            sh.hist.close(h.slot as usize, h.on, h.note, now);
         }
         self.lanes[l].nactive = 0;
+    }
+
+    /// Starts the loop notes of lane `l` that the position `pos` (ticks from the loop's start) meets: going forward
+    /// the ones that start there, going backward the ones that end there. `cap` > 0 shortens them to that many
+    /// ticks. `remember`: the history is told, as if they were played (CHOP, REEL).
+    fn fire(&mut self, sh: &Shared, l: usize, pos: i64, forward: bool, cap: i64, remember: bool, tick: i64, outs: &mut [NoteOut; LANES]) {
+        let ticks = self.lanes[l].lp.ticks().max(1);
+        let moved = self.lanes[l].head_kind != H_FREE;
+        for i in 0..self.lanes[l].lp.n as usize {
+            let nt = self.lanes[l].lp.notes[i];
+            let meets = if forward { nt.at as i64 == pos } else { (nt.at as i64 + nt.len as i64).rem_euclid(ticks) == pos };
+            if !meets {
+                continue;
+            }
+            if moved {
+                // a note still down from the last pass comes up first, so it is struck again
+                if let Some(k) = (0..self.lanes[l].nactive).find(|k| self.lanes[l].active[*k].note == nt.note) {
+                    let h = self.lanes[l].active[k];
+                    self.note_off(l, h.note, outs);
+                    sh.hist.close(h.slot as usize, h.on, h.note, tick);
+                    let last = self.lanes[l].nactive - 1;
+                    self.lanes[l].active[k] = self.lanes[l].active[last];
+                    self.lanes[l].nactive = last;
+                }
+            }
+            if self.lanes[l].nactive < ACTIVE {
+                self.note_on(l, nt.note, nt.vel, outs);
+                let len = if cap > 0 { (nt.len as i64).min(cap) } else { nt.len as i64 }.max(1);
+                let slot = if remember { sh.hist.push(tick, nt.note, nt.vel, l as u8) as u16 } else { u16::MAX };
+                let k = self.lanes[l].nactive;
+                self.lanes[l].active[k] = Held { note: nt.note, left: len as i32, slot, on: tick };
+                self.lanes[l].nactive += 1;
+            }
+        }
     }
 
     fn push_undo(&mut self, l: usize) {
@@ -236,14 +303,15 @@ impl Engine {
             return;
         }
         let mut full = res.full;
-        if t.get(P_MODE) == 1 {
+        // (a lane in CHOP or REEL has its loop in the take already: laying the loop under it would double it)
+        if t.get(P_MODE) == 1 && !(remembers_loop(t.get(lp(l, L_MODE))) && !sh.touchless.load(Relaxed)) {
             full |= catch::layer(&mut self.scratch, &self.lanes[l].lp);
         }
         if full {
             sh.out.full.fetch_add(1, Relaxed);
         }
         self.push_undo(l);
-        self.release_loop_notes(l, outs);
+        self.release_loop_notes(sh, l, outs);
         self.lanes[l].lp = self.scratch;
         self.lanes[l].anchor = end;
         sh.loops[l].store(&self.scratch);
@@ -271,7 +339,7 @@ impl Engine {
         if load != self.seen_load {
             self.seen_load = load;
             for l in 0..LANES {
-                self.release_loop_notes(l, outs);
+                self.release_loop_notes(sh, l, outs);
                 self.lanes[l].lp = sh.loops[l].load();
             }
             self.undo_n = 0;
@@ -283,7 +351,7 @@ impl Engine {
             let l = (clear & 3) as usize;
             if !self.lanes[l].lp.is_empty() {
                 self.push_undo(l);
-                self.release_loop_notes(l, outs);
+                self.release_loop_notes(sh, l, outs);
                 self.lanes[l].lp = Loop::EMPTY;
                 sh.loops[l].store(&Loop::EMPTY);
                 sh.out.undo_depth.store(self.undo_n as u32, Relaxed);
@@ -296,7 +364,7 @@ impl Engine {
                 self.undo_n -= 1;
                 let (l, anchor, lp) = self.undo[self.undo_n];
                 let l = l as usize % LANES;
-                self.release_loop_notes(l, outs);
+                self.release_loop_notes(sh, l, outs);
                 self.lanes[l].lp = lp;
                 self.lanes[l].anchor = anchor;
                 sh.loops[l].store(&lp);
@@ -329,7 +397,8 @@ impl Engine {
                 let prev = self.lanes[l].live_prev[n];
                 if v > 0 && prev == 0 {
                     // a first note out of silence, with nothing playing, is a downbeat
-                    if !running && self.live_count == 0 && self.pending.is_none() && self.now() - self.last_live >= BAR_TICKS {
+                    // (not when a play mode is playing from the count itself: a drawn bar must not restart its bar)
+                    if !running && self.live_count == 0 && self.pending.is_none() && self.now() - self.last_live >= BAR_TICKS && !sh.clocked.load(Relaxed) {
                         self.beat = ceil_bar(self.beat);
                         self.tick_done = self.now() - 1;
                     }
@@ -365,13 +434,30 @@ impl Engine {
             return;
         }
         for l in 0..LANES {
+            let empty = self.lanes[l].lp.is_empty();
+            let muted = sh.mute[l].load(Relaxed);
+            // what the play mode asks of the loop's position (nothing, on an empty or a muted lane)
+            let (kind, seq, a, b) = Head::unpack(sh.head[l].load(Relaxed));
+            let (kind, seq) = if empty || muted || kind > H_REVERSE { (H_FREE, 0) } else { (kind, seq) };
+            let key = kind as u32 | seq << 8;
+            if key != self.lanes[l].head_seen {
+                self.lanes[l].head_seen = key;
+                // a new gesture: what the loop holds comes up, except into a stop, where it stays down and falls
+                if kind != H_STOP {
+                    self.release_loop_notes(sh, l, outs);
+                }
+                self.lanes[l].head_kind = kind;
+                self.lanes[l].head_t0 = tick;
+            }
             // notes that have run their length come up first, so a note may end on the tick it starts again
+            // (a stopped loop's notes do not run: they are let go when the fall is over)
             let mut i = 0;
-            while i < self.lanes[l].nactive {
-                self.lanes[l].active[i].1 -= 1;
-                if self.lanes[l].active[i].1 <= 0 {
-                    let n = self.lanes[l].active[i].0;
-                    self.note_off(l, n, outs);
+            while kind != H_STOP && i < self.lanes[l].nactive {
+                self.lanes[l].active[i].left -= 1;
+                if self.lanes[l].active[i].left <= 0 {
+                    let h = self.lanes[l].active[i];
+                    self.note_off(l, h.note, outs);
+                    sh.hist.close(h.slot as usize, h.on, h.note, tick);
                     let last = self.lanes[l].nactive - 1;
                     self.lanes[l].active[i] = self.lanes[l].active[last];
                     self.lanes[l].nactive = last;
@@ -379,23 +465,57 @@ impl Engine {
                     i += 1;
                 }
             }
-            if self.lanes[l].lp.is_empty() {
+            if empty {
                 continue;
             }
-            if sh.mute[l].load(Relaxed) {
+            if muted {
                 if self.lanes[l].nactive > 0 {
-                    self.release_loop_notes(l, outs);
+                    self.release_loop_notes(sh, l, outs);
                 }
                 continue;
             }
-            let local = (tick - self.lanes[l].anchor).rem_euclid(self.lanes[l].lp.ticks());
-            for i in 0..self.lanes[l].lp.n as usize {
-                let nt = self.lanes[l].lp.notes[i];
-                if nt.at as i64 == local && self.lanes[l].nactive < ACTIVE {
-                    self.note_on(l, nt.note, nt.vel, outs);
-                    let k = self.lanes[l].nactive;
-                    self.lanes[l].active[k] = (nt.note, nt.len.max(1) as i32);
-                    self.lanes[l].nactive += 1;
+            let ticks = self.lanes[l].lp.ticks();
+            let local = (tick - self.lanes[l].anchor).rem_euclid(ticks);
+            let remember = remembers_loop(sh.t.get(lp(l, L_MODE))) && !sh.touchless.load(Relaxed);
+            self.lanes[l].head_pos = self.lanes[l].head_pos.rem_euclid(ticks);
+            match kind {
+                H_REPEAT => {
+                    // the same `len` ticks from `a`, again and again from the tick the gesture began on
+                    let len = b.clamp(6, ticks);
+                    let k = (tick - self.lanes[l].head_t0).rem_euclid(len);
+                    if k == 0 && tick != self.lanes[l].head_t0 {
+                        self.release_loop_notes(sh, l, outs);
+                    }
+                    let p = (a + k).rem_euclid(ticks);
+                    self.lanes[l].head_pos = p;
+                    self.fire(sh, l, p, true, len - k, remember, tick, outs);
+                }
+                H_STOP => {
+                    if self.lanes[l].fall >= 1.0 && self.lanes[l].nactive > 0 {
+                        self.release_loop_notes(sh, l, outs);
+                    }
+                }
+                H_SCRUB => {
+                    // toward where the hand has put it, the shorter way round, playing every tick it passes
+                    let mut d = (a.rem_euclid(ticks) - self.lanes[l].head_pos).rem_euclid(ticks);
+                    if d > ticks / 2 {
+                        d -= ticks;
+                    }
+                    let n = d.clamp(-SCRUB_MAX, SCRUB_MAX);
+                    for _ in 0..n.abs() {
+                        let p = (self.lanes[l].head_pos + n.signum()).rem_euclid(ticks);
+                        self.lanes[l].head_pos = p;
+                        self.fire(sh, l, p, true, SCRUB_LEN, remember, tick, outs);
+                    }
+                }
+                H_REVERSE => {
+                    let p = (self.lanes[l].head_pos - 1).rem_euclid(ticks);
+                    self.lanes[l].head_pos = p;
+                    self.fire(sh, l, p, false, 0, remember, tick, outs);
+                }
+                _ => {
+                    self.lanes[l].head_pos = local;
+                    self.fire(sh, l, local, true, 0, remember, tick, outs);
                 }
             }
         }
@@ -414,7 +534,7 @@ impl Engine {
                 self.beat = ceil_bar(self.beat);
                 let top = tick_of(self.beat);
                 for i in 0..LANES {
-                    self.release_loop_notes(i, outs);
+                    self.release_loop_notes(sh, i, outs);
                     self.lanes[i].anchor = top;
                 }
             }
@@ -424,7 +544,7 @@ impl Engine {
         }
         if !running && self.was_running {
             for i in 0..LANES {
-                self.release_loop_notes(i, outs);
+                self.release_loop_notes(sh, i, outs);
             }
         }
         self.was_running = running;
@@ -481,6 +601,7 @@ impl Engine {
         let bend = sh.bend.get().clamp(-1.0, 1.0) * 2.0;
         let throw = sh.throw.get().clamp(0.0, 1.0);
         let pair = t.get(P_FLUX).clamp(0, 3) as usize;
+        let fall_secs = (t.get(P_FALL) as f32 / 1000.0).clamp(0.05, 2.0);
         let beat_samples = 60.0 / snap.bpm.clamp(20.0, 400.0) * sr;
         let band_on = sh.band_flux.load(Relaxed);
         for f in self.band_flux.iter_mut() {
@@ -538,7 +659,9 @@ impl Engine {
                 let mut app: Option<f32> = None;
                 let mut wants_app = false;
                 // a lane in FLUX mode: its two controls are the effect pad's X and Y, live or kept
-                let flux_mode = t.get(lp(i, L_MODE)) == M_FLUX;
+                let mode = t.get(lp(i, L_MODE));
+                let flux_mode = mode == M_FLUX;
+                let air_mode = mode == M_AIR;
                 if flux_mode {
                     for h in 0..HANDS {
                         if let Some(v) = val[h] {
@@ -548,6 +671,13 @@ impl Engine {
                 }
                 lane.flux.prepare(flux_mode && (val[0].is_some() || val[1].is_some()), pair, lane.fxy[0], lane.fxy[1], sr, beat_samples);
                 for h in 0..if flux_mode { 0 } else { HANDS } {
+                    if air_mode {
+                        // a lane in AIR: the right hand is the loudness (live or kept); the left is the pitch, in notes
+                        if let (1, Some(v)) = (h, val[h]) {
+                            level *= v;
+                        }
+                        continue;
+                    }
                     let target = t.get(lp(i, if h == 0 { L_HANDL } else { L_HANDR }));
                     wants_app |= target == T_APP;
                     let Some(v) = val[h] else { continue };
@@ -559,11 +689,18 @@ impl Engine {
                         _ => app = Some(app.map_or(v, |a: f32| a.max(v))),
                     }
                 }
+                // a reel stopped by hand: the pitch of the lane's own voice falls, and comes back in 20 ms
+                if running && lane.head_kind == H_STOP {
+                    lane.fall = (lane.fall + n as f32 / (fall_secs * sr)).min(1.0);
+                } else {
+                    lane.fall = (lane.fall - n as f32 / (0.02 * sr)).max(0.0);
+                }
+                let mode_bend = sh.lane_bend[i].get().clamp(-2.0, 2.0) - FALL_SEMIS * lane.fall * lane.fall;
                 if hl == i as i32 {
                     echo = (echo + throw).min(1.0);
-                    lane.synth.bend = bend;
+                    lane.synth.bend = bend + mode_bend;
                 } else {
-                    lane.synth.bend = 0.0;
+                    lane.synth.bend = mode_bend;
                 }
                 if let Some(mb) = modbus {
                     let target = sh.appin[i].load(Relaxed);
@@ -636,7 +773,14 @@ impl Engine {
         sh.out.running.store(running, Relaxed);
         for i in 0..LANES {
             let lane = &self.lanes[i];
-            let pos = if running && !lane.lp.is_empty() { (now - lane.anchor).rem_euclid(lane.lp.ticks()) as f32 / lane.lp.ticks() as f32 } else { -1.0 };
+            // where the loop is: its own time, or where a play mode has put it
+            let pos = if !running || lane.lp.is_empty() {
+                -1.0
+            } else if lane.head_kind == H_FREE {
+                (now - lane.anchor).rem_euclid(lane.lp.ticks()) as f32 / lane.lp.ticks() as f32
+            } else {
+                lane.head_pos.rem_euclid(lane.lp.ticks()) as f32 / lane.lp.ticks() as f32
+            };
             sh.out.pos[i].set(pos);
             sh.out.level[i].set(lane.peak);
         }
