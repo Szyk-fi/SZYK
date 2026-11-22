@@ -48,9 +48,10 @@ pub fn json(id: &str) -> Option<&'static str> {
         "phrase" => include_str!("../../assets/presets/phrase.json"),
         "encore" => include_str!("../../assets/presets/encore.json"),
         "scribble" => include_str!("../../assets/presets/scribble.json"),
+        "etch" => include_str!("../../assets/presets/etch.json"),
         _ => return None,
     })
 }
 
 /// Every id that has a bank.
-pub const IDS: &[&str] = &["vocoder", "colossus", "june_60", "wisp", "braids", "plaits", "elements", "rings", "trellis", "analog_drums", "clouds", "beads", "sylph", "emcee", "dread", "pomplemouse", "circuits", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "skyveil", "constellation", "orrery", "vantage", "chisel", "chipset", "phrase", "encore", "scribble"];
+pub const IDS: &[&str] = &["vocoder", "colossus", "june_60", "wisp", "braids", "plaits", "elements", "rings", "trellis", "analog_drums", "clouds", "beads", "sylph", "emcee", "dread", "pomplemouse", "circuits", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "terrain", "conductor", "duet", "gesture", "contour", "compare", "skyveil", "constellation", "orrery", "vantage", "chisel", "chipset", "phrase", "encore", "scribble", "etch"];

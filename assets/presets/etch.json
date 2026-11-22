@@ -1,0 +1,158 @@
+{
+  "app": "etch",
+  "categories": [
+    "Tight",
+    "Loose",
+    "Human",
+    "Motor"
+  ],
+  "init": {
+    "Mode": 0.0,
+    "Level": 0.8,
+    "Tempo": 0.288889,
+    "Transport": 0.0,
+    "Platter torque": 1.0,
+    "Cue": 0.0,
+    "Snap": 0.5,
+    "Fader curve": 0.5,
+    "Fader hold": 0.0,
+    "Click": 1.0,
+    "Overdub": 0.0,
+    "Takes": 0.0,
+    "Simplify": 0.666667,
+    "Chain": 0.0,
+    "Humanise": 1.0,
+    "Humanise timing": 0.1,
+    "Humanise drift": 0.08,
+    "Humanise push": 0.5,
+    "Humanise fader lag": 0.1,
+    "Humanise ghosts": 0.0,
+    "Humanise tired hand": 0.0,
+    "Fresh each loop": 0.0,
+    "Humanise seed": 0.0
+  },
+  "presets": [
+    {
+      "category": "Tight",
+      "character": "plain",
+      "name": "Machine",
+      "purpose": "Exactly the pattern, nothing added: humanising off.",
+      "values": {
+        "Mode": 0.0,
+        "Humanise": 0.0
+      }
+    },
+    {
+      "category": "Tight",
+      "character": "plain",
+      "name": "Tidy Hand",
+      "purpose": "The default: a little timing and drift, a little slop on the fader.",
+      "values": {
+        "Mode": 0.0,
+        "Humanise": 1.0,
+        "Humanise timing": 0.1,
+        "Humanise drift": 0.08,
+        "Humanise fader lag": 0.1
+      }
+    },
+    {
+      "category": "Tight",
+      "character": "plain",
+      "name": "Slow Practice",
+      "purpose": "70 beats a minute with the humanising off, for learning a pattern by watching the platter.",
+      "values": {
+        "Mode": 0.0,
+        "Tempo": 0.166667,
+        "Humanise": 0.0
+      }
+    },
+    {
+      "category": "Loose",
+      "character": "plain",
+      "name": "Loose Hand",
+      "purpose": "Timing, drift and fader slop all turned up, with the odd extra touch.",
+      "values": {
+        "Mode": 0.0,
+        "Humanise": 1.0,
+        "Humanise timing": 0.4,
+        "Humanise drift": 0.3,
+        "Humanise fader lag": 0.3,
+        "Humanise ghosts": 0.2
+      }
+    },
+    {
+      "category": "Loose",
+      "character": "plain",
+      "name": "Behind The Beat",
+      "purpose": "Everything a little late.",
+      "values": {
+        "Mode": 0.0,
+        "Humanise": 1.0,
+        "Humanise timing": 0.15,
+        "Humanise push": 0.7,
+        "Humanise fader lag": 0.15
+      }
+    },
+    {
+      "category": "Loose",
+      "character": "plain",
+      "name": "Pushing",
+      "purpose": "Everything a little early.",
+      "values": {
+        "Mode": 0.0,
+        "Humanise": 1.0,
+        "Humanise timing": 0.15,
+        "Humanise push": 0.3,
+        "Humanise fader lag": 0.15
+      }
+    },
+    {
+      "category": "Human",
+      "character": "plain",
+      "name": "Late Night",
+      "purpose": "A hand that tires: the strokes shrink and the slop grows over the bars, and every repeat is a new take.",
+      "values": {
+        "Mode": 0.0,
+        "Humanise": 1.0,
+        "Humanise timing": 0.3,
+        "Humanise drift": 0.2,
+        "Humanise tired hand": 0.7,
+        "Fresh each loop": 1.0
+      }
+    },
+    {
+      "category": "Human",
+      "character": "plain",
+      "name": "Fresh Takes",
+      "purpose": "Each repeat is a new performance of the same pattern.",
+      "values": {
+        "Mode": 0.0,
+        "Humanise": 1.0,
+        "Humanise timing": 0.25,
+        "Humanise drift": 0.25,
+        "Humanise ghosts": 0.25,
+        "Fresh each loop": 1.0
+      }
+    },
+    {
+      "category": "Motor",
+      "character": "plain",
+      "name": "Weak Motor",
+      "purpose": "The motor limited to a quarter of its torque: hard patterns fall behind and the lag is shown.",
+      "values": {
+        "Mode": 0.0,
+        "Platter torque": 0.166667
+      }
+    },
+    {
+      "category": "Motor",
+      "character": "plain",
+      "name": "Half Torque",
+      "purpose": "Half the motor's torque.",
+      "values": {
+        "Mode": 0.0,
+        "Platter torque": 0.444444
+      }
+    }
+  ]
+}

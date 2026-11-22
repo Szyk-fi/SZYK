@@ -1,0 +1,9 @@
+id = "etch"
+name = "Etch"
+category = "instrument"
+description = "Scratch patterns for the platter. Draw one, record one with your hands, or take one of 24 from the library; then the motor performs it, platter and fader, while the sound follows where the platter really is. Humanise it, edit it, save it to a pad."
+audio_outputs = ["Etch"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Etch Level",
+]

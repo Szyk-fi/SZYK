@@ -872,6 +872,12 @@ No ports (a screen-only app).
 | n/a | Trig | - | n/a | what plays a lane is its pads, its kept loop or the Notes input; there is no single voice to trigger. |
 | n/a | Gate Out | - | n/a | each lane has its own Notes cable (Encore Lane 1 to 4); there is no single pitch or gate for the whole band. |
 
+### Etch
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| out | audio Etch | audio | wired | declared on the AudioBus |
+
 ### Flock
 
 | dir | port | kind | status | note |
@@ -1985,4 +1991,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-135 apps. Port rows: 375 works, 775 wired, 125 unverified, 0 declared only, 0 missing, 15 n/a.
+136 apps. Port rows: 375 works, 776 wired, 125 unverified, 0 declared only, 0 missing, 15 n/a.

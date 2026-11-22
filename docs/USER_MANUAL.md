@@ -1826,6 +1826,24 @@ One screen: the modes on a rail at the left (up / down), the platter in the midd
 
 The SNAP has no platter: Scribble is not offered there. Nobody has heard it yet and no real motor has turned; the simulator's platter has been driven by tests, not by a person at the mouse. See [SCRIBBLE.md](SCRIBBLE.md) section 9 for exactly what was tested and what was not.
 
+## 20. Etch, scratch patterns for the platter
+
+Etch (app id `etch`, instrument category) draws, records and plays scratch patterns on the platter: the platter's position over one to four bars and the fader's gates over the same bars. Played, the motor turns the platter along the curve and the sound is read at the platter's real angle. Description, numbers and what is not known: [ETCH.md](ETCH.md).
+
+One screen: the four modes on a rail at the left (touch, or up / down), eight tools above, the graph (the curve in red, nodes as white-outlined circles, the beat grid, the playhead), the fader lane under it with the gates, six HUMANISE sliders at the bottom and the LIBRARY at the right (BASIC, FADER, COMBO tabs; touch a row to read it, touch it again to load it). REC and PLAY are at the top right; R1 opens the settings.
+
+**DRAW.** Touch the graph to put a node, drag to move it (SNAP 1/4, 1/8, 1/16, 1/32 or off), SHAPE (smooth or linear) for the segment after it, DELETE, CLEAR, UNDO, REDO. On the fader lane touch to make a gate, drag it, pull its ends; LEVEL and FADE (the ramps) are tools.
+
+**REC.** One bar of count-in with a click, then you move the platter and hold L1 for the fader (it cuts or opens, as set). It is kept as nodes and gates you can edit. DUB keeps what the hand did not touch, TAKES chooses one pass, two or until stopped, REDUCE how many nodes are kept.
+
+**PLAY.** The motor performs the pattern. The white line is where the curve says the platter is, the ring is where it really is; if the motor cannot keep up (the torque limit is too low for the pattern, or the pattern is too hard at that tempo) MOTOR CAN'T KEEP UP is shown and the sound follows the platter, not the curve. HUMAN (below), REPEAT (a new take each loop), the torque limit, a four-slot CHAIN and swing are tools.
+
+**EDIT.** Drag on the graph to pick a range, then QUANTISE, STRETCH, SQUASH, REVERSE, COPY, PASTE; MORE shows UP and DOWN (move the position), DOUBLE and HALVE the length, ADD TO CHAIN, SAVE.
+
+**The pads** are sixteen slots: tap recalls, hold saves, a filled slot is lit. The library's twenty-four patterns are original; they copy into the pattern you work on. **HUMANISE** (TIMING, DRIFT, PUSH, FADER LAG, GHOSTS, TIRED HAND) is applied as it plays and never changes the pattern; the same seed is the same take.
+
+The SNAP has no platter: Etch is not offered there. Nobody has heard it yet and no real motor has turned; the simulator's platter has been driven by tests, not by a person at the mouse.
+
 ## Polish notes (2026-11-07)
 - Studio arrangement: each lane has M (mute) and S (solo). The dial bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.
 - Drums: the 909 flam has Level and Gap; the 303 panel has a TAP button; there are twelve bass presets; the bass route is saved with the patterns.

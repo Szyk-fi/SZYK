@@ -90,7 +90,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "patchhome" => verify_patchhome(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "chipset" => verify_chipset(&ui, &window, directory), "phrase" => verify_phrase(&ui, &window, directory), "encore" | "stage" => verify_encore(&ui, &window, directory), "scribble" => verify_scribble(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "chipset" => verify_chipset(&ui, &window, directory), "phrase" => verify_phrase(&ui, &window, directory), "encore" | "stage" => verify_encore(&ui, &window, directory), "scribble" => verify_scribble(&ui, &window, directory), "etch" => verify_etch(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -6403,6 +6403,245 @@ fn verify_phrase(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
     let (psum, pn, pworst) = paint_ms.get();
     println!("PHRASE paint (app picture, 800 x 432, before the shell draws it): {} frames, mean {:.2} ms, worst {:.2} ms", pn, psum / pn as f64, pworst);
     println!("Phrase: pictures written to {directory}");
+}
+
+/// Etch: the real screens in each mode, written as `etch1-<mode>-<state>.png`, with the tracking of the platter against
+/// the curve measured on the way, and the shell with the platter where the stick was.
+fn verify_etch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::etch::{library, model::*, ui as eui, EtchApp, Tool};
+    use std::sync::atomic::Ordering::Relaxed;
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Etch".into());
+    let shot = |name: &str| save(window, directory, &format!("etch1-{name}"), 800, 480);
+    let bus = Arc::new(AudioBus::new());
+    let mut app = EtchApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::clone(&bus), Arc::new(clock::Clock::new()));
+    let mut proc = app.audio_processor().unwrap();
+    let peak = std::cell::Cell::new(0.0f32);
+    let paint_ms = std::cell::Cell::new((0.0f64, 0usize, 0.0f64));
+    let audio_us = std::cell::Cell::new((0.0f64, 0usize, 0.0f64));
+    let play = |app: &mut EtchApp, proc: &mut Box<dyn audio::AudioProcessor>, ticks: usize, input: &dyn Fn(usize) -> Input| {
+        for k in 0..ticks {
+            app.tick(&input(k));
+            for n in [256usize, 256, 256, 256, 256, 256, 64] {
+                let mut buf = vec![0.0f32; n * 2];
+                let t = std::time::Instant::now();
+                proc.process(&mut buf, 2, 48_000.);
+                if n == 256 {
+                    let us = t.elapsed().as_secs_f64() * 1e6;
+                    let (sum, count, worst) = audio_us.get();
+                    audio_us.set((sum + us, count + 1, worst.max(us)));
+                }
+                peak.set(buf.iter().fold(peak.get(), |m, x| m.max(x.abs())));
+            }
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen, app: &mut EtchApp| {
+        ui.set_hint_text(app.hint().into());
+        let t = std::time::Instant::now();
+        let extra = app.slint_extra();
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        let (sum, count, worst) = paint_ms.get();
+        paint_ms.set((sum + ms, count + 1, worst.max(ms)));
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let cost = |what: &str| {
+        let (sum, n, worst) = audio_us.get();
+        println!("ETCH {what} audio: {n} blocks of 256 frames (5333 us each at 48 kHz): mean {:.1} us ({:.2} % of the block), worst {:.1} us ({:.2} %)", sum / n.max(1) as f64, sum / n.max(1) as f64 / 53.33, worst, worst / 53.33);
+        audio_us.set((0.0, 0, 0.0));
+    };
+    let idle = |_: usize| Input::default();
+    let touch = |app: &mut EtchApp, id: eui::HitId| {
+        let h = eui::hits(app.menu, 8).into_iter().find(|h| h.id == id).unwrap();
+        app.pointer(h.x as f32 + h.w as f32 / 2.0, h.y as f32 + h.h as f32 / 2.0);
+        app.pointer(-1.0, -1.0);
+    };
+    let tap_at = |app: &mut EtchApp, x: f32, y: f32| { app.pointer(x, y); app.pointer(-1.0, -1.0); };
+    let lib = |name: &str| library::all().iter().position(|e| e.name == name).unwrap();
+    let report = |what: &str, app: &EtchApp| {
+        println!("ETCH {what}: platter against the curve: worst {:.2} deg, flagged ticks {}, flag up {}", app.lag.max_err.to_degrees(), app.lag.frames_flagged, app.lag.flag);
+    };
+
+    // ------------------------------------------------------------------ DRAW
+    play(&mut app, &mut proc, 30, &idle);
+    assert_eq!(peak.get(), 0.0, "Etch is silent when it opens");
+    refresh(ui, &mut app);
+    shot("draw-0-opens");
+    // a pattern from the library, one touch to pick and one to load; a node added and a gate
+    touch(&mut app, eui::HitId::Tab(1));
+    touch(&mut app, eui::HitId::Row(1));
+    refresh(ui, &mut app);
+    shot("draw-1-library-fader-tab");
+    touch(&mut app, eui::HitId::Row(1));
+    play(&mut app, &mut proc, 3, &idle);
+    let f = app.current_frame();
+    let n0 = app.pat.nodes.len();
+    tap_at(&mut app, f.x(2.6), f.y(0.45));
+    assert_eq!(app.pat.nodes.len(), n0 + 1, "a touch on the graph adds a node");
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot("draw-2-node-added");
+    // the humanised ghost
+    app.sh.t.set(H_TIMING, 60);
+    app.sh.t.set(H_DRIFT, 40);
+    app.sh.t.set(H_GHOST, 40);
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot("draw-3-humanise-ghost");
+    app.sh.t.set(H_TIMING, 10);
+    app.sh.t.set(H_DRIFT, 8);
+    app.sh.t.set(H_GHOST, 0);
+    // a slot saved on a pad
+    let hold = |_: usize| { let mut i = Input::default(); i.grid[2] = true; i };
+    play(&mut app, &mut proc, 40, &hold);
+    play(&mut app, &mut proc, 3, &idle);
+    assert!(app.slots[2].is_some(), "a held pad saves a slot");
+    cost("DRAW");
+
+    // ------------------------------------------------------------------ REC
+    app.load_library(lib("BABY"), false);
+    app.sh.t.set(P_TEMPO, 120);
+    app.sh.t.set(P_TAKES, 0);
+    app.toggle_rec();
+    play(&mut app, &mut proc, 20, &idle);
+    refresh(ui, &mut app);
+    shot("rec-0-count-in");
+    app.sim.grab();
+    let ticks = std::cell::Cell::new(0usize);
+    // the fader hand: held (cut) for 20 ticks, let go for 20
+    let hand = |_: usize| { ticks.set(ticks.get() + 1); let mut i = Input::default(); i.shoulders[0] = ticks.get() % 40 < 20; i };
+    let mut k = 0;
+    while app.transport.snap().beat < 6.0 && k < 400 {
+        let t = (app.transport.snap().beat - 4.0).max(0.0);
+        app.sim.hand_to(0.35 * std::f64::consts::TAU * (t * 1.6).sin(), 1.0 / 30.0);
+        play(&mut app, &mut proc, 1, &hand);
+        k += 1;
+    }
+    refresh(ui, &mut app);
+    shot("rec-1-recording");
+    while app.rec && k < 1200 {
+        let t = (app.transport.snap().beat - 4.0).max(0.0);
+        app.sim.hand_to(0.35 * std::f64::consts::TAU * (t * 1.6).sin(), 1.0 / 30.0);
+        play(&mut app, &mut proc, 1, &hand);
+        k += 1;
+    }
+    app.sim.release();
+    play(&mut app, &mut proc, 20, &idle);
+    assert!(!app.rec && app.pat.nodes.len() >= 3, "one take, kept: {} nodes", app.pat.nodes.len());
+    app.set_mode(M_REC as usize);
+    refresh(ui, &mut app);
+    shot("rec-2-take-kept");
+    cost("REC");
+
+    // ------------------------------------------------------------------ PLAY
+    app.load_library(lib("BABY"), false);
+    app.set_mode(M_PLAY as usize);
+    app.sh.t.set(P_TEMPO, 92);
+    app.sh.t.set(P_TORQUE, 100);
+    app.toggle_play();
+    play(&mut app, &mut proc, 90, &idle);
+    assert!(peak.get() > 0.01, "the pattern sounds ({})", peak.get());
+    refresh(ui, &mut app);
+    shot("play-0-baby-tracking");
+    report("PLAY BABY 92 BPM", &app);
+    assert!(app.lag.max_err.to_degrees() < 12.0 && !app.lag.flag, "the platter keeps to the curve");
+    app.toggle_play();
+    play(&mut app, &mut proc, 10, &idle);
+    // a hard pattern on a weak motor: the lag is shown
+    app.load_library(lib("TWIDDLE"), false);
+    app.sh.t.set(P_TEMPO, 150);
+    app.sh.t.set(P_TORQUE, 25);
+    app.toggle_play();
+    play(&mut app, &mut proc, 62, &idle);
+    refresh(ui, &mut app);
+    shot("play-1-motor-cannot-keep-up");
+    report("PLAY TWIDDLE 150 BPM at 25% torque", &app);
+    assert!(app.lag.frames_flagged > 3, "the lag is flagged");
+    app.toggle_play();
+    play(&mut app, &mut proc, 10, &idle);
+    // humanised, a new take each repeat
+    app.load_library(lib("CRAB"), false);
+    app.sh.t.set(P_TEMPO, 92);
+    app.sh.t.set(P_TORQUE, 100);
+    app.sh.t.set(H_TIMING, 40);
+    app.sh.t.set(H_DRIFT, 30);
+    app.sh.t.set(H_TIRED, 50);
+    app.sh.t.set(H_EACH, 1);
+    app.toggle_play();
+    play(&mut app, &mut proc, 100, &idle);
+    refresh(ui, &mut app);
+    shot("play-2-crab-humanised");
+    report("PLAY CRAB humanised", &app);
+    app.toggle_play();
+    app.sh.t.set(H_TIMING, 10);
+    app.sh.t.set(H_DRIFT, 8);
+    app.sh.t.set(H_TIRED, 0);
+    app.sh.t.set(H_EACH, 0);
+    play(&mut app, &mut proc, 10, &idle);
+    cost("PLAY");
+
+    // ------------------------------------------------------------------ EDIT
+    app.load_library(lib("BABY>CHIRP FILL"), false);
+    app.set_mode(M_EDIT as usize);
+    play(&mut app, &mut proc, 3, &idle);
+    let f = app.current_frame();
+    app.pointer(f.x(2.0), f.y(0.0));
+    app.pointer(f.x(5.0), f.y(0.0));
+    app.pointer(-1.0, -1.0);
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot("edit-0-range-selected");
+    app.tool(Tool::Reverse);
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot("edit-1-reversed");
+    app.tool(Tool::Undo);
+    app.tool(Tool::More);
+    play(&mut app, &mut proc, 3, &idle);
+    refresh(ui, &mut app);
+    shot("edit-2-second-page");
+    cost("EDIT");
+
+    // ------------------------------------------------------------------ the settings sheet
+    touch(&mut app, eui::HitId::Menu);
+    play(&mut app, &mut proc, 2, &idle);
+    refresh(ui, &mut app);
+    shot("settings-0");
+    touch(&mut app, eui::HitId::Page);
+    play(&mut app, &mut proc, 2, &idle);
+    refresh(ui, &mut app);
+    shot("settings-1-page-two");
+    touch(&mut app, eui::HitId::Close);
+    play(&mut app, &mut proc, 5, &idle);
+    app.set_mode(M_DRAW as usize);
+    app.load_library(lib("BABY"), false);
+
+    let (psum, pn, pworst) = paint_ms.get();
+    println!("ETCH paint (app picture, 800 x 432, before the shell draws it): {pn} frames, mean {:.2} ms, worst {:.2} ms", psum / pn.max(1) as f64, pworst);
+    println!("ETCH peak over the run: {:.3}", peak.get());
+
+    // ------------------------------------------------------------------ the shell: the platter where the stick was
+    refresh(ui, &mut app);
+    window.set_size(PhysicalSize::new(1530, 664));
+    let body_shot = |name: &str| {
+        let (w, h) = (1530u32, 664u32);
+        slint::platform::update_timers_and_animations();
+        let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(w, h);
+        window.request_redraw();
+        window.draw_if_needed(|r| { r.render(px.make_mut_slice(), w as usize); });
+        let file = std::path::Path::new(directory).join(format!("etch1-{name}.png"));
+        let mut e = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&file).unwrap()), w, h);
+        e.set_color(png::ColorType::Rgb); e.set_depth(png::BitDepth::Eight);
+        e.write_header().unwrap().write_image_data(px.as_bytes()).unwrap();
+    };
+    ui.set_live_platter_shown(true);
+    ui.set_live_platter_angle(40.0);
+    body_shot("shell-0-platter");
+    window.set_size(PhysicalSize::new(800, 480));
+    println!("Etch verified");
 }
 
 /// Scribble: the real screens, written as `scribble1-<mode>-<state>.png`, and the shell with the platter where the stick
