@@ -918,43 +918,13 @@ export component DeviceFrame inherits Window {
             Rectangle {
                 x: parent.width / 2 - 11.5 * root.mm; y: parent.height / 2 - 11.5 * root.mm;
                 width: 23.0 * root.mm; height: 23.0 * root.mm; border-radius: 11.5 * root.mm;
-                background: root.platter-held ? #2a2a2a : #1b1b1b;
-                border-width: 1px; border-color: #303030;
-                // two grooves
-                Rectangle {
-                    x: parent.width / 2 - 8.95 * root.mm; y: parent.height / 2 - 8.95 * root.mm; width: 17.9 * root.mm; height: 17.9 * root.mm;
-                    border-radius: 8.95 * root.mm; border-width: 1px; border-color: #2c2f33;
-                }
-                Rectangle {
-                    x: parent.width / 2 - 5.2 * root.mm; y: parent.height / 2 - 5.2 * root.mm; width: 10.4 * root.mm; height: 10.4 * root.mm;
-                    border-radius: 5.2 * root.mm; border-width: 1px; border-color: #2c2f33;
-                }
-                // strobe ring: 48 marks that turn with the platter, every twelfth one larger
-                for k in 48 : Rectangle {
-                    property <float> a: root.platter-angle + k * 7.5;
-                    property <bool> big: Math.mod(k, 12) == 0;
-                    width: (self.big ? 1.2 : 0.6) * root.mm; height: self.width; border-radius: self.width / 2;
-                    background: self.big ? #c4c8cc : #5a5f65;
-                    x: parent.width / 2 + Math.sin(self.a * 1deg) * 10.35 * root.mm - self.width / 2;
-                    y: parent.height / 2 - Math.cos(self.a * 1deg) * 10.35 * root.mm - self.height / 2;
-                }
-                // a pointer line from the hub to the strobe ring, opposite the red dot
-                for j in 7 : Rectangle {
-                    property <float> a: root.platter-angle + 180;
-                    width: 0.9 * root.mm; height: self.width; border-radius: self.width / 2; background: #d8dbde;
-                    x: parent.width / 2 + Math.sin(self.a * 1deg) * (3.3 + j * 0.95) * root.mm - self.width / 2;
-                    y: parent.height / 2 - Math.cos(self.a * 1deg) * (3.3 + j * 0.95) * root.mm - self.height / 2;
-                }
+                background: root.platter-held ? #161616 : #0a0a0a;
+                border-width: 1px; border-color: #1c1c1c;
                 // the dot on the real disc is #CC2C00, 3.2 mm at 0.62 of the 11.5 mm radius; it turns with the simulated platter
                 Rectangle {
                     width: 3.2 * root.mm; height: 3.2 * root.mm; border-radius: 1.6 * root.mm; background: #CC2C00;
                     x: parent.width / 2 + Math.sin(root.platter-angle * 1deg) * 7.13 * root.mm - 1.6 * root.mm;
                     y: parent.height / 2 - Math.cos(root.platter-angle * 1deg) * 7.13 * root.mm - 1.6 * root.mm;
-                }
-                // the hub (the old stick click: a tap here)
-                Rectangle {
-                    x: parent.width / 2 - 2.2 * root.mm; y: parent.height / 2 - 2.2 * root.mm; width: 4.4 * root.mm; height: 4.4 * root.mm;
-                    border-radius: 2.2 * root.mm; background: #26282b; border-width: 1px; border-color: #3a3d41;
                 }
             }
             platter-focus := FocusScope {
@@ -986,6 +956,26 @@ export component DeviceFrame inherits Window {
                 hub-touch := TouchArea {
                     x: parent.width / 2 - 2.4 * root.mm; y: parent.height / 2 - 2.4 * root.mm; width: 4.8 * root.mm; height: 4.8 * root.mm;
                     clicked => { root.stick-clicks += 1; if !root.stick-owned { root.navigation-pressed(4); } }
+                }
+            }
+        }
+        // ROVE front decal (#CC2C00, the four tiles of assets/svg_src/rove_logo.svg: 384 x 90 units), 36.5 mm wide, under the pads.
+        // Placement is a first choice (owner has not fixed it): right-aligned with the pad block, x 147.53 mm, y 71.5 mm.
+        rove-logo := Rectangle {
+            visible: !root.panel-only;
+            property <length> u: 36.5 * root.mm / 384;
+            x: 147.53 * root.mm; y: 71.5 * root.mm; width: 384 * self.u; height: 90 * self.u;
+            for t[i] in [
+                "M0 0H48Q60 0 60 12V26Q60 36 50 38L60 60H43L34 40H14V60H0ZM14 14V26H44Q46 26 46 24V16Q46 14 44 14Z",
+                "M12 0H48Q60 0 60 12V48Q60 60 48 60H12Q0 60 0 48V12Q0 0 12 0ZM16 14Q14 14 14 16V44Q14 46 16 46H44Q46 46 46 44V16Q46 14 44 14Z",
+                "M0 0H17L30 38L43 0H60L40 60H20Z",
+                "M0 0H60V14H14V23H52V37H14V46H60V60H0Z"
+            ] : Rectangle {
+                x: i * 98 * rove-logo.u; y: 0px; width: 90 * rove-logo.u; height: 90 * rove-logo.u;
+                border-radius: 15 * rove-logo.u; background: #CC2C00;
+                Path {
+                    x: 15 * rove-logo.u; y: 15 * rove-logo.u; width: 60 * rove-logo.u; height: 60 * rove-logo.u;
+                    viewbox-width: 60; viewbox-height: 60; commands: t; fill: #151515; fill-rule: FillRule.evenodd;
                 }
             }
         }
