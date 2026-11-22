@@ -80,3 +80,18 @@ reach 12 px above the rim or 24 px either side of the sensor and clear each othe
 
 Nothing here has been checked against a physical unit; proportions come from the script's numbers, the finish from the reference picture by eye (no colour was sampled with a tool beyond looking at the pictures). The
 Prog keys' function and the power key's behaviour need a decision from the owner.
+
+## Update 22 Nov 2026: the frame follows case v22
+
+Geometry from `rove_mech_v16.py` (the v22 scripts are not on the Mac), speaker, finish and legends from the 21 Nov design notes. This
+supersedes the rows above where they differ.
+
+- Finish: front plate matte black (#151515), frame / back plate / side wall #0f0f0f, platter and speaker matte black; flat colours,
+  no brushing (the owner dropped brushed aluminium on 21 Nov). Corner radius 1 mm (was 5), 0.2 mm chamfers as a faint lighter edge.
+- Side keys and L1 / R1 are white with legends engraved 0.2 mm on the cap: power symbol, +, -, 1, 2, L1, R1. Power moved to the right
+  edge at y 14 (v16 `FKEYS`), drawn, not clickable; the top wall at x 150 now shows the link-only USB-C (9.4 x 3.7 mm). L1 spans
+  x 1.3 to 34.35, R1 x 164.0 to 198.4.
+- Platter: 23.0 mm disc in a 23.2 mm hole at (15.07, 59.0); dot #CC2C00, 3.2 mm at 0.62 of the radius; strobe ring and pointer scaled.
+- Speaker at the top right, plate (158.85, 8.25): 25 x 6 mm stadium opening with 31 hexagons (R 0.95, pitch 2.245) in 3 rows of 10 / 11 / 10.
+- Depth sensors: 6.0 x 2.8 mm rounded slots at (17.45, 9.25) and (185.65, 8.45); hand LEDs unchanged at x 21.5 / 180.4, y 8.385.
+- Not drawn: the SZYK engraving (on the left end face, not visible from the front) and the ROVE front decal (no position in the sources).
