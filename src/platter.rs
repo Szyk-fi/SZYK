@@ -41,7 +41,11 @@ pub const MAX_DRAG: f32 = 4.0;
 /// The speed loop's time constant with torque to spare, seconds.
 const SPEED_TAU: f64 = 0.02;
 /// The position loop of `Motor::hold`, N m / rad.
-const HOLD_K: f64 = 0.3;
+pub const HOLD_K: f64 = 0.3;
+/// The fastest a held angle may be moving, rad/s (the motor's top speed, 300 rpm, and a little over).
+pub const HOLD_RATE_MAX: f32 = 40.0;
+/// A held angle runs on at its rate for at most this long after a command (an app that stops commanding stops it).
+const HOLD_AGE_MAX: f64 = 0.1;
 /// An end stop's wall, N m / rad (the torque limit caps it).
 const STOP_K: f64 = 0.5;
 /// The simulated hand: a stiff spring and damper between the finger and the disc, and the most it can push.
@@ -103,10 +107,14 @@ pub struct Motor {
     pub drag: f32,
     /// Hold this angle (radians) instead of a speed: the motor turns the platter there and keeps it there.
     pub hold: Option<f64>,
+    /// With `hold`: how fast the held angle is moving, rad/s (0: it stands still). The held angle then runs on at this
+    /// rate from the moment the command arrives, so an app that sends a new target 30 times a second gets a smooth
+    /// moving target (a position loop with velocity feed-forward) and not a staircase. Etch uses it to play a curve.
+    pub hold_rate: f32,
 }
 
 impl Motor {
-    pub const OFF: Motor = Motor { rpm: 0.0, torque: 0.0, haptic: Haptic::Free, drag: 0.0, hold: None };
+    pub const OFF: Motor = Motor { rpm: 0.0, torque: 0.0, haptic: Haptic::Free, drag: 0.0, hold: None, hold_rate: 0.0 };
 
     pub fn spin(rpm: f32, torque: f32) -> Motor {
         Motor { rpm, torque, ..Motor::OFF }
@@ -125,6 +133,7 @@ impl Motor {
             haptic: self.haptic,
             drag: fin(self.drag).clamp(0.0, MAX_DRAG),
             hold: self.hold.filter(|h| h.is_finite()),
+            hold_rate: fin(self.hold_rate).clamp(-HOLD_RATE_MAX, HOLD_RATE_MAX),
         }
     }
 }
@@ -150,6 +159,10 @@ pub struct Model {
     /// Radians per second.
     pub vel: f64,
     integ: f64,
+    /// The last held angle and rate commanded, and how long ago it arrived (see `Motor::hold_rate`).
+    hold_cmd: Option<f64>,
+    hold_rate_cmd: f32,
+    hold_age: f64,
     hand: Hand,
     pub ticks: u64,
 }
@@ -167,8 +180,18 @@ impl Model {
         let mut t = 0.0;
         if let Some(h) = m.hold {
             self.integ = 0.0;
-            t += HOLD_K * (h - th) - 2.0 * (HOLD_K * INERTIA).sqrt() * w;
-        } else if m.rpm != 0.0 {
+            if self.hold_cmd != Some(h) || self.hold_rate_cmd != m.hold_rate {
+                (self.hold_cmd, self.hold_rate_cmd, self.hold_age) = (Some(h), m.hold_rate, 0.0);
+            } else {
+                self.hold_age += DT;
+            }
+            let v = m.hold_rate as f64;
+            let target = h + v * self.hold_age.min(HOLD_AGE_MAX);
+            t += HOLD_K * (target - th) - 2.0 * (HOLD_K * INERTIA).sqrt() * (w - v);
+        } else {
+            self.hold_cmd = None;
+        }
+        if m.hold.is_some() && false {} else if m.rpm != 0.0 {
             let e = rpm_to_rads(m.rpm) - w;
             let kp = INERTIA / SPEED_TAU;
             // the integral part is what holds 1 rpm against the bearing's friction; it does not wind up while the
@@ -678,6 +701,31 @@ mod tests {
         s.flick(5.0);
         run(&mut s, 1.0);
         assert!((s.model.angle - 3.0).abs() < 0.01, "a knock is taken back");
+    }
+
+    #[test]
+    fn a_hold_with_a_rate_follows_a_moving_target_smoothly() {
+        // a target that moves at 2 rad/s, commanded 30 times a second the way Etch does: with the rate the platter keeps
+        // within a degree or two of it; without the rate it lags by the step and the spring
+        let track = |with_rate: bool| {
+            let mut s = Sim::new();
+            let (rate, tick) = (2.0f64, 1.0 / 30.0);
+            let mut worst = 0.0f64;
+            for k in 0..90 {
+                let t = k as f64 * tick;
+                // the angle for the middle of the coming tick, and the slope
+                let mid = rate * (t + tick / 2.0);
+                s.set_motor(Motor { hold: Some(mid - if with_rate { rate * tick / 2.0 } else { 0.0 }), hold_rate: if with_rate { rate as f32 } else { 0.0 }, torque: 8.0, ..Motor::OFF });
+                s.advance(tick);
+                if k > 10 {
+                    worst = worst.max((s.model.angle - rate * (t + tick)).abs());
+                }
+            }
+            worst
+        };
+        let (with, without) = (track(true), track(false));
+        assert!(with < 0.05, "with the rate: {with} rad off");
+        assert!(with < without, "the rate helps: {with} against {without}");
     }
 
     #[test]

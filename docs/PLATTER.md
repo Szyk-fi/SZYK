@@ -39,6 +39,7 @@ platter: the motor is off and the simulator's shell shows the stick.
 | `haptic` | `Free`; `Detents { count, strength }` (notches a turn, the first at angle 0, peak torque into a notch); `Spring { centre, strength }` (mN m per radian from the centre); `Stops { lo, hi, strength }` (walls at two angles) |
 | `drag` | drag against the motion, mN m per rad/s, 0 to 4 |
 | `hold` | an angle to go to and stay at, instead of a speed |
+| `hold_rate` | rad/s, added for Etch: the held angle keeps running on at this rate after the command (for up to 0.1 s, so a command that stops coming does not run away), and the hold's damping is taken against it. A screen that sends a new `hold` 30 times a second with the curve's value and slope there gives a platter that moves smoothly along the curve instead of in steps. 0 (the default) is the old behaviour exactly; limited to 40 rad/s |
 
 `Motor::sane()` brings any command inside these limits; the port applies it to every command. With `torque` 0 the
 motor does nothing at all (`Motor::OFF`).
@@ -117,9 +118,9 @@ within 1 % (tested in the model, both directions).
 
 ## 7. Tests
 
-`cargo test --release --lib -- platter::` (12 tests): spin-up times and the 1 to 300 rpm range, a command outside the
+`cargo test --release --lib -- platter::` (13 tests): spin-up times and the 1 to 300 rpm range, a command outside the
 limits is brought inside, a hand stops it and letting go returns it to speed, the hand turns it both ways, detents
 settle on a detent (7, 16 and 32 a turn) and the hand carries it to the next, a spring returns it to its centre, end
-stops hold it in, a flick coasts and dies away and drag stops it sooner, `hold` goes to an angle and stays, the same
+stops hold it in, a flick coasts and dies away and drag stops it sooner, `hold` goes to an angle and stays, `hold_rate` follows a moving target (Etch), the same
 commands give the same motion bit for bit, the port carries readings and commands, the follower gives every sample a
 position with no jump, the shell's hand drags, pushes and lets go.
