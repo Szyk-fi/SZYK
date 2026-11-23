@@ -27,13 +27,16 @@ done < .deployignore
 
 open="set ftp:ssl-force true; set ftp:ssl-protect-data true; set net:max-retries 2; open -u '$USER_NAME','$PASS' $HOST"
 
+# lftp prints full URLs, password included, in its verbose output; mask it before it reaches the screen.
+mask() { sed "s#${USER_NAME//@/%40}:[^@]*@#${USER_NAME//@/%40}:***@#g"; }
+
 case "$cmd" in
   backup)
     dest="$HOME/szyk-backup-$(date +%Y%m%d-%H%M)"; mkdir -p "$dest"
-    lftp -c "$open; mirror --verbose $REMOTE '$dest'"; echo "Saved to $dest" ;;
+    lftp -c "$open; mirror --verbose $REMOTE '$dest'" 2>&1 | mask; echo "Saved to $dest" ;;
   dry-run)
-    lftp -c "$open; mirror -R --dry-run --verbose $extra $excl . $REMOTE" ;;
+    lftp -c "$open; mirror -R --dry-run --verbose $extra $excl . $REMOTE" 2>&1 | mask ;;
   upload)
-    lftp -c "$open; mirror -R --verbose --only-newer $extra $excl . $REMOTE" ;;
+    lftp -c "$open; mirror -R --verbose --only-newer $extra $excl . $REMOTE" 2>&1 | mask ;;
   *) echo "usage: $0 backup | dry-run [--delete] | upload [--delete]" >&2; exit 2 ;;
 esac

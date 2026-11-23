@@ -4,3 +4,4 @@
 .deployignore
 README.md
 deploy.sh
+.gitignore
