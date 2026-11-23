@@ -194,6 +194,7 @@ impl Hiss {
 
 
 /// One whole-number setting of an app: an enumeration (wraps round) or a number (stops at its ends).
+#[derive(Clone, Copy)]
 pub struct Def {
     pub label: &'static str,
     pub min: i32,

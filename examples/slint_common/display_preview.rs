@@ -90,7 +90,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "patchhome" => verify_patchhome(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "chipset" => verify_chipset(&ui, &window, directory), "phrase" => verify_phrase(&ui, &window, directory), "encore" | "stage" => verify_encore(&ui, &window, directory), "scribble" => verify_scribble(&ui, &window, directory), "etch" => verify_etch(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "chipset" => verify_chipset(&ui, &window, directory), "phrase" => verify_phrase(&ui, &window, directory), "encore" | "stage" => verify_encore(&ui, &window, directory), "scribble" => verify_scribble(&ui, &window, directory), "etch" => verify_etch(&ui, &window, directory), "fathom" => verify_fathom(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -6558,6 +6558,73 @@ fn verify_phrase(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
 
 /// Etch: the real screens in each mode, written as `etch1-<mode>-<state>.png`, with the tracking of the platter against
 /// the curve measured on the way, and the shell with the platter where the stick was.
+fn verify_fathom(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::fathom::FathomApp;
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Fathom".into());
+    let shot = |name: &str| save(window, directory, &format!("fathom-{name}"), 800, 480);
+    let bus = Arc::new(AudioBus::new());
+    let mut app = FathomApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::clone(&bus));
+    let mut proc = app.audio_processor().unwrap();
+    let peak = std::cell::Cell::new(0.0f32);
+    let worst = std::cell::Cell::new(0.0f64);
+    let run = |app: &mut FathomApp, proc: &mut Box<dyn audio::AudioProcessor>, ticks: usize, input: &Input| {
+        for _ in 0..ticks {
+            app.tick(input);
+            for _ in 0..3 {
+                let mut buf = vec![0.0f32; 512 * 2];
+                let t = std::time::Instant::now();
+                proc.process(&mut buf, 2, 48_000.);
+                worst.set(worst.get().max(t.elapsed().as_secs_f64() * 1e6));
+                peak.set(buf.iter().fold(peak.get(), |m, x| m.max(x.abs())));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen, app: &mut FathomApp| {
+        ui.set_hint_text(app.hint().into());
+        let extra = app.slint_extra();
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let tap = |app: &mut FathomApp, x: f32, y: f32| { app.pointer(x, y); app.pointer(-1.0, -1.0); };
+    let idle = Input::default();
+    let tab = |app: &mut FathomApp, i: usize| tap(app, 12.0 + i as f32 * 194.0 + 95.0, 408.0);
+    run(&mut app, &mut proc, 20, &idle);
+    assert_eq!(peak.get(), 0.0, "Fathom is silent when it opens");
+    refresh(ui, &mut app);
+    shot("1-loops-stopped");
+    let mut sel = Input::default();
+    sel.nav_select = true;
+    run(&mut app, &mut proc, 1, &sel);
+    run(&mut app, &mut proc, 400, &idle);
+    refresh(ui, &mut app);
+    shot("2-loops-playing");
+    tab(&mut app, 1);
+    run(&mut app, &mut proc, 20, &idle);
+    refresh(ui, &mut app);
+    shot("3-scene");
+    tab(&mut app, 2);
+    run(&mut app, &mut proc, 20, &idle);
+    refresh(ui, &mut app);
+    shot("4-space");
+    tab(&mut app, 3);
+    run(&mut app, &mut proc, 20, &idle);
+    refresh(ui, &mut app);
+    shot("5-platter");
+    tab(&mut app, 0);
+    let mut r1 = Input::default();
+    r1.shoulder_press[1] = true;
+    run(&mut app, &mut proc, 1, &r1);
+    run(&mut app, &mut proc, 5, &idle);
+    refresh(ui, &mut app);
+    shot("6-sheet");
+    println!("FATHOM peak {:.3}, worst 512-frame block {:.0} us (budget 10667 us)", peak.get(), worst.get());
+}
+
 fn verify_etch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
     use apps::etch::{library, model::*, ui as eui, EtchApp, Tool};
     use std::sync::atomic::Ordering::Relaxed;
