@@ -5,3 +5,5 @@
 README.md
 deploy.sh
 .gitignore
+.well-known
+cgi-bin
