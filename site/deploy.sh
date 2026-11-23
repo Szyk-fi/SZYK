@@ -25,7 +25,14 @@ while IFS= read -r line; do
   excl="$excl --exclude-glob ${line#/}"
 done < .deployignore
 
-open="set ftp:ssl-force true; set ftp:ssl-protect-data true; set net:max-retries 2; open -u '$USER_NAME','$PASS' $HOST"
+# Homebrew's lftp often cannot find the system CA list; point it at one (verification stays on).
+CA=""
+for f in /etc/ssl/cert.pem /opt/homebrew/etc/openssl@3/cert.pem /opt/homebrew/etc/ca-certificates/cert.pem; do
+  [ -f "$f" ] && CA="$f" && break
+done
+[ -n "$CA" ] && cafile="set ssl:ca-file '$CA'; " || cafile=""
+
+open="${cafile}set ftp:ssl-force true; set ftp:ssl-protect-data true; set net:max-retries 2; open -u '$USER_NAME','$PASS' $HOST"
 
 # lftp prints full URLs, password included, in its verbose output; mask it before it reaches the screen.
 mask() { sed "s#${USER_NAME//@/%40}:[^@]*@#${USER_NAME//@/%40}:***@#g"; }
