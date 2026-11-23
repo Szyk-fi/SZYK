@@ -1,347 +1,234 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ROVE: one instrument for every idea | SZYK</title>
-<meta name="description" content="ROVE is a handheld instrument that runs apps. Synths, drum machines, sequencers and effects share one audio engine, and you can build your own. Try 25 apps in your browser.">
-<meta name="theme-color" content="#0C0D0E">
-<meta name="indiegogo-url" content="https://www.indiegogo.com/">
-<meta property="og:title" content="ROVE: one instrument for every idea">
-<meta property="og:description" content="A handheld instrument that runs apps. Try 25 of them in your browser.">
-<meta property="og:type" content="website">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<title>ROVE by SZYK</title>
+<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=1792162400">
-</head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
+<style>
+/* ROVE by SZYK. Monotone on purpose: the only colour on the page lives inside the
+   device screen and its pad lights, exactly as it does on the real unit. */
 
-<header class="site-header dark">
-  <div class="wrap">
-    <a class="brand" href="#top" aria-label="SZYK, home"><img src="assets/szyk-logo-light.svg" alt="SZYK" width="111" height="26"></a>
-    <nav class="nav" aria-label="Main">
-      <a href="#play">Try it</a>
-      <a href="#why">Why ROVE</a>
-      <a href="#build">Build your own</a>
-      <a href="#specs">Specs</a>
-      <a href="#open">Open source</a>
-      <a href="#faq">FAQ</a>
-      <a href="showcase.html">Showcase</a>
-      <a class="btn btn--sm" data-igg href="https://www.indiegogo.com/">Back it on Indiegogo</a>
-    </nav>
-  </div>
-</header>
+:root {
+  --ink-0: #0C0D0E;     /* page, dark */
+  --ink-1: #141517;     /* raised surfaces, dark */
+  --line-d: #2A2D31;    /* hairlines on dark */
+  --paper-0: #F1F1EE;   /* page, light */
+  --line-l: #C9C9C3;    /* hairlines on light */
+  --text-d: #ECECE9;    /* text on dark   (16.9:1 on --ink-0) */
+  --mute-d: #A3A5A8;    /* muted on dark  (7.6:1) */
+  --text-l: #0E0F10;    /* text on light  (17.6:1 on --paper-0) */
+  --mute-l: #4A4C4F;    /* muted on light (7.6:1) */
 
-<main id="main">
-
-<!-- ======================= HERO ======================= -->
-<section class="hero dark" id="top">
-  <div class="wrap">
-    <img class="hero__logo" src="assets/rove-logo-light.svg" alt="ROVE" width="325" height="76">
-    <h1>One instrument for every idea.</h1>
-    <p class="lede">ROVE is a handheld instrument that runs apps. Synths, drum machines, sequencers and effects share one real-time audio engine, so everything connects to everything. When the instrument you need doesn’t exist, you build it.</p>
-    <div class="hero__cta">
-      <a class="btn" href="#play">Try 25 apps in your browser</a>
-      <a class="btn btn--line" data-igg href="https://www.indiegogo.com/">Back it on Indiegogo</a>
-    </div>
-  </div>
-</section>
-
-<!-- ======================= THE HANDHELD ======================= -->
-<section class="stage dark" id="play" aria-labelledby="play-h">
-  <div class="wrap">
-    <h2 id="play-h" class="sr-only">Try ROVE in your browser</h2>
-    <div class="stage__bar">
-      <span><b>Browser preview</b> · 25 apps · sound on</span>
-      <span class="stage__tools">
-        <label class="vol">Volume <input id="vol" type="range" min="0" max="100" value="75" aria-label="Master volume"></label>
-        <button class="btn btn--line btn--sm" id="silence" type="button">Silence all</button>
-      </span>
-    </div>
-
-    <div class="rotate" role="status">
-      <svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><g class="phone"><rect x="40" y="16" width="40" height="88" rx="7"/><circle cx="60" cy="94" r="2.5" fill="currentColor" stroke="none"/></g></svg>
-      <p>Turn your phone sideways to play ROVE.<small>The device is built to be held in landscape.</small></p>
-    </div>
-
-    <div class="hh-fit" id="fit">
-      <div class="hh" id="rove" tabindex="0" role="group" aria-label="ROVE handheld simulator. Focus it, then use the keyboard: digits and letters 1 2 3 4, Q W E R, A S D F, Z X C V play the pads; arrow keys are the D-pad; Enter is select; F1 to F4 are the function keys; I J K L move the stick; Escape leaves.">
-        <button class="hh__shoulder" data-btn="l1" style="left:45px" type="button" aria-label="L1 shoulder">L1</button>
-        <button class="hh__shoulder" data-btn="r1" style="left:1251px" type="button" aria-label="R1 shoulder">R1</button>
-        <div class="hh__body"></div>
-        <div class="hh__cam" aria-hidden="true" style="left:1077px;top:82px"></div>
-
-        <div class="hh__hand" data-hand="0" style="left:80px;top:64px" aria-hidden="true"><i></i><div class="bar"><b></b></div><span>HAND L</span><em class="hh__as" data-as="hand0" style="left:0;top:38px;width:116px"></em></div>
-        <div class="hh__hand" data-hand="1" style="left:1320px;top:64px" aria-hidden="true"><i></i><div class="bar"><b></b></div><span>HAND R</span><em class="hh__as" data-as="hand1" style="left:-44px;top:38px;width:116px;text-align:right"></em></div>
-
-        <div class="hh__bezel" style="left:200px;top:84px">
-          <div class="hh__screen">
-            <canvas id="screen" width="800" height="480" aria-hidden="true"></canvas>
-          </div>
-        </div>
-
-        <div class="hh__dpad" style="left:44px;top:136px" role="group" aria-label="D-pad">
-          <button class="hh__dir" data-dir="up" type="button" aria-label="Up"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 6 5 17h14z"/></svg></button>
-          <button class="hh__dir" data-dir="left" type="button" aria-label="Left"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 12l11-7v14z"/></svg></button>
-          <button class="hh__dir" data-dir="right" type="button" aria-label="Right"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 12 7 5v14z"/></svg></button>
-          <button class="hh__dir" data-dir="down" type="button" aria-label="Down"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 18 5 7h14z"/></svg></button>
-          <button class="hh__sel" type="button" aria-label="Select"></button>
-        </div>
-        <div class="hh__stick" id="stick" style="left:64px;top:328px" role="application" aria-label="Analog stick. Drag, or use I J K L." tabindex="-1"><div class="cap"></div></div>
-        <div class="hh__as" data-as="stick" style="left:20px;top:438px;width:192px;text-align:center" aria-hidden="true"></div>
-
-        <div class="hh__deck" style="left:1042px;top:140px"></div>
-        <div class="hh__pads" id="pads" style="left:1050px;top:148px" role="group" aria-label="Pads"></div>
-        <div class="hh__speaker" aria-label="SZYK speaker slots" style="left:1095px;top:530px">
-          <i style="left:0px;top:8px;height:14px"></i>
-          <i style="left:0px;top:48px;height:9px"></i>
-          <i style="left:8px;top:0px;height:30px"></i>
-          <i style="left:8px;top:48px;height:9px"></i>
-          <i style="left:16px;top:0px;height:9px"></i>
-          <i style="left:16px;top:24px;height:9px"></i>
-          <i style="left:16px;top:48px;height:9px"></i>
-          <i style="left:24px;top:0px;height:9px"></i>
-          <i style="left:24px;top:24px;height:9px"></i>
-          <i style="left:24px;top:48px;height:9px"></i>
-          <i style="left:32px;top:0px;height:9px"></i>
-          <i style="left:32px;top:24px;height:9px"></i>
-          <i style="left:32px;top:48px;height:9px"></i>
-          <i style="left:40px;top:0px;height:9px"></i>
-          <i style="left:40px;top:24px;height:30px"></i>
-          <i style="left:48px;top:32px;height:14px"></i>
-          <i style="left:72px;top:0px;height:9px"></i>
-          <i style="left:72px;top:48px;height:9px"></i>
-          <i style="left:80px;top:0px;height:9px"></i>
-          <i style="left:80px;top:40px;height:14px"></i>
-          <i style="left:88px;top:0px;height:9px"></i>
-          <i style="left:88px;top:32px;height:22px"></i>
-          <i style="left:96px;top:0px;height:9px"></i>
-          <i style="left:96px;top:24px;height:14px"></i>
-          <i style="left:96px;top:48px;height:9px"></i>
-          <i style="left:104px;top:0px;height:9px"></i>
-          <i style="left:104px;top:16px;height:14px"></i>
-          <i style="left:104px;top:48px;height:9px"></i>
-          <i style="left:112px;top:0px;height:22px"></i>
-          <i style="left:112px;top:48px;height:9px"></i>
-          <i style="left:120px;top:0px;height:14px"></i>
-          <i style="left:120px;top:48px;height:9px"></i>
-          <i style="left:144px;top:0px;height:14px"></i>
-          <i style="left:152px;top:0px;height:22px"></i>
-          <i style="left:160px;top:16px;height:14px"></i>
-          <i style="left:168px;top:24px;height:30px"></i>
-          <i style="left:176px;top:16px;height:14px"></i>
-          <i style="left:184px;top:0px;height:22px"></i>
-          <i style="left:192px;top:0px;height:14px"></i>
-          <i style="left:216px;top:0px;height:54px"></i>
-          <i style="left:224px;top:0px;height:54px"></i>
-          <i style="left:232px;top:24px;height:9px"></i>
-          <i style="left:240px;top:16px;height:22px"></i>
-          <i style="left:248px;top:8px;height:14px"></i>
-          <i style="left:248px;top:32px;height:14px"></i>
-          <i style="left:256px;top:0px;height:14px"></i>
-          <i style="left:256px;top:40px;height:14px"></i>
-          <i style="left:264px;top:0px;height:9px"></i>
-          <i style="left:264px;top:48px;height:9px"></i>
-        </div>
-      </div>
-    </div>
-
-    <p class="sr-only" id="live" aria-live="polite"></p>
-
-    <div class="stage__hint">
-      <p><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> <kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd> <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd> <kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd> play the pads. Click the device first.</p>
-      <p>Arrows = D-pad · <kbd>Enter</kbd> select · <kbd>F1</kbd>–<kbd>F4</kbd> · <kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> stick · <kbd>[</kbd> <kbd>]</kbd> L1 R1 · <kbd>Esc</kbd> leave. <strong>L1</strong> latches the Controls layer: tap a pad to pick a control, then move the stick or a hand sensor to assign it. The labels by the stick and sensors show what they do in the open app.</p>
-    </div>
-    <p class="stage__note">The original ROVE app engines run here through WebAssembly, sharing audio, notes and modulation. Use CONNECT and each app’s MENU to patch them together. Browser audio and local files replace the device’s physical inputs; radio reception and external MIDI/CV are device features.</p>
-  </div>
-</section>
-
-<!-- ======================= WHY ======================= -->
-<section class="section light" id="why" aria-labelledby="why-h">
-  <div class="wrap split">
-    <div>
-      <p class="eyebrow">Why ROVE</p>
-      <h2 id="why-h">The best of what you own, and what comes next.</h2>
-      <p class="lede" style="margin-top:28px">ROVE doesn’t replace your gear. It connects to it. Legacy equipment is why we’re here, and we’re moving forward while embracing the past.</p>
-    </div>
-    <ol class="problems">
-      <li><span class="n">01</span><div><h3>Talk to your modular.</h3><p>Send <strong>CV and gates</strong> out to the rack you’ve already built, and bring voltages back in. ROVE’s sequencers, generators and hand sensors become new sources of movement for your modular synth.</p></div></li>
-      <li><span class="n">02</span><div><h3>Direct the synths you love.</h3><p>With <strong>MIDI in and out</strong>, ROVE can stand in front of the instruments you already play. Use it as a possibility machine: generate patterns, morph parameters, and let your classic gear do what it does best.</p></div></li>
-      <li><span class="n">03</span><div><h3>One engine, every idea.</h3><p>Inside, every app shares one real-time engine and one modulation bus, so <strong>anything can feed anything</strong>. Instruments, effects and sequencers behave like parts of a single instrument.</p></div></li>
-      <li><span class="n">04</span><div><h3>Hands-on, wherever you play.</h3><p>A pad deck, D-pad, stick and two hand sensors keep you <strong>making music, not managing menus</strong>, whether you’re at the rack, on the couch or on the road.</p></div></li>
-      <li><span class="n">05</span><div><h3>Sample from the built-in radio.</h3><p>Capture broadcasts directly into your music. Chop a moment onto pads, then play it through the connected apps.</p></div></li>
-      <li><span class="n">06</span><div><h3>Record the world around you.</h3><p>Use ROVE as a <strong>field recorder</strong> to collect voices, textures and sounds wherever you go, then turn recordings into instruments.</p></div></li>
-      <li><span class="n">07</span><div><h3>Listen in high fidelity.</h3><p>ROVE is also a <strong>high-fidelity audio player</strong> for your music, reference tracks and recordings. Playback and sampling belong to the same connected instrument.</p></div></li>
-    </ol>
-  </div>
-</section>
-
-<!-- ======================= BUILD YOUR OWN ======================= -->
-<section class="section dark" id="build" aria-labelledby="build-h">
-  <div class="wrap">
-    <p class="eyebrow">Make your own</p>
-    <h2 id="build-h" style="max-width:18ch">An app is a small thing. Make the one you need.</h2>
-    <p class="lede" style="margin-top:28px">ROVE’s apps are small and self-contained. A new one is a single source file and a short manifest, and the system does the rest.</p>
-    <div class="ways">
-      <div class="way"><span class="tag">Add to one</span><h3>Presets and scripts.</h3><p>Some apps only need presets or scripts added to them. Change what an instrument does without touching its engine.</p></div>
-      <div class="way"><span class="tag">Start from a template</span><h3>A working app on day one.</h3><p>Copy the template app and you have real, compiling code with controls, a screen and sound. Change it one piece at a time.</p></div>
-      <div class="way"><span class="tag">Start from the ground up</span><h3>Write it, or have an AI help.</h3><p>Rewrite an app from scratch. If your coding skills aren’t there yet, an AI system like Claude or ChatGPT can write it with you.</p></div>
-    </div>
-<pre class="code" aria-label="Excerpt from the template app"><code><span class="c">// the controls arrive once per frame; audio runs on its own thread</span>
-fn tick(&amp;mut self, input: &amp;Input) {
-    self.held.store(input.grid[0], Ordering::Relaxed);
-    if input.knob1 != 0 {
-        let next = (self.freq.get() * 1.05f32.powf(input.knob1 as f32)).clamp(MIN_FREQ, MAX_FREQ);
-        self.freq.set(next);
-    }
+  --font: "Space Grotesk", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --gutter: clamp(20px, 5vw, 48px);
+  color-scheme: dark;
 }
 
-<span class="c">// the screen is yours: 640 x 360</span>
-fn draw(&amp;mut self, fb: &amp;mut FrameBuffer) {
-    Text::new("Template", Point::new(20, 30), title).draw(fb).ok();
-    Text::new(&amp;format!("Frequency {:.0} Hz", self.freq.get()), Point::new(20, 60), dim).draw(fb).ok();
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--ink-0); color: var(--text-d); font: 400 1.0625rem/1.65 var(--font); -webkit-font-smoothing: antialiased; }
+img, svg { max-width: 100%; }
+a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.02em; line-height: 1.06; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 3px; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip { position: absolute; left: 12px; top: -80px; z-index: 100; background: #fff; color: #000; padding: 12px 18px; border-radius: 4px; font-weight: 600; }
+.skip:focus { top: 12px; }
+.wrap { width: min(1200px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+
+.eyebrow { font: 500 0.78rem/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute-d); margin-bottom: 20px; }
+.light .eyebrow { color: var(--mute-l); }
+
+.dark  { background: var(--ink-0); color: var(--text-d); }
+.light { background: var(--paper-0); color: var(--text-l); color-scheme: light; }
+.light :focus-visible { outline-color: #000; }
+.section { padding-block: clamp(72px, 10vw, 140px); }
+h2 { font-size: clamp(2.1rem, 4.6vw, 3.6rem); }
+.lede { font-size: clamp(1.1rem, 1.8vw, 1.35rem); line-height: 1.5; color: var(--mute-d); max-width: 40em; }
+.light .lede { color: var(--mute-l); }
+
+/* ---------- buttons ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.7em;
+  min-height: 52px; padding: 0.75em 1.6em; border-radius: 4px; border: 1px solid transparent;
+  font: 600 1rem/1 var(--font); letter-spacing: 0.01em; text-decoration: none; cursor: pointer;
+  background: #fff; color: #000; transition: background 0.15s, color 0.15s;
 }
+.btn:hover { background: #d9d9d6; text-decoration: none; }
+.btn--line { background: transparent; color: inherit; border-color: currentColor; }
+.btn--line:hover { background: rgba(255, 255, 255, 0.1); }
+.btn--sm { min-height: 44px; padding: 0.55em 1.2em; font-size: 0.95rem; }
 
-<span class="c">// the audio callback: never blocks, never allocates</span>
-fn process(&amp;mut self, buffer: &amp;mut [f32], channels: usize, sample_rate: f32) {
-    for frame in buffer.chunks_mut(channels) {
-        let sample = (self.phase * TAU).sin() * self.amp * volume;
-        self.phase = (self.phase + freq / sample_rate).fract();
-        for out in frame.iter_mut() { *out = sample; }
-    }
-}</code></pre>
-    <p class="code-cap">Excerpt from the template app in the ROVE source. A real app starts from a copy of that file.</p>
-  </div>
-</section>
+/* ---------- header ---------- */
+.site-header { position: absolute; inset: 0 0 auto 0; z-index: 20; padding-block: 22px; background: transparent; }
+.site-header .wrap { display: flex; align-items: center; gap: 12px 36px; flex-wrap: wrap; }
+.brand { display: block; line-height: 0; }
+.brand img { height: 26px; width: auto; display: block; }
+.nav { margin-left: auto; display: flex; align-items: center; gap: 4px 28px; flex-wrap: wrap; font: 500 0.95rem var(--font); }
+.nav a:not(.btn) { text-decoration: none; padding: 10px 2px; color: var(--mute-d); }
+.nav a:not(.btn):hover { color: #fff; }
 
-<!-- ======================= SPECS ======================= -->
-<section class="section light" id="specs" aria-labelledby="specs-h">
-  <div class="wrap split">
-    <div>
-      <p class="eyebrow">Specifications</p>
-      <h2 id="specs-h">What’s in the box.</h2>
-    </div>
-    <div>
-      <table class="specs">
-        <tbody>
-          <tr><th scope="row">Display</th><td>800 × 480 landscape multitouch screen (proposed). App raster artwork keeps its native proportions.</td></tr>
-          <tr><th scope="row">Processor</th><td>STM32N6: Arm Cortex-M55 up to 800 MHz.</td></tr>
-          <tr><th scope="row">AI processing</th><td>Neural-ART NPU on the same chip, up to 600 GOPS, for the AI apps.</td></tr>
-          <tr><th scope="row">Memory</th><td>128 MB of high-speed external RAM (two 64 MB devices), plus 4.2 MB of on-chip RAM shared by the processor and the NPU.</td></tr>
-          <tr><th scope="row">Audio out (DAC)</th><td>AKM AK4191EQ audio DAC stage: PCM up to 1,536 kHz and DSD up to DSD1024 at the chip level, with a dedicated headphone output amplifier, a clean dual-rail analog supply and a built-in speaker. ROVE’s audio runs at 48, 96 or 192 kHz from one master clock.</td></tr>
-          <tr><th scope="row">Audio in (ADC)</th><td>AKM AK5572EN stereo ADC: 32-bit, up to 768 kHz sampling, 121 dB dynamic range. Expansion cards can add more inputs, each with its own converters.</td></tr>
-          <tr><th scope="row">Wireless</th><td>Bluetooth, sharing the unit’s audio clock.</td></tr>
-          <tr><th scope="row">Connectivity</th><td>USB-C, and TRRS MIDI in and out. USB MIDI and controller support, including Ableton Push 2.</td></tr>
-          <tr><th scope="row">Storage</th><td>microSD card for apps, presets and samples.</td></tr>
-          <tr><th scope="row">Lighting</th><td>Addressable RGB LEDs (APA102) that light the controls.</td></tr>
-          <tr><th scope="row">Play surface</th><td>4×4 pad deck, D-pad, analog stick, L1 / R1, two depth sensors for hand control, and a small camera above the pad deck.</td></tr>
-          <tr><th scope="row">Expansion</th><td>Four card slots. Cards can add MIDI in/out, CV in/out, sensors, audio in/out and more, and you choose your four.</td></tr>
-          <tr><th scope="row">Audio engine</th><td>One real-time engine and one modulation bus shared by every app, with a mixer channel per app.</td></tr>
-          <tr><th scope="row">Capture &amp; playback</th><td>Built-in radio for sampling, field recording, and high-fidelity audio playback.</td></tr>
-          <tr><th scope="row">Software</th><td>Instruments, effects and sequencers today, plus your own. Open source, with a community to share apps.</td></tr>
-        </tbody>
-      </table>
-      <p class="specs-note">Design targets. ROVE is in development and final specifications may change before production.</p>
-    </div>
-  </div>
-</section>
+/* ---------- hero ---------- */
+.hero { padding-top: clamp(120px, 14vw, 180px); padding-bottom: clamp(40px, 6vw, 72px); }
+.hero__logo { height: clamp(44px, 7vw, 76px); width: auto; display: block; margin-bottom: clamp(28px, 4vw, 48px); }
+.hero h1 { font-size: clamp(2.6rem, 7.4vw, 6.2rem); max-width: 13ch; }
+.hero .lede { margin-top: 30px; }
+.hero__cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 38px; }
 
-<!-- ======================= OPEN + COMMUNITY ======================= -->
-<section class="section dark" id="open" aria-labelledby="open-h">
-  <div class="wrap">
-    <p class="eyebrow">Open by design</p>
-    <h2 id="open-h" style="max-width:20ch">All of it is open source. All of it is yours.</h2>
-    <p class="lede" style="margin-top:28px">The whole system is open source: the apps, the audio engine, the interface. Read it, run it, change it, share it. You can even rewrite the entire ecosystem if you want to.</p>
-    <div class="ways">
-      <div class="way"><span class="tag">Open source</span><h3>Every line, available.</h3><p>ROVE’s own code is MIT licensed. Bundled third-party components keep their original licences. <a href="assets/native/rove-source-f95c86ab7cb4.tar.gz" download>Download the browser engine source and notices.</a></p></div>
-      <div class="way"><span class="tag">Community</span><h3>Post, rate and review.</h3><p>There will be a community where people can post the apps they create, and rate and review what others have made.</p></div>
-      <div class="way"><span class="tag">Ecosystem</span><h3>Grow it together.</h3><p>Share an app, a preset pack or a script, find what other players use, and build on each other’s ideas.</p></div>
+/* ---------- why ---------- */
+.split { display: grid; gap: clamp(32px, 6vw, 96px); grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
+.problems { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-l); }
+.problems li { display: grid; grid-template-columns: 3.2rem 1fr; gap: 4px 20px; padding: 28px 0; border-bottom: 1px solid var(--line-l); }
+.problems .n { font: 500 0.85rem var(--mono); color: var(--mute-l); padding-top: 6px; }
+.problems h3 { font-size: 1.5rem; }
+.problems p { color: var(--mute-l); margin-top: 8px; max-width: 36rem; }
+.problems strong { color: var(--text-l); font-weight: 600; }
+@media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
 
-    </div>
-  </div>
-</section>
+/* ---------- build your own ---------- */
+.ways { display: grid; gap: 1px; background: var(--line-d); border: 1px solid var(--line-d); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); margin-top: 48px; }
+.way { background: var(--ink-0); padding: 32px 28px 36px; }
+.way .tag { font: 500 0.75rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute-d); }
+.way h3 { font-size: 1.6rem; margin: 18px 0 12px; }
+.way p { color: var(--mute-d); font-size: 1rem; }
+pre.code { margin: 48px 0 0; padding: 28px clamp(18px, 3vw, 36px); background: var(--ink-1); border: 1px solid var(--line-d); border-radius: 4px; overflow-x: auto; font: 400 0.88rem/1.7 var(--mono); color: #cfd1d3; tab-size: 4; }
+pre.code .c { color: #8a8e93; }
+.code-cap { margin-top: 14px; font: 400 0.8rem var(--mono); color: var(--mute-d); }
 
-<!-- ======================= CAMPAIGN ======================= -->
-<section class="cta dark section" aria-labelledby="cta-h" style="padding-block:clamp(56px,8vw,104px)">
-  <div class="wrap">
-    <div>
-      <h2 id="cta-h">Help us build ROVE.</h2>
-      <p>Perks, pricing and delivery estimates live on the campaign page.</p>
-    </div>
-    <a class="btn" data-igg href="https://www.indiegogo.com/">Back it on Indiegogo</a>
-  </div>
-</section>
+/* ---------- specs ---------- */
+.specs { width: 100%; border-collapse: collapse; }
+.specs th, .specs td { text-align: left; vertical-align: top; padding: 22px 0; border-top: 1px solid var(--line-l); font-weight: 400; }
+.specs tr:last-child th, .specs tr:last-child td { border-bottom: 1px solid var(--line-l); }
+.specs th { width: 30%; font: 500 0.78rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute-l); padding-right: 24px; }
+.specs td { font-size: 1.1rem; }
+.specs-note { margin-top: 20px; font: 400 0.82rem/1.6 var(--mono); color: var(--mute-l); max-width: 52rem; }
 
-<!-- ======================= FAQ ======================= -->
-<section class="section light" id="faq" aria-labelledby="faq-h">
-  <div class="wrap">
-    <p class="eyebrow">Questions</p>
-    <h2 id="faq-h">Good questions.</h2>
-    <div class="faq">
-      <details><summary>Is ROVE a real device yet?</summary><div class="ans"><p>ROVE is the hardware we’re crowdfunding. The software already runs today in a full desktop simulator, built so the architecture could be proven before any hardware exists. The device is designed around an STM32N6 processor.</p></div></details>
-      <details><summary>Is the demo above the real thing?</summary><div class="ans"><p>The selected apps run their original Rust/C++ engines through WebAssembly. Norns runs the original Lua scripts with the native Rust audio engine, and O&amp;C runs its original firmware. The browser supplies touch controls, audio and local storage; the device supplies the physical radio, recording inputs, expansion cards and external connections.</p></div></details>
-      <details><summary>Do all of these apps ship?</summary><div class="ans"><p>The 25 apps in the preview are a selection. What’s installed at launch will be listed on the campaign page.</p></div></details>
-      <details><summary>Can I really make my own app?</summary><div class="ans"><p>Yes. You can start from a template, or start from the ground up. Some apps just need presets or scripts added to them. And if your coding skills aren’t developed enough yet, an AI system like Claude or ChatGPT is an easy way to write one with you. Apps you make can be shared with the community.</p></div></details>
-      <details><summary>Is it really open source?</summary><div class="ans"><p>Yes. The whole system is open source, so you have access to all of the code, and you can even rewrite the entire ecosystem if you want to. ROVE’s own code is MIT licensed; bundled third-party components keep their own licences.</p></div></details>
-      <details><summary>Will there be a community for apps?</summary><div class="ans"><p>Yes. There will be a community where people can post the apps they create, and rate and review the apps others have made.</p></div></details>
-      <details><summary>Can ROVE work with my modular and my other synths?</summary><div class="ans"><p>That’s a big part of the idea. With the right cards, ROVE can send and receive CV and MIDI, so it can sit in front of your modular system and your existing synths as a possibility machine.</p></div></details>
-      <details><summary>How do audio, MIDI and CV get in and out?</summary><div class="ans"><p>Through expansion cards. ROVE has four card slots, and cards can include extra MIDI in/out, CV in/out, sensors, audio in/out and more. You choose your four, so the device fits the way you play.</p></div></details>
-      <details><summary>What does it cost, and when does it ship?</summary><div class="ans"><p>Pricing, perk tiers and delivery estimates are on the Indiegogo campaign page, which is always the source of truth.</p></div></details>
-    </div>
-  </div>
-</section>
+/* ---------- campaign ---------- */
+.cta { border-block: 1px solid var(--line-d); }
+.cta .wrap { display: grid; gap: 32px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: center; }
+.cta h2 { font-size: clamp(2.2rem, 5vw, 4rem); }
+.cta p { margin-top: 14px; color: var(--mute-d); font-size: 1.15rem; }
+.cta .btn { justify-self: start; }
 
+/* ---------- FAQ ---------- */
+.faq { max-width: 52rem; margin-top: 40px; border-top: 1px solid var(--line-l); }
+.faq details { border-bottom: 1px solid var(--line-l); }
+.faq summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 24px; min-height: 64px; padding: 18px 0; font: 600 1.2rem var(--font); }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; font: 400 1.6rem/1 var(--mono); flex: none; }
+.faq details[open] summary::after { content: "\2013"; }
+.faq .ans { padding: 0 0 26px; max-width: 42rem; color: var(--mute-l); }
+.faq .ans p + p { margin-top: 12px; }
+
+/* ---------- footer ---------- */
+.site-footer { border-top: 1px solid var(--line-d); padding-block: 56px 72px; }
+.site-footer .wrap { display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: start; }
+.site-footer img { height: 34px; width: auto; display: block; }
+.site-footer p { color: var(--mute-d); font-size: 0.92rem; max-width: 34rem; }
+.site-footer p + p { margin-top: 10px; }
+
+
+
+.lg{display:inline-block;width:auto;vertical-align:middle}
+.hero__logo{height:clamp(44px,7vw,76px)}
+.grid{display:grid;gap:1px;background:var(--line-l);border:1px solid var(--line-l);grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin-top:48px}
+.dark .grid{background:var(--line-d);border-color:var(--line-d)}
+.cell{background:var(--paper-0);padding:28px 26px 32px;min-width:0}
+.dark .cell{background:var(--ink-0)}
+.cell .tag{font:500 .75rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute-l)}
+.dark .cell .tag{color:var(--mute-d)}
+.cell h3{font-size:1.45rem;margin:14px 0 10px}
+.cell p{color:var(--mute-l);font-size:1rem}.dark .cell p{color:var(--mute-d)}
+.cell ul{list-style:none;margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line-l);font-size:.95rem;color:var(--text-l)}
+.dark .cell ul{border-color:var(--line-d);color:var(--text-d)}
+.cell li{padding-left:16px;position:relative;margin:6px 0}.cell li:before{content:"\203A";position:absolute;left:0;font-family:var(--mono)}
+.stat{font:600 clamp(3rem,6vw,4.6rem)/1 var(--font);letter-spacing:-.03em}
+.price{font:600 clamp(2.6rem,5vw,3.6rem)/1 var(--font);letter-spacing:-.03em;margin:14px 0 6px}
+.mono{font:500 .8rem var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.sub{margin-top:64px;font-size:clamp(1.5rem,2.8vw,2.1rem)}
+.ph{margin-top:40px;border:1px dashed var(--line-d);padding:26px;font:400 .85rem var(--mono);color:var(--mute-d)}
+.light .ph{border-color:var(--line-l);color:var(--mute-l)}
+.specs.two{margin-top:40px}
+.specs-h{margin-top:48px;display:flex;align-items:center;gap:14px;font:500 .78rem var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mute-l)}
+.nav{overflow-x:auto}
+@media(max-width:760px){.site-header{position:relative}.hero{padding-top:28px}}
+html{background:var(--ink-0)}
+
+</style>
+<header class="site-header dark"><div class="wrap">
+<a class="brand" href="#top" aria-label="SZYK, home"><img class="lg" style="height:26px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBkPSJNMCAwSDYwVjE0SDE0VjIzSDYwVjYwSDBWNDZINDZWMzdIMFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEg2MFYxNEwyNiA0Nkg2MFY2MEgwVjQ2TDM0IDE0SDBaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAyMkw0MyAwSDYwTDM3IDM2VjYwSDIzVjM2WiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBIMTRWMjJMNDAgMEg2MEwzMCAyOEw2MCA2MEg0MUwxOCAzNkwxNCA0MFY2MEgwWiIvPjwvZz48L2c+PC9tYXNrPjwvZGVmcz48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMCkiLz48cmVjdCB4PSI5OCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTEpIi8+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMikiLz48cmVjdCB4PSIyOTQiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20zKSIvPjwvZz48L3N2Zz4K" alt="SZYK"></a>
+<nav class="nav" aria-label="Main"><a href="#play">Play</a><a href="#sound">Sound</a><a href="#apps">Apps</a><a href="#connect">Connect</a><a href="#cards">Cards</a><a href="#expander">Expander</a><a href="#specs">Specs</a><a class="btn btn--sm" href="#back">Back it</a></nav>
+</div></header>
+<main>
+<section class="hero dark" id="top"><div class="wrap">
+<img class="hero__logo" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE">
+<h1>Take your studio for a walk.</h1>
+<p class="lede">A pocket instrument that plays well with the gear you already own. Play it. Patch it. Grow it.</p>
+<div class="hero__cta"><a class="btn" href="#back">Back it on Indiegogo</a><a class="btn btn--line" href="#play">See what it does</a></div>
+<p class="mono" style="margin-top:34px;color:var(--mute-d)">Indiegogo launch · January 2027</p>
+</div></section>
+
+<section class="section light" id="why"><div class="wrap split">
+<div><p class="eyebrow">Made for makers on the move</p><h2>Play it. Patch it. Grow it.</h2><p class="lede" style="margin-top:20px">16 pads, hand sensing in the air and a 5-inch touchscreen. Patch apps inside <img class="lg" style="height:20px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiMwMDAiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE">, or out to your gear with the expander. Apps on microSD, open source, built to be extended.</p></div>
+<ol class="problems">
+<li><span class="n">01</span><div><h3>The modular player</h3><p>Sequence and patch your Eurorack rig from your pocket. CV, gate and clock, ready to go.</p></div></li>
+<li><span class="n">02</span><div><h3>The jammer</h3><p>Clock and sync Pocket Operators, Volca and drum machines. Play pads and sample on the move.</p></div></li>
+<li><span class="n">03</span><div><h3>The roamer</h3><p>Park bench, train or tour bus. Headphones in, and make a track anywhere you roam. No laptop needed.</p></div></li>
+</ol></div></section>
+
+<section class="section dark" id="play"><div class="wrap"><p class="eyebrow">Play</p><h2>Hands-on, and hands-off</h2>
+<div class="grid"><div class="cell"><div class="tag">01</div><h3>16 velocity pads</h3><p>Each with its own colour light.</p></div><div class="cell"><div class="tag">02</div><h3>Hand sensing</h3><p>Theremin-style: shape sound in the air, no touch needed.</p></div><div class="cell"><div class="tag">03</div><h3>Hands-on controls</h3><p>Thumbstick, direction keys, L1 / R1 triggers and side keys.</p></div><div class="cell"><div class="tag">04</div><h3>22 RGB lights</h3><p>They follow your playing.</p></div><div class="cell"><div class="tag">05</div><h3>5-inch screen</h3><p>800 × 480 colour.</p></div></div>
+<div class="ph">Demo videos are coming.</div></div></section>
+
+<section class="section light" id="sound"><div class="wrap"><p class="eyebrow">Sound</p><h2>Studio sound in your pocket</h2>
+<div class="grid"><div class="cell"><div class="tag">01</div><h3>Studio-quality stereo</h3><p>112 dB, up to 384 kHz, with a 3.5&nbsp;mm headphone jack.</p></div><div class="cell"><div class="tag">02</div><h3>Built-in speaker</h3><p>Loud enough to jam anywhere, 1&nbsp;W.</p></div><div class="cell"><div class="tag">03</div><h3>Built-in microphone</h3><p>For sampling and voice.</p></div><div class="cell"><div class="tag">04</div><h3>One clean master clock</h3><p>So everything stays in sync.</p></div></div></div></section>
+
+<section class="section dark" id="make"><div class="wrap"><p class="eyebrow">Make</p><h2>An instrument you can extend</h2>
+<div class="grid"><div class="cell"><h3>Apps as cartridges</h3><p>Run from microSD. Swap, build, share.</p></div><div class="cell"><h3>Open source</h3><p>Open firmware and app toolkit in Rust and C, published at the first funding goal.</p></div><div class="cell"><h3>On-device AI</h3><p>An accelerator for AI instruments and effects, no cloud needed.</p></div><div class="cell"><h3>Real power</h3><p>Memory and processing for synths, samplers, sequencers and effects.</p></div><div class="cell"><h3>microSD storage</h3><p>For samples and projects.</p></div><div class="cell"><h3>USB-C</h3><p>For power and connectivity.</p></div></div>
+<h3 class="sub">Patching, made easier</h3>
+<div class="grid"><div class="cell"><div class="tag">01</div><h3>Every jack is yours</h3><p>Each expander jack switches between input and output, audio or CV, with a light above it.</p></div><div class="cell"><div class="tag">02</div><h3>Get unstuck</h3><p>Patch Guide runs on the unit, spots what is wrong and suggests the next cable. No cloud.</p></div><div class="cell"><div class="tag">03</div><h3>Preview, keep or undo</h3><p>Suggestions show as ghost cables. Steer with one tap: warmer, wider, more movement, tighter.</p></div></div></div></section>
+
+<section class="section light" id="apps"><div class="wrap"><p class="eyebrow">Apps</p><h2>Standing on open shoulders</h2><p class="lede" style="margin-top:20px">Open-source instruments and effects, brought to <img class="lg" style="height:20px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiMwMDAiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE">. Credit to their makers.</p>
+<div class="grid"><div class="cell"><div class="tag">Mutable Instruments</div><h3>Plaits, Clouds, Rings, Marbles, Tides</h3><p>Many synthesis models, granular textures, a resonator, controlled randomness and a tidal modulator.</p></div><div class="cell"><div class="tag">monome</div><h3>Norns scripts</h3><p>Instruments, sequencers and effects written by players in Lua. A big community library, made to be edited.</p></div><div class="cell"><div class="tag">Ornament &amp; Crime</div><h3>Quantizers and sequencers</h3><p>Envelopes, LFOs and clocks from the open-source firmware. Hemisphere applets: two small apps side by side.</p></div><div class="cell"><div class="tag">And more</div><h3>Reimplemented after open-source modules</h3><p>Turing Machine, plate and spring reverb, phaser, shifter, rotary, tape, compressor, EQ, kick and random walk.</p></div></div>
+<div class="ph">Screenshots of the Norns and o_C main screens are coming.</div></div></section>
+
+<section class="section dark" id="connect"><div class="wrap"><p class="eyebrow">Connect</p><h2><img class="lg" style="height:40px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE"> joins the gear you own</h2>
+<div class="grid"><div class="cell"><h3>Eurorack</h3><p>CV, gate, clock and audio at Eurorack level. Send the apps straight into your modular.</p></div><div class="cell"><h3>Grooveboxes</h3><p>MIDI and sync, so it can clock your other gear or follow it.</p></div><div class="cell"><h3>Pocket synths</h3><p>Analog clock in and out, for small synths and drum machines that speak sync.</p></div><div class="cell"><h3>Mixers and pedals</h3><p>Line audio in and out. Put it in your mixer, or run your effects through it.</p></div><div class="cell"><h3>Guitars and basses</h3><p>Plug an instrument straight in with the Guitar In/Out card.</p></div><div class="cell"><h3>Keyboards</h3><p>USB-C host MIDI, so a keyboard or controller plugs straight in.</p></div><div class="cell"><h3>Computers</h3><p>USB-C MIDI and USB audio, with power and data on the bottom USB-C.</p></div></div></div></section>
+
+<section class="section light" id="cards"><div class="wrap"><p class="eyebrow">Cards</p><h2>Pick your cards</h2><p class="lede" style="margin-top:20px">Three card slots. Any card in any slot. Each slot has its own switched 5 V supply, 500 mA limit.</p>
+<div class="grid"><div class="cell"><div class="tag">01</div><h3>Line Out 2</h3><p>Clean stereo out for mixers.</p><ul><li>2.1 Vrms (about +8.7 dBu) full scale</li><li>2 mono jacks, 24-bit I2S DAC</li></ul></div><div class="cell"><div class="tag">02</div><h3>Pro Out</h3><p>Balanced studio feed.</p><ul><li>+12 dBu full scale, balanced TRS</li><li>Use TRS cables</li></ul></div><div class="cell"><div class="tag">03</div><h3>Euro Audio Out</h3><p>Audio into a modular rack.</p><ul><li>±5 V (10 Vpp), DC-coupled</li><li>1k protected outputs, 2 mono jacks</li></ul></div><div class="cell"><div class="tag">04</div><h3>Line In 2</h3><p>Stereo line input.</p><ul><li>2.1 Vrms full scale, AC-coupled</li><li>2 mono jacks, 24-bit ADC</li></ul></div><div class="cell"><div class="tag">05</div><h3>Gate I/O</h3><p>Gates in and out.</p><ul><li>2 in, 2 out, on 2 TRS jacks</li><li>Outputs 0 / 5 V, inputs safe to 10 V</li></ul></div><div class="cell"><div class="tag">06</div><h3>MIDI + Sync Out</h3><p>Hardware MIDI and clock.</p><ul><li>MIDI out on TRS, type A or B by jumper</li><li>Analog clock and run sync, 5 V</li></ul></div><div class="cell"><div class="tag">07</div><h3>Speaker Out</h3><p>Play without a mixer.</p><ul><li>2 × up to 3 W class-D</li><li>Drives passive speakers</li></ul></div><div class="cell"><div class="tag">08</div><h3>CV/Gate Out</h3><p>Precise pitch and gate control.</p><ul><li>±10 V, 16-bit (about 0.3 mV per step)</li><li>2 CV outputs plus 2 gates, 0 / 5 V</li></ul></div><div class="cell"><div class="tag">09</div><h3>CV In/Out</h3><p>CV both ways.</p><ul><li>2 CV in, 2 CV out, 1 gate in, 1 gate out</li><li>±5 V, 16-bit; control-rate inputs</li></ul></div><div class="cell"><div class="tag">10</div><h3>Euro CV Out</h3><p>Precision CV into a modular rack.</p><ul><li>±5 V, 16-bit</li><li>1k protected outputs, 2 mono jacks</li></ul></div></div>
+<h3 class="sub">Guitar In/Out: plug your instrument straight in</h3>
+<p class="lede" style="margin-top:14px">Plug in your guitar, bass or synth and play. A proper instrument input and a clean line output, built to keep your tone intact.</p>
+<div class="grid"><div class="cell"><div class="tag">Input</div><h3>A proper instrument input</h3><ul><li>1 MΩ high impedance: passive pickups aren’t loaded down</li><li>Low-noise JFET buffer behind the jack</li><li>Gain ×1.5 by default, ×5 by solder jumper</li><li>RF filtering and ESD protection</li></ul></div><div class="cell"><div class="tag">Conversion</div><h3>24-bit stereo codec</h3><ul><li>PCM3060: about 96 dB in, 98 dB out</li><li>Same clock as the rest of the instrument</li><li>Own clean ±4.5 V op-amp rails, made on the card</li></ul></div><div class="cell"><div class="tag">Output</div><h3>Clean line out</h3><ul><li>Buffered stage for amp, mixer or interface</li><li>Tuned for low noise and low distortion</li><li>Both jacks mono, tip = signal</li><li>Any slot, identified automatically</li></ul></div></div>
+<p class="specs-note">Open hardware: KiCad files and firmware. Not galvanically isolated; if some amps give ground-loop hum, a DI box fixes it.</p></div></section>
+
+<section class="section dark" id="expander"><div class="wrap"><p class="eyebrow">Expander</p><h2>Start with <img class="lg" style="height:40px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE">. Grow into a rig.</h2>
+<div class="grid"><div class="cell"><div class="tag">Card slots</div><h3><span class='stat'>3</span></h3><p>Any card in any slot: CV, MIDI, audio, guitar.</p></div><div class="cell"><div class="tag">Eurorack expanders</div><h3><span class='stat'>20</span></h3><p>One USB-C cable chains them, sample-locked.</p></div><div class="cell"><div class="tag">Patchable jacks</div><h3><span class='stat'>320</span></h3><p>16 on each expander, every one switchable in or out.</p></div></div>
+<h3 class="sub">One cable, up to 20 modules</h3>
+<div class="grid"><div class="cell"><div class="tag">01</div><h3>The instrument</h3><p>The top USB-C is the expansion link. One cable is all it takes.</p></div><div class="cell"><div class="tag">02</div><h3>Link board</h3><p>A passive board. It only links; it is not a USB port, and nothing else plugs into it.</p></div><div class="cell"><div class="tag">03</div><h3>Ribbon cables</h3><p>Short 20-pin ribbon, one per hop, carry audio and clock from module to module.</p></div><div class="cell"><div class="tag">04</div><h3>20 modules</h3><p>16 jacks on each, 320 in total, all sample-locked.</p></div></div>
+<h3 class="sub">16 jacks, any role</h3>
+<div class="grid"><div class="cell"><h3>CV out</h3><p>Pitch, modulation, gate and clock out to your modules.</p></div><div class="cell"><h3>CV in</h3><p>Take in sequencers, LFOs and pads from other gear.</p></div><div class="cell"><h3>Audio out</h3><p>Out to mixers, pedals and modules.</p></div><div class="cell"><h3>Audio in</h3><p>In from synths and drum machines.</p></div></div>
+<p class="specs-note" style="color:var(--mute-d)">Roles and direction are set in software. A light above each jack shows what is patched.</p></div></section>
+
+<section class="section light" id="specs"><div class="wrap"><p class="eyebrow">Specs</p><h2><img class="lg" style="height:44px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiMwMDAiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE"> and the expander</h2>
+<p class="specs-h"><img class="lg" style="height:16px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiMwMDAiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE"></p>
+<table class="specs"><tr><th>Display</th><td>5″ touch, 800 × 480</td></tr><tr><th>Pads</th><td>16, velocity-sensitive</td></tr><tr><th>Controls</th><td>Joystick, D-pad, L1 / R1 triggers</td></tr><tr><th>Side keys</th><td>Power, 2 volume, 2 programmable</td></tr><tr><th>Hand sensing</th><td>2 time-of-flight sensors</td></tr><tr><th>Card slots</th><td>3 plug-in I/O cards</td></tr><tr><th>Audio</th><td>Speaker, mic, 3.5 mm out</td></tr><tr><th>Ports</th><td>2 × USB-C, microSD</td></tr><tr><th>Size</th><td>199.7 × 84 × 19 mm</td></tr><tr><th>Weight</th><td>About 390 g (estimate)</td></tr><tr><th>Battery</th><td>3,600 mAh</td></tr></table>
+<p class="specs-h">Expander</p>
+<table class="specs"><tr><th>Jacks</th><td>16, audio or CV</td></tr><tr><th>Direction</th><td>Each set in or out</td></tr><tr><th>Level</th><td>Eurorack</td></tr><tr><th>Converters</th><td>24-bit, 48 kHz</td></tr><tr><th>Chain</th><td>Up to 20, 320 jacks</td></tr><tr><th>Link</th><td>Passive board, USB-C</td></tr><tr><th>Between modules</th><td>20-pin ribbon</td></tr><tr><th>Size</th><td>3U × 16 HP</td></tr></table>
+<p class="specs-note">Weight is an estimate from the component list.</p>
+<h3 class="sub">Built properly, down to the clock</h3>
+<div class="grid"><div class="cell"><h3>Audio</h3><ul><li>Stereo output, 112 dB, up to 384 kHz</li><li>Ground-referenced headphone amp</li><li>Mono speaker, 1 W</li><li>Digital mic, 24.576 MHz master clock</li></ul></div><div class="cell"><h3>Interface</h3><ul><li>5″ 800 × 480, dimmable backlight</li><li>Capacitive touch, 16 velocity pads</li><li>Joystick, D-pad, 7 keys incl. L1/R1</li><li>22 RGB LEDs, 2 hand sensors</li></ul></div><div class="cell"><h3>Power</h3><ul><li>Bottom USB-C: charge, USB 2.0 data</li><li>Top USB-C: expansion link</li><li>Charges while running, battery gauge</li><li>Switched 5 V per slot, 500 mA limit</li></ul></div><div class="cell"><h3>Expansion</h3><ul><li>3 M.2 card slots: A, B, C</li><li>I2S, UART, SPI and GPIO on every slot</li><li>Slot A adds 8-bit HyperBus and 4 link lanes</li><li>ESD-protected chain port, 20 modules</li></ul></div></div></div></section>
+
+<section class="section dark" id="back"><div class="wrap"><p class="eyebrow">Back it</p><h2>Early birds save up to €150</h2>
+<div class="grid"><div class="cell"><div class="tag">Early bird 1</div><h3><div class='price'>€449</div></h3><p>Save €150. 200 units only.</p></div><div class="cell"><div class="tag">Early bird 2</div><h3><div class='price'>€499</div></h3><p>Save €100. 500 units only.</p></div><div class="cell"><div class="tag">Early bird 3</div><h3><div class='price'>€549</div></h3><p>Save €50. 1,000 units only.</p></div><div class="cell"><div class="tag">Retail</div><h3><div class='price'>€599</div></h3><p>Full price, after the campaign.</p></div></div>
+<p class="specs-note" style="color:var(--mute-d)">Every pledge includes the instrument. Link and expanders are priced separately.</p>
+<h3 class="sub">Three goals, one instrument</h3>
+<div class="grid"><div class="cell"><div class="tag">Goal 1</div><h3><span class='stat'>€50k</span></h3><p>Production run confirmed. Open-source firmware and app toolkit published.</p></div><div class="cell"><div class="tag">Goal 2</div><h3><span class='stat'>€100k</span></h3><p>One I/O card free with every unit, for example the CV or MIDI card.</p></div><div class="cell"><div class="tag">Goal 3</div><h3><span class='stat'>€250k</span></h3><p>A free link board with every unit, or a high-end audio output card. Custom faceplates become an option. Expanders sold separately.</p></div></div>
+<h3 class="sub">From campaign to your hands</h3>
+<div class="grid"><div class="cell"><div class="tag">Campaign</div><h3><div class='price'>January 2027</div></h3><p>Indiegogo launch.</p></div><div class="cell"><div class="tag">Production</div><h3><div class='price'>March 2027</div></h3><p>Manufacturing begins.</p></div><div class="cell"><div class="tag">Shipping</div><h3><div class='price'>May 2027</div></h3><p>Delivery to backers begins.</p></div><div class="cell"><div class="tag">In your hands</div><h3><div class='price'>May 2027</div></h3><p>Early birds first.</p></div></div></div></section>
+
+<section class="cta dark"><div class="wrap section"><div><h2>Make music anywhere you roam.</h2><p>Early birds from €449. Launching January 2027.</p></div></div></section>
 </main>
-
-<footer class="site-footer dark">
-  <div class="wrap">
-    <div><img src="assets/szyk-logo-light.svg" alt="SZYK" width="146" height="34"></div>
-    <div>
-      <p>ROVE is made by SZYK.</p>
-      <p>ROVE is open source. Screens use the Spleen bitmap font (BSD-2-Clause, © Frederic Cambus). Product and company names belong to their owners.</p>
-    </div>
-  </div>
-</footer>
-
-<script src="js/spleen.js?v=1792162400"></script>
-<script src="js/fb.js?v=1792162400"></script>
-<script src="js/audio.js?v=1792162400"></script>
-<script src="js/playkit.js?v=1792162400"></script>
-<script src="js/slint.js?v=1792162400"></script>
-<script src="js/tempo-fit.js?v=1792162400"></script>
-<script src="js/os.js?v=1792162400"></script>
-<script src="js/apps/_base.js?v=1792162400"></script>
-<!-- apps:begin -->
-<script src="js/data/atlas.js?v=1792162400"></script>
-<script src="js/data/bloom.js?v=1792162400"></script>
-<script src="js/data/dx7.js?v=1792162400"></script>
-<script src="js/data/scales.js?v=1792162400"></script>
-<script src="js/data/tinkertone.js?v=1792162400"></script>
-<script src="js/data/voltage.js?v=1792162400"></script>
-<script src="js/native-runtime.js?v=1792162400"></script>
-<script src="js/native-storage.js?v=1792162400"></script>
-<script src="js/apps/_library.js?v=1792162400"></script>
-<script src="js/apps/_effect.js?v=1792162400"></script>
-<script src="js/apps/voltage.js?v=1792162400"></script>
-<script src="js/apps/dexed.js?v=1792162400"></script>
-<script src="js/apps/chordsmith.js?v=1792162400"></script>
-<script src="js/apps/bebot.js?v=1792162400"></script>
-<script src="js/apps/vistas.js?v=1792162400"></script>
-<script src="js/apps/pulsar.js?v=1792162400"></script>
-<script src="js/apps/bloom.js?v=1792162400"></script>
-<script src="js/apps/turing.js?v=1792162400"></script>
-<script src="js/apps/vectorfilter.js?v=1792162400"></script>
-<script src="js/apps/selected.js?v=1792162400"></script>
-<script src="js/apps/collection.js?v=1792162400"></script>
-<script src="js/apps/nebula.js?v=1792162400"></script>
-<script src="js/apps/norns.js?v=1792162400"></script>
-<script src="js/apps/chop.js?v=1792162400"></script>
-<script src="js/apps/native-fresh.js?v=1792162400"></script>
-<script src="js/apps/native.js?v=1792162400"></script>
-<!-- apps:end -->
-<script src="js/main.js?v=1792162400"></script>
-</body>
-</html>
+<footer class="site-footer dark"><div class="wrap"><div><img class="lg" style="height:34px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBkPSJNMCAwSDYwVjE0SDE0VjIzSDYwVjYwSDBWNDZINDZWMzdIMFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEg2MFYxNEwyNiA0Nkg2MFY2MEgwVjQ2TDM0IDE0SDBaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAyMkw0MyAwSDYwTDM3IDM2VjYwSDIzVjM2WiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBIMTRWMjJMNDAgMEg2MEwzMCAyOEw2MCA2MEg0MUwxOCAzNkwxNCA0MFY2MEgwWiIvPjwvZz48L2c+PC9tYXNrPjwvZGVmcz48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMCkiLz48cmVjdCB4PSI5OCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTEpIi8+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMikiLz48cmVjdCB4PSIyOTQiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20zKSIvPjwvZz48L3N2Zz4K" alt="SZYK"></div><div><img class="lg" style="height:34px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE"><p style="margin-top:14px">Take your studio for a walk.</p></div></div></footer>

@@ -3306,3 +3306,8 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Owner request: drop the Vercel site and host szyk.fi at Zoner; Claude manages it. `site/vercel.json` became `site/.htaccess` (Apache clean URLs, security and cache headers; untested, assumes mod_rewrite and mod_headers), `site/.vercelignore` became `site/.deployignore`, `.vercel` ignore lines removed, `site/README.md` updated, `site/deploy.sh` added (lftp over FTPS to www74.zoner.fi, web root /public_html, password from the macOS Keychain; no credentials in the repo).
 - Earlier entries that mention Vercel are history and were not edited.
 - Not done: nothing has been uploaded to Zoner; FTPS login proven by Max from his Mac, SFTP not confirmed; `.htaccess` and `deploy.sh` never run; `native/` is excluded from the upload and still needs a plan; Vercel project not deleted.
+
+## 2026-11-23 - Simulator removed from the website (Claude Sonnet 5.5, branch `claude/site-zoner-rename`)
+
+- Owner request: drop the demo sim from the site for now ("very laggy"). `site/campaign.html` is now `site/index.html` (static, no JS); removed `site/js`, `site/native`, `site/tools`, `site/showcase.html`, `site/assets/{native,norns,dx7,showcase}`, the old `site/index.html`. Site is 132 KB, was 54 MB. README rewritten. All of it stays in git history.
+- Not done: nothing uploaded yet; the page was not opened in a browser; Indiegogo links are placeholders; fonts still load from Google Fonts.
