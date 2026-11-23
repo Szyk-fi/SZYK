@@ -699,3 +699,21 @@ fn the_old_framebuffer_draw_does_not_panic() {
     let mut fb = crate::display::FrameBuffer::new();
     r.app.draw(&mut fb);
 }
+
+/// The shell sends Down as +1 and Up as -1 (see `dpad_audit`): in the open sheet Down moves the focus down a row.
+#[test]
+fn down_moves_the_sheet_down_and_up_moves_it_up() {
+    let mut r = Rig::new();
+    r.app.menu = true;
+    r.app.focus = 0;
+    let mut down = Input::default();
+    down.navigation_steps = 1;
+    r.app.tick(&down);
+    assert_eq!(r.app.focus, 1, "Down is the next row");
+    r.app.tick(&down);
+    assert_eq!(r.app.focus, 2);
+    let mut up = Input::default();
+    up.navigation_steps = -1;
+    r.app.tick(&up);
+    assert_eq!(r.app.focus, 1, "Up is the row before");
+}

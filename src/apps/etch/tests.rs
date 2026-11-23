@@ -2352,3 +2352,25 @@ fn print_the_torque_each_library_pattern_would_ask_at_92_bpm() {
         println!("| {} | {:.0} | {:.2} | {:.0} |", e.name, peak, j_real * peak * 1e3, j_virt * peak * 1e3);
     }
 }
+
+/// The shell sends Down as +1 and Up as -1 (see `dpad_audit`): Down moves the sheet down and steps to the next mode.
+#[test]
+fn down_moves_the_sheet_and_the_mode_down_and_up_moves_them_up() {
+    let mut r = Rig::new();
+    r.app.menu = true;
+    r.app.focus = 0;
+    let mut down = Input::default();
+    down.navigation_steps = 1;
+    r.app.tick(&down);
+    assert_eq!(r.app.focus, 1, "Down is the next row of the sheet");
+    let mut up = Input::default();
+    up.navigation_steps = -1;
+    r.app.tick(&up);
+    assert_eq!(r.app.focus, 0, "Up is the row before");
+    r.app.menu = false;
+    r.app.set_mode(0);
+    r.app.tick(&down);
+    assert_eq!(r.app.mode(), 1, "Down is the next mode on the rail");
+    r.app.tick(&up);
+    assert_eq!(r.app.mode(), 0, "Up is the one before");
+}

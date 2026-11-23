@@ -56,6 +56,8 @@ pub mod test_rng;
 #[cfg(test)]
 pub mod row_audit;
 #[cfg(test)]
+pub mod dpad_audit;
+#[cfg(test)]
 pub mod rt_audit;
 #[cfg(test)]
 pub mod stop_audit;

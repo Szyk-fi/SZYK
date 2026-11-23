@@ -409,3 +409,22 @@ fn the_wires_hear_the_hands() {
     a.tick(&input);
     assert_eq!(a.sh.hand[0].get(), 0.0, "hands are ignored when nothing owns the performance");
 }
+
+#[test]
+fn down_moves_the_field_focus_down_a_row_and_up_moves_it_up() {
+    let mut a = app();
+    assert_eq!(a.view, View::Grid);
+    let n = a.fields().len();
+    assert!(n >= 7, "the grid has rows to move over");
+    a.focus = 1;
+    let mut down = Input::default();
+    down.navigation_steps = 1;
+    a.tick(&down);
+    assert_eq!(a.focus, 4, "Down is one row down, same column (three to a row)");
+    let mut up = Input::default();
+    up.navigation_steps = -1;
+    a.tick(&up);
+    assert_eq!(a.focus, 1, "Up is one row up");
+    a.tick(&up);
+    assert!(a.focus > 1 && a.focus % 3 == 1, "Up from the top row wraps to the bottom of the column, not sideways: {}", a.focus);
+}

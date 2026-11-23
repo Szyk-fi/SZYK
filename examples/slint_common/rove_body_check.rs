@@ -2,10 +2,10 @@
 //! pointer events at the positions `src/rove_body.rs` gives from the mechanical master.
 //!
 //! Checks: every pad fires its own press and release and the 0.7 mm web between pads fires nothing; the four D-pad keys and the
-//! round centre act (at the drawn key and at the edge of its 48 px box); the stick follows a drag and springs back, a click
-//! without a drag is a stick click; L1 latches, R1 is momentary; Vol+ and Vol- move the volume steps (and meet cleanly on
-//! their midline); Prog 1, Prog 2 and Power change nothing; a depth sensor takes a drag and lets go. Pictures:
-//! `body2-after.png` (the body at rest), `body2-pressed.png` (keys held: a pad, a D-pad key, Vol+, L1, a hand).
+//! round centre act (at the drawn key and at the edge of its 48 px box); the platter takes a hold and a drag and lets go, a tap on its hub is a stick
+//! click; L1 latches, R1 is momentary; Vol+ and Vol- move the volume steps (and meet cleanly on
+//! their midline); Prog 1 and Prog 2 change nothing; Power (right wall, y 14) asks the host to restart the simulator and nothing else; a depth sensor takes a drag and lets go. Pictures:
+//! `body2-after.png` (the body at rest), `body2-pressed.png` (keys held: a pad, a D-pad key, Vol+, L1, a hand), `body2-hand-l.png` / `body2-hand-r.png` (a sensor dragged: its hint above it, the level bar under it).
 use super::*;
 use slint::{platform::{PointerEventButton, WindowEvent}, LogicalPosition};
 use std::{cell::{Cell, RefCell}, rc::Rc};
@@ -80,19 +80,20 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
     assert_eq!(selects.get(), 1, "the round centre key selects");
     assert_eq!((ui.get_navigation_delta(), ui.get_knob2_delta()), (0, 0.0), "the centre key moves nothing else");
 
-    // stick
+    // platter (it replaced the stick on 21 Nov): a touch holds it and the grip follows the finger, letting go releases it,
+    // a tap on its hub is a stick click
     let sc = at(body::STICK_CENTRE.0, body::STICK_CENTRE.1);
     ui.set_live_stick_clicks(0);
-    down(window, sc);
-    mv(window, (sc.0 + 26.0, sc.1));
-    assert!(ui.get_live_stick_x() > 0.9, "stick axis follows the drag");
-    mv(window, (sc.0, sc.1 - 26.0));
-    assert!(ui.get_live_stick_y() < -0.9);
-    up(window, (sc.0, sc.1 - 26.0));
-    assert_eq!((ui.get_live_stick_x(), ui.get_live_stick_y()), (0.0, 0.0), "the stick springs back");
+    ui.set_live_platter_held(false);
+    down(window, (sc.0 + 40.0, sc.1));
+    assert!(ui.get_live_platter_held(), "a touch on the platter holds it");
+    mv(window, (sc.0, sc.1 - 40.0));
+    assert!(ui.get_live_platter_py() < -0.3 && ui.get_live_platter_px().abs() < 0.1, "the grip follows the finger: {} {}", ui.get_live_platter_px(), ui.get_live_platter_py());
+    up(window, (sc.0, sc.1 - 40.0));
+    assert!(!ui.get_live_platter_held(), "letting go releases the platter");
     assert_eq!(ui.get_live_stick_clicks(), 0, "a drag is not a click");
-    click(window, (sc.0 + body::px(body::STICK_HOLE) / 2.0 - 4.0, sc.1));
-    assert_eq!(ui.get_live_stick_clicks(), 1, "a tap at the edge of the opening is a stick click");
+    click(window, sc);
+    assert_eq!(ui.get_live_stick_clicks(), 1, "a tap on the hub is a stick click");
     click(window, (sc.0 + body::px(body::STICK_HOLE) / 2.0 + 6.0, sc.1));
     assert_eq!(ui.get_live_stick_clicks(), 1, "outside the opening is plate");
 
@@ -124,17 +125,31 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
     click(window, (vx - 30.0, mid - 24.0));
     assert_eq!(ui.get_volume_delta(), 0, "30 px inside the body is the pad column, not a key");
 
-    // Prog 1, Prog 2, Power: drawn, no action
+    // Prog 1, Prog 2: drawn, no action; Power asks for a restart
     ui.set_navigation_delta(0); ui.set_knob2_delta(0.0);
     let selects_before = selects.get();
     let f = Rc::new(Cell::new(0));
     let ff = f.clone();
     ui.on_f_clicked(move |_| ff.set(ff.get() + 1));
+    ui.set_power_requested(false);
     for (_, y) in body::SIDE_KEYS.iter().skip(2) { click(window, (vx + 6.0, EY + y * body::PX_PER_MM)); }
     click(window, at(body::POWER_X, -0.7));
     assert_eq!((ui.get_navigation_delta(), ui.get_knob2_delta(), ui.get_volume_delta(), f.get(), selects.get()), (0, 0.0, 0, 0, selects_before),
-        "Prog 1, Prog 2 and Power do nothing in the simulator");
+        "Prog 1, Prog 2 and the top wall at x 150 do nothing in the simulator");
+    assert!(!ui.get_power_requested(), "only the Power key on the right wall asks for a restart");
     assert!(!ui.get_live_l1_held() && !ui.get_live_r1_held());
+    // Power: the cap at y 14 on the right wall, at its centre, at the cap's top and bottom edge, and 4 px clear of Vol+'s box
+    for (what, dy) in [("centre", 0.0), ("top edge", -2.2 * body::PX_PER_MM), ("bottom edge", 2.2 * body::PX_PER_MM)] {
+        ui.set_power_requested(false);
+        click(window, (vx + 6.0, EY + 14.0 * body::PX_PER_MM + dy));
+        assert!(ui.get_power_requested(), "Power at its {what}");
+        assert_eq!((ui.get_navigation_delta(), ui.get_knob2_delta(), ui.get_volume_delta(), f.get(), selects.get()), (0, 0.0, 0, 0, selects_before), "Power at its {what} moves nothing else");
+    }
+    ui.set_power_requested(false);
+    click(window, (vx + 6.0, EY + 20.0 * body::PX_PER_MM));
+    assert!(!ui.get_power_requested(), "Vol+ is not Power");
+    assert_eq!(ui.get_volume_delta(), 1);
+    ui.set_volume_delta(0);
 
     // depth sensors: a drag up brings the hand closer, letting go removes it
     for side in 0..2 {
@@ -144,6 +159,7 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
         assert!((hand(ui) - 0.5).abs() < 1e-3, "sensor {side}: a press brings a hand to half");
         mv(window, (c.0, c.1 - 30.0));
         assert!(hand(ui) > 0.8, "sensor {side}: dragging up brings it closer");
+        save(window, &shots, if side == 0 { "body2-hand-l" } else { "body2-hand-r" });
         up(window, (c.0, c.1 - 30.0));
         assert_eq!(hand(ui), 0.0, "sensor {side}: letting go removes the hand");
     }
@@ -156,5 +172,9 @@ pub fn verify(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &s
     up(window, centre(body::pad(6)));
     ui.set_live_l1_held(false);
     ui.set_live_hand_r(0.0);
+    // the line the host puts on the shell's top bar after a Vol key (`VOLUME nn%`, the same toast STOP and PANIC use)
+    ui.set_notice("VOLUME 55%".into());
+    save(window, &shots, "body2-volume-toast");
+    ui.set_notice("".into());
     println!("Rove body checks passed: 16 pads, D-pad, stick, L1/R1, Vol+/Vol-, inert Prog/Power, both depth sensors; pictures body2-*.png in {shots}");
 }

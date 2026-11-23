@@ -75,9 +75,36 @@ pub fn volume_touch() -> [Rect; 2] {
     [(x0, mid - h, x1, mid), (x0, mid, x1, mid + h)]
 }
 
-/// What Vol+ / Vol- do to the master volume: 2 % a step, held keys repeat (see `HoldRepeat` in the shell).
+/// What one Vol+ / Vol- press is worth on the master volume: 5 %.
+pub const VOLUME_STEP: f32 = 0.05;
+
+/// What Vol+ / Vol- do to the master volume: 5 % a step, held keys repeat one step every 100 ms (see `HoldRepeat` in the
+/// shell), clamped to 0 to 100 %, to whole percents. The Mixer's own Master Volume row goes up to 150 %: when it was set
+/// above 100 % there, Vol+ leaves it where it is (never pulls it down to 100 %) and Vol- steps down from where it is.
 pub fn volume_after(volume: f32, steps: i32) -> f32 {
-    (volume + 0.02 * steps as f32).clamp(0.0, 1.0)
+    let ceiling = volume.max(1.0);
+    let next = (volume + VOLUME_STEP * steps as f32).clamp(0.0, ceiling);
+    (next * 100.0).round() / 100.0
+}
+
+/// Applies Vol+ / Vol- steps to the one master volume (the `Arc<AtomicF32>` the audio engine reads, the Mixer app's
+/// Master Volume row shows and changes, and Push 2 moves) and returns the new level. A plain atomic store: the audio
+/// thread never waits for it, and only the UI thread ever writes it from the shell.
+pub fn apply_volume_steps(master: &crate::util::AtomicF32, steps: i32) -> f32 {
+    let next = volume_after(master.get(), steps);
+    master.set(next);
+    next
+}
+
+/// The command that starts the simulator again from cold: this same executable with the same arguments. The Power key
+/// runs it and then quits the running window. A new process is the one honest cold start: the app list, every app's
+/// state, the audio engine and its threads, the MIDI and gamepad listeners, the platter bench and the settings all start
+/// from their defaults exactly as at launch, and nothing leaks into the new run. Nothing on disk is touched: saved
+/// patches, presets, settings and the SD folder stay as they are.
+pub fn restart_command(exe: &std::path::Path, args: impl IntoIterator<Item = std::ffi::OsString>) -> std::process::Command {
+    let mut command = std::process::Command::new(exe);
+    command.args(args);
+    command
 }
 
 #[cfg(test)]
@@ -192,11 +219,73 @@ mod tests {
     }
 
     #[test]
-    fn volume_steps_clamp() {
-        assert!((volume_after(0.5, 1) - 0.52).abs() < 1e-6);
-        assert!((volume_after(0.5, -3) - 0.44).abs() < 1e-6);
+    fn volume_steps_are_5_percent_and_clamp() {
+        assert!((volume_after(0.5, 1) - 0.55).abs() < 1e-6);
+        assert!((volume_after(0.5, -3) - 0.35).abs() < 1e-6);
         assert_eq!(volume_after(0.99, 8), 1.0);
         assert_eq!(volume_after(0.01, -8), 0.0);
+        assert_eq!(volume_after(1.0, 1), 1.0, "100 % is the top of the keys");
+        assert_eq!(volume_after(0.0, -1), 0.0, "and 0 % the bottom");
+        // twenty presses sweep the whole range with no float drift
+        let mut v = 0.0;
+        for _ in 0..20 { v = volume_after(v, 1); }
+        assert_eq!(v, 1.0);
+        for _ in 0..20 { v = volume_after(v, -1); }
+        assert_eq!(v, 0.0);
+        // the Mixer can set the master to 150 %: Vol+ keeps it, Vol- steps down from it
+        assert_eq!(volume_after(1.3, 1), 1.3);
+        assert!((volume_after(1.3, -1) - 1.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn vol_keys_move_the_gain_the_audio_engine_and_the_mixer_app_share() {
+        use crate::app::{App, Input};
+        use crate::audio_bus::AudioBus;
+        use crate::mixer_bus::MixerBus;
+        use crate::util::AtomicF32;
+        use std::sync::Arc;
+        let master = Arc::new(AtomicF32::new(1.0));
+        let engine = crate::audio::new_engine(Arc::clone(&master));
+        let mut mixer = crate::apps::mixer::MixerApp::new(Arc::clone(&master), Arc::new(MixerBus::new()), Arc::new(AtomicF32::new(3.0)), Arc::new(AudioBus::new()));
+        mixer.on_enter();
+        let shown = |m: &crate::apps::mixer::MixerApp| m.display_rows().into_iter().find(|r| r.0 == "Master Volume").map(|r| r.1).expect("the mixer has a Master Volume row");
+        mixer.tick(&Input::default());
+        assert_eq!(shown(&mixer), "100%");
+        assert!((apply_volume_steps(&master, -1) - 0.95).abs() < 1e-6);
+        mixer.tick(&Input::default());
+        assert_eq!(shown(&mixer), "95%", "the Mixer shows what Vol- did");
+        for _ in 0..30 { apply_volume_steps(&master, -1); }
+        mixer.tick(&Input::default());
+        assert_eq!(shown(&mixer), "0%", "clamped at the bottom");
+        assert_eq!(master.get(), 0.0);
+        for _ in 0..3 { apply_volume_steps(&master, 1); }
+        mixer.tick(&Input::default());
+        assert_eq!(shown(&mixer), "15%");
+        for _ in 0..40 { apply_volume_steps(&master, 1); }
+        mixer.tick(&Input::default());
+        assert_eq!(shown(&mixer), "100%", "clamped at the top");
+        // the other way round: the Mixer moves it, the keys carry on from there
+        master.set(0.5);
+        assert!((apply_volume_steps(&master, 1) - 0.55).abs() < 1e-6);
+        // the engine reads the very same atomic (it is the `Arc` it was built with): test, mixer and engine hold one each
+        assert_eq!(Arc::strong_count(&master), 3);
+        drop(engine);
+    }
+
+    #[test]
+    fn the_power_key_restarts_this_executable_with_its_arguments_and_leaves_the_disk_alone() {
+        use std::ffi::OsString;
+        let exe = std::env::current_exe().unwrap();
+        let args: Vec<OsString> = vec!["--exact".into(), "no_such_test_name_for_the_restart_check".into(), "--quiet".into()];
+        let command = restart_command(&exe, args.clone());
+        assert_eq!(command.get_program(), exe.as_os_str());
+        assert_eq!(command.get_args().map(|a| a.to_os_string()).collect::<Vec<_>>(), args);
+        // really start it: the test harness binary runs, finds no such test and exits 0, which is a new process coming up
+        let mut command = restart_command(&exe, args);
+        let status = command.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().expect("the restarted process starts");
+        assert!(status.success(), "{status:?}");
+        // a missing executable is an error the shell can report, not a panic
+        assert!(restart_command(std::path::Path::new("/no/such/portamax"), Vec::new()).spawn().is_err());
     }
 
     #[test]
@@ -204,11 +293,13 @@ mod tests {
         for needle in [
             "mm: 7.4px", "199.7 * root.mm", "84.0 * root.mm", "147.53", "12.4", "17.55", "11.7 * root.mm", "15.07 * root.mm", "33.08 * root.mm",
             "59.0 * root.mm", "16.9 * root.mm", "14.5 * root.mm", "5.3", "34.35", "164.0", "194.7", "150.0", "51.38, 87.38, 123.38",
-            "[14.0, 20.0, 26.0, 32.0, 38.0]", "17.45", "185.65", "21.5", "180.4", "158.85", "8.25", "volume-step", "HoldRepeat",
+            "[14.0, 20.0, 26.0, 32.0, 38.0]", "17.45", "185.65", "21.5", "180.4", "158.85", "8.25", "volume-step", "HoldRepeat", "power-pressed",
+            "#FF5A1F", "11.7 * root.mm / 90", "13.0 * root.mm", "69.2 * root.mm", "#555557", "#353535", "#222528", "#1b1e21",
         ] {
             assert!(FRAME.contains(needle), "device_frame.slint lacks {needle}");
         }
-        for old in ["Camera: a small lens", "1420px", "560px", "x: 1022px"] {
+        // removed on 23 Nov (owner): the oval round the grille, the glass over the screen, the side wall, the old red
+        for old in ["Camera: a small lens", "1420px", "560px", "x: 1022px", "#26323d", "#8196aa", "x: root.enclosure-x + 14px", "#CC2C00", "#dbdee1"] {
             assert!(!FRAME.contains(old), "the old body is still drawn: {old}");
         }
     }

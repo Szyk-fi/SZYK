@@ -636,7 +636,7 @@ impl ChiselApp {
         if self.menu {
             if input.navigation_steps != 0 {
                 let n = ROWS.len() as i32;
-                self.focus = (self.focus as i32 - input.navigation_steps.signum()).rem_euclid(n) as usize;
+                self.focus = (self.focus as i32 + input.navigation_steps.signum()).rem_euclid(n) as usize;
             }
             let r = self.row();
             if input.nav_select {

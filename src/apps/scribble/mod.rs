@@ -695,7 +695,7 @@ impl ScribbleApp {
         if self.menu {
             let n = self.sheet().len();
             if input.navigation_steps != 0 {
-                self.focus = (self.focus as i32 - input.navigation_steps.signum()).rem_euclid(n as i32) as usize;
+                self.focus = (self.focus as i32 + input.navigation_steps.signum()).rem_euclid(n as i32) as usize;
             }
             self.focus = self.focus.min(n - 1);
             let r = self.row();
@@ -722,7 +722,7 @@ impl ScribbleApp {
         } else {
             // the two scroll buttons (up and down): the mode; left and right: the stepped choice
             if input.navigation_steps != 0 {
-                let next = (self.mode() as i32 - input.navigation_steps.signum()).rem_euclid(MODES as i32) as usize;
+                let next = (self.mode() as i32 + input.navigation_steps.signum()).rem_euclid(MODES as i32) as usize;
                 self.set_mode(next);
             }
             if input.dial2() != 0 {

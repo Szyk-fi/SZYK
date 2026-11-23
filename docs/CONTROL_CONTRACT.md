@@ -79,7 +79,7 @@ per context are listed.
 
 | Control | Means, everywhere | Per context |
 |---|---|---|
-| **D-pad ▲ ▼** | Move through things: rows, apps, sounds | Home: apps. List/Menu: rows. Play: previous/next of the app's browse control (sound, engine, algorithm) |
+| **D-pad ▲ ▼** | Move through things: rows, apps, sounds. **▲ moves up (`Input::navigation_steps` = -1, the previous row, a smaller index) and ▼ moves down (+1, the next row, a larger index)**; checked for every installed menu by `dpad_audit` and in the sheets of the play apps by their own `down_moves_*` tests | Home: apps. List/Menu: rows. Play: previous/next of the app's browse control (sound, engine, algorithm) |
 | **SELECT, tap** | Go into / choose / next | Home and List: open or run the row, or expand a group. Play: next dial. Menu: run an action row |
 | **SELECT, hold ½ s** | Reset the focused value. A ring fills while held, so it is never a surprise | Everywhere there is a focused value |
 | **R1** | Go one level deeper, or back: the Enter/Back toggle between two levels | Home and List: open. Play: open the Menu. Menu: back to Play |

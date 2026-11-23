@@ -379,6 +379,9 @@ slint::slint! {
         // Vol+ / Vol- on the Rove's right edge: steps since the host last read them (the host moves the master volume).
         in-out property <int> volume-delta: 0;
         volume-step(n) => { root.volume-delta += n; }
+        // The Power key: set here, taken (and cleared) by the host, which restarts the simulator from cold.
+        in-out property <bool> power-requested: false;
+        power-pressed => { root.power-requested = true; }
         in-out property <float> knob2-delta: 0;
         // D-pad left/right, also counted into knob2-delta (see Input::nav_x)
         in-out property <int> nav-x-delta: 0;

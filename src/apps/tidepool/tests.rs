@@ -131,7 +131,7 @@ fn select_resets_and_a_double_select_resets_everything() {
 fn up_down_pick_a_row_and_left_right_change_it() {
     let mut r = Rig::new("nav");
     let mut i = Input::default();
-    i.navigation_steps = -1; // down
+    i.navigation_steps = 1; // down
     r.frame(&i);
     assert_eq!(r.app.focus, 1);
     let mut i = Input::default();
@@ -352,4 +352,18 @@ fn play_and_stop_are_the_shells_transport_and_a_play_starts_the_pool() {
     r.idle(120);
     assert_eq!(r.peak, 0.0, "STOP ends it for good");
     assert_eq!(r.app.running(), Some(false));
+}
+
+#[test]
+fn up_moves_the_focus_up_a_row() {
+    let mut r = Rig::new("nav-up");
+    let mut down = Input::default();
+    down.navigation_steps = 1;
+    r.frame(&down);
+    r.frame(&down);
+    assert_eq!(r.app.focus, 2);
+    let mut up = Input::default();
+    up.navigation_steps = -1;
+    r.frame(&up);
+    assert_eq!(r.app.focus, 1, "Up is the row before");
 }

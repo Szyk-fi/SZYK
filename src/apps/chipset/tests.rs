@@ -498,3 +498,21 @@ fn a_block_costs_little_even_in_eight_channels_with_every_effect() {
     eprintln!("CHIPSET block of {MAXB}: {:.1} us = {:.2}% of the {:.2} ms it plays", per * 1e6, per / budget * 100.0, budget * 1e3);
     assert!(per < budget * 0.25, "a block takes {:.0}% of its own time", per / budget * 100.0);
 }
+
+/// The shell sends Down as +1 and Up as -1 (see `dpad_audit`): in the open sheet Down moves the focus down a row.
+#[test]
+fn down_moves_the_sheet_down_and_up_moves_it_up() {
+    let mut r = Rig::new();
+    r.app.menu = true;
+    r.app.focus = 0;
+    let mut down = Input::default();
+    down.navigation_steps = 1;
+    r.app.tick(&down);
+    assert_eq!(r.app.focus, 1, "Down is the next row");
+    r.app.tick(&down);
+    assert_eq!(r.app.focus, 2);
+    let mut up = Input::default();
+    up.navigation_steps = -1;
+    r.app.tick(&up);
+    assert_eq!(r.app.focus, 1, "Up is the row before");
+}

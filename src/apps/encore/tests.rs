@@ -383,7 +383,7 @@ fn the_settings_list_plays_first_and_every_row_can_be_changed_and_put_back() {
     r.frame(&open);
     assert!(r.app.menu);
     let mut down = Input::default();
-    down.navigation_steps = -1;
+    down.navigation_steps = 1;
     r.frames(3, &down);
     assert_eq!(r.app.row(), Row::P(lp(3, L_VOICE)));
     let mut right = Input::default();
@@ -582,7 +582,7 @@ fn the_scroll_buttons_and_the_mode_chip_step_the_current_lanes_mode_and_each_lan
     let mut r = Rig::empty();
     assert_eq!(r.app.mode(3), M_PADS);
     let mut down = Input::default();
-    down.navigation_steps = -1;
+    down.navigation_steps = 1;
     r.frame(&down);
     assert_eq!(r.app.mode(3), M_GLIDE);
     assert_eq!(r.app.status, "LEAD MODE: GLIDE");
@@ -611,7 +611,7 @@ fn the_scroll_buttons_and_the_mode_chip_step_the_current_lanes_mode_and_each_lan
     assert_eq!(r.app.mode(3), M_PADS);
     r.app.sh.t.set(lp(3, L_MODE), M_FLUX);
     let mut up = Input::default();
-    up.navigation_steps = 1;
+    up.navigation_steps = -1;
     r.frame(&up);
     assert_eq!(r.app.mode(3), M_GLIDE);
     // another lane has its own

@@ -1065,7 +1065,7 @@ impl EncoreApp {
         }
         if self.menu {
             if input.navigation_steps != 0 {
-                self.focus = (self.focus as i32 - input.navigation_steps.signum()).rem_euclid(SHEET_ROWS as i32) as usize;
+                self.focus = (self.focus as i32 + input.navigation_steps.signum()).rem_euclid(SHEET_ROWS as i32) as usize;
             }
             let r = self.row();
             if input.nav_select {
@@ -1099,7 +1099,7 @@ impl EncoreApp {
             }
             // the two scroll buttons (up and down): the play mode of the current lane
             if input.navigation_steps != 0 {
-                self.next_mode(-input.navigation_steps.signum());
+                self.next_mode(input.navigation_steps.signum());
             }
             if input.nav_select {
                 self.toggle_play();

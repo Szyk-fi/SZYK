@@ -353,10 +353,9 @@ component DirectionalButton inherits Rectangle {
     width: 48px; height: 48px;
     Rectangle {
         x: root.vx; y: root.vy; width: 5.4 * 7.4px; height: 5.4 * 7.4px; border-radius: 0.6 * 7.4px;
-        background: touch.pressed ? #b1b5bb : #dbdee1;
-        border-width: 1px; border-color: touch.pressed ? #858b92 : #f6f7f8;
+        background: touch.pressed ? #4b5055 : #222528;
         Text {
-            text: root.symbol; color: #7a8088; font-size: 18px;
+            text: root.symbol; color: #858b90; font-size: 18px;
             horizontal-alignment: center; vertical-alignment: center;
         }
     }
@@ -417,7 +416,7 @@ export component DeviceFrame inherits Window {
     // legends). One millimetre is `mm` pixels; the 108.2 x 65.0 mm window of the front plate is the 800 x 480 screen, so
     // the whole body is 199.7 x 84.0 mm = 1478 x 622 px, corner radius 1 mm, 0.2 mm edge chamfers. Finish (owner, 21 Nov):
     // front plate #151515, frame / back plate #0f0f0f, platter and speaker matte black, all flat colours; white side keys
-    // and L1/R1 with legends engraved 0.2 mm; #CC2C00 on the platter dot.
+    // and L1/R1 with legends engraved 0.2 mm; #FF5A1F on the platter dot.
     property <length> mm: 7.4px;
     property <length> body-w: 199.7 * root.mm;
     property <length> body-h: 84.0 * root.mm;
@@ -484,8 +483,10 @@ export component DeviceFrame inherits Window {
     callback f-pressed(int);
     // An F key going down / up (HOME held opens the Deck).
     callback f-held(int, bool);
-    // Vol+ / Vol- on the right edge: +1 / -1 per step (held keys repeat and speed up).
+    // Vol+ / Vol- on the right edge: +1 / -1 per step (a held key repeats every 100 ms; the host makes each step 5 %).
     callback volume-step(int);
+    // The Power key on the right wall: the host restarts the simulator from a cold start.
+    callback power-pressed();
     // Directions: up, right, down, left, select. Shoulders: L1, R1.
     callback navigation-pressed(int);
     callback shoulder-pressed(int);
@@ -521,15 +522,7 @@ export component DeviceFrame inherits Window {
     // Keys on the rim, drawn behind the body so their base tucks under the aluminium edge (positions in mm from the
     // plate's top-left corner: L1 x 5.3 to 34.35, R1 x 164.0 to 194.7, Power x 150 on the top wall; Vol+ / Vol- / Prog 1 /
     // Prog 2 at y 20 / 26 / 32 / 38 on the right wall; the caps stand 1.2 mm (L1, R1), 1.35 mm (Power) and 1.6 mm proud).
-    // The side wall: the body is 199.7 x 84.0 mm, and the reference render shows a thick wall on its right and underside.
-    // A flat front view can only suggest it, so it is drawn as the body's own shape pushed 14 px right and 8 px down in
-    // darker aluminium, under the face (it is hidden in the small-window panel view).
-    Rectangle {
-        visible: !root.panel-only;
-        x: root.enclosure-x + 14px; y: root.enclosure-y + 8px; width: root.body-w; height: root.body-h;
-        border-radius: 1.0 * root.mm;
-        background: #0f0f0f; border-width: 1px; border-color: #050505;
-    }
+    // No side wall is drawn (owner, 23 Nov): the front view is flat, the body is one shape with nothing offset behind it.
     for k[side] in [{ x0: 1.3, x1: 34.35, t: "L1" }, { x0: 164.0, x1: 198.4, t: "R1" }] : Rectangle {
         visible: !root.panel-only;
         x: root.enclosure-x + k.x0 * root.mm; y: root.enclosure-y - 1.2 * root.mm;
@@ -544,14 +537,14 @@ export component DeviceFrame inherits Window {
             horizontal-alignment: center; vertical-alignment: center;
         }
     }
-    // Right wall, white caps standing 1.6 mm proud, 4.6 mm tall (v16 FKEYS): Power y 14 (no action in the simulator, see
-    // docs/ROVE_BODY.md), Vol+ 20, Vol- 26, Prog 1 32, Prog 2 38. Legends engraved 0.2 mm: power symbol, +, -, 1, 2.
+    // Right wall, white caps standing 1.6 mm proud, 4.6 mm tall (v16 FKEYS): Power y 14 (a tap restarts the simulator from
+    // cold, see docs/ROVE_BODY.md), Vol+ 20, Vol- 26, Prog 1 32, Prog 2 38. Legends engraved 0.2 mm: power symbol, +, -, 1, 2.
     for ky[n] in [14.0, 20.0, 26.0, 32.0, 38.0] : Rectangle {
         visible: !root.panel-only;
         x: root.enclosure-x + root.body-w - 8px; y: root.enclosure-y + (ky - 2.3) * root.mm;
         width: 1.6 * root.mm + 8px; height: 4.6 * root.mm;
         border-radius: 0.6 * root.mm;
-        background: (n == 1 ? vol-up.pressed : n == 2 ? vol-down.pressed : false) ? #c9cdd1 : #f1f2f3;
+        background: (n == 0 ? power-touch.pressed : n == 1 ? vol-up.pressed : n == 2 ? vol-down.pressed : false) ? #c9cdd1 : #f1f2f3;
         border-width: 1px; border-color: #b7bbc0;
         if n == 0 : Path {
             x: 8px + 1.6 * root.mm / 2 - 4px; y: parent.height / 2 - 4px; width: 8px; height: 8px;
@@ -580,12 +573,7 @@ export component DeviceFrame inherits Window {
             border-radius: root.panel-only ? 32px : 1.0 * root.mm - 2px; border-width: 1px; border-color: #1f1f1f;
             background: transparent;
         }
-        // Lens plate over the display: 112.2 x 69.0 mm glass, a bluish bezel as in the reference render, 1.3 mm flush in the front plate.
-        Rectangle {
-            visible: !root.panel-only;
-            x: 30.28 * root.mm; y: 8.04 * root.mm; width: 112.2 * root.mm; height: 69.0 * root.mm;
-            border-radius: 1.5 * root.mm; background: #26323d; border-width: 2px; border-color: #8196aa;
-        }
+        // (No glass over the display: the screen sits straight in the plate, owner 23 Nov.)
         // Port inserts of the three I/O cards on the top wall (x 51.38, 87.38, 123.38 mm, two jacks 18 mm apart each):
         // shown as marks on the rim, the way they sit in the wall.
         for cx in [51.38, 87.38, 123.38] : Rectangle {
@@ -655,7 +643,6 @@ export component DeviceFrame inherits Window {
             width: root.display-width + (root.panel-only ? 0px : 16px);
             height: root.display-height + (root.panel-only ? 0px : 16px);
             border-radius: 10px; background: #000;
-            border-width: 1px; border-color: #4b5d6e;
             Rectangle {
                 x: root.panel-only ? 0px : 8px; y: root.panel-only ? 0px : 8px;
                 width: root.display-width; height: root.display-height;
@@ -890,9 +877,8 @@ export component DeviceFrame inherits Window {
             Rectangle {
                 x: 24px - 2.4 * root.mm; y: 24px - 2.4 * root.mm; width: 4.8 * root.mm; height: 4.8 * root.mm;
                 border-radius: 2.4 * root.mm;
-                background: center-touch.pressed ? #aeb2b8 : #d1d4d8;
-                border-width: 1px; border-color: #f1f3f4;
-                Rectangle { x: parent.width / 2 - 4px; y: parent.height / 2 - 4px; width: 8px; height: 8px; border-radius: 4px; background: #9aa0a7; }
+                background: center-touch.pressed ? #3b4045 : #1b1e21;
+                Rectangle { x: parent.width / 2 - 4px; y: parent.height / 2 - 4px; width: 8px; height: 8px; border-radius: 4px; background: #44494e; }
             }
             // SELECT: tap = select (expand, run, next dial); hold half a second = reset (the gamepad's Reset button).
             center-touch := TouchArea {
@@ -920,9 +906,9 @@ export component DeviceFrame inherits Window {
                 width: 23.0 * root.mm; height: 23.0 * root.mm; border-radius: 11.5 * root.mm;
                 background: root.platter-held ? #161616 : #0a0a0a;
                 border-width: 1px; border-color: #1c1c1c;
-                // the dot on the real disc is #CC2C00, 3.2 mm at 0.62 of the 11.5 mm radius; it turns with the simulated platter
+                // the dot on the disc is #FF5A1F (the orange of the reference render's ToF dots), 3.2 mm at 0.62 of the 11.5 mm radius; it turns with the simulated platter
                 Rectangle {
-                    width: 3.2 * root.mm; height: 3.2 * root.mm; border-radius: 1.6 * root.mm; background: #CC2C00;
+                    width: 3.2 * root.mm; height: 3.2 * root.mm; border-radius: 1.6 * root.mm; background: #FF5A1F;
                     x: parent.width / 2 + Math.sin(root.platter-angle * 1deg) * 7.13 * root.mm - 1.6 * root.mm;
                     y: parent.height / 2 - Math.cos(root.platter-angle * 1deg) * 7.13 * root.mm - 1.6 * root.mm;
                 }
@@ -959,23 +945,25 @@ export component DeviceFrame inherits Window {
                 }
             }
         }
-        // ROVE front decal (#CC2C00, the four tiles of assets/svg_src/rove_logo.svg: 384 x 90 units), 36.5 mm wide, under the pads.
-        // Placement is a first choice (owner has not fixed it): right-aligned with the pad block, x 147.53 mm, y 71.5 mm.
+        // ROVE front decal as in the owner's reference render (23 Nov): the four tiles of assets/svg_src/rove_logo.svg (90 units,
+        // corner 15, letter box 60 at +15), mid grey #555557 with the letters in #353535 (both sampled from the render), each
+        // the size of a pad (11.7 mm) at 13.0 mm pitch, 50.7 mm wide, right under the pad block: x 147.53, y 69.2 mm (the
+        // render's tiles are 63 x 65 px at 72 px pitch against pads of 63 px at 66 px pitch).
         rove-logo := Rectangle {
             visible: !root.panel-only;
-            property <length> u: 36.5 * root.mm / 384;
-            x: 147.53 * root.mm; y: 71.5 * root.mm; width: 384 * self.u; height: 90 * self.u;
+            property <length> u: 11.7 * root.mm / 90;
+            x: 147.53 * root.mm; y: 69.2 * root.mm; width: 50.7 * root.mm; height: 11.7 * root.mm;
             for t[i] in [
                 "M0 0H48Q60 0 60 12V26Q60 36 50 38L60 60H43L34 40H14V60H0ZM14 14V26H44Q46 26 46 24V16Q46 14 44 14Z",
                 "M12 0H48Q60 0 60 12V48Q60 60 48 60H12Q0 60 0 48V12Q0 0 12 0ZM16 14Q14 14 14 16V44Q14 46 16 46H44Q46 46 46 44V16Q46 14 44 14Z",
                 "M0 0H17L30 38L43 0H60L40 60H20Z",
                 "M0 0H60V14H14V23H52V37H14V46H60V60H0Z"
             ] : Rectangle {
-                x: i * 98 * rove-logo.u; y: 0px; width: 90 * rove-logo.u; height: 90 * rove-logo.u;
-                border-radius: 15 * rove-logo.u; background: #CC2C00;
+                x: i * 13.0 * root.mm; y: 0px; width: 90 * rove-logo.u; height: 90 * rove-logo.u;
+                border-radius: 15 * rove-logo.u; background: #555557;
                 Path {
                     x: 15 * rove-logo.u; y: 15 * rove-logo.u; width: 60 * rove-logo.u; height: 60 * rove-logo.u;
-                    viewbox-width: 60; viewbox-height: 60; commands: t; fill: #151515; fill-rule: FillRule.evenodd;
+                    viewbox-width: 60; viewbox-height: 60; commands: t; fill: #353535; fill-rule: FillRule.evenodd;
                 }
             }
         }
@@ -1053,14 +1041,9 @@ export component DeviceFrame inherits Window {
                 }
             }
         }
-        // Speaker grille (case v22): Taoglas SPKM.289.8.A at the top right, plate (158.85, 8.25) mm. A 25 x 6 mm stadium
-        // opening holding 31 pointy-top hexagons (R 0.95 mm, pitch 2.245 mm) in 3 rows of 10 / 11 / 10, the hole pattern
-        // of rove_mech_v16.py's GRILLE = 'HEX' cut to the new field.
-        Rectangle {
-            visible: !root.panel-only;
-            x: (158.85 - 12.5) * root.mm; y: (8.25 - 3.0) * root.mm; width: 25.0 * root.mm; height: 6.0 * root.mm;
-            border-radius: 3.0 * root.mm; border-width: 1px; border-color: #2c2c2c; background: transparent;
-        }
+        // Speaker grille (case v22): Taoglas SPKM.289.8.A at the top right, plate (158.85, 8.25) mm. 31 pointy-top hexagons
+        // (R 0.95 mm, pitch 2.245 mm) in 3 rows of 10 / 11 / 10, the hole pattern of rove_mech_v16.py's GRILLE = 'HEX' cut to
+        // the new field. Just the holes: no oval is drawn round them (owner, 23 Nov).
         for hr in 3 : Rectangle {
             visible: !root.panel-only;
             for hc in (hr == 1 ? 11 : 10) : Path {
@@ -1096,22 +1079,28 @@ export component DeviceFrame inherits Window {
     vol-up := HoldRepeat {
         visible: !root.panel-only;
         x: root.enclosure-x + root.body-w - 24px; y: root.enclosure-y + 23.0 * root.mm - 48px; width: 48px; height: 48px;
-        activated(step) => { root.volume-step(step); }
+        activated(step) => { root.volume-step(1); }
     }
     vol-down := HoldRepeat {
         visible: !root.panel-only;
         x: root.enclosure-x + root.body-w - 24px; y: root.enclosure-y + 23.0 * root.mm; width: 48px; height: 48px;
-        activated(step) => { root.volume-step(-step); }
+        activated(step) => { root.volume-step(-1); }
+    }
+    // Power: a 48 px box over the Power key (y 14 mm), ending 1 px above Vol+'s box; a tap restarts the simulator.
+    power-touch := TouchArea {
+        visible: !root.panel-only;
+        x: root.enclosure-x + root.body-w - 24px; y: root.enclosure-y + 14.0 * root.mm - 30px; width: 48px; height: 48px;
+        clicked => { root.power-pressed(); }
     }
     // The depth sensors, 48 px tall boxes over their windows.
     for side in [0, 1] : TouchArea {
         visible: !root.panel-only;
         x: root.enclosure-x + (side == 0 ? 14.3 : 176.1) * root.mm; y: root.enclosure-y + 8.385 * root.mm - 24px;
         width: (side == 0 ? 11.45 : 12.9) * root.mm; height: 48px;
-        // Invisible box; its hint (a soft pill under the sensor) shows on hover and while the hand is held.
+        // Invisible box; its hint (a soft pill ABOVE the sensor, clear of the level meter under it) shows on hover and while the hand is held.
         Rectangle {
             visible: parent.has-hover || parent.pressed;
-            x: (side == 0 ? 3.15 : 9.55) * root.mm - 80px; y: 52px; width: 160px; height: 24px; border-radius: 12px;
+            x: (side == 0 ? 3.15 : 9.55) * root.mm - 80px; y: -18px; width: 160px; height: 24px; border-radius: 12px;
             background: #f4f5f6e6; border-width: 1px; border-color: #b9bec4;
             Text { text: side == 0 ? "HAND L: drag up/down" : "HAND R: drag up/down"; color: #4d535a; font-family: "JetBrains Mono"; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
         }

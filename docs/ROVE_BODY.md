@@ -61,8 +61,9 @@ reflections on the glass and aluminium). The wall, bevels and shadows here are d
 | Stick | drag inside the opening (26 px = full deflection), springs back; a click without a drag is a stick click |
 | L1 / R1 | caps on the top wall; L1 latches on and off, R1 is momentary |
 | Depth sensors | press the invisible 48 px box over a sensor and drag up (closer) or down (away); letting go removes the hand. The LED beside each lights with the hand, and a reading sits under it |
-| **Vol+ / Vol-** | move the master volume 2 % a step, repeating while held (the same master volume the audio engine and Push 2 use) |
-| Power, Prog 1, Prog 2 | **drawn, not clickable.** The simulator has no power state to switch, and nothing in the repository says what the two programmable keys do |
+| **Vol+ / Vol-** | move the master volume 5 % a step (0 to 100 %), repeating every 100 ms while held, and show `VOLUME nn%` on the shell's top line. It is the one master volume the audio engine reads, the Mixer app's Master Volume row shows and changes, and Push 2 moves (see the 23 Nov update) |
+| **Power** | a tap **restarts the simulator from cold** (see the 23 Nov update) |
+| Prog 1, Prog 2 | **drawn, not clickable.** Nothing in the repository says what the two programmable keys do |
 | Status LEDs | drawn dark; nothing in the simulator drives them |
 | Port inserts (3 cards x 2 jacks), microSD, phones, mic, USB-C | the three top-wall card inserts are marked on the rim; the bottom-wall parts cannot be seen from the front and are not drawn |
 
@@ -79,7 +80,7 @@ reach 12 px above the rim or 24 px either side of the sensor and clear each othe
 ## Not verified
 
 Nothing here has been checked against a physical unit; proportions come from the script's numbers, the finish from the reference picture by eye (no colour was sampled with a tool beyond looking at the pictures). The
-Prog keys' function and the power key's behaviour need a decision from the owner.
+Prog keys' function needs a decision from the owner (the Power key restarts the simulator since 23 Nov).
 
 ## Update 22 Nov 2026: the frame follows case v22
 
@@ -95,3 +96,20 @@ supersedes the rows above where they differ.
 - Speaker at the top right, plate (158.85, 8.25): 25 x 6 mm stadium opening with 31 hexagons (R 0.95, pitch 2.245) in 3 rows of 10 / 11 / 10.
 - Depth sensors: 6.0 x 2.8 mm rounded slots at (17.45, 9.25) and (185.65, 8.45); hand LEDs unchanged at x 21.5 / 180.4, y 8.385.
 - Not drawn: the SZYK engraving (on the left end face, not visible from the front) and the ROVE front decal (no position in the sources).
+
+## Update 23 Nov 2026: owner's corrections to the viewer
+
+Looks (all in `examples/slint_common/device_frame.slint`; `rove_body::the_shell_draws_these_numbers` has the needles, and now also lists what must NOT be drawn any more):
+
+- **D-pad**: back to the dark grey it had before the 18 Nov silver restyle (commit d47e810): keys #222528 (pressed #4b5055), centre #1b1e21 (pressed #3b4045), centre dot #44494e, arrows #858b90, no outline. The silver (#dbdee1 keys, #d1d4d8 centre) is gone. For reference, the owner's render has its keys at #444445 on a #2a2a2b body.
+- **ROVE logo**: four rounded-square tiles in the mid grey #555557 with the letters R O V E in #353535 (both sampled from the owner's reference render, not by eye), each tile the size of a pad (11.7 mm) at a 13.0 mm pitch, 50.7 mm wide, right under the pad block (x 147.53, y 69.2 mm). In the render the tiles are 63 x 65 px at 72 px pitch against pads of 63 px at 66 px pitch. The red #CC2C00 tiles are gone.
+- **Speaker grille**: the oval (stadium outline) round the 31 hexagons is not drawn; the honeycomb stays.
+- **Platter dot**: #FF5A1F, the orange of the ToF dots in the owner's render (they are #FF5A1F, 21 pixels each). The render's own platter dot is a redder #FF3B12 (it is lit); say if the platter should have that instead. The apps' own accent (Etch, Scribble: #CC2C00) is untouched, it is the app's colour on the screen.
+- **No screen protector glass**: the lens plate (#26323d with a #8196aa rim) and the blue-grey edge of the display's frame are gone; the 800 x 480 screen sits in a black frame in the plate.
+- **Flat**: the dark copy of the body pushed 14 px right and 8 px down (the "side wall", #0f0f0f) is gone. Nothing is offset behind the body now; the 2 px edge and the faint inner chamfer line stay (they are equal on all four sides).
+- **Hand sensor hint**: the pill ("HAND L: drag up/down") sits above the sensor (its top 18 px above the touch box, bottom 8 px above the slot), not over the level bar that appears under it.
+
+Behaviour:
+
+- **Power** (the key on the right wall at y 14): a 48 px box (1 px clear of Vol+'s) with `power-pressed`; the host starts the same executable again with the same arguments (`rove_body::restart_command`) and closes the running window. That is a true cold start: the launcher boot splash, no app open, every app's state, the audio engine and its threads, the MIDI and gamepad listeners, the platter bench, master volume (100 %) and the settings as at launch; the old process's threads end with it, so nothing leaks. Nothing on disk is touched (saved patches, presets, settings, the SD folder). If the executable cannot be started the shell says `RESTART FAILED` and keeps running. A second window appears for a moment on slow machines while the first closes.
+- **Vol+ / Vol-**: `rove_body::apply_volume_steps` on the `master_volume` atomic (`Arc<AtomicF32>`) that `audio::MixBus` reads on the audio thread, `apps::mixer` shows and edits, and Push 2 moves: a lock-free store from the UI thread, 5 % a step (`VOLUME_STEP`), clamped to 0 to 100 %. The Mixer's own row goes to 150 %: above 100 % Vol+ leaves it and Vol- steps down from there. **The master volume is not saved**: every start (and a Power restart) begins at 100 %, as before. A held key repeats one step every 100 ms (it no longer speeds up).

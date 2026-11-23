@@ -506,6 +506,17 @@ impl WeaveApp {
         }
     }
 
+    /// Up (-1) / Down (+1) on the field grid (three to a row, drawn top to bottom): one row up or down in the same column,
+    /// wrapping to the other end of that column.
+    pub fn focus_vertical(&mut self, d: i32) {
+        let n = self.fields().len() as i32;
+        let focus = (self.focus as i32).min(n - 1).max(0);
+        let col = focus % 3;
+        let in_column = (n - 1 - col) / 3 + 1;
+        let row = (focus / 3 + d.signum()).rem_euclid(in_column);
+        self.focus = (row * 3 + col) as usize;
+    }
+
     pub fn focus_step(&mut self, d: i32) {
         let n = self.fields().len() as i32;
         self.focus = (self.focus as i32 + d.signum()).rem_euclid(n) as usize;
@@ -962,7 +973,7 @@ impl WeaveApp {
             self.select_track((self.track + 1) % TRACKS);
         }
         if input.navigation_steps != 0 && self.view == View::Grid {
-            self.focus_step(-input.navigation_steps.signum());
+            self.focus_vertical(input.navigation_steps.signum());
         }
         let f = self.focused();
         if input.nav_select && self.view == View::Grid {

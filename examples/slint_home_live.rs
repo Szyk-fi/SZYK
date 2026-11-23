@@ -1216,11 +1216,22 @@ fn main() {
         ui.set_theme_accent_swatch(slint::Color::from_rgb_u8(ar, ag, ab));
         ui.set_theme_bg_swatch(slint::Color::from_rgb_u8(br, bg, bb));
 
-        // Vol+ / Vol- on the Rove's right edge (the drawn body, docs/ROVE_BODY.md): the same master volume the audio engine and Push 2 use.
+        // Vol+ / Vol- on the Rove's right edge (the drawn body, docs/ROVE_BODY.md): 5 % a step on the same master volume the
+        // audio engine, the Mixer app's Master Volume row and Push 2 use, and the level on the shell's top line.
         let vol_steps = ui.get_volume_delta();
         if vol_steps != 0 {
             ui.set_volume_delta(0);
-            master_volume_for_timer.set(portamax_sim::rove_body::volume_after(master_volume_for_timer.get(), vol_steps));
+            let level = portamax_sim::rove_body::apply_volume_steps(&master_volume_for_timer, vol_steps);
+            sound_for_timer.flash(format!("VOLUME {}%", (level * 100.0).round() as i32));
+        }
+        // The Power key: start this simulator again from cold (a new process, the same arguments), then close this one.
+        if ui.get_power_requested() {
+            ui.set_power_requested(false);
+            let started = std::env::current_exe().and_then(|exe| portamax_sim::rove_body::restart_command(&exe, std::env::args_os().skip(1)).spawn());
+            match started {
+                Ok(_) => { slint::quit_event_loop().ok(); }
+                Err(e) => sound_for_timer.flash(format!("RESTART FAILED: {e}")),
+            }
         }
         let midi_k1 = controller.take_knob1_delta();
         let midi_k2 = controller.take_knob2_delta();

@@ -356,10 +356,10 @@ fn the_keys_work_the_frame_and_stop_lets_go_of_everything() {
     r.run(1);
     r.input.shoulder_press[1] = false;
     assert!(r.app.menu, "R1 opens the sheet");
-    r.input.navigation_steps = -1;
+    r.input.navigation_steps = 1;
     r.run(1);
     r.input.navigation_steps = 0;
-    assert_eq!(r.app.focus, 1);
+    assert_eq!(r.app.focus, 1, "down moves the sheet down");
     r.app.on_exit();
     assert!(!r.app.menu);
     r.input.grid[4] = true;
@@ -3028,4 +3028,18 @@ fn phase_pads_write_the_own_sequence_or_it_plays_steps_pattern() {
     assert_eq!(b.app.instance_params(), saved);
     assert_eq!(seq(&b)[..4], [7, 1, 0, 2]);
     assert_eq!((b.app.sh.get(PH_SRC), b.app.sh.get(PH_LEN)), (1, 4));
+}
+
+#[test]
+fn down_moves_the_mode_rail_down_and_up_moves_it_up() {
+    let mut r = Rig::new();
+    let start = r.app.mode();
+    r.input.navigation_steps = 1;
+    r.run(1);
+    r.input.navigation_steps = 0;
+    assert_eq!(r.app.mode(), (start + 1) % MODES, "Down is the next mode on the rail");
+    r.input.navigation_steps = -1;
+    r.run(1);
+    r.input.navigation_steps = 0;
+    assert_eq!(r.app.mode(), start, "Up is the one before");
 }
