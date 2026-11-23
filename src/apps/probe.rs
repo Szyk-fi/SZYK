@@ -234,7 +234,8 @@ fn wrap(s: &str, width: usize) -> Vec<String> {
     lines
 }
 
-pub fn create(_ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
+pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
+    let _ = ctx; // Probe needs no shared service yet; the card drivers will come through here
     let root = std::env::var("PORTAMAX_SD").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("sd"));
     Box::new(ProbeApp::new(root))
 }

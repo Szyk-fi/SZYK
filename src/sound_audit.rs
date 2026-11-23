@@ -113,6 +113,7 @@ const SILENT_BY_DESIGN: &[(&str, Why, &str)] = &[
     ("arc", Why::Utility, "controller page for a connected Arc"),
     ("arc_knobs", Why::Utility, "controller page for a connected Arc"),
     ("cards", Why::Utility, "system page"),
+    ("probe", Why::Utility, "I/O card tool list and SD file browser; the card tools are inert until their drivers exist"),
     ("controller", Why::Utility, "controller setup page"),
     ("midi_learn", Why::Utility, "MIDI assignment page"),
     ("mixer", Why::Utility, "the Mixer page (it mixes what the others make)"),

@@ -204,7 +204,7 @@ mod tests {
         for needle in [
             "mm: 7.4px", "199.7 * root.mm", "84.0 * root.mm", "147.53", "12.4", "17.55", "11.7 * root.mm", "15.07 * root.mm", "33.08 * root.mm",
             "59.0 * root.mm", "16.9 * root.mm", "14.5 * root.mm", "5.3", "34.35", "164.0", "194.7", "150.0", "51.38, 87.38, 123.38",
-            "[20.0, 26.0, 32.0, 38.0]", "17.45", "184.85", "21.5", "180.4", "171.35", "73.12", "volume-step", "HoldRepeat",
+            "[14.0, 20.0, 26.0, 32.0, 38.0]", "17.45", "185.65", "21.5", "180.4", "158.85", "8.25", "volume-step", "HoldRepeat",
         ] {
             assert!(FRAME.contains(needle), "device_frame.slint lacks {needle}");
         }

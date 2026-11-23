@@ -599,7 +599,7 @@ No ports (a screen-only app).
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | notes | notes | works | a held note makes sound |
-| in | Biome: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Biome: V/Oct | V/Oct | unverified | no response in the generic scenario |
 | in | Biome: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | Biome: Level | level | works | measured: driving it changes the sound |
 | in | Biome: Climate | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -1873,6 +1873,10 @@ No ports (a screen-only app).
 | out | Peaks: Out A | CV | unverified | declared; did not move in the generic scenario |
 | out | Peaks: Out B | CV | works | moved in the audit |
 
+### Probe
+
+No ports (a screen-only app).
+
 ### Retro
 
 | dir | port | kind | status | note |
@@ -1991,4 +1995,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-136 apps. Port rows: 375 works, 776 wired, 125 unverified, 0 declared only, 0 missing, 15 n/a.
+137 apps. Port rows: 374 works, 776 wired, 126 unverified, 0 declared only, 0 missing, 15 n/a.
