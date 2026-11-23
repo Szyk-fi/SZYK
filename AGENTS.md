@@ -88,6 +88,13 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-23: Claude: Fathom, a tape-loop and cinescape app (branch `fathom`, worktree wt-fathom, from main 5af49b5)
+- Ask (Max): the Fathom concept (`concepts/fathom/fathom-concept.md`, four pictures) built as an installed app, as functional as possible and tested. Description, every setting and what is not delivered: `docs/FATHOM.md`; manual section 21.
+- **Fathom** (`src/apps/fathom/`, id `fathom`, instrument): engine (`engine.rs`, `render.rs`, `space.rs`, `horizon.rs`), a worker that renders phrases off the audio thread into a lock-free tape (`service.rs`, `shared.rs`), a long-take recorder (`record.rs`), four screens (`ui.rs`, `frame.rs`, `control.rs`), 16 scene slots saved with the patch, bank `bank.rs` (`PORTAMAX_WRITE_PRESETS=1` rewrites `assets/presets/fathom.json`: 8 scene presets plus 6 starting points plus Long Take). Shared files touched: `voice_kit::Def` now derives Clone, Copy; the usual registration points (`flavour/glass.rs`, `presets/factory_data.rs`, `assign_menu.rs`, `display_preview.rs` with `verify_fathom`).
+- Learned: while the settings sheet is open it covers the tab strip (its footer words sit at y 376 to 428, the tabs at 384 to 432), so tab hit-tests must be skipped when the sheet is open; the headless test found it. Engine is 48 kHz only (silent at other rates, flagged on screen).
+- Tests: 86 `fathom` tests (engine determinism, block-size invariance, finite and below 1 for every scene, no allocation over 300 blocks, scene clock, every screen, page, row, dial, pad, touch zone, platter mode, a ten-minute scene at accelerated time, a recorded take header and length, save and restore, double-tap defaults). Measured (release, Mac only): 6 voices, 512-frame block, mean 171 us, worst 2,290 us of 10,667 us.
+- Not done: nobody listened to it; nothing ran on a Rove; no camera source (Light is a ModBus input); no LIVE source; STRETCH LOCK is a delay-line shifter, BOWED is additive; SCRUB is a speed, not an absolute playhead; tape is 32 kHz mono 16 bit.
+
 ### 2026-11-23: Claude: Probe wired in, merged-state test failures triaged (branch `etch`, worktree wt-etch)
 - Ask (Max, through the coordinator): the full lib suite on the merge of main + etch + scribble + frame-v22 gave 4374 passed, 21 failed; find out why and fix it.
 - **Pre-existing on main, not caused by the merge.** `main` (4e37372, the merge of `claude/probe`) has the same half-wired Probe: `apps/probe/manifest.toml` and `src/apps/probe.rs` were added, but nothing else (it was never built, see the 2026-11-20 entries: "nothing was built here").

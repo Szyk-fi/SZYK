@@ -237,8 +237,11 @@ impl FathomApp {
                         let x0 = LANE_X0 as f32 + a + s * pxs;
                         let bw = (d * pxs).max(6.0).min((LANE_X0 + lw) as f32 - x0).max(3.0);
                         c.rrect(x0 as i32, r.1 + 13, bw as i32, 22, 3.0, if sel && on { ACCENT } else { BLOCK });
-                        if first && bw > 30.0 {
-                            t(c, &note_name(midi), x0 as i32 + 6, r.1 + 29, Face::M14, 0x000000, -1);
+                        if first {
+                            let nm = note_name(midi);
+                            if kit::width(&nm, Face::M14, 0.0) + 10 <= bw as i32 {
+                                t(c, &nm, x0 as i32 + 6, r.1 + 29, Face::M14, 0x000000, -1);
+                            }
                         }
                         first = false;
                     }
