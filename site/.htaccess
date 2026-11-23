@@ -1,5 +1,7 @@
 # Apache config for the Zoner host (replaces the old vercel.json).
 # Clean URLs: /campaign serves campaign.html, /showcase serves showcase.html.
+# The static page wins over any leftover index.php.
+DirectoryIndex index.html index.htm index.php
 Options -MultiViews
 RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-d
