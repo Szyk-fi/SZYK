@@ -341,10 +341,10 @@ impl App for FathomApp {
             "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT RESETS \u{B7} R1 CLOSES".into()
         } else {
             match self.screen {
-                S_LOOPS => "\u{2191}\u{2193} VOICE \u{B7} KNOB 1 PRESS NEXT SETTING \u{B7} DIAL 1 VALUE \u{B7} DIAL 2 WEATHER \u{B7} PADS 1-8 SCORE, 9-14 VOICES, 15 HIT, 16 LATCH".into(),
-                S_SCENE => "\u{2191}\u{2193} ROW \u{B7} DIAL 1 VALUE \u{B7} KNOB 1 PRESS NEXT NODE \u{B7} DIAL 2 WEATHER \u{B7} PADS ARE SCENES: TAP RECALLS, HOLD SAVES".into(),
+                S_LOOPS => "\u{2191}\u{2193} VOICE \u{B7} DIAL 1 PRESS NEXT SETTING \u{B7} DIAL 1 VALUE \u{B7} DIAL 2 WEATHER \u{B7} PADS 1-8 SCORE, 9-14 VOICES, 15 HIT, 16 LATCH".into(),
+                S_SCENE => "\u{2191}\u{2193} ROW \u{B7} DIAL 1 VALUE \u{B7} DIAL 1 PRESS NEXT NODE \u{B7} DIAL 2 WEATHER \u{B7} PADS ARE SCENES: TAP RECALLS, HOLD SAVES".into(),
                 S_SPACE => "\u{2191}\u{2193} TILE \u{B7} DIAL 1 VALUE \u{B7} DIAL 2 WEATHER \u{B7} SELECT PLAYS \u{B7} R1 MENU".into(),
-                _ => "DIAL 1 SPEED \u{B7} DIAL 2 WEATHER \u{B7} \u{2191}\u{2193} MODE \u{B7} KNOB 1 PRESS PITCH \u{B7} SELECT PLAYS".into(),
+                _ => "DIAL 1 SPEED \u{B7} DIAL 2 WEATHER \u{B7} \u{2191}\u{2193} MODE \u{B7} DIAL 1 PRESS PITCH \u{B7} SELECT PLAYS".into(),
             }
         }
     }

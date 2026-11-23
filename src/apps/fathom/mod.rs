@@ -159,6 +159,9 @@ impl FathomApp {
         let light_in = modbus.register("Fathom: Light");
         let weather_in = modbus.register("Fathom: Weather");
         let sh = Arc::new(Shared::new());
+        // a copy of the app keeps its takes in a folder of its own ("fathom-2"), the original in "fathom"
+        let key = crate::util::instance::save_key("fathom");
+        *sh.rec.dir.lock().unwrap() = Some(crate::apps::sd_browser::sd_root().join("recordings").join(key));
         let tape = Arc::new(Tape::new());
         let wiring = Wiring { sh: Arc::clone(&sh), tape: Arc::clone(&tape), mix_level, ext_mix_level, bus_mix, light_in, weather_in };
         let mut app = FathomApp::build(sh, tape, Some(wiring));
