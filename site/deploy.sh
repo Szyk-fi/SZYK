@@ -1,16 +1,39 @@
 #!/usr/bin/env bash
-# Upload site/ to the Zoner host over SFTP/SSH with rsync.
-# Credentials never live here: the host, user and key come from the `szyk-zoner`
-# entry in ~/.ssh/config on the machine that runs this (see site/README.md).
-# Usage: site/deploy.sh [--dry-run]
+# Deploy site/ to szyk.fi on Zoner over FTPS (lftp). The password is read from the
+# macOS Keychain, never stored in the repo. One-time setup on the Mac:
+#   brew install lftp
+#   security add-generic-password -a 'deploy@szyk.fi' -s szyk-zoner-ftp -w   # prompts for the password
+# Usage:
+#   site/deploy.sh backup            download the current public_html to ~/szyk-backup-<date>
+#   site/deploy.sh dry-run [--delete] show what would be uploaded (and deleted)
+#   site/deploy.sh upload  [--delete] upload; --delete also removes host files not in site/
 set -euo pipefail
 cd "$(dirname "$0")"
 
-HOST_ALIAS="${SZYK_HOST_ALIAS:-szyk-zoner}"
-REMOTE_DIR="${SZYK_REMOTE_DIR:?set SZYK_REMOTE_DIR to the web root on Zoner, e.g. /home/deb4030058/<web root>}"
+HOST="${SZYK_FTP_HOST:-www74.zoner.fi}"
+USER_NAME="${SZYK_FTP_USER:-deploy@szyk.fi}"
+REMOTE="${SZYK_REMOTE_DIR:-/public_html}"
+PASS="$(security find-generic-password -a "$USER_NAME" -s szyk-zoner-ftp -w)"
 
-# The ROVE sample pack is gitignored but deployed from disk; make sure it exists.
-[ -d assets/samples ] || echo "warning: assets/samples is missing (run node tools/make_sample_pack.mjs)" >&2
+cmd="${1:-}"; shift || true
+extra=""; [ "${1:-}" = "--delete" ] && extra="--delete"
 
-# --delete keeps the host identical to this folder; --dry-run shows what would change.
-rsync -avz --delete --exclude-from=.deployignore "${@}" ./ "${HOST_ALIAS}:${REMOTE_DIR}/"
+# Exclude patterns come from .deployignore (comment lines skipped); entries are used as regex-safe globs.
+excl=""
+while IFS= read -r line; do
+  case "$line" in ''|\#*) continue;; esac
+  excl="$excl --exclude-glob ${line#/}"
+done < .deployignore
+
+open="set ftp:ssl-force true; set ftp:ssl-protect-data true; set net:max-retries 2; open -u '$USER_NAME','$PASS' $HOST"
+
+case "$cmd" in
+  backup)
+    dest="$HOME/szyk-backup-$(date +%Y%m%d-%H%M)"; mkdir -p "$dest"
+    lftp -c "$open; mirror --verbose $REMOTE '$dest'"; echo "Saved to $dest" ;;
+  dry-run)
+    lftp -c "$open; mirror -R --dry-run --verbose $extra $excl . $REMOTE" ;;
+  upload)
+    lftp -c "$open; mirror -R --verbose --only-newer $extra $excl . $REMOTE" ;;
+  *) echo "usage: $0 backup | dry-run [--delete] | upload [--delete]" >&2; exit 2 ;;
+esac
