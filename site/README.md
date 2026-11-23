@@ -1,8 +1,7 @@
 # ROVE / SZYK website (szyk.fi)
 
 Static, single-page campaign site, hosted at Zoner (it used to be the `szyk/rove-site`
-Vercel project). `index.html` is self-contained: inline logos, no JavaScript, styles in
-`styles.css`. Content comes from the 10 Nov 2026 Indiegogo deck (launch Jan 2027,
+Vercel project). `index.html` is self-contained: inline logos, inline styles, no JavaScript. Content comes from the 10 Nov 2026 Indiegogo deck (launch Jan 2027,
 production Mar 2027, shipping May 2027; early birds 200 / 500 / 1000).
 
 ## Removed on 23 Nov 2026
