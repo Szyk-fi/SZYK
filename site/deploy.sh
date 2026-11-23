@@ -27,7 +27,7 @@ done < .deployignore
 
 # Homebrew's lftp often cannot find the system CA list; point it at one (verification stays on).
 CA=""
-for f in /etc/ssl/cert.pem /opt/homebrew/etc/openssl@3/cert.pem /opt/homebrew/etc/ca-certificates/cert.pem; do
+for f in "$HOME/.config/szyk/ca.pem" /etc/ssl/cert.pem /opt/homebrew/etc/openssl@3/cert.pem /opt/homebrew/etc/ca-certificates/cert.pem; do
   [ -f "$f" ] && CA="$f" && break
 done
 [ -n "$CA" ] && cafile="set ssl:ca-file '$CA'; " || cafile=""
