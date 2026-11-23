@@ -3,9 +3,10 @@
 # macOS Keychain, never stored in the repo. One-time setup on the Mac:
 #   brew install lftp
 #   security add-generic-password -a 'deploy@szyk.fi' -s szyk-zoner-ftp -w   # prompts for the password
+# NOTE: there is no dry-run command. lftp's --dry-run did NOT stop uploads or deletes
+# in testing on 23 Nov 2026 (it really changed the server). Always run `backup` first.
 # Usage:
 #   site/deploy.sh backup            download the current public_html to ~/szyk-backup-<date>
-#   site/deploy.sh dry-run [--delete] show what would be uploaded (and deleted)
 #   site/deploy.sh upload  [--delete] upload; --delete also removes host files not in site/
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -41,9 +42,5 @@ case "$cmd" in
   backup)
     dest="$HOME/szyk-backup-$(date +%Y%m%d-%H%M)"; mkdir -p "$dest"
     lftp -c "$open; mirror --verbose $REMOTE '$dest'" 2>&1 | mask; echo "Saved to $dest" ;;
-  dry-run)
-    lftp -c "$open; mirror -R --dry-run --verbose $extra $excl . $REMOTE" 2>&1 | mask ;;
-  upload)
-    lftp -c "$open; mirror -R --verbose --only-newer $extra $excl . $REMOTE" 2>&1 | mask ;;
-  *) echo "usage: $0 backup | dry-run [--delete] | upload [--delete]" >&2; exit 2 ;;
+  *) echo "usage: $0 backup | upload [--delete]" >&2; exit 2 ;;
 esac

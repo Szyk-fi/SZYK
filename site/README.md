@@ -12,7 +12,7 @@ removal: see `git log -- site/js`) and can be brought back or rebuilt later.
 
 ## Hosting
 Server rules (clean URLs, cache and security headers) live in `.htaccess` (Apache).
-Deploy with `site/deploy.sh backup`, then `dry-run`, then `upload` (FTPS via lftp; the
+Deploy with `site/deploy.sh backup`, then `upload` (no dry-run: lftp's did not work, see the script header) (FTPS via lftp; the
 password comes from the macOS Keychain, see the header of the script; nothing secret is
 stored in the repo). `.deployignore` lists what is not uploaded.
 

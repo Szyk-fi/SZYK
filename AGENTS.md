@@ -3311,3 +3311,9 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 - Owner request: drop the demo sim from the site for now ("very laggy"). `site/campaign.html` is now `site/index.html` (static, no JS); removed `site/js`, `site/native`, `site/tools`, `site/showcase.html`, `site/assets/{native,norns,dx7,showcase}`, the old `site/index.html`. Site is 132 KB, was 54 MB. README rewritten. All of it stays in git history.
 - Not done: nothing uploaded yet; the page was not opened in a browser; Indiegogo links are placeholders; fonts still load from Google Fonts.
+
+## 2026-11-23 - Site went live on Zoner; WordPress removed (Claude Sonnet 5.5, branch `claude/site-zoner-rename`)
+
+- szyk.fi `public_html` (Zoner, FTPS user deploy@szyk.fi) now holds only `.htaccess`, `index.html`, `favicon.svg`, `assets/`. The old WordPress install was deleted on Max's decision; a full copy is in `~/szyk-backup-20261123-1727` on Max's Mac (it contains `wp-config.php`, keep private, never commit). The WordPress database was not touched.
+- Warning: `deploy.sh dry-run` used lftp `--dry-run`, which did not stop the real upload or delete; the command was removed. `cgi-bin`, `.well-known` and the `.shtml` error pages are gone from the host too.
+- Not done: the page was not yet checked in a browser by Claude; Indiegogo links are placeholders; an FTP password was pasted into chat on 23 Nov and has to be changed.
