@@ -3301,3 +3301,8 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Tests: the `launcher_styles` unit tests (navigation reaches every app, index math, section and search filters, favourites, launch once, touch targets >= 48 and text >= 14 in every state, non-blank paint at both sizes, no uninstalled app, rest and idle, SNAP keys, frame build time).
 - Measured (release, Mac only): build + write display list 0.01 to 0.08 ms mean, whole-window software render 1.1 to 1.5 ms mean.
 - Not done: nothing run on a Rove or a SNAP (the sim has no SNAP home screen; SNAP is layout plus key map); nothing heard; device CPU unmeasured; pictures are square; typing is the letter pad only.
+## 2026-11-23 - Site moves from Vercel to Zoner (Claude Sonnet 5.5, branch `claude/site-zoner-rename`)
+
+- Owner request: drop the Vercel site and host szyk.fi at Zoner; Claude manages it. `site/vercel.json` became `site/.htaccess` (Apache clean URLs, security and cache headers; untested, assumes mod_rewrite and mod_headers), `site/.vercelignore` became `site/.deployignore`, `.vercel` ignore lines removed, `site/README.md` updated, `site/deploy.sh` added (rsync over SSH using a `szyk-zoner` alias from `~/.ssh/config`; no credentials in the repo).
+- Earlier entries that mention Vercel are history and were not edited.
+- Not done: nothing has been uploaded to Zoner; the SFTP host and web root are not known yet; `.htaccess` and `deploy.sh` never run; `native/` is excluded from the upload and still needs a plan; Vercel project not deleted.

@@ -35,7 +35,8 @@ node tools/qa/native-test.mjs
 The browser acceptance runner is `tools/qa/native-browser.html`. QA tools and
 `native/` are excluded from the upload (see `.deployignore`). The corresponding-source
 archive is linked on the page. The server rules (clean URLs, cache and security headers)
-live in `.htaccess`; the deploy script is still to be added.
+live in `.htaccess`. Upload with `SZYK_REMOTE_DIR=<web root> site/deploy.sh --dry-run`, then without
+`--dry-run`. It needs a `szyk-zoner` entry (host, user, key) in `~/.ssh/config`; no password is stored in the repo.
 
 ## Existing launch items
 
