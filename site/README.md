@@ -1,6 +1,6 @@
 # ROVE / SZYK website
 
-Static website for the existing `szyk/rove-site` Vercel project. The device shell
+Static website for szyk.fi, hosted at Zoner (it used to be the `szyk/rove-site` Vercel project). The device shell
 and the selected 25 apps remain. The 800×480 display preserves the native
 640×360 app artwork through uniform scaling, with no axis stretching.
 
@@ -33,8 +33,9 @@ node tools/qa/native-test.mjs
 ```
 
 The browser acceptance runner is `tools/qa/native-browser.html`. QA tools and
-`native/` are excluded from Vercel. The corresponding-source archive is linked
-on the page. Publish with the existing Vercel project link, not a new project.
+`native/` are excluded from the upload (see `.deployignore`). The corresponding-source
+archive is linked on the page. The server rules (clean URLs, cache and security headers)
+live in `.htaccess`; the deploy script is still to be added.
 
 ## Existing launch items
 
@@ -49,4 +50,4 @@ radio hardware module or RF-browser functionality are claimed.
 
 `node tools/make_sample_pack.mjs` writes the 100-sample ROVE pack into `samples/Samples/ROVE Pack` (for the desktop
 app) and `site/assets/samples` (for the browser demo). The site copy is gitignored but is deployed from disk, so run
-the generator before `vercel deploy`. `python3 tools/make_dx7_bank.py` writes the Dexed factory bank.
+the generator before uploading to the host. `python3 tools/make_dx7_bank.py` writes the Dexed factory bank.

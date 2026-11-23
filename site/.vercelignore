@@ -1,6 +1,0 @@
-.git
-.env*
-.vercel
-tools/qa
-
-/native/

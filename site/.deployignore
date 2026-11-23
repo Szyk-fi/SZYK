@@ -1,0 +1,6 @@
+# Paths left out of the upload to the host (rsync --exclude-from)
+.git
+.env*
+tools/qa
+/native/
+.deployignore
