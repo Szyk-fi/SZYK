@@ -1856,3 +1856,11 @@ The SNAP has no platter: Etch is not offered there. Nobody has heard it yet and 
 - Studio arrangement: each lane has M (mute) and S (solo). The dial bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.
 - Drums: the 909 flam has Level and Gap; the 303 panel has a TAP button; there are twelve bass presets; the bass route is saved with the patterns.
 - Retro, Neo Geo: player 2 plays from MIDI notes 60 62 64 65 67 69 71 72 (up, down, left, right, A, B, C, D) and 74 (Start). Save data is kept in saves/neogeo/<game>.backup.
+
+## 21. Fathom, tape loops and a slow scene
+
+Fathom (app id `fathom`, instrument category) runs up to six loops of different lengths against each other, so the piece does not repeat exactly, under a scene that moves weather, depth, light and density over 10 to 60 minutes. It opens silent. Description, every setting with range and default, and what is not delivered: [FATHOM.md](FATHOM.md).
+
+Four screens (F1 LOOPS, F2 SCENE, F3 SPACE, F4 PLATTER; L1 and up / down also change screen). **LOOPS:** choose a loop (touch or up / down), the first dial edits the chosen item and the first dial press moves to the next; pads 1 to 8 are the eight score cells of the chosen loop (a tap turns one on or off, the pressure is its chance), pads 9 to 14 cue (tap) or mute (hold) loops 1 to 6, pad 15 is HIT (tap) or BREATH (hold), pad 16 latches the hands. The second dial is the weather. **SCENE:** four lanes and an event row; touch to add a node or an event, drag to move, hold to remove; the sixteen pads are the sixteen scene slots (tap recalls, hold saves). **SPACE:** reverb, three echoes, the tail type, freeze, and how the two hands and the room light move the space. **PLATTER:** RIDE, DRAG, SCRUB and HOLD, the tape speed, and whether pitch follows (VARISPEED) or stays (STRETCH LOCK). SELECT plays and stops; R1 opens the settings sheet with every setting.
+
+A long take (set Long take, then REC on the LOOPS screen) writes a 24-bit 48 kHz WAV of the master, the dry loops or both to the SD card. There is no camera: Room light comes from the patchable input `Fathom: Light`. Nobody has listened to Fathom yet; the tests check that it is finite, audible and quiet enough, not that it is beautiful.

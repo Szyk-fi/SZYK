@@ -90,7 +90,7 @@ pub fn render(directory: &str) {
                 "keyboard" => verify_keyboard_touch(&ui, &window, directory), "map_pointer" => verify_map_pointer(&ui, &window, directory),
                 "map_workflow" => verify_map_workflow(&ui, &window, directory), "patchhome" => verify_patchhome(&ui, &window, directory), "map_copies" => verify_map_copies(&ui, &window, directory),
                 "controls" => verify_controls_touch(&ui, &window, directory), "studio" => verify_studio(&ui, &window, directory), "studio_template" => render_studio_template(&ui, &window, directory),
-                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "chipset" => verify_chipset(&ui, &window, directory), "phrase" => verify_phrase(&ui, &window, directory), "encore" | "stage" => verify_encore(&ui, &window, directory), "scribble" => verify_scribble(&ui, &window, directory), "etch" => verify_etch(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
+                "drums" => verify_drums(&ui, &window, directory), "cairn" => verify_cairn(&ui, &window, directory), "patina" => verify_patina(&ui, &window, directory), "skyveil" => verify_skyveil(&ui, &window, directory), "constellation" => verify_constellation(&ui, &window, directory), "monsoon" => verify_monsoon(&ui, &window, directory), "biome" => verify_biome(&ui, &window, directory), "tidepool" => verify_tidepool(&ui, &window, directory), "anemone" => verify_anemone(&ui, &window, directory), "orrery" => verify_orrery(&ui, &window, directory), "vantage" => verify_vantage(&ui, &window, directory), "chisel" => verify_chisel(&ui, &window, directory), "chipset" => verify_chipset(&ui, &window, directory), "phrase" => verify_phrase(&ui, &window, directory), "encore" | "stage" => verify_encore(&ui, &window, directory), "scribble" => verify_scribble(&ui, &window, directory), "etch" => verify_etch(&ui, &window, directory), "fathom" => verify_fathom(&ui, &window, directory), "dexed" => verify_dexed(&ui, &window, directory), "weave" => verify_weave(&ui, &window, directory), "runnel" => verify_runnel(&ui, &window, directory), "loom" => verify_loom(&ui, &window, directory), "slicer" => verify_slicer(&ui, &window, directory),
                 "oc" => verify_oc_panel(&ui, &window, directory), "settings_row" => verify_settings_controls_row_touch(&ui, &window),
                 "row_shapes" => verify_row_shapes(&ui, &window, directory), "gap_shapes" => verify_gap_app_shapes(&ui, &window, directory),
                 "settings_list" => verify_settings_list_pointer(&ui, &window), "mouse" => verify_mouse_sequences(&ui, &window),
@@ -149,6 +149,16 @@ pub fn render(directory: &str) {
             assert!(samples.iter().all(|x| x.is_finite()), "{}: non-finite startup audio", manifest.id);
         }
         app.tick(&Input::default());
+        // Fathom's launcher picture is the app playing: its own app and audio, the worker waited for (not a sleep), then
+        // FATHOM_PLAYED_S seconds of the default scene (seeded, so every run is the same).
+        if manifest.id == "fathom" {
+            let mut fa = apps::fathom::FathomApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+            let mut fp = fa.audio_processor().unwrap();
+            fathom_settle(&mut fa, &mut fp);
+            fathom_play(&mut fa, &mut fp, FATHOM_PLAYED_S);
+            processor = Some(fp);
+            app = Box::new(fa);
+        }
         if manifest.id == "retro" && std::env::var("PORTAMAX_RENDER_ROM").is_ok() {
             // PORTAMAX_RENDER_CARD=<n>: a Neo Geo memory card n (1 to 4) is put in before the game runs (the menu's Memory Card row).
             if let Some(n) = std::env::var("PORTAMAX_RENDER_CARD").ok().and_then(|n| n.parse::<usize>().ok()) {
@@ -6558,6 +6568,121 @@ fn verify_phrase(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
 
 /// Etch: the real screens in each mode, written as `etch1-<mode>-<state>.png`, with the tracking of the platter against
 /// the curve measured on the way, and the shell with the platter where the stick was.
+/// Fathom's pictures: waits until the worker has really rendered a phrase for every voice that is on (the screen's
+/// "RENDERING" is `serving > 1`, so this waits on that state and on every request being answered, never on a sleep
+/// guess), by running the app and its audio with the clock stopped. Fails after 60 s.
+fn fathom_settle(app: &mut apps::fathom::FathomApp, proc: &mut Box<dyn audio::AudioProcessor>) {
+    use apps::fathom::model::{NV, V_ON};
+    use std::sync::atomic::Ordering::Relaxed;
+    let t0 = std::time::Instant::now();
+    loop {
+        app.tick(&Input::default());
+        let mut buf = vec![0.0f32; 512 * 2];
+        proc.process(&mut buf, 2, 48_000.);
+        let sh = &app.sh;
+        let idle = (0..NV).all(|v| sh.link[v].req.load(Relaxed) == sh.link[v].done.load(Relaxed) && !sh.link[v].busy.load(Relaxed));
+        let shown = (0..app.nv().min(NV)).all(|v| sh.vget(v, V_ON) == 0 || sh.link[v].serving.load(Relaxed) <= 1);
+        if idle && shown { return; }
+        assert!(t0.elapsed() < std::time::Duration::from_secs(60), "Fathom: the worker did not finish rendering the phrases");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+/// Starts the scene (the SELECT press the screen's play does) and advances the engine `seconds` of audio time at 48 kHz in
+/// 512-frame blocks. After each screen tick the worker is waited for (every request answered), so the audio never outruns
+/// a re-rolled phrase: the picture is the same on every run (the seed is fixed) and comes from the live app.
+fn fathom_play(app: &mut apps::fathom::FathomApp, proc: &mut Box<dyn audio::AudioProcessor>, seconds: f32) {
+    use apps::fathom::model::NV;
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut sel = Input::default();
+    sel.nav_select = true;
+    app.tick(&sel);
+    let mut frames = 0usize;
+    let want = (seconds * 48_000.0) as usize;
+    while frames < want {
+        app.tick(&Input::default());
+        for _ in 0..3 {
+            let mut buf = vec![0.0f32; 512 * 2];
+            proc.process(&mut buf, 2, 48_000.);
+            frames += 512;
+        }
+        let t0 = std::time::Instant::now();
+        while (0..NV).any(|v| app.sh.link[v].req.load(Relaxed) != app.sh.link[v].done.load(Relaxed) || app.sh.link[v].busy.load(Relaxed)) {
+            assert!(t0.elapsed() < std::time::Duration::from_secs(60), "Fathom: the worker did not answer a request");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+}
+
+/// How much audio time the launcher picture and the "playing" still have played. Every loop has been round more than once by
+/// then (the Abyss loops are 23.5 to 37 s), so the playheads stand at different phases (about 98, 70, 34, 23 and 89 %).
+const FATHOM_PLAYED_S: f32 = 70.0;
+
+fn verify_fathom(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
+    use apps::fathom::FathomApp;
+    window.set_size(PhysicalSize::new(800, 480));
+    ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
+    ui.set_active_app_name("Fathom".into());
+    let shot = |name: &str| save(window, directory, &format!("fathom-{name}"), 800, 480);
+    let bus = Arc::new(AudioBus::new());
+    let mut app = FathomApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::clone(&bus));
+    let mut proc = app.audio_processor().unwrap();
+    let peak = std::cell::Cell::new(0.0f32);
+    let worst = std::cell::Cell::new(0.0f64);
+    let run = |app: &mut FathomApp, proc: &mut Box<dyn audio::AudioProcessor>, ticks: usize, input: &Input| {
+        for _ in 0..ticks {
+            app.tick(input);
+            for _ in 0..3 {
+                let mut buf = vec![0.0f32; 512 * 2];
+                let t = std::time::Instant::now();
+                proc.process(&mut buf, 2, 48_000.);
+                worst.set(worst.get().max(t.elapsed().as_secs_f64() * 1e6));
+                peak.set(buf.iter().fold(peak.get(), |m, x| m.max(x.abs())));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+    };
+    let refresh = |ui: &LiveHomeScreen, app: &mut FathomApp| {
+        ui.set_hint_text(app.hint().into());
+        let extra = app.slint_extra();
+        apply_instrument_visual(ui, extra);
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
+    };
+    let tap = |app: &mut FathomApp, x: f32, y: f32| { app.pointer(x, y); app.pointer(-1.0, -1.0); };
+    let idle = Input::default();
+    let tab = |app: &mut FathomApp, i: usize| tap(app, 12.0 + i as f32 * 194.0 + 95.0, 408.0);
+    run(&mut app, &mut proc, 20, &idle);
+    assert_eq!(peak.get(), 0.0, "Fathom is silent when it opens");
+    fathom_settle(&mut app, &mut proc);
+    refresh(ui, &mut app);
+    shot("1-loops-stopped");
+    fathom_play(&mut app, &mut proc, FATHOM_PLAYED_S);
+    refresh(ui, &mut app);
+    shot("2-loops-playing");
+    tab(&mut app, 1);
+    run(&mut app, &mut proc, 20, &idle);
+    refresh(ui, &mut app);
+    shot("3-scene");
+    tab(&mut app, 2);
+    run(&mut app, &mut proc, 20, &idle);
+    refresh(ui, &mut app);
+    shot("4-space");
+    tab(&mut app, 3);
+    run(&mut app, &mut proc, 20, &idle);
+    refresh(ui, &mut app);
+    shot("5-platter");
+    tab(&mut app, 0);
+    let mut r1 = Input::default();
+    r1.shoulder_press[1] = true;
+    run(&mut app, &mut proc, 1, &r1);
+    run(&mut app, &mut proc, 5, &idle);
+    refresh(ui, &mut app);
+    shot("6-sheet");
+    println!("FATHOM peak {:.3}, worst 512-frame block {:.0} us (budget 10667 us)", peak.get(), worst.get());
+}
+
 fn verify_etch(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
     use apps::etch::{library, model::*, ui as eui, EtchApp, Tool};
     use std::sync::atomic::Ordering::Relaxed;

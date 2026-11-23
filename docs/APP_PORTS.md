@@ -599,7 +599,7 @@ No ports (a screen-only app).
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | in | notes | notes | works | a held note makes sound |
-| in | Biome: V/Oct | V/Oct | unverified | no response in the generic scenario |
+| in | Biome: V/Oct | V/Oct | works | measured: driving it changes the sound |
 | in | Biome: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | Biome: Level | level | works | measured: driving it changes the sound |
 | in | Biome: Climate | CV | wired | the app holds the input; the audit cannot drive it generically |
@@ -877,6 +877,14 @@ No ports (a screen-only app).
 | dir | port | kind | status | note |
 |---|---|---|---|---|
 | out | audio Etch | audio | wired | declared on the AudioBus |
+
+### Fathom
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Fathom: Light | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Fathom: Weather | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Fathom | audio | wired | declared on the AudioBus |
 
 ### Flock
 
@@ -1995,4 +2003,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-137 apps. Port rows: 374 works, 776 wired, 126 unverified, 0 declared only, 0 missing, 15 n/a.
+138 apps. Port rows: 375 works, 779 wired, 125 unverified, 0 declared only, 0 missing, 15 n/a.
