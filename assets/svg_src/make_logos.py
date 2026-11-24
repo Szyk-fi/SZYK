@@ -1,13 +1,18 @@
-"""Generates the black-and-white SZYK and ROVE logos.
+"""Generates the black-and-white ROVE logo and the raster/site copies of the SZYK logo.
+
+SZYK is NOT drawn here: its artwork is the owner's single file `../brand/szyk-logo.svg`
+(viewBox 0 0 432.7 100.22, one filled path). This script only rasterises it (the 1bpp
+boot bitmap) and writes its white / black site copies. The ROVE boxed logo below is unchanged.
 
 Letterforms are drawn here from simple geometry (a 60x60 cell, 14-unit
 stems) instead of a font file so the SVG is self-contained and the 1bpp
 boot bitmaps can be re-made without any font on the machine.
 
 Outputs (run from this directory):
-    szyk_logo.svg, rove_logo.svg                 boxed, used by the Slint UI
-    szyk-console-wordmark.svg, rove-console-wordmark.svg   plain letters
+    rove_logo.svg                                boxed, used by the Slint UI
+    rove-console-wordmark.svg                    plain letters
     ../raw/szyk_logo.raw, ../raw/rove_logo.raw   600 px wide 1bpp boot logos
+    ../../site/assets/szyk-logo-{light,dark}.svg, szyk-console-wordmark-{light,dark}.svg   the SZYK artwork, white / black
     pip install resvg_py Pillow
     python3 make_logos.py
 """
@@ -75,11 +80,19 @@ def to_raw(svg_text, path, target_w=600, ss=4):
     print(f"wrote {path}: {target_w}x{h}, {len(out)} bytes")
 
 
-for word, name in (("SZYK", "szyk"), ("ROVE", "rove")):
+# --- SZYK: the owner's artwork, rasterised and recoloured, never redrawn ---
+SZYK_SVG = open("../brand/szyk-logo.svg").read()
+to_raw(SZYK_SVG, "../raw/szyk_logo.raw")
+for tone, ink in (("light", "#fff"), ("dark", "#000")):
+    coloured = SZYK_SVG.replace("<path ", f'<path fill="{ink}" ', 1)
+    for site_name in ("szyk-logo", "szyk-console-wordmark"):
+        open(f"../../site/assets/{site_name}-{tone}.svg", "w").write(coloured)
+
+for word, name in (("ROVE", "rove"),):
     s = svg(*boxed(word))
     open(f"{name}_logo.svg", "w").write(s)
     to_raw(s, f"../raw/{name}_logo.raw")
-    open(f"{'szyk-console' if name == 'szyk' else 'rove-console'}-wordmark.svg", "w").write(svg(*wordmark(word)))
+    open(f"{name}-console-wordmark.svg", "w").write(svg(*wordmark(word)))
     # preview: white-on-black, what the boot screen shows
-    prev = resvg_py.svg_to_bytes(svg_string=s.replace('fill="#000"', 'fill="#fff"').replace('stroke="#000"', 'stroke="#fff"').replace('<mask', '<mask').replace('fill="#fff"/><g fill="#fff">', 'fill="#fff"/><g fill="#000">'), width=800, background="#000000")
+    prev = resvg_py.svg_to_bytes(svg_string=s.replace('fill="#000"', 'fill="#fff"').replace('stroke="#000"', 'stroke="#fff"').replace('fill="#fff"/><g fill="#fff">', 'fill="#fff"/><g fill="#000">'), width=800, background="#000000")
     open(f"/tmp/_prev_{name}.png", "wb").write(bytes(prev))

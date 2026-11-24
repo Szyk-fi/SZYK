@@ -46,6 +46,7 @@ slint::slint! {
     import { FlavourVfMenuPanel, VfmState, VfmRow } from "flavour_glass_vf_menu.slint";
     import { FlavourTesseraPanel, TsState, TsDial } from "flavour_glass_tessera.slint";
     import { SzState, SzDial } from "flavour_glass_szyk.slint";
+    import { SzykLogo } from "szyk_logo.slint";
     import { FlavourMembranePanel } from "flavour_glass_membrane.slint";
     import { FlavourMurmurPanel } from "flavour_glass_murmur.slint";
     import { FlavourBentPanel } from "flavour_glass_bent.slint";
@@ -4385,11 +4386,15 @@ slint::slint! {
         if root.splash-active : Rectangle {
             y: root.hide-chrome ? 0px : -40px; width: root.display-width; height: root.display-height;
             background: root.screen-bg;
-            if root.splash-is-szyk : Image {
-                source: @image-url("../../assets/svg_src/szyk_logo.svg");
-                colorize: #ffffff;
-                x: 24px; y: 20px; width: parent.width - 48px; height: parent.height - 40px;
-                image-fit: contain;
+            if root.splash-is-szyk : Path {
+                // The SZYK wordmark as a vector path (assets/brand/szyk-logo.svg), scaled uniformly to fit the box
+                // 24 px / 20 px inside the screen and centred, like the ROVE image below.
+                property <float> k: min((parent.width - 48px) / 1px / SzykLogo.view-width, (parent.height - 40px) / 1px / SzykLogo.view-height);
+                width: SzykLogo.view-width * k * 1px; height: SzykLogo.view-height * k * 1px;
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                viewbox-width: SzykLogo.view-width; viewbox-height: SzykLogo.view-height;
+                commands: SzykLogo.commands;
+                fill: #ffffff;
             }
             if !root.splash-is-szyk : Image {
                 source: @image-url("../../assets/svg_src/rove_logo.svg");
