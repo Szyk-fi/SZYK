@@ -75,11 +75,20 @@ def to_raw(svg_text, path, target_w=600, ss=4):
     print(f"wrote {path}: {target_w}x{h}, {len(out)} bytes")
 
 
+import re
+
+# 24 Nov 2026: SZYK is the Asset_41 wordmark (szyk_wordmark_asset41.svg, 432.7 x 100.22); the boxed-tile
+# version is kept in _old_tiles/. ROVE still uses the boxed tiles above.
+_asset = open("szyk_wordmark_asset41.svg").read()
+_szyk_d = re.search(r' d="([^"]+)"', _asset).group(1)
+_szyk_svg = ('<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432.7 100.22">'
+             f'<g fill="#000"><path d="{_szyk_d}"/></g></svg>\n')
+
 for word, name in (("SZYK", "szyk"), ("ROVE", "rove")):
-    s = svg(*boxed(word))
+    s = _szyk_svg if name == "szyk" else svg(*boxed(word))
     open(f"{name}_logo.svg", "w").write(s)
     to_raw(s, f"../raw/{name}_logo.raw")
-    open(f"{'szyk-console' if name == 'szyk' else 'rove-console'}-wordmark.svg", "w").write(svg(*wordmark(word)))
+    open(f"{'szyk-console' if name == 'szyk' else 'rove-console'}-wordmark.svg", "w").write(s if name == "szyk" else svg(*wordmark(word)))
     # preview: white-on-black, what the boot screen shows
     prev = resvg_py.svg_to_bytes(svg_string=s.replace('fill="#000"', 'fill="#fff"').replace('stroke="#000"', 'stroke="#fff"').replace('<mask', '<mask').replace('fill="#fff"/><g fill="#fff">', 'fill="#fff"/><g fill="#000">'), width=800, background="#000000")
     open(f"/tmp/_prev_{name}.png", "wb").write(bytes(prev))
