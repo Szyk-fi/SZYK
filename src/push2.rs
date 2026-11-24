@@ -78,8 +78,75 @@ impl Layout {
     }
 }
 
+/// Aftertouch is ignored for this long after a strike: the pad's own bounce and the finger settling.
+pub const AT_GUARD: Duration = Duration::from_millis(120);
+
+/// The velocity curves (exponent applied to the strike velocity 0..1). Index 1 is the default: a gentle
+/// compression of light strikes, a full hit still reaches 127.
+pub const VEL_CURVES: [(&str, f32); 4] = [("LINEAR", 1.0), ("GENTLE", 1.4), ("MEDIUM", 1.8), ("FIRM", 2.3)];
+
+/// How a pad strike and a lean become Portamax's velocity and aftertouch. Aftertouch is for a VERY HEAVY
+/// press only: it engages above `at_threshold` percent of the pad's pressure range, lets go below
+/// `release()` and, in between, ramps from 0 at the threshold to 1 at full pressure (times the gain).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PadTuning {
+    /// Engage point, percent of the 0..127 pressure range (50..=98, steps of 2).
+    pub at_threshold: u8,
+    /// Gain on the ramp above the threshold in quarters (2..=16 is 0.5..4.0).
+    pub at_gain_q: u8,
+    /// Index into `VEL_CURVES`.
+    pub vel_curve: u8,
+}
+impl Default for PadTuning {
+    fn default() -> Self {
+        Self { at_threshold: 80, at_gain_q: 4, vel_curve: 1 }
+    }
+}
+impl PadTuning {
+    /// Where the lean lets go: 20 points under the engage point (80 % engages, 60 % releases).
+    pub fn release(&self) -> f32 {
+        (self.at_threshold as f32 - 20.) / 100.
+    }
+    pub fn threshold(&self) -> f32 {
+        self.at_threshold as f32 / 100.
+    }
+    pub fn gain(&self) -> f32 {
+        self.at_gain_q as f32 / 4.
+    }
+    pub fn step_threshold(&mut self, d: i32) {
+        self.at_threshold = (self.at_threshold as i32 + 2 * d.signum()).clamp(50, 98) as u8;
+    }
+    pub fn step_gain(&mut self, d: i32) {
+        self.at_gain_q = (self.at_gain_q as i32 + d.signum()).clamp(2, 16) as u8;
+    }
+    pub fn step_curve(&mut self, d: i32) {
+        self.vel_curve = (self.vel_curve as i32 + d.signum()).clamp(0, VEL_CURVES.len() as i32 - 1) as u8;
+    }
+    /// A strike velocity (1..=127) through the curve. 127 stays 127, 1 stays at least 1 (a note-on is never
+    /// turned into a note-off), and the map never goes down.
+    pub fn shape_velocity(&self, v: u8) -> u8 {
+        if v == 0 {
+            return 0;
+        }
+        let g = VEL_CURVES[(self.vel_curve as usize).min(VEL_CURVES.len() - 1)].1;
+        (((v.min(127) as f32 / 127.).powf(g)) * 127.).round().clamp(1., 127.) as u8
+    }
+    /// The three rows for the setup page.
+    pub fn rows(&self) -> [(&'static str, String); 3] {
+        [
+            ("AT THRESHOLD", format!("{}%", self.at_threshold)),
+            ("AT GAIN", format!("{:.2}", self.gain())),
+            ("VEL CURVE", VEL_CURVES[(self.vel_curve as usize).min(VEL_CURVES.len() - 1)].0.into()),
+        ]
+    }
+}
+
 pub struct Surface {
     pub layout: Layout,
+    /// Strike curve and the heavy-press aftertouch gate (setup page, encoders 5 to 7).
+    pub tuning: PadTuning,
+    struck: [Option<Instant>; 64],
+    engaged: [bool; 64],
     root: i32,
     octave: i32,
     scale: usize,
@@ -113,6 +180,9 @@ impl Default for Surface {
             octave: 3,
             scale: 1,
             grid_bank: 0,
+            tuning: PadTuning::default(),
+            struck: [None; 64],
+            engaged: [false; 64],
             velocity: [0; 64],
             pressure: [0.; 64],
             encoders: [0; 8],
@@ -173,6 +243,8 @@ impl Surface {
         }
         self.velocity.fill(0);
         self.pressure.fill(0.);
+        self.struck.fill(None);
+        self.engaged.fill(false);
         self.bend = 0.;
         self.wheel = 0.;
     }
@@ -234,6 +306,34 @@ impl Surface {
     }
     /// Only called for the selected Push port; low touch notes never become keys.
     fn message(&mut self, msg: &[u8], controller: &ControllerState, volume: &AtomicF32) {
+        self.message_at(msg, controller, volume, Instant::now());
+    }
+    /// A lean on pad `i` (raw 0..1) through the heavy-press gate. Only a held pad past the strike guard
+    /// counts, and only a very heavy press gets out: 0 below the engage point, then a ramp from 0 at the
+    /// threshold to 1 (no step), released again under the release point.
+    fn lean(&mut self, i: usize, raw: f32, now: Instant) {
+        if self.velocity[i] == 0 {
+            return;
+        }
+        match self.struck[i] {
+            Some(t) if now.saturating_duration_since(t) >= AT_GUARD => {}
+            _ => return,
+        }
+        let (hi, lo) = (self.tuning.threshold(), self.tuning.release());
+        if self.engaged[i] {
+            if raw < lo {
+                self.engaged[i] = false;
+            }
+        } else if raw >= hi {
+            self.engaged[i] = true;
+        }
+        self.pressure[i] = if self.engaged[i] {
+            ((raw - hi) / (1. - hi).max(0.01) * self.tuning.gain()).clamp(0., 1.)
+        } else {
+            0.
+        };
+    }
+    fn message_at(&mut self, msg: &[u8], controller: &ControllerState, volume: &AtomicF32, now: Instant) {
         let Some(&status) = msg.first() else { return };
         let expected = match status & 0xf0 {
             0xd0 => 2,
@@ -256,13 +356,16 @@ impl Surface {
                         if self.shift {
                             127
                         } else {
-                            v
+                            self.tuning.shape_velocity(v)
                         }
                     } else {
                         0
                     };
-                    // Strike velocity is not pressure: a soft hit must not read as a lean.
+                    // Strike velocity is not pressure: a soft hit must not read as a lean, and every strike
+                    // starts the lean afresh (the guard time runs from here).
                     self.pressure[i] = 0.;
+                    self.engaged[i] = false;
+                    self.struck[i] = on.then_some(now);
                     if self.layout == Layout::Grid {
                         grid_press(i % 8 + self.grid_bank * 8, 7 - i / 8, on);
                     }
@@ -270,15 +373,11 @@ impl Surface {
             }
             0xa0 if (36..100).contains(&d) => {
                 let i = (d - 36) as usize;
-                if self.velocity[i] > 0 {
-                    self.pressure[i] = v as f32 / 127.;
-                }
+                self.lean(i, v as f32 / 127., now);
             }
             0xd0 => {
                 for i in 0..64 {
-                    if self.velocity[i] > 0 {
-                        self.pressure[i] = d as f32 / 127.;
-                    }
+                    self.lean(i, d as f32 / 127., now);
                 }
             }
             0xe0 => self.bend = (((v as i32) << 7 | d as i32) - 8192) as f32 / 8192.,
@@ -304,6 +403,9 @@ impl Surface {
                                 self.grid_bank =
                                     (self.grid_bank as i32 + delta.signum()).clamp(0, 15) as usize
                             }
+                            4 => self.tuning.step_threshold(delta),
+                            5 => self.tuning.step_gain(delta),
+                            6 => self.tuning.step_curve(delta),
                             _ => (),
                         }
                     }
@@ -512,6 +614,7 @@ impl Host {
                 let i = (n - 36) as usize;
                 input.grid[p] |= s.velocity[i] > 0;
                 input.pad_pressure[p] = input.pad_pressure[p].max(s.pressure[i]);
+                input.pad_velocity[p] = input.pad_velocity[p].max(s.velocity[i] as f32 / 127.);
             }
         } else {
             for i in 0..64 {
@@ -684,6 +787,8 @@ impl Host {
                 value: (s.grid_bank + 1).to_string(),
             },
         ];
+        let tuning_rows = s.tuning.rows().map(|(l, v)| Setting { label: l.into(), value: v });
+        let settings: Vec<Setting> = settings.into_iter().chain(tuning_rows).collect();
         let total = if s.target_select {
             self.key_names.len()
         } else if s.setup {
@@ -1356,7 +1461,12 @@ mod tests {
     #[test]
     fn chromatic_plays_all_64_distinct_notes_and_releases_every_one() {
         let (c, h) = make();
-        c.push2.lock().unwrap().layout = Layout::Chromatic;
+        {
+            // layout test, not a velocity test: the linear curve passes the velocity through as sent
+            let mut s = c.push2.lock().unwrap();
+            s.layout = Layout::Chromatic;
+            s.tuning.vel_curve = 0;
+        }
         for n in 36..100 {
             send(&c, &[0x90, n, 100]);
         }
@@ -1374,7 +1484,11 @@ mod tests {
     #[test]
     fn overlapping_fourths_keys_keep_sounding_until_last_pad_releases() {
         let (c, h) = make();
-        c.push2.lock().unwrap().layout = Layout::Fourths;
+        {
+            let mut s = c.push2.lock().unwrap();
+            s.layout = Layout::Fourths;
+            s.tuning.vel_curve = 0; // layout test: velocity passes through as sent
+        }
         send(&c, &[0x90, 41, 100]);
         send(&c, &[0x90, 44, 80]);
         send(&c, &[0x80, 41, 0]);
@@ -1419,28 +1533,238 @@ mod tests {
         send(&c, &[0xb0, 71, 127]);
         assert_eq!(c.push2.lock().unwrap().encoders[0], 2);
     }
+    fn send_at(c: &ControllerState, msg: &[u8], t: Instant) {
+        c.push2.lock().unwrap().message_at(msg, c, &AtomicF32::new(1.), t);
+    }
+    fn ms(t: Instant, n: u64) -> Instant {
+        t + Duration::from_millis(n)
+    }
+    fn lean_of(x: f32) -> f32 {
+        (x - 0.8) / 0.2
+    }
+    // Changed on purpose (Max, 2026-11-24: "aftertouch only for a very heavy press"): this test used to send
+    // aftertouch 110 (87 %) right after the strike and expect it to pass as 110/127. A press below the
+    // threshold or inside the guard time now reads 0; a heavy one is rescaled to 0 at the threshold.
     #[test]
     fn pressure_and_pitch_reach_the_performance_input_without_changing_velocity() {
         let (c, h) = make();
         c.push2.lock().unwrap().layout = Layout::Chromatic;
-        send(&c, &[0x90, 36, 70]);
-        send(&c, &[0xa0, 36, 110]);
+        c.push2.lock().unwrap().tuning.vel_curve = 0; // linear, so the strike velocity is 70 as sent
+        let t = Instant::now();
+        send_at(&c, &[0x90, 36, 70], t);
+        send_at(&c, &[0xa0, 36, 110], ms(t, 300));
         send(&c, &[0xe0, 127, 127]);
         let mut i = Input::default();
         h.performance(&mut i);
         assert_eq!(i.midi_keys.0[36], 70);
-        assert!((i.aftertouch - 110. / 127.).abs() < 1e-6);
+        assert!((i.aftertouch - lean_of(110. / 127.)).abs() < 1e-5);
         assert!(i.pitch_bend > 0.99);
     }
     #[test]
     fn a_pad_strike_alone_carries_no_aftertouch() {
         let (c, h) = make();
-        c.push2.lock().unwrap().layout = Layout::Chromatic;
+        {
+            let mut s = c.push2.lock().unwrap();
+            s.layout = Layout::Chromatic;
+            s.tuning.vel_curve = 0;
+        }
         send(&c, &[0x90, 36, 30]);
         let mut i = Input::default();
         h.performance(&mut i);
         assert_eq!(i.midi_keys.0[36], 30);
         assert_eq!(i.aftertouch, 0.0);
+    }
+    #[test]
+    fn a_light_touch_makes_a_note_and_no_aftertouch() {
+        let (c, h) = make();
+        let t = Instant::now();
+        send_at(&c, &[0x90, 60, 40], t);
+        // the resting finger: pressure at 20 to 60 % of the range, then 75 % and 79 %
+        for (k, at) in [25u8, 40, 55, 76, 95, 100].into_iter().enumerate() {
+            send_at(&c, &[0xa0, 60, at], ms(t, 150 + 40 * k as u64));
+            let mut i = Input::default();
+            h.performance(&mut i);
+            assert!(i.grid[0], "the pad is down");
+            assert!(i.pad_velocity[0] > 0.0 && i.pad_velocity[0] < 40. / 127.);
+            assert_eq!(i.pad_pressure[0], 0.0);
+            assert_eq!(i.aftertouch, 0.0);
+        }
+    }
+    #[test]
+    fn a_heavy_press_ramps_from_zero_at_the_threshold_to_one() {
+        let (c, h) = make();
+        let t = Instant::now();
+        send_at(&c, &[0x90, 60, 100], t);
+        let mut last = -1.0f32;
+        for (k, at) in (100u8..=127).enumerate() {
+            send_at(&c, &[0xa0, 60, at], ms(t, 200 + k as u64));
+            let mut i = Input::default();
+            h.performance(&mut i);
+            let want = if at as f32 / 127. >= 0.8 { lean_of(at as f32 / 127.) } else { 0. };
+            assert!((i.pad_pressure[0] - want).abs() < 1e-5, "at {at}");
+            assert!((i.aftertouch - want).abs() < 1e-5);
+            assert!(i.pad_pressure[0] >= last, "monotone, no step");
+            if at == 102 {
+                assert!(i.pad_pressure[0] < 0.02, "starts from zero, not a jump: {}", i.pad_pressure[0]);
+            }
+            last = i.pad_pressure[0];
+        }
+        assert!((last - 1.0).abs() < 1e-5);
+    }
+    #[test]
+    fn the_lean_engages_high_and_lets_go_low() {
+        let (c, _h) = make();
+        let t = Instant::now();
+        send_at(&c, &[0x90, 36, 100], t);
+        let eng = || c.push2.lock().unwrap().engaged[0];
+        send_at(&c, &[0xa0, 36, 100], ms(t, 200)); // 78.7 %: not yet
+        assert!(!eng());
+        send_at(&c, &[0xa0, 36, 104], ms(t, 210)); // 81.9 %
+        assert!(eng());
+        send_at(&c, &[0xa0, 36, 90], ms(t, 220)); // 70.9 %: still engaged
+        assert!(eng());
+        send_at(&c, &[0xa0, 36, 78], ms(t, 230)); // 61.4 %: still engaged
+        assert!(eng());
+        send_at(&c, &[0xa0, 36, 70], ms(t, 240)); // 55 %: let go
+        assert!(!eng());
+        send_at(&c, &[0xa0, 36, 100], ms(t, 250)); // not re-engaged below the engage point
+        assert!(!eng());
+        assert_eq!(c.push2.lock().unwrap().pressure[0], 0.0);
+    }
+    #[test]
+    fn aftertouch_inside_the_strike_guard_is_ignored_and_a_new_strike_starts_afresh() {
+        let (c, _h) = make();
+        let t = Instant::now();
+        send_at(&c, &[0x90, 36, 120], t);
+        send_at(&c, &[0xa0, 36, 127], ms(t, 50));
+        assert_eq!(c.push2.lock().unwrap().pressure[0], 0.0);
+        send_at(&c, &[0xa0, 36, 127], ms(t, 130));
+        assert_eq!(c.push2.lock().unwrap().pressure[0], 1.0);
+        send_at(&c, &[0x80, 36, 0], ms(t, 400));
+        send_at(&c, &[0x90, 36, 90], ms(t, 500));
+        assert_eq!(c.push2.lock().unwrap().pressure[0], 0.0);
+        send_at(&c, &[0xa0, 36, 127], ms(t, 520));
+        assert_eq!(c.push2.lock().unwrap().pressure[0], 0.0);
+    }
+    #[test]
+    fn channel_pressure_goes_through_the_same_gate() {
+        let (c, h) = make();
+        let t = Instant::now();
+        send_at(&c, &[0x90, 36, 90], t);
+        send_at(&c, &[0xd0, 70], ms(t, 300));
+        let mut i = Input::default();
+        h.performance(&mut i);
+        assert_eq!(i.aftertouch, 0.0);
+        send_at(&c, &[0xd0, 127], ms(t, 310));
+        let mut i = Input::default();
+        h.performance(&mut i);
+        assert_eq!(i.aftertouch, 1.0);
+    }
+    #[test]
+    fn aftertouch_alone_does_not_play_anything() {
+        let (c, h) = make();
+        let t = Instant::now();
+        for layout in [Layout::App, Layout::Chromatic] {
+            c.push2.lock().unwrap().layout = layout;
+            send_at(&c, &[0xa0, 36, 127], ms(t, 500));
+            send_at(&c, &[0xd0, 127], ms(t, 600));
+            let mut i = Input::default();
+            h.performance(&mut i);
+            assert!(!i.grid.iter().any(|g| *g));
+            assert!(i.midi_keys.0.iter().all(|v| *v == 0));
+            assert!(i.pad_pressure.iter().all(|p| *p == 0.0));
+            assert!(i.pad_velocity.iter().all(|p| *p == 0.0));
+            assert_eq!(i.aftertouch, 0.0);
+        }
+        // a note-off, then a late aftertouch: still nothing
+        send_at(&c, &[0x90, 60, 80], ms(t, 1000));
+        send_at(&c, &[0x90, 60, 0], ms(t, 1100));
+        send_at(&c, &[0xa0, 60, 127], ms(t, 1200));
+        let mut i = Input::default();
+        h.performance(&mut i);
+        assert!(!i.grid[0]);
+        assert_eq!(i.aftertouch, 0.0);
+    }
+    #[test]
+    fn note_on_with_velocity_zero_is_a_note_off_and_the_strike_reaches_the_app_pads() {
+        let (c, h) = make();
+        send(&c, &[0x90, 60, 90]);
+        let mut i = Input::default();
+        h.performance(&mut i);
+        assert!(i.grid[0]);
+        assert!(i.pad_velocity[0] > 0.3 && i.pad_pressure[0] == 0.0);
+        assert!(i.pad_strike(0) == i.pad_velocity[0], "an app's velocity is the strike, not the lean");
+        send(&c, &[0x90, 60, 0]);
+        let mut i = Input::default();
+        h.performance(&mut i);
+        assert!(!i.grid[0] && i.pad_velocity[0] == 0.0);
+    }
+    #[test]
+    fn the_velocity_curve_keeps_its_ends_and_never_goes_down() {
+        for curve in 0..VEL_CURVES.len() as u8 {
+            let t = PadTuning { vel_curve: curve, ..PadTuning::default() };
+            assert_eq!(t.shape_velocity(0), 0);
+            assert_eq!(t.shape_velocity(127), 127);
+            assert!(t.shape_velocity(1) >= 1, "a note-on is never turned into a note-off");
+            let mut last = 0;
+            for v in 1..=127u8 {
+                let o = t.shape_velocity(v);
+                assert!(o >= last && (1..=127).contains(&o));
+                last = o;
+            }
+        }
+        let d = PadTuning::default();
+        assert_eq!(d.shape_velocity(64) < 64, true, "a light touch is modest by default");
+        assert!(d.shape_velocity(64) > 30);
+        assert_eq!(PadTuning { vel_curve: 0, ..d }.shape_velocity(64), 64);
+        // the strike reaches the surface through the curve; Shift is still full
+        let (c, _h) = make();
+        send(&c, &[0x90, 36, 64]);
+        assert_eq!(c.push2.lock().unwrap().velocity[0], d.shape_velocity(64));
+        send(&c, &[0xb0, 49, 127]);
+        send(&c, &[0x90, 37, 20]);
+        assert_eq!(c.push2.lock().unwrap().velocity[1], 127);
+    }
+    #[test]
+    fn tuning_defaults_and_the_setup_encoders_round_trip() {
+        let d = PadTuning::default();
+        assert_eq!((d.at_threshold, d.gain(), d.vel_curve), (80, 1.0, 1));
+        assert!((d.release() - 0.6).abs() < 1e-6);
+        let rows = d.rows();
+        assert_eq!(rows[0], ("AT THRESHOLD", "80%".to_string()));
+        assert_eq!(rows[1], ("AT GAIN", "1.00".to_string()));
+        assert_eq!(rows[2], ("VEL CURVE", "GENTLE".to_string()));
+        let (c, _h) = make();
+        send(&c, &[0xb0, 27, 127]); // Setup
+        assert!(c.push2.lock().unwrap().setup);
+        send(&c, &[0xb0, 75, 1]);
+        send(&c, &[0xb0, 76, 1]);
+        send(&c, &[0xb0, 77, 1]);
+        let t = c.push2.lock().unwrap().tuning;
+        assert_eq!((t.at_threshold, t.at_gain_q, t.vel_curve), (82, 5, 2));
+        send(&c, &[0xb0, 75, 127]);
+        send(&c, &[0xb0, 76, 127]);
+        send(&c, &[0xb0, 77, 127]);
+        assert_eq!(c.push2.lock().unwrap().tuning, d);
+        for _ in 0..40 {
+            send(&c, &[0xb0, 75, 1]);
+            send(&c, &[0xb0, 76, 127]);
+            send(&c, &[0xb0, 77, 127]);
+        }
+        let t = c.push2.lock().unwrap().tuning;
+        assert_eq!((t.at_threshold, t.at_gain_q, t.vel_curve), (98, 2, 0), "clamped");
+        // a raised gain reaches 1 before full pressure; a lower threshold engages earlier
+        let (c, _h) = make();
+        {
+            let mut s = c.push2.lock().unwrap();
+            s.tuning.at_threshold = 60;
+            s.tuning.at_gain_q = 8;
+        }
+        let t0 = Instant::now();
+        send_at(&c, &[0x90, 36, 90], t0);
+        send_at(&c, &[0xa0, 36, 90], ms(t0, 200)); // 70.9 %: above 60 %, ramp (0.709-0.6)/0.4 * 2
+        let p = c.push2.lock().unwrap().pressure[0];
+        assert!((p - (90. / 127. - 0.6) / 0.4 * 2.).abs() < 1e-5);
     }
     #[test]
     fn layout_octave_target_changes_release_notes_and_preserve_external_keyboard() {

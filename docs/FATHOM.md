@@ -21,7 +21,7 @@ Code: `src/apps/fathom/`. Presets: `assets/presets/fathom.json`. Manifest: `apps
 1. Open Fathom. It opens silent on the LOOPS screen with five loops and a scene called ABYSS.
 2. Press SELECT or touch PLAY. The first run takes a fresh random seed; the same seed (set `Drift seed`) reproduces
    a run exactly.
-3. Touch a loop to choose it. The first dial edits the chosen item; up/down move between items. Pads 1-8 are the eight
+3. Touch a loop to choose it. The first dial edits the chosen item; down / up move to the next / previous item (Down is +1, as everywhere; the sheet too). Pads 1-8 are the eight
    cells of the chosen loop's score (a tap turns a cell on or off, the pressure is its chance).
 4. F2 SCENE is the long arc: four lanes (weather, depth, light, density) and an event row. Touch to add a node or an
    event, drag to move, hold to remove.
@@ -33,7 +33,7 @@ Code: `src/apps/fathom/`. Presets: `assets/presets/fathom.json`. Manifest: `apps
 
 | Control | LOOPS | SCENE | SPACE | PLATTER |
 |---|---|---|---|---|
-| Up / down | choose loop | choose row | choose item | platter mode |
+| Down / up | next / previous loop | next / previous row | next / previous item | platter mode (up raises it) |
 | First dial | edit the chosen item | move the chosen node / event, or scene slot | edit the item | tape speed (steps of 5) |
 | Second dial | weather | weather | weather | weather |
 | First dial press | next item | next item | next item | next item |
@@ -42,7 +42,7 @@ Code: `src/apps/fathom/`. Presets: `assets/presets/fathom.json`. Manifest: `apps
 | Pads 9-14 | tap cues, hold mutes | scene slots 9-14 | tap cues, hold mutes | tap cues, hold mutes |
 | Pad 15 | tap HIT, hold BREATH | scene slot 15 | HIT / BREATH | HIT / BREATH |
 | Pad 16 | latch the hands | scene slot 16 | latch the hands | latch the hands |
-| L1 + up / down | change screen | | | |
+| L1 + down / up | next / previous screen | | | |
 | SELECT | play / stop | | | |
 | R1 | settings sheet | | | |
 

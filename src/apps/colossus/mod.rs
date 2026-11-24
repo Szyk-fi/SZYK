@@ -285,7 +285,7 @@ impl ColossusApp {
         }
         for p in 0..16 {
             let down = native && kit_in.grid[p];
-            let pr = if input.pad_pressure[p] > 0.0 { input.pad_pressure[p] } else { crate::app::SIM_PAD_PRESSURE };
+            let pr = if input.pad_strike(p) > 0.0 { input.pad_strike(p) } else { crate::app::SIM_PAD_PRESSURE };
             if down && self.pad_note[p].is_none() {
                 self.pad_note[p] = Some(crate::apps::mi_kit::pad_note(p, oct));
                 self.pad_vel[p] = ((0.3 + 0.93 * pr).clamp(0.25, 1.0) * 127.0) as u8;

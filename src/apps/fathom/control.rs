@@ -243,8 +243,8 @@ impl FathomApp {
         self.say(format!("WEATHER {:.2}", self.sh.out.weather.get()));
     }
 
-    fn scene_rows_step(&mut self, up: i32) {
-        self.scene_row = (self.scene_row as i32 - up).rem_euclid(SCENE_ROWS as i32) as usize;
+    fn scene_rows_step(&mut self, down: i32) {
+        self.scene_row = (self.scene_row as i32 + down).rem_euclid(SCENE_ROWS as i32) as usize;
         self.sel_node = None;
         self.sel_ev = None;
     }
@@ -370,7 +370,7 @@ impl FathomApp {
         if self.menu {
             let n = self.sheet().len();
             if input.navigation_steps != 0 {
-                self.focus = (self.focus as i32 - input.navigation_steps.signum()).rem_euclid(n as i32) as usize;
+                self.focus = (self.focus as i32 + input.navigation_steps.signum()).rem_euclid(n as i32) as usize;
             }
             self.focus = self.focus.min(n - 1);
             let r = self.row();
@@ -385,19 +385,20 @@ impl FathomApp {
                 self.adjust(r, input.dial2(), false);
             }
         } else {
-            let up = input.navigation_steps.signum();
-            if up != 0 && input.shoulders[0] {
-                self.screen = (self.screen as i32 - up).rem_euclid(4) as usize;
-            } else if up != 0 {
+            // Down is +1 (the shell's rule): down the list, to the next screen; Up raises a value.
+            let down = input.navigation_steps.signum();
+            if down != 0 && input.shoulders[0] {
+                self.screen = (self.screen as i32 + down).rem_euclid(4) as usize;
+            } else if down != 0 {
                 match self.screen {
                     S_LOOPS => {
                         let n = self.nv().max(1) as i32;
-                        self.sel_voice = (self.sel_voice as i32 - up).rem_euclid(n) as usize;
+                        self.sel_voice = (self.sel_voice as i32 + down).rem_euclid(n) as usize;
                     }
-                    S_SCENE => self.scene_rows_step(up),
-                    S_SPACE => self.space_focus = (self.space_focus as i32 - up).rem_euclid(SPACE_COUNT as i32) as usize,
+                    S_SCENE => self.scene_rows_step(down),
+                    S_SPACE => self.space_focus = (self.space_focus as i32 + down).rem_euclid(SPACE_COUNT as i32) as usize,
                     _ => {
-                        let m = (self.sh.get(G_PLATTER) - up).rem_euclid(4);
+                        let m = (self.sh.get(G_PLATTER) - down).rem_euclid(4);
                         self.sh.t.set(G_PLATTER, m);
                         self.say(PLATTER_NAMES[m as usize]);
                     }

@@ -215,10 +215,10 @@ fn up_and_down_choose_and_the_first_dial_edits_on_every_screen() {
     let mut a = app();
     // LOOPS: the voice, then its settings one by one
     let mut i = input();
-    i.navigation_steps = -1;
+    i.navigation_steps = 1;
     a.tick(&i);
     assert_eq!(a.sel_voice, 1);
-    i.navigation_steps = 1;
+    i.navigation_steps = -1;
     a.tick(&i);
     a.tick(&i);
     assert_eq!(a.sel_voice, 4, "it wraps");
@@ -243,14 +243,14 @@ fn up_and_down_choose_and_the_first_dial_edits_on_every_screen() {
     // L1 and up / down: the screen
     let mut l1 = input();
     l1.shoulders[0] = true;
-    l1.navigation_steps = -1;
+    l1.navigation_steps = 1;
     a.tick(&l1);
     assert_eq!(a.screen, S_SCENE);
     // SCENE rows
     for row in 0..SCENE_ROWS {
         assert_eq!(a.scene_row, row);
         let mut up = input();
-        up.navigation_steps = -1;
+        up.navigation_steps = 1;
         a.tick(&up);
     }
     assert_eq!(a.scene_row, 0);
@@ -349,7 +349,7 @@ fn r1_opens_the_sheet_and_its_dials_edit_the_row_and_select_resets_it() {
     let row = a.row();
     assert_eq!(row, G_SCENE);
     let mut dn = input();
-    dn.navigation_steps = -1;
+    dn.navigation_steps = 1;
     a.tick(&dn);
     assert_eq!(a.row(), G_LEN);
     let mut d = input();

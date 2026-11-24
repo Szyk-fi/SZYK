@@ -577,7 +577,7 @@ impl ChipsetApp {
                 if input.grid[pad] {
                     let n = self.pad_note_of(pad).clamp(0, 127) as u8;
                     let p = input.pad_pressure[pad];
-                    let v = (35.0 + 92.0 * p.clamp(0.0, 1.0)).round() as u8;
+                    let v = (35.0 + 92.0 * input.pad_strike(pad).clamp(0.0, 1.0)).round() as u8;
                     want[n as usize] = want[n as usize].max(v.max(1));
                     press = press.max(p);
                     self.pad_note[pad] = Some(n);

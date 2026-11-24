@@ -1049,7 +1049,8 @@ impl EncoreApp {
             self.touch_hold = None;
             self.pad_hold = [None; 16];
         }
-        self.pads(&input.grid, &input.pad_pressure, input.shoulders[0]);
+        let strike: [f32; 16] = std::array::from_fn(|k| input.pad_strike(k));
+        self.pads(&input.grid, &strike, input.shoulders[0]);
         self.sensors = std::array::from_fn(|h| (input.hands[h] > 0.02).then_some(input.hands[h].clamp(0.0, 1.0)));
         self.stick = input.stick;
         self.run_surface();

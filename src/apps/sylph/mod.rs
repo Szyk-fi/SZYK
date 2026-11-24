@@ -463,7 +463,7 @@ impl App for SylphApp {
             } else {
                 let n = pad_note(rank).clamp(0, 127) as u8;
                 if want[pad] {
-                    let vel = (input.pad_pressure[pad].clamp(0.0, 1.0) * 60.0) as u8 + 64;
+                    let vel = (input.pad_strike(pad).clamp(0.0, 1.0) * 60.0) as u8 + 64;
                     self.live.note_on(n, vel);
                 } else {
                     self.live.note_off(n);

@@ -1216,7 +1216,7 @@ impl SlicerApp {
         }
         for i in 0..16 {
             if input.grid[i] && !self.prev_pads[i] {
-                let p = input.pad_pressure[i];
+                let p = input.pad_strike(i);
                 let vel = if p > 0.0 { p.clamp(0.0, 1.0) } else { 0.8 };
                 self.pad_press(i, (0.4 + 0.6 * vel).min(1.0), input.shoulders[0]);
             } else if !input.grid[i] && self.prev_pads[i] {

@@ -142,6 +142,7 @@ impl Routing {
             if self.blocked_pads[i] {
                 performance.grid[i] = false;
                 performance.pad_pressure[i] = 0.;
+                performance.pad_velocity[i] = 0.;
             }
         }
         for i in 0..128 {
@@ -175,6 +176,7 @@ pub fn performance_input(input: Input) -> Input {
 fn copy_performance(to: &mut Input, from: &Input) {
     to.grid = from.grid;
     to.pad_pressure = from.pad_pressure;
+    to.pad_velocity = from.pad_velocity;
     to.midi_keys = from.midi_keys;
     to.pitch_bend = from.pitch_bend;
     to.mod_wheel = from.mod_wheel;

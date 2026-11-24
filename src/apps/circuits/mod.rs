@@ -200,7 +200,7 @@ impl CircuitsApp {
         for k in 0..16 {
             let held = input.grid[k];
             if held && !self.pad_held[k] {
-                let p = input.pad_pressure[k];
+                let p = input.pad_strike(k);
                 let vel = if p > 0.0 { (50.0 + p * 77.0) as u8 } else { 100 };
                 self.ui.last_note = PAD_NOTES[k];
                 self.sh.note_on(PAD_NOTES[k], vel.clamp(1, 127));

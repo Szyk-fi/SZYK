@@ -104,6 +104,10 @@ pub struct Input {
     /// `SIM_PAD_PRESSURE` while held, so a pressure route still does
     /// something audible in the simulator.
     pub pad_pressure: [f32; 16],
+    /// How hard each pad was STRUCK, 0..1, while it is held (0 = no strike velocity known: the keyboard, the
+    /// gamepad). Push 2 fills this from its note-on velocity (after its velocity curve). It is not pressure: a
+    /// soft strike must not read as a lean, and a lean must not change the strike. Read it with `pad_strike`.
+    pub pad_velocity: [f32; 16],
     /// An edit from the ASSIGN sheet for the app's router (src/assign.rs); the shell sets it for one frame.
     pub assign: Option<assign::Cmd>,
     /// The ASSIGN sheet is open: the app shows its play view and puts its routing model on the play column.
@@ -129,6 +133,11 @@ impl Default for MidiKeys {
 }
 
 impl Input {
+    /// The strike strength of pad `p` (0..1) for a note-on: the real strike velocity when the controller sent
+    /// one, else the pad's pressure (the simulator default or a driver's reading), 0 when neither is known.
+    pub fn pad_strike(&self, p: usize) -> f32 {
+        if self.pad_velocity[p] > 0.0 { self.pad_velocity[p] } else { self.pad_pressure[p] }
+    }
     /// The console has no knobs. Its "first dial" (what a MIDI controller's first encoder turns) is L1 held and the
     /// D-pad's left / right: a coarser or second control next to the plain D-pad one (`dial2`).
     pub fn dial1(&self) -> i32 { self.knob1 + if self.shoulders[0] { self.knob2 } else { 0 } }

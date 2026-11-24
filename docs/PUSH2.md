@@ -73,8 +73,28 @@ Note jumps straight to Fourths. Session returns to App pads. Octave ± changes
 the register. Octave names use C4 = MIDI 60. Roots are blue, held pads red; pads outside MIDI 0–127 go dark.
 Hold Shift for maximum pad velocity. Other strikes keep their own velocity.
 The touch strip supplies pitch bend (or CC1 modulation if the device was
-configured that way). Pressure supplies Portamax's existing aggregate aftertouch
-and per-pad firmness; independent per-voice pressure is not part of its Input API.
+configured that way).
+
+**Strike, lean and aftertouch (2026-11-24).** A pad gives two different things and Portamax keeps them apart.
+- **Strike** = the note-on velocity, through a velocity curve (`VEL CURVE` on the setup page: LINEAR, GENTLE
+  (default), MEDIUM, FIRM; an exponent of 1.0 / 1.4 / 1.8 / 2.3 on velocity/127, so a light touch is modest and
+  127 stays 127; a note-on never becomes velocity 0). Shift still sends 127. It reaches the key layouts as the MIDI
+  velocity and the App pads as `Input::pad_velocity` (read with `Input::pad_strike`; Colossus, Sylph, Slicer,
+  Circuits, Chipset and Encore take their note velocity from it). Velocity 0 note-on is a note-off.
+- **Lean** = the polyphonic (or channel) aftertouch, **for a very heavy press only**. A Push 2 pad reports a pressure
+  of 20 to 60 % the moment a finger rests on it, and before 2026-11-24 every such value went straight to
+  `Input::aftertouch` and `pad_pressure`, so any touch engaged every aftertouch route ("it engages after touch").
+  Now: the lean is ignored for 120 ms after the strike (`AT_GUARD`) and while the pad is not held (aftertouch alone
+  never plays anything); it engages at `AT THRESHOLD` (default 80 % of 0..127) and lets go 20 points lower (60 %);
+  above the threshold it is rescaled so it is 0 exactly at the threshold and 1 at full pressure, times `AT GAIN`
+  (default 1.00, 0.50 to 4.00). Below it `pad_pressure` and `aftertouch` are 0. Because the ramp is 0 at the
+  threshold, the hysteresis only decides when the pad counts as engaged again after a let-go (it keeps a lean that
+  wobbles between 60 and 80 % from flickering the engaged state), not the value.
+- Setup page (Setup button), encoders 5 to 7: `AT THRESHOLD` (50 to 98 %, steps of 2), `AT GAIN`, `VEL CURVE`. They
+  live in the running surface only, **not saved** (defaults on every start). The Push 2's own pad sensitivity and
+  velocity curve (its Setup menu on the device) still apply before any of this; a pad that never reaches 80 % needs a
+  lower `AT THRESHOLD` (not tried on a real Push 2).
+- Not covered: the generic MIDI path in `main.rs` for other pad controllers still takes raw polyphonic aftertouch.
 
 The full keyboard feeds MIDI note numbers without wrapping onto sixteen pads.
 It works with apps that consume keyboard notes; the app's own voice count and
