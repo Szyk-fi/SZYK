@@ -42,5 +42,7 @@ case "$cmd" in
   backup)
     dest="$HOME/szyk-backup-$(date +%Y%m%d-%H%M)"; mkdir -p "$dest"
     lftp -c "$open; mirror --verbose $REMOTE '$dest'" 2>&1 | mask; echo "Saved to $dest" ;;
+  upload)
+    lftp -c "$open; mirror -R --verbose --only-newer $extra $excl . $REMOTE" 2>&1 | mask ;;
   *) echo "usage: $0 backup | upload [--delete]" >&2; exit 2 ;;
 esac
