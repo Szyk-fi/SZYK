@@ -48,7 +48,7 @@ impl Logo {
 /// The parent brand, shown first in the boot sequence (see os.rs).
 pub const SZYK: Logo = Logo {
     width: 600,
-    height: 141,
+    height: 139,
     bytes_per_row: (600 + 7) / 8,
     bits: include_bytes!("../assets/raw/szyk_logo.raw"),
 };

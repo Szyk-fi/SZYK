@@ -5,8 +5,9 @@ stems) instead of a font file so the SVG is self-contained and the 1bpp
 boot bitmaps can be re-made without any font on the machine.
 
 Outputs (run from this directory):
-    szyk_logo.svg, rove_logo.svg                 boxed, used by the Slint UI
-    szyk-console-wordmark.svg, rove-console-wordmark.svg   plain letters
+    rove_logo.svg                                boxed, used by the Slint UI
+    rove-console-wordmark.svg                    plain letters
+    (szyk_logo.svg and szyk-console-wordmark.svg are supplied artwork, read not written)
     ../raw/szyk_logo.raw, ../raw/rove_logo.raw   600 px wide 1bpp boot logos
     pip install resvg_py Pillow
     python3 make_logos.py
@@ -75,7 +76,12 @@ def to_raw(svg_text, path, target_w=600, ss=4):
     print(f"wrote {path}: {target_w}x{h}, {len(out)} bytes")
 
 
-for word, name in (("SZYK", "szyk"), ("ROVE", "rove")):
+# SZYK is Max's supplied artwork (Asset_41), not drawn here: szyk_logo.svg and
+# szyk-console-wordmark.svg are the same single black path. Only its 1bpp boot
+# bitmap is made here (139 px high at 600 wide; keep src/startup_logo.rs in step).
+to_raw(open("szyk_logo.svg").read(), "../raw/szyk_logo.raw")
+
+for word, name in (("ROVE", "rove"),):
     s = svg(*boxed(word))
     open(f"{name}_logo.svg", "w").write(s)
     to_raw(s, f"../raw/{name}_logo.raw")
