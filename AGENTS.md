@@ -88,6 +88,10 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-24: Claude: szyk.fi under-construction placeholder (branch `claude/site-placeholder`, cut from `claude/site-zoner-rename`)
+- Ask (Max): "make an under construction placeholder for the moment and have it go live". `site/index.html` is now a one-screen holding page (self-contained, uses `assets/rove-technical.svg` faintly behind the text). The full redesign stays on `claude/site-redesign`; the earlier campaign page stays in git history.
+- Not done: the upload. `site/deploy.sh backup` then `upload` has to run from Max's Mac (password in his Keychain).
+
 ### 2026-11-17: Claude: Reaching your own boards in Pedalboard (branch `pedalboard-boards`, worktree wt-pedboards)
 - Ask (Max): "I can't access my own boards in pedalboard." Cause: the boards were saved but the shared preset sheet had no way to them (no MINE chip, categories off screen, D-pad could not reach chips, L1 blanked for play apps). Fixed generically in `src/presets/` (`sheet.rs`, `keys.rs`, `browser.rs`, `store.rs`) and `examples/slint_common/preset_sheet.slint`, plus `src/apps/pedalboard/presets.rs` (greyed unreadable boards, raw JSON kept, `.unreadable` copy, rename, delete). New `App::owns_shoulders`. Docs: `docs/PRESETS.md`, `docs/PEDALBOARD.md`, manual 4.2. Tests: `boards_tests.rs` in both places; pictures `PORTAMAX_VERIFY=pedboards`. Nothing run on hardware.
 
