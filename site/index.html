@@ -1,234 +1,523 @@
-<title>ROVE by SZYK</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ROVE by SZYK: take your studio for a walk</title>
+<meta name="description" content="ROVE is a pocket instrument with 16 pads, hand sensing and a 5-inch touchscreen. Apps on microSD, open source. Indiegogo, January 2027.">
+<meta name="theme-color" content="#17181A">
+<meta property="og:title" content="ROVE by SZYK">
+<meta property="og:description" content="Take your studio for a walk. A pocket instrument that plays well with the gear you already own.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://szyk.fi/assets/img/og.jpg">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/rove-tokens.css">
 <style>
-/* ROVE by SZYK. Monotone on purpose: the only colour on the page lives inside the
-   device screen and its pad lights, exactly as it does on the real unit. */
-
-:root {
-  --ink-0: #0C0D0E;     /* page, dark */
-  --ink-1: #141517;     /* raised surfaces, dark */
-  --line-d: #2A2D31;    /* hairlines on dark */
-  --paper-0: #F1F1EE;   /* page, light */
-  --line-l: #C9C9C3;    /* hairlines on light */
-  --text-d: #ECECE9;    /* text on dark   (16.9:1 on --ink-0) */
-  --mute-d: #A3A5A8;    /* muted on dark  (7.6:1) */
-  --text-l: #0E0F10;    /* text on light  (17.6:1 on --paper-0) */
-  --mute-l: #4A4C4F;    /* muted on light (7.6:1) */
-
-  --font: "Space Grotesk", "Helvetica Neue", Arial, system-ui, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --gutter: clamp(20px, 5vw, 48px);
-  color-scheme: dark;
+/* ROVE by SZYK. One page, no third-party requests (no web fonts, no analytics).
+   Warm paper and graphite, hairline rules, a sheet layout. Colour is muted and sparing: six families
+   (play, sound, patch, apps, system, air) shown only in symbols, small labels and hairlines, always with a symbol or a word
+   (assets/rove-tokens.css, docs/SYMBOLS.md). Brand red is the platter dot and one accent. */
+:root{
+  --paper:#ECE9E3; --card:#F4F2EE; --gr:#17181A; --gr2:#1F2123;
+  --line-l:#C8C3B9; --line-d:#34363A; --t-l:#17181A; --m-l:#5A5C5F; --t-d:#ECEBE7; --m-d:#A4A6A8; --red:#CC2C00;
+  --font:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --gut:clamp(20px,5vw,64px);
 }
+.paper{background:var(--paper);color:var(--t-l);--mute:var(--m-l);--line:var(--line-l);color-scheme:light;
+  --f-play:var(--play-ink);--f-sound:var(--sound-ink);--f-patch:var(--patch-ink);--f-apps:var(--apps-ink);--f-system:var(--system-ink);--f-air:var(--air-ink)}
+.dark{background:var(--gr);color:var(--t-d);--mute:var(--m-d);--line:var(--line-d);color-scheme:dark;
+  --f-play:var(--play);--f-sound:var(--sound);--f-patch:var(--patch);--f-apps:var(--apps);--f-system:var(--system);--f-air:var(--air)}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;background:var(--gr);-webkit-text-size-adjust:100%}
+body{margin:0;font:400 1.0625rem/1.65 var(--font);-webkit-font-smoothing:antialiased;background:var(--gr);color:var(--t-d)}
+img,svg,video{max-width:100%;display:block}
+a{color:inherit;text-underline-offset:3px;text-decoration-thickness:1px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-weight:500;letter-spacing:-.025em;line-height:1.06;text-wrap:balance}
+p{text-wrap:pretty}
+:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-80px;z-index:100;background:#fff;color:#000;padding:12px 18px;border-radius:2px;font-weight:500}
+.skip:focus{top:12px}
+.wrap{width:min(1280px,100% - 2*var(--gut));margin-inline:auto}
+.mono{font:500 .72rem/1.3 var(--mono);letter-spacing:.18em;text-transform:uppercase}
+.sec{border-top:1px solid var(--line);padding-block:clamp(56px,8vw,120px)}
+.sheet{display:grid;gap:clamp(24px,4vw,72px);grid-template-columns:minmax(150px,3fr) minmax(0,9fr)}
+.lab{display:flex;flex-direction:column;gap:12px;color:var(--mute)}
+.lab .n{color:inherit}
+.lab .t{display:flex;align-items:center;gap:10px;color:var(--c,inherit)}
+.lab .sym{width:20px;height:20px}
+@media(max-width:860px){.sheet{grid-template-columns:1fr}.lab{flex-direction:row;gap:18px;align-items:center}}
+h2{font-size:clamp(2rem,4.4vw,3.8rem)}
+.lede{font-size:clamp(1.05rem,1.5vw,1.25rem);color:var(--mute);max-width:36em;line-height:1.55}
 
-*, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; background: var(--ink-0); color: var(--text-d); font: 400 1.0625rem/1.65 var(--font); -webkit-font-smoothing: antialiased; }
-img, svg { max-width: 100%; }
-a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-a:hover { text-decoration-thickness: 2px; }
-h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.02em; line-height: 1.06; text-wrap: balance; }
-p { margin: 0; text-wrap: pretty; }
-:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 3px; }
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.6em;min-height:50px;padding:.7em 1.5em;border-radius:2px;border:1px solid currentColor;font:500 .95rem/1 var(--font);letter-spacing:.02em;text-decoration:none;cursor:pointer;transition:background .15s,color .15s}
+.dark .btn{background:var(--t-d);color:var(--gr);border-color:var(--t-d)}.dark .btn:hover{background:#fff;border-color:#fff}
+.paper .btn{background:var(--gr);color:var(--paper);border-color:var(--gr)}.paper .btn:hover{background:#000}
+.dark .btn--ghost{background:transparent;color:var(--t-d);border-color:rgba(236,235,231,.45)}.dark .btn--ghost:hover{background:rgba(255,255,255,.1)}
+.btn--sm{min-height:40px;padding:.5em 1.1em;font-size:.9rem}
 
-.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.skip { position: absolute; left: 12px; top: -80px; z-index: 100; background: #fff; color: #000; padding: 12px 18px; border-radius: 4px; font-weight: 600; }
-.skip:focus { top: 12px; }
-.wrap { width: min(1200px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+/* header */
+.top{position:fixed;inset:0 0 auto 0;z-index:50;color:var(--t-d);transition:background .25s,color .25s,border-color .25s;border-bottom:1px solid transparent}
+.top.solid{background:rgba(236,233,227,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--t-l);border-bottom-color:var(--line-l)}
+.top .wrap{display:flex;align-items:center;gap:28px;height:64px}
+.top img{height:20px;width:auto}
+.top .l-dark{display:none}.top.solid .l-dark{display:block}.top.solid .l-light{display:none}
+.nav{margin-left:auto;display:flex;align-items:center;gap:28px;font-size:.92rem}
+.nav a:not(.btn){text-decoration:none;opacity:.75;padding:8px 0}.nav a:not(.btn):hover{opacity:1}
+.top.solid .nav .btn{background:var(--gr);color:var(--paper);border-color:var(--gr)}
+.top:not(.solid) .nav .btn{background:var(--t-d);color:var(--gr);border-color:var(--t-d)}
+@media(max-width:760px){.nav a:not(.btn){display:none}}
 
-.eyebrow { font: 500 0.78rem/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute-d); margin-bottom: 20px; }
-.light .eyebrow { color: var(--mute-l); }
+/* 1 hero */
+.hero{position:relative;min-height:100svh;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;isolation:isolate;background:var(--gr)}
+.hero__bg{position:absolute;inset:0;z-index:-2}
+.hero__bg video{width:100%;height:100%;object-fit:cover}
+.hero__draw{position:absolute;inset:0;z-index:-3;display:grid;place-items:center;padding:12vh 4vw 14vh}
+.hero__draw img{width:min(1500px,100%);opacity:.3}
+.hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to top,rgba(23,24,26,.94) 0%,rgba(23,24,26,.4) 50%,rgba(23,24,26,.5) 100%)}
+.hero__inner{padding-bottom:clamp(28px,5vh,56px)}
+.hero .mono{color:var(--m-d);margin-bottom:clamp(18px,3vh,30px)}
+.hero h1{font-weight:400;font-size:clamp(2.8rem,7.4vw,6.6rem);letter-spacing:-.04em;line-height:.98;max-width:12ch}
+.hero__row{display:flex;flex-wrap:wrap;align-items:center;gap:16px 28px;margin-top:clamp(24px,4vh,40px)}
+.hero__row .mono{margin:0}
+.ribbon{border-top:1px solid var(--line-d);display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.ribbon div{display:flex;align-items:center;gap:12px;padding:18px 0;font-size:.92rem}
+.ribbon div+div{padding-left:22px;border-left:1px solid var(--line-d)}
+.ribbon .sym{width:26px;height:26px;color:var(--c)}
+.ribbon small{display:block;font:500 .66rem var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--m-d);margin-top:2px}
+@media(max-width:720px){.ribbon{grid-template-columns:1fr 1fr}.ribbon div:nth-child(odd){padding-left:0;border-left:0}}
+.pause{position:absolute;right:var(--gut);top:84px;width:40px;height:40px;border-radius:50%;border:1px solid rgba(236,235,231,.4);background:rgba(23,24,26,.5);color:#fff;cursor:pointer;display:grid;place-items:center}
+.pause svg{width:14px;height:14px;fill:currentColor}
 
-.dark  { background: var(--ink-0); color: var(--text-d); }
-.light { background: var(--paper-0); color: var(--text-l); color-scheme: light; }
-.light :focus-visible { outline-color: #000; }
-.section { padding-block: clamp(72px, 10vw, 140px); }
-h2 { font-size: clamp(2.1rem, 4.6vw, 3.6rem); }
-.lede { font-size: clamp(1.1rem, 1.8vw, 1.35rem); line-height: 1.5; color: var(--mute-d); max-width: 40em; }
-.light .lede { color: var(--mute-l); }
+/* 2 story */
+.story h2{font-weight:400;font-size:clamp(1.9rem,3.8vw,3.3rem);letter-spacing:-.03em;line-height:1.12;max-width:20ch}
+.story .cols{display:grid;gap:20px clamp(24px,4vw,64px);grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));margin-top:clamp(28px,4vw,56px);color:var(--mute);font-size:1.08rem}
 
-/* ---------- buttons ---------- */
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 0.7em;
-  min-height: 52px; padding: 0.75em 1.6em; border-radius: 4px; border: 1px solid transparent;
-  font: 600 1rem/1 var(--font); letter-spacing: 0.01em; text-decoration: none; cursor: pointer;
-  background: #fff; color: #000; transition: background 0.15s, color 0.15s;
-}
-.btn:hover { background: #d9d9d6; text-decoration: none; }
-.btn--line { background: transparent; color: inherit; border-color: currentColor; }
-.btn--line:hover { background: rgba(255, 255, 255, 0.1); }
-.btn--sm { min-height: 44px; padding: 0.55em 1.2em; font-size: 0.95rem; }
+/* 3 product */
+.product{padding:0;background:#DDD9D1}
+.product figure{position:relative;margin:0;aspect-ratio:16/9;max-height:92vh;width:100%;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 60%,#EFECE6 0%,#D9D5CC 75%)}
+.product img{width:100%;height:100%;object-fit:cover}
+.product figure.empty img{display:none}
+.product figure.empty::after{content:"ROVE hero shot / assets/img/rove-hero.jpg";font:500 .72rem var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#7a766d;border:1px dashed #a8a396;padding:20px 26px}
 
-/* ---------- header ---------- */
-.site-header { position: absolute; inset: 0 0 auto 0; z-index: 20; padding-block: 22px; background: transparent; }
-.site-header .wrap { display: flex; align-items: center; gap: 12px 36px; flex-wrap: wrap; }
-.brand { display: block; line-height: 0; }
-.brand img { height: 26px; width: auto; display: block; }
-.nav { margin-left: auto; display: flex; align-items: center; gap: 4px 28px; flex-wrap: wrap; font: 500 0.95rem var(--font); }
-.nav a:not(.btn) { text-decoration: none; padding: 10px 2px; color: var(--mute-d); }
-.nav a:not(.btn):hover { color: #fff; }
+/* 4 what it is */
+.principles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));border-top:1px solid var(--line)}
+.principles div{padding:28px 28px 8px 0}
+.principles div+div{padding-left:28px;border-left:1px solid var(--line)}
+.principles h3{display:flex;align-items:center;gap:12px;font-size:1.6rem}
+.principles .sym{width:28px;height:28px;color:var(--c)}
+.principles p{color:var(--mute);margin-top:12px;max-width:24em}
+@media(max-width:700px){.principles div+div{padding-left:0;border-left:0;border-top:1px solid var(--line);margin-top:20px;padding-top:24px}}
+.rows{margin-top:clamp(36px,5vw,64px);border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:36px minmax(0,3fr) minmax(0,5fr) minmax(70px,auto);gap:6px 28px;align-items:center;padding:22px 0;border-bottom:1px solid var(--line)}
+.row .sym{width:30px;height:30px;color:var(--c)}
+.row h3{font-size:1.25rem}
+.row p{color:var(--mute);font-size:1rem}
+.row .tag{font:500 .66rem var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--c);text-align:right}
+@media(max-width:700px){.row{grid-template-columns:36px 1fr}.row p{grid-column:2}.row .tag{display:none}}
+.blueprint{margin:clamp(40px,6vw,88px) 0 0;background:var(--gr);padding:clamp(10px,2vw,28px)}
+.blueprint img{width:100%;height:auto}
+.blueprint figcaption{margin-top:12px;font:400 .76rem var(--mono);color:var(--m-d);letter-spacing:.04em}
 
-/* ---------- hero ---------- */
-.hero { padding-top: clamp(120px, 14vw, 180px); padding-bottom: clamp(40px, 6vw, 72px); }
-.hero__logo { height: clamp(44px, 7vw, 76px); width: auto; display: block; margin-bottom: clamp(28px, 4vw, 48px); }
-.hero h1 { font-size: clamp(2.6rem, 7.4vw, 6.2rem); max-width: 13ch; }
-.hero .lede { margin-top: 30px; }
-.hero__cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 38px; }
+/* 5 apps */
+.apps-head{display:grid;gap:18px 60px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;margin-bottom:clamp(32px,5vw,56px)}
+@media(max-width:820px){.apps-head{grid-template-columns:1fr}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:14px}
+.tile{all:unset;box-sizing:border-box;cursor:pointer;display:block;position:relative;border:1px solid var(--line);border-top:2px solid var(--c);border-radius:2px;background:var(--gr2);overflow:hidden;transition:transform .25s,border-color .25s}
+.tile:hover{transform:translateY(-3px);border-color:#5d6064;border-top-color:var(--c)}
+.tile:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.shot{aspect-ratio:5/3;background:#0f1011;position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
+.shot img{width:100%;height:100%;object-fit:cover}
+.shot.empty img{display:none}
+.shot.empty{background:linear-gradient(160deg,color-mix(in srgb,var(--c) 14%,#0f1011),#0f1011 65%)}
+.shot.empty::before{content:attr(data-name);position:absolute;inset:0;display:grid;place-items:center;font:500 1.7rem var(--font);letter-spacing:-.02em;color:color-mix(in srgb,var(--c) 45%,#26282b)}
+.shot::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px);pointer-events:none}
+.play{position:absolute;right:12px;bottom:12px;width:40px;height:40px;border-radius:50%;background:var(--t-d);color:#000;display:grid;place-items:center;opacity:0;transform:scale(.85);transition:.2s;z-index:2}
+.play svg{width:13px;height:13px;fill:currentColor;margin-left:2px}
+.tile:hover .play,.tile:focus-visible .play{opacity:1;transform:none}
+.meta{padding:14px 16px 18px}
+.meta b{display:block;font-size:1.12rem;font-weight:500;letter-spacing:-.01em}
+.meta span{display:flex;align-items:center;gap:8px;margin-top:5px;font:500 .68rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--c)}
+.meta .sym{width:16px;height:16px}
+.count{position:absolute;left:10px;top:10px;z-index:2;font:500 .62rem var(--mono);letter-spacing:.14em;text-transform:uppercase;background:rgba(23,24,26,.85);border:1px solid var(--line-d);border-radius:2px;padding:4px 8px;color:var(--m-d)}
 
-/* ---------- why ---------- */
-.split { display: grid; gap: clamp(32px, 6vw, 96px); grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
-.problems { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-l); }
-.problems li { display: grid; grid-template-columns: 3.2rem 1fr; gap: 4px 20px; padding: 28px 0; border-bottom: 1px solid var(--line-l); }
-.problems .n { font: 500 0.85rem var(--mono); color: var(--mute-l); padding-top: 6px; }
-.problems h3 { font-size: 1.5rem; }
-.problems p { color: var(--mute-l); margin-top: 8px; max-width: 36rem; }
-.problems strong { color: var(--text-l); font-weight: 600; }
-@media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+dialog.viewer{border:0;padding:0;background:transparent;color:var(--t-d);width:min(1100px,100vw - 24px);max-width:none;max-height:calc(100svh - 24px);margin:auto;overflow:visible}
+dialog.viewer::backdrop{background:rgba(10,10,11,.88);backdrop-filter:blur(8px)}
+.v{background:var(--gr2);border:1px solid var(--line-d);border-top:3px solid var(--c);border-radius:2px;overflow-y:auto;max-height:calc(100svh - 24px);--mute:var(--m-d);--line:var(--line-d)}
+.v__bar{display:flex;align-items:flex-start;gap:16px;padding:22px 26px 6px}
+.v__bar h3{display:flex;align-items:center;gap:.4em;font-size:clamp(1.6rem,3vw,2.3rem)}
+.v__bar h3 .sym{width:1em;height:1em;color:var(--c)}
+.v__bar p{color:var(--m-d);margin-top:6px;max-width:44em;font-size:1rem}
+.x{margin-left:auto;flex:none;width:42px;height:42px;border-radius:2px;border:1px solid var(--line-d);background:transparent;color:#fff;cursor:pointer;font-size:1.3rem;line-height:1}
+.x:hover{background:#2c2e31}
+.stage{position:relative;margin:18px auto 0;width:calc(100% - 52px);max-width:calc((100svh - 400px)*16/9);aspect-ratio:16/9;background:#000;overflow:hidden;display:grid;place-items:center}
+.stage video{width:100%;height:100%;object-fit:contain;background:#000}
+.stage .none{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#70747a;font:500 .74rem var(--mono);letter-spacing:.16em;text-transform:uppercase}
+.nv{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:2px;border:1px solid rgba(255,255,255,.35);background:rgba(23,24,26,.7);color:#fff;font-size:1.3rem;cursor:pointer;z-index:3}
+.nv:hover{background:rgba(255,255,255,.18)}
+.nv.prev{left:12px}.nv.next{right:12px}
+.strip{display:flex;gap:12px;padding:16px 26px 26px;overflow-x:auto;scroll-snap-type:x mandatory}
+.strip button{all:unset;box-sizing:border-box;cursor:pointer;flex:0 0 clamp(150px,22vw,210px);scroll-snap-align:start;border:1px solid var(--line-d);border-radius:2px;padding:10px 12px 12px;background:#141517}
+.strip button[aria-current="true"]{border-color:var(--c);background:#1a1c1e}
+.strip button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.strip i{display:block;aspect-ratio:16/9;background:#000;margin-bottom:8px;position:relative;overflow:hidden}
+.strip i img{width:100%;height:100%;object-fit:cover}
+.strip small{display:block;font-size:.85rem;line-height:1.3}
+.strip em{font:500 .62rem var(--mono);letter-spacing:.14em;color:var(--c);font-style:normal;text-transform:uppercase}
 
-/* ---------- build your own ---------- */
-.ways { display: grid; gap: 1px; background: var(--line-d); border: 1px solid var(--line-d); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); margin-top: 48px; }
-.way { background: var(--ink-0); padding: 32px 28px 36px; }
-.way .tag { font: 500 0.75rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute-d); }
-.way h3 { font-size: 1.6rem; margin: 18px 0 12px; }
-.way p { color: var(--mute-d); font-size: 1rem; }
-pre.code { margin: 48px 0 0; padding: 28px clamp(18px, 3vw, 36px); background: var(--ink-1); border: 1px solid var(--line-d); border-radius: 4px; overflow-x: auto; font: 400 0.88rem/1.7 var(--mono); color: #cfd1d3; tab-size: 4; }
-pre.code .c { color: #8a8e93; }
-.code-cap { margin-top: 14px; font: 400 0.8rem var(--mono); color: var(--mute-d); }
+/* 6 sound */
+.tracks{margin-top:clamp(32px,5vw,56px);border-top:1px solid var(--line)}
+.track{display:grid;grid-template-columns:52px minmax(0,220px) minmax(0,1fr) 52px;gap:6px 22px;align-items:center;padding:20px 0;border-bottom:1px solid var(--line)}
+.track .pb{width:48px;height:48px;border-radius:50%;border:1px solid var(--t-l);background:transparent;color:var(--t-l);cursor:pointer;display:grid;place-items:center}
+.track .pb:hover{background:var(--t-l);color:var(--paper)}
+.track .pb[disabled]{opacity:.35;cursor:not-allowed}
+.track .pb[disabled]:hover{background:transparent;color:var(--t-l)}
+.track .pb svg{width:15px;height:15px;fill:currentColor}
+.track .pb .i-pause{display:none}.track.playing .pb .i-pause{display:block}.track.playing .pb .i-play{display:none}
+.track b{display:block;font-size:1.08rem;font-weight:500}
+.track small{display:flex;align-items:center;gap:6px;font:500 .66rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--f-sound)}
+.track small .sym{width:14px;height:14px}
+.wave{position:relative;height:44px;display:flex;align-items:center;gap:2px}
+.wave:focus-within{outline:2px solid var(--t-l);outline-offset:3px}
+.wave span{flex:1;background:#BDB8AD;min-width:1px;transition:background .1s}
+.wave span.on{background:var(--f-sound)}
+.wave input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.track time{font:500 .74rem var(--mono);color:var(--mute);text-align:right}
+@media(max-width:760px){.track{grid-template-columns:52px 1fr}.track .wave{grid-column:1/-1}.track time{display:none}}
 
-/* ---------- specs ---------- */
-.specs { width: 100%; border-collapse: collapse; }
-.specs th, .specs td { text-align: left; vertical-align: top; padding: 22px 0; border-top: 1px solid var(--line-l); font-weight: 400; }
-.specs tr:last-child th, .specs tr:last-child td { border-bottom: 1px solid var(--line-l); }
-.specs th { width: 30%; font: 500 0.78rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute-l); padding-right: 24px; }
-.specs td { font-size: 1.1rem; }
-.specs-note { margin-top: 20px; font: 400 0.82rem/1.6 var(--mono); color: var(--mute-l); max-width: 52rem; }
-
-/* ---------- campaign ---------- */
-.cta { border-block: 1px solid var(--line-d); }
-.cta .wrap { display: grid; gap: 32px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: center; }
-.cta h2 { font-size: clamp(2.2rem, 5vw, 4rem); }
-.cta p { margin-top: 14px; color: var(--mute-d); font-size: 1.15rem; }
-.cta .btn { justify-self: start; }
-
-/* ---------- FAQ ---------- */
-.faq { max-width: 52rem; margin-top: 40px; border-top: 1px solid var(--line-l); }
-.faq details { border-bottom: 1px solid var(--line-l); }
-.faq summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 24px; min-height: 64px; padding: 18px 0; font: 600 1.2rem var(--font); }
-.faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: "+"; font: 400 1.6rem/1 var(--mono); flex: none; }
-.faq details[open] summary::after { content: "\2013"; }
-.faq .ans { padding: 0 0 26px; max-width: 42rem; color: var(--mute-l); }
-.faq .ans p + p { margin-top: 12px; }
-
-/* ---------- footer ---------- */
-.site-footer { border-top: 1px solid var(--line-d); padding-block: 56px 72px; }
-.site-footer .wrap { display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: start; }
-.site-footer img { height: 34px; width: auto; display: block; }
-.site-footer p { color: var(--mute-d); font-size: 0.92rem; max-width: 34rem; }
-.site-footer p + p { margin-top: 10px; }
+/* 7 contact + legal */
+.mail{display:inline-block;font:400 clamp(1.8rem,5vw,4rem)/1.1 var(--font);letter-spacing:-.035em;text-decoration:none;border-bottom:2px solid var(--red);margin-top:18px}
+.mail:hover{border-color:#fff}
+.facts{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.facts li{display:flex;justify-content:space-between;gap:20px;padding:15px 0;border-bottom:1px solid var(--line);font-size:.98rem}
+.facts span{color:var(--mute)}
+.contact-cols{display:grid;gap:clamp(32px,5vw,80px);grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:820px){.contact-cols{grid-template-columns:1fr}}
+.legal{background:#121314;border-top:1px solid var(--line-d);padding-block:44px 28px;font-size:.86rem;color:var(--m-d)}
+.legal .wrap{display:grid;gap:28px 48px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.legal h4{margin:0 0 10px;font:500 .68rem var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--t-d)}
+.legal p+p{margin-top:10px}
+.foot{background:#121314;padding-block:20px 44px;border-top:1px solid var(--line-d)}
+.foot .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 30px}
+.foot img{height:22px;width:auto}
+.foot span{font:500 .66rem var(--mono);letter-spacing:.16em;text-transform:uppercase;color:#7b7e82}
 
 
+/* specs under the drawing */
+.specs{margin-top:clamp(40px,6vw,88px)}
+.specs__h{color:var(--mute);margin-bottom:18px}
+.specs__grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 clamp(28px,4vw,64px)}
+.sg{padding-bottom:30px}
+.sg h3{display:flex;align-items:center;gap:10px;font-size:1.05rem;padding:14px 0;border-top:2px solid var(--c);color:var(--c);letter-spacing:0;font-weight:500}
+.sg h3 .sym{width:22px;height:22px}
+.sg dl{margin:0}
+.sg dl div{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2.2fr);gap:16px;padding:11px 0;border-top:1px solid var(--line);font-size:.95rem}
+.sg dt{color:var(--mute)}
+.sg dd{margin:0}
+.specs__n{font:400 .76rem var(--mono);color:var(--mute);margin-top:6px}
 
-.lg{display:inline-block;width:auto;vertical-align:middle}
-.hero__logo{height:clamp(44px,7vw,76px)}
-.grid{display:grid;gap:1px;background:var(--line-l);border:1px solid var(--line-l);grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin-top:48px}
-.dark .grid{background:var(--line-d);border-color:var(--line-d)}
-.cell{background:var(--paper-0);padding:28px 26px 32px;min-width:0}
-.dark .cell{background:var(--ink-0)}
-.cell .tag{font:500 .75rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute-l)}
-.dark .cell .tag{color:var(--mute-d)}
-.cell h3{font-size:1.45rem;margin:14px 0 10px}
-.cell p{color:var(--mute-l);font-size:1rem}.dark .cell p{color:var(--mute-d)}
-.cell ul{list-style:none;margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line-l);font-size:.95rem;color:var(--text-l)}
-.dark .cell ul{border-color:var(--line-d);color:var(--text-d)}
-.cell li{padding-left:16px;position:relative;margin:6px 0}.cell li:before{content:"\203A";position:absolute;left:0;font-family:var(--mono)}
-.stat{font:600 clamp(3rem,6vw,4.6rem)/1 var(--font);letter-spacing:-.03em}
-.price{font:600 clamp(2.6rem,5vw,3.6rem)/1 var(--font);letter-spacing:-.03em;margin:14px 0 6px}
-.mono{font:500 .8rem var(--mono);letter-spacing:.1em;text-transform:uppercase}
-.sub{margin-top:64px;font-size:clamp(1.5rem,2.8vw,2.1rem)}
-.ph{margin-top:40px;border:1px dashed var(--line-d);padding:26px;font:400 .85rem var(--mono);color:var(--mute-d)}
-.light .ph{border-color:var(--line-l);color:var(--mute-l)}
-.specs.two{margin-top:40px}
-.specs-h{margin-top:48px;display:flex;align-items:center;gap:14px;font:500 .78rem var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mute-l)}
-.nav{overflow-x:auto}
-@media(max-width:760px){.site-header{position:relative}.hero{padding-top:28px}}
-html{background:var(--ink-0)}
-
+/* reveal */
+.js .rv{opacity:0;transform:translateY(16px);transition:opacity .8s ease,transform .8s ease}
+.js .rv.in{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.js .rv{opacity:1;transform:none;transition:none}.tile,.btn{transition:none}}
 </style>
-<header class="site-header dark"><div class="wrap">
-<a class="brand" href="#top" aria-label="SZYK, home"><img class="lg" style="height:26px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBkPSJNMCAwSDYwVjE0SDE0VjIzSDYwVjYwSDBWNDZINDZWMzdIMFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEg2MFYxNEwyNiA0Nkg2MFY2MEgwVjQ2TDM0IDE0SDBaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAyMkw0MyAwSDYwTDM3IDM2VjYwSDIzVjM2WiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBIMTRWMjJMNDAgMEg2MEwzMCAyOEw2MCA2MEg0MUwxOCAzNkwxNCA0MFY2MEgwWiIvPjwvZz48L2c+PC9tYXNrPjwvZGVmcz48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMCkiLz48cmVjdCB4PSI5OCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTEpIi8+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMikiLz48cmVjdCB4PSIyOTQiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20zKSIvPjwvZz48L3N2Zz4K" alt="SZYK"></a>
-<nav class="nav" aria-label="Main"><a href="#play">Play</a><a href="#sound">Sound</a><a href="#apps">Apps</a><a href="#connect">Connect</a><a href="#cards">Cards</a><a href="#expander">Expander</a><a href="#specs">Specs</a><a class="btn btn--sm" href="#back">Back it</a></nav>
+</head>
+<body class="dark">
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top" id="bar"><div class="wrap">
+  <a href="#top" aria-label="SZYK, home"><img class="l-light" src="assets/szyk-logo-light.svg" alt="SZYK" width="94" height="22"><img class="l-dark" src="assets/szyk-logo-dark.svg" alt="" width="94" height="22"></a>
+  <nav class="nav" aria-label="Main">
+    <a href="#features">Features</a><a href="#apps">Apps</a><a href="#sound">Sound</a><a href="#contact">Contact</a>
+    <a class="btn btn--sm" href="mailto:info@szyk.fi?subject=ROVE%20launch%20news">Get launch news</a>
+  </nav>
 </div></header>
-<main>
-<section class="hero dark" id="top"><div class="wrap">
-<img class="hero__logo" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE">
-<h1>Take your studio for a walk.</h1>
-<p class="lede">A pocket instrument that plays well with the gear you already own. Play it. Patch it. Grow it.</p>
-<div class="hero__cta"><a class="btn" href="#back">Back it on Indiegogo</a><a class="btn btn--line" href="#play">See what it does</a></div>
-<p class="mono" style="margin-top:34px;color:var(--mute-d)">Indiegogo launch · January 2027</p>
+
+<main id="main">
+
+<!-- 1. HERO VIDEO: assets/video/hero.mp4 + hero.webm (H.264 / VP9, 1920x1080, no audio, 15-30 s loop, under ~8 MB),
+     poster assets/img/hero-poster.jpg. Until then the technical drawing sits behind the headline. -->
+<section class="hero dark" id="top" aria-label="ROVE walkthrough">
+  <div class="hero__draw" aria-hidden="true"><img src="assets/rove-technical.svg" alt=""></div>
+  <div class="hero__bg" aria-hidden="true">
+    <video id="heroVid" autoplay muted loop playsinline preload="metadata" poster="assets/img/hero-poster.jpg">
+      <source src="assets/video/hero.webm" type="video/webm">
+      <source src="assets/video/hero.mp4" type="video/mp4">
+    </video>
+  </div>
+  <button class="pause" id="pauseBtn" type="button" aria-label="Pause background video">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path class="ip" d="M3 1h4v14H3zM9 1h4v14H9z"/><path class="ig" d="M3 1l11 7-11 7z" style="display:none"/></svg>
+  </button>
+  <div class="wrap hero__inner">
+    <p class="mono">ROVE &middot; by SZYK</p>
+    <h1>Take your studio for a walk.</h1>
+    <div class="hero__row">
+      <a class="btn" href="mailto:info@szyk.fi?subject=ROVE%20launch%20news">Get launch news</a>
+      <a class="btn btn--ghost" href="#features">See what it does</a>
+      <p class="mono">Indiegogo &middot; January 2027</p>
+    </div>
+  </div>
+  <div class="wrap" style="width:min(1280px,100% - 2*var(--gut))"><div class="ribbon"><div style="--c:var(--f-play)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-pads"/></svg><span>16 pads<small>Velocity</small></span></div><div style="--c:var(--f-play)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-hand"/></svg><span>Hand sensing<small>Two sensors</small></span></div><div style="--c:var(--f-play)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-display"/></svg><span>5&Prime; touch<small>800 &times; 480</small></span></div><div style="--c:var(--f-patch)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-cv"/></svg><span>CV &middot; MIDI &middot; Audio<small>Patch it</small></span></div><div style="--c:var(--f-apps)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-cart"/></svg><span>Apps on microSD<small>Open source</small></span></div></div></div>
+</section>
+
+<!-- 2. WHO WE ARE -->
+<section class="sec paper story" id="story"><div class="wrap sheet">
+  <div class="lab mono" style="--c:var(--f-patch)"><span class="n">01</span><span class="t"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-link"/></svg>Who we are</span></div>
+  <div class="rv">
+    <h2>Instruments you can carry, built to work with everything else on your desk.</h2>
+    <div class="cols">
+      <p>SZYK (say &ldquo;Schick&rdquo;) is a small independent hardware studio in Tampere, Finland. We design the electronics, the case and the software ourselves.</p>
+      <p>ROVE is our first instrument: a pocket-sized groovebox that sequences, synthesises and patches with the gear you already own. Open source, and built to be extended.</p>
+    </div>
+  </div>
 </div></section>
 
-<section class="section light" id="why"><div class="wrap split">
-<div><p class="eyebrow">Made for makers on the move</p><h2>Play it. Patch it. Grow it.</h2><p class="lede" style="margin-top:20px">16 pads, hand sensing in the air and a 5-inch touchscreen. Patch apps inside <img class="lg" style="height:20px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiMwMDAiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE">, or out to your gear with the expander. Apps on microSD, open source, built to be extended.</p></div>
-<ol class="problems">
-<li><span class="n">01</span><div><h3>The modular player</h3><p>Sequence and patch your Eurorack rig from your pocket. CV, gate and clock, ready to go.</p></div></li>
-<li><span class="n">02</span><div><h3>The jammer</h3><p>Clock and sync Pocket Operators, Volca and drum machines. Play pads and sample on the move.</p></div></li>
-<li><span class="n">03</span><div><h3>The roamer</h3><p>Park bench, train or tour bus. Headphones in, and make a track anywhere you roam. No laptop needed.</p></div></li>
-</ol></div></section>
+<!-- 3. PRODUCT HERO SHOT: assets/img/rove-hero.jpg (16:9, 2400 px or wider) -->
+<section class="product" aria-label="ROVE"><figure id="heroShot">
+  <img src="assets/img/rove-hero.jpg" alt="The ROVE instrument, front view: 5-inch screen, sixteen pads and a platter">
+</figure></section>
 
-<section class="section dark" id="play"><div class="wrap"><p class="eyebrow">Play</p><h2>Hands-on, and hands-off</h2>
-<div class="grid"><div class="cell"><div class="tag">01</div><h3>16 velocity pads</h3><p>Each with its own colour light.</p></div><div class="cell"><div class="tag">02</div><h3>Hand sensing</h3><p>Theremin-style: shape sound in the air, no touch needed.</p></div><div class="cell"><div class="tag">03</div><h3>Hands-on controls</h3><p>Thumbstick, direction keys, L1 / R1 triggers and side keys.</p></div><div class="cell"><div class="tag">04</div><h3>22 RGB lights</h3><p>They follow your playing.</p></div><div class="cell"><div class="tag">05</div><h3>5-inch screen</h3><p>800 × 480 colour.</p></div></div>
-<div class="ph">Demo videos are coming.</div></div></section>
+<!-- 4. WHAT IT IS -->
+<section class="sec paper" id="features"><div class="wrap sheet">
+  <div class="lab mono" style="--c:var(--f-play)"><span class="n">02</span><span class="t"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-pads"/></svg>What it is</span></div>
+  <div>
+    <h2 class="rv">Play it. Patch it. Grow it.</h2>
+    <div class="principles rv" style="margin-top:clamp(28px,4vw,48px)">
+      <div style="--c:var(--f-play)"><h3><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-pads"/></svg>Play it</h3><p>Sixteen pads under your fingers. Your hands in the air. A screen you can touch.</p></div>
+      <div style="--c:var(--f-patch)"><h3><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-jack"/></svg>Patch it</h3><p>CV, gate, clock, MIDI and audio, so it talks to the modular and the grooveboxes you own.</p></div>
+      <div style="--c:var(--f-apps)"><h3><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-cart"/></svg>Grow it</h3><p>Apps live on microSD like cartridges. The firmware and the toolkit are open.</p></div>
+    </div>
+    <div class="rows rv">
+  <div class="row" style="--c:var(--f-play)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-pads"/></svg><h3>16 velocity pads</h3><p>Pressure-sensitive, each with its own colour light.</p><span class="tag">Play</span></div>
+  <div class="row" style="--c:var(--f-play)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-hand"/></svg><h3>Hand sensing</h3><p>Two time-of-flight sensors. Shape the sound by moving your hands over it, theremin style.</p><span class="tag">Play</span></div>
+  <div class="row" style="--c:var(--f-play)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-display"/></svg><h3>5&Prime; touchscreen</h3><p>800 &times; 480. Every app gets its own screen.</p><span class="tag">Play</span></div>
+  <div class="row" style="--c:var(--f-play)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-platter"/></svg><h3>The platter</h3><p>A 23&nbsp;mm platter on its own motor. The red dot shows it turning.</p><span class="tag">Play</span></div>
+  <div class="row" style="--c:var(--f-sound)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-wave"/></svg><h3>Studio sound</h3><p>Stereo out at 112&nbsp;dB and up to 384&nbsp;kHz, headphone jack, built-in speaker and microphone.</p><span class="tag">Sound</span></div>
+  <div class="row" style="--c:var(--f-patch)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-card"/></svg><h3>Three card slots</h3><p>CV, MIDI, audio or guitar in any slot. Swap them as your rig changes.</p><span class="tag">Patch</span></div>
+  <div class="row" style="--c:var(--f-apps)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-cart"/></svg><h3>Apps as cartridges</h3><p>Run from microSD. Swap, build, share.</p><span class="tag">Apps</span></div>
+  <div class="row" style="--c:var(--f-apps)"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-code"/></svg><h3>Open source</h3><p>Open firmware and app toolkit, published at the first production run.</p><span class="tag">Apps</span></div>
+    </div>
+  </div>
+</div>
+<div class="wrap">
+  <figure class="blueprint rv">
+    <img src="assets/rove-technical.svg" alt="Technical drawing of ROVE: front, top, bottom and right-side views with dimensions, 199.7 by 84 by 20.8 millimetres" loading="lazy">
+    <figcaption>199.7 &times; 84 &times; 20.8 mm. Indicative drawing from body master v22. Download as SVG: <a href="assets/drawings/rove-technical-all.svg" download>all views</a> &middot; <a href="assets/drawings/rove-front.svg" download>front</a> &middot; <a href="assets/drawings/rove-top.svg" download>top</a> &middot; <a href="assets/drawings/rove-bottom.svg" download>bottom</a> &middot; <a href="assets/drawings/rove-right.svg" download>right</a></figcaption>
+  </figure>
+</div>
+<div class="wrap rv"><div class="specs"><p class="mono specs__h">Specifications</p><div class="specs__grid">
+<section class="sg" style="--c:var(--f-play)"><h3><svg class="sym" aria-hidden="true"><use href="assets/symbols.svg#i-pads"/></svg>Play</h3><dl><div><dt>Pads</dt><dd>16, pressure-sensitive, RGB light each; 11.7 mm on a 12.4 mm pitch</dd></div><div><dt>Hand sensing</dt><dd>Two ams OSRAM TMF8828 multizone time-of-flight sensors, one each side</dd></div><div><dt>Display</dt><dd>5&Prime; capacitive touch, 800 &times; 480, glass flush with the front plate</dd></div><div><dt>Platter</dt><dd>23 mm, direct-drive motor (Constar BO2008NBH2B), reads its own position</dd></div><div><dt>D-pad</dt><dd>Four 5.4 mm keys around a round centre key</dd></div><div><dt>Side keys</dt><dd>Power, Vol+, Vol&minus;, Prog 1, Prog 2; shoulder keys L1 and R1</dd></div></dl></section>
+<section class="sg" style="--c:var(--f-sound)"><h3><svg class="sym" aria-hidden="true"><use href="assets/symbols.svg#i-speaker"/></svg>Sound</h3><dl><div><dt>Output</dt><dd>Stereo DAC (PCM5122), 112 dB, up to 384 kHz</dd></div><div><dt>Headphones</dt><dd>3.5 mm jack, dedicated amplifier (TPA6132A2)</dd></div><div><dt>Speaker</dt><dd>Built in, 28 &times; 9 mm (Taoglas SPKM.289.8.A)</dd></div><div><dt>Microphone</dt><dd>Built in, bottom edge</dd></div></dl></section>
+<section class="sg" style="--c:var(--f-patch)"><h3><svg class="sym" aria-hidden="true"><use href="assets/symbols.svg#i-card"/></svg>Patch</h3><dl><div><dt>Expansion slots</dt><dd>Three, M.2 Key E 2230 cards, any card in any slot</dd></div><div><dt>Cards</dt><dd>CV, MIDI and audio, each in and out, on 3.5 mm jacks</dd></div><div><dt>Link port</dt><dd>USB-C on the top edge, for the expander chain</dd></div><div><dt>Expander</dt><dd>3U, 16&nbsp;HP, audio and CV out</dd></div></dl></section>
+<section class="sg" style="--c:var(--f-system)"><h3><svg class="sym" aria-hidden="true"><use href="assets/symbols.svg#i-usbc"/></svg>System</h3><dl><div><dt>Processor</dt><dd>STM32N6</dd></div><div><dt>Memory</dt><dd>64 MB PSRAM, 64 MB flash</dd></div><div><dt>Storage</dt><dd>microSD, for apps, samples and projects</dd></div><div><dt>USB</dt><dd>USB-C on the bottom edge, high speed</dd></div><div><dt>Clock</dt><dd>32.768 kHz crystal for the real-time clock</dd></div></dl></section>
+<section class="sg" style="--c:var(--f-apps)"><h3><svg class="sym" aria-hidden="true"><use href="assets/symbols.svg#i-cart"/></svg>Apps</h3><dl><div><dt>Format</dt><dd>Run from microSD, like cartridges</dd></div><div><dt>Built so far</dt><dd>More than 130 apps, running in the simulator</dd></div><div><dt>Software</dt><dd>Open source: firmware and app toolkit</dd></div></dl></section>
+<section class="sg" style="--c:var(--f-air)"><h3><svg class="sym" aria-hidden="true"><use href="assets/symbols.svg#i-expander"/></svg>Body</h3><dl><div><dt>Size</dt><dd>199.7 &times; 84.0 &times; 20.8 mm</dd></div><div><dt>Construction</dt><dd>Black anodised aluminium front and back plates around a matte black frame</dd></div><div><dt>Grille</dt><dd>Honeycomb speaker grille</dd></div></dl></section>
+</div><p class="specs__n">Preliminary. Figures are targets for the first production run and may change.</p></div></div>
+</section>
 
-<section class="section light" id="sound"><div class="wrap"><p class="eyebrow">Sound</p><h2>Studio sound in your pocket</h2>
-<div class="grid"><div class="cell"><div class="tag">01</div><h3>Studio-quality stereo</h3><p>112 dB, up to 384 kHz, with a 3.5&nbsp;mm headphone jack.</p></div><div class="cell"><div class="tag">02</div><h3>Built-in speaker</h3><p>Loud enough to jam anywhere, 1&nbsp;W.</p></div><div class="cell"><div class="tag">03</div><h3>Built-in microphone</h3><p>For sampling and voice.</p></div><div class="cell"><div class="tag">04</div><h3>One clean master clock</h3><p>So everything stays in sync.</p></div></div></div></section>
+<!-- 5. APPS: edit APPS in the script below. Screenshot assets/apps/<id>/screen.jpg (5:3); clips listed per app. -->
+<section class="sec dark" id="apps"><div class="wrap sheet">
+  <div class="lab mono" style="--c:var(--f-apps)"><span class="n">03</span><span class="t"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-app"/></svg>Apps</span></div>
+  <div>
+    <div class="apps-head rv"><h2>Pick one. Watch it play.</h2>
+      <p class="lede">A synth, an effect or a sequencer, each running on the same engine. Choose an app to see it in action.</p></div>
+    <div class="grid rv" id="appGrid"></div>
+  </div>
+</div></section>
 
-<section class="section dark" id="make"><div class="wrap"><p class="eyebrow">Make</p><h2>An instrument you can extend</h2>
-<div class="grid"><div class="cell"><h3>Apps as cartridges</h3><p>Run from microSD. Swap, build, share.</p></div><div class="cell"><h3>Open source</h3><p>Open firmware and app toolkit in Rust and C, published at the first funding goal.</p></div><div class="cell"><h3>On-device AI</h3><p>An accelerator for AI instruments and effects, no cloud needed.</p></div><div class="cell"><h3>Real power</h3><p>Memory and processing for synths, samplers, sequencers and effects.</p></div><div class="cell"><h3>microSD storage</h3><p>For samples and projects.</p></div><div class="cell"><h3>USB-C</h3><p>For power and connectivity.</p></div></div>
-<h3 class="sub">Patching, made easier</h3>
-<div class="grid"><div class="cell"><div class="tag">01</div><h3>Every jack is yours</h3><p>Each expander jack switches between input and output, audio or CV, with a light above it.</p></div><div class="cell"><div class="tag">02</div><h3>Get unstuck</h3><p>Patch Guide runs on the unit, spots what is wrong and suggests the next cable. No cloud.</p></div><div class="cell"><div class="tag">03</div><h3>Preview, keep or undo</h3><p>Suggestions show as ghost cables. Steer with one tap: warmer, wider, more movement, tighter.</p></div></div></div></section>
+<dialog class="viewer" id="viewer" aria-labelledby="vTitle">
+  <div class="v">
+    <div class="v__bar">
+      <div><h3 id="vTitle"></h3><p id="vBlurb"></p></div>
+      <button class="x" type="button" id="vClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="stage" id="stage">
+      <button class="nv prev" type="button" id="vPrev" aria-label="Previous video">&lsaquo;</button>
+      <button class="nv next" type="button" id="vNext" aria-label="Next video">&rsaquo;</button>
+    </div>
+    <div class="strip" id="strip" role="list" aria-label="Videos"></div>
+  </div>
+</dialog>
 
-<section class="section light" id="apps"><div class="wrap"><p class="eyebrow">Apps</p><h2>Standing on open shoulders</h2><p class="lede" style="margin-top:20px">Open-source instruments and effects, brought to <img class="lg" style="height:20px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiMwMDAiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE">. Credit to their makers.</p>
-<div class="grid"><div class="cell"><div class="tag">Mutable Instruments</div><h3>Plaits, Clouds, Rings, Marbles, Tides</h3><p>Many synthesis models, granular textures, a resonator, controlled randomness and a tidal modulator.</p></div><div class="cell"><div class="tag">monome</div><h3>Norns scripts</h3><p>Instruments, sequencers and effects written by players in Lua. A big community library, made to be edited.</p></div><div class="cell"><div class="tag">Ornament &amp; Crime</div><h3>Quantizers and sequencers</h3><p>Envelopes, LFOs and clocks from the open-source firmware. Hemisphere applets: two small apps side by side.</p></div><div class="cell"><div class="tag">And more</div><h3>Reimplemented after open-source modules</h3><p>Turing Machine, plate and spring reverb, phaser, shifter, rotary, tape, compressor, EQ, kick and random walk.</p></div></div>
-<div class="ph">Screenshots of the Norns and o_C main screens are coming.</div></div></section>
+<!-- 6. SAMPLE AUDIO: files in assets/audio/, listed in TRACKS below -->
+<section class="sec paper" id="sound"><div class="wrap sheet">
+  <div class="lab mono" style="--c:var(--f-sound)"><span class="n">04</span><span class="t"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-speaker"/></svg>Sound</span></div>
+  <div>
+    <h2 class="rv">Hear it.</h2>
+    <p class="lede rv" style="margin-top:16px">Recorded straight out of the instrument. No post-processing.</p>
+    <div class="tracks rv" id="tracks"></div>
+  </div>
+</div></section>
 
-<section class="section dark" id="connect"><div class="wrap"><p class="eyebrow">Connect</p><h2><img class="lg" style="height:40px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE"> joins the gear you own</h2>
-<div class="grid"><div class="cell"><h3>Eurorack</h3><p>CV, gate, clock and audio at Eurorack level. Send the apps straight into your modular.</p></div><div class="cell"><h3>Grooveboxes</h3><p>MIDI and sync, so it can clock your other gear or follow it.</p></div><div class="cell"><h3>Pocket synths</h3><p>Analog clock in and out, for small synths and drum machines that speak sync.</p></div><div class="cell"><h3>Mixers and pedals</h3><p>Line audio in and out. Put it in your mixer, or run your effects through it.</p></div><div class="cell"><h3>Guitars and basses</h3><p>Plug an instrument straight in with the Guitar In/Out card.</p></div><div class="cell"><h3>Keyboards</h3><p>USB-C host MIDI, so a keyboard or controller plugs straight in.</p></div><div class="cell"><h3>Computers</h3><p>USB-C MIDI and USB audio, with power and data on the bottom USB-C.</p></div></div></div></section>
-
-<section class="section light" id="cards"><div class="wrap"><p class="eyebrow">Cards</p><h2>Pick your cards</h2><p class="lede" style="margin-top:20px">Three card slots. Any card in any slot. Each slot has its own switched 5 V supply, 500 mA limit.</p>
-<div class="grid"><div class="cell"><div class="tag">01</div><h3>Line Out 2</h3><p>Clean stereo out for mixers.</p><ul><li>2.1 Vrms (about +8.7 dBu) full scale</li><li>2 mono jacks, 24-bit I2S DAC</li></ul></div><div class="cell"><div class="tag">02</div><h3>Pro Out</h3><p>Balanced studio feed.</p><ul><li>+12 dBu full scale, balanced TRS</li><li>Use TRS cables</li></ul></div><div class="cell"><div class="tag">03</div><h3>Euro Audio Out</h3><p>Audio into a modular rack.</p><ul><li>±5 V (10 Vpp), DC-coupled</li><li>1k protected outputs, 2 mono jacks</li></ul></div><div class="cell"><div class="tag">04</div><h3>Line In 2</h3><p>Stereo line input.</p><ul><li>2.1 Vrms full scale, AC-coupled</li><li>2 mono jacks, 24-bit ADC</li></ul></div><div class="cell"><div class="tag">05</div><h3>Gate I/O</h3><p>Gates in and out.</p><ul><li>2 in, 2 out, on 2 TRS jacks</li><li>Outputs 0 / 5 V, inputs safe to 10 V</li></ul></div><div class="cell"><div class="tag">06</div><h3>MIDI + Sync Out</h3><p>Hardware MIDI and clock.</p><ul><li>MIDI out on TRS, type A or B by jumper</li><li>Analog clock and run sync, 5 V</li></ul></div><div class="cell"><div class="tag">07</div><h3>Speaker Out</h3><p>Play without a mixer.</p><ul><li>2 × up to 3 W class-D</li><li>Drives passive speakers</li></ul></div><div class="cell"><div class="tag">08</div><h3>CV/Gate Out</h3><p>Precise pitch and gate control.</p><ul><li>±10 V, 16-bit (about 0.3 mV per step)</li><li>2 CV outputs plus 2 gates, 0 / 5 V</li></ul></div><div class="cell"><div class="tag">09</div><h3>CV In/Out</h3><p>CV both ways.</p><ul><li>2 CV in, 2 CV out, 1 gate in, 1 gate out</li><li>±5 V, 16-bit; control-rate inputs</li></ul></div><div class="cell"><div class="tag">10</div><h3>Euro CV Out</h3><p>Precision CV into a modular rack.</p><ul><li>±5 V, 16-bit</li><li>1k protected outputs, 2 mono jacks</li></ul></div></div>
-<h3 class="sub">Guitar In/Out: plug your instrument straight in</h3>
-<p class="lede" style="margin-top:14px">Plug in your guitar, bass or synth and play. A proper instrument input and a clean line output, built to keep your tone intact.</p>
-<div class="grid"><div class="cell"><div class="tag">Input</div><h3>A proper instrument input</h3><ul><li>1 MΩ high impedance: passive pickups aren’t loaded down</li><li>Low-noise JFET buffer behind the jack</li><li>Gain ×1.5 by default, ×5 by solder jumper</li><li>RF filtering and ESD protection</li></ul></div><div class="cell"><div class="tag">Conversion</div><h3>24-bit stereo codec</h3><ul><li>PCM3060: about 96 dB in, 98 dB out</li><li>Same clock as the rest of the instrument</li><li>Own clean ±4.5 V op-amp rails, made on the card</li></ul></div><div class="cell"><div class="tag">Output</div><h3>Clean line out</h3><ul><li>Buffered stage for amp, mixer or interface</li><li>Tuned for low noise and low distortion</li><li>Both jacks mono, tip = signal</li><li>Any slot, identified automatically</li></ul></div></div>
-<p class="specs-note">Open hardware: KiCad files and firmware. Not galvanically isolated; if some amps give ground-loop hum, a DI box fixes it.</p></div></section>
-
-<section class="section dark" id="expander"><div class="wrap"><p class="eyebrow">Expander</p><h2>Start with <img class="lg" style="height:40px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE">. Grow into a rig.</h2>
-<div class="grid"><div class="cell"><div class="tag">Card slots</div><h3><span class='stat'>3</span></h3><p>Any card in any slot: CV, MIDI, audio, guitar.</p></div><div class="cell"><div class="tag">Eurorack expanders</div><h3><span class='stat'>20</span></h3><p>One USB-C cable chains them, sample-locked.</p></div><div class="cell"><div class="tag">Patchable jacks</div><h3><span class='stat'>320</span></h3><p>16 on each expander, every one switchable in or out.</p></div></div>
-<h3 class="sub">One cable, up to 20 modules</h3>
-<div class="grid"><div class="cell"><div class="tag">01</div><h3>The instrument</h3><p>The top USB-C is the expansion link. One cable is all it takes.</p></div><div class="cell"><div class="tag">02</div><h3>Link board</h3><p>A passive board. It only links; it is not a USB port, and nothing else plugs into it.</p></div><div class="cell"><div class="tag">03</div><h3>Ribbon cables</h3><p>Short 20-pin ribbon, one per hop, carry audio and clock from module to module.</p></div><div class="cell"><div class="tag">04</div><h3>20 modules</h3><p>16 jacks on each, 320 in total, all sample-locked.</p></div></div>
-<h3 class="sub">16 jacks, any role</h3>
-<div class="grid"><div class="cell"><h3>CV out</h3><p>Pitch, modulation, gate and clock out to your modules.</p></div><div class="cell"><h3>CV in</h3><p>Take in sequencers, LFOs and pads from other gear.</p></div><div class="cell"><h3>Audio out</h3><p>Out to mixers, pedals and modules.</p></div><div class="cell"><h3>Audio in</h3><p>In from synths and drum machines.</p></div></div>
-<p class="specs-note" style="color:var(--mute-d)">Roles and direction are set in software. A light above each jack shows what is patched.</p></div></section>
-
-<section class="section light" id="specs"><div class="wrap"><p class="eyebrow">Specs</p><h2><img class="lg" style="height:44px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiMwMDAiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE"> and the expander</h2>
-<p class="specs-h"><img class="lg" style="height:16px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiMwMDAiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE"></p>
-<table class="specs"><tr><th>Display</th><td>5″ touch, 800 × 480</td></tr><tr><th>Pads</th><td>16, velocity-sensitive</td></tr><tr><th>Controls</th><td>Joystick, D-pad, L1 / R1 triggers</td></tr><tr><th>Side keys</th><td>Power, 2 volume, 2 programmable</td></tr><tr><th>Hand sensing</th><td>2 time-of-flight sensors</td></tr><tr><th>Card slots</th><td>3 plug-in I/O cards</td></tr><tr><th>Audio</th><td>Speaker, mic, 3.5 mm out</td></tr><tr><th>Ports</th><td>2 × USB-C, microSD</td></tr><tr><th>Size</th><td>199.7 × 84 × 19 mm</td></tr><tr><th>Weight</th><td>About 390 g (estimate)</td></tr><tr><th>Battery</th><td>3,600 mAh</td></tr></table>
-<p class="specs-h">Expander</p>
-<table class="specs"><tr><th>Jacks</th><td>16, audio or CV</td></tr><tr><th>Direction</th><td>Each set in or out</td></tr><tr><th>Level</th><td>Eurorack</td></tr><tr><th>Converters</th><td>24-bit, 48 kHz</td></tr><tr><th>Chain</th><td>Up to 20, 320 jacks</td></tr><tr><th>Link</th><td>Passive board, USB-C</td></tr><tr><th>Between modules</th><td>20-pin ribbon</td></tr><tr><th>Size</th><td>3U × 16 HP</td></tr></table>
-<p class="specs-note">Weight is an estimate from the component list.</p>
-<h3 class="sub">Built properly, down to the clock</h3>
-<div class="grid"><div class="cell"><h3>Audio</h3><ul><li>Stereo output, 112 dB, up to 384 kHz</li><li>Ground-referenced headphone amp</li><li>Mono speaker, 1 W</li><li>Digital mic, 24.576 MHz master clock</li></ul></div><div class="cell"><h3>Interface</h3><ul><li>5″ 800 × 480, dimmable backlight</li><li>Capacitive touch, 16 velocity pads</li><li>Joystick, D-pad, 7 keys incl. L1/R1</li><li>22 RGB LEDs, 2 hand sensors</li></ul></div><div class="cell"><h3>Power</h3><ul><li>Bottom USB-C: charge, USB 2.0 data</li><li>Top USB-C: expansion link</li><li>Charges while running, battery gauge</li><li>Switched 5 V per slot, 500 mA limit</li></ul></div><div class="cell"><h3>Expansion</h3><ul><li>3 M.2 card slots: A, B, C</li><li>I2S, UART, SPI and GPIO on every slot</li><li>Slot A adds 8-bit HyperBus and 4 link lanes</li><li>ESD-protected chain port, 20 modules</li></ul></div></div></div></section>
-
-<section class="section dark" id="back"><div class="wrap"><p class="eyebrow">Back it</p><h2>Early birds save up to €150</h2>
-<div class="grid"><div class="cell"><div class="tag">Early bird 1</div><h3><div class='price'>€449</div></h3><p>Save €150. 200 units only.</p></div><div class="cell"><div class="tag">Early bird 2</div><h3><div class='price'>€499</div></h3><p>Save €100. 500 units only.</p></div><div class="cell"><div class="tag">Early bird 3</div><h3><div class='price'>€549</div></h3><p>Save €50. 1,000 units only.</p></div><div class="cell"><div class="tag">Retail</div><h3><div class='price'>€599</div></h3><p>Full price, after the campaign.</p></div></div>
-<p class="specs-note" style="color:var(--mute-d)">Every pledge includes the instrument. Link and expanders are priced separately.</p>
-<h3 class="sub">Three goals, one instrument</h3>
-<div class="grid"><div class="cell"><div class="tag">Goal 1</div><h3><span class='stat'>€50k</span></h3><p>Production run confirmed. Open-source firmware and app toolkit published.</p></div><div class="cell"><div class="tag">Goal 2</div><h3><span class='stat'>€100k</span></h3><p>One I/O card free with every unit, for example the CV or MIDI card.</p></div><div class="cell"><div class="tag">Goal 3</div><h3><span class='stat'>€250k</span></h3><p>A free link board with every unit, or a high-end audio output card. Custom faceplates become an option. Expanders sold separately.</p></div></div>
-<h3 class="sub">From campaign to your hands</h3>
-<div class="grid"><div class="cell"><div class="tag">Campaign</div><h3><div class='price'>January 2027</div></h3><p>Indiegogo launch.</p></div><div class="cell"><div class="tag">Production</div><h3><div class='price'>March 2027</div></h3><p>Manufacturing begins.</p></div><div class="cell"><div class="tag">Shipping</div><h3><div class='price'>May 2027</div></h3><p>Delivery to backers begins.</p></div><div class="cell"><div class="tag">In your hands</div><h3><div class='price'>May 2027</div></h3><p>Early birds first.</p></div></div></div></section>
-
-<section class="cta dark"><div class="wrap section"><div><h2>Make music anywhere you roam.</h2><p>Early birds from €449. Launching January 2027.</p></div></div></section>
+<!-- 7. CONTACT + LEGAL -->
+<section class="sec dark" id="contact"><div class="wrap sheet">
+  <div class="lab mono" style="--c:var(--f-system)"><span class="n">05</span><span class="t"><svg class="sym " aria-hidden="true"><use href="assets/symbols.svg#i-power"/></svg>Contact</span></div>
+  <div class="contact-cols rv">
+    <div><p class="lede">Questions, press, wholesale, or just hello.</p>
+      <a class="mail" href="mailto:info@szyk.fi">info@szyk.fi</a></div>
+    <ul class="facts">
+      <li><span>Launch</span><b>Indiegogo, January 2027</b></li>
+      <li><span>Early birds</span><b>From &euro;449</b></li>
+      <li><span>Production</span><b>March 2027</b></li>
+      <li><span>Shipping</span><b>From May 2027</b></li>
+      <li><span>Studio</span><b>Tampere, Finland</b></li>
+    </ul>
+  </div>
+</div></section>
 </main>
-<footer class="site-footer dark"><div class="wrap"><div><img class="lg" style="height:34px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBkPSJNMCAwSDYwVjE0SDE0VjIzSDYwVjYwSDBWNDZINDZWMzdIMFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEg2MFYxNEwyNiA0Nkg2MFY2MEgwVjQ2TDM0IDE0SDBaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAyMkw0MyAwSDYwTDM3IDM2VjYwSDIzVjM2WiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBIMTRWMjJMNDAgMEg2MEwzMCAyOEw2MCA2MEg0MUwxOCAzNkwxNCA0MFY2MEgwWiIvPjwvZz48L2c+PC9tYXNrPjwvZGVmcz48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMCkiLz48cmVjdCB4PSI5OCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTEpIi8+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMikiLz48cmVjdCB4PSIyOTQiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20zKSIvPjwvZz48L3N2Zz4K" alt="SZYK"></div><div><img class="lg" style="height:34px" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzODQgOTAiPjxnIGZpbGw9IiNmZmYiPjxkZWZzPjxtYXNrIGlkPSJtMCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNS4wIDE1LjApIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0wIDBINDhRNjAgMCA2MCAxMlYyNlE2MCAzNiA1MCAzOEw2MCA2MEg0M0wzNCA0MEgxNFY2MEgwWk0xNCAxNFYyNkg0NFE0NiAyNiA0NiAyNFYxNlE0NiAxNCA0NCAxNFoiLz48L2c+PC9nPjwvbWFzaz48bWFzayBpZD0ibTEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9Ijk4IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTMuMCAxNS4wKSI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMEg0OFE2MCAwIDYwIDEyVjQ4UTYwIDYwIDQ4IDYwSDEyUTAgNjAgMCA0OFYxMlEwIDAgMTIgMFpNMTYgMTRRMTQgMTQgMTQgMTZWNDRRMTQgNDYgMTYgNDZINDRRNDYgNDYgNDYgNDRWMTZRNDYgMTQgNDQgMTRaIi8+PC9nPjwvZz48L21hc2s+PG1hc2sgaWQ9Im0yIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIxOTYiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3QgeD0iMTk2IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjMDAwIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMTEuMCAxNS4wKSI+PHBhdGggZD0iTTAgMEgxN0wzMCAzOEw0MyAwSDYwTDQwIDYwSDIwWiIvPjwvZz48L2c+PC9tYXNrPjxtYXNrIGlkPSJtMyIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiPjxyZWN0IHg9IjI5NCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iIzAwMCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA5LjAgMTUuMCkiPjxwYXRoIGQ9Ik0wIDBINjBWMTRIMTRWMjNINTJWMzdIMTRWNDZINjBWNjBIMFoiLz48L2c+PC9nPjwvbWFzaz48L2RlZnM+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTApIi8+PHJlY3QgeD0iOTgiIHk9IjAiIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCIgcng9IjE1IiBtYXNrPSJ1cmwoI20xKSIvPjxyZWN0IHg9IjE5NiIgeT0iMCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiByeD0iMTUiIG1hc2s9InVybCgjbTIpIi8+PHJlY3QgeD0iMjk0IiB5PSIwIiB3aWR0aD0iOTAiIGhlaWdodD0iOTAiIHJ4PSIxNSIgbWFzaz0idXJsKCNtMykiLz48L2c+PC9zdmc+Cg==" alt="ROVE"><p style="margin-top:14px">Take your studio for a walk.</p></div></div></footer>
+
+<section class="legal" aria-label="Legal"><div class="wrap">
+  <div><h4>Privacy</h4>
+    <p>This site sets no cookies, runs no analytics and loads nothing from third parties. If you email us, we use your address only to reply.</p>
+    <p>To have your emails deleted, write to <a href="mailto:info@szyk.fi">info@szyk.fi</a>.</p></div>
+  <div><h4>Credits &amp; names</h4>
+    <p>Several apps are ports of open-source projects, including Mutable Instruments modules by &Eacute;milie Gillet, released under their open-source licences. SZYK is not affiliated with or endorsed by Mutable Instruments or any other project named on this page.</p>
+    <p>All product and project names belong to their owners. Symbols and colours: <a href="symbols.html">the ROVE symbol system</a>.</p></div>
+  <div><h4>Before you back it</h4>
+    <p>ROVE is in development. Specifications, prices and dates on this page may change before production. Early-bird terms are those shown on the Indiegogo campaign page.</p></div>
+  <!-- TODO before launch: add the legal entity name and Business ID (Y-tunnus) here. -->
+</div></section>
+<footer class="foot"><div class="wrap"><img src="assets/szyk-logo-light.svg" alt="SZYK" width="94" height="22"><span>&copy; 2026 SZYK &middot; Tampere, Finland</span></div></footer>
+
+<script>
+/* ---------- editable content ---------- */
+const APPS = [
+  {id:"plaits", sym:"synth", fam:"sound", name:"Plaits",  tag:"Voice",     blurb:"A macro-oscillator with many synthesis models in one voice."},
+  {id:"clouds", sym:"fx", fam:"sound", name:"Clouds",  tag:"Texture",   blurb:"Granular processor: freeze, stretch and scatter any sound."},
+  {id:"braids", sym:"synth", fam:"sound", name:"Braids",  tag:"Voice",     blurb:"A digital oscillator with a big palette of waveforms."},
+  {id:"beads", sym:"fx", fam:"sound",  name:"Beads",   tag:"Texture",   blurb:"The granular and reverb successor to Clouds."},
+  {id:"warps", sym:"fx", fam:"sound",  name:"Warps",   tag:"Effect",    blurb:"Cross-modulate two sources, or run one through a vocoder."},
+  {id:"rings", sym:"synth", fam:"sound",  name:"Rings",   tag:"Resonator", blurb:"A modal resonator and string synth."},
+  {id:"marbles", sym:"random", fam:"apps",name:"Marbles", tag:"Random",    blurb:"Controlled randomness for notes and rhythms."},
+  {id:"tides", sym:"cv", fam:"patch",  name:"Tides",   tag:"Modulation",blurb:"A tidal modulator: LFO, envelope or oscillator."},
+  {id:"dexed", sym:"synth", fam:"sound",  name:"Dexed",   tag:"FM synth",  blurb:"A six-operator FM synth that loads classic patches."},
+  {id:"norns", sym:"code", fam:"apps",  name:"Norns",   tag:"Scripting", blurb:"Script-based instruments and effects."},
+  {id:"oc", sym:"seq", fam:"apps",     name:"o_C",     tag:"Utility",   blurb:"A multi-function sequencer, LFO and quantiser."},
+  {id:"portal", sym:"matrix", fam:"apps", name:"Portal",  tag:"Patching",  blurb:"A patch matrix that routes modulation between apps."}
+].map(a => ({...a, videos: a.videos || [
+  /* Replace with real clips, e.g. {title:"Quick tour", src:"assets/apps/plaits/tour.mp4", poster:"assets/apps/plaits/tour.jpg"} */
+  {title:"Quick tour", src:""},{title:"Playing it", src:""},{title:"With a modular", src:""}
+]}));
+
+const TRACKS = [
+  /* {title:"Morning loop", app:"Plaits + Clouds", src:"assets/audio/morning-loop.mp3"} */
+  {title:"Sample 1", app:"Plaits", src:""},
+  {title:"Sample 2", app:"Clouds + Rings", src:""},
+  {title:"Sample 3", app:"Drums + Marbles", src:""},
+  {title:"Sample 4", app:"Dexed", src:""}
+];
+
+/* ---------- helpers ---------- */
+const SYM = (k, c="") => `<svg class="sym ${c}" aria-hidden="true"><use href="assets/symbols.svg#i-${k}"/></svg>`;
+const $ = (s, r=document) => r.querySelector(s);
+document.documentElement.classList.add("js");
+const el = (t, p={}, kids=[]) => { const e=document.createElement(t); Object.entries(p).forEach(([k,v])=>k==="html"?e.innerHTML=v:e.setAttribute(k,v)); kids.forEach(c=>e.append(c)); return e; };
+const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1l11 7-11 7z"/></svg>';
+
+/* header + reveal */
+const bar = $("#bar");
+const heroEl = $("#top");
+const onScroll = () => bar.classList.toggle("solid", scrollY > heroEl.offsetHeight - 90);
+addEventListener("scroll", onScroll, {passive:true}); onScroll();
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target);} }), {threshold:.12});
+document.querySelectorAll(".rv").forEach(n => io.observe(n));
+
+/* hero video: autoplay, reduced-motion aware, pausable */
+const vid = $("#heroVid"), pb = $("#pauseBtn");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const setPause = paused => { pb.querySelector(".ip").style.display = paused?"none":""; pb.querySelector(".ig").style.display = paused?"":"none"; pb.setAttribute("aria-label", paused?"Play background video":"Pause background video"); };
+if (reduce){ vid.removeAttribute("autoplay"); vid.pause(); setPause(true); }
+pb.addEventListener("click", () => { if (vid.paused){ vid.play().catch(()=>{}); setPause(false);} else { vid.pause(); setPause(true);} });
+
+/* product hero fallback */
+const shot = $("#heroShot"), shotImg = $("img", shot);
+const shotFail = () => shot.classList.add("empty");
+shotImg.addEventListener("error", shotFail); if (shotImg.complete && !shotImg.naturalWidth) shotFail();
+
+/* ---------- app grid ---------- */
+const grid = $("#appGrid");
+APPS.forEach(a => {
+  const img = el("img", {src:`assets/apps/${a.id}/screen.jpg`, alt:"", loading:"lazy"});
+  const shotEl = el("div", {class:"shot empty", "data-name":a.name}, [img]);
+  img.addEventListener("load", () => shotEl.classList.remove("empty"));
+  const real = a.videos.filter(v => v.src).length;
+  shotEl.append(el("span", {class:"count", html: real ? `${real} video${real>1?"s":""}` : "Soon"}), el("span", {class:"play", html:PLAY}));
+  const b = el("button", {class:"tile", type:"button", "aria-haspopup":"dialog", "data-id":a.id, style:`--c:var(--f-${a.fam})`}, [shotEl, el("div", {class:"meta", html:`<b>${a.name}</b><span>${SYM(a.sym)}${a.tag}</span>`})]);
+  shotEl.style.setProperty("--c", `var(--f-${a.fam})`);
+  b.addEventListener("click", () => openApp(a.id, 0, b));
+  grid.append(b);
+});
+
+/* ---------- viewer / carousel ---------- */
+const dlg = $("#viewer"), stage = $("#stage"), strip = $("#strip");
+let cur = null, idx = 0, opener = null;
+function show(i){
+  const a = cur; idx = (i + a.videos.length) % a.videos.length;
+  const v = a.videos[idx];
+  stage.querySelectorAll("video,.none").forEach(n => n.remove());
+  if (v.src){
+    const vv = el("video", {controls:"", playsinline:"", preload:"metadata", src:v.src, "aria-label":`${a.name}: ${v.title}`});
+    if (v.poster) vv.setAttribute("poster", v.poster);
+    stage.prepend(vv); vv.play().catch(()=>{});
+  } else {
+    stage.prepend(el("div", {class:"none", html:`${a.name}<br>${v.title}<br><br>Video coming soon`}));
+  }
+  [...strip.children].forEach((b,k) => b.setAttribute("aria-current", k===idx ? "true":"false"));
+  const cb = strip.children[idx]; if (cb) strip.scrollTo({left: cb.offsetLeft - (strip.clientWidth - cb.offsetWidth)/2, behavior: reduce?"auto":"smooth"});
+  history.replaceState(null, "", `#app=${a.id}${idx?"&v="+(idx+1):""}`);
+}
+function openApp(id, i=0, from=null){
+  cur = APPS.find(a => a.id===id); if (!cur) return;
+  opener = from;
+  $("#vTitle").innerHTML = SYM(cur.sym) + cur.name; $(".v").style.setProperty("--c", `var(--f-${cur.fam})`); $("#vBlurb").textContent = cur.blurb;
+  strip.replaceChildren(...cur.videos.map((v,k) => {
+    const b = el("button", {type:"button", role:"listitem"}, [el("i", v.poster ? {} : {}, v.poster ? [el("img",{src:v.poster,alt:"",loading:"lazy"})] : []), el("small",{html:v.title}), el("em",{html: v.src ? `Clip ${k+1}` : "Coming soon"})]);
+    b.addEventListener("click", () => show(k)); return b;
+  }));
+  const many = cur.videos.length > 1;
+  $("#vPrev").hidden = $("#vNext").hidden = !many;
+  if (!dlg.open) dlg.showModal();
+  show(i);
+}
+function closeApp(){ if (dlg.open) dlg.close(); }
+dlg.addEventListener("close", () => { stage.querySelectorAll("video").forEach(v => v.pause()); history.replaceState(null,"",location.pathname+location.search); opener?.focus(); });
+dlg.addEventListener("click", e => { if (e.target === dlg) closeApp(); });
+$("#vClose").addEventListener("click", closeApp);
+$("#vPrev").addEventListener("click", () => show(idx-1));
+$("#vNext").addEventListener("click", () => show(idx+1));
+dlg.addEventListener("keydown", e => { if (e.key==="ArrowLeft"){ show(idx-1);} else if (e.key==="ArrowRight"){ show(idx+1);} });
+const m = location.hash.match(/app=([\w-]+)(?:&v=(\d+))?/);
+if (m) openApp(m[1], (+m[2]||1)-1);
+
+/* ---------- audio ---------- */
+const BARS = 72;
+const seeded = n => { let s = n*9301+49297; return () => (s = (s*9301+49297) % 233280) / 233280; };
+const tracks = $("#tracks"); let playing = null;
+TRACKS.forEach((t,n) => {
+  const r = seeded(n+3); const bars = [];
+  for (let i=0;i<BARS;i++){ const env = Math.sin(Math.PI*(i+.5)/BARS); const h = 14 + 86*Math.min(1, .25+ .75*r()) * (.45+.55*env); const s = el("span"); s.style.height = h+"%"; bars.push(s); }
+  const range = el("input", {type:"range", min:"0", max:"1000", value:"0", "aria-label":`Seek ${t.title}`}); if (!t.src) range.disabled = true;
+  const wave = el("div", {class:"wave"}, [...bars, range]);
+  const time = el("time", {html:"0:00"});
+  const btn = el("button", {class:"pb", type:"button", "aria-label":t.src?`Play ${t.title}`:`${t.title}: coming soon`, html:`<span class="i-play">${PLAY}</span><svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h4v14H3zM9 1h4v14H9z"/></svg>`});
+  if (!t.src) btn.disabled = true;
+  const row = el("div", {class:"track"}, [btn, el("div",{html:`<b>${t.title}</b><small>${SYM(t.sym||"wave")}${t.app}${t.src?"":" &middot; coming soon"}</small>`}), wave, time]);
+  tracks.append(row);
+  if (!t.src) return;
+  const au = new Audio(); au.preload = "none"; au.src = t.src;
+  const fmt = s => isFinite(s) ? `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}` : "0:00";
+  const paint = () => { const p = au.duration ? au.currentTime/au.duration : 0; bars.forEach((b,i) => b.classList.toggle("on", i/BARS < p)); range.value = p*1000; time.textContent = fmt(au.currentTime||0); };
+  au.addEventListener("timeupdate", paint); au.addEventListener("loadedmetadata", () => time.textContent = fmt(au.duration));
+  au.addEventListener("ended", () => { row.classList.remove("playing"); au.currentTime = 0; paint(); });
+  btn.addEventListener("click", () => {
+    if (au.paused){ if (playing && playing!==au){ playing.pause(); } au.play(); playing = au; row.classList.add("playing"); btn.setAttribute("aria-label", `Pause ${t.title}`); }
+    else { au.pause(); row.classList.remove("playing"); btn.setAttribute("aria-label", `Play ${t.title}`); }
+  });
+  au.addEventListener("pause", () => row.classList.remove("playing"));
+  range.addEventListener("input", () => { if (au.duration){ au.currentTime = au.duration*range.value/1000; paint(); } });
+});
+</script>
+</body>
+</html>

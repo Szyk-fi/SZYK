@@ -1,0 +1,231 @@
+{
+ "grid": {
+  "canvas": 24,
+  "live": 20,
+  "margin": 2,
+  "stroke": 2,
+  "dotPin": 2,
+  "dotSignal": 4,
+  "radius": 2
+ },
+ "categories": {
+  "play": {
+   "label": "Play",
+   "meaning": "What your hands touch: pads, platter, screen, keys, the air above it",
+   "dark": "#E8917A",
+   "ink": "#A8452F"
+  },
+  "sound": {
+   "label": "Sound",
+   "meaning": "What you hear: voices, effects, speaker, headphones, microphone",
+   "dark": "#7FB9C9",
+   "ink": "#2F6F80"
+  },
+  "patch": {
+   "label": "Patch",
+   "meaning": "What you plug in: jacks, cards, signals, links",
+   "dark": "#A9C792",
+   "ink": "#4D6A38"
+  },
+  "apps": {
+   "label": "Apps",
+   "meaning": "Software: apps, sequencing, patching, cartridges, open source",
+   "dark": "#B8ABD6",
+   "ink": "#665890"
+  },
+  "system": {
+   "label": "System",
+   "meaning": "Power and housekeeping: battery, charging, power",
+   "dark": "#E3BF72",
+   "ink": "#8A6218"
+  },
+  "air": {
+   "label": "Air",
+   "meaning": "Wireless: Wi-Fi and Bluetooth LE",
+   "dark": "#DBA3B6",
+   "ink": "#9A4A68"
+  }
+ },
+ "symbols": {
+  "pads": {
+   "category": "play",
+   "name": "Pads",
+   "meaning": "16 velocity-sensitive pads"
+  },
+  "hand": {
+   "category": "play",
+   "name": "Hand sensing",
+   "meaning": "Time-of-flight sensors reading your hands"
+  },
+  "touch": {
+   "category": "play",
+   "name": "Touch",
+   "meaning": "Capacitive touch input"
+  },
+  "platter": {
+   "category": "play",
+   "name": "Platter",
+   "meaning": "The platter and its motor. Its red dot always sits between 12 and 3 o'clock"
+  },
+  "dpad": {
+   "category": "play",
+   "name": "D-pad",
+   "meaning": "Direction pad"
+  },
+  "shoulder": {
+   "category": "play",
+   "name": "L1 / R1",
+   "meaning": "Shoulder keys"
+  },
+  "velocity": {
+   "category": "play",
+   "name": "Velocity",
+   "meaning": "Pressure and velocity"
+  },
+  "display": {
+   "category": "play",
+   "name": "Display",
+   "meaning": "5-inch 800 x 480 screen"
+  },
+  "speaker": {
+   "category": "sound",
+   "name": "Speaker",
+   "meaning": "Built-in speaker"
+  },
+  "phones": {
+   "category": "sound",
+   "name": "Headphones",
+   "meaning": "3.5 mm headphone output"
+  },
+  "mic": {
+   "category": "sound",
+   "name": "Microphone",
+   "meaning": "Built-in microphone"
+  },
+  "wave": {
+   "category": "sound",
+   "name": "Audio",
+   "meaning": "Audio signal"
+  },
+  "synth": {
+   "category": "sound",
+   "name": "Voice",
+   "meaning": "Oscillator or synth voice"
+  },
+  "fx": {
+   "category": "sound",
+   "name": "Effects",
+   "meaning": "Effects and processors"
+  },
+  "cv": {
+   "category": "patch",
+   "name": "CV",
+   "meaning": "Control voltage"
+  },
+  "gate": {
+   "category": "patch",
+   "name": "Gate",
+   "meaning": "Gate and trigger"
+  },
+  "clock": {
+   "category": "patch",
+   "name": "Clock",
+   "meaning": "Clock and sync"
+  },
+  "midi": {
+   "category": "patch",
+   "name": "MIDI",
+   "meaning": "5-pin DIN MIDI"
+  },
+  "jack": {
+   "category": "patch",
+   "name": "Jack",
+   "meaning": "3.5 mm jack, any role"
+  },
+  "plug": {
+   "category": "patch",
+   "name": "Cable",
+   "meaning": "Patch cable"
+  },
+  "card": {
+   "category": "patch",
+   "name": "Card",
+   "meaning": "I/O expansion card"
+  },
+  "in": {
+   "category": "patch",
+   "name": "Input",
+   "meaning": "Signal in"
+  },
+  "out": {
+   "category": "patch",
+   "name": "Output",
+   "meaning": "Signal out"
+  },
+  "link": {
+   "category": "patch",
+   "name": "Link",
+   "meaning": "Link port to expanders"
+  },
+  "expander": {
+   "category": "patch",
+   "name": "Expander",
+   "meaning": "Eurorack expander modules"
+  },
+  "app": {
+   "category": "apps",
+   "name": "App",
+   "meaning": "An app"
+  },
+  "cart": {
+   "category": "apps",
+   "name": "Cartridge",
+   "meaning": "App on microSD"
+  },
+  "code": {
+   "category": "apps",
+   "name": "Open source",
+   "meaning": "Open firmware and toolkit"
+  },
+  "seq": {
+   "category": "apps",
+   "name": "Sequencer",
+   "meaning": "Patterns and steps"
+  },
+  "matrix": {
+   "category": "apps",
+   "name": "Patch matrix",
+   "meaning": "Route modulation between apps"
+  },
+  "random": {
+   "category": "apps",
+   "name": "Random",
+   "meaning": "Controlled randomness"
+  },
+  "battery": {
+   "category": "system",
+   "name": "Battery",
+   "meaning": "Battery level"
+  },
+  "usbc": {
+   "category": "system",
+   "name": "USB-C",
+   "meaning": "USB-C port"
+  },
+  "power": {
+   "category": "system",
+   "name": "Power",
+   "meaning": "Power"
+  },
+  "wifi": {
+   "category": "air",
+   "name": "Wi-Fi",
+   "meaning": "Wi-Fi"
+  },
+  "radio": {
+   "category": "air",
+   "name": "Bluetooth LE",
+   "meaning": "Low-energy radio link"
+  }
+ }
+}

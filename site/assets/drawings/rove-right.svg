@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1075.00 209.68 210.00 496.40" width="210.00" height="496.40">
+<title>ROVE technical drawing</title>
+<rect id="Background" x="1075.00" y="209.68" width="210.00" height="496.40" fill="#17181A"/>
+<g id="Right">
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="13" font-weight="500" letter-spacing="2.6" fill="#D9C48B" x="1100.00" y="197.68" text-anchor="start">RIGHT</text>
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="1100.00" y="249.68" width="95.68" height="386.40" rx="4.60" />
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="1131.51" y="304.88" width="30.36" height="18.40" rx="5.52" />
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="11" font-weight="500" letter-spacing="0.9" fill="#9C8E62" x="1203.68" y="317.08" text-anchor="start">PWR</text>
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="1131.51" y="348.58" width="30.36" height="18.40" rx="5.52" />
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="11" font-weight="500" letter-spacing="0.9" fill="#9C8E62" x="1203.68" y="360.78" text-anchor="start">V+</text>
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="1131.51" y="376.18" width="30.36" height="18.40" rx="5.52" />
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="11" font-weight="500" letter-spacing="0.9" fill="#9C8E62" x="1203.68" y="388.38" text-anchor="start">V&#8722;</text>
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="1131.51" y="403.78" width="30.36" height="18.40" rx="5.52" />
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="11" font-weight="500" letter-spacing="0.9" fill="#9C8E62" x="1203.68" y="415.98" text-anchor="start">P1</text>
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="1131.51" y="431.38" width="30.36" height="18.40" rx="5.52" />
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="11" font-weight="500" letter-spacing="0.9" fill="#9C8E62" x="1203.68" y="443.58" text-anchor="start">P2</text>
+<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="1195.68" y1="249.68" x2="1235.68" y2="249.68"/>
+<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="1195.68" y1="636.08" x2="1235.68" y2="636.08"/>
+<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="1241.68" y1="249.68" x2="1241.68" y2="636.08"/>
+<polygon fill="#9C8E62" points="1241.68,249.68 1239.08,256.68 1244.28,256.68"/>
+<polygon fill="#9C8E62" points="1241.68,636.08 1244.28,629.08 1239.08,629.08"/>
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="12" font-weight="500" fill="#D9C48B" text-anchor="middle" transform="translate(1233.68,442.88) rotate(-90)">84.0</text>
+<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="1100.00" y1="636.08" x2="1100.00" y2="660.08"/>
+<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="1195.68" y1="636.08" x2="1195.68" y2="660.08"/>
+<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="1100.00" y1="666.08" x2="1195.68" y2="666.08"/>
+<polygon fill="#9C8E62" points="1100.00,666.08 1107.00,668.68 1107.00,663.48"/>
+<polygon fill="#9C8E62" points="1195.68,666.08 1188.68,663.48 1188.68,668.68"/>
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="12" font-weight="500" fill="#D9C48B" text-anchor="middle" x="1147.84" y="658.08">20.8</text>
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="11" font-weight="500" letter-spacing="0.9" fill="#9C8E62" x="1100.00" y="688.08" text-anchor="start">22.0 INCL. KEYS</text>
+</g>
+</svg>

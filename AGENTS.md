@@ -88,6 +88,13 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-11-24: Claude: szyk.fi redesign, symbol system and technical drawing (branch `claude/site-redesign`)
+- Ask (Max): a simple one-page site for ROVE by SZYK (hero video, story, product shot, features, app video grid, audio samples, contact and legal), colour-coded with one symbol system for the site, manuals and software; then industrial meets Danish design, no rainbow; a technical drawing of the newest design with the platter's red dot always between 12 and 3 o'clock.
+- Done: `site/index.html` (paper and graphite, six muted colour families, specs grid under the drawing); `tools/symbols.py` is the single source for 36 symbols (24 px grid, 2 px stroke), `site/assets/symbols*`, `rove-tokens.css`, `site/symbols.html`, `docs/SYMBOLS.md`; `tools/rove_technical_drawing.py` writes `site/assets/rove-technical.svg` and the editable layered SVGs in `site/assets/drawings/` (generated: do not hand-edit). The old campaign page is kept at `docs/site-archive/index-v1-campaign.html`.
+- Drawing positions come from `docs/ROVE_BODY.md` plus Max's CAD sheet and top-edge section (card jack axes at x 42.4, 60.4, ... 132.4; L1 1.3-34.35; R1 164-198.4). The older notes' "43.38 / 79.38 / 115.38" is the left jack of each card, not the pair centre.
+- Not done: hero video, hero shot, app screenshots and videos, audio samples (slots are marked); legal entity name and Business ID (TODO in `index.html`); story copy and the launch/price facts need Max's check. Specs are targets, not a data sheet.
+- Deploy: `site/deploy.sh backup` then `upload` from Max's Mac (password is in his Keychain; nothing was uploaded from here).
+
 ### 2026-11-17: Claude: Reaching your own boards in Pedalboard (branch `pedalboard-boards`, worktree wt-pedboards)
 - Ask (Max): "I can't access my own boards in pedalboard." Cause: the boards were saved but the shared preset sheet had no way to them (no MINE chip, categories off screen, D-pad could not reach chips, L1 blanked for play apps). Fixed generically in `src/presets/` (`sheet.rs`, `keys.rs`, `browser.rs`, `store.rs`) and `examples/slint_common/preset_sheet.slint`, plus `src/apps/pedalboard/presets.rs` (greyed unreadable boards, raw JSON kept, `.unreadable` copy, rename, delete). New `App::owns_shoulders`. Docs: `docs/PRESETS.md`, `docs/PEDALBOARD.md`, manual 4.2. Tests: `boards_tests.rs` in both places; pictures `PORTAMAX_VERIFY=pedboards`. Nothing run on hardware.
 

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="60.00 740.08 1040.00 181.68" width="1040.00" height="181.68">
+<title>ROVE technical drawing</title>
+<rect id="Background" x="60.00" y="740.08" width="1040.00" height="181.68" fill="#17181A"/>
+<g id="Bottom">
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="13" font-weight="500" letter-spacing="2.6" fill="#D9C48B" x="132.00" y="766.08" text-anchor="start">BOTTOM</text>
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="132.00" y="780.08" width="918.62" height="95.68" rx="4.60" />
+<circle fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" cx="416.51" cy="856.32" r="4.14" />
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="538.41" y="841.49" width="69.00" height="11.96" rx="3.68" />
+<circle fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" cx="729.31" cy="856.32" r="12.19" />
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="924.58" y="826.17" width="43.24" height="17.02" rx="8.51" />
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="11" font-weight="500" letter-spacing="0.9" fill="#9C8E62" x="416.51" y="891.76" text-anchor="middle">MIC</text>
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="11" font-weight="500" letter-spacing="0.9" fill="#9C8E62" x="572.91" y="891.76" text-anchor="middle">microSD</text>
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="11" font-weight="500" letter-spacing="0.9" fill="#9C8E62" x="729.31" y="891.76" text-anchor="middle">PHONES</text>
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="11" font-weight="500" letter-spacing="0.9" fill="#9C8E62" x="946.20" y="891.76" text-anchor="middle">USB-C</text>
+</g>
+</svg>
