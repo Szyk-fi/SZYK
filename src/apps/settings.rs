@@ -64,6 +64,8 @@ enum Selection {
     Hue,
     Saturation,
     Brightness,
+    /// Launcher style: DECK (default), CLASSIC (the list), ORBIT, WALL, MARQUEE or SHELF (`crate::launcher_styles`); kept in the saves folder.
+    LauncherStyle,
     /// About: the version line, and the third-party licence list (opens it; `LicenceBack` closes it).
     AboutVersion,
     Licences,
@@ -153,7 +155,7 @@ impl SettingsApp {
             1 => (0..self.inputs.len()).map(Selection::InputDevice).collect(),
             2 => { let mut v = vec![Selection::Sensitivity, Selection::NavSpeed, Selection::ShowCpu]; if self.sound.is_some() { v.extend([Selection::StopOnLeave, Selection::KeepPlaying, Selection::Panic]); } v }
             4 => vec![Selection::AboutVersion, Selection::Licences],
-            _ => vec![Selection::ColorTarget, Selection::Hue, Selection::Saturation, Selection::Brightness],
+            _ => vec![Selection::ColorTarget, Selection::Hue, Selection::Saturation, Selection::Brightness, Selection::LauncherStyle],
         }
     }
 
@@ -184,7 +186,7 @@ impl SettingsApp {
                     group = g;
                     None
                 }
-                Row::Leaf(Selection::OpenControls | Selection::AboutVersion | Selection::Licences | Selection::LicenceBack | Selection::Licence(_) | Selection::StopOnLeave | Selection::KeepPlaying | Selection::Panic) => None, // actions and read-outs, not settings
+                Row::Leaf(Selection::OpenControls | Selection::AboutVersion | Selection::Licences | Selection::LicenceBack | Selection::Licence(_) | Selection::StopOnLeave | Selection::KeepPlaying | Selection::Panic | Selection::LauncherStyle) => None, // actions and read-outs, not settings
                 Row::Leaf(sel) => Some((group, sel)),
             })
             .collect()
@@ -233,6 +235,7 @@ impl SettingsApp {
             Selection::Hue => "Hue".into(),
             Selection::Saturation => "Saturation".into(),
             Selection::Brightness => "Brightness".into(),
+            Selection::LauncherStyle => "Launcher Style".into(),
             Selection::AboutVersion => "Version".into(),
             Selection::Licences => "Licences".into(),
             Selection::LicenceBack => "< Back to Settings".into(),
@@ -264,6 +267,7 @@ impl SettingsApp {
             Selection::Hue => format!("{}\u{b0} ({})", self.target().hsv().0, self.target().hex()),
             Selection::Saturation => format!("{}%", self.target().hsv().1),
             Selection::Brightness => format!("{}%", self.target().hsv().2),
+            Selection::LauncherStyle => crate::launcher_styles::current().label().into(),
             Selection::AboutVersion => format!("Portamax {}", env!("CARGO_PKG_VERSION")),
             Selection::Licences => format!("{} notices, press to open", licences::notices().len()),
             Selection::LicenceBack => "press".into(),
@@ -302,6 +306,7 @@ impl SettingsApp {
                 let cur = self.target().hsv().1 as i32;
                 self.target().set_sat((cur + delta.signum()).clamp(0, 100) as u32);
             }
+            Selection::LauncherStyle => crate::launcher_styles::set(crate::launcher_styles::current().stepped(delta)),
             Selection::Brightness => {
                 let cur = self.target().hsv().2 as i32;
                 self.target().set_val((cur + delta.signum()).clamp(0, 100) as u32);
@@ -338,6 +343,7 @@ impl SettingsApp {
             Selection::KeepPlaying => if let (Some(s), Some((id, _))) = (self.sound.as_ref(), self.pin_apps.get(self.pin_cursor)) { s.set_pinned(id, !s.pinned(id)); },
             Selection::Panic => if let Some(s) = self.sound.as_ref() { s.panic(); },
             Selection::ColorTarget => self.editing_background = false,
+            Selection::LauncherStyle => crate::launcher_styles::set(crate::launcher_styles::LauncherStyle::DEFAULT),
             Selection::Hue | Selection::Saturation | Selection::Brightness => {
                 let (h, s, v) = if self.editing_background {
                     (crate::theme::BG_DEFAULT_HUE, crate::theme::BG_DEFAULT_SAT, crate::theme::BG_DEFAULT_VAL)
@@ -405,6 +411,7 @@ impl SettingsApp {
             Some(Row::Leaf(Selection::ShowCpu))=>"Show the live audio-engine load in the system header. Left / right to change.",
             Some(Row::Leaf(Selection::StopOnLeave))=>"On: an app that is not patched, pinned or pad-locked fades out and stops when you leave it. Left / right to change.",
             Some(Row::Leaf(Selection::KeepPlaying))=>"Left / right picks an app, press pins it to keep playing in the background. Hold MIXER in any app: STOP; hold longer: PANIC.",
+            Some(Row::Leaf(Selection::LauncherStyle))=>crate::launcher_styles::current().blurb(),
             Some(Row::Leaf(Selection::Panic))=>"Silences every app now, patched or not, and stops their transports. Press. Also: hold MIXER for two seconds anywhere.",
             _=>match section {0=>"Expand Output Device, choose an output, then press R1 to connect.",1=>"Choose an input and press R1. Route Hardware input inside an app to use its signal.",2=>"Expand Controls to adjust controls and the CPU display.",_=>"Choose Accent or Background. Touch the wheel, or adjust Hue, Saturation and Brightness."},
         };

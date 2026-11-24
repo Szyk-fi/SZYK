@@ -32,7 +32,7 @@
 //! see live_midi.rs.
 
 // The simulator's modules come from the library (`src/lib.rs`); re-exported here so `crate::app::...` paths keep working.
-pub use portamax_sim::{app, arpeggiator, audio, clock, audio_bus, audio_devices, clouds_ffi, controller, controller_map, defaults, touch_range, trigger_buttons, gamepad_gilrs, display, led_output, pad_lights, manifest, midi_map, mixer_bus, modbus, studio_link, rig, contract, patch, patch_guide, patch_map, patch_home, instances, keyboard, paramlist, presets, plaits_ffi, flavour, synthesis, registry, spleen_fonts, startup_logo, theme, util, apps, note_bus, player_bus, midi_devices, io_cards, snap_input};
+pub use portamax_sim::{app, arpeggiator, audio, clock, audio_bus, audio_devices, clouds_ffi, controller, controller_map, defaults, touch_range, trigger_buttons, gamepad_gilrs, display, led_output, pad_lights, manifest, midi_map, mixer_bus, modbus, studio_link, rig, contract, patch, patch_guide, patch_map, patch_home, instances, keyboard, paramlist, presets, plaits_ffi, flavour, synthesis, registry, spleen_fonts, startup_logo, theme, util, apps, note_bus, player_bus, midi_devices, io_cards, snap_input, launcher_styles};
 #[cfg(target_os = "macos")]
 pub use portamax_sim::gamepad;
 pub use portamax_sim::run_inference;
@@ -286,6 +286,8 @@ fn app_palette(name: &str) -> Option<(slint::Color, slint::Color, slint::Color, 
 
 #[path = "slint_common/launcher.rs"]
 mod launcher;
+#[path = "slint_common/style_host.rs"]
+mod style_host;
 
 /// The launcher picture of an app (its manifest's `icon`), decoded once and kept: the PNG next to the
 /// SVG when there is one (`AppManifest::icon_file`), else the SVG itself, which Slint parses once.
@@ -671,6 +673,8 @@ fn main() {
 
     println!("App registry ready; creating Slint window");
     let ui = LiveHomeScreen::new().unwrap();
+    launcher_styles::load();
+    let style_host = Rc::new(RefCell::new(style_host::StyleHost::new(&ui, &apps.borrow().iter().map(|(n, _)| n.clone()).collect::<Vec<_>>())));
     let preset_ui = Rc::new(RefCell::new(PresetUi::new()));
     { let p = Rc::clone(&preset_ui); ui.on_preset_row(move |i| p.borrow_mut().pending.push(PresetEv::Row(i.max(0) as usize))); }
     { let p = Rc::clone(&preset_ui); ui.on_preset_star(move |i| p.borrow_mut().pending.push(PresetEv::Star(i.max(0) as usize))); }
@@ -1119,7 +1123,7 @@ fn main() {
     let gens_for_timer: Rc<RefCell<Vec<GenMod>>> = Rc::new(RefCell::new(Vec::new()));
     let modbus_for_mod = Arc::clone(&modbus);
     let tile_pick_for_timer = Rc::clone(&tile_pick);
-    let launcher_for_timer=launcher.clone();let tour_for_timer=tour.clone();
+    let launcher_for_timer=launcher.clone();let tour_for_timer=tour.clone();let style_for_timer=style_host.clone();
     let deck_for_timer=Rc::clone(&deck);
     let map_for_timer=Rc::clone(&mapui);
     let mut previous_visit=None;
@@ -1589,7 +1593,7 @@ fn main() {
                         }
                     }
                 }
-            } else {
+            } else if launcher_styles::current() == launcher_styles::LauncherStyle::Classic {
             if k2!=0 {browser.cycle(k2.signum());list.selected=0;}
             let indices=browser.indices(&names_all);
             list.selected=list.selected.min(indices.len().saturating_sub(1));
@@ -1605,6 +1609,32 @@ fn main() {
             {let key=(indices[start..end].to_vec(),indices.get(list.selected).copied());
             if key!=icon_key{set_launcher_icons(&ui,name);icon_key=key;}}
             ui.set_home_title(name.into());ui.set_home_description(if name.is_empty(){"Open an app to add it to your recent list.".to_string()}else{launcher::description(name)}.into());ui.set_home_family(if name.is_empty(){"WELCOME"}else{launcher::CATEGORIES[launcher::category(name)]}.into());
+            } else {
+            // A launcher style (DECK, ORBIT, WALL, MARQUEE, SHELF): the same keys as the list, painted from src/launcher_styles.rs.
+            let style = launcher_styles::current();
+            let mut host = style_for_timer.borrow_mut();
+            host.sync_names(&names_all);
+            host.b.set_running(&apps_ref.iter().map(|(_, a)| a.running() == Some(true)).collect::<Vec<_>>());
+            host.b.set_recent(&browser.recent);
+            if browser.category != host.cat_seen { host.cat_seen = browser.category; host.b.set_category(browser.category.min(launcher_styles::RECENT)); }
+            let dx = if nav_x != 0 { nav_x.signum() } else { k2.signum() };
+            let dy = if navigation != 0 { navigation.signum() } else { k1.signum() };
+            use launcher_styles::Cmd;
+            if dx < 0 { host.b.command(Cmd::Left); } else if dx > 0 { host.b.command(Cmd::Right); }
+            if dy < 0 { host.b.command(Cmd::Up); } else if dy > 0 { host.b.command(Cmd::Down); }
+            if l1p > 0 { host.b.command(Cmd::CatPrev); }
+            if r1p > 0 { host.b.command(Cmd::CatNext); }
+            if press2 { host.b.command(Cmd::Find); }
+            if clicks > 0 { host.b.command(Cmd::Fav); }
+            if press1 { host.b.command(Cmd::Ok); }
+            ui.set_hint_text(match style {
+                launcher_styles::LauncherStyle::Marquee => "\u{25B2}\u{25BC} CHOOSE \u{B7} \u{25C0}\u{25B6} SECTION \u{B7} SELECT OPEN \u{B7} F1 HOME",
+                launcher_styles::LauncherStyle::Wall => "\u{25C0}\u{25B6}\u{25B2}\u{25BC} MOVE \u{B7} L1 R1 SECTION \u{B7} SELECT OPEN \u{B7} F1 HOME",
+                _ => "\u{25C0}\u{25B6} CHOOSE \u{B7} \u{25B2}\u{25BC} SECTION \u{B7} SELECT OPEN \u{B7} F1 HOME",
+            }.into());
+            if let Some(idx) = host.tick(&ui, style, false) {
+                if idx < apps_ref.len() { apps_ref[idx].1.on_enter(); ui.set_active_app_name(apps_ref[idx].0.as_str().into()); *active_for_timer.borrow_mut() = Some(idx); browser.visit(idx); }
+            }
             }
         } else {
             let idx = active_for_timer.borrow().unwrap();
