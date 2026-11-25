@@ -1,66 +1,56 @@
 //! Dexed's picture and its touch map, in one place so they cannot drift apart.
 //!
-//! `build` turns what the app knows (`Model`) and where the player is (`State`) into a list of widgets: a rectangle,
-//! what it looks like and what a touch on it does. `paint` draws that list into an RGBA canvas (720 x 432) and the
-//! app hit-tests the same list, so a button is where it is drawn. Every touch target is at least 48 px each way and no
-//! text is smaller than the 8 x 16 font. Lights are soft: nothing here has a hard glow edge.
+//! The picture is a wide canvas of five panels, 704 px each with a 16 px gap (`SPEC`): OPERATORS, ENVELOPES, ALGORITHM,
+//! LFO + PEG and VOICE (the bank browser opens as a sheet over the VOICE panel). `build` turns what the app knows
+//! (`Model`) and where the player is (`State`) into a list of widgets in canvas coordinates (plus the header and the
+//! keyboard, which are `fixed` to the window); `paint` draws the 800 x 432 window of that list at `view_x`, and the app
+//! hit-tests the same list, so a button is where it is drawn. The edge strips and the slider are the shell's
+//! (`ui_kit::pan`). Plain flat tiles on black, one accent, Barlow 14 px and up, every touch target 48 px or more.
 
 use super::algo;
 use super::voice::*;
-use crate::apps::pedalboard::canvas::{mix, Canvas, Fnt};
+use crate::apps::pedalboard::canvas::{mix, Canvas};
+use crate::ui_kit::pan::{Panel, WideSpec};
+use crate::ui_kit::{self, text as draw_text, Face};
 
-pub const W: i32 = 720;
+pub const W: i32 = 800;
 pub const H: i32 = 432;
-const HEAD_H: i32 = 48;
-const TAB_Y: i32 = 48;
-const TOP: i32 = 100;
-const ROW: i32 = 48;
-const STEP: i32 = 52;
-const MARGIN: i32 = 12;
+/// The first row of a panel (below the header), a row's height and the pitch of rows.
+pub const TOP: i32 = 52;
+pub const ROW: i32 = 48;
+pub const STEP: i32 = 52;
+pub const PANEL_W: i32 = 704;
+pub const GAP: i32 = 16;
+pub const MARGIN: i32 = 48;
 
-pub const BG: u32 = 0x050B0C;
-pub const PANEL: u32 = 0x0F1D1F;
-pub const PANEL_HI: u32 = 0x18292C;
-pub const EDGE: u32 = 0x2A4A4C;
-pub const INK: u32 = 0xE8F2EA;
-pub const DIM: u32 = 0x8FAA9F;
-pub const AMBER: u32 = 0xFFB347;
-pub const CYAN: u32 = 0x62E6E0;
-pub const ROSE: u32 = 0xFF7A6A;
+pub const P_OPS: usize = 0;
+pub const P_ENV: usize = 1;
+pub const P_ALG: usize = 2;
+pub const P_LFO: usize = 3;
+pub const P_VOICE: usize = 4;
+pub const PANELS: [Panel; 5] = [
+    Panel { name: "OPERATORS", width: PANEL_W },
+    Panel { name: "ENVELOPES", width: PANEL_W },
+    Panel { name: "ALGORITHM", width: PANEL_W },
+    Panel { name: "LFO + PEG", width: PANEL_W },
+    Panel { name: "VOICE", width: PANEL_W },
+];
+pub static SPEC: WideSpec = WideSpec { panels: &PANELS, gap: GAP, margin: MARGIN };
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub enum Page {
-    Sound,
-    Algo,
-    Level,
-    Pitch,
-    Scale,
-    Env,
-    Lfo,
-    Peg,
-    Bank,
+/// The canvas x where panel `p` starts.
+pub fn px(p: usize) -> i32 {
+    p as i32 * (PANEL_W + GAP)
 }
 
-impl Page {
-    pub const ALL: [Page; 9] = [Page::Sound, Page::Algo, Page::Level, Page::Pitch, Page::Scale, Page::Env, Page::Lfo, Page::Peg, Page::Bank];
-    pub fn label(self) -> &'static str {
-        match self {
-            Page::Sound => "SOUND",
-            Page::Algo => "ALGO",
-            Page::Level => "LEVEL",
-            Page::Pitch => "PITCH",
-            Page::Scale => "SCALE",
-            Page::Env => "ENV",
-            Page::Lfo => "LFO",
-            Page::Peg => "PEG",
-            Page::Bank => "BANK",
-        }
-    }
-    /// The four pages that belong to one operator (with the operator rail on the left).
-    pub fn is_op(self) -> bool {
-        matches!(self, Page::Level | Page::Pitch | Page::Scale | Page::Env)
-    }
-}
+pub const BG: u32 = ui_kit::BG;
+pub const TILE: u32 = ui_kit::TILE;
+pub const LINE: u32 = ui_kit::LINE2;
+pub const INK: u32 = ui_kit::INK;
+pub const DIM: u32 = ui_kit::DIM;
+pub const ACCENT: u32 = 0xCC2C00;
+pub const WHITE: u32 = 0xFFFFFF;
+/// The dark red of a slider's fill and of the selected thing.
+pub const FILL: u32 = 0x501B0D;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Rect {
@@ -97,13 +87,20 @@ pub enum Act {
     Compare,
     Store,
     Hear,
-    Tab(Page),
-    /// Pick an operator (and open its LEVEL page from anywhere that is not an operator page).
+    /// Open the bank browser (a sheet over the VOICE panel) and bring that panel in view.
+    OpenBank,
+    CloseBank,
+    /// Pick an operator (its row is lit, the ENVELOPES panel shows it).
     Op(usize),
+    /// Pick an operator and bring the ENVELOPES panel in view.
+    EditOp(usize),
+    /// What the ENVELOPES panel edits: 0 to 5 an operator, 6 the pitch envelope.
+    EnvTarget(usize),
     OpOn(usize),
     Toggle(Field),
     AlgStep(i32),
     AlgGrid,
+    AlgBack,
     AlgPick(usize),
     Bank(usize),
     Voice(usize),
@@ -129,7 +126,6 @@ pub enum Act {
 pub enum Tone {
     Plain,
     Accent,
-    Cool,
     Quiet,
 }
 
@@ -145,8 +141,15 @@ pub enum Kind {
     Thumb { alg: usize, on: bool },
     Text { s: String, tone: Tone, big: bool },
     Wave { wave: u8 },
-    Meter { v: f32 },
+    /// The level of the output and how many voices sound.
+    Meter { v: f32, voices: usize },
     Toast { s: String },
+    /// An operator's name on its row: carriers in the accent.
+    Chip { op: usize, carrier: bool, selected: bool },
+    /// An operator's envelope, small, on its row.
+    MiniEg { op: usize, carrier: bool, selected: bool },
+    /// The operators' output levels and the output waveform.
+    Scope,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -154,6 +157,8 @@ pub struct W {
     pub r: Rect,
     pub kind: Kind,
     pub act: Option<Act>,
+    /// In window pixels (the header, the keyboard, the toast), not canvas pixels: the pan does not move it.
+    pub fixed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -165,9 +170,11 @@ pub enum Kb {
 /// Where the player is. Touch state (an envelope being dragged) lives in the app.
 #[derive(Clone, Debug)]
 pub struct State {
-    pub page: Page,
-    pub op: usize,
+    /// What the ENVELOPES panel edits (and which operator row is lit): 0 to 5 an operator, 6 the pitch envelope.
+    pub sel: usize,
     pub grid: bool,
+    /// The bank browser is open over the VOICE panel.
+    pub bank: bool,
     pub bank_top: usize,
     pub voice_top: usize,
     pub browse_bank: usize,
@@ -177,9 +184,19 @@ pub struct State {
     pub name_buf: String,
 }
 
+impl State {
+    /// The operator the state points at (the pitch envelope reads as the last one for the operator-only controls).
+    pub fn op(&self) -> usize {
+        self.sel.min(5)
+    }
+    pub fn peg(&self) -> bool {
+        self.sel >= 6
+    }
+}
+
 impl Default for State {
     fn default() -> Self {
-        State { page: Page::Sound, op: 0, grid: false, bank_top: 0, voice_top: 0, browse_bank: 0, search: String::new(), fav_only: false, kb: None, name_buf: String::new() }
+        State { sel: 0, grid: false, bank: false, bank_top: 0, voice_top: 0, browse_bank: 0, search: String::new(), fav_only: false, kb: None, name_buf: String::new() }
     }
 }
 
@@ -194,6 +211,8 @@ pub struct Model<'a> {
     pub macros: [f32; N_MACROS],
     pub peak: f32,
     pub sounding: usize,
+    /// The output as the audio thread wrote it (at most 240 samples across the last block): silence is a flat line.
+    pub wave: Vec<f32>,
     /// name, voices, is the user's own bank
     pub banks: Vec<(String, usize, bool)>,
     pub loaded: Option<(usize, usize)>,
@@ -205,33 +224,52 @@ pub struct Model<'a> {
 
 // ------------------------------------------------------------------------------------------------ the widgets
 
+fn push(ws: &mut Vec<W>, r: Rect, kind: Kind, act: Option<Act>) {
+    ws.push(W { r, kind, act, fixed: false });
+}
+
+fn fixed(ws: &mut Vec<W>, r: Rect, kind: Kind, act: Option<Act>) {
+    ws.push(W { r, kind, act, fixed: true });
+}
+
 fn btn(ws: &mut Vec<W>, r: Rect, label: &str, act: Act, on: bool, tone: Tone) {
-    ws.push(W { r, kind: Kind::Btn { label: label.to_string(), right: String::new(), on, tone, left: false }, act: Some(act) });
+    push(ws, r, Kind::Btn { label: label.to_string(), right: String::new(), on, tone, left: false }, Some(act));
 }
 
 fn slider(ws: &mut Vec<W>, r: Rect, m: &Model, f: Field, label: Option<&str>) {
+    slider_v(ws, r, m, f, label, None);
+}
+
+fn slider_v(ws: &mut Vec<W>, r: Rect, m: &Model, f: Field, label: Option<&str>, value: Option<String>) {
     let max = f.max().max(1) as f32;
-    ws.push(W { r, kind: Kind::Slider { tgt: Tgt::F(f), label: label.unwrap_or(f.label()).to_string(), value: m.v.show(f), frac: m.v.get(f) as f32 / max }, act: None });
+    push(ws, r, Kind::Slider { tgt: Tgt::F(f), label: label.unwrap_or(f.label()).to_string(), value: value.unwrap_or_else(|| m.v.show(f)), frac: m.v.get(f) as f32 / max }, None);
 }
 
 fn macro_slider(ws: &mut Vec<W>, r: Rect, m: &Model, i: usize) {
     let x = m.macros[i];
-    ws.push(W { r, kind: Kind::Slider { tgt: Tgt::Macro(i), label: MACRO_NAMES[i].to_uppercase(), value: format!("{:+.0}%", (x - 0.5) * 200.0), frac: x }, act: None });
+    push(ws, r, Kind::Slider { tgt: Tgt::Macro(i), label: MACRO_NAMES[i].to_uppercase(), value: format!("{:+.0}%", (x - 0.5) * 200.0), frac: x }, None);
 }
 
 fn text(ws: &mut Vec<W>, r: Rect, s: &str, tone: Tone, big: bool) {
-    ws.push(W { r, kind: Kind::Text { s: s.to_string(), tone, big }, act: None });
+    push(ws, r, Kind::Text { s: s.to_string(), tone, big }, None);
 }
 
-/// The main diagram's region on the ALGO page, and where each operator's node sits in it.
-pub const DIAGRAM: Rect = Rect::new(MARGIN, TOP, 460, 324);
+fn carrier(m: &Model, op: usize) -> bool {
+    algo::all()[m.v.algorithm()].is_carrier(op)
+}
+
+/// The main diagram's region on the ALGORITHM panel, and where each operator's node sits in it.
+pub fn diagram_rect() -> Rect {
+    Rect::new(px(P_ALG), TOP, 472, 264)
+}
 pub const NODE: i32 = 48;
 
 pub fn node_centres(alg: usize, region: Rect, node: i32) -> [(f32, f32); 6] {
     let l = algo::layout(alg);
-    let sx = if node >= 40 { 76.0 } else { (region.w as f32 - node as f32 - 4.0) / (l.cols - 1.0).max(1.0) }.min(if node >= 40 { 76.0 } else { node as f32 * 1.7 });
-    let pad = node as f32 / 2.0 + if node >= 40 { 18.0 } else { 6.0 };
-    let sy = if l.rows > 1 { ((region.h as f32 - 2.0 * pad) / (l.rows as f32 - 1.0)).min(if node >= 40 { 92.0 } else { node as f32 * 1.7 }) } else { 0.0 };
+    let big = node >= 40;
+    let sx = if big { 84.0 } else { (region.w as f32 - node as f32 - 4.0) / (l.cols - 1.0).max(1.0) }.min(if big { 84.0 } else { node as f32 * 1.7 });
+    let pad = node as f32 / 2.0 + if big { 14.0 } else { 6.0 };
+    let sy = if l.rows > 1 { ((region.h as f32 - 2.0 * pad) / (l.rows as f32 - 1.0)).min(if big { 92.0 } else { node as f32 * 1.7 }) } else { 0.0 };
     let (cx, cy) = region.center();
     let top = cy - sy * (l.rows as f32 - 1.0) / 2.0;
     let mut out = [(0.0, 0.0); 6];
@@ -244,124 +282,86 @@ pub fn node_centres(alg: usize, region: Rect, node: i32) -> [(f32, f32); 6] {
 pub fn build(m: &Model, s: &State) -> Vec<W> {
     let mut ws = Vec::new();
     if let Some(kb) = s.kb {
-        build_keyboard(&mut ws, m, s, kb);
-        if !m.status.is_empty() {
-            ws.push(W { r: Rect::new(60, 396, 600, 32), kind: Kind::Toast { s: m.status.to_string() }, act: None });
-        }
+        build_keyboard(&mut ws, s, kb);
+        toast(&mut ws, m);
         return ws;
     }
     // the header: previous, the voice (opens the bank), next, A/B, store, hear
-    btn(&mut ws, Rect::new(4, 0, 52, HEAD_H), "<", Act::Prev, false, Tone::Plain);
-    let mut name = format!("{} {}{}", m.position, m.v.name(), if m.dirty { "*" } else { "" });
-    name.truncate(20);
-    ws.push(W { r: Rect::new(60, 0, 272, HEAD_H), kind: Kind::Btn { label: name, right: String::new(), on: s.page == Page::Bank, tone: Tone::Plain, left: true }, act: Some(Act::Tab(Page::Bank)) });
-    btn(&mut ws, Rect::new(336, 0, 52, HEAD_H), ">", Act::Next, false, Tone::Plain);
-    ws.push(W { r: Rect::new(394, 0, 100, HEAD_H), kind: Kind::Btn { label: if m.compare { "B ORIG".into() } else { "A EDIT".into() }, right: String::new(), on: m.compare, tone: Tone::Cool, left: false }, act: Some(Act::Compare) });
-    btn(&mut ws, Rect::new(500, 0, 100, HEAD_H), "STORE", Act::Store, false, Tone::Plain);
-    btn(&mut ws, Rect::new(606, 0, 110, HEAD_H), "HEAR", Act::Hear, !m.heard, Tone::Accent);
-    // the tabs
-    for (i, p) in Page::ALL.iter().enumerate() {
-        btn(&mut ws, Rect::new(i as i32 * 80, TAB_Y, 80, 48), p.label(), Act::Tab(*p), s.page == *p, Tone::Plain);
+    let hb = |ws: &mut Vec<W>, r: Rect, label: &str, act: Act, on: bool, tone: Tone| fixed(ws, r, Kind::Btn { label: label.to_string(), right: String::new(), on, tone, left: false }, Some(act));
+    hb(&mut ws, Rect::new(4, 0, 52, ROW), "<", Act::Prev, false, Tone::Plain);
+    let mut name = format!("{} {}{}", m.position, m.v.name().to_uppercase(), if m.dirty { "*" } else { "" });
+    name.truncate(22);
+    fixed(&mut ws, Rect::new(60, 0, 300, ROW), Kind::Btn { label: name, right: String::new(), on: s.bank, tone: Tone::Plain, left: true }, Some(if s.bank { Act::CloseBank } else { Act::OpenBank }));
+    hb(&mut ws, Rect::new(364, 0, 52, ROW), ">", Act::Next, false, Tone::Plain);
+    hb(&mut ws, Rect::new(420, 0, 120, ROW), if m.compare { "B ORIG" } else { "A EDIT" }, Act::Compare, m.compare, Tone::Plain);
+    hb(&mut ws, Rect::new(544, 0, 112, ROW), "STORE", Act::Store, false, Tone::Plain);
+    hb(&mut ws, Rect::new(660, 0, 136, ROW), "HEAR", Act::Hear, false, Tone::Accent);
+    build_ops(&mut ws, m, s);
+    build_env(&mut ws, m, s);
+    build_alg(&mut ws, m, s);
+    build_lfo(&mut ws, m);
+    if s.bank {
+        build_bank(&mut ws, m, s);
+    } else {
+        build_voice(&mut ws, m);
     }
-    match s.page {
-        Page::Sound => build_sound(&mut ws, m, s),
-        Page::Algo => build_algo(&mut ws, m, s),
-        Page::Level | Page::Pitch | Page::Scale | Page::Env => build_op(&mut ws, m, s),
-        Page::Lfo => build_lfo(&mut ws, m),
-        Page::Peg => build_peg(&mut ws, m),
-        Page::Bank => build_bank(&mut ws, m, s),
-    }
-    if !m.status.is_empty() {
-        ws.push(W { r: Rect::new(60, 396, 600, 32), kind: Kind::Toast { s: m.status.to_string() }, act: None });
-    }
+    toast(&mut ws, m);
     ws
 }
 
-fn build_sound(ws: &mut Vec<W>, m: &Model, _s: &State) {
-    let alg = m.v.algorithm();
-    ws.push(W { r: Rect::new(MARGIN, TOP, 296, 172), kind: Kind::Thumb { alg, on: true }, act: Some(Act::Tab(Page::Algo)) });
-    for op in 0..6 {
-        ws.push(W { r: Rect::new(MARGIN + op as i32 * 50, TOP + 180, 48, 48), kind: Kind::Node { op, on: m.op_on[op], level: m.v.get(Field::Op(op as u8, OpF::Out)) as f32 / 99.0 }, act: Some(Act::OpOn(op)) });
-    }
-    let a = &algo::all()[alg];
-    text(ws, Rect::new(MARGIN, TOP + 236, 296, 20), &format!("ALGORITHM {} - {} HEARD", alg + 1, a.n_carriers()), Tone::Plain, false);
-    text(ws, Rect::new(MARGIN, TOP + 260, 296, 20), &format!("FEEDBACK {} - {} VOICES", m.v.get(Field::G(GlobF::Feedback)), m.sounding), Tone::Quiet, false);
-    for i in 0..N_MACROS {
-        macro_slider(ws, Rect::new(324, TOP + i as i32 * STEP, 384, ROW), m, i);
-    }
-    ws.push(W { r: Rect::new(324, TOP + 5 * STEP + 4, 384, 16), kind: Kind::Meter { v: m.peak }, act: None });
-    if !m.heard {
-        text(ws, Rect::new(MARGIN, TOP + 290, 296, 36), "TAP HEAR, OR PLAY A PAD", Tone::Accent, false);
+fn toast(ws: &mut Vec<W>, m: &Model) {
+    if !m.status.is_empty() {
+        fixed(ws, Rect::new(60, 334, 680, 32), Kind::Toast { s: m.status.to_string() }, None);
     }
 }
 
-fn build_algo(ws: &mut Vec<W>, m: &Model, s: &State) {
-    let alg = m.v.algorithm();
-    if s.grid {
-        for i in 0..32 {
-            let (cx, cy) = (i % 8, i / 8);
-            ws.push(W { r: Rect::new(MARGIN + cx as i32 * 87, TOP + cy as i32 * 80, 85, 78), kind: Kind::Thumb { alg: i, on: i == alg }, act: Some(Act::AlgPick(i)) });
-        }
-        return;
-    }
-    ws.push(W { r: DIAGRAM, kind: Kind::Diagram { alg }, act: None });
-    let c = node_centres(alg, DIAGRAM, NODE);
-    for op in 0..6 {
-        ws.push(W { r: Rect::new(c[op].0 as i32 - NODE / 2, c[op].1 as i32 - NODE / 2, NODE, NODE), kind: Kind::Node { op, on: m.op_on[op], level: m.v.get(Field::Op(op as u8, OpF::Out)) as f32 / 99.0 }, act: Some(Act::Op(op)) });
-    }
-    let x = 484;
-    btn(ws, Rect::new(x, TOP, 64, ROW), "<", Act::AlgStep(-1), false, Tone::Plain);
-    text(ws, Rect::new(x + 64, TOP, 96, ROW), &format!("ALG {:02}", alg + 1), Tone::Accent, true);
-    btn(ws, Rect::new(x + 160, TOP, 64, ROW), ">", Act::AlgStep(1), false, Tone::Plain);
-    btn(ws, Rect::new(x, TOP + STEP, 224, ROW), "ALL 32", Act::AlgGrid, false, Tone::Cool);
-    slider(ws, Rect::new(x, TOP + 2 * STEP, 224, ROW), m, Field::G(GlobF::Feedback), None);
-    btn(ws, Rect::new(x, TOP + 3 * STEP, 224, ROW), &format!("KEY SYNC {}", m.v.show(Field::G(GlobF::OscSync))), Act::Toggle(Field::G(GlobF::OscSync)), m.v.get(Field::G(GlobF::OscSync)) == 1, Tone::Plain);
-    slider(ws, Rect::new(x, TOP + 4 * STEP, 224, ROW), m, Field::G(GlobF::Transpose), None);
-    text(ws, Rect::new(x, TOP + 5 * STEP + 6, 224, 40), "TAP AN OPERATOR TO EDIT IT", Tone::Quiet, false);
-}
-
-const RAIL_W: i32 = 104;
-const OPX: i32 = MARGIN + RAIL_W + 8;
-const OPW: i32 = W - OPX - MARGIN;
-
-fn build_op(ws: &mut Vec<W>, m: &Model, s: &State) {
-    for op in 0..6 {
+/// Panel 1: the six operators at once: name, on, output level, mode, coarse, fine, detune, and a small envelope.
+fn build_ops(ws: &mut Vec<W>, m: &Model, s: &State) {
+    let bx = px(P_OPS);
+    for op in 0..6usize {
         let y = TOP + op as i32 * STEP;
-        btn(ws, Rect::new(MARGIN, y, 56, ROW), &format!("OP{}", op + 1), Act::Op(op), s.op == op, if algo::all()[m.v.algorithm()].is_carrier(op) { Tone::Accent } else { Tone::Cool });
-        btn(ws, Rect::new(MARGIN + 58, y, 48, ROW), if m.op_on[op] { "ON" } else { "OFF" }, Act::OpOn(op), m.op_on[op], Tone::Plain);
-    }
-    let o = s.op as u8;
-    let row = |i: i32| Rect::new(OPX, TOP + i * STEP, OPW, ROW);
-    match s.page {
-        Page::Level => {
-            for (i, f) in [OpF::Out, OpF::Velocity, OpF::AmpMod, OpF::RateScale].iter().enumerate() {
-                slider(ws, row(i as i32), m, Field::Op(o, *f), None);
-            }
-            text(ws, Rect::new(OPX, TOP + 4 * STEP + 8, OPW, 40), "OUT LEVEL IS HOW LOUD THE OPERATOR IS, OR HOW HARD IT BENDS THE ONE IT FEEDS", Tone::Quiet, false);
-        }
-        Page::Pitch => {
-            let f = Field::Op(o, OpF::Mode);
-            btn(ws, row(0), &format!("MODE  {}", m.v.show(f)), Act::Toggle(f), m.v.get(f) == 1, Tone::Plain);
-            slider(ws, row(1), m, Field::Op(o, OpF::Coarse), None);
-            slider(ws, row(2), m, Field::Op(o, OpF::Fine), Some("FINE"));
-            slider(ws, row(3), m, Field::Op(o, OpF::Detune), None);
-            text(ws, Rect::new(OPX, TOP + 4 * STEP + 8, OPW, 24), &format!("SOUNDS AT {}", m.v.freq_text(s.op)), Tone::Accent, false);
-        }
-        Page::Scale => {
-            for (i, f) in [OpF::Break, OpF::LDepth, OpF::RDepth, OpF::LCurve, OpF::RCurve].iter().enumerate() {
-                slider(ws, row(i as i32), m, Field::Op(o, *f), None);
-            }
-        }
-        _ => {
-            let r = Rect::new(OPX, TOP, OPW, 172);
-            ws.push(W { r, kind: Kind::Env { peg: false }, act: None });
-            env_sliders(ws, m, OPX, OPW, false, o);
-        }
+        let o = op as u8;
+        push(ws, Rect::new(bx, y, 52, ROW), Kind::Chip { op, carrier: carrier(m, op), selected: s.sel == op }, Some(Act::Op(op)));
+        btn(ws, Rect::new(bx + 56, y, 48, ROW), if m.op_on[op] { "ON" } else { "OFF" }, Act::OpOn(op), false, if m.op_on[op] { Tone::Plain } else { Tone::Quiet });
+        slider_v(ws, Rect::new(bx + 108, y, 128, ROW), m, Field::Op(o, OpF::Out), Some("OUT"), None);
+        let mode = Field::Op(o, OpF::Mode);
+        btn(ws, Rect::new(bx + 240, y, 60, ROW), &m.v.show(mode), Act::Toggle(mode), m.v.get(mode) == 1, Tone::Plain);
+        slider_v(ws, Rect::new(bx + 304, y, 88, ROW), m, Field::Op(o, OpF::Coarse), Some("CRS"), None);
+        slider_v(ws, Rect::new(bx + 396, y, 76, ROW), m, Field::Op(o, OpF::Fine), Some("FINE"), Some(m.v.get(Field::Op(o, OpF::Fine)).to_string()));
+        slider_v(ws, Rect::new(bx + 476, y, 76, ROW), m, Field::Op(o, OpF::Detune), Some("DET"), None);
+        push(ws, Rect::new(bx + 556, y, 148, ROW), Kind::MiniEg { op, carrier: carrier(m, op), selected: s.sel == op }, Some(Act::EditOp(op)));
     }
 }
 
-fn env_sliders(ws: &mut Vec<W>, m: &Model, x: i32, w: i32, peg: bool, op: u8) {
-    let cw = (w - 3 * 4) / 4;
+/// Panel 2: one envelope big (an operator's or the pitch EG), its eight values, and the operator's scaling and sensitivity.
+fn build_env(ws: &mut Vec<W>, m: &Model, s: &State) {
+    let bx = px(P_ENV);
+    for i in 0..7usize {
+        let label = if i < 6 { format!("OP{}", i + 1) } else { "PEG".to_string() };
+        btn(ws, Rect::new(bx + i as i32 * 100, TOP, 96, ROW), &label, Act::EnvTarget(i), s.sel == i, Tone::Plain);
+    }
+    push(ws, Rect::new(bx, TOP + STEP, 440, 108), Kind::Env { peg: s.peg() }, None);
+    env_sliders(ws, m, bx, 440, TOP + STEP + 112, s.peg(), s.op() as u8, 107);
+    if s.peg() {
+        text(ws, Rect::new(bx + 448, TOP + STEP, 256, 108), "PITCH EG. LEVEL 50 IS THE NOTE'S OWN PITCH, ABOVE IT BENDS UP", Tone::Quiet, false);
+    } else {
+        let o = s.op() as u8;
+        let right = |i: i32| Rect::new(bx + 448, TOP + STEP + i * STEP, 256, ROW);
+        slider(ws, right(0), m, Field::Op(o, OpF::Break), None);
+        slider(ws, right(1), m, Field::Op(o, OpF::LDepth), None);
+        slider(ws, right(2), m, Field::Op(o, OpF::RDepth), None);
+        slider(ws, right(3), m, Field::Op(o, OpF::LCurve), None);
+        slider(ws, right(4), m, Field::Op(o, OpF::RCurve), None);
+        let y = TOP + STEP + 112 + 2 * STEP;
+        slider(ws, Rect::new(bx, y, 144, ROW), m, Field::Op(o, OpF::Velocity), Some("VELOCITY"));
+        slider(ws, Rect::new(bx + 148, y, 144, ROW), m, Field::Op(o, OpF::AmpMod), Some("AMP MOD"));
+        slider(ws, Rect::new(bx + 296, y, 144, ROW), m, Field::Op(o, OpF::RateScale), Some("RATE SC"));
+    }
+}
+
+/// The eight rate / level sliders of an envelope in four columns of width `cw` (two rows from `y0`).
+fn env_sliders(ws: &mut Vec<W>, m: &Model, x: i32, w: i32, y0: i32, peg: bool, op: u8, cw: i32) {
+    let gap = (w - 4 * cw) / 3;
     for i in 0..8usize {
         let (col, rowi) = (i % 4, i / 4);
         let f = match (peg, rowi) {
@@ -371,65 +371,114 @@ fn env_sliders(ws: &mut Vec<W>, m: &Model, x: i32, w: i32, peg: bool, op: u8) {
             (true, _) => Field::G(GlobF::PegLevel(col as u8)),
         };
         let label = format!("{}{}", if rowi == 0 { "R" } else { "L" }, col + 1);
-        slider(ws, Rect::new(x + col as i32 * (cw + 4), TOP + 176 + rowi as i32 * STEP, cw, ROW), m, f, Some(&label));
+        slider(ws, Rect::new(x + col as i32 * (cw + gap), y0 + rowi as i32 * STEP, cw, ROW), m, f, Some(&label));
     }
 }
 
+/// Panel 3: the algorithm drawn, the steppers, feedback, key sync, transpose, and the output scope.
+fn build_alg(ws: &mut Vec<W>, m: &Model, s: &State) {
+    let bx = px(P_ALG);
+    let alg = m.v.algorithm();
+    if s.grid {
+        for i in 0..32 {
+            let (cx, cy) = (i % 8, i / 8);
+            push(ws, Rect::new(bx + cx as i32 * 88, TOP + cy as i32 * 64, 84, 60), Kind::Thumb { alg: i, on: i == alg }, Some(Act::AlgPick(i)));
+        }
+        btn(ws, Rect::new(bx, TOP + 4 * 64 + 4, PANEL_W, ROW), "BACK", Act::AlgBack, false, Tone::Plain);
+        return;
+    }
+    let region = diagram_rect();
+    push(ws, region, Kind::Diagram { alg }, None);
+    let c = node_centres(alg, region, NODE);
+    for op in 0..6 {
+        push(ws, Rect::new(c[op].0 as i32 - NODE / 2, c[op].1 as i32 - NODE / 2, NODE, NODE), Kind::Node { op, on: m.op_on[op], level: m.v.get(Field::Op(op as u8, OpF::Out)) as f32 / 99.0 }, Some(Act::EditOp(op)));
+    }
+    let x = bx + 484;
+    btn(ws, Rect::new(x, TOP, 64, ROW), "<", Act::AlgStep(-1), false, Tone::Plain);
+    text(ws, Rect::new(x + 64, TOP, 92, ROW), &format!("ALG {:02}", alg + 1), Tone::Plain, true);
+    btn(ws, Rect::new(x + 156, TOP, 64, ROW), ">", Act::AlgStep(1), false, Tone::Plain);
+    btn(ws, Rect::new(x, TOP + STEP, 220, ROW), "ALL 32", Act::AlgGrid, false, Tone::Plain);
+    slider(ws, Rect::new(x, TOP + 2 * STEP, 220, ROW), m, Field::G(GlobF::Feedback), None);
+    let ks = Field::G(GlobF::OscSync);
+    btn(ws, Rect::new(x, TOP + 3 * STEP, 220, ROW), &format!("KEY SYNC  {}", m.v.show(ks)), Act::Toggle(ks), m.v.get(ks) == 1, Tone::Plain);
+    slider(ws, Rect::new(x, TOP + 4 * STEP, 220, ROW), m, Field::G(GlobF::Transpose), None);
+    push(ws, Rect::new(bx, TOP + 272, PANEL_W, ROW), Kind::Scope, None);
+}
+
+/// Panel 4: the LFO on the left, the pitch envelope on the right.
 fn build_lfo(ws: &mut Vec<W>, m: &Model) {
-    let (c1, c2) = (MARGIN, MARGIN + 350);
-    let w = 346;
+    let bx = px(P_LFO);
     let g = |f: GlobF| Field::G(f);
-    slider(ws, Rect::new(c1, TOP, w, ROW), m, g(GlobF::LfoSpeed), None);
-    slider(ws, Rect::new(c1, TOP + STEP, w, ROW), m, g(GlobF::LfoDelay), None);
-    slider(ws, Rect::new(c1, TOP + 2 * STEP, w, ROW), m, g(GlobF::LfoPitch), None);
-    slider(ws, Rect::new(c1, TOP + 3 * STEP, w, ROW), m, g(GlobF::LfoAmp), None);
-    slider(ws, Rect::new(c2, TOP, w, ROW), m, g(GlobF::LfoWave), None);
-    slider(ws, Rect::new(c2, TOP + STEP, w, ROW), m, g(GlobF::PitchSens), None);
+    let (c1, c2, w) = (bx, bx + 175, 171);
+    slider(ws, Rect::new(c1, TOP, w, ROW), m, g(GlobF::LfoSpeed), Some("SPEED"));
+    slider(ws, Rect::new(c2, TOP, w, ROW), m, g(GlobF::LfoDelay), Some("DELAY"));
+    slider(ws, Rect::new(c1, TOP + STEP, w, ROW), m, g(GlobF::LfoPitch), None);
+    slider(ws, Rect::new(c2, TOP + STEP, w, ROW), m, g(GlobF::LfoAmp), None);
+    slider(ws, Rect::new(c1, TOP + 2 * STEP, w, ROW), m, g(GlobF::LfoWave), Some("WAVE"));
+    slider(ws, Rect::new(c2, TOP + 2 * STEP, w, ROW), m, g(GlobF::PitchSens), None);
     let ks = g(GlobF::LfoSync);
-    btn(ws, Rect::new(c2, TOP + 2 * STEP, w, ROW), &format!("LFO KEY SYNC  {}", m.v.show(ks)), Act::Toggle(ks), m.v.get(ks) == 1, Tone::Plain);
-    ws.push(W { r: Rect::new(c2, TOP + 3 * STEP, w, ROW), kind: Kind::Wave { wave: m.v.get(g(GlobF::LfoWave)) }, act: None });
-    text(ws, Rect::new(c1, TOP + 4 * STEP + 8, 696, 24), "PITCH DEPTH NEEDS A PITCH SENS ABOVE 0. THE MOD WHEEL ADDS TO BOTH DEPTHS", Tone::Quiet, false);
+    btn(ws, Rect::new(bx, TOP + 3 * STEP, 346, ROW), &format!("LFO KEY SYNC  {}", m.v.show(ks)), Act::Toggle(ks), m.v.get(ks) == 1, Tone::Plain);
+    push(ws, Rect::new(bx, TOP + 4 * STEP, 346, 112), Kind::Wave { wave: m.v.get(g(GlobF::LfoWave)) }, None);
+    // the pitch envelope
+    let rx = bx + 358;
+    push(ws, Rect::new(rx, TOP, 346, 160), Kind::Env { peg: true }, None);
+    env_sliders(ws, m, rx, 346, TOP + 164, true, 0, 83);
+    text(ws, Rect::new(rx, TOP + 164 + 2 * STEP + 4, 346, 40), "PITCH DEPTH NEEDS PITCH SENS ABOVE 0. THE MOD WHEEL ADDS TO BOTH DEPTHS", Tone::Quiet, false);
 }
 
-fn build_peg(ws: &mut Vec<W>, m: &Model) {
-    ws.push(W { r: Rect::new(MARGIN, TOP, 696, 172), kind: Kind::Env { peg: true }, act: None });
-    env_sliders(ws, m, MARGIN, 696, true, 0);
+/// Panel 5: the five macros, the operator switches, the level, and the way into the banks.
+fn build_voice(ws: &mut Vec<W>, m: &Model) {
+    let bx = px(P_VOICE);
+    for i in 0..N_MACROS {
+        macro_slider(ws, Rect::new(bx, TOP + i as i32 * STEP, 346, ROW), m, i);
+    }
+    if !m.heard {
+        text(ws, Rect::new(bx, TOP + 5 * STEP + 4, 346, 40), "TAP HEAR, OR PLAY A PAD", Tone::Accent, false);
+    } else {
+        text(ws, Rect::new(bx, TOP + 5 * STEP + 4, 346, 40), "MACROS MOVE MANY VALUES AT ONCE. THE MIDDLE IS THE VOICE AS STORED", Tone::Quiet, false);
+    }
+    let rx = bx + 358;
+    for op in 0..6usize {
+        let (col, row) = (op % 3, op / 3);
+        btn(ws, Rect::new(rx + col as i32 * 117, TOP + row as i32 * STEP, 112, ROW), &format!("OP{} {}", op + 1, if m.op_on[op] { "ON" } else { "OFF" }), Act::OpOn(op), false, if m.op_on[op] { Tone::Plain } else { Tone::Quiet });
+    }
+    push(ws, Rect::new(rx, TOP + 2 * STEP, 346, ROW), Kind::Meter { v: m.peak, voices: m.sounding }, None);
+    btn(ws, Rect::new(rx, TOP + 3 * STEP, 346, ROW), "BANKS AND VOICES", Act::OpenBank, false, Tone::Accent);
+    btn(ws, Rect::new(rx, TOP + 4 * STEP, 170, ROW), "RECALL", Act::Recall, false, Tone::Plain);
+    btn(ws, Rect::new(rx + 176, TOP + 4 * STEP, 170, ROW), "INIT VOICE", Act::Init, false, Tone::Quiet);
+    btn(ws, Rect::new(rx, TOP + 5 * STEP, 170, ROW), "NAME", Act::Rename, false, Tone::Plain);
+    btn(ws, Rect::new(rx + 176, TOP + 5 * STEP, 170, ROW), "STORE", Act::Store, false, Tone::Plain);
 }
 
+/// The bank browser: a full-height sheet over the VOICE panel.
 fn build_bank(ws: &mut Vec<W>, m: &Model, s: &State) {
-    // banks
+    let bx = px(P_VOICE);
     let rows = 5;
     for i in 0..rows {
         let bi = s.bank_top + i;
-        let Some((name, n, user)) = m.banks.get(bi) else { break };
-        let mut label = name.clone();
+        let Some((name, _n, user)) = m.banks.get(bi) else { break };
+        let mut label = name.to_uppercase();
         label.truncate(21);
-        ws.push(W {
-            r: Rect::new(MARGIN, TOP + i as i32 * STEP, 196, ROW),
-            kind: Kind::Btn { label, right: String::new(), on: s.browse_bank == bi, tone: if *user { Tone::Accent } else { Tone::Plain }, left: true },
-            act: Some(Act::Bank(bi)),
-        });
-        let _ = n;
+        push(ws, Rect::new(bx, TOP + i as i32 * STEP, 196, ROW), Kind::Btn { label, right: String::new(), on: s.browse_bank == bi, tone: if *user { Tone::Accent } else { Tone::Plain }, left: true }, Some(Act::Bank(bi)));
     }
-    btn(ws, Rect::new(MARGIN, TOP + 5 * STEP, 96, ROW), "^", Act::BankScroll(-1), false, Tone::Plain);
-    btn(ws, Rect::new(MARGIN + 100, TOP + 5 * STEP, 96, ROW), "v", Act::BankScroll(1), false, Tone::Plain);
+    btn(ws, Rect::new(bx, TOP + 5 * STEP, 96, ROW), "^", Act::BankScroll(-1), false, Tone::Plain);
+    btn(ws, Rect::new(bx + 100, TOP + 5 * STEP, 96, ROW), "v", Act::BankScroll(1), false, Tone::Plain);
     // voices of the browse bank
-    let x = 216;
-    let w = 296;
-    btn(ws, Rect::new(x, TOP, w - 100, ROW), &if s.search.is_empty() { "SEARCH".to_string() } else { format!("\"{}\"", s.search) }, Act::Search, !s.search.is_empty(), Tone::Cool);
-    btn(ws, Rect::new(x + w - 96, TOP, 96, ROW), "FAVS", Act::FavOnly, s.fav_only, Tone::Accent);
+    let (x, w) = (bx + 208, 304);
+    btn(ws, Rect::new(x, TOP, w - 100, ROW), &if s.search.is_empty() { "SEARCH".to_string() } else { format!("\"{}\"", s.search.to_uppercase()) }, Act::Search, !s.search.is_empty(), Tone::Plain);
+    btn(ws, Rect::new(x + w - 96, TOP, 96, ROW), "FAVS", Act::FavOnly, s.fav_only, Tone::Plain);
     for i in 0..5 {
         let Some((idx, name, fav)) = m.list.get(s.voice_top + i) else { break };
         let here = m.loaded == Some((s.browse_bank, *idx));
         let y = TOP + STEP + i as i32 * STEP;
-        ws.push(W { r: Rect::new(x, y, w - 52, ROW), kind: Kind::Btn { label: format!("{:02} {}", idx + 1, name), right: String::new(), on: here, tone: Tone::Plain, left: true }, act: Some(Act::Voice(*idx)) });
-        ws.push(W { r: Rect::new(x + w - 48, y, 48, ROW), kind: Kind::Btn { label: if *fav { "*".into() } else { "+".into() }, right: String::new(), on: *fav, tone: Tone::Accent, left: false }, act: Some(Act::Fav(*idx)) });
+        push(ws, Rect::new(x, y, w - 52, ROW), Kind::Btn { label: format!("{:02} {}", idx + 1, name.to_uppercase()), right: String::new(), on: here, tone: Tone::Plain, left: true }, Some(Act::Voice(*idx)));
+        push(ws, Rect::new(x + w - 48, y, 48, ROW), Kind::Btn { label: if *fav { "*".into() } else { "+".into() }, right: String::new(), on: *fav, tone: Tone::Plain, left: false }, Some(Act::Fav(*idx)));
     }
     if m.list.is_empty() {
         text(ws, Rect::new(x, TOP + STEP + 8, w, 40), if s.fav_only { "NO FAVOURITES HERE YET" } else { "NOTHING MATCHES" }, Tone::Quiet, false);
     }
     // actions
-    let x = 528;
+    let x = bx + 520;
     btn(ws, Rect::new(x, TOP, 90, ROW), "^", Act::VoiceScroll(-1), false, Tone::Plain);
     btn(ws, Rect::new(x + 94, TOP, 90, ROW), "v", Act::VoiceScroll(1), false, Tone::Plain);
     btn(ws, Rect::new(x, TOP + STEP, 90, ROW), "STORE", Act::Store, false, Tone::Accent);
@@ -438,28 +487,28 @@ fn build_bank(ws: &mut Vec<W>, m: &Model, s: &State) {
     btn(ws, Rect::new(x, TOP + 3 * STEP, 184, ROW), "EXPORT VOICE", Act::ExportVoice, false, Tone::Plain);
     btn(ws, Rect::new(x, TOP + 4 * STEP, 90, ROW), "IMPORT", Act::Import, false, Tone::Plain);
     btn(ws, Rect::new(x + 94, TOP + 4 * STEP, 90, ROW), "NAME", Act::Rename, false, Tone::Plain);
-    btn(ws, Rect::new(x, TOP + 5 * STEP, 184, ROW), "INIT VOICE", Act::Init, false, Tone::Quiet);
+    btn(ws, Rect::new(x, TOP + 5 * STEP, 184, ROW), "BACK", Act::CloseBank, false, Tone::Plain);
 }
 
 const KEYS: [&str; 4] = ["1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM.'&"];
 
-fn build_keyboard(ws: &mut Vec<W>, m: &Model, s: &State, kb: Kb) {
+fn build_keyboard(ws: &mut Vec<W>, s: &State, kb: Kb) {
     let (title, buf) = match kb {
         Kb::Search => ("SEARCH", &s.search),
         Kb::Name => ("NAME", &s.name_buf),
     };
-    text(ws, Rect::new(MARGIN, 6, 696, 36), &format!("{title}: {buf}_"), Tone::Accent, true);
+    fixed(ws, Rect::new(50, 6, 700, 40), Kind::Text { s: format!("{title}: {}_", buf.to_uppercase()), tone: Tone::Accent, big: true }, None);
     for (r, row) in KEYS.iter().enumerate() {
         for (i, ch) in row.chars().enumerate() {
-            ws.push(W { r: Rect::new(10 + i as i32 * 70, 56 + r as i32 * STEP, 68, ROW), kind: Kind::Btn { label: ch.to_string(), right: String::new(), on: false, tone: Tone::Plain, left: false }, act: Some(Act::Key(ch)) });
+            fixed(ws, Rect::new(50 + i as i32 * 70, 56 + r as i32 * STEP, 68, ROW), Kind::Btn { label: ch.to_string(), right: String::new(), on: false, tone: Tone::Plain, left: false }, Some(Act::Key(ch)));
         }
     }
     let y = 56 + 4 * STEP;
-    btn(ws, Rect::new(10, y, 138, ROW), "CANCEL", Act::KeyCancel, false, Tone::Quiet);
-    btn(ws, Rect::new(152, y, 138, ROW), "DEL", Act::KeyBack, false, Tone::Plain);
-    btn(ws, Rect::new(294, y, 208, ROW), "SPACE", Act::KeySpace, false, Tone::Plain);
-    btn(ws, Rect::new(506, y, 204, ROW), "DONE", Act::KeyDone, true, Tone::Accent);
-    let _ = m;
+    let kbtn = |ws: &mut Vec<W>, r: Rect, label: &str, act: Act, on: bool, tone: Tone| fixed(ws, r, Kind::Btn { label: label.to_string(), right: String::new(), on, tone, left: false }, Some(act));
+    kbtn(ws, Rect::new(50, y, 138, ROW), "CANCEL", Act::KeyCancel, false, Tone::Quiet);
+    kbtn(ws, Rect::new(192, y, 138, ROW), "DEL", Act::KeyBack, false, Tone::Plain);
+    kbtn(ws, Rect::new(334, y, 208, ROW), "SPACE", Act::KeySpace, false, Tone::Plain);
+    kbtn(ws, Rect::new(546, y, 204, ROW), "DONE", Act::KeyDone, true, Tone::Accent);
 }
 
 // ------------------------------------------------------------------------------------------------ the envelope graph
@@ -480,6 +529,12 @@ impl EnvGeo {
         let (x0, x1) = (r.x as f32 + 22.0, r.x as f32 + r.w as f32 - 22.0);
         let gap = 40.0;
         EnvGeo { x0, x_min: 6.0, x_max: ((x1 - x0 - gap) / 4.0).max(10.0), gap, top: r.y as f32 + 18.0, bot: r.y as f32 + r.h as f32 - 20.0 }
+    }
+    /// The same for a small tile on an operator's row.
+    pub fn small(r: Rect) -> EnvGeo {
+        let (x0, x1) = (r.x as f32 + 10.0, r.x as f32 + r.w as f32 - 10.0);
+        let gap = 14.0;
+        EnvGeo { x0, x_min: 4.0, x_max: ((x1 - x0 - gap) / 4.0).max(6.0), gap, top: r.y as f32 + 8.0, bot: r.y as f32 + r.h as f32 - 8.0 }
     }
     fn seg(&self, rate: u8) -> f32 {
         self.x_min + (99.0 - rate.min(99) as f32) / 99.0 * (self.x_max - self.x_min)
@@ -532,28 +587,20 @@ pub fn env_handle_at(r: Rect, rates: [u8; 4], levels: [u8; 4], x: f32, y: f32) -
 
 // ------------------------------------------------------------------------------------------------ painting
 
-fn glow(c: &mut Canvas, cx: f32, cy: f32, r: f32, rgb: u32, a: f32) {
-    let (x0, x1) = (((cx - r).floor() as i32).max(0), ((cx + r).ceil() as i32).min(c.w - 1));
-    let (y0, y1) = (((cy - r).floor() as i32).max(0), ((cy + r).ceil() as i32).min(c.h - 1));
-    let inv = 1.0 / (r * r);
-    for y in y0..=y1 {
-        for x in x0..=x1 {
-            let q = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)) * inv;
-            if q < 1.0 {
-                let k = (1.0 - q) * (1.0 - q) * a;
-                c.put(x, y, rgb, k);
-            }
-        }
-    }
+fn tile(c: &mut Canvas, r: Rect, rgb: u32) {
+    ui_kit::tile(c, r.x, r.y, r.w, r.h, 8.0, rgb);
 }
 
-fn tone_rgb(t: Tone) -> u32 {
-    match t {
-        Tone::Plain => INK,
-        Tone::Accent => AMBER,
-        Tone::Cool => CYAN,
-        Tone::Quiet => DIM,
-    }
+/// Text on a tile: centred (`align` 0), left (-1) or right (1), vertically centred.
+fn label(c: &mut Canvas, r: Rect, s: &str, face: Face, rgb: u32, align: i8) {
+    let max = r.w - 16;
+    let s = ui_kit::clip(s, face, 1.0, max);
+    let x = match align {
+        0 => r.x + r.w / 2,
+        a if a > 0 => r.x + r.w - 10,
+        _ => r.x + 10,
+    };
+    draw_text(c, &s, x, r.y + r.h / 2 + 5, face, rgb, align, 1.0);
 }
 
 fn arrow(c: &mut Canvas, x0: f32, y0: f32, x1: f32, y1: f32, t: f32, rgb: u32, head: f32) {
@@ -567,132 +614,134 @@ fn arrow(c: &mut Canvas, x0: f32, y0: f32, x1: f32, y1: f32, t: f32, rgb: u32, h
 }
 
 /// The wires of an algorithm, and its feedback loop, between operator centres.
-fn draw_wires(c: &mut Canvas, alg: usize, cs: &[(f32, f32); 6], half: f32, t: f32, head: f32, on: &[bool; 6]) {
+fn draw_wires(c: &mut Canvas, alg: usize, cs: &[(f32, f32); 6], half: f32, t: f32, head: f32, on: &[bool; 6], loud: bool) {
     let a = &algo::all()[alg];
     for op in 0..6 {
         for tg in a.targets(op) {
             let live = on[op] && on[tg];
-            let rgb = if live { CYAN } else { EDGE };
             let (x0, y0, x1, y1) = (cs[op].0, cs[op].1 + half, cs[tg].0, cs[tg].1 - half - 1.0);
-            arrow(c, x0, y0, x1, y1, t, rgb, head);
+            arrow(c, x0, y0, x1, y1, t, if live { DIM } else { LINE }, head);
         }
         if a.is_carrier(op) {
-            let rgb = if on[op] { AMBER } else { EDGE };
-            c.line(cs[op].0, cs[op].1 + half, cs[op].0, cs[op].1 + half + head * 1.6, t, rgb);
+            c.line(cs[op].0, cs[op].1 + half, cs[op].0, cs[op].1 + half + head * 1.6, t, if on[op] { DIM } else { LINE });
         }
     }
     let (f, to) = (a.fb_from, a.fb_to);
-    let rgb = if on[f] && on[to] { ROSE } else { EDGE };
+    let rgb = if on[f] && on[to] { DIM } else { LINE };
     if f == to {
         c.ring(cs[f].0 + half, cs[f].1 - half, half * 0.45, t, rgb);
+        if loud {
+            draw_text(c, &format!("FB {}", f + 1), (cs[f].0 + half * 2.0) as i32 + 6, (cs[f].1 - half) as i32 - 6, Face::M14, DIM, -1, 1.0);
+        }
     } else {
         let side = cs[f].0.max(cs[to].0) + half + half * 0.7;
         c.line(cs[f].0 + half, cs[f].1, side, cs[f].1, t, rgb);
         c.line(side, cs[f].1, side, cs[to].1, t, rgb);
         arrow(c, side, cs[to].1, cs[to].0 + half, cs[to].1, t, rgb, head);
+        if loud {
+            draw_text(c, &format!("FB {}", f + 1), side as i32 + 6, ((cs[f].1 + cs[to].1) / 2.0) as i32 + 5, Face::M14, DIM, -1, 1.0);
+        }
     }
 }
 
-fn button(c: &mut Canvas, r: Rect, label: &str, right: &str, on: bool, tone: Tone, left: bool) {
-    let rgb = tone_rgb(tone);
-    let fill = if on { mix(PANEL_HI, rgb, 0.22) } else { PANEL };
-    if on {
-        glow(c, r.x as f32 + r.w as f32 / 2.0, r.y as f32 + r.h as f32 / 2.0, r.w as f32 * 0.7, rgb, 0.10);
-    }
-    c.rrect(r.x, r.y, r.w, r.h, 8.0, fill);
-    c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 1.2, if on { rgb } else { EDGE });
-    let ty = r.y + (r.h - Fnt::M.ch()) / 2;
-    let ink = if on || tone == Tone::Accent { rgb } else if tone == Tone::Quiet { DIM } else { INK };
-    if left {
-        c.text(label, r.x + 10, ty, Fnt::M, 1, ink, -1);
-    } else {
-        c.text(label, r.x + r.w / 2, ty, Fnt::M, 1, ink, 0);
-    }
+fn button(c: &mut Canvas, r: Rect, lab: &str, right: &str, on: bool, tone: Tone, left: bool) {
+    let hot = on || tone == Tone::Accent;
+    tile(c, r, if hot { ACCENT } else { TILE });
+    let ink = if hot { WHITE } else if tone == Tone::Quiet { DIM } else { INK };
+    label(c, r, lab, Face::M14, ink, if left { -1 } else { 0 });
     if !right.is_empty() {
-        c.text(right, r.x + r.w - 10, ty, Fnt::M, 1, DIM, 1);
+        label(c, r, right, Face::M14, if hot { WHITE } else { DIM }, 1);
     }
 }
 
 fn draw_node(c: &mut Canvas, r: Rect, op: usize, on: bool, level: f32, carrier: bool, selected: bool) {
-    let rgb = if carrier { AMBER } else { CYAN };
-    let (cx, cy) = r.center();
-    if on {
-        glow(c, cx, cy, r.w as f32 * 0.9, rgb, 0.10 + 0.22 * level);
+    tile(c, r, if !on { LINE } else if carrier { ACCENT } else { TILE });
+    if selected {
+        c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 2.0, INK);
     }
-    c.rrect(r.x, r.y, r.w, r.h, 10.0, if on { mix(PANEL, rgb, 0.16) } else { PANEL });
-    c.rrect_line(r.x, r.y, r.w, r.h, 10.0, if selected { 2.4 } else { 1.4 }, if on { rgb } else { EDGE });
-    c.text(&format!("{}", op + 1), r.x + r.w / 2, r.y + 8, Fnt::L, 1, if on { INK } else { DIM }, 0);
+    draw_text(c, &format!("{}", op + 1), r.x + r.w / 2, r.y + 31, Face::C24, if !on { DIM } else if carrier { WHITE } else { INK }, 0, 0.0);
     // the operator's own output level, as a short bar along the bottom
-    let bw = ((r.w - 16) as f32 * level.clamp(0.0, 1.0)) as i32;
-    c.rect(r.x + 8, r.y + r.h - 9, r.w - 16, 3, EDGE);
-    c.rect(r.x + 8, r.y + r.h - 9, bw, 3, if on { rgb } else { DIM });
+    let bw = ((r.w - 20) as f32 * level.clamp(0.0, 1.0)) as i32;
+    c.rect(r.x + 10, r.y + r.h - 7, bw, 2, if carrier { WHITE } else { DIM });
 }
 
-fn draw_thumb(c: &mut Canvas, r: Rect, alg: usize, on: bool, number: bool) {
-    c.rrect(r.x, r.y, r.w, r.h, 8.0, if on { mix(PANEL_HI, AMBER, 0.14) } else { PANEL });
-    c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 1.2, if on { AMBER } else { EDGE });
-    let region = if number { Rect::new(r.x + 4, r.y + 20, r.w - 8, r.h - 24) } else { Rect::new(r.x + 8, r.y + 8, r.w - 16, r.h - 16) };
-    let node = if number { 11 } else { 20 };
+fn draw_thumb(c: &mut Canvas, r: Rect, alg: usize, on: bool) {
+    tile(c, r, if on { FILL } else { TILE });
+    if on {
+        c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 2.0, ACCENT);
+    }
+    let region = Rect::new(r.x + 22, r.y + 6, r.w - 28, r.h - 12);
+    let node = 11;
     let cs = node_centres(alg, region, node);
-    let all_on = [true; 6];
-    draw_wires(c, alg, &cs, node as f32 / 2.0, 1.2, 4.0, &all_on);
+    draw_wires(c, alg, &cs, node as f32 / 2.0, 1.0, 3.0, &[true; 6], false);
     let a = &algo::all()[alg];
     for op in 0..6 {
-        let rgb = if a.is_carrier(op) { AMBER } else { CYAN };
-        c.rrect(cs[op].0 as i32 - node / 2, cs[op].1 as i32 - node / 2, node, node, 3.0, rgb);
+        c.rrect(cs[op].0 as i32 - node / 2, cs[op].1 as i32 - node / 2, node, node, 2.0, if a.is_carrier(op) { ACCENT } else { DIM });
     }
-    if number {
-        c.text(&format!("{}", alg + 1), r.x + 8, r.y + 4, Fnt::M, 1, if on { AMBER } else { INK }, -1);
+    draw_text(c, &format!("{}", alg + 1), r.x + 5, r.y + 19, Face::M14, if on { WHITE } else { INK }, -1, 0.0);
+}
+
+fn draw_env(c: &mut Canvas, r: Rect, rates: [u8; 4], levels: [u8; 4], peg: bool, held: Option<usize>, name: &str) {
+    tile(c, r, TILE);
+    let g = EnvGeo::new(r);
+    let right = r.x as f32 + r.w as f32 - 12.0;
+    c.rect(g.x0 as i32 - 10, g.bot as i32, (right - g.x0) as i32 + 10, 1, LINE);
+    c.rect(g.x0 as i32 - 10, g.top as i32, (right - g.x0) as i32 + 10, 1, LINE);
+    if peg {
+        c.rect(g.x0 as i32 - 10, g.y_of(50) as i32, (right - g.x0) as i32 + 10, 1, LINE);
+    }
+    let pts = g.points(rates, levels);
+    // the area under the curve: flat, translucent
+    for i in 0..4 {
+        let (a, b) = (pts[i], pts[i + 1]);
+        let n = ((b.0 - a.0).abs() as i32).max(1);
+        for k in 0..n {
+            let t = k as f32 / n as f32;
+            let (x, y) = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+            c.rect_a(x as i32, y as i32, 1, (g.bot - y).max(0.0) as i32, ACCENT, 0.28);
+        }
+    }
+    for i in 0..4 {
+        // the sustain stretch is drawn lighter, as it lasts as long as the key is held
+        let rgb = if i == 3 { mix(TILE, ACCENT, 0.6) } else { ACCENT };
+        c.line(pts[i].0, pts[i].1, pts[i + 1].0, pts[i + 1].1, 2.2, rgb);
+    }
+    c.rect(pts[3].0 as i32, g.top as i32, 1, (g.bot - g.top) as i32, LINE);
+    // the key-up marker sits under the line and the graph's name in the corner, so neither meets a handle's number
+    draw_text(c, "KEY", pts[3].0 as i32 + 4, g.bot as i32 + 15, Face::M14, DIM, -1, 1.0);
+    draw_text(c, name, r.x + r.w - 12, r.y + r.h - 5, Face::M14, DIM, 1, 1.5);
+    for (i, p) in pts.iter().enumerate() {
+        let hot = held == Some(i);
+        c.circle(p.0, p.1, 9.0, if hot { WHITE } else { INK });
+        c.circle(p.0, p.1, 5.0, ACCENT);
+        if i > 0 && i < 4 {
+            // above the handle, or below it when it sits at the top of the graph
+            let ly = if p.1 - 16.0 < r.y as f32 + 16.0 { p.1 + 27.0 } else { p.1 - 16.0 };
+            draw_text(c, &format!("{i}"), p.0 as i32, ly as i32, Face::M14, INK, 0, 0.0);
+        }
     }
 }
 
-fn draw_env(c: &mut Canvas, r: Rect, rates: [u8; 4], levels: [u8; 4], peg: bool, held: Option<usize>) {
-    c.rrect(r.x, r.y, r.w, r.h, 10.0, PANEL);
-    c.rrect_line(r.x, r.y, r.w, r.h, 10.0, 1.2, EDGE);
-    let g = EnvGeo::new(r);
-    // guides: top, bottom, and the centre for the pitch EG
-    c.line(g.x0 - 10.0, g.bot, r.x as f32 + r.w as f32 - 12.0, g.bot, 1.0, EDGE);
-    c.line(g.x0 - 10.0, g.top, r.x as f32 + r.w as f32 - 12.0, g.top, 1.0, mix(PANEL, EDGE, 0.5));
-    if peg {
-        let y = g.y_of(50);
-        c.line(g.x0 - 10.0, y, r.x as f32 + r.w as f32 - 12.0, y, 1.0, EDGE);
-        c.text("0", r.x + 4, y as i32 - 8, Fnt::M, 1, DIM, -1);
+fn draw_mini_eg(c: &mut Canvas, r: Rect, rates: [u8; 4], levels: [u8; 4], carrier: bool, selected: bool, on: bool) {
+    tile(c, r, TILE);
+    if selected {
+        c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 2.0, INK);
     }
-    let pts = g.points(rates, levels);
-    // the sustain stretch is drawn lighter, as it lasts as long as the key is held
-    for i in 0..4 {
-        let sus = i == 3;
-        let rgb = if sus { mix(AMBER, PANEL, 0.35) } else { AMBER };
-        for (w, a) in [(7.0, 0.07), (4.0, 0.14)] {
-            let _ = a;
-            c.line(pts[i].0, pts[i].1, pts[i + 1].0, pts[i + 1].1, w, mix(PANEL, rgb, 0.22));
-        }
-        c.line(pts[i].0, pts[i].1, pts[i + 1].0, pts[i + 1].1, 2.2, rgb);
-    }
-    c.line(pts[3].0, g.top, pts[3].0, g.bot, 1.0, mix(PANEL, DIM, 0.4));
-    c.text("KEY", pts[3].0 as i32 + 3, g.top as i32 - 6, Fnt::M, 1, DIM, -1);
-    for (i, p) in pts.iter().enumerate() {
-        let hot = held == Some(i);
-        glow(c, p.0, p.1, if hot { 34.0 } else { 24.0 }, CYAN, if hot { 0.5 } else { 0.28 });
-        c.circle(p.0, p.1, 8.0, if hot { INK } else { CYAN });
-        c.circle(p.0, p.1, 4.0, PANEL);
-        if i > 0 && i < 4 {
-            c.text(&format!("{i}"), p.0 as i32 - 4, p.1 as i32 - 32, Fnt::M, 1, INK, -1);
-        }
-    }
+    let pts = EnvGeo::small(r).points(rates, levels);
+    let rgb = if !on { LINE } else if carrier { ACCENT } else { DIM };
+    ui_kit::trace(c, &pts, 1.8, rgb);
 }
 
 fn draw_wave(c: &mut Canvas, r: Rect, wave: u8) {
-    c.rrect(r.x, r.y, r.w, r.h, 8.0, PANEL);
-    c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 1.0, EDGE);
-    let (x0, x1, mid, amp) = (r.x as f32 + 14.0, (r.x + r.w) as f32 - 14.0, r.y as f32 + r.h as f32 / 2.0, r.h as f32 / 2.0 - 8.0);
+    tile(c, r, TILE);
+    let (x0, x1, mid, amp) = (r.x as f32 + 14.0, (r.x + r.w) as f32 - 14.0, r.y as f32 + r.h as f32 / 2.0, r.h as f32 / 2.0 - 12.0);
     let n = 80;
-    let mut last = None;
+    let mut last: Option<(f32, f32)> = None;
     for i in 0..=n {
         let t = i as f32 / n as f32 * 2.0;
         let ph = t.fract();
         let y = match wave {
-            0 => 1.0 - 4.0 * (ph - 0.5).abs() * 1.0 + 0.0,
+            0 => 1.0 - 4.0 * (ph - 0.5).abs(),
             1 => 1.0 - 2.0 * ph,
             2 => 2.0 * ph - 1.0,
             3 => if ph < 0.5 { 1.0 } else { -1.0 },
@@ -701,57 +750,87 @@ fn draw_wave(c: &mut Canvas, r: Rect, wave: u8) {
         };
         let p = (x0 + (x1 - x0) * i as f32 / n as f32, mid - y * amp);
         if let Some(q) = last {
-            let q: (f32, f32) = q;
-            c.line(q.0, q.1, p.0, p.1, 2.0, AMBER);
+            c.line(q.0, q.1, p.0, p.1, 2.0, ACCENT);
         }
         last = Some(p);
     }
 }
 
-/// Draws the whole picture. `held` is the envelope handle being dragged, if any.
-pub fn paint(c: &mut Canvas, m: &Model, s: &State, ws: &[W], held: Option<usize>) {
+/// The six operators' output levels (from the voice, dim while switched off) beside the real output waveform.
+fn draw_scope(c: &mut Canvas, r: Rect, m: &Model) {
+    tile(c, r, TILE);
+    let a = &algo::all()[m.v.algorithm()];
+    for op in 0..6usize {
+        let lv = m.v.get(Field::Op(op as u8, OpF::Out)) as f32 / 99.0;
+        let x = r.x + 12 + op as i32 * 18;
+        let h = ((r.h - 12) as f32 * lv) as i32;
+        c.rect(x, r.y + 6, 10, r.h - 12, LINE);
+        c.rect(x, r.y + r.h - 6 - h, 10, h, if !m.op_on[op] { DIM } else if a.is_carrier(op) { ACCENT } else { INK });
+    }
+    let (x0, x1) = (r.x + 132, r.x + r.w - 112);
+    c.rect(x0, r.y + r.h / 2, x1 - x0, 1, LINE);
+    let n = m.wave.len();
+    let mid = r.y as f32 + r.h as f32 / 2.0;
+    let mut last: Option<(f32, f32)> = None;
+    for (i, v) in m.wave.iter().enumerate() {
+        let p = (x0 as f32 + (x1 - x0) as f32 * i as f32 / n.max(2).saturating_sub(1).max(1) as f32, mid - v.clamp(-1.0, 1.0) * (r.h as f32 / 2.0 - 5.0));
+        if let Some(q) = last {
+            c.line(q.0, q.1, p.0, p.1, 1.5, ACCENT);
+        }
+        last = Some(p);
+    }
+    draw_text(c, &format!("{} VOICES", m.sounding), r.x + r.w - 10, r.y + r.h / 2 + 5, Face::M14, DIM, 1, 1.0);
+}
+
+/// Draws the 800 x 432 window of the picture at `view_x`: the canvas widgets shifted left by `view_x`, the fixed ones
+/// where they are. `held` is the envelope handle being dragged, if any.
+pub fn paint(c: &mut Canvas, m: &Model, s: &State, ws: &[W], held: Option<usize>, view_x: i32) {
     c.fill(BG);
-    // a quiet wash of the DX7's green behind the header
-    c.gradient(0, 0, W, 100, 0.0, mix(BG, 0x0E2A28, 0.8), BG);
     for w in ws {
-        let r = w.r;
+        let r = if w.fixed { w.r } else { Rect::new(w.r.x - view_x, w.r.y, w.r.w, w.r.h) };
+        if r.x >= W || r.x + r.w <= 0 {
+            continue;
+        }
         match &w.kind {
             Kind::Btn { label, right, on, tone, left } => button(c, r, label, right, *on, *tone, *left),
-            Kind::Slider { label, value, frac, tgt } => {
-                c.rrect(r.x, r.y, r.w, r.h, 8.0, PANEL);
-                let fw = ((r.w as f32 * frac.clamp(0.0, 1.0)) as i32).max(if *frac > 0.0 { 12 } else { 0 });
-                let col = if matches!(tgt, Tgt::Macro(_)) { AMBER } else { CYAN };
+            Kind::Slider { label: lab, value, frac, .. } => {
+                tile(c, r, TILE);
+                let fw = ((r.w as f32 * frac.clamp(0.0, 1.0)) as i32).max(if *frac > 0.0 { 10 } else { 0 });
                 if fw > 0 {
-                    c.rrect_a(r.x, r.y, fw.min(r.w), r.h, 8.0, col, 0.30);
-                    glow(c, r.x as f32 + fw as f32, r.y as f32 + r.h as f32 / 2.0, 22.0, col, 0.18);
+                    ui_kit::tile(c, r.x, r.y, fw.min(r.w), r.h, 8.0, FILL);
+                    c.rect(r.x + 3, r.y + r.h - 3, (fw.min(r.w) - 6).max(0), 3, ACCENT);
                 }
-                c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 1.0, EDGE);
-                let ty = r.y + (r.h - Fnt::M.ch()) / 2;
-                c.text(label, r.x + 10, ty, Fnt::M, 1, INK, -1);
-                c.text(value, r.x + r.w - 10, ty, Fnt::M, 1, col, 1);
+                let vw = ui_kit::width(value, Face::S14, 1.0);
+                label_in(c, r, lab, value, vw);
             }
             Kind::Env { peg } => {
-                let (rt, lv) = env_values(m.v, *peg, s.op);
-                draw_env(c, r, rt, lv, *peg, held);
+                let (rt, lv) = env_values(m.v, *peg, s.op());
+                let name = if *peg { "PITCH EG".to_string() } else { format!("EG OP{}", s.op() + 1) };
+                draw_env(c, r, rt, lv, *peg, held, &name);
             }
             Kind::Diagram { alg } => {
                 let cs = node_centres(*alg, r, NODE);
-                draw_wires(c, *alg, &cs, NODE as f32 / 2.0, 2.0, 8.0, &m.op_on);
+                draw_wires(c, *alg, &cs, NODE as f32 / 2.0, 2.0, 8.0, &m.op_on, true);
             }
-            Kind::Node { op, on, level } => draw_node(c, r, *op, *on, *level, algo::all()[m.v.algorithm()].is_carrier(*op), s.page.is_op() && s.op == *op || (s.page == Page::Algo && s.op == *op)),
-            Kind::Thumb { alg, on } => draw_thumb(c, r, *alg, *on, s.page == Page::Algo),
+            Kind::Node { op, on, level } => draw_node(c, r, *op, *on, *level, carrier(m, *op), s.sel == *op),
+            Kind::Thumb { alg, on } => draw_thumb(c, r, *alg, *on),
             Kind::Text { s: t, tone, big } => {
-                let rgb = tone_rgb(*tone);
+                let rgb = match tone {
+                    Tone::Plain => INK,
+                    Tone::Accent => ACCENT,
+                    Tone::Quiet => DIM,
+                };
                 if *big {
-                    c.text(t, r.x + if *tone == Tone::Accent && r.w < 120 { r.w / 2 } else { 0 }, r.y + (r.h - Fnt::L.ch()) / 2, Fnt::L, 1, rgb, if r.w < 120 { 0 } else { -1 });
+                    let centre = r.w < 120 || (*tone == Tone::Plain && r.w < 130);
+                    draw_text(c, t, if centre { r.x + r.w / 2 } else { r.x }, r.y + r.h / 2 + 8, Face::C24, rgb, if centre { 0 } else { -1 }, 1.0);
                 } else {
-                    // two lines at most, cut at word breaks
-                    let per = (r.w / Fnt::M.cw()).max(1) as usize;
+                    // lines at most `per` characters wide, cut at word breaks
+                    let per = (r.w / 9).max(1) as usize;
                     let mut line = String::new();
-                    let mut y = r.y;
+                    let mut y = r.y + 14;
                     for word in t.split_whitespace() {
                         if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > per {
-                            c.text(&line, r.x, y, Fnt::M, 1, rgb, -1);
+                            draw_text(c, &line, r.x, y, Face::M14, rgb, -1, 1.0);
                             y += 18;
                             line.clear();
                         }
@@ -760,26 +839,44 @@ pub fn paint(c: &mut Canvas, m: &Model, s: &State, ws: &[W], held: Option<usize>
                         }
                         line.push_str(word);
                     }
-                    c.text(&line, r.x, y, Fnt::M, 1, rgb, -1);
+                    draw_text(c, &line, r.x, y, Face::M14, rgb, -1, 1.0);
                 }
             }
             Kind::Wave { wave } => draw_wave(c, r, *wave),
-            Kind::Meter { v } => {
-                c.rrect(r.x, r.y, r.w, r.h, 6.0, PANEL);
-                let w = (r.w as f32 * v.clamp(0.0, 1.0).sqrt()) as i32;
-                if w > 4 {
-                    c.rrect_a(r.x, r.y, w, r.h, 6.0, AMBER, 0.7);
+            Kind::Meter { v, voices } => {
+                tile(c, r, TILE);
+                let w = ((r.w - 20) as f32 * v.clamp(0.0, 1.0).sqrt()) as i32;
+                c.rect(r.x + 10, r.y + r.h - 10, r.w - 20, 1, LINE);
+                if w > 0 {
+                    c.rect(r.x + 10, r.y + r.h - 11, w, 3, ACCENT);
                 }
+                draw_text(c, "LEVEL", r.x + 10, r.y + 22, Face::M14, DIM, -1, 1.5);
+                draw_text(c, &format!("{voices} VOICES"), r.x + r.w - 10, r.y + 22, Face::M14, INK, 1, 1.0);
             }
             Kind::Toast { s: t } => {
-                c.rrect_a(r.x, r.y, r.w, r.h, 12.0, 0x000000, 0.82);
-                c.rrect_line(r.x, r.y, r.w, r.h, 12.0, 1.0, AMBER);
-                c.text(t, r.x + r.w / 2, r.y + (r.h - Fnt::M.ch()) / 2, Fnt::M, 1, INK, 0);
+                ui_kit::tile(c, r.x, r.y, r.w, r.h, 10.0, 0x2A2A2A);
+                draw_text(c, &ui_kit::clip(&t.to_uppercase(), Face::M14, 1.0, r.w - 20), r.x + r.w / 2, r.y + r.h / 2 + 5, Face::M14, INK, 0, 1.0);
             }
+            Kind::Chip { op, carrier: car, selected } => {
+                tile(c, r, if *car { ACCENT } else { TILE });
+                if *selected {
+                    c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 2.0, INK);
+                }
+                label(c, r, &format!("OP{}", op + 1), Face::S14, if *car { WHITE } else { INK }, 0);
+            }
+            Kind::MiniEg { op, carrier: car, selected } => {
+                let (rt, lv) = env_values(m.v, false, *op);
+                draw_mini_eg(c, r, rt, lv, *car, *selected, m.op_on[*op]);
+            }
+            Kind::Scope => draw_scope(c, Rect::new(r.x, r.y, r.w, r.h), m),
         }
     }
-    // the tab bar's line under the header
-    if s.kb.is_none() {
-        c.line(0.0, (TAB_Y + 48) as f32 + 1.0, W as f32, (TAB_Y + 48) as f32 + 1.0, 1.0, EDGE);
-    }
+}
+
+/// A slider's label on the left and its value on the right, the value never covering the label.
+fn label_in(c: &mut Canvas, r: Rect, lab: &str, value: &str, vw: i32) {
+    let room = (r.w - 20 - vw - 8).max(0);
+    let l = ui_kit::clip(lab, Face::M14, 1.0, room);
+    draw_text(c, &l, r.x + 10, r.y + r.h / 2 + 5, Face::M14, INK, -1, 1.0);
+    draw_text(c, value, r.x + r.w - 10, r.y + r.h / 2 + 5, Face::S14, WHITE, 1, 1.0);
 }

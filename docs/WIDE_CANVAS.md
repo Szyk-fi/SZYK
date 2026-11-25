@@ -1,0 +1,55 @@
+# WIDE CANVAS
+
+An app's picture can be wider than the 800 x 432 screen. The screen is a window onto a side-scrolling canvas of **panels**, and the shell does the scrolling. Dexed is the first app on it (five panels, `docs/DEXED.md`). Code: `src/ui_kit/pan.rs` (the whole mechanism), the `App` trait defaults in `src/app.rs`, the wiring in `examples/slint_home_live.rs`. Concept and pictures: `concepts/sidescroll/`.
+
+## What the app does and what the shell does
+
+An app opts in with `fn wide(&self) -> Option<&'static WideSpec>` (panels with a name and a width, the gap and the margin). Everything else has a default, so an app that is not wide never sees any of it.
+
+| App provides | Shell provides |
+|---|---|
+| `paint_window(view_x, w, h)`: the 800 x 432 RGBA window of its canvas, shifted left by `view_x`. It paints only what shows, never the whole canvas | the pan itself (platter, slider, finger, D-pad), momentum and snapping |
+| `slint_pointer_wide(x, y, view_x)`: a touch in window pixels with the view offset latched when the finger came down. True when it landed on a control | the edge indicators (a dimmed 48 px strip with a chevron where another panel is, a 2 px hairline at the ends) and the slider along the bottom |
+| `focus_panel()`: a panel it wants in view (a tap that opens something elsewhere) | the platter priority rule and the motor command for the detents |
+| `take_panel_hop()`: a D-pad left or right it had no use for | the per-app panel memory for the session |
+| `wide_modal()`: true while a keyboard covers the whole window (no slider, no strips, no pan) | |
+| `pan_settings()`: the four pan settings | |
+
+Layout in canvas pixels: panel pitch 704 + 16 gap = 720, so at rest a panel sits centred with 32 px of its neighbour showing at each side (offset `720 k - 48`, range -48 to 2832 for five panels). Header (y 0 to 48) and slider strip (y 380 to 428) are fixed; the app's content band is y 52 to 372.
+
+## Moving
+
+* **Platter**: relative, `dx = dtheta / (TAU / n) * 720` with `n` the "Pan: Detents" setting, default 4, so a quarter turn per panel. The direction is natural by default (turn right, the canvas moves as if the platter dragged it) and reversible. On release the platter's angular velocity carries on (time constant 0.25 s, stops under 60 px/s; a flick above 300 px/s goes at least one panel in its direction) and then settles on a panel with a critically damped spring. "Pan: Momentum" off snaps straight to the nearest panel.
+* **Slider** (inside the picture, y 380 to 428): a thumb at least 48 px tall that is the visible share of the canvas, with the panel names under it at the snap positions. Drag the thumb, or tap a name to go there.
+* **Finger on the background**: a press that lands on no control drags the canvas (with a little slop before it starts), with the same momentum.
+* **D-pad left / right**: the play view uses it to turn the focused dial. Dexed hops a panel only when the D-pad turned nothing (the dial is at its end), so no function is lost.
+* Per-app panel memory: reopening the app returns to the panel it was left on (for the session; it is not saved).
+
+## The platter belongs to one owner at a time
+
+1. a finger on the slider
+2. the hold-modifier (see below)
+3. an app that returns `platter()` from its own `App` impl (Scribble, Etch and FATHOM-style apps keep it)
+4. a wide app without `platter()`: the shell pans
+
+`platter_owner(wide, slider, modifier, app_keeps)` is the whole rule and is unit tested, along with a test that Scribble, Etch and FATHOM (not wide) are never touched by the shell. When the shell owns the platter the app's input reads "no hand" so it does not also react. The shell's old jog behaviour (an app with no motor sees the platter as a stick for scrolling) is suppressed for wide apps so it cannot also drive Dexed's stick routing.
+
+### The hold-modifier is not wired
+
+The concept called for the leftmost menu button as a hold-modifier ("turn the platter to pan even in an app that keeps it"). That button is F1 = **Home** (`docs/CONTROL_CONTRACT.md` 4.4: "Home always works"), so it is not free. The mechanism exists (`WideShell::set_modifier`, tested) and nothing is wired to it. An app that keeps the platter therefore cannot be panned with it; the slider and the finger still pan it. Wiring a button is the owner's decision.
+
+## The haptic detents (estimates, never felt)
+
+While the shell commands the platter it asks for `Haptic::Detents { count, strength 1.5 mN m }` between the panels, and `Haptic::Stops { strength 3.0 mN m }` within half a panel pitch of either end, torque limited to 4 mN m. The simulator's motor model has these numbers; **nobody has felt them on a real motor**, and the swap between detents and stops is unverified. "Pan: Detents" off turns the motor command off (the platter is then free). The detents are absolute in the motor model (the first at angle 0), so the shell re-bases the anchor to the nearest notch at rest.
+
+## Settings
+
+Four extra rows after the app's controls (they are not kit controls, so the pad layers and the assign routing keep their counts): `Pan: Turns per panel` (1/1 to 1/8 turn, default 1/4), `Pan: Direction` (Natural / Reversed), `Pan: Momentum` (on), `Pan: Detents` (on). Labels are stable and saved with the instance; a save with none of them leaves the defaults.
+
+## What the audio thread does
+
+Nothing here runs on the audio thread. The pan, the platter reading and the painting are on the UI timer; the app's audio code is unchanged.
+
+## Tested
+
+`src/ui_kit/pan.rs` tests: snapping, offset clamps, momentum decay, thumb mapping both ways, label hit-testing, platter priority. `src/apps/dexed/tests.rs`: the pointer offset latching, the D-pad hop, every panel driven headless, Scribble / Etch / FATHOM unchanged, the pan settings round trip. The shell wiring itself (`examples/slint_home_live.rs`) is not covered by a test: it is exercised by the pictures (`PORTAMAX_VERIFY=dexed`) and by hand.

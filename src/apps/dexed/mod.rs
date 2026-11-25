@@ -1,16 +1,20 @@
 //! Dexed: a DX7-compatible six-operator FM synth you can see and edit with a finger. The sound is Dexed's own engine
 //! (vendor/dexed/msfa, Apache-2.0, (c) Pascal Gauthier and Google) through vendor/bridge/dexed_bridge.cc: the DX7's
 //! integer envelopes, rate and level scaling, keyboard scaling, LFO, pitch envelope, operator feedback and all 32
-//! algorithms. Everything the DX7's front panel could reach is on the touch screen (`ui.rs`), two taps away at most:
+//! algorithms. Everything the DX7's front panel could reach is on the touch screen (`ui.rs`), on one side-scrolling
+//! canvas of five panels (`ui_kit::pan`, `docs/WIDE_CANVAS.md`): the platter, the slider along the bottom, a finger on
+//! the background or the D-pad pan it, and the shell paints only the 800 x 432 window (`paint_window`).
 //!
-//! * SOUND: the five macros, the operator switches, the algorithm in small.
-//! * ALGO: all 32 algorithms drawn from the engine's own wiring table (`algo.rs`), operators tappable.
-//! * LEVEL, PITCH, SCALE, ENV: one operator each (the rail on the left picks it): output level, velocity, amp mod,
-//!   rate scaling; mode, coarse, fine, detune; break point, depths, curves; and the 4-rate / 4-level envelope you drag.
-//! * LFO, PEG: the LFO and the pitch envelope (also a graph you drag).
-//! * BANK: 32-voice banks, search, favourites, STORE and RECALL, EXPORT and IMPORT of `.syx` files.
+//! * OPERATORS: all six at once: on, output level, mode, coarse, fine, detune and a small envelope each.
+//! * ENVELOPES: one envelope big (an operator's or the pitch EG, the handles drag), its eight values, and the
+//!   operator's velocity, amp mod, rate scaling, break point, depths and curves.
+//! * ALGORITHM: all 32 algorithms drawn from the engine's own wiring table (`algo.rs`), operators tappable, feedback,
+//!   key sync, transpose, and the operators' levels beside the real output waveform.
+//! * LFO + PEG: the LFO and the pitch envelope.
+//! * VOICE: the five macros, the operator switches, the level, and the bank browser (a sheet over this panel:
+//!   32-voice banks, search, favourites, STORE and RECALL, EXPORT and IMPORT of `.syx` files).
 //!
-//! The header holds the voice, A/B (compare the edit against the stored voice), STORE and HEAR.
+//! The header holds the voice (opens the bank), A/B (compare the edit against the stored voice), STORE and HEAR.
 //!
 //! The pads play chromatically from C3, sixteen voices deep. Bend is a pitch wheel (two semitones); Mod is the mod
 //! wheel, which the engine routes to the voice's own LFO depth; Pressure is channel aftertouch. The five macros
@@ -48,7 +52,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU8, AtomicUsize, Ordering},
     Arc, Mutex,
 };
-use ui::{Act, Kb, Page, Rect, Tgt};
+use ui::{Act, Kb, Rect, Tgt};
 use voice::*;
 
 const APP_NAME: &str = "Dexed";
@@ -232,6 +236,16 @@ pub struct DexedApp {
     /// Something changed that is worth keeping when the app is left.
     touched: bool,
     user_dirty: bool,
+    /// The pan settings (turns per panel, direction, momentum, detents).
+    pan: crate::ui_kit::pan::PanSettings,
+    /// A panel the app wants in view (returned once by `focus_panel`).
+    focus: Option<usize>,
+    /// A D-pad hop (-1, +1) the dial under it had no use for (returned once by `take_panel_hop`).
+    hop: i32,
+    /// The panel the rest picture (launcher, pictures, `slint_extra`) shows.
+    at: usize,
+    /// The view offset latched when the finger came down.
+    view: f32,
 }
 
 impl DexedApp {
@@ -290,6 +304,11 @@ impl DexedApp {
             heard: false,
             touched: false,
             user_dirty: false,
+            pan: crate::ui_kit::pan::PanSettings::default(),
+            focus: None,
+            hop: 0,
+            at: 0,
+            view: 0.0,
         };
         app.rescan();
         // Where the player left off, else the first voice of the first bank.
@@ -586,6 +605,19 @@ impl DexedApp {
 
     // ------------------------------------------------------------------------------------------ touch
 
+    /// The output as the audio thread wrote it, at most 240 samples across the last block (the old Rove graph's
+    /// waveform). The audio thread only `try_lock`s this buffer, so waiting for it here is brief.
+    fn wave(&self) -> Vec<f32> {
+        self.p
+            .output
+            .lock()
+            .map(|data| {
+                let stride = (data.len() / 240).max(1);
+                data.iter().step_by(stride).take(240).map(|v| v.clamp(-1.0, 1.0)).collect()
+            })
+            .unwrap_or_default()
+    }
+
     fn model<'a>(&'a self, shown: &'a Dx7Voice) -> ui::Model<'a> {
         ui::Model {
             v: shown,
@@ -596,6 +628,7 @@ impl DexedApp {
             macros: self.macros.0,
             peak: self.p.peak.get(),
             sounding: self.p.voices.load(Ordering::Relaxed),
+            wave: self.wave(),
             banks: self.banks.iter().map(|b| (b.name.clone(), b.voices.len(), b.user)).collect(),
             loaded: Some((self.bank, self.voice)),
             list: self.filtered(),
@@ -604,12 +637,12 @@ impl DexedApp {
         }
     }
 
-    /// Every widget on the screen now (what is drawn, and what a touch can land on).
-    /// For the pictures and the walkthrough: show a page.
-    pub fn preview_page(&mut self, page: ui::Page) {
-        self.ui.page = page;
+    /// For the pictures and the walkthrough: show a panel (the rest picture, `slint_extra`, is on it).
+    pub fn preview_panel(&mut self, panel: usize) {
         self.ui.kb = None;
         self.ui.grid = false;
+        self.at = panel.min(ui::P_VOICE);
+        self.focus = None;
     }
 
     /// For the pictures: press (and optionally release) the first widget that does `act`. False when none does.
@@ -617,7 +650,8 @@ impl DexedApp {
         match self.widgets().into_iter().find(|w| w.act == Some(act)) {
             Some(w) => {
                 let (x, y) = w.r.center();
-                self.pointer(x, y);
+                let x = if w.fixed { x } else { x - ui::SPEC.rest_offset(self.at, ui::W) };
+                self.pointer_at(x, y, ui::SPEC.rest_offset(self.at, ui::W));
                 if release {
                     self.pointer(-1.0, -1.0);
                 }
@@ -627,23 +661,27 @@ impl DexedApp {
         }
     }
 
-    /// For the pictures: press somewhere inside the envelope graph and hold (a handle being dragged).
+    /// For the pictures: press somewhere inside the (first) envelope graph and hold (a handle being dragged).
     pub fn preview_env_press(&mut self, fx: f32, fy: f32) -> bool {
         match self.widgets().into_iter().find(|w| matches!(w.kind, ui::Kind::Env { .. })) {
             Some(w) => {
-                self.pointer(w.r.x as f32 + w.r.w as f32 * fx, w.r.y as f32 + w.r.h as f32 * fy);
+                let off = ui::SPEC.rest_offset(self.at, ui::W);
+                self.pointer_at(w.r.x as f32 + w.r.w as f32 * fx - off, w.r.y as f32 + w.r.h as f32 * fy, off);
                 true
             }
             None => false,
         }
     }
 
+    /// Every widget on the canvas now (what is drawn, and what a touch can land on), in canvas coordinates except the
+    /// `fixed` ones (header, keyboard), which are in window coordinates.
     pub fn widgets(&self) -> Vec<ui::W> {
         let shown = self.shown();
         ui::build(&self.model(&shown), &self.ui)
     }
 
-    pub fn paint(&mut self) -> Vec<u8> {
+    /// The window of the canvas at `view_x`, 800 x 432 RGBA, without the shell's edge strips and slider.
+    pub fn paint_at(&mut self, view_x: i32) -> Vec<u8> {
         let shown = self.shown();
         let m = self.model(&shown);
         let ws = ui::build(&m, &self.ui);
@@ -652,59 +690,79 @@ impl DexedApp {
             _ => None,
         };
         let mut c = crate::apps::pedalboard::canvas::Canvas::new(ui::W as usize, ui::H as usize);
-        ui::paint(&mut c, &m, &self.ui, &ws, held);
+        ui::paint(&mut c, &m, &self.ui, &ws, held, view_x);
         c.px
     }
 
-    /// A finger at (x, y) in the picture's own pixels: down, moving, and (-1, -1) when lifted.
+    /// The window at rest on the panel `at` (what the launcher and the pictures show).
+    pub fn paint(&mut self) -> Vec<u8> {
+        let x = ui::SPEC.rest_offset(self.at, ui::W).round() as i32;
+        self.paint_at(x)
+    }
+
+    /// A finger at window (x, y) with the view at 0: down, moving, and (-1, -1) when lifted.
     pub fn pointer(&mut self, x: f32, y: f32) {
+        self.pointer_at(x, y, 0.0);
+    }
+
+    /// A finger at window (x, y) with the view at `view_x` when it came down. True when the press landed on a control.
+    pub fn pointer_at(&mut self, x: f32, y: f32, view_x: f32) -> bool {
         if x < 0.0 || y < 0.0 {
             self.drag = None;
             self.down = false;
-            return;
+            return false;
         }
         if self.drag.is_some() {
-            self.drag_to(x, y);
-            return;
+            // the latched view: the control stays under the finger however far the view has moved since
+            let cx = x + self.view;
+            self.drag_to(cx, y);
+            return true;
         }
         if self.down {
-            return;
+            return false;
         }
         self.down = true;
-        self.press(x, y);
+        self.view = view_x;
+        self.press(x, y)
     }
 
-    fn press(&mut self, x: f32, y: f32) {
+    fn press(&mut self, x: f32, y: f32) -> bool {
         let ws = self.widgets();
         for w in ws.iter().rev() {
-            if !w.r.contains(x, y) {
+            let cx = if w.fixed { x } else { x + self.view };
+            if !w.r.contains(cx, y) {
                 continue;
             }
             match &w.kind {
                 ui::Kind::Slider { tgt, .. } => {
                     self.drag = Some(Drag::Slider { r: w.r, tgt: *tgt });
-                    self.drag_to(x, y);
-                    return;
+                    self.drag_to(cx, y);
+                    return true;
                 }
                 ui::Kind::Env { peg } => {
                     let shown = self.shown();
-                    let (rt, lv) = ui::env_values(&shown, *peg, self.ui.op);
-                    if let Some(pt) = ui::env_handle_at(w.r, rt, lv, x, y) {
+                    let (rt, lv) = ui::env_values(&shown, *peg, self.ui.op());
+                    return if let Some(pt) = ui::env_handle_at(w.r, rt, lv, cx, y) {
                         let p = ui::EnvGeo::new(w.r).points(rt, lv)[pt];
-                        self.drag = Some(Drag::Env { peg: *peg, r: w.r, pt, off: (p.0 - x, p.1 - y) });
-                    }
-                    return;
+                        self.drag = Some(Drag::Env { peg: *peg, r: w.r, pt, off: (p.0 - cx, p.1 - y) });
+                        true
+                    } else {
+                        // not on a handle: the finger belongs to the background (it pans)
+                        false
+                    };
                 }
                 _ => {
                     if let Some(a) = w.act {
                         self.act(a);
-                        return;
+                        return true;
                     }
                 }
             }
         }
+        false
     }
 
+    /// `x` is a canvas x.
     fn drag_to(&mut self, x: f32, y: f32) {
         match self.drag {
             Some(Drag::Slider { r, tgt }) => {
@@ -720,11 +778,11 @@ impl DexedApp {
             }
             Some(Drag::Env { peg, r, pt, off }) => {
                 let shown = self.shown();
-                let (rt, lv) = ui::env_values(&shown, peg, self.ui.op);
+                let (rt, lv) = ui::env_values(&shown, peg, self.ui.op());
                 let g = ui::EnvGeo::new(r);
                 let (x, y) = (x + off.0, y + off.1);
                 let level = g.level_at(y) as i32;
-                let o = self.ui.op as u8;
+                let o = self.ui.op() as u8;
                 let lf = move |i: u8| if peg { Field::G(GlobF::PegLevel(i)) } else { Field::Op(o, OpF::Level(i)) };
                 let rf = move |i: u8| if peg { Field::G(GlobF::PegRate(i)) } else { Field::Op(o, OpF::Rate(i)) };
                 if pt == 0 {
@@ -748,23 +806,21 @@ impl DexedApp {
                 let _ = self.store();
             }
             Act::Hear => self.hear(),
-            Act::Tab(p) => {
-                if p == Page::Algo && self.ui.page == Page::Algo {
-                    self.ui.grid = false;
-                }
-                self.ui.page = p;
-                if p == Page::Bank {
-                    self.ui.browse_bank = self.bank;
-                    self.ui.bank_top = self.bank.saturating_sub(4).min(self.banks.len().saturating_sub(5));
-                    self.ui.voice_top = 0;
-                }
+            Act::OpenBank => {
+                self.ui.bank = true;
+                self.ui.browse_bank = self.bank;
+                self.ui.bank_top = self.bank.saturating_sub(4).min(self.banks.len().saturating_sub(5));
+                self.ui.voice_top = 0;
+                self.focus = Some(ui::P_VOICE);
             }
-            Act::Op(op) => {
-                self.ui.op = op.min(5);
-                if !self.ui.page.is_op() {
-                    self.ui.page = Page::Level;
-                }
+            Act::CloseBank => self.ui.bank = false,
+            Act::Op(op) => self.ui.sel = op.min(5),
+            Act::EditOp(op) => {
+                self.ui.sel = op.min(5);
+                self.focus = Some(ui::P_ENV);
             }
+            Act::EnvTarget(i) => self.ui.sel = i.min(6),
+            Act::AlgBack => self.ui.grid = false,
             Act::OpOn(op) => {
                 let on = !self.op_on[op.min(5)];
                 self.set_op_on(op, on);
@@ -1051,16 +1107,30 @@ impl PlayHost for DexedApp {
 
 impl App for DexedApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
-        crate::app::play_kit::settings_of(self)
+        let mut rows = crate::app::play_kit::settings_of(self);
+        rows.extend(self.pan.rows().into_iter().map(|(l, v)| crate::app::Setting { label: l.to_string(), value: v }));
+        rows
     }
     fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
-        crate::app::play_kit::setting_shapes_of(self)
+        let mut shapes = crate::app::play_kit::setting_shapes_of(self);
+        let n = self.pan.norms();
+        shapes.push(crate::app::RowShape::Slider(n[0]));
+        shapes.push(crate::app::RowShape::choice(n[1] as usize, 2));
+        shapes.push(crate::app::RowShape::Toggle(self.pan.momentum));
+        shapes.push(crate::app::RowShape::Toggle(self.pan.haptic));
+        shapes
     }
     fn instance_params(&self) -> Vec<crate::app::Param> {
-        crate::app::play_kit::params_of(self)
+        let mut v = crate::app::play_kit::params_of(self);
+        v.extend(self.pan.rows().into_iter().map(|(l, val)| crate::app::Param { label: l.to_string(), value: val, norm: None }));
+        v
     }
     fn restore_params(&mut self, saved: &[crate::app::Param]) {
-        crate::app::play_kit::restore_in(self, saved)
+        crate::app::play_kit::restore_in(self, saved);
+        let rows: Vec<(String, String)> = saved.iter().map(|p| (p.label.clone(), p.value.clone())).collect();
+        if rows.iter().any(|(l, _)| l.starts_with("Pan: ")) {
+            self.pan = crate::ui_kit::pan::PanSettings::from_rows(&rows);
+        }
     }
     fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
         Some(self)
@@ -1069,7 +1139,11 @@ impl App for DexedApp {
         Some(self.instrument_settings())
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
-        crate::app::play_kit::adjust_in(self, index, delta)
+        if index >= N_CONTROLS {
+            self.pan.adjust(index - N_CONTROLS, delta);
+        } else {
+            crate::app::play_kit::adjust_in(self, index, delta)
+        }
     }
     fn supports_pad_lock(&self) -> bool {
         true
@@ -1106,7 +1180,17 @@ impl App for DexedApp {
             self.heard = true;
         }
         let mut play = std::mem::take(&mut self.kit);
+        // the D-pad's left / right turn the focused dial; one that turns nothing (the dial is at its end, so this
+        // is "the panel's edge") hops a panel instead
+        let focused = play.focus_control();
+        let before = focused.and_then(|c| self.kit_norm(c));
         let step = play.tick(self, input);
+        if input.nav_x != 0 && !step.menu && !input.shoulders[0] {
+            let after = focused.and_then(|c| self.kit_norm(c));
+            if before == after {
+                self.hop = input.nav_x.signum();
+            }
+        }
         self.kit = play;
         let octave = self.octave();
         let mut keyed = step.input.clone();
@@ -1152,8 +1236,37 @@ impl App for DexedApp {
         Text::new(&format!("{} voices", self.p.voices.load(Ordering::Relaxed)), Point::new(384, 316), dim).draw(f).ok();
     }
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
-        let px = self.paint();
-        crate::app::SlintExtra::Screen(crate::app::ScreenExtra { frame_rgba: px, width: ui::W as u32, height: ui::H as u32 })
+        // Everything that is not the shell's wide path (the launcher picture, the pictures, a host that does not pan)
+        // gets the canvas at rest on one panel, with the shell's edge strips and slider drawn on it.
+        if let Some(f) = self.focus.take() {
+            self.at = f;
+        }
+        let at = self.at;
+        match crate::ui_kit::pan::rest_picture(self, at) {
+            Some(e) => crate::app::SlintExtra::Screen(e),
+            None => crate::app::SlintExtra::None,
+        }
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        Some(&ui::SPEC)
+    }
+    fn paint_window(&mut self, view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        self.paint_at(view_x)
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        self.pointer_at(x, y, view_x)
+    }
+    fn focus_panel(&mut self) -> Option<usize> {
+        self.focus.take()
+    }
+    fn take_panel_hop(&mut self) -> i32 {
+        std::mem::take(&mut self.hop)
+    }
+    fn wide_modal(&self) -> bool {
+        self.ui.kb.is_some()
+    }
+    fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings {
+        self.pan
     }
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
         crate::app::play_kit::shapes_of(self, &self.slint_rows())
