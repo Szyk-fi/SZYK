@@ -2,6 +2,7 @@ id = "dread"
 name = "Dread"
 icon = "mi_icons/dread.svg"
 category = "instrument"
+studio_tag = "synth"
 description = "An experimental synthesizer for enormous cinematic sounds: 16-voice unison banks, wavetable, FM, sub, noise, choir and metal layers, a 12-route matrix with five macros, vast hall and abyss reverbs, spectral freeze and a neon visualiser."
 audio_outputs = ["Dread"]
 notes_in = true

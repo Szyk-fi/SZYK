@@ -1,6 +1,7 @@
 id = "duet"
 name = "Duet"
 category = "instrument"
+studio_tag = "synth"
 description = "It listens to a phrase you play or sing, and when you stop it answers: an echo, a third above, upside down, backwards or varied."
 audio_outputs = ["Duet"]
 notes_in = true

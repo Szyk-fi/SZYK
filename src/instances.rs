@@ -109,6 +109,7 @@ pub fn derive(base: &AppManifest, n: usize) -> AppManifest {
         module: Some(base.module().to_string()),
         category: base.category.clone(),
         description: base.description.clone(),
+        studio_tag: base.studio_tag.clone(),
         audio_outputs: r(&base.audio_outputs),
         audio_in: base.audio_in,
         audio_in_ports: base.audio_in_ports.clone(),

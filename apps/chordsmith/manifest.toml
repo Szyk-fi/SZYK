@@ -1,6 +1,7 @@
 id = "chordsmith"
 name = "Chordsmith"
 category = "instrument"
+studio_tag = "synth"
 description = "A whole chord under one finger, voice-led, strummed or arpeggiated, playing any instrument."
 audio_outputs = ["Chordsmith"]
 note_outputs = ["Chordsmith"]

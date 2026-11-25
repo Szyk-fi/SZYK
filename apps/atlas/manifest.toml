@@ -1,6 +1,7 @@
 id = "atlas"
 name = "Atlas"
 category = "instrument"
+studio_tag = "synth"
 description = "Designed sounds on one surface: eight performance macros and a MORPH through each preset."
 audio_outputs = ["Atlas"]
 notes_in = true

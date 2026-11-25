@@ -1,6 +1,7 @@
 id = "scribble"
 name = "Scribble"
 category = "instrument"
+studio_tag = "synth"
 description = "The app for the platter, the small motorised disc you spin, hold and push. Twelve modes: scratch a sound, juggle two decks, dig and chop, roll drums, wind up a build and drop it, phase two sequences, a tape, a music box, a bow, grains, steps, a control wheel."
 audio_outputs = ["Scribble"]
 note_outputs = ["Scribble Step"]

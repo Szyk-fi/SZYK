@@ -1,6 +1,7 @@
 id = "tinkertone"
 name = "Tinkertone"
 category = "instrument"
+studio_tag = "synth"
 description = "An early-80s home keyboard with bass, rhythms and your own bass line."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/tinkertone.svg"

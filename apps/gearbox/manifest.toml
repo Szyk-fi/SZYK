@@ -1,6 +1,7 @@
 id = "gearbox"
 name = "Gearbox"
 category = "instrument"
+studio_tag = "drums"
 description = "Rhythm from meshing gears: eight toothed voices turn a tooth a tick, slip and wear so the groove never quite repeats."
 audio_outputs = ["Gearbox"]
 notes_in = true

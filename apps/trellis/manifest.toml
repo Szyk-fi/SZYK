@@ -1,6 +1,7 @@
 id = "trellis"
 name = "Trellis"
 category = "instrument"
+studio_tag = "synth"
 description = "A chord instrument: one pad plays a whole chord, with strum, arp, pattern and harp playing styles, a layered loop, three sound engines, eight effects and its own bass."
 audio_outputs = ["Trellis"]
 notes_in = true

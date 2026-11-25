@@ -3,7 +3,10 @@
 //! clip starts and stops) back into project changes. No drawing and no input
 //! mapping in here, so all of it is tested headless against the real engine.
 
+use super::chain::ModUi;
 use super::engine::*;
+use super::insert::Insert;
+use super::modsrc::ModDst;
 use super::model::*;
 use crate::audio_bus::AudioBus;
 use crate::clock::Clock;
@@ -77,7 +80,9 @@ pub struct Studio {
     pub autosave: Option<PathBuf>,
     last_autosave: Instant,
     pub export: Option<std::thread::JoinHandle<Result<String, String>>>,
-    modbus: Option<(Arc<ModBus>, [Option<usize>; 4])>,
+    pub(super) modbus: Option<(Arc<ModBus>, [Option<usize>; 4])>,
+    /// Modulator routes, LEARN and the ModBus ends of both (see `chain.rs`).
+    pub(super) mu: ModUi,
     pub link_armed: Option<Arc<crate::studio_link::StudioLink>>,
     next_input_wake: Instant,
 }
@@ -129,16 +134,18 @@ impl Studio {
             last_autosave: Instant::now(),
             export: None,
             modbus: mods,
+            mu: ModUi::default(),
             link_armed: None,
             next_input_wake: Instant::now(),
         };
+        s.mod_declare();
         s.sync_all();
         (s, outs)
     }
 
     // ------------------------------------------------------------------ sync
 
-    fn push(&self, c: Cmd) {
+    pub(super) fn push(&self, c: Cmd) {
         self.link.send(c);
     }
 
@@ -153,7 +160,7 @@ impl Studio {
 
     pub fn track_rt(&self, t: usize) -> TrackRt {
         let tr = &self.p.tracks[t];
-        TrackRt { midi: tr.kind == TrackKind::Midi, vol: tr.vol, pan: tr.pan, sa: tr.send_a, sb: tr.send_b, audible: self.p.audible(t), monitor: tr.monitor, arm: tr.arm }
+        TrackRt { midi: tr.kind == TrackKind::Midi, vol: tr.vol, pan: tr.pan, sa: tr.send_a, sb: tr.send_b, audible: self.p.audible(t), monitor: tr.monitor, arm: tr.arm, fx: std::array::from_fn(|i| tr.fx.get(i).map_or(super::insert::InsertRt::default(), Insert::rt)) }
     }
 
     pub fn sync_tracks(&self) {
@@ -235,6 +242,7 @@ impl Studio {
         self.push(Cmd::AudioIn(t as u8, if tr.kind == TrackKind::Audio { audio } else { None }));
         let midi = tr.rec_from.as_ref().map(|n| self.notes.tap(n));
         self.push(Cmd::MidiIn(t as u8, if tr.kind == TrackKind::Midi { midi } else { None }));
+        self.sync_keys(t);
     }
 
     /// Sends the whole project to the engine (after a load or an undo).
@@ -251,6 +259,7 @@ impl Studio {
             self.sync_inputs(t);
             self.apply_instrument(t);
         }
+        self.sync_mods();
     }
 
     fn apply_instrument(&self, t: usize) {
@@ -813,6 +822,7 @@ impl Studio {
         self.dirty = true;
         self.push(Cmd::Track(t as u8, self.track_rt(t)));
         self.record_auto(t, AutoParam::Vol, self.p.tracks[t].vol);
+        self.learned(ModDst::Vol(t as u8));
     }
 
     pub fn set_pan(&mut self, t: usize, v: f32) {
@@ -820,6 +830,7 @@ impl Studio {
         self.dirty = true;
         self.push(Cmd::Track(t as u8, self.track_rt(t)));
         self.record_auto(t, AutoParam::Pan, self.p.tracks[t].pan);
+        self.learned(ModDst::Pan(t as u8));
     }
 
     pub fn set_send(&mut self, t: usize, which: usize, v: f32) {
@@ -832,6 +843,7 @@ impl Studio {
         self.dirty = true;
         self.push(Cmd::Track(t as u8, self.track_rt(t)));
         self.record_auto(t, if which == 0 { AutoParam::SendA } else { AutoParam::SendB }, v);
+        self.learned(if which == 0 { ModDst::SendA(t as u8) } else { ModDst::SendB(t as u8) });
     }
 
     pub fn set_master(&mut self, v: f32) {
@@ -1295,6 +1307,8 @@ impl Studio {
             }
         }
 
+        self.wake_taps();
+        self.mod_pump();
         if let Some((m, idx)) = &self.modbus {
             for i in 0..4 {
                 if let Some(ix) = idx[i] {

@@ -2,6 +2,7 @@ id = "emcee"
 name = "Emcee"
 icon = "mi_icons/emcee.svg"
 category = "instrument"
+studio_tag = "vocal"
 description = "Rap-flow generator: sixteen styles of syllable rhythm locked to the project clock, a formant voice that babbles the sound of the words, and ten signal outputs plus notes for the rest of the rig."
 audio_outputs = ["Emcee"]
 note_outputs = ["Emcee"]

@@ -1,6 +1,7 @@
 id = "bent"
 name = "Bent"
 category = "instrument"
+studio_tag = "bass"
 description = "An acid bass line you circuit-bend: hold two pads to short two points of the voice together."
 audio_outputs = ["Bent"]
 notes_in = true

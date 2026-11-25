@@ -2,6 +2,7 @@ id = "pomplemouse"
 name = "Pomplemouse"
 icon = "mi_icons/pomplemouse.svg"
 category = "instrument"
+studio_tag = "synth"
 description = "A sunset rack of French-touch sounds: twelve voice models (ladder, chorus and pad polys, drum machines, vocoder, FM, piano), two at once, with arp, pattern sequencer, tape echo, reverb, pump, sweep and eight morphing scenes."
 notes_in = true
 audio_in = true

@@ -13,6 +13,8 @@
 //! the first sample at or after the bar line.
 
 use super::fx::{Delay, Reverb};
+use super::insert::{InsertRt, Slot, KEY_APP, KEY_OWN, NPAR, SLOTS};
+use super::modsrc::{amount, Deltas, ModCfg, Mods, RouteRt, N_BUILTIN, N_EXT};
 use super::model::{lane_eval, AudioData, AutoParam, Curve, Note, MAX_NOTES, SCENES, TRACKS};
 use super::queue::Spsc;
 use crate::clock::Snap;
@@ -131,11 +133,13 @@ pub struct TrackRt {
     pub audible: bool,
     pub monitor: bool,
     pub arm: bool,
+    /// The insert chain, before the strip.
+    pub fx: [InsertRt; SLOTS],
 }
 
 impl Default for TrackRt {
     fn default() -> Self {
-        TrackRt { midi: false, vol: 0.85, pan: 0.0, sa: 0.0, sb: 0.0, audible: true, monitor: false, arm: false }
+        TrackRt { midi: false, vol: 0.85, pan: 0.0, sa: 0.0, sb: 0.0, audible: true, monitor: false, arm: false, fx: [InsertRt::default(); SLOTS] }
     }
 }
 
@@ -178,6 +182,15 @@ pub enum Cmd {
     StopRec { t: u8 },
     AudioIn(u8, Option<Arc<Mutex<Vec<f32>>>>),
     MidiIn(u8, Option<Arc<NoteInbox>>),
+    /// The app whose output a note track is heard through (its AudioBus buffer): what FOLLOW, ENV and a key
+    /// from this track read. Only read, never mixed.
+    TapIn(u8, Option<Arc<Mutex<Vec<f32>>>>),
+    /// The AudioBus buffer insert `slot` of track `t` listens to when its key is an app.
+    FxKey(u8, u8, Option<Arc<Mutex<Vec<f32>>>>),
+    /// The built-in modulators' settings.
+    Mods(ModCfg),
+    /// The routes the audio thread applies.
+    Routes(Arc<[RouteRt]>),
     /// All notes off, effects cleared.
     Panic,
 }
@@ -189,6 +202,7 @@ pub enum Retired {
     Inbox(Arc<NoteInbox>),
     Notes(Vec<Note>),
     Buf(Box<[f32]>),
+    Routes(Arc<[RouteRt]>),
 }
 
 pub enum Evt {
@@ -214,6 +228,14 @@ pub struct Link {
     /// Effective (automation-applied) volume, pan, send A, send B per track.
     pub live: [[AtomicF32; 4]; TRACKS],
     pub modv: [AtomicF32; 4],
+    /// Gain reduction in dB of each insert (squeeze, gate, limit), for the FX panel's meter.
+    pub gr: [[AtomicF32; SLOTS]; TRACKS],
+    /// The built-in modulators' values (0..1): LFO 1, LFO 2, RANDOM, ENV, FOLLOW.
+    pub mod_out: [AtomicF32; N_BUILTIN],
+    /// Outside sources the routes use (0..1), written by the UI thread from the ModBus.
+    pub ext: [AtomicF32; N_EXT],
+    /// The offset the routes make to each track's volume, pan, send A and B right now.
+    pub mod_live: [[AtomicF32; 4]; TRACKS],
     /// The playing clip's instrument-dial lanes right now, per track (0..1), and which build of the clip they
     /// belong to (`ClipRt::serial`, 0 = nothing is playing a dial lane).
     pub dev_val: [[AtomicF32; MAX_DEV]; TRACKS],
@@ -240,6 +262,10 @@ impl Link {
             ret_peak: std::array::from_fn(|_| AtomicF32::new(0.0)),
             live: std::array::from_fn(|_| std::array::from_fn(|_| AtomicF32::new(0.0))),
             modv: std::array::from_fn(|_| AtomicF32::new(0.0)),
+            gr: std::array::from_fn(|_| std::array::from_fn(|_| AtomicF32::new(0.0))),
+            mod_out: std::array::from_fn(|_| AtomicF32::new(0.0)),
+            ext: std::array::from_fn(|_| AtomicF32::new(0.0)),
+            mod_live: std::array::from_fn(|_| std::array::from_fn(|_| AtomicF32::new(0.0))),
             dev_val: std::array::from_fn(|_| std::array::from_fn(|_| AtomicF32::new(0.0))),
             dev_serial: std::array::from_fn(|_| AtomicU64::new(0)),
             rec_notes: std::array::from_fn(|_| AtomicU32::new(0)),
@@ -330,6 +356,19 @@ struct Ts {
     mono: Box<[f32]>,
     slots: [Option<Arc<ClipRt>>; SCENES],
     peak: f32,
+    fx: [Slot; SLOTS],
+    fx_live: [bool; SLOTS],
+    fx_key: [Option<Arc<Mutex<Vec<f32>>>>; SLOTS],
+    /// Where a note track's instrument is heard (see `Cmd::TapIn`).
+    tap: Option<Arc<Mutex<Vec<f32>>>>,
+    /// What the inserts have made of `sig`; `sig` itself stays raw for the keys of other tracks.
+    pre: Box<[f32]>,
+    key_buf: Box<[f32]>,
+    /// Fire events of this track (a note-on, or a hit on an audio track), for ENV.
+    trig: u32,
+    hot: bool,
+    /// This block's level of the track's signal (0..1), for FOLLOW.
+    lvl: f32,
 }
 
 /// Notes straight into one instrument's inbox, for a clip that plays into an instrument of its own. Holds are
@@ -403,6 +442,15 @@ impl Ts {
             mono: vec![0.0; MAXB].into_boxed_slice(),
             slots: std::array::from_fn(|_| None),
             peak: 0.0,
+            fx: std::array::from_fn(|_| Slot::new()),
+            fx_live: [false; SLOTS],
+            fx_key: std::array::from_fn(|_| None),
+            tap: None,
+            pre: vec![0.0; MAXB].into_boxed_slice(),
+            key_buf: vec![0.0; MAXB].into_boxed_slice(),
+            trig: 0,
+            hot: false,
+            lvl: 0.0,
         }
     }
 }
@@ -425,6 +473,12 @@ pub struct Engine {
     last_floor: i64,
     count_in_until: f64,
     mod_hold: [f32; 4],
+    /// Every track's signal for keys and meters this block: the audio track's own, or what its instrument's app
+    /// makes (the tap) for a note track.
+    eff: Vec<Box<[f32]>>,
+    mods: Mods,
+    routes: Arc<[RouteRt]>,
+    deltas: Deltas,
     peak_m: [f32; 2],
     peak_r: [f32; 2],
 }
@@ -465,6 +519,10 @@ impl Engine {
             last_floor: -1,
             count_in_until: 0.0,
             mod_hold: [0.0; 4],
+            eff: (0..TRACKS).map(|_| vec![0.0f32; MAXB].into_boxed_slice()).collect(),
+            mods: Mods::new(),
+            routes: Arc::from(Vec::new()),
+            deltas: Deltas::default(),
             peak_m: [0.0; 2],
             peak_r: [0.0; 2],
         }
@@ -716,10 +774,39 @@ impl Engine {
                     self.retire(Retired::Inbox(s));
                 }
             }
+            Cmd::TapIn(t, src) => {
+                let t = t as usize;
+                if t < TRACKS {
+                    if let Some(old) = std::mem::replace(&mut self.ts[t].tap, src) {
+                        self.retire(Retired::Audio(old));
+                    }
+                } else if let Some(s) = src {
+                    self.retire(Retired::Audio(s));
+                }
+            }
+            Cmd::FxKey(t, k, src) => {
+                let (t, k) = (t as usize, k as usize);
+                if t < TRACKS && k < SLOTS {
+                    if let Some(old) = std::mem::replace(&mut self.ts[t].fx_key[k], src) {
+                        self.retire(Retired::Audio(old));
+                    }
+                } else if let Some(s) = src {
+                    self.retire(Retired::Audio(s));
+                }
+            }
+            Cmd::Mods(c) => self.mods.cfg = c,
+            Cmd::Routes(r) => {
+                let old = std::mem::replace(&mut self.routes, r);
+                self.retire(Retired::Routes(old));
+            }
             Cmd::Panic => {
                 for t in 0..TRACKS {
                     self.notes_off(t);
+                    for s in &mut self.ts[t].fx {
+                        s.reset();
+                    }
                 }
+                self.mods.reset();
                 self.rev.clear();
                 self.del.clear();
             }
@@ -979,10 +1066,85 @@ impl Engine {
                     sig[..n].copy_from_slice(&inb[..n]);
                 }
             }
+        }
+
+        self.prepare_mods(snap, sr, frames, beat0, running);
+        for t in 0..TRACKS {
             self.mix_track(t, beat0, bps, frames, sr);
         }
 
         self.finish_mix(snap, sr, frames, beat0, bps, running, snap.bpm);
+    }
+
+    /// After every track has rendered and before any is mixed: each track's signal for keys and meters, the
+    /// modulators' new values, and the offsets the routes make.
+    fn prepare_mods(&mut self, snap: &Snap, sr: f32, frames: usize, beat0: f64, running: bool) {
+        for t in 0..TRACKS {
+            let ts = &mut self.ts[t];
+            let eff = &mut self.eff[t];
+            let mut used_tap = false;
+            if ts.p.midi {
+                if let Some(src) = ts.tap.as_ref() {
+                    used_tap = true;
+                    match src.try_lock() {
+                        Ok(b) => {
+                            let n = b.len().min(frames);
+                            eff[..n].copy_from_slice(&b[..n]);
+                            eff[n..frames].fill(0.0);
+                        }
+                        Err(_) => eff[..frames].fill(0.0),
+                    }
+                }
+            }
+            if !used_tap {
+                eff[..frames].copy_from_slice(&ts.sig[..frames]);
+            }
+            let pk = eff[..frames].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            ts.lvl = if pk.is_finite() { pk.min(1.0) } else { 0.0 };
+            if !ts.p.midi {
+                if pk > 0.1 && !ts.hot {
+                    ts.hot = true;
+                    ts.trig = ts.trig.wrapping_add(1);
+                } else if pk < 0.03 {
+                    ts.hot = false;
+                }
+            }
+        }
+        let cfg = self.mods.cfg;
+        let trig = self.ts[cfg.env.src as usize % TRACKS].trig;
+        let level = self.ts[cfg.fol.src as usize % TRACKS].lvl;
+        self.mods.tick(frames, sr, snap.bpm, beat0, running, trig, level);
+        for k in 0..N_BUILTIN {
+            self.link.mod_out[k].set(self.mods.out[k]);
+        }
+        let mut d = Deltas::default();
+        for r in self.routes.iter() {
+            let t = r.t as usize;
+            if t >= TRACKS {
+                continue;
+            }
+            let v = match r.src as usize {
+                s if s < N_BUILTIN => self.mods.out[s],
+                s if s - N_BUILTIN < N_EXT => self.link.ext[s - N_BUILTIN].get(),
+                _ => continue,
+            };
+            let a = amount(r.src, v, r.depth);
+            match r.dst {
+                0..=3 => d.track[t][r.dst as usize] += a,
+                4 => {
+                    if (r.slot as usize) < SLOTS && (r.param as usize) < NPAR {
+                        d.fx[t][r.slot as usize][r.param as usize] += a;
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.deltas = d;
+        for t in 0..TRACKS {
+            for j in 0..4 {
+                self.link.mod_live[t][j].set(d.track[t][j]);
+            }
+        }
     }
 
     fn pull_input(&mut self, t: usize, frames: usize) {
@@ -1219,6 +1381,7 @@ impl Engine {
                     }
                     let on_abs = base + rel - shift;
                     let off_abs = on_abs + n.len.min(len - rel).max(0.03125);
+                    ts.trig = ts.trig.wrapping_add(1);
                     if over {
                         ts.over.on(route, n.key, n.vel);
                     } else {
@@ -1286,7 +1449,7 @@ impl Engine {
 
     /// Mixes track `t`'s rendered signal into the master and the return buses.
     fn mix_track(&mut self, t: usize, beat0: f64, bps: f64, frames: usize, sr: f32) {
-        let _ = (bps, sr);
+        let _ = bps;
         let ts = &mut self.ts[t];
         // Automation of the playing clip, read once per block.
         let mut tgt = [ts.p.vol, ts.p.pan, ts.p.sa, ts.p.sb];
@@ -1320,8 +1483,58 @@ impl Engine {
             }
         }
         self.link.dev_serial[t].store(serial, Ordering::Relaxed);
+        // The routes' offsets: on top of the automation, and the setting itself is left as it was.
+        let dl = self.deltas.track[t];
+        tgt[0] = (tgt[0] + dl[0]).clamp(0.0, 1.5);
+        tgt[1] = (tgt[1] + dl[1]).clamp(-1.0, 1.0);
+        tgt[2] = (tgt[2] + dl[2]).clamp(0.0, 1.0);
+        tgt[3] = (tgt[3] + dl[3]).clamp(0.0, 1.0);
         for (i, v) in tgt.iter().enumerate() {
             self.link.live[t][i].set(*v);
+        }
+        // The insert chain, before the strip.
+        let mut chained = false;
+        for k in 0..SLOTS {
+            let mut rt = ts.p.fx[k];
+            if !rt.active() {
+                ts.fx_live[k] = false;
+                self.link.gr[t][k].set(0.0);
+                continue;
+            }
+            if !ts.fx_live[k] {
+                ts.fx[k].reset();
+                ts.fx_live[k] = true;
+            }
+            if !chained {
+                ts.pre[..frames].copy_from_slice(&ts.sig[..frames]);
+                chained = true;
+            }
+            for j in 0..NPAR {
+                rt.p[j] = (rt.p[j] + self.deltas.fx[t][k][j]).clamp(0.0, 1.0);
+            }
+            let mut use_app = false;
+            if rt.kind.takes_key() && rt.key == KEY_APP {
+                use_app = true;
+                match ts.fx_key[k].as_ref().map(|a| a.try_lock()) {
+                    Some(Ok(b)) => {
+                        let n = b.len().min(frames);
+                        ts.key_buf[..n].copy_from_slice(&b[..n]);
+                        ts.key_buf[n..frames].fill(0.0);
+                    }
+                    _ => ts.key_buf[..frames].fill(0.0),
+                }
+            }
+            let key: Option<&[f32]> = if !rt.kind.takes_key() || rt.key == KEY_OWN {
+                None
+            } else if use_app {
+                Some(&ts.key_buf[..frames])
+            } else if (rt.key as usize) < TRACKS {
+                Some(&self.eff[rt.key as usize][..frames])
+            } else {
+                None
+            };
+            ts.fx[k].process(&rt, key, &mut ts.pre[..frames], sr);
+            self.link.gr[t][k].set(ts.fx[k].gr);
         }
         let audible = if ts.p.audible { 1.0 } else { 0.0 };
         let target = [tgt[0] * audible, tgt[1], tgt[2], tgt[3]];
@@ -1331,7 +1544,7 @@ impl Engine {
             for j in 0..4 {
                 ts.g[j] += (target[j] - ts.g[j]) * k;
             }
-            let x = ts.sig[i] * ts.g[0];
+            let x = if chained { ts.pre[i] } else { ts.sig[i] } * ts.g[0];
             ts.mono[i] = x;
             let ang = (ts.g[1].clamp(-1.0, 1.0) + 1.0) * std::f32::consts::FRAC_PI_4;
             self.out_l[i] += x * ang.cos() * std::f32::consts::SQRT_2;

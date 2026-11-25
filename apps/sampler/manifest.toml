@@ -1,6 +1,7 @@
 id = "sampler"
 name = "Sampler"
 category = "instrument"
+studio_tag = "sampler"
 description = "Turns any sound into a keyboard instrument: zones map WAV files or live captures across key and velocity ranges with root, tune, pan, sustain loops and release."
 audio_outputs = ["Sampler"]
 notes_in = true

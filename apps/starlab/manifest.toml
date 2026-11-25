@@ -1,6 +1,7 @@
 id = "starlab"
 name = "Starlab"
 category = "instrument"
+studio_tag = "synth"
 description = "A plucked-string voice sharing a shimmering reverb tank."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/starlab.svg"

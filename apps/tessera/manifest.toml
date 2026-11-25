@@ -1,6 +1,7 @@
 id = "tessera"
 name = "Tessera"
 category = "instrument"
+studio_tag = "synth"
 description = "A wavetable, granular, resonator and kernel polysynth: 3 oscillators, 2 filters plus a former, 6 envelopes, 6 LFOs, a 40-slot mod matrix, 2 layers, 5 effects each, arpeggiator and step sequencer."
 icon = "mi_icons/tessera.svg"
 audio_outputs = ["Tessera"]

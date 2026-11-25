@@ -2,6 +2,7 @@ id = "field"
 name = "Field"
 module = "collection"
 category = "library"
+studio_tag = "audio-in"
 description = "Record the world around you into your library."
 audio_outputs = ["Field"]
 # Modulation inputs this app registers (checked by registry.rs's tests).

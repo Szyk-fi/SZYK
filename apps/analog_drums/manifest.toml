@@ -1,6 +1,7 @@
 id = "analog_drums"
 name = "Analog Drums"
 category = "instrument"
+studio_tag = "drums"
 description = "Six classic drum machines in one: real synthesis for sixteen voices per kit, a sample-accurate step sequencer with accent, ratchet, flam, swing and song chain, and a voice-by-voice patch."
 notes_in = true
 note_outputs = ["Analog Drums Bass"]

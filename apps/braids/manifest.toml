@@ -1,6 +1,7 @@
 id = "braids"
 name = "Braids"
 category = "instrument"
+studio_tag = "synth"
 description = "A macro oscillator with 47 models, from saws to physical models. Built on open-source firmware by Emilie Gillet."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/braids.svg"

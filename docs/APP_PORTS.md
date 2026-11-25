@@ -1950,6 +1950,10 @@ No ports (a screen-only app).
 | out | notes Studio T1–8 (8) | notes | unverified | declared; the generic scenario did not make it play |
 | out | notes Studio Live | notes | unverified | declared; the generic scenario did not make it play |
 | out | Studio: Auto 1–4 (4) | CV | unverified | declared; did not move in the generic scenario |
+| out | Studio: LFO 1–2 (2) | CV | works | moved in the audit |
+| out | Studio: RANDOM | CV | works | moved in the audit |
+| out | Studio: ENV | CV | unverified | declared; did not move in the generic scenario |
+| out | Studio: FOLLOW | CV | unverified | declared; did not move in the generic scenario |
 
 ### Tempo
 
@@ -2003,4 +2007,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-138 apps. Port rows: 375 works, 779 wired, 125 unverified, 0 declared only, 0 missing, 15 n/a.
+138 apps. Port rows: 377 works, 779 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.

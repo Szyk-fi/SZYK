@@ -1,6 +1,7 @@
 id = "kepler"
 name = "Kepler"
 category = "instrument"
+studio_tag = "synth"
 description = "A small solar system of FM voices: pads are suns, notes launch planets, and their orbits bend and brighten the sound."
 audio_outputs = ["Kepler"]
 notes_in = true

@@ -1,6 +1,7 @@
 id = "vocoder"
 name = "Vocoder"
 category = "effect"
+studio_tag = "vocal"
 description = "Channel vocoder: a modulator (input, any app or a built-in talking voice) speaks through a carrier synth you play or any app. Classic and modern modes, formant shift, hold, sibilance."
 audio_outputs = ["Vocoder"]
 audio_in = true

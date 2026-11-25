@@ -2,6 +2,7 @@ id = "ears"
 name = "Ears"
 module = "mi_analog"
 category = "utility"
+studio_tag = "audio-in"
 description = "A contact microphone, envelope follower and gate detector (it listens to its Input source). Modelled from the published behaviour of an open-source eurorack design by Emilie Gillet."
 icon = "mi_icons/ears.svg"
 audio_outputs = ["Ears", "Ears: Audio", "Ears: Envelope", "Ears: Gate"]

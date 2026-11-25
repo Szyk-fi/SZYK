@@ -1,6 +1,7 @@
 id = "slicer"
 name = "Slicer"
 category = "instrument"
+studio_tag = "sampler"
 description = "Cut a clip into its notes (onsets plus pitch changes), see each slice's pitch, deal the slices onto the pads in order or by pitch, and play them as an instrument."
 audio_outputs = ["Slicer"]
 notes_in = true

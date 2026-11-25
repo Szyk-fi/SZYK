@@ -252,7 +252,7 @@ pub fn render(p: &Project, what: Render, sr: u32) -> Result<Vec<[f32; 2]>, Strin
             Render::Mixdown => p.audible(t),
             Render::Stem(x) | Render::Clip(x, _) => t == *x,
         };
-        send(Cmd::Track(t as u8, TrackRt { midi: tr.kind == TrackKind::Midi, vol: tr.vol, pan: tr.pan, sa: tr.send_a, sb: tr.send_b, audible, monitor: false, arm: false }));
+        send(Cmd::Track(t as u8, TrackRt { midi: tr.kind == TrackKind::Midi, vol: tr.vol, pan: tr.pan, sa: tr.send_a, sb: tr.send_b, audible, monitor: false, arm: false, fx: std::array::from_fn(|i| tr.fx.get(i).map_or(super::insert::InsertRt::default(), super::insert::Insert::rt)) }));
         match &what {
             Render::Clip(ct, cs) => {
                 if t == *ct {
@@ -278,6 +278,8 @@ pub fn render(p: &Project, what: Render, sr: u32) -> Result<Vec<[f32; 2]>, Strin
     if total > sr as usize * 60 * 30 {
         return Err("too long to render".into());
     }
+    send(Cmd::Mods(p.modm.cfg));
+    send(Cmd::Routes(std::sync::Arc::from(p.modm.runtime_routes(&[]))));
     clock.start();
     const B: usize = 1024;
     let mut out = Vec::with_capacity(total);

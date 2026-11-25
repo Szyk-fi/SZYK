@@ -14,7 +14,10 @@ pub mod ctl;
 #[doc(hidden)]
 pub mod device;
 #[allow(dead_code)]
+pub mod chain;
 pub mod engine;
+pub mod insert;
+pub mod modsrc;
 #[allow(dead_code)]
 pub mod fx;
 #[allow(dead_code)]

@@ -1,6 +1,7 @@
 id = "plaits"
 name = "Plaits"
 category = "instrument"
+studio_tag = "synth"
 description = "A macro oscillator with 24 engines, from virtual analogue to physical models. Firmware by Emilie Gillet; Palette (Rubato Audio) swaps the 6-op FM engines and Wave Terrain for Glisson, GENDY, Scanned and Pulsar."
 firmware = ["Stock", "Palette"]
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).

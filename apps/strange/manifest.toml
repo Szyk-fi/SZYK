@@ -1,6 +1,7 @@
 id = "strange"
 name = "Strange"
 category = "instrument"
+studio_tag = "synth"
 description = "Chua's circuit as an oscillator: one setting takes it from a pure tone through period doubling into chaos."
 audio_outputs = ["Strange"]
 notes_in = true

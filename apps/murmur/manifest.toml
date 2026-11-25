@@ -1,6 +1,7 @@
 id = "murmur"
 name = "Murmur"
 category = "instrument"
+studio_tag = "synth"
 description = "An additive drone of up to 320 wandering partials; hold pads to choose which bands sound."
 audio_outputs = ["Murmur"]
 notes_in = true

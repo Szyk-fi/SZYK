@@ -1,6 +1,7 @@
 id = "monsoon"
 name = "Monsoon"
 category = "instrument"
+studio_tag = "synth"
 description = "Rain you can play: every drop a tuned strike on 16 surfaces, drips that keep time, and weather that drifts from mist to storm and never repeats."
 audio_outputs = ["Monsoon"]
 notes_in = true

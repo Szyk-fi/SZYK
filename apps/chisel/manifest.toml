@@ -1,6 +1,7 @@
 id = "chisel"
 name = "Chisel"
 category = "instrument"
+studio_tag = "synth"
 description = "Sculpt sound with the shape of your hand. The two depth sensors give a 3D zone grid, shown as a mesh, wireframe, points, height map, contour map or scan. Relief becomes the spectrum, tilt the filter and pan. Freeze or loop a take; MIDI and CV out."
 audio_outputs = ["Chisel"]
 note_outputs = ["Chisel"]

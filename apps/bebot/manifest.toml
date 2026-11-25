@@ -1,6 +1,7 @@
 id = "bebot"
 name = "Wisp"
 category = "instrument"
+studio_tag = "synth"
 description = "An original XY touch synth. Hold and drag the mouse to sing; scale lock, saw/pulse/sine/PWM and stereo effects."
 notes_in = true
 audio_outputs = ["Wisp"]

@@ -422,3 +422,13 @@ The Mixer's ARM button and a Studio track's arm stay in step (StudioLink). Note 
 - Note tracks are not in the mixdown or stems.
 - No tempo or transport CV input.
 - ARRANGE pad 5 sets the loop from the cursor, so SPLIT is touch only.
+
+## Effects, keys and modulators (engine 25 Nov 2026; the panels follow the wide canvas)
+
+Every track can carry up to four effects before its fader: FILTER, DRIVE, CRUSH, EQ, SQUEEZE, GATE, LIMIT and CHORUS. SQUEEZE and GATE can listen to
+something else (a KEY): another track, or any app that is making sound. The kick ducks the pad, and the kick itself is untouched and still
+heard. Five modulators (two LFOs, RANDOM, ENV from a track's hits, FOLLOW of a track's level) can move a track's fader, pan or sends, any effect knob
+or any app's modulation input; each route has its own signed depth and takes nothing away from the control's own setting. LEARN picks the target for
+you: touch the next Studio control. Older projects open exactly as they were. The screens for all of this arrive with the Studio's wide canvas;
+until then the controls exist in `src/apps/studio/chain.rs` and are covered by tests, not yet by a button. Details: `docs/STUDIO.md`.
+

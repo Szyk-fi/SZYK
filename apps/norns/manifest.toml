@@ -1,6 +1,7 @@
 id = "norns"
 name = "Norns"
 category = "instrument"
+studio_tag = "synth"
 description = "Run norns scripts: Lua instruments, sequencers and toys."
 audio_outputs = ["Norns"]
 grid_client = "Norns"

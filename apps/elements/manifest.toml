@@ -1,6 +1,7 @@
 id = "elements"
 name = "Elements"
 category = "instrument"
+studio_tag = "synth"
 description = "Bowed, blown and struck physical models: an exciter feeding a resonator. Built on open-source firmware by Emilie Gillet."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/elements.svg"

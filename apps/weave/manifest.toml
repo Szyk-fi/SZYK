@@ -1,6 +1,7 @@
 id = "weave"
 name = "Weave"
 category = "instrument"
+studio_tag = "synth"
 description = "One grid, four depths: tap a square and hear music, hold a step to shape it, bend a pattern with rules, wire it to your hands. The whole pattern is a short code you can share."
 audio_outputs = ["Weave"]
 # Modulation inputs this app registers (checked by registry.rs's tests).

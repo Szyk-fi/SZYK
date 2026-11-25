@@ -1,6 +1,7 @@
 id = "etch"
 name = "Etch"
 category = "instrument"
+studio_tag = "synth"
 description = "Scratch patterns for the platter. Draw one, record one by hand, or take one of 24 from the library; then the motor performs it while the sound follows where the platter really is. Every number can be set. Humanise it, edit it, save it to a pad."
 audio_outputs = ["Etch"]
 # Modulation inputs this app registers (checked by registry.rs's tests).

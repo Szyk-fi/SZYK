@@ -2,6 +2,7 @@ id = "sample_hunter"
 name = "Sample Hunter"
 module = "collection"
 category = "library"
+studio_tag = "sampler"
 description = "Capture a sound and turn it into an instrument."
 audio_outputs = ["Sample Hunter"]
 # Modulation inputs this app registers (checked by registry.rs's tests).

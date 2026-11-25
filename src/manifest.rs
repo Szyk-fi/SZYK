@@ -29,6 +29,10 @@ pub struct AppManifest {
     pub category: String,
     #[serde(default)]
     pub description: String,
+    /// What the Studio's SOURCE picker files the app under: one of `STUDIO_TAGS`. Only apps that are an
+    /// instrument for a track carry one; every other app shows under ANY APP.
+    #[serde(default)]
+    pub studio_tag: Option<String>,
     /// The audio outputs it publishes on the AudioBus, by name.
     #[serde(default)]
     pub audio_outputs: Vec<String>,
@@ -92,6 +96,9 @@ pub struct AppManifest {
     #[serde(skip)]
     pub clone_of: Option<String>,
 }
+
+/// The Studio SOURCE categories an app can be tagged with (`studio_tag` in its manifest), in picker order.
+pub const STUDIO_TAGS: [&str; 6] = ["drums", "bass", "synth", "sampler", "vocal", "audio-in"];
 
 /// One switch for the factual "after <original module>" line the launcher's detail panel puts above an app's
 /// description (module apps only). Set to false to drop the line everywhere; nothing else depends on it.
@@ -226,6 +233,26 @@ pub fn sd_apps_dir() -> std::path::PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_instrument_has_a_valid_studio_tag_and_every_category_is_used() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("apps");
+        let apps = discover(&dir);
+        assert!(apps.len() > 100);
+        let mut used = std::collections::BTreeSet::new();
+        for a in &apps {
+            if let Some(t) = &a.studio_tag {
+                assert!(STUDIO_TAGS.contains(&t.as_str()), "{}: unknown studio_tag {t:?}", a.id);
+                assert!(!a.audio_outputs.is_empty(), "{} is tagged for the Studio but makes no sound", a.id);
+                used.insert(t.clone());
+            } else if a.category == "instrument" {
+                assert!(a.audio_outputs.is_empty(), "instrument {} makes sound but has no studio_tag", a.id);
+            }
+        }
+        for t in STUDIO_TAGS {
+            assert!(used.contains(t), "no app is tagged {t}");
+        }
+    }
     #[test]
     fn rev2_is_sorted_under_its_visible_name() {
         let apps = discover(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/apps")));

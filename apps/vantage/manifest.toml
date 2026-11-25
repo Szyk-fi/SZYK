@@ -1,6 +1,7 @@
 id = "vantage"
 name = "Vantage"
 category = "instrument"
+studio_tag = "synth"
 description = "Play the two depth sensors and watch your hands as a lidar: a classic radar sweep, a point cloud, a terrain, an aurora and a pitch wheel. Scales, latch, chords, arpeggios and six voices."
 audio_outputs = ["Vantage"]
 note_outputs = ["Vantage"]

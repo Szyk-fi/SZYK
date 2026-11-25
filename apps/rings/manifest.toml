@@ -1,6 +1,7 @@
 id = "rings"
 name = "Rings"
 category = "instrument"
+studio_tag = "synth"
 description = "A resonator: modal, strings or FM. Built on open-source firmware by Emilie Gillet. Lyle Mills' Mini-Elements firmware adds a built-in exciter."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/rings.svg"

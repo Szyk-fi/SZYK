@@ -1,6 +1,7 @@
 id = "constellation"
 name = "Constellation"
 category = "instrument"
+studio_tag = "synth"
 description = "A living chord cloud: stars pulse at their own rates and drift through a progression, always in your key and scale."
 audio_outputs = ["Constellation"]
 notes_in = true

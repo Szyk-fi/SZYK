@@ -1,6 +1,7 @@
 id = "fathom"
 name = "Fathom"
 category = "instrument"
+studio_tag = "synth"
 description = "Tape loops of unequal length that drift for thousands of years, three echoes and a reverb that rings for two minutes. Play a ten to sixty minute scene (dawn, storm, abyss, ebb) or steer it with your hands and the platter, which is the tape."
 audio_outputs = ["Fathom"]
 # Modulation inputs this app registers (checked by registry.rs's tests).

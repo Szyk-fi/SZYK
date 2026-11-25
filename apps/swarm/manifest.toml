@@ -2,6 +2,7 @@ id = "swarm"
 name = "Swarm"
 module = "collection"
 category = "instrument"
+studio_tag = "synth"
 description = "A swarm of voices that flocks around what you play."
 audio_outputs = ["Swarm"]
 notes_in = true

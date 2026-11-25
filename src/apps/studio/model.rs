@@ -758,6 +758,12 @@ pub struct Track {
     pub instrument: Option<String>,
     pub slots: Vec<Option<Clip>>,
     pub arr: Vec<ArrClip>,
+    /// The insert chain (at most `insert::SLOTS`), before the strip. Projects written before it have none.
+    #[serde(default)]
+    pub fx: Vec<super::insert::Insert>,
+    /// Note tracks: the app this track is heard through (its AudioBus name), read for FOLLOW, ENV and keys.
+    #[serde(default)]
+    pub tap: Option<String>,
 }
 
 impl Track {
@@ -779,6 +785,8 @@ impl Track {
             instrument: None,
             slots: (0..SCENES).map(|_| None).collect(),
             arr: Vec::new(),
+            fx: Vec::new(),
+            tap: None,
         }
     }
     pub fn has_clips(&self) -> bool {
@@ -830,6 +838,9 @@ pub struct Project {
     pub punch_in: f64,
     #[serde(default = "four_beats")]
     pub punch_out: f64,
+    /// The built-in modulators and the routes from them (and from outside sources) to parameters.
+    #[serde(default)]
+    pub modm: super::modsrc::ModSetup,
 }
 
 fn four_beats() -> f64 {
@@ -868,6 +879,7 @@ impl Default for Project {
             punch_on: false,
             punch_in: 0.0,
             punch_out: 4.0,
+            modm: Default::default(),
         }
     }
 }
@@ -1051,6 +1063,13 @@ impl Project {
         p.beats_per_bar = p.beats_per_bar.clamp(1, 12);
         p.beat_unit = if p.beat_unit == 8 { 8 } else { 4 };
         p.sanitize();
+        for t in &mut p.tracks {
+            t.fx.truncate(super::insert::SLOTS);
+            for f in &mut t.fx {
+                f.sanitize();
+            }
+        }
+        p.modm.sanitize();
         Ok(p)
     }
     /// Pulls every loaded setting into the range its control can reach, so a hand-edited or damaged file

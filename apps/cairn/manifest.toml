@@ -1,6 +1,7 @@
 id = "cairn"
 name = "Cairn"
 category = "instrument"
+studio_tag = "synth"
 description = "A studio for beginners: make a loop in one tap, stack loops into a song, mix it, export it. Six tracks, wrong notes impossible."
 audio_outputs = ["Cairn"]
 mod_inputs = ["Mixer: Cairn Level"]

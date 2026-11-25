@@ -1,6 +1,7 @@
 id = "dexed"
 name = "Dexed"
 category = "instrument"
+studio_tag = "synth"
 description = "A DX7-compatible FM synth running Dexed's own engine. Loads real .syx banks."
 audio_outputs = ["Dexed"]
 notes_in = true

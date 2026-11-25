@@ -1,6 +1,7 @@
 id = "throat"
 name = "Throat"
 category = "instrument"
+studio_tag = "vocal"
 description = "A physical model of a vocal tract: squeeze the tube with the 16 pads to shape vowels, hisses and stops."
 audio_outputs = ["Throat"]
 notes_in = true

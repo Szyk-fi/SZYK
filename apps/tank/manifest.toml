@@ -1,6 +1,7 @@
 id = "tank"
 name = "Tank"
 category = "instrument"
+studio_tag = "synth"
 description = "A wave tank you play: pads are wave makers, walls reflect, two microphones listen, and the picture is the water you hear."
 audio_outputs = ["Tank"]
 notes_in = true

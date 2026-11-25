@@ -1,6 +1,7 @@
 id = "theremin"
 name = "Theremin"
 category = "instrument"
+studio_tag = "synth"
 description = "Play pitch and volume with the two depth sensors: sine, vocal, string and glass voices, scales, glide and vibrato."
 audio_outputs = ["Theremin"]
 note_outputs = ["Theremin"]

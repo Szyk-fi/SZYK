@@ -1,6 +1,7 @@
 id = "vistas"
 name = "Vistas"
 category = "instrument"
+studio_tag = "synth"
 description = "Generative cinematic scapes: pick a mood and key and it composes evolving ambient music across five synthesised layers."
 audio_outputs = ["Vistas"]
 notes_in = true

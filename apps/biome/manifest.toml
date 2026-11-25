@@ -1,6 +1,7 @@
 id = "biome"
 name = "Biome"
 category = "instrument"
+studio_tag = "synth"
 description = "An ecosystem that makes music: grazers sing, hunters keep the bass and thin them, plants drone. Pads call species, the stick moves a hand that feeds, scares, shelters or herds, and the seasons change the song."
 audio_outputs = ["Biome"]
 notes_in = true

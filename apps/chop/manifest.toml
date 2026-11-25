@@ -1,6 +1,7 @@
 id = "chop"
 name = "Chop"
 category = "instrument"
+studio_tag = "sampler"
 description = "Load or record a sample, choose 1–128 one-shots across pad banks or place manual slice markers, then record and loop your pad performance through two bus effects."
 audio_outputs = ["Chop"]
 notes_in = true

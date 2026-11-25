@@ -1,6 +1,7 @@
 id = "flock"
 name = "Flock"
 category = "instrument"
+studio_tag = "synth"
 description = "A flock of up to 24 birds, each a stream of sine grains: height is pitch, speed is loudness, the pads call them."
 audio_outputs = ["Flock"]
 notes_in = true

@@ -1,6 +1,7 @@
 id = "looper"
 name = "Looper"
 category = "effect"
+studio_tag = "sampler"
 description = "One-button live looper: record, overdub, undo, redo, half speed, reverse and multiply, synced to the clock, from the audio input or any app."
 audio_outputs = ["Looper"]
 audio_in = true

@@ -2,6 +2,7 @@ id = "orbit"
 name = "Orbit"
 module = "collection"
 category = "instrument"
+studio_tag = "synth"
 description = "Patterns that orbit the pads: a generative instrument."
 audio_outputs = ["Orbit"]
 notes_in = true

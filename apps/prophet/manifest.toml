@@ -1,6 +1,7 @@
 id = "prophet"
 name = "Rev2"
 category = "instrument"
+studio_tag = "synth"
 description = "Two-layer polyphonic synth: layers A and B, split and stack, native SysEx patch import, modulation, effects and sequencers."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/prophet.svg"

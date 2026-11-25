@@ -1,6 +1,7 @@
 id = "soundfont"
 name = "SoundFont"
 category = "instrument"
+studio_tag = "sampler"
 description = "Plays your SF2/SF3 sound banks with TinySoundFont (Bernhard Schelling, MIT): any General MIDI bank or single instrument."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/soundfont.svg"

@@ -1,6 +1,7 @@
 id = "plate"
 name = "Plate"
 category = "instrument"
+studio_tag = "synth"
 description = "A square metal plate made of its 36 resonant modes: strike and rub it with the pads, move the pickup with the stick."
 audio_outputs = ["Plate"]
 notes_in = true

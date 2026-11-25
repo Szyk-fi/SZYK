@@ -1,6 +1,7 @@
 id = "chipset"
 name = "Chipset"
 category = "instrument"
+studio_tag = "synth"
 description = "A chiptune instrument: two pulse channels with four duties, a 16-step triangle, a noise register, a 32-step wave you draw, step macros, the fast-arpeggio chord trick, drums, bit crush and speaker colours. Five pictures, 24 voices and 46 presets."
 audio_outputs = ["Chipset"]
 note_outputs = ["Chipset"]

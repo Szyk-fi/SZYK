@@ -14,4 +14,9 @@ mod_outputs = [
     "Studio: Auto 2",
     "Studio: Auto 3",
     "Studio: Auto 4",
+    "Studio: LFO 1",
+    "Studio: LFO 2",
+    "Studio: RANDOM",
+    "Studio: ENV",
+    "Studio: FOLLOW",
 ]

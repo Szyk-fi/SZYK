@@ -1,6 +1,7 @@
 id = "conductor"
 name = "Conductor"
 category = "instrument"
+studio_tag = "synth"
 description = "A four-part ensemble that follows your hands: the left depth sensor is the dynamics, the right one beats the tempo."
 audio_outputs = ["Conductor"]
 notes_in = true

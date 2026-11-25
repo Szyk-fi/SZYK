@@ -1,6 +1,7 @@
 id = "graft"
 name = "Graft"
 category = "instrument"
+studio_tag = "synth"
 description = "A spectral morph synth: play the pads and blend between a bowed and a hollow reed spectrum."
 audio_outputs = ["Graft"]
 notes_in = true

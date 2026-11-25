@@ -1,6 +1,7 @@
 id = "june60"
 name = "June-60"
 category = "instrument"
+studio_tag = "synth"
 description = "A six-voice vintage-style polysynth: DCO with sub, 24 dB ladder filter, ADSR, LFO and stereo chorus."
 # Launcher picture (an asset under assets/, tinted by the launcher; see launcher.rs icon_file).
 icon = "mi_icons/june60.svg"

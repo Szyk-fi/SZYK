@@ -2,6 +2,7 @@ id = "dream"
 name = "Dream"
 module = "collection"
 category = "instrument"
+studio_tag = "synth"
 description = "A slow, drifting generative instrument."
 audio_outputs = ["Dream"]
 notes_in = true

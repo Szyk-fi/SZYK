@@ -161,6 +161,59 @@ the mixdown and stems once placed on the arrangement. It needs the instrument
 set (PLAYS INTO), an audio source of the same name on the bus, and CNT-IN off
 (the take and the clip must start together).
 
+## Inserts, keys and modulators (Studio v2, engine half, 25 Nov 2026)
+
+Concept: `concepts/studio-wide-v2/studio-wide-v2-concept.md`. Branch `studio-v2`. This is the part that needs no new screen; the
+five-panel wide canvas (SOURCE | LOOPS | FX | MOD | ARRANGE) waits for the shared Pan mechanism (see "Not done" below). Everything here is
+driven from `Studio` methods (`chain.rs`) and tested headless against the real engine.
+
+**Insert chain** (`insert.rs`). Every track has up to 4 inserts (`SLOTS`), before the strip (fader, pan, sends). Kinds: FILTER (state
+variable, low / high / band pass), DRIVE (tanh with tone and level), CRUSH (bit depth and sample-rate reduction), EQ (low shelf 120 Hz,
+peak 200 Hz to 5 kHz, high shelf 6 kHz, plus or minus 12 dB), SQUEEZE (compressor, soft knee, 1 to 20 : 1), GATE (hysteresis, hold,
+range to -80 dB), LIMIT (instant attack, never passes its ceiling) and CHORUS. Each has four parameters, all 0..1 in the file, shown as
+real units by `insert::show`. The sends (reverb, delay) are unchanged and come after the chain. An insert that is off costs nothing and
+is bit for bit the dry signal; a kind change in a slot resets its state; NaN, infinity and runaway values are scrubbed at the insert's
+output. The chain is stored per track (`Track.fx`, optional in the file), so a FORMAT 1 project without it loads unchanged.
+
+**Keys (sidechain).** SQUEEZE and GATE take a KEY: `Own` (their own signal), `Track(n)` (another track's signal, read before any insert
+of its own) or `App(name)` (an app's AudioBus buffer, one buffer per insert, read with `try_lock`; a missed lock reads as silence for that
+block). A key is only read. Rule from `AUDIO_PATHS.md`: an app that a processor reads leaves the Mixer unless MONITOR is DIRECT. The Studio
+is not a processor (`registry::is_processor` is false: category `utility`, no audio input), so a key read never closes the keyed app's dry
+path; this is a test (`the_studio_is_not_a_processor...`), and so is "the kick is bit for bit the same with and without a key reading it".
+A note track has no audio of its own: `Track.tap` names the app it is heard through (read-only AudioBus buffer), and that buffer is what a
+key, FOLLOW and ENV read for that track. Reading wakes the app (the pump reads its source), like arming does.
+
+**Modulators** (`modsrc.rs`). Five per project, made on the audio thread once per block: LFO 1 and LFO 2 (sine, triangle, saw, square;
+free in Hz or locked to the beat, `beats` > 0), RANDOM (sample and hold, free or tempo locked, slew 0..1; fixed seed, so it repeats),
+ENV (attack and decay; fired by a note-on on a note track or by a hit above 0.1 on an audio track) and FOLLOW (the level of one track,
+fast up, `smooth_ms` down). Values 0..1. They are ModBus sources `Studio: LFO 1`, `Studio: LFO 2`, `Studio: RANDOM`, `Studio: ENV`,
+`Studio: FOLLOW` (declared in the manifest), so any app's dial can take them from its own mod sheet as well.
+
+**Routes.** `ModSetup.routes` (at most 32): source -> target, signed depth -1..1. Sources: the five, or any outside ModBus source (at most
+8 distinct per project, e.g. Pam's Workout Ch 3, Marbles, Tides). Targets: a track's volume, pan, send A or B, an insert's parameter (the
+audio thread applies these itself, so they are sample-block exact and cost nothing on the UI thread), or any app's modulation input on
+the ModBus (a `ModCable` per route, written each UI tick, so it adds to the dial and to every other cable on it). LFO 1, LFO 2 and RANDOM swing around the
+setting (`depth * (2 v - 1)`); ENV, FOLLOW and outside sources push from it (`depth * v`). A route is an offset: the setting itself is never
+overwritten, and removing the route puts the control back exactly (tested). Removing, moving or reordering an insert takes or renumbers
+the routes that name it. **LEARN** (`learn_start`): the next control that moves becomes the target: any Studio fader, pan, send or insert
+knob, or an app input that something moves on the ModBus. An app's own knob does not announce itself on the ModBus, so those are picked by
+name (`set_route_dst` / `mod_inputs`), not learned.
+
+**Manifest tags.** `studio_tag` in each instrument's manifest: `drums`, `bass`, `synth`, `sampler`, `vocal`, `audio-in` (`manifest::STUDIO_TAGS`).
+69 apps are tagged; every instrument that makes sound must carry one and every tag must be used (test in `manifest.rs`). An app without a
+tag shows under ANY APP in the SOURCE picker.
+
+**Tests** (`chain_tests.rs`, `insert.rs`, `modsrc.rs`, `manifest.rs`): per-kind DSP (filter modes, drive, crush levels, EQ gains, squeeze,
+gate, limiter ceiling, chorus), garbage and extremes (no NaN), a kick ducking a pad through a track key and through an app key, the kick
+unchanged, bypass bit exact, a chain of four and undo, CPU (8 tracks x 4 inserts, mean and worst per block, printed), LFO to a fader, to an
+insert parameter, to an app input and its release, an outside source driving a route, ENV and FOLLOW, LEARN (fader, knob, bus input),
+renumbering, save and load, an old project without any of the new fields, a damaged project that tries to overfill the chain.
+
+**Not done in this half:** the five panels and their pictures; the SOURCE picker's one-step "notes in AND audio from" and NEW COPY; the
+arrangement's scenes lane, mod lane and mini-map; project functions behind a long press on the title. Offline export (`persist::render`) runs the inserts and
+the built-in modulators; an `App` key reads silence there (the apps are not running), so a keyed compressor does nothing in a
+mixdown. Nothing was heard on hardware and the CPU figures are this Mac only.
+
 ## What is covered and what is not
 
 Covered: session grid with queued launch, scenes, stop clip/track/all, record
