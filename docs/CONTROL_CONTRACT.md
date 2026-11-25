@@ -161,6 +161,8 @@ An app whose picture is wider than the screen is a **wide app** (`docs/WIDE_CANV
 * **Touch**: a press that lands on a control belongs to it for the whole gesture, whatever the view does; a press on nothing pans. The header and the slider do not scroll.
 * **Pan settings** are four extra rows after the app's own controls with stable labels (`Pan: Turns per panel`, `Pan: Direction`, `Pan: Momentum`, `Pan: Detents`), defaults 1/4 turn, natural, on, on.
 
+* **Studio** is a wide app (`docs/STUDIO.md`, "The wide canvas"): SOURCE, LOOPS, FX, MOD and ARRANGE, LOOPS first. The focused dial is the slider touched last; D-pad left / right turn it and hop a panel only at its end or with none focused (this rule). UP / DOWN pick the track, SELECT launches the cursor's clip, L1 + left / right is the tempo. Its project functions are behind a long press on the project's name; its classic views stay reachable (CLASSIC VIEW, R1 past FILE returns). The pan rows are the last four rows of its Controls page.
+
 ## 5. What the screen must show
 
 These are the rules that make it *readable*; they are checked, not hoped for.

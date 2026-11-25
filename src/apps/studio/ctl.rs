@@ -960,6 +960,22 @@ impl Studio {
         self.status = format!("Track {} plays {}", t + 1, self.instrument_label(t));
     }
 
+    /// The SOURCE panel: track `t` plays instrument slot `idx` (None = nothing) and is heard through the audio
+    /// source `tap` (what FOLLOW, ENV and sidechain keys read). A track that was an audio track becomes a note track.
+    pub fn pick_source(&mut self, t: usize, idx: Option<usize>, tap: Option<String>) {
+        if t >= TRACKS {
+            return;
+        }
+        if self.p.tracks[t].kind != TrackKind::Midi {
+            self.set_kind(t, TrackKind::Midi);
+        }
+        self.routes[t].store(idx.unwrap_or(NONE), Ordering::Relaxed);
+        self.read_routes();
+        self.follow_live_route();
+        self.set_track_tap(t, tap);
+        self.status = format!("Track {} plays {}", t + 1, self.instrument_label(t));
+    }
+
     pub fn instrument_label(&self, t: usize) -> String {
         let r = self.routes[t].load(Ordering::Relaxed);
         if r == NONE {

@@ -214,6 +214,40 @@ arrangement's scenes lane, mod lane and mini-map; project functions behind a lon
 the built-in modulators; an `App` key reads silence there (the apps are not running), so a keyed compressor does nothing in a
 mixdown. Nothing was heard on hardware and the CPU figures are this Mac only.
 
+## The wide canvas (Studio v2, panels, 26 Nov 2026)
+
+Studio's face is a **wide canvas** (`docs/WIDE_CANVAS.md`): five panels of 704 px with a 16 px gap, left to right
+**SOURCE, LOOPS, FX, MOD, ARRANGE**. LOOPS is the panel it opens on. The shell pans the canvas (platter, slider, finger,
+D-pad) and the Studio paints the 800 x 432 window (`wide.rs`: one widget list that is both the picture and the touch
+map, so a button is where it is drawn). The header is fixed on every panel: the project's name, PLAY, STOP ALL,
+tempo (- number +) and the status line. The track a panel works on is the cursor's track (SOURCE and FX show a row of
+eight track chips; LOOPS and ARRANGE pick it from their own headers).
+
+| Panel | What it does |
+|---|---|
+| SOURCE | What the selected track plays. Category chips from each app's `studio_tag` (DRUMS, BASS, SYNTH, SAMPLER, VOCAL, AUDIO IN, ANY), then a page of apps (nine at a time, NOTHING first). Picking an app sets the track's instrument and the audio output it is heard through (the tap that FOLLOW, ENV and sidechain keys read). AUDIO IN lists the apps that hear the outside (they become an audio track recording it). |
+| LOOPS | The session: 8 track columns by scenes (five rows a page, the first button pages). Tap a clip to launch (an empty note slot makes a clip), a scene button launches a row, a track header selects it (tap again to stop it). Playing clips show pause bars, queued ones flash, recording is a red dot. |
+| FX | The selected track's chain (four slots, EMPTY + offers the eight effects), the selected insert's four parameters as sliders, ON / BYPASS, move up / down, REMOVE, the KEY (OWN signal, any other track, any app) and the gain reduction meter, and the channel strip (volume, pan, send A, send B). |
+| MOD | The five modulators (LFO 1, LFO 2, RANDOM, ENV, FOLLOW) with a live bar each, their settings as steppers, and the routes from the selected one: its target, a depth slider (-100 to +100), remove. LEARN on a modulator arms the next control that moves (any Studio fader, pan, send, insert slider, or an app's modulation input); tapping a route's name re-learns its target. |
+| ARRANGE | REC, PLAY, LOOP, zoom (8, 16, 32, 64 bars), scroll, and a lane per track with its clips on a bar ruler and the playhead. |
+
+**Project functions** sit behind a long press (0.6 s) on the project's name: NEW PROJECT, OPEN (a page of the projects
+on the card), SAVE, SAVE AS NEW, EXPORT MIX, EXPORT STEM (the selected track), EXPORT MIDI (the cursor's clip), CLASSIC
+VIEW and CLOSE. The sheet covers the window (no slider, no panning under it).
+
+**Classic views.** The five classic views (SESSION, CLIP, MIXER, ARRANGE, FILE) are unchanged and still do everything
+the panels do not (clip editors, automation, the on-screen keyboard to rename, punch, templates). CLASSIC VIEW in the
+project sheet shows them; R1 steps through them and past FILE returns to the wide canvas.
+
+**Keys.** The pads work as before (the 4 x 4 launch window of the cursor). D-pad LEFT / RIGHT turn the **focused dial**,
+the slider touched last (an insert parameter, a route's depth or a strip fader); at the end of its range, or with none
+focused, they hop a panel. UP / DOWN pick the track, SELECT launches the cursor's clip, L1 + LEFT / RIGHT is the tempo.
+The Pan settings (turns per panel, direction, momentum, detents) are the last four rows of the Controls page.
+
+**Not in this version.** A scene lane and a modulation lane on ARRANGE (modulation lives on MOD); renaming from the wide
+canvas (CLASSIC VIEW has the keyboard); the Pan settings are not saved with the project; the hold-modifier of the Pan
+mechanism is not wired (see `docs/WIDE_CANVAS.md`).
+
 ## What is covered and what is not
 
 Covered: session grid with queued launch, scenes, stop clip/track/all, record

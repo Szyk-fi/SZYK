@@ -30,6 +30,7 @@ pub mod queue;
 pub mod ui;
 #[allow(dead_code)]
 pub mod views;
+pub mod wide;
 
 use crate::app::{App, DawExtra, Input, SlintExtra};
 use crate::audio::AudioProcessor;
@@ -82,6 +83,7 @@ pub struct StudioApp {
     prev_keys: [u8; 128],
     held_pads: [u8; 16],
     entered: bool,
+    wide: wide::WideUi,
 }
 
 impl StudioApp {
@@ -96,7 +98,7 @@ impl StudioApp {
             st.autosave = Some(persist::autosave_dir());
         }
         let engine = Engine::with_inboxes(elink, outs, st.notes.inboxes());
-        Self { st, ui: Ui::new(), wave: views::WaveCache::default(), link, engine: Some(engine), bus_out, mix_level, ext_mix_level, prev_pads: [false; 16], prev_keys: [0; 128], held_pads: [0; 16], entered: false }
+        Self { st, ui: Ui::new(), wave: views::WaveCache::default(), link, engine: Some(engine), bus_out, mix_level, ext_mix_level, prev_pads: [false; 16], wide: wide::WideUi::new(), prev_keys: [0; 128], held_pads: [0; 16], entered: false }
     }
 
     /// The Mixer (or anything else) armed apps by name: give each an audio track.
@@ -467,15 +469,27 @@ impl StudioApp {
         }
         if input.shoulder_press[1] {
             let d = if input.shoulders[0] { -1 } else { 1 };
-            let v = self.ui.view.step(d);
-            self.ui.set_view(&mut self.st, v);
+            if !self.wide.on && d > 0 && self.ui.view == View::File {
+                // past the last classic view: back to the wide canvas
+                self.wide.on = true;
+                self.wide.focus = Some(wide::P_LOOPS);
+            } else if self.wide.on {
+                // the wide canvas has no views to step through
+            } else {
+                let v = self.ui.view.step(d);
+                self.ui.set_view(&mut self.st, v);
+            }
         }
         if reset_gesture(input) {
             self.reset();
+        } else if self.wide.on {
+            self.wide_keys(input);
         } else if input.knob1_press {
             self.centre();
         }
-        self.dpad(input);
+        if !self.wide.on {
+            self.dpad(input);
+        }
         for i in 0..16 {
             let down = input.grid[i];
             if down && !self.prev_pads[i] {
@@ -669,10 +683,16 @@ impl App for StudioApp {
             row("Reverse clip", clip.and_then(|c| c.as_audio()).map(|a| if a.reverse { "on" } else { "off" }.to_string()).unwrap_or_else(|| "audio clip".into())),
             row("Warp clip", clip.and_then(|c| c.as_audio()).map(|a| if a.warp { "on" } else { "off" }.to_string()).unwrap_or_else(|| "audio clip".into())),
             row("Clip quantise", clip.map(|c| c.quant.map(|q| q.label().to_string()).unwrap_or_else(|| "follow project".into())).unwrap_or_else(|| "no clip".into())),
-        ])
+        ].into_iter().chain(self.wide.pan.rows().into_iter().map(|(l, v)| crate::app::Setting { label: l.to_string(), value: v })).collect())
     }
 
     fn controller_adjust(&mut self, index: usize, delta: i32) {
+        // the last four rows are the pan settings (CONTROL_CONTRACT 4.6)
+        let own = self.controller_settings().map_or(0, |v| v.len()).saturating_sub(crate::ui_kit::pan::PAN_ROWS);
+        if index >= own {
+            self.wide.pan.adjust(index - own, delta);
+            return;
+        }
         let t = self.st.sel.0;
         let d = delta as f32 * 0.01;
         let tr = &self.st.p.tracks[t];
@@ -728,6 +748,11 @@ impl App for StudioApp {
     }
 
     fn controller_select(&mut self, index: usize) {
+        let own = self.controller_settings().map_or(0, |v| v.len()).saturating_sub(crate::ui_kit::pan::PAN_ROWS);
+        if index >= own {
+            self.wide.pan.reset(index - own);
+            return;
+        }
         if (1..=4).contains(&index) {
             self.ui.mix_focus = index - 1;
             self.ui.mix_page = if self.ui.mix_focus == 0 { 0 } else { 1 };
@@ -743,7 +768,11 @@ impl App for StudioApp {
     }
 
     fn hint(&self) -> String {
-        self.view_hint()
+        if self.wide.on {
+            self.wide_hint()
+        } else {
+            self.view_hint()
+        }
     }
 
     fn on_enter(&mut self) {
@@ -805,7 +834,40 @@ impl App for StudioApp {
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.wide.on {
+            // The rest picture: the canvas at rest on a panel with the shell's edge strips and slider drawn on it.
+            if let Some(f) = self.wide.focus.take() {
+                self.wide.at = f;
+            }
+            let at = self.wide.at;
+            return match crate::ui_kit::pan::rest_picture(self, at) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         SlintExtra::Daw(self.frame())
+    }
+
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.wide.on.then_some(&wide::SPEC)
+    }
+    fn paint_window(&mut self, view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        self.paint_at(view_x)
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        self.pointer_at(x, y, view_x)
+    }
+    fn focus_panel(&mut self) -> Option<usize> {
+        self.wide.focus.take()
+    }
+    fn take_panel_hop(&mut self) -> i32 {
+        std::mem::take(&mut self.wide.hop)
+    }
+    fn wide_modal(&self) -> bool {
+        self.wide.sheet != wide::Sheet::None
+    }
+    fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings {
+        self.wide.pan
     }
 
     fn tick(&mut self, input: &Input) {
@@ -813,6 +875,7 @@ impl App for StudioApp {
         self.follow_link();
         self.ui.tick(&mut self.st);
         self.handle(input);
+        self.wide_tick();
         self.publish_transport();
     }
 
@@ -919,3 +982,6 @@ pub(crate) mod tests;
 
 #[cfg(test)]
 mod audit_tests;
+
+#[cfg(test)]
+mod wide_tests;

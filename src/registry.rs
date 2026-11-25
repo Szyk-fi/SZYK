@@ -93,6 +93,9 @@ impl Registry {
 
     /// Puts everything `m` offers other apps on the buses (see `build`).
     fn declare(&self, m: &AppManifest) {
+        if let Some(tag) = &m.studio_tag {
+            crate::apps::studio::wide::set_tag(&m.id, tag);
+        }
         for name in &m.audio_outputs {
             self.audio_bus.declare(&m.id, name);
         }

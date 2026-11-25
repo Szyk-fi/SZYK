@@ -7,7 +7,8 @@ pub fn app() -> (StudioApp, Arc<AudioBus>, Arc<StudioLink>, Arc<NoteBus>) {
     let bus = Arc::new(AudioBus::new());
     let notes = Arc::new(NoteBus::new());
     let link = Arc::new(StudioLink::new());
-    let a = StudioApp::new(Arc::new(Clock::new()), Arc::clone(&notes), Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()), Arc::clone(&link));
+    let mut a = StudioApp::new(Arc::new(Clock::new()), Arc::clone(&notes), Arc::new(ModBus::new()), Arc::clone(&bus), Arc::new(MixerBus::new()), Arc::clone(&link));
+    a.wide.on = false;
     (a, bus, link, notes)
 }
 
