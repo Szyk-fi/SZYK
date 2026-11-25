@@ -349,6 +349,13 @@ impl App for LazyApp {
     fn play_surface(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.play_surface()) }
     fn owns_shoulders(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.owns_shoulders()) }
     fn platter(&self) -> Option<crate::platter::Motor> { self.instance.as_ref().and_then(|a| a.platter()) }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> { self.instance.as_ref().and_then(|a| a.wide()) }
+    fn paint_window(&mut self, view_x: i32, w: i32, h: i32) -> Vec<u8> { self.ensure().paint_window(view_x, w, h) }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool { self.unlatch(); let r = self.ensure().slint_pointer_wide(x, y, view_x); self.wake(); r }
+    fn focus_panel(&mut self) -> Option<usize> { self.instance.as_mut().and_then(|a| a.focus_panel()) }
+    fn take_panel_hop(&mut self) -> i32 { self.instance.as_mut().map_or(0, |a| a.take_panel_hop()) }
+    fn wide_modal(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.wide_modal()) }
+    fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings { self.instance.as_ref().map_or_else(Default::default, |a| a.pan_settings()) }
     fn play_column(&self) -> Option<crate::app::PlayColumn> { self.instance.as_ref().and_then(|a| a.play_column()) }
     fn assign_view(&self) -> Option<crate::app::assign::AssignView> {
         let a = self.instance.as_ref()?;

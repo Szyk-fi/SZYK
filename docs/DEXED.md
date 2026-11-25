@@ -1,30 +1,42 @@
 # DEXED
 
-A DX7-style six-operator FM synth with the whole DX7 editor on the screen. The sound is Dexed's own engine (msfa, Apache-2.0, "Modern" engine only) through `vendor/bridge/dexed_bridge.cc`. The screen is touch-first, in the style of Orrery, Constellation and Tidepool: you tap and drag the algorithm, the operators and the envelopes instead of stepping through parameter rows. Code: `src/apps/dexed/` (`algo.rs` the 32 algorithms as pictures, `voice.rs` the 155-byte voice, SysEx and macros, `ui.rs` the widgets and the painter, `files.rs` the player's files, `mod.rs` the app, `tests.rs`). Nothing here has been heard by ear or run on hardware; see "Measured, and what was not".
+A DX7-style six-operator FM synth with the whole DX7 editor on the screen. The sound is Dexed's own engine (msfa, Apache-2.0, "Modern" engine only) through `vendor/bridge/dexed_bridge.cc`. The screen is touch-first and one wide side-scrolling canvas of five panels (`docs/WIDE_CANVAS.md`): you tap and drag the algorithm, the operators and the envelopes instead of stepping through parameter rows. Code: `src/apps/dexed/` (`algo.rs` the 32 algorithms as pictures, `voice.rs` the 155-byte voice, SysEx and macros, `ui.rs` the widgets and the painter, `files.rs` the player's files, `mod.rs` the app, `tests.rs`). Nothing here has been heard by ear or run on hardware; see "Measured, and what was not".
 
 ## Using it
 
-It opens silent. Tap **HEAR** (the top of the SOUND page) and the current voice plays a chord for about a second: that is the first-minute path, one tap, no setup. The voice that opens is the first of the original **Factory ROVE Voices**. The 16 pads play it too.
+It opens silent. Tap **HEAR** (the orange button at the top right, always there) and the current voice plays a chord for about a second: that is the first-minute path, one tap, no setup. The voice that opens is the first of the original **Factory ROVE Voices**. The 16 pads play it too.
 
-The header always shows `<` voice name `>` , **A EDIT / B ORIG** (compare) and **STORE**. The tabs under it are the whole editor, one tap each:
+The editor is one **side-scrolling canvas of five panels** (`docs/WIDE_CANVAS.md`): turn the platter (a quarter turn per panel by default), drag the slider along the bottom or tap a panel's name on it, drag the background, or press the D-pad left / right when the focused dial is at its end. A strip of the next panel shows at the edge. The header never scrolls: `<` voice name `>` (tap the name to open the bank), **A EDIT / B ORIG** (compare), **STORE** and **HEAR**.
 
-| Tab | What is on it |
+| Panel | What is on it |
 |---|---|
-| SOUND | HEAR, the six operator switches (on/off, with each one's level), feedback, transpose, five macro sliders, the voice name |
-| ALGO | all 32 algorithms drawn: the operators as nodes, wires from modulator to the operator it feeds, carriers on the bottom row (the ones you hear), the feedback loop marked. Tap a node to open that operator; the arrows step through the algorithms, or open the grid of 32 thumbnails and tap one |
-| LEVEL | the operator rail on the left (tap another operator to switch), output level, velocity sensitivity, amplitude-mod sensitivity, the operator on/off switch |
-| PITCH | frequency mode (ratio or fixed), coarse, fine, detune, and the printed frequency |
-| SCALE | keyboard level scaling: break point, left and right depth and curve, and rate scaling |
-| ENV | the four-rate / four-level envelope as a graph. Drag a handle: left and right move its rate, up and down its level. The values are printed underneath |
-| LFO | wave, speed, delay, pitch and amplitude depth, key sync, and the pitch-mod sensitivity |
-| PEG | the pitch envelope, drawn and dragged like the operator envelope |
-| BANK | the bank browser (below), the store/recall/compare row, import and export |
+| OPERATORS | all six operators as rows: on/off, output level, mode (ratio or fixed), coarse, fine, detune and a small envelope. Tap the small envelope to open that operator on ENVELOPES |
+| ENVELOPES | the four-rate / four-level envelope as a big graph for the chosen operator or the pitch EG (seven chips pick which). Drag a handle: left and right move its rate, up and down its level. Under it the eight values as sliders; the operator's velocity, amp mod and rate scaling; on the right the keyboard level scaling: break point, left and right depth and curve |
+| ALGORITHM | all 32 algorithms drawn from the engine's own wiring table: operators as nodes (tap one to choose it), wires, carriers filled, the feedback loop marked. Arrows step, ALL 32 opens a grid of thumbnails, feedback, key sync, transpose. Under the diagram a **scope**: each operator's patch output level as a bar and the real output waveform |
+| LFO + PEG | wave, speed, delay, pitch and amplitude depth, key sync, pitch-mod sensitivity, a wave preview; and the pitch envelope, drawn and dragged like an operator's |
+| VOICE | five macro sliders (BRIGHT, BITE, ATTACK, TAIL, MOTION), the six operator switches, a level meter and the number of voices sounding, BANKS AND VOICES (opens the bank sheet), RECALL, INIT VOICE, NAME and STORE |
 
-"Reachable in two taps": every one of the 215 voice fields is on a page that is at most one tab (or one operator-rail tap) away from any other page; `every_parameter_is_two_taps_away_from_every_page_and_one_drag_sets_it_edge_to_edge` walks all of them. A field is changed by dragging its slider or, on the envelope, its handle; a slider's two halves also step by one.
+The **bank sheet** covers the VOICE panel: the banks and the 32 voices of the open one, SEARCH (an on-screen keyboard, which covers the whole window), FAVS, STORE, RECALL, EXPORT BANK, EXPORT VOICE, IMPORT, NAME and BACK.
+
+### The nine pages before the wide canvas, and where each went
+
+| Old page | Now |
+|---|---|
+| SOUND | VOICE (macros, operator switches, name), HEAR in the header, feedback and transpose on ALGORITHM, the algorithm in small is the diagram |
+| ALGO | ALGORITHM |
+| LEVEL | OPERATORS rows (output level, on/off); velocity and amp mod on ENVELOPES |
+| PITCH | OPERATORS rows (mode, coarse, fine, detune) |
+| SCALE | ENVELOPES, right column (break point, depths, curves) and rate scaling in its bottom row |
+| ENV | ENVELOPES |
+| LFO | LFO + PEG, left half |
+| PEG | LFO + PEG, right half, and ENVELOPES with the PEG chip |
+| BANK | the bank sheet over VOICE |
+
+Every field is on a panel; the walk that proves it is `every_field_has_a_48_pixel_control_in_some_panel_and_one_touch_sets_it_edge_to_edge`. **The brief and the old text said 215 fields. `Field::all()` has 145 entries** (6 operators x 21, 8 pitch-envelope values, 11 globals); the old figure was never matched by the table the engine and the tests use, and every entry of the table is reachable. A field is changed by dragging its slider or, on the envelope, its handle.
 
 ### Bank browser
 
-BANK lists the banks (every `.syx` in `dx7_presets/`, plus MY VOICES and anything you imported) and the 32 voices of the open bank. SEARCH opens an on-screen keyboard and filters the voices by name; the star next to a voice makes it a favourite, and FAVS shows only those. Favourites are saved by bank and voice name, so they survive a bank being edited.
+The bank sheet (tap the voice name, or BANKS AND VOICES on the VOICE panel) lists the banks (every `.syx` in `dx7_presets/`, plus MY VOICES and anything you imported) and the 32 voices of the open bank. SEARCH opens an on-screen keyboard and filters the voices by name; the star next to a voice makes it a favourite, and FAVS shows only those. Favourites are saved by bank and voice name, so they survive a bank being edited.
 
 ### Compare, store and recall
 
@@ -36,11 +48,11 @@ An edit never touches the bank. **A EDIT / B ORIG** swaps between the edited voi
 
 ### Macros, pads, encoders
 
-Five macros (BRIGHT, BITE, ATTACK, TAIL, MOTION) sit on the hero encoder pairs and on the SOUND page. They move many fields at once, on top of the voice and without changing it; the middle is the voice as stored. Controls pads (the play kit's Controls layer) reach the same macros plus voice, bank, level, bend, mod and octave.
+Five macros (BRIGHT, BITE, ATTACK, TAIL, MOTION) sit on the hero encoder pairs and on the VOICE panel. They move many fields at once, on top of the voice and without changing it; the middle is the voice as stored. Controls pads (the play kit's Controls layer) reach the same macros plus voice, bank, level, bend, mod and octave.
 
 ### Operator on/off
 
-Each operator has a switch on the SOUND page (the six chips) and on the operator rail of the four operator pages. It goes into the engine's own operator mask, so a switched-off operator is silent, and carriers and modulators both work as on a DX7.
+Each operator has a switch on the OPERATORS panel (its row) and on the VOICE panel (the six chips). It goes into the engine's own operator mask, so a switched-off operator is silent, and carriers and modulators both work as on a DX7.
 
 ## The voices
 
@@ -52,9 +64,12 @@ Three banks of 32 original voices, **Factory ROVE Voices**, **2** and **3**, bui
 
 ## Measured, and what was not
 
-- Tests: `src/apps/dexed/tests.rs` plus the unit tests in `algo.rs` and `voice.rs` (every control path: each of the 215 fields, the envelope handles, the algorithm nodes and grid, operator switches from the three places, compare, store and recall, import and export round trips with checksums, favourites, search, macros, the silent opening and the one-tap HEAR).
+- Tests: `src/apps/dexed/tests.rs` plus the unit tests in `algo.rs` and `voice.rs` (every control path: each of the 145 fields of `Field::all()`, the envelope handles, the algorithm nodes and grid, operator switches from the three places, compare, store and recall, import and export round trips with checksums, favourites, search, macros, the silent opening and the one-tap HEAR).
 - The wiring of every algorithm is decoded from the engine's flag table, not typed in; the carrier counts are checked against the printed DX7 chart.
 - Nobody listened to it: levels and balance were checked by measurement (frequency, RMS, release), not by ear.
 - Nothing ran on a Rove or a SNAP; CPU on the Cortex-M7 is unmeasured.
 - Dexed is not in the SNAP list, so it has no SNAP layout.
-- Touch targets: an envelope handle is picked by the nearest one within 40 px of the touch (an 80 px target, not the 48 px minimum per handle in the strict sense, but the graph itself is far larger); buttons and sliders are at least 48 px, checked by `every_widget_is_big_enough_inside_the_picture_and_nothing_overlaps`.
+- Touch targets: an envelope handle is picked by the nearest one within 40 px of the touch (an 80 px target, not the 48 px minimum per handle in the strict sense, but the graph itself is far larger); buttons and sliders are at least 48 px and text at least 14 px, checked by `every_widget_is_big_enough_inside_its_panel_and_nothing_overlaps` and `no_text_is_smaller_than_14_pixels`.
+- The wide canvas (`docs/WIDE_CANVAS.md`): the sound is unchanged (a hash of the rendered samples of five patches equals the one computed on main before this work: `the_sound_is_bit_exact_with_the_code_before_the_wide_canvas`). The scope on ALGORITHM shows each operator's **patch output level** (the engine does not expose a per-operator audio level) beside the **real output waveform** (the audio ring the shell already reads); nothing in it is simulated.
+- The platter detents and end stops the shell commands while Dexed pans are estimates and were never felt on a motor. The hold-modifier is not wired (the leftmost menu button is Home).
+- Paint cost and the pictures: see the work log entry in `AGENTS.md`.

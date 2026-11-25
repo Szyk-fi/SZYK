@@ -847,11 +847,20 @@ fn main() {
     });
     let apps_for_library=Rc::clone(&apps);let active_for_library=Rc::clone(&active);
     ui.on_library_search(move |query| {if let Some(idx)=*active_for_library.borrow(){apps_for_library.borrow_mut()[idx].1.slint_library_search(query.as_str());}});
+    // The wide canvas (src/ui_kit/pan.rs, docs/WIDE_CANVAS.md): one pan per wide app, for the session.
+    let wide = Rc::new(RefCell::new(portamax_sim::ui_kit::pan::WideShell::new()));
+    let wide_for_screen = Rc::clone(&wide);
     let apps_for_screen = Rc::clone(&apps);
     let active_for_screen = Rc::clone(&active);
     ui.on_screen_touched(move |x, y| {
         if let Some(idx) = *active_for_screen.borrow() {
-            apps_for_screen.borrow_mut()[idx].1.slint_pointer_pick(x, y);
+            let mut apps = apps_for_screen.borrow_mut();
+            let (name, app) = &mut apps[idx];
+            if app.wide().is_some() {
+                wide_for_screen.borrow_mut().pointer(app.as_mut(), name.as_str(), x, y);
+            } else {
+                app.slint_pointer_pick(x, y);
+            }
         }
     });
     // The Rove picture as a touch surface: the app gets the point in its own
@@ -1101,6 +1110,7 @@ fn main() {
 
     let ui_weak = ui.as_weak();
     let apps_for_timer = Rc::clone(&apps);
+    let wide_for_timer = Rc::clone(&wide);
     let popouts_for_timer = Rc::clone(&popouts);
     let apps_for_popouts = Rc::clone(&apps);
     let active_for_timer = Rc::clone(&active);
@@ -1385,7 +1395,10 @@ fn main() {
         {
             let bench = portamax_sim::platter::Bench::shared();
             bench.start();
-            let motor = active_for_timer.borrow().and_then(|i| apps_ref[i].1.platter());
+            // A wide app on screen: the shell commands the platter (detents between the panels) while it pans, the app
+            // keeps it when it has a use for it (`WideShell::step` decides, a frame behind the motor command).
+            let wide_app = active_for_timer.borrow().is_some_and(|i| apps_ref[i].1.wide().is_some());
+            let motor = active_for_timer.borrow().and_then(|i| apps_ref[i].1.platter()).or_else(|| if wide_app { wide_for_timer.borrow().motor() } else { None });
             // An app left running in the background keeps the motor while the app on screen has no use for the platter.
             let command = motor.or_else(|| apps_ref.iter().find_map(|(_, a)| if a.needs_background_audio() { a.platter() } else { None }));
             let command = command.or_else(|| {
@@ -1410,7 +1423,7 @@ fn main() {
             ui.set_live_platter_angle(angle.to_degrees().rem_euclid(360.0) as f32);
             // An app that has no use for the motor sees the platter as a jog wheel: turning it by hand scrolls
             // (half a turn a second is a full push on the old stick's vertical axis).
-            let jog = if motor.is_none() && held { (vel / std::f64::consts::PI).clamp(-1.0, 1.0) as f32 } else { 0.0 };
+            let jog = if motor.is_none() && held && !wide_app { (vel / std::f64::consts::PI).clamp(-1.0, 1.0) as f32 } else { 0.0 };
             ui.set_live_stick_y(jog);
         }
         let clicks = ui.get_live_stick_clicks();
@@ -1774,6 +1787,9 @@ fn main() {
                 let mut au = assign_for_timer.borrow_mut();
                 assign_pre(&mut au, &mut input, idx, ui.get_live_l1_held());
             }
+            if app.wide().is_some() {
+                wide_for_timer.borrow_mut().step(app.as_mut(), &app_name, &mut input, 0.033);
+            }
             app.tick(&input);
             let asg_hint = {
                 let mut au = assign_for_timer.borrow_mut();
@@ -1875,7 +1891,14 @@ fn main() {
             // every other app just gets `active_kind = 0` (the
             // generic full-width list).
             apply_play_column(&ui, app.play_column());
-            let extra = app.slint_extra();
+            let extra = if app.wide().is_some() {
+                match wide_for_timer.borrow_mut().frame(app.as_mut(), &app_name) {
+                    Some(e) => app::SlintExtra::Screen(e),
+                    None => app.slint_extra(),
+                }
+            } else {
+                app.slint_extra()
+            };
             let rove_dials: Option<Vec<(String, f32)>> = match &extra { app::SlintExtra::Rove(r) => Some(r.dials.iter().map(|d| (d.label.clone(), d.norm)).collect()), _ => None };
             apply_instrument_visual(&ui, extra);
             match rove_dials {

@@ -14,6 +14,8 @@
 use crate::apps::pedalboard::canvas::Canvas;
 use std::f32::consts::TAU;
 
+pub mod pan;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Face {
     /// Barlow 400, 14 px: captions.

@@ -525,6 +525,26 @@ pub trait App {
     /// What the app asks of the platter's motor this frame (`platter.rs`): a speed, a torque limit, a feel. `None`: the
     /// app does not use the platter (the motor is off and the shell shows the stick).
     fn platter(&self) -> Option<crate::platter::Motor> { None }
+
+    // ---- the wide canvas (`ui_kit/pan.rs`, docs/WIDE_CANVAS.md): all defaults, so an app that is not wide never sees it ----
+    /// An app whose picture is wider than the screen answers with its panels; the shell then pans it (platter, slider,
+    /// finger, D-pad) and calls `paint_window` instead of `slint_extra`. Default: not wide.
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> { None }
+    /// The 800 x 432 RGBA window of a wide app's canvas, the canvas shifted left by `view_x` pixels. The app paints only
+    /// what shows (never the whole canvas) and leaves the edge strips and the slider to the shell.
+    fn paint_window(&mut self, view_x: i32, w: i32, h: i32) -> Vec<u8> { let _ = (view_x, w, h); Vec::new() }
+    /// A touch for a wide app: `x` in window pixels, `view_x` the view offset latched when the finger came down (a
+    /// canvas x is `x + view_x`); `(-1, -1)` is the lift. True when the press landed on one of the app's controls (the
+    /// finger then belongs to it, even while the view moves); false when it landed on nothing (the shell pans).
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool { let _ = view_x; self.slint_pointer_pick(x, y); true }
+    /// The panel the app wants in view now (returned once, then cleared): a tap that opens something on another panel.
+    fn focus_panel(&mut self) -> Option<usize> { None }
+    /// A D-pad left (-1) or right (+1) the app had no use for inside its panel, returned once: the shell hops a panel.
+    fn take_panel_hop(&mut self) -> i32 { 0 }
+    /// True while the app shows something that covers the whole window (a keyboard): no slider, no edge strips, no pan.
+    fn wide_modal(&self) -> bool { false }
+    /// The pan settings (turns per panel, direction, momentum, detents).
+    fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings { crate::ui_kit::pan::PanSettings::default() }
     /// The shared play column (see play_kit.rs) when the app is on its
     /// play view; `None` shows the usual parameter list instead.
     fn play_column(&self) -> Option<PlayColumn> { None }

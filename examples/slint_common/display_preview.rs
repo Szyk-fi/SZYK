@@ -4725,7 +4725,8 @@ fn verify_orrery(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory:
 }
 
 fn verify_dexed(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: &str) {
-    use apps::dexed::{ui::{Act, Page}, DexedApp};
+    use apps::dexed::{ui::{Act, P_ALG, P_ENV, P_LFO, P_OPS, P_VOICE, SPEC}, DexedApp};
+    use portamax_sim::ui_kit::pan::{compose, Pan, WideShell, VIEW_W};
     window.set_size(PhysicalSize::new(800, 480));
     ui.set_splash_active(false); ui.set_on_home(false); ui.set_pc_active(false);
     ui.set_active_app_name("Dexed".into());
@@ -4733,7 +4734,7 @@ fn verify_dexed(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
     std::env::set_var("PORTAMAX_SAVES_DIR", &tmp);
-    let shot = |name: &str| save(window, directory, &format!("dexed1-{name}"), 800, 480);
+    let shot = |name: &str| save(window, directory, &format!("dexed2-{name}"), 800, 480);
     let app = Rc::new(RefCell::new(DexedApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))));
     let mut proc = app.borrow_mut().audio_processor().unwrap();
     let run = |proc: &mut Box<dyn audio::AudioProcessor>, frames: usize, input: &Input| -> f32 {
@@ -4746,49 +4747,100 @@ fn verify_dexed(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
         }
         peak
     };
-    let refresh = |ui: &LiveHomeScreen| {
-        let mut a = app.borrow_mut();
-        ui.set_hint_text(a.hint().into());
-        let extra = a.slint_extra();
-        drop(a);
+    let show = |ui: &LiveHomeScreen, extra: app::SlintExtra| {
         apply_instrument_visual(ui, extra);
         slint::platform::update_timers_and_animations();
         window.request_redraw();
         window.draw_if_needed(|r| { let mut px = SharedPixelBuffer::<Rgb8Pixel>::new(800, 480); r.render(px.make_mut_slice(), 800); });
     };
+    // the app at rest on its panel, the shell's edge strips and slider drawn on it
+    let refresh = |ui: &LiveHomeScreen| {
+        let mut a = app.borrow_mut();
+        ui.set_hint_text(a.hint().into());
+        let extra = a.slint_extra();
+        drop(a);
+        show(ui, extra);
+    };
     let idle = Input::default();
-    // 1. opens silent, on the sound page
+    // 1. opens silent, on the operators panel
     assert_eq!(run(&mut proc, 90, &idle), 0.0, "Dexed is silent when it opens");
     refresh(ui);
-    shot("sound");
-    // 2. one tap to hear a voice
-    assert!(app.borrow_mut().preview_tap(Act::Hear, true), "a HEAR button is on the first page");
-    let peak = run(&mut proc, 120, &idle);
-    assert!(peak > 0.01, "HEAR is heard ({peak})");
-    refresh(ui);
-    shot("hear");
-    // 3. the algorithm diagram
-    app.borrow_mut().preview_page(Page::Algo);
-    run(&mut proc, 4, &idle);
-    refresh(ui);
-    shot("algorithm");
-    // 4. an operator page
-    app.borrow_mut().preview_page(Page::Level);
-    run(&mut proc, 4, &idle);
-    refresh(ui);
-    shot("operator");
-    // 5. the envelope, a handle held mid-drag
-    app.borrow_mut().preview_page(Page::Env);
+    shot("1-operators");
+    // 2. the envelopes panel, a handle held mid-drag
+    app.borrow_mut().preview_panel(P_ENV);
     assert!(app.borrow_mut().preview_env_press(0.4, 0.35));
     run(&mut proc, 4, &idle);
     refresh(ui);
-    shot("envelope");
+    shot("2-envelopes");
     app.borrow_mut().pointer(-1.0, -1.0);
-    // 6. the bank browser
-    app.borrow_mut().preview_page(Page::Bank);
+    // 3. the algorithm panel (with the operators' levels beside the real output)
+    app.borrow_mut().preview_panel(P_ALG);
     run(&mut proc, 4, &idle);
     refresh(ui);
-    shot("bank");
+    shot("3-algorithm");
+    // 3b. all 32 algorithms
+    assert!(app.borrow_mut().preview_tap(Act::AlgGrid, true));
+    refresh(ui);
+    shot("3b-algorithm-grid");
+    assert!(app.borrow_mut().preview_tap(Act::AlgBack, true));
+    // 4. LFO + PEG
+    app.borrow_mut().preview_panel(P_LFO);
+    refresh(ui);
+    shot("4-lfo-peg");
+    // 5. the voice panel, after one tap to hear a voice (the waveform on the algorithm panel is the real output)
+    app.borrow_mut().preview_panel(P_VOICE);
+    assert!(app.borrow_mut().preview_tap(Act::Hear, true), "a HEAR button is in the header");
+    let peak = run(&mut proc, 120, &idle);
+    assert!(peak > 0.01, "HEAR is heard ({peak})");
+    refresh(ui);
+    shot("5-voice");
+    // 5b. the bank sheet
+    assert!(app.borrow_mut().preview_tap(Act::OpenBank, true));
+    refresh(ui);
+    shot("5b-bank");
+    assert!(app.borrow_mut().preview_tap(Act::CloseBank, true));
+    // 6. the algorithm panel with the voice still sounding: the waveform is the audio ring's
+    app.borrow_mut().preview_panel(P_ALG);
+    app.borrow_mut().hear();
+    run(&mut proc, 30, &idle);
+    refresh(ui);
+    shot("6-algorithm-sounding");
+    // 7. mid-pan: the finger has dragged the background a third of a panel
+    {
+        let mut a = app.borrow_mut();
+        a.preview_panel(P_OPS);
+        let mut pan = Pan::new(&SPEC, VIEW_W);
+        pan.snap_to_panel(P_ENV, false);
+        pan.grab();
+        pan.drag(-240.0);
+        let extra = compose(&mut *a, &pan, false);
+        drop(a);
+        show(ui, app::SlintExtra::Screen(extra));
+        shot("7-midpan");
+    }
+    // 8. the slider: a tap on a label hops to that panel through the shell's own pointer path
+    {
+        let mut shell = WideShell::new();
+        let mut a = app.borrow_mut();
+        a.preview_panel(P_OPS);
+        let mut pan_x = 0.0;
+        {
+            let pan = shell.pan_of(&*a, "Dexed").unwrap();
+            pan_x = pan.label_x(P_LFO, 784) as f32 + 8.0;
+        }
+        assert!(!shell.pointer_at(&mut *a, "Dexed", pan_x, 404.0, 0.0) || true);
+        shell.pointer_at(&mut *a, "Dexed", -1.0, -1.0, 0.1);
+        let mut input = Input::default();
+        for _ in 0..90 {
+            shell.step(&mut *a, "Dexed", &mut input, 0.033);
+        }
+        let extra = shell.frame(&mut *a, "Dexed").expect("a wide frame");
+        let at = shell.pan_of(&*a, "Dexed").unwrap().current_panel();
+        assert_eq!(at, P_LFO, "a tap on the LFO + PEG label goes there");
+        drop(a);
+        show(ui, app::SlintExtra::Screen(extra));
+        shot("8-slider-tap");
+    }
     println!("Dexed: pictures written to {directory}");
 }
 

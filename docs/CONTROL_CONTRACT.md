@@ -151,6 +151,16 @@ state, Delete, Clear, Overwrite, Load over unsaved edits) requires **hold
 SELECT** with the same filling ring as reset. A tap shows "hold to confirm".
 Saving, storing into an empty slot, and anything undoable stay one tap.
 
+### 4.6 The wide canvas (the pan rule)
+
+An app whose picture is wider than the screen is a **wide app** (`docs/WIDE_CANVAS.md`). The shell pans it; the app stays a window onto the canvas. The rules that keep it inside this contract:
+
+* **The platter pans the view** (relative, a quarter turn per panel by default, momentum, detents). Priority, highest first: a finger on the on-screen slider, the hold-modifier, an app that keeps the platter (`platter()`), then the wide app without one. An app that keeps the platter is never panned by it.
+* **D-pad left / right still change a value** (4.2). A wide app hops a panel only when the D-pad turned nothing (the focused dial is at its end). Nothing the D-pad did before is lost.
+* **Home (F1) is never a modifier.** "Home always works" (4.4). The hold-modifier for the platter is therefore not wired to a menu button until the owner picks a free control.
+* **Touch**: a press that lands on a control belongs to it for the whole gesture, whatever the view does; a press on nothing pans. The header and the slider do not scroll.
+* **Pan settings** are four extra rows after the app's own controls with stable labels (`Pan: Turns per panel`, `Pan: Direction`, `Pan: Momentum`, `Pan: Detents`), defaults 1/4 turn, natural, on, on.
+
 ## 5. What the screen must show
 
 These are the rules that make it *readable*; they are checked, not hoped for.
