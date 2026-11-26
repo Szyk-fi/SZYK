@@ -3422,3 +3422,9 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - What: matte black plates (front #151515, frame #0f0f0f), 1 mm corners, white keys with engraved legends, power on the right edge, 23 mm platter, honeycomb grille (31 hexes) at the top right, 6.0 x 2.8 mm ToF slots.
 - Sources: geometry from `rove_mech_v16.py` (v22 scripts not on the Mac), speaker / finish / legends from the 21 Nov notes. Compared to the model's numbers only, not to a physical unit.
 - Not done: SZYK end engraving and the ROVE decal (position unknown).
+
+### 26 Nov 2026 (claude/accent-colors): user-chosen highlight colours
+- Owner request: change the main highlight colour in Settings, and choose a colour per app, so people can customise.
+- Files: `src/theme.rs` (presets, Hsv, per-app colours, resolve, legibility, saving), `src/colour_sheet.rs` (the COLOUR sheet's rules and tests), `src/theme_audit.rs`, `src/apps/settings.rs` (Highlight Preset, Highlight In Apps), `examples/slint_home_live/colour_ui.rs` + `slint_home_live.rs` + `visuals.rs` (the sheet in the shell, colour resolution, saving), `examples/slint_common/home_ui.rs` + `device_frame.slint` (the sheet, the name hold), Etch / FATHOM / Scribble / Phrase / Chisel / Vantage (`NATIVE_ACCENT` + `accent()`), `docs/THEME.md`.
+- Default unchanged: nothing saved, nothing set: every app resolves to its own design colour.
+- Learned: the shell already had one accent wheel (menu only; flavoured apps ignored it); the per-app seam is `apply_flavour` and `app_palette` plus the live accent. A copy of an app shares its original's colour. Needs `vendor/eurorack` copied (rsync) from wt-latest to build.

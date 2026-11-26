@@ -32,7 +32,7 @@
 //! see live_midi.rs.
 
 // The simulator's modules come from the library (`src/lib.rs`); re-exported here so `crate::app::...` paths keep working.
-pub use portamax_sim::{app, arpeggiator, audio, clock, audio_bus, audio_devices, clouds_ffi, controller, controller_map, defaults, touch_range, trigger_buttons, gamepad_gilrs, display, led_output, pad_lights, manifest, midi_map, mixer_bus, modbus, studio_link, rig, contract, patch, patch_guide, patch_map, patch_home, instances, keyboard, paramlist, presets, plaits_ffi, flavour, synthesis, registry, spleen_fonts, startup_logo, theme, util, apps, note_bus, player_bus, midi_devices, io_cards, snap_input, launcher_styles};
+pub use portamax_sim::{app, colour_sheet, arpeggiator, audio, clock, audio_bus, audio_devices, clouds_ffi, controller, controller_map, defaults, touch_range, trigger_buttons, gamepad_gilrs, display, led_output, pad_lights, manifest, midi_map, mixer_bus, modbus, studio_link, rig, contract, patch, patch_guide, patch_map, patch_home, instances, keyboard, paramlist, presets, plaits_ffi, flavour, synthesis, registry, spleen_fonts, startup_logo, theme, util, apps, note_bus, player_bus, midi_devices, io_cards, snap_input, launcher_styles};
 #[cfg(target_os = "macos")]
 pub use portamax_sim::gamepad;
 pub use portamax_sim::run_inference;
@@ -217,7 +217,7 @@ fn app_palette(name: &str) -> Option<(slint::Color, slint::Color, slint::Color, 
     // no per-app palettes, they all follow the Settings colour wheel.
     // A flavoured app (src/flavour/) carries its own palette: the chrome and every part of its screen follow it.
     if let Some(d) = flavour::lookup_by_name(name) {
-        return Some((c(d.bg), c(d.ink), c(d.accent), c(d.dim)));
+        return Some((c(d.bg), c(d.ink), c(theme::accent_for(name, d.accent)), c(d.dim)));
     }
     return None;
     // (bg, ink/title, accent, dim)
@@ -500,6 +500,9 @@ pub(crate) use presets_ui::*;
 #[path = "slint_home_live/assign_ui.rs"]
 mod assign_ui;
 pub(crate) use assign_ui::*;
+#[path = "slint_home_live/colour_ui.rs"]
+mod colour_ui;
+pub(crate) use colour_ui::*;
 
 #[path = "slint_home_live/dials.rs"]
 mod dials;
@@ -592,6 +595,9 @@ fn main() {
     let midi_map = Arc::new(midi_map::MidiMap::new());
     let accent = Arc::new(theme::ThemeColor::new(theme::ACCENT_DEFAULT_HUE, theme::ACCENT_DEFAULT_SAT, theme::ACCENT_DEFAULT_VAL));
     let background = Arc::new(theme::ThemeColor::new(theme::BG_DEFAULT_HUE, theme::BG_DEFAULT_SAT, theme::BG_DEFAULT_VAL));
+    // What the owner chose last time (accent, background, the apps' own colours); nothing saved, nothing changes.
+    theme::load_from(&theme::path(), &accent, &background);
+    let theme_persist = Rc::new(RefCell::new(theme::Persist::new(&accent, &background)));
     let master_volume = Arc::new(AtomicF32::new(1.0));
     let modbus = Arc::new(ModBus::new());
     let audio_bus = Arc::new(AudioBus::new());
@@ -681,6 +687,13 @@ fn main() {
     { let p = Rc::clone(&preset_ui); ui.on_preset_chip(move |i| p.borrow_mut().pending.push(PresetEv::Chip(i.max(0) as usize))); }
     { let p = Rc::clone(&preset_ui); ui.on_preset_btn(move |i| p.borrow_mut().pending.push(PresetEv::Btn(i))); }
     // The ASSIGN sheet: every tap becomes an event the next frame turns into one command for the app's router.
+    // The COLOUR sheet (src/colour_sheet.rs, docs/THEME.md): every tap becomes an event the next frame applies.
+    let colour_ui = Rc::new(RefCell::new(ColourUi::new()));
+    { let c = Rc::clone(&colour_ui); ui.on_colour_follow(move || c.borrow_mut().pending.push(colour_sheet::Ev::Follow)); }
+    { let c = Rc::clone(&colour_ui); ui.on_colour_pick(move |i| c.borrow_mut().pending.push(colour_sheet::Ev::Swatch(i.max(0) as usize))); }
+    { let c = Rc::clone(&colour_ui); ui.on_colour_hue_set(move |f| c.borrow_mut().pending.push(colour_sheet::Ev::Hue(f))); }
+    { let c = Rc::clone(&colour_ui); ui.on_colour_bright_set(move |f| c.borrow_mut().pending.push(colour_sheet::Ev::Bright(f))); }
+    { let c = Rc::clone(&colour_ui); ui.on_colour_close(move || c.borrow_mut().pending.push(colour_sheet::Ev::Close)); }
     let assign_ui = Rc::new(RefCell::new(AssignUi::new()));
     { let a = Rc::clone(&assign_ui); ui.on_assign_src(move |i| a.borrow_mut().pending.push(AsgEv::Src(i.max(0) as usize))); }
     { let a = Rc::clone(&assign_ui); ui.on_assign_slot(move |i| a.borrow_mut().pending.push(AsgEv::Slot(i.max(0) as usize))); }
@@ -1115,6 +1128,8 @@ fn main() {
     let mod_for_timer = Rc::clone(&mod_sheet);
     let preset_for_timer = Rc::clone(&preset_ui);
     let assign_for_timer = Rc::clone(&assign_ui);
+    let colour_for_timer = Rc::clone(&colour_ui);
+    let persist_for_timer = Rc::clone(&theme_persist);
     let slide_for_timer = Rc::clone(&slide);
     let (trigger_for_timer, slot_for_timer) = (Rc::clone(&trigger), Rc::clone(&trig_slot));
     let pending_reset_timer = Rc::clone(&pending_reset);
@@ -1210,8 +1225,12 @@ fn main() {
         // "keep that for the menu" instruction.
         let (ar, ag, ab) = accent_for_timer.rgb();
         let (br, bg, bb) = background_for_timer.rgb();
-        ui.set_live_accent(slint::Color::from_rgb_u8(ar, ag, ab));
+        // The shared accent is nudged until it stands out from the screen (a colour that already does is not touched).
+        theme::publish_global(accent_for_timer.as_hsv().rgb());
+        let (dr, dg, db) = { let d = theme::legible_on(accent_for_timer.as_hsv(), background_for_timer.as_hsv().rgb()).rgb(); ((d >> 16) as u8, (d >> 8) as u8, d as u8) };
+        ui.set_live_accent(slint::Color::from_rgb_u8(dr, dg, db));
         ui.set_live_bg(slint::Color::from_rgb_u8(br, bg, bb));
+        persist_for_timer.borrow_mut().tick(&accent_for_timer, &background_for_timer, std::time::Instant::now(), &theme::path());
         ui.set_live_ink(slint::Color::from_rgb_u8(255, 255, 255));
         ui.set_theme_accent_swatch(slint::Color::from_rgb_u8(ar, ag, ab));
         ui.set_theme_bg_swatch(slint::Color::from_rgb_u8(br, bg, bb));
@@ -1566,6 +1585,7 @@ fn main() {
 
         if is_home {
             assign_home(&ui, &mut assign_for_timer.borrow_mut());
+            colour_home(&ui, &mut colour_for_timer.borrow_mut());
             push2_ui.home();
             // Reset any bespoke visual left over from whichever app
             // was last active, but keep driving the pads if something
@@ -1696,6 +1716,13 @@ fn main() {
                 ui.set_live_bg(pbg);
                 ui.set_live_ink(pink);
             }
+            // An app of its own colour (the COLOUR sheet) wears it, flavoured or not; legibility is the sheet's job.
+            if flavour::lookup_by_name(apps_ref[idx].0.as_str()).is_none() {
+                if let Some(h) = theme::app_override(apps_ref[idx].0.as_str()) {
+                    let c = h.rgb();
+                    ui.set_live_accent(slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8));
+                }
+            }
             apply_flavour(&ui, apps_ref[idx].0.as_str());
             // Set every tick (not just on the home-list transition
             // that first entered an app) -- F1/F2/F4's own shortcuts
@@ -1766,6 +1793,12 @@ fn main() {
                     input.knob2 += pick_rest.2.signum();
                     pick_rest.2 -= pick_rest.2.signum();
                 }
+            }
+            {
+                let mut cu = colour_for_timer.borrow_mut();
+                colour_pre(&mut cu, &mut input, idx, ui.get_live_l1_held(), ui.get_live_title_held(), std::time::Instant::now());
+                colour_apply(&mut cu, &app_name, &background_for_timer);
+                colour_frame(&ui, &cu);
             }
             // The hardware encoder click twice in the menu = the same double tap as on the screen: the selected row
             // goes back to its default (the play view already has knob 2 press = reset the pair).

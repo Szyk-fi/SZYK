@@ -53,6 +53,8 @@ without a picture shows its icon instead. The pictures are regenerated with `too
 
 **Launcher styles.** Settings > Appearance > Launcher Style swaps this list for DECK, ORBIT, WALL, MARQUEE or SHELF (section 17); DECK is the default and CLASSIC is still there.
 
+**Highlight colours.** Settings > Appearance has the accent wheel, a row of twelve **Highlight Presets** and **Highlight In Apps** (*Own look*, the default, or *Every app*). To give one app a colour of its own, open it and hold its name at the top of the screen for half a second (or hold L1 and press K1): the COLOUR sheet has a FOLLOW switch, twelve swatches and HUE and LIGHT tracks, and the app changes behind it as you go. A colour that would disappear into the screen is brightened (never changed in hue) until it stands out. Your choices are kept across restarts. Details: `docs/THEME.md`.
+
 **FIND and TOUR (Apps list).** Under the sections, **FIND** opens a letter pad in the right-hand column (A to Z, 1 to 4,
 SPACE, DEL, CLEAR, DONE; every key is at least 36 px). The list narrows as you spell: apps whose name starts with the
 letters come first, then a word of the name, then the name containing them, then apps whose description or section does;

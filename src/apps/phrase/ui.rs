@@ -21,7 +21,12 @@ pub const PH_QUICK: i32 = 104;
 pub const BAR_Y: i32 = 380;
 pub const BAR_H: i32 = 52;
 
-pub const ACCENT: u32 = 0x7FE0C0;
+/// The highlight this app is drawn with when the owner has chosen nothing else.
+pub const NATIVE_ACCENT: u32 = 0x7FE0C0;
+/// The highlight now: the app's own colour, the shared accent when apps follow it, else `NATIVE_ACCENT` (docs/THEME.md).
+pub fn accent() -> u32 {
+    crate::theme::accent_for("Phrase", NATIVE_ACCENT)
+}
 /// Lead, bass, chords, drums: the lane colours (LEAD, BASS, KEYS and KIT of the shared look).
 pub const LANE_RGB: [u32; 4] = [0xE9B44C, 0x4FB6D9, 0xA58BE8, 0xE8705F];
 pub const LANE_WORDS: [&str; 4] = ["LEAD", "BASS", "CHORDS", "DRUMS"];
@@ -186,9 +191,9 @@ pub fn paint_bars(c: &mut Canvas, b: &Bars) {
         let (_, y, _, h) = tab_rect(i);
         let on = i == b.view;
         let base = y + h / 2 + 5;
-        text(c, b.names[i], 24, base, Face::M14, if on { ACCENT } else { INK }, -1, 2.0);
+        text(c, b.names[i], 24, base, Face::M14, if on { accent() } else { INK }, -1, 2.0);
         if on {
-            c.rect(24, base + 9, 30, 2, ACCENT);
+            c.rect(24, base + 9, 30, 2, accent());
         }
         if i > 0 {
             c.rect(24, y, 92, 1, LINE);
@@ -196,7 +201,7 @@ pub fn paint_bars(c: &mut Canvas, b: &Bars) {
     }
     // the bottom bar: three words, A / B, the four lanes
     c.rect(24, SHEET_Y, 752, 1, LINE);
-    text(c, "GENERATE", GEN.0 + GEN.2 / 2, 411, Face::M14, ACCENT, 0, 2.0);
+    text(c, "GENERATE", GEN.0 + GEN.2 / 2, 411, Face::M14, accent(), 0, 2.0);
     for (r, name, usable) in [(UNDO, "UNDO", b.can_undo), (REDO, "REDO", b.can_redo)] {
         c.rect(r.0, BAR_Y + 14, 1, 24, LINE2);
         text(c, name, r.0 + r.2 / 2, 411, Face::M14, if usable { INK } else { OFF }, 0, 2.0);
@@ -243,7 +248,7 @@ pub fn paint_quick(c: &mut Canvas, styles: &[&str; 12], style: usize, len_i: usi
         let fw = (r.2 as f32 * *v as f32 / 10.0) as i32;
         c.rect(r.0, r.1 + 35, r.2, 1, LINE2);
         if fw > 0 {
-            c.rect(r.0, r.1 + 34, fw, 2, ACCENT);
+            c.rect(r.0, r.1 + 34, fw, 2, accent());
         }
         c.circle((r.0 + fw) as f32, (r.1 + 35) as f32, 5.0, INK);
     }
@@ -265,5 +270,5 @@ pub struct RowText {
 pub fn paint_menu(c: &mut Canvas, title: &str, rows: &[RowText], focus: usize, page: usize, pages: usize, status: &str) {
     let rows: Vec<crate::ui_kit::SheetRow> = rows.iter().map(|r| crate::ui_kit::SheetRow { label: &r.label, value: &r.value, frac: r.frac }).collect();
     let page_words = format!("PAGE {}/{}", page + 1, pages);
-    crate::ui_kit::sheet(c, &crate::ui_kit::Sheet { sub: "PHRASE  \u{b7}", name: title, accent: ACCENT, rows: &rows, focus, page, pages, status, words: [&page_words, "PRESETS", "MIDI FILE", "CLOSE"] });
+    crate::ui_kit::sheet(c, &crate::ui_kit::Sheet { sub: "PHRASE  \u{b7}", name: title, accent: accent(), rows: &rows, focus, page, pages, status, words: [&page_words, "PRESETS", "MIDI FILE", "CLOSE"] });
 }

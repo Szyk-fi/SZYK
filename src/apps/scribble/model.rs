@@ -20,7 +20,12 @@ pub const M_ROLL: i32 = 9;
 pub const M_RISER: i32 = 10;
 pub const M_PHASE: i32 = 11;
 
-pub const ACCENT: u32 = 0xE4572E;
+/// The highlight this app is drawn with when the owner has chosen nothing else.
+pub const NATIVE_ACCENT: u32 = 0xE4572E;
+/// The highlight now: the app's own colour, the shared accent when apps follow it, else `NATIVE_ACCENT` (docs/THEME.md).
+pub fn accent() -> u32 {
+    crate::theme::accent_for("Scribble", NATIVE_ACCENT)
+}
 /// The colours of the four cue points.
 pub const CUE_RGB: [u32; 4] = [0xE9B44C, 0x4FB6D9, 0xA58BE8, 0x7FE0C0];
 

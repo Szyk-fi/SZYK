@@ -163,7 +163,7 @@ impl Mode for Step {
         let here = cx.sh.step_cells[now].load(Relaxed);
         let mut tiles: [Tile; 8] = Default::default();
         for k in 0..8 {
-            tiles[k] = Tile { text: note_name(ring_note(root, scale, k) + 12 * cx.sh.get(ST_OCT)), on: self.flash[k] > 0, dot: (here >> k & 1 != 0).then_some(ACCENT) };
+            tiles[k] = Tile { text: note_name(ring_note(root, scale, k) + 12 * cx.sh.get(ST_OCT)), on: self.flash[k] > 0, dot: (here >> k & 1 != 0).then_some(accent()) };
         }
         let count: u32 = cx.sh.step_cells[..steps].iter().map(|c| c.load(Relaxed).count_ones()).sum();
         Panel {
@@ -258,12 +258,12 @@ impl Mode for Step {
             let a = s as f32 / steps as f32 * tau;
             let half = 0.36 / steps as f32 * tau;
             // the ring of steps: the one at the playhead in ink, those with notes in the accent
-            let (rgb, w) = if s == now { (kit::INK, 6.0) } else if cells != 0 { (ACCENT, 6.0) } else { (0x2C2C2C, 2.0) };
+            let (rgb, w) = if s == now { (kit::INK, 6.0) } else if cells != 0 { (accent(), 6.0) } else { (0x2C2C2C, 2.0) };
             kit::arc(c, CX, CY, 164.0, w, a - half, a + half, rgb, 1.0);
             for k in 0..8 {
                 if cells >> k & 1 != 0 {
                     let (x, y) = polar(98.0 + k as f32 * 7.5, a);
-                    c.circle(x, y, 3.0, if s == now { kit::INK } else { ACCENT });
+                    c.circle(x, y, 3.0, if s == now { kit::INK } else { accent() });
                 }
             }
         }
@@ -278,7 +278,7 @@ impl Mode for Step {
     fn disc(&self, cx: &Cx, _p: &Reading) -> (String, bool, String, u32) {
         let steps = steps_of(cx.sh);
         let now = cx.sh.out.step_now.load(Relaxed) as usize % steps;
-        let small = if cx.sh.touched.load(Relaxed) { ("HAND ON".to_string(), ACCENT) } else if cx.running { ("PLAYING".to_string(), kit::DIM) } else { (format!("OF {steps}"), kit::DIM) };
+        let small = if cx.sh.touched.load(Relaxed) { ("HAND ON".to_string(), accent()) } else if cx.running { ("PLAYING".to_string(), kit::DIM) } else { (format!("OF {steps}"), kit::DIM) };
         (format!("{}", now + 1), true, small.0, small.1)
     }
 

@@ -210,7 +210,7 @@ impl Mode for GrainMode {
         let s = cx.sound;
         let tau = std::f32::consts::TAU;
         let here = cx.sh.out.pos.get();
-        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, ACCENT);
+        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, accent());
         // the sound stays put round the ring, its start at the top; the platter's place moves round it
         let n = sounds::PEAKS;
         for i in 0..n {
@@ -225,7 +225,7 @@ impl Mode for GrainMode {
             let at = cx.sh.grain_at[k].get();
             if at >= 0.0 {
                 let (x, y) = polar(100.0, at * tau);
-                c.circle(x, y, 3.0, ACCENT);
+                c.circle(x, y, 3.0, accent());
             }
         }
         for k in 0..8 {
@@ -251,7 +251,7 @@ impl Mode for GrainMode {
         } else {
             "SMEAR"
         };
-        let small = if cx.sh.touched.load(Relaxed) { ("HAND ON".to_string(), ACCENT) } else { (cx.sound.name.clone(), kit::DIM) };
+        let small = if cx.sh.touched.load(Relaxed) { ("HAND ON".to_string(), accent()) } else { (cx.sound.name.clone(), kit::DIM) };
         (big.into(), false, small.0, small.1)
     }
 

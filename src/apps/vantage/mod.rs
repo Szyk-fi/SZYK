@@ -541,7 +541,7 @@ impl VantageApp {
             paint_top(&mut c, &bars, self.visuals.t);
             paint_bottom(&mut c, &bars, self.visuals.t);
             if !self.status.is_empty() {
-                label(&mut c, &self.status, 360, PY + 8, crate::apps::pedalboard::canvas::Fnt::M, ACCENT, 0);
+                label(&mut c, &self.status, 360, PY + 8, crate::apps::pedalboard::canvas::Fnt::M, accent(), 0);
             }
         }
         c.px

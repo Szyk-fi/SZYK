@@ -404,7 +404,7 @@ fn header(c: &mut Canvas, v: &View) {
     if let Some((txt, w)) = tag {
         let on = v.tech_tag == Some(true);
         let tx = MENU_X - 8 - w;
-        kit::tile(c, tx, 12, w, 24, 6.0, if on { kit::TILE } else { ACCENT });
+        kit::tile(c, tx, 12, w, 24, 6.0, if on { kit::TILE } else { accent() });
         kit::text(c, txt, tx + w / 2, 29, Face::M14, if on { kit::INK } else { 0x000000 }, 0, 1.0);
     }
     if !v.armed {
@@ -418,12 +418,12 @@ fn header(c: &mut Canvas, v: &View) {
     kit::text(c, "MENU", MENU_X + MENU_W - 8, 29, Face::M14, kit::INK, 1, 2.5);
     // REC and PLAY: a flat tile each, filled red while it is what is going on
     let rec_on = v.rec && v.running;
-    kit::tile(c, REC_X, 4, BTN_W - 4, 40, 10.0, if rec_on { ACCENT } else { kit::TILE });
+    kit::tile(c, REC_X, 4, BTN_W - 4, 40, 10.0, if rec_on { accent() } else { kit::TILE });
     let ink = if rec_on { 0x000000 } else { kit::INK };
-    c.circle(REC_X as f32 + 17.0, 24.0, 6.0, if rec_on { 0x000000 } else { ACCENT });
+    c.circle(REC_X as f32 + 17.0, 24.0, 6.0, if rec_on { 0x000000 } else { accent() });
     kit::text(c, "REC", REC_X + 30, 30, Face::M14, ink, -1, 1.5);
     let play_on = v.running && !v.rec;
-    kit::tile(c, PLAY_X, 4, BTN_W - 4, 40, 10.0, if play_on { ACCENT } else { kit::TILE });
+    kit::tile(c, PLAY_X, 4, BTN_W - 4, 40, 10.0, if play_on { accent() } else { kit::TILE });
     let ink = if play_on { 0x000000 } else { kit::INK };
     if play_on {
         c.rect(PLAY_X + 12, 18, 11, 11, ink);
@@ -441,10 +441,10 @@ fn rail(c: &mut Canvas, v: &View) {
     for m in 0..MODES {
         let y = RAIL_Y + m as i32 * RAIL_H;
         let on = m == v.mode;
-        let col = if on { ACCENT } else { kit::INK };
+        let col = if on { accent() } else { kit::INK };
         kit::text(c, MODE_NAMES[m], RAIL_X + 8, y + 33, Face::M14, col, -1, 1.5);
         if on {
-            c.rect(RAIL_X + 8, y + 41, 28, 2, ACCENT);
+            c.rect(RAIL_X + 8, y + 41, 28, 2, accent());
         }
         if m + 1 < MODES {
             c.rect(RAIL_X + 8, y + RAIL_H - 1, 48, 1, kit::LINE);
@@ -452,7 +452,7 @@ fn rail(c: &mut Canvas, v: &View) {
     }
     // ADJUST: the numbers of everything (lit while its screen is open)
     let open = v.adj.is_some();
-    kit::tile(c, RAIL_X + 2, ADJ_BTN_Y, RAIL_W - 4, 44, 8.0, if open { ACCENT } else { kit::TILE });
+    kit::tile(c, RAIL_X + 2, ADJ_BTN_Y, RAIL_W - 4, 44, 8.0, if open { accent() } else { kit::TILE });
     kit::text(c, "ADJUST", RAIL_X + RAIL_W / 2, ADJ_BTN_Y + 28, Face::C14, if open { 0x000000 } else { kit::INK }, 0, 0.5);
     // the slot and the chain, below (shown, not touched)
     let y = ADJ_BTN_Y + 48;
@@ -469,7 +469,7 @@ fn rail(c: &mut Canvas, v: &View) {
 fn tools(c: &mut Canvas, v: &View) {
     for (k, t) in v.tools.iter().enumerate().take(TOOLS) {
         let x = TOOL_X + k as i32 * TOOL_W;
-        kit::tile(c, x + 2, TOOL_Y, TOOL_W - 4, TOOL_H, 8.0, if t.on { ACCENT } else { kit::TILE });
+        kit::tile(c, x + 2, TOOL_Y, TOOL_W - 4, TOOL_H, 8.0, if t.on { accent() } else { kit::TILE });
         let (cap, val) = if t.on { (0x000000, 0x000000) } else if t.usable { (kit::DIM, kit::INK) } else { (kit::OFF, kit::OFF) };
         let w = TOOL_W - 10;
         if t.val.is_empty() {
@@ -524,12 +524,12 @@ fn graph(c: &mut Canvas, v: &View) {
     // the ghost: the humanised curve, translucent
     if let Some(g) = v.ghost {
         let ys: Vec<f32> = (0..=cols).map(|i| f.y(g.pos(i as f32 / cols as f32 * f.len))).collect();
-        curve(c, geo, x0, &ys, 3.0, ACCENT, 0.4);
+        curve(c, geo, x0, &ys, 3.0, accent(), 0.4);
     }
     // the curve as drawn
     let r = Rendered::grid(v.pat);
     let ys: Vec<f32> = (0..=cols).map(|i| f.y(r.pos_grid(i as f32 / cols as f32 * f.len))).collect();
-    curve(c, geo, x0, &ys, 2.5, ACCENT, 1.0);
+    curve(c, geo, x0, &ys, 2.5, accent(), 1.0);
     if v.trace.len() > 1 {
         let last = (v.trace.len() - 1) as f32 * v.trace_step;
         let n = ((f.x(last) - x0 as f32) as i32).max(1);
@@ -546,7 +546,7 @@ fn graph(c: &mut Canvas, v: &View) {
         let (x, y) = (f.x(n.t), f.y(n.p));
         let sel = v.sel_node == Some(i);
         c.circle(x, y, 7.0, kit::INK);
-        c.circle(x, y, 5.0, if sel { ACCENT } else { 0x000000 });
+        c.circle(x, y, 5.0, if sel { accent() } else { 0x000000 });
         if !n.smooth && i + 1 < v.pat.nodes.len() {
             // a straight segment: a small tick under its node
             c.rect(x as i32 - 3, y as i32 + 10, 7, 1, kit::DIM);
@@ -585,19 +585,19 @@ fn graph(c: &mut Canvas, v: &View) {
                 c.rect(x + 1, yi.min(yr) as i32, 1, (yr - yi).abs() as i32, kit::INK);
             }
             c.ring(x as f32 + 1.0, yr, 9.5, 3.5, 0x000000);
-            c.circle(x as f32 + 1.0, yi, 3.0, ACCENT);
+            c.circle(x as f32 + 1.0, yi, 3.0, accent());
             c.ring(x as f32 + 1.0, yr, 8.0, 2.0, kit::INK);
         }
     }
     // what the graph says it is doing
     if v.lag {
-        kit::tile(c, GX + 8, geo.gy + 8, 214, 24, 6.0, ACCENT);
+        kit::tile(c, GX + 8, geo.gy + 8, 214, 24, 6.0, accent());
         kit::text(c, "MOTOR CAN'T KEEP UP", GX + 16, geo.gy + 25, Face::M14, 0x000000, -1, 1.5);
     } else if let Some(beat) = v.count_in {
         kit::text(c, "COUNT-IN", GX + GW / 2, geo.gy + geo.gh * 2 / 5, Face::R14, kit::DIM, 0, 3.0);
         kit::text(c, &format!("{beat}"), GX + GW / 2, geo.gy + geo.gh * 2 / 3, Face::C46, kit::INK, 0, 0.0);
     } else if v.rec && v.running {
-        kit::tile(c, GX + 8, geo.gy + 8, 200, 24, 6.0, ACCENT);
+        kit::tile(c, GX + 8, geo.gy + 8, 200, 24, 6.0, accent());
         kit::text(c, &format!("RECORDING PASS {}", v.rec_pass.unwrap_or(1)), GX + 16, geo.gy + 25, Face::M14, 0x000000, -1, 1.5);
     }
     // top right: how far the platter is from the curve
@@ -613,7 +613,7 @@ fn graph(c: &mut Canvas, v: &View) {
         for (k, l) in lines.iter().take(shown).enumerate() {
             let more = k + 1 == shown && lines.len() > shown;
             let txt = if more { format!("AND {} MORE", lines.len() - shown + 1) } else { l.clone() };
-            kit::text(c, &kit::clip(&txt, Face::R14, 0.5, bw - 16), bx + 8, by + 18 + k as i32 * 18, if k == 0 { Face::M14 } else { Face::R14 }, if k == 0 { kit::INK } else { ACCENT }, -1, 0.5);
+            kit::text(c, &kit::clip(&txt, Face::R14, 0.5, bw - 16), bx + 8, by + 18 + k as i32 * 18, if k == 0 { Face::M14 } else { Face::R14 }, if k == 0 { kit::INK } else { accent() }, -1, 0.5);
         }
     }
     if v.pending {
@@ -639,7 +639,7 @@ fn fader_lane(c: &mut Canvas, v: &View) {
         let h = 6.0 + gate_h * g.level.clamp(0.0, 1.0);
         let (x, w) = (xa as i32, ((xb - xa) as i32).max(2));
         let sel = v.sel_gate == Some(i);
-        c.rect(x, geo.fy + geo.fh - 4 - h as i32, w, h as i32, if sel { ACCENT } else { kit::SOFT });
+        c.rect(x, geo.fy + geo.fh - 4 - h as i32, w, h as i32, if sel { accent() } else { kit::SOFT });
         if g.attack > 0.0 || g.release > 0.0 {
             // the ramps: a notch of black over the corner where it is not fully open yet
             let (ra, rb) = ((g.attack / f.len * PLOT_W) as i32, (g.release / f.len * PLOT_W) as i32);
@@ -681,7 +681,7 @@ fn humanise(c: &mut Canvas, v: &View) {
         kit::text(c, &h.value, x + 6, HUM_Y + 32, Face::M14, val, -1, 0.5);
         let (bx, bw) = (x + 6, HUM_W - 14);
         c.rect(bx, HUM_Y + 40, bw, 1, kit::LINE2);
-        let col = if v.hum_on { ACCENT } else { kit::OFF };
+        let col = if v.hum_on { accent() } else { kit::OFF };
         if h.centred {
             let mid = bx + bw / 2;
             c.rect(mid, HUM_Y + 37, 1, 7, kit::TICK);
@@ -705,9 +705,9 @@ fn library_panel(c: &mut Canvas, v: &View) {
         let x = LIB_X + k as i32 * tw;
         let on = k as usize == v.lib_cat;
         let cx = x + if k == 2 { (LIB_W - 2 * tw) / 2 - 4 } else { tw / 2 };
-        kit::text(c, library::CATEGORIES[k], cx, TAB_Y + 29, Face::C14, if on { ACCENT } else { kit::INK }, 0, 0.0);
+        kit::text(c, library::CATEGORIES[k], cx, TAB_Y + 29, Face::C14, if on { accent() } else { kit::INK }, 0, 0.0);
         if on {
-            c.rect(cx - 13, TAB_Y + 37, 26, 2, ACCENT);
+            c.rect(cx - 13, TAB_Y + 37, 26, 2, accent());
         }
     }
     c.rect(LIB_X, ROW_Y - 2, LIB_W, 1, kit::LINE);
@@ -718,7 +718,7 @@ fn library_panel(c: &mut Canvas, v: &View) {
         let y = ROW_Y + r as i32 * ROW_H;
         let sel = v.lib_sel == Some(idx);
         if sel {
-            kit::tile(c, LIB_X, y + 2, LIB_W - 8, ROW_H - 4, 8.0, ACCENT);
+            kit::tile(c, LIB_X, y + 2, LIB_W - 8, ROW_H - 4, 8.0, accent());
         }
         let ink = if sel { 0x000000 } else { kit::INK };
         kit::text(c, &kit::clip(e.name, Face::C14, 0.5, LIB_W - 18), LIB_X + 8, y + 22, Face::C14, ink, -1, 0.5);
@@ -771,13 +771,13 @@ fn adjust_panel(c: &mut Canvas, slots: &[SlotView]) {
                 }
             }
             SlotKind::Tile => {
-                let fill = if sv.on { ACCENT } else { kit::TILE };
+                let fill = if sv.on { accent() } else { kit::TILE };
                 kit::tile(c, x, y, w, 44, 8.0, fill);
                 let ink = if sv.on { 0x000000 } else if sv.enabled { kit::INK } else { kit::OFF };
                 let face = if kit::width(&sv.label, Face::M14, 1.0) <= w - 16 { Face::M14 } else { Face::C14 };
                 kit::text(c, &kit::clip(&sv.label, face, 1.0, w - 16), x + w / 2, y + 28, face, ink, 0, 1.0);
                 if sv.focus {
-                    c.rect(x + 8, y + 40, w - 16, 2, if sv.on { 0x000000 } else { ACCENT });
+                    c.rect(x + 8, y + 40, w - 16, 2, if sv.on { 0x000000 } else { accent() });
                 }
             }
             SlotKind::Num => {
@@ -795,10 +795,10 @@ fn adjust_panel(c: &mut Canvas, slots: &[SlotView]) {
                 let (mx, mw) = (x + ADJ_BTN + 8, w - 2 * ADJ_BTN - 16);
                 kit::text(c, &kit::clip(&sv.label, Face::R14, 1.0, mw), mx + mw / 2, y + 17, Face::R14, if sv.focus { kit::INK } else { lab }, 0, 1.0);
                 let face = if kit::width(&sv.value, Face::M14, 0.5) <= mw { Face::M14 } else { Face::C14 };
-                kit::text(c, &kit::clip(&sv.value, face, 0.5, mw), mx + mw / 2, y + 36, face, if sv.focus && sv.enabled { ACCENT } else { val }, 0, 0.5);
+                kit::text(c, &kit::clip(&sv.value, face, 0.5, mw), mx + mw / 2, y + 36, face, if sv.focus && sv.enabled { accent() } else { val }, 0, 0.5);
                 if let Some(fr) = sv.frac {
                     c.rect(mx, y + 42, mw, 1, kit::LINE2);
-                    let col = if sv.enabled { if sv.focus { ACCENT } else { kit::DIM } } else { kit::OFF };
+                    let col = if sv.enabled { if sv.focus { accent() } else { kit::DIM } } else { kit::OFF };
                     if sv.centred {
                         let mid = mx + mw / 2;
                         let wd = ((fr - 0.5).abs() * mw as f32) as i32;

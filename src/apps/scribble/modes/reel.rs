@@ -318,7 +318,7 @@ impl Mode for Reel {
             let (x1, y1) = polar(106.0 + v.sqrt() * 42.0, a);
             // what lies between the read head and the present has not been played back yet
             let ahead = cx.running && (j as f32) < at_bin;
-            c.line(x0, y0, x1, y1, 2.0, if ahead { ACCENT } else { kit::OFF });
+            c.line(x0, y0, x1, y1, 2.0, if ahead { accent() } else { kit::OFF });
         }
         c.ring(CX, CY, 92.0, 1.0, kit::LINE2);
         // the present: a fixed mark at the top; the read head: a dot that falls back from it
@@ -328,7 +328,7 @@ impl Mode for Reel {
         if cx.running {
             let a = -(at_bin.min(BINS as f32 - 1.0)) * per;
             if at_bin > 0.3 {
-                kit::arc(c, CX, CY, 168.0, 3.0, a, 0.0, ACCENT, 1.0);
+                kit::arc(c, CX, CY, 168.0, 3.0, a, 0.0, accent(), 1.0);
             }
             let (x, y) = polar(168.0, a);
             c.circle(x, y, 6.0, kit::INK);
@@ -340,7 +340,7 @@ impl Mode for Reel {
         if !cx.running {
             ("THROUGH".into(), false, "MOTOR OFF".into(), kit::DIM)
         } else if cx.sh.touched.load(Relaxed) {
-            (format!("{behind:.1}"), true, "HAND ON".into(), ACCENT)
+            (format!("{behind:.1}"), true, "HAND ON".into(), accent())
         } else if behind < 0.02 {
             ("LIVE".into(), false, "33 RPM".into(), kit::DIM)
         } else {

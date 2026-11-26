@@ -315,7 +315,7 @@ impl Mode for Phase {
         let len = len_of(sh);
         let turn = std::f32::consts::TAU;
         let at = [sh.out.phase_at[0].get(), sh.out.phase_at[1].get()];
-        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, ACCENT);
+        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, accent());
         // the first copy is the outer ring and stands still; the second is the inner ring, turned so that the steps
         // the two are playing are under the same line
         for copy in 0..2 {
@@ -325,7 +325,7 @@ impl Mode for Phase {
             for s in 0..len {
                 let a = (s as f32 / len as f32 + turn_by) * turn;
                 let has = notes_at(sh, s) != 0;
-                let rgb = if s == now && cx.running { ACCENT } else if has { if copy == 0 { kit::INK } else { CUE_RGB[1] } } else { kit::OFF };
+                let rgb = if s == now && cx.running { accent() } else if has { if copy == 0 { kit::INK } else { CUE_RGB[1] } } else { kit::OFF };
                 let (x0, y0) = polar(if has { r0 } else { r0 + 10.0 }, a);
                 let (x1, y1) = polar(if has { r1 } else { r1 - 10.0 }, a);
                 c.line(x0, y0, x1, y1, if has { 5.0 } else { 2.0 }, rgb);
@@ -348,13 +348,13 @@ impl Mode for Phase {
         let off = self.shown(cx.sh, p.angle);
         let near = (off - off.round()).abs() < 0.02;
         let small = if self.lock.is_some() {
-            ("LOCKING".to_string(), ACCENT)
+            ("LOCKING".to_string(), accent())
         } else if self.drift_at.is_some() {
-            ("DRIFTING".to_string(), ACCENT)
+            ("DRIFTING".to_string(), accent())
         } else if near {
             ("LOCKED".to_string(), kit::DIM)
         } else {
-            ("BETWEEN".to_string(), ACCENT)
+            ("BETWEEN".to_string(), accent())
         };
         (format!("{:.2}", off), false, small.0, small.1)
     }

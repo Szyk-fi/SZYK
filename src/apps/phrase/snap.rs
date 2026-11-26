@@ -199,7 +199,7 @@ impl PhraseApp {
         }
         if self.sh.out.running.load(Relaxed) {
             let x = rx as f32 + self.sh.out.pos.get() / len * rw as f32;
-            c.rect(x as i32, ry, 2, rh, ACCENT);
+            c.rect(x as i32, ry, 2, rh, accent());
         }
         if p.notes.is_empty() {
             text(&mut c, "NOTHING YET", SNAP_W / 2, ry + rh / 2 + 5, Face::M14, DIM, 0, 3.0);
@@ -213,7 +213,7 @@ impl PhraseApp {
         let r = ROWS[self.focus.min(WALK_ROWS - 1)];
         let w = text(&mut c, &clip(&self.label(r).to_uppercase(), Face::R14, 1.5, 150), 8, 189, Face::R14, DIM, -1, 1.5);
         text(&mut c, &clip(&self.value(r).to_uppercase(), Face::M14, 1.0, 290 - w), SNAP_W - 8, 189, Face::M14, INK, 1, 1.0);
-        crate::ui_kit::meter(&mut c, 8, 194, 304, self.frac(r), ACCENT);
+        crate::ui_kit::meter(&mut c, 8, 194, 304, self.frac(r), accent());
         text(&mut c, &clip(&self.snap_hint().to_uppercase(), Face::R14, 1.0, 304), 8, 212, Face::R14, DIM, -1, 1.0);
         snap_keys(&mut c, &KEYS[self.snap.shift as usize], self.snap.shift);
         c.px

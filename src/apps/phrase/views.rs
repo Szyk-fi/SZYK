@@ -164,7 +164,7 @@ pub fn terrain(c: &mut Canvas, d: &VD) {
         c.rect(if dir > 0 { x } else { x - 3 }, 0, 4, 1, INK);
         c.rect(if dir > 0 { x } else { x - 3 }, my, 4, 1, INK);
     }
-    c.rect((d.pos / len * (w - 1) as f32) as i32, 0, 1, my, ACCENT);
+    c.rect((d.pos / len * (w - 1) as f32) as i32, 0, 1, my, accent());
     // bar and step lines
     let bar = p.bar.max(1) as f32;
     let step = p.step.max(1) as f32;
@@ -251,7 +251,7 @@ pub fn terrain(c: &mut Canvas, d: &VD) {
     if d.running {
         let px = tx(d, d.pos, w) as i32;
         if px < w - 1 {
-            c.rect(px, g.top - 4, 2, full_h + 4, ACCENT);
+            c.rect(px, g.top - 4, 2, full_h + 4, accent());
         }
     }
     if let Some((l, t, pitch)) = d.cursor {
@@ -319,7 +319,7 @@ pub fn spiral(c: &mut Canvas, d: &VD) {
             let lit = if d.running { (-ph * 2.4).exp() } else { 0.0 };
             c.circle(x, y, 2.5, TICK);
             if lit > 0.05 {
-                c.circle_a(x, y, 2.5 + 1.5 * lit, ACCENT, lit);
+                c.circle_a(x, y, 2.5 + 1.5 * lit, accent(), lit);
             }
         }
     }
@@ -327,7 +327,7 @@ pub fn spiral(c: &mut Canvas, d: &VD) {
     let (px, py, a) = at(d.pos);
     if d.running {
         let from = if d.info.poly.is_empty() { rmin * 0.92 } else { rmin * 0.2 };
-        c.line(cx + from * a.sin(), cy - from * a.cos(), cx + rmax * a.sin(), cy - rmax * a.cos(), 1.0, mix(0x000000, ACCENT, 0.45));
+        c.line(cx + from * a.sin(), cy - from * a.cos(), cx + rmax * a.sin(), cy - rmax * a.cos(), 1.0, mix(0x000000, accent(), 0.45));
     }
     // the notes as beads on the spiral
     let gap = (rmax - rmin) / (len / unit).max(1.0);
@@ -349,7 +349,7 @@ pub fn spiral(c: &mut Canvas, d: &VD) {
             c.circle(x, y, r, mix(0x000000, col, 0.45 + 0.55 * vel));
         }
     }
-    c.circle(px, py, 4.0, ACCENT);
+    c.circle(px, py, 4.0, accent());
     let bars = format!("{} BAR{}", p.bars(), if p.bars() == 1 { "" } else { "S" });
     if d.info.poly.is_empty() && rmin >= 50.0 {
         // nothing in the middle: the bar the playhead is in, large
@@ -404,7 +404,7 @@ pub fn stars(c: &mut Canvas, d: &VD) {
     }
     if d.running {
         let x = pad + d.pos / len * (w - 2.0 * pad);
-        c.rect(x as i32, top as i32 - 8, 1, (h - top) as i32, mix(0x000000, ACCENT, 0.6));
+        c.rect(x as i32, top as i32 - 8, 1, (h - top) as i32, mix(0x000000, accent(), 0.6));
     }
     for n in &p.notes {
         if !d.lane_on[(n.lane & 3) as usize] {
@@ -504,7 +504,7 @@ fn lab_euclid(c: &mut Canvas, d: &VD, r: R, (k, n, rot): (u32, u32, u32)) {
             }
         })
         .collect();
-    steps(c, cx, cy, rad, 7.0, &lit, ACCENT, 3.0);
+    steps(c, cx, cy, rad, 7.0, &lit, accent(), 3.0);
     if d.running {
         let a = std::f32::consts::TAU * phase / n as f32;
         c.line(cx + (rad - 9.0) * a.sin(), cy - (rad - 9.0) * a.cos(), cx + (rad + 9.0) * a.sin(), cy - (rad + 9.0) * a.cos(), 2.0, INK);
@@ -523,7 +523,7 @@ fn lab_automaton(c: &mut Canvas, d: &VD, r: R, cur_bar: usize) {
         let cur = ry == cur_bar % rows.max(1);
         for (q, &on) in row.iter().take(cols).enumerate() {
             let (cx, cy) = (ox + q as i32 * cell, oy + ry as i32 * cell);
-            c.rect(cx, cy, cell - 1, cell - 1, if on { mix(0x000000, ACCENT, if cur { 1.0 } else { 0.5 }) } else { TILE });
+            c.rect(cx, cy, cell - 1, cell - 1, if on { mix(0x000000, accent(), if cur { 1.0 } else { 0.5 }) } else { TILE });
         }
         if cur {
             c.rect(ox - 6, oy + ry as i32 * cell, 2, cell - 1, INK);
@@ -541,7 +541,7 @@ fn lab_markov(c: &mut Canvas, d: &VD, r: R) {
         let sum: f32 = m.m[r][..n].iter().sum::<f32>().max(1e-6);
         for q in 0..n {
             let v = m.m[r][q] / sum;
-            c.rect(ox + q as i32 * cell, oy + r as i32 * cell, cell - 1, cell - 1, mix(TILE, ACCENT, (v * 2.5).min(1.0)));
+            c.rect(ox + q as i32 * cell, oy + r as i32 * cell, cell - 1, cell - 1, mix(TILE, accent(), (v * 2.5).min(1.0)));
         }
     }
     for &(a, b) in d.info.markov_path.iter().take(64) {
@@ -567,7 +567,7 @@ fn lab_tension(c: &mut Canvas, d: &VD, r: R, cur_bar: usize) {
         if pts.len() > 1 {
             c.rect(px as i32, py as i32, 1, (gy + gh) - py as i32, TICK);
         }
-        c.circle(px, py, 4.0, ACCENT);
+        c.circle(px, py, 4.0, accent());
     }
     text(c, TENSIONS[d.spec.g(P_TENS) as usize % 6], x + w / 2, y + h - 4, Face::M14, INK, 0, 2.0);
 }
@@ -582,7 +582,7 @@ fn lab_motifs(c: &mut Canvas, d: &VD, r: R, cur_bar: usize) {
         let base = y + k as i32 * rh + 14;
         let cur = m.bar == cur_bar;
         text(c, &format!("{}", m.bar + 1), x + 20, base, Face::M14, if cur { INK } else { DIM }, 1, 0.5);
-        text(c, &clip(&m.label.to_uppercase(), Face::R14, 1.0, gx - x - 56), x + 32, base, Face::R14, if cur { ACCENT } else { SOFT }, -1, 1.0);
+        text(c, &clip(&m.label.to_uppercase(), Face::R14, 1.0, gx - x - 56), x + 32, base, Face::R14, if cur { accent() } else { SOFT }, -1, 1.0);
         if m.repeat_of.is_some() {
             text(c, "=", gx - 14, base, Face::M14, DIM, 0, 0.0);
         }
@@ -649,7 +649,7 @@ pub fn fall(c: &mut Canvas, d: &VD) {
         c.circle_a(6.0 + drum_row(n.p) as f32 * 10.0, y, 2.0 + n.v as f32 / 127.0 * 1.5, LANE_RGB[3], (1.0 - rel / window).clamp(0.3, 1.0));
     }
     // the line and the keys
-    c.rect(0, line_y as i32, w as i32, 2, ACCENT);
+    c.rect(0, line_y as i32, w as i32, 2, accent());
     for pc in lo..=hi {
         let black = matches!(pc % 12, 1 | 3 | 6 | 8 | 10);
         let x = kx(pc);
@@ -675,7 +675,7 @@ pub fn fall(c: &mut Canvas, d: &VD) {
 
 /// The colour of a heat-map cell: from the tile's dark to the full accent.
 pub fn ramp(t: f32) -> u32 {
-    mix(0x101010, ACCENT, t.clamp(0.0, 1.0))
+    mix(0x101010, accent(), t.clamp(0.0, 1.0))
 }
 
 pub fn heat_view(c: &mut Canvas, d: &VD) {

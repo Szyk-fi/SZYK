@@ -148,7 +148,7 @@ pub fn draw_disc(c: &mut Canvas, angle: f64, big: &str, numeral: bool, small: &s
     c.ring(CX, CY, DISC_R, 1.0, kit::LINE2);
     let a = angle.rem_euclid(std::f64::consts::TAU) as f32;
     let (x, y) = polar(DOT_R, a);
-    c.circle(x, y, 5.0, ACCENT);
+    c.circle(x, y, 5.0, accent());
     if numeral {
         kit::text(c, big, CX as i32, CY as i32 + 12, Face::C46, kit::INK, 0, 2.0);
         kit::text(c, small, CX as i32, CY as i32 + 34, Face::R14, small_rgb, 0, 2.0);

@@ -172,14 +172,14 @@ impl Mode for Dial {
     fn art(&self, c: &mut Canvas, cx: &Cx, _p: &Reading) {
         let (a0, a1) = (-2.356f32, 2.356f32);
         let at = |v: f32| a0 + (a1 - a0) * v.clamp(0.0, 1.0);
-        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, ACCENT);
+        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, accent());
         // the chosen wheel: a wide arc from 0 to its value (from the middle for a spring)
         let v = cx.sh.dials[self.chosen].get();
         kit::arc(c, CX, CY, 150.0, 4.0, a0, a1, 0x2C2C2C, 1.0);
         let from: f32 = if cx.sh.get(D_FEEL) == 2 { 0.5 } else { 0.0 };
         let (lo, hi) = (at(from.min(v)), at(from.max(v)));
         if hi - lo > 0.01 {
-            kit::arc(c, CX, CY, 150.0, 4.0, lo, hi, ACCENT, 1.0);
+            kit::arc(c, CX, CY, 150.0, 4.0, lo, hi, accent(), 1.0);
         }
         let (x, y) = polar(150.0, at(v));
         c.circle(x, y, 7.0, kit::INK);
@@ -196,7 +196,7 @@ impl Mode for Dial {
             let r = 96.0 + w as f32 * 5.5;
             kit::arc(c, CX, CY, r, 1.0, a0, a1, kit::LINE2, 1.0);
             let (x, y) = polar(r, at(cx.sh.dials[w].get()));
-            c.circle(x, y, if w == self.chosen { 3.5 } else { 2.5 }, if w == self.chosen { ACCENT } else { kit::DIM });
+            c.circle(x, y, if w == self.chosen { 3.5 } else { 2.5 }, if w == self.chosen { accent() } else { kit::DIM });
         }
     }
 

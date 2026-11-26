@@ -218,15 +218,15 @@ fn the_picture_is_the_whole_screen_and_the_dot_turns_with_the_platter() {
         (px[i] as u32) << 16 | (px[i + 1] as u32) << 8 | px[i + 2] as u32
     };
     let (x, y) = polar(DOT_R, 0.0);
-    assert_eq!(at(&px, x, y), ACCENT, "the dot is at the top while the platter is at 0");
+    assert_eq!(at(&px, x, y), accent(), "the dot is at the top while the platter is at 0");
     // a quarter turn by hand
     r.app.sim.grab();
     r.app.sim.turn(std::f64::consts::FRAC_PI_2, 0.3);
     r.seconds(0.6);
     let px = r.app.paint();
     let (x1, y1) = polar(DOT_R, std::f32::consts::FRAC_PI_2);
-    assert_eq!(at(&px, x1, y1), ACCENT, "a quarter turn of the platter is a quarter turn of the dot");
-    assert_ne!(at(&px, x, y), ACCENT);
+    assert_eq!(at(&px, x1, y1), accent(), "a quarter turn of the platter is a quarter turn of the dot");
+    assert_ne!(at(&px, x, y), accent());
     assert_eq!(at(&px, 2.0, 2.0), 0, "the ground is black");
     assert!((x1 - CX - DOT_R).abs() < 0.01 && (y1 - CY).abs() < 0.01);
     // the sheet paints too
