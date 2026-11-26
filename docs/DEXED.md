@@ -32,7 +32,11 @@ The **bank sheet** covers the VOICE panel: the banks and the 32 voices of the op
 | PEG | LFO + PEG, right half, and ENVELOPES with the PEG chip |
 | BANK | the bank sheet over VOICE |
 
-Every field is on a panel; the walk that proves it is `every_field_has_a_48_pixel_control_in_some_panel_and_one_touch_sets_it_edge_to_edge`. **The brief and the old text said 215 fields. `Field::all()` has 145 entries** (6 operators x 21, 8 pitch-envelope values, 11 globals); the old figure was never matched by the table the engine and the tests use, and every entry of the table is reachable. A field is changed by dragging its slider or, on the envelope, its handle.
+Every field is on a panel; the walk that proves it is `every_field_has_a_48_pixel_control_in_some_panel_and_one_touch_sets_it_edge_to_edge`. **`Field::all()` has 145 entries** (6 operators x 21, 8 pitch-envelope values, 11 globals); with the 10 characters of the voice name that is **155, the DX7's real voice parameter count**. The earlier "215" was wrong and is gone. Every entry of the table is reachable. A field is changed by dragging its slider or, on the envelope, its handle.
+
+### Setting exact values: fine adjust
+
+The sliders on the operator rows are 76 to 88 px wide for up to 100 values, under a pixel a step, so a finger cannot land on a number. `ui_kit/fine.rs` is the shared answer, used for every slider that has fewer than 3 px to a step (`wants_fine`): **press and drag** works as before (coarse, edge to edge); **pause** the finger for about 0.4 s and the slider goes **fine**: from the value it paused on, the finger is relative, one step for every 6 px of travel (48 px is eight steps), either way, nothing jumps; **lift** ends it. While the finger is down a **loupe** sits above the slider (below it when the slider is in the top row, so it never covers the slider under the finger) with the exact value in large type, a ruler of the neighbouring steps that scrolls under a centre mark, and a badge: `HOLD: FINE` in coarse, `FINE` (accent) in fine. Sliders with room for their steps (feedback, the macros) get the exact value above the finger and never go fine. The D-pad and dial still nudge the focused value by one step (CONTROL_CONTRACT 4.2).
 
 ### Bank browser
 
@@ -71,5 +75,5 @@ Three banks of 32 original voices, **Factory ROVE Voices**, **2** and **3**, bui
 - Dexed is not in the SNAP list, so it has no SNAP layout.
 - Touch targets: an envelope handle is picked by the nearest one within 40 px of the touch (an 80 px target, not the 48 px minimum per handle in the strict sense, but the graph itself is far larger); buttons and sliders are at least 48 px and text at least 14 px, checked by `every_widget_is_big_enough_inside_its_panel_and_nothing_overlaps` and `no_text_is_smaller_than_14_pixels`.
 - The wide canvas (`docs/WIDE_CANVAS.md`): the sound is unchanged (a hash of the rendered samples of five patches equals the one computed on main before this work: `the_sound_is_bit_exact_with_the_code_before_the_wide_canvas`). The scope on ALGORITHM shows each operator's **patch output level** (the engine does not expose a per-operator audio level) beside the **real output waveform** (the audio ring the shell already reads); nothing in it is simulated.
-- The platter detents and end stops the shell commands while Dexed pans are estimates and were never felt on a motor. The hold-modifier is not wired (the leftmost menu button is Home).
+- The platter detents and end stops the shell commands while Dexed pans are estimates and were never felt on a motor. Dexed does not keep the platter, so it always pans; an app that does gets the platter-mode tile (`docs/WIDE_CANVAS.md`).
 - Paint cost and the pictures: see the work log entry in `AGENTS.md`.

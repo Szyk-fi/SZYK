@@ -31,8 +31,14 @@ pub const SLIDER_Y: i32 = 380;
 pub const SLIDER_H: i32 = 48;
 pub const TRACK_X: i32 = 8;
 pub const TRACK_W: i32 = 784;
+/// The platter-mode tile at the right end of the bar, shown only for an app that keeps the platter; the track gives up
+/// this width and the gap.
+pub const TOGGLE_W: i32 = 128;
+pub const TOGGLE_GAP: i32 = 8;
 /// A press that moves less than this many pixels is a tap, not a pan.
 pub const SLOP: f32 = 8.0;
+/// A finger that has not moved for this long (s) before it lifts is not flicking.
+pub const STALE_S: f64 = 0.1;
 /// Momentum decays with this time constant (seconds), and stops under `COAST_STOP` px/s.
 pub const MOMENTUM_TAU: f32 = 0.25;
 pub const COAST_STOP: f32 = 60.0;
@@ -195,6 +201,9 @@ pub enum Owner {
     Slider,
     /// The hold modifier is down: the platter pans, the app sees no hand.
     Modifier,
+    /// The player switched the platter to PAN with the tile in the bar: an app that keeps the platter gives it up
+    /// until the tile is tapped again.
+    Toggle,
     /// The app uses the platter itself (Scribble, Etch, FATHOM): it keeps it.
     App,
     /// A wide app that does not use the platter: the platter is its pan.
@@ -206,19 +215,27 @@ pub enum Owner {
 impl Owner {
     /// Whether the platter turns the pan.
     pub fn pans(self) -> bool {
-        matches!(self, Owner::Slider | Owner::Modifier | Owner::Platter)
+        matches!(self, Owner::Slider | Owner::Modifier | Owner::Toggle | Owner::Platter)
     }
 }
 
 /// The priority rule, in one place: a finger on the slider, then the modifier, then an app that keeps the platter,
 /// then a wide app's pan. A canvas that is not wide never takes the platter.
 pub fn platter_owner(wide: bool, slider_finger: bool, modifier: bool, app_keeps_platter: bool) -> Owner {
+    platter_owner_with(wide, slider_finger, modifier, false, app_keeps_platter)
+}
+
+/// The same rule with the bar's platter-mode tile: a finger on the slider, the modifier, the tile set to PAN (only an
+/// app that keeps the platter has the tile), an app that keeps the platter, then the wide app's pan.
+pub fn platter_owner_with(wide: bool, slider_finger: bool, modifier: bool, toggled: bool, app_keeps_platter: bool) -> Owner {
     if !wide {
         Owner::None
     } else if slider_finger {
         Owner::Slider
     } else if modifier {
         Owner::Modifier
+    } else if app_keeps_platter && toggled {
+        Owner::Toggle
     } else if app_keeps_platter {
         Owner::App
     } else {
@@ -249,11 +266,13 @@ pub struct Pan {
     anchor_offset: f32,
     /// 0..1, set when the player pushes against an end; the chrome flashes it.
     pulse: f32,
+    /// `Some(pans)` for an app that keeps the platter: the bar shows the platter-mode tile, set to PAN when true.
+    toggle: Option<bool>,
 }
 
 impl Pan {
     pub fn new(spec: &'static WideSpec, view_w: i32) -> Pan {
-        Pan { spec, view_w, offset: spec.rest_offset(0, view_w), vel: 0.0, mode: Mode::Rest, hand: false, anchor_angle: 0.0, anchor_offset: 0.0, pulse: 0.0 }
+        Pan { spec, view_w, offset: spec.rest_offset(0, view_w), vel: 0.0, mode: Mode::Rest, hand: false, anchor_angle: 0.0, anchor_offset: 0.0, pulse: 0.0, toggle: None }
     }
     pub fn spec(&self) -> &'static WideSpec {
         self.spec
@@ -369,6 +388,33 @@ impl Pan {
             self.vel = 0.5 * self.vel + 0.5 * v;
         }
     }
+    /// Shows the platter-mode tile (`Some`, set to PAN when true) or not (`None`).
+    pub fn set_toggle(&mut self, t: Option<bool>) {
+        self.toggle = t;
+    }
+    pub fn toggle(&self) -> Option<bool> {
+        self.toggle
+    }
+    /// The slider track's width: the whole bar, less the platter-mode tile when there is one.
+    pub fn track_w(&self) -> i32 {
+        if self.toggle.is_some() {
+            TRACK_W - TOGGLE_W - TOGGLE_GAP
+        } else {
+            TRACK_W
+        }
+    }
+    /// The finger stopped before it lifted: no speed carries over.
+    pub fn stop_velocity(&mut self) {
+        self.vel = 0.0;
+    }
+    /// The thumb moved by a finger, with the time since the last move: the finger's speed is kept for a flick.
+    pub fn set_from_thumb_timed(&mut self, thumb_left: f32, track_w: i32, dt: f32) {
+        let (before, old) = (self.offset, self.vel);
+        self.set_from_thumb(thumb_left, track_w);
+        if dt > 1e-4 {
+            self.vel = 0.5 * old + 0.5 * (self.offset - before) / dt;
+        }
+    }
     /// A finger on the slider's thumb: its left edge is at `thumb_left` (px from the track's left end).
     pub fn set_from_thumb(&mut self, thumb_left: f32, track_w: i32) {
         let (_, tw) = self.thumb(track_w);
@@ -399,13 +445,14 @@ impl Pan {
             self.mode = Mode::Settle(self.nearest(self.offset));
         }
     }
-    /// The finger left the slider: settle on the nearest panel, no momentum.
-    pub fn release_slider(&mut self) {
+    /// The finger left the slider: a flick carries on (with `momentum`) and settles on a panel, a slow lift settles on
+    /// the nearest one.
+    pub fn release_slider(&mut self, momentum: bool) {
         // a tap on a label has started the spring to that panel and the finger never moved the thumb: let it run
         if matches!(self.mode, Mode::Settle(_)) {
             return;
         }
-        self.release(false);
+        self.release(momentum);
     }
     /// The thumb: its left edge and width on a track `track_w` wide (the view's share of the canvas).
     pub fn thumb(&self, track_w: i32) -> (i32, i32) {
@@ -523,8 +570,14 @@ impl Pan {
 
 /// The slider's thumb and the label x's in window pixels.
 pub fn slider_geometry(pan: &Pan) -> ((i32, i32), Vec<i32>) {
-    let (x, w) = pan.thumb(TRACK_W);
-    ((TRACK_X + x, w), (0..pan.panel_count()).map(|i| TRACK_X + pan.label_x(i, TRACK_W)).collect())
+    let tw = pan.track_w();
+    let (x, w) = pan.thumb(tw);
+    ((TRACK_X + x, w), (0..pan.panel_count()).map(|i| TRACK_X + pan.label_x(i, tw)).collect())
+}
+
+/// Whether a window point is on the platter-mode tile (the bar's right end; only an app that keeps the platter has it).
+pub fn on_toggle(x: f32, y: f32) -> bool {
+    y >= (SLIDER_Y - 4) as f32 && y < VIEW_H as f32 && x >= (VIEW_W - TRACK_X - TOGGLE_W) as f32 && x < VIEW_W as f32
 }
 
 /// Whether a window point is on the slider's strip (a little taller than the thumb, so a thumb is easy to hit).
@@ -570,7 +623,7 @@ pub fn draw_chrome(c: &mut Canvas, pan: &Pan) {
         }
     }
     // the slider
-    ui_kit::tile(c, TRACK_X, SLIDER_Y, TRACK_W, SLIDER_H, 8.0, ui_kit::TILE);
+    ui_kit::tile(c, TRACK_X, SLIDER_Y, pan.track_w(), SLIDER_H, 8.0, ui_kit::TILE);
     let ((tx, tw), labels) = slider_geometry(pan);
     ui_kit::tile(c, tx, SLIDER_Y, tw, SLIDER_H, 8.0, mix(ui_kit::TILE, ACCENT, 0.33));
     c.rect(tx + 6, SLIDER_Y, tw - 12, 3, ACCENT);
@@ -579,6 +632,13 @@ pub fn draw_chrome(c: &mut Canvas, pan: &Pan) {
     for (i, x) in labels.iter().enumerate() {
         let on = i == cur;
         ui_kit::text(c, spec.panels[i].name, *x, SLIDER_Y + SLIDER_H / 2 + 5, if on { Face::S14 } else { Face::M14 }, if on { ui_kit::INK } else { ui_kit::DIM }, 0, 1.5);
+    }
+    // the platter-mode tile: what the platter does now, always on screen (accent = it pans, flat = the app keeps it)
+    if let Some(pans) = pan.toggle() {
+        let (x, w) = (VIEW_W - TRACK_X - TOGGLE_W, TOGGLE_W);
+        ui_kit::tile(c, x, SLIDER_Y, w, SLIDER_H, 8.0, if pans { ACCENT } else { ui_kit::TILE });
+        ui_kit::text(c, "PLATTER", x + w / 2, SLIDER_Y + 19, Face::M14, if pans { ui_kit::INK } else { ui_kit::DIM }, 0, 1.5);
+        ui_kit::text(c, if pans { "PANS VIEW" } else { "APP USES" }, x + w / 2, SLIDER_Y + 39, Face::S14, ui_kit::INK, 0, 1.0);
     }
 }
 
@@ -590,7 +650,9 @@ enum Gesture {
     /// A control of the app has the finger; its view offset was latched at the press.
     App { view_x: f32 },
     /// The thumb (or a tap on the track that turned into a drag): the finger's x less the grab point.
-    Slider { grab: f32 },
+    Slider { grab: f32, last_t: f64 },
+    /// A press on the platter-mode tile (it toggled on the press; the rest of the gesture is nothing).
+    Toggle,
     /// A press on an edge strip: a tap pages, a drag pans.
     Strip { dir: i32, x0: f32 },
     /// A finger on the background: pans after `SLOP` px.
@@ -603,6 +665,8 @@ pub struct WideShell {
     pans: HashMap<String, Pan>,
     gesture: Gesture,
     modifier: bool,
+    /// Per app: the platter-mode tile is set to PAN.
+    pan_mode: HashMap<String, bool>,
     motor: Option<Motor>,
     owner: Owner,
 }
@@ -615,11 +679,21 @@ impl Default for WideShell {
 
 impl WideShell {
     pub fn new() -> WideShell {
-        WideShell { pans: HashMap::new(), gesture: Gesture::None, modifier: false, motor: None, owner: Owner::None }
+        WideShell { pans: HashMap::new(), gesture: Gesture::None, modifier: false, pan_mode: HashMap::new(), motor: None, owner: Owner::None }
     }
     /// The hold modifier (no hardware button is wired to it: `docs/WIDE_CANVAS.md` says why).
     pub fn set_modifier(&mut self, held: bool) {
         self.modifier = held;
+    }
+    /// The platter-mode tile of `name`: true when the platter pans the view instead of serving the app.
+    pub fn platter_pans(&self, name: &str) -> bool {
+        self.pan_mode.get(name).copied().unwrap_or(false)
+    }
+    /// Flips the platter-mode tile of `name` (the tile's tap; a host may bind a button to it too).
+    pub fn toggle_platter(&mut self, name: &str) -> bool {
+        let on = self.pan_mode.entry(name.to_string()).or_insert(false);
+        *on = !*on;
+        *on
     }
     pub fn pan_of(&mut self, app: &dyn crate::app::App, name: &str) -> Option<&mut Pan> {
         let spec = app.wide()?;
@@ -649,9 +723,11 @@ impl WideShell {
         let settings = app.pan_settings();
         let keeps = app.platter().is_some();
         let (modifier, slider) = (self.modifier, self.slider_finger());
-        let owner = platter_owner(true, slider, modifier, keeps);
+        let toggled = keeps && self.platter_pans(name);
+        let owner = platter_owner_with(true, slider, modifier, toggled, keeps);
         self.owner = owner;
         let pan = self.pans.entry(name.to_string()).or_insert_with(|| Pan::new(spec, VIEW_W));
+        pan.set_toggle(keeps.then_some(toggled));
         if let Some(i) = app.focus_panel() {
             pan.snap_to_panel(i, true);
         }
@@ -660,7 +736,7 @@ impl WideShell {
             pan.nudge_panel(hop);
         }
         let reading = input.platter;
-        if matches!(owner, Owner::Slider | Owner::Modifier) {
+        if matches!(owner, Owner::Slider | Owner::Modifier | Owner::Toggle) {
             input.platter = Reading::default();
         }
         self.motor = pan.tick(dt, &reading, &settings, owner.pans());
@@ -671,7 +747,10 @@ impl WideShell {
     pub fn frame(&mut self, app: &mut dyn crate::app::App, name: &str) -> Option<crate::app::ScreenExtra> {
         let spec = app.wide()?;
         let modal = app.wide_modal();
+        let keeps = app.platter().is_some();
+        let toggled = keeps && self.pan_mode.get(name).copied().unwrap_or(false);
         let pan = self.pans.entry(name.to_string()).or_insert_with(|| Pan::new(spec, VIEW_W));
+        pan.set_toggle(keeps.then_some(toggled));
         Some(compose(app, pan, modal))
     }
 
@@ -687,13 +766,23 @@ impl WideShell {
                 Gesture::App { view_x } => {
                     app.slint_pointer_wide(-1.0, -1.0, view_x);
                 }
-                Gesture::Slider { .. } => pan.release_slider(),
+                Gesture::Slider { last_t, .. } => {
+                    // a finger that stopped before it lifted carries no speed
+                    if now - last_t > STALE_S {
+                        pan.stop_velocity();
+                    }
+                    pan.release_slider(settings.momentum);
+                }
+                Gesture::Toggle => {}
                 Gesture::Strip { dir, .. } => {
                     pan.nudge_panel(dir);
                 }
-                Gesture::Bg { moved, .. } => {
+                Gesture::Bg { moved, last_t, .. } => {
                     app.slint_pointer_wide(-1.0, -1.0, pan.offset());
                     if moved {
+                        if now - last_t > STALE_S {
+                            pan.stop_velocity();
+                        }
                         pan.release(settings.momentum);
                     }
                 }
@@ -706,15 +795,20 @@ impl WideShell {
                 if modal {
                     self.gesture = Gesture::App { view_x: 0.0 };
                     app.slint_pointer_wide(x, y, 0.0);
+                } else if pan.toggle().is_some() && on_toggle(x, y) {
+                    let on = self.pan_mode.entry(name.to_string()).or_insert(false);
+                    *on = !*on;
+                    pan.set_toggle(Some(*on));
+                    self.gesture = Gesture::Toggle;
                 } else if on_slider(x, y) {
                     let ((tx, tw), _) = slider_geometry(pan);
                     if x >= tx as f32 && x < (tx + tw) as f32 {
-                        self.gesture = Gesture::Slider { grab: x - tx as f32 };
+                        self.gesture = Gesture::Slider { grab: x - tx as f32, last_t: now };
                     } else {
                         // a tap on a label goes to its panel; a finger that goes on moving takes the thumb
-                        let k = pan.panel_at_label(x - TRACK_X as f32, TRACK_W);
+                        let k = pan.panel_at_label(x - TRACK_X as f32, pan.track_w());
                         pan.snap_to_panel(k, true);
-                        self.gesture = Gesture::Slider { grab: tw as f32 / 2.0 };
+                        self.gesture = Gesture::Slider { grab: tw as f32 / 2.0, last_t: now };
                     }
                 } else if let Some(dir) = edge_strip(spec, x, y) {
                     self.gesture = Gesture::Strip { dir, x0: x };
@@ -730,9 +824,12 @@ impl WideShell {
             Gesture::App { view_x } => {
                 app.slint_pointer_wide(x, y, view_x);
             }
-            Gesture::Slider { grab } => {
-                pan.set_from_thumb(x - TRACK_X as f32 - grab, TRACK_W);
+            Gesture::Slider { grab, last_t } => {
+                let tw = pan.track_w();
+                pan.set_from_thumb_timed(x - TRACK_X as f32 - grab, tw, (now - last_t) as f32);
+                self.gesture = Gesture::Slider { grab, last_t: now };
             }
+            Gesture::Toggle => {}
             Gesture::Strip { dir: _, x0 } => {
                 if (x - x0).abs() > SLOP {
                     pan.grab();
@@ -1110,5 +1207,193 @@ mod tests {
         assert_eq!(edge_strip(&SPEC, 400.0, 100.0), None);
         assert_eq!(edge_strip(&SPEC, 10.0, 20.0), None, "the header is the app's");
         assert!(on_slider(400.0, 400.0) && !on_slider(400.0, 300.0));
+    }
+
+    // ---- the platter-mode tile, the slider's flick, the bar's finger drag
+
+    /// A wide app that keeps the platter (what Scribble, Etch and FATHOM are when they go wide).
+    struct Keeper;
+    impl crate::app::App for Keeper {
+        fn tick(&mut self, _: &crate::app::Input) {}
+        fn draw(&mut self, _: &mut crate::display::FrameBuffer) {}
+        fn wide(&self) -> Option<&'static WideSpec> {
+            Some(&SPEC)
+        }
+        fn platter(&self) -> Option<Motor> {
+            Some(Motor::OFF)
+        }
+    }
+    /// A wide app that does not.
+    struct Plain;
+    impl crate::app::App for Plain {
+        fn tick(&mut self, _: &crate::app::Input) {}
+        fn draw(&mut self, _: &mut crate::display::FrameBuffer) {}
+        /// Nothing of this app is under any finger: every press on the picture belongs to the background.
+        fn slint_pointer_wide(&mut self, _x: f32, _y: f32, _view_x: f32) -> bool {
+            false
+        }
+        fn wide(&self) -> Option<&'static WideSpec> {
+            Some(&SPEC)
+        }
+    }
+    fn turned(angle: f64) -> crate::app::Input {
+        let mut i = crate::app::Input::default();
+        i.platter = Reading { present: true, touched: true, angle, ..Default::default() };
+        i
+    }
+    fn tap_at(sh: &mut WideShell, app: &mut dyn crate::app::App, x: f32, y: f32, t: f64) {
+        sh.pointer_at(app, "A", x, y, t);
+        sh.pointer_at(app, "A", -1.0, -1.0, t + 0.05);
+    }
+    const TOGGLE_X: f32 = (VIEW_W - TRACK_X - TOGGLE_W / 2) as f32;
+    const BAR_Y: f32 = (SLIDER_Y + SLIDER_H / 2) as f32;
+
+    #[test]
+    fn the_owner_rule_with_the_tile_has_this_priority() {
+        // finger on the slider > modifier > tile set to PAN (apps that keep the platter) > the app > the wide app's pan
+        assert_eq!(platter_owner_with(true, true, true, true, true), Owner::Slider);
+        assert_eq!(platter_owner_with(true, false, true, true, true), Owner::Modifier);
+        assert_eq!(platter_owner_with(true, false, false, true, true), Owner::Toggle);
+        assert_eq!(platter_owner_with(true, false, false, false, true), Owner::App);
+        assert_eq!(platter_owner_with(true, false, false, true, false), Owner::Platter, "an app without a platter has no tile to turn");
+        assert_eq!(platter_owner_with(false, false, false, true, true), Owner::None);
+        assert!(Owner::Toggle.pans() && !Owner::App.pans());
+    }
+
+    #[test]
+    fn an_app_that_keeps_the_platter_shows_the_tile_and_the_tile_hands_the_platter_to_the_pan_and_back() {
+        let mut sh = WideShell::new();
+        let mut app = Keeper;
+        let mut inp = turned(0.0);
+        sh.step(&mut app, "A", &mut inp, 0.033);
+        assert_eq!(sh.owner(), Owner::App, "the app keeps the platter until the player says otherwise");
+        assert_eq!(sh.pan_of(&app, "A").unwrap().toggle(), Some(false), "the tile is there, set to APP");
+        assert!(inp.platter.touched, "the app still sees the hand");
+        let off = sh.pan_of(&app, "A").unwrap().offset();
+        // a tap on the tile
+        tap_at(&mut sh, &mut app, TOGGLE_X, BAR_Y, 0.0);
+        assert!(sh.platter_pans("A"));
+        let mut inp = turned(0.0);
+        sh.step(&mut app, "A", &mut inp, 0.033);
+        assert_eq!(sh.owner(), Owner::Toggle);
+        assert!(!inp.platter.touched, "the app sees no hand while the platter pans");
+        let mut inp = turned(TAU * 0.25);
+        sh.step(&mut app, "A", &mut inp, 0.033);
+        assert!(sh.pan_of(&app, "A").unwrap().offset() > off + 400.0, "a quarter turn moves the view about a panel");
+        assert!(sh.motor().is_some(), "the shell commands the detents while it owns the platter");
+        // and back
+        tap_at(&mut sh, &mut app, TOGGLE_X, BAR_Y, 1.0);
+        assert!(!sh.platter_pans("A"));
+        let mut inp = turned(0.5);
+        sh.step(&mut app, "A", &mut inp, 0.033);
+        assert_eq!(sh.owner(), Owner::App);
+        assert!(inp.platter.touched && sh.motor().is_none(), "the app has its platter and its motor back");
+        // the state is per app
+        assert!(!sh.platter_pans("B"));
+        assert!(sh.toggle_platter("B") && sh.platter_pans("B"));
+    }
+
+    #[test]
+    fn the_tile_is_drawn_with_its_state_and_costs_the_track_its_width_only_for_apps_that_keep_the_platter() {
+        let mut sh = WideShell::new();
+        let (mut k, mut p) = (Keeper, Plain);
+        sh.step(&mut k, "K", &mut crate::app::Input::default(), 0.033);
+        sh.step(&mut p, "P", &mut crate::app::Input::default(), 0.033);
+        assert_eq!(sh.pan_of(&p, "P").unwrap().toggle(), None, "an app that does not keep the platter has no tile");
+        assert_eq!(sh.pan_of(&p, "P").unwrap().track_w(), TRACK_W);
+        assert_eq!(sh.pan_of(&k, "K").unwrap().track_w(), TRACK_W - TOGGLE_W - TOGGLE_GAP);
+        let px = |e: crate::app::ScreenExtra, x: i32, y: i32| {
+            let i = ((y * VIEW_W + x) * 4) as usize;
+            (e.frame_rgba[i], e.frame_rgba[i + 1], e.frame_rgba[i + 2])
+        };
+        let (tx, ty) = (VIEW_W - TRACK_X - TOGGLE_W + 4, SLIDER_Y + 4);
+        let off = px(sh.frame(&mut k, "K").unwrap(), tx, ty);
+        sh.toggle_platter("K");
+        sh.step(&mut k, "K", &mut crate::app::Input::default(), 0.033);
+        let on = px(sh.frame(&mut k, "K").unwrap(), tx, ty);
+        assert_ne!(off, on, "the tile changes when the platter goes to the pan");
+        assert!(on.0 > 150 && on.1 < 90, "accent while it pans: {on:?}");
+        assert!(on_toggle(TOGGLE_X, BAR_Y) && !on_toggle(300.0, BAR_Y));
+        assert!(TOGGLE_W >= 48 && SLIDER_H >= 48, "a touch target");
+    }
+
+    #[test]
+    fn a_press_on_the_tile_does_not_pan_and_the_slider_and_labels_still_work_beside_it() {
+        let mut sh = WideShell::new();
+        let mut app = Keeper;
+        sh.step(&mut app, "A", &mut crate::app::Input::default(), 0.033);
+        // a finger that lands on the tile and wanders along the bar toggles once and moves nothing
+        let off = sh.pan_of(&app, "A").unwrap().offset();
+        sh.pointer_at(&mut app, "A", TOGGLE_X, BAR_Y, 0.0);
+        sh.pointer_at(&mut app, "A", 300.0, BAR_Y, 0.05);
+        sh.pointer_at(&mut app, "A", -1.0, -1.0, 0.1);
+        assert!(sh.platter_pans("A"));
+        assert_eq!(sh.pan_of(&app, "A").unwrap().offset(), off);
+        // a tap on a label (the track is narrower) still goes to that panel
+        let pan = sh.pan_of(&app, "A").unwrap().clone();
+        let lx = TRACK_X as f32 + pan.label_x(2, pan.track_w()) as f32;
+        tap_at(&mut sh, &mut app, lx, BAR_Y, 1.0);
+        assert_eq!(sh.pan_of(&app, "A").unwrap().target_panel(), 2);
+        assert!(sh.platter_pans("A"), "and the tile kept its state");
+    }
+
+    fn thumb_centre(sh: &mut WideShell, app: &dyn crate::app::App) -> f32 {
+        let ((tx, tw), _) = slider_geometry(sh.pan_of(app, "A").unwrap());
+        (tx + tw / 2) as f32
+    }
+
+    #[test]
+    fn the_thumb_follows_a_finger_and_a_flick_on_it_carries_on_and_settles_on_a_panel() {
+        let mut sh = WideShell::new();
+        let mut app = Plain;
+        sh.step(&mut app, "A", &mut crate::app::Input::default(), 0.033);
+        let x0 = thumb_centre(&mut sh, &app);
+        sh.pointer_at(&mut app, "A", x0, BAR_Y, 0.0);
+        // drag slowly: the view follows exactly, with no flick on lift
+        sh.pointer_at(&mut app, "A", x0 + 60.0, BAR_Y, 0.4);
+        let slow = sh.pan_of(&app, "A").unwrap().offset();
+        assert!(slow > -48.0, "the thumb moved the view");
+        sh.pointer_at(&mut app, "A", x0 + 60.0, BAR_Y, 1.0);
+        sh.pointer_at(&mut app, "A", -1.0, -1.0, 1.5);
+        assert!(matches!(sh.pan_of(&app, "A").unwrap().mode(), Mode::Settle(_)), "a finger that stopped before it lifted settles: {:?}", sh.pan_of(&app, "A").unwrap().mode());
+        for _ in 0..200 {
+            sh.step(&mut app, "A", &mut crate::app::Input::default(), 0.01);
+        }
+        assert_eq!(sh.pan_of(&app, "A").unwrap().mode(), Mode::Rest);
+        let from = sh.pan_of(&app, "A").unwrap().current_panel();
+        // a flick along the bar: fast, and lifted while still moving
+        let x0 = thumb_centre(&mut sh, &app);
+        sh.pointer_at(&mut app, "A", x0, BAR_Y, 10.0);
+        for k in 1..=4 {
+            sh.pointer_at(&mut app, "A", x0 + 14.0 * k as f32, BAR_Y, 10.0 + 0.01 * k as f64);
+        }
+        sh.pointer_at(&mut app, "A", -1.0, -1.0, 10.05);
+        assert!(matches!(sh.pan_of(&app, "A").unwrap().mode(), Mode::Coast { .. }), "a flick on the thumb coasts: {:?}", sh.pan_of(&app, "A").unwrap().mode());
+        for _ in 0..400 {
+            sh.step(&mut app, "A", &mut crate::app::Input::default(), 0.01);
+        }
+        let pan = sh.pan_of(&app, "A").unwrap();
+        assert_eq!(pan.mode(), Mode::Rest);
+        assert!(pan.current_panel() > from, "it went on past where the finger let go: {from} -> {}", pan.current_panel());
+    }
+
+    #[test]
+    fn a_finger_on_the_bar_beside_the_thumb_takes_the_thumb_and_a_flick_on_the_background_still_flicks() {
+        let mut sh = WideShell::new();
+        let mut app = Plain;
+        sh.step(&mut app, "A", &mut crate::app::Input::default(), 0.033);
+        // pressing on the empty track and moving drags the view
+        sh.pointer_at(&mut app, "A", 600.0, BAR_Y, 0.0);
+        sh.pointer_at(&mut app, "A", 650.0, BAR_Y, 0.2);
+        assert!(sh.pan_of(&app, "A").unwrap().offset() > 1000.0, "the thumb went to the finger: {}", sh.pan_of(&app, "A").unwrap().offset());
+        sh.pointer_at(&mut app, "A", -1.0, -1.0, 1.0);
+        // a hold-still before the lift on the background kills a stale flick
+        let mut sh = WideShell::new();
+        sh.step(&mut app, "A", &mut crate::app::Input::default(), 0.033);
+        sh.pointer_at(&mut app, "A", 500.0, 200.0, 0.0);
+        sh.pointer_at(&mut app, "A", 440.0, 200.0, 0.02);
+        sh.pointer_at(&mut app, "A", 380.0, 200.0, 0.04);
+        sh.pointer_at(&mut app, "A", -1.0, -1.0, 1.0);
+        assert!(matches!(sh.pan_of(&app, "A").unwrap().mode(), Mode::Settle(_)), "a pause before the lift is not a flick");
     }
 }

@@ -20,7 +20,7 @@ Layout in canvas pixels: panel pitch 704 + 16 gap = 720, so at rest a panel sits
 ## Moving
 
 * **Platter**: relative, `dx = dtheta / (TAU / n) * 720` with `n` the "Pan: Detents" setting, default 4, so a quarter turn per panel. The direction is natural by default (turn right, the canvas moves as if the platter dragged it) and reversible. On release the platter's angular velocity carries on (time constant 0.25 s, stops under 60 px/s; a flick above 300 px/s goes at least one panel in its direction) and then settles on a panel with a critically damped spring. "Pan: Momentum" off snaps straight to the nearest panel.
-* **Slider** (inside the picture, y 380 to 428): a thumb at least 48 px tall that is the visible share of the canvas, with the panel names under it at the snap positions. Drag the thumb, or tap a name to go there.
+* **Slider** (inside the picture, y 380 to 428): a thumb at least 48 px tall that is the visible share of the canvas, with the panel names under it at the snap positions. Drag the thumb with a finger (a press on the empty track takes the thumb to the finger), tap a name to go there, or flick the thumb: its speed carries on (same momentum and settle as the background and the platter) unless the finger paused for 0.1 s before it lifted. The "Pan: Momentum" setting turns the carry-on off for all of them.
 * **Finger on the background**: a press that lands on no control drags the canvas (with a little slop before it starts), with the same momentum.
 * **D-pad left / right**: the play view uses it to turn the focused dial. Dexed hops a panel only when the D-pad turned nothing (the dial is at its end), so no function is lost.
 * Per-app panel memory: reopening the app returns to the panel it was left on (for the session; it is not saved).
@@ -28,15 +28,16 @@ Layout in canvas pixels: panel pitch 704 + 16 gap = 720, so at rest a panel sits
 ## The platter belongs to one owner at a time
 
 1. a finger on the slider
-2. the hold-modifier (see below)
-3. an app that returns `platter()` from its own `App` impl (Scribble, Etch and FATHOM-style apps keep it)
-4. a wide app without `platter()`: the shell pans
+2. the hold-modifier (not wired, see below)
+3. the **platter-mode tile** set to PAN (only an app that keeps the platter has the tile)
+4. an app that returns `platter()` from its own `App` impl (Scribble, Etch and FATHOM-style apps keep it)
+5. a wide app without `platter()`: the shell pans
 
-`platter_owner(wide, slider, modifier, app_keeps)` is the whole rule and is unit tested, along with a test that Scribble, Etch and FATHOM (not wide) are never touched by the shell. When the shell owns the platter the app's input reads "no hand" so it does not also react. The shell's old jog behaviour (an app with no motor sees the platter as a stick for scrolling) is suppressed for wide apps so it cannot also drive Dexed's stick routing.
+`platter_owner_with(wide, slider, modifier, toggled, app_keeps)` (and `platter_owner` without the tile) is the whole rule and is unit tested, along with a test that Scribble, Etch and FATHOM (not wide) are never touched by the shell. When the shell owns the platter the app's input reads "no hand" so it does not also react. The shell's old jog behaviour (an app with no motor sees the platter as a stick for scrolling) is suppressed for wide apps so it cannot also drive Dexed's stick routing.
 
-### The hold-modifier is not wired
+### The platter-mode tile (an app that keeps the platter)
 
-The concept called for the leftmost menu button as a hold-modifier ("turn the platter to pan even in an app that keeps it"). That button is F1 = **Home** (`docs/CONTROL_CONTRACT.md` 4.4: "Home always works"), so it is not free. The mechanism exists (`WideShell::set_modifier`, tested) and nothing is wired to it. An app that keeps the platter therefore cannot be panned with it; the slider and the finger still pan it. Wiring a button is the owner's decision.
+The concept called for the leftmost menu button as a hold-modifier. That button is F1 = **Home** (`docs/CONTROL_CONTRACT.md` 4.4: "Home always works") and no other button is free, so the owner chose an on-screen switch. An app that returns `platter()` gets a tile at the right end of the bar (`TOGGLE_W` 128 px, the track gives up that width and an 8 px gap): `PLATTER / APP USES` (flat) or `PLATTER / PANS VIEW` (accent). A tap flips it (`WideShell::toggle_platter`, state per app name, session only). While it is on PAN the shell owns the platter (`Owner::Toggle`): the app's input reads no hand and the shell commands the detents; the motor command of the shell wins over the app's (`examples/slint_home_live.rs`). The edge strips, the D-pad hop, the slider and the background finger work whatever the tile says. `WideShell::set_modifier` (a held button) is still there, tested, and unused. No app that keeps the platter is wide yet, so today only the tests and the picture (`dexed2-10-tile-pans.png`) show the tile.
 
 ## The haptic detents (estimates, never felt)
 
@@ -52,4 +53,4 @@ Nothing here runs on the audio thread. The pan, the platter reading and the pain
 
 ## Tested
 
-`src/ui_kit/pan.rs` tests: snapping, offset clamps, momentum decay, thumb mapping both ways, label hit-testing, platter priority. `src/apps/dexed/tests.rs`: the pointer offset latching, the D-pad hop, every panel driven headless, Scribble / Etch / FATHOM unchanged, the pan settings round trip. The shell wiring itself (`examples/slint_home_live.rs`) is not covered by a test: it is exercised by the pictures (`PORTAMAX_VERIFY=dexed`) and by hand.
+`src/ui_kit/pan.rs` tests: snapping, offset clamps, momentum decay, thumb mapping both ways, label hit-testing, platter priority (with and without the tile), the tile through the shell's pointer path (toggle, per app, the app's hand hidden while it pans, the track shortened, the tile drawn in both states), the thumb following a finger, a flick on the thumb coasting, a stopped finger not flicking. `src/apps/dexed/tests.rs`: the pointer offset latching, the D-pad hop, every panel driven headless, Scribble / Etch / FATHOM unchanged, the pan settings round trip. The shell wiring itself (`examples/slint_home_live.rs`) is not covered by a test: it is exercised by the pictures (`PORTAMAX_VERIFY=dexed`) and by hand.
