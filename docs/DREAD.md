@@ -31,6 +31,28 @@ Top to bottom, the same on every page:
 
 Every control of `params.rs` is on a card (a test proves it).
 
+## The wide canvas (default layout)
+
+Dread is on the side-scrolling canvas (`docs/WIDE_CANVAS.md`): fifteen panels of 704 px. The preset bar (previous, the preset name, FAV, next, the level and the voice count) stays put at the top of every panel; tap the name for the browser.
+
+| Panel | What is on it |
+|---|---|
+| PERFORM | the five macros (MASS, DARK, MOTION, HEAT, DEPTH), the play mode, the ARP key, the category key, and the small visualiser (tap it for the big one) |
+| VOICE | level, play mode, voices, glide, transpose, drift, scale, root, octave and the seven arpeggiator controls, with the ARP and CATEGORY keys |
+| CHAIN | the fourteen blocks of the signal chain; tap one to mute it or bring it back (FILTER has no switch: it takes you to the filter panel) |
+| OSC A / OSC B | every control of the bank, and the unison fan |
+| TEXTURE | sub, noise, choir and metal with their pictures (sub wave, noise slope, formants, comb) |
+| FILTER / DRIVE | both filters with the live response curve; drive, fold, impact and grit with the transfer curve |
+| ENVELOPES / LFO | the three envelopes with their shapes and four sliders each; the LFOs and the evolve with their pictures |
+| MATRIX / MATRIX 2 | the twelve modulation slots, source, target and amount on one row each |
+| SPACE | ensemble, freeze, delay, hall, abyss, width and ceiling with the limiter picture, all 23 controls on one panel |
+| VIZ | the full-screen visualiser (tap it for the next view) and the five view keys |
+| PRESETS | the twelve category chips, three rows of the list (tap to load, FAV on the right), PG UP, PG DN, RANDOM, INIT, USER / SAVE and AUDITION |
+
+Every control of the app is on a slider (>= 48 px both ways) or a button. A finger held still on a slider drops into fine adjust (`ui_kit::fine`), a double tap puts a slider back to its default. **R1** hops to the next panel, the D-pad walks the controls of the panel (and hops when it runs off the end), K2 turns the one it stands on, K2 click resets it. **K1 click** brings the preset browser in from any panel and takes you back; in the browser K1 and the D-pad step the presets, K2 steps the category, K2 click stars. **Stick click** goes to the visualiser and back. L1 + K1 steps presets anywhere. The last four rows of the settings are the pan rows; the row before them, **Layout**, switches to the **Classic** 800 x 480 picture (page tabs, cards and the focus dock, `src/apps/dread/ui.rs`), which is kept as it was.
+
+Code: `src/apps/dread/wide.rs` (the panels as one list of widgets, drawn and hit-tested from the same list; the curves are the classic picture's own `Ui::paint_extra`), `src/ui_kit/wide_kit.rs`, the hooks in `mod.rs`. Tests: `src/apps/dread/wide_tests.rs` (every control on a panel, the touch map passes the audit, every panel paints and differs, a finger sets every slider, the buttons and the browser, double tap, R1 / D-pad / knobs / Layout and its save, the sound is bit-exact while painting). Pictures: `DREAD_PICS=<dir> cargo test --release --lib dread::wide_tests::pictures`. Not on the wide canvas: the on-screen pad keys of the classic KEYS card (the sixteen hardware pads play as before), and the classic list's drag scrolling (PG UP / PG DN and K1 take its place).
+
 ## Presets on the screen
 - **Preset bar** on every page except the full-screen VIZ (which prints the name on the picture): previous, name, star, next.
   Loading a preset by hand (a tap, PREV / NEXT, RANDOM) is silent by default. Switch **AUDITION** on in the browser and a load or a step

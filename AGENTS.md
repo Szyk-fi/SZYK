@@ -3466,3 +3466,10 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - What: eleven panels (MODELS, A, B, ARP, SEQ, DRUMS, DRUMS 2, ECHO, SPACE, MASTER, SCENES), every control of every model on both layers on a slider or button, the classic picture kept behind the Layout row (tests run on it: `with_dir` builds Classic, `new` / the launcher build Wide). The buttons carry the classic `Hit`, so the touch logic is shared.
 - Tests: the pomplemouse tests pass (ten new wide ones); the sound is bit-exact while the picture is painted.
 - Not done: nothing seen on a Rove; step cells 44 px and lane cells 39 x 45 px (under 48); the voice pictures are simpler than the classic ones; D-pad and fine adjust untried by hand; stick click does not swap layers on the A / B panels (the panel decides).
+
+### 26 Nov 2026 (wide-apps): Dread on the wide canvas
+- Owner request: fourth of five apps to the side-scrolling canvas. Branch `wide-apps`, not pushed or merged.
+- Files: `src/apps/dread/wide.rs`, `wide_tests.rs`, hooks in `mod.rs`, small changes in `ui.rs` (`advance`, `toggle_arp`, `paint_extra` visible to the app); docs `docs/DREAD.md`, `docs/WIDE_CANVAS.md`, `docs/USER_MANUAL.md`, `docs/CONTROL_CONTRACT.md`. The settings gained the Layout row and the four pan rows (existing tests now expect N_PARAMS + 5).
+- What: fifteen panels (PERFORM, VOICE, CHAIN, OSC A, OSC B, TEXTURE, FILTER, DRIVE, ENVELOPES, LFO, MATRIX, MATRIX 2, SPACE, VIZ, PRESETS), every one of the 145 controls on a slider, the chain blocks, visualiser views and the browser on buttons, the classic picture kept behind the Layout row (tests run on it: `new` builds Classic, the launcher's `create` builds Wide).
+- Tests: the new wide tests pass; the sound is bit-exact while the picture is painted.
+- Not done: nothing seen on a Rove; no on-screen pad keys on the wide canvas (the hardware pads play); the browser list scrolls by pages, not by drag; D-pad, K1 / K2 and fine adjust untried by hand; the full suite waits for the end of the five apps.

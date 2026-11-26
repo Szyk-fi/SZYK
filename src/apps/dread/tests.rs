@@ -188,9 +188,9 @@ fn the_patch_round_trips_and_ignores_what_it_does_not_know() {
         a.sh.set(i, ((i * 37) % 100) as f32 / 100.0);
     }
     let saved = a.instance_params();
-    assert_eq!(saved.len(), N_PARAMS);
+    assert_eq!(saved.len(), N_PARAMS + 5, "the controls, the Layout row and the four pan rows");
     let labels: std::collections::BTreeSet<&str> = saved.iter().map(|p| p.label.as_str()).collect();
-    assert_eq!(labels.len(), N_PARAMS, "every control has its own label");
+    assert_eq!(labels.len(), N_PARAMS + 5, "every control has its own label");
     let mut b = fresh();
     let mut mixed = saved.clone();
     mixed.push(Param { label: "Not A Control".into(), value: String::new(), norm: Some(0.9) });
@@ -203,8 +203,8 @@ fn the_patch_round_trips_and_ignores_what_it_does_not_know() {
         }
     }
     assert_eq!(b.sh.n(ix(P::Level)), defs()[ix(P::Level)].def);
-    assert_eq!(a.slint_rows().len(), N_PARAMS);
-    assert_eq!(a.slint_row_shapes().len(), N_PARAMS);
+    assert_eq!(a.slint_rows().len(), N_PARAMS + 5);
+    assert_eq!(a.slint_row_shapes().len(), N_PARAMS + 5);
 }
 
 // ------------------------------------------------------------------ the screen: layout, touch, focus editor, presets

@@ -78,7 +78,7 @@ fn rule(cat: &str, f: &Features, _tail: &Features) -> Option<String> {
 fn every_dread_preset_sounds_releases_and_differs() {
     let bank = Bank::for_app("dread").expect("bank");
     assert!(bank.presets.len() >= 285, "{} presets", bank.presets.len());
-    let labels: Vec<String> = fresh().instance_params().into_iter().map(|p| p.label).collect();
+    let labels: Vec<String> = fresh().instance_params().into_iter().map(|p| p.label).filter(|l| index_of(l).is_some()).collect();
     for p in &bank.presets {
         for (l, _) in &p.values {
             assert!(labels.contains(l), "{}: '{l}' is not a control of the app", p.name);

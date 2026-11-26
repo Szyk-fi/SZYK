@@ -1095,17 +1095,7 @@ impl Ui {
                 let (size, vert) = if cvert { (chh as f32 - 100.0, true) } else { (cw as f32 * 1.3, false) };
                 self.drag = Some(Drag { tgt: Tgt::Cell(i), sx: x, sy: y, start: sh.n(p), moved: false, size, vert, tap_step: is_pick(p) && (quick || was), tap: h, last: y });
             }
-            Hit::Btn(Btn::Arp) => {
-                let m = ix(P::Mode);
-                let arp = 4usize;
-                let cur = sh.pick(m);
-                if cur == arp {
-                    Self::set_pick(sh, m, self.prev_mode);
-                } else {
-                    self.prev_mode = cur;
-                    Self::set_pick(sh, m, arp);
-                }
-            }
+            Hit::Btn(Btn::Arp) => self.toggle_arp(sh),
             Hit::Btn(Btn::Cat) => self.cmds.push(Cmd::CatStep(1)),
             Hit::Btn(Btn::Chain(i)) => self.toggle_chain(sh, i),
             Hit::Dock(DockPart::Minus) => self.bump(sh, -1),
@@ -1254,6 +1244,33 @@ impl Ui {
         }
     }
 
+    /// The ARP key: the arpeggiator mode on, and back to the mode it replaced.
+    pub fn toggle_arp(&mut self, sh: &Shared) {
+        let m = ix(P::Mode);
+        let arp = 4usize;
+        let cur = sh.pick(m);
+        if cur == arp {
+            Self::set_pick(sh, m, self.prev_mode);
+        } else {
+            self.prev_mode = cur;
+            Self::set_pick(sh, m, arp);
+        }
+    }
+
+    /// Moves the picture's clocks on by one frame: the visualiser and the histories of the modulation pictures.
+    pub(super) fn advance(&mut self, f: &Frame) {
+        let sh = f.sh;
+        self.now = f.secs;
+        self.viz.update(sh, 1.0 / 60.0, f.sr);
+        if (f.secs * 60.0) as u32 % 2 == 0 {
+            self.hist_n = self.hist_n.wrapping_add(1);
+            for (k, m) in [1usize, 2, 3, 0].iter().enumerate() {
+                self.hist[k].copy_within(1.., 0);
+                self.hist[k][95] = sh.mods[*m].get();
+            }
+        }
+    }
+
     /// Mutes block `i` of the signal chain, or brings back what it had.
     pub fn toggle_chain(&mut self, sh: &Shared, i: usize) {
         let ps = CHAIN[i].1;
@@ -1301,15 +1318,7 @@ impl Ui {
 
     pub fn paint(&mut self, c: &mut Canvas, f: &Frame) {
         let sh = f.sh;
-        self.now = f.secs;
-        self.viz.update(sh, 1.0 / 60.0, f.sr);
-        if (f.secs * 60.0) as u32 % 2 == 0 {
-            self.hist_n = self.hist_n.wrapping_add(1);
-            for (k, m) in [1usize, 2, 3, 0].iter().enumerate() {
-                self.hist[k].copy_within(1.., 0);
-                self.hist[k][95] = sh.mods[*m].get();
-            }
-        }
+        self.advance(f);
         c.fill(BLACK);
         match self.page {
             Page::Viz => return self.paint_viz_page(c, f),
@@ -1682,7 +1691,7 @@ impl Ui {
         let _ = f;
     }
 
-    fn paint_extra(&mut self, c: &mut Canvas, e: Extra, r: Rect, f: &Frame) {
+    pub(super) fn paint_extra(&mut self, c: &mut Canvas, e: Extra, r: Rect, f: &Frame) {
         let sh = f.sh;
         match e {
             Extra::Viz => self.paint_viz_window(c, r),
