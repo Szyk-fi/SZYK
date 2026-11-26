@@ -350,9 +350,9 @@ fn worst_block_cost_with_sixteen_creatures_on_this_machine() {
     let mut worst = 0.0f64;
     let mut times = Vec::new();
     for _ in 0..3000 {
-        let t = std::time::Instant::now();
+        let t = crate::util::CpuTimer::start();
         e.render(&ctl, 0.8, &mut l, &mut r);
-        let dt = t.elapsed().as_secs_f64() * 1000.0;
+        let dt = t.secs() * 1000.0;
         times.push(dt);
         worst = worst.max(dt);
     }

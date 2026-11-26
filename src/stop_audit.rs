@@ -502,6 +502,25 @@ fn onsets(peaks: &[f32]) -> usize {
 /// `instances::tests`) that any test touching it can stop, and Norns plays on the wall clock.
 const SHARED_OR_WALL_CLOCK: &[&str] = &["Yarns", "Norns"];
 
+/// Apps whose script plays on the wall clock, not on the audio clock.
+const WALL_CLOCK: &[&str] = &["Norns"];
+
+/// `windows` for a wall-clock player: audio rendered faster than real time gives its script only a fraction of the time
+/// it needs to play its next note, so each window of audio (one second at 512 frames a block and 48 kHz, as the harness
+/// runs) also takes at least one second of real time. Nothing else changes.
+fn paced_windows(h: &mut Harness, i: usize, windows: usize, blocks: usize) -> Vec<f32> {
+    (0..windows)
+        .map(|_| {
+            let t = std::time::Instant::now();
+            let level = h.run(i, blocks, blocks, None).0;
+            if let Some(rest) = std::time::Duration::from_secs(1).checked_sub(t.elapsed()) {
+                std::thread::sleep(rest);
+            }
+            level
+        })
+        .collect()
+}
+
 /// Starts app `i`, plays it on screen, leaves it and measures what it does afterwards: (level on screen, peaks per
 /// window after the leave). `None` when it cannot start itself (it is left again and rested).
 fn self_running_lap(h: &mut Harness, i: usize) -> Option<(f32, Vec<f32>)> {
@@ -515,7 +534,7 @@ fn self_running_lap(h: &mut Harness, i: usize) -> Option<(f32, Vec<f32>)> {
     h.apps[i].1.tick(&Input::default());
     h.apps[i].1.on_exit();
     std::thread::sleep(std::time::Duration::from_millis(80)); // the leave decision waits 60 ms of real time
-    let w = windows(h, i, 6, 94);
+    let w = if WALL_CLOCK.contains(&h.apps[i].0.as_str()) { paced_windows(h, i, 6, 94) } else { windows(h, i, 6, 94) };
     Some((fg, w))
 }
 

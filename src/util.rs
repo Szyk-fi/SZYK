@@ -318,3 +318,33 @@ mod saves_dir_tests {
         assert!(bad.is_empty(), "build the saves folder with crate::util::saves_dir():\n{}", bad.join("\n"));
     }
 }
+
+
+/// A timer for the speed tests: it counts the CPU time of the calling thread, not the wall clock. On a busy machine (a
+/// full test run, or a build next door) the wall clock also counts the time the thread spent waiting for a core, which
+/// says nothing about the cost of the code under test and made those tests fail by chance.
+#[cfg(test)]
+pub struct CpuTimer(f64);
+
+#[cfg(test)]
+impl CpuTimer {
+    fn now() -> f64 {
+        #[cfg(unix)]
+        {
+            let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            // SAFETY: `ts` is a valid timespec and the clock id is a constant the platform defines.
+            if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) } == 0 {
+                return ts.tv_sec as f64 + ts.tv_nsec as f64 * 1e-9;
+            }
+        }
+        static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        T0.get_or_init(std::time::Instant::now).elapsed().as_secs_f64()
+    }
+    pub fn start() -> CpuTimer {
+        CpuTimer(Self::now())
+    }
+    /// CPU seconds this thread has used since `start`.
+    pub fn secs(&self) -> f64 {
+        (Self::now() - self.0).max(0.0)
+    }
+}

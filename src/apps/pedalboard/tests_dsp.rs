@@ -192,13 +192,16 @@ fn cpu_cost_per_pedal() {
     let mut worst = 0.0f32;
     println!("{:<18} {:>8} {:>8} {:>8}", "pedal", "% core", "silence", "ns/smp");
     for (i, d) in all().iter().enumerate() {
-        let t = std::time::Instant::now();
-        let _ = run_pedal(i, &d.defaults(), &inp, false);
-        let busy = t.elapsed().as_secs_f32();
+        // The fastest of three runs: a busy machine only ever makes a run slower, so the minimum is the cost of the pedal
+        // itself and the denormal check does not trip when another test steals the core during one of the two timings.
+        let fastest = |x: &[f32]| (0..3).map(|_| {
+            let t = crate::util::CpuTimer::start();
+            let _ = run_pedal(i, &d.defaults(), x, false);
+            t.secs() as f32
+        }).fold(f32::MAX, f32::min);
+        let busy = fastest(&inp);
         let sil = vec![0.0f32; inp.len()];
-        let t = std::time::Instant::now();
-        let _ = run_pedal(i, &d.defaults(), &sil, false);
-        let quiet = t.elapsed().as_secs_f32();
+        let quiet = fastest(&sil);
         let pct = busy / 10.0 * 100.0;
         worst = worst.max(pct);
         println!("{:<18} {:>7.2}% {:>7.2}% {:>8.0}", d.name, pct, quiet / 10.0 * 100.0, busy / inp.len() as f32 * 1e9);

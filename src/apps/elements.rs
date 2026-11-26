@@ -204,7 +204,7 @@ impl Module for Elements {
     }
 
     fn processor(&mut self, notes: Arc<NoteQueue>) -> Box<dyn AudioProcessor> {
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(1);
+        let seed = if cfg!(test) { 0x5eed_1235 } else { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(1) }; // a fixed seed in tests: two runs must be comparable
         Box::new(ElementsProcessor {
             handle: unsafe { elements_create(seed) },
             controls: Arc::clone(&self.controls),

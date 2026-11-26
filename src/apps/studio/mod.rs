@@ -961,16 +961,33 @@ impl AudioProcessor for StudioProcessor {
 }
 
 /// The Projects app asks Studio to open a project: the name waits here until Studio is entered.
+#[cfg(not(test))]
 static REQUESTED_PROJECT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// In tests every test has its own slot (each runs on its own thread): a request made by a Projects test must not be
+/// taken by a Studio that another test enters at the same moment (it loaded the wrong project and moved its routes).
+#[cfg(test)]
+thread_local! {
+    static REQUESTED_PROJECT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
 
 /// Asks Studio to load the project `name` (a folder `name.studio` on the card) the next time it is entered.
 pub fn request_project(name: &str) {
-    *REQUESTED_PROJECT.lock().unwrap_or_else(|e| e.into_inner()) = Some(name.to_string());
+    #[cfg(not(test))]
+    {
+        *REQUESTED_PROJECT.lock().unwrap_or_else(|e| e.into_inner()) = Some(name.to_string());
+    }
+    #[cfg(test)]
+    REQUESTED_PROJECT.with(|r| *r.borrow_mut() = Some(name.to_string()));
 }
 
 /// Takes the pending project request, if any (Studio does this when it is entered).
 pub fn take_requested_project() -> Option<String> {
-    REQUESTED_PROJECT.lock().unwrap_or_else(|e| e.into_inner()).take()
+    #[cfg(not(test))]
+    {
+        REQUESTED_PROJECT.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+    #[cfg(test)]
+    REQUESTED_PROJECT.with(|r| r.borrow_mut().take())
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {

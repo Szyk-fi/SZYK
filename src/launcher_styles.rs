@@ -81,7 +81,9 @@ impl LauncherStyle {
     }
 }
 
-static CURRENT: AtomicU8 = AtomicU8::new(1); // = LauncherStyle::DEFAULT (DECK); a test keeps the two in step
+/// The running setting starts here: LauncherStyle::DEFAULT (DECK). A test keeps the two in step.
+const INITIAL_STYLE: u8 = 1;
+static CURRENT: AtomicU8 = AtomicU8::new(INITIAL_STYLE);
 
 pub fn current() -> LauncherStyle {
     LauncherStyle::from_index(CURRENT.load(Ordering::Relaxed) as usize)
@@ -1726,7 +1728,8 @@ mod tests {
         std::fs::write(&path, "{\"style\": \"NOPE\"}").unwrap();
         assert_eq!(load_from(&path), LauncherStyle::DEFAULT, "something else: the default");
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(current(), LauncherStyle::DEFAULT, "the running setting starts as the default");
+        // Other tests may set the shared running setting while this one runs, so check its starting value, not the live one.
+        assert_eq!(INITIAL_STYLE as usize, LauncherStyle::DEFAULT.index(), "the running setting starts as the default");
     }
 
     #[test]

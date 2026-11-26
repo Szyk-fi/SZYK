@@ -440,7 +440,7 @@ pub(crate) mod tests {
             let (mt, ms) = self.w.modbus.live_counts();
             let (asrc, ascope) = self.w.audio.live_counts();
             let (ni, nsrc, ntap) = self.w.notes.live_counts();
-            [mt, ms, asrc, ascope, self.w.mixer.live_len(), ni, nsrc, ntap, self.engine.len(), self.apps.iter().filter(|(n, _)| !n.is_empty()).count(), self.roles.manifests.len(), scope::copy_count()]
+            [mt, ms, asrc, ascope, self.w.mixer.live_len(), ni, nsrc, ntap, self.engine.len(), self.apps.iter().filter(|(n, _)| !n.is_empty()).count(), self.roles.manifests.len(), self.apps.iter().filter(|(n, _)| scope::is_copy(n)).count()]
         }
         pub fn render(&self, blocks: usize) -> (f32, usize) {
             let mut buf = vec![0.0f32; 512];
@@ -683,6 +683,11 @@ pub(crate) mod tests {
             }
             f.patches[0].boxes.retain(|x| x.copy_of.is_none());
             f.sync(0);
+            // The live-copy set is process-wide, so other tests' copies move it while this one runs: the snapshot counts
+            // only the copies among this world's apps, and the names this test made are checked by name.
+            if let Some(n) = names.iter().find(|n| scope::is_copy(n)) {
+                bad.push(format!("{b}: {n:?} is still marked as a copy after it was taken away"));
+            }
             if f.snapshot() != base {
                 bad.push(format!("{b}: not everything was given back {:?} vs {:?}", f.snapshot(), base));
             }
