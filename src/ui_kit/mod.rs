@@ -16,6 +16,7 @@ use std::f32::consts::TAU;
 
 pub mod fine;
 pub mod pan;
+pub mod wide_kit;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Face {

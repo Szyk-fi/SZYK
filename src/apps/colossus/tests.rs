@@ -19,6 +19,7 @@ pub(super) struct Rig {
 pub(super) fn rig() -> Rig {
     let modbus = Arc::new(ModBus::new());
     let mut a = ColossusApp::build(Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), false);
+    a.wide_on = false;
     let p = a.audio_processor().expect("audio processor");
     Rig { a, p, modbus }
 }

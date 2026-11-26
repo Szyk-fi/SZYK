@@ -3445,3 +3445,10 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - What: matte black plates (front #151515, frame #0f0f0f), 1 mm corners, white keys with engraved legends, power on the right edge, 23 mm platter, honeycomb grille (31 hexes) at the top right, 6.0 x 2.8 mm ToF slots.
 - Sources: geometry from `rove_mech_v16.py` (v22 scripts not on the Mac), speaker / finish / legends from the 21 Nov notes. Compared to the model's numbers only, not to a physical unit.
 - Not done: SZYK end engraving and the ROVE decal (position unknown).
+
+### 26 Nov 2026 (wide-apps): Colossus on the wide canvas
+- Owner request: convert five apps to the side-scrolling canvas, one at a time, each its own commit. This is the first: Colossus. Branch `wide-apps` (dexed-pan + studio-v2 merged), not pushed or merged.
+- Files: `src/ui_kit/wide_kit.rs` (new shared kit), `src/apps/colossus/wide.rs`, `wide_tests.rs`, hooks in `mod.rs`, helpers in `ui.rs` made `pub(super)`; docs `docs/COLOSSUS.md` 11, `docs/WIDE_CANVAS.md`, `docs/USER_MANUAL.md`, `docs/CONTROL_CONTRACT.md` 4.6.
+- What: seven panels with both layers side by side, all 95 controls reachable, fine adjust on every slider, live filter / envelope / ensemble / keyboard graphs; the old picture stays behind the Layout row and the old tests run on it.
+- Tests: wide_kit unit tests and the ten `colossus::wide_tests`; the old Colossus tests unchanged (70 colossus tests pass); the sound is bit-exact with the picture being painted.
+- Not done: nothing seen on a Rove; fine adjust and the D-pad hop untested by hand; the hero dials do not yet pull their panel into view.

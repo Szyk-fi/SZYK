@@ -1,6 +1,6 @@
 # WIDE CANVAS
 
-An app's picture can be wider than the 800 x 432 screen. The screen is a window onto a side-scrolling canvas of **panels**, and the shell does the scrolling. Dexed is the first app on it (five panels, `docs/DEXED.md`). Code: `src/ui_kit/pan.rs` (the whole mechanism), the `App` trait defaults in `src/app.rs`, the wiring in `examples/slint_home_live.rs`. Concept and pictures: `concepts/sidescroll/`.
+An app's picture can be wider than the 800 x 432 screen. The screen is a window onto a side-scrolling canvas of **panels**, and the shell does the scrolling. Dexed was the first app on it (five panels, `docs/DEXED.md`); Studio (`docs/STUDIO.md`) and Colossus (seven panels, `docs/COLOSSUS.md` section 11) followed. `src/ui_kit/wide_kit.rs` is the shared widget kit for the apps that follow: one widget list drawn and hit-tested together, sliders with fine adjust, buttons, custom graphs, the pan rows and an audit of the touch map. Code: `src/ui_kit/pan.rs` (the whole mechanism), the `App` trait defaults in `src/app.rs`, the wiring in `examples/slint_home_live.rs`. Concept and pictures: `concepts/sidescroll/`.
 
 ## What the app does and what the shell does
 

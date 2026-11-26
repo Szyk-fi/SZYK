@@ -13,10 +13,13 @@ pub mod engine;
 pub mod params;
 pub mod skin;
 pub mod ui;
+pub mod wide;
 #[cfg(test)]
 mod preset_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wide_tests;
 
 use crate::app::play_kit::{self as kit, KitConfig, Layer, PlayHost, PlayKit, Routes, HAND_FLOOR};
 use crate::app::{App, Input, Param, ScreenExtra, SlintExtra};
@@ -29,6 +32,7 @@ use engine::*;
 use params::*;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, OnceLock};
+use crate::ui_kit::wide_kit::{Out, Phase, WideCore};
 use ui::{along, Frame, Hit, Ui, View, Zone, PH, PW};
 
 pub const ID: &str = "colossus";
@@ -113,6 +117,12 @@ pub struct ColossusApp {
     status_age: f32,
     secs: f32,
     preset_req: bool,
+    /// the wide canvas (true) or the old 800 x 480 picture (false, the Layout setting)
+    pub(crate) wide_on: bool,
+    core: WideCore,
+    /// the panel the rest picture shows
+    at: usize,
+    wide_tap: Option<(usize, f32)>,
 }
 
 impl ColossusApp {
@@ -146,6 +156,10 @@ impl ColossusApp {
             status_age: 0.0,
             secs: 0.0,
             preset_req: false,
+            wide_on: true,
+            core: WideCore::new(),
+            at: 0,
+            wide_tap: None,
         }
     }
 
@@ -326,6 +340,78 @@ impl ColossusApp {
         self.ui.render(&f)
     }
 
+    // ---- the wide canvas
+    fn wide_ws(&self) -> Vec<crate::ui_kit::wide_kit::Wd<wide::Act>> {
+        let focus = self.focus();
+        let status = if self.status_age < 2.5 { self.status.as_str() } else { "" };
+        wide::build(&wide::Model { sh: &self.sh, focus: &focus, voice: self.voice, status })
+    }
+
+    pub(crate) fn paint_wide(&mut self, view_x: i32) -> Vec<u8> {
+        let focus = self.focus();
+        let status = if self.status_age < 2.5 { self.status.as_str() } else { "" };
+        let ws = wide::build(&wide::Model { sh: &self.sh, focus: &focus, voice: self.voice, status });
+        let f = Frame { sh: &self.sh, focus: &focus, voice: self.voice, secs: self.secs, status };
+        self.core.paint(&ws, view_x, &mut |c, r, id| wide::paint_custom(c, r, id, &f))
+    }
+
+    pub(crate) fn pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        let ws = self.wide_ws();
+        let (hit, out) = self.core.pointer_at(&ws, x, y, view_x);
+        self.apply_wide(out);
+        hit
+    }
+
+    fn apply_wide(&mut self, out: Out<wide::Act>) {
+        let sh = Arc::clone(&self.sh);
+        match out {
+            Out::None => {}
+            Out::Act(a) => match a {
+                wide::Act::Presets => self.preset_req = true,
+                wide::Act::Voice(q, v) => self.press_voice(q, v),
+                wide::Act::Choice(p, i) => self.set_pick(p, i),
+                wide::Act::Cycle(p) => {
+                    let n = steps(p).max(1);
+                    self.set_pick(p, (pick_of(n, sh.n(p)) + 1) % n);
+                }
+            },
+            Out::Set { id, t, idx, first } => {
+                let again = first && self.wide_tap.map(|(p, at)| p == id && self.secs - at < 0.45).unwrap_or(false);
+                if first {
+                    self.wide_tap = Some((id, self.secs));
+                }
+                if again {
+                    sh.set(id, defs()[id].def);
+                    self.wide_tap = None;
+                } else {
+                    let res = wide::res_of(id);
+                    let v = if idx >= 0 && res > 1 { idx as f32 / (res - 1) as f32 } else { t };
+                    sh.set(id, v.clamp(0.0, 1.0));
+                }
+            }
+            Out::Touch { id, fx, phase, .. } => match id {
+                wide::C_RIBBON => {
+                    sh.ribbon_x.set(fx.clamp(0.0, 1.0));
+                    sh.ribbon_on.store(phase != Phase::Up, Relaxed);
+                }
+                wide::C_BEND => self.touch_bend = if phase == Phase::Up { 0.0 } else { (fx * 2.0 - 1.0).clamp(-1.0, 1.0) },
+                _ => {}
+            },
+        }
+    }
+
+    fn wide_hint(&self) -> &'static str {
+        "PADS PLAY - SWIPE OR R1 FOR NEXT PANEL - HOLD A SLIDER FOR FINE - DOUBLE TAP RESETS"
+    }
+
+    fn own_rows(&self) -> usize {
+        kit::settings_of(self).len()
+    }
+
+    fn layout_row(&self) -> crate::app::Setting {
+        crate::app::Setting { label: "Layout".into(), value: if self.wide_on { "Wide".into() } else { "Classic".into() } }
+    }
+
     fn held_line(&self) -> String {
         let mut v: Vec<String> = (0..128usize).filter(|n| self.sh.key_vel[*n].load(Relaxed) > 0).take(6).map(|n| note_name(n as u8)).collect();
         if v.is_empty() {
@@ -416,16 +502,36 @@ fn pick_idx_of(p: usize, n: f32) -> usize {
 
 impl App for ColossusApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
-        kit::settings_of(self)
+        let mut rows = kit::settings_of(self);
+        rows.push(self.layout_row());
+        rows.extend(self.core.pan_rows());
+        rows
     }
     fn instance_params(&self) -> Vec<Param> {
-        kit::params_of(self)
+        let mut v = kit::params_of(self);
+        let l = self.layout_row();
+        v.push(Param { label: l.label, value: l.value, norm: None });
+        v.extend(self.core.pan_params());
+        v
     }
     fn restore_params(&mut self, saved: &[Param]) {
-        kit::restore_in(self, saved)
+        kit::restore_in(self, saved);
+        if let Some(l) = saved.iter().find(|p| p.label == "Layout") {
+            self.wide_on = l.value != "Classic";
+        }
+        self.core.pan_restore(saved);
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
-        kit::adjust_in(self, index, delta)
+        let own = self.own_rows();
+        if index < own {
+            kit::adjust_in(self, index, delta)
+        } else if index == own {
+            if delta != 0 {
+                self.wide_on = !self.wide_on;
+            }
+        } else {
+            self.core.pan_adjust(index - own - 1, delta);
+        }
     }
     fn take_preset_request(&mut self) -> bool {
         std::mem::take(&mut self.preset_req)
@@ -443,11 +549,13 @@ impl App for ColossusApp {
             .collect()
     }
     fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
-        let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
-        kit::shapes_of(self, &rows)
+        let mut shapes = kit::setting_shapes_of(self);
+        shapes.push(crate::app::RowShape::choice(self.wide_on as usize, 2));
+        shapes.extend(self.core.pan_shapes());
+        shapes
     }
     fn hint(&self) -> String {
-        self.hint_text().to_string()
+        if self.wide_on { self.wide_hint().to_string() } else { self.hint_text().to_string() }
     }
     fn play_surface(&self) -> bool {
         true
@@ -483,17 +591,28 @@ impl App for ColossusApp {
     fn tick(&mut self, input: &Input) {
         self.secs += 1.0 / 60.0;
         self.status_age += 1.0 / 60.0;
-        // R1 flips between the views here, not into a menu (the controls are all on the picture)
-        if input.shoulder_press[1] && !input.assign_open {
-            let v = self.ui.view.next();
-            self.ui.set_view(v);
-            self.ui.set_page(0);
-            self.say(v.name());
-        }
-        if input.navigation_steps != 0 {
-            if let View::Layer(_) = self.ui.view {
-                let p = (self.ui.page as i32 + input.navigation_steps.signum()).clamp(0, 3) as usize;
-                self.ui.set_page(p);
+        self.core.tick();
+        if self.wide_on {
+            // R1 and the D-pad move the canvas, the controls are all on it
+            if input.shoulder_press[1] && !input.assign_open {
+                self.core.next_panel(&wide::SPEC, true);
+            }
+            if input.navigation_steps != 0 && self.kit.knob2_control().is_none() {
+                self.core.want_hop(input.navigation_steps);
+            }
+        } else {
+            // R1 flips between the views here, not into a menu (the controls are all on the picture)
+            if input.shoulder_press[1] && !input.assign_open {
+                let v = self.ui.view.next();
+                self.ui.set_view(v);
+                self.ui.set_page(0);
+                self.say(v.name());
+            }
+            if input.navigation_steps != 0 {
+                if let View::Layer(_) = self.ui.view {
+                    let p = (self.ui.page as i32 + input.navigation_steps.signum()).clamp(0, 3) as usize;
+                    self.ui.set_page(p);
+                }
             }
         }
         let before: Vec<f32> = (0..N_PARAMS).map(|i| self.sh.n(i)).collect();
@@ -527,6 +646,16 @@ impl App for ColossusApp {
         let _ = fb.draw_iter(pixels);
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.wide_on {
+            if let Some(f) = self.core.take_focus() {
+                self.at = f;
+            }
+            let at = self.at;
+            return match crate::ui_kit::pan::rest_picture(self, at) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         let px = self.paint();
         SlintExtra::Screen(ScreenExtra { frame_rgba: px, width: PW as u32, height: PH as u32 })
     }
@@ -541,6 +670,24 @@ impl App for ColossusApp {
         } else {
             self.touch_move(x, y);
         }
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.wide_on.then_some(&wide::SPEC)
+    }
+    fn paint_window(&mut self, view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        self.paint_wide(view_x)
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        self.pointer_wide(x, y, view_x)
+    }
+    fn focus_panel(&mut self) -> Option<usize> {
+        self.core.take_focus()
+    }
+    fn take_panel_hop(&mut self) -> i32 {
+        self.core.take_hop()
+    }
+    fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings {
+        self.core.pan
     }
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
         if self.taken {

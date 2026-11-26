@@ -163,3 +163,21 @@ measured sound, and the category rules (a bass is dark, a pad attacks slowly, ..
   the touch screen.
 * Voice allocation has no unison, portamento or arpeggiator; the original had none of the first two in this form and
   they were left out rather than guessed.
+
+## 11. The wide canvas (default layout)
+
+Colossus is on the side-scrolling canvas (`docs/WIDE_CANVAS.md`): seven panels of 704 px, each showing **both layers at once**, layer I in the left two columns and layer II in the right two.
+
+| Panel | What is on it |
+|---|---|
+| PLAY | the eight voice keys, the footage, level, pan, LPF and RES of each layer, a level meter per layer, the ribbon, the bend strip, I-II MIX |
+| OSC | saw, pulse, width, PWM, sub, noise, sine, fine, ring, ring pitch / attack / decay |
+| FILTER | the live response of each layer (the filter's response with the brilliance and resonance knobs folded in, the moving curve while notes sound), HPF, HPF RES, LPF, LPF RES, KEY TRACK |
+| F-ENV | each layer's filter envelope drawn from its settings, with a live marker, and its five sliders |
+| A-ENV | the same for the amp envelope (six sliders) |
+| TOUCH | LFO rate / delay / pitch / filter, velocity level / brightness, aftertouch level / brightness / pitch, pan, level |
+| GLOBAL | the ensemble picture, the keyboard (layered or split, the split point, the held keys), the twelve global sliders, LAYER / SPLIT, the ribbon mode and OCTAVE |
+
+The header (MASTER, PRESETS, the status line) stays put on every panel. All 95 controls are on a slider (>= 48 px both ways) or a button; a finger held still on a slider drops into fine adjust (`ui_kit::fine`), a double tap puts a slider back to its default, and the sliders have 101 positions (128 for the rest), so a stepped control is as exact as its steps. **R1** hops to the next panel (and wraps), the D-pad hops when the hero dials have nothing to turn, the platter, the bottom slider and a background drag pan as on every wide app. The last four rows of the Colossus settings are the pan rows; the row before them, **Layout**, switches to the **Classic** 800 x 480 picture (Play / Layer I / Layer II / Global, `src/apps/colossus/ui.rs`), which is kept as it was.
+
+Code: `src/apps/colossus/wide.rs` (the panels as one list of widgets, drawn and hit-tested from the same list, so they cannot drift apart), `src/ui_kit/wide_kit.rs` (the shared widget kit), the hooks in `mod.rs`. Tests: `src/apps/colossus/wide_tests.rs` (every one of the 95 controls is on a panel, the touch map passes the audit, every panel paints and differs, a finger sets every slider, the buttons, the ribbon and bend, double tap, R1, the Layout row and its save, and the sound is bit-exact with and without painting). Pictures: `COLOSSUS_PICS=<dir> cargo test --release --lib colossus::wide_tests::pictures`.

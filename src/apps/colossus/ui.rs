@@ -446,10 +446,10 @@ impl B<'_> {
 
 // ---------------------------------------------------------------- the moving parts
 
-const ENV_SR: f32 = 500.0;
-const GREEN_OCT: f32 = 6.0;
+pub(super) const ENV_SR: f32 = 500.0;
+pub(super) const GREEN_OCT: f32 = 6.0;
 
-fn pick_idx(p: usize, n: f32) -> usize {
+pub(super) fn pick_idx(p: usize, n: f32) -> usize {
     match defs()[p].kind {
         PKind::Pick(l) => pick_of(l.len(), n),
         _ => 0,
@@ -463,7 +463,7 @@ fn pick_text(p: usize, n: f32) -> &'static str {
     }
 }
 
-fn held(sh: &Shared) -> Vec<(u8, f32, f32)> {
+pub(super) fn held(sh: &Shared) -> Vec<(u8, f32, f32)> {
     let mut v = Vec::new();
     for n in 0..128usize {
         let k = sh.key_vel[n].load(Relaxed);
@@ -484,7 +484,7 @@ pub fn along(z: &Zone, x: f32, y: f32) -> f32 {
     if (b - a).abs() < 1.0 { 0.0 } else { ((v - a) / (b - a)).clamp(0.0, 1.0) }
 }
 
-fn resp_db(f: f32, hpf: f32, hres: f32, lpf: f32, lres: f32) -> f32 {
+pub(super) fn resp_db(f: f32, hpf: f32, hres: f32, lpf: f32, lres: f32) -> f32 {
     let k = |r: f32| 1.6 - 1.54 * r.clamp(0.0, 1.0).powf(0.85);
     let mag = |w: f32, k: f32| 1.0 / (((1.0 - w * w).powi(2) + (k * w).powi(2)).sqrt().max(1e-4));
     let lp = mag(f / lpf, k(lres));
@@ -493,13 +493,13 @@ fn resp_db(f: f32, hpf: f32, hres: f32, lpf: f32, lres: f32) -> f32 {
     20.0 * (lp * hp).max(1e-6).log10()
 }
 
-fn poly(c: &mut Canvas, pts: &[(f32, f32)], t: f32, col: u32) {
+pub(super) fn poly(c: &mut Canvas, pts: &[(f32, f32)], t: f32, col: u32) {
     for w in pts.windows(2) {
         c.line(w[0].0, w[0].1, w[1].0, w[1].1, t, col);
     }
 }
 
-fn grid(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, nx: i32, ny: i32) {
+pub(super) fn grid(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, nx: i32, ny: i32) {
     for i in 0..=nx {
         c.rect_a(x + w * i / nx, y, 1, h, WHITE, if i == 0 || i == nx { 0.10 } else { 0.05 });
     }
@@ -551,7 +551,7 @@ fn filter_plot(c: &mut Canvas, q: usize, x: i32, y: i32, w: i32, h: i32, f: &Fra
 /// An envelope on a logarithmic time axis (so a 5 ms attack and a 10 s release both read), the gate line, and a dot
 /// riding the newest voice.
 #[allow(clippy::too_many_arguments)]
-fn env_plot(c: &mut Canvas, p: &EnvP, times: (f32, f32, f32), (lo, hi): (f32, f32), x: i32, y: i32, w: i32, h: i32, col: u32, live: Option<(f32, f32)>, f: &Frame) {
+pub(super) fn env_plot(c: &mut Canvas, p: &EnvP, times: (f32, f32, f32), (lo, hi): (f32, f32), x: i32, y: i32, w: i32, h: i32, col: u32, live: Option<(f32, f32)>, f: &Frame) {
     let (a, d, r) = times;
     let t_gate = 1.2 * (a + d.min(8.0)) + 0.25;
     let total = t_gate + r * 1.2;
