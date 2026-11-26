@@ -433,7 +433,7 @@ pub fn paint_custom(c: &mut Canvas, r: Rect, id: usize, p: &Paint) {
                 let y = r.y + 10 + k as i32 * 18;
                 draw_text(c, name, r.x + 12, y + 12, Face::R14, DIM, -1, 0.0);
                 c.rect(r.x + 34, y + 3, r.w - 200, 10, LINE);
-                c.rect(r.x + 34, y + 3, ((r.w - 200) as f32 * lvl(*v)) as i32, 10, ACCENT);
+                c.rect(r.x + 34, y + 3, ((r.w - 200) as f32 * lvl(*v)) as i32, 10, accent());
             }
             let (tag, _) = stereo_tag(sh);
             draw_text(c, tag, r.x + r.w - 12, r.y + 22, Face::M14, INK, 1, 0.0);
@@ -444,7 +444,7 @@ pub fn paint_custom(c: &mut Canvas, r: Rect, id: usize, p: &Paint) {
             match p.pitch {
                 Some(pt) => {
                     let near = pt.cents.abs() < 5.0;
-                    let col = if near { WHITE } else { ACCENT };
+                    let col = if near { WHITE } else { accent() };
                     draw_text(c, NOTE_NAMES[pt.note], r.x + 24, r.y + 92, Face::C46, col, -1, 0.0);
                     draw_text(c, &format!("{:.1} HZ", pt.hz), r.x + r.w - 20, r.y + 40, Face::C24, INK, 1, 0.0);
                     draw_text(c, &format!("{:+.0} CENTS", pt.cents), r.x + r.w - 20, r.y + 70, Face::M14, DIM, 1, 0.0);
@@ -461,7 +461,7 @@ pub fn paint_custom(c: &mut Canvas, r: Rect, id: usize, p: &Paint) {
                 let on = p.pitch.map(|pt| (pt.midi - midi).abs() <= 1).unwrap_or(false);
                 let w = (r.w - 40) / 6 - 8;
                 let x = r.x + 20 + k as i32 * ((r.w - 40) / 6);
-                ui_kit::tile(c, x, r.y + 118, w, 44, 6.0, if on { ACCENT } else { LINE });
+                ui_kit::tile(c, x, r.y + 118, w, 44, 6.0, if on { accent() } else { LINE });
                 draw_text(c, n, x + w / 2, r.y + 148, Face::C24, if on { WHITE } else { DIM }, 0, 0.0);
             }
             c.rect(r.x + 20, r.y + 226, r.w - 40, 2, LINE);

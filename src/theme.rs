@@ -641,3 +641,18 @@ mod tests {
         assert_eq!(toward(0xFF0000, 0x000000, 0.5), 0x800000);
     }
 }
+
+// --- The design colour of the wide-canvas apps ------------------------------------------------------------------------
+
+static NATIVE: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
+
+/// The shell tells the theme what colour a hand-painted app was drawn with (it has no flavour to ask).
+pub fn set_native(name: &str, rgb: u32) {
+    if let Ok(mut m) = NATIVE.lock() {
+        if m.get(name) != Some(&rgb) { m.insert(name.to_string(), rgb); }
+    }
+}
+
+pub fn native_of(name: &str) -> Option<u32> {
+    NATIVE.lock().ok().and_then(|m| m.get(name).copied())
+}

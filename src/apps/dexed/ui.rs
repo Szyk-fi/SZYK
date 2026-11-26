@@ -7,6 +7,9 @@
 //! hit-tests the same list, so a button is where it is drawn. The edge strips and the slider are the shell's
 //! (`ui_kit::pan`). Plain flat tiles on black, one accent, Barlow 14 px and up, every touch target 48 px or more.
 
+#[allow(unused_imports)]
+use crate::ui_kit::wide_kit::{accent, fill};
+
 use super::algo;
 use super::voice::*;
 use crate::apps::pedalboard::canvas::{mix, Canvas};
@@ -47,10 +50,8 @@ pub const TILE: u32 = ui_kit::TILE;
 pub const LINE: u32 = ui_kit::LINE2;
 pub const INK: u32 = ui_kit::INK;
 pub const DIM: u32 = ui_kit::DIM;
-pub const ACCENT: u32 = 0xCC2C00;
 pub const WHITE: u32 = 0xFFFFFF;
 /// The dark red of a slider's fill and of the selected thing.
-pub const FILL: u32 = 0x501B0D;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Rect {
@@ -646,7 +647,7 @@ fn draw_wires(c: &mut Canvas, alg: usize, cs: &[(f32, f32); 6], half: f32, t: f3
 
 fn button(c: &mut Canvas, r: Rect, lab: &str, right: &str, on: bool, tone: Tone, left: bool) {
     let hot = on || tone == Tone::Accent;
-    tile(c, r, if hot { ACCENT } else { TILE });
+    tile(c, r, if hot { accent() } else { TILE });
     let ink = if hot { WHITE } else if tone == Tone::Quiet { DIM } else { INK };
     label(c, r, lab, Face::M14, ink, if left { -1 } else { 0 });
     if !right.is_empty() {
@@ -655,7 +656,7 @@ fn button(c: &mut Canvas, r: Rect, lab: &str, right: &str, on: bool, tone: Tone,
 }
 
 fn draw_node(c: &mut Canvas, r: Rect, op: usize, on: bool, level: f32, carrier: bool, selected: bool) {
-    tile(c, r, if !on { LINE } else if carrier { ACCENT } else { TILE });
+    tile(c, r, if !on { LINE } else if carrier { accent() } else { TILE });
     if selected {
         c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 2.0, INK);
     }
@@ -666,9 +667,9 @@ fn draw_node(c: &mut Canvas, r: Rect, op: usize, on: bool, level: f32, carrier: 
 }
 
 fn draw_thumb(c: &mut Canvas, r: Rect, alg: usize, on: bool) {
-    tile(c, r, if on { FILL } else { TILE });
+    tile(c, r, if on { fill() } else { TILE });
     if on {
-        c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 2.0, ACCENT);
+        c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 2.0, accent());
     }
     let region = Rect::new(r.x + 22, r.y + 6, r.w - 28, r.h - 12);
     let node = 11;
@@ -676,7 +677,7 @@ fn draw_thumb(c: &mut Canvas, r: Rect, alg: usize, on: bool) {
     draw_wires(c, alg, &cs, node as f32 / 2.0, 1.0, 3.0, &[true; 6], false);
     let a = &algo::all()[alg];
     for op in 0..6 {
-        c.rrect(cs[op].0 as i32 - node / 2, cs[op].1 as i32 - node / 2, node, node, 2.0, if a.is_carrier(op) { ACCENT } else { DIM });
+        c.rrect(cs[op].0 as i32 - node / 2, cs[op].1 as i32 - node / 2, node, node, 2.0, if a.is_carrier(op) { accent() } else { DIM });
     }
     draw_text(c, &format!("{}", alg + 1), r.x + 5, r.y + 19, Face::M14, if on { WHITE } else { INK }, -1, 0.0);
 }
@@ -698,12 +699,12 @@ fn draw_env(c: &mut Canvas, r: Rect, rates: [u8; 4], levels: [u8; 4], peg: bool,
         for k in 0..n {
             let t = k as f32 / n as f32;
             let (x, y) = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
-            c.rect_a(x as i32, y as i32, 1, (g.bot - y).max(0.0) as i32, ACCENT, 0.28);
+            c.rect_a(x as i32, y as i32, 1, (g.bot - y).max(0.0) as i32, accent(), 0.28);
         }
     }
     for i in 0..4 {
         // the sustain stretch is drawn lighter, as it lasts as long as the key is held
-        let rgb = if i == 3 { mix(TILE, ACCENT, 0.6) } else { ACCENT };
+        let rgb = if i == 3 { mix(TILE, accent(), 0.6) } else { accent() };
         c.line(pts[i].0, pts[i].1, pts[i + 1].0, pts[i + 1].1, 2.2, rgb);
     }
     c.rect(pts[3].0 as i32, g.top as i32, 1, (g.bot - g.top) as i32, LINE);
@@ -713,7 +714,7 @@ fn draw_env(c: &mut Canvas, r: Rect, rates: [u8; 4], levels: [u8; 4], peg: bool,
     for (i, p) in pts.iter().enumerate() {
         let hot = held == Some(i);
         c.circle(p.0, p.1, 9.0, if hot { WHITE } else { INK });
-        c.circle(p.0, p.1, 5.0, ACCENT);
+        c.circle(p.0, p.1, 5.0, accent());
         if i > 0 && i < 4 {
             // above the handle, or below it when it sits at the top of the graph
             let ly = if p.1 - 16.0 < r.y as f32 + 16.0 { p.1 + 27.0 } else { p.1 - 16.0 };
@@ -728,7 +729,7 @@ fn draw_mini_eg(c: &mut Canvas, r: Rect, rates: [u8; 4], levels: [u8; 4], carrie
         c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 2.0, INK);
     }
     let pts = EnvGeo::small(r).points(rates, levels);
-    let rgb = if !on { LINE } else if carrier { ACCENT } else { DIM };
+    let rgb = if !on { LINE } else if carrier { accent() } else { DIM };
     ui_kit::trace(c, &pts, 1.8, rgb);
 }
 
@@ -750,7 +751,7 @@ fn draw_wave(c: &mut Canvas, r: Rect, wave: u8) {
         };
         let p = (x0 + (x1 - x0) * i as f32 / n as f32, mid - y * amp);
         if let Some(q) = last {
-            c.line(q.0, q.1, p.0, p.1, 2.0, ACCENT);
+            c.line(q.0, q.1, p.0, p.1, 2.0, accent());
         }
         last = Some(p);
     }
@@ -765,7 +766,7 @@ fn draw_scope(c: &mut Canvas, r: Rect, m: &Model) {
         let x = r.x + 12 + op as i32 * 18;
         let h = ((r.h - 12) as f32 * lv) as i32;
         c.rect(x, r.y + 6, 10, r.h - 12, LINE);
-        c.rect(x, r.y + r.h - 6 - h, 10, h, if !m.op_on[op] { DIM } else if a.is_carrier(op) { ACCENT } else { INK });
+        c.rect(x, r.y + r.h - 6 - h, 10, h, if !m.op_on[op] { DIM } else if a.is_carrier(op) { accent() } else { INK });
     }
     let (x0, x1) = (r.x + 132, r.x + r.w - 112);
     c.rect(x0, r.y + r.h / 2, x1 - x0, 1, LINE);
@@ -775,7 +776,7 @@ fn draw_scope(c: &mut Canvas, r: Rect, m: &Model) {
     for (i, v) in m.wave.iter().enumerate() {
         let p = (x0 as f32 + (x1 - x0) as f32 * i as f32 / n.max(2).saturating_sub(1).max(1) as f32, mid - v.clamp(-1.0, 1.0) * (r.h as f32 / 2.0 - 5.0));
         if let Some(q) = last {
-            c.line(q.0, q.1, p.0, p.1, 1.5, ACCENT);
+            c.line(q.0, q.1, p.0, p.1, 1.5, accent());
         }
         last = Some(p);
     }
@@ -797,8 +798,8 @@ pub fn paint(c: &mut Canvas, m: &Model, s: &State, ws: &[W], held: Option<usize>
                 tile(c, r, TILE);
                 let fw = ((r.w as f32 * frac.clamp(0.0, 1.0)) as i32).max(if *frac > 0.0 { 10 } else { 0 });
                 if fw > 0 {
-                    ui_kit::tile(c, r.x, r.y, fw.min(r.w), r.h, 8.0, FILL);
-                    c.rect(r.x + 3, r.y + r.h - 3, (fw.min(r.w) - 6).max(0), 3, ACCENT);
+                    ui_kit::tile(c, r.x, r.y, fw.min(r.w), r.h, 8.0, fill());
+                    c.rect(r.x + 3, r.y + r.h - 3, (fw.min(r.w) - 6).max(0), 3, accent());
                 }
                 let vw = ui_kit::width(value, Face::S14, 1.0);
                 label_in(c, r, lab, value, vw);
@@ -817,7 +818,7 @@ pub fn paint(c: &mut Canvas, m: &Model, s: &State, ws: &[W], held: Option<usize>
             Kind::Text { s: t, tone, big } => {
                 let rgb = match tone {
                     Tone::Plain => INK,
-                    Tone::Accent => ACCENT,
+                    Tone::Accent => accent(),
                     Tone::Quiet => DIM,
                 };
                 if *big {
@@ -848,7 +849,7 @@ pub fn paint(c: &mut Canvas, m: &Model, s: &State, ws: &[W], held: Option<usize>
                 let w = ((r.w - 20) as f32 * v.clamp(0.0, 1.0).sqrt()) as i32;
                 c.rect(r.x + 10, r.y + r.h - 10, r.w - 20, 1, LINE);
                 if w > 0 {
-                    c.rect(r.x + 10, r.y + r.h - 11, w, 3, ACCENT);
+                    c.rect(r.x + 10, r.y + r.h - 11, w, 3, accent());
                 }
                 draw_text(c, "LEVEL", r.x + 10, r.y + 22, Face::M14, DIM, -1, 1.5);
                 draw_text(c, &format!("{voices} VOICES"), r.x + r.w - 10, r.y + 22, Face::M14, INK, 1, 1.0);
@@ -858,7 +859,7 @@ pub fn paint(c: &mut Canvas, m: &Model, s: &State, ws: &[W], held: Option<usize>
                 draw_text(c, &ui_kit::clip(&t.to_uppercase(), Face::M14, 1.0, r.w - 20), r.x + r.w / 2, r.y + r.h / 2 + 5, Face::M14, INK, 0, 1.0);
             }
             Kind::Chip { op, carrier: car, selected } => {
-                tile(c, r, if *car { ACCENT } else { TILE });
+                tile(c, r, if *car { accent() } else { TILE });
                 if *selected {
                     c.rrect_line(r.x, r.y, r.w, r.h, 8.0, 2.0, INK);
                 }

@@ -123,6 +123,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let accent = Arc::new(theme::ThemeColor::new(theme::ACCENT_DEFAULT_HUE, theme::ACCENT_DEFAULT_SAT, theme::ACCENT_DEFAULT_VAL));
     let background = Arc::new(theme::ThemeColor::new(theme::BG_DEFAULT_HUE, theme::BG_DEFAULT_SAT, theme::BG_DEFAULT_VAL));
     theme::load_from(&theme::path(), &accent, &background);
+    // the owner's highlight choices are written once they stop moving (docs/THEME.md); a thread of their own, so a
+    // machine with no MIDI port still saves them
+    {
+        let (accent, background) = (Arc::clone(&accent), Arc::clone(&background));
+        thread::spawn(move || {
+            let mut persist = theme::Persist::new(&accent, &background);
+            loop {
+                thread::sleep(Duration::from_secs(1));
+                persist.tick(&accent, &background, std::time::Instant::now(), &theme::path());
+            }
+        });
+    }
     // Final gain stage applied to the whole mix, after every app's
     // processor has summed in -- see audio.rs and apps/mixer.rs.
     let master_volume = Arc::new(AtomicF32::new(1.0));
@@ -580,10 +592,8 @@ fn run_midi_listener(
         }
     }
 
-    let mut theme_persist = theme::Persist::new(&accent, &background);
     loop {
-        thread::sleep(Duration::from_secs(1));
-        theme_persist.tick(&accent, &background, std::time::Instant::now(), &theme::path());
+        thread::sleep(Duration::from_secs(60));
     }
 }
 

@@ -31,10 +31,22 @@ pub const TILE: u32 = ui_kit::TILE;
 pub const LINE: u32 = ui_kit::LINE2;
 pub const INK: u32 = ui_kit::INK;
 pub const DIM: u32 = ui_kit::DIM;
-pub const ACCENT: u32 = 0xCC2C00;
 pub const WHITE: u32 = 0xFFFFFF;
+/// The design highlight of the wide canvas (what every app was drawn with before the owner chose a colour).
+pub const NATIVE_ACCENT: u32 = 0xCC2C00;
+static KIT_ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(NATIVE_ACCENT);
+/// Set by the shell every frame for the app on screen (`theme::accent_for(name, NATIVE_ACCENT)`); apps and the shared
+/// pieces (slider bar, platter tile, fine-adjust loupe) all paint with it. Nothing set: the design colour.
+pub fn set_accent(rgb: u32) { KIT_ACCENT.store(rgb & 0xFFFFFF, std::sync::atomic::Ordering::Relaxed); }
+pub fn accent() -> u32 { KIT_ACCENT.load(std::sync::atomic::Ordering::Relaxed) }
+/// The dark fill of a slider and of the selected thing: the design colour exactly at default, else the highlight darkened.
+pub fn fill() -> u32 { fill_for(accent()) }
+pub fn fill_for(a: u32) -> u32 {
+    if a == NATIVE_ACCENT { return 0x501B0D; }
+    let s = |v: u32| ((v as f32) * 0.40) as u32;
+    (s((a >> 16) & 0xFF) << 16) | (s((a >> 8) & 0xFF) << 8) | s(a & 0xFF)
+}
 /// The dark red of a slider's fill and of the selected thing.
-pub const FILL: u32 = 0x501B0D;
 
 /// The canvas x where panel `p` starts (all panels are `PANEL_W` wide with a `GAP`).
 pub fn panel_x(p: usize) -> i32 {
@@ -182,7 +194,7 @@ pub fn label(c: &mut Canvas, r: Rect, s: &str, face: Face, rgb: u32, align: i8) 
 
 pub fn button(c: &mut Canvas, r: Rect, lab: &str, right: &str, on: bool, tone: Tone, left: bool) {
     let hot = on || tone == Tone::Accent;
-    tile(c, r, if hot { ACCENT } else { TILE });
+    tile(c, r, if hot { accent() } else { TILE });
     let ink = if hot { WHITE } else if tone == Tone::Quiet { DIM } else { INK };
     label(c, r, lab, Face::M14, ink, if left { -1 } else { 0 });
     if !right.is_empty() {
@@ -203,14 +215,14 @@ pub fn slider_tile(c: &mut Canvas, r: Rect, lab: &str, value: &str, frac: f32, b
     tile(c, r, TILE);
     let fw = ((r.w as f32 * frac.clamp(0.0, 1.0)) as i32).max(if frac > 0.0 { 10 } else { 0 });
     if fw > 0 {
-        ui_kit::tile(c, r.x, r.y, fw.min(r.w), r.h, 8.0, FILL);
-        c.rect(r.x + 3, r.y + r.h - 3, (fw.min(r.w) - 6).max(0), 3, ACCENT);
+        ui_kit::tile(c, r.x, r.y, fw.min(r.w), r.h, 8.0, fill());
+        c.rect(r.x + 3, r.y + r.h - 3, (fw.min(r.w) - 6).max(0), 3, accent());
     }
     label_in(c, r, lab, value);
     if badge > 0 {
         // the dial that sits on this slider: a small ring with its number at the top right corner
         let (cx, cy) = ((r.x + r.w - 9) as f32, (r.y + 9) as f32);
-        c.circle(cx, cy, 8.0, ACCENT);
+        c.circle(cx, cy, 8.0, accent());
         draw_text(c, &badge.to_string(), cx as i32, cy as i32 + 5, Face::S14, WHITE, 0, 0.0);
     }
 }
@@ -218,7 +230,7 @@ pub fn slider_tile(c: &mut Canvas, r: Rect, lab: &str, value: &str, frac: f32, b
 fn text_block(c: &mut Canvas, r: Rect, t: &str, tone: Tone, big: bool) {
     let rgb = match tone {
         Tone::Plain => INK,
-        Tone::Accent => ACCENT,
+        Tone::Accent => accent(),
         Tone::Quiet => DIM,
     };
     if big {
@@ -701,5 +713,14 @@ mod tests {
         assert_eq!((c.take_hop(), c.take_focus()), (0, None), "no wrap: nothing");
         c.next_panel(&spec, true);
         assert_eq!(c.take_focus(), Some(0), "wrap: back to the first");
+    }
+
+    #[test]
+    fn the_highlight_fill_follows_the_colour_and_is_the_design_fill_at_default() {
+        assert_eq!(fill_for(NATIVE_ACCENT), 0x501B0D, "nothing chosen, nothing changes");
+        let blue = fill_for(0x3060FF);
+        assert_ne!(blue, 0x501B0D);
+        assert!(blue & 0xFF > (blue >> 16) & 0xFF, "a blue highlight gets a blue-ish fill: {blue:06X}");
+        assert_eq!(fill_for(0), 0, "black stays black");
     }
 }

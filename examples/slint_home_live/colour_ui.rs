@@ -28,7 +28,7 @@ fn colour_of(rgb: u32) -> slint::Color {
 
 /// The highlight an app is drawn with when nothing of the owner's is set: its flavour's, else the shared accent.
 pub(crate) fn native_accent(name: &str) -> u32 {
-    flavour::lookup_by_name(name).map_or_else(theme::global_rgb, |d| d.accent)
+    theme::native_of(name).unwrap_or_else(|| flavour::lookup_by_name(name).map_or_else(theme::global_rgb, |d| d.accent))
 }
 
 /// The screen colour under an app's highlight.

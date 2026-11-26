@@ -1809,6 +1809,10 @@ fn main() {
                     pick_rest.2 -= pick_rest.2.signum();
                 }
             }
+            if app.wide().is_some() {
+                portamax_sim::theme::set_native(&app_name, portamax_sim::ui_kit::wide_kit::NATIVE_ACCENT);
+                portamax_sim::ui_kit::wide_kit::set_accent(portamax_sim::theme::accent_for(&app_name, portamax_sim::ui_kit::wide_kit::NATIVE_ACCENT));
+            }
             {
                 let mut cu = colour_for_timer.borrow_mut();
                 colour_pre(&mut cu, &mut input, idx, ui.get_live_l1_held(), ui.get_live_title_held(), std::time::Instant::now());

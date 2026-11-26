@@ -363,7 +363,7 @@ fn bpm(c: &mut Canvas, r: Rect, p: &Paint) {
     draw_text(c, &format!("{:.1}", p.bpm), r.x + r.w / 2 - 10, r.y + 31, Face::C24, INK, 0, 0.0);
     draw_text(c, "BPM", r.x + r.w - 6, r.y + 31, Face::S14, DIM, 1, 0.0);
     if p.sh.transport.running() && p.sh.step.load(Relaxed) % 4 == 0 {
-        c.circle((r.x + 12) as f32, (r.y + 12) as f32, 4.0, ACCENT);
+        c.circle((r.x + 12) as f32, (r.y + 12) as f32, 4.0, accent());
     }
 }
 
@@ -403,17 +403,17 @@ fn hero(c: &mut Canvas, r: Rect, l: usize, p: &Paint) {
                     let peak = 1.0 + q * 6.0 * (-(rr.ln()).powi(2) * 18.0).exp();
                     let mag = peak / (1.0 + rr.powi(4)).sqrt();
                     let yy = ((y + h) as f32 - (mag.max(0.001).log10() * 20.0 + 30.0) / 42.0 * h as f32).clamp(y as f32, (y + h) as f32);
-                    c.rect_a(x + i, yy as i32, 1, y + h - yy as i32, ACCENT, 0.16);
+                    c.rect_a(x + i, yy as i32, 1, y + h - yy as i32, accent(), 0.16);
                     if let Some(pv) = prev {
-                        c.line((x + i - 1) as f32, pv, (x + i) as f32, yy, 2.0, ACCENT);
+                        c.line((x + i - 1) as f32, pv, (x + i) as f32, yy, 2.0, accent());
                     }
                     prev = Some(yy);
                 }
             }
-            scope(c, p, x, y, w, h, if info.hero == Hero::Curve { INK } else { ACCENT });
+            scope(c, p, x, y, w, h, if info.hero == Hero::Curve { INK } else { accent() });
             if info.hero == Hero::Motion {
                 let a = p.sh.aux[l].get().clamp(0.0, 1.0);
-                c.circle_a(x as f32 + a * w as f32, (y + h / 2) as f32, 10.0, ACCENT, 0.5);
+                c.circle_a(x as f32 + a * w as f32, (y + h / 2) as f32, 10.0, accent(), 0.5);
                 c.circle(x as f32 + a * w as f32, (y + h / 2) as f32, 4.0, INK);
             }
         }
@@ -425,13 +425,13 @@ fn hero(c: &mut Canvas, r: Rect, l: usize, p: &Paint) {
                     continue;
                 }
                 let held = p.sh.key_vel[n as usize].load(Relaxed) > 0;
-                c.rrect(x + i * kw, y, kw - 1, h, 3.0, if held { ACCENT } else { mix(INK, TILE, 0.15) });
+                c.rrect(x + i * kw, y, kw - 1, h, 3.0, if held { accent() } else { mix(INK, TILE, 0.15) });
             }
             for i in 0..36 {
                 let n = 48 + i;
                 if matches!(n % 12, 1 | 3 | 6 | 8 | 10) {
                     let held = p.sh.key_vel[n as usize].load(Relaxed) > 0;
-                    c.rrect(x + i * kw + 2, y, kw - 3, h / 2, 3.0, if held { mix(ACCENT, WHITE, 0.4) } else { BG });
+                    c.rrect(x + i * kw + 2, y, kw - 3, h / 2, 3.0, if held { mix(accent(), WHITE, 0.4) } else { BG });
                 }
             }
         }
@@ -441,7 +441,7 @@ fn hero(c: &mut Canvas, r: Rect, l: usize, p: &Paint) {
                 let fr = i as f32 / 39.0;
                 let g = (-((fr - 0.18 - a * 0.1) * 9.0).powi(2)).exp() + 0.8 * (-((fr - 0.5 - a * 0.2) * 8.0).powi(2)).exp() + 0.5 * (-((fr - 0.8) * 9.0).powi(2)).exp();
                 let bh = (g.min(1.2) * h as f32 * 0.8).max(3.0) as i32;
-                c.rrect_a(x + i * w / 40 + 1, y + h - bh, w / 40 - 3, bh, 3.0, mix(ACCENT, WHITE, fr * 0.5), 0.9);
+                c.rrect_a(x + i * w / 40 + 1, y + h - bh, w / 40 - 3, bh, 3.0, mix(accent(), WHITE, fr * 0.5), 0.9);
             }
             scope(c, p, x, y, w, h, INK);
         }
@@ -449,7 +449,7 @@ fn hero(c: &mut Canvas, r: Rect, l: usize, p: &Paint) {
             let e = engine_of(p.v, models)[l];
             for (i, n) in ["FM", "STRING", "DRUM", "SAMPLE"].iter().enumerate() {
                 let xx = x + i as i32 * w / 4;
-                c.rrect_a(xx + 2, y, w / 4 - 6, 26, 6.0, if i == e { ACCENT } else { TILE }, 0.95);
+                c.rrect_a(xx + 2, y, w / 4 - 6, 26, 6.0, if i == e { accent() } else { TILE }, 0.95);
                 draw_text(c, n, xx + w / 8, y + 19, Face::S14, if i == e { WHITE } else { DIM }, 0, 0.0);
             }
             scope(c, p, x, y + 30, w, h - 30, INK);
@@ -460,8 +460,8 @@ fn hero(c: &mut Canvas, r: Rect, l: usize, p: &Paint) {
                 let cx = x as f32 + (i as f32 + 0.5) * w as f32 / 8.0;
                 let cy = (y + h / 2 - 6) as f32;
                 let rr = 20.0 + if i == 0 { k * 8.0 } else { 0.0 };
-                c.circle_a(cx, cy, rr + 6.0, ACCENT, 0.15 + if i == 0 { k * 0.4 } else { 0.0 });
-                c.ring(cx, cy, rr, 3.0, ACCENT);
+                c.circle_a(cx, cy, rr + 6.0, accent(), 0.15 + if i == 0 { k * 0.4 } else { 0.0 });
+                c.ring(cx, cy, rr, 3.0, accent());
                 draw_text(c, LANE_NAMES[i], cx as i32, y + h - 2, Face::R14, DIM, 0, 0.0);
             }
             scope(c, p, x, y, w, h - 18, INK);
@@ -486,7 +486,7 @@ fn keys(c: &mut Canvas, r: Rect, p: &Paint) {
             let x = (r.x + 8) as f32 + i as f32 * kw;
             let held = p.sh.key_vel[n as usize].load(Relaxed) > 0;
             let sound = an == n && p.v[A_MODE] > 0.0;
-            let col = if sound { mix(ACCENT, WHITE, 0.5) } else if held { ACCENT } else if pass == 1 { BG } else { mix(INK, TILE, 0.2) };
+            let col = if sound { mix(accent(), WHITE, 0.5) } else if held { accent() } else if pass == 1 { BG } else { mix(INK, TILE, 0.2) };
             c.rrect(x as i32 + 1, r.y + 6, kw as i32 - 1 - pass, if pass == 1 { r.h / 2 - 4 } else { r.h - 12 }, 3.0, col);
         }
     }
@@ -505,9 +505,9 @@ fn hist(c: &mut Canvas, r: Rect, p: &Paint) {
     let ys = |note: u8| (r.y + r.h - 16) as f32 - (note as f32 - lo as f32) / span * (r.h - 36) as f32;
     for (i, note) in h.iter().enumerate() {
         let age = 1.0 - (n - 1 - i) as f32 / 48.0;
-        let col = mix(TILE, if i + 1 == n { WHITE } else { ACCENT }, age);
+        let col = mix(TILE, if i + 1 == n { WHITE } else { accent() }, age);
         if i > 0 {
-            c.line(xs(i - 1), ys(h[i - 1]), xs(i), ys(*note), 1.5, mix(TILE, ACCENT, age));
+            c.line(xs(i - 1), ys(h[i - 1]), xs(i), ys(*note), 1.5, mix(TILE, accent(), age));
         }
         c.circle(xs(i), ys(*note), 2.5 + age * 2.0, col);
     }
@@ -525,7 +525,7 @@ fn steps(c: &mut Canvas, r: Rect, p: &Paint) {
         let s = unpack_step(p.v[PAT_NOTE + i], p.v[PAT_FLAG + i]);
         let x = r.x + i as i32 * cw;
         let live = i < len;
-        let col = if !live { BG } else if s.on { mix(TILE, ACCENT, 0.5) } else { TILE };
+        let col = if !live { BG } else if s.on { mix(TILE, accent(), 0.5) } else { TILE };
         c.rrect(x, r.y, cw - 3, r.h, 5.0, col);
         if running && cur == i as i32 {
             c.rrect_a(x, r.y, cw - 3, r.h, 5.0, WHITE, 0.22);
@@ -567,16 +567,16 @@ fn lanes(c: &mut Canvas, r: Rect, half: usize, p: &Paint) {
             (acc, 0)
         };
         let name = if row < 4 { names[lane] } else { "ACCENT" };
-        draw_text(c, name, r.x + 6, y + rh / 2 + 5, Face::S14, if row < 4 { DIM } else { ACCENT }, -1, 0.0);
+        draw_text(c, name, r.x + 6, y + rh / 2 + 5, Face::S14, if row < 4 { DIM } else { accent() }, -1, 0.0);
         for s in 0..16usize {
             let x = r.x + LABEL_W + (s as f32 * cw) as i32;
             let on = mask >> s & 1 != 0;
             let bg = if s / 4 % 2 == 0 { mix(TILE, WHITE, 0.07) } else { mix(TILE, BG, 0.35) };
             let col = if on {
                 if row == 4 {
-                    mix(ACCENT, WHITE, 0.4)
+                    mix(accent(), WHITE, 0.4)
                 } else {
-                    ACCENT
+                    accent()
                 }
             } else {
                 bg
@@ -600,7 +600,7 @@ fn echo(c: &mut Canvas, r: Rect, p: &Paint) {
     let (lx, rx, cy) = ((r.x + r.w / 4) as f32, (r.x + r.w * 3 / 4) as f32, (r.y + 62) as f32);
     for (k, cx) in [lx, rx].iter().enumerate() {
         let pack = 44.0 - k as f32 * 6.0 + if k == 0 { 4.0 } else { 0.0 };
-        c.circle_a(*cx, cy, pack + 8.0, ACCENT, 0.08 + lvl * 0.4);
+        c.circle_a(*cx, cy, pack + 8.0, accent(), 0.08 + lvl * 0.4);
         c.circle(*cx, cy, pack, BG);
         c.ring(*cx, cy, pack, 2.0, DIM);
         c.circle(*cx, cy, 18.0, TILE);
@@ -614,19 +614,19 @@ fn echo(c: &mut Canvas, r: Rect, p: &Paint) {
     let wob = |t: f32| (p.secs * 9.0 + t * 7.0).sin() * wow * 6.0;
     let pts = [(lx - 38.0, cy + 6.0), (lx - 30.0, hy - 22.0 + wob(0.0)), (lx + 20.0, hy + wob(0.2)), (rx - 20.0, hy + wob(0.8)), (rx + 30.0, hy - 22.0 + wob(1.0)), (rx + 38.0, cy + 6.0)];
     for i in 0..pts.len() - 1 {
-        c.line(pts[i].0, pts[i].1, pts[i + 1].0, pts[i + 1].1, 4.0, mix(DIM, ACCENT, (lvl * 0.6 + fb * 0.3).min(1.0)));
+        c.line(pts[i].0, pts[i].1, pts[i + 1].0, pts[i + 1].1, 4.0, mix(DIM, accent(), (lvl * 0.6 + fb * 0.3).min(1.0)));
     }
     let heads = [1u32, 2, 4, 3, 5, 6, 7][pick_of(7, p.v[T_HEADS])];
     for hd in 0..3 {
         let hx = lx + 60.0 + hd as f32 * ((rx - lx - 120.0) / 2.0);
         let on = heads >> hd & 1 != 0;
-        c.rrect((hx - 14.0) as i32, (hy - 22.0 + wob(0.5)) as i32, 28, 22, 5.0, if on { mix(ACCENT, WHITE, lvl) } else { BG });
+        c.rrect((hx - 14.0) as i32, (hy - 22.0 + wob(0.5)) as i32, 28, 22, 5.0, if on { mix(accent(), WHITE, lvl) } else { BG });
         draw_text(c, &format!("{}", hd + 1), hx as i32, (hy - 5.0) as i32, Face::S14, if on { WHITE } else { DIM }, 0, 0.0);
     }
     draw_text(c, "TAPE ECHO", r.x + 12, r.y + 19, Face::S14, INK, -1, 0.0);
     let (tw, tx) = (r.w - 40, r.x + 20);
     c.rrect(tx, r.y + r.h - 22, tw, 10, 5.0, BG);
-    c.rrect(tx, r.y + r.h - 22, (tw as f32 * (mixv * 0.7 + lvl * 0.3).min(1.0)) as i32, 10, 5.0, mix(ACCENT, WHITE, fb * 0.5));
+    c.rrect(tx, r.y + r.h - 22, (tw as f32 * (mixv * 0.7 + lvl * 0.3).min(1.0)) as i32, 10, 5.0, mix(accent(), WHITE, fb * 0.5));
 }
 
 fn space(c: &mut Canvas, r: Rect, p: &Paint) {
@@ -642,7 +642,7 @@ fn space(c: &mut Canvas, r: Rect, p: &Paint) {
         let xx = (r.x + 16) as f32 + u * (half - 30) as f32;
         let yy = (r.y + r.h / 2) as f32 + ((u * 4.0 + t * rate).sin() * depth * 50.0) * if kind == 0 { 0.0 } else { 1.0 };
         if i > 0 {
-            c.line(prev.0, prev.1, xx, yy, 3.0, ACCENT);
+            c.line(prev.0, prev.1, xx, yy, 3.0, accent());
         }
         prev = (xx, yy);
     }
@@ -651,7 +651,7 @@ fn space(c: &mut Canvas, r: Rect, p: &Paint) {
     let mixv = p.v[R_MIX];
     for k in 0..6 {
         let rr = 14.0 + k as f32 * (8.0 + size * 14.0) + (t * 0.6 + k as f32 * 0.5).sin() * 2.0;
-        c.ring((r.x + half + half / 2) as f32, (r.y + r.h / 2 + 6) as f32, rr.min(r.h as f32 / 2.0 - 6.0), 2.0, mix(TILE, ACCENT, mixv * (1.0 - k as f32 / 7.0) + 0.1));
+        c.ring((r.x + half + half / 2) as f32, (r.y + r.h / 2 + 6) as f32, rr.min(r.h as f32 / 2.0 - 6.0), 2.0, mix(TILE, accent(), mixv * (1.0 - k as f32 / 7.0) + 0.1));
     }
     draw_text(c, "ROOM", r.x + half + 16, r.y + 19, Face::S14, INK, -1, 0.0);
 }
@@ -669,14 +669,14 @@ fn master(c: &mut Canvas, r: Rect, p: &Paint) {
         let e = (1.0 - u * (0.35 / rel.max(0.05)).min(8.0)).clamp(0.0, 1.0).powf(1.0 + curve * 2.0);
         let yy = (r.y + 130) as f32 - (1.0 - depth * e) * 80.0;
         if let Some(pv) = prev {
-            c.line((r.x + 16 + i) as f32 - 1.0, pv, (r.x + 16 + i) as f32, yy, 3.0, ACCENT);
+            c.line((r.x + 16 + i) as f32 - 1.0, pv, (r.x + 16 + i) as f32, yy, 3.0, accent());
         }
         prev = Some(yy);
     }
     draw_text(c, "PUMP CURVE", r.x + 16, r.y + 19, Face::S14, INK, -1, 0.0);
     let duck = p.sh.duck.get().clamp(0.0, 1.0);
     c.rrect(r.x + 16, r.y + r.h - 28, w, 10, 5.0, BG);
-    c.rrect(r.x + 16, r.y + r.h - 28, (w as f32 * duck) as i32, 10, 5.0, ACCENT);
+    c.rrect(r.x + 16, r.y + r.h - 28, (w as f32 * duck) as i32, 10, 5.0, accent());
     let sw = real(F_SWEEP, p.v[F_SWEEP]);
     let mut prev: Option<f32> = None;
     for i in 0..w {
@@ -692,5 +692,5 @@ fn master(c: &mut Canvas, r: Rect, p: &Paint) {
     }
     draw_text(c, "MASTER SWEEP", r.x + half + 16, r.y + 19, Face::S14, INK, -1, 0.0);
     let red = p.sh.lim_red.get().clamp(0.0, 1.0);
-    draw_text(c, &format!("LIMITER {:.0}%", red * 100.0), r.x + half + 16, r.y + r.h - 18, Face::S14, if red > 0.05 { ACCENT } else { DIM }, -1, 0.0);
+    draw_text(c, &format!("LIMITER {:.0}%", red * 100.0), r.x + half + 16, r.y + r.h - 18, Face::S14, if red > 0.05 { accent() } else { DIM }, -1, 0.0);
 }

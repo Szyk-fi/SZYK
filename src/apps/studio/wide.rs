@@ -11,6 +11,9 @@
 //! range, or with none focused, left and right hop a panel. UP / DOWN pick the track. SELECT launches the cursor's clip.
 //! A long press on the project's name opens the project sheet (NEW, OPEN, SAVE, EXPORT, CLASSIC VIEW).
 
+#[allow(unused_imports)]
+use crate::ui_kit::wide_kit::{accent, fill};
+
 use super::insert::{Insert, Key, Kind, NPAR, SLOTS};
 use super::modsrc::*;
 use super::*;
@@ -42,8 +45,6 @@ pub fn px(p: usize) -> i32 {
     p as i32 * (PANEL_W + GAP)
 }
 
-const ACCENT: u32 = 0xCC2C00;
-const FILL: u32 = 0x501B0D;
 const REC: u32 = 0xD03030;
 const PAL: [u32; 8] = [0xE8705F, 0x4FB6D9, 0xA58BE8, 0xE9B44C, 0x6FCF8E, 0xE06FA9, 0x9AA7B8, 0xD9A15B];
 /// Scenes the LOOPS grid shows at a time, tracks in the SOURCE list and the SOURCE page size.
@@ -502,13 +503,13 @@ impl StudioApp {
     fn head(&self, v: &mut Vec<Wd>) {
         let p = &self.st.p;
         let title = format!("{}{}", short(&p.name, 14), if self.st.dirty { " *" } else { "" });
-        v.push(fixed(btn(Rect::new(8, 4, 200, 44), title, "", false, ACCENT, Act::Title)));
+        v.push(fixed(btn(Rect::new(8, 4, 200, 44), title, "", false, accent(), Act::Title)));
         let run = self.st.clock.running();
-        v.push(fixed(btn(Rect::new(216, 4, 72, 44), if run { "STOP" } else { "PLAY" }, "", run, ACCENT, Act::Play)));
-        v.push(fixed(btn(Rect::new(292, 4, 96, 44), "STOP ALL", "", false, ACCENT, Act::StopAll)));
-        v.push(fixed(btn(Rect::new(396, 4, 48, 44), "-", "", false, ACCENT, Act::Bpm(-1))));
+        v.push(fixed(btn(Rect::new(216, 4, 72, 44), if run { "STOP" } else { "PLAY" }, "", run, accent(), Act::Play)));
+        v.push(fixed(btn(Rect::new(292, 4, 96, 44), "STOP ALL", "", false, accent(), Act::StopAll)));
+        v.push(fixed(btn(Rect::new(396, 4, 48, 44), "-", "", false, accent(), Act::Bpm(-1))));
         v.push(fixed(text(Rect::new(444, 4, 80, 44), format!("{:.0}", p.bpm), Tone::Plain, true)));
-        v.push(fixed(btn(Rect::new(524, 4, 48, 44), "+", "", false, ACCENT, Act::Bpm(1))));
+        v.push(fixed(btn(Rect::new(524, 4, 48, 44), "+", "", false, accent(), Act::Bpm(1))));
         v.push(fixed(text(Rect::new(580, 4, 212, 44), short(&self.st.status, 30), Tone::Quiet, false)));
     }
 
@@ -530,7 +531,7 @@ impl StudioApp {
         let ox = px(P_SOURCE);
         self.chips(v, ox);
         for (i, name) in CATS.iter().enumerate() {
-            v.push(btn(Rect::new(ox + i as i32 * 100, 104, 94, 44), *name, "", i == self.wide.cat, ACCENT, Act::Cat(i as u8)));
+            v.push(btn(Rect::new(ox + i as i32 * 100, 104, 94, 44), *name, "", i == self.wide.cat, accent(), Act::Cat(i as u8)));
         }
         let list = self.sources(self.wide.cat);
         let pages = list.len().div_ceil(SRC_PAGE).max(1);
@@ -547,9 +548,9 @@ impl StudioApp {
             };
             v.push(btn(Rect::new(ox + c as i32 * 240, 152 + r as i32 * 52, 224, 48), short(&s.label(), 22), "", current, PAL[tr.color as usize % 8], Act::Src(k as u8)));
         }
-        v.push(btn(Rect::new(ox, 312, 96, 48), "<", "", false, ACCENT, Act::SrcPage(-1)));
+        v.push(btn(Rect::new(ox, 312, 96, 48), "<", "", false, accent(), Act::SrcPage(-1)));
         v.push(text(Rect::new(ox + 100, 312, 96, 48), format!("PAGE {}/{}", page + 1, pages), Tone::Plain, false));
-        v.push(btn(Rect::new(ox + 200, 312, 96, 48), ">", "", false, ACCENT, Act::SrcPage(1)));
+        v.push(btn(Rect::new(ox + 200, 312, 96, 48), ">", "", false, accent(), Act::SrcPage(1)));
         v.push(text(Rect::new(ox + 312, 312, 392, 48), format!("T{} PLAYS {}", t + 1, short(&if tr.kind == TrackKind::Audio { tr.input.clone().unwrap_or_else(|| "NOTHING".into()) } else { self.st.instrument_label(t) }, 24)), Tone::Quiet, false));
     }
 
@@ -557,7 +558,7 @@ impl StudioApp {
         let ox = px(P_LOOPS);
         let sel = self.sel_track();
         let first = self.wide.scene_page * SCENE_ROWS;
-        v.push(btn(Rect::new(ox, 56, 80, 40), format!("{}-{}", first + 1, (first + SCENE_ROWS).min(SCENES)), "", false, ACCENT, Act::ScenePage));
+        v.push(btn(Rect::new(ox, 56, 80, 40), format!("{}-{}", first + 1, (first + SCENE_ROWS).min(SCENES)), "", false, accent(), Act::ScenePage));
         for t in 0..TRACKS {
             let tr = &self.st.p.tracks[t];
             v.push(btn(Rect::new(ox + 88 + t as i32 * 76, 56, 72, 40), short(&tr.name, 6), "", t == sel, PAL[tr.color as usize % 8], Act::TrackHead(t as u8)));
@@ -568,7 +569,7 @@ impl StudioApp {
                 break;
             }
             let y = 100 + r as i32 * 52;
-            v.push(btn(Rect::new(ox, y, 80, 48), format!("> {}", s + 1), "", self.st.sel.1 == s, ACCENT, Act::Scene(s as u8)));
+            v.push(btn(Rect::new(ox, y, 80, 48), format!("> {}", s + 1), "", self.st.sel.1 == s, accent(), Act::Scene(s as u8)));
             for t in 0..TRACKS {
                 let rgb = PAL[self.st.p.tracks[t].color as usize % 8];
                 v.push(Wd { r: Rect::new(ox + 88 + t as i32 * 76, y, 72, 48), fixed: false, act: Some(Act::Clip(t as u8, s as u8)), look: Look::Cell { state: self.st.state(t, s), rgb } });
@@ -614,24 +615,24 @@ impl StudioApp {
             None => {
                 v.push(text(Rect::new(rx, 104, 496, 24), "ADD AN EFFECT TO THIS SLOT", Tone::Quiet, false));
                 for (i, k) in Kind::ALL.iter().enumerate() {
-                    v.push(btn(Rect::new(rx + (i as i32 % 4) * 126, 132 + (i as i32 / 4) * 52, 118, 48), k.label(), "", false, ACCENT, Act::FxAdd(i as u8)));
+                    v.push(btn(Rect::new(rx + (i as i32 % 4) * 126, 132 + (i as i32 / 4) * 52, 118, 48), k.label(), "", false, accent(), Act::FxAdd(i as u8)));
                 }
             }
             Some(ins) => {
                 v.push(text(Rect::new(rx, 104, 148, 48), ins.kind.label(), Tone::Plain, true));
-                v.push(btn(Rect::new(rx + 152, 104, 96, 48), if ins.on { "ON" } else { "BYPASS" }, "", ins.on, ACCENT, Act::FxOn));
-                v.push(btn(Rect::new(rx + 252, 104, 48, 48), "^", "", false, ACCENT, Act::FxMove(-1)));
-                v.push(btn(Rect::new(rx + 304, 104, 48, 48), "v", "", false, ACCENT, Act::FxMove(1)));
-                v.push(btn(Rect::new(rx + 356, 104, 140, 48), "REMOVE", "", false, ACCENT, Act::FxDel));
+                v.push(btn(Rect::new(rx + 152, 104, 96, 48), if ins.on { "ON" } else { "BYPASS" }, "", ins.on, accent(), Act::FxOn));
+                v.push(btn(Rect::new(rx + 252, 104, 48, 48), "^", "", false, accent(), Act::FxMove(-1)));
+                v.push(btn(Rect::new(rx + 304, 104, 48, 48), "v", "", false, accent(), Act::FxMove(1)));
+                v.push(btn(Rect::new(rx + 356, 104, 140, 48), "REMOVE", "", false, accent(), Act::FxDel));
                 let names = ins.kind.names();
                 for k in 0..NPAR {
                     let r = Rect::new(rx + (k as i32 % 2) * 252, 160 + (k as i32 / 2) * 52, 244, 48);
                     v.push(slider(r, names[k], super::insert::show(ins.kind, k, ins.p[k]), ins.p[k], PAL[tr.color as usize % 8], Act::FxPar(k as u8)));
                 }
                 if ins.kind.takes_key() {
-                    v.push(btn(Rect::new(rx, 268, 48, 48), "<", "", false, ACCENT, Act::FxKey(-1)));
+                    v.push(btn(Rect::new(rx, 268, 48, 48), "<", "", false, accent(), Act::FxKey(-1)));
                     v.push(text(Rect::new(rx + 52, 268, 300, 48), format!("KEY  {}", key_label(&ins.key)), Tone::Plain, false));
-                    v.push(btn(Rect::new(rx + 356, 268, 48, 48), ">", "", false, ACCENT, Act::FxKey(1)));
+                    v.push(btn(Rect::new(rx + 356, 268, 48, 48), ">", "", false, accent(), Act::FxKey(1)));
                     if ins.kind.reduces() {
                         v.push(Wd { r: Rect::new(rx + 412, 268, 84, 48), fixed: false, act: None, look: Look::Meter { frac: (self.st.link.gr[t][sel].get() / 18.0).clamp(0.0, 1.0), label: "REDUCTION".into() } });
                     }
@@ -650,21 +651,21 @@ impl StudioApp {
             let y = 56 + m as i32 * 60;
             let live = self.st.link.mod_out[m].get();
             let bar = if m <= 2 { (live + 1.0) / 2.0 } else { live };
-            let mut w = btn(Rect::new(ox, y, 160, 56), NAMES[m], short(&mod_summary(cfg, m), 14), m == sel, ACCENT, Act::ModSel(m as u8));
+            let mut w = btn(Rect::new(ox, y, 160, 56), NAMES[m], short(&mod_summary(cfg, m), 14), m == sel, accent(), Act::ModSel(m as u8));
             if let Look::Btn { bar: b, .. } = &mut w.look {
                 *b = Some(bar.clamp(0.0, 1.0));
             }
             v.push(w);
-            v.push(btn(Rect::new(ox + 164, y, 56, 56), "LEARN", "", learning && m == sel, ACCENT, Act::ModLearn(m as u8)));
+            v.push(btn(Rect::new(ox + 164, y, 56, 56), "LEARN", "", learning && m == sel, accent(), Act::ModLearn(m as u8)));
         }
         let rx = ox + 232;
         for (k, (name, val)) in mod_settings(cfg, sel).into_iter().enumerate() {
             let (c, r) = (k % 2, k / 2);
             let x = rx + c as i32 * 236;
             let y = 56 + r as i32 * 52;
-            v.push(btn(Rect::new(x, y, 48, 48), "<", "", false, ACCENT, Act::ModSet(k as u8, -1)));
+            v.push(btn(Rect::new(x, y, 48, 48), "<", "", false, accent(), Act::ModSet(k as u8, -1)));
             v.push(text(Rect::new(x + 52, y, 132, 48), format!("{name} {val}"), Tone::Plain, false));
-            v.push(btn(Rect::new(x + 188, y, 48, 48), ">", "", false, ACCENT, Act::ModSet(k as u8, 1)));
+            v.push(btn(Rect::new(x + 188, y, 48, 48), ">", "", false, accent(), Act::ModSet(k as u8, 1)));
         }
         let mine: Vec<usize> = self.st.p.modm.routes.iter().enumerate().filter(|(_, r)| r.src == src_of(sel)).map(|(i, _)| i).collect();
         let pages = mine.len().div_ceil(ROUTE_ROWS).max(1);
@@ -678,14 +679,14 @@ impl StudioApp {
         };
         v.push(text(Rect::new(rx, 164, 360, 28), head, Tone::Quiet, false));
         if pages > 1 {
-            v.push(btn(Rect::new(rx + 372, 160, 100, 36), format!("PAGE {}/{}", page + 1, pages), "", false, ACCENT, Act::RoutePage));
+            v.push(btn(Rect::new(rx + 372, 160, 100, 36), format!("PAGE {}/{}", page + 1, pages), "", false, accent(), Act::RoutePage));
         }
         for (row, &i) in mine.iter().skip(page * ROUTE_ROWS).take(ROUTE_ROWS).enumerate() {
             let r = &self.st.p.modm.routes[i];
             let y = 200 + row as i32 * 52;
-            v.push(btn(Rect::new(rx, y, 188, 48), self.dst_label(&r.dst), "", false, ACCENT, Act::RouteLearn(i as u8)));
-            v.push(slider(Rect::new(rx + 192, y, 200, 48), "DEPTH", format!("{:+.0}", r.depth * 100.0), (r.depth + 1.0) / 2.0, ACCENT, Act::RouteDepth(i as u8)));
-            v.push(btn(Rect::new(rx + 396, y, 76, 48), "X", "", false, ACCENT, Act::RouteDel(i as u8)));
+            v.push(btn(Rect::new(rx, y, 188, 48), self.dst_label(&r.dst), "", false, accent(), Act::RouteLearn(i as u8)));
+            v.push(slider(Rect::new(rx + 192, y, 200, 48), "DEPTH", format!("{:+.0}", r.depth * 100.0), (r.depth + 1.0) / 2.0, accent(), Act::RouteDepth(i as u8)));
+            v.push(btn(Rect::new(rx + 396, y, 76, 48), "X", "", false, accent(), Act::RouteDel(i as u8)));
         }
     }
 
@@ -697,12 +698,12 @@ impl StudioApp {
         let ox = px(P_ARR);
         let st = &self.st;
         v.push(btn(Rect::new(ox, 56, 96, 48), "REC", "", st.arr_rec, REC, Act::ArrRec));
-        v.push(btn(Rect::new(ox + 100, 56, 96, 48), "PLAY", "", st.arr_on.iter().any(|a| *a), ACCENT, Act::ArrPlay));
-        v.push(btn(Rect::new(ox + 200, 56, 96, 48), "LOOP", "", st.p.loop_on, ACCENT, Act::ArrLoop));
-        v.push(btn(Rect::new(ox + 304, 56, 56, 48), "-", "", false, ACCENT, Act::ArrZoom(-1)));
-        v.push(btn(Rect::new(ox + 364, 56, 56, 48), "+", "", false, ACCENT, Act::ArrZoom(1)));
-        v.push(btn(Rect::new(ox + 428, 56, 56, 48), "<", "", false, ACCENT, Act::ArrScroll(-1)));
-        v.push(btn(Rect::new(ox + 488, 56, 56, 48), ">", "", false, ACCENT, Act::ArrScroll(1)));
+        v.push(btn(Rect::new(ox + 100, 56, 96, 48), "PLAY", "", st.arr_on.iter().any(|a| *a), accent(), Act::ArrPlay));
+        v.push(btn(Rect::new(ox + 200, 56, 96, 48), "LOOP", "", st.p.loop_on, accent(), Act::ArrLoop));
+        v.push(btn(Rect::new(ox + 304, 56, 56, 48), "-", "", false, accent(), Act::ArrZoom(-1)));
+        v.push(btn(Rect::new(ox + 364, 56, 56, 48), "+", "", false, accent(), Act::ArrZoom(1)));
+        v.push(btn(Rect::new(ox + 428, 56, 56, 48), "<", "", false, accent(), Act::ArrScroll(-1)));
+        v.push(btn(Rect::new(ox + 488, 56, 56, 48), ">", "", false, accent(), Act::ArrScroll(1)));
         let bar = st.p.bar();
         let at = if bar > 0.0 { st.clock.beat_now() / bar } else { 0.0 };
         v.push(text(Rect::new(ox + 552, 56, 152, 48), format!("BAR {:.1}  {:.0} BARS", at + 1.0, self.arr_bars()), Tone::Quiet, false));
@@ -732,7 +733,7 @@ impl StudioApp {
                     ("CLOSE", Proj::Close),
                 ];
                 for (i, (l, p)) in items.into_iter().enumerate() {
-                    v.push(fixed(btn(cell(i as i32), l, "", false, ACCENT, Act::P(p))));
+                    v.push(fixed(btn(cell(i as i32), l, "", false, accent(), Act::P(p))));
                 }
                 v.push(fixed(text(Rect::new(16, 300, 768, 28), "THE PROJECT'S NAME OPENS THIS SHEET WHEN YOU HOLD IT", Tone::Quiet, false)));
             }
@@ -742,15 +743,15 @@ impl StudioApp {
                 let page = self.wide.open_page.min(pages - 1);
                 for (k, name) in self.wide.projects.iter().skip(page * per).take(per).enumerate() {
                     let r = Rect::new(16 + (k as i32 % 2) * 388, 68 + (k as i32 / 2) * 56, 380, 52);
-                    v.push(fixed(btn(r, short(name, 30), "", false, ACCENT, Act::P(Proj::Open(page as u8 * per as u8 + k as u8)))));
+                    v.push(fixed(btn(r, short(name, 30), "", false, accent(), Act::P(Proj::Open(page as u8 * per as u8 + k as u8)))));
                 }
                 if self.wide.projects.is_empty() {
                     v.push(fixed(text(Rect::new(16, 68, 768, 52), "NO PROJECTS ON THE CARD YET", Tone::Quiet, false)));
                 }
-                v.push(fixed(btn(Rect::new(16, 304, 120, 52), "BACK", "", false, ACCENT, Act::P(Proj::Back))));
-                v.push(fixed(btn(Rect::new(144, 304, 96, 52), "<", "", false, ACCENT, Act::P(Proj::OpenPage(-1)))));
+                v.push(fixed(btn(Rect::new(16, 304, 120, 52), "BACK", "", false, accent(), Act::P(Proj::Back))));
+                v.push(fixed(btn(Rect::new(144, 304, 96, 52), "<", "", false, accent(), Act::P(Proj::OpenPage(-1)))));
                 v.push(fixed(text(Rect::new(244, 304, 120, 52), format!("PAGE {}/{}", page + 1, pages), Tone::Plain, false)));
-                v.push(fixed(btn(Rect::new(368, 304, 96, 52), ">", "", false, ACCENT, Act::P(Proj::OpenPage(1)))));
+                v.push(fixed(btn(Rect::new(368, 304, 96, 52), ">", "", false, accent(), Act::P(Proj::OpenPage(1)))));
             }
         }
     }
@@ -791,7 +792,7 @@ impl StudioApp {
                     ui_kit::tile(&mut c, r.x, r.y, r.w, r.h, 8.0, ui_kit::TILE);
                     let fw = ((r.w as f32 * frac.clamp(0.0, 1.0)) as i32).max(if *frac > 0.0 { 10 } else { 0 });
                     if fw > 0 {
-                        ui_kit::tile(&mut c, r.x, r.y, fw.min(r.w), r.h, 8.0, mix(FILL, *rgb, 0.25));
+                        ui_kit::tile(&mut c, r.x, r.y, fw.min(r.w), r.h, 8.0, mix(fill(), *rgb, 0.25));
                         c.rect(r.x + 3, r.y + r.h - 3, (fw.min(r.w) - 6).max(0), 3, *rgb);
                     }
                     draw_text(&mut c, label, r.x + 10, r.y + 20, Face::R14, ui_kit::DIM, -1, 1.0);
@@ -800,7 +801,7 @@ impl StudioApp {
                 Look::Text { s, tone, big } => {
                     let rgb = match tone {
                         Tone::Plain => ui_kit::INK,
-                        Tone::Accent => ACCENT,
+                        Tone::Accent => accent(),
                         Tone::Quiet => ui_kit::DIM,
                     };
                     if *big {
@@ -820,7 +821,7 @@ impl StudioApp {
                 Look::Meter { frac, label } => {
                     ui_kit::tile(&mut c, r.x, r.y, r.w, r.h, 8.0, ui_kit::TILE);
                     let fw = (r.w as f32 * frac.clamp(0.0, 1.0)) as i32;
-                    c.rect(r.x, r.y + r.h - 6, fw, 6, ACCENT);
+                    c.rect(r.x, r.y + r.h - 6, fw, 6, accent());
                     draw_text(&mut c, label, r.x + r.w / 2, r.y + 24, Face::R14, ui_kit::DIM, 0, 1.0);
                 }
                 Look::Ruler => self.ruler(&mut c, r),
@@ -837,7 +838,7 @@ impl StudioApp {
     }
 
     fn button(&self, c: &mut Canvas, r: Rect, label: &str, right: &str, on: bool, rgb: u32, bar: Option<f32>) {
-        ui_kit::tile(c, r.x, r.y, r.w, r.h, 8.0, if on { FILL } else { ui_kit::TILE });
+        ui_kit::tile(c, r.x, r.y, r.w, r.h, 8.0, if on { fill() } else { ui_kit::TILE });
         if on {
             c.rect(r.x + 3, r.y + r.h - 3, (r.w - 6).max(0), 3, rgb);
         }

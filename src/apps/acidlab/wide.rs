@@ -458,7 +458,7 @@ fn tempo(c: &mut Canvas, r: Rect, p: &Paint) {
     draw_text(c, &format!("{:.1}", sh.tempo()), r.x + r.w / 2 - 10, r.y + 31, Face::C24, INK, 0, 0.0);
     draw_text(c, "BPM", r.x + r.w - 6, r.y + 31, Face::S14, DIM, 1, 0.0);
     if sh.clock.running() && sh.phase.get() < 0.5 {
-        c.circle((r.x + 12) as f32, (r.y + 12) as f32, 4.0, ACCENT);
+        c.circle((r.x + 12) as f32, (r.y + 12) as f32, 4.0, accent());
     }
 }
 
@@ -506,17 +506,17 @@ fn roll(c: &mut Canvas, r: Rect, b: usize, p: &Paint) {
         if col % 4 < 2 {
             c.rect_a(x, r.y + 2, cw - 2, r.h - 4, WHITE, 0.03);
         }
-        draw_text(c, &format!("{}", s + 1), x + cw / 2, r.y + 14, Face::S14, if on_head { ACCENT } else { DIM }, 0, 0.0);
+        draw_text(c, &format!("{}", s + 1), x + cw / 2, r.y + 14, Face::S14, if on_head { accent() } else { DIM }, 0, 0.0);
         let st = sh.pats.bass(b, cur, s);
         match st.kind {
             Kind::Note => {
                 let y = y_of(st.note);
                 if st.slide && s > 0 {
                     if let Some(pn) = pitch_at(s - 1) {
-                        c.line((x - 2) as f32, (y_of(pn) + bh / 2) as f32, (x + 6) as f32, (y + bh / 2) as f32, 3.0, mix(ACCENT, WHITE, 0.4));
+                        c.line((x - 2) as f32, (y_of(pn) + bh / 2) as f32, (x + 6) as f32, (y + bh / 2) as f32, 3.0, mix(accent(), WHITE, 0.4));
                     }
                 }
-                let col_n = if st.accent { mix(ACCENT, WHITE, 0.35) } else { ACCENT };
+                let col_n = if st.accent { mix(accent(), WHITE, 0.35) } else { accent() };
                 c.rrect(x + 2, y, cw - 6, bh, 2.0, if on_head { mix(col_n, WHITE, 0.45) } else { col_n });
                 draw_text(c, &note_name(st.note), x + cw / 2 - 1, r.y + r.h - 5, Face::S14, INK, 0, 0.0);
                 if st.accent {
@@ -525,7 +525,7 @@ fn roll(c: &mut Canvas, r: Rect, b: usize, p: &Paint) {
             }
             Kind::Tie => {
                 if let Some(pn) = pitch_at(s) {
-                    c.rrect(x - 2, y_of(pn) + 1, cw + 2, (bh - 2).max(2), 1.0, mix(ACCENT, TILE, 0.55));
+                    c.rrect(x - 2, y_of(pn) + 1, cw + 2, (bh - 2).max(2), 1.0, mix(accent(), TILE, 0.55));
                 }
                 draw_text(c, "TIE", x + cw / 2 - 1, r.y + r.h - 5, Face::S14, DIM, 0, 0.0);
             }
@@ -535,7 +535,7 @@ fn roll(c: &mut Canvas, r: Rect, b: usize, p: &Paint) {
             }
         }
         if on_head {
-            c.rect_a(x, r.y + 2, cw - 2, r.h - 4, ACCENT, 0.16);
+            c.rect_a(x, r.y + 2, cw - 2, r.h - 4, accent(), 0.16);
         }
         if s == sel {
             c.rrect_line(x, r.y + 1, cw - 2, r.h - 2, 3.0, 2.0, INK);
@@ -559,18 +559,18 @@ fn filter(c: &mut Canvas, r: Rect, b: usize, p: &Paint) {
     let curve = |fc: f32, i: i32| fy(ladder_db(30.0 * (16000.0f32 / 30.0).powf(i as f32 / w as f32), fc, k));
     for i in 0..w {
         if i % 3 == 0 {
-            c.rect_a(x0 + i, y0 + curve(reach, i), 1, 1, ACCENT, 0.5);
+            c.rect_a(x0 + i, y0 + curve(reach, i), 1, 1, accent(), 0.5);
         }
         c.rect_a(x0 + i, y0 + curve(cut, i), 1, 1, INK, 0.3);
     }
     let mut prev = curve(live, 0);
     for i in 0..w {
         let y = curve(live, i);
-        c.rect_a(x0 + i, y0 + y, 1, h - y, ACCENT, 0.16);
-        c.line((x0 + i - 1) as f32, (y0 + prev) as f32 + 0.5, (x0 + i) as f32, (y0 + y) as f32 + 0.5, 2.0, ACCENT);
+        c.rect_a(x0 + i, y0 + y, 1, h - y, accent(), 0.16);
+        c.line((x0 + i - 1) as f32, (y0 + prev) as f32 + 0.5, (x0 + i) as f32, (y0 + y) as f32 + 0.5, 2.0, accent());
         prev = y;
     }
-    c.rect_a(x0 + fx(live), y0, 1, h, ACCENT, 0.4);
+    c.rect_a(x0 + fx(live), y0, 1, h, accent(), 0.4);
     let rd = if live >= 1000.0 { format!("{:.1} kHz", live / 1000.0) } else { format!("{:.0} Hz", live) };
     draw_text(c, &rd, x0 + w - 6, y0 + 16, Face::S14, INK, 1, 0.0);
 }
@@ -591,7 +591,7 @@ fn grid(c: &mut Canvas, r: Rect, half: usize, p: &Paint) {
         if s >= len {
             c.rect_a(x, r.y + 2, cw as i32 - 1, r.h - 4, BG, 0.6);
         } else if here && head == s as u32 {
-            c.rect_a(x, r.y + 2, cw as i32 - 1, r.h - 4, ACCENT, 0.18);
+            c.rect_a(x, r.y + 2, cw as i32 - 1, r.h - 4, accent(), 0.18);
         } else if col % 4 < 2 {
             c.rect_a(x, r.y + 2, cw as i32 - 1, r.h - 4, WHITE, 0.03);
         }
@@ -634,7 +634,7 @@ fn meter(c: &mut Canvas, r: Rect, i: usize, p: &Paint) {
     c.rect(r.x, r.y, r.w, r.h, LINE);
     let fill = ((r.w - 2) as f32 * pk.level.clamp(0.0, 1.0)) as i32;
     if fill > 0 {
-        c.rect(r.x + 1, r.y + 1, fill, r.h - 2, ACCENT);
+        c.rect(r.x + 1, r.y + 1, fill, r.h - 2, accent());
     }
     let px = r.x + 1 + ((r.w - 2) as f32 * pk.peak.clamp(0.0, 1.0)) as i32;
     c.rect(px, r.y, 2, r.h, WHITE);
@@ -646,7 +646,7 @@ fn gr_meter(c: &mut Canvas, r: Rect, p: &Paint) {
     draw_text(c, &format!("GAIN REDUCTION {:.1} dB", gr), r.x + 10, r.y + 20, Face::S14, DIM, -1, 0.0);
     let w = r.w - 20;
     c.rect(r.x + 10, r.y + 28, w, 10, LINE);
-    c.rect(r.x + 10, r.y + 28, (w as f32 * (gr / 12.0).clamp(0.0, 1.0)) as i32, 10, ACCENT);
+    c.rect(r.x + 10, r.y + 28, (w as f32 * (gr / 12.0).clamp(0.0, 1.0)) as i32, 10, accent());
 }
 
 fn delay(c: &mut Canvas, r: Rect, p: &Paint) {
@@ -666,7 +666,7 @@ fn delay(c: &mut Canvas, r: Rect, p: &Paint) {
             break;
         }
         let th = ((h - 8) as f32 * a.powf(0.8)).max(2.0) as i32;
-        c.rect(tx, y0 + h - 4 - th, 4, th, mix(ACCENT, TILE, (n as f32 * 0.08).min(0.6)));
+        c.rect(tx, y0 + h - 4 - th, 4, th, mix(accent(), TILE, (n as f32 * 0.08).min(0.6)));
     }
     let ms = beats * 60000.0 / sh.tempo().max(1.0);
     draw_text(c, "DELAY", r.x + 12, r.y + 18, Face::S14, DIM, -1, 0.0);
@@ -682,7 +682,7 @@ fn drive(c: &mut Canvas, r: Rect, p: &Paint) {
         let x = i as f32 / (w - 1) as f32 * 2.0 - 1.0;
         let py = y0 + h / 2 - (drive_curve(x, g) * (h as f32 / 2.0 - 4.0)) as i32;
         if let Some(pp) = prev {
-            c.line((x0 + i - 1) as f32, pp as f32, (x0 + i) as f32, py as f32, 2.0, ACCENT);
+            c.line((x0 + i - 1) as f32, pp as f32, (x0 + i) as f32, py as f32, 2.0, accent());
         }
         prev = Some(py);
         if i % 4 == 0 {
@@ -700,13 +700,13 @@ fn comp(c: &mut Canvas, r: Rect, p: &Paint) {
     let (x0, y0, w, h) = (r.x + 10, r.y + 24, r.w - 20, r.h - 34);
     let to_x = |db: f32| x0 + (((db + 48.0) / 48.0).clamp(0.0, 1.0) * (w - 1) as f32) as i32;
     let to_y = |db: f32| y0 + h - 1 - (((db + 48.0) / 48.0).clamp(0.0, 1.0) * (h - 1) as f32) as i32;
-    c.rect_a(to_x(thr), y0, 1, h, ACCENT, 0.35);
+    c.rect_a(to_x(thr), y0, 1, h, accent(), 0.35);
     let mut prev: Option<(i32, i32)> = None;
     for i in 0..w {
         let db = -48.0 + i as f32 / (w - 1) as f32 * 48.0;
         let pt = (x0 + i, to_y(comp_out_db(db, thr, ratio) + mk));
         if let Some((px, py)) = prev {
-            c.line(px as f32, py as f32 + 0.5, pt.0 as f32, pt.1 as f32 + 0.5, 2.0, ACCENT);
+            c.line(px as f32, py as f32 + 0.5, pt.0 as f32, pt.1 as f32 + 0.5, 2.0, accent());
         }
         prev = Some(pt);
         if i % 4 == 0 {
@@ -726,7 +726,7 @@ fn limiter(c: &mut Canvas, r: Rect, p: &Paint) {
     let pk = &p.ui.peaks[3];
     let (x0, w) = (r.x + 12, r.w - 24);
     c.rect(x0, r.y + 10, w, 14, LINE);
-    c.rect(x0 + 1, r.y + 11, ((w - 2) as f32 * pk.level.clamp(0.0, 1.0)) as i32, 12, ACCENT);
+    c.rect(x0 + 1, r.y + 11, ((w - 2) as f32 * pk.level.clamp(0.0, 1.0)) as i32, 12, accent());
     let ceil = sh.val(F_LIM_CEIL);
     let cx = x0 + (meter_pos(10f32.powf(ceil / 20.0)) * (w - 1) as f32) as i32;
     c.rect(cx, r.y + 6, 2, 22, WHITE);
@@ -755,18 +755,18 @@ fn timeline(c: &mut Canvas, r: Rect, p: &Paint) {
         let s = sh.song.get(i);
         let x = r.x + 4 + bx;
         let is_play = running && playing == i as u32;
-        draw_text(c, &format!("{}", i + 1), x + 3, r.y + 14, Face::S14, if is_play { ACCENT } else { DIM }, -1, 0.0);
+        draw_text(c, &format!("{}", i + 1), x + 3, r.y + 14, Face::S14, if is_play { accent() } else { DIM }, -1, 0.0);
         for lane in 0..3usize {
             let pat = s.pats[lane] as usize;
             let y = r.y + 18 + lane as i32 * (lane_h + 1);
             let empty = sh.pats.is_empty(lane, pat);
-            c.rrect(x + 1, y, bw - 2, lane_h, 3.0, if empty { mix(TILE, BG, 0.5) } else { mix(ACCENT, BG, 0.55) });
+            c.rrect(x + 1, y, bw - 2, lane_h, 3.0, if empty { mix(TILE, BG, 0.5) } else { mix(accent(), BG, 0.55) });
             if !empty && *bw >= 40 {
                 draw_text(c, &pat_name(pat), x + 5, y + lane_h - 3, Face::S14, INK, -1, 0.0);
             }
         }
         if is_play {
-            c.rrect_line(x, r.y + 16, *bw, 3 * (lane_h + 1) + 3, 4.0, 2.0, ACCENT);
+            c.rrect_line(x, r.y + 16, *bw, 3 * (lane_h + 1) + 3, 4.0, 2.0, accent());
         }
         if i == p.ui.song_row {
             c.rrect_line(x - 1, r.y + 15, *bw + 2, 3 * (lane_h + 1) + 5, 4.0, 2.0, INK);

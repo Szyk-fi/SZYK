@@ -360,7 +360,7 @@ pub fn paint_custom(c: &mut Canvas, r: Rect, id: usize, ui: &mut Ui, f: &Frame) 
             let db = 20.0 * f.sh.peak.get().max(1e-4).log10();
             let lit = (((db + 48.0) / 48.0).clamp(0.0, 1.0) * 10.0).round() as i32;
             for s in 0..10 {
-                c.rect(r.x + 10 + s * 10, r.y + 16, 7, r.h - 32, if s < lit { if s >= 9 { ACCENT } else { INK } } else { LINE });
+                c.rect(r.x + 10 + s * 10, r.y + 16, 7, r.h - 32, if s < lit { if s >= 9 { accent() } else { INK } } else { LINE });
             }
         }
         _ => {}

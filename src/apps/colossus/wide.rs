@@ -290,12 +290,12 @@ fn filter_hero(c: &mut Canvas, q: usize, r: Rect, f: &Frame) {
     let base = curve(brill);
     for p in &base {
         let top = p.1.round() as i32;
-        c.rect_a(p.0 as i32, top, 2, (y + h - top).max(0), ACCENT, 0.16);
+        c.rect_a(p.0 as i32, top, 2, (y + h - top).max(0), accent(), 0.16);
     }
     if sh.voices.load(Relaxed) > 0 {
         poly(c, &curve(brill + sh.env_f[q].get() * GREEN_OCT), 1.2, mix(INK, BG, 0.35));
     }
-    poly(c, &base, 2.0, ACCENT);
+    poly(c, &base, 2.0, accent());
     for (fr, s) in [(100.0f32, "100"), (1000.0, "1k"), (10000.0, "10k")] {
         let px = x as f32 + (fr / 20.0).ln() / (1000.0f32).ln() * w as f32;
         draw_text(c, s, px as i32, y + h - 4, Face::S14, DIM, 0, 0.0);
@@ -310,10 +310,10 @@ fn env_hero(c: &mut Canvas, q: usize, amp: bool, r: Rect, f: &Frame) {
     let live = sh.voices.load(Relaxed) > 0;
     if amp {
         let ap = EnvP::new(v(L_AIL), v(L_AAL), v(L_AS), 0.0, v(L_AA), v(L_AD), v(L_AR), 1.0, ENV_SR);
-        env_plot(c, &ap, (v(L_AA), v(L_AD), v(L_AR)), (0.0, 1.0), x, y, w, h, ACCENT, live.then(|| (0.0, sh.env_a[q].get())), f);
+        env_plot(c, &ap, (v(L_AA), v(L_AD), v(L_AR)), (0.0, 1.0), x, y, w, h, accent(), live.then(|| (0.0, sh.env_a[q].get())), f);
     } else {
         let fp = EnvP::new(-v(L_FIL), v(L_FAL), 0.0, -v(L_FIL), v(L_FA), v(L_FD), v(L_FR), 1.0, ENV_SR);
-        env_plot(c, &fp, (v(L_FA), v(L_FD), v(L_FR)), (-1.0, 1.0), x, y, w, h, ACCENT, live.then(|| (0.0, sh.env_f[q].get())), f);
+        env_plot(c, &fp, (v(L_FA), v(L_FD), v(L_FR)), (-1.0, 1.0), x, y, w, h, accent(), live.then(|| (0.0, sh.env_f[q].get())), f);
     }
 }
 
@@ -323,7 +323,7 @@ fn ensemble_hero(c: &mut Canvas, r: Rect, f: &Frame) {
     let (mixv, rate, depth) = (sh.n(G_CMIX), real(G_CRATE, sh.n(G_CRATE)), sh.n(G_CDEPTH));
     let (x, y, w, h) = (r.x + 10, r.y + 10, r.w - 20, r.h - 20);
     grid(c, x, y, w, h, 8, 4);
-    for (k, col) in [(0.0f32, ACCENT), (1.0, mix(ACCENT, INK, 0.45)), (2.0, INK)] {
+    for (k, col) in [(0.0f32, accent()), (1.0, mix(accent(), INK, 0.45)), (2.0, INK)] {
         let pts: Vec<(f32, f32)> = (0..w).step_by(2).map(|i| {
             let t = i as f32 / w as f32 * 2.0;
             (x as f32 + i as f32, y as f32 + h as f32 / 2.0 - (TAU * (t + k / 3.0)).sin() * h as f32 * (0.1 + 0.3 * depth))
@@ -350,25 +350,25 @@ fn keyboard_hero(c: &mut Canvas, r: Rect, f: &Frame) {
     for n in lo..=hi {
         if !black(n) {
             let on = down.contains(&(n as u8));
-            c.rect(kx + (white_before(n) * wk) as i32, ky, (wk - 1.0).max(1.0) as i32, kh, if on { ACCENT } else { 0xCFCAC0 });
+            c.rect(kx + (white_before(n) * wk) as i32, ky, (wk - 1.0).max(1.0) as i32, kh, if on { accent() } else { 0xCFCAC0 });
         }
     }
     for n in lo..=hi {
         if black(n) {
             let on = down.contains(&(n as u8));
-            c.rect(kx + (white_before(n) * wk - wk * 0.3) as i32, ky, (wk * 0.6).max(1.0) as i32, kh * 6 / 10, if on { ACCENT } else { 0x141414 });
+            c.rect(kx + (white_before(n) * wk - wk * 0.3) as i32, ky, (wk * 0.6).max(1.0) as i32, kh * 6 / 10, if on { accent() } else { 0x141414 });
         }
     }
     let sx = kx + (white_before(split) * wk) as i32;
     if split_mode {
-        c.rect(kx, ky - 12, sx - kx, 5, ACCENT);
+        c.rect(kx, ky - 12, sx - kx, 5, accent());
         c.rect(sx, ky - 12, kx + kw - sx, 5, DIM);
         c.rect(sx, ky - 16, 2, kh + 16, WHITE);
     } else {
-        c.rect(kx, ky - 14, kw, 4, ACCENT);
+        c.rect(kx, ky - 14, kw, 4, accent());
         c.rect(kx, ky - 8, kw, 4, DIM);
     }
-    draw_text(c, "I", kx + 2, ky - 18, Face::S14, ACCENT, -1, 0.0);
+    draw_text(c, "I", kx + 2, ky - 18, Face::S14, accent(), -1, 0.0);
     draw_text(c, "II", kx + kw - 2, ky - 18, Face::S14, DIM, 1, 0.0);
     draw_text(c, &if split_mode { format!("SPLIT {}", note_name(split as u8)) } else { "LAYERED".to_string() }, kx + kw / 2, ky - 18, Face::S14, INK, 0, 0.0);
 }
@@ -386,7 +386,7 @@ fn ribbon(c: &mut Canvas, r: Rect, f: &Frame) {
     let px = r.x + 8 + ((r.w - 16) as f32 * rx) as i32;
     if f.sh.ribbon_on.load(Relaxed) {
         c.rect_a(px - 14, r.y, 28, r.h, WHITE, 0.10);
-        c.circle(px as f32, (r.y + r.h / 2) as f32, 9.0, ACCENT);
+        c.circle(px as f32, (r.y + r.h / 2) as f32, 9.0, accent());
         c.circle_a(px as f32 - 2.0, (r.y + r.h / 2) as f32 - 2.0, 3.0, WHITE, 0.6);
     } else {
         c.rect_a(px, r.y + 8, 1, r.h - 16, DIM, 0.6);
@@ -401,7 +401,7 @@ fn bend(c: &mut Canvas, r: Rect, f: &Frame) {
     c.rect(r.x + 8, r.y + r.h - 12, r.w - 16, 1, 0x4A4740);
     c.rect(mid, r.y + r.h - 18, 1, 12, 0x4A4740);
     let cx = mid + (b * (r.w as f32 / 2.0 - 12.0)) as i32;
-    c.rect(cx - 5, r.y + r.h - 22, 10, 20, if b.abs() > 0.02 { ACCENT } else { DIM });
+    c.rect(cx - 5, r.y + r.h - 22, 10, 20, if b.abs() > 0.02 { accent() } else { DIM });
 }
 
 fn meter(c: &mut Canvas, q: usize, r: Rect, f: &Frame) {
@@ -409,6 +409,6 @@ fn meter(c: &mut Canvas, q: usize, r: Rect, f: &Frame) {
     c.rect(r.x, r.y, r.w, r.h, LINE);
     let fill = ((r.w - 2) as f32 * v) as i32;
     if fill > 0 {
-        c.rect(r.x + 1, r.y + 1, fill, r.h - 2, ACCENT);
+        c.rect(r.x + 1, r.y + 1, fill, r.h - 2, accent());
     }
 }

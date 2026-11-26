@@ -17,6 +17,9 @@
 //!
 //! The D-pad and dial keep the one-step nudge (CONTROL_CONTRACT 4.2) on the focused value.
 
+#[allow(unused_imports)]
+use crate::ui_kit::wide_kit::{accent, fill};
+
 use crate::apps::pedalboard::canvas::Canvas;
 use crate::ui_kit::{self, Face};
 
@@ -130,7 +133,6 @@ impl Fine {
     }
 }
 
-const ACCENT: u32 = 0xCC2C00;
 pub const LOUPE_W: i32 = 184;
 pub const LOUPE_H: i32 = 84;
 const GAP: i32 = 8;
@@ -151,10 +153,10 @@ pub fn loupe_rect(fx: f32, slider: (i32, i32, i32, i32), window: (i32, i32)) -> 
 pub fn draw_loupe(c: &mut Canvas, at: (i32, i32), label: &str, value: &str, pos: f32, max: i32, ruler: bool, fine: bool) {
     let (x, y) = at;
     ui_kit::tile(c, x, y, LOUPE_W, LOUPE_H, 10.0, 0x101214);
-    c.rect(x + 2, y + 2, LOUPE_W - 4, 2, if fine { ACCENT } else { ui_kit::LINE2 });
+    c.rect(x + 2, y + 2, LOUPE_W - 4, 2, if fine { accent() } else { ui_kit::LINE2 });
     ui_kit::text(c, label, x + 10, y + 22, Face::M14, ui_kit::DIM, -1, 1.5);
     if ruler {
-        ui_kit::text(c, if fine { "FINE" } else { "HOLD: FINE" }, x + LOUPE_W - 10, y + 22, Face::S14, if fine { ACCENT } else { ui_kit::DIM }, 1, 1.5);
+        ui_kit::text(c, if fine { "FINE" } else { "HOLD: FINE" }, x + LOUPE_W - 10, y + 22, Face::S14, if fine { accent() } else { ui_kit::DIM }, 1, 1.5);
     }
     ui_kit::text(c, value, x + LOUPE_W / 2, y + if ruler { 50 } else { 62 }, Face::C24, ui_kit::INK, 0, 1.0);
     if ruler {
@@ -173,7 +175,7 @@ pub fn draw_loupe(c: &mut Canvas, at: (i32, i32), label: &str, value: &str, pos:
             let h = if v % 10 == 0 { 14 } else if v % 5 == 0 { 10 } else { 6 };
             c.rect(tx as i32, base - h, 1, h, if fine { ui_kit::INK } else { ui_kit::DIM });
         }
-        c.rect(cx as i32 - 1, base - 18, 3, 18, ACCENT);
+        c.rect(cx as i32 - 1, base - 18, 3, 18, accent());
     }
 }
 

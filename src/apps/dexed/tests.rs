@@ -419,7 +419,7 @@ fn the_algorithm_panel_draws_carriers_and_modulators_and_changes_with_the_wiring
         out
     };
     let accent = |px: &[u8]| {
-        let (r, g, b) = ((ui::ACCENT >> 16) as i32, (ui::ACCENT >> 8 & 255) as i32, (ui::ACCENT & 255) as i32);
+        let (r, g, b) = ((crate::ui_kit::wide_kit::accent() >> 16) as i32, (crate::ui_kit::wide_kit::accent() >> 8 & 255) as i32, (crate::ui_kit::wide_kit::accent() & 255) as i32);
         region(px).chunks_exact(4).filter(|p| (p[0] as i32 - r).abs() + (p[1] as i32 - g).abs() + (p[2] as i32 - b).abs() < 40).count()
     };
     let mut seen: Vec<Vec<u8>> = Vec::new();

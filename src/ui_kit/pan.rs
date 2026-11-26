@@ -14,6 +14,9 @@
 //! * `WideShell`: the host side. It owns one `Pan` per wide app, turns pointer events into pans or into the app's
 //!   own touches (the view offset is latched at the press), and composes the frame.
 
+#[allow(unused_imports)]
+use crate::ui_kit::wide_kit::{accent, fill};
+
 use crate::apps::pedalboard::canvas::{mix, Canvas};
 use crate::platter::{Haptic, Motor, Reading};
 use crate::ui_kit::{self, Face};
@@ -50,7 +53,6 @@ const SETTLE_W: f32 = 16.0;
 pub const DETENT_MNM: f32 = 1.5;
 pub const STOP_MNM: f32 = 3.0;
 pub const TORQUE_LIMIT_MNM: f32 = 4.0;
-const ACCENT: u32 = 0xCC2C00;
 
 /// One panel of the canvas. The name is what the slider shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -613,8 +615,8 @@ pub fn draw_chrome(c: &mut Canvas, pan: &Pan) {
         let cx = x as f32 + m as f32 / 2.0;
         if more {
             let tip = cx + 7.0 * dir;
-            c.line(tip - 14.0 * dir, mid - 18.0, tip, mid, 3.0, ACCENT);
-            c.line(tip, mid, tip - 14.0 * dir, mid + 18.0, 3.0, ACCENT);
+            c.line(tip - 14.0 * dir, mid - 18.0, tip, mid, 3.0, accent());
+            c.line(tip, mid, tip - 14.0 * dir, mid + 18.0, 3.0, accent());
         } else {
             // the end stop: a 2 px hairline on the canvas side of the strip (white-ish, brighter while it pulses)
             let hx = if dir < 0.0 { m - 6 } else { VIEW_W - m + 4 };
@@ -625,9 +627,9 @@ pub fn draw_chrome(c: &mut Canvas, pan: &Pan) {
     // the slider
     ui_kit::tile(c, TRACK_X, SLIDER_Y, pan.track_w(), SLIDER_H, 8.0, ui_kit::TILE);
     let ((tx, tw), labels) = slider_geometry(pan);
-    ui_kit::tile(c, tx, SLIDER_Y, tw, SLIDER_H, 8.0, mix(ui_kit::TILE, ACCENT, 0.33));
-    c.rect(tx + 6, SLIDER_Y, tw - 12, 3, ACCENT);
-    c.rect(tx + 6, SLIDER_Y + SLIDER_H - 3, tw - 12, 3, ACCENT);
+    ui_kit::tile(c, tx, SLIDER_Y, tw, SLIDER_H, 8.0, mix(ui_kit::TILE, accent(), 0.33));
+    c.rect(tx + 6, SLIDER_Y, tw - 12, 3, accent());
+    c.rect(tx + 6, SLIDER_Y + SLIDER_H - 3, tw - 12, 3, accent());
     let cur = pan.current_panel();
     for (i, x) in labels.iter().enumerate() {
         let on = i == cur;
@@ -636,7 +638,7 @@ pub fn draw_chrome(c: &mut Canvas, pan: &Pan) {
     // the platter-mode tile: what the platter does now, always on screen (accent = it pans, flat = the app keeps it)
     if let Some(pans) = pan.toggle() {
         let (x, w) = (VIEW_W - TRACK_X - TOGGLE_W, TOGGLE_W);
-        ui_kit::tile(c, x, SLIDER_Y, w, SLIDER_H, 8.0, if pans { ACCENT } else { ui_kit::TILE });
+        ui_kit::tile(c, x, SLIDER_Y, w, SLIDER_H, 8.0, if pans { accent() } else { ui_kit::TILE });
         ui_kit::text(c, "PLATTER", x + w / 2, SLIDER_Y + 19, Face::M14, if pans { ui_kit::INK } else { ui_kit::DIM }, 0, 1.5);
         ui_kit::text(c, if pans { "PANS VIEW" } else { "APP USES" }, x + w / 2, SLIDER_Y + 39, Face::S14, ui_kit::INK, 0, 1.0);
     }
@@ -1185,11 +1187,11 @@ mod tests {
         let ((tx, tw), labels) = slider_geometry(&p);
         assert!(tw >= 48 && SLIDER_H >= 48);
         assert_eq!(labels.len(), 5);
-        assert_eq!(c.get(tx + tw / 2, SLIDER_Y + 1), ACCENT, "the accent bar on top of the thumb");
-        assert_eq!(c.get(tx + tw / 2, SLIDER_Y + SLIDER_H - 2), ACCENT, "and under it");
-        assert_ne!(c.get(700, SLIDER_Y + 10), ACCENT);
+        assert_eq!(c.get(tx + tw / 2, SLIDER_Y + 1), accent(), "the accent bar on top of the thumb");
+        assert_eq!(c.get(tx + tw / 2, SLIDER_Y + SLIDER_H - 2), accent(), "and under it");
+        assert_ne!(c.get(700, SLIDER_Y + 10), accent());
         // the right strip has a chevron (more to the right), the left one has the end stop
-        let any = |c: &Canvas, x0: i32, x1: i32| (CONTENT_Y0..CONTENT_Y1).any(|y| (x0..x1).any(|x| c.get(x, y) == ACCENT));
+        let any = |c: &Canvas, x0: i32, x1: i32| (CONTENT_Y0..CONTENT_Y1).any(|y| (x0..x1).any(|x| c.get(x, y) == accent()));
         assert!(any(&c, 752, 800) && !any(&c, 0, 48));
         p.snap_to_panel(4, false);
         let mut c = Canvas::new(800, 432);
