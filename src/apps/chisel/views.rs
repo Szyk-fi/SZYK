@@ -118,7 +118,7 @@ fn scene_frame(c: &mut Canvas, d: &ViewData) {
             line3(c, cam, [sx, 0.0, 0.0], corners[i], 0.8, col, 0.10);
         }
         let (px, py, _) = cam.project([sx, 0.0, 0.0]);
-        glow(c, px, py, 14.0, ACCENT, 0.8);
+        glow(c, px, py, 14.0, accent(), 0.8);
     }
     // the gap between the windows is not seen: say so where it is
     let (gx, gy, _) = cam.project([0.0, 0.0, z]);
@@ -433,7 +433,7 @@ fn height_view(c: &mut Canvas, d: &ViewData) {
                 }
             }
         }
-        c.rrect_line(x0 - 2, y0 - 2, cs * nc as i32 + 4, cs * nr as i32 + 4, 6.0, 1.0, mix(0x000000, ACCENT, 0.5));
+        c.rrect_line(x0 - 2, y0 - 2, cs * nc as i32 + 4, cs * nr as i32 + 4, 6.0, 1.0, mix(0x000000, accent(), 0.5));
     }
     label(c, "CELL = DISTANCE IN CM . BRIGHT = NEAR . -- = NO RETURN", d.vw / 2, H - BAR_H - 18, Fnt::M, DIM, 0);
 }
@@ -534,7 +534,7 @@ fn scan_view(c: &mut Canvas, d: &ViewData) {
             }
         }
     }
-    c.rrect_line(x0 - 2, y0 - 2, mw + 4, mh + 4, 4.0, 1.0, mix(0x000000, ACCENT, 0.5));
+    c.rrect_line(x0 - 2, y0 - 2, mw + 4, mh + 4, 4.0, 1.0, mix(0x000000, accent(), 0.5));
     // where the two windows are now, at the height of the hand
     let z = if d.pose.present { d.pose.z_cm } else { 25.0 };
     let g = if d.frame.have[0] { d.frame.grid[0] } else if d.frame.have[1] { d.frame.grid[1] } else { Grid::default() };

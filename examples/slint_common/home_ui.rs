@@ -164,6 +164,7 @@ slint::slint! {
 
         in-out property <bool> on-home: true;
         in-out property <string> active-app-name: "";
+        out property <bool> live-title-held: root.title-held;
         in-out property <string> transport-label: "";
         in-out property <string> transport-action: "";
         // The TRIGGER / GATE button takes a free F key (`trigger_buttons.rs`): 2 = F2, 3 = F3, 0 = none.
@@ -1225,6 +1226,26 @@ slint::slint! {
         callback assign-meter(float, bool);
         callback assign-cancel();
         // The preset sheet (src/presets, docs/PRESETS.md): one browser over every app that has presets.
+        // The COLOUR sheet (src/colour_sheet.rs, docs/THEME.md): the highlight colour of the app on screen. FOLLOW, 12 swatches,
+        // a hue track and a brightness track, every change live on the app behind it. Rows are 48 px tall, text 14 px or more.
+        in-out property <bool> colour-open: false;
+        in-out property <string> colour-title: "";
+        in-out property <string> colour-note: "";
+        in-out property <string> colour-hex: "";
+        in-out property <bool> colour-following: true;
+        in-out property <int> colour-focus: 1;
+        in-out property <int> colour-swatch: -1;
+        in-out property <float> colour-hue: 0;
+        in-out property <float> colour-bright: 1;
+        in-out property <color> colour-now: #FFFFFF;
+        in-out property <color> colour-on: #000000;
+        in-out property <[color]> colour-swatches: [];
+        in-out property <[color]> colour-hue-strip: [];
+        callback colour-follow();
+        callback colour-pick(int);
+        callback colour-hue-set(float);
+        callback colour-bright-set(float);
+        callback colour-close();
         in-out property <bool> preset-open: false;
         in-out property <string> preset-title: "";
         in-out property <[string]> preset-chips: [];
@@ -4313,6 +4334,76 @@ slint::slint! {
             star(i) => { root.preset-star(i); }
             chip(i) => { root.preset-chip(i); }
             btn(i) => { root.preset-btn(i); }
+        }
+        // The COLOUR sheet over the app (above the bars, like the preset sheet). Flat fills only: the software renderer has no gradients.
+        if root.colour-open && !root.splash-active : Rectangle {
+            y: -4px; width: root.display-width; height: root.display-height - 44px;
+            background: root.screen-bg;
+            TouchArea {}
+            Text { x: 16px; y: 2px; width: parent.width - 200px; height: 40px; text: root.colour-title; color: root.screen-ink; font-size: 18px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
+            Rectangle {
+                x: parent.width - 176px; y: 4px; width: 160px; height: 36px; border-radius: 6px; background: root.colour-now;
+                Text { text: root.colour-hex; color: root.colour-on; font-size: 16px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            // FOLLOW
+            Rectangle {
+                x: 16px; y: 46px; width: parent.width - 32px; height: 48px; border-radius: 6px;
+                border-width: root.colour-focus == 0 ? 3px : 1px; border-color: root.colour-focus == 0 ? root.screen-ink : root.screen-ink.with-alpha(0.35);
+                Text { x: 14px; text: "FOLLOW THE SHARED HIGHLIGHT"; color: root.screen-ink; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                Rectangle {
+                    x: parent.width - 98px; y: 8px; width: 84px; height: 32px; border-radius: 16px;
+                    background: root.colour-following ? root.colour-now : transparent;
+                    border-width: 1px; border-color: root.colour-following ? root.colour-now : root.screen-ink.with-alpha(0.55);
+                    Text { text: root.colour-following ? "ON" : "OFF"; color: root.colour-following ? root.colour-on : root.screen-ink; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                TouchArea { clicked => { root.colour-follow(); } }
+            }
+            // SWATCHES
+            Rectangle {
+                x: 16px; y: 102px; width: parent.width - 32px; height: 52px; border-radius: 6px;
+                border-width: root.colour-focus == 1 ? 3px : 0px; border-color: root.screen-ink;
+                for c[i] in root.colour-swatches : Rectangle {
+                    x: 2px + i * (parent.width - 4px) / 12; y: 2px; width: (parent.width - 4px) / 12 - 4px; height: 48px; border-radius: 6px; background: c;
+                    border-width: i == root.colour-swatch ? 4px : 0px; border-color: root.screen-ink;
+                    TouchArea { clicked => { root.colour-pick(i); } }
+                }
+            }
+            // HUE
+            Rectangle {
+                x: 16px; y: 160px; width: parent.width - 32px; height: 48px; border-radius: 6px;
+                border-width: root.colour-focus == 2 ? 3px : 1px; border-color: root.colour-focus == 2 ? root.screen-ink : root.screen-ink.with-alpha(0.35);
+                Text { x: 10px; width: 80px; text: "HUE"; color: root.screen-ink; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                hue-track := Rectangle {
+                    x: 90px; y: 6px; width: parent.width - 104px; height: 36px; background: #000000;
+                    for c[i] in root.colour-hue-strip : Rectangle { x: i * parent.width / 24; width: parent.width / 24 + 1px; height: parent.height; background: c; }
+                    Rectangle { x: root.colour-hue * (parent.width - 8px); width: 8px; height: parent.height; background: #FFFFFF; border-width: 2px; border-color: #000000; }
+                    TouchArea {
+                        pointer-event(e) => { if e.kind == PointerEventKind.down { root.colour-hue-set(clamp(self.mouse-x / self.width, 0, 1)); } }
+                        moved => { if self.pressed { root.colour-hue-set(clamp(self.mouse-x / self.width, 0, 1)); } }
+                    }
+                }
+            }
+            // BRIGHTNESS
+            Rectangle {
+                x: 16px; y: 214px; width: parent.width - 32px; height: 48px; border-radius: 6px;
+                border-width: root.colour-focus == 3 ? 3px : 1px; border-color: root.colour-focus == 3 ? root.screen-ink : root.screen-ink.with-alpha(0.35);
+                Text { x: 10px; width: 80px; text: "LIGHT"; color: root.screen-ink; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                Rectangle {
+                    x: 90px; y: 6px; width: parent.width - 104px; height: 36px; background: #000000;
+                    for i in 16 : Rectangle { x: i * parent.width / 16; width: parent.width / 16 + 1px; height: parent.height; background: root.colour-now.with-alpha((i + 1) / 16); }
+                    Rectangle { x: root.colour-bright * (parent.width - 8px); width: 8px; height: parent.height; background: #FFFFFF; border-width: 2px; border-color: #000000; }
+                    TouchArea {
+                        pointer-event(e) => { if e.kind == PointerEventKind.down { root.colour-bright-set(clamp(self.mouse-x / self.width, 0, 1)); } }
+                        moved => { if self.pressed { root.colour-bright-set(clamp(self.mouse-x / self.width, 0, 1)); } }
+                    }
+                }
+            }
+            Text { x: 16px; y: 270px; width: parent.width - 180px; height: 48px; text: root.colour-note; color: root.screen-ink.with-alpha(0.75); font-size: 14px; letter-spacing: 0.6px; vertical-alignment: center; overflow: elide; }
+            Rectangle {
+                x: parent.width - 156px; y: 270px; width: 140px; height: 48px; border-radius: 6px; background: root.colour-now;
+                Text { text: "DONE"; color: root.colour-on; font-size: 16px; font-weight: 700; letter-spacing: 1px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.colour-close(); } }
+            }
         }
         if root.kb-open && !root.splash-active : NameKeyboard {
             y: 0px; width: root.display-width; height: root.body-height;

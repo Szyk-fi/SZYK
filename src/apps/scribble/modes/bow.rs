@@ -431,7 +431,7 @@ impl Mode for Bow {
 
     fn art(&self, c: &mut Canvas, cx: &Cx, p: &Reading) {
         let amp = cx.sh.out.bow_amp.get().min(1.0);
-        kit::halo(c, CX, CY, &[(170.0, 0.03), (150.0, 0.04), (128.0, 0.05)], 104.0, ACCENT);
+        kit::halo(c, CX, CY, &[(170.0, 0.03), (150.0, 0.04), (128.0, 0.05)], 104.0, accent());
         // four rings that take the shape of the vibration: still circles at rest
         for k in 0..4 {
             let lobes = 6.0 + k as f32 * 2.0;
@@ -441,7 +441,7 @@ impl Mode for Bow {
                 let a = i as f32 * TAU / 180.0;
                 *pt = polar(112.0 + k as f32 * 14.0 + depth * (a * lobes + self.phase * (1.0 + k as f32 * 0.3)).sin(), a);
             }
-            kit::trace(c, &pts, if k == 1 { 2.0 } else { 1.0 }, if k == 1 { ACCENT } else { kit::TICK });
+            kit::trace(c, &pts, if k == 1 { 2.0 } else { 1.0 }, if k == 1 { accent() } else { kit::TICK });
         }
         // the bow's speed: an arc from lower left over the top to lower right, full at 66 rpm
         let (a0, a1) = (-2.356, 2.356);
@@ -449,7 +449,7 @@ impl Mode for Bow {
         let f = (p.rpm().abs() / 66.0).clamp(0.0, 1.0);
         let end = a0 + (a1 - a0) * f;
         if f > 0.005 {
-            kit::arc(c, CX, CY, 176.0, 3.0, a0, end, ACCENT, 1.0);
+            kit::arc(c, CX, CY, 176.0, 3.0, a0, end, accent(), 1.0);
         }
         let (x, y) = polar(176.0, end);
         c.circle(x, y, 6.0, kit::INK);

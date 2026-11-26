@@ -3480,3 +3480,8 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - What: seven panels (BOARD, PEDAL, EDIT, ADD, SCENES, SETUP, TUNER) tied to the old views so `hardware()` is unchanged; every face control and hidden row is a slider; MOVE keys replace drag-to-reorder; the classic picture is kept behind the Layout row (`new` is Classic, the launcher's `create` is Wide).
 - Tests: the new wide tests; the sound is bit-exact while the picture is painted.
 - Not done: nothing seen on a Rove; no drag reorder; D-pad does not hop panels at list ends; D-pad, knobs and fine adjust untried by hand.
+### 26 Nov 2026 (claude/accent-colors): user-chosen highlight colours
+- Owner request: change the main highlight colour in Settings, and choose a colour per app, so people can customise.
+- Files: `src/theme.rs` (presets, Hsv, per-app colours, resolve, legibility, saving), `src/colour_sheet.rs` (the COLOUR sheet's rules and tests), `src/theme_audit.rs`, `src/apps/settings.rs` (Highlight Preset, Highlight In Apps), `examples/slint_home_live/colour_ui.rs` + `slint_home_live.rs` + `visuals.rs` (the sheet in the shell, colour resolution, saving), `examples/slint_common/home_ui.rs` + `device_frame.slint` (the sheet, the name hold), Etch / FATHOM / Scribble / Phrase / Chisel / Vantage (`NATIVE_ACCENT` + `accent()`), `docs/THEME.md`.
+- Default unchanged: nothing saved, nothing set: every app resolves to its own design colour.
+- Learned: the shell already had one accent wheel (menu only; flavoured apps ignored it); the per-app seam is `apply_flavour` and `app_palette` plus the live accent. A copy of an app shares its original's colour. Needs `vendor/eurorack` copied (rsync) from wt-latest to build.

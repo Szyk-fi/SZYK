@@ -7,7 +7,9 @@ pub(crate) fn apply_flavour(ui: &LiveHomeScreen, name: &str) {
     let cur = ui.get_live_flavour();
     match flavour::lookup_by_name(name) {
         Some(d) => {
-            let want = flavour_to_slint(d);
+            let mut want = flavour_to_slint(d);
+            // The owner's colour for this app (or the shared one, when apps follow it) over the design's own highlight.
+            want.accent = flavour_color(theme::accent_for(name, d.accent));
             if !cur.on || cur.family != want.family || cur.bg != want.bg || cur.accent != want.accent || cur.panel != want.panel || cur.dial != want.dial {
                 ui.set_live_flavour(want);
             }

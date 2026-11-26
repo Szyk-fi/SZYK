@@ -18,7 +18,12 @@ pub const PH: i32 = 332;
 pub const BG: u32 = 0x000000;
 pub const INK: u32 = 0xE8F4EE;
 pub const DIM: u32 = 0x7E958C;
-pub const ACCENT: u32 = 0x5CFFB0;
+/// The highlight this app is drawn with when the owner has chosen nothing else.
+pub const NATIVE_ACCENT: u32 = 0x5CFFB0;
+/// The highlight now: the app's own colour, the shared accent when apps follow it, else `NATIVE_ACCENT` (docs/THEME.md).
+pub fn accent() -> u32 {
+    crate::theme::accent_for("Vantage", NATIVE_ACCENT)
+}
 pub const WARN: u32 = 0xFFB454;
 pub const BAD: u32 = 0xFF6B7A;
 
@@ -207,9 +212,9 @@ pub fn paint_top(c: &mut Canvas, b: &Bars, t: f32) {
         pill(c, x, 4, TAB_W, 44, TAB_RGB[i], 1.0, on);
         label(c, TAB_NAMES[i], x + TAB_W / 2, 4 + 14, Fnt::M, if on { INK } else { DIM }, 0);
     }
-    pill(c, 528, 4, 88, 44, ACCENT, 1.0, false);
+    pill(c, 528, 4, 88, 44, accent(), 1.0, false);
     label(c, b.mode, 528 + 44, 4 + 14, Fnt::M, INK, 0);
-    pill(c, 624, 4, 88, 44, ACCENT, 1.0, false);
+    pill(c, 624, 4, 88, 44, accent(), 1.0, false);
     label(c, "MENU", 624 + 44, 4 + 14, Fnt::M, INK, 0);
     let _ = t;
 }
@@ -223,9 +228,9 @@ pub fn paint_bottom(c: &mut Canvas, b: &Bars, t: f32) {
         let lit = b.present[h];
         let col = if lit { INK } else { DIM };
         // a small lamp: the sensor's LED
-        let lamp = if lit { ACCENT } else { 0x2A3A33 };
+        let lamp = if lit { accent() } else { 0x2A3A33 };
         glow(c, (x + 8) as f32, (y + 8) as f32, if lit { 14.0 } else { 8.0 }, lamp, if lit { 0.7 } else { 0.25 });
-        label(c, name, x + 22, y, Fnt::M, if pitch { ACCENT } else { col }, -1);
+        label(c, name, x + 22, y, Fnt::M, if pitch { accent() } else { col }, -1);
         let txt = if lit { format!("{:>3}% {}", (b.range[h] * 100.0).round() as i32, b.note[h]) } else if b.touch_hand[h] { "TOUCH".to_string() } else { "NO RETURN".to_string() };
         label(c, &txt, x + 44, y, Fnt::M, col, -1);
     }
@@ -252,8 +257,8 @@ pub fn paint_menu(c: &mut Canvas, rows: &[RowText], focus: usize, page: usize, p
         let (x, y, w, h) = row_rect(i);
         let on = i == focus;
         if on {
-            c.rrect_a(x, y + 2, w, h - 4, 12.0, ACCENT, 0.12);
-            glow(c, (x + 14) as f32, (y + h / 2) as f32, 28.0, ACCENT, 0.30);
+            c.rrect_a(x, y + 2, w, h - 4, 12.0, accent(), 0.12);
+            glow(c, (x + 14) as f32, (y + h / 2) as f32, 28.0, accent(), 0.30);
         }
         c.text(&row.label.to_uppercase(), x + 22, y + 7, Fnt::M, 1, if on { INK } else { DIM }, -1);
         c.text(&row.value, x + w - 16, y + 7, Fnt::M, 1, if on { INK } else { mix(DIM, INK, 0.55) }, 1);
@@ -261,17 +266,17 @@ pub fn paint_menu(c: &mut Canvas, rows: &[RowText], focus: usize, page: usize, p
         c.rrect_a(bx, y + h - 15, bw, 4, 2.0, 0x24372F, 0.8);
         let fw = (bw as f32 * row.frac.clamp(0.0, 1.0)) as i32;
         if fw > 3 {
-            c.rrect_a(bx, y + h - 15, fw, 4, 2.0, if on { ACCENT } else { 0x3F8F70 }, 0.9);
-            glow(c, (bx + fw) as f32, (y + h - 13) as f32, 9.0, ACCENT, if on { 0.4 } else { 0.12 });
+            c.rrect_a(bx, y + h - 15, fw, 4, 2.0, if on { accent() } else { 0x3F8F70 }, 0.9);
+            glow(c, (bx + fw) as f32, (y + h - 13) as f32, 9.0, accent(), if on { 0.4 } else { 0.12 });
         }
     }
-    pill(c, 8, 374, 148, 48, ACCENT, 1.0, false);
+    pill(c, 8, 374, 148, 48, accent(), 1.0, false);
     label(c, &format!("PAGE {}/{}", page + 1, pages), 8 + 74, 374 + 16, Fnt::M, INK, 0);
-    pill(c, 164, 374, 148, 48, ACCENT, 1.0, false);
+    pill(c, 164, 374, 148, 48, accent(), 1.0, false);
     label(c, "PRESETS", 164 + 74, 374 + 16, Fnt::M, INK, 0);
     pill(c, 320, 374, 148, 48, WARN, 1.0, false);
     label(c, "RELEASE", 320 + 74, 374 + 16, Fnt::M, INK, 0);
-    pill(c, 564, 374, 148, 48, ACCENT, 1.0, true);
+    pill(c, 564, 374, 148, 48, accent(), 1.0, true);
     label(c, "CLOSE", 564 + 74, 374 + 16, Fnt::M, INK, 0);
     if !hint.is_empty() {
         label(c, hint, 476, 350, Fnt::M, DIM, 0);

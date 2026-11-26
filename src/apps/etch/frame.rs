@@ -393,7 +393,7 @@ impl EtchApp {
             let rows: Vec<kit::SheetRow> = rows.iter().map(|r| kit::SheetRow { label: &r.0, value: &r.1, frac: r.2 }).collect();
             let page = format!("PAGE {}/{}", self.page() + 1, self.pages());
             let name = self.groups()[self.page()].0;
-            kit::sheet(&mut c, &kit::Sheet { sub: "ETCH  \u{b7}", name, accent: ACCENT, rows: &rows, focus: self.focus - self.page_start(self.page()), page: self.page(), pages: self.pages(), status: &self.status, words: [&page, "PRESETS", "", "CLOSE"] });
+            kit::sheet(&mut c, &kit::Sheet { sub: "ETCH  \u{b7}", name, accent: accent(), rows: &rows, focus: self.focus - self.page_start(self.page()), page: self.page(), pages: self.pages(), status: &self.status, words: [&page, "PRESETS", "", "CLOSE"] });
             return c.px;
         }
         self.paint_play(&mut c);

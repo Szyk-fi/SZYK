@@ -179,9 +179,9 @@ pub fn paint_chrome(c: &mut Canvas, v: &View) {
         }
         let Some(m) = rail_mode(modes, v.rail_page, s) else { continue };
         let on = m == v.mode;
-        kit::text(c, MODE_NAMES[m], 24, y + 30, Face::M14, if on { ACCENT } else { kit::INK }, -1, 2.0);
+        kit::text(c, MODE_NAMES[m], 24, y + 30, Face::M14, if on { accent() } else { kit::INK }, -1, 2.0);
         if on {
-            c.rect(24, y + 38, 30, 2, ACCENT);
+            c.rect(24, y + 38, 30, 2, accent());
         }
         if s + 1 < RAIL_SLOTS && (paged || rail_mode(modes, v.rail_page, s + 1).is_some()) {
             c.rect(24, y + RAIL_H - 1, 80, 1, kit::LINE);
@@ -190,7 +190,7 @@ pub fn paint_chrome(c: &mut Canvas, v: &View) {
 
     for (k, t) in p.tiles.iter().enumerate() {
         let (x, y) = (RX + (k as i32 % 4) * TILE_PITCH, TILE_Y + (k as i32 / 4) * TILE_PITCH);
-        kit::tile(c, x, y, TILE, TILE, 10.0, if t.on { ACCENT } else { kit::TILE });
+        kit::tile(c, x, y, TILE, TILE, 10.0, if t.on { accent() } else { kit::TILE });
         let face = if kit::width(&t.text, Face::M14, 0.0) <= TILE - 14 { Face::M14 } else { Face::C14 };
         kit::text(c, &kit::clip(&t.text, face, 0.0, TILE - 12), x + 9, y + 46, face, if t.on { 0x000000 } else { kit::SOFT }, -1, 0.0);
         if let Some(rgb) = t.dot {
@@ -208,9 +208,9 @@ pub fn paint_chrome(c: &mut Canvas, v: &View) {
         let x0 = RX + k as i32 * 64;
         let lit = p.words_on[k];
         let face = if kit::width(name, Face::M14, 1.5) <= 58 { Face::M14 } else { Face::C14 };
-        kit::text(c, name, x0 + 32, 318, face, if lit { ACCENT } else { kit::INK }, 0, 1.5);
+        kit::text(c, name, x0 + 32, 318, face, if lit { accent() } else { kit::INK }, 0, 1.5);
         if lit {
-            c.rect(x0 + 18, 326, 28, 2, ACCENT);
+            c.rect(x0 + 18, 326, 28, 2, accent());
         }
         if k > 0 {
             c.rect(x0, 300, 1, 26, kit::LINE2);

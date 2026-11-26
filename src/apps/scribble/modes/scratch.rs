@@ -298,7 +298,7 @@ impl Mode for Scratch {
     fn art(&self, c: &mut Canvas, cx: &Cx, _p: &Reading) {
         let s = cx.sound;
         let pos = cx.sh.out.pos.get();
-        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, ACCENT);
+        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, accent());
         let n = sounds::PEAKS;
         let fad = cx.sh.out.fader.get();
         for i in 0..n {
@@ -308,7 +308,7 @@ impl Mode for Scratch {
             let (x0, y0) = polar(100.0, a);
             let (x1, y1) = polar(100.0 + len.min(48.0), a);
             let played = (i as f32 + 0.5) / n as f32 <= pos;
-            c.line(x0, y0, x1, y1, 2.0, if played { if fad > 0.5 { ACCENT } else { 0x8A3A22 } } else { kit::OFF });
+            c.line(x0, y0, x1, y1, 2.0, if played { if fad > 0.5 { accent() } else { 0x8A3A22 } } else { kit::OFF });
         }
         c.ring(CX, CY, 92.0, 1.0, kit::LINE2);
         for k in 0..4 {
@@ -327,7 +327,7 @@ impl Mode for Scratch {
 
     fn disc(&self, cx: &Cx, p: &Reading) -> (String, bool, String, u32) {
         let small = if cx.sh.touched.load(Relaxed) {
-            ("HAND ON".to_string(), ACCENT)
+            ("HAND ON".to_string(), accent())
         } else if self.rpm(cx) != 0.0 {
             (format!("MOTOR {}", SPEEDS[cx.sh.get(S_SPEED).clamp(0, 1) as usize]), kit::DIM)
         } else if p.velocity.abs() > rpm_to_rads(0.5) as f32 {

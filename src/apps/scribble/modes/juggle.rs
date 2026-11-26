@@ -331,7 +331,7 @@ impl Mode for Juggle {
         let s = cx.sound;
         let o = &cx.sh.out;
         let live = o.jug_sounding.load(Relaxed) as usize & 1;
-        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, ACCENT);
+        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, accent());
         let n = sounds::PEAKS;
         // deck A is the outer ring, deck B the inner; each turns so that the place it is at is under the line at the top
         for d in 0..2 {
@@ -343,7 +343,7 @@ impl Mode for Juggle {
                 let (x0, y0) = polar(r0, a);
                 let (x1, y1) = polar(r0 + len.min(reach), a);
                 let played = (i as f32 + 0.5) / n as f32 <= pos;
-                let rgb = if d == live { if played { ACCENT } else { 0x8A3A22 } } else if played { kit::DIM } else { kit::OFF };
+                let rgb = if d == live { if played { accent() } else { 0x8A3A22 } } else if played { kit::DIM } else { kit::OFF };
                 c.line(x0, y0, x1, y1, 2.0, rgb);
             }
             for k in 0..3 {
@@ -364,9 +364,9 @@ impl Mode for Juggle {
         let o = &cx.sh.out;
         let live = o.jug_sounding.load(Relaxed) as usize & 1;
         let small = if o.jug_pending.load(Relaxed) {
-            ("ON THE BEAT".to_string(), ACCENT)
+            ("ON THE BEAT".to_string(), accent())
         } else if cx.sh.touched.load(Relaxed) {
-            ("HAND ON".to_string(), ACCENT)
+            ("HAND ON".to_string(), accent())
         } else if !cx.running {
             ("STOPPED".to_string(), kit::DIM)
         } else {

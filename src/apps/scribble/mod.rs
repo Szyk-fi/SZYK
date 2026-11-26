@@ -761,7 +761,7 @@ impl ScribbleApp {
             let rows: Vec<(String, String, f32)> = self.page_rows().into_iter().map(|r| (self.sheet_label(r), self.value(r), self.frac(r))).collect();
             let rows: Vec<kit::SheetRow> = rows.iter().map(|r| kit::SheetRow { label: &r.0, value: &r.1, frac: r.2 }).collect();
             let page = format!("PAGE {}/{}", self.page() + 1, self.pages());
-            kit::sheet(&mut c, &kit::Sheet { sub: "SCRIBBLE  \u{b7}", name: MODE_NAMES[self.mode()], accent: ACCENT, rows: &rows, focus: self.focus - self.page() * kit::ROWS_PER_PAGE, page: self.page(), pages: self.pages(), status: &self.status, words: [&page, "PRESETS", "", "CLOSE"] });
+            kit::sheet(&mut c, &kit::Sheet { sub: "SCRIBBLE  \u{b7}", name: MODE_NAMES[self.mode()], accent: accent(), rows: &rows, focus: self.focus - self.page() * kit::ROWS_PER_PAGE, page: self.page(), pages: self.pages(), status: &self.status, words: [&page, "PRESETS", "", "CLOSE"] });
             return c.px;
         }
         let r = self.reading;

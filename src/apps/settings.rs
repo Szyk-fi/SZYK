@@ -64,6 +64,10 @@ enum Selection {
     Hue,
     Saturation,
     Brightness,
+    /// One of twelve curated highlight colours for the accent (left / right steps through them).
+    Preset,
+    /// Whether every app wears the accent (on) or keeps the highlight it was drawn with (off, the default); an app's own colour always wins.
+    AppsFollow,
     /// Launcher style: DECK (default), CLASSIC (the list), ORBIT, WALL, MARQUEE or SHELF (`crate::launcher_styles`); kept in the saves folder.
     LauncherStyle,
     /// About: the version line, and the third-party licence list (opens it; `LicenceBack` closes it).
@@ -155,7 +159,7 @@ impl SettingsApp {
             1 => (0..self.inputs.len()).map(Selection::InputDevice).collect(),
             2 => { let mut v = vec![Selection::Sensitivity, Selection::NavSpeed, Selection::ShowCpu]; if self.sound.is_some() { v.extend([Selection::StopOnLeave, Selection::KeepPlaying, Selection::Panic]); } v }
             4 => vec![Selection::AboutVersion, Selection::Licences],
-            _ => vec![Selection::ColorTarget, Selection::Hue, Selection::Saturation, Selection::Brightness, Selection::LauncherStyle],
+            _ => vec![Selection::ColorTarget, Selection::Hue, Selection::Saturation, Selection::Brightness, Selection::Preset, Selection::AppsFollow, Selection::LauncherStyle],
         }
     }
 
@@ -186,7 +190,7 @@ impl SettingsApp {
                     group = g;
                     None
                 }
-                Row::Leaf(Selection::OpenControls | Selection::AboutVersion | Selection::Licences | Selection::LicenceBack | Selection::Licence(_) | Selection::StopOnLeave | Selection::KeepPlaying | Selection::Panic | Selection::LauncherStyle) => None, // actions and read-outs, not settings
+                Row::Leaf(Selection::OpenControls | Selection::AboutVersion | Selection::Licences | Selection::LicenceBack | Selection::Licence(_) | Selection::StopOnLeave | Selection::KeepPlaying | Selection::Panic | Selection::LauncherStyle | Selection::Preset | Selection::AppsFollow) => None, // actions and read-outs, not settings
                 Row::Leaf(sel) => Some((group, sel)),
             })
             .collect()
@@ -235,6 +239,8 @@ impl SettingsApp {
             Selection::Hue => "Hue".into(),
             Selection::Saturation => "Saturation".into(),
             Selection::Brightness => "Brightness".into(),
+            Selection::Preset => "Highlight Preset".into(),
+            Selection::AppsFollow => "Highlight In Apps".into(),
             Selection::LauncherStyle => "Launcher Style".into(),
             Selection::AboutVersion => "Version".into(),
             Selection::Licences => "Licences".into(),
@@ -267,6 +273,8 @@ impl SettingsApp {
             Selection::Hue => format!("{}\u{b0} ({})", self.target().hsv().0, self.target().hex()),
             Selection::Saturation => format!("{}%", self.target().hsv().1),
             Selection::Brightness => format!("{}%", self.target().hsv().2),
+            Selection::Preset => self.preset_name(),
+            Selection::AppsFollow => if crate::theme::apps_follow_global() { "Every app".into() } else { "Own look".into() },
             Selection::LauncherStyle => crate::launcher_styles::current().label().into(),
             Selection::AboutVersion => format!("Portamax {}", env!("CARGO_PKG_VERSION")),
             Selection::Licences => format!("{} notices, press to open", licences::notices().len()),
@@ -307,11 +315,34 @@ impl SettingsApp {
                 self.target().set_sat((cur + delta.signum()).clamp(0, 100) as u32);
             }
             Selection::LauncherStyle => crate::launcher_styles::set(crate::launcher_styles::current().stepped(delta)),
+            Selection::Preset => self.step_preset(delta),
+            Selection::AppsFollow => crate::theme::set_apps_follow_global(delta > 0),
             Selection::Brightness => {
                 let cur = self.target().hsv().2 as i32;
                 self.target().set_val((cur + delta.signum()).clamp(0, 100) as u32);
             }
         }
+    }
+
+    /// The curated swatch the accent is exactly on, or CUSTOM.
+    fn preset_index(&self) -> Option<usize> {
+        let c = self.accent.as_hsv();
+        crate::theme::PRESETS.iter().position(|(_, rgb)| crate::theme::Hsv::from_rgb(*rgb) == c)
+    }
+
+    fn preset_name(&self) -> String {
+        self.preset_index().map_or("Custom".to_string(), |i| crate::theme::PRESETS[i].0.to_string())
+    }
+
+    /// Steps the accent to the next (or previous) curated colour; from a custom colour, to the first (or last).
+    fn step_preset(&mut self, delta: i32) {
+        let n = crate::theme::PRESETS.len() as i32;
+        let next = match self.preset_index() {
+            Some(i) => (i as i32 + delta.signum()).rem_euclid(n),
+            None => if delta > 0 { 0 } else { n - 1 },
+        };
+        let c = crate::theme::Hsv::from_rgb(crate::theme::PRESETS[next as usize].1);
+        self.accent.set_hsv(c.h as u32, c.s as u32, c.v as u32);
     }
 
     fn reset(&mut self, sel: Selection) {
@@ -343,6 +374,8 @@ impl SettingsApp {
             Selection::KeepPlaying => if let (Some(s), Some((id, _))) = (self.sound.as_ref(), self.pin_apps.get(self.pin_cursor)) { s.set_pinned(id, !s.pinned(id)); },
             Selection::Panic => if let Some(s) = self.sound.as_ref() { s.panic(); },
             Selection::ColorTarget => self.editing_background = false,
+            Selection::Preset => self.accent.set_hsv(crate::theme::ACCENT_DEFAULT_HUE, crate::theme::ACCENT_DEFAULT_SAT, crate::theme::ACCENT_DEFAULT_VAL),
+            Selection::AppsFollow => crate::theme::set_apps_follow_global(false),
             Selection::LauncherStyle => crate::launcher_styles::set(crate::launcher_styles::LauncherStyle::DEFAULT),
             Selection::Hue | Selection::Saturation | Selection::Brightness => {
                 let (h, s, v) = if self.editing_background {
@@ -412,6 +445,8 @@ impl SettingsApp {
             Some(Row::Leaf(Selection::StopOnLeave))=>"On: an app that is not patched, pinned or pad-locked fades out and stops when you leave it. Left / right to change.",
             Some(Row::Leaf(Selection::KeepPlaying))=>"Left / right picks an app, press pins it to keep playing in the background. Hold MIXER in any app: STOP; hold longer: PANIC.",
             Some(Row::Leaf(Selection::LauncherStyle))=>crate::launcher_styles::current().blurb(),
+            Some(Row::Leaf(Selection::Preset))=>"Twelve curated highlight colours for the accent. Left / right steps through them; press for the default. The wheel and the three rows above fine-tune.",
+            Some(Row::Leaf(Selection::AppsFollow))=>"Own look: each app keeps the highlight it was drawn with. Every app: they all wear the accent above. Either way an app can have a colour of its own: hold L1 and press K1 (the first dial) inside the app, or hold its name at the top of the screen.",
             Some(Row::Leaf(Selection::Panic))=>"Silences every app now, patched or not, and stops their transports. Press. Also: hold MIXER for two seconds anywhere.",
             _=>match section {0=>"Expand Output Device, choose an output, then press R1 to connect.",1=>"Choose an input and press R1. Route Hardware input inside an app to use its signal.",2=>"Expand Controls to adjust controls and the CPU display.",_=>"Choose Accent or Background. Touch the wheel, or adjust Hue, Saturation and Brightness."},
         };

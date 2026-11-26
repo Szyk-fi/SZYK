@@ -324,3 +324,14 @@ SELECT is the old "press knob 1", **L1 + SELECT** the old "press knob 2" (reset,
 (Looper level, Cairn tempo, Vocoder sibilance, Theremin range, the demo synth's cutoff, Circuits pages, Sorter zoom) read
 `dial1()` and `dial2()`. Nothing the player reads may say "knob": `glass_controls_audit` scans every string of every app, the
 Slint panels, the manifests, the manual and the run-time text, with a short allowlist for hardware that really has them (Push 2).
+
+## 13. Highlight colour sheet (COLOUR)
+
+A shell-level sheet like ASSIGN and the preset sheet (docs/THEME.md): it opens over any app, so an app has nothing to
+implement. **Open:** hold the app's name in the title bar for 0.5 s (touch), or hold **L1** and press **K1**
+(hardware; ASSIGN keeps L1 + stick click). **While open** the sheet takes the keys and the app does not see them:
+D-pad up/down changes row (FOLLOW, SWATCH, HUE, LIGHT; up is up), left/right and K1 / K2 turns step the focused row, a
+K2 press toggles FOLLOW on its row and closes anywhere else, K1 press and R1 close. Touch: every row is 48 px tall,
+swatches 48 x 48, text 14 px or more. Home closes it. One consequence for apps: while L1 is held, a K1 press belongs to
+the shell. An app that reads L1 + K1 itself loses that combination; none does today (`dpad_audit` and the app tests
+pass), and this is flagged for the owner.

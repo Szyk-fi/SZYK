@@ -335,7 +335,7 @@ impl Mode for Crank {
                 if s == at && cx.sh.touched.load(Relaxed) || s == at && p.velocity.abs() > 0.05 {
                     c.circle(x, y, 6.0, kit::INK);
                 } else {
-                    c.circle_a(x, y, 4.0, ACCENT, if passed > 0 && passed < STEPS / 4 { 0.45 } else { 1.0 });
+                    c.circle_a(x, y, 4.0, accent(), if passed > 0 && passed < STEPS / 4 { 0.45 } else { 1.0 });
                 }
             }
         }
@@ -351,14 +351,14 @@ impl Mode for Crank {
         let rpm = p.rpm();
         if rpm.abs() > 1.0 {
             let (a0, a1) = (0.52, 1.22);
-            kit::arc(c, CX, CY, 172.0, 3.0, a0, a1, ACCENT, 1.0);
+            kit::arc(c, CX, CY, 172.0, 3.0, a0, a1, accent(), 1.0);
             let tip = if rpm > 0.0 { a1 } else { a0 };
             let back = if rpm > 0.0 { a1 - 0.07 } else { a0 + 0.07 };
             let (tx, ty) = polar(172.0, tip);
             let (bx, by) = polar(180.0, back);
             let (cx2, cy2) = polar(164.0, back);
-            c.line(tx, ty, bx, by, 3.0, ACCENT);
-            c.line(tx, ty, cx2, cy2, 3.0, ACCENT);
+            c.line(tx, ty, bx, by, 3.0, accent());
+            c.line(tx, ty, cx2, cy2, 3.0, accent());
         }
     }
 

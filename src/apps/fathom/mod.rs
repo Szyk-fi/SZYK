@@ -48,7 +48,12 @@ use std::sync::{Arc, Mutex};
 
 pub const NAME: &str = "Fathom";
 pub const ID: &str = "fathom";
-pub const ACCENT: u32 = 0xCC2C00;
+/// The highlight this app is drawn with when the owner has chosen nothing else.
+pub const NATIVE_ACCENT: u32 = 0xCC2C00;
+/// The highlight now: the app's own colour, the shared accent when apps follow it, else `NATIVE_ACCENT` (docs/THEME.md).
+pub fn accent() -> u32 {
+    crate::theme::accent_for(NAME, NATIVE_ACCENT)
+}
 pub const STATUS_FRAMES: u32 = 90;
 pub const TICK_S: f32 = 1.0 / 30.0;
 /// A pad held this many frames is a hold (saves a scene, mutes a voice, breathes); a shorter touch is a tap.

@@ -33,7 +33,12 @@ pub const NAME_MAX: usize = 20;
 pub const SLOTS: usize = 16;
 pub const CHAIN: usize = 4;
 pub const NO_SLOT: u8 = 255;
-pub const ACCENT: u32 = 0xCC2C00;
+/// The highlight this app is drawn with when the owner has chosen nothing else.
+pub const NATIVE_ACCENT: u32 = 0xCC2C00;
+/// The highlight now: the app's own colour, the shared accent when apps follow it, else `NATIVE_ACCENT` (docs/THEME.md).
+pub fn accent() -> u32 {
+    crate::theme::accent_for("Etch", NATIVE_ACCENT)
+}
 
 /// The four modes on the rail.
 pub const MODES: usize = 4;

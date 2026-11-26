@@ -57,6 +57,7 @@ pub mod test_rng;
 pub mod row_audit;
 #[cfg(test)]
 pub mod dpad_audit;
+pub mod theme_audit;
 #[cfg(test)]
 pub mod rt_audit;
 #[cfg(test)]
@@ -92,6 +93,7 @@ pub mod startup_logo;
 pub mod studio_link;
 pub mod synthesis;
 pub mod flavour;
+pub mod colour_sheet;
 pub mod theme;
 pub mod util;
 pub mod zones;

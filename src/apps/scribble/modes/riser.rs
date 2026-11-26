@@ -417,7 +417,7 @@ impl Mode for Riser {
     fn art(&self, c: &mut Canvas, cx: &Cx, p: &Reading) {
         let w = cx.sh.out.riser_wind.get();
         let hand = self.wound(cx.sh, p.angle);
-        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, ACCENT);
+        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, accent());
         // the gauge: 300 degrees from lower left round to lower right, in 60 bars
         const SWEEP: f32 = 300.0 * std::f32::consts::PI / 180.0;
         let a_of = |t: f32| -SWEEP / 2.0 + t * SWEEP;
@@ -427,7 +427,7 @@ impl Mode for Riser {
             // the bars grow toward full, as the build does
             let (x0, y0) = polar(132.0, a);
             let (x1, y1) = polar(140.0 + 30.0 * t, a);
-            let rgb = if t <= w { ACCENT } else if t <= hand { 0x8A3A22 } else { kit::OFF };
+            let rgb = if t <= w { accent() } else if t <= hand { 0x8A3A22 } else { kit::OFF };
             c.line(x0, y0, x1, y1, 3.0, rgb);
         }
         // where the snare roll doubles
@@ -435,7 +435,7 @@ impl Mode for Riser {
             let a = a_of(q as f32 / 4.0 + 0.125);
             let (x, y) = polar(114.0, a);
             let on = w > START && ((w * 4.0) as usize).min(3) == q && cx.sh.riser_on[2].load(Relaxed);
-            kit::text(c, name, x as i32, y as i32 + 5, Face::S14, if on { ACCENT } else { kit::DIM }, 0, 0.0);
+            kit::text(c, name, x as i32, y as i32 + 5, Face::S14, if on { accent() } else { kit::DIM }, 0, 0.0);
         }
         for q in 1..4 {
             let a = a_of(q as f32 / 4.0);
@@ -449,10 +449,10 @@ impl Mode for Riser {
     fn disc(&self, cx: &Cx, p: &Reading) -> (String, bool, String, u32) {
         let w = self.wound(cx.sh, p.angle);
         let small = match self.state {
-            State::Armed(_) => ("DROP ARMED".to_string(), ACCENT),
+            State::Armed(_) => ("DROP ARMED".to_string(), accent()),
             State::Back => ("BACK".to_string(), kit::DIM),
-            State::Open if self.auto.is_some() => ("BUILDING".to_string(), ACCENT),
-            State::Open if cx.sh.touched.load(Relaxed) || p.touched => ("WINDING".to_string(), ACCENT),
+            State::Open if self.auto.is_some() => ("BUILDING".to_string(), accent()),
+            State::Open if cx.sh.touched.load(Relaxed) || p.touched => ("WINDING".to_string(), accent()),
             State::Open if self.park.is_some() => ("HELD".to_string(), kit::DIM),
             State::Open => ("WIND ME".to_string(), kit::DIM),
         };

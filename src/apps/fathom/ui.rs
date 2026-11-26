@@ -152,7 +152,7 @@ impl FathomApp {
         let sub = if self.status.is_empty() { sub.to_string() } else { self.status.to_uppercase() };
         t(c, &kit::clip(&sub, Face::R14, 0.0, 560 - w), 12 + w + 14, 27, Face::R14, if self.status.is_empty() { kit::DIM } else { kit::INK }, -1);
         if self.playing() {
-            t(c, "STOP", 636, 27, Face::M14, ACCENT, 0);
+            t(c, "STOP", 636, 27, Face::M14, accent(), 0);
         } else {
             t(c, "PLAY", 636, 27, Face::M14, kit::INK, 0);
         }
@@ -163,7 +163,7 @@ impl FathomApp {
         for i in 0..4 {
             let r = tab_rect(i);
             let on = i == self.screen;
-            tile(c, r, if on { ACCENT } else { kit::TILE });
+            tile(c, r, if on { accent() } else { kit::TILE });
             t(c, SCREEN_NAMES[i], r.0 + r.2 / 2, r.1 + 31, Face::M14, if on { WHITE } else { kit::DIM }, 0);
         }
     }
@@ -203,7 +203,7 @@ impl FathomApp {
             let on = sh.vget(v, V_ON) != 0 && !sh.mute[v].load(Relaxed);
             tile(c, r, kit::TILE);
             if sel {
-                outline(c, r, ACCENT);
+                outline(c, r, accent());
             }
             let src = sh.vget(v, V_SOURCE).clamp(0, 4) as usize;
             t(c, &format!("{} {}", v + 1, SOURCE_NAMES[src]), r.0 + 10, r.1 + 22, Face::S14, if on { kit::INK } else { kit::OFF }, -1);
@@ -225,7 +225,7 @@ impl FathomApp {
                 if src == 4 {
                     // a recording is one block the length of the phrase
                     let bw = ((sh.out.phrase_b[v].get() - sh.out.phrase_a[v].get()) * lw as f32).max(6.0);
-                    c.rrect(LANE_X0 + a as i32, r.1 + 13, bw as i32, 22, 3.0, if sel && on { ACCENT } else { BLOCK });
+                    c.rrect(LANE_X0 + a as i32, r.1 + 13, bw as i32, 22, 3.0, if sel && on { accent() } else { BLOCK });
                     if let Some(n) = &sample {
                         let lab = kit::clip(&n.to_lowercase(), Face::M14, 0.0, bw as i32 - 10);
                         t(c, &lab, LANE_X0 + a as i32 + 6, r.1 + 29, Face::M14, 0x000000, -1);
@@ -236,7 +236,7 @@ impl FathomApp {
                         let (midi, s, d) = ((w >> 16) as i32, ((w >> 8) & 255) as f32 / 10.0, (w & 255) as f32 / 10.0);
                         let x0 = LANE_X0 as f32 + a + s * pxs;
                         let bw = (d * pxs).max(6.0).min((LANE_X0 + lw) as f32 - x0).max(3.0);
-                        c.rrect(x0 as i32, r.1 + 13, bw as i32, 22, 3.0, if sel && on { ACCENT } else { BLOCK });
+                        c.rrect(x0 as i32, r.1 + 13, bw as i32, 22, 3.0, if sel && on { accent() } else { BLOCK });
                         if first {
                             let nm = note_name(midi);
                             if kit::width(&nm, Face::M14, 0.0) + 10 <= bw as i32 {
@@ -285,7 +285,7 @@ impl FathomApp {
         let drifting = sh.get(G_LDRIFT) > 0;
         t(c, if drifting { "Drift ON: never" } else { "Drift OFF: exact" }, r.0 + 14, r.1 + 104, Face::S14, kit::INK, -1);
         let r = weather_rect();
-        tile(c, r, ACCENT);
+        tile(c, r, accent());
         let w = sh.out.weather.get();
         t(c, "WEATHER", r.0 + 14, r.1 + 21, Face::M14, WHITE, -1);
         t(c, &format!("{w:.2}"), r.0 + r.2 - 14, r.1 + 25, Face::C24, WHITE, 1);
@@ -301,14 +301,14 @@ impl FathomApp {
         t(c, &format!("R bright {hr:.2}"), r.0 + 14, r.1 + 68, Face::M14, kit::INK, -1);
         t(c, &format!("Room light {:.2}", sh.light.get()), r.0 + 14, r.1 + 90, Face::M14, kit::INK, -1);
         if self.latched.is_some() {
-            t(c, "LATCHED", r.0 + r.2 - 12, r.1 + 22, Face::M14, ACCENT, 1);
+            t(c, "LATCHED", r.0 + r.2 - 12, r.1 + 22, Face::M14, accent(), 1);
         }
         let r = rec_rect();
         tile(c, r, kit::TILE);
         if self.taking() {
             let secs = sh.rec.frames.load(Relaxed) as f32 / 48_000.0;
             t(c, &format!("REC to SD {}", clock_text(secs)), r.0 + 14, r.1 + 29, Face::M14, kit::INK, -1);
-            c.circle((r.0 + r.2 - 20) as f32, (r.1 + 24) as f32, 6.0, ACCENT);
+            c.circle((r.0 + r.2 - 20) as f32, (r.1 + 24) as f32, 6.0, accent());
         } else {
             t(c, &format!("REC to SD: {}", TAKE_NAMES[sh.get(G_TAKE).clamp(0, 3) as usize].to_lowercase()), r.0 + 14, r.1 + 29, Face::M14, kit::DIM, -1);
             c.circle((r.0 + r.2 - 20) as f32, (r.1 + 24) as f32, 6.0, kit::TICK);
@@ -325,7 +325,7 @@ impl FathomApp {
         for k in 0..4 {
             let r = chip_rect(k);
             let on = page * 4 + k == cur;
-            tile(c, r, if on { ACCENT } else { kit::TILE });
+            tile(c, r, if on { accent() } else { kit::TILE });
             let name = kit::elide(&self.slots[page * 4 + k].name, Face::C24, 0.5, r.2 - 12);
             t(c, &name, r.0 + r.2 / 2, r.1 + 31, Face::C24, if on { WHITE } else { kit::DIM }, 0);
         }
@@ -338,20 +338,20 @@ impl FathomApp {
         let r = length_rect();
         tile(c, r, kit::TILE);
         if self.scene_row == 1 {
-            outline(c, r, ACCENT);
+            outline(c, r, accent());
         }
         t(c, "LENGTH", r.0 + 14, r.1 + 21, Face::R14, kit::DIM, -1);
         t(c, &format!("{}:00", sh.get(G_LEN)), r.0 + r.2 - 14, r.1 + 34, Face::C24, kit::INK, 1);
         let ev = events_rect();
         t(c, "EVENTS", 12, ev.1 + 24, Face::R14, kit::DIM, -1);
         c.rrect(ev.0, ev.1, ev.2, ev.3, 4.0, DARK);
-        c.rrect_line(ev.0, ev.1, ev.2, ev.3, 4.0, 1.0, if self.scene_row == 6 { ACCENT } else { kit::LINE2 });
+        c.rrect_line(ev.0, ev.1, ev.2, ev.3, 4.0, 1.0, if self.scene_row == 6 { accent() } else { kit::LINE2 });
         for (k, e) in self.scene.events.iter().enumerate() {
             let name = e.1.name();
             let w = kit::width(name, Face::M14, 1.0) + 20;
             let x = (GRAPH_X as f32 + e.0 * GRAPH_W as f32 - w as f32 / 2.0).clamp(GRAPH_X as f32 + 2.0, (GRAPH_X + GRAPH_W - w - 2) as f32) as i32;
             let sel = self.sel_ev == Some(k);
-            c.rrect(x, ev.1 + 5, w, 26, 3.0, if sel { ACCENT } else { kit::INK });
+            c.rrect(x, ev.1 + 5, w, 26, 3.0, if sel { accent() } else { kit::INK });
             t(c, name, x + w / 2, ev.1 + 24, Face::M14, if sel { WHITE } else { 0x000000 }, 0);
         }
         for l in 0..LANES {
@@ -359,11 +359,11 @@ impl FathomApp {
             tile(c, lr, kit::TILE);
             t(c, LANE_NAMES[l], lr.0 + 12, lr.1 + 28, Face::S14, if self.scene_row == 2 + l { kit::INK } else { kit::DIM }, -1);
             if self.scene_row == 2 + l {
-                c.rect(lr.0, lr.1 + 8, 3, lr.3 - 16, ACCENT);
+                c.rect(lr.0, lr.1 + 8, 3, lr.3 - 16, accent());
             }
             let r = lane_rect(l);
             c.rrect(r.0, r.1, r.2, r.3, 4.0, DARK);
-            c.rrect_line(r.0, r.1, r.2, r.3, 4.0, 1.0, if self.scene_row == 2 + l { ACCENT } else { kit::LINE2 });
+            c.rrect_line(r.0, r.1, r.2, r.3, 4.0, 1.0, if self.scene_row == 2 + l { accent() } else { kit::LINE2 });
             let nodes = &self.scene.lanes[l];
             if nodes.is_empty() {
                 continue;
@@ -381,14 +381,14 @@ impl FathomApp {
                 let (px, py) = (GRAPH_X as f32 + n.0 * GRAPH_W as f32, top + (1.0 - n.1) * hh);
                 let sel = self.sel_node == Some(k) && self.scene_row == 2 + l;
                 if sel {
-                    c.circle(px, py, 9.0, ACCENT);
+                    c.circle(px, py, 9.0, accent());
                 }
                 c.circle(px, py, if sel { 5.0 } else { 6.0 }, WHITE);
             }
         }
         let frac = sh.out.scene_frac.get();
         let nx = GRAPH_X as f32 + frac * GRAPH_W as f32;
-        c.rect(nx as i32 - 1, ev.1, 3, lane_rect(LANES - 1).1 + lane_rect(LANES - 1).3 - ev.1, ACCENT);
+        c.rect(nx as i32 - 1, ev.1, 3, lane_rect(LANES - 1).1 + lane_rect(LANES - 1).3 - ev.1, accent());
         t(c, &format!("{} now", clock_text(sh.out.scene_t.get())), 12, 358, Face::S14, kit::INK, -1);
         let len = sh.get(G_LEN);
         let every = if len > 30 { 20 } else { 10 };
@@ -419,9 +419,9 @@ impl FathomApp {
             let r = space_tile(k);
             let item = SPACE_ITEMS[k];
             let frozen = item == G_FREEZE && sh.get(G_FREEZE) != 0;
-            tile(c, r, if frozen { ACCENT } else { kit::TILE });
+            tile(c, r, if frozen { accent() } else { kit::TILE });
             if self.space_focus == k && !frozen {
-                outline(c, r, ACCENT);
+                outline(c, r, accent());
             }
             if item == G_FREEZE {
                 t(c, names[k], r.0 + 14, r.1 + 30, Face::M14, if frozen { WHITE } else { kit::DIM }, -1);
@@ -429,7 +429,7 @@ impl FathomApp {
             } else {
                 t(c, names[k], r.0 + 14, r.1 + 20, Face::R14, kit::DIM, -1);
                 t(c, &self.tile_value(item), r.0 + r.2 - 14, r.1 + 26, Face::C24, kit::INK, 1);
-                kit::meter(c, r.0 + 14, r.1 + 38, r.2 - 28, self.frac(item), if self.space_focus == k { ACCENT } else { kit::DIM });
+                kit::meter(c, r.0 + 14, r.1 + 38, r.2 - 28, self.frac(item), if self.space_focus == k { accent() } else { kit::DIM });
             }
         }
         t(c, "DELAY CHAIN in > echo 1 > echo 2 > echo 3 > reverb", 12, 270, Face::R14, kit::DIM, -1);
@@ -439,23 +439,23 @@ impl FathomApp {
             tile(c, r, kit::TILE);
             let (ft, ff) = (self.space_focus == 8 + e * 2, self.space_focus == 9 + e * 2);
             if ft || ff {
-                outline(c, r, ACCENT);
+                outline(c, r, accent());
             }
             t(c, &format!("ECHO {}", e + 1), r.0 + 10, r.1 + 20, Face::R14, kit::DIM, -1);
-            t(c, &format!("fb {:.2}", sh.get(fbs[e]) as f32 / 100.0), r.0 + 10, r.1 + 40, Face::R14, if ff { ACCENT } else { kit::SOFT }, -1);
-            t(c, &format!("{:.1} s", sh.get(times[e]) as f32 / 1000.0), r.0 + r.2 - 10, r.1 + 34, Face::C24, if ft { ACCENT } else { kit::INK }, 1);
+            t(c, &format!("fb {:.2}", sh.get(fbs[e]) as f32 / 100.0), r.0 + 10, r.1 + 40, Face::R14, if ff { accent() } else { kit::SOFT }, -1);
+            t(c, &format!("{:.1} s", sh.get(times[e]) as f32 / 1000.0), r.0 + r.2 - 10, r.1 + 34, Face::C24, if ft { accent() } else { kit::INK }, 1);
         }
         let tail = sh.get(G_TAIL).clamp(0, 3) as usize;
         for k in 0..4 {
             let r = tail_rect(k);
-            tile(c, r, if k == tail { ACCENT } else { kit::TILE });
+            tile(c, r, if k == tail { accent() } else { kit::TILE });
             t(c, TAIL_NAMES[k], r.0 + r.2 / 2, r.1 + 29, Face::M14, if k == tail { WHITE } else { kit::INK }, 0);
         }
         for h in 0..2 {
             let r = hand_panel(h);
             tile(c, r, kit::TILE);
             if self.space_focus == 15 + h {
-                outline(c, r, ACCENT);
+                outline(c, r, accent());
             }
             let lagged = self.latched.map_or(self.hand_lag[h], |l| l[h]);
             t(c, if h == 0 { "LEFT HAND = SPACE" } else { "RIGHT HAND = BRIGHT" }, r.0 + 12, r.1 + 26, Face::S14, kit::INK, -1);
@@ -464,7 +464,7 @@ impl FathomApp {
             c.rrect(bar.0, bar.1, bar.2, bar.3, 4.0, kit::LINE);
             let fh = (lagged.clamp(0.0, 1.0) * (bar.3 - 4) as f32) as i32;
             if fh > 0 {
-                c.rrect(bar.0 + 2, bar.1 + bar.3 - 2 - fh, bar.2 - 4, fh, 3.0, ACCENT);
+                c.rrect(bar.0 + 2, bar.1 + bar.3 - 2 - fh, bar.2 - 4, fh, 3.0, accent());
             }
             t(c, "NEAR", r.0 + 54, r.1 + 74, Face::R14, kit::DIM, -1);
             t(c, &format!("{lagged:.2}"), r.0 + 54, r.1 + 128, Face::C24, kit::INK, -1);
@@ -481,7 +481,7 @@ impl FathomApp {
             t(c, "slew", r.0 + 90, r.1 + 230, Face::R14, kit::DIM, -1);
             t(c, &format!("{} ms", sh.get(G_SLEW)), r.0 + 90, r.1 + 248, Face::S14, kit::INK, -1);
             let amount = sh.get(if h == 0 { G_LHAND } else { G_RHAND });
-            t(c, &format!("amount {amount}%"), r.0 + 12, r.1 + 280, Face::M14, if self.space_focus == 15 + h { ACCENT } else { kit::SOFT }, -1);
+            t(c, &format!("amount {amount}%"), r.0 + 12, r.1 + 280, Face::M14, if self.space_focus == 15 + h { accent() } else { kit::SOFT }, -1);
             if h == 0 {
                 t(c, "Hand out: your set", r.0 + 12, r.1 + 304, Face::R14, kit::DIM, -1);
                 t(c, &format!("values return over {:.0} s", sh.get(G_RETURN) as f32 * 0.5), r.0 + 12, r.1 + 322, Face::R14, kit::DIM, -1);
@@ -508,7 +508,7 @@ impl FathomApp {
         let speed = sh.out.speed.get();
         t(c, &format!("x{:.2}", speed.abs()), cx as i32, cy as i32 + 9, Face::C24, kit::INK, 0);
         let a = self.reading.angle as f32;
-        c.circle(cx + a.sin() * 98.0, cy - a.cos() * 98.0, 11.0, ACCENT);
+        c.circle(cx + a.sin() * 98.0, cy - a.cos() * 98.0, 11.0, accent());
         t(c, &format!("{:.2} turns \u{b7} {:.1} rpm", self.reading.angle / std::f64::consts::TAU, self.reading.rpm().abs()), cx as i32, 362, Face::S14, kit::INK, 0);
         t(c, "33.3 rpm = normal speed", cx as i32, 380, Face::R14, kit::DIM, 0);
         let mode = sh.get(G_PLATTER).clamp(0, 3) as usize;
@@ -516,7 +516,7 @@ impl FathomApp {
         for k in 0..4 {
             let r = mode_rect(k);
             let on = k == mode;
-            tile(c, r, if on { ACCENT } else { kit::TILE });
+            tile(c, r, if on { accent() } else { kit::TILE });
             t(c, PLATTER_NAMES[k], r.0 + 14, r.1 + 26, Face::C24, WHITE, -1);
             t(c, subs[k], r.0 + 14, r.1 + 48, Face::R14, if on { WHITE } else { kit::DIM }, -1);
         }
@@ -534,7 +534,7 @@ impl FathomApp {
             t(c, name, x as i32, r.1 + 74, Face::R14, kit::DIM, 0);
         }
         let mx = x0 + ((base.max(0.25).log2() + 2.0) / 3.0) * (x1 - x0);
-        c.rrect(mx as i32 - 7, r.1 + 32, 14, 28, 3.0, ACCENT);
+        c.rrect(mx as i32 - 7, r.1 + 32, 14, 28, 3.0, accent());
         let r = hist_rect();
         tile(c, r, kit::TILE);
         t(c, "last 60 s", r.0 + 14, r.1 + 22, Face::R14, kit::DIM, -1);
@@ -549,7 +549,7 @@ impl FathomApp {
         for k in 0..2 {
             let rr = pitch_rect(k);
             let on = (sh.get(G_PITCH) as usize) == k;
-            tile(c, rr, if on { ACCENT } else { kit::TILE });
+            tile(c, rr, if on { accent() } else { kit::TILE });
             let (a, b) = if k == 0 { ("VARISPEED", "pitch follows") } else { ("STRETCH LOCK", "pitch kept") };
             let w = t(c, a, rr.0 + 18, rr.1 + 29, Face::S14, if on { WHITE } else { kit::SOFT }, -1);
             t(c, b, rr.0 + 18 + w + 8, rr.1 + 29, Face::R14, if on { WHITE } else { kit::DIM }, -1);

@@ -192,7 +192,7 @@ impl FathomApp {
             let rows: Vec<(String, String, f32)> = groups[page].1.iter().map(|i| (setting_name(*i).to_string(), self.show(*i), self.frac(*i))).collect();
             let rows: Vec<kit::SheetRow> = rows.iter().map(|r| kit::SheetRow { label: &r.0, value: &r.1, frac: r.2 }).collect();
             let word = format!("PAGE {}/{}", page + 1, groups.len());
-            kit::sheet(&mut c, &kit::Sheet { sub: "FATHOM  \u{b7}", name: &groups[page].0, accent: ACCENT, rows: &rows, focus: self.focus - self.page_start(page), page, pages: groups.len(), status: &self.status, words: [&word, "PRESETS", "", "CLOSE"] });
+            kit::sheet(&mut c, &kit::Sheet { sub: "FATHOM  \u{b7}", name: &groups[page].0, accent: accent(), rows: &rows, focus: self.focus - self.page_start(page), page, pages: groups.len(), status: &self.status, words: [&word, "PRESETS", "", "CLOSE"] });
             return c.px;
         }
         self.paint_screen(&mut c);

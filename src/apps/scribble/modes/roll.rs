@@ -268,7 +268,7 @@ impl Mode for Roll {
     fn art(&self, c: &mut Canvas, cx: &Cx, p: &Reading) {
         let rate = cx.sh.get(RO_RATE).clamp(0, 6) as usize;
         let rolling = cx.sh.out.roll_on.load(Relaxed) != 0;
-        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, ACCENT);
+        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, accent());
         // one bar of this rate round the outside: a tick a hit, the one the transport is on lit
         let ticks = (4.0 / RATE_BEATS[rate]).round() as usize;
         let now = if cx.running { Some(((cx.beat.rem_euclid(4.0)) / RATE_BEATS[rate]) as usize % ticks) } else { None };
@@ -277,7 +277,7 @@ impl Mode for Roll {
             let beat = (i as f64 * RATE_BEATS[rate]).fract() < 1e-6;
             let (x0, y0) = polar(if beat { 146.0 } else { 152.0 }, a);
             let (x1, y1) = polar(168.0, a);
-            let rgb = if now == Some(i) { if rolling { ACCENT } else { kit::INK } } else if beat { kit::DIM } else { kit::OFF };
+            let rgb = if now == Some(i) { if rolling { accent() } else { kit::INK } } else if beat { kit::DIM } else { kit::OFF };
             c.line(x0, y0, x1, y1, if now == Some(i) { 3.0 } else { 2.0 }, rgb);
         }
         // the seven rates where their notches are: the platter's dot points at the one it is on
@@ -285,10 +285,10 @@ impl Mode for Roll {
         for (i, name) in RATES.iter().enumerate() {
             let a = (zero + i as f64 * NOTCH).rem_euclid(TAU) as f32;
             let (x, y) = polar(112.0, a);
-            kit::text(c, name, x as i32, y as i32 + 5, Face::S14, if i == rate { ACCENT } else { kit::DIM }, 0, 0.0);
+            kit::text(c, name, x as i32, y as i32 + 5, Face::S14, if i == rate { accent() } else { kit::DIM }, 0, 0.0);
             let (x0, y0) = polar(84.0, a);
             let (x1, y1) = polar(92.0, a);
-            c.line(x0, y0, x1, y1, 2.0, if i == rate { ACCENT } else { kit::LINE2 });
+            c.line(x0, y0, x1, y1, 2.0, if i == rate { accent() } else { kit::LINE2 });
         }
         c.ring(CX, CY, 80.0, 1.0, kit::LINE2);
     }
@@ -298,7 +298,7 @@ impl Mode for Roll {
         let small = if cx.sh.roll_mute.load(Relaxed) {
             ("MUTE".to_string(), kit::DIM)
         } else if cx.sh.out.roll_on.load(Relaxed) != 0 {
-            ("ROLLING".to_string(), ACCENT)
+            ("ROLLING".to_string(), accent())
         } else {
             ("HOLD A PAD".to_string(), kit::DIM)
         };

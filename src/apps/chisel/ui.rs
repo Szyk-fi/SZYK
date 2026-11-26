@@ -17,7 +17,12 @@ pub const STAGE_X: i32 = 512;
 pub const BG: u32 = 0x000000;
 pub const INK: u32 = 0xF2EEE6;
 pub const DIM: u32 = 0x8E897E;
-pub const ACCENT: u32 = 0xFFB347;
+/// The highlight this app is drawn with when the owner has chosen nothing else.
+pub const NATIVE_ACCENT: u32 = 0xFFB347;
+/// The highlight now: the app's own colour, the shared accent when apps follow it, else `NATIVE_ACCENT` (docs/THEME.md).
+pub fn accent() -> u32 {
+    crate::theme::accent_for("Chisel", NATIVE_ACCENT)
+}
 pub const COOL: u32 = 0x6CC4FF;
 /// The colour of everything that is model, not sensor: unmistakable on purpose.
 pub const MODEL: u32 = 0xFF4FA3;
@@ -181,9 +186,9 @@ pub fn paint_top(c: &mut Canvas, b: &Bars, view_names: &[&str; 6]) {
         pill(c, x, y + 2, w, 44, TAB_RGB[i], 1.0, on);
         label(c, view_names[i], x + w / 2, y + 16, Fnt::M, if on { INK } else { DIM }, 0);
     }
-    pill(c, 528, 4, 88, 44, ACCENT, 1.0, false);
+    pill(c, 528, 4, 88, 44, accent(), 1.0, false);
     label(c, b.map, 528 + 44, 4 + 14, Fnt::M, INK, 0);
-    pill(c, 624, 4, 88, 44, ACCENT, 1.0, false);
+    pill(c, 624, 4, 88, 44, accent(), 1.0, false);
     label(c, "MENU", 624 + 44, 4 + 14, Fnt::M, INK, 0);
 }
 
@@ -204,7 +209,7 @@ pub fn paint_bottom(c: &mut Canvas, b: &Bars, t: f32) {
     for s in 0..2 {
         let x = 10 + text_width(tag, Fnt::M) + 14 + s as i32 * 24;
         let on = b.sensors[s];
-        glow(c, (x + 6) as f32, (y + 13) as f32, if on { 13.0 } else { 7.0 }, if on { ACCENT } else { 0x40382A }, if on { 0.7 } else { 0.3 });
+        glow(c, (x + 6) as f32, (y + 13) as f32, if on { 13.0 } else { 7.0 }, if on { accent() } else { 0x40382A }, if on { 0.7 } else { 0.3 });
     }
     label(c, &b.caption, 10, y + 27, Fnt::M, DIM, -1);
     pill(c, FREEZE.0, FREEZE.1 + 2, FREEZE.2, 44, COOL, 1.0, b.frozen);
@@ -269,7 +274,7 @@ pub fn paint_stage(c: &mut Canvas, s: &StageView, shapes: &[&str; 4], t: f32) {
     let to_px = |x: f32, y: f32| (px as f32 + pw as f32 * (x + 24.0) / 48.0, py as f32 + ph as f32 * (15.0 - y) / 30.0);
     for sx in [-8.0f32, 8.0] {
         let (qx, qy) = to_px(sx, 0.0);
-        glow(c, qx, qy, 9.0, ACCENT, 0.7);
+        glow(c, qx, qy, 9.0, accent(), 0.7);
     }
     let (qx, qy) = to_px(s.x, s.y);
     glow(c, qx, qy, 15.0, MODEL, 0.8);
@@ -326,8 +331,8 @@ pub fn paint_menu(c: &mut Canvas, title: &str, rows: &[RowText], focus: usize, p
         let (x, y, w, h) = row_rect(i);
         let on = i == focus;
         if on {
-            c.rrect_a(x, y + 2, w, h - 4, 12.0, ACCENT, 0.12);
-            glow(c, (x + 14) as f32, (y + h / 2) as f32, 28.0, ACCENT, 0.30);
+            c.rrect_a(x, y + 2, w, h - 4, 12.0, accent(), 0.12);
+            glow(c, (x + 14) as f32, (y + h / 2) as f32, 28.0, accent(), 0.30);
         }
         c.text(&row.label.to_uppercase(), x + 22, y + 7, Fnt::M, 1, if on { INK } else { DIM }, -1);
         c.text(&row.value, x + w - 16, y + 7, Fnt::M, 1, if on { INK } else { mix(DIM, INK, 0.55) }, 1);
@@ -335,17 +340,17 @@ pub fn paint_menu(c: &mut Canvas, title: &str, rows: &[RowText], focus: usize, p
         c.rrect_a(bx, y + h - 15, bw, 4, 2.0, 0x3A3328, 0.8);
         let fw = (bw as f32 * row.frac.clamp(0.0, 1.0)) as i32;
         if fw > 3 {
-            c.rrect_a(bx, y + h - 15, fw, 4, 2.0, if on { ACCENT } else { 0x9A7236 }, 0.9);
-            glow(c, (bx + fw) as f32, (y + h - 13) as f32, 9.0, ACCENT, if on { 0.4 } else { 0.12 });
+            c.rrect_a(bx, y + h - 15, fw, 4, 2.0, if on { accent() } else { 0x9A7236 }, 0.9);
+            glow(c, (bx + fw) as f32, (y + h - 13) as f32, 9.0, accent(), if on { 0.4 } else { 0.12 });
         }
     }
-    pill(c, 8, 374, 148, 48, ACCENT, 1.0, false);
+    pill(c, 8, 374, 148, 48, accent(), 1.0, false);
     label(c, &format!("PAGE {}/{}", page + 1, pages), 8 + 74, 374 + 16, Fnt::M, INK, 0);
-    pill(c, 164, 374, 148, 48, ACCENT, 1.0, false);
+    pill(c, 164, 374, 148, 48, accent(), 1.0, false);
     label(c, "PRESETS", 164 + 74, 374 + 16, Fnt::M, INK, 0);
     pill(c, 320, 374, 148, 48, BAD, 1.0, false);
     label(c, "CLEAR TAKE", 320 + 74, 374 + 16, Fnt::M, INK, 0);
-    pill(c, 564, 374, 148, 48, ACCENT, 1.0, true);
+    pill(c, 564, 374, 148, 48, accent(), 1.0, true);
     label(c, "CLOSE", 564 + 74, 374 + 16, Fnt::M, INK, 0);
     if !hint.is_empty() {
         label(c, hint, 476, 350, Fnt::M, DIM, 0);

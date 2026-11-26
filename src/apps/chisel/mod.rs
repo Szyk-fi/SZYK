@@ -846,7 +846,7 @@ impl ChiselApp {
             paint_hud(&mut c, &bars);
             paint_bottom(&mut c, &bars, self.t);
             if !self.status.is_empty() {
-                ui::label(&mut c, &self.status, vw / 2, PY + 10, Fnt::M, ACCENT, 0);
+                ui::label(&mut c, &self.status, vw / 2, PY + 10, Fnt::M, accent(), 0);
             }
             if !self.eff.present && !self.take.playing && self.frozen.is_none() {
                 let hint = if self.model_src { "DRAG THE HAND ON THE STAGE ->" } else { "HOLD A HAND OVER EITHER SENSOR" };

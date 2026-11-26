@@ -440,6 +440,7 @@ export component DeviceFrame inherits Window {
     background: #252628;
     title: "ROVE — Portable console";
     in property <string> app-name: "APP";
+    out property <bool> title-held: title-hold.pressed;
     in property <string> breadcrumb: "";
     // Full-screen apps hide title/hints; touch navigation remains available.
     in property <bool> hide-chrome: false;
@@ -653,6 +654,11 @@ export component DeviceFrame inherits Window {
                         height: root.hide-chrome ? 0px : 40px;
                         clip: true;
                         background: root.flavour.on ? root.flavour.chrome : transparent;
+                        // Holding the app's name opens its COLOUR sheet (the shell times the hold).
+                        title-hold := TouchArea {
+                            x: 0px; y: 0px; width: 330px; height: 40px;
+                            enabled: root.app-name != "ROVE" && root.app-name != "";
+                        }
                         HorizontalLayout {
                             padding-left: 18px;
                             padding-right: 18px;

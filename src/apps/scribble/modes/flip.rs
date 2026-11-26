@@ -414,7 +414,7 @@ impl Mode for Flip {
         let s = cx.sound;
         let pos = cx.sh.out.flip_pos.get();
         let on = cx.sh.out.flip_on.load(Relaxed);
-        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, ACCENT);
+        kit::halo(c, CX, CY, &[(176.0, 0.03), (160.0, 0.035)], 150.0, accent());
         let n = sounds::PEAKS;
         let turn = std::f32::consts::TAU;
         for i in 0..n {
@@ -439,7 +439,7 @@ impl Mode for Flip {
             }
             let (x, y) = polar(160.0, NEEDLE + (pin - pos) * turn);
             let sounding = on >> k & 1 != 0;
-            c.circle(x, y, 9.0, if sounding { ACCENT } else { CUE_RGB[k % 4] });
+            c.circle(x, y, 9.0, if sounding { accent() } else { CUE_RGB[k % 4] });
             kit::text(c, &format!("{}", k + 1), x as i32, y as i32 + 5, Face::S14, 0x000000, 0, 0.0);
         }
         let (x0, y0) = polar(84.0, NEEDLE);
@@ -449,11 +449,11 @@ impl Mode for Flip {
 
     fn disc(&self, cx: &Cx, _p: &Reading) -> (String, bool, String, u32) {
         let small = if let Some((k, _, _)) = self.held {
-            (format!("PAD {} {:+} ST", k + 1, cx.sh.flip_pitch[k].load(Relaxed)), ACCENT)
+            (format!("PAD {} {:+} ST", k + 1, cx.sh.flip_pitch[k].load(Relaxed)), accent())
         } else if self.in_notch {
-            ("ON A HIT".to_string(), ACCENT)
+            ("ON A HIT".to_string(), accent())
         } else if cx.sh.touched.load(Relaxed) {
-            ("HAND ON".to_string(), ACCENT)
+            ("HAND ON".to_string(), accent())
         } else {
             ("DIG".to_string(), kit::DIM)
         };
