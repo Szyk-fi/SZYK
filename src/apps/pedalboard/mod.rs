@@ -44,6 +44,7 @@ pub mod tone_fx;
 pub mod tone_fx2;
 pub mod time_fx_verbs;
 pub mod ui;
+pub mod board_view;
 pub mod wide;
 #[cfg(test)]
 mod tests_dsp;
@@ -66,7 +67,7 @@ mod preset_tests;
 mod boards_tests;
 
 use crate::app::{PresetSource, App, Input, Param, RowShape, ScreenExtra, SlintExtra};
-use crate::ui_kit::wide_kit::{Out as WOut, WideCore};
+use crate::ui_kit::wide_kit::{Out as WOut, Phase, WideCore};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::{AudioBus, NO_SOURCE};
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
@@ -90,6 +91,23 @@ struct Touch {
     sx: f32,
     sy: f32,
     v0: f32,
+    moved: bool,
+}
+
+/// A finger on the board's drawn surfaces: the strip, the board, a dial or a footswitch.
+#[derive(Clone, Copy)]
+struct BDrag {
+    id: usize,
+    /// where it went down, and where it is now (0..1 of the widget)
+    fx0: f32,
+    fy0: f32,
+    fx: f32,
+    fy: f32,
+    /// the control's value when it went down
+    v0: f32,
+    /// the pedal position it went down on, and whether that was its footswitch
+    pos: usize,
+    foot: bool,
     moved: bool,
 }
 
@@ -136,6 +154,8 @@ pub struct PedalboardApp {
     core: WideCore,
     at: usize,
     seen: usize,
+    bd: Option<BDrag>,
+    started: bool,
 }
 
 impl PedalboardApp {
@@ -168,7 +188,7 @@ impl PedalboardApp {
         let mut app = PedalboardApp {
             sh, ui, canvas: Canvas::new(PW, PH), scenes, pre, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
             toast: (String::new(), 0), board_name: String::new(), board_count: 0, preset_req: false, board_tick: 0, pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
-            touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false, nam_warned: [0; SLOTS], wide_on: false, core: WideCore::new(), at: 0, seen: 0,
+            touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false, nam_warned: [0; SLOTS], wide_on: false, core: WideCore::new(), at: 0, seen: 0, bd: None, started: false,
         };
         app.ui.slot = app.sh.order[0].load(Ordering::Relaxed);
         app
@@ -926,6 +946,124 @@ impl PedalboardApp {
             tap_flash: self.tap_flash > 0,
         }
     }
+    fn wide_paint<'a>(&self, sh: &'a Shared) -> wide::Paint<'a> {
+        use board_view as bv;
+        let drag = self.bd.filter(|d| d.moved && (d.id == bv::C_STRIP || d.id == bv::C_BOARD)).map(|d| {
+            let (w, h) = if d.id == bv::C_STRIP { (704.0, bv::STRIP_H as f32) } else { (704.0, bv::BOARD_H as f32) };
+            bv::DragView { pos: d.pos, x: d.fx * w, y: d.fy * h }
+        });
+        wide::Paint {
+            sh,
+            pitch: self.pitch,
+            cents: self.cents,
+            a4: self.a4,
+            slot: self.ui.slot,
+            pos: self.pos_of(self.ui.slot),
+            cursor: self.ui.cursor,
+            ctl: self.ui.ctl,
+            held: self.bd.is_some_and(|d| bv::is_dial(d.id).is_some()),
+            drag,
+        }
+    }
+
+    /// A finger on one of the drawn surfaces (the strip, the board, a dial, a footswitch).
+    fn touch_wide(&mut self, id: usize, fx: f32, fy: f32, phase: Phase) {
+        use board_view as bv;
+        match phase {
+            Phase::Down => {
+                let mut d = BDrag { id, fx0: fx, fy0: fy, fx, fy, v0: 0.0, pos: 0, foot: false, moved: false };
+                if id == bv::C_STRIP {
+                    d.pos = bv::strip_hit(fx * 704.0).unwrap_or(0);
+                } else if id == bv::C_BOARD {
+                    match bv::board_hit(fx * 704.0, fy * bv::BOARD_H as f32) {
+                        Some((p, foot)) => (d.pos, d.foot) = (p, foot),
+                        None => return,
+                    }
+                } else if let Some((ctl, _)) = bv::is_dial(id) {
+                    self.ui.ctl = ctl;
+                    d.v0 = self.sh.slots[self.ui.slot].pos(ctl);
+                } else if id == bv::C_FOOT {
+                    let s = self.ui.slot;
+                    self.toggle_bypass(s);
+                    return;
+                }
+                self.bd = Some(d);
+            }
+            Phase::Move => {
+                let Some(mut d) = self.bd else { return };
+                let (px, py) = (fx - d.fx, fy - d.fy);
+                if let Some((ctl, small)) = bv::is_dial(id) {
+                    let slot = self.ui.slot;
+                    let h = if small { bv::SMALL_H } else { bv::BIG_H } as f32;
+                    if let Some(def) = self.def(slot) {
+                        // up turns it up: 100 px is the whole sweep, a finger well to the side turns it a quarter as fast
+                        let side = ((fx - d.fx0).abs() * bv::BIG_W as f32 > 40.0) as u8;
+                        if let Some(steps) = Ui::ctl_switch(def, ctl) {
+                            let k = (-(fy - d.fy0) * h / 28.0).round() as i32;
+                            let cur0 = (d.v0 * (steps - 1) as f32).round() as i32;
+                            let nx = (cur0 + k).clamp(0, steps as i32 - 1);
+                            self.set_norm(slot, ctl, nx as f32 / (steps - 1).max(1) as f32);
+                            d.moved |= k != 0;
+                        } else {
+                            let now = self.sh.slots[slot].pos(ctl);
+                            let gain = if side == 1 { 0.25 } else { 1.0 };
+                            self.set_norm(slot, ctl, now - py * h / 100.0 * gain);
+                            d.moved |= (fy - d.fy0).abs() * h > 3.0;
+                        }
+                    }
+                } else if (id == bv::C_STRIP || id == bv::C_BOARD) && !d.foot && (d.moved || ((fx - d.fx0).abs() * 704.0).max((fy - d.fy0).abs() * 100.0) > 14.0) {
+                    d.moved = true;
+                }
+                d.fx = fx;
+                d.fy = fy;
+                let _ = px;
+                self.bd = Some(d);
+            }
+            Phase::Up => {
+                let Some(d) = self.bd.take() else { return };
+                if d.id == bv::C_STRIP || d.id == bv::C_BOARD {
+                    if d.foot {
+                        if d.fy >= 0.0 {
+                            let s = self.slot_at(d.pos);
+                            self.toggle_bypass(s);
+                        }
+                    } else if d.moved {
+                        let to = if d.id == bv::C_STRIP { bv::strip_hit(d.fx * 704.0).unwrap_or(d.pos) } else { bv::board_drop(d.fx * 704.0, d.fy * bv::BOARD_H as f32) };
+                        self.reorder(d.pos, to);
+                    } else {
+                        self.wide_act(wide::WAct::Ui(Act::Tile(d.pos)));
+                    }
+                } else if let Some((ctl, _)) = bv::is_dial(d.id) {
+                    // a tap on a switch takes it to its next position
+                    if !d.moved {
+                        let slot = self.ui.slot;
+                        if let Some(def) = self.def(slot) {
+                            if let Some(steps) = Ui::ctl_switch(def, ctl) {
+                                let cur = (self.sh.slots[slot].pos(ctl) * (steps - 1) as f32).round() as i32;
+                                let nx = (cur + 1) % steps as i32;
+                                self.set_norm(slot, ctl, nx as f32 / (steps - 1).max(1) as f32);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The first time the wide canvas runs it opens on the first pedal of the board: the strip and its dials.
+    fn start_wide(&mut self) {
+        if self.started {
+            return;
+        }
+        self.started = true;
+        if let Some(pos) = (0..SLOTS).find(|p| self.kind(self.slot_at(*p)) != EMPTY) {
+            let s = self.slot_at(pos);
+            self.open_slot(s);
+            self.seen = wide::P_PEDAL;
+            self.core.want_panel(wide::P_PEDAL);
+        }
+    }
+
     pub(crate) fn wide_ws(&self) -> Vec<crate::ui_kit::wide_kit::Wd<wide::WAct>> {
         wide::build(&self.wide_model())
     }
@@ -934,7 +1072,8 @@ impl PedalboardApp {
             self.refresh_board();
         }
         let ws = wide::build(&self.wide_model());
-        let p = wide::Paint { sh: &self.sh, pitch: self.pitch, cents: self.cents, a4: self.a4 };
+        let shared = Arc::clone(&self.sh);
+        let p = self.wide_paint(&shared);
         self.core.paint(&ws, view_x, &mut |c, r, id| wide::paint_custom(c, r, id, &p))
     }
     pub(crate) fn pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
@@ -945,7 +1084,8 @@ impl PedalboardApp {
     }
     fn apply_wide(&mut self, out: WOut<wide::WAct>) {
         match out {
-            WOut::None | WOut::Touch { .. } => {}
+            WOut::None => {}
+            WOut::Touch { id, fx, fy, phase } => self.touch_wide(id, fx, fy, phase),
             WOut::Act(a) => self.wide_act(a),
             WOut::Set { id, t, idx, first } => {
                 if id <= RAMP {
@@ -991,6 +1131,7 @@ impl PedalboardApp {
     /// The hardware on the wide canvas: R1 is the next panel, the rest is what the old screen does with the view the
     /// panel stands for; a swipe moves the view along, and a view the app changes pulls its panel into sight.
     fn tick_wide(&mut self, input: &Input) {
+        self.start_wide();
         self.core.tick();
         let panel = self.core.current_panel(&wide::SPEC);
         if panel != self.seen {

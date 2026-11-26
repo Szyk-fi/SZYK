@@ -3485,3 +3485,9 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Files: `src/theme.rs` (presets, Hsv, per-app colours, resolve, legibility, saving), `src/colour_sheet.rs` (the COLOUR sheet's rules and tests), `src/theme_audit.rs`, `src/apps/settings.rs` (Highlight Preset, Highlight In Apps), `examples/slint_home_live/colour_ui.rs` + `slint_home_live.rs` + `visuals.rs` (the sheet in the shell, colour resolution, saving), `examples/slint_common/home_ui.rs` + `device_frame.slint` (the sheet, the name hold), Etch / FATHOM / Scribble / Phrase / Chisel / Vantage (`NATIVE_ACCENT` + `accent()`), `docs/THEME.md`.
 - Default unchanged: nothing saved, nothing set: every app resolves to its own design colour.
 - Learned: the shell already had one accent wheel (menu only; flavoured apps ignored it); the per-app seam is `apply_flavour` and `app_palette` plus the live accent. A copy of an app shares its original's colour. Needs `vendor/eurorack` copied (rsync) from wt-latest to build.
+
+### 26 Nov 2026 (claude/pedalboard-pedals): Pedalboard looks like a pedalboard
+- Owner request: "I think it needs to have, you know, pedals... and cables", then "I like the second view" and "Fix the text though. It's very sterile."
+- Files: `src/apps/pedalboard/board_view.rs` (new: strip, board, enclosure, plate, dials, footswitch, cables, geometry, tests), `wide.rs` (PEDAL and BOARD panels, Paint), `mod.rs` (touch surfaces `BDrag`, opens on PEDAL), `wide_tests.rs`, `src/ui_kit/mod.rs` and `tools/gen_ui_type.py` (four stompbox faces and `type/*.bin`), docs `PEDALBOARD.md`, `USER_MANUAL.md`, `WIDE_CANVAS.md`.
+- Learned: `Out::Touch` is clamped to the widget, so dials turn by relative drag. Modulation and Filter colours were nudged for 4.5 contrast.
+- Not done: nothing tried on a real Rove with a finger; the dial drag feel (100 px per sweep) is a guess; launcher preview picture not regenerated unless noted in the hand-back.

@@ -26,6 +26,11 @@ FACES = [
     ("barlow-condensed-semibold-14", "BarlowCondensed-SemiBold.ttf", 14),
     ("barlow-condensed-semibold-24", "BarlowCondensed-SemiBold.ttf", 24),
     ("barlow-condensed-semibold-46", "BarlowCondensed-SemiBold.ttf", 46),
+    # the pedalboard's stompbox lettering: one display face per family of pedal, and a 16 px condensed for printed labels
+    ("barlow-condensed-semibold-16", "BarlowCondensed-SemiBold.ttf", 16),
+    ("righteous-24", "Righteous-Regular.ttf", 24),
+    ("rajdhani-bold-26", "Rajdhani-Bold.ttf", 26),
+    ("dmserif-24", "DMSerifDisplay-Regular.ttf", 24),
 ]
 
 
@@ -52,5 +57,8 @@ def bake(name, ttf, size):
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
+    import sys
+    only = sys.argv[1:]
     for face in FACES:
-        bake(*face)
+        if not only or face[0] in only:
+            bake(*face)

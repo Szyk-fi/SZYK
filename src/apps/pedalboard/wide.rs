@@ -7,6 +7,7 @@
 //! what answers a touch come from the one list `build` returns, and the keys carry the classic picture's own `Act`, so
 //! the touch logic is shared. The old 800 x 480 picture (`ui.rs`) is kept behind the "Layout" setting (Classic).
 
+use super::board_view as bv;
 use super::canvas::Canvas;
 use super::capture;
 use super::defs::{all, PedalDef};
@@ -188,66 +189,65 @@ fn slot_def(m: &Model, slot: usize) -> Option<&'static PedalDef> {
 
 fn board(b: &mut Build<WAct>, m: &Model) {
     let p = P_BOARD;
-    for pos in 0..SLOTS {
-        let slot = m.sh.order[pos].load(Relaxed).min(SLOTS - 1);
-        let (col, g) = (pos % 5, (pos / 5) as i32 * 2);
-        let def = slot_def(m, slot);
-        let name = def.map(|d| fit(d.name, 15)).unwrap_or_else(|| "+ ADD".to_string());
-        let r = cell(p, col, 5, g as usize, TOP);
-        b.btn(r, &name, WAct::Ui(Act::Tile(pos)), m.ui.cursor == pos, if def.is_some() { Tone::Plain } else { Tone::Quiet });
-        if def.is_some() {
-            let byp = m.sh.slots[slot].bypass.load(Relaxed);
-            b.btn(cell(p, col, 5, g as usize + 1, TOP), if byp { "BYPASS" } else { "ON" }, WAct::Ui(Act::Foot(slot)), !byp, Tone::Accent);
-        }
-    }
+    // the ten pedals on their board, with the cables between them (what a finger does on it: `board_view`)
+    b.custom(Rect::new(panel_x(p), bv::BOARD_Y, PANEL_W, bv::BOARD_H), bv::C_BOARD, true);
+    let below = |mut r: Rect, k: i32| {
+        r.y = bv::BELOW_Y + k * 60;
+        r
+    };
     let par = m.sh.parallel.load(Relaxed);
     let split = m.sh.split.load(Relaxed);
     let demo = m.sh.demo.load(Relaxed);
     let input = if !demo { "LIVE" } else if m.sh.bass.load(Relaxed) { "DEMO BASS" } else { "DEMO GTR" };
-    button(b, cell(p, 0, 6, 4, TOP), "SERIES", Act::Parallel(false), !par);
-    button(b, cell(p, 1, 6, 4, TOP), "PARALLEL", Act::Parallel(true), par);
-    button(b, cell(p, 2, 6, 4, TOP), input, Act::CycleInput, false);
-    button(b, cell(p, 3, 6, 4, TOP), if split { "A>L  B>R" } else { "MIX LANES" }, Act::Split(!split), split);
+    button(b, below(cell(p, 0, 6, 4, TOP), 0), "SERIES", Act::Parallel(false), !par);
+    button(b, below(cell(p, 1, 6, 4, TOP), 0), "PARALLEL", Act::Parallel(true), par);
+    button(b, below(cell(p, 2, 6, 4, TOP), 0), input, Act::CycleInput, false);
+    button(b, below(cell(p, 3, 6, 4, TOP), 0), if split { "A>L  B>R" } else { "MIX LANES" }, Act::Split(!split), split);
     let bal = m.sh.bal.get();
-    board_slider(b, span(p, 4, 6, 4, TOP, 2, 1), S_BAL, "LANE BAL", &format!("A{:.0} B{:.0}", (1.0 - bal) * 100.0, bal * 100.0), bal);
+    board_slider(b, below(span(p, 4, 6, 4, TOP, 2, 1), 0), S_BAL, "LANE BAL", &format!("A{:.0} B{:.0}", (1.0 - bal) * 100.0, bal * 100.0), bal);
     for i in 0..SCENES {
-        button(b, cell(p, i, 8, 5, TOP), &format!("{}", i + 1), Act::SceneQuick(i), m.cur_scene == Some(i));
+        button(b, below(cell(p, i, 8, 5, TOP), 1), &format!("{}", i + 1), Act::SceneQuick(i), m.cur_scene == Some(i));
     }
 }
 
 fn pedal(b: &mut Build<WAct>, m: &Model) {
     let p = P_PEDAL;
+    let x = panel_x(p);
     let slot = m.ui.slot;
+    // the row of pedals with their cables: tap one to work on it, drag one sideways to move it along the chain
+    b.custom(Rect::new(x, bv::STRIP_Y, PANEL_W, bv::STRIP_H), bv::C_STRIP, true);
+    b.custom(Rect::new(x, bv::BODY_Y, PANEL_W, bv::BODY_H), bv::C_BODY, false);
     let Some(def) = slot_def(m, slot) else {
-        b.text(span(p, 0, 1, 1, TOP, 1, 1), "THIS SLOT IS EMPTY", Tone::Quiet, true);
-        button(b, cell(p, 0, 4, 2, TOP), "ADD A PEDAL", Act::Swap, false);
-        button(b, cell(p, 1, 4, 2, TOP), "BOARD", Act::View(View::Board), false);
+        button(b, Rect::new(x + 150, 230, 190, ROW), "ADD A PEDAL", Act::Swap, false);
+        button(b, Rect::new(x + 364, 230, 190, ROW), "BOARD", Act::View(View::Board), false);
         return;
     };
     let ss = &m.sh.slots[slot];
-    let pos = (0..SLOTS).position(|q| m.sh.order[q].load(Relaxed) == slot).unwrap_or(0);
-    button(b, cell(p, 0, 8, 0, TOP), "<", Act::Prev, false);
-    b.push(span(p, 1, 8, 0, TOP, 3, 1), Kind::Btn { label: fit(def.name, 18), right: String::new(), on: false, tone: Tone::Plain, left: true }, Some(WAct::Ui(Act::Edit)));
-    button(b, cell(p, 4, 8, 0, TOP), ">", Act::Next, false);
+    let hy = bv::HEAD_Y;
+    button(b, Rect::new(x + 340, hy, 48, ROW), "<", Act::Prev, false);
+    button(b, Rect::new(x + 392, hy, 48, ROW), ">", Act::Next, false);
     let byp = ss.bypass.load(Relaxed);
-    b.btn(cell(p, 5, 8, 0, TOP), if byp { "BYPASS" } else { "ON" }, WAct::Ui(Act::Foot(slot)), !byp, Tone::Accent);
+    b.btn(Rect::new(x + 444, hy, 84, ROW), if byp { "BYPASS" } else { "ON" }, WAct::Ui(Act::Foot(slot)), !byp, Tone::Accent);
     if let Some(aux) = def.aux {
-        button(b, cell(p, 6, 8, 0, TOP), &fit(&aux.to_uppercase(), 8), Act::Aux(slot), ss.aux.load(Relaxed));
+        button(b, Rect::new(x + 532, hy, 84, ROW), &fit(&aux.to_uppercase(), 8), Act::Aux(slot), ss.aux.load(Relaxed));
     }
-    button(b, cell(p, 7, 8, 0, TOP), if ss.lane.load(Relaxed) == 0 { "LANE A" } else { "LANE B" }, Act::Lane(slot), false);
-    for (k, i) in Ui::items(def).into_iter().enumerate() {
-        pedal_slider(b, m, def, cell(p, k % 4, 4, 1 + k / 4, TOP), i);
+    button(b, Rect::new(x + 620, hy, 80, ROW), if ss.lane.load(Relaxed) == 0 { "LANE A" } else { "LANE B" }, Act::Lane(slot), false);
+    let dials = bv::dial_ctls(def);
+    for (k, &i) in dials.iter().enumerate() {
+        b.custom(bv::dial_rect(x, k, dials.len()), bv::dial_id(dials.len(), i), true);
     }
-    button(b, cell(p, 0, 8, 5, TOP), "SWAP", Act::Swap, false);
-    button(b, cell(p, 1, 8, 5, TOP), "CLEAR", Act::Clear, false);
-    button(b, cell(p, 2, 8, 5, TOP), "EDIT", Act::Edit, false);
-    b.btn(cell(p, 3, 8, 5, TOP), "MOVE <", WAct::Move(-1), false, Tone::Plain);
-    b.btn(cell(p, 4, 8, 5, TOP), "MOVE >", WAct::Move(1), false, Tone::Plain);
+    let ry = bv::ROW_Y;
+    let key = |k: i32| Rect::new(x + 4 + k * 80, ry, 76, ROW);
+    b.btn(key(0), "MOVE <", WAct::Move(-1), false, Tone::Plain);
+    b.btn(key(1), "MOVE >", WAct::Move(1), false, Tone::Plain);
+    button(b, key(2), "SWAP", Act::Swap, false);
+    button(b, key(3), "EDIT", Act::Edit, false);
+    button(b, key(4), "CLEAR", Act::Clear, false);
     if capture::is_capture(def) {
-        button(b, cell(p, 5, 8, 5, TOP), "CAP <", Act::Cap(-1), false);
-        button(b, cell(p, 6, 8, 5, TOP), "CAP >", Act::Cap(1), false);
+        button(b, key(5), "CAP <", Act::Cap(-1), false);
+        button(b, key(6), "CAP >", Act::Cap(1), false);
     }
-    b.text(cell(p, 7, 8, 5, TOP), &format!("SLOT {}", pos + 1), Tone::Quiet, false);
+    b.custom(Rect::new(x + 568, ry, 132, ROW), bv::C_FOOT, true);
 }
 
 fn edit(b: &mut Build<WAct>, m: &Model) {
@@ -408,6 +408,7 @@ pub fn focus_ctls(ws: &[Wd<WAct>], panel: usize) -> Vec<usize> {
         .filter(|w| !w.fixed && w.r.x >= panel_x(panel) && w.r.x < panel_x(panel) + PANEL_W)
         .filter_map(|w| match w.kind {
             Kind::Slider { id, .. } if id <= RAMP => Some(id),
+            Kind::Custom { id, .. } => bv::is_dial(id).map(|(ctl, _)| ctl),
             _ => None,
         })
         .collect()
@@ -421,11 +422,29 @@ pub struct Paint<'a> {
     pub pitch: Option<Pitch>,
     pub cents: f32,
     pub a4: f32,
+    /// the pedal on the PEDAL panel, its place on the board, the one the board's cursor is on
+    pub slot: usize,
+    pub pos: usize,
+    pub cursor: usize,
+    /// the control a finger is turning (or the D-pad is on)
+    pub ctl: usize,
+    pub held: bool,
+    pub drag: Option<bv::DragView>,
 }
 
 pub fn paint_custom(c: &mut Canvas, r: Rect, id: usize, p: &Paint) {
-    ui_kit::tile(c, r.x, r.y, r.w, r.h, 8.0, TILE);
+    if id == C_OUT || id == C_TUNER {
+        ui_kit::tile(c, r.x, r.y, r.w, r.h, 8.0, TILE);
+    }
     match id {
+        bv::C_STRIP => bv::paint_strip(c, r, p.sh, p.cursor, p.drag),
+        bv::C_BOARD => bv::paint_board(c, r, p.sh, p.cursor, p.drag),
+        bv::C_BODY => bv::paint_body(c, r, p.sh, p.slot, p.pos),
+        bv::C_FOOT => bv::paint_foot(c, r, p.sh, p.slot),
+        _ if bv::is_dial(id).is_some() => {
+            let (ctl, small) = bv::is_dial(id).unwrap();
+            bv::paint_dial(c, r, p.sh, p.slot, ctl, small, p.ctl == ctl, p.held && p.ctl == ctl);
+        }
         C_OUT => {
             let sh = p.sh;
             let lvl = |v: f32| ((20.0 * v.max(1e-4).log10() + 48.0) / 48.0).clamp(0.0, 1.0);
