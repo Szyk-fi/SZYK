@@ -1087,7 +1087,7 @@ impl App for PedalboardApp {
     }
     fn hint(&self) -> String {
         if self.wide_on {
-            return "SWIPE OR R1 FOR NEXT PANEL - D-PAD AND KNOBS AS ON THE OLD SCREEN - HOLD A SLIDER FOR FINE".to_string();
+            return "SWIPE OR R1 FOR NEXT PANEL - D-PAD AND STICK AS ON THE OLD SCREEN - HOLD A SLIDER FOR FINE".to_string();
         }
         match self.ui.view {
             View::Board => "D-PAD CURSOR - SELECT BYPASS - L1+SELECT OPEN - PADS 1-10 FOOTSWITCH - R1 NEXT VIEW",

@@ -352,7 +352,7 @@ fn scenes(b: &mut Build<WAct>, m: &Model) {
         b.push(r, Kind::Btn { label: format!("{}  {}", i + 1, name), right: String::new(), on: m.cur_scene == Some(i), tone: Tone::Plain, left: true }, Some(WAct::Ui(Act::Scene(i))));
         let _ = n;
     }
-    b.text(span(p, 0, 1, 5, TOP, 1, 1), "THE SCENE KEEPS EVERY PEDAL, ITS KNOBS, THE ORDER AND THE ROUTING", Tone::Quiet, false);
+    b.text(span(p, 0, 1, 5, TOP, 1, 1), "THE SCENE KEEPS EVERY PEDAL, ITS SETTINGS, THE ORDER AND THE ROUTING", Tone::Quiet, false);
 }
 
 fn setup(b: &mut Build<WAct>, m: &Model) {

@@ -658,6 +658,16 @@ impl App for PomplemouseApp {
         }
         v
     }
+    fn reset_row(&mut self, row: usize) -> bool {
+        let menu = self.menu();
+        match menu.get(row) {
+            Some((_, _, Some(p))) if row + 5 < menu.len() => {
+                self.sh.set(*p, defs()[*p].def);
+                true
+            }
+            _ => false,
+        }
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         let menu = self.menu();
         if index + 5 >= menu.len() {
