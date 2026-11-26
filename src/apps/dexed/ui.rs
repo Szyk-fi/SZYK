@@ -708,7 +708,7 @@ fn draw_env(c: &mut Canvas, r: Rect, rates: [u8; 4], levels: [u8; 4], peg: bool,
     }
     c.rect(pts[3].0 as i32, g.top as i32, 1, (g.bot - g.top) as i32, LINE);
     // the key-up marker sits under the line and the graph's name in the corner, so neither meets a handle's number
-    draw_text(c, "KEY", pts[3].0 as i32 + 4, g.bot as i32 + 15, Face::M14, DIM, -1, 1.0);
+    draw_text(c, "KEY", pts[3].0 as i32 + 14, g.bot as i32 + 15, Face::M14, DIM, -1, 1.0);
     draw_text(c, name, r.x + r.w - 12, r.y + r.h - 5, Face::M14, DIM, 1, 1.5);
     for (i, p) in pts.iter().enumerate() {
         let hot = held == Some(i);

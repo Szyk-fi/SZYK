@@ -1398,7 +1398,9 @@ fn main() {
             // A wide app on screen: the shell commands the platter (detents between the panels) while it pans, the app
             // keeps it when it has a use for it (`WideShell::step` decides, a frame behind the motor command).
             let wide_app = active_for_timer.borrow().is_some_and(|i| apps_ref[i].1.wide().is_some());
-            let motor = active_for_timer.borrow().and_then(|i| apps_ref[i].1.platter()).or_else(|| if wide_app { wide_for_timer.borrow().motor() } else { None });
+            // the shell's command wins while it owns the platter (the pan, or the bar's platter-mode tile set to PAN)
+            let shell_motor = if wide_app { wide_for_timer.borrow().motor() } else { None };
+            let motor = shell_motor.or_else(|| active_for_timer.borrow().and_then(|i| apps_ref[i].1.platter()));
             // An app left running in the background keeps the motor while the app on screen has no use for the platter.
             let command = motor.or_else(|| apps_ref.iter().find_map(|(_, a)| if a.needs_background_audio() { a.platter() } else { None }));
             let command = command.or_else(|| {

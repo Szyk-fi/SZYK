@@ -4841,6 +4841,37 @@ fn verify_dexed(ui: &LiveHomeScreen, window: &MinimalSoftwareWindow, directory: 
         show(ui, app::SlintExtra::Screen(extra));
         shot("8-slider-tap");
     }
+    // 9. fine adjust: a finger on a FINE slider, paused until it went fine, then moved a little; the loupe is above it
+    {
+        use apps::dexed::ui::Kind;
+        let (r, y) = {
+            let mut a = app.borrow_mut();
+            a.preview_panel(P_OPS);
+            let w = a.widgets().into_iter().find(|w| matches!(&w.kind, Kind::Slider { label, .. } if label.starts_with("FINE"))).expect("a FINE slider on the operators panel");
+            (w.r, w.r.y as f32 + w.r.h as f32 / 2.0)
+        };
+        let x = r.x as f32 + r.w as f32 * 0.4;
+        app.borrow_mut().pointer(x, y);
+        for _ in 0..16 {
+            app.borrow_mut().tick(&idle);
+        }
+        app.borrow_mut().pointer(x + 20.0, y);
+        refresh(ui);
+        shot("9-fine");
+        app.borrow_mut().pointer(-1.0, -1.0);
+    }
+    // 10. the bar's platter-mode tile, for an app that keeps the platter (the tile on Dexed's picture, both states)
+    for (name, pans) in [("10-tile-pans", true), ("11-tile-app", false)] {
+        let mut a = app.borrow_mut();
+        a.preview_panel(P_OPS);
+        let mut pan = Pan::new(&SPEC, VIEW_W);
+        pan.snap_to_panel(P_ENV, false);
+        pan.set_toggle(Some(pans));
+        let extra = compose(&mut *a, &pan, false);
+        drop(a);
+        show(ui, app::SlintExtra::Screen(extra));
+        shot(name);
+    }
     println!("Dexed: pictures written to {directory}");
 }
 

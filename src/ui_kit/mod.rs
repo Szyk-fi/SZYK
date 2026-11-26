@@ -14,6 +14,7 @@
 use crate::apps::pedalboard::canvas::Canvas;
 use std::f32::consts::TAU;
 
+pub mod fine;
 pub mod pan;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

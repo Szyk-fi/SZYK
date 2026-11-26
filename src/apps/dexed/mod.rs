@@ -207,6 +207,10 @@ struct Shared {
 }
 
 pub struct DexedApp {
+    /// A finger on a slider: coarse until it pauses, then fine (`ui_kit::fine`).
+    fine: crate::ui_kit::fine::Fine,
+    /// The finger's window position, for the loupe above it.
+    finger: (f32, f32),
     p: Arc<Shared>,
     list: ParamList,
     nav: Arc<AtomicF32>,
@@ -295,6 +299,8 @@ impl DexedApp {
             op_on: [true; 6],
             ui: ui::State::default(),
             drag: None,
+            fine: crate::ui_kit::fine::Fine::idle(),
+            finger: (0.0, 0.0),
             down: false,
             favs: files::load_favs(dir),
             dir: dir.to_path_buf(),
@@ -691,6 +697,17 @@ impl DexedApp {
         };
         let mut c = crate::apps::pedalboard::canvas::Canvas::new(ui::W as usize, ui::H as usize);
         ui::paint(&mut c, &m, &self.ui, &ws, held, view_x);
+        // the loupe above the finger on a slider: the exact value while the finger covers it
+        if let Some(Drag::Slider { r, tgt: Tgt::F(f) }) = self.drag {
+            if let Some(ui::Kind::Slider { label, value, .. }) = ws.iter().find_map(|w| match &w.kind {
+                k @ ui::Kind::Slider { tgt, .. } if *tgt == Tgt::F(f) && w.r == r => Some(k),
+                _ => None,
+            }) {
+                let win = Rect::new(r.x - view_x, r.y, r.w, r.h);
+                let at = crate::ui_kit::fine::loupe_rect(self.finger.0, (win.x, win.y, win.w, win.h), (ui::W, ui::H));
+                crate::ui_kit::fine::draw_loupe(&mut c, at, label, value, self.fine.position(), f.max() as i32, self.fine.enabled(), self.fine.in_fine());
+            }
+        }
         c.px
     }
 
@@ -709,9 +726,11 @@ impl DexedApp {
     pub fn pointer_at(&mut self, x: f32, y: f32, view_x: f32) -> bool {
         if x < 0.0 || y < 0.0 {
             self.drag = None;
+            self.fine.end();
             self.down = false;
             return false;
         }
+        self.finger = (x, y);
         if self.drag.is_some() {
             // the latched view: the control stays under the finger however far the view has moved since
             let cx = x + self.view;
@@ -736,6 +755,10 @@ impl DexedApp {
             match &w.kind {
                 ui::Kind::Slider { tgt, .. } => {
                     self.drag = Some(Drag::Slider { r: w.r, tgt: *tgt });
+                    if let Tgt::F(f) = tgt {
+                        let v = self.edit.get(*f) as i32;
+                        self.fine.begin(w.r.w as f32, f.max() as i32, v, cx);
+                    }
                     self.drag_to(cx, y);
                     return true;
                 }
@@ -769,9 +792,15 @@ impl DexedApp {
                 let t = ((x - r.x as f32) / r.w as f32).clamp(0.0, 1.0);
                 match tgt {
                     Tgt::F(f) => {
-                        let max = f.max() as f32;
-                        let v = if f.max() <= 7 { (t * (max + 1.0)).floor().min(max) } else { (t * max).round() };
-                        self.edit_field(f, v as i32);
+                        if let Some(v) = self.fine.moved(x) {
+                            // fine: relative to where the finger paused, one step to every six px
+                            self.edit_field(f, v);
+                        } else {
+                            let max = f.max() as f32;
+                            let v = if f.max() <= 7 { (t * (max + 1.0)).floor().min(max) } else { (t * max).round() };
+                            self.edit_field(f, v as i32);
+                            self.fine.set_value(v as i32);
+                        }
                     }
                     Tgt::Macro(i) => self.set_macro(i, if (t - 0.5).abs() < 0.03 { 0.5 } else { t }),
                 }
@@ -1179,6 +1208,7 @@ impl App for DexedApp {
         if !self.heard && (input.grid.iter().any(|&g| g) || input.midi_keys.0.iter().any(|&k| k > 0)) {
             self.heard = true;
         }
+        self.fine.tick();
         let mut play = std::mem::take(&mut self.kit);
         // the D-pad's left / right turn the focused dial; one that turns nothing (the dial is at its end, so this
         // is "the panel's edge") hops a panel instead

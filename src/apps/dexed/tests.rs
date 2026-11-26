@@ -336,7 +336,7 @@ fn every_field_has_a_48_pixel_control_in_some_panel_and_one_touch_sets_it_edge_t
     let dir = presets_with(&[("b.syx", bulk_dump(&[sine_voice(0, 99, "T")]))]);
     let mut a = app(&dir);
     let all = Field::all();
-    // the brief and docs/DEXED.md speak of 215 fields; the engine's own table has this many, and every one is here
+    // 145 fields (6 x 21 + 8 + 11) plus the 10 name characters is the DX7's 155 voice parameters; every field is here
     println!("Field::all() has {} entries", all.len());
     let mut per_panel = [0usize; 5];
     for f in all {
@@ -948,6 +948,97 @@ fn a_finger_that_starts_on_nothing_does_nothing_and_a_slider_stays_under_its_fin
     assert!(a.edit.get(Field::G(GlobF::LfoSpeed)) > 40, "it follows x even when the finger leaves the row");
     a.pointer(-1.0, -1.0);
     assert!(a.drag.is_none() && !a.down);
+}
+
+#[test]
+fn a_finger_that_pauses_on_a_small_slider_goes_fine_and_the_loupe_shows_the_exact_value_above_it() {
+    use crate::ui_kit::fine::HOLD_TICKS;
+    let mut a = app(&tmp());
+    on_panel(&mut a, P_OPS);
+    let f = Field::Op(0, OpF::Fine);
+    let w = find_control(&mut a, f).expect("a FINE slider");
+    assert!(w.r.w < 120, "a small slider: {} px for {} values", w.r.w, f.max() + 1);
+    let y = w.r.center().1;
+    let x = w.r.x as f32 + w.r.w as f32 * 0.4;
+    let idle = Input::default();
+    a.pointer(x, y);
+    let v0 = a.edit.get(f) as i32;
+    assert_eq!(v0, (0.4 * f.max() as f32).round() as i32, "coarse is unchanged: the press sets the value from the place");
+    assert!(!a.fine.in_fine());
+    for _ in 0..HOLD_TICKS - 1 {
+        a.tick(&idle);
+    }
+    assert!(!a.fine.in_fine(), "not before the pause is long enough");
+    // the loupe is already there while the finger is down, coarse or fine
+    let rest = {
+        let mut b = app(&tmp());
+        on_panel(&mut b, P_OPS);
+        b.paint_at(0)
+    };
+    assert_ne!(a.paint_at(0), rest, "the exact value is drawn above the finger");
+    a.tick(&idle);
+    assert!(a.fine.in_fine(), "the pause ended coarse");
+    assert_eq!(a.edit.get(f) as i32, v0, "and nothing jumped");
+    a.pointer(x + 6.0, y);
+    assert_eq!(a.edit.get(f) as i32, v0 + 1, "six px is one step");
+    a.pointer(x + 6.0 + 60.0, y);
+    assert_eq!(a.edit.get(f) as i32, v0 + 11, "sixty more is ten");
+    a.pointer(x + 6.0 + 60.0 - 12.0, y);
+    assert_eq!(a.edit.get(f) as i32, v0 + 9, "and back the same way");
+    assert_eq!(a.sounding_voice().get(f), a.edit.get(f), "every step reaches the engine");
+    a.pointer(-1.0, -1.0);
+    assert!(!a.fine.down() && a.drag.is_none());
+    // pressing again is coarse again
+    a.pointer(x, y);
+    assert!(!a.fine.in_fine());
+    a.pointer(-1.0, -1.0);
+}
+
+#[test]
+fn a_slider_with_room_for_its_steps_never_goes_fine_and_still_shows_its_value() {
+    use crate::ui_kit::fine::HOLD_TICKS;
+    let mut a = app(&tmp());
+    on_panel(&mut a, P_ALG);
+    let f = Field::G(GlobF::Feedback);
+    let w = find_control(&mut a, f).expect("a feedback slider");
+    let y = w.r.center().1;
+    a.pointer(w.r.x as f32 + 20.0, y);
+    for _ in 0..HOLD_TICKS * 2 {
+        a.tick(&Input::default());
+    }
+    assert!(!a.fine.enabled() && !a.fine.in_fine());
+    let before = a.edit.get(f);
+    a.pointer(w.r.x as f32 + 30.0, y);
+    assert_ne!(a.edit.get(f), before, "it stays absolute: the finger still sets the value from its place");
+    a.pointer(-1.0, -1.0);
+}
+
+#[test]
+fn the_operator_rows_hundred_value_sliders_all_have_fine() {
+    use crate::ui_kit::fine::wants_fine;
+    let mut a = app(&tmp());
+    let mut with_fine = 0;
+    let mut without = Vec::new();
+    for op in 0..6u8 {
+        for f in [OpF::Fine, OpF::Coarse, OpF::Detune, OpF::Out] {
+            let f = Field::Op(op, f);
+            let w = find_control(&mut a, f).unwrap_or_else(|| panic!("{f:?} has a slider"));
+            if wants_fine(w.r.w as f32, f.max() as i32) {
+                with_fine += 1;
+            } else {
+                without.push((f, w.r.w, f.max()));
+            }
+        }
+    }
+    println!("operator sliders with fine: {with_fine}; wide enough without: {without:?}");
+    assert!(with_fine >= 12, "FINE and OUT at least, on six operators");
+    for op in 0..6u8 {
+        for f in [OpF::Fine, OpF::Out] {
+            let f = Field::Op(op, f);
+            let w = find_control(&mut a, f).unwrap();
+            assert!(wants_fine(w.r.w as f32, f.max() as i32), "{f:?}: {} px for {} values has fine", w.r.w, f.max());
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------- the first minute
