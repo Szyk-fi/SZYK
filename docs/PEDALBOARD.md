@@ -257,3 +257,29 @@ to be overwritten), RENAME and DELETE (with a confirm) work on a player's board.
 The strip and help no longer say K1 / K2: L1 + D-pad, SELECT and R1 are named as the other apps do. Tests:
 `src/apps/pedalboard/boards_tests.rs`, `src/presets/boards_tests.rs`; pictures `PORTAMAX_VERIFY=pedboards`
 (`examples/slint_common/pedboards_check.rs`). Pedalboard has no SNAP layout, and SNAP has no preset sheet. Not run on hardware.
+
+
+## 2026-11-26: the wide canvas (branch `wide-apps`)
+
+Pedalboard's picture is seven panels of 704 px on the side-scrolling canvas (`docs/WIDE_CANVAS.md`), in `src/apps/pedalboard/wide.rs`;
+the old 800 x 480 picture (`ui.rs`) stays behind the **Layout** setting (Wide / Classic, followed by the four pan rows). The
+launcher builds Wide; `PedalboardApp::new` builds Classic, which is what the older tests run on.
+
+| Panel | What is on it |
+| --- | --- |
+| BOARD | the ten slots, two groups of five: the pedal's name key (tap opens it) over a footswitch key (ON / BYPASS); SERIES, PARALLEL, the input (live, demo guitar, demo bass), the lane split, the lane balance slider; scenes 1-8 as keys |
+| PEDAL | the pedal of the current slot: PREV, name (opens EDIT), NEXT, footswitch, the second footswitch, lane A / B; every control of its face as a slider (a switch is a stepped slider); SWAP, CLEAR, EDIT, MOVE <, MOVE >, CAP < / CAP > on a capture pedal |
+| EDIT | the options (ramp bounce, sweep end, tap ramp, lane, the second footswitch), then the controls four to a page with the expression source, RISE / FALL and the other end of the sweep; PG UP / PG DN, DONE, PREV, NEXT |
+| ADD | the fourteen filters, eight pedals a page (name key and star), page, first letter, CANCEL |
+| SCENES | RECALL / SAVE and the eight scene keys |
+| SETUP | input gain, output, tempo, wet mix, lane balance, width, balance as sliders; the output meters; the input, routing and output-mode keys |
+| TUNER | the note, the cents needle, A4 - / A4 + and MUTE |
+
+The panels stand for the old views, so the hardware works as before: R1 is the next panel, the D-pad, the knobs and L1 + SELECT do on a
+panel what they do on the old screen's view (`hardware()` is the same code), and swiping to a panel makes its view the current one.
+A view the app changes (tapping a pedal opens PEDAL, EDIT opens EDIT) pulls its panel into sight. The touch map is audited (nothing
+under 48 px, nothing overlapping), and the sound is bit-exact whether or not the picture is painted. Tests:
+`src/apps/pedalboard/wide_tests.rs`; pictures with `PEDALBOARD_PICS=<dir>` on the `pictures` test.
+
+Not done: dragging a pedal to reorder it (MOVE keys instead); the D-pad does not hop panels at the ends of a list; the picker has no
+on-screen alphabet strip, only the letter stepper; nothing seen on a Rove.

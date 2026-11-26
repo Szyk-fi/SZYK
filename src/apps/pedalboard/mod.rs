@@ -44,6 +44,7 @@ pub mod tone_fx;
 pub mod tone_fx2;
 pub mod time_fx_verbs;
 pub mod ui;
+pub mod wide;
 #[cfg(test)]
 mod tests_dsp;
 #[cfg(test)]
@@ -64,7 +65,8 @@ mod preset_tests;
 #[cfg(test)]
 mod boards_tests;
 
-use crate::app::{PresetSource, App, Input, RowShape, ScreenExtra, SlintExtra};
+use crate::app::{PresetSource, App, Input, Param, RowShape, ScreenExtra, SlintExtra};
+use crate::ui_kit::wide_kit::{Out as WOut, WideCore};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::{AudioBus, NO_SOURCE};
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
@@ -129,6 +131,11 @@ pub struct PedalboardApp {
     dirty: bool,
     /// Per slot: the capture request generation whose failure has been announced.
     nam_warned: [u32; SLOTS],
+    /// the wide canvas (true) or the old 800 x 480 picture (false, the Layout setting)
+    pub(crate) wide_on: bool,
+    core: WideCore,
+    at: usize,
+    seen: usize,
 }
 
 impl PedalboardApp {
@@ -161,7 +168,7 @@ impl PedalboardApp {
         let mut app = PedalboardApp {
             sh, ui, canvas: Canvas::new(PW, PH), scenes, pre, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
             toast: (String::new(), 0), board_name: String::new(), board_count: 0, preset_req: false, board_tick: 0, pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
-            touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false, nam_warned: [0; SLOTS],
+            touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false, nam_warned: [0; SLOTS], wide_on: false, core: WideCore::new(), at: 0, seen: 0,
         };
         app.ui.slot = app.sh.order[0].load(Ordering::Relaxed);
         app
@@ -896,9 +903,157 @@ impl PedalboardApp {
     }
 }
 
+impl PedalboardApp {
+    fn base_len(&self) -> usize {
+        self.slint_rows().len() - 5
+    }
+    fn layout_row(&self) -> (String, String, bool) {
+        ("Layout".to_string(), if self.wide_on { "Wide".to_string() } else { "Classic".to_string() }, false)
+    }
+
+    pub(crate) fn wide_model(&self) -> wide::Model<'_> {
+        wide::Model {
+            sh: &self.sh,
+            ui: &self.ui,
+            scenes: &self.scenes,
+            cur_scene: self.cur_scene,
+            board: &self.board_name,
+            board_count: self.board_count,
+            toast: if self.toast.1 > 0 { &self.toast.0 } else { "" },
+            pitch: self.pitch,
+            cents: self.cents,
+            a4: self.a4,
+            tap_flash: self.tap_flash > 0,
+        }
+    }
+    pub(crate) fn wide_ws(&self) -> Vec<crate::ui_kit::wide_kit::Wd<wide::WAct>> {
+        wide::build(&self.wide_model())
+    }
+    pub(crate) fn paint_wide(&mut self, view_x: i32) -> Vec<u8> {
+        if self.board_count == 0 {
+            self.refresh_board();
+        }
+        let ws = wide::build(&self.wide_model());
+        let p = wide::Paint { sh: &self.sh, pitch: self.pitch, cents: self.cents, a4: self.a4 };
+        self.core.paint(&ws, view_x, &mut |c, r, id| wide::paint_custom(c, r, id, &p))
+    }
+    pub(crate) fn pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        let ws = self.wide_ws();
+        let (hit, out) = self.core.pointer_at(&ws, x, y, view_x);
+        self.apply_wide(out);
+        hit
+    }
+    fn apply_wide(&mut self, out: WOut<wide::WAct>) {
+        match out {
+            WOut::None | WOut::Touch { .. } => {}
+            WOut::Act(a) => self.wide_act(a),
+            WOut::Set { id, t, idx, first } => {
+                if id <= RAMP {
+                    let slot = self.ui.slot;
+                    if first {
+                        self.ui.ctl = id;
+                    }
+                    let res = wide::res_of(self.def(slot), id);
+                    let n = if idx >= 0 && res > 1 { idx as f32 / (res - 1) as f32 } else { t };
+                    self.set_norm(slot, id, n);
+                } else if let Some(a) = wide::board_act(id) {
+                    self.slide(a, t);
+                    self.dirty = true;
+                }
+            }
+        }
+    }
+    pub(crate) fn wide_act(&mut self, a: wide::WAct) {
+        use wide::WAct;
+        let before = self.ui.view;
+        match a {
+            WAct::Ui(Act::Tile(pos)) => {
+                let s = self.slot_at(pos);
+                self.open_slot(s);
+            }
+            WAct::Ui(x) => self.act(x),
+            WAct::Move(d) => {
+                let p = self.pos_of(self.ui.slot) as i32;
+                let to = (p + d).clamp(0, SLOTS as i32 - 1) as usize;
+                self.reorder(p as usize, to);
+            }
+            WAct::A4(d) => self.a4 = (self.a4 + d as f32).clamp(415.0, 466.0),
+            WAct::Scroll(d) => {
+                let n = self.def(self.ui.slot).map(|df| Ui::edit_rows(df).len()).unwrap_or(0);
+                let max = n.saturating_sub(wide::EDIT_ROWS) as i32;
+                self.ui.edit_scroll = (self.ui.edit_scroll as i32 + d * wide::EDIT_ROWS as i32).clamp(0, max) as usize;
+            }
+        }
+        if self.ui.view != before {
+            self.core.want_panel(wide::panel_of_view(self.ui.view));
+        }
+    }
+    /// The hardware on the wide canvas: R1 is the next panel, the rest is what the old screen does with the view the
+    /// panel stands for; a swipe moves the view along, and a view the app changes pulls its panel into sight.
+    fn tick_wide(&mut self, input: &Input) {
+        self.core.tick();
+        let panel = self.core.current_panel(&wide::SPEC);
+        if panel != self.seen {
+            self.seen = panel;
+            self.ui.view = wide::view_of(panel);
+        }
+        if input.shoulder_press[1] {
+            self.core.next_panel(&wide::SPEC, true);
+            return;
+        }
+        let before = self.ui.view;
+        self.hardware(input);
+        if self.ui.view != before {
+            let p = wide::panel_of_view(self.ui.view);
+            self.seen = p;
+            self.core.want_panel(p);
+        }
+    }
+}
+
 impl App for PedalboardApp {
     fn take_preset_request(&mut self) -> bool {
         std::mem::take(&mut self.preset_req)
+    }
+    fn instance_params(&self) -> Vec<Param> {
+        let l = self.layout_row();
+        let mut v = vec![Param { label: l.0, value: l.1, norm: None }];
+        v.extend(self.core.pan_params());
+        v
+    }
+    fn restore_params(&mut self, saved: &[Param]) {
+        if let Some(l) = saved.iter().find(|p| p.label == "Layout") {
+            self.wide_on = l.value != "Classic";
+        }
+        self.core.pan_restore(saved);
+    }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        let base = self.base_len();
+        if index == base {
+            if delta != 0 {
+                self.wide_on = !self.wide_on;
+            }
+        } else if index > base {
+            self.core.pan_adjust(index - base - 1, delta);
+        }
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.wide_on.then_some(&wide::SPEC)
+    }
+    fn paint_window(&mut self, view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        self.paint_wide(view_x)
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        self.pointer_wide(x, y, view_x)
+    }
+    fn focus_panel(&mut self) -> Option<usize> {
+        self.core.take_focus()
+    }
+    fn take_panel_hop(&mut self) -> i32 {
+        self.core.take_hop()
+    }
+    fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings {
+        self.core.pan
     }
     fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
         Some(&mut self.pre)
@@ -931,6 +1086,9 @@ impl App for PedalboardApp {
         true
     }
     fn hint(&self) -> String {
+        if self.wide_on {
+            return "SWIPE OR R1 FOR NEXT PANEL - D-PAD AND KNOBS AS ON THE OLD SCREEN - HOLD A SLIDER FOR FINE".to_string();
+        }
         match self.ui.view {
             View::Board => "D-PAD CURSOR - SELECT BYPASS - L1+SELECT OPEN - PADS 1-10 FOOTSWITCH - R1 NEXT VIEW",
             View::Face if self.def(self.ui.slot).is_some_and(capture::is_capture) => "UP/DOWN CONTROL - LEFT/RIGHT VALUE - SELECT RESET - L1+SELECT BYPASS - TAP PREV/NEXT FOR CAPTURES",
@@ -944,6 +1102,7 @@ impl App for PedalboardApp {
         .into()
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
+        let mut v = (|| {
         let slot = self.ui.slot;
         let s = |a: &str, b: String| (a.to_string(), b, false);
         vec![
@@ -959,11 +1118,17 @@ impl App for PedalboardApp {
             s("Width", format!("{:.0} %", self.sh.width.get() * 200.0)),
             s("Balance", format!("{:+.0}", (self.sh.pan.get() - 0.5) * 200.0)),
         ]
+        })();
+        v.push(self.layout_row());
+        v.extend(self.core.pan.rows().into_iter().map(|(l, val)| (l.to_string(), val, false)));
+        v
     }
     fn slint_row_shapes(&self) -> Vec<RowShape> {
         let sh = &self.sh;
-        self.slint_rows()
+        let n = self.slint_rows().len() - 5;
+        let mut out: Vec<RowShape> = self.slint_rows()
             .iter()
+            .take(n)
             .map(|(l, v, _)| match l.as_str() {
                 "Tempo" => RowShape::slider(sh.bpm.get(), 30.0, 300.0),
                 "Input gain" => RowShape::slider(sh.in_gain_db(), -18.0, 24.0),
@@ -972,12 +1137,25 @@ impl App for PedalboardApp {
                 "Balance" => RowShape::slider((sh.pan.get() - 0.5) * 200.0, -100.0, 100.0),
                 _ => RowShape::from_text(v, false),
             })
-            .collect()
+            .collect();
+        out.push(RowShape::choice(self.wide_on as usize, 2));
+        out.extend(self.core.pan_shapes());
+        out
     }
     fn slint_selected(&self) -> usize {
         0
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.wide_on {
+            if let Some(f) = self.core.take_focus() {
+                self.at = f;
+            }
+            let at = self.at;
+            return match crate::ui_kit::pan::rest_picture(self, at) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         self.paint();
         SlintExtra::Screen(ScreenExtra { frame_rgba: self.canvas.px.clone(), width: PW as u32, height: PH as u32 })
     }
@@ -1013,7 +1191,11 @@ impl App for PedalboardApp {
         self.last_scene_cv = idx;
         self.toast.1 = self.toast.1.saturating_sub(1);
         self.tap_flash = self.tap_flash.saturating_sub(1);
-        self.hardware(input);
+        if self.wide_on {
+            self.tick_wide(input);
+        } else {
+            self.hardware(input);
+        }
         if self.ui.view == View::Tuner {
             self.update_tuner();
         }
@@ -1055,8 +1237,12 @@ impl App for PedalboardApp {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(PedalboardApp::new(ctx.get(), ctx.get(), ctx.get(), saves_dir(&crate::util::instance::save_key("pedalboard"))))
+    let mut a = PedalboardApp::new(ctx.get(), ctx.get(), ctx.get(), saves_dir(&crate::util::instance::save_key("pedalboard")));
+    a.wide_on = true;
+    Box::new(a)
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wide_tests;

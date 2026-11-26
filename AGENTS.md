@@ -3473,3 +3473,10 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - What: fifteen panels (PERFORM, VOICE, CHAIN, OSC A, OSC B, TEXTURE, FILTER, DRIVE, ENVELOPES, LFO, MATRIX, MATRIX 2, SPACE, VIZ, PRESETS), every one of the 145 controls on a slider, the chain blocks, visualiser views and the browser on buttons, the classic picture kept behind the Layout row (tests run on it: `new` builds Classic, the launcher's `create` builds Wide).
 - Tests: the new wide tests pass; the sound is bit-exact while the picture is painted.
 - Not done: nothing seen on a Rove; no on-screen pad keys on the wide canvas (the hardware pads play); the browser list scrolls by pages, not by drag; D-pad, K1 / K2 and fine adjust untried by hand; the full suite waits for the end of the five apps.
+
+### 26 Nov 2026 (wide-apps): Pedalboard on the wide canvas
+- Owner request: fifth of five apps to the side-scrolling canvas. Branch `wide-apps`, not pushed or merged.
+- Files: `src/apps/pedalboard/wide.rs`, `wide_tests.rs`, hooks in `mod.rs` (`wide_on`, `core`, `tick_wide`, `paint_wide`, `pointer_wide`, `wide_act`, instance_params / restore_params / adjust_setting, Layout + pan rows); docs `docs/PEDALBOARD.md`, `docs/WIDE_CANVAS.md`, `docs/USER_MANUAL.md`, `docs/CONTROL_CONTRACT.md`.
+- What: seven panels (BOARD, PEDAL, EDIT, ADD, SCENES, SETUP, TUNER) tied to the old views so `hardware()` is unchanged; every face control and hidden row is a slider; MOVE keys replace drag-to-reorder; the classic picture is kept behind the Layout row (`new` is Classic, the launcher's `create` is Wide).
+- Tests: the new wide tests; the sound is bit-exact while the picture is painted.
+- Not done: nothing seen on a Rove; no drag reorder; D-pad does not hop panels at list ends; D-pad, knobs and fine adjust untried by hand.
