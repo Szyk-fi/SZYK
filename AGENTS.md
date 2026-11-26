@@ -3459,3 +3459,10 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - What: eleven panels (a pattern and a sound panel per bass, two drum grids, two drum voice panels, MIX, FX, SONG), all 89 controls on a slider or button, the classic picture kept behind the Layout row (tests run on it: `with_dir` builds Classic, `new` / the launcher build Wide). The buttons carry the classic `Hit`, so the touch logic is shared.
 - Tests: the 75 `acidlab` tests pass (nine new wide ones); the sound is bit-exact while the picture is painted.
 - Not done: nothing seen on a Rove; roll cells are 44 px wide and drum cells 39 x 24 px; the D-pad and fine adjust untried by hand; the MIX strips have no vertical faders (horizontal sliders instead).
+
+### 26 Nov 2026 (wide-apps): Pomplemouse on the wide canvas
+- Owner request: third of five apps to the side-scrolling canvas. Branch `wide-apps`, not pushed or merged.
+- Files: `src/apps/pomplemouse/wide.rs`, `wide_tests.rs`, hooks in `mod.rs`, two small methods in `ui.rs` (arp history); docs `docs/POMPLEMOUSE.md`, `docs/WIDE_CANVAS.md`, `docs/USER_MANUAL.md`, `docs/CONTROL_CONTRACT.md`.
+- What: eleven panels (MODELS, A, B, ARP, SEQ, DRUMS, DRUMS 2, ECHO, SPACE, MASTER, SCENES), every control of every model on both layers on a slider or button, the classic picture kept behind the Layout row (tests run on it: `with_dir` builds Classic, `new` / the launcher build Wide). The buttons carry the classic `Hit`, so the touch logic is shared.
+- Tests: the pomplemouse tests pass (ten new wide ones); the sound is bit-exact while the picture is painted.
+- Not done: nothing seen on a Rove; step cells 44 px and lane cells 39 x 45 px (under 48); the voice pictures are simpler than the classic ones; D-pad and fine adjust untried by hand; stick click does not swap layers on the A / B panels (the panel decides).

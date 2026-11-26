@@ -28,10 +28,13 @@ pub mod scenes;
 pub mod seq;
 pub mod skin;
 pub mod ui;
+pub mod wide;
 #[cfg(test)]
 mod preset_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wide_tests;
 
 use crate::app::{App, Input, Param, RowShape, ScreenExtra, SlintExtra};
 use crate::apps::pedalboard::canvas::Canvas;
@@ -41,6 +44,7 @@ use crate::clock::{Clock, Transport, TransportMode};
 use crate::display::FrameBuffer;
 use crate::mixer_bus::MixerBus;
 use crate::modbus::ModBus;
+use crate::ui_kit::wide_kit::{Out, Phase, WideCore};
 use engine::*;
 use params::*;
 use scenes::*;
@@ -88,6 +92,12 @@ pub struct PomplemouseApp {
     save_dir: std::path::PathBuf,
     preset_req: bool,
     values: Vec<f32>,
+    /// the wide canvas (true) or the old 800 x 480 picture (false, the Layout setting)
+    pub(crate) wide_on: bool,
+    core: WideCore,
+    /// the panel the rest picture shows
+    at: usize,
+    wide_tap: Option<(usize, f32)>,
 }
 
 fn save_dir() -> std::path::PathBuf {
@@ -97,7 +107,9 @@ fn save_dir() -> std::path::PathBuf {
 
 impl PomplemouseApp {
     pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, clock: Arc<Clock>) -> Self {
-        Self::with_dir(modbus, mixer, bus, clock, save_dir())
+        let mut a = Self::with_dir(modbus, mixer, bus, clock, save_dir());
+        a.wide_on = true;
+        a
     }
 
     pub fn with_dir(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, clock: Arc<Clock>, dir: std::path::PathBuf) -> Self {
@@ -127,6 +139,10 @@ impl PomplemouseApp {
             save_dir: dir,
             preset_req: false,
             values: vec![0.0; N_PARAMS],
+            wide_on: false,
+            core: WideCore::new(),
+            at: 0,
+            wide_tap: None,
         };
         if let Ok(text) = std::fs::read_to_string(app.save_dir.join("scenes.json")) {
             app.scenes.from_json(&text);
@@ -420,6 +436,119 @@ impl PomplemouseApp {
         }
     }
 
+    fn base_shapes(&self) -> Vec<RowShape> {
+        let m = self.models();
+        self.menu()
+            .into_iter()
+            .map(|(label, _, p)| match p {
+                None if label == "Tempo" => RowShape::Slider(((self.sh.transport.bpm() - 30.0) / 270.0).clamp(0.0, 1.0)),
+                None => RowShape::choice(self.sh.transport.mode().index(), 2),
+                Some(p) => match kind_of(p, m) {
+                    PKind::Pick(l) => RowShape::choice(pick_of(l.len(), self.sh.n(p)), l.len()),
+                    _ => RowShape::Slider(self.sh.n(p)),
+                },
+            })
+            .collect()
+    }
+
+    // ---- the wide canvas
+    fn scene_info(&self) -> ([bool; SCENES], [String; SCENES]) {
+        let mut used = [false; SCENES];
+        let mut names: [String; SCENES] = Default::default();
+        for i in 0..SCENES {
+            if let Some(s) = self.scenes.get(i) {
+                used[i] = true;
+                let a = pick_of(N_MODELS, s.vals[G_MODEL_A]);
+                let b = pick_of(N_MODELS, s.vals[G_MODEL_B]);
+                names[i] = if pick_of(LAYER_MODES.len(), s.vals[G_LAYERS]) == 0 { MODELS[a].name.to_string() } else { format!("{} + {}", MODELS[a].short, MODELS[b].short) };
+            }
+        }
+        (used, names)
+    }
+
+    pub(crate) fn wide_ws(&self) -> Vec<crate::ui_kit::wide_kit::Wd<Hit>> {
+        let v = self.sh.snapshot();
+        let (used, names) = self.scene_info();
+        wide::build(&wide::Model { sh: &self.sh, ui: &self.ui, v: &v, used, names: &names, morph: self.morph.as_ref().map(|m| (m.idx, m.t.min(1.0))), armed: self.armed, status: &self.status })
+    }
+
+    pub(crate) fn paint_wide(&mut self, view_x: i32) -> Vec<u8> {
+        self.ui.track_arp(self.sh.arp_note.load(Ordering::Relaxed));
+        self.sh.snapshot_into(&mut self.values);
+        let ws = self.wide_ws();
+        let pc = wide::Paint { sh: &self.sh, ui: &self.ui, v: &self.values, secs: self.secs, bpm: self.sh.transport.bpm() };
+        self.core.paint(&ws, view_x, &mut |c, r, id| wide::paint_custom(c, r, id, &pc))
+    }
+
+    pub(crate) fn pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        let ws = self.wide_ws();
+        let (hit, out) = self.core.pointer_at(&ws, x, y, view_x);
+        self.apply_wide(out);
+        hit
+    }
+
+    fn wide_hit(&mut self, h: Hit) {
+        let _ = self.do_hit(Zone { x: 0, y: 0, w: 0, h: 0, hit: h });
+    }
+
+    fn apply_wide(&mut self, out: Out<Hit>) {
+        match out {
+            Out::None => {}
+            Out::Act(h) => self.wide_hit(h),
+            Out::Set { id, t, idx, first } => {
+                let again = first && self.wide_tap.map(|(p, at)| p == id && self.secs - at < 0.45).unwrap_or(false);
+                if first {
+                    self.wide_tap = Some((id, self.secs));
+                    if let Some(i) = self.ui.items.iter().position(|a| *a == Hit::Knob(id)) {
+                        self.ui.focus = i;
+                    }
+                }
+                if again {
+                    let d = if id >= PANEL_A {
+                        let l = if id >= PANEL_B { 1 } else { 0 };
+                        panel_default(self.models()[l], id - if l == 1 { PANEL_B } else { PANEL_A })
+                    } else {
+                        defs()[id].def
+                    };
+                    self.sh.set(id, d);
+                    self.wide_tap = None;
+                } else {
+                    let res = wide::res_of(id, self.models());
+                    let v = if idx >= 0 && res > 1 { idx as f32 / (res - 1) as f32 } else { t };
+                    self.sh.set(id, v.clamp(0.0, 1.0));
+                }
+            }
+            Out::Touch { id, fx, fy, phase } => {
+                if phase == Phase::Down {
+                    if let Some(h) = wide::touch_hit(id, fx, fy) {
+                        self.wide_hit(h);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The hardware's view of the panel on screen: the classic view the keys and knobs work on, and what the D-pad can sit on.
+    fn wide_sync(&mut self) {
+        let panel = self.core.current_panel(&wide::SPEC);
+        self.ui.view = wide::view_of(panel);
+        match panel {
+            wide::P_A => self.ui.edit = 0,
+            wide::P_B => self.ui.edit = 1,
+            wide::P_SEQ => self.ui.sub[3] = 0,
+            wide::P_DR1 | wide::P_DR2 => self.ui.sub[3] = 1,
+            wide::P_ECHO => self.ui.sub[4] = 0,
+            wide::P_SPACE => self.ui.sub[4] = 1,
+            wide::P_MASTER => self.ui.sub[4] = 2,
+            _ => {}
+        }
+        let ws = self.wide_ws();
+        self.ui.items = wide::focus_items(&ws, panel);
+        if self.ui.focus >= self.ui.items.len() {
+            self.ui.focus = self.ui.items.len().saturating_sub(1);
+        }
+    }
+
     // ---- menu rows
 
     /// (label, shown value, param index) of the settings list.
@@ -439,6 +568,8 @@ impl PomplemouseApp {
                 v.push((label_of(p, m, eng), show(p, self.sh.n(p), m), Some(p)));
             }
         }
+        v.push(("Layout".to_string(), if self.wide_on { "Wide".to_string() } else { "Classic".to_string() }, None));
+        v.extend(self.core.pan.rows().into_iter().map(|(l, val)| (l.to_string(), val, None)));
         v
     }
 
@@ -491,6 +622,8 @@ impl App for PomplemouseApp {
         let m = self.models();
         let mut v: Vec<Param> = (0..N_PARAMS).map(|i| Param { label: defs()[i].label.clone(), value: show(i, self.sh.n(i), m), norm: Some(self.sh.n(i)) }).collect();
         v.push(Param { label: crate::clock::TRANSPORT_LABEL.into(), value: self.sh.transport.mode().label().into(), norm: Some(self.sh.transport.mode().norm()) });
+        v.push(Param { label: "Layout".into(), value: if self.wide_on { "Wide".into() } else { "Classic".into() }, norm: None });
+        v.extend(self.core.pan_params());
         v
     }
     fn restore_params(&mut self, saved: &[Param]) {
@@ -504,6 +637,10 @@ impl App for PomplemouseApp {
                 }
             }
         }
+        if let Some(l) = saved.iter().find(|p| p.label == "Layout") {
+            self.wide_on = l.value != "Classic";
+        }
+        self.core.pan_restore(saved);
         self.morph = None;
     }
     fn take_preset_request(&mut self) -> bool {
@@ -513,21 +650,27 @@ impl App for PomplemouseApp {
         self.menu().into_iter().map(|(l, v, _)| (l, v, false)).collect()
     }
     fn slint_row_shapes(&self) -> Vec<RowShape> {
-        let m = self.models();
-        self.menu()
-            .into_iter()
-            .map(|(label, _, p)| match p {
-                None if label == "Tempo" => RowShape::Slider(((self.sh.transport.bpm() - 30.0) / 270.0).clamp(0.0, 1.0)),
-                None => RowShape::choice(self.sh.transport.mode().index(), 2),
-                Some(p) => match kind_of(p, m) {
-                    PKind::Pick(l) => RowShape::choice(pick_of(l.len(), self.sh.n(p)), l.len()),
-                    _ => RowShape::Slider(self.sh.n(p)),
-                },
-            })
-            .collect()
+        let mut v = self.base_shapes();
+        let n = v.len();
+        v[n - 5] = RowShape::choice(self.wide_on as usize, 2);
+        for (i, sh) in self.core.pan_shapes().into_iter().enumerate() {
+            v[n - 4 + i] = sh;
+        }
+        v
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         let menu = self.menu();
+        if index + 5 >= menu.len() {
+            let k = index + 5 - menu.len();
+            if k == 0 {
+                if delta != 0 {
+                    self.wide_on = !self.wide_on;
+                }
+            } else {
+                self.core.pan_adjust(k - 1, delta);
+            }
+            return;
+        }
         match menu.get(index) {
             Some((_, _, None)) if index == 0 => {
                 let mode = self.sh.transport.mode().stepped(delta);
@@ -545,7 +688,11 @@ impl App for PomplemouseApp {
         }
     }
     fn hint(&self) -> String {
-        "PADS PLAY - K2 VALUE - K1 COARSE - DPAD FOCUS - R1 NEXT PAGE - L1 SUSTAIN".to_string()
+        if self.wide_on {
+            "PADS PLAY - SWIPE OR R1 FOR NEXT PANEL - HOLD A SLIDER FOR FINE - DOUBLE TAP RESETS".to_string()
+        } else {
+            "PADS PLAY - K2 VALUE - K1 COARSE - DPAD FOCUS - R1 NEXT PAGE - L1 SUSTAIN".to_string()
+        }
     }
     fn play_surface(&self) -> bool {
         true
@@ -615,7 +762,13 @@ impl App for PomplemouseApp {
         sh.bend.set(bend.clamp(-1.0, 1.0));
         sh.wheel.set(input.mod_wheel.max(input.stick[1].max(0.0)).clamp(0.0, 1.0));
         // navigation and editing
-        if input.shoulder_press[1] {
+        self.core.tick();
+        if self.wide_on {
+            self.wide_sync();
+        }
+        if input.shoulder_press[1] && self.wide_on {
+            self.core.next_panel(&wide::SPEC, true);
+        } else if input.shoulder_press[1] {
             self.ui.view = self.ui.view.next();
             self.ui.focus = 0;
         }
@@ -625,7 +778,16 @@ impl App for PomplemouseApp {
         if input.stick_click {
             self.ui.edit = 1 - self.ui.edit;
         }
-        if input.navigation_steps != 0 {
+        if input.navigation_steps != 0 && self.wide_on {
+            // the D-pad walks the controls of the panel, and hops to the next panel when it runs off the end
+            let n = self.ui.items.len() as i32;
+            let f = self.ui.focus as i32 + input.navigation_steps.signum();
+            if f < 0 || f >= n {
+                self.core.want_hop(input.navigation_steps);
+            } else {
+                self.ui.focus = f as usize;
+            }
+        } else if input.navigation_steps != 0 {
             let n = self.ui.items.len().max(1) as i32;
             self.ui.focus = (self.ui.focus as i32 + input.navigation_steps.signum()).rem_euclid(n) as usize;
         }
@@ -669,6 +831,7 @@ impl App for PomplemouseApp {
                     };
                     self.sh.set(p, d);
                 }
+                Some(h) if self.wide_on => self.wide_hit(h),
                 Some(h) => {
                     if let Some(z) = self.ui.zones.iter().find(|z| z.hit == h).copied() {
                         let _ = self.do_hit(z);
@@ -692,6 +855,16 @@ impl App for PomplemouseApp {
         let _ = fb.draw_iter(px);
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.wide_on {
+            if let Some(f) = self.core.take_focus() {
+                self.at = f;
+            }
+            let at = self.at;
+            return match crate::ui_kit::pan::rest_picture(self, at) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         self.paint();
         SlintExtra::Screen(ScreenExtra { frame_rgba: self.canvas.px.clone(), width: skin::PW as u32, height: skin::PH as u32 })
     }
@@ -703,6 +876,24 @@ impl App for PomplemouseApp {
         } else {
             self.touch_move(x, y);
         }
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.wide_on.then_some(&wide::SPEC)
+    }
+    fn paint_window(&mut self, view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        self.paint_wide(view_x)
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        self.pointer_wide(x, y, view_x)
+    }
+    fn focus_panel(&mut self) -> Option<usize> {
+        self.core.take_focus()
+    }
+    fn take_panel_hop(&mut self) -> i32 {
+        self.core.take_hop()
+    }
+    fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings {
+        self.core.pan
     }
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
         if self.taken {

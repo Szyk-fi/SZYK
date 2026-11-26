@@ -76,6 +76,24 @@ click swaps the edit layer between A and B.
 and FX), Arps 14, Textures 13, Pads 11, Voices 9. Every model has at least six. They pass the shared acceptance
 harness (sound, sane peak, clean tail, unique). Masters are trimmed by the ignored test `trim_the_levels`.
 
+## The wide canvas (default layout)
+
+Pomplemouse is on the side-scrolling canvas (`docs/WIDE_CANVAS.md`): eleven panels of 704 px. PLAY / STOP, tempo - / window / +, PRESETS and the layer line stay put at the top of every panel.
+
+| Panel | What is on it |
+|---|---|
+| MODELS | the A / B layer keys (the key picks the layer the model keys below work on), LAYERS and SPLIT, the twelve model keys (A / B marks which layer wears it), the two levels and pans, OCT, MASTER, PANIC |
+| A / B | a live picture of the voice (filter curve, scope, keys, formants, engine, drum rings, by model) over all the controls of that layer's model, five to a row (up to twenty) |
+| ARP | the keyboard with held keys and the note the arp is playing, the seven arp controls, the staircase of what it played |
+| SEQ | ON, RATE, LEN, SWING, TARGET, TRANS, GATE, the sixteen steps (tap to select, tap the selected one to switch it), the ten step keys (NOTE, OCT, ON, ACC, SLIDE, TIE, RATCH, CLEAR) and a line saying what the step is |
+| DRUMS / DRUMS 2 | four drum lanes each of sixteen cells, the accent row on both, and the sequencer controls for that side |
+| ECHO / SPACE / MASTER | the tape echo (reels, loop, heads), the modulation and the room, the pump curve, the sweep and the limiter; each with all its controls |
+| SCENES | the eight scene slots (tap to recall), STORE, MORPH time |
+
+Every control of the app is on a slider (>= 48 px both ways) or a button. A finger held still on a slider drops into fine adjust (`ui_kit::fine`), a double tap puts a slider back to its default (the model's own default for a voice control). **R1** hops to the next panel, the D-pad walks the controls of the panel and hops when it runs off the end; the pads, the knobs and the transport keys work as before. The last four rows of the settings are the pan rows; the row before them, **Layout**, switches to the **Classic** 800 x 480 picture (MODELS, PANEL, ARP, SEQ, FX, SCENES, `src/apps/pomplemouse/ui.rs`), which is kept as it was.
+
+Code: `src/apps/pomplemouse/wide.rs` (the panels as one list of widgets, drawn and hit-tested from the same list; the buttons carry the classic picture's own `Hit`, so the touch logic is shared), `src/ui_kit/wide_kit.rs`, the hooks in `mod.rs`. Tests: `src/apps/pomplemouse/wide_tests.rs` (every control on a panel for every model on both layers, the touch map passes the audit for six pairs of models, every panel paints and differs, a finger sets every slider, the buttons, steps, lanes and accent row, double tap, R1 / D-pad / Layout and its save, the sound is bit-exact while painting). Pictures: `POMPLE_PICS=<dir> cargo test --release --lib pomplemouse::wide_tests::pictures`. The step cells are 44 px wide and the lane cells 39 x 45 px: smaller than the 48 px rule, because sixteen steps must share 704 px (the classic cells were 46 x 100 and 42 x 36).
+
 ## Limits (honest)
 
 * Nothing has been heard by ear by the author; the tests measure pitch, aliasing, filter response, timing and level.

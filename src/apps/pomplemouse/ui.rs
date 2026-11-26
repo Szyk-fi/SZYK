@@ -311,6 +311,21 @@ impl Ui {
         }
     }
 
+    /// Follows the arpeggiator's note for the staircase picture (the wide canvas has no paint pass of its own to do it).
+    pub(super) fn track_arp(&mut self, note: u8) {
+        if note != self.last_arp || self.hist.is_empty() {
+            self.last_arp = note;
+            self.hist.push(note);
+            if self.hist.len() > 48 {
+                self.hist.remove(0);
+            }
+        }
+    }
+
+    pub(super) fn history(&self) -> &[u8] {
+        &self.hist
+    }
+
     fn view_ix(&self) -> usize {
         View::ALL.iter().position(|v| *v == self.view).unwrap_or(0)
     }
