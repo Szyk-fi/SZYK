@@ -32,6 +32,14 @@ pub enum Face {
     C24,
     /// Barlow Condensed 600, 46 px: the one large word or number of a screen.
     C46,
+    /// Barlow Condensed 600, 16 px: the legends printed on a pedal (knob names, taglines, short names).
+    C16,
+    /// Righteous 24 px: a pedal's name plate, the rounded retro lettering.
+    PRight,
+    /// Rajdhani Bold 26 px: a pedal's name plate, the squared studio lettering.
+    PRaj,
+    /// DM Serif Display 24 px: a pedal's name plate, the vintage lettering.
+    PSerif,
 }
 
 impl Face {
@@ -43,6 +51,10 @@ impl Face {
             Face::C14 => include_bytes!("type/barlow-condensed-semibold-14.bin"),
             Face::C24 => include_bytes!("type/barlow-condensed-semibold-24.bin"),
             Face::C46 => include_bytes!("type/barlow-condensed-semibold-46.bin"),
+            Face::C16 => include_bytes!("type/barlow-condensed-semibold-16.bin"),
+            Face::PRight => include_bytes!("type/righteous-24.bin"),
+            Face::PRaj => include_bytes!("type/rajdhani-bold-26.bin"),
+            Face::PSerif => include_bytes!("type/dmserif-24.bin"),
         }
     }
     /// The size in pixels.

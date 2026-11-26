@@ -283,3 +283,13 @@ under 48 px, nothing overlapping), and the sound is bit-exact whether or not the
 
 Not done: dragging a pedal to reorder it (MOVE keys instead); the D-pad does not hop panels at the ends of a list; the picker has no
 on-screen alphabet strip, only the letter stepper; nothing seen on a Rove.
+
+## 2026-11-26: it looks like a pedalboard (branch `pedalboard-pedals`)
+
+The wide canvas is drawn as pedals and patch cables (`src/apps/pedalboard/board_view.rs`; panels in `wide.rs`). Max: "It needs pedals, and cables", then "I like the second view" and "fix the text, it's very sterile".
+
+* **PEDAL panel** (the one the app opens on): the STRIP on top (ten small pedals, the cable running in at the left and out at the right, tap to open, drag sideways to reorder with a marker where it will land), then the pedal's enclosure in its family's colour (11 colours, darker when bypassed) with four screws, a name plate, a dial per face control (up to 12; six or fewer are big, more are a compact two rows, the rest are on EDIT), ON / BYPASS, `<` `>`, aux, lane, MOVE, SWAP, EDIT, CLEAR, CAP and the footswitch (tap = bypass).
+* **BOARD panel**: the ten pedals in two rows of five with a footswitch each (tap the body to open, the footswitch to bypass, drag to move), cables behind them: series is one rail, parallel has a rail per lane, brightness follows the level out of each pedal, grey when muted. SERIES / PARALLEL, input, lane split and balance and the scenes are under it.
+* **Lettering**: the name in a display face chosen by the family (Righteous, Rajdhani Bold, DM Serif Display, all SIL OFL, baked by `tools/gen_ui_type.py` into `src/ui_kit/type/`), a rule under it, the family and slot in tracked Barlow Condensed capitals, a printed pictogram per family, knob legends above each dial, eleven tick marks round each knob and the value in a recessed window. Ink is black or white, whichever has more contrast on the enclosure (`theme::contrast`, at least 4.5 for every family, lit or bypassed; Modulation and Filter were nudged to reach it). Everything is flat (no gradients, shadows or rotation), 14 px or more.
+* **Touch**: dials turn by vertical drag (100 px is the whole sweep, a quarter as fast well to the side), switches step per 28 px of drag or per tap; all targets are at least 48 px (checked by the audit). Sound is untouched (the hash test still passes bit for bit).
+* Tests: `board_view.rs` (contrast, cable runs, hit-testing, dial geometry), `wide_tests.rs` (`the_strip_and_the_board_answer_a_finger`, dial and switch drags, every face control a dial or an EDIT slider, touch audit, every panel paints). Pictures: `PEDALBOARD_PICS=<dir>` also writes one PEDAL panel per family.

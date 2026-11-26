@@ -3,6 +3,7 @@
 
 use super::wide::*;
 use super::*;
+use super::board_view as bv;
 use crate::ui_kit::wide_kit::{audit, Kind as WKind, Wd};
 use std::sync::atomic::AtomicUsize;
 
@@ -56,6 +57,22 @@ fn find(a: &PedalboardApp, act: WAct) -> Wd<WAct> {
     a.wide_ws().into_iter().find(|w| w.act == Some(act)).unwrap_or_else(|| panic!("no key for {act:?}"))
 }
 
+/// A drawn surface (the strip, the board, a dial, the footswitch).
+fn surf(a: &PedalboardApp, id: usize) -> Wd<WAct> {
+    a.wide_ws().into_iter().find(|w| matches!(w.kind, WKind::Custom { id: i, touch: true } if i == id)).unwrap_or_else(|| panic!("no surface {id}"))
+}
+
+/// A finger down at (fx, fy) of the widget, dragged to (tx, ty), and up. Fractions of its rectangle.
+fn touch(a: &mut PedalboardApp, w: &Wd<WAct>, from: (f32, f32), to: (f32, f32)) {
+    let view = view_of_panel(panel_of(w)) as f32;
+    let at = |(fx, fy): (f32, f32)| (w.r.x as f32 + w.r.w as f32 * fx - view, w.r.y as f32 + w.r.h as f32 * fy);
+    let (x, y) = at(from);
+    a.pointer_wide(x, y, view);
+    let (x, y) = at(to);
+    a.pointer_wide(x, y, view);
+    a.pointer_wide(-1.0, -1.0, view);
+}
+
 fn slider(a: &PedalboardApp, id: usize) -> Wd<WAct> {
     a.wide_ws().into_iter().find(|w| matches!(w.kind, WKind::Slider { id: i, .. } if i == id)).unwrap_or_else(|| panic!("no slider {id}"))
 }
@@ -95,8 +112,11 @@ fn every_control_is_on_a_panel() {
     a.ui.slot = s;
     let def = a.def(s).unwrap();
     let ids: Vec<usize> = a.wide_ws().iter().filter_map(|w| if let WKind::Slider { id, .. } = w.kind { Some(id) } else { None }).collect();
+    let dials = bv::dial_ctls(def);
+    let n = dials.len();
     for i in Ui::items(def) {
-        assert!(ids.contains(&i), "face control {i} has no slider");
+        let on_face = dials.contains(&i) && a.wide_ws().iter().any(|w| matches!(w.kind, WKind::Custom { id, touch: true } if id == bv::dial_id(n, i)));
+        assert!(on_face || ids.contains(&i), "face control {i} is neither a dial nor a slider");
     }
     // the hidden layer: every row of EDIT turns up on some page
     let rows = Ui::edit_rows(def);
@@ -119,13 +139,15 @@ fn every_control_is_on_a_panel() {
     }
     let ws = a.wide_ws();
     let mut acts = vec![Act::Boards, Act::Mute, Act::Tap, Act::Parallel(true), Act::Parallel(false), Act::CycleInput, Act::Split(true), Act::Split(false), Act::Prev, Act::Next, Act::Edit, Act::Swap, Act::Clear, Act::Back, Act::SceneMode(true), Act::SceneMode(false), Act::Source(true), Act::Source(false), Act::Bass, Act::Replay, Act::Page(1), Act::Page(-1), Act::Letter(1), Act::Letter(-1), Act::Foot(s)];
-    acts.extend((0..SLOTS).map(Act::Tile));
     acts.extend((0..SCENES).flat_map(|i| [Act::SceneQuick(i), Act::Scene(i)]));
     acts.extend((0..3).map(Act::OutMode));
     acts.extend((0..picker::NFILT).map(|i| Act::Cat(picker::ORDER[i])));
     acts.extend((0..picker::PER_PAGE).flat_map(|j| [Act::Pick(j), Act::Fav(j)]));
     for act in acts {
         assert!(ws.iter().any(|w| w.act == Some(WAct::Ui(act))), "no key for {act:?}");
+    }
+    for id in [bv::C_STRIP, bv::C_BOARD, bv::C_FOOT] {
+        assert!(ws.iter().any(|w| matches!(w.kind, WKind::Custom { id: i, touch: true } if i == id)), "no surface {id}");
     }
     for act in [WAct::Move(-1), WAct::Move(1), WAct::A4(-1), WAct::A4(1), WAct::Scroll(-1), WAct::Scroll(1)] {
         assert!(ws.iter().any(|w| w.act == Some(act)), "no key for {act:?}");
@@ -167,29 +189,83 @@ fn a_finger_sets_the_sliders() {
     let w = slider(&a, S_TEMPO);
     press(&mut a, &w, 0.92);
     assert!(a.sh.bpm.get() > 240.0, "tempo {}", a.sh.bpm.get());
-    // a dial of the pedal
+    // a dial of the pedal: a finger drawn up turns it up, down turns it down
     let def = a.def(s).unwrap();
-    let i = *Ui::items(def).iter().find(|i| Ui::ctl_switch(def, **i).is_none()).expect("a dial");
+    let n = bv::dial_ctls(def).len();
+    let i = *bv::dial_ctls(def).iter().find(|i| Ui::ctl_switch(def, **i).is_none()).expect("a dial");
     a.sh.slots[s].set_pos(i, 0.0);
-    let w = slider(&a, i);
-    press(&mut a, &w, 0.9);
+    let w = surf(&a, bv::dial_id(n, i));
+    touch(&mut a, &w, (0.5, 0.95), (0.5, 0.05));
     assert!(a.sh.slots[s].pos(i) > 0.7, "dial {i} read {}", a.sh.slots[s].pos(i));
-    // the bottom of the track puts it back
-    press(&mut a, &w, 0.02);
-    assert!(a.sh.slots[s].pos(i) < 0.2);
-    // a switch lands on one of its own positions
-    if let Some(sw) = Ui::items(def).into_iter().find(|i| Ui::ctl_switch(def, *i).is_some()) {
-        let n = Ui::ctl_switch(def, sw).unwrap();
-        let w = slider(&a, sw);
-        press(&mut a, &w, 0.99);
-        assert!((a.sh.slots[s].pos(sw) - 1.0).abs() < 1e-3, "switch {sw} of {n} read {}", a.sh.slots[s].pos(sw));
+    touch(&mut a, &w, (0.5, 0.05), (0.5, 0.95));
+    assert!(a.sh.slots[s].pos(i) < 0.2, "dial {i} read {}", a.sh.slots[s].pos(i));
+    // far to the side it is finer: the same stroke moves it a quarter as far
+    a.sh.slots[s].set_pos(i, 0.0);
+    touch(&mut a, &w, (0.05, 0.95), (0.95, 0.05));
+    let fine = a.sh.slots[s].pos(i);
+    assert!(fine > 0.05 && fine < 0.5, "fine stroke moved it {fine}");
+    // a switch: a tap takes it to the next position, and wraps at the end
+    if let Some(sw) = bv::dial_ctls(def).into_iter().find(|i| Ui::ctl_switch(def, *i).is_some()) {
+        let steps = Ui::ctl_switch(def, sw).unwrap() as i32;
+        a.sh.slots[s].set_pos(sw, 0.0);
+        let w = surf(&a, bv::dial_id(n, sw));
+        for k in 1..=steps {
+            touch(&mut a, &w, (0.5, 0.5), (0.5, 0.5));
+            let cur = (a.sh.slots[s].pos(sw) * (steps - 1) as f32).round() as i32;
+            assert_eq!(cur, k % steps, "switch {sw} after {k} taps");
+        }
     }
+}
+
+#[test]
+fn the_strip_and_the_board_answer_a_finger() {
+    let mut a = wide_app();
+    let s = first_pedal(&a);
+    a.ui.slot = s;
+    let pos = a.pos_of(s);
+    // tap a pedal on the strip: it is the one worked on
+    let strip = surf(&a, bv::C_STRIP);
+    let other = (0..SLOTS).find(|p| *p != pos && a.kind(a.slot_at(*p)) != EMPTY).expect("two pedals");
+    let fx = |p: usize| (bv::strip_x(p) + bv::TILE_W / 2) as f32 / 704.0;
+    touch(&mut a, &strip, (fx(other), 0.5), (fx(other), 0.5));
+    assert_eq!(a.ui.slot, a.slot_at(other));
+    assert_eq!(a.ui.view, View::Face);
+    // drag one along the strip: it moves in the chain
+    let slot = a.slot_at(other);
+    let to = if other + 1 < SLOTS { other + 1 } else { other - 1 };
+    touch(&mut a, &strip, (fx(other), 0.5), (fx(to), 0.5));
+    assert_eq!(a.pos_of(slot), to);
+    // a footswitch tap on the board toggles it; a tap on the body opens it
+    let board = surf(&a, bv::C_BOARD);
+    let p = a.pos_of(slot);
+    let (bx, by) = bv::board_rect(p);
+    let before = a.sh.slots[slot].bypass.load(Ordering::Relaxed);
+    touch(&mut a, &board, ((bx + 60) as f32 / 704.0, (by + bv::BT_H - 20) as f32 / bv::BOARD_H as f32), ((bx + 60) as f32 / 704.0, (by + bv::BT_H - 20) as f32 / bv::BOARD_H as f32));
+    assert_ne!(a.sh.slots[slot].bypass.load(Ordering::Relaxed), before);
+    a.ui.view = View::Board;
+    a.ui.slot = s;
+    touch(&mut a, &board, ((bx + 60) as f32 / 704.0, (by + 12) as f32 / bv::BOARD_H as f32), ((bx + 60) as f32 / 704.0, (by + 12) as f32 / bv::BOARD_H as f32));
+    assert_eq!(a.ui.slot, slot);
+    assert_eq!(a.ui.view, View::Face);
+    // drag a tile to the other row
+    let from = a.pos_of(slot);
+    let dest = (from + 5) % SLOTS;
+    let (fx0, fy0) = bv::board_rect(from);
+    let (dx, dy) = bv::board_rect(dest);
+    touch(&mut a, &board, ((fx0 + 60) as f32 / 704.0, (fy0 + 12) as f32 / bv::BOARD_H as f32), ((dx + bv::BT_W / 2) as f32 / 704.0, (dy + bv::BT_H / 2) as f32 / bv::BOARD_H as f32));
+    assert_eq!(a.pos_of(slot), dest);
+    // the footswitch on the PEDAL panel
+    let foot = surf(&a, bv::C_FOOT);
+    let before = a.sh.slots[slot].bypass.load(Ordering::Relaxed);
+    touch(&mut a, &foot, (0.8, 0.5), (0.8, 0.5));
+    assert_ne!(a.sh.slots[slot].bypass.load(Ordering::Relaxed), before);
 }
 
 #[test]
 fn buttons_do_their_job() {
     let mut a = wide_app();
     let s = first_pedal(&a);
+    a.ui.slot = s;
     // the footswitch
     let before = a.sh.slots[s].bypass.load(Ordering::Relaxed);
     let w = find(&a, WAct::Ui(Act::Foot(s)));
@@ -199,10 +275,10 @@ fn buttons_do_their_job() {
     let w = find(&a, WAct::Ui(Act::Mute));
     press(&mut a, &w, 0.5);
     assert!(a.sh.mute.load(Ordering::Relaxed));
-    // a tile opens its pedal and the PEDAL panel comes into view
+    // a pedal opens and the PEDAL panel comes into view
     let pos = a.pos_of(s);
-    let w = find(&a, WAct::Ui(Act::Tile(pos)));
-    press(&mut a, &w, 0.5);
+    a.ui.view = View::Board;
+    a.wide_act(WAct::Ui(Act::Tile(pos)));
     assert_eq!(a.ui.view, View::Face);
     assert_eq!(a.ui.slot, s);
     assert_eq!(a.core.take_focus(), Some(P_PEDAL));
@@ -309,6 +385,13 @@ fn pictures() {
     a.ui.cat = 3;
     let names = ["board", "pedal", "edit", "add", "scenes", "setup", "tuner"];
     std::fs::create_dir_all(&dir).unwrap();
+    let write = |px: &[u8], file: String| {
+        let f = std::fs::File::create(std::path::Path::new(&dir).join(file)).unwrap();
+        let mut enc = png::Encoder::new(std::io::BufWriter::new(f), 800, 432);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(px).unwrap();
+    };
     let mut buf = vec![0.0f32; 1024];
     for (i, name) in names.iter().enumerate() {
         for _ in 0..30 {
@@ -317,10 +400,15 @@ fn pictures() {
             let _ = a.paint_wide(view_of_panel(i));
         }
         let px = a.paint_wide(view_of_panel(i));
-        let f = std::fs::File::create(std::path::Path::new(&dir).join(format!("pedalboard-{:02}-{name}.png", i + 1))).unwrap();
-        let mut enc = png::Encoder::new(std::io::BufWriter::new(f), 800, 432);
-        enc.set_color(png::ColorType::Rgba);
-        enc.set_depth(png::BitDepth::Eight);
-        enc.write_header().unwrap().write_image_data(&px).unwrap();
+        write(&px, format!("pedalboard-{:02}-{name}.png", i + 1));
+    }
+    // the pedal panel in each family's enclosure, the first pedal of the family in the slot
+    for cat in super::defs::Cat::ALL {
+        let Some(di) = all().iter().position(|d| d.cat == cat) else { continue };
+        a.sh.load(s, di, true);
+        a.sh.slots[s].bypass.store(false, Ordering::Relaxed);
+        a.ui.ctl = Ui::items(all()[di])[0];
+        let px = a.paint_wide(view_of_panel(P_PEDAL));
+        write(&px, format!("pedalboard-family-{}.png", cat.name().to_lowercase().replace(' ', "-").replace('&', "and")));
     }
 }
