@@ -99,3 +99,21 @@ canvas (no artwork, names or layouts from other products). Code: `ui.rs` (pages 
 - SONG: arrangement timeline (section width proportional to length, per-lane blocks coloured by pattern bank, repeat ticks, loop range,
   moving playhead); tapping a block selects its section.
 - Not heard or measured on hardware; touch targets in a few rows are 32 px high (tools 34) to fit the hero visuals.
+
+## The wide canvas (default layout)
+
+Acid Lab is on the side-scrolling canvas (`docs/WIDE_CANVAS.md`): eleven panels of 704 px. The transport (PLAY / STOP, tempo - / window / +, PATTERN / SONG, PRESETS) and the status line stay put on every panel.
+
+| Panel | What is on it |
+|---|---|
+| BASS 1 / BASS 2 | the pattern chooser (a bank key that steps on, the eight patterns of the bank), the piano roll (tap a step to select it), the step editor (NOTE, OCT, ACCENT, SLIDE, TIE, REST), COPY / PASTE / CLEAR / SHIFT / RANDOM / MUTATE / UNDO, LEN, PAGE, XPOSE, REC and the wave switch |
+| B1 SOUND / B2 SOUND | the live filter curve (resting cutoff, the envelope's reach, where the sweep is now) and all fifteen controls of the bass |
+| DRUMS / DRUMS 2 | the step grid of six voices each (tap a cell to toggle it, the left column picks and plays a voice), the step editor (STEP, ACCENT, FLAM, HEAR, VOICE -/+), the pattern tools; DRUMS 2 also has LEN, PAGE, REC, the kit and the drum accent |
+| VOICES / VOICES 2 | tune, decay and level of the twelve drum voices; the name key plays the voice |
+| MIX | the four strips: level, pan (kit for the drums), the two sends, MUTE / SOLO, the route key; the master with gate length, swing and the gain reduction |
+| FX | the delay (division, taps on a beat grid), the drive curve, the compressor curve with the live point, the limiter with peak and ceiling, and all thirteen sliders |
+| SONG | the timeline (tap a section), the section table (tap a field, FIELD -/+ change it), ADD / INSERT / DELETE / DUP, PLAY AT (play from the selected section), LOOP and its ends, UP / DOWN |
+
+All 89 controls are on a slider (>= 48 px both ways) or a button. A finger held still on a slider drops into fine adjust (`ui_kit::fine`), a double tap puts a slider back to its default. **R1** hops to the next panel, the D-pad walks the controls of the panel and hops when it runs off the end; the pads, the knobs and the transport keys work on the view the panel belongs to, as before. The last four rows of the settings are the pan rows; the row before them, **Layout**, switches to the **Classic** 800 x 480 picture (BASS 1, BASS 2, DRUMS, MIX, FX, SONG, `src/apps/acidlab/ui.rs`), which is kept as it was.
+
+Code: `src/apps/acidlab/wide.rs` (the panels as one list of widgets, drawn and hit-tested from the same list; the buttons carry the classic picture's own `Hit`, so the touch logic is shared), `src/ui_kit/wide_kit.rs`, the hooks in `mod.rs`. Tests: `src/apps/acidlab/wide_tests.rs` (every control on a panel, the touch map passes the audit, every panel paints and differs, a finger sets every slider, the buttons, the roll, the grid, the timeline and the tempo window, double tap, R1 / D-pad / Layout and its save, the sound is bit-exact while painting). Pictures: `ACIDLAB_PICS=<dir> cargo test --release --lib acidlab::wide_tests::pictures`. The step cells are 44 px wide on the roll and 39 x 24 px on the drum grid (the classic grid was 43 x 15): smaller than the 48 px rule, because 16 steps (and six voices) must share one panel.

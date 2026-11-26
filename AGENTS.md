@@ -3452,3 +3452,10 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - What: seven panels with both layers side by side, all 95 controls reachable, fine adjust on every slider, live filter / envelope / ensemble / keyboard graphs; the old picture stays behind the Layout row and the old tests run on it.
 - Tests: wide_kit unit tests and the ten `colossus::wide_tests`; the old Colossus tests unchanged (70 colossus tests pass); the sound is bit-exact with the picture being painted.
 - Not done: nothing seen on a Rove; fine adjust and the D-pad hop untested by hand; the hero dials do not yet pull their panel into view.
+
+### 26 Nov 2026 (wide-apps): Acid Lab on the wide canvas
+- Owner request: second of five apps to the side-scrolling canvas. Branch `wide-apps`, not pushed or merged.
+- Files: `src/apps/acidlab/wide.rs`, `wide_tests.rs`, hooks in `mod.rs`, `Ui::advance` made `pub(super)`; docs `docs/ACID_LAB.md`, `docs/WIDE_CANVAS.md`, `docs/USER_MANUAL.md`, `docs/CONTROL_CONTRACT.md`.
+- What: eleven panels (a pattern and a sound panel per bass, two drum grids, two drum voice panels, MIX, FX, SONG), all 89 controls on a slider or button, the classic picture kept behind the Layout row (tests run on it: `with_dir` builds Classic, `new` / the launcher build Wide). The buttons carry the classic `Hit`, so the touch logic is shared.
+- Tests: the 75 `acidlab` tests pass (nine new wide ones); the sound is bit-exact while the picture is painted.
+- Not done: nothing seen on a Rove; roll cells are 44 px wide and drum cells 39 x 24 px; the D-pad and fine adjust untried by hand; the MIX strips have no vertical faders (horizontal sliders instead).

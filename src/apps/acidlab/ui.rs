@@ -1152,7 +1152,7 @@ impl Ui {
 
     // ---------------------------------------------------------------- frame
     /// Follow the meters, the gain-reduction hold and the bass envelopes by the time since the last picture.
-    fn advance(&mut self, f: &Frame) {
+    pub(super) fn advance(&mut self, f: &Frame) {
         let sh = f.sh;
         self.dt = (f.secs - self.last_secs).clamp(0.0, 0.1);
         self.last_secs = f.secs;

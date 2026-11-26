@@ -18,12 +18,15 @@ pub mod params;
 pub mod pattern;
 pub mod presets;
 pub mod ui;
+pub mod wide;
 #[cfg(test)]
 mod preset_tests;
 pub mod skin;
 pub mod widgets;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wide_tests;
 
 use crate::app::{App, Input, Param, ScreenExtra, SlintExtra};
 use crate::apps::pedalboard::canvas::Canvas;
@@ -32,6 +35,7 @@ use crate::clock::{Clock, Transport, TransportMode};
 use crate::display::FrameBuffer;
 use crate::modbus::{GateJack, ModBus};
 use crate::note_bus::{NoteBus, NoteOut, NoteRoute};
+use crate::ui_kit::wide_kit::{Out, Phase, WideCore};
 use engine::*;
 use params::*;
 use pattern::*;
@@ -67,6 +71,12 @@ pub struct AcidLabApp {
     secs: f32,
     octave: i32,
     preset_req: bool,
+    /// the wide canvas (true) or the old 800 x 480 picture (false, the Layout setting)
+    pub(crate) wide_on: bool,
+    core: WideCore,
+    /// the panel the rest picture shows
+    at: usize,
+    wide_tap: Option<(usize, f32)>,
 }
 
 fn save_dir() -> std::path::PathBuf {
@@ -76,7 +86,9 @@ fn save_dir() -> std::path::PathBuf {
 
 impl AcidLabApp {
     pub fn new(modbus: Arc<ModBus>, bus: Option<Arc<NoteBus>>, clock: Arc<Clock>) -> Self {
-        Self::with_dir(modbus, bus, clock, save_dir())
+        let mut a = Self::with_dir(modbus, bus, clock, save_dir());
+        a.wide_on = true;
+        a
     }
 
     pub fn with_dir(modbus: Arc<ModBus>, bus: Option<Arc<NoteBus>>, clock: Arc<Clock>, dir: std::path::PathBuf) -> Self {
@@ -117,6 +129,10 @@ impl AcidLabApp {
             secs: 0.0,
             octave: 0,
             preset_req: false,
+            wide_on: false,
+            core: WideCore::new(),
+            at: 0,
+            wide_tap: None,
         }
     }
 
@@ -647,6 +663,91 @@ impl AcidLabApp {
         }
     }
 
+    // ---- the wide canvas
+    fn routes_now(&self) -> [String; 3] {
+        [self.routes[0].label(), self.routes[1].label(), self.routes[2].label()]
+    }
+
+    pub(crate) fn wide_ws(&self) -> Vec<crate::ui_kit::wide_kit::Wd<Hit>> {
+        let routes = self.routes_now();
+        wide::build(&wide::Model { sh: &self.sh, ui: &self.ui, routes: &routes, can_undo: self.undo.is_some(), has_clip: self.clip.is_some(), status: &self.status })
+    }
+
+    pub(crate) fn paint_wide(&mut self, view_x: i32) -> Vec<u8> {
+        let routes = self.routes_now();
+        {
+            let frame = Frame { sh: &self.sh, routes: routes.clone(), can_undo: self.undo.is_some(), has_clip: self.clip.is_some(), secs: self.secs, status: &self.status };
+            self.ui.advance(&frame);
+        }
+        let ws = wide::build(&wide::Model { sh: &self.sh, ui: &self.ui, routes: &routes, can_undo: self.undo.is_some(), has_clip: self.clip.is_some(), status: &self.status });
+        let pc = wide::Paint { sh: &self.sh, ui: &self.ui, secs: self.secs };
+        self.core.paint(&ws, view_x, &mut |c, r, id| wide::paint_custom(c, r, id, &pc))
+    }
+
+    pub(crate) fn pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        let ws = self.wide_ws();
+        let (hit, out) = self.core.pointer_at(&ws, x, y, view_x);
+        self.apply_wide(out);
+        hit
+    }
+
+    fn apply_wide(&mut self, out: Out<Hit>) {
+        match out {
+            Out::None => {}
+            Out::Act(h) => {
+                self.do_hit(Zone { r: ui::Rect::default(), hit: h }, 0.0, 0.0);
+            }
+            Out::Set { id, t, idx, first } => {
+                let again = first && self.wide_tap.map(|(p, at)| p == id && self.secs - at < 0.45).unwrap_or(false);
+                if first {
+                    self.wide_tap = Some((id, self.secs));
+                    if let Some(i) = self.ui.items.iter().position(|a| *a == Act::Param(id)) {
+                        self.ui.focus = i;
+                    }
+                }
+                if again {
+                    self.sh.set(id, defs()[id].def);
+                    self.wide_tap = None;
+                } else {
+                    let res = wide::res_of(id);
+                    let v = if idx >= 0 && res > 1 { idx as f32 / (res - 1) as f32 } else { t };
+                    self.sh.set(id, v.clamp(0.0, 1.0));
+                }
+            }
+            Out::Touch { id, fx, fy, phase } => {
+                if id == wide::C_TEMPO {
+                    if phase != Phase::Up {
+                        self.sh.set_tempo((60.0 + fx.clamp(0.0, 1.0) * 140.0).round());
+                    }
+                } else if phase == Phase::Down {
+                    let h = {
+                        let routes = self.routes_now();
+                        let m = wide::Model { sh: &self.sh, ui: &self.ui, routes: &routes, can_undo: self.undo.is_some(), has_clip: self.clip.is_some(), status: &self.status };
+                        wide::touch_hit(&m, id, fx, fy)
+                    };
+                    if let Some(h) = h {
+                        self.do_hit(Zone { r: ui::Rect::default(), hit: h }, 0.0, 0.0);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The hardware's view of the panel on screen: the classic view the keys and knobs work on, and what the D-pad can sit on.
+    fn wide_sync(&mut self) {
+        let panel = self.core.current_panel(&wide::SPEC);
+        self.ui.view = wide::view_of(panel);
+        let ws = self.wide_ws();
+        self.ui.items = wide::focus_items(&ws, panel);
+        if self.ui.focus >= self.ui.items.len() {
+            self.ui.focus = self.ui.items.len().saturating_sub(1);
+        }
+    }
+
+    fn layout_row(&self) -> (String, String, bool) {
+        ("Layout".to_string(), if self.wide_on { "Wide".to_string() } else { "Classic".to_string() }, false)
+    }
+
     fn hint_text(&self) -> &'static str {
         match self.ui.view {
             View::Bass1 | View::Bass2 => "PADS NOTES - L1+PAD ACCENT - K1 STEP - K2 VALUE - K1 PRESS PLAY - R1 NEXT PAGE",
@@ -670,6 +771,9 @@ impl App for AcidLabApp {
     fn instance_params(&self) -> Vec<Param> {
         let mut v = presets::snapshot_params(&self.sh);
         v.push(Param { label: crate::clock::TRANSPORT_LABEL.into(), value: self.sh.clock.mode().label().into(), norm: Some(self.sh.clock.mode().norm()) });
+        let l = self.layout_row();
+        v.push(Param { label: l.0, value: l.1, norm: None });
+        v.extend(self.core.pan_params());
         v
     }
     fn restore_params(&mut self, saved: &[Param]) {
@@ -678,6 +782,10 @@ impl App for AcidLabApp {
             self.sh.clock.set_mode(TransportMode::from_norm(n));
         }
         presets::restore_params(&self.sh, saved);
+        if let Some(l) = saved.iter().find(|p| p.label == "Layout") {
+            self.wide_on = l.value != "Classic";
+        }
+        self.core.pan_restore(saved);
     }
     fn presets(&mut self) -> Option<&mut dyn crate::app::PresetSource> {
         Some(&mut self.pre)
@@ -696,6 +804,8 @@ impl App for AcidLabApp {
         r.push(("Tempo".to_string(), format!("{:.1}", self.sh.tempo()), false));
         r.push(("Song Mode".to_string(), if self.sh.is_song() { "SONG".into() } else { "PATTERN".into() }, false));
         r.extend((0..N_PARAMS).map(|i| (defs()[i].label.clone(), show(i, self.sh.n(i)), false)));
+        r.push(self.layout_row());
+        r.extend(self.core.pan.rows().into_iter().map(|(l, v)| (l.to_string(), v, false)));
         r
     }
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
@@ -719,10 +829,25 @@ impl App for AcidLabApp {
                 _ => RowShape::Slider(n),
             });
         }
+        v.push(RowShape::choice(self.wide_on as usize, 2));
+        v.extend(self.core.pan_shapes());
         v
     }
     fn hint(&self) -> String {
-        self.hint_text().to_string()
+        if self.wide_on { "PADS PLAY - SWIPE OR R1 FOR NEXT PANEL - HOLD A SLIDER FOR FINE - DOUBLE TAP RESETS".to_string() } else { self.hint_text().to_string() }
+    }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        let n = self.instrument_settings().len();
+        if index + 5 >= n {
+            let k = index + 5 - n;
+            if k == 0 {
+                if delta != 0 {
+                    self.wide_on = !self.wide_on;
+                }
+            } else {
+                self.core.pan_adjust(k - 1, delta);
+            }
+        }
     }
     fn play_surface(&self) -> bool {
         true
@@ -762,6 +887,10 @@ impl App for AcidLabApp {
         if self.status_age > 4.0 {
             self.status.clear();
         }
+        self.core.tick();
+        if self.wide_on {
+            self.wide_sync();
+        }
         let l1 = input.shoulders[0];
         for k in 0..16 {
             if input.grid[k] && !self.prev_pad[k] {
@@ -769,7 +898,9 @@ impl App for AcidLabApp {
             }
         }
         self.prev_pad = input.grid;
-        if input.shoulder_press[1] {
+        if input.shoulder_press[1] && self.wide_on {
+            self.core.next_panel(&wide::SPEC, true);
+        } else if input.shoulder_press[1] {
             self.ui.view = self.ui.view.next();
             self.ui.focus = 0;
             self.ui.page = 0;
@@ -780,7 +911,16 @@ impl App for AcidLabApp {
         if input.stick_click {
             self.ui.rec = !self.ui.rec;
         }
-        if input.navigation_steps != 0 {
+        if input.navigation_steps != 0 && self.wide_on {
+            // the D-pad walks the controls of the panel, and hops to the next panel when it runs off the end
+            let n = self.ui.items.len() as i32;
+            let f = self.ui.focus as i32 + input.navigation_steps.signum();
+            if f < 0 || f >= n {
+                self.core.want_hop(input.navigation_steps);
+            } else {
+                self.ui.focus = f as usize;
+            }
+        } else if input.navigation_steps != 0 {
             let n = self.ui.items.len().max(1) as i32;
             self.ui.focus = (self.ui.focus as i32 + input.navigation_steps.signum()).clamp(0, n - 1) as usize;
         }
@@ -819,6 +959,16 @@ impl App for AcidLabApp {
         let _ = fb.draw_iter(px);
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.wide_on {
+            if let Some(f) = self.core.take_focus() {
+                self.at = f;
+            }
+            let at = self.at;
+            return match crate::ui_kit::pan::rest_picture(self, at) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         self.paint();
         SlintExtra::Screen(ScreenExtra { frame_rgba: self.canvas.px.clone(), width: PW as u32, height: PH as u32 })
     }
@@ -830,6 +980,24 @@ impl App for AcidLabApp {
         } else {
             self.touch_move(x, y);
         }
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.wide_on.then_some(&wide::SPEC)
+    }
+    fn paint_window(&mut self, view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        self.paint_wide(view_x)
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        self.pointer_wide(x, y, view_x)
+    }
+    fn focus_panel(&mut self) -> Option<usize> {
+        self.core.take_focus()
+    }
+    fn take_panel_hop(&mut self) -> i32 {
+        self.core.take_hop()
+    }
+    fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings {
+        self.core.pan
     }
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
         let notes = self.notes.take()?;
