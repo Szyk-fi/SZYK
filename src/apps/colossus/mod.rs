@@ -400,6 +400,28 @@ impl ColossusApp {
         }
     }
 
+    /// A control the hero dials moved: its panel comes into view (a finger on the screen has it there already).
+    pub(crate) fn follow(&mut self, p: usize) {
+        if self.wide_on && !self.core.dragging() {
+            if let Some(panel) = self.panel_of(p) {
+                self.core.want_panel(panel);
+            }
+        }
+    }
+
+    /// The panel a control's slider is on.
+    fn panel_of(&self, p: usize) -> Option<usize> {
+        self.wide_ws().iter().find_map(|w| match &w.kind {
+            crate::ui_kit::wide_kit::Kind::Slider { id, .. } if *id == p && !w.fixed => Some(((w.r.x + 48) as f32 / 720.0).floor() as usize),
+            _ => None,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_focus_for_test(&mut self) -> Option<usize> {
+        self.core.take_focus()
+    }
+
     fn wide_hint(&self) -> &'static str {
         "PADS PLAY - SWIPE OR R1 FOR NEXT PANEL - HOLD A SLIDER FOR FINE - DOUBLE TAP RESETS"
     }
@@ -628,6 +650,7 @@ impl App for ColossusApp {
             if self.touch.is_none() {
                 let text = format!("{}  {}", defs()[p].label, show(p, self.sh.n(p)));
                 self.say(text);
+                self.follow(p);
             }
         }
         self.hands_and_keys(input, &step.input, step.native.is_some());

@@ -222,3 +222,26 @@ fn pictures() {
         enc.write_header().unwrap().write_image_data(&px).unwrap();
     }
 }
+
+#[test]
+fn the_dpad_hops_only_when_no_dial_is_held() {
+    for steps in [1, -1] {
+        let mut r = wide_rig();
+        let free = r.a.kit.knob2_control().is_none();
+        let i = Input { navigation_steps: steps, ..Default::default() };
+        r.a.tick(&i);
+        let hop = r.a.take_panel_hop();
+        assert_eq!(hop, if free { steps } else { 0 }, "free={free}");
+    }
+}
+
+#[test]
+fn a_hero_dial_pulls_its_panel_into_view() {
+    let mut r = wide_rig();
+    // a control moved by something other than a finger names its panel
+    let p = lp(1, L_HPF);
+    assert_eq!(r.a.panel_of(p), Some(P_FILTER));
+    assert_eq!(r.a.panel_of(G_CMIX), Some(P_GLOBAL));
+    r.a.follow(p);
+    assert_eq!(r.a.take_focus_for_test(), Some(P_FILTER));
+}
