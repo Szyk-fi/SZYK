@@ -30,6 +30,8 @@ mod wide_tests;
 mod extra_tests;
 #[cfg(test)]
 mod latency_tests;
+#[cfg(test)]
+mod mp3_quality_tests;
 
 use crate::app::{App, Input, Param, RowShape, ScreenExtra, SlintExtra};
 use crate::audio::AudioProcessor;

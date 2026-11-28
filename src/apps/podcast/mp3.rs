@@ -48,6 +48,31 @@ impl Quality {
     }
 }
 
+/// What the encoder keeps in memory per minute of stereo audio, in MB, measured on a 60-minute 48 kHz stereo take
+/// (`docs/PODCAST.md`, "MP3 quality"): the CBR 128 / 192 / 256 settings run `rusty_mp3`'s bit-reservoir mode, which
+/// banks every frame of the file until the end; CBR 320 and VBR stream in a constant 2 MB.
+pub fn bank_mb_per_min(q: Quality) -> f32 {
+    match q {
+        Quality::Cbr(k) if k <= 128 => 3.2,
+        Quality::Cbr(k) if k <= 192 => 5.2,
+        Quality::Cbr(k) if k <= 256 => 6.1,
+        _ => 0.0,
+    }
+}
+
+/// What an export may hold in memory (the device's RAM is not measured here: a decision for the product).
+pub const MEMORY_BUDGET_MB: f32 = 512.0;
+
+/// The longest file (minutes) the setting encodes within `MEMORY_BUDGET_MB`; `None` = no limit (320, VBR).
+pub fn max_minutes(q: Quality, channels: usize) -> Option<f32> {
+    let per = bank_mb_per_min(q) * if channels <= 1 { 0.5 } else { 1.0 };
+    if per <= 0.0 {
+        None
+    } else {
+        Some(MEMORY_BUDGET_MB / per)
+    }
+}
+
 /// What the tag says about the file.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tags {
@@ -392,6 +417,12 @@ pub fn encode_wav(src: &Path, dst: &Path, q: Quality, tags: &Tags, chapters: &[C
         hound::SampleFormat::Float => 1.0,
     };
     let rate = spec.sample_rate;
+    let minutes = rd.duration() as f32 / rate.max(1) as f32 / 60.0;
+    if let Some(max) = max_minutes(q, ch) {
+        if minutes > max {
+            return Err(format!("TOO LONG FOR {} ({:.0} MIN MAX): CHOOSE VBR OR 320", q.label(), max));
+        }
+    }
     let (out_rate, mut rs): (u32, Vec<Resampler>) = if MPEG_RATES.contains(&rate) { (rate, Vec::new()) } else { (48_000, (0..ch).map(|_| Resampler::new(rate as f64 / 48_000.0)).collect()) };
     let mut enc = rusty_mp3::Mp3Encoder::new(match q {
         Quality::Cbr(k) => rusty_mp3::Mp3EncoderConfig { bitrate_kbps: k, vbr_quality: None },

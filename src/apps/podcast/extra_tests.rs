@@ -482,7 +482,7 @@ fn what_rnnoise_costs() {
 
 // ------------------------------------------------------------------------------------------------ MP3
 
-fn decode(path: &Path) -> (Vec<Vec<f32>>, u32) {
+pub(super) fn decode(path: &Path) -> (Vec<Vec<f32>>, u32) {
     use symphonia::core::{audio::SampleBuffer, codecs::DecoderOptions, errors::Error, formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint};
     let file = std::fs::File::open(path).unwrap();
     let mut hint = Hint::new();
@@ -521,7 +521,7 @@ fn decode(path: &Path) -> (Vec<Vec<f32>>, u32) {
     (chans, rate)
 }
 
-fn write_wav(path: &Path, rate: u32, chans: &[Vec<f32>]) {
+pub(super) fn write_wav(path: &Path, rate: u32, chans: &[Vec<f32>]) {
     let spec = hound::WavSpec { channels: chans.len() as u16, sample_rate: rate, bits_per_sample: 24, sample_format: hound::SampleFormat::Int };
     let mut w = hound::WavWriter::create(path, spec).unwrap();
     for i in 0..chans[0].len() {
@@ -532,7 +532,7 @@ fn write_wav(path: &Path, rate: u32, chans: &[Vec<f32>]) {
     w.finalize().unwrap();
 }
 
-fn goertzel(x: &[f32], rate: f32, f: f32) -> f32 {
+pub(super) fn goertzel(x: &[f32], rate: f32, f: f32) -> f32 {
     let w = TAU * f / rate;
     let (mut c, mut s) = (0.0f64, 0.0f64);
     for (i, v) in x.iter().enumerate() {
