@@ -34,7 +34,8 @@ pub const C_DEREV: usize = 16;
 pub const C_DEPLO: usize = 17;
 pub const C_WET: usize = 18;
 pub const C_AB: usize = 19;
-pub const K: usize = 20;
+pub const C_ENGINE: usize = 20;
+pub const K: usize = 21;
 
 const GB: usize = N_CH * K;
 pub const G_TARGET: usize = GB;
@@ -52,10 +53,13 @@ pub const G_HEAD: usize = GB + 11;
 pub const G_TAIL: usize = GB + 12;
 pub const G_FADER_RATIO: usize = GB + 13;
 pub const G_FADER_LOCK: usize = GB + 14;
-pub const N_PARAMS: usize = GB + 15;
+pub const G_MP3_RATE: usize = GB + 15;
+pub const G_MP3_STEMS: usize = GB + 16;
+pub const N_PARAMS: usize = GB + 17;
 
 pub const TARGETS: [f32; 4] = [-23.0, -19.0, -16.0, -14.0];
 pub const TARGET_NAMES: [&str; 4] = ["-23", "-19", "-16", "-14"];
+pub const ENGINE_NAMES: [&str; 2] = ["CLASSIC", "RNNOISE"];
 pub const PRESET_NAMES: [&str; 6] = ["FLAT", "VOICE", "DEEP", "BRIGHT", "CALL", "MUSIC"];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -81,6 +85,8 @@ pub struct Def {
 
 const TARGET_PICK: &[&str] = &TARGET_NAMES;
 const PRESET_PICK: &[&str] = &PRESET_NAMES;
+const ENGINE_PICK: &[&str] = &ENGINE_NAMES;
+const MP3_PICK: &[&str] = &super::mp3::RATE_NAMES;
 
 fn d(label: &str, min: f32, max: f32, def: f32, unit: Unit) -> Def {
     Def { label: label.to_string(), min, max, def, unit }
@@ -134,6 +140,7 @@ pub fn defs() -> &'static [Def] {
             v.push(d("De-plosive", 0.0, 1.0, 0.0, Unit::Pct));
             v.push(d("Dry/Wet", 0.0, 1.0, 1.0, Unit::Pct));
             v.push(d("Compare", 0.0, 1.0, 0.0, Unit::Bool));
+            v.push(d("Engine", 0.0, 1.0, 0.0, Unit::Pick(ENGINE_PICK)));
         }
         v.push(d("Target", 0.0, 3.0, 2.0, Unit::Pick(TARGET_PICK)));
         v.push(d("Ceiling", -6.0, -0.1, -1.0, Unit::Db));
@@ -150,6 +157,8 @@ pub fn defs() -> &'static [Def] {
         v.push(d("Tail", 0.0, 3.0, 1.0, Unit::Sec));
         v.push(d("Fader Ratio", 0.1, 1.0, 0.35, Unit::Pct));
         v.push(d("Fader Touch-arm", 0.0, 1.0, 0.0, Unit::Bool));
+        v.push(d("MP3 Rate", 0.0, 4.0, 1.0, Unit::Pick(MP3_PICK)));
+        v.push(d("MP3 Stems", 0.0, 1.0, 1.0, Unit::Bool));
         v
     })
 }

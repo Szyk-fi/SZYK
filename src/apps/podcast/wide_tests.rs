@@ -209,6 +209,21 @@ fn pictures() {
     r.a.sel_ch = 0;
     let px = r.a.paint_wide(view_of_panel(5));
     save("podcast-06-show.png", &px);
+    // the second round: both cleanup engines, the SHOW panel part way through an MP3 export, the platter hint on MIX
+    r.a.sel_ch = 0;
+    r.a.sh.set(cp(0, C_ENGINE), 0.0);
+    save("podcast-08-cleanup-classic.png", &r.a.paint_wide(view_of_panel(4)));
+    r.a.sh.set(cp(0, C_ENGINE), 1.0);
+    save("podcast-09-cleanup-rnnoise.png", &r.a.paint_wide(view_of_panel(4)));
+    r.a.show_name = "THE LATE SHOW".into();
+    r.a.episode = "EPISODE 12".into();
+    r.a.mp3_prog.total.store(1000, Relaxed);
+    r.a.mp3_prog.done.store(420, Relaxed);
+    r.a.mp3_busy.store(true, Relaxed);
+    save("podcast-10-show-mp3.png", &r.a.paint_wide(view_of_panel(5)));
+    r.a.mp3_busy.store(false, Relaxed);
+    r.a.do_act(Act::Chan(1));
+    save("podcast-11-mix-platter.png", &r.a.paint_wide(view_of_panel(1)));
     r.a.do_act(Act::NameChan);
     let px = r.a.paint_wide(0);
     save("podcast-07-name.png", &px);

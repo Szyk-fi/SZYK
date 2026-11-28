@@ -53,6 +53,10 @@ pub enum Act {
     Ceil,
     Master,
     Export,
+    /// export the last take as MP3 (cancels while it runs)
+    Mp3,
+    NameShow,
+    NameEpisode,
     ClearMarks,
     Reload,
     /// rename the selected channel / the selected pad (opens the keyboard)
@@ -73,6 +77,8 @@ pub enum Act {
 pub enum Kb {
     Chan(usize),
     Pad(usize),
+    Show,
+    Episode,
 }
 
 pub const C_LUFS: usize = 1000;
@@ -82,6 +88,7 @@ pub const C_EQ: usize = 1020;
 pub const C_COMP: usize = 1021;
 pub const C_WAVE: usize = 1030;
 pub const C_CLEANMETER: usize = 1040;
+pub const C_MP3BAR: usize = 1050;
 
 /// The last take, as the SHOW panel draws it.
 #[derive(Clone, Debug, Default)]
@@ -111,6 +118,11 @@ pub struct Model<'a> {
     pub take_no: usize,
     pub kb: Option<(Kb, &'a str)>,
     pub armed_fader: Option<usize>,
+    pub show_name: &'a str,
+    pub episode: &'a str,
+    pub mp3_busy: bool,
+    pub mp3_frac: f32,
+    pub focus_label: String,
 }
 
 /// A fader's range: top of the track is +12 dB, the bottom is off (-60).
@@ -209,10 +221,13 @@ fn mix(b: &mut Build<Act>, m: &Model) {
         let x = px + c as i32 * 88;
         let name = if c == N_CH { "MASTER".to_string() } else { m.sh.ch_name(c).to_uppercase() };
         b.btn(Rect::new(x, TOP, 84, ROW), &name, Act::Chan(c), m.sel_ch == c, Tone::Plain);
-        b.custom(Rect::new(x, TOP + 50, 84, 218), C_FADER + c, true);
+        b.custom(Rect::new(x, TOP + 50, 84, 200), C_FADER + c, true);
         let mute = if c == N_CH { G_MMUTE } else { cp(c, C_MUTE) };
-        b.btn(Rect::new(x, TOP + 270, 84, ROW), "MUTE", Act::Toggle(mute), m.sh.on(mute), Tone::Plain);
+        b.btn(Rect::new(x, TOP + 252, 84, ROW), "MUTE", Act::Toggle(mute), m.sh.on(mute), Tone::Plain);
     }
+    // the platter hint: what it rides now, how to make it finer, and what pans the view instead
+    let hint = format!("PLATTER RIDES {}   L1 = FINE   0 DB DETENT   (PAN THE VIEW WITH R1, THE EDGES AND THE BAR)", m.focus_label);
+    b.text(Rect::new(px, TOP + 302, 704, 18), &hint, Tone::Quiet, false);
 }
 
 fn pads_panel(b: &mut Build<Act>, m: &Model) {
@@ -265,18 +280,26 @@ fn cleanup(b: &mut Build<Act>, m: &Model) {
     for c in 0..N_CH {
         b.btn(cell(P_CLEAN, c, 7, 0, TOP), &m.sh.ch_name(c).to_uppercase(), Act::Chan(c), ch == c, Tone::Plain);
     }
+    let eng = m.sh.pick(cp(ch, C_ENGINE));
+    b.btn(span(P_CLEAN, 0, 4, 1, TOP, 2, 1), "CLASSIC (SPECTRAL)", Act::Choice(cp(ch, C_ENGINE), 0), eng == 0, Tone::Plain);
+    b.btn(span(P_CLEAN, 2, 4, 1, TOP, 2, 1), "RNNOISE (LEARNED)", Act::Choice(cp(ch, C_ENGINE), 1), eng == 1, Tone::Plain);
     let learning = m.sh.learn_left[ch].get() > 0.0;
-    b.btn(cell(P_CLEAN, 0, 4, 1, TOP), "CLEANUP", Act::Toggle(cp(ch, C_CLEAN)), m.sh.on(cp(ch, C_CLEAN)), Tone::Accent);
-    b.btn(cell(P_CLEAN, 1, 4, 1, TOP), if learning { "LEARNING..." } else { "LEARN ROOM TONE" }, Act::Learn, learning, Tone::Plain);
-    b.btn(cell(P_CLEAN, 2, 4, 1, TOP), "A/B COMPARE", Act::Toggle(cp(ch, C_AB)), m.sh.on(cp(ch, C_AB)), Tone::Plain);
-    b.btn(cell(P_CLEAN, 3, 4, 1, TOP), "FORGET TONE", Act::Forget, false, Tone::Quiet);
-    b.custom(span(P_CLEAN, 0, 1, 2, TOP, 1, 2), C_CLEANMETER, false);
+    b.btn(cell(P_CLEAN, 0, 4, 2, TOP), "CLEANUP", Act::Toggle(cp(ch, C_CLEAN)), m.sh.on(cp(ch, C_CLEAN)), Tone::Accent);
+    b.btn(cell(P_CLEAN, 1, 4, 2, TOP), if learning { "LEARNING..." } else { "LEARN ROOM TONE" }, Act::Learn, learning, if eng == 0 { Tone::Plain } else { Tone::Quiet });
+    b.btn(cell(P_CLEAN, 2, 4, 2, TOP), "A/B COMPARE", Act::Toggle(cp(ch, C_AB)), m.sh.on(cp(ch, C_AB)), Tone::Plain);
+    b.btn(cell(P_CLEAN, 3, 4, 2, TOP), "FORGET TONE", Act::Forget, false, Tone::Quiet);
+    b.custom(span(P_CLEAN, 0, 1, 3, TOP, 1, 1), C_CLEANMETER, false);
     let ids = [C_PURIFY, C_DEREV, C_DEPLO, C_WET];
-    let names = ["PURIFY", "DE-REVERB", "DE-PLOSIVE", "DRY/WET"];
+    let names = if eng == 0 { ["PURIFY", "DE-REVERB", "DE-PLOSIVE", "DRY/WET"] } else { ["STRENGTH", "DE-REVERB", "DE-PLOSIVE", "DRY/WET"] };
     for (n, k) in ids.iter().enumerate() {
         sl(b, m, cell(P_CLEAN, n, 4, 4, TOP), cp(ch, *k), names[n]);
     }
-    b.text(Rect::new(panel_x(P_CLEAN), TOP + 5 * PITCH, 704, ROW), "CLASSIC SPECTRAL DSP, NOT A NEURAL NETWORK: NOISE GATE-IN-FREQUENCY FROM A LEARNED ROOM TONE, PLUS DE-REVERB AND DE-PLOSIVE. RUNS ON THE DEVICE; NOTHING LEAVES IT.", Tone::Quiet, false);
+    let note = if eng == 0 {
+        "CLASSIC: SPECTRAL SIGNAL PROCESSING, NOT A NEURAL NETWORK. BEST ON STEADY NOISE (FANS, HISS, HUM) WITH A LEARNED ROOM TONE. RUNS ON THE DEVICE; NOTHING LEAVES IT."
+    } else {
+        "RNNOISE: A SMALL NEURAL NETWORK TRAINED ON SPEECH AND NOISE (XIPH, BSD-3). RUNS ON THE DEVICE; NOTHING LEAVES IT. STRUGGLES WITH A VOICE OVER MUSIC."
+    };
+    b.text(Rect::new(panel_x(P_CLEAN), TOP + 5 * PITCH, 704, ROW), note, Tone::Quiet, false);
 }
 
 const KEYS: [&str; 4] = ["1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM.'&"];
@@ -285,6 +308,8 @@ fn keyboard(b: &mut Build<Act>, kb: Kb, buf: &str) {
     let title = match kb {
         Kb::Chan(_) => "CHANNEL NAME",
         Kb::Pad(_) => "PAD NAME",
+        Kb::Show => "SHOW NAME",
+        Kb::Episode => "EPISODE TITLE",
     };
     b.fixed_text(Rect::new(50, 6, 700, 40), &format!("{title}: {}_", buf.to_uppercase()), Tone::Accent, true);
     for (r, row) in KEYS.iter().enumerate() {
@@ -309,20 +334,62 @@ fn show_panel(b: &mut Build<Act>, m: &Model) {
         }
         None => "NO TAKE YET. RECORD ONE, OR IT SHOWS THE LAST ONE ON THE CARD".to_string(),
     };
-    b.text(Rect::new(px, TOP, 704, ROW), &info, Tone::Plain, false);
-    b.custom(Rect::new(px, TOP + PITCH, 704, 98), C_WAVE, false);
+    // the rows of this panel are laid out by hand: 20 + 40 px of text and waveform, then six rows of 48
+    let row = |k: i32| TOP + 62 + 50 * k;
+    b.text(Rect::new(px, TOP, 704, 20), &info, Tone::Plain, false);
+    b.custom(Rect::new(px, TOP + 20, 704, 40), C_WAVE, false);
     let t = m.sh.pick(G_TARGET);
+    let col = |c: i32, n: i32| -> (i32, i32) {
+        let gap = 8;
+        let w = (704 - gap * (n - 1)) / n;
+        (px + c * (w + gap), w)
+    };
     for i in 0..4 {
-        b.btn(cell(P_SHOW, i, 4, 3, TOP), &format!("{} LUFS", TARGET_NAMES[i]), Act::Choice(G_TARGET, i), t == i, Tone::Plain);
+        let (x, w) = col(i, 4);
+        b.btn(Rect::new(x, row(0), w, ROW), &format!("{} LUFS", TARGET_NAMES[i as usize]), Act::Choice(G_TARGET, i as usize), t == i as usize, Tone::Plain);
     }
-    b.btn(span(P_SHOW, 0, 4, 4, TOP, 2, 1), if m.busy { "WORKING..." } else { "MASTER TO TARGET" }, Act::Master, m.busy, Tone::Accent);
-    b.btn(cell(P_SHOW, 2, 4, 4, TOP), "CHAPTERS", Act::Export, false, Tone::Plain);
-    b.btn(cell(P_SHOW, 3, 4, 4, TOP), "CLEAR MARKS", Act::ClearMarks, false, Tone::Plain);
-    b.btn(cell(P_SHOW, 0, 5, 5, TOP), "AUTO-TRIM", Act::Toggle(G_TRIM), m.sh.on(G_TRIM), Tone::Plain);
-    sl(b, m, cell(P_SHOW, 1, 5, 5, TOP), G_HEAD, "HEAD");
-    sl(b, m, cell(P_SHOW, 2, 5, 5, TOP), G_TAIL, "TAIL");
-    b.btn(cell(P_SHOW, 3, 5, 5, TOP), "LIMITER", Act::Toggle(G_LIMIT), m.sh.on(G_LIMIT), Tone::Plain);
-    b.btn(cell(P_SHOW, 4, 5, 5, TOP), "RELOAD PADS", Act::Reload, false, Tone::Plain);
+    let (x0, w0) = col(0, 4);
+    let (x1, w1) = col(1, 4);
+    b.btn(Rect::new(x0, row(1), x1 + w1 - x0, ROW), if m.busy { "WORKING..." } else { "MASTER TO TARGET" }, Act::Master, m.busy, Tone::Accent);
+    let _ = w0;
+    for (c, (label, act)) in [("CHAPTERS", Act::Export), ("CLEAR MARKS", Act::ClearMarks)].into_iter().enumerate() {
+        let (x, w) = col(2 + c as i32, 4);
+        b.btn(Rect::new(x, row(1), w, ROW), label, act, false, Tone::Plain);
+    }
+    // MP3: the rate, then export, stems, and the names the tags carry
+    let rate = m.sh.pick(G_MP3_RATE);
+    for i in 0..5 {
+        let (x, w) = col(i, 5);
+        let label = if i == 4 { "VBR".to_string() } else { format!("{} K", super::mp3::RATE_NAMES[i as usize]) };
+        b.btn(Rect::new(x, row(2), w, ROW), &label, Act::Choice(G_MP3_RATE, i as usize), rate == i as usize, Tone::Plain);
+    }
+    let (x, w) = col(0, 5);
+    let label = if m.mp3_busy { format!("CANCEL MP3  {:.0}%", m.mp3_frac * 100.0) } else { "EXPORT MP3".to_string() };
+    b.btn(Rect::new(x, row(3), w, ROW), &label, Act::Mp3, m.mp3_busy, Tone::Accent);
+    let (x, w) = col(1, 5);
+    b.btn(Rect::new(x, row(3), w, ROW), "WITH STEMS", Act::Toggle(G_MP3_STEMS), m.sh.on(G_MP3_STEMS), Tone::Plain);
+    let (x, w) = col(2, 5);
+    let name: String = m.show_name.to_uppercase().chars().take(9).collect();
+    b.btn(Rect::new(x, row(3), w, ROW), &if name.is_empty() { "SHOW NAME".to_string() } else { format!("SHOW: {name}") }, Act::NameShow, false, Tone::Plain);
+    let (x, w) = col(3, 5);
+    let ep: String = m.episode.to_uppercase().chars().take(9).collect();
+    b.btn(Rect::new(x, row(3), w, ROW), &if ep.is_empty() { "EPISODE".to_string() } else { format!("EP: {ep}") }, Act::NameEpisode, false, Tone::Plain);
+    let (x, w) = col(4, 5);
+    b.btn(Rect::new(x, row(3), w, ROW), "LIMITER", Act::Toggle(G_LIMIT), m.sh.on(G_LIMIT), Tone::Plain);
+    b.custom(Rect::new(px, row(4) - 2, 704, 8), C_MP3BAR, false);
+    b.btn(cell_in(px, 0, 5, row(4) + 6), "AUTO-TRIM", Act::Toggle(G_TRIM), m.sh.on(G_TRIM), Tone::Plain);
+    let (x, w) = col(1, 5);
+    sl(b, m, Rect::new(x, row(4) + 6, w, ROW), G_HEAD, "HEAD");
+    let (x, w) = col(2, 5);
+    sl(b, m, Rect::new(x, row(4) + 6, w, ROW), G_TAIL, "TAIL");
+    let (x, w) = col(3, 5);
+    b.btn(Rect::new(x, row(4) + 6, w, ROW), "RELOAD PADS", Act::Reload, false, Tone::Plain);
+}
+
+fn cell_in(px: i32, c: i32, n: i32, y: i32) -> Rect {
+    let gap = 8;
+    let w = (704 - gap * (n - 1)) / n;
+    Rect::new(px + c * (w + gap), y, w, ROW)
 }
 
 // ------------------------------------------------------------------------------------------------ painting
@@ -335,6 +402,8 @@ pub struct Paint<'a> {
     pub armed: Option<usize>,
     pub lock: bool,
     pub names: &'a [String],
+    /// the MP3 export: None when idle, else the fraction done
+    pub mp3: Option<f32>,
 }
 
 fn tile(c: &mut Canvas, r: Rect) {
@@ -354,6 +423,7 @@ pub fn paint_custom(c: &mut Canvas, r: Rect, id: usize, p: &Paint) {
         C_COMP => comp_graph(c, r, p),
         C_WAVE => wave(c, r, p),
         C_CLEANMETER => cleanup_meter(c, r, p),
+        C_MP3BAR => mp3_bar(c, r, p),
         i if (C_FADER..C_FADER + 8).contains(&i) => fader(c, r, i - C_FADER, p),
         _ => {}
     }
@@ -537,27 +607,37 @@ pub fn db_unused(x: f32) -> f32 {
     db_to_lin(x)
 }
 
+fn mp3_bar(c: &mut Canvas, r: Rect, p: &Paint) {
+    c.rect(r.x, r.y + 2, r.w, 4, LINE);
+    if let Some(f) = p.mp3 {
+        c.rect(r.x, r.y + 1, ((f.clamp(0.0, 1.0)) * r.w as f32).round() as i32, 6, accent());
+    }
+}
+
 fn cleanup_meter(c: &mut Canvas, r: Rect, p: &Paint) {
     tile(c, r);
     let ch = p.sel_ch.min(N_CH - 1);
     let sh = p.sh;
     let on = sh.on(cp(ch, C_CLEAN)) && !sh.on(cp(ch, C_AB));
     let left = sh.learn_left[ch].get();
+    let rn = sh.pick(cp(ch, C_ENGINE)) == 1;
     let removed = if on { sh.clean_red[ch].get().clamp(0.0, 40.0) } else { 0.0 };
-    draw_text(c, "NOISE REMOVED", r.x + 16, r.y + 28, Face::S14, DIM, -1, 1.0);
-    draw_text(c, &format!("{removed:.1} dB"), r.x + 16, r.y + 78, Face::C46, if on && removed > 0.5 { accent() } else { INK }, -1, 0.0);
-    let status = if left > 0.0 {
+    draw_text(c, "NOISE REMOVED", r.x + 16, r.y + 20, Face::S14, DIM, -1, 1.0);
+    draw_text(c, &format!("{removed:.1} dB"), r.x + 150, r.y + 20, Face::M14, if on && removed > 0.5 { accent() } else { INK }, -1, 0.0);
+    let status = if rn {
+        "ROOM TONE IS FOR THE CLASSIC ENGINE ONLY".to_string()
+    } else if left > 0.0 {
         format!("LEARNING THE ROOM {left:.1} S - STAY QUIET")
     } else if sh.learned[ch].load(Relaxed) {
         "ROOM TONE LEARNED".to_string()
     } else {
         "NO ROOM TONE YET - TRACKING THE FLOOR".to_string()
     };
-    draw_text(c, &status, r.x + r.w - 16, r.y + 28, Face::S14, if left > 0.0 { accent() } else { DIM }, 1, 1.0);
-    let mode = if sh.on(cp(ch, C_AB)) { "COMPARE: ORIGINAL" } else if sh.on(cp(ch, C_CLEAN)) { "CLEANUP ON" } else { "CLEANUP OFF" };
-    draw_text(c, mode, r.x + r.w - 16, r.y + 78, Face::M14, INK, 1, 1.0);
+    draw_text(c, &status, r.x + 230, r.y + 20, Face::S14, if left > 0.0 { accent() } else { DIM }, -1, 1.0);
+    let mode = if sh.on(cp(ch, C_AB)) { "COMPARE: ORIGINAL" } else if sh.on(cp(ch, C_CLEAN)) { if rn { "RNNOISE ON" } else { "CLASSIC ON" } } else { "CLEANUP OFF" };
+    draw_text(c, mode, r.x + r.w - 16, r.y + 20, Face::M14, INK, 1, 1.0);
     let (bx, bw, by) = (r.x + 16, r.w - 32, r.y + r.h - 12);
-    c.rect(bx, by, bw, 8, LINE);
-    c.rect(bx, by, ((removed / 30.0).clamp(0.0, 1.0) * bw as f32) as i32, 8, accent());
+    c.rect(bx, by, bw, 6, LINE);
+    c.rect(bx, by, ((removed / 30.0).clamp(0.0, 1.0) * bw as f32) as i32, 6, accent());
     let _ = (p.armed, p.lock, p.names, p.secs);
 }

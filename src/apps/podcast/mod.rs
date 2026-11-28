@@ -15,15 +15,19 @@
 pub mod clean;
 pub mod dsp;
 pub mod engine;
+pub mod mp3;
 pub mod pads;
 pub mod params;
 pub mod record;
+pub mod ride;
 pub mod show;
 pub mod wide;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod wide_tests;
+#[cfg(test)]
+mod extra_tests;
 
 use crate::app::{App, Input, Param, RowShape, ScreenExtra, SlintExtra};
 use crate::audio::AudioProcessor;
@@ -35,6 +39,8 @@ use dsp::Measure;
 use engine::{Proc, Processor, Shared};
 use params::*;
 use record::Recorder;
+use ride::{Focus, Ride, Target};
+use crate::platter::{Motor, Reading};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
@@ -45,6 +51,7 @@ pub const APP_NAME: &str = "Podcast";
 pub const MM_NAME: &str = "Podcast Mix-Minus";
 
 type JobResult = Result<(Measure, Measure, f32), String>;
+type Mp3Result = Result<Vec<mp3::Encoded>, String>;
 
 pub struct PodcastApp {
     pub(crate) sh: Arc<Shared>,
@@ -81,6 +88,15 @@ pub struct PodcastApp {
     ft: Option<FaderTouch>,
     last_fader_tap: Option<(usize, f32)>,
     fine_held: bool,
+    // the platter rides the focused control (ride.rs)
+    pub(crate) focus: Focus,
+    ride: Ride,
+    motor: Motor,
+    // the show and episode names the MP3 tags carry, and the MP3 job
+    pub(crate) episode: String,
+    pub(crate) mp3_prog: Arc<mp3::Progress>,
+    pub(crate) mp3_busy: Arc<AtomicBool>,
+    mp3_job: Arc<Mutex<Option<Mp3Result>>>,
 }
 
 /// A finger on a fader: it moves the level relative to where it came down (or, with touch-arm on, where it settled).
@@ -98,6 +114,8 @@ struct FaderTouch {
 pub const ARM_SECS: f32 = 0.25;
 pub const ARM_SLOP: f32 = 0.06;
 pub const NAME_MAX: usize = 10;
+/// The show name and the episode title may be longer than a channel name.
+pub const TITLE_MAX: usize = 24;
 
 impl PodcastApp {
     pub fn new(modbus: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {
@@ -157,6 +175,13 @@ impl PodcastApp {
             ft: None,
             last_fader_tap: None,
             fine_held: false,
+            focus: Focus::Level,
+            ride: Ride::new(),
+            motor: Motor::OFF,
+            episode: String::new(),
+            mp3_prog: Arc::new(mp3::Progress::default()),
+            mp3_busy: Arc::new(AtomicBool::new(false)),
+            mp3_job: Arc::new(Mutex::new(None)),
         };
         a.take_no = a.next_take_no();
         a.refresh_left();
@@ -326,6 +351,16 @@ impl PodcastApp {
         self.say(format!("MARKER {} AT {}", self.markers.len(), record::clock(t)));
     }
 
+    #[cfg(test)]
+    pub(crate) fn busy_for_test(&self) -> bool {
+        self.busy.load(Relaxed)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn poll_job_for_test(&mut self) {
+        self.poll_job();
+    }
+
     pub(crate) fn run_master(&mut self) {
         if self.busy.load(Relaxed) {
             return;
@@ -365,6 +400,57 @@ impl PodcastApp {
                 self.say(format!("MASTERED {} TO {} LUFS", show::db_str(before.integrated), show::db_str(after.integrated)));
             }
             Some(Err(e)) => self.say(e),
+            None => {}
+        }
+    }
+
+    /// EXPORT MP3: the master (and the loudness-matched master, and the stems when asked) of the last take, on a worker
+    /// thread, with the bar on SHOW. Pressed again while it runs it cancels.
+    pub(crate) fn export_mp3(&mut self) {
+        if self.mp3_busy.load(Relaxed) {
+            self.mp3_prog.cancel.store(true, Relaxed);
+            self.say("CANCELLING THE MP3 EXPORT...");
+            return;
+        }
+        if self.recording() {
+            self.say("STOP THE TAKE FIRST");
+            return;
+        }
+        let Some(last) = self.last.as_ref() else {
+            self.say("RECORD A TAKE FIRST");
+            return;
+        };
+        let dir = last.dir.clone();
+        let n: u32 = last.name.strip_prefix("take-").and_then(|s| s.parse().ok()).unwrap_or(1);
+        let q = mp3::Quality::from_index(self.sh.pick(G_MP3_RATE));
+        let stems = self.sh.on(G_MP3_STEMS);
+        let show_name = self.show_name.clone();
+        let episode = if self.episode.trim().is_empty() { format!("{show_name} take {n:03}") } else { self.episode.clone() };
+        self.mp3_busy.store(true, Relaxed);
+        self.mp3_prog.reset();
+        let (busy, job, prog) = (Arc::clone(&self.mp3_busy), Arc::clone(&self.mp3_job), Arc::clone(&self.mp3_prog));
+        self.say(format!("MP3 {}...", q.label()));
+        let spawned = std::thread::Builder::new().name("podcast-mp3".into()).spawn(move || {
+            let r = mp3::export_take(&dir, q, stems, &show_name, &episode, Some(n), &prog);
+            if let Ok(mut j) = job.lock() {
+                *j = Some(r);
+            }
+            busy.store(false, Relaxed);
+        });
+        if spawned.is_err() {
+            self.mp3_busy.store(false, Relaxed);
+            self.say("COULD NOT START");
+        }
+    }
+
+    fn poll_mp3(&mut self) {
+        let r = self.mp3_job.lock().ok().and_then(|mut j| j.take());
+        match r {
+            Some(Ok(v)) => {
+                let mb = v.iter().map(|e| e.bytes).sum::<u64>() as f32 / 1.0e6;
+                self.say(format!("MP3 DONE: {} FILES, {mb:.1} MB, IN THE TAKE FOLDER", v.len()));
+            }
+            Some(Err(e)) => self.say(if e == "CANCELLED" { "MP3 EXPORT CANCELLED".to_string() } else { format!("MP3 FAILED: {e}") }),
             None => {}
         }
     }
@@ -420,7 +506,53 @@ impl PodcastApp {
             take_no: self.take_no,
             kb: self.kb.map(|k| (k, self.kb_buf.as_str())),
             armed_fader: self.ft.filter(|f| f.armed).map(|f| f.ch),
+            show_name: &self.show_name,
+            episode: &self.episode,
+            mp3_busy: self.mp3_busy.load(Relaxed),
+            mp3_frac: self.mp3_prog.fraction(),
+            focus_label: self.focus_label(),
         }
+    }
+
+    /// What the platter is on, for the hint on MIX.
+    pub(crate) fn focus_label(&self) -> String {
+        match self.focus_target() {
+            Some((t, name)) => format!("{name}  {}", show(t.id, self.sh.p(t.id))),
+            None => String::new(),
+        }
+    }
+
+    /// The control the platter rides: its parameter, range, turn and detent, with a name for the picture.
+    pub(crate) fn focus_target(&self) -> Option<(Target, String)> {
+        let ratio = self.sh.p(G_FADER_RATIO);
+        match self.focus {
+            Focus::Level => {
+                let c = self.sel_ch.min(N_CH);
+                let (id, min, max, name) = if c >= N_CH { (G_MASTER, -24.0, 6.0, "MASTER".to_string()) } else { (cp(c, C_LEVEL), -60.0, 12.0, self.sh.ch_name(c).to_uppercase()) };
+                Some((Target { id, min, max, per_turn: ride::DB_PER_TURN_FULL * ratio, detent: Some(0.0) }, format!("{name} LEVEL")))
+            }
+            Focus::Ctl(id) => {
+                let d = &defs()[id];
+                match d.unit {
+                    Unit::Bool | Unit::Pick(_) => None,
+                    _ => Some((Target { id, min: d.min, max: d.max, per_turn: (d.max - d.min) * ratio, detent: None }, label_of(id).to_uppercase())),
+                }
+            }
+        }
+    }
+
+    /// The platter, once a frame: turns the focused control by how far it turned, with a slew, and asks the motor for
+    /// the detent and the walls.
+    pub(crate) fn ride_platter(&mut self, r: &Reading, fine: bool) {
+        let Some((t, _)) = self.focus_target() else {
+            self.motor = Motor::OFF;
+            return;
+        };
+        let cur = self.sh.p(t.id);
+        if let Some(v) = self.ride.step(r, &t, cur, fine, 1.0 / 60.0) {
+            self.sh.set(t.id, v);
+        }
+        self.motor = self.ride.motor(r, &t, fine);
     }
 
     pub(crate) fn wide_ws(&self) -> Vec<crate::ui_kit::wide_kit::Wd<Act>> {
@@ -430,7 +562,7 @@ impl PodcastApp {
     pub(crate) fn paint_wide(&mut self, view_x: i32) -> Vec<u8> {
         let ws = self.wide_ws();
         let names: Vec<String> = (0..N_CH).map(|c| self.sh.ch_name(c)).collect();
-        let pc = Paint { sh: &self.sh, sel_ch: self.sel_ch.min(N_CH), last: self.last.as_ref(), secs: self.secs, armed: self.ft.filter(|f| f.armed).map(|f| f.ch), lock: self.sh.on(G_FADER_LOCK), names: &names };
+        let pc = Paint { sh: &self.sh, sel_ch: self.sel_ch.min(N_CH), last: self.last.as_ref(), secs: self.secs, armed: self.ft.filter(|f| f.armed).map(|f| f.ch), lock: self.sh.on(G_FADER_LOCK), names: &names, mp3: self.mp3_busy.load(Relaxed).then(|| self.mp3_prog.fraction()) };
         self.core.paint(&ws, view_x, &mut |c, r, id| wide::paint_custom(c, r, id, &pc))
     }
 
@@ -468,7 +600,10 @@ impl PodcastApp {
             }
             Act::Choice(id, k) => self.sh.set(id, k as f32),
             Act::Src(ch) => self.src_step(ch, 1),
-            Act::Chan(c) => self.sel_ch = c.min(N_CH),
+            Act::Chan(c) => {
+                self.sel_ch = c.min(N_CH);
+                self.focus = Focus::Level;
+            }
             Act::Preset(k) => {
                 let ch = self.sel_ch.min(N_CH - 1);
                 self.sh.apply_preset(ch, k);
@@ -481,6 +616,15 @@ impl PodcastApp {
             }
             Act::Master => self.run_master(),
             Act::Export => self.export_chapters(),
+            Act::Mp3 => self.export_mp3(),
+            Act::NameShow => {
+                self.kb_buf = self.show_name.clone();
+                self.kb = Some(Kb::Show);
+            }
+            Act::NameEpisode => {
+                self.kb_buf = self.episode.clone();
+                self.kb = Some(Kb::Episode);
+            }
             Act::ClearMarks => self.clear_marks(),
             Act::Reload => self.reload_pads(),
             Act::NameChan => {
@@ -503,12 +647,12 @@ impl PodcastApp {
                 self.say("ROOM TONE FORGOTTEN");
             }
             Act::Key(c) => {
-                if self.kb_buf.chars().count() < NAME_MAX {
+                if self.kb_buf.chars().count() < self.kb_max() {
                     self.kb_buf.push(c);
                 }
             }
             Act::KeySpace => {
-                if self.kb_buf.chars().count() < NAME_MAX {
+                if self.kb_buf.chars().count() < self.kb_max() {
                     self.kb_buf.push(' ');
                 }
             }
@@ -530,11 +674,26 @@ impl PodcastApp {
                                 v[i] = n;
                             }
                         }
+                        Some(Kb::Show) => {
+                            self.show_name = n;
+                            self.take_no = self.next_take_no();
+                        }
+                        Some(Kb::Episode) => self.episode = n,
                         None => {}
                     }
+                } else if self.kb == Some(Kb::Episode) {
+                    // an empty episode title is allowed: the tag then says "<show> take NNN"
+                    self.episode.clear();
                 }
                 self.kb = None;
             }
+        }
+    }
+
+    fn kb_max(&self) -> usize {
+        match self.kb {
+            Some(Kb::Show) | Some(Kb::Episode) => TITLE_MAX,
+            _ => NAME_MAX,
         }
     }
 
@@ -554,6 +713,9 @@ impl PodcastApp {
                     let res = wide::res_of(id);
                     let v = if idx >= 0 && res > 1 { idx as f32 / (res - 1) as f32 } else { t };
                     self.sh.set_n(id, v);
+                    if !matches!(defs()[id].unit, Unit::Bool | Unit::Pick(_)) {
+                        self.focus = Focus::Ctl(id);
+                    }
                 }
             }
             Out::Touch { id, fy, phase, .. } => self.fader_touch(id, fy, phase),
@@ -592,6 +754,7 @@ impl PodcastApp {
                     self.ft = Some(FaderTouch { ch, start_fy: fy, start_val: self.sh.p(param), t0: self.secs, armed: !lock, dead: false });
                 }
                 self.sel_ch = ch;
+                self.focus = Focus::Level;
             }
             Phase::Move => {
                 let Some(mut f) = self.ft else { return };
@@ -630,8 +793,10 @@ impl PodcastApp {
         self.fine_held = l1;
         if self.kb.is_some() {
             self.prev_pad = input.grid;
+            self.motor = Motor::OFF;
             return;
         }
+        self.ride_platter(&input.platter, l1);
         for k in 0..16 {
             let down = input.grid[k];
             let edge = down && !self.prev_pad[k];
@@ -663,6 +828,7 @@ impl PodcastApp {
         }
         if input.knob2 != 0 {
             self.sel_ch = (self.sel_ch as i32 + input.knob2.signum()).clamp(0, N_CH as i32) as usize;
+            self.focus = Focus::Level;
         }
         if input.knob1 != 0 {
             let step = if l1 { 3.0 } else { 0.5 } * input.knob1 as f32;
@@ -702,6 +868,8 @@ impl App for PodcastApp {
                 v.push(Param { label: format!("Pad {} Name", pads::pad_file(i).trim_end_matches(".wav")), value: self.sh.pad_name(i), norm: None });
             }
         }
+        v.push(Param { label: "Show Name".to_string(), value: self.show_name.clone(), norm: None });
+        v.push(Param { label: "Episode Title".to_string(), value: self.episode.clone(), norm: None });
         v.extend(self.core.pan_params());
         v
     }
@@ -748,6 +916,16 @@ impl App for PodcastApp {
                 }
             }
         }
+        if let Some(p) = saved.iter().find(|p| p.label == "Show Name") {
+            let n: String = p.value.chars().take(TITLE_MAX).collect();
+            if !n.trim().is_empty() {
+                self.show_name = n;
+                self.take_no = self.next_take_no();
+            }
+        }
+        if let Some(p) = saved.iter().find(|p| p.label == "Episode Title") {
+            self.episode = p.value.chars().take(TITLE_MAX).collect();
+        }
         self.core.pan_restore(saved);
         self.refresh_names();
     }
@@ -785,7 +963,12 @@ impl App for PodcastApp {
     }
 
     fn hint(&self) -> String {
-        "KEYS 1-8 PADS - 9-12 BANK - 13 MARK - 14 PAUSE - 15 REC - K1 LEVEL - K2 CHANNEL - K1 PRESS REC".to_string()
+        "KEYS 1-8 PADS - 9-12 BANK - 13 MARK - 14 PAUSE - 15 REC - K1 LEVEL - K2 CHANNEL - PLATTER RIDES THE FADER (L1 FINE) - K1 PRESS REC".to_string()
+    }
+
+    /// Podcast keeps the platter: it rides the focused fader or control (ride.rs) and does not pan the view.
+    fn platter(&self) -> Option<Motor> {
+        Some(self.motor)
     }
 
     fn play_surface(&self) -> bool {
@@ -820,6 +1003,7 @@ impl App for PodcastApp {
     fn background_tick(&mut self) {
         self.wake_sources();
         self.poll_job();
+        self.poll_mp3();
     }
 
     fn tick(&mut self, input: &Input) {
@@ -852,6 +1036,7 @@ impl App for PodcastApp {
             self.refresh_left();
         }
         self.poll_job();
+        self.poll_mp3();
         self.tick_input(input);
     }
 

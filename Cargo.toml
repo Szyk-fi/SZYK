@@ -149,6 +149,11 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 # Remote play (src/remote.rs): a pure-Rust JPEG encoder with no dependencies of
 # its own (one new crate in Cargo.lock). The HTTP/WebSocket server is std-only.
 jpeg-encoder = "0.6"
+# Podcast MP3 export (src/apps/podcast/mp3.rs): a pure-Rust MPEG-1 Layer III encoder (CBR and VBR), Apache-2.0, no C
+# and no dependencies. LAME (LGPL) and shine (LGPL) were looked at and not used: see docs/PODCAST.md.
+rusty_mp3 = { version = "1.2.2", default-features = false }
+# Podcast CLEANUP, second engine: a pure-Rust port of Xiph's RNNoise (BSD-3-Clause), weights included.
+nnnoiseless = { version = "0.5.2", default-features = false }
 
 
 # GameController.framework bindings -- the correct, native macOS API

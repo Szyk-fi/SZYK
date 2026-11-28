@@ -145,7 +145,7 @@ impl Shared {
     /// The processing of channel `ch` as the strip takes it.
     pub fn strip_set(&self, ch: usize) -> StripSet {
         let g = |k: usize| self.p(cp(ch, k));
-        StripSet { hpf_hz: g(C_HPF), gate_db: g(C_GATE), comp_thr: g(C_THR), comp_ratio: g(C_RATIO), comp_make: g(C_MAKE), deess: g(C_DEESS), low: g(C_LOW), mid: g(C_MID), high: g(C_HIGH), clean: super::clean::CleanSet { on: g(C_CLEAN) >= 0.5, purify: g(C_PURIFY), derev: g(C_DEREV), deplo: g(C_DEPLO), wet: g(C_WET), ab: g(C_AB) >= 0.5 } }
+        StripSet { hpf_hz: g(C_HPF), gate_db: g(C_GATE), comp_thr: g(C_THR), comp_ratio: g(C_RATIO), comp_make: g(C_MAKE), deess: g(C_DEESS), low: g(C_LOW), mid: g(C_MID), high: g(C_HIGH), clean: super::clean::CleanSet { on: g(C_CLEAN) >= 0.5, purify: g(C_PURIFY), derev: g(C_DEREV), deplo: g(C_DEPLO), wet: g(C_WET), ab: g(C_AB) >= 0.5, engine: super::clean::Engine::from_index(g(C_ENGINE).round() as usize) } }
     }
 
     /// Puts a voice preset into the channel's settings.

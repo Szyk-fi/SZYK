@@ -246,7 +246,7 @@ fn cleanup_waits_one_frame_whether_on_or_off() {
     assert!(y[..100 + LATENCY].iter().all(|v| v.abs() < 1e-6));
     // switched on with nothing to remove and everything open, a tone passes at the same delay and level
     let mut c = Cleaner::new(SR);
-    c.apply(CleanSet { on: true, purify: 0.0, derev: 0.0, deplo: 0.0, wet: 1.0, ab: false });
+    c.apply(CleanSet { on: true, purify: 0.0, derev: 0.0, deplo: 0.0, wet: 1.0, ab: false, engine: Engine::Classic });
     let t = sine(500.0, 0.3, 1.0);
     let y = run_clean(&mut c, &t);
     assert!((db(rms(&y[24_000..])) - db(rms(&t[24_000..]))).abs() < 0.5, "unity when purify is 0");
@@ -255,7 +255,7 @@ fn cleanup_waits_one_frame_whether_on_or_off() {
 #[test]
 fn a_learned_room_tone_is_taken_out_and_the_voice_is_kept() {
     let mut c = Cleaner::new(SR);
-    c.apply(CleanSet { on: true, purify: 0.8, derev: 0.0, deplo: 0.0, wet: 1.0, ab: false });
+    c.apply(CleanSet { on: true, purify: 0.8, derev: 0.0, deplo: 0.0, wet: 1.0, ab: false, engine: Engine::Classic });
     c.learn(2.0);
     let room = |seed: u32, secs: f32| noise(db_to_lin(-45.0), secs, seed);
     let _ = run_clean(&mut c, &room(1, 2.5));
@@ -280,7 +280,7 @@ fn a_learned_room_tone_is_taken_out_and_the_voice_is_kept() {
 #[test]
 fn without_a_profile_the_floor_is_tracked() {
     let mut c = Cleaner::new(SR);
-    c.apply(CleanSet { on: true, purify: 0.9, derev: 0.0, deplo: 0.0, wet: 1.0, ab: false });
+    c.apply(CleanSet { on: true, purify: 0.9, derev: 0.0, deplo: 0.0, wet: 1.0, ab: false, engine: Engine::Classic });
     let x = noise(db_to_lin(-50.0), 6.0, 5);
     let y = run_clean(&mut c, &x);
     let removed = db(rms(&x[200_000..])) - db(rms(&y[200_000..]));
@@ -291,13 +291,13 @@ fn without_a_profile_the_floor_is_tracked() {
 fn compare_plays_the_original_and_dry_wet_blends() {
     let t = sine(500.0, 0.2, 1.0);
     let mut c = Cleaner::new(SR);
-    c.apply(CleanSet { on: true, purify: 1.0, derev: 0.0, deplo: 0.0, wet: 1.0, ab: true });
+    c.apply(CleanSet { on: true, purify: 1.0, derev: 0.0, deplo: 0.0, wet: 1.0, ab: true, engine: Engine::Classic });
     let y = run_clean(&mut c, &t);
     for i in 30_000..30_100 {
         assert!((y[i] - t[i - LATENCY]).abs() < 1e-3, "A/B is the dry path at the same delay");
     }
     let mut c = Cleaner::new(SR);
-    c.apply(CleanSet { on: true, purify: 1.0, derev: 0.0, deplo: 0.0, wet: 0.0, ab: false });
+    c.apply(CleanSet { on: true, purify: 1.0, derev: 0.0, deplo: 0.0, wet: 0.0, ab: false, engine: Engine::Classic });
     let y = run_clean(&mut c, &t);
     for i in 30_000..30_100 {
         assert!((y[i] - t[i - LATENCY]).abs() < 1e-3, "wet 0 is the dry path");
@@ -313,14 +313,14 @@ fn a_plosive_is_pulled_down_and_speech_is_not() {
     }
     let run = |amount: f32| {
         let mut c = Cleaner::new(SR);
-        c.apply(CleanSet { on: true, purify: 0.0, derev: 0.0, deplo: amount, wet: 1.0, ab: false });
+        c.apply(CleanSet { on: true, purify: 0.0, derev: 0.0, deplo: amount, wet: 1.0, ab: false, engine: Engine::Classic });
         let y = run_clean(&mut c, &x);
         rms(&y[48_000 + LATENCY..48_000 + LATENCY + 2_000])
     };
     assert!(run(1.0) < run(0.0) * 0.7, "plosive {} vs {}", run(1.0), run(0.0));
     // the plain voice is unchanged
     let mut c = Cleaner::new(SR);
-    c.apply(CleanSet { on: true, purify: 0.0, derev: 0.0, deplo: 1.0, wet: 1.0, ab: false });
+    c.apply(CleanSet { on: true, purify: 0.0, derev: 0.0, deplo: 1.0, wet: 1.0, ab: false, engine: Engine::Classic });
     let v = sine(300.0, 0.1, 2.0);
     let y = run_clean(&mut c, &v);
     assert!((db(rms(&y[60_000..])) - db(rms(&v[60_000..]))).abs() < 0.5);
@@ -335,7 +335,7 @@ fn dereverb_shortens_a_tail() {
     x.extend(vec![0.0; 24_000]);
     let tail_energy = |amount: f32| {
         let mut c = Cleaner::new(SR);
-        c.apply(CleanSet { on: true, purify: 0.0, derev: amount, deplo: 0.0, wet: 1.0, ab: false });
+        c.apply(CleanSet { on: true, purify: 0.0, derev: amount, deplo: 0.0, wet: 1.0, ab: false, engine: Engine::Classic });
         let y = run_clean(&mut c, &x);
         let from = 14_400 + 4_000 + LATENCY;
         rms(&y[from..from + 12_000])
@@ -926,7 +926,7 @@ fn the_whole_desk_costs_a_fraction_of_a_core() {
     assert!(cost < 0.25, "{:.1}% of a core", cost * 100.0);
     // the cleanup alone, per channel
     let mut c = Cleaner::new(SR);
-    c.apply(CleanSet { on: true, purify: 0.7, derev: 0.5, deplo: 0.5, wet: 1.0, ab: false });
+    c.apply(CleanSet { on: true, purify: 0.7, derev: 0.5, deplo: 0.5, wet: 1.0, ab: false, engine: Engine::Classic });
     let x = noise(0.1, 5.0, 1);
     let t0 = thread_cpu_secs();
     let mut s = 0.0;
