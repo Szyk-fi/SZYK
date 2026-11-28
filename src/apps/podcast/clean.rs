@@ -191,6 +191,43 @@ impl Resampler {
     }
 }
 
+/// Runs a few noisy frames through a throwaway network on the calling thread. The network's FFT (`easyfft`) keeps its
+/// plans and scratch in thread-local caches, so the first frame on any thread allocates (about 60 calls) and takes
+/// several milliseconds: the audio thread does it once, in its first callback (`Proc::process`), so that choosing the
+/// engine later costs it nothing.
+pub fn prime_thread() {
+    let mut warm = nnnoiseless::DenoiseState::new();
+    let (mut out, mut inp) = ([0.0f32; RNN_FRAME], [0.0f32; RNN_FRAME]);
+    let mut seed = 12345u32;
+    for _ in 0..6 {
+        for v in inp.iter_mut() {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            *v = ((seed >> 16) as f32 - 32768.0) * 0.1;
+        }
+        warm.process_frame(&mut out, &inp);
+    }
+}
+
+/// An RNNoise state built off the audio thread, ready to be handed to a `Cleaner` (`Cleaner::install_rnn`). Building
+/// one copies the network's weights and makes its FFT plans (about 10 ms on a Mac), which is why the audio thread must
+/// never do it: the app builds it on a worker thread (`PodcastApp::prepare_rnn`) and the audio thread only moves the box.
+pub struct PreparedRnn {
+    rnn: Box<Rnn>,
+    rate: f32,
+}
+
+impl PreparedRnn {
+    /// Builds the state for a host running at `sr`. Not for the audio thread.
+    pub fn build(sr: f32) -> PreparedRnn {
+        let rnn = Box::new(Rnn::new(sr));
+        PreparedRnn { rnn, rate: sr }
+    }
+
+    pub fn rate(&self) -> f32 {
+        self.rate
+    }
+}
+
 /// The RNNoise engine in its own time: a 480-sample frame at 48 kHz, resampled around it when the host runs at another
 /// rate, with a fixed delay (see `Cleaner::latency`).
 struct Rnn {
@@ -409,7 +446,11 @@ pub struct Cleaner {
     cpad: Delay,
     /// pads the RNNoise path up to the common delay at low host rates (below about 23 kHz the STFT is the longer one)
     rpad: Delay,
-    rnn: Rnn,
+    /// The RNNoise state: built with the cleaner (`new`) or delivered later (`new_lazy`, `install_rnn`). Until it is
+    /// there a channel that asks for RNNoise hears the classic engine, cross-faded to RNNoise once it arrives.
+    rnn: Option<Box<Rnn>>,
+    /// built without the state: the app's strips, whose state comes from a worker thread
+    lazy: bool,
     tail: TailCut,
     run_c: bool,
     run_r: bool,
@@ -429,7 +470,17 @@ pub struct Cleaner {
 }
 
 impl Cleaner {
+    /// A cleaner with its RNNoise state built now (tests, tools: anything that is not the audio thread).
     pub fn new(sr: f32) -> Cleaner {
+        Cleaner::build(sr, false)
+    }
+
+    /// A cleaner without the RNNoise state: cheap, and the state arrives with `install_rnn`.
+    pub fn new_lazy(sr: f32) -> Cleaner {
+        Cleaner::build(sr, true)
+    }
+
+    fn build(sr: f32, lazy: bool) -> Cleaner {
         let mut pl = FftPlanner::<f32>::new();
         let fft = pl.plan_fft_forward(N);
         let ifft = pl.plan_fft_inverse(N);
@@ -470,7 +521,8 @@ impl Cleaner {
             dry_d: Delay::new(Rnn::latency(sr).max(N)),
             cpad: Delay::new(Rnn::latency(sr).max(N) - N),
             rpad: Delay::new(Rnn::latency(sr).max(N) - Rnn::latency(sr)),
-            rnn: Rnn::new(sr),
+            rnn: if lazy { None } else { Some(Box::new(Rnn::new(sr))) },
+            lazy,
             tail: TailCut::new(sr),
             run_c: false,
             run_r: false,
@@ -514,17 +566,46 @@ impl Cleaner {
 
     /// Frames RNNoise could not deliver in time (should stay 0).
     pub fn rnn_underruns(&self) -> u32 {
-        self.rnn.underruns
+        self.rnn.as_ref().map(|r| r.underruns).unwrap_or(0)
+    }
+
+    /// Is the RNNoise state there (so that choosing the engine is heard at once, after its warm-up)?
+    pub fn rnn_ready(&self) -> bool {
+        self.rnn.is_some()
+    }
+
+    /// Does this cleaner take that state (its host rate, and it has none yet)? Checked before the audio thread takes it
+    /// out of the inbox, so that a state of the wrong rate is never dropped there.
+    pub fn accepts_rnn(&self, p: &PreparedRnn) -> bool {
+        self.rnn.is_none() && (p.rate - self.sr).abs() < 0.5
+    }
+
+    /// Takes a state built elsewhere. Only moves a box: no allocation, no waiting.
+    pub fn install_rnn(&mut self, p: PreparedRnn) -> bool {
+        if self.accepts_rnn(&p) {
+            self.rnn = Some(p.rnn);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The engine that is really in use: RNNoise only once its state is there.
+    #[inline]
+    fn rnn_sel(&self) -> bool {
+        self.set.engine == Engine::Rnn && self.rnn.is_some()
     }
 
     #[cfg(test)]
     pub fn set_bypass_nn(&mut self, b: bool) {
-        self.rnn.bypass = b;
+        if let Some(r) = self.rnn.as_mut() {
+            r.bypass = b;
+        }
     }
 
     pub fn set_rate(&mut self, sr: f32) {
         let keep = (self.set, self.learned, self.noise.clone());
-        *self = Cleaner::new(sr);
+        *self = Cleaner::build(sr, self.lazy);
         self.set = keep.0;
         self.learned = keep.1;
         self.noise = keep.2;
@@ -576,7 +657,7 @@ impl Cleaner {
     #[inline]
     pub fn process(&mut self, x: f32) -> f32 {
         let dry = self.dry_d.process(x);
-        let sel_r = self.set.engine == Engine::Rnn;
+        let sel_r = self.rnn_sel();
         let learning = self.learn_left > 0;
         let busy = (self.set.on && self.set.wet > 0.0) || self.w > 0.001 || learning;
         // ---- which engines run, which is heard
@@ -634,8 +715,9 @@ impl Cleaner {
         let xpd = self.xp_d.process(xp);
         let c_in = if self.run_c { self.classic_step(xp) } else { 0.0 };
         let c_out = self.cpad.process(c_in);
-        let r_out = if self.run_r {
-            let nn = self.rpad.process(self.rnn.process(xp));
+        let nn_out = if self.run_r { self.rnn.as_mut().map(|r| r.process(xp)) } else { None };
+        let r_out = if let Some(nn_raw) = nn_out {
+            let nn = self.rpad.process(nn_raw);
             let p = self.set.purify.clamp(0.0, 1.0);
             let amt_t = 1.0 - (1.0 - p) * (1.0 - p);
             self.amt = amt_t + (self.amt - amt_t) * self.w_c;
@@ -738,7 +820,7 @@ impl Cleaner {
         self.acc.copy_within(HOP.., 0);
         self.acc[N - HOP..].iter_mut().for_each(|v| *v = 0.0);
         let rem = 10.0 * (pin.max(1e-12) / pout.max(1e-12)).log10();
-        if self.set.engine == Engine::Classic {
+        if !self.rnn_sel() {
             self.removed_db += (rem - self.removed_db) * 0.2;
         }
     }

@@ -614,6 +614,24 @@ fn mp3_bar(c: &mut Canvas, r: Rect, p: &Paint) {
     }
 }
 
+/// The line beside NOISE REMOVED: what the selected engine is doing or waiting for (the room tone for the classic one; for
+/// RNNoise, that its state is still being built and the classic engine is what is heard until it is there).
+pub(crate) fn cleanup_status(sh: &Shared, ch: usize) -> String {
+    let rn = sh.pick(cp(ch, C_ENGINE)) == 1;
+    let left = sh.learn_left[ch].get();
+    if rn && sh.rnn_stage[ch].load(Relaxed) != super::engine::RNN_INSTALLED {
+        "RNNOISE LOADING - HEARING CLASSIC".to_string()
+    } else if rn {
+        "ROOM TONE IS FOR THE CLASSIC ENGINE ONLY".to_string()
+    } else if left > 0.0 {
+        format!("LEARNING THE ROOM {left:.1} S - STAY QUIET")
+    } else if sh.learned[ch].load(Relaxed) {
+        "ROOM TONE LEARNED".to_string()
+    } else {
+        "NO ROOM TONE YET - TRACKING THE FLOOR".to_string()
+    }
+}
+
 fn cleanup_meter(c: &mut Canvas, r: Rect, p: &Paint) {
     tile(c, r);
     let ch = p.sel_ch.min(N_CH - 1);
@@ -624,17 +642,9 @@ fn cleanup_meter(c: &mut Canvas, r: Rect, p: &Paint) {
     let removed = if on { sh.clean_red[ch].get().clamp(0.0, 40.0) } else { 0.0 };
     draw_text(c, "NOISE REMOVED", r.x + 16, r.y + 20, Face::S14, DIM, -1, 1.0);
     draw_text(c, &format!("{removed:.1} dB"), r.x + 150, r.y + 20, Face::M14, if on && removed > 0.5 { accent() } else { INK }, -1, 0.0);
-    let status = if rn {
-        "ROOM TONE IS FOR THE CLASSIC ENGINE ONLY".to_string()
-    } else if left > 0.0 {
-        format!("LEARNING THE ROOM {left:.1} S - STAY QUIET")
-    } else if sh.learned[ch].load(Relaxed) {
-        "ROOM TONE LEARNED".to_string()
-    } else {
-        "NO ROOM TONE YET - TRACKING THE FLOOR".to_string()
-    };
+    let status = cleanup_status(sh, ch);
     draw_text(c, &status, r.x + 230, r.y + 20, Face::S14, if left > 0.0 { accent() } else { DIM }, -1, 1.0);
-    let mode = if sh.on(cp(ch, C_AB)) { "COMPARE: ORIGINAL" } else if sh.on(cp(ch, C_CLEAN)) { if rn { "RNNOISE ON" } else { "CLASSIC ON" } } else { "CLEANUP OFF" };
+    let mode = if sh.on(cp(ch, C_AB)) { "COMPARE: ORIGINAL" } else if sh.on(cp(ch, C_CLEAN)) { if rn && sh.rnn_heard[ch].load(Relaxed) { "RNNOISE ON" } else if rn { "CLASSIC HEARD" } else { "CLASSIC ON" } } else { "CLEANUP OFF" };
     draw_text(c, mode, r.x + r.w - 16, r.y + 20, Face::M14, INK, 1, 1.0);
     let (bx, bw, by) = (r.x + 16, r.w - 32, r.y + r.h - 12);
     c.rect(bx, by, bw, 6, LINE);

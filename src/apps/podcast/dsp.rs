@@ -415,7 +415,16 @@ pub struct Strip {
 
 impl Strip {
     pub fn new(sr: f32) -> Strip {
-        let mut s = Strip { sr, hpf: Biquad::identity(), gate: Gate::new(sr), comp: Comp::new(sr), deess: DeEss::new(sr), eq: Eq3::new(sr), clean: super::clean::Cleaner::new(sr), cur: StripSet::neutral(), hpf_on: false };
+        Strip::with_cleaner(sr, super::clean::Cleaner::new(sr))
+    }
+
+    /// A strip whose cleanup has no RNNoise state yet (the app's: a worker thread builds it, `Cleaner::install_rnn`).
+    pub fn new_lazy(sr: f32) -> Strip {
+        Strip::with_cleaner(sr, super::clean::Cleaner::new_lazy(sr))
+    }
+
+    fn with_cleaner(sr: f32, clean: super::clean::Cleaner) -> Strip {
+        let mut s = Strip { sr, hpf: Biquad::identity(), gate: Gate::new(sr), comp: Comp::new(sr), deess: DeEss::new(sr), eq: Eq3::new(sr), clean, cur: StripSet::neutral(), hpf_on: false };
         s.apply(&StripSet { hpf_hz: 21.0, ..StripSet::neutral() });
         s.apply(&StripSet::neutral());
         s
@@ -505,6 +514,11 @@ impl Limiter {
     /// Frames the output lags the input.
     pub fn latency(&self) -> usize {
         self.n - 1
+    }
+
+    /// The same for a host at `sr`, without building one.
+    pub fn latency_at(sr: f32) -> usize {
+        ((sr * 0.0015) as usize).max(8) - 1
     }
 
     pub fn set_ceiling_db(&mut self, db: f32) {

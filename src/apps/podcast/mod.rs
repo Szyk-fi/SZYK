@@ -28,6 +28,8 @@ mod tests;
 mod wide_tests;
 #[cfg(test)]
 mod extra_tests;
+#[cfg(test)]
+mod latency_tests;
 
 use crate::app::{App, Input, Param, RowShape, ScreenExtra, SlintExtra};
 use crate::audio::AudioProcessor;
@@ -202,6 +204,33 @@ impl PodcastApp {
         d.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_prefix("take-")).and_then(|n| n.parse().ok()).unwrap_or(1)
     }
 
+    /// Builds the RNNoise state of every channel that has the engine selected and none yet, on a worker thread (building
+    /// one takes about 10 ms, which the audio thread must never spend). The audio thread takes the finished box at the
+    /// start of its next block; until then the channel hears the classic engine (`Cleaner`). Called every tick, and so
+    /// at app open for channels saved with RNNoise, and a block or two after the engine button is pressed.
+    pub(crate) fn prepare_rnn(&mut self) {
+        let rate = self.sh.rate.load(Relaxed).max(8000) as f32;
+        for ch in 0..N_CH {
+            if self.sh.pick(cp(ch, C_ENGINE)) != 1 {
+                continue;
+            }
+            if self.sh.rnn_stage[ch].compare_exchange(engine::RNN_NONE, engine::RNN_BUILDING, Relaxed, Relaxed).is_err() {
+                continue;
+            }
+            let sh = Arc::clone(&self.sh);
+            let spawned = std::thread::Builder::new().name("podcast-rnn".into()).spawn(move || {
+                let p = clean::PreparedRnn::build(rate);
+                if let Ok(mut slot) = sh.rnn_inbox[ch].lock() {
+                    *slot = Some(p);
+                }
+                let _ = sh.rnn_stage[ch].compare_exchange(engine::RNN_BUILDING, engine::RNN_DELIVERED, Relaxed, Relaxed);
+            });
+            if spawned.is_err() {
+                self.sh.rnn_stage[ch].store(engine::RNN_NONE, Relaxed);
+            }
+        }
+    }
+
     fn refresh_left(&mut self) {
         let rate = self.sh.rate.load(Relaxed).max(8000);
         self.left_min = record::minutes_left(record::free_bytes(&self.root), rate, self.live_stems.max(self.planned_stems()));
@@ -288,7 +317,8 @@ impl PodcastApp {
         self.live_stems = live.iter().filter(|x| **x).count();
         let dir = record::next_take_dir(&self.root, &self.show_name);
         let names: Vec<String> = (0..N_CH).map(|c| self.sh.ch_name(c)).collect();
-        match Recorder::start(&dir, rate, live, &names) {
+        let lat = engine::path_latency(rate as f32);
+        match Recorder::start_aligned(&dir, rate, live, &names, lat.stem, lat.master) {
             Some(r) => {
                 if let Ok(mut g) = self.sh.rec_ring.lock() {
                     *g = Some(Arc::clone(&r.ring));
@@ -1029,6 +1059,7 @@ impl App for PodcastApp {
             self.at = f;
         }
         self.wake_sources();
+        self.prepare_rnn();
         if self.ticks % 20 == 0 {
             self.refresh_names();
         }

@@ -37,7 +37,7 @@ fn tone(rate: f32, f: f32, amp: f32, n: usize) -> Vec<f32> {
 
 /// A voice-like signal: a pulse train at a gliding pitch through three formant resonators (an "ah"), with a 3.5 Hz
 /// syllable envelope and gaps between the syllables. Normalised to `rms_db` while it speaks.
-fn voice(rate: f32, secs: f32, rms_db: f32) -> Vec<f32> {
+pub(super) fn voice(rate: f32, secs: f32, rms_db: f32) -> Vec<f32> {
     let n = (secs * rate) as usize;
     let mut ph = 0.0f32;
     let forms = [(730.0f32, 90.0f32, 1.0f32), (1090.0, 110.0, 0.5), (2440.0, 160.0, 0.25)];

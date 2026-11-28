@@ -1,6 +1,7 @@
 //! What the screen and the audio thread share (`Shared`) and the audio-thread engine (`Proc`): seven channel strips,
 //! the pads, the ducker, the master limiter, the loudness meter and the recorder feed.
 
+use super::clean::{Delay, PreparedRnn};
 use super::dsp::*;
 use super::pads::{self, Bank, Voices, N_PADS};
 use super::params::*;
@@ -11,6 +12,29 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, AtomicUsize,
 use std::sync::{Arc, Mutex};
 
 type Buf = Arc<Mutex<Vec<f32>>>;
+
+/// How far the desk's outputs lag its inputs, in frames at the host rate: the one number the recorder, the monitoring
+/// and the docs all use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PathLatency {
+    /// input to a channel's stem, to the mix-minus and to the pads: the cleanup's fixed delay (`Cleaner::latency_at`)
+    pub stem: usize,
+    /// input to the master and to the "Podcast" output: the stem's plus the limiter's look-ahead, whether or not the
+    /// limiter is on (the wire it is replaced by is as long)
+    pub master: usize,
+}
+
+/// The latency of the strips and the master at `rate`. Everything that has to be aligned asks here.
+pub fn path_latency(rate: f32) -> PathLatency {
+    let stem = super::clean::Cleaner::latency_at(rate);
+    PathLatency { stem, master: stem + Limiter::latency_at(rate) }
+}
+
+/// States of the RNNoise state of a channel (`Shared::rnn_stage`).
+pub const RNN_NONE: u8 = 0;
+pub const RNN_BUILDING: u8 = 1;
+pub const RNN_DELIVERED: u8 = 2;
+pub const RNN_INSTALLED: u8 = 3;
 
 pub struct Shared {
     p: Vec<AtomicU32>,
@@ -53,6 +77,13 @@ pub struct Shared {
     pub learn_left: [AtomicF32; N_CH],
     pub learned: [AtomicBool; N_CH],
     pub clean_red: [AtomicF32; N_CH],
+    /// the RNNoise state of each channel: where it is (`RNN_*`), the worker's hand-over and what is heard
+    pub rnn_stage: [AtomicU8; N_CH],
+    pub rnn_inbox: [Mutex<Option<PreparedRnn>>; N_CH],
+    pub rnn_heard: [AtomicBool; N_CH],
+    /// the latency now, in frames at `rate` (see `path_latency`)
+    pub lat_stem: AtomicU32,
+    pub lat_master: AtomicU32,
     // names the player gave (the screen's; the recorder names the files by them)
     pub ch_names: Mutex<Vec<String>>,
     pub pad_names: Mutex<Vec<String>>,
@@ -97,6 +128,11 @@ impl Shared {
             learn_left: std::array::from_fn(|_| AtomicF32::new(0.0)),
             learned: std::array::from_fn(|_| AtomicBool::new(false)),
             clean_red: std::array::from_fn(|_| AtomicF32::new(0.0)),
+            rnn_stage: std::array::from_fn(|_| AtomicU8::new(RNN_NONE)),
+            rnn_inbox: std::array::from_fn(|_| Mutex::new(None)),
+            rnn_heard: std::array::from_fn(|_| AtomicBool::new(false)),
+            lat_stem: AtomicU32::new(path_latency(48_000.0).stem as u32),
+            lat_master: AtomicU32::new(path_latency(48_000.0).master as u32),
             ch_names: Mutex::new(CH_NAMES.iter().map(|s| s.to_string()).collect()),
             pad_names: Mutex::new((0..N_PADS).map(|i| pads::pad_name(i).to_string()).collect()),
         }
@@ -199,6 +235,8 @@ pub struct Proc {
     voices: Voices,
     ducker: Ducker,
     limiter: Limiter,
+    /// the limiter's look-ahead as a plain delay, heard when the limiter is off, so the master's latency never changes
+    wire: [Delay; 2],
     loud: Loudness,
     tp: [TruePeak; 2],
     bank: Arc<Bank>,
@@ -210,6 +248,8 @@ pub struct Proc {
     lvl_s: [f32; N_CH],
     master_s: f32,
     primed: bool,
+    /// the audio thread's one-time set-up (`clean::prime_thread`) has run
+    thread_primed: bool,
     master_prev: f32,
     mix_prev: f32,
     pad_duck: f32,
@@ -223,10 +263,11 @@ impl Proc {
         let bank = sh.bank.lock().map(|b| Arc::clone(&b)).unwrap_or_else(|_| Arc::new(pads::factory()));
         Proc {
             sr,
-            strips: (0..N_CH).map(|_| Strip::new(sr)).collect(),
+            strips: (0..N_CH).map(|_| Strip::new_lazy(sr)).collect(),
             voices: Voices::new(sr),
             ducker: Ducker::new(sr, 0.8),
             limiter: Limiter::new(sr),
+            wire: [Delay::new(Limiter::latency_at(sr)), Delay::new(Limiter::latency_at(sr))],
             loud: Loudness::new(sr),
             tp: [TruePeak::new(), TruePeak::new()],
             bank,
@@ -238,6 +279,7 @@ impl Proc {
             lvl_s: [0.0; N_CH],
             master_s: 0.0,
             primed: false,
+            thread_primed: false,
             master_prev: 1.0,
             mix_prev: 1.0,
             pad_duck: 1.0,
@@ -256,15 +298,27 @@ impl Proc {
         self.voices.set_rate(sr);
         self.ducker = Ducker::new(sr, 0.8);
         self.limiter = Limiter::new(sr);
+        self.wire = [Delay::new(Limiter::latency_at(sr)), Delay::new(Limiter::latency_at(sr))];
         self.loud = Loudness::new(sr);
         self.pad_duck_c = coef(sr, 0.04);
         self.sh.rate.store(sr as u32, Relaxed);
+        let lat = path_latency(sr);
+        self.sh.lat_stem.store(lat.stem as u32, Relaxed);
+        self.sh.lat_master.store(lat.master as u32, Relaxed);
+        // the strips were rebuilt without their RNNoise state: the app builds new ones for this rate
+        for st in self.sh.rnn_stage.iter() {
+            st.store(RNN_NONE, Relaxed);
+        }
     }
 
     pub fn process(&mut self, out: &mut [f32], channels: usize, rate: f32) {
         out.fill(0.0);
         if channels == 0 || !rate.is_finite() || rate < 1000.0 {
             return;
+        }
+        if !self.thread_primed {
+            self.thread_primed = true;
+            super::clean::prime_thread();
         }
         if (rate - self.sr).abs() > 0.5 {
             self.set_rate(rate);
@@ -305,6 +359,22 @@ impl Proc {
             }
         }
         for ch in 0..N_CH {
+            // an RNNoise state a worker built: only a box moves here (a state of another rate stays where it is)
+            if sh.rnn_stage[ch].load(Relaxed) == RNN_DELIVERED {
+                if let Ok(mut slot) = sh.rnn_inbox[ch].try_lock() {
+                    let fits = slot.as_ref().map(|p| self.strips[ch].clean.accepts_rnn(p));
+                    match fits {
+                        Some(true) => {
+                            if let Some(p) = slot.take() {
+                                self.strips[ch].clean.install_rnn(p);
+                                sh.rnn_stage[ch].store(RNN_INSTALLED, Relaxed);
+                            }
+                        }
+                        Some(false) => sh.rnn_stage[ch].store(RNN_NONE, Relaxed),
+                        None => sh.rnn_stage[ch].store(RNN_NONE, Relaxed),
+                    }
+                }
+            }
             if sh.learn[ch].swap(false, Relaxed) {
                 self.strips[ch].clean.learn(4.0);
             }
@@ -416,7 +486,8 @@ impl Proc {
             let gm = m_from + (master_to - m_from) * t;
             let (ml, mr) = ((l - cl) * gm, (r - cr) * gm);
             let (l, r) = (l * gm, r * gm);
-            let (l, r) = if limit_on { self.limiter.process(l, r) } else { (fin(l), fin(r)) };
+            let (wl, wr) = (self.wire[0].process(l), self.wire[1].process(r));
+            let (l, r) = if limit_on { self.limiter.process(l, r) } else { (fin(wl), fin(wr)) };
             let pk = l.abs().max(r.abs());
             if pk > self.peaks[N_CH] {
                 self.peaks[N_CH] = pk;
@@ -461,6 +532,7 @@ impl Proc {
             sh.learn_left[ch].set(self.strips[ch].clean.learning_left_secs());
             sh.learned[ch].store(self.strips[ch].clean.learned, Relaxed);
             sh.clean_red[ch].set(self.strips[ch].clean.removed_db);
+            sh.rnn_heard[ch].store(self.strips[ch].clean.heard() == super::clean::Engine::Rnn, Relaxed);
         }
         sh.duck_red.set(self.ducker.reduction_db());
         sh.lim_red.set(if limit_on { self.limiter.reduction_db } else { 0.0 });

@@ -93,21 +93,58 @@ fn to_i24(x: f32) -> i32 {
     (x.clamp(-1.0, 1.0) * 8_388_607.0).round() as i32
 }
 
-fn write_frame(master: &mut Wav, stems: &mut [(usize, Wav)], f: &[f32; TRACKS]) {
-    let _ = master.write_sample(to_i24(f[0]));
-    let _ = master.write_sample(to_i24(f[1]));
-    for (k, w) in stems.iter_mut() {
-        let _ = w.write_sample(to_i24(f[*k]));
+/// What the writer thread does with the frames the ring hands it: it drops the first `skip_master` frames of the master
+/// and the first `skip_stem` frames of the stems (the time the signal needs to come through the strips, so that file
+/// sample 0 is the input at the instant REC was pressed, see `engine::path_latency`), and holds the stems back by the
+/// difference so that every file in the take ends at the same sample.
+struct Sink {
+    master: Wav,
+    stems: Vec<(usize, Wav)>,
+    seen: u64,
+    skip_master: u64,
+    skip_stem: u64,
+    hold: std::collections::VecDeque<[f32; TRACKS]>,
+    lag: usize,
+    written: u64,
+}
+
+impl Sink {
+    fn push(&mut self, f: &[f32; TRACKS]) {
+        let i = self.seen;
+        self.seen += 1;
+        if i >= self.skip_master {
+            let _ = self.master.write_sample(to_i24(f[0]));
+            let _ = self.master.write_sample(to_i24(f[1]));
+            self.written += 1;
+        }
+        if i >= self.skip_stem {
+            self.hold.push_back(*f);
+            if self.hold.len() > self.lag {
+                if let Some(g) = self.hold.pop_front() {
+                    for (k, w) in self.stems.iter_mut() {
+                        let _ = w.write_sample(to_i24(g[*k]));
+                    }
+                }
+            }
+        }
     }
 }
 
 impl Recorder {
-    /// Opens the files and starts the writer. `live` says which channels get a stem file.
+    /// Opens the files and starts the writer. `live` says which channels get a stem file. The files are written as the
+    /// ring delivers them (see `start_aligned` for the take that lines up with real time).
     pub fn start(dir: &Path, rate: u32, live: [bool; 7], names: &[String]) -> Option<Recorder> {
+        Recorder::start_aligned(dir, rate, live, names, 0, 0)
+    }
+
+    /// Like `start`, with the latency taken out: the first `skip_stem` frames of every stem and the first `skip_master`
+    /// of the master are not written (`skip_master >= skip_stem`; both come from `engine::path_latency`). The files are
+    /// then as long as the master and an impulse that went in `t` frames after REC is at sample `t` of every file.
+    pub fn start_aligned(dir: &Path, rate: u32, live: [bool; 7], names: &[String], skip_stem: usize, skip_master: usize) -> Option<Recorder> {
         std::fs::create_dir_all(dir).ok()?;
         let ring = Arc::new(Ring::new());
         let stop = Arc::new(AtomicBool::new(false));
-        let mut master = writer_for(&dir.join("master.wav"), 2, rate)?;
+        let master = writer_for(&dir.join("master.wav"), 2, rate)?;
         let mut stems: Vec<(usize, Wav)> = Vec::new();
         let mut files = vec![dir.join("master.wav")];
         let mut used: Vec<String> = vec!["master".to_string()];
@@ -125,17 +162,17 @@ impl Recorder {
                 }
             }
         }
+        let skip_master = skip_master.max(skip_stem);
+        let mut sink = Sink { master, stems, seen: 0, skip_master: skip_master as u64, skip_stem: skip_stem as u64, hold: std::collections::VecDeque::with_capacity(skip_master - skip_stem + 2), lag: skip_master - skip_stem, written: 0 };
         let (r2, s2) = (Arc::clone(&ring), Arc::clone(&stop));
         let worker = std::thread::Builder::new()
             .name("podcast-writer".into())
             .spawn(move || {
-                let mut frames = 0u64;
                 let mut f = [0.0f32; TRACKS];
                 loop {
                     let mut n = 0;
                     while n < 20_000 && r2.pop(&mut f) {
-                        write_frame(&mut master, &mut stems, &f);
-                        frames += 1;
+                        sink.push(&f);
                         n += 1;
                     }
                     if n == 0 {
@@ -144,15 +181,15 @@ impl Recorder {
                             if !r2.pop(&mut f) {
                                 break;
                             }
-                            write_frame(&mut master, &mut stems, &f);
-                            frames += 1;
+                            sink.push(&f);
                         } else {
                             std::thread::sleep(std::time::Duration::from_millis(4));
                         }
                     }
                 }
-                let _ = master.finalize();
-                for (_, w) in stems {
+                let frames = sink.written;
+                let _ = sink.master.finalize();
+                for (_, w) in sink.stems {
                     let _ = w.finalize();
                 }
                 (frames, files)
