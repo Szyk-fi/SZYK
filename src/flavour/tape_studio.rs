@@ -40,7 +40,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["looper", "studio", "master", "memories", "radio", "now_playing", "field", "projects"];
+pub const APPS: &[&str] = &["looper", "studio", "master", "memories", "radio", "now_playing", "field", "projects", "podcast"];
 
 /// Looper: a reel-to-reel deck. Oxide-brown cheeks, a warm aluminium deck plate, orange record lamp.
 pub static LOOPER: FlavourDef = FlavourDef {

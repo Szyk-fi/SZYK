@@ -325,6 +325,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("samples", "utility: sample browser"),
     // Instruments that already read the stick, the hands and the shoulders themselves: a second route would fight
     // their own gestures, so they keep them (their gestures are in the app's own help).
+    ("podcast", "reads the dial, pads and shoulders itself (level nudges, pad keys, record and marker keys are the app's own)"),
     ("acidlab", "reads the stick, hands and shoulders itself (skin and sequencer gestures)"),
     ("colossus", "reads the stick, hands, pad pressure and shoulders itself (bend, brilliance, vibrato and key pressure are the instrument's own gestures)"),
     ("pomplemouse", "reads the stick (bend and wheel), the shoulders (sustain, next page) and the pads itself; its own panel, arpeggiator, pattern and scenes already move every control"),

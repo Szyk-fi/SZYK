@@ -335,3 +335,8 @@ K2 press toggles FOLLOW on its row and closes anywhere else, K1 press and R1 clo
 swatches 48 x 48, text 14 px or more. Home closes it. One consequence for apps: while L1 is held, a K1 press belongs to
 the shell. An app that reads L1 + K1 itself loses that combination; none does today (`dpad_audit` and the app tests
 pass), and this is flagged for the owner.
+
+## 14. Podcast
+
+Podcast reads the dial, the pads and the shoulders itself and is on the ASSIGN exclusion list: K1 nudges the selected channel's level by 0.5 dB (3 dB with L1), K2 selects the channel, K1 press is REC / STOP (two presses), K2 press is MARK, the D-pad left / right nudges 0.5 dB, R1 is the next panel, keys 1-8 play pads, 9-12 pick the bank, 13 MARK, 14 PAUSE, 15 REC, 16 stops all pads. Every control is also on a 48 px touch target (`docs/PODCAST.md`).
+

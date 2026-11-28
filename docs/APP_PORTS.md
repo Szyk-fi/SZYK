@@ -1881,6 +1881,13 @@ No ports (a screen-only app).
 | out | Peaks: Out A | CV | unverified | declared; did not move in the generic scenario |
 | out | Peaks: Out B | CV | works | moved in the audit |
 
+### Podcast
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| out | audio Podcast | audio | wired | declared on the AudioBus |
+| out | audio Podcast Mix-Minus | audio | wired | declared on the AudioBus |
+
 ### Probe
 
 No ports (a screen-only app).
@@ -2007,4 +2014,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-138 apps. Port rows: 377 works, 779 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.
+139 apps. Port rows: 377 works, 781 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.

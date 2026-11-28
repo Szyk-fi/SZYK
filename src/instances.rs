@@ -33,6 +33,7 @@ const NEVER: &[(&str, &str)] = &[
     ("cv_tools", "it owns the CV lanes every modulation cable of the map uses"),
     ("pads", "it is the Pads source node: the device has one pair of hands"),
     ("studio", "it owns the project, the recorder and the link to the Mixer"),
+    ("podcast", "it owns the recorder, the take folders and the pad files"),
     ("loom", "it has 111 modulation outputs and its own song files"),
     ("keyboard", "it is the device's keyboard: Pads and the keyboard route read its notes"),
     ("tempo", "it owns the shared clock"),

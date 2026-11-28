@@ -1866,6 +1866,12 @@ One screen: the four modes on a rail at the left (touch, or up / down), eight to
 
 The SNAP has no platter: Etch is not offered there. Nobody has heard it yet and no real motor has turned; the simulator's platter has been driven by tests, not by a person at the mouse.
 
+## 22. Podcast, record a show
+
+Open **Podcast** from the launcher (it sits with the tape and studio apps). Six panels (R1 goes to the next one): ON AIR (record, pause, mark, loudness, meters, ducking), MIX (eight tall faders), PADS (four banks of eight pads), PROCESS (per-channel chain), CLEANUP (voice cleanup) and SHOW (the last take, mastering to a loudness target, chapters).
+
+Press REC; the take is a folder on the card with a stereo master and one stem per live channel (24-bit, 48 kHz), your markers in the files and in `chapters.txt`. Stopping needs two presses so a stray touch cannot end the show. Use NAME (on PROCESS) to rename the selected channel with the keyboard; pad names too. Faders move by how far your finger moves, slowly (FADER SPEED on ON AIR), double-tap resets to 0 dB, TOUCH-ARM makes them wait for a short hold. CLEANUP: LEARN ROOM TONE while the room is quiet, then raise PURIFY; A/B COMPARE plays the original. It is classic spectral noise reduction, not a neural network, and nothing leaves the device. Details and limits: `docs/PODCAST.md`.
+
 ## Polish notes (2026-11-07)
 - Studio arrangement: each lane has M (mute) and S (solo). The dial bank also edits track name, kind, input, instrument, reverse, warp and clip quantise.
 - Drums: the 909 flam has Level and Gap; the 303 panel has a TAP button; there are twelve bass presets; the bass route is saved with the patterns.

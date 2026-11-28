@@ -1,0 +1,8 @@
+id = "podcast"
+name = "Podcast"
+category = "utility"
+description = "A recorder and mixer for a spoken show: four mics, a call and music through voice strips, a ducker, sound pads, a limiter and a loudness meter. Records a master and a file per channel with chapter markers, and masters the take to a loudness target."
+audio_outputs = ["Podcast", "Podcast Mix-Minus"]
+mod_inputs = [
+    "Mixer: Podcast Level",
+]
