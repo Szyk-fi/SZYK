@@ -486,9 +486,9 @@ fn the_panel_says_when_a_rate_is_too_long_and_when_the_master_is_over_the_mp3_ce
     let r = crate::apps::podcast::tests::rig();
     let sh = &r.a.sh;
     let meas = |tp: f32| crate::apps::podcast::dsp::Measure { integrated: -16.0, true_peak_db: tp, range: 5.0, sample_peak_db: tp };
-    let last = |secs: f32, tp: f32| wide::LastTake { dir: std::path::PathBuf::new(), name: "take-001".into(), secs, wave: vec![], markers: vec![], measure: Some(meas(tp)), after: Some(meas(tp)), final_secs: secs };
+    let last = |secs: f32, tp: f32| wide::LastTake { dir: std::path::PathBuf::new(), name: "take-001".into(), secs, wave: vec![], markers: vec![], measure: Some(meas(tp)), after: Some(meas(tp)), final_secs: secs, format: String::new() };
     fn model<'a>(sh: &'a crate::apps::podcast::engine::Shared, l: &'a wide::LastTake, fell: u32) -> wide::Model<'a> {
-        wide::Model { sh, bank: 0, sel_pad: 0, sel_ch: 0, status: "", srcs: &[], armed: false, markers: 0, last: Some(l), left_min: 0, busy: false, take_no: 1, kb: None, armed_fader: None, show_name: "", episode: "", mp3_busy: false, mp3_frac: 0.0, mp3_fell: fell, focus_label: String::new() }
+        wide::Model { sh, bank: 0, sel_pad: 0, sel_ch: 0, status: "", srcs: &[], armed: false, markers: 0, last: Some(l), left_min: 0, busy: false, take_no: 1, kb: None, armed_fader: None, show_name: "", episode: "", mp3_busy: false, mp3_frac: 0.0, mp3_fell: fell, rec_fmt: crate::apps::podcast::record::RecFormat::STANDARD, rec_stems: 0, rec_free: 0, engine_rate: 48_000, focus_label: String::new() }
     }
     sh.set(crate::apps::podcast::params::G_MP3_RATE, 0.0);
     assert_eq!(wide::mp3_note(&model(sh, &last(200.0 * 60.0, -1.5), 0)), "128 KBPS TOO LONG FOR RAM - USING 320");

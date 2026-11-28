@@ -32,6 +32,8 @@ mod extra_tests;
 mod latency_tests;
 #[cfg(test)]
 mod mp3_quality_tests;
+#[cfg(test)]
+mod rec_quality_tests;
 
 use crate::app::{App, Input, Param, RowShape, ScreenExtra, SlintExtra};
 use crate::audio::AudioProcessor;
@@ -79,6 +81,10 @@ pub struct PodcastApp {
     pub(crate) last: Option<LastTake>,
     pub(crate) take_no: usize,
     left_min: u64,
+    free: u64,
+    low_warned: bool,
+    /// the tests' card: when set, this many bytes are free
+    pub(crate) free_override: Option<Arc<std::sync::atomic::AtomicU64>>,
     live_stems: usize,
     pub(crate) root: PathBuf,
     pub(crate) show_name: String,
@@ -166,6 +172,9 @@ impl PodcastApp {
             last: None,
             take_no: 1,
             left_min: 0,
+            free: 0,
+            low_warned: false,
+            free_override: None,
             live_stems: 0,
             root,
             show_name: "show".to_string(),
@@ -234,8 +243,22 @@ impl PodcastApp {
     }
 
     fn refresh_left(&mut self) {
-        let rate = self.sh.rate.load(Relaxed).max(8000);
-        self.left_min = record::minutes_left(record::free_bytes(&self.root), rate, self.live_stems.max(self.planned_stems()));
+        self.free = self.free_override.as_ref().map(|a| a.load(Relaxed)).unwrap_or_else(|| record::free_bytes(&self.root));
+        let fmt = self.recorder.as_ref().map(|r| r.format()).unwrap_or_else(|| self.sh.rec_format());
+        self.left_min = record::minutes_left_fmt(self.free, &fmt, self.live_stems.max(self.planned_stems()));
+        if self.recording() && self.left_min < 10 && !self.low_warned {
+            self.low_warned = true;
+            self.say(format!("ONLY {} MIN LEFT ON THE CARD - THE TAKE STOPS BY ITSELF BEFORE IT IS FULL", self.left_min));
+        }
+    }
+
+    /// What the recorder is given besides the format: the tests' card, when there is one.
+    fn rec_opts(&self) -> record::Opts {
+        let space: Option<Arc<dyn Fn() -> u64 + Send + Sync>> = self.free_override.as_ref().map(|a| {
+            let a = Arc::clone(a);
+            Arc::new(move || a.load(Relaxed)) as Arc<dyn Fn() -> u64 + Send + Sync>
+        });
+        record::Opts { space, quota: None }
     }
 
     fn planned_stems(&self) -> usize {
@@ -320,7 +343,9 @@ impl PodcastApp {
         let dir = record::next_take_dir(&self.root, &self.show_name);
         let names: Vec<String> = (0..N_CH).map(|c| self.sh.ch_name(c)).collect();
         let lat = engine::path_latency(rate as f32);
-        match Recorder::start_aligned(&dir, rate, live, &names, lat.stem, lat.master) {
+        let fmt = self.sh.rec_format();
+        self.low_warned = false;
+        match Recorder::start_fmt(&dir, rate, &fmt, live, &names, lat.stem, lat.master, self.rec_opts()) {
             Some(r) => {
                 if let Ok(mut g) = self.sh.rec_ring.lock() {
                     *g = Some(Arc::clone(&r.ring));
@@ -356,10 +381,14 @@ impl PodcastApp {
             None => (Vec::new(), None),
         };
         let name = info.dir.file_name().and_then(|n| n.to_str()).unwrap_or("take").to_string();
-        self.last = Some(LastTake { dir: info.dir.clone(), name: name.clone(), secs, wave, markers: info.markers.clone(), measure, after: None, final_secs: 0.0 });
+        self.last = Some(LastTake { dir: info.dir.clone(), name: name.clone(), secs, wave, markers: info.markers.clone(), measure, after: None, final_secs: 0.0, format: info.format.short() });
         self.take_no = self.next_take_no();
         let d = if info.dropped > 0 { format!("  {} FRAMES DROPPED", info.dropped) } else { String::new() };
-        self.say(format!("SAVED {} {}{}", name.to_uppercase(), record::clock(secs as f64), d));
+        if info.full {
+            self.say(format!("CARD FULL - {} SAVED AND CLOSED AT {}, THE FILES ARE COMPLETE", name.to_uppercase(), record::clock(secs as f64)));
+        } else {
+            self.say(format!("SAVED {} {}{}", name.to_uppercase(), record::clock(secs as f64), d));
+        }
         self.refresh_left();
     }
 
@@ -549,6 +578,10 @@ impl PodcastApp {
             mp3_busy: self.mp3_busy.load(Relaxed),
             mp3_frac: self.mp3_prog.fraction(),
             mp3_fell: self.mp3_prog.fell_back.load(Relaxed),
+            rec_fmt: self.recorder.as_ref().map(|r| r.format()).unwrap_or_else(|| self.sh.rec_format()),
+            rec_stems: self.planned_stems(),
+            rec_free: self.free,
+            engine_rate: self.sh.rate.load(Relaxed).max(8000),
             focus_label: self.focus_label(),
         }
     }
@@ -638,6 +671,15 @@ impl PodcastApp {
                 self.sh.set(id, v);
             }
             Act::Choice(id, k) => self.sh.set(id, k as f32),
+            Act::RecPreset(k) => {
+                if k < 3 {
+                    self.sh.set_rec_format(&record::RecFormat::preset(k));
+                    self.say(format!("RECORD QUALITY {}: {}", record::PRESET_NAMES[k], record::RecFormat::preset(k).label()));
+                } else {
+                    self.say("CUSTOM: SET THE DEPTH, THE RATE AND THE STEMS");
+                }
+                self.refresh_left();
+            }
             Act::Src(ch) => self.src_step(ch, 1),
             Act::Chan(c) => {
                 self.sel_ch = c.min(N_CH);
@@ -1069,6 +1111,9 @@ impl App for PodcastApp {
         }
         self.wake_sources();
         self.prepare_rnn();
+        if self.recorder.as_ref().map(|r| r.full()).unwrap_or(false) {
+            self.stop_take();
+        }
         if self.ticks % 20 == 0 {
             self.refresh_names();
         }

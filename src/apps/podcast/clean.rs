@@ -120,34 +120,40 @@ pub struct Resampler {
     t: f64,
     step: f64,
     tab: Vec<f32>,
+    half: usize,
 }
 
 impl Resampler {
     /// `step`: input samples per output sample (in rate / out rate).
     pub fn new(step: f64) -> Resampler {
+        Resampler::with_half(step, HALF)
+    }
+
+    /// The same converter with `half` taps each side of the point (the recorder uses 32, for 64 taps).
+    pub fn with_half(step: f64, half: usize) -> Resampler {
         let fc = (1.0 / step).min(1.0) * 0.97;
-        let mut tab = vec![0.0f32; (PHASES + 1) * 2 * HALF];
+        let mut tab = vec![0.0f32; (PHASES + 1) * 2 * half];
         for p in 0..=PHASES {
             let frac = p as f64 / PHASES as f64;
             let mut sum = 0.0f64;
-            let mut w = [0.0f64; 2 * HALF];
+            let mut w = vec![0.0f64; 2 * half];
             for (k, wk) in w.iter_mut().enumerate() {
-                // tap k is the input sample at floor(t) - (HALF - 1) + k; its distance from t
-                let d = (k as f64 - (HALF as f64 - 1.0)) - frac;
+                // tap k is the input sample at floor(t) - (half - 1) + k; its distance from t
+                let d = (k as f64 - (half as f64 - 1.0)) - frac;
                 let x = std::f64::consts::PI * fc * d;
                 let sinc = if x.abs() < 1e-9 { 1.0 } else { x.sin() / x };
-                let u = d / HALF as f64;
+                let u = d / half as f64;
                 let win = if u.abs() >= 1.0 { 0.0 } else { 0.42 + 0.5 * (std::f64::consts::PI * u).cos() + 0.08 * (2.0 * std::f64::consts::PI * u).cos() };
                 *wk = fc * sinc * win;
                 sum += *wk;
             }
-            for k in 0..2 * HALF {
-                tab[p * 2 * HALF + k] = (w[k] / sum) as f32;
+            for k in 0..2 * half {
+                tab[p * 2 * half + k] = (w[k] / sum) as f32;
             }
         }
         let mut buf = VecDeque::with_capacity(8192);
-        buf.extend(std::iter::repeat_n(0.0, HALF - 1));
-        Resampler { buf, t: (HALF - 1) as f64, step, tab }
+        buf.extend(std::iter::repeat_n(0.0, half - 1));
+        Resampler { buf, t: (half - 1) as f64, step, tab, half }
     }
 
     #[inline]
@@ -158,29 +164,30 @@ impl Resampler {
     /// Enough input for the next output?
     #[inline]
     pub fn ready(&self) -> bool {
-        self.buf.len() > self.t as usize + HALF
+        self.buf.len() > self.t as usize + self.half
     }
 
     /// The next output sample (call only when `ready`).
     #[inline]
     pub fn next(&mut self) -> f32 {
+        let half = self.half;
         let i = self.t as usize;
         let frac = (self.t - i as f64) as f32;
         let pf = frac * PHASES as f32;
         let p = (pf as usize).min(PHASES - 1);
         let a = pf - p as f32;
-        let (t0, t1) = (&self.tab[p * 2 * HALF..(p + 1) * 2 * HALF], &self.tab[(p + 1) * 2 * HALF..(p + 2) * 2 * HALF]);
-        let base = i + 1 - HALF;
+        let (t0, t1) = (&self.tab[p * 2 * half..(p + 1) * 2 * half], &self.tab[(p + 1) * 2 * half..(p + 2) * 2 * half]);
+        let base = i + 1 - half;
         let (s0, s1) = self.buf.as_slices();
         let mut acc = 0.0f32;
-        for k in 0..2 * HALF {
+        for k in 0..2 * half {
             let idx = base + k;
             let v = if idx < s0.len() { s0[idx] } else { s1[idx - s0.len()] };
             acc += v * (t0[k] + (t1[k] - t0[k]) * a);
         }
         self.t += self.step;
         // forget what can no longer be reached
-        let drop = (self.t as usize).saturating_sub(HALF - 1);
+        let drop = (self.t as usize).saturating_sub(half - 1);
         if drop > 0 {
             for _ in 0..drop {
                 self.buf.pop_front();

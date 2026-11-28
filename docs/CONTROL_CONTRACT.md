@@ -344,3 +344,5 @@ Podcast reads the dial, the pads and the shoulders itself and is on the ASSIGN e
 
 **Cleanup and export controls (SHOW / CLEANUP).** CLEANUP has an ENGINE pair (`CLASSIC (SPECTRAL)` / `RNNOISE (LEARNED)`) per channel; EXPORT MP3, the five rate buttons (128 K, 192 K, 256 K, 320 K, VBR), WITH STEMS and the SHOW / EPISODE name buttons (on-screen keyboard, 24 characters) are on SHOW; all are 48 px touch targets, and the MP3 button doubles as CANCEL while a job runs.
 
+**Record quality (RECORD).** A seventh panel. Presets VOICE SMALL / STANDARD / HIGH / CUSTOM (`Act::RecPreset`; CUSTOM only reports), DEPTH (three buttons), RATE (three), ALL STEMS / MASTER ONLY, STEMS MONO / STEREO, MASTER STEREO / MONO (all `Act::Choice` on `G_REC_*` parameters), and an estimate line. Every button is a 48 px touch target and a stop of the D-pad / dial order like any other; none needs a gesture. R1 reaches the panel as the last of the seven.
+

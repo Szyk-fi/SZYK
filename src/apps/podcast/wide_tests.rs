@@ -227,4 +227,22 @@ fn pictures() {
     r.a.do_act(Act::NameChan);
     let px = r.a.paint_wide(0);
     save("podcast-07-name.png", &px);
+    // the fourth round: RECORD QUALITY, each preset, and a card with five minutes left
+    r.a.do_act(Act::KeyCancel);
+    r.a.free_override = Some(Arc::new(std::sync::atomic::AtomicU64::new(64_000_000_000)));
+    r.a.refresh_left();
+    r.a.do_act(Act::RecPreset(1));
+    save("podcast-12-record-standard.png", &r.a.paint_wide(view_of_panel(6)));
+    r.a.do_act(Act::RecPreset(2));
+    save("podcast-13-record-high.png", &r.a.paint_wide(view_of_panel(6)));
+    r.a.do_act(Act::RecPreset(0));
+    save("podcast-14-record-voice-small.png", &r.a.paint_wide(view_of_panel(6)));
+    r.a.do_act(Act::RecPreset(1));
+    r.a.sh.set(G_REC_STEREO, 1.0);
+    r.a.sh.set(G_REC_DEPTH, 2.0);
+    r.a.free_override.as_ref().unwrap().store(450_000_000, Relaxed);
+    r.a.refresh_left();
+    save("podcast-15-record-custom-card-low.png", &r.a.paint_wide(view_of_panel(6)));
+    save("podcast-16-onair-card-low.png", &r.a.paint_wide(view_of_panel(0)));
+    save("podcast-17-show-format.png", &r.a.paint_wide(view_of_panel(5)));
 }

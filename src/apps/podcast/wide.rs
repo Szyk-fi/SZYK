@@ -20,13 +20,15 @@ pub const P_PADS: usize = 2;
 pub const P_PROC: usize = 3;
 pub const P_CLEAN: usize = 4;
 pub const P_SHOW: usize = 5;
-pub const PANELS: [Panel; 6] = [
+pub const P_REC: usize = 6;
+pub const PANELS: [Panel; 7] = [
     Panel { name: "ON AIR", width: PANEL_W },
     Panel { name: "MIX", width: PANEL_W },
     Panel { name: "PADS", width: PANEL_W },
     Panel { name: "PROCESS", width: PANEL_W },
     Panel { name: "CLEANUP", width: PANEL_W },
     Panel { name: "SHOW", width: PANEL_W },
+    Panel { name: "RECORD", width: PANEL_W },
 ];
 pub static SPEC: WideSpec = WideSpec { panels: &PANELS, gap: GAP, margin: MARGIN };
 
@@ -55,6 +57,8 @@ pub enum Act {
     Export,
     /// export the last take as MP3 (cancels while it runs)
     Mp3,
+    /// a RECORD QUALITY preset (0 VOICE SMALL, 1 STANDARD, 2 HIGH, 3 CUSTOM: leaves the settings as they are)
+    RecPreset(usize),
     NameShow,
     NameEpisode,
     ClearMarks,
@@ -101,6 +105,8 @@ pub struct LastTake {
     pub measure: Option<Measure>,
     pub after: Option<Measure>,
     pub final_secs: f32,
+    /// what it was written as, short: "24B 48K"
+    pub format: String,
 }
 
 pub struct Model<'a> {
@@ -124,6 +130,11 @@ pub struct Model<'a> {
     pub mp3_frac: f32,
     /// the bitrate an export in progress (or the last one) fell back from, 0 = none
     pub mp3_fell: u32,
+    /// RECORD QUALITY, the channels a take would have a stem for, and the bytes free on the card
+    pub rec_fmt: super::record::RecFormat,
+    pub rec_stems: usize,
+    pub rec_free: u64,
+    pub engine_rate: u32,
     pub focus_label: String,
 }
 
@@ -181,6 +192,7 @@ pub fn build(m: &Model) -> Vec<Wd<Act>> {
     process(&mut b, m);
     cleanup(&mut b, m);
     show_panel(&mut b, m);
+    rec_panel(&mut b, m);
     b.ws
 }
 
@@ -212,7 +224,7 @@ fn air(b: &mut Build<Act>, m: &Model) {
     sl(b, m, cell(P_AIR, 2, 4, 4, TOP), G_DUCK_REL, "RELEASE");
     sl(b, m, cell(P_AIR, 3, 4, 4, TOP), G_CEIL, "CEILING");
     let d = if rec { format!("TAKE {:03}  {} MARKS  {} MIN LEFT", m.take_no, m.markers, m.left_min) } else { format!("NEXT TAKE {:03}  {} MIN LEFT", m.take_no, m.left_min) };
-    b.text(Rect::new(px, TOP + 5 * PITCH, 220, ROW), &d, Tone::Quiet, false);
+    b.text(Rect::new(px, TOP + 5 * PITCH, 220, ROW), &d, if m.left_min < 10 { Tone::Accent } else { Tone::Quiet }, false);
     b.btn(Rect::new(px + 228, TOP + 5 * PITCH, 170, ROW), "TOUCH-ARM", Act::Toggle(G_FADER_LOCK), m.sh.on(G_FADER_LOCK), Tone::Plain);
     sl(b, m, Rect::new(px + 406, TOP + 5 * PITCH, 298, ROW), G_FADER_RATIO, "FADER SPEED");
     b.text(Rect::new(px, TOP + 5 * PITCH + ROW + 4, 704, 18), &latency_note(m.sh), Tone::Quiet, false);
@@ -333,7 +345,7 @@ fn show_panel(b: &mut Build<Act>, m: &Model) {
         Some(l) => {
             let ms = l.measure.map(|x| format!("{} LUFS  {} dBTP  RANGE {:.1} LU", super::show::db_str(x.integrated), super::show::db_str(x.true_peak_db), x.range)).unwrap_or_default();
             let fin = l.after.map(|x| format!("   FINAL {} LUFS {} dBTP", super::show::db_str(x.integrated), super::show::db_str(x.true_peak_db))).unwrap_or_default();
-            format!("{}  {}   {}{}", l.name, clock(l.secs as f64), ms, fin)
+            format!("{} {}  {}   {}{}", l.name, l.format, clock(l.secs as f64), ms, fin)
         }
         None => "NO TAKE YET. RECORD ONE, OR IT SHOWS THE LAST ONE ON THE CARD".to_string(),
     };
@@ -420,6 +432,62 @@ pub(crate) fn latency_note(sh: &Shared) -> String {
     let rate = sh.rate.load(Relaxed).max(8000) as f32;
     let ms = sh.lat_master.load(Relaxed) as f32 / rate * 1000.0;
     format!("MONITOR {ms:.0} MS LATE - USE THE MIC'S DIRECT MONITORING FOR ZERO LATENCY")
+}
+
+/// RECORD QUALITY: the presets, the depth, the rate, the stems and the master; and what that costs on the card.
+fn rec_panel(b: &mut Build<Act>, m: &Model) {
+    let px = panel_x(P_REC);
+    let f = m.rec_fmt;
+    let col = |c: i32, n: i32| -> (i32, i32) {
+        let gap = 8;
+        let w = (704 - gap * (n - 1)) / n;
+        (px + c * (w + gap), w)
+    };
+    let cur = f.preset_of();
+    for k in 0..4 {
+        let (x, w) = col(k as i32, 4);
+        b.btn(Rect::new(x, TOP, w, ROW), super::record::PRESET_NAMES[k], Act::RecPreset(k), cur == k, if k == 3 { Tone::Quiet } else { Tone::Plain });
+    }
+    for k in 0..3 {
+        let (x, w) = col(k as i32, 3);
+        b.btn(Rect::new(x, TOP + PITCH, w, ROW), super::record::DEPTH_NAMES[k], Act::Choice(G_REC_DEPTH, k), f.depth.index() == k, Tone::Plain);
+        b.btn(Rect::new(x, TOP + 2 * PITCH, w, ROW), super::record::RATE_NAMES[k], Act::Choice(G_REC_RATE, k), m.sh.pick(G_REC_RATE) == k, Tone::Plain);
+    }
+    let (x, w) = col(0, 4);
+    b.btn(Rect::new(x, TOP + 3 * PITCH, w, ROW), "ALL STEMS", Act::Choice(G_REC_STEMS, 1), f.stems, Tone::Plain);
+    let (x, w) = col(1, 4);
+    b.btn(Rect::new(x, TOP + 3 * PITCH, w, ROW), "MASTER ONLY", Act::Choice(G_REC_STEMS, 0), !f.stems, Tone::Plain);
+    let (x, w) = col(2, 4);
+    b.btn(Rect::new(x, TOP + 3 * PITCH, w, ROW), "STEMS MONO", Act::Choice(G_REC_STEREO, 0), !f.stems_stereo, if f.stems { Tone::Plain } else { Tone::Quiet });
+    let (x, w) = col(3, 4);
+    b.btn(Rect::new(x, TOP + 3 * PITCH, w, ROW), "STEMS STEREO", Act::Choice(G_REC_STEREO, 1), f.stems_stereo, if f.stems { Tone::Plain } else { Tone::Quiet });
+    let (x, w) = col(0, 4);
+    b.btn(Rect::new(x, TOP + 4 * PITCH, w, ROW), "MASTER STEREO", Act::Choice(G_REC_MMONO, 0), !f.master_mono, Tone::Plain);
+    let (x, w) = col(1, 4);
+    b.btn(Rect::new(x, TOP + 4 * PITCH, w, ROW), "MASTER MONO", Act::Choice(G_REC_MMONO, 1), f.master_mono, Tone::Plain);
+    let (low, tone) = (rec_low(m), if rec_low(m) { Tone::Accent } else { Tone::Plain });
+    b.text(Rect::new(px, TOP + 5 * PITCH, 704, ROW), &rec_estimate(m), tone, false);
+    let _ = low;
+}
+
+/// Less than ten minutes left on the card with this setting.
+pub(crate) fn rec_low(m: &Model) -> bool {
+    m.rec_free > 0 && super::record::minutes_left_fmt(m.rec_free, &m.rec_fmt, m.rec_stems) < 10
+}
+
+/// The size of a minute and what is left of the card, for the setting and the channels that are on now.
+pub(crate) fn rec_estimate(m: &Model) -> String {
+    let f = m.rec_fmt;
+    let files = f.files(m.rec_stems);
+    let mb = f.mb_per_min(m.rec_stems);
+    let hours = if m.rec_free == 0 { None } else { Some(m.rec_free as f64 / f.bytes_per_sec(m.rec_stems).max(1) as f64 / 3600.0) };
+    let left = match hours {
+        Some(h) if h < 10.0 / 60.0 => format!("ONLY {:.0} MIN LEFT ON THE CARD", h * 60.0),
+        Some(h) => format!("{h:.1} HOURS LEFT ON THE CARD"),
+        None => "CARD SPACE UNKNOWN".to_string(),
+    };
+    let up = if f.rate > m.engine_rate { format!("   {} KHZ FILES FROM A {} KHZ DESK: NOTHING NEW ABOVE {} KHZ", f.rate / 1000, m.engine_rate / 1000, m.engine_rate / 2000) } else { String::new() };
+    format!("{}  {} FILES  {:.0} MB A MINUTE  {}{}", f.label(), files, mb, left, up)
 }
 
 fn cell_in(px: i32, c: i32, n: i32, y: i32) -> Rect {

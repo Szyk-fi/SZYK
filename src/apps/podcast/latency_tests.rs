@@ -100,6 +100,8 @@ struct Taken {
 /// then `x` on mic 1, a marker pressed in the block where `mark_at` falls, and STOP.
 fn record(case: Case, x: &[f32], mark_at: Option<usize>) -> Taken {
     let mut r = rig();
+    // the files at the desk's own rate: the tests below count samples in the desk's time
+    r.a.sh.set_rec_format(&super::record::RecFormat::at_rate(case.rate as u32));
     r.a.sh.apply_preset(0, 0);
     r.a.sh.set(cp(0, C_LEVEL), 0.0);
     r.a.sh.src[0].store(0, Relaxed);

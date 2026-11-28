@@ -21,7 +21,7 @@ pub(super) fn sine(f: f32, amp: f32, secs: f32) -> Vec<f32> {
     (0..(secs * SR) as usize).map(|i| amp * (TAU * f * i as f32 / SR).sin()).collect()
 }
 
-fn noise(amp: f32, secs: f32, seed: u32) -> Vec<f32> {
+pub(super) fn noise(amp: f32, secs: f32, seed: u32) -> Vec<f32> {
     let mut s = seed;
     (0..(secs * SR) as usize)
         .map(|_| {
@@ -893,7 +893,7 @@ fn a_hardware_key_plays_pads_and_drops_markers() {
 
 // ------------------------------------------------------------------------------------------------ the cost
 
-fn thread_cpu_secs() -> f64 {
+pub(super) fn thread_cpu_secs() -> f64 {
     unsafe {
         let mut t: libc::timespec = std::mem::zeroed();
         libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t);

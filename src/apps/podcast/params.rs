@@ -55,7 +55,12 @@ pub const G_FADER_RATIO: usize = GB + 13;
 pub const G_FADER_LOCK: usize = GB + 14;
 pub const G_MP3_RATE: usize = GB + 15;
 pub const G_MP3_STEMS: usize = GB + 16;
-pub const N_PARAMS: usize = GB + 17;
+pub const G_REC_DEPTH: usize = GB + 17;
+pub const G_REC_RATE: usize = GB + 18;
+pub const G_REC_STEMS: usize = GB + 19;
+pub const G_REC_STEREO: usize = GB + 20;
+pub const G_REC_MMONO: usize = GB + 21;
+pub const N_PARAMS: usize = GB + 22;
 
 pub const TARGETS: [f32; 4] = [-23.0, -19.0, -16.0, -14.0];
 pub const TARGET_NAMES: [&str; 4] = ["-23", "-19", "-16", "-14"];
@@ -87,6 +92,8 @@ const TARGET_PICK: &[&str] = &TARGET_NAMES;
 const PRESET_PICK: &[&str] = &PRESET_NAMES;
 const ENGINE_PICK: &[&str] = &ENGINE_NAMES;
 const MP3_PICK: &[&str] = &super::mp3::RATE_NAMES;
+const DEPTH_PICK: &[&str] = &super::record::DEPTH_NAMES;
+const REC_RATE_PICK: &[&str] = &super::record::RATE_NAMES;
 
 fn d(label: &str, min: f32, max: f32, def: f32, unit: Unit) -> Def {
     Def { label: label.to_string(), min, max, def, unit }
@@ -159,6 +166,11 @@ pub fn defs() -> &'static [Def] {
         v.push(d("Fader Touch-arm", 0.0, 1.0, 0.0, Unit::Bool));
         v.push(d("MP3 Rate", 0.0, 4.0, 1.0, Unit::Pick(MP3_PICK)));
         v.push(d("MP3 Stems", 0.0, 1.0, 1.0, Unit::Bool));
+        v.push(d("Record Depth", 0.0, 2.0, 1.0, Unit::Pick(DEPTH_PICK)));
+        v.push(d("Record Rate", 0.0, 2.0, 1.0, Unit::Pick(REC_RATE_PICK)));
+        v.push(d("Record Stems", 0.0, 1.0, 1.0, Unit::Bool));
+        v.push(d("Record Stereo Stems", 0.0, 1.0, 0.0, Unit::Bool));
+        v.push(d("Record Mono Master", 0.0, 1.0, 0.0, Unit::Bool));
         v
     })
 }

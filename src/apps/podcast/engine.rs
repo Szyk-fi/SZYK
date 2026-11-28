@@ -178,6 +178,26 @@ impl Shared {
         self.set(i, defs()[i].def);
     }
 
+    /// RECORD QUALITY as the controls say it.
+    pub fn rec_format(&self) -> super::record::RecFormat {
+        super::record::RecFormat {
+            depth: super::record::Depth::from_index(self.pick(G_REC_DEPTH)),
+            rate: super::record::FILE_RATES[self.pick(G_REC_RATE).min(2)],
+            stems: self.on(G_REC_STEMS),
+            stems_stereo: self.on(G_REC_STEREO),
+            master_mono: self.on(G_REC_MMONO),
+        }
+    }
+
+    /// A RECORD QUALITY preset (0 VOICE SMALL, 1 STANDARD, 2 HIGH) written into the controls.
+    pub fn set_rec_format(&self, f: &super::record::RecFormat) {
+        self.set(G_REC_DEPTH, f.depth.index() as f32);
+        self.set(G_REC_RATE, super::record::FILE_RATES.iter().position(|r| *r == f.rate).unwrap_or(1) as f32);
+        self.set(G_REC_STEMS, f.stems as u8 as f32);
+        self.set(G_REC_STEREO, f.stems_stereo as u8 as f32);
+        self.set(G_REC_MMONO, f.master_mono as u8 as f32);
+    }
+
     /// The processing of channel `ch` as the strip takes it.
     pub fn strip_set(&self, ch: usize) -> StripSet {
         let g = |k: usize| self.p(cp(ch, k));
