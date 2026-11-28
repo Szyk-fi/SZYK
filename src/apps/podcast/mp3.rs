@@ -15,7 +15,7 @@
 use super::clean::Resampler;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::*};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::*};
 
 pub const RATE_NAMES: [&str; 5] = ["128", "192", "256", "320", "VBR"];
 /// The VBR setting: LAME's V2 class, about 190 kbps on average.
@@ -65,11 +65,32 @@ pub const MEMORY_BUDGET_MB: f32 = 512.0;
 
 /// The longest file (minutes) the setting encodes within `MEMORY_BUDGET_MB`; `None` = no limit (320, VBR).
 pub fn max_minutes(q: Quality, channels: usize) -> Option<f32> {
+    max_minutes_in(q, channels, MEMORY_BUDGET_MB)
+}
+
+fn max_minutes_in(q: Quality, channels: usize, budget_mb: f32) -> Option<f32> {
     let per = bank_mb_per_min(q) * if channels <= 1 { 0.5 } else { 1.0 };
     if per <= 0.0 {
         None
     } else {
-        Some(MEMORY_BUDGET_MB / per)
+        Some(budget_mb / per)
+    }
+}
+
+/// The setting a file of `minutes` is encoded at: `q`, or CBR 320 (which streams in constant memory) when `q` would bank
+/// more than `budget_mb` of the file.
+pub fn fit_quality(q: Quality, channels: usize, minutes: f32, budget_mb: f32) -> Quality {
+    match max_minutes_in(q, channels, budget_mb) {
+        Some(max) if minutes > max => Quality::Cbr(320),
+        _ => q,
+    }
+}
+
+/// The line that says an export fell back: "128 KBPS TOO LONG FOR RAM - USING 320". `None` when `asked` was kept.
+pub fn fallback_note(asked: Quality, used: Quality) -> Option<String> {
+    match (asked, used) {
+        (Quality::Cbr(a), Quality::Cbr(u)) if a != u => Some(format!("{a} KBPS TOO LONG FOR RAM - USING {u}")),
+        _ => None,
     }
 }
 
@@ -322,6 +343,8 @@ pub struct Progress {
     pub files_done: AtomicU64,
     pub files_total: AtomicU64,
     pub cancel: AtomicBool,
+    /// the bitrate that was asked for when a file was too long for it and went out at 320 instead (0 = nothing fell back)
+    pub fell_back: AtomicU32,
 }
 
 impl Progress {
@@ -339,6 +362,7 @@ impl Progress {
             a.store(0, Relaxed);
         }
         self.cancel.store(false, Relaxed);
+        self.fell_back.store(0, Relaxed);
     }
 }
 
@@ -408,6 +432,12 @@ fn push_block(pcm: &mut Vec<f32>, ch: usize, out_rate: u32, enc: &mut rusty_mp3:
 
 /// One WAV to one MP3. `chapters` go into the tag as they are. Progress counts input frames.
 pub fn encode_wav(src: &Path, dst: &Path, q: Quality, tags: &Tags, chapters: &[Chapter], prog: &Progress) -> Result<Encoded, String> {
+    encode_wav_in(src, dst, q, tags, chapters, prog, MEMORY_BUDGET_MB)
+}
+
+/// `encode_wav` with the memory budget as an argument (the tests use a small one). A file too long for `q` within the
+/// budget is encoded at CBR 320 and `prog.fell_back` carries the bitrate that was asked for.
+pub fn encode_wav_in(src: &Path, dst: &Path, q: Quality, tags: &Tags, chapters: &[Chapter], prog: &Progress, budget_mb: f32) -> Result<Encoded, String> {
     let mut rd = hound::WavReader::open(src).map_err(err)?;
     let spec = rd.spec();
     let in_ch = spec.channels.max(1) as usize;
@@ -418,10 +448,10 @@ pub fn encode_wav(src: &Path, dst: &Path, q: Quality, tags: &Tags, chapters: &[C
     };
     let rate = spec.sample_rate;
     let minutes = rd.duration() as f32 / rate.max(1) as f32 / 60.0;
-    if let Some(max) = max_minutes(q, ch) {
-        if minutes > max {
-            return Err(format!("TOO LONG FOR {} ({:.0} MIN MAX): CHOOSE VBR OR 320", q.label(), max));
-        }
+    let asked = q;
+    let q = fit_quality(q, ch, minutes, budget_mb);
+    if let (Quality::Cbr(a), Some(_)) = (asked, fallback_note(asked, q)) {
+        prog.fell_back.store(a, Relaxed);
     }
     let (out_rate, mut rs): (u32, Vec<Resampler>) = if MPEG_RATES.contains(&rate) { (rate, Vec::new()) } else { (48_000, (0..ch).map(|_| Resampler::new(rate as f64 / 48_000.0)).collect()) };
     let mut enc = rusty_mp3::Mp3Encoder::new(match q {
@@ -556,7 +586,11 @@ pub fn export_take(dir: &Path, q: Quality, stems: bool, show: &str, episode: &st
     let date = today();
     let mut out = Vec::new();
     for f in &files {
-        let tags = Tags { show: show.to_string(), title: title_for(episode, f), track, date: date.clone(), comment: format!("Recorded and exported on a SZYK Rove. {}", q.label().to_lowercase()) };
+        let used = match hound::WavReader::open(f) {
+            Ok(r) => fit_quality(q, (r.spec().channels as usize).clamp(1, 2), r.duration() as f32 / r.spec().sample_rate.max(1) as f32 / 60.0, MEMORY_BUDGET_MB),
+            Err(_) => q,
+        };
+        let tags = Tags { show: show.to_string(), title: title_for(episode, f), track, date: date.clone(), comment: format!("Recorded and exported on a SZYK Rove. {}", used.label().to_lowercase()) };
         let dst = f.with_extension("mp3");
         out.push(encode_wav(f, &dst, q, &tags, &chapters, prog)?);
         prog.files_done.fetch_add(1, Relaxed);

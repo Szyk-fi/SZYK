@@ -461,7 +461,11 @@ impl PodcastApp {
         self.mp3_busy.store(true, Relaxed);
         self.mp3_prog.reset();
         let (busy, job, prog) = (Arc::clone(&self.mp3_busy), Arc::clone(&self.mp3_job), Arc::clone(&self.mp3_prog));
-        self.say(format!("MP3 {}...", q.label()));
+        let used = mp3::fit_quality(q, 2, last.secs.max(last.final_secs) / 60.0, mp3::MEMORY_BUDGET_MB);
+        match mp3::fallback_note(q, used) {
+            Some(n) => self.say(format!("MP3: {n}")),
+            None => self.say(format!("MP3 {}...", q.label())),
+        }
         let spawned = std::thread::Builder::new().name("podcast-mp3".into()).spawn(move || {
             let r = mp3::export_take(&dir, q, stems, &show_name, &episode, Some(n), &prog);
             if let Ok(mut j) = job.lock() {
@@ -480,7 +484,9 @@ impl PodcastApp {
         match r {
             Some(Ok(v)) => {
                 let mb = v.iter().map(|e| e.bytes).sum::<u64>() as f32 / 1.0e6;
-                self.say(format!("MP3 DONE: {} FILES, {mb:.1} MB, IN THE TAKE FOLDER", v.len()));
+                let fell = self.mp3_prog.fell_back.load(Relaxed);
+                let note = if fell > 0 { format!(" ({fell} KBPS TOO LONG FOR RAM - USED 320)") } else { String::new() };
+                self.say(format!("MP3 DONE: {} FILES, {mb:.1} MB, IN THE TAKE FOLDER{note}", v.len()));
             }
             Some(Err(e)) => self.say(if e == "CANCELLED" { "MP3 EXPORT CANCELLED".to_string() } else { format!("MP3 FAILED: {e}") }),
             None => {}
@@ -542,6 +548,7 @@ impl PodcastApp {
             episode: &self.episode,
             mp3_busy: self.mp3_busy.load(Relaxed),
             mp3_frac: self.mp3_prog.fraction(),
+            mp3_fell: self.mp3_prog.fell_back.load(Relaxed),
             focus_label: self.focus_label(),
         }
     }

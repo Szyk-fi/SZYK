@@ -433,7 +433,8 @@ fn a_second_reader_finds_the_same_tags_and_chapters() {
 }
 
 #[test]
-fn a_take_too_long_for_the_reservoir_is_refused_with_the_way_out_and_the_others_are_not() {
+fn the_memory_budget_is_512_mb_and_only_the_reservoir_rates_have_a_limit() {
+    assert_eq!(mp3::MEMORY_BUDGET_MB, 512.0);
     // CBR 128 / 192 / 256 bank the whole file (3.2 / 5.2 / 6.1 MB a minute, stereo); 320 and VBR do not
     assert!((mp3::max_minutes(Quality::Cbr(128), 2).unwrap() - 160.0).abs() < 1.0);
     assert!((mp3::max_minutes(Quality::Cbr(192), 2).unwrap() - 98.0).abs() < 1.0);
@@ -441,31 +442,70 @@ fn a_take_too_long_for_the_reservoir_is_refused_with_the_way_out_and_the_others_
     assert!(mp3::max_minutes(Quality::Cbr(256), 1).unwrap() > 160.0, "a mono stem needs half");
     assert_eq!(mp3::max_minutes(Quality::Cbr(320), 2), None);
     assert_eq!(mp3::max_minutes(Quality::Vbr, 2), None);
-    // a header that claims 3 hours is refused before anything is written
+    let b = mp3::MEMORY_BUDGET_MB;
+    assert_eq!(mp3::fit_quality(Quality::Cbr(128), 2, 200.0, b), Quality::Cbr(320));
+    assert_eq!(mp3::fit_quality(Quality::Cbr(128), 2, 100.0, b), Quality::Cbr(128));
+    assert_eq!(mp3::fit_quality(Quality::Cbr(320), 2, 900.0, b), Quality::Cbr(320));
+    assert_eq!(mp3::fit_quality(Quality::Vbr, 2, 900.0, b), Quality::Vbr);
+    assert_eq!(mp3::fallback_note(Quality::Cbr(128), Quality::Cbr(320)).as_deref(), Some("128 KBPS TOO LONG FOR RAM - USING 320"));
+    assert_eq!(mp3::fallback_note(Quality::Cbr(128), Quality::Cbr(128)), None);
+}
+
+#[test]
+fn a_file_too_long_for_its_rate_goes_out_at_320_and_says_so_and_the_others_are_untouched() {
     let dir = tmp("mp3q-long");
+    let s = speech(8.0);
     let wav = dir.join("long.wav");
-    {
-        // only a header: 200 minutes of 8 kHz stereo 16-bit, with no samples behind it
-        let data = 8000u32 * 60 * 200 * 4;
-        let mut h = Vec::new();
-        h.extend_from_slice(b"RIFF");
-        h.extend_from_slice(&(36 + data).to_le_bytes());
-        h.extend_from_slice(b"WAVEfmt ");
-        h.extend_from_slice(&16u32.to_le_bytes());
-        h.extend_from_slice(&1u16.to_le_bytes());
-        h.extend_from_slice(&2u16.to_le_bytes());
-        h.extend_from_slice(&8000u32.to_le_bytes());
-        h.extend_from_slice(&(8000u32 * 4).to_le_bytes());
-        h.extend_from_slice(&4u16.to_le_bytes());
-        h.extend_from_slice(&16u16.to_le_bytes());
-        h.extend_from_slice(b"data");
-        h.extend_from_slice(&data.to_le_bytes());
-        std::fs::write(&wav, h).unwrap();
-    }
+    write_wav(&wav, 48_000, &[s.clone(), s]);
+    let tags = mp3::Tags::default();
+    // 128 kbps banks about 0.43 MB for 8 s: a 0.2 MB budget makes it too long
+    let prog = mp3::Progress::default();
     let out = dir.join("long.mp3");
-    let e = mp3::encode_wav(&wav, &out, Quality::Cbr(192), &mp3::Tags::default(), &[], &mp3::Progress::default()).unwrap_err();
-    assert!(e.contains("TOO LONG") && e.contains("VBR") && e.contains("320"), "{e}");
-    assert!(!out.exists(), "nothing was written");
+    let e = mp3::encode_wav_in(&wav, &out, Quality::Cbr(128), &tags, &[], &prog, 0.2).unwrap();
+    assert_eq!(prog.fell_back.load(std::sync::atomic::Ordering::Relaxed), 128);
+    let bytes = std::fs::read(&out).unwrap();
+    let frames = frames_of(&bytes).0;
+    assert!(frames.len() > 100 && frames.iter().all(|&n| n == 960), "every frame is a 320 kbps frame: {:?}", &frames[..5.min(frames.len())]);
+    assert_eq!(e.frames, 8 * 48_000);
+    // a file that fits keeps its rate and sets nothing
+    let prog = mp3::Progress::default();
+    mp3::encode_wav_in(&wav, &out, Quality::Cbr(128), &tags, &[], &prog, 512.0).unwrap();
+    assert_eq!(prog.fell_back.load(std::sync::atomic::Ordering::Relaxed), 0);
+    assert!(frames_of(&std::fs::read(&out).unwrap()).0.iter().any(|&n| n == 384));
+    // 320 and VBR have no limit: nothing falls back whatever the budget
+    for q in [Quality::Cbr(320), Quality::Vbr] {
+        let prog = mp3::Progress::default();
+        mp3::encode_wav_in(&wav, &out, q, &tags, &[], &prog, 0.0).unwrap();
+        assert_eq!(prog.fell_back.load(std::sync::atomic::Ordering::Relaxed), 0);
+    }
+}
+
+#[test]
+fn the_panel_says_when_a_rate_is_too_long_and_when_the_master_is_over_the_mp3_ceiling() {
+    use crate::apps::podcast::wide;
+    let r = crate::apps::podcast::tests::rig();
+    let sh = &r.a.sh;
+    let meas = |tp: f32| crate::apps::podcast::dsp::Measure { integrated: -16.0, true_peak_db: tp, range: 5.0, sample_peak_db: tp };
+    let last = |secs: f32, tp: f32| wide::LastTake { dir: std::path::PathBuf::new(), name: "take-001".into(), secs, wave: vec![], markers: vec![], measure: Some(meas(tp)), after: Some(meas(tp)), final_secs: secs };
+    fn model<'a>(sh: &'a crate::apps::podcast::engine::Shared, l: &'a wide::LastTake, fell: u32) -> wide::Model<'a> {
+        wide::Model { sh, bank: 0, sel_pad: 0, sel_ch: 0, status: "", srcs: &[], armed: false, markers: 0, last: Some(l), left_min: 0, busy: false, take_no: 1, kb: None, armed_fader: None, show_name: "", episode: "", mp3_busy: false, mp3_frac: 0.0, mp3_fell: fell, focus_label: String::new() }
+    }
+    sh.set(crate::apps::podcast::params::G_MP3_RATE, 0.0);
+    assert_eq!(wide::mp3_note(&model(sh, &last(200.0 * 60.0, -1.5), 0)), "128 KBPS TOO LONG FOR RAM - USING 320");
+    assert_eq!(wide::mp3_note(&model(sh, &last(30.0 * 60.0, -1.5), 0)), "");
+    let n = wide::mp3_note(&model(sh, &last(30.0 * 60.0, -0.2), 0));
+    assert!(n.contains("ABOVE -1.0") && n.contains("MAY CLIP"), "{n}");
+    // after an export that fell back the note stays
+    assert!(wide::mp3_note(&model(sh, &last(30.0 * 60.0, -1.5), 192)).contains("192 KBPS TOO LONG"));
+    // the limiter's ceiling default is the MP3 ceiling
+    assert_eq!(sh.p(crate::apps::podcast::params::G_CEIL), wide::MP3_CEILING_DB);
+}
+
+#[test]
+fn the_air_panel_says_how_late_the_monitor_is_and_the_way_round_it() {
+    let r = crate::apps::podcast::tests::rig();
+    let t = crate::apps::podcast::wide::latency_note(&r.a.sh);
+    assert!(t.contains("MS LATE") && t.contains("DIRECT MONITORING FOR ZERO LATENCY"), "{t}");
 }
 
 #[test]

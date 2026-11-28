@@ -122,6 +122,8 @@ pub struct Model<'a> {
     pub episode: &'a str,
     pub mp3_busy: bool,
     pub mp3_frac: f32,
+    /// the bitrate an export in progress (or the last one) fell back from, 0 = none
+    pub mp3_fell: u32,
     pub focus_label: String,
 }
 
@@ -213,6 +215,7 @@ fn air(b: &mut Build<Act>, m: &Model) {
     b.text(Rect::new(px, TOP + 5 * PITCH, 220, ROW), &d, Tone::Quiet, false);
     b.btn(Rect::new(px + 228, TOP + 5 * PITCH, 170, ROW), "TOUCH-ARM", Act::Toggle(G_FADER_LOCK), m.sh.on(G_FADER_LOCK), Tone::Plain);
     sl(b, m, Rect::new(px + 406, TOP + 5 * PITCH, 298, ROW), G_FADER_RATIO, "FADER SPEED");
+    b.text(Rect::new(px, TOP + 5 * PITCH + ROW + 4, 704, 18), &latency_note(m.sh), Tone::Quiet, false);
 }
 
 fn mix(b: &mut Build<Act>, m: &Model) {
@@ -335,9 +338,9 @@ fn show_panel(b: &mut Build<Act>, m: &Model) {
         None => "NO TAKE YET. RECORD ONE, OR IT SHOWS THE LAST ONE ON THE CARD".to_string(),
     };
     // the rows of this panel are laid out by hand: 20 + 40 px of text and waveform, then six rows of 48
-    let row = |k: i32| TOP + 62 + 50 * k;
+    let row = |k: i32| TOP + 46 + 50 * k;
     b.text(Rect::new(px, TOP, 704, 20), &info, Tone::Plain, false);
-    b.custom(Rect::new(px, TOP + 20, 704, 40), C_WAVE, false);
+    b.custom(Rect::new(px, TOP + 20, 704, 24), C_WAVE, false);
     let t = m.sh.pick(G_TARGET);
     let col = |c: i32, n: i32| -> (i32, i32) {
         let gap = 8;
@@ -384,6 +387,39 @@ fn show_panel(b: &mut Build<Act>, m: &Model) {
     sl(b, m, Rect::new(x, row(4) + 6, w, ROW), G_TAIL, "TAIL");
     let (x, w) = col(3, 5);
     b.btn(Rect::new(x, row(4) + 6, w, ROW), "RELOAD PADS", Act::Reload, false, Tone::Plain);
+    let note = mp3_note(m);
+    if !note.is_empty() {
+        b.text(Rect::new(px, row(4) + 6 + ROW + 2, 704, 18), &note, Tone::Accent, false);
+    }
+}
+
+/// The line under the MP3 buttons: a rate that is too long for the memory budget and goes out at 320, or a master whose
+/// true peak is above the -1.0 dBTP an MP3 wants (the WAV is not touched).
+pub(crate) fn mp3_note(m: &Model) -> String {
+    let Some(l) = m.last else { return String::new() };
+    let q = super::mp3::Quality::from_index(m.sh.pick(G_MP3_RATE));
+    let minutes = l.secs.max(l.final_secs) / 60.0;
+    let used = super::mp3::fit_quality(q, 2, minutes, super::mp3::MEMORY_BUDGET_MB);
+    if let Some(n) = super::mp3::fallback_note(q, used) {
+        return n;
+    }
+    if m.mp3_fell > 0 {
+        return format!("{} KBPS TOO LONG FOR RAM - USING 320", m.mp3_fell);
+    }
+    match l.after.or(l.measure) {
+        Some(x) if x.true_peak_db > MP3_CEILING_DB + 0.05 => format!("MASTER PEAKS AT {} DBTP, ABOVE {:.1}: THE MP3 MAY CLIP", super::show::db_str(x.true_peak_db), MP3_CEILING_DB),
+        _ => String::new(),
+    }
+}
+
+/// The ceiling an MP3 export wants of the master, dBTP. The master's limiter ceiling defaults to it.
+pub const MP3_CEILING_DB: f32 = -1.0;
+
+/// The line under the ON AIR panel: what the monitor is late by and how to avoid it.
+pub(crate) fn latency_note(sh: &Shared) -> String {
+    let rate = sh.rate.load(Relaxed).max(8000) as f32;
+    let ms = sh.lat_master.load(Relaxed) as f32 / rate * 1000.0;
+    format!("MONITOR {ms:.0} MS LATE - USE THE MIC'S DIRECT MONITORING FOR ZERO LATENCY")
 }
 
 fn cell_in(px: i32, c: i32, n: i32, y: i32) -> Rect {
