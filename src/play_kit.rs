@@ -364,6 +364,8 @@ pub struct PlayKit {
     /// The native layer's own dial pair (`PlayHost::kit_layer_dials`),
     /// refreshed every tick; None on every other layer.
     layer_dials: Option<[usize; 2]>,
+    /// Throws held by a finger on a screen (not a pad): throw `i` is in force while `touch_throws[i]` is true.
+    pub touch_throws: [bool; 16],
 }
 
 /// Where moments and bindings are saved: the project's `saves/` folder,
@@ -458,6 +460,53 @@ impl PlayKit {
 
     fn hero_pair(&self) -> Option<[usize; 2]> {
         self.cfg.hero.get(self.hero_page % self.cfg.hero.len().max(1)).copied()
+    }
+
+    /// Puts every control back on its own setting (before a direct edit that must not carry a passing gesture).
+    pub fn settle(&mut self, host: &mut dyn PlayHost) {
+        self.clear_offsets(host);
+    }
+
+    /// Chooses the pad layer outright (a screen that is one layer's picture).
+    pub fn set_layer(&mut self, layer: Layer) {
+        if let Some(i) = self.cfg.layers.iter().position(|l| *l == layer) {
+            self.layer = i;
+        }
+    }
+
+    pub fn has_moment(&self, rank: usize) -> bool {
+        self.moments.get(rank).is_some_and(|m| m.is_some())
+    }
+
+    /// Stores the sound as it is now in moment `rank` (and saves the file); the text says how it went.
+    pub fn store_moment(&mut self, host: &mut dyn PlayHost, rank: usize) -> String {
+        if rank >= self.moments.len() {
+            return String::new();
+        }
+        self.clear_offsets(host);
+        self.moments[rank] = Some(host.kit_snapshot());
+        let msg = match self.save_moments() {
+            Ok(()) => format!("Stored moment {}", rank + 1),
+            Err(e) => format!("Couldn't save moment: {e}"),
+        };
+        self.flash(msg.clone());
+        msg
+    }
+
+    /// Recalls moment `rank`; false when it is empty.
+    pub fn recall_moment(&mut self, host: &mut dyn PlayHost, rank: usize) -> bool {
+        match self.moments.get(rank).cloned().flatten() {
+            Some(m) => {
+                self.clear_offsets(host);
+                host.kit_recall(&m);
+                self.flash(format!("Moment {}", rank + 1));
+                true
+            }
+            None => {
+                self.flash(format!("Moment {} is empty: hold to store", rank + 1));
+                false
+            }
+        }
     }
 
     /// The control a MIDI controller's encoder 2 turns: the pair's second
@@ -708,11 +757,10 @@ impl PlayKit {
             }
         }
         let mut fixed: Vec<Option<f32>> = vec![None; n];
-        if layer == Layer::Throws {
-            for (i, t) in self.cfg.throws.iter().enumerate().take(16) {
-                if input.grid[rank_pad(i)] && t.control < n {
-                    fixed[t.control] = Some(t.to);
-                }
+        for (i, t) in self.cfg.throws.iter().enumerate().take(16) {
+            let pad = layer == Layer::Throws && input.grid[rank_pad(i)];
+            if (pad || self.touch_throws[i]) && t.control < n {
+                fixed[t.control] = Some(t.to);
             }
         }
         let frame = Frame {

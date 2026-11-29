@@ -57,6 +57,13 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[path = "beads/draw.rs"]
+mod draw;
+#[path = "beads/touch.rs"]
+mod touch;
+#[path = "beads/ui.rs"]
+mod ui;
+
 // --- The engine (vendor/bridge/beads_bridge.cc) -------------------------
 
 /// Pot indices, in the firmware's `PotsAdcChannel` order.
@@ -287,7 +294,7 @@ fn gain_text(gain: u32) -> String {
 // --- Parameters shared with the audio thread -----------------------------
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Selection {
+pub(crate) enum Selection {
     SourceL,
     SourceR,
     Quality,
@@ -308,7 +315,7 @@ enum Selection {
 }
 
 impl Selection {
-    fn pot(self) -> Option<usize> {
+    pub(crate) fn pot(self) -> Option<usize> {
         Some(match self {
             Selection::Time => POT_TIME,
             Selection::Size => POT_SIZE,
@@ -541,7 +548,7 @@ fn kit_config() -> KitConfig {
         browse: Some(C_QUALITY),
         // Stick: scrub the buffer on X, grain size on Y (pushed to the top
         // it tips into delay mode). Hands: density, and reverb.
-        routes: Routes { stick_x: Some(0), stick_y: Some(1), hand_l: Some(2), hand_r: Some(7) },
+        routes: Routes { stick_x: Some(0), stick_y: Some(3), hand_l: Some(2), hand_r: Some(7) },
         throws: vec![
             Throw { control: C_FREEZE, to: 1.0, label: "FREEZE" },
             // SIZE fully clockwise is "Beads as a delay".
@@ -574,6 +581,13 @@ pub struct BeadsApp {
     frame: u32,
     /// Output meter, decaying between frames.
     meter: f32,
+    /// The wide slide (ui.rs, draw.rs, touch.rs); off keeps the classic menus.
+    wide_on: bool,
+    w: touch::Wide,
+    /// A finger holding the SEED pad of the slide.
+    touch_seed: bool,
+    /// Seconds of the slide's own clock (60 Hz frames).
+    secs: f32,
 }
 
 impl BeadsApp {
@@ -590,6 +604,10 @@ impl BeadsApp {
             last_tick: None,
             frame: 0,
             meter: 0.0,
+            wide_on: false,
+            w: touch::Wide::new(touch::initial_dark()),
+            touch_seed: false,
+            secs: 0.0,
         }
     }
 
@@ -939,6 +957,10 @@ impl App for BeadsApp {
     }
 
     fn tick(&mut self, input: &Input) {
+        if self.wide_on {
+            self.tick_wide(input);
+            return;
+        }
         // The play view takes the knobs and D-pad first; in the menu they
         // pass straight through. The pads reach SEED only on that layer.
         let mut play = std::mem::take(&mut self.kit);
@@ -967,7 +989,38 @@ impl App for BeadsApp {
         self.params.seed.store(self.seed.state() as u32, Ordering::Relaxed);
     }
 
+    fn hint(&self) -> String {
+        if self.wide_on {
+            return "PLATTER TURNS THE LIT VALUE (L1 FINE) - R1 NEXT SCREEN - K1 TURNS SCREENS - K2 VALUE - HOLD A MOMENT TO STORE".to_string();
+        }
+        "K1 MENU  K2 VALUE  K2 CLICK RESET  R1 PLAY VIEW".to_string()
+    }
+    fn wants_fullscreen(&self) -> bool {
+        self.wide_on
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.wide_on.then_some(&ui::SPEC)
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        self.paint_wide()
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        self.pointer_wide(x, y)
+    }
+    fn wide_modal(&self) -> bool {
+        self.wide_on
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.wide_on.then_some(self.w.motor)
+    }
+
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.wide_on {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         // Playing: the Rove instrument screen. The R1 menu is for functionality only.
         let Some(col) = self.play_column() else { return crate::app::SlintExtra::None };
         let v = self.view();
@@ -1972,9 +2025,19 @@ mod tests {
 /// Builds the app from the shared services (see `AppContext` and
 /// registry.rs) -- the one entry point the app registry needs.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(BeadsApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
+    let mut app = BeadsApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get());
+    app.set_wide(true);
+    Box::new(app)
 }
 
 #[cfg(test)]
 #[path = "beads_preset_tests.rs"]
 mod preset_tests;
+
+#[cfg(test)]
+#[path = "beads/sound_tests.rs"]
+mod sound_tests;
+
+#[cfg(test)]
+#[path = "beads/wide_tests.rs"]
+mod wide_tests;
