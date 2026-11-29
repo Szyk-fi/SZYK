@@ -277,7 +277,7 @@ impl NoteQueue {
     pub fn pop(&self) -> Option<NoteEvent> {
         self.0.try_lock().ok()?.pop_front()
     }
-    fn push(&self, events: &[NoteEvent]) {
+    pub fn push(&self, events: &[NoteEvent]) {
         if let Ok(mut q) = self.0.lock() {
             q.extend(events.iter().copied());
             while q.len() > 64 {

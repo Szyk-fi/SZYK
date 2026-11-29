@@ -96,3 +96,30 @@ pub fn free_path(dir: &Path, stem: &str) -> PathBuf {
     }
     (2..1000).map(|i| dir.join(format!("{stem}_{i}.syx"))).find(|p| !p.exists()).unwrap_or(first)
 }
+
+/// The theme the player chose (true = dark), if they chose one; `None` follows the system.
+pub fn load_theme(dir: &Path) -> Option<bool> {
+    match std::fs::read_to_string(dir.join("theme.txt")).ok()?.trim() {
+        "dark" => Some(true),
+        "light" => Some(false),
+        _ => None,
+    }
+}
+
+pub fn save_theme(dir: &Path, dark: bool) -> Result<(), String> {
+    write_atomic(&dir.join("theme.txt"), if dark { b"dark\n" } else { b"light\n" })
+}
+
+/// The system's appearance: dark when macOS (or `PORTAMAX_THEME=dark`) says so. Light anywhere it cannot tell.
+pub fn system_dark() -> bool {
+    if let Ok(v) = std::env::var("PORTAMAX_THEME") {
+        return v.eq_ignore_ascii_case("dark");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(o) = std::process::Command::new("defaults").args(["read", "-g", "AppleInterfaceStyle"]).output() {
+            return String::from_utf8_lossy(&o.stdout).trim().eq_ignore_ascii_case("dark");
+        }
+    }
+    false
+}

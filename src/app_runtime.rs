@@ -355,6 +355,7 @@ impl App for LazyApp {
     fn focus_panel(&mut self) -> Option<usize> { self.instance.as_mut().and_then(|a| a.focus_panel()) }
     fn take_panel_hop(&mut self) -> i32 { self.instance.as_mut().map_or(0, |a| a.take_panel_hop()) }
     fn wide_modal(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.wide_modal()) }
+    fn wide_own_bar(&self) -> bool { self.instance.as_ref().is_some_and(|a| a.wide_own_bar()) }
     fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings { self.instance.as_ref().map_or_else(Default::default, |a| a.pan_settings()) }
     fn play_column(&self) -> Option<crate::app::PlayColumn> { self.instance.as_ref().and_then(|a| a.play_column()) }
     fn assign_view(&self) -> Option<crate::app::assign::AssignView> {

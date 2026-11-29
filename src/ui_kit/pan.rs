@@ -724,12 +724,13 @@ impl WideShell {
         };
         let settings = app.pan_settings();
         let keeps = app.platter().is_some();
+        let own_bar = app.wide_own_bar();
         let (modifier, slider) = (self.modifier, self.slider_finger());
-        let toggled = keeps && self.platter_pans(name);
+        let toggled = keeps && !own_bar && self.platter_pans(name);
         let owner = platter_owner_with(true, slider, modifier, toggled, keeps);
         self.owner = owner;
         let pan = self.pans.entry(name.to_string()).or_insert_with(|| Pan::new(spec, VIEW_W));
-        pan.set_toggle(keeps.then_some(toggled));
+        pan.set_toggle((keeps && !own_bar).then_some(toggled));
         if let Some(i) = app.focus_panel() {
             pan.snap_to_panel(i, true);
         }
@@ -749,7 +750,7 @@ impl WideShell {
     pub fn frame(&mut self, app: &mut dyn crate::app::App, name: &str) -> Option<crate::app::ScreenExtra> {
         let spec = app.wide()?;
         let modal = app.wide_modal();
-        let keeps = app.platter().is_some();
+        let keeps = app.platter().is_some() && !app.wide_own_bar();
         let toggled = keeps && self.pan_mode.get(name).copied().unwrap_or(false);
         let pan = self.pans.entry(name.to_string()).or_insert_with(|| Pan::new(spec, VIEW_W));
         pan.set_toggle(keeps.then_some(toggled));
@@ -873,7 +874,7 @@ pub fn compose(app: &mut dyn crate::app::App, pan: &Pan, modal: bool) -> crate::
         }
     }
     let mut c = Canvas { px, w: VIEW_W, h: VIEW_H };
-    if !modal {
+    if !modal && !app.wide_own_bar() {
         draw_chrome(&mut c, pan);
     }
     crate::app::ScreenExtra { frame_rgba: c.px, width: VIEW_W as u32, height: VIEW_H as u32 }

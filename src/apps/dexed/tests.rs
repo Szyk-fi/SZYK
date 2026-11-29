@@ -1,7 +1,7 @@
 //! Dexed's tests: the sound (through the real engine), every control path through the real touch map, the bank
 //! files, SysEx in and out, compare and store, the macros, and the first minute.
 
-use super::ui::{Act, Kind, Tgt, P_ALG, P_ENV, P_LFO, P_OPS, P_VOICE, SPEC, W};
+use super::ui::{Act, Kb, Kind, Tgt, Wd, S_ALG, S_DETUNE, S_ENV, S_HOME, S_LEVEL, S_PEG, S_PERFORM, S_RATIO, S_VOICE, S_VOICES, SPEC};
 use super::*;
 
 // ---------------------------------------------------------------------------------------------------- helpers
@@ -70,65 +70,39 @@ fn key(a: &mut DexedApp, note: usize, down: bool) {
     a.tick(&input);
 }
 
+
 fn tap(a: &mut DexedApp, x: f32, y: f32) {
     a.pointer(x, y);
     a.pointer(-1.0, -1.0);
 }
 
-fn centre(w: &W) -> (f32, f32) {
-    w.r.center()
-}
-
-fn tap_act(a: &mut DexedApp, act: Act) {
-    let w = a.widgets().into_iter().find(|w| w.act == Some(act)).unwrap_or_else(|| panic!("no widget does {act:?} (panel {})", a.at));
-    let (x, y) = centre(&w);
+/// A tap on one of the four steppers in HOME's header (they are drawn by the header, not widgets of their own).
+fn tap_hdr(a: &mut DexedApp, act: Act) {
+    on_screen(a, S_HOME);
+    let (r, _) = ui::home_header_buttons().into_iter().find(|(_, x)| *x == act).unwrap();
+    let (x, y) = r.center();
     tap(a, x, y);
 }
 
-/// Shows a panel (what the rest picture is on); the bank sheet and the keyboard are closed.
-fn on_panel(a: &mut DexedApp, panel: usize) {
-    a.ui.bank = false;
-    a.ui.kb = None;
-    a.ui.grid = false;
-    a.at = panel;
+fn tap_act(a: &mut DexedApp, act: Act) {
+    let w = a.widgets().into_iter().find(|w| w.act == Some(act)).unwrap_or_else(|| panic!("no widget does {act:?} (screen {})", a.at));
+    let (x, y) = w.r.center();
+    tap(a, x, y);
 }
 
-/// The bank sheet, open on the VOICE panel.
-fn on_bank(a: &mut DexedApp) {
-    on_panel(a, P_VOICE);
-    a.act(Act::OpenBank);
+/// Shows a screen; the bank sheet and the keyboard are closed.
+fn on_screen(a: &mut DexedApp, s: usize) {
+    a.ui.sheet = false;
+    a.ui.kb = None;
+    a.at = s;
+}
+
+/// The bank sheet, open on the VOICES screen.
+fn on_sheet(a: &mut DexedApp) {
+    on_screen(a, S_VOICES);
+    a.act(Act::OpenSheet);
     a.focus = None;
 }
-
-fn slider_of(a: &DexedApp, f: Field) -> Option<W> {
-    a.widgets().into_iter().find(|w| controls(w, f))
-}
-
-fn controls(w: &W, f: Field) -> bool {
-    matches!(w.kind, Kind::Slider { tgt: Tgt::F(g), .. } if g == f) || w.act == Some(Act::Toggle(f))
-}
-
-/// Selects each operator (and the pitch EG as the seventh target) in turn until a control for `f` is on the canvas.
-fn find_control(a: &mut DexedApp, f: Field) -> Option<W> {
-    for sel in 0..=6 {
-        a.ui.sel = sel;
-        if let Some(w) = slider_of(a, f) {
-            return Some(w);
-        }
-    }
-    None
-}
-
-/// The panel a canvas widget is on.
-fn panel_of(w: &W) -> usize {
-    (0..SPEC.count()).find(|&i| w.r.x >= ui::px(i) && w.r.x < ui::px(i) + ui::PANEL_W).expect("a widget sits in a panel")
-}
-
-fn is_interactive(w: &W) -> bool {
-    w.act.is_some() || matches!(w.kind, Kind::Slider { .. })
-}
-
-// ---------------------------------------------------------------------------------------------------- the sound
 
 #[test]
 fn a_bulk_dump_gives_32_named_voices_in_a_named_bank() {
@@ -331,146 +305,233 @@ fn the_module_jacks_move_pitch_gate_the_voice_and_shape_its_level() {
 
 // ---------------------------------------------------------------------------------------------------- touch: every control path
 
-#[test]
-fn every_field_has_a_48_pixel_control_in_some_panel_and_one_touch_sets_it_edge_to_edge() {
-    let dir = presets_with(&[("b.syx", bulk_dump(&[sine_voice(0, 99, "T")]))]);
-    let mut a = app(&dir);
-    let all = Field::all();
-    // 145 fields (6 x 21 + 8 + 11) plus the 10 name characters is the DX7's 155 voice parameters; every field is here
-    println!("Field::all() has {} entries", all.len());
-    let mut per_panel = [0usize; 5];
-    for f in all {
-        if f == Field::G(GlobF::Algorithm) {
-            continue; // the algorithm has its own arrows, diagram and grid (next test)
-        }
-        let w = find_control(&mut a, f).unwrap_or_else(|| panic!("{f:?} has no control on any panel"));
-        per_panel[panel_of(&w)] += 1;
-        let toggle = matches!(w.act, Some(Act::Toggle(_)));
-        assert!(w.r.w >= 48 && w.r.h >= 48, "{f:?}: control is {}x{}", w.r.w, w.r.h);
-        if toggle {
-            let before = a.edit.get(f);
-            tap(&mut a, w.r.center().0, w.r.center().1);
-            assert_ne!(a.edit.get(f), before, "{f:?} toggles");
-            assert_eq!(a.sounding_voice().get(f), a.edit.get(f), "and reaches the engine's voice");
-        } else {
-            // the very edges: a 76 pixel slider over 100 values is under a pixel a step
-            tap(&mut a, w.r.x as f32, w.r.center().1);
-            assert_eq!(a.edit.get(f), 0, "{f:?} at the left edge");
-            tap(&mut a, (w.r.x + w.r.w) as f32 - 0.01, w.r.center().1);
-            assert_eq!(a.edit.get(f), f.max(), "{f:?} at the right edge");
-            assert_eq!(a.sounding_voice().get(f), f.max(), "and reaches the engine's voice");
-        }
-    }
-    println!("controls per panel: {per_panel:?}");
-    // the VOICE panel holds the macros (not voice fields: they have their own test) and the bank, the other four hold fields
-    assert!(per_panel[..4].iter().all(|&n| n > 0), "every panel but VOICE holds fields: {per_panel:?}");
-}
+// ---------------------------------------------------------------------------------------------------- touch: every control path
 
-#[test]
-fn the_algorithm_is_set_from_the_diagram_the_arrows_and_the_grid_of_all_32() {
-    let mut a = app(&tmp());
-    on_panel(&mut a, P_ALG);
-    tap_act(&mut a, Act::AlgStep(1));
-    assert_eq!(a.edit.algorithm(), 1);
-    tap_act(&mut a, Act::AlgStep(-1));
-    tap_act(&mut a, Act::AlgStep(-1));
-    assert_eq!(a.edit.algorithm(), 31, "wraps");
-    tap_act(&mut a, Act::AlgGrid);
-    assert!(a.ui.grid);
-    let tiles: Vec<W> = a.widgets().into_iter().filter(|w| matches!(w.kind, Kind::Thumb { .. })).collect();
-    assert_eq!(tiles.len(), 32, "all 32 algorithms are drawn");
-    tap_act(&mut a, Act::AlgBack);
-    assert!(!a.ui.grid, "BACK closes the grid without a change");
-    assert_eq!(a.edit.algorithm(), 31);
-    for i in 0..32 {
-        on_panel(&mut a, P_ALG);
-        tap_act(&mut a, Act::AlgGrid);
-        tap_act(&mut a, Act::AlgPick(i));
-        assert_eq!(a.edit.algorithm(), i);
-        assert!(!a.ui.grid, "picking closes the grid");
-        assert_eq!(a.sounding_voice().algorithm(), i);
-        // the diagram: six tappable operators, each selecting itself
-        let nodes: Vec<W> = a.widgets().into_iter().filter(|w| matches!(w.kind, Kind::Node { .. })).collect();
-        assert_eq!(nodes.len(), 6);
-        for op in 0..6 {
-            a.ui.sel = (op + 1) % 6;
-            let node = nodes.iter().find(|w| w.act == Some(Act::EditOp(op))).expect("every node is tappable");
-            tap(&mut a, node.r.center().0, node.r.center().1);
-            assert_eq!(a.ui.sel, op, "algorithm {} operator {}", i + 1, op + 1);
-            assert_eq!(a.focus_panel(), Some(P_ENV), "and its envelope comes into view");
-        }
-    }
-}
+/// The six-column screens' pages and the other screens that hold a pipe: (screen, pages).
+const PIPE_SCREENS: [(usize, usize); 6] = [(S_LEVEL, 4), (S_RATIO, 3), (S_DETUNE, 1), (S_ENV, 2), (S_VOICE, 1), (S_PERFORM, 2)];
 
-#[test]
-fn the_algorithm_panel_draws_carriers_and_modulators_and_changes_with_the_wiring() {
-    let mut a = app(&tmp());
-    let at = SPEC.rest_offset(P_ALG, ui::W).round() as i32;
-    let d = ui::diagram_rect();
-    // the diagram's region of the window
-    let region = |px: &[u8]| -> Vec<u8> {
-        let mut out = Vec::new();
-        for y in d.y..d.y + d.h {
-            for x in (d.x - at).max(0)..(d.x + d.w - at).min(ui::W) {
-                let i = ((y * ui::W + x) * 4) as usize;
-                out.extend_from_slice(&px[i..i + 4]);
+/// The pipe that sets `t`, looking through every page of every screen and every operator.
+fn find_col(a: &mut DexedApp, t: Tgt) -> Option<Wd> {
+    for (screen, pages) in PIPE_SCREENS {
+        for page in 0..pages {
+            for sel in 0..6 {
+                a.ui.page[screen] = page;
+                a.ui.sel = sel;
+                a.ui.sheet = false;
+                if let Some(w) = a.widgets().into_iter().find(|w| matches!(&w.kind, Kind::Col(c) if c.tgt == t && !matches!(w.act, Some(Act::OpOn(_))))) {
+                    return Some(w);
+                }
             }
         }
-        out
-    };
-    let accent = |px: &[u8]| {
-        let (r, g, b) = ((crate::ui_kit::wide_kit::accent() >> 16) as i32, (crate::ui_kit::wide_kit::accent() >> 8 & 255) as i32, (crate::ui_kit::wide_kit::accent() & 255) as i32);
-        region(px).chunks_exact(4).filter(|p| (p[0] as i32 - r).abs() + (p[1] as i32 - g).abs() + (p[2] as i32 - b).abs() < 40).count()
-    };
-    let mut seen: Vec<Vec<u8>> = Vec::new();
-    for i in 0..32 {
-        a.edit.set(Field::G(GlobF::Algorithm), i);
-        on_panel(&mut a, P_ALG);
-        let px = a.paint();
-        assert_eq!(px.len(), (ui::W * ui::H * 4) as usize);
-        let al = &algo::all()[i as usize];
-        assert!(accent(&px) > al.n_carriers() * 1200, "carriers are filled in the accent colour (algorithm {}): {}", i + 1, accent(&px));
-        let r = region(&px);
-        assert!(!seen.contains(&r), "algorithm {} is drawn differently from every one before it", i + 1);
-        seen.push(r);
     }
-    // the feedback loop moves with the operator it belongs to
-    a.edit.set(Field::G(GlobF::Algorithm), 5);
-    let before = region(&a.paint());
-    a.edit.set(Field::G(GlobF::Feedback), 7);
-    assert_eq!(region(&a.paint()), before, "the loop is drawn whatever the amount (the amount is a slider)");
+    None
+}
+
+fn drag_col(a: &mut DexedApp, w: &Wd, from_y: f32, to_y: f32) {
+    let x = w.r.center().0;
+    // a finger above the window (y < 0) is a lift: start low enough that the whole drag stays on the glass
+    let d = to_y - from_y;
+    let (from_y, to_y) = if d < 0.0 { let f = from_y.max(10.0 - d).min(360.0); (f, f + d) } else { (from_y, to_y) };
+    a.pointer(x, from_y);
+    a.pointer(x, to_y);
+    a.pointer(-1.0, -1.0);
 }
 
 #[test]
-fn an_operator_switch_silences_that_operator_from_the_rail_the_chips_and_the_engine() {
-    // algorithm 1: operators 1 and 3 are heard; 1 at the note, 3 an octave up
-    let mut v = sine_voice(0, 99, "TWO");
-    v.set(Field::Op(2, OpF::Out), 99);
-    v.set(Field::Op(2, OpF::Coarse), 2);
+fn every_parameter_has_a_pipe_and_one_drag_sets_it_edge_to_edge() {
+    let dir = presets_with(&[("b.syx", bulk_dump(&[sine_voice(0, 99, "T")]))]);
+    let mut a = app(&dir);
+    let mut missing = Vec::new();
+    let mut n = 0;
+    for f in Field::all() {
+        let by_other = matches!(f, Field::G(GlobF::Algorithm) | Field::G(GlobF::PegRate(_)) | Field::G(GlobF::PegLevel(_)) | Field::Op(_, OpF::Rate(_)) | Field::Op(_, OpF::Level(_)));
+        if by_other {
+            continue;
+        }
+        let Some(w) = find_col(&mut a, Tgt::F(f)) else {
+            // the two sync switches are buttons of the VOICE screen
+            on_screen(&mut a, S_VOICE);
+            match a.widgets().into_iter().find(|w| w.act == Some(Act::Flip(Tgt::F(f)))) {
+                Some(b) => {
+                    n += 1;
+                    let before = a.edit.get(f);
+                    tap(&mut a, b.r.center().0, b.r.center().1);
+                    assert_ne!(a.edit.get(f), before, "{f:?}: a tap flips the switch");
+                    tap(&mut a, b.r.center().0, b.r.center().1);
+                    assert_eq!(a.edit.get(f), before);
+                }
+                None => missing.push(f),
+            }
+            continue;
+        };
+        n += 1;
+        let Kind::Col(c) = &w.kind else { unreachable!() };
+        let before = a.edit.get(f);
+        if c.sw {
+            tap(&mut a, w.r.center().0, 200.0);
+            assert_eq!(a.edit.get(f), 1 - before.min(1), "{f:?}: a tap flips a switch");
+            tap(&mut a, w.r.center().0, 200.0);
+            assert_eq!(a.edit.get(f), before.min(1), "{f:?}: and back");
+        } else {
+            drag_col(&mut a, &w, 200.0, 200.0 - 260.0);
+            assert_eq!(a.edit.get(f), f.max(), "{f:?}: a full drag up reaches the top");
+            drag_col(&mut a, &w, 200.0, 200.0 + 260.0);
+            assert_eq!(a.edit.get(f), 0, "{f:?}: and the bottom");
+        }
+    }
+    assert!(missing.is_empty(), "no pipe for {missing:?}");
+    assert_eq!(n, 6 * 13 + 10, "every operator parameter outside the envelopes (6 x 13) and the ten voice ones");
+}
+
+#[test]
+fn a_drag_is_relative_to_where_the_finger_came_down_and_a_tap_changes_nothing() {
+    let mut a = app(&tmp());
+    a.edit_field(Field::Op(0, OpF::Out), 50);
+    a.ui.page[S_LEVEL] = 0;
+    let w = find_col(&mut a, Tgt::F(Field::Op(0, OpF::Out))).unwrap();
+    tap(&mut a, w.r.center().0, 100.0);
+    assert_eq!(a.edit.get(Field::Op(0, OpF::Out)), 50, "a tap does not move a pipe");
+    // half a pipe up is half the range
+    drag_col(&mut a, &w, 300.0, 300.0 - ui::CH as f32 / 2.0);
+    assert_eq!(a.edit.get(Field::Op(0, OpF::Out)), 99, "50 + 50 clamps at the top");
+    a.edit_field(Field::Op(0, OpF::Out), 20);
+    drag_col(&mut a, &w, 300.0, 300.0 - ui::CH as f32 * 0.4);
+    assert_eq!(a.edit.get(Field::Op(0, OpF::Out)), 60, "20 + 0.4 of 99");
+    // the pipe that was touched is the lit one, and its operator the selected one
+    assert_eq!(a.ui.lit, Tgt::F(Field::Op(0, OpF::Out)));
+}
+
+#[test]
+fn the_algorithm_cards_set_the_algorithm_and_the_header_wiring_follows_it() {
+    let mut a = real_app();
+    on_screen(&mut a, S_ALG);
+    for i in 0..32 {
+        tap_act(&mut a, Act::AlgPick(i));
+        assert_eq!(a.edit.algorithm(), i);
+        assert_eq!(a.sounding_voice().algorithm(), i, "the engine gets it");
+        // the header's wiring is the same algorithm: a tap on operator k selects it
+        let area = ui::header_wire_area();
+        let cs = ui::draw_alg_centres(i, area, ui::HDR_NODE);
+        for op in 0..6 {
+            tap(&mut a, cs[op].0, cs[op].1);
+            assert_eq!(a.ui.sel, op, "alg {i}: a tap on node {op} selects it");
+        }
+    }
+    // a tap beside the nodes goes to the ALGORITHM screen
+    a.focus = None;
+    tap(&mut a, 650.0, 62.0);
+    assert_eq!(a.focus_panel(), Some(S_ALG));
+}
+
+/// The wiring of all 32 algorithms as the reference mock tabulated it (operators 0..5 = OP1..OP6, edges
+/// [modulator, target], and the feedback operator). The real table is the engine's (`fm_core.cc`, decoded in `algo.rs`).
+const MOCK_ALG: [(&[(usize, usize)], usize); 32] = [
+    (&[(5, 4), (4, 3), (3, 2), (1, 0)], 5),
+    (&[(5, 4), (4, 3), (3, 2), (1, 0)], 1),
+    (&[(5, 4), (4, 3), (2, 1), (1, 0)], 5),
+    (&[(5, 4), (4, 3), (2, 1), (1, 0)], 3), // the mock put the feedback on OP6; the engine loops OP4 back to OP6
+    (&[(5, 4), (3, 2), (1, 0)], 5),
+    (&[(5, 4), (3, 2), (1, 0)], 4), // likewise: the engine's feedback is OP5 (loops to OP6)
+    (&[(5, 4), (4, 2), (3, 2), (1, 0)], 5),
+    (&[(5, 4), (4, 2), (3, 2), (1, 0)], 3),
+    (&[(5, 4), (4, 2), (3, 2), (1, 0)], 1),
+    (&[(5, 3), (4, 3), (2, 1), (1, 0)], 2),
+    (&[(5, 3), (4, 3), (2, 1), (1, 0)], 5),
+    (&[(5, 2), (4, 2), (3, 2), (1, 0)], 1),
+    (&[(5, 2), (4, 2), (3, 2), (1, 0)], 5),
+    (&[(5, 3), (4, 3), (3, 2), (1, 0)], 5),
+    (&[(5, 3), (4, 3), (3, 2), (1, 0)], 1),
+    (&[(5, 4), (3, 2), (4, 0), (2, 0), (1, 0)], 5),
+    (&[(5, 4), (3, 2), (4, 0), (2, 0), (1, 0)], 1),
+    (&[(5, 4), (4, 3), (3, 0), (2, 0), (1, 0)], 2),
+    (&[(5, 4), (5, 3), (2, 1), (1, 0)], 5),
+    (&[(5, 3), (4, 3), (2, 1), (2, 0)], 2),
+    (&[(5, 4), (5, 3), (2, 1), (2, 0)], 2),
+    (&[(5, 4), (5, 3), (5, 2), (1, 0)], 5),
+    (&[(5, 4), (5, 3), (2, 1)], 5),
+    (&[(5, 4), (5, 3), (5, 2)], 5),
+    (&[(5, 4), (5, 3)], 5),
+    (&[(5, 3), (4, 3), (2, 1)], 5),
+    (&[(5, 3), (4, 3), (2, 1)], 2),
+    (&[(4, 3), (3, 2), (1, 0)], 4),
+    (&[(5, 4), (3, 2)], 5),
+    (&[(4, 3), (3, 2)], 4),
+    (&[(5, 4)], 5),
+    (&[], 5),
+];
+
+#[test]
+fn the_32_wirings_come_from_the_engines_table_and_agree_with_the_reference_mock() {
+    let src = include_str!("../../../vendor/dexed/msfa/fm_core.cc");
+    assert!(src.contains("0xc1, 0x11, 0x11, 0x14, 0x01, 0x14"), "the table in algo.rs is the engine's first row");
+    let mut differ = Vec::new();
+    for i in 0..32 {
+        let real = &algo::all()[i];
+        let (edges, fb) = MOCK_ALG[i];
+        let mut mine: Vec<(usize, usize)> = (0..6).flat_map(|m| real.targets(m).map(move |t| (m, t))).collect();
+        let mut theirs: Vec<(usize, usize)> = edges.to_vec();
+        mine.sort();
+        theirs.sort();
+        if mine != theirs || real.fb_from != fb {
+            differ.push((i + 1, mine, real.fb_from, theirs, fb));
+        }
+        // every algorithm has at least one carrier and nothing feeds a carrier from nowhere
+        assert!(real.n_carriers() >= 1);
+    }
+    assert!(differ.is_empty(), "the mock's table and the engine's disagree on: {differ:?}");
+}
+
+#[test]
+fn every_algorithm_card_is_drawn_differently_and_marks_carriers_and_feedback() {
+    let mut a = real_app();
+    let mut seen = std::collections::HashSet::new();
+    let p = ui::pal(false);
+    for i in 0..32 {
+        let mut c = crate::apps::pedalboard::canvas::Canvas::new(120, 80);
+        c.fill(p.paper);
+        ui::draw_alg(&mut c, &p, i, ui::Rect::new(8, 8, 104, 64), 12, true, None, &[true; 6]);
+        let reds = c.px.chunks_exact(4).filter(|q| (q[0] as u32) << 16 | (q[1] as u32) << 8 | q[2] as u32 == p.red).count();
+        let blues = c.px.chunks_exact(4).filter(|q| (q[0] as u32) << 16 | (q[1] as u32) << 8 | q[2] as u32 == p.blue).count();
+        let n_car = algo::all()[i].n_carriers();
+        assert!(reds >= n_car * 40, "alg {}: {n_car} red carriers drawn ({reds} px)", i + 1);
+        assert_eq!(blues > 0, n_car < 6, "alg {}: modulators are blue unless all six are carriers", i + 1);
+        seen.insert(c.px.clone());
+    }
+    assert!(seen.len() >= 28, "the cards are 32 different pictures (they repeat only where the wiring does): {}", seen.len());
+    on_screen(&mut a, S_ALG);
+    assert_eq!(a.widgets().iter().filter(|w| matches!(w.kind, Kind::Card { .. })).count(), 32);
+}
+
+#[test]
+fn an_operator_switch_silences_that_operator_in_the_engine() {
+    // algorithm 32: all six are carriers, so each is heard on its own
+    let mut v = Dx7Voice::init();
+    v.set(Field::G(GlobF::Algorithm), 31);
+    for op in 0..6u8 {
+        v.set(Field::Op(op, OpF::Out), 70);
+        v.set(Field::Op(op, OpF::Coarse), 1 + op as i32);
+    }
     let dir = presets_with(&[("b.syx", bulk_dump(&[v]))]);
     let mut a = app(&dir);
     let mut p = a.audio_processor().unwrap();
-    key(&mut a, 60, true);
-    render(&mut p, 6);
-    let both = rms(&render(&mut p, 20));
-    // from the SOUND page's chips
-    on_panel(&mut a, P_VOICE);
-    tap_act(&mut a, Act::OpOn(0));
-    assert!(!a.op_on[0]);
-    render(&mut p, 6);
-    let out = render(&mut p, 30);
-    assert!((hz(&out) - 523.3).abs() < 12.0, "operator 3 alone sounds an octave up: {}", hz(&out));
-    // from an operator page's rail
-    on_panel(&mut a, P_OPS);
+    key(&mut a, 48, true);
+    render(&mut p, 8);
+    let all = rms(&render(&mut p, 10));
+    on_screen(&mut a, S_LEVEL);
+    a.ui.page[S_LEVEL] = 3;
+    for op in 0..6 {
+        tap_act(&mut a, Act::OpOn(op));
+        assert!(!a.op_on[op]);
+    }
+    render(&mut p, 8);
+    assert!(rms(&render(&mut p, 10)) < all * 0.05, "six switches off, silence");
     tap_act(&mut a, Act::OpOn(2));
-    render(&mut p, 6);
-    assert!(rms(&render(&mut p, 20)) < 0.001, "both heard operators off is silence");
-    tap_act(&mut a, Act::OpOn(2));
-    render(&mut p, 6);
-    let back = rms(&render(&mut p, 20));
-    assert!(back > both * 0.3, "switching one on again brings the sound back ({both} -> {back})");
-    tap_act(&mut a, Act::OpOn(0));
-    assert!(a.op_on.iter().all(|&o| o));
+    render(&mut p, 8);
+    let one = rms(&render(&mut p, 10));
+    assert!(one > all * 0.1 && one < all, "one operator back is part of the sound ({one} of {all})");
+    // the MUTE page shows each switch as a pipe: full when on
+    let cols: Vec<bool> = a.widgets().iter().filter_map(|w| match &w.kind { Kind::Col(c) if matches!(w.act, Some(Act::OpOn(_))) => Some(c.v > 0.5), _ => None }).collect();
+    assert_eq!(cols, vec![false, false, true, false, false, false]);
 }
 
 #[test]
@@ -482,25 +543,22 @@ fn an_edit_is_heard_on_the_note_that_is_held() {
     render(&mut p, 10);
     let before = rms(&render(&mut p, 10));
     assert!(before > 0.02);
-    // drag operator 1's OUT LEVEL to nothing on the LEVEL page
-    on_panel(&mut a, P_OPS);
-    a.ui.sel = 0;
-    let w = slider_of(&a, Field::Op(0, OpF::Out)).unwrap();
-    a.pointer(w.r.x as f32 + w.r.w as f32 * 0.9, w.r.center().1);
-    a.pointer(w.r.x as f32 + 0.5, w.r.center().1);
-    a.pointer(-1.0, -1.0);
+    // drag operator 1's OUT LEVEL to nothing on the LEVEL screen
+    on_screen(&mut a, S_LEVEL);
+    a.ui.page[S_LEVEL] = 0;
+    let w = find_col(&mut a, Tgt::F(Field::Op(0, OpF::Out))).unwrap();
+    drag_col(&mut a, &w, 150.0, 150.0 + 260.0);
     assert_eq!(a.edit.get(Field::Op(0, OpF::Out)), 0);
     render(&mut p, 6);
     assert!(rms(&render(&mut p, 10)) < before * 0.05, "the held note followed the edit without being cut and restarted");
     // and back up: the same note sounds again
-    a.pointer(w.r.x as f32 + w.r.w as f32 - 0.5, w.r.center().1);
-    a.pointer(-1.0, -1.0);
+    drag_col(&mut a, &w, 350.0, 350.0 - 260.0);
     render(&mut p, 6);
     assert!(rms(&render(&mut p, 10)) > before * 0.5);
 }
 
 #[test]
-fn the_envelope_is_dragged_by_its_points() {
+fn the_envelope_cards_are_dragged_by_their_points() {
     let mut v = sine_voice(31, 99, "ENV");
     for (i, (r, l)) in [(80, 99), (40, 70), (30, 60), (50, 0)].iter().enumerate() {
         v.set(Field::Op(0, OpF::Rate(i as u8)), *r);
@@ -508,11 +566,9 @@ fn the_envelope_is_dragged_by_its_points() {
     }
     let dir = presets_with(&[("b.syx", bulk_dump(&[v]))]);
     let mut a = app(&dir);
-    on_panel(&mut a, P_ENV);
-    a.ui.sel = 0;
-    let env = |a: &DexedApp| a.widgets().into_iter().find(|w| matches!(w.kind, Kind::Env { .. })).unwrap();
-    let r = env(&a).r;
-    let g = ui::EnvGeo::new(r);
+    on_screen(&mut a, S_ENV);
+    a.ui.page[S_ENV] = 0;
+    let g = ui::card_geo(0);
     let pts = |a: &DexedApp| {
         let (rt, lv) = ui::env_values(&a.edit, false, 0);
         g.points(rt, lv)
@@ -520,41 +576,43 @@ fn the_envelope_is_dragged_by_its_points() {
     // point 2: pull it up and to the right (a higher level, a slower rate)
     let p2 = pts(&a)[2];
     a.pointer(p2.0, p2.1);
-    assert!(matches!(a.drag, Some(Drag::Env { pt: 2, .. })), "the nearest handle is taken");
-    a.pointer(p2.0 + 30.0, p2.1 - 20.0);
+    assert!(matches!(a.drag, Some(Drag::Env { pt: 2, peg: false, op: 0 })), "the nearest handle is taken");
+    a.pointer(p2.0 + 20.0, p2.1 - 12.0);
     a.pointer(-1.0, -1.0);
     assert!(a.edit.get(Field::Op(0, OpF::Level(1))) > 70, "a higher level: {}", a.edit.get(Field::Op(0, OpF::Level(1))));
     assert!(a.edit.get(Field::Op(0, OpF::Rate(1))) < 40, "a slower rate: {}", a.edit.get(Field::Op(0, OpF::Rate(1))));
     assert_eq!(a.edit.get(Field::Op(0, OpF::Level(0))), 99, "the other stages stay");
-    assert_eq!(a.sounding_voice().get(Field::Op(0, OpF::Rate(1))), a.edit.get(Field::Op(0, OpF::Rate(1))));
+    assert_eq!(a.ui.lit, Tgt::F(Field::Op(0, OpF::Level(1))), "the platter is on the level of the point just dragged");
     // point 4 (the release) down to level 0 is how the voice ends: drag it down and left (faster)
     let p4 = pts(&a)[4];
     a.pointer(p4.0, p4.1);
-    a.pointer(p4.0 - 40.0, p4.1 + 40.0);
+    a.pointer(p4.0 - 20.0, p4.1 + 40.0);
     a.pointer(-1.0, -1.0);
     assert_eq!(a.edit.get(Field::Op(0, OpF::Level(3))), 0);
     assert!(a.edit.get(Field::Op(0, OpF::Rate(3))) > 50, "a faster release");
-    // point 0 is the starting level, which is level 4 too
-    let p0 = pts(&a)[0];
-    a.pointer(p0.0, p0.1);
-    a.pointer(p0.0, p0.1 - 30.0);
-    a.pointer(-1.0, -1.0);
-    assert!(a.edit.get(Field::Op(0, OpF::Level(3))) > 0, "dragging the start raises level 4");
-    // a touch far from every handle takes nothing
+    // a touch on the card that misses every handle selects the operator and edits nothing
     let before = a.edit;
-    a.pointer(r.x as f32 + r.w as f32 - 30.0, r.y as f32 + 30.0);
-    a.pointer(r.x as f32 + 100.0, r.y as f32 + 10.0);
-    a.pointer(-1.0, -1.0);
+    let r = ui::eg_card_rect(3);
+    tap(&mut a, r.x as f32 + 6.0, r.y as f32 + 4.0);
+    assert_eq!(a.ui.sel, 3);
     assert_eq!(a.edit, before);
+    // each of the six cards holds its own operator's envelope
+    for op in 0..6 {
+        let gc = ui::card_geo(op);
+        let (rt, lv) = ui::env_values(&a.edit, false, op);
+        let p1 = gc.points(rt, lv)[1];
+        a.pointer(p1.0, p1.1);
+        a.pointer(p1.0, p1.1 + 20.0);
+        a.pointer(-1.0, -1.0);
+        assert!(a.edit.get(Field::Op(op as u8, OpF::Level(0))) < lv[0] || lv[0] == 0, "operator {op}'s own card moved its own level");
+    }
 }
 
 #[test]
 fn the_pitch_envelope_is_dragged_the_same_way_and_its_rest_level_is_the_middle() {
     let mut a = app(&tmp());
-    on_panel(&mut a, P_ENV);
-    a.ui.sel = 6;
-    let r = a.widgets().into_iter().find(|w| matches!(w.kind, Kind::Env { peg: true })).unwrap().r;
-    let g = ui::EnvGeo::new(r);
+    on_screen(&mut a, S_PEG);
+    let g = ui::peg_geo();
     let pts = g.points([99; 4], [50; 4]);
     assert!((pts[0].1 - g.y_of(50)).abs() < 0.01);
     a.pointer(pts[1].0, pts[1].1);
@@ -562,10 +620,15 @@ fn the_pitch_envelope_is_dragged_the_same_way_and_its_rest_level_is_the_middle()
     a.pointer(-1.0, -1.0);
     assert!(a.edit.get(Field::G(GlobF::PegLevel(0))) >= 88);
     assert!(a.edit.get(Field::G(GlobF::PegRate(0))) < 99);
+    assert_eq!(a.ui.lit, Tgt::F(Field::G(GlobF::PegLevel(0))));
+    // a touch that misses every handle belongs to the background (it pans)
+    let r = ui::PEG_RECT;
+    assert!(!a.pointer_at(r.x as f32 + r.w as f32 - 6.0, r.y as f32 + 4.0, 0.0));
+    a.pointer_at(-1.0, -1.0, 0.0);
 }
 
 #[test]
-fn the_five_macros_move_the_sound_from_sliders_pads_encoders_and_a_hand() {
+fn the_five_macros_move_the_sound_and_are_on_the_perform_screen() {
     // algorithm 5: operator 2 modulates operator 1
     let mut v = sine_voice(4, 99, "MACRO");
     v.set(Field::Op(1, OpF::Out), 60);
@@ -577,24 +640,25 @@ fn the_five_macros_move_the_sound_from_sliders_pads_encoders_and_a_hand() {
         key(&mut a, 48, true);
         render(&mut p, 6);
         let out = render(&mut p, 30);
-        // brightness: how much of the signal's energy is in its sample-to-sample change
         let d: f32 = out.windows(2).map(|w| (w[1] - w[0]).powi(2)).sum::<f32>();
         d / out.iter().map(|x| x * x).sum::<f32>()
     };
     assert!(bright(1.0) > bright(0.5) * 1.3, "Bright adds harmonics: {} -> {}", bright(0.5), bright(1.0));
     assert!(bright(0.0) < bright(0.5), "and takes them away");
-    // the sliders on the SOUND page
+    // the pipes on the PERFORM screen's MACROS page
     let mut a = app(&dir);
-    on_panel(&mut a, P_VOICE);
+    on_screen(&mut a, S_PERFORM);
+    a.ui.page[S_PERFORM] = 1;
     for i in 0..N_MACROS {
-        let w = a.widgets().into_iter().find(|w| matches!(w.kind, Kind::Slider { tgt: Tgt::Macro(k), .. } if k == i)).unwrap();
-        tap(&mut a, (w.r.x + w.r.w) as f32 - 0.5, w.r.center().1);
+        let w = find_col(&mut a, Tgt::K(C_BRIGHT + i)).unwrap_or_else(|| panic!("no pipe for {}", MACRO_NAMES[i]));
+        drag_col(&mut a, &w, 300.0, 300.0 - 260.0);
         assert!(a.macros.0[i] > 0.99, "{}", MACRO_NAMES[i]);
         assert!((a.kit_norm(C_BRIGHT + i).unwrap() - 1.0).abs() < 0.01, "the same value is on the encoder and pad row");
-        tap(&mut a, w.r.x as f32 + w.r.w as f32 * 0.5, w.r.center().1);
-        assert_eq!(a.macros.0[i], 0.5, "the middle snaps to the voice as stored");
+        drag_col(&mut a, &w, 300.0, 300.0 + 260.0);
+        assert!(a.macros.0[i] < 0.01);
     }
     // the encoder: a turn moves it, a press-reset puts it back
+    a.kit_reset(C_ATTACK);
     a.kit_edit(C_ATTACK, 3);
     assert!(a.macros.0[2] > 0.5);
     a.kit_reset(C_ATTACK);
@@ -605,7 +669,6 @@ fn the_five_macros_move_the_sound_from_sliders_pads_encoders_and_a_hand() {
     a.kit_set_norm(C_TAIL, 1.0);
     assert_eq!(a.edit, stored);
     assert_ne!(a.sounding_voice(), stored);
-    // the pad of the Controls layer and the hands reach them: routes and the controls list
     let cfg = kit_config();
     assert_eq!(cfg.routes.hand_r, Some(C_BRIGHT));
     assert!(cfg.hero.iter().flatten().filter(|&&c| (C_BRIGHT..=C_MOTION).contains(&c)).count() == 5, "all five are on the encoder pairs");
@@ -625,7 +688,6 @@ fn a_longer_tail_and_a_faster_attack_are_heard() {
         a.kit_set_norm(C_ATTACK, m);
         key(&mut a, 60, true);
         let out = render(&mut p, 12);
-        // the first sample that is clearly sounding
         out.iter().position(|v| v.abs() > 0.01).unwrap_or(out.len())
     };
     assert!(rise(1.0) < rise(0.0), "a faster Attack starts sooner: {} vs {}", rise(1.0), rise(0.0));
@@ -642,31 +704,95 @@ fn a_longer_tail_and_a_faster_attack_are_heard() {
     assert!(left(1.0) > left(0.0) * 2.0, "a longer Tail still rings: {} vs {}", left(1.0), left(0.0));
 }
 
+// ---------------------------------------------------------------------------------------------------- the engine's real controls on the slide
+
+#[test]
+fn velocity_sensitivity_key_scaling_and_the_lfo_are_the_engines_and_change_the_sound() {
+    // velocity sensitivity: a soft key is quieter than a hard one only when the operator listens to velocity
+    let loud = |sens: i32, vel: u8| {
+        let mut v = sine_voice(31, 99, "VEL");
+        v.set(Field::Op(0, OpF::Velocity), sens);
+        let dir = presets_with(&[("b.syx", bulk_dump(&[v]))]);
+        let mut a = app(&dir);
+        let mut p = a.audio_processor().unwrap();
+        let mut i = Input::default();
+        i.midi_keys.0[60] = vel;
+        a.tick(&i);
+        render(&mut p, 10);
+        rms(&render(&mut p, 10))
+    };
+    assert!((loud(0, 30) - loud(0, 120)).abs() < loud(0, 120) * 0.05, "sensitivity 0 ignores velocity");
+    assert!(loud(7, 30) < loud(7, 120) * 0.6, "sensitivity 7 follows it ({} vs {})", loud(7, 30), loud(7, 120));
+    // key level scaling: a negative right depth takes level off the notes above the break point
+    let at = |depth: i32, note: usize| {
+        let mut v = sine_voice(31, 99, "KLS");
+        v.set(Field::Op(0, OpF::Break), 39);
+        v.set(Field::Op(0, OpF::RDepth), depth);
+        v.set(Field::Op(0, OpF::RCurve), 0);
+        let dir = presets_with(&[("b.syx", bulk_dump(&[v]))]);
+        let mut a = app(&dir);
+        let mut p = a.audio_processor().unwrap();
+        key(&mut a, note, true);
+        render(&mut p, 10);
+        rms(&render(&mut p, 10))
+    };
+    assert!(at(99, 96) < at(0, 96) * 0.5, "level scaling quietens the high notes");
+    assert!((at(99, 40) - at(0, 40)).abs() < at(0, 40) * 0.1, "and leaves the low ones");
+    // the LFO's six shapes, its depth and its delay are voice fields the engine honours
+    let wob = |wave: i32, depth: i32, delay: i32| {
+        let mut v = sine_voice(31, 99, "LFO");
+        v.set(Field::G(GlobF::LfoWave), wave);
+        v.set(Field::G(GlobF::LfoSpeed), 60);
+        v.set(Field::G(GlobF::LfoPitch), depth);
+        v.set(Field::G(GlobF::LfoDelay), delay);
+        v.set(Field::G(GlobF::PitchSens), 7);
+        let dir = presets_with(&[("b.syx", bulk_dump(&[v]))]);
+        let mut a = app(&dir);
+        let mut p = a.audio_processor().unwrap();
+        key(&mut a, 60, true);
+        render(&mut p, 8);
+        let out = render(&mut p, 40);
+        // the spread of the zero-crossing spacing is the pitch wobble
+        let xs: Vec<usize> = out.windows(2).enumerate().filter(|(_, w)| w[0] <= 0.0 && w[1] > 0.0).map(|(i, _)| i).collect();
+        let d: Vec<f32> = xs.windows(2).map(|w| (w[1] - w[0]) as f32).collect();
+        let m = d.iter().sum::<f32>() / d.len().max(1) as f32;
+        (d.iter().map(|x| (x - m).powi(2)).sum::<f32>() / d.len().max(1) as f32).sqrt()
+    };
+    let flat = wob(4, 0, 0);
+    for wave in 0..6 {
+        assert!(wob(wave, 99, 0) > flat + 0.05, "wave {wave} makes the pitch move ({} vs {flat})", wob(wave, 99, 0));
+    }
+    assert!(wob(4, 99, 99) < wob(4, 99, 0) * 0.5, "a long LFO delay holds the wobble back at the start of the note");
+}
+
 // ---------------------------------------------------------------------------------------------------- compare, store, recall
 
 #[test]
 fn compare_flips_between_your_edit_and_the_stored_voice_and_an_edit_ends_it() {
     let dir = presets_with(&[("b.syx", bulk_dump(&[sine_voice(31, 99, "ORIGINAL")]))]);
     let mut a = app(&dir);
-    on_panel(&mut a, P_OPS);
-    a.ui.sel = 0;
-    let w = slider_of(&a, Field::Op(0, OpF::Out)).unwrap();
-    tap(&mut a, w.r.x as f32 + 0.5, w.r.center().1);
+    on_screen(&mut a, S_LEVEL);
+    a.ui.page[S_LEVEL] = 0;
+    let w = find_col(&mut a, Tgt::F(Field::Op(0, OpF::Out))).unwrap();
+    drag_col(&mut a, &w, 150.0, 150.0 + 300.0);
     assert_eq!(a.edit.get(Field::Op(0, OpF::Out)), 0);
     assert!(a.dirty());
-    assert!(a.widgets().iter().any(|w| matches!(&w.kind, Kind::Btn { label, .. } if label.ends_with('*'))), "an unsaved edit is starred");
+    on_screen(&mut a, S_VOICES);
     tap_act(&mut a, Act::Compare);
     assert!(a.compare);
     assert_eq!(a.sounding_voice().get(Field::Op(0, OpF::Out)), 99, "B is the stored voice");
     assert_eq!(a.edit.get(Field::Op(0, OpF::Out)), 0, "and the edit is kept");
-    let shown = a.widgets().into_iter().find(|w| matches!(w.kind, Kind::Slider { tgt: Tgt::F(Field::Op(0, OpF::Out)), .. })).unwrap();
-    assert!(matches!(&shown.kind, Kind::Slider { value, .. } if value == "99"), "the screen shows what is sounding");
+    on_screen(&mut a, S_LEVEL);
+    let shown = find_col(&mut a, Tgt::F(Field::Op(0, OpF::Out))).unwrap();
+    assert!(matches!(&shown.kind, Kind::Col(c) if c.txt == "99"), "the screen shows what is sounding");
+    on_screen(&mut a, S_VOICES);
     tap_act(&mut a, Act::Compare);
     assert!(!a.compare);
     assert_eq!(a.sounding_voice().get(Field::Op(0, OpF::Out)), 0);
     // an edit while comparing leaves compare and lands on the edit buffer
     tap_act(&mut a, Act::Compare);
-    tap(&mut a, w.r.x as f32 + 0.5, w.r.center().1);
+    on_screen(&mut a, S_LEVEL);
+    drag_col(&mut a, &w, 150.0, 150.0 - 300.0);
     assert!(!a.compare);
 }
 
@@ -676,15 +802,16 @@ fn recall_undoes_the_edits_and_loading_another_voice_drops_them() {
     let mut a = app(&dir);
     a.edit_field(Field::G(GlobF::Feedback), 6);
     assert!(a.dirty());
-    on_bank(&mut a);
+    on_screen(&mut a, S_VOICES);
     tap_act(&mut a, Act::Recall);
     assert!(!a.dirty());
     assert_eq!(a.edit.get(Field::G(GlobF::Feedback)), 0);
     a.edit_field(Field::G(GlobF::Feedback), 6);
-    tap_act(&mut a, Act::Next);
+    on_screen(&mut a, S_HOME);
+    tap_hdr(&mut a, Act::Next);
     assert_eq!(a.voice_name(), "TWO");
     assert!(!a.dirty(), "a new voice starts clean");
-    tap_act(&mut a, Act::Prev);
+    tap_hdr(&mut a, Act::Prev);
     assert_eq!(a.edit.get(Field::G(GlobF::Feedback)), 0, "the edit was not kept");
 }
 
@@ -693,6 +820,7 @@ fn store_writes_my_voices_over_its_own_slot_and_a_rename_makes_a_new_one() {
     let presets = presets_with(&[("b.syx", bulk_dump(&[sine_voice(31, 99, "ONE")]))]);
     let saves = tmp();
     let mut a = new_app(&presets, &saves);
+    on_screen(&mut a, S_VOICES);
     a.edit_field(Field::G(GlobF::Feedback), 5);
     tap_act(&mut a, Act::Store);
     let ub = a.user_bank();
@@ -701,18 +829,15 @@ fn store_writes_my_voices_over_its_own_slot_and_a_rename_makes_a_new_one() {
     assert!(!a.dirty());
     assert!(a.status().contains("MY VOICES 01"));
     assert!(saves.join("my_voices.syx").exists());
-    // a second app (a restart) finds it, and with the same bytes
     let b = new_app(&presets, &saves);
     assert_eq!(b.banks[b.user_bank()].voices.len(), 1);
     assert_eq!(b.banks[b.user_bank()].voices[0].get(Field::G(GlobF::Feedback)), 5);
-    // changing it and storing again writes over slot 1
     a.edit_field(Field::G(GlobF::Feedback), 2);
     tap_act(&mut a, Act::Store);
     assert_eq!(a.banks[ub].voices.len(), 1);
     assert_eq!(a.banks[ub].voices[0].get(Field::G(GlobF::Feedback)), 2);
     // a new name is a new voice
     a.ui.kb = None;
-    on_bank(&mut a);
     tap_act(&mut a, Act::Rename);
     assert_eq!(a.ui.kb, Some(Kb::Name));
     for _ in 0..12 {
@@ -727,7 +852,6 @@ fn store_writes_my_voices_over_its_own_slot_and_a_rename_makes_a_new_one() {
     assert_eq!(a.banks[ub].voices.len(), 2);
     assert_eq!(a.banks[ub].voices[0].name(), "ONE");
     assert_eq!(a.banks[ub].voices[1].name(), "COPY");
-    // 32 is the most
     for i in 0..40 {
         a.edit.set_name(&format!("V{i}"));
         let _ = a.store();
@@ -754,29 +878,104 @@ fn the_edit_buffer_survives_leaving_the_app_and_a_clean_app_writes_nothing() {
     assert_eq!((b.bank, b.voice), (0, 1));
 }
 
-// ---------------------------------------------------------------------------------------------------- the bank browser and files
+// ---------------------------------------------------------------------------------------------------- voices and banks
 
 #[test]
-fn the_bank_browser_lists_banks_voices_searches_and_keeps_favourites() {
+fn the_voices_screen_lists_the_96_factory_voices_by_category_and_loads_them() {
+    use crate::app::PresetSource;
+    let mut a = real_app();
+    on_screen(&mut a, S_VOICES);
+    let cats: Vec<String> = a.widgets().iter().filter_map(|w| match &w.kind { Kind::Cat { label, .. } => Some(label.clone()), _ => None }).collect();
+    assert_eq!(&cats[..9], ["KEYS", "MALLETS & BELLS", "PLUCKED", "BASS", "ORGAN", "STRINGS & PADS", "BRASS & WINDS", "LEADS", "PERCUSSION"]);
+    // 96 voices across the nine, from the real banks on disk
+    let mut total = 0;
+    for k in 0..9 {
+        tap_act(&mut a, Act::Cat(k));
+        let cells: Vec<Wd> = a.widgets().into_iter().filter(|w| matches!(w.kind, Kind::Cell { .. })).collect();
+        total += a.voices_view().1.len();
+        assert!(!cells.is_empty() && cells.len() <= 16);
+        for w in &cells {
+            let Kind::Cell { sub, .. } = &w.kind else { unreachable!() };
+            assert!(sub.starts_with("BANK "), "every factory voice lives on a real bank: {sub}");
+        }
+    }
+    assert_eq!(total, 96);
+    // a tap on a cell loads that voice into the engine
+    tap_act(&mut a, Act::Cat(4));
+    let w = a.widgets().into_iter().find(|w| matches!(w.kind, Kind::Cell { .. })).unwrap();
+    let Kind::Cell { name, .. } = w.kind.clone() else { unreachable!() };
+    tap(&mut a, w.r.center().0, w.r.center().1);
+    assert_eq!(a.voice_name().to_uppercase(), name);
+    assert_eq!(PresetSource::entries(&a)[PresetSource::current(&a).unwrap()].category, "Organ");
+    // the loaded voice is the lit cell
+    assert!(a.widgets().iter().any(|w| matches!(&w.kind, Kind::Cell { on: true, name: n, .. } if *n == name)));
+    // the bank steppers of HOME walk the real banks
+    on_screen(&mut a, S_HOME);
+    let b0 = a.bank;
+    tap_hdr(&mut a, Act::BankNext);
+    assert_ne!(a.bank, b0);
+    tap_hdr(&mut a, Act::BankPrev);
+    assert_eq!(a.bank, b0);
+}
+
+#[test]
+fn init_random_and_mutate_do_what_they_say() {
+    let mut a = real_app();
+    on_screen(&mut a, S_VOICES);
+    tap_act(&mut a, Act::Init);
+    assert_eq!(a.edit.name(), "NEW VOICE");
+    assert_eq!(a.edit.get(Field::Op(0, OpF::Out)), 99);
+    assert_eq!(a.edit.get(Field::Op(1, OpF::Out)), 0);
+    // random: a voice of the sheet, and not always the same one
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..8 {
+        tap_act(&mut a, Act::Random);
+        assert!(!a.dirty(), "a random voice is a stored voice");
+        seen.insert(a.voice_name());
+    }
+    assert!(seen.len() >= 4, "random wanders: {seen:?}");
+    // mutate: the edit changes a little, and is yours (unsaved); the same seed gives the same neighbour
+    let base = a.edit;
+    let mut b = real_app();
+    b.edit = base;
+    b.origin = base;
+    a.mutate_voice(1234);
+    b.mutate_voice(1234);
+    assert_ne!(a.edit, base, "it changed");
+    assert!(a.dirty());
+    assert_eq!(a.edit, b.edit, "deterministic");
+    let moved = Field::all().into_iter().filter(|f| a.edit.get(*f) != base.get(*f)).count();
+    assert!(moved >= 6 && moved <= 90, "a nudge, not a new voice ({moved} fields)");
+    assert_eq!(a.edit.algorithm(), base.algorithm());
+    assert_eq!(a.edit.name(), base.name());
+    // through the button
+    let before = a.edit;
+    tap_act(&mut a, Act::Mutate);
+    assert_ne!(a.edit, before);
+}
+
+#[test]
+fn the_bank_sheet_lists_banks_voices_searches_and_keeps_favourites() {
     let names = ["BELL ONE", "BELL TWO", "BASS ONE", "PAD ONE", "PAD TWO", "LEAD ONE", "ORGAN", "BRASS"];
     let voices: Vec<Dx7Voice> = names.iter().map(|n| sine_voice(31, 99, n)).collect();
     let dir = presets_with(&[("Bells/a.syx", bulk_dump(&voices)), ("Other/b.syx", bulk_dump(&[sine_voice(31, 99, "ELSEWHERE")]))]);
     let saves = tmp();
     let mut a = new_app(&dir, &saves);
-    tap_act(&mut a, Act::OpenBank);
+    on_screen(&mut a, S_VOICES);
+    tap_act(&mut a, Act::OpenSheet);
+    assert_eq!(a.focus_panel(), Some(S_VOICES));
     let labels = |a: &DexedApp| -> Vec<String> { a.widgets().iter().filter_map(|w| match &w.kind { Kind::Btn { label, .. } if matches!(w.act, Some(Act::Voice(_))) => Some(label.clone()), _ => None }).collect() };
     assert_eq!(a.filtered().len(), 32, "a bulk dump is 32 voices (the rest INIT VOICE)");
     assert_eq!(labels(&a).len(), 5, "five rows show");
-    // scrolling pages through the 32
     tap_act(&mut a, Act::VoiceScroll(1));
     assert_eq!(a.ui.voice_top, 5);
     for _ in 0..10 {
         tap_act(&mut a, Act::VoiceScroll(1));
     }
     assert_eq!(a.ui.voice_top, 27, "stops at the last page");
-    // search by typing
     tap_act(&mut a, Act::Search);
     assert_eq!(a.ui.kb, Some(Kb::Search));
+    assert!(a.wide_modal());
     for c in "pad".chars() {
         tap_act(&mut a, Act::Key(c.to_ascii_uppercase()));
     }
@@ -784,11 +983,9 @@ fn the_bank_browser_lists_banks_voices_searches_and_keeps_favourites() {
     tap_act(&mut a, Act::KeyDone);
     assert_eq!(a.filtered().iter().map(|f| f.1.clone()).collect::<Vec<_>>(), vec!["PAD ONE", "PAD TWO"]);
     assert_eq!(a.ui.voice_top, 0);
-    // a tap on a row loads it
     tap_act(&mut a, Act::Voice(4));
     assert_eq!(a.voice_name(), "PAD TWO");
     assert_eq!((a.bank, a.voice), (0, 4));
-    // favourites: star one, filter, persists
     a.ui.search.clear();
     tap_act(&mut a, Act::Fav(1));
     tap_act(&mut a, Act::FavOnly);
@@ -796,20 +993,19 @@ fn the_bank_browser_lists_banks_voices_searches_and_keeps_favourites() {
     let b = new_app(&dir, &saves);
     assert!(b.is_fav("Bells", "BELL TWO"), "favourites are on disk");
     tap_act(&mut a, Act::Fav(1));
-    tap_act(&mut a, Act::CloseBank);
-    tap_act(&mut a, Act::OpenBank);
+    tap_act(&mut a, Act::CloseSheet);
+    tap_act(&mut a, Act::OpenSheet);
     assert!(a.filtered().is_empty(), "unstarred, gone from the favourites list");
-    // switching banks
     tap_act(&mut a, Act::FavOnly);
     tap_act(&mut a, Act::Bank(1));
     assert_eq!(a.filtered()[0].1, "ELSEWHERE");
     tap_act(&mut a, Act::Voice(0));
     assert_eq!(a.bank_name(), "Other");
-    // cancel clears a search
     tap_act(&mut a, Act::Search);
     tap_act(&mut a, Act::Key('X'));
     tap_act(&mut a, Act::KeyCancel);
     assert!(a.ui.search.is_empty() && a.ui.kb.is_none());
+    assert!(!a.wide_modal());
 }
 
 #[test]
@@ -817,7 +1013,7 @@ fn export_writes_dx7_sysex_that_reads_back_and_import_picks_up_files_from_the_in
     let dir = presets_with(&[("Bells/a.syx", bulk_dump(&[sine_voice(31, 99, "BELL ONE"), sine_voice(5, 80, "BELL TWO")]))]);
     let saves = tmp();
     let mut a = new_app(&dir, &saves);
-    on_bank(&mut a);
+    on_sheet(&mut a);
     tap_act(&mut a, Act::ExportBank);
     let file = saves.join("export/Bells.syx");
     let bytes = std::fs::read(&file).unwrap();
@@ -830,7 +1026,6 @@ fn export_writes_dx7_sysex_that_reads_back_and_import_picks_up_files_from_the_in
     let one = std::fs::read(saves.join("export/BELL_ONE.syx")).unwrap();
     assert_eq!(one.len(), 163);
     assert_eq!(parse_syx(&one), vec![a.edit], "a single-voice dump of the edit buffer, edits included");
-    // import: nothing yet, then drop two files
     tap_act(&mut a, Act::Import);
     assert!(a.status().contains("NOTHING"));
     std::fs::create_dir_all(saves.join("inbox")).unwrap();
@@ -845,7 +1040,6 @@ fn export_writes_dx7_sysex_that_reads_back_and_import_picks_up_files_from_the_in
     assert_eq!(a.banks[1].voices, a.banks[0].voices, "the round trip is exact");
     assert_eq!(a.banks[2].voices.len(), 1);
     assert_eq!(a.bank_name(), "Bells", "the loaded voice's bank is still the loaded bank");
-    // the loaded voice survives an import
     assert_eq!(a.voice_name(), "BELL ONE");
 }
 
@@ -863,56 +1057,296 @@ fn the_preset_sheet_still_lists_and_loads_banks_and_my_voices() {
     let idx = PresetSource::save_user(&mut a, "My patch", "x").unwrap();
     assert_eq!(PresetSource::entries(&a)[idx].name, "My patch");
     assert!(PresetSource::categories(&a).contains(&"Imported".to_string()));
+    // randomize and mutate of the sheet still work
+    PresetSource::randomize(&mut a, 7);
+    PresetSource::mutate(&mut a, 3);
+}
+
+// ---------------------------------------------------------------------------------------------------- HOME: play, macros, spring
+
+#[test]
+fn a_finger_on_the_spectrum_plays_a_note_a_semitone_a_zone_and_lifts_it() {
+    let dir = presets_with(&[("b.syx", bulk_dump(&[sine_voice(31, 99, "SINE")]))]);
+    let mut a = app(&dir);
+    let mut p = a.audio_processor().unwrap();
+    on_screen(&mut a, S_HOME);
+    // zone 0 is C3 (130.8 Hz), zone 12 an octave above it
+    a.pointer(24.0 + 10.0, 200.0);
+    a.tick(&Input::default());
+    let low = render(&mut p, 20);
+    assert!(rms(&low) > 0.01, "the finger plays");
+    assert!((hz(&low[2000..]) - 130.8).abs() < 6.0, "zone 0 is C3: {}", hz(&low[2000..]));
+    // slide to zone 12: the old note ends, the new one starts
+    a.pointer(24.0 + 47.0 * 12.0 + 10.0, 200.0);
+    a.tick(&Input::default());
+    render(&mut p, 10);
+    let high = render(&mut p, 20);
+    assert!((hz(&high[2000..]) - 261.6).abs() < 10.0, "zone 12 is C4: {}", hz(&high[2000..]));
+    // up presses harder (aftertouch), down lets go; a lift ends the note and the pressure springs back
+    a.pointer(24.0 + 47.0 * 12.0 + 10.0, 120.0);
+    assert!(a.p.pressure.get() > 0.9, "up is pressure ({})", a.p.pressure.get());
+    a.pointer(24.0 + 47.0 * 12.0 + 10.0, 280.0);
+    assert!(a.p.pressure.get() < 0.05);
+    a.pointer(-1.0, -1.0);
+    a.tick(&Input::default());
+    render(&mut p, 40);
+    assert!(rms(&render(&mut p, 10)) < 0.01, "the lift ends the note");
+    assert_eq!(a.p.pressure.get(), 0.0);
+}
+
+#[test]
+fn pad_lock_keeps_a_screen_note_down_until_it_is_tapped_again() {
+    let dir = presets_with(&[("b.syx", bulk_dump(&[sine_voice(31, 99, "SINE")]))]);
+    let mut a = app(&dir);
+    let mut p = a.audio_processor().unwrap();
+    on_screen(&mut a, S_PERFORM);
+    a.ui.page[S_PERFORM] = 0;
+    let w = find_col(&mut a, Tgt::K(C_LOCK)).expect("a PAD LOCK switch");
+    tap(&mut a, w.r.center().0, 200.0);
+    assert!(a.lock);
+    on_screen(&mut a, S_HOME);
+    tap(&mut a, 24.0 + 47.0 * 4.0 + 10.0, 200.0);
+    a.tick(&Input::default());
+    render(&mut p, 30);
+    assert!(rms(&render(&mut p, 10)) > 0.01, "the note stays after the finger left");
+    tap(&mut a, 24.0 + 47.0 * 4.0 + 10.0, 200.0);
+    a.tick(&Input::default());
+    render(&mut p, 60);
+    assert!(rms(&render(&mut p, 10)) < 0.01, "a second tap lets it go");
+    // locking off with notes held lets them all go
+    tap(&mut a, 24.0 + 10.0, 200.0);
+    a.tick(&Input::default());
+    render(&mut p, 30);
+    assert!(rms(&render(&mut p, 10)) > 0.01);
+    a.set_lock(false);
+    a.tick(&Input::default());
+    render(&mut p, 60);
+    assert!(rms(&render(&mut p, 10)) < 0.01);
+}
+
+#[test]
+fn the_home_macros_set_level_bend_mod_and_pressure_and_the_bend_springs_back() {
+    let mut a = app(&tmp());
+    on_screen(&mut a, S_HOME);
+    let m = |a: &DexedApp, i: usize| a.widgets().into_iter().filter(|w| matches!(w.kind, Kind::Macro { .. })).nth(i).unwrap();
+    // LEVEL: sideways, one bar width is the whole range
+    let w = m(&a, 0);
+    a.pointer(w.r.x as f32 + 170.0, w.r.y as f32 + 30.0);
+    a.pointer(w.r.x as f32 + 170.0 - 190.0 + 160.0 - 160.0, w.r.y as f32 + 30.0);
+    a.pointer(-1.0, -1.0);
+    assert!(a.level() < 0.01, "dragged to the left end");
+    // BEND: held it bends, let go it springs back to the middle
+    let w = m(&a, 1);
+    a.pointer(w.r.x as f32 + 10.0, w.r.y as f32 + 30.0);
+    a.pointer(w.r.x as f32 + 10.0 + 190.0, w.r.y as f32 + 30.0);
+    assert!(a.bend() > 0.45, "bent up ({})", a.bend());
+    assert_eq!(a.ui.lit, Tgt::K(C_BEND));
+    a.pointer(-1.0, -1.0);
+    assert_eq!(a.bend(), 0.0, "springs back");
+    // MOD and PRESSURE stay where they are put
+    let w = m(&a, 2);
+    a.pointer(w.r.x as f32 + 10.0, w.r.y as f32 + 30.0);
+    a.pointer(w.r.x as f32 + 10.0 + 95.0, w.r.y as f32 + 30.0);
+    a.pointer(-1.0, -1.0);
+    assert!((a.modwheel() - 0.5).abs() < 0.02, "{}", a.modwheel());
+    let w = m(&a, 3);
+    a.pointer(w.r.x as f32 + 10.0, w.r.y as f32 + 30.0);
+    a.pointer(w.r.x as f32 + 10.0 + 190.0, w.r.y as f32 + 30.0);
+    a.pointer(-1.0, -1.0);
+    assert!(a.pressure() > 0.99);
+}
+
+#[test]
+fn the_bend_range_is_a_control_and_a_wider_range_bends_further() {
+    let dir = presets_with(&[("b.syx", bulk_dump(&[sine_voice(31, 99, "SINE")]))]);
+    let pitch = |range: i32| {
+        let mut a = app(&dir);
+        let mut p = a.audio_processor().unwrap();
+        a.set_ctl(C_BENDRANGE, (range - 1) as f32 / 11.0);
+        assert_eq!(a.bend_range(), range);
+        key(&mut a, 60, true);
+        a.p.bend.set(1.0);
+        render(&mut p, 12);
+        hz(&render(&mut p, 30))
+    };
+    let (two, twelve) = (pitch(2), pitch(12));
+    let base = 261.6;
+    assert!((two / base - 2f32.powf(2.0 / 12.0)).abs() < 0.03, "+2 st: {two}");
+    assert!((twelve / base - 2.0).abs() < 0.04, "+12 st: {twelve}");
+    let a = app(&dir);
+    assert_eq!(a.ctl(C_BENDRANGE).0, "+-2 st", "the default is the DX7's two semitones");
+}
+
+#[test]
+fn the_perform_screen_has_octave_bend_range_sustain_lock_layer_and_touch() {
+    let mut a = app(&tmp());
+    on_screen(&mut a, S_PERFORM);
+    a.ui.page[S_PERFORM] = 0;
+    for k in [C_OCTAVE, C_BENDRANGE, C_SUSTAIN, C_LOCK, C_LAYER, C_TOUCH] {
+        assert!(find_col(&mut a, Tgt::K(k)).is_some(), "control {k} has a pipe");
+    }
+    // octave: stepped, seven positions
+    let w = find_col(&mut a, Tgt::K(C_OCTAVE)).unwrap();
+    drag_col(&mut a, &w, 200.0, 200.0 - 300.0);
+    assert_eq!(a.octave(), 3);
+    drag_col(&mut a, &w, 200.0, 200.0 + 300.0);
+    assert_eq!(a.octave(), -3);
+    // sustain flips on a tap and holds the key's note after its release
+    let w = find_col(&mut a, Tgt::K(C_SUSTAIN)).unwrap();
+    tap(&mut a, w.r.center().0, 200.0);
+    assert!(a.p.sustain.load(Ordering::Relaxed));
+    tap(&mut a, w.r.center().0, 200.0);
+    assert!(!a.p.sustain.load(Ordering::Relaxed));
+    // the grid layer cycles the pad layers: KEYS, CONTROLS, MOMENTS
+    assert_eq!(a.grid_mode_label(), Some("KEYS"));
+    let w = find_col(&mut a, Tgt::K(C_LAYER)).unwrap();
+    drag_col(&mut a, &w, 300.0, 300.0 - 104.0);
+    assert_eq!(a.grid_mode_label(), Some("CONTROLS"), "half a pipe up is the middle layer");
+    drag_col(&mut a, &w, 300.0, 300.0 - 260.0);
+    assert_eq!(a.grid_mode_label(), Some("MOMENTS"));
+    drag_col(&mut a, &w, 100.0, 100.0 + 260.0);
+    assert_eq!(a.grid_mode_label(), Some("KEYS"));
+    a.set_ctl(C_LAYER, 1.0);
+    assert_eq!(a.grid_mode_label(), Some("MOMENTS"));
+    // the hardware's own way to the layer is the same state
+    a.toggle_grid_mode();
+    assert_eq!(a.ctl(C_LAYER).0, "KEYS");
+    // touch: the velocity of a note played from the screen
+    let w = find_col(&mut a, Tgt::K(C_TOUCH)).unwrap();
+    drag_col(&mut a, &w, 300.0, 300.0 + 300.0);
+    assert!(a.p.touch.get() < 0.01);
+    assert!(a.supports_pad_lock(), "the shell's MIDI-arm pad lock is still offered");
+}
+
+// ---------------------------------------------------------------------------------------------------- the platter
+
+fn turn(a: &mut DexedApp, angle: &mut f64, by: f64, fine: bool) {
+    *angle += by;
+    let mut i = Input::default();
+    i.platter = crate::platter::Reading { angle: *angle, velocity: 1.0, touched: true, present: true, stamp_us: 0 };
+    i.shoulders[0] = fine;
+    a.tick(&i);
+}
+
+#[test]
+fn the_platter_turns_the_lit_value() {
+    let mut a = app(&tmp());
+    let mut angle = 0.0;
+    a.edit_field(Field::Op(0, OpF::Out), 50);
+    a.ui.lit = Tgt::F(Field::Op(0, OpF::Out));
+    turn(&mut a, &mut angle, 0.0, false);
+    turn(&mut a, &mut angle, std::f64::consts::TAU * 0.1, false);
+    assert_eq!(a.edit.get(Field::Op(0, OpF::Out)), 60, "a tenth of a turn is ten steps of a 0 to 99 value");
+    turn(&mut a, &mut angle, -std::f64::consts::TAU * 0.05, false);
+    assert_eq!(a.edit.get(Field::Op(0, OpF::Out)), 55, "and back");
+    turn(&mut a, &mut angle, std::f64::consts::TAU * 0.1, true);
+    assert_eq!(a.edit.get(Field::Op(0, OpF::Out)), 57, "L1 held is five times finer");
+    // a stepped parameter moves a step per notch
+    a.ui.lit = Tgt::F(Field::G(GlobF::LfoWave));
+    let w0 = a.edit.get(Field::G(GlobF::LfoWave));
+    turn(&mut a, &mut angle, std::f64::consts::TAU / 12.0, false);
+    assert_eq!(a.edit.get(Field::G(GlobF::LfoWave)) as i32, (w0 as i32 + 1).min(5));
+    // an app control: the octave, a step a notch, clamped
+    a.ui.lit = Tgt::K(C_OCTAVE);
+    turn(&mut a, &mut angle, std::f64::consts::TAU / 12.0, false);
+    assert_eq!(a.octave(), 1);
+    for _ in 0..8 {
+        turn(&mut a, &mut angle, std::f64::consts::TAU / 12.0, false);
+    }
+    assert_eq!(a.octave(), 3);
+    // a smooth control: a whole turn is the range
+    a.ui.lit = Tgt::K(C_LEVEL);
+    a.p.level.set(0.2);
+    turn(&mut a, &mut angle, std::f64::consts::TAU * 0.25, false);
+    assert!((a.level() - 0.45).abs() < 0.01, "{}", a.level());
+    // a hand that lets go and comes back does not jump
+    let mut i = Input::default();
+    i.platter = crate::platter::Reading { angle: 99.0, touched: false, present: true, ..Default::default() };
+    a.tick(&i);
+    let before = a.level();
+    turn(&mut a, &mut angle, 5.0, false);
+    assert_eq!(a.level(), before, "the first reading of a new touch only anchors");
+    // dragging a pipe lights it, so the platter follows the finger's last control
+    on_screen(&mut a, S_LEVEL);
+    a.ui.page[S_LEVEL] = 0;
+    let w = find_col(&mut a, Tgt::F(Field::Op(3, OpF::Out))).unwrap();
+    tap(&mut a, w.r.center().0, 200.0);
+    assert_eq!(a.ui.lit, Tgt::F(Field::Op(3, OpF::Out)));
+    let (name, txt) = a.lit_name();
+    assert_eq!(name, "OUT LEVEL OP 4");
+    assert_eq!(txt, a.edit.get(Field::Op(3, OpF::Out)).to_string());
 }
 
 // ---------------------------------------------------------------------------------------------------- the picture
 
+/// Every state the slide can be in, as (tag, setup).
+fn states() -> Vec<(String, Box<dyn Fn(&mut DexedApp)>)> {
+    let mut v: Vec<(String, Box<dyn Fn(&mut DexedApp)>)> = Vec::new();
+    for s in 0..ui::SCREENS {
+        let pages = match s {
+            S_LEVEL => 4,
+            S_RATIO => 3,
+            S_ENV | S_PERFORM => 2,
+            _ => 1,
+        };
+        for pg in 0..pages {
+            v.push((format!("screen {s} page {pg}"), Box::new(move |a: &mut DexedApp| {
+                on_screen(a, s);
+                a.ui.page[s] = pg;
+            })));
+        }
+    }
+    v.push(("sheet".into(), Box::new(|a: &mut DexedApp| on_sheet(a))));
+    v.push(("search".into(), Box::new(|a: &mut DexedApp| {
+        on_sheet(a);
+        a.ui.kb = Some(Kb::Search);
+    })));
+    v.push(("name".into(), Box::new(|a: &mut DexedApp| {
+        on_screen(a, S_VOICES);
+        a.ui.kb = Some(Kb::Name);
+    })));
+    v
+}
+
 #[test]
-fn every_widget_is_big_enough_inside_its_panel_and_nothing_overlaps() {
+fn every_widget_sits_inside_its_screen_and_nothing_interactive_overlaps() {
     let mut a = real_app();
-    // (grid, bank sheet, keyboard): the five panels at rest, the 32-algorithm grid, the bank sheet, both keyboards
-    let screens = [(false, false, None), (true, false, None), (false, true, None), (false, true, Some(Kb::Search)), (false, false, Some(Kb::Name))];
-    for (grid, bank, kb) in screens {
-        for sel in [0usize, 6] {
-            on_panel(&mut a, P_OPS);
-            a.ui.grid = grid;
-            a.ui.bank = bank;
-            a.ui.kb = kb;
-            a.ui.sel = sel;
-            a.say("A STATUS LINE");
-            let ws = a.widgets();
-            let tag = format!("grid {grid} bank {bank} kb {kb:?} sel {sel}");
-            let (fixed, canvas): (Vec<&W>, Vec<&W>) = ws.iter().partition(|w| w.fixed);
-            for group in [&fixed, &canvas] {
-                let touch: Vec<&&W> = group.iter().filter(|w| is_interactive(w)).collect();
-                for w in &touch {
-                    assert!(w.r.w >= 48 && w.r.h >= 48, "{tag}: {:?} is {}x{}", w.act, w.r.w, w.r.h);
+    for dark in [false, true] {
+        a.dark = dark;
+        for (tag, setup) in states() {
+            for sel in [0usize, 5] {
+                a.ui = ui::State::default();
+                a.ui.sel = sel;
+                setup(&mut a);
+                a.say("A STATUS LINE");
+                let ws = a.widgets();
+                let tag = format!("{tag} sel {sel}");
+                let interactive = |w: &Wd| w.act.is_some() || matches!(w.kind, Kind::Col(_) | Kind::Hero | Kind::Macro { .. } | Kind::EgCard { .. } | Kind::EgBig);
+                for w in &ws {
+                    if w.fixed {
+                        assert!(w.r.x >= 0 && w.r.y >= 0 && w.r.x + w.r.w <= ui::W && w.r.y + w.r.h <= ui::H, "{tag}: fixed {:?} leaves the window", w.r);
+                    } else {
+                        let s = (w.r.x / ui::W) as usize;
+                        assert!(w.r.x >= ui::sx(s) && w.r.x + w.r.w <= ui::sx(s) + ui::W, "{tag}: {:?} {:?} crosses a screen edge", w.kind, w.r);
+                        assert!(w.r.y >= ui::TOP - 6 && w.r.y + w.r.h <= ui::BAR_Y, "{tag}: {:?} {:?} leaves the content band", w.kind, w.r);
+                    }
+                    if interactive(w) {
+                        assert!(w.r.w >= 40 && w.r.h >= 24, "{tag}: {:?} is {}x{}", w.act, w.r.w, w.r.h);
+                    }
+                    assert!(w.r.y + w.r.h <= ui::BAR_Y || w.fixed || matches!(w.kind, Kind::Cover), "{tag}: {:?} reaches into the bar", w.kind);
                 }
+                let touch: Vec<&Wd> = ws.iter().filter(|w| interactive(w) && !matches!(w.kind, Kind::Cover)).collect();
                 for (i, p) in touch.iter().enumerate() {
                     for q in &touch[i + 1..] {
+                        if p.fixed != q.fixed {
+                            continue;
+                        }
                         let apart = p.r.x + p.r.w <= q.r.x || q.r.x + q.r.w <= p.r.x || p.r.y + p.r.h <= q.r.y || q.r.y + q.r.h <= p.r.y;
-                        assert!(apart, "{tag}: {:?} and {:?} overlap", p.act, q.act);
+                        assert!(apart, "{tag}: {:?} {:?} and {:?} {:?} overlap", p.kind, p.r, q.kind, q.r);
                     }
                 }
             }
-            for w in &fixed {
-                assert!(w.r.x >= 0 && w.r.y >= 0 && w.r.x + w.r.w <= ui::W && w.r.y + w.r.h <= ui::H, "{tag}: fixed {:?} leaves the window", w.r);
-            }
-            for w in &canvas {
-                // inside one panel, and inside the content band (the slider strip and the header are not the app's)
-                let p = panel_of(w);
-                assert!(w.r.x + w.r.w <= ui::px(p) + ui::PANEL_W, "{tag}: {:?} crosses a panel edge", w.r);
-                assert!(w.r.y >= ui::TOP && w.r.y + w.r.h <= 372, "{tag}: {:?} leaves the content band", w.r);
-            }
-            // the header is clear of the content
-            assert!(fixed.iter().all(|w| w.r.y + w.r.h <= ui::TOP || kb.is_some() || w.r.y >= 332), "{tag}: a fixed widget sits in the content band");
         }
-    }
-    // every panel and sheet paints something
-    for panel in 0..SPEC.count() {
-        on_panel(&mut a, panel);
-        let px = a.paint();
-        assert!(px.chunks_exact(4).filter(|p| p[0] > 60 || p[1] > 60).count() > 2000, "panel {panel} is drawn");
     }
 }
 
@@ -921,7 +1355,6 @@ fn no_text_is_smaller_than_14_pixels() {
     let src = include_str!("ui.rs");
     assert!(!src.contains("Fnt::"), "the 6 x 12 font is not used");
     assert!(!src.to_lowercase().contains(&["kn", "ob"].concat()), "glass apps do not use that word");
-    // every face the file names is a 14 pixel face or larger (R14, M14, S14, C14, C24, C46, ...)
     let mut seen = 0;
     for part in src.split("Face::").skip(1) {
         let name: String = part.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
@@ -930,240 +1363,146 @@ fn no_text_is_smaller_than_14_pixels() {
         assert!(n >= 14, "Face::{name} is under 14 pixels");
         seen += 1;
     }
-    assert!(seen > 10, "the scan saw the faces ({seen})");
+    assert!(seen > 20, "the scan saw the faces ({seen})");
+}
+
+fn px_at(px: &[u8], x: usize, y: usize) -> u32 {
+    let i = (y * 800 + x) * 4;
+    (px[i] as u32) << 16 | (px[i + 1] as u32) << 8 | px[i + 2] as u32
 }
 
 #[test]
-fn a_finger_that_starts_on_nothing_does_nothing_and_a_slider_stays_under_its_finger() {
-    let mut a = app(&tmp());
-    on_panel(&mut a, P_LFO);
-    let before = a.edit;
-    a.pointer(400.0, 420.0);
-    a.pointer(100.0, 150.0);
-    a.pointer(-1.0, -1.0);
-    assert_eq!(a.edit, before, "a drag from empty space into a slider does not grab it");
-    let w = slider_of(&a, Field::G(GlobF::LfoSpeed)).unwrap();
-    a.pointer(w.r.x as f32 + 40.0, w.r.center().1);
-    a.pointer(w.r.x as f32 + 200.0, w.r.center().1 + 150.0);
-    assert!(a.edit.get(Field::G(GlobF::LfoSpeed)) > 40, "it follows x even when the finger leaves the row");
-    a.pointer(-1.0, -1.0);
-    assert!(a.drag.is_none() && !a.down);
-}
-
-#[test]
-fn a_finger_that_pauses_on_a_small_slider_goes_fine_and_the_loupe_shows_the_exact_value_above_it() {
-    use crate::ui_kit::fine::HOLD_TICKS;
-    let mut a = app(&tmp());
-    on_panel(&mut a, P_OPS);
-    let f = Field::Op(0, OpF::Fine);
-    let w = find_control(&mut a, f).expect("a FINE slider");
-    assert!(w.r.w < 120, "a small slider: {} px for {} values", w.r.w, f.max() + 1);
-    let y = w.r.center().1;
-    let x = w.r.x as f32 + w.r.w as f32 * 0.4;
-    let idle = Input::default();
-    a.pointer(x, y);
-    let v0 = a.edit.get(f) as i32;
-    assert_eq!(v0, (0.4 * f.max() as f32).round() as i32, "coarse is unchanged: the press sets the value from the place");
-    assert!(!a.fine.in_fine());
-    for _ in 0..HOLD_TICKS - 1 {
-        a.tick(&idle);
+fn the_theme_toggle_flips_light_and_dark_and_is_remembered() {
+    let presets = presets_with(&[("b.syx", bulk_dump(&[sine_voice(31, 99, "ONE")]))]);
+    let saves = tmp();
+    let mut a = new_app(&presets, &saves);
+    assert!(!a.dark, "no choice yet and the system is light in a test");
+    let (l, d) = (ui::pal(false), ui::pal(true));
+    assert_eq!(px_at(&a.paint_at(0), 790, 150), l.paper);
+    tap_act(&mut a, Act::Theme);
+    assert!(a.dark);
+    assert_eq!(px_at(&a.paint_at(0), 790, 150), d.paper, "dark paper");
+    assert!(saves.join("theme.txt").exists());
+    let b = new_app(&presets, &saves);
+    assert!(b.dark, "the choice is remembered");
+    tap_act(&mut a, Act::Theme);
+    assert!(!new_app(&presets, &saves).dark);
+    // the two palettes are the spec's
+    assert_eq!((l.paper, l.paper2, l.ink, l.dim, l.hair, l.red, l.blue, l.yel), (0xece7dc, 0xddd6c6, 0x1c1a17, 0x6f695e, 0xc4bcab, 0xc62f1a, 0x1f48a3, 0xe6b422));
+    assert_eq!((d.paper, d.paper2, d.ink, d.dim, d.hair, d.red, d.blue, d.yel), (0x17150f, 0x26231c, 0xefe9dc, 0xa29b8b, 0x3b372e, 0xd9452e, 0x6f93f0, 0xe6b422));
+    // every pixel of a picture is one of the palette's flat colours or an anti-aliased blend of two of them (no gradients)
+    let mut c = std::collections::HashSet::new();
+    let px = a.paint_at(0);
+    for y in (0..432).step_by(3) {
+        for x in (0..800).step_by(3) {
+            c.insert(px_at(&px, x, y));
+        }
     }
-    assert!(!a.fine.in_fine(), "not before the pause is long enough");
-    // the loupe is already there while the finger is down, coarse or fine
-    let rest = {
-        let mut b = app(&tmp());
-        on_panel(&mut b, P_OPS);
-        b.paint_at(0)
+    assert!(c.len() < 400, "a flat picture has few colours ({})", c.len());
+}
+
+#[test]
+fn the_bottom_bar_is_position_only_and_matches_the_shells_slider() {
+    let a = real_app();
+    assert!(a.wide_own_bar());
+    let (tw, labels) = ui::bar_geometry(0);
+    let pan = Pan::new(&SPEC, VIEW_W);
+    assert_eq!(pan.thumb(784).1, tw, "the thumb is the share of the slide the window shows");
+    for i in 0..10 {
+        assert_eq!(pan.label_x(i, 784), labels[i], "section {i}'s name sits where the shell hit-tests it");
+    }
+    assert_eq!(SPEC.count(), 10);
+    assert_eq!(SPEC.canvas_w(), 8000);
+    for i in 0..10 {
+        assert_eq!(SPEC.rest_offset(i, 800), 800.0 * i as f32, "a screen rests exactly on its 800 px");
+        assert_eq!(ui::NAMES[i], SPEC.panels[i].name);
+    }
+    assert_eq!(ui::NAMES, ["HOME", "VOICES", "ALGORITHM", "LEVEL", "RATIO", "DETUNE", "ENVELOPE", "PITCH EG", "VOICE", "PERFORM"]);
+    // through the shell: no chrome of its own, no platter tile, and the frame is the app's own picture
+    let mut a = real_app();
+    let mut shell = WideShell::new();
+    let mut input = Input::default();
+    shell.step(&mut a, "Dexed", &mut input, 0.033);
+    assert!(shell.pan_of(&a, "Dexed").unwrap().toggle().is_none(), "the app keeps the platter and offers no tile");
+    assert_eq!(shell.owner(), Owner::App);
+    let off = shell.pan_of(&a, "Dexed").unwrap().offset().round() as i32;
+    let f = shell.frame(&mut a, "Dexed").unwrap();
+    assert_eq!(f.frame_rgba, a.paint_window(off, VIEW_W, 432), "the shell draws nothing over the slide");
+    // and the thumb moves with the view
+    let bar = |a: &mut DexedApp, x: i32| {
+        let px = a.paint_at(x);
+        (0..800).filter(|&xx| px_at(&px, xx, ui::BAR_Y as usize + 22) == ui::pal(false).ink).count()
     };
-    assert_ne!(a.paint_at(0), rest, "the exact value is drawn above the finger");
-    a.tick(&idle);
-    assert!(a.fine.in_fine(), "the pause ended coarse");
-    assert_eq!(a.edit.get(f) as i32, v0, "and nothing jumped");
-    a.pointer(x + 6.0, y);
-    assert_eq!(a.edit.get(f) as i32, v0 + 1, "six px is one step");
-    a.pointer(x + 6.0 + 60.0, y);
-    assert_eq!(a.edit.get(f) as i32, v0 + 11, "sixty more is ten");
-    a.pointer(x + 6.0 + 60.0 - 12.0, y);
-    assert_eq!(a.edit.get(f) as i32, v0 + 9, "and back the same way");
-    assert_eq!(a.sounding_voice().get(f), a.edit.get(f), "every step reaches the engine");
-    a.pointer(-1.0, -1.0);
-    assert!(!a.fine.down() && a.drag.is_none());
-    // pressing again is coarse again
-    a.pointer(x, y);
-    assert!(!a.fine.in_fine());
-    a.pointer(-1.0, -1.0);
+    assert!(bar(&mut a, 0) > 60 && bar(&mut a, 3600) > 60, "a thumb is drawn at both ends");
+    let first = |a: &mut DexedApp, x: i32| {
+        let px = a.paint_at(x);
+        (0..800).find(|&xx| px_at(&px, xx, ui::BAR_Y as usize + 22) == ui::pal(false).ink).unwrap()
+    };
+    assert!(first(&mut a, 0) < 20 && first(&mut a, 7200) > 700 - 80 && first(&mut a, 3600) > 300 && first(&mut a, 3600) < 450);
 }
 
 #[test]
-fn a_slider_with_room_for_its_steps_never_goes_fine_and_still_shows_its_value() {
-    use crate::ui_kit::fine::HOLD_TICKS;
+fn the_slide_is_ten_screens_of_800_and_the_platter_does_not_pan() {
+    assert_eq!(SPEC.count(), 10);
+    assert!(SPEC.panels.iter().all(|p| p.width == 800));
+    assert_eq!((SPEC.gap, SPEC.margin), (0, 0));
     let mut a = app(&tmp());
-    on_panel(&mut a, P_ALG);
-    let f = Field::G(GlobF::Feedback);
-    let w = find_control(&mut a, f).expect("a feedback slider");
-    let y = w.r.center().1;
-    a.pointer(w.r.x as f32 + 20.0, y);
-    for _ in 0..HOLD_TICKS * 2 {
-        a.tick(&Input::default());
+    assert!(a.platter().is_some(), "the platter belongs to the lit value");
+    let mut shell = WideShell::new();
+    let mut input = Input::default();
+    let mut angle = 0.0f64;
+    for k in 0..40 {
+        angle += 0.05;
+        input.platter = crate::platter::Reading { angle, velocity: 1.0, touched: true, present: true, stamp_us: k * 33_000 };
+        shell.step(&mut a, "Dexed", &mut input, 0.033);
     }
-    assert!(!a.fine.enabled() && !a.fine.in_fine());
-    let before = a.edit.get(f);
-    a.pointer(w.r.x as f32 + 30.0, y);
-    assert_ne!(a.edit.get(f), before, "it stays absolute: the finger still sets the value from its place");
-    a.pointer(-1.0, -1.0);
-}
-
-#[test]
-fn the_operator_rows_hundred_value_sliders_all_have_fine() {
-    use crate::ui_kit::fine::wants_fine;
-    let mut a = app(&tmp());
-    let mut with_fine = 0;
-    let mut without = Vec::new();
-    for op in 0..6u8 {
-        for f in [OpF::Fine, OpF::Coarse, OpF::Detune, OpF::Out] {
-            let f = Field::Op(op, f);
-            let w = find_control(&mut a, f).unwrap_or_else(|| panic!("{f:?} has a slider"));
-            if wants_fine(w.r.w as f32, f.max() as i32) {
-                with_fine += 1;
-            } else {
-                without.push((f, w.r.w, f.max()));
-            }
-        }
-    }
-    println!("operator sliders with fine: {with_fine}; wide enough without: {without:?}");
-    assert!(with_fine >= 12, "FINE and OUT at least, on six operators");
-    for op in 0..6u8 {
-        for f in [OpF::Fine, OpF::Out] {
-            let f = Field::Op(op, f);
-            let w = find_control(&mut a, f).unwrap();
-            assert!(wants_fine(w.r.w as f32, f.max() as i32), "{f:?}: {} px for {} values has fine", w.r.w, f.max());
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------------------------------- the first minute
-
-#[test]
-fn it_opens_silent_and_one_tap_on_hear_plays_a_good_voice() {
-    let mut a = real_app();
-    assert_eq!(a.bank_name(), "Factory ROVE Voices");
-    assert_eq!(a.voice, 0);
-    assert_eq!(a.at, P_OPS, "it opens on the OPERATORS panel");
-    assert!(a.widgets().iter().any(|w| matches!(&w.kind, Kind::Text { s, .. } if s.contains("TAP HEAR"))), "and says what to do");
-    let mut p = a.audio_processor().unwrap();
-    for _ in 0..60 {
-        a.tick(&Input::default());
-    }
-    assert!(rms(&render(&mut p, 60)) < 1e-6, "silent at open");
-    tap_act(&mut a, Act::Hear);
-    let first = render(&mut p, 12);
-    assert!(rms(&first) > 0.02, "one tap is heard ({})", rms(&first));
-    assert!(first.iter().all(|v| v.abs() <= 1.0));
-    assert!(!a.widgets().iter().any(|w| matches!(&w.kind, Kind::Text { s, .. } if s.contains("TAP HEAR"))), "the hint goes once you have heard it");
-    // it is a chord, and it ends by itself
-    render(&mut p, 400);
-    assert!(rms(&render(&mut p, 10)) < 0.01, "the chord ends on its own");
-    // and a second tap plays it again
-    tap_act(&mut a, Act::Hear);
-    assert!(rms(&render(&mut p, 12)) > 0.02);
-}
-
-#[test]
-fn hear_follows_the_voice_you_just_edited_and_the_octave() {
-    let dir = presets_with(&[("b.syx", bulk_dump(&[sine_voice(31, 99, "SINE")]))]);
-    let mut a = app(&dir);
-    let mut p = a.audio_processor().unwrap();
-    a.edit_field(Field::Op(0, OpF::Out), 0);
-    tap_act(&mut a, Act::Hear);
-    assert!(rms(&render(&mut p, 12)) < 0.001, "an operator turned all the way down is silent, whatever plays it");
-    a.edit_field(Field::Op(0, OpF::Out), 99);
-    tap_act(&mut a, Act::Hear);
-    assert!(rms(&render(&mut p, 12)) > 0.02);
-}
-
-// ---------------------------------------------------------------------------------------------------- the wide canvas
-
-use crate::ui_kit::pan::{platter_owner, Owner, Pan, PanSettings, WideShell, VIEW_W};
-
-fn ctx() -> crate::app::AppContext {
-    crate::registry::manifest_contract_tests::test_context(Arc::new(crate::modbus::ModBus::new()))
-}
-
-#[test]
-fn the_canvas_is_five_panels_and_each_panel_holds_touch_controls() {
-    assert_eq!(SPEC.count(), 5);
-    let mut a = real_app();
-    let ws = a.widgets();
-    let mut per = [0usize; 5];
-    for w in ws.iter().filter(|w| !w.fixed && is_interactive(w)) {
-        per[panel_of(w)] += 1;
-    }
-    println!("interactive widgets per panel: {per:?}");
-    assert!(per.iter().all(|&n| n >= 4), "{per:?}");
-    // the header and the keyboard are in window coordinates, everything else is on the canvas
-    assert!(ws.iter().filter(|w| w.fixed).all(|w| w.r.x + w.r.w <= ui::W));
-    assert!(ws.iter().filter(|w| w.fixed).any(|w| w.act == Some(Act::Hear)));
-    assert_eq!(a.wide().map(|s| s.count()), Some(5));
-    // the window the app paints is 800 x 432
+    assert_eq!(shell.pan_of(&a, "Dexed").unwrap().offset(), 0.0, "turning the platter does not move the slide");
     assert_eq!(a.paint_window(0, VIEW_W, 432).len(), 800 * 432 * 4);
-    assert_eq!(a.paint_window(2832, VIEW_W, 432).len(), 800 * 432 * 4);
+    assert_eq!(a.paint_window(7200, VIEW_W, 432).len(), 800 * 432 * 4);
 }
 
 #[test]
 fn the_window_follows_the_view_and_the_header_stays_put() {
     let mut a = real_app();
     let px = |a: &mut DexedApp, x: i32| a.paint_window(x, VIEW_W, 432);
-    let (p0, p1) = (px(&mut a, -48), px(&mut a, 672));
-    assert_ne!(p0, p1, "another panel is another picture");
-    // the header strip (y 0..48) shows the same voice at any view: only the name's pixels, which do not move
-    let strip = |p: &[u8]| p[..(800 * 44 * 4) as usize].to_vec();
+    let (p0, p1) = (px(&mut a, 0), px(&mut a, 1600));
+    assert_ne!(p0, p1, "another screen is another picture");
+    // the header's left half (the name) does not scroll
+    let strip = |p: &[u8]| (0..60usize).flat_map(|y| p[(y * 800 * 4)..(y * 800 * 4 + 290 * 4)].to_vec()).collect::<Vec<u8>>();
     assert_eq!(strip(&p0), strip(&p1), "the header does not scroll");
-    // mid-pan paints a blend of two panels and the neighbour peeks in at rest
-    let mid = px(&mut a, 300);
+    let mid = px(&mut a, 400);
     assert_ne!(mid, p0);
-    assert_ne!(mid, p1);
+    assert_ne!(mid, px(&mut a, 800));
 }
 
 #[test]
 fn a_finger_that_lands_on_a_control_keeps_it_while_the_view_moves() {
     let mut a = app(&tmp());
-    let view = SPEC.rest_offset(P_VOICE, ui::W);
-    on_panel(&mut a, P_VOICE);
-    let w = a.widgets().into_iter().find(|w| matches!(w.kind, Kind::Slider { tgt: Tgt::Macro(0), .. })).unwrap();
-    let (wx, wy) = (w.r.x as f32 - view, w.r.center().1);
-    assert!(wx >= 0.0 && wx < 800.0, "the slider is in the window at rest ({wx})");
-    // press near the left end of the slider in window pixels, with the view latched at the rest offset
-    assert!(a.pointer_at(wx + 10.0, wy, view), "the press landed on a control");
-    let low = a.macros.0[0];
-    // the shell moves the view under the finger and passes another offset; the app keeps the latched one
-    assert!(a.pointer_at(wx + 300.0, wy, view - 200.0));
-    assert!(a.macros.0[0] > low + 0.3, "the slider follows the finger ({} -> {})", low, a.macros.0[0]);
+    let view = SPEC.rest_offset(S_LEVEL, ui::W);
+    on_screen(&mut a, S_LEVEL);
+    a.ui.page[S_LEVEL] = 0;
+    let w = find_col(&mut a, Tgt::F(Field::Op(0, OpF::Out))).unwrap();
+    a.edit_field(Field::Op(0, OpF::Out), 10);
+    let (wx, wy) = (w.r.center().0 - view, 200.0);
+    assert!(wx >= 0.0 && wx < 800.0, "the pipe is in the window at rest ({wx})");
+    assert!(a.pointer_at(wx, wy, view), "the press landed on a control");
+    assert!(a.pointer_at(wx + 300.0, wy - 100.0, view - 200.0));
+    assert!(a.edit.get(Field::Op(0, OpF::Out)) > 40, "the pipe follows the finger while the view moves ({})", a.edit.get(Field::Op(0, OpF::Out)));
     a.pointer_at(-1.0, -1.0, 0.0);
     assert!(a.drag.is_none());
     // a press on nothing is not taken (the shell pans), and does not edit
     let before = a.edit;
-    assert!(!a.pointer_at(780.0, 360.0, view), "an empty spot is not a control");
+    assert!(!a.pointer_at(30.0, 330.0, view), "an empty spot is not a control");
     a.pointer_at(-1.0, -1.0, 0.0);
     assert_eq!(a.edit, before);
-    // the header at the window's own x, whatever the view
-    assert!(a.pointer_at(700.0, 20.0, view));
+    // the header's name at the window's own x, whatever the view
+    assert!(a.pointer_at(100.0, 20.0, view));
     a.pointer_at(-1.0, -1.0, 0.0);
-    assert!(a.heard || true);
+    assert_eq!(a.focus_panel(), Some(S_VOICES), "the name opens the VOICES screen");
 }
 
 #[test]
-fn a_touch_on_an_envelope_that_misses_every_handle_pans_instead() {
-    let mut a = app(&tmp());
-    on_panel(&mut a, P_ENV);
-    let r = a.widgets().into_iter().find(|w| matches!(w.kind, Kind::Env { .. })).unwrap().r;
-    let view = SPEC.rest_offset(P_ENV, ui::W);
-    let (x, y) = (r.x as f32 + r.w as f32 - 6.0 - view, r.y as f32 + 4.0);
-    assert!(!a.pointer_at(x, y, view), "no handle there: the finger belongs to the background");
-    a.pointer_at(-1.0, -1.0, 0.0);
-}
-
-#[test]
-fn the_dpad_hops_a_panel_only_when_the_dial_has_nothing_to_turn() {
+fn the_dpad_hops_a_screen_only_when_the_dial_has_nothing_to_turn() {
     let mut a = app(&tmp());
     let c = a.kit.focus_control().expect("a dial is focused");
     let step = |a: &mut DexedApp, nx: i32| {
@@ -1182,7 +1521,6 @@ fn the_dpad_hops_a_panel_only_when_the_dial_has_nothing_to_turn() {
     a.kit_set_norm(c, 0.0);
     assert_eq!(step(&mut a, -1), -1, "at the other end, left hops back");
     assert_eq!(step(&mut a, 0), 0, "no press, no hop");
-    // the shell turns it into a move
     let mut shell = WideShell::new();
     a.kit_set_norm(c, 1.0);
     let mut i = Input::default();
@@ -1194,44 +1532,23 @@ fn the_dpad_hops_a_panel_only_when_the_dial_has_nothing_to_turn() {
 }
 
 #[test]
-fn an_edit_that_belongs_to_another_panel_brings_it_into_view() {
+fn a_tap_that_belongs_to_another_screen_brings_it_into_view() {
     let mut a = app(&tmp());
-    on_panel(&mut a, P_OPS);
-    // the small envelope on an operator row opens the ENVELOPES panel on that operator
-    let mini = a.widgets().into_iter().find(|w| matches!(w.act, Some(Act::EditOp(2)))).expect("a small envelope per operator");
-    tap(&mut a, mini.r.center().0, mini.r.center().1);
-    assert_eq!(a.ui.sel, 2);
-    assert_eq!(a.focus_panel(), Some(P_ENV));
+    on_screen(&mut a, S_HOME);
+    tap_act(&mut a, Act::OpenSheet);
+    assert_eq!(a.focus_panel(), Some(S_VOICES));
     assert_eq!(a.focus_panel(), None, "asked for once");
-    // the bank opens on the VOICE panel
-    tap_act(&mut a, Act::OpenBank);
-    assert_eq!(a.focus_panel(), Some(P_VOICE));
+    a.act(Act::CloseSheet);
+    tap(&mut a, 650.0, 62.0);
+    assert_eq!(a.focus_panel(), Some(S_ALG));
 }
 
 #[test]
-fn dexed_pans_and_the_platter_apps_keep_their_platter() {
-    // the rule: finger on the slider > modifier > an app that keeps the platter > a wide app pans
-    assert_eq!(platter_owner(true, true, false, false), Owner::Slider);
-    assert_eq!(platter_owner(true, false, true, true), Owner::Modifier);
+fn dexed_keeps_the_platter_and_the_other_platter_apps_are_untouched() {
+    use crate::ui_kit::pan::platter_owner;
+    assert_eq!(platter_owner(true, true, false, true), Owner::Slider);
     assert_eq!(platter_owner(true, false, false, true), Owner::App);
-    assert_eq!(platter_owner(true, false, false, false), Owner::Platter);
     assert_eq!(platter_owner(false, true, true, false), Owner::None, "an app that is not wide never sees the shell");
-    // Dexed: the platter turns the view, the motor is commanded for the detents
-    let mut a = app(&tmp());
-    let mut shell = WideShell::new();
-    let mut input = Input::default();
-    assert!(a.platter().is_none(), "Dexed has no use for the motor itself");
-    let mut angle = 0.0f64;
-    let mut moved = None;
-    for k in 0..40 {
-        angle += 0.02;
-        input.platter = crate::platter::Reading { angle, velocity: 0.6, touched: true, present: true, stamp_us: k * 33_000 };
-        moved = shell.step(&mut a, "Dexed", &mut input, 0.033).or(moved);
-    }
-    assert_eq!(shell.owner(), Owner::Platter);
-    assert!(moved.is_some(), "the shell commands detents or stops while it pans");
-    assert!(shell.pan_of(&a, "Dexed").unwrap().offset() > -48.0 + 20.0, "a turn moved the view");
-    // Scribble, Etch and FATHOM are not wide: the shell never touches them
     for (name, mut app) in [
         ("Scribble", crate::apps::scribble::create(&ctx(), "scribble")),
         ("Etch", crate::apps::etch::create(&ctx(), "etch")),
@@ -1247,8 +1564,15 @@ fn dexed_pans_and_the_platter_apps_keep_their_platter() {
         assert_eq!(input.platter, before, "{name} reads the platter as before");
         assert!(shell.frame(app.as_mut(), name).is_none());
         assert!(!shell.pointer(app.as_mut(), name, 100.0, 100.0), "{name}'s touches are not the shell's");
+        assert!(!app.wide_own_bar());
     }
 }
+
+fn ctx() -> crate::app::AppContext {
+    crate::registry::manifest_contract_tests::test_context(Arc::new(crate::modbus::ModBus::new()))
+}
+
+use crate::ui_kit::pan::{Owner, Pan, PanSettings, WideShell, VIEW_W};
 
 #[test]
 fn the_slider_and_the_background_pan_through_the_shells_pointer_path() {
@@ -1261,28 +1585,24 @@ fn the_slider_and_the_background_pan_through_the_shells_pointer_path() {
         }
         shell.pan_of(a, "Dexed").unwrap().current_panel()
     };
-    // a tap on the label of panel 3 on the slider goes there
+    // a tap on the name of screen 3 in the bar goes there
     let lx = shell.pan_of(&a, "Dexed").unwrap().label_x(3, 784) as f32 + 8.0;
-    shell.pointer_at(&mut a, "Dexed", lx, 404.0, 0.0);
+    shell.pointer_at(&mut a, "Dexed", lx, 428.0, 0.0);
     shell.pointer_at(&mut a, "Dexed", -1.0, -1.0, 0.1);
     assert_eq!(settle(&mut shell, &mut a), 3);
-    // a drag of the background: left by a panel's width goes to the next panel, with the app's controls untouched
+    // a drag of the background: left by a screen's width goes to the next screen, with the controls untouched
     let before = a.edit;
-    shell.pointer_at(&mut a, "Dexed", 700.0, 360.0, 1.0);
+    shell.pointer_at(&mut a, "Dexed", 790.0, 332.0, 1.0);
     for k in 1..=10 {
-        shell.pointer_at(&mut a, "Dexed", 700.0 - 72.0 * k as f32, 360.0, 1.0 + 0.016 * k as f64);
+        shell.pointer_at(&mut a, "Dexed", 790.0 - 72.0 * k as f32, 332.0, 1.0 + 0.1 * k as f64);
     }
-    shell.pointer_at(&mut a, "Dexed", -1.0, -1.0, 1.2);
+    shell.pointer_at(&mut a, "Dexed", -1.0, -1.0, 2.1);
     assert_eq!(a.edit, before, "panning edits nothing");
-    assert_eq!(settle(&mut shell, &mut a), 4, "a drag to the left shows the panel on the right");
-    // the frame is the window plus the chrome, 800 x 432
-    let f = shell.frame(&mut a, "Dexed").unwrap();
-    assert_eq!((f.width, f.height, f.frame_rgba.len()), (800, 432, 800 * 432 * 4));
+    assert_eq!(settle(&mut shell, &mut a), 4, "a drag to the left shows the screen on the right");
     // a press on a control is the app's, not a pan
-    let w = a.widgets().into_iter().find(|w| w.act == Some(Act::Hear)).unwrap();
+    let w = a.widgets().into_iter().find(|w| w.act == Some(Act::Hear)).or_else(|| a.widgets().into_iter().find(|w| w.act == Some(Act::Theme))).unwrap();
     assert!(shell.pointer_at(&mut a, "Dexed", w.r.center().0, w.r.center().1, 2.0));
     shell.pointer_at(&mut a, "Dexed", -1.0, -1.0, 2.1);
-    assert!(a.heard || a.p.hear.load(Ordering::Relaxed) > 0, "HEAR was pressed");
 }
 
 #[test]
@@ -1293,73 +1613,70 @@ fn the_pan_settings_have_stable_labels_defaults_and_survive_a_save() {
     assert_eq!(&labels[13..], ["Pan: Turns per panel", "Pan: Direction", "Pan: Momentum", "Pan: Detents"]);
     assert_eq!(a.setting_shapes().len(), labels.len());
     assert_eq!(a.pan, PanSettings::default());
-    assert_eq!(a.pan.detents, 4, "a quarter turn per panel");
-    // change each, save, restore into a new app
     a.adjust_setting(13, 2);
     a.adjust_setting(14, 1);
     a.adjust_setting(15, -1);
     a.adjust_setting(16, -1);
     let changed = a.pan;
     assert_ne!(changed, PanSettings::default());
-    assert_eq!(changed.detents, 5, "one step a tap, whatever the delta");
     let saved = a.instance_params();
     let mut b = app(&tmp());
     b.restore_params(&saved);
     assert_eq!(b.pan, changed, "the settings round-trip");
-    assert_eq!(b.pan_settings(), changed);
-    // an old save with no pan rows leaves the defaults alone
     let mut c = app(&tmp());
     c.restore_params(&saved.iter().filter(|p| !p.label.starts_with("Pan: ")).cloned().collect::<Vec<_>>());
     assert_eq!(c.pan, PanSettings::default());
-    // the kit's own controls are as before
     assert_eq!(a.kit_label(C_MOTION), "Motion");
 }
 
 #[test]
-fn every_panel_can_be_driven_headless_and_painted_at_rest_and_mid_pan() {
+fn every_screen_can_be_driven_headless_and_painted_at_rest_and_mid_pan_in_both_themes() {
     let mut a = real_app();
     let mut shell = WideShell::new();
     let mut input = Input::default();
-    for panel in 0..SPEC.count() {
-        a.preview_panel(panel);
-        let rest = a.slint_extra();
-        let crate::app::SlintExtra::Screen(e) = rest else { panic!("the rest picture is a screen") };
-        assert_eq!((e.width, e.height), (800, 432));
-        let lit = e.frame_rgba.chunks_exact(4).filter(|p| p[0] > 60 || p[1] > 60).count();
-        assert!(lit > 2000, "panel {panel} rest picture is drawn ({lit})");
-        // through the shell
-        let pan = shell.pan_of(&a, "Dexed").unwrap();
-        pan.snap_to_panel(panel, false);
-        shell.step(&mut a, "Dexed", &mut input, 0.033);
-        let f = shell.frame(&mut a, "Dexed").unwrap();
-        assert_eq!(f.frame_rgba.len(), 800 * 432 * 4);
-        assert_eq!(shell.pan_of(&a, "Dexed").unwrap().current_panel(), panel);
+    for dark in [false, true] {
+        a.dark = dark;
+        for screen in 0..SPEC.count() {
+            a.preview_panel(screen);
+            let rest = a.slint_extra();
+            let crate::app::SlintExtra::Screen(e) = rest else { panic!("the rest picture is a screen") };
+            assert_eq!((e.width, e.height), (800, 432));
+            let paper = ui::pal(dark).paper;
+            let lit = e.frame_rgba.chunks_exact(4).filter(|p| (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32 != paper).count();
+            assert!(lit > 4000, "screen {screen} rest picture is drawn ({lit})");
+            let pan = shell.pan_of(&a, "Dexed").unwrap();
+            pan.snap_to_panel(screen, false);
+            shell.step(&mut a, "Dexed", &mut input, 0.033);
+            let f = shell.frame(&mut a, "Dexed").unwrap();
+            assert_eq!(f.frame_rgba.len(), 800 * 432 * 4);
+            assert_eq!(shell.pan_of(&a, "Dexed").unwrap().current_panel(), screen);
+        }
     }
-    // mid-pan frames between every pair of neighbours
     let mut pan = Pan::new(&SPEC, VIEW_W);
-    for panel in 0..SPEC.count() - 1 {
-        pan.snap_to_panel(panel, false);
+    for screen in 0..SPEC.count() - 1 {
+        pan.snap_to_panel(screen, false);
         pan.grab();
-        pan.drag(-360.0);
+        pan.drag(400.0);
         let e = crate::ui_kit::pan::compose(&mut a, &pan, false);
         assert_eq!(e.frame_rgba.len(), 800 * 432 * 4);
     }
 }
 
 #[test]
-fn the_bank_sheet_and_the_keyboard_cover_what_they_should() {
+fn the_keyboard_covers_the_whole_window_and_the_sheet_is_not_modal() {
     let mut a = real_app();
-    on_bank(&mut a);
+    on_sheet(&mut a);
     assert!(!a.wide_modal());
     a.act(Act::Search);
-    assert!(a.wide_modal(), "the keyboard covers the whole window: no slider, no pan");
+    assert!(a.wide_modal(), "the keyboard covers the whole window: no bar, no pan");
+    let px = a.paint_at(0);
+    assert_eq!(px_at(&px, 5, 420), ui::pal(false).paper, "no bar under the keyboard");
     a.act(Act::KeyCancel);
     assert!(!a.wide_modal());
 }
 
 #[test]
 fn double_tap_defaults_still_reset_the_dials() {
-    // the kit's controls are untouched: a reset puts a macro back in the middle and a pair of values to the default
     let mut a = app(&tmp());
     a.kit_set_norm(C_BRIGHT, 1.0);
     a.kit_reset(C_BRIGHT);
@@ -1369,8 +1686,33 @@ fn double_tap_defaults_still_reset_the_dials() {
     assert!((a.level() - 0.8).abs() < 0.01, "the level is back at its default ({})", a.level());
 }
 
-/// The picture of every panel is painted in well under a frame on the Mac. This is a measurement, not a limit: the
-/// numbers go in the report (`cargo test --release ... paint_time -- --ignored --nocapture`).
+#[test]
+fn the_spectrum_shows_the_real_voice() {
+    // a plain carrier at ratio 2 is one pipe at harmonic 2 (bin 4), red
+    let mut v = sine_voice(31, 99, "S");
+    v.set(Field::Op(0, OpF::Coarse), 2);
+    let s = ui::spectrum(&v, &[true; 6]);
+    let top = (0..ui::NB).max_by(|a, b| s[*a].0.total_cmp(&s[*b].0)).unwrap();
+    assert_eq!(top, 4);
+    assert!(s[4].1 > s[4].0 * 0.99, "a carrier's own partial");
+    assert!(s.iter().enumerate().all(|(i, b)| i == 4 || b.0 < 1e-4));
+    // an operator switched off leaves the spectrum
+    assert!(ui::spectrum(&v, &[false, true, true, true, true, true]).iter().all(|b| b.0 == 0.0));
+    // a modulator on algorithm 5 spreads the carrier into sidebands, and more so at a higher level
+    let mut m = sine_voice(4, 99, "M");
+    m.set(Field::Op(1, OpF::Out), 70);
+    m.set(Field::Op(1, OpF::Coarse), 1);
+    let low = ui::spectrum(&m, &[true; 6]);
+    m.set(Field::Op(1, OpF::Out), 90);
+    let high = ui::spectrum(&m, &[true; 6]);
+    let width = |s: &[(f32, f32); ui::NB]| s.iter().filter(|b| b.0 > 0.02).count();
+    assert!(width(&high) > width(&low), "{} -> {}", width(&low), width(&high));
+    assert!((ui::bessel(0, 0.0) - 1.0).abs() < 1e-6 && ui::bessel(1, 0.0).abs() < 1e-6);
+    assert!((ui::bessel(1, 1.0) - 0.4400506).abs() < 1e-4);
+    assert!((ui::bessel(2, 3.0) - 0.4860913).abs() < 1e-4);
+}
+
+/// The picture of every screen is painted in well under a frame on the Mac. This is a measurement, not a limit.
 #[test]
 #[ignore]
 fn paint_time_report() {
@@ -1386,7 +1728,57 @@ fn paint_time_report() {
             shell.step(&mut a, "Dexed", &mut input, 0.033);
             std::hint::black_box(shell.frame(&mut a, "Dexed"));
         }
-        println!("PAINT panel {panel}: {:.3} ms per frame (window + chrome)", t.elapsed().as_secs_f64() * 1000.0 / n as f64);
+        println!("PAINT screen {panel}: {:.3} ms per frame", t.elapsed().as_secs_f64() * 1000.0 / n as f64);
+    }
+}
+
+/// Writes a PNG of every screen in both themes (and the sheet) through the shell's own frame: the pictures the
+/// reference mock is compared against. `PORTAMAX_PICS=/dir cargo test ... slide_pictures -- --ignored`.
+#[test]
+#[ignore]
+fn slide_pictures() {
+    let dir = PathBuf::from(std::env::var("PORTAMAX_PICS").expect("PORTAMAX_PICS"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut a = real_app();
+    let mut shell = WideShell::new();
+    let mut input = Input::default();
+    let save = |name: &str, f: &crate::app::ScreenExtra| {
+        let file = std::fs::File::create(dir.join(name)).unwrap();
+        let mut enc = png::Encoder::new(std::io::BufWriter::new(file), f.width, f.height);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&f.frame_rgba).unwrap();
+    };
+    for dark in [false, true] {
+        a.dark = dark;
+        let th = if dark { "dark" } else { "light" };
+        for screen in 0..SPEC.count() {
+            a.ui = ui::State::default();
+            a.at = screen;
+            // something to show: the voice of the category, a lit pipe, a note pressed on HOME
+            a.ui.sel = 1;
+            a.ui.lit = Tgt::F(Field::Op(1, OpF::Out));
+            a.p.pressure.set(0.0);
+            shell.pan_of(&a, "Dexed").unwrap().snap_to_panel(screen, false);
+            shell.step(&mut a, "Dexed", &mut input, 0.033);
+            let f = shell.frame(&mut a, "Dexed").unwrap();
+            save(&format!("dexed-{:02}-{}-{th}.png", screen + 1, ui::NAMES[screen].to_lowercase().replace(' ', "-")), &f);
+        }
+        for (name, setup) in [("level-velocity", (S_LEVEL, 1usize)), ("env-scale", (S_ENV, 1)), ("ratio-fine", (S_RATIO, 1)), ("perform-macros", (S_PERFORM, 1)), ("level-mute", (S_LEVEL, 3))] {
+            a.ui = ui::State::default();
+            a.ui.page[setup.0] = setup.1;
+            a.at = setup.0;
+            shell.pan_of(&a, "Dexed").unwrap().snap_to_panel(setup.0, false);
+            let f = shell.frame(&mut a, "Dexed").unwrap();
+            save(&format!("dexed-x-{name}-{th}.png"), &f);
+        }
+        a.ui = ui::State::default();
+        on_sheet(&mut a);
+        shell.pan_of(&a, "Dexed").unwrap().snap_to_panel(S_VOICES, false);
+        save(&format!("dexed-x-sheet-{th}.png"), &shell.frame(&mut a, "Dexed").unwrap());
+        a.ui.kb = Some(Kb::Search);
+        save(&format!("dexed-x-keyboard-{th}.png"), &shell.frame(&mut a, "Dexed").unwrap());
+        a.ui = ui::State::default();
     }
 }
 

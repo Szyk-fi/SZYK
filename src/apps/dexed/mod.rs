@@ -32,7 +32,7 @@ pub mod voice;
 #[cfg(test)]
 mod tests;
 
-use super::mi_kit::{pad_note, Keys};
+use super::mi_kit::{pad_note, Keys, NoteEvent};
 use crate::{
     app::play_kit::{self as kit, KitConfig, Layer, PlayHost, PlayKit, Routes},
     app::{App, Input},
@@ -52,7 +52,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU8, AtomicUsize, Ordering},
     Arc, Mutex,
 };
-use ui::{Act, Kb, Rect, Tgt};
+use ui::{Act, Kb, Tgt};
 use voice::*;
 
 const APP_NAME: &str = "Dexed";
@@ -92,11 +92,17 @@ pub struct Bank {
 
 pub const USER_BANK: &str = "My Voices";
 
-/// A finger that is holding a slider or an envelope handle.
+/// What a finger on the slide is holding.
 #[derive(Clone, Copy, Debug)]
 enum Drag {
-    Slider { r: Rect, tgt: Tgt },
-    Env { peg: bool, r: Rect, pt: usize, off: (f32, f32) },
+    /// A pipe: relative to where the finger came down.
+    Col { tgt: Tgt, y0: f32, v0: f32 },
+    /// One of HOME's four macros: sideways.
+    Macro { tgt: Tgt, x0: f32, v0: f32 },
+    /// The spectrum on HOME: a note under the finger.
+    Hero { zone: usize },
+    /// A handle of an envelope (point 1 to 4).
+    Env { peg: bool, op: usize, pt: usize },
 }
 
 fn is_syx(path: &Path) -> bool {
@@ -169,6 +175,12 @@ const C_ATTACK: usize = 10;
 const C_TAIL: usize = 11;
 const C_MOTION: usize = 12;
 const N_CONTROLS: usize = 13;
+// Controls only the slide has (not kit controls): the bend range, the touch velocity, the grid layer and the pad lock.
+const C_BENDRANGE: usize = 13;
+const C_TOUCH: usize = 14;
+const C_LAYER: usize = 15;
+const C_LOCK: usize = 16;
+const N_K: usize = 17;
 
 /// The chord HEAR plays (C3, E3, G3) and for how long.
 const HEAR_NOTES: [i32; 3] = [48, 52, 55];
@@ -204,13 +216,22 @@ struct Shared {
     op_mask: AtomicU8,
     /// Counts HEAR taps; the audio thread plays the chord when it changes.
     hear: AtomicU32,
+    /// The pitch wheel's range in semitones (1 to 12).
+    bend_range: AtomicI32,
+    /// The velocity of a note played from the screen, 0 to 1.
+    touch: AtomicF32,
 }
 
 pub struct DexedApp {
-    /// A finger on a slider: coarse until it pauses, then fine (`ui_kit::fine`).
-    fine: crate::ui_kit::fine::Fine,
-    /// The finger's window position, for the loupe above it.
-    finger: (f32, f32),
+    /// The theme: dark or light (the player's choice, else the system's).
+    dark: bool,
+    /// Pad lock: a note played from the screen stays down until it is tapped again.
+    lock: bool,
+    latched: Vec<usize>,
+    /// The platter's last angle while a hand is on it, and the part of a step it has turned so far.
+    last_angle: Option<f64>,
+    acc: f64,
+    rng: u64,
     p: Arc<Shared>,
     list: ParamList,
     nav: Arc<AtomicF32>,
@@ -282,6 +303,8 @@ impl DexedApp {
                 pending: Mutex::new(None),
                 op_mask: AtomicU8::new(0x3F),
                 hear: AtomicU32::new(0),
+                bend_range: AtomicI32::new(2),
+                touch: AtomicF32::new(0.72),
             }),
             list: ParamList::new(),
             nav,
@@ -299,8 +322,12 @@ impl DexedApp {
             op_on: [true; 6],
             ui: ui::State::default(),
             drag: None,
-            fine: crate::ui_kit::fine::Fine::idle(),
-            finger: (0.0, 0.0),
+            dark: false,
+            lock: false,
+            latched: Vec::new(),
+            last_angle: None,
+            acc: 0.0,
+            rng: 0x2545_F491_4F6C_DD1D,
             down: false,
             favs: files::load_favs(dir),
             dir: dir.to_path_buf(),
@@ -336,6 +363,7 @@ impl DexedApp {
             }
         }
         app.touched = false;
+        app.dark = files::load_theme(dir).unwrap_or_else(|| !cfg!(test) && files::system_dark());
         app.send(true);
         app
     }
@@ -624,30 +652,162 @@ impl DexedApp {
             .unwrap_or_default()
     }
 
+    fn bend_range(&self) -> i32 {
+        self.p.bend_range.load(Ordering::Relaxed).clamp(1, 12)
+    }
+
+    /// Where the grid layer is: KEYS 0, CONTROLS 1, MOMENTS 2.
+    fn layer_index(&self) -> usize {
+        match self.kit.layer_label() {
+            "CONTROLS" => 1,
+            "MOMENTS" => 2,
+            _ => 0,
+        }
+    }
+
+    pub fn set_layer(&mut self, ix: usize) {
+        for _ in 0..4 {
+            if self.layer_index() == ix.min(2) {
+                break;
+            }
+            self.kit.next_layer();
+        }
+    }
+
+    /// Every control of the app by index: its text and its 0 to 1 position (the kit's controls, then the ones only the
+    /// slide has: bend range, touch, grid layer and pad lock).
+    pub fn ctl(&self, k: usize) -> (String, f32) {
+        match k {
+            C_BENDRANGE => (format!("+-{} st", self.bend_range()), (self.bend_range() - 1) as f32 / 11.0),
+            C_TOUCH => (format!("{:.0}%", self.p.touch.get() * 100.0), self.p.touch.get()),
+            C_LAYER => (self.kit.layer_label().to_string(), self.layer_index() as f32 / 2.0),
+            C_LOCK => (if self.lock { "ON" } else { "OFF" }.to_string(), self.lock as u8 as f32),
+            C_SUSTAIN => (if self.p.sustain.load(Ordering::Relaxed) { "ON" } else { "OFF" }.to_string(), self.p.sustain.load(Ordering::Relaxed) as u8 as f32),
+            C_OCTAVE => (format!("{:+}", self.octave()), (self.octave() + 3) as f32 / 6.0),
+            _ => (self.text(k.min(N_CONTROLS - 1)).1, self.kit_norm(k.min(N_CONTROLS - 1)).unwrap_or(0.0)),
+        }
+    }
+
+    /// Sets a control from a 0 to 1 position.
+    pub fn set_ctl(&mut self, k: usize, v: f32) {
+        let v = v.clamp(0.0, 1.0);
+        match k {
+            C_BENDRANGE => self.p.bend_range.store(1 + (v * 11.0).round() as i32, Ordering::Relaxed),
+            C_TOUCH => self.p.touch.set(v),
+            C_LAYER => self.set_layer((v * 2.0).round() as usize),
+            C_LOCK => self.set_lock(v >= 0.5),
+            _ => self.kit_set_norm(k.min(N_CONTROLS - 1), v),
+        }
+    }
+
+    /// How many positions a control has when it is stepped (`None`: it runs smoothly).
+    fn ctl_steps(k: usize) -> Option<usize> {
+        match k {
+            C_OCTAVE => Some(7),
+            C_BENDRANGE => Some(12),
+            C_LAYER => Some(3),
+            C_SUSTAIN | C_LOCK => Some(2),
+            _ => None,
+        }
+    }
+
+    pub fn set_lock(&mut self, on: bool) {
+        self.lock = on;
+        if !on {
+            let held: Vec<usize> = std::mem::take(&mut self.latched);
+            for z in held {
+                self.touch_note(z, false);
+            }
+        }
+    }
+
+    fn lit_name(&self) -> (String, String) {
+        match self.ui.lit {
+            Tgt::F(f) => {
+                let v = self.shown();
+                let op = match f {
+                    Field::Op(o, _) => format!(" OP {}", o + 1),
+                    _ => String::new(),
+                };
+                (format!("{}{}", f.label(), op), v.show(f))
+            }
+            Tgt::K(k) => {
+                let name = match k {
+                    C_LEVEL => "LEVEL",
+                    C_BEND => "BEND",
+                    C_MOD => "MOD",
+                    C_PRESSURE => "PRESSURE",
+                    C_OCTAVE => "OCTAVE",
+                    C_SUSTAIN => "SUSTAIN",
+                    C_BENDRANGE => "BEND RANGE",
+                    C_TOUCH => "TOUCH",
+                    C_LAYER => "GRID LAYER",
+                    C_LOCK => "PAD LOCK",
+                    C_BRIGHT..=C_MOTION => MACRO_NAMES[k - C_BRIGHT],
+                    _ => "",
+                };
+                (name.to_uppercase(), self.ctl(k).0)
+            }
+        }
+    }
+
+    /// The categories of the VOICES screen and the voices of the chosen one: the preset sheet (the 96 factory voices by
+    /// category, then everything else under Imported), each voice with where it lives.
+    fn voices_view(&self) -> (Vec<String>, Vec<ui::CellInfo>) {
+        let rows = self.sheet_rows();
+        let cats = <Self as crate::app::PresetSource>::categories(self);
+        let cat = cats.get(self.ui.cat.min(cats.len().saturating_sub(1))).cloned().unwrap_or_default();
+        let here = (self.bank, self.voice);
+        let cells = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, e))| e.category == cat)
+            .map(|(i, (at, e))| ui::CellInfo {
+                idx: i,
+                name: e.name.to_uppercase(),
+                sub: match at {
+                    Some((b, v)) => format!("BANK {} {:02}", b + 1, v + 1),
+                    None => "NOT ON DISK".to_string(),
+                },
+                on: *at == Some(here),
+            })
+            .collect();
+        (cats, cells)
+    }
+
     fn model<'a>(&'a self, shown: &'a Dx7Voice) -> ui::Model<'a> {
+        let (cats, cells) = self.voices_view();
+        let (lit_name, lit_txt) = self.lit_name();
         ui::Model {
             v: shown,
+            dark: self.dark,
             position: format!("{:02}", self.voice + 1),
+            bank_name: self.bank_name(),
+            slot: format!("{}/{}", if self.voices_in_bank() > 0 { self.voice + 1 } else { 0 }, self.voices_in_bank()),
             dirty: self.dirty(),
             compare: self.compare,
             op_on: self.op_on,
-            macros: self.macros.0,
+            k: (0..N_K).map(|k| self.ctl(k)).collect(),
+            layer: self.kit.layer_label().to_string(),
             peak: self.p.peak.get(),
             sounding: self.p.voices.load(Ordering::Relaxed),
             wave: self.wave(),
             banks: self.banks.iter().map(|b| (b.name.clone(), b.voices.len(), b.user)).collect(),
             loaded: Some((self.bank, self.voice)),
             list: self.filtered(),
+            cats,
+            cells,
             heard: self.heard,
             status: &self.status,
+            lit_name,
+            lit_txt,
         }
     }
 
-    /// For the pictures and the walkthrough: show a panel (the rest picture, `slint_extra`, is on it).
+    /// For the pictures and the walkthrough: show a screen (the rest picture, `slint_extra`, is on it).
     pub fn preview_panel(&mut self, panel: usize) {
         self.ui.kb = None;
-        self.ui.grid = false;
-        self.at = panel.min(ui::P_VOICE);
+        self.at = panel.min(ui::SCREENS - 1);
         self.focus = None;
     }
 
@@ -656,8 +816,9 @@ impl DexedApp {
         match self.widgets().into_iter().find(|w| w.act == Some(act)) {
             Some(w) => {
                 let (x, y) = w.r.center();
-                let x = if w.fixed { x } else { x - ui::SPEC.rest_offset(self.at, ui::W) };
-                self.pointer_at(x, y, ui::SPEC.rest_offset(self.at, ui::W));
+                let off = ui::SPEC.rest_offset(self.at, ui::W);
+                let x = if w.fixed { x } else { x - off };
+                self.pointer_at(x, y, off);
                 if release {
                     self.pointer(-1.0, -1.0);
                 }
@@ -667,51 +828,24 @@ impl DexedApp {
         }
     }
 
-    /// For the pictures: press somewhere inside the (first) envelope graph and hold (a handle being dragged).
-    pub fn preview_env_press(&mut self, fx: f32, fy: f32) -> bool {
-        match self.widgets().into_iter().find(|w| matches!(w.kind, ui::Kind::Env { .. })) {
-            Some(w) => {
-                let off = ui::SPEC.rest_offset(self.at, ui::W);
-                self.pointer_at(w.r.x as f32 + w.r.w as f32 * fx - off, w.r.y as f32 + w.r.h as f32 * fy, off);
-                true
-            }
-            None => false,
-        }
-    }
-
     /// Every widget on the canvas now (what is drawn, and what a touch can land on), in canvas coordinates except the
     /// `fixed` ones (header, keyboard), which are in window coordinates.
-    pub fn widgets(&self) -> Vec<ui::W> {
+    pub fn widgets(&self) -> Vec<ui::Wd> {
         let shown = self.shown();
         ui::build(&self.model(&shown), &self.ui)
     }
 
-    /// The window of the canvas at `view_x`, 800 x 432 RGBA, without the shell's edge strips and slider.
+    /// The window of the canvas at `view_x`, 800 x 432 RGBA, with the position bar.
     pub fn paint_at(&mut self, view_x: i32) -> Vec<u8> {
         let shown = self.shown();
         let m = self.model(&shown);
         let ws = ui::build(&m, &self.ui);
-        let held = match self.drag {
-            Some(Drag::Env { pt, .. }) => Some(pt),
-            _ => None,
-        };
         let mut c = crate::apps::pedalboard::canvas::Canvas::new(ui::W as usize, ui::H as usize);
-        ui::paint(&mut c, &m, &self.ui, &ws, held, view_x);
-        // the loupe above the finger on a slider: the exact value while the finger covers it
-        if let Some(Drag::Slider { r, tgt: Tgt::F(f) }) = self.drag {
-            if let Some(ui::Kind::Slider { label, value, .. }) = ws.iter().find_map(|w| match &w.kind {
-                k @ ui::Kind::Slider { tgt, .. } if *tgt == Tgt::F(f) && w.r == r => Some(k),
-                _ => None,
-            }) {
-                let win = Rect::new(r.x - view_x, r.y, r.w, r.h);
-                let at = crate::ui_kit::fine::loupe_rect(self.finger.0, (win.x, win.y, win.w, win.h), (ui::W, ui::H));
-                crate::ui_kit::fine::draw_loupe(&mut c, at, label, value, self.fine.position(), f.max() as i32, self.fine.enabled(), self.fine.in_fine());
-            }
-        }
+        ui::paint(&mut c, &m, &self.ui, &ws, view_x);
         c.px
     }
 
-    /// The window at rest on the panel `at` (what the launcher and the pictures show).
+    /// The window at rest on the screen `at` (what the launcher and the pictures show).
     pub fn paint(&mut self) -> Vec<u8> {
         let x = ui::SPEC.rest_offset(self.at, ui::W).round() as i32;
         self.paint_at(x)
@@ -725,12 +859,9 @@ impl DexedApp {
     /// A finger at window (x, y) with the view at `view_x` when it came down. True when the press landed on a control.
     pub fn pointer_at(&mut self, x: f32, y: f32, view_x: f32) -> bool {
         if x < 0.0 || y < 0.0 {
-            self.drag = None;
-            self.fine.end();
-            self.down = false;
+            self.release_finger();
             return false;
         }
-        self.finger = (x, y);
         if self.drag.is_some() {
             // the latched view: the control stays under the finger however far the view has moved since
             let cx = x + self.view;
@@ -742,7 +873,36 @@ impl DexedApp {
         }
         self.down = true;
         self.view = view_x;
-        self.press(x, y)
+        let hit = self.press(x, y);
+        if !hit {
+            // nothing took it: the finger is the shell's (it pans), and a later move is not ours
+            self.down = false;
+        }
+        hit
+    }
+
+    fn release_finger(&mut self) {
+        match self.drag.take() {
+            Some(Drag::Hero { zone }) => {
+                if !self.lock {
+                    self.touch_note(zone, false);
+                }
+                self.p.pressure.set(0.0);
+            }
+            Some(Drag::Macro { tgt: Tgt::K(C_BEND), .. }) => self.p.bend.set(0.0),
+            _ => {}
+        }
+        self.down = false;
+    }
+
+    /// A pad of the on-screen keyboard (a zone of the spectrum): zone 0 is C3 and each zone is a semitone, as the pads.
+    fn touch_note(&mut self, zone: usize, on: bool) {
+        let note = pad_note(crate::pad_order::pad_of(zone.min(15)), self.octave());
+        let vel = if on { ((self.p.touch.get() * 127.0).round() as u8).clamp(1, 127) } else { 0 };
+        self.keys.queue.push(&[NoteEvent { note, velocity: vel }]);
+        if on {
+            self.heard = true;
+        }
     }
 
     fn press(&mut self, x: f32, y: f32) -> bool {
@@ -753,26 +913,91 @@ impl DexedApp {
                 continue;
             }
             match &w.kind {
-                ui::Kind::Slider { tgt, .. } => {
-                    self.drag = Some(Drag::Slider { r: w.r, tgt: *tgt });
-                    if let Tgt::F(f) = tgt {
-                        let v = self.edit.get(*f) as i32;
-                        self.fine.begin(w.r.w as f32, f.max() as i32, v, cx);
+                ui::Kind::HdrSpec => {
+                    // on HOME the header holds the voice and bank steppers
+                    if self.view < 300.0 {
+                        for (r, a) in ui::home_header_buttons() {
+                            if r.contains(x, y) {
+                                self.act(a);
+                                return true;
+                            }
+                        }
                     }
-                    self.drag_to(cx, y);
+                    return false;
+                }
+                ui::Kind::HdrWire => {
+                    let area = ui::header_wire_area();
+                    let cs = ui::draw_alg_centres(self.edit.algorithm(), area, ui::HDR_NODE);
+                    let near = (0..6).map(|o| (o, ((cs[o].0 - x).powi(2) + (cs[o].1 - y).powi(2)).sqrt())).filter(|(_, d)| *d < 14.0).min_by(|a, b| a.1.total_cmp(&b.1));
+                    match near {
+                        Some((o, _)) => self.act(Act::SelOp(o)),
+                        None => self.act(Act::Goto(ui::S_ALG)),
+                    }
                     return true;
                 }
-                ui::Kind::Env { peg } => {
-                    let shown = self.shown();
-                    let (rt, lv) = ui::env_values(&shown, *peg, self.ui.op());
-                    return if let Some(pt) = ui::env_handle_at(w.r, rt, lv, cx, y) {
-                        let p = ui::EnvGeo::new(w.r).points(rt, lv)[pt];
-                        self.drag = Some(Drag::Env { peg: *peg, r: w.r, pt, off: (p.0 - cx, p.1 - y) });
-                        true
+                ui::Kind::Hero => {
+                    let zone = (((cx - 24.0) / 47.0).floor().max(0.0) as usize).min(15);
+                    self.set_pressure_from(y);
+                    self.ui.lit = Tgt::K(C_PRESSURE);
+                    if self.lock {
+                        if let Some(i) = self.latched.iter().position(|z| *z == zone) {
+                            self.latched.remove(i);
+                            self.touch_note(zone, false);
+                        } else {
+                            self.latched.push(zone);
+                            self.touch_note(zone, true);
+                        }
+                        self.drag = Some(Drag::Hero { zone });
                     } else {
-                        // not on a handle: the finger belongs to the background (it pans)
-                        false
-                    };
+                        self.touch_note(zone, true);
+                        self.drag = Some(Drag::Hero { zone });
+                    }
+                    return true;
+                }
+                ui::Kind::Macro { tgt, v, .. } => {
+                    self.ui.lit = *tgt;
+                    self.drag = Some(Drag::Macro { tgt: *tgt, x0: cx, v0: *v });
+                    return true;
+                }
+                ui::Kind::Col(c) => {
+                    if let Tgt::F(Field::Op(o, _)) = c.tgt {
+                        if self.ui.sel != o as usize && !(matches!(w.act, Some(Act::OpOn(_)))) {
+                            self.ui.sel = o as usize;
+                        }
+                    }
+                    self.ui.lit = c.tgt;
+                    if let Some(a) = w.act {
+                        self.act(a);
+                        return true;
+                    }
+                    if c.sw {
+                        self.act(Act::Flip(c.tgt));
+                        return true;
+                    }
+                    self.drag = Some(Drag::Col { tgt: c.tgt, y0: y, v0: c.v });
+                    return true;
+                }
+                ui::Kind::EgCard { op, .. } => {
+                    self.ui.sel = *op;
+                    let shown = self.shown();
+                    let (rt, lv) = ui::env_values(&shown, false, *op);
+                    let geo = ui::card_geo(*op);
+                    if let Some(pt) = ui::env_handle_at(&geo, rt, lv, cx, y, 26.0) {
+                        self.ui.lit = Tgt::F(Field::Op(*op as u8, OpF::Level(pt as u8 - 1)));
+                        self.drag = Some(Drag::Env { peg: false, op: *op, pt });
+                    }
+                    return true;
+                }
+                ui::Kind::EgBig => {
+                    let shown = self.shown();
+                    let (rt, lv) = ui::env_values(&shown, true, 0);
+                    let geo = ui::peg_geo();
+                    if let Some(pt) = ui::env_handle_at(&geo, rt, lv, cx, y, 32.0) {
+                        self.ui.lit = Tgt::F(Field::G(GlobF::PegLevel(pt as u8 - 1)));
+                        self.drag = Some(Drag::Env { peg: true, op: 0, pt });
+                        return true;
+                    }
+                    return false;
                 }
                 _ => {
                     if let Some(a) = w.act {
@@ -785,88 +1010,177 @@ impl DexedApp {
         false
     }
 
+    fn set_pressure_from(&mut self, y: f32) {
+        self.p.pressure.set(((282.0 - y) / 170.0).clamp(0.0, 1.0));
+    }
+
     /// `x` is a canvas x.
     fn drag_to(&mut self, x: f32, y: f32) {
         match self.drag {
-            Some(Drag::Slider { r, tgt }) => {
-                let t = ((x - r.x as f32) / r.w as f32).clamp(0.0, 1.0);
-                match tgt {
-                    Tgt::F(f) => {
-                        if let Some(v) = self.fine.moved(x) {
-                            // fine: relative to where the finger paused, one step to every six px
-                            self.edit_field(f, v);
-                        } else {
-                            let max = f.max() as f32;
-                            let v = if f.max() <= 7 { (t * (max + 1.0)).floor().min(max) } else { (t * max).round() };
-                            self.edit_field(f, v as i32);
-                            self.fine.set_value(v as i32);
-                        }
-                    }
-                    Tgt::Macro(i) => self.set_macro(i, if (t - 0.5).abs() < 0.03 { 0.5 } else { t }),
+            Some(Drag::Col { tgt, y0, v0 }) => {
+                let v = (v0 + (y0 - y) / ui::CH as f32).clamp(0.0, 1.0);
+                self.set_tgt(tgt, v);
+            }
+            Some(Drag::Macro { tgt, x0, v0 }) => {
+                let v = (v0 + (x - x0) / 190.0).clamp(0.0, 1.0);
+                self.set_tgt(tgt, v);
+            }
+            Some(Drag::Hero { zone }) => {
+                let wx = x - self.view;
+                // the finger's x on screen: the hero is on HOME, canvas x 0 to 800
+                let _ = wx;
+                let now = (((x - 24.0) / 47.0).floor().max(0.0) as usize).min(15);
+                self.set_pressure_from(y);
+                if now != zone && !self.lock {
+                    self.touch_note(zone, false);
+                    self.touch_note(now, true);
+                    self.drag = Some(Drag::Hero { zone: now });
                 }
             }
-            Some(Drag::Env { peg, r, pt, off }) => {
+            Some(Drag::Env { peg, op, pt }) => {
                 let shown = self.shown();
-                let (rt, lv) = ui::env_values(&shown, peg, self.ui.op());
-                let g = ui::EnvGeo::new(r);
-                let (x, y) = (x + off.0, y + off.1);
+                let (rt, lv) = ui::env_values(&shown, peg, op);
+                let g = if peg { ui::peg_geo() } else { ui::card_geo(op) };
                 let level = g.level_at(y) as i32;
-                let o = self.ui.op() as u8;
-                let lf = move |i: u8| if peg { Field::G(GlobF::PegLevel(i)) } else { Field::Op(o, OpF::Level(i)) };
-                let rf = move |i: u8| if peg { Field::G(GlobF::PegRate(i)) } else { Field::Op(o, OpF::Rate(i)) };
-                if pt == 0 {
-                    self.edit_field(lf(3), level);
-                } else {
-                    let prev = g.points(rt, lv)[pt - 1].0;
-                    let rate = g.rate_at(prev, pt, x) as i32;
-                    self.edit_fields(&[(lf(pt as u8 - 1), level), (rf(pt as u8 - 1), rate)]);
-                }
+                let lf = move |i: u8| if peg { Field::G(GlobF::PegLevel(i)) } else { Field::Op(op as u8, OpF::Level(i)) };
+                let rf = move |i: u8| if peg { Field::G(GlobF::PegRate(i)) } else { Field::Op(op as u8, OpF::Rate(i)) };
+                let prev = g.points(rt, lv)[pt - 1].0;
+                let rate = g.rate_at(prev, pt, x) as i32;
+                self.edit_fields(&[(lf(pt as u8 - 1), level), (rf(pt as u8 - 1), rate)]);
             }
             None => {}
         }
+    }
+
+    /// Sets a target from a 0 to 1 position (a pipe's relative drag).
+    pub fn set_tgt(&mut self, tgt: Tgt, v: f32) {
+        match tgt {
+            Tgt::F(f) => {
+                let max = f.max() as f32;
+                self.edit_field(f, (v * max).round() as i32);
+            }
+            Tgt::K(k) => match Self::ctl_steps(k) {
+                Some(n) => self.set_ctl(k, ((v * (n - 1) as f32).round()) / (n - 1) as f32),
+                None => self.set_ctl(k, v),
+            },
+        }
+    }
+
+    fn flip(&mut self, t: Tgt) {
+        match t {
+            Tgt::F(f) => {
+                let v = 1 - self.edit.get(f).min(1) as i32;
+                self.edit_field(f, v);
+            }
+            Tgt::K(C_SUSTAIN) => {
+                let on = !self.p.sustain.load(Ordering::Relaxed);
+                self.p.sustain.store(on, Ordering::Relaxed);
+            }
+            Tgt::K(C_LOCK) => {
+                let on = !self.lock;
+                self.set_lock(on);
+            }
+            Tgt::K(C_LAYER) => self.kit.next_layer(),
+            Tgt::K(k) => {
+                let v = self.ctl(k).1;
+                self.set_ctl(k, if v >= 0.5 { 0.0 } else { 1.0 });
+            }
+        }
+    }
+
+    /// One real mutation of the edit buffer: every operator's level, ratio fine, detune and release nudged a little,
+    /// the feedback and the LFO depths too. The same seed gives the same voice.
+    pub fn mutate_voice(&mut self, seed: u64) {
+        let mut s = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut next = move |range: i32| -> i32 {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s % (2 * range as u64 + 1)) as i32 - range
+        };
+        let v = self.shown();
+        let mut set: Vec<(Field, i32)> = Vec::new();
+        for op in 0..6u8 {
+            let car = algo::all()[v.algorithm()].is_carrier(op as usize);
+            let out = Field::Op(op, OpF::Out);
+            if v.get(out) > 0 {
+                set.push((out, v.get(out) as i32 + next(if car { 6 } else { 14 })));
+            }
+            let det = Field::Op(op, OpF::Detune);
+            set.push((det, v.get(det) as i32 + next(2)));
+            let r4 = Field::Op(op, OpF::Rate(3));
+            set.push((r4, v.get(r4) as i32 + next(10)));
+            let r1 = Field::Op(op, OpF::Rate(0));
+            set.push((r1, v.get(r1) as i32 + next(8)));
+        }
+        let fb = Field::G(GlobF::Feedback);
+        set.push((fb, v.get(fb) as i32 + next(1)));
+        let lp = Field::G(GlobF::LfoPitch);
+        set.push((lp, v.get(lp) as i32 + next(10)));
+        self.edit_fields(&set);
+        self.say("MUTATED: A NEW NEIGHBOUR OF THIS VOICE");
+    }
+
+    fn next_seed(&mut self) -> u64 {
+        self.rng = self.rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.rng >> 11
+    }
+
+    pub fn toggle_theme(&mut self) {
+        self.dark = !self.dark;
+        let _ = files::save_theme(&self.dir, self.dark);
     }
 
     pub fn act(&mut self, a: Act) {
         match a {
             Act::Prev => self.step_voice(-1),
             Act::Next => self.step_voice(1),
+            Act::BankPrev => self.step_bank(-1),
+            Act::BankNext => self.step_bank(1),
             Act::Compare => self.toggle_compare(),
             Act::Store => {
                 let _ = self.store();
             }
             Act::Hear => self.hear(),
-            Act::OpenBank => {
-                self.ui.bank = true;
-                self.ui.browse_bank = self.bank;
-                self.ui.bank_top = self.bank.saturating_sub(4).min(self.banks.len().saturating_sub(5));
-                self.ui.voice_top = 0;
-                self.focus = Some(ui::P_VOICE);
+            Act::Theme => self.toggle_theme(),
+            Act::Goto(s) => self.focus = Some(s.min(ui::SCREENS - 1)),
+            Act::SelOp(op) => self.ui.sel = op.min(5),
+            Act::OpStep => self.ui.sel = (self.ui.sel + 1) % 6,
+            Act::Page(s, p) => self.ui.page[s.min(ui::SCREENS - 1)] = p,
+            Act::Cat(i) => {
+                self.ui.cat = i;
+                self.ui.cell_top = 0;
             }
-            Act::CloseBank => self.ui.bank = false,
-            Act::Op(op) => self.ui.sel = op.min(5),
-            Act::EditOp(op) => {
-                self.ui.sel = op.min(5);
-                self.focus = Some(ui::P_ENV);
+            Act::CatScroll(d) => self.ui.cat_top = (self.ui.cat_top as i32 + d).max(0) as usize,
+            Act::Cell(i) => {
+                <Self as crate::app::PresetSource>::load(self, i);
             }
-            Act::EnvTarget(i) => self.ui.sel = i.min(6),
-            Act::AlgBack => self.ui.grid = false,
+            Act::CellScroll(d) => {
+                let n = self.voices_view().1.len();
+                self.ui.cell_top = (self.ui.cell_top as i32 + d * 16).clamp(0, n.saturating_sub(1) as i32) as usize;
+            }
+            Act::AlgPick(i) => self.edit_field(Field::G(GlobF::Algorithm), i as i32),
             Act::OpOn(op) => {
                 let on = !self.op_on[op.min(5)];
                 self.set_op_on(op, on);
             }
-            Act::Toggle(f) => {
-                let v = 1 - self.edit.get(f).min(1) as i32;
-                self.edit_field(f, v);
+            Act::Flip(t) => self.flip(t),
+            Act::Random => {
+                let seed = self.next_seed();
+                <Self as crate::app::PresetSource>::randomize(self, seed);
             }
-            Act::AlgStep(d) => {
-                let alg = (self.edit.algorithm() as i32 + d).rem_euclid(32);
-                self.edit_field(Field::G(GlobF::Algorithm), alg);
+            Act::Mutate => {
+                let seed = self.next_seed();
+                self.mutate_voice(seed);
             }
-            Act::AlgGrid => self.ui.grid = true,
-            Act::AlgPick(i) => {
-                self.edit_field(Field::G(GlobF::Algorithm), i as i32);
-                self.ui.grid = false;
+            Act::OpenSheet => {
+                self.ui.sheet = true;
+                self.ui.browse_bank = self.bank;
+                self.ui.bank_top = self.bank.saturating_sub(4).min(self.banks.len().saturating_sub(5));
+                self.ui.voice_top = 0;
+                self.focus = Some(ui::S_VOICES);
             }
+            Act::CloseSheet => self.ui.sheet = false,
             Act::Bank(i) => {
                 self.ui.browse_bank = i.min(self.banks.len() - 1);
                 self.ui.voice_top = 0;
@@ -956,6 +1270,48 @@ impl DexedApp {
         }
     }
 
+    /// The platter, once a frame: turns the lit value. A turn is the whole range for a smooth control (a hundred steps
+    /// for a 0 to 99 parameter), a step per notch of about 30 degrees for a stepped one; L1 held is five times finer.
+    fn ride_platter(&mut self, r: &crate::platter::Reading, fine: bool) {
+        if !(r.present && r.touched) {
+            self.last_angle = None;
+            return;
+        }
+        let Some(prev) = self.last_angle.replace(r.angle) else { return };
+        let d = (r.angle - prev) / std::f64::consts::TAU * if fine { 0.2 } else { 1.0 };
+        if d == 0.0 {
+            return;
+        }
+        match self.ui.lit {
+            Tgt::F(f) => {
+                let max = f.max() as f64;
+                self.acc += d * if max <= 12.0 { 12.0 } else { 100.0 };
+                let n = self.acc.trunc();
+                if n != 0.0 {
+                    self.acc -= n;
+                    let cur = self.edit.get(f) as i32;
+                    self.edit_field(f, cur + n as i32);
+                }
+            }
+            Tgt::K(k) => match Self::ctl_steps(k) {
+                Some(levels) => {
+                    self.acc += d * 12.0;
+                    let n = self.acc.trunc();
+                    if n != 0.0 {
+                        self.acc -= n;
+                        let cur = (self.ctl(k).1 * (levels - 1) as f32).round() as i32;
+                        let to = (cur + n as i32).clamp(0, levels as i32 - 1);
+                        self.set_ctl(k, to as f32 / (levels - 1) as f32);
+                    }
+                }
+                None => {
+                    let v = self.ctl(k).1 + d as f32;
+                    self.set_ctl(k, v);
+                }
+            },
+        }
+    }
+
     /// Keeps what is worth keeping: the edit buffer and where it came from, and the player's bank if a write failed.
     fn keep(&mut self) {
         if self.user_dirty {
@@ -994,7 +1350,7 @@ impl DexedApp {
             C_VOICE => ("Voice".into(), format!("{} {}/{}", self.voice_name(), if self.voices_in_bank() > 0 { self.voice + 1 } else { 0 }, self.voices_in_bank())),
             C_BANK => ("Bank".into(), format!("{} {}/{}", self.bank_name(), self.bank + 1, self.banks.len())),
             C_LEVEL => ("Level".into(), format!("{:.0}%", self.level() * 100.0)),
-            C_BEND => ("Bend".into(), format!("{:+.1} st", self.bend() * 2.0)),
+            C_BEND => ("Bend".into(), format!("{:+.1} st", self.bend() * self.bend_range() as f32)),
             C_MOD => ("Mod".into(), format!("{:.0}%", self.modwheel() * 100.0)),
             C_PRESSURE => ("Pressure".into(), format!("{:.0}%", self.pressure() * 100.0)),
             C_OCTAVE => ("Octave".into(), format!("{:+}", self.octave())),
@@ -1193,8 +1549,8 @@ impl App for DexedApp {
         self.kit.led_overlay(self)
     }
     fn on_exit(&mut self) {
-        self.drag = None;
-        self.down = false;
+        self.release_finger();
+        self.set_lock(false);
         self.keep();
     }
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {
@@ -1208,7 +1564,8 @@ impl App for DexedApp {
         if !self.heard && (input.grid.iter().any(|&g| g) || input.midi_keys.0.iter().any(|&k| k > 0)) {
             self.heard = true;
         }
-        self.fine.tick();
+        let fine = input.shoulders[0];
+        self.ride_platter(&input.platter, fine);
         let mut play = std::mem::take(&mut self.kit);
         // the D-pad's left / right turn the focused dial; one that turns nothing (the dial is at its end, so this
         // is "the panel's edge") hops a panel instead
@@ -1279,6 +1636,13 @@ impl App for DexedApp {
     }
     fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
         Some(&ui::SPEC)
+    }
+    /// The slide draws its own bar (position only) and keeps the platter for the lit value.
+    fn wide_own_bar(&self) -> bool {
+        true
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        Some(crate::platter::Motor::OFF)
     }
     fn paint_window(&mut self, view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
         self.paint_at(view_x)
@@ -1450,7 +1814,7 @@ impl AudioProcessor for Processor {
         let pressure = (self.p.pressure.get() + self.p.cv[2].get()).clamp(0.0, 1.0);
         let sustain = self.p.sustain.load(Ordering::Relaxed);
         unsafe {
-            dexed_controllers(h, (8192.0 + bend * 8191.0) as c_int, (wheel * 127.0) as c_int, 0, 0, (pressure * 127.0) as c_int, 2);
+            dexed_controllers(h, (8192.0 + bend * 8191.0) as c_int, (wheel * 127.0) as c_int, 0, 0, (pressure * 127.0) as c_int, self.p.bend_range.load(Ordering::Relaxed).clamp(1, 12) as c_int);
             if sustain != self.last_sustain {
                 dexed_sustain(h, sustain as c_int);
                 self.last_sustain = sustain;

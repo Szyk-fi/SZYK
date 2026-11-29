@@ -543,6 +543,9 @@ pub trait App {
     fn take_panel_hop(&mut self) -> i32 { 0 }
     /// True while the app shows something that covers the whole window (a keyboard): no slider, no edge strips, no pan.
     fn wide_modal(&self) -> bool { false }
+    /// True for a wide app that draws its own position bar over the shell's slider strip (the strip still pans, and the
+    /// platter-mode tile is not offered: the app keeps the platter). Dexed's slide.
+    fn wide_own_bar(&self) -> bool { false }
     /// The pan settings (turns per panel, direction, momentum, detents).
     fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings { crate::ui_kit::pan::PanSettings::default() }
     /// The shared play column (see play_kit.rs) when the app is on its
