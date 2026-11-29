@@ -79,7 +79,7 @@ impl Wide {
             drag: None,
             down: false,
             ox: 0.0,
-            dir: crate::util::saves_dir().join("beads"),
+            dir: crate::util::saves_dir().join(crate::util::instance::save_key("beads")),
         }
     }
     /// The screen the view is heading for.
@@ -126,7 +126,7 @@ pub fn save_theme(dir: &Path, dark: bool) -> Result<(), String> {
 }
 
 pub fn initial_dark() -> bool {
-    load_theme(&crate::util::saves_dir().join("beads")).unwrap_or_else(system_dark)
+    load_theme(&crate::util::saves_dir().join(crate::util::instance::save_key("beads"))).unwrap_or_else(system_dark)
 }
 
 /// The system's appearance: dark when macOS (or `PORTAMAX_THEME=dark`) says so. Light anywhere it cannot tell.
@@ -556,37 +556,43 @@ impl BeadsApp {
         if input.knob1 != 0 {
             self.w.goto((sc as i32 + input.knob1.signum()).clamp(0, N as i32 - 1) as usize);
         }
-        if input.navigation_steps != 0 {
-            let list = lit_list(sc);
-            let d = input.navigation_steps.signum();
-            match list.iter().position(|s| *s == self.w.lit) {
-                None => {
-                    if let Some(&s) = if d > 0 { list.first() } else { list.last() } {
-                        self.w.lit = s;
+        // The D-pad and K2 walk the same rows as the classic menu (so the shell, a controller and the tests meet one
+        // list); the lit value follows the row, and the slide travels to the screen the row lives on.
+        let rows = self.visible_rows();
+        let before = self.list.selected;
+        let mut walk = *input;
+        walk.knob1 = 0;
+        self.list.navigate_input(&walk, rows.len(), self.nav_speed.get() as i32);
+        let current = rows.get(self.list.selected).copied();
+        if self.list.selected != before {
+            match current {
+                Some(Row::Leaf(sel)) => {
+                    self.w.lit = sel;
+                    if !lit_list(self.w.screen()).contains(&sel) {
+                        self.w.goto(screen_of(sel));
                     }
                 }
-                Some(at) => {
-                    let f = at as i32 + d;
-                    if f < 0 || f >= list.len() as i32 {
-                        let next = (sc as i32 + d).clamp(0, N as i32 - 1) as usize;
-                        self.w.goto(next);
-                        let l = lit_list(next);
-                        if let Some(&s) = if d > 0 { l.first() } else { l.last() } {
-                            self.w.lit = s;
-                        }
-                    } else {
-                        self.w.lit = list[f as usize];
-                    }
-                }
+                Some(Row::Group(g)) => self.w.goto([S_INPUTS, S_GRAINS, S_RANDOM, S_MIX][g.min(3)]),
+                None => {}
             }
         }
+        let lit = self.w.lit;
         if input.knob2 != 0 {
-            let lit = self.w.lit;
             self.edit(lit, input.knob2);
         }
         if input.knob2_press {
-            let lit = self.w.lit;
             self.reset(lit);
         }
+    }
+}
+
+/// The screen a control lives on.
+fn screen_of(sel: Selection) -> usize {
+    match sel {
+        Selection::SourceL | Selection::SourceR | Selection::Gain | Selection::Freeze => S_INPUTS,
+        Selection::Quality => S_QUALITY,
+        Selection::Time | Selection::Size | Selection::Shape | Selection::Pitch | Selection::Density => S_GRAINS,
+        Selection::TimeAmt | Selection::SizeAmt | Selection::ShapeAmt | Selection::PitchAmt => S_RANDOM,
+        Selection::Feedback | Selection::DryWet | Selection::Reverb => S_MIX,
     }
 }

@@ -944,7 +944,7 @@ impl App for BeadsApp {
         crate::app::play_kit::adjust_in(self, index, delta)
     }
     fn play_column(&self) -> Option<crate::app::PlayColumn> {
-        (!self.kit.menu).then(|| self.kit.column(self))
+        (!self.kit.menu || self.wide_on).then(|| self.kit.column(self))
     }
     fn grid_mode_label(&self) -> Option<&'static str> {
         Some(self.kit.layer_label())
