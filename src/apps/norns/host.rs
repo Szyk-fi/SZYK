@@ -384,6 +384,7 @@ pub fn setup(lua: &Lua, script: &Path, code_dir: &Path, queue: Arc<Queue>, out: 
     sfn!("clear", (), |s, _a| s.clear());
     sfn!("level", Option<f32>, |s, a| s.level(f(a) as i32));
     sfn!("line_width", Option<f32>, |s, a| s.line_width(f(a)));
+    sfn!("aa", Option<f32>, |s, a| s.aa(f(a) != 0.0));
     sfn!("move", (Option<f32>, Option<f32>), |s, a| s.move_to(f(a.0), f(a.1)));
     sfn!("move_rel", (Option<f32>, Option<f32>), |s, a| s.move_rel(f(a.0), f(a.1)));
     sfn!("line", (Option<f32>, Option<f32>), |s, a| s.line_to(f(a.0), f(a.1)));
