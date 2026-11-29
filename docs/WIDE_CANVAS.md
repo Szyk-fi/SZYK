@@ -59,3 +59,17 @@ Pedalboard draws its PEDAL and BOARD panels as stompboxes with patch cables (`sr
 
 ## Plaits (thirteen screens)
 One slide of 13 screens of 800 px: HOME, ENGINES, TONE, ENV, VOICE, RATE, DEPTH, TARGET, ARP, ASSIGN, RANGE, KEYS, SCOPE. The app draws its own position-only bar (`wide_modal`), a half-moon theme key (system default, kept in `theme.txt` in the app's save folder) and a NOTE key that plays the touch pad. The platter turns the lit value (L1 is fine, notches for choices and stepped sliders); R1 goes to the next screen, K1 turns screens, the D-pad walks the lit list. Live pictures use the real analyser, modulators, ADSR and held pads. Drawing is anti-aliased throughout. Code: `src/apps/plaits_wide.rs`, `plaits_wide_draw.rs`; tests in `plaits_wide_tests.rs` (`PLAITS_PICS=<dir>` writes the 26 pictures).
+
+## Anti-aliasing: all vector lines are anti-aliased
+
+Max's rule (29 Nov 2026): every line, curve, polyline, envelope, scope, waveform, graph, polygon and circle an app draws is anti-aliased, with blended flat colours (no gradients, no glow). The rule lives in the shared primitives, so an app only has to call them.
+
+- `src/raster.rs`: the maths (distance-based line coverage with a real thickness, exact polygon area coverage, a per-row span so a long line is not scanned over its bounding box).
+- The wide canvas (`apps/pedalboard/canvas.rs`): `line`, `line_a`, `polyline` (one blend per pixel, so a joint is not darker), `fill_poly`, `fill_poly_clip`, `fill_under` (the area under a curve, exact at the top edge), `rect_f` (a rectangle on fractional edges), `circle_a`.
+- The 640 x 360 device frame (`display.rs`): `aa::line`, `polyline`, `disc`, `ring`, `poly`, `rrect`, `rrect_line` and the `Soft` trait; `kids_kit` `round_rect`, `outline`, `circle`, `ring`, `line`, `triangle` and `star` use them.
+- Slint shell: `Path` is rasterised with 8-bit coverage and rounded `Rectangle` is anti-aliased; nothing to do.
+- Norns: slanted and curved strokes and fills are anti-aliased (`screen.aa(0)` turns it off for a script that wants the hard pixel look); axis-aligned lines and rects stay crisp.
+
+Kept crisp on purpose: axis-aligned bars, grids, ticks, peak columns, text and bitmap fonts; pixel-art launcher icons and the retro app; the chiptune and LED-matrix looks; the OLED emulations (`oc`, Push 2); hit-test and layout geometry (unchanged). A kids outline is inset by half its thickness so it stays on whole pixels. Plaits, Dread and Dexed own their drawing and were not changed.
+
+Tests: `raster.rs`, `canvas.rs` and `display.rs` (intermediate coverage on diagonals, endpoints, thickness, off-frame and NaN safety, determinism). Pictures for a review: `PORTAMAX_PICS=/dir PORTAMAX_PICS_TAG=after cargo test --lib aa_pictures -- --ignored --nocapture` (`src/aa_pictures.rs`, also prints the paint time per frame).
