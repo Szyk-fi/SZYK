@@ -18,6 +18,7 @@ pub mod trigger_buttons;
 pub mod ui_kit;
 pub mod touch_range;
 pub mod display;
+pub mod raster;
 #[cfg(target_os = "macos")]
 pub mod gamepad;
 pub mod gamepad_gilrs;
@@ -70,6 +71,7 @@ pub mod layout_stability_audit;
 pub mod transport_audit;
 #[cfg(test)]
 pub mod app_walk_audit;
+pub mod aa_pictures;
 #[cfg(test)]
 pub mod docs_audit;
 #[cfg(test)]
