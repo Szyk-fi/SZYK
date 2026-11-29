@@ -328,16 +328,12 @@ impl AnalyzerApp {
     fn draw_waveform(&self, fb: &mut FrameBuffer, x: i32, y: i32, w: i32, h: i32) {
         let wave = self.shared.waveform.lock().unwrap();
         let mid = y + h / 2;
-        let mut prev: Option<Point> = None;
-        for (i, sample) in wave.iter().enumerate() {
-            let px = x + (i as i32 * w) / wave.len() as i32;
-            let py = mid - (sample.clamp(-1.0, 1.0) * (h as f32 / 2.0)) as i32;
-            let point = Point::new(px, py);
-            if let Some(p0) = prev {
-                draw_line(fb, p0, point, ANALYZER_ACCENT);
-            }
-            prev = Some(point);
-        }
+        let trace: Vec<(f32, f32)> = wave
+            .iter()
+            .enumerate()
+            .map(|(i, sample)| ((x + (i as i32 * w) / wave.len() as i32) as f32 + 0.5, (mid - (sample.clamp(-1.0, 1.0) * (h as f32 / 2.0)) as i32) as f32 + 0.5))
+            .collect();
+        crate::display::aa::polyline(fb, &trace, 1.2, ANALYZER_ACCENT);
     }
 
     fn draw_spectrogram(&self, fb: &mut FrameBuffer, x: i32, y: i32, w: i32, h: i32) {
@@ -421,20 +417,6 @@ fn draw_db_bar(fb: &mut FrameBuffer, x: i32, y: i32, w: i32, h: i32, db: f32) {
     }
 }
 
-/// Simple interpolated line for the oscilloscope trace.
-fn draw_line(fb: &mut FrameBuffer, p0: Point, p1: Point, color: Rgb565) {
-    let (x0, y0, x1, y1) = (p0.x, p0.y, p1.x, p1.y);
-    let dx = (x1 - x0).abs();
-    let dy = (y1 - y0).abs();
-    let steps = dx.max(dy).max(1);
-    for i in 0..=steps {
-        let t = i as f32 / steps as f32;
-        let x = x0 + ((x1 - x0) as f32 * t) as i32;
-        let y = y0 + ((y1 - y0) as f32 * t) as i32;
-        fb.draw_iter(core::iter::once(embedded_graphics::Pixel(Point::new(x, y), color)))
-            .ok();
-    }
-}
 
 struct AnalyzerProcessor {
     bus_out:Option<Arc<Mutex<Vec<f32>>>>,

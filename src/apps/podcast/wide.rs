@@ -679,11 +679,13 @@ fn wave(c: &mut Canvas, r: Rect, p: &Paint) {
     if l.wave.is_empty() {
         return;
     }
+    // one column a pixel, its top and bottom at the exact (fractional) peaks, so the outline of the sound is smooth
+    let mid = (y + h / 2) as f32;
     for i in 0..w {
         let (lo, hi) = l.wave[(i as usize * l.wave.len() / w as usize).min(l.wave.len() - 1)];
-        let top = y + h / 2 - (hi.clamp(0.0, 1.0) * (h / 2) as f32) as i32;
-        let bot = y + h / 2 - (lo.clamp(-1.0, 0.0) * (h / 2) as f32) as i32;
-        c.rect(x + i, top, 1, (bot - top).max(1), INK);
+        let top = mid - hi.clamp(0.0, 1.0) * (h / 2) as f32;
+        let bot = mid - lo.clamp(-1.0, 0.0) * (h / 2) as f32;
+        c.rect_f((x + i) as f32, top, 1.0, (bot - top).max(1.0), INK, 1.0);
     }
     for m in &l.markers {
         let mx = x + ((*m as f32 / l.secs.max(0.001)).clamp(0.0, 1.0) * (w - 1) as f32) as i32;

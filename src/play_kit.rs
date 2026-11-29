@@ -1087,7 +1087,7 @@ pub mod draw {
             let dy = y + 20 + (i as i32 / 2) * 30;
             let mut lx = dx;
             if d.knob > 0 {
-                Circle::new(Point::new(dx, dy), 11).into_styled(PrimitiveStyle::with_fill(p.accent)).draw(fb).ok();
+                crate::display::aa::disc(fb, dx as f32 + 5.5, dy as f32 + 5.5, 5.5, p.accent);
                 Text::new(&d.knob.to_string(), Point::new(dx + 3, dy + 9), on_accent).draw(fb).ok();
                 lx += 14;
             }
@@ -1132,7 +1132,7 @@ pub mod draw {
         Line::new(Point::new(x + s / 2, py), Point::new(x + s / 2, py + s - 1)).into_styled(PrimitiveStyle::with_stroke(p.faint, 1)).draw(fb).ok();
         Line::new(Point::new(x, py + s / 2), Point::new(x + s - 1, py + s / 2)).into_styled(PrimitiveStyle::with_stroke(p.faint, 1)).draw(fb).ok();
         let dot = Point::new(x + s / 2 + (col.stick[0].clamp(-1.0, 1.0) * 16.0) as i32 - 3, py + s / 2 - (col.stick[1].clamp(-1.0, 1.0) * 16.0) as i32 - 3);
-        Circle::new(dot, 7).into_styled(PrimitiveStyle::with_fill(p.accent)).draw(fb).ok();
+        crate::display::aa::disc(fb, dot.x as f32 + 3.5, dot.y as f32 + 3.5, 3.5, p.accent);
         Text::new(&clip(&col.stick_label, ((w - s - 60) / 6) as usize), Point::new(x + s + 6, py + 10), dim).draw(fb).ok();
         for (hi, hx) in [(0usize, x + w - 40), (1, x + w - 18)] {
             let v = col.hands[hi].clamp(0.0, 1.0);

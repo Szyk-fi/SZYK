@@ -23,7 +23,7 @@ use crate::app::{App, Input};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
 use crate::clouds_ffi::{CloudsParams, Granulator};
-use crate::display::{FrameBuffer, HEIGHT, WIDTH};
+use crate::display::{aa, FrameBuffer, HEIGHT, WIDTH};
 use crate::mixer_bus::MixerBus;
 use crate::modbus::ModBus;
 use crate::paramlist::ParamList;
@@ -838,15 +838,8 @@ impl App for CloudsApp {
         if history.len() >= 2 {
             let step = panel_w as f32 / (history.len() - 1) as f32;
             let color = if frozen { CLOUDS_FROZEN } else { CLOUDS_ACCENT };
-            let style = PrimitiveStyle::with_stroke(color, 1);
-            for i in 0..history.len() - 1 {
-                let v0 = history[i].clamp(-1.0, 1.0);
-                let v1 = history[i + 1].clamp(-1.0, 1.0);
-                let p0 = Point::new(panel_x + (i as f32 * step) as i32, mid_y - (v0 * panel_h as f32 / 2.0) as i32);
-                let p1 =
-                    Point::new(panel_x + ((i + 1) as f32 * step) as i32, mid_y - (v1 * panel_h as f32 / 2.0) as i32);
-                Line::new(p0, p1).into_styled(style).draw(fb).ok();
-            }
+            let pts: Vec<(f32, f32)> = (0..history.len()).map(|i| (panel_x as f32 + i as f32 * step + 0.5, mid_y as f32 + 0.5 - history[i].clamp(-1.0, 1.0) * panel_h as f32 / 2.0)).collect();
+            aa::polyline(fb, &pts, 1.2, color);
         }
         drop(history);
 

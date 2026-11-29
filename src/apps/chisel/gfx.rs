@@ -36,34 +36,21 @@ fn edge(a: (f32, f32), b: (f32, f32), p: (f32, f32)) -> f32 {
     (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)
 }
 
-/// A flat triangle with one translucent colour. `clip` is the rectangle (x, y, w, h) nothing is drawn outside of.
+/// A flat triangle with one translucent colour and exactly covered edges. `clip` is the rectangle (x, y, w, h) nothing
+/// is drawn outside of.
 pub fn tri(c: &mut Canvas, a: (f32, f32), b: (f32, f32), d: (f32, f32), rgb: u32, alpha: f32, clip: (i32, i32, i32, i32)) {
-    if !(a.0.is_finite() && a.1.is_finite() && b.0.is_finite() && b.1.is_finite() && d.0.is_finite() && d.1.is_finite()) {
+    if edge(a, b, d).abs() < 0.01 {
         return;
     }
-    let area = edge(a, b, d);
-    if area.abs() < 0.01 {
-        return;
-    }
-    let x0 = (a.0.min(b.0).min(d.0).floor() as i32).max(clip.0);
-    let x1 = (a.0.max(b.0).max(d.0).ceil() as i32).min(clip.0 + clip.2 - 1);
-    let y0 = (a.1.min(b.1).min(d.1).floor() as i32).max(clip.1);
-    let y1 = (a.1.max(b.1).max(d.1).ceil() as i32).min(clip.1 + clip.3 - 1);
-    let s = area.signum();
-    for y in y0..=y1 {
-        for x in x0..=x1 {
-            let p = (x as f32 + 0.5, y as f32 + 0.5);
-            if edge(a, b, p) * s >= -0.5 && edge(b, d, p) * s >= -0.5 && edge(d, a, p) * s >= -0.5 {
-                c.put(x, y, rgb, alpha);
-            }
-        }
-    }
+    c.fill_poly_clip(&[a, b, d], rgb, alpha, clip);
 }
 
-/// A quad as two triangles.
+/// A quad filled as one polygon, so a translucent one is blended once (two triangles would double up on the diagonal).
 pub fn quad(c: &mut Canvas, p: [(f32, f32); 4], rgb: u32, alpha: f32, clip: (i32, i32, i32, i32)) {
-    tri(c, p[0], p[1], p[2], rgb, alpha, clip);
-    tri(c, p[0], p[2], p[3], rgb, alpha, clip);
+    if edge(p[0], p[1], p[2]).abs() < 0.01 && edge(p[0], p[2], p[3]).abs() < 0.01 {
+        return;
+    }
+    c.fill_poly_clip(&p, rgb, alpha, clip);
 }
 
 /// The height palette: 0 is the far end of the playing window, 1 the nearest. Stops are flat colours that are mixed only

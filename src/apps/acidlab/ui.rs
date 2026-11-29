@@ -243,6 +243,10 @@ fn filter_x(f: f32, w: i32) -> i32 {
 fn filter_y(db: f32, h: i32) -> i32 {
     (((30.0 - db) / 66.0).clamp(0.0, 1.0) * (h - 1) as f32) as i32
 }
+/// `filter_y` without the rounding down, for curves that are drawn anti-aliased.
+fn filter_yf(db: f32, h: i32) -> f32 {
+    ((30.0 - db) / 66.0).clamp(0.0, 1.0) * (h - 1) as f32
+}
 
 impl Ui {
     pub fn new() -> Ui {
@@ -705,25 +709,23 @@ impl Ui {
         let (x0, y0, w, h) = (FL_X + 2, FL_Y + 2, FL_W - 4, FL_H - 4);
         let live_fc = self.env[b].cutoff(cut, envmod, acc).clamp(30.0, 15000.0);
         let reach_fc = (cut * envmod.exp2()).clamp(30.0, 15000.0);
-        let curve = |fc: f32, i: i32| -> i32 {
-            let fr = 30.0 * (16000.0f32 / 30.0).powf(i as f32 / w as f32);
-            filter_y(ladder_db(fr, fc, k), h)
+        let trace = |fc: f32| -> Vec<(f32, f32)> {
+            (0..w)
+                .map(|i| {
+                    let fr = 30.0 * (16000.0f32 / 30.0).powf(i as f32 / w as f32);
+                    ((x0 + i) as f32 + 0.5, y0 as f32 + 0.5 + filter_yf(ladder_db(fr, fc, k), h))
+                })
+                .collect()
         };
-        // the reach of the envelope (dotted) and the resting cutoff (dim)
-        for i in (0..w).step_by(1) {
-            if i % 3 == 0 {
-                c.rect_a(x0 + i, y0 + curve(reach_fc, i), 1, 1, color, 0.45);
-            }
-            c.rect_a(x0 + i, y0 + curve(cut, i), 1, 1, color, 0.35);
+        // the reach of the envelope (dotted) and the resting cutoff (dim), both anti-aliased
+        for p in trace(reach_fc).iter().step_by(3) {
+            c.circle_a(p.0, p.1, 0.9, color, 0.45);
         }
-        // the live curve, filled
-        let mut prev = curve(live_fc, 0);
-        for i in 0..w {
-            let y = curve(live_fc, i);
-            c.rect_a(x0 + i, y0 + y, 1, h - y, color, 0.15);
-            c.line((x0 + i - 1) as f32, (y0 + prev) as f32 + 0.5, (x0 + i) as f32, (y0 + y) as f32 + 0.5, 2.0, color);
-            prev = y;
-        }
+        c.polyline(&trace(cut), 1.0, color, 0.35);
+        // the live curve, filled to the bottom with exact edge coverage
+        let live = trace(live_fc);
+        c.fill_under(&live, (y0 + h) as f32, color, 0.15);
+        c.polyline(&live, 2.0, color, 1.0);
         let mx = x0 + filter_x(live_fc, w);
         c.rect_a(mx, y0, 1, h, color, 0.35);
         c.circle(mx as f32, (y0 + h - 2) as f32, 2.5, color);
@@ -934,20 +936,16 @@ impl Ui {
         {
             let (x0, y0, w, h) = (507, 117, 118, 128);
             let g = 1.0 + 12.0 * sh.n(F_DRV_AMT);
-            let mut prev = None;
-            for i in 0..w {
-                let x = (i as f32 / (w - 1) as f32) * 2.0 - 1.0;
-                let y = drive_curve(x, g);
-                let py = y0 + h / 2 - (y * (h as f32 / 2.0 - 4.0)) as i32;
-                if let Some(pp) = prev {
-                    c.line((x0 + i - 1) as f32, pp as f32, (x0 + i) as f32, py as f32, 2.0, MAGENTA);
-                }
-                prev = Some(py);
-            }
+            let half = h as f32 / 2.0 - 4.0;
+            let at = |i: i32, v: f32| ((x0 + i) as f32 + 0.5, (y0 + h / 2) as f32 + 0.5 - v * half);
+            let pts: Vec<(f32, f32)> = (0..w)
+                .map(|i| at(i, drive_curve((i as f32 / (w - 1) as f32) * 2.0 - 1.0, g)))
+                .collect();
+            c.polyline(&pts, 2.0, MAGENTA, 1.0);
             // the straight line it would be without drive, dotted
             for i in (0..w).step_by(4) {
-                let x = (i as f32 / (w - 1) as f32) * 2.0 - 1.0;
-                c.rect_a(x0 + i, y0 + h / 2 - (x * (h as f32 / 2.0 - 4.0)) as i32, 1, 1, WHITE, 0.4);
+                let p = at(i, (i as f32 / (w - 1) as f32) * 2.0 - 1.0);
+                c.circle_a(p.0, p.1, 0.8, WHITE, 0.4);
             }
             c.text(&format!("x{:.1}", g), x0 + w - 3, y0 + 3, Fnt::S, 1, MAGENTA, 1);
         }
@@ -962,21 +960,21 @@ impl Ui {
             let mk = sh.val(F_CMP_MAKEUP);
             let to_x = |db: f32| x0 + (((db + 48.0) / 48.0).clamp(0.0, 1.0) * (w - 1) as f32) as i32;
             let to_y = |db: f32| y0 + h - 1 - (((db + 48.0) / 48.0).clamp(0.0, 1.0) * (h - 1) as f32) as i32;
+            // the same two mappings without the rounding, for the anti-aliased curve
+            let fx = |db: f32| x0 as f32 + 0.5 + ((db + 48.0) / 48.0).clamp(0.0, 1.0) * (w - 1) as f32;
+            let fy = |db: f32| (y0 + h) as f32 - 0.5 - ((db + 48.0) / 48.0).clamp(0.0, 1.0) * (h - 1) as f32;
             for i in (0..w).step_by(4) {
                 let db = -48.0 + i as f32 / (w - 1) as f32 * 48.0;
-                c.rect_a(to_x(db), to_y(db), 1, 1, WHITE, 0.35);
+                c.circle_a(fx(db), fy(db), 0.8, WHITE, 0.35);
             }
             c.rect_a(to_x(thr), y0, 1, h, ORANGE, 0.35);
-            let mut prev = None;
-            for i in 0..w {
-                let db = -48.0 + i as f32 / (w - 1) as f32 * 48.0;
-                let out = comp_out_db(db, thr, ratio) + mk;
-                let pt = (x0 + i, to_y(out));
-                if let Some((px, py)) = prev {
-                    c.line(px as f32, py as f32 + 0.5, pt.0 as f32, pt.1 as f32 + 0.5, 2.0, ORANGE);
-                }
-                prev = Some(pt);
-            }
+            let pts: Vec<(f32, f32)> = (0..w)
+                .map(|i| {
+                    let db = -48.0 + i as f32 / (w - 1) as f32 * 48.0;
+                    (fx(db), fy(comp_out_db(db, thr, ratio) + mk))
+                })
+                .collect();
+            c.polyline(&pts, 2.0, ORANGE, 1.0);
             let in_db = level_db(sh.out_peak.get());
             if in_db > -48.0 {
                 let o = comp_out_db(in_db, thr, ratio) + mk;

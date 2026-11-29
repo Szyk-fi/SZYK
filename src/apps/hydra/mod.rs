@@ -72,7 +72,7 @@ use embedded_graphics::{
     mono_font::MonoTextStyle,
     pixelcolor::Rgb565,
     prelude::*,
-    primitives::{Line, PrimitiveStyle, Rectangle},
+    primitives::{PrimitiveStyle, Rectangle},
     text::Text,
 };
 use engine::{Cv, Engine, Shared, MAX_VOICES};
@@ -891,14 +891,8 @@ impl App for HydraApp {
         let (sy, sh_) = (246, 48);
         Rectangle::new(Point::new(x0, sy), Size::new(w as u32, sh_ as u32)).into_styled(PrimitiveStyle::with_stroke(FAINT, 1)).draw(f).ok();
         let n = self.scope.len();
-        let mut prev: Option<Point> = None;
-        for (i, v) in self.scope.iter().enumerate() {
-            let p = Point::new(x0 + (i * (w as usize - 2) / n) as i32 + 1, sy + sh_ / 2 - (v.clamp(-1.0, 1.0) * (sh_ as f32 / 2.0 - 3.0)) as i32);
-            if let Some(q) = prev {
-                Line::new(q, p).into_styled(PrimitiveStyle::with_stroke(INK, 1)).draw(f).ok();
-            }
-            prev = Some(p);
-        }
+        let trace: Vec<(f32, f32)> = self.scope.iter().enumerate().map(|(i, v)| ((x0 + (i * (w as usize - 2) / n) as i32 + 1) as f32 + 0.5, (sy + sh_ / 2) as f32 + 0.5 - v.clamp(-1.0, 1.0) * (sh_ as f32 / 2.0 - 3.0))).collect();
+        crate::display::aa::polyline(f, &trace, 1.2, INK);
         // level
         let peak = (self.sh.peak.get().clamp(0.0, 1.0) * w as f32) as u32;
         Rectangle::new(Point::new(x0, 300), Size::new(peak.max(1), 6)).into_styled(PrimitiveStyle::with_fill(if peak as f32 > w as f32 * 0.9 { ACCENT } else { INK })).draw(f).ok();

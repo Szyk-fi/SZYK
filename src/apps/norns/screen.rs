@@ -2,8 +2,10 @@
 //! small path API (move/line/rect/circle/arc, then stroke or fill) and
 //! text. Scripts draw into a back buffer; `update()` publishes it.
 //!
-//! Own implementation of the documented `screen` API, rasterised without
-//! anti-aliasing (most scripts call `screen.aa(0)` anyway).
+//! Own implementation of the documented `screen` API. Slanted lines, arcs, circles and filled shapes are anti-aliased
+//! (a pixel takes the share of the level the shape covers, so the 16 brightness levels do the smoothing), as on the
+//! hardware; `screen.aa(0)` turns that off for a script that wants hard pixels. Horizontal and vertical strokes and
+//! rectangles are left crisp: the bars, boxes and rules every script draws land exactly on pixels.
 
 use embedded_graphics::mono_font::ascii::FONT_5X8;
 use embedded_graphics::mono_font::MonoTextStyle;
@@ -29,6 +31,8 @@ pub struct Screen {
     pub px: Vec<u8>,
     level: u8,
     line_width: f32,
+    /// Anti-aliasing of slanted strokes and fills (`screen.aa`), on until a script turns it off.
+    aa: bool,
     cur: (f32, f32),
     /// Start of the current sub-path (for close).
     start: (f32, f32),
@@ -43,7 +47,7 @@ impl Default for Screen {
 
 impl Screen {
     pub fn new() -> Self {
-        Self { px: vec![0; W * H], level: 15, line_width: 1.0, cur: (0.0, 0.0), start: (0.0, 0.0), path: Vec::new() }
+        Self { px: vec![0; W * H], level: 15, line_width: 1.0, aa: true, cur: (0.0, 0.0), start: (0.0, 0.0), path: Vec::new() }
     }
 
     /// Draw over an existing picture.
@@ -58,6 +62,10 @@ impl Screen {
     pub fn clear(&mut self) {
         self.px.fill(0);
         self.path.clear();
+    }
+
+    pub fn aa(&mut self, on: bool) {
+        self.aa = on;
     }
 
     pub fn level(&mut self, l: i32) {
@@ -207,17 +215,44 @@ impl Screen {
     }
 
     pub fn stroke(&mut self) {
+        let width = self.line_width.max(1.0);
+        let mut cover: Option<Vec<f32>> = None;
         for poly in self.polylines() {
             for w in poly.windows(2) {
-                self.segment(w[0], w[1]);
+                if self.aa && slanted(w[0], w[1]) {
+                    soft_segment(cover.get_or_insert_with(|| vec![0.0; W * H]), w[0], w[1], width);
+                } else {
+                    self.segment(w[0], w[1]);
+                }
             }
         }
+        if let Some(c) = cover {
+            self.blend(&c);
+        }
         self.path.clear();
+    }
+
+    /// Takes each pixel towards the current level by its coverage.
+    fn blend(&mut self, cover: &[f32]) {
+        let target = self.level as f32;
+        for (p, v) in self.px.iter_mut().zip(cover) {
+            if *v > 0.04 {
+                *p = (*p as f32 + (target - *p as f32) * v.min(1.0)).round().clamp(0.0, 15.0) as u8;
+            }
+        }
     }
 
     /// Even-odd scanline fill of the whole path, sampled at pixel centres.
     pub fn fill(&mut self) {
         let polys = self.polylines();
+        // one slanted or curved outline: exact edge coverage; anything else keeps the hard pixel-centre fill
+        if self.aa && polys.len() == 1 && polys[0].len() >= 3 && polys[0].windows(2).any(|w| slanted(w[0], w[1])) {
+            if let Some(cv) = crate::raster::poly_cover(&polys[0], (0, 0, W as i32, H as i32)) {
+                self.blend(&cv.v);
+                self.path.clear();
+                return;
+            }
+        }
         for y in 0..H {
             let sy = y as f32 + 0.5;
             let mut xs: Vec<f32> = Vec::new();
@@ -269,6 +304,28 @@ impl Screen {
         let mut target = Mask { screen: self };
         let style = MonoTextStyle::new(&FONT_5X8, BinaryColor::On);
         Text::with_baseline(s, Point::new(x.round() as i32, y.round() as i32), style, Baseline::Alphabetic).draw(&mut target).ok();
+    }
+}
+
+/// Whether a segment is neither horizontal nor vertical (those stay crisp).
+fn slanted(a: (f32, f32), b: (f32, f32)) -> bool {
+    (b.0 - a.0).abs() > 1e-3 && (b.1 - a.1).abs() > 1e-3
+}
+
+/// Adds the coverage of a stroke `w` thick along a segment to `cover` (the largest value of any segment wins, so the
+/// joints of a polyline are not brighter).
+fn soft_segment(cover: &mut [f32], a: (f32, f32), b: (f32, f32), w: f32) {
+    let pad = w * 0.5 + 1.0;
+    let (ya, yb) = (((a.1.min(b.1) - pad).floor().max(0.0)) as i32, ((a.1.max(b.1) + pad).ceil().min(H as f32)) as i32);
+    for y in ya..yb {
+        let Some((xa, xb)) = crate::raster::row_span(a.0, a.1, b.0, b.1, y as f32 + 0.5, pad) else { continue };
+        for x in (xa.floor().max(0.0) as i32)..(xb.ceil().min(W as f32) as i32) {
+            let v = crate::raster::line_cover(a.0, a.1, b.0, b.1, w, x as f32 + 0.5, y as f32 + 0.5);
+            let i = y as usize * W + x as usize;
+            if v > cover[i] {
+                cover[i] = v;
+            }
+        }
     }
 }
 
@@ -325,8 +382,54 @@ mod tests {
         s.clear();
         s.circle(64.0, 32.0, 10.0);
         s.fill();
-        let n = lit(&s) as f32;
-        assert!((n - std::f32::consts::PI * 100.0).abs() < 25.0, "{n}");
+        // anti-aliased: the edge pixels carry part of the level, so the area is the sum of the levels over the level
+        let n = s.px.iter().map(|&p| p as f32).sum::<f32>() / 7.0;
+        assert!((n - std::f32::consts::PI * 100.0).abs() < 8.0, "{n}");
+        assert!(s.px.iter().any(|&p| p > 0 && p < 7), "the rim has intermediate levels");
+        s.clear();
+        s.level(7);
+        s.aa(false);
+        s.circle(64.0, 32.0, 10.0);
+        s.fill();
+        assert!(s.px.iter().all(|&p| p == 0 || p == 7), "aa(0) gives hard pixels");
+        assert!((lit(&s) as f32 - std::f32::consts::PI * 100.0).abs() < 25.0);
+    }
+
+    #[test]
+    fn slanted_strokes_are_smoothed_and_straight_ones_are_not() {
+        let mut s = Screen::new();
+        s.level(15);
+        s.move_to(10.0, 10.0);
+        s.line_to(60.0, 30.0);
+        s.stroke();
+        assert!(s.px.iter().any(|&p| p > 0 && p < 15), "the diagonal has grey pixels");
+        assert!(s.px.iter().all(|&p| p <= 15));
+        // a rule on whole pixels is exactly what it was
+        let mut r = Screen::new();
+        r.level(15);
+        r.move_to(10.0, 20.0);
+        r.line_to(30.0, 20.0);
+        r.stroke();
+        assert!(r.px.iter().all(|&p| p == 0 || p == 15) && r.px.iter().filter(|&&p| p == 15).count() == 20);
+        // aa(0) turns the diagonal back into hard pixels
+        let mut h = Screen::new();
+        h.aa(false);
+        h.level(15);
+        h.move_to(10.0, 10.0);
+        h.line_to(60.0, 30.0);
+        h.stroke();
+        assert!(h.px.iter().all(|&p| p == 0 || p == 15));
+        // off-screen shapes are harmless and the same twice
+        let mut a = Screen::new();
+        let mut b = Screen::new();
+        for t in [&mut a, &mut b] {
+            t.move_to(-50.0, -50.0);
+            t.line_to(500.0, 300.0);
+            t.stroke();
+            t.circle(200.0, 200.0, 30.0);
+            t.fill();
+        }
+        assert_eq!(a.px, b.px);
     }
 
     #[test]

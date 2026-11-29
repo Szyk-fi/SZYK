@@ -31,7 +31,7 @@ use crate::util::AtomicF32;
 use embedded_graphics::mono_font::MonoTextStyle;
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::{Line, PrimitiveStyle, Rectangle};
+use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
@@ -605,7 +605,7 @@ pub fn fill(fb: &mut FrameBuffer, x: i32, y: i32, w: u32, h: u32, c: Rgb565) {
 }
 
 pub fn line(fb: &mut FrameBuffer, a: (i32, i32), b: (i32, i32), c: Rgb565, width: u32) {
-    Line::new(Point::new(a.0, a.1), Point::new(b.0, b.1)).into_styled(PrimitiveStyle::with_stroke(c, width)).draw(fb).ok();
+    crate::display::aa::line(fb, a.0 as f32 + 0.5, a.1 as f32 + 0.5, b.0 as f32 + 0.5, b.1 as f32 + 0.5, width as f32, c);
 }
 
 pub fn title(fb: &mut FrameBuffer, s: &str, c: Rgb565) {

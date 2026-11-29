@@ -421,10 +421,8 @@ fn step_mod(c: &mut ModCfg, m: usize, k: usize, dir: i8) {
 }
 
 fn tri(c: &mut Canvas, cx: i32, cy: i32, s: i32, rgb: u32) {
-    for i in 0..s {
-        let half = (s - i) / 2;
-        c.rect(cx - s / 3 + i, cy - half, 1, (half * 2).max(1), rgb);
-    }
+    let (l, r) = ((cx - s / 3) as f32, (cx - s / 3 + s) as f32);
+    c.fill_poly(&[(l, cy as f32 - s as f32 / 2.0), (r, cy as f32), (l, cy as f32 + s as f32 / 2.0)], rgb, 1.0);
 }
 
 fn lines(s: &str, per: usize) -> Vec<String> {

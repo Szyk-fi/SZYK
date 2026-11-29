@@ -60,7 +60,7 @@ use embedded_graphics::{
     mono_font::MonoTextStyle,
     pixelcolor::Rgb565,
     prelude::*,
-    primitives::{Circle, PrimitiveStyle, Rectangle},
+    primitives::{PrimitiveStyle, Rectangle},
     text::Text,
 };
 use std::collections::VecDeque;
@@ -1746,9 +1746,9 @@ fn orb(f: &mut FrameBuffer, x: i32, y: i32, r: i32, c: Rgb565, bg: Rgb565, stren
     for (k, (grow, mix)) in [(3, 0.12), (2, 0.25), (1, 0.5)].into_iter().enumerate() {
         let rr = r + grow * 2;
         let _ = k;
-        Circle::new(Point::new(x - rr, y - rr), (rr * 2) as u32).into_styled(PrimitiveStyle::with_fill(mix565(bg, c, mix * strength))).draw(f).ok();
+        crate::display::aa::disc(f, x as f32, y as f32, rr as f32, mix565(bg, c, mix * strength));
     }
-    Circle::new(Point::new(x - r, y - r), (r * 2) as u32).into_styled(PrimitiveStyle::with_fill(mix565(bg, c, 0.35 + 0.65 * strength))).draw(f).ok();
+    crate::display::aa::disc(f, x as f32, y as f32, r as f32, mix565(bg, c, 0.35 + 0.65 * strength));
 }
 
 impl VistasApp {

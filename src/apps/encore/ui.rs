@@ -286,7 +286,7 @@ pub fn paint_strip(c: &mut Canvas, v: &View, g: &Strip) {
         for h in 0..HANDS {
             if vals[h] != CTL_NONE {
                 let y = top + span * (1.0 - vals[h] as f32 / 254.0);
-                c.put(x as i32, y as i32, mix(LANE_RGB[lane as usize], INK, if h == 0 { 0.0 } else { 0.5 }), 0.45);
+                c.circle_a(x, y, 0.8, mix(LANE_RGB[lane as usize], INK, if h == 0 { 0.0 } else { 0.5 }), 0.45);
             }
         }
     }

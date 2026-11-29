@@ -26,7 +26,7 @@ use crate::util::AtomicF32;
 use embedded_graphics::mono_font::{MonoFont, MonoTextStyle};
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::{Circle, PrimitiveStyle, Rectangle};
+use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;
 use engine::{Engine, Params, TYPES};
 use phonemes::{parse, syllable_names, Syl};
@@ -870,7 +870,7 @@ fn draw_screen(app: &SylphApp, fb: &mut FrameBuffer) {
         let c = mixc(PANEL, WARM, k as f32 / app.trail.len().max(1) as f32 * 0.5);
         fill(fb, *tx as i32 - 1, *ty as i32 - 1, 3, 3, c);
     }
-    Circle::new(Point::new(dx - 5, dy - 5), 10).into_styled(PrimitiveStyle::with_fill(mixc(DIM, WARM, level))).draw(fb).ok();
+    crate::display::aa::disc(fb, dx as f32, dy as f32, 5.0, mixc(DIM, WARM, level));
     // Level and readouts.
     let ph_name = phonemes::PHS.get(sh.phoneme.load(Ordering::Relaxed) as usize).map(|p| p.sym).unwrap_or("-");
     let info = format!("{}  {}", ph_name, note_name(sh.pitch.get().round() as i32));
