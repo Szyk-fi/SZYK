@@ -44,7 +44,7 @@ impl Rng {
 
 /// A stable pseudo-random -1..1 for a (voice, layer, kind) triple: the fixed part of the analog scatter.
 pub fn scatter(voice: usize, layer: usize, kind: u32) -> f32 {
-    let mut r = Rng(0x9E37_79B9u32 ^ ((voice as u32 + 1) * 0x85EB_CA6B) ^ ((layer as u32 + 1) * 0xC2B2_AE35) ^ (kind.wrapping_mul(0x27D4_EB2F)));
+    let mut r = Rng(0x9E37_79B9u32 ^ (voice as u32 + 1).wrapping_mul(0x85EB_CA6B) ^ (layer as u32 + 1).wrapping_mul(0xC2B2_AE35) ^ (kind.wrapping_mul(0x27D4_EB2F)));
     for _ in 0..4 {
         r.next();
     }

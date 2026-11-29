@@ -417,7 +417,7 @@ pub fn locate(sh: &Shared, step: u64) -> Loc {
             let pos = within % steps;
             let last_rep = within / steps == b.repeats.max(1) as usize - 1;
             let last_bar = last_rep && pos >= steps - 16;
-            let into = pos + 16 - steps;
+            let into = (pos + 16).saturating_sub(steps);
             let prev = if i > 0 { Some(sh.block(i - 1)) } else if n > 1 { Some(sh.block(n - 1)) } else { None };
             return Loc {
                 scene: b.scene as usize % SCENES,

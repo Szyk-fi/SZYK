@@ -759,7 +759,8 @@ impl TesseraApp {
         // a new oscillator model starts from its own sensible settings
         if (v - was).abs() > 1e-6 {
             let l = self.layer_of(id);
-            let local = id - lay.lbase[l];
+            // global / arp ids sit outside the layer blocks: no model to reset there
+            let local = id.checked_sub(lay.lbase[l]).unwrap_or(usize::MAX);
             for o in 0..NOSC {
                 if lay.l.osc[o].model == local {
                     let m = lay.specs[id].idx(v);

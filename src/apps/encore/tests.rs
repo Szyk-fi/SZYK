@@ -980,7 +980,7 @@ fn strum_plays_the_chord_the_pads_pick_and_a_faster_swipe_is_louder() {
     let want: Vec<u8> = (0..modes::strum::STRINGS).map(|i| modes::strum::string_note(&cx, 4, i)).collect();
     assert_eq!(held, want, "all six strings of chord V");
     let (_, fast) = swipe(&mut r, 4);
-    assert!(fast.iter().sum::<u8>() as u32 > 0 && fast.iter().map(|v| *v as u32).sum::<u32>() > slow.iter().map(|v| *v as u32).sum::<u32>() + 60, "fast {fast:?} slow {slow:?}");
+    assert!(fast.iter().map(|v| *v as u32).sum::<u32>() > 0 && fast.iter().map(|v| *v as u32).sum::<u32>() > slow.iter().map(|v| *v as u32).sum::<u32>() + 60, "fast {fast:?} slow {slow:?}");
     // KEEP keeps the strums
     r.to_bar_plus(0);
     let _ = swipe(&mut r, 6);

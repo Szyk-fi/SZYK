@@ -583,7 +583,7 @@ fn rubbish_zone_data_never_breaks_the_sound_or_the_views() {
         r.app.set_view(view);
         for k in 0..90u32 {
             let mut z = plane_reading(crate::zones::Grid::from_index(k as i32 / 25), 100, k + 1);
-            let mut s = k * 2654435761u32 | 1;
+            let mut s = k.wrapping_mul(2654435761u32) | 1;
             for j in 0..crate::zones::MAX_ZONES {
                 s ^= s << 13;
                 s ^= s >> 17;

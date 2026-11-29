@@ -227,7 +227,7 @@ struct Voice {
 impl Voice {
     fn new(id: usize) -> Voice {
         let seed = |k: u32| ((scatter(id, 0, k) + 1.0) * 0.5).fract();
-        Voice { id, note: 0, vel: 0.0, gate: false, age: 0, t_on: 0.0, t_off: 0.0, press: 0.0, press_t: 0.0, drift: 0.0, drift_t: 0.0, drift_cnt: 1, rng: Rng(0xA511_E9B3 ^ ((id as u32 + 1) * 0x9E37_79B1)), lv: [Lv::new(seed(11)), Lv::new(seed(12))] }
+        Voice { id, note: 0, vel: 0.0, gate: false, age: 0, t_on: 0.0, t_off: 0.0, press: 0.0, press_t: 0.0, drift: 0.0, drift_t: 0.0, drift_cnt: 1, rng: Rng(0xA511_E9B3 ^ (id as u32 + 1).wrapping_mul(0x9E37_79B1)), lv: [Lv::new(seed(11)), Lv::new(seed(12))] }
     }
     fn active(&self) -> bool {
         self.lv[0].on || self.lv[1].on
