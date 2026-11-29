@@ -1822,4 +1822,39 @@ fn the_sound_is_bit_exact_with_the_code_before_the_wide_canvas() {
     assert_eq!(h, SOUND_HASH, "the rendered sound changed");
 }
 
+/// The envelope graph's diagonals are anti-aliased: a slanted segment leaves pixels that are neither the fill nor the
+/// background, and the area well below the edge is the flat fill colour.
+#[test]
+fn envelope_edges_are_anti_aliased() {
+    use crate::apps::pedalboard::canvas::Canvas;
+    let r = ui::Rect::new(0, 0, 300, 200);
+    let geo = ui::EnvGeo::new(r);
+    let p = ui::pal(false);
+    let mut c = Canvas::new(300, 200);
+    c.fill(p.paper);
+    // a slow attack up to level 99 then a slow decay: two long diagonals
+    ui::draw_eg(&mut c, &p, &geo, [40, 40, 40, 40], [99, 60, 30, 0], p.blue, 8.0, r);
+    let pts = geo.points([40, 40, 40, 40], [99, 60, 30, 0]);
+    let (x0, x1) = (pts[0].0 as i32 + 4, pts[1].0 as i32 - 12);
+    let mut mid = 0;
+    let mut cols = 0;
+    for x in x0..x1 {
+        let mut n = 0;
+        for y in 0..200 {
+            let px = c.get(x, y);
+            if px != p.paper && px != p.blue && px != p.hair {
+                n += 1;
+            }
+        }
+        if n >= 2 {
+            cols += 1;
+        }
+        mid += n;
+    }
+    assert!(mid > (x1 - x0) as usize * 1 && cols as i32 > (x1 - x0) / 2, "no intermediate-coverage pixels along the diagonal ({mid}, {cols})");
+    // deep inside the area under the curve it is the flat fill
+    let (xm, yb) = (pts[1].0 as i32 + 10, geo.bot as i32 - 3);
+    assert_eq!(c.get(xm, yb), p.blue);
+}
+
 const SOUND_HASH: u64 = 0xefd7_caf8_85c3_acc1;

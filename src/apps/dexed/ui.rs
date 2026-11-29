@@ -979,18 +979,45 @@ fn draw_col(c: &mut Canvas, p: &Pal, k: &Col, view_x: i32, base: i32) {
     }
 }
 
-fn draw_eg(c: &mut Canvas, p: &Pal, geo: &EnvGeo, rates: [u8; 4], levels: [u8; 4], col: u32, handle: f32, rect: Rect) {
+/// The envelope polyline's height at the continuous x (a vertical step takes the later segment's start).
+fn eg_edge_y(pts: &[(f32, f32); 5], xf: f32) -> f32 {
+    for i in 0..4 {
+        let (a, b) = (pts[i], pts[i + 1]);
+        if xf < b.0 && b.0 > a.0 {
+            return a.1 + (b.1 - a.1) * ((xf - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
+        }
+    }
+    pts[4].1
+}
+
+/// Fills the area under the polyline anti-aliased: each pixel column is sampled 4 times across its width and the
+/// row the edge passes through gets the exact fractional coverage (a blend of the fill and what is under it).
+fn eg_fill(c: &mut Canvas, pts: &[(f32, f32); 5], bot: i32, col: u32) {
+    const SS: usize = 4;
+    let (xa, xb) = (pts[0].0.floor() as i32, pts[4].0.ceil() as i32);
+    for x in xa..xb {
+        let mut ys = [0.0f32; SS];
+        for (k, y) in ys.iter_mut().enumerate() {
+            let xf = (x as f32 + (k as f32 + 0.5) / SS as f32).clamp(pts[0].0, pts[4].0);
+            *y = eg_edge_y(pts, xf).min(bot as f32);
+        }
+        let ymin = ys.iter().cloned().fold(f32::MAX, f32::min).floor() as i32;
+        for y in ymin..bot.max(ymin + 1) {
+            let cov = ys.iter().map(|e| (y as f32 + 1.0 - e).clamp(0.0, 1.0)).sum::<f32>() / SS as f32;
+            c.put(x, y, col, cov);
+        }
+    }
+}
+
+pub(super) fn draw_eg(c: &mut Canvas, p: &Pal, geo: &EnvGeo, rates: [u8; 4], levels: [u8; 4], col: u32, handle: f32, rect: Rect) {
     let pts = geo.points(rates, levels);
     let bot = geo.bot as i32;
     c.rect(rect.x, bot, rect.w, 1, p.hair);
+    eg_fill(c, &pts, bot, col);
+    // the contour: a 2 px line in a darker mix of the fill, so the envelope reads as a line and not only a fill
+    let edge = crate::apps::pedalboard::canvas::mix(col, p.ink, 0.45);
     for i in 0..4 {
-        let (a, b) = (pts[i], pts[i + 1]);
-        let (x0, x1) = (a.0 as i32, b.0 as i32);
-        for x in x0..=x1.max(x0) {
-            let t = if x1 > x0 { (x - x0) as f32 / (x1 - x0) as f32 } else { 0.0 };
-            let y = (a.1 + (b.1 - a.1) * t) as i32;
-            c.rect(x, y, 1, (bot - y).max(1), col);
-        }
+        c.line(pts[i].0, pts[i].1, pts[i + 1].0, pts[i + 1].1, 2.0, edge);
     }
     // the key-up mark
     c.rect(pts[3].0 as i32, geo.top as i32, 1, (geo.bot - geo.top) as i32, p.hair);
