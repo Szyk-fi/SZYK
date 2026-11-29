@@ -319,7 +319,7 @@ fn bump(value: &AtomicF32, delta: i32, sensitivity: f32) {
 
 /// Every *editable* row (always a leaf inside some group, or inside a
 /// modulator sub-group).
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Selection {
     Engine,
     Harmonics,
@@ -676,6 +676,9 @@ pub struct PlaitsApp {
     audio_env: f32,
     /// The chord a Chords pad is sounding right now ("G7"), for the big label.
     chord_now: Option<String>,
+    /// the wide "Chart" picture (plaits_wide.rs): on in the shell, off for the old list picture the tests use
+    wide_on: bool,
+    w: wide::Wide,
 }
 
 // --- Plaits' own palette: warm cream and ink, not a device-wide
@@ -725,6 +728,8 @@ impl PlaitsApp {
             stick_kept: false,
             audio_env: 0.0,
             chord_now: None,
+            wide_on: false,
+            w: wide::Wide::new(false, None),
         }
     }
 
@@ -1622,8 +1627,10 @@ impl PlaitsApp {
         let scale = p.scale_type.load(Ordering::Relaxed) as usize;
 
         self.chord_now = None;
+        // the wide picture's NOTE key and HOME's picture press one pad of their own
+        let touch_pad = self.w_touch_pad();
         for i in 0..16 {
-            if !input.grid[i] {
+            if !(input.grid[i] || (native.is_some() && touch_pad == Some(i))) {
                 continue;
             }
             let rank = pad_rank(i as i32);
@@ -1641,6 +1648,10 @@ impl PlaitsApp {
                 }
                 _ => {}
             }
+        }
+        if let (Some(i), None) = (touch_pad, native) {
+            wanted.push((KeySrc::Pad(i as u8, 0), p.note_for(pad_rank(i as i32)) as f32, 1.0));
+            arp_held[i] = true;
         }
         *p.held.lock().unwrap() = arp_held;
 
@@ -2011,6 +2022,12 @@ impl App for PlaitsApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.wide_on {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         // Playing: the Rove instrument screen. The menu keeps its own panel.
         if let Some(col) = self.play_column() {
             let (bank, led) = self.engine_bank_and_led();
@@ -2052,7 +2069,32 @@ impl App for PlaitsApp {
 
     /// Leaving the app lets go of every held note, peek and half-made
     /// moment, so nothing keeps sounding or fires on return.
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.wide_on.then_some(&wide::SPEC)
+    }
+    fn paint_window(&mut self, view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        self.paint_wide(view_x)
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        self.pointer_wide(x, y, view_x)
+    }
+    /// The slide draws its own bar and keeps the platter, so the shell adds no strips or slider and does not pan.
+    fn wide_modal(&self) -> bool {
+        self.wide_on
+    }
+    /// The platter turns the lit control (`plaits_wide.rs`); the motor feels the notches of a choice.
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.wide_on.then_some(self.w.motor)
+    }
+    fn hint(&self) -> String {
+        if self.wide_on {
+            return "PLATTER TURNS THE LIT VALUE (L1 FINE) - R1 NEXT SCREEN - K1 SCREENS - D-PAD WALKS THE CONTROLS - DOUBLE TAP RESETS".to_string();
+        }
+        String::new()
+    }
+
     fn on_exit(&mut self) {
+        self.w.touch = false;
         let mut kit = std::mem::take(&mut self.kit);
         kit.release_all(self);
         self.kit = kit;
@@ -2060,6 +2102,13 @@ impl App for PlaitsApp {
     }
 
     fn tick(&mut self, input: &Input) {
+        let wide_input;
+        let input = if self.wide_on {
+            wide_input = self.w_tick(input);
+            &wide_input
+        } else {
+            input
+        };
         self.layout.poll();
         if !self.asg_ready {
             self.asg_ready = true;
@@ -3502,7 +3551,13 @@ mod tests {
 /// registry.rs) -- the one entry point the app registry needs, so this
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(PlaitsApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
+    let mut a = PlaitsApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get());
+    // The registry-wide menu audits (defaults, walks) drive the old menu rows, which the wide picture replaces;
+    // the wide tests build their own app with `set_wide`.
+    if !cfg!(test) {
+        a.set_wide(true, Some(PlaitsApp::w_dir()));
+    }
+    Box::new(a)
 }
 
 #[cfg(test)]
@@ -3640,3 +3695,12 @@ const ROW_RANGES: &[crate::app::Range] = &[
 #[cfg(test)]
 #[path = "plaits_mix_tests.rs"]
 mod mix_tests;
+
+#[cfg(test)]
+#[path = "plaits_wide_tests.rs"]
+mod wide_tests;
+
+#[path = "plaits_wide.rs"]
+mod wide;
+#[path = "plaits_wide_draw.rs"]
+mod wide_draw;
