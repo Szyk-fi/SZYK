@@ -27,7 +27,7 @@
 use crate::app::SlintExtra;
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
-use crate::display::{FrameBuffer, HEIGHT, WIDTH};
+use crate::display::{aa, FrameBuffer, Soft, HEIGHT, WIDTH};
 use crate::mixer_bus::MixerBus;
 use crate::modbus::ModBus;
 use crate::spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12, SPLEEN_8X16};
@@ -36,7 +36,7 @@ use crate::apps::voltage_fx::{FxSettings, StereoFx};
 use embedded_graphics::mono_font::{MonoFont, MonoTextStyle};
 use embedded_graphics::pixelcolor::{Rgb565, RgbColor};
 use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::{Circle, Line, PrimitiveStyle, Rectangle, RoundedRectangle, Triangle};
+use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::{Alignment, Baseline, Text, TextStyleBuilder};
 use embedded_graphics::Pixel;
 use std::f32::consts::{PI, TAU};
@@ -1167,52 +1167,53 @@ pub fn rect<D: DrawTarget<Color = Rgb565>>(fb: &mut D, x: i32, y: i32, w: i32, h
     }
 }
 
-pub fn round_rect<D: DrawTarget<Color = Rgb565>>(fb: &mut D, x: i32, y: i32, w: i32, h: i32, r: u32, c: Rgb565) {
-    if w > 0 && h > 0 {
-        RoundedRectangle::with_equal_corners(Rectangle::new(Point::new(x, y), Size::new(w as u32, h as u32)), Size::new(r, r)).into_styled(PrimitiveStyle::with_fill(c)).draw(fb).ok();
-    }
+/// A filled rounded rectangle: straight sides on whole pixels, corners anti-aliased.
+pub fn round_rect<D: Soft>(fb: &mut D, x: i32, y: i32, w: i32, h: i32, r: u32, c: Rgb565) {
+    aa::rrect(fb, x, y, w, h, r as f32, c);
 }
 
-pub fn outline<D: DrawTarget<Color = Rgb565>>(fb: &mut D, x: i32, y: i32, w: i32, h: i32, r: u32, width: u32, c: Rgb565) {
-    if w > 0 && h > 0 {
-        RoundedRectangle::with_equal_corners(Rectangle::new(Point::new(x, y), Size::new(w as u32, h as u32)), Size::new(r, r)).into_styled(PrimitiveStyle::with_stroke(c, width)).draw(fb).ok();
-    }
+/// A rounded rectangle's outline, `width` thick, inside the rectangle (so it is as crisp as a plain border).
+pub fn outline<D: Soft>(fb: &mut D, x: i32, y: i32, w: i32, h: i32, r: u32, width: u32, c: Rgb565) {
+    let t = width as f32;
+    aa::rrect_line(fb, x, y, w, h, r as f32, t, c, t / 2.0);
 }
 
-pub fn circle<D: DrawTarget<Color = Rgb565>>(fb: &mut D, cx: i32, cy: i32, r: i32, c: Rgb565) {
+/// A filled disc, anti-aliased.
+pub fn circle<D: Soft>(fb: &mut D, cx: i32, cy: i32, r: i32, c: Rgb565) {
     if r > 0 {
-        Circle::with_center(Point::new(cx, cy), (r * 2) as u32).into_styled(PrimitiveStyle::with_fill(c)).draw(fb).ok();
+        aa::disc(fb, cx as f32, cy as f32, r as f32, c);
     }
 }
 
-pub fn ring<D: DrawTarget<Color = Rgb565>>(fb: &mut D, cx: i32, cy: i32, r: i32, width: u32, c: Rgb565) {
+/// A circle outline, anti-aliased.
+pub fn ring<D: Soft>(fb: &mut D, cx: i32, cy: i32, r: i32, width: u32, c: Rgb565) {
     if r > 0 {
-        Circle::with_center(Point::new(cx, cy), (r * 2) as u32).into_styled(PrimitiveStyle::with_stroke(c, width)).draw(fb).ok();
+        aa::ring(fb, cx as f32, cy as f32, r as f32, width as f32, c);
     }
 }
 
-pub fn line<D: DrawTarget<Color = Rgb565>>(fb: &mut D, x0: i32, y0: i32, x1: i32, y1: i32, width: u32, c: Rgb565) {
-    Line::new(Point::new(x0, y0), Point::new(x1, y1)).into_styled(PrimitiveStyle::with_stroke(c, width)).draw(fb).ok();
+/// A line from pixel to pixel, anti-aliased with round ends (a flat one on whole pixels stays crisp).
+pub fn line<D: Soft>(fb: &mut D, x0: i32, y0: i32, x1: i32, y1: i32, width: u32, c: Rgb565) {
+    aa::line(fb, x0 as f32 + 0.5, y0 as f32 + 0.5, x1 as f32 + 0.5, y1 as f32 + 0.5, width as f32, c);
 }
 
-pub fn triangle<D: DrawTarget<Color = Rgb565>>(fb: &mut D, p: [(i32, i32); 3], c: Rgb565) {
-    Triangle::new(Point::new(p[0].0, p[0].1), Point::new(p[1].0, p[1].1), Point::new(p[2].0, p[2].1)).into_styled(PrimitiveStyle::with_fill(c)).draw(fb).ok();
+/// A filled triangle with exact edge coverage.
+pub fn triangle<D: Soft>(fb: &mut D, p: [(i32, i32); 3], c: Rgb565) {
+    aa::poly(fb, &[(p[0].0 as f32 + 0.5, p[0].1 as f32 + 0.5), (p[1].0 as f32 + 0.5, p[1].1 as f32 + 0.5), (p[2].0 as f32 + 0.5, p[2].1 as f32 + 0.5)], c);
 }
 
 /// A five-pointed star.
-pub fn star<D: DrawTarget<Color = Rgb565>>(fb: &mut D, cx: i32, cy: i32, r: i32, c: Rgb565) {
-    let pt = |k: i32, rad: f32| {
-        let a = -PI / 2.0 + k as f32 * PI / 5.0;
-        (cx + (a.cos() * rad) as i32, cy + (a.sin() * rad) as i32)
-    };
+pub fn star<D: Soft>(fb: &mut D, cx: i32, cy: i32, r: i32, c: Rgb565) {
     let inner = r as f32 * 0.42;
-    for k in 0..5 {
-        let tip = pt(2 * k, r as f32);
-        let a = pt(2 * k - 1, inner);
-        let b = pt(2 * k + 1, inner);
-        triangle(fb, [tip, a, b], c);
-        triangle(fb, [(cx, cy), a, b], c);
-    }
+    // one ten-pointed outline, so there is no seam to blend twice
+    let pts: Vec<(f32, f32)> = (0..10)
+        .map(|k| {
+            let a = -PI / 2.0 + k as f32 * PI / 5.0;
+            let rad = if k % 2 == 0 { r as f32 } else { inner };
+            (cx as f32 + 0.5 + a.cos() * rad, cy as f32 + 0.5 + a.sin() * rad)
+        })
+        .collect();
+    aa::poly(fb, &pts, c);
 }
 
 /// Text sizes: 6x12, 8x16, 16x32, and the 16x32 font doubled (32x64)
@@ -1296,6 +1297,15 @@ pub struct Scaled<'a> {
 impl OriginDimensions for Scaled<'_> {
     fn size(&self) -> Size {
         Size::new(WIDTH as u32 / self.k as u32, HEIGHT as u32 / self.k as u32)
+    }
+}
+impl Soft for Scaled<'_> {
+    fn soft(&mut self, x: i32, y: i32, c: Rgb565, a: f32) {
+        for dy in 0..self.k {
+            for dx in 0..self.k {
+                self.fb.soft(x * self.k + dx, y * self.k + dy, c, a);
+            }
+        }
     }
 }
 impl DrawTarget for Scaled<'_> {

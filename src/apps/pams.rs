@@ -30,7 +30,7 @@ use crate::app::play_kit::{self as kit, KitConfig, Knob, Layer, PlayHost, PlayKi
 use crate::app::{App, Input};
 use crate::apps::plaits::{ROOT_NAMES, SCALE_TYPES};
 use crate::audio::AudioProcessor;
-use crate::display::{FrameBuffer, HEIGHT, WIDTH};
+use crate::display::{aa, FrameBuffer, HEIGHT, WIDTH};
 use crate::modbus::ModBus;
 use crate::paramlist::ParamList;
 use crate::util::{accelerate, AtomicF32};
@@ -994,14 +994,12 @@ impl App for PamsApp {
         let history = self.params.channels[channel].monitor_history.lock().unwrap();
         if history.len() >= 2 {
             let step = panel_w as f32 / (history.len() - 1) as f32;
-            let style = PrimitiveStyle::with_stroke(PAMS_ACCENT, 1);
             for i in 0..history.len() - 1 {
                 let v0 = history[i].clamp(-1.0, 1.0);
                 let v1 = history[i + 1].clamp(-1.0, 1.0);
-                let p0 = Point::new(panel_x + (i as f32 * step) as i32, mid_y - (v0 * panel_h as f32 / 2.0) as i32);
-                let p1 =
-                    Point::new(panel_x + ((i + 1) as f32 * step) as i32, mid_y - (v1 * panel_h as f32 / 2.0) as i32);
-                Line::new(p0, p1).into_styled(style).draw(fb).ok();
+                let p0 = (panel_x as f32 + i as f32 * step + 0.5, mid_y as f32 + 0.5 - v0 * panel_h as f32 / 2.0);
+                let p1 = (panel_x as f32 + (i + 1) as f32 * step + 0.5, mid_y as f32 + 0.5 - v1 * panel_h as f32 / 2.0);
+                aa::line(fb, p0.0, p0.1, p1.0, p1.1, 1.4, PAMS_ACCENT);
             }
         }
         drop(history);

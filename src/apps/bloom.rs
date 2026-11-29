@@ -49,7 +49,7 @@ use crate::app::{App, Input};
 use crate::apps::plaits::{ENGINE_NAMES, ROOT_NAMES, SCALE_TYPES};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
-use crate::display::{FrameBuffer, HEIGHT, WIDTH};
+use crate::display::{aa, FrameBuffer, HEIGHT, WIDTH};
 use crate::mixer_bus::MixerBus;
 use crate::modbus::ModBus;
 use crate::note_bus::{NoteBus, NoteOut, NoteRoute};
@@ -2563,10 +2563,7 @@ impl App for BloomApp {
         let dot_angle_offset = sp.dot_angle_offset.get() + sp.ext_dot_angle_offset.get();
         let ring_rotation_offset = sp.ring_rotation_offset.get() + sp.ext_ring_rotation_offset.get();
 
-        Circle::new(Point::new(cx - radius as i32, cy - radius as i32), (radius * 2.0) as u32)
-            .into_styled(PrimitiveStyle::with_stroke(BLOOM_RING, 1))
-            .draw(fb)
-            .ok();
+        aa::ring(fb, cx as f32, cy as f32, radius, 1.0, BLOOM_RING);
 
         // Outer dots -- static trigger references on the boundary.
         for o in 0..num_outer {
@@ -2587,13 +2584,10 @@ impl App for BloomApp {
                 // this active outer dot -- always on (not just a
                 // flash the instant it fires), thin and low-key so it
                 // reads as a quiet guide line, not an event.
-                Line::new(Point::new(cx, cy), tip).into_styled(PrimitiveStyle::with_stroke(BLOOM_RING, 1)).draw(fb).ok();
+                aa::line(fb, cx as f32 + 0.5, cy as f32 + 0.5, tip.x as f32 + 0.5, tip.y as f32 + 0.5, 1.0, BLOOM_RING);
             }
             let dd: i32 = if lit { 8 } else { 5 };
-            Circle::new(Point::new(tip.x - dd / 2, tip.y - dd / 2), dd as u32)
-                .into_styled(PrimitiveStyle::with_fill(color))
-                .draw(fb)
-                .ok();
+            aa::disc(fb, tip.x as f32 + (dd % 2) as f32 * 0.5, tip.y as f32 + (dd % 2) as f32 * 0.5, dd as f32 / 2.0, color);
         }
 
         // Inner dots -- the notes, each on its own fixed ring. Since
@@ -2611,10 +2605,7 @@ impl App for BloomApp {
         }
 
         for d in 1..num_dots {
-            Line::new(dot_points[d - 1], dot_points[d])
-                .into_styled(PrimitiveStyle::with_stroke(BLOOM_SPIRAL, 1))
-                .draw(fb)
-                .ok();
+            aa::line(fb, dot_points[d - 1].x as f32 + 0.5, dot_points[d - 1].y as f32 + 0.5, dot_points[d].x as f32 + 0.5, dot_points[d].y as f32 + 0.5, 1.0, BLOOM_SPIRAL);
         }
 
         // Denser patterns (more inner dots -- up to 32 now, was 16)
@@ -2632,10 +2623,7 @@ impl App for BloomApp {
                 (false, true) => 2,
             };
             let p = dot_points[d];
-            Circle::new(Point::new(p.x - dd / 2, p.y - dd / 2), dd as u32)
-                .into_styled(PrimitiveStyle::with_fill(color))
-                .draw(fb)
-                .ok();
+            aa::disc(fb, p.x as f32 + (dd % 2) as f32 * 0.5, p.y as f32 + (dd % 2) as f32 * 0.5, dd as f32 / 2.0, color);
         }
 
         let status = if running { "running" } else { "stopped" };

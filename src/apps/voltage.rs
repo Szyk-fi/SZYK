@@ -20,7 +20,7 @@ use crate::app::{App, Input};
 use crate::arpeggiator::{Arpeggiator, PATTERN_NAMES as ARP_PATTERN_NAMES};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::AudioBus;
-use crate::display::{FrameBuffer, HEIGHT, WIDTH};
+use crate::display::{aa, FrameBuffer, HEIGHT, WIDTH};
 use crate::mixer_bus::MixerBus;
 use crate::modbus::ModBus;
 use crate::paramlist::ParamList;
@@ -1009,7 +1009,7 @@ impl VoltageApp {
         let amp = ((y1 - y0) / 2 - 2).max(1) as f32;
         let width = (x1 - x0).max(1);
 
-        let mut prev = None;
+        let mut prev: Option<(f32, f32)> = None;
         for i in 0..=width {
             let t = i as f32 / width as f32; // one full sub-oscillator cycle
             let s1 = wave_sample(osc1_wave, (t * 2.0).fract());
@@ -1017,9 +1017,9 @@ impl VoltageApp {
             let osc_sum = s1 * (1.0 - osc_mix) + s2 * osc_mix;
             let sub = wave_sample(1, t) * sub_level;
             let v = ((osc_sum + sub) / (1.0 + sub_level)).clamp(-1.5, 1.5);
-            let point = Point::new(x0 + i, mid_y - (v * amp) as i32);
+            let point = (x0 as f32 + i as f32 + 0.5, mid_y as f32 + 0.5 - v * amp);
             if let Some(p) = prev {
-                Line::new(p, point).into_styled(PrimitiveStyle::with_stroke(VOLTAGE_ACCENT, 1)).draw(fb).ok();
+                aa::line(fb, p.0, p.1, point.0, point.1, 1.4, VOLTAGE_ACCENT);
             }
             prev = Some(point);
         }
@@ -1048,13 +1048,13 @@ impl VoltageApp {
             (base + peak).min(2.2)
         };
 
-        let mut prev = None;
+        let mut prev: Option<(f32, f32)> = None;
         for i in 0..=width {
             let frac = i as f32 / width as f32;
-            let hgt = (response(frac) / 2.2 * top_h) as i32;
-            let point = Point::new(x0 + i, base_y - hgt);
+            let hgt = response(frac) / 2.2 * top_h;
+            let point = (x0 as f32 + i as f32 + 0.5, base_y as f32 + 0.5 - hgt);
             if let Some(p) = prev {
-                Line::new(p, point).into_styled(PrimitiveStyle::with_stroke(VOLTAGE_ACCENT, 1)).draw(fb).ok();
+                aa::line(fb, p.0, p.1, point.0, point.1, 1.4, VOLTAGE_ACCENT);
             }
             prev = Some(point);
         }
@@ -1093,7 +1093,7 @@ impl VoltageApp {
         let level_y = |level: f32| y1 - (level.clamp(0.0, 1.0) * top_h) as i32;
         let points = [Point::new(x0, y1), Point::new(ax, level_y(1.0)), Point::new(dx, level_y(s)), Point::new(sx, level_y(s)), Point::new(rx, y1)];
         for pair in points.windows(2) {
-            Line::new(pair[0], pair[1]).into_styled(PrimitiveStyle::with_stroke(VOLTAGE_ACCENT, 1)).draw(fb).ok();
+            aa::line(fb, pair[0].x as f32 + 0.5, pair[0].y as f32 + 0.5, pair[1].x as f32 + 0.5, pair[1].y as f32 + 0.5, 1.4, VOLTAGE_ACCENT);
         }
     }
 
@@ -1112,13 +1112,13 @@ impl VoltageApp {
         let width = (x1 - x0).max(1);
         let cycles = 1.0 + (rate - MIN_LFO_RATE) / (MAX_LFO_RATE - MIN_LFO_RATE) * 5.0;
 
-        let mut prev = None;
+        let mut prev: Option<(f32, f32)> = None;
         for i in 0..=width {
             let t = i as f32 / width as f32;
             let v = (t * cycles * TAU).sin() * depth;
-            let point = Point::new(x0 + i, mid_y - (v * amp) as i32);
+            let point = (x0 as f32 + i as f32 + 0.5, mid_y as f32 + 0.5 - v * amp);
             if let Some(p) = prev {
-                Line::new(p, point).into_styled(PrimitiveStyle::with_stroke(VOLTAGE_ACCENT, 1)).draw(fb).ok();
+                aa::line(fb, p.0, p.1, point.0, point.1, 1.4, VOLTAGE_ACCENT);
             }
             prev = Some(point);
         }

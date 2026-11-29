@@ -31,7 +31,7 @@ use crate::apps::pams::{euclidean_pattern, quantize, shape_value, MAX_EUCLID_STE
 use crate::apps::plaits::{ROOT_NAMES, SCALE_TYPES};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::{AudioBus, NO_SOURCE};
-use crate::display::{FrameBuffer, HEIGHT, WIDTH};
+use crate::display::{aa, FrameBuffer, HEIGHT, WIDTH};
 use crate::modbus::{ModBus, ModCable, Patch};
 use crate::paramlist::ParamList;
 use crate::spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12};
@@ -1176,9 +1176,9 @@ impl App for CvToolsApp {
         if hist.len() >= 2 {
             let step = w as f32 / (hist.len() - 1) as f32;
             for i in 0..hist.len() - 1 {
-                let p0 = Point::new(x + (i as f32 * step) as i32, mid - (hist[i].clamp(-1.0, 1.0) * h as f32 / 2.0) as i32);
-                let p1 = Point::new(x + ((i + 1) as f32 * step) as i32, mid - (hist[i + 1].clamp(-1.0, 1.0) * h as f32 / 2.0) as i32);
-                Line::new(p0, p1).into_styled(PrimitiveStyle::with_stroke(ACCENT, 1)).draw(fb).ok();
+                let p0 = (x as f32 + i as f32 * step + 0.5, mid as f32 + 0.5 - hist[i].clamp(-1.0, 1.0) * h as f32 / 2.0);
+                let p1 = (x as f32 + (i + 1) as f32 * step + 0.5, mid as f32 + 0.5 - hist[i + 1].clamp(-1.0, 1.0) * h as f32 / 2.0);
+                aa::line(fb, p0.0, p0.1, p1.0, p1.1, 1.4, ACCENT);
             }
         }
         Text::new(&format!("value: {:+.2}   {}", self.lane(c).monitor.get(), self.route_text(c)), Point::new(x, y + h + 12), dim).draw(fb).ok();

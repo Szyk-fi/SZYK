@@ -72,7 +72,7 @@ use embedded_graphics::{
     mono_font::MonoTextStyle,
     pixelcolor::Rgb565,
     prelude::*,
-    primitives::{Line, PrimitiveStyle, Rectangle},
+    primitives::{PrimitiveStyle, Rectangle},
     text::Text,
 };
 use engine::{Cv, Engine, Shared, MAX_VOICES};
@@ -891,11 +891,11 @@ impl App for HydraApp {
         let (sy, sh_) = (246, 48);
         Rectangle::new(Point::new(x0, sy), Size::new(w as u32, sh_ as u32)).into_styled(PrimitiveStyle::with_stroke(FAINT, 1)).draw(f).ok();
         let n = self.scope.len();
-        let mut prev: Option<Point> = None;
+        let mut prev: Option<(f32, f32)> = None;
         for (i, v) in self.scope.iter().enumerate() {
-            let p = Point::new(x0 + (i * (w as usize - 2) / n) as i32 + 1, sy + sh_ / 2 - (v.clamp(-1.0, 1.0) * (sh_ as f32 / 2.0 - 3.0)) as i32);
+            let p = ((x0 + (i * (w as usize - 2) / n) as i32 + 1) as f32 + 0.5, (sy + sh_ / 2) as f32 + 0.5 - v.clamp(-1.0, 1.0) * (sh_ as f32 / 2.0 - 3.0));
             if let Some(q) = prev {
-                Line::new(q, p).into_styled(PrimitiveStyle::with_stroke(INK, 1)).draw(f).ok();
+                crate::display::aa::line(f, q.0, q.1, p.0, p.1, 1.4, INK);
             }
             prev = Some(p);
         }
