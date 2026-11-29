@@ -1175,11 +1175,8 @@ impl App for CvToolsApp {
         let hist = self.history(c);
         if hist.len() >= 2 {
             let step = w as f32 / (hist.len() - 1) as f32;
-            for i in 0..hist.len() - 1 {
-                let p0 = (x as f32 + i as f32 * step + 0.5, mid as f32 + 0.5 - hist[i].clamp(-1.0, 1.0) * h as f32 / 2.0);
-                let p1 = (x as f32 + (i + 1) as f32 * step + 0.5, mid as f32 + 0.5 - hist[i + 1].clamp(-1.0, 1.0) * h as f32 / 2.0);
-                aa::line(fb, p0.0, p0.1, p1.0, p1.1, 1.4, ACCENT);
-            }
+            let pts: Vec<(f32, f32)> = (0..hist.len()).map(|i| (x as f32 + i as f32 * step + 0.5, mid as f32 + 0.5 - hist[i].clamp(-1.0, 1.0) * h as f32 / 2.0)).collect();
+            aa::polyline(fb, &pts, 1.2, ACCENT);
         }
         Text::new(&format!("value: {:+.2}   {}", self.lane(c).monitor.get(), self.route_text(c)), Point::new(x, y + h + 12), dim).draw(fb).ok();
         let hint = match rows.get(self.list.selected) {

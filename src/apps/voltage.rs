@@ -1009,7 +1009,7 @@ impl VoltageApp {
         let amp = ((y1 - y0) / 2 - 2).max(1) as f32;
         let width = (x1 - x0).max(1);
 
-        let mut prev: Option<(f32, f32)> = None;
+        let mut pts: Vec<(f32, f32)> = Vec::new();
         for i in 0..=width {
             let t = i as f32 / width as f32; // one full sub-oscillator cycle
             let s1 = wave_sample(osc1_wave, (t * 2.0).fract());
@@ -1018,11 +1018,9 @@ impl VoltageApp {
             let sub = wave_sample(1, t) * sub_level;
             let v = ((osc_sum + sub) / (1.0 + sub_level)).clamp(-1.5, 1.5);
             let point = (x0 as f32 + i as f32 + 0.5, mid_y as f32 + 0.5 - v * amp);
-            if let Some(p) = prev {
-                aa::line(fb, p.0, p.1, point.0, point.1, 1.4, VOLTAGE_ACCENT);
-            }
-            prev = Some(point);
+            pts.push(point);
         }
+        aa::polyline(fb, &pts, 1.2, VOLTAGE_ACCENT);
     }
 
     /// The filter's frequency response -- a bump that rises to a
@@ -1048,16 +1046,14 @@ impl VoltageApp {
             (base + peak).min(2.2)
         };
 
-        let mut prev: Option<(f32, f32)> = None;
+        let mut pts: Vec<(f32, f32)> = Vec::new();
         for i in 0..=width {
             let frac = i as f32 / width as f32;
             let hgt = response(frac) / 2.2 * top_h;
             let point = (x0 as f32 + i as f32 + 0.5, base_y as f32 + 0.5 - hgt);
-            if let Some(p) = prev {
-                aa::line(fb, p.0, p.1, point.0, point.1, 1.4, VOLTAGE_ACCENT);
-            }
-            prev = Some(point);
+            pts.push(point);
         }
+        aa::polyline(fb, &pts, 1.2, VOLTAGE_ACCENT);
         let cutoff_x = x0 + (cutoff.clamp(0.0, 1.0) * width as f32) as i32;
         Line::new(Point::new(cutoff_x, base_y), Point::new(cutoff_x, y0)).into_styled(PrimitiveStyle::with_stroke(Rgb565::new(30, 10, 10), 1)).draw(fb).ok();
         if env_amount.abs() > 0.01 {
@@ -1092,9 +1088,8 @@ impl VoltageApp {
 
         let level_y = |level: f32| y1 - (level.clamp(0.0, 1.0) * top_h) as i32;
         let points = [Point::new(x0, y1), Point::new(ax, level_y(1.0)), Point::new(dx, level_y(s)), Point::new(sx, level_y(s)), Point::new(rx, y1)];
-        for pair in points.windows(2) {
-            aa::line(fb, pair[0].x as f32 + 0.5, pair[0].y as f32 + 0.5, pair[1].x as f32 + 0.5, pair[1].y as f32 + 0.5, 1.4, VOLTAGE_ACCENT);
-        }
+        let soft: Vec<(f32, f32)> = points.iter().map(|p| (p.x as f32 + 0.5, p.y as f32 + 0.5)).collect();
+        aa::polyline(fb, &soft, 1.2, VOLTAGE_ACCENT);
     }
 
     /// A sine cycle at the LFO's actual shape (it's always a sine --
@@ -1112,16 +1107,14 @@ impl VoltageApp {
         let width = (x1 - x0).max(1);
         let cycles = 1.0 + (rate - MIN_LFO_RATE) / (MAX_LFO_RATE - MIN_LFO_RATE) * 5.0;
 
-        let mut prev: Option<(f32, f32)> = None;
+        let mut pts: Vec<(f32, f32)> = Vec::new();
         for i in 0..=width {
             let t = i as f32 / width as f32;
             let v = (t * cycles * TAU).sin() * depth;
             let point = (x0 as f32 + i as f32 + 0.5, mid_y as f32 + 0.5 - v * amp);
-            if let Some(p) = prev {
-                aa::line(fb, p.0, p.1, point.0, point.1, 1.4, VOLTAGE_ACCENT);
-            }
-            prev = Some(point);
+            pts.push(point);
         }
+        aa::polyline(fb, &pts, 1.2, VOLTAGE_ACCENT);
         Line::new(Point::new(x0, mid_y), Point::new(x1, mid_y)).into_styled(PrimitiveStyle::with_stroke(VOLTAGE_OUTLINE, 1)).draw(fb).ok();
     }
 }

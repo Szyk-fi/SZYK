@@ -138,8 +138,50 @@ pub mod aa {
 
     /// A connected line through `pts`, blended once per pixel (no darker dots at the joints of a coloured trace).
     pub fn polyline<D: Soft>(fb: &mut D, pts: &[(f32, f32)], w: f32, c: Rgb565) {
+        if w <= 0.0 || !w.is_finite() {
+            return;
+        }
+        let pts: Vec<(f32, f32)> = pts.iter().copied().filter(|p| p.0.is_finite() && p.1.is_finite()).collect();
+        if pts.len() < 2 {
+            return;
+        }
+        let pad = w * 0.5 + 1.0;
+        let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+        for p in &pts {
+            lo = (lo.0.min(p.0), lo.1.min(p.1));
+            hi = (hi.0.max(p.0), hi.1.max(p.1));
+        }
+        let xa = ((lo.0 - pad).floor().max(0.0)) as i32;
+        let xb = ((hi.0 + pad).ceil().min(super::WIDTH as f32)) as i32;
+        let ya = ((lo.1 - pad).floor().max(0.0)) as i32;
+        let yb = ((hi.1 + pad).ceil().min(super::HEIGHT as f32)) as i32;
+        if xb <= xa || yb <= ya {
+            return;
+        }
+        let bw = (xb - xa) as usize;
+        let mut cov = vec![0.0f32; bw * (yb - ya) as usize];
         for s in pts.windows(2) {
-            line(fb, s[0].0, s[0].1, s[1].0, s[1].1, w, c);
+            let (x0, y0, x1, y1) = (s[0].0, s[0].1, s[1].0, s[1].1);
+            let ra = ((y0.min(y1) - pad).floor().max(ya as f32)) as i32;
+            let rb = ((y0.max(y1) + pad).ceil().min(yb as f32)) as i32;
+            for y in ra..rb {
+                let Some((sa, sb)) = raster::row_span(x0, y0, x1, y1, y as f32 + 0.5, pad) else { continue };
+                for x in (sa.floor().max(xa as f32) as i32)..(sb.ceil().min(xb as f32) as i32) {
+                    let v = raster::line_cover(x0, y0, x1, y1, w, x as f32 + 0.5, y as f32 + 0.5);
+                    let i = (y - ya) as usize * bw + (x - xa) as usize;
+                    if v > cov[i] {
+                        cov[i] = v;
+                    }
+                }
+            }
+        }
+        for y in ya..yb {
+            for x in xa..xb {
+                let v = cov[(y - ya) as usize * bw + (x - xa) as usize];
+                if v > 0.0 {
+                    fb.soft(x, y, c, v);
+                }
+            }
         }
     }
 
@@ -346,6 +388,31 @@ mod panel_tests {
         let mut o = FrameBuffer::new();
         aa::rrect_line(&mut o, 30, 30, 60, 40, 8.0, 2.0, WHITE, 1.0);
         assert!(lum(&o, 60, 30) > 0.99 && lum(&o, 60, 31) > 0.99 && lum(&o, 60, 29) < 0.01 && lum(&o, 60, 32) < 0.01 && lum(&o, 60, 50) < 0.01);
+    }
+
+    #[test]
+    fn a_polyline_blends_once_per_pixel_so_a_trace_of_short_segments_is_even_and_matches_one_long_line() {
+        // a flat 1.4 wide trace made of 1 px segments: every column has the same pixels (no beading at the joints)
+        let mut fb = FrameBuffer::new();
+        let pts: Vec<(f32, f32)> = (0..60).map(|i| (10.5 + i as f32, 20.5)).collect();
+        aa::polyline(&mut fb, &pts, 1.4, WHITE);
+        let col = |x: usize| (lum(&fb, x, 19), lum(&fb, x, 20), lum(&fb, x, 21));
+        for x in 15..60 {
+            assert_eq!(col(x), col(30), "column {x} differs from column 30: the joints are blended twice");
+        }
+        // it equals one long line with the same width
+        let mut one = FrameBuffer::new();
+        aa::line(&mut one, 10.5, 20.5, 69.5, 20.5, 1.4, WHITE);
+        for x in 15..60 {
+            assert!((lum(&fb, x, 19) - lum(&one, x, 19)).abs() < 0.02 && (lum(&fb, x, 20) - lum(&one, x, 20)).abs() < 0.02);
+        }
+        // fewer than two points, NaN points and an empty slice draw nothing and never panic
+        let mut e = FrameBuffer::new();
+        aa::polyline(&mut e, &[], 1.4, WHITE);
+        aa::polyline(&mut e, &[(5.0, 5.0)], 1.4, WHITE);
+        aa::polyline(&mut e, &[(f32::NAN, 1.0), (2.0, f32::INFINITY)], 1.4, WHITE);
+        aa::polyline(&mut e, &[(-900.0, -900.0), (9000.0, 9000.0)], 2.0, WHITE);
+        assert_eq!(total(&e) > 0.0, true, "a line far off the frame still crosses it");
     }
 
     #[test]

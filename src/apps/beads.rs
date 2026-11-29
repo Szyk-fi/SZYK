@@ -1341,14 +1341,8 @@ fn draw_synth(fb: &mut FrameBuffer, v: &View, x: i32, y: i32, w: i32, h: i32, ac
     // The output itself, as a trace across the panel.
     let mid = y + h / 2;
     let amp = (h / 2 - 6) as f32;
-    let mut last: Option<(f32, f32)> = None;
-    for (i, s) in v.scope.iter().enumerate() {
-        let pt = ((x + 1) as f32 + (i as f32 * (w - 3) as f32) / (SCOPE as f32 - 1.0) + 0.5, mid as f32 + 0.5 - s.clamp(-1.0, 1.0) * amp);
-        if let Some(prev) = last {
-            aa::line(fb, prev.0, prev.1, pt.0, pt.1, 1.4, c(mix(PANEL, accent, 0.55)));
-        }
-        last = Some(pt);
-    }
+    let trace: Vec<(f32, f32)> = v.scope.iter().enumerate().map(|(i, s)| ((x + 1) as f32 + (i as f32 * (w - 3) as f32) / (SCOPE as f32 - 1.0) + 0.5, mid as f32 + 0.5 - s.clamp(-1.0, 1.0) * amp)).collect();
+    aa::polyline(fb, &trace, 1.2, c(mix(PANEL, accent, 0.55)));
     for g in v.grains() {
         let f = g.speed.abs().max(20.0);
         let gx = x + ((f.log2() - lo) / (hi - lo) * w as f32).clamp(6.0, (w - 7) as f32) as i32;

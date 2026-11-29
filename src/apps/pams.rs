@@ -994,13 +994,8 @@ impl App for PamsApp {
         let history = self.params.channels[channel].monitor_history.lock().unwrap();
         if history.len() >= 2 {
             let step = panel_w as f32 / (history.len() - 1) as f32;
-            for i in 0..history.len() - 1 {
-                let v0 = history[i].clamp(-1.0, 1.0);
-                let v1 = history[i + 1].clamp(-1.0, 1.0);
-                let p0 = (panel_x as f32 + i as f32 * step + 0.5, mid_y as f32 + 0.5 - v0 * panel_h as f32 / 2.0);
-                let p1 = (panel_x as f32 + (i + 1) as f32 * step + 0.5, mid_y as f32 + 0.5 - v1 * panel_h as f32 / 2.0);
-                aa::line(fb, p0.0, p0.1, p1.0, p1.1, 1.4, PAMS_ACCENT);
-            }
+            let pts: Vec<(f32, f32)> = (0..history.len()).map(|i| (panel_x as f32 + i as f32 * step + 0.5, mid_y as f32 + 0.5 - history[i].clamp(-1.0, 1.0) * panel_h as f32 / 2.0)).collect();
+            aa::polyline(fb, &pts, 1.2, PAMS_ACCENT);
         }
         drop(history);
         Text::new(

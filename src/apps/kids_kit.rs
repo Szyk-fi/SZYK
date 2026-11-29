@@ -1188,13 +1188,17 @@ pub fn circle<D: Soft>(fb: &mut D, cx: i32, cy: i32, r: i32, c: Rgb565) {
 /// A circle outline, anti-aliased.
 pub fn ring<D: Soft>(fb: &mut D, cx: i32, cy: i32, r: i32, width: u32, c: Rgb565) {
     if r > 0 {
-        aa::ring(fb, cx as f32, cy as f32, r as f32, width as f32, c);
+        // a one pixel curve spreads over two pixels and reads fainter than its hard version: a little more body
+        let w = if width <= 1 { 1.3 } else { width as f32 };
+        aa::ring(fb, cx as f32, cy as f32, r as f32, w, c);
     }
 }
 
 /// A line from pixel to pixel, anti-aliased with round ends (a flat one on whole pixels stays crisp).
 pub fn line<D: Soft>(fb: &mut D, x0: i32, y0: i32, x1: i32, y1: i32, width: u32, c: Rgb565) {
-    aa::line(fb, x0 as f32 + 0.5, y0 as f32 + 0.5, x1 as f32 + 0.5, y1 as f32 + 0.5, width as f32, c);
+    // a thin slanted line gets a little more body (it spreads over two pixels); a flat one stays crisp
+    let w = if width <= 1 && x0 != x1 && y0 != y1 { 1.3 } else { width as f32 };
+    aa::line(fb, x0 as f32 + 0.5, y0 as f32 + 0.5, x1 as f32 + 0.5, y1 as f32 + 0.5, w, c);
 }
 
 /// A filled triangle with exact edge coverage.

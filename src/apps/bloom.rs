@@ -2604,9 +2604,8 @@ impl App for BloomApp {
             dot_points[d] = Point::new(cx + (r * angle.cos()) as i32, cy + (r * angle.sin()) as i32);
         }
 
-        for d in 1..num_dots {
-            aa::line(fb, dot_points[d - 1].x as f32 + 0.5, dot_points[d - 1].y as f32 + 0.5, dot_points[d].x as f32 + 0.5, dot_points[d].y as f32 + 0.5, 1.0, BLOOM_SPIRAL);
-        }
+        let spiral: Vec<(f32, f32)> = dot_points[..num_dots].iter().map(|p| (p.x as f32 + 0.5, p.y as f32 + 0.5)).collect();
+        aa::polyline(fb, &spiral, 1.0, BLOOM_SPIRAL);
 
         // Denser patterns (more inner dots -- up to 32 now, was 16)
         // shrink a step so a fully-populated shape reads as a woven
