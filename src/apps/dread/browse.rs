@@ -36,6 +36,8 @@ pub struct Browse {
     rng: u64,
     /// the AUDITION setting: a preset loaded by hand plays a short chord (default off), kept in `settings.json` of the store
     audition: bool,
+    /// the theme of the wide picture the player chose (None: follow the system), kept in the same file
+    dark: Option<bool>,
 }
 
 fn idx_values(v: &[(String, f32)]) -> Vec<(usize, f32)> {
@@ -62,8 +64,8 @@ impl Browse {
             }
         }
         let favs = store.as_ref().map(|s| s.favourites()).unwrap_or_default();
-        let mut b = Browse { bank, named, init, hints, cat: ALL, list: Vec::new(), ver: 0, cur: None, loaded: None, hash: 0, favs, store, rng: 0x9E37_79B9_7F4A_7C15, audition: false };
-        b.audition = b.read_settings();
+        let mut b = Browse { bank, named, init, hints, cat: ALL, list: Vec::new(), ver: 0, cur: None, loaded: None, hash: 0, favs, store, rng: 0x9E37_79B9_7F4A_7C15, audition: false, dark: None };
+        (b.audition, b.dark) = b.read_settings();
         if let Some(r) = b.store.as_ref().and_then(|s| s.recents().into_iter().next()) {
             b.loaded = b.find_key(&r);
         }
@@ -99,19 +101,34 @@ impl Browse {
     }
     pub fn set_audition(&mut self, on: bool) {
         self.audition = on;
+        self.write_settings();
+    }
+    /// The theme the player chose for the wide picture, if they chose one.
+    pub fn dark(&self) -> Option<bool> {
+        self.dark
+    }
+    pub fn set_dark(&mut self, dark: bool) {
+        self.dark = Some(dark);
+        self.write_settings();
+    }
+    fn write_settings(&self) {
         if let Some(s) = &self.store {
             let _ = std::fs::create_dir_all(s.root());
-            let _ = std::fs::write(s.root().join("settings.json"), serde_json::json!({ "audition": on }).to_string());
+            let mut v = serde_json::json!({ "audition": self.audition });
+            if let Some(d) = self.dark {
+                v["dark"] = serde_json::json!(d);
+            }
+            let _ = std::fs::write(s.root().join("settings.json"), v.to_string());
         }
     }
-    /// The audition flag from the store's `settings.json`; a missing or damaged file means off.
-    fn read_settings(&self) -> bool {
-        self.store
+    /// The flags from the store's `settings.json`; a missing or damaged file means off and follow the system.
+    fn read_settings(&self) -> (bool, Option<bool>) {
+        let v = self
+            .store
             .as_ref()
             .and_then(|s| std::fs::read_to_string(s.root().join("settings.json")).ok())
-            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-            .and_then(|v| v.get("audition").and_then(|a| a.as_bool()))
-            .unwrap_or(false)
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+        (v.as_ref().and_then(|v| v.get("audition").and_then(|a| a.as_bool())).unwrap_or(false), v.as_ref().and_then(|v| v.get("dark").and_then(|a| a.as_bool())))
     }
     pub fn is_fav(&self, i: usize) -> bool {
         self.favs.contains(&self.preset_key(i))

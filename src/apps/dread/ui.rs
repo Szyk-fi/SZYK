@@ -1739,7 +1739,7 @@ fn poly(c: &mut Canvas, pts: &[(f32, f32)], col: u32) {
     }
 }
 
-fn shape(x: f32, drive: f32, fold: f32) -> f32 {
+pub(super) fn shape(x: f32, drive: f32, fold: f32) -> f32 {
     let dg = 1.0 + drive * 9.0;
     let s = (x * dg).tanh() / (1.0 + drive * 1.2);
     let fg = 1.0 + fold * 5.0;
@@ -1788,7 +1788,7 @@ pub fn draw_env(c: &mut Canvas, r: Rect, a: f32, d: f32, s: f32, rl: f32) {
 }
 
 /// Magnitude response of the real ladder at the panel settings, measured with sine bursts (no modulation).
-fn filter_response(sh: &Shared, sr: f32) -> Vec<f32> {
+pub(super) fn filter_response(sh: &Shared, sr: f32) -> Vec<f32> {
     let cut = value(ix(P::Cutoff), sh.n(ix(P::Cutoff)));
     let coef = LadderCoef::new(cut, sh.n(ix(P::Reso)), sh.n(ix(P::FiltDrive)), sr);
     let mode = sh.pick(ix(P::FiltMode));

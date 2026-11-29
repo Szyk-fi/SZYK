@@ -16,6 +16,8 @@ pub mod ui;
 pub mod viz;
 pub mod voice;
 pub mod wide;
+pub mod wide_draw;
+mod wide_input;
 
 #[cfg(test)]
 mod dsp_tests;
@@ -35,14 +37,14 @@ use crate::display::FrameBuffer;
 use crate::mixer_bus::MixerBus;
 use crate::modbus::{jack, ModBus, ModuleJacks, NoteEdge, TrigNote};
 use crate::note_bus::{NoteBus, NoteInboxRef, NoteView};
-use crate::ui_kit::wide_kit::{Out, Phase, WideCore};
+use crate::ui_kit::wide_kit::WideCore;
 use crate::util::AtomicF32;
 use engine::*;
 use params::*;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use browse::Browse;
-use ui::{Cmd, Frame, Page, Rect, Ui};
+use ui::{Cmd, Frame, Page, Ui};
 
 /// The modulation inputs, in the order of `Shared::ext`: a cable adds to the cutoff or to a macro.
 pub const CV_IN: [&str; N_EXT] = ["Dread: Cutoff", "Dread: Mass", "Dread: Dark", "Dread: Motion", "Dread: Heat", "Dread: Depth"];
@@ -77,12 +79,11 @@ pub struct DreadApp {
     /// the wide canvas (true) or the old 800 x 480 picture (false, the Layout setting)
     pub(crate) wide_on: bool,
     core: WideCore,
-    /// the panel the rest picture shows
-    at: usize,
-    wide_tap: Option<(usize, f32)>,
-    /// the first row of the browser's list that is on its panel
+    /// the obelisk slide: the view, the theme, the lit control, the platter
+    pub(crate) w: wide::Wide,
+    /// the first preset of the page of the browser's list that is on its screen
     pub(crate) bscroll: usize,
-    /// the panel K1 press goes back to when it closes the browser
+    /// the screen K1 press goes back to when it closes the browser
     last_panel: usize,
 }
 
@@ -94,6 +95,8 @@ impl DreadApp {
         let src: [usize; N_MODS] = std::array::from_fn(|i| modbus.declare_source(ID, MOD_NAMES[i]).expect("mod bus has room for Dread"));
         let jacks = ModuleJacks::register(&modbus, NAME, jack::VOCT | jack::TRIG);
         let inbox = notes.and_then(|b| b.register_instrument(ID, NAME));
+        let browse = Browse::new(browse_store());
+        let dark = browse.dark().unwrap_or_else(wide::system_dark);
         let mut app = DreadApp {
             sh: Arc::new(Shared::new()),
             modbus,
@@ -107,7 +110,7 @@ impl DreadApp {
             view_prev: [0; 128],
             strikes_prev: [0; 128],
             ui: Ui::new(),
-            browse: Browse::new(browse_store()),
+            browse,
             list_ver: u32::MAX,
             preview: Vec::new(),
             canvas: Canvas::new(ui::W as usize, ui::H as usize),
@@ -122,8 +125,7 @@ impl DreadApp {
             taken: false,
             wide_on: false,
             core: WideCore::new(),
-            at: 0,
-            wide_tap: None,
+            w: wide::Wide::new(dark),
             bscroll: 0,
             last_panel: 0,
         };
@@ -263,187 +265,8 @@ impl DreadApp {
                     self.bscroll = 0;
                     self.wide_show();
                 }
-                Cmd::Step(_) | Cmd::Random | Cmd::Init => self.wide_show(),
+                Cmd::Step(_) | Cmd::Random | Cmd::Init | Cmd::Load(_) => self.wide_show(),
                 _ => {}
-            }
-        }
-    }
-
-    // ---- the wide canvas
-    pub(crate) fn wide_ws(&self) -> Vec<crate::ui_kit::wide_kit::Wd<wide::Act>> {
-        wide::build(&wide::Model { sh: &self.sh, ui: &self.ui, br: &self.browse, bscroll: self.bscroll, status: &self.status })
-    }
-
-    pub(crate) fn paint_wide(&mut self, view_x: i32) -> Vec<u8> {
-        self.browse.refresh(&self.sh);
-        self.sync_ui();
-        let f = Frame { sh: &self.sh, status: &self.status, secs: self.secs, bpm: self.clock.bpm(), pads: self.pad_held, sr: 48_000.0, br: &self.browse };
-        self.ui.advance(&f);
-        let ws = wide::build(&wide::Model { sh: &self.sh, ui: &self.ui, br: &self.browse, bscroll: self.bscroll, status: &self.status });
-        let ui = &mut self.ui;
-        self.core.paint(&ws, view_x, &mut |c, r, id| wide::paint_custom(c, r, id, ui, &f))
-    }
-
-    pub(crate) fn pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
-        self.sync_ui();
-        let ws = self.wide_ws();
-        let (hit, out) = self.core.pointer_at(&ws, x, y, view_x);
-        self.apply_wide(out);
-        hit
-    }
-
-    fn apply_wide(&mut self, out: Out<wide::Act>) {
-        match out {
-            Out::None => {}
-            Out::Act(a) => self.wide_act(a),
-            Out::Set { id, t, idx, first } => {
-                let again = first && self.wide_tap.map(|(p, at)| p == id && self.secs - at < 0.45).unwrap_or(false);
-                if first {
-                    self.wide_tap = Some((id, self.secs));
-                    if let Some(i) = self.ui.layout.cells.iter().position(|c| c.p == id) {
-                        self.ui.focus = i;
-                    }
-                }
-                if again {
-                    self.sh.set(id, defs()[id].def);
-                    self.wide_tap = None;
-                } else {
-                    let res = wide::res_of(id);
-                    let v = if idx >= 0 && res > 1 {
-                        if is_pick(id) {
-                            pick_norm(id, idx as usize)
-                        } else {
-                            idx as f32 / (res - 1) as f32
-                        }
-                    } else {
-                        t
-                    };
-                    self.sh.set(id, v.clamp(0.0, 1.0));
-                }
-            }
-            Out::Touch { id, phase, .. } => {
-                if phase == Phase::Down {
-                    match id {
-                        wide::C_WINDOW => self.core.want_panel(wide::P_VIZ),
-                        wide::C_VIZ => self.ui.viz_mode = (self.ui.viz_mode + 1) % viz::MODES.len(),
-                        _ => {}
-                    }
-                }
-            }
-        }
-    }
-
-    fn wide_act(&mut self, a: wide::Act) {
-        use wide::Act;
-        match a {
-            Act::Cmd(c) => self.exec(c),
-            Act::Arp => self.ui.toggle_arp(&self.sh),
-            Act::Chain(i) => {
-                if ui::CHAIN[i].1.is_empty() {
-                    self.core.want_panel(wide::P_FILTER);
-                } else {
-                    self.ui.toggle_chain(&self.sh, i);
-                }
-            }
-            Act::Goto(p) => {
-                if p == wide::P_BROWSER {
-                    self.sync_ui();
-                    self.wide_show();
-                }
-                self.core.want_panel(p);
-            }
-            Act::Scroll(d) => {
-                let max = self.ui.blist.len().saturating_sub(wide::LIST_ROWS) as i32;
-                self.bscroll = (self.bscroll as i32 + d * wide::LIST_ROWS as i32).clamp(0, max) as usize;
-            }
-            Act::Viz(i) => self.ui.viz_mode = i.min(viz::MODES.len() - 1),
-        }
-    }
-
-    /// Scrolls the browser's list so the preset on the bar is in it.
-    fn wide_show(&mut self) {
-        let pos = self.ui.bcur.and_then(|c| self.ui.blist.iter().position(|i| *i == c));
-        self.bscroll = pos.map(|p| p.saturating_sub(1)).unwrap_or(0).min(self.ui.blist.len().saturating_sub(wide::LIST_ROWS));
-    }
-
-    /// The hardware's view of the panel on screen: the controls of the panel are what the D-pad and K2 work on.
-    fn wide_sync(&mut self) {
-        let panel = self.core.current_panel(&wide::SPEC);
-        let ws = self.wide_ws();
-        let ps = wide::focus_params(&ws, panel);
-        let same = self.ui.layout.cells.len() == ps.len() && self.ui.layout.cells.iter().zip(&ps).all(|(c, p)| c.p == *p);
-        if !same {
-            self.ui.layout.cells = ps.into_iter().map(|p| ui::Cell { p, r: Rect::new(0, 0, 0, 0), vert: false, quick: false, cap: "" }).collect();
-        }
-        if self.ui.focus >= self.ui.layout.cells.len() {
-            self.ui.focus = self.ui.layout.cells.len().saturating_sub(1);
-        }
-    }
-
-    fn tick_wide(&mut self, input: &Input) {
-        self.core.tick();
-        let panel = self.core.current_panel(&wide::SPEC);
-        if panel != wide::P_BROWSER {
-            self.last_panel = panel;
-        }
-        self.wide_sync();
-        let (on_viz, on_browse) = (panel == wide::P_VIZ, panel == wide::P_BROWSER);
-        if input.shoulder_press[1] {
-            self.core.next_panel(&wide::SPEC, true);
-        }
-        if input.stick_click {
-            self.core.want_panel(if on_viz { wide::P_PERFORM } else { wide::P_VIZ });
-        }
-        // one press of K1 brings the preset browser in from any panel, and takes you back
-        if input.knob1_press {
-            if on_browse {
-                self.core.want_panel(self.last_panel);
-            } else {
-                self.sync_ui();
-                self.wide_show();
-                self.core.want_panel(wide::P_BROWSER);
-            }
-        }
-        if input.knob1 != 0 {
-            let d = input.knob1.signum();
-            if on_browse || (!on_viz && input.shoulders[0]) {
-                self.exec(Cmd::Step(d));
-            } else if on_viz {
-                let n = viz::MODES.len() as i32;
-                self.ui.viz_mode = (self.ui.viz_mode as i32 + d).rem_euclid(n) as usize;
-            } else {
-                self.core.want_hop(d);
-            }
-        }
-        if on_browse {
-            if input.knob2 != 0 {
-                self.exec(Cmd::CatStep(input.knob2.signum()));
-            }
-            if input.navigation_steps != 0 {
-                self.exec(Cmd::Step(input.navigation_steps.signum()));
-            }
-            if input.knob2_press {
-                self.exec(Cmd::FavCur);
-            }
-        } else if !on_viz {
-            if input.navigation_steps != 0 {
-                // the D-pad walks the controls of the panel, and hops to the next panel when it runs off the end
-                let n = self.ui.layout.cells.len() as i32;
-                let f = self.ui.focus as i32 + input.navigation_steps.signum();
-                if f < 0 || f >= n {
-                    self.core.want_hop(input.navigation_steps);
-                } else {
-                    self.ui.focus = f as usize;
-                }
-            }
-            if input.knob2 != 0 {
-                self.ui.turn(&self.sh, input.knob2, input.shoulders[0]);
-            }
-            if input.knob2_press {
-                self.ui.reset_focus(&self.sh);
-                if let Some(p) = self.ui.focused_param() {
-                    self.say(format!("{} RESET", defs()[p].label));
-                }
             }
         }
     }
@@ -586,6 +409,9 @@ impl App for DreadApp {
         }
     }
     fn slint_selected(&self) -> usize {
+        if self.wide_on {
+            return self.w.lit;
+        }
         self.ui.focused_param().unwrap_or(0)
     }
     fn reset_row(&mut self, row: usize) -> bool {
@@ -597,7 +423,7 @@ impl App for DreadApp {
     }
     fn hint(&self) -> String {
         if self.wide_on {
-            return "SWIPE OR R1 FOR NEXT PANEL - K1 PRESS PRESETS - HOLD A SLIDER FOR FINE - DOUBLE TAP RESETS".to_string();
+            return "PLATTER TURNS THE LIT VALUE (L1 FINE) - R1 NEXT SCREEN - K1 PRESS PRESETS - DOUBLE TAP RESETS - TAP THE MONOLITH FOR A NEW VIEW".to_string();
         }
         "K1 PAGE  L1+K1 PRESET  K1 CLICK PRESETS  K2 VALUE  K2 CLICK RESET  R1 NEXT CARD  STICK VIZ".to_string()
     }
@@ -706,11 +532,7 @@ impl App for DreadApp {
     }
     fn slint_extra(&mut self) -> SlintExtra {
         if self.wide_on {
-            if let Some(f) = self.core.take_focus() {
-                self.at = f;
-            }
-            let at = self.at;
-            return match crate::ui_kit::pan::rest_picture(self, at) {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
                 Some(e) => SlintExtra::Screen(e),
                 None => SlintExtra::None,
             };
@@ -730,11 +552,13 @@ impl App for DreadApp {
     fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
         self.pointer_wide(x, y, view_x)
     }
-    fn focus_panel(&mut self) -> Option<usize> {
-        self.core.take_focus()
+    /// The slide draws its own bar and keeps the platter, so the shell adds no strips or slider and does not pan.
+    fn wide_modal(&self) -> bool {
+        self.wide_on
     }
-    fn take_panel_hop(&mut self) -> i32 {
-        self.core.take_hop()
+    /// The platter turns the lit control (`wide_input.rs`); the motor feels the notches of a choice.
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.wide_on.then_some(self.w.motor)
     }
     fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings {
         self.core.pan
@@ -819,6 +643,13 @@ impl AudioProcessor for Processor {
             }
         }
         let _ = self.raw_prev;
+    }
+}
+
+impl DreadApp {
+    /// The wide (obelisk) picture on or off; `create` turns it on. The preview binaries build the app by hand.
+    pub fn set_wide(&mut self, on: bool) {
+        self.wide_on = on;
     }
 }
 

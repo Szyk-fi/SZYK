@@ -31,27 +31,26 @@ Top to bottom, the same on every page:
 
 Every control of `params.rs` is on a card (a test proves it).
 
-## The wide canvas (default layout)
+## The wide canvas (default layout): the obelisk slide
 
-Dread is on the side-scrolling canvas (`docs/WIDE_CANVAS.md`): fifteen panels of 704 px. The preset bar (previous, the preset name, FAV, next, the level and the voice count) stays put at the top of every panel; tap the name for the browser.
+Dread's wide picture is one long slide of **sixteen screens of 800 px**, drawn by the app itself in a software canvas (`wide_modal`: the shell draws no chrome, every touch goes to the app, and the app keeps the platter). Palette: lilac paper and ink slab in the light theme, deep violet and lilac in the dark one. The theme follows the system on the first run (macOS `AppleInterfaceStyle`, or `DREAD_THEME=dark|light`), the button at the top right toggles it and the choice is kept in the preset store's `settings.json`.
 
-| Panel | What is on it |
+| Screen | What is on it |
 |---|---|
-| PERFORM | the five macros (MASS, DARK, MOTION, HEAT, DEPTH), the play mode, the ARP key, the category key, and the small visualiser (tap it for the big one) |
-| VOICE | level, play mode, voices, glide, transpose, drift, scale, root, octave and the seven arpeggiator controls, with the ARP and CATEGORY keys |
-| CHAIN | the fourteen blocks of the signal chain; tap one to mute it or bring it back (FILTER has no switch: it takes you to the filter panel) |
-| OSC A / OSC B | every control of the bank, and the unison fan |
-| TEXTURE | sub, noise, choir and metal with their pictures (sub wave, noise slope, formants, comb) |
-| FILTER / DRIVE | both filters with the live response curve; drive, fold, impact and grit with the transfer curve |
-| ENVELOPES / LFO | the three envelopes with their shapes and four sliders each; the LFOs and the evolve with their pictures |
-| MATRIX / MATRIX 2 | the twelve modulation slots, source, target and amount on one row each |
-| SPACE | ensemble, freeze, delay, hall, abyss, width and ceiling with the limiter picture, all 23 controls on one panel |
-| VIZ | the full-screen visualiser (tap it for the next view) and the five view keys |
-| PRESETS | the twelve category chips, three rows of the list (tap to load, FAV on the right), PG UP, PG DN, RANDOM, INIT, USER / SAVE and AUDITION |
+| HOME | the monolith: 32 hairlines from the real analyser. The five macros MASS, DARK, MOTION, HEAT, DEPTH sit under it; touching the monolith plays the sixteen degrees of the scale (up is harder); a tap cycles the five views (monolith, scope, phase, spiral, particles). The header shows the preset name with the previous / next arrows and the star |
+| PRESETS | the twelve category chips (ALL, FAVS and the ten categories), the list in pages of 16, PG UP / PG DN, RANDOM, INIT, the star of the loaded preset, AUDITION and SAVE / USER (the shell's preset sheet) |
+| VOICE, ARP | play mode, voices, glide, transpose, drift, scale, root, octave; the seven arpeggiator controls with the real 16-step mask |
+| OSC A, OSC B, TEXTURE | every control of the bank, the unison fan, sub, noise, choir and metal |
+| FILTER, SHAPE | both filters with the measured ladder response; drive, fold, impact, grit with the transfer curve |
+| ENV, LFO | the three envelopes and the LFOs with their pictures |
+| MATRIX, MTX 2 | the twelve slots, six a screen: tap the left half of SRC or DST for the previous, the right half for the next; the amount is a bar |
+| ECHO, HALL, OUT | delay, hall and abyss with their pictures; width, ceiling, ensemble, freeze and the fourteen chain blocks (tap one to mute it, FILTER takes you to the filter screen) |
 
-Every control of the app is on a slider (>= 48 px both ways) or a button. A finger held still on a slider drops into fine adjust (`ui_kit::fine`), a double tap puts a slider back to its default. **R1** hops to the next panel, the D-pad walks the controls of the panel (and hops when it runs off the end), K2 turns the one it stands on, K2 click resets it. **K1 click** brings the preset browser in from any panel and takes you back; in the browser K1 and the D-pad step the presets, K2 steps the category, K2 click stars. **Stick click** goes to the visualiser and back. L1 + K1 steps presets anywhere. The last four rows of the settings are the pan rows; the row before them, **Layout**, switches to the **Classic** 800 x 480 picture (page tabs, cards and the focus dock, `src/apps/dread/ui.rs`), which is kept as it was.
+Every page that has sliders has a live 208 x 136 picture driven by the real parameters. The bottom bar is position only: a thumb you drag, and the sixteen names to jump to. A finger on the bare background drags the slide.
 
-Code: `src/apps/dread/wide.rs` (the panels as one list of widgets, drawn and hit-tested from the same list; the curves are the classic picture's own `Ui::paint_extra`), `src/ui_kit/wide_kit.rs`, the hooks in `mod.rs`. Tests: `src/apps/dread/wide_tests.rs` (every control on a panel, the touch map passes the audit, every panel paints and differs, a finger sets every slider, the buttons and the browser, double tap, R1 / D-pad / knobs / Layout and its save, the sound is bit-exact while painting). Pictures: `DREAD_PICS=<dir> cargo test --release --lib dread::wide_tests::pictures`. Not on the wide canvas: the on-screen pad keys of the classic KEYS card (the sixteen hardware pads play as before), and the classic list's drag scrolling (PG UP / PG DN and K1 take its place).
+Input: a slab is dragged up and down, a choice steps on a tap, two quick taps put a slider back to its default. The **platter** turns the lit value (the last control touched, or the one the D-pad stands on); L1 makes it fine, a choice goes a notch every twelfth of a turn and the motor feels the notches. **R1** next screen, **K1 click** presets and back, **K1 turn** changes screen (L1 + K1 steps presets), **D-pad** walks the controls of the screen and hops screens at the ends, **K2** nudges the lit value, K2 click resets it, **stick click** cycles the view on HOME and goes HOME elsewhere. On PRESETS K2 steps the category, the D-pad steps the presets and K2 click stars. The last four rows of the settings are the pan rows; the row before them, **Layout**, switches to the **Classic** 800 x 480 picture (page tabs, cards and the focus dock, `src/apps/dread/ui.rs`), which is kept as it was.
+
+Code: `src/apps/dread/wide.rs` (screens, zones, state, drawing of the pages), `wide_draw.rs` (palettes, canvas primitives, the page pictures), `wide_input.rs` (touch, platter, buttons and knobs), `browse.rs` (theme and audition are kept with the favourites). Tests: `src/apps/dread/wide_tests.rs` (every control on a screen, the zones are sound and do not overlap, every screen paints in both themes and differs, the page pictures follow the controls, a finger sets every slab, picks and double tap, macros, matrix and chain, the HOME scale, the bar and header, the preset screen, the platter, R1 / D-pad / knobs / Layout, the theme is kept, the sound is bit-exact while painting, the monolith reads the analyser). Pictures: `DREAD_PICS=<dir> cargo test --lib dread::wide_tests::pictures` (800 x 432 PNGs of all screens, both themes) or, through the real shell, `PORTAMAX_VERIFY=dread cargo run --example slint_home_live -- --render-display <dir>`. Not on the wide canvas: the on-screen pad keys of the classic KEYS card (the sixteen hardware pads play as before).
 
 ## Presets on the screen
 - **Preset bar** on every page except the full-screen VIZ (which prints the name on the picture): previous, name, star, next.

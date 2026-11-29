@@ -3521,3 +3521,9 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Learned: `hound` writes a 40-byte `fmt ` chunk for 24 and 32-bit files (data is not at byte 36): header repair finds the `data` chunk by walking the chunks. The desk's engine rate is not the file's rate any more: tests that count samples in the desk's time set `RecFormat::at_rate`.
 - Not done: nothing tried on a real SD card; 96 kHz is a file rate (the desk runs at the host's rate); MASTER TO TARGET still writes 24-bit.
 
+
+### 29 Nov 2026 (dread-ui): Dread, the obelisk slide
+- Owner request: the new Dread UI (`claude/rove-dread-package-29nov.md`, mock `rove-dread-mockup-29nov.html`) in the 800x480 sim, replacing the fifteen-panel wide canvas, as the version on main. Branch `dread-ui`, worktree `wt-dreadui`.
+- Files: `src/apps/dread/wide.rs` (rewritten: sixteen screens, zones, state), `wide_draw.rs` (new: palettes, primitives, page pictures), `wide_input.rs` (new: touch, platter, knobs), `wide_tests.rs` (rewritten), `mod.rs`, `ui.rs` (two helpers public to the module), `browse.rs` (theme and audition in `settings.json`), `examples/slint_common/dread_check.rs` (`PORTAMAX_VERIFY=dread`), `docs/DREAD.md`, `docs/WIDE_CANVAS.md`.
+- Learned: the wide canvas is a software RGBA canvas, not Slint. A `wide_modal` app that keeps the platter gets no shell chrome, so Dread draws its own bottom bar. Only 14 / 24 / 46 px faces exist, so the mock's 9 to 12 px text is 14 px.
+- Not done / differs from the mock: matrix rows are 38 px (mock 40, house rule 48); titles are 24 px, not 30; choosing a category filters the list but does not load its first preset; the platter and knobs are untested on hardware; an idle HOME shows short stubs because the real analyser is silent.
