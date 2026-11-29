@@ -643,13 +643,18 @@ fn fader_lane(c: &mut Canvas, v: &View) {
         if g.attack > 0.0 || g.release > 0.0 {
             // the ramps: a notch of black over the corner where it is not fully open yet
             let (ra, rb) = ((g.attack / f.len * PLOT_W) as i32, (g.release / f.len * PLOT_W) as i32);
-            for k in 0..ra.min(w) {
-                let cut = ((1.0 - (k as f32 + 0.5) / ra as f32) * h) as i32;
-                c.rect(x + k, geo.fy + geo.fh - 4 - h as i32, 1, cut, 0x000000);
+            // each ramp is a true triangle, so its slope is anti-aliased and not a stair of columns
+            let top = (geo.fy + geo.fh - 4 - h as i32) as f32;
+            if ra > 0 {
+                let n = ra.min(w) as f32;
+                let low = top + h * (1.0 - n / ra as f32);
+                c.fill_poly(&[(x as f32, top), (x as f32 + n, top), (x as f32 + n, low), (x as f32, top + h)], 0x000000, 1.0);
             }
-            for k in 0..rb.min(w) {
-                let cut = ((1.0 - (k as f32 + 0.5) / rb as f32) * h) as i32;
-                c.rect(x + w - 1 - k, geo.fy + geo.fh - 4 - h as i32, 1, cut, 0x000000);
+            if rb > 0 {
+                let n = rb.min(w) as f32;
+                let low = top + h * (1.0 - n / rb as f32);
+                let r = (x + w) as f32;
+                c.fill_poly(&[(r, top), (r - n, top), (r - n, low), (r, top + h)], 0x000000, 1.0);
             }
         }
     }

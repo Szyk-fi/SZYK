@@ -288,10 +288,7 @@ fn filter_hero(c: &mut Canvas, q: usize, r: Rect, f: &Frame) {
         }).collect()
     };
     let base = curve(brill);
-    for p in &base {
-        let top = p.1.round() as i32;
-        c.rect_a(p.0 as i32, top, 2, (y + h - top).max(0), accent(), 0.16);
-    }
+    c.fill_under(&base, (y + h) as f32, accent(), 0.16);
     if sh.voices.load(Relaxed) > 0 {
         poly(c, &curve(brill + sh.env_f[q].get() * GREEN_OCT), 1.2, mix(INK, BG, 0.35));
     }

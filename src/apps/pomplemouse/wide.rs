@@ -396,19 +396,17 @@ fn hero(c: &mut Canvas, r: Rect, l: usize, p: &Paint) {
             if info.hero == Hero::Curve {
                 let fc = p.sh.cut[l].get().clamp(30.0, 18000.0);
                 let q = p.v[panel(l, info.reso)];
-                let mut prev: Option<f32> = None;
+                let mut pts = Vec::with_capacity(w as usize);
                 for i in 0..w {
                     let fr = 20.0 * 1000.0f32.powf(i as f32 / w as f32);
                     let rr = fr / fc;
                     let peak = 1.0 + q * 6.0 * (-(rr.ln()).powi(2) * 18.0).exp();
                     let mag = peak / (1.0 + rr.powi(4)).sqrt();
                     let yy = ((y + h) as f32 - (mag.max(0.001).log10() * 20.0 + 30.0) / 42.0 * h as f32).clamp(y as f32, (y + h) as f32);
-                    c.rect_a(x + i, yy as i32, 1, y + h - yy as i32, accent(), 0.16);
-                    if let Some(pv) = prev {
-                        c.line((x + i - 1) as f32, pv, (x + i) as f32, yy, 2.0, accent());
-                    }
-                    prev = Some(yy);
+                    pts.push(((x + i) as f32, yy));
                 }
+                c.fill_under(&pts, (y + h) as f32, accent(), 0.16);
+                c.polyline(&pts, 2.0, accent(), 1.0);
             }
             scope(c, p, x, y, w, h, if info.hero == Hero::Curve { INK } else { accent() });
             if info.hero == Hero::Motion {

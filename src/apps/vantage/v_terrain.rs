@@ -42,7 +42,14 @@ pub fn paint(vs: &mut Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
         let (hl, hr) = (hue_of(sl), hue_of(sr));
         let bands = &vs.band_hist[(vs.band_head + BAND_ROWS - (age / ROW_STEP).min(BAND_ROWS - 1)) % BAND_ROWS];
         let cols = (width / 3.0) as i32;
-        let mut prev: Option<(f32, f32)> = None;
+        // the ridge first (its points and colours), so the black that hides the rows behind can be one smooth fill
+        struct Pt {
+            x: f32,
+            y: f32,
+            col: u32,
+            wsum: f32,
+        }
+        let mut ridge: Vec<Pt> = Vec::with_capacity(cols as usize + 1);
         for i in 0..=cols {
             let u = i as f32 / cols as f32;
             let (gl, gr) = (gauss(u, 0.25, 0.085) * vl, gauss(u, 0.75, 0.085) * vr);
@@ -54,15 +61,6 @@ pub fn paint(vs: &mut Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
             let h = amp * (gl + gr + ripple * 0.16 * (1.0 - 0.6 * (gl + gr).min(1.0)));
             let x = x0 + u * width;
             let y = base_y - h;
-            // hide what is behind: black from the ridge down to this row's floor
-            let yi = (y.max(PY as f32)) as i32;
-            let yb = (base_y + 3.0) as i32;
-            let xi = x as i32;
-            for xx in xi..(xi + 3).min(W) {
-                for yy in yi..yb.min(PY + PH) {
-                    c.put(xx, yy, 0x000000, 1.0);
-                }
-            }
             // the colour: pitch where a hand's peak is, a cool baseline elsewhere
             let wsum = gl + gr;
             let col = if wsum > 0.04 {
@@ -72,12 +70,18 @@ pub fn paint(vs: &mut Visuals, c: &mut Canvas, live: &Live, bars: &Bars) {
             } else {
                 mix(0x143C4C, 0x2A7A8C, ripple.min(1.0))
             };
-            if let Some((px, py)) = prev {
-                soft_line(c, px, py, x, y, 1.15, col, (0.38 + 0.62 * near).min(1.0) * (0.5 + 0.5 * (wsum.min(1.0))));
+            ridge.push(Pt { x, y, col, wsum });
+        }
+        // hide what is behind: black from the ridge down to this row's floor, its top edge anti-aliased
+        let top: Vec<(f32, f32)> = ridge.iter().map(|p| (p.x, p.y.max(PY as f32))).collect();
+        c.fill_under(&top, (base_y + 3.0).min((PY + PH) as f32), 0x000000, 1.0);
+        for (i, p) in ridge.iter().enumerate() {
+            if i > 0 {
+                let q = &ridge[i - 1];
+                soft_line(c, q.x, q.y, p.x, p.y, 1.15, p.col, (0.38 + 0.62 * near).min(1.0) * (0.5 + 0.5 * (p.wsum.min(1.0))));
             }
-            prev = Some((x, y));
-            if wsum > 0.35 && k < 14 && i % 3 == 0 {
-                glow(c, x, y, 9.0 + 6.0 * near, col, 0.05 * wsum.min(1.2) * near);
+            if p.wsum > 0.35 && k < 14 && i % 3 == 0 {
+                glow(c, p.x, p.y, 9.0 + 6.0 * near, p.col, 0.05 * p.wsum.min(1.2) * near);
             }
         }
     }
@@ -137,16 +141,8 @@ fn depth_terrain(c: &mut Canvas, live: &Live) {
             pts.push((x0 + width * (ci as f32 + 0.5) / cols.len() as f32, base_y - amp * cl, cl));
         }
         // hide what is behind: black from the ridge down to this row's floor
-        for w in pts.windows(2) {
-            let (a, b) = (w[0], w[1]);
-            for xx in (a.0 as i32)..(b.0 as i32) {
-                let u = (xx as f32 - a.0) / (b.0 - a.0).max(1.0);
-                let y = a.1 + (b.1 - a.1) * u;
-                for yy in (y.max(PY as f32) as i32)..((base_y + 3.0) as i32).min(PY + PH) {
-                    c.put(xx, yy, 0x000000, 1.0);
-                }
-            }
-        }
+        let top: Vec<(f32, f32)> = pts.iter().map(|p| (p.0, p.1.max(PY as f32))).collect();
+        c.fill_under(&top, (base_y + 3.0).min((PY + PH) as f32), 0x000000, 1.0);
         for w in pts.windows(2) {
             let (a, b) = (w[0], w[1]);
             let col = height_rgb((a.2 + b.2) / 2.0);

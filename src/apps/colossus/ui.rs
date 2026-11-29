@@ -530,10 +530,7 @@ fn filter_plot(c: &mut Canvas, q: usize, x: i32, y: i32, w: i32, h: i32, f: &Fra
         }).collect()
     };
     let base = curve(brill);
-    for p in &base {
-        let top = p.1.round() as i32;
-        c.rect_a(p.0 as i32, top, 2, y + h - top, AMBER, 0.13);
-    }
+    c.fill_under(&base, (y + h) as f32, AMBER, 0.13);
     if sh.voices.load(Relaxed) > 0 {
         let live = curve(brill + sh.env_f[q].get() * GREEN_OCT);
         poly(c, &live, 1.2, mix(CAP, GLASS0, 0.25));
@@ -579,10 +576,7 @@ pub(super) fn env_plot(c: &mut Canvas, p: &EnvP, times: (f32, f32, f32), (lo, hi
         let k = ((t * ENV_SR) as usize).min(n - 1);
         pts.push((x as f32 + i as f32, ymap(vals[k])));
     }
-    for q in &pts {
-        let (top, bot) = (q.1.min(base), q.1.max(base));
-        c.rect_a(q.0 as i32, top as i32, 1, ((bot - top) as i32).max(1), col, 0.12);
-    }
+    c.fill_under(&pts, base, col, 0.12);
     let gx = x + (warp(t_gate) * (w - 1) as f32) as i32;
     for j in (0..h).step_by(4) {
         c.rect_a(gx, y + j, 1, 2, DIM, 0.55);
