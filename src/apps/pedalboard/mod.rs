@@ -46,6 +46,7 @@ pub mod time_fx_verbs;
 pub mod ui;
 pub mod board_view;
 pub mod wide;
+pub mod slide;
 #[cfg(test)]
 mod tests_dsp;
 #[cfg(test)]
@@ -151,6 +152,11 @@ pub struct PedalboardApp {
     nam_warned: [u32; SLOTS],
     /// the wide canvas (true) or the old 800 x 480 picture (false, the Layout setting)
     pub(crate) wide_on: bool,
+    /// The slide (`slide.rs`): the wide canvas's panels as one long slide with its own bar. `None`: the wide canvas
+    /// or the classic picture, by `wide_on`.
+    pub(crate) slide: Option<slide::PbSlide>,
+    /// The app was made for the device (`create`), so its Layout setting offers the slide.
+    pub(crate) slide_able: bool,
     core: WideCore,
     at: usize,
     seen: usize,
@@ -188,7 +194,7 @@ impl PedalboardApp {
         let mut app = PedalboardApp {
             sh, ui, canvas: Canvas::new(PW, PH), scenes, pre, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
             toast: (String::new(), 0), board_name: String::new(), board_count: 0, preset_req: false, board_tick: 0, pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
-            touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false, nam_warned: [0; SLOTS], wide_on: false, core: WideCore::new(), at: 0, seen: 0, bd: None, started: false,
+            touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false, nam_warned: [0; SLOTS], wide_on: false, slide: None, slide_able: false, core: WideCore::new(), at: 0, seen: 0, bd: None, started: false,
         };
         app.ui.slot = app.sh.order[0].load(Ordering::Relaxed);
         app
@@ -928,7 +934,19 @@ impl PedalboardApp {
         self.slint_rows().len() - 5
     }
     fn layout_row(&self) -> (String, String, bool) {
-        ("Layout".to_string(), if self.wide_on { "Wide".to_string() } else { "Classic".to_string() }, false)
+        let v = if self.slide.is_some() {
+            "Slide"
+        } else if self.wide_on && self.slide_able {
+            "Wide panels"
+        } else if self.wide_on {
+            "Wide"
+        } else {
+            "Classic"
+        };
+        ("Layout".to_string(), v.to_string(), false)
+    }
+    fn slide_dir() -> PathBuf {
+        saves_dir(&crate::util::instance::save_key("pedalboard"))
     }
 
     pub(crate) fn wide_model(&self) -> wide::Model<'_> {
@@ -1165,13 +1183,28 @@ impl App for PedalboardApp {
     fn restore_params(&mut self, saved: &[Param]) {
         if let Some(l) = saved.iter().find(|p| p.label == "Layout") {
             self.wide_on = l.value != "Classic";
+            if self.slide_able {
+                // "Wide" is what a save made before the slide says: it opens as the slide
+                self.slide = if l.value == "Classic" || l.value == "Wide panels" { None } else { self.slide.take().or_else(|| Some(slide::PbSlide::at(Self::slide_dir()))) };
+            }
         }
         self.core.pan_restore(saved);
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         let base = self.base_len();
         if index == base {
-            if delta != 0 {
+            if delta != 0 && self.slide_able {
+                // Slide, Wide panels, Classic, round again
+                if self.slide.is_some() {
+                    self.slide = None;
+                    self.wide_on = true;
+                } else if self.wide_on {
+                    self.wide_on = false;
+                } else {
+                    self.wide_on = true;
+                    self.slide = Some(slide::PbSlide::at(Self::slide_dir()));
+                }
+            } else if delta != 0 {
                 self.wide_on = !self.wide_on;
             }
         } else if index > base {
@@ -1179,18 +1212,44 @@ impl App for PedalboardApp {
         }
     }
     fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        if self.slide.is_some() {
+            return Some(slide::wide_for(self.slide_secs().len()));
+        }
         self.wide_on.then_some(&wide::SPEC)
     }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn wide_own_bar(&self) -> bool {
+        self.slide.is_some()
+    }
+    /// The slide keeps the platter: it turns the dial touched last (`slide.rs`). The other layouts leave it to the shell.
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.slide.as_ref().map(|s| s.motor)
+    }
     fn paint_window(&mut self, view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        if self.slide.is_some() {
+            return self.slide_paint();
+        }
         self.paint_wide(view_x)
     }
     fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        if self.slide.is_some() {
+            return self.slide_pointer(x, y);
+        }
         self.pointer_wide(x, y, view_x)
     }
     fn focus_panel(&mut self) -> Option<usize> {
+        if self.slide.is_some() {
+            return None;
+        }
         self.core.take_focus()
     }
     fn take_panel_hop(&mut self) -> i32 {
+        if self.slide.is_some() {
+            self.core.take_hop();
+            return 0;
+        }
         self.core.take_hop()
     }
     fn pan_settings(&self) -> crate::ui_kit::pan::PanSettings {
@@ -1227,6 +1286,9 @@ impl App for PedalboardApp {
         true
     }
     fn hint(&self) -> String {
+        if self.slide.is_some() {
+            return "R1 NEXT SECTION - TOUCH A DIAL, THEN THE PLATTER TURNS IT (L1 FINE) - D-PAD AND STICK AS ON THE OLD SCREEN - HOLD A SLIDER FOR FINE".to_string();
+        }
         if self.wide_on {
             return "SWIPE OR R1 FOR NEXT PANEL - D-PAD AND STICK AS ON THE OLD SCREEN - HOLD A SLIDER FOR FINE".to_string();
         }
@@ -1288,7 +1350,9 @@ impl App for PedalboardApp {
     }
     fn slint_extra(&mut self) -> SlintExtra {
         if self.wide_on {
-            if let Some(f) = self.core.take_focus() {
+            if self.slide.is_some() {
+                self.at = 0;
+            } else if let Some(f) = self.core.take_focus() {
                 self.at = f;
             }
             let at = self.at;
@@ -1332,7 +1396,9 @@ impl App for PedalboardApp {
         self.last_scene_cv = idx;
         self.toast.1 = self.toast.1.saturating_sub(1);
         self.tap_flash = self.tap_flash.saturating_sub(1);
-        if self.wide_on {
+        if self.slide.is_some() {
+            self.tick_slide(input);
+        } else if self.wide_on {
             self.tick_wide(input);
         } else {
             self.hardware(input);
@@ -1380,6 +1446,8 @@ impl App for PedalboardApp {
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     let mut a = PedalboardApp::new(ctx.get(), ctx.get(), ctx.get(), saves_dir(&crate::util::instance::save_key("pedalboard")));
     a.wide_on = true;
+    a.slide_able = true;
+    a.slide = Some(slide::PbSlide::at(PedalboardApp::slide_dir()));
     Box::new(a)
 }
 
