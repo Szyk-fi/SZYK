@@ -13,7 +13,7 @@
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--gr);color:var(--t);font:400 1.0625rem/1.6 "Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;min-height:100svh;position:relative;overflow-x:hidden}
-.draw{position:absolute;inset:0;display:grid;place-items:center;padding:6vh 4vw;pointer-events:none}
+.draw{position:absolute;inset:0;overflow:hidden;display:grid;place-items:center;padding:6vh 4vw;pointer-events:none}
 .draw img{width:min(1500px,100%);opacity:.07}
 header,main,footer{position:relative;width:min(1100px,100% - 2*clamp(20px,5vw,64px));margin-inline:auto}
 header{padding-top:clamp(24px,5vh,48px)}
