@@ -576,7 +576,9 @@ mod tests {
     use super::super::szyk_kit::Controls;
 
     fn new_app() -> GearboxApp {
-        GearboxApp::seeded(Arc::new(Clock::new()), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), 99)
+        let mut a = GearboxApp::seeded(Arc::new(Clock::new()), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), 99);
+        a.slide = None; // these tests drive the menu and its panel; the slide has its own tests
+        a
     }
 
     /// An engine with slip and wear at `slip` and `wear`, motor in the middle, 120 bpm.

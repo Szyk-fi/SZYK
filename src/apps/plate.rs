@@ -438,7 +438,9 @@ mod tests {
     use super::*;
 
     fn new_app() -> PlateApp {
-        PlateApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()))
+        let mut a = PlateApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+        a.slide = None; // these tests drive the menu and its panel; the slide has its own tests
+        a
     }
 
     fn run(p: &mut Box<dyn AudioProcessor>, blocks: usize) -> Vec<f32> {

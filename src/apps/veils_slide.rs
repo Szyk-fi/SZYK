@@ -1,6 +1,6 @@
 //! Veils' slide, the "Curve" look: HOME is the response every channel's gain goes through. The curve for each of
 //! the four VCAs is drawn in decibels (exponential is a straight line there, linear bends), with a dot at where
-//! that channel's gain knob puts it, and the four levels beside it. GAINS, RESPONSE and INPUTS hold the controls
+//! that channel's gain slider puts it, and the four levels beside it. GAINS, RESPONSE and INPUTS hold the controls
 //! of `mi_analog.rs`, and INPUTS picks what each VCA listens to (they hear nothing until they are patched).
 
 use crate::apps::beads::ui::{txt, Bl, Pal, Pen};
@@ -29,7 +29,7 @@ static PANELS: [Panel; 4] = [Panel { name: "HOME", width: W }, Panel { name: "GA
 static WIDE: WideSpec = WideSpec { panels: &PANELS, gap: 0, margin: 0 };
 
 static PAGES: [Page; 3] = [
-    Page { name: "GAINS", note: "How far each of the four VCAs opens. A control voltage on a channel adds to this, so the knob is where it rests.", ctrls: &[GAIN_1, GAIN_1 + 1, GAIN_1 + 2, GAIN_1 + 3], graph: g_gains },
+    Page { name: "GAINS", note: "How far each of the four VCAs opens. A control voltage on a channel adds to this, so the slider is where it rests.", ctrls: &[GAIN_1, GAIN_1 + 1, GAIN_1 + 2, GAIN_1 + 3], graph: g_gains },
     Page { name: "RESPONSE", note: "Exponential keeps the quiet end quiet, so fades feel natural; linear is gain equals control. The monitor picks which output the screen meters.", ctrls: &[RESPONSE_1, RESPONSE_1 + 1, RESPONSE_1 + 2, RESPONSE_1 + 3, MONITOR], graph: g_response },
     Page { name: "INPUTS", note: "What each VCA listens to. Pick another app's sound for every channel; an unpatched channel is silent. Turn the slider to step through the sources.", ctrls: &[IN_1, IN_1 + 1, IN_1 + 2, IN_1 + 3], graph: g_inputs },
 ];
@@ -66,7 +66,7 @@ fn col(ctx: &Ctx, ch: usize) -> u32 {
     [ctx.pal.acc, ctx.pal.acc2, ctx.pal.mid, ctx.pal.fg][ch % 4]
 }
 
-/// A channel's gain at `c` (the knob, 0..1) on its own response, in 0..1 over a 120 dB range.
+/// A channel's gain at `c` (the slider, 0..1) on its own response, in 0..1 over a 120 dB range.
 fn db_pos(g: f32) -> f32 {
     ((20.0 * g.max(1e-6).log10() + 120.0) / 120.0).clamp(0.0, 1.0)
 }
@@ -93,7 +93,7 @@ fn hero(c: &mut Canvas, ctx: &Ctx, r: Rect) {
     let p = &ctx.pal;
     let area = Rect::new(r.x + 6, r.y + 10, 440, r.h - 34);
     curves(c, ctx, area, 3.0);
-    cap(c, ctx, "GAIN IN (KNOB) \u{2192}   LEVEL OUT, 120 DB", area.x, r.y + r.h - 4);
+    cap(c, ctx, "GAIN IN (SLIDER) \u{2192}   LEVEL OUT, 120 DB", area.x, r.y + r.h - 4);
     // the four channels as veils: each hangs as far as its gain opens
     let bx = r.x + 480;
     for ch in 0..4 {

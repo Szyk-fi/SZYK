@@ -442,7 +442,7 @@ impl Host {
         control_step(&self.params, &mut self.row, input);
     }
 
-    /// One frame with a slide up: the app's pads and keys as ever, with the knobs, shoulders and D-pad left to the slide.
+    /// One frame with a slide up: the app's pads and keys as ever, with the dials, shoulders and D-pad left to the slide.
     pub fn tick_slide(&mut self, input: &Input, main: [usize; 2], slide: &mut crate::ui_kit::slide_kit::Slide) {
         self.menu = false;
         self.tick(&crate::ui_kit::slide_kit::Slide::strip(input), main);
