@@ -252,6 +252,7 @@ impl FathomApp {
     fn dial1(&mut self, d: i32) {
         let coarse = d.abs() > 1;
         match self.screen {
+            S_LOOPS if self.preset_focus => self.step_preset(d),
             S_LOOPS => {
                 let i = vp(self.sel_voice, VPARAMS[self.vparam % VPARAMS.len()]);
                 self.adjust(i, d, coarse);
@@ -309,6 +310,7 @@ impl FathomApp {
     fn knob_press(&mut self) {
         match self.screen {
             S_LOOPS => {
+                self.preset_focus = false;
                 self.vparam = (self.vparam + 1) % VPARAMS.len();
                 self.say(format!("EDITING {}", setting_name(vp(self.sel_voice, VPARAMS[self.vparam])).to_uppercase()));
             }
@@ -543,6 +545,38 @@ impl FathomApp {
     }
 
     fn press_loops(&mut self, x: i32, y: i32) {
+        // the bottom strip: PRESET, the page key, five of the chosen voice's settings
+        let r = preset_rect();
+        if inside(r, x, y) {
+            if self.preset_focus {
+                self.step_preset(if x < r.0 + r.2 / 2 { -1 } else { 1 });
+            } else {
+                self.preset_focus = true;
+                self.say(format!("PRESET {}: TURN THE DIAL", self.preset_name().to_uppercase()));
+            }
+            return;
+        }
+        if inside(vpage_rect(), x, y) {
+            self.preset_focus = false;
+            self.vparam = (self.vparam % VPARAMS.len() + 5) % VPARAMS.len();
+            self.say(format!("VOICE {} SETTINGS {}/2", self.sel_voice + 1, self.vparam / 5 + 1));
+            return;
+        }
+        for k in 0..5 {
+            let r = vparam_rect(k);
+            if inside(r, x, y) {
+                let p = (self.vparam % VPARAMS.len()) / 5 * 5 + k;
+                let i = vp(self.sel_voice, VPARAMS[p]);
+                if !self.preset_focus && p == self.vparam % VPARAMS.len() {
+                    self.adjust(i, if x < r.0 + r.2 / 2 { -1 } else { 1 }, false);
+                } else {
+                    self.preset_focus = false;
+                    self.vparam = p;
+                }
+                self.say(format!("{}: {}", setting_name(i), self.show(i)));
+                return;
+            }
+        }
         let nv = self.nv();
         for v in 0..nv {
             if inside(voice_rect(v), x, y) {

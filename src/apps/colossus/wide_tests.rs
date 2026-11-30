@@ -70,7 +70,7 @@ fn a_finger_sets_every_slider() {
     let ws = model_ws(&r.a);
     let mut n = 0;
     for w in ws.iter().filter(|w| !w.fixed) {
-        let Kind::Slider { id, .. } = &w.kind else { continue };
+        let Kind::Slider { id, steps, .. } = &w.kind else { continue };
         let panel = ((w.r.x + 48) as f32 / 720.0).floor() as usize;
         let view = view_of(panel);
         let (cx, cy) = w.r.center();
@@ -78,6 +78,11 @@ fn a_finger_sets_every_slider() {
         r.a.secs += 1.0;
         r.a.sh.set(*id, 0.0);
         assert!(r.a.pointer_wide(cx - view as f32, cy, view as f32), "slider {id} did not take the press");
+        // the press only selects: the value stays where it was
+        assert!(r.a.sh.n(*id).abs() < 1e-3, "a tap moved slider {} {} to {}", id, defs()[*id].label, r.a.sh.n(*id));
+        // a drag of half the track (half the step span on a stepped one) moves it to the middle
+        let frac = if *steps > 1 { 0.5 * (*steps - 1) as f32 / *steps as f32 } else { 0.5 };
+        r.a.pointer_wide(cx - view as f32 + w.r.w as f32 * frac, cy, view as f32);
         let v = r.a.sh.n(*id);
         r.a.pointer_wide(-1.0, -1.0, view as f32);
         assert!((v - 0.5).abs() < 0.12, "slider {} {} went to {v}", id, defs()[*id].label);

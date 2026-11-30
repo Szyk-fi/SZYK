@@ -2194,6 +2194,10 @@ mod app_integration_tests {
         send(&[0xb0, 110, 127]);
         h.update_targets(&mut routing, Some(1), &apps);
         assert_eq!(routing.pinned(), Some(0));
+        // ARM while another app is visible moves the arm to it; ARM again in the armed app disarms.
+        send(&[0xb0, 21, 127]);
+        h.update_targets(&mut routing, Some(1), &apps);
+        assert_eq!(routing.pinned(), Some(1));
         send(&[0xb0, 21, 127]);
         h.update_targets(&mut routing, Some(1), &apps);
         assert_eq!(routing.pinned(), None);

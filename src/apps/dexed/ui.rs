@@ -1052,9 +1052,11 @@ pub fn paint_bar(c: &mut Canvas, p: &Pal, m: &Model, view_x: i32) {
     draw_text(c, &format!("PLATTER  {}  {}", m.lit_name, m.lit_txt), 24, BAR_Y + 17, Face::M14, p.dim, -1, 2.0);
     let (track_x, track_w) = (8, 784);
     let (thumb_w, labels) = bar_geometry(view_x);
+    // each name's box is centred on the name the shell's tap test aims at (nearest label), one label-step wide
+    let box_w = (track_w - thumb_w) / (SCREENS as i32 - 1) - 4;
     for i in 0..SCREENS {
         let cx = track_x + labels[i];
-        c.rect(track_x + i as i32 * (track_w / SCREENS as i32), BAR_Y + 24, track_w / SCREENS as i32 - 4, 20, p.paper2);
+        c.rect(cx - box_w / 2, BAR_Y + 24, box_w, 20, p.paper2);
         let near = ((view_x - sx(i)).abs()) < W / 2;
         draw_text(c, NAMES[i], cx, BAR_Y + 24 + 15, Face::M14, if near { p.ink } else { p.dim }, 0, 0.0);
     }

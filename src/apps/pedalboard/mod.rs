@@ -123,6 +123,8 @@ pub struct PedalboardApp {
     tap: TapTempo,
     t0: Instant,
     tap_flash: u32,
+    /// the last slider pressed and when (seconds since `t0`): a second press inside 0.45 s resets it to default
+    wide_tap: Option<(usize, f32)>,
     toast: (String, u32),
     board_name: String,
     board_count: usize,
@@ -192,7 +194,7 @@ impl PedalboardApp {
         ui.favs = favs;
         ui.recent = recent;
         let mut app = PedalboardApp {
-            sh, ui, canvas: Canvas::new(PW, PH), scenes, pre, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0,
+            sh, ui, canvas: Canvas::new(PW, PH), scenes, pre, cur_scene: None, dir, tap: TapTempo::default(), t0: Instant::now(), tap_flash: 0, wide_tap: None,
             toast: (String::new(), 0), board_name: String::new(), board_count: 0, preset_req: false, board_tick: 0, pitch: None, pitch_hold: 0, cents: 0.0, a4: 440.0, tuner_tick: 0, scene_cv, last_scene_cv: -1, exp_now: [0.0; NEXP],
             touch: None, prev_pads: [false; 16], prev_stick: 0.0, built_rate: 48000.0, bus, out_bus, out_l, out_r, gain, taken: false, dirty: false, nam_warned: [0; SLOTS], wide_on: false, slide: None, slide_able: false, core: WideCore::new(), at: 0, seen: 0, bd: None, started: false,
         };
@@ -1106,6 +1108,39 @@ impl PedalboardApp {
             WOut::Touch { id, fx, fy, phase } => self.touch_wide(id, fx, fy, phase),
             WOut::Act(a) => self.wide_act(a),
             WOut::Set { id, t, idx, first } => {
+                // a double tap on a slider puts it back to its default
+                let now = self.t0.elapsed().as_secs_f32();
+                let again = first && self.wide_tap.map(|(p, at)| p == id && now - at < 0.45).unwrap_or(false);
+                if first {
+                    self.wide_tap = if again { None } else { Some((id, now)) };
+                }
+                if again {
+                    if id <= RAMP {
+                        let slot = self.ui.slot;
+                        self.ui.ctl = id;
+                        let d = match self.def(slot) {
+                            Some(d) if id != RAMP && id < d.ctls.len() => d.ctls[id].def,
+                            _ => 0.4,
+                        };
+                        self.set_norm(slot, id, d);
+                    } else if let Some(a) = wide::board_act(id) {
+                        let d = match a {
+                            Act::Bal | Act::Width | Act::PanOut | Act::InGain => 0.5,
+                            Act::OutGain => 0.7,
+                            Act::Wet => 1.0,
+                            Act::BpmSlide => (100.0 - 30.0) / 270.0,
+                            _ => t,
+                        };
+                        if let Act::Toe(i) = a {
+                            // the toe has no position until it is set: -1 is "off"
+                            self.sh.slots[self.ui.slot].toe[i].set(-1.0);
+                        } else {
+                            self.slide(a, d);
+                        }
+                        self.dirty = true;
+                    }
+                    return;
+                }
                 if id <= RAMP {
                     let slot = self.ui.slot;
                     if first {

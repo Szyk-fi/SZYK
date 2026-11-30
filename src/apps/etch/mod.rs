@@ -157,10 +157,16 @@ pub struct Seq {
     cum: Vec<f32>,
     /// How far the position has gone by the end of the loop, turns (what the next loop begins with added).
     pub shift: f32,
+    /// Playback time scale (the Scratch length setting as a fraction): `pos` and `fader` read the pattern through
+    /// `model::length_warp`, so the motor, the fader table and the sound all follow the same shortened scratches.
+    pub scale: f32,
 }
 
 impl Seq {
     pub fn build(pats: &[Pattern], h: &Humanise, take: u32) -> Seq {
+        Self::build_scaled(pats, h, take, 1.0)
+    }
+    pub fn build_scaled(pats: &[Pattern], h: &Humanise, take: u32, scale: f32) -> Seq {
         let total: f32 = pats.iter().map(|p| p.len()).sum();
         let total_bars = (total / BEATS_PER_BAR).max(1.0);
         let mut parts = Vec::with_capacity(pats.len());
@@ -175,17 +181,19 @@ impl Seq {
             cum[k] = cum[k - 1] + parts[k - 1].r.pos(parts[k - 1].pat.len()) - parts[k].r.pos(0.0);
         }
         let shift = parts.last().map_or(0.0, |l| cum[parts.len() - 1] + l.r.pos(l.pat.len())) - parts.first().map_or(0.0, |f| f.r.pos(0.0));
-        Seq { parts, total, cum, shift }
+        Seq { parts, total, cum, shift, scale: scale.clamp(0.05, 1.0) }
     }
     pub fn part_index(&self, phase: f32) -> usize {
         self.parts.iter().rposition(|p| p.start <= phase + 1e-6).unwrap_or(0)
     }
     /// The position (turns) at `phase` beats into the loop: continuous from one pattern to the next.
     pub fn pos(&self, phase: f32) -> f32 {
+        let phase = model::length_warp(phase, self.scale).min(self.total);
         let k = self.part_index(phase);
         self.cum[k] + self.parts[k].r.pos(phase - self.parts[k].start)
     }
     pub fn fader(&self, phase: f32) -> f32 {
+        let phase = model::length_warp(phase, self.scale).min(self.total);
         let k = self.part_index(phase);
         self.parts[k].r.fader(phase - self.parts[k].start)
     }
@@ -217,6 +225,8 @@ pub struct BuiltFor {
     pub gen: u64,
     pub h: Humanise,
     pub chain: Vec<Pattern>,
+    /// The Scratch length setting (percent) the loops were built with.
+    pub len: i32,
 }
 
 /// A technique number moved on an EDITED pattern: the new numbers wait here for a choice (KEEP AS EDITED, REGENERATE
@@ -635,7 +645,7 @@ impl EtchApp {
     }
 
     fn build_for(&self) -> BuiltFor {
-        BuiltFor { gen: self.gen, h: self.humanise(), chain: if self.sh.get(P_CHAIN) != 0 { self.playing_patterns() } else { Vec::new() } }
+        BuiltFor { gen: self.gen, h: self.humanise(), chain: if self.sh.get(P_CHAIN) != 0 { self.playing_patterns() } else { Vec::new() }, len: self.sh.get(P_LENGTH).clamp(25, 100) }
     }
 
     /// Builds what will be played from the start, and puts the platter's zero where it is now so that nothing moves
@@ -643,8 +653,9 @@ impl EtchApp {
     pub fn prepare_play(&mut self) {
         let pats = self.playing_patterns();
         let h = self.humanise();
-        let cur = Seq::build(&pats, &h, 0);
-        let next = Seq::build(&pats, &h, 1);
+        let sc = length_scale(&self.sh.t);
+        let cur = Seq::build_scaled(&pats, &h, 0, sc);
+        let next = Seq::build_scaled(&pats, &h, 1, sc);
         self.sh.set_zero(self.reading.angle - cur.pos(0.0) as f64 * TAU);
         self.publish_seq(&cur, 0, &next);
         self.play = Some(Play { cur, cur_gen: self.gen, next, loop_idx: 0, acc: 0.0, built: self.build_for() });
@@ -688,11 +699,13 @@ impl EtchApp {
         if l == pl.loop_idx && !changed {
             return;
         }
-        let soft = changed && built.gen == defer && built.h == pl.built.h && built.chain == pl.built.chain;
+        // a change of Scratch length alone also waits for the next loop, so the platter does not jump mid-loop
+        let soft = changed && (built.gen == defer || built.gen == pl.built.gen) && built.h == pl.built.h && built.chain == pl.built.chain;
         let h = built.h;
+        let sc = built.len as f32 / 100.0;
         let pats = if built.chain.is_empty() { vec![self.pat.clone()] } else { built.chain.clone() };
         if soft && l == pl.loop_idx {
-            pl.next = Seq::build(&pats, &h, (l + 1).max(0) as u32);
+            pl.next = Seq::build_scaled(&pats, &h, (l + 1).max(0) as u32, sc);
             pl.built = built;
             self.sh.put_fader(((l + 1) & 1) as usize, &pl.next.levels());
             return;
@@ -702,12 +715,12 @@ impl EtchApp {
         }
         if l > pl.loop_idx && l == pl.loop_idx + 1 && !changed {
             // the loop that was next is now this one, and the one after it is made
-            let after = Seq::build(&pats, &h, (l + 1) as u32);
+            let after = Seq::build_scaled(&pats, &h, (l + 1) as u32, sc);
             pl.cur = std::mem::replace(&mut pl.next, after);
             pl.cur_gen = pl.built.gen;
         } else {
-            pl.cur = Seq::build(&pats, &h, l.max(0) as u32);
-            pl.next = Seq::build(&pats, &h, (l + 1).max(0) as u32);
+            pl.cur = Seq::build_scaled(&pats, &h, l.max(0) as u32, sc);
+            pl.next = Seq::build_scaled(&pats, &h, (l + 1).max(0) as u32, sc);
             pl.cur_gen = built.gen;
         }
         pl.loop_idx = l;

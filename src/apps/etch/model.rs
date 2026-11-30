@@ -515,7 +515,9 @@ pub const V_INERTIA: usize = 39;
 pub const V_START: usize = 40;
 pub const V_BRAKE: usize = 41;
 pub const V_COAST: usize = 42;
-pub const NP: usize = 43;
+/// Playback length: how long each beat's scratch takes when played, percent of the time it was drawn in.
+pub const P_LENGTH: usize = 43;
+pub const NP: usize = 44;
 
 pub static DEFS: [Def; NP] = [
     dw("Mode", 0, MODES as i32 - 1, 0),
@@ -581,7 +583,26 @@ pub static DEFS: [Def; NP] = [
     d("Brake time", 100, 5000, 1000, 10),
     // seconds: the coast's time constant with no drive and no brake
     d("Coast time", 1, 120, 20, 1),
+    // playback length: each beat of the pattern is played in this share of the beat and then held until the next
+    // beat, so every scratch keeps its start but is played faster and shorter (100: as drawn)
+    d("Scratch length", 25, 100, 33, 1),
 ];
+
+/// The time scale playback applies: 0.25 to 1.0 (P_LENGTH as a fraction).
+pub fn length_scale(t: &crate::apps::voice_kit::Table<NP>) -> f32 {
+    (t.get(P_LENGTH).clamp(25, 100) as f32) / 100.0
+}
+
+/// The pattern time (beats into the loop) played at loop phase `phase` with time scale `s`: each beat's content is
+/// played in the first `s` of that beat and then held at the beat's end, so the end of every beat (and of the loop)
+/// is where it was, and the position and the fader stay continuous.
+pub fn length_warp(phase: f32, s: f32) -> f32 {
+    if s >= 0.999 {
+        return phase;
+    }
+    let k = phase.floor();
+    k + ((phase - k) / s.max(0.05)).min(1.0)
+}
 
 pub const CURVES: [&str; 3] = ["SMOOTH", "SHARP", "CUT"];
 pub const FHOLDS: [&str; 2] = ["HOLD CUTS", "HOLD OPENS"];

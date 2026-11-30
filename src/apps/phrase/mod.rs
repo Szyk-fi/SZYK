@@ -464,6 +464,15 @@ impl PhraseApp {
         }
     }
 
+    /// Which of the played instrument's own settings picks its sound (its engine, model, preset, patch...), so the
+    /// slide can put it right beside "Plays". None when the lane plays nothing, its own voices, or an instrument that
+    /// published no such setting.
+    pub fn engine_row(&self) -> Option<usize> {
+        const WORDS: [&str; 9] = ["engine", "preset", "model", "patch", "program", "sound", "algo", "voice", "kit"];
+        let s = self.routes[self.lane()].settings();
+        WORDS.iter().find_map(|w| s.iter().position(|x| x.label.to_lowercase().contains(w)))
+    }
+
     pub fn list(&self) -> Vec<Row> {
         let mut v = vec![Row::Plays];
         v.extend((0..self.routes[self.lane()].settings().len()).map(Row::Inst));

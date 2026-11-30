@@ -48,7 +48,11 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 use std::time::Instant;
 
-pub const MIN_BPM: f32 = 30.0;
+/// Was 30. The beat is an f64 accumulated per block (`end_block`), so a slow tempo is as exact as a fast one: at 1
+/// BPM a 256-frame block adds ~8.9e-8 beats, far above f64's resolution, and fractional tempos (1.5 BPM) are fine.
+/// Callers that divide by the tempo already guard with `.max(1.0)` or their own clamp, so 1 BPM is the floor.
+/// Negative (reverse) tempo is not supported: `step_at`/`poll` and every app assume the beat only grows.
+pub const MIN_BPM: f32 = 1.0;
 pub const MAX_BPM: f32 = 300.0;
 /// MIDI clock's resolution.
 pub const PPQN: f64 = 24.0;

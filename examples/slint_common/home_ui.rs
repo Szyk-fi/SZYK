@@ -186,7 +186,7 @@ slint::slint! {
         in-out property <int> keyboard-choice <=> self.key-target-index;
         callback keyboard-target-picked(int);
         key-target-selected(i) => { root.keyboard-target-picked(i); }
-        key-target-current-available: !root.on-home && (root.pad-lock-available || root.play-surface);
+        key-target-current-available: !root.on-home;
         callback midi-arm-clicked();
         midi-arm-toggled => { root.midi-arm-clicked(); }
         // Non-"" while the active app claims F2 for its own grid mode

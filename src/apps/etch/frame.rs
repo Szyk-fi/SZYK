@@ -55,6 +55,7 @@ impl EtchApp {
             V_INERTIA => format!("{v} KG CM2"),
             V_START | V_BRAKE => format!("{v} MS"),
             V_COAST => format!("{v} S"),
+            P_LENGTH => format!("{v}%"),
             _ => format!("{v}"),
         }
     }
@@ -123,7 +124,7 @@ impl EtchApp {
             }
             Row::P(i) => {
                 let big = match i {
-                    P_TEMPO | H_TIMING | H_DRIFT | H_PUSH | H_LAG | H_GHOST | H_TIRED | P_LEVEL | P_CUE | M_HOLDK | P_REDUCE => 5,
+                    P_TEMPO | H_TIMING | H_DRIFT | H_PUSH | H_LAG | H_GHOST | H_TIRED | P_LEVEL | P_CUE | M_HOLDK | P_REDUCE | P_LENGTH => 5,
                     M_INERTIA => 20,
                     V_INERTIA | V_START | V_BRAKE => 10,
                     P_GRID => 4,
@@ -164,7 +165,7 @@ impl EtchApp {
     pub fn groups(&self) -> Vec<(&'static str, Vec<Row>)> {
         use Row::*;
         vec![
-            ("TEMPO AND SOUND", vec![P(P_MODE), Sound, P(P_LEVEL), P(P_TEMPO), P(P_TEMPO_FINE), P(P_SYNC), P(P_CUE), P(P_PITCH), P(P_CURVE), P(P_FHOLD), P(P_CHAIN)]),
+            ("TEMPO AND SOUND", vec![P(P_MODE), Sound, P(P_LEVEL), P(P_TEMPO), P(P_TEMPO_FINE), P(P_LENGTH), P(P_SYNC), P(P_CUE), P(P_PITCH), P(P_CURVE), P(P_FHOLD), P(P_CHAIN)]),
             ("GRID AND RECORD", vec![P(P_SNAP), P(P_GRID), P(P_COUNTIN), P(P_CLICK), P(P_CLICKLVL), P(P_OVERDUB), P(P_TAKES), P(P_SIMPLIFY), P(P_REDUCE), P(P_QSTR), P(P_STRETCH), P(P_SHIFT)]),
             ("HUMANISE", vec![P(H_ON), P(H_TIMING), P(H_DRIFT), P(H_PUSH), P(H_LAG), P(H_GHOST), P(H_TIRED), P(H_EACH), P(H_SEED)]),
             ("MOTOR", vec![P(P_TORQUE), TorquePreset, P(M_INERTIA), InertiaPreset, P(M_CEIL), P(M_LEAD), P(M_LEADMS), P(M_HOLDK), P(M_LAGDEG)]),

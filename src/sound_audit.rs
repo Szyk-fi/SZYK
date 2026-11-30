@@ -334,3 +334,34 @@ fn starlab_reverb_tank_passes_the_test_tone_at_defaults_and_through_every_preset
     eprintln!("STARLAB PRESETS: {} presets, {} problems", entries.len(), bad.len());
     assert!(bad.is_empty(), "presets:\n{}", bad.join("\n"));
 }
+
+/// -1 dBFS: the loudest an app's own output may be after its first action at its default settings. The Mixer soft-clips
+/// every app (`tanh`) and then the master, so anything near or over full scale here is heard as overblown, squashed sound.
+const LEVEL_CEILING: f32 = 0.891;
+
+/// Level check across the registry: every instrument, played the way a person first plays it (a pad, a note, PLAY) at its
+/// defaults, must peak below -1 dBFS on its own output, before the Mixer's soft clip. An app over the line is listed with
+/// its peak in dBFS so its output trim can be fixed at the source. `SOUND_AUDIT_PRINT=1` prints every app's peak.
+#[test]
+#[ignore = "level audit: run with --ignored to list hot apps"]
+fn every_instrument_peaks_below_minus_1_dbfs_at_its_defaults() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let ms = rig_ms();
+    let mut rig = Rig::new();
+    let mut hot = Vec::new();
+    for (i, m) in ms.iter().enumerate() {
+        if is_silent_by_design(&m.id).is_some() || (m.category == "effect" && m.audio_in) {
+            continue;
+        }
+        let mut peak = 0.0f32;
+        for a in [Action::Pad, Action::Note, Action::Play] {
+            let o = after(&mut rig, i, a);
+            peak = peak.max(o.peak);
+            if o.peak >= AUDIBLE { break; }
+        }
+        let db = 20.0 * peak.max(1e-9).log10();
+        if print_on() { eprintln!("LEVEL {:<16} peak {peak:.3} ({db:+.1} dBFS)", m.id); }
+        if peak >= LEVEL_CEILING { hot.push(format!("{}: peak {peak:.3} ({db:+.1} dBFS)", m.id)); }
+    }
+    assert!(hot.is_empty(), "{} app(s) peak at or above -1 dBFS at their defaults:\n{}", hot.len(), hot.join("\n"));
+}

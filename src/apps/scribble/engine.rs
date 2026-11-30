@@ -225,6 +225,9 @@ impl Engine {
             }
         }
         let lv = sh.get(P_LEVEL) as f32 / 100.0;
+        // Level 80 (the default) is unity, so what REEL and RISER hear passes through at its own level. The headroom that
+        // keeps a one-shot over a break off the clamp below (and the Mixer's tanh after it) is in the sounds Scribble
+        // makes itself: see `sounds::HEADROOM`.
         let target = lv * lv / 0.64;
         let k = glide_k(0.01, self.sr);
         let mut peak = self.peak * 0.97;

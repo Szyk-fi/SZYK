@@ -53,7 +53,9 @@ impl Routing {
             .chain(
                 apps.iter()
                     .enumerate()
-                    .filter(|(_, (n, a))| !n.is_empty() && !crate::util::instance::is_copy(n) && (a.supports_pad_lock() || a.play_surface()))
+                    // Every app can be armed (the on-screen ARM button is in every app's frame); only the
+                    // shell's own system screens (Settings, Mixer) never take notes.
+                    .filter(|(_, (n, a))| !n.is_empty() && !crate::util::instance::is_copy(n) && a.system_role().is_none())
                     .map(|(i, _)| Target::Instrument(i)),
             )
             .collect()
@@ -91,7 +93,8 @@ impl Routing {
         }
     }
     pub fn toggle(&mut self, active: Option<usize>, apps: &Apps) {
-        if self.pinned().is_some() {
+        // ARM in an app that is not the armed one moves the arm here; in the armed app it disarms.
+        if self.pinned().is_some() && (self.pinned() == active || active.is_none()) {
             self.selection = Target::Off;
         } else if let Some(i) =
             active.filter(|i| Self::options(apps).contains(&Target::Instrument(*i)))
@@ -100,9 +103,12 @@ impl Routing {
         }
     }
     pub fn captures_keyboard(&self, active: Option<usize>, apps: &Apps) -> bool {
-        self.target(active)
-            .and_then(|i| apps.get(i))
-            .is_some_and(|(_, a)| a.supports_pad_lock() || a.play_surface())
+        let target = self.target(active);
+        // An app armed by hand (ARM / F6) takes the keyboard even when it never declared pads.
+        target.is_some() && target == self.pinned()
+            || target
+                .and_then(|i| apps.get(i))
+                .is_some_and(|(_, a)| a.supports_pad_lock() || a.play_surface())
     }
 
     /// Called once per UI frame, before background work and the foreground tick.
@@ -326,6 +332,9 @@ mod tests {
         routing.toggle(Some(0), &apps);
         let frame = routing.route(Some(0), &mut apps, held());
         apps[0].1.tick(&frame);
+        // ARM in another app moves the arm there; ARM in the armed app disarms.
+        routing.toggle(Some(1), &apps);
+        assert_eq!(routing.selection(), Target::Instrument(1));
         routing.toggle(Some(1), &apps);
         assert_eq!(routing.selection(), Target::Off);
         let screen = routing.route(Some(1), &mut apps, held());

@@ -19,6 +19,19 @@ pub const LEVELS: usize = 4;
 pub const PEAKS: usize = 120;
 /// A player's file is cut to this many seconds (the platter's ring is one sound, not a whole record side).
 pub const MAX_SECONDS: f32 = 30.0;
+/// What every sound Scribble makes itself is scaled by: half scale, -6 dB. The breaks and the "ah" come out of a tanh
+/// at full scale and the kit's hits peak near it, so a one-shot fired over a break went past full scale, hit the
+/// engine's clamp and then the Mixer's tanh: that is what made Scribble sound overblown. Trimming them here (and not
+/// the whole output) leaves what Scribble hears from another app (REEL, RISER) and the player's own files at their
+/// own level.
+pub const HEADROOM: f32 = 0.5;
+
+fn trimmed(mut x: Vec<f32>) -> Vec<f32> {
+    for v in x.iter_mut() {
+        *v *= HEADROOM;
+    }
+    x
+}
 
 pub struct Sound {
     pub name: String,
@@ -260,7 +273,8 @@ fn stab() -> Vec<f32> {
 
 /// A steady 440 Hz tone, one second (a whole number of cycles, so it loops clean): for hearing what the platter does.
 fn tone() -> Vec<f32> {
-    (0..secs(1.0)).map(|i| (TAU * 440.0 * i as f32 / RATE).sin() * 0.5).collect()
+    // full scale here; `builtins` trims it to 0.5 like every other built-in sound
+    (0..secs(1.0)).map(|i| (TAU * 440.0 * i as f32 / RATE).sin()).collect()
 }
 
 pub struct Kit {
@@ -269,20 +283,20 @@ pub struct Kit {
 
 pub fn kit() -> &'static Kit {
     static K: OnceLock<Kit> = OnceLock::new();
-    K.get_or_init(|| Kit { hits: std::array::from_fn(hit) })
+    K.get_or_init(|| Kit { hits: std::array::from_fn(|w| trimmed(hit(w))) })
 }
 
 /// The two sounds beside the drums under SCRATCH's one-shot pads.
 pub fn extras() -> &'static [Vec<f32>; 2] {
     static E: OnceLock<[Vec<f32>; 2]> = OnceLock::new();
-    E.get_or_init(|| [stab(), ah()])
+    E.get_or_init(|| [trimmed(stab()), trimmed(ah())])
 }
 
 /// The built-in sounds for the platter, in the order the SOUND row steps through them.
 pub fn builtins() -> &'static [Arc<Sound>] {
     static B: OnceLock<Vec<Arc<Sound>>> = OnceLock::new();
     B.get_or_init(|| {
-        let s = |name: &str, d: Vec<f32>, bpm: f32, beats: f32| Arc::new(Sound::new(name, d, bpm, beats));
+        let s = |name: &str, d: Vec<f32>, bpm: f32, beats: f32| Arc::new(Sound::new(name, trimmed(d), bpm, beats));
         vec![
             s("Break 01", brk(92.0, 0.18, ["x.....x...x.....x.....x..xx.....", "....x.......x.......x..o....x..o", "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.", "..............x...............x.", "x.........x.....x.........x....."]), 92.0, 8.0),
             s("Break 02", brk(100.0, 0.0, ["x..x..x...x..x..x..x..x...x.x...", "....x..o.o..x.......x..o.o..x.xx", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "......x.......x.......x.......x.", "x.......x.......x.......x......."]), 100.0, 8.0),

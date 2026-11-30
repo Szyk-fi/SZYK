@@ -31,6 +31,8 @@ pub struct Rig {
 impl Rig {
     pub fn new() -> Rig {
         let app = EtchApp::bare(Arc::new(Clock::new()));
+        // the tests below were written for patterns played as drawn; Scratch length has tests of its own
+        app.sh.t.set(P_LENGTH, 100);
         Rig { app, eng: Engine::new(SR as f32), out: Vec::new(), input: Input::default(), block_us: Vec::new(), clock_gap: Vec::new() }
     }
     pub fn audio(&mut self, frames: usize) {
@@ -2373,4 +2375,27 @@ fn down_moves_the_sheet_and_the_mode_down_and_up_moves_them_up() {
     assert_eq!(r.app.mode(), 1, "Down is the next mode on the rail");
     r.app.tick(&up);
     assert_eq!(r.app.mode(), 0, "Up is the one before");
+}
+
+#[test]
+fn scratch_length_plays_each_beat_shorter_and_lands_where_it_did() {
+    // the warp: identity at 100%, each beat's content in the first third at 33%, held to the beat's end
+    assert_eq!(length_warp(2.5, 1.0), 2.5);
+    assert!((length_warp(1.165, 0.33) - 1.5).abs() < 1e-4);
+    assert_eq!(length_warp(1.5, 0.33), 2.0);
+    assert_eq!(DEFS[P_LENGTH].default, 33);
+    let p = library::all()[0].pattern.clone();
+    let full = Seq::build_scaled(std::slice::from_ref(&p), &Humanise::OFF, 0, 1.0);
+    let short = Seq::build_scaled(std::slice::from_ref(&p), &Humanise::OFF, 0, 0.33);
+    assert_eq!(full.shift, short.shift, "a loop ends where it did");
+    assert_eq!(full.cells(), short.cells(), "the fader table is the loop's length");
+    let beats = p.len() as i32;
+    for k in 0..beats {
+        let k = k as f32;
+        // every beat starts where it did, its content is done a third of the way in, and it holds until the next
+        assert!((short.pos(k) - full.pos(k)).abs() < 1e-4);
+        assert!((short.pos(k + 0.33) - full.pos(k + 1.0)).abs() < 1e-3);
+        assert!((short.pos(k + 0.8) - full.pos(k + 1.0)).abs() < 1e-3);
+        assert!((short.fader(k + 0.165) - full.fader(k + 0.5)).abs() < 1e-3);
+    }
 }

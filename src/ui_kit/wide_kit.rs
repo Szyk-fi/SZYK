@@ -301,7 +301,16 @@ struct Drag {
     r: Rect,
     fixed: bool,
     steps: i32,
+    /// Where the finger landed (canvas x) and the value then (0..1, and the step for a stepped slider). A press only
+    /// selects; the value moves relative to these once the finger has travelled `SLOP` px.
+    x0: f32,
+    t0: f32,
+    i0: i32,
+    live: bool,
 }
+
+/// How far a finger travels on a slider before the value starts to follow it (a tap selects, never jumps).
+pub const SLOP: f32 = 6.0;
 
 /// The state every wide app keeps: where the finger is, the view it came down on, fine adjust, the panel it wants in
 /// view, the D-pad hop and the pan settings.
@@ -399,8 +408,8 @@ impl WideCore {
                 continue;
             }
             match &w.kind {
-                Kind::Slider { id, steps, cur, .. } => {
-                    let d = Drag { id: *id, custom: false, r: w.r, fixed: w.fixed, steps: *steps };
+                Kind::Slider { id, steps, cur, frac, .. } => {
+                    let d = Drag { id: *id, custom: false, r: w.r, fixed: w.fixed, steps: *steps, x0: cx, t0: frac.clamp(0.0, 1.0), i0: *cur, live: false };
                     self.drag = Some(d);
                     if *steps > 1 {
                         self.fine.begin(w.r.w as f32, *steps - 1, *cur, cx);
@@ -408,7 +417,7 @@ impl WideCore {
                     return (true, self.drag_to(d, cx, y, true));
                 }
                 Kind::Custom { id, touch: true } => {
-                    let d = Drag { id: *id, custom: true, r: w.r, fixed: w.fixed, steps: 0 };
+                    let d = Drag { id: *id, custom: true, r: w.r, fixed: w.fixed, steps: 0, x0: cx, t0: 0.0, i0: 0, live: true };
                     self.drag = Some(d);
                     return (true, self.drag_to(d, cx, y, true));
                 }
@@ -428,14 +437,34 @@ impl WideCore {
             let fy = ((cy - d.r.y as f32) / d.r.h as f32).clamp(0.0, 1.0);
             return Out::Touch { id: d.id, fx, fy, phase: if first { Phase::Down } else { Phase::Move } };
         }
-        let t = ((cx - d.r.x as f32) / d.r.w as f32).clamp(0.0, 1.0);
+        // The press selects: it reports the value as it is (so the app can light the control and see a double tap)
+        // and the value only follows once the finger has travelled, relative to where it landed.
+        if first {
+            return if d.steps > 1 {
+                let max = d.steps - 1;
+                let i = d.i0.clamp(0, max);
+                Out::Set { id: d.id, t: i as f32 / max as f32, idx: i, first }
+            } else {
+                Out::Set { id: d.id, t: d.t0, idx: -1, first }
+            };
+        }
+        let dx = cx - d.x0;
+        if !d.live {
+            if dx.abs() < SLOP {
+                return Out::None;
+            }
+            if let Some(dd) = self.drag.as_mut() {
+                dd.live = true;
+            }
+        }
+        let t = (d.t0 + dx / d.r.w.max(1) as f32).clamp(0.0, 1.0);
         if d.steps > 1 {
             let max = d.steps - 1;
-            let idx = match if first { None } else { self.fine.moved(cx) } {
+            let idx = match self.fine.moved(cx) {
                 // fine: relative to where the finger paused, one step to every six px
                 Some(v) => v,
                 None => {
-                    let v = if d.steps <= 8 { ((t * d.steps as f32).floor() as i32).min(max) } else { (t * max as f32).round() as i32 };
+                    let v = (d.i0 as f32 + dx / d.r.w.max(1) as f32 * d.steps as f32).round().clamp(0.0, max as f32) as i32;
                     self.fine.set_value(v);
                     v
                 }
@@ -612,15 +641,20 @@ mod tests {
         let view = (panel_x(1) - 48) as f32;
         let r = ws[2].r;
         let wx = |cx: f32| cx - view;
+        // the press selects: it reports the value as it is (0.5), not where the finger landed
         let (_, out) = c.pointer_at(&ws, wx(r.x as f32 + r.w as f32 * 0.25), r.y as f32 + 10.0, view);
         match out {
-            Out::Set { id, t, idx, first } => assert!(id == 7 && idx == -1 && first && (t - 0.25).abs() < 0.01, "{out:?}"),
+            Out::Set { id, t, idx, first } => assert!(id == 7 && idx == -1 && first && (t - 0.5).abs() < 0.01, "{out:?}"),
             o => panic!("{o:?}"),
         }
-        // the view has moved on since, the slider stays under the finger: the same window x is the same canvas x
-        let (_, out) = c.pointer_at(&ws, wx(r.x as f32 + r.w as f32 * 0.75), r.y as f32 + 10.0, view + 300.0);
+        // a wobble under SLOP changes nothing
+        let (_, out) = c.pointer_at(&ws, wx(r.x as f32 + r.w as f32 * 0.25) + SLOP - 1.0, r.y as f32 + 10.0, view);
+        assert_eq!(out, Out::None, "a tap does not move the value");
+        // the view has moved on since, the slider stays under the finger: the same window x is the same canvas x;
+        // a quarter-track drag moves the value a quarter, relative to the landing point
+        let (_, out) = c.pointer_at(&ws, wx(r.x as f32 + r.w as f32 * 0.5), r.y as f32 + 10.0, view + 300.0);
         match out {
-            Out::Set { t, first, .. } => assert!((t - 0.75).abs() < 0.01 && !first),
+            Out::Set { t, first, .. } => assert!((t - 0.75).abs() < 0.01 && !first, "{out:?}"),
             o => panic!("{o:?}"),
         }
         let (_, out) = c.pointer_at(&ws, wx(r.x as f32 + 9999.0), 0.5, view);
@@ -636,7 +670,9 @@ mod tests {
         let view = (panel_x(1) - 48) as f32;
         let pick = ws[4].r;
         let (_, out) = c.pointer_at(&ws, pick.x as f32 - view + pick.w as f32 * 0.99, pick.y as f32 + 5.0, view);
-        assert!(matches!(out, Out::Set { idx: 3, .. }), "four positions, the right edge is the last: {out:?}");
+        assert!(matches!(out, Out::Set { idx: 2, first: true, .. }), "the press keeps the current step: {out:?}");
+        let (_, out) = c.pointer_at(&ws, pick.x as f32 - view + pick.w as f32 * 0.99 + pick.w as f32 * 0.5, pick.y as f32 + 5.0, view);
+        assert!(matches!(out, Out::Set { idx: 3, .. }), "four positions, a drag right reaches the last: {out:?}");
         c.pointer_at::<A>(&ws, -1.0, -1.0, 0.0);
         // the 100-step slider on a 170 px track is coarser than 3 px a step? no: 1.7 px a step, so it gets fine
         let fine_r = ws[3].r;

@@ -96,8 +96,9 @@ static SECS: [SecDef; 12] = [
     SecDef { name: "HARM", view: V_STARS, rows: &[Row::P(P_PROG), Row::P(P_HARM), Row::P(P_COMP), Row::P(P_BASS)] },
     SecDef { name: "MIX", view: V_TERRAIN, rows: &[Row::P(P_LV0), Row::P(P_LV1), Row::P(P_LV2), Row::P(P_LV3)] },
     SecDef { name: "LANES", view: V_TERRAIN, rows: &[Row::P(P_ON0), Row::P(P_ON1), Row::P(P_ON2), Row::P(P_ON3)] },
-    SecDef { name: "OUT", view: V_FALL, rows: &[Row::P(P_LANE), Row::Plays, Row::P(P_KIT), Row::P(P_KEY)] },
-    SecDef { name: "TIME", view: V_TERRAIN, rows: &[Row::P(P_BPM), Row::P(P_SYNC)] },
+    // OUT gets the played instrument's engine / preset beside "Plays" (see `slide_pages`), so KEY moved to TIME
+    SecDef { name: "OUT", view: V_FALL, rows: &[Row::P(P_LANE), Row::Plays, Row::P(P_KIT)] },
+    SecDef { name: "TIME", view: V_TERRAIN, rows: &[Row::P(P_BPM), Row::P(P_SYNC), Row::P(P_KEY)] },
 ];
 
 const ONE: Panel = Panel { name: "PHRASE", width: W };
@@ -223,7 +224,15 @@ fn key(c: &mut Canvas, r: Rect, label: &str, on: bool, ink: u32) {
 impl PhraseApp {
     pub fn slide_pages(&self) -> Vec<Page> {
         let mut v = vec![Page::Home];
-        v.extend(SECS.iter().map(|s| Page::Rows { name: s.name.to_string(), view: s.view, rows: s.rows.to_vec() }));
+        let engine = self.engine_row();
+        v.extend(SECS.iter().map(|s| {
+            let mut rows = s.rows.to_vec();
+            // the instrument's engine / preset sits right under "Plays", turned like any row
+            if let (Some(e), Some(at)) = (engine, rows.iter().position(|r| *r == Row::Plays)) {
+                rows.insert(at + 1, Row::Inst(e));
+            }
+            Page::Rows { name: s.name.to_string(), view: s.view, rows }
+        }));
         let inst: Vec<Row> = (0..self.routes[self.lane()].settings().len()).map(Row::Inst).collect();
         let parts = inst.chunks(4).count();
         for (k, part) in inst.chunks(4).take(3).enumerate() {

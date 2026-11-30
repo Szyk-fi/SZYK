@@ -1094,8 +1094,8 @@ fn main() {
             if let Some(idx) = *active_for_f.borrow() {
                 if apps_for_f.borrow()[idx].1.grid_mode_label().is_some() {
                     apps_for_f.borrow_mut()[idx].1.toggle_grid_mode();
-                } else if apps_for_f.borrow()[idx].1.supports_pad_lock() {
-                    // The bar only says MIDI ARM when this is true, so the button only acts then.
+                } else {
+                    // Any app can be armed (see Routing::options).
                     routing_for_f.borrow_mut().toggle(Some(idx), &apps_for_f.borrow());
                 }
             } else if tiles_for_f.get() { launcher_for_f.borrow_mut().category=0;list_for_f.borrow_mut().selected=0;tiles_for_f.set(false); } else { launcher_for_f.borrow_mut().cycle(1);list_for_f.borrow_mut().selected=0; }
@@ -1451,7 +1451,8 @@ fn main() {
             ui.set_live_platter_angle(angle.to_degrees().rem_euclid(360.0) as f32);
             // An app that has no use for the motor sees the platter as a jog wheel: turning it by hand scrolls
             // (half a turn a second is a full push on the old stick's vertical axis).
-            let jog = if motor.is_none() && held && !wide_app { (vel / std::f64::consts::PI).clamp(-1.0, 1.0) as f32 } else { 0.0 };
+            // On the home screen (main menu) the platter controls nothing: no jog, no scrolling of the tiles.
+            let jog = if !is_home && motor.is_none() && held && !wide_app { (vel / std::f64::consts::PI).clamp(-1.0, 1.0) as f32 } else { 0.0 };
             ui.set_live_stick_y(jog);
         }
         let clicks = ui.get_live_stick_clicks();

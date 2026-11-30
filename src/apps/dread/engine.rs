@@ -862,7 +862,9 @@ impl Engine {
             width: c(P::Width, 0.0),
             gain: {
                 let lv = c(P::Level, 0.0);
-                lv * lv * 2.0
+                // was lv*lv*2.0 (+6 dB at full Level) straight into the limiter, which then sat on the ceiling and
+                // sounded crushed; -6 dB of headroom so the limiter only catches peaks.
+                lv * lv
             },
             ceil: 10f32.powf(value(ix(P::Ceiling), e[ix(P::Ceiling)]) / 20.0),
         };

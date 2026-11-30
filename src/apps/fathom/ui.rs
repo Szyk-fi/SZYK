@@ -93,6 +93,19 @@ pub fn pitch_rect(k: usize) -> Rect {
     (304 + k as i32 * 244, 332, if k == 0 { 238 } else { 240 }, 48)
 }
 
+/// The LOOPS screen's bottom strip: the PRESET value, a page key, then five of the chosen voice's settings.
+pub fn preset_rect() -> Rect {
+    (12, 342, 130, 40)
+}
+pub fn vpage_rect() -> Rect {
+    (146, 342, 52, 40)
+}
+pub fn vparam_rect(k: usize) -> Rect {
+    (202 + k as i32 * 79, 342, 74, 40)
+}
+/// The short words of `VPARAMS`, in its order.
+pub const VPARAM_WORDS: [&str; 10] = ["SOURCE", "LENGTH", "PHRASE", "OFFSET", "LEVEL", "PAN", "OCTAVE", "PASS", "AGE", "REST"];
+
 /// m:ss, or h:mm:ss from an hour on.
 pub fn clock_text(secs: f32) -> String {
     let s = secs.max(0.0) as u64;
@@ -267,13 +280,28 @@ impl FathomApp {
             }
             t(c, "+ ADD VOICE (6 MAX)", r.0 + r.2 / 2, r.1 + 29, Face::M14, kit::SOFT, 0);
         }
-        t(c, "cycles", 12, 368, Face::R14, kit::DIM, -1);
-        let step = if axis_max > 60.0 { 20.0 } else { 10.0 };
-        let mut s = 0.0;
-        while s <= axis_max + 0.01 {
-            t(c, &format!("{} s", s as i32), LANE_X0 + (s * pxs) as i32, 368, Face::R14, kit::DIM, 0);
-            s += step;
+        // the bottom strip: PRESET, then the chosen voice's settings (tap one, then the dial turns it; a tap on the
+        // chosen one's left or right half steps it down or up)
+        let r = preset_rect();
+        tile(c, r, if self.preset_focus { accent() } else { kit::TILE });
+        let ink = if self.preset_focus { WHITE } else { kit::INK };
+        t(c, "PRESET", r.0 + 8, r.1 + 16, Face::R14, if self.preset_focus { WHITE } else { kit::DIM }, -1);
+        t(c, &kit::clip(&self.preset_name(), Face::M14, 0.0, r.2 - 16), r.0 + 8, r.1 + 35, Face::M14, ink, -1);
+        let page = (self.vparam % VPARAMS.len()) / 5;
+        let r = vpage_rect();
+        tile(c, r, kit::TILE);
+        t(c, &format!("V{}", self.sel_voice + 1), r.0 + r.2 / 2, r.1 + 16, Face::M14, kit::INK, 0);
+        t(c, &format!("{}/2", page + 1), r.0 + r.2 / 2, r.1 + 35, Face::R14, kit::DIM, 0);
+        for k in 0..5 {
+            let p = page * 5 + k;
+            let r = vparam_rect(k);
+            let on = !self.preset_focus && p == self.vparam % VPARAMS.len();
+            tile(c, r, if on { accent() } else { kit::TILE });
+            let val = self.show(vp(self.sel_voice, VPARAMS[p]));
+            t(c, VPARAM_WORDS[p], r.0 + 6, r.1 + 16, Face::R14, if on { WHITE } else { kit::DIM }, -1);
+            t(c, &kit::clip(&val.to_lowercase(), Face::M14, 0.0, r.2 - 12), r.0 + 6, r.1 + 35, Face::M14, if on { WHITE } else { kit::INK }, -1);
         }
+        let _ = pxs;
         // the right column
         let h = self.horizon();
         let r = horizon_rect();

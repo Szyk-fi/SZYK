@@ -49,7 +49,15 @@ fn press(a: &mut PedalboardApp, w: &Wd<WAct>, frac: f32) {
     let (cx, cy) = w.r.center();
     let cx = w.r.x as f32 + w.r.w as f32 * frac + if frac == 0.5 { cx - (w.r.x as f32 + w.r.w as f32 * 0.5) } else { 0.0 };
     let x = if w.fixed { cx } else { cx - view };
-    a.pointer_wide(x, cy, view);
+    if frac == 0.5 {
+        a.pointer_wide(x, cy, view);
+    } else {
+        // a press on a slider only selects it: land at the left end and draw the finger out to `frac`, so the
+        // value moves up by about `frac` of the track from where it was
+        let x0 = x - w.r.w as f32 * frac + 1.0;
+        a.pointer_wide(x0, cy, view);
+        a.pointer_wide(x, cy, view);
+    }
     a.pointer_wide(-1.0, -1.0, view);
 }
 

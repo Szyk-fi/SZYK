@@ -396,8 +396,10 @@ pub fn draw_all(spec: &SlideSpec, ctx: &Ctx, scroll: f32) -> Vec<u8> {
 enum Drag {
     Bar,
     Nav { x: f32, s: f32 },
-    Slider { ctrl: usize },
-    Macro { ctrl: usize, x0: i32 },
+    /// A finger on a slider: where it landed and the value then. The value only moves once the finger travels
+    /// (relative, so a tap selects and never jumps the value).
+    Slider { ctrl: usize, y0: f32, v0: f32, live: bool },
+    Macro { ctrl: usize, x0: f32, v0: f32, live: bool },
     Hero,
 }
 
@@ -426,13 +428,20 @@ pub struct Slide {
     drag: Option<Drag>,
     down: bool,
     ox: f32,
+    /// The last control a finger landed on, and when: a second landing on it soon after is a double tap (reset).
+    last_tap: Option<(usize, std::time::Instant)>,
 }
+
+/// How far (window pixels) a finger travels on a slider or macro before it starts moving the value.
+pub const DRAG_SLOP: f32 = 6.0;
+/// Two taps on the same control within this many seconds put it back to its default.
+pub const DOUBLE_TAP_SECS: f32 = 0.4;
 
 impl Slide {
     pub fn new(spec: &'static SlideSpec) -> Slide {
         let dir = crate::util::saves_dir().join(crate::util::instance::save_key(spec.key));
         let dark = load_theme(&dir).unwrap_or_else(system_dark);
-        Slide { spec, scroll: 0.0, target: 0.0, dark, lit: spec.macros[0], preset: 0, secs: 0.0, dir, motor: Motor::OFF, ride: Ride::new(), drag: None, down: false, ox: 0.0 }
+        Slide { spec, scroll: 0.0, target: 0.0, dark, lit: spec.macros[0], preset: 0, secs: 0.0, dir, motor: Motor::OFF, ride: Ride::new(), drag: None, down: false, ox: 0.0, last_tap: None }
     }
 
     /// Where the saves of this app live (theme), and the theme found there. Tests point it at a scratch folder.
@@ -604,17 +613,23 @@ impl Slide {
     fn hit(&mut self, host: &mut dyn PlayHost, h: Hit, lx: f32, ly: f32) {
         match h {
             Hit::Preset(i) => self.load_preset(host, i),
+            // A tap selects (lights) the control and never moves it; the value follows the finger only once it
+            // travels, relative to where it landed. A second tap on the same control soon after resets it.
             Hit::Macro(ctrl) => {
                 self.lit = ctrl;
-                let k = self.spec.macros.iter().position(|m| *m == ctrl).unwrap_or(0);
-                let x0 = macro_x(k);
-                self.drag = Some(Drag::Macro { ctrl, x0 });
-                self.set(host, ctrl, (lx - x0 as f32) / 140.0);
+                if self.double_tap(host, ctrl) {
+                    return;
+                }
+                let v0 = host.kit_norm(ctrl).unwrap_or(0.0);
+                self.drag = Some(Drag::Macro { ctrl, x0: lx, v0, live: false });
             }
             Hit::Slider(ctrl) => {
                 self.lit = ctrl;
-                self.drag = Some(Drag::Slider { ctrl });
-                self.set(host, ctrl, 1.0 - (ly - SL_Y0 as f32) / SL_H as f32);
+                if self.double_tap(host, ctrl) {
+                    return;
+                }
+                let v0 = host.kit_norm(ctrl).unwrap_or(0.0);
+                self.drag = Some(Drag::Slider { ctrl, y0: ly, v0, live: false });
             }
             Hit::Hero => {
                 self.drag = Some(Drag::Hero);
@@ -645,10 +660,41 @@ impl Slide {
                 self.scroll = v;
                 self.target = v;
             }
-            Drag::Slider { ctrl } => self.set(host, ctrl, 1.0 - (y - SL_Y0 as f32) / SL_H as f32),
-            Drag::Macro { ctrl, x0 } => self.set(host, ctrl, (lx - x0 as f32) / 140.0),
+            Drag::Slider { ctrl, y0, v0, live } => {
+                let d = y0 - y;
+                if live || d.abs() >= DRAG_SLOP {
+                    self.drag = Some(Drag::Slider { ctrl, y0, v0, live: true });
+                    self.last_tap = None;
+                    self.set(host, ctrl, v0 + d / SL_H as f32);
+                }
+            }
+            Drag::Macro { ctrl, x0, v0, live } => {
+                let d = lx - x0;
+                if live || d.abs() >= DRAG_SLOP {
+                    self.drag = Some(Drag::Macro { ctrl, x0, v0, live: true });
+                    self.last_tap = None;
+                    self.set(host, ctrl, v0 + d / 140.0);
+                }
+            }
             Drag::Hero => self.hero_at(host, lx, y),
         }
+    }
+
+    /// A finger landing on `ctrl`: true (and the control back at its default) when it is the second landing on the
+    /// same control within `DOUBLE_TAP_SECS`.
+    fn double_tap(&mut self, host: &mut dyn PlayHost, ctrl: usize) -> bool {
+        let now = std::time::Instant::now();
+        if let Some((c, t)) = self.last_tap {
+            if c == ctrl && now.duration_since(t).as_secs_f32() <= DOUBLE_TAP_SECS {
+                self.last_tap = None;
+                if ctrl < host.kit_control_count() {
+                    host.kit_reset(ctrl);
+                }
+                return true;
+            }
+        }
+        self.last_tap = Some((ctrl, now));
+        false
     }
 
     fn up(&mut self) {
@@ -879,6 +925,16 @@ pub mod conformance {
         lift(app);
         frames(app, 2, &Input::default());
     }
+    fn drag(app: &mut dyn App, from: (f32, f32), to: (f32, f32)) {
+        press(app, from.0, from.1);
+        for k in 1..=8 {
+            let t = k as f32 / 8.0;
+            app.slint_pointer_wide(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t, 0.0);
+        }
+        frames(app, 2, &Input::default());
+        lift(app);
+        frames(app, 2, &Input::default());
+    }
     fn goto(app: &mut dyn App, spec: &SlideSpec, sc: usize) {
         let sw = BAR_W / spec.count() as f32;
         tap(app, BAR_X + (sc as f32 + 0.5) * sw, NAMES_HIT as f32 + 8.0);
@@ -971,9 +1027,15 @@ pub mod conformance {
                 Some(s) => s.value.clone(),
                 None => format!("{:?}", app.paint_window(0, 800, 432).iter().map(|b| *b as u64).sum::<u64>()),
             };
+            // a tap only selects: the value stays
+            let before = seen(app);
             tap(app, cx, SL_Y0 as f32 + 4.0);
+            assert_eq!(before, seen(app), "{}: a tap on a slider selects it and leaves the value", page.name);
+            // (wait out the double-tap window so the next landing is not a reset)
+            std::thread::sleep(std::time::Duration::from_millis(450));
+            drag(app, (cx, (SL_Y0 + SL_H) as f32 - 4.0), (cx, SL_Y0 as f32 + 4.0));
             let hi = seen(app);
-            tap(app, cx, (SL_Y0 + SL_H) as f32 - 4.0);
+            drag(app, (cx, SL_Y0 as f32 + 4.0), (cx, (SL_Y0 + SL_H) as f32 - 4.0));
             let lo = seen(app);
             assert_ne!(hi, lo, "{}: the first slider moves from top to bottom", page.name);
         }
@@ -986,9 +1048,9 @@ pub mod conformance {
             Some(s) => s.value.clone(),
             None => format!("{:?}", app.paint_window(0, 800, 432).iter().map(|b| *b as u64).sum::<u64>()),
         };
-        tap(app, mx + 4.0, MACRO_Y as f32 + 40.0);
+        drag(app, (mx + 136.0, MACRO_Y as f32 + 40.0), (mx + 4.0, MACRO_Y as f32 + 40.0));
         let lo = seen(app);
-        tap(app, mx + 136.0, MACRO_Y as f32 + 40.0);
+        drag(app, (mx + 4.0, MACRO_Y as f32 + 40.0), (mx + 136.0, MACRO_Y as f32 + 40.0));
         assert_ne!(lo, seen(app), "the first macro moves across its width");
 
         // K1 turns screens, K2 turns the lit value, R1 goes on, the stick click goes home

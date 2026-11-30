@@ -91,6 +91,7 @@ fn set_label(i: usize) -> String {
     match i {
         P_TEMPO => "BPM",
         P_TEMPO_FINE => "BPM FINE",
+        P_LENGTH => "SCRATCH LENGTH",
         P_SNAP => "SNAP GRID",
         P_GRID => "CUSTOM GRID",
         P_CUE => "SOUND START",
@@ -162,7 +163,7 @@ impl EtchApp {
                     vec![Note(2), Note(12)]
                 }
             }
-            3 => vec![Set(P_TEMPO), Set(P_TEMPO_FINE), PatSwing, PatBars, Set(P_SNAP), Set(P_GRID)],
+            3 => vec![Set(P_TEMPO), Set(P_TEMPO_FINE), PatSwing, PatBars, Set(P_SNAP), Set(P_GRID), Set(P_LENGTH)],
             4 => vec![PatSound, Set(P_CUE), Set(P_PITCH), Set(P_LEVEL), Set(P_CURVE), Set(P_FHOLD)],
             5 => vec![Set(P_COUNTIN), Set(P_CLICK), Set(P_CLICKLVL), Set(P_TAKES), Set(P_OVERDUB), Set(P_SIMPLIFY), Set(P_REDUCE)],
             6 => vec![Set(P_QSTR), Set(P_STRETCH), Set(P_SHIFT), QuantNow, StretchNow, SquashNow],

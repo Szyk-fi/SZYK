@@ -138,6 +138,14 @@ fn a_finger_on_a_slider_sets_it() {
     r.a.sel_ch = 0;
     let w = r.a.wide_ws().into_iter().find(|w| matches!(&w.kind, WKind::Slider { id, .. } if *id == cp(0, C_PURIFY))).unwrap();
     let view = view_of_panel(panel_of(&w)) as f32;
+    let before = r.a.sh.p(cp(0, C_PURIFY));
+    // a tap only selects the slider: the value stays
+    r.a.pointer_wide(w.r.x as f32 + w.r.w as f32 * 0.9 - view, w.r.y as f32 + 24.0, view);
+    r.a.pointer_wide(-1.0, -1.0, view);
+    assert!((r.a.sh.p(cp(0, C_PURIFY)) - before).abs() < 1e-3, "a tap moved it to {}", r.a.sh.p(cp(0, C_PURIFY)));
+    // a drag from the left end out to 90% moves it up by about 0.9 of the track
+    r.a.sh.set(cp(0, C_PURIFY), 0.0);
+    r.a.pointer_wide(w.r.x as f32 + 1.0 - view, w.r.y as f32 + 24.0, view);
     r.a.pointer_wide(w.r.x as f32 + w.r.w as f32 * 0.9 - view, w.r.y as f32 + 24.0, view);
     r.a.pointer_wide(-1.0, -1.0, view);
     assert!(r.a.sh.p(cp(0, C_PURIFY)) > 0.7, "{}", r.a.sh.p(cp(0, C_PURIFY)));

@@ -148,6 +148,10 @@ pub struct FathomApp {
     last_global_sig: u64,
     pub armed: bool,
     preset_request: bool,
+    /// The preset the LOOPS screen's PRESET value shows (an index into `bank::presets()`).
+    pub preset_ix: usize,
+    /// The LOOPS screen's PRESET value was tapped last: the dial turns the preset, not the voice's setting.
+    pub preset_focus: bool,
     ticked: bool,
     pub frames: u32,
     pub run_serial: u64,
@@ -232,6 +236,8 @@ impl FathomApp {
             last_global_sig: 0,
             armed: true,
             preset_request: false,
+            preset_ix: 0,
+            preset_focus: false,
             ticked: false,
             frames: 0,
             run_serial: 0,
@@ -265,6 +271,36 @@ impl FathomApp {
         self.sel_node = None;
         self.sel_ev = None;
         self.put_scene();
+    }
+
+    /// Steps the LOOPS screen's PRESET value by `d` and loads that preset: its settings, and its scene slot when it
+    /// names one. Settings the preset does not name stay as they are (as the shell's preset sheet does).
+    pub fn step_preset(&mut self, d: i32) {
+        let all = bank::presets();
+        if all.is_empty() {
+            return;
+        }
+        self.preset_ix = (self.preset_ix as i32 + d.signum()).rem_euclid(all.len() as i32) as usize;
+        let p = &all[self.preset_ix];
+        let mut slot = None;
+        for &(i, x) in &p.vals {
+            if i == G_SCENE {
+                slot = Some(x.max(0) as usize);
+            } else {
+                self.sh.t.set(i, x);
+            }
+        }
+        if let Some(k) = slot {
+            self.load_slot(k);
+        }
+        self.sync_dirty(false);
+        self.say(format!("PRESET {}: {}", self.preset_ix + 1, p.name.to_uppercase()));
+    }
+
+    /// The name of the preset the PRESET value shows.
+    pub fn preset_name(&self) -> String {
+        let all = bank::presets();
+        all.get(self.preset_ix % all.len().max(1)).map_or("none".to_string(), |p| p.name.to_string())
     }
 
     /// A signature of what makes a voice's phrase: when it changes, the phrase is asked for again.

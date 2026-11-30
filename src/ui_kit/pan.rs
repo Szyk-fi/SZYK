@@ -653,6 +653,10 @@ enum Gesture {
     App { view_x: f32 },
     /// The thumb (or a tap on the track that turned into a drag): the finger's x less the grab point.
     Slider { grab: f32, last_t: f64 },
+    /// A finger down on the slider strip that has not yet moved past `SLOP`: a lift here is a tap, and a tap lands
+    /// exactly on the section under the finger (centred, no momentum). Past `SLOP` it becomes a `Slider` drag with
+    /// `grab` (the thumb's grab point when it came down on the thumb, else the thumb's centre).
+    BarTap { x0: f32, grab: f32 },
     /// A press on the platter-mode tile (it toggled on the press; the rest of the gesture is nothing).
     Toggle,
     /// A press on an edge strip: a tap pages, a drag pans.
@@ -776,6 +780,12 @@ impl WideShell {
                     }
                     pan.release_slider(settings.momentum);
                 }
+                Gesture::BarTap { x0, .. } => {
+                    // a tap: the section whose name is nearest the finger, centred, by the settle spring (no flick)
+                    let k = pan.panel_at_label(x0 - TRACK_X as f32, pan.track_w());
+                    pan.stop_velocity();
+                    pan.snap_to_panel(k, true);
+                }
                 Gesture::Toggle => {}
                 Gesture::Strip { dir, .. } => {
                     pan.nudge_panel(dir);
@@ -806,12 +816,14 @@ impl WideShell {
                 } else if on_slider(x, y) {
                     let ((tx, tw), _) = slider_geometry(pan);
                     if x >= tx as f32 && x < (tx + tw) as f32 {
-                        self.gesture = Gesture::Slider { grab: x - tx as f32, last_t: now };
+                        // on the thumb: a drag takes the thumb where it was grabbed, a tap still picks the section
+                        self.gesture = Gesture::BarTap { x0: x, grab: x - tx as f32 };
                     } else {
-                        // a tap on a label goes to its panel; a finger that goes on moving takes the thumb
+                        // a tap on a section goes to it at once (centred); a finger that goes on moving takes the thumb
                         let k = pan.panel_at_label(x - TRACK_X as f32, pan.track_w());
+                        pan.stop_velocity();
                         pan.snap_to_panel(k, true);
-                        self.gesture = Gesture::Slider { grab: tw as f32 / 2.0, last_t: now };
+                        self.gesture = Gesture::BarTap { x0: x, grab: tw as f32 / 2.0 };
                     }
                 } else if let Some(dir) = edge_strip(spec, x, y) {
                     self.gesture = Gesture::Strip { dir, x0: x };
@@ -831,6 +843,15 @@ impl WideShell {
                 let tw = pan.track_w();
                 pan.set_from_thumb_timed(x - TRACK_X as f32 - grab, tw, (now - last_t) as f32);
                 self.gesture = Gesture::Slider { grab, last_t: now };
+            }
+            Gesture::BarTap { x0, grab } => {
+                // still a tap until the finger travels past the slop; then the thumb follows it (no speed carried in
+                // from the jump, so a lift right after cannot fling the view past the section)
+                if (x - x0).abs() > SLOP {
+                    let tw = pan.track_w();
+                    pan.set_from_thumb(x - TRACK_X as f32 - grab, tw);
+                    self.gesture = Gesture::Slider { grab, last_t: now };
+                }
             }
             Gesture::Toggle => {}
             Gesture::Strip { dir: _, x0 } => {
