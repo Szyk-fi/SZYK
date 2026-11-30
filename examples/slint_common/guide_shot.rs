@@ -32,7 +32,7 @@ pub fn render(directory: &str) {
     let registry = Registry::new(registry::standard_context(
         Arc::new(AtomicF32::new(1000.0)), Arc::new(audio_devices::AudioDeviceState::new("Offline preview".into())),
         Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::clone(&audio),
-        Arc::new(AtomicF32::new(1.0)), Arc::clone(&mixer), Arc::new(apps::prism::PrismCcTargets::new()),
+        Arc::new(AtomicF32::new(1.0)), Arc::clone(&mixer),
         Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(midi_map::MidiMap::new()),
         Arc::new(theme::ThemeColor::new(theme::ACCENT_DEFAULT_HUE, theme::ACCENT_DEFAULT_SAT, theme::ACCENT_DEFAULT_VAL)),
         Arc::new(theme::ThemeColor::new(theme::BG_DEFAULT_HUE, theme::BG_DEFAULT_SAT, theme::BG_DEFAULT_VAL)),

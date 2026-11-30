@@ -547,7 +547,7 @@ mod tests {
         assert_eq!(a.slide.as_ref().unwrap().scroll, 800.0, "the pedal's section came into view");
         let slot = a.ui.slot;
         assert_eq!(slot, a.slot_at(pos));
-        // the last EDIT section: its first slider row follows the finger
+        // the last EDIT section: a tap on its first slider row only selects it, a drag along it sets it
         let secs = a.slide_secs();
         let last = secs.iter().rposition(|s| matches!(s, Sec::Edit(_))).unwrap();
         goto(&mut a, last);
@@ -558,11 +558,24 @@ mod tests {
         }).expect("a control row on the last EDIT section");
         let view = (last as i32 * W) as f32;
         let y = r.y as f32 + r.h as f32 / 2.0;
-        tap(&mut a, r.x as f32 - view + r.w as f32 - 3.0, y);
-        let hi = a.sh.slots[slot].pos(id);
-        tap(&mut a, r.x as f32 - view + 3.0, y);
-        let lo = a.sh.slots[slot].pos(id);
-        assert!(hi > lo, "control {id} went from {hi} to {lo} with the finger");
+        let (left, right) = (r.x as f32 - view + 3.0, r.x as f32 - view + r.w as f32 - 3.0);
+        let before = a.sh.slots[slot].pos(id);
+        tap(&mut a, right, y);
+        assert_eq!(a.sh.slots[slot].pos(id), before, "a tap selects control {id} and leaves it");
+        assert_eq!(a.ui.ctl, id, "and the tap selected it");
+        let drag = |a: &mut PedalboardApp, from: f32, to: f32| {
+            a.wide_tap = None; // later than a double tap
+            a.slint_pointer_wide(from, y, 0.0);
+            for k in 1..=8 {
+                a.slint_pointer_wide(from + (to - from) * k as f32 / 8.0, y, 0.0);
+            }
+            a.slint_pointer_wide(-1.0, -1.0, 0.0);
+            frames(a, 2);
+            a.sh.slots[slot].pos(id)
+        };
+        let lo = drag(&mut a, right, left);
+        let hi = drag(&mut a, left, right);
+        assert!(hi > lo, "control {id} went from {lo} to {hi} with the finger dragged along it");
     }
 
     #[test]

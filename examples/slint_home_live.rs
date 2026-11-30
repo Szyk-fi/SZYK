@@ -604,7 +604,6 @@ fn main() {
     let modbus = Arc::new(ModBus::new());
     let audio_bus = Arc::new(AudioBus::new());
     let mixer_bus = Arc::new(MixerBus::new());
-    let prism_cc = Arc::new(apps::prism::PrismCcTargets::new());
 
     let engine = audio::new_engine(Arc::clone(&master_volume));
     let (mut audio_host, device_state) = AudioHost::open_resilient(Arc::clone(&engine));
@@ -632,7 +631,6 @@ fn main() {
         Arc::clone(&audio_bus),
         Arc::clone(&master_volume),
         Arc::clone(&mixer_bus),
-        Arc::clone(&prism_cc),
         Arc::clone(&show_cpu),
         Arc::clone(&midi_map),
         Arc::clone(&accent),

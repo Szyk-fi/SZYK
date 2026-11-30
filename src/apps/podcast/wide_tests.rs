@@ -143,7 +143,8 @@ fn a_finger_on_a_slider_sets_it() {
     r.a.pointer_wide(w.r.x as f32 + w.r.w as f32 * 0.9 - view, w.r.y as f32 + 24.0, view);
     r.a.pointer_wide(-1.0, -1.0, view);
     assert!((r.a.sh.p(cp(0, C_PURIFY)) - before).abs() < 1e-3, "a tap moved it to {}", r.a.sh.p(cp(0, C_PURIFY)));
-    // a drag from the left end out to 90% moves it up by about 0.9 of the track
+    // a drag from the left end out to 90% moves it up by about 0.9 of the track (later than a double tap)
+    r.a.wide_tap = None;
     r.a.sh.set(cp(0, C_PURIFY), 0.0);
     r.a.pointer_wide(w.r.x as f32 + 1.0 - view, w.r.y as f32 + 24.0, view);
     r.a.pointer_wide(w.r.x as f32 + w.r.w as f32 * 0.9 - view, w.r.y as f32 + 24.0, view);

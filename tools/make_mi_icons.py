@@ -214,10 +214,6 @@ ICONS2 = {
     "teletype": ("utility", "Teletype", [              # a standing stone with a carved mark
         S("M15.5 38 V17 Q15.5 9.5 24 9.5 Q32.5 9.5 32.5 17 V38 Z"), S("M24 17 V31"), S("M24 21 L29 17"), S("M24 27 L29 23")]),
     # ---- cv: diamond ----
-    # ---- the delay that was called after a module ----
-    "rainmaker": ("effect", "Rainmaker", [         # taps in a row, each quieter, in still water
-        DOT(11.5, 21, 3.6), DOT(19, 21, 3.1), DOT(26, 21, 2.6), DOT(32, 21, 2.0), DOT(37, 21, 1.4),
-        S("M10 31 H38"), S("M15 36.5 H33")]),
 }
 
 ICONS.update(ICONS2)

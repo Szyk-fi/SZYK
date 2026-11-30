@@ -1144,12 +1144,17 @@ impl PedalboardApp {
                 if id <= RAMP {
                     let slot = self.ui.slot;
                     if first {
+                        // a press only selects: writing the reported value back would snap it to the slider's grid
                         self.ui.ctl = id;
+                        return;
                     }
                     let res = wide::res_of(self.def(slot), id);
                     let n = if idx >= 0 && res > 1 { idx as f32 / (res - 1) as f32 } else { t };
                     self.set_norm(slot, id, n);
                 } else if let Some(a) = wide::board_act(id) {
+                    if first {
+                        return;
+                    }
                     self.slide(a, t);
                     self.dirty = true;
                 }

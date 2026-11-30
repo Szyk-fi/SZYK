@@ -22,6 +22,11 @@
 mod blocks;
 #[path = "patina/wear.rs"]
 mod wear;
+#[path = "patina/icons.rs"]
+mod icons;
+/// The slide (look #2 "Kassett"): `create()` sets it, so the older tests stay on the Szyk panel.
+#[path = "patina/slide.rs"]
+pub mod slide;
 
 use super::szyk_kit::{fill, polyline, scene, small, title, trace_push, trace_read, ParamDef, Params};
 use super::voice_kit::{hardware_input, publish, source_shape, step_source, SourceReader};
@@ -113,6 +118,14 @@ pub struct PatinaApp {
     from: Cell<usize>,
     prev_pads: u16,
     taken: bool,
+    /// The slide (`slide.rs`); `None`: the Szyk panel and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// The bank HOME's tiles show, PADS SET B, the wear last seen (the bank follows a new wear), a finger on HOME's keys.
+    view_bank: usize,
+    set_b: bool,
+    seen_wear: usize,
+    key_down: bool,
+    slide_down: bool,
 }
 
 impl PatinaApp {
@@ -145,6 +158,106 @@ impl PatinaApp {
             from: Cell::new(0),
             prev_pads: 0,
             taken: false,
+            slide: None,
+            view_bank: DEFS[P_WEAR].default as usize / PER_BANK,
+            set_b: false,
+            seen_wear: DEFS[P_WEAR].default as usize,
+            key_down: false,
+            slide_down: false,
+        }
+    }
+
+    /// What the slide's pictures read besides the settings.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let sc = &self.scope;
+        let meters = vec![
+            ("VB".to_string(), self.view_bank as f32),
+            ("SETB".to_string(), if self.set_b { 1.0 } else { 0.0 }),
+            ("PAGE".to_string(), self.params.get(P_PAGE)),
+            ("POS".to_string(), sc[S_POS].get()),
+            ("REEL A".to_string(), sc[S_REEL_A].get()),
+            ("REEL B".to_string(), sc[S_REEL_B].get()),
+            ("SPEED".to_string(), sc[S_SPEED].get()),
+            ("Level".to_string(), sc[S_LEVEL].get()),
+        ];
+        let trace = trace_read(&sc[S_OUT..S_OUT + HISTORY + 1]);
+        let status = if self.sh.source.load(Ordering::Relaxed) == NO_SOURCE { "No input: pick Test Tone".to_string() } else { self.source_name() };
+        crate::ui_kit::slide_kit::Live { meters, trace, status, ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut crate::ui_kit::slide_kit::ParamsHost(&self.params))
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
+    /// Picks wear `ch` as A, or as B when PADS SET B is on or `b` is asked for.
+    fn pick(&mut self, ch: usize, b: bool) {
+        if ch >= NCH {
+            return;
+        }
+        if b || self.set_b {
+            self.params.set(P_TO, ch as f32);
+        } else {
+            self.params.set(P_WEAR, ch as f32);
+            self.params.set(P_PAGE, (ch / 16 + 1) as f32);
+        }
+    }
+
+    /// A finger landing on HOME's own keys (tiles, paging, A / B, default). True when one took it.
+    fn home_key(&mut self, x: f32, y: f32) -> bool {
+        let Some(s) = self.slide.as_ref() else { return false };
+        if s.scroll.abs() > 0.5 {
+            return false;
+        }
+        let lit = s.lit;
+        match slide::key_at(x, y) {
+            Some(slide::Key::Tile(j)) => self.pick(self.view_bank * PER_BANK + j, false),
+            Some(slide::Key::Prev) => self.view_bank = (self.view_bank + BANKS.len() - 1) % BANKS.len(),
+            Some(slide::Key::Next) => self.view_bank = (self.view_bank + 1) % BANKS.len(),
+            Some(slide::Key::Ab) => self.set_b = !self.set_b,
+            Some(slide::Key::Default) => {
+                if lit < DEFS.len() {
+                    self.params.reset(lit);
+                    if lit == P_WEAR {
+                        self.params.set(P_PAGE, (self.char_a() / 16 + 1) as f32);
+                    }
+                }
+            }
+            None => return false,
+        }
+        true
+    }
+
+    /// One frame with the slide up: the slide takes the platter, R1, K1, K2 and the D-pad; the pads pick the wear
+    /// (L1 or PADS SET B: the second one) and the hands age and morph, as on the panel.
+    fn tick_slide(&mut self, input: &Input, mut s: crate::ui_kit::slide_kit::Slide) {
+        s.tick(&mut crate::ui_kit::slide_kit::ParamsHost(&self.params), input);
+        self.slide = Some(s);
+        let mask = input.grid.iter().enumerate().fold(0u16, |m, (i, d)| m | ((*d as u16) << i));
+        let fresh = mask & !self.prev_pads;
+        self.prev_pads = mask;
+        if fresh != 0 {
+            let page = (self.params.get(P_PAGE) as usize).clamp(1, PAGES) - 1;
+            for pad in 0..16 {
+                if fresh >> pad & 1 == 1 {
+                    self.pick(page * 16 + crate::pad_order::rank(pad), input.shoulders[0]);
+                }
+            }
+        }
+        self.sh.hands[0].set(input.hands[0].clamp(0.0, 1.0));
+        self.sh.hands[1].set(input.hands[1].clamp(0.0, 1.0));
+        // HOME's tiles follow a newly picked wear to its bank
+        let a = self.char_a();
+        if a != self.seen_wear {
+            self.seen_wear = a;
+            self.view_bank = a / PER_BANK;
         }
     }
 
@@ -206,6 +319,62 @@ impl PatinaApp {
 impl App for PatinaApp {
     fn play_surface(&self) -> bool {
         true
+    }
+    fn wants_fullscreen(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().map(|s| s.spec.wide)
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.slide.as_ref().map(|s| s.motor)
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        let live = self.slide_live();
+        match self.slide.take() {
+            Some(s) => {
+                let out = self.slide_with(|h| s.paint(&*h, live));
+                self.slide = Some(s);
+                out
+            }
+            None => Vec::new(),
+        }
+    }
+    /// HOME's own keys answer first (the finger stays theirs until it lifts); everything else is the slide's.
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        let lift = x < 0.0 || y < 0.0;
+        if self.key_down {
+            if lift {
+                self.key_down = false;
+            }
+            return true;
+        }
+        if !lift && !self.slide_down && self.home_key(x, y) {
+            self.key_down = true;
+            return true;
+        }
+        self.slide_down = !lift;
+        match self.slide.take() {
+            Some(mut s) => {
+                let r = self.slide_with(|h| s.pointer(h, x, y));
+                self.slide = Some(s);
+                r
+            }
+            None => false,
+        }
+    }
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        if self.slide.is_some() {
+            // the slide's controls are the settings themselves, in their own order (the source is the shell's)
+            return self.params.rows().into_iter().map(|(label, value, _)| crate::app::Setting { label, value }).collect();
+        }
+        self.slint_rows().into_iter().filter(|(_, _, g)| !g).map(|(label, value, _)| crate::app::Setting { label, value }).collect()
     }
     fn owns_shoulders(&self) -> bool {
         true
@@ -290,6 +459,10 @@ impl App for PatinaApp {
     }
 
     fn tick(&mut self, input: &Input) {
+        if let Some(s) = self.slide.take() {
+            self.tick_slide(input, s);
+            return;
+        }
         if input.shoulder_press[1] {
             self.menu = !self.menu;
         }
@@ -336,6 +509,12 @@ impl App for PatinaApp {
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.menu {
             return SlintExtra::None;
         }
@@ -574,7 +753,20 @@ impl AudioProcessor for Proc {
 
 // `ctx` by that exact name: build.rs finds an app by this signature's text.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(PatinaApp::new(ctx.get(), ctx.get(), ctx.get()))
+    let mut app = PatinaApp::new(ctx.get(), ctx.get(), ctx.get());
+    app.slide = Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC));
+    Box::new(app)
+}
+
+/// A fresh app with its slide up, for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> PatinaApp {
+    let modbus = Arc::new(ModBus::new());
+    let mixer = Arc::new(MixerBus::new());
+    let bus = Arc::new(AudioBus::new());
+    let mut app = PatinaApp::new(modbus, mixer, bus);
+    app.slide = Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC));
+    app
 }
 
 #[cfg(test)]

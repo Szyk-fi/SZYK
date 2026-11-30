@@ -9,7 +9,6 @@
 //! Output: `showcase.wav` (the mix) and `showcase-silent.mp4` (the picture), muxed by the caller.
 //! Set SHOWCASE_AUDIO_ONLY=1 to skip the picture while tuning the music.
 use super::*;
-use crate::apps::prism;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, PlatformError, WindowAdapter};
 use slint::{PhysicalSize, Rgb8Pixel, SharedPixelBuffer};
@@ -29,7 +28,6 @@ fn build_registry() -> (Registry, Arc<MixerBus>) {
         Arc::new(AudioBus::new()),
         Arc::new(AtomicF32::new(1.0)),
         Arc::clone(&mixer),
-        Arc::new(prism::PrismCcTargets::new()),
         Arc::new(std::sync::atomic::AtomicBool::new(false)),
         Arc::new(midi_map::MidiMap::new()),
         Arc::new(theme::ThemeColor::new(theme::ACCENT_DEFAULT_HUE, theme::ACCENT_DEFAULT_SAT, theme::ACCENT_DEFAULT_VAL)),

@@ -795,9 +795,12 @@ impl PodcastApp {
                     self.sh.reset(id);
                     self.wide_tap = None;
                 } else {
-                    let res = wide::res_of(id);
-                    let v = if idx >= 0 && res > 1 { idx as f32 / (res - 1) as f32 } else { t };
-                    self.sh.set_n(id, v);
+                    // a press only selects: writing the reported value back would snap it to the slider's grid
+                    if !first {
+                        let res = wide::res_of(id);
+                        let v = if idx >= 0 && res > 1 { idx as f32 / (res - 1) as f32 } else { t };
+                        self.sh.set_n(id, v);
+                    }
                     if !matches!(defs()[id].unit, Unit::Bool | Unit::Pick(_)) {
                         self.focus = Focus::Ctl(id);
                     }

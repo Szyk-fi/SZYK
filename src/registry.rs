@@ -201,7 +201,6 @@ pub fn standard_context(
     audio_bus: Arc<AudioBus>,
     master_volume: Arc<crate::util::AtomicF32>,
     mixer_bus: Arc<crate::mixer_bus::MixerBus>,
-    prism_cc: Arc<crate::apps::prism::PrismCcTargets>,
     show_cpu: Arc<std::sync::atomic::AtomicBool>,
     midi_map: Arc<crate::midi_map::MidiMap>,
     accent: Arc<crate::theme::ThemeColor>,
@@ -209,7 +208,7 @@ pub fn standard_context(
     notes: Arc<NoteBus>,
 ) -> AppContext {
     let mut ctx = AppContext::new();
-    ctx.provide(devices).provide(modbus).provide(audio_bus).provide(mixer_bus).provide(prism_cc).provide(midi_map).provide(notes);
+    ctx.provide(devices).provide(modbus).provide(audio_bus).provide(mixer_bus).provide(midi_map).provide(notes);
     ctx.provide(Arc::new(crate::studio_link::StudioLink::new()));
     // The player's hands, published by the shell once per frame for the Pads node.
     ctx.provide(Arc::new(crate::player_bus::PlayerBus::new()));
@@ -261,7 +260,6 @@ mod installation_contract_tests {
 #[cfg(test)]
 pub(crate) mod manifest_contract_tests {
     use super::*;
-    use crate::apps::prism::PrismCcTargets;
     use crate::audio_devices::AudioDeviceState;
     use crate::midi_map::MidiMap;
     use crate::mixer_bus::MixerBus;
@@ -286,7 +284,6 @@ pub(crate) mod manifest_contract_tests {
             Arc::new(AudioBus::new()),
             Arc::new(AtomicF32::new(1.0)),
             Arc::new(MixerBus::new()),
-            Arc::new(PrismCcTargets::new()),
             Arc::new(std::sync::atomic::AtomicBool::new(false)),
             Arc::new(MidiMap::new()),
             Arc::new(theme::ThemeColor::new(theme::ACCENT_DEFAULT_HUE, theme::ACCENT_DEFAULT_SAT, theme::ACCENT_DEFAULT_VAL)),
@@ -965,7 +962,7 @@ pub(crate) mod manifest_contract_tests {
                 gaps.push(format!("instrument {iname}: settings read-only ({} rows)", rows.len()));
             }
         }
-        let want = ["Synth", "Plaits", "Sample Drum"];
+        let want = ["Synth", "Plaits"];
         // These keep Plays inside a group or a view of their own (a track, a
         // shape, the SETUP page, the PARAMS list) rather than at the top of a
         // flat menu, and Ledger's menu is the kit's control list, which has

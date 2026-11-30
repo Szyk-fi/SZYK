@@ -120,7 +120,9 @@ fn every_dread_preset_sounds_releases_and_differs() {
     if let Ok(p) = std::env::var("PRESET_REPORT") {
         std::fs::write(p, features::report(&samples, SR)).unwrap();
     }
-    let lim = Limits { peak_lo: 0.1, peak_hi: 0.9, ..Limits::SYNTH };
+    // the output gain is Level² (it was Level² x 2 and pinned the limiter), so a thin, quiet preset sits near half its
+    // old peak: 0.05 still catches a silent one
+    let lim = Limits { peak_lo: 0.05, peak_hi: 0.9, ..Limits::SYNTH };
     let v = features::violations(&samples, &params, SR, &lim, &rule);
     assert!(v.is_empty(), "{} violations:\n{}", v.len(), v.join("\n"));
 }

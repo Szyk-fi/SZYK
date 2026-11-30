@@ -2291,15 +2291,13 @@ mod app_integration_tests {
     fn controller_labels_match_the_selected_native_menu_in_grouped_apps() {
         use crate::apps;
         type Factory = fn(&crate::app::AppContext, &str) -> Box<dyn App>;
-        let factories: [(&str, Factory); 9] = [
+        let factories: [(&str, Factory); 7] = [
             ("pams", apps::pams::create),
             ("plaits", apps::plaits::create),
             ("beads", apps::beads::create),
             ("tinkertone", apps::tinkertone::create),
             ("voltage", apps::voltage::create),
-            ("rainmaker", apps::rainmaker::create),
             ("starlab", apps::starlab::create),
-            ("sample_drum", apps::sample_drum::create),
             ("clouds", apps::clouds::create),
         ];
         for (name, factory) in factories {

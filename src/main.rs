@@ -19,7 +19,6 @@
 use portamax_sim::*;
 
 use app::{App, Input};
-use apps::prism::PrismCcTargets;
 use audio_bus::AudioBus;
 use audio_devices::AudioHost;
 use controller::ControllerState;
@@ -75,19 +74,6 @@ fn fallback_grid_pad(note: u8) -> Option<usize> {
     Some(note as usize % 16)
 }
 
-/// Prism's macro knobs, direct-mapped from fixed CC numbers -- General
-/// Purpose Controllers 20-25, deliberately clear of the Push 2 region
-/// above (77-109) and CC1. Each one sets the *same* atomic
-/// `apps::prism::Params` reads (see `PrismCcTargets`), scaled from
-/// 0..127 to that knob's real range -- Activity/Preset are left out,
-/// see `PrismCcTargets`'s own doc comment for why.
-const PRISM_TIME_CC: u8 = 20;
-const PRISM_REPEATS_CC: u8 = 21;
-const PRISM_SHAPE_CC: u8 = 22;
-const PRISM_FILTER_CC: u8 = 23;
-const PRISM_MIX_CC: u8 = 24;
-const PRISM_SPACE_CC: u8 = 25;
-
 /// Push 2 encoders in User Mode send relative "2's complement" ticks:
 /// 1..63 = clockwise by that many, 65..127 = counter-clockwise (127 = -1).
 fn decode_relative(value: u8) -> i32 {
@@ -141,13 +127,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let controller = Arc::new(ControllerState::new());
     apps::grid_kit::register_with_push2();
     let _push2_device = controller::push2::Device::start(controller.clone(), master_volume.clone());
-    // Prism's macro knobs, shared directly with a fixed set of MIDI CC
-    // numbers (see PRISM_*_CC and handle_midi_message) -- the same
-    // atomics apps::prism::Params reads, threaded into Registry::new
-    // below, so a hardware CC knob and the in-app knob are one and
-    // the same value, not two that need reconciling.
-    let prism_cc = Arc::new(PrismCcTargets::new());
-
     // Shared registry of modulation targets any app can expose (e.g.
     // Plaits' Harmonics) for a modulation-source app (Pam's) to drive —
     // see modbus.rs. Created before the MIDI listener below since it
@@ -159,11 +138,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // a MIDI keyboard, or an Ableton Push 2 used as a grid/knob controller) ---
     let midi_cutoff = Arc::clone(&cutoff);
     let midi_controller = Arc::clone(&controller);
-    let midi_prism_cc = Arc::clone(&prism_cc);
     let midi_map_for_listener = Arc::clone(&midi_map);
     let midi_modbus = Arc::clone(&modbus);
     thread::spawn(move || {
-        if let Err(e) = run_midi_listener(midi_cutoff, midi_controller, midi_prism_cc, midi_map_for_listener, midi_modbus) {
+        if let Err(e) = run_midi_listener(midi_cutoff, midi_controller, midi_map_for_listener, midi_modbus) {
             eprintln!("MIDI listener stopped: {e}");
         }
     });
@@ -209,7 +187,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let device_state = Arc::new(device_state);
 
     println!("Running. Send MIDI CC1 on any connected port to sweep the synth cutoff.");
-    println!("Prism: CC{PRISM_TIME_CC}=Time CC{PRISM_REPEATS_CC}=Repeats CC{PRISM_SHAPE_CC}=Shape CC{PRISM_FILTER_CC}=Filter CC{PRISM_MIX_CC}=Mix CC{PRISM_SPACE_CC}=Space");
     println!("Menu: arrows to navigate, Enter to select. Esc: home.");
     println!("In an app: 1234/qwer/asdf/zxcv = grid, F1-F4 = top buttons, , . = D-pad left / right, [ ] = a MIDI controller's first encoder.");
 
@@ -233,7 +210,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Arc::clone(&audio_bus),
         Arc::clone(&master_volume),
         Arc::clone(&mixer_bus),
-        Arc::clone(&prism_cc),
         Arc::clone(&show_cpu),
         Arc::clone(&midi_map),
         Arc::clone(&accent),
@@ -437,7 +413,6 @@ fn handle_midi_message(
     message: &[u8],
     cutoff: &Arc<AtomicF32>,
     controller: &Arc<ControllerState>,
-    prism_cc: &Arc<PrismCcTargets>,
     midi_map: &Arc<midi_map::MidiMap>,
     modbus: &Arc<ModBus>,
 ) {
@@ -513,19 +488,6 @@ fn handle_midi_message(
                 controller.set_knob2_press();
             } else if data1 == HOME_CC && data2 >= 64 {
                 controller.set_home();
-            } else if data1 == PRISM_TIME_CC {
-                let v = data2 as f32 / 127.0;
-                prism_cc.time.set(apps::prism::MIN_TIME + v * (apps::prism::MAX_TIME - apps::prism::MIN_TIME));
-            } else if data1 == PRISM_REPEATS_CC {
-                prism_cc.repeats.set((data2 as f32 / 127.0) * apps::prism::MAX_REPEATS);
-            } else if data1 == PRISM_SHAPE_CC {
-                prism_cc.shape.set(data2 as f32 / 127.0);
-            } else if data1 == PRISM_FILTER_CC {
-                prism_cc.filter.set(data2 as f32 / 127.0);
-            } else if data1 == PRISM_MIX_CC {
-                prism_cc.mix.set(data2 as f32 / 127.0);
-            } else if data1 == PRISM_SPACE_CC {
-                prism_cc.space.set(data2 as f32 / 127.0);
             } else {
                 // Not one of the fixed control CCs above -- check the
                 // user's own MIDI Learn mappings (see midi_map.rs)
@@ -545,7 +507,6 @@ fn handle_midi_message(
 fn run_midi_listener(
     cutoff: Arc<AtomicF32>,
     controller: Arc<ControllerState>,
-    prism_cc: Arc<PrismCcTargets>,
     midi_map: Arc<midi_map::MidiMap>,
     modbus: Arc<ModBus>,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -574,13 +535,12 @@ fn run_midi_listener(
 
         let cutoff = Arc::clone(&cutoff);
         let controller = Arc::clone(&controller);
-        let prism_cc = Arc::clone(&prism_cc);
         let midi_map = Arc::clone(&midi_map);
         let modbus = Arc::clone(&modbus);
         let conn = midi_in.connect(
             &port,
             "portamax-sim-in",
-            move |_stamp, message, _| handle_midi_message(message, &cutoff, &controller, &prism_cc, &midi_map, &modbus),
+            move |_stamp, message, _| handle_midi_message(message, &cutoff, &controller, &midi_map, &modbus),
             (),
         );
         match conn {

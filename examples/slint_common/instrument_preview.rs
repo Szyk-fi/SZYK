@@ -1,7 +1,7 @@
 //! Offline visual verification with real module state and processors.
 //! Run the live example with --render-instruments OUTPUT_DIRECTORY.
 use super::*;
-use crate::apps::{collection, cv_out, prism};
+use crate::apps::{collection, cv_out};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, PlatformError, WindowAdapter};
 use slint::{PhysicalSize, Rgb8Pixel, SharedPixelBuffer};
@@ -605,7 +605,6 @@ fn registry_with_audio(audio_bus:Arc<AudioBus>) -> (Registry, Arc<ModBus>) {
         Arc::new(audio_devices::AudioDeviceState::new("Offline preview".into())),
         sensitivity, nav, Arc::clone(&preview_modbus), audio_bus,
         Arc::new(AtomicF32::new(1.0)), Arc::new(MixerBus::new()),
-        Arc::new(prism::PrismCcTargets::new()),
         Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(midi_map::MidiMap::new()),
         Arc::new(theme::ThemeColor::new(theme::ACCENT_DEFAULT_HUE, theme::ACCENT_DEFAULT_SAT, theme::ACCENT_DEFAULT_VAL)),
         Arc::new(theme::ThemeColor::new(theme::BG_DEFAULT_HUE, theme::BG_DEFAULT_SAT, theme::BG_DEFAULT_VAL)),
