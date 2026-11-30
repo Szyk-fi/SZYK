@@ -22,6 +22,7 @@ pub mod record;
 pub mod ride;
 pub mod show;
 pub mod wide;
+pub mod slide;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -64,6 +65,8 @@ pub struct PodcastApp {
     bus: Arc<AudioBus>,
     proc: Option<Box<dyn AudioProcessor>>,
     pub(crate) core: WideCore,
+    /// The slide (`slide.rs`): the panels as one long slide with its own bar. `None`: the wide canvas (its own tests).
+    pub(crate) slide: Option<slide::PcSlide>,
     at: usize,
     pub(crate) bank: usize,
     pub(crate) sel_pad: usize,
@@ -155,6 +158,7 @@ impl PodcastApp {
             bus,
             proc: Some(proc),
             core: WideCore::new(),
+            slide: None,
             at: 0,
             bank: 0,
             sel_pad: 0,
@@ -1108,6 +1112,9 @@ impl App for PodcastApp {
         self.core.tick();
         if let Some(f) = self.core.take_focus() {
             self.at = f;
+            if let Some(s) = self.slide.as_mut() {
+                s.goto(f);
+            }
         }
         self.wake_sources();
         self.prepare_rnn();
@@ -1122,7 +1129,12 @@ impl App for PodcastApp {
         }
         self.poll_job();
         self.poll_mp3();
-        self.tick_input(input);
+        if self.slide.is_some() {
+            let i2 = self.slide_tick(input);
+            self.tick_input(&i2);
+        } else {
+            self.tick_input(input);
+        }
     }
 
     fn draw(&mut self, fb: &mut crate::display::FrameBuffer) {
@@ -1152,26 +1164,44 @@ impl App for PodcastApp {
     }
 
     fn wide_modal(&self) -> bool {
-        self.kb.is_some()
+        self.kb.is_some() || self.slide.is_some()
+    }
+
+    /// The slide draws its own position bar; the platter stays the desk's.
+    fn wide_own_bar(&self) -> bool {
+        self.slide.is_some()
     }
 
     fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
-        Some(&wide::SPEC)
+        Some(if self.slide.is_some() { &slide::SPEC } else { &wide::SPEC })
     }
 
     fn paint_window(&mut self, view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        if self.slide.is_some() {
+            return self.slide_paint();
+        }
         self.paint_wide(view_x)
     }
 
     fn slint_pointer_wide(&mut self, x: f32, y: f32, view_x: f32) -> bool {
+        if self.slide.is_some() {
+            return self.slide_pointer(x, y);
+        }
         self.pointer_wide(x, y, view_x)
     }
 
     fn focus_panel(&mut self) -> Option<usize> {
+        if self.slide.is_some() {
+            return None;
+        }
         self.core.take_focus()
     }
 
     fn take_panel_hop(&mut self) -> i32 {
+        if self.slide.is_some() {
+            self.core.take_hop();
+            return 0;
+        }
         self.core.take_hop()
     }
 
@@ -1185,7 +1215,9 @@ impl App for PodcastApp {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(PodcastApp::new(ctx.get(), ctx.get(), ctx.get()))
+    let mut a = PodcastApp::new(ctx.get(), ctx.get(), ctx.get());
+    a.slide = Some(slide::PcSlide::new());
+    Box::new(a)
 }
 
 #[allow(dead_code)]
