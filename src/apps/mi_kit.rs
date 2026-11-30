@@ -790,6 +790,10 @@ pub trait Module: 'static {
     fn title(&self) -> String {
         Self::NAME.to_string()
     }
+    /// The module's slide (the shared `slide_kit` look), if it has one: its pages, pictures and presets.
+    fn slide(&self) -> Option<&'static crate::ui_kit::slide_kit::SlideSpec> {
+        None
+    }
 }
 
 pub struct MiApp<M: Module> {
@@ -800,12 +804,54 @@ pub struct MiApp<M: Module> {
     sensitivity: Arc<AtomicF32>,
     nav_speed: Arc<AtomicF32>,
     scope: Arc<Scope>,
+    /// The slide (`slide_kit`), for a module that has one.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 impl<M: Module> MiApp<M> {
     pub fn new(m: M, sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>) -> Self {
         let kit = PlayKit::new(m.kit_config(), !cfg!(test));
-        MiApp { m, kit, keys: Keys::default(), list: ParamList::new(), sensitivity, nav_speed, scope: Arc::new(Scope::new()) }
+        let slide = m.slide().map(crate::ui_kit::slide_kit::Slide::new);
+        MiApp { m, kit, keys: Keys::default(), list: ParamList::new(), sensitivity, nav_speed, scope: Arc::new(Scope::new()), slide }
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[allow(dead_code)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
+    /// One frame with the slide up: the play kit and the keys as ever, with the knobs and D-pad left to the slide.
+    fn tick_slide(&mut self, input: &Input) {
+        use crate::ui_kit::slide_kit::Slide;
+        self.kit.menu = false;
+        let stripped = Slide::strip(input);
+        let mut play = std::mem::take(&mut self.kit);
+        let step = play.tick(self, &stripped);
+        self.kit = play;
+        let octave = self.m.octave();
+        let pads_play = self.m.plays_notes() && step.native.is_some();
+        let mut keyed = step.input;
+        keyed.midi_keys = input.midi_keys;
+        self.keys.update(&keyed, pads_play, |p| pad_note(p, octave));
+        self.m.update(&self.keys);
+        if let Some(mut s) = self.slide.take() {
+            s.tick(self, input);
+            self.slide = Some(s);
+        }
+    }
+
+    /// What the slide's pictures read besides the controls.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let model = self.m.model(&View { scope: &self.scope, keys: &self.keys });
+        let (lanes, curve, trace) = match model {
+            Some(m) => (m.extras, m.curve.iter().map(|p| p[1]).collect(), m.trace.unwrap_or_default()),
+            None => (Vec::new(), Vec::new(), Vec::new()),
+        };
+        let trace = if trace.is_empty() { self.scope.trace(self.m.graph_history(), 240) } else { trace };
+        crate::ui_kit::slide_kit::Live { meters: self.m.meters(), lanes, curve, trace, status: self.kit.status().to_string(), running: self.m.running() }
     }
 
     fn rows(&self) -> Vec<(String, String)> {
@@ -973,7 +1019,56 @@ impl<M: Module> App for MiApp<M> {
         (rows[start..end].to_vec(), self.list.selected - start, start > 0, end < rows.len())
     }
 
+    fn wants_fullscreen(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().map(|s| s.spec.wide)
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        let live = self.slide_live();
+        match self.slide.take() {
+            Some(s) => {
+                let out = s.paint(&*self, live);
+                self.slide = Some(s);
+                out
+            }
+            None => Vec::new(),
+        }
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        match self.slide.take() {
+            Some(mut s) => {
+                let r = s.pointer(self, x, y);
+                self.slide = Some(s);
+                r
+            }
+            None => false,
+        }
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    /// A double tap on a menu row: with the slide up the knobs are the slide's, so the row is put back exactly
+    /// (the shell checks that it landed on the starting value, else it steps).
+    fn reset_row(&mut self, row: usize) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        MiApp::<M>::reset_row(self, row);
+        true
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.slide.as_ref().map(|s| s.motor)
+    }
+
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         // Playing: the Rove instrument screen. The menu keeps its list.
         if !self.kit.menu {
             let col = self.kit.column(self);
@@ -1013,6 +1108,10 @@ impl<M: Module> App for MiApp<M> {
     }
 
     fn tick(&mut self, input: &Input) {
+        if self.slide.is_some() {
+            self.tick_slide(input);
+            return;
+        }
         let mut play = std::mem::take(&mut self.kit);
         let step = play.tick(self, input);
         self.kit = play;

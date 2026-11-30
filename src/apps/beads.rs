@@ -62,7 +62,7 @@ mod draw;
 #[path = "beads/touch.rs"]
 mod touch;
 #[path = "beads/ui.rs"]
-mod ui;
+pub(crate) mod ui;
 
 // --- The engine (vendor/bridge/beads_bridge.cc) -------------------------
 

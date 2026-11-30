@@ -3544,3 +3544,10 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - A trace made of many short segments must go through `polyline` (one blend per pixel); drawing it segment by segment beads the fringe rows. A 1 px slanted curve is drawn 1.2 to 1.3 px wide so it does not read fainter than the hard one.
 - Pictures: `src/aa_pictures.rs` (`PORTAMAX_PICS=/dir PORTAMAX_PICS_TAG=after cargo test --lib aa_pictures -- --ignored --nocapture`) saves the frames and prints the paint time.
 - Not done: nothing measured on the device (debug-build paint times only: Colossus 3.6 to 5.4 ms, others unchanged).
+
+## 2026-11-30 - Slides: the shared slide kit and the first three finals (Claude Sonnet 5.5, branch `claude/slide-finals`, worktree wt-finals)
+- The finished mock finals (SZYK project, `rove-final-<app>-30nov.html`) move into the sim in batches. Batch 1: the shared kit `src/ui_kit/slide_kit.rs` (the Beads slide format: 800x432 screens, HOME with presets, hero picture and five macros, pages of vertical sliders, half-moon theme key saved to `theme.txt`, position-only bottom bar, platter/K1/K2/R1/stick/D-pad) and the slides for Marbles "Stairs" (`marbles_slide.rs`), Tides "Curves" (`tides_slide.rs`) and Peaks "Shape" (`peaks_slide.rs`).
+- Hookup: `Module::slide()` in `mi_kit.rs` (default None, so every other MI app is unchanged). The slide reads and sets controls only through `PlayHost`, the same functions as the menu; it never touches audio. With a slide up, the menu knobs are the slide's, so `MiApp` answers `App::reset_row` exactly (the defaults walk needs it).
+- Shared files touched (additive): `src/ui_kit/mod.rs` (`pub mod slide_kit`), `src/apps/mi_kit.rs` (hooks above), `src/apps/beads.rs` (`mod ui` is now `pub(crate) mod ui` so the kit can use its pen).
+- Tests: `cargo test --lib slide` (conformance per app: both looks, every screen distinct, moon, bar, presets, sliders, macros, K1/K2/R1/stick, D-pad). `SLIDE_PICS=/dir` dumps PNGs. Full lib suite passed (4873) after the reset fix.
+- Next batches: Vector Filter (needs a source page), Turing Machine, Veils, Vocoder, Gearbox, Plate, Loom, Analog Drums, Orbit, Anemone.

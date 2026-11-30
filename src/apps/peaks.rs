@@ -98,6 +98,19 @@ static SPECS: [Spec; 13] = [
     Spec::switch("B DMC Function", &DMC_FUNCTIONS, 0).fixed(),
 ];
 
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> PeaksApp {
+    let modbus = Arc::new(ModBus::new());
+    MiApp::new(Peaks::new(modbus, &AudioBus::new(), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)))
+}
+
+/// The name of control `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    SPECS[i].name
+}
+
 const OUTS: [&str; 2] = ["Out A", "Out B"];
 
 pub struct Peaks {
@@ -163,6 +176,10 @@ impl Module for Peaks {
 
     fn controls(&self) -> &Controls {
         &self.controls
+    }
+
+    fn slide(&self) -> Option<&'static crate::ui_kit::slide_kit::SlideSpec> {
+        Some(&super::peaks_slide::SPEC)
     }
 
     fn kit_config(&self) -> KitConfig {

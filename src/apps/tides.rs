@@ -76,6 +76,19 @@ static SPECS: [Spec; 8] = [
     Spec::switch("Range", &RANGES, 1),
 ];
 
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> TidesApp {
+    let modbus = Arc::new(ModBus::new());
+    MiApp::new(Tides::new(modbus, &AudioBus::new(), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)))
+}
+
+/// The name of control `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    SPECS[i].name
+}
+
 const OUTS: [&str; 4] = ["Out 1", "Out 2", "Out 3", "Out 4"];
 
 pub struct Tides {
@@ -148,6 +161,10 @@ impl Module for Tides {
 
     fn controls(&self) -> &Controls {
         &self.controls
+    }
+
+    fn slide(&self) -> Option<&'static crate::ui_kit::slide_kit::SlideSpec> {
+        Some(&super::tides_slide::SPEC)
     }
 
     fn kit_config(&self) -> KitConfig {

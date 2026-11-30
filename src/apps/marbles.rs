@@ -83,6 +83,19 @@ static SPECS: [Spec; 17] = [
     Spec { modulated: false, ..Spec::range("Octave", -3.0, 3.0, 0.0, octaves) },
 ];
 
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> MarblesApp {
+    let modbus = Arc::new(ModBus::new());
+    MiApp::new(Marbles::new(modbus, None), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)))
+}
+
+/// The name of control `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    SPECS[i].name
+}
+
 const OUTS: [&str; 7] = ["T1", "T2", "T3", "X1", "X2", "X3", "Y"];
 
 pub struct Marbles {
@@ -157,6 +170,10 @@ impl Module for Marbles {
 
     fn plays_notes(&self) -> bool {
         false
+    }
+
+    fn slide(&self) -> Option<&'static crate::ui_kit::slide_kit::SlideSpec> {
+        Some(&super::marbles_slide::SPEC)
     }
 
     fn extras_first(&self) -> bool {
