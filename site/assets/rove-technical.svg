@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1033.76" role="img" aria-labelledby="ttl">
-<title id="ttl">ROVE technical drawing: front, top, bottom and right-side views</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1620.48" role="img" aria-labelledby="ttl">
+<title id="ttl">ROVE technical drawing: front, top, bottom, back, left and right views</title>
 <style>
 .d{fill:none;stroke:#D9C48B;stroke-width:1.4;stroke-linejoin:round;animation:draw 2.6s cubic-bezier(.5,0,.2,1) backwards}
 .c,.c2{fill:none;stroke:#9C8E62;stroke-width:.9;stroke-dasharray:6 4;opacity:.8}
@@ -18,208 +18,276 @@
 @keyframes fade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
-<rect width="1280" height="1033.76" fill="#17181A"/>
-<text class="vt" x="132.00" y="197.68" text-anchor="start">FRONT</text>
-<rect class="d" pathLength="1" x="132.00" y="249.68" width="918.62" height="386.40" rx="4.60" />
-<rect class="d" pathLength="1" x="280.49" y="295.86" width="497.72" height="299.00" rx="6.90" />
-<line class="c" x1="280.49" y1="295.86" x2="778.21" y2="594.86"/>
-<line class="c" x1="280.49" y1="594.86" x2="778.21" y2="295.86"/>
-<text class="t" x="529.35" y="580.86" text-anchor="middle">5.0&#8243; TOUCH &#183; 800 &#215; 480</text>
-<rect class="d" pathLength="1" x="810.64" y="330.41" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="837.55" cy="357.32" r="2.07" />
-<rect class="d" pathLength="1" x="867.68" y="330.41" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="894.59" cy="357.32" r="2.07" />
-<rect class="d" pathLength="1" x="924.72" y="330.41" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="951.63" cy="357.32" r="2.07" />
-<rect class="d" pathLength="1" x="981.76" y="330.41" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="1008.67" cy="357.32" r="2.07" />
-<rect class="d" pathLength="1" x="810.64" y="387.45" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="837.55" cy="414.36" r="2.07" />
-<rect class="d" pathLength="1" x="867.68" y="387.45" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="894.59" cy="414.36" r="2.07" />
-<rect class="d" pathLength="1" x="924.72" y="387.45" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="951.63" cy="414.36" r="2.07" />
-<rect class="d" pathLength="1" x="981.76" y="387.45" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="1008.67" cy="414.36" r="2.07" />
-<rect class="d" pathLength="1" x="810.64" y="444.49" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="837.55" cy="471.40" r="2.07" />
-<rect class="d" pathLength="1" x="867.68" y="444.49" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="894.59" cy="471.40" r="2.07" />
-<rect class="d" pathLength="1" x="924.72" y="444.49" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="951.63" cy="471.40" r="2.07" />
-<rect class="d" pathLength="1" x="981.76" y="444.49" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="1008.67" cy="471.40" r="2.07" />
-<rect class="d" pathLength="1" x="810.64" y="501.53" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="837.55" cy="528.44" r="2.07" />
-<rect class="d" pathLength="1" x="867.68" y="501.53" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="894.59" cy="528.44" r="2.07" />
-<rect class="d" pathLength="1" x="924.72" y="501.53" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="951.63" cy="528.44" r="2.07" />
-<rect class="d" pathLength="1" x="981.76" y="501.53" width="53.82" height="53.82" rx="5.52" />
-<circle class="d" pathLength="1" cx="1008.67" cy="528.44" r="2.07" />
-<rect class="d" pathLength="1" x="188.90" y="361.83" width="24.84" height="24.84" rx="4.60" />
-<rect class="d" pathLength="1" x="216.50" y="389.43" width="24.84" height="24.84" rx="4.60" />
-<rect class="d" pathLength="1" x="188.90" y="417.03" width="24.84" height="24.84" rx="4.60" />
-<rect class="d" pathLength="1" x="161.30" y="389.43" width="24.84" height="24.84" rx="4.60" />
-<circle class="d" pathLength="1" cx="201.32" cy="401.85" r="11.04" />
-<circle class="d" pathLength="1" cx="201.32" cy="521.08" r="52.90" />
-<circle class="c2" pathLength="1" cx="201.32" cy="521.08" r="38.09" />
-<circle class="d" pathLength="1" cx="201.32" cy="521.08" r="9.89" />
-<circle cx="224.51" cy="497.89" r="5.98" fill="#CC2C00"/>
-<line class="c" x1="138.42" y1="521.08" x2="264.22" y2="521.08"/>
-<line class="c" x1="201.32" y1="458.18" x2="201.32" y2="583.98"/>
-<rect class="d" pathLength="1" x="198.47" y="285.79" width="27.60" height="12.88" rx="6.44" />
-<rect class="d" pathLength="1" x="972.19" y="282.11" width="27.60" height="12.88" rx="6.44" />
-<polygon class="x" points="817.01,280.37 813.03,282.67 809.05,280.37 809.05,275.77 813.03,273.47 817.01,275.77" opacity="0.7"/>
-<polygon class="x" points="828.05,280.37 824.07,282.67 820.09,280.37 820.09,275.77 824.07,273.47 828.05,275.77" opacity="0.7"/>
-<polygon class="x" points="839.09,280.37 835.11,282.67 831.13,280.37 831.13,275.77 835.11,273.47 839.09,275.77" opacity="0.7"/>
-<polygon class="x" points="850.13,280.37 846.15,282.67 842.17,280.37 842.17,275.77 846.15,273.47 850.13,275.77" opacity="0.7"/>
-<polygon class="x" points="861.17,280.37 857.19,282.67 853.21,280.37 853.21,275.77 857.19,273.47 861.17,275.77" opacity="0.7"/>
-<polygon class="x" points="872.21,280.37 868.23,282.67 864.25,280.37 864.25,275.77 868.23,273.47 872.21,275.77" opacity="0.7"/>
-<polygon class="x" points="883.25,280.37 879.27,282.67 875.29,280.37 875.29,275.77 879.27,273.47 883.25,275.77" opacity="0.7"/>
-<polygon class="x" points="894.29,280.37 890.31,282.67 886.33,280.37 886.33,275.77 890.31,273.47 894.29,275.77" opacity="0.7"/>
-<polygon class="x" points="905.33,280.37 901.35,282.67 897.37,280.37 897.37,275.77 901.35,273.47 905.33,275.77" opacity="0.7"/>
-<polygon class="x" points="916.37,280.37 912.39,282.67 908.41,280.37 908.41,275.77 912.39,273.47 916.37,275.77" opacity="0.7"/>
-<polygon class="x" points="811.49,289.93 807.51,292.23 803.53,289.93 803.53,285.33 807.51,283.03 811.49,285.33" opacity="0.7"/>
-<polygon class="x" points="822.53,289.93 818.55,292.23 814.57,289.93 814.57,285.33 818.55,283.03 822.53,285.33" opacity="0.7"/>
-<polygon class="x" points="833.57,289.93 829.59,292.23 825.61,289.93 825.61,285.33 829.59,283.03 833.57,285.33" opacity="0.7"/>
-<polygon class="x" points="844.61,289.93 840.63,292.23 836.65,289.93 836.65,285.33 840.63,283.03 844.61,285.33" opacity="0.7"/>
-<polygon class="x" points="855.65,289.93 851.67,292.23 847.69,289.93 847.69,285.33 851.67,283.03 855.65,285.33" opacity="0.7"/>
-<polygon class="x" points="866.69,289.93 862.71,292.23 858.73,289.93 858.73,285.33 862.71,283.03 866.69,285.33" opacity="0.7"/>
-<polygon class="x" points="877.73,289.93 873.75,292.23 869.77,289.93 869.77,285.33 873.75,283.03 877.73,285.33" opacity="0.7"/>
-<polygon class="x" points="888.77,289.93 884.79,292.23 880.81,289.93 880.81,285.33 884.79,283.03 888.77,285.33" opacity="0.7"/>
-<polygon class="x" points="899.81,289.93 895.83,292.23 891.85,289.93 891.85,285.33 895.83,283.03 899.81,285.33" opacity="0.7"/>
-<polygon class="x" points="910.85,289.93 906.87,292.23 902.89,289.93 902.89,285.33 906.87,283.03 910.85,285.33" opacity="0.7"/>
-<polygon class="x" points="921.89,289.93 917.91,292.23 913.93,289.93 913.93,285.33 917.91,283.03 921.89,285.33" opacity="0.7"/>
-<polygon class="x" points="817.01,299.49 813.03,301.79 809.05,299.49 809.05,294.89 813.03,292.59 817.01,294.89" opacity="0.7"/>
-<polygon class="x" points="828.05,299.49 824.07,301.79 820.09,299.49 820.09,294.89 824.07,292.59 828.05,294.89" opacity="0.7"/>
-<polygon class="x" points="839.09,299.49 835.11,301.79 831.13,299.49 831.13,294.89 835.11,292.59 839.09,294.89" opacity="0.7"/>
-<polygon class="x" points="850.13,299.49 846.15,301.79 842.17,299.49 842.17,294.89 846.15,292.59 850.13,294.89" opacity="0.7"/>
-<polygon class="x" points="861.17,299.49 857.19,301.79 853.21,299.49 853.21,294.89 857.19,292.59 861.17,294.89" opacity="0.7"/>
-<polygon class="x" points="872.21,299.49 868.23,301.79 864.25,299.49 864.25,294.89 868.23,292.59 872.21,294.89" opacity="0.7"/>
-<polygon class="x" points="883.25,299.49 879.27,301.79 875.29,299.49 875.29,294.89 879.27,292.59 883.25,294.89" opacity="0.7"/>
-<polygon class="x" points="894.29,299.49 890.31,301.79 886.33,299.49 886.33,294.89 890.31,292.59 894.29,294.89" opacity="0.7"/>
-<polygon class="x" points="905.33,299.49 901.35,301.79 897.37,299.49 897.37,294.89 901.35,292.59 905.33,294.89" opacity="0.7"/>
-<polygon class="x" points="916.37,299.49 912.39,301.79 908.41,299.49 908.41,294.89 912.39,292.59 916.37,294.89" opacity="0.7"/>
-<line x1="173.72" y1="236.68" x2="173.72" y2="389.43" stroke="#D9C48B" stroke-width="0.8"/>
-<circle cx="173.72" cy="389.43" r="2" fill="#D9C48B"/>
-<circle class="cb" cx="173.72" cy="225.68" r="11" style="stroke:#D9C48B"/>
-<text class="cn" x="173.72" y="229.68" style="fill:#D9C48B">5</text>
-<line x1="529.35" y1="236.68" x2="529.35" y2="295.86" stroke="#D9C48B" stroke-width="0.8"/>
-<circle cx="529.35" cy="295.86" r="2" fill="#D9C48B"/>
-<circle class="cb" cx="529.35" cy="225.68" r="11" style="stroke:#D9C48B"/>
-<text class="cn" x="529.35" y="229.68" style="fill:#D9C48B">3</text>
-<line x1="862.71" y1="236.68" x2="862.71" y2="273.83" stroke="#D9C48B" stroke-width="0.8"/>
-<circle cx="862.71" cy="273.83" r="2" fill="#D9C48B"/>
-<circle class="cb" cx="862.71" cy="225.68" r="11" style="stroke:#D9C48B"/>
-<text class="cn" x="862.71" y="229.68" style="fill:#D9C48B">6</text>
-<line x1="985.99" y1="236.68" x2="985.99" y2="282.11" stroke="#D9C48B" stroke-width="0.8"/>
-<circle cx="985.99" cy="282.11" r="2" fill="#D9C48B"/>
-<circle class="cb" cx="985.99" cy="225.68" r="11" style="stroke:#D9C48B"/>
-<text class="cn" x="985.99" y="229.68" style="fill:#D9C48B">2</text>
-<line x1="1061.62" y1="442.88" x2="1035.58" y2="442.88" stroke="#D9C48B" stroke-width="0.8"/>
-<circle cx="1035.58" cy="442.88" r="2" fill="#D9C48B"/>
-<circle class="cb" cx="1072.62" cy="442.88" r="11" style="stroke:#D9C48B"/>
-<text class="cn" x="1072.62" y="446.88" style="fill:#D9C48B">1</text>
-<line x1="201.32" y1="649.08" x2="201.32" y2="573.98" stroke="#D9C48B" stroke-width="0.8"/>
-<circle cx="201.32" cy="573.98" r="2" fill="#D9C48B"/>
-<circle class="cb" cx="201.32" cy="660.08" r="11" style="stroke:#D9C48B"/>
-<text class="cn" x="201.32" y="664.08" style="fill:#D9C48B">4</text>
-<line class="x" x1="132.00" y1="636.08" x2="132.00" y2="684.08"/>
-<line class="x" x1="1050.62" y1="636.08" x2="1050.62" y2="684.08"/>
-<line class="x" x1="132.00" y1="690.08" x2="1050.62" y2="690.08"/>
-<polygon class="ar" points="132.00,690.08 139.00,692.68 139.00,687.48"/>
-<polygon class="ar" points="1050.62,690.08 1043.62,687.48 1043.62,692.68"/>
-<text class="dm" x="591.31" y="682.08" text-anchor="middle">199.7</text>
-<line class="x" x1="132.00" y1="249.68" x2="86.00" y2="249.68"/>
-<line class="x" x1="132.00" y1="636.08" x2="86.00" y2="636.08"/>
-<line class="x" x1="92.00" y1="249.68" x2="92.00" y2="636.08"/>
-<polygon class="ar" points="92.00,249.68 89.40,256.68 94.60,256.68"/>
-<polygon class="ar" points="92.00,636.08 94.60,629.08 89.40,629.08"/>
-<text class="dm" transform="translate(84.00,442.88) rotate(-90)" text-anchor="middle">84.0</text>
+<rect width="1280" height="1620.48" fill="#17181A"/>
+<text class="vt" x="132.00" y="199.84" text-anchor="start">FRONT</text>
+<rect class="d" pathLength="1" x="132.00" y="251.84" width="918.62" height="386.40" rx="32.20" />
+<rect class="d" pathLength="1" x="280.49" y="298.03" width="497.72" height="299.00" rx="6.90" />
+<line class="c" x1="280.49" y1="298.03" x2="778.21" y2="597.03"/>
+<line class="c" x1="280.49" y1="597.03" x2="778.21" y2="298.03"/>
+<text class="t" x="529.35" y="583.03" text-anchor="middle">5.0&#8243; TOUCH &#183; 800 &#215; 480</text>
+<rect class="d" pathLength="1" x="811.10" y="333.03" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="837.55" cy="359.48" r="2.07" />
+<rect class="d" pathLength="1" x="868.14" y="333.03" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="894.59" cy="359.48" r="2.07" />
+<rect class="d" pathLength="1" x="925.18" y="333.03" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="951.63" cy="359.48" r="2.07" />
+<rect class="d" pathLength="1" x="982.22" y="333.03" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="1008.67" cy="359.48" r="2.07" />
+<rect class="d" pathLength="1" x="811.10" y="390.07" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="837.55" cy="416.52" r="2.07" />
+<rect class="d" pathLength="1" x="868.14" y="390.07" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="894.59" cy="416.52" r="2.07" />
+<rect class="d" pathLength="1" x="925.18" y="390.07" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="951.63" cy="416.52" r="2.07" />
+<rect class="d" pathLength="1" x="982.22" y="390.07" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="1008.67" cy="416.52" r="2.07" />
+<rect class="d" pathLength="1" x="811.10" y="447.11" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="837.55" cy="473.56" r="2.07" />
+<rect class="d" pathLength="1" x="868.14" y="447.11" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="894.59" cy="473.56" r="2.07" />
+<rect class="d" pathLength="1" x="925.18" y="447.11" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="951.63" cy="473.56" r="2.07" />
+<rect class="d" pathLength="1" x="982.22" y="447.11" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="1008.67" cy="473.56" r="2.07" />
+<rect class="d" pathLength="1" x="811.10" y="504.15" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="837.55" cy="530.60" r="2.07" />
+<rect class="d" pathLength="1" x="868.14" y="504.15" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="894.59" cy="530.60" r="2.07" />
+<rect class="d" pathLength="1" x="925.18" y="504.15" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="951.63" cy="530.60" r="2.07" />
+<rect class="d" pathLength="1" x="982.22" y="504.15" width="52.90" height="52.90" rx="5.52" />
+<circle class="d" pathLength="1" cx="1008.67" cy="530.60" r="2.07" />
+<rect class="d" pathLength="1" x="188.90" y="363.99" width="24.84" height="24.84" rx="4.60" />
+<rect class="d" pathLength="1" x="216.50" y="391.59" width="24.84" height="24.84" rx="4.60" />
+<rect class="d" pathLength="1" x="188.90" y="419.19" width="24.84" height="24.84" rx="4.60" />
+<rect class="d" pathLength="1" x="161.30" y="391.59" width="24.84" height="24.84" rx="4.60" />
+<circle class="d" pathLength="1" cx="201.32" cy="404.01" r="11.04" />
+<circle class="c2" pathLength="1" cx="201.32" cy="523.24" r="54.28" />
+<circle class="d" pathLength="1" cx="201.32" cy="523.24" r="52.90" />
+<circle class="c2" pathLength="1" cx="201.32" cy="523.24" r="38.09" />
+<circle class="d" pathLength="1" cx="201.32" cy="523.24" r="9.89" />
+<circle cx="224.51" cy="500.05" r="5.98" fill="#CC2C00"/>
+<line class="c" x1="138.42" y1="523.24" x2="264.22" y2="523.24"/>
+<line class="c" x1="201.32" y1="460.34" x2="201.32" y2="586.14"/>
+<rect class="d" pathLength="1" x="198.47" y="287.95" width="27.60" height="12.88" rx="6.44" />
+<rect class="d" pathLength="1" x="972.19" y="284.27" width="27.60" height="12.88" rx="6.44" />
+<polygon class="x" points="816.46,282.21 813.03,284.19 809.60,282.21 809.60,278.25 813.03,276.28 816.46,278.25" opacity="0.7"/>
+<polygon class="x" points="827.50,282.21 824.07,284.19 820.64,282.21 820.64,278.25 824.07,276.28 827.50,278.25" opacity="0.7"/>
+<polygon class="x" points="838.54,282.21 835.11,284.19 831.68,282.21 831.68,278.25 835.11,276.28 838.54,278.25" opacity="0.7"/>
+<polygon class="x" points="849.58,282.21 846.15,284.19 842.72,282.21 842.72,278.25 846.15,276.28 849.58,278.25" opacity="0.7"/>
+<polygon class="x" points="860.62,282.21 857.19,284.19 853.76,282.21 853.76,278.25 857.19,276.28 860.62,278.25" opacity="0.7"/>
+<polygon class="x" points="871.66,282.21 868.23,284.19 864.80,282.21 864.80,278.25 868.23,276.28 871.66,278.25" opacity="0.7"/>
+<polygon class="x" points="882.70,282.21 879.27,284.19 875.84,282.21 875.84,278.25 879.27,276.28 882.70,278.25" opacity="0.7"/>
+<polygon class="x" points="893.74,282.21 890.31,284.19 886.88,282.21 886.88,278.25 890.31,276.28 893.74,278.25" opacity="0.7"/>
+<polygon class="x" points="904.78,282.21 901.35,284.19 897.92,282.21 897.92,278.25 901.35,276.28 904.78,278.25" opacity="0.7"/>
+<polygon class="x" points="915.82,282.21 912.39,284.19 908.96,282.21 908.96,278.25 912.39,276.28 915.82,278.25" opacity="0.7"/>
+<polygon class="x" points="810.94,291.77 807.51,293.75 804.08,291.77 804.08,287.81 807.51,285.84 810.94,287.81" opacity="0.7"/>
+<polygon class="x" points="821.98,291.77 818.55,293.75 815.12,291.77 815.12,287.81 818.55,285.84 821.98,287.81" opacity="0.7"/>
+<polygon class="x" points="833.02,291.77 829.59,293.75 826.16,291.77 826.16,287.81 829.59,285.84 833.02,287.81" opacity="0.7"/>
+<polygon class="x" points="844.06,291.77 840.63,293.75 837.20,291.77 837.20,287.81 840.63,285.84 844.06,287.81" opacity="0.7"/>
+<polygon class="x" points="855.10,291.77 851.67,293.75 848.24,291.77 848.24,287.81 851.67,285.84 855.10,287.81" opacity="0.7"/>
+<polygon class="x" points="866.14,291.77 862.71,293.75 859.28,291.77 859.28,287.81 862.71,285.84 866.14,287.81" opacity="0.7"/>
+<polygon class="x" points="877.18,291.77 873.75,293.75 870.32,291.77 870.32,287.81 873.75,285.84 877.18,287.81" opacity="0.7"/>
+<polygon class="x" points="888.22,291.77 884.79,293.75 881.36,291.77 881.36,287.81 884.79,285.84 888.22,287.81" opacity="0.7"/>
+<polygon class="x" points="899.26,291.77 895.83,293.75 892.40,291.77 892.40,287.81 895.83,285.84 899.26,287.81" opacity="0.7"/>
+<polygon class="x" points="910.30,291.77 906.87,293.75 903.44,291.77 903.44,287.81 906.87,285.84 910.30,287.81" opacity="0.7"/>
+<polygon class="x" points="921.34,291.77 917.91,293.75 914.48,291.77 914.48,287.81 917.91,285.84 921.34,287.81" opacity="0.7"/>
+<polygon class="x" points="816.46,301.33 813.03,303.31 809.60,301.33 809.60,297.37 813.03,295.40 816.46,297.37" opacity="0.7"/>
+<polygon class="x" points="827.50,301.33 824.07,303.31 820.64,301.33 820.64,297.37 824.07,295.40 827.50,297.37" opacity="0.7"/>
+<polygon class="x" points="838.54,301.33 835.11,303.31 831.68,301.33 831.68,297.37 835.11,295.40 838.54,297.37" opacity="0.7"/>
+<polygon class="x" points="849.58,301.33 846.15,303.31 842.72,301.33 842.72,297.37 846.15,295.40 849.58,297.37" opacity="0.7"/>
+<polygon class="x" points="860.62,301.33 857.19,303.31 853.76,301.33 853.76,297.37 857.19,295.40 860.62,297.37" opacity="0.7"/>
+<polygon class="x" points="871.66,301.33 868.23,303.31 864.80,301.33 864.80,297.37 868.23,295.40 871.66,297.37" opacity="0.7"/>
+<polygon class="x" points="882.70,301.33 879.27,303.31 875.84,301.33 875.84,297.37 879.27,295.40 882.70,297.37" opacity="0.7"/>
+<polygon class="x" points="893.74,301.33 890.31,303.31 886.88,301.33 886.88,297.37 890.31,295.40 893.74,297.37" opacity="0.7"/>
+<polygon class="x" points="904.78,301.33 901.35,303.31 897.92,301.33 897.92,297.37 901.35,295.40 904.78,297.37" opacity="0.7"/>
+<polygon class="x" points="915.82,301.33 912.39,303.31 908.96,301.33 908.96,297.37 912.39,295.40 915.82,297.37" opacity="0.7"/>
+<rect class="d" pathLength="1" x="831.11" y="568.38" width="43.12" height="43.12" rx="7.19" />
+<path class="d" pathLength="1" vector-effect="non-scaling-stroke" transform="translate(838.30 575.57) scale(0.47917)" d="M0 0H48Q60 0 60 12V26Q60 36 50 38L60 60H43L34 40H14V60H0ZM14 14V26H44Q46 26 46 24V16Q46 14 44 14Z"/>
+<rect class="d" pathLength="1" x="878.07" y="568.38" width="43.12" height="43.12" rx="7.19" />
+<path class="d" pathLength="1" vector-effect="non-scaling-stroke" transform="translate(885.25 575.57) scale(0.47917)" d="M12 0H48Q60 0 60 12V48Q60 60 48 60H12Q0 60 0 48V12Q0 0 12 0ZM16 14Q14 14 14 16V44Q14 46 16 46H44Q46 46 46 44V16Q46 14 44 14Z"/>
+<rect class="d" pathLength="1" x="925.02" y="568.38" width="43.12" height="43.12" rx="7.19" />
+<path class="d" pathLength="1" vector-effect="non-scaling-stroke" transform="translate(932.21 575.57) scale(0.47917)" d="M0 0H17L30 38L43 0H60L40 60H20Z"/>
+<rect class="d" pathLength="1" x="971.98" y="568.38" width="43.12" height="43.12" rx="7.19" />
+<path class="d" pathLength="1" vector-effect="non-scaling-stroke" transform="translate(979.17 575.57) scale(0.47917)" d="M0 0H60V14H14V23H52V37H14V46H60V60H0Z"/>
+<line x1="173.72" y1="238.84" x2="173.72" y2="391.59" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="173.72" cy="391.59" r="2" fill="#D9C48B"/>
+<circle class="cb" cx="173.72" cy="227.84" r="11" style="stroke:#D9C48B"/>
+<text class="cn" x="173.72" y="231.84" style="fill:#D9C48B">5</text>
+<line x1="529.35" y1="238.84" x2="529.35" y2="298.03" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="529.35" cy="298.03" r="2" fill="#D9C48B"/>
+<circle class="cb" cx="529.35" cy="227.84" r="11" style="stroke:#D9C48B"/>
+<text class="cn" x="529.35" y="231.84" style="fill:#D9C48B">3</text>
+<line x1="862.71" y1="238.84" x2="862.71" y2="275.99" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="862.71" cy="275.99" r="2" fill="#D9C48B"/>
+<circle class="cb" cx="862.71" cy="227.84" r="11" style="stroke:#D9C48B"/>
+<text class="cn" x="862.71" y="231.84" style="fill:#D9C48B">6</text>
+<line x1="985.99" y1="238.84" x2="985.99" y2="284.27" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="985.99" cy="284.27" r="2" fill="#D9C48B"/>
+<circle class="cb" cx="985.99" cy="227.84" r="11" style="stroke:#D9C48B"/>
+<text class="cn" x="985.99" y="231.84" style="fill:#D9C48B">2</text>
+<line x1="1061.62" y1="445.04" x2="1035.58" y2="445.04" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="1035.58" cy="445.04" r="2" fill="#D9C48B"/>
+<circle class="cb" cx="1072.62" cy="445.04" r="11" style="stroke:#D9C48B"/>
+<text class="cn" x="1072.62" y="449.04" style="fill:#D9C48B">1</text>
+<line x1="201.32" y1="651.24" x2="201.32" y2="576.14" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="201.32" cy="576.14" r="2" fill="#D9C48B"/>
+<circle class="cb" cx="201.32" cy="662.24" r="11" style="stroke:#D9C48B"/>
+<text class="cn" x="201.32" y="666.24" style="fill:#D9C48B">4</text>
+<line class="x" x1="132.00" y1="638.24" x2="132.00" y2="686.24"/>
+<line class="x" x1="1050.62" y1="638.24" x2="1050.62" y2="686.24"/>
+<line class="x" x1="132.00" y1="692.24" x2="1050.62" y2="692.24"/>
+<polygon class="ar" points="132.00,692.24 139.00,694.84 139.00,689.64"/>
+<polygon class="ar" points="1050.62,692.24 1043.62,689.64 1043.62,694.84"/>
+<text class="dm" x="591.31" y="684.24" text-anchor="middle">199.7</text>
+<text class="t" x="923.11" y="662.24" text-anchor="middle">R7 CORNERS</text>
+<line class="x" x1="132.00" y1="251.84" x2="86.00" y2="251.84"/>
+<line class="x" x1="132.00" y1="638.24" x2="86.00" y2="638.24"/>
+<line class="x" x1="92.00" y1="251.84" x2="92.00" y2="638.24"/>
+<polygon class="ar" points="92.00,251.84 89.40,258.84 94.60,258.84"/>
+<polygon class="ar" points="92.00,638.24 94.60,631.24 89.40,631.24"/>
+<text class="dm" transform="translate(84.00,445.04) rotate(-90)" text-anchor="middle">84.0</text>
 <text class="vt" x="132.00" y="50.00" text-anchor="start">TOP</text>
-<rect class="d" pathLength="1" x="132.00" y="64.00" width="918.62" height="95.68" rx="4.60" />
-<rect class="d" pathLength="1" x="137.98" y="87.05" width="152.03" height="51.76" rx="5.52" />
-<rect class="d" pathLength="1" x="886.40" y="87.05" width="158.24" height="51.76" rx="5.52" />
+<rect class="d" pathLength="1" x="132.00" y="64.00" width="918.62" height="97.84" rx="11.50" />
+<line class="c" x1="132.00" y1="113.80" x2="1050.62" y2="113.80"/>
+<rect class="d" pathLength="1" x="166.96" y="87.05" width="123.05" height="51.76" rx="5.52" />
+<rect class="d" pathLength="1" x="886.40" y="87.05" width="129.26" height="51.76" rx="5.52" />
 <rect class="d" pathLength="1" x="800.38" y="109.49" width="43.24" height="17.02" rx="8.51" />
+<rect class="d" pathLength="1" x="307.95" y="119.55" width="120.98" height="41.40" rx="2.76" />
 <circle class="d" pathLength="1" cx="327.04" cy="140.25" r="12.19" />
 <circle class="d" pathLength="1" cx="409.84" cy="140.25" r="12.19" />
+<rect class="d" pathLength="1" x="473.55" y="119.55" width="120.98" height="41.40" rx="2.76" />
 <circle class="d" pathLength="1" cx="492.64" cy="140.25" r="12.19" />
 <circle class="d" pathLength="1" cx="575.44" cy="140.25" r="12.19" />
+<rect class="d" pathLength="1" x="639.15" y="119.55" width="120.98" height="41.40" rx="2.76" />
 <circle class="d" pathLength="1" cx="658.24" cy="140.25" r="12.19" />
 <circle class="d" pathLength="1" cx="741.04" cy="140.25" r="12.19" />
-<line class="x" x1="327.04" y1="56.00" x2="741.04" y2="56.00"/>
-<line class="x" x1="327.04" y1="56.00" x2="327.04" y2="62.00"/>
-<line class="x" x1="741.04" y1="56.00" x2="741.04" y2="62.00"/>
+<line class="x" x1="307.95" y1="56.00" x2="760.13" y2="56.00"/>
+<line class="x" x1="307.95" y1="56.00" x2="307.95" y2="62.00"/>
+<line class="x" x1="760.13" y1="56.00" x2="760.13" y2="62.00"/>
 <line x1="534.04" y1="49.00" x2="534.04" y2="56.00" stroke="#D9C48B" stroke-width="0.8"/>
 <circle cx="534.04" cy="56.00" r="2" fill="#D9C48B"/>
 <circle class="cb" cx="534.04" cy="38.00" r="11" style="stroke:#D9C48B"/>
 <text class="cn" x="534.04" y="42.00" style="fill:#D9C48B">7</text>
-<line x1="213.88" y1="49.00" x2="213.88" y2="87.05" stroke="#D9C48B" stroke-width="0.8"/>
-<circle cx="213.88" cy="87.05" r="2" fill="#D9C48B"/>
-<circle class="cb" cx="213.88" cy="38.00" r="11" style="stroke:#D9C48B"/>
-<text class="cn" x="213.88" y="42.00" style="fill:#D9C48B">8</text>
-<line x1="965.52" y1="49.00" x2="965.52" y2="87.05" stroke="#D9C48B" stroke-width="0.8"/>
-<circle cx="965.52" cy="87.05" r="2" fill="#D9C48B"/>
-<circle class="cb" cx="965.52" cy="38.00" r="11" style="stroke:#D9C48B"/>
-<text class="cn" x="965.52" y="42.00" style="fill:#D9C48B">8</text>
+<line x1="228.49" y1="49.00" x2="228.49" y2="87.05" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="228.49" cy="87.05" r="2" fill="#D9C48B"/>
+<circle class="cb" cx="228.49" cy="38.00" r="11" style="stroke:#D9C48B"/>
+<text class="cn" x="228.49" y="42.00" style="fill:#D9C48B">8</text>
+<line x1="951.03" y1="49.00" x2="951.03" y2="87.05" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="951.03" cy="87.05" r="2" fill="#D9C48B"/>
+<circle class="cb" cx="951.03" cy="38.00" r="11" style="stroke:#D9C48B"/>
+<text class="cn" x="951.03" y="42.00" style="fill:#D9C48B">8</text>
 <line x1="822.00" y1="49.00" x2="822.00" y2="109.49" stroke="#D9C48B" stroke-width="0.8"/>
 <circle cx="822.00" cy="109.49" r="2" fill="#D9C48B"/>
 <circle class="cb" cx="822.00" cy="38.00" r="11" style="stroke:#D9C48B"/>
 <text class="cn" x="822.00" y="42.00" style="fill:#D9C48B">9</text>
-<text class="vt" x="132.00" y="766.08" text-anchor="start">BOTTOM</text>
-<rect class="d" pathLength="1" x="132.00" y="780.08" width="918.62" height="95.68" rx="4.60" />
-<circle class="d" pathLength="1" cx="416.51" cy="856.32" r="4.14" />
-<rect class="d" pathLength="1" x="538.41" y="841.49" width="69.00" height="11.96" rx="3.68" />
-<circle class="d" pathLength="1" cx="729.31" cy="856.32" r="12.19" />
-<rect class="d" pathLength="1" x="924.58" y="826.17" width="43.24" height="17.02" rx="8.51" />
-<text class="t" x="416.51" y="891.76" text-anchor="middle">MIC</text>
-<text class="t" x="572.91" y="891.76" text-anchor="middle">microSD</text>
-<text class="t" x="729.31" y="891.76" text-anchor="middle">PHONES</text>
-<text class="t" x="946.20" y="891.76" text-anchor="middle">USB-C</text>
-<text class="vt" x="1100.00" y="197.68" text-anchor="start">RIGHT</text>
-<rect class="d" pathLength="1" x="1100.00" y="249.68" width="95.68" height="386.40" rx="4.60" />
-<rect class="d" pathLength="1" x="1131.51" y="304.88" width="30.36" height="18.40" rx="5.52" />
-<text class="t" x="1203.68" y="317.08" text-anchor="start">PWR</text>
-<rect class="d" pathLength="1" x="1131.51" y="348.58" width="30.36" height="18.40" rx="5.52" />
-<text class="t" x="1203.68" y="360.78" text-anchor="start">V+</text>
-<rect class="d" pathLength="1" x="1131.51" y="376.18" width="30.36" height="18.40" rx="5.52" />
-<text class="t" x="1203.68" y="388.38" text-anchor="start">V&#8722;</text>
-<rect class="d" pathLength="1" x="1131.51" y="403.78" width="30.36" height="18.40" rx="5.52" />
-<text class="t" x="1203.68" y="415.98" text-anchor="start">P1</text>
-<rect class="d" pathLength="1" x="1131.51" y="431.38" width="30.36" height="18.40" rx="5.52" />
-<text class="t" x="1203.68" y="443.58" text-anchor="start">P2</text>
-<line class="x" x1="1195.68" y1="249.68" x2="1235.68" y2="249.68"/>
-<line class="x" x1="1195.68" y1="636.08" x2="1235.68" y2="636.08"/>
-<line class="x" x1="1241.68" y1="249.68" x2="1241.68" y2="636.08"/>
-<polygon class="ar" points="1241.68,249.68 1239.08,256.68 1244.28,256.68"/>
-<polygon class="ar" points="1241.68,636.08 1244.28,629.08 1239.08,629.08"/>
-<text class="dm" transform="translate(1233.68,442.88) rotate(-90)" text-anchor="middle">84.0</text>
-<line class="x" x1="1100.00" y1="636.08" x2="1100.00" y2="660.08"/>
-<line class="x" x1="1195.68" y1="636.08" x2="1195.68" y2="660.08"/>
-<line class="x" x1="1100.00" y1="666.08" x2="1195.68" y2="666.08"/>
-<polygon class="ar" points="1100.00,666.08 1107.00,668.68 1107.00,663.48"/>
-<polygon class="ar" points="1195.68,666.08 1188.68,663.48 1188.68,668.68"/>
-<text class="dm" x="1147.84" y="658.08" text-anchor="middle">20.8</text>
-<text class="t" x="1100.00" y="688.08" text-anchor="start">22.0 INCL. KEYS</text>
-<text class="vt" x="1090" y="726.0799999999999">KEY</text>
-<text class="t" x="1090.00" y="752.08" style="fill:#D9C48B">1 &#183; 16 VELOCITY PADS</text>
-<text class="t" x="1090.00" y="772.08" style="fill:#D9C48B">2 &#183; HAND SENSING</text>
-<text class="t" x="1090.00" y="792.08" style="fill:#D9C48B">3 &#183; 5&#8243; TOUCHSCREEN</text>
-<text class="t" x="1090.00" y="812.08" style="fill:#D9C48B">4 &#183; PLATTER</text>
-<text class="t" x="1090.00" y="832.08" style="fill:#D9C48B">5 &#183; D-PAD</text>
-<text class="t" x="1090.00" y="852.08" style="fill:#D9C48B">6 &#183; SPEAKER</text>
-<text class="t" x="1090.00" y="872.08" style="fill:#D9C48B">7 &#183; EXPANSION CARDS (TOP)</text>
-<text class="t" x="1090.00" y="892.08" style="fill:#D9C48B">8 &#183; L1 / R1 SHOULDER KEYS</text>
-<text class="t" x="1090.00" y="912.08" style="fill:#D9C48B">9 &#183; LINK PORT (USB-C)</text>
-<rect class="b" pathLength="1" x="132.00" y="927.76" width="1118.00" height="70.00" rx="0.00" />
-<line class="b" x1="432.00" y1="927.76" x2="432.00" y2="997.76"/>
-<line class="b" x1="952.00" y1="927.76" x2="952.00" y2="997.76"/>
-<text class="tt" x="148.00" y="957.76" text-anchor="start">ROVE</text>
-<text class="t" x="148.00" y="981.76" text-anchor="start">BY SZYK &#183; TAMPERE, FINLAND</text>
-<text class="t" x="448.00" y="953.76" text-anchor="start">DIMENSIONS IN MM &#183; SCALE APPROX. 4.6 : 1 ON SCREEN</text>
-<text class="t" x="448.00" y="973.76" text-anchor="start">FEATURE POSITIONS FROM BODY MASTER v22 (22 NOV 2026), INDICATIVE.</text>
-<text class="t" x="448.00" y="989.76" text-anchor="start">NOT A MANUFACTURING DRAWING.</text>
-<text class="t" x="968.00" y="957.76" text-anchor="start">SHEET 1 / 1</text>
-<text class="t" x="968.00" y="981.76" text-anchor="start">SZYK.FI</text>
+<text class="vt" x="132.00" y="768.24" text-anchor="start">BOTTOM</text>
+<rect class="d" pathLength="1" x="132.00" y="782.24" width="918.62" height="97.84" rx="11.50" />
+<line class="c" x1="132.00" y1="832.04" x2="1050.62" y2="832.04"/>
+<circle class="d" pathLength="1" cx="416.51" cy="858.49" r="4.14" />
+<rect class="d" pathLength="1" x="538.41" y="843.65" width="69.00" height="11.96" rx="3.68" />
+<circle class="d" pathLength="1" cx="729.31" cy="858.49" r="12.19" />
+<rect class="d" pathLength="1" x="924.58" y="828.33" width="43.24" height="17.02" rx="8.51" />
+<text class="t" x="416.51" y="896.08" text-anchor="middle">MIC</text>
+<text class="t" x="572.91" y="896.08" text-anchor="middle">microSD</text>
+<text class="t" x="729.31" y="896.08" text-anchor="middle">PHONES</text>
+<text class="t" x="946.20" y="896.08" text-anchor="middle">USB-C</text>
+<text class="vt" x="1100.00" y="199.84" text-anchor="start">RIGHT</text>
+<rect class="d" pathLength="1" x="1100.00" y="251.84" width="97.84" height="386.40" rx="11.50" />
+<line class="c" x1="1149.80" y1="251.84" x2="1149.80" y2="638.24"/>
+<rect class="d" pathLength="1" x="1131.51" y="307.04" width="30.36" height="18.40" rx="5.52" />
+<text class="t" x="1205.84" y="319.24" text-anchor="start">PWR</text>
+<rect class="d" pathLength="1" x="1131.51" y="350.74" width="30.36" height="18.40" rx="5.52" />
+<text class="t" x="1205.84" y="362.94" text-anchor="start">V+</text>
+<rect class="d" pathLength="1" x="1131.51" y="378.34" width="30.36" height="18.40" rx="5.52" />
+<text class="t" x="1205.84" y="390.54" text-anchor="start">V&#8722;</text>
+<rect class="d" pathLength="1" x="1131.51" y="405.94" width="30.36" height="18.40" rx="5.52" />
+<text class="t" x="1205.84" y="418.14" text-anchor="start">P1</text>
+<rect class="d" pathLength="1" x="1131.51" y="433.54" width="30.36" height="18.40" rx="5.52" />
+<text class="t" x="1205.84" y="445.74" text-anchor="start">P2</text>
+<line class="x" x1="1197.84" y1="251.84" x2="1237.84" y2="251.84"/>
+<line class="x" x1="1197.84" y1="638.24" x2="1237.84" y2="638.24"/>
+<line class="x" x1="1243.84" y1="251.84" x2="1243.84" y2="638.24"/>
+<polygon class="ar" points="1243.84,251.84 1241.24,258.84 1246.44,258.84"/>
+<polygon class="ar" points="1243.84,638.24 1246.44,631.24 1241.24,631.24"/>
+<text class="dm" transform="translate(1235.84,445.04) rotate(-90)" text-anchor="middle">84.0</text>
+<line class="x" x1="1100.00" y1="638.24" x2="1100.00" y2="662.24"/>
+<line class="x" x1="1197.84" y1="638.24" x2="1197.84" y2="662.24"/>
+<line class="x" x1="1100.00" y1="668.24" x2="1197.84" y2="668.24"/>
+<polygon class="ar" points="1100.00,668.24 1107.00,670.84 1107.00,665.64"/>
+<polygon class="ar" points="1197.84,668.24 1190.84,665.64 1190.84,670.84"/>
+<text class="dm" x="1148.92" y="660.24" text-anchor="middle">21.3</text>
+<text class="vt" x="132.00" y="998.08" text-anchor="start">BACK</text>
+<rect class="d" pathLength="1" x="132.00" y="1050.08" width="918.62" height="386.40" rx="32.20" />
+<rect class="d" pathLength="1" x="410.30" y="1050.08" width="476.56" height="207.92" rx="4.60" />
+<circle class="d" pathLength="1" cx="731.38" cy="1219.82" r="4.60" />
+<circle class="c2" pathLength="1" cx="731.38" cy="1219.82" r="2.07" />
+<circle class="d" pathLength="1" cx="565.78" cy="1219.82" r="4.60" />
+<circle class="c2" pathLength="1" cx="565.78" cy="1219.82" r="2.07" />
+<circle class="c2" pathLength="1" cx="949.42" cy="1114.48" r="36.80" />
+<circle class="d" pathLength="1" cx="949.42" cy="1114.48" r="32.20" />
+<circle class="c2" pathLength="1" cx="236.42" cy="1114.48" r="36.80" />
+<circle class="d" pathLength="1" cx="236.42" cy="1114.48" r="32.20" />
+<circle class="c2" pathLength="1" cx="949.42" cy="1372.08" r="36.80" />
+<circle class="d" pathLength="1" cx="949.42" cy="1372.08" r="32.20" />
+<circle class="c2" pathLength="1" cx="236.42" cy="1372.08" r="36.80" />
+<circle class="d" pathLength="1" cx="236.42" cy="1372.08" r="32.20" />
+<circle class="d" pathLength="1" cx="1009.91" cy="1251.33" r="10.12" />
+<circle class="c2" pathLength="1" cx="1009.91" cy="1251.33" r="3.68" />
+<circle class="d" pathLength="1" cx="1009.91" cy="1393.93" r="10.12" />
+<circle class="c2" pathLength="1" cx="1009.91" cy="1393.93" r="3.68" />
+<circle class="d" pathLength="1" cx="170.87" cy="1088.49" r="10.12" />
+<circle class="c2" pathLength="1" cx="170.87" cy="1088.49" r="3.68" />
+<circle class="d" pathLength="1" cx="172.71" cy="1373.23" r="10.12" />
+<circle class="c2" pathLength="1" cx="172.71" cy="1373.23" r="3.68" />
+<circle class="d" pathLength="1" cx="355.10" cy="1400.60" r="10.12" />
+<circle class="c2" pathLength="1" cx="355.10" cy="1400.60" r="3.68" />
+<line x1="648.58" y1="1037.08" x2="648.58" y2="1050.08" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="648.58" cy="1050.08" r="2" fill="#D9C48B"/>
+<circle class="cb" cx="648.58" cy="1026.08" r="11" style="stroke:#D9C48B"/>
+<text class="cn" x="648.58" y="1030.08" style="fill:#D9C48B">10</text>
+<line x1="1061.62" y1="1114.48" x2="981.62" y2="1114.48" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="981.62" cy="1114.48" r="2" fill="#D9C48B"/>
+<circle class="cb" cx="1072.62" cy="1114.48" r="11" style="stroke:#D9C48B"/>
+<text class="cn" x="1072.62" y="1118.48" style="fill:#D9C48B">11</text>
+<line class="x" x1="132.00" y1="1436.48" x2="132.00" y2="1460.48"/>
+<line class="x" x1="1050.62" y1="1436.48" x2="1050.62" y2="1460.48"/>
+<line class="x" x1="132.00" y1="1466.48" x2="1050.62" y2="1466.48"/>
+<polygon class="ar" points="132.00,1466.48 139.00,1469.08 139.00,1463.88"/>
+<polygon class="ar" points="1050.62,1466.48 1043.62,1463.88 1043.62,1469.08"/>
+<text class="dm" x="591.31" y="1458.48" text-anchor="middle">199.7</text>
+<line class="x" x1="132.00" y1="1050.08" x2="86.00" y2="1050.08"/>
+<line class="x" x1="132.00" y1="1436.48" x2="86.00" y2="1436.48"/>
+<line class="x" x1="92.00" y1="1050.08" x2="92.00" y2="1436.48"/>
+<polygon class="ar" points="92.00,1050.08 89.40,1057.08 94.60,1057.08"/>
+<polygon class="ar" points="92.00,1436.48 94.60,1429.48 89.40,1429.48"/>
+<text class="dm" transform="translate(84.00,1243.28) rotate(-90)" text-anchor="middle">84.0</text>
+<text class="vt" x="1100.00" y="998.08" text-anchor="start">LEFT</text>
+<rect class="d" pathLength="1" x="1100.00" y="1050.08" width="97.84" height="386.40" rx="11.50" />
+<line class="c" x1="1148.05" y1="1050.08" x2="1148.05" y2="1436.48"/>
+<path class="d" pathLength="1" vector-effect="non-scaling-stroke" transform="translate(1148.92 1243.28) rotate(-90) scale(0.69101) translate(-216.35 -50.11)" d="M432.09,3.61c1.31-1.31.38-3.56-1.48-3.56h-37.03c-.55,0-1.08.22-1.48.61l-38.76,38.76c-1.31,1.31-3.56.38-3.56-1.48V2.13c0-1.15-.93-2.09-2.09-2.09h-11.94s-.02,0-.04,0c-9.92-.01-19.84-.02-29.76-.04-.56,0-1.09.22-1.48.61l-26.41,26.52c-.82.82-2.14.82-2.96,0L248.7.61c-.39-.39-.92-.61-1.48-.61h-118.01c-1.15,0-2.09.93-2.09,2.09v24.45c0,1.15.93,2.09,2.09,2.09h35.81c1.86,0,2.79,2.25,1.48,3.56l-47.16,47.16-47.16-47.16c-1.31-1.31-.38-3.56,1.48-3.56h35.81c1.15,0,2.09-.93,2.09-2.09V2.09c0-1.15-.93-2.09-2.09-2.09H2.09C.23,0-.7,2.25.62,3.56l64.43,64.43c1.31,1.31.38,3.56-1.48,3.56H27.76c-1.15,0-2.09.93-2.09,2.09v24.45c0,1.15.93,2.09,2.09,2.09h186.8c1.15,0,2.09-.93,2.09-2.09v-24.44c0-1.15-.93-2.09-2.09-2.09h-1.57s-37.9-.01-37.9-.01c-1.86,0-2.79-2.25-1.48-3.56l49.82-49.82,38.29,38.46c.39.39.61.92.61,1.47v39.99c0,1.15.93,2.09,2.09,2.09h24.33c1.15,0,2.09-.93,2.09-2.09v-40.07c0-.5.18-.99.51-1.36,9.94-11.5,19.88-23,29.81-34.5v75.98c0,1.15.93,2.09,2.09,2.09h24.45c1.15,0,2.09-.93,2.09-2.09v-21.5c0-1.86,2.25-2.79,3.56-1.48l24.45,24.45c.39.39.92.61,1.48.61h37.03c1.86,0,2.79-2.25,1.48-3.56l-37.9-37.9c-.81-.81-.81-2.14,0-2.95L432.09,3.61Z"/>
+<text class="t" x="1205.84" y="1246.28" text-anchor="start">SZYK</text>
+<text class="t" x="1205.84" y="1260.28" text-anchor="start">ENGRAVED</text>
+<text class="vt" x="1090" y="728.242">KEY</text>
+<text class="t" x="1090.00" y="754.24" style="fill:#D9C48B">1 &#183; 16 VELOCITY PADS</text>
+<text class="t" x="1090.00" y="773.24" style="fill:#D9C48B">2 &#183; HAND SENSING</text>
+<text class="t" x="1090.00" y="792.24" style="fill:#D9C48B">3 &#183; 5&#8243; TOUCHSCREEN</text>
+<text class="t" x="1090.00" y="811.24" style="fill:#D9C48B">4 &#183; PLATTER</text>
+<text class="t" x="1090.00" y="830.24" style="fill:#D9C48B">5 &#183; D-PAD</text>
+<text class="t" x="1090.00" y="849.24" style="fill:#D9C48B">6 &#183; SPEAKER</text>
+<text class="t" x="1090.00" y="868.24" style="fill:#D9C48B">7 &#183; CARD FACEPLATES (TOP)</text>
+<text class="t" x="1090.00" y="887.24" style="fill:#D9C48B">8 &#183; L1 / R1 SHOULDER KEYS</text>
+<text class="t" x="1090.00" y="906.24" style="fill:#D9C48B">9 &#183; LINK PORT (USB-C)</text>
+<text class="t" x="1090.00" y="925.24" style="fill:#D9C48B">10 &#183; CARD HATCH (BACK)</text>
+<text class="t" x="1090.00" y="944.24" style="fill:#D9C48B">11 &#183; RUBBER FEET</text>
+<rect class="b" pathLength="1" x="132.00" y="1514.48" width="1118.00" height="70.00" rx="0.00" />
+<line class="b" x1="432.00" y1="1514.48" x2="432.00" y2="1584.48"/>
+<line class="b" x1="952.00" y1="1514.48" x2="952.00" y2="1584.48"/>
+<text class="tt" x="148.00" y="1544.48" text-anchor="start">ROVE</text>
+<text class="t" x="148.00" y="1568.48" text-anchor="start">BY SZYK &#183; TAMPERE, FINLAND</text>
+<text class="t" x="448.00" y="1540.48" text-anchor="start">DIMENSIONS IN MM &#183; SCALE APPROX. 4.6 : 1 ON SCREEN</text>
+<text class="t" x="448.00" y="1560.48" text-anchor="start">MOULDED BODY v23 (27 NOV 2026). POSITIONS INDICATIVE.</text>
+<text class="t" x="448.00" y="1576.48" text-anchor="start">NOT A MANUFACTURING DRAWING.</text>
+<text class="t" x="968.00" y="1544.48" text-anchor="start">SHEET 1 / 1</text>
+<text class="t" x="968.00" y="1568.48" text-anchor="start">SZYK.FI</text>
 </svg>

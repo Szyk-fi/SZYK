@@ -1,33 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="60.00 24.00 1040.00 165.68" width="1040.00" height="165.68">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="60.00 24.00 1040.00 167.84" width="1040.00" height="167.84">
 <title>ROVE technical drawing</title>
-<rect id="Background" x="60.00" y="24.00" width="1040.00" height="165.68" fill="#17181A"/>
+<rect id="Background" x="60.00" y="24.00" width="1040.00" height="167.84" fill="#17181A"/>
 <g id="Top">
 <text font-family="Menlo, Consolas, Courier New, monospace" font-size="13" font-weight="500" letter-spacing="2.6" fill="#D9C48B" x="132.00" y="50.00" text-anchor="start">TOP</text>
-<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="132.00" y="64.00" width="918.62" height="95.68" rx="4.60" />
-<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="137.98" y="87.05" width="152.03" height="51.76" rx="5.52" />
-<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="886.40" y="87.05" width="158.24" height="51.76" rx="5.52" />
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="132.00" y="64.00" width="918.62" height="97.84" rx="11.50" />
+<line fill="none" stroke="#9C8E62" stroke-width="0.9" stroke-dasharray="6 4" opacity="0.8" x1="132.00" y1="113.80" x2="1050.62" y2="113.80"/>
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="166.96" y="87.05" width="123.05" height="51.76" rx="5.52" />
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="886.40" y="87.05" width="129.26" height="51.76" rx="5.52" />
 <rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="800.38" y="109.49" width="43.24" height="17.02" rx="8.51" />
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="307.95" y="119.55" width="120.98" height="41.40" rx="2.76" />
 <circle fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" cx="327.04" cy="140.25" r="12.19" />
 <circle fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" cx="409.84" cy="140.25" r="12.19" />
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="473.55" y="119.55" width="120.98" height="41.40" rx="2.76" />
 <circle fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" cx="492.64" cy="140.25" r="12.19" />
 <circle fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" cx="575.44" cy="140.25" r="12.19" />
+<rect fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" x="639.15" y="119.55" width="120.98" height="41.40" rx="2.76" />
 <circle fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" cx="658.24" cy="140.25" r="12.19" />
 <circle fill="none" stroke="#D9C48B" stroke-width="1.4" stroke-linejoin="round" cx="741.04" cy="140.25" r="12.19" />
-<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="327.04" y1="56.00" x2="741.04" y2="56.00"/>
-<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="327.04" y1="56.00" x2="327.04" y2="62.00"/>
-<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="741.04" y1="56.00" x2="741.04" y2="62.00"/>
+<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="307.95" y1="56.00" x2="760.13" y2="56.00"/>
+<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="307.95" y1="56.00" x2="307.95" y2="62.00"/>
+<line fill="none" stroke="#9C8E62" stroke-width="0.8" x1="760.13" y1="56.00" x2="760.13" y2="62.00"/>
 <line x1="534.04" y1="49.00" x2="534.04" y2="56.00" stroke="#D9C48B" stroke-width="0.8"/>
 <circle cx="534.04" cy="56.00" r="2" fill="#D9C48B"/>
 <circle fill="#17181A" stroke="#D9C48B" stroke-width="1.2" cx="534.04" cy="38.00" r="11"/>
 <text font-family="Menlo, Consolas, Courier New, monospace" font-size="12" font-weight="600" text-anchor="middle" x="534.04" y="42.00" fill="#D9C48B">7</text>
-<line x1="213.88" y1="49.00" x2="213.88" y2="87.05" stroke="#D9C48B" stroke-width="0.8"/>
-<circle cx="213.88" cy="87.05" r="2" fill="#D9C48B"/>
-<circle fill="#17181A" stroke="#D9C48B" stroke-width="1.2" cx="213.88" cy="38.00" r="11"/>
-<text font-family="Menlo, Consolas, Courier New, monospace" font-size="12" font-weight="600" text-anchor="middle" x="213.88" y="42.00" fill="#D9C48B">8</text>
-<line x1="965.52" y1="49.00" x2="965.52" y2="87.05" stroke="#D9C48B" stroke-width="0.8"/>
-<circle cx="965.52" cy="87.05" r="2" fill="#D9C48B"/>
-<circle fill="#17181A" stroke="#D9C48B" stroke-width="1.2" cx="965.52" cy="38.00" r="11"/>
-<text font-family="Menlo, Consolas, Courier New, monospace" font-size="12" font-weight="600" text-anchor="middle" x="965.52" y="42.00" fill="#D9C48B">8</text>
+<line x1="228.49" y1="49.00" x2="228.49" y2="87.05" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="228.49" cy="87.05" r="2" fill="#D9C48B"/>
+<circle fill="#17181A" stroke="#D9C48B" stroke-width="1.2" cx="228.49" cy="38.00" r="11"/>
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="12" font-weight="600" text-anchor="middle" x="228.49" y="42.00" fill="#D9C48B">8</text>
+<line x1="951.03" y1="49.00" x2="951.03" y2="87.05" stroke="#D9C48B" stroke-width="0.8"/>
+<circle cx="951.03" cy="87.05" r="2" fill="#D9C48B"/>
+<circle fill="#17181A" stroke="#D9C48B" stroke-width="1.2" cx="951.03" cy="38.00" r="11"/>
+<text font-family="Menlo, Consolas, Courier New, monospace" font-size="12" font-weight="600" text-anchor="middle" x="951.03" y="42.00" fill="#D9C48B">8</text>
 <line x1="822.00" y1="49.00" x2="822.00" y2="109.49" stroke="#D9C48B" stroke-width="0.8"/>
 <circle cx="822.00" cy="109.49" r="2" fill="#D9C48B"/>
 <circle fill="#17181A" stroke="#D9C48B" stroke-width="1.2" cx="822.00" cy="38.00" r="11"/>
