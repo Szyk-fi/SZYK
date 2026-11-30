@@ -271,6 +271,8 @@ pub struct TuringMachineApp {
     kit: PlayKit,
     note_route: NoteRoute,
     note_out: Option<NoteOut>,
+    /// The slide (`slide_kit`).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 /// The play view's controls, most important first -- the real module's
@@ -358,6 +360,42 @@ impl TuringMachineApp {
             kit: PlayKit::new(kit_config(), !cfg!(test)),
             note_route: NoteRoute::new(None, "Turing Machine", "turing_machine", false).0,
             note_out: None,
+            slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::turing_machine_slide::SPEC)),
+        }
+    }
+
+    /// What the slide's pictures read besides the controls: the register's bits, then
+    /// `[length, write point, keep, pulse, cv, exp gate, volts cv]`.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let v = self.output_visual();
+        let bits: Vec<f32> = v.bits.iter().map(|b| *b as u8 as f32).collect();
+        let info = vec![v.active_len as f32, v.write_index as f32, v.keep_probability, v.pulse as u8 as f32, v.cv, v.exp_gate as u8 as f32, v.volts_cv];
+        crate::ui_kit::slide_kit::Live { lanes: vec![bits, info], ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// One frame with the slide up: the play kit as ever, with the knobs, shoulders and D-pad left to the slide.
+    fn tick_slide(&mut self, input: &Input) {
+        use crate::ui_kit::slide_kit::Slide;
+        self.kit.menu = false;
+        let stripped = Slide::strip(input);
+        let mut play = std::mem::take(&mut self.kit);
+        play.tick(self, &stripped);
+        self.kit = play;
+        if let Some(mut s) = self.slide.take() {
+            s.tick(self, input);
+            self.slide = Some(s);
+        }
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
         }
     }
 
@@ -839,7 +877,27 @@ impl App for TuringMachineApp {
     fn grid_led_overlay(&self) -> [crate::led_output::PadColor; 16] {
         self.kit.led_overlay(self)
     }
+    crate::slide_app_hooks!();
+
+    /// A double tap on a menu row: with the slide up the knobs are the slide's, so the row is put back exactly.
+    fn reset_row(&mut self, row: usize) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        match self.visible_rows().get(row).copied() {
+            Some(Row::Leaf(sel)) => {
+                self.reset(sel);
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn tick(&mut self, input: &Input) {
+        if self.slide.is_some() {
+            self.tick_slide(input);
+            return;
+        }
         // The play view takes the knobs and D-pad first; in the menu they
         // pass straight through. The pads only ever reach the kit.
         let mut play = std::mem::take(&mut self.kit);
@@ -867,6 +925,12 @@ impl App for TuringMachineApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         if !self.kit.menu {
             // The Rove screen: the shift register as a ring of bits, the write
             // point in the accent, the CV it makes as the level.
@@ -1164,7 +1228,8 @@ mod tests {
         let sensitivity = Arc::new(AtomicF32::new(0.1));
         let nav_speed = Arc::new(AtomicF32::new(6.0));
         let modbus = Arc::new(ModBus::new());
-        let app = TuringMachineApp::new(sensitivity, nav_speed, Arc::clone(&modbus));
+        let mut app = TuringMachineApp::new(sensitivity, nav_speed, Arc::clone(&modbus));
+        app.slide = None;
         (app, modbus)
     }
 
@@ -1602,4 +1667,10 @@ mod stack_tests {
         let mut buf = vec![0.0f32; 512 * 2];
         bed.check(|| p.process(&mut buf, 2, 48_000.0), false);
     }
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> TuringMachineApp {
+    TuringMachineApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::new(ModBus::new()))
 }

@@ -60,13 +60,33 @@ fn pad_place(i: usize) -> (f32, f32) {
 
 pub struct PlateApp {
     host: Host,
+    /// The slide (`slide_kit`).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
     /// Seconds of screen time, for the slow-motion picture. UI thread only.
     clock: f32,
 }
 
 impl PlateApp {
+    /// What the slide's pictures read besides the settings: the 36 mode levels and the output level.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let levels: Vec<f32> = (0..36).map(|i| self.host.scope[i].get()).collect();
+        crate::ui_kit::slide_kit::Live { meters: vec![("Level".into(), self.host.scope[S_LEVEL].get())], lanes: vec![levels], ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut crate::ui_kit::slide_kit::ParamsHost(&self.host.params))
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
     pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &[P_PX, P_PY], 39, &modbus, &mixer, &bus), clock: 0.0 }
+        Self { host: Host::new(NAME, &DEFS, &[P_PX, P_PY], 39, &modbus, &mixer, &bus), slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::plate_slide::SPEC)), clock: 0.0 }
     }
 
     /// The sand: the plate in slow motion. Each mode is drawn at the level the audio thread reports, turning at
@@ -117,12 +137,25 @@ impl PlateApp {
 impl App for PlateApp {
     szyk_host_methods!();
 
+    crate::slide_app_hooks!();
+
     fn tick(&mut self, input: &Input) {
-        self.host.tick(input, [P_ROOT, P_DECAY]);
         self.clock += 1.0 / 60.0;
+        if let Some(mut s) = self.slide.take() {
+            self.host.tick_slide(input, [P_ROOT, P_DECAY], &mut s);
+            self.slide = Some(s);
+            return;
+        }
+        self.host.tick(input, [P_ROOT, P_DECAY]);
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.host.menu {
             return SlintExtra::None;
         }
@@ -524,4 +557,16 @@ mod tests {
 // `ctx` by that exact name: build.rs finds an app by this signature's text.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     Box::new(PlateApp::new(ctx.get(), ctx.get(), ctx.get()))
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> PlateApp {
+    PlateApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()))
+}
+
+/// The name of setting `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    DEFS[i].label
 }

@@ -64,19 +64,40 @@ const DIM: Rgb565 = Rgb565::new(15, 22, 7);
 
 pub struct GearboxApp {
     host: Host,
+    /// The slide (`slide_kit`).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
     clock: Arc<Clock>,
     running: Arc<AtomicBool>,
     seed: u32,
 }
 
 impl GearboxApp {
+    /// What the slide's pictures read besides the settings: each gear's seven fields, the output and the clock.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let lanes = (0..GEARS).map(|g| (0..FIELDS).map(|f| self.host.scope[g * FIELDS + f].get()).collect()).collect();
+        let trace = (0..64).map(|i| self.host.scope[S_OUT + i].get()).collect();
+        crate::ui_kit::slide_kit::Live { meters: vec![("Level".into(), self.host.scope[S_LEVEL].get())], lanes, trace, running: self.running(), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut crate::ui_kit::slide_kit::ParamsHost(&self.host.params))
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
     pub fn new(clock: Arc<Clock>, modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
         let seed = if cfg!(test) { 0x5eed_1235 } else { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u32).unwrap_or(1) | 1 }; // a fixed seed in tests: two runs must be comparable
         Self::seeded(clock, modbus, mixer, bus, seed)
     }
 
     pub fn seeded(clock: Arc<Clock>, modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, seed: u32) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &[P_MOTOR, P_SLIP], S_LEVEL + 1, &modbus, &mixer, &bus), clock, running: Arc::new(AtomicBool::new(false)), seed }
+        Self { host: Host::new(NAME, &DEFS, &[P_MOTOR, P_SLIP], S_LEVEL + 1, &modbus, &mixer, &bus), slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::gearbox_slide::SPEC)), clock, running: Arc::new(AtomicBool::new(false)), seed }
     }
 }
 
@@ -91,11 +112,24 @@ impl App for GearboxApp {
         self.running.fetch_xor(true, Ordering::Relaxed);
     }
 
+    crate::slide_app_hooks!();
+
     fn tick(&mut self, input: &Input) {
+        if let Some(mut s) = self.slide.take() {
+            self.host.tick_slide(input, [P_ROOT, P_MOTOR], &mut s);
+            self.slide = Some(s);
+            return;
+        }
         self.host.tick(input, [P_ROOT, P_MOTOR]);
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.host.menu {
             return SlintExtra::None;
         }
@@ -689,4 +723,16 @@ mod tests {
             assert!(e.gears.iter().all(|g| g.at < g.teeth && g.teeth >= 5 && g.teeth <= 32));
         }
     }
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> GearboxApp {
+    GearboxApp::seeded(Clock::shared(), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), 0x5eed_1235)
+}
+
+/// The name of setting `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    DEFS[i].label
 }

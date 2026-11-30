@@ -130,6 +130,8 @@ pub struct SlideSpec {
     pub hero: Painter,
     /// The two controls a finger on the hero pushes (x, y), if it is a pad.
     pub pad: Option<(usize, usize)>,
+    /// Where on the hero the pad answers (`HERO` for a picture that fills it).
+    pub pad_box: Rect,
     pub macros: [usize; 5],
     pub presets: &'static [Preset],
     pub pages: &'static [Page],
@@ -539,7 +541,7 @@ impl Slide {
                 v.push((Rect::new(macro_x(k), MACRO_Y, 146, 80), Hit::Macro(*ctrl)));
             }
             if self.spec.pad.is_some() {
-                v.push((HERO, Hit::Hero));
+                v.push((self.spec.pad_box, Hit::Hero));
             }
         } else if let Some(page) = self.spec.pages.get(sc - 1) {
             for (i, ctrl) in page.ctrls.iter().enumerate() {
@@ -624,8 +626,9 @@ impl Slide {
     fn hero_at(&mut self, host: &mut dyn PlayHost, lx: f32, ly: f32) {
         let Some((cx, cy)) = self.spec.pad else { return };
         self.lit = cx;
-        self.set(host, cx, (lx - HERO.x as f32) / HERO.w as f32);
-        self.set(host, cy, 1.0 - (ly - HERO.y as f32) / HERO.h as f32);
+        let b = self.spec.pad_box;
+        self.set(host, cx, (lx - b.x as f32) / b.w as f32);
+        self.set(host, cy, 1.0 - (ly - b.y as f32) / b.h as f32);
     }
 
     fn moved(&mut self, host: &mut dyn PlayHost, x: f32, y: f32) {
@@ -729,6 +732,77 @@ impl Slide {
 
 pub const HINT: &str = "PLATTER TURNS THE LIT VALUE (L1 FINE) - R1 NEXT SCREEN - K1 TURNS SCREENS - K2 VALUE - D-PAD WALKS THE CONTROLS";
 
+// ------------------------------------------------------------------------------------------------ hooking a slide into an app
+
+/// The `App` methods every slide-bearing app shares, for an app that has a field `slide: Option<Slide>`, a
+/// `slide_live(&self) -> Live` and a `slide_with(&mut self, f)` that lends the slide the app's `PlayHost`.
+/// Used inside `impl App for ...`; the app adds its own `tick`, `slint_extra` and `reset_row` branches.
+#[macro_export]
+macro_rules! slide_app_hooks {
+    () => {
+        fn wants_fullscreen(&self) -> bool {
+            self.slide.is_some()
+        }
+        fn wide(&self) -> Option<&'static $crate::ui_kit::pan::WideSpec> {
+            self.slide.as_ref().map(|s| s.spec.wide)
+        }
+        fn wide_modal(&self) -> bool {
+            self.slide.is_some()
+        }
+        fn platter(&self) -> Option<$crate::platter::Motor> {
+            self.slide.as_ref().map(|s| s.motor)
+        }
+        fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+            let live = self.slide_live();
+            match self.slide.take() {
+                Some(s) => {
+                    let out = self.slide_with(|h| s.paint(&*h, live));
+                    self.slide = Some(s);
+                    out
+                }
+                None => Vec::new(),
+            }
+        }
+        fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+            match self.slide.take() {
+                Some(mut s) => {
+                    let r = self.slide_with(|h| s.pointer(h, x, y));
+                    self.slide = Some(s);
+                    r
+                }
+                None => false,
+            }
+        }
+    };
+}
+
+/// A set of controls that a slide can drive: `szyk_kit::Params` (Gearbox, Plate, ...).
+pub struct ParamsHost<'a>(pub &'a crate::apps::szyk_kit::Params);
+
+impl PlayHost for ParamsHost<'_> {
+    fn kit_control_count(&self) -> usize {
+        self.0.len()
+    }
+    fn kit_label(&self, i: usize) -> String {
+        self.0.label(i).to_string()
+    }
+    fn kit_value(&self, i: usize) -> String {
+        self.0.text(i)
+    }
+    fn kit_norm(&self, i: usize) -> Option<f32> {
+        Some(self.0.norm(i))
+    }
+    fn kit_edit(&mut self, i: usize, delta: i32) {
+        self.0.nudge(i, delta);
+    }
+    fn kit_reset(&mut self, i: usize) {
+        self.0.reset(i);
+    }
+    fn kit_set_norm(&mut self, i: usize, v: f32) {
+        self.0.set_norm(i, v);
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ small shapes for pictures
 
 /// Shared pieces the apps' pictures are made from.
@@ -822,7 +896,8 @@ pub mod conformance {
         let n = app.instrument_settings().len();
         // every index the spec names exists and has a label
         let used: Vec<usize> = spec.macros.iter().copied().chain(spec.pages.iter().flat_map(|p| p.ctrls.iter().copied())).chain(spec.presets.iter().flat_map(|p| p.vals.iter().map(|v| v.0))).chain(spec.pad.iter().flat_map(|p| [p.0, p.1])).collect();
-        assert!(used.iter().all(|c| *c < n), "a control index is out of range ({n} controls)");
+        // a few controls belong to the slide alone (a source to listen to): they are not menu rows
+        assert!(used.iter().all(|c| *c < n + 8), "a control index is out of range ({n} menu controls)");
         for pg in spec.pages {
             assert!(!pg.ctrls.is_empty() && pg.ctrls.len() <= 6, "{}: 1 to 6 sliders", pg.name);
         }
@@ -892,7 +967,10 @@ pub mod conformance {
             let page = &spec.pages[pg];
             let ctrl = page.ctrls[0];
             let cx = slider_x(page.ctrls.len(), 0);
-            let seen = |app: &dyn App| app.instrument_settings()[ctrl].value.clone();
+            let seen = |app: &mut dyn App| match app.instrument_settings().get(ctrl) {
+                Some(s) => s.value.clone(),
+                None => format!("{:?}", app.paint_window(0, 800, 432).iter().map(|b| *b as u64).sum::<u64>()),
+            };
             tap(app, cx, SL_Y0 as f32 + 4.0);
             let hi = seen(app);
             tap(app, cx, (SL_Y0 + SL_H) as f32 - 4.0);
@@ -904,7 +982,10 @@ pub mod conformance {
         goto(app, spec, 0);
         let m0 = spec.macros[0];
         let mx = macro_x(0) as f32;
-        let seen = |app: &dyn App| app.instrument_settings()[m0].value.clone();
+        let seen = |app: &mut dyn App| match app.instrument_settings().get(m0) {
+            Some(s) => s.value.clone(),
+            None => format!("{:?}", app.paint_window(0, 800, 432).iter().map(|b| *b as u64).sum::<u64>()),
+        };
         tap(app, mx + 4.0, MACRO_Y as f32 + 40.0);
         let lo = seen(app);
         tap(app, mx + 136.0, MACRO_Y as f32 + 40.0);

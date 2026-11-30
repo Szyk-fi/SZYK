@@ -259,6 +259,15 @@ impl Params {
     pub fn text(&self, i: usize) -> String {
         (self.defs[i].show)(self.get(i))
     }
+    /// The row's label.
+    pub fn label(&self, i: usize) -> &'static str {
+        self.defs[i].label
+    }
+    /// Puts setting `i` at `n` (0..1) of its own range (a dragged slider).
+    pub fn set_norm(&self, i: usize, n: f32) {
+        let d = &self.defs[i];
+        self.set(i, d.lo + n.clamp(0.0, 1.0) * (d.hi - d.lo));
+    }
     pub fn index(&self, label: &str) -> Option<usize> {
         self.defs.iter().position(|d| d.label == label)
     }
@@ -431,6 +440,13 @@ impl Host {
             slot.store(*v, Ordering::Relaxed);
         }
         control_step(&self.params, &mut self.row, input);
+    }
+
+    /// One frame with a slide up: the app's pads and keys as ever, with the knobs, shoulders and D-pad left to the slide.
+    pub fn tick_slide(&mut self, input: &Input, main: [usize; 2], slide: &mut crate::ui_kit::slide_kit::Slide) {
+        self.menu = false;
+        self.tick(&crate::ui_kit::slide_kit::Slide::strip(input), main);
+        slide.tick(&mut crate::ui_kit::slide_kit::ParamsHost(&self.params), input);
     }
 
     /// A tap on a card: the setting it names is selected. False if there is no such setting.

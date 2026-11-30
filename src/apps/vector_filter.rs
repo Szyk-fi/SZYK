@@ -102,8 +102,134 @@ pub struct VectorFilterApp {
     moved: bool,
     tap_row: Option<usize>,
     dtap: crate::defaults::DoubleTap,
+    /// The slide (`slide_kit`).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
+
+/// The slide's view of the filter: the play view's controls, then the source the menu picks.
+struct SlideHost<'a>(&'a mut VectorFilterApp);
+
+const C_SOURCE: usize = CONTROLS.len();
+
+impl SlideHost<'_> {
+    /// Every source the filter can listen to, none first (the list the menu cycles through).
+    fn sources(&self) -> Vec<usize> {
+        let a = &*self.0;
+        let mut v = vec![NO_SOURCE];
+        let mut cur = NO_SOURCE;
+        for _ in 0..512 {
+            cur = a.bus.cycle(cur, 1);
+            if cur == NO_SOURCE {
+                break;
+            }
+            if cur != a.own {
+                v.push(cur);
+            }
+        }
+        v
+    }
+}
+
+impl PlayHost for SlideHost<'_> {
+    fn kit_control_count(&self) -> usize {
+        CONTROLS.len() + 1
+    }
+    fn kit_label(&self, i: usize) -> String {
+        if i == C_SOURCE { "Source".into() } else { self.0.kit_label(i) }
+    }
+    fn kit_value(&self, i: usize) -> String {
+        if i == C_SOURCE { self.0.bus.source_name(self.0.p.source.load(Ordering::Relaxed)) } else { self.0.kit_value(i) }
+    }
+    fn kit_norm(&self, i: usize) -> Option<f32> {
+        if i != C_SOURCE {
+            return self.0.kit_norm(i);
+        }
+        let list = self.sources();
+        let at = list.iter().position(|s| *s == self.0.p.source.load(Ordering::Relaxed)).unwrap_or(0);
+        Some(if list.len() < 2 { 0.0 } else { at as f32 / (list.len() - 1) as f32 })
+    }
+    fn kit_stepped(&self, _i: usize) -> bool {
+        _i == C_MODE || _i == C_ENABLED || _i == C_SOURCE
+    }
+    fn kit_steps(&self, i: usize) -> usize {
+        match i {
+            C_MODE => MODES.len(),
+            C_ENABLED => 2,
+            C_SOURCE => self.sources().len(),
+            _ => 0,
+        }
+    }
+    fn kit_edit(&mut self, i: usize, delta: i32) {
+        if i == C_SOURCE {
+            self.0.edit_row(0, delta);
+        } else {
+            self.0.kit_edit(i, delta);
+        }
+    }
+    fn kit_reset(&mut self, i: usize) {
+        if i == C_SOURCE {
+            self.0.p.source.store(NO_SOURCE, Ordering::Relaxed);
+        } else {
+            self.0.kit_reset(i);
+        }
+    }
+    fn kit_set_norm(&mut self, i: usize, v: f32) {
+        if i != C_SOURCE {
+            return self.0.kit_set_norm(i, v);
+        }
+        let list = self.sources();
+        let at = (v.clamp(0.0, 1.0) * (list.len().max(1) - 1) as f32).round() as usize;
+        self.0.p.source.store(list[at.min(list.len() - 1)], Ordering::Relaxed);
+    }
+}
+
 impl VectorFilterApp {
+    /// What the slide's pictures read besides the controls: the response curve the filter really has, and the
+    /// sources it could listen to (the one in use at 1.0).
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let p = self.xyz();
+        let curve = response(p[0], p[1], p[2], self.p.mode.load(Ordering::Relaxed) % MODES.len()).iter().map(|v| v[1]).collect();
+        let cur = self.p.source.load(Ordering::Relaxed);
+        let mut meters = Vec::new();
+        let mut at = NO_SOURCE;
+        for _ in 0..512 {
+            at = self.bus.cycle(at, 1);
+            if at == NO_SOURCE {
+                break;
+            }
+            if at != self.own {
+                meters.push((self.bus.source_name(at), (at == cur) as u8 as f32));
+            }
+        }
+        crate::ui_kit::slide_kit::Live { meters, curve, ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(&mut SlideHost(self))
+    }
+
+    /// One frame with the slide up: the play view as ever, with the knobs, shoulders and D-pad left to the slide.
+    fn tick_slide(&mut self, input: &Input) {
+        use crate::ui_kit::slide_kit::Slide;
+        self.kit.menu = false;
+        let stripped = Slide::strip(input);
+        let mut play = std::mem::take(&mut self.kit);
+        play.tick(self, &stripped);
+        self.kit = play;
+        if let Some(mut s) = self.slide.take() {
+            s.tick(&mut SlideHost(self), input);
+            self.slide = Some(s);
+        }
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
     pub fn new(
         bus: Arc<AudioBus>,
         mods: Arc<ModBus>,
@@ -144,6 +270,7 @@ impl VectorFilterApp {
             moved: false,
             tap_row: None,
             dtap: Default::default(),
+            slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::vector_filter_slide::SPEC)),
         }
     }
     fn xyz(&self) -> [f32; 3] {
@@ -772,7 +899,22 @@ impl App for VectorFilterApp {
     fn grid_led_overlay(&self) -> [crate::led_output::PadColor; 16] {
         self.kit.led_overlay(self)
     }
+    crate::slide_app_hooks!();
+
+    /// A double tap on a menu row: with the slide up the knobs are the slide's, so the row is put back exactly.
+    fn reset_row(&mut self, row: usize) -> bool {
+        if self.slide.is_none() || row >= ROWS {
+            return false;
+        }
+        self.reset_row_default(row);
+        true
+    }
+
     fn tick(&mut self, i: &Input) {
+        if self.slide.is_some() {
+            self.tick_slide(i);
+            return;
+        }
         // The play view takes the knobs and D-pad first; in the menu
         // they pass straight through to the list.
         let mut play = std::mem::take(&mut self.kit);
@@ -841,6 +983,12 @@ impl App for VectorFilterApp {
         }
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if !self.kit.menu {
             // The Rove screen: the filter's response as set (cutoff, resonance,
             // the mode's shape), the cutoff in the accent, the output behind it.
@@ -988,6 +1136,11 @@ impl AudioProcessor for Processor {
 mod tests {
     use super::*;
     fn fixture() -> (VectorFilterApp, Arc<Mutex<Vec<f32>>>) {
+        let (mut a, input) = slide_fixture();
+        a.slide = None;
+        (a, input)
+    }
+    fn slide_fixture() -> (VectorFilterApp, Arc<Mutex<Vec<f32>>>) {
         let b = Arc::new(AudioBus::new());
         let input = b.register("fixture");
         (
@@ -1484,4 +1637,18 @@ mod tests {
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(crate::apps::vector_filter::VectorFilterApp::new(ctx.get(),ctx.get(),ctx.get(),ctx.named("nav_speed")))
+}
+
+/// A fresh app for the slide's tests, with a source to listen to.
+#[cfg(test)]
+pub fn slide_test_app() -> VectorFilterApp {
+    let b = Arc::new(AudioBus::new());
+    let _ = b.register("fixture");
+    VectorFilterApp::new(b, Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AtomicF32::new(1.)))
+}
+
+/// Runs `f` on the slide's view of the app (tests).
+#[cfg(test)]
+pub fn slide_with(app: &mut VectorFilterApp, f: impl FnOnce(&mut dyn PlayHost)) {
+    app.slide_with(f)
 }

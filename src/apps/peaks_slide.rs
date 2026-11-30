@@ -57,6 +57,7 @@ pub static SPEC: SlideSpec = SlideSpec {
     wide: &WIDE,
     hero: hero,
     pad: Some((1, 2)),
+    pad_box: crate::ui_kit::slide_kit::HERO,
     macros: [1, 2, 6, 7, A_FUNC],
     presets: &PRESETS,
     pages: &PAGES,

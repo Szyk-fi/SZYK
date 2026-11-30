@@ -806,13 +806,70 @@ pub struct MiApp<M: Module> {
     scope: Arc<Scope>,
     /// The slide (`slide_kit`), for a module that has one.
     slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// A finger on a slider of an extra row (where it was last, what it has moved since a step).
+    slide_acc: (f32, f32),
+}
+
+/// The slide's view of a module: its controls, then its extra rows (the audio inputs and the like), which a
+/// slider steps through (K2, the D-pad, the platter, or a finger dragged far enough).
+struct SlideHost<'a, M: Module>(&'a mut MiApp<M>);
+
+impl<M: Module> PlayHost for SlideHost<'_, M> {
+    fn kit_control_count(&self) -> usize {
+        self.0.m.controls().len() + self.0.m.extra_rows().len()
+    }
+    fn kit_label(&self, i: usize) -> String {
+        let n = self.0.m.controls().len();
+        if i < n { self.0.kit_label(i) } else { self.0.m.extra_rows().get(i - n).map(|r| r.0.clone()).unwrap_or_default() }
+    }
+    fn kit_value(&self, i: usize) -> String {
+        let n = self.0.m.controls().len();
+        if i < n { self.0.kit_value(i) } else { self.0.m.extra_rows().get(i - n).map(|r| r.1.clone()).unwrap_or_default() }
+    }
+    fn kit_norm(&self, i: usize) -> Option<f32> {
+        if i < self.0.m.controls().len() { self.0.kit_norm(i) } else { None }
+    }
+    fn kit_stepped(&self, i: usize) -> bool {
+        i >= self.0.m.controls().len() || self.0.kit_stepped(i)
+    }
+    fn kit_steps(&self, i: usize) -> usize {
+        if i < self.0.m.controls().len() { self.0.kit_steps(i) } else { 0 }
+    }
+    fn kit_edit(&mut self, i: usize, delta: i32) {
+        let n = self.0.m.controls().len();
+        if i < n { self.0.kit_edit(i, delta) } else { self.0.m.edit_extra(i - n, delta) }
+    }
+    fn kit_reset(&mut self, i: usize) {
+        let n = self.0.m.controls().len();
+        if i < n { self.0.kit_reset(i) } else { self.0.m.reset_extra(i - n) }
+    }
+    fn kit_set_norm(&mut self, i: usize, v: f32) {
+        let n = self.0.m.controls().len();
+        if i < n {
+            return self.0.kit_set_norm(i, v);
+        }
+        // a finger dragged along an extra row steps it
+        let (last, acc) = self.0.slide_acc;
+        // a new touch (the finger landed far from the last one) steps once, up from the top half, down from the bottom
+        if (v - last).abs() > 0.5 {
+            self.0.slide_acc = (v, 0.0);
+            self.0.m.edit_extra(i - n, if v > 0.5 { 1 } else { -1 });
+            return;
+        }
+        let acc = acc + (v - last);
+        self.0.slide_acc = (v, acc);
+        if acc.abs() >= 0.15 {
+            self.0.m.edit_extra(i - n, if acc > 0.0 { 1 } else { -1 });
+            self.0.slide_acc = (v, 0.0);
+        }
+    }
 }
 
 impl<M: Module> MiApp<M> {
     pub fn new(m: M, sensitivity: Arc<AtomicF32>, nav_speed: Arc<AtomicF32>) -> Self {
         let kit = PlayKit::new(m.kit_config(), !cfg!(test));
         let slide = m.slide().map(crate::ui_kit::slide_kit::Slide::new);
-        MiApp { m, kit, keys: Keys::default(), list: ParamList::new(), sensitivity, nav_speed, scope: Arc::new(Scope::new()), slide }
+        MiApp { m, kit, keys: Keys::default(), list: ParamList::new(), sensitivity, nav_speed, scope: Arc::new(Scope::new()), slide, slide_acc: (0.0, 0.0) }
     }
 
     /// Points the slide's theme file at another folder (tests).
@@ -838,7 +895,7 @@ impl<M: Module> MiApp<M> {
         self.keys.update(&keyed, pads_play, |p| pad_note(p, octave));
         self.m.update(&self.keys);
         if let Some(mut s) = self.slide.take() {
-            s.tick(self, input);
+            s.tick(&mut SlideHost(self), input);
             self.slide = Some(s);
         }
     }
@@ -1029,7 +1086,7 @@ impl<M: Module> App for MiApp<M> {
         let live = self.slide_live();
         match self.slide.take() {
             Some(s) => {
-                let out = s.paint(&*self, live);
+                let out = s.paint(&SlideHost(self), live);
                 self.slide = Some(s);
                 out
             }
@@ -1039,7 +1096,7 @@ impl<M: Module> App for MiApp<M> {
     fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
         match self.slide.take() {
             Some(mut s) => {
-                let r = s.pointer(self, x, y);
+                let r = s.pointer(&mut SlideHost(self), x, y);
                 self.slide = Some(s);
                 r
             }

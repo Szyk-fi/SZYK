@@ -739,6 +739,10 @@ impl<const K: usize> Analog<K> {
 
 impl<const K: usize> Module for Analog<K> {
     const NAME: &'static str = NAMES[K];
+    /// Veils has a slide (`veils_slide.rs`); the other eight modules keep the play view.
+    fn slide(&self) -> Option<&'static crate::ui_kit::slide_kit::SlideSpec> {
+        (K == 0).then_some(&super::veils_slide::SPEC)
+    }
     /// The filters and the equalizer (Ripples, Shelves, Blades) take their signal from the first jack; a cable or the
     /// default test tone goes there. The other modules are control utilities and take no audio from a cable.
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
@@ -1534,4 +1538,19 @@ mod tests {
             assert!(OUTS[k].len() <= MAXO && INPUTS[k].len() <= MAXI && CVS[k].len() <= MAXCV && specs(k).len() <= MAXC);
         }
     }
+}
+
+/// The name of Veils' control `i`, its audio inputs after its controls (the slide's tests check their indices).
+#[cfg(test)]
+pub fn veils_control_name(i: usize) -> &'static str {
+    if i < SP_VEILS.len() { SP_VEILS[i].name } else { INPUTS[0][i - SP_VEILS.len()].0 }
+}
+
+/// A fresh Veils for the slide's tests.
+#[cfg(test)]
+pub fn veils_slide_test_app() -> VeilsApp {
+    let bus = Arc::new(AudioBus::new());
+    let _ = bus.register("fixture one");
+    let _ = bus.register("fixture two");
+    MiApp::new(Analog::<0>::new(Arc::new(ModBus::new()), bus, &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)))
 }
