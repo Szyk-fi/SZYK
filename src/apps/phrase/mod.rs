@@ -15,6 +15,7 @@
 pub mod engine;
 pub mod gens;
 pub mod model;
+pub mod slide;
 pub mod ops;
 pub mod snap;
 pub mod theory;
@@ -237,6 +238,8 @@ pub struct PhraseApp {
     pub gen_ms: f32,
     /// A pattern is on screen that the screen thread did not generate this session (nothing: kept for tests).
     pub exported: Option<std::path::PathBuf>,
+    /// The slide (`slide.rs`): the app as one long slide. `None` shows the older screen with its sheet (its own tests).
+    pub slide: Option<slide::PhSlide>,
 }
 
 impl PhraseApp {
@@ -304,7 +307,13 @@ impl PhraseApp {
             frames: 0,
             gen_ms: 0.0,
             exported: None,
+            slide: None,
         }
+    }
+
+    /// The slide is what is on screen (never on the small SNAP layout).
+    pub fn sliding(&self) -> bool {
+        self.slide.is_some() && !self.layout.is_snap()
     }
 
     pub fn say(&mut self, s: impl Into<String>) {
@@ -819,10 +828,18 @@ impl PhraseApp {
     }
 
     fn tap_terrain(&mut self, x: f32, y: f32, long: bool) {
-        if self.is_empty() || self.view() != 0 {
+        if self.view() != 0 {
             return;
         }
-        let (px, py, pw, ph) = plot_rect(self.quick_panel());
+        let r = plot_rect(self.quick_panel());
+        self.tap_terrain_at(r, x, y, long);
+    }
+
+    /// A tap (or a hold) on a terrain drawn in `(px, py, pw, ph)`.
+    pub(crate) fn tap_terrain_at(&mut self, (px, py, pw, ph): (i32, i32, i32, i32), x: f32, y: f32, long: bool) {
+        if self.is_empty() {
+            return;
+        }
         let (lx, ly) = (x - px as f32, y - py as f32);
         let g = views::terrain_geo(&self.pat, ph);
         let (scroll, span) = self.window();
@@ -1228,7 +1245,52 @@ impl App for PhraseApp {
         self.sh.stop_all();
         self.let_go();
     }
+    /// A double tap on a row of the list: a setting goes back to its default exactly. (The shell's other way, stepping
+    /// it back with the keys, does not reach a row on the slide, where the keys turn the lit setting.)
+    fn reset_row(&mut self, row: usize) -> bool {
+        match self.list().get(row).copied() {
+            Some(r @ (Row::P(_) | Row::Plays)) => {
+                self.reset(r);
+                true
+            }
+            _ => false,
+        }
+    }
+    fn wants_fullscreen(&self) -> bool {
+        self.sliding()
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.sliding().then(|| slide::wide_for(self.slide_count()))
+    }
+    fn wide_modal(&self) -> bool {
+        self.sliding()
+    }
+    fn wide_own_bar(&self) -> bool {
+        self.sliding()
+    }
+    /// The slide's platter turns the lit setting; the older screen leaves the platter alone.
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        if self.sliding() {
+            self.slide.as_ref().map(|s| s.motor)
+        } else {
+            None
+        }
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        self.slide_paint()
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        if self.sliding() {
+            self.slide_pointer(x, y)
+        } else {
+            self.pointer(x, y);
+            true
+        }
+    }
     fn hint(&self) -> String {
+        if self.sliding() {
+            return "PLATTER, K2 AND THE D-PAD TURN THE LIT SETTING (L1 FINE) - R1 NEXT SECTION - L1 GENERATE - PADS AS BEFORE".into();
+        }
         if self.layout.is_snap() {
             return self.snap_hint();
         }
@@ -1295,6 +1357,11 @@ impl App for PhraseApp {
         self.apply_sync();
         if self.layout.is_snap() {
             crate::snap_input::SnapApp::snap_tick(self, &crate::snap_input::Keys::from_input(input));
+            return;
+        }
+        if self.sliding() {
+            let i2 = self.slide_tick(input);
+            self.handle(&i2);
             return;
         }
         self.handle(input);
@@ -1383,5 +1450,7 @@ impl AudioProcessor for PhraseProcessor {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(PhraseApp::new(ctx.get(), ctx.get(), ctx.get(), ctx.try_get(), Clock::shared()))
+    let mut a = PhraseApp::new(ctx.get(), ctx.get(), ctx.get(), ctx.try_get(), Clock::shared());
+    a.slide = Some(slide::PhSlide::new());
+    Box::new(a)
 }
