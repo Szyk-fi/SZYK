@@ -19,6 +19,7 @@ pub mod engine;
 pub mod model;
 pub mod modes;
 pub mod shared;
+pub mod slide;
 pub mod sounds;
 pub mod ui;
 
@@ -177,6 +178,8 @@ pub struct ScribbleApp {
     /// Ticked this frame (the app is on screen); `background_tick` keeps the stand-in turning when it is not.
     ticked: bool,
     pub frames: u32,
+    /// The slide (`slide.rs`): the app as one long slide. `None` shows the older single screen (its own tests).
+    pub slide: Option<slide::SlideState>,
 }
 
 /// Where the player's own sounds are read from. The tests read none (`samples/` is not in git).
@@ -207,6 +210,7 @@ impl ScribbleApp {
         app.bus = Some(bus);
         app.modbus = Some(modbus);
         app.own_src = own_src;
+        app.slide = Some(slide::SlideState::new());
         app
     }
 
@@ -255,6 +259,7 @@ impl ScribbleApp {
             last_select: 1000,
             ticked: false,
             frames: 0,
+            slide: None,
         }
     }
 
@@ -908,7 +913,34 @@ impl App for ScribbleApp {
     fn audio_input_source(&self, port: usize) -> Option<Option<usize>> {
         (port == 0).then(|| crate::audio_bus::source_opt(self.listen))
     }
+    fn wants_fullscreen(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().map(|_| slide::wide_for(self.slide_count()))
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    /// The slide draws its own position bar, and the platter is never the shell's to pan with: it is the instrument.
+    fn wide_own_bar(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        self.slide_paint()
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        if self.slide.is_some() {
+            self.slide_pointer(x, y)
+        } else {
+            self.pointer(x, y);
+            true
+        }
+    }
     fn hint(&self) -> String {
+        if self.slide.is_some() {
+            return "PLATTER PLAYS \u{B7} TOP PADS TILES \u{B7} ROW 3 WORDS \u{B7} ROW 4 CHOICE \u{B7} R1 NEXT SECTION \u{B7} ON A SECTION OF ROWS: \u{2191}\u{2193} ROW, K2 VALUE".into();
+        }
         if self.menu {
             "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT RESETS \u{B7} R1 CLOSES".into()
         } else {
@@ -988,7 +1020,12 @@ impl App for ScribbleApp {
             }
         }
         self.apply_sync();
-        self.handle(input);
+        if self.slide.is_some() {
+            let i2 = self.slide_tick(input);
+            self.handle(&i2);
+        } else {
+            self.handle(input);
+        }
     }
     /// Left running in the background with no device platter under it, the stand-in keeps turning as it was asked.
     fn background_tick(&mut self) {

@@ -1549,8 +1549,19 @@ fn dexed_keeps_the_platter_and_the_other_platter_apps_are_untouched() {
     assert_eq!(platter_owner(true, true, false, true), Owner::Slider);
     assert_eq!(platter_owner(true, false, false, true), Owner::App);
     assert_eq!(platter_owner(false, true, true, false), Owner::None, "an app that is not wide never sees the shell");
+    // Scribble is a slide now (wide, its own bar), and the platter is still its own: the shell never takes it
+    {
+        let mut app = crate::apps::scribble::create(&ctx(), "scribble");
+        assert!(app.wide().is_some() && app.wide_modal() && app.wide_own_bar());
+        let mut input = Input::default();
+        input.platter = crate::platter::Reading { angle: 1.5, velocity: 2.0, touched: true, present: true, stamp_us: 5 };
+        let before = input.platter;
+        let mut shell = WideShell::new();
+        shell.step(app.as_mut(), "Scribble", &mut input, 0.033);
+        assert_eq!(shell.owner(), Owner::App);
+        assert_eq!(input.platter, before, "Scribble reads the platter as before");
+    }
     for (name, mut app) in [
-        ("Scribble", crate::apps::scribble::create(&ctx(), "scribble")),
         ("Etch", crate::apps::etch::create(&ctx(), "etch")),
         ("FATHOM", crate::apps::fathom::create(&ctx(), "fathom")),
     ] {
