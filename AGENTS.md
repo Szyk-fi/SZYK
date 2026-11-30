@@ -89,6 +89,11 @@ Remove your line when you're done.
 ## 5. Work log
 
 
+
+### 2026-11-30: Claude: Home tiles in the WALL look (main menu look 2)
+- Max chose look 2 (Wall) of the main-menu mockups (`rove-main-menu-ten-looks-30nov.html`). Done: only the Home grid. `examples/slint_common/home_tiles.slint`: the eight tiles are flat colour (four hues from the mockup, mixed 20 % into the panel colour), each with its picture small at the top left and large and faint at the bottom right, the name at 20 px bottom left; the selected tile takes the full hue, a 3 px ring and dark text. `TileIcon` gained `size`. Actions, order and the eight destinations are unchanged (the mockup had six: Apps, Files, Mixer, Patch, Keyboard, Settings; the real Home keeps Studio and Projects).
+- NOT done: the left rail inside each section, the section screens in the Wall style, light-theme check. Picture check only: `PORTAMAX_VERIFY=home_tiles cargo run --release --example slint_home_live -- --render-display DIR` (eight stills, two looked at). No library test touches the .slint.
+
 ### 2026-11-30: Claude: slides batch 2 (Plate, Gearbox, Turing Machine, Vector Filter, Veils)
 - Max: move the finals to the sim. Done: five more apps wear the slide (`plate_slide.rs`, `gearbox_slide.rs`, `turing_machine_slide.rs`, `vector_filter_slide.rs`, `veils_slide.rs`; looks Plate #1, Gearbox #1 Gears, Turing Machine #7 Gates, Vector Filter #1 Pad, Veils #2 Curve). Tides, Marbles, Peaks were already on main. NOT done: Orbit, Anemone, Vocoder, Loom, Analog Drums.
 - Shared files touched: `src/ui_kit/slide_kit.rs` (`pad_box`, the `slide_app_hooks!` macro, conformance allows control indices up to the menu count + 8 for slide-only extras and falls back to a paint signature when the setting list has none), `src/apps/szyk_kit.rs`, `src/apps/mi_kit.rs` (`SlideHost::kit_set_norm`: a jump over 0.5 steps a stepped extra row once), `src/apps/mi_analog.rs` (`veils_slide_test_app` registers two bus sources), `src/glass_controls_audit.rs` (gearbox and plate are no longer glass-panel apps: IDS 23 to 21).

@@ -5,8 +5,9 @@
 component TileIcon {
     in property <int> kind;
     in property <color> ink;
-    width: 60px;
-    height: 60px;
+    in property <length> size: 60px;
+    width: root.size;
+    height: root.size;
 
     // Outlined strokes per tile kind.
     property <[string]> outlines: [
@@ -68,38 +69,46 @@ export component HomeTiles {
     callback picked(int);
     callback focused(int);
 
+    // WALL (main menu look 2): flat colour tiles, each with a ghost of its own picture. The selected tile
+    // takes its full colour and a ring; the others are the same colour mixed down into the dark.
     property <[string]> names: ["PATCH", "KEYBOARD", "MIXER", "STUDIO", "PROJECTS", "FILES", "APPS", "SYSTEM"];
-    in property <length> gap: 8px;
+    property <[color]> hues: [#ff6a3a, #4da3ff, #ffd24a, #c56bff, #c56bff, #ffd24a, #4da3ff, #ff6a3a];
+    in property <length> gap: 10px;
     in property <length> pad: 18px;
     property <length> tile-w: (root.width - 2 * root.pad - 3 * root.gap) / 4;
     property <length> tile-h: (root.height - 2 * root.pad - root.gap) / 2;
 
     for name[i] in root.names : Rectangle {
+        property <bool> on: i == root.selected;
         x: root.pad + mod(i, 4) * (root.tile-w + root.gap);
         y: root.pad + floor(i / 4) * (root.tile-h + root.gap);
         width: root.tile-w;
         height: root.tile-h;
-        border-radius: 6px;
-        background: i == root.selected ? root.accent : #141416;
-        border-width: 1px;
-        border-color: i == root.selected ? root.accent : root.ink.with-alpha(0.12);
+        border-radius: 12px;
+        background: on ? root.hues[i] : root.paper.mix(root.hues[i], 0.2);
+        border-width: on ? 3px : 0px;
+        border-color: root.ink;
 
-        VerticalLayout {
-            alignment: center;
-            spacing: 16px;
-            HorizontalLayout {
-                alignment: center;
-                TileIcon { kind: i; ink: i == root.selected ? root.paper : root.ink; }
-            }
-            Text {
-                text: name;
-                font-family: "JetBrains Mono";
-                font-size: 17px;
-                font-weight: 500;
-                letter-spacing: 2px;
-                color: i == root.selected ? root.paper : root.ink;
-                horizontal-alignment: center;
-            }
+        // The ghost: the tile's picture, large, low, inside the tile.
+        TileIcon {
+            x: parent.width - self.width - 8px;
+            y: parent.height - self.height - 8px;
+            kind: i;
+            size: 96px;
+            ink: on ? root.paper.with-alpha(0.22) : root.hues[i].with-alpha(0.22);
+        }
+        TileIcon { x: 14px; y: 14px; kind: i; size: 44px; ink: on ? root.paper : root.hues[i]; }
+        Text {
+            x: 14px;
+            y: parent.height - 38px;
+            width: parent.width - 28px;
+            text: name;
+            font-family: "JetBrains Mono";
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: on ? root.paper : root.ink;
+            horizontal-alignment: left;
         }
         TouchArea {
             clicked => {
