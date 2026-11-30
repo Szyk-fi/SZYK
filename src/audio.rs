@@ -14,6 +14,73 @@ pub trait OutputTap: Send + Sync {
     fn tap(&self, mixed: &[f32], channels: usize, sample_rate: f32);
 }
 
+/// The screen recorder's copy of the final mix: a fixed ring the audio thread writes (no lock, no allocation) and
+/// the recorder drains from the UI thread. One writer, one reader. Off unless `on` is set, so it costs one load.
+pub struct RecTap {
+    ring: Vec<std::sync::atomic::AtomicU32>,
+    write: std::sync::atomic::AtomicUsize,
+    pub on: std::sync::atomic::AtomicBool,
+    rate: std::sync::atomic::AtomicU32,
+    channels: std::sync::atomic::AtomicUsize,
+}
+
+impl RecTap {
+    /// About five seconds of stereo at 48 kHz.
+    const SIZE: usize = 1 << 19;
+    pub fn new() -> Self {
+        Self {
+            ring: (0..Self::SIZE).map(|_| std::sync::atomic::AtomicU32::new(0)).collect(),
+            write: std::sync::atomic::AtomicUsize::new(0),
+            on: std::sync::atomic::AtomicBool::new(false),
+            rate: std::sync::atomic::AtomicU32::new(48_000),
+            channels: std::sync::atomic::AtomicUsize::new(2),
+        }
+    }
+    /// Where the writer is now: a reader starts from here.
+    pub fn position(&self) -> usize {
+        self.write.load(std::sync::atomic::Ordering::Acquire)
+    }
+    /// (sample rate, channels) of the last block.
+    pub fn format(&self) -> (u32, usize) {
+        (self.rate.load(std::sync::atomic::Ordering::Relaxed), self.channels.load(std::sync::atomic::Ordering::Relaxed).max(1))
+    }
+    /// Every sample written since `from` (interleaved), and the new position. If the reader fell more than the ring
+    /// behind, the oldest samples are gone and it gets the newest ring-full.
+    pub fn drain(&self, from: usize, out: &mut Vec<f32>) -> usize {
+        let to = self.position();
+        let start = if to.wrapping_sub(from) > Self::SIZE { to.wrapping_sub(Self::SIZE) } else { from };
+        let mut i = start;
+        while i != to {
+            out.push(f32::from_bits(self.ring[i & (Self::SIZE - 1)].load(std::sync::atomic::Ordering::Relaxed)));
+            i = i.wrapping_add(1);
+        }
+        to
+    }
+}
+
+impl Default for RecTap {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl OutputTap for RecTap {
+    fn tap(&self, mixed: &[f32], channels: usize, sample_rate: f32) {
+        use std::sync::atomic::Ordering::{Relaxed, Release};
+        if !self.on.load(Relaxed) {
+            return;
+        }
+        self.rate.store(sample_rate as u32, Relaxed);
+        self.channels.store(channels, Relaxed);
+        let mut w = self.write.load(Relaxed);
+        for s in mixed {
+            self.ring[w & (Self::SIZE - 1)].store(s.to_bits(), Relaxed);
+            w = w.wrapping_add(1);
+        }
+        self.write.store(w, Release);
+    }
+}
+
 pub trait AudioProcessor: Send {
     /// Cheap activity check before allocating or clearing a per-app audio block.
     fn is_active(&self) -> bool { true }
@@ -64,17 +131,23 @@ pub struct MixBus {
     /// Set at most once, at startup; reading it on the audio thread is one
     /// atomic load.
     tap: OnceLock<Arc<dyn OutputTap>>,
+    rec_tap: OnceLock<Arc<RecTap>>,
 }
 
 #[allow(dead_code)] // not used by the main binary
 impl MixBus {
     pub fn new(master_volume: Arc<AtomicF32>) -> Self {
-        Self { processors: Mutex::new(Vec::new()), scratch: Mutex::new(Vec::new()), master_volume, load_frac: AtomicF32::new(0.0), tap: OnceLock::new() }
+        Self { processors: Mutex::new(Vec::new()), scratch: Mutex::new(Vec::new()), master_volume, load_frac: AtomicF32::new(0.0), tap: OnceLock::new(), rec_tap: OnceLock::new() }
     }
 
     /// Installs the (single) final-mix listener. Ignored if one is already set.
     pub fn set_tap(&self, tap: Arc<dyn OutputTap>) {
         let _ = self.tap.set(tap);
+    }
+
+    /// Installs the simulator's screen recorder as a second final-mix listener, beside `set_tap`'s. Ignored if set.
+    pub fn set_rec_tap(&self, tap: Arc<RecTap>) {
+        let _ = self.rec_tap.set(tap);
     }
 
     /// This block's real measured load, as a fraction of real-time
@@ -218,6 +291,9 @@ impl MixBus {
         }
 
         if let Some(tap) = self.tap.get() {
+            tap.tap(buffer, channels, sample_rate);
+        }
+        if let Some(tap) = self.rec_tap.get() {
             tap.tap(buffer, channels, sample_rate);
         }
 
@@ -433,5 +509,53 @@ mod tests {
             bus.process(&mut buffer, 2, 48000.0);
         }
         assert!(!bus.processors.lock().unwrap()[0].disabled, "alternating success/panic should never reach a *consecutive* run long enough to disable it");
+    }
+}
+
+#[cfg(test)]
+mod rec_tap_tests {
+    use super::*;
+
+    #[test]
+    fn the_recorder_tap_keeps_nothing_while_off_and_gives_back_what_it_was_given_in_order() {
+        let tap = RecTap::new();
+        tap.tap(&[1.0, 2.0], 2, 48_000.0);
+        let mut got = Vec::new();
+        assert_eq!(tap.drain(0, &mut got), 0, "off: nothing is kept");
+        tap.on.store(true, std::sync::atomic::Ordering::Relaxed);
+        let from = tap.position();
+        tap.tap(&[0.25, -0.5, 0.75, -1.0], 2, 44_100.0);
+        let at = tap.drain(from, &mut got);
+        assert_eq!((got.as_slice(), at, tap.format()), ([0.25, -0.5, 0.75, -1.0].as_slice(), 4, (44_100, 2)));
+        got.clear();
+        assert_eq!(tap.drain(at, &mut got), at, "nothing new: nothing given twice");
+        assert!(got.is_empty());
+    }
+
+    #[test]
+    fn a_reader_that_fell_a_whole_ring_behind_gets_the_newest_ring_full() {
+        let tap = RecTap::new();
+        tap.on.store(true, std::sync::atomic::Ordering::Relaxed);
+        let block: Vec<f32> = (0..4096).map(|i| i as f32).collect();
+        for _ in 0..(RecTap::SIZE / 4096 + 3) {
+            tap.tap(&block, 2, 48_000.0);
+        }
+        let mut got = Vec::new();
+        tap.drain(0, &mut got);
+        assert_eq!(got.len(), RecTap::SIZE);
+        assert_eq!(*got.last().unwrap(), 4095.0);
+    }
+
+    #[test]
+    fn the_mix_bus_feeds_the_recorder_tap_the_final_mix() {
+        let bus = MixBus::new(Arc::new(AtomicF32::new(1.0)));
+        let tap = Arc::new(RecTap::new());
+        bus.set_rec_tap(Arc::clone(&tap));
+        tap.on.store(true, std::sync::atomic::Ordering::Relaxed);
+        let mut buffer = vec![0.0f32; 512];
+        bus.process(&mut buffer, 2, 48_000.0);
+        let mut got = Vec::new();
+        assert_eq!(tap.drain(0, &mut got), 512);
+        assert_eq!(got, buffer);
     }
 }

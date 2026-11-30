@@ -288,6 +288,8 @@ fn app_palette(name: &str) -> Option<(slint::Color, slint::Color, slint::Color, 
 mod launcher;
 #[path = "slint_common/style_host.rs"]
 mod style_host;
+#[path = "slint_common/recorder.rs"]
+mod recorder;
 
 /// The launcher picture of an app (its manifest's `icon`), decoded once and kept: the PNG next to the
 /// SVG when there is one (`AppManifest::icon_file`), else the SVG itself, which Slint parses once.
@@ -1167,6 +1169,10 @@ fn main() {
     let accent_for_timer = Arc::clone(&accent);
     let background_for_timer = Arc::clone(&background);
     let master_volume_for_timer = Arc::clone(&master_volume);
+    // The screen recorder: its own small window, the final mix through the bus's recorder tap.
+    let rec_tap = Arc::new(audio::RecTap::new());
+    engine.set_rec_tap(Arc::clone(&rec_tap));
+    let mut screen_recorder = recorder::Recorder::new(rec_tap);
     let timer = slint::Timer::default();
     let stick_repeat = std::time::Duration::from_millis(120);
     let mut last_stick_step = std::time::Instant::now() - stick_repeat;
@@ -1178,6 +1184,7 @@ fn main() {
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(33), move || {
         audio_host.poll(&device_state);
         let Some(ui) = ui_weak.upgrade() else { return };
+        screen_recorder.frame(ui.window());
         ui.set_notice(sound_for_timer.toast().unwrap_or_default().into());
         ui.set_audio_connected(audio_host.is_connected());
 
