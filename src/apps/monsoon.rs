@@ -166,9 +166,58 @@ pub struct MonsoonApp {
     ticks: u32,
     /// The kit whose values the other rows were last set from: a different `Preset` row loads the new one.
     applied: usize,
+    /// The slide (`slide_kit`, the "Stänk" look in `monsoon_slide.rs`).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// How wet each of the 16 surfaces is, 0..1: fresh drops wet it, it dries by itself (the slide's slabs). UI thread.
+    wet: [f32; 16],
 }
 
 impl MonsoonApp {
+    /// What the slide's pictures read besides the settings (see `monsoon_slide.rs`).
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let scope = &self.host.scope;
+        let tuning = (self.host.params.get(P_TUNING) as usize).min(7);
+        let chord = CHORD_SETS[tuning][(scope[S_CHORD].get() as usize).min(5)];
+        let root = note_name(((scope[S_ROOT].get() as u8).saturating_add(chord.0)) % 12 + 12);
+        let status = format!("CHORD {}{}", root.trim_end_matches(|c: char| c.is_ascii_digit() || c == '-'), chord.2);
+        let lanes = vec![self.wet.to_vec(), self.history.clone(), (0..FORECAST).map(|i| scope[S_FORECAST + i].get()).collect(), self.host.surface.controls().pads.to_vec()];
+        let meters = vec![("Rain".into(), scope[S_RAIN].get()), ("Flash".into(), scope[S_FLASH].get()), ("Boom".into(), scope[S_BOOM].get()), ("Step".into(), scope[S_STEP].get()), ("Level".into(), scope[S_LEVEL].get())];
+        crate::ui_kit::slide_kit::Live { meters, lanes, status, running: Some(self.running.load(std::sync::atomic::Ordering::Relaxed)), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut crate::ui_kit::slide_kit::ParamsHost(&self.host.params))
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
+    /// Turns the slide off (the older tests drive the menu and its panel).
+    #[cfg(test)]
+    pub fn without_slide(mut self) -> Self {
+        self.slide = None;
+        self
+    }
+
+    /// The slabs: each ringing drop wets the surface it fell on, more the fresher and harder it is; all dry slowly.
+    fn soak(&mut self) {
+        for w in self.wet.iter_mut() {
+            *w *= 0.996;
+        }
+        for r in 0..RIPPLES {
+            let (x, y, age, strength) = (self.host.scope[r * 4].get(), self.host.scope[r * 4 + 1].get(), self.host.scope[r * 4 + 2].get(), self.host.scope[r * 4 + 3].get());
+            if strength > 0.0 && age < 0.9 {
+                let i = ((y.clamp(0.0, 0.999) * 4.0) as usize) * 4 + (x.clamp(0.0, 0.999) * 4.0) as usize;
+                self.wet[i] = (self.wet[i] + 0.004 * strength * (1.0 - age)).min(1.0);
+            }
+        }
+    }
+
     pub fn new(clock: Arc<Clock>, modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
         // The weather starts somewhere different each time: from the clock on the wall.
         let seed = if cfg!(test) { 0x5eed_1235 } else { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u32).unwrap_or(1) | 1 }; // a fixed seed in tests: two runs must be comparable
@@ -176,7 +225,7 @@ impl MonsoonApp {
     }
 
     pub fn seeded(clock: Arc<Clock>, modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, seed: u32) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &[P_WEATHER, P_WIND], S_LEN, &modbus, &mixer, &bus), clock, running: Arc::new(std::sync::atomic::AtomicBool::new(false)), seed, history: Vec::with_capacity(HISTORY + 1), ticks: 0, applied: 0 }
+        Self { host: Host::new(NAME, &DEFS, &[P_WEATHER, P_WIND], S_LEN, &modbus, &mixer, &bus), clock, running: Arc::new(std::sync::atomic::AtomicBool::new(false)), seed, history: Vec::with_capacity(HISTORY + 1), ticks: 0, applied: 0, slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::monsoon_slide::SPEC)), wet: [0.0; 16] }
     }
 
     pub fn params(&self) -> &Arc<super::szyk_kit::Params> {
@@ -219,6 +268,8 @@ fn weather_name(rain: f32) -> &'static str {
 impl App for MonsoonApp {
     szyk_host_methods!(own_restore);
 
+    crate::slide_app_hooks!();
+
     // Restored settings are a whole sound (a saved patch, a sheet kit, a user preset), not a kit step: whatever `Preset`
     // row they carry is taken as already loaded, so the values are not overwritten by the bank's.
     fn restore_params(&mut self, saved: &[crate::app::Param]) {
@@ -236,8 +287,14 @@ impl App for MonsoonApp {
 
     fn tick(&mut self, input: &Input) {
         // SELECT on the Preset row sends the sound back to the first kit, even when the row is already there.
-        let select_first = (input.knob1_press || input.knob2_press) && self.host.row == P_PRESET;
-        self.host.tick(input, [P_ROOT, P_WEATHER]);
+        let select_first = (input.knob1_press || input.knob2_press) && self.host.row == P_PRESET && self.slide.is_none();
+        if let Some(mut s) = self.slide.take() {
+            self.host.tick_slide(input, [P_ROOT, P_WEATHER], &mut s);
+            self.slide = Some(s);
+        } else {
+            self.host.tick(input, [P_ROOT, P_WEATHER]);
+        }
+        self.soak();
         let want = (self.host.params.get(P_PRESET) as usize).min(N_PRESETS - 1);
         if select_first || want != self.applied {
             self.load_preset(want);
@@ -252,6 +309,12 @@ impl App for MonsoonApp {
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.host.menu {
             return SlintExtra::None;
         }
@@ -421,3 +484,21 @@ mod tests;
 #[cfg(test)]
 #[path = "monsoon/preset_tests.rs"]
 mod preset_tests;
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> MonsoonApp {
+    MonsoonApp::seeded(Arc::new(Clock::new()), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), 0x5eed_1235)
+}
+
+/// The name of setting `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    DEFS[i].label
+}
+
+/// The text of setting `i` (the slide's tests).
+#[cfg(test)]
+pub fn control_text(i: usize, app: &MonsoonApp) -> String {
+    app.host.params.text(i)
+}

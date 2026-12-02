@@ -86,6 +86,8 @@ pub struct DuetApp {
     source: Arc<AtomicUsize>,
     own: usize,
     click: bool,
+    /// The slide (`slide_kit`, the "Eko" look in `duet_slide.rs`).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 impl DuetApp {
@@ -93,12 +95,60 @@ impl DuetApp {
         let source = hardware_input(&bus);
         let host = Host::new(NAME, &DEFS, &[P_TONE, P_SPACE], S_LEVEL + 1, &modbus, &mixer, &bus);
         let own = bus.index_of(NAME).unwrap_or(NO_SOURCE);
-        Self { host, bus, source: Arc::new(AtomicUsize::new(source)), own, click: false }
+        Self { host, bus, source: Arc::new(AtomicUsize::new(source)), own, click: false, slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::duet_slide::SPEC)) }
     }
+
+    /// What the slide's pictures read besides the settings: lanes 0..3 your notes (starts, lengths, pitches), 3..6
+    /// its answer's, the clock, state, input and pitch as meters, the source as the status.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let scope = &self.host.scope;
+        let (heard, said) = ((scope[S_COUNTS].get() as usize).min(NOTES), (scope[S_COUNTS + 1].get() as usize).min(NOTES));
+        let mut lanes = Vec::new();
+        for (base, n) in [(S_HEARD, heard), (S_SAID, said)] {
+            for k in 0..3 {
+                lanes.push((0..n).map(|i| scope[base + i * 3 + k].get()).collect());
+            }
+        }
+        let meters = vec![("Clock".into(), scope[S_CLOCK].get()), ("At".into(), scope[S_AT].get()), ("State".into(), scope[S_STATE].get()), ("In".into(), scope[S_IN].get()), ("Pitch".into(), scope[S_PITCH].get()), ("Level".into(), scope[S_LEVEL].get())];
+        let status = format!("LISTENS TO {}", self.bus.source_name(self.source.load(Ordering::Relaxed)).to_uppercase());
+        crate::ui_kit::slide_kit::Live { meters, lanes, trace: (0..64).map(|i| scope[S_OUT + i].get()).collect(), status, ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut crate::ui_kit::slide_kit::ParamsHost(&self.host.params))
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> DuetApp {
+    DuetApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()))
+}
+
+/// The name of setting `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    DEFS[i].label
+}
+
+/// The text of setting `i` (the slide's tests).
+#[cfg(test)]
+pub fn control_text(i: usize, app: &DuetApp) -> String {
+    app.host.params.text(i)
 }
 
 impl App for DuetApp {
     szyk_host_methods!();
+
+    crate::slide_app_hooks!();
 
     fn set_audio_input(&mut self, port: usize, source: Option<usize>) -> bool {
         if port != 0 {
@@ -117,10 +167,21 @@ impl App for DuetApp {
             self.source.store(next, Ordering::Relaxed);
         }
         self.click = click;
+        if let Some(mut s) = self.slide.take() {
+            self.host.tick_slide(input, [P_ANSWER, P_WAIT], &mut s);
+            self.slide = Some(s);
+            return;
+        }
         self.host.tick(input, [P_ANSWER, P_WAIT]);
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.host.menu {
             return SlintExtra::None;
         }
@@ -875,6 +936,7 @@ mod tests {
         let bus = Arc::new(AudioBus::new());
         let input = bus.register("Hardware input");
         let mut app = DuetApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::clone(&bus));
+        app.slide = None; // these tests drive the menu and its panel; the slide has its own tests
         assert_eq!(app.source.load(Ordering::Relaxed), 0, "it listens to the audio input by default");
         let mut p = app.audio_processor().unwrap();
         let mut b = vec![0.0f32; 960];
@@ -914,6 +976,7 @@ mod tests {
         let mut keys = crate::app::MidiKeys::default();
         keys.0[60] = 100;
         let mut app = DuetApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+        app.slide = None; // these tests drive the menu and its panel; the slide has its own tests
         let mut p = app.audio_processor().unwrap();
         app.tick(&Input::default());
         p.process(&mut b, 2, 48_000.0);

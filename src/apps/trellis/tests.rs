@@ -1,7 +1,9 @@
 use super::*;
 
 fn app() -> Trellis {
-    Trellis::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), None, Clock::shared())
+    let mut t = Trellis::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), None, Clock::shared());
+    t.slide = None;
+    t
 }
 
 fn render(p: &mut Box<dyn AudioProcessor>, blocks: usize) -> Vec<f32> {

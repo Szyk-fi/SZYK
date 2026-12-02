@@ -1454,7 +1454,15 @@ pub struct VistasApp {
     played: String,
     hist: VecDeque<([u8; 6], usize, u8, u8)>,
     frame: u32,
+    /// The slide (look #4 "Fönster", `vistas_slide.rs`); `None`: the play view and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// A finger that landed on one of HOME's windows (it stays theirs until it lifts).
+    window_down: bool,
 }
+
+/// The slide (look #4 "Fönster"): `new()` sets it; the older tests take it away again.
+#[path = "vistas_slide.rs"]
+pub mod slide;
 
 impl VistasApp {
     pub fn new(sensitivity: Arc<AtomicF32>, nav: Arc<AtomicF32>, mods: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {
@@ -1498,9 +1506,42 @@ impl VistasApp {
             played: String::new(),
             hist: VecDeque::new(),
             frame: 0,
+            slide: Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC)),
+            window_down: false,
         };
         app.load_scape(0);
         app
+    }
+
+    /// What the slide's pictures read besides the controls: the chord now (status), the layers' meters, the chord
+    /// step and its progress, the scape, and the recent chords' notes (lane 0, six a chord, newest first).
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let n = self.p.chord_n.load(Ordering::Relaxed).min(6);
+        let notes: Vec<u8> = (0..n).map(|i| self.p.chord[i].load(Ordering::Relaxed)).collect();
+        let chord = if n > 0 { chord_name(self.p.chord_root.load(Ordering::Relaxed), &notes) } else { String::new() };
+        let mut meters: Vec<(String, f32)> = (0..LAYERS).map(|i| (format!("L{i}"), self.p.meters[i].get())).collect();
+        meters.push(("STEP".into(), self.p.chord_step.load(Ordering::Relaxed) as f32));
+        meters.push(("PROG".into(), self.p.progress.get()));
+        meters.push(("SCAPE".into(), self.scape as f32));
+        let mut hist = Vec::new();
+        for (notes, count, _, _) in self.hist.iter().rev().take(8) {
+            for k in 0..6 {
+                hist.push(if k < *count { notes[k] as f32 } else { 0.0 });
+            }
+        }
+        crate::ui_kit::slide_kit::Live { meters, lanes: vec![hist], status: chord, running: Some(self.playing()), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
     }
 
     fn load_scape(&mut self, idx: usize) {
@@ -1664,7 +1705,9 @@ impl PlayHost for VistasApp {
         if i == C_SCAPE {
             self.load_scape(self.scape);
         } else {
-            self.p.vals[i].set(CTLS[i].default);
+            // The scape's own setting for it, else the control's default: what loading the scape put there.
+            let v = SCAPES[self.scape].1.iter().find(|&&(k, _)| k == i).map(|&(_, v)| v).unwrap_or(CTLS[i].default);
+            self.p.vals[i].set(v);
         }
     }
     fn kit_set_norm(&mut self, i: usize, v: f32) {
@@ -1863,6 +1906,17 @@ impl VistasApp {
 }
 
 impl App for VistasApp {
+    /// A double tap on a settings row puts that control back to its default exactly.
+    fn reset_row(&mut self, row: usize) -> bool {
+        let Some(label) = self.slint_rows().get(row).map(|r| r.0.trim().to_string()) else { return false };
+        match (0..kit::PlayHost::kit_control_count(self)).find(|&i| kit::PlayHost::kit_label(self, i) == label) {
+            Some(i) => {
+                kit::PlayHost::kit_reset(self, i);
+                true
+            }
+            None => false,
+        }
+    }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         kit::settings_of(self)
     }
@@ -1900,7 +1954,103 @@ impl App for VistasApp {
     fn grid_led_overlay(&self) -> [crate::led_output::PadColor; 16] {
         self.kit.led_overlay(self)
     }
-    fn tick(&mut self, input: &Input) {
+    fn tick(&mut self, full: &Input) {
+        // With the slide up the knobs, shoulders and D-pad are the slide's; the pads, MIDI and hands play as ever.
+        let slide_up = self.slide.is_some();
+        let stripped;
+        let input = if slide_up {
+            self.kit.menu = false;
+            stripped = crate::ui_kit::slide_kit::Slide::strip(full);
+            &stripped
+        } else {
+            full
+        };
+        self.tick_play(input);
+        if let Some(mut s) = self.slide.take() {
+            self.pull_history();
+            s.tick(self, full);
+            self.slide = Some(s);
+        }
+    }
+    fn wants_fullscreen(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().map(|s| s.spec.wide)
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.slide.as_ref().map(|s| s.motor)
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        let live = self.slide_live();
+        match self.slide.take() {
+            Some(s) => {
+                let out = self.slide_with(|h| s.paint(&*h, live));
+                self.slide = Some(s);
+                out
+            }
+            None => Vec::new(),
+        }
+    }
+    /// HOME's windows answer first (a tap loads that scape); everything else is the slide's.
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        let Some(mut s) = self.slide.take() else { return false };
+        let lift = x < 0.0 || y < 0.0;
+        let r = if self.window_down {
+            if lift {
+                self.window_down = false;
+            }
+            true
+        } else if let (false, true, Some(i)) = (lift, s.scroll < 1.0 && s.target < 1.0, slide::window_at(x, y)) {
+            self.window_down = true;
+            self.load_scape(i);
+            true
+        } else {
+            self.slide_with(|h| s.pointer(h, x, y))
+        };
+        self.slide = Some(s);
+        r
+    }
+    fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
+        self.play_extra()
+    }
+    fn draw(&mut self, f: &mut FrameBuffer) {
+        self.draw_scape(f);
+    }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        crate::app::play_kit::shapes_of(self, &self.slint_rows())
+    }
+    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
+        let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
+        crate::app::play_kit::shapes_of(self, &rows)
+    }
+    fn slint_rows(&self) -> Vec<(String, String, bool)> {
+        self.rows()
+    }
+    fn slint_selected(&self) -> usize {
+        self.list.selected
+    }
+    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
+        if self.taken {
+            return None;
+        }
+        self.taken = true;
+        Some(Box::new(Processor { p: Arc::clone(&self.p), engine: Engine::new(), master_prev: 0.0, raw_prev: 0.0, l: Vec::new(), r: Vec::new(), jacks: self.jacks.clone() }))
+    }
+}
+
+impl VistasApp {
+    /// One frame of the play view: the play kit, the pads' layers, MIDI and the menu.
+    fn tick_play(&mut self, input: &Input) {
         let mut play = std::mem::take(&mut self.kit);
         let step = play.tick(self, input);
         self.kit = play;
@@ -1940,10 +2090,7 @@ impl App for VistasApp {
             }
         }
     }
-    fn draw(&mut self, f: &mut FrameBuffer) {
-        self.draw_scape(f);
-    }
-    fn slint_extra(&mut self) -> crate::app::SlintExtra {
+    fn play_extra(&mut self) -> crate::app::SlintExtra {
         // Playing: the Rove screen. The picture (graph 52): the four layers'
         // levels as rows on the left, the last chords as note dots on the right.
         if self.kit.menu {
@@ -1979,26 +2126,12 @@ impl App for VistasApp {
             ..Default::default()
         })
     }
-    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
-        crate::app::play_kit::shapes_of(self, &self.slint_rows())
-    }
-    fn setting_shapes(&self) -> Vec<crate::app::RowShape> {
-        let rows: Vec<(String, String, bool)> = self.instrument_settings().into_iter().map(|x| (x.label, x.value, false)).collect();
-        crate::app::play_kit::shapes_of(self, &rows)
-    }
-    fn slint_rows(&self) -> Vec<(String, String, bool)> {
-        self.rows()
-    }
-    fn slint_selected(&self) -> usize {
-        self.list.selected
-    }
-    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        if self.taken {
-            return None;
-        }
-        self.taken = true;
-        Some(Box::new(Processor { p: Arc::clone(&self.p), engine: Engine::new(), master_prev: 0.0, raw_prev: 0.0, l: Vec::new(), r: Vec::new(), jacks: self.jacks.clone() }))
-    }
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> VistasApp {
+    VistasApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
@@ -2010,7 +2143,9 @@ mod tests {
     use super::*;
 
     fn app() -> VistasApp {
-        VistasApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
+        let mut a = VistasApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+        a.slide = None;
+        a
     }
 
     fn render(p: &mut Box<dyn AudioProcessor>, seconds: f32) -> (Vec<f32>, Vec<f32>) {

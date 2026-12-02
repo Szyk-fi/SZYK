@@ -22,6 +22,8 @@ mod chords;
 mod dsp;
 mod params;
 mod perf;
+/// The slide (look #2 "Klaviatur"): `new()` sets it; the older tests take it away again.
+pub mod slide;
 
 use self::chords::{BassMode, Chord, Ctx, Style};
 use self::dsp::{soft_limit, Blk, Snd, BASS_NAMES, FX_NAMES};
@@ -299,6 +301,8 @@ pub struct Trellis {
     trig: Arc<AtomicF32>,
     trig_high: bool,
     semi: i32,
+    /// The slide (`slide.rs`); `None`: the play view and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 impl Trellis {
@@ -347,6 +351,7 @@ impl Trellis {
             trig,
             trig_high: false,
             semi: 0,
+            slide: Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC)),
         };
         app.load_sound(0);
         app
@@ -781,6 +786,39 @@ impl Trellis {
     }
 }
 
+impl Trellis {
+    /// What the slide's pictures read besides the controls: the chord now (status; its notes lane 0, its bass lane
+    /// 1), the output (trace), the looper's state and progress.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let raw = self.p.output.lock().map(|d| d.clone()).unwrap_or_default();
+        let stride = (raw.len() / 96).max(1);
+        let trace: Vec<f32> = raw.iter().step_by(stride).take(96).map(|v| v.clamp(-1.0, 1.0)).collect();
+        let sounding = !self.down.is_empty() || self.shown.is_some();
+        let chord = self.display_chord();
+        let (notes, bass, name) = if sounding { (chord.notes.iter().map(|n| *n as f32).collect(), chord.bass.iter().map(|n| *n as f32).collect(), chord.name.clone()) } else { (Vec::new(), Vec::new(), String::new()) };
+        let meters = vec![("LSTATE".into(), self.p.loop_state.load(Ordering::Relaxed) as f32), ("LPROG".into(), self.p.loop_prog.get())];
+        crate::ui_kit::slide_kit::Live { meters, lanes: vec![notes, bass], trace, status: name, ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> Trellis {
+    Trellis::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), None, Clock::shared())
+}
+
 impl PlayHost for Trellis {
     fn kit_control_count(&self) -> usize {
         N
@@ -967,6 +1005,17 @@ impl Trellis {
 }
 
 impl App for Trellis {
+    /// A double tap on a settings row puts that control back to its default exactly.
+    fn reset_row(&mut self, row: usize) -> bool {
+        let Some(label) = self.slint_rows().get(row).map(|r| r.0.trim().to_string()) else { return false };
+        match (0..kit::PlayHost::kit_control_count(self)).find(|&i| kit::PlayHost::kit_label(self, i) == label) {
+            Some(i) => {
+                kit::PlayHost::kit_reset(self, i);
+                true
+            }
+            None => false,
+        }
+    }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         kit::settings_of(self)
     }
@@ -1013,7 +1062,18 @@ impl App for Trellis {
     fn on_exit(&mut self) {
         self.release_all();
     }
-    fn tick(&mut self, input: &Input) {
+    crate::slide_app_hooks!();
+
+    fn tick(&mut self, full: &Input) {
+        // With the slide up the knobs, shoulders and D-pad are the slide's; the pads, MIDI, CV and hands play as ever.
+        let stripped;
+        let input = if self.slide.is_some() {
+            self.kit.menu = false;
+            stripped = crate::ui_kit::slide_kit::Slide::strip(full);
+            &stripped
+        } else {
+            full
+        };
         let mut play = std::mem::take(&mut self.kit);
         let step = play.tick(self, input);
         self.kit = play;
@@ -1052,11 +1112,21 @@ impl App for Trellis {
                 }
             }
         }
+        if let Some(mut s) = self.slide.take() {
+            s.tick(self, full);
+            self.slide = Some(s);
+        }
     }
     fn draw(&mut self, f: &mut FrameBuffer) {
         self.draw_screen(f);
     }
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         if self.kit.menu {
             return crate::app::SlintExtra::None;
         }

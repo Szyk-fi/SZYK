@@ -835,20 +835,6 @@ export component DeviceFrame inherits Window {
                         }
                     }
                 }
-                // ARM for the full-screen (slide / wide) apps, whose screens hide the title row and its MIDI chip:
-                // the same toggle, just left of the half-moon (slide_kit MOON_RECT 739,51 48x48). Lit = this app is armed.
-                if root.hide-chrome && !root.boot-screen && root.key-target-options.length > 1 : Rectangle {
-                    property <bool> armed: root.key-target-index > 1;
-                    x: 643px; y: 59px; width: 88px; height: 32px; border-radius: 16px;
-                    background: self.armed ? root.accent : root.screen-bg;
-                    border-width: 2px; border-color: self.armed ? root.accent : root.screen-ink.with-alpha(0.7);
-                    Text {
-                        text: "ARM"; font-family: "JetBrains Mono"; font-size: 15px; font-weight: 700; letter-spacing: 2px;
-                        color: parent.armed ? root.screen-bg : root.screen-ink;
-                        horizontal-alignment: center; vertical-alignment: center;
-                    }
-                    TouchArea { clicked => { root.midi-picker-open = false; root.midi-arm-toggled(); } }
-                }
                 // The MIDI picker: every app that takes notes, plus AUTO and OFF.
                 if root.midi-picker-open && root.key-target-options.length > 1 : Rectangle {
                     width: 100%; height: 100%;

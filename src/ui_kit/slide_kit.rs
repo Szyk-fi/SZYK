@@ -147,7 +147,13 @@ impl SlideSpec {
     /// The controls the platter, K2 and the D-pad can walk on screen `sc`.
     pub fn lit_list(&self, sc: usize) -> Vec<usize> {
         if sc == 0 {
-            self.macros.to_vec()
+            let mut v: Vec<usize> = Vec::new();
+            for m in self.macros {
+                if !v.contains(&m) {
+                    v.push(m); // a repeated macro (fewer than five controls) is walked once
+                }
+            }
+            v
         } else {
             self.pages.get(sc - 1).map(|p| p.ctrls.to_vec()).unwrap_or_default()
         }
@@ -279,6 +285,9 @@ fn draw_home(c: &mut Canvas, spec: &SlideSpec, ctx: &Ctx) {
     Pen::new(c).rect(0.0, RULE_Y as f32, 800.0, 1.0, p.hair, 1.0, N_);
     (spec.hero)(c, ctx, HERO);
     for (k, ctrl) in spec.macros.iter().enumerate() {
+        if spec.macros[..k].contains(ctrl) {
+            continue; // a repeat (an app with fewer than five controls)
+        }
         let x = macro_x(k) as f32;
         let y = MACRO_Y as f32;
         let v = ctx.n(*ctrl);
@@ -547,6 +556,10 @@ impl Slide {
                 v.push((Rect::new(r.x, 48, r.w + 4, 38), Hit::Preset(i)));
             }
             for (k, ctrl) in self.spec.macros.iter().enumerate() {
+                // an app with fewer than five controls repeats one: only its first knob is drawn and answers
+                if self.spec.macros[..k].contains(ctrl) {
+                    continue;
+                }
                 v.push((Rect::new(macro_x(k), MACRO_Y, 146, 80), Hit::Macro(*ctrl)));
             }
             if self.spec.pad.is_some() {

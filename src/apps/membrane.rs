@@ -56,22 +56,75 @@ const DIP: Rgb565 = Rgb565::new(24, 14, 20);
 
 pub struct MembraneApp {
     host: Host,
+    /// The slide (`slide_kit`, the "Duk" look in `membrane_slide.rs`).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 impl MembraneApp {
     pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &[P_STIFF, P_DAMP], 130, &modbus, &mixer, &bus) }
+        Self { host: Host::new(NAME, &DEFS, &[P_STIFF, P_DAMP], 130, &modbus, &mixer, &bus), slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::membrane_slide::SPEC)) }
     }
+
+    /// What the slide's pictures read besides the settings: the heights (curve), the wave being read (trace), the
+    /// pads held (lane 0), the voices and the level.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let read = |from: usize, n: usize| (from..from + n).map(|i| self.host.scope[i].get()).collect::<Vec<f32>>();
+        let pads = self.host.surface.controls().pads.to_vec();
+        crate::ui_kit::slide_kit::Live { meters: vec![("Voices".into(), self.host.scope[S_VOICES].get()), ("Level".into(), self.host.scope[S_LEVEL].get())], lanes: vec![pads], curve: read(0, 64), trace: read(S_TABLE, 64), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut crate::ui_kit::slide_kit::ParamsHost(&self.host.params))
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> MembraneApp {
+    MembraneApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()))
+}
+
+/// The name of setting `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    DEFS[i].label
+}
+
+/// The text of setting `i` (the slide's tests).
+#[cfg(test)]
+pub fn control_text(i: usize, app: &MembraneApp) -> String {
+    app.host.params.text(i)
 }
 
 impl App for MembraneApp {
     szyk_host_methods!();
 
+    crate::slide_app_hooks!();
+
     fn tick(&mut self, input: &Input) {
+        if let Some(mut s) = self.slide.take() {
+            self.host.tick_slide(input, [P_ROOT, P_STIFF], &mut s);
+            self.slide = Some(s);
+            return;
+        }
         self.host.tick(input, [P_ROOT, P_STIFF]);
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.host.menu {
             return SlintExtra::None; // the shell's own list of `slint_rows`
         }
@@ -159,7 +212,9 @@ mod tests {
     use super::*;
 
     fn new_app() -> MembraneApp {
-        MembraneApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()))
+        let mut a = MembraneApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+        a.slide = None; // these tests drive the menu and its panel; the slide has its own tests
+        a
     }
 
     fn keys(notes: &[u8]) -> crate::app::MidiKeys {

@@ -9,7 +9,9 @@ const HELD: f32 = 2.0;
 const TAIL: f32 = 1.8;
 
 fn fresh() -> Trellis {
-    Trellis::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), None, Clock::shared())
+    let mut t = Trellis::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), None, Clock::shared());
+    t.slide = None;
+    t
 }
 
 fn play(a: &mut Trellis) -> (Vec<f32>, usize) {

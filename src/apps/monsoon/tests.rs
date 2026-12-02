@@ -4,7 +4,7 @@ use super::*;
 use super::super::szyk_kit::Controls;
 
     fn new_app() -> MonsoonApp {
-        MonsoonApp::seeded(Arc::new(Clock::new()), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), 12345)
+        MonsoonApp::seeded(Arc::new(Clock::new()), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), 12345).without_slide()
     }
 
     /// An engine with the weather stopped at `weather` (0..1), settled.

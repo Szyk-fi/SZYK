@@ -61,11 +61,39 @@ const DIM: Rgb565 = Rgb565::new(9, 24, 18);
 
 pub struct FlockApp {
     host: Host,
+    /// The slide (`flock_slide.rs`, the "Murmuration" look); `None`: the Szyk panel and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 impl FlockApp {
     pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &[P_COHESION, P_LIFT], S_LEVEL + 1, &modbus, &mixer, &bus) }
+        Self { host: Host::new(NAME, &DEFS, &[P_COHESION, P_LIFT], S_LEVEL + 1, &modbus, &mixer, &bus), slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::flock_slide::SPEC)) }
+    }
+
+    /// What the slide's pictures read besides the settings: the birds (x, y, how loud each sings), the pads, the
+    /// sound, the count and the state.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let sc = &self.host.scope;
+        let count = (sc[S_COUNT].get() as usize).min(BIRDS);
+        let xs: Vec<f32> = (0..count).map(|b| sc[b * 4].get()).collect();
+        let ys: Vec<f32> = (0..count).map(|b| sc[b * 4 + 1].get()).collect();
+        let sing: Vec<f32> = (0..count).map(|b| sc[S_SING + b].get()).collect();
+        let pads: Vec<f32> = self.host.surface.controls().pads.to_vec();
+        let trace: Vec<f32> = (0..64).map(|i| sc[S_OUT + i].get()).collect();
+        let meters = vec![("Count".into(), count as f32), ("Frozen".into(), sc[S_FROZEN].get()), ("Heard".into(), sc[S_HEARD].get()), ("Level".into(), sc[S_LEVEL].get())];
+        crate::ui_kit::slide_kit::Live { meters, lanes: vec![xs, ys, sing, pads], trace, ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut crate::ui_kit::slide_kit::ParamsHost(&self.host.params))
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
     }
 }
 
@@ -77,11 +105,24 @@ fn place(x: f32, y: f32) -> (f32, f32) {
 impl App for FlockApp {
     szyk_host_methods!();
 
+    crate::slide_app_hooks!();
+
     fn tick(&mut self, input: &Input) {
+        if let Some(mut s) = self.slide.take() {
+            self.host.tick_slide(input, [P_ROOT, P_COHESION], &mut s);
+            self.slide = Some(s);
+            return;
+        }
         self.host.tick(input, [P_ROOT, P_COHESION]);
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.host.menu {
             return SlintExtra::None;
         }
@@ -413,7 +454,9 @@ mod tests {
     use super::*;
 
     fn new_app() -> FlockApp {
-        FlockApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()))
+        let mut a = FlockApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+        a.slide = None; // these tests drive the menu and its panel; the slide has its own tests
+        a
     }
 
     fn run(p: &mut Box<dyn AudioProcessor>, blocks: usize, channels: usize) -> Vec<f32> {
@@ -560,4 +603,16 @@ mod tests {
 // `ctx` by that exact name: build.rs finds an app by this signature's text.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     Box::new(FlockApp::new(ctx.get(), ctx.get(), ctx.get()))
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> FlockApp {
+    FlockApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()))
+}
+
+/// The name of setting `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    DEFS[i].label
 }

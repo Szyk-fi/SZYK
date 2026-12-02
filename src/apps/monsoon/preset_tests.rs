@@ -33,7 +33,7 @@ fn clock() -> Arc<Clock> {
 }
 
 fn new() -> (MonsoonApp, Box<dyn AudioProcessor>) {
-    let mut a = MonsoonApp::seeded(clock(), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), 777);
+    let mut a = MonsoonApp::seeded(clock(), Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), 777).without_slide();
     let p = a.audio_processor().unwrap();
     (a, p)
 }

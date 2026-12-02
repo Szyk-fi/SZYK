@@ -123,7 +123,7 @@ slint::slint! {
         ] : [
             { label: root.on-home ? (root.play-view == 5 ? root.map-f1 : root.play-view > 0 ? "BACK" : root.home-tiles ? (root.has-settings ? "SETTINGS" : "—") : "BACK") : (root.in-rig ? "MAP" : "HOME"), active: false },
             {
-                label: (root.trig-slot == 2 && !root.on-home) ? root.trig-label : root.on-home ? (root.play-view == 5 ? root.map-f2 : root.home-tiles ? "APPS" : "CATEGORY") : root.grid-mode-label != "" ? "PADS: " + root.grid-mode-label : (root.midi-target-label != "" ? "DISARM" : root.pad-lock-available && !root.on-home ? "MIDI ARM" : "—"),
+                label: (root.trig-slot == 2 && !root.on-home) ? root.trig-label : root.on-home ? (root.play-view == 5 ? root.map-f2 : root.home-tiles ? "APPS" : "CATEGORY") : root.grid-mode-label != "" ? "PADS: " + root.grid-mode-label : (root.midi-target-label != "" ? "DISARM" : "MIDI ARM"),
                 active: (root.trig-slot == 2 && !root.on-home) ? root.trig-held : root.grid-mode-label != "" ? root.grid-mode-label == "PAD" : root.midi-target-label != "",
             },
             { label: (root.trig-slot == 3 && !root.on-home) ? root.trig-label : root.on-home ? (root.play-view == 5 ? root.map-f3 : "RECENT") : root.transport-action == "" ? "—" : "" + root.transport-action, active: (root.trig-slot == 3 && !root.on-home) ? root.trig-held : !root.on-home && root.transport-label == "RUNNING" },
@@ -178,7 +178,7 @@ slint::slint! {
         hint-line: root.splash-active ? "" : root.hint-text;
         inline-hint: !root.on-home && ((root.active-kind == 47 && !(root.rove-full && root.rove-screen-shown)) || (root.active-kind == 53 && root.flavour.on) || (root.active-kind == 54 && root.flavour.on) || (root.active-kind == 55 && root.flavour.on)) && !root.splash-active;
         hide-bar: root.on-home && root.home-tiles && root.play-view == 0;
-        function-enabled: [!root.splash-active && (!root.on-home || !root.home-tiles || root.has-settings), !root.splash-active && (root.on-home || root.grid-mode-label != "" || root.pad-lock-available || root.midi-target-label != "" || root.trig-slot == 2), !root.splash-active && (root.on-home || root.transport-action != "" || root.trig-slot == 3), !root.splash-active && root.has-mixer];
+        function-enabled: [!root.splash-active && (!root.on-home || !root.home-tiles || root.has-settings), !root.splash-active, !root.splash-active && (root.on-home || root.transport-action != "" || root.trig-slot == 3), !root.splash-active && root.has-mixer];
         // Which app pads/notes currently go to -- "" when nothing's
         // armed. Names the playing instrument while any app is edited.
         in-out property <string> midi-target-label: "";

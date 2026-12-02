@@ -53,22 +53,61 @@ const DIM: Rgb565 = Rgb565::new(15, 22, 13);
 
 pub struct ThroatApp {
     host: Host,
+    /// The slide (`throat_slide.rs`, the "Rörledning" look); `None`: the Szyk panel and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 impl ThroatApp {
     pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &[P_TENSION, P_BREATH], 115, &modbus, &mixer, &bus) }
+        Self { host: Host::new(NAME, &DEFS, &[P_TENSION, P_BREATH], 115, &modbus, &mixer, &bus), slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::throat_slide::SPEC)) }
+    }
+
+    /// What the slide's pictures read besides the settings: the 16 widths, the pressure along the tube, the pads,
+    /// the sound at the lips and the level.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let sc = &self.host.scope;
+        let widths: Vec<f32> = (0..16).map(|i| sc[i].get()).collect();
+        let wave: Vec<f32> = (0..32).map(|i| sc[S_WAVE_IN + i].get()).collect();
+        let pads: Vec<f32> = self.host.surface.controls().pads.to_vec();
+        let trace: Vec<f32> = (0..64).map(|i| sc[S_OUT + i].get()).collect();
+        let meters = vec![("Level".into(), sc[S_LEVEL].get()), ("Voiced".into(), sc[S_VOICED].get()), ("Held".into(), sc[S_HELD].get())];
+        crate::ui_kit::slide_kit::Live { meters, lanes: vec![widths, wave, pads], trace, ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut crate::ui_kit::slide_kit::ParamsHost(&self.host.params))
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
     }
 }
 
 impl App for ThroatApp {
     szyk_host_methods!();
 
+    crate::slide_app_hooks!();
+
     fn tick(&mut self, input: &Input) {
+        if let Some(mut s) = self.slide.take() {
+            self.host.tick_slide(input, [P_ROOT, P_TENSION], &mut s);
+            self.slide = Some(s);
+            return;
+        }
         self.host.tick(input, [P_ROOT, P_TENSION]);
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.host.menu {
             return SlintExtra::None;
         }
@@ -363,7 +402,9 @@ mod tests {
     use super::*;
 
     fn new_app() -> ThroatApp {
-        ThroatApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()))
+        let mut a = ThroatApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+        a.slide = None; // these tests drive the menu and its panel; the slide has its own tests
+        a
     }
 
     fn run(p: &mut Box<dyn AudioProcessor>, blocks: usize) -> Vec<f32> {
@@ -502,4 +543,16 @@ mod tests {
 // `ctx` by that exact name: build.rs finds an app by this signature's text.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     Box::new(ThroatApp::new(ctx.get(), ctx.get(), ctx.get()))
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> ThroatApp {
+    ThroatApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()))
+}
+
+/// The name of setting `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    DEFS[i].label
 }

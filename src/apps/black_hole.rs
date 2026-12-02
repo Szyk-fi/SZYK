@@ -327,7 +327,13 @@ pub struct BlackHoleApp {
     expanded: [bool; NUM_GROUPS],
     /// The shared play view (play_kit.rs).
     kit: PlayKit,
+    /// The slide (look #9 "Ritning", `black_hole_slide.rs`); `None`: the play view and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
+
+/// The slide (look #9 "Ritning"): `new()` sets it, so the older tests stay on the play view.
+#[path = "black_hole_slide.rs"]
+pub mod slide;
 
 /// The play view's controls, most important first. The algorithm's own
 /// three parameters lead because they are what changes the sound most
@@ -416,6 +422,47 @@ impl BlackHoleApp {
             list: ParamList::new(),
             expanded: [true; NUM_GROUPS],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
+            slide: Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC)),
+        }
+    }
+
+    /// What the slide's pictures read besides the controls: the source (status), the output scope (trace), CLIP and
+    /// the output peak (meters), and which algorithms hold a saved patch (lane 0).
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let raw = self.params.waveform_snapshot.lock().map(|v| v.clone()).unwrap_or_default();
+        let stride = (raw.len() / 96).max(1);
+        let trace: Vec<f32> = raw.iter().step_by(stride).take(96).copied().collect();
+        let peak = raw.iter().fold(0.0f32, |m, v| m.max(v.abs())).clamp(0.0, 1.0);
+        let db = if peak > 0.0001 { 20.0 * peak.log10() } else { -60.0 };
+        let clip = self.params.clip.load(Ordering::Relaxed) as u8 as f32;
+        let saved: Vec<f32> = self.params.patches.lock().map(|p| p.iter().map(|s| s.saved as u8 as f32).collect()).unwrap_or_default();
+        crate::ui_kit::slide_kit::Live { meters: vec![("CLIP".into(), clip), ("DB".into(), db)], trace, lanes: vec![saved], status: self.leaf_value(Selection::Source), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// One frame with the slide up: the play kit as ever (pads, stick, hands), with the knobs, shoulders and D-pad
+    /// left to the slide.
+    fn tick_slide(&mut self, input: &Input) {
+        use crate::ui_kit::slide_kit::Slide;
+        self.kit.menu = false;
+        let stripped = Slide::strip(input);
+        let mut play = std::mem::take(&mut self.kit);
+        play.tick(self, &stripped);
+        self.kit = play;
+        if let Some(mut s) = self.slide.take() {
+            s.tick(self, input);
+            self.slide = Some(s);
+        }
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
         }
     }
 
@@ -803,7 +850,13 @@ impl App for BlackHoleApp {
     fn grid_led_overlay(&self) -> [crate::led_output::PadColor; 16] {
         self.kit.led_overlay(self)
     }
+    crate::slide_app_hooks!();
+
     fn tick(&mut self, input: &Input) {
+        if self.slide.is_some() {
+            self.tick_slide(input);
+            return;
+        }
         // The play view takes the knobs and D-pad first; in the menu they
         // pass straight through to the list below.
         let mut play = std::mem::take(&mut self.kit);
@@ -831,6 +884,12 @@ impl App for BlackHoleApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         // Playing: the Rove screen, the block's processed output as the picture.
         if self.kit.menu {
             return crate::app::SlintExtra::None;
@@ -1560,7 +1619,8 @@ mod tests {
         let modbus = Arc::new(ModBus::new());
         let audio_bus = Arc::new(AudioBus::new());
         let mixer_bus = Arc::new(MixerBus::new());
-        let app = BlackHoleApp::new(sensitivity, nav_speed, modbus, Arc::clone(&audio_bus), mixer_bus);
+        let mut app = BlackHoleApp::new(sensitivity, nav_speed, modbus, Arc::clone(&audio_bus), mixer_bus);
+        app.slide = None;
         (app, audio_bus)
     }
 
@@ -1879,4 +1939,10 @@ mod tests {
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(BlackHoleApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> BlackHoleApp {
+    BlackHoleApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
 }
