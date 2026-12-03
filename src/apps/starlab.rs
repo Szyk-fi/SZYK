@@ -310,7 +310,17 @@ pub struct StarlabApp {
     expanded: [bool; NUM_GROUPS],
     /// The shared play view (play_kit.rs).
     kit: PlayKit,
+    /// The slide (look #6 "Affisch", `starlab_slide.rs`); `None`: the play view and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// A finger on one of HOME's own keys (it stays theirs until it lifts).
+    key_down: bool,
+    /// A finger that went down on the slide itself.
+    slide_down: bool,
 }
+
+/// The slide (look #6 "Affisch"): `new()` sets it, so the older tests (which clear it) stay on the play view.
+#[path = "starlab_slide.rs"]
+pub mod slide;
 
 /// The play view's controls, most important first: the tank's decay and
 /// SIZE/PITCH warp on the first knob pair (the two the real module is
@@ -413,6 +423,90 @@ impl StarlabApp {
             list: ParamList::new(),
             expanded: [true; NUM_GROUPS],
             kit: PlayKit::new(kit_config(), !cfg!(test)),
+            slide: Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC)),
+            key_down: false,
+            slide_down: false,
+        }
+    }
+
+    /// What the slide's pictures read besides the controls: the output scope (trace), the LFO's phase and value, the
+    /// tank's energy, the LFO's target and shape, the held pad and the octave (meters), the play line (status).
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let p = &self.params;
+        let raw = p.waveform_snapshot.lock().map(|v| v.clone()).unwrap_or_default();
+        let stride = (raw.len() / 96).max(1);
+        let trace: Vec<f32> = raw.iter().step_by(stride).take(96).copied().collect();
+        let held = p.held.lock().map(|h| (0..16).find(|&i| h[i]).map_or(-1.0, |i| i as f32)).unwrap_or(-1.0);
+        let meters = vec![
+            ("PH".into(), p.lfo_phase.get()),
+            ("LV".into(), p.lfo_value.get()),
+            ("E".into(), p.tank_energy.get().clamp(0.0, 1.0)),
+            ("TGT".into(), (p.lfo_target.load(Ordering::Relaxed) % 3) as f32),
+            ("SHP".into(), (p.lfo_shape.load(Ordering::Relaxed) % 6) as f32),
+            ("HELD".into(), held),
+            ("OCT".into(), p.octave.load(Ordering::Relaxed) as f32),
+        ];
+        crate::ui_kit::slide_kit::Live { meters, trace, status: self.kit_line(), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// One frame with the slide up: the play kit as ever (pads, stick, hands), with the knobs, shoulders and D-pad
+    /// left to the slide; the pads still pluck the string or tap the delay.
+    fn tick_slide(&mut self, input: &Input) {
+        use crate::ui_kit::slide_kit::Slide;
+        self.kit.menu = false;
+        let stripped = Slide::strip(input);
+        let mut play = std::mem::take(&mut self.kit);
+        let step = play.tick(self, &stripped);
+        self.kit = play;
+        if let Some(mut s) = self.slide.take() {
+            s.tick(self, input);
+            self.slide = Some(s);
+        }
+        let mut held = self.params.held.lock().unwrap();
+        for (i, pressed) in step.input.grid.iter().enumerate() {
+            if *pressed && !held[i] {
+                self.params.pressed.fetch_or(1 << i, Ordering::Release);
+            }
+            held[i] = *pressed;
+        }
+    }
+
+    /// A finger landing on HOME's own keys (the three textures, INFINITE, CLEAR, KARPLUS / DELAY). True when one took it.
+    fn home_key(&mut self, x: f32, y: f32) -> bool {
+        let Some(s) = self.slide.as_ref() else { return false };
+        if s.scroll.abs() > 0.5 {
+            return false;
+        }
+        match slide::key_at(x, y) {
+            Some(slide::Key::Texture(i)) => {
+                self.params.texture.store(i as u32, Ordering::Relaxed);
+                if let Some(s) = self.slide.as_mut() {
+                    s.lit = slide::TEXTURE;
+                }
+            }
+            Some(slide::Key::Infinite) => {
+                self.params.infinite.fetch_xor(true, Ordering::Relaxed);
+            }
+            Some(slide::Key::Clear) => {
+                self.params.clear_trigger.fetch_add(1, Ordering::Relaxed);
+            }
+            Some(slide::Key::Mode) => {
+                self.params.karplus_mode.fetch_xor(true, Ordering::Relaxed);
+            }
+            None => return false,
+        }
+        true
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
         }
     }
 
@@ -874,6 +968,19 @@ fn lfo_speed_hz(v: f32) -> f32 {
 }
 
 impl App for StarlabApp {
+    fn reset_row(&mut self, row: usize) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        let Some(label) = self.slint_rows().get(row).map(|r| r.0.trim().to_string()) else { return false };
+        match (0..PlayHost::kit_control_count(self)).find(|&i| PlayHost::kit_label(self, i) == label) {
+            Some(i) => {
+                PlayHost::kit_reset(self, i);
+                true
+            }
+            None => false,
+        }
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         Some(
             self.controller_entries()
@@ -942,7 +1049,61 @@ impl App for StarlabApp {
         self.kit.led_overlay(self)
     }
 
+    fn wants_fullscreen(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().map(|s| s.spec.wide)
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.slide.as_ref().map(|s| s.motor)
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        let live = self.slide_live();
+        match self.slide.take() {
+            Some(s) => {
+                let out = self.slide_with(|h| s.paint(&*h, live));
+                self.slide = Some(s);
+                out
+            }
+            None => Vec::new(),
+        }
+    }
+    /// HOME's own keys answer first (the finger stays theirs until it lifts); everything else is the slide's.
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        let lift = x < 0.0 || y < 0.0;
+        if self.key_down {
+            if lift {
+                self.key_down = false;
+            }
+            return true;
+        }
+        if !lift && !self.slide_down && self.home_key(x, y) {
+            self.key_down = true;
+            return true;
+        }
+        self.slide_down = !lift;
+        match self.slide.take() {
+            Some(mut s) => {
+                let r = self.slide_with(|h| s.pointer(h, x, y));
+                self.slide = Some(s);
+                r
+            }
+            None => false,
+        }
+    }
+
     fn tick(&mut self, input: &Input) {
+        if self.slide.is_some() {
+            self.tick_slide(input);
+            return;
+        }
         // The play view takes the knobs and D-pad first; in the menu they
         // pass straight through. Pads reach the string/tap input only on
         // PLUCK (kit layers hand back an empty grid).
@@ -979,6 +1140,12 @@ impl App for StarlabApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         // Playing: the Rove screen. The tank's output is the picture, the LFO
         // a ring beside it (graph 51), the tank's energy the ring's fill.
         if self.kit.menu {
@@ -1670,7 +1837,8 @@ mod tests {
         let modbus = Arc::new(ModBus::new());
         let audio_bus = Arc::new(AudioBus::new());
         let mixer_bus = Arc::new(MixerBus::new());
-        let app = StarlabApp::new(sensitivity, nav_speed, modbus, Arc::clone(&audio_bus), mixer_bus);
+        let mut app = StarlabApp::new(sensitivity, nav_speed, modbus, Arc::clone(&audio_bus), mixer_bus);
+        app.slide = None; // these tests drive the play view and its menu; the slide has its own tests
         (app, audio_bus)
     }
 
@@ -2103,4 +2271,10 @@ mod tests {
 /// file can be dropped in or removed without editing anything else.
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
     Box::new(StarlabApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
+}
+
+/// A fresh app with its slide up, for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> StarlabApp {
+    StarlabApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(6.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
 }

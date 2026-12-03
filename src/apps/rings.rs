@@ -299,6 +299,23 @@ impl Module for Rings {
     fn hint(&self) -> &'static str {
         "PADS STRUM \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} \u{2191}\u{2193} MODEL \u{B7} R1 MENU"
     }
+
+    fn slide(&self) -> Option<&'static crate::ui_kit::slide_kit::SlideSpec> {
+        Some(&super::rings_slide::SPEC)
+    }
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> RingsApp {
+    let modbus = ModBus::new();
+    MiApp::new(Rings::new(&modbus, Arc::new(AudioBus::new()), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)))
+}
+
+/// The name of control `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    SPECS[i].name
 }
 
 struct RingsProcessor {

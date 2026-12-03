@@ -773,9 +773,50 @@ pub struct June60App {
     kit: PlayKit,
     keys: Keys,
     patch: usize,
+    /// The slide (`slide_kit`).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 impl June60App {
+    /// What the slide's pictures read besides the controls: the output wave, the voices sounding, the peak.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let raw = self.p.output.lock().map(|d| d.clone()).unwrap_or_default();
+        let stride = (raw.len() / 240).max(1);
+        let trace: Vec<f32> = raw.iter().step_by(stride).take(240).map(|v| v.clamp(-1.0, 1.0)).collect();
+        let meters = vec![("voices".into(), self.p.voices.load(Ordering::Relaxed) as f32 / VOICES as f32), ("peak".into(), self.p.peak.get())];
+        crate::ui_kit::slide_kit::Live { meters, trace, ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// One frame with the slide up: the play kit and the keys as ever, with the knobs, shoulders and D-pad left to
+    /// the slide.
+    fn tick_slide(&mut self, input: &Input) {
+        use crate::ui_kit::slide_kit::Slide;
+        self.kit.menu = false;
+        let stripped = Slide::strip(input);
+        let mut play = std::mem::take(&mut self.kit);
+        let step = play.tick(self, &stripped);
+        self.kit = play;
+        let mut keyed = step.input.clone();
+        keyed.midi_keys = input.midi_keys;
+        self.keys.update(&keyed, step.native.is_some(), |p| pad_note(p, 0));
+        if let Some(mut s) = self.slide.take() {
+            s.tick(self, input);
+            self.slide = Some(s);
+        }
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
     pub fn new(sensitivity: Arc<AtomicF32>, nav: Arc<AtomicF32>, mods: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {
         let output = bus.register(APP_NAME);
         let (mix_level, ext_mix_level) = mixer.register(APP_NAME, &mods);
@@ -789,6 +830,7 @@ impl June60App {
             kit: PlayKit::new(kit_config(), !cfg!(test)),
             keys: Keys::default(),
             patch: 0,
+            slide: Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC)),
         };
         app.load_patch(0);
         app
@@ -1097,6 +1139,19 @@ impl June60App {
 }
 
 impl App for June60App {
+    fn reset_row(&mut self, row: usize) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        let Some(label) = self.slint_rows().get(row).map(|r| r.0.trim().to_string()) else { return false };
+        match (0..PlayHost::kit_control_count(self)).find(|&i| PlayHost::kit_label(self, i) == label) {
+            Some(i) => {
+                PlayHost::kit_reset(self, i);
+                true
+            }
+            None => false,
+        }
+    }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         kit::settings_of(self)
     }
@@ -1128,7 +1183,13 @@ impl App for June60App {
     fn grid_led_overlay(&self) -> [crate::led_output::PadColor; 16] {
         self.kit.led_overlay(self)
     }
+    crate::slide_app_hooks!();
+
     fn tick(&mut self, input: &Input) {
+        if self.slide.is_some() {
+            self.tick_slide(input);
+            return;
+        }
         let mut play = std::mem::take(&mut self.kit);
         let step = play.tick(self, input);
         self.kit = play;
@@ -1149,6 +1210,12 @@ impl App for June60App {
         self.draw_panel(f);
     }
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         // Playing: the Rove screen, the output as the picture.
         if self.kit.menu {
             return crate::app::SlintExtra::None;
@@ -1202,12 +1269,23 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::Ap
     Box::new(June60App::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
 }
 
+#[path = "june60/slide.rs"]
+mod slide;
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+fn slide_test_app() -> June60App {
+    June60App::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn app() -> June60App {
-        June60App::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
+        let mut a = June60App::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+        a.slide = None; // these tests drive the menu and the play view; the slide has its own tests
+        a
     }
 
     /// Stereo blocks of 512 frames: (left, right).
