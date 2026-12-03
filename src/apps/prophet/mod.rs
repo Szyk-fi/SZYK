@@ -7,6 +7,8 @@ mod panel;
 mod patch;
 mod presets;
 mod sheet;
+/// The slide (look #2 "Tvilling"): `new()` sets it, so the older tests (`with_dirs`) stay on the panel.
+pub mod slide;
 mod spec;
 #[cfg(test)]
 mod preset_tests;
@@ -173,6 +175,8 @@ pub struct ProphetApp {
     midi_pressure: f32,
     /// The sheet's preset on the panel: its entry index and the program it loaded.
     preset_loaded: Option<(usize, Patch)>,
+    /// The slide (`slide.rs`); `None`: the panel and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 impl ProphetApp {
     pub fn new(mods: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {
@@ -183,6 +187,24 @@ impl ProphetApp {
             Path::new("patches/prophet-rev2"),
             Path::new(&format!("saves/{}", crate::util::instance::save_key("prophet-rev2"))),
         )
+        .with_slide()
+    }
+    fn with_slide(mut self) -> Self {
+        self.slide = Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC));
+        self
+    }
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        slide::live(self)
+    }
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut slide::SlideHost(self))
+    }
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
     }
     fn with_dirs(
         mods: Arc<ModBus>,
@@ -249,6 +271,7 @@ impl ProphetApp {
             midi_wheel: 0.,
             midi_pressure: 0.,
             preset_loaded: None,
+            slide: None,
         };
         a.scan();
         a.load(0);
@@ -875,6 +898,13 @@ impl App for ProphetApp {
         }
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
+        if self.slide.is_some() {
+            use crate::app::play_kit::PlayHost;
+            if index < slide::COUNT {
+                slide::SlideHost(self).kit_edit(index, delta);
+            }
+            return;
+        }
         if index < self.rows().len() {
             let keep = std::mem::replace(&mut self.selected, index);
             self.edit(delta, false);
@@ -887,10 +917,11 @@ impl App for ProphetApp {
     fn supports_pad_lock(&self) -> bool {
         true
     }
-    fn wants_fullscreen(&self) -> bool {
-        false
-    }
+    crate::slide_app_hooks!();
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        if self.slide.is_some() {
+            return (0..slide::COUNT).map(|i| crate::app::Setting { label: slide::label(i), value: slide::value(self, i) }).collect();
+        }
         self.rows().into_iter().map(|r| crate::app::Setting { label: r.name, value: r.value }).collect()
     }
     fn play_column(&self) -> Option<crate::app::PlayColumn> {
@@ -929,6 +960,15 @@ impl App for ProphetApp {
         }
     }
     fn tick(&mut self, input: &Input) {
+        if let Some(mut s) = self.slide.take() {
+            // the slide takes the knobs, shoulders and D-pad; the pads and keys play as ever
+            let pads = crate::ui_kit::slide_kit::Slide::strip(input);
+            self.input = pads;
+            self.keys(&pads);
+            s.tick(&mut slide::SlideHost(self), input);
+            self.slide = Some(s);
+            return;
+        }
         self.input = *input;
         if input.shoulder_press[0] {
             self.layer = 1 - self.layer;
@@ -974,6 +1014,12 @@ impl App for ProphetApp {
         // Playing: the Rove screen. The output waveform over the two octaves
         // of keys (held ones in the accent); the page's four rows as dials.
         // The full section is the menu (R1).
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.menu {
             return SlintExtra::None;
         }
@@ -1170,4 +1216,17 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
         ctx.get::<AudioBus>(),
         ctx.get::<MixerBus>(),
     ))
+}
+
+/// A fresh app with the slide up, for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> ProphetApp {
+    ProphetApp::with_dirs(
+        Arc::new(ModBus::new()),
+        Arc::new(AudioBus::new()),
+        Arc::new(MixerBus::new()),
+        Path::new("/tmp/no-rev2-import"),
+        Path::new("/tmp/no-rev2-slide-saves"),
+    )
+    .with_slide()
 }

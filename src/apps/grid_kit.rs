@@ -293,6 +293,19 @@ impl Grid {
         s.gen += 1;
     }
 
+    /// Takes the grid back from every app: nothing has it, as before the first one asked.
+    pub fn clear_focus(&self) {
+        let mut s = self.st();
+        if s.focus.is_none() {
+            return;
+        }
+        s.focus = None;
+        s.keys.clear();
+        s.held.iter_mut().for_each(|h| *h = false);
+        s.leds.iter_mut().for_each(|l| *l = 0);
+        s.gen += 1;
+    }
+
     /// A key on the grid went down or up (from the screen, or the hardware
     /// after its offset). A repeat of the state it's already in is ignored.
     pub fn press(&self, x: usize, y: usize, down: bool) {

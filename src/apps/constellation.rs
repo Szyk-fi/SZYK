@@ -116,9 +116,75 @@ pub struct ConstellationApp {
     note_out: Option<NoteOut>,
     cv_plan: Option<NoteCvPlan>,
     clock: Arc<crate::clock::Clock>,
+    /// The slide (`constellation_slide.rs`, the "Links" look): `create()` sets it, so the older tests stay on the Szyk
+    /// panel and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 impl ConstellationApp {
+    /// Puts the slide up (see `constellation_slide.rs`).
+    pub fn with_slide(mut self) -> Self {
+        self.slide = Some(crate::ui_kit::slide_kit::Slide::new(&super::constellation_slide::SPEC));
+        self
+    }
+
+    /// What the slide's pictures read besides the settings: the stars of the sky (where, how they pulse, whether they
+    /// play, which star each follows, its role and note), the four chords, and the state.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let sc = &self.host.scope;
+        let p = &self.host.params;
+        let on = self.is_on();
+        let sounding = sc[S_ON].get() > 0.5;
+        let sky = &SKYS[(p.get(P_SKY) as usize).min(SKYS.len() - 1)];
+        let scale = (p.get(P_SCALE) as usize).min(SCALES.len() - 1);
+        let n = sky.n;
+        let n_act = if on || sounding { (sc[S_NACT].get() as usize).clamp(1, n) } else { engine::active_count(n, p.norm(P_DENSITY)) };
+        let prog = engine::prog_degrees(scale, p.norm(P_MOOD));
+        let deg = if sounding { sc[S_DEG].get().round() } else { prog[0] as f32 };
+        let pos = if sounding { (sc[S_POS].get().round() as usize % 4) as f32 } else { 0.0 };
+        let stars = &sky.stars[..n];
+        let lanes = vec![
+            stars.iter().map(|s| s.x).collect(),
+            stars.iter().map(|s| s.y).collect(),
+            (0..n).map(|i| if on { sc[S_PULSE + i].get().clamp(0.0, 1.0) } else { 0.0 }).collect(),
+            (0..n).map(|i| if i < n_act { 1.0 } else { 0.0 }).collect(),
+            stars.iter().map(|s| s.from as f32).collect(),
+            stars
+                .iter()
+                .map(|s| match s.role {
+                    Role::Anchor => 0.0,
+                    Role::Chord => 1.0,
+                    Role::Sparkle => 2.0,
+                })
+                .collect(),
+            (0..n).map(|i| if on { sc[S_NOTE + i].get() } else { 0.0 }).collect(),
+            prog.iter().map(|d| *d as f32).collect(),
+        ];
+        let meters = vec![
+            ("Running".into(), if on { 1.0 } else { 0.0 }),
+            ("Active".into(), n_act as f32),
+            ("Deg".into(), deg),
+            ("Pos".into(), pos),
+            ("Key".into(), self.key_pc() as f32),
+            ("Scale".into(), scale as f32),
+            ("Phase".into(), sc[S_PHASE].get()),
+            ("Level".into(), sc[S_LEVEL].get()),
+        ];
+        crate::ui_kit::slide_kit::Live { meters, lanes, running: Some(on), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut crate::ui_kit::slide_kit::ParamsHost(&self.host.params))
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
     pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
         let mut host = Host::new(NAME, &DEFS, &[], S_LEN, &modbus, &mixer, &bus);
         for n in CV_NAMES {
@@ -133,6 +199,7 @@ impl ConstellationApp {
             note_out: Some(out),
             cv_plan: None,
             clock: crate::clock::Clock::shared(),
+            slide: None,
         }
     }
 
@@ -269,6 +336,8 @@ impl ConstellationApp {
 impl App for ConstellationApp {
     szyk_host_methods!();
 
+    crate::slide_app_hooks!();
+
     fn running(&self) -> Option<bool> {
         Some(self.shared.on.load(Ordering::Relaxed) || self.shared.note_on.load(Ordering::Relaxed))
     }
@@ -294,6 +363,12 @@ impl App for ConstellationApp {
             self.shared.pads.fetch_or(fresh, Ordering::Relaxed);
             self.shared.on.store(true, Ordering::Relaxed);
         }
+        // With the slide up it takes the platter, K1, K2, R1 and the D-pad (L1 is its fine touch).
+        if let Some(mut s) = self.slide.take() {
+            self.host.tick_slide(input, [P_MOOD, P_SKY], &mut s);
+            self.slide = Some(s);
+            return;
+        }
         // L1 with D-pad left and right is the second dial: MOOD from anywhere.
         let mut inp = input.clone();
         if input.shoulders[0] {
@@ -310,6 +385,12 @@ impl App for ConstellationApp {
     }
 
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.host.menu {
             return SlintExtra::None;
         }
@@ -467,7 +548,19 @@ impl AudioProcessor for SkyProcessor {
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     let modbus: Arc<ModBus> = ctx.get();
     let plan = NoteCvPlan::declare(&modbus, ID, NAME);
-    Box::new(ConstellationApp::new(modbus, ctx.get(), ctx.get()).with_notes(ctx.try_get()).with_cv(plan))
+    Box::new(ConstellationApp::new(modbus, ctx.get(), ctx.get()).with_notes(ctx.try_get()).with_cv(plan).with_slide())
+}
+
+/// A fresh app with its slide up, for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> ConstellationApp {
+    ConstellationApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new())).with_slide()
+}
+
+/// The name of setting `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    DEFS[i].label
 }
 
 #[cfg(test)]

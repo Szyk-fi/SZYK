@@ -4,12 +4,13 @@
 //! the expander. So this app is where the expander's signals come from, and
 //! it works just as well for modulating any app on the device.
 //!
-//! Everything Pam's Workout does is here per lane: a shared clock with a
-//! multiply/divide per lane, Ramp/Hump/Square/Euclidean/S&H shapes, width,
-//! phase, slew, level, offset, invert, scale quantizer, swing and human
-//! timing, and the logic between lanes (Mix, Mask, AND, OR, XOR, NOT, Add,
-//! Sub). Beyond Pam's:
+//! Per lane: a shared clock with a multiply/divide per lane, Ramp/Hump/
+//! Square/Euclidean/S&H shapes, width, phase, slew, level, offset, invert,
+//! scale quantizer, swing and human timing, and the logic between lanes
+//! (Mix, Mask, AND, OR, XOR, NOT, Add, Sub). Also:
 //!
+//! * up to 320 lanes, one per expander jack (20 modules of 16), and a From
+//!   jack source so an input jack can feed a lane (`set_jack_in`);
 //! * more sources: Triangle, Sine, Smooth Random, a drawn 16-point Curve
 //!   (sculpt your own), an AD Envelope, and a Follower that turns another
 //!   app's audio into CV through the shared audio bus (so any instrument
@@ -21,13 +22,13 @@
 //! * Logic can combine a lane with any other lane, not just a neighbour.
 //!
 //! The lanes run in the audio processor and write straight into the
-//! ModBus, the same way Pam's does, so they keep running whichever app is
+//! ModBus, so they keep running whichever app is
 //! on screen. Nothing here allocates or blocks on the audio thread: the
 //! history is a pre-sized ring behind a `try_lock`.
 
 use crate::app::play_kit::{self as kit, KitConfig, Knob, Layer, PlayHost, PlayKit, Routes, Throw};
 use crate::app::{App, Input};
-use crate::apps::pams::{euclidean_pattern, quantize, shape_value, MAX_EUCLID_STEPS};
+use crate::apps::cv_math::{euclidean_pattern, quantize, shape_value, MAX_EUCLID_STEPS};
 use crate::apps::plaits::{ROOT_NAMES, SCALE_TYPES};
 use crate::audio::AudioProcessor;
 use crate::audio_bus::{AudioBus, NO_SOURCE};
@@ -44,10 +45,14 @@ use embedded_graphics::text::Text;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::Arc;
 
+/// The slide (look "Patchbay"): `create()` sets it, so the older tests stay on the panel.
+#[path = "cv_tools_slide.rs"]
+pub mod slide;
+
 /// Lanes start at sixteen; add as many as you need, up to this many. Every
 /// lane is allocated up front so adding one never allocates on the audio
 /// thread -- `Params::count` is how many are in use.
-pub const MAX_LANES: usize = 256;
+pub const MAX_LANES: usize = 320;
 pub const DEFAULT_LANES: usize = 16;
 const CURVE_PTS: usize = 16;
 const HISTORY: usize = 150;
@@ -56,9 +61,12 @@ const MAX_BPM: f32 = 300.0;
 const DEFAULT_BPM: f32 = 120.0;
 const MAX_SWING: f32 = 0.6;
 
-const SOURCE_NAMES: [&str; 14] = [
-    "Ramp Up", "Ramp Down", "Hump", "Square", "Triangle", "Sine", "Euclid", "S&H", "Smooth Random", "Curve", "Envelope", "Follower", "Manual", "From app",
+const SOURCE_NAMES: [&str; 15] = [
+    "Ramp Up", "Ramp Down", "Hump", "Square", "Triangle", "Sine", "Euclid", "S&H", "Smooth Random", "Curve", "Envelope", "Follower", "Manual", "From app", "From jack",
 ];
+/// Expander jacks: 20 modules of 16, one lane each.
+pub const JACKS_PER_MODULE: usize = 16;
+pub const MODULES: usize = MAX_LANES / JACKS_PER_MODULE;
 const S_HUMP: u32 = 2;
 const S_SQUARE: u32 = 3;
 const S_TRIANGLE: u32 = 4;
@@ -72,6 +80,8 @@ const S_FOLLOWER: u32 = 11;
 const S_MANUAL: u32 = 12;
 /// Another app's published modulation output (Marbles X1, Tides, Turing...).
 const S_FROM: u32 = 13;
+/// An expander input jack (what the jack's driver last wrote with `set_jack_in`, -1..1).
+const S_JACK: u32 = 14;
 
 /// (label, multiplier of the master clock's quarter-note rate).
 const CLOCK_MODS: [(&str, f32); 9] =
@@ -88,6 +98,12 @@ fn is_unipolar(source: u32) -> bool {
 fn bump(value: &AtomicF32, delta: i32, sensitivity: f32, min: f32, max: f32) {
     let next = (value.get() + accelerate(delta) * sensitivity * (max - min) * 0.05).clamp(min, max);
     value.set(next);
+}
+
+/// An expander jack's name: module (1..20) and jack (1..16).
+fn jack_name(j: usize) -> String {
+    let j = j % MAX_LANES;
+    format!("M{} J{}", j / JACKS_PER_MODULE + 1, j % JACKS_PER_MODULE + 1)
 }
 
 fn clock_mod_norm(idx: usize) -> f32 {
@@ -149,6 +165,7 @@ enum Selection {
     Release(usize),
     Follow(usize),
     From(usize),
+    Jack(usize),
     FollowGain(usize),
     Slew(usize),
     Level(usize),
@@ -189,6 +206,7 @@ struct Lane {
     release: AtomicF32,
     follow: AtomicUsize, // audio bus index, or NO_SOURCE
     from: AtomicUsize,   // ModBus source index, or NO_SOURCE
+    jack: AtomicUsize,   // expander input jack, 0..MAX_LANES
     follow_gain: AtomicF32,
     slew: AtomicF32,
     level: AtomicF32,
@@ -232,6 +250,7 @@ impl Lane {
             release: AtomicF32::new(0.5),
             follow: AtomicUsize::new(NO_SOURCE),
             from: AtomicUsize::new(NO_SOURCE),
+            jack: AtomicUsize::new(index),
             follow_gain: AtomicF32::new(0.5),
             slew: AtomicF32::new(0.0),
             level: AtomicF32::new(1.0),
@@ -260,6 +279,8 @@ struct Params {
     lanes: Vec<Lane>,
     /// How many lanes are in use (1..=MAX_LANES).
     count: AtomicUsize,
+    /// What each expander input jack reads (-1..1), written by the jack's driver, read by a From jack lane.
+    jack_in: Vec<AtomicF32>,
 }
 
 impl Params {
@@ -270,6 +291,7 @@ impl Params {
             master: AtomicF32::new(1.0),
             lanes: (0..MAX_LANES).map(Lane::new).collect(),
             count: AtomicUsize::new(DEFAULT_LANES),
+            jack_in: (0..MAX_LANES).map(|_| AtomicF32::new(0.0)).collect(),
         }
     }
 }
@@ -284,6 +306,11 @@ pub struct CvToolsApp {
     expanded: Vec<bool>,
     last_lane: usize,
     kit: PlayKit,
+    /// The slide (`cv_tools_slide.rs`); `None`: the play panel and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// A finger that landed on HOME's own keys, and one that landed on the slide (held until it lifts).
+    key_down: bool,
+    slide_down: bool,
 }
 
 // The play view's controls, most important first.
@@ -356,7 +383,83 @@ impl CvToolsApp {
             expanded: vec![true; MAX_LANES + 1],
             last_lane: 0,
             kit: PlayKit::new(kit_config(), !cfg!(test)),
+            slide: None,
+            key_down: false,
+            slide_down: false,
         }
+    }
+
+    /// What expander input jack `j` reads now (-1..1); a lane on From jack follows it.
+    pub fn set_jack_in(&self, j: usize, v: f32) {
+        if let Some(a) = self.params.jack_in.get(j) {
+            a.set(v.clamp(-1.0, 1.0));
+        }
+    }
+
+    /// What the slide's pictures read besides the controls.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let c = self.last_lane;
+        let ln = self.lane(c);
+        let n = self.num_lanes();
+        let meters = vec![
+            ("LANE".to_string(), c as f32),
+            ("COUNT".to_string(), n as f32),
+            ("ESTEPS".to_string(), ln.euclid_steps.load(Ordering::Relaxed) as f32),
+            ("EPULSES".to_string(), ln.euclid_pulses.load(Ordering::Relaxed) as f32),
+            ("EROT".to_string(), ln.euclid_rotation.load(Ordering::Relaxed) as f32),
+        ];
+        // every jack: its lane's value, -9 asleep, NaN not in use
+        let curve = (0..MAX_LANES)
+            .map(|i| {
+                if i >= n {
+                    f32::NAN
+                } else if !self.lane(i).awake.load(Ordering::Relaxed) {
+                    -9.0
+                } else {
+                    self.lane(i).monitor.get()
+                }
+            })
+            .collect();
+        let lanes = self.shown_lanes().into_iter().filter(|&i| i != c).take(6).map(|i| self.history(i)).collect();
+        crate::ui_kit::slide_kit::Live { meters, curve, lanes, trace: self.history(c), status: self.route_text(c), running: Some(self.params.running.load(Ordering::Relaxed)) }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
+    /// A finger landing on HOME's own keys (a jack picks its lane, the arrows page the modules). True when one took it.
+    fn home_key(&mut self, x: f32, y: f32) -> bool {
+        let Some(s) = self.slide.as_ref() else { return false };
+        if s.scroll.abs() > 0.5 {
+            return false;
+        }
+        let n = self.num_lanes();
+        let (m, j) = (self.last_lane / JACKS_PER_MODULE, self.last_lane % JACKS_PER_MODULE);
+        match slide::key_at(x, y) {
+            Some(slide::Key::Jack(k)) => {
+                let i = m * JACKS_PER_MODULE + k;
+                if i < n {
+                    self.last_lane = i;
+                }
+            }
+            Some(slide::Key::Prev) | Some(slide::Key::Next) => {
+                let mods = n.div_ceil(JACKS_PER_MODULE);
+                let d = if matches!(slide::key_at(x, y), Some(slide::Key::Next)) { 1 } else { mods - 1 };
+                let to = (m + d) % mods;
+                self.last_lane = (to * JACKS_PER_MODULE + j).min(n - 1);
+            }
+            None => return false,
+        }
+        true
     }
 
     fn num_lanes(&self) -> usize {
@@ -391,6 +494,7 @@ impl CvToolsApp {
             S_ENVELOPE => leaves.extend([Selection::Attack(c), Selection::Release(c), Selection::Sync(c)]),
             S_FOLLOWER => leaves.extend([Selection::Follow(c), Selection::FollowGain(c), Selection::Attack(c), Selection::Release(c)]),
             S_FROM => leaves.push(Selection::From(c)),
+            S_JACK => leaves.push(Selection::Jack(c)),
             S_HUMP | S_SQUARE => leaves.extend([Selection::Width(c), Selection::Phase(c), Selection::Sync(c)]),
             S_SH | S_SMOOTH | S_MANUAL => {}
             _ => leaves.extend([Selection::Phase(c), Selection::Sync(c)]),
@@ -402,7 +506,7 @@ impl CvToolsApp {
             leaves.push(Selection::Target2Input(c));
             leaves.push(Selection::Amount2(c));
         }
-        if !matches!(source, S_FOLLOWER | S_MANUAL | S_FROM) {
+        if !matches!(source, S_FOLLOWER | S_MANUAL | S_FROM | S_JACK) {
             leaves.push(Selection::ClockMod(c));
             leaves.push(Selection::Swing(c));
             leaves.push(Selection::Human(c));
@@ -472,7 +576,7 @@ impl CvToolsApp {
             Bpm | Master | Lanes => None,
             Awake(c) | Source(c) | Target(c) | TargetInput(c) | Target2(c) | Target2Input(c) | Amount2(c) | ClockMod(c) | Width(c) | Phase(c)
             | EuclidSteps(c) | EuclidPulses(c) | EuclidRotation(c) | CurvePoint(c) | CurveValue(c) | CurveFill(c) | Attack(c) | Release(c)
-            | Follow(c) | From(c) | FollowGain(c) | Slew(c) | Level(c) | Offset(c) | Invert(c) | Polarity(c) | QuantizerOn(c) | QuantizerScale(c)
+            | Follow(c) | From(c) | Jack(c) | FollowGain(c) | Slew(c) | Level(c) | Offset(c) | Invert(c) | Polarity(c) | QuantizerOn(c) | QuantizerScale(c)
             | QuantizerRoot(c) | Swing(c) | Human(c) | Logic(c) | LogicWith(c) | Sync(c) => Some(c),
         }
     }
@@ -518,6 +622,7 @@ impl CvToolsApp {
             Release(_) => "Release",
             Follow(_) => "Follow Audio",
             From(_) => "From App Output",
+            Jack(_) => "From Jack",
             FollowGain(_) => "Follow Gain",
             Slew(_) => "Slew",
             Level(_) => "Level",
@@ -569,6 +674,7 @@ impl CvToolsApp {
                 let f = self.lane(c).from.load(Ordering::Relaxed);
                 if f == NO_SOURCE || !self.modbus.is_source_live(f) { "None".to_string() } else { self.modbus.source_label(f) }
             }
+            Jack(c) => jack_name(self.lane(c).jack.load(Ordering::Relaxed)),
             FollowGain(c) => format!("{:.2}", self.lane(c).follow_gain.get()),
             Slew(c) => format!("{:.2}", self.lane(c).slew.get()),
             Level(c) => format!("{:.2}", self.lane(c).level.get()),
@@ -661,6 +767,10 @@ impl CvToolsApp {
                 let next = self.modbus.cycle_source(lane(c).from.load(Ordering::Relaxed), step);
                 lane(c).from.store(next, Ordering::Relaxed);
             }
+            Jack(c) => {
+                let next = (lane(c).jack.load(Ordering::Relaxed) as i32 + step).rem_euclid(MAX_LANES as i32);
+                lane(c).jack.store(next as usize, Ordering::Relaxed);
+            }
             FollowGain(c) => bump(&lane(c).follow_gain, delta, sens, 0.0, 1.0),
             Slew(c) => bump(&lane(c).slew, delta, sens, 0.0, 1.0),
             Level(c) => bump(&lane(c).level, delta, sens, 0.0, 1.0),
@@ -729,6 +839,7 @@ impl CvToolsApp {
             Release(c) => lane(c).release.set(0.5),
             Follow(c) => lane(c).follow.store(NO_SOURCE, Ordering::Relaxed),
             From(c) => lane(c).from.store(NO_SOURCE, Ordering::Relaxed),
+            Jack(c) => lane(c).jack.store(c, Ordering::Relaxed),
             FollowGain(c) => lane(c).follow_gain.set(0.5),
             Slew(c) => lane(c).slew.set(0.0),
             Level(c) => lane(c).level.set(1.0),
@@ -926,6 +1037,55 @@ impl PlayHost for CvToolsApp {
 }
 
 impl App for CvToolsApp {
+    fn wants_fullscreen(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().map(|s| s.spec.wide)
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.slide.as_ref().map(|s| s.motor)
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        let live = self.slide_live();
+        match self.slide.take() {
+            Some(s) => {
+                let out = self.slide_with(|h| s.paint(&*h, live));
+                self.slide = Some(s);
+                out
+            }
+            None => Vec::new(),
+        }
+    }
+    /// HOME's own keys answer first (the finger stays theirs until it lifts); everything else is the slide's.
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        let lift = x < 0.0 || y < 0.0;
+        if self.key_down {
+            if lift {
+                self.key_down = false;
+            }
+            return true;
+        }
+        if !lift && !self.slide_down && self.home_key(x, y) {
+            self.key_down = true;
+            return true;
+        }
+        self.slide_down = !lift;
+        match self.slide.take() {
+            Some(mut s) => {
+                let r = self.slide_with(|h| s.pointer(h, x, y));
+                self.slide = Some(s);
+                r
+            }
+            None => false,
+        }
+    }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         Some(
             self.controller_entries()
@@ -1066,6 +1226,12 @@ impl App for CvToolsApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         // Playing: the Rove screen, every lane at its true level on a fixed
         // scale, the chosen one bright. The menu is for functionality only.
         if self.kit.menu {
@@ -1115,6 +1281,11 @@ impl App for CvToolsApp {
     }
 
     fn tick(&mut self, input: &Input) {
+        if let Some(mut s) = self.slide.take() {
+            s.tick(self, input);
+            self.slide = Some(s);
+            return;
+        }
         let mut play = std::mem::take(&mut self.kit);
         let step = play.tick(self, input);
         self.kit = play;
@@ -1389,6 +1560,7 @@ impl AudioProcessor for CvProcessor {
                     let f = ln.from.load(Ordering::Relaxed);
                     if f == NO_SOURCE { 0.0 } else { self.modbus.read_source(f) }
                 }
+                S_JACK => self.params.jack_in[ln.jack.load(Ordering::Relaxed) % MAX_LANES].get().clamp(-1.0, 1.0),
                 s => shape_value(s, shifted, width),
             };
             if ln.invert.load(Ordering::Relaxed) {
@@ -1829,13 +2001,23 @@ mod tests {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::App> {
-    Box::new(CvToolsApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get()))
+    let mut app = CvToolsApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get());
+    app.slide = Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC));
+    Box::new(app)
+}
+
+/// A fresh app with its slide up, for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> CvToolsApp {
+    let mut app = CvToolsApp::new(Arc::new(AtomicF32::new(1.0)), Arc::new(AtomicF32::new(1.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()));
+    app.slide = Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC));
+    app
 }
 
 /// The real range of each numeric row of this app's menu (what its edit code clamps to), for the row bars.
 const ROW_RANGES: &[crate::app::Range] = &[
     crate::app::Range::new("BPM", 20.0, 300.0, 0.0),
-    crate::app::Range::new("Lanes", 1.0, 256.0, 0.0),
+    crate::app::Range::new("Lanes", 1.0, 320.0, 0.0),
     crate::app::Range::pick("Polarity", &POLARITY_NAMES),
     crate::app::Range::pick("Clock Mod", &["/8", "/4", "/2", "x1", "x2", "x3", "x4", "x8", "x16"]),
 ];

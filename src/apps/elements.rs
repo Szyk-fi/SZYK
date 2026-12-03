@@ -245,7 +245,27 @@ impl Module for Elements {
     fn hint(&self) -> &'static str {
         "PADS PLAY (HOLD TO BOW/BLOW) \u{B7} \u{25C0}\u{25B6} DIAL \u{B7} \u{2191}\u{2193} MODEL \u{B7} R1 MENU"
     }
+
+    fn slide(&self) -> Option<&'static crate::ui_kit::slide_kit::SlideSpec> {
+        Some(&super::elements_slide::SPEC)
+    }
 }
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> ElementsApp {
+    let modbus = ModBus::new();
+    MiApp::new(Elements::new(&modbus, Arc::new(AudioBus::new()), &MixerBus::new()), Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)))
+}
+
+/// The name of control `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize) -> &'static str {
+    SPECS[i].name
+}
+
+/// The output trim: the module's mixdown peaks near full scale at its defaults; this brings that to about -3 dBFS.
+const TRIM: f32 = 0.708;
 
 struct ElementsProcessor {
     handle: *mut c_void,
@@ -334,7 +354,7 @@ impl AudioProcessor for ElementsProcessor {
             // The firmware sends `aux` to the left jack and `main` to the
             // right (elements/dsp/part.cc's mixdown).
             for k in 0..block {
-                o[k] = [aux[k], main[k]];
+                o[k] = [aux[k] * TRIM, main[k] * TRIM];
             }
         });
 

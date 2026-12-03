@@ -49,9 +49,9 @@ mod tests {
         out
     }
 
-    const IDS: [&str; 15] = [
+    const IDS: [&str; 14] = [
         "bent", "biome", "compare", "conductor", "contour", "gesture", "graft", "kepler", "murmur",
-        "strange", "tank", "terrain", "sweep", "skyveil", "constellation",
+        "strange", "tank", "terrain", "sweep", "skyveil",
     ];
 
     #[test]

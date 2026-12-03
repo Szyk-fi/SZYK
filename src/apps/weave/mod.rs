@@ -17,6 +17,8 @@ pub mod files;
 pub mod model;
 pub mod rules;
 pub mod seed;
+/// The slide (house rules, no mockup): `create()` sets it, so the older tests stay on the panel.
+pub mod slide;
 pub mod snap;
 mod snap_views;
 pub mod ui;
@@ -131,6 +133,10 @@ pub struct WeaveApp {
     dirty: bool,
     since_save: u32,
     frames: u32,
+    /// The slide (`slide.rs`); `None`: the DAW panel.
+    pub slide: Option<crate::ui_kit::slide_kit::Slide>,
+    key_down: bool,
+    slide_down: bool,
 }
 
 impl WeaveApp {
@@ -187,6 +193,9 @@ impl WeaveApp {
             dirty: false,
             since_save: 0,
             frames: 0,
+            slide: None,
+            key_down: false,
+            slide_down: false,
         };
         app.sync();
         app.refresh_slots();
@@ -1024,7 +1033,98 @@ impl WeaveApp {
     }
 }
 
+impl WeaveApp {
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut slide::Host(self))
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
+    /// A finger landing on HOME's own keys (a track, a step, play, the page). True when one took it.
+    fn home_key(&mut self, x: f32, y: f32) -> bool {
+        let Some(s) = self.slide.as_ref() else { return false };
+        if s.scroll.abs() > 0.5 {
+            return false;
+        }
+        match slide::key_at(x, y) {
+            Some(slide::Key::Track(t)) => self.select_track(t),
+            Some(slide::Key::Step(i)) => {
+                let st = self.page * 16 + i;
+                if st < self.tr().len as usize {
+                    self.cur = st;
+                    self.toggle_step(st);
+                }
+            }
+            Some(slide::Key::Play) => self.play_toggle(),
+            Some(slide::Key::Page) => self.page_toggle(),
+            None => return false,
+        }
+        true
+    }
+}
+
 impl App for WeaveApp {
+    fn wants_fullscreen(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().map(|s| s.spec.wide)
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.slide.as_ref().map(|s| s.motor)
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        let live = slide::live(self);
+        match self.slide.take() {
+            Some(s) => {
+                let out = self.slide_with(|h| s.paint(&*h, live));
+                self.slide = Some(s);
+                out
+            }
+            None => Vec::new(),
+        }
+    }
+    /// HOME's own keys answer first (the finger stays theirs until it lifts); everything else is the slide's.
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        let lift = x < 0.0 || y < 0.0;
+        if self.key_down {
+            if lift {
+                self.key_down = false;
+            }
+            return true;
+        }
+        if !lift && !self.slide_down && self.home_key(x, y) {
+            self.key_down = true;
+            return true;
+        }
+        self.slide_down = !lift;
+        match self.slide.take() {
+            Some(mut s) => {
+                let r = self.slide_with(|h| s.pointer(h, x, y));
+                self.slide = Some(s);
+                r
+            }
+            None => false,
+        }
+    }
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        if self.slide.is_some() {
+            return (0..slide::NUM).map(|i| crate::app::Setting { label: self.slide_label(i), value: self.slide_value(i) }).collect();
+        }
+        self.slint_rows().into_iter().map(|(label, value, _)| crate::app::Setting { label, value }).collect()
+    }
     fn instance_params(&self) -> Vec<crate::app::Param> {
         let p = |label: &str, value: String, norm: f32| crate::app::Param { label: label.to_string(), value, norm: Some(norm) };
         vec![
@@ -1086,6 +1186,12 @@ impl App for WeaveApp {
         self.pointer(x, y);
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         SlintExtra::Daw(self.extra())
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
@@ -1117,6 +1223,13 @@ impl App for WeaveApp {
         ]
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
+        if self.slide.is_some() {
+            // the slide's settings are its controls, in its own order
+            if index < slide::NUM {
+                crate::app::play_kit::PlayHost::kit_edit(&mut slide::Host(self), index, delta);
+            }
+            return;
+        }
         let d = delta.signum();
         let f = [F::Key, F::Scale, F::Tempo, F::Swing, F::Len, F::Len, F::Level, F::Pan, F::Sound];
         match index {
@@ -1126,6 +1239,16 @@ impl App for WeaveApp {
         }
     }
     fn tick(&mut self, input: &Input) {
+        // The slide takes the platter, R1, K1, K2 and the D-pad; the rest (pads, hands, saves) runs as on the panel.
+        let stripped;
+        let input = if let Some(mut s) = self.slide.take() {
+            self.slide_with(|h| s.tick(h, input));
+            self.slide = Some(s);
+            stripped = crate::ui_kit::slide_kit::Slide::strip(input);
+            &stripped
+        } else {
+            input
+        };
         self.frames = self.frames.wrapping_add(1);
         if !self.status.is_empty() {
             self.status_age += 1;
@@ -1241,5 +1364,15 @@ impl AudioProcessor for WeaveProcessor {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(WeaveApp::new(Clock::shared(), ctx.get(), ctx.get(), ctx.get()))
+    let mut app = WeaveApp::new(Clock::shared(), ctx.get(), ctx.get(), ctx.get());
+    app.slide = Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC));
+    Box::new(app)
+}
+
+/// A fresh app with its slide up, for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> WeaveApp {
+    let mut app = WeaveApp::new(Clock::shared(), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+    app.slide = Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC));
+    app
 }

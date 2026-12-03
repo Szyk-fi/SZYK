@@ -43,7 +43,7 @@ const HELD: Rgb565 = Rgb565::new(10, 52, 31);
 
 /// Size presets, rows x columns: monome's 64, 128, 256 and 512, then
 /// doubling up to the largest grid this supports.
-const SIZES: [(usize, usize); 8] = [(8, 8), (8, 16), (16, 16), (16, 32), (32, 32), (32, 64), (64, 64), (64, 128)];
+pub const SIZES: [(usize, usize); 8] = [(8, 8), (8, 16), (16, 16), (16, 32), (32, 32), (32, 64), (64, 64), (64, 128)];
 
 const C_SIZE: usize = 0;
 const C_ROWS: usize = 1;
@@ -100,6 +100,12 @@ pub struct GridApp {
     pointer: Option<(usize, usize)>,
     /// A finger is down on the menu (one tap acts once, however many pointer events it sends).
     menu_down: bool,
+    /// The slide (`slide_kit`, the "Hål" look in `grid_slide.rs`); `None` gives the old full screen and menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// A finger on HOME's plate: it presses keys until it lifts (the slide never sees it).
+    key_down: bool,
+    /// A finger the slide took: it stays the slide's until it lifts.
+    slide_down: bool,
 }
 
 fn kit_config() -> KitConfig {
@@ -121,7 +127,182 @@ fn onoff(b: bool) -> String {
 
 impl GridApp {
     pub fn new(g: Arc<Grid>, nav: Arc<AtomicF32>) -> Self {
-        Self { g, kit: PlayKit::new(kit_config(), !cfg!(test)), list: ParamList::new(), nav, win: (0, 0), pads_down: [false; 16], pointer: None, menu_down: false }
+        Self {
+            g,
+            kit: PlayKit::new(kit_config(), !cfg!(test)),
+            list: ParamList::new(),
+            nav,
+            win: (0, 0),
+            pads_down: [false; 16],
+            pointer: None,
+            menu_down: false,
+            slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::grid_slide::SPEC)),
+            key_down: false,
+            slide_down: false,
+        }
+    }
+
+    /// What the slide's pictures read besides the settings: the size, the two windows, the hardware's size, every
+    /// LED (curve) and every held key (lanes[0]); the status is what the app holding the grid says about it.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let s = self.g.snapshot();
+        let (hr, hc) = s.device.as_ref().map(|d| (d.rows, d.cols)).unwrap_or((0, 0));
+        let meters = vec![
+            ("Rows".to_string(), s.rows as f32),
+            ("Cols".to_string(), s.cols as f32),
+            ("PadX".to_string(), self.win.0 as f32),
+            ("PadY".to_string(), self.win.1 as f32),
+            ("HwX".to_string(), s.offset.0 as f32),
+            ("HwY".to_string(), s.offset.1 as f32),
+            ("HwRows".to_string(), hr as f32),
+            ("HwCols".to_string(), hc as f32),
+        ];
+        let curve = s.leds.iter().map(|l| *l as f32).collect();
+        let held = s.held.iter().map(|h| if *h { 1.0 } else { 0.0 }).collect();
+        crate::ui_kit::slide_kit::Live { meters, curve, lanes: vec![held], status: s.hint.clone().unwrap_or_default(), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
+    /// A finger on HOME's plate (window pixels): presses the key under it, the one before let go. False when the
+    /// view is not at HOME or the point is off the keys.
+    fn plate_key(&mut self, x: f32, y: f32) -> bool {
+        let Some(s) = self.slide.as_ref() else { return false };
+        if s.scroll.abs() > 0.5 {
+            return false;
+        }
+        let (rows, cols) = self.g.size();
+        let Some(key) = super::grid_slide::key_at(rows, cols, x, y) else { return false };
+        if self.pointer != Some(key) {
+            if let Some((kx, ky)) = self.pointer.take() {
+                self.g.press(kx, ky, false);
+            }
+            self.g.press(key.0, key.1, true);
+            self.pointer = Some(key);
+        }
+        true
+    }
+
+    /// One frame with the slide up: the pads press their window, SELECT hands the grid on; the knobs, shoulders and
+    /// D-pad are the slide's.
+    fn tick_slide(&mut self, input: &Input) {
+        use crate::ui_kit::slide_kit::Slide;
+        self.kit.menu = false;
+        let stripped = Slide::strip(input);
+        let mut play = std::mem::take(&mut self.kit);
+        let step = play.tick(self, &stripped);
+        self.kit = play;
+        self.kit.menu = false;
+        self.clamp_window();
+        for pad in 0..16 {
+            let down = step.native.is_some() && step.input.grid[pad];
+            if down != self.pads_down[pad] {
+                let (x, y) = self.pad_key(pad);
+                self.g.press(x, y, down);
+                self.pads_down[pad] = down;
+            }
+        }
+        if input.knob1_press {
+            self.cycle_focus(1);
+        }
+        if let Some(mut s) = self.slide.take() {
+            s.tick(self, input);
+            self.slide = Some(s);
+        }
+    }
+
+    /// Setting `i` on 0..1 for the slide, and how many steps it has.
+    fn norm_of(&self, i: usize) -> (f32, usize) {
+        let (rows, cols) = self.g.size();
+        let (ox, oy) = self.g.offset();
+        let frac = |v: usize, n: usize| if n < 2 { 0.0 } else { v.min(n - 1) as f32 / (n - 1) as f32 };
+        match i {
+            C_SIZE => {
+                let k = SIZES.iter().position(|&s| s == (rows, cols)).unwrap_or_else(|| SIZES.iter().rposition(|&(r, c)| r * c <= rows * cols).unwrap_or(0));
+                (frac(k, SIZES.len()), SIZES.len())
+            }
+            C_ROWS => (frac(rows - 1, grid_kit::MAX_ROWS), grid_kit::MAX_ROWS),
+            C_COLS => (frac(cols - 1, grid_kit::MAX_COLS), grid_kit::MAX_COLS),
+            C_FOLLOW => (if self.g.follows_device() { 1.0 } else { 0.0 }, 2),
+            C_PLAYS => {
+                let c = self.g.clients();
+                let k = self.g.focus().and_then(|f| c.iter().position(|x| *x == f)).unwrap_or(0);
+                (frac(k, c.len()), c.len())
+            }
+            C_HARDWARE => (if self.g.device().is_some() { 1.0 } else { 0.0 }, 2),
+            C_HW_X => (frac(ox, cols), cols),
+            C_HW_Y => (frac(oy, rows), rows),
+            C_PADS_X => (frac(self.win.0, cols.saturating_sub(3).max(1)), cols.saturating_sub(3).max(1)),
+            C_PADS_Y => (frac(self.win.1, rows.saturating_sub(3).max(1)), rows.saturating_sub(3).max(1)),
+            _ => (0.0, 0),
+        }
+    }
+
+    /// Puts setting `i` at `v` (0..1) for the slide.
+    fn set_norm(&mut self, i: usize, v: f32) {
+        let v = v.clamp(0.0, 1.0);
+        let (rows, cols) = self.g.size();
+        let (ox, oy) = self.g.offset();
+        let at = |n: usize| (v * (n.max(1) - 1) as f32).round() as usize;
+        match i {
+            C_SIZE => {
+                let (r, c) = SIZES[at(SIZES.len())];
+                if (r, c) != (rows, cols) {
+                    self.set_size(r, c);
+                }
+            }
+            C_ROWS => {
+                let r = at(grid_kit::MAX_ROWS) + 1;
+                if r != rows {
+                    self.set_size(r, cols);
+                }
+            }
+            C_COLS => {
+                let c = at(grid_kit::MAX_COLS) + 1;
+                if c != cols {
+                    self.set_size(rows, c);
+                }
+            }
+            C_FOLLOW => {
+                let on = v >= 0.5;
+                if on != self.g.follows_device() {
+                    self.release_pads();
+                    self.g.set_follow(on);
+                    self.clamp_window();
+                }
+            }
+            C_PLAYS => {
+                let c = self.g.clients();
+                if c.len() >= 2 {
+                    let k = at(c.len());
+                    if self.g.focus().as_deref() != Some(c[k].as_str()) {
+                        self.release_pads();
+                        self.g.set_focus(&c[k]);
+                    }
+                }
+            }
+            C_HW_X => self.g.set_offset(at(cols), oy),
+            C_HW_Y => self.g.set_offset(ox, at(rows)),
+            C_PADS_X | C_PADS_Y => {
+                let to = if i == C_PADS_X { (at(cols.saturating_sub(3).max(1)), self.win.1) } else { (self.win.0, at(rows.saturating_sub(3).max(1))) };
+                if to != self.win {
+                    self.release_pads();
+                    self.win = to;
+                    self.clamp_window();
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Keeps the pads' window on the grid.
@@ -467,11 +648,18 @@ impl PlayHost for GridApp {
     fn kit_value(&self, i: usize) -> String {
         self.text(i).1
     }
-    fn kit_norm(&self, _i: usize) -> Option<f32> {
-        None
+    /// Where a setting sits on its range (the slide's sliders and knobs; the old menu has its own shapes).
+    fn kit_norm(&self, i: usize) -> Option<f32> {
+        if self.slide.is_none() || i >= N_CONTROLS {
+            return None;
+        }
+        Some(self.norm_of(i).0)
     }
     fn kit_stepped(&self, _i: usize) -> bool {
         true
+    }
+    fn kit_steps(&self, i: usize) -> usize {
+        self.norm_of(i).1
     }
     fn kit_pads_play(&self, _layer: u8) -> bool {
         false
@@ -483,6 +671,10 @@ impl PlayHost for GridApp {
         match i {
             C_SIZE | C_ROWS | C_COLS => self.set_size(grid_kit::DEFAULT_ROWS, grid_kit::DEFAULT_COLS),
             C_HW_X | C_HW_Y => self.g.set_offset(0, 0),
+            C_PLAYS => {
+                self.release_pads();
+                self.g.clear_focus();
+            }
             C_PADS_X | C_PADS_Y => {
                 self.release_pads();
                 self.win = (0, 0);
@@ -490,7 +682,9 @@ impl PlayHost for GridApp {
             _ => {}
         }
     }
-    fn kit_set_norm(&mut self, _i: usize, _v: f32) {}
+    fn kit_set_norm(&mut self, i: usize, v: f32) {
+        self.set_norm(i, v);
+    }
     fn kit_line(&self) -> String {
         let (rows, cols) = self.g.size();
         format!("{rows} x {cols} -> {}", self.g.focus().unwrap_or_else(|| "nothing".into()))
@@ -519,11 +713,79 @@ impl PlayHost for GridApp {
 }
 
 impl App for GridApp {
+    fn reset_row(&mut self, row: usize) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        let Some(label) = self.slint_rows().get(row).map(|r| r.0.trim().to_string()) else { return false };
+        match (0..PlayHost::kit_control_count(self)).find(|&i| PlayHost::kit_label(self, i) == label) {
+            Some(i) => {
+                PlayHost::kit_reset(self, i);
+                true
+            }
+            None => false,
+        }
+    }
     fn play_surface(&self) -> bool {
         true
     }
     fn wants_fullscreen(&self) -> bool {
         true
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().map(|s| s.spec.wide)
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.slide.as_ref().map(|s| s.motor)
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        let live = self.slide_live();
+        match self.slide.take() {
+            Some(s) => {
+                let out = self.slide_with(|h| s.paint(&*h, live));
+                self.slide = Some(s);
+                out
+            }
+            None => Vec::new(),
+        }
+    }
+    /// A finger on HOME's plate presses keys (sliding across them presses each in turn) until it lifts; everything
+    /// else is the slide's.
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        let lift = x < 0.0 || y < 0.0;
+        if self.key_down {
+            if lift {
+                self.key_down = false;
+                if let Some((kx, ky)) = self.pointer.take() {
+                    self.g.press(kx, ky, false);
+                }
+            } else {
+                self.plate_key(x, y);
+            }
+            return true;
+        }
+        if !lift && !self.slide_down && self.plate_key(x, y) {
+            self.key_down = true;
+            return true;
+        }
+        self.slide_down = !lift;
+        match self.slide.take() {
+            Some(mut s) => {
+                let r = self.slide_with(|h| s.pointer(h, x, y));
+                self.slide = Some(s);
+                r
+            }
+            None => false,
+        }
+    }
+    fn owns_shoulders(&self) -> bool {
+        self.slide.is_some()
     }
     fn grid_mode_label(&self) -> Option<&'static str> {
         Some(self.kit.layer_label())
@@ -538,6 +800,10 @@ impl App for GridApp {
         self.release_pads();
     }
     fn tick(&mut self, input: &Input) {
+        if self.slide.is_some() {
+            self.tick_slide(input);
+            return;
+        }
         let mut play = std::mem::take(&mut self.kit);
         let step = play.tick(self, input);
         self.kit = play;
@@ -639,6 +905,12 @@ impl App for GridApp {
         Text::new("pads: the blue window   D-pad: move it   SELECT: next app   R1: size", Point::new(SIDE, HEIGHT as i32 - 6), small).draw(f).ok();
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         let mut fb = FrameBuffer::new();
         self.draw(&mut fb);
         kids_kit::screen_extra(&fb)
@@ -669,6 +941,20 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     Box::new(GridApp::new(grid_kit::grid(), ctx.named("nav_speed")))
 }
 
+/// A fresh app with its slide up on a grid of its own (one client, "Seq"), for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> (GridApp, Arc<Grid>) {
+    let g = Arc::new(Grid::new());
+    g.register("Seq");
+    (GridApp::new(Arc::clone(&g), Arc::new(AtomicF32::new(3.0))), g)
+}
+
+/// The name of setting `i` (the slide's tests check their indices against it).
+#[cfg(test)]
+pub fn control_name(i: usize, a: &GridApp) -> String {
+    a.text(i).0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -677,7 +963,9 @@ mod tests {
     fn app() -> (GridApp, Arc<Grid>) {
         let g = Arc::new(Grid::new());
         g.register("Seq");
-        (GridApp::new(Arc::clone(&g), Arc::new(AtomicF32::new(3.0))), g)
+        let mut a = GridApp::new(Arc::clone(&g), Arc::new(AtomicF32::new(3.0)));
+        a.slide = None; // these tests drive the old full screen and menu; the slide has its own tests
+        (a, g)
     }
 
     /// The screen pixel at the middle of key (x, y).
