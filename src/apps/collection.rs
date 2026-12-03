@@ -738,6 +738,74 @@ pub struct CollectionApp {
     note_out: Option<crate::note_bus::NoteOut>,
     /// `V/Oct Out`, `Gate Out`, `Trig Out`: the notes the generator plays, as cables (synth kinds).
     cv_plan: Option<crate::note_bus::NoteCvPlan>,
+    /// Field's slide (look #1 "Fältbok", `collection_field_slide.rs`); `None` for every other kind.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// A stamped key on Field's HOME, pressed as its pad on the next frame.
+    slide_pad: Option<usize>,
+    /// A finger on one of HOME's own keys (it stays theirs until it lifts).
+    key_down: bool,
+    /// A finger that went down on the slide itself.
+    slide_down: bool,
+}
+
+/// Field's slide (look #1 "Fältbok").
+#[path = "collection_field_slide.rs"]
+pub mod field_slide;
+
+impl CollectionApp {
+    /// What Field's slide reads besides the controls: record / play / position / peak / take length / source (meters),
+    /// the take (lane 0), the live input (trace), the status line.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let v = self.p.view.lock().map(|v| v.clone()).unwrap_or_else(|e| e.into_inner().clone());
+        let rec = self.p.record.load(Ordering::Relaxed);
+        let play = self.p.play.load(Ordering::Relaxed);
+        let stride = (v.buffer.len() / 240).max(1);
+        let take: Vec<f32> = v.buffer.iter().step_by(stride).copied().collect();
+        let trace: Vec<f32> = { let s = (v.wave.len() / 120).max(1); v.wave.iter().step_by(s).copied().collect() };
+        let meters = vec![
+            ("REC".into(), rec as u8 as f32),
+            ("PLAY".into(), play as u8 as f32),
+            ("POS".into(), self.p.position.get()),
+            ("PEAK".into(), v.peak),
+            ("LEN".into(), v.buffer.len() as f32 / 30.0),
+            ("SRC".into(), (self.p.source.load(Ordering::Relaxed) != NO_SOURCE) as u8 as f32),
+        ];
+        crate::ui_kit::slide_kit::Live { meters, trace, lanes: vec![take], status: self.status.clone(), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// A finger landing on one of Field's stamped keys: that pad's action on the next frame.
+    fn home_key(&mut self, x: f32, y: f32) -> bool {
+        let Some(s) = self.slide.as_ref() else { return false };
+        if s.scroll.abs() > 0.5 {
+            return false;
+        }
+        match field_slide::key_at(x, y) {
+            Some(k) => {
+                self.slide_pad = Some(k);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+}
+
+/// A fresh Field with its slide up, for the slide's tests.
+#[cfg(test)]
+pub fn field_slide_test_app() -> CollectionApp {
+    let bus = Arc::new(AudioBus::new());
+    CollectionApp::new(Kind::Field, bus, Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AtomicF32::new(3.)))
 }
 
 /// One play-view control. `Param(j)` is one of the kind's six engine
@@ -1010,6 +1078,10 @@ impl CollectionApp {
             note_route: crate::note_bus::NoteRoute::new(None, kind.name(), kind.id(), true).0,
             note_out: None,
             cv_plan: kind.synth().then(|| crate::note_bus::NoteCvPlan::declare(&mods, kind.id(), kind.name())),
+            slide: (kind == Kind::Field).then(|| crate::ui_kit::slide_kit::Slide::new(&field_slide::SPEC)),
+            slide_pad: None,
+            key_down: false,
+            slide_down: false,
         }
     }
 
@@ -1924,6 +1996,20 @@ impl CollectionApp {
     }
 }
 impl App for CollectionApp {
+    /// A double tap on a settings row of Field's slide: the control goes back to its default exactly.
+    fn reset_row(&mut self, row: usize) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        let Some(label) = self.slint_rows().get(row).map(|r| r.0.trim().to_string()) else { return false };
+        match (0..PlayHost::kit_control_count(self)).find(|&i| PlayHost::kit_label(self, i) == label) {
+            Some(i) => {
+                PlayHost::kit_reset(self, i);
+                true
+            }
+            None => false,
+        }
+    }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
@@ -1954,7 +2040,70 @@ impl App for CollectionApp {
             self.busy = false;
         }
     }
+    fn wants_fullscreen(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().map(|s| s.spec.wide)
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.slide.as_ref().map(|s| s.motor)
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        let live = self.slide_live();
+        match self.slide.take() {
+            Some(s) => {
+                let out = self.slide_with(|h| s.paint(&*h, live));
+                self.slide = Some(s);
+                out
+            }
+            None => Vec::new(),
+        }
+    }
+    /// Field's stamped keys answer first (the finger stays theirs until it lifts); everything else is the slide's.
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        if self.slide.is_none() {
+            return false;
+        }
+        let lift = x < 0.0 || y < 0.0;
+        if self.key_down {
+            if lift {
+                self.key_down = false;
+            }
+            return true;
+        }
+        if !lift && !self.slide_down && self.home_key(x, y) {
+            self.key_down = true;
+            return true;
+        }
+        self.slide_down = !lift;
+        match self.slide.take() {
+            Some(mut s) => {
+                let r = self.slide_with(|h| s.pointer(h, x, y));
+                self.slide = Some(s);
+                r
+            }
+            None => false,
+        }
+    }
+
     fn tick(&mut self, input: &Input) {
+        // Field's slide: the app's own frame (pads, stick, hands) with the knobs, shoulders and D-pad left to the
+        // slide; a stamped key is that pad pressed for one frame.
+        if let Some(mut s) = self.slide.take() {
+            let mut own = crate::ui_kit::slide_kit::Slide::strip(input);
+            if let Some(k) = self.slide_pad.take() {
+                own.grid[k] = true;
+            }
+            self.kit.menu = false;
+            self.tick(&own);
+            s.tick(self, input);
+            self.slide = Some(s);
+            return;
+        }
         // The play view takes the knobs and D-pad first; in the menu they
         // pass straight through. Pads reach the app only on its own layers.
         let step_input;
@@ -2482,6 +2631,12 @@ impl App for CollectionApp {
         self.list.selected
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         let v = self.p.view.lock().unwrap().clone();
         if self.kind==Kind::Scope && !v.spectrum.is_empty() && self.p.values[5].get()==0. {
             if self.terrain.len()>=12*32 {self.terrain.drain(..32);}
@@ -4360,6 +4515,7 @@ mod tests {
             Arc::new(MixerBus::new()),
             Arc::new(AtomicF32::new(3.)),
         );
+        app.slide = None; // these tests drive the menu; Field's slide has its own tests
         let dsp = app.audio_processor().unwrap();
         (app, dsp, input)
     }
@@ -4824,7 +4980,9 @@ mod play_view_tests {
         let bus = Arc::new(AudioBus::new());
         let input = bus.register("Test input");
         *input.lock().unwrap() = vec![0.1; 512];
-        CollectionApp::new(kind, bus, Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AtomicF32::new(3.)))
+        let mut a = CollectionApp::new(kind, bus, Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AtomicF32::new(3.)));
+        a.slide = None; // these tests drive the play view and its menu; Field's slide has its own tests
+        a
     }
     fn pad(i: usize) -> Input {
         Input { grid: std::array::from_fn(|k| k == i), ..Default::default() }
