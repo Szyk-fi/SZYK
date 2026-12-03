@@ -53,7 +53,8 @@
         },
         {
           "label": "Channel",
-          "value": "1 Ramp Up"
+          "value": "1 Ramp Up",
+          "norm": 0.0
         },
         {
           "label": "Shape",
@@ -88,6 +89,24 @@
         {
           "label": "Eu Rotate",
           "value": "0",
+          "norm": 0.0
+        },
+        {
+          "label": "Target App",
+          "value": "None"
+        },
+        {
+          "label": "Target Input",
+          "value": "--"
+        },
+        {
+          "label": "Main scale",
+          "value": "Chromatic",
+          "norm": 0.0
+        },
+        {
+          "label": "Root note",
+          "value": "C",
           "norm": 0.0
         },
         {

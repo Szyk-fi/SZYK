@@ -44,21 +44,21 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-const NUM_CHANNELS: usize = 10;
+pub(crate) const NUM_CHANNELS: usize = 10;
 const NUM_GROUPS: usize = 1 + NUM_CHANNELS;
-const MIN_BPM: f32 = 40.0;
-const MAX_BPM: f32 = 300.0;
+pub(crate) const MIN_BPM: f32 = 40.0;
+pub(crate) const MAX_BPM: f32 = 300.0;
 const DEFAULT_BPM: f32 = 120.0;
-const MAX_SWING: f32 = 0.6;
+pub(crate) const MAX_SWING: f32 = 0.6;
 const MAX_HUMAN: f32 = 1.0;
 pub(crate) const MAX_EUCLID_STEPS: usize = 32;
 const MONITOR_LEN: usize = 150;
 
-const SHAPE_NAMES: [&str; 6] = ["Ramp Up", "Ramp Down", "Hump", "Square", "Euclidean", "S&H"];
+pub(crate) const SHAPE_NAMES: [&str; 6] = ["Ramp Up", "Ramp Down", "Hump", "Square", "Euclidean", "S&H"];
 const SHAPE_EUCLIDEAN: u32 = 4;
 const SHAPE_SAMPLE_HOLD: u32 = 5;
 /// (label, multiplier relative to the master BPM's quarter-note rate).
-const CLOCK_MODS: [(&str, f32); 9] =
+pub(crate) const CLOCK_MODS: [(&str, f32); 9] =
     [("/8", 0.125), ("/4", 0.25), ("/2", 0.5), ("x1", 1.0), ("x2", 2.0), ("x3", 3.0), ("x4", 4.0), ("x8", 8.0), ("x16", 16.0)];
 
 fn bump(value: &AtomicF32, delta: i32, sensitivity: f32, min: f32, max: f32) {
@@ -237,6 +237,10 @@ pub struct PamsApp {
     /// The shared play view (play_kit.rs). Pam's has no pad behaviour of
     /// its own, so the pads start on the kit's layers.
     kit: PlayKit,
+    /// The slide (`pams_slide.rs`, the "Fluchtpunkt" look); `None`: the play view and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// The slide is this app's face (set with it; the slide is taken out of `slide` while it works): the channel is then a slider.
+    slide_on: bool,
 }
 
 /// The play view's controls, most important first. All but the master
@@ -244,23 +248,27 @@ pub struct PamsApp {
 /// up/down picks on the play view). Rate and the waveform's level/width/
 /// offset are what you ride live; the shape-choosing and Euclidean
 /// controls sit on the upper pads of the Controls layer.
-const C_BPM: usize = 0;
-const C_LEVEL: usize = 1;
-const C_WIDTH: usize = 2;
-const C_OFFSET: usize = 3;
-const C_SLEW: usize = 4;
-const C_PHASE: usize = 5;
-const C_SWING: usize = 6;
-const C_HUMAN: usize = 7;
-const C_CHANNEL: usize = 8;
-const C_SHAPE: usize = 9;
-const C_CLOCK_MOD: usize = 10;
-const C_INVERT: usize = 11;
-const C_QUANTIZER: usize = 12;
-const C_EUCLID_STEPS: usize = 13;
-const C_EUCLID_PULSES: usize = 14;
-const C_EUCLID_ROTATION: usize = 15;
-const NUM_CONTROLS: usize = 16;
+pub(crate) const C_BPM: usize = 0;
+pub(crate) const C_LEVEL: usize = 1;
+pub(crate) const C_WIDTH: usize = 2;
+pub(crate) const C_OFFSET: usize = 3;
+pub(crate) const C_SLEW: usize = 4;
+pub(crate) const C_PHASE: usize = 5;
+pub(crate) const C_SWING: usize = 6;
+pub(crate) const C_HUMAN: usize = 7;
+pub(crate) const C_CHANNEL: usize = 8;
+pub(crate) const C_SHAPE: usize = 9;
+pub(crate) const C_CLOCK_MOD: usize = 10;
+pub(crate) const C_INVERT: usize = 11;
+pub(crate) const C_QUANTIZER: usize = 12;
+pub(crate) const C_EUCLID_STEPS: usize = 13;
+pub(crate) const C_EUCLID_PULSES: usize = 14;
+pub(crate) const C_EUCLID_ROTATION: usize = 15;
+pub(crate) const C_TARGET: usize = 16;
+pub(crate) const C_TARGET_INPUT: usize = 17;
+pub(crate) const C_Q_SCALE: usize = 18;
+pub(crate) const C_Q_ROOT: usize = 19;
+const NUM_CONTROLS: usize = 20;
 
 /// A clock-mod index as a 0..1 throw/moment position.
 fn clock_mod_norm(idx: usize) -> f32 {
@@ -324,6 +332,28 @@ impl PamsApp {
             expanded: [true; NUM_GROUPS],
             last_channel: 0,
             kit: PlayKit::new(kit_config(), !cfg!(test)),
+            slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::pams_slide::SPEC)),
+            slide_on: true,
+        }
+    }
+
+    /// What the slide's pictures read besides the controls: every channel's last seconds (lanes, oldest first), the
+    /// chosen channel (meter SEL) and its line.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let lane = |i: usize| -> Vec<f32> { self.params.channels[i].monitor_history.lock().map(|h| h.iter().map(|v| v.clamp(-1.0, 1.0)).collect()).unwrap_or_default() };
+        let lanes: Vec<Vec<f32>> = (0..NUM_CHANNELS).map(lane).collect();
+        crate::ui_kit::slide_kit::Live { meters: vec![("SEL".into(), self.last_channel as f32)], trace: lanes[self.last_channel].clone(), lanes, status: self.kit_line(), running: Some(self.params.running.load(Ordering::Relaxed)), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
         }
     }
 
@@ -676,6 +706,10 @@ impl PamsApp {
             C_EUCLID_STEPS => Selection::EuclidSteps(c),
             C_EUCLID_PULSES => Selection::EuclidPulses(c),
             C_EUCLID_ROTATION => Selection::EuclidRotation(c),
+            C_TARGET => Selection::Target(c),
+            C_TARGET_INPUT => Selection::TargetInput(c),
+            C_Q_SCALE => Selection::QuantizerScale(c),
+            C_Q_ROOT => Selection::QuantizerRoot(c),
             _ => return None,
         })
     }
@@ -703,6 +737,8 @@ impl PamsApp {
             C_EUCLID_STEPS => Knob::UR(&ch.euclid_steps, 1, MAX_EUCLID_STEPS as u32),
             C_EUCLID_PULSES => Knob::UR(&ch.euclid_pulses, 0, steps),
             C_EUCLID_ROTATION => Knob::UR(&ch.euclid_rotation, 0, steps - 1),
+            C_Q_SCALE => Knob::U(&ch.quantizer_scale, SCALE_TYPES.len() as u32),
+            C_Q_ROOT => Knob::U(&ch.quantizer_root, 12),
             _ => Knob::None,
         }
     }
@@ -733,13 +769,24 @@ impl PlayHost for PamsApp {
         match i {
             // Deliberately no position: recalling a moment shouldn't
             // change which channel the knobs are on.
-            C_CHANNEL => None,
+            C_CHANNEL => self.slide_on.then(|| self.last_channel as f32 / (NUM_CHANNELS - 1) as f32),
+            C_TARGET | C_TARGET_INPUT => None,
             C_CLOCK_MOD => Some(clock_mod_norm(self.params.channels[self.last_channel].clock_mod.load(Ordering::Relaxed) % CLOCK_MODS.len())),
             _ => self.knob(i).norm(),
         }
     }
     fn kit_stepped(&self, i: usize) -> bool {
-        matches!(i, C_CHANNEL | C_CLOCK_MOD) || self.knob(i).stepped()
+        matches!(i, C_CHANNEL | C_CLOCK_MOD | C_TARGET | C_TARGET_INPUT) || self.knob(i).stepped()
+    }
+    fn kit_steps(&self, i: usize) -> usize {
+        match i {
+            C_CHANNEL => NUM_CHANNELS,
+            C_SHAPE => SHAPE_NAMES.len(),
+            C_CLOCK_MOD => CLOCK_MODS.len(),
+            C_Q_SCALE => SCALE_TYPES.len(),
+            C_Q_ROOT => 12,
+            _ => 0,
+        }
     }
     fn kit_edit(&mut self, i: usize, delta: i32) {
         if i == C_CHANNEL {
@@ -760,7 +807,12 @@ impl PlayHost for PamsApp {
     fn kit_set_norm(&mut self, i: usize, v: f32) {
         let v = v.clamp(0.0, 1.0);
         match i {
-            C_CHANNEL => {}
+            C_CHANNEL => {
+                if self.slide_on {
+                    self.last_channel = (v * (NUM_CHANNELS - 1) as f32).round() as usize;
+                }
+            }
+            C_TARGET | C_TARGET_INPUT => {}
             C_CLOCK_MOD => {
                 let idx = (v * (CLOCK_MODS.len() - 1) as f32).round() as usize;
                 self.params.channels[self.last_channel].clock_mod.store(idx.min(CLOCK_MODS.len() - 1), Ordering::Relaxed);
@@ -779,6 +831,19 @@ impl PlayHost for PamsApp {
 }
 
 impl App for PamsApp {
+    crate::slide_app_hooks!();
+
+    /// A double tap on a settings row: the control goes back to its default exactly.
+    fn reset_row(&mut self, row: usize) -> bool {
+        match self.visible_rows().get(row).copied() {
+            Some(Row::Leaf(sel)) => {
+                self.reset(sel);
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         Some(
             self.controller_entries()
@@ -874,6 +939,12 @@ impl App for PamsApp {
     }
 
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         if self.kit.menu {
             return crate::app::SlintExtra::None;
         }
@@ -901,7 +972,20 @@ impl App for PamsApp {
         })
     }
 
-    fn tick(&mut self, input: &Input) {
+    fn tick(&mut self, full: &Input) {
+        // With the slide up the knobs, shoulders and D-pad are the slide's; the pads, MIDI, CV and hands play as ever.
+        let stripped;
+        let input = if self.slide.is_some() {
+            self.kit.menu = false;
+            stripped = crate::ui_kit::slide_kit::Slide::strip(full);
+            &stripped
+        } else {
+            full
+        };
+        if let Some(mut sl) = self.slide.take() {
+            sl.tick(self, full);
+            self.slide = Some(sl);
+        }
         // The play view takes the knobs and D-pad first; in the menu they
         // pass straight through. The pads only ever reach the kit.
         let mut play = std::mem::take(&mut self.kit);
@@ -1162,6 +1246,8 @@ mod transport_contract_tests {
         let bus = Arc::new(ModBus::new());
         let target = bus.register("test: clock");
         let mut app = PamsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), bus);
+        app.slide = None;
+        app.slide_on = false;
         app.params.channels[0].target.store(1, Ordering::Relaxed);
         let mut processor = app.audio_processor().unwrap();
         let mut audio = [0.0; 1024];
@@ -1183,7 +1269,10 @@ mod tests {
     use super::*;
 
     fn app() -> PamsApp {
-        PamsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), Arc::new(ModBus::new()))
+        let mut a = PamsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), Arc::new(ModBus::new()));
+        a.slide = None;
+        a.slide_on = false;
+        a
     }
 
     fn pad(rank: usize) -> Input {
@@ -1249,9 +1338,17 @@ mod stack_tests {
     fn a_pams_channel_and_a_cv_tools_lane_stack_on_one_dial() {
         let mut bed = crate::patch_stress::StackBed::new();
         let mut app = PamsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), Arc::clone(&bed.rig.w.modbus));
+        app.slide = None;
+        app.slide_on = false;
         app.params.channels[0].target.store(bed.target(), Ordering::Relaxed);
         let mut p = app.audio_processor().unwrap();
         let mut buf = vec![0.0f32; 512 * 2];
         bed.check(|| p.process(&mut buf, 2, 48_000.0), false);
     }
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> PamsApp {
+    PamsApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()))
 }
