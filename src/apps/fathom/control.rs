@@ -22,7 +22,7 @@ pub fn hand_curve(h: usize, x: f32) -> f32 {
 
 impl FathomApp {
     /// The hands: the sensors' closeness through a curve and a lag; when a hand leaves its part goes back over a few seconds.
-    fn hands(&mut self, input: &Input) {
+    pub(super) fn hands(&mut self, input: &Input) {
         for h in 0..2 {
             let raw = if self.armed { input.hands[h].clamp(0.0, 1.0) } else { 0.0 };
             self.hand_raw[h] = raw;
@@ -134,7 +134,7 @@ impl FathomApp {
 
     // ------------------------------------------------------------------ the pads
 
-    fn pads(&mut self, grid: &[bool; 16], pressure: &[f32; 16]) {
+    pub(super) fn pads(&mut self, grid: &[bool; 16], pressure: &[f32; 16]) {
         for p in 0..16 {
             let now = grid[p];
             let was = self.prev_grid[p];
@@ -337,7 +337,7 @@ impl FathomApp {
     }
 
     /// Everything the frame does besides reading the controls.
-    fn upkeep(&mut self) {
+    pub(super) fn upkeep(&mut self) {
         // the weather nudge made on the dial fades away over about forty seconds
         if self.nudge_w != 0.0 {
             self.nudge_w *= (-TICK_S / 40.0).exp();
@@ -354,8 +354,12 @@ impl FathomApp {
     }
 
     pub(super) fn background(&mut self) {
-        self.read_platter(&Input::default());
-        self.platter_step();
+        if self.slide.is_some() {
+            self.slide_speed();
+        } else {
+            self.read_platter(&Input::default());
+            self.platter_step();
+        }
         self.upkeep();
     }
 
