@@ -37,6 +37,8 @@ pub(crate) mod neural;
 mod params;
 mod rigs;
 mod rtn;
+/// The slide (look #3 "Kurvan"): `new()` sets it; the older tests clear it and stay on the play view.
+pub mod slide;
 mod testsig;
 mod tuner;
 #[cfg(test)]
@@ -222,6 +224,10 @@ pub struct AmpApp {
     down: bool,
     auto_model_tried: bool,
     sd: PathBuf,
+    /// The slide (`slide.rs`); `None`: the play view and its menu.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// The slide screen the views last followed.
+    slide_sc: usize,
 }
 
 fn scan(dirs: &[PathBuf], exts: &[&str]) -> Vec<PathBuf> {
@@ -337,6 +343,8 @@ impl AmpApp {
             down: false,
             auto_model_tried: false,
             sd,
+            slide: Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC)),
+            slide_sc: 0,
         };
         a.rescan_files();
         // The bundled models are on hand at once; the card is scanned on a background thread (not in unit tests,
@@ -1142,13 +1150,212 @@ impl AmpApp {
     }
 }
 
+/// The slide's view of the amp: its controls are the menu rows (`slint_rows`), so a slide value is the row's value.
+struct SlideHost<'a>(&'a mut AmpApp);
+
+impl SlideHost<'_> {
+    /// How many choices a stepped row has (0: continuous).
+    fn count(&self, c: Ctl) -> usize {
+        let a = &*self.0;
+        match c {
+            Ctl::P(i) if AmpApp::is_toggle(c) || matches!(i, P_AMP | P_EQPOS | P_OS | P_CAB) => {
+                let d = a.sh.t.def(i);
+                ((d.max - d.min) / d.step.max(1) + 1) as usize
+            }
+            Ctl::P(_) => 0,
+            Ctl::Input => a.input_options().len(),
+            Ctl::Scene => 3,
+            Ctl::Rig => a.rig_count(),
+            Ctl::Model => a.models.len() + 1,
+            Ctl::IrA | Ctl::IrB => a.irs.len() + 1,
+        }
+    }
+    /// A stepped row's choice now.
+    fn at(&self, c: Ctl) -> usize {
+        let a = &*self.0;
+        match c {
+            Ctl::P(i) => {
+                let d = a.sh.t.def(i);
+                ((a.sh.t.get(i) - d.min) / d.step.max(1)).max(0) as usize
+            }
+            Ctl::Input => a.input_options().iter().position(|o| *o == a.input_sel).unwrap_or(0),
+            Ctl::Scene => a.scene,
+            Ctl::Rig => a.rig_sel,
+            Ctl::Model => a.model_sel,
+            Ctl::IrA => a.ir_a,
+            Ctl::IrB => a.ir_b,
+        }
+    }
+    /// Puts a stepped row on choice `k` (only when it changes: rigs and models load).
+    fn choose(&mut self, c: Ctl, k: usize) {
+        if k == self.at(c) {
+            return;
+        }
+        let a = &mut *self.0;
+        match c {
+            Ctl::P(i) => {
+                let d = a.sh.t.def(i);
+                a.sh.t.set(i, d.min + k as i32 * d.step.max(1));
+            }
+            Ctl::Input => {
+                if let Some(o) = a.input_options().get(k).copied() {
+                    a.input_sel = o;
+                    a.apply_input();
+                }
+            }
+            Ctl::Scene => a.switch_scene(k.min(2)),
+            Ctl::Rig => a.load_rig_index(k),
+            Ctl::Model => a.load_model(k),
+            Ctl::IrA => a.ir_a = k,
+            Ctl::IrB => a.ir_b = k,
+        }
+    }
+}
+
+impl crate::app::play_kit::PlayHost for SlideHost<'_> {
+    fn kit_control_count(&self) -> usize {
+        AmpApp::menu_rows()
+    }
+    fn kit_label(&self, i: usize) -> String {
+        self.0.ctl_label(AmpApp::menu_ctl(i))
+    }
+    fn kit_value(&self, i: usize) -> String {
+        self.0.ctl_text(AmpApp::menu_ctl(i))
+    }
+    fn kit_norm(&self, i: usize) -> Option<f32> {
+        let c = AmpApp::menu_ctl(i);
+        let n = self.count(c);
+        if n == 0 {
+            Some(self.0.ctl_norm(c))
+        } else {
+            Some(if n < 2 { 0.0 } else { self.at(c).min(n - 1) as f32 / (n - 1) as f32 })
+        }
+    }
+    fn kit_stepped(&self, i: usize) -> bool {
+        self.count(AmpApp::menu_ctl(i)) > 0
+    }
+    fn kit_steps(&self, i: usize) -> usize {
+        self.count(AmpApp::menu_ctl(i))
+    }
+    fn kit_edit(&mut self, i: usize, delta: i32) {
+        self.0.adjust(AmpApp::menu_ctl(i), delta);
+    }
+    fn kit_reset(&mut self, i: usize) {
+        self.0.reset(AmpApp::menu_ctl(i));
+    }
+    fn kit_set_norm(&mut self, i: usize, v: f32) {
+        let c = AmpApp::menu_ctl(i);
+        let n = self.count(c);
+        match c {
+            Ctl::P(p) if n == 0 => self.0.sh.t.set_norm(p, v.clamp(0.0, 1.0)),
+            _ if n > 0 => self.choose(c, (v.clamp(0.0, 1.0) * (n - 1) as f32).round() as usize),
+            _ => {}
+        }
+    }
+}
+
+impl AmpApp {
+    /// What the slide's pictures read besides the controls: the rig's name (status), the meters and lamps, the cab's
+    /// two mic responses (lanes), the rigs ("R:"), the captures with their cost ("M:"), the model card ("I:") and the
+    /// tuner's note ("N:").
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let sh = &self.sh;
+        let lvl = |x: f32| ((20.0 * x.max(1e-4).log10() + 60.0) / 60.0).clamp(0.0, 1.0);
+        let amp = sh.t.get(P_AMP).clamp(0, 4);
+        let lat = ((if sh.t.get(P_CAB_ON) == 1 { 128.0 } else { 0.0 }) + if amp < 4 { [0.0, 30.0, 45.0][sh.t.get(P_OS).clamp(0, 2) as usize] } else { 0.0 }) / sh.rate.get().max(1.0) * 1000.0;
+        let mut meters: Vec<(String, f32)> = vec![
+            ("IN".into(), lvl(sh.in_level.get())),
+            ("OUT".into(), lvl(sh.out_level.get())),
+            ("CLIP".into(), sh.clip.get()),
+            ("GATE".into(), sh.gate_gain.get()),
+            ("CPU".into(), sh.cpu.get()),
+            ("LAT".into(), lat),
+            ("T60".into(), reverb_t60(sh.t.get(P_REV_DECAY))),
+            ("RSEL".into(), self.rig_sel as f32),
+            ("MSEL".into(), self.model_sel as f32),
+            ("PITCH".into(), self.pitch.is_some() as u8 as f32),
+            ("CENTS".into(), self.cents),
+            ("HZ".into(), self.pitch.map(|p| p.hz).unwrap_or(0.0)),
+        ];
+        if let Some(p) = self.pitch {
+            meters.push((format!("N:{}", crate::util::note_name(p.note)), 0.0));
+        }
+        for i in 0..self.rig_count() {
+            meters.push((format!("R:{}", self.rig_label(i)), 0.0));
+        }
+        meters.push(("M:(none)".into(), -1.0));
+        for k in 1..=self.models.len() {
+            let cost = self.model_entry(k).map(|e| e.cost()).unwrap_or(-1.0);
+            meters.push((format!("M:{}", stem(&self.models[k - 1])), cost));
+        }
+        let card: Vec<String> = match (&self.model_info, amp == 4) {
+            (Some(i), true) => vec![i.name.clone(), format!("{} \u{b7} {} weights", i.arch, i.weights), format!("load {:.0}%", sh.model_cpu.get() * 100.0)],
+            (None, true) => vec!["No model: dry DI".into(), "captures go in nam/ on the card".into()],
+            _ => vec!["Built-in physical model".into(), format!("{} {} OS", AMP_CHOICES[amp as usize], OS_NAMES[sh.t.get(P_OS).clamp(0, 2) as usize])],
+        };
+        meters.extend(card.into_iter().map(|s| (format!("I:{s}"), 0.0)));
+        let lanes = match &self.cab_view {
+            Some(v) => vec![v.curve_a.clone(), v.curve_b.clone()],
+            None => Vec::new(),
+        };
+        crate::ui_kit::slide_kit::Live { meters, lanes, status: self.rig_name.clone(), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut SlideHost(self))
+    }
+
+    /// The view a slide screen is (HOME is the amp).
+    fn view_of_screen(sc: usize) -> View {
+        if sc == 0 { View::Amp } else { VIEWS.get(sc - 1).map(|v| v.0).unwrap_or(View::Amp) }
+    }
+
+    /// One frame with the slide up: the pads, the scenes' gates, the tuner as ever; the knobs, the shoulders and the
+    /// D-pad are the slide's. The app's view follows the screen (the tuner listens on TUNER), and a pad that picks a
+    /// view turns the slide to it.
+    fn tick_slide(&mut self, input: &Input) {
+        self.common_tick();
+        let before = self.view;
+        self.pads(input);
+        if let Some(mut s) = self.slide.take() {
+            if self.view != before {
+                if let Some(k) = VIEWS.iter().position(|v| v.0 == self.view) {
+                    s.goto(k + 1);
+                }
+            }
+            s.tick(&mut SlideHost(self), input);
+            let sc = s.screen();
+            if sc != self.slide_sc {
+                self.slide_sc = sc;
+                self.set_view(Self::view_of_screen(sc));
+            }
+            self.slide = Some(s);
+        }
+        self.update_tuner();
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+}
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> AmpApp {
+    let mut a = AmpApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()));
+    a.sd = std::env::temp_dir().join(format!("rove-amp-slide-sd-{}", std::process::id()));
+    a
+}
+
 impl App for AmpApp {
     fn play_surface(&self) -> bool {
         true
     }
-    fn wants_fullscreen(&self) -> bool {
-        !self.menu
-    }
+    crate::slide_app_hooks!();
     fn needs_background_audio(&self) -> bool {
         true
     }
@@ -1201,6 +1408,12 @@ impl App for AmpApp {
         }
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.menu {
             return SlintExtra::None;
         }
@@ -1221,6 +1434,10 @@ impl App for AmpApp {
         }
     }
     fn tick(&mut self, input: &Input) {
+        if self.slide.is_some() {
+            self.tick_slide(input);
+            return;
+        }
         self.common_tick();
         if input.shoulder_press[1] {
             self.menu = !self.menu;

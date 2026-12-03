@@ -33,6 +33,8 @@ fn rig() -> Rig {
     let feed = bus.register("Test Feed");
     let modbus = Arc::new(ModBus::new());
     let mut app = AmpApp::new(modbus, Arc::new(MixerBus::new()), Arc::clone(&bus));
+    // these tests drive the play view and its menu; the slide has its own (slide.rs)
+    app.slide = None;
     app.sd = std::env::temp_dir().join(format!("rove-amp-sd-{}-{:?}", std::process::id(), std::thread::current().id()));
     app.input_sel = InputSel::Test;
     app.apply_input();
