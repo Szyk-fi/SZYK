@@ -1065,6 +1065,18 @@ No ports (a screen-only app).
 | out | Orrery: Ring 1–6 Gate (6) | gate/trig | works/unverified | moved in the audit |
 | n/a | Gate Out | - | n/a | each ring has its own gate (Orrery: Ring N Gate) and its own Notes cable (Orrery Ring N); there is no single pitch value to give a CV jack. |
 
+### Ostinato
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Ostinato: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Ostinato: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Ostinato: Level | level | works | measured: driving it changes the sound |
+| in | Ostinato: Build | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ostinato: Drift | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Ostinato | audio | works | audible in the audit |
+
 ### Plaits
 
 | dir | port | kind | status | note |
@@ -2014,4 +2026,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-139 apps. Port rows: 377 works, 781 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.
+140 apps. Port rows: 382 works, 783 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.

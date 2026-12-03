@@ -364,6 +364,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("biome", "reads the stick, pad pressure and shoulders itself (the stick pushes climate and mutation, L1 holds the world)"),
     ("tank", "reads the stick, pad pressure and shoulders itself (the stick moves the microphones, L1 + pad builds a wall)"),
     ("gearbox", "reads the stick, pads and shoulders itself (the stick pushes motor and slip, L1 + brake cuts a new gear)"),
+    ("ostinato", "reads the stick and shoulders itself (the stick pushes build and drift, a click restarts the cells)"),
     ("terrain", "reads the stick, pad pressure and shoulders itself (the stick flies the loop, L1 + pad raises a hill)"),
     ("conductor", "reads the depth sensors, the stick and the pads itself (the left hand is the dynamics, the right hand beats the tempo)"),
     ("duet", "reads the stick, pad pressure and shoulders itself (the pads are its keyboard, L1 + click steps the audio source)"),

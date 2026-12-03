@@ -3593,3 +3593,8 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Shared files touched (additive): `src/ui_kit/mod.rs` (`pub mod slide_kit`), `src/apps/mi_kit.rs` (hooks above), `src/apps/beads.rs` (`mod ui` is now `pub(crate) mod ui` so the kit can use its pen).
 - Tests: `cargo test --lib slide` (conformance per app: both looks, every screen distinct, moon, bar, presets, sliders, macros, K1/K2/R1/stick, D-pad). `SLIDE_PICS=/dir` dumps PNGs. Full lib suite passed (4873) after the reset fix.
 - Next batches: Vector Filter (needs a source page), Turing Machine, Veils, Vocoder, Gearbox, Plate, Loom, Analog Drums, Orbit, Anemone.
+
+### 2026-12-03: Claude: Ostinato (new app, `src/apps/ostinato.rs`, `ostinato_slide.rs`)
+- Max: a pattern app in the manner of minimalist ostinati (rolling arpeggio over a slow progression, a swelling organ). Done: four-chord progressions (six of them, one to four bars a chord), six cells of chord tones (3 to 12 steps), up to three layers that drift apart in speed (phasing), plucked and organ voices, Build (louder, brighter, a high octave added), Space. Slide look "Score" (HOME a field of the notes just played; PHRASE, HARMONY, VOICE). Stick pushes Build / Drift; stick click restarts the cells; routed notes pluck by hand.
+- Registered: manifest, glass look family, assign-menu exclusion, launcher preview, generated counts and APP_PORTS. No factory presets yet (the slide has six).
+- Tests: full suite, only the Chisel and Vantage `frame_time_per_view` flakes fail.

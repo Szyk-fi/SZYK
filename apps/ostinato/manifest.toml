@@ -1,0 +1,20 @@
+id = "ostinato"
+name = "Ostinato"
+category = "instrument"
+studio_tag = "synth"
+description = "Rolling arpeggio patterns over a slow chord progression and a swelling organ: layers that phase against each other, in the manner of minimalist ostinati."
+audio_outputs = ["Ostinato"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Ostinato Level",
+    "Ostinato: V/Oct",
+    "Ostinato: Trig",
+    "Ostinato: Level",
+    "Ostinato: Build",
+    "Ostinato: Drift",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Ostinato: Trig" = "gate"
