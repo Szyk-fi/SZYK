@@ -995,6 +995,18 @@ No ports (a screen-only app).
 | in | Membrane: Damping | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Membrane | audio | works | audible in the audit |
 
+### Monolith
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Monolith: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Monolith: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Monolith: Level | level | works | measured: driving it changes the sound |
+| in | Monolith: Tension | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Monolith: Riser | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Monolith | audio | works | audible in the audit |
+
 ### Monsoon
 
 | dir | port | kind | status | note |
@@ -2026,4 +2038,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-140 apps. Port rows: 382 works, 783 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.
+141 apps. Port rows: 387 works, 785 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.

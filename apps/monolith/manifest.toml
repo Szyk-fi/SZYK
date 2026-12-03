@@ -1,0 +1,20 @@
+id = "monolith"
+name = "Monolith"
+category = "instrument"
+studio_tag = "synth"
+description = "Huge cinematic sounds: a riser, war drums and a wall of strings build over a few bars and land as a brass blast and a sub boom in a very large room."
+audio_outputs = ["Monolith"]
+notes_in = true
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Monolith Level",
+    "Monolith: V/Oct",
+    "Monolith: Trig",
+    "Monolith: Level",
+    "Monolith: Tension",
+    "Monolith: Riser",
+]
+
+# Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
+[port_kinds]
+"Monolith: Trig" = "gate"

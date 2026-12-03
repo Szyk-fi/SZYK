@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "ostinato", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "chipset", "phrase", "encore", "scribble", "etch", "fathom"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "ostinato", "monolith", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "chipset", "phrase", "encore", "scribble", "etch", "fathom"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -176,6 +176,13 @@ pub static GEARBOX: FlavourDef = FlavourDef {
 pub static OSTINATO: FlavourDef = FlavourDef {
     bg: 0x07110C, ink: 0xE6F3E8, dim: 0x7F9A87, panel: 0x0E1C14, panel_hi: 0x182B20, panel_ink: 0xE6F3E8, panel_dim: 0x7F9A87,
     edge: 0x1F3426, accent: 0x59D98F, accent2: 0xFFA24A, signal: 0x59D98F, well: 0x040A07, trace: 0x59D98F, material: 0x182B20, chrome: 0x0A140E,
+    dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
+};
+
+/// Monolith: a black slab on a horizon of ember orange, the blast in pale gold.
+pub static MONOLITH: FlavourDef = FlavourDef {
+    bg: 0x0A0908, ink: 0xF2ECE4, dim: 0x938A7E, panel: 0x14120F, panel_hi: 0x211E1A, panel_ink: 0xF2ECE4, panel_dim: 0x938A7E,
+    edge: 0x2E2A25, accent: 0xFF7A2E, accent2: 0xFFD08A, signal: 0xFF7A2E, well: 0x060505, trace: 0xFF7A2E, material: 0x211E1A, chrome: 0x100E0C,
     dial: 1, radius: 4, display_font: "Rajdhani", label_font: "Barlow Condensed", ..BASE
 };
 
@@ -332,6 +339,7 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "tank", name: "Tank", def: &TANK },
         Entry { id: "gearbox", name: "Gearbox", def: &GEARBOX },
         Entry { id: "ostinato", name: "Ostinato", def: &OSTINATO },
+        Entry { id: "monolith", name: "Monolith", def: &MONOLITH },
         Entry { id: "terrain", name: "Terrain", def: &TERRAIN },
         Entry { id: "conductor", name: "Conductor", def: &CONDUCTOR },
         Entry { id: "duet", name: "Duet", def: &DUET },
