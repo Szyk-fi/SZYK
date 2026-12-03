@@ -129,6 +129,31 @@ fn cable(c: &mut Canvas, a: (f32, f32), b: (f32, f32), sag: f32, w: f32, col: u3
     pen.disc(b.0, b.1, 8.0, col, 1.0, N_);
 }
 
+/// A cable of fixed shape with the lane's signal travelling down it, dots that swell with the value.
+fn flow_cable(c: &mut Canvas, p: &Pal, a: (f32, f32), b: (f32, f32), hist: &[f32], col: u32) {
+    let sag = 56.0;
+    let at = |t: f32| {
+        let u = 1.0 - t;
+        let (x1, y1, x2, y2) = (a.0, a.1 + sag, b.0, b.1 + sag);
+        (u * u * u * a.0 + 3.0 * u * u * t * x1 + 3.0 * u * t * t * x2 + t * t * t * b.0, u * u * u * a.1 + 3.0 * u * u * t * y1 + 3.0 * u * t * t * y2 + t * t * t * b.1)
+    };
+    let pts: Vec<(f32, f32)> = (0..=32).map(|k| at(k as f32 / 32.0)).collect();
+    let mut pen = Pen::new(c);
+    pen.polyline(&pts, 4.0, p.hair, 1.0);
+    pen.disc(a.0, a.1, 8.0, p.dim, 1.0, N_);
+    pen.disc(b.0, b.1, 8.0, p.dim, 1.0, N_);
+    let n = hist.len();
+    if n < 2 {
+        return;
+    }
+    for k in 0..=40 {
+        let t = k as f32 / 40.0;
+        let v = hist[((1.0 - t) * (n - 1) as f32).round() as usize].clamp(-1.0, 1.0).abs();
+        let (x, y) = at(t);
+        pen.disc(x, y, 2.0 + 4.0 * v, col, 0.35 + 0.65 * v, N_);
+    }
+}
+
 fn trace(c: &mut Canvas, p: &Pal, r: Rect, a: &[f32], col: u32) {
     Pen::new(c).rect(r.x as f32, (r.y + r.h / 2) as f32, r.w as f32, 1.0, p.hair, 1.0, N_);
     if a.len() < 2 {
@@ -173,11 +198,10 @@ fn hero(c: &mut Canvas, ctx: &Ctx, _r: Rect) {
         cell(c, p, cx, cy, 18.0, if off { 0.0 } else { v }, off, if i == lane { p.acc2 } else { p.acc });
         txt(c, &format!("{}", j + 1), cx as i32, r.y + r.h, Face::M14, if i == lane { p.acc2 } else { p.dim }, 0, 0.0);
     }
-    // the chosen lane: its cable out to where it goes, its trace
+    // the chosen lane: its cable out to where it goes. The cable keeps its shape; the signal runs along it,
+    // newest at the jack, the history of the lane carried out towards the far plug.
     let out = (560.0, 236.0);
-    let v = val(ctx, lane);
-    let lvl = if v.is_nan() || v < -2.0 { 0.0 } else { v.abs() };
-    cable(c, chosen, out, 46.0 + lvl * 30.0, 3.0 + lvl * 5.0, p.acc2);
+    flow_cable(c, p, chosen, out, &ctx.trace, p.acc2);
     trace(c, p, Rect::new(540, 140, 236, 70), &ctx.trace, p.acc);
     txt(c, &format!("LANE {}  {}", lane + 1, ctx.t(C_SOURCE).to_uppercase()), 776, 132, Face::S14, p.fg, 1, 0.5);
     txt(c, &ui_kit::elide(&ctx.status.to_uppercase(), Face::M14, 0.0, 200), 776, 258, Face::M14, p.dim, 1, 0.0);

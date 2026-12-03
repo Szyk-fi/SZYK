@@ -447,9 +447,11 @@ impl CvToolsApp {
         match slide::key_at(x, y) {
             Some(slide::Key::Jack(k)) => {
                 let i = m * JACKS_PER_MODULE + k;
-                if i < n {
-                    self.last_lane = i;
+                // A jack past the lanes in use brings the count up to it, so every jack of the module can be picked.
+                if i >= n {
+                    self.params.count.store(i + 1, Ordering::Relaxed);
                 }
+                self.last_lane = i;
             }
             Some(slide::Key::Prev) | Some(slide::Key::Next) => {
                 let mods = n.div_ceil(JACKS_PER_MODULE);

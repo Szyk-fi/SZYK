@@ -17,7 +17,11 @@ pub const MOTOR: usize = 1;
 pub const SLIP: usize = 2;
 pub const WEAR: usize = 3;
 pub const SPACE: usize = 4;
-pub const NAMES: [&str; 5] = ["Root", "Motor", "Slip", "Wear", "Space"];
+pub const GEAR: usize = 5;
+pub const IN: usize = 6;
+pub const BRAKE: usize = 7;
+pub const CUT: usize = 8;
+pub const NAMES: [&str; 9] = ["Root", "Motor", "Slip", "Wear", "Space", "Gear", "In train", "Brake", "Cut new"];
 pub const GEARS: [&str; 8] = ["KICK", "SNARE", "HAT", "OPEN", "TOM", "CLAVE", "BASS", "BELL"];
 
 const N_: Bl = Bl::Normal;
@@ -25,11 +29,12 @@ const N_: Bl = Bl::Normal;
 pub const LIGHT: Pal = Pal { dark: false, bg: 0xf3efe6, fg: 0x2a1e0a, dim: 0x7a6a4c, hair: 0xe0d8c4, acc: 0x9a6a00, acc2: 0xc2410c, card: 0xe9e3d3, card2: 0xdcd4bd, chip: 0xe3dcc8, chip_t: 0x2a1e0a, on: 0x9a6a00, on_t: 0xf3efe6, mid: 0x9c8a62, core: 0x2a1e0a };
 pub const DARK: Pal = Pal { dark: true, bg: 0x120c04, fg: 0xf6ecd6, dim: 0xa8987a, hair: 0x2c2210, acc: 0xf5b81c, acc2: 0xff7a3d, card: 0x1c1409, card2: 0x2c2210, chip: 0x241b0c, chip_t: 0xeadfc4, on: 0xf5b81c, on_t: 0x120c04, mid: 0x8a7a58, core: 0xf6ecd6 };
 
-static PANELS: [Panel; 3] = [Panel { name: "HOME", width: W }, Panel { name: "MOTOR", width: W }, Panel { name: "ROOM", width: W }];
+static PANELS: [Panel; 4] = [Panel { name: "HOME", width: W }, Panel { name: "MOTOR", width: W }, Panel { name: "GEAR", width: W }, Panel { name: "ROOM", width: W }];
 static WIDE: WideSpec = WideSpec { panels: &PANELS, gap: 0, margin: 0 };
 
-static PAGES: [Page; 2] = [
+static PAGES: [Page; 3] = [
     Page { name: "MOTOR", note: "The motor turns every gear a tooth a tick. Slip lets a gear skip a tooth now and then, and wear rounds the teeth so the groove drifts.", ctrls: &[MOTOR, SLIP, WEAR], graph: g_train },
+    Page { name: "GEAR", note: "Pick a gear, then put it in or out of the train, hold its brake, or cut it new: fresh teeth, a fresh turn.", ctrls: &[GEAR, IN, BRAKE, CUT], graph: g_gear },
     Page { name: "ROOM", note: "Root is the pitch the gears are tuned from. Space is the room the strikes ring in.", ctrls: &[ROOT, SPACE], graph: g_room },
 ];
 
@@ -121,6 +126,9 @@ fn hero(c: &mut Canvas, ctx: &Ctx, r: Rect) {
         let cx = r.x as f32 + 47.0 + g as f32 * 94.0;
         let cy = r.y as f32 + 78.0;
         draw_gear(c, ctx, g, cx, cy, 1.0);
+        if g == selected(ctx) {
+            Pen::new(c).rect(cx - 45.0, r.y as f32 + 4.0, 90.0, 2.0, ctx.pal.acc2, 1.0, N_);
+        }
         let gr = gear(ctx, g);
         txt(c, &format!("{} {}", GEARS[g], gr.teeth), cx as i32, r.y + r.h - 6, Face::M14, if gr.engaged { p.fg } else { p.dim }, 0, 0.0);
     }
@@ -144,6 +152,21 @@ fn g_train(c: &mut Canvas, ctx: &Ctx, r: Rect) {
             Pen::new(c).disc(r.x as f32 + 62.0 + t as f32 * 4.5, y + rh / 2.0, if on { 2.0 } else { 1.0 }, if on { p.acc } else { p.mid }, if gr.engaged { 1.0 } else { 0.5 }, N_);
         }
     }
+}
+
+fn g_gear(c: &mut Canvas, ctx: &Ctx, r: Rect) {
+    let p = &ctx.pal;
+    let g = selected(ctx);
+    let gr = gear(ctx, g);
+    draw_gear(c, ctx, g, (r.x + 70) as f32, (r.y + r.h / 2) as f32, 1.3);
+    txt(c, &format!("{} \u{b7} {} TEETH", GEARS[g], gr.teeth), r.x + 160, r.y + 40, Face::M14, p.fg, -1, 0.0);
+    txt(c, if gr.engaged { "IN THE TRAIN" } else { "OUT OF THE TRAIN" }, r.x + 160, r.y + 70, Face::S14, if gr.engaged { p.acc } else { p.dim }, -1, 0.0);
+    txt(c, if gr.braked { "BRAKED" } else { "FREE" }, r.x + 160, r.y + 96, Face::S14, if gr.braked { p.acc2 } else { p.dim }, -1, 0.0);
+}
+
+/// The gear the GEAR page has picked.
+fn selected(ctx: &Ctx) -> usize {
+    (ctx.norm.get(GEAR).copied().unwrap_or(0.0) * 7.0).round().clamp(0.0, 7.0) as usize
 }
 
 fn g_room(c: &mut Canvas, ctx: &Ctx, r: Rect) {

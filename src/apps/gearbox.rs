@@ -45,12 +45,33 @@ const P_MOTOR: usize = 1;
 const P_SLIP: usize = 2;
 const P_WEAR: usize = 3;
 const P_SPACE: usize = 4;
-static DEFS: [ParamDef; 5] = [
+/// Per-gear control: pick a gear, then put it in or out of the train, hold its brake, or cut it new.
+const P_GEAR: usize = 5;
+const P_IN: usize = 6;
+const P_BRAKE: usize = 7;
+const P_CUT: usize = 8;
+fn show_gear(v: f32) -> String {
+    NAMES[(v.round() as usize).min(GEARS - 1)].to_string()
+}
+fn show_in(v: f32) -> String {
+    (if v > 0.5 { "IN" } else { "OUT" }).to_string()
+}
+fn show_hold(v: f32) -> String {
+    (if v > 0.5 { "HELD" } else { "FREE" }).to_string()
+}
+fn show_cut(v: f32) -> String {
+    format!("{:.0}", v)
+}
+static DEFS: [ParamDef; 9] = [
     ParamDef { label: "Root", lo: 24.0, hi: 60.0, default: 36.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Motor", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Slip", lo: 0.0, hi: 100.0, default: 10.0, step: 2.0, show: show_percent },
     ParamDef { label: "Wear", lo: 0.0, hi: 100.0, default: 20.0, step: 2.0, show: show_percent },
     ParamDef { label: "Space", lo: 0.0, hi: 100.0, default: 30.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Gear", lo: 0.0, hi: 7.0, default: 0.0, step: 1.0, show: show_gear },
+    ParamDef { label: "In train", lo: 0.0, hi: 1.0, default: 1.0, step: 1.0, show: show_in },
+    ParamDef { label: "Brake", lo: 0.0, hi: 1.0, default: 0.0, step: 1.0, show: show_hold },
+    ParamDef { label: "Cut new", lo: 0.0, hi: 16.0, default: 0.0, step: 1.0, show: show_cut },
 ];
 
 const S_OUT: usize = GEARS * FIELDS; // ..+64
@@ -62,7 +83,24 @@ const BG: Rgb565 = Rgb565::new(4, 3, 1);
 const TITLE: Rgb565 = Rgb565::new(31, 46, 12);
 const DIM: Rgb565 = Rgb565::new(15, 22, 7);
 
+impl GearboxApp {
+    /// When a new gear is picked, show that gear's own state in the in-train and brake settings.
+    fn sync_gear(&mut self) {
+        let g = (self.host.params.get(P_GEAR).round() as usize).min(GEARS - 1);
+        if g == self.shown {
+            return;
+        }
+        self.shown = g;
+        let engaged = self.host.scope[g * FIELDS + 2].get() > 0.5;
+        let braked = self.host.scope[g * FIELDS + 3].get() > 0.5;
+        self.host.params.set(P_IN, if engaged { 1.0 } else { 0.0 });
+        self.host.params.set(P_BRAKE, if braked { 1.0 } else { 0.0 });
+    }
+}
+
 pub struct GearboxApp {
+    /// The gear whose own settings the slide shows.
+    shown: usize,
     host: Host,
     /// The slide (`slide_kit`).
     slide: Option<crate::ui_kit::slide_kit::Slide>,
@@ -97,7 +135,7 @@ impl GearboxApp {
     }
 
     pub fn seeded(clock: Arc<Clock>, modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, seed: u32) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &[P_MOTOR, P_SLIP], S_LEVEL + 1, &modbus, &mixer, &bus), slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::gearbox_slide::SPEC)), clock, running: Arc::new(AtomicBool::new(false)), seed }
+        Self { shown: usize::MAX, host: Host::new(NAME, &DEFS, &[P_MOTOR, P_SLIP], S_LEVEL + 1, &modbus, &mixer, &bus), slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::gearbox_slide::SPEC)), clock, running: Arc::new(AtomicBool::new(false)), seed }
     }
 }
 
@@ -118,6 +156,7 @@ impl App for GearboxApp {
         if let Some(mut s) = self.slide.take() {
             self.host.tick_slide(input, [P_ROOT, P_MOTOR], &mut s);
             self.slide = Some(s);
+            self.sync_gear();
             return;
         }
         self.host.tick(input, [P_ROOT, P_MOTOR]);
@@ -197,7 +236,7 @@ impl App for GearboxApp {
     }
 
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
-        Some(Box::new(GearboxProcessor { audio: self.host.audio(), engine: engine::Gearbox::new(48_000.0, self.seed), clock: Arc::clone(&self.clock), running: Arc::clone(&self.running), rate: 48_000.0 }))
+        Some(Box::new(GearboxProcessor { audio: self.host.audio(), engine: engine::Gearbox::new(48_000.0, self.seed), clock: Arc::clone(&self.clock), running: Arc::clone(&self.running), rate: 48_000.0, seen: [-1.0; 4] }))
     }
 
     fn draw(&mut self, fb: &mut FrameBuffer) {
@@ -225,6 +264,8 @@ struct GearboxProcessor {
     clock: Arc<Clock>,
     running: Arc<AtomicBool>,
     rate: f32,
+    /// The last per-gear settings seen, so only a change is applied (and a new gear applies nothing).
+    seen: [f32; 4],
 }
 
 impl AudioProcessor for GearboxProcessor {
@@ -239,6 +280,20 @@ impl AudioProcessor for GearboxProcessor {
         let running = self.running.load(Ordering::Relaxed);
         self.engine.set(root as f32 + self.audio.transpose(), p.norm(P_WEAR), p.norm(P_SPACE), self.clock.bpm(), running);
         self.engine.set_controls(&c);
+        let now = [p.get(P_GEAR).round(), p.get(P_IN), p.get(P_BRAKE), p.get(P_CUT)];
+        let k = (now[0] as usize).min(GEARS - 1);
+        if now[0] == self.seen[0] {
+            if now[1] != self.seen[1] {
+                self.engine.gears[k].engaged = now[1] > 0.5;
+            }
+            if now[2] != self.seen[2] {
+                self.engine.hold[k] = now[2] > 0.5;
+            }
+            if now[3] != self.seen[3] {
+                self.engine.cut(k);
+            }
+        }
+        self.seen = now;
         let engine = &mut self.engine;
         self.audio.key_edges(root, |note, vel| if vel > 0 { engine.note_on(note, vel as f32 / 127.0) });
         self.engine.render(buffer, channels);
@@ -309,13 +364,15 @@ pub(crate) mod engine {
         pub ticks: u32,
         pub slips: u32,
         pads: [bool; 16],
+        /// Brakes held from the slide (per gear), beside the ones the pads hold.
+        pub hold: [bool; GEARS],
     }
 
     impl Gearbox {
         /// Not for the audio thread: it allocates the room.
         pub fn new(sr: f32, seed: u32) -> Self {
             let blank = Gear { teeth: 16, hit: [0.0; 32], note: [0; 32], at: 0, engaged: false, braked: false, flash: 0.0 };
-            let mut g = Self { sr, rng: Rng(seed | 1), gears: [blank; GEARS], voices: [Voice::default(); GEARS], room: Room::new(sr), root: 36.0, motor: 0.5, slip: 0.1, wear: 0.2, space: 0.3, beat: 0.5, running: true, part: 0.0, ticks: 0, slips: 0, pads: [false; 16] };
+            let mut g = Self { sr, rng: Rng(seed | 1), gears: [blank; GEARS], voices: [Voice::default(); GEARS], room: Room::new(sr), root: 36.0, motor: 0.5, slip: 0.1, wear: 0.2, space: 0.3, beat: 0.5, running: true, part: 0.0, ticks: 0, slips: 0, pads: [false; 16], hold: [false; GEARS] };
             for k in 0..GEARS {
                 g.cut(k);
             }
@@ -491,7 +548,7 @@ pub(crate) mod engine {
                 if brake_down && !self.pads[brake_pad] && c.l1 {
                     self.cut(k);
                 }
-                self.gears[k].braked = brake_down && !c.l1;
+                self.gears[k].braked = (brake_down && !c.l1) || self.hold[k];
                 self.pads[gear_pad] = gear_down;
                 self.pads[brake_pad] = brake_down;
             }
