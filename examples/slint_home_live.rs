@@ -143,9 +143,34 @@ pub use ui::*;
 /// Own copy of `os.rs`'s `SplashStage` (that one's private to `Os`,
 /// and this example doesn't otherwise depend on `os.rs` at all).
 #[derive(Clone, Copy, PartialEq)]
+#[allow(dead_code)]
 enum SplashStage {
     Szyk,
     Rove,
+}
+
+/// The boot timeline, in seconds since start: black, SZYK fades in, holds, fades out, black, ROVE fades in, holds,
+/// fades out, black, then the menu fades up from black. Returns (logo 0 none / 1 SZYK / 2 ROVE, logo alpha,
+/// black cover alpha, finished).
+fn boot_phase(e: f32) -> (u8, f32, f32, bool) {
+    // (duration, kind 0 black / 1 in / 2 hold / 3 out / 4 menu, logo)
+    const T: [(f32, u8, u8); 10] = [(0.5, 0, 0), (0.9, 1, 1), (1.1, 2, 1), (0.8, 3, 1), (0.45, 0, 0), (0.9, 1, 2), (1.1, 2, 2), (0.8, 3, 2), (0.3, 0, 0), (1.0, 4, 0)];
+    let ease = |u: f32| u * u * (3.0 - 2.0 * u);
+    let mut acc = 0.0;
+    for (d, kind, logo) in T {
+        if e < acc + d {
+            let u = ease(((e - acc) / d).clamp(0.0, 1.0));
+            return match kind {
+                1 => (logo, u, 1.0, false),
+                2 => (logo, 1.0, 1.0, false),
+                3 => (logo, 1.0 - u, 1.0, false),
+                4 => (0, 0.0, 1.0 - u, false),
+                _ => (0, 0.0, 1.0, false),
+            };
+        }
+        acc += d;
+    }
+    (0, 0.0, 0.0, true)
 }
 
 /// Rasterizes a `startup_logo::Logo` (a pre-thresholded 1bpp bitmap,
@@ -720,7 +745,7 @@ fn main() {
     // `SplashStage`), just driven from this timer loop instead.
     const SPLASH_DURATION: std::time::Duration = std::time::Duration::from_secs(2);
     let splash_stage: Rc<RefCell<Option<SplashStage>>> = Rc::new(RefCell::new(Some(SplashStage::Szyk)));
-    let splash_deadline: Rc<RefCell<std::time::Instant>> = Rc::new(RefCell::new(std::time::Instant::now() + SPLASH_DURATION));
+    let splash_deadline: Rc<RefCell<std::time::Instant>> = Rc::new(RefCell::new(std::time::Instant::now())); // the instant the boot began
     ui.set_splash_active(true);
     ui.set_splash_image(logo_to_slint_image(&startup_logo::SZYK));
 
@@ -1345,33 +1370,28 @@ fn main() {
         // just advancing to the next stage), same as the real
         // device's own `any_input` check in os.rs. A timeout instead
         // advances SZYK -> ROVE -> the launcher.
-        let splash_stage_now = *splash_stage.borrow(); // a separate `let` so this `Ref` guard drops immediately, not extended across the whole `if let` body below (which would deadlock the `borrow_mut()` inside it)
-        if let Some(stage) = splash_stage_now {
+        let splash_stage_now = *splash_stage.borrow(); // a separate `let` so this `Ref` guard drops immediately
+        if splash_stage_now.is_some() {
             let any_input = navigation != 0 || k1 != 0 || k2 != 0 || press1 || press2 || grid.iter().any(|&p| p);
-            let next_stage = if any_input {
-                None
-            } else if std::time::Instant::now() >= *splash_deadline.borrow() {
-                match stage {
-                    SplashStage::Szyk => Some(SplashStage::Rove),
-                    SplashStage::Rove => None,
-                }
+            let (logo, alpha, cover, done) = boot_phase(splash_deadline.borrow().elapsed().as_secs_f32());
+            if any_input || done {
+                // Any input skips to the menu at once; otherwise the fade has run its course.
+                *splash_stage.borrow_mut() = None;
+                ui.set_splash_active(false);
+                ui.set_splash_fading(false);
             } else {
-                Some(stage)
-            };
-            if next_stage != Some(stage) {
-                *splash_stage.borrow_mut() = next_stage;
-                match next_stage {
-                    Some(SplashStage::Szyk) => unreachable!("never advances backward to Szyk"),
-                    Some(SplashStage::Rove) => {
-                        ui.set_splash_is_szyk(false);
-                        ui.set_splash_image(logo_to_slint_image(&startup_logo::ROVE));
-                        *splash_deadline.borrow_mut() = std::time::Instant::now() + SPLASH_DURATION;
-                    }
-                    None => ui.set_splash_active(false),
+                ui.set_splash_is_szyk(logo != 2);
+                ui.set_splash_logo_on(logo != 0);
+                ui.set_splash_alpha(alpha);
+                ui.set_splash_fade(cover);
+                if logo == 0 && cover < 0.999 && cover > 0.0 && ui.get_splash_active() {
+                    // The menu fade: the chrome and the menu are live under a black cover that thins out.
+                    ui.set_splash_active(false);
+                    ui.set_splash_fading(true);
                 }
-            }
-            if next_stage.is_some() {
-                return; // still showing a splash stage -- skip every other per-frame update below
+                if ui.get_splash_active() {
+                    return; // still on a logo or black: skip every other per-frame update below
+                }
             }
         }
 

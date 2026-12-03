@@ -106,6 +106,11 @@ slint::slint! {
         in-out property <bool> preview-render: false;
         in-out property <image> splash-image;
         in-out property <bool> splash-is-szyk: true;
+        // Boot fade: black screen, SZYK fades in and out, ROVE fades in and out, then the menu fades up from black.
+        in-out property <float> splash-alpha: 0.0;
+        in-out property <float> splash-fade: 1.0;
+        in-out property <bool> splash-logo-on: false;
+        in-out property <bool> splash-fading: false;
         app-name: root.splash-active ? "" : (root.on-home ? (root.play-view == 5 ? "Patch" : "ROVE") : root.active-app-name);
         in property <bool> audio-connected: true;
         breadcrumb: root.splash-active ? "" : root.notice != "" ? root.notice : ((!root.audio-connected && !root.preview-render ? "AUDIO UNAVAILABLE / SETTINGS" : root.on-home ? "SELECT AN APP" : (root.midi-target-label != "" ? "PADS → " + root.midi-target-label : root.preview-render ? "OFFLINE / SOFTWARE RENDER" : root.audio-connected ? "LIVE -- REAL AUDIO" : "AUDIO UNAVAILABLE / SETTINGS")) + (root.cpu-visible ? "   CPU " + Math.round(root.cpu-load-pct) + "%" : ""));
@@ -4474,24 +4479,26 @@ slint::slint! {
             wheel(x, y) => { root.style-wheel(x, y); }
             resized(w, h) => { root.style-resized(w, h); }
         }
-        if root.splash-active : Rectangle {
+        if root.splash-active || root.splash-fading : Rectangle {
             y: root.hide-chrome ? 0px : -40px; width: root.display-width; height: root.display-height;
-            background: root.screen-bg;
-            if root.splash-is-szyk : Path {
-                // The SZYK wordmark as a vector path (assets/brand/szyk-logo.svg), scaled uniformly to fit the box
-                // 24 px / 20 px inside the screen and centred, like the ROVE image below.
+            Rectangle { background: #000000; opacity: root.splash-fade; }
+            if root.splash-active && root.splash-logo-on && root.splash-is-szyk : Path {
+                // The SZYK wordmark as a vector path (assets/brand/szyk-logo.svg), the original, scaled uniformly
+                // to fit the box 24 px / 20 px inside the screen and centred, like the ROVE image below.
                 property <float> k: min((parent.width - 48px) / 1px / SzykLogo.view-width, (parent.height - 40px) / 1px / SzykLogo.view-height);
                 width: SzykLogo.view-width * k * 1px; height: SzykLogo.view-height * k * 1px;
                 x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
                 viewbox-width: SzykLogo.view-width; viewbox-height: SzykLogo.view-height;
                 commands: SzykLogo.commands;
-                fill: #ffffff;
+                fill: #F5F1E8;
+                opacity: root.splash-alpha;
             }
-            if !root.splash-is-szyk : Image {
+            if root.splash-active && root.splash-logo-on && !root.splash-is-szyk : Image {
                 source: @image-url("../../assets/svg_src/rove_logo.svg");
-                colorize: #ffffff;
+                colorize: #F5F1E8;
                 x: 24px; y: 20px; width: parent.width - 48px; height: parent.height - 40px;
                 image-fit: contain;
+                opacity: root.splash-alpha;
             }
         }
 

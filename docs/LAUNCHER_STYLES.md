@@ -107,3 +107,14 @@ frame build is also asserted below 3 ms in a library test.
 * Typing a name on a computer keyboard is not wired (the letter pad is; the sim has no text path on Home).
 * The simulator's own Settings persistence: the other Settings rows are not saved; this one is (a small JSON file).
 * Frame times are on a desktop Mac with the software renderer; the device CPU is unmeasured.
+
+## Main menu: Tanaka, and the boot fade (2026-12-03)
+
+The Home tiles (eight cells, four across, two down) are now the TANAKA look, after Ikko Tanaka: paper cells with black rules,
+the name set large top left, four hairlines, the number bottom left and one full red circle with the tile's glyph bottom
+right (kept clear of the hairlines). The focused cell turns red with a white circle. Code: `examples/slint_common/home_tiles.slint`.
+
+Start-up fades: black, the original SZYK wordmark fades in and out, the original ROVE wordmark fades in and out, then the
+menu fades up from black (about 7.9 s; any input skips to the menu). Timeline: `boot_phase` in `examples/slint_home_live.rs`;
+overlay: `splash-*` properties in `examples/slint_common/home_ui.rs`. Simulator only: the device's own splash (`os.rs`) is unchanged.
+Inner screens (Apps, Files, Mixer, Patch, Keyboard, Settings) keep their existing look.

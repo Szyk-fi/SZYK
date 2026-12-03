@@ -69,10 +69,11 @@ export component HomeTiles {
     callback picked(int);
     callback focused(int);
 
-    // WALL (main menu look 2): flat colour tiles, each with a ghost of its own picture. The selected tile
-    // takes its full colour and a ring; the others are the same colour mixed down into the dark.
+    // TANAKA (main menu, after Ikko Tanaka): a strict grid of paper cells with black rules. The name is set big
+    // top left, four hairlines sit under it, the number is bottom left and one full circle with the tile's glyph
+    // is bottom right, kept clear of the hairlines. The focused cell turns red with a white circle.
     property <[string]> names: ["PATCH", "KEYBOARD", "MIXER", "STUDIO", "PROJECTS", "FILES", "APPS", "SYSTEM"];
-    property <[color]> hues: [#ff6a3a, #4da3ff, #ffd24a, #c56bff, #c56bff, #ffd24a, #4da3ff, #ff6a3a];
+    property <color> red: #E60012;
     in property <length> gap: 10px;
     in property <length> pad: 18px;
     property <length> tile-w: (root.width - 2 * root.pad - 3 * root.gap) / 4;
@@ -80,34 +81,58 @@ export component HomeTiles {
 
     for name[i] in root.names : Rectangle {
         property <bool> on: i == root.selected;
+        property <color> tc: on ? #FFFFFF : root.ink;
         x: root.pad + mod(i, 4) * (root.tile-w + root.gap);
         y: root.pad + floor(i / 4) * (root.tile-h + root.gap);
         width: root.tile-w;
         height: root.tile-h;
-        border-radius: 12px;
-        background: on ? root.hues[i] : root.paper.mix(root.hues[i], 0.2);
-        border-width: on ? 3px : 0px;
+        border-radius: 2px;
+        background: on ? root.red : root.paper;
+        border-width: 3px;
         border-color: root.ink;
 
-        // The tile's picture: one solid glyph, full size, centred in the tile (kept clear of the name at the bottom).
-        TileIcon {
-            kind: i;
-            size: max(24px, min(96px, min(parent.width - 28px, parent.height - 80px)));
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            ink: on ? root.paper : root.hues[i];
+        Text {
+            x: 14px;
+            y: 12px;
+            width: parent.width - 28px;
+            text: name;
+            font-size: 24px;
+            font-weight: 700;
+            color: parent.tc;
+            horizontal-alignment: left;
+            overflow: elide;
+        }
+        for k in 4 : Rectangle {
+            x: 14px;
+            y: 74px + k * 5px;
+            width: parent.width - 28px;
+            height: 2px;
+            background: parent.tc;
+            opacity: on ? 0.7 : 0.3;
         }
         Text {
             x: 14px;
-            y: parent.height - 38px;
-            width: parent.width - 28px;
-            text: name;
-            font-family: "JetBrains Mono";
-            font-size: 20px;
+            y: parent.height - 32px;
+            text: "0" + (i + 1);
+            font-size: 14px;
             font-weight: 700;
-            letter-spacing: 1px;
-            color: on ? root.paper : root.ink;
-            horizontal-alignment: left;
+            letter-spacing: 2px;
+            color: parent.tc;
+        }
+        Rectangle {
+            width: 56px;
+            height: 56px;
+            x: parent.width - 14px - 56px;
+            y: parent.height - 14px - 56px;
+            border-radius: 28px;
+            background: on ? #FFFFFF : root.red;
+            TileIcon {
+                kind: i;
+                size: 30px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                ink: on ? root.red : root.paper;
+            }
         }
         TouchArea {
             clicked => {
