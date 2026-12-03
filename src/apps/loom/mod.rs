@@ -652,6 +652,15 @@ impl App for LoomApp {
     fn controller_adjust(&mut self, index: usize, delta: i32) {
         self.adjust_row(index, delta);
     }
+    /// A double tap on a menu row: with the slide up the knobs are the slide's, so the row (one per slide control, same
+    /// order) is put back exactly by the slide's own reset.
+    fn reset_row(&mut self, row: usize) -> bool {
+        if self.slide.is_none() || row >= KIT_LABELS.len() {
+            return false;
+        }
+        self.slide_with(|h| h.kit_reset(row));
+        true
+    }
     fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
         let w = self.wiring.take()?;
         Some(Box::new(LoomProcessor {

@@ -1545,6 +1545,18 @@ impl App for DrumApp {
         }
         rows
     }
+    /// A double tap on the Swing or Accent row: stepping it by the slide's 2 % clicks can miss the default, so it is set back exactly.
+    fn reset_row(&mut self, row: usize) -> bool {
+        let rows = self.slint_rows();
+        let Some((label, _, false)) = rows.get(row) else { return false };
+        let g = match label.as_str() {
+            "Accent" => 0,
+            "Swing" => 1,
+            _ => return false,
+        };
+        self.global_set(g, GLOBAL_DEFAULT[g]);
+        true
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         if self.slide.is_some() {
             crate::app::play_kit::PlayHost::kit_edit(self, index, delta);

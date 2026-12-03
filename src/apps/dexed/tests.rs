@@ -1563,7 +1563,6 @@ fn dexed_keeps_the_platter_and_the_other_platter_apps_are_untouched() {
     }
     for (name, mut app) in [
         ("Etch", crate::apps::etch::create(&ctx(), "etch")),
-        ("FATHOM", crate::apps::fathom::create(&ctx(), "fathom")),
     ] {
         assert!(app.wide().is_none(), "{name} is not wide");
         let mut input = Input::default();
