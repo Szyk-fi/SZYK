@@ -1094,9 +1094,9 @@ fn the_new_modes_surface_controls_are_48_px_or_more_and_apart() {
     assert!(wheel::HUB_R * 2.0 >= 48.0);
     assert!(std::f32::consts::TAU * 100.0 / 8.0 >= 48.0 && wheel::RIM_R - wheel::HUB_R >= 48.0);
     assert!(wheel::BANDS[0] - wheel::HUB_R >= 34.0 && wheel::RIM_R - wheel::BANDS[1] >= 34.0);
-    // all ten modes are in the list, each lane can be in any of them, and the SNAP offers PADS alone
-    assert_eq!(modes::MODE_NAMES, ["PADS", "GLIDE", "FLUX", "STRUM", "CHOP", "ORBIT", "DRAW", "AIR", "WHEEL", "REEL"]);
-    assert_eq!(DEFS[lp(0, L_MODE)].max, 9);
+    // all eleven modes are in the list, each lane can be in any of them, and the SNAP offers PADS alone
+    assert_eq!(modes::MODE_NAMES, ["PADS", "GLIDE", "FLUX", "STRUM", "CHOP", "ORBIT", "DRAW", "AIR", "WHEEL", "REEL", "PLANETS"]);
+    assert_eq!(DEFS[lp(0, L_MODE)].max, 10);
     let mut r = Rig::empty();
     r.app.sh.t.set(lp(3, L_MODE), M_REEL);
     r.app.layout = snap::SNAP;
