@@ -178,9 +178,78 @@ pub struct ThereminApp {
     taken: bool,
     /// Whether the hands (sensors, pads, on-screen hands) are being listened to: false while MIDI is disarmed.
     armed: bool,
+    /// The slide (`slide_kit`).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+}
+
+/// The slide's view of the settings.
+struct ThHost<'a>(&'a Params);
+
+impl crate::app::play_kit::PlayHost for ThHost<'_> {
+    fn kit_control_count(&self) -> usize {
+        NP
+    }
+    fn kit_label(&self, i: usize) -> String {
+        DEFS[i.min(NP - 1)].label.into()
+    }
+    fn kit_value(&self, i: usize) -> String {
+        self.0.show(i.min(NP - 1))
+    }
+    fn kit_norm(&self, i: usize) -> Option<f32> {
+        (i < NP).then(|| self.0.norm(i))
+    }
+    fn kit_stepped(&self, i: usize) -> bool {
+        matches!(i, P_VOICE | P_VOWEL | P_PITCH_HAND | P_CONTROL | P_SCALE | P_ROOT | P_GLIDE)
+    }
+    fn kit_steps(&self, i: usize) -> usize {
+        DEFS.get(i).map_or(0, |d| (d.max - d.min + 1) as usize)
+    }
+    fn kit_edit(&mut self, i: usize, delta: i32) {
+        if i < NP && delta != 0 {
+            self.0.nudge(i, delta.signum());
+        }
+    }
+    fn kit_reset(&mut self, i: usize) {
+        if i < NP {
+            self.0.set(i, DEFS[i].default);
+        }
+    }
+    fn kit_set_norm(&mut self, i: usize, v: f32) {
+        if i < NP {
+            let d = &DEFS[i];
+            self.0.set(i, d.min + (v.clamp(0.0, 1.0) * (d.max - d.min) as f32).round() as i32);
+        }
+    }
 }
 
 impl ThereminApp {
+    /// What the slide's pictures read besides the settings: the sounding pitch, level and gate, and the two hands.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let p = &self.p;
+        let pitch_idx = if p.get(P_PITCH_HAND) == 0 { 1 } else { 0 };
+        let meters = vec![
+            ("pitch".into(), p.shown.pitch.get()),
+            ("amp".into(), p.shown.amp.get()),
+            ("gate".into(), p.shown.gate.load(Ordering::Relaxed) as u8 as f32),
+            ("handp".into(), p.hands[pitch_idx].get()),
+            ("handc".into(), p.hands[1 - pitch_idx].get()),
+            ("filter".into(), p.shown.filter.get()),
+        ];
+        crate::ui_kit::slide_kit::Live { meters, ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut ThHost(&self.p))
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
     pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>, notes: Option<Arc<NoteBus>>) -> Self {
         let bus_out = bus.register(NAME);
         let mixer_gain = mixer.register(NAME, &modbus);
@@ -198,7 +267,7 @@ impl ThereminApp {
             bend: AtomicF32::new(0.0),
             shown: Shown { pitch: AtomicF32::new(60.0), amp: AtomicF32::new(0.0), filter: AtomicF32::new(1.0), gate: AtomicBool::new(false) },
         };
-        ThereminApp { song: crate::song_key::Link::new(), p: Arc::new(p), modbus, mixer_gain, vib_cv, jacks, bus_out, src, route, out: Some(out), menu: false, row: 0, grab: None, taken: false, armed: true }
+        ThereminApp { song: crate::song_key::Link::new(), p: Arc::new(p), modbus, mixer_gain, vib_cv, jacks, bus_out, src, route, out: Some(out), menu: false, row: 0, grab: None, taken: false, armed: true, slide: Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC)) }
     }
 
     fn rows(&self) -> Vec<Row> {
@@ -397,6 +466,29 @@ impl App for ThereminApp {
     fn play_surface(&self) -> bool {
         true
     }
+    /// The controls in their own order (the slide's sliders are these indices).
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        (0..NP).map(|i| crate::app::Setting { label: DEFS[i].label.into(), value: self.p.show(i) }).collect()
+    }
+    /// A double tap on a settings row: the control goes back to its default exactly.
+    fn reset_row(&mut self, row: usize) -> bool {
+        let Some(label) = self.slint_rows().get(row).map(|r| r.0.trim().to_string()) else { return false };
+        self.reset_setting(&label)
+    }
+    fn adjust_setting(&mut self, index: usize, delta: i32) {
+        if index < NP && delta != 0 {
+            self.p.nudge(index, delta.signum());
+        }
+    }
+    fn reset_setting(&mut self, label: &str) -> bool {
+        match DEFS.iter().position(|d| d.label == label) {
+            Some(i) => {
+                self.p.set(i, DEFS[i].default);
+                true
+            }
+            None => false,
+        }
+    }
     /// The Theremin takes part in MIDI ARM / DISARM (F2): disarmed, no hand source reaches it.
     fn supports_pad_lock(&self) -> bool {
         true
@@ -408,7 +500,37 @@ impl App for ThereminApp {
         self.release_hands();
     }
     fn wants_fullscreen(&self) -> bool {
-        !self.menu
+        self.slide.is_some() || !self.menu
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().map(|s| s.spec.wide)
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.slide.as_ref().map(|s| s.motor)
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        let live = self.slide_live();
+        match self.slide.take() {
+            Some(s) => {
+                let out = self.slide_with(|h| s.paint(&*h, live));
+                self.slide = Some(s);
+                out
+            }
+            None => Vec::new(),
+        }
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        match self.slide.take() {
+            Some(mut s) => {
+                let r = self.slide_with(|h| s.pointer(h, x, y));
+                self.slide = Some(s);
+                r
+            }
+            None => false,
+        }
     }
     fn needs_background_audio(&self) -> bool {
         self.route.external() && self.p.shown.gate.load(Ordering::Relaxed)
@@ -439,6 +561,12 @@ impl App for ThereminApp {
         self.row
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         if self.menu {
             return SlintExtra::None;
         }
@@ -474,6 +602,32 @@ impl App for ThereminApp {
         }
     }
     fn tick(&mut self, input: &Input) {
+        // With the slide up the knobs, shoulders and D-pad are the slide's; the hands and pads play as ever.
+        let raw = input;
+        let stripped;
+        let input = if self.slide.is_some() {
+            self.menu = false;
+            stripped = crate::ui_kit::slide_kit::Slide::strip(input);
+            &stripped
+        } else {
+            input
+        };
+        self.tick_own(input);
+        if let Some(mut s) = self.slide.take() {
+            s.tick(&mut ThHost(&self.p), raw);
+            self.slide = Some(s);
+        }
+    }
+    fn draw(&mut self, fb: &mut FrameBuffer) {
+        self.screen(fb);
+    }
+    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
+        self.make_voice()
+    }
+}
+
+impl ThereminApp {
+    fn tick_own(&mut self, input: &Input) {
         let p = Arc::clone(&self.p);
         // Root is the song key's tonic while that is on; Scale 0 (free pitch) stays free.
         if let Some((root, scale)) = self.song.sync(p.get(P_ROOT), p.get(P_SCALE) - 1) {
@@ -524,10 +678,7 @@ impl App for ThereminApp {
             }
         }
     }
-    fn draw(&mut self, fb: &mut FrameBuffer) {
-        self.screen(fb);
-    }
-    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
+    fn make_voice(&mut self) -> Option<Box<dyn AudioProcessor>> {
         if self.taken {
             return None;
         }
@@ -786,6 +937,15 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     Box::new(ThereminApp::new(ctx.get(), ctx.get(), ctx.get(), ctx.try_get()))
 }
 
+#[path = "theremin/slide.rs"]
+mod slide;
+
+/// A fresh app for the slide's tests.
+#[cfg(test)]
+fn slide_test_app() -> ThereminApp {
+    ThereminApp::new(Arc::new(ModBus::new()), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -803,6 +963,7 @@ mod tests {
         let modbus = Arc::new(ModBus::new());
         let notes = Arc::new(NoteBus::new());
         let mut app = ThereminApp::new(Arc::clone(&modbus), Arc::new(MixerBus::new()), Arc::new(AudioBus::new()), Some(Arc::clone(&notes)));
+        app.slide = None; // these tests drive the menu and the play view; the slide has its own tests
         let proc = app.audio_processor().unwrap();
         Rig { app, modbus, notes, proc }
     }

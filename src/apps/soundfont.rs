@@ -194,9 +194,62 @@ pub struct SoundFontApp {
     preset_names: Vec<String>,
     loaded: Option<String>,
     status: String,
+    /// The slide (`slide_kit`).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// The notes played lately, for the slide's roll: (note, began, ended).
+    roll: Vec<(u8, std::time::Instant, Option<std::time::Instant>)>,
 }
 
 impl SoundFontApp {
+    /// What the slide's pictures read besides the controls: the roll (lane 0, triples of note, seconds since it began,
+    /// seconds since it ended or -1), the voices, the peak and the neighbouring presets.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let now = std::time::Instant::now();
+        let lane: Vec<f32> = self.roll.iter().flat_map(|(n, a, b)| [*n as f32, now.duration_since(*a).as_secs_f32(), b.map(|b| now.duration_since(b).as_secs_f32()).unwrap_or(-1.0)]).collect();
+        let mut meters = vec![("voices".into(), self.p.voices.load(Ordering::Relaxed) as f32), ("peak".into(), self.p.peak.get())];
+        let sel = self.preset() as i32;
+        for k in -3..=3 {
+            let i = sel + k;
+            if i >= 0 && (i as usize) < self.preset_names.len() {
+                meters.push((format!("preset:{:>3} {}", i + 1, self.preset_names[i as usize]), (k == 0) as u8 as f32));
+            }
+        }
+        crate::ui_kit::slide_kit::Live { meters, lanes: vec![lane], status: self.status.clone(), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// Keeps the roll: a slot opens for each newly held note and closes when it is let go; old slots fall off.
+    fn punch_roll(&mut self) {
+        let now = std::time::Instant::now();
+        let held = self.keys.held().to_vec();
+        for e in self.roll.iter_mut() {
+            if e.2.is_none() && !held.contains(&e.0) {
+                e.2 = Some(now);
+            }
+        }
+        for n in held {
+            if !self.roll.iter().any(|e| e.0 == n && e.2.is_none()) {
+                self.roll.push((n, now, None));
+            }
+        }
+        self.roll.retain(|e| e.2.is_none_or(|b| now.duration_since(b).as_secs_f32() < 8.0));
+        if self.roll.len() > 96 {
+            let cut = self.roll.len() - 96;
+            self.roll.drain(..cut);
+        }
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
     pub fn new(sensitivity: Arc<AtomicF32>, nav: Arc<AtomicF32>, mods: Arc<ModBus>, bus: Arc<AudioBus>, mixer: Arc<MixerBus>) -> Self {
         Self::with_dir(Path::new(SOUNDFONT_DIR), sensitivity, nav, mods, bus, mixer)
     }
@@ -234,6 +287,8 @@ impl SoundFontApp {
             preset_names: Vec::new(),
             loaded: None,
             status: String::new(),
+            slide: Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC)),
+            roll: Vec::new(),
         };
         app.load_font(0);
         app
@@ -431,6 +486,17 @@ impl PlayHost for SoundFontApp {
 }
 
 impl App for SoundFontApp {
+    /// A double tap on a settings row: the control goes back to its default exactly.
+    fn reset_row(&mut self, row: usize) -> bool {
+        let Some(label) = self.slint_rows().get(row).map(|r| r.0.trim().to_string()) else { return false };
+        match (0..crate::app::play_kit::PlayHost::kit_control_count(self)).find(|&i| crate::app::play_kit::PlayHost::kit_label(self, i) == label) {
+            Some(i) => {
+                crate::app::play_kit::PlayHost::kit_reset(self, i);
+                true
+            }
+            None => false,
+        }
+    }
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         crate::app::play_kit::settings_of(self)
     }
@@ -465,17 +531,30 @@ impl App for SoundFontApp {
     fn needs_background_audio(&self) -> bool {
         false
     }
+    crate::slide_app_hooks!();
     fn tick(&mut self, input: &Input) {
         if let Ok(mut r) = self.p.retired.try_lock() {
             r.clear();
         }
+        // With the slide up the knobs, shoulders and D-pad are the slide's; the pads and keys play as ever.
+        let slid = self.slide.is_some();
+        if slid {
+            self.kit.menu = false;
+        }
+        let kit_input = if slid { crate::ui_kit::slide_kit::Slide::strip(input) } else { input.clone() };
         let mut play = std::mem::take(&mut self.kit);
-        let step = play.tick(self, input);
+        let step = play.tick(self, &kit_input);
         self.kit = play;
         let octave = self.octave();
         let mut keyed = step.input.clone();
         keyed.midi_keys = input.midi_keys;
         self.keys.update(&keyed, step.native.is_some(), |p| pad_note(p, octave));
+        self.punch_roll();
+        if let Some(mut s) = self.slide.take() {
+            s.tick(self, input);
+            self.slide = Some(s);
+            return;
+        }
         if step.menu {
             let input = &step.input;
             self.list.navigate_input(input, N_CONTROLS, self.nav.get() as i32);
@@ -521,6 +600,12 @@ impl App for SoundFontApp {
         Text::new(&format!("{} voices", self.p.voices.load(Ordering::Relaxed)), Point::new(384, 316), dim).draw(f).ok();
     }
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         // Playing: the Rove screen, the output as the picture.
         if self.kit.menu {
             return crate::app::SlintExtra::None;
@@ -714,6 +799,9 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn crate::app::Ap
     Box::new(SoundFontApp::new(ctx.named("sensitivity"), ctx.named("nav_speed"), ctx.get(), ctx.get(), ctx.get()))
 }
 
+#[path = "soundfont/slide.rs"]
+mod slide;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -835,7 +923,9 @@ mod tests {
     }
 
     fn app(dir: &Path) -> SoundFontApp {
-        SoundFontApp::with_dir(dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
+        let mut a = SoundFontApp::with_dir(dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+        a.slide = None; // these tests drive the menu and the play view; the slide has its own tests
+        a
     }
 
     fn render(p: &mut Box<dyn AudioProcessor>, blocks: usize) -> Vec<f32> {
@@ -997,4 +1087,14 @@ mod tests {
         render(&mut p, 80);
         assert!(rms(&render(&mut p, 10)) < 0.01, "and falling ends it");
     }
+}
+
+/// A fresh app for the slide's tests, on a folder of its own with one small bank of twelve presets.
+#[cfg(test)]
+fn slide_test_app() -> SoundFontApp {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("portamax-sf-slide-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("Tiny.sf2"), tests::tiny_sf2(12, 440.0)).unwrap();
+    SoundFontApp::with_dir(&dir, Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()))
 }
