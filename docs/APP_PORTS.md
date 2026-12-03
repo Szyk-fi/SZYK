@@ -1005,6 +1005,12 @@ No ports (a screen-only app).
 | in | Monolith: Level | level | works | measured: driving it changes the sound |
 | in | Monolith: Tension | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Monolith: Riser | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Monolith: Strings | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Monolith: Brass | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Monolith: Boom | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Monolith: Drums | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Monolith: Space | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Monolith: Depth | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Monolith | audio | works | audible in the audit |
 
 ### Monsoon
@@ -1087,6 +1093,10 @@ No ports (a screen-only app).
 | in | Ostinato: Level | level | works | measured: driving it changes the sound |
 | in | Ostinato: Build | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Ostinato: Drift | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ostinato: Cello | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ostinato: Strings | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ostinato: Bass | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Ostinato: Motion | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Ostinato | audio | works | audible in the audit |
 
 ### Plaits
@@ -2038,4 +2048,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-141 apps. Port rows: 387 works, 785 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.
+141 apps. Port rows: 387 works, 795 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.

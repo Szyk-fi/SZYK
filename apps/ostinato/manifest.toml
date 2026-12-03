@@ -13,6 +13,10 @@ mod_inputs = [
     "Ostinato: Level",
     "Ostinato: Build",
     "Ostinato: Drift",
+    "Ostinato: Cello",
+    "Ostinato: Strings",
+    "Ostinato: Bass",
+    "Ostinato: Motion",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.

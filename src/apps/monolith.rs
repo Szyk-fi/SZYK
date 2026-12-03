@@ -39,21 +39,39 @@ pub const P_PULSE: usize = 8;
 pub const P_RISER: usize = 9;
 pub const P_TENSION: usize = 10;
 pub const P_SPACE: usize = 11;
+pub const P_OSTI: usize = 12;
+pub const P_FIGURE: usize = 13;
+pub const P_SWING: usize = 14;
+pub const P_FILL: usize = 15;
+pub const P_RATE: usize = 16;
+pub const P_DEPTH: usize = 17;
+pub const P_DEST: usize = 18;
 
 pub const CHORD_NAMES: [&str; 4] = ["DARK", "HEROIC", "DOOM", "AWE"];
-pub const PULSE_NAMES: [&str; 5] = ["OFF", "MARCH", "GALLOP", "STRIDE", "HEARTBEAT"];
+pub const PULSE_NAMES: [&str; 9] = ["OFF", "MARCH", "GALLOP", "STRIDE", "HEARTBEAT", "6/8", "SYNCOPATED", "ROLLING", "5 AGAINST 4"];
+pub const FIGURE_NAMES: [&str; 6] = ["OFF", "DRIVE", "SIXTEENTHS", "3+3+2", "TRIPLET", "PEDAL"];
+pub const DEST_NAMES: [&str; 5] = ["FILTER", "PITCH", "TREMOLO", "PAN", "ALL"];
 
 fn show_chords(v: f32) -> String {
     CHORD_NAMES[(v.round() as usize).min(3)].to_string()
 }
 fn show_pulse(v: f32) -> String {
-    PULSE_NAMES[(v.round() as usize).min(4)].to_string()
+    PULSE_NAMES[(v.round() as usize).min(8)].to_string()
+}
+fn show_figure(v: f32) -> String {
+    FIGURE_NAMES[(v.round() as usize).min(5)].to_string()
+}
+fn show_dest(v: f32) -> String {
+    DEST_NAMES[(v.round() as usize).min(4)].to_string()
 }
 fn show_bars(v: f32) -> String {
     format!("{:.0} bars", v)
 }
+fn show_hz(v: f32) -> String {
+    format!("{:.2} Hz", 0.05 * 2f32.powf(7.0 * v / 100.0))
+}
 
-static DEFS: [ParamDef; 12] = [
+static DEFS: [ParamDef; 19] = [
     ParamDef { label: "Root", lo: 24.0, hi: 60.0, default: 33.0, step: 1.0, show: super::szyk_kit::show_root },
     ParamDef { label: "Chords", lo: 0.0, hi: 3.0, default: 0.0, step: 1.0, show: show_chords },
     ParamDef { label: "Rise", lo: 2.0, hi: 16.0, default: 8.0, step: 2.0, show: show_bars },
@@ -62,15 +80,22 @@ static DEFS: [ParamDef; 12] = [
     ParamDef { label: "Brass", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
     ParamDef { label: "Boom", lo: 0.0, hi: 100.0, default: 70.0, step: 2.0, show: show_percent },
     ParamDef { label: "Drums", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
-    ParamDef { label: "Pulse", lo: 0.0, hi: 4.0, default: 1.0, step: 1.0, show: show_pulse },
+    ParamDef { label: "Pulse", lo: 0.0, hi: 8.0, default: 1.0, step: 1.0, show: show_pulse },
     ParamDef { label: "Riser", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
     ParamDef { label: "Tension", lo: 0.0, hi: 100.0, default: 40.0, step: 1.0, show: show_percent },
     ParamDef { label: "Space", lo: 0.0, hi: 100.0, default: 70.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Ostinato", lo: 0.0, hi: 100.0, default: 40.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Figure", lo: 0.0, hi: 5.0, default: 1.0, step: 1.0, show: show_figure },
+    ParamDef { label: "Swing", lo: 0.0, hi: 100.0, default: 0.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Fill", lo: 0.0, hi: 100.0, default: 40.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Rate", lo: 0.0, hi: 100.0, default: 30.0, step: 1.0, show: show_hz },
+    ParamDef { label: "Depth", lo: 0.0, hi: 100.0, default: 25.0, step: 1.0, show: show_percent },
+    ParamDef { label: "Dest", lo: 0.0, hi: 4.0, default: 4.0, step: 1.0, show: show_dest },
 ];
 
-/// Scope layout: the header (progress, chord, 16th step, drum / brass / boom flashes, riser, tension), the output,
+/// Scope layout: the header (progress, chord, drum step, drum / brass / boom flashes, riser, tension, ostinato step, motion), the output,
 /// the run flag, a step count and the level.
-const HEAD: usize = 8;
+const HEAD: usize = 10;
 const S_OUT: usize = HEAD;
 const S_RUN: usize = S_OUT + 64;
 const S_TICKS: usize = S_RUN + 1;
@@ -110,7 +135,7 @@ impl MonolithApp {
     }
 
     pub fn new(clock: Arc<Clock>, modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &[P_TENSION, P_RISER], S_LEVEL + 1, &modbus, &mixer, &bus), slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::monolith_slide::SPEC)), clock, running: Arc::new(AtomicBool::new(false)) }
+        Self { host: Host::new(NAME, &DEFS, &[P_TENSION, P_RISER, P_STRINGS, P_BRASS, P_BOOM, P_DRUMS, P_SPACE, P_DEPTH], S_LEVEL + 1, &modbus, &mixer, &bus), slide: Some(crate::ui_kit::slide_kit::Slide::new(&super::monolith_slide::SPEC)), clock, running: Arc::new(AtomicBool::new(false)) }
     }
 }
 
@@ -192,6 +217,13 @@ impl AudioProcessor for MonolithProcessor {
             riser: p.norm(P_RISER),
             tension: p.norm(P_TENSION),
             space: p.norm(P_SPACE),
+            osti: p.norm(P_OSTI),
+            figure: p.get(P_FIGURE).round() as usize,
+            swing: p.norm(P_SWING),
+            fill: p.norm(P_FILL),
+            rate: p.norm(P_RATE),
+            depth: p.norm(P_DEPTH),
+            dest: p.get(P_DEST).round() as usize,
             bpm: self.clock.bpm(),
             running,
             tune: self.audio.transpose(),
@@ -215,8 +247,9 @@ pub(crate) mod engine {
     use super::super::szyk_kit::{Controls, Room};
 
     const BRAAM: usize = 12;
-    const TAIKO: usize = 4;
+    const TAIKO: usize = 6;
     const STRINGS: usize = 5;
+    const STABS: usize = 10;
 
     /// The chord roots of each progression (semitones above Root) and whether each is minor.
     pub const PROGRESSIONS: [[(i8, bool); 4]; 4] = [
@@ -226,14 +259,63 @@ pub(crate) mod engine {
         [(0, false), (7, false), (9, true), (5, false)],
     ];
 
-    /// The drum patterns on sixteen steps: how hard each step is hit.
-    pub const PULSES: [[f32; 16]; 5] = [
-        [0.0; 16],
-        [1.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.5, 0.6, 0.9, 0.0, 0.5, 0.6, 1.0, 0.0, 0.5, 0.6, 0.9, 0.0, 0.5, 0.6],
-        [1.0, 0.0, 0.5, 0.0, 0.8, 0.0, 0.5, 0.0, 1.0, 0.0, 0.5, 0.0, 0.8, 0.0, 0.5, 0.7],
-        [1.0, 0.0, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0],
+    /// The drum patterns: how hard each step is hit, and how many steps make a beat (4 sixteenths, 3 for the triplet).
+    /// Their lengths differ: the last one is five beats long and turns against a bar of four.
+    pub const PULSES: [(&[f32], usize); 9] = [
+        (&[0.0; 16], 4),
+        (&[1.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0], 4),
+        (&[1.0, 0.0, 0.5, 0.6, 0.9, 0.0, 0.5, 0.6, 1.0, 0.0, 0.5, 0.6, 0.9, 0.0, 0.5, 0.6], 4),
+        (&[1.0, 0.0, 0.5, 0.0, 0.8, 0.0, 0.5, 0.0, 1.0, 0.0, 0.5, 0.0, 0.8, 0.0, 0.5, 0.7], 4),
+        (&[1.0, 0.0, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0], 4),
+        (&[1.0, 0.0, 0.4, 0.7, 0.0, 0.4, 0.9, 0.0, 0.4, 0.7, 0.4, 0.5], 3),
+        (&[1.0, 0.0, 0.0, 0.6, 0.0, 0.8, 0.0, 0.0, 1.0, 0.0, 0.6, 0.0, 0.0, 0.7, 0.0, 0.5], 4),
+        (&[1.0, 0.3, 0.4, 0.3, 0.8, 0.3, 0.4, 0.3, 1.0, 0.3, 0.4, 0.3, 0.8, 0.3, 0.5, 0.6], 4),
+        (&[1.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0, 0.8, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0, 1.0, 0.0, 0.6, 0.0], 4),
     ];
+
+    /// The ostinato figures: a step up the ladder of chord tones (0 root, 1 third, 2 fifth, 3 octave, 4 tenth,
+    /// 5 twelfth), or a rest (255), and the steps to a beat.
+    pub const FIGURES: [(&[u8], usize); 6] = [
+        (&[255; 16], 4),
+        (&[0, 255, 0, 255, 3, 255, 0, 255, 0, 255, 3, 255, 0, 255, 2, 255], 4),
+        (&[0, 2, 3, 2, 0, 2, 3, 2, 1, 2, 3, 2, 1, 2, 3, 5], 4),
+        (&[0, 255, 255, 2, 255, 255, 3, 255], 4),
+        (&[0, 2, 3, 2, 0, 2, 3, 2, 1, 2, 3, 2], 3),
+        (&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3], 4),
+    ];
+
+    /// The chord tone `i` steps up the ladder, in semitones above the chord root.
+    pub fn ladder(minor: bool, i: u8) -> f32 {
+        let tones = [0, if minor { 3 } else { 4 }, 7];
+        (tones[i as usize % 3] + 12 * (i as i32 / 3)) as f32
+    }
+
+    /// A band-limited saw (polyBLEP): the step of the wave is rounded over one sample either side, so no energy
+    /// folds back as the grit a plain saw makes at high pitch.
+    #[inline]
+    fn saw(ph: f32, dt: f32) -> f32 {
+        let mut y = 2.0 * ph - 1.0;
+        let dt = dt.clamp(1e-6, 0.45);
+        if ph < dt {
+            let t = ph / dt;
+            y -= t + t - t * t - 1.0;
+        } else if ph > 1.0 - dt {
+            let t = (ph - 1.0) / dt;
+            y -= t * t + t + t + 1.0;
+        }
+        y
+    }
+
+    /// The step of a pattern at `beats` of the cycle: `div` steps a beat, the second of each pair held back by `swing`.
+    pub fn step_of(beats: f32, div: usize, swing: f32) -> i64 {
+        let p = beats * div as f32;
+        if div != 4 || swing <= 0.0 {
+            return p.floor() as i64;
+        }
+        let pair = (p / 2.0).floor();
+        let r = p - 2.0 * pair;
+        2 * pair as i64 + (r >= 1.0 + swing * 0.6) as i64
+    }
 
     #[derive(Clone, Copy)]
     pub struct Settings {
@@ -249,6 +331,13 @@ pub(crate) mod engine {
         pub riser: f32,
         pub tension: f32,
         pub space: f32,
+        pub osti: f32,
+        pub figure: usize,
+        pub swing: f32,
+        pub fill: f32,
+        pub rate: f32,
+        pub depth: f32,
+        pub dest: usize,
         pub bpm: f32,
         pub running: bool,
         /// The V/Oct jack and transpose in semitones, for notes played by hand.
@@ -286,6 +375,16 @@ pub(crate) mod engine {
         lp: f32,
     }
 
+    #[derive(Clone, Copy, Default)]
+    struct Stab {
+        ph: f32,
+        hz: f32,
+        lev: f32,
+        fall: f32,
+        lp: f32,
+        age: f32,
+    }
+
     pub struct Monolith {
         sr: f32,
         s: Settings,
@@ -294,21 +393,29 @@ pub(crate) mod engine {
         braams: [Braam; BRAAM],
         drums: [Drum; TAIKO],
         pads: [Pad; STRINGS],
+        stabs: [Stab; STABS],
         drone_ph: [f32; 3],
         drone_hz: f32,
         drone_lp: f32,
         boom: Drum,
-        boom_noise: f32,
         riser_lp: f32,
         riser_hp: f32,
         riser_ph: f32,
         strings_level: f32,
-        /// Where we are in the cycle, in sixteenth steps, and the sixteenth last played.
+        /// Where we are in the cycle, in sixteenth steps, and the steps last played of the drums, the ostinato and a fill.
         master: f32,
-        last_step: i64,
+        last_drum: i64,
+        last_osti: i64,
+        last_fill: i64,
         chord: usize,
+        lfo: f32,
+        lfo_now: f32,
+        limit: f32,
+        drum_step: usize,
+        osti_step: usize,
         pub slams: u64,
         pub hits: u64,
+        pub stabbed: u64,
         flash: [f32; 3],
         riser_now: f32,
     }
@@ -316,8 +423,8 @@ pub(crate) mod engine {
     impl Monolith {
         /// Not for the audio thread: it allocates the room.
         pub fn new(sr: f32, seed: u32) -> Self {
-            let s = Settings { root: 33.0, chords: 0, rise: 8, drone: 0.5, strings: 0.6, brass: 0.6, boom: 0.7, drums: 0.5, pulse: 1, riser: 0.6, tension: 0.4, space: 0.7, bpm: 100.0, running: true, tune: 0.0 };
-            Self { sr, s, room: Room::new(sr), rng: Rng(seed | 1), braams: [Braam::default(); BRAAM], drums: [Drum::default(); TAIKO], pads: [Pad::default(); STRINGS], drone_ph: [0.0; 3], drone_hz: 0.0, drone_lp: 0.0, boom: Drum::default(), boom_noise: 0.0, riser_lp: 0.0, riser_hp: 0.0, riser_ph: 0.0, strings_level: 0.0, master: 0.0, last_step: -1, chord: 0, slams: 0, hits: 0, flash: [0.0; 3], riser_now: 0.0 }
+            let s = Settings { root: 33.0, chords: 0, rise: 8, drone: 0.5, strings: 0.6, brass: 0.6, boom: 0.7, drums: 0.5, pulse: 1, riser: 0.6, tension: 0.4, space: 0.7, osti: 0.4, figure: 1, swing: 0.0, fill: 0.4, rate: 0.3, depth: 0.25, dest: 4, bpm: 100.0, running: true, tune: 0.0 };
+            Self { sr, s, room: Room::new(sr), rng: Rng(seed | 1), braams: [Braam::default(); BRAAM], drums: [Drum::default(); TAIKO], pads: [Pad::default(); STRINGS], stabs: [Stab::default(); STABS], drone_ph: [0.0; 3], drone_hz: 0.0, drone_lp: 0.0, boom: Drum::default(), riser_lp: 0.0, riser_hp: 0.0, riser_ph: 0.0, strings_level: 0.0, master: 0.0, last_drum: -1, last_osti: -1, last_fill: -1, chord: 0, lfo: 0.0, lfo_now: 0.0, limit: 1.0, drum_step: 0, osti_step: 0, slams: 0, hits: 0, stabbed: 0, flash: [0.0; 3], riser_now: 0.0 }
         }
 
         pub fn set_rate(&mut self, sr: f32) {
@@ -326,7 +433,7 @@ pub(crate) mod engine {
         }
 
         pub fn set(&mut self, s: &Settings) {
-            self.s = Settings { chords: s.chords.min(3), rise: s.rise.clamp(2, 16), pulse: s.pulse.min(4), bpm: s.bpm.clamp(30.0, 300.0), ..*s };
+            self.s = Settings { chords: s.chords.min(3), rise: s.rise.clamp(2, 16), pulse: s.pulse.min(8), figure: s.figure.min(5), dest: s.dest.min(4), bpm: s.bpm.clamp(30.0, 300.0), ..*s };
         }
 
         pub fn set_controls(&mut self, c: &Controls) {
@@ -358,16 +465,25 @@ pub(crate) mod engine {
             let seconds = 2.0 + 2.5 * self.s.brass + 1.5 * self.s.tension;
             let k = (0..BRAAM).min_by(|a, b| self.braams[*a].lev.partial_cmp(&self.braams[*b].lev).unwrap()).unwrap_or(0);
             let b = &mut self.braams[k];
-            *b = Braam { hz: mtof(midi) / sr, lev: vel, fall: libm::expf(-6.9 / (seconds * sr)), open: 1.0, open_fall: libm::expf(-6.9 / (1.6 * sr)), bright: 0.5 + 0.5 * self.s.tension, ..Braam::default() };
+            *b = Braam { hz: mtof(midi) / sr, lev: vel, fall: libm::expf(-6.9 / (seconds * sr)), open: 1.0, open_fall: libm::expf(-6.9 / (1.6 * sr)), bright: 0.4 + 0.5 * self.s.tension, ..Braam::default() };
             self.flash[1] = 1.0;
         }
 
         fn taiko(&mut self, vel: f32) {
             let sr = self.sr;
             let k = (0..TAIKO).min_by(|a, b| self.drums[*a].lev.partial_cmp(&self.drums[*b].lev).unwrap()).unwrap_or(0);
-            self.drums[k] = Drum { ph: 0.0, hz: 130.0 / sr, lev: vel, fall: libm::expf(-6.9 / (0.7 * sr)), noise: 0.6 };
+            self.drums[k] = Drum { ph: 0.0, hz: 130.0 / sr, lev: vel, fall: libm::expf(-6.9 / (0.7 * sr)), noise: 0.5 };
             self.hits += 1;
             self.flash[0] = 1.0;
+        }
+
+        /// One staccato note of the ostinato, `tone` semitones above the chord root.
+        fn stab(&mut self, tone: f32, vel: f32) {
+            let sr = self.sr;
+            let (root, _) = self.chord_root();
+            let k = (0..STABS).min_by(|a, b| self.stabs[*a].lev.partial_cmp(&self.stabs[*b].lev).unwrap()).unwrap_or(0);
+            self.stabs[k] = Stab { hz: mtof(root + 12.0 + tone) / sr, lev: vel, fall: libm::expf(-6.9 / (0.16 * sr)), ..Stab::default() };
+            self.stabbed += 1;
         }
 
         /// The end of the cycle: the chord lands as brass and the boom, and the next chord begins.
@@ -388,18 +504,62 @@ pub(crate) mod engine {
             self.slams += 1;
             self.chord = (self.chord + 1) % 4;
             self.master = 0.0;
-            self.last_step = -1;
+            self.last_drum = -1;
+            self.last_osti = -1;
+            self.last_fill = -1;
         }
 
         pub fn publish(&self, out: &[crate::util::AtomicF32]) {
             out[0].set(self.progress());
             out[1].set(self.chord as f32);
-            out[2].set(self.last_step.max(0) as f32 % 16.0);
+            out[2].set(self.drum_step as f32);
             out[3].set(self.flash[0]);
             out[4].set(self.flash[1]);
             out[5].set(self.flash[2]);
             out[6].set(self.riser_now);
             out[7].set(self.s.tension);
+            out[8].set(self.osti_step as f32);
+            out[9].set(self.lfo_now);
+        }
+
+        /// What the drums, the ostinato and the fill do on a new step.
+        fn sequence(&mut self, prog: f32) {
+            let beats = self.master / 4.0;
+            let tension = self.s.tension;
+            let steps_left = self.cycle_steps() - self.master;
+            let fill_len = 2.0 + 14.0 * self.s.fill;
+            let filling = self.s.fill > 0.0 && steps_left <= fill_len;
+            let (vels, div) = PULSES[self.s.pulse];
+            let ds = step_of(beats, div, self.s.swing);
+            if ds != self.last_drum {
+                self.last_drum = ds;
+                self.drum_step = (ds.rem_euclid(vels.len() as i64)) as usize;
+                let hit = vels[self.drum_step];
+                if hit > 0.0 && self.s.drums > 0.0 && !filling {
+                    self.taiko(hit * self.s.drums * (0.4 + 0.6 * prog) * (0.6 + 0.4 * tension));
+                }
+            }
+            if filling && self.s.drums > 0.0 {
+                // a roll into the blast: a hit on every sixteenth, getting harder
+                let fs = self.master.floor() as i64;
+                if fs != self.last_fill {
+                    self.last_fill = fs;
+                    let k = 1.0 - steps_left / fill_len;
+                    self.taiko(self.s.drums * (0.3 + 0.7 * k) * (0.7 + 0.3 * tension));
+                }
+            }
+            let (notes, odiv) = FIGURES[self.s.figure];
+            let os = step_of(beats, odiv, self.s.swing);
+            if os != self.last_osti {
+                self.last_osti = os;
+                self.osti_step = (os.rem_euclid(notes.len() as i64)) as usize;
+                let n = notes[self.osti_step];
+                if n != 255 && self.s.osti > 0.0 {
+                    let (_, minor) = self.chord_root();
+                    let accent = if self.osti_step == 0 { 1.3 } else { 1.0 };
+                    self.stab(ladder(minor, n), self.s.osti * (0.25 + 0.75 * prog) * accent * (0.6 + 0.4 * tension));
+                }
+            }
         }
 
         pub fn render(&mut self, out: &mut [f32], channels: usize) {
@@ -407,27 +567,31 @@ pub(crate) mod engine {
             let sr = self.sr;
             let steps_per_sample = self.s.bpm / 60.0 * 4.0 / sr;
             self.room.set_tail(1.5 + 6.0 * self.s.space);
-            let wet = 0.7 * self.s.space;
+            let wet = 0.6 * self.s.space;
             let glide = 1.0 - libm::expf(-1.0 / (0.25 * sr));
             let swell = 1.0 - libm::expf(-1.0 / (0.8 * sr));
             let flash_fall = libm::expf(-1.0 / (0.25 * sr));
             let two_pi = 6.283_185_5 / sr;
             let tension = self.s.tension;
+            let lfo_hz = 0.05 * pow2(7.0 * self.s.rate);
+            let depth = self.s.depth;
+            let (d_filter, d_pitch, d_trem, d_pan) = (matches!(self.s.dest, 0 | 4), matches!(self.s.dest, 1 | 4), matches!(self.s.dest, 2 | 4), matches!(self.s.dest, 3 | 4));
+            let release = libm::expf(-1.0 / (0.25 * sr));
             for frame in out.chunks_mut(channels) {
                 let prog = self.progress();
+                self.lfo = wrap01(self.lfo + lfo_hz / sr);
+                let m = sin01(self.lfo);
+                self.lfo_now = m * depth;
+                let filt = if d_filter { pow2(m * depth * 1.2) } else { 1.0 };
+                let bend = if d_pitch { 1.0 + m * depth * 0.012 } else { 1.0 };
+                let trem = if d_trem { 1.0 - depth * 0.45 * (0.5 + 0.5 * m) } else { 1.0 };
+                let sway = if d_pan { m * depth * 0.5 } else { 0.0 };
                 if self.s.running {
                     self.master += steps_per_sample;
-                    let step = self.master.floor() as i64;
-                    if step != self.last_step {
-                        self.last_step = step;
-                        if self.master >= self.cycle_steps() {
-                            self.slam();
-                        } else {
-                            let hit = PULSES[self.s.pulse][(step.rem_euclid(16)) as usize];
-                            if hit > 0.0 && self.s.drums > 0.0 {
-                                self.taiko(hit * self.s.drums * (0.4 + 0.6 * prog) * (0.6 + 0.4 * tension));
-                            }
-                        }
+                    if self.master >= self.cycle_steps() {
+                        self.slam();
+                    } else {
+                        self.sequence(prog);
                     }
                 }
                 let (root, minor) = self.chord_root();
@@ -436,19 +600,20 @@ pub(crate) mod engine {
                 let tones = [root, root + if minor { 3.0 } else { 4.0 }, root + 7.0, root + 12.0, root + 19.0];
                 let target = if self.s.running { self.s.strings * (0.2 + 0.8 * prog) } else { 0.0 };
                 self.strings_level += (target - self.strings_level) * swell;
-                let cut = ((300.0 + 5000.0 * (0.25 * prog * prog + 0.75 * tension * prog + 0.1)) * two_pi).min(0.9);
+                let cut = ((300.0 + 4500.0 * (0.25 * prog * prog + 0.75 * tension * prog + 0.1)) * filt * two_pi).min(0.7);
                 for (i, p) in self.pads.iter_mut().enumerate() {
                     p.target = mtof(tones[i]) / sr;
                     if p.hz == 0.0 {
                         p.hz = p.target;
                     }
                     p.hz += (p.target - p.hz) * glide;
-                    p.ph[0] = wrap01(p.ph[0] + p.hz);
-                    p.ph[1] = wrap01(p.ph[1] + p.hz * 1.004);
-                    let x = (2.0 * p.ph[0] - 1.0 + 2.0 * p.ph[1] - 1.0) * 0.5;
+                    let hz = p.hz * bend;
+                    p.ph[0] = wrap01(p.ph[0] + hz);
+                    p.ph[1] = wrap01(p.ph[1] + hz * 1.004);
+                    let x = (saw(p.ph[0], hz) + saw(p.ph[1], hz * 1.004)) * 0.5;
                     p.lp += cut * (x - p.lp);
-                    let v = p.lp * self.strings_level * 0.2;
-                    let pan = i as f32 / (STRINGS - 1) as f32;
+                    let v = p.lp * self.strings_level * 0.13 * trem;
+                    let pan = (i as f32 / (STRINGS - 1) as f32 + sway).clamp(0.0, 1.0);
                     l += v * (1.0 - 0.6 * pan);
                     r += v * (0.4 + 0.6 * pan);
                 }
@@ -458,37 +623,39 @@ pub(crate) mod engine {
                     self.drone_hz = dt;
                 }
                 self.drone_hz += (dt - self.drone_hz) * glide;
+                let dh = self.drone_hz * bend;
                 let mut d = sin01(self.drone_ph[0]) * 0.8;
-                self.drone_ph[0] = wrap01(self.drone_ph[0] + self.drone_hz);
-                let saw = (2.0 * self.drone_ph[1] - 1.0 + 2.0 * self.drone_ph[2] - 1.0) * 0.5;
-                self.drone_ph[1] = wrap01(self.drone_ph[1] + self.drone_hz * 2.0);
-                self.drone_ph[2] = wrap01(self.drone_ph[2] + self.drone_hz * 2.003);
-                self.drone_lp += ((200.0 + 500.0 * tension) * two_pi).min(0.5) * (saw - self.drone_lp);
-                d += self.drone_lp * 0.6;
-                let dl = if self.s.running { d * self.s.drone * (0.4 + 0.6 * tension) * 0.3 } else { 0.0 };
+                self.drone_ph[0] = wrap01(self.drone_ph[0] + dh);
+                let saw2 = (saw(self.drone_ph[1], dh * 2.0) + saw(self.drone_ph[2], dh * 2.006)) * 0.5;
+                self.drone_ph[1] = wrap01(self.drone_ph[1] + dh * 2.0);
+                self.drone_ph[2] = wrap01(self.drone_ph[2] + dh * 2.003);
+                self.drone_lp += ((200.0 + 500.0 * tension) * filt * two_pi).min(0.3) * (saw2 - self.drone_lp);
+                d += self.drone_lp * 0.5;
+                let dl = if self.s.running { d * self.s.drone * (0.4 + 0.6 * tension) * 0.2 * trem } else { 0.0 };
                 l += dl;
                 r += dl;
-                // the riser: noise opening upward and a tone climbing two octaves
+                // the riser: soft noise opening upward and a clean tone climbing two octaves
                 let n = self.rng.bipolar();
-                let rcut = (250.0 * pow2(prog * 5.0) * two_pi).min(0.9);
+                let rcut = (250.0 * pow2(prog * 4.5) * two_pi).min(0.5);
                 self.riser_lp += rcut * (n - self.riser_lp);
                 self.riser_hp += (150.0 * two_pi) * (self.riser_lp - self.riser_hp);
                 let band = self.riser_lp - self.riser_hp;
-                self.riser_ph = wrap01(self.riser_ph + mtof(root + 12.0 + prog * 24.0) / sr);
-                let tone = (2.0 * self.riser_ph - 1.0) * 0.4;
-                let ramp = if self.s.running { self.s.riser * prog * prog * (0.4 + 0.6 * tension) } else { 0.0 };
+                let rh = mtof(root + 12.0 + prog * 24.0) / sr;
+                self.riser_ph = wrap01(self.riser_ph + rh);
+                let tone = (sin01(self.riser_ph) + 0.4 * sin01(self.riser_ph * 2.0)) * 0.5;
+                let ramp = if self.s.running { self.s.riser * prog * prog * prog * (0.4 + 0.6 * tension) } else { 0.0 };
                 self.riser_now = ramp;
-                let rv = (band * 1.4 + tone * 0.3) * ramp * 0.5;
+                let rv = (band * 0.5 + tone * 0.35) * ramp * 0.5;
                 l += rv;
-                r -= rv * 0.4;
+                r -= rv * 0.3;
                 // the drums
                 for dr in self.drums.iter_mut() {
                     if dr.lev > 1e-4 {
                         dr.hz = (dr.hz * libm::expf(-1.0 / (0.05 * sr))).max(55.0 / sr);
                         dr.ph = wrap01(dr.ph + dr.hz);
-                        let x = sin01(dr.ph) * 0.9 + self.rng.bipolar() * dr.noise * 0.3;
-                        dr.noise *= 0.995;
-                        let v = x * dr.lev * 0.9;
+                        let x = sin01(dr.ph) * 0.9 + self.rng.bipolar() * dr.noise * 0.05;
+                        dr.noise *= 0.99;
+                        let v = x * dr.lev * 0.6;
                         dr.lev *= dr.fall;
                         l += v;
                         r += v;
@@ -499,26 +666,42 @@ pub(crate) mod engine {
                     let b = &mut self.boom;
                     b.hz = (b.hz * libm::expf(-1.0 / (0.35 * sr))).max(30.0 / sr);
                     b.ph = wrap01(b.ph + b.hz);
-                    let v = (sin01(b.ph) + self.rng.bipolar() * b.noise * 0.15) * b.lev * self.s.boom * 1.1;
-                    b.noise *= 0.998;
+                    let v = (sin01(b.ph) + self.rng.bipolar() * b.noise * 0.02) * b.lev * self.s.boom * 0.8;
+                    b.noise *= 0.99;
                     b.lev *= b.fall;
                     l += v;
                     r += v;
                 }
-                // the brass: three detuned saws and a sub through a filter that opens on the hit and closes
+                // the ostinato: short staccato saws through a filter that follows the climb
+                for st in self.stabs.iter_mut() {
+                    if st.lev > 1e-4 {
+                        st.age += 1.0;
+                        st.ph = wrap01(st.ph + st.hz * bend);
+                        let att = (st.age / (0.004 * sr)).min(1.0);
+                        let c = ((500.0 + 3000.0 * (0.3 + 0.7 * tension) * (0.4 + 0.6 * prog)) * filt * two_pi).min(0.6);
+                        st.lp += c * (saw(st.ph, st.hz * bend) - st.lp);
+                        let v = st.lp * st.lev * att * 0.28 * trem;
+                        st.lev *= st.fall;
+                        l += v * 0.8;
+                        r += v * 1.2;
+                    }
+                }
+                // the brass: three band-limited saws and a sub through a filter that opens on the hit and closes
                 for b in self.braams.iter_mut() {
                     if b.lev > 1e-4 {
                         b.age += 1.0;
                         let att = (b.age / (0.03 * sr)).min(1.0);
-                        for (j, m) in [1.0f32, 1.006, 0.994].iter().enumerate() {
-                            b.ph[j] = wrap01(b.ph[j] + b.hz * m);
+                        let mut x = 0.0;
+                        for (j, mul) in [1.0f32, 1.006, 0.994].iter().enumerate() {
+                            b.ph[j] = wrap01(b.ph[j] + b.hz * mul);
+                            x += saw(b.ph[j], b.hz * mul);
                         }
                         b.sub = wrap01(b.sub + b.hz * 0.5);
-                        let x = ((2.0 * b.ph[0] - 1.0) + (2.0 * b.ph[1] - 1.0) + (2.0 * b.ph[2] - 1.0)) / 3.0 + sin01(b.sub) * 0.5;
-                        let c = ((150.0 + 4500.0 * b.bright * b.open * b.open) * two_pi).min(0.9);
+                        let x = x / 3.0 + sin01(b.sub) * 0.5;
+                        let c = ((150.0 + 3500.0 * b.bright * b.open * b.open) * two_pi).min(0.6);
                         b.lp[0] += c * (x - b.lp[0]);
                         b.lp[1] += c * (b.lp[0] - b.lp[1]);
-                        let v = b.lp[1] * b.lev * att * self.s.brass * 0.55;
+                        let v = b.lp[1] * b.lev * att * self.s.brass * 0.3;
                         b.lev *= b.fall;
                         b.open *= b.open_fall;
                         l += v;
@@ -526,7 +709,18 @@ pub(crate) mod engine {
                     }
                 }
                 let (wl, wr) = self.room.step(l, r);
-                let (l, r) = (sat((l + wl * wet) * 0.85), sat((r + wr * wet) * 0.85));
+                let (mut l, mut r) = (l + wl * wet, r + wr * wet);
+                // a limiter: a gain that falls at once when the sum nears full scale and rises slowly after
+                let peak = l.abs().max(r.abs());
+                let want = if peak > 0.8 { 0.8 / peak } else { 1.0 };
+                if want < self.limit {
+                    self.limit = want;
+                } else {
+                    self.limit = 1.0 - (1.0 - self.limit) * release;
+                }
+                l *= self.limit;
+                r *= self.limit;
+                let (l, r) = (sat(l * 0.9), sat(r * 0.9));
                 if channels == 1 {
                     frame[0] = (l + r) * 0.5;
                 } else {
@@ -548,12 +742,18 @@ pub(crate) mod engine {
                     *p = Pad::default();
                 }
             }
-            if !(self.drone_lp.is_finite() && self.riser_lp.is_finite() && self.riser_hp.is_finite() && self.strings_level.is_finite() && self.master.is_finite() && self.boom.lev.is_finite() && self.boom.hz.is_finite()) {
+            for st in self.stabs.iter_mut() {
+                if !(st.lp.is_finite() && st.lev.is_finite() && st.ph.is_finite()) {
+                    *st = Stab::default();
+                }
+            }
+            if !(self.drone_lp.is_finite() && self.riser_lp.is_finite() && self.riser_hp.is_finite() && self.strings_level.is_finite() && self.master.is_finite() && self.boom.lev.is_finite() && self.boom.hz.is_finite() && self.limit.is_finite()) {
                 self.drone_lp = 0.0;
                 self.riser_lp = 0.0;
                 self.riser_hp = 0.0;
                 self.strings_level = 0.0;
                 self.master = 0.0;
+                self.limit = 1.0;
                 self.boom = Drum::default();
             }
             for d in self.drums.iter_mut() {
@@ -576,7 +776,7 @@ mod tests {
     use super::*;
 
     fn settings() -> Settings {
-        Settings { root: 33.0, chords: 0, rise: 2, drone: 0.5, strings: 0.6, brass: 0.6, boom: 0.7, drums: 0.5, pulse: 1, riser: 0.6, tension: 0.4, space: 0.0, bpm: 120.0, running: true, tune: 0.0 }
+        Settings { root: 33.0, chords: 0, rise: 2, drone: 0.5, strings: 0.6, brass: 0.6, boom: 0.7, drums: 0.5, pulse: 1, riser: 0.6, tension: 0.4, space: 0.0, osti: 0.4, figure: 0, swing: 0.0, fill: 0.0, rate: 0.3, depth: 0.0, dest: 4, bpm: 120.0, running: true, tune: 0.0 }
     }
 
     /// Renders `seconds` in blocks of 480 frames.
@@ -588,6 +788,10 @@ mod tests {
             all.extend_from_slice(&b);
         }
         all
+    }
+
+    fn rms(v: &[f32]) -> f32 {
+        (v.iter().map(|s| s * s).sum::<f32>() / v.len().max(1) as f32).sqrt()
     }
 
     #[test]
@@ -614,26 +818,69 @@ mod tests {
     }
 
     #[test]
-    fn the_drums_follow_the_pulse_and_off_is_silent_of_drums() {
-        let mut off = Monolith::new(48_000.0, 1);
-        off.set(&Settings { pulse: 0, rise: 16, ..settings() });
-        run(&mut off, 10.0);
-        assert_eq!(off.hits, 0);
-        let mut march = Monolith::new(48_000.0, 1);
-        march.set(&Settings { pulse: 1, rise: 16, ..settings() });
-        run(&mut march, 10.0);
-        // four hits a bar, five bars
-        assert!((march.hits as i64 - 20).abs() <= 1, "{} hits", march.hits);
+    fn the_drums_follow_the_pattern_and_off_is_silent_of_drums() {
+        let hits = |pulse: usize, swing: f32| {
+            let mut e = Monolith::new(48_000.0, 1);
+            e.set(&Settings { pulse, swing, rise: 16, ..settings() });
+            run(&mut e, 10.0); // five bars
+            e.hits
+        };
+        assert_eq!(hits(0, 0.0), 0);
+        assert!((hits(1, 0.0) as i64 - 20).abs() <= 1, "march: {}", hits(1, 0.0));
+        assert!((hits(5, 0.0) as i64 - 45).abs() <= 2, "the 6/8 pattern has nine hits to the bar: {}", hits(5, 0.0));
+        assert!((hits(7, 0.0) as i64 - 80).abs() <= 3, "rolling: {}", hits(7, 0.0));
+        assert!((hits(7, 1.0) as i64 - hits(7, 0.0) as i64).abs() <= 3, "swing moves the hits, it does not add or drop any");
+        // five beats of the polymeter pattern against four of the bar: it does not come round with the bar
+        assert!(hits(8, 0.0) > 0);
+    }
+
+    #[test]
+    fn a_fill_rolls_into_the_blast() {
+        let hits = |fill: f32| {
+            let mut e = Monolith::new(48_000.0, 1);
+            e.set(&Settings { pulse: 1, fill, rise: 2, ..settings() });
+            run(&mut e, 3.9); // just short of the first blast
+            e.hits
+        };
+        assert!(hits(1.0) > hits(0.0) + 8, "{} with a full fill, {} with none", hits(1.0), hits(0.0));
+    }
+
+    #[test]
+    fn the_ostinato_plays_its_figure() {
+        let stabs = |figure: usize| {
+            let mut e = Monolith::new(48_000.0, 1);
+            e.set(&Settings { figure, rise: 16, ..settings() });
+            run(&mut e, 10.0); // five bars
+            e.stabbed
+        };
+        assert_eq!(stabs(0), 0);
+        assert!((stabs(5) as i64 - 80).abs() <= 2, "pedal: sixteen a bar: {}", stabs(5));
+        assert!((stabs(1) as i64 - 40).abs() <= 3, "drive has eight notes a bar: {}", stabs(1));
+        assert!(stabs(4) > 0);
+    }
+
+    #[test]
+    fn motion_changes_the_sound_and_none_leaves_it_alone() {
+        let still = |depth: f32, dest: usize| {
+            let mut e = Monolith::new(48_000.0, 1);
+            e.set(&Settings { depth, dest, rise: 16, figure: 2, space: 0.0, ..settings() });
+            run(&mut e, 4.0)
+        };
+        let base = still(0.0, 4);
+        for dest in 0..5 {
+            let moved = still(1.0, dest);
+            assert!(base.iter().zip(&moved).any(|(a, b)| (a - b).abs() > 1e-3), "destination {dest} changes the sound");
+        }
     }
 
     #[test]
     fn tension_makes_it_louder_and_a_hand_played_note_blasts() {
-        let peak = |t: f32| {
+        let level = |t: f32| {
             let mut e = Monolith::new(48_000.0, 1);
             e.set(&Settings { tension: t, rise: 16, ..settings() });
-            run(&mut e, 12.0).iter().fold(0.0f32, |m, s| m.max(s.abs()))
+            rms(&run(&mut e, 12.0))
         };
-        assert!(peak(1.0) > peak(0.0), "{} against {}", peak(1.0), peak(0.0));
+        assert!(level(1.0) > level(0.0), "{} against {}", level(1.0), level(0.0));
         let mut e = Monolith::new(48_000.0, 1);
         e.set(&Settings { running: false, ..settings() });
         e.note_on(45, 1.0);
@@ -641,12 +888,36 @@ mod tests {
     }
 
     #[test]
-    fn every_chord_pulse_and_cycle_stays_finite_at_any_rate() {
+    fn everything_up_full_stays_under_full_scale() {
+        let mut e = Monolith::new(48_000.0, 1);
+        e.set(&Settings { tension: 1.0, drone: 1.0, strings: 1.0, brass: 1.0, boom: 1.0, drums: 1.0, riser: 1.0, osti: 1.0, space: 1.0, fill: 1.0, pulse: 7, figure: 2, rise: 4, root: 57.0, ..settings() });
+        let out = run(&mut e, 12.0);
+        let peak = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(peak < 0.98 && peak > 0.3, "peak {peak}");
+    }
+
+    #[test]
+    fn the_top_end_is_clean_a_high_note_has_little_above_its_harmonics() {
+        // A band-limited saw at a high pitch: the energy a plain saw folds back shows as noise between the
+        // harmonics, so a high note must stay mostly the harmonics themselves. Compare the output to its own
+        // sample-to-sample difference: a clean tone's difference is mostly the tone, a gritty one's is noise.
+        let mut e = Monolith::new(48_000.0, 1);
+        e.set(&Settings { running: false, brass: 1.0, tension: 1.0, space: 0.0, ..settings() });
+        e.note_on(96, 1.0);
+        let out = run(&mut e, 0.6);
+        let mono: Vec<f32> = out.chunks(2).map(|f| f[0]).collect();
+        let tail = &mono[4800..];
+        let diff: Vec<f32> = tail.windows(2).map(|w| w[1] - w[0]).collect();
+        assert!(rms(&diff) < rms(tail) * 1.6, "a high note: level {} and roughness {}", rms(tail), rms(&diff));
+    }
+
+    #[test]
+    fn every_chord_pattern_and_cycle_stays_finite_at_any_rate() {
         for rate in [22_050.0, 48_000.0, 96_000.0] {
             let mut e = Monolith::new(rate, 1);
             for c in 0..4 {
-                for p in 0..5 {
-                    e.set(&Settings { chords: c, pulse: p, rise: 2 + 2 * ((c + p) % 8), tension: 1.0, drone: 1.0, strings: 1.0, brass: 1.0, boom: 1.0, drums: 1.0, riser: 1.0, space: 1.0, bpm: 300.0, ..settings() });
+                for p in 0..9 {
+                    e.set(&Settings { chords: c, pulse: p, figure: p % 6, dest: p % 5, swing: 0.7, fill: 1.0, depth: 1.0, rate: 1.0, rise: 2 + 2 * ((c + p) % 8), tension: 1.0, drone: 1.0, strings: 1.0, brass: 1.0, boom: 1.0, drums: 1.0, riser: 1.0, osti: 1.0, space: 1.0, bpm: 300.0, ..settings() });
                     let mut b = vec![0.0f32; 2 * 480];
                     for _ in 0..80 {
                         e.render(&mut b, 2);

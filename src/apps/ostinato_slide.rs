@@ -24,20 +24,29 @@ pub const PLUCK: usize = 8;
 pub const ORGAN: usize = 9;
 pub const BUILD: usize = 10;
 pub const SPACE: usize = 11;
-pub const NAMES: [&str; 12] = ["Root", "Chords", "Bars", "Pattern", "Cell", "Speed", "Layers", "Drift", "Pluck", "Organ", "Build", "Space"];
+pub const CELLO: usize = 12;
+pub const BOW: usize = 13;
+pub const STRINGS: usize = 14;
+pub const BASS: usize = 15;
+pub const SWING: usize = 16;
+pub const MOTION: usize = 17;
+pub const RATE: usize = 18;
+pub const NAMES: [&str; 19] = ["Root", "Chords", "Bars", "Pattern", "Cell", "Speed", "Layers", "Drift", "Pluck", "Organ", "Build", "Space", "Cello", "Bow", "Strings", "Bass", "Swing", "Motion", "Rate"];
 
 const N_: Bl = Bl::Normal;
 
 pub const LIGHT: Pal = Pal { dark: false, bg: 0xeef2ec, fg: 0x14231a, dim: 0x5f7466, hair: 0xd6e0d6, acc: 0x1f7a4d, acc2: 0xb4571b, card: 0xe1e9e0, card2: 0xd2ddd1, chip: 0xdbe5da, chip_t: 0x14231a, on: 0x1f7a4d, on_t: 0xeef2ec, mid: 0x8aa08f, core: 0x14231a };
 pub const DARK: Pal = Pal { dark: true, bg: 0x07110c, fg: 0xe6f3e8, dim: 0x7f9a87, hair: 0x15271c, acc: 0x59d98f, acc2: 0xffa24a, card: 0x0e1c14, card2: 0x182b20, chip: 0x112218, chip_t: 0xd3e8d8, on: 0x59d98f, on_t: 0x07110c, mid: 0x5d7566, core: 0xe6f3e8 };
 
-static PANELS: [Panel; 4] = [Panel { name: "HOME", width: W }, Panel { name: "PHRASE", width: W }, Panel { name: "HARMONY", width: W }, Panel { name: "VOICE", width: W }];
+static PANELS: [Panel; 6] = [Panel { name: "HOME", width: W }, Panel { name: "PHRASE", width: W }, Panel { name: "HARMONY", width: W }, Panel { name: "VOICE", width: W }, Panel { name: "SECTION", width: W }, Panel { name: "MOTION", width: W }];
 static WIDE: WideSpec = WideSpec { panels: &PANELS, gap: 0, margin: 0 };
 
-static PAGES: [Page; 3] = [
+static PAGES: [Page; 5] = [
     Page { name: "PHRASE", note: "The cell is the short figure that turns again and again. Cell sets its length in steps: 8 sits with the bar, 7 or 11 leaves it behind. Layers play it together, and Drift lets them slide apart.", ctrls: &[PATTERN, CELL, SPEED, LAYERS, DRIFT], graph: g_phrase },
     Page { name: "HARMONY", note: "A progression of four chords, each lasting Bars bars. Root is the key it is built on.", ctrls: &[ROOT, CHORDS, BARS], graph: g_harmony },
     Page { name: "VOICE", note: "Pluck is how long the notes ring, Organ the slow chord under them, Build lifts everything together, Space is the room.", ctrls: &[PLUCK, ORGAN, BUILD, SPACE], graph: g_voice },
+    Page { name: "SECTION", note: "The cellos hold the root, fifth and octave of the chord, bowed: Bow is how slowly they arrive and how much they sing. Strings is the section above, Bass the pulse beneath.", ctrls: &[CELLO, BOW, STRINGS, BASS], graph: g_section },
+    Page { name: "MOTION", note: "Swing holds back every second step. A slow oscillator moves the sustained voices: Motion is how far, Rate how fast.", ctrls: &[SWING, MOTION, RATE], graph: g_motion },
 ];
 
 macro_rules! pre {
@@ -46,12 +55,12 @@ macro_rules! pre {
 
 // Root 24..60, Chords 0..5, Bars 1..4, Pattern 0..5, Cell 3..12, Layers 1..3; the rest are percents.
 static PRESETS: [Preset; 6] = [
-    pre!("FIELD", [(ROOT, 0.25), (CHORDS, 0.0), (BARS, 0.333), (PATTERN, 0.2), (CELL, 0.556), (SPEED, 0.5), (LAYERS, 0.5), (DRIFT, 0.15), (PLUCK, 0.5), (ORGAN, 0.6), (BUILD, 0.3), (SPACE, 0.5)]),
-    pre!("THREE AGAINST FOUR", [(ROOT, 0.25), (CHORDS, 0.6), (BARS, 0.0), (PATTERN, 0.2), (CELL, 0.444), (SPEED, 0.6), (LAYERS, 1.0), (DRIFT, 0.4), (PLUCK, 0.3), (ORGAN, 0.3), (BUILD, 0.5), (SPACE, 0.3)]),
-    pre!("NIGHT TRAIN", [(ROOT, 0.2), (CHORDS, 0.8), (BARS, 0.333), (PATTERN, 0.8), (CELL, 0.556), (SPEED, 0.75), (LAYERS, 1.0), (DRIFT, 0.1), (PLUCK, 0.35), (ORGAN, 0.5), (BUILD, 0.7), (SPACE, 0.35)]),
-    pre!("SWELL", [(ROOT, 0.25), (CHORDS, 0.2), (BARS, 1.0), (PATTERN, 0.0), (CELL, 0.556), (SPEED, 0.35), (LAYERS, 0.5), (DRIFT, 0.05), (PLUCK, 0.7), (ORGAN, 1.0), (BUILD, 0.9), (SPACE, 0.8)]),
-    pre!("PHASE", [(ROOT, 0.3), (CHORDS, 1.0), (BARS, 0.667), (PATTERN, 1.0), (CELL, 0.444), (SPEED, 0.5), (LAYERS, 1.0), (DRIFT, 1.0), (PLUCK, 0.4), (ORGAN, 0.4), (BUILD, 0.4), (SPACE, 0.4)]),
-    pre!("STILL", [(CHORDS, 0.0), (PATTERN, 0.0), (CELL, 0.556), (SPEED, 0.2), (LAYERS, 0.0), (DRIFT, 0.0), (ORGAN, 0.3), (BUILD, 0.0), (SPACE, 0.7)]),
+    pre!("FIELD", [(ROOT, 0.25), (CHORDS, 0.0), (BARS, 0.333), (PATTERN, 0.2), (CELL, 0.556), (SPEED, 0.5), (LAYERS, 0.5), (DRIFT, 0.15), (PLUCK, 0.5), (ORGAN, 0.6), (BUILD, 0.3), (SPACE, 0.5), (CELLO, 0.5), (BOW, 0.4), (STRINGS, 0.35), (BASS, 0.3), (SWING, 0.0), (MOTION, 0.2), (RATE, 0.25)]),
+    pre!("THREE AGAINST FOUR", [(ROOT, 0.25), (CHORDS, 0.6), (BARS, 0.0), (PATTERN, 0.2), (CELL, 0.444), (SPEED, 0.6), (LAYERS, 1.0), (DRIFT, 0.4), (PLUCK, 0.3), (ORGAN, 0.3), (BUILD, 0.5), (SPACE, 0.3), (CELLO, 0.3), (BOW, 0.3), (STRINGS, 0.2), (BASS, 0.5), (SWING, 0.2), (MOTION, 0.3), (RATE, 0.4)]),
+    pre!("NIGHT TRAIN", [(ROOT, 0.2), (CHORDS, 0.8), (BARS, 0.333), (PATTERN, 0.8), (CELL, 0.556), (SPEED, 0.75), (LAYERS, 1.0), (DRIFT, 0.1), (PLUCK, 0.35), (ORGAN, 0.5), (BUILD, 0.7), (SPACE, 0.35), (CELLO, 0.6), (BOW, 0.2), (STRINGS, 0.5), (BASS, 0.7), (SWING, 0.0), (MOTION, 0.15), (RATE, 0.2)]),
+    pre!("SWELL", [(ROOT, 0.25), (CHORDS, 0.2), (BARS, 1.0), (PATTERN, 0.0), (CELL, 0.556), (SPEED, 0.35), (LAYERS, 0.5), (DRIFT, 0.05), (PLUCK, 0.7), (ORGAN, 1.0), (BUILD, 0.9), (SPACE, 0.8), (CELLO, 1.0), (BOW, 0.8), (STRINGS, 0.8), (BASS, 0.2), (SWING, 0.0), (MOTION, 0.4), (RATE, 0.1)]),
+    pre!("PHASE", [(ROOT, 0.3), (CHORDS, 1.0), (BARS, 0.667), (PATTERN, 1.0), (CELL, 0.444), (SPEED, 0.5), (LAYERS, 1.0), (DRIFT, 1.0), (PLUCK, 0.4), (ORGAN, 0.4), (BUILD, 0.4), (SPACE, 0.4), (CELLO, 0.4), (BOW, 0.5), (STRINGS, 0.3), (BASS, 0.4), (SWING, 0.0), (MOTION, 0.5), (RATE, 0.5)]),
+    pre!("STILL", [(CHORDS, 0.0), (PATTERN, 0.0), (CELL, 0.556), (SPEED, 0.2), (LAYERS, 0.0), (DRIFT, 0.0), (ORGAN, 0.3), (BUILD, 0.0), (SPACE, 0.7), (CELLO, 0.2), (BOW, 0.6), (STRINGS, 0.1), (BASS, 0.0), (SWING, 0.0), (MOTION, 0.0), (RATE, 0.1)]),
 ];
 
 pub static SPEC: SlideSpec = SlideSpec {
@@ -75,12 +84,14 @@ struct Head {
     chord: usize,
     share: f32,
     build: f32,
+    cello: f32,
+    lfo: f32,
 }
 
 fn head(ctx: &Ctx) -> Head {
     let f = ctx.lanes.first().cloned().unwrap_or_default();
     let get = |i: usize| f.get(i).copied().unwrap_or(0.0);
-    Head { step: get(0) as usize, chord: (get(1) as usize).min(3), share: get(2), build: get(3) }
+    Head { step: get(0) as usize, chord: (get(1) as usize).min(3), share: get(2), build: get(3), cello: get(4), lfo: get(5) }
 }
 
 fn hero(c: &mut Canvas, ctx: &Ctx, r: Rect) {
@@ -105,6 +116,9 @@ fn hero(c: &mut Canvas, ctx: &Ctx, r: Rect) {
         let y = area.y as f32 + area.h as f32 * (k as f32 + 0.5) / 5.0;
         Pen::new(c).rect(area.x as f32, y, area.w as f32, 1.0, p.hair, 1.0, N_);
     }
+    // the cellos: a long band along the foot of the field that swells with the bow
+    let band = h.cello.clamp(0.0, 1.0);
+    Pen::new(c).rect(area.x as f32, (area.y + area.h) as f32 - 6.0 - 26.0 * band, area.w as f32, 6.0 + 26.0 * band, p.acc, 0.12 + 0.3 * band, N_);
     let n = ctx.lanes.len().saturating_sub(1);
     for e in 0..n {
         let ev = &ctx.lanes[e + 1];
@@ -159,6 +173,39 @@ fn g_harmony(c: &mut Canvas, ctx: &Ctx, r: Rect) {
         txt(c, &["I", "II", "III", "IV"][k], (x + bw / 2.0) as i32, r.y + r.h / 2, Face::M14, if on { p.on_t } else { p.fg }, 0, 1.0);
     }
     cap(c, ctx, &format!("{} \u{b7} {} BARS EACH", ctx.t(CHORDS), ctx.t(BARS)), r.x, r.y + r.h - 4);
+}
+
+fn g_section(c: &mut Canvas, ctx: &Ctx, r: Rect) {
+    let p = &ctx.pal;
+    let h = head(ctx);
+    // four layers of the sound, bottom to top: bass, cellos, section, and the notes above
+    let rows = [("BASS", BASS), ("CELLO", CELLO), ("STRINGS", STRINGS)];
+    for (k, (name, ctl)) in rows.iter().enumerate() {
+        let y = r.y as f32 + 14.0 + k as f32 * ((r.h as f32 - 50.0) / 3.0);
+        let v = ctx.norm.get(*ctl).copied().unwrap_or(0.0);
+        Pen::new(c).rect(r.x as f32 + 90.0, y, r.w as f32 - 100.0, 14.0, p.hair, 1.0, N_);
+        Pen::new(c).rect(r.x as f32 + 90.0, y, (r.w as f32 - 100.0) * v, 14.0, if *ctl == CELLO { p.acc2 } else { p.acc }, 1.0, N_);
+        txt(c, name, r.x, (y + 13.0) as i32, Face::M14, p.fg, -1, 1.0);
+    }
+    Pen::new(c).disc(r.x as f32 + 90.0 + (r.w as f32 - 100.0) * h.cello.clamp(0.0, 1.0), r.y as f32 + 14.0 + (r.h as f32 - 50.0) / 3.0 + 7.0, 6.0, p.fg, 1.0, N_);
+    cap(c, ctx, &format!("CELLO {} \u{b7} BOW {}", ctx.t(CELLO), ctx.t(BOW)), r.x, r.y + r.h - 4);
+}
+
+fn g_motion(c: &mut Canvas, ctx: &Ctx, r: Rect) {
+    let p = &ctx.pal;
+    let h = head(ctx);
+    let area = Rect::new(r.x, r.y + 10, r.w, r.h - 44);
+    Pen::new(c).rect(area.x as f32, area.y as f32, area.w as f32, area.h as f32, p.card, 1.0, N_);
+    let depth = ctx.norm.get(MOTION).copied().unwrap_or(0.0);
+    let rate = ctx.norm.get(RATE).copied().unwrap_or(0.0);
+    let cycles = 1.0 + 7.0 * rate;
+    let pts: Vec<(f32, f32)> = (0..=80).map(|k| {
+        let t = k as f32 / 80.0;
+        (area.x as f32 + t * area.w as f32, area.y as f32 + area.h as f32 * 0.5 - (t * cycles * std::f32::consts::TAU).sin() * depth * area.h as f32 * 0.42)
+    }).collect();
+    Pen::new(c).polyline(&pts, 2.5, p.acc, 1.0);
+    Pen::new(c).disc(area.x as f32 + area.w as f32 - 14.0, area.y as f32 + area.h as f32 * 0.5 - h.lfo.clamp(-1.0, 1.0) * area.h as f32 * 0.42, 6.0, p.acc2, 1.0, N_);
+    cap(c, ctx, &format!("SWING {} \u{b7} {} \u{b7} {}", ctx.t(SWING), ctx.t(MOTION), ctx.t(RATE)), r.x, r.y + r.h - 4);
 }
 
 fn g_voice(c: &mut Canvas, ctx: &Ctx, r: Rect) {
