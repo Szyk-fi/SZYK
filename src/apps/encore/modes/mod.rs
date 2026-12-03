@@ -16,6 +16,7 @@ pub mod draw;
 pub mod flux;
 pub mod glide;
 pub mod orbit;
+pub mod planets;
 pub mod pads;
 pub mod reel;
 pub mod strum;
@@ -34,10 +35,11 @@ pub const M_DRAW: i32 = 6;
 pub const M_AIR: i32 = 7;
 pub const M_WHEEL: i32 = 8;
 pub const M_REEL: i32 = 9;
+pub const M_PLANETS: i32 = 10;
 /// The finished modes, in the order the mode buttons step through them.
-pub const MODE_NAMES: [&str; 10] = ["PADS", "GLIDE", "FLUX", "STRUM", "CHOP", "ORBIT", "DRAW", "AIR", "WHEEL", "REEL"];
+pub const MODE_NAMES: [&str; 11] = ["PADS", "GLIDE", "FLUX", "STRUM", "CHOP", "ORBIT", "DRAW", "AIR", "WHEEL", "REEL", "PLANETS"];
 /// Modes that work with pads and keys only (the SNAP has no touch and no depth sensors): PADS. GLIDE, FLUX, STRUM,
-/// CHOP, ORBIT, DRAW, WHEEL and REEL need a finger on a screen, AIR needs the two sensors.
+/// CHOP, ORBIT, DRAW, WHEEL, REEL and PLANETS need a finger on a screen, AIR needs the two sensors.
 pub const SNAP_MODES: [i32; 1] = [M_PADS];
 
 /// In these modes the catch remembers what the lane's loop itself plays (the mode acts on the loop, not on notes).
@@ -220,6 +222,7 @@ pub struct Surfaces {
     pub air: air::Air,
     pub wheel: wheel::Wheel,
     pub reel: reel::Reel,
+    pub planets: planets::Planets,
 }
 
 impl Surfaces {
@@ -235,6 +238,7 @@ impl Surfaces {
             air: air::Air::new(),
             wheel: wheel::Wheel::new(),
             reel: reel::Reel::new(),
+            planets: planets::Planets::new(),
         }
     }
     pub fn get(&mut self, mode: i32) -> &mut dyn Surface {
@@ -248,6 +252,7 @@ impl Surfaces {
             M_AIR => &mut self.air,
             M_WHEEL => &mut self.wheel,
             M_REEL => &mut self.reel,
+            M_PLANETS => &mut self.planets,
             _ => &mut self.pads,
         }
     }
