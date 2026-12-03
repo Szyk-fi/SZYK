@@ -67,6 +67,9 @@ pub struct LoomApp {
     held: [[u8; 3]; 16],
     autosave_age: u32,
     pub autosave_dir: Option<std::path::PathBuf>,
+    /// The slide (`slide_kit`), up as the app's face; L1 + R1 parks it and brings the sequencer's own editor back.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    parked: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 impl LoomApp {
@@ -86,7 +89,44 @@ impl LoomApp {
                 ctl.load_project(p);
             }
         }
-        LoomApp { ctl, ui: Ui::new(), sh, clock, wiring: Some(wiring), run_jack, run_was: false, bus_out, mix_level, ext_mix_level, prev_pads: [false; 16], held: [[0; 3]; 16], autosave_age: 0, autosave_dir }
+        LoomApp { ctl, ui: Ui::new(), sh, clock, wiring: Some(wiring), run_jack, run_was: false, bus_out, mix_level, ext_mix_level, prev_pads: [false; 16], held: [[0; 3]; 16], autosave_age: 0, autosave_dir, slide: None, parked: None }
+    }
+
+    /// Puts the slide up as the app's face.
+    pub fn with_slide(mut self) -> LoomApp {
+        self.slide = Some(crate::ui_kit::slide_kit::Slide::new(&crate::apps::loom_slide::SPEC));
+        self.parked = None;
+        self
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        for s in [self.slide.as_mut(), self.parked.as_mut()].into_iter().flatten() {
+            s.set_dir(dir.clone());
+        }
+    }
+
+    /// What the slide's pictures read besides the settings: each track's thread, the selected pattern, the beat.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        use crate::apps::loom_slide::fill_lane;
+        let mut lanes = Vec::with_capacity(TRACKS + 1);
+        for t in 0..TRACKS {
+            let cur = self.ctl.playing_pat(t);
+            let pd = self.ctl.pd(t, cur);
+            let pos = self.sh.tr[t].pos.load(Relaxed);
+            lanes.push(fill_lane(pd.len, pos, self.ctl.cfg(t).mute, t == self.ctl.sel, pd.notes.iter().map(|n| (n.eff_tick(pd.len_ticks()) as u32, n.len, n.key)), false));
+        }
+        let (t, ep) = (self.ctl.sel, self.ctl.edit_pat());
+        let pd = self.ctl.pd(t, ep);
+        let pos = if self.ctl.playing_pat(t) == ep { self.sh.tr[t].pos.load(Relaxed) } else { 0 };
+        lanes.push(fill_lane(pd.len, pos, self.ctl.cfg(t).mute, true, pd.notes.iter().map(|n| (n.tick, n.len, n.key)), true));
+        let snap = self.clock.snap();
+        crate::ui_kit::slide_kit::Live { meters: vec![("Beat".into(), (snap.beat.rem_euclid(4.0)) as f32)], lanes, running: Some(self.clock.running()), ..Default::default() }
+    }
+
+    /// Lends the slide the settings as a `PlayHost`.
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(&mut LoomKit { ctl: &mut self.ctl, ui: &mut self.ui, clock: &self.clock })
     }
 
     pub fn frame(&mut self) -> SeqExtra {
@@ -497,6 +537,8 @@ impl LoomApp {
 }
 
 impl App for LoomApp {
+    crate::slide_app_hooks!();
+
     fn needs_background_audio(&self) -> bool {
         self.clock.running() || self.sh.live.busy() || self.sh.playing.load(Relaxed)
     }
@@ -507,6 +549,9 @@ impl App for LoomApp {
         true
     }
     fn hint(&self) -> String {
+        if self.slide.is_some() {
+            return crate::ui_kit::slide_kit::HINT.into();
+        }
         self.view_hint()
     }
     fn on_exit(&mut self) {
@@ -533,15 +578,40 @@ impl App for LoomApp {
         self.ui.button(&mut self.ctl, B::Play);
     }
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {
-        self.pointer(x, y);
+        if self.slide.is_none() {
+            self.pointer(x, y);
+        }
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         SlintExtra::Seq(self.frame())
     }
     fn background_tick(&mut self) {
         self.common();
     }
     fn tick(&mut self, input: &Input) {
+        if input.shoulders[0] && input.shoulder_press[1] && (self.slide.is_some() || self.parked.is_some()) {
+            self.release_all();
+            if self.slide.is_some() {
+                self.parked = self.slide.take();
+            } else {
+                self.slide = self.parked.take();
+            }
+            return;
+        }
+        if let Some(mut s) = self.slide.take() {
+            self.ui.tick();
+            self.handle(&crate::ui_kit::slide_kit::Slide::strip(input));
+            self.common();
+            self.slide_with(|h| s.tick(h, input));
+            self.slide = Some(s);
+            return;
+        }
         self.ui.tick();
         self.handle(input);
         self.common();
@@ -674,7 +744,121 @@ impl AudioProcessor for LoomProcessor {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(LoomApp::new(Clock::shared(), ctx.try_get(), ctx.get(), ctx.get(), ctx.get()))
+    Box::new(LoomApp::new(Clock::shared(), ctx.try_get(), ctx.get(), ctx.get(), ctx.get()).with_slide())
+}
+
+/// A fresh app, slide up, for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> LoomApp {
+    LoomApp::new(Arc::new(Clock::new()), None, Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new())).with_slide()
+}
+
+/// The settings of the slide, as the kit sees them: the order of `controller_settings`.
+struct LoomKit<'a> {
+    ctl: &'a mut Ctl,
+    ui: &'a mut Ui,
+    clock: &'a Arc<Clock>,
+}
+
+const KIT_LABELS: [&str; 7] = ["Track", "Pattern", "Tempo", "Transpose", "Launch", "Root", "Scale"];
+
+impl crate::app::play_kit::PlayHost for LoomKit<'_> {
+    fn kit_control_count(&self) -> usize {
+        KIT_LABELS.len()
+    }
+    fn kit_label(&self, i: usize) -> String {
+        KIT_LABELS.get(i).copied().unwrap_or("").to_string()
+    }
+    fn kit_value(&self, i: usize) -> String {
+        let t = self.ctl.sel;
+        match i {
+            0 => format!("{} {}", t + 1, self.ctl.cfg(t).kind.name()),
+            1 => format!("{}", self.ctl.edit_pat() + 1),
+            2 => format!("{:.1}", self.clock.bpm()),
+            3 => format!("{:+}", self.ctl.cfg(t).transpose),
+            4 => Q_NAMES[self.ctl.p.launch_q as usize % Q_NAMES.len()].to_string(),
+            5 => self.ui.p_text(self.ctl, P::Root).0,
+            6 => self.ui.p_text(self.ctl, P::Scale).0,
+            _ => String::new(),
+        }
+    }
+    fn kit_norm(&self, i: usize) -> Option<f32> {
+        let t = self.ctl.sel;
+        Some(match i {
+            0 => t as f32 / (TRACKS - 1) as f32,
+            1 => self.ctl.edit_pat() as f32 / (PATS - 1) as f32,
+            2 => (self.clock.bpm() - 30.0) / 270.0,
+            3 => (self.ctl.cfg(t).transpose as f32 + 48.0) / 96.0,
+            4 => self.ctl.p.launch_q as f32 / Q_END as f32,
+            5 => self.ctl.p.root as f32 / 11.0,
+            6 => self.ctl.p.scale as f32 / (SCALES.len() - 1) as f32,
+            _ => return None,
+        }
+        .clamp(0.0, 1.0))
+    }
+    fn kit_stepped(&self, i: usize) -> bool {
+        i != 2 && i != 3
+    }
+    fn kit_steps(&self, i: usize) -> usize {
+        match i {
+            0 => TRACKS,
+            1 => PATS,
+            4 => Q_END as usize + 1,
+            5 => 12,
+            6 => SCALES.len(),
+            _ => 0,
+        }
+    }
+    fn kit_edit(&mut self, i: usize, delta: i32) {
+        let d = delta.signum();
+        match i {
+            0 => self.ui.p_adjust(self.ctl, P::Track, d),
+            1 => self.ui.p_adjust(self.ctl, P::PatSel, d),
+            2 => self.ctl.set_bpm(self.clock.bpm() + delta as f32 * 0.5),
+            3 => self.ui.p_adjust(self.ctl, P::Transp, d),
+            4 => self.ctl.set_launch_q((self.ctl.p.launch_q as i32 + d).rem_euclid(Q_END as i32 + 1) as u8),
+            5 => self.ui.p_adjust(self.ctl, P::Root, d),
+            6 => self.ui.p_adjust(self.ctl, P::Scale, d),
+            _ => {}
+        }
+    }
+    fn kit_reset(&mut self, i: usize) {
+        let d = Project::default();
+        match i {
+            0 => self.kit_set_norm(0, 0.0),
+            1 => self.kit_set_norm(1, 0.0),
+            2 => self.ctl.set_bpm(d.bpm),
+            3 => {
+                let t = self.ctl.sel;
+                self.ctl.set_transpose(t, 0);
+            }
+            4 => self.ctl.set_launch_q(d.launch_q),
+            5 => self.ctl.set_scale(d.root, self.ctl.p.scale),
+            6 => self.ctl.set_scale(self.ctl.p.root, d.scale),
+            _ => {}
+        }
+    }
+    fn kit_set_norm(&mut self, i: usize, v: f32) {
+        let v = v.clamp(0.0, 1.0);
+        let pick = |n: usize| (v * (n - 1) as f32).round() as usize;
+        let t = self.ctl.sel;
+        match i {
+            0 => {
+                self.ctl.select_track(pick(TRACKS));
+                self.ui.sel_note = None;
+            }
+            1 => {
+                self.ctl.ed[t] = pick(PATS) as u8;
+                self.ui.sel_note = None;
+            }
+            2 => self.ctl.set_bpm(((30.0 + v * 270.0) * 2.0).round() / 2.0),
+            3 => self.ctl.set_transpose(t, (v * 96.0).round() as i32 - 48),
+            4 => self.ctl.set_launch_q(pick(Q_END as usize + 1) as u8),
+            5 => self.ctl.set_scale(pick(12) as u8, self.ctl.p.scale),
+            6 => self.ctl.set_scale(self.ctl.p.root, pick(SCALES.len()) as u8),
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]
