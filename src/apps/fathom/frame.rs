@@ -307,7 +307,46 @@ impl App for FathomApp {
         true
     }
     fn platter(&self) -> Option<Motor> {
-        Some(self.motor)
+        match &self.slide {
+            Some(s) => Some(s.motor),
+            None => Some(self.motor),
+        }
+    }
+    fn wants_fullscreen(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().map(|s| s.spec.wide)
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide.is_some()
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        let live = self.slide_live();
+        match self.slide.take() {
+            Some(s) => {
+                let out = self.slide_with(|h| s.paint(&*h, live));
+                self.slide = Some(s);
+                out
+            }
+            None => Vec::new(),
+        }
+    }
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        match self.slide.take() {
+            Some(mut s) => {
+                let r = self.slide_with(|h| s.pointer(h, x, y));
+                self.slide = Some(s);
+                r
+            }
+            None => false,
+        }
+    }
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        if self.slide.is_some() {
+            return self.slide_settings();
+        }
+        self.slint_rows().into_iter().filter(|(_, _, group)| !group).map(|(label, value, _)| crate::app::Setting { label, value }).collect()
     }
     fn on_exit(&mut self) {
         self.let_go();
@@ -337,6 +376,9 @@ impl App for FathomApp {
         self.sh.panic.fetch_add(1, Relaxed);
     }
     fn hint(&self) -> String {
+        if self.slide.is_some() {
+            return format!("{} - START PLAYS - PADS 1-8 SCORE, 9-14 VOICES, 15 HIT", crate::ui_kit::slide_kit::HINT);
+        }
         if self.menu {
             "\u{2191}\u{2193} ROW \u{B7} \u{25C0}\u{25B6} VALUE \u{B7} SELECT RESETS \u{B7} R1 CLOSES".into()
         } else {
@@ -352,6 +394,12 @@ impl App for FathomApp {
         self.pointer(x, y);
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         let px = self.paint();
         SlintExtra::Screen(ScreenExtra { frame_rgba: px, width: W as u32, height: H as u32 })
     }
@@ -365,6 +413,10 @@ impl App for FathomApp {
         self.row()
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
+        if self.slide.is_some() {
+            crate::app::play_kit::PlayHost::kit_edit(self, index, delta);
+            return;
+        }
         if index < NP {
             if let Some(f) = self.sheet().iter().position(|x| *x == index) {
                 self.focus = f;
@@ -392,7 +444,11 @@ impl App for FathomApp {
                 self.status.clear();
             }
         }
-        self.handle(input);
+        if self.slide.is_some() {
+            self.tick_slide(input);
+        } else {
+            self.handle(input);
+        }
         #[cfg(test)]
         self.assist();
     }

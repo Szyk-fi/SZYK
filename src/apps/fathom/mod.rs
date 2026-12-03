@@ -28,6 +28,9 @@ pub mod shared;
 pub mod space;
 #[cfg(test)]
 pub(crate) mod tests;
+mod slide;
+#[cfg(test)]
+pub use slide::slide_test_app;
 mod ui;
 
 pub use frame::FathomProcessor;
@@ -109,6 +112,8 @@ pub struct FathomApp {
     pub screen: usize,
     pub menu: bool,
     pub focus: usize,
+    /// The slide (`slide_kit`, the "Tape" look in `fathom_slide.rs`); `None` gives the old four screens and sheet.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
     pub status: String,
     status_age: u32,
     pub slots: Vec<Scene>,
@@ -175,6 +180,7 @@ impl FathomApp {
         let wiring = Wiring { sh: Arc::clone(&sh), tape: Arc::clone(&tape), mix_level, ext_mix_level, bus_mix, light_in, weather_in };
         let mut app = FathomApp::build(sh, tape, Some(wiring));
         app.worker = service::spawn(&app.sh, &app.tape);
+        app.slide = Some(crate::ui_kit::slide_kit::Slide::new(&crate::apps::fathom_slide::SPEC));
         app
     }
 
@@ -197,6 +203,7 @@ impl FathomApp {
             screen: S_LOOPS,
             menu: false,
             focus: 0,
+            slide: None,
             status: String::new(),
             status_age: 0,
             slots,
