@@ -29,6 +29,7 @@ pub mod engine;
 pub mod kits;
 pub mod panels;
 pub mod persist;
+pub mod slide;
 pub mod ui;
 
 #[cfg(test)]
@@ -145,6 +146,8 @@ pub struct DrumApp {
     acid_seed: u32,
     preset: usize,
     bass_route: crate::note_bus::NoteRoute,
+    /// The slide (`slide_kit`); `None`: the DAW panel and its menu (the registry's `create` sets it).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 impl DrumApp {
@@ -210,9 +213,33 @@ impl DrumApp {
             acid_seed: 0x5EED_0303,
             preset: 0,
             bass_route,
+            slide: None,
         };
         app.demo_pattern();
         app
+    }
+
+    /// This app with its slide up.
+    pub fn with_slide(mut self) -> Self {
+        self.slide = Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC));
+        self
+    }
+
+    /// What the slide's pictures read besides the controls.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        slide::live(self)
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn crate::app::play_kit::PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
     }
 
     /// A first beat on pattern A1 so a fresh machine has something to play.
@@ -1388,7 +1415,17 @@ impl App for DrumApp {
         true
     }
     fn hint(&self) -> String {
+        if self.slide.is_some() {
+            return crate::ui_kit::slide_kit::HINT.into();
+        }
         self.view_hint()
+    }
+    crate::slide_app_hooks!();
+    fn instrument_settings(&self) -> Vec<crate::app::Setting> {
+        if self.slide.is_some() {
+            return (0..slide::N).map(|i| crate::app::Setting { label: slide::label(self, i), value: slide::value(self, i) }).collect();
+        }
+        self.slint_rows().into_iter().filter(|(_, _, group)| !group).map(|(label, value, _)| crate::app::Setting { label, value }).collect()
     }
     fn needs_background_audio(&self) -> bool {
         self.sh.meters.iter().any(|m| m.get() > 0.002) || self.sh.bass.meter.get() > 0.002
@@ -1420,6 +1457,12 @@ impl App for DrumApp {
         self.pointer(x, y);
     }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         SlintExtra::Daw(self.frame())
     }
     fn background_tick(&mut self) {
@@ -1440,6 +1483,14 @@ impl App for DrumApp {
             self.status.clear();
         }
         self.clear_armed = self.clear_armed.saturating_sub(1);
+        if let Some(mut s) = self.slide.take() {
+            // the slide takes the knobs, shoulders and D-pad; the pads play as ever
+            self.handle(&crate::ui_kit::slide_kit::Slide::strip(input));
+            self.background_tick();
+            s.tick(self, input);
+            self.slide = Some(s);
+            return;
+        }
         self.handle(input);
         self.background_tick();
     }
@@ -1495,6 +1546,10 @@ impl App for DrumApp {
         rows
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
+        if self.slide.is_some() {
+            crate::app::play_kit::PlayHost::kit_edit(self, index, delta);
+            return;
+        }
         let pre = 1 + self.bass_route.settings().len();
         if index < pre {
             if index == 0 { self.bass_route.step(delta) } else { self.bass_route.adjust(index - 1, delta) }
@@ -1549,5 +1604,11 @@ impl App for DrumApp {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(DrumApp::new(Clock::shared(), ctx.get(), ctx.get(), ctx.get(), ctx.try_get()))
+    Box::new(DrumApp::new(Clock::shared(), ctx.get(), ctx.get(), ctx.get(), ctx.try_get()).with_slide())
+}
+
+/// A fresh app with the slide up, for the slide's tests.
+#[cfg(test)]
+pub fn slide_test_app() -> DrumApp {
+    DrumApp::new(Arc::new(Clock::new()), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()), None).with_slide()
 }
