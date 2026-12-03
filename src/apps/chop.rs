@@ -1130,6 +1130,8 @@ pub struct Chop {
     grab_dx: f32,
     // Retire clips on the UI thread after the engine drops its cached Arc.
     retired_loops: Vec<Arc<Vec<f32>>>,
+    /// The slide (`slide_kit`); `None` in a bare `Chop::new` (the older tests), set by `create`.
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
 }
 
 impl Chop {
@@ -1233,6 +1235,7 @@ impl Chop {
             touch: None,
             grab_dx: 0.0,
             retired_loops: Vec::new(),
+            slide: None,
         };
         c.connect();
         c.load_bank(true);
@@ -2473,6 +2476,345 @@ impl Chop {
     }
 }
 
+// ---------------------------------------------------------------- the slide's controls (chop_slide.rs)
+
+use super::chop_slide as sl;
+use crate::app::play_kit::PlayHost;
+
+const TAKES: [&str; 5] = ["IDLE", "SOURCE", "BOUNCE", "REC LOOP", "LOOP"];
+const MODES: [&str; 6] = ["ONE", "GATE", "LOOP", "ONE R", "GATE R", "LOOP R"];
+
+impl Chop {
+    /// What the slide's pictures read besides the controls: per pad of the bank (lane: has a sample, playhead or -1,
+    /// seconds played), the picked pad's wave, the level, how long the take is and where the loop head is.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let bank = self.pad / BANK_PADS;
+        let pads = self.s.pads.lock().unwrap();
+        let lanes = (0..BANK_PADS)
+            .map(|k| {
+                let i = bank * BANK_PADS + k;
+                let p = &pads[i];
+                let secs = p.data.as_ref().map_or(0.0, |d| d.len() as f32 / SR * (p.set.end - p.set.start).max(0.0));
+                vec![p.data.is_some() as u8 as f32, self.s.playhead[i].get(), secs]
+            })
+            .collect();
+        let curve = match &pads[self.pad].data {
+            Some(d) if !d.is_empty() => (0..168)
+                .map(|i| {
+                    let a = d.len() * i / 168;
+                    let b = (d.len() * (i + 1) / 168).max(a + 1).min(d.len());
+                    let step = ((b - a) / 48).max(1);
+                    d[a.min(b - 1)..b].iter().step_by(step).fold(0.0f32, |m, x| m.max(x.abs())).min(1.0)
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let loop_secs = self.s.loop_clip.lock().unwrap().as_ref().map_or(0.0, |c| c.len() as f32 / SR);
+        let meters = vec![
+            ("level".to_string(), self.s.level.get()),
+            ("recsecs".to_string(), if self.s.recording.load(Ordering::Relaxed) != 0 { self.s.rec_len.load(Ordering::Relaxed) as f32 / SR } else { 0.0 }),
+            ("looplen".to_string(), loop_secs),
+            ("loophead".to_string(), self.s.loop_head.get()),
+        ];
+        crate::ui_kit::slide_kit::Live { meters, lanes, curve, status: if self.message.1 > 0 { self.message.0.clone() } else { String::new() }, running: App::running(self), ..Default::default() }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+
+    fn with_set<R>(&mut self, f: impl FnOnce(&mut PadSet) -> R) -> R {
+        let mut pads = self.s.pads.lock().unwrap();
+        f(&mut pads[self.pad].set)
+    }
+
+    /// Mode and direction as one step: one-shot, gate, loop, then the same backwards.
+    fn mode_step(&self) -> usize {
+        let pads = self.s.pads.lock().unwrap();
+        let s = &pads[self.pad].set;
+        (match s.mode {
+            Mode::OneShot => 0,
+            Mode::Gate => 1,
+            Mode::Loop => 2,
+        }) + if s.reverse { 3 } else { 0 }
+    }
+
+    fn set_mode_step(&mut self, k: usize) {
+        let k = k.min(5);
+        self.with_set(|s| {
+            s.mode = [Mode::OneShot, Mode::Gate, Mode::Loop][k % 3];
+            s.reverse = k >= 3;
+        });
+    }
+
+    /// 0 idle, 1 recording the source, 2 bouncing Chop's own output, 3 recording (or armed for) a performance loop, 4 the loop playing.
+    fn take_step(&self) -> usize {
+        match self.s.recording.load(Ordering::Relaxed) {
+            1 => 1,
+            2 => 2,
+            3 => 3,
+            _ if self.s.loop_armed.load(Ordering::Acquire) => 3,
+            _ if self.s.loop_playing.load(Ordering::Relaxed) => 4,
+            _ => 0,
+        }
+    }
+
+    /// One move towards take step `t`: a running take is stopped first (the next move starts the one asked for).
+    fn apply_take(&mut self, t: usize) {
+        let cur = self.take_step();
+        if cur == t {
+            return;
+        }
+        if (1..=3).contains(&cur) {
+            self.record(cur);
+            return;
+        }
+        if cur == 4 {
+            self.toggle_loop();
+        }
+        match t {
+            1..=3 => self.record(t),
+            4 => {
+                if !self.s.loop_playing.load(Ordering::Relaxed) {
+                    self.toggle_loop();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn default_source(&self) -> usize {
+        let names = self.bus.names();
+        names.iter().position(|n| n == "Hardware input").or_else(|| names.iter().position(|n| n.contains("Audio In"))).unwrap_or(NO_SOURCE)
+    }
+
+    /// The source as a position among the bus's sources (0 is none), and how many sources there are.
+    fn source_pos(&self) -> (usize, usize) {
+        let len = self.bus.names().len();
+        (if self.source == NO_SOURCE { 0 } else { (self.source + 1).min(len) }, len)
+    }
+
+    fn step_source(&mut self, d: i32) {
+        self.source = self.bus.cycle(self.source, d);
+        self.connect();
+    }
+
+    fn fx_of(&self, i: usize) -> (usize, usize) {
+        ((i - sl::FX1) / 3, (i - sl::FX1) % 3)
+    }
+}
+
+impl PlayHost for Chop {
+    fn kit_control_count(&self) -> usize {
+        sl::N
+    }
+
+    fn kit_label(&self, i: usize) -> String {
+        if (sl::FX1..=sl::FX2B).contains(&i) {
+            let (slot, which) = self.fx_of(i);
+            let kind = self.s.fx.lock().unwrap()[slot].kind;
+            if which > 0 && kind > 0 {
+                return format!("{} {}", slot + 1, FX_PARAMS[kind][which - 1]);
+            }
+        }
+        sl::NAMES.get(i).copied().unwrap_or("").to_string()
+    }
+
+    fn kit_value(&self, i: usize) -> String {
+        match i {
+            sl::START | sl::END | sl::PITCH | sl::GAIN => {
+                let pads = self.s.pads.lock().unwrap();
+                let s = &pads[self.pad].set;
+                match i {
+                    sl::START => format!("{:.1}%", s.start * 100.0),
+                    sl::END => format!("{:.1}%", s.end * 100.0),
+                    sl::PITCH => format!("{:+.0} st", s.pitch),
+                    _ => format!("{:.0}%", s.gain * 100.0),
+                }
+            }
+            sl::MODE => MODES[self.mode_step()].to_string(),
+            sl::TEMPO => format!("{:.0}", self.s.tempo.get()),
+            sl::TAKE => {
+                let t = self.take_step();
+                if t == 3 && self.s.loop_armed.load(Ordering::Acquire) { "ARMED".to_string() } else { TAKES[t].to_string() }
+            }
+            sl::PAD => format!("{}", self.pad + 1),
+            sl::SOURCE => self.bus.source_name(self.source),
+            sl::CHOP => CHOPS[self.chop].to_string(),
+            sl::FX1..=sl::FX2B => {
+                let (slot, which) = self.fx_of(i);
+                let fx = self.s.fx.lock().unwrap()[slot];
+                match which {
+                    0 => FX_NAMES[fx.kind].to_string(),
+                    1 => format!("{:.0}", fx.a * 100.0),
+                    _ => format!("{:.0}", fx.b * 100.0),
+                }
+            }
+            _ => String::new(),
+        }
+    }
+
+    fn kit_norm(&self, i: usize) -> Option<f32> {
+        Some(match i {
+            sl::START | sl::END | sl::PITCH | sl::GAIN => {
+                let pads = self.s.pads.lock().unwrap();
+                let s = &pads[self.pad].set;
+                match i {
+                    sl::START => s.start,
+                    sl::END => s.end,
+                    sl::PITCH => (s.pitch + 24.0) / 48.0,
+                    _ => s.gain / 2.0,
+                }
+            }
+            sl::MODE => self.mode_step() as f32 / 5.0,
+            sl::TEMPO => (self.s.tempo.get() - 40.0) / 200.0,
+            sl::TAKE => self.take_step() as f32 / 4.0,
+            sl::PAD => self.pad as f32 / (PADS - 1) as f32,
+            sl::SOURCE => {
+                let (pos, len) = self.source_pos();
+                if len == 0 { 0.0 } else { pos as f32 / len as f32 }
+            }
+            sl::CHOP => self.chop as f32 / (CHOPS.len() - 1) as f32,
+            sl::FX1..=sl::FX2B => {
+                let (slot, which) = self.fx_of(i);
+                let fx = self.s.fx.lock().unwrap()[slot];
+                match which {
+                    0 => fx.kind as f32 / (FX_NAMES.len() - 1) as f32,
+                    1 => fx.a,
+                    _ => fx.b,
+                }
+            }
+            _ => return None,
+        }
+        .clamp(0.0, 1.0))
+    }
+
+    fn kit_stepped(&self, i: usize) -> bool {
+        matches!(i, sl::MODE | sl::TAKE | sl::CHOP | sl::FX1 | sl::FX2)
+    }
+
+    fn kit_steps(&self, i: usize) -> usize {
+        match i {
+            sl::MODE => MODES.len(),
+            sl::TAKE => TAKES.len(),
+            sl::CHOP => CHOPS.len(),
+            sl::FX1 | sl::FX2 => FX_NAMES.len(),
+            _ => 0,
+        }
+    }
+
+    fn kit_edit(&mut self, i: usize, delta: i32) {
+        let (df, sg) = (delta as f32, delta.signum());
+        match i {
+            sl::START => self.with_set(|s| s.start = (s.start + df * 0.005).clamp(0.0, (s.end - 0.001).max(0.0))),
+            sl::END => self.with_set(|s| s.end = (s.end + df * 0.005).clamp((s.start + 0.001).min(1.0), 1.0)),
+            sl::PITCH => self.with_set(|s| s.pitch = (s.pitch + df).clamp(-24.0, 24.0)),
+            sl::GAIN => self.with_set(|s| s.gain = (s.gain + df * 0.05).clamp(0.0, 2.0)),
+            sl::MODE => {
+                let k = (self.mode_step() as i32 + sg).rem_euclid(MODES.len() as i32) as usize;
+                self.set_mode_step(k);
+            }
+            sl::TEMPO => self.s.tempo.set((self.s.tempo.get().round() + df).clamp(40.0, 240.0)),
+            sl::TAKE => {
+                let t = (self.take_step() as i32 + sg).clamp(0, TAKES.len() as i32 - 1) as usize;
+                self.apply_take(t);
+            }
+            sl::PAD => self.pad = (self.pad as i32 + sg).rem_euclid(PADS as i32) as usize,
+            sl::SOURCE => self.step_source(sg),
+            sl::CHOP => self.chop = (self.chop as i32 + sg).rem_euclid(CHOPS.len() as i32) as usize,
+            sl::FX1..=sl::FX2B => {
+                let (slot, which) = self.fx_of(i);
+                let mut fx = self.s.fx.lock().unwrap();
+                let f = &mut fx[slot];
+                match which {
+                    0 => f.kind = (f.kind as i32 + sg).rem_euclid(FX_NAMES.len() as i32) as usize,
+                    1 => f.a = (f.a + df * 0.02).clamp(0.0, 1.0),
+                    _ => f.b = (f.b + df * 0.02).clamp(0.0, 1.0),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn kit_reset(&mut self, i: usize) {
+        match i {
+            sl::START => self.with_set(|s| s.start = 0.0),
+            sl::END => self.with_set(|s| s.end = 1.0),
+            sl::PITCH => self.with_set(|s| s.pitch = 0.0),
+            sl::GAIN => self.with_set(|s| s.gain = 1.0),
+            sl::MODE => self.set_mode_step(0),
+            sl::TEMPO => self.s.tempo.set(90.0),
+            sl::TAKE => {
+                let t = self.take_step();
+                if (1..=3).contains(&t) {
+                    self.record(t);
+                }
+                self.clear_loop();
+            }
+            sl::PAD => self.pad = 0,
+            sl::SOURCE => {
+                self.source = self.default_source();
+                self.connect();
+            }
+            sl::CHOP => self.chop = 0,
+            sl::FX1..=sl::FX2B => {
+                let (slot, which) = self.fx_of(i);
+                let mut fx = self.s.fx.lock().unwrap();
+                match which {
+                    0 => fx[slot].kind = 0,
+                    1 => fx[slot].a = 0.5,
+                    _ => fx[slot].b = 0.5,
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn kit_set_norm(&mut self, i: usize, v: f32) {
+        let v = v.clamp(0.0, 1.0);
+        match i {
+            sl::START => self.with_set(|s| s.start = v.clamp(0.0, (s.end - 0.001).max(0.0))),
+            sl::END => self.with_set(|s| s.end = v.clamp((s.start + 0.001).min(1.0), 1.0)),
+            sl::PITCH => self.with_set(|s| s.pitch = (v * 48.0 - 24.0).round()),
+            sl::GAIN => self.with_set(|s| s.gain = v * 2.0),
+            sl::MODE => self.set_mode_step((v * 5.0).round() as usize),
+            sl::TEMPO => self.s.tempo.set((40.0 + v * 200.0).round()),
+            sl::TAKE => self.apply_take((v * 4.0).round() as usize),
+            sl::PAD => self.pad = (v * (PADS - 1) as f32).round() as usize,
+            sl::SOURCE => {
+                let (_, len) = self.source_pos();
+                let target = (v * len as f32).round() as usize;
+                for _ in 0..len + 2 {
+                    let pos = self.source_pos().0;
+                    if pos == target {
+                        break;
+                    }
+                    self.step_source(if target > pos { 1 } else { -1 });
+                }
+            }
+            sl::CHOP => self.chop = (v * (CHOPS.len() - 1) as f32).round() as usize,
+            sl::FX1..=sl::FX2B => {
+                let (slot, which) = self.fx_of(i);
+                let mut fx = self.s.fx.lock().unwrap();
+                match which {
+                    0 => fx[slot].kind = (v * (FX_NAMES.len() - 1) as f32).round() as usize,
+                    1 => fx[slot].a = v,
+                    _ => fx[slot].b = v,
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Removes silence from the start of a recording (the time before the
 /// first sound), keeping 5 ms of it.
 fn trim(data: &[f32]) -> Vec<f32> {
@@ -2502,15 +2844,9 @@ impl App for Chop {
             self.collect();
         }
     }
-    // A source lists the pad's Edit rows whatever view Chop is showing.
+    // The slide's controls (the pad's trim, tune and mode first), whatever view Chop is showing.
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
-        self.rows_for(View::Edit)
-            .into_iter()
-            .map(|(label, value)| crate::app::Setting {
-                label: label.into(),
-                value,
-            })
-            .collect()
+        crate::app::play_kit::settings_of(self)
     }
     fn controller_settings(&self) -> Option<Vec<crate::app::Setting>> {
         let mut settings = vec![
@@ -2552,17 +2888,9 @@ impl App for Chop {
         }
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
-        let Some(edit) = VIEWS.iter().position(|v| *v == View::Edit) else {
-            return;
-        };
-        let (view, row) = (
-            std::mem::replace(&mut self.view, edit),
-            std::mem::replace(&mut self.row, index),
-        );
-        self.edit(delta);
-        self.view = view;
-        self.row = row;
+        crate::app::play_kit::adjust_in(self, index, delta)
     }
+    crate::slide_app_hooks!();
     fn slint_library_search(&mut self, query: &str) {
         self.stop_preview();
         self.library_query = query.to_lowercase();
@@ -2581,10 +2909,13 @@ impl App for Chop {
             self.touch_at(x, y);
         }
     }
-    fn wants_fullscreen(&self) -> bool {
-        true
-    }
     fn slint_extra(&mut self) -> SlintExtra {
+        if self.slide.is_some() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => SlintExtra::Screen(e),
+                None => SlintExtra::None,
+            };
+        }
         let pads = self.s.pads.lock().unwrap();
         let selected = self.library.get(self.lib_index);
         let audition = self.s.preview_playing.load(Ordering::Acquire)
@@ -2834,6 +3165,10 @@ impl App for Chop {
     }
 
     fn tick(&mut self, input: &Input) {
+        // With the slide up the knobs, shoulders and D-pad are the slide's; the pads play as ever.
+        let stripped = crate::ui_kit::slide_kit::Slide::strip(input);
+        let slid_input = input;
+        let input = if self.slide.is_some() { &stripped } else { input };
         self.s.picked.store(self.pad, Ordering::Relaxed);
         self.retired_loops.retain(|c| Arc::strong_count(c) > 1);
         self.poll += 1;
@@ -2877,6 +3212,10 @@ impl App for Chop {
         self.bank = self.pad / BANK_PADS;
         if self.message.1 > 0 {
             self.message.1 -= 1;
+        }
+        if let Some(mut sl) = self.slide.take() {
+            sl.tick(self, slid_input);
+            self.slide = Some(sl);
         }
     }
 
@@ -3233,8 +3572,19 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
         media,
     );
     chop.samples = root.join("samples");
+    chop.slide = Some(crate::ui_kit::slide_kit::Slide::new(&super::chop_slide::SPEC));
     chop.jacks = crate::modbus::ModuleJacks::register(&modbus, NAME, crate::modbus::jack::ALL);
     Box::new(chop)
+}
+
+/// A fresh app for the slide's tests: a source on the bus, no saves.
+#[cfg(test)]
+pub fn slide_test_app() -> Chop {
+    let bus = Arc::new(AudioBus::new());
+    let _input = bus.register("Hardware input");
+    let mut c = Chop::new(Sound::detached(), bus, None, None, PathBuf::from("/nonexistent"));
+    c.slide = Some(crate::ui_kit::slide_kit::Slide::new(&super::chop_slide::SPEC));
+    c
 }
 
 #[cfg(test)]
