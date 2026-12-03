@@ -65,6 +65,9 @@ pub mod face;
 pub mod snap; // snap
 #[path = "bloom/ui.rs"]
 pub mod ui;
+/// The slide (`slide_kit`, the "Tentacles" look in `anemone_slide.rs`).
+#[path = "anemone_slide.rs"]
+pub mod slide;
 
 #[cfg(test)]
 #[path = "bloom/bell_tests.rs"]
@@ -1214,6 +1217,10 @@ pub struct BloomApp {
     /// ROVE (touch) or SNAP (keys only); the simulator and the tests set it.
     pub layout: crate::snap_input::Layout, // snap
     pub snap: snap::SnapState, // snap
+    /// The slide; `None` in the older tests (they drive the face), and unused on the SNAP (`slide_on`).
+    slide: Option<crate::ui_kit::slide_kit::Slide>,
+    /// A finger that went down on one of HOME's keys, until it lifts.
+    key_down: bool,
 }
 
 /// One note route per shape: shape 1's is "Anemone Shape 1" on the note bus.
@@ -1304,6 +1311,8 @@ impl BloomApp {
             face: FaceState::new(),
             layout: snap::ROVE, // snap
             snap: snap::SnapState::default(), // snap
+            slide: if cfg!(test) { None } else { Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC)) },
+            key_down: false,
         }
     }
 
@@ -2152,6 +2161,107 @@ impl BloomApp {
     }
 }
 
+impl BloomApp {
+    /// The slide is up (on the Rove screen; the SNAP has its own keys and picture).
+    fn slide_on(&self) -> bool {
+        self.slide.is_some() && !self.layout.is_snap()
+    }
+
+    /// What the slide's pictures read besides the controls: the focused shape's orbit, the flares, every shape's counts.
+    fn slide_live(&self) -> crate::ui_kit::slide_kit::Live {
+        let v = self.bloom_visual();
+        let sp = &self.params.shapes[v.shape_index];
+        let meta = vec![v.shape_index as f32, v.running as u8 as f32, v.outer.len() as f32, v.inner.len() as f32, self.face.bell_age];
+        let outer: Vec<f32> = v.outer.iter().flat_map(|o| [o.0, o.1, o.2 as u8 as f32, o.3 as u8 as f32]).collect();
+        let inner: Vec<f32> = v.inner.iter().flat_map(|d| [d.0, d.1, d.2 as u8 as f32, d.3]).collect();
+        let run: Vec<f32> = self.params.shapes.iter().map(|s| s.running.load(Ordering::Relaxed) as u8 as f32).collect();
+        let counts: Vec<f32> = self
+            .params
+            .shapes
+            .iter()
+            .map(|s| s.dots.load(Ordering::Relaxed) as f32)
+            .chain(self.params.shapes.iter().map(|s| s.outer.load(Ordering::Relaxed) as f32))
+            .collect();
+        let mut scale = vec![0.0f32; 12];
+        for i in resolved_scale_intervals(sp) {
+            scale[i.rem_euclid(12) as usize] = 1.0;
+        }
+        scale.push(sp.root.load(Ordering::Relaxed) as f32);
+        crate::ui_kit::slide_kit::Live {
+            lanes: vec![meta, outer, inner, run, counts, self.face.flash_outer.to_vec(), self.face.flash_dot.to_vec(), scale],
+            status: v.pattern_name,
+            running: Some(v.running),
+            ..Default::default()
+        }
+    }
+
+    fn slide_with<R>(&mut self, f: impl FnOnce(&mut dyn PlayHost) -> R) -> R {
+        f(self)
+    }
+
+    /// One frame with the slide up: the play kit as ever (pads, stick, hands, the Custom Scale editor), with the knobs,
+    /// shoulders and D-pad left to the slide.
+    fn tick_slide(&mut self, input: &Input) {
+        use crate::ui_kit::slide_kit::Slide;
+        self.face_advance();
+        if face::is_action(input) {
+            self.greet();
+        }
+        if self.custom_scale_edit.is_some() && !self.on_scale_layer() {
+            self.kit.set_native(SCALE_LAYER);
+        }
+        self.kit.menu = false;
+        let stripped = Slide::strip(input);
+        let mut play = std::mem::take(&mut self.kit);
+        let step = play.tick(self, &stripped);
+        self.kit = play;
+        if let Some(mut s) = self.slide.take() {
+            s.tick(self, input);
+            self.slide = Some(s);
+        }
+        if let Some(shape) = self.custom_scale_edit {
+            self.tick_custom_scale_edit(shape, &step.input);
+            if self.custom_scale_edit.is_none() && self.on_scale_layer() {
+                self.kit.next_layer();
+            }
+        }
+    }
+
+    /// A finger landing on one of HOME's keys (a shape, the orbit, RUN, STOP ALL, BELL, RANDOM). True when one took it.
+    fn home_key(&mut self, x: f32, y: f32) -> bool {
+        let Some(s) = self.slide.as_ref() else { return false };
+        if s.scroll.abs() > 0.5 {
+            return false;
+        }
+        let Some(key) = slide::key_at(x, y) else { return false };
+        let was_greeted = self.face.greeted;
+        self.greet();
+        match key {
+            slide::Key::Tile(i) => self.set_focus_shape(i.min(NUM_SHAPES - 1)),
+            slide::Key::Orbit | slide::Key::Run => self.toggle_running(),
+            slide::Key::StopAll => self.hush(),
+            slide::Key::Bell => {
+                if was_greeted {
+                    self.ring_bell();
+                }
+            }
+            slide::Key::Random => {
+                let s = self.focus_shape();
+                self.reset(Selection::Randomize(s));
+            }
+        }
+        true
+    }
+
+    /// Points the slide's theme file at another folder (tests).
+    #[cfg(test)]
+    pub fn set_slide_dir(&mut self, dir: std::path::PathBuf) {
+        if let Some(s) = self.slide.as_mut() {
+            s.set_dir(dir);
+        }
+    }
+}
+
 impl PlayHost for BloomApp {
     fn kit_control_count(&self) -> usize {
         KIT_CONTROLS
@@ -2363,7 +2473,65 @@ impl App for BloomApp {
         self.windowed_rows(visible)
     }
 
+    fn wants_fullscreen(&self) -> bool {
+        self.slide_on()
+    }
+    fn wide(&self) -> Option<&'static crate::ui_kit::pan::WideSpec> {
+        self.slide.as_ref().filter(|_| self.slide_on()).map(|s| s.spec.wide)
+    }
+    fn wide_modal(&self) -> bool {
+        self.slide_on()
+    }
+    fn platter(&self) -> Option<crate::platter::Motor> {
+        self.slide.as_ref().filter(|_| self.slide_on()).map(|s| s.motor)
+    }
+    fn paint_window(&mut self, _view_x: i32, _w: i32, _h: i32) -> Vec<u8> {
+        if !self.slide_on() {
+            return Vec::new();
+        }
+        let live = self.slide_live();
+        match self.slide.take() {
+            Some(s) => {
+                let out = self.slide_with(|h| s.paint(&*h, live));
+                self.slide = Some(s);
+                out
+            }
+            None => Vec::new(),
+        }
+    }
+    /// HOME's own keys answer first (the finger stays theirs until it lifts); everything else is the slide's.
+    fn slint_pointer_wide(&mut self, x: f32, y: f32, _view_x: f32) -> bool {
+        if !self.slide_on() {
+            return false;
+        }
+        let lift = x < 0.0 || y < 0.0;
+        if self.key_down {
+            if lift {
+                self.key_down = false;
+            }
+            return true;
+        }
+        if !lift && self.home_key(x, y) {
+            self.key_down = true;
+            return true;
+        }
+        match self.slide.take() {
+            Some(mut s) => {
+                let r = self.slide_with(|h| s.pointer(h, x, y));
+                self.slide = Some(s);
+                r
+            }
+            None => false,
+        }
+    }
+
     fn slint_extra(&mut self) -> crate::app::SlintExtra {
+        if self.slide_on() {
+            return match crate::ui_kit::pan::rest_picture(self, 0) {
+                Some(e) => crate::app::SlintExtra::Screen(e),
+                None => crate::app::SlintExtra::None,
+            };
+        }
         // The full menu (R1) is the list; the play view is the face: the orbit, the shapes and the paged rows (face.rs).
         if self.kit.menu && !self.layout.is_snap() {
             return crate::app::SlintExtra::None;
@@ -2423,6 +2591,10 @@ impl App for BloomApp {
     }
 
     fn tick(&mut self, input: &Input) {
+        if self.slide_on() {
+            self.tick_slide(input);
+            return;
+        }
         self.face_advance();
         if self.layout.is_snap() {
             // snap: the SNAP has its own keys (snap.rs)
@@ -3779,4 +3951,12 @@ mod stack_tests {
         let mut buf = vec![0.0f32; 512 * 2];
         bed.check(|| p.process(&mut buf, 2, 48_000.0), false);
     }
+}
+
+/// A fresh app with its slide up, for the slide's tests (the older tests drive the face, so `new` leaves it off there).
+#[cfg(test)]
+pub fn slide_test_app() -> BloomApp {
+    let mut app = BloomApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(1.0)), Arc::new(ModBus::new()), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
+    app.slide = Some(crate::ui_kit::slide_kit::Slide::new(&slide::SPEC));
+    app
 }
