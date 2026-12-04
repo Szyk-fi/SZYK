@@ -158,9 +158,20 @@ impl Reso2 {
     pub fn tick(&mut self, x: f32) -> f32 {
         let y = self.b1 * self.y1 + self.b2 * self.y2 + self.g * x;
         self.y2 = self.y1;
-        self.y1 = y;
+        self.y1 = fz(y);
         y
     }
+}
+
+/// Flushes a decaying state to zero before it goes subnormal. Without it a ringing mode, a spring or a reverb line
+/// that has died to 1e-38 costs 20-30 times a normal sample on x86 (measured: a wooden BAR went from 13 to 396 ns a
+/// sample). The device's Cortex-M55 can flush in hardware; this keeps the simulation honest without touching the
+/// audio thread's global float mode, which other apps share.
+#[inline(always)]
+pub fn fz(x: f32) -> f32 {
+    // adding and taking away 1e-18 rounds anything below about 1e-25 to exactly zero, without a branch (the f32
+    // ulp at 1e-18 is about 1e-25); ordinary signals lose nothing they could hear
+    (x + 1e-18) - 1e-18
 }
 
 /// Zavalishin's topology-preserving state-variable filter (stable under any setting).
@@ -192,8 +203,8 @@ impl Svf {
         let v3 = v0 - self.ic2;
         let v1 = self.a1 * self.ic1 + self.a2 * v3;
         let v2 = self.ic2 + self.a2 * self.ic1 + self.a3 * v3;
-        self.ic1 = 2.0 * v1 - self.ic1;
-        self.ic2 = 2.0 * v2 - self.ic2;
+        self.ic1 = fz(2.0 * v1 - self.ic1);
+        self.ic2 = fz(2.0 * v2 - self.ic2);
         (v2, v1, v0 - self.k * v1 - v2)
     }
 }
@@ -209,7 +220,7 @@ impl Ap1 {
     #[inline]
     pub fn tick(&mut self, x: f32) -> f32 {
         let y = self.a * x + self.z;
-        self.z = x - self.a * y;
+        self.z = fz(x - self.a * y);
         y
     }
 }
@@ -217,12 +228,16 @@ impl Ap1 {
 /// Reads a circular buffer `d` samples behind `w` (fractional, linear).
 #[inline]
 fn tap(buf: &[f32], w: usize, d: f32) -> f32 {
+    // every delay buffer here is a power of two long, so a mask wraps it (an integer divide per tap cost
+    // a third of the whole engine with a lane of springs)
     let n = buf.len();
+    debug_assert!(n.is_power_of_two());
+    let mask = n - 1;
     let d = d.clamp(1.0, (n - 2) as f32);
-    let i = d.floor();
-    let f = d - i;
-    let a = buf[(w + n - i as usize) % n];
-    let b = buf[(w + n - i as usize - 1) % n];
+    let i = d as usize;
+    let f = d - i as f32;
+    let a = buf[(w + n - i) & mask];
+    let b = buf[(w + n - i - 1) & mask];
     a + (b - a) * f
 }
 
@@ -540,7 +555,7 @@ impl Voice {
                 for i in n..BUF {
                     self.buf[i] = 0.0;
                 }
-                s.w = n % BUF;
+                s.w = n & (BUF - 1);
                 Eng::Str(s)
             }
             S_DUST => {
@@ -700,12 +715,12 @@ impl Voice {
                         if v.abs() > s.th && self.rng.uni() < 0.02 * s.amount {
                             s.rattle = 1.0;
                         }
-                        s.rattle *= 0.996;
+                        s.rattle = fz(s.rattle * 0.996);
                         extra = s.rbp.tick(self.rng.bi() * s.rattle).1 * 0.5 * s.amount;
                     }
                 }
-                buf[s.w] = v * s.g;
-                s.w = (s.w + 1) % BUF;
+                buf[s.w] = fz(v * s.g);
+                s.w = (s.w + 1) & (BUF - 1);
                 // a rattling snare or paper on a hot pluck can stack past full scale; it saturates instead, as a buzzing
                 // bridge does (tanh is linear at ordinary levels, so the plain string is unchanged in shape)
                 (y * 0.75 + extra * 0.6).tanh() * 0.95
@@ -740,8 +755,8 @@ impl Voice {
                     mt.ph[2 * i] = (mt.ph[2 * i] + mt.inc[2 * i]).fract();
                     mt.ph[mi] = (mt.ph[mi] + mt.inc[mi]).fract();
                 }
-                mt.index *= mt.idec;
-                mt.amp *= mt.adec;
+                mt.index = fz(mt.index * mt.idec);
+                mt.amp = fz(mt.amp * mt.adec);
                 s * mt.amp * vel * 0.3
             }
             Eng::Fric(f) => {
@@ -756,7 +771,7 @@ impl Voice {
                 // rather than running past full scale. The gains are chosen by test (peak < 1), not by ear.
                 let y = match f.kind {
                     0 => {
-                        f.env = if (t as f32) * f.att < 1.0 { t as f32 * f.att } else { f.env * f.dec };
+                        f.env = if (t as f32) * f.att < 1.0 { t as f32 * f.att } else { fz(f.env * f.dec) };
                         let n = self.rng.bi();
                         let (_, b1, _) = f.f1.tick(n);
                         let (_, b2, _) = f.f2.tick(n);
@@ -775,7 +790,7 @@ impl Voice {
                         let n = BUF;
                         let dl = f.d;
                         let y = tap(buf, f.w, dl);
-                        let v = x + y * f.fb;
+                        let v = fz(x + y * f.fb);
                         buf[f.w] = v;
                         f.w = (f.w + 1) % n;
                         let (lp, _, _) = f.tone.tick(v);
@@ -808,19 +823,19 @@ impl Voice {
                 }
                 sp.wait = sp.wait.saturating_sub(1);
                 if sp.can {
-                    let o1 = tap(&self.buf2, sp.w % BUF2, sp.d1);
-                    let o2 = tap(&self.buf2, (sp.w + BUF2 / 2) % BUF2, sp.d2);
-                    sp.lp[0] += (o1 - sp.lp[0]) * sp.lpc;
-                    sp.lp[1] += (o2 - sp.lp[1]) * sp.lpc;
+                    let o1 = tap(&self.buf2, sp.w & (BUF2 - 1), sp.d1);
+                    let o2 = tap(&self.buf2, (sp.w + BUF2 / 2) & (BUF2 - 1), sp.d2);
+                    sp.lp[0] = fz(sp.lp[0] + (o1 - sp.lp[0]) * sp.lpc);
+                    sp.lp[1] = fz(sp.lp[1] + (o2 - sp.lp[1]) * sp.lpc);
                     // the two delays share one buffer, half a buffer apart (each is shorter than half)
                     let in1 = x + sp.g * (0.7 * sp.lp[0] + 0.3 * sp.lp[1]);
                     let in2 = x * 0.7 + sp.g * (0.3 * sp.lp[0] + 0.7 * sp.lp[1]);
                     let d = sp.drive;
-                    let w1 = sp.w % BUF2;
-                    let w2 = (sp.w + BUF2 / 2) % BUF2;
-                    self.buf2[w1] = (in1 * d).tanh() / d;
-                    self.buf2[w2] = (in2 * d).tanh() / d;
-                    sp.w = (sp.w + 1) % BUF2;
+                    let w1 = sp.w & (BUF2 - 1);
+                    let w2 = (sp.w + BUF2 / 2) & (BUF2 - 1);
+                    self.buf2[w1] = fz((in1 * d).tanh() / d);
+                    self.buf2[w2] = fz((in2 * d).tanh() / d);
+                    sp.w = (sp.w + 1) & (BUF2 - 1);
                     (o1 + o2) * 0.5 * vel
                 } else {
                     let o = tap(&self.buf, sp.w, sp.d1);
@@ -828,11 +843,11 @@ impl Voice {
                     for a in sp.ap.iter_mut() {
                         v = a.tick(v);
                     }
-                    sp.lp[0] += (v - sp.lp[0]) * sp.lpc;
-                    self.buf[sp.w] = x + sp.lp[0] * sp.g;
-                    sp.w = (sp.w + 1) % BUF;
+                    sp.lp[0] = fz(sp.lp[0] + (v - sp.lp[0]) * sp.lpc);
+                    self.buf[sp.w] = fz(x + sp.lp[0] * sp.g);
+                    sp.w = (sp.w + 1) & (BUF - 1);
                     // a gentle high-pass: a tank's transducers pass little bass
-                    sp.hp += (v - sp.hp) * 0.01;
+                    sp.hp = fz(sp.hp + (v - sp.hp) * 0.01);
                     // a kicked tank shakes its output transducer at once as well as down the spring
                     (v - sp.hp + 0.3 * x) * vel * 0.9
                 }
@@ -882,10 +897,10 @@ impl Voice {
             }
             Eng::Thump(t) => {
                 let f = t.f0 * (1.0 + t.depth * t.pe);
-                t.pe *= t.pdec;
+                t.pe = fz(t.pe * t.pdec);
                 t.ph = (t.ph + f / sr).fract();
                 let mut s = sin_cyc(t.ph) * t.amp;
-                t.amp *= t.adec;
+                t.amp = fz(t.amp * t.adec);
                 if t.click > 0 {
                     t.click -= 1;
                     s += self.rng.bi() * t.clickv;

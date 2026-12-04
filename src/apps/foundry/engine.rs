@@ -54,7 +54,7 @@ impl Diff {
         let n = self.buf.len();
         let d = self.buf[(self.w + n - self.len) % n];
         let y = -g * x + d;
-        self.buf[self.w] = x + g * y;
+        self.buf[self.w] = fz(x + g * y);
         self.w = (self.w + 1) % n;
         y
     }
@@ -95,8 +95,8 @@ impl Space {
             let a = self.comb[i][(self.cw + cn - di as usize) % cn];
             let bb = self.comb[i][(self.cw + cn - di as usize - 1) % cn];
             let y = a + (bb - a) * f;
-            self.clp[i] += (y - self.clp[i]) * k.clpc;
-            self.comb[i][self.cw] = cin * (1.0 - k.cfb) * 2.0 + k.cfb * self.clp[i];
+            self.clp[i] = fz(self.clp[i] + (y - self.clp[i]) * k.clpc);
+            self.comb[i][self.cw] = fz(cin * (1.0 - k.cfb) * 2.0 + k.cfb * self.clp[i]);
             res[i] = y;
         }
         self.cw = (self.cw + 1) % cn;
@@ -110,12 +110,12 @@ impl Space {
         for i in 0..4 {
             let d = k.ld[i];
             o[i] = self.line[i][(self.lw + n - d) % n];
-            self.lp[i] += (o[i] - self.lp[i]) * k.lpc;
+            self.lp[i] = fz(self.lp[i] + (o[i] - self.lp[i]) * k.lpc);
         }
         let s = (self.lp[0] + self.lp[1] + self.lp[2] + self.lp[3]) * 0.5;
         for i in 0..4 {
             let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
-            self.line[i][self.lw] = x * sign * 0.5 + k.lg[i] * (self.lp[i] - s);
+            self.line[i][self.lw] = fz(x * sign * 0.5 + k.lg[i] * (self.lp[i] - s));
         }
         self.lw = (self.lw + 1) % n;
         let wl = (o[0] + o[2]) * k.ret;
@@ -421,7 +421,7 @@ impl Engine {
                     // DC blocker, then a soft clip that can never reach 1
                     let y = *x - self.dc[c2][0] + dc_r * self.dc[c2][1];
                     self.dc[c2][0] = *x;
-                    self.dc[c2][1] = y;
+                    self.dc[c2][1] = fz(y);
                     *x = (y * 0.7).tanh() * 0.98;
                 }
                 self.mono[i] = 0.5 * (o[0] + o[1]);
