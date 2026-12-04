@@ -507,11 +507,11 @@ fn g_safe(c: &mut Canvas, ctx: &Ctx, r: Rect) {
             Pen::new(c).rect(x - 1.0, area.y as f32 + k as f32 * 6.0, 2.0, 3.0, p.acc2, 1.0, N_);
         }
     }
-    txt(c, "LIMITER", r.x, r.y + 120, Face::M14, p.dim, -1, 0.5);
+    txt(c, "LIMITER", r.x, r.y + 104, Face::M14, p.dim, -1, 0.5);
     let gr = h(ctx, H_GR).clamp(0.0, 1.0);
-    meter(c, p, (r.x + 70) as f32, (r.y + 110) as f32, (r.w - 70) as f32, 12.0, 1.0 - gr, p.acc);
-    txt(c, "OUT", r.x, r.y + 142, Face::M14, p.dim, -1, 0.5);
-    meter(c, p, (r.x + 70) as f32, (r.y + 132) as f32, (r.w - 70) as f32, 12.0, h(ctx, H_OUT), p.acc2);
+    meter(c, p, (r.x + 70) as f32, (r.y + 94) as f32, (r.w - 70) as f32, 12.0, 1.0 - gr, p.acc);
+    txt(c, "OUT", r.x, r.y + 126, Face::M14, p.dim, -1, 0.5);
+    meter(c, p, (r.x + 70) as f32, (r.y + 116) as f32, (r.w - 70) as f32, 12.0, h(ctx, H_OUT), p.acc2);
     cap(c, ctx, &format!("GIG SAFE {}", if h(ctx, H_SAFE) > 0.5 { "ON" } else { "OFF" }), r.x, r.y + r.h - 4);
 }
 
