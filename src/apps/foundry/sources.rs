@@ -240,13 +240,18 @@ pub fn mode_ratios(src: usize) -> [f32; NM] {
         // Simply supported rectangular Kirchhoff plate, sides a and b = a * sqrt(2):
         // f_mn proportional to (m/a)^2 + (n/b)^2. The eight lowest (m, n), sorted.
         S_PLATE => {
-            let mut v: Vec<f32> = Vec::with_capacity(25);
-            for m in 1..=5 {
-                for n in 1..=5 {
-                    v.push((m * m) as f32 + (n * n) as f32 / 2.0);
+            // a fixed array and an insertion sort: this runs on the audio thread at every strike, so no Vec
+            let mut v = [0.0f32; 25];
+            for i in 0..25 {
+                let (m, n) = (i / 5 + 1, i % 5 + 1);
+                let x = (m * m) as f32 + (n * n) as f32 / 2.0;
+                let mut j = i;
+                while j > 0 && v[j - 1] > x {
+                    v[j] = v[j - 1];
+                    j -= 1;
                 }
+                v[j] = x;
             }
-            v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
             std::array::from_fn(|i| v[i] / v[0])
         }
         // Rayleigh's thin ring in inextensional bending, the usual model of a bowl or bell rim:
@@ -272,6 +277,7 @@ struct Modal {
     left: u32,
     len: u32,
     noise: f32,
+    norm: f32,
 }
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -347,6 +353,8 @@ struct Spring {
     lpc: f32,
     ap: [Ap1; 8],
     burst: u32,
+    /// Samples until the first trip down the delay comes back: the voice must not count as silent before it.
+    wait: u32,
     drive: f32,
     hp: f32,
 }
@@ -492,6 +500,9 @@ impl Voice {
                     n += 1;
                 }
                 md.n = n.max(1);
+                // the modes can all peak together, so the bank is scaled by the sum of its amplitudes: a unit-area pulse
+                // gives each two-pole resonator a peak of at most 1, which keeps the strike below full scale
+                md.norm = 0.75 / md.amp[..md.n].iter().sum::<f32>().max(1.0);
                 // contact time: 0.4 ms (hard, loud) to 6 ms (soft, quiet)
                 let hard = (0.25 + 0.55 * m + 0.2 * vel).clamp(0.0, 1.0);
                 md.len = ((0.0004 + 0.0056 * (1.0 - hard)) * sr).max(2.0) as u32;
@@ -616,6 +627,7 @@ impl Voice {
                 sp.g = 10f32.powf(-3.0 * sp.d1 / (t60 * sr));
                 sp.lpc = 1.0 - (-2.0 * PI * (500.0 + 6000.0 * (1.0 - damp)) / sr).exp();
                 sp.burst = (0.002 * sr) as u32;
+                sp.wait = sp.d1.max(sp.d2) as u32 + sp.burst + 2;
                 self.buf.iter_mut().for_each(|x| *x = 0.0);
                 self.buf2.iter_mut().for_each(|x| *x = 0.0);
                 Eng::Spring(sp)
@@ -664,7 +676,7 @@ impl Voice {
                 for i in 0..md.n {
                     s += md.modes[i].tick(x * md.amp[i]);
                 }
-                s * vel * 0.9
+                s * vel * md.norm
             }
             Eng::Str(s) => {
                 let buf = &mut self.buf;
@@ -694,7 +706,9 @@ impl Voice {
                 }
                 buf[s.w] = v * s.g;
                 s.w = (s.w + 1) % BUF;
-                y * 0.9 + extra
+                // a rattling snare or paper on a hot pluck can stack past full scale; it saturates instead, as a buzzing
+                // bridge does (tanh is linear at ordinary levels, so the plain string is unchanged in shape)
+                (y * 0.75 + extra * 0.6).tanh() * 0.95
             }
             Eng::Dust(d) => {
                 let mut imp = 0.0;
@@ -733,16 +747,20 @@ impl Voice {
             Eng::Fric(f) => {
                 let t = f.t;
                 f.t = f.t.saturating_add(1);
-                // the gesture: a rise and fall over its length (a hand that speeds up and slows down)
+                // the gesture: a rise and fall over its length (a hand that speeds up and slows down). The square root
+                // gets the hand moving within a few milliseconds, as a stroke does, rather than easing in from rest
                 let u = (t as f32 / f.dur.max(1) as f32).min(1.0);
-                let gest = if t < f.dur { (PI * u).sin() } else { 0.0 };
-                match f.kind {
+                let gest = if t < f.dur { (PI * u).sin().max(0.0).sqrt() } else { 0.0 };
+                // friction is driven, not struck: noise through a resonant band, ridges through a comb, slips that fall
+                // in step with a body mode all pile up (a squeal) to several times one event's ring. The sum saturates
+                // rather than running past full scale. The gains are chosen by test (peak < 1), not by ear.
+                let y = match f.kind {
                     0 => {
                         f.env = if (t as f32) * f.att < 1.0 { t as f32 * f.att } else { f.env * f.dec };
                         let n = self.rng.bi();
                         let (_, b1, _) = f.f1.tick(n);
                         let (_, b2, _) = f.f2.tick(n);
-                        (b1 + 0.6 * b2) * f.env * vel * 0.9
+                        (b1 + 0.6 * b2) * f.env * vel * 0.6
                     }
                     1 => {
                         let mut x = 0.0;
@@ -777,9 +795,10 @@ impl Voice {
                         }
                         let a = f.body[0].tick(x);
                         let b = f.body[1].tick(x);
-                        (a + 0.5 * b) * vel * 0.8
+                        (a + 0.5 * b) * vel * 0.5
                     }
-                }
+                };
+                y.tanh() * 0.95
             }
             Eng::Spring(sp) => {
                 let mut x = 0.0;
@@ -787,6 +806,7 @@ impl Voice {
                     sp.burst -= 1;
                     x = self.rng.bi() * 0.5;
                 }
+                sp.wait = sp.wait.saturating_sub(1);
                 if sp.can {
                     let o1 = tap(&self.buf2, sp.w % BUF2, sp.d1);
                     let o2 = tap(&self.buf2, (sp.w + BUF2 / 2) % BUF2, sp.d2);
@@ -813,7 +833,8 @@ impl Voice {
                     sp.w = (sp.w + 1) % BUF;
                     // a gentle high-pass: a tank's transducers pass little bass
                     sp.hp += (v - sp.hp) * 0.01;
-                    (v - sp.hp) * vel * 0.9
+                    // a kicked tank shakes its output transducer at once as well as down the spring
+                    (v - sp.hp + 0.3 * x) * vel * 0.9
                 }
             }
             Eng::Glitch(g) => {
@@ -899,7 +920,7 @@ impl Voice {
             Eng::Fric(f) => if f.kind == 0 { f.t as f32 * f.att >= 1.0 } else { f.t >= f.dur },
             Eng::Glitch(g) => g.t >= g.slice * g.reps,
             Eng::Modal(md) => md.left == 0,
-            Eng::Spring(sp) => sp.burst == 0,
+            Eng::Spring(sp) => sp.burst == 0 && sp.wait == 0,
             Eng::Thump(t) => t.click == 0,
             _ => true,
         }
@@ -986,16 +1007,30 @@ mod tests {
         }
     }
 
-    /// The modal bank rings at its lowest mode: the zero crossings of a soft, long BAR strike match the pitch.
+    /// The modal bank rings at its lowest mode: the strongest frequency between 100 and 400 Hz of a long, metallic
+    /// BAR strike is the pitch asked for (the second mode, 2.76 times up, lies outside that window).
     #[test]
     fn a_struck_bar_rings_at_its_pitch() {
-        let f0 = 220.0;
-        // size 0.5: no octave shift
-        let h = Hit { src: S_BAR, freq: f0, vel: 0.5, material: 0.0, size: 0.5, damp: 0.0, grit: 0.0, seed: 1 };
+        let f0 = 220.0f32;
+        // size 0.5: no octave shift; material 0.6 so the bar rings for over a second
+        let h = Hit { src: S_BAR, freq: f0, vel: 0.5, material: 0.6, size: 0.5, damp: 0.0, grit: 0.0, seed: 1 };
         let (out, _) = render(&h, 0.6);
-        let seg = &out[4800..24000];
-        let crossings = seg.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
-        let hz = crossings as f32 / (seg.len() as f32 / 48_000.0);
-        assert!((hz - f0).abs() < f0 * 0.05, "BAR rings at {hz} Hz, wanted {f0}");
+        let seg = &out[2400..24000];
+        // Goertzel power at each whole hertz
+        let power = |hz: f32| {
+            let c = 2.0 * (2.0 * PI * hz / 48_000.0).cos();
+            let (mut s1, mut s2) = (0.0f32, 0.0f32);
+            for x in seg {
+                let s0 = x + c * s1 - s2;
+                s2 = s1;
+                s1 = s0;
+            }
+            s1 * s1 + s2 * s2 - c * s1 * s2
+        };
+        let best = (100..400).map(|h| h as f32).fold((0.0, 0.0), |(bh, bp), h| {
+            let p = power(h);
+            if p > bp { (h, p) } else { (bh, bp) }
+        });
+        assert!((best.0 - f0).abs() < 2.0, "BAR rings at {} Hz, wanted {f0}", best.0);
     }
 }

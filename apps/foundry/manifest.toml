@@ -6,3 +6,10 @@ description = "Avant-garde percussion: eleven synthesized sources (struck bars, 
 notes_in = true
 note_outputs = ["Foundry Hits"]
 audio_outputs = ["Foundry"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Foundry Level",
+    "Foundry: Density",
+    "Foundry: Chaos",
+    "Foundry: Tension",
+]

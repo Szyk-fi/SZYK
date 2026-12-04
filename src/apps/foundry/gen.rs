@@ -192,6 +192,7 @@ pub fn lane_step(a: &Gen, b: &Gen, morph: f32, c: &Cond, mode: u8, seed: u32, la
 /// A small random change to one side: a few of its settings nudged. `r` is any number (the mutation count).
 pub fn mutate(g: &Gen, r: u64) -> Gen {
     let mut g = g.sane();
+    let was = g;
     let u = |k: u64| unit(&[r, k, 0xF0]);
     let sgn = |k: u64| if unit(&[r, k, 0xF1]) < 0.5 { -1i32 } else { 1 };
     let mut changed = 0;
@@ -214,7 +215,15 @@ pub fn mutate(g: &Gen, r: u64) -> Gen {
             break;
         }
     }
-    g.sane()
+    // every nudge above can land on a limit it already sat at; a mutation that changes nothing reads as a dead button
+    let mut g = g.sane();
+    if g == was {
+        g.rot = ((g.rot as usize + 1) % g.steps as usize) as u8;
+        if g == was {
+            g.hits = if g.hits > 1 { g.hits - 1 } else { (g.hits + 1).min(g.steps) };
+        }
+    }
+    g
 }
 
 #[cfg(test)]

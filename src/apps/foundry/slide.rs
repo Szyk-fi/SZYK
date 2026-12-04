@@ -582,8 +582,8 @@ mod tests {
             for want in [0.0f32, 1.0] {
                 app.kit_set_norm(i, want);
                 let got = app.kit_norm(i).unwrap();
-                // HITS is capped by STEPS
-                if i == HITS && want == 1.0 {
+                // HITS and ROTATE are capped by STEPS
+                if (i == HITS || i == ROTATE) && want == 1.0 {
                     assert!(got > 0.0);
                     continue;
                 }
