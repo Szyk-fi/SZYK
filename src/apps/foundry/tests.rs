@@ -300,3 +300,42 @@ fn transport_follows_the_device_clock_when_asked() {
     dev.set_bpm(133.0);
     assert_eq!(app.kit_value(TEMPO), "133 FOLLOW");
 }
+
+#[test]
+fn a_trigger_input_strikes_its_lane_and_the_gate_output_answers() {
+    use crate::clock::Clock;
+    use crate::util::AtomicF32;
+    let modbus = Arc::new(ModBus::new());
+    let trig: [Arc<AtomicF32>; NL] = std::array::from_fn(|_| Arc::new(AtomicF32::new(0.0)));
+    let voct = Arc::new(AtomicF32::new(0.0));
+    let gate = std::array::from_fn(|l| modbus.declare_source(ID, &format!("{NAME}: Lane {} Gate", l + 1)).unwrap());
+    let vel = modbus.declare_source(ID, &format!("{NAME}: Velocity")).unwrap();
+    let w = engine::Wiring {
+        trig_in: std::array::from_fn(|l| Some(Arc::clone(&trig[l]))),
+        voct: Some(Arc::clone(&voct)),
+        outs: Some(engine::Outs { modbus: Arc::clone(&modbus), gate, vel }),
+        ..engine::Wiring::default()
+    };
+    let (hits, _) = NoteRoute::new(None, HITS_NAME, ID, false);
+    let mut app = FoundryApp::build(Arc::new(Transport::new(Arc::new(Clock::new()))), Some(w), hits);
+    let mut p = proc_of(&mut app);
+    let quiet = run(&mut app, &mut p, 0.05, 512, &Input::default());
+    assert_eq!(peak(&quiet), 0.0);
+    trig[3].set(0.9);
+    let hit = run(&mut app, &mut p, 0.011, 512, &Input::default());
+    assert!(modbus.peek_source(gate[3]) > 0.5, "lane 4's gate is high after its trigger");
+    assert!(modbus.peek_source(gate[2]) < 0.5, "lane 3's is not");
+    assert!((modbus.peek_source(vel) - 0.9).abs() < 1e-6, "the velocity output holds the strike's height");
+    let rest = run(&mut app, &mut p, 0.3, 512, &Input::default());
+    assert!(peak(&hit).max(peak(&rest)) > 0.005, "the trigger struck lane 4");
+    assert!(modbus.peek_source(gate[3]) < 0.5, "the gate falls again");
+    // held high, it does not strike again; it re-arms only after falling through 0.25
+    let n0 = app.sh.flash[3].load(std::sync::atomic::Ordering::Relaxed);
+    let _ = run(&mut app, &mut p, 0.1, 512, &Input::default());
+    assert_eq!(app.sh.flash[3].load(std::sync::atomic::Ordering::Relaxed), n0);
+    trig[3].set(0.0);
+    let _ = run(&mut app, &mut p, 0.02, 512, &Input::default());
+    trig[3].set(1.0);
+    let _ = run(&mut app, &mut p, 0.02, 512, &Input::default());
+    assert_ne!(app.sh.flash[3].load(std::sync::atomic::Ordering::Relaxed), n0, "a second rise strikes again");
+}

@@ -90,7 +90,12 @@ impl FoundryApp {
         let cv = [modbus.register("Foundry: Density"), modbus.register("Foundry: Chaos"), modbus.register("Foundry: Tension")];
         let inbox = notes.as_ref().and_then(|b| b.register_instrument(ID, NAME));
         let (hits, hits_out) = NoteRoute::new(notes.clone(), HITS_NAME, ID, false);
-        let wiring = engine::Wiring { mix_level: Some(mix_level), ext_mix_level: Some(ext_mix_level), bus: Some(bus), inbox, hits_out: Some(hits_out), cv: cv.map(Some) };
+        let trig_in = std::array::from_fn(|l| Some(modbus.register(format!("{NAME}: Lane {} Trig", l + 1))));
+        let voct = Some(modbus.register(format!("{NAME}: V/Oct")));
+        let gate = std::array::from_fn(|l| modbus.declare_source(ID, &format!("{NAME}: Lane {} Gate", l + 1)).unwrap_or(usize::MAX));
+        let vel = modbus.declare_source(ID, &format!("{NAME}: Velocity")).unwrap_or(usize::MAX);
+        let outs = Some(engine::Outs { modbus: Arc::clone(&modbus), gate, vel });
+        let wiring = engine::Wiring { mix_level: Some(mix_level), ext_mix_level: Some(ext_mix_level), bus: Some(bus), inbox, hits_out: Some(hits_out), cv: cv.map(Some), trig_in, voct, outs };
         FoundryApp::build(Arc::new(Transport::new(clock)), Some(wiring), hits)
     }
 
@@ -694,6 +699,23 @@ impl PlayHost for FoundryApp {
     }
 }
 
+/// One row of the flat menu (`slint_rows`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Row {
+    Plays,
+    Inst(usize),
+    Ctl(usize),
+}
+
+impl FoundryApp {
+    fn menu(&self) -> Vec<Row> {
+        let mut v = vec![Row::Plays];
+        v.extend((0..self.hits.settings().len()).map(Row::Inst));
+        v.extend((0..N).filter(|&i| i != HITSTO).map(Row::Ctl));
+        v
+    }
+}
+
 impl App for FoundryApp {
     fn play_surface(&self) -> bool {
         true
@@ -708,33 +730,58 @@ impl App for FoundryApp {
     fn instrument_settings(&self) -> Vec<crate::app::Setting> {
         (0..N).map(|i| crate::app::Setting { label: self.label(i), value: self.text(i) }).collect()
     }
+    // The menu opens on "Plays" (where the Foundry Hits notes go, with that instrument's own settings listed under
+    // it, as every note source does), then the controls in slide order; HITS TO is the Plays row, so it is not repeated.
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
-        (0..N).map(|i| (self.label(i), self.text(i), false)).collect()
+        self.menu()
+            .into_iter()
+            .map(|r| match r {
+                Row::Plays => ("Plays".to_string(), self.hits.label(), false),
+                Row::Inst(i) => self.hits.settings().get(i).map_or((String::new(), String::new(), false), |s| (format!("  {}", s.label), s.value.clone(), false)),
+                Row::Ctl(i) => (self.label(i), self.text(i), false),
+            })
+            .collect()
     }
     fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
         use crate::app::RowShape as S;
-        (0..N)
-            .map(|i| {
-                let s = &SPECS[i];
-                if s.action {
-                    S::Plain
-                } else if s.steps > 0 {
-                    S::choice((self.raw(i) - s.min).round().max(0.0) as usize, s.steps)
-                } else {
-                    S::Slider(self.kit_norm(i).unwrap_or(0.0))
+        let routed = self.hits.labelled_shapes();
+        self.menu()
+            .into_iter()
+            .map(|r| match r {
+                Row::Plays => routed.first().map_or(S::Plain, |x| x.1.clone()),
+                Row::Inst(i) => routed.get(i + 1).map_or(S::Plain, |x| x.1.clone()),
+                Row::Ctl(i) => {
+                    let s = &SPECS[i];
+                    if s.action {
+                        S::Plain
+                    } else if s.steps > 0 {
+                        S::choice((self.raw(i) - s.min).round().max(0.0) as usize, s.steps)
+                    } else {
+                        S::Slider(self.kit_norm(i).unwrap_or(0.0))
+                    }
                 }
             })
             .collect()
     }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
-        self.kit_edit(index, delta);
+        match self.menu().get(index) {
+            Some(Row::Plays) => self.hits.step(delta.signum()),
+            Some(Row::Inst(i)) => self.hits.adjust(*i, delta),
+            Some(Row::Ctl(i)) => self.kit_edit(*i, delta),
+            None => {}
+        }
     }
     fn reset_row(&mut self, row: usize) -> bool {
-        if self.default_of(row).is_some() {
-            self.kit_reset(row);
-            true
-        } else {
-            false
+        match self.menu().get(row) {
+            Some(Row::Plays) => {
+                self.hits.reset();
+                true
+            }
+            Some(Row::Ctl(i)) if self.default_of(*i).is_some() => {
+                self.kit_reset(*i);
+                true
+            }
+            _ => false,
         }
     }
     fn needs_background_audio(&self) -> bool {

@@ -12,4 +12,25 @@ mod_inputs = [
     "Foundry: Density",
     "Foundry: Chaos",
     "Foundry: Tension",
+    "Foundry: Lane 1 Trig",
+    "Foundry: Lane 2 Trig",
+    "Foundry: Lane 3 Trig",
+    "Foundry: Lane 4 Trig",
+    "Foundry: Lane 5 Trig",
+    "Foundry: Lane 6 Trig",
+    "Foundry: Lane 7 Trig",
+    "Foundry: Lane 8 Trig",
+    "Foundry: V/Oct",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Foundry: Lane 1 Gate",
+    "Foundry: Lane 2 Gate",
+    "Foundry: Lane 3 Gate",
+    "Foundry: Lane 4 Gate",
+    "Foundry: Lane 5 Gate",
+    "Foundry: Lane 6 Gate",
+    "Foundry: Lane 7 Gate",
+    "Foundry: Lane 8 Gate",
+    "Foundry: Velocity",
 ]

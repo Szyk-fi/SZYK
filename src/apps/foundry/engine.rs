@@ -11,6 +11,7 @@ use super::model::*;
 use super::sources::*;
 use crate::clock::{StepFollower, Transport};
 use crate::note_bus::{NoteInboxRef, NoteOut, NoteView};
+use crate::modbus::ModBus;
 use crate::util::AtomicF32;
 use std::f32::consts::PI;
 use std::sync::atomic::Ordering::Relaxed;
@@ -33,7 +34,25 @@ pub struct Wiring {
     pub hits_out: Option<NoteOut>,
     /// Modulation inputs added to DENSITY, CHAOS, TENSION.
     pub cv: [Option<Arc<AtomicF32>>; 3],
+    /// "Foundry: Lane N Trig": a rise through 0.5 strikes lane N (at the height it reached), as a pad does.
+    pub trig_in: [Option<Arc<AtomicF32>>; NL],
+    /// "Foundry: V/Oct": transposes every strike (1.0 = 60 semitones, the bus's 1 V/oct scaling).
+    pub voct: Option<Arc<AtomicF32>>,
+    /// The modulation outputs: a gate per lane and the last strike's velocity.
+    pub outs: Option<Outs>,
 }
+
+/// Where the engine writes its modulation outputs on the bus.
+pub struct Outs {
+    pub modbus: Arc<ModBus>,
+    /// "Foundry: Lane N Gate", high for GATE_S after each strike of lane N.
+    pub gate: [usize; NL],
+    /// "Foundry: Velocity", the last strike's velocity (0..1), held.
+    pub vel: usize,
+}
+
+/// How long a lane's gate output stays high after a strike (long enough to cross any one block).
+const GATE_S: f32 = 0.012;
 
 #[derive(Clone, Copy, Default)]
 struct Ev {
@@ -170,6 +189,11 @@ pub struct Engine {
     seen_strikes: [u8; 128],
     hit_count: u64,
     mono: [f32; CHUNK],
+    trig_hi: [bool; NL],
+    gate_left: [u32; NL],
+    gate_hit: [bool; NL],
+    last_vel: f32,
+    transpose: f32,
 }
 
 /// What a block needs of each lane, worked out once.
@@ -205,6 +229,11 @@ impl Engine {
             seen_strikes: [0; 128],
             hit_count: 0,
             mono: [0.0; CHUNK],
+            trig_hi: [false; NL],
+            gate_left: [0; NL],
+            gate_hit: [false; NL],
+            last_vel: 0.0,
+            transpose: 0.0,
         }
     }
 
@@ -222,7 +251,7 @@ impl Engine {
         let seed = (gen_seed(m.seed, l, self.hit_count) as u32) | 1;
         let h = Hit {
             src,
-            freq: BASE_HZ[src] * 2f32.powf((ln.pitch + semis) / 12.0),
+            freq: BASE_HZ[src] * 2f32.powf((ln.pitch + semis + self.transpose) / 12.0),
             vel,
             // tension brightens and shortens, chaos roughens (docs/FOUNDRY.md)
             material: (ln.mat + (c.tension - 0.3) * 0.25).clamp(0.0, 1.0),
@@ -251,6 +280,9 @@ impl Engine {
         v.gl = p.cos();
         v.gr = p.sin();
         self.flash[l] = self.flash[l].wrapping_add(1);
+        self.gate_left[l] = (GATE_S * sr) as u32;
+        self.gate_hit[l] = true;
+        self.last_vel = vel;
         if let Some(o) = self.w.hits_out.as_mut() {
             o.trigger(NOTE0 + l as u8, (vel * 127.0).clamp(1.0, 127.0) as u8, (0.03 * sr) as u32);
         }
@@ -313,6 +345,17 @@ impl Engine {
                 audible,
                 tex_p: if ln.mode == M_TEXTURE && audible && snap.running { tex_rate(ln.rate) / sr } else { 0.0 },
             };
+        }
+        self.transpose = self.w.voct.as_ref().map_or(0.0, |a| (a.get() * 60.0).clamp(-60.0, 60.0));
+        // trigger inputs: a rise through 0.5 strikes the lane, a fall through 0.25 re-arms it (the bus's gate rule)
+        for l in 0..NL {
+            let v = self.w.trig_in[l].as_ref().map_or(0.0, |a| a.get());
+            if !self.trig_hi[l] && v > 0.5 {
+                self.trig_hi[l] = true;
+                self.fire(&m, &c, l, v.clamp(0.5, 1.0), 0.0, 0.0, sr);
+            } else if self.trig_hi[l] && v < 0.25 {
+                self.trig_hi[l] = false;
+            }
         }
         // the pads: a strike now, a held pad rolls (faster the harder it is pressed)
         for l in 0..NL {
@@ -447,6 +490,18 @@ impl Engine {
         }
         if let Some(o) = self.w.hits_out.as_mut() {
             o.advance(frames as u32);
+        }
+        // a gate that rose in this block reads high at its end even if it was shorter than the block
+        for l in 0..NL {
+            let high = self.gate_hit[l] || self.gate_left[l] > 0;
+            self.gate_left[l] = self.gate_left[l].saturating_sub(frames as u32);
+            self.gate_hit[l] = false;
+            if let Some(o) = self.w.outs.as_ref() {
+                o.modbus.set_source(o.gate[l], if high { 1.0 } else { 0.0 });
+            }
+        }
+        if let Some(o) = self.w.outs.as_ref() {
+            o.modbus.set_source(o.vel, self.last_vel);
         }
         // publish
         let mut pk = 0.0f32;
