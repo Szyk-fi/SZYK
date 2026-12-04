@@ -28,6 +28,11 @@ pub const HOLD: u32 = 3;
 pub const MARGIN: f32 = 0.03;
 /// Below this best match there is no chord.
 pub const MIN_SCORE: f32 = 0.62;
+/// How far the best chord must stand above the average of all 48. A flat chroma (noise, a hum's many partials, a
+/// cymbal through the mic) matches every template about equally well, often above `MIN_SCORE`; a real chord does
+/// not. In the tests strummed chords stand 0.49 to 0.60 above the mean and white noise at most 0.17; the figure is set
+/// between them from those synthetic strums, not from recordings of a guitar.
+pub const MIN_CONTRAST: f32 = 0.3;
 /// Below this (mean magnitude across the guitar's range, relative) the input is too quiet to read.
 const MIN_ENERGY: f32 = 5.0e-5;
 
@@ -49,6 +54,8 @@ pub struct Analyzer {
     pub chroma: [f32; 12],
     pub chord: i32,
     pub score: f32,
+    /// The best chord's score less the mean score of all 48, at the newest reading.
+    pub contrast: f32,
     pub candidate: i32,
     run: u32,
     /// Readings made (one per hop).
@@ -77,6 +84,7 @@ impl Analyzer {
             chroma: [0.0; 12],
             chord: -1,
             score: 0.0,
+            contrast: 0.0,
             candidate: -1,
             run: 0,
             readings: 0,
@@ -174,7 +182,9 @@ impl Analyzer {
         }
         let (best, best_s) = best_chord(&self.chroma);
         let held = if self.chord >= 0 { template_score(&self.chroma, self.chord) } else { 0.0 };
-        if best_s < MIN_SCORE {
+        let mean = (0..48).map(|c| template_score(&self.chroma, c)).sum::<f32>() / 48.0;
+        self.contrast = best_s - mean;
+        if best_s < MIN_SCORE || self.contrast < MIN_CONTRAST {
             self.run = 0;
             self.candidate = -1;
             self.score = held;

@@ -607,6 +607,10 @@ impl BuskerApp {
                     C_BSTYLE => self.songs[song].bstyle = x as u8,
                     _ => {}
                 }
+                // the scene in use keeps every change at once (a save made before the next frame has it too)
+                if scene_ctls().any(|c| c == i) {
+                    self.keep_scene();
+                }
             }
         }
     }

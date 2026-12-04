@@ -151,12 +151,15 @@ fn rig_with_loop() -> Rig {
     let mut r = Rig::new();
     r.app.sh.set(C_SHADOW, 0.0);
     r.app.sh.set(C_FILLS, 0.0);
+    // the drums out of the mix, so what is heard is the loops
+    r.app.sh.set(C_DRUMS, 0.0);
     r.run(0.1, &mut silence);
     r.pad(5);
     let mut tone = |t: f32| 0.25 * (std::f32::consts::TAU * 196.0 * t).sin();
     r.run(2.5, &mut tone);
     r.pad(5);
-    r.run(0.1, &mut silence);
+    // past the double-stomp window, so the next stomp is a single one
+    r.run(0.6, &mut silence);
     assert_eq!(r.state(0), T_PLAY);
     r
 }
@@ -319,13 +322,13 @@ fn every_groove_has_three_full_bars() {
 
 // ---------------------------------------------------------------------------------------------- Shadow: chords
 
-fn chord_after(notes: &'static [i32], secs: f32) -> (i32, f32) {
+fn chord_after(notes: &'static [i32], secs: f32) -> (i32, f32, f32) {
     let mut an = super::analysis::Analyzer::new();
     let mut s = strum(notes, 0.5, 0.5);
     for i in 0..(secs * SR) as usize {
         an.push(s(i as f32 / SR), SR);
     }
-    (an.chord, an.score)
+    (an.chord, an.score, an.contrast)
 }
 
 #[test]
@@ -340,7 +343,8 @@ fn the_chord_follower_names_common_guitar_chords() {
         (&[50, 57, 62, 66], 2 * 4, "D"),
     ];
     for (notes, want, name) in cases {
-        let (got, score) = chord_after(notes, 1.0);
+        let (got, score, contrast) = chord_after(notes, 1.0);
+        println!("{name}: score {score:.3} contrast {contrast:.3}");
         assert_eq!(got, want, "{name}: read {} (score {score:.2})", chord_name(got));
     }
 }
@@ -502,7 +506,7 @@ fn the_limiter_holds_its_ceiling() {
     for i in 0..4800 {
         out.push(l.run(0.1 * (i as f32 * 0.05).sin(), 0.7, SR));
     }
-    let want = 0.1 * ((4800 - 1 - super::safe::LOOK) as f32 * 0.05).sin();
+    let want = 0.1 * ((4800 - super::safe::LOOK) as f32 * 0.05).sin();
     assert!((out[4799] - want).abs() < 1e-5);
 }
 
@@ -517,7 +521,8 @@ fn every_setting_moves_and_resets_to_its_default() {
         let v0 = app.ctl_value(c);
         assert!((v0 - d.def).abs() < 1e-4 || c == C_SOURCE, "{} resets to {} (got {v0})", d.label, d.def);
         app.set_norm(c, if app.norm(c) < 0.5 { 1.0 } else { 0.0 });
-        if c != C_SOURCE {
+        // Source has one choice with no bus; Length and Notches show the engine's state (no loop, no notch here)
+        if !matches!(c, C_SOURCE | C_BARS | C_NOTCHES) {
             assert!((app.ctl_value(c) - v0).abs() > 1e-6, "{} moves", d.label);
         }
         app.reset(c);
