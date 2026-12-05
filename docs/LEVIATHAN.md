@@ -79,9 +79,9 @@ Presets and saves store these labels, normalised 0..1. Output and Platter are th
 | Body oct | -12, 0, +12, +24 | +12 | the stack's octave against the note |
 | Attack | 0-4 s | 0.15 | body attack (times Size) |
 | Cutoff | 40 Hz-7.8 kHz | 30 % | ladder cutoff (tracks the note, darkened by Dread) |
-| Resonance | 0-100 % | 36 | ladder feedback, short of self-oscillation |
+| Reso | 0-100 % | 36 | ladder feedback, short of self-oscillation |
 | Open | 0.05-8 s | 1.2 | how long the filter takes to open (times Size) |
-| Env amount | 0-100 % | 60 | how far it opens (up to 7 octaves) |
+| Env amt | 0-100 % | 60 | how far it opens (up to 7 octaves) |
 | Vowel | A, O, U | 20 % | the formants' vowel |
 | Bark | 0-100 % | 46 | formant (brass bark) level |
 | Grit | 0-100 % | 36 | grit level |
@@ -99,10 +99,10 @@ Presets and saves store these labels, normalised 0..1. Output and Platter are th
 | Reverb | 0-100 % | 36 | send (times Size) |
 | Decay | 1-20 s | 6.0 | reverb T60 (times 0.6 to 1.4 by Size) |
 | Width | 0-100 % | 60 | ensemble on the band above the crossover |
-| Crossover | 60-200 Hz | 120 | below it everything is mono |
+| X-over | 60-200 Hz | 120 | below it everything is mono |
 | Floor | 20-40 Hz | 25 | the safety high-pass |
 | Score | OFF / ON | OFF | |
-| Progression | i VI III VII, i iv VI V, i VII VI VII, i bII, i v VI III, PEDAL i | i VI III VII | eight steps, two per chord |
+| Chords | i VI III VII, i iv VI V, i VII VI VII, i bII, i v VI III, PEDAL i | i VI III VII | eight steps, two per chord |
 | Step | 1-16 s | 4.0 | step length |
 | Chord | ROOT / POWER / TRIAD | POWER | |
 | Root | E0-E2 | E1 | the bottom-left pad |

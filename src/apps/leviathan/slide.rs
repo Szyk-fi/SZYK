@@ -39,7 +39,7 @@ pub static PAGES: [Page; 9] = [
     Page { name: "GRIT", note: "Sub and body driven into a soft clipper and a wavefolder, then high-passed: the part small speakers can play.", ctrls: &[GRIT, DRIVE, FOLD, GRIT_HP], graph: g_grit },
     Page { name: "AIR", note: "Band-passed noise that swells with each note. Rise length is the riser before a hit (stick click, or the score).", ctrls: &[AIR, AIR_TONE, SWELL, RISE_LEN], graph: g_air },
     Page { name: "IMPACT", note: "At every note: a sine thump falling from four times Thump to Thump, and a 12 ms noise crack.", ctrls: &[HIT, THUMP, HIT_DECAY, CRACK], graph: g_impact },
-    Page { name: "SPACE", note: "The reverb hears nothing below 180 Hz. Below Crossover all is mono; Floor is the speaker-safe high-pass.", ctrls: &[REVERB, DECAY, WIDTH, XOVER, FLOOR], graph: g_space },
+    Page { name: "SPACE", note: "The reverb hears nothing below 180 Hz. Below X-over all is mono; Floor is the speaker-safe high-pass.", ctrls: &[REVERB, DECAY, WIDTH, XOVER, FLOOR], graph: g_space },
     Page { name: "SCORE", note: "Hold one pad and the score plays eight long steps from it by itself. Rise puts a riser before each change.", ctrls: &[SCORE, PROG, STEP, CHORD], graph: g_score },
     Page { name: "PLAY", note: "Pads play Root's scale, bottom-left lowest. Pressure opens the filter and grows Size. L1 drops, the platter is the tape.", ctrls: &[ROOT, SCALE, RELEASE, PRESSURE, OUTPUT, PLATTER], graph: g_play },
 ];

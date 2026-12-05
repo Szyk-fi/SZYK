@@ -134,7 +134,11 @@ pub struct LeviathanApp {
 
 impl LeviathanApp {
     pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &CV, SCOPE_LEN, &modbus, &mixer, &bus), slide: Some(Slide::new(&slide::SPEC)), speed: Arc::new(AtomicF32::new(1.0)), tape: Tape::new(), motor: Motor::spin(RPM_33F, TAPE_TORQUE) }
+        let host = Host::new(NAME, &DEFS, &CV, SCOPE_LEN, &modbus, &mixer, &bus);
+        // what the screens show before the audio thread has run: the tape at speed, the score stopped
+        host.scope[S_SPEED].set(1.0);
+        host.scope[S_STEP].set(-1.0);
+        Self { host, slide: Some(Slide::new(&slide::SPEC)), speed: Arc::new(AtomicF32::new(1.0)), tape: Tape::new(), motor: Motor::spin(RPM_33F, TAPE_TORQUE) }
     }
 
     fn slide_live(&self) -> Live {

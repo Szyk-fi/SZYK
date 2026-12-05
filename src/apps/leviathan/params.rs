@@ -2,7 +2,6 @@
 //! labels here, so neither may be reordered or renamed without a migration.
 
 use crate::apps::szyk_kit::{show_note, show_percent, ParamDef};
-use crate::app::music_scales::SCALE_TYPES;
 
 // macros
 pub const SIZE: usize = 0;
@@ -110,8 +109,11 @@ fn prog(v: f32) -> String {
 fn chord(v: f32) -> String {
     CHORDS[(v.round() as usize).min(CHORDS.len() - 1)].into()
 }
+/// Short names for the shared scales, so the value fits under its slider.
+const SCALE_SHORT: [&str; 16] = ["CHROM", "MAJOR", "MINOR", "DORIAN", "MIXO", "HARM MIN", "MAJ PENT", "MIN PENT", "PHRYG", "LYDIAN", "LOCRIAN", "MAJ BLUES", "MIN BLUES", "WHOLE", "DIM WH", "DIM HW"];
+
 fn scale(v: f32) -> String {
-    SCALE_TYPES[(v.round() as usize).min(SCALE_TYPES.len() - 1)].0.to_uppercase()
+    SCALE_SHORT[(v.round() as usize).min(SCALE_SHORT.len() - 1)].into()
 }
 fn platter(v: f32) -> String {
     if v >= 0.5 { "TAPE" } else { "FREE" }.into()
@@ -177,9 +179,9 @@ pub const TABLE: [ParamDef; COUNT] = [
     ParamDef { label: "Attack", lo: 0.0, hi: 4.0, default: 0.15, step: 0.05, show: secs },
     // HORN
     ParamDef { label: "Cutoff", lo: 0.0, hi: 100.0, default: 30.0, step: 1.0, show: cut },
-    ParamDef { label: "Resonance", lo: 0.0, hi: 100.0, default: 36.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Reso", lo: 0.0, hi: 100.0, default: 36.0, step: 2.0, show: show_percent },
     ParamDef { label: "Open", lo: 0.05, hi: 8.0, default: 1.2, step: 0.05, show: secs },
-    ParamDef { label: "Env amount", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Env amt", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
     ParamDef { label: "Vowel", lo: 0.0, hi: 100.0, default: 20.0, step: 2.0, show: vowel_pct },
     ParamDef { label: "Bark", lo: 0.0, hi: 100.0, default: 46.0, step: 2.0, show: show_percent },
     // GRIT
@@ -201,11 +203,11 @@ pub const TABLE: [ParamDef; COUNT] = [
     ParamDef { label: "Reverb", lo: 0.0, hi: 100.0, default: 36.0, step: 2.0, show: show_percent },
     ParamDef { label: "Decay", lo: 1.0, hi: 20.0, default: 6.0, step: 0.5, show: secs },
     ParamDef { label: "Width", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
-    ParamDef { label: "Crossover", lo: 60.0, hi: 200.0, default: 120.0, step: 5.0, show: hz },
+    ParamDef { label: "X-over", lo: 60.0, hi: 200.0, default: 120.0, step: 5.0, show: hz },
     ParamDef { label: "Floor", lo: 20.0, hi: 40.0, default: 25.0, step: 1.0, show: hz },
     // SCORE
     ParamDef { label: "Score", lo: 0.0, hi: 1.0, default: 0.0, step: 1.0, show: off_on },
-    ParamDef { label: "Progression", lo: 0.0, hi: 5.0, default: 0.0, step: 1.0, show: prog },
+    ParamDef { label: "Chords", lo: 0.0, hi: 5.0, default: 0.0, step: 1.0, show: prog },
     ParamDef { label: "Step", lo: 1.0, hi: 16.0, default: 4.0, step: 0.5, show: secs },
     ParamDef { label: "Chord", lo: 0.0, hi: 2.0, default: 1.0, step: 1.0, show: chord },
     // PLAY
@@ -216,6 +218,8 @@ pub const TABLE: [ParamDef; COUNT] = [
     ParamDef { label: "Output", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Platter", lo: 0.0, hi: 1.0, default: 1.0, step: 1.0, show: platter },
 ];
+
+const _: () = assert!(SCALE_SHORT.len() == crate::app::music_scales::SCALE_TYPES.len());
 
 pub static DEFS: [ParamDef; COUNT] = TABLE;
 
