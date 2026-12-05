@@ -104,7 +104,7 @@ fn hero(c: &mut Canvas, ctx: &Ctx, r: Rect) {
         });
     }
     let gain = (1.0 - ctx.meter("Limit")).max(1e-4);
-    cap(c, ctx, &format!("OUT {}   GLUE -{:.1} DB   LIMIT {:.1} DB", db(ctx.meter("Peak")), ctx.meter("Glue") * 24.0, 20.0 * gain.log10()), box_.x, r.y + r.h - 12);
+    cap(c, ctx, &format!("OUT {}   GLUE {:.1} DB   LIMIT {:.1} DB", db(ctx.meter("Peak")), 0.0 - ctx.meter("Glue") * 24.0 + 0.0, 20.0 * gain.log10() + 0.0), box_.x, r.y + r.h - 12);
     // the score, the platter
     let rx = r.x + 560;
     let step = ctx.meter("Step");
