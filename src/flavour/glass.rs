@@ -37,7 +37,7 @@ pub const BASE: FlavourDef = FlavourDef {
 };
 
 /// Which apps are in this family (every shipped app is in exactly one family; a test checks it).
-pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "ostinato", "monolith", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "chipset", "phrase", "encore", "scribble", "etch", "fathom"];
+pub const APPS: &[&str] = &["scope", "tuner", "vector_filter", "atlas", "tessera", "dread", "membrane", "murmur", "bent", "graft", "plate", "throat", "flock", "kepler", "strange", "monsoon", "biome", "tank", "gearbox", "ostinato", "monolith", "terrain", "conductor", "duet", "gesture", "contour", "compare", "sweep", "patina", "skyveil", "constellation", "tidepool", "orrery", "dexed", "vantage", "chisel", "chipset", "phrase", "encore", "scribble", "etch", "fathom", "leviathan"];
 
 /// Tessera: a wavetable polysynth on deep indigo glass, iris-violet accents and a mint trace.
 pub static TESSERA: FlavourDef = FlavourDef {
@@ -314,6 +314,13 @@ pub static FATHOM: FlavourDef = FlavourDef {
     dial: 1, radius: 4, display_font: "Barlow Condensed", label_font: "Barlow", ..BASE
 };
 
+/// Leviathan: abyssal blue-black with a bioluminescent teal, as its slide.
+pub static LEVIATHAN: FlavourDef = FlavourDef {
+    bg: 0x05080C, ink: 0xE8EEF2, dim: 0x8593A0, panel: 0x0B1219, panel_hi: 0x15202B, panel_ink: 0xE8EEF2, panel_dim: 0x8593A0,
+    edge: 0x18222C, accent: 0x2FB3A6, accent2: 0xE8603F, signal: 0x2FB3A6, well: 0x05080C, trace: 0x2FB3A6, material: 0x15202B, chrome: 0x070B10,
+    dial: 1, radius: 4, display_font: "Barlow Condensed", label_font: "Barlow", ..BASE
+};
+
 pub static TABLE: FamilyTable = FamilyTable {
     family: Family::Glass,
     apps: APPS,
@@ -358,5 +365,6 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "scribble", name: "Scribble", def: &SCRIBBLE },
         Entry { id: "etch", name: "Etch", def: &ETCH },
         Entry { id: "fathom", name: "Fathom", def: &FATHOM },
+        Entry { id: "leviathan", name: "Leviathan", def: &LEVIATHAN },
     ],
 };
