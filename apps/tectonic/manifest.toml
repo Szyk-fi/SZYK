@@ -1,0 +1,8 @@
+id = "tectonic"
+name = "Tectonic"
+category = "instrument"
+studio_tag = "bass"
+description = "Huge bass that never sits still: a wavetable, spread saws and a sub through a ladder, moved by slow random walks, LFOs and a Lorenz attractor. Pressure builds tension, a quake lets it go; the lows stay mono."
+audio_outputs = ["Tectonic"]
+notes_in = true
+mod_inputs = []
