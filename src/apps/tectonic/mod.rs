@@ -83,7 +83,7 @@ pub const P_PRESET: usize = 43;
 pub const NP: usize = 44;
 
 pub const SCALES: [(&str, &[i32]); 6] = [
-    ("Minor pent", &[0, 3, 5, 7, 10]),
+    ("Pent", &[0, 3, 5, 7, 10]),
     ("Minor", &[0, 2, 3, 5, 7, 8, 10]),
     ("Dorian", &[0, 2, 3, 5, 7, 9, 10]),
     ("Phrygian", &[0, 1, 3, 5, 7, 8, 10]),
@@ -120,14 +120,14 @@ pub static DEFS: [ParamDef; NP] = [
     ParamDef { label: "Pressure", lo: 0.0, hi: 100.0, default: 30.0, step: 2.0, show: show_percent },
     ParamDef { label: "Drift", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
     ParamDef { label: "Cutoff", lo: 0.0, hi: 100.0, default: 35.0, step: 1.0, show: show_hz },
-    ParamDef { label: "Drive", lo: 0.0, hi: 100.0, default: 35.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Drive", lo: 0.0, hi: 100.0, default: 35.0, step: 1.0, show: show_percent },
     ParamDef { label: "Weight", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
     ParamDef { label: "Wave", lo: 0.0, hi: 100.0, default: 30.0, step: 1.0, show: |v| pick(&dsp::FRAME_NAMES, v / 100.0 * 7.0) },
     ParamDef { label: "Blend", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Detune", lo: 0.0, hi: 50.0, default: 12.0, step: 1.0, show: |v| format!("{v:.0} ct") },
     ParamDef { label: "FM", lo: 0.0, hi: 100.0, default: 0.0, step: 2.0, show: show_percent },
     ParamDef { label: "Ratio", lo: 0.0, hi: 4.0, default: 1.0, step: 1.0, show: |v| format!("x{}", RATIOS[(v.round().max(0.0) as usize).min(4)]) },
-    ParamDef { label: "Reso", lo: 0.0, hi: 100.0, default: 35.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Reso", lo: 0.0, hi: 100.0, default: 35.0, step: 1.0, show: show_percent },
     ParamDef { label: "Env", lo: 0.0, hi: 100.0, default: 40.0, step: 2.0, show: show_percent },
     ParamDef { label: "Decay", lo: 10.0, hi: 2000.0, default: 400.0, step: 10.0, show: show_ms },
     ParamDef { label: "Slope", lo: 0.0, hi: 1.0, default: 0.0, step: 1.0, show: |v| pick(&["24 dB", "12 dB"], v) },
@@ -155,7 +155,7 @@ pub static DEFS: [ParamDef; NP] = [
     ParamDef { label: "Slides", lo: 0.0, hi: 100.0, default: 30.0, step: 2.0, show: show_percent },
     ParamDef { label: "Accents", lo: 0.0, hi: 100.0, default: 30.0, step: 2.0, show: show_percent },
     ParamDef { label: "Step", lo: 0.0, hi: 4.0, default: 1.0, step: 1.0, show: |v| pick(&seq::DIV_NAMES, v) },
-    ParamDef { label: "Mono below", lo: 40.0, hi: 250.0, default: 120.0, step: 5.0, show: |v| format!("{v:.0} Hz") },
+    ParamDef { label: "Mono", lo: 40.0, hi: 250.0, default: 120.0, step: 5.0, show: |v| format!("{v:.0} Hz") },
     ParamDef { label: "Width", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
     ParamDef { label: "Width mv", lo: 0.0, hi: 100.0, default: 40.0, step: 2.0, show: show_percent },
     ParamDef { label: "Growl", lo: 0.0, hi: 100.0, default: 0.0, step: 2.0, show: show_percent },
@@ -167,16 +167,16 @@ pub const N_PRESETS: usize = 10;
 /// The factory sounds: a name and the settings it changes from the defaults (display units). The first is the
 /// opening sound, the defaults themselves.
 pub static PRESETS: [(&str, &[(usize, f32)]); N_PRESETS] = [
-    ("Continental", &[]),
-    ("Subduction", &[(P_MODE, 1.0), (P_CUTOFF, 25.0), (P_RESO, 55.0), (P_DRIFT, 80.0), (P_RATE, 50.0), (P_WAVE, 60.0), (P_BLEND, 30.0), (P_WEIGHT, 80.0), (P_PRESSURE, 50.0), (P_ATTACK, 800.0), (P_RELEASE, 1500.0)]),
+    ("Craton", &[]),
+    ("Subduct", &[(P_MODE, 1.0), (P_CUTOFF, 25.0), (P_RESO, 55.0), (P_DRIFT, 80.0), (P_RATE, 50.0), (P_WAVE, 60.0), (P_BLEND, 30.0), (P_WEIGHT, 80.0), (P_PRESSURE, 50.0), (P_ATTACK, 800.0), (P_RELEASE, 1500.0)]),
     ("Magma", &[(P_DRIVE, 70.0), (P_CUTOFF, 45.0), (P_RESO, 30.0), (P_GROWL, 40.0), (P_WAVE, 70.0), (P_FM, 25.0), (P_RATIO, 3.0), (P_CHAOS, 70.0)]),
-    ("Fault Line", &[(P_PRESSURE, 85.0), (P_FAULT, 1.0), (P_DRIFT, 70.0), (P_CHAOS, 60.0), (P_DRIVE, 50.0), (P_ENV, 60.0)]),
+    ("Fault", &[(P_PRESSURE, 85.0), (P_FAULT, 1.0), (P_DRIFT, 70.0), (P_CHAOS, 60.0), (P_DRIVE, 50.0), (P_ENV, 60.0)]),
     ("Bedrock", &[(P_BLEND, 10.0), (P_WAVE, 0.0), (P_WEIGHT, 90.0), (P_DETUNE, 3.0), (P_CUTOFF, 30.0), (P_DRIFT, 30.0), (P_WIDTH, 30.0), (P_DRIVE, 20.0)]),
     ("Pangaea", &[(P_VOICES, 3.0), (P_ATTACK, 400.0), (P_RELEASE, 2500.0), (P_DETUNE, 25.0), (P_WIDTH, 85.0), (P_DRIFT, 70.0), (P_RATE, 40.0), (P_CUTOFF, 40.0)]),
-    ("Aftershock", &[(P_MODE, 2.0), (P_PATTERN, 4.0), (P_DENSITY, 70.0), (P_SLIDES, 40.0), (P_ACCENTS, 50.0), (P_ENV, 70.0), (P_DECAY, 250.0), (P_RESO, 60.0), (P_CUTOFF, 25.0)]),
+    ("Shock", &[(P_MODE, 2.0), (P_PATTERN, 4.0), (P_DENSITY, 70.0), (P_SLIDES, 40.0), (P_ACCENTS, 50.0), (P_ENV, 70.0), (P_DECAY, 250.0), (P_RESO, 60.0), (P_CUTOFF, 25.0)]),
     ("Tremor", &[(P_MODE, 2.0), (P_PATTERN, 10.0), (P_DENSITY, 90.0), (P_ACCENTS, 20.0), (P_SLIDES, 10.0), (P_DECAY, 120.0), (P_CUTOFF, 30.0), (P_DRIVE, 50.0), (P_STEP, 2.0)]),
-    ("Abyssal", &[(P_ROOT, 28.0), (P_CUTOFF, 18.0), (P_RESO, 20.0), (P_WEIGHT, 100.0), (P_DRIFT, 50.0), (P_RATE, 25.0), (P_GROWL, 25.0), (P_MODE, 1.0), (P_ATTACK, 1500.0), (P_RELEASE, 3000.0)]),
-    ("Rift Arp", &[(P_MODE, 3.0), (P_DENSITY, 85.0), (P_GLIDE, 30.0), (P_WAVE, 45.0), (P_BLEND, 70.0), (P_CUTOFF, 40.0), (P_ENV, 50.0)]),
+    ("Abyss", &[(P_ROOT, 28.0), (P_CUTOFF, 18.0), (P_RESO, 20.0), (P_WEIGHT, 100.0), (P_DRIFT, 50.0), (P_RATE, 25.0), (P_GROWL, 25.0), (P_MODE, 1.0), (P_ATTACK, 1500.0), (P_RELEASE, 3000.0)]),
+    ("Rift", &[(P_MODE, 3.0), (P_DENSITY, 85.0), (P_GLIDE, 30.0), (P_WAVE, 45.0), (P_BLEND, 70.0), (P_CUTOFF, 40.0), (P_ENV, 50.0)]),
 ];
 
 // `host.scope` slots: what the audio thread publishes for the screens.

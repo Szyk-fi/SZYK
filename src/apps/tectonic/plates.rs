@@ -169,7 +169,9 @@ pub fn destinations(p: &[f32; N], chaos: f32) -> [f32; ND] {
             sum += w * p[k];
             wsum += w;
         }
-        out[d] = if wsum > 0.0 { (sum / wsum).clamp(-1.0, 1.0) } else { 0.0 };
+        // a mean of three or four plates that rarely agree swings less than any one of them: 1.6 brings its usual
+        // range back to about that of a single plate (the clamp only bites when they do agree)
+        out[d] = if wsum > 0.0 { (1.6 * sum / wsum).clamp(-1.0, 1.0) } else { 0.0 };
     }
     out
 }

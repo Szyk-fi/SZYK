@@ -15,7 +15,8 @@ pub fn soft(x: f32) -> f32 {
         -1.0
     } else {
         let x2 = x * x;
-        x * (27.0 + x2) / (27.0 + 9.0 * x2)
+        // exact arithmetic keeps it inside +-1 ((3 - x)^3 >= 0); the clamp only covers float rounding near 3
+        (x * (27.0 + x2) / (27.0 + 9.0 * x2)).clamp(-1.0, 1.0)
     }
 }
 
@@ -278,15 +279,27 @@ impl Svf {
 
 /// A 4th-order Linkwitz-Riley crossover for one stereo pair: two cascaded 2nd-order Butterworth sections (Q = 1/sqrt 2)
 /// on each side. The low band is taken from the mid (L+R)/2 only, so nothing below the crossover is stereo; the high
-/// band keeps both channels. LR4 low + high sum to an allpass, so a mono signal comes out at its own level.
+/// band keeps both channels. LR4 low + high sum to an allpass, so a mono signal comes out at its own level. The side
+/// (L-R) of the high band goes through a second LR4 high-pass at the same corner, so what stereo is left falls at
+/// 48 dB/oct below the crossover instead of 24: about -50 dB an octave down, where LR4 alone gives -25.
 #[derive(Clone, Copy, Default)]
 pub struct Crossover {
     lo: [Svf; 2],
     hl: [Svf; 2],
     hr: [Svf; 2],
+    side: [Svf; 2],
 }
 
 impl Crossover {
+    /// (mono low band, high-band mid, high-band side), with the side scaled by `width` before its second high-pass.
+    #[inline]
+    pub fn split(&mut self, l: f32, r: f32, width: f32, c: &SvfCoef) -> (f32, f32, f32) {
+        let (low, hl, hr) = self.tick(l, r, c);
+        let a = self.side[0].tick(0.5 * (hl - hr) * width, c).2;
+        let s = self.side[1].tick(a, c).2;
+        (low, 0.5 * (hl + hr), s)
+    }
+
     /// (mono low band, high left, high right)
     #[inline]
     pub fn tick(&mut self, l: f32, r: f32, c: &SvfCoef) -> (f32, f32, f32) {

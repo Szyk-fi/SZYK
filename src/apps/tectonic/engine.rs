@@ -547,9 +547,7 @@ impl Engine {
             yl = (yl + sv) * amp;
             yr = (yr + sv) * amp;
             // weight: mono below the crossover, width above it
-            let (low, hl, hr) = self.xover.tick(yl, yr, &self.xcoef);
-            let mh = 0.5 * (hl + hr);
-            let sh = 0.5 * (hl - hr) * self.width;
+            let (low, mh, sh) = self.xover.split(yl, yr, self.width, &self.xcoef);
             let (ol, or, g) = self.lim.tick((low + mh + sh) * s.level, (low + mh - sh) * s.level, lim_rel);
             self.limit_gain = g;
             peak = peak.max(ol.abs()).max(or.abs());

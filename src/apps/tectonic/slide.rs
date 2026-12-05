@@ -61,7 +61,7 @@ macro_rules! chip {
 
 // A chip sets the Preset setting; the app loads the whole sound when it sees it change. Seven chips fit; the other
 // presets are on WEIGHT's Preset slider.
-static CHIPS: [Preset; 7] = [chip!("CONTINENT", 0), chip!("SUBDUCT", 1), chip!("MAGMA", 2), chip!("FAULT", 3), chip!("BEDROCK", 4), chip!("PANGAEA", 5), chip!("AFTERSHOCK", 6)];
+static CHIPS: [Preset; 7] = [chip!("CRATON", 0), chip!("SUBDUCT", 1), chip!("MAGMA", 2), chip!("FAULT", 3), chip!("BEDROCK", 4), chip!("PANGAEA", 5), chip!("SHOCK", 6)];
 
 pub static SPEC: SlideSpec = SlideSpec {
     key: "tectonic",

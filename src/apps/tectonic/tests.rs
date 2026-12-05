@@ -123,12 +123,17 @@ fn a_held_note_evolves_over_a_minute() {
     assert!(still.iter().all(|c| (c - still[0]).abs() < 0.5), "no drift, no movement: {still:?}");
 }
 
-/// Energy below `hz` of a signal (two cascaded 2nd-order Butterworth lowpasses, so 24 dB/oct).
-fn low_energy(x: &[f32], hz: f32) -> f32 {
-    let c = dsp::SvfCoef::new(hz, std::f32::consts::FRAC_1_SQRT_2, SR);
-    let (mut a, mut b) = (dsp::Svf::default(), dsp::Svf::default());
-    let y: Vec<f32> = x.iter().map(|v| b.tick(a.tick(*v, &c).0, &c).0).collect();
-    rms(&y[y.len() / 4..])
+/// The amplitude of `x` at exactly `hz` (a Goertzel-style single-bin DFT over a whole number of cycles).
+fn at_hz(x: &[f32], hz: f32) -> f32 {
+    let cycles = ((x.len() as f32 * hz / SR).floor()).max(1.0);
+    let n = (cycles * SR / hz) as usize;
+    let (mut re, mut im) = (0.0f64, 0.0f64);
+    for (i, v) in x[x.len() - n..].iter().enumerate() {
+        let a = std::f64::consts::TAU * hz as f64 * i as f64 / SR as f64;
+        re += *v as f64 * a.cos();
+        im += *v as f64 * a.sin();
+    }
+    (2.0 * (re * re + im * im).sqrt() / n as f64) as f32
 }
 
 #[test]
@@ -143,10 +148,14 @@ fn the_lows_are_mono_and_the_highs_are_wide() {
     let x = render(&mut p, 3.0, 512);
     let mid: Vec<f32> = x.chunks(2).map(|f| 0.5 * (f[0] + f[1])).collect();
     let side: Vec<f32> = x.chunks(2).map(|f| 0.5 * (f[0] - f[1])).collect();
-    let (ml, sl) = (low_energy(&mid, 60.0), low_energy(&side, 60.0));
-    eprintln!("below 60 Hz: mid {ml}, side {sl} ({:.1} dB)", 20.0 * (sl / ml).log10());
+    // the note is A1, 55 Hz, an octave under the 120 Hz crossover; its fifth harmonic (275 Hz) is above it
+    let (ml, sl) = (at_hz(&mid[SR as usize..], 55.0), at_hz(&side[SR as usize..], 55.0));
+    let (mh, sh) = (at_hz(&mid[SR as usize..], 275.0), at_hz(&side[SR as usize..], 275.0));
+    eprintln!("55 Hz: mid {ml}, side {sl} ({:.1} dB); 275 Hz: mid {mh}, side {sh} ({:.1} dB)", 20.0 * (sl / ml).log10(), 20.0 * (sh / mh).log10());
     assert!(sl < ml * 0.01, "below the crossover the side is 40 dB under the mid: mid {ml}, side {sl}");
-    assert!(rms(&side) > 0.01 * rms(&mid).max(1e-6), "above it there is width: side {}", rms(&side));
+    let _ = (mh, sh);
+    eprintln!("side / mid overall: {:.1} dB", 20.0 * (rms(&side) / rms(&mid)).log10());
+    assert!(rms(&side) > 0.05 * rms(&mid), "above the crossover there is width: side {} mid {}", rms(&side), rms(&mid));
 }
 
 #[test]
