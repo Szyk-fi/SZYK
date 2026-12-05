@@ -112,7 +112,7 @@ default.
 | LEVEL | 0-100 % | Gain = level squared x 1.1 |
 | PAN | L100-R100 | Equal power; texture strikes add their scatter |
 | REVERB | 0-100 % | Send to the reverb |
-| RESONATOR | 0-100 % | Send to the resonator bank |
+| RESO SEND | 0-100 % | Send to the resonator bank |
 | MUTE, SOLO | ON / OFF | A muted lane rings out silently |
 | RATE | 0.5-80 strikes a second | A texture lane's cloud density (a Poisson process) |
 | SCATTER | 0-100 % | Each strike's pitch up to +-12 semitones x scatter and place up to +-scatter |
@@ -145,8 +145,14 @@ default.
   velocity; notes 48 and up strike the lane picked, transposed by (note - 60) semitones. Others are ignored.
 * **Out** (`note_outputs = ["Foundry Hits"]`): every strike, from the pattern, a texture, a pad or a note, goes out as
   note 36 + lane. It starts on "None"; set it with HITS TO on KIT.
+* **Plays**: the first menu row is where Foundry Hits go (HITS TO on KIT is the same thing), with that instrument's
+  own settings listed under it.
 * **Modulation inputs**: `Foundry: Density`, `Foundry: Chaos`, `Foundry: Tension` are added to the macros;
-  `Mixer: Foundry Level` is the mixer channel.
+  `Foundry: Lane 1 Trig` ... `Lane 8 Trig` strike a lane on a rise through 0.5 (velocity = the height, at least 0.5;
+  re-armed below 0.25); `Foundry: V/Oct` transposes every strike (1.0 = 60 semitones); `Mixer: Foundry Level` is the
+  mixer channel.
+* **Modulation outputs**: `Foundry: Lane 1 Gate` ... `Lane 8 Gate` (high 12 ms after each strike of the lane, and at
+  least to the end of the block it fell in) and `Foundry: Velocity` (the last strike's, held).
 * **Audio**: "Foundry" on the audio bus (the mix, mono, before the mixer fader).
 
 ## The kits
@@ -176,7 +182,24 @@ chips on HOME; all ten are on KIT. None has been listened to.
 Filled in from `cargo test --release --lib foundry:: -- --nocapture` (`cpu_cost_per_block`), every kit with density
 and tension at 100 % and textures at rate 80 % or more, 512-frame blocks at 48 kHz (10,667 us of real time):
 
-MEASURED_CPU
+| kit | mean | 99th pct | worst |
+|---|---|---|---|
+| FOUNDRY | 485 us | 2491 us | 4473 us |
+| GLASS RAIN | 397 us | 641 us | 1085 us |
+| GEIGER | 407 us | 674 us | 877 us |
+| TEMPLE | 636 us | 879 us | 923 us |
+| PAPER LUNGS | 715 us | 941 us | 956 us |
+| SCRAP YARD | 801 us | 1052 us | 1200 us |
+| SPRING TIDE | 699 us | 848 us | 881 us |
+| DATA ROT | 476 us | 751 us | 926 us |
+| SLOW BELLS | 742 us | 967 us | 1031 us |
+| STICK SLIP | 849 us | 1339 us | 2543 us |
+
+That is 4-8 % of one desktop core on average. The test asserts the mean below 25 % of the budget and the 99th percentile
+below the budget; the single worst block is printed but not asserted, because on a shared test machine it measures the
+scheduler. Nothing has been measured on the STM32N6 target. Every recursive state (resonators, filters, delay writes,
+envelopes, the reverb) is flushed to zero before it goes subnormal: without that a dying wooden bar cost 30 times a
+live one (396 against 13 ns a sample) and SPRING TIDE averaged 2.9 ms a block.
 
 ## Not delivered or approximated
 
@@ -196,4 +219,8 @@ MEASURED_CPU
 * Scenes are not saved; the app keeps no state across a restart (no `instance_params`).
 * The STEPS, HITS and the other rhythm controls of lanes that are TEXTURE do nothing until the lane is EUCLID or
   CHANCE again.
+* The tanh saturation on the string (RATTLE / PAPER at full) and on the friction sources keeps a hot strike or a
+  squeal that builds up in a body mode below full scale; its gains were set by the peak test, not by ear.
+* The modal bank is scaled by the sum of its mode amplitudes so all modes peaking together stay below 1: a soft
+  wooden strike is correspondingly quieter than it was before that fix, and the kits' levels were not retuned.
 * The launcher picture (`assets/app_previews`) is not made yet (the coordinator regenerates them).

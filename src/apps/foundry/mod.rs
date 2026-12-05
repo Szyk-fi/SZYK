@@ -554,7 +554,7 @@ impl FoundryApp {
             CLEAR => format!("{} HITS", ln.rec.count_ones()),
             KIT => KITS[self.kit].to_string(),
             SEED => format!("{}", self.m.seed),
-            HITSTO => self.hits.label(),
+            HITSTO => if self.hits.external() { self.hits.label() } else { "NONE".to_string() },
             NUDGE => format!("{:.0}% LATE", v * 50.0),
             _ => pct(v),
         }

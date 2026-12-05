@@ -71,7 +71,7 @@ pub const HITSTO: usize = 48;
 pub const N: usize = 49;
 
 pub const NAMES: [&str; N] = [
-    "DENSITY", "CHAOS", "TENSION", "SPACE", "TEMPO", "LANE", "MODE", "STEPS", "HITS", "ROTATE", "CHANCE", "ACCENT", "RATCHET", "NUDGE", "HUMAN", "SOURCE", "PITCH", "MATERIAL", "SIZE", "DAMP", "CHAOS", "LEVEL", "PAN", "REVERB", "RESONATOR", "MUTE", "SOLO", "RATE", "SCATTER", "SWELL", "SWING", "MORPH", "EDIT", "TRANSPORT", "ROOM", "DECAY", "TONE", "RESO ROOT", "RESO RING", "SCENE", "STORE", "MUTATE", "COPY A>B", "RECORD", "CLEAR REC", "KIT", "SEED", "MASTER", "HITS TO",
+    "DENSITY", "CHAOS", "TENSION", "SPACE", "TEMPO", "LANE", "MODE", "STEPS", "HITS", "ROTATE", "CHANCE", "ACCENT", "RATCHET", "NUDGE", "HUMAN", "SOURCE", "PITCH", "MATERIAL", "SIZE", "DAMP", "CHAOS", "LEVEL", "PAN", "REVERB", "RESO SEND", "MUTE", "SOLO", "RATE", "SCATTER", "SWELL", "SWING", "MORPH", "EDIT", "TRANSPORT", "ROOM", "DECAY", "TONE", "RESO ROOT", "RESO RING", "SCENE", "STORE", "MUTATE", "COPY A>B", "RECORD", "CLEAR REC", "KIT", "SEED", "MASTER", "HITS TO",
 ];
 
 /// A control's range: in its own units, the step one click moves, how many steps if it is a choice, whether it is
@@ -170,15 +170,15 @@ static PANELS: [Panel; 10] = [
 static WIDE: WideSpec = WideSpec { panels: &PANELS, gap: 0, margin: 0 };
 
 static PAGES: [Page; 9] = [
-    Page { name: "LANE", note: "Pick a lane (or strike its pad). Euclid spreads the hits evenly over the steps; chance rolls each step; texture is a cloud. Lanes of unequal length drift.", ctrls: &[LANE, MODE, STEPS, HITS, ROTATE], graph: g_lane },
-    Page { name: "FEEL", note: "Chance thins the hits, accent and ratchet are how often a hit is strong or rolled, nudge lays the lane back, human makes every hit a little late.", ctrls: &[CHANCE, ACCENT, RATCHET, NUDGE, HUMAN], graph: g_feel },
-    Page { name: "SOURCE", note: "What the lane strikes. The four dials are the source's own: a struck object's material, size, damping and chaos; a string's preparation; a spring's length.", ctrls: &[SOURCE, PITCH, MAT, SIZE, DAMP, GRIT], graph: g_source },
+    Page { name: "LANE", note: "Pick a lane or strike its pad. Euclid spreads hits evenly, chance rolls each step, texture is a cloud. Unequal lengths drift.", ctrls: &[LANE, MODE, STEPS, HITS, ROTATE], graph: g_lane },
+    Page { name: "FEEL", note: "Chance thins the hits; accent and ratchet: how often one is strong or rolled. Nudge lays the lane back; human loosens it.", ctrls: &[CHANCE, ACCENT, RATCHET, NUDGE, HUMAN], graph: g_feel },
+    Page { name: "SOURCE", note: "What the lane strikes. The four dials are the source's own and change names with it: material, size, damping, chaos...", ctrls: &[SOURCE, PITCH, MAT, SIZE, DAMP, GRIT], graph: g_source },
     Page { name: "MIX", note: "The lane's level and place, how much goes to the reverb and to the resonator bank, mute and solo.", ctrls: &[LEVEL, PAN, SEND, RESO, MUTE, SOLO], graph: g_mix },
-    Page { name: "TEXTURE", note: "A texture lane strikes its source as a cloud: rate is strikes a second, scatter spreads pitch and place, swell breathes once round the lane's length.", ctrls: &[TEXRATE, SCATTER, SWELL, MODE], graph: g_texture },
-    Page { name: "GROOVE", note: "Every lane has two rhythms, A and B. Morph hands steps from A to B one at a time; edit says which one the dials change.", ctrls: &[SWING, MORPH, EDIT, TRANSPORT, TEMPO], graph: g_groove },
+    Page { name: "TEXTURE", note: "A texture lane strikes as a cloud: rate a second, scatter spreads pitch and place, swell breathes once a lane length.", ctrls: &[TEXRATE, SCATTER, SWELL, MODE], graph: g_texture },
+    Page { name: "GROOVE", note: "Every lane has two rhythms, A and B. Morph hands steps from A to B one at a time; edit picks which the dials change.", ctrls: &[SWING, MORPH, EDIT, TRANSPORT, TEMPO], graph: g_groove },
     Page { name: "SPACE", note: "A reverb and a bank of four tuned resonators (root, fifth, octave, twelfth) for the lanes to ring into.", ctrls: &[ROOM, DECAY, TONE, RPITCH, RFB, SPACE], graph: g_space },
-    Page { name: "SCENES", note: "Eight scenes hold everything. Store keeps the piece in the scene picked; mutate nudges the lane's rhythm; record writes struck pads into the steps.", ctrls: &[SCENE, STORE, MUTATE, COPY, REC, CLEAR], graph: g_scenes },
-    Page { name: "KIT", note: "Ten kits, each a whole piece. Seed changes every roll of the dice; hits to sends each strike as a note to another app.", ctrls: &[KIT, SEED, MASTER, HITSTO], graph: g_kit },
+    Page { name: "SCENES", note: "Eight scenes hold everything. Store keeps the piece; mutate nudges a rhythm; record writes struck pads into the steps.", ctrls: &[SCENE, STORE, MUTATE, COPY, REC, CLEAR], graph: g_scenes },
+    Page { name: "KIT", note: "Ten kits, each a whole piece. Seed changes every roll of the dice; hits to sends each strike to another app as a note.", ctrls: &[KIT, SEED, MASTER, HITSTO], graph: g_kit },
 ];
 
 macro_rules! pre {
@@ -348,8 +348,9 @@ fn hero(c: &mut Canvas, ctx: &Ctx, r: Rect) {
         Pen::new(c).rect(mx, cy - 1.5, 26.0, 3.0, p.hair, 1.0, N_);
         Pen::new(c).rect(mx, cy - 1.5, 26.0 * met, 3.0, p.acc, 1.0, N_);
     }
+    // right-aligned short of the theme switch, which sits at the strip's right end
     if ctx.running == Some(false) {
-        txt(c, "STOPPED \u{b7} SELECT OR F3 PLAYS", r.x + r.w - 4, r.y - 4, Face::S14, p.acc, 1, 0.3);
+        txt(c, "STOPPED \u{b7} SELECT OR F3 PLAYS", r.x + r.w - 40, r.y - 4, Face::S14, p.acc, 1, 0.3);
     }
 }
 
