@@ -355,6 +355,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("murmur", "reads the stick, pad pressure and shoulders itself (the stick pushes stretch and cloud, L1 narrows the cloud)"),
     ("bent", "reads the stick, pads and shoulders itself (the stick pushes cutoff and resonance, L1 latches bends)"),
     ("graft", "reads the stick, pad pressure and shoulders itself (the stick pushes morph and vibrato, L1 holds the level)"),
+    ("leviathan", "reads the stick, pad pressure, shoulders and the platter itself (the stick pushes Dread and Size, pressure opens the filter, L1 drops the pitch, a stick click starts a riser, the platter is the tape)"),
     ("plate", "reads the stick, pad pressure and shoulders itself (the stick moves the pickup, L1 damps the plate)"),
     ("throat", "reads the stick, pad pressure and shoulders itself (the stick pushes tension and breath, L1 holds the shape)"),
     ("flock", "reads the stick, pad pressure and shoulders itself (the stick pushes cohesion and lift, L1 freezes the flight)"),
