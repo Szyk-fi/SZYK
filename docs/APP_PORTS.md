@@ -628,13 +628,6 @@ No ports (a screen-only app).
 | in | Braids: Level | level | works | measured: driving it changes the sound |
 | out | audio Braids | audio | works | audible in the audit |
 
-### Busker
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | audio | audio | wired | takes another app's audio (contract test) |
-| out | audio Busker | audio | wired | declared on the AudioBus |
-
 ### Cairn
 
 | dir | port | kind | status | note |
@@ -904,6 +897,21 @@ No ports (a screen-only app).
 | in | Flock: Cohesion | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Flock: Lift | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Flock | audio | works | audible in the audit |
+
+### Foundry
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Foundry: Density | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Foundry: Chaos | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Foundry: Tension | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Foundry: Lane 1–8 Trig (8) | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
+| in | Foundry: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| out | audio Foundry | audio | works | audible in the audit |
+| out | notes Foundry Hits | notes | works | notes seen in the audit |
+| out | Foundry: Lane 1–8 Gate (8) | gate/trig | works/unverified | moved in the audit |
+| out | Foundry: Velocity | CV | works | moved in the audit |
 
 ### Gearbox
 
@@ -2055,4 +2063,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-142 apps. Port rows: 387 works, 797 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.
+142 apps. Port rows: 393 works, 799 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.

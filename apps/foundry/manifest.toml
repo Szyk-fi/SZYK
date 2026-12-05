@@ -1,0 +1,36 @@
+id = "foundry"
+name = "Foundry"
+category = "instrument"
+studio_tag = "drums"
+description = "Avant-garde percussion: eleven synthesized sources (struck bars, plates, bowls and skins, a prepared string, dust, FM metal, friction, a spring or can, glitches, a sub thump) on eight lanes, each made into rhythm by its own Euclidean or chance generator, polymetric, with textures, A/B morph, a conductor and scenes."
+notes_in = true
+note_outputs = ["Foundry Hits"]
+audio_outputs = ["Foundry"]
+# Modulation inputs this app registers (checked by registry.rs's tests).
+mod_inputs = [
+    "Mixer: Foundry Level",
+    "Foundry: Density",
+    "Foundry: Chaos",
+    "Foundry: Tension",
+    "Foundry: Lane 1 Trig",
+    "Foundry: Lane 2 Trig",
+    "Foundry: Lane 3 Trig",
+    "Foundry: Lane 4 Trig",
+    "Foundry: Lane 5 Trig",
+    "Foundry: Lane 6 Trig",
+    "Foundry: Lane 7 Trig",
+    "Foundry: Lane 8 Trig",
+    "Foundry: V/Oct",
+]
+# Modulation outputs this app publishes (checked by registry.rs's tests).
+mod_outputs = [
+    "Foundry: Lane 1 Gate",
+    "Foundry: Lane 2 Gate",
+    "Foundry: Lane 3 Gate",
+    "Foundry: Lane 4 Gate",
+    "Foundry: Lane 5 Gate",
+    "Foundry: Lane 6 Gate",
+    "Foundry: Lane 7 Gate",
+    "Foundry: Lane 8 Gate",
+    "Foundry: Velocity",
+]
