@@ -402,3 +402,25 @@ fn slide_pictures() {
         }
     }
 }
+
+#[test]
+fn the_quake_input_and_pad_pressure_move_the_sound() {
+    let mut a = app();
+    a.params().set(P_FAULT, 0.0);
+    let mut p = a.audio_processor().unwrap();
+    a.tick(&pad(12));
+    let _ = render(&mut p, 1.0, 512);
+    let soft_cut = a.scope(S_CUT);
+    // a firmer press opens the filter (Touch 50 %)
+    let mut firm = pad(12);
+    firm.pad_pressure[12] = 1.0;
+    a.tick(&firm);
+    let _ = render(&mut p, 0.05, 512);
+    assert!(a.scope(S_CUT) > soft_cut * 1.5, "pressure opens it: {soft_cut} -> {}", a.scope(S_CUT));
+    // a rising edge on "Tectonic: Quake" is a quake; holding it high is not a second one
+    a.quake_in.set(1.0);
+    let _ = render(&mut p, 0.05, 512);
+    assert!(a.scope(S_QUAKE) > 0.3, "the input quakes");
+    let _ = render(&mut p, 6.0, 512);
+    assert!(a.scope(S_QUAKE) < 0.05, "held high, no second quake");
+}
