@@ -39,8 +39,8 @@ mod rigs;
 mod rtn;
 /// The slide (look #3 "Kurvan"): `new()` sets it; the older tests clear it and stay on the play view.
 pub mod slide;
-mod testsig;
-mod tuner;
+pub(crate) mod testsig;
+pub(crate) mod tuner;
 #[cfg(test)]
 mod tests;
 mod ui;
