@@ -891,7 +891,16 @@ impl Engine {
         scope[S_STEP].set(if self.score_on { self.score_step as f32 } else { -1.0 });
         scope[S_VOICES].set(self.sounding() as f32);
         scope[S_SPEED].set(self.speed);
-        let sub = self.voices.iter().filter(|v| v.on).map(|v| v.sub_hz).fold(0.0f32, |a, b| if a == 0.0 { b } else { a.min(b) });
+        // the sub of the lowest held note (a released tail is not what is being played); the newest voice when none is held
+        let held = self.voices.iter().filter(|v| v.on && v.gate).fold(None::<&Voice>, |m, v| match m {
+            Some(m) if m.note <= v.note => Some(m),
+            _ => Some(v),
+        });
+        let newest = self.voices.iter().filter(|v| v.on).fold(None::<&Voice>, |m, v| match m {
+            Some(m) if m.age <= v.age => Some(m),
+            _ => Some(v),
+        });
+        let sub = held.or(newest).map(|v| v.sub_hz).unwrap_or(0.0);
         scope[S_SUBHZ].set(sub);
         scope[S_FENV].set(self.voices.iter().filter(|v| v.on).map(|v| v.fenv).fold(0.0, f32::max));
         fall(&scope[S_LOW], self.low_m);

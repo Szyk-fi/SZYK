@@ -134,7 +134,7 @@ pub struct LeviathanApp {
 
 impl LeviathanApp {
     pub fn new(modbus: Arc<ModBus>, mixer: Arc<MixerBus>, bus: Arc<AudioBus>) -> Self {
-        Self { host: Host::new(NAME, &DEFS, &CV, SCOPE_LEN, &modbus, &mixer, &bus), slide: Some(Slide::new(&slide::SPEC)), speed: Arc::new(AtomicF32::new(1.0)), tape: Tape::new(), motor: Motor::OFF }
+        Self { host: Host::new(NAME, &DEFS, &CV, SCOPE_LEN, &modbus, &mixer, &bus), slide: Some(Slide::new(&slide::SPEC)), speed: Arc::new(AtomicF32::new(1.0)), tape: Tape::new(), motor: Motor::spin(RPM_33F, TAPE_TORQUE) }
     }
 
     fn slide_live(&self) -> Live {

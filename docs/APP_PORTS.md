@@ -983,6 +983,21 @@ No ports (a screen-only app).
 | n/a | Level | - | n/a | the player surface: the Mixer strip is its level. |
 | n/a | Gate Out | - | n/a | its notes already leave through the Notes cable and through the Pads node's V/Oct, Gate and Trig outputs. |
 
+### Leviathan
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Leviathan: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Leviathan: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Leviathan: Level | level | works | measured: driving it changes the sound |
+| in | Leviathan: Size | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Leviathan: Dread | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Leviathan: Impact | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Leviathan: Rise | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Leviathan: Drop | CV | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Leviathan | audio | works | audible in the audit |
+
 ### Membrane
 
 | dir | port | kind | status | note |
@@ -2048,4 +2063,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-141 apps. Port rows: 387 works, 795 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.
+142 apps. Port rows: 392 works, 800 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.

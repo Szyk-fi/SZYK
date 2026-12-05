@@ -177,18 +177,18 @@ pub const TABLE: [ParamDef; COUNT] = [
     ParamDef { label: "Attack", lo: 0.0, hi: 4.0, default: 0.15, step: 0.05, show: secs },
     // HORN
     ParamDef { label: "Cutoff", lo: 0.0, hi: 100.0, default: 30.0, step: 1.0, show: cut },
-    ParamDef { label: "Resonance", lo: 0.0, hi: 100.0, default: 35.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Resonance", lo: 0.0, hi: 100.0, default: 36.0, step: 2.0, show: show_percent },
     ParamDef { label: "Open", lo: 0.05, hi: 8.0, default: 1.2, step: 0.05, show: secs },
     ParamDef { label: "Env amount", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
     ParamDef { label: "Vowel", lo: 0.0, hi: 100.0, default: 20.0, step: 2.0, show: vowel_pct },
-    ParamDef { label: "Bark", lo: 0.0, hi: 100.0, default: 45.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Bark", lo: 0.0, hi: 100.0, default: 46.0, step: 2.0, show: show_percent },
     // GRIT
-    ParamDef { label: "Grit", lo: 0.0, hi: 100.0, default: 35.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Grit", lo: 0.0, hi: 100.0, default: 36.0, step: 2.0, show: show_percent },
     ParamDef { label: "Drive", lo: 0.0, hi: 100.0, default: 50.0, step: 2.0, show: show_percent },
     ParamDef { label: "Fold", lo: 0.0, hi: 100.0, default: 30.0, step: 2.0, show: show_percent },
     ParamDef { label: "Grit HP", lo: 100.0, hi: 1200.0, default: 300.0, step: 20.0, show: hz },
     // AIR
-    ParamDef { label: "Air", lo: 0.0, hi: 100.0, default: 25.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Air", lo: 0.0, hi: 100.0, default: 26.0, step: 2.0, show: show_percent },
     ParamDef { label: "Air tone", lo: 200.0, hi: 8000.0, default: 1500.0, step: 100.0, show: hz },
     ParamDef { label: "Swell", lo: 0.05, hi: 8.0, default: 2.0, step: 0.05, show: secs },
     ParamDef { label: "Rise length", lo: 0.5, hi: 8.0, default: 3.0, step: 0.1, show: secs },
@@ -198,7 +198,7 @@ pub const TABLE: [ParamDef; COUNT] = [
     ParamDef { label: "Hit decay", lo: 0.05, hi: 2.0, default: 0.5, step: 0.05, show: secs },
     ParamDef { label: "Crack", lo: 0.0, hi: 100.0, default: 40.0, step: 2.0, show: show_percent },
     // SPACE
-    ParamDef { label: "Reverb", lo: 0.0, hi: 100.0, default: 35.0, step: 2.0, show: show_percent },
+    ParamDef { label: "Reverb", lo: 0.0, hi: 100.0, default: 36.0, step: 2.0, show: show_percent },
     ParamDef { label: "Decay", lo: 1.0, hi: 20.0, default: 6.0, step: 0.5, show: secs },
     ParamDef { label: "Width", lo: 0.0, hi: 100.0, default: 60.0, step: 2.0, show: show_percent },
     ParamDef { label: "Crossover", lo: 60.0, hi: 200.0, default: 120.0, step: 5.0, show: hz },

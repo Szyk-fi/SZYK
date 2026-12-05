@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-05: Claude: Leviathan, gigantic cinematic low end (branch `claude/leviathan`)
+- Max: "another that makes gigantic cinematic bass that would just envelop a movie theatre or stage." Done: `src/apps/leviathan/` (`dsp.rs` PolyBLEP saw, TPT SVF, ZDF ladder, 8-line Hadamard FDN, 3-tap ensemble, glue compressor, look-ahead limiter with a 4x interpolated peak detector; `engine.rs` six voices of SUB / BRAAM / GRIT / AIR / IMPACT, riser, score clock, master: reverb fed through a 180 Hz HP, LR4 crossover with mono lows, 8-pole Butterworth floor 20-40 Hz, DC blocker, glue, limiter at -1 dBTP; `params.rs` 48 settings; `presets.rs` 12 presets generating `assets/presets/leviathan.json`; `slide.rs` HOME + nine screens). L1 drops, stick click is a riser into a hit, SCORE plays eight long steps from one held pad, the platter is the tape (motor at 33 1/3, pitch follows the measured speed from the first touch). Macros Size, Dread, Impact, Rise, Drop on the ModBus. Different from Tectonic (mono drifting bass): polyphonic, hit and bed layers, room safety. Docs: `docs/LEVIATHAN.md`, USER_MANUAL section 23.
+- Shared files: `src/flavour/glass.rs` (family entry and look), `src/assign_menu.rs` (EXCLUDED: reads stick, pressure, shoulders, platter itself), `src/presets/factory_data.rs` (bank), `docs/USER_MANUAL.md`. No `pub(crate)` changes, no dependencies.
+- Checked: `cargo test --release --lib leviathan::` 15 tests (pad sounds and stops; scale from Root; hottest settings and every preset under 1.0 by 4x-interpolated peak, worst 0.91; under 15 Hz -52 dB in a sub drop from the lowest root; side/mid under 50 Hz -52 dB at full width; deterministic, block-size invariant, no DC; zero allocations in process; DROP; tape varispeed and tape stop; the score's progression; riser into a hit; every setting on the slide and the bank file current; slide conformance; double tap resets every slider; CPU). CPU (Linux container, x86-64, release, 6 voices x 16 saws, every layer): mean about 1.3 ms, worst about 4.6 ms per 512-frame block (10.7 ms budget). Registry tests run.
+- NOT checked: nothing heard by a person; no hardware, platter not felt; the Slint live window not opened; brass formants are speech vowel data (an approximation); DROP and the stick click are read once per audio block.
+
 
 
 

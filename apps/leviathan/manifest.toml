@@ -7,6 +7,15 @@ audio_outputs = ["Leviathan"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
+    "Mixer: Leviathan Level",
+    "Leviathan: V/Oct",
+    "Leviathan: Trig",
+    "Leviathan: Level",
+    "Leviathan: Size",
+    "Leviathan: Dread",
+    "Leviathan: Impact",
+    "Leviathan: Rise",
+    "Leviathan: Drop",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
