@@ -147,3 +147,8 @@ whatever the terminal printed.
 MIT — see [LICENSE](LICENSE). This covers ROVE's own code only; bundled
 third-party DSP sources (the `vendor/eurorack` submodule, vendored crates)
 keep their own original licenses.
+
+
+### RK3588 simulator — managed build and launch
+
+Use `python3 tools/rove_build.py -- --view pixel-perfect` to compile, automatically prune superseded simulator executables after a successful build, and launch the new version. See [automatic build cleanup](docs/ROVE_BUILD_CLEANUP.md). The regular Cargo commands remain available without this extra pruning.

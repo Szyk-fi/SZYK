@@ -3631,3 +3631,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-08: ChatGPT: Prism 3D GPU lab
 - Max approved a new graphics demo app. Added prism_3d manifest and fallback App, dedicated Slint panel, original WGSL ray-marched scenes and WGPU30 GPU texture host sharing Slint device/queue. New profile defaults to GPU, --software diagnostic fallback. Three workload tiers, measured host queue completions, 60 FPS target, pause/cap. --gpu-lab opens directly; all previous apps preserved. Slint 1.18 feature set extended, no DSP changes, no main changes. Native compile/shader/driver verification pending. See docs/PRISM_3D.md.
+
+
+### 2026-12-08: ChatGPT: managed simulator build cleanup
+- Added tools/rove_build.py post-success wrapper and isolated cleanup tests, retaining current release/debug binaries, dependencies and data. No Mac filesystem access or native cleanup performed. Use wrapper instead of raw Cargo for pruning. See docs/ROVE_BUILD_CLEANUP.md.
