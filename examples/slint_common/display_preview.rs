@@ -241,6 +241,17 @@ fn render_profile(directory: &str, native_1080p: bool) {
             apply_scale_visual(&ui, app.slint_scale_info());
             apply_play_column(&ui, app.play_column());
             apply_instrument_visual(&ui, app.slint_extra());
+            if native_1080p {
+                // Use the same capacity and page mapping as the live host.
+                let wide = ui.get_active_kind() == 0;
+                let visible = if wide { ui.get_live_menu_row_capacity().max(1) as usize } else { VISIBLE_ROWS };
+                let (rows, sel, above, below, top, total) = menu_window(app.as_mut(), wide, visible);
+                ui.set_row_names(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.0.clone().into()).collect::<Vec<slint::SharedString>>())).into());
+                ui.set_row_values(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.1.clone().into()).collect::<Vec<slint::SharedString>>())).into());
+                ui.set_row_is_group(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.2).collect::<Vec<_>>())).into());
+                ui.set_selected_row(sel as i32); ui.set_more_above(above); ui.set_more_below(below);
+                ui.set_menu_top(top as i32); ui.set_menu_total(total as i32); ui.set_menu_visible(visible as i32);
+            }
             for &(w, h) in sizes {
                 if previews_only && w != 800 { continue; }
                 window.set_size(PhysicalSize::new(w,h));

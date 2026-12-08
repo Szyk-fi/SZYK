@@ -3619,3 +3619,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-08: ChatGPT: native 1080p catalog display profile
 - Added explicit 960x540 logical / 1920x1080 physical 2x mode to the existing unified Slint app host. Added --render-1080p using the real offline per-app render loop (play/menu), native viewport assertions and tools/check_rove_1080p.py for manifest/PNG coverage. Recorder uses actual shared screen bounds, no hardcoded new crop. Legacy profile and DSP untouched. Raster/wide art remains source resolution; individual UI review, native builds and screenshots unexecuted. See docs/ROVE_NATIVE_1080P.md.
+
+
+### 2026-12-08: ChatGPT: 1080p shared layout density
+- Native profile uses seven launcher entries, wider launcher columns and larger preview; plain full-width menu uses six rows when height permits. Preserves bespoke panels' fixed row contracts and legacy geometry. Offline native audit uses the live menu-window calculation. No app DSP or main changes. Native render/interaction tests remain pending.

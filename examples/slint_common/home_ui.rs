@@ -1172,6 +1172,10 @@ slint::slint! {
         out property <length> live-display-height: root.display-height;
         out property <length> live-display-x: root.display-x;
         out property <length> live-display-y: root.display-y;
+        // Only increase row capacity where the shared panel can actually fit it.
+        // Fixed bespoke panels retain their own row contract.
+        out property <int> live-menu-row-capacity: root.rk3588-mode && root.body-height >= 425px && root.active-kind == 0 && !root.flavour-list && !root.tape-list && !root.crt-list && !root.pc-active ? 6 : 5;
+        out property <int> live-home-row-capacity: root.rk3588-mode && root.body-height >= 425px ? 7 : 6;
         callback pad-toggled(int, bool);
         pad-pressed(i, down) => { root.pad-toggled(i, down); }
         callback knob1-clicked();
@@ -1368,7 +1372,8 @@ slint::slint! {
                 }
             }
             if root.on-home && !root.home-tiles && root.launcher-style == 0 : LauncherPanel {
-                width: parent.width - 36px;names:root.home-names;ids:root.home-ids;running:root.home-running;selected:root.home-selected;
+                width: parent.width - 36px; native-wide: root.rk3588-mode && root.display-width >= 950px;
+                names:root.home-names;ids:root.home-ids;running:root.home-running;selected:root.home-selected;
                 offset:root.home-offset;scroll-to(p)=>{root.home-scroll-to(p);}
                 category:root.home-category;total:root.home-total;count:root.home-count;above:root.home-more-above;below:root.home-more-below;
                 title:root.home-title;description:root.home-description;family:root.home-family;

@@ -1740,7 +1740,8 @@ fn main() {
             list.selected=list.selected.min(indices.len().saturating_sub(1));
             list.navigate(k1,indices.len(),nav_speed.get() as i32);list.navigate_steps(navigation,indices.len());
             if press1 && !indices.is_empty(){let idx=indices[list.selected];apps_ref[idx].1.on_enter();ui.set_active_app_name(apps_ref[idx].0.as_str().into());*active_for_timer.borrow_mut()=Some(idx);browser.visit(idx);}
-            let(start,end)=list.centered_scroll_window(HOME_VISIBLE_ROWS,indices.len());
+            let home_rows = if rk3588 { ui.get_live_home_row_capacity().max(1) as usize } else { HOME_VISIBLE_ROWS };
+            let(start,end)=list.centered_scroll_window(home_rows,indices.len());
             ui.set_home_offset(start as i32);ui.set_home_selected(list.selected.saturating_sub(start) as i32);ui.set_home_more_above(start>0);ui.set_home_more_below(end<indices.len());
             set_model!(ui, get_home_names, set_home_names, indices[start..end].iter().map(|i|slint::SharedString::from(names_all[*i].as_str())).collect::<Vec<_>>());
             set_model!(ui, get_home_ids, set_home_ids, indices[start..end].iter().map(|i|*i as i32).collect::<Vec<_>>());
@@ -1805,7 +1806,7 @@ fn main() {
             ui.set_active_app_name(apps_ref[idx].0.as_str().into());
             let app_name = apps_ref[idx].0.clone();
             // A plain menu has the whole screen: show many rows. Instrument screens keep a short list.
-            let visible_rows = if ui.get_active_kind() == 0 { WIDE_MENU_ROWS } else { VISIBLE_ROWS };
+            let visible_rows = if ui.get_active_kind() == 0 { if rk3588 { ui.get_live_menu_row_capacity().max(1) as usize } else { WIDE_MENU_ROWS } } else { VISIBLE_ROWS };
             let app = &mut apps_ref[idx].1;
             push2_ui.prepare(&app_name, app.as_mut(), &mut input);
             if let Some((target, touch)) = board_touch {
