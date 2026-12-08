@@ -568,6 +568,14 @@ mod guide_shot;
 fn main() {
     patch::legacy_names::migrate_default();
     let args: Vec<String> = std::env::args().collect();
+    let rk3588_panel = args.iter().any(|a| a == "--rk3588-panel");
+    let rk3588 = rk3588_panel || args.iter().any(|a| a == "--rk3588");
+    if args.iter().any(|a| a == "--rk3588-list") {
+        let catalog = manifest::discover(std::path::Path::new(APPS_DIR));
+        for m in &catalog { println!("{}\t{}\t{}", m.id, m.name, m.category); }
+        println!("{} built-in manifests", catalog.len());
+        return;
+    }
     if args.get(1).map(String::as_str) == Some("--render-chop") {
         chop_preview::render(args.get(2).expect("usage: --render-chop OUTPUT_DIRECTORY"));
         return;
@@ -637,7 +645,12 @@ fn main() {
 
 
     let sd_apps = manifest::sd_apps_dir();
-    let manifests = manifest::discover_all(&[std::path::Path::new(APPS_DIR), sd_apps.as_path()]);
+    let manifests = if rk3588 {
+        // Only existing built-in apps for this migration; no extra cartridge manifests.
+        manifest::discover(std::path::Path::new(APPS_DIR))
+    } else {
+        manifest::discover_all(&[std::path::Path::new(APPS_DIR), sd_apps.as_path()])
+    };
     println!("Found {} app manifest(s) in {APPS_DIR}", manifests.len());
     let note_bus = Arc::new(note_bus::NoteBus::new());
     // MIDI output ports become instruments any app can play.
@@ -704,6 +717,11 @@ fn main() {
 
     println!("App registry ready; creating Slint window");
     let ui = LiveHomeScreen::new().unwrap();
+    ui.set_rk3588_mode(rk3588);
+    ui.set_rk3588_screen_only(rk3588_panel);
+    if rk3588 {
+        println!("RK3588S2 compatibility preview: {} implemented built-in apps", apps.borrow().len());
+    }
     launcher_styles::load();
     let style_host = Rc::new(RefCell::new(style_host::StyleHost::new(&ui, &apps.borrow().iter().map(|(n, _)| n.clone()).collect::<Vec<_>>())));
     let preset_ui = Rc::new(RefCell::new(PresetUi::new()));
@@ -1195,7 +1213,9 @@ fn main() {
     // The screen recorder: its own small window, the final mix through the bus's recorder tap.
     let rec_tap = Arc::new(audio::RecTap::new());
     engine.set_rec_tap(Arc::clone(&rec_tap));
-    let mut screen_recorder = recorder::Recorder::new(rec_tap);
+    // The old recorder hard-codes the 800x480 crop. Do not silently record
+    // the wrong area under the new geometry.
+    let mut screen_recorder = if rk3588 { None } else { Some(recorder::Recorder::new(rec_tap)) };
     let timer = slint::Timer::default();
     let stick_repeat = std::time::Duration::from_millis(120);
     let mut last_stick_step = std::time::Instant::now() - stick_repeat;
@@ -1207,7 +1227,7 @@ fn main() {
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(33), move || {
         audio_host.poll(&device_state);
         let Some(ui) = ui_weak.upgrade() else { return };
-        screen_recorder.frame(ui.window());
+        if let Some(recorder) = screen_recorder.as_mut() { recorder.frame(ui.window()); }
         ui.set_notice(sound_for_timer.toast().unwrap_or_default().into());
         ui.set_audio_connected(audio_host.is_connected());
 
@@ -1481,12 +1501,13 @@ fn main() {
             pad_pressure: std::array::from_fn(|i| if grid[i] { let real = controller.pad_pressure[i].get(); if real > 0. { real } else { app::SIM_PAD_PRESSURE } } else { 0. }),
             stick: [ui.get_live_stick_x(), -ui.get_live_stick_y()],
             stick_click: clicks > 0,
-            hands: [ui.get_live_hand_l(), ui.get_live_hand_r()],
+            hands: [if rk3588 { 0.0 } else { ui.get_live_hand_l() }, ui.get_live_hand_r()],
             shoulders: [ui.get_live_l1_held(), ui.get_live_r1_held()],
             shoulder_press: [l1p > 0, r1p > 0],
             ..Default::default()
         });
         let mut input = Input { navigation_steps: navigation, knob1: k1, knob2: k2, nav_x, knob1_press: press1, knob2_press: press2, ..surface };
+        if rk3588 { input.hands[0] = 0.0; input.zones[0] = None; }
         // In a play app's menu L1 does nothing: its play-view jobs (peek, set a dial) have no dials to act on there.
         if let Some(i) = *active_for_timer.borrow() {
             if apps_ref[i].1.play_surface() && apps_ref[i].1.play_column().is_none() && !apps_ref[i].1.owns_shoulders() {

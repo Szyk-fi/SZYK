@@ -417,18 +417,23 @@ export component DeviceFrame inherits Window {
     // the whole body is 199.7 x 84.0 mm = 1478 x 622 px, corner radius 1 mm, 0.2 mm edge chamfers. Finish (owner, 21 Nov):
     // front plate #151515, frame / back plate #0f0f0f, platter and speaker matte black, all flat colours; white side keys
     // and L1/R1 with legends engraved 0.2 mm; #FF5A1F on the platter dot.
-    property <length> mm: 7.4px;
-    property <length> body-w: 199.7 * root.mm;
-    property <length> body-h: 84.0 * root.mm;
-    preferred-width: 1530px;
-    preferred-height: 664px;
+    // Opt-in BB/AL hardware profile. The 960x540 logical screen can be
+    // rendered at 2x on a 1920x1080 panel; app raster coordinates remain intact.
+    in property <bool> rk3588-profile: false;
+    in property <bool> force-rk3588-panel: false;
+    property <length> legacy-mm: 7.4px;
+    property <length> mm: root.rk3588-profile ? 960px / 154.9056 : root.legacy-mm;
+    property <length> body-w: root.rk3588-profile ? 260 * root.mm : 199.7 * root.mm;
+    property <length> body-h: root.rk3588-profile ? 100 * root.mm : 84.0 * root.mm;
+    preferred-width: root.rk3588-profile ? (root.force-rk3588-panel ? 1920px : 1660px) : 1530px;
+    preferred-height: root.rk3588-profile ? (root.force-rk3588-panel ? 1080px : 820px) : 664px;
     min-width: 800px;
     min-height: 480px;
-    in property <bool> panel-only: root.width < 1530px || root.height < 664px;
+    in property <bool> panel-only: root.rk3588-profile ? (root.force-rk3588-panel || root.width < 1660px || root.height < 820px) : (root.width < 1530px || root.height < 664px);
     property <length> enclosure-x: Math.round((root.width - root.body-w) / 2px) * 1px;
-    property <length> enclosure-y: Math.round((root.height - root.body-h) / 2px) * 1px;
-    out property <length> display-width: root.panel-only ? min(root.width, root.height * 5 / 3) : 800px;
-    out property <length> display-height: root.display-width * 3 / 5;
+    property <length> enclosure-y: Math.round((root.height - root.body-h - (root.rk3588-profile ? 170px : 0px)) / 2px) * 1px;
+    out property <length> display-width: root.rk3588-profile ? (root.panel-only ? min(root.width, root.height * 16 / 9) : 154.9056 * root.mm) : (root.panel-only ? min(root.width, root.height * 5 / 3) : 800px);
+    out property <length> display-height: root.rk3588-profile ? root.display-width * 9 / 16 : root.display-width * 3 / 5;
     // A flavoured app dresses the chrome (bar fills and type) from its Flavour; the geometry never changes.
     in property <Flavour> flavour;
     property <string> chrome-font: root.flavour.on ? root.flavour.label-font : "JetBrains Mono";
@@ -438,7 +443,7 @@ export component DeviceFrame inherits Window {
     in property <bool> hide-bar: false;
     out property <length> body-height: root.boot-screen ? root.display-height : root.hide-chrome ? root.display-height - 48px : root.hide-bar ? root.display-height - 64px : root.display-height - 112px + (root.inline-hint ? 24px : 0px);
     background: #252628;
-    title: "ROVE — Portable console";
+    title: root.rk3588-profile ? "ROVE — RK3588S2 migration preview" : "ROVE — Portable console";
     in property <string> app-name: "APP";
     out property <bool> title-held: title-hold.pressed;
     in property <string> breadcrumb: "";
@@ -525,7 +530,7 @@ export component DeviceFrame inherits Window {
     // Prog 2 at y 20 / 26 / 32 / 38 on the right wall; the caps stand 1.2 mm (L1, R1), 1.35 mm (Power) and 1.6 mm proud).
     // No side wall is drawn (owner, 23 Nov): the front view is flat, the body is one shape with nothing offset behind it.
     for k[side] in [{ x0: 1.3, x1: 34.35, t: "L1" }, { x0: 164.0, x1: 198.4, t: "R1" }] : Rectangle {
-        visible: !root.panel-only;
+        visible: !root.panel-only && !root.rk3588-profile;
         x: root.enclosure-x + k.x0 * root.mm; y: root.enclosure-y - 1.2 * root.mm;
         width: (k.x1 - k.x0) * root.mm; height: 1.2 * root.mm + 8px;
         border-radius: 1.0 * root.mm;
@@ -541,7 +546,7 @@ export component DeviceFrame inherits Window {
     // Right wall, white caps standing 1.6 mm proud, 4.6 mm tall (v16 FKEYS): Power y 14 (a tap restarts the simulator from
     // cold, see docs/ROVE_BODY.md), Vol+ 20, Vol- 26, Prog 1 32, Prog 2 38. Legends engraved 0.2 mm: power symbol, +, -, 1, 2.
     for ky[n] in [14.0, 20.0, 26.0, 32.0, 38.0] : Rectangle {
-        visible: !root.panel-only;
+        visible: !root.panel-only && !root.rk3588-profile;
         x: root.enclosure-x + root.body-w - 8px; y: root.enclosure-y + (ky - 2.3) * root.mm;
         width: 1.6 * root.mm + 8px; height: 4.6 * root.mm;
         border-radius: 0.6 * root.mm;
@@ -578,23 +583,32 @@ export component DeviceFrame inherits Window {
         // Port inserts of the three I/O cards on the top wall (x 51.38, 87.38, 123.38 mm, two jacks 18 mm apart each):
         // shown as marks on the rim, the way they sit in the wall.
         for cx in [51.38, 87.38, 123.38] : Rectangle {
-            visible: !root.panel-only;
+            visible: !root.panel-only && !root.rk3588-profile;
             x: (cx - 14.3) * root.mm; y: 1px; width: 28.6 * root.mm; height: 5px;
             border-radius: 2px; background: #0a0a0a; border-width: 1px; border-color: #2c2c2c;
             for d in [-9.0, 9.0] : Rectangle {
                 x: parent.width / 2 + d * root.mm - 4px; y: 0px; width: 8px; height: 3px; border-radius: 1.5px; background: #4a4d51;
             }
         }
+        // Four rim markers are schematic placeholders, not approved connector coordinates.
+        for cx in [25.0, 65.0, 105.0, 145.0] : Rectangle {
+            visible: !root.panel-only && root.rk3588-profile;
+            x: (cx - 14.3) * root.mm; y: 1px; width: 28.6 * root.mm; height: 5px;
+            border-radius: 2px; background: #0a0a0a; border-width: 1px; border-color: #3a3a3a;
+            for d in [-9.0, 9.0] : Rectangle {
+                x: parent.width / 2 + d * root.mm - 4px; y: 0px; width: 8px; height: 3px; border-radius: 1.5px; background: #4a4d51;
+            }
+        }
         // The link-only USB-C (J20) on the top wall, x 150, 9.4 x 3.7 mm opening.
         Rectangle {
-            visible: !root.panel-only;
+            visible: !root.panel-only && !root.rk3588-profile;
             x: (150.0 - 4.7) * root.mm; y: 1px; width: 9.4 * root.mm; height: 5px;
             border-radius: 2.5px; background: #0a0a0a; border-width: 1px; border-color: #2c2c2c;
             Rectangle { x: 8px; y: 1px; width: parent.width - 16px; height: 2px; border-radius: 1px; background: #3c3f43; }
         }
         // Status LEDs, left of the left depth sensor (x 10.0 and 12.3, y 8.4 mm): two tiny dots, as in the reference render.
         for lx in [10.0, 12.3] : Rectangle {
-            visible: !root.panel-only;
+            visible: !root.panel-only && !root.rk3588-profile;
             x: lx * root.mm - 3.5px; y: 8.4 * root.mm - 3.5px; width: 7px; height: 7px; border-radius: 3.5px;
             background: #3d4146; border-width: 1px; border-color: #5a5e63;
         }
@@ -603,8 +617,8 @@ export component DeviceFrame inherits Window {
         // 48 px box over each sensor (below) shows a hint on hover. Press and drag up to bring the hand closer, down to pull it away.
         for w[side] in [{ sx: 17.45, sy: 9.25, lx: 21.5 }, { sx: 185.65, sy: 8.45, lx: 180.4 }] : Rectangle {
             property <float> value: side == 0 ? root.hand-l : root.hand-r;
-            visible: !root.panel-only;
-            x: (w.sx - 3.0) * root.mm; y: w.sy * root.mm - 1.4 * root.mm; width: 6.0 * root.mm; height: 2.8 * root.mm;
+            visible: !root.panel-only && (!root.rk3588-profile || side == 1);
+            x: (root.rk3588-profile ? 247.0 : w.sx - 3.0) * root.mm; y: (root.rk3588-profile ? 3.6 : w.sy - 1.4) * root.mm; width: 6.0 * root.mm; height: 2.8 * root.mm;
             border-radius: 1.4 * root.mm;
             background: #050505;
             border-width: 1px; border-color: self.value > 0 ? #5cf07a.with-alpha(0.5 + 0.5 * self.value) : #3a3a3a;
@@ -625,7 +639,7 @@ export component DeviceFrame inherits Window {
         // Reading under each sensor, shown only while a hand is on it, so the drag has feedback.
         for side in [0, 1] : meter := Rectangle {
             property <float> value: side == 0 ? root.hand-l : root.hand-r;
-            visible: !root.panel-only && self.value > 0;
+            visible: !root.panel-only && !root.rk3588-profile && self.value > 0;
             x: (side == 0 ? 20.0 : 182.1) * root.mm - 44px; y: 88px; width: 88px; height: 32px;
             Text {
                 x: 0px; y: 0px; width: 100%; height: 18px; text: side == 0 ? "HAND L" : "HAND R";
@@ -639,8 +653,8 @@ export component DeviceFrame inherits Window {
         // (Key legends are engraved on the white caps themselves, drawn with the caps above.)
         // Native 5:3 panel; raster apps contain-fit their own coordinate canvas.
         Rectangle {
-            x: root.panel-only ? (parent.width - root.display-width) / 2 : 231px;
-            y: root.panel-only ? (parent.height - root.display-height) / 2 : 66px;
+            x: root.panel-only ? (parent.width - root.display-width) / 2 : (root.rk3588-profile ? 8.5472 * root.mm - 8px : 231px);
+            y: root.panel-only ? (parent.height - root.display-height) / 2 : (root.rk3588-profile ? 6.4328 * root.mm - 8px : 66px);
             width: root.display-width + (root.panel-only ? 0px : 16px);
             height: root.display-height + (root.panel-only ? 0px : 16px);
             border-radius: 10px; background: #000;
@@ -869,7 +883,7 @@ export component DeviceFrame inherits Window {
         // D-pad: four square keys 5.4 mm at 6 mm from the centre (x 15.07, y 33.08) and a round centre 4.8 mm, directly on the
         // plate (the reference render has no panel behind it). Each key's touch box is 48 px, the centre box takes the overlap.
         for direction in [0, 1, 2, 3] : DirectionalButton {
-            visible: !root.panel-only;
+            visible: !root.panel-only && !root.rk3588-profile;
             x: 15.07 * root.mm - 24px + (direction == 1 ? 48px : (direction == 3 ? -48px : 0px));
             y: 33.08 * root.mm - 24px + (direction == 0 ? -48px : (direction == 2 ? 48px : 0px));
             vx: 4px + (direction == 1 ? -3.6px : (direction == 3 ? 3.6px : 0px));
@@ -878,7 +892,7 @@ export component DeviceFrame inherits Window {
             activated(step) => { root.dpad-step = step; root.navigation-pressed(direction); }
         }
         Rectangle {
-            visible: !root.panel-only;
+            visible: !root.panel-only && !root.rk3588-profile;
             x: 15.07 * root.mm - 24px; y: 33.08 * root.mm - 24px; width: 48px; height: 48px;
             Rectangle {
                 x: 24px - 2.4 * root.mm; y: 24px - 2.4 * root.mm; width: 4.8 * root.mm; height: 4.8 * root.mm;
@@ -903,7 +917,7 @@ export component DeviceFrame inherits Window {
         platter := Rectangle {
             // The platter is the Rove's only wheel (there is no joystick): it is always here, always shows the simulated
             // platter's real angle, and can be grabbed, flicked and (double-click) set spinning at 33 rpm.
-            visible: !root.panel-only;
+            visible: !root.panel-only && !root.rk3588-profile;
             x: 15.07 * root.mm - 11.6 * root.mm; y: 59.0 * root.mm - 11.6 * root.mm; width: 23.2 * root.mm; height: 23.2 * root.mm;
             border-radius: 11.6 * root.mm; background: #050505;
             border-width: 1px; border-color: #2c2c2c;
@@ -956,7 +970,7 @@ export component DeviceFrame inherits Window {
         // the size of a pad (11.7 mm) at 13.0 mm pitch, 50.7 mm wide, right under the pad block: x 147.53, y 69.2 mm (the
         // render's tiles are 63 x 65 px at 72 px pitch against pads of 63 px at 66 px pitch).
         rove-logo := Rectangle {
-            visible: !root.panel-only;
+            visible: !root.panel-only && !root.rk3588-profile;
             property <length> u: 11.7 * root.mm / 90;
             x: 147.53 * root.mm; y: 69.2 * root.mm; width: 50.7 * root.mm; height: 11.7 * root.mm;
             for t[i] in [
@@ -1014,8 +1028,8 @@ export component DeviceFrame inherits Window {
             property <bool> lit: root.pad-colors[i] != #232323 && root.pad-colors[i] != #000000 && root.pad-colors[i] != transparent;
             property <color> light: pad-touch.pressed ? root.accent : root.pad-colors[i];
             visible: !root.panel-only;
-            x: (147.53 + self.c * 12.4) * root.mm; y: (17.55 + self.r * 12.4) * root.mm;
-            width: 11.7 * root.mm; height: 11.7 * root.mm;
+            x: (root.rk3588-profile ? 171 + self.c * 21 : 147.53 + self.c * 12.4) * root.mm; y: (root.rk3588-profile ? 12 + self.r * 21 : 17.55 + self.r * 12.4) * root.mm;
+            width: (root.rk3588-profile ? 20 : 11.7) * root.mm; height: (root.rk3588-profile ? 20 : 11.7) * root.mm;
             border-radius: 0.82 * root.mm;
             background: pad-touch.pressed || self.lit ? self.light : #aab0b6;
             border-width: 1px;
@@ -1051,7 +1065,7 @@ export component DeviceFrame inherits Window {
         // (R 0.95 mm, pitch 2.245 mm) in 3 rows of 10 / 11 / 10, the hole pattern of rove_mech_v16.py's GRILLE = 'HEX' cut to
         // the new field. Just the holes: no oval is drawn round them (owner, 23 Nov).
         for hr in 3 : Rectangle {
-            visible: !root.panel-only;
+            visible: !root.panel-only && !root.rk3588-profile;
             for hc in (hr == 1 ? 11 : 10) : Path {
                 x: (158.85 + (hc - ((hr == 1 ? 11 : 10) - 1) / 2) * 2.245 - 0.8225) * root.mm;
                 y: (8.25 + (hr - 1) * 1.944 - 0.95) * root.mm;
@@ -1062,17 +1076,79 @@ export component DeviceFrame inherits Window {
             }
         }
     }
+    // Desktop-only compatibility controls. Existing apps still use these
+    // input contracts; moving them off the case avoids pretending the new
+    // hardware has a platter or shoulders. No motor or physical IO is driven.
+    if root.rk3588-profile && !root.panel-only : Rectangle {
+        x: root.enclosure-x; y: root.enclosure-y + root.body-h + 8px;
+        width: root.body-w; height: 150px;
+        background: #202327; border-radius: 8px;
+        Text { x: 16px; y: 6px; height: 24px; text: "DESKTOP COMPATIBILITY INPUTS — NOT ROVE HARDWARE"; color: #a7b3b0; font-size: 15px; }
+        for d in [0,1,2,3] : DirectionalButton {
+            x: 82px + (d == 1 ? 48px : (d == 3 ? -48px : 0px));
+            y: 80px + (d == 0 ? -48px : (d == 2 ? 48px : 0px)) - 24px;
+            vx: 4px; vy: 4px;
+            symbol: d == 0 ? "▴" : (d == 1 ? "▸" : (d == 2 ? "▾" : "◂"));
+            activated(step) => { root.dpad-step = step; root.navigation-pressed(d); }
+        }
+        Rectangle {
+            x: 82px; y: 56px; width: 48px; height: 48px; background: #34383c; border-radius: 8px;
+            Text { text: "OK"; color: #e0e6e3; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea { clicked => { root.navigation-pressed(4); } }
+        }
+        for side in [0,1] : Rectangle {
+            x: 230px + side * 126px; y: 48px; width: 116px; height: 54px;
+            background: (side == 0 ? root.l1-held : root.r1-held) ? #526a60 : #353a3e; border-radius: 6px;
+            Text { text: side == 0 ? "SHIFT (L1)" : "NEXT (R1)"; color: #e0e6e3; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea {
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down { if side == 0 {root.l1-held = !root.l1-held;} else {root.r1-held = true;} }
+                    if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { if side == 1 {root.r1-held = false;} }
+                }
+                clicked => { root.shoulder-pressed(side); }
+            }
+        }
+        Rectangle {
+            x: 500px; y: 36px; width: 106px; height: 106px; border-radius: 53px; background: #101113; border-width: 1px; border-color: #777e7a;
+            Rectangle {
+                x: parent.width / 2 + Math.sin(root.platter-angle * 1deg) * 37px - 4px;
+                y: parent.height / 2 - Math.cos(root.platter-angle * 1deg) * 37px - 4px;
+                width: 8px; height: 8px; border-radius: 4px; background: #FF5A1F;
+            }
+            Text { text: "VIRTUAL"; color: #aab4b1; horizontal-alignment: center; vertical-alignment: center; font-size: 12px; }
+            TouchArea {
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down {
+                        root.platter-held = true;
+                        root.platter-px = (self.mouse-x - self.width / 2) / (self.width / 2);
+                        root.platter-py = (self.mouse-y - self.height / 2) / (self.height / 2);
+                    }
+                    if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.platter-held = false; }
+                }
+                moved => { if self.pressed {
+                    root.platter-px = (self.mouse-x - self.width / 2) / (self.width / 2);
+                    root.platter-py = (self.mouse-y - self.height / 2) / (self.height / 2);
+                } }
+                scroll-event(e) => { root.platter-wheel += (e.delta-y + e.delta-x) / 40px; return accept; }
+            }
+        }
+        for i in [0,1,2] : Rectangle {
+            x: 656px + i * 108px; y: 48px; width: 100px; height: 54px; background: #353a3e; border-radius: 6px;
+            Text { text: i == 0 ? "VOL −" : (i == 1 ? "VOL +" : "RESTART"); color: #e0e6e3; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea { clicked => { if i == 2 {root.power-pressed();} else {root.volume-step(i == 0 ? -1 : 1);} } }
+        }
+    }
     // Touch boxes of the keys on the rim, all at least 48 px, above the body so they win over it.
     l1-touch := TouchArea {
         // L1 latches: a touch screen or trackpad can't hold it while using the controls it opens, so a press
         // toggles it on and off. R1 stays momentary.
-        visible: !root.panel-only;
+        visible: !root.panel-only && !root.rk3588-profile;
         x: root.enclosure-x + 1.3 * root.mm; y: root.enclosure-y - 12px; width: 33.05 * root.mm; height: 48px;
         pointer-event(event) => { if event.kind == PointerEventKind.down { root.l1-held = !root.l1-held; } }
         clicked => { root.shoulder-pressed(0); }
     }
     r1-touch := TouchArea {
-        visible: !root.panel-only;
+        visible: !root.panel-only && !root.rk3588-profile;
         x: root.enclosure-x + 164.0 * root.mm; y: root.enclosure-y - 12px; width: 34.4 * root.mm; height: 48px;
         pointer-event(event) => {
             if event.kind == PointerEventKind.down { root.r1-held = true; }
@@ -1083,26 +1159,27 @@ export component DeviceFrame inherits Window {
     // Vol+ and Vol- share the 6 mm pitch (44 px), so their 48 px boxes meet on the midline between them and reach 24 px
     // into the body (the pad grid ends 24 px from the edge) and 24 px out of it.
     vol-up := HoldRepeat {
-        visible: !root.panel-only;
+        visible: !root.panel-only && !root.rk3588-profile;
         x: root.enclosure-x + root.body-w - 24px; y: root.enclosure-y + 23.0 * root.mm - 48px; width: 48px; height: 48px;
         activated(step) => { root.volume-step(1); }
     }
     vol-down := HoldRepeat {
-        visible: !root.panel-only;
+        visible: !root.panel-only && !root.rk3588-profile;
         x: root.enclosure-x + root.body-w - 24px; y: root.enclosure-y + 23.0 * root.mm; width: 48px; height: 48px;
         activated(step) => { root.volume-step(-1); }
     }
     // Power: a 48 px box over the Power key (y 14 mm), ending 1 px above Vol+'s box; a tap restarts the simulator.
     power-touch := TouchArea {
-        visible: !root.panel-only;
+        visible: !root.panel-only && !root.rk3588-profile;
         x: root.enclosure-x + root.body-w - 24px; y: root.enclosure-y + 14.0 * root.mm - 30px; width: 48px; height: 48px;
         clicked => { root.power-pressed(); }
     }
     // The depth sensors, 48 px tall boxes over their windows.
     for side in [0, 1] : TouchArea {
-        visible: !root.panel-only;
-        x: root.enclosure-x + (side == 0 ? 14.3 : 176.1) * root.mm; y: root.enclosure-y + 8.385 * root.mm - 24px;
-        width: (side == 0 ? 11.45 : 12.9) * root.mm; height: 48px;
+        visible: !root.panel-only && (!root.rk3588-profile || side == 1);
+        enabled: !root.panel-only && (!root.rk3588-profile || side == 1);
+        x: root.enclosure-x + (root.rk3588-profile ? 233 : (side == 0 ? 14.3 : 176.1)) * root.mm; y: root.enclosure-y + (root.rk3588-profile ? 0px : 8.385 * root.mm - 24px);
+        width: (root.rk3588-profile ? 25 : (side == 0 ? 11.45 : 12.9)) * root.mm; height: root.rk3588-profile ? 11 * root.mm : 48px;
         // Invisible box; its hint (a soft pill ABOVE the sensor, clear of the level meter under it) shows on hover and while the hand is held.
         Rectangle {
             visible: parent.has-hover || parent.pressed;

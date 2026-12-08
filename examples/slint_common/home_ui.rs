@@ -96,6 +96,10 @@ slint::slint! {
     import { BloomPanel } from "bloom_panel.slint";
 
     export component LiveHomeScreen inherits DeviceFrame {
+        in property <bool> rk3588-mode: false;
+        in property <bool> rk3588-screen-only: false;
+        rk3588-profile: root.rk3588-mode;
+        force-rk3588-panel: root.rk3588-screen-only;
         // Boot sequence (SZYK -> ROVE, see startup_logo.rs): blanks the
         // title/breadcrumb/bottom bar entirely while a splash stage is
         // showing, same bare-screen look `os.rs`'s own `draw_splash`

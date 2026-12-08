@@ -3611,3 +3611,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-08: ChatGPT: existing Mutable Instruments batch migration
 - Max requested only the existing MI apps. Added `examples/rove_mi_rk3588.rs` and `docs/ROVE_RK3588_MI.md` on gpt/rk3588-os-migration; 24 allowlisted existing manifests, one module per process via Registry, native audio, controller edits, capability-driven transport/pad mode and explicit registry test-tone patch. No app implementation, Cargo, shared legacy shell or main changes. Not compiled/run; per-module native layout, sound and routing checks outstanding. VCV Rack and new modules excluded.
+
+
+### 2026-12-08: ChatGPT: full built-in app compatibility profile
+- Max asked to do the remaining existing apps. Added opt-in --rk3588 and --rk3588-panel modes to the unified live Slint simulator on gpt/rk3588-os-migration; built-in manifest inventory at base = 141 (24 MI + 117 others). Existing Registry, app UI code, real processors, presets and buses reused. New nominal 260 x 100 mm frame, 20 mm pads, right-only physical sensor, illustrative four rim markers, desktop-only compatibility controls. Old recorder disabled in new mode pending crop rewrite. No DSP, new apps, VCV Rack, cartridge-driver or main changes. Not compiled or run; this is compatibility source, not individual app redesign/validation. See docs/ROVE_RK3588_ALL_APPS.md.
