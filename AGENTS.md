@@ -3603,3 +3603,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Max: huge cinematic sounds. Done: a cycle of 2 to 16 bars builds (riser of noise and a climbing tone, war drums in four patterns that hit harder as it climbs, a string wall that swells, a low drone) and ends in a brass blast of the chord plus a sub boom in a very large room; the chord moves on at each blast (four progressions). Tension scales the weight and brightness. Stick pushes Tension / Riser; stick click fires the blast now; routed notes blast on that note. Slide look "Slab" (HOME a slab that grows with the climb, the drum steps, shock rings; ARC, DRUMS, VOICES).
 - Registered: manifest, glass look family, assign-menu exclusion, launcher preview, generated counts and APP_PORTS. No factory presets yet (the slide has six).
 - Tests: full suite; only the Chisel and Vantage `frame_time_per_view` flakes, and `patch_stress` once under load (passes alone).
+
+
+### 2026-12-08: ChatGPT: RK3588S2 migration, Plaits first
+- Max approved a separate migration branch from main and asked to remove VCV Rack integration from the scope and migrate apps one by one, starting with Plaits. Added an isolated Slint example `examples/rove_plaits_rk3588.rs` using the existing PlaitsApp and CPAL engine; no other app or shared runtime modified. New nominal BB/AL enclosure and right-only sensor input. See `docs/ROVE_RK3588_PLAITS.md` for limits and build/test commands. No Mac/ARM64 compilation performed; native verification pending. No changes to main.
