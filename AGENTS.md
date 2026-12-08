@@ -3607,3 +3607,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-08: ChatGPT: RK3588S2 migration, Plaits first
 - Max approved a separate migration branch from main and asked to remove VCV Rack integration from the scope and migrate apps one by one, starting with Plaits. Added an isolated Slint example `examples/rove_plaits_rk3588.rs` using the existing PlaitsApp and CPAL engine; no other app or shared runtime modified. New nominal BB/AL enclosure and right-only sensor input. See `docs/ROVE_RK3588_PLAITS.md` for limits and build/test commands. No Mac/ARM64 compilation performed; native verification pending. No changes to main.
+
+
+### 2026-12-08: ChatGPT: existing Mutable Instruments batch migration
+- Max requested only the existing MI apps. Added `examples/rove_mi_rk3588.rs` and `docs/ROVE_RK3588_MI.md` on gpt/rk3588-os-migration; 24 allowlisted existing manifests, one module per process via Registry, native audio, controller edits, capability-driven transport/pad mode and explicit registry test-tone patch. No app implementation, Cargo, shared legacy shell or main changes. Not compiled/run; per-module native layout, sound and routing checks outstanding. VCV Rack and new modules excluded.
