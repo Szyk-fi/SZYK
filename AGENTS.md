@@ -3627,3 +3627,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-08: ChatGPT: BB target profile and view modes
 - Added profiles/rove_bb.toml, src/target_profile.rs with design budgets and explicit Compact/Large/Pixel-perfect/Fullscreen/Device launch modes in unified host. Reports actual host separately; no false SoC speed or memory-limit emulation. Legacy modes preserved; source only, not compiled. See docs/ROVE_SIM_TARGET.md.
+
+
+### 2026-12-08: ChatGPT: Prism 3D GPU lab
+- Max approved a new graphics demo app. Added prism_3d manifest and fallback App, dedicated Slint panel, original WGSL ray-marched scenes and WGPU30 GPU texture host sharing Slint device/queue. New profile defaults to GPU, --software diagnostic fallback. Three workload tiers, measured host queue completions, 60 FPS target, pause/cap. --gpu-lab opens directly; all previous apps preserved. Slint 1.18 feature set extended, no DSP changes, no main changes. Native compile/shader/driver verification pending. See docs/PRISM_3D.md.

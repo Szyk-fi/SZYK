@@ -1,0 +1,4 @@
+id = "prism_3d"
+name = "Prism 3D"
+category = "utility"
+description = "GPU graphics lab: animated ray-marched 3D worlds, workload tiers, and measured host queue throughput against the ROVE display budget."

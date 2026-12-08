@@ -94,12 +94,22 @@ slint::slint! {
 
     import { BebotPanel } from "bebot_panel.slint";
     import { BloomPanel } from "bloom_panel.slint";
+    import { GpuLabPanel } from "gpu_lab_panel.slint";
 
     export component LiveHomeScreen inherits DeviceFrame {
         in property <bool> rk3588-mode: false;
         in property <bool> rk3588-screen-only: false;
         rk3588-profile: root.rk3588-mode;
         force-rk3588-panel: root.rk3588-screen-only;
+        out property <bool> gpu-lab-active: !root.on-home && !root.splash-active && root.active-app-name == "Prism 3D";
+        in-out property <int> gpu-lab-scene: 0;
+        in-out property <int> gpu-lab-quality: 1;
+        in-out property <bool> gpu-lab-paused: false;
+        in-out property <bool> gpu-lab-cap: true;
+        in property <image> gpu-lab-image;
+        in property <string> gpu-lab-stats: "Waiting for native WGPU renderer";
+        in property <string> gpu-lab-target: "RK3588S2 / Mali-G610 MC4 / 8 GiB LPDDR5";
+        in property <string> gpu-lab-host: "Host not measured";
         // Boot sequence (SZYK -> ROVE, see startup_logo.rs): blanks the
         // title/breadcrumb/bottom bar entirely while a splash stage is
         // showing, same bare-screen look `os.rs`'s own `draw_splash`
@@ -1314,7 +1324,18 @@ slint::slint! {
         ];
         pad-colors: root.live-pad-colors;
 
-        if !root.splash-active : Rectangle {
+        if root.gpu-lab-active : GpuLabPanel {
+            width: parent.width; height: parent.height;
+            scene <=> root.gpu-lab-scene;
+            quality <=> root.gpu-lab-quality;
+            paused <=> root.gpu-lab-paused;
+            capped <=> root.gpu-lab-cap;
+            picture: root.gpu-lab-image;
+            stats: root.gpu-lab-stats;
+            target-spec: root.gpu-lab-target;
+            host-spec: root.gpu-lab-host;
+        }
+        if !root.splash-active && !root.gpu-lab-active : Rectangle {
         HorizontalLayout {
             // Retro's full-screen game view needs the video edge to
             // edge, not just chrome-free -- see `hide-chrome`'s doc

@@ -39,6 +39,8 @@ pub use portamax_sim::run_inference;
 
 #[path = "slint_common/live_midi.rs"]
 mod live_midi;
+#[path = "slint_common/gpu_lab.rs"]
+mod gpu_lab;
 
 
 use app::{App, Input};
@@ -570,7 +572,9 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     use portamax_sim::target_profile::{TargetProfile,ViewMode};
     let target_profile=TargetProfile::bb();
-    let view_mode=ViewMode::from_args(&args).unwrap_or_else(|e|{eprintln!("{e}");std::process::exit(2)});
+    let gpu_lab_start=args.iter().any(|a|a=="--gpu-lab");
+    let view_mode=ViewMode::from_args(&args).unwrap_or_else(|e|{eprintln!("{e}");std::process::exit(2)})
+        .or_else(||gpu_lab_start.then_some(ViewMode::PixelPerfect));
     let rk3588=view_mode.is_some();
     let rk3588_panel=view_mode.is_some_and(ViewMode::panel);
     if let Some(scale)=view_mode.and_then(|m|m.scale(&target_profile)) {
@@ -639,6 +643,19 @@ fn main() {
     // --- Real engine, real buses, real registry wiring -- exactly
     // main.rs's own setup, just without the embedded_graphics window
     // loop (Slint owns the window here instead). ---
+    // Offline render commands have returned above. Native GPU mode uses
+    // Slint's shared WGPU30 device; legacy and explicit software mode remain available.
+    let use_gpu=(rk3588 || args.iter().any(|a|a=="--gpu")) && !args.iter().any(|a|a=="--software");
+    if use_gpu {
+        if std::env::var_os("SLINT_BACKEND").is_none() {
+            std::env::set_var("SLINT_BACKEND","winit-femtovg-wgpu");
+        }
+        slint::BackendSelector::new()
+            .require_wgpu_30(slint::wgpu_30::WGPUConfiguration::default())
+            .select().unwrap_or_else(|e|panic!("GPU initialization failed: {e}; use --software to debug UI"));
+    } else if args.iter().any(|a|a=="--software") {
+        std::env::set_var("SLINT_BACKEND","winit-software");
+    }
     let cutoff = Arc::new(AtomicF32::new(1000.0));
     let sensitivity = Arc::new(AtomicF32::new(0.1));
     let nav_speed = Arc::new(AtomicF32::new(3.0));
@@ -735,6 +752,10 @@ fn main() {
     let ui = LiveHomeScreen::new().unwrap();
     ui.set_rk3588_mode(rk3588);
     ui.set_rk3588_screen_only(rk3588_panel);
+    ui.set_gpu_lab_target(format!("{} / {} / {} GiB {}",target_profile.soc,target_profile.gpu,target_profile.ram_gib,target_profile.ram_type).into());
+    ui.set_gpu_lab_host(TargetProfile::host_label().into());
+    if use_gpu {gpu_lab::attach(&ui,target_profile.clone());}
+    else {ui.set_gpu_lab_stats("GPU disabled — launch with --gpu or a new view mode (without --software)".into());}
     if rk3588 {
         println!("RK3588S2 compatibility preview: {} implemented built-in apps", apps.borrow().len());
     }
@@ -778,7 +799,19 @@ fn main() {
     // real device's `Os::run` (see os.rs's own `SPLASH_DURATION`/
     // `SplashStage`), just driven from this timer loop instead.
     const SPLASH_DURATION: std::time::Duration = std::time::Duration::from_secs(2);
-    let splash_stage: Rc<RefCell<Option<SplashStage>>> = Rc::new(RefCell::new(Some(SplashStage::Szyk)));
+    if gpu_lab_start {
+        let mut list=apps.borrow_mut();
+        if let Some(i)=list.iter().position(|(name,_)|name=="Prism 3D") {
+            list[i].1.on_enter();
+            *active.borrow_mut()=Some(i);
+            launcher.borrow_mut().visit(i);
+            ui.set_active_app_name("Prism 3D".into());
+            ui.set_on_home(false);
+        }
+        ui.set_splash_active(false);
+        ui.set_splash_fading(false);
+    }
+    let splash_stage: Rc<RefCell<Option<SplashStage>>> = Rc::new(RefCell::new(if gpu_lab_start {None}else{Some(SplashStage::Szyk)}));
     let splash_deadline: Rc<RefCell<std::time::Instant>> = Rc::new(RefCell::new(std::time::Instant::now())); // the instant the boot began
     ui.set_splash_active(true);
     ui.set_splash_image(logo_to_slint_image(&startup_logo::SZYK));

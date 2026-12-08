@@ -1,0 +1,51 @@
+// Shared GPU texture (never a CPU screenshot) and the benchmark controls.
+import { Button } from "std-widgets.slint";
+export component GpuLabPanel inherits Rectangle {
+    in-out property <int> scene: 0;
+    in-out property <int> quality: 1;
+    in-out property <bool> paused: false;
+    in-out property <bool> capped: true;
+    in property <image> picture;
+    in property <string> stats;
+    in property <string> target-spec;
+    in property <string> host-spec;
+    background: #070b12;
+    clip: true;
+    Image {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        source: root.picture; image-fit: contain;
+    }
+    Rectangle {
+        x: 0px; y: 0px; width: root.width; height: 72px;
+        background: #07101ce8;
+        Text { x: 14px; y: 5px; width: parent.width - 28px; height: 26px;
+            text: "PRISM 3D     /     " + ["ORBITAL CORE","SPECTRAL TERRAIN","INFINITE CITY"][root.scene];
+            color: #b6f4f3; font-size: 19px; font-weight: 700; overflow: elide; }
+        Text { x: 14px; y: 32px; width: parent.width - 28px; height: 16px;
+            text: "TARGET  " + root.target-spec; color: #85b3bd; font-size: 12px; overflow: elide; }
+        Text { x: 14px; y: 50px; width: parent.width - 28px; height: 16px;
+            text: "ACTUAL HOST  " + root.host-spec; color: #a4b8c5; font-size: 11px; overflow: elide; }
+    }
+    Rectangle {
+        x: 0px; y: root.height - 98px; width: root.width; height: 98px;
+        background: #07101cef;
+        Text { x: 12px; y: 4px; width: parent.width - 24px; height: 27px;
+            text: root.stats; color: #e3f3e8; font-size: 13px; overflow: elide; vertical-alignment: center; }
+        HorizontalLayout {
+            x: 10px; y: 34px; width: parent.width - 20px; height: 27px; spacing: 5px;
+            for label[i] in ["ORBIT","TERRAIN","CITY"] : Button {
+                text: label; checkable: true; checked: root.scene == i;
+                clicked => {root.scene = i;}
+            }
+            Button {text: root.paused ? "RESUME" : "PAUSE"; clicked => {root.paused = !root.paused;} }
+        }
+        HorizontalLayout {
+            x: 10px; y: 65px; width: parent.width - 20px; height: 27px; spacing: 5px;
+            for label[i] in ["540p / LOW","720p / MID","1080p / HIGH"] : Button {
+                text: label; checkable: true; checked: root.quality == i;
+                clicked => {root.quality = i;}
+            }
+            Button {text: root.capped ? "60 FPS CAP" : "UNCAPPED"; clicked => {root.capped = !root.capped;} }
+        }
+    }
+}
