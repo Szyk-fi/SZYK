@@ -568,11 +568,20 @@ mod guide_shot;
 fn main() {
     patch::legacy_names::migrate_default();
     let args: Vec<String> = std::env::args().collect();
-    let rk3588_panel = args.iter().any(|a| a == "--rk3588-panel");
-    let rk3588 = rk3588_panel || args.iter().any(|a| a == "--rk3588");
-    // The winit/linuxkms backends render 2 physical pixels per logical pixel.
-    // Set before constructing any Slint window. Native AMOLED: 960x540 dp -> 1920x1080 px.
-    if rk3588_panel { std::env::set_var("SLINT_SCALE_FACTOR", "2"); }
+    use portamax_sim::target_profile::{TargetProfile,ViewMode};
+    let target_profile=TargetProfile::bb();
+    let view_mode=ViewMode::from_args(&args).unwrap_or_else(|e|{eprintln!("{e}");std::process::exit(2)});
+    let rk3588=view_mode.is_some();
+    let rk3588_panel=view_mode.is_some_and(ViewMode::panel);
+    if let Some(scale)=view_mode.and_then(|m|m.scale(&target_profile)) {
+        std::env::set_var("SLINT_SCALE_FACTOR",scale.to_string());
+    }
+    if args.iter().any(|a| a == "--target-specs") || rk3588 {
+        println!("DESIGN TARGET: {}",target_profile.summary());
+        println!("HOST (actual): {}",TargetProfile::host_label());
+        println!("Frame target {:.2} ms | Audio target {:.2} ms | not SoC emulation",target_profile.frame_budget_ms(),target_profile.audio_budget_ms());
+    }
+    if args.iter().any(|a| a == "--target-specs") {return;}
     if args.iter().any(|a| a == "--rk3588-list") {
         let catalog = manifest::discover(std::path::Path::new(APPS_DIR));
         for m in &catalog { println!("{}\t{}\t{}", m.id, m.name, m.category); }
@@ -2007,13 +2016,15 @@ fn main() {
     });
 
     ui.show().unwrap();
-    if rk3588_panel {
-        ui.window().set_size(slint::PhysicalSize::new(1920,1080));
-        let size = ui.window().size();
-        let scale = ui.window().scale_factor();
-        println!("ROVE AMOLED request 1920x1080 px; actual {}x{} px, scale {scale}",size.width,size.height);
-        if size.width != 1920 || size.height != 1080 || (scale - 2.0).abs() > 0.01 {
-            eprintln!("ROVE: host window manager/backend has not confirmed the native 1080p/2x viewport");
+    if let Some(mode)=view_mode {
+        if mode==ViewMode::Fullscreen {ui.window().set_fullscreen(true);}
+        if let Some((w,h))=mode.size(&target_profile) {
+            ui.window().set_size(slint::PhysicalSize::new(w,h));
+            let size=ui.window().size();let scale=ui.window().scale_factor();
+            println!("ROVE {} request {w}x{h} px; actual {}x{} px, scale {scale}",mode.name(),size.width,size.height);
+            if size.width!=w || size.height!=h || (scale-mode.scale(&target_profile).unwrap()).abs()>0.01 {
+                eprintln!("ROVE: host window manager/backend has not confirmed the requested physical size and scale");
+            }
         }
     }
     println!("ROVE window shown; starting UI event loop");

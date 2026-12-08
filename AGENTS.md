@@ -3623,3 +3623,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-08: ChatGPT: 1080p shared layout density
 - Native profile uses seven launcher entries, wider launcher columns and larger preview; plain full-width menu uses six rows when height permits. Preserves bespoke panels' fixed row contracts and legacy geometry. Offline native audit uses the live menu-window calculation. No app DSP or main changes. Native render/interaction tests remain pending.
+
+
+### 2026-12-08: ChatGPT: BB target profile and view modes
+- Added profiles/rove_bb.toml, src/target_profile.rs with design budgets and explicit Compact/Large/Pixel-perfect/Fullscreen/Device launch modes in unified host. Reports actual host separately; no false SoC speed or memory-limit emulation. Legacy modes preserved; source only, not compiled. See docs/ROVE_SIM_TARGET.md.

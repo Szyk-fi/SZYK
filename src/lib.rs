@@ -18,6 +18,7 @@ pub mod trigger_buttons;
 pub mod ui_kit;
 pub mod touch_range;
 pub mod display;
+pub mod target_profile;
 pub mod raster;
 #[cfg(target_os = "macos")]
 pub mod gamepad;
