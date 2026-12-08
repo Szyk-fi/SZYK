@@ -570,6 +570,9 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let rk3588_panel = args.iter().any(|a| a == "--rk3588-panel");
     let rk3588 = rk3588_panel || args.iter().any(|a| a == "--rk3588");
+    // The winit/linuxkms backends render 2 physical pixels per logical pixel.
+    // Set before constructing any Slint window. Native AMOLED: 960x540 dp -> 1920x1080 px.
+    if rk3588_panel { std::env::set_var("SLINT_SCALE_FACTOR", "2"); }
     if args.iter().any(|a| a == "--rk3588-list") {
         let catalog = manifest::discover(std::path::Path::new(APPS_DIR));
         for m in &catalog { println!("{}\t{}\t{}", m.id, m.name, m.category); }
@@ -586,6 +589,10 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--render-map-stress") {
         map_stress::render(args.get(2).expect("usage: --render-map-stress OUTPUT_DIRECTORY"));
+        return;
+    }
+    if args.get(1).map(String::as_str) == Some("--render-1080p") {
+        display_preview::render_1080p(args.get(2).expect("usage: --render-1080p OUTPUT_DIRECTORY"));
         return;
     }
     if args.get(1).map(String::as_str) == Some("--render-display") {
@@ -1213,9 +1220,10 @@ fn main() {
     // The screen recorder: its own small window, the final mix through the bus's recorder tap.
     let rec_tap = Arc::new(audio::RecTap::new());
     engine.set_rec_tap(Arc::clone(&rec_tap));
-    // The old recorder hard-codes the 800x480 crop. Do not silently record
-    // the wrong area under the new geometry.
-    let mut screen_recorder = if rk3588 { None } else { Some(recorder::Recorder::new(rec_tap)) };
+    // A recorder window is useful on desktop; don't open it on the production-style panel unless requested.
+    let mut screen_recorder = if rk3588_panel && std::env::var_os("PORTAMAX_RECORD_CHECK").is_none() {
+        None
+    } else { Some(recorder::Recorder::new(rec_tap)) };
     let timer = slint::Timer::default();
     let stick_repeat = std::time::Duration::from_millis(120);
     let mut last_stick_step = std::time::Instant::now() - stick_repeat;
@@ -1227,7 +1235,10 @@ fn main() {
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(33), move || {
         audio_host.poll(&device_state);
         let Some(ui) = ui_weak.upgrade() else { return };
-        if let Some(recorder) = screen_recorder.as_mut() { recorder.frame(ui.window()); }
+        if let Some(recorder) = screen_recorder.as_mut() {
+            recorder.set_screen_viewport((ui.get_live_display_x(),ui.get_live_display_y(),ui.get_live_display_width(),ui.get_live_display_height()));
+            recorder.frame(ui.window());
+        }
         ui.set_notice(sound_for_timer.toast().unwrap_or_default().into());
         ui.set_audio_connected(audio_host.is_connected());
 
@@ -1995,6 +2006,15 @@ fn main() {
     });
 
     ui.show().unwrap();
+    if rk3588_panel {
+        ui.window().set_size(slint::PhysicalSize::new(1920,1080));
+        let size = ui.window().size();
+        let scale = ui.window().scale_factor();
+        println!("ROVE AMOLED request 1920x1080 px; actual {}x{} px, scale {scale}",size.width,size.height);
+        if size.width != 1920 || size.height != 1080 || (scale - 2.0).abs() > 0.01 {
+            eprintln!("ROVE: host window manager/backend has not confirmed the native 1080p/2x viewport");
+        }
+    }
     println!("ROVE window shown; starting UI event loop");
     ui.run().unwrap();
 }

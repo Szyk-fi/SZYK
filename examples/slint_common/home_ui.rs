@@ -1170,6 +1170,8 @@ slint::slint! {
         // visible to this component's own generated Rust API.
         out property <length> live-display-width: root.display-width;
         out property <length> live-display-height: root.display-height;
+        out property <length> live-display-x: root.display-x;
+        out property <length> live-display-y: root.display-y;
         callback pad-toggled(int, bool);
         pad-pressed(i, down) => { root.pad-toggled(i, down); }
         callback knob1-clicked();

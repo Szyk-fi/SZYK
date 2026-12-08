@@ -3615,3 +3615,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-08: ChatGPT: full built-in app compatibility profile
 - Max asked to do the remaining existing apps. Added opt-in --rk3588 and --rk3588-panel modes to the unified live Slint simulator on gpt/rk3588-os-migration; built-in manifest inventory at base = 141 (24 MI + 117 others). Existing Registry, app UI code, real processors, presets and buses reused. New nominal 260 x 100 mm frame, 20 mm pads, right-only physical sensor, illustrative four rim markers, desktop-only compatibility controls. Old recorder disabled in new mode pending crop rewrite. No DSP, new apps, VCV Rack, cartridge-driver or main changes. Not compiled or run; this is compatibility source, not individual app redesign/validation. See docs/ROVE_RK3588_ALL_APPS.md.
+
+
+### 2026-12-08: ChatGPT: native 1080p catalog display profile
+- Added explicit 960x540 logical / 1920x1080 physical 2x mode to the existing unified Slint app host. Added --render-1080p using the real offline per-app render loop (play/menu), native viewport assertions and tools/check_rove_1080p.py for manifest/PNG coverage. Recorder uses actual shared screen bounds, no hardcoded new crop. Legacy profile and DSP untouched. Raster/wide art remains source resolution; individual UI review, native builds and screenshots unexecuted. See docs/ROVE_NATIVE_1080P.md.
