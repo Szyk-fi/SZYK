@@ -45,6 +45,7 @@ export component MilkPanel inherits Rectangle {
             Button { text: "DECKS"; clicked => { root.page = 0; } }
             Button { text: "FX RACK"; clicked => { root.page = 1; } }
             Button { text: "SEQ"; clicked => { root.page = 2; } }
+            Button { text: "SETS"; clicked => { root.page = 3; } }
             Button { text: "START"; clicked => { root.action(25,0); } }
             Button { text: "STOP"; clicked => { root.action(26,0); } }
         }
@@ -111,6 +112,39 @@ export component MilkPanel inherits Rectangle {
                 }
             }
             Text { text: root.state[40] + "  •  Record on next bar; perform in DECKS or FX RACK"; color: #aab8c6; font-size: 11px; overflow: elide; }
+        }
+        if root.page == 3 : VerticalLayout {
+            vertical-stretch: 1; spacing: 6px;
+            HorizontalLayout {
+                height: 28px;
+                Text { text: "PERFORMANCE SETS"; color: #b6e2eb; font-size: 15px; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: root.state[60] == "YES" ? "WORKING" : root.state[59]; color: #e4ba83; overflow: elide; vertical-alignment: center; horizontal-stretch: 2; }
+            }
+            for row[r] in [0,1] : HorizontalLayout {
+                spacing: 6px; vertical-stretch: 1;
+                for col[c] in [0,1,2,3] : slot-card := Rectangle {
+                    property <int> slot: r*4+c;
+                    property <bool> selected: root.state[58] == "" + (self.slot+1);
+                    background: self.selected ? #183d49 : #151e28;
+                    border-radius: 6px;
+                    border-width: self.selected ? 2px : 1px;
+                    border-color: self.selected ? #39c7de : #344351;
+                    VerticalLayout {
+                        padding: 7px; spacing: 2px;
+                        Text { text: "SET " + (slot-card.slot+1); color: #dce8f2; font-size: 14px; font-weight: 700; }
+                        Text { text: root.state[62+slot-card.slot]; color: #a9bfce; font-size: 11px; overflow: elide; }
+                        Rectangle { vertical-stretch: 1; }
+                    }
+                    TouchArea { enabled: root.state[60] != "YES"; clicked => { root.action(70,r*4+c); } }
+                }
+            }
+            HorizontalLayout {
+                height: 34px; spacing: 6px;
+                Button { text: root.state[61] == "YES" ? "CONFIRM OVERWRITE" : "SAVE SET"; enabled: root.state[60] != "YES"; clicked => { root.action(71,0); } }
+                Button { text: "LOAD SET"; enabled: root.state[60] != "YES"; clicked => { root.action(72,0); } }
+                Button { text: "REFRESH / CANCEL"; enabled: root.state[60] != "YES"; clicked => { root.action(73,0); } }
+                Text { text: "Recall does not start transport or clear blackout."; color: #aab8c6; font-size: 11px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+            }
         }
         HorizontalLayout {
             height: 32px; spacing: 8px;
