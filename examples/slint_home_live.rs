@@ -1955,6 +1955,7 @@ fn main() {
                         if !refresh_model(&ui.get_milk_mod_values(),&values){ui.set_milk_mod_values(Rc::new(slint::VecModel::from(values)).into());}
                     }
                     if state.len()>=118{ui.set_milk_video_opacity(state[107].1.parse::<f32>().unwrap_or(100.0));}
+                    if state.len()>=124{let values:Vec<f32>=state[120..124].iter().map(|(_,v,_)|v.parse::<f32>().unwrap_or(0.0)).collect();if !refresh_model(&ui.get_milk_generator_values(),&values){ui.set_milk_generator_values(Rc::new(slint::VecModel::from(values)).into());}}
                     let values:Vec<slint::SharedString>=state.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_milk_state(),&values){ui.set_milk_state(Rc::new(slint::VecModel::from(values)).into());}
                 }
