@@ -30,21 +30,24 @@ void main(){
   vec2 delta=p-vec2(.46,.51);float r=length(delta);
   float clouds=fb(p*11.+seed);float fold=fb(p*25.+seed);
   float front=r-(.17+.075*(clouds-.5)+.035*sin(atan(delta.y,delta.x)*5.+fold*6.));
-  float d=min(pockets(p,11.,seed+7.),min(pockets(p,34.,seed+31.),pockets(p,83.,seed+73.)));
+  float large=pockets(p,9.,seed+7.);float medium=pockets(p,31.,seed+31.);float small=pockets(p,90.,seed+73.);
+  float ring=exp(-pow((r-.235)/.12,2.));
+  float d=min(large,min(medium+.0018*(1.-ring),small+.0025*(1.-ring)));
   float oil=1.-smoothstep(-.0015,.0015,d);
   oil*=smoothstep(-.012,.025,front);
-  float clear=(1.-smoothstep(-.001,.001,pockets(p,51.,seed+141.)))*(1.-oil)*.76;
-  float gas=(1.-smoothstep(-.0008,.0008,pockets(p,113.,seed+201.)))*(1.-oil-clear)*.55;
+  float clear=(1.-smoothstep(-.0008,.0008,pockets(p,51.,seed+141.)))*(1.-oil)*smoothstep(.19,.28,r)*smoothstep(.52,.75,fold)*.92;
+  float gas=(1.-smoothstep(-.0007,.0007,pockets(p,113.,seed+201.)))*(1.-oil-clear)*smoothstep(.21,.30,r)*smoothstep(.65,.85,clouds)*.88;
   phaseOut=normalized(vec4(oil,1.-oil-clear-gas,clear,gas));
   // Distinct dye concentrations in each carrier, not painted surface highlights.
   float thin=fb(p*16.+seed+23.);float fine=fb(p*95.+seed);
   vec3 o=mix(vec3(5.5,3.8,.18),vec3(3.1,.12,.55),smoothstep(.24,.74,thin));
   o=mix(o,vec3(.17,.13,2.1),smoothstep(.67,.87,thin));
-  o*=.35+1.4*clouds+.45*fine;
+  o*=.26+1.50*clouds+.50*fine;
   vec3 w=mix(vec3(6.5,5.9,1.9),vec3(.20,6.2,2.1),1.-smoothstep(-.04,.035,front));
   float veins=pow(1.-abs(2.*fb(p*28.+vec2(0.,atan(delta.y,delta.x)*2.))-1.),6.);
   float pool=exp(-pow((r-.097-.05*(fold-.5))/.051,2.));
-  w=mix(w,vec3(.08,.72,.15),pool*(.37+.63*fold)*(1.-.6*veins));
+  w=mix(w,vec3(.045,.35,.08),pool*(.40+.60*fold)*(1.-.66*veins));
+  w*=.84+.26*fine;
   w=mix(w,vec3(8.5,8.5,8.5),1.-smoothstep(.021,.055,r+.018*(fold-.5)));
   if(recipe==1){w=w.bgr;o=o.gbr;}
   if(recipe==2){w=mix(w,vec3(2.4,.22,4.2),.65);o=o.brg;}
@@ -72,9 +75,9 @@ void main(){
  o.rgb=max(o.rgb+od*diffusion*.18,0.);w.rgb=max(w.rgb+wd*diffusion*.18,0.);
  // Local phase relaxation sharpens incompatible material contacts.
  // This is a reduced-order phase-field approximation, not a pressure solver.
- vec4 pNew=normalized(ph+lap*(.035+.035*tension));
+ vec4 pNew=normalized(ph+lap*(.010+.015*(1.-tension)));
  vec4 sharpen=pNew*pNew;sharpen=normalized(sharpen);
- pNew=normalized(mix(pNew,sharpen,.10+.22*tension));
+ pNew=normalized(mix(pNew,sharpen,.035+.090*tension));
  o.rgb=o.rgb/max(ph.x,.0001)*pNew.x;w.rgb=w.rgb/max(ph.y,.0001)*pNew.y;
  // Partial miscibility at the interface, only where a halo carrier exists.
  float permeability=clamp(w.a/max(ph.y,.0001),0.,1.);
