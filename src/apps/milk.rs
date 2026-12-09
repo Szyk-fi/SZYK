@@ -100,12 +100,12 @@ impl Milk {
  }
  fn pad(&mut self,i:usize){
   match i{
-   0..=7=>{if self.save{if self.send(200+i as u32){self.save=false;self.status=format!("Cue {} store sent",i+1);}}else{self.cue(100+i as u32);}},
+   0..=7=>{if self.save{if self.send(1000+self.deck as u32*500+200+i as u32){self.save=false;self.status=format!("Cue {} store sent",i+1);}}else{self.cue(100+i as u32);}},
    8=>self.cue(1),9=>self.cue(2),10=>self.cue(3),
    11=>{if self.send(4){self.blackout=!self.blackout;}},
    12=>{if self.send(5){self.freeze=!self.freeze;}},
    13=>{if self.send(6){self.hard=!self.hard;}},
-   14=>{self.quantize=!self.quantize;if !self.quantize{if let Some((cmd,_,_))=self.pending.take(){self.cue(cmd);}}},
+   14=>{self.quantize=!self.quantize;if !self.quantize{if let Some((cmd,_,_))=self.pending.take(){self.send(cmd);}}},
    15=>self.save=!self.save,_=>{},
   }
  }
