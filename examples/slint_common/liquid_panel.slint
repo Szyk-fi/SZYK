@@ -28,7 +28,7 @@ export component LiquidPanel inherits Rectangle {
         padding: 7px; spacing: 5px;
         HorizontalLayout {
             height: 30px; spacing: 4px;
-            Text { text: "LIQUID LIGHT / V13"; color: #edf4fa; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: "LIQUID LIGHT / STUDIO"; color: #edf4fa; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
             Button { text: "START"; clicked => { root.action(159,0); } }
             Button { text: "STOP"; clicked => { root.action(160,0); } }
             Button { text: "ADVANCED"; clicked => { root.advanced(); } }
@@ -67,6 +67,7 @@ export component LiquidPanel inherits Rectangle {
                     Button { text: "RGB"; clicked => { root.page=1; } }
                     Button { text: "OPTICS"; clicked => { root.page=2; } }
                     Button { text: "FILM"; clicked => { root.page=3; } }
+                    Button { text: "LAB"; clicked => { root.page=5; } }
                 }
                 if root.page == 0 : VerticalLayout {
                     vertical-stretch: 1; spacing: 3px;
@@ -116,6 +117,27 @@ export component LiquidPanel inherits Rectangle {
                     LiquidControl { label: "FILM GRAIN"; value: root.values[12]; change(v) => { root.action(193,v); } }
                     LiquidControl { label: "LAMP DRIFT"; value: root.values[13]; change(v) => { root.action(194,v); } }
                     Button { text: "BACK TO FILM"; clicked => { root.page=3; } }
+                }
+                if root.page == 5 : VerticalLayout {
+                    vertical-stretch: 1; spacing: 3px;
+                    LiquidControl { label: "POUR x0.1"; value: root.values[14]; maximum:120; change(v) => { root.action(200,v); } }
+                    LiquidControl { label: "HEAT"; value: root.values[15]; change(v) => { root.action(201,v); } }
+                    LiquidControl { label: "SURFACTANT"; value: root.values[16]; change(v) => { root.action(202,v); } }
+                    LiquidControl { label: "PRESSURE B"; value: root.values[17]; minimum:-100; change(v) => { root.action(203,v); } }
+                    LiquidControl { label: "TILT"; value: root.values[18]; minimum:-100; change(v) => { root.action(204,v); } }
+                    Button { text: "LIVE / VIDEO / SETS"; clicked => { root.page=6; } }
+                }
+                if root.page == 6 : VerticalLayout {
+                    vertical-stretch: 1; spacing: 3px;
+                    LiquidControl { label: "LIVE MOD"; value: root.values[19]; change(v) => { root.action(205,v); } }
+                    LiquidControl { label: "VIDEO"; value: root.values[20]; change(v) => { root.action(206,v); } }
+                    Button { text: root.state[82]; clicked => { root.action(207,0); } }
+                    Button { text: "SLOT " + root.state[83]; clicked => { root.action(208,0); } }
+                    HorizontalLayout {
+                        Button { text: "SAVE PLATE"; clicked => { root.action(209,0); } }
+                        Button { text: "LOAD PLATE"; clicked => { root.action(210,0); } }
+                    }
+                    Button { text: "BACK TO LAB"; clicked => { root.page=5; } }
                 }
                 if root.page == 2 : VerticalLayout {
                     vertical-stretch: 1; spacing: 3px;
