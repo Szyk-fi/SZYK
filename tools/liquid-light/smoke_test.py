@@ -75,6 +75,7 @@ def main():
                 assert header.startswith(b"LLS1 256 ")
                 assert len(payload) == 2 * 4 * 256 * 256 * 4 * 4
                 send("reset")
+                expect("LLSTATUS\tPlate reset")
                 send("load")
                 expect("LLLOADED\t")
                 send("setslot 2\nsave")
