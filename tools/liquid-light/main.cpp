@@ -36,7 +36,7 @@ int main(int argc,char** argv){
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS,SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
- SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
+ SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT V3",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
  if(!w){SDL_Quit();return 1;}SDL_GLContext ctx=SDL_GL_CreateContext(w);if(!ctx){SDL_DestroyWindow(w);SDL_Quit();return 1;}SDL_GL_SetSwapInterval(1);
  int result=0;
  try{
@@ -45,15 +45,19 @@ int main(int argc,char** argv){
   glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenTextures(4,tex);glGenFramebuffers(4,fb);
   for(int k=0;k<4;k++){glBindTexture(GL_TEXTURE_2D,tex[k]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16F,N,N,0,GL_RGBA,GL_FLOAT,nullptr);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);glBindFramebuffer(GL_FRAMEBUFFER,fb[k]);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex[k],0);if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw std::runtime_error("Liquid state framebuffer unavailable");}
   glDisable(GL_DEPTH_TEST);glDisable(GL_BLEND);glDisable(GL_SCISSOR_TEST);glActiveTexture(GL_TEXTURE0);
-  bool running=true,reset=true,paused=false,black=false,aperture=true;float speed=.30f,viscosity=.7f,density=1.0f,zoom=.95f,grain=.028f,time=0.f,seed=12.f,squeeze=0.f,agitation=.1f,px=.5f,py=.5f;
-  int palette=1,idx=0,plate=0,mirror=0,inject=-1;float ripple=0.f,wheel=0.f,layer=0.f,injectSize=.04f;std::string pending;
+  bool running=true,reset=true,paused=false,black=false;float speed=.30f,viscosity=.7f,density=1.0f,zoom=.95f,grain=.028f,time=0.f,seed=12.f,squeeze=0.f,agitation=.1f,px=.5f,py=.5f;
+  int palette=1,idx=0,plate=0,mirror=0,inject=-1,view=0;
+  float feather=.02f,roundness=.16f,vignette=.44f,hotspot=0.f,bloom=0.f,branching=0.f,bubbles=0.f,wetEdge=0.f,sediment=0.f,offsetX=.07f,offsetY=-.04f,layerScale=1.f,layerRotation=.36f,layerDensity=1.f,layerSpeed=.71f,layerViscosity=.7f;
+  std::array<std::array<float,16>,6> presets{};unsigned presetCount=0;{std::ifstream file(root+"/presets.txt");std::string line;while(std::getline(file,line)&&presetCount<6){if(line.empty()||line[0]=='#')continue;std::istringstream row(line);bool ok=true;for(float& v:presets[presetCount])if(!(row>>v)||!std::isfinite(v)){ok=false;break;}if(ok)++presetCount;}}
+  unsigned presetIndex=0;
+  auto applyPreset=[&](unsigned p){if(p>=presetCount)return;presetIndex=p;const auto& a=presets[p];speed=a[0]/100;viscosity=a[1]/100;density=a[2]/100;palette=int(a[3]);agitation=a[4]/100;plate=int(a[5]);ripple=a[6]/100;wheel=a[7]/100;layer=a[8]/100;mirror=int(a[9]);branching=a[10]/100;bubbles=a[11]/100;wetEdge=a[12]/100;sediment=a[13]/100;hotspot=a[14]/100;bloom=a[15]/100;};float ripple=0.f,wheel=0.f,layer=0.f,injectSize=.04f;std::string pending;
   if(argc>2&&std::string(argv[2])=="--control"){int flags=fcntl(STDIN_FILENO,F_GETFL);if(flags>=0)fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK);}
-  auto command=[&](const std::string& s){std::istringstream in(s);std::string key;float a=0,b=0;in>>key>>a>>b;
-   if(key=="speed")speed=std::clamp(a,0.f,2.f);else if(key=="viscosity")viscosity=std::clamp(a,0.f,1.f);else if(key=="density")density=std::clamp(a,.2f,2.f);else if(key=="zoom")zoom=std::clamp(a,.55f,3.f);else if(key=="grain")grain=std::clamp(a,0.f,.1f);else if(key=="palette")palette=std::clamp(int(a),0,3);else if(key=="aperture")aperture=a!=0;else if(key=="pause")paused=a!=0;else if(key=="blackout")black=a!=0;else if(key=="reset"){seed+=37.;reset=true;}else if(key=="squeeze")squeeze=std::clamp(a,-1.f,1.f);else if(key=="agitation")agitation=std::clamp(a,0.f,2.f);else if(key=="pressure"){px=std::clamp(a,0.f,1.f);py=std::clamp(b,0.f,1.f);}else if(key=="plate")plate=std::clamp(int(a),0,2);else if(key=="ripple")ripple=std::clamp(a,0.f,1.f);else if(key=="wheel")wheel=std::clamp(a,0.f,1.f);else if(key=="mirror")mirror=std::clamp(int(a),0,2);else if(key=="layer")layer=std::clamp(a,0.f,1.f);else if(key=="drop"){inject=std::clamp(int(a),0,3);injectSize=std::clamp(b,.008f,.16f);}else if(key=="quit")running=false;};
+  auto command=[&](const std::string& s){std::istringstream in(s);std::string key;float a=0,b=0;in>>key>>a>>b;if(!std::isfinite(a)||!std::isfinite(b))return;
+   if(key=="speed")speed=std::clamp(a,0.f,2.f);else if(key=="viscosity")viscosity=std::clamp(a,0.f,1.f);else if(key=="density")density=std::clamp(a,.2f,2.f);else if(key=="zoom")zoom=std::clamp(a,.55f,3.f);else if(key=="grain")grain=std::clamp(a,0.f,.1f);else if(key=="palette")palette=std::clamp(int(a),0,3);else if(key=="aperture")view=a!=0?0:1;else if(key=="view")view=std::clamp(int(a),0,2);else if(key=="feather")feather=std::clamp(a,.002f,.25f);else if(key=="roundness")roundness=std::clamp(a,.02f,.48f);else if(key=="vignette")vignette=std::clamp(a,0.f,1.f);else if(key=="hotspot")hotspot=std::clamp(a,0.f,1.f);else if(key=="bloom")bloom=std::clamp(a,0.f,1.f);else if(key=="branching")branching=std::clamp(a,0.f,1.f);else if(key=="bubbles")bubbles=std::clamp(a,0.f,1.f);else if(key=="wetedge")wetEdge=std::clamp(a,0.f,1.f);else if(key=="sediment")sediment=std::clamp(a,0.f,1.f);else if(key=="offsetx")offsetX=std::clamp(a,-.3f,.3f);else if(key=="offsety")offsetY=std::clamp(a,-.3f,.3f);else if(key=="layerscale")layerScale=std::clamp(a,.5f,2.f);else if(key=="layerrotation")layerRotation=std::clamp(a,-3.1416f,3.1416f);else if(key=="layerdensity")layerDensity=std::clamp(a,.2f,2.f);else if(key=="layerspeed")layerSpeed=std::clamp(a,0.f,2.f);else if(key=="layerviscosity")layerViscosity=std::clamp(a,0.f,1.f);else if(key=="preset")applyPreset(unsigned(std::clamp(int(a),0,5)));else if(key=="pause")paused=a!=0;else if(key=="blackout")black=a!=0;else if(key=="reset"){seed+=37.;reset=true;}else if(key=="squeeze")squeeze=std::clamp(a,-1.f,1.f);else if(key=="agitation")agitation=std::clamp(a,0.f,2.f);else if(key=="pressure"){px=std::clamp(a,0.f,1.f);py=std::clamp(b,0.f,1.f);}else if(key=="plate")plate=std::clamp(int(a),0,2);else if(key=="ripple")ripple=std::clamp(a,0.f,1.f);else if(key=="wheel")wheel=std::clamp(a,0.f,1.f);else if(key=="mirror")mirror=std::clamp(int(a),0,2);else if(key=="layer")layer=std::clamp(a,0.f,1.f);else if(key=="drop"){inject=std::clamp(int(a),0,3);injectSize=std::clamp(b,.008f,.16f);}else if(key=="quit")running=false;};
   auto last=SDL_GetPerformanceCounter();const double freq=double(SDL_GetPerformanceFrequency());double acc=0;
   while(running){
    SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)running=false;else if(e.type==SDL_KEYDOWN&&!e.key.repeat){switch(e.key.keysym.sym){
-    case SDLK_ESCAPE:running=false;break;case SDLK_SPACE:paused=!paused;break;case SDLK_b:black=!black;break;case SDLK_a:aperture=!aperture;break;case SDLK_r:seed+=37.;reset=true;break;case SDLK_f:SDL_SetWindowFullscreen(w,(SDL_GetWindowFlags(w)&SDL_WINDOW_FULLSCREEN_DESKTOP)?0:SDL_WINDOW_FULLSCREEN_DESKTOP);break;
+    case SDLK_ESCAPE:running=false;break;case SDLK_SPACE:paused=!paused;break;case SDLK_b:black=!black;break;case SDLK_a:case SDLK_v:view=(view+1)%3;break;case SDLK_p:if(presetCount)applyPreset((presetIndex+1)%presetCount);break;case SDLK_r:seed+=37.;reset=true;break;case SDLK_f:SDL_SetWindowFullscreen(w,(SDL_GetWindowFlags(w)&SDL_WINDOW_FULLSCREEN_DESKTOP)?0:SDL_WINDOW_FULLSCREEN_DESKTOP);break;
     case SDLK_UP:speed=std::min(2.f,speed+.05f);break;case SDLK_DOWN:speed=std::max(0.f,speed-.05f);break;case SDLK_1:case SDLK_2:case SDLK_3:case SDLK_4:palette=e.key.keysym.sym-SDLK_1;break;
     case SDLK_g:plate=(plate+1)%3;break;case SDLK_l:layer=layer>.01f?0.f:.65f;break;case SDLK_w:wheel=wheel>.01f?0.f:.65f;break;case SDLK_t:ripple=ripple>.01f?0.f:.65f;break;case SDLK_m:mirror=(mirror+1)%3;break;
     case SDLK_5:case SDLK_6:case SDLK_7:case SDLK_8:inject=e.key.keysym.sym-SDLK_5;injectSize=.045f;break;
@@ -62,7 +66,7 @@ int main(int argc,char** argv){
    if(argc>2&&std::string(argv[2])=="--control"){char buf[256];for(int attempt=0;attempt<8;attempt++){auto n=::read(STDIN_FILENO,buf,sizeof buf);if(n<=0)break;pending.append(buf,size_t(n));}size_t at;while((at=pending.find('\n'))!=std::string::npos){command(pending.substr(0,at));pending.erase(0,at+1);}if(pending.size()>4096)pending.clear();}
    int width=0,height=0,ww=0,wh=0;SDL_GL_GetDrawableSize(w,&width,&height);SDL_GetWindowSize(w,&ww,&wh);if(width<=0||height<=0||wh<=0){SDL_Delay(10);continue;}
    int mx,my;const auto mouse=SDL_GetMouseState(&mx,&my);float localSqueeze=squeeze;
-   if(mouse&(SDL_BUTTON_LMASK|SDL_BUTTON_RMASK)){px=std::clamp(.5f+(mx-ww*.5f)/wh*.78f/zoom,0.f,1.f);py=std::clamp(.5f-(my-wh*.5f)/wh*.78f/zoom,0.f,1.f);localSqueeze=(mouse&SDL_BUTTON_LMASK)?1.f:-1.f;}
+   if(mouse&(SDL_BUTTON_LMASK|SDL_BUTTON_RMASK)){float scale=view==0?.78f/zoom:.92f/(std::max(float(ww)/wh,1.f)*std::max(zoom,1.f));px=std::clamp(.5f+(mx-ww*.5f)/wh*scale,0.f,1.f);py=std::clamp(.5f-(my-wh*.5f)/wh*scale,0.f,1.f);localSqueeze=(mouse&SDL_BUTTON_LMASK)?1.f:-1.f;}
    auto now=SDL_GetPerformanceCounter();acc+=std::min(.10,double(now-last)/freq);last=now;
    // Fixed simulation timestep: output refresh does not change liquid speed.
    if(paused)acc=0;
@@ -73,7 +77,7 @@ int main(int argc,char** argv){
      // Each dish has its own persistent field, rotation and dye seed.
      i(sim,"previous",0);i(sim,"reset",reset);i(sim,"plate",deck==0?plate:2);
      i(sim,"injectChannel",deck==0&&!reset?inject:-1);f(sim,"injectSize",injectSize);
-     f(sim,"seed",seed+deck*317.f);f(sim,"time",time+deck*21.f);f(sim,"speed",speed*(deck==0?1.f:.71f));f(sim,"viscosity",viscosity);
+     f(sim,"seed",seed+deck*317.f);f(sim,"time",time+deck*21.f);f(sim,"speed",speed*(deck==0?1.f:layerSpeed));f(sim,"viscosity",deck==0?viscosity:layerViscosity);f(sim,"branching",branching);f(sim,"bubbles",bubbles);
      f(sim,"squeeze",deck==0?localSqueeze:0.f);f(sim,"agitation",agitation);
      v2(sim,"pressure",px,py);v2(sim,"texel",1.f/N,1.f/N);glDrawArrays(GL_TRIANGLES,0,3);
     }
@@ -82,7 +86,7 @@ int main(int argc,char** argv){
    if(steps>=5)acc=0;
    glBindFramebuffer(GL_FRAMEBUFFER,0);glViewport(0,0,width,height);
    if(black){glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);}else{
-    glUseProgram(project);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,tex[2+idx]);i(project,"liquidB",1);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,tex[idx]);i(project,"liquid",0);f(project,"layer",layer);f(project,"ripple",ripple);f(project,"wheel",wheel);i(project,"mirror",mirror);f(project,"opticalTime",time);f(project,"aspect",float(width)/height);f(project,"zoom",zoom);f(project,"density",density);f(project,"time",time);f(project,"grain",grain);f(project,"aperture",aperture?1.f:0.f);i(project,"palette",palette);glDrawArrays(GL_TRIANGLES,0,3);
+    glUseProgram(project);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,tex[2+idx]);i(project,"liquidB",1);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,tex[idx]);i(project,"liquid",0);f(project,"layer",layer);f(project,"ripple",ripple);f(project,"wheel",wheel);i(project,"mirror",mirror);f(project,"opticalTime",time);f(project,"aspect",float(width)/height);f(project,"zoom",zoom);f(project,"density",density);f(project,"time",time);f(project,"grain",grain);i(project,"viewMode",view);f(project,"feather",feather);f(project,"roundness",roundness);f(project,"vignette",vignette);f(project,"hotspot",hotspot);f(project,"bloom",bloom);f(project,"wetEdge",wetEdge);f(project,"sediment",sediment);f(project,"bubbles",bubbles);v2(project,"layerOffset",offsetX,offsetY);f(project,"layerScale",layerScale);f(project,"layerRotation",layerRotation);f(project,"layerDensity",layerDensity);i(project,"palette",palette);glDrawArrays(GL_TRIANGLES,0,3);
    }
    SDL_GL_SwapWindow(w);
   }
