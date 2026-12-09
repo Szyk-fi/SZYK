@@ -152,16 +152,26 @@ void main(){
  film.w=clamp(film.w+filmLap.w*.025+.012*(pNew.y-film.w),0.,1.);
  if(drip!=0){
   float R=radius*(.86+.13*finger+.08*(fb(uv*36.+seed)-.5)+fingering*.13*(fb(uv*86.+seed)*2.-1.));
-  float f=1.-smoothstep(R*.78,R,rr);
-  vec3 ink=-log(clamp(dye,vec3(.0002),vec3(.995)));
+  // A real pipette has a dense centre and a thinner, irregular front.
+  // Vary absorption and relative depth at deposition, then advect them.
+  float localR=rr/max(R,.0001);
+  float core=1.-smoothstep(.15,.95,localR);
+  float striae=fb(vec2(a*7.+rr*16.,rr*110.)+seed);
+  float grain=fb(uv*155.+seed);
+  float densityVariation=.65+.65*core+.28*striae;
+  float f=1.-smoothstep(R*(carrier==5?.70:.88),R,rr);
+  vec3 ink=-log(clamp(dye,vec3(.0002),vec3(.995)))*densityVariation;
+  // Neutral density is important for bright saturated dyes: thicker
+  // material still attenuates the transmitted band rather than clipping.
+  ink+=vec3(.055+.48*core+.14*grain);
   // 0 oil dye, 1 water dye, 2 clear displacer, 3 dense absorber,
   // 4 gas pocket, 5 partially miscible halo dye.
   int k=carrier==0||carrier==3?0:carrier==1||carrier==5?1:carrier==2?2:3;
   vec4 target=vec4(0);target[k]=1.;
   float displace=carrier==5?f*.83:f;
   pNew=normalized(mix(pNew,target,displace));o*=1.-displace;w*=1.-displace;
-  if(k==0){o.rgb+=ink*displace*(carrier==3?1.65:1.);film.x=mix(film.x,1.6,displace*.72);}
-  if(k==1){w.rgb+=ink*displace;w.a+=(carrier==5?1.:0.)*displace;film.y=mix(film.y,1.45,displace*.72);}
+  if(k==0){o.rgb+=ink*displace*(carrier==3?1.65:1.);film.x=mix(film.x,.65+1.15*core+.28*striae,displace*.72);}
+  if(k==1){w.rgb+=ink*displace;w.a+=(carrier==5?1.:0.)*displace;film.y=mix(film.y,.58+1.05*core+.24*striae,displace*.72);}
   if(k>=2)film.xy*=1.-displace*.24;
  }
  film.xy=clamp(film.xy,vec2(.18),vec2(2.4));
