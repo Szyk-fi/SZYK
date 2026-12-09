@@ -329,13 +329,18 @@ int main(int argc,char** argv){
     case SDLK_F12:command(2000+8*101+((fx.amount[8]>0)?0:65));break;
     case SDLK_TAB:command(8);break;
     case SDLK_v:command(11);break;
+    case SDLK_j:command(7211);break;
+    case SDLK_k:command(7210);break;
+    case SDLK_m:command(7220+unsigned((video.mode+1)%6));break;
+    case SDLK_MINUS:command(7300+unsigned(std::max(0.f,video.opacity*100-5)));break;
+    case SDLK_EQUALS:command(7300+unsigned(std::min(100.f,video.opacity*100+5)));break;
     case SDLK_x:command(12);break;
     case SDLK_COMMA:command(300+unsigned(std::max(0.f,crossfade*100-5)));break;
     case SDLK_PERIOD:command(300+unsigned(std::min(100.f,crossfade*100+5)));break;
     case SDLK_HOME:command(300);break;
     case SDLK_END:command(400);break;
     case SDLK_F1:case SDLK_F2:case SDLK_F3:case SDLK_F4:case SDLK_F5:case SDLK_F6:case SDLK_F7:case SDLK_F8:
-     command(((e.key.keysym.mod&KMOD_SHIFT)?200:100)+static_cast<uint32_t>(e.key.keysym.sym-SDLK_F1));break;
+     command(((e.key.keysym.mod&KMOD_CTRL)?7200:(e.key.keysym.mod&KMOD_SHIFT)?200:100)+static_cast<uint32_t>(e.key.keysym.sym-SDLK_F1));break;
     case SDLK_LEFTBRACKET:case SDLK_RIGHTBRACKET:
      // Keyboard controls use the same preset transition API as ROVE.
      command(e.key.keysym.sym==SDLK_LEFTBRACKET?21:23);break;
