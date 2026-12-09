@@ -31,6 +31,7 @@ int main(int argc,char** argv){
 #endif
  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
  bool test=false, uhd=true, start_full=false, control_pcm=false, single=false, preview_requested=false;
+ if(const char* v=std::getenv("ROVE_MILK_SINGLE"))single=std::string(v)=="1";
  if(const char* v=std::getenv("ROVE_MILK_RESOLUTION"))uhd=std::string(v)!="1080p";
  if(const char* v=std::getenv("ROVE_MILK_FULLSCREEN"))start_full=std::string(v)=="1";
  int display=0;
