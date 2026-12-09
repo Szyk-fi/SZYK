@@ -16,7 +16,7 @@ class PreviewPipe {
  bool closed=false;
  unsigned preferred=0;
  std::string state;
- std::array<std::string,2> frames;
+ std::array<std::string,3> frames;
  std::deque<std::string> replies;
  std::thread worker;
  void run(){
@@ -24,11 +24,11 @@ class PreviewPipe {
    std::string message;
    {
     std::unique_lock<std::mutex> guard(lock);
-    wake.wait(guard,[&]{return closed||!replies.empty()||!state.empty()||!frames[0].empty()||!frames[1].empty();});
+    wake.wait(guard,[&]{return closed||!replies.empty()||!state.empty()||!frames[0].empty()||!frames[1].empty()||!frames[2].empty();});
     if(closed)return;
     if(!replies.empty()){message=std::move(replies.front());replies.pop_front();}
     else if(!state.empty()){message.swap(state);}
-    else {const unsigned d=frames[preferred].empty()?preferred^1:preferred;message.swap(frames[d]);preferred=d^1;}
+    else {for(unsigned i=0;i<frames.size();i++){const unsigned d=(preferred+i)%frames.size();if(!frames[d].empty()){message.swap(frames[d]);preferred=(d+1)%frames.size();break;}}}
    }
    if(std::fwrite(message.data(),1,message.size(),stdout)!=message.size()||std::fflush(stdout)!=0){std::lock_guard<std::mutex> guard(lock);closed=true;return;}
   }
