@@ -856,6 +856,14 @@ fn main() {
             apps_for_wheel.borrow_mut()[idx].1.slint_pointer_pick(x, y);
         }
     });
+    let apps_for_milk = Rc::clone(&apps);
+    let active_for_milk = Rc::clone(&active);
+    ui.on_milk_action(move |cmd,value| {
+        if let Some(idx)=*active_for_milk.borrow(){
+            let mut list=apps_for_milk.borrow_mut();
+            if list[idx].0=="MILK"{list[idx].1.slint_pointer_pick(cmd as f32,value);}
+        }
+    });
     // Merge touch menu edits into the normal frame so held pads/MIDI remain intact.
     // A touch names a row of the WHOLE list (`RowTouch`), by the window the screen showed when the finger
     // went down; touches before the next frame are merged instead of the last one winning.
@@ -1931,6 +1939,23 @@ fn main() {
                 wide_for_timer.borrow_mut().step(app.as_mut(), &app_name, &mut input, 0.033);
             }
             app.tick(&input);
+            if app_name=="MILK" {
+                let state=app.slint_rows();
+                if state.len()>=25 {
+                    let mix=state[22].1.split('%').next().and_then(|v|v.parse::<f32>().ok()).unwrap_or(0.0);
+                    ui.set_milk_mix(mix);
+                    let values:Vec<slint::SharedString>=state.iter().map(|(_,v,_)|v.as_str().into()).collect();
+                    if !refresh_model(&ui.get_milk_state(),&values){ui.set_milk_state(Rc::new(slint::VecModel::from(values)).into());}
+                }
+                for (d,pixels) in portamax_sim::apps::milk::take_thumbnails().into_iter().enumerate(){
+                    if let Some(rgb)=pixels {
+                        let mut buf=slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(portamax_sim::apps::milk::THUMB_W,portamax_sim::apps::milk::THUMB_H);
+                        buf.make_mut_bytes().copy_from_slice(&rgb);
+                        let image=slint::Image::from_rgb8(buf);
+                        if d==0{ui.set_milk_preview_a(image);}else{ui.set_milk_preview_b(image);}
+                    }
+                }
+            }
             let asg_hint = {
                 let mut au = assign_for_timer.borrow_mut();
                 assign_post(&ui, &mut au, app.as_mut(), &app_name);
