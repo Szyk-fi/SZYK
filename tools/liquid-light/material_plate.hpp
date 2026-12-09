@@ -26,7 +26,7 @@ public:
  MaterialPlate(const MaterialPlate&)=delete;
  void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,const std::array<float,3>& dye){
   glBindFramebuffer(GL_FRAMEBUFFER,fb[1-front]);glViewport(0,0,N,N);glUseProgram(prog);
-  for(int k=0;k<3;k++){glActiveTexture(GL_TEXTURE0+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
+  for(int k=0;k<4;k++){glActiveTexture(GL_TEXTURE0+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
   i(prog,"phaseIn",0);i(prog,"oilIn",1);i(prog,"waterIn",2);i(prog,"filmIn",3);f(prog,"filmMobility",mobility);
   i(prog,"reset",reset);i(prog,"drip",drip);i(prog,"carrier",carrier);i(prog,"recipe",recipe);
   f(prog,"time",time);f(prog,"seed",seed);f(prog,"speed",speed);f(prog,"viscosity",viscosity);f(prog,"tension",tension);
@@ -37,7 +37,7 @@ public:
  }
  void bind(GLuint projection,bool second=false){
   const int base=second?8:4;
-  for(int k=0;k<3;k++){glActiveTexture(GL_TEXTURE0+base+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
+  for(int k=0;k<4;k++){glActiveTexture(GL_TEXTURE0+base+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
   i(projection,second?"materialPhaseB":"materialPhase",base);i(projection,second?"materialOilB":"materialOil",base+1);i(projection,second?"materialWaterB":"materialWater",base+2);i(projection,second?"materialFilmB":"materialFilm",base+3);glActiveTexture(GL_TEXTURE0);
  }
 };
