@@ -156,7 +156,7 @@ int main(int argc,char** argv){
    case 1:if(playable){current=(current+1)%playable;load(hard_cut);}break;
    case 2:if(playable){current=(current+playable-1)%playable;load(hard_cut);}break;
    case 3:if(playable>1){current=(current+1+std::uniform_int_distribution<size_t>(0,playable-2)(rng))%playable;load(hard_cut);}break;
-   case 4:blackout=!blackout;if(!blackout)redraw_frozen=true;break;
+   case 4:blackout=!blackout;if(!blackout&&!mixer)redraw_frozen=true;break;
    case 5:freeze=!freeze;break;
    case 6:hard_cut=!hard_cut;break;
    case 7:if(playable){current=(current+1)%playable;load(true);}break;
@@ -168,7 +168,13 @@ int main(int argc,char** argv){
    default:break;
   }
  };
- auto command=[&](uint32_t cmd){execute(cmd);publish();};
+ auto command=[&](uint32_t cmd){
+  if(cmd>=1000&&cmd<2000){
+   const unsigned target=(cmd-1000)/500;const unsigned old=selected;
+   if(decks[target]){selected=target;execute((cmd-1000)%500);selected=old;}
+  }else execute(cmd);
+  publish();
+ };
  if(has_regular){load(true);if(pm_b){selected=1;positions[1]=playable>1?1:0;load(true);selected=0;}}
  else if(!presets.empty())SDL_SetWindowTitle(window,"ROVE / MILK — idle (transition-only collection; N to select)");
  publish();
@@ -251,7 +257,7 @@ int main(int argc,char** argv){
    const double seconds[]={0.25,0.5,1.0,2.0,4.0};
    float t=std::min(1.f,float((SDL_GetTicks()-fade_start)/(1000.0*seconds[transition])));
    crossfade=fade_from+(float(fade_target)-fade_from)*t;
-   if(t>=1){fading=false;publish();}
+   static Uint32 last_fade_report=0;const Uint32 now=SDL_GetTicks();if(t>=1){fading=false;publish();}else if(now-last_fade_report>=100){last_fade_report=now;publish();}
   }
   int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);
   if(w>0&&h>0){
