@@ -200,9 +200,14 @@ int main(int argc,char** argv){
   }
   // Validate all paths before changing anything. Shader compilation failures
   // are reported separately because projectM loads each deck in place.
+  const auto old_positions=positions;const unsigned old_selected=selected;
   for(unsigned d=0;d<2;d++){selected=d;positions[d]=pos[d];load(true);}
   selected=sel;
-  if(failed[0]||failed[1]){set_ack(false,slot,false,"Preset load failed; deck may have changed");return;}
+  if(failed[0]||failed[1]){
+   for(unsigned d=0;d<2;d++){selected=d;positions[d]=old_positions[d];load(true);}
+   selected=old_selected;redraw_frozen=true;
+   set_ack(false,slot,false,(failed[0]||failed[1])?"Recall and rollback failed; inspect decks":"Recall failed; previous presets reloaded");return;
+  }
   cues=banks;crossfade=mix/100.f;fading=false;transition=trans;hard_cut=hard;fx.bypass=bypass;fx.reactive=react;
   for(unsigned i=0;i<9;i++)fx.amount[i]=amounts[i]/100.f;
   const double seconds[]={0.25,0.5,1.0,2.0,4.0};for(auto d:decks)if(d)projectm_set_soft_cut_duration(d,seconds[transition]);
