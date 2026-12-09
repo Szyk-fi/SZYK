@@ -12,7 +12,7 @@ export component GpuLabPanel inherits Rectangle {
     background: #070b12;
     clip: true;
     Image {
-        x: 0px; y: 0px; width: root.width; height: root.height;
+        x: 0px; y: 72px; width: root.width; height: max(0px, root.height - 170px);
         source: root.picture; image-fit: contain;
     }
     Rectangle {
