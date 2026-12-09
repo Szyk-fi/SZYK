@@ -22,6 +22,8 @@
 #include <iomanip>
 #include <unordered_map>
 #include "deck_mixer.hpp"
+#include "preview_pipe.hpp"
+#include <sstream>
 namespace fs=std::filesystem;
 int main(int argc,char** argv){
  SDL_SetMainReady();
@@ -146,11 +148,13 @@ int main(int argc,char** argv){
  auto clear=reinterpret_cast<Clear>(SDL_GL_GetProcAddress("glClear"));
  auto bind_framebuffer=reinterpret_cast<BindFramebuffer>(SDL_GL_GetProcAddress("glBindFramebuffer"));
  auto disable=reinterpret_cast<Disable>(SDL_GL_GetProcAddress("glDisable"));
+ PreviewPipe output(control_pcm);
  auto publish=[&](){
   if(!control_pcm)return;
   auto label=[&](unsigned d){std::string name=!decks[d]?"Unavailable":presets.empty()?"Idle":fs::path(presets[positions[d]]).stem().string();for(char& c:name)if(c=='\t'||c=='\n'||c=='\r')c=' ';return (failed[d]?"FAILED: ":"")+name;};
-  std::printf("MILKSTATE\t%d\t%d\t%d\t%u\t%u\t%u\t%d\t%d\t%s\t%s\n",blackout,freeze,hard_cut,transition,selected,unsigned(std::lround(crossfade*100)),bool(pm_b),bool(preview),label(0).c_str(),label(1).c_str());
-  std::printf("MILKFX\t%d\t%d",fx.bypass,fx.reactive);for(float v:fx.amount)std::printf("\t%u",unsigned(std::lround(v*100)));std::printf("\n");std::fflush(stdout);
+  std::ostringstream msg;
+  msg<<"MILKSTATE\t"<<blackout<<'\t'<<freeze<<'\t'<<hard_cut<<'\t'<<transition<<'\t'<<selected<<'\t'<<unsigned(std::lround(crossfade*100))<<'\t'<<bool(pm_b)<<'\t'<<bool(preview)<<'\t'<<label(0)<<'\t'<<label(1)<<'\n';
+  msg<<"MILKFX\t"<<fx.bypass<<'\t'<<fx.reactive;for(float v:fx.amount)msg<<'\t'<<unsigned(std::lround(v*100));msg<<'\n';output.publish(msg.str());
  };
  // Slots are one atomic file: Rust writes a JSON automation header to a
  // staging file; the renderer appends stable preset paths and native state.
@@ -163,7 +167,7 @@ int main(int argc,char** argv){
  }
  auto slot_path=[&](unsigned slot,bool staging){return set_root/("set-"+std::to_string(slot+1)+(staging?".pending":".milkset"));};
  auto set_ack=[&](bool save,unsigned slot,bool ok,const char* msg){
-  std::printf("MILKSET\t%s\t%u\t%d\t%s\n",save?"SAVE":"LOAD",slot,ok,msg);std::fflush(stdout);
+  if(control_pcm){std::ostringstream line;line<<"MILKSET\t"<<(save?"SAVE":"LOAD")<<'\t'<<slot<<'\t'<<ok<<'\t'<<msg<<'\n';output.reply(line.str());}
  };
  auto save_set=[&](unsigned slot){
   if(set_root.empty()||!pm_b||relative.empty()||failed[0]||failed[1]){set_ack(true,slot,false,"Dual decks and valid presets required");return;}
@@ -233,7 +237,7 @@ int main(int argc,char** argv){
    case 10:if(pm_b)selected=1;break;
    case 11:if(pm_b)preview_requested=!preview_requested;break;
    case 13:thumbnails=true;break;
-   case 14:thumbnails=false;break;
+   case 14:thumbnails=false;output.discard_frames();break;
    case 12:if(pm_b){fade_from=crossfade;fade_target=crossfade<0.5f?1:0;fade_start=SDL_GetTicks();fading=true;}break;
    default:break;
   }
@@ -350,17 +354,12 @@ int main(int argc,char** argv){
      for(unsigned d=0;d<2;d++){projectm_opengl_render_frame(decks[d]);mixer->capture(d);}
      redraw_frozen=false;
     }
-    // Optional operator thumbnails at 4Hz. Audience rendering remains full resolution.
+    // Nonblocking GPU staging; newest completed frame wins. Target 30Hz.
     static Uint32 last_thumb=0;const Uint32 thumb_now=SDL_GetTicks();
-    if(control_pcm&&thumbnails&&thumb_now-last_thumb>=250){
+    if(control_pcm&&thumbnails&&thumb_now-last_thumb>=32){
      last_thumb=thumb_now;
-     std::array<unsigned char,DeckMixer::ThumbW*DeckMixer::ThumbH*3> rgb{};
-     static constexpr char hex[]="0123456789abcdef";
-     for(unsigned d=0;d<2;d++)if(mixer->thumbnail(d,rgb)){
-      std::string line="MILKTHUMB\t"+std::to_string(d)+"\t";line.reserve(line.size()+rgb.size()*2+1);
-      for(auto v:rgb){line+=hex[v>>4];line+=hex[v&15];}line+='\n';std::fwrite(line.data(),1,line.size(),stdout);
-     }
-     std::fflush(stdout);
+     std::array<unsigned char,DeckMixer::ThumbBytes> rgb{};
+     for(unsigned d=0;d<2;d++)if(mixer->thumbnail(d,rgb))output.frame(d,rgb.data(),rgb.size());
     }
     mixer->draw(mixer->textures(),w,h,crossfade,blackout,&fx);
     SDL_GL_SwapWindow(window);++rendered;
