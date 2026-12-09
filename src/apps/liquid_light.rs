@@ -37,7 +37,7 @@ impl LiquidLight{
   let a:Vec<i32>=line.split_whitespace().filter_map(|x|x.parse().ok()).collect();if a.len()!=16{return;}
   self.preset=p;self.speed=a[0];self.viscosity=a[1];self.density=a[2];self.palette=a[3].clamp(0,3) as usize;self.agitation=a[4];self.plate=a[5].clamp(0,2) as usize;
   self.ripple=a[6];self.wheel=a[7];self.layer=a[8];self.mirror=a[9].clamp(0,2) as usize;
-  self.material.copy_from_slice(&a[10..16]);self.sync();
+  self.material.copy_from_slice(&a[10..16]);self.set("preset",p as f32);
  }
  fn poll(&mut self){if self.child.as_mut().is_some_and(|c|matches!(c.try_wait(),Ok(Some(_)))){self.stop();self.status="Projector closed".into();}}
  fn edit(&mut self,delta:i32){if delta==0{return;}let d=delta.clamp(-20,20);match self.selected{
