@@ -33,6 +33,8 @@ export component MilkPanel inherits Rectangle {
     in property <float> mix;
     in property <[float]> fx-values;
     property <int> page: 0;
+    in property <[float]> mod-values;
+    property <int> mod-bank: 0;
     callback action(int, float);
     background: #080c12;
     clip: true;
@@ -46,6 +48,7 @@ export component MilkPanel inherits Rectangle {
             Button { text: "FX RACK"; clicked => { root.page = 1; } }
             Button { text: "SEQ"; clicked => { root.page = 2; } }
             Button { text: "SETS"; clicked => { root.page = 3; } }
+            Button { text: "MOD"; clicked => { root.page = 4; } }
             Button { text: "START"; clicked => { root.action(25,0); } }
             Button { text: "STOP"; clicked => { root.action(26,0); } }
         }
@@ -145,6 +148,36 @@ export component MilkPanel inherits Rectangle {
                 Button { text: "REFRESH / CANCEL"; enabled: root.state[60] != "YES"; clicked => { root.action(73,0); } }
                 Text { text: "Recall does not start transport or clear blackout."; color: #aab8c6; font-size: 11px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
             }
+        }
+        if root.page == 4 : VerticalLayout {
+            vertical-stretch: 1; spacing: 5px;
+            HorizontalLayout {
+                height: 30px; spacing: 5px;
+                Text { text: "MODULATION MATRIX"; color: #b6e2eb; font-size: 13px; horizontal-stretch: 1; vertical-alignment: center; }
+                Button { text: root.state[70] == "ON" ? "MOD ON" : "MOD OFF"; clicked => { root.action(108,0); } }
+                Button { text: root.mod-bank == 0 ? "● 1–4" : "1–4"; clicked => { root.mod-bank = 0; } }
+                Button { text: root.mod-bank == 1 ? "● 5–8" : "5–8"; clicked => { root.mod-bank = 1; } }
+                Text { text: "MACRO"; color: #a9bfce; vertical-alignment: center; }
+                Slider { minimum: 0; maximum: 100; value: root.mod-values[0]; changed(v) => { root.action(109,v); } horizontal-stretch: 1; }
+            }
+            for route[i] in [0,1,2,3] : Rectangle {
+                property <int> idx: root.mod-bank*4+i;
+                background: #141d27; border-radius: 5px; vertical-stretch: 1;
+                HorizontalLayout {
+                    padding: 5px; spacing: 4px;
+                    Text { text: "" + (root.mod-bank*4+i+1); color: #9cabb8; vertical-alignment: center; }
+                    Button { text: "‹"; clicked => { root.action(120+root.mod-bank*4+i,0); } }
+                    Button { text: root.state[72+(root.mod-bank*4+i)*4]; clicked => { root.action(80+root.mod-bank*4+i,0); } horizontal-stretch: 1; }
+                    Text { text: "→"; color: #9cabb8; vertical-alignment: center; }
+                    Button { text: "‹"; clicked => { root.action(130+root.mod-bank*4+i,0); } }
+                    Button { text: root.state[73+(root.mod-bank*4+i)*4]; clicked => { root.action(90+root.mod-bank*4+i,0); } horizontal-stretch: 1; }
+                    Slider { minimum: -100; maximum: 100; value: root.mod-values[1+root.mod-bank*4+i]; changed(v) => { root.action(100+root.mod-bank*4+i,v); } horizontal-stretch: 2; }
+                    Text { text: root.state[74+(root.mod-bank*4+i)*4] + "%"; color: #e3e9ee; vertical-alignment: center; }
+                    Text { text: root.state[75+(root.mod-bank*4+i)*4]; color: #55cda2; vertical-alignment: center; }
+                    Button { text: "CLR"; clicked => { root.action(110+root.mod-bank*4+i,0); } }
+                }
+            }
+            Text { text: "Tap source/destination to cycle • ‹ previous • signed depth • signal at right"; color: #aab8c6; font-size: 11px; overflow: elide; }
         }
         HorizontalLayout {
             height: 32px; spacing: 8px;
