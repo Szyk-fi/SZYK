@@ -1,4 +1,4 @@
 id = "liquid_light"
 name = "LIQUID LIGHT"
 category = "utility"
-description = "V11 analogue liquid light instrument with multigrid pressure, conservative material transport, optical plate mixing and a live RGB pipette."
+description = "V12 analogue liquid light instrument with bounded conservative material flow, dual optical plates, 24 pipette dyes and vintage film grades."
