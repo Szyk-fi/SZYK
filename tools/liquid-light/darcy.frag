@@ -6,7 +6,8 @@ in vec2 uv;out vec4 color;
 uniform sampler2D phaseTex,coeffTex,pressureTex,aqueousTex,filmTex;
 uniform int pass,grid;
 uniform float ratio,gap,capillary,drive,spread,radius,squeeze;
-uniform vec2 center,pressCenter;
+uniform vec2 center,pressCenter,pressCenterB,tilt;
+uniform float squeezeB;
 ivec2 dims(){return ivec2(grid);}
 ivec2 bounded(ivec2 c){return clamp(c,ivec2(0),dims()-1);}
 bool edge(ivec2 c){return any(lessThanEqual(c,ivec2(0)))||any(greaterThanEqual(c,dims()-1));}
@@ -16,7 +17,7 @@ vec2 normal(ivec2 c){vec2 n=vec2(phi(c+ivec2(1,0))-phi(c-ivec2(1,0)),phi(c+ivec2
 vec4 coeff(ivec2 c){return texelFetch(coeffTex,bounded(c),0);}
 float p(ivec2 c){return texelFetch(pressureTex,bounded(c),0).r;}
 bool inside(ivec2 c){return all(greaterThanEqual(c,ivec2(0)))&&all(lessThan(c,dims()));}
-float loading(ivec2 c){vec2 q=(vec2(c)+.5)/vec2(dims());vec2 d=q-center,e=q-pressCenter;float width=max(radius*.55,.008);return drive*(spread*exp(-dot(d,d)/(width*width))+.6*squeeze*exp(-dot(e,e)/.008));}
+float loading(ivec2 c){vec2 q=(vec2(c)+.5)/vec2(dims());vec2 d=q-center,e=q-pressCenter;float width=max(radius*.55,.008);return drive*(spread*exp(-dot(d,d)/(width*width))+.6*squeeze*exp(-dot(e,e)/.008)+.6*squeezeB*exp(-dot(q-pressCenterB,q-pressCenterB)/.008)+dot(q-.5,tilt)*.45);}
 float mobility(vec4 a,vec4 b){return 2.*a.x*b.x/max(a.x+b.x,1e-6);}
 float force(vec4 a,vec4 b){return -.5*capillary*(a.z+b.z)*(b.y-a.y);}
 float flux(ivec2 c,ivec2 n){if(!inside(n))return 0.;vec4 a=coeff(c),b=coeff(n);return mobility(a,b)*(p(c)-p(n)+force(a,b));}
