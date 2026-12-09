@@ -122,7 +122,7 @@ export component MilkPanel inherits Rectangle {
             }
             for row[r] in [0,1] : HorizontalLayout {
                 spacing: 6px; vertical-stretch: 1;
-                for col[c] in [0,1,2,3] : slot-card := Rectangle {
+                for col[c] in [0,1,2,3] : Rectangle {
                     property <int> slot: r*4+c;
                     property <bool> selected: root.state[58] == "" + (self.slot+1);
                     background: self.selected ? #183d49 : #151e28;
@@ -131,8 +131,8 @@ export component MilkPanel inherits Rectangle {
                     border-color: self.selected ? #39c7de : #344351;
                     VerticalLayout {
                         padding: 7px; spacing: 2px;
-                        Text { text: "SET " + (slot-card.slot+1); color: #dce8f2; font-size: 14px; font-weight: 700; }
-                        Text { text: root.state[62+slot-card.slot]; color: #a9bfce; font-size: 11px; overflow: elide; }
+                        Text { text: "SET " + ((r*4+c)+1); color: #dce8f2; font-size: 14px; font-weight: 700; }
+                        Text { text: root.state[62+(r*4+c)]; color: #a9bfce; font-size: 11px; overflow: elide; }
                         Rectangle { vertical-stretch: 1; }
                     }
                     TouchArea { enabled: root.state[60] != "YES"; clicked => { root.action(70,r*4+c); } }
