@@ -49,34 +49,40 @@ vec3 cells(vec2 p,float scale,float salt,vec3 under,float strength){
  result*=1.-outerLip*.73*strength;
  return clamp(result,vec3(.002),vec3(.995));
 }
+float fbm(vec2 p){return .54*noise(p)+.28*noise(p*2.07+19.)+.12*noise(p*4.23+47.)+.06*noise(p*8.51+61.);}
 vec3 macroSeed(vec2 q){
  vec2 p=q-vec2(.48,.50);float r=length(p);float a=atan(p.y,p.x);
- float n=noise(q*36.+seed);
- vec3 c=vec3(.013,.003,.12);
- c+=vec3(.11,.005,.32)*exp(-pow((r-.32)/.12,2.));
+ vec2 warped=p+.027*vec2(fbm(q*12.+seed)-.5,fbm(q*12.+seed+31.)-.5);
+ float rr=length(warped),ang=atan(warped.y,warped.x);
+ float cloud=fbm(q*18.+seed),fine=fbm(q*115.+seed*3.);
+ float bands=sin(rr*53.+4.4*fbm(q*9.+seed)+1.4*sin(ang*3.));
+ vec3 c=mix(vec3(.002,.0008,.018),vec3(.018,.004,.37),cloud*cloud);
+ c+=vec3(.105,.001,.34)*exp(-pow((rr-.28-.025*bands)/.075,2.))*(.25+.75*cloud);
+ c+=vec3(.003,.035,.15)*pow(max(0.,bands),3.)*smoothstep(.23,.43,rr)*cloud;
  if(dynamicBubbles==0){
  c=cells(q,116.,seed+41.,c,.52+.40*exp(-pow((r-.23)/.14,2.)));
- c=cells(q,51.,seed+17.,c,.95);
- c=cells(q,23.,seed+9.,c,.96);
- // Large blue pools around the outer rim, smaller beads inside.
- vec3 large=cells(q,7.2,seed+83.,c,1.);
- c=mix(c,large,smoothstep(.28,.39,r));
+ c=cells(q,51.,seed+17.,c,.95);c=cells(q,23.,seed+9.,c,.96);
+ c=mix(c,cells(q,7.2,seed+83.,c,1.),smoothstep(.28,.39,r));
  }
- float border=.175+.018*sin(a*7.+.7)+.012*sin(a*13.-.4)+.007*sin(a*29.);
- float redHalo=exp(-pow((r-border)/.045,2.));
- c=mix(c,vec3(.91,.018,.12)*( .64+.36*n),redHalo*.92);
- float outer=1.-smoothstep(border-.01,border+.015,r);
- float petals=pow(.5+.5*cos(a*17.+3.2*r+1.6*sin(a*5.)+.6*sin(a*11.)),.75);
- float veins=pow(.5+.5*cos(a*17.+3.2*r+1.6*sin(a*5.)+.6*sin(a*11.)),8.);
- float ring=exp(-pow((r-.102-.013*petals)/.055,2.));
- vec3 flower=mix(vec3(.93,.014,.20),vec3(1.,.51,.91),ring*(.48+.52*petals));
- flower=mix(flower,vec3(.78,.005,.13),veins*.38*ring);
- flower*=.88+.12*n;
+ // An irregular ink front: low-frequency displacement, nonuniform radial
+ // folds, and thinner translucent pink material between absorbing veins.
+ float border=.175+.019*sin(ang*5.+.7)+.011*sin(ang*11.-.4)+.036*(cloud-.5);
+ float redHalo=exp(-pow((rr-border)/(.021+.018*cloud),2.));
+ c=mix(c,vec3(.72,.006,.017)*( .35+.65*cloud),redHalo*.94);
+ float outer=1.-smoothstep(border-.011,border+.016,rr);
+ float phase=ang*16.+2.8*sin(ang*3.+.6)+1.15*sin(ang*7.)+12.*rr*fbm(q*16.+seed);
+ float fold=.5+.5*cos(phase);float veins=pow(fold,12.);
+ float thin=exp(-pow((rr-.098-.025*fold-.028*(cloud-.5))/.039,2.));
+ vec3 dense=vec3(.78,.001,.035),lightInk=vec3(1.,.51,.94);
+ vec3 flower=mix(dense,lightInk,thin*(.52+.48*pow(1.-fold,.7)));
+ flower=mix(flower,vec3(.43,.001,.033),veins*.85*thin);
+ flower*=.76+.24*cloud;flower+=vec3(.018,.006,.015)*fine;
  c=mix(c,flower,outer);
- float hole=.041+.005*sin(a*9.)+.003*sin(a*19.);
- c=mix(c,vec3(.002,.0008,.009),1.-smoothstep(hole-.008,hole+.009,r));
- c*=.82+.18*noise(q*220.);
- return clamp(c,vec3(.002),vec3(.995));
+ float hole=.034+.008*sin(ang*5.)+.006*sin(ang*13.+cloud*4.);
+ float blackCore=1.-smoothstep(hole-.009,hole+.023,rr);
+ c=mix(c,vec3(.0006,.00015,.0012),blackCore);
+ c*=.77+.23*fine;
+ return clamp(c,vec3(.0002),vec3(.995));
 }
 void main(){
  if(reset!=0){color=macroMode!=0?vec4(-log(macroSeed(uv)),dynamicBubbles!=0?0.:1.):vec4(0.);return;}
