@@ -1,5 +1,6 @@
 #pragma once
 #include "darcy_flow.hpp"
+#include <vector>
 // Included after the projector's GL shader utilities, while a GL context exists.
 class MaterialPlate {
  GLuint tex[2][4]{},fb[2]{},prog=0;
@@ -46,6 +47,24 @@ public:
   v2(prog,"center",cx,cy);v2(prog,"pressCenter",px,py);v2(prog,"texel",1.f/N,1.f/N);
   glUniform3fv(glGetUniformLocation(prog,"dye"),1,dye.data());glDrawArrays(GL_TRIANGLES,0,3);
   front=1-front;glActiveTexture(GL_TEXTURE0);
+ }
+ // Explicit offline checkpoint only: no readback in ordinary playback.
+ using State=std::array<std::vector<float>,4>;
+ int resolution()const{return N;}
+ State snapshot(){
+  State a;glActiveTexture(GL_TEXTURE0);glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
+  for(int k=0;k<4;k++){a[k].resize(size_t(N)*N*4);glBindTexture(GL_TEXTURE_2D,tex[front][k]);glGetTexImage(GL_TEXTURE_2D,0,GL_RGBA,GL_FLOAT,a[k].data());}
+  return a;
+ }
+ bool readState(std::istream& in,State& a)const{
+  for(int k=0;k<4;k++){a[k].resize(size_t(N)*N*4);if(!in.read(reinterpret_cast<char*>(a[k].data()),a[k].size()*sizeof(float)))return false;
+   for(float v:a[k])if(!std::isfinite(v)||std::abs(v)>100.f)return false;}
+  return true;
+ }
+ void restore(const State& a){
+  glActiveTexture(GL_TEXTURE0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
+  for(int k=0;k<4;k++){glBindTexture(GL_TEXTURE_2D,tex[front][k]);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,N,N,GL_RGBA,GL_FLOAT,a[k].data());}
+  darcy.clear();previousPhysical=false;glBindFramebuffer(GL_FRAMEBUFFER,0);
  }
  void bind(GLuint projection,bool second=false){
   const int base=second?8:4;
