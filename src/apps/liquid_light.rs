@@ -56,7 +56,7 @@ impl LiquidLight{
   for k in 0..2{self.set(["micrograin","capillary"][k],self.detail[k] as f32/100.);}
  }
  fn send_rgb(&mut self){self.send(format!("rgb {} {} {}\n",self.rgb[0] as f32/255.,self.rgb[1] as f32/255.,self.rgb[2] as f32/255.));}
- fn choose_dye(&mut self,k:usize){self.dye=k%12;self.custom=false;self.set("dye",self.dye as f32);}
+ fn choose_dye(&mut self,k:usize){self.dye=k%12;self.custom=false;self.rgb=[[255,10,138],[5,217,242],[20,26,255],[38,255,31],[255,217,4],[255,51,5],[219,6,8],[135,10,240],[1,1,1],[250,242,214],[26,140,87],[240,107,201]][self.dye];self.set("dye",self.dye as f32);}
  fn sync_optic(&mut self,i:usize){let scale=if i<2{1000.}else{100.};self.set(OPTICS[i],self.optics[i] as f32/scale);}
  fn apply_preset(&mut self,p:usize){
   let Some(line)=include_str!("../../tools/liquid-light/presets.txt").lines().filter(|l|!l.trim().is_empty()&&!l.starts_with('#')).nth(p)else{return;};
