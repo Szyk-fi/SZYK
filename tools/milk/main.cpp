@@ -138,6 +138,7 @@ int main(int argc,char** argv){
  std::array<std::array<size_t,8>,2> cues{};
  for(unsigned d=0;d<2;d++)for(size_t i=0;i<8;i++)cues[d][i]=playable?(i*playable/8+d)%playable:0;
  std::mt19937 rng(std::random_device{}());
+ std::array<float,10> mod_target{},mod_current{};
  MilkFx fx;double audio_power=0;size_t audio_samples=0;Uint32 audio_at=SDL_GetTicks();
  bool blackout=false,freeze=false,hard_cut=false;unsigned transition=2;bool redraw_frozen=true;
  using ClearColor=void(*)(float,float,float,float);
@@ -248,6 +249,7 @@ int main(int argc,char** argv){
   }
  };
  auto command=[&](uint32_t cmd){
+  if(cmd>=5000&&cmd<7010){const unsigned dest=(cmd-5000)/201;const int offset=int((cmd-5000)%201)-100;mod_target[dest]=offset/100.f;return;}
   if(cmd>=1000&&cmd<2000){
    const unsigned target=(cmd-1000)/500;const unsigned old=selected;
    if(decks[target]){selected=target;execute((cmd-1000)%500);selected=old;}
@@ -326,6 +328,7 @@ int main(int argc,char** argv){
   const Uint32 audio_now=SDL_GetTicks();const float dt=std::min(0.25f,float(audio_now-audio_at)*0.001f);audio_at=audio_now;
   const float target=audio_samples?std::min(1.f,float(std::sqrt(audio_power/audio_samples))*3.f):0.f;
   fx.energy+=(target-fx.energy)*(1.f-std::exp(-dt*(target>fx.energy?18.f:5.f)));
+  for(unsigned i=0;i<10;i++)mod_current[i]+=(mod_target[i]-mod_current[i])*(1.f-std::exp(-dt*30.f));
   fx.time=float(audio_now%3600000)/1000.f;audio_power=0;audio_samples=0;
   if(SDL_GetTicks()-report>=3000){const Uint32 now=SDL_GetTicks();std::fprintf(stderr,"MILK %d x %d | %.1f render/swap FPS | PCM frames received: %llu%s\n",old_w,old_h,1000.0*rendered/(now-report),total_frames,test?" (synthetic test)":"");report=now;rendered=0;}
   if(preview_requested&&!preview&&mixer){
@@ -366,7 +369,9 @@ int main(int argc,char** argv){
      std::array<unsigned char,DeckMixer::ThumbBytes> rgb{};
      for(unsigned d=0;d<2;d++)if(mixer->thumbnail(d,rgb))output.frame(d,rgb.data(),rgb.size());
     }
-    mixer->draw(mixer->textures(),w,h,crossfade,blackout,&fx);
+    MilkFx effective=fx;
+    for(unsigned i=0;i<9;i++)effective.amount[i]=std::clamp(fx.amount[i]+mod_current[i+1],0.f,1.f);
+    mixer->draw(mixer->textures(),w,h,std::clamp(crossfade+mod_current[0],0.f,1.f),blackout,&effective);
     SDL_GL_SwapWindow(window);++rendered;
     if(preview&&preview_mixer){
      static Uint32 last_preview=0;const Uint32 now=SDL_GetTicks();
