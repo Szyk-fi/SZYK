@@ -32,7 +32,7 @@ export component MilkPanel inherits Rectangle {
     in property <image> preview-b;
     in property <float> mix;
     in property <[float]> fx-values;
-    property <bool> fx-open: false;
+    property <int> page: 0;
     callback action(int, float);
     background: #080c12;
     clip: true;
@@ -42,16 +42,18 @@ export component MilkPanel inherits Rectangle {
             height: 28px;
             Text { text: "MILK / LIVE"; color: #edf4fa; font-size: 18px; font-weight: 800; vertical-alignment: center; }
             Text { text: root.state[0]; color: #9eacba; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; font-size: 12px; }
-            Button { text: root.fx-open ? "DECKS" : "FX RACK"; clicked => { root.fx-open = !root.fx-open; } }
+            Button { text: "DECKS"; clicked => { root.page = 0; } }
+            Button { text: "FX RACK"; clicked => { root.page = 1; } }
+            Button { text: "SEQ"; clicked => { root.page = 2; } }
             Button { text: "START"; clicked => { root.action(25,0); } }
             Button { text: "STOP"; clicked => { root.action(26,0); } }
         }
-        if !root.fx-open : HorizontalLayout {
+        if root.page == 0 : HorizontalLayout {
             spacing: 8px; vertical-stretch: 1;
             DeckCard { deck: "A"; preset: root.state[19]; preview: root.preview-a; selected: root.state[24] == "A"; accent: #38c8e7; choose => { root.action(20,0); } }
             DeckCard { deck: "B"; preset: root.state[20]; preview: root.preview-b; selected: root.state[24] == "B"; accent: #f3a053; choose => { root.action(21,0); } }
         }
-        if root.fx-open : VerticalLayout {
+        if root.page == 1 : VerticalLayout {
             vertical-stretch: 1; spacing: 6px;
             HorizontalLayout {
                 height: 30px;
@@ -75,6 +77,41 @@ export component MilkPanel inherits Rectangle {
                 }
             }
         }
+        if root.page == 2 : VerticalLayout {
+            vertical-stretch: 1; spacing: 8px;
+            HorizontalLayout {
+                height: 28px;
+                Text { text: "VISUAL AUTOMATION"; color: #b6e2eb; font-size: 15px; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: root.state[57]; color: #aab8c6; vertical-alignment: center; }
+                Button { text: "START CLOCK"; clicked => { root.action(65,0); } }
+            }
+            HorizontalLayout {
+                height: 32px; spacing: 6px;
+                Button { text: root.state[37] == "RECORD" || root.state[37] == "ARM REC" ? "● REC ARMED / LIVE" : "● RECORD"; clicked => { root.action(60,0); } }
+                Button { text: "PLAY LOOP"; clicked => { root.action(61,0); } }
+                Button { text: "STOP SEQ"; clicked => { root.action(62,0); } }
+                Button { text: "CLEAR"; clicked => { root.action(63,0); } }
+                Text { text: root.state[37]; color: #edb475; horizontal-stretch: 1; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                height: 28px; spacing: 4px;
+                Text { text: "LENGTH"; color: #aab8c6; vertical-alignment: center; }
+                for bars[i] in ["1","2","4","8"] : Button {
+                    text: (root.state[38] == bars ? "● " : "") + bars + " BAR";
+                    clicked => { root.action(64, [1,2,4,8][i]); }
+                }
+                Text { text: root.state[39] + " EVENTS"; color: #aab8c6; horizontal-stretch: 1; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                spacing: 3px; vertical-stretch: 1;
+                for step[i] in [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] : Rectangle {
+                    background: root.state[41+i] == "PLAYHEAD" ? #f1b66f : root.state[41+i] == "EVENT" ? #277b9a : #17212c;
+                    border-radius: 3px;
+                    Text { text: "" + (i+1); color: #e3e9ee; horizontal-alignment: center; vertical-alignment: center; font-size: 11px; }
+                }
+            }
+            Text { text: root.state[40] + "  •  Record on next bar; perform in DECKS or FX RACK"; color: #aab8c6; font-size: 11px; overflow: elide; }
+        }
         HorizontalLayout {
             height: 32px; spacing: 8px;
             Button { text: "A"; clicked => { root.action(23,0); } }
@@ -83,7 +120,7 @@ export component MilkPanel inherits Rectangle {
             Button { text: "AUTO MIX"; clicked => { root.action(22,0); } }
             Button { text: root.state[23] == "OPEN" ? "CLOSE PREVIEW" : "PREVIEW"; clicked => { root.action(24,0); } }
         }
-        if !root.fx-open : HorizontalLayout {
+        if root.page == 0 : HorizontalLayout {
             height: 28px; spacing: 4px;
             Text { text: "BLEND"; color: #aab8c6; vertical-alignment: center; font-size: 11px; }
             for duration[i] in ["0.25 s","0.5 s","1 s","2 s","4 s"] : Button {
@@ -93,7 +130,7 @@ export component MilkPanel inherits Rectangle {
             Button { text: "MONITORS ON"; clicked => { root.action(28,0); } }
             Button { text: "OFF"; clicked => { root.action(29,0); } }
         }
-        if !root.fx-open : HorizontalLayout {
+        if root.page == 0 : HorizontalLayout {
             height: 34px; spacing: 4px;
             for cue[i] in ["1","2","3","4","5","6","7","8"] : Button {
                 text: (root.state[17] == "ARMED" ? "SAVE " : "CUE ") + cue;
