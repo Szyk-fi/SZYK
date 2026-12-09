@@ -5,7 +5,6 @@ uniform sampler2D fineCoeff,fineResidual,finePressure,coarsePressure;
 uniform int pass,grid;
 void main(){
  ivec2 c=ivec2(gl_FragCoord.xy);
- if(any(lessThanEqual(c,ivec2(0)))||any(greaterThanEqual(c,ivec2(grid-1)))){color=vec4(0.);return;}
  if(pass==0){
   // Restrict residual b-Ap, with h² scaling for a 2:1 coarse grid.
   ivec2 o=c*2;float rhs=0.,k=0.;
