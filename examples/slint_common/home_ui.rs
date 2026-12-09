@@ -103,7 +103,7 @@ slint::slint! {
         force-rk3588-panel: root.rk3588-screen-only;
         out property <bool> gpu-lab-active: !root.on-home && !root.splash-active && root.active-app-name == "Prism 3D";
         in-out property <int> gpu-lab-scene: 0;
-        in-out property <int> gpu-lab-quality: 1;
+        in-out property <int> gpu-lab-quality: 2;
         in-out property <bool> gpu-lab-paused: false;
         in-out property <bool> gpu-lab-cap: true;
         in property <image> gpu-lab-image;
@@ -1325,7 +1325,7 @@ slint::slint! {
         pad-colors: root.live-pad-colors;
 
         if root.gpu-lab-active : GpuLabPanel {
-            width: parent.width; height: parent.height;
+            x: 0px; y: 0px; width: root.display-width; height: root.body-height;
             scene <=> root.gpu-lab-scene;
             quality <=> root.gpu-lab-quality;
             paused <=> root.gpu-lab-paused;
