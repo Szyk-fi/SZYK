@@ -38,6 +38,7 @@ int main(int argc,char** argv){
  auto load=[&](bool hard){if(!presets.empty()){projectm_load_preset_file(pm,presets[current].c_str(),!hard);SDL_SetWindowTitle(window,("ROVE / MILK — "+fs::path(presets[current]).stem().string()).c_str());}};
  load(true);
  int flags=fcntl(STDIN_FILENO,F_GETFL);if(flags<0||fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)<0){std::fprintf(stderr,"MILK stdin: %s\n",std::strerror(errno));projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
+ int old_w=0,old_h=0;
  bool running=true,full=false;std::array<unsigned char,8192> bytes{};size_t used=0;std::array<float,2048> pcm{};
  while(running){
   SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)running=false;
@@ -58,7 +59,7 @@ int main(int argc,char** argv){
    used-=complete;std::memmove(bytes.data(),bytes.data()+complete,used);
   }
   if(!running)break;
-  int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);if(w>0&&h>0){projectm_set_window_size(pm,w,h);projectm_opengl_render_frame(pm);SDL_GL_SwapWindow(window);}else SDL_Delay(16);
+  int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);if(w>0&&h>0){if(w!=old_w||h!=old_h){projectm_set_window_size(pm,w,h);old_w=w;old_h=h;}projectm_opengl_render_frame(pm);SDL_GL_SwapWindow(window);}else SDL_Delay(16);
  }
  projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 0;
 }
