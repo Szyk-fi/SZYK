@@ -48,16 +48,19 @@ export component MilkPanel inherits Rectangle {
             height: 28px;
             Text { text: "MILK / LIVE"; color: #edf4fa; font-size: 18px; font-weight: 800; vertical-alignment: center; }
             Text { text: root.state[0]; color: #9eacba; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; font-size: 12px; }
+            Button { text: "START"; clicked => { root.action(25,0); } }
+            Button { text: "STOP"; clicked => { root.action(26,0); } }
+        }
+        HorizontalLayout {
+            height: 32px; spacing: 4px;
             Button { text: "DECKS"; clicked => { root.page = 0; } }
             Button { text: "FX RACK"; clicked => { root.page = 1; } }
             Button { text: "SEQ"; clicked => { root.page = 2; } }
             Button { text: "SETS"; clicked => { root.page = 3; } }
             Button { text: "MOD"; clicked => { root.page = 4; } }
             Button { text: "VIDEO"; clicked => { root.page = 5; } }
-            Button { text: "GEN"; clicked => { root.page = 6; } }
+            Button { text: "NATIVE VISUALS"; clicked => { root.page = 6; } }
             Button { text: "DEMO"; clicked => { root.page = 7; } }
-            Button { text: "START"; clicked => { root.action(25,0); } }
-            Button { text: "STOP"; clicked => { root.action(26,0); } }
         }
         if root.page == 0 : HorizontalLayout {
             spacing: 8px; vertical-stretch: 1;
@@ -238,7 +241,8 @@ export component MilkPanel inherits Rectangle {
             vertical-stretch: 1; spacing: 5px;
             HorizontalLayout {
                 height: 28px; spacing: 5px;
-                Text { text: "NATIVE VISUAL SYNTHESIS"; color: #b6e2eb; font-size: 15px; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: root.state[129]; color: #b6e2eb; font-size: 15px; horizontal-stretch: 1; vertical-alignment: center; }
+                Button { text: "SHOW NATIVE DEMO"; clicked => { root.action(175,0); } }
                 Button { text: root.state[24] == "A" ? "● DECK A" : "DECK A"; clicked => { root.action(20,0); } }
                 Button { text: root.state[24] == "B" ? "● DECK B" : "DECK B"; clicked => { root.action(21,0); } }
             }
