@@ -365,7 +365,7 @@ int main(int argc,char** argv){
     SDL_GL_SwapWindow(window);++rendered;
     if(preview&&preview_mixer){
      static Uint32 last_preview=0;const Uint32 now=SDL_GetTicks();
-     if(now-last_preview>=66){
+     if(now-last_preview>=32){
       last_preview=now;mixer->finish();
       if(SDL_GL_MakeCurrent(preview,preview_gl)==0){
        int pw=0,ph=0;SDL_GL_GetDrawableSize(preview,&pw,&ph);
