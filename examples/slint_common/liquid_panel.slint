@@ -45,7 +45,7 @@ export component LiquidPanel inherits Rectangle {
                         x: (parent.width-self.width)/2; y: (parent.height-self.height)/2;
                         Image { source: root.preview; width: parent.width; height: parent.height; image-fit: fill; }
                         TouchArea {
-                            clicked => { root.drip(self.mouse-x/self.width,self.mouse-y/self.height); }
+                            clicked => { if self.width > 0px && self.height > 0px { root.drip(self.mouse-x/self.width,self.mouse-y/self.height); } }
                         }
                     }
                 }
@@ -96,7 +96,7 @@ export component LiquidPanel inherits Rectangle {
                     vertical-stretch: 1; spacing: 3px;
                     LiquidControl { label: "LAYER B"; value: root.values[6]; change(v) => { root.action(153,v); } }
                     LiquidControl { label: "DEPTH"; value: root.values[7]; minimum:20; maximum:300; change(v) => { root.action(154,v); } }
-                    LiquidControl { label: "MICROTEXTURE"; value: root.values[8]; change(v) => { root.action(163,v); } }
+                    LiquidControl { label: "PIGMENT"; value: root.values[8]; change(v) => { root.action(163,v); } }
                     LiquidControl { label: "CAPILLARY"; value: root.values[9]; change(v) => { root.action(164,v); } }
                     Button { text: root.state[56]; clicked => { root.action(161,0); } }
                 }
