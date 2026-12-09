@@ -111,9 +111,9 @@ void main(){
   float ring=exp(-pow((r-.235)/.12,2.));
   float d=min(large,min(medium+.0018*(1.-ring),small+.0025*(1.-ring)));
   float oil=1.-smoothstep(-.0015,.0015,d);
-  oil*=recipe==3?smoothstep(.35,.55,clouds):smoothstep(-.012,.025,front);
-  float clear=(1.-smoothstep(-.0008,.0008,pockets(p,51.,seed+141.)))*(1.-oil)*(recipe==3?1.:smoothstep(.19,.28,r))*smoothstep(.52,.75,fold)*.92;
-  float gas=(1.-smoothstep(-.0007,.0007,pockets(p,113.,seed+201.)))*(1.-oil-clear)*(recipe==3?1.:smoothstep(.21,.30,r))*smoothstep(.65,.85,clouds)*.88;
+  oil*=(recipe==3||recipe>=4)?smoothstep(recipe==4?.27:.35,recipe==4?.50:.55,clouds):smoothstep(-.012,.025,front);
+  float clear=(1.-smoothstep(-.0008,.0008,pockets(p,51.,seed+141.)))*(1.-oil)*(recipe>=3?1.:smoothstep(.19,.28,r))*smoothstep(.52,.75,fold)*.92;
+  float gas=(1.-smoothstep(-.0007,.0007,pockets(p,113.,seed+201.)))*(1.-oil-clear)*(recipe>=3?1.:smoothstep(.21,.30,r))*smoothstep(.65,.85,clouds)*.88;
   phaseOut=normalized(vec4(oil,1.-oil-clear-gas,clear,gas));
   // Distinct dye concentrations in each carrier, not painted surface highlights.
   float thin=fb(p*16.+seed+23.);float fine=fb(p*95.+seed);
@@ -141,6 +141,30 @@ void main(){
   if(recipe==2){w=mix(w,vec3(2.4,.22,4.2),.65);o=o.brg;}
   // Open dish: a lightly coloured carrier, small oil pools, no fixed flower.
   if(recipe==3){w=mix(vec3(1.9,3.8,.55),vec3(.75,2.1,1.1),thin)*(.65+.65*clouds);o*=.85;}
+  // Vintage dishes use different optical mass in the two carriers,
+  // not a colour filter over the same cobalt/magenta flower.
+  if(recipe>=4){
+   float wash=fb(p*8.+seed+41.),grain=fb(p*66.+seed+17.);
+   float streak=fb(vec2(p.x*9.+fold*2.,p.y*38.)+seed);
+   vec3 oilA,oilB,waterA,waterB;
+   if(recipe==4){ // amber / petrol
+    oilA=vec3(2.85,.56,.47);oilB=vec3(.11,.70,2.4);
+    waterA=vec3(.15,1.10,3.8);waterB=vec3(.075,.36,1.22);
+   }else if(recipe==5){ // oxidised iron / blue
+    oilA=vec3(3.2,1.25,.42);oilB=vec3(.44,.8,.82);
+    waterA=vec3(.26,3.15,3.5);waterB=vec3(.13,.74,1.35);
+   }else if(recipe==6){ // dusty rose / plum
+    oilA=vec3(1.05,2.45,.56);oilB=vec3(.35,.75,.23);
+    waterA=vec3(.35,2.05,1.21);waterB=vec3(.10,.52,.33);
+   }else{ // silver sage
+    oilA=vec3(1.75,1.1,.79);oilB=vec3(.62,.44,.49);
+    waterA=vec3(.83,.64,1.95);waterB=vec3(.20,.17,.45);
+   }
+   o=mix(oilA,oilB,smoothstep(.38,.72,thin))*(.48+1.35*wash+.20*grain);
+   w=mix(waterA,waterB,smoothstep(.25,.78,streak))*(.52+1.1*clouds+.24*fine);
+   // Denser, narrow fluid folds within the original carrier.
+   w+=vec3(.28)*pow(1.-abs(2.*streak-1.),8.);
+  }
   float particles=pow(fb(p*217.+seed*2.),3.)+.32*pow(n(p*450.+seed),9.);
   oilOut=vec4(o*phaseOut.x,particles*phaseOut.x);waterOut=vec4(w*phaseOut.y,0.);
   // Relative local film depth (oil, water), residual squeeze and wetting.
