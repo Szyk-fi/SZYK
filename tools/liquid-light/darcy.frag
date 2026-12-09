@@ -3,7 +3,7 @@
 // Face flux q_ij = K_ij (p_i - p_j + f_ij).
 // Sum of outgoing face fluxes = prescribed local injection/squeeze source.
 in vec2 uv;out vec4 color;
-uniform sampler2D phaseTex,coeffTex,pressureTex;
+uniform sampler2D phaseTex,coeffTex,pressureTex,aqueousTex,filmTex;
 uniform int pass,grid;
 uniform float ratio,gap,capillary,drive,spread,radius,squeeze;
 uniform vec2 center,pressCenter;
@@ -25,8 +25,14 @@ void main(){
   // Relative mobilities: K = b^2/(12 mu); common factor 1/12 absorbed
   // into the dimensionless pressure units. Oil/water ratio is adjustable.
   float mu=dot(ph,vec4(ratio,1.,1.4,.35));
-  float k=gap*gap/max(mu,.15);
+  vec4 raw=texture(phaseTex,uv),film=texture(filmTex,uv);
+  float localGap=gap*clamp(1.-.20*film.z,.70,1.30);
+  float k=localGap*localGap/max(mu,.15);
   float curv=.5*(normal(c+e).x-normal(c-e).x+normal(c+n).y-normal(c-n).y);
+  // Curvature from divergence of normalized phase gradients. A halo
+  // tracer reduces effective tension locally; still a dimensionless model.
+  float halo=clamp(texture(aqueousTex,uv).a/max(raw.y,1e-6),0.,1.);
+  curv*=float(grid)/256.*(1.-.55*halo);
   float rr=length(uv-center),pr=length(uv-pressCenter);
   float width=max(radius*.55,.008);
   // Open edge reservoir at p=0; injection supplies fluid, squeeze
