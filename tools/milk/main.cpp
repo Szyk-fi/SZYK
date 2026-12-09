@@ -116,7 +116,7 @@ int main(int argc,char** argv){
  };
  auto special=std::stable_partition(presets.begin(),presets.end(),[&](const std::string& p){return !transition_only(p);});
  std::fprintf(stderr,"MILK regular presets: %zu; transition utilities: %zu\n",static_cast<size_t>(special-presets.begin()),static_cast<size_t>(presets.end()-special));
- std::array<size_t,2> positions{};unsigned selected=0;float crossfade=0.0f;unsigned fade_target=0;bool fading=false;Uint32 fade_start=0;float fade_from=0.f;
+ std::array<size_t,2> positions{};unsigned selected=0;float crossfade=0.0f;unsigned fade_target=0;bool fading=false;bool thumbnails=false;Uint32 fade_start=0;float fade_from=0.f;
  const bool has_regular=special!=presets.begin();
  std::fprintf(stderr,"MILK presets: %zu in %s\n",presets.size(),argc>1?argv[1]:"(not provided)");
  if(argc>1){const char* paths[]={argv[1]};for(auto d:decks)if(d)projectm_set_texture_search_paths(d,paths,1);}
@@ -165,6 +165,8 @@ int main(int argc,char** argv){
    case 9:selected=0;break;
    case 10:if(pm_b)selected=1;break;
    case 11:if(pm_b)preview_requested=!preview_requested;break;
+   case 13:thumbnails=true;break;
+   case 14:thumbnails=false;break;
    case 12:if(pm_b){fade_from=crossfade;fade_target=crossfade<0.5f?1:0;fade_start=SDL_GetTicks();fading=true;}break;
    default:break;
   }
@@ -267,6 +269,18 @@ int main(int argc,char** argv){
     if(!freeze||redraw_frozen){
      for(unsigned d=0;d<2;d++){projectm_opengl_render_frame(decks[d]);mixer->capture(d);}
      redraw_frozen=false;
+    }
+    // Optional operator thumbnails at 4Hz. Audience rendering remains full resolution.
+    static Uint32 last_thumb=0;const Uint32 thumb_now=SDL_GetTicks();
+    if(control_pcm&&thumbnails&&thumb_now-last_thumb>=250){
+     last_thumb=thumb_now;
+     std::array<unsigned char,DeckMixer::ThumbW*DeckMixer::ThumbH*3> rgb{};
+     static constexpr char hex[]="0123456789abcdef";
+     for(unsigned d=0;d<2;d++)if(mixer->thumbnail(d,rgb)){
+      std::string line="MILKTHUMB\t"+std::to_string(d)+"\t";line.reserve(line.size()+rgb.size()*2+1);
+      for(auto v:rgb){line+=hex[v>>4];line+=hex[v&15];}line+='\n';std::fwrite(line.data(),1,line.size(),stdout);
+     }
+     std::fflush(stdout);
     }
     mixer->draw(mixer->textures(),w,h,crossfade,blackout);
     SDL_GL_SwapWindow(window);++rendered;
