@@ -8,10 +8,10 @@ use std::{collections::VecDeque,sync::mpsc,time::{Instant,Duration}};
 
 const TIERS:[(u32,u32,u32);3]=[(960,540,48),(1280,720,72),(1920,1080,100)];
 struct SceneTexture {
-    _texture:wgpu::Texture, binding:wgpu::BindGroup, width:u32,height:u32,
+    _texture:wgpu::Texture, binding:wgpu::BindGroup, view:wgpu::TextureView, depth:wgpu::TextureView, width:u32,height:u32,
 }
 struct GpuLab {
-    pipe:wgpu::ComputePipeline, uniform:wgpu::Buffer, target:TargetProfile,
+    pipe:wgpu::RenderPipeline, uniform:wgpu::Buffer, target:TargetProfile,
     tex:Option<SceneTexture>, pending:Option<mpsc::Receiver<f64>>,
     history:VecDeque<f64>, elapsed_frames:u64, started:Instant, last:Instant,
     last_report:Instant, scene:i32, tier:usize, active:bool,
@@ -20,14 +20,70 @@ struct GpuLab {
 impl GpuLab {
     fn new(device:&wgpu::Device,target:TargetProfile)->Self {
         let shader=device.create_shader_module(wgpu::ShaderModuleDescriptor{
-            label:Some("Prism 3D SDF ray marcher"),
-            source:wgpu::ShaderSource::Wgsl(include_str!("gpu_lab.wgsl").into()),
-        });
-        let pipe=device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor{
-            label:Some("Prism 3D"),layout:None,module:&shader,entry_point:Some("main"),
-            compilation_options:Default::default(),cache:None,
-        });
-        let uniform=device.create_buffer(&wgpu::BufferDescriptor{
+ label:Some("Prism raster"),source:wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(r#"struct Params { values: vec4<f32> };
+@group(0) @binding(0) var<uniform> cfg: Params;
+struct V { @builtin(position) pos: vec4<f32>, @location(0) world: vec3<f32>, @location(1) normal: vec3<f32>, @location(2) tint: vec3<f32> };
+fn rot(p:vec2<f32>,a:f32)->vec2<f32>{return vec2<f32>(cos(a)*p.x-sin(a)*p.y,sin(a)*p.x+cos(a)*p.y);}
+fn wave(p:vec2<f32>,t:f32)->f32{return 0.6*sin(p.x*1.7+t)*cos(p.y*1.2-t*0.6)+0.25*sin(p.x*3.0+p.y*2.0+t*1.7);}
+@vertex fn vs(@builtin(vertex_index) vi:u32,@builtin(instance_index) inst:u32)->V {
+ let t=cfg.values.x;let scene=u32(cfg.values.y);let n=u32(cfg.values.z);
+ let corners=array<vec2<u32>,6>(vec2<u32>(0,0),vec2<u32>(1,0),vec2<u32>(0,1),vec2<u32>(0,1),vec2<u32>(1,0),vec2<u32>(1,1));
+ let c=corners[vi%6u];let cell=vi/6u;
+ let uv=vec2<f32>(vec2<u32>(cell%n,cell/n)+c)/f32(n);
+ var p=vec3<f32>(0.0);var normal=vec3<f32>(0,1,0);var tint=vec3<f32>(0.1,0.6,0.9);
+ var eye=vec3<f32>(4.5*cos(t*0.22),2.6,4.5*sin(t*0.22));var look=vec3<f32>(0,0,0);
+ if scene==0u {
+ let a=uv.x*6.283185;let b=uv.y*6.283185;let k=f32(inst);
+ let r=0.85+k*0.42;let w=0.13+0.035*sin(a*5.0+t);
+ p=vec3<f32>((r+w*cos(b))*cos(a),w*sin(b),(r+w*cos(b))*sin(a));
+ normal=vec3<f32>(cos(b)*cos(a),sin(b),cos(b)*sin(a));
+ let q=rot(p.xy,k*0.95+t*0.35);p=vec3<f32>(q,p.z);
+ let qn=rot(normal.xy,k*0.95+t*0.35);normal=vec3<f32>(qn,normal.z);
+ tint=mix(vec3<f32>(0.06,0.68,0.95),vec3<f32>(1.0,0.23,0.09),k*0.5);
+ } else if scene==1u {
+ let xz=(uv-0.5)*9.0;let h=wave(xz,t);
+ p=vec3<f32>(xz.x,h,xz.y);
+ normal=normalize(vec3<f32>(wave(xz-vec2<f32>(0.02,0),t)-wave(xz+vec2<f32>(0.02,0),t),0.04,wave(xz-vec2<f32>(0,0.02),t)-wave(xz+vec2<f32>(0,0.02),t)));
+ tint=mix(vec3<f32>(0.03,0.15,0.55),vec3<f32>(0.95,0.12,0.55),clamp(h+0.5,0.0,1.0));
+ eye=vec3<f32>(5.8,4.4,-7.2);
+ } else {
+ let face=vi/6u;let f=vec2<f32>(c)-0.5;let g=vec2<f32>(f32(inst%24u),f32(inst/24u))-12.0;
+ let h=0.5+2.7*fract(sin(dot(g,vec2<f32>(12.9898,78.233)))*43758.5453);
+ switch face {
+ case 0u:{p=vec3<f32>(f.x, f.y,0.5);normal=vec3<f32>(0,0,1);}
+ case 1u:{p=vec3<f32>(f.x,f.y,-0.5);normal=vec3<f32>(0,0,-1);}
+ case 2u:{p=vec3<f32>(0.5,f.y,f.x);normal=vec3<f32>(1,0,0);}
+ case 3u:{p=vec3<f32>(-0.5,f.y,f.x);normal=vec3<f32>(-1,0,0);}
+ case 4u:{p=vec3<f32>(f.x,0.5,f.y);normal=vec3<f32>(0,1,0);}
+ default:{p=vec3<f32>(f.x,-0.5,f.y);normal=vec3<f32>(0,-1,0);}
+ }
+ p=vec3<f32>(p.x*0.72+g.x*1.4,(p.y+0.5)*h,p.z*0.72+g.y*1.4);
+ tint=vec3<f32>(0.08,0.38,0.65)+vec3<f32>(0.12,0.08,0.18)*h;
+ eye=vec3<f32>(5.0*sin(t*0.2),5.0,-9.0+3.0*sin(t*0.3));look=vec3<f32>(0,0.8,3);
+ }
+ let forward=normalize(look-eye);let right=normalize(cross(forward,vec3<f32>(0,1,0)));let up=cross(right,forward);
+ let d=p-eye;let z=dot(d,forward);
+ var o:V;o.pos=vec4<f32>(dot(d,right)*1.5*9.0/16.0,dot(d,up)*1.5,z*1.001-0.1,z);o.world=p;o.normal=normal;o.tint=tint;return o;
+}
+@fragment fn fs(v:V)->@location(0) vec4<f32>{
+ let n=normalize(v.normal);let l=normalize(vec3<f32>(-0.6,0.9,-0.4));
+ let diffuse=max(dot(n,l),0.0);let shine=pow(max(dot(n,normalize(vec3<f32>(-0.3,1.0,0.4))),0.0),24.0);
+ var col=v.tint*(0.28+0.85*diffuse)+shine*vec3<f32>(0.9,0.95,1.0);
+ if cfg.values.y==1.0 {let grid=abs(fract(v.world.xz*4.0+0.5)-0.5);let line=1.0-smoothstep(0.02,0.08,min(grid.x,grid.y));col+=line*vec3<f32>(0.15,0.65,0.8);}
+ if cfg.values.y==2.0 {let grid=fract(vec2<f32>(v.world.x+v.world.z,v.world.y)*5.0);let lit=step(0.25,grid.x)*step(0.35,grid.y);col+=lit*vec3<f32>(0.08,0.42,0.65)*(1.0-abs(n.y));}
+ return vec4<f32>(pow(col/(1.0+col),vec3<f32>(0.4545)),1.0);
+}"#)),
+});
+let pipe=device.create_render_pipeline(&wgpu::RenderPipelineDescriptor{
+ label:Some("Prism raster"),layout:None,
+ vertex:wgpu::VertexState{module:&shader,entry_point:Some("vs"),compilation_options:Default::default(),buffers:&[]},
+ primitive:Default::default(),
+ depth_stencil:Some(wgpu::DepthStencilState{format:wgpu::TextureFormat::Depth32Float,depth_write_enabled:Some(true),depth_compare:Some(wgpu::CompareFunction::Less),stencil:Default::default(),bias:Default::default()}),
+ multisample:Default::default(),
+ fragment:Some(wgpu::FragmentState{module:&shader,entry_point:Some("fs"),compilation_options:Default::default(),targets:&[Some(wgpu::ColorTargetState{format:wgpu::TextureFormat::Rgba8Unorm,blend:None,write_mask:wgpu::ColorWrites::ALL})]}),
+ multiview_mask:None,cache:None,
+});
+let uniform=device.create_buffer(&wgpu::BufferDescriptor{
             label:Some("Prism uniform"),size:16,usage:wgpu::BufferUsages::UNIFORM|wgpu::BufferUsages::COPY_DST,
             mapped_at_creation:false,
         });
@@ -47,7 +103,7 @@ impl GpuLab {
             label:Some("Prism scene texture"),size:wgpu::Extent3d{width:w,height:h,depth_or_array_layers:1},
             mip_level_count:1,sample_count:1,dimension:wgpu::TextureDimension::D2,
             format:wgpu::TextureFormat::Rgba8Unorm,
-            usage:wgpu::TextureUsages::STORAGE_BINDING|wgpu::TextureUsages::TEXTURE_BINDING|wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage:wgpu::TextureUsages::TEXTURE_BINDING|wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats:&[],
         });
         let view=texture.create_view(&Default::default());
@@ -56,12 +112,12 @@ impl GpuLab {
             label:Some("Prism scene bindings"),layout:&layout,
             entries:&[
                 wgpu::BindGroupEntry{binding:0,resource:self.uniform.as_entire_binding()},
-                wgpu::BindGroupEntry{binding:1,resource:wgpu::BindingResource::TextureView(&view)},
             ],
         });
         let image=slint::Image::try_from(texture.clone()).map_err(|e|format!("GPU texture import: {e}"))?;
         ui.set_gpu_lab_image(image);
-        self.tex=Some(SceneTexture{_texture:texture,binding,width:w,height:h});Ok(())
+        let depth=device.create_texture(&wgpu::TextureDescriptor{label:Some("Prism depth"),size:wgpu::Extent3d{width:w,height:h,depth_or_array_layers:1},mip_level_count:1,sample_count:1,dimension:wgpu::TextureDimension::D2,format:wgpu::TextureFormat::Depth32Float,usage:wgpu::TextureUsages::RENDER_ATTACHMENT,view_formats:&[]}).create_view(&Default::default());
+self.tex=Some(SceneTexture{_texture:texture,binding,view,depth,width:w,height:h});Ok(())
     }
     fn frame(&mut self,device:&wgpu::Device,queue:&wgpu::Queue,ui:&LiveHomeScreen) {
         if !ui.get_gpu_lab_active() {self.active=false;return;}
@@ -99,7 +155,7 @@ impl GpuLab {
             let misses=s.iter().filter(|&&ms|ms>budget).count();
             let fps=self.elapsed_frames as f64/now.duration_since(self.started).as_secs_f64().max(0.001);
             let (w,h,steps)=TIERS[tier];
-            ui.set_gpu_lab_stats(format!("{w}×{h} / {steps} steps | HOST {fps:.1} completed FPS | queue p95 {p95:.1} ms | {misses}/{} over {budget:.1} ms",s.len()).into());
+            ui.set_gpu_lab_stats(format!("{w}×{h} / mesh {steps} | HOST {fps:.1} completed FPS | queue p95 {p95:.1} ms | {misses}/{} over {budget:.1} ms",s.len()).into());
             self.last_report=now;
         }
         if ui.get_gpu_lab_paused() && !self.needs_render{return;}
@@ -113,10 +169,16 @@ impl GpuLab {
         queue.write_buffer(&self.uniform,0,&bytes);
         let mut encoder=device.create_command_encoder(&wgpu::CommandEncoderDescriptor{label:Some("Prism scene frame")});
         {
-            let mut pass=encoder.begin_compute_pass(&wgpu::ComputePassDescriptor{label:Some("Prism ray march"),timestamp_writes:None});
-            pass.set_pipeline(&self.pipe);
-            pass.set_bind_group(0,&tex.binding,&[]);
-            pass.dispatch_workgroups(tex.width.div_ceil(8),tex.height.div_ceil(8),1);
+            let mut pass=encoder.begin_render_pass(&wgpu::RenderPassDescriptor{
+ label:Some("Prism raster frame"),
+ color_attachments:&[Some(wgpu::RenderPassColorAttachment{view:&tex.view,depth_slice:None,resolve_target:None,ops:wgpu::Operations{load:wgpu::LoadOp::Clear(wgpu::Color{r:0.008,g:0.015,b:0.035,a:1.0}),store:wgpu::StoreOp::Store}})],
+ depth_stencil_attachment:Some(wgpu::RenderPassDepthStencilAttachment{view:&tex.depth,depth_ops:Some(wgpu::Operations{load:wgpu::LoadOp::Clear(1.0),store:wgpu::StoreOp::Discard}),stencil_ops:None}),
+ timestamp_writes:None,occlusion_query_set:None,multiview_mask:None,
+});
+pass.set_pipeline(&self.pipe);
+pass.set_bind_group(0,&tex.binding,&[]);
+let n=TIERS[tier].2;
+match scene {0=>pass.draw(0..n*n*6,0..3),1=>pass.draw(0..n*n*6,0..1),_=>pass.draw(0..36,0..576)};
         }
         let submitted=Instant::now();
         queue.submit(Some(encoder.finish()));
