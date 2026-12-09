@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstddef>
 #include <vector>
 #include <array>
 namespace liquid {
@@ -36,7 +37,7 @@ public:
  }
  void add(float x,float y,float radius){
   if(bubbles.size()>=limit)return;
-  Bubble b{std::clamp(x,.02f,.98f),std::clamp(y,.02f,.98f),std::clamp(radius,.003f,.075f)};
+  Bubble b{std::clamp(x,.08f,.92f),std::clamp(y,.08f,.92f),std::clamp(radius,.003f,.075f)};
   b.tint=random();bubbles.push_back(b);
  }
  void step(float dt,float time,float speed,float viscosity,float pressure,float px,float py,float merge,float tension){
@@ -55,7 +56,7 @@ public:
   // Pair constraints. The contact normal sets the compression axis. Radius
   // is the equivalent circular area; rendering stretches the tangent to
   // preserve that area while pressure flattens the normal.
-  for(size_t i=0;i<bubbles.size();i++)for(size_t j=i+1;j<bubbles.size();){
+  for(std::size_t i=0;i<bubbles.size();i++)for(std::size_t j=i+1;j<bubbles.size();){
    auto& a=bubbles[i];auto& b=bubbles[j];float dx=b.x-a.x,dy=b.y-a.y,rr=a.r+b.r;
    float d2=dx*dx+dy*dy;
    if(d2>=rr*rr){++j;continue;}
