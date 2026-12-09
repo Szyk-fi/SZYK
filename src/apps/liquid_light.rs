@@ -12,11 +12,11 @@ pub fn tap(buffer:&[f32],channels:usize,sample_rate:f32){
  let a=[alpha(75.),alpha(240.),alpha(2500.)];
  FILTER.with(|f|{let mut f=f.borrow_mut();let mut energy=[0.;4];let mut count=0.;
   for frame in buffer.chunks_exact(channels){let x=frame.iter().copied().sum::<f32>()/channels as f32;if !x.is_finite(){continue;}
-   for k in 0..3{f[k]+=a[k]*(x-f[k]);}
+   for k in 0..3{let old=f[k];f[k]=old+a[k]*(x-old);}
    let bands=[f[0],f[1]-f[0],f[2]-f[1],x-f[2]];
    for k in 0..4{energy[k]+=bands[k]*bands[k];}count+=1.;
   }
-  if count>0.{for k in 0..4{let target=((energy[k]/count).sqrt()*[5.,6.,7.,9.][k]).clamp(0.,1.);let rate=if target>f[3+k]{.7}else{.18};f[3+k]+=(target-f[3+k])*rate;AUDIO_BANDS[k].store(f[3+k].to_bits(),Ordering::Relaxed);}}
+  if count>0.{for k in 0..4{let target=((energy[k]/count).sqrt()*[5.,6.,7.,9.][k]).clamp(0.,1.);let rate=if target>f[3+k]{.7}else{.18};let old=f[3+k];f[3+k]=old+(target-old)*rate;AUDIO_BANDS[k].store(f[3+k].to_bits(),Ordering::Relaxed);}}
  });
 }
 pub const THUMB_W:u32=320;pub const THUMB_H:u32=180;
@@ -74,11 +74,11 @@ impl LiquidLight{
   self.set("targetplate",self.target_plate as f32);self.set("overlap",self.overlap as f32);self.set("glassgap",self.gap as f32/100.);self.set("mobility",self.mobility as f32/100.);for k in 0..3{self.set(["fingering","marangoni","filament"][k],self.flow[k] as f32/100.);}
   for k in 0..2{self.set(["micrograin","capillary"][k],self.detail[k] as f32/100.);}
   self.set("solver",self.pressure_solver as u8 as f32);self.set("viscosityratio",self.viscosity_ratio as f32/10.);self.set("injectionpressure",self.injection_pressure as f32/100.);self.set("filmlook",self.film_look as f32);self.set("filmamount",self.film_amount as f32/100.);for k in 0..3{self.set(["halation","filmgrain","lampdrift"][k],self.film_finish[k] as f32/100.);}
-  for k in 0..4{self.sync_lab(k);}self.set("modamount",self.mod_amount as f32/100.);self.set("videoamount",self.video_amount as f32/100.);self.set("videomode",self.video_mode as f32);self.set("setslot",self.set_slot as f32);
+  for k in 0..5{self.sync_lab(k);}self.set("modamount",self.mod_amount as f32/100.);self.set("videoamount",self.video_amount as f32/100.);self.set("videomode",self.video_mode as f32);self.set("setslot",self.set_slot as f32);
  }
  fn sync_lab(&mut self,k:usize){
   match k{0=>self.set("pour",self.lab[0] as f32/10.),1=>self.set("temperature",self.lab[1] as f32/100.),2=>self.set("surfactant",self.lab[2] as f32/100.),3=>self.set("squeeze2",self.lab[3] as f32/100.),_=>{}}
-  self.send(format!("tilt {} {}\n",self.lab[4] as f32/100.,0.));
+  if k==4{self.send(format!("tilt {} {}\n",self.lab[4] as f32/100.,0.));}
  }
  fn mod_tick(&mut self){
   if self.child.is_none()||self.mod_amount==0||self.last_mod.elapsed()<Duration::from_millis(33){return;}
