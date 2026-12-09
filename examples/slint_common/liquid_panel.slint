@@ -28,7 +28,7 @@ export component LiquidPanel inherits Rectangle {
         padding: 7px; spacing: 5px;
         HorizontalLayout {
             height: 30px; spacing: 4px;
-            Text { text: "LIQUID LIGHT / V12"; color: #edf4fa; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: "LIQUID LIGHT / V13"; color: #edf4fa; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
             Button { text: "START"; clicked => { root.action(159,0); } }
             Button { text: "STOP"; clicked => { root.action(160,0); } }
             Button { text: "ADVANCED"; clicked => { root.advanced(); } }
@@ -107,6 +107,15 @@ export component LiquidPanel inherits Rectangle {
                     Button { text: "ORIGINAL"; clicked => { root.action(170,0); } }
                     Text { text: root.state[70]; color: #b7c9d3; font-size: 11px; }
                     LiquidControl { label: "INTENSITY"; value: root.values[10]; change(v) => { root.action(177,v); } }
+                    Button { text: "FILM FINISH"; clicked => { root.page=4; } }
+                }
+                if root.page == 4 : VerticalLayout {
+                    vertical-stretch: 1; spacing: 3px;
+                    Text { text: "OPTICAL FILM FINISH"; color: #b7c9d3; font-size: 11px; }
+                    LiquidControl { label: "HALATION"; value: root.values[11]; change(v) => { root.action(192,v); } }
+                    LiquidControl { label: "FILM GRAIN"; value: root.values[12]; change(v) => { root.action(193,v); } }
+                    LiquidControl { label: "LAMP DRIFT"; value: root.values[13]; change(v) => { root.action(194,v); } }
+                    Button { text: "BACK TO FILM"; clicked => { root.page=3; } }
                 }
                 if root.page == 2 : VerticalLayout {
                     vertical-stretch: 1; spacing: 3px;
