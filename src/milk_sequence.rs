@@ -24,7 +24,7 @@ pub fn lane(cmd:u32)->Option<u32>{
 }
 impl Sequence {
  pub fn label(&self)->&'static str{match self.mode{Mode::Idle=>"IDLE",Mode::ArmRecord=>"ARM REC",Mode::Record=>"RECORD",Mode::ArmPlay=>"ARM PLAY",Mode::Play=>"PLAY"}}
- pub fn stop(&mut self){self.mode=Mode::Idle;self.last_tick=None;self.cursor=0;self.position=0;}
+ pub fn stop(&mut self){if self.mode==Mode::Record{self.events.sort_by_key(|e|e.tick);}self.mode=Mode::Idle;self.last_tick=None;self.cursor=0;self.position=0;}
  pub fn clear(&mut self){self.stop();self.events.clear();}
  pub fn arm(&mut self,record:bool){self.stop();self.mode=if record{Mode::ArmRecord}else{Mode::ArmPlay};self.start=f64::NAN;}
  pub fn set_bars(&mut self,bars:usize,bar_beats:f64){
@@ -37,6 +37,8 @@ impl Sequence {
   if self.mode!=Mode::Record{return;}
   let Some(l)=lane(cmd)else{return;};
   let tick=((beat-self.start).max(0.)*PPQ as f64).floor() as u32;
+  // The extrapolated UI clock may briefly step back when a new audio block lands.
+  let tick=tick.max(self.events.last().map_or(0,|e|e.tick));
   if tick>=self.ticks{return;}
   if let Some(e)=self.events.iter_mut().rev().take_while(|e|e.tick==tick).find(|e|lane(e.cmd)==Some(l)){e.cmd=cmd;return;}
   if self.events.len()<MAX_EVENTS{self.events.push(Event{tick,cmd});}
@@ -95,6 +97,14 @@ mod tests{
   assert_eq!(s.advance(9.,true,1,4.,&[]),vec![1102]);
   assert!(s.advance(9.,true,1,4.,&[]).is_empty());
   assert_eq!(s.advance(12.,true,1,4.,&[]),vec![300]);
+ }
+ #[test]fn arm_waits_and_epoch_change_stops(){
+  let mut s=Sequence::default();s.arm(true);
+  s.advance(0.,false,1,4.,&[]);assert_eq!(s.mode,Mode::ArmRecord);
+  s.advance(0.,true,2,4.,&[300]);s.advance(4.,true,2,4.,&[300]);
+  assert_eq!(s.mode,Mode::Record);
+  s.capture(350,4.5);s.advance(0.,true,3,4.,&[]);assert_eq!(s.mode,Mode::Idle);
+  assert_eq!(s.events.len(),2);
  }
  #[test]fn stop_and_unsafe_commands(){
   let mut s=Sequence::default();s.arm(true);s.advance(0.,true,1,4.,&[]);s.advance(4.,true,1,4.,&[]);
