@@ -1,6 +1,6 @@
 //! Native projectM helper host. The audio callback never waits on the helper.
 use crate::{app::{App,Input},display::FrameBuffer};
-use std::{io::{Write,Read,BufRead,BufReader},path::PathBuf,process::{Child,Command,Stdio},sync::{Mutex,mpsc::{self,SyncSender,Receiver}},time::Duration};
+use std::{io::{Write,Read,BufRead,BufReader},path::PathBuf,process::{Child,Command,Stdio},sync::{Arc,Mutex,mpsc::{self,SyncSender,Receiver}},time::Duration};
 use std::sync::atomic::{AtomicBool,Ordering};
 #[path = "../milk_sequence.rs"] mod sequence;
 use sequence::{Sequence,Mode,SavedSequence};
@@ -42,7 +42,7 @@ pub struct Milk {
  transition:usize, pending:Option<(u32,f64,u64)>,
  fx:[usize;9], fx_bypass:bool, fx_reactive:bool, seq:Sequence,
  set_root:PathBuf,set_slots:[String;8],set_selected:usize,set_op:Option<SetOperation>,set_note:String,overwrite_armed:bool,
- matrix:Matrix,mod_input:[f32;6],mod_sources:[f32;15],mod_sent:[i16;DESTS],mod_at:std::time::Instant,input_at:std::time::Instant,
+ matrix:Matrix,mod_input:[f32;6],mod_sources:[f32;15],mod_latest:Option<Arc<Mutex<[i16;DESTS]>>>,mod_at:std::time::Instant,input_at:std::time::Instant,
 }
 const FX_LABELS:[&str;9]=["KALEIDO","MIRROR","PIXELS","RGB SPLIT","WARP","HUE","GLOW","LUMA MIX","FEEDBACK"];
 const PAD_LABELS:[&str;16]=["CUE 1","CUE 2","CUE 3","CUE 4","CUE 5","CUE 6","CUE 7","CUE 8","NEXT","PREV","RANDOM","BLACKOUT","FREEZE","HARD CUT","BEAT SYNC","STORE CUE"];
@@ -81,22 +81,32 @@ impl Milk {
   *TX.lock().unwrap()=Some(tx);
   let (ctl,commands)=mpsc::sync_channel::<u32>(32);
   self.control=Some(ctl);
+  let latest=Arc::new(Mutex::new([0i16;DESTS]));self.mod_latest=Some(Arc::clone(&latest));
   std::thread::spawn(move||{
-   let mut bytes=[0u8;FRAMES*8];let mut analysis=modulation::Analysis::default();
+   let mut bytes=[0u8;FRAMES*8];let mut analysis=modulation::Analysis::default();let mut last_audio=std::time::Instant::now();let mut sent=[0i16;DESTS];
    loop{
     while let Ok(cmd)=commands.try_recv(){
      let mut packet=[0u8;8];packet[..4].copy_from_slice(&0x7fc04d4cu32.to_ne_bytes());packet[4..].copy_from_slice(&cmd.to_ne_bytes());
      if stdin.write_all(&packet).is_err(){return;}
     }
+    // Manual/cue/blackout commands have their own bounded queue. Continuous
+    // modulation is latest-only, so it cannot enqueue ahead of a safety command.
+    let values=*latest.lock().unwrap();
+    for (i,&v) in values.iter().enumerate(){
+     if v==sent[i]{continue;}
+     let cmd=5000+i as u32*201+(v as i32+100) as u32;
+     let mut packet=[0u8;8];packet[..4].copy_from_slice(&0x7fc04d4cu32.to_ne_bytes());packet[4..].copy_from_slice(&cmd.to_ne_bytes());
+     if stdin.write_all(&packet).is_err(){return;}sent[i]=v;
+    }
     match rx.recv_timeout(Duration::from_millis(4)){
-     Ok(p)=>{analysis.process(&p.samples[..p.len],p.rate);for (i,v) in p.samples[..p.len].iter().enumerate(){bytes[i*4..i*4+4].copy_from_slice(&v.to_ne_bytes());}if stdin.write_all(&bytes[..p.len*4]).is_err(){return;}},
-     Err(mpsc::RecvTimeoutError::Timeout)=>{},
+     Ok(p)=>{last_audio=std::time::Instant::now();analysis.process(&p.samples[..p.len],p.rate);for (i,v) in p.samples[..p.len].iter().enumerate(){bytes[i*4..i*4+4].copy_from_slice(&v.to_ne_bytes());}if stdin.write_all(&bytes[..p.len*4]).is_err(){return;}},
+     Err(mpsc::RecvTimeoutError::Timeout)=>{if last_audio.elapsed()>Duration::from_millis(250){modulation::reset_audio();}},
      Err(mpsc::RecvTimeoutError::Disconnected)=>return,
     }
    }
   });
   self.hard=false;self.freeze=false;self.blackout=false;self.save=false;self.pending=None;self.transition=2;self.deck=0;self.crossfade=0;self.dual=false;self.preview=false;self.fx=[0;9];self.fx_bypass=false;self.fx_reactive=true;
-  self.mod_sent=[0;DESTS];self.mod_input=[0.;6];modulation::reset_audio();self.refresh_sets();self.child=Some(child);self.status="LIVE • master mix connected".into();
+  self.mod_input=[0.;6];modulation::reset_audio();self.refresh_sets();self.child=Some(child);self.status="LIVE • master mix connected".into();
  }
  fn refresh_sets(&mut self){
   self.set_slots=std::array::from_fn(|i|sets::summary(&self.set_root,i));
@@ -170,12 +180,7 @@ impl Milk {
   let input=if self.input_at.elapsed()<Duration::from_millis(250){self.mod_input}else{[0.;6]};
   self.mod_sources=[0.,b[0],b[1],b[2],b[3],wave(1.),wave(bar),wave(2.*bar),input[0],input[1],input[2],input[3],input[4],input[5],self.matrix.macro_value as f32/100.];
   let offsets=self.matrix.offsets(&self.mod_sources);
-  for (i,&v) in offsets.iter().enumerate(){
-   if v!=self.mod_sent[i]{
-    // Do not fill the command queue with redundant modulation values.
-    if self.control.as_ref().is_some_and(|tx|tx.try_send(5000+i as u32*201+(v as i32+100) as u32).is_ok()){self.mod_sent[i]=v;}else{break;}
-   }
-  }
+  if let Some(latest)=&self.mod_latest{*latest.lock().unwrap()=offsets;}
  }
  fn cue(&mut self,cmd:u32){
   // Bind a queued cue to the deck chosen when the performer pressed it.
@@ -226,7 +231,7 @@ impl Milk {
   }
  }
  fn stop(&mut self){
-  self.seq.stop();self.overwrite_armed=false;self.mod_input=[0.;6];self.mod_sent=[0;DESTS];modulation::reset_audio();
+  self.seq.stop();self.overwrite_armed=false;self.mod_input=[0.;6];self.mod_latest=None;modulation::reset_audio();
   let pending_set=self.set_op.take();self.control=None;self.feedback=None;*THUMBS.lock().unwrap()=[None,None];self.preset.clear();self.preset_b.clear();self.dual=false;self.preview=false;self.pending=None;self.held=[false;16];
   if let Some(mut child)=self.child.take(){ACTIVE.store(false,Ordering::Release);*TX.lock().unwrap()=None;let _=child.kill();let _=child.wait();}
   if let Some(op)=pending_set{if let SetOperation::Save(i)=op{sets::discard_stage(&self.set_root,i);}self.set_note="Output closed during set operation; check slot".into();self.refresh_sets();}
@@ -342,4 +347,4 @@ impl App for Milk {
   let _=Text::new(&self.status,Point::new(10,40),style).draw(fb);
  }
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None,fx:[0;9],fx_bypass:false,fx_reactive:true,seq:Sequence::default(),set_root:sets::root(),set_slots:std::array::from_fn(|_|"EMPTY".into()),set_selected:0,set_op:None,set_note:"Select a slot to save or recall".into(),overwrite_armed:false,matrix:Matrix::default(),mod_input:[0.;6],mod_sources:[0.;15],mod_sent:[0;DESTS],mod_at:std::time::Instant::now(),input_at:std::time::Instant::now()})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None,fx:[0;9],fx_bypass:false,fx_reactive:true,seq:Sequence::default(),set_root:sets::root(),set_slots:std::array::from_fn(|_|"EMPTY".into()),set_selected:0,set_op:None,set_note:"Select a slot to save or recall".into(),overwrite_armed:false,matrix:Matrix::default(),mod_input:[0.;6],mod_sources:[0.;15],mod_latest:None,mod_at:std::time::Instant::now(),input_at:std::time::Instant::now()})}
