@@ -43,13 +43,20 @@ void conservativeStep(){
  for(int j=0;j<4;j++){
   ivec2 dir=j==0?ivec2(1,0):j==1?ivec2(-1,0):j==2?ivec2(0,1):ivec2(0,-1);
   ivec2 nb=c+dir;
-  // Closed material perimeter. Pressure reservoir is an approximation;
-  // no phantom material is imported from outside the texture.
+  // Closed material perimeter agrees with the pressure wall condition.
   if(any(lessThan(nb,ivec2(0)))||any(greaterThanEqual(nb,sz)))continue;
   vec2 face=(vec2(c)+.5+.5*vec2(dir))/vec2(sz);
   vec2 vel=texture(darcyVelocity,face).xy*(speed/.30);
-  float courant=clamp(dot(vel,vec2(dir))*float(sz.x),-.15,.15);
   vec4 pn=texelFetch(phaseIn,nb,0),on=texelFetch(oilIn,nb,0),wn=texelFetch(waterIn,nb,0);
+  float vc=max(dot(ph,vec4(1)),1e-6),vn=max(dot(pn,vec4(1)),1e-6);
+  // One signed volume flux per shared face. A small leveling flux is
+  // conservative, unlike per-cell normalization. Each face receives
+  // at most a quarter of the donor's available volume and receiver room.
+  float request=clamp(dot(vel,vec2(dir))*float(sz.x),-.15,.15)+.09*(vc-vn);
+  float forward=min(max(vc-.65,0.),max(1.35-vn,0.))*.25;
+  float backward=min(max(vn-.65,0.),max(1.35-vc,0.))*.25;
+  float flux=clamp(request,-backward,forward);
+  float courant=flux/(flux>=0.?vc:vn);
   phaseDelta-=courant*(courant>=0.?ph:pn);
   oilDelta-=courant*(courant>=0.?o:on);
   waterDelta-=courant*(courant>=0.?w:wn);
