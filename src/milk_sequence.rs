@@ -23,14 +23,14 @@ pub fn lane(cmd:u32)->Option<u32>{
  }
 }
 #[derive(serde::Serialize,serde::Deserialize)]
-pub struct SavedSequence {pub version:u32,pub bars:usize,pub ticks:u32,pub events:Vec<Event>,pub quantize:bool}
+pub struct SavedSequence {pub version:u32,pub bars:usize,pub ticks:u32,pub events:Vec<Event>,pub quantize:bool,#[serde(default)] pub modulation:super::modulation::Matrix}
 impl SavedSequence {
  pub fn validate(&self)->bool{
-  self.version==1&&(1..=8).contains(&self.bars)&&(24..=3072).contains(&self.ticks)&&self.events.len()<=MAX_EVENTS&&self.events.iter().all(|e|e.tick<self.ticks&&lane(e.cmd).is_some())&&self.events.windows(2).all(|p|p[0].tick<=p[1].tick)
+  self.modulation.valid()&&self.version==1&&(1..=8).contains(&self.bars)&&(24..=3072).contains(&self.ticks)&&self.events.len()<=MAX_EVENTS&&self.events.iter().all(|e|e.tick<self.ticks&&lane(e.cmd).is_some())&&self.events.windows(2).all(|p|p[0].tick<=p[1].tick)
  }
 }
 impl Sequence {
- pub fn snapshot(&self,quantize:bool)->SavedSequence{let mut events=self.events.clone();events.sort_by_key(|e|e.tick);SavedSequence{version:1,bars:self.bars,ticks:self.ticks,events,quantize}}
+ pub fn snapshot(&self,quantize:bool)->SavedSequence{let mut events=self.events.clone();events.sort_by_key(|e|e.tick);SavedSequence{version:1,bars:self.bars,ticks:self.ticks,events,quantize,modulation:super::modulation::Matrix::default()}}
  pub fn restore(&mut self,s:SavedSequence){self.stop();self.bars=s.bars;self.ticks=s.ticks;self.events=s.events;}
  pub fn label(&self)->&'static str{match self.mode{Mode::Idle=>"IDLE",Mode::ArmRecord=>"ARM REC",Mode::Record=>"RECORD",Mode::ArmPlay=>"ARM PLAY",Mode::Play=>"PLAY"}}
  pub fn stop(&mut self){if self.mode==Mode::Record{self.events.sort_by_key(|e|e.tick);}self.mode=Mode::Idle;self.last_tick=None;self.cursor=0;self.position=0;}
