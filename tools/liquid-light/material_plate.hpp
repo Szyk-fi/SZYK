@@ -59,6 +59,13 @@ public:
  bool readState(std::istream& in,State& a)const{
   for(int k=0;k<4;k++){a[k].resize(size_t(N)*N*4);if(!in.read(reinterpret_cast<char*>(a[k].data()),a[k].size()*sizeof(float)))return false;
    for(float v:a[k])if(!std::isfinite(v)||std::abs(v)>100.f)return false;}
+  // Validate physical invariants before uploading either plate.
+  for(size_t j=0;j<a[0].size();j+=4){
+   float volume=0.f;
+   for(int c=0;c<4;c++){if(a[0][j+c]<-1e-5f||a[1][j+c]<-1e-5f||a[2][j+c]<-1e-5f)return false;volume+=a[0][j+c];}
+   if(volume<.649f||volume>1.351f)return false;
+   if(a[3][j]<.179f||a[3][j]>2.401f||a[3][j+1]<.179f||a[3][j+1]>2.401f||std::abs(a[3][j+2])>1.001f||a[3][j+3]<-.001f||a[3][j+3]>1.001f)return false;
+  }
   return true;
  }
  void restore(const State& a){
