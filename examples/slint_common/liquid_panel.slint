@@ -137,7 +137,15 @@ export component LiquidPanel inherits Rectangle {
                         Button { text: "SAVE PLATE"; clicked => { root.action(209,0); } }
                         Button { text: "LOAD PLATE"; clicked => { root.action(210,0); } }
                     }
+                    Button { text: "MODULATION ROUTES"; clicked => { root.page=7; } }
                     Button { text: "BACK TO LAB"; clicked => { root.page=5; } }
+                }
+                if root.page == 7 : VerticalLayout {
+                    vertical-stretch: 1; spacing: 2px;
+                    for route[k] in ["SUB / PRESS","BASS / FLOW","MID / DRIP","HIGH / GRAIN","BPM / SPIN","HAND / PRESS","MIDI / PRESS"] : LiquidControl {
+                        label: route; value: root.values[21+k]; change(v) => { root.action(220+k,v); }
+                    }
+                    Button { text: "BACK TO LIVE"; clicked => { root.page=6; } }
                 }
                 if root.page == 2 : VerticalLayout {
                     vertical-stretch: 1; spacing: 3px;
