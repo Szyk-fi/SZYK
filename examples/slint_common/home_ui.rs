@@ -96,6 +96,7 @@ slint::slint! {
     import { BloomPanel } from "bloom_panel.slint";
     import { GpuLabPanel } from "gpu_lab_panel.slint";
     import { MilkPanel } from "milk_panel.slint";
+    import { LiquidPanel } from "liquid_panel.slint";
 
     export component LiveHomeScreen inherits DeviceFrame {
         in property <bool> rk3588-mode: false;
@@ -127,6 +128,14 @@ slint::slint! {
         in property <[float]> milk-generator-values: [45,50,25,65];
         in property <float> milk-demo-level: 35;
         callback milk-action(int,float);
+        out property <bool> liquid-active: !root.on-home && !root.splash-active && root.active-app-name == "LIQUID LIGHT";
+        in-out property <bool> liquid-advanced: false;
+        changed liquid-active => { root.liquid-advanced = false; }
+        in property <[string]> liquid-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <[float]> liquid-values: [255,10,138,55,85,30,0,120,65,45];
+        in property <image> liquid-preview;
+        callback liquid-action(int,float);
+        callback liquid-drip(float,float);
         // Boot sequence (SZYK -> ROVE, see startup_logo.rs): blanks the
         // title/breadcrumb/bottom bar entirely while a splash stage is
         // showing, same bare-screen look `os.rs`'s own `draw_splash`
@@ -1361,7 +1370,14 @@ slint::slint! {
             state: root.milk-state; preview-a: root.milk-preview-a; preview-b: root.milk-preview-b; mix: root.milk-mix; fx-values: root.milk-fx; mod-values: root.milk-mod-values; video-preview: root.milk-video-preview; video-opacity: root.milk-video-opacity; generator-values: root.milk-generator-values; demo-level: root.milk-demo-level;
             action(i,v) => { root.milk-action(i,v); }
         }
-        if !root.splash-active && !root.gpu-lab-active && !root.milk-active : Rectangle {
+        if root.liquid-active && !root.liquid-advanced : LiquidPanel {
+            x:0px; y:0px; width:root.display-width; height:root.body-height;
+            state:root.liquid-state; values:root.liquid-values; preview:root.liquid-preview;
+            action(i,v) => { root.liquid-action(i,v); }
+            drip(x,y) => { root.liquid-drip(x,y); }
+            advanced => { root.liquid-advanced = true; }
+        }
+        if !root.splash-active && !root.gpu-lab-active && !root.milk-active && (!root.liquid-active || root.liquid-advanced) : Rectangle {
         HorizontalLayout {
             // Retro's full-screen game view needs the video edge to
             // edge, not just chrome-free -- see `hide-chrome`'s doc
@@ -4351,6 +4367,11 @@ slint::slint! {
         }
 
         // Hydra's flavoured screen draws its own scale keys inside the water window's layout: no second panel on top of it.
+        if root.liquid-active && root.liquid-advanced : Rectangle {
+            x:root.display-width - 112px; y:0px; width:108px; height:28px; background:#243747; border-radius:4px;
+            Text { text:"LIVE PIPETTE"; color:#ffffff; horizontal-alignment:center; vertical-alignment:center; font-size:11px; }
+            TouchArea { clicked => { root.liquid-advanced = false; } }
+        }
         if root.scale-visible && !root.on-home && !root.splash-active && !(root.flavour.on && root.active-app-name == "Hydra") : ScalePanel {
             x: root.active-kind == 29 ? 278px : (root.active-kind == 31 || root.active-kind == 33 || root.active-kind == 34) ? 338px : max(278px, (root.display-width - 56px) * 0.48) + 38px; y: 4px;
             width: root.display-width - self.x - 18px; height: root.body-height - 8px;
