@@ -131,6 +131,7 @@ vec3 filmGrade(vec3 c){
  base=base/(1.+.12*max(base-vec3(.7),0.));
  return mix(c,base,clamp(filmAmount,0.,1.));
 }
+uniform sampler2D videoTex;uniform float videoAmount;uniform int videoMode;
 void main(){
  vec2 screen=(uv-.5)*2.;vec2 metric=screen*vec2(aspect,1.);float radius=length(metric);
  // Aperture is independent of lens zoom. Full-frame samples the entire plate
@@ -176,6 +177,15 @@ void main(){
   }else rgb=pow(rgb,vec3(.80));
   rgb+=g*.38*sqrt(max(rgb,vec3(.003)));
  }else rgb=pow(max(rgb,0.),vec3(.72))+g;
+ // Video is an independent light source, not a dye.
+ if(videoAmount>.001){
+  vec3 video=texture(videoTex,vec2(uv.x,1.-uv.y)).rgb;
+  float transmission=clamp(dot(rgb,vec3(.2126,.7152,.0722)),0.,1.);
+  vec3 light=pow(video,vec3(2.2)),liquidLight=pow(max(rgb,0.),vec3(2.2));
+  if(videoMode==0)rgb=mix(rgb,pow(light*liquidLight,vec3(1./2.2)),videoAmount);
+  else if(videoMode==1)rgb=mix(rgb,video,transmission*videoAmount);
+  else rgb=pow(max(liquidLight+light*videoAmount*.65,0.),vec3(1./2.2));
+ }
  rgb=filmGrade(rgb);
  // Very fine projected film grain, never a texture baked into the pigment.
  if(filmLook>0){float frame=floor(time*24.);float g2=hash(gl_FragCoord.xy+vec2(frame*31.7,frame*13.9))-.5;
