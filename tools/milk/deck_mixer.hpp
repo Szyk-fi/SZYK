@@ -1,6 +1,9 @@
 #pragma once
 #include <SDL.h>
 #include <SDL_opengl.h>
+#ifndef APIENTRY
+#define APIENTRY
+#endif
 #include <array>
 #include <cstdio>
 #include <stdexcept>
