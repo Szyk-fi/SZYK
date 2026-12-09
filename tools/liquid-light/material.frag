@@ -8,7 +8,7 @@ layout(location=1) out vec4 oilOut;
 layout(location=2) out vec4 waterOut;
 layout(location=3) out vec4 filmOut;
 uniform sampler2D filmIn;
-uniform float filmMobility;
+uniform float filmMobility,fingering,marangoni,filament;
 uniform sampler2D phaseIn,oilIn,waterIn;
 uniform int reset,drip,carrier,recipe;
 uniform float time,seed,speed,viscosity,tension,diffusion,bleed,branching,spread,radius,pressure;
@@ -27,6 +27,8 @@ float pockets(vec2 p,float scale,float salt){
 }
 vec4 normalized(vec4 p){p=max(p,0.);return p/max(dot(p,vec4(1)),1e-6);}
 vec2 safeUV(vec2 p){return clamp(p,texel*.5,1.-texel*.5);}
+// Proxy for local surface activity: halo tracer plus dissolved pigment.
+float activity(vec2 p){vec4 w=texture(waterIn,safeUV(p));vec4 o=texture(oilIn,safeUV(p));return .65*w.a+.035*dot(w.rgb+o.rgb,vec3(.333333));}
 void main(){
  if(reset!=0){
   vec2 p=uv+.055*vec2(fb(uv*7.+seed)-.5,fb(uv*7.+seed+17.)-.5);
@@ -74,12 +76,33 @@ void main(){
  vec4 here=normalized(texture(phaseIn,uv));
  vec2 grad=vec2(dot(flx.xy,here.xy)+flx.z,dot(fly.xy,here.xy)+fly.z);
  flow-=grad*filmMobility*.0025*pow(clamp(dot(fl.xy,here.xy)+.25,.25,1.8),2.);
+ // Viscosity contrast amplifies perturbations along an advancing interface.
+ // This is a bounded reduced-order Darcy-inspired velocity, not a pressure solve.
+ vec2 ex=vec2(texel.x,0),ey=vec2(0,texel.y);
+ vec4 pl=texture(phaseIn,safeUV(uv-ex)),pr=texture(phaseIn,safeUV(uv+ex));
+ vec4 pb=texture(phaseIn,safeUV(uv-ey)),pt=texture(phaseIn,safeUV(uv+ey));
+ vec2 normal=vec2((pr.x-pr.y)-(pl.x-pl.y),(pt.x-pt.y)-(pb.x-pb.y));
+ float edge=clamp(length(normal),0.,1.);normal/=max(length(normal),.0001);
+ vec2 tangent=vec2(-normal.y,normal.x);
+ float drive=clamp(abs(pressure)*.65+spread*.55+abs(fl.z)*.4,0.,1.4);
+ float contrast=mix(.22,1.,viscosity);
+ float wrinkle=2.*fb(uv*74.+seed+fl.z*3.)-1.;
+ float advance=dot(flow,normal);
+ flow+=normal*advance*fingering*contrast*edge*drive*(.55+1.6*wrinkle);
+ // Surface activity changes local interfacial tension; tangential motion
+ // follows its gradient, independently of chemical pigment exchange.
+ vec2 da=vec2(activity(uv+ex)-activity(uv-ex),activity(uv+ey)-activity(uv-ey));
+ flow-=tangent*clamp(dot(da,tangent),-.5,.5)*marangoni*edge*.004;
+ float maxStep=3.0*max(texel.x,texel.y);
+ flow*=min(1.,maxStep/max(length(flow),1e-6));
  vec2 q=safeUV(uv-flow*speed*(1.-.55*viscosity));
  vec4 ph=normalized(texture(phaseIn,q));vec4 o=texture(oilIn,q),w=texture(waterIn,q);
  vec3 oc=clamp(o.rgb/max(ph.x,.0001),0.,12.),wc=clamp(w.rgb/max(ph.y,.0001),0.,12.);
- float phaseDiff=.010+.015*(1.-tension);
+ float phaseDiff=(.010+.015*(1.-tension))*(1.-.45*filament);
  float halo=clamp(w.a/max(ph.y,.0001),0.,1.),haloFlux=0.;
  vec3 od=vec3(0),wd=vec3(0),oilFlux=vec3(0),waterFlux=vec3(0);vec4 lap=vec4(0);
+ vec3 omin=oc,omax=oc,wmin=wc,wmax=wc,olap=vec3(0),wlap=vec3(0);
+ vec2 frac=fract(q/texel-.5);vec2 weight=frac*(1.-frac);
  vec4 film=texture(filmIn,q),filmLap=vec4(0);
  for(int j=0;j<4;j++){
   vec2 off=j==0?vec2(texel.x,0):j==1?vec2(-texel.x,0):j==2?vec2(0,texel.y):vec2(0,-texel.y);
@@ -91,19 +114,26 @@ void main(){
   vec3 onc=clamp(on.rgb/max(f.x,.0001),0.,12.),wnc=clamp(wn.rgb/max(f.y,.0001),0.,12.);
   od+=min(ph.x,f.x)*(onc-oc);
   wd+=min(ph.y,f.y)*(wnc-wc);
+  // Undo a bounded part of bilinear interpolation blur only inside the
+  // same carrier. Never reconstruct pigment from an incompatible phase.
+  float axisWeight=j<2?weight.x:weight.y;
+  if(min(ph.x,f.x)>.90){omin=min(omin,onc);omax=max(omax,onc);olap+=axisWeight*(oc-onc);}
+  if(min(ph.y,f.y)>.90){wmin=min(wmin,wnc);wmax=max(wmax,wnc);wlap+=axisWeight*(wc-wnc);}
   // A change in carrier coverage transports its own pigment and halo tracer.
   // Never create a pigment-free band merely because the carrier moved.
   float of=phaseDiff*(f.x-ph.x),wf=phaseDiff*(f.y-ph.y);
   oilFlux+=of*(of>=0.?onc:oc);waterFlux+=wf*(wf>=0.?wnc:wc);
   haloFlux+=wf*(wf>=0.?clamp(wn.a/max(f.y,.0001),0.,1.):halo);
  }
+ o.rgb+=ph.x*(clamp(oc+olap*.55*filament,omin,omax)-oc);
+ w.rgb+=ph.y*(clamp(wc+wlap*.55*filament,wmin,wmax)-wc);
  o.rgb=max(o.rgb+od*diffusion*.18+oilFlux,0.);w.rgb=max(w.rgb+wd*diffusion*.18+waterFlux,0.);
  w.a=max(w.a+haloFlux,0.);
  // Local phase relaxation sharpens incompatible material contacts.
  // This is a reduced-order phase-field approximation, not a pressure solver.
  vec4 pDiffuse=normalized(ph+lap*phaseDiff);vec4 pNew=pDiffuse;
  vec4 sharpen=pNew*pNew;sharpen=normalized(sharpen);
- pNew=normalized(mix(pNew,sharpen,.035+.090*tension));
+ pNew=normalized(mix(pNew,sharpen,.035+.090*tension+.035*filament));
  o.rgb=clamp(o.rgb/max(pDiffuse.x,.0001),0.,12.)*pNew.x;w.rgb=clamp(w.rgb/max(pDiffuse.y,.0001),0.,12.)*pNew.y;
  // Partial miscibility at the interface, only where a halo carrier exists.
  float permeability=clamp(w.a/max(pDiffuse.y,.0001),0.,1.);
@@ -120,7 +150,7 @@ void main(){
  film.xy-=load*.014*vec2(1.,.72);
  film.w=clamp(film.w+filmLap.w*.025+.012*(pNew.y-film.w),0.,1.);
  if(drip!=0){
-  float R=radius*(.86+.13*finger+.08*(fb(uv*36.+seed)-.5));
+  float R=radius*(.86+.13*finger+.08*(fb(uv*36.+seed)-.5)+fingering*.13*(fb(uv*86.+seed)*2.-1.));
   float f=1.-smoothstep(R*.78,R,rr);
   vec3 ink=-log(clamp(dye,vec3(.0002),vec3(.995)));
   // 0 oil dye, 1 water dye, 2 clear displacer, 3 dense absorber,
