@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(rove_milk LANGUAGES CXX)
+find_package(projectM4 4.1 CONFIG REQUIRED)
+find_package(SDL2 CONFIG REQUIRED)
+add_executable(rove-milk main.cpp)
+target_compile_features(rove-milk PRIVATE cxx_std_17)
+target_link_libraries(rove-milk PRIVATE libprojectM::projectM SDL2::SDL2)
