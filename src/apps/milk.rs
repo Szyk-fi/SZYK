@@ -49,6 +49,7 @@ pub struct Milk {
  gen_mode:[usize;2],gen_params:[[usize;4];2],
  video_visible:bool,video_running:bool,video_slot:i32,video_opacity:usize,video_mode:usize,video_status:String,video_names:[String;8],
 }
+fn generator_command(deck:usize,mode:usize)->u32{if mode<7{8000+deck as u32*7+mode as u32}else{10010+deck as u32*3+(mode-7) as u32}}
 const FX_LABELS:[&str;9]=["KALEIDO","MIRROR","PIXELS","RGB SPLIT","WARP","HUE","GLOW","LUMA MIX","FEEDBACK"];
 const PAD_LABELS:[&str;16]=["CUE 1","CUE 2","CUE 3","CUE 4","CUE 5","CUE 6","CUE 7","CUE 8","NEXT","PREV","RANDOM","BLACKOUT","FREEZE","HARD CUT","BEAT SYNC","STORE CUE"];
 impl Milk {
@@ -185,7 +186,7 @@ impl Milk {
   let mut baseline=[0u32;23];baseline[0]=20+self.transition as u32;baseline[1]=300+self.crossfade as u32;
   for i in 0..9{baseline[i+2]=2000+i as u32*101+self.fx[i] as u32;}
   baseline[11]=7300+self.video_opacity as u32;baseline[12]=7220+self.video_mode as u32;
-  for d in 0..2{baseline[13+d]=8000+d as u32*7+self.gen_mode[d] as u32;for p in 0..4{baseline[15+d*4+p]=8100+(d*4+p) as u32*101+self.gen_params[d][p] as u32;}}
+  for d in 0..2{baseline[13+d]=generator_command(d,self.gen_mode[d]);for p in 0..4{baseline[15+d*4+p]=8100+(d*4+p) as u32*101+self.gen_params[d][p] as u32;}}
   let due=self.seq.advance(clock.beat_now(),snap.running,snap.epoch,clock.bar_beats(),&baseline);
   for cmd in due{self.send_raw(cmd);}
  }
@@ -216,7 +217,7 @@ impl Milk {
    if line.starts_with("MILKCAPS\t"){let f=line.splitn(3,'\t').collect::<Vec<_>>();if f.len()==3{self.native_status=format!("V{} • {}",f[1],f[2]);}continue;}
    if line.starts_with("MILKGEN\t"){
     let f=line.split('\t').collect::<Vec<_>>();
-    if f.len()==11{if self.native_status=="WAITING FOR V10 HELPER"{self.native_status="V10 • CAPABILITY UNKNOWN".into();}for d in 0..2{self.gen_mode[d]=f[1+d*5].parse::<usize>().unwrap_or(0).min(6);for p in 0..4{self.gen_params[d][p]=f[2+d*5+p].parse::<usize>().unwrap_or(0).min(100);}}}
+    if f.len()==11{if self.native_status=="WAITING FOR V10 HELPER"{self.native_status="V10 • CAPABILITY UNKNOWN".into();}for d in 0..2{self.gen_mode[d]=f[1+d*5].parse::<usize>().unwrap_or(0).min(9);for p in 0..4{self.gen_params[d][p]=f[2+d*5+p].parse::<usize>().unwrap_or(0).min(100);}}}
     continue;
    }
    if line.starts_with("MILKVIDEO\t"){
@@ -298,7 +299,7 @@ impl App for Milk {
    148=>{if self.dual{self.send(7210);}},149=>{if self.dual{self.send(7211);}},
    150=>{if self.dual{let v=(y.round() as i32).clamp(0,100) as usize;if v!=self.video_opacity&&self.send(7300+v as u32){self.video_opacity=v;}}},
    151..=156=>{if self.dual{let mode=x as usize-151;if self.send(7220+mode as u32){self.video_mode=mode;}}},
-   160..=166=>{if self.dual{self.send(8000+self.deck as u32*7+(x as u32-160));}},
+   160..=169=>{if self.dual{self.send(generator_command(self.deck,x as usize-160));}},
    170..=173=>{if self.dual{let p=x as usize-170;let v=(y.round() as i32).clamp(0,100) as usize;if self.gen_params[self.deck][p]!=v&&self.send(8100+(self.deck*4+p) as u32*101+v as u32){self.gen_params[self.deck][p]=v;}}},
    175=>{if self.dual{self.send_raw(8014);}},
    180..=182=>{self.start();if self.child.is_some(){self.demo.play(x as usize-180);}},183=>self.demo.stop(),184=>{self.demo.volume.store((y.round() as i32).clamp(0,100) as u32,Ordering::Relaxed);},_=>{}
