@@ -31,6 +31,8 @@ export component MilkPanel inherits Rectangle {
     in property <image> preview-a;
     in property <image> preview-b;
     in property <float> mix;
+    in property <[float]> fx-values;
+    property <bool> fx-open: false;
     callback action(int, float);
     background: #080c12;
     clip: true;
@@ -40,13 +42,38 @@ export component MilkPanel inherits Rectangle {
             height: 28px;
             Text { text: "MILK / LIVE"; color: #edf4fa; font-size: 18px; font-weight: 800; vertical-alignment: center; }
             Text { text: root.state[0]; color: #9eacba; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; font-size: 12px; }
+            Button { text: root.fx-open ? "DECKS" : "FX RACK"; clicked => { root.fx-open = !root.fx-open; } }
             Button { text: "START"; clicked => { root.action(25,0); } }
             Button { text: "STOP"; clicked => { root.action(26,0); } }
         }
-        HorizontalLayout {
+        if !root.fx-open : HorizontalLayout {
             spacing: 8px; vertical-stretch: 1;
             DeckCard { deck: "A"; preset: root.state[19]; preview: root.preview-a; selected: root.state[24] == "A"; accent: #38c8e7; choose => { root.action(20,0); } }
             DeckCard { deck: "B"; preset: root.state[20]; preview: root.preview-b; selected: root.state[24] == "B"; accent: #f3a053; choose => { root.action(21,0); } }
+        }
+        if root.fx-open : VerticalLayout {
+            vertical-stretch: 1; spacing: 6px;
+            HorizontalLayout {
+                height: 30px;
+                Text { text: root.state[36] == "YES" ? "MASTER FX / POST MIX" : "DUAL DECK REQUIRED"; color: #b6e2eb; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                Button { text: root.state[34] == "ON" ? "FX BYPASSED" : "BYPASS"; clicked => { root.action(49,0); } }
+                Button { text: root.state[35] == "ON" ? "AUDIO ON" : "AUDIO OFF"; clicked => { root.action(50,0); } }
+                Button { text: "RESET FX"; clicked => { root.action(51,0); } }
+            }
+            for row[r] in [0,1,2] : HorizontalLayout {
+                spacing: 8px; vertical-stretch: 1;
+                for column[c] in [0,1,2] : Rectangle {
+                    background: #141d27; border-radius: 5px;
+                    VerticalLayout {
+                        padding: 6px; spacing: 2px;
+                        HorizontalLayout {
+                            Text { text: ["KALEIDO","MIRROR","PIXELS","RGB SPLIT","WARP","HUE","GLOW","LUMA MIX","FEEDBACK"][r*3+c]; color: #b6e2eb; font-size: 12px; horizontal-stretch: 1; }
+                            Text { text: root.state[25+r*3+c] + "%"; color: #e8edf3; font-size: 12px; }
+                        }
+                        Slider { minimum: 0; maximum: 100; value: root.fx-values[r*3+c]; changed(v) => { root.action(40+r*3+c,v); } }
+                    }
+                }
+            }
         }
         HorizontalLayout {
             height: 32px; spacing: 8px;
@@ -56,7 +83,7 @@ export component MilkPanel inherits Rectangle {
             Button { text: "AUTO MIX"; clicked => { root.action(22,0); } }
             Button { text: root.state[23] == "OPEN" ? "CLOSE PREVIEW" : "PREVIEW"; clicked => { root.action(24,0); } }
         }
-        HorizontalLayout {
+        if !root.fx-open : HorizontalLayout {
             height: 28px; spacing: 4px;
             Text { text: "BLEND"; color: #aab8c6; vertical-alignment: center; font-size: 11px; }
             for duration[i] in ["0.25 s","0.5 s","1 s","2 s","4 s"] : Button {
@@ -66,7 +93,7 @@ export component MilkPanel inherits Rectangle {
             Button { text: "MONITORS ON"; clicked => { root.action(28,0); } }
             Button { text: "OFF"; clicked => { root.action(29,0); } }
         }
-        HorizontalLayout {
+        if !root.fx-open : HorizontalLayout {
             height: 34px; spacing: 4px;
             for cue[i] in ["1","2","3","4","5","6","7","8"] : Button {
                 text: (root.state[17] == "ARMED" ? "SAVE " : "CUE ") + cue;
