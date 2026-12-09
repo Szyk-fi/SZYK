@@ -150,7 +150,7 @@ impl Milk {
  }
  fn sequence_tick(&mut self){
   if self.child.is_none(){self.seq.stop();return;}
-  if self.seq.mode==Mode::Idle||self.set_op.is_some(){return;}
+  if self.seq.mode==Mode::Idle||matches!(self.set_op.as_ref(),Some(SetOperation::Load(..))){return;}
   let clock=crate::clock::Clock::shared();let snap=clock.snap();
   let mut baseline=[0u32;11];baseline[0]=20+self.transition as u32;baseline[1]=300+self.crossfade as u32;
   for i in 0..9{baseline[i+2]=2000+i as u32*101+self.fx[i] as u32;}
