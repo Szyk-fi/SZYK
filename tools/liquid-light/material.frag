@@ -8,7 +8,7 @@ layout(location=1) out vec4 oilOut;
 layout(location=2) out vec4 waterOut;
 layout(location=3) out vec4 filmOut;
 uniform sampler2D filmIn;
-uniform float filmMobility,fingering,marangoni,filament;
+uniform float filmMobility,fingering,marangoni,filament,micrograin,capillary;
 uniform sampler2D phaseIn,oilIn,waterIn;
 uniform int reset,drip,carrier,recipe;
 uniform float time,seed,speed,viscosity,tension,diffusion,bleed,branching,spread,radius,pressure;
@@ -59,7 +59,8 @@ void main(){
   if(recipe==2){w=mix(w,vec3(2.4,.22,4.2),.65);o=o.brg;}
   // Open dish: a lightly coloured carrier, small oil pools, no fixed flower.
   if(recipe==3){w=mix(vec3(1.9,3.8,.55),vec3(.75,2.1,1.1),thin)*(.65+.65*clouds);o*=.85;}
-  oilOut=vec4(o*phaseOut.x,0.);waterOut=vec4(w*phaseOut.y,0.);
+  float particles=pow(fb(p*217.+seed*2.),3.)+.32*pow(n(p*450.+seed),9.);
+  oilOut=vec4(o*phaseOut.x,particles*phaseOut.x);waterOut=vec4(w*phaseOut.y,0.);
   // Relative local film depth (oil, water), residual squeeze and wetting.
   float h=.40+1.05*fb(p*9.+seed+81.);
   filmOut=vec4(h*(.55+.70*thin),h*(.65+.55*fold),0.,.4+.55*clouds);return;
@@ -91,6 +92,10 @@ void main(){
  float contrast=mix(.22,1.,viscosity);
  float wrinkle=2.*fb(uv*74.+seed+fl.z*3.)-1.;
  float advance=dot(flow,normal);
+ // Curvature proxy of the carrier interface; bounded normal relaxation.
+ float phi=here.x-here.y;
+ float curvature=(pr.x-pr.y)+(pl.x-pl.y)+(pt.x-pt.y)+(pb.x-pb.y)-4.*phi;
+ flow-=normal*curvature*edge*capillary*.00075;
  flow+=normal*advance*fingering*contrast*edge*drive*(.55+1.6*wrinkle);
  // Surface activity changes local interfacial tension; tangential motion
  // follows its gradient, independently of chemical pigment exchange.
@@ -103,6 +108,7 @@ void main(){
  vec3 oc=clamp(o.rgb/max(ph.x,.0001),0.,12.),wc=clamp(w.rgb/max(ph.y,.0001),0.,12.);
  float phaseDiff=(.010+.015*(1.-tension))*(1.-.45*filament);
  float halo=clamp(w.a/max(ph.y,.0001),0.,1.),haloFlux=0.;
+ float particles=clamp(o.a/max(ph.x,.0001),0.,1.),particleFlux=0.;
  vec3 od=vec3(0),wd=vec3(0),oilFlux=vec3(0),waterFlux=vec3(0);vec4 lap=vec4(0);
  vec3 omin=oc,omax=oc,wmin=wc,wmax=wc,olap=vec3(0),wlap=vec3(0);
  vec2 frac=fract(q/texel-.5);vec2 weight=frac*(1.-frac);
@@ -127,11 +133,12 @@ void main(){
   float of=phaseDiff*(f.x-ph.x),wf=phaseDiff*(f.y-ph.y);
   oilFlux+=of*(of>=0.?onc:oc);waterFlux+=wf*(wf>=0.?wnc:wc);
   haloFlux+=wf*(wf>=0.?clamp(wn.a/max(f.y,.0001),0.,1.):halo);
+  particleFlux+=of*(of>=0.?clamp(on.a/max(f.x,.0001),0.,1.):particles);
  }
  o.rgb+=ph.x*(clamp(oc+olap*.55*filament,omin,omax)-oc);
  w.rgb+=ph.y*(clamp(wc+wlap*.55*filament,wmin,wmax)-wc);
  o.rgb=max(o.rgb+od*diffusion*.18+oilFlux,0.);w.rgb=max(w.rgb+wd*diffusion*.18+waterFlux,0.);
- w.a=max(w.a+haloFlux,0.);
+ w.a=max(w.a+haloFlux,0.);o.a=max(o.a+particleFlux,0.);
  // Local phase relaxation sharpens incompatible material contacts.
  // This is a reduced-order phase-field approximation, not a pressure solver.
  vec4 pDiffuse=normalized(ph+lap*phaseDiff);vec4 pNew=pDiffuse;
@@ -143,6 +150,7 @@ void main(){
  vec3 exchange=(o.rgb/max(pNew.x,.0001)-w.rgb/max(pNew.y,.0001))*min(pNew.x,pNew.y)*permeability*bleed*.10;
  o.rgb-=exchange;w.rgb+=exchange;
  w.a=permeability*pNew.y;
+ o.a=clamp(o.a/max(pDiffuse.x,.0001),0.,1.)*pNew.x;
  // Film depth follows local liquid motion and slowly levels.
  // Pressure thins the center of the glass gap and thickens its shoulder.
  float pressR=length(uv-pressCenter);
@@ -160,7 +168,8 @@ void main(){
   float core=1.-smoothstep(.15,.95,localR);
   float striae=fb(vec2(a*7.+rr*16.,rr*110.)+seed);
   float grain=fb(uv*155.+seed);
-  float densityVariation=.65+.65*core+.28*striae;
+  float branches=fb(vec2(a*13.+rr*38.,rr*170.)+seed);
+  float densityVariation=.52+.68*core+.36*striae+.22*branches*micrograin;
   float f=1.-smoothstep(R*(carrier==5?.70:.88),R,rr);
   vec3 ink=-log(clamp(dye,vec3(.0002),vec3(.995)))*densityVariation;
   // Neutral density is important for bright saturated dyes: thicker
@@ -172,7 +181,7 @@ void main(){
   vec4 target=vec4(0);target[k]=1.;
   float displace=carrier==5?f*.83:f;
   pNew=normalized(mix(pNew,target,displace));o*=1.-displace;w*=1.-displace;
-  if(k==0){o.rgb+=ink*displace*(carrier==3?1.65:1.);film.x=mix(film.x,.65+1.15*core+.28*striae,displace*.72);}
+  if(k==0){o.a+=displace*clamp(grain*grain+.2*branches,0.,1.);o.rgb+=ink*displace*(carrier==3?1.65:1.);film.x=mix(film.x,.65+1.15*core+.28*striae,displace*.72);}
   if(k==1){w.rgb+=ink*displace;w.a+=(carrier==5?1.:0.)*displace;film.y=mix(film.y,.58+1.05*core+.24*striae,displace*.72);}
   if(k>=2)film.xy*=1.-displace*.24;
  }
