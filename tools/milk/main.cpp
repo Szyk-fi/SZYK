@@ -18,6 +18,9 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <memory>
+#include <fstream>
+#include <iomanip>
+#include <unordered_map>
 #include "deck_mixer.hpp"
 namespace fs=std::filesystem;
 int main(int argc,char** argv){
@@ -149,7 +152,61 @@ int main(int argc,char** argv){
   std::printf("MILKSTATE\t%d\t%d\t%d\t%u\t%u\t%u\t%d\t%d\t%s\t%s\n",blackout,freeze,hard_cut,transition,selected,unsigned(std::lround(crossfade*100)),bool(pm_b),bool(preview),label(0).c_str(),label(1).c_str());
   std::printf("MILKFX\t%d\t%d",fx.bypass,fx.reactive);for(float v:fx.amount)std::printf("\t%u",unsigned(std::lround(v*100)));std::printf("\n");std::fflush(stdout);
  };
+ // Slots are one atomic file: Rust writes a JSON automation header to a
+ // staging file; the renderer appends stable preset paths and native state.
+ const char* set_env=std::getenv("ROVE_MILK_SETS");
+ const fs::path set_root=set_env?fs::path(set_env):fs::path();
+ std::vector<std::string> relative;std::unordered_map<std::string,size_t> lookup;
+ if(argc>1)for(size_t i=0;i<presets.size();i++){
+  auto key=fs::path(presets[i]).lexically_relative(fs::path(argv[1])).generic_string();
+  relative.push_back(key);lookup.emplace(key,i);
+ }
+ auto slot_path=[&](unsigned slot,bool staging){return set_root/("set-"+std::to_string(slot+1)+(staging?".pending":".milkset"));};
+ auto set_ack=[&](bool save,unsigned slot,bool ok,const char* msg){
+  std::printf("MILKSET\t%s\t%u\t%d\t%s\n",save?"SAVE":"LOAD",slot,ok,msg);std::fflush(stdout);
+ };
+ auto save_set=[&](unsigned slot){
+  if(set_root.empty()||!pm_b||relative.empty()||failed[0]||failed[1]){set_ack(true,slot,false,"Dual decks and valid presets required");return;}
+  auto temp=slot_path(slot,true);auto final=slot_path(slot,false);
+  std::ifstream head(temp);std::string json;
+  if(!std::getline(head,json)||json.empty()||json.size()>524288){set_ack(true,slot,false,"Missing automation header");return;}head.close();
+  std::ofstream out(temp,std::ios::app);
+  if(!out){set_ack(true,slot,false,"Cannot open staging file");return;}
+  out<<"MILK_NATIVE_1\n"<<selected<<' '<<unsigned(std::lround(crossfade*100))<<' '<<transition<<' '<<hard_cut<<' '<<fx.bypass<<' '<<fx.reactive<<'\n';
+  for(float v:fx.amount)out<<unsigned(std::lround(v*100))<<' ';out<<'\n';
+  for(unsigned d=0;d<2;d++){
+   out<<std::quoted(relative.at(positions[d]))<<'\n';
+   for(auto i:cues[d])out<<std::quoted(relative.at(i))<<'\n';
+  }
+  out.flush();bool ok=bool(out);out.close();ok=ok&&!out.fail();
+  std::error_code ec;if(ok)fs::rename(temp,final,ec);
+  set_ack(true,slot,ok&&!ec,ok&&!ec?"Set saved":"Write or rename failed");
+ };
+ auto load_set=[&](unsigned slot){
+  if(set_root.empty()||!pm_b){set_ack(false,slot,false,"Dual decks required");return;}
+  std::ifstream in(slot_path(slot,false));std::string header,magic;
+  unsigned sel=0,mix=0,trans=0,hard=0,bypass=0,react=0;
+  std::array<unsigned,9> amounts{};std::array<size_t,2> pos{};std::array<std::array<size_t,8>,2> banks{};
+  if(!std::getline(in,header)||header.size()>524288||!(in>>magic)||magic!="MILK_NATIVE_1"||!(in>>sel>>mix>>trans>>hard>>bypass>>react)||sel>1||mix>100||trans>4||hard>1||bypass>1||react>1){set_ack(false,slot,false,"Invalid set header");return;}
+  for(auto& v:amounts)if(!(in>>v)||v>100){set_ack(false,slot,false,"Invalid FX amount");return;}
+  auto resolve=[&](size_t& idx){std::string key;if(!(in>>std::quoted(key)))return false;auto it=lookup.find(key);if(it==lookup.end())return false;idx=it->second;return true;};
+  for(unsigned d=0;d<2;d++){
+   if(!resolve(pos[d])){set_ack(false,slot,false,"Deck preset missing");return;}
+   for(auto& i:banks[d])if(!resolve(i)){set_ack(false,slot,false,"Cue preset missing");return;}
+  }
+  // Validate all paths before changing anything. Shader compilation failures
+  // are reported separately because projectM loads each deck in place.
+  for(unsigned d=0;d<2;d++){selected=d;positions[d]=pos[d];load(true);}
+  selected=sel;
+  if(failed[0]||failed[1]){set_ack(false,slot,false,"Preset load failed; deck may have changed");return;}
+  cues=banks;crossfade=mix/100.f;fading=false;transition=trans;hard_cut=hard;fx.bypass=bypass;fx.reactive=react;
+  for(unsigned i=0;i<9;i++)fx.amount[i]=amounts[i]/100.f;
+  const double seconds[]={0.25,0.5,1.0,2.0,4.0};for(auto d:decks)if(d)projectm_set_soft_cut_duration(d,seconds[transition]);
+  redraw_frozen=true;set_ack(false,slot,true,"Set loaded");
+ };
  auto execute=[&](uint32_t cmd){
+  if(cmd>=4000&&cmd<4008){save_set(cmd-4000);return;}
+  if(cmd>=4010&&cmd<4018){load_set(cmd-4010);return;}
   auto& current=positions[selected];auto& bank=cues[selected];
   if(cmd>=2000&&cmd<2909){
    const unsigned effect=(cmd-2000)/101,amount=(cmd-2000)%101;
