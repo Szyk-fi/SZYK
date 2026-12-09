@@ -1,9 +1,9 @@
 //! MILK modulation matrix. Base parameters remain independent of live offsets.
 use std::sync::atomic::{AtomicU32,Ordering};
 pub const ROUTES:usize=8;
-pub const DESTS:usize=11;
+pub const DESTS:usize=13;
 pub const SOURCES:[&str;15]=["OFF","BASS","MID","TREBLE","MASTER RMS","BEAT LFO","BAR LFO","2 BAR LFO","RIGHT HAND","MOD WHEEL","AFTERTOUCH","PITCH BEND","NOTE VELOCITY","PAD PRESSURE","MACRO"];
-pub const DEST_NAMES:[&str;DESTS]=["CROSSFADER","KALEIDO","MIRROR","PIXELS","RGB SPLIT","WARP","HUE","GLOW","LUMA MIX","FEEDBACK","VIDEO OPACITY"];
+pub const DEST_NAMES:[&str;DESTS]=["CROSSFADER","KALEIDO","MIRROR","PIXELS","RGB SPLIT","WARP","HUE","GLOW","LUMA MIX","FEEDBACK","VIDEO OPACITY","GEN DETAIL","GEN COLOUR"];
 #[derive(Clone,Copy,Debug,serde::Serialize,serde::Deserialize)]
 pub struct Route {pub source:usize,pub dest:usize,pub depth:i16}
 impl Default for Route{fn default()->Self{Self{source:0,dest:0,depth:0}}}
