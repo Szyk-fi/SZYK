@@ -15,7 +15,7 @@ struct GpuLab {
     tex:Option<SceneTexture>, pending:Option<mpsc::Receiver<f64>>,
     history:VecDeque<f64>, elapsed_frames:u64, started:Instant, last:Instant,
     last_report:Instant, scene:i32, tier:usize, active:bool,
-    animation:f32, sample_clock:Instant, needs_render:bool,
+    animation:f32, sample_clock:Instant, needs_render:bool, next_frame:Instant,
 }
 impl GpuLab {
     fn new(device:&wgpu::Device,target:TargetProfile)->Self {
@@ -45,7 +45,7 @@ fn wave(p:vec2<f32>,t:f32)->f32{return 0.6*sin(p.x*1.7+t)*cos(p.y*1.2-t*0.6)+0.2
  p=vec3<f32>(xz.x,h,xz.y);
  normal=normalize(vec3<f32>(wave(xz-vec2<f32>(0.02,0),t)-wave(xz+vec2<f32>(0.02,0),t),0.04,wave(xz-vec2<f32>(0,0.02),t)-wave(xz+vec2<f32>(0,0.02),t)));
  tint=mix(vec3<f32>(0.03,0.15,0.55),vec3<f32>(0.95,0.12,0.55),clamp(h+0.5,0.0,1.0));
- eye=vec3<f32>(5.8,4.4,-7.2);
+ eye=vec3<f32>(7.5,6.0,-9.3);
  } else {
  let face=vi/6u;let f=vec2<f32>(c)-0.5;let g=vec2<f32>(f32(inst%24u),f32(inst/24u))-12.0;
  let h=0.5+2.7*fract(sin(dot(g,vec2<f32>(12.9898,78.233)))*43758.5453);
@@ -69,7 +69,7 @@ fn wave(p:vec2<f32>,t:f32)->f32{return 0.6*sin(p.x*1.7+t)*cos(p.y*1.2-t*0.6)+0.2
  let n=normalize(v.normal);let l=normalize(vec3<f32>(-0.6,0.9,-0.4));
  let diffuse=max(dot(n,l),0.0);let shine=pow(max(dot(n,normalize(vec3<f32>(-0.3,1.0,0.4))),0.0),24.0);
  var col=v.tint*(0.28+0.85*diffuse)+shine*vec3<f32>(0.9,0.95,1.0);
- if cfg.values.y==1.0 {let grid=abs(fract(v.world.xz*4.0+0.5)-0.5);let line=1.0-smoothstep(0.02,0.08,min(grid.x,grid.y));col+=line*vec3<f32>(0.15,0.65,0.8);}
+ if cfg.values.y==1.0 {let grid=abs(fract(v.world.xz*4.0+0.5)-0.5);let aa=max(fwidth(v.world.xz*4.0),vec2<f32>(0.001));let lines=1.0-smoothstep(vec2<f32>(0.025),vec2<f32>(0.025)+aa,grid);let line=max(lines.x,lines.y);col+=line*vec3<f32>(0.15,0.65,0.8);}
  if cfg.values.y==2.0 {let grid=fract(vec2<f32>(v.world.x+v.world.z,v.world.y)*5.0);let lit=step(0.25,grid.x)*step(0.35,grid.y);col+=lit*vec3<f32>(0.08,0.42,0.65)*(1.0-abs(n.y));}
  return vec4<f32>(pow(col/(1.0+col),vec3<f32>(0.4545)),1.0);
 }"#)),
@@ -90,7 +90,7 @@ let uniform=device.create_buffer(&wgpu::BufferDescriptor{
         let now=Instant::now();
         Self{pipe,uniform,target,tex:None,pending:None,history:VecDeque::with_capacity(120),
             elapsed_frames:0,started:now,last:now,last_report:now,scene:-1,tier:usize::MAX,active:false,
-            animation:0.0,sample_clock:now,needs_render:true}
+            animation:0.0,sample_clock:now,needs_render:true,next_frame:now}
     }
     fn reset_stats(&mut self){
         let now=Instant::now();self.history.clear();self.elapsed_frames=0;self.started=now;self.last_report=now;
@@ -123,7 +123,10 @@ self.tex=Some(SceneTexture{_texture:texture,binding,view,depth,width:w,height:h}
         if !ui.get_gpu_lab_active() {self.active=false;return;}
         let now=Instant::now();
         let entering=!self.active;
-        if entering {self.active=true;self.reset_stats();self.sample_clock=now;self.needs_render=true;}
+        if entering {self.active=true;self.reset_stats();self.sample_clock=now;self.needs_render=true;self.next_frame=now;}
+        let dt=now.duration_since(self.sample_clock).as_secs_f32();
+        self.sample_clock=now;
+        if !ui.get_gpu_lab_paused() {self.animation+=dt;}
         // Non-blocking polling; never wait for the GPU on an audio callback.
         let _=device.poll(wgpu::PollType::Poll);
         if let Some(rx)=self.pending.as_ref() {
@@ -145,9 +148,6 @@ self.tex=Some(SceneTexture{_texture:texture,binding,view,depth,width:w,height:h}
             self.scene=scene;self.tier=tier;self.reset_stats();self.needs_render=true;self.animation=0.0;
             ui.set_gpu_lab_stats("WGPU30 — measuring real host queue completions...".into());
         }
-        let dt=now.duration_since(self.sample_clock).as_secs_f32().min(0.1);
-        self.sample_clock=now;
-        if !ui.get_gpu_lab_paused() {self.animation+=dt;}
         if now.duration_since(self.last_report)>=Duration::from_millis(500) && !self.history.is_empty() {
             let mut s=self.history.iter().copied().collect::<Vec<_>>();s.sort_by(f64::total_cmp);
             let p95=s[((s.len() as f64*0.95).ceil() as usize).saturating_sub(1)];
@@ -159,7 +159,7 @@ self.tex=Some(SceneTexture{_texture:texture,binding,view,depth,width:w,height:h}
             self.last_report=now;
         }
         if ui.get_gpu_lab_paused() && !self.needs_render{return;}
-        if ui.get_gpu_lab_cap() && !self.needs_render && now.duration_since(self.last).as_secs_f64()<1.0/self.target.target_fps as f64 {
+        if ui.get_gpu_lab_cap() && !self.needs_render && now + Duration::from_millis(2) < self.next_frame {
             ui.window().request_redraw();return;
         }
         let Some(tex)=self.tex.as_ref() else {return;};
@@ -185,6 +185,8 @@ match scene {0=>pass.draw(0..n*n*6,0..3),1=>pass.draw(0..n*n*6,0..1),_=>pass.dra
         let (tx,rx)=mpsc::channel();
         queue.on_submitted_work_done(move||{let _=tx.send(submitted.elapsed().as_secs_f64()*1000.0);});
         self.pending=Some(rx);self.last=now;self.needs_render=false;
+        let period=Duration::from_secs_f64(1.0/self.target.target_fps as f64);
+        self.next_frame=if now > self.next_frame + period {now+period} else {self.next_frame+period};
         ui.window().request_redraw();
     }
 }
