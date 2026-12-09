@@ -4,7 +4,7 @@ uniform sampler2D liquid;uniform float aspect;uniform float zoom;uniform float d
 uniform int viewMode;uniform float feather;uniform float roundness;uniform float vignette;uniform float hotspot;uniform float bloom;uniform float wetEdge;uniform float sediment;uniform float bubbles;uniform vec2 layerOffset;uniform float layerScale;uniform float layerRotation;uniform float layerDensity;
 uniform sampler2D materialPhase,materialOil,materialWater,materialFilm;
 uniform sampler2D materialPhaseB,materialOilB,materialWaterB,materialFilmB;
-uniform float materialDepth,materialEdge,glassGap;uniform int overlapMode;
+uniform float materialDepth,materialEdge,glassGap,micrograin;uniform int overlapMode;
 uniform sampler2D pigment;uniform int macroMode;uniform sampler2D bubbleLayer;uniform int dynamicBubbles;
 uniform sampler2D liquidB;uniform float layer;uniform float ripple;uniform float wheel;uniform int mirror;uniform float opticalTime;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
@@ -64,8 +64,12 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
  absorb+=backing*(ph.z*.85+ph.w*.45);
  // Subpixel areas of immiscible films transmit independently. Absorption
  // is summed only for local halo overlap; don't invent a dark mixed pigment.
+ float particles=clamp(o.a/max(ph.x,.0001),0.,1.);
  vec3 od=clamp(o.rgb/max(ph.x,.0001),0.,12.)*oilThickness*depth;
+ od+=vec3(particles*micrograin*.42)*oilThickness;
  vec3 wd=clamp(w.rgb/max(ph.y,.0001),0.,12.)*waterThickness*depth;
+ // A neutral extinction term reduces clipping in dense saturated films.
+ wd+=vec3(.09*micrograin*waterThickness*fine);
  vec3 lateral=ph.x*exp(-od)+ph.y*exp(-wd)+ph.z*exp(-backing*.85)+ph.w*exp(-backing*.45)*.68;
  float permeability=clamp(w.a/max(ph.y,.0001),0.,1.);
  vec3 rgb=lamp*mix(lateral,exp(-absorb),permeability*.65);
@@ -73,7 +77,7 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
  // dark, nearly invisible or a thin translucent fringe.
  float incompatible=interfaceStrength*(1.-.85*permeability);
  float ridge=clamp(length(slope)*3.0,0.,1.);
- float edgeDepth=materialEdge*(.28+1.05*coarse+.55*ridge)*(1.-.45*film.w);
+ float edgeDepth=materialEdge*(.19+.83*coarse+.72*ridge)*(1.-.52*film.w);
  rgb*=exp(-incompatible*edgeDepth);
  float thinFilm=incompatible*ridge*.055*materialEdge*(.2+.8*fine);
  rgb+=lamp*exp(-absorb*.65)*thinFilm;
