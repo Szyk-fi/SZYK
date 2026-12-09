@@ -9,7 +9,7 @@ export component GpuLabPanel inherits Rectangle {
     in property <string> stats;
     in property <string> target-spec;
     in property <string> host-spec;
-    background: #070b12;
+    background: #020409;
     clip: true;
     Image {
         x: 0px; y: 72px; width: root.width; height: max(0px, root.height - 170px);
@@ -34,7 +34,7 @@ export component GpuLabPanel inherits Rectangle {
         HorizontalLayout {
             x: 10px; y: 34px; width: parent.width - 20px; height: 27px; spacing: 5px;
             for label[i] in ["ORBIT","TERRAIN","CITY"] : Button {
-                text: label; checkable: true; checked: root.scene == i;
+                text: (root.scene == i ? "● " : "") + label;
                 clicked => {root.scene = i;}
             }
             Button {text: root.paused ? "RESUME" : "PAUSE"; clicked => {root.paused = !root.paused;} }
@@ -42,7 +42,7 @@ export component GpuLabPanel inherits Rectangle {
         HorizontalLayout {
             x: 10px; y: 65px; width: parent.width - 20px; height: 27px; spacing: 5px;
             for label[i] in ["540p / LOW","720p / MID","1080p / HIGH"] : Button {
-                text: label; checkable: true; checked: root.quality == i;
+                text: (root.quality == i ? "● " : "") + label;
                 clicked => {root.quality = i;}
             }
             Button {text: root.capped ? "60 FPS CAP" : "UNCAPPED"; clicked => {root.capped = !root.capped;} }
