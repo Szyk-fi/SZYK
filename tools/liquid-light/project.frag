@@ -34,7 +34,7 @@ void main(){
   rgb=mix(rgb,1.-(1.-rgb)*(1.-other*.75),layer*maskB*.80);
  }
  // Segmented translucent filters, on a separate motorised wheel.
- if(wheel>.001){float a=atan(p.y+.12,p.x-.16)-t*.14;float k=(a/6.2831853+.5)*6.;vec3 filter=.48+.52*cos(6.2831853*(floor(k+.5)/6.+vec3(0.,.333,.667)));rgb*=mix(vec3(1.),max(filter,vec3(.16)),wheel);}
+ if(wheel>.001){float a=atan(p.y+.12,p.x-.16)-t*.14;float k=(a/6.2831853+.5)*6.;vec3 filterColor=.48+.52*cos(6.2831853*(floor(k+.5)/6.+vec3(0.,.333,.667)));rgb*=mix(vec3(1.),max(filterColor,vec3(.16)),wheel);}
  rgb*=vec3(1.,.94,.76)*(.96+.04*sin(time*2.3));
  float g=(hash(gl_FragCoord.xy+floor(time*24.)*19.)-.5)*grain;
  rgb=pow(max(rgb,0.),vec3(.72))+g;
