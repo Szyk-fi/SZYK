@@ -26,13 +26,47 @@ int main(int argc,char** argv){
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS,SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
- auto* window=SDL_CreateWindow("ROVE / MILK",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,1920,1080,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
+ bool test=false, uhd=true, start_full=false;
+ if(const char* v=std::getenv("ROVE_MILK_RESOLUTION"))uhd=std::string(v)!="1080p";
+ if(const char* v=std::getenv("ROVE_MILK_FULLSCREEN"))start_full=std::string(v)=="1";
+ int display=0;
+ if(const char* v=std::getenv("ROVE_MILK_DISPLAY"))display=std::max(0,std::atoi(v));
+ display=std::min(display,std::max(0,SDL_GetNumVideoDisplays()-1));
+ for(int i=2;i<argc;i++){
+  const std::string arg=argv[i];
+  if(arg=="--test")test=true;
+  else if(arg=="--1080p")uhd=false;
+  else if(arg=="--4k")uhd=true;
+  else if(arg=="--fullscreen")start_full=true;
+  else{std::fprintf(stderr,"MILK unknown option: %s\n",argv[i]);SDL_Quit();return 2;}
+ }
+ auto* window=SDL_CreateWindow("ROVE / MILK",SDL_WINDOWPOS_CENTERED_DISPLAY(display),SDL_WINDOWPOS_CENTERED_DISPLAY(display),960,540,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
  if(!window){std::fprintf(stderr,"MILK window: %s\n",SDL_GetError());SDL_Quit();return 1;}
  auto gl=SDL_GL_CreateContext(window);
  if(!gl){std::fprintf(stderr,"MILK GL: %s\n",SDL_GetError());SDL_DestroyWindow(window);SDL_Quit();return 1;}
  if(SDL_GL_MakeCurrent(window,gl)!=0){std::fprintf(stderr,"MILK make current: %s\n",SDL_GetError());SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
  SDL_GL_SetSwapInterval(1);
- const bool test=argc>2&&std::string(argv[2])=="--test";
+ // SDL logical points and framebuffer pixels differ on Retina displays.
+ auto apply_resolution=[&](){
+  if(SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN){
+   if(SDL_SetWindowFullscreen(window,0)!=0){std::fprintf(stderr,"MILK leave fullscreen: %s\n",SDL_GetError());return;}
+  }
+  int lw=0,lh=0,pw=0,ph=0;SDL_GetWindowSize(window,&lw,&lh);SDL_GL_GetDrawableSize(window,&pw,&ph);
+  double sx=lw>0&&pw>0?double(pw)/lw:1.0,sy=lh>0&&ph>0?double(ph)/lh:1.0;
+  const int tw=uhd?3840:1920,th=uhd?2160:1080;
+  int w=std::max(1,int(std::lround(tw/sx))),h=std::max(1,int(std::lround(th/sy)));
+  const int d=std::max(0,SDL_GetWindowDisplayIndex(window));
+  SDL_Rect usable{};
+  if(SDL_GetDisplayUsableBounds(d,&usable)==0){
+   const double fit=std::min({1.0,double(usable.w)/w,double(std::max(1,usable.h-32))/h});
+   w=std::max(1,int(w*fit));h=std::max(1,int(h*fit));
+  }
+  SDL_SetWindowSize(window,w,h);SDL_SetWindowPosition(window,SDL_WINDOWPOS_CENTERED_DISPLAY(d),SDL_WINDOWPOS_CENTERED_DISPLAY(d));
+  std::fprintf(stderr,"MILK requested: %d x %d pixels (windowed; F for native display fullscreen)\n",tw,th);
+ };
+ apply_resolution();
+ if(start_full&&SDL_SetWindowFullscreen(window,SDL_WINDOW_FULLSCREEN_DESKTOP)!=0)
+  std::fprintf(stderr,"MILK fullscreen: %s\n",SDL_GetError());
  using GetString=const unsigned char*(*)(unsigned int);
  auto get_string=reinterpret_cast<GetString>(SDL_GL_GetProcAddress("glGetString"));
  if(get_string){auto version=get_string(0x1F02);auto renderer=get_string(0x1F01);std::fprintf(stderr,"MILK OpenGL: %s / %s\n",version?reinterpret_cast<const char*>(version):"?",renderer?reinterpret_cast<const char*>(renderer):"?");}
@@ -79,13 +113,18 @@ int main(int argc,char** argv){
  if(has_regular)load(true);
  else if(!presets.empty())SDL_SetWindowTitle(window,"ROVE / MILK — idle (transition-only collection; N to select)");
  int flags=test?0:fcntl(STDIN_FILENO,F_GETFL);if(!test&&(flags<0||fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)<0)){std::fprintf(stderr,"MILK stdin: %s\n",std::strerror(errno));projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
- double sample_time=0.0;unsigned long long total_frames=0;Uint32 report=SDL_GetTicks();
- bool running=true,full=false;std::array<unsigned char,8192> bytes{};size_t used=0;std::array<float,2048> pcm{};
+ double sample_time=0.0;unsigned long long total_frames=0;unsigned rendered=0;Uint32 report=SDL_GetTicks();
+ bool running=true;std::array<unsigned char,8192> bytes{};size_t used=0;std::array<float,2048> pcm{};
  while(running){
   SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)running=false;
    if(e.type==SDL_KEYDOWN&&!e.key.repeat){switch(e.key.keysym.sym){
     case SDLK_ESCAPE:running=false;break;
-    case SDLK_f:full=!full;SDL_SetWindowFullscreen(window,full?SDL_WINDOW_FULLSCREEN_DESKTOP:0);break;
+    case SDLK_f:
+     if(SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN)apply_resolution();
+     else if(SDL_SetWindowFullscreen(window,SDL_WINDOW_FULLSCREEN_DESKTOP)!=0)std::fprintf(stderr,"MILK fullscreen: %s\n",SDL_GetError());
+     break;
+    case SDLK_1:uhd=false;apply_resolution();break;
+    case SDLK_2:uhd=true;apply_resolution();break;
     case SDLK_n:case SDLK_RIGHT:if(!presets.empty()){current=(current+1)%presets.size();load(false);}break;
     case SDLK_p:case SDLK_LEFT:if(!presets.empty()){current=(current+presets.size()-1)%presets.size();load(false);}break;
     case SDLK_SPACE:if(!presets.empty()){current=(current+1)%presets.size();load(true);}break;
@@ -107,8 +146,8 @@ int main(int argc,char** argv){
    used-=complete;std::memmove(bytes.data(),bytes.data()+complete,used);
   }
   if(!running)break;
-  if(SDL_GetTicks()-report>=3000){std::fprintf(stderr,"MILK PCM frames received: %llu%s\n",total_frames,test?" (synthetic test)":"");report=SDL_GetTicks();}
-  int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);if(w>0&&h>0){if(w!=old_w||h!=old_h){projectm_set_window_size(pm,w,h);old_w=w;old_h=h;}projectm_opengl_render_frame(pm);SDL_GL_SwapWindow(window);}else SDL_Delay(16);
+  if(SDL_GetTicks()-report>=3000){const Uint32 now=SDL_GetTicks();std::fprintf(stderr,"MILK %d x %d | %.1f render/swap FPS | PCM frames received: %llu%s\n",old_w,old_h,1000.0*rendered/(now-report),total_frames,test?" (synthetic test)":"");report=now;rendered=0;}
+  int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);if(w>0&&h>0){if(w!=old_w||h!=old_h){projectm_set_window_size(pm,w,h);old_w=w;old_h=h;std::fprintf(stderr,"MILK drawable: %d x %d\n",w,h);}projectm_opengl_render_frame(pm);SDL_GL_SwapWindow(window);++rendered;}else SDL_Delay(16);
  }
  projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 0;
 }
