@@ -1,6 +1,6 @@
 //! Native projectM helper host. The audio callback never waits on the helper.
 use crate::{app::{App,Input},display::FrameBuffer};
-use std::{io::Write,path::PathBuf,process::{Child,Command,Stdio},sync::{Mutex,mpsc::{self,SyncSender}},time::Duration};
+use std::{io::{Write,BufRead,BufReader},path::PathBuf,process::{Child,Command,Stdio},sync::{Mutex,mpsc::{self,SyncSender,Receiver}},time::Duration};
 use std::sync::atomic::{AtomicBool,Ordering};
 const FRAMES:usize=128;
 struct Packet { samples:[f32;FRAMES*2], len:usize }
@@ -17,7 +17,7 @@ pub fn tap(out:&[f32],channels:usize){
  }
 }
 pub struct Milk {
- child:Option<Child>, control:Option<SyncSender<u32>>, status:String, selected:usize,
+ child:Option<Child>, control:Option<SyncSender<u32>>, feedback:Option<Receiver<String>>, preset:String, status:String, selected:usize,
  held:[bool;16], save:bool, quantize:bool, hard:bool, freeze:bool, blackout:bool,
  transition:usize, pending:Option<(u32,f64,u64)>,
 }
@@ -29,8 +29,19 @@ impl Milk {
   let root=PathBuf::from(env!("CARGO_MANIFEST_DIR"));
   let exe=std::env::var_os("ROVE_MILK_HELPER").map(PathBuf::from).unwrap_or_else(||root.join("tools/milk/build/rove-milk"));
   let presets=std::env::var_os("ROVE_MILK_PRESETS").map(PathBuf::from).unwrap_or_else(||root.join("apps/milk/presets"));
-  let mut child=match Command::new(exe).arg(presets).arg("--control-pcm").stdin(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{ACTIVE.store(false,Ordering::Release);self.status=format!("Build MILK helper: {e}");return;}};
+  let mut child=match Command::new(exe).arg(presets).arg("--control-pcm").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{ACTIVE.store(false,Ordering::Release);self.status=format!("Build MILK helper: {e}");return;}};
   let Some(mut stdin)=child.stdin.take() else {let _=child.kill();let _=child.wait();ACTIVE.store(false,Ordering::Release);return;};
+  if let Some(stdout)=child.stdout.take(){
+   let (state_tx,state_rx)=mpsc::channel::<String>();
+   self.feedback=Some(state_rx);
+   std::thread::spawn(move||{
+    for line in BufReader::new(stdout).lines(){
+     let Ok(line)=line else{break;};
+     if line.starts_with("MILKSTATE\t"){if state_tx.send(line).is_err(){break;}}
+     else{eprintln!("{line}");}
+    }
+   });
+  }
   let (tx,rx)=mpsc::sync_channel::<Packet>(16);
   *TX.lock().unwrap()=Some(tx);
   let (ctl,commands)=mpsc::sync_channel::<u32>(32);
@@ -64,6 +75,15 @@ impl Milk {
   }else if self.send(cmd){self.status="LIVE • cue sent".into();}
  }
  fn poll(&mut self){
+  let latest=self.feedback.as_ref().and_then(|rx|rx.try_iter().last());
+  if let Some(line)=latest{
+   let fields=line.splitn(6,'\t').collect::<Vec<_>>();
+   if fields.len()==6{
+    self.blackout=fields[1]=="1";self.freeze=fields[2]=="1";self.hard=fields[3]=="1";
+    if let Ok(v)=fields[4].parse::<usize>(){self.transition=v.min(4);}
+    self.preset=fields[5].into();
+   }
+  }
   if self.child.as_mut().is_some_and(|c|matches!(c.try_wait(),Ok(Some(_)))){
    self.stop();self.status="Output closed — select output to reopen".into();return;
   }
@@ -86,7 +106,7 @@ impl Milk {
   }
  }
  fn stop(&mut self){
-  self.control=None;self.pending=None;self.held=[false;16];
+  self.control=None;self.feedback=None;self.preset.clear();self.pending=None;self.held=[false;16];
   if let Some(mut child)=self.child.take(){ACTIVE.store(false,Ordering::Release);*TX.lock().unwrap()=None;let _=child.kill();let _=child.wait();}
  }
 }
@@ -96,7 +116,8 @@ impl App for Milk {
  fn on_exit(&mut self){self.held=[false;16];}
  fn needs_background_audio(&self)->bool{self.child.is_some()}
  fn background_tick(&mut self){self.poll();}
- fn stop_sound(&mut self){self.stop();self.status="Output stopped".into();}
+ fn silence(&mut self){self.stop();self.status="Output stopped".into();}
+ fn supports_pad_lock(&self)->bool{true}
  fn hint(&self)->String{"PADS 1–8 CUES • 9–16 PERFORMANCE".into()}
  fn tick(&mut self,input:&Input){
   self.poll();
@@ -113,7 +134,7 @@ impl App for Milk {
  }
  fn slint_selected(&self)->usize{self.selected}
  fn slint_rows(&self)->Vec<(String,String,bool)>{
-  let mut rows=vec![("MILK / OUTPUT".into(),self.status.clone(),false),("Blend duration".into(),["0.25 s","0.5 s","1 s","2 s","4 s"][self.transition].into(),false)];
+  let mut rows=vec![("MILK / OUTPUT".into(),if self.preset.is_empty(){self.status.clone()}else{format!("{} | {}",self.status,self.preset)},false),("Blend duration".into(),["0.25 s","0.5 s","1 s","2 s","4 s"][self.transition].into(),false)];
   for (i,label) in PAD_LABELS.iter().enumerate(){
    let state=match i{0..=7=>if self.save{"STORE"}else{"RECALL"},11=>if self.blackout{"ON"}else{"OFF"},12=>if self.freeze{"ON"}else{"OFF"},13=>if self.hard{"ON"}else{"OFF"},14=>if self.quantize{"NEXT BEAT"}else{"IMMEDIATE"},15=>if self.save{"ARMED"}else{"OFF"},_=>"TRIGGER"};
    rows.push((format!("{:02}  {}",i+1,label),state.into(),false));
@@ -135,4 +156,4 @@ impl App for Milk {
   let _=Text::new(&self.status,Point::new(10,40),style).draw(fb);
  }
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None})}
