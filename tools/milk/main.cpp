@@ -396,7 +396,19 @@ int main(int argc,char** argv){
   if(mixer){
    const auto state=decoder.snapshot();
    if(state.generation==video_generation&&state.status!=video_status){video_status=state.status;if(video_status!="PLAYING"&&video_status!="LOADING"){video_requested=false;video.enabled=false;mixer->clear_video();}publish();}
-   if(decoder.take(video_frame)&&video_frame.generation==video_generation&&video_frame.rgb.size()==VideoLayer::Bytes){mixer->upload_video(VideoLayer::W,VideoLayer::H,video_frame.rgb.data());}
+   if(decoder.take(video_frame)&&video_frame.generation==video_generation&&video_frame.rgb.size()==VideoLayer::Bytes){
+    mixer->upload_video(VideoLayer::W,VideoLayer::H,video_frame.rgb.data());
+    // CPU source is already decoded; sample a tiny thumbnail directly without GPU readback.
+    if(control_pcm&&thumbnails){
+     std::array<unsigned char,DeckMixer::ThumbBytes> thumb{};
+     for(int y=0;y<DeckMixer::ThumbH;y++)for(int x=0;x<DeckMixer::ThumbW;x++){
+      const size_t src=(size_t(y*VideoLayer::H/DeckMixer::ThumbH)*VideoLayer::W+x*VideoLayer::W/DeckMixer::ThumbW)*3;
+      const size_t dst=(size_t(y)*DeckMixer::ThumbW+x)*3;
+      std::memcpy(thumb.data()+dst,video_frame.rgb.data()+src,3);
+     }
+     output.frame(2,thumb.data(),thumb.size());
+    }
+   }
   }
   int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);
   if(w>0&&h>0){
