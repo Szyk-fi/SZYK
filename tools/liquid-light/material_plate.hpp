@@ -1,11 +1,13 @@
 #pragma once
+#include "darcy_flow.hpp"
 // Included after the projector's GL shader utilities, while a GL context exists.
 class MaterialPlate {
  GLuint tex[2][4]{},fb[2]{},prog=0;
  int front=0;
+ DarcyFlow darcy;
 public:
  static constexpr int N=1024;
- explicit MaterialPlate(const std::string& root){
+ explicit MaterialPlate(const std::string& root):darcy(root){
   prog=program(root+"/material.frag");
   glGenFramebuffers(2,fb);
   const GLenum targets[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2,GL_COLOR_ATTACHMENT3};
@@ -24,9 +26,13 @@ public:
  }
  ~MaterialPlate(){glDeleteTextures(4,tex[0]);glDeleteTextures(4,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);}
  MaterialPlate(const MaterialPlate&)=delete;
- void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,float fingering,float marangoni,float filament,float micrograin,float capillary,const std::array<float,3>& dye){
+ void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,float fingering,float marangoni,float filament,float micrograin,float capillary,const std::array<float,3>& dye,bool physicalFlow,float ratio,float gap,float drive,float sourceRadius){
+  if(reset)darcy.clear();
+  else if(physicalFlow)darcy.solve(tex[front][0],ratio,gap,capillary*.12f,drive,spread,sourceRadius,pressure,cx,cy,px,py);
+  glActiveTexture(GL_TEXTURE0);
   glBindFramebuffer(GL_FRAMEBUFFER,fb[1-front]);glViewport(0,0,N,N);glUseProgram(prog);
   for(int k=0;k<4;k++){glActiveTexture(GL_TEXTURE0+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
+  glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,darcy.velocity());i(prog,"darcyVelocity",4);i(prog,"physicalFlow",physicalFlow);
   i(prog,"phaseIn",0);i(prog,"oilIn",1);i(prog,"waterIn",2);i(prog,"filmIn",3);f(prog,"filmMobility",mobility);f(prog,"fingering",fingering);f(prog,"marangoni",marangoni);f(prog,"filament",filament);f(prog,"micrograin",micrograin);f(prog,"capillary",capillary);
   i(prog,"reset",reset);i(prog,"drip",drip);i(prog,"carrier",carrier);i(prog,"recipe",recipe);
   f(prog,"time",time);f(prog,"seed",seed);f(prog,"speed",speed);f(prog,"viscosity",viscosity);f(prog,"tension",tension);
