@@ -44,8 +44,9 @@ int main(int argc,char** argv){
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS,SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
- SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT V18 DEV",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
- if(!w){SDL_Quit();return 1;}SDL_GLContext ctx=SDL_GL_CreateContext(w);if(!ctx){SDL_DestroyWindow(w);SDL_Quit();return 1;}SDL_GL_SetSwapInterval(1);
+ auto dimension=[](const char* key,int fallback){if(const char* x=std::getenv(key)){char* end=nullptr;long n=std::strtol(x,&end,10);if(end!=x&&*end==0)return int(std::clamp(n,320L,4096L));}return fallback;};
+ SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT V18 DEV",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,dimension("ROVE_LIQUID_WIDTH",1280),dimension("ROVE_LIQUID_HEIGHT",720),SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
+ if(!w){SDL_Quit();return 1;}SDL_GLContext ctx=SDL_GL_CreateContext(w);if(!ctx){SDL_DestroyWindow(w);SDL_Quit();return 1;}SDL_GL_SetSwapInterval(1);if(std::getenv("ROVE_LIQUID_FULLSCREEN"))SDL_SetWindowFullscreen(w,SDL_WINDOW_FULLSCREEN_DESKTOP);
  int result=0;
  try{
   std::string root=argc>1?argv[1]:".";
@@ -151,7 +152,7 @@ int main(int argc,char** argv){
   const char* capturePath=std::getenv("ROVE_LIQUID_CAPTURE_DIR");int captureFrames=0,captured=0;
   if(capturePath&&*capturePath){
    captureFrames=180;if(const char* x=std::getenv("ROVE_LIQUID_CAPTURE_FRAMES")){char* end=nullptr;long n=std::strtol(x,&end,10);if(end!=x&&*end==0)captureFrames=int(std::clamp(n,1L,1800L));}
-   std::filesystem::create_directories(capturePath);
+   std::filesystem::create_directories(capturePath);if(std::filesystem::exists(std::filesystem::path(capturePath)/"frame_000000.ppm"))throw std::runtime_error("Choose an empty capture directory");
   }
   auto captureFrame=[&](int w,int h){
    if(w>4096||h>4096)throw std::runtime_error("Capture resolution exceeds 4096 px");
@@ -261,7 +262,7 @@ int main(int argc,char** argv){
    if(black){glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);}else{
     const bool finish=filmLook!=0&&filmAmount>.001f&&(halation+filmGrain+lampDrift)>.001f&&filmFinish.begin(width,height);
     glUseProgram(project);bool videoReady=video.bind(project);f(project,"videoAmount",videoReady?videoAmount:0.f);i(project,"videoMode",videoMode);i(project,"filmLook",filmLook);f(project,"filmAmount",filmAmount);materialPlate.bind(project);materialB.bind(project,true);i(project,"overlapMode",overlapMode);f(project,"glassGap",glassGap);f(project,"materialDepth",materialDepth);f(project,"materialEdge",materialEdge);f(project,"micrograin",micrograin);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,bubbleTex);i(project,"bubbleLayer",3);i(project,"dynamicBubbles",dynamicBubbles);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,tex[4+idx]);i(project,"pigment",2);i(project,"macroMode",macroMode);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,tex[2+idx]);i(project,"liquidB",1);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,tex[idx]);i(project,"liquid",0);f(project,"layer",layer);f(project,"ripple",ripple);f(project,"wheel",wheel);i(project,"mirror",mirror);f(project,"opticalTime",time);f(project,"aspect",float(width)/height);f(project,"zoom",zoom);f(project,"density",density);f(project,"time",time);f(project,"grain",grain);i(project,"viewMode",view);f(project,"feather",feather);f(project,"roundness",roundness);f(project,"vignette",vignette);f(project,"hotspot",hotspot);f(project,"bloom",bloom);f(project,"wetEdge",wetEdge);f(project,"sediment",sediment);f(project,"bubbles",bubbles);v2(project,"layerOffset",offsetX,offsetY);f(project,"layerScale",layerScale);f(project,"layerRotation",layerRotation+modClock*.12f);f(project,"layerDensity",layerDensity);i(project,"palette",palette);glDrawArrays(GL_TRIANGLES,0,3);
-    if(finish)filmFinish.draw(halation*filmAmount,filmGrain*filmAmount,lampDrift*filmAmount,SDL_GetTicks()/1000.f,view,feather,roundness);
+    if(finish)filmFinish.draw(halation*filmAmount,filmGrain*filmAmount,lampDrift*filmAmount,captureFrames>0?captured/60.f:SDL_GetTicks()/1000.f,view,feather,roundness);
    }
    if(controlled){monitor.poll(previewPipe);if(previewOn&&SDL_GetTicks()-previewAt>=83){previewAt=SDL_GetTicks();monitor.capture(width,height);}}
    if(captureFrames>0)captureFrame(width,height);
