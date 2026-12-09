@@ -260,7 +260,7 @@ int main(int argc,char** argv){
   redraw_frozen=true;set_ack(false,slot,true,"Set loaded");
  };
  auto execute=[&](uint32_t cmd){
-  if(cmd>=8000&&cmd<8014){unsigned d=(cmd-8000)/7;int mode=int((cmd-8000)%7);if(mixer&&(mode==0||mixer->generator_ready())){generators[d].mode=mode;generators[d].phase=0;redraw_frozen=true;}return;}
+  if(cmd>=8000&&cmd<8014){unsigned d=(cmd-8000)/7;int mode=int((cmd-8000)%7);if(mixer&&(mode==0||mixer->generator_ready())&&generators[d].mode!=mode){generators[d].mode=mode;generators[d].phase=0;redraw_frozen=true;}return;}
   if(cmd>=8100&&cmd<8908){unsigned k=(cmd-8100)/101,d=k/4,p=k%4;generators[d].params[p]=float((cmd-8100)%101)/100.f;redraw_frozen=true;return;}
   if(cmd>=7200&&cmd<7208){choose_video(int(cmd-7200),true,true);return;}
   if(cmd==7210){choose_video(clip_slot,false,false);return;}
@@ -279,17 +279,17 @@ int main(int argc,char** argv){
   if(cmd==3001){fx.reactive=!fx.reactive;return;}
   if(cmd==3002){fx.amount.fill(0.f);fx.bypass=false;return;}
   if(cmd>=300&&cmd<=400){if(pm_b){crossfade=float(cmd-300)/100.f;fading=false;}return;}
-  if(cmd>=100&&cmd<108){if(playable){current=bank[cmd-100];load(hard_cut);}return;}
+  if(cmd>=100&&cmd<108){if(playable){generators[selected].mode=0;redraw_frozen=true;current=bank[cmd-100];load(hard_cut);}return;}
   if(cmd>=200&&cmd<208){if(playable){bank[cmd-200]=current;std::fprintf(stderr,"MILK cue %u stored: %s\n",cmd-199,presets[current].c_str());}return;}
   if(cmd>=20&&cmd<=24){const double seconds[]={0.25,0.5,1.0,2.0,4.0};transition=cmd-20;for(auto d:decks)if(d)projectm_set_soft_cut_duration(d,seconds[transition]);return;}
   switch(cmd){
-   case 1:if(playable){current=(current+1)%playable;load(hard_cut);}break;
-   case 2:if(playable){current=(current+playable-1)%playable;load(hard_cut);}break;
-   case 3:if(playable>1){current=(current+1+std::uniform_int_distribution<size_t>(0,playable-2)(rng))%playable;load(hard_cut);}break;
+   case 1:if(playable){generators[selected].mode=0;redraw_frozen=true;current=(current+1)%playable;load(hard_cut);}break;
+   case 2:if(playable){generators[selected].mode=0;redraw_frozen=true;current=(current+playable-1)%playable;load(hard_cut);}break;
+   case 3:if(playable>1){generators[selected].mode=0;redraw_frozen=true;current=(current+1+std::uniform_int_distribution<size_t>(0,playable-2)(rng))%playable;load(hard_cut);}break;
    case 4:blackout=!blackout;if(!blackout&&!mixer)redraw_frozen=true;break;
    case 5:freeze=!freeze;break;
    case 6:hard_cut=!hard_cut;break;
-   case 7:if(playable){current=(current+1)%playable;load(true);}break;
+   case 7:if(playable){generators[selected].mode=0;redraw_frozen=true;current=(current+1)%playable;load(true);}break;
    case 8:if(pm_b)selected^=1;break;
    case 9:selected=0;break;
    case 10:if(pm_b)selected=1;break;
@@ -312,6 +312,7 @@ int main(int argc,char** argv){
   }else execute(cmd);
   publish();
  };
+ if(mixer){std::fprintf(stderr,"MILK native visual shader: %s\n",mixer->generator_ready()?"ready":"unavailable; MilkDrop fallback");}
  if(has_regular){load(true);if(pm_b){selected=1;positions[1]=playable>1?1:0;load(true);selected=0;}}
  else if(!presets.empty())SDL_SetWindowTitle(window,"ROVE / MILK — idle (transition-only collection; N to select)");
  publish();
