@@ -2,7 +2,9 @@
 in vec2 uv;out vec4 color;
 uniform sampler2D liquid;uniform float aspect;uniform float zoom;uniform float density;uniform float time;uniform float grain;uniform float aperture;uniform int palette;
 uniform int viewMode;uniform float feather;uniform float roundness;uniform float vignette;uniform float hotspot;uniform float bloom;uniform float wetEdge;uniform float sediment;uniform float bubbles;uniform vec2 layerOffset;uniform float layerScale;uniform float layerRotation;uniform float layerDensity;
-uniform sampler2D materialPhase,materialOil,materialWater;uniform float materialDepth,materialEdge;
+uniform sampler2D materialPhase,materialOil,materialWater,materialFilm;
+uniform sampler2D materialPhaseB,materialOilB,materialWaterB,materialFilmB;
+uniform float materialDepth,materialEdge,glassGap;uniform int overlapMode;
 uniform sampler2D pigment;uniform int macroMode;uniform sampler2D bubbleLayer;uniform int dynamicBubbles;
 uniform sampler2D liquidB;uniform float layer;uniform float ripple;uniform float wheel;uniform int mirror;uniform float opticalTime;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
@@ -35,22 +37,24 @@ vec3 projectDyes(sampler2D source,vec2 q,int dyePalette,float dyeDensity){
 }
 // Transmitted illumination from a thin, lateral multi-material plate.
 // Compatible pigments diffuse in the state; optical overlaps add absorption.
-vec3 materialLight(vec2 q){
+vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sampler2D filmTex,vec2 q,float depth){
  q=clamp(q,vec2(.001),vec2(.999));
- vec4 ph=texture(materialPhase,q);
- vec2 d=1./vec2(textureSize(materialPhase,0));
- vec4 dx=texture(materialPhase,q+vec2(d.x,0))-texture(materialPhase,q-vec2(d.x,0));
- vec4 dy=texture(materialPhase,q+vec2(0,d.y))-texture(materialPhase,q-vec2(0,d.y));
+ vec4 ph=texture(phaseTex,q);
+ vec2 d=1./vec2(textureSize(phaseTex,0));
+ vec4 dx=texture(phaseTex,q+vec2(d.x,0))-texture(phaseTex,q-vec2(d.x,0));
+ vec4 dy=texture(phaseTex,q+vec2(0,d.y))-texture(phaseTex,q-vec2(0,d.y));
  float interfaceStrength=clamp(.47*(length(dx)+length(dy)),0.,1.);
  // Refraction is a local coordinate shift; it is not diffuse sphere lighting.
  vec2 grad=vec2(dx.x-dx.y,dy.x-dy.y);
- vec2 q2=clamp(q+grad*.0018*materialEdge,vec2(.001),vec2(.999));
- vec4 o=texture(materialOil,q2),w=texture(materialWater,q2);
+ vec4 film=texture(filmTex,q);
+ vec2 slope=vec2(texture(filmTex,q+vec2(d.x,0)).x-texture(filmTex,q-vec2(d.x,0)).x,texture(filmTex,q+vec2(0,d.y)).x-texture(filmTex,q-vec2(0,d.y)).x);
+ vec2 q2=clamp(q+(grad*.0014+slope*.0025)*materialEdge,vec2(.001),vec2(.999));
+ vec4 o=texture(oilTex,q2),w=texture(waterTex,q2);
  float fine=noise(q*215.+noise(q*41.)*5.);float coarse=noise(q*18.+noise(q*8.)*3.);
  float mottling=.38+.48*coarse+.22*noise(q*63.+11.)+.16*fine;
- float oilThickness=mottling*(.60+.58*noise(q*31.+4.));
- float waterThickness=mottling*(.75+.42*noise(q*24.+23.));
- vec3 absorb=(o.rgb*oilThickness+w.rgb*waterThickness)*materialDepth;
+ float oilThickness=film.x*glassGap*(.76+.30*mottling);
+ float waterThickness=film.y*glassGap*(.76+.30*mottling);
+ vec3 absorb=(o.rgb*oilThickness+w.rgb*waterThickness)*depth;
  // Clear oil/void show the underlying illumination, while the intervening
  // meniscus can absorb or refract it. No arbitrary white stroke.
  vec3 lamp=vec3(.85,.90,1.)*(.65+.35*noise(q*8.+15.));
@@ -60,7 +64,7 @@ vec3 materialLight(vec2 q){
  vec3 rgb=lamp*exp(-absorb);
  float incompatible=clamp(interfaceStrength*(1.-.7*clamp(w.a,0.,1.)),0.,1.);
  rgb*=exp(-incompatible*materialEdge*(1.35+.90*coarse));
- float thinFilm=interfaceStrength*interfaceStrength*.10*materialEdge*(.25+.75*noise(q*87.));
+ float thinFilm=interfaceStrength*interfaceStrength*.08*materialEdge*(.25+.75*film.w);
  rgb+=lamp*exp(-absorb*.50)*thinFilm;
  rgb*=1.-.32*ph.w;
  return rgb;
@@ -74,7 +78,7 @@ void main(){
  if(mirror>0){float a=atan(p.y,p.x)+t*.045;float sector=6.2831853/float(mirror==1?4:6);a=abs(mod(a+sector*.5,sector)-sector*.5);glass=length(p)*vec2(cos(a),sin(a));}
  // Emulate moving, irregular glass refraction; no change to the liquid state.
  glass+=ripple*.045*vec2(sin(glass.y*18.+glass.x*4.+t*.73),cos(glass.x*16.-glass.y*3.-t*.56));
- vec2 q=glass*(viewMode==0?.39:.46)+.5;vec3 rgb=macroMode==2?materialLight(q):projectDyes(liquid,q,palette,density);
+ vec2 q=glass*(viewMode==0?.39:.46)+.5;vec3 rgb=macroMode==2?materialLight(materialPhase,materialOil,materialWater,materialFilm,q,materialDepth):projectDyes(liquid,q,palette,density);
  vec4 ink=texture(pigment,clamp(q,vec2(.002),vec2(.998)));vec3 inkLight=exp(-ink.rgb);
  if(macroMode!=2)rgb=macroMode==1?inkLight:rgb*mix(vec3(1.),inkLight,clamp(ink.a,0.,1.));
  if(macroMode==1&&dynamicBubbles!=0){vec4 b=texture(bubbleLayer,clamp(q,vec2(.002),vec2(.998)));float visibility=1.-.72*clamp(ink.a,0.,1.);rgb=rgb*(1.-b.a*visibility)+b.rgb*visibility;}
@@ -82,6 +86,15 @@ void main(){
  if(layer>.001&&macroMode!=2){vec2 b=rot(layerRotation+t*.028)*glass*.34/max(layerScale,.2)+.5+layerOffset;vec3 other=projectDyes(liquidB,b,(palette+1)%4,layerDensity);
   float maskB=1.-smoothstep(.72,1.15,length(glass+vec2(.16,-.10)));
   rgb=mix(rgb,1.-(1.-rgb)*(1.-other*.75),layer*maskB*.80);
+ }
+ if(layer>.001&&macroMode==2){
+  vec2 b=rot(layerRotation+t*.028)*glass*.39/max(layerScale,.2)+.5+layerOffset;
+  float maskB=1.-smoothstep(.72,1.15,length(glass+vec2(.16,-.10)));
+  float a=clamp(layer*maskB,0.,1.);
+  vec3 other=materialLight(materialPhaseB,materialOilB,materialWaterB,materialFilmB,b,layerDensity);
+  // Serial filters multiply transmission; separate projectors add irradiance.
+  if(overlapMode==0)rgb*=mix(vec3(1.),other,a);
+  else rgb=(rgb+a*other)/(1.+.45*a);
  }
  // Segmented translucent filters, on a separate motorised wheel.
  if(wheel>.001){float a=atan(p.y+.12,p.x-.16)-t*.14;float k=(a/6.2831853+.5)*6.;vec3 filterColor=.48+.52*cos(6.2831853*(floor(k+.5)/6.+vec3(0.,.333,.667)));rgb*=mix(vec3(1.),max(filterColor,vec3(.16)),wheel);}
