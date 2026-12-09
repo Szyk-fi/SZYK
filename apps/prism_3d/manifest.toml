@@ -1,4 +1,4 @@
 id = "prism_3d"
 name = "Prism 3D"
 category = "utility"
-description = "GPU graphics lab: animated ray-marched 3D worlds, workload tiers, and measured host queue throughput against the ROVE display budget."
+description = "Live GPU visual performance lab with original electronic demo, reactive 3D geometry and playable visual controls."
