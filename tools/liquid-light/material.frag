@@ -22,7 +22,7 @@ float pockets(vec2 p,float scale,float salt){
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
   vec2 c=id+vec2(x,y);float h=hash(c+salt);vec2 v=q-c-.5-.65*(vec2(hash(c+salt+21.),hash(c+salt+53.))-.5);
   float a=atan(v.y,v.x);float r=.12+.34*pow(h,1.8);
-  d=min(d,(length(v)-r*(1.+.10*sin(a*3.+h*13.)+.055*sin(a*5.)))/scale);
+  d=min(d,(length(v)-r*(1.+.043*sin(a*3.+h*13.)+.022*sin(a*5.)))/scale);
  }return d;
 }
 vec4 normalized(vec4 p){p=max(p,0.);return p/max(dot(p,vec4(1)),1e-6);}
@@ -31,7 +31,7 @@ vec2 safeUV(vec2 p){return clamp(p,texel*.5,1.-texel*.5);}
 float activity(vec2 p){vec4 w=texture(waterIn,safeUV(p));vec4 o=texture(oilIn,safeUV(p));return .65*w.a+.035*dot(w.rgb+o.rgb,vec3(.333333));}
 void main(){
  if(reset!=0){
-  vec2 p=uv+.055*vec2(fb(uv*7.+seed)-.5,fb(uv*7.+seed+17.)-.5);
+  vec2 p=uv+.046*vec2(fb(uv*7.+seed)-.5,fb(uv*7.+seed+17.)-.5);
   vec2 delta=p-vec2(.46,.51);float r=length(delta);
   float clouds=fb(p*11.+seed);float fold=fb(p*25.+seed);
   float front=r-(.17+.075*(clouds-.5)+.035*sin(atan(delta.y,delta.x)*5.+fold*6.));
@@ -47,11 +47,12 @@ void main(){
   float thin=fb(p*16.+seed+23.);float fine=fb(p*95.+seed);
   vec3 o=mix(vec3(5.5,3.8,.18),vec3(3.1,.12,.55),smoothstep(.24,.74,thin));
   o=mix(o,vec3(.17,.13,2.1),smoothstep(.67,.87,thin));
-  o*=.26+1.50*clouds+.50*fine;
+  o*=.15+1.58*clouds+.65*fine;
   vec3 w=mix(vec3(6.5,5.9,1.9),vec3(.20,6.2,2.1),1.-smoothstep(-.04,.035,front));
-  float veins=pow(1.-abs(2.*fb(p*28.+vec2(0.,atan(delta.y,delta.x)*2.))-1.),6.);
+  float veins=pow(1.-abs(2.*fb(p*28.+vec2(0.,atan(delta.y,delta.x)*2.))-1.),9.);
+  float striation=fb(vec2(atan(delta.y,delta.x)*9.,r*48.)+seed);
   float pool=exp(-pow((r-.097-.05*(fold-.5))/.051,2.));
-  w=mix(w,vec3(.045,.35,.08),pool*(.40+.60*fold)*(1.-.66*veins));
+  w=mix(w,vec3(.045,.35,.08),pool*(.22+.78*fold)*(.65+.35*striation)*(1.-.78*veins));
   w*=.84+.26*fine;
   w=mix(w,vec3(8.5,8.5,8.5),1.-smoothstep(.021,.055,r+.018*(fold-.5)));
   if(recipe==1){w=w.bgr;o=o.gbr;}
