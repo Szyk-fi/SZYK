@@ -7,7 +7,7 @@ struct LiquidLight{
 }
 const MODES:[&str;3]=["CLASSIC PLATES","FLUORESCENT MACRO","MATERIAL FIELD"];
 const CARRIERS:[&str;6]=["OIL DYE","WATER DYE","CLEAR DISPLACER","DENSE ABSORBER","AIR POCKET","HALO DYE"];
-const RECIPES:[&str;3]=["COBALT / MAGENTA","AMBER / VIOLET","JADE / CRIMSON"];
+const RECIPES:[&str;4]=["COBALT / MAGENTA","AMBER / VIOLET","JADE / CRIMSON","OPEN PLATE"];
 const INTERACTION:[&str;4]=["diffusion","bleed","materialdepth","materialedge"];
 const DYES:[&str;12]=["HOT PINK","CYAN","COBALT","LIME","YELLOW","ORANGE","RED","VIOLET","BLACK","PALE CREAM","JADE","ROSE"];
 const VIEWS:[&str;3]=["ROUND","FULL FRAME","ROUNDED FRAME"];
@@ -60,7 +60,7 @@ impl LiquidLight{
   47=>{self.tension=(self.tension+d*2).clamp(0,100);self.set("tension",self.tension as f32/100.);}
   38=>{self.macro_mode=(self.macro_mode as i32+d).rem_euclid(3) as usize;self.set("macro",self.macro_mode as f32);}
   49=>{self.carrier=(self.carrier as i32+d).rem_euclid(6) as usize;self.set("carrier",self.carrier as f32);}
-  50=>{self.recipe=(self.recipe as i32+d).rem_euclid(3) as usize;self.set("recipe",self.recipe as f32);}
+  50=>{self.recipe=(self.recipe as i32+d).rem_euclid(4) as usize;self.set("recipe",self.recipe as f32);}
   51..=54=>{let k=self.selected-51;let (min,max)=if k==2{(20,300)}else{(0,100)};self.interaction[k]=(self.interaction[k]+d*2).clamp(min,max);self.set(INTERACTION[k],self.interaction[k] as f32/100.);}
   39=>{self.dye=(self.dye as i32+d).rem_euclid(12) as usize;self.set("dye",self.dye as f32);}
   40=>{self.drop_size=(self.drop_size+d*2).clamp(8,160);self.set("dropsize",self.drop_size as f32/1000.);}
