@@ -1,4 +1,4 @@
 id = "liquid_light"
 name = "LIQUID LIGHT"
 category = "utility"
-description = "V7 analogue liquid light instrument with a 2D material-field engine, separate carrier dyes, selective diffusion, optical transmission and live pipette controls."
+description = "V9 analogue liquid light instrument with pressure-responsive material interfaces, separate carrier dyes, evolving film depth and dual optical projection."
