@@ -29,7 +29,8 @@ public:
   posix_spawn_file_actions_adddup2(&actions,p[1],STDOUT_FILENO);
   posix_spawn_file_actions_addclose(&actions,p[0]);posix_spawn_file_actions_addclose(&actions,p[1]);
   const char* args[]={"ffmpeg","-nostdin","-loglevel","error","-re","-stream_loop","-1","-i",path,"-an","-vf","scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=30","-pix_fmt","rgb24","-f","rawvideo","pipe:1",nullptr};
-  int result=posix_spawnp(&pid,"ffmpeg",&actions,nullptr,const_cast<char* const*>(args),environ);
+  std::array<char*,32> argv{};static_assert(sizeof(args)/sizeof(args[0])<=32);for(size_t k=0;k<sizeof(args)/sizeof(args[0]);k++)argv[k]=const_cast<char*>(args[k]);
+  int result=posix_spawnp(&pid,"ffmpeg",&actions,nullptr,argv.data(),environ);
   posix_spawn_file_actions_destroy(&actions);close(p[1]);if(result){close(p[0]);pid=-1;return false;}fd=p[0];
   reader=std::thread([this]{
    std::vector<unsigned char> frame(Bytes);
