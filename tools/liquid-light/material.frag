@@ -110,6 +110,12 @@ void main(){
   float large=pockets(p,9.,seed+7.);float medium=pockets(p,31.,seed+31.);float small=pockets(p,90.,seed+73.);
   float ring=exp(-pow((r-.235)/.12,2.));
   float d=min(large,min(medium+.0018*(1.-ring),small+.0025*(1.-ring)));
+  // Experimental dishes differ in initial topology, not just hue.
+  if(recipe==8)d=min(pockets(p,5.5,seed+7.),pockets(p,21.,seed+31.)+.006);
+  if(recipe==9)d=min(pockets(p+vec2(.045*sin(p.y*18.),0),12.,seed+7.),pockets(p,47.,seed+31.));
+  if(recipe==10)d=pockets(p,92.,seed+31.);
+  if(recipe==11)d=min(pockets(p,7.,seed+7.),pockets(p,56.,seed+31.));
+  if(recipe==12)d=.035*(fb(vec2(p.x*7.+3.*fb(p*9.),p.y*25.)+seed)-.53);
   float oil=1.-smoothstep(-.0015,.0015,d);
   oil*=(recipe==3||recipe>=4)?smoothstep(recipe==4?.27:.35,recipe==4?.50:.55,clouds):smoothstep(-.012,.025,front);
   float clear=(1.-smoothstep(-.0008,.0008,pockets(p,51.,seed+141.)))*(1.-oil)*(recipe>=3?1.:smoothstep(.19,.28,r))*smoothstep(.52,.75,fold)*.92;
@@ -156,16 +162,20 @@ void main(){
    }else if(recipe==6){ // dusty rose / plum
     oilA=vec3(1.05,2.45,.56);oilB=vec3(.35,.75,.23);
     waterA=vec3(.35,2.05,1.21);waterB=vec3(.10,.52,.33);
-   }else{ // silver sage
+   }else if(recipe==7){ // silver sage
     oilA=vec3(1.75,1.1,.79);oilB=vec3(.62,.44,.49);
     waterA=vec3(.83,.64,1.95);waterB=vec3(.20,.17,.45);
-   }
+   }else if(recipe==8){oilA=vec3(.09,.95,3.8);oilB=vec3(3.2,5.1,6.8);waterA=vec3(.25,2.4,5.2);waterB=vec3(.08,.38,1.8);}
+   else if(recipe==9){oilA=vec3(4.2,1.2,.19);oilB=vec3(.18,.09,.43);waterA=vec3(2.5,.38,.27);waterB=vec3(.07,.12,.33);}
+   else if(recipe==10){oilA=vec3(5.5);oilB=vec3(.35);waterA=vec3(2.2);waterB=vec3(.09);}
+   else if(recipe==11){oilA=vec3(5.4,.15,1.9);oilB=vec3(.16,.06,4.7);waterA=vec3(.08,5.1,2.5);waterB=vec3(.09,.48,.06);}
+   else{oilA=vec3(7.5);oilB=vec3(3.8);waterA=vec3(.27,1.0,2.4);waterB=vec3(.055,.20,.42);}
    o=mix(oilA,oilB,smoothstep(.38,.72,thin))*(.48+1.35*wash+.20*grain);
    w=mix(waterA,waterB,smoothstep(.25,.78,streak))*(.52+1.1*clouds+.24*fine);
    // Denser, narrow fluid folds within the original carrier.
    w+=vec3(.28)*pow(1.-abs(2.*streak-1.),8.);
   }
-  float particles=pow(fb(p*217.+seed*2.),3.)+.32*pow(n(p*450.+seed),9.);
+  float particles=pow(fb(p*217.+seed*2.),3.)+.32*pow(n(p*450.+seed),9.);if(recipe==10)particles=clamp(particles*2.7,0.,1.);
   oilOut=vec4(o*phaseOut.x,particles*phaseOut.x);waterOut=vec4(w*phaseOut.y,0.);
   // Relative local film depth (oil, water), residual squeeze and wetting.
   float h=.40+1.05*fb(p*9.+seed+81.);
