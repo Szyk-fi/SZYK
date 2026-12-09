@@ -1,4 +1,4 @@
 id = "liquid_light"
 name = "LIQUID LIGHT"
 category = "utility"
-description = "V11A analogue liquid light instrument with a variable-mobility pressure solver, selective carrier dye transport, dual optical plates and live RGB pipette."
+description = "V11 analogue liquid light instrument with multigrid pressure, conservative material transport, optical plate mixing and a live RGB pipette."
