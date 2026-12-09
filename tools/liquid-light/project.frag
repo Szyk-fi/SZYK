@@ -41,21 +41,25 @@ vec3 materialLight(vec2 q){
  vec2 d=1./vec2(textureSize(materialPhase,0));
  vec4 dx=texture(materialPhase,q+vec2(d.x,0))-texture(materialPhase,q-vec2(d.x,0));
  vec4 dy=texture(materialPhase,q+vec2(0,d.y))-texture(materialPhase,q-vec2(0,d.y));
- float interfaceStrength=clamp(.65*(length(dx)+length(dy)),0.,1.);
+ float interfaceStrength=clamp(.47*(length(dx)+length(dy)),0.,1.);
  // Refraction is a local coordinate shift; it is not diffuse sphere lighting.
  vec2 grad=vec2(dx.x-dx.y,dy.x-dy.y);
  vec2 q2=clamp(q+grad*.0018*materialEdge,vec2(.001),vec2(.999));
  vec4 o=texture(materialOil,q2),w=texture(materialWater,q2);
- float mottling=.52+.28*noise(q*19.)+.15*noise(q*61.+11.)+.10*noise(q*200.);
+ float fine=noise(q*215.+noise(q*41.)*5.);float coarse=noise(q*18.+noise(q*8.)*3.);
+ float mottling=.38+.48*coarse+.22*noise(q*63.+11.)+.16*fine;
  float oilThickness=mottling*(.60+.58*noise(q*31.+4.));
  float waterThickness=mottling*(.75+.42*noise(q*24.+23.));
  vec3 absorb=(o.rgb*oilThickness+w.rgb*waterThickness)*materialDepth;
  // Clear oil/void show the underlying illumination, while the intervening
  // meniscus can absorb or refract it. No arbitrary white stroke.
  vec3 lamp=vec3(.85,.90,1.)*(.65+.35*noise(q*8.+15.));
+ // A weak dyed backing filter is visible through clear and air regions.
+ vec3 backing=mix(vec3(2.8,1.3,.16),vec3(.65,.15,1.2),noise(q*22.+7.));
+ absorb+=backing*(ph.z*.85+ph.w*.45);
  vec3 rgb=lamp*exp(-absorb);
  float incompatible=clamp(interfaceStrength*(1.-.7*clamp(w.a,0.,1.)),0.,1.);
- rgb*=exp(-incompatible*materialEdge*3.1);
+ rgb*=exp(-incompatible*materialEdge*(1.35+.90*coarse));
  float thinFilm=interfaceStrength*interfaceStrength*.10*materialEdge*(.25+.75*noise(q*87.));
  rgb+=lamp*exp(-absorb*.50)*thinFilm;
  rgb*=1.-.32*ph.w;
@@ -75,7 +79,7 @@ void main(){
  if(macroMode!=2)rgb=macroMode==1?inkLight:rgb*mix(vec3(1.),inkLight,clamp(ink.a,0.,1.));
  if(macroMode==1&&dynamicBubbles!=0){vec4 b=texture(bubbleLayer,clamp(q,vec2(.002),vec2(.998)));float visibility=1.-.72*clamp(ink.a,0.,1.);rgb=rgb*(1.-b.a*visibility)+b.rgb*visibility;}
  // A second, independently evolving plate projected at an offset.
- if(layer>.001){vec2 b=rot(layerRotation+t*.028)*glass*.34/max(layerScale,.2)+.5+layerOffset;vec3 other=projectDyes(liquidB,b,(palette+1)%4,layerDensity);
+ if(layer>.001&&macroMode!=2){vec2 b=rot(layerRotation+t*.028)*glass*.34/max(layerScale,.2)+.5+layerOffset;vec3 other=projectDyes(liquidB,b,(palette+1)%4,layerDensity);
   float maskB=1.-smoothstep(.72,1.15,length(glass+vec2(.16,-.10)));
   rgb=mix(rgb,1.-(1.-rgb)*(1.-other*.75),layer*maskB*.80);
  }
