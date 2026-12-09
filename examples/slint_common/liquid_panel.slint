@@ -27,7 +27,7 @@ export component LiquidPanel inherits Rectangle {
         padding: 7px; spacing: 5px;
         HorizontalLayout {
             height: 30px; spacing: 4px;
-            Text { text: "LIQUID LIGHT / V11"; color: #edf4fa; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: "LIQUID LIGHT / V12"; color: #edf4fa; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
             Button { text: "START"; clicked => { root.action(159,0); } }
             Button { text: "STOP"; clicked => { root.action(160,0); } }
             Button { text: "ADVANCED"; clicked => { root.advanced(); } }
@@ -65,6 +65,7 @@ export component LiquidPanel inherits Rectangle {
                     Button { text: "DYE"; clicked => { root.page=0; } }
                     Button { text: "RGB"; clicked => { root.page=1; } }
                     Button { text: "OPTICS"; clicked => { root.page=2; } }
+                    Button { text: "FILM"; clicked => { root.page=3; } }
                 }
                 if root.page == 0 : VerticalLayout {
                     vertical-stretch: 1; spacing: 3px;
@@ -91,6 +92,19 @@ export component LiquidPanel inherits Rectangle {
                     LiquidControl { label: "GREEN"; value: root.values[1]; maximum: 255; change(v) => { root.action(121,v); } }
                     LiquidControl { label: "BLUE"; value: root.values[2]; maximum: 255; change(v) => { root.action(122,v); } }
                     Text { text: "RGB transmission / 0–255"; color: #a4bbc8; font-size: 11px; }
+                }
+                if root.page == 3 : VerticalLayout {
+                    vertical-stretch: 1; spacing: 3px;
+                    for row[r] in [0,1,2] : HorizontalLayout {
+                        spacing: 3px;
+                        for choice[c] in [0,1] : Button {
+                            text: ["BURNT AMBER","FADED REVERSAL","OXIDISED RED","TOBACCO MOSS","DUSTY VIOLET","WARM SILVER"][r*2+c];
+                            clicked => { root.action(171+r*2+c,0); }
+                        }
+                    }
+                    Button { text: "ORIGINAL"; clicked => { root.action(170,0); } }
+                    Text { text: root.state[70]; color: #b7c9d3; font-size: 11px; }
+                    LiquidControl { label: "INTENSITY"; value: root.values[10]; change(v) => { root.action(177,v); } }
                 }
                 if root.page == 2 : VerticalLayout {
                     vertical-stretch: 1; spacing: 3px;
