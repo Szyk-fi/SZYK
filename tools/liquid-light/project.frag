@@ -134,7 +134,12 @@ void main(){
  if(macroMode!=0){
   // Projector/film response in linear light: deep blacks and a gentle shoulder.
   rgb=max(rgb,vec3(0.));rgb=rgb*(1.17/(1.+.17*rgb));
-  rgb=pow(rgb,vec3(macroMode==2?.83:.80));
+  if(macroMode==2){
+   // Bright transmissive pools and deep blacks: reference-inspired film
+   // response, with a soft shoulder above the bright end of the range.
+   rgb=pow(max(rgb,0.),vec3(.78));
+   rgb=rgb*1.48/(1.+.20*rgb);
+  }else rgb=pow(rgb,vec3(.80));
   rgb+=g*.38*sqrt(max(rgb,vec3(.003)));
  }else rgb=pow(max(rgb,0.),vec3(.72))+g;
  float falloff=1.-vignette*.55*smoothstep(.15,1.35,length(screen));
