@@ -6,6 +6,9 @@ in vec2 uv;
 layout(location=0) out vec4 phaseOut;
 layout(location=1) out vec4 oilOut;
 layout(location=2) out vec4 waterOut;
+layout(location=3) out vec4 filmOut;
+uniform sampler2D filmIn;
+uniform float filmMobility;
 uniform sampler2D phaseIn,oilIn,waterIn;
 uniform int reset,drip,carrier,recipe;
 uniform float time,seed,speed,viscosity,tension,diffusion,bleed,branching,spread,radius,pressure;
@@ -51,7 +54,10 @@ void main(){
   w=mix(w,vec3(8.5,8.5,8.5),1.-smoothstep(.021,.055,r+.018*(fold-.5)));
   if(recipe==1){w=w.bgr;o=o.gbr;}
   if(recipe==2){w=mix(w,vec3(2.4,.22,4.2),.65);o=o.brg;}
-  oilOut=vec4(o*phaseOut.x,0.);waterOut=vec4(w*phaseOut.y,0.);return;
+  oilOut=vec4(o*phaseOut.x,0.);waterOut=vec4(w*phaseOut.y,0.);
+  // Relative local film depth (oil, water), residual squeeze and wetting.
+  float h=.40+1.05*fb(p*9.+seed+81.);
+  filmOut=vec4(h*(.55+.70*thin),h*(.65+.55*fold),0.,.4+.55*clouds);return;
  }
  vec2 p=uv-.5;float t=time*.43;
  vec2 flow=vec2(-p.y,p.x)*.002+vec2(sin(p.y*8.+t),cos(p.x*7.-t))*.0008;
@@ -60,16 +66,26 @@ void main(){
  float finger=.55+.45*sin(a*13.+2.*sin(a*4.)+rr*50.+fb(uv*30.+seed)*4.);
  flow+=d*exp(-rr*rr*65.)*spread*.018*(.45+.55*finger);
  vec2 press=uv-pressCenter;flow+=press*exp(-dot(press,press)*12.)*pressure*.009;
+ // A confined film flows down gradients of local loading. This is a
+ // lubrication-inspired relaxation, not a calibrated pressure PDE.
+ vec4 fl=texture(filmIn,uv);
+ vec4 flx=texture(filmIn,safeUV(uv+vec2(texel.x,0)))-texture(filmIn,safeUV(uv-vec2(texel.x,0)));
+ vec4 fly=texture(filmIn,safeUV(uv+vec2(0,texel.y)))-texture(filmIn,safeUV(uv-vec2(0,texel.y)));
+ vec4 here=normalized(texture(phaseIn,uv));
+ vec2 grad=vec2(dot(flx.xy,here.xy)+flx.z,dot(fly.xy,here.xy)+fly.z);
+ flow-=grad*filmMobility*.0025*pow(clamp(dot(fl.xy,here.xy)+.25,.25,1.8),2.);
  vec2 q=safeUV(uv-flow*speed*(1.-.55*viscosity));
  vec4 ph=normalized(texture(phaseIn,q));vec4 o=texture(oilIn,q),w=texture(waterIn,q);
  vec3 oc=clamp(o.rgb/max(ph.x,.0001),0.,12.),wc=clamp(w.rgb/max(ph.y,.0001),0.,12.);
  float phaseDiff=.010+.015*(1.-tension);
  float halo=clamp(w.a/max(ph.y,.0001),0.,1.),haloFlux=0.;
  vec3 od=vec3(0),wd=vec3(0),oilFlux=vec3(0),waterFlux=vec3(0);vec4 lap=vec4(0);
+ vec4 film=texture(filmIn,q),filmLap=vec4(0);
  for(int j=0;j<4;j++){
   vec2 off=j==0?vec2(texel.x,0):j==1?vec2(-texel.x,0):j==2?vec2(0,texel.y):vec2(0,-texel.y);
   vec2 pos=safeUV(q+off);vec4 f=normalized(texture(phaseIn,pos));
   lap+=f-ph;
+  filmLap+=texture(filmIn,pos)-film;
   // Same-carrier diffusion only; no direct oil-to-water flux.
   vec4 on=texture(oilIn,pos),wn=texture(waterIn,pos);
   vec3 onc=clamp(on.rgb/max(f.x,.0001),0.,12.),wnc=clamp(wn.rgb/max(f.y,.0001),0.,12.);
@@ -94,6 +110,15 @@ void main(){
  vec3 exchange=(o.rgb/max(pNew.x,.0001)-w.rgb/max(pNew.y,.0001))*min(pNew.x,pNew.y)*permeability*bleed*.10;
  o.rgb-=exchange;w.rgb+=exchange;
  w.a=permeability*pNew.y;
+ // Film depth follows local liquid motion and slowly levels.
+ // Pressure thins the center of the glass gap and thickens its shoulder.
+ float pressR=length(uv-pressCenter);
+ float load=pressure*(exp(-pressR*pressR*90.)-.42*exp(-pow((pressR-.15)/.075,2.)));
+ film.xy+=filmLap.xy*(.025+.12*filmMobility)*(1.-.55*viscosity);
+ film.z=clamp(film.z+filmLap.z*.12+load*.045-film.z*.018,-1.,1.);
+ film.xy+=(vec2(1.)-film.xy)*.002;
+ film.xy-=load*.014*vec2(1.,.72);
+ film.w=clamp(film.w+filmLap.w*.025+.012*(pNew.y-film.w),0.,1.);
  if(drip!=0){
   float R=radius*(.86+.13*finger+.08*(fb(uv*36.+seed)-.5));
   float f=1.-smoothstep(R*.78,R,rr);
@@ -104,8 +129,10 @@ void main(){
   vec4 target=vec4(0);target[k]=1.;
   float displace=carrier==5?f*.83:f;
   pNew=normalized(mix(pNew,target,displace));o*=1.-displace;w*=1.-displace;
-  if(k==0)o.rgb+=ink*displace*(carrier==3?1.65:1.);
-  if(k==1){w.rgb+=ink*displace;w.a+=(carrier==5?1.:0.)*displace;}
+  if(k==0){o.rgb+=ink*displace*(carrier==3?1.65:1.);film.x=mix(film.x,1.6,displace*.72);}
+  if(k==1){w.rgb+=ink*displace;w.a+=(carrier==5?1.:0.)*displace;film.y=mix(film.y,1.45,displace*.72);}
+  if(k>=2)film.xy*=1.-displace*.24;
  }
- phaseOut=pNew;oilOut=clamp(o,0.,12.);waterOut=clamp(w,0.,12.);
+ film.xy=clamp(film.xy,vec2(.18),vec2(2.4));
+ phaseOut=pNew;oilOut=clamp(o,0.,12.);waterOut=clamp(w,0.,12.);filmOut=film;
 }
