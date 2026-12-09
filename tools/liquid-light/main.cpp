@@ -74,9 +74,31 @@ int main(int argc,char** argv){
   if(argc>2&&std::string(argv[2])=="--control"){int flags=fcntl(STDIN_FILENO,F_GETFL);if(flags>=0)fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK);}
   const bool controlled=argc>2&&std::string(argv[2])=="--control";
   PreviewPipe previewPipe(controlled);LiquidPreview monitor(controlled);bool previewOn=controlled;Uint32 previewAt=0;
-  std::deque<std::array<float,2>> touchDrops;
+   auto pointerUV=[&](float sx,float sy){
+    int dw=0,dh=0;SDL_GL_GetDrawableSize(w,&dw,&dh);float aspect=float(std::max(dw,1))/std::max(dh,1);
+    float fit=view==0?zoom:std::max(aspect,1.f)*std::max(zoom,1.f);
+    float gx=(2.f*sx-1.f)*aspect/fit;
+    float gy=(1.f-2.f*sy)/fit;
+    if(mirror>0){
+     float a=std::atan2(gy,gx)+time*.045f,sector=6.2831853f/(mirror==1?4.f:6.f);
+     a=std::abs(a+sector*.5f-sector*std::floor((a+sector*.5f)/sector)-sector*.5f);
+     float rr=std::hypot(gx,gy);gx=rr*std::cos(a);gy=rr*std::sin(a);
+    }
+    const float ox=gx,oy=gy;
+    gx+=ripple*.045f*std::sin(oy*18.f+ox*4.f+time*.73f);
+    gy+=ripple*.045f*std::cos(ox*16.f-oy*3.f-time*.56f);
+    float x,y;
+    if(macroMode==2&&targetPlate==1){
+     const float angle=layerRotation+time*.028f,c=std::cos(angle),s=std::sin(angle);
+     x=(c*gx+s*gy)*.39f/std::max(layerScale,.2f)+.5f+offsetX;
+     y=(-s*gx+c*gy)*.39f/std::max(layerScale,.2f)+.5f+offsetY;
+    }else{
+     float scale=view==0?.39f:.46f;x=gx*scale+.5f;y=gy*scale+.5f;
+    }
+    return std::array<float,2>{std::clamp(x,0.f,1.f),std::clamp(y,0.f,1.f)};
+   };
   auto command=[&](const std::string& s){std::istringstream in(s);std::string key;float a=0,b=0;in>>key>>a>>b;if(!std::isfinite(a)||!std::isfinite(b))return;
-   if(key=="speed")speed=std::clamp(a,0.f,2.f);else if(key=="viscosity")viscosity=std::clamp(a,0.f,1.f);else if(key=="density")density=std::clamp(a,.2f,2.f);else if(key=="zoom")zoom=std::clamp(a,.55f,3.f);else if(key=="grain")grain=std::clamp(a,0.f,.1f);else if(key=="palette")palette=std::clamp(int(a),0,3);else if(key=="aperture")view=a!=0?0:1;else if(key=="view")view=std::clamp(int(a),0,2);else if(key=="feather")feather=std::clamp(a,.002f,.25f);else if(key=="roundness")roundness=std::clamp(a,.02f,.48f);else if(key=="vignette")vignette=std::clamp(a,0.f,1.f);else if(key=="hotspot")hotspot=std::clamp(a,0.f,1.f);else if(key=="bloom")bloom=std::clamp(a,0.f,1.f);else if(key=="branching")branching=std::clamp(a,0.f,1.f);else if(key=="bubbles")bubbles=std::clamp(a,0.f,1.f);else if(key=="wetedge")wetEdge=std::clamp(a,0.f,1.f);else if(key=="sediment")sediment=std::clamp(a,0.f,1.f);else if(key=="offsetx")offsetX=std::clamp(a,-.3f,.3f);else if(key=="offsety")offsetY=std::clamp(a,-.3f,.3f);else if(key=="layerscale")layerScale=std::clamp(a,.5f,2.f);else if(key=="layerrotation")layerRotation=std::clamp(a,-3.1416f,3.1416f);else if(key=="layerdensity")layerDensity=std::clamp(a,.2f,2.f);else if(key=="layerspeed")layerSpeed=std::clamp(a,0.f,2.f);else if(key=="layerviscosity")layerViscosity=std::clamp(a,0.f,1.f);else if(key=="preset")applyPreset(unsigned(std::clamp(int(a),0,5)));else if(key=="pause")paused=a!=0;else if(key=="blackout")black=a!=0;else if(key=="reset"){seed+=37.;reset=true;inkReset=true;drops.clear();drip=false;spread=0.f;}else if(key=="squeeze")squeeze=std::clamp(a,-1.f,1.f);else if(key=="agitation")agitation=std::clamp(a,0.f,2.f);else if(key=="pressure"){px=std::clamp(a,0.f,1.f);py=std::clamp(b,0.f,1.f);}else if(key=="plate")plate=std::clamp(int(a),0,2);else if(key=="ripple")ripple=std::clamp(a,0.f,1.f);else if(key=="wheel")wheel=std::clamp(a,0.f,1.f);else if(key=="mirror")mirror=std::clamp(int(a),0,2);else if(key=="layer")layer=std::clamp(a,0.f,1.f);else if(key=="drop"){inject=std::clamp(int(a),0,3);injectSize=std::clamp(b,.008f,.16f);}else if(key=="macro"){const int next=std::clamp(int(a),0,2);if(next!=macroMode){macroMode=next;inkReset=true;reset=true;drops.clear();drip=false;spread=0.f;}}else if(key=="dye"){dyeIndex=std::clamp(int(a),0,11);dye=dyes[dyeIndex];}else if(key=="rgb"){float c;if(in>>c&&std::isfinite(c)){dye={std::clamp(a,.003f,.995f),std::clamp(b,.003f,.995f),std::clamp(c,.003f,.995f)};}}else if(key=="dropsize")dropSize=std::clamp(a,.008f,.16f);else if(key=="spread")dropSpread=std::clamp(a,0.f,2.f);else if(key=="drip"){queueDrip(std::clamp(a,0.f,1.f),std::clamp(b,0.f,1.f),carrier);}else if(key=="carrier")carrier=std::clamp(int(a),0,5);else if(key=="recipe"){recipe=std::clamp(int(a),0,3);if(macroMode==2){reset=true;inkReset=true;drops.clear();spread=0.f;}}else if(key=="diffusion")diffusion=std::clamp(a,0.f,1.f);else if(key=="bleed")bleed=std::clamp(a,0.f,1.f);else if(key=="materialdepth")materialDepth=std::clamp(a,.2f,3.f);else if(key=="materialedge")materialEdge=std::clamp(a,0.f,1.f);else if(key=="targetplate")targetPlate=std::clamp(int(a),0,1);else if(key=="overlap")overlapMode=std::clamp(int(a),0,1);else if(key=="glassgap")glassGap=std::clamp(a,.3f,2.f);else if(key=="mobility")mobility=std::clamp(a,0.f,1.f);else if(key=="fingering")fingering=std::clamp(a,0.f,1.f);else if(key=="marangoni")marangoni=std::clamp(a,0.f,1.f);else if(key=="filament")filament=std::clamp(a,0.f,1.f);else if(key=="micrograin")micrograin=std::clamp(a,0.f,1.f);else if(key=="capillary")capillary=std::clamp(a,0.f,1.f);else if(key=="preview")previewOn=a!=0;else if(key=="touchdrip"){if(touchDrops.size()<64)touchDrops.push_back({std::clamp(a,0.f,1.f),std::clamp(b,0.f,1.f)}); }else if(key=="physical"){bool next=a!=0;if(next!=dynamicBubbles){dynamicBubbles=next;if(macroMode==1)inkReset=true;}}else if(key=="merge")merging=std::clamp(a,0.f,1.f);else if(key=="tension")tension=std::clamp(a,0.f,1.f);else if(key=="addbubble"){if(macroMode==2){queueDrip(std::clamp(a,0.f,1.f),std::clamp(b,0.f,1.f),4);}else if(macroMode==1&&dynamicBubbles){world.add(std::clamp(a,0.f,1.f),std::clamp(b,0.f,1.f),dropSize*.6f);bubbleDirty=true;}}else if(key=="quit")running=false;};
+   if(key=="speed")speed=std::clamp(a,0.f,2.f);else if(key=="viscosity")viscosity=std::clamp(a,0.f,1.f);else if(key=="density")density=std::clamp(a,.2f,2.f);else if(key=="zoom")zoom=std::clamp(a,.55f,3.f);else if(key=="grain")grain=std::clamp(a,0.f,.1f);else if(key=="palette")palette=std::clamp(int(a),0,3);else if(key=="aperture")view=a!=0?0:1;else if(key=="view")view=std::clamp(int(a),0,2);else if(key=="feather")feather=std::clamp(a,.002f,.25f);else if(key=="roundness")roundness=std::clamp(a,.02f,.48f);else if(key=="vignette")vignette=std::clamp(a,0.f,1.f);else if(key=="hotspot")hotspot=std::clamp(a,0.f,1.f);else if(key=="bloom")bloom=std::clamp(a,0.f,1.f);else if(key=="branching")branching=std::clamp(a,0.f,1.f);else if(key=="bubbles")bubbles=std::clamp(a,0.f,1.f);else if(key=="wetedge")wetEdge=std::clamp(a,0.f,1.f);else if(key=="sediment")sediment=std::clamp(a,0.f,1.f);else if(key=="offsetx")offsetX=std::clamp(a,-.3f,.3f);else if(key=="offsety")offsetY=std::clamp(a,-.3f,.3f);else if(key=="layerscale")layerScale=std::clamp(a,.5f,2.f);else if(key=="layerrotation")layerRotation=std::clamp(a,-3.1416f,3.1416f);else if(key=="layerdensity")layerDensity=std::clamp(a,.2f,2.f);else if(key=="layerspeed")layerSpeed=std::clamp(a,0.f,2.f);else if(key=="layerviscosity")layerViscosity=std::clamp(a,0.f,1.f);else if(key=="preset")applyPreset(unsigned(std::clamp(int(a),0,5)));else if(key=="pause")paused=a!=0;else if(key=="blackout")black=a!=0;else if(key=="reset"){seed+=37.;reset=true;inkReset=true;drops.clear();drip=false;spread=0.f;}else if(key=="squeeze")squeeze=std::clamp(a,-1.f,1.f);else if(key=="agitation")agitation=std::clamp(a,0.f,2.f);else if(key=="pressure"){px=std::clamp(a,0.f,1.f);py=std::clamp(b,0.f,1.f);}else if(key=="plate")plate=std::clamp(int(a),0,2);else if(key=="ripple")ripple=std::clamp(a,0.f,1.f);else if(key=="wheel")wheel=std::clamp(a,0.f,1.f);else if(key=="mirror")mirror=std::clamp(int(a),0,2);else if(key=="layer")layer=std::clamp(a,0.f,1.f);else if(key=="drop"){inject=std::clamp(int(a),0,3);injectSize=std::clamp(b,.008f,.16f);}else if(key=="macro"){const int next=std::clamp(int(a),0,2);if(next!=macroMode){macroMode=next;inkReset=true;reset=true;drops.clear();drip=false;spread=0.f;}}else if(key=="dye"){dyeIndex=std::clamp(int(a),0,11);dye=dyes[dyeIndex];}else if(key=="rgb"){float c;if(in>>c&&std::isfinite(c)){dye={std::clamp(a,.003f,.995f),std::clamp(b,.003f,.995f),std::clamp(c,.003f,.995f)};}}else if(key=="dropsize")dropSize=std::clamp(a,.008f,.16f);else if(key=="spread")dropSpread=std::clamp(a,0.f,2.f);else if(key=="drip"){queueDrip(std::clamp(a,0.f,1.f),std::clamp(b,0.f,1.f),carrier);}else if(key=="carrier")carrier=std::clamp(int(a),0,5);else if(key=="recipe"){recipe=std::clamp(int(a),0,3);if(macroMode==2){reset=true;inkReset=true;drops.clear();spread=0.f;}}else if(key=="diffusion")diffusion=std::clamp(a,0.f,1.f);else if(key=="bleed")bleed=std::clamp(a,0.f,1.f);else if(key=="materialdepth")materialDepth=std::clamp(a,.2f,3.f);else if(key=="materialedge")materialEdge=std::clamp(a,0.f,1.f);else if(key=="targetplate")targetPlate=std::clamp(int(a),0,1);else if(key=="overlap")overlapMode=std::clamp(int(a),0,1);else if(key=="glassgap")glassGap=std::clamp(a,.3f,2.f);else if(key=="mobility")mobility=std::clamp(a,0.f,1.f);else if(key=="fingering")fingering=std::clamp(a,0.f,1.f);else if(key=="marangoni")marangoni=std::clamp(a,0.f,1.f);else if(key=="filament")filament=std::clamp(a,0.f,1.f);else if(key=="micrograin")micrograin=std::clamp(a,0.f,1.f);else if(key=="capillary")capillary=std::clamp(a,0.f,1.f);else if(key=="preview")previewOn=a!=0;else if(key=="touchdrip"){auto p=pointerUV(std::clamp(a,0.f,1.f),std::clamp(b,0.f,1.f));queueDrip(p[0],p[1],carrier); }else if(key=="physical"){bool next=a!=0;if(next!=dynamicBubbles){dynamicBubbles=next;if(macroMode==1)inkReset=true;}}else if(key=="merge")merging=std::clamp(a,0.f,1.f);else if(key=="tension")tension=std::clamp(a,0.f,1.f);else if(key=="addbubble"){if(macroMode==2){queueDrip(std::clamp(a,0.f,1.f),std::clamp(b,0.f,1.f),4);}else if(macroMode==1&&dynamicBubbles){world.add(std::clamp(a,0.f,1.f),std::clamp(b,0.f,1.f),dropSize*.6f);bubbleDirty=true;}}else if(key=="quit")running=false;};
   auto last=SDL_GetPerformanceCounter();const double freq=double(SDL_GetPerformanceFrequency());double acc=0;
   while(running){
    SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)running=false;else if(e.type==SDL_KEYDOWN&&!e.key.repeat){switch(e.key.keysym.sym){
@@ -99,32 +121,8 @@ int main(int argc,char** argv){
    int width=0,height=0,ww=0,wh=0;SDL_GL_GetDrawableSize(w,&width,&height);SDL_GetWindowSize(w,&ww,&wh);if(width<=0||height<=0||wh<=0){SDL_Delay(10);continue;}
    int mx,my;const auto mouse=SDL_GetMouseState(&mx,&my);float localSqueeze=squeeze;static bool oldMiddle=false;const bool middle=mouse&SDL_BUTTON_MMASK;const bool shift=SDL_GetModState()&KMOD_SHIFT;static bool oldShiftClick=false;const bool shiftClick=shift&&(mouse&SDL_BUTTON_LMASK);
    // Match the actual projection transform, including the independent B plate.
-   auto pointerUV=[&](float sx,float sy){
-    float aspect=float(width)/height;
-    float fit=view==0?zoom:std::max(aspect,1.f)*std::max(zoom,1.f);
-    float gx=(2.f*sx-1.f)*aspect/fit;
-    float gy=(1.f-2.f*sy)/fit;
-    if(mirror>0){
-     float a=std::atan2(gy,gx)+time*.045f,sector=6.2831853f/(mirror==1?4.f:6.f);
-     a=std::abs(a+sector*.5f-sector*std::floor((a+sector*.5f)/sector)-sector*.5f);
-     float rr=std::hypot(gx,gy);gx=rr*std::cos(a);gy=rr*std::sin(a);
-    }
-    const float ox=gx,oy=gy;
-    gx+=ripple*.045f*std::sin(oy*18.f+ox*4.f+time*.73f);
-    gy+=ripple*.045f*std::cos(ox*16.f-oy*3.f-time*.56f);
-    float x,y;
-    if(macroMode==2&&targetPlate==1){
-     const float angle=layerRotation+time*.028f,c=std::cos(angle),s=std::sin(angle);
-     x=(c*gx+s*gy)*.39f/std::max(layerScale,.2f)+.5f+offsetX;
-     y=(-s*gx+c*gy)*.39f/std::max(layerScale,.2f)+.5f+offsetY;
-    }else{
-     float scale=view==0?.39f:.46f;x=gx*scale+.5f;y=gy*scale+.5f;
-    }
-    return std::array<float,2>{std::clamp(x,0.f,1.f),std::clamp(y,0.f,1.f)};
-   };
    if(mouse&(SDL_BUTTON_LMASK|SDL_BUTTON_RMASK)){auto p=pointerUV(float(mx)/std::max(ww,1),float(my)/std::max(wh,1));px=p[0];py=p[1];localSqueeze=(mouse&SDL_BUTTON_LMASK)?1.f:-1.f;}
    if((middle&&!oldMiddle)||(shiftClick&&!oldShiftClick)){auto p=pointerUV(float(mx)/std::max(ww,1),float(my)/std::max(wh,1));queueDrip(p[0],p[1],carrier);}oldMiddle=middle;oldShiftClick=shiftClick;if(shiftClick)localSqueeze=squeeze;
-   while(!touchDrops.empty()){auto t=touchDrops.front();touchDrops.pop_front();auto p=pointerUV(t[0],t[1]);queueDrip(p[0],p[1],carrier);}
    auto now=SDL_GetPerformanceCounter();acc+=std::min(.10,double(now-last)/freq);last=now;
    // Fixed simulation timestep: output refresh does not change liquid speed.
    if(paused)acc=0;
