@@ -142,7 +142,7 @@ int main(int argc,char** argv){
  std::array<float,13> mod_target{},mod_current{};
  std::array<MilkGenerator,2> generators{};std::array<float,4> bands{};Uint32 band_at=SDL_GetTicks();
  bool native_ready=false;
- const std::array<const char*,7> gen_names{"MILKDROP","PARTICLES","FLOW","ARCHITECTURE","ORGANIC","SPECTRAL GRID","FRACTAL"};
+ const std::array<const char*,10> gen_names{"MILKDROP","PARTICLES","FLOW","ARCHITECTURE","ORGANIC","SPECTRAL GRID","FRACTAL","CHROME RELIC","CATHEDRAL","MONOLITH"};
  MilkFx fx;double audio_power=0;size_t audio_samples=0;Uint32 audio_at=SDL_GetTicks();
  bool blackout=false,freeze=false,hard_cut=false;unsigned transition=2;bool redraw_frozen=true;
  using ClearColor=void(*)(float,float,float,float);
@@ -241,7 +241,7 @@ int main(int argc,char** argv){
   std::array<MilkGenerator,2> restored_gen{};
   std::string gen_magic;if(in>>gen_magic){
    if(gen_magic!="MILK_GEN_1"){set_ack(false,slot,false,"Invalid generator settings");return;}
-   for(auto& g:restored_gen){if(!(in>>g.mode)||g.mode<0||g.mode>6){set_ack(false,slot,false,"Invalid generator mode");return;}for(auto& v:g.params){unsigned p;if(!(in>>p)||p>100){set_ack(false,slot,false,"Invalid generator parameter");return;}v=p/100.f;}}
+   for(auto& g:restored_gen){if(!(in>>g.mode)||g.mode<0||g.mode>9){set_ack(false,slot,false,"Invalid generator mode");return;}for(auto& v:g.params){unsigned p;if(!(in>>p)||p>100){set_ack(false,slot,false,"Invalid generator parameter");return;}v=p/100.f;}}
    if((restored_gen[0].mode||restored_gen[1].mode)&&(!mixer||!mixer->generator_ready())){set_ack(false,slot,false,"Native generator unavailable");return;}
   }
   // Validate all paths before changing anything. Shader compilation failures
@@ -262,7 +262,8 @@ int main(int argc,char** argv){
   redraw_frozen=true;set_ack(false,slot,true,"Set loaded");
  };
  auto execute=[&](uint32_t cmd){
-  if(cmd==8014){if(mixer&&native_ready){selected=0;generators[0].mode=3;generators[0].phase=0;generators[1].mode=2;generators[1].phase=0;crossfade=0;fading=false;redraw_frozen=true;SDL_SetWindowTitle(window,"ROVE / MILK V10 — native visual demo");}return;}
+  if(cmd==8014){if(mixer&&native_ready){selected=0;generators[0].mode=8;generators[0].phase=0;generators[1].mode=7;generators[1].phase=0;crossfade=0;fading=false;redraw_frozen=true;SDL_SetWindowTitle(window,"ROVE / MILK V10 — native visual demo");}return;}
+  if(cmd>=10010&&cmd<10016){unsigned d=(cmd-10010)/3;int mode=7+int((cmd-10010)%3);if(mixer&&native_ready&&generators[d].mode!=mode){generators[d].mode=mode;generators[d].phase=0;redraw_frozen=true;}return;}
   if(cmd>=8000&&cmd<8014){unsigned d=(cmd-8000)/7;int mode=int((cmd-8000)%7);if(mixer&&(mode==0||mixer->generator_ready())&&generators[d].mode!=mode){generators[d].mode=mode;generators[d].phase=0;redraw_frozen=true;}return;}
   if(cmd>=8100&&cmd<8908){unsigned k=(cmd-8100)/101,d=k/4,p=k%4;generators[d].params[p]=float((cmd-8100)%101)/100.f;redraw_frozen=true;return;}
   if(cmd>=7200&&cmd<7208){choose_video(int(cmd-7200),true,true);return;}
@@ -350,7 +351,7 @@ int main(int argc,char** argv){
     case SDLK_F12:command(2000+8*101+((fx.amount[8]>0)?0:65));break;
     case SDLK_TAB:command(8);break;
     case SDLK_v:command(11);break;
-    case SDLK_g:command(8000+selected*7+unsigned((generators[selected].mode+1)%7));break;
+    case SDLK_g:{unsigned mode=unsigned((generators[selected].mode+1)%10);command(mode<7?8000+selected*7+mode:10010+selected*3+mode-7);break;}
     case SDLK_j:command(7211);break;
     case SDLK_k:command(7210);break;
     case SDLK_m:command(7220+unsigned((video.mode+1)%6));break;
