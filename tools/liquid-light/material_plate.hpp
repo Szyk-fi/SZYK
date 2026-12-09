@@ -4,6 +4,7 @@
 class MaterialPlate {
  GLuint tex[2][4]{},fb[2]{},prog=0;
  int front=0;
+ bool previousPhysical=false;
  DarcyFlow darcy;
 public:
  static constexpr int N=1024;
@@ -27,8 +28,9 @@ public:
  ~MaterialPlate(){glDeleteTextures(4,tex[0]);glDeleteTextures(4,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);}
  MaterialPlate(const MaterialPlate&)=delete;
  void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,float fingering,float marangoni,float filament,float micrograin,float capillary,const std::array<float,3>& dye,bool physicalFlow,float ratio,float gap,float drive,float sourceRadius){
-  if(reset)darcy.clear();
-  else if(physicalFlow)darcy.solve(tex[front][0],ratio,gap,capillary*.12f,drive,spread,sourceRadius,pressure,cx,cy,px,py);
+  if(reset||physicalFlow!=previousPhysical)darcy.clear();
+  previousPhysical=physicalFlow;
+  if(!reset&&physicalFlow)darcy.solve(tex[front][0],ratio,gap,capillary*.12f,drive,spread,sourceRadius,pressure,cx,cy,px,py);
   glActiveTexture(GL_TEXTURE0);
   glBindFramebuffer(GL_FRAMEBUFFER,fb[1-front]);glViewport(0,0,N,N);glUseProgram(prog);
   for(int k=0;k<4;k++){glActiveTexture(GL_TEXTURE0+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
