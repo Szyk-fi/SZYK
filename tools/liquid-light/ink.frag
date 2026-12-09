@@ -1,7 +1,7 @@
 #version 330 core
 in vec2 uv;out vec4 color;
 uniform sampler2D previous;
-uniform int reset,macroMode,drip;
+uniform int reset,macroMode,drip,dynamicBubbles;
 uniform float time,seed,speed,branching,spread,amount,dt;
 uniform vec2 center,texel;
 uniform vec3 dye;
@@ -54,12 +54,14 @@ vec3 macroSeed(vec2 q){
  float n=noise(q*36.+seed);
  vec3 c=vec3(.013,.003,.12);
  c+=vec3(.11,.005,.32)*exp(-pow((r-.32)/.12,2.));
+ if(dynamicBubbles==0){
  c=cells(q,116.,seed+41.,c,.52+.40*exp(-pow((r-.23)/.14,2.)));
  c=cells(q,51.,seed+17.,c,.95);
  c=cells(q,23.,seed+9.,c,.96);
  // Large blue pools around the outer rim, smaller beads inside.
  vec3 large=cells(q,7.2,seed+83.,c,1.);
  c=mix(c,large,smoothstep(.28,.39,r));
+ }
  float border=.175+.018*sin(a*7.+.7)+.012*sin(a*13.-.4)+.007*sin(a*29.);
  float redHalo=exp(-pow((r-border)/.045,2.));
  c=mix(c,vec3(.91,.018,.12)*( .64+.36*n),redHalo*.92);
@@ -77,7 +79,7 @@ vec3 macroSeed(vec2 q){
  return clamp(c,vec3(.002),vec3(.995));
 }
 void main(){
- if(reset!=0){color=macroMode!=0?vec4(-log(macroSeed(uv)),1.):vec4(0.);return;}
+ if(reset!=0){color=macroMode!=0?vec4(-log(macroSeed(uv)),dynamicBubbles!=0?0.:1.):vec4(0.);return;}
  vec2 p=uv-.5;float t=time*.36;
  vec2 flow=vec2(-p.y,p.x)*.0015+vec2(sin(p.y*8.+t),cos(p.x*7.-t))*.0006;
  flow+=branching*.0012*vec2(sin(p.y*19.+t)*cos(p.x*19.-t),-cos(p.y*19.+t)*sin(p.x*19.-t));
