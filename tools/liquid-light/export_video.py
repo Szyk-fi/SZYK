@@ -27,11 +27,11 @@ if a.loop:
     # Hold a continuous middle portion, then crossfade the last k frames
     # to the first k. The next repeat begins at frame k.
     graph = (
-        f"[0:v]format=yuv420p,split=3[mid][tail][head];"
+        f"[0:v]pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p,fps=60,split=3[mid][tail][head];"
         f"[mid]trim=start_frame={k}:end_frame={n-k},setpts=PTS-STARTPTS[m];"
-        f"[tail]trim=start_frame={n-k},setpts=PTS-STARTPTS[t];"
-        f"[head]trim=end_frame={k},setpts=PTS-STARTPTS[h];"
-        f"[t][h]xfade=transition=fade:duration={k/60:.8f}:offset=0[x];"
+        f"[tail]trim=start_frame={n-k},setpts=PTS-STARTPTS,fps=60,settb=1/60[t];"
+        f"[head]trim=end_frame={k},setpts=PTS-STARTPTS,fps=60,settb=1/60[h];"
+        f"[t][h]xfade=transition=fade:duration={(k-1)/60:.8f}:offset=0[x];"
         f"[m][x]concat=n=2:v=1:a=0[v]"
     )
     cmd += ["-filter_complex_threads", "1", "-filter_complex", graph, "-map", "[v]"]
