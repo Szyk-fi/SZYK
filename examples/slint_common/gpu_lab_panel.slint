@@ -1,10 +1,14 @@
 // Shared GPU texture (never a CPU screenshot) and the benchmark controls.
-import { Button } from "std-widgets.slint";
+import { Button, Slider } from "std-widgets.slint";
 export component GpuLabPanel inherits Rectangle {
     in-out property <int> scene: 0;
     in-out property <int> quality: 1;
     in-out property <bool> paused: false;
     in-out property <bool> capped: true;
+    in-out property <bool> demo: false;
+    in-out property <float> intensity: 1.8;
+    in-out property <float> zoom: 1.0;
+    in-out property <float> palette: 0.0;
     in property <image> picture;
     in property <string> stats;
     in property <string> target-spec;
@@ -12,7 +16,7 @@ export component GpuLabPanel inherits Rectangle {
     background: #020409;
     clip: true;
     Image {
-        x: 0px; y: 72px; width: root.width; height: max(0px, root.height - 170px);
+        x: 0px; y: 72px; width: root.width; height: max(0px, root.height - 224px);
         source: root.picture; image-fit: contain;
     }
     Rectangle {
@@ -27,7 +31,7 @@ export component GpuLabPanel inherits Rectangle {
             text: "ACTUAL HOST  " + root.host-spec; color: #a4b8c5; font-size: 11px; overflow: elide; }
     }
     Rectangle {
-        x: 0px; y: root.height - 98px; width: root.width; height: 98px;
+        x: 0px; y: root.height - 152px; width: root.width; height: 152px;
         background: #07101cef;
         Text { x: 12px; y: 4px; width: parent.width - 24px; height: 27px;
             text: root.stats; color: #e3f3e8; font-size: 13px; overflow: elide; vertical-alignment: center; }
@@ -46,6 +50,16 @@ export component GpuLabPanel inherits Rectangle {
                 clicked => {root.quality = i;}
             }
             Button {text: root.capped ? "60 FPS CAP" : "UNCAPPED"; clicked => {root.capped = !root.capped;} }
+        }
+        HorizontalLayout {
+            x: 10px; y: 100px; width: parent.width - 20px; height: 42px; spacing: 10px;
+            Button { text: root.demo ? "STOP DEMO" : "PLAY 128 BPM"; clicked => { root.demo = !root.demo; } }
+            Text { text: "REACT"; color: #b6f4f3; vertical-alignment: center; }
+            Slider { minimum: 0; maximum: 3; value <=> root.intensity; }
+            Text { text: "ZOOM"; color: #b6f4f3; vertical-alignment: center; }
+            Slider { minimum: 0.6; maximum: 1.5; value <=> root.zoom; }
+            Text { text: "COLOUR"; color: #b6f4f3; vertical-alignment: center; }
+            Slider { minimum: 0; maximum: 1; value <=> root.palette; }
         }
     }
 }
