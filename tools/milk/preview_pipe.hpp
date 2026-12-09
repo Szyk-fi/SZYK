@@ -14,6 +14,7 @@ class PreviewPipe {
  std::mutex lock;
  std::condition_variable wake;
  bool closed=false;
+ unsigned preferred=0;
  std::string state;
  std::array<std::string,2> frames;
  std::deque<std::string> replies;
@@ -27,8 +28,7 @@ class PreviewPipe {
     if(closed)return;
     if(!replies.empty()){message=std::move(replies.front());replies.pop_front();}
     else if(!state.empty()){message.swap(state);}
-    else if(!frames[0].empty()){message.swap(frames[0]);}
-    else message.swap(frames[1]);
+    else {const unsigned d=frames[preferred].empty()?preferred^1:preferred;message.swap(frames[d]);preferred=d^1;}
    }
    if(std::fwrite(message.data(),1,message.size(),stdout)!=message.size()||std::fflush(stdout)!=0){std::lock_guard<std::mutex> guard(lock);closed=true;return;}
   }
