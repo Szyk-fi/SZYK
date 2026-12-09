@@ -17,7 +17,7 @@ pub fn tap(out:&[f32],channels:usize){
  }
 }
 pub struct Milk {
- child:Option<Child>, control:Option<SyncSender<u32>>, feedback:Option<Receiver<String>>, preset:String, status:String, selected:usize,
+ child:Option<Child>, control:Option<SyncSender<u32>>, feedback:Option<Receiver<String>>, preset:String, preset_b:String, deck:usize, crossfade:usize, dual:bool, preview:bool, status:String, selected:usize,
  held:[bool;16], save:bool, quantize:bool, hard:bool, freeze:bool, blackout:bool,
  transition:usize, pending:Option<(u32,f64,u64)>,
 }
@@ -60,7 +60,7 @@ impl Milk {
     }
    }
   });
-  self.hard=false;self.freeze=false;self.blackout=false;self.save=false;self.pending=None;self.transition=2;
+  self.hard=false;self.freeze=false;self.blackout=false;self.save=false;self.pending=None;self.transition=2;self.deck=0;self.crossfade=0;self.dual=false;self.preview=false;
   self.child=Some(child);self.status="LIVE • master mix connected".into();
  }
  fn send(&mut self,cmd:u32)->bool{
@@ -69,6 +69,8 @@ impl Milk {
   ok
  }
  fn cue(&mut self,cmd:u32){
+  // Bind a queued cue to the deck chosen when the performer pressed it.
+  let cmd=1000+self.deck as u32*500+cmd;
   let clock=crate::clock::Clock::shared();let snap=clock.snap();
   if self.quantize&&snap.running{
    self.pending=Some((cmd,clock.beat_now().floor()+1.0,snap.epoch));self.status="Cue queued for next beat".into();
@@ -77,11 +79,13 @@ impl Milk {
  fn poll(&mut self){
   let latest=self.feedback.as_ref().and_then(|rx|rx.try_iter().last());
   if let Some(line)=latest{
-   let fields=line.splitn(6,'\t').collect::<Vec<_>>();
-   if fields.len()==6{
+   let fields=line.splitn(11,'\t').collect::<Vec<_>>();
+   if fields.len()==11{
     self.blackout=fields[1]=="1";self.freeze=fields[2]=="1";self.hard=fields[3]=="1";
     if let Ok(v)=fields[4].parse::<usize>(){self.transition=v.min(4);}
-    self.preset=fields[5].into();
+    self.deck=fields[5].parse::<usize>().unwrap_or(0).min(1);
+    self.crossfade=fields[6].parse::<usize>().unwrap_or(0).min(100);
+    self.dual=fields[7]=="1";self.preview=fields[8]=="1";self.preset=fields[9].into();self.preset_b=fields[10].into();
    }
   }
   if self.child.as_mut().is_some_and(|c|matches!(c.try_wait(),Ok(Some(_)))){
@@ -106,7 +110,7 @@ impl Milk {
   }
  }
  fn stop(&mut self){
-  self.control=None;self.feedback=None;self.preset.clear();self.pending=None;self.held=[false;16];
+  self.control=None;self.feedback=None;self.preset.clear();self.preset_b.clear();self.dual=false;self.preview=false;self.pending=None;self.held=[false;16];
   if let Some(mut child)=self.child.take(){ACTIVE.store(false,Ordering::Release);*TX.lock().unwrap()=None;let _=child.kill();let _=child.wait();}
  }
 }
@@ -121,15 +125,19 @@ impl App for Milk {
  fn hint(&self)->String{"PADS 1–8 CUES • 9–16 PERFORMANCE".into()}
  fn tick(&mut self,input:&Input){
   self.poll();
-  self.selected=(self.selected as i32+input.navigation_steps).clamp(0,18) as usize;
+  self.selected=(self.selected as i32+input.navigation_steps).clamp(0,24) as usize;
   for i in 0..16{if input.grid[i]&&!self.held[i]{self.pad(i);}}
   self.held=input.grid;
   if self.selected==1&&input.knob2!=0{
    let next=(self.transition as i32+input.knob2).clamp(0,4) as usize;
    if next!=self.transition&&self.send(20+next as u32){self.transition=next;}
   }
+  if self.selected==22&&input.knob2!=0&&self.dual{
+   let next=(self.crossfade as i32+input.knob2*2).clamp(0,100) as usize;
+   if next!=self.crossfade&&self.send(300+next as u32){self.crossfade=next;}
+  }
   if input.nav_select||input.knob1_press{
-   match self.selected{0=>{if self.child.is_none(){self.start();}},1=>{let next=(self.transition+1)%5;if self.send(20+next as u32){self.transition=next;}},2..=17=>self.pad(self.selected-2),18=>{self.stop();self.status="Output stopped".into();},_=>{}}
+   match self.selected{0=>{if self.child.is_none(){self.start();}},1=>{let next=(self.transition+1)%5;if self.send(20+next as u32){self.transition=next;}},2..=17=>self.pad(self.selected-2),18=>{self.stop();self.status="Output stopped".into();},19=>{if self.send(9){self.deck=0;}},20=>{if self.dual&&self.send(10){self.deck=1;}},21=>{if self.dual{self.send(12);}},22=>{if self.dual{let next=if self.crossfade<50{100}else{0};if self.send(300+next as u32){self.crossfade=next;}}},23=>{if self.dual{self.send(11);}},24=>{if self.dual&&self.send(8){self.deck^=1;}},_=>{}}
   }
  }
  fn slint_selected(&self)->usize{self.selected}
@@ -139,7 +147,13 @@ impl App for Milk {
    let state=match i{0..=7=>if self.save{"STORE"}else{"RECALL"},11=>if self.blackout{"ON"}else{"OFF"},12=>if self.freeze{"ON"}else{"OFF"},13=>if self.hard{"ON"}else{"OFF"},14=>if self.quantize{"NEXT BEAT"}else{"IMMEDIATE"},15=>if self.save{"ARMED"}else{"OFF"},_=>"TRIGGER"};
    rows.push((format!("{:02}  {}",i+1,label),state.into(),false));
   }
-  rows.push(("STOP OUTPUT".into(),"SELECT".into(),false));rows
+  rows.push(("STOP OUTPUT".into(),"SELECT".into(),false));
+  rows.push(("DECK A / SELECT".into(),self.preset.clone(),false));
+  rows.push(("DECK B / SELECT".into(),self.preset_b.clone(),false));
+  rows.push(("AUTO MIX".into(),"SELECT • transition duration".into(),false));
+  rows.push(("CROSSFADER".into(),format!("{}% B",self.crossfade),false));
+  rows.push(("CUE PREVIEW".into(),if self.preview{"OPEN"}else{"CLOSED"}.into(),false));
+  rows.push(("CONTROL DECK".into(),if self.deck==0{"A"}else{"B"}.into(),false));rows
  }
  fn grid_led_overlay(&self)->[crate::led_output::PadColor;16]{
   use crate::led_output::PadColor::*;
@@ -156,4 +170,4 @@ impl App for Milk {
   let _=Text::new(&self.status,Point::new(10,40),style).draw(fb);
  }
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None})}
