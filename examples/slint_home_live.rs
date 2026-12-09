@@ -1948,6 +1948,12 @@ fn main() {
                         let fx:Vec<f32>=state[25..34].iter().map(|(_,v,_)|v.parse::<f32>().unwrap_or(0.0)).collect();
                         if !refresh_model(&ui.get_milk_fx(),&fx){ui.set_milk_fx(Rc::new(slint::VecModel::from(fx)).into());}
                     }
+                    if state.len()>=104 {
+                        let mut values=Vec::<f32>::with_capacity(9);
+                        values.push(state[71].1.parse().unwrap_or(0.0));
+                        for i in 0..8 { values.push(state[74+i*4].1.parse().unwrap_or(0.0)); }
+                        if !refresh_model(&ui.get_milk_mod_values(),&values){ui.set_milk_mod_values(Rc::new(slint::VecModel::from(values)).into());}
+                    }
                     let values:Vec<slint::SharedString>=state.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_milk_state(),&values){ui.set_milk_state(Rc::new(slint::VecModel::from(values)).into());}
                 }
