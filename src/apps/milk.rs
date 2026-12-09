@@ -1,6 +1,6 @@
 //! Native projectM helper host. The audio callback never waits on the helper.
 use crate::{app::{App,Input},display::FrameBuffer};
-use std::{io::{Write,BufRead,BufReader},path::PathBuf,process::{Child,Command,Stdio},sync::{Mutex,mpsc::{self,SyncSender,Receiver}},time::Duration};
+use std::{io::{Write,Read,BufRead,BufReader},path::PathBuf,process::{Child,Command,Stdio},sync::{Mutex,mpsc::{self,SyncSender,Receiver}},time::Duration};
 use std::sync::atomic::{AtomicBool,Ordering};
 #[path = "../milk_sequence.rs"] mod sequence;
 use sequence::{Sequence,Mode};
@@ -53,10 +53,20 @@ impl Milk {
    let (state_tx,state_rx)=mpsc::channel::<String>();
    self.feedback=Some(state_rx);
    std::thread::spawn(move||{
-    for line in BufReader::new(stdout).lines(){
-     let Ok(line)=line else{break;};
-     if line.starts_with("MILKTHUMB\t"){receive_thumbnail(&line);}
-     else if line.starts_with("MILKSTATE\t")||line.starts_with("MILKFX\t"){if state_tx.send(line).is_err(){break;}}
+    let mut reader=BufReader::new(stdout);
+    let mut line=String::new();
+    loop{
+     line.clear();
+     match reader.read_line(&mut line){Ok(0)|Err(_)=>break,_=>{}}
+     let line=line.trim_end_matches(['\r','\n']);
+     if line.starts_with("MILKRGB\t"){
+      let mut fields=line.split('\t');let _=fields.next();
+      let Some(d)=fields.next().and_then(|v|v.parse::<usize>().ok()).filter(|&v|v<2) else{break;};
+      let Some(n)=fields.next().and_then(|v|v.parse::<usize>().ok()).filter(|&n|n==(THUMB_W*THUMB_H*3) as usize) else{break;};
+      let mut pixels=vec![0;n];if reader.read_exact(&mut pixels).is_err(){break;}
+      THUMBS.lock().unwrap()[d]=Some(pixels);
+     }else if line.starts_with("MILKTHUMB\t"){receive_thumbnail(line);}
+     else if line.starts_with("MILKSTATE\t")||line.starts_with("MILKFX\t")||line.starts_with("MILKSET\t"){if state_tx.send(line.to_owned()).is_err(){break;}}
      else{eprintln!("{line}");}
     }
    });
