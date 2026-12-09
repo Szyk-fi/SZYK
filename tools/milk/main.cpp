@@ -139,7 +139,9 @@ int main(int argc,char** argv){
  std::array<std::array<size_t,8>,2> cues{};
  for(unsigned d=0;d<2;d++)for(size_t i=0;i<8;i++)cues[d][i]=playable?(i*playable/8+d)%playable:0;
  std::mt19937 rng(std::random_device{}());
- std::array<float,11> mod_target{},mod_current{};
+ std::array<float,13> mod_target{},mod_current{};
+ std::array<MilkGenerator,2> generators{};std::array<float,4> bands{};Uint32 band_at=SDL_GetTicks();
+ const std::array<const char*,7> gen_names{"MILKDROP","PARTICLES","FLOW","ARCHITECTURE","ORGANIC","SPECTRAL GRID","FRACTAL"};
  MilkFx fx;double audio_power=0;size_t audio_samples=0;Uint32 audio_at=SDL_GetTicks();
  bool blackout=false,freeze=false,hard_cut=false;unsigned transition=2;bool redraw_frozen=true;
  using ClearColor=void(*)(float,float,float,float);
@@ -175,12 +177,13 @@ int main(int argc,char** argv){
  };
  auto publish=[&](){
   if(!control_pcm)return;
-  auto label=[&](unsigned d){std::string name=!decks[d]?"Unavailable":presets.empty()?"Idle":fs::path(presets[positions[d]]).stem().string();for(char& c:name)if(c=='\t'||c=='\n'||c=='\r')c=' ';return (failed[d]?"FAILED: ":"")+name;};
+  auto label=[&](unsigned d){std::string name=!decks[d]?"Unavailable":presets.empty()?"Idle":fs::path(presets[positions[d]]).stem().string();for(char& c:name)if(c=='\t'||c=='\n'||c=='\r')c=' ';if(generators[d].mode>0)return std::string(gen_names[generators[d].mode]);return (failed[d]?"FAILED: ":"")+name;};
   std::ostringstream msg;
   msg<<"MILKSTATE\t"<<blackout<<'\t'<<freeze<<'\t'<<hard_cut<<'\t'<<transition<<'\t'<<selected<<'\t'<<unsigned(std::lround(crossfade*100))<<'\t'<<bool(pm_b)<<'\t'<<bool(preview)<<'\t'<<label(0)<<'\t'<<label(1)<<'\n';
   msg<<"MILKFX\t"<<fx.bypass<<'\t'<<fx.reactive;for(float v:fx.amount)msg<<'\t'<<unsigned(std::lround(v*100));msg<<'\n';
   msg<<"MILKVIDEO\t"<<video.enabled<<'\t'<<video_requested<<'\t'<<clip_slot<<'\t'<<unsigned(std::lround(video.opacity*100))<<'\t'<<video.mode<<'\t'<<video_status;
-  for(unsigned i=0;i<8;i++){std::string label=i<clips.size()?fs::path(clips[i]).stem().string():"EMPTY";for(char& c:label)if(c=='\t'||c=='\n'||c=='\r')c=' ';msg<<'\t'<<label;}msg<<'\n';output.publish(msg.str());
+  for(unsigned i=0;i<8;i++){std::string label=i<clips.size()?fs::path(clips[i]).stem().string():"EMPTY";for(char& c:label)if(c=='\t'||c=='\n'||c=='\r')c=' ';msg<<'\t'<<label;}msg<<'\n';
+  msg<<"MILKGEN";for(const auto& g:generators){msg<<'\t'<<g.mode;for(float v:g.params)msg<<'\t'<<unsigned(std::lround(v*100));}msg<<'\n';output.publish(msg.str());
  };
  // Slots are one atomic file: Rust writes a JSON automation header to a
  // staging file; the renderer appends stable preset paths and native state.
@@ -209,6 +212,7 @@ int main(int argc,char** argv){
    for(auto i:cues[d])out<<std::quoted(relative.at(i))<<'\n';
   }
   out<<"MILK_VIDEO_1\n"<<video_requested<<' '<<video.enabled<<' '<<unsigned(std::lround(video.opacity*100))<<' '<<video.mode<<' '<<std::quoted(clip_slot>=0?clip_keys[size_t(clip_slot)]:std::string())<<'\n';
+  out<<"MILK_GEN_1\n";for(const auto& g:generators){out<<g.mode;for(float v:g.params)out<<' '<<unsigned(std::lround(v*100));out<<'\n';}
   out.flush();bool ok=bool(out);out.close();ok=ok&&!out.fail();
   std::error_code ec;if(ok)fs::rename(temp,final,ec);
   set_ack(true,slot,ok&&!ec,ok&&!ec?"Set saved":"Write or rename failed");
@@ -232,6 +236,12 @@ int main(int argc,char** argv){
    if(!video_key.empty()){auto it=std::find(clip_keys.begin(),clip_keys.end(),video_key);if(it==clip_keys.end()){set_ack(false,slot,false,"Saved video clip missing from first eight slots");return;}restored_clip=int(it-clip_keys.begin());}
    if(restored_play&&restored_clip<0){set_ack(false,slot,false,"Saved video clip missing");return;}
   }
+  std::array<MilkGenerator,2> restored_gen{};
+  std::string gen_magic;if(in>>gen_magic){
+   if(gen_magic!="MILK_GEN_1"){set_ack(false,slot,false,"Invalid generator settings");return;}
+   for(auto& g:restored_gen){if(!(in>>g.mode)||g.mode<0||g.mode>6){set_ack(false,slot,false,"Invalid generator mode");return;}for(auto& v:g.params){unsigned p;if(!(in>>p)||p>100){set_ack(false,slot,false,"Invalid generator parameter");return;}v=p/100.f;}}
+   if((restored_gen[0].mode||restored_gen[1].mode)&&(!mixer||!mixer->generator_ready())){set_ack(false,slot,false,"Native generator unavailable");return;}
+  }
   // Validate all paths before changing anything. Shader compilation failures
   // are reported separately because projectM loads each deck in place.
   const auto old_positions=positions;const unsigned old_selected=selected;
@@ -246,9 +256,12 @@ int main(int argc,char** argv){
   for(unsigned i=0;i<9;i++)fx.amount[i]=amounts[i]/100.f;
   const double seconds[]={0.25,0.5,1.0,2.0,4.0};for(auto d:decks)if(d)projectm_set_soft_cut_duration(d,seconds[transition]);
   video.opacity=restored_opacity/100.f;video.mode=int(restored_mode);choose_video(restored_clip,restored_play!=0,restored_visible!=0);
+  generators=restored_gen;
   redraw_frozen=true;set_ack(false,slot,true,"Set loaded");
  };
  auto execute=[&](uint32_t cmd){
+  if(cmd>=8000&&cmd<8014){unsigned d=(cmd-8000)/7;int mode=int((cmd-8000)%7);if(mixer&&(mode==0||mixer->generator_ready())){generators[d].mode=mode;generators[d].phase=0;redraw_frozen=true;}return;}
+  if(cmd>=8100&&cmd<8908){unsigned k=(cmd-8100)/101,d=k/4,p=k%4;generators[d].params[p]=float((cmd-8100)%101)/100.f;redraw_frozen=true;return;}
   if(cmd>=7200&&cmd<7208){choose_video(int(cmd-7200),true,true);return;}
   if(cmd==7210){choose_video(clip_slot,false,false);return;}
   if(cmd==7211){if(video_requested)video.enabled=!video.enabled;return;}
@@ -288,6 +301,9 @@ int main(int argc,char** argv){
   }
  };
  auto command=[&](uint32_t cmd){
+  if(cmd>=9000&&cmd<9404){unsigned i=(cmd-9000)/101;bands[i]=float((cmd-9000)%101)/100.f;band_at=SDL_GetTicks();return;}
+  if(cmd>=9500&&cmd<=9700){mod_target[11]=(int(cmd-9500)-100)/100.f;return;}
+  if(cmd>=9800&&cmd<=10000){mod_target[12]=(int(cmd-9800)-100)/100.f;return;}
   if(cmd>=7500&&cmd<=7700){mod_target[10]=(int(cmd-7500)-100)/100.f;return;}
   if(cmd>=5000&&cmd<7010){const unsigned dest=(cmd-5000)/201;const int offset=int((cmd-5000)%201)-100;mod_target[dest]=offset/100.f;return;}
   if(cmd>=1000&&cmd<2000){
@@ -329,6 +345,7 @@ int main(int argc,char** argv){
     case SDLK_F12:command(2000+8*101+((fx.amount[8]>0)?0:65));break;
     case SDLK_TAB:command(8);break;
     case SDLK_v:command(11);break;
+    case SDLK_g:command(8000+selected*7+unsigned((generators[selected].mode+1)%7));break;
     case SDLK_j:command(7211);break;
     case SDLK_k:command(7210);break;
     case SDLK_m:command(7220+unsigned((video.mode+1)%6));break;
@@ -373,6 +390,7 @@ int main(int argc,char** argv){
   const Uint32 audio_now=SDL_GetTicks();const float dt=std::min(0.25f,float(audio_now-audio_at)*0.001f);audio_at=audio_now;
   const float target=audio_samples?std::min(1.f,float(std::sqrt(audio_power/audio_samples))*3.f):0.f;
   fx.energy+=(target-fx.energy)*(1.f-std::exp(-dt*(target>fx.energy?18.f:5.f)));
+  if(test){bands={fx.energy,fx.energy*.7f,fx.energy*.4f,fx.energy};}else if(SDL_GetTicks()-band_at>300){bands.fill(0.f);}
   for(unsigned i=0;i<mod_current.size();i++)mod_current[i]+=(mod_target[i]-mod_current[i])*(1.f-std::exp(-dt*30.f));
   fx.time=float(audio_now%3600000)/1000.f;audio_power=0;audio_samples=0;
   if(SDL_GetTicks()-report>=3000){const Uint32 now=SDL_GetTicks();std::fprintf(stderr,"MILK %d x %d | %.1f render/swap FPS | PCM frames received: %llu%s\n",old_w,old_h,1000.0*rendered/(now-report),total_frames,test?" (synthetic test)":"");report=now;rendered=0;}
@@ -421,7 +439,11 @@ int main(int argc,char** argv){
    if(w!=old_w||h!=old_h){for(auto d:decks)if(d)projectm_set_window_size(d,w,h);if(mixer)mixer->resize(w,h);old_w=w;old_h=h;redraw_frozen=true;std::fprintf(stderr,"MILK drawable: %d x %d\n",w,h);}
    if(mixer){
     if(!freeze||redraw_frozen){
-     for(unsigned d=0;d<2;d++){projectm_opengl_render_frame(decks[d]);mixer->capture(d);}
+     for(unsigned d=0;d<2;d++){
+      auto& g=generators[d];if(!freeze)g.phase=std::fmod(g.phase+dt*(.05f+g.params[0]*2.5f),10000.f);
+      MilkGenerator effective=g;effective.params[1]=std::clamp(g.params[1]+mod_current[11],0.f,1.f);effective.params[2]=std::clamp(g.params[2]+mod_current[12],0.f,1.f);
+      if(!mixer->generate(d,effective,bands)){if(g.mode){g.mode=0;publish();}projectm_opengl_render_frame(decks[d]);mixer->capture(d);}
+     }
      redraw_frozen=false;
     }
     // Nonblocking GPU staging; newest completed frame wins. Target 30Hz.
