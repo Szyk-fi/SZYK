@@ -95,6 +95,7 @@ slint::slint! {
     import { BebotPanel } from "bebot_panel.slint";
     import { BloomPanel } from "bloom_panel.slint";
     import { GpuLabPanel } from "gpu_lab_panel.slint";
+    import { MilkPanel } from "milk_panel.slint";
 
     export component LiveHomeScreen inherits DeviceFrame {
         in property <bool> rk3588-mode: false;
@@ -114,6 +115,12 @@ slint::slint! {
         in property <string> gpu-lab-stats: "Waiting for native WGPU renderer";
         in property <string> gpu-lab-target: "RK3588S2 / Mali-G610 MC4 / 8 GiB LPDDR5";
         in property <string> gpu-lab-host: "Host not measured";
+        out property <bool> milk-active: !root.on-home && !root.splash-active && root.active-app-name == "MILK";
+        in property <[string]> milk-state: ["","","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <float> milk-mix: 0;
+        in property <image> milk-preview-a;
+        in property <image> milk-preview-b;
+        callback milk-action(int,float);
         // Boot sequence (SZYK -> ROVE, see startup_logo.rs): blanks the
         // title/breadcrumb/bottom bar entirely while a splash stage is
         // showing, same bare-screen look `os.rs`'s own `draw_splash`
@@ -1343,7 +1350,12 @@ slint::slint! {
             target-spec: root.gpu-lab-target;
             host-spec: root.gpu-lab-host;
         }
-        if !root.splash-active && !root.gpu-lab-active : Rectangle {
+        if root.milk-active : MilkPanel {
+            x: 0px; y: 0px; width: root.display-width; height: root.body-height;
+            state: root.milk-state; preview-a: root.milk-preview-a; preview-b: root.milk-preview-b; mix: root.milk-mix;
+            action(i,v) => { root.milk-action(i,v); }
+        }
+        if !root.splash-active && !root.gpu-lab-active && !root.milk-active : Rectangle {
         HorizontalLayout {
             // Retro's full-screen game view needs the video edge to
             // edge, not just chrome-free -- see `hide-chrome`'s doc
