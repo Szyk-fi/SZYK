@@ -1,7 +1,7 @@
 //! Beat-domain visual automation, independent of the renderer and audio thread.
 const PPQ:u32=24;
 const MAX_EVENTS:usize=4096;
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+#[derive(Clone,Copy,Debug,PartialEq,Eq,serde::Serialize,serde::Deserialize)]
 pub struct Event {pub tick:u32,pub cmd:u32}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Mode {Idle,ArmRecord,Record,ArmPlay,Play}
@@ -22,7 +22,16 @@ pub fn lane(cmd:u32)->Option<u32>{
   _=>None,
  }
 }
+#[derive(serde::Serialize,serde::Deserialize)]
+pub struct SavedSequence {pub version:u32,pub bars:usize,pub ticks:u32,pub events:Vec<Event>,pub quantize:bool}
+impl SavedSequence {
+ pub fn validate(&self)->bool{
+  self.version==1&&(1..=8).contains(&self.bars)&&(24..=3072).contains(&self.ticks)&&self.events.len()<=MAX_EVENTS&&self.events.iter().all(|e|e.tick<self.ticks&&lane(e.cmd).is_some())&&self.events.windows(2).all(|p|p[0].tick<=p[1].tick)
+ }
+}
 impl Sequence {
+ pub fn snapshot(&self,quantize:bool)->SavedSequence{let mut events=self.events.clone();events.sort_by_key(|e|e.tick);SavedSequence{version:1,bars:self.bars,ticks:self.ticks,events,quantize}}
+ pub fn restore(&mut self,s:SavedSequence){self.stop();self.bars=s.bars;self.ticks=s.ticks;self.events=s.events;}
  pub fn label(&self)->&'static str{match self.mode{Mode::Idle=>"IDLE",Mode::ArmRecord=>"ARM REC",Mode::Record=>"RECORD",Mode::ArmPlay=>"ARM PLAY",Mode::Play=>"PLAY"}}
  pub fn stop(&mut self){if self.mode==Mode::Record{self.events.sort_by_key(|e|e.tick);}self.mode=Mode::Idle;self.last_tick=None;self.cursor=0;self.position=0;}
  pub fn clear(&mut self){self.stop();self.events.clear();}
