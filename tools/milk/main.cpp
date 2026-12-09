@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -51,7 +52,21 @@ int main(int argc,char** argv){
  projectm_set_soft_cut_duration(pm,1.0);projectm_set_preset_locked(pm,true);
  std::vector<std::string> presets;
  if(argc>1){std::error_code ec;for(fs::recursive_directory_iterator it(argv[1],fs::directory_options::skip_permission_denied,ec),end;it!=end&&!ec;it.increment(ec)){if(it->is_regular_file(ec)&&it->path().extension()==".milk")presets.push_back(it->path().string());}}
- std::sort(presets.begin(),presets.end());size_t current=0;
+ std::sort(presets.begin(),presets.end());
+ // Transition utilities are useful during a set, but must never be the startup preset.
+ auto transition_only=[](const std::string& path){
+  auto lower=[](std::string s){for(char& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return s;};
+  for(const auto& part:fs::path(path).parent_path()){
+   const auto name=lower(part.string());
+   if(name=="! transition"||name=="! transitions")return true;
+  }
+  const auto name=lower(fs::path(path).filename().string());
+  return name.find("transition to black")!=std::string::npos||name.find("fade to black")!=std::string::npos;
+ };
+ auto special=std::stable_partition(presets.begin(),presets.end(),[&](const std::string& p){return !transition_only(p);});
+ std::fprintf(stderr,"MILK regular presets: %zu; transition utilities: %zu\n",static_cast<size_t>(special-presets.begin()),static_cast<size_t>(presets.end()-special));
+ size_t current=0;
+ const bool has_regular=special!=presets.begin();
  std::fprintf(stderr,"MILK presets: %zu in %s\n",presets.size(),argc>1?argv[1]:"(not provided)");
  if(argc>1){const char* paths[]={argv[1]};projectm_set_texture_search_paths(pm,paths,1);}
  if(presets.empty())SDL_SetWindowTitle(window,"ROVE / MILK — built-in idle preset (no .milk files found)");
@@ -61,7 +76,8 @@ int main(int argc,char** argv){
   projectm_load_preset_file(pm,presets[current].c_str(),!hard);
   SDL_SetWindowTitle(window,(std::string(failed?"MILK / PRESET FAILED — ":"ROVE / MILK — ")+fs::path(presets[current]).stem().string()).c_str());
  };
- load(true);
+ if(has_regular)load(true);
+ else if(!presets.empty())SDL_SetWindowTitle(window,"ROVE / MILK — idle (transition-only collection; N to select)");
  int flags=test?0:fcntl(STDIN_FILENO,F_GETFL);if(!test&&(flags<0||fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)<0)){std::fprintf(stderr,"MILK stdin: %s\n",std::strerror(errno));projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
  double sample_time=0.0;unsigned long long total_frames=0;Uint32 report=SDL_GetTicks();
  bool running=true,full=false;std::array<unsigned char,8192> bytes{};size_t used=0;std::array<float,2048> pcm{};
