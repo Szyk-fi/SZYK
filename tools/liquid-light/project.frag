@@ -50,10 +50,11 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
  vec2 slope=vec2(texture(filmTex,q+vec2(d.x,0)).x-texture(filmTex,q-vec2(d.x,0)).x,texture(filmTex,q+vec2(0,d.y)).x-texture(filmTex,q-vec2(0,d.y)).x);
  vec2 q2=clamp(q+(grad*.0014+slope*.0025)*materialEdge,vec2(.001),vec2(.999));
  vec4 o=texture(oilTex,q2),w=texture(waterTex,q2);
+ ph=max(texture(phaseTex,q2),0.);ph/=max(dot(ph,vec4(1)),1e-5);film=texture(filmTex,q2);
  float fine=noise(q*215.+noise(q*41.)*5.);float coarse=noise(q*18.+noise(q*8.)*3.);
- float mottling=.38+.48*coarse+.22*noise(q*63.+11.)+.16*fine;
- float oilThickness=film.x*glassGap*(.76+.30*mottling);
- float waterThickness=film.y*glassGap*(.76+.30*mottling);
+ float mottling=.30+.56*coarse+.29*noise(q*63.+11.)+.21*fine;
+ float oilThickness=film.x*glassGap*(.57+.57*mottling);
+ float waterThickness=film.y*glassGap*(.60+.49*mottling);
  vec3 absorb=(o.rgb*oilThickness+w.rgb*waterThickness)*depth;
  // Clear oil/void show the underlying illumination, while the intervening
  // meniscus can absorb or refract it. No arbitrary white stroke.
@@ -61,12 +62,21 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
  // A weak dyed backing filter is visible through clear and air regions.
  vec3 backing=mix(vec3(2.8,1.3,.16),vec3(.65,.15,1.2),noise(q*22.+7.));
  absorb+=backing*(ph.z*.85+ph.w*.45);
- vec3 rgb=lamp*exp(-absorb);
- float incompatible=clamp(interfaceStrength*(1.-.7*clamp(w.a,0.,1.)),0.,1.);
- rgb*=exp(-incompatible*materialEdge*(1.35+.90*coarse));
- float thinFilm=interfaceStrength*interfaceStrength*.08*materialEdge*(.25+.75*film.w);
- rgb+=lamp*exp(-absorb*.50)*thinFilm;
- rgb*=1.-.32*ph.w;
+ // Subpixel areas of immiscible films transmit independently. Absorption
+ // is summed only for local halo overlap; don't invent a dark mixed pigment.
+ vec3 od=clamp(o.rgb/max(ph.x,.0001),0.,12.)*oilThickness*depth;
+ vec3 wd=clamp(w.rgb/max(ph.y,.0001),0.,12.)*waterThickness*depth;
+ vec3 lateral=ph.x*exp(-od)+ph.y*exp(-wd)+ph.z*exp(-backing*.85)+ph.w*exp(-backing*.45)*.68;
+ float permeability=clamp(w.a/max(ph.y,.0001),0.,1.);
+ vec3 rgb=lamp*mix(lateral,exp(-absorb),permeability*.65);
+ // Variable wetting and thickness determine whether an interface is
+ // dark, nearly invisible or a thin translucent fringe.
+ float incompatible=interfaceStrength*(1.-.85*permeability);
+ float ridge=clamp(length(slope)*3.0,0.,1.);
+ float edgeDepth=materialEdge*(.28+1.05*coarse+.55*ridge)*(1.-.45*film.w);
+ rgb*=exp(-incompatible*edgeDepth);
+ float thinFilm=incompatible*ridge*.055*materialEdge*(.2+.8*fine);
+ rgb+=lamp*exp(-absorb*.65)*thinFilm;
  return rgb;
 }
 void main(){
@@ -106,7 +116,7 @@ void main(){
  if(macroMode!=0){
   // Projector/film response in linear light: deep blacks and a gentle shoulder.
   rgb=max(rgb,vec3(0.));rgb=rgb*(1.17/(1.+.17*rgb));
-  rgb=pow(rgb,vec3(.80));
+  rgb=pow(rgb,vec3(macroMode==2?.70:.80));
   rgb+=g*.38*sqrt(max(rgb,vec3(.003)));
  }else rgb=pow(max(rgb,0.),vec3(.72))+g;
  float falloff=1.-vignette*.55*smoothstep(.15,1.35,length(screen));
