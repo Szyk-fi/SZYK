@@ -62,25 +62,35 @@ void main(){
  vec2 press=uv-pressCenter;flow+=press*exp(-dot(press,press)*12.)*pressure*.009;
  vec2 q=safeUV(uv-flow*speed*(1.-.55*viscosity));
  vec4 ph=normalized(texture(phaseIn,q));vec4 o=texture(oilIn,q),w=texture(waterIn,q);
- vec3 oc=o.rgb/max(ph.x,.0001),wc=w.rgb/max(ph.y,.0001);
- vec3 od=vec3(0),wd=vec3(0);vec4 lap=vec4(0);
+ vec3 oc=clamp(o.rgb/max(ph.x,.0001),0.,12.),wc=clamp(w.rgb/max(ph.y,.0001),0.,12.);
+ float phaseDiff=.010+.015*(1.-tension);
+ float halo=clamp(w.a/max(ph.y,.0001),0.,1.),haloFlux=0.;
+ vec3 od=vec3(0),wd=vec3(0),oilFlux=vec3(0),waterFlux=vec3(0);vec4 lap=vec4(0);
  for(int j=0;j<4;j++){
   vec2 off=j==0?vec2(texel.x,0):j==1?vec2(-texel.x,0):j==2?vec2(0,texel.y):vec2(0,-texel.y);
   vec2 pos=safeUV(q+off);vec4 f=normalized(texture(phaseIn,pos));
   lap+=f-ph;
   // Same-carrier diffusion only; no direct oil-to-water flux.
-  od+=min(ph.x,f.x)*(texture(oilIn,pos).rgb/max(f.x,.0001)-oc);
-  wd+=min(ph.y,f.y)*(texture(waterIn,pos).rgb/max(f.y,.0001)-wc);
+  vec4 on=texture(oilIn,pos),wn=texture(waterIn,pos);
+  vec3 onc=clamp(on.rgb/max(f.x,.0001),0.,12.),wnc=clamp(wn.rgb/max(f.y,.0001),0.,12.);
+  od+=min(ph.x,f.x)*(onc-oc);
+  wd+=min(ph.y,f.y)*(wnc-wc);
+  // A change in carrier coverage transports its own pigment and halo tracer.
+  // Never create a pigment-free band merely because the carrier moved.
+  float of=phaseDiff*(f.x-ph.x),wf=phaseDiff*(f.y-ph.y);
+  oilFlux+=of*(of>=0.?onc:oc);waterFlux+=wf*(wf>=0.?wnc:wc);
+  haloFlux+=wf*(wf>=0.?clamp(wn.a/max(f.y,.0001),0.,1.):halo);
  }
- o.rgb=max(o.rgb+od*diffusion*.18,0.);w.rgb=max(w.rgb+wd*diffusion*.18,0.);
+ o.rgb=max(o.rgb+od*diffusion*.18+oilFlux,0.);w.rgb=max(w.rgb+wd*diffusion*.18+waterFlux,0.);
+ w.a=max(w.a+haloFlux,0.);
  // Local phase relaxation sharpens incompatible material contacts.
  // This is a reduced-order phase-field approximation, not a pressure solver.
- vec4 pNew=normalized(ph+lap*(.010+.015*(1.-tension)));
+ vec4 pDiffuse=normalized(ph+lap*phaseDiff);vec4 pNew=pDiffuse;
  vec4 sharpen=pNew*pNew;sharpen=normalized(sharpen);
  pNew=normalized(mix(pNew,sharpen,.035+.090*tension));
- o.rgb=o.rgb/max(ph.x,.0001)*pNew.x;w.rgb=w.rgb/max(ph.y,.0001)*pNew.y;
+ o.rgb=clamp(o.rgb/max(pDiffuse.x,.0001),0.,12.)*pNew.x;w.rgb=clamp(w.rgb/max(pDiffuse.y,.0001),0.,12.)*pNew.y;
  // Partial miscibility at the interface, only where a halo carrier exists.
- float permeability=clamp(w.a/max(ph.y,.0001),0.,1.);
+ float permeability=clamp(w.a/max(pDiffuse.y,.0001),0.,1.);
  vec3 exchange=(o.rgb/max(pNew.x,.0001)-w.rgb/max(pNew.y,.0001))*min(pNew.x,pNew.y)*permeability*bleed*.10;
  o.rgb-=exchange;w.rgb+=exchange;
  w.a=permeability*pNew.y;
