@@ -14,23 +14,23 @@ class BubbleWorld {
  float random(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return float(rng>>8)/16777216.f;}
 public:
  std::vector<Bubble> bubbles;
- static constexpr unsigned limit=520;
+ static constexpr unsigned limit=720;
  void reset(uint32_t seed){
   rng=seed?seed:1;bubbles.clear();
   // Largest oil pools are outside the central ink flower. Fill smaller
   // gaps with several size classes, accepting only non-overlapping seeds.
   for(int tier=0;tier<4;tier++){
-   const unsigned target[]={24,84,235,480};
+   const unsigned target[]={28,145,380,660};
    const float low[]={.032f,.012f,.0045f,.002f};
    const float high[]={.080f,.032f,.012f,.005f};
    for(unsigned attempt=0;attempt<22000&&bubbles.size()<target[tier];attempt++){
     float a=random()*6.2831853f;
-    float radial=.17f+.48f*std::sqrt(random());
+    float radial=tier==0?.34f+.25f*random():.184f+.34f*std::pow(random(),1.5f);
     Bubble b{.48f+radial*std::cos(a),.50f+radial*std::sin(a),low[tier]+(high[tier]-low[tier])*random()};
     if(b.x-b.r<0||b.x+b.r>1||b.y-b.r<0||b.y+b.r>1)continue;
     if(radial-b.r<.183f)continue;
     if(tier==0&&radial<.35f)continue;
-    bool ok=true;for(const auto& o:bubbles){float dx=b.x-o.x,dy=b.y-o.y,rr=(b.r+o.r)*1.025f;if(dx*dx+dy*dy<rr*rr){ok=false;break;}}
+    bool ok=true;for(const auto& o:bubbles){float dx=b.x-o.x,dy=b.y-o.y,rr=(b.r+o.r)*1.012f;if(dx*dx+dy*dy<rr*rr){ok=false;break;}}
     if(ok){b.tint=random();b.angle=random()*6.2831853f;bubbles.push_back(b);}
    }
   }
