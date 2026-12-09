@@ -1,6 +1,6 @@
 //! Native projectM helper host. The audio callback never waits on the helper.
 use crate::{app::{App,Input},display::FrameBuffer};
-use std::{io::Write,path::PathBuf,process::{Child,Command,Stdio},sync::{Mutex,mpsc::{self,SyncSender}}};
+use std::{io::Write,path::PathBuf,process::{Child,Command,Stdio},sync::{Mutex,mpsc::{self,SyncSender}},time::Duration};
 use std::sync::atomic::{AtomicBool,Ordering};
 const FRAMES:usize=128;
 struct Packet { samples:[f32;FRAMES*2], len:usize }
@@ -16,7 +16,12 @@ pub fn tap(out:&[f32],channels:usize){
   if p.len>0 && tx.try_send(p).is_err(){break;}
  }
 }
-pub struct Milk { child:Option<Child>,status:String,selected:usize }
+pub struct Milk {
+ child:Option<Child>, control:Option<SyncSender<u32>>, status:String, selected:usize,
+ held:[bool;16], save:bool, quantize:bool, hard:bool, freeze:bool, blackout:bool,
+ transition:usize, pending:Option<(u32,f64,u64)>,
+}
+const PAD_LABELS:[&str;16]=["CUE 1","CUE 2","CUE 3","CUE 4","CUE 5","CUE 6","CUE 7","CUE 8","NEXT","PREV","RANDOM","BLACKOUT","FREEZE","HARD CUT","BEAT SYNC","STORE CUE"];
 impl Milk {
  fn start(&mut self){
   if self.child.is_some(){return;}
@@ -24,29 +29,104 @@ impl Milk {
   let root=PathBuf::from(env!("CARGO_MANIFEST_DIR"));
   let exe=std::env::var_os("ROVE_MILK_HELPER").map(PathBuf::from).unwrap_or_else(||root.join("tools/milk/build/rove-milk"));
   let presets=std::env::var_os("ROVE_MILK_PRESETS").map(PathBuf::from).unwrap_or_else(||root.join("apps/milk/presets"));
-  let mut child=match Command::new(exe).arg(presets).stdin(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{ACTIVE.store(false,Ordering::Release);self.status=format!("Build MILK helper: {e}");return;}};
+  let mut child=match Command::new(exe).arg(presets).arg("--control-pcm").stdin(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{ACTIVE.store(false,Ordering::Release);self.status=format!("Build MILK helper: {e}");return;}};
   let Some(mut stdin)=child.stdin.take() else {let _=child.kill();let _=child.wait();ACTIVE.store(false,Ordering::Release);return;};
   let (tx,rx)=mpsc::sync_channel::<Packet>(16);
   *TX.lock().unwrap()=Some(tx);
-  std::thread::spawn(move||{let mut bytes=[0u8;FRAMES*8];while let Ok(p)=rx.recv(){for (i,v) in p.samples[..p.len].iter().enumerate(){bytes[i*4..i*4+4].copy_from_slice(&v.to_ne_bytes());}if stdin.write_all(&bytes[..p.len*4]).is_err(){break;}}});
-  self.child=Some(child);self.status="Master mix connected — separate GPU window".into();
+  let (ctl,commands)=mpsc::sync_channel::<u32>(32);
+  self.control=Some(ctl);
+  std::thread::spawn(move||{
+   let mut bytes=[0u8;FRAMES*8];
+   loop{
+    while let Ok(cmd)=commands.try_recv(){
+     let mut packet=[0u8;8];packet[..4].copy_from_slice(&0x7fc04d4cu32.to_ne_bytes());packet[4..].copy_from_slice(&cmd.to_ne_bytes());
+     if stdin.write_all(&packet).is_err(){return;}
+    }
+    match rx.recv_timeout(Duration::from_millis(4)){
+     Ok(p)=>{for (i,v) in p.samples[..p.len].iter().enumerate(){bytes[i*4..i*4+4].copy_from_slice(&v.to_ne_bytes());}if stdin.write_all(&bytes[..p.len*4]).is_err(){return;}},
+     Err(mpsc::RecvTimeoutError::Timeout)=>{},
+     Err(mpsc::RecvTimeoutError::Disconnected)=>return,
+    }
+   }
+  });
+  self.hard=false;self.freeze=false;self.blackout=false;self.save=false;self.pending=None;self.transition=2;
+  self.child=Some(child);self.status="LIVE • master mix connected".into();
+ }
+ fn send(&mut self,cmd:u32)->bool{
+  let ok=self.control.as_ref().is_some_and(|tx|tx.try_send(cmd).is_ok());
+  if !ok{self.status="Control unavailable / queue full".into();}
+  ok
+ }
+ fn cue(&mut self,cmd:u32){
+  let clock=crate::clock::Clock::shared();let snap=clock.snap();
+  if self.quantize&&snap.running{
+   self.pending=Some((cmd,clock.beat_now().floor()+1.0,snap.epoch));self.status="Cue queued for next beat".into();
+  }else if self.send(cmd){self.status="LIVE • cue sent".into();}
+ }
+ fn poll(&mut self){
+  if self.child.as_mut().is_some_and(|c|matches!(c.try_wait(),Ok(Some(_)))){
+   self.stop();self.status="Output closed — select output to reopen".into();return;
+  }
+  if let Some((cmd,beat,epoch))=self.pending{
+   let clock=crate::clock::Clock::shared();let snap=clock.snap();
+   if !snap.running||snap.epoch!=epoch||clock.beat_now()>=beat{
+    if self.send(cmd){self.pending=None;self.status="LIVE • cue sent".into();}
+   }
+  }
+ }
+ fn pad(&mut self,i:usize){
+  match i{
+   0..=7=>{if self.save{if self.send(200+i as u32){self.save=false;self.status=format!("Cue {} store sent",i+1);}}else{self.cue(100+i as u32);}},
+   8=>self.cue(1),9=>self.cue(2),10=>self.cue(3),
+   11=>{if self.send(4){self.blackout=!self.blackout;}},
+   12=>{if self.send(5){self.freeze=!self.freeze;}},
+   13=>{if self.send(6){self.hard=!self.hard;}},
+   14=>{self.quantize=!self.quantize;if !self.quantize{if let Some((cmd,_,_))=self.pending.take(){self.cue(cmd);}}},
+   15=>self.save=!self.save,_=>{},
+  }
  }
  fn stop(&mut self){
+  self.control=None;self.pending=None;self.held=[false;16];
   if let Some(mut child)=self.child.take(){ACTIVE.store(false,Ordering::Release);*TX.lock().unwrap()=None;let _=child.kill();let _=child.wait();}
  }
 }
 impl Drop for Milk {fn drop(&mut self){self.stop();}}
 impl App for Milk {
  fn on_enter(&mut self){self.start();}
- fn on_exit(&mut self){self.stop();}
+ fn on_exit(&mut self){self.held=[false;16];}
+ fn needs_background_audio(&self)->bool{self.child.is_some()}
+ fn background_tick(&mut self){self.poll();}
+ fn stop_sound(&mut self){self.stop();self.status="Output stopped".into();}
+ fn hint(&self)->String{"PADS 1–8 CUES • 9–16 PERFORMANCE".into()}
  fn tick(&mut self,input:&Input){
-  let exited=self.child.as_mut().is_some_and(|c|matches!(c.try_wait(),Ok(Some(_))));
-  if exited{self.stop();self.status="Visualizer closed — SELECT to reopen".into();}
-  self.selected=(self.selected as i32+input.navigation_steps).clamp(0,2) as usize;
-  if input.nav_select||input.knob1_press{self.start();}
+  self.poll();
+  self.selected=(self.selected as i32+input.navigation_steps).clamp(0,18) as usize;
+  for i in 0..16{if input.grid[i]&&!self.held[i]{self.pad(i);}}
+  self.held=input.grid;
+  if self.selected==1&&input.knob2!=0{
+   let next=(self.transition as i32+input.knob2).clamp(0,4) as usize;
+   if next!=self.transition&&self.send(20+next as u32){self.transition=next;}
+  }
+  if input.nav_select||input.knob1_press{
+   match self.selected{0=>{if self.child.is_none(){self.start();}},1=>{let next=(self.transition+1)%5;if self.send(20+next as u32){self.transition=next;}},2..=17=>self.pad(self.selected-2),18=>{self.stop();self.status="Output stopped".into();},_=>{}}
+  }
  }
  fn slint_selected(&self)->usize{self.selected}
- fn slint_rows(&self)->Vec<(String,String,bool)>{vec![("MILK / projectM".into(),self.status.clone(),false),("Preset".into(),"N/P or left/right • Space hard cut".into(),false),("Display".into(),"F fullscreen • Esc close".into(),false)]}
+ fn slint_rows(&self)->Vec<(String,String,bool)>{
+  let mut rows=vec![("MILK / OUTPUT".into(),self.status.clone(),false),("Blend duration".into(),["0.25 s","0.5 s","1 s","2 s","4 s"][self.transition].into(),false)];
+  for (i,label) in PAD_LABELS.iter().enumerate(){
+   let state=match i{0..=7=>if self.save{"STORE"}else{"RECALL"},11=>if self.blackout{"ON"}else{"OFF"},12=>if self.freeze{"ON"}else{"OFF"},13=>if self.hard{"ON"}else{"OFF"},14=>if self.quantize{"NEXT BEAT"}else{"IMMEDIATE"},15=>if self.save{"ARMED"}else{"OFF"},_=>"TRIGGER"};
+   rows.push((format!("{:02}  {}",i+1,label),state.into(),false));
+  }
+  rows.push(("STOP OUTPUT".into(),"SELECT".into(),false));rows
+ }
+ fn grid_led_overlay(&self)->[crate::led_output::PadColor;16]{
+  use crate::led_output::PadColor::*;
+  let mut pads=[Blue;16];
+  for p in &mut pads[8..11]{*p=Green;}
+  pads[11]=if self.blackout{Red}else{Yellow};pads[12]=if self.freeze{Red}else{Yellow};
+  pads[13]=if self.hard{Red}else{Yellow};pads[14]=if self.quantize{Green}else{Off};pads[15]=if self.save{Red}else{Off};pads
+ }
  fn draw(&mut self,fb:&mut FrameBuffer){
   use embedded_graphics::{prelude::*,pixelcolor::Rgb565,mono_font::MonoTextStyle,text::Text};
   let _=fb.clear(Rgb565::BLACK);
@@ -55,4 +135,4 @@ impl App for Milk {
   let _=Text::new(&self.status,Point::new(10,40),style).draw(fb);
  }
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,status:"SELECT to open".into(),selected:0})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None})}
