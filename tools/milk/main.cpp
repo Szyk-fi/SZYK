@@ -23,6 +23,7 @@
 #include <unordered_map>
 #include "deck_mixer.hpp"
 #include "preview_pipe.hpp"
+#include "video_layer.hpp"
 #include <sstream>
 namespace fs=std::filesystem;
 int main(int argc,char** argv){
@@ -150,12 +151,36 @@ int main(int argc,char** argv){
  auto bind_framebuffer=reinterpret_cast<BindFramebuffer>(SDL_GL_GetProcAddress("glBindFramebuffer"));
  auto disable=reinterpret_cast<Disable>(SDL_GL_GetProcAddress("glDisable"));
  PreviewPipe output(control_pcm);
+ const char* video_dir=std::getenv("ROVE_MILK_VIDEOS");
+ const fs::path video_root=video_dir&&*video_dir?fs::path(video_dir):fs::path();
+ std::vector<std::string> clips,clip_keys;
+ if(!video_root.empty()){
+  std::error_code ec;
+  for(fs::directory_iterator it(video_root,ec),end;it!=end&&!ec;it.increment(ec)){
+   if(!it->is_regular_file(ec))continue;
+   auto ext=it->path().extension().string();for(char& c:ext)c=char(std::tolower(static_cast<unsigned char>(c)));
+   if(ext==".mp4"||ext==".mov"||ext==".mkv"||ext==".webm"||ext==".avi"||ext==".m4v")clips.push_back(it->path().string());
+  }
+  std::sort(clips.begin(),clips.end());if(clips.size()>8)clips.resize(8);
+  for(auto& path:clips)clip_keys.push_back(fs::path(path).filename().string());
+ }
+ VideoLayer decoder;VideoLayer::Frame video_frame;MilkVideo video;
+ int clip_slot=-1;bool video_requested=false;uint64_t video_generation=0;
+ std::string video_status="STOPPED";
+ auto choose_video=[&](int slot,bool play,bool visible){
+  if(!mixer||slot<-1||slot>=int(clips.size()))return;
+  clip_slot=slot;video_requested=play&&slot>=0;video.enabled=visible&&video_requested;
+  video_generation=decoder.select(video_requested?clips[size_t(slot)]:std::string());
+  mixer->clear_video();video_status=video_requested?"LOADING":"STOPPED";
+ };
  auto publish=[&](){
   if(!control_pcm)return;
   auto label=[&](unsigned d){std::string name=!decks[d]?"Unavailable":presets.empty()?"Idle":fs::path(presets[positions[d]]).stem().string();for(char& c:name)if(c=='\t'||c=='\n'||c=='\r')c=' ';return (failed[d]?"FAILED: ":"")+name;};
   std::ostringstream msg;
   msg<<"MILKSTATE\t"<<blackout<<'\t'<<freeze<<'\t'<<hard_cut<<'\t'<<transition<<'\t'<<selected<<'\t'<<unsigned(std::lround(crossfade*100))<<'\t'<<bool(pm_b)<<'\t'<<bool(preview)<<'\t'<<label(0)<<'\t'<<label(1)<<'\n';
-  msg<<"MILKFX\t"<<fx.bypass<<'\t'<<fx.reactive;for(float v:fx.amount)msg<<'\t'<<unsigned(std::lround(v*100));msg<<'\n';output.publish(msg.str());
+  msg<<"MILKFX\t"<<fx.bypass<<'\t'<<fx.reactive;for(float v:fx.amount)msg<<'\t'<<unsigned(std::lround(v*100));msg<<'\n';
+  msg<<"MILKVIDEO\t"<<video.enabled<<'\t'<<video_requested<<'\t'<<clip_slot<<'\t'<<unsigned(std::lround(video.opacity*100))<<'\t'<<video.mode<<'\t'<<video_status;
+  for(unsigned i=0;i<8;i++){std::string label=i<clips.size()?fs::path(clips[i]).stem().string():"EMPTY";for(char& c:label)if(c=='\t'||c=='\n'||c=='\r')c=' ';msg<<'\t'<<label;}msg<<'\n';output.publish(msg.str());
  };
  // Slots are one atomic file: Rust writes a JSON automation header to a
  // staging file; the renderer appends stable preset paths and native state.
@@ -183,6 +208,7 @@ int main(int argc,char** argv){
    out<<std::quoted(relative.at(positions[d]))<<'\n';
    for(auto i:cues[d])out<<std::quoted(relative.at(i))<<'\n';
   }
+  out<<"MILK_VIDEO_1\n"<<video_requested<<' '<<video.enabled<<' '<<unsigned(std::lround(video.opacity*100))<<' '<<video.mode<<' '<<std::quoted(clip_slot>=0?clip_keys[size_t(clip_slot)]:std::string())<<'\n';
   out.flush();bool ok=bool(out);out.close();ok=ok&&!out.fail();
   std::error_code ec;if(ok)fs::rename(temp,final,ec);
   set_ack(true,slot,ok&&!ec,ok&&!ec?"Set saved":"Write or rename failed");
@@ -199,6 +225,13 @@ int main(int argc,char** argv){
    if(!resolve(pos[d])){set_ack(false,slot,false,"Deck preset missing");return;}
    for(auto& i:banks[d])if(!resolve(i)){set_ack(false,slot,false,"Cue preset missing");return;}
   }
+  int restored_clip=-1;unsigned restored_play=0,restored_visible=0,restored_opacity=100,restored_mode=0;
+  std::string video_magic,video_key;
+  if(in>>video_magic){
+   if(video_magic!="MILK_VIDEO_1"||!(in>>restored_play>>restored_visible>>restored_opacity>>restored_mode>>std::quoted(video_key))||restored_play>1||restored_visible>1||restored_opacity>100||restored_mode>5){set_ack(false,slot,false,"Invalid video settings");return;}
+   if(!video_key.empty()){auto it=std::find(clip_keys.begin(),clip_keys.end(),video_key);if(it==clip_keys.end()){set_ack(false,slot,false,"Saved video clip missing from first eight slots");return;}restored_clip=int(it-clip_keys.begin());}
+   if(restored_play&&restored_clip<0){set_ack(false,slot,false,"Saved video clip missing");return;}
+  }
   // Validate all paths before changing anything. Shader compilation failures
   // are reported separately because projectM loads each deck in place.
   const auto old_positions=positions;const unsigned old_selected=selected;
@@ -212,9 +245,15 @@ int main(int argc,char** argv){
   cues=banks;crossfade=mix/100.f;fading=false;transition=trans;hard_cut=hard;fx.bypass=bypass;fx.reactive=react;
   for(unsigned i=0;i<9;i++)fx.amount[i]=amounts[i]/100.f;
   const double seconds[]={0.25,0.5,1.0,2.0,4.0};for(auto d:decks)if(d)projectm_set_soft_cut_duration(d,seconds[transition]);
+  video.opacity=restored_opacity/100.f;video.mode=int(restored_mode);choose_video(restored_clip,restored_play!=0,restored_visible!=0);
   redraw_frozen=true;set_ack(false,slot,true,"Set loaded");
  };
  auto execute=[&](uint32_t cmd){
+  if(cmd>=7200&&cmd<7208){choose_video(int(cmd-7200),true,true);return;}
+  if(cmd==7210){choose_video(clip_slot,false,false);return;}
+  if(cmd==7211){if(video_requested)video.enabled=!video.enabled;return;}
+  if(cmd>=7220&&cmd<7226){video.mode=int(cmd-7220);return;}
+  if(cmd>=7300&&cmd<=7400){video.opacity=float(cmd-7300)/100.f;return;}
   if(cmd>=4000&&cmd<4008){save_set(cmd-4000);return;}
   if(cmd>=4010&&cmd<4018){load_set(cmd-4010);return;}
   auto& current=positions[selected];auto& bank=cues[selected];
@@ -354,6 +393,11 @@ int main(int argc,char** argv){
    crossfade=fade_from+(float(fade_target)-fade_from)*t;
    static Uint32 last_fade_report=0;const Uint32 now=SDL_GetTicks();if(t>=1){fading=false;publish();}else if(now-last_fade_report>=100){last_fade_report=now;publish();}
   }
+  if(mixer){
+   const auto state=decoder.snapshot();
+   if(state.generation==video_generation&&state.status!=video_status){video_status=state.status;if(video_status!="PLAYING"&&video_status!="LOADING"){video_requested=false;video.enabled=false;mixer->clear_video();}publish();}
+   if(decoder.take(video_frame)&&video_frame.generation==video_generation&&video_frame.rgb.size()==VideoLayer::Bytes){mixer->upload_video(VideoLayer::W,VideoLayer::H,video_frame.rgb.data());}
+  }
   int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);
   if(w>0&&h>0){
    if(w!=old_w||h!=old_h){for(auto d:decks)if(d)projectm_set_window_size(d,w,h);if(mixer)mixer->resize(w,h);old_w=w;old_h=h;redraw_frozen=true;std::fprintf(stderr,"MILK drawable: %d x %d\n",w,h);}
@@ -371,7 +415,7 @@ int main(int argc,char** argv){
     }
     MilkFx effective=fx;
     for(unsigned i=0;i<9;i++)effective.amount[i]=std::clamp(fx.amount[i]+mod_current[i+1],0.f,1.f);
-    mixer->draw(mixer->textures(),w,h,std::clamp(crossfade+mod_current[0],0.f,1.f),blackout,&effective);
+    mixer->draw(mixer->textures(),w,h,std::clamp(crossfade+mod_current[0],0.f,1.f),blackout,&effective,&video);
     SDL_GL_SwapWindow(window);++rendered;
     if(preview&&preview_mixer){
      static Uint32 last_preview=0;const Uint32 now=SDL_GetTicks();
