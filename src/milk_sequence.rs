@@ -117,6 +117,11 @@ mod tests{
   s.capture(350,4.5);s.advance(0.,true,3,4.,&[]);assert_eq!(s.mode,Mode::Idle);
   assert_eq!(s.events.len(),2);
  }
+ #[test]fn native_generator_lanes_are_independent(){
+  assert_eq!(lane(8001),Some(15));assert_eq!(lane(8008),Some(16));
+  assert_eq!(lane(8100),Some(17));assert_eq!(lane(8907),Some(24));assert!(lane(8908).is_none());
+  assert!(lane(9000).is_none());assert!(lane(9500).is_none());
+ }
  #[test]fn stop_and_unsafe_commands(){
   let mut s=Sequence::default();s.arm(true);s.advance(0.,true,1,4.,&[]);s.advance(4.,true,1,4.,&[]);
   s.capture(4,4.1);s.capture(3000,4.1);assert!(s.events.is_empty());
