@@ -31,13 +31,13 @@ impl crate::audio::AudioProcessor for Demo{
  fn process(&mut self,out:&mut[f32],channels:usize,rate:f32){
   if channels==0||!rate.is_finite()||rate<=0.{out.fill(0.);return;}
   let target=self.bank.selected.load(Relaxed);let epoch=self.bank.restart.load(Relaxed);
-  let desired=self.bank.volume.load(Relaxed).min(100) as f32*.006;
+  let desired=self.bank.volume.load(Relaxed).min(100) as f32*0.006;
   let step=48000./rate as f64;
-  let slew=(1.-(-1./(rate*.008)).exp()).clamp(0.,1.);
+  let slew=(1.-(-1./(rate*0.008)).exp()).clamp(0.,1.);
   for frame in out.chunks_mut(channels){
    if self.active!=target||self.epoch!=epoch{
     self.gain+=(0.-self.gain)*slew;
-    if self.gain<.0005{self.active=target;self.epoch=epoch;self.pos=0.;}
+    if self.gain<0.0005{self.active=target;self.epoch=epoch;self.pos=0.;}
    }else{self.gain+=((if target==0{0.}else{desired})-self.gain)*slew;}
    let mut val=[0.;2];
    if let Some(track)=self.active.checked_sub(1).and_then(|i|self.bank.tracks.get(i)).filter(|t|!t.is_empty()){
@@ -45,7 +45,7 @@ impl crate::audio::AudioProcessor for Demo{
     for c in 0..2{val[c]=(track[a][c]+(track[b][c]-track[a][c])*f)*self.gain;}
     self.pos=(self.pos+step)%track.len() as f64;
    }
-   for (c,v) in frame.iter_mut().enumerate(){*v=if channels==1{(val[0]+val[1])*.5}else{val[c%2]};}
+   for (c,v) in frame.iter_mut().enumerate(){*v=if channels==1{(val[0]+val[1])*0.5}else{val[c%2]};}
   }
  }
 }
