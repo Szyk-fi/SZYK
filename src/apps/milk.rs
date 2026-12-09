@@ -34,7 +34,9 @@ pub struct Milk {
  child:Option<Child>, control:Option<SyncSender<u32>>, feedback:Option<Receiver<String>>, preset:String, preset_b:String, deck:usize, crossfade:usize, dual:bool, preview:bool, status:String, selected:usize,
  held:[bool;16], save:bool, quantize:bool, hard:bool, freeze:bool, blackout:bool,
  transition:usize, pending:Option<(u32,f64,u64)>,
+ fx:[usize;9], fx_bypass:bool, fx_reactive:bool,
 }
+const FX_LABELS:[&str;9]=["KALEIDO","MIRROR","PIXELS","RGB SPLIT","WARP","HUE","GLOW","LUMA MIX","FEEDBACK"];
 const PAD_LABELS:[&str;16]=["CUE 1","CUE 2","CUE 3","CUE 4","CUE 5","CUE 6","CUE 7","CUE 8","NEXT","PREV","RANDOM","BLACKOUT","FREEZE","HARD CUT","BEAT SYNC","STORE CUE"];
 impl Milk {
  fn start(&mut self){
@@ -52,7 +54,7 @@ impl Milk {
     for line in BufReader::new(stdout).lines(){
      let Ok(line)=line else{break;};
      if line.starts_with("MILKTHUMB\t"){receive_thumbnail(&line);}
-     else if line.starts_with("MILKSTATE\t"){if state_tx.send(line).is_err(){break;}}
+     else if line.starts_with("MILKSTATE\t")||line.starts_with("MILKFX\t"){if state_tx.send(line).is_err(){break;}}
      else{eprintln!("{line}");}
     }
    });
@@ -75,7 +77,7 @@ impl Milk {
     }
    }
   });
-  self.hard=false;self.freeze=false;self.blackout=false;self.save=false;self.pending=None;self.transition=2;self.deck=0;self.crossfade=0;self.dual=false;self.preview=false;
+  self.hard=false;self.freeze=false;self.blackout=false;self.save=false;self.pending=None;self.transition=2;self.deck=0;self.crossfade=0;self.dual=false;self.preview=false;self.fx=[0;9];self.fx_bypass=false;self.fx_reactive=true;
   self.child=Some(child);self.status="LIVE • master mix connected".into();
  }
  fn send(&mut self,cmd:u32)->bool{
@@ -92,8 +94,13 @@ impl Milk {
   }else if self.send(cmd){self.status="LIVE • cue sent".into();}
  }
  fn poll(&mut self){
-  let latest=self.feedback.as_ref().and_then(|rx|rx.try_iter().last());
-  if let Some(line)=latest{
+  let messages=self.feedback.as_ref().map(|rx|rx.try_iter().collect::<Vec<_>>()).unwrap_or_default();
+  for line in messages{
+   if line.starts_with("MILKFX\t"){
+    let fields=line.split('\t').collect::<Vec<_>>();
+    if fields.len()==12{self.fx_bypass=fields[1]=="1";self.fx_reactive=fields[2]=="1";for i in 0..9{self.fx[i]=fields[i+3].parse::<usize>().unwrap_or(0).min(100);}}
+    continue;
+   }
    let fields=line.splitn(11,'\t').collect::<Vec<_>>();
    if fields.len()==11{
     self.blackout=fields[1]=="1";self.freeze=fields[2]=="1";self.hard=fields[3]=="1";
@@ -141,7 +148,9 @@ impl App for Milk {
    22=>{if self.dual{self.send(12);}},23=>{if self.dual{let v=(y.round() as i32).clamp(0,100) as usize;if self.send(300+v as u32){self.crossfade=v;}}},
    24=>{if self.dual{self.send(11);}},25=>{self.start();if self.child.is_some(){self.send(13);}},26=>{self.stop();self.status="Output stopped".into();},
    27=>{let v=(y.round() as i32).clamp(0,4) as usize;if self.send(20+v as u32){self.transition=v;}},
-   28=>{self.send(13);},29=>{self.send(14);},_=>{}
+   28=>{self.send(13);},29=>{self.send(14);},
+   40..=48=>{let i=x as usize-40;let value=(y.round() as i32).clamp(0,100) as usize;if self.dual&&value!=self.fx[i]&&self.send(2000+i as u32*101+value as u32){self.fx[i]=value;}},
+   49=>{if self.dual&&self.send(3000){self.fx_bypass=!self.fx_bypass;}},50=>{if self.dual&&self.send(3001){self.fx_reactive=!self.fx_reactive;}},51=>{if self.dual&&self.send(3002){self.fx=[0;9];self.fx_bypass=false;}},_=>{}
   }
  }
  fn needs_background_audio(&self)->bool{self.child.is_some()}
@@ -179,7 +188,11 @@ impl App for Milk {
   rows.push(("AUTO MIX".into(),"SELECT • transition duration".into(),false));
   rows.push(("CROSSFADER".into(),format!("{}% B",self.crossfade),false));
   rows.push(("CUE PREVIEW".into(),if self.preview{"OPEN"}else{"CLOSED"}.into(),false));
-  rows.push(("CONTROL DECK".into(),if self.deck==0{"A"}else{"B"}.into(),false));rows
+  rows.push(("CONTROL DECK".into(),if self.deck==0{"A"}else{"B"}.into(),false));
+  for (i,label) in FX_LABELS.iter().enumerate(){rows.push((label.to_string(),self.fx[i].to_string(),false));}
+  rows.push(("FX BYPASS".into(),if self.fx_bypass{"ON"}else{"OFF"}.into(),false));
+  rows.push(("FX AUDIO".into(),if self.fx_reactive{"ON"}else{"OFF"}.into(),false));
+  rows.push(("FX AVAILABLE".into(),if self.dual{"YES"}else{"NO"}.into(),false));rows
  }
  fn grid_led_overlay(&self)->[crate::led_output::PadColor;16]{
   use crate::led_output::PadColor::*;
@@ -196,4 +209,4 @@ impl App for Milk {
   let _=Text::new(&self.status,Point::new(10,40),style).draw(fb);
  }
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None,fx:[0;9],fx_bypass:false,fx_reactive:true})}
