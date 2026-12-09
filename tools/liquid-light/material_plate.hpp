@@ -24,10 +24,10 @@ public:
  }
  ~MaterialPlate(){glDeleteTextures(4,tex[0]);glDeleteTextures(4,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);}
  MaterialPlate(const MaterialPlate&)=delete;
- void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,float fingering,float marangoni,float filament,const std::array<float,3>& dye){
+ void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,float fingering,float marangoni,float filament,float micrograin,float capillary,const std::array<float,3>& dye){
   glBindFramebuffer(GL_FRAMEBUFFER,fb[1-front]);glViewport(0,0,N,N);glUseProgram(prog);
   for(int k=0;k<4;k++){glActiveTexture(GL_TEXTURE0+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
-  i(prog,"phaseIn",0);i(prog,"oilIn",1);i(prog,"waterIn",2);i(prog,"filmIn",3);f(prog,"filmMobility",mobility);f(prog,"fingering",fingering);f(prog,"marangoni",marangoni);f(prog,"filament",filament);
+  i(prog,"phaseIn",0);i(prog,"oilIn",1);i(prog,"waterIn",2);i(prog,"filmIn",3);f(prog,"filmMobility",mobility);f(prog,"fingering",fingering);f(prog,"marangoni",marangoni);f(prog,"filament",filament);f(prog,"micrograin",micrograin);f(prog,"capillary",capillary);
   i(prog,"reset",reset);i(prog,"drip",drip);i(prog,"carrier",carrier);i(prog,"recipe",recipe);
   f(prog,"time",time);f(prog,"seed",seed);f(prog,"speed",speed);f(prog,"viscosity",viscosity);f(prog,"tension",tension);
   f(prog,"diffusion",diffusion);f(prog,"bleed",bleed);f(prog,"branching",branching);f(prog,"spread",spread);f(prog,"radius",radius);f(prog,"pressure",pressure);
