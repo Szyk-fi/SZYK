@@ -4,6 +4,20 @@ use std::{io::{Write,BufRead,BufReader},path::PathBuf,process::{Child,Command,St
 use std::sync::atomic::{AtomicBool,Ordering};
 const FRAMES:usize=128;
 struct Packet { samples:[f32;FRAMES*2], len:usize }
+pub const THUMB_W:u32=160;
+pub const THUMB_H:u32=90;
+static THUMBS:Mutex<[Option<Vec<u8>>;2]>=Mutex::new([None,None]);
+pub fn take_thumbnails()->[Option<Vec<u8>>;2]{let mut t=THUMBS.lock().unwrap();std::mem::take(&mut *t)}
+fn receive_thumbnail(line:&str){
+ let mut parts=line.splitn(3,'\t');let _=parts.next();
+ let Some(d)=parts.next().and_then(|v|v.parse::<usize>().ok()).filter(|&v|v<2) else{return;};
+ let Some(hex)=parts.next() else{return;};
+ if hex.len()!=(THUMB_W*THUMB_H*6) as usize{return;}
+ fn nibble(v:u8)->Option<u8>{match v{b'0'..=b'9'=>Some(v-b'0'),b'a'..=b'f'=>Some(v-b'a'+10),_=>None}}
+ let mut pixels=Vec::with_capacity((THUMB_W*THUMB_H*3) as usize);
+ for c in hex.as_bytes().chunks_exact(2){let (Some(a),Some(b))=(nibble(c[0]),nibble(c[1]))else{return;};pixels.push(a*16+b);}
+ THUMBS.lock().unwrap()[d]=Some(pixels);
+}
 static ACTIVE:AtomicBool=AtomicBool::new(false);
 static TX:Mutex<Option<SyncSender<Packet>>>=Mutex::new(None);
 // Final stereo mix, bounded and nonblocking. If the helper falls behind, drop visuals, not audio.
@@ -37,7 +51,8 @@ impl Milk {
    std::thread::spawn(move||{
     for line in BufReader::new(stdout).lines(){
      let Ok(line)=line else{break;};
-     if line.starts_with("MILKSTATE\t"){if state_tx.send(line).is_err(){break;}}
+     if line.starts_with("MILKTHUMB\t"){receive_thumbnail(&line);}
+     else if line.starts_with("MILKSTATE\t"){if state_tx.send(line).is_err(){break;}}
      else{eprintln!("{line}");}
     }
    });
@@ -110,14 +125,25 @@ impl Milk {
   }
  }
  fn stop(&mut self){
-  self.control=None;self.feedback=None;self.preset.clear();self.preset_b.clear();self.dual=false;self.preview=false;self.pending=None;self.held=[false;16];
+  self.control=None;self.feedback=None;*THUMBS.lock().unwrap()=[None,None];self.preset.clear();self.preset_b.clear();self.dual=false;self.preview=false;self.pending=None;self.held=[false;16];
   if let Some(mut child)=self.child.take(){ACTIVE.store(false,Ordering::Release);*TX.lock().unwrap()=None;let _=child.kill();let _=child.wait();}
  }
 }
 impl Drop for Milk {fn drop(&mut self){self.stop();}}
 impl App for Milk {
- fn on_enter(&mut self){self.start();}
- fn on_exit(&mut self){self.held=[false;16];}
+ fn on_enter(&mut self){self.start();self.send(13);}
+ fn on_exit(&mut self){self.held=[false;16];if self.child.is_some(){self.send(14);}}
+ fn on_performance_blur(&mut self){self.on_exit();}
+ fn slint_pointer_pick(&mut self,x:f32,y:f32){
+  match x as i32{
+   0..=15=>self.pad(x as usize),
+   20=>{if self.send(9){self.deck=0;}},21=>{if self.dual&&self.send(10){self.deck=1;}},
+   22=>{if self.dual{self.send(12);}},23=>{if self.dual{let v=(y.round() as i32).clamp(0,100) as usize;if self.send(300+v as u32){self.crossfade=v;}}},
+   24=>{if self.dual{self.send(11);}},25=>{self.start();if self.child.is_some(){self.send(13);}},26=>{self.stop();self.status="Output stopped".into();},
+   27=>{let v=(y.round() as i32).clamp(0,4) as usize;if self.send(20+v as u32){self.transition=v;}},
+   28=>{self.send(13);},29=>{self.send(14);},_=>{}
+  }
+ }
  fn needs_background_audio(&self)->bool{self.child.is_some()}
  fn background_tick(&mut self){self.poll();}
  fn silence(&mut self){self.stop();self.status="Output stopped".into();}
