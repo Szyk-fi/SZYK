@@ -54,12 +54,12 @@ vec3 macroSeed(vec2 q){
  float n=noise(q*36.+seed);
  vec3 c=vec3(.013,.003,.12);
  c+=vec3(.11,.005,.32)*exp(-pow((r-.32)/.12,2.));
- c=cells(q,116.,seed+41.,c,.94);
- c=cells(q,51.,seed+17.,c,.98);
+ c=cells(q,116.,seed+41.,c,.52+.40*exp(-pow((r-.23)/.14,2.)));
+ c=cells(q,51.,seed+17.,c,.95);
  c=cells(q,23.,seed+9.,c,.96);
  // Large blue pools around the outer rim, smaller beads inside.
  vec3 large=cells(q,7.2,seed+83.,c,1.);
- c=mix(c,large,smoothstep(.22,.40,r));
+ c=mix(c,large,smoothstep(.28,.39,r));
  float border=.175+.018*sin(a*7.+.7)+.012*sin(a*13.-.4)+.007*sin(a*29.);
  float redHalo=exp(-pow((r-border)/.045,2.));
  c=mix(c,vec3(.91,.018,.12)*( .64+.36*n),redHalo*.92);
@@ -87,8 +87,14 @@ void main(){
  flow+=delta*exp(-r*r*85.)*spread*.012*(.5+.5*fingers);
  vec2 q=clamp(uv-flow*max(speed,.12)*dt,texel,1.-texel);
  vec4 old=texture(previous,q);
- vec4 ns=texture(previous,q+vec2(texel.x,0))+texture(previous,q-vec2(texel.x,0))+texture(previous,q+vec2(0,texel.y))+texture(previous,q-vec2(0,texel.y));
- old=mix(old,ns*.25,.009*dt);
+ vec4 l=texture(previous,q-vec2(texel.x,0)),rgt=texture(previous,q+vec2(texel.x,0));
+ vec4 lo=texture(previous,q-vec2(0,texel.y)),hi=texture(previous,q+vec2(0,texel.y));
+ // Limited anti-diffusion counteracts interpolation blur on thin menisci.
+ vec2 frac=fract(q/texel-.5);vec2 w=frac*(1.-frac);
+ vec4 correction=.5*w.x*(2.*old-l-rgt)+.5*w.y*(2.*old-lo-hi);
+ vec4 lower=min(old,min(min(l,rgt),min(lo,hi))),upper=max(old,max(max(l,rgt),max(lo,hi)));
+ old=clamp(old+correction*.85,lower,upper);
+ old=clamp(old,vec4(0.),vec4(9.,9.,9.,1.));
  if(drip!=0){
   float radius=amount*(.76+.24*fingers+.10*sin(a*27.));
   float core=1.-smoothstep(radius*.7,radius,r);
