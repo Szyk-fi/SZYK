@@ -7,6 +7,7 @@
 #include <array>
 #include <algorithm>
 #include <cstring>
+#include <cstdlib>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -82,7 +83,7 @@ class DeckMixer {
  MILK_GL(void,DeleteSync,(GLsync));
 #undef MILK_GL
  GLuint program=0,vao=0,thumb_tex=0,thumb_read=0,thumb_draw=0,history=0;
- GLuint gen_program=0,gen_fbo=0;GLint gen_scene=-1,gen_phase=-1,gen_aspect=-1,gen_params=-1,gen_bands=-1;bool gen_failed=false;
+ GLuint gen_program=0,gen_fbo=0,gen_scaled_tex=0,gen_scaled_fbo=0;int gen_w=0,gen_h=0;GLint gen_scene=-1,gen_phase=-1,gen_aspect=-1,gen_params=-1,gen_bands=-1;bool gen_failed=false;
  GLuint video_tex=0;int video_w=0,video_h=0;bool video_valid=false;
  GLint video_opacity=-1,video_mode=-1;
  bool history_valid=false;
@@ -175,7 +176,7 @@ void main(){
   GenVertexArrays(1,&vao);UseProgram(program);Uniform1i(GetUniformLocation(program,"deckA"),0);Uniform1i(GetUniformLocation(program,"deckB"),1);
   mixloc=GetUniformLocation(program,"crossfade");blackloc=GetUniformLocation(program,"blackout");fxloc=GetUniformLocation(program,"fx[0]");energyloc=GetUniformLocation(program,"energy");timeloc=GetUniformLocation(program,"clockTime");Uniform1i(GetUniformLocation(program,"historyTex"),2);Uniform1i(GetUniformLocation(program,"videoTex"),3);video_opacity=GetUniformLocation(program,"videoOpacity");video_mode=GetUniformLocation(program,"videoMode");UseProgram(0);
  }
- ~DeckMixer(){if(gen_fbo)DeleteFramebuffers(1,&gen_fbo);if(gen_program)DeleteProgram(gen_program);if(video_tex)DeleteTextures(1,&video_tex);for(auto& ring:readbacks)for(auto& slot:ring){if(slot.fence)DeleteSync(slot.fence);if(slot.pbo)DeleteBuffers(1,&slot.pbo);}if(history)DeleteTextures(1,&history);if(thumb_tex)DeleteTextures(1,&thumb_tex);if(thumb_read)DeleteFramebuffers(1,&thumb_read);if(thumb_draw)DeleteFramebuffers(1,&thumb_draw);if(tex[0])DeleteTextures(2,tex.data());if(vao)DeleteVertexArrays(1,&vao);if(program)DeleteProgram(program);}
+ ~DeckMixer(){if(gen_scaled_tex)DeleteTextures(1,&gen_scaled_tex);if(gen_scaled_fbo)DeleteFramebuffers(1,&gen_scaled_fbo);if(gen_fbo)DeleteFramebuffers(1,&gen_fbo);if(gen_program)DeleteProgram(gen_program);if(video_tex)DeleteTextures(1,&video_tex);for(auto& ring:readbacks)for(auto& slot:ring){if(slot.fence)DeleteSync(slot.fence);if(slot.pbo)DeleteBuffers(1,&slot.pbo);}if(history)DeleteTextures(1,&history);if(thumb_tex)DeleteTextures(1,&thumb_tex);if(thumb_read)DeleteFramebuffers(1,&thumb_read);if(thumb_draw)DeleteFramebuffers(1,&thumb_draw);if(tex[0])DeleteTextures(2,tex.data());if(vao)DeleteVertexArrays(1,&vao);if(program)DeleteProgram(program);}
  DeckMixer(const DeckMixer&)=delete;DeckMixer& operator=(const DeckMixer&)=delete;
  void resize(int w,int h){
   if(w==width&&h==height)return;
@@ -206,15 +207,39 @@ void main(){
  }
  bool generate(unsigned deck,const MilkGenerator& g,const std::array<float,4>& bands){
   if(g.mode==0||!generator_ready()||width<=0||height<=0)return false;
-  BindFramebuffer(GL_FRAMEBUFFER,gen_fbo);
-  FramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex.at(deck),0);DrawBuffer(GL_COLOR_ATTACHMENT0);
+  // Optional 1080p internal render ceiling; the final deck texture and
+  // audience compositor remain at full drawable resolution.
+  static const bool limited=[](){const char* q=std::getenv("ROVE_MILK_GEN_QUALITY");return q&&std::string(q)=="1080p";}();
+  int rw=width,rh=height;
+  if(limited&&(width>1920||height>1080)){
+   const float scale=std::min(1920.f/width,1080.f/height);
+   rw=std::max(1,int(width*scale));rh=std::max(1,int(height*scale));
+  }
+  const bool scaled=rw!=width||rh!=height;
+  if(scaled){
+   if(!gen_scaled_tex){GenTextures(1,&gen_scaled_tex);GenFramebuffers(1,&gen_scaled_fbo);}
+   if(gen_w!=rw||gen_h!=rh){
+    ActiveTexture(GL_TEXTURE0);BindTexture(GL_TEXTURE_2D,gen_scaled_tex);
+    TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    TexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,rw,rh,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);BindTexture(GL_TEXTURE_2D,0);gen_w=rw;gen_h=rh;
+   }
+   BindFramebuffer(GL_FRAMEBUFFER,gen_scaled_fbo);FramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,gen_scaled_tex,0);DrawBuffer(GL_COLOR_ATTACHMENT0);
+  }else{
+   BindFramebuffer(GL_FRAMEBUFFER,gen_fbo);FramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex.at(deck),0);DrawBuffer(GL_COLOR_ATTACHMENT0);
+  }
   bool ok=CheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
   if(ok){
-   Viewport(0,0,width,height);Disable(GL_BLEND);Disable(GL_DEPTH_TEST);Disable(GL_CULL_FACE);Disable(GL_SCISSOR_TEST);Disable(GL_STENCIL_TEST);
+   Viewport(0,0,rw,rh);Disable(GL_BLEND);Disable(GL_DEPTH_TEST);Disable(GL_CULL_FACE);Disable(GL_SCISSOR_TEST);Disable(GL_STENCIL_TEST);
    ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);UseProgram(gen_program);BindVertexArray(vao);
    Uniform1i(gen_scene,g.mode);Uniform1f(gen_phase,g.phase);Uniform1f(gen_aspect,float(width)/height);
    Uniform1fv(gen_params,4,g.params.data());Uniform1fv(gen_bands,4,bands.data());
    DrawArrays(GL_TRIANGLES,0,3);BindVertexArray(0);UseProgram(0);
+   if(scaled){
+    BindFramebuffer(GL_READ_FRAMEBUFFER,gen_scaled_fbo);ReadBuffer(GL_COLOR_ATTACHMENT0);
+    BindFramebuffer(GL_DRAW_FRAMEBUFFER,gen_fbo);FramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex.at(deck),0);DrawBuffer(GL_COLOR_ATTACHMENT0);
+    ok=CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
+    if(ok)BlitFramebuffer(0,0,rw,rh,0,0,width,height,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+   }
   }
   BindFramebuffer(GL_FRAMEBUFFER,0);DrawBuffer(GL_BACK);ReadBuffer(GL_BACK);return ok;
  }
