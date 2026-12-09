@@ -94,8 +94,32 @@ int main(int argc,char** argv){
    if(argc>2&&std::string(argv[2])=="--control"){char buf[256];for(int attempt=0;attempt<8;attempt++){auto n=::read(STDIN_FILENO,buf,sizeof buf);if(n<=0)break;pending.append(buf,size_t(n));}size_t at;while((at=pending.find('\n'))!=std::string::npos){command(pending.substr(0,at));pending.erase(0,at+1);}if(pending.size()>4096)pending.clear();}
    int width=0,height=0,ww=0,wh=0;SDL_GL_GetDrawableSize(w,&width,&height);SDL_GetWindowSize(w,&ww,&wh);if(width<=0||height<=0||wh<=0){SDL_Delay(10);continue;}
    int mx,my;const auto mouse=SDL_GetMouseState(&mx,&my);float localSqueeze=squeeze;static bool oldMiddle=false;const bool middle=mouse&SDL_BUTTON_MMASK;const bool shift=SDL_GetModState()&KMOD_SHIFT;static bool oldShiftClick=false;const bool shiftClick=shift&&(mouse&SDL_BUTTON_LMASK);
-   if(mouse&(SDL_BUTTON_LMASK|SDL_BUTTON_RMASK)){float scale=view==0?.78f/zoom:.92f/(std::max(float(ww)/wh,1.f)*std::max(zoom,1.f));px=std::clamp(.5f+(mx-ww*.5f)/wh*scale,0.f,1.f);py=std::clamp(.5f-(my-wh*.5f)/wh*scale,0.f,1.f);localSqueeze=(mouse&SDL_BUTTON_LMASK)?1.f:-1.f;}
-   if((middle&&!oldMiddle)||(shiftClick&&!oldShiftClick)){float scale=view==0?.78f/zoom:.92f/(std::max(float(ww)/wh,1.f)*std::max(zoom,1.f));queueDrip(std::clamp(.5f+(mx-ww*.5f)/wh*scale,0.f,1.f),std::clamp(.5f-(my-wh*.5f)/wh*scale,0.f,1.f),carrier);}oldMiddle=middle;oldShiftClick=shiftClick;if(shiftClick)localSqueeze=squeeze;
+   // Match the actual projection transform, including the independent B plate.
+   auto pointerUV=[&](){
+    float aspect=float(width)/height;
+    float fit=view==0?zoom:std::max(aspect,1.f)*std::max(zoom,1.f);
+    float gx=(2.f*mx/std::max(ww,1)-1.f)*aspect/fit;
+    float gy=(1.f-2.f*my/std::max(wh,1))/fit;
+    if(mirror>0){
+     float a=std::atan2(gy,gx)+time*.045f,sector=6.2831853f/(mirror==1?4.f:6.f);
+     a=std::abs(a+sector*.5f-sector*std::floor((a+sector*.5f)/sector)-sector*.5f);
+     float rr=std::hypot(gx,gy);gx=rr*std::cos(a);gy=rr*std::sin(a);
+    }
+    const float ox=gx,oy=gy;
+    gx+=ripple*.045f*std::sin(oy*18.f+ox*4.f+time*.73f);
+    gy+=ripple*.045f*std::cos(ox*16.f-oy*3.f-time*.56f);
+    float x,y;
+    if(macroMode==2&&targetPlate==1){
+     const float angle=layerRotation+time*.028f,c=std::cos(angle),s=std::sin(angle);
+     x=(c*gx+s*gy)*.39f/std::max(layerScale,.2f)+.5f+offsetX;
+     y=(-s*gx+c*gy)*.39f/std::max(layerScale,.2f)+.5f+offsetY;
+    }else{
+     float scale=view==0?.39f:.46f;x=gx*scale+.5f;y=gy*scale+.5f;
+    }
+    return std::array<float,2>{std::clamp(x,0.f,1.f),std::clamp(y,0.f,1.f)};
+   };
+   if(mouse&(SDL_BUTTON_LMASK|SDL_BUTTON_RMASK)){auto p=pointerUV();px=p[0];py=p[1];localSqueeze=(mouse&SDL_BUTTON_LMASK)?1.f:-1.f;}
+   if((middle&&!oldMiddle)||(shiftClick&&!oldShiftClick)){auto p=pointerUV();queueDrip(p[0],p[1],carrier);}oldMiddle=middle;oldShiftClick=shiftClick;if(shiftClick)localSqueeze=squeeze;
    auto now=SDL_GetPerformanceCounter();acc+=std::min(.10,double(now-last)/freq);last=now;
    // Fixed simulation timestep: output refresh does not change liquid speed.
    if(paused)acc=0;
