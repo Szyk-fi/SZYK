@@ -15,6 +15,7 @@ public:
   grid=setting("ROVE_LIQUID_PRESSURE_GRID",256,64,512);
   iterations=setting("ROVE_LIQUID_PRESSURE_ITERATIONS",40,4,160);
   prog=program(root+"/darcy.frag");
+  std::fprintf(stderr,"LIQUID LIGHT pressure grid: %d x %d, %d Jacobi iterations\n",grid,grid,iterations);
   glGenTextures(4,tex);glGenFramebuffers(4,fb);
   for(int k=0;k<4;k++){
    glBindTexture(GL_TEXTURE_2D,tex[k]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA32F,grid,grid,0,GL_RGBA,GL_FLOAT,nullptr);
