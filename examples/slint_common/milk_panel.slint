@@ -1,0 +1,84 @@
+import { Button, Slider } from "std-widgets.slint";
+
+component DeckCard inherits Rectangle {
+    in property <string> deck;
+    in property <string> preset;
+    in property <image> preview;
+    in property <bool> selected;
+    in property <color> accent;
+    callback choose();
+    background: #10151c;
+    border-radius: 6px;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? accent : #333b46;
+    VerticalLayout {
+        padding: 8px; spacing: 5px;
+        HorizontalLayout {
+            Text { text: root.deck; color: root.accent; font-weight: 700; font-size: 15px; }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: root.selected ? "CONTROL" : "SELECT"; clicked => { root.choose(); } }
+        }
+        Rectangle {
+            vertical-stretch: 1; background: #020409; clip: true;
+            Image { source: root.preview; width: parent.width; height: parent.height; image-fit: contain; }
+        }
+        Text { text: root.preset; color: #e2e8ee; font-size: 12px; overflow: elide; }
+    }
+}
+
+export component MilkPanel inherits Rectangle {
+    in property <[string]> state;
+    in property <image> preview-a;
+    in property <image> preview-b;
+    in property <float> mix;
+    callback action(int, float);
+    background: #080c12;
+    clip: true;
+    VerticalLayout {
+        padding: 10px; spacing: 6px;
+        HorizontalLayout {
+            height: 28px;
+            Text { text: "MILK / LIVE"; color: #edf4fa; font-size: 18px; font-weight: 800; vertical-alignment: center; }
+            Text { text: root.state[0]; color: #9eacba; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; font-size: 12px; }
+            Button { text: "START"; clicked => { root.action(25,0); } }
+            Button { text: "STOP"; clicked => { root.action(26,0); } }
+        }
+        HorizontalLayout {
+            spacing: 8px; vertical-stretch: 1;
+            DeckCard { deck: "A"; preset: root.state[19]; preview: root.preview-a; selected: root.state[24] == "A"; accent: #38c8e7; choose => { root.action(20,0); } }
+            DeckCard { deck: "B"; preset: root.state[20]; preview: root.preview-b; selected: root.state[24] == "B"; accent: #f3a053; choose => { root.action(21,0); } }
+        }
+        HorizontalLayout {
+            height: 32px; spacing: 8px;
+            Button { text: "A"; clicked => { root.action(23,0); } }
+            Slider { minimum: 0; maximum: 100; value: root.mix; changed(v) => { root.action(23,v); } horizontal-stretch: 1; }
+            Button { text: "B"; clicked => { root.action(23,100); } }
+            Button { text: "AUTO MIX"; clicked => { root.action(22,0); } }
+            Button { text: root.state[23] == "OPEN" ? "CLOSE PREVIEW" : "PREVIEW"; clicked => { root.action(24,0); } }
+        }
+        HorizontalLayout {
+            height: 28px; spacing: 4px;
+            Text { text: "BLEND"; color: #aab8c6; vertical-alignment: center; font-size: 11px; }
+            for duration[i] in ["0.25 s","0.5 s","1 s","2 s","4 s"] : Button {
+                text: (root.state[1] == duration ? "● " : "") + duration;
+                clicked => { root.action(27,i); }
+            }
+            Button { text: "MONITORS ON"; clicked => { root.action(28,0); } }
+            Button { text: "OFF"; clicked => { root.action(29,0); } }
+        }
+        HorizontalLayout {
+            height: 34px; spacing: 4px;
+            for cue[i] in ["1","2","3","4","5","6","7","8"] : Button {
+                text: (root.state[17] == "ARMED" ? "SAVE " : "CUE ") + cue;
+                clicked => { root.action(i,0); }
+            }
+        }
+        HorizontalLayout {
+            height: 34px; spacing: 4px;
+            for label[i] in ["NEXT","PREV","RANDOM","BLACK","FREEZE","CUT","SYNC","STORE"] : Button {
+                text: ((root.state[i+10] == "ON" || root.state[i+10] == "NEXT BEAT" || root.state[i+10] == "ARMED") ? "● " : "") + label;
+                clicked => { root.action(i+8,0); }
+            }
+        }
+    }
+}
