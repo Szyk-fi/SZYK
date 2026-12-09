@@ -113,11 +113,21 @@ void main(){
   vec3 o=mix(vec3(5.5,3.8,.18),vec3(3.1,.12,.55),smoothstep(.24,.74,thin));
   o=mix(o,vec3(.17,.13,2.1),smoothstep(.67,.87,thin));
   o*=.15+1.58*clouds+.65*fine;
+  float bead=(1.-smoothstep(-.001,.001,small))*smoothstep(-.004,.002,large);
+  if(recipe==0){vec3 thinDye=mix(vec3(2.2,.19,.035),vec3(.14,.055,1.65),smoothstep(.57,.84,thin));o=mix(o,thinDye,bead*(.35+.55*fine));}
   vec3 w=mix(vec3(6.5,5.9,1.9),vec3(.20,6.2,2.1),1.-smoothstep(-.04,.035,front));
   float veins=pow(1.-abs(2.*fb(p*28.+vec2(0.,atan(delta.y,delta.x)*2.))-1.),9.);
   float striation=fb(vec2(atan(delta.y,delta.x)*9.,r*48.)+seed);
   float pool=exp(-pow((r-.097-.05*(fold-.5))/.051,2.));
   w=mix(w,vec3(.045,.35,.08),pool*(.22+.78*fold)*(.65+.35*striation)*(1.-.78*veins));
+  if(recipe==0){
+   // Thin pink regions within the bloom are genuinely lower optical density,
+   // while the irregular folds retain strongly absorbing red pigment.
+   float sector=atan(delta.y,delta.x);float folded=fb(vec2(sector*4.2,r*19.)+seed);
+   float inner=exp(-pow((r-.091-.025*(folded-.5))/.043,2.));
+   float branch=pow(1.-abs(2.*fb(vec2(sector*9.5,r*25.)+seed*3.)-1.),8.);
+   w=mix(w,vec3(.025,.54,.055),inner*(.73+.27*folded)*(1.-.84*branch));
+  }
   w*=.84+.26*fine;
   w=mix(w,vec3(8.5,8.5,8.5),1.-smoothstep(.021,.055,r+.018*(fold-.5)));
   if(recipe==1){w=w.bgr;o=o.gbr;}
@@ -128,7 +138,8 @@ void main(){
   oilOut=vec4(o*phaseOut.x,particles*phaseOut.x);waterOut=vec4(w*phaseOut.y,0.);
   // Relative local film depth (oil, water), residual squeeze and wetting.
   float h=.40+1.05*fb(p*9.+seed+81.);
-  filmOut=vec4(h*(.55+.70*thin),h*(.65+.55*fold),0.,.4+.55*clouds);return;
+  float beadDepth=recipe==0?mix(1.,.50,bead):1.;
+  filmOut=vec4(h*(.55+.70*thin)*beadDepth,h*(.65+.55*fold),0.,.4+.55*clouds);return;
  }
  if(physicalFlow!=0){conservativeStep();return;}
  vec2 d=uv-center;float rr=length(d),a=atan(d.y,d.x);
