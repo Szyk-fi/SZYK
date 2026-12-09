@@ -6,6 +6,7 @@
 #endif
 #include <array>
 #include <algorithm>
+#include <cstring>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -68,9 +69,20 @@ class DeckMixer {
  MILK_GL(void,ReadPixels,(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*));
  MILK_GL(void,PixelStorei,(GLenum,GLint));
  MILK_GL(void,BindBuffer,(GLenum,GLuint));
+ MILK_GL(void,GenBuffers,(GLsizei,GLuint*));
+ MILK_GL(void,DeleteBuffers,(GLsizei,const GLuint*));
+ MILK_GL(void,BufferData,(GLenum,GLsizeiptr,const void*,GLenum));
+ MILK_GL(void*,MapBufferRange,(GLenum,GLintptr,GLsizeiptr,GLbitfield));
+ MILK_GL(GLboolean,UnmapBuffer,(GLenum));
+ MILK_GL(GLsync,FenceSync,(GLenum,GLbitfield));
+ MILK_GL(GLenum,ClientWaitSync,(GLsync,GLbitfield,GLuint64));
+ MILK_GL(void,DeleteSync,(GLsync));
 #undef MILK_GL
  GLuint program=0,vao=0,thumb_tex=0,thumb_read=0,thumb_draw=0,history=0;
  bool history_valid=false;
+ struct Readback { GLuint pbo=0;GLsync fence=nullptr; };
+ std::array<std::array<Readback,3>,2> readbacks{};
+ std::array<unsigned,2> next_read{};
  std::array<GLuint,2> tex{};
  int width=0,height=0;
  GLint mixloc=-1,blackloc=-1,fxloc=-1,energyloc=-1,timeloc=-1;
@@ -145,7 +157,7 @@ void main(){
   GenVertexArrays(1,&vao);UseProgram(program);Uniform1i(GetUniformLocation(program,"deckA"),0);Uniform1i(GetUniformLocation(program,"deckB"),1);
   mixloc=GetUniformLocation(program,"crossfade");blackloc=GetUniformLocation(program,"blackout");fxloc=GetUniformLocation(program,"fx[0]");energyloc=GetUniformLocation(program,"energy");timeloc=GetUniformLocation(program,"clockTime");Uniform1i(GetUniformLocation(program,"historyTex"),2);UseProgram(0);
  }
- ~DeckMixer(){if(history)DeleteTextures(1,&history);if(thumb_tex)DeleteTextures(1,&thumb_tex);if(thumb_read)DeleteFramebuffers(1,&thumb_read);if(thumb_draw)DeleteFramebuffers(1,&thumb_draw);if(tex[0])DeleteTextures(2,tex.data());if(vao)DeleteVertexArrays(1,&vao);if(program)DeleteProgram(program);}
+ ~DeckMixer(){for(auto& ring:readbacks)for(auto& slot:ring){if(slot.fence)DeleteSync(slot.fence);if(slot.pbo)DeleteBuffers(1,&slot.pbo);}if(history)DeleteTextures(1,&history);if(thumb_tex)DeleteTextures(1,&thumb_tex);if(thumb_read)DeleteFramebuffers(1,&thumb_read);if(thumb_draw)DeleteFramebuffers(1,&thumb_draw);if(tex[0])DeleteTextures(2,tex.data());if(vao)DeleteVertexArrays(1,&vao);if(program)DeleteProgram(program);}
  DeckMixer(const DeckMixer&)=delete;DeckMixer& operator=(const DeckMixer&)=delete;
  void resize(int w,int h){
   if(w==width&&h==height)return;
@@ -189,8 +201,22 @@ void main(){
  }
  // Small, rate-limited operator thumbnails. Never read a full UHD frame to CPU.
  static constexpr int ThumbW=160,ThumbH=90;
+ static constexpr size_t ThumbBytes=ThumbW*ThumbH*3;
  bool thumbnail(unsigned deck,std::array<unsigned char,ThumbW*ThumbH*3>& rgb){
   if(width<=0||height<=0)return false;
+  auto& slot=readbacks.at(deck).at(next_read.at(deck));
+  bool ready=false;
+  if(slot.fence){
+   const auto state=ClientWaitSync(slot.fence,0,0);
+   if(state==GL_TIMEOUT_EXPIRED)return false;
+   if(state==GL_ALREADY_SIGNALED||state==GL_CONDITION_SATISFIED){
+    BindBuffer(GL_PIXEL_PACK_BUFFER,slot.pbo);
+    if(void* p=MapBufferRange(GL_PIXEL_PACK_BUFFER,0,ThumbBytes,GL_MAP_READ_BIT)){std::memcpy(rgb.data(),p,ThumbBytes);ready=UnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE;}
+    BindBuffer(GL_PIXEL_PACK_BUFFER,0);
+   }
+   DeleteSync(slot.fence);slot.fence=nullptr;
+  }
+  if(!slot.pbo){GenBuffers(1,&slot.pbo);BindBuffer(GL_PIXEL_PACK_BUFFER,slot.pbo);BufferData(GL_PIXEL_PACK_BUFFER,ThumbBytes,nullptr,GL_STREAM_READ);BindBuffer(GL_PIXEL_PACK_BUFFER,0);}
   if(!thumb_tex){
    GenTextures(1,&thumb_tex);ActiveTexture(GL_TEXTURE0);BindTexture(GL_TEXTURE_2D,thumb_tex);
    TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
@@ -202,10 +228,11 @@ void main(){
   bool ok=CheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE&&CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
   if(ok){
    Disable(GL_SCISSOR_TEST);BlitFramebuffer(0,0,width,height,0,ThumbH,ThumbW,0,GL_COLOR_BUFFER_BIT,GL_LINEAR);
-   BindFramebuffer(GL_READ_FRAMEBUFFER,thumb_draw);ReadBuffer(GL_COLOR_ATTACHMENT0);BindBuffer(GL_PIXEL_PACK_BUFFER,0);PixelStorei(GL_PACK_ALIGNMENT,1);
-   ReadPixels(0,0,ThumbW,ThumbH,GL_RGB,GL_UNSIGNED_BYTE,rgb.data());PixelStorei(GL_PACK_ALIGNMENT,4);
+   BindFramebuffer(GL_READ_FRAMEBUFFER,thumb_draw);ReadBuffer(GL_COLOR_ATTACHMENT0);BindBuffer(GL_PIXEL_PACK_BUFFER,slot.pbo);PixelStorei(GL_PACK_ALIGNMENT,1);
+   ReadPixels(0,0,ThumbW,ThumbH,GL_RGB,GL_UNSIGNED_BYTE,nullptr);slot.fence=FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);PixelStorei(GL_PACK_ALIGNMENT,4);BindBuffer(GL_PIXEL_PACK_BUFFER,0);
+   next_read[deck]=(next_read[deck]+1)%3;
   }
-  BindFramebuffer(GL_FRAMEBUFFER,0);DrawBuffer(GL_BACK);ReadBuffer(GL_BACK);return ok;
+  BindFramebuffer(GL_FRAMEBUFFER,0);DrawBuffer(GL_BACK);ReadBuffer(GL_BACK);return ready;
  }
  // Preview is optional; synchronize shared GL objects across two contexts.
  void finish(){Finish();}
