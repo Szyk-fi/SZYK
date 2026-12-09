@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool,Ordering};
 use sequence::{Sequence,Mode,SavedSequence};
 #[path = "../milk_modulation.rs"] mod modulation;
 use modulation::{Matrix,DESTS,SOURCES,DEST_NAMES};
+#[path = "../milk_demo.rs"] mod demo;
 #[path = "../milk_sets.rs"] mod sets;
 enum SetOperation {Save(usize),Load(usize,SavedSequence)}
 const FRAMES:usize=128;
@@ -37,6 +38,7 @@ pub fn tap(out:&[f32],channels:usize,sample_rate:f32){
  }
 }
 pub struct Milk {
+ demo:Arc<demo::DemoBank>,
  child:Option<Child>, control:Option<SyncSender<u32>>, feedback:Option<Receiver<String>>, preset:String, preset_b:String, deck:usize, crossfade:usize, dual:bool, preview:bool, status:String, selected:usize,
  held:[bool;16], save:bool, quantize:bool, hard:bool, freeze:bool, blackout:bool,
  transition:usize, pending:Option<(u32,f64,u64)>,
@@ -257,6 +259,7 @@ impl Milk {
   }
  }
  fn stop(&mut self){
+  self.demo.stop();
   self.seq.stop();self.overwrite_armed=false;self.mod_input=[0.;6];self.mod_latest=None;modulation::reset_audio();
   let pending_set=self.set_op.take();self.control=None;self.feedback=None;*THUMBS.lock().unwrap()=[None,None,None];self.video_visible=false;self.video_running=false;self.video_status="STOPPED".into();self.preset.clear();self.preset_b.clear();self.dual=false;self.preview=false;self.pending=None;self.held=[false;16];
   if let Some(mut child)=self.child.take(){ACTIVE.store(false,Ordering::Release);*TX.lock().unwrap()=None;let _=child.kill();let _=child.wait();}
@@ -265,11 +268,12 @@ impl Milk {
 }
 impl Drop for Milk {fn drop(&mut self){self.stop();}}
 impl App for Milk {
+ fn audio_processor(&mut self)->Option<Box<dyn crate::audio::AudioProcessor>>{Some(Box::new(demo::Demo::new(Arc::clone(&self.demo))))}
  fn on_enter(&mut self){self.start();self.send(13);}
  fn on_exit(&mut self){self.held=[false;16];if self.child.is_some(){self.send(14);}}
  fn on_performance_blur(&mut self){self.mod_input=[0.;6];self.on_exit();}
  fn slint_pointer_pick(&mut self,x:f32,y:f32){
-  if self.set_op.is_some()&&!matches!(x as i32,11|26){return;}
+  if self.set_op.is_some()&&!matches!(x as i32,11|26|183){return;}
   match x as i32{
    0..=15=>self.pad(x as usize),
    20=>{if self.send(9){self.deck=0;}},21=>{if self.dual&&self.send(10){self.deck=1;}},
@@ -293,7 +297,8 @@ impl App for Milk {
    150=>{if self.dual{let v=(y.round() as i32).clamp(0,100) as usize;if v!=self.video_opacity&&self.send(7300+v as u32){self.video_opacity=v;}}},
    151..=156=>{if self.dual{let mode=x as usize-151;if self.send(7220+mode as u32){self.video_mode=mode;}}},
    160..=166=>{if self.dual{self.send(8000+self.deck as u32*7+(x as u32-160));}},
-   170..=173=>{if self.dual{let p=x as usize-170;let v=(y.round() as i32).clamp(0,100) as usize;if self.gen_params[self.deck][p]!=v&&self.send(8100+(self.deck*4+p) as u32*101+v as u32){self.gen_params[self.deck][p]=v;}}},_=>{}
+   170..=173=>{if self.dual{let p=x as usize-170;let v=(y.round() as i32).clamp(0,100) as usize;if self.gen_params[self.deck][p]!=v&&self.send(8100+(self.deck*4+p) as u32*101+v as u32){self.gen_params[self.deck][p]=v;}}},
+   180..=182=>{self.start();if self.child.is_some(){self.demo.play(x as usize-180);}},183=>self.demo.stop(),184=>{self.demo.volume.store((y.round() as i32).clamp(0,100) as u32,Ordering::Relaxed);},_=>{}
   }
  }
  fn needs_background_audio(&self)->bool{self.child.is_some()}
@@ -372,6 +377,9 @@ impl App for Milk {
   rows.push(("GEN MODE A".into(),self.gen_mode[0].to_string(),false));
   rows.push(("GEN MODE B".into(),self.gen_mode[1].to_string(),false));
   for (p,name) in ["SPEED","DETAIL","COLOUR","REACTION"].iter().enumerate(){rows.push((format!("GEN {name}"),self.gen_params[self.deck][p].to_string(),false));}
+  rows.push(("DEMO TRACK".into(),self.demo.selected.load(Ordering::Relaxed).to_string(),false));
+  rows.push(("DEMO LEVEL".into(),self.demo.volume.load(Ordering::Relaxed).to_string(),false));
+  for (i,name) in demo::NAMES.iter().enumerate(){rows.push((format!("DEMO {}",i+1),if self.demo.available(i){name.to_string()}else{"NOT INSTALLED".into()},false));}
   rows
  }
  fn grid_led_overlay(&self)->[crate::led_output::PadColor;16]{
@@ -389,4 +397,4 @@ impl App for Milk {
   let _=Text::new(&self.status,Point::new(10,40),style).draw(fb);
  }
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None,fx:[0;9],fx_bypass:false,fx_reactive:true,seq:Sequence::default(),set_root:sets::root(),set_slots:std::array::from_fn(|_|"EMPTY".into()),set_selected:0,set_op:None,set_note:"Select a slot to save or recall".into(),overwrite_armed:false,matrix:Matrix::default(),mod_input:[0.;6],mod_sources:[0.;15],mod_latest:None,mod_at:std::time::Instant::now(),input_at:std::time::Instant::now(),gen_mode:[0;2],gen_params:[[45,50,25,65];2],video_visible:false,video_running:false,video_slot:-1,video_opacity:100,video_mode:0,video_status:"STOPPED".into(),video_names:std::array::from_fn(|_|"EMPTY".into())})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{demo:demo::DemoBank::load(),child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None,fx:[0;9],fx_bypass:false,fx_reactive:true,seq:Sequence::default(),set_root:sets::root(),set_slots:std::array::from_fn(|_|"EMPTY".into()),set_selected:0,set_op:None,set_note:"Select a slot to save or recall".into(),overwrite_armed:false,matrix:Matrix::default(),mod_input:[0.;6],mod_sources:[0.;15],mod_latest:None,mod_at:std::time::Instant::now(),input_at:std::time::Instant::now(),gen_mode:[0;2],gen_params:[[45,50,25,65];2],video_visible:false,video_running:false,video_slot:-1,video_opacity:100,video_mode:0,video_status:"STOPPED".into(),video_names:std::array::from_fn(|_|"EMPTY".into())})}
