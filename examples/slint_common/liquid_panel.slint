@@ -1,0 +1,116 @@
+import { Button, Slider } from "std-widgets.slint";
+
+component LiquidControl inherits Rectangle {
+    in property <string> label;
+    in property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    callback change(float);
+    background: #131c26; border-radius: 4px;
+    HorizontalLayout {
+        padding: 4px; spacing: 5px;
+        Text { text: root.label; font-size: 11px; color: #b7c9d3; vertical-alignment: center; width: 76px; }
+        Slider { minimum: root.minimum; maximum: root.maximum; value: root.value; changed(v) => { root.change(v); } horizontal-stretch: 1; }
+    }
+}
+
+export component LiquidPanel inherits Rectangle {
+    in property <[string]> state;
+    in property <[float]> values;
+    in property <image> preview;
+    callback action(int,float);
+    callback drip(float,float);
+    callback advanced();
+    property <int> page: 0;
+    background: #0a1018; clip: true;
+    VerticalLayout {
+        padding: 7px; spacing: 5px;
+        HorizontalLayout {
+            height: 30px; spacing: 4px;
+            Text { text: "LIQUID LIGHT / V10"; color: #edf4fa; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            Button { text: "START"; clicked => { root.action(159,0); } }
+            Button { text: "STOP"; clicked => { root.action(160,0); } }
+            Button { text: "ADVANCED"; clicked => { root.advanced(); } }
+        }
+        HorizontalLayout {
+            spacing: 7px; vertical-stretch: 1;
+            VerticalLayout {
+                horizontal-stretch: 3; spacing: 4px;
+                Rectangle {
+                    vertical-stretch: 1; background: #020409; clip: true;
+                    // Fixed 16:9 preview, preserving the monitor's own aspect ratio.
+                    Rectangle {
+                        width: min(parent.width,parent.height*16/9);
+                        height: self.width*9/16;
+                        x: (parent.width-self.width)/2; y: (parent.height-self.height)/2;
+                        Image { source: root.preview; width: parent.width; height: parent.height; image-fit: fill; }
+                        TouchArea {
+                            clicked => { root.drip(self.mouse-x/self.width,self.mouse-y/self.height); }
+                        }
+                    }
+                }
+                Text { text: "TOUCH PROJECTION TO DRIP  /  " + root.state[55] + "  /  " + root.state[39]; color: #a4bbc8; font-size: 11px; overflow: elide; }
+                HorizontalLayout {
+                    height: 30px; spacing: 3px;
+                    Button { text: "PLATE A"; clicked => { root.action(140,0); } }
+                    Button { text: "PLATE B"; clicked => { root.action(141,0); } }
+                    Button { text: root.state[9] == "ON" ? "RESUME" : "FREEZE"; clicked => { root.action(156,0); } }
+                    Button { text: root.state[10] == "ON" ? "UNBLACK" : "BLACKOUT"; clicked => { root.action(157,0); } }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 2; spacing: 4px;
+                HorizontalLayout {
+                    height: 28px;
+                    Button { text: "DYE"; clicked => { root.page=0; } }
+                    Button { text: "RGB"; clicked => { root.page=1; } }
+                    Button { text: "OPTICS"; clicked => { root.page=2; } }
+                }
+                if root.page == 0 : VerticalLayout {
+                    vertical-stretch: 1; spacing: 3px;
+                    for row[r] in [0,1] : HorizontalLayout {
+                        spacing: 3px; vertical-stretch: 1;
+                        for swatch[c] in [0,1,2,3,4,5] : Rectangle {
+                            background: [#ff0a89,#05d9f2,#141aff,#26ff1f,#ffd904,#ff3305,#db0608,#870af0,#080808,#faf2d6,#198c57,#f06bc9][r*6+c];
+                            border-radius: 4px; border-width: 1px; border-color: #70818a;
+                            TouchArea { clicked => { root.action(100+r*6+c,0); } }
+                        }
+                    }
+                    for row[r] in [0,1] : HorizontalLayout {
+                        spacing: 3px; height: 26px;
+                        for carrier[c] in [0,1,2] : Button {
+                            text: ["OIL","WATER","CLEAR","DENSE","AIR","HALO"][r*3+c];
+                            clicked => { root.action(130+r*3+c,0); }
+                        }
+                    }
+                    Text { text: root.state[49]; color: #a4bbc8; font-size: 11px; }
+                }
+                if root.page == 1 : VerticalLayout {
+                    vertical-stretch: 1; spacing: 3px;
+                    LiquidControl { label: "RED"; value: root.values[0]; maximum: 255; change(v) => { root.action(120,v); } }
+                    LiquidControl { label: "GREEN"; value: root.values[1]; maximum: 255; change(v) => { root.action(121,v); } }
+                    LiquidControl { label: "BLUE"; value: root.values[2]; maximum: 255; change(v) => { root.action(122,v); } }
+                    Text { text: "RGB transmission / 0–255"; color: #a4bbc8; font-size: 11px; }
+                }
+                if root.page == 2 : VerticalLayout {
+                    vertical-stretch: 1; spacing: 3px;
+                    LiquidControl { label: "LAYER B"; value: root.values[6]; change(v) => { root.action(153,v); } }
+                    LiquidControl { label: "DEPTH"; value: root.values[7]; minimum:20; maximum:300; change(v) => { root.action(154,v); } }
+                    LiquidControl { label: "MICROTEXTURE"; value: root.values[8]; change(v) => { root.action(163,v); } }
+                    LiquidControl { label: "CAPILLARY"; value: root.values[9]; change(v) => { root.action(164,v); } }
+                    Button { text: root.state[56]; clicked => { root.action(161,0); } }
+                }
+                LiquidControl { height: 28px; label: "DROP SIZE"; value: root.values[3]; minimum:8; maximum:160; change(v) => { root.action(150,v); } }
+                LiquidControl { height: 28px; label: "SPREAD"; value: root.values[4]; maximum:200; change(v) => { root.action(151,v); } }
+                LiquidControl { height: 28px; label: "SPEED"; value: root.values[5]; maximum:200; change(v) => { root.action(152,v); } }
+            }
+        }
+        HorizontalLayout {
+            height: 28px; spacing: 4px;
+            Button { text: root.state[8]; clicked => { root.action(155,0); } }
+            Button { text: root.state[50]; clicked => { root.action(162,0); } }
+            Button { text: "FRESH PLATE"; clicked => { root.action(158,0); } }
+            Text { text: root.state[0]; color: #a4bbc8; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        }
+    }
+}
