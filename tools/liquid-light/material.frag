@@ -177,7 +177,8 @@ void main(){
  displacement=flow*speed*(1.-.55*viscosity);
  }
  vec2 q=safeUV(uv-displacement);
- vec4 ph=normalized(texture(phaseIn,q));vec4 o=texture(oilIn,q),w=texture(waterIn,q);
+ vec4 raw=texture(phaseIn,q);float total=max(dot(raw,vec4(1)),1e-6);
+ vec4 ph=normalized(raw);vec4 o=texture(oilIn,q)/total,w=texture(waterIn,q)/total;
  vec3 oc=clamp(o.rgb/max(ph.x,.0001),0.,12.),wc=clamp(w.rgb/max(ph.y,.0001),0.,12.);
  float phaseDiff=(.010+.015*(1.-tension))*(1.-.45*filament);
  float halo=clamp(w.a/max(ph.y,.0001),0.,1.),haloFlux=0.;
@@ -188,11 +189,11 @@ void main(){
  vec4 film=texture(filmIn,q),filmLap=vec4(0);
  for(int j=0;j<4;j++){
   vec2 off=j==0?vec2(texel.x,0):j==1?vec2(-texel.x,0):j==2?vec2(0,texel.y):vec2(0,-texel.y);
-  vec2 pos=safeUV(q+off);vec4 f=normalized(texture(phaseIn,pos));
+  vec2 pos=safeUV(q+off);vec4 rawNeighbor=texture(phaseIn,pos);float neighborTotal=max(dot(rawNeighbor,vec4(1)),1e-6);vec4 f=normalized(rawNeighbor);
   lap+=f-ph;
   filmLap+=texture(filmIn,pos)-film;
   // Same-carrier diffusion only; no direct oil-to-water flux.
-  vec4 on=texture(oilIn,pos),wn=texture(waterIn,pos);
+  vec4 on=texture(oilIn,pos)/neighborTotal,wn=texture(waterIn,pos)/neighborTotal;
   vec3 onc=clamp(on.rgb/max(f.x,.0001),0.,12.),wnc=clamp(wn.rgb/max(f.y,.0001),0.,12.);
   od+=min(ph.x,f.x)*(onc-oc);
   wd+=min(ph.y,f.y)*(wnc-wc);
