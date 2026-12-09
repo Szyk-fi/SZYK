@@ -57,7 +57,12 @@ void main(){
  // Optical halation approximation: soft bright-pool spill, not a screen-wide neon glow.
  if(bloom>.001&&macroMode==0){vec3 spill=vec3(0.);vec2 d=vec2(.008);spill+=projectDyes(liquid,q+vec2(d.x,0),palette,density);spill+=projectDyes(liquid,q-vec2(d.x,0),palette,density);spill+=projectDyes(liquid,q+vec2(0,d.y),palette,density);spill+=projectDyes(liquid,q-vec2(0,d.y),palette,density);rgb+=max(spill*.25-vec3(.52),0.)*bloom*.38;}
  float g=(hash(gl_FragCoord.xy+floor(time*24.)*19.)-.5)*grain;
- rgb=pow(max(rgb,0.),vec3(.72))+g;
+ if(macroMode!=0){
+  // Projector/film response in linear light: deep blacks and a gentle shoulder.
+  rgb=max(rgb,vec3(0.));rgb=rgb*(1.17/(1.+.17*rgb));
+  rgb=pow(rgb,vec3(.80));
+  rgb+=g*.38*sqrt(max(rgb,vec3(.003)));
+ }else rgb=pow(max(rgb,0.),vec3(.72))+g;
  float falloff=1.-vignette*.55*smoothstep(.15,1.35,length(screen));
  float soft=max(feather,.002);float mask=1.;
  if(viewMode==0)mask=1.-smoothstep(1.-soft,1.,radius);
