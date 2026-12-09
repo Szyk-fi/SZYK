@@ -116,8 +116,9 @@ slint::slint! {
         in property <string> gpu-lab-target: "RK3588S2 / Mali-G610 MC4 / 8 GiB LPDDR5";
         in property <string> gpu-lab-host: "Host not measured";
         out property <bool> milk-active: !root.on-home && !root.splash-active && root.active-app-name == "MILK";
-        in property <[string]> milk-state: ["","","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <[string]> milk-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
         in property <float> milk-mix: 0;
+        in property <[float]> milk-fx: [0,0,0,0,0,0,0,0,0];
         in property <image> milk-preview-a;
         in property <image> milk-preview-b;
         callback milk-action(int,float);
@@ -1352,7 +1353,7 @@ slint::slint! {
         }
         if root.milk-active : MilkPanel {
             x: 0px; y: 0px; width: root.display-width; height: root.body-height;
-            state: root.milk-state; preview-a: root.milk-preview-a; preview-b: root.milk-preview-b; mix: root.milk-mix;
+            state: root.milk-state; preview-a: root.milk-preview-a; preview-b: root.milk-preview-b; mix: root.milk-mix; fx-values: root.milk-fx;
             action(i,v) => { root.milk-action(i,v); }
         }
         if !root.splash-active && !root.gpu-lab-active && !root.milk-active : Rectangle {
