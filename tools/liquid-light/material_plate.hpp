@@ -1,33 +1,33 @@
 #pragma once
 // Included after the projector's GL shader utilities, while a GL context exists.
 class MaterialPlate {
- GLuint tex[2][3]{},fb[2]{},prog=0;
+ GLuint tex[2][4]{},fb[2]{},prog=0;
  int front=0;
 public:
  static constexpr int N=1024;
  explicit MaterialPlate(const std::string& root){
   prog=program(root+"/material.frag");
   glGenFramebuffers(2,fb);
-  const GLenum targets[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2};
+  const GLenum targets[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2,GL_COLOR_ATTACHMENT3};
   for(int j=0;j<2;j++){
-   glGenTextures(3,tex[j]);glBindFramebuffer(GL_FRAMEBUFFER,fb[j]);
-   for(int k=0;k<3;k++){
+   glGenTextures(4,tex[j]);glBindFramebuffer(GL_FRAMEBUFFER,fb[j]);
+   for(int k=0;k<4;k++){
     glBindTexture(GL_TEXTURE_2D,tex[j][k]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16F,N,N,0,GL_RGBA,GL_FLOAT,nullptr);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
     glFramebufferTexture2D(GL_FRAMEBUFFER,targets[k],GL_TEXTURE_2D,tex[j][k],0);
    }
-   glDrawBuffers(3,targets);
+   glDrawBuffers(4,targets);
    if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw std::runtime_error("Material plate MRT framebuffer unavailable");
   }
   glBindFramebuffer(GL_FRAMEBUFFER,0);
  }
- ~MaterialPlate(){glDeleteTextures(3,tex[0]);glDeleteTextures(3,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);}
+ ~MaterialPlate(){glDeleteTextures(4,tex[0]);glDeleteTextures(4,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);}
  MaterialPlate(const MaterialPlate&)=delete;
- void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,const std::array<float,3>& dye){
+ void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,const std::array<float,3>& dye){
   glBindFramebuffer(GL_FRAMEBUFFER,fb[1-front]);glViewport(0,0,N,N);glUseProgram(prog);
   for(int k=0;k<3;k++){glActiveTexture(GL_TEXTURE0+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
-  i(prog,"phaseIn",0);i(prog,"oilIn",1);i(prog,"waterIn",2);
+  i(prog,"phaseIn",0);i(prog,"oilIn",1);i(prog,"waterIn",2);i(prog,"filmIn",3);f(prog,"filmMobility",mobility);
   i(prog,"reset",reset);i(prog,"drip",drip);i(prog,"carrier",carrier);i(prog,"recipe",recipe);
   f(prog,"time",time);f(prog,"seed",seed);f(prog,"speed",speed);f(prog,"viscosity",viscosity);f(prog,"tension",tension);
   f(prog,"diffusion",diffusion);f(prog,"bleed",bleed);f(prog,"branching",branching);f(prog,"spread",spread);f(prog,"radius",radius);f(prog,"pressure",pressure);
@@ -35,8 +35,9 @@ public:
   glUniform3fv(glGetUniformLocation(prog,"dye"),1,dye.data());glDrawArrays(GL_TRIANGLES,0,3);
   front=1-front;glActiveTexture(GL_TEXTURE0);
  }
- void bind(GLuint projection){
-  for(int k=0;k<3;k++){glActiveTexture(GL_TEXTURE4+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
-  i(projection,"materialPhase",4);i(projection,"materialOil",5);i(projection,"materialWater",6);glActiveTexture(GL_TEXTURE0);
+ void bind(GLuint projection,bool second=false){
+  const int base=second?8:4;
+  for(int k=0;k<3;k++){glActiveTexture(GL_TEXTURE0+base+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
+  i(projection,second?"materialPhaseB":"materialPhase",base);i(projection,second?"materialOilB":"materialOil",base+1);i(projection,second?"materialWaterB":"materialWater",base+2);i(projection,second?"materialFilmB":"materialFilm",base+3);glActiveTexture(GL_TEXTURE0);
  }
 };
