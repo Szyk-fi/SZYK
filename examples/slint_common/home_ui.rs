@@ -106,6 +106,10 @@ slint::slint! {
         in-out property <int> gpu-lab-quality: 2;
         in-out property <bool> gpu-lab-paused: false;
         in-out property <bool> gpu-lab-cap: true;
+        in-out property <bool> gpu-lab-demo: false;
+        in-out property <float> gpu-lab-intensity: 1.8;
+        in-out property <float> gpu-lab-zoom: 1.0;
+        in-out property <float> gpu-lab-palette: 0.0;
         in property <image> gpu-lab-image;
         in property <string> gpu-lab-stats: "Waiting for native WGPU renderer";
         in property <string> gpu-lab-target: "RK3588S2 / Mali-G610 MC4 / 8 GiB LPDDR5";
@@ -1330,6 +1334,10 @@ slint::slint! {
             quality <=> root.gpu-lab-quality;
             paused <=> root.gpu-lab-paused;
             capped <=> root.gpu-lab-cap;
+            demo <=> root.gpu-lab-demo;
+            intensity <=> root.gpu-lab-intensity;
+            zoom <=> root.gpu-lab-zoom;
+            palette <=> root.gpu-lab-palette;
             picture: root.gpu-lab-image;
             stats: root.gpu-lab-stats;
             target-spec: root.gpu-lab-target;
