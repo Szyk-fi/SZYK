@@ -97,7 +97,7 @@ impl Milk {
     let values=*latest.lock().unwrap();
     for (i,&v) in values.iter().enumerate(){
      if v==sent[i]{continue;}
-     let cmd=5000+i as u32*201+(v as i32+100) as u32;
+     let cmd=if i<10{5000+i as u32*201+(v as i32+100) as u32}else{7500+(v as i32+100) as u32};
      let mut packet=[0u8;8];packet[..4].copy_from_slice(&0x7fc04d4cu32.to_ne_bytes());packet[4..].copy_from_slice(&cmd.to_ne_bytes());
      if stdin.write_all(&packet).is_err(){return;}sent[i]=v;
     }
