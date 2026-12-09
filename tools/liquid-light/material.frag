@@ -30,6 +30,70 @@ vec4 normalized(vec4 p){p=max(p,0.);return p/max(dot(p,vec4(1)),1e-6);}
 vec2 safeUV(vec2 p){return clamp(p,texel*.5,1.-texel*.5);}
 // Proxy for local surface activity: halo tracer plus dissolved pigment.
 float activity(vec2 p){vec4 w=texture(waterIn,safeUV(p));vec4 o=texture(oilIn,safeUV(p));return .65*w.a+.035*dot(w.rgb+o.rgb,vec3(.333333));}
+// Finite-volume donor transport. Shared faces use the same signed flux
+// in both adjoining cells, so mass leaves one cell and enters the other.
+// Raw phase channels are material amounts, not renormalized fractions.
+// The projector and pressure coefficients normalize by local total volume.
+void conservativeStep(){
+ ivec2 c=ivec2(gl_FragCoord.xy),sz=textureSize(phaseIn,0);
+ vec4 ph=texelFetch(phaseIn,c,0),o=texelFetch(oilIn,c,0),w=texelFetch(waterIn,c,0);
+ vec4 film=texelFetch(filmIn,c,0),filmLap=vec4(0);
+ vec4 phaseDelta=vec4(0),oilDelta=vec4(0),waterDelta=vec4(0);
+ vec3 oc=o.rgb/max(ph.x,.000001),wc=w.rgb/max(ph.y,.000001);
+ for(int j=0;j<4;j++){
+  ivec2 dir=j==0?ivec2(1,0):j==1?ivec2(-1,0):j==2?ivec2(0,1):ivec2(0,-1);
+  ivec2 nb=c+dir;
+  // Closed material perimeter. Pressure reservoir is an approximation;
+  // no phantom material is imported from outside the texture.
+  if(any(lessThan(nb,ivec2(0)))||any(greaterThanEqual(nb,sz)))continue;
+  vec2 face=(vec2(c)+.5+.5*vec2(dir))/vec2(sz);
+  vec2 vel=texture(darcyVelocity,face).xy*(speed/.30);
+  float courant=clamp(dot(vel,vec2(dir))*float(sz.x),-.15,.15);
+  vec4 pn=texelFetch(phaseIn,nb,0),on=texelFetch(oilIn,nb,0),wn=texelFetch(waterIn,nb,0);
+  phaseDelta-=courant*(courant>=0.?ph:pn);
+  oilDelta-=courant*(courant>=0.?o:on);
+  waterDelta-=courant*(courant>=0.?w:wn);
+  // Symmetric pairwise diffusion: opposite signs in adjacent cells.
+  // .075 per face leaves enough donor mass after max .60 advective loss.
+  oilDelta.rgb+=.075*diffusion*min(ph.x,pn.x)*(on.rgb/max(pn.x,.000001)-oc);
+  waterDelta.rgb+=.075*diffusion*min(ph.y,pn.y)*(wn.rgb/max(pn.y,.000001)-wc);
+  filmLap+=texelFetch(filmIn,nb,0)-film;
+ }
+ ph=max(ph+phaseDelta,0.);o=max(o+oilDelta,0.);w=max(w+waterDelta,0.);
+ float volume=max(dot(ph,vec4(1)),.000001);
+ float halo=clamp(w.a/max(ph.y,.000001),0.,1.);
+ vec3 exchange=(o.rgb/max(ph.x,.000001)-w.rgb/max(ph.y,.000001))*min(ph.x,ph.y)*halo*bleed*.10;
+ o.rgb-=exchange;w.rgb+=exchange;
+ vec2 displacement=texture(darcyVelocity,uv).xy*(speed/.30);
+ displacement*=min(1.,.6*texel.x/max(length(displacement),1e-8));
+ film=texture(filmIn,safeUV(uv-displacement));
+ float pressR=length(uv-pressCenter);
+ float load=pressure*(exp(-pressR*pressR*90.)-.42*exp(-pow((pressR-.15)/.075,2.)));
+ film.xy+=filmLap.xy*(.025+.12*filmMobility)*(1.-.55*viscosity);
+ film.z=clamp(film.z+filmLap.z*.12+load*.045-film.z*.018,-1.,1.);
+ film.xy+=(vec2(1.)-film.xy)*.002-load*.014*vec2(1.,.72);
+ film.w=clamp(film.w+filmLap.w*.025+.012*(ph.y/volume-film.w),0.,1.);
+ if(drip!=0){
+  vec2 d=uv-center;float rr=length(d),a=atan(d.y,d.x);
+  float perturb=fb(uv*86.+seed)*2.-1.;
+  float R=radius*(.92+.08*sin(a*13.+2.*sin(a*4.))+fingering*.13*perturb);
+  float core=1.-smoothstep(.15,.95,rr/max(R,.0001));
+  float striae=fb(vec2(a*7.+rr*16.,rr*110.)+seed),grain=fb(uv*155.+seed);
+  float f=(1.-smoothstep(R*(carrier==5?.70:.88),R,rr))*(carrier==5?.83:1.);
+  vec3 ink=-log(clamp(dye,vec3(.0002),vec3(.995)))*(.52+.68*core+.36*striae)+vec3(.055+.48*core+.14*grain);
+  int k=carrier==0||carrier==3?0:carrier==1||carrier==5?1:carrier==2?2:3;
+  // Explicit local replacement source: volume stays fixed, existing
+  // pigment is displaced and new pigment is supplied by the pipette.
+  vec4 target=vec4(0.);target[k]=volume;
+  ph=mix(ph,target,f);o*=1.-f;w*=1.-f;
+  if(k==0){o.rgb+=ink*f*volume*(carrier==3?1.65:1.);o.a+=f*volume*clamp(grain*grain,0.,1.);film.x=mix(film.x,.65+1.15*core+.28*striae,f*.72);}
+  if(k==1){w.rgb+=ink*f*volume;w.a+=(carrier==5?1.:0.)*f*volume;film.y=mix(film.y,.58+1.05*core+.24*striae,f*.72);}
+  if(k>=2)film.xy*=1.-f*.24;
+ }
+ film.xy=clamp(film.xy,vec2(.18),vec2(2.4));
+ phaseOut=ph;oilOut=max(o,0.);waterOut=max(w,0.);filmOut=film;
+}
+
 void main(){
  if(reset!=0){
   vec2 p=uv+.046*vec2(fb(uv*7.+seed)-.5,fb(uv*7.+seed+17.)-.5);
@@ -66,6 +130,7 @@ void main(){
   float h=.40+1.05*fb(p*9.+seed+81.);
   filmOut=vec4(h*(.55+.70*thin),h*(.65+.55*fold),0.,.4+.55*clouds);return;
  }
+ if(physicalFlow!=0){conservativeStep();return;}
  vec2 d=uv-center;float rr=length(d),a=atan(d.y,d.x);
  float finger=.55+.45*sin(a*13.+2.*sin(a*4.)+rr*50.+fb(uv*30.+seed)*4.);
  vec2 displacement;
