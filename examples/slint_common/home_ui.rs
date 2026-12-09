@@ -131,8 +131,8 @@ slint::slint! {
         out property <bool> liquid-active: !root.on-home && !root.splash-active && root.active-app-name == "LIQUID LIGHT";
         in-out property <bool> liquid-advanced: false;
         changed liquid-active => { root.liquid-advanced = false; }
-        in property <[string]> liquid-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
-        in property <[float]> liquid-values: [255,10,138,55,85,30,0,120,65,45];
+        in property <[string]> liquid-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <[float]> liquid-values: [255,10,138,55,85,30,0,120,65,45,100];
         in property <image> liquid-preview;
         callback liquid-action(int,float);
         callback liquid-drip(float,float);
