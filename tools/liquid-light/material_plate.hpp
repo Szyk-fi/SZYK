@@ -4,18 +4,22 @@
 class MaterialPlate {
  GLuint tex[2][4]{},fb[2]{},prog=0;
  int front=0;
+ int N=512;
  bool previousPhysical=false;
  DarcyFlow darcy;
 public:
- static constexpr int N=1024;
  explicit MaterialPlate(const std::string& root):darcy(root){
+  const char* q=std::getenv("ROVE_LIQUID_QUALITY");std::string quality=q?q:"balanced";
+  N=quality=="high"?1024:quality=="performance"?256:512;
+  if(const char* x=std::getenv("ROVE_LIQUID_MATERIAL_GRID")){char* end=nullptr;long n=std::strtol(x,&end,10);if(end!=x&&*end==0)N=int(std::clamp(n,256L,1024L));}
+  std::fprintf(stderr,"LIQUID LIGHT material grid: %d x %d\n",N,N);
   prog=program(root+"/material.frag");
   glGenFramebuffers(2,fb);
   const GLenum targets[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2,GL_COLOR_ATTACHMENT3};
   for(int j=0;j<2;j++){
    glGenTextures(4,tex[j]);glBindFramebuffer(GL_FRAMEBUFFER,fb[j]);
    for(int k=0;k<4;k++){
-    glBindTexture(GL_TEXTURE_2D,tex[j][k]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16F,N,N,0,GL_RGBA,GL_FLOAT,nullptr);
+    glBindTexture(GL_TEXTURE_2D,tex[j][k]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA32F,N,N,0,GL_RGBA,GL_FLOAT,nullptr);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
     glFramebufferTexture2D(GL_FRAMEBUFFER,targets[k],GL_TEXTURE_2D,tex[j][k],0);
