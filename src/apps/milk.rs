@@ -12,8 +12,8 @@ const FRAMES:usize=128;
 struct Packet { samples:[f32;FRAMES*2], len:usize, rate:f32 }
 pub const THUMB_W:u32=160;
 pub const THUMB_H:u32=90;
-static THUMBS:Mutex<[Option<Vec<u8>>;2]>=Mutex::new([None,None]);
-pub fn take_thumbnails()->[Option<Vec<u8>>;2]{let mut t=THUMBS.lock().unwrap();std::mem::take(&mut *t)}
+static THUMBS:Mutex<[Option<Vec<u8>>;3]>=Mutex::new([None,None,None]);
+pub fn take_thumbnails()->[Option<Vec<u8>>;3]{let mut t=THUMBS.lock().unwrap();std::mem::take(&mut *t)}
 fn receive_thumbnail(line:&str){
  let mut parts=line.splitn(3,'\t');let _=parts.next();
  let Some(d)=parts.next().and_then(|v|v.parse::<usize>().ok()).filter(|&v|v<2) else{return;};
@@ -43,6 +43,7 @@ pub struct Milk {
  fx:[usize;9], fx_bypass:bool, fx_reactive:bool, seq:Sequence,
  set_root:PathBuf,set_slots:[String;8],set_selected:usize,set_op:Option<SetOperation>,set_note:String,overwrite_armed:bool,
  matrix:Matrix,mod_input:[f32;6],mod_sources:[f32;15],mod_latest:Option<Arc<Mutex<[i16;DESTS]>>>,mod_at:std::time::Instant,input_at:std::time::Instant,
+ video_visible:bool,video_running:bool,video_slot:i32,video_opacity:usize,video_mode:usize,video_status:String,video_names:[String;8],
 }
 const FX_LABELS:[&str;9]=["KALEIDO","MIRROR","PIXELS","RGB SPLIT","WARP","HUE","GLOW","LUMA MIX","FEEDBACK"];
 const PAD_LABELS:[&str;16]=["CUE 1","CUE 2","CUE 3","CUE 4","CUE 5","CUE 6","CUE 7","CUE 8","NEXT","PREV","RANDOM","BLACKOUT","FREEZE","HARD CUT","BEAT SYNC","STORE CUE"];
@@ -53,7 +54,9 @@ impl Milk {
   let root=PathBuf::from(env!("CARGO_MANIFEST_DIR"));
   let exe=std::env::var_os("ROVE_MILK_HELPER").map(PathBuf::from).unwrap_or_else(||root.join("tools/milk/build/rove-milk"));
   let presets=std::env::var_os("ROVE_MILK_PRESETS").map(PathBuf::from).unwrap_or_else(||root.join("apps/milk/presets"));
-  let mut child=match Command::new(exe).arg(presets).arg("--control-pcm").env("ROVE_MILK_SETS",&self.set_root).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{ACTIVE.store(false,Ordering::Release);self.status=format!("Build MILK helper: {e}");return;}};
+  let videos=std::env::var_os("ROVE_MILK_VIDEOS").filter(|p|!p.is_empty()).map(PathBuf::from).unwrap_or_else(||self.set_root.parent().unwrap_or(&self.set_root).join("videos"));
+  let _=std::fs::create_dir_all(&videos);
+  let mut child=match Command::new(exe).arg(presets).env("ROVE_MILK_VIDEOS",videos).arg("--control-pcm").env("ROVE_MILK_SETS",&self.set_root).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{ACTIVE.store(false,Ordering::Release);self.status=format!("Build MILK helper: {e}");return;}};
   let Some(mut stdin)=child.stdin.take() else {let _=child.kill();let _=child.wait();ACTIVE.store(false,Ordering::Release);return;};
   if let Some(stdout)=child.stdout.take(){
    let (state_tx,state_rx)=mpsc::channel::<String>();
@@ -67,12 +70,12 @@ impl Milk {
      let line=line.trim_end_matches(['\r','\n']);
      if line.starts_with("MILKRGB\t"){
       let mut fields=line.split('\t');let _=fields.next();
-      let Some(d)=fields.next().and_then(|v|v.parse::<usize>().ok()).filter(|&v|v<2) else{break;};
+      let Some(d)=fields.next().and_then(|v|v.parse::<usize>().ok()).filter(|&v|v<3) else{break;};
       let Some(n)=fields.next().and_then(|v|v.parse::<usize>().ok()).filter(|&n|n==(THUMB_W*THUMB_H*3) as usize) else{break;};
       let mut pixels=vec![0;n];if reader.read_exact(&mut pixels).is_err(){break;}
       THUMBS.lock().unwrap()[d]=Some(pixels);
      }else if line.starts_with("MILKTHUMB\t"){receive_thumbnail(line);}
-     else if line.starts_with("MILKSTATE\t")||line.starts_with("MILKFX\t")||line.starts_with("MILKSET\t"){if state_tx.send(line.to_owned()).is_err(){break;}}
+     else if line.starts_with("MILKSTATE\t")||line.starts_with("MILKFX\t")||line.starts_with("MILKSET\t")||line.starts_with("MILKVIDEO\t"){if state_tx.send(line.to_owned()).is_err(){break;}}
      else{eprintln!("{line}");}
     }
    });
@@ -106,6 +109,7 @@ impl Milk {
    }
   });
   self.hard=false;self.freeze=false;self.blackout=false;self.save=false;self.pending=None;self.transition=2;self.deck=0;self.crossfade=0;self.dual=false;self.preview=false;self.fx=[0;9];self.fx_bypass=false;self.fx_reactive=true;
+  self.video_visible=false;self.video_running=false;self.video_slot=-1;self.video_opacity=100;self.video_mode=0;self.video_status="STOPPED".into();self.video_names=std::array::from_fn(|_|"EMPTY".into());
   self.mod_input=[0.;6];modulation::reset_audio();self.refresh_sets();self.child=Some(child);self.status="LIVE • master mix connected".into();
  }
  fn refresh_sets(&mut self){
@@ -165,8 +169,9 @@ impl Milk {
   if self.child.is_none(){self.seq.stop();return;}
   if self.seq.mode==Mode::Idle||matches!(self.set_op.as_ref(),Some(SetOperation::Load(..))){return;}
   let clock=crate::clock::Clock::shared();let snap=clock.snap();
-  let mut baseline=[0u32;11];baseline[0]=20+self.transition as u32;baseline[1]=300+self.crossfade as u32;
+  let mut baseline=[0u32;13];baseline[0]=20+self.transition as u32;baseline[1]=300+self.crossfade as u32;
   for i in 0..9{baseline[i+2]=2000+i as u32*101+self.fx[i] as u32;}
+  baseline[11]=7300+self.video_opacity as u32;baseline[12]=7220+self.video_mode as u32;
   let due=self.seq.advance(clock.beat_now(),snap.running,snap.epoch,clock.bar_beats(),&baseline);
   for cmd in due{self.send_raw(cmd);}
  }
@@ -194,6 +199,11 @@ impl Milk {
   let messages=self.feedback.as_ref().map(|rx|rx.try_iter().collect::<Vec<_>>()).unwrap_or_default();
   for line in messages{
    if line.starts_with("MILKSET\t"){self.set_reply(&line);continue;}
+   if line.starts_with("MILKVIDEO\t"){
+    let f=line.split('\t').collect::<Vec<_>>();
+    if f.len()==15{self.video_visible=f[1]=="1";self.video_running=f[2]=="1";self.video_slot=f[3].parse::<i32>().unwrap_or(-1).clamp(-1,7);self.video_opacity=f[4].parse::<usize>().unwrap_or(100).min(100);self.video_mode=f[5].parse::<usize>().unwrap_or(0).min(5);self.video_status=f[6].into();for i in 0..8{self.video_names[i]=f[7+i].into();}}
+    continue;
+   }
    if line.starts_with("MILKFX\t"){
     let fields=line.split('\t').collect::<Vec<_>>();
     if fields.len()==12{self.fx_bypass=fields[1]=="1";self.fx_reactive=fields[2]=="1";for i in 0..9{self.fx[i]=fields[i+3].parse::<usize>().unwrap_or(0).min(100);}}
@@ -232,7 +242,7 @@ impl Milk {
  }
  fn stop(&mut self){
   self.seq.stop();self.overwrite_armed=false;self.mod_input=[0.;6];self.mod_latest=None;modulation::reset_audio();
-  let pending_set=self.set_op.take();self.control=None;self.feedback=None;*THUMBS.lock().unwrap()=[None,None];self.preset.clear();self.preset_b.clear();self.dual=false;self.preview=false;self.pending=None;self.held=[false;16];
+  let pending_set=self.set_op.take();self.control=None;self.feedback=None;*THUMBS.lock().unwrap()=[None,None,None];self.video_visible=false;self.video_running=false;self.video_status="STOPPED".into();self.preset.clear();self.preset_b.clear();self.dual=false;self.preview=false;self.pending=None;self.held=[false;16];
   if let Some(mut child)=self.child.take(){ACTIVE.store(false,Ordering::Release);*TX.lock().unwrap()=None;let _=child.kill();let _=child.wait();}
   if let Some(op)=pending_set{if let SetOperation::Save(i)=op{sets::discard_stage(&self.set_root,i);}self.set_note="Output closed during set operation; check slot".into();self.refresh_sets();}
  }
@@ -261,7 +271,11 @@ impl App for Milk {
    108=>{self.matrix.enabled=!self.matrix.enabled;},109=>{self.matrix.macro_value=(y.round() as i32).clamp(0,100) as u8;},
    110..=117=>{self.matrix.routes[x as usize-110]=modulation::Route::default();},
    120..=127=>{let i=x as usize-120;self.matrix.routes[i].source=(self.matrix.routes[i].source+SOURCES.len()-1)%SOURCES.len();},
-   130..=137=>{let i=x as usize-130;self.matrix.routes[i].dest=(self.matrix.routes[i].dest+DESTS-1)%DESTS;},_=>{}
+   130..=137=>{let i=x as usize-130;self.matrix.routes[i].dest=(self.matrix.routes[i].dest+DESTS-1)%DESTS;},
+   140..=147=>{let i=x as usize-140;if self.dual&&self.video_names[i]!="EMPTY"{self.send(7200+i as u32);}},
+   148=>{if self.dual{self.send(7210);}},149=>{if self.dual{self.send(7211);}},
+   150=>{if self.dual{let v=(y.round() as i32).clamp(0,100) as usize;if v!=self.video_opacity&&self.send(7300+v as u32){self.video_opacity=v;}}},
+   151..=156=>{if self.dual{let mode=x as usize-151;if self.send(7220+mode as u32){self.video_mode=mode;}}},_=>{}
   }
  }
  fn needs_background_audio(&self)->bool{self.child.is_some()}
@@ -330,6 +344,13 @@ impl App for Milk {
    rows.push((format!("MOD {} DEPTH",i+1),r.depth.to_string(),false));
    rows.push((format!("MOD {} SIGNAL",i+1),format!("{:+.0}%",self.mod_sources[r.source]*100.),false));
   }
+  rows.push(("VIDEO VISIBLE".into(),if self.video_visible{"YES"}else{"NO"}.into(),false));
+  rows.push(("VIDEO RUNNING".into(),if self.video_running{"YES"}else{"NO"}.into(),false));
+  rows.push(("VIDEO SLOT".into(),self.video_slot.to_string(),false));
+  rows.push(("VIDEO OPACITY".into(),self.video_opacity.to_string(),false));
+  rows.push(("VIDEO MODE".into(),self.video_mode.to_string(),false));
+  rows.push(("VIDEO STATUS".into(),self.video_status.clone(),false));
+  for (i,name) in self.video_names.iter().enumerate(){rows.push((format!("CLIP {}",i+1),name.clone(),false));}
   rows
  }
  fn grid_led_overlay(&self)->[crate::led_output::PadColor;16]{
@@ -347,4 +368,4 @@ impl App for Milk {
   let _=Text::new(&self.status,Point::new(10,40),style).draw(fb);
  }
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None,fx:[0;9],fx_bypass:false,fx_reactive:true,seq:Sequence::default(),set_root:sets::root(),set_slots:std::array::from_fn(|_|"EMPTY".into()),set_selected:0,set_op:None,set_note:"Select a slot to save or recall".into(),overwrite_armed:false,matrix:Matrix::default(),mod_input:[0.;6],mod_sources:[0.;15],mod_latest:None,mod_at:std::time::Instant::now(),input_at:std::time::Instant::now()})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None,fx:[0;9],fx_bypass:false,fx_reactive:true,seq:Sequence::default(),set_root:sets::root(),set_slots:std::array::from_fn(|_|"EMPTY".into()),set_selected:0,set_op:None,set_note:"Select a slot to save or recall".into(),overwrite_armed:false,matrix:Matrix::default(),mod_input:[0.;6],mod_sources:[0.;15],mod_latest:None,mod_at:std::time::Instant::now(),input_at:std::time::Instant::now(),video_visible:false,video_running:false,video_slot:-1,video_opacity:100,video_mode:0,video_status:"STOPPED".into(),video_names:std::array::from_fn(|_|"EMPTY".into())})}
