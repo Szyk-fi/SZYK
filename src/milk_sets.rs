@@ -50,13 +50,17 @@ mod tests{
   let root=std::env::temp_dir().join(format!("rove-milk-test-{}",std::process::id()));
   let _=fs::remove_dir_all(&root);
   let mut seq=Sequence::default();seq.events.push(Event{tick:12,cmd:350});
-  let s=seq.snapshot(true);stage(&root,0,&s).unwrap();
+  let mut s=seq.snapshot(true);s.modulation.routes[0]=super::super::modulation::Route{source:1,dest:5,depth:-40};stage(&root,0,&s).unwrap();
   assert!(!exists(&root,0));
   let mut f=fs::OpenOptions::new().append(true).open(path(&root,0,true)).unwrap();
   f.write_all(b"MILK_NATIVE_1\n").unwrap();drop(f);
   fs::rename(path(&root,0,true),path(&root,0,false)).unwrap();
-  let restored=read(&root,0).unwrap();assert!(restored.quantize);assert_eq!(restored.events,seq.events);
+  let restored=read(&root,0).unwrap();assert!(restored.quantize);assert_eq!(restored.events,seq.events);assert_eq!(restored.modulation.routes[0].depth,-40);assert_eq!(restored.modulation.routes[0].dest,5);
   fs::remove_dir_all(root).unwrap();
+ }
+ #[test]fn old_set_has_default_modulation(){
+  let json=r#"{"version":1,"bars":4,"ticks":384,"events":[],"quantize":true}"#;
+  let s:SavedSequence=serde_json::from_str(json).unwrap();assert!(s.validate());assert!(s.modulation.routes.iter().all(|r|r.source==0));
  }
  #[test]fn rejects_bad_automation(){
   let mut s=Sequence::default().snapshot(false);s.events.push(Event{tick:0,cmd:4});assert!(!s.validate());
