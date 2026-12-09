@@ -4,10 +4,10 @@
 // Sum of outgoing face fluxes = prescribed local injection/squeeze source.
 in vec2 uv;out vec4 color;
 uniform sampler2D phaseTex,coeffTex,pressureTex;
-uniform int pass;
+uniform int pass,grid;
 uniform float ratio,gap,capillary,drive,spread,radius,squeeze;
 uniform vec2 center,pressCenter;
-ivec2 dims(){return textureSize(coeffTex,0);}
+ivec2 dims(){return ivec2(grid);}
 ivec2 bounded(ivec2 c){return clamp(c,ivec2(0),dims()-1);}
 bool edge(ivec2 c){return any(lessThanEqual(c,ivec2(0)))||any(greaterThanEqual(c,dims()-1));}
 vec4 phase(ivec2 c){vec4 p=max(texture(phaseTex,(vec2(bounded(c))+.5)/vec2(dims())),0.);return p/max(dot(p,vec4(1)),1e-6);}
