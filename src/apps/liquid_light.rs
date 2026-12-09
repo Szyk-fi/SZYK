@@ -39,7 +39,7 @@ fn receive_preview(out:std::process::ChildStdout,feedback:mpsc::Sender<String>){
 struct LiquidLight{
  child:Option<Child>,tx:Option<SyncSender<String>>,selected:usize,held:[bool;16],
  speed:i32,viscosity:i32,density:i32,zoom:i32,grain:i32,palette:usize,view:usize,pause:bool,black:bool,agitation:i32,status:String,plate:usize,ripple:i32,wheel:i32,layer:i32,mirror:usize,
- preset:usize,material:[i32;6],optics:[i32;10],macro_mode:usize,dye:usize,drop_size:i32,spread:i32,drop_x:i32,drop_y:i32,physical:bool,merging:i32,tension:i32,carrier:usize,recipe:usize,interaction:[i32;4],target_plate:usize,overlap:usize,gap:i32,mobility:i32,flow:[i32;3],detail:[i32;2],rgb:[i32;3],custom:bool,pressure_solver:bool,viscosity_ratio:i32,injection_pressure:i32,film_look:usize,film_amount:i32,film_finish:[i32;3],lab:[i32;5],mod_amount:i32,video_amount:i32,video_mode:usize,set_slot:usize,last_mod:Instant,gesture:f32,midi:f32,routes:[i32;7],audio_seq:u32,audio_seen:Instant,feedback:Option<mpsc::Receiver<String>>
+ preset:usize,material:[i32;6],optics:[i32;10],macro_mode:usize,dye:usize,drop_size:i32,spread:i32,drop_x:i32,drop_y:i32,physical:bool,merging:i32,tension:i32,carrier:usize,recipe:usize,interaction:[i32;4],target_plate:usize,overlap:usize,gap:i32,mobility:i32,flow:[i32;3],detail:[i32;2],rgb:[i32;3],custom:bool,pressure_solver:bool,viscosity_ratio:i32,injection_pressure:i32,film_look:usize,film_amount:i32,film_finish:[i32;3],lab:[i32;5],mod_amount:i32,video_amount:i32,video_mode:usize,set_slot:usize,last_mod:Instant,gesture:f32,midi:f32,routes:[i32;7],audio_seq:u32,audio_seen:Instant,feedback:Option<mpsc::Receiver<String>>,audio_packet:Option<std::sync::Arc<Mutex<Option<String>>>>
 }
 const MODES:[&str;3]=["CLASSIC PLATES","FLUORESCENT MACRO","MATERIAL FIELD"];
 const CARRIERS:[&str;6]=["OIL DYE","WATER DYE","CLEAR DISPLACER","DENSE ABSORBER","AIR POCKET","HALO DYE"];
@@ -57,14 +57,27 @@ const PALETTES:[&str;4]=["BLUE / RED / AMBER","CYAN / MAGENTA / YELLOW","BLUE / 
 impl LiquidLight{
  fn send(&mut self,s:String){if let Some(tx)=&self.tx{if tx.try_send(s).is_err(){self.status="Control queue busy".into();}}}
  fn set(&mut self,k:&str,v:f32){self.send(format!("{k} {v}\n"));}
- fn stop(&mut self){AUDIO_ACTIVE.store(false,Ordering::Relaxed);self.feedback=None;self.tx=None;if let Some(mut c)=self.child.take(){let deadline=Instant::now()+Duration::from_millis(150);while Instant::now()<deadline{if matches!(c.try_wait(),Ok(Some(_))){break;}std::thread::sleep(Duration::from_millis(5));}if !matches!(c.try_wait(),Ok(Some(_))){let _=c.kill();let _=c.wait();}}self.status="Stopped".into();if let Ok(mut p)=PREVIEW.lock(){*p=None;}}
+ fn stop(&mut self){AUDIO_ACTIVE.store(false,Ordering::Relaxed);self.feedback=None;self.audio_packet=None;self.tx=None;if let Some(mut c)=self.child.take(){let deadline=Instant::now()+Duration::from_millis(150);while Instant::now()<deadline{if matches!(c.try_wait(),Ok(Some(_))){break;}std::thread::sleep(Duration::from_millis(5));}if !matches!(c.try_wait(),Ok(Some(_))){let _=c.kill();let _=c.wait();}}self.status="Stopped".into();if let Ok(mut p)=PREVIEW.lock(){*p=None;}}
  fn start(&mut self){
   if self.child.is_some(){return;}
   let dir=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/liquid-light");
   let exe=std::env::var_os("ROVE_LIQUID_HELPER").map(PathBuf::from).unwrap_or_else(||dir.join("build/rove-liquid-light"));
   let mut c=match Command::new(exe).arg(dir).arg("--control").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{self.status=format!("Build projector: {e}");return;}};
   let Some(mut stdin)=c.stdin.take()else{let _=c.kill();let _=c.wait();return;};
-  let(tx,rx)=mpsc::sync_channel::<String>(256);std::thread::spawn(move||{while let Ok(s)=rx.recv(){if stdin.write_all(s.as_bytes()).is_err(){break;}}});
+  let(tx,rx)=mpsc::sync_channel::<String>(256);
+  let audio_packet=std::sync::Arc::new(Mutex::new(None::<String>));let worker_packet=audio_packet.clone();
+  self.audio_packet=Some(audio_packet);
+  std::thread::spawn(move||{
+   loop{
+    match rx.recv_timeout(Duration::from_millis(8)){
+     Ok(s)=>{if stdin.write_all(s.as_bytes()).is_err(){break;}},
+     Err(mpsc::RecvTimeoutError::Disconnected)=>break,
+     Err(mpsc::RecvTimeoutError::Timeout)=>{}
+    }
+    let packet=worker_packet.lock().ok().and_then(|mut p|p.take());
+    if let Some(s)=packet{if stdin.write_all(s.as_bytes()).is_err(){break;}}
+   }
+  });
   let (feedback,rx)=mpsc::channel();if let Some(out)=c.stdout.take(){std::thread::spawn(move||receive_preview(out,feedback));}self.feedback=Some(rx);
   self.child=Some(c);self.tx=Some(tx);AUDIO_ACTIVE.store(true,Ordering::Relaxed);self.status="Live projector".into();
   self.sync();
@@ -89,7 +102,7 @@ impl LiquidLight{
   let seq=AUDIO_SEQ.load(Ordering::Acquire);if seq!=self.audio_seq{self.audio_seq=seq;self.audio_seen=Instant::now();}
   let b:[f32;4]=if self.audio_seen.elapsed()<Duration::from_millis(250){std::array::from_fn(|k|f32::from_bits(AUDIO_BANDS[k].load(Ordering::Relaxed)))}else{[0.;4]};
   let bpm=crate::clock::Clock::shared().snap().bpm;
-  self.send(format!("audio {} {} {} {} {} {} {}\n",b[0],b[1],b[2],b[3],bpm,self.gesture,self.midi));
+  if let Some(packet)=&self.audio_packet{if let Ok(mut p)=packet.try_lock(){*p=Some(format!("audio {} {} {} {} {} {} {}\n",b[0],b[1],b[2],b[3],bpm,self.gesture,self.midi));}}
  }
  fn send_rgb(&mut self){self.send(format!("rgb {} {} {}\n",self.rgb[0] as f32/255.,self.rgb[1] as f32/255.,self.rgb[2] as f32/255.));}
  fn choose_dye(&mut self,k:usize){self.dye=k%24;self.custom=false;self.rgb=[[255,10,138],[5,217,242],[20,26,255],[38,255,31],[255,217,4],[255,51,5],[219,6,8],[135,10,240],[1,1,1],[250,242,214],[26,140,87],[240,107,201],[188,81,35],[201,143,50],[218,192,132],[43,104,101],[34,66,95],[111,128,56],[139,36,39],[129,65,99],[89,65,120],[175,108,93],[58,39,34],[231,213,174]][self.dye];self.set("dye",self.dye as f32);}
@@ -231,4 +244,4 @@ impl App for LiquidLight{
  }
  fn draw(&mut self,fb:&mut FrameBuffer){use embedded_graphics::{prelude::*,pixelcolor::Rgb565,mono_font::MonoTextStyle,text::Text};let _=fb.clear(Rgb565::BLACK);let style=MonoTextStyle::new(&crate::spleen_fonts::SPLEEN_6X12,Rgb565::WHITE);let rows=self.slint_rows();let top=self.selected.saturating_sub(6);for (i,(a,b,_)) in rows.iter().enumerate().skip(top).take(7){let _=Text::new(&format!("{} {}: {}",if i==self.selected{">"}else{" "},a,b),Point::new(8,18+(i-top) as i32*17),style).draw(fb);}}
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(LiquidLight{child:None,tx:None,selected:0,held:[false;16],speed:30,viscosity:70,density:100,zoom:95,grain:28,palette:1,view:0,pause:false,black:false,agitation:10,plate:0,ripple:0,wheel:0,layer:0,mirror:0,preset:0,material:[40,0,0,0,0,0],optics:[20,160,44,7,-4,100,36,100,71,70],macro_mode:2,dye:0,drop_size:55,spread:85,drop_x:50,drop_y:50,physical:true,merging:55,tension:65,carrier:0,recipe:0,interaction:[45,35,120,70],target_plate:0,overlap:0,gap:100,mobility:55,flow:[72,55,80],detail:[65,45],rgb:[255,10,138],custom:false,pressure_solver:true,viscosity_ratio:80,injection_pressure:100,film_look:0,film_amount:100,film_finish:[30,25,20],lab:[0,50,0,0,0],mod_amount:0,video_amount:65,video_mode:0,set_slot:0,last_mod:Instant::now(),gesture:0.,midi:0.,routes:[100;7],audio_seq:0,audio_seen:Instant::now()-Duration::from_secs(1),feedback:None,status:"Select to start".into()})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(LiquidLight{child:None,tx:None,selected:0,held:[false;16],speed:30,viscosity:70,density:100,zoom:95,grain:28,palette:1,view:0,pause:false,black:false,agitation:10,plate:0,ripple:0,wheel:0,layer:0,mirror:0,preset:0,material:[40,0,0,0,0,0],optics:[20,160,44,7,-4,100,36,100,71,70],macro_mode:2,dye:0,drop_size:55,spread:85,drop_x:50,drop_y:50,physical:true,merging:55,tension:65,carrier:0,recipe:0,interaction:[45,35,120,70],target_plate:0,overlap:0,gap:100,mobility:55,flow:[72,55,80],detail:[65,45],rgb:[255,10,138],custom:false,pressure_solver:true,viscosity_ratio:80,injection_pressure:100,film_look:0,film_amount:100,film_finish:[30,25,20],lab:[0,50,0,0,0],mod_amount:0,video_amount:65,video_mode:0,set_slot:0,last_mod:Instant::now(),gesture:0.,midi:0.,routes:[100;7],audio_seq:0,audio_seen:Instant::now()-Duration::from_secs(1),feedback:None,audio_packet:None,status:"Select to start".into()})}
