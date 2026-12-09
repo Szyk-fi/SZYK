@@ -68,7 +68,7 @@ vec3 terrain(vec2 p,float t,float detail,float bass,float mid,float high,float h
  float height=y-.26-h*.17;
  float rows=line(fract(z*(1.+detail*2.))-.5,.025);
  float cols=line(fract(x*(1.+detail*1.5))-.5,.025);
- float visible=smoothstep(-.06,.08,height)*smoothstep(.88,.25,y);
+ float visible=smoothstep(-.06,.08,height)*(1.-smoothstep(.25,.88,y));
  // Perspective grid with audio-driven height contours.
  float contour=line(fract(height*19.)-.5,.035);
  return palette(hue+y*.45+high*.1)*(rows*.5+cols*.55+contour*.33)*visible+palette(hue+.2)*pow(max(0.,1.-length(p)),4.)*.1;
