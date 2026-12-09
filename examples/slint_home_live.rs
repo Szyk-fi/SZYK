@@ -1957,9 +1957,9 @@ fn main() {
             app.tick(&input);
             if app_name=="LIQUID LIGHT" {
                 let state=app.slint_rows();
-                if state.len()>=67 {
+                if state.len()>=72 {
                     let num=|idx:usize|state[idx].1.trim_end_matches('%').parse::<f32>().unwrap_or(0.0);
-                    let values=vec![num(64),num(65),num(66),num(40)*10.0,num(41),num(1),num(15),num(53),num(62),num(63)];
+                    let values=vec![num(64),num(65),num(66),num(40)*10.0,num(41),num(1),num(15),num(53),num(62),num(63),num(71)];
                     if !refresh_model(&ui.get_liquid_values(),&values){ui.set_liquid_values(Rc::new(slint::VecModel::from(values)).into());}
                     let values:Vec<slint::SharedString>=state.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_liquid_state(),&values){ui.set_liquid_state(Rc::new(slint::VecModel::from(values)).into());}
