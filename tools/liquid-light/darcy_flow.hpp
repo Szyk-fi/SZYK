@@ -43,10 +43,11 @@ class DarcyFlow {
  }
 public:
  explicit DarcyFlow(const std::string& root){
-  int requested=setting("ROVE_LIQUID_PRESSURE_GRID",256,64,512);
+  const char* q=std::getenv("ROVE_LIQUID_QUALITY");std::string quality=q?q:"balanced";
+  int requested=setting("ROVE_LIQUID_PRESSURE_GRID",quality=="high"?256:quality=="performance"?64:128,64,512);
   grid=64;while(grid*2<=requested)grid*=2;
   iterations=setting("ROVE_LIQUID_PRESSURE_ITERATIONS",40,4,160);
-  cycles=setting("ROVE_LIQUID_PRESSURE_CYCLES",2,1,4);
+  cycles=setting("ROVE_LIQUID_PRESSURE_CYCLES",quality=="performance"?1:2,1,4);
   if(const char* s=std::getenv("ROVE_LIQUID_PRESSURE_METHOD"))multigrid=std::string(s)!="jacobi";
   prog=program(root+"/darcy.frag");mg=program(root+"/multigrid.frag");
   for(int n=grid;;n/=2){
