@@ -39,9 +39,9 @@ void main(){
   float ring=exp(-pow((r-.235)/.12,2.));
   float d=min(large,min(medium+.0018*(1.-ring),small+.0025*(1.-ring)));
   float oil=1.-smoothstep(-.0015,.0015,d);
-  oil*=smoothstep(-.012,.025,front);
-  float clear=(1.-smoothstep(-.0008,.0008,pockets(p,51.,seed+141.)))*(1.-oil)*smoothstep(.19,.28,r)*smoothstep(.52,.75,fold)*.92;
-  float gas=(1.-smoothstep(-.0007,.0007,pockets(p,113.,seed+201.)))*(1.-oil-clear)*smoothstep(.21,.30,r)*smoothstep(.65,.85,clouds)*.88;
+  oil*=recipe==3?smoothstep(.35,.55,clouds):smoothstep(-.012,.025,front);
+  float clear=(1.-smoothstep(-.0008,.0008,pockets(p,51.,seed+141.)))*(1.-oil)*(recipe==3?1.:smoothstep(.19,.28,r))*smoothstep(.52,.75,fold)*.92;
+  float gas=(1.-smoothstep(-.0007,.0007,pockets(p,113.,seed+201.)))*(1.-oil-clear)*(recipe==3?1.:smoothstep(.21,.30,r))*smoothstep(.65,.85,clouds)*.88;
   phaseOut=normalized(vec4(oil,1.-oil-clear-gas,clear,gas));
   // Distinct dye concentrations in each carrier, not painted surface highlights.
   float thin=fb(p*16.+seed+23.);float fine=fb(p*95.+seed);
@@ -57,6 +57,8 @@ void main(){
   w=mix(w,vec3(8.5,8.5,8.5),1.-smoothstep(.021,.055,r+.018*(fold-.5)));
   if(recipe==1){w=w.bgr;o=o.gbr;}
   if(recipe==2){w=mix(w,vec3(2.4,.22,4.2),.65);o=o.brg;}
+  // Open dish: a lightly coloured carrier, small oil pools, no fixed flower.
+  if(recipe==3){w=mix(vec3(1.9,3.8,.55),vec3(.75,2.1,1.1),thin)*(.65+.65*clouds);o*=.85;}
   oilOut=vec4(o*phaseOut.x,0.);waterOut=vec4(w*phaseOut.y,0.);
   // Relative local film depth (oil, water), residual squeeze and wetting.
   float h=.40+1.05*fb(p*9.+seed+81.);
