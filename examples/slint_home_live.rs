@@ -1949,9 +1949,9 @@ fn main() {
                 }
                 for (d,pixels) in portamax_sim::apps::milk::take_thumbnails().into_iter().enumerate(){
                     if let Some(rgb)=pixels {
-                        let mut buf=slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(portamax_sim::apps::milk::THUMB_W,portamax_sim::apps::milk::THUMB_H);
-                        buf.make_mut_bytes().copy_from_slice(&rgb);
-                        let image=slint::Image::from_rgb8(buf);
+                        let mut buf=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(portamax_sim::apps::milk::THUMB_W,portamax_sim::apps::milk::THUMB_H);
+                        for (dst,src) in buf.make_mut_slice().iter_mut().zip(rgb.chunks_exact(3)){*dst=slint::Rgba8Pixel{r:src[0],g:src[1],b:src[2],a:255};}
+                        let image=slint::Image::from_rgba8(buf);
                         if d==0{ui.set_milk_preview_a(image);}else{ui.set_milk_preview_b(image);}
                     }
                 }
