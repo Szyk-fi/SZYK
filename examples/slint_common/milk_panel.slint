@@ -255,13 +255,13 @@ export component MilkPanel inherits Rectangle {
                 }
                 VerticalLayout {
                     horizontal-stretch: 2; spacing: 4px;
-                    for row[r] in [0,1] : HorizontalLayout {
+                    for row[r] in [0,1,2] : HorizontalLayout {
                         spacing: 4px; vertical-stretch: 1;
                         for col[c] in [0,1,2,3] : Rectangle {
                             background: root.state[root.state[24] == "B" ? 119 : 118] == "" + (r*4+c) ? #1c4656 : #16212b;
                             border-radius: 4px;
-                            Text { text: ["MILKDROP","PARTICLES","FLOW","ARCHITECTURE","ORGANIC","SPECTRAL GRID","FRACTAL",""][r*4+c]; color: #e2e8ee; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; width: parent.width; height: parent.height; overflow: elide; }
-                            TouchArea { enabled: r*4+c < 7; clicked => { root.action(160+r*4+c,0); } }
+                            Text { text: ["MILKDROP","PARTICLES","FLOW","ARCHITECTURE","ORGANIC","SPECTRAL GRID","FRACTAL","CHROME RELIC","CATHEDRAL","MONOLITH","",""][r*4+c]; color: #e2e8ee; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; width: parent.width; height: parent.height; overflow: elide; }
+                            TouchArea { enabled: r*4+c < 10; clicked => { root.action(160+r*4+c,0); } }
                         }
                     }
                 }
