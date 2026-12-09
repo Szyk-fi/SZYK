@@ -61,8 +61,8 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
  ph=max(texture(phaseTex,q2),0.);float localVolume=max(dot(ph,vec4(1)),1e-5);ph/=localVolume;o/=localVolume;w/=localVolume;film=texture(filmTex,q2);
  float fine=noise(q*215.+noise(q*41.)*5.);float coarse=noise(q*18.+noise(q*8.)*3.);
  float mottling=.48+.34*coarse+.18*noise(q*63.+11.)+.12*fine;
- float oilThickness=film.x*glassGap*(.57+.57*mottling);
- float waterThickness=film.y*glassGap*(.60+.49*mottling);
+ float oilThickness=film.x*glassGap*clamp(localVolume,.65,1.35)*(.57+.57*mottling);
+ float waterThickness=film.y*glassGap*clamp(localVolume,.65,1.35)*(.60+.49*mottling);
  vec3 absorb=(o.rgb*oilThickness+w.rgb*waterThickness)*depth;
  // Clear oil/void show the underlying illumination, while the intervening
  // meniscus can absorb or refract it. No arbitrary white stroke.
