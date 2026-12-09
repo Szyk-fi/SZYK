@@ -7,6 +7,8 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -27,18 +29,41 @@ int main(int argc,char** argv){
  if(!window){std::fprintf(stderr,"MILK window: %s\n",SDL_GetError());SDL_Quit();return 1;}
  auto gl=SDL_GL_CreateContext(window);
  if(!gl){std::fprintf(stderr,"MILK GL: %s\n",SDL_GetError());SDL_DestroyWindow(window);SDL_Quit();return 1;}
+ if(SDL_GL_MakeCurrent(window,gl)!=0){std::fprintf(stderr,"MILK make current: %s\n",SDL_GetError());SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
  SDL_GL_SetSwapInterval(1);
+ const bool test=argc>2&&std::string(argv[2])=="--test";
+ using GetString=const unsigned char*(*)(unsigned int);
+ auto get_string=reinterpret_cast<GetString>(SDL_GL_GetProcAddress("glGetString"));
+ if(get_string){auto version=get_string(0x1F02);auto renderer=get_string(0x1F01);std::fprintf(stderr,"MILK OpenGL: %s / %s\n",version?reinterpret_cast<const char*>(version):"?",renderer?reinterpret_cast<const char*>(renderer):"?");}
  auto pm=projectm_create();
  if(!pm){std::fprintf(stderr,"MILK projectM initialization failed\n");SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
+ int old_w=0,old_h=0;
+ SDL_GL_GetDrawableSize(window,&old_w,&old_h);
+ if(old_w<=0||old_h<=0){SDL_GetWindowSize(window,&old_w,&old_h);}
+ projectm_set_window_size(pm,std::max(1,old_w),std::max(1,old_h));
+ std::fprintf(stderr,"MILK drawable: %d x %d\n",old_w,old_h);
+ bool failed=false;
+ projectm_set_preset_switch_failed_event_callback(pm,[](const char* path,const char* message,void* data){
+  *static_cast<bool*>(data)=true;
+  std::fprintf(stderr,"MILK preset failed: %s — %s\n",path?path:"",message?message:"");
+ },&failed);
  projectm_set_fps(pm,60);projectm_set_mesh_size(pm,64,48);
  projectm_set_soft_cut_duration(pm,1.0);projectm_set_preset_locked(pm,true);
  std::vector<std::string> presets;
  if(argc>1){std::error_code ec;for(fs::recursive_directory_iterator it(argv[1],fs::directory_options::skip_permission_denied,ec),end;it!=end&&!ec;it.increment(ec)){if(it->is_regular_file(ec)&&it->path().extension()==".milk")presets.push_back(it->path().string());}}
  std::sort(presets.begin(),presets.end());size_t current=0;
- auto load=[&](bool hard){if(!presets.empty()){projectm_load_preset_file(pm,presets[current].c_str(),!hard);SDL_SetWindowTitle(window,("ROVE / MILK — "+fs::path(presets[current]).stem().string()).c_str());}};
+ std::fprintf(stderr,"MILK presets: %zu in %s\n",presets.size(),argc>1?argv[1]:"(not provided)");
+ if(argc>1){const char* paths[]={argv[1]};projectm_set_texture_search_paths(pm,paths,1);}
+ if(presets.empty())SDL_SetWindowTitle(window,"ROVE / MILK — built-in idle preset (no .milk files found)");
+ auto load=[&](bool hard){
+  if(presets.empty())return;
+  failed=false;std::fprintf(stderr,"MILK loading: %s\n",presets[current].c_str());
+  projectm_load_preset_file(pm,presets[current].c_str(),!hard);
+  SDL_SetWindowTitle(window,(std::string(failed?"MILK / PRESET FAILED — ":"ROVE / MILK — ")+fs::path(presets[current]).stem().string()).c_str());
+ };
  load(true);
- int flags=fcntl(STDIN_FILENO,F_GETFL);if(flags<0||fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)<0){std::fprintf(stderr,"MILK stdin: %s\n",std::strerror(errno));projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
- int old_w=0,old_h=0;
+ int flags=test?0:fcntl(STDIN_FILENO,F_GETFL);if(!test&&(flags<0||fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)<0)){std::fprintf(stderr,"MILK stdin: %s\n",std::strerror(errno));projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
+ double sample_time=0.0;unsigned long long total_frames=0;Uint32 report=SDL_GetTicks();
  bool running=true,full=false;std::array<unsigned char,8192> bytes{};size_t used=0;std::array<float,2048> pcm{};
  while(running){
   SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)running=false;
@@ -52,13 +77,21 @@ int main(int argc,char** argv){
    }}
   }
   // Bounded drain per video frame. Retain any partial stereo sample.
-  for(int i=0;i<8;i++){auto n=read(STDIN_FILENO,bytes.data()+used,bytes.size()-used);
+  if(test){
+   // Silent diagnostic: synthetic PCM only, no audio output device required.
+   const unsigned count=std::min(800u,projectm_pcm_get_max_samples());
+   for(unsigned i=0;i<count;i++){double t=sample_time;double beat=std::fmod(t,60.0/128.0);float v=static_cast<float>(0.6*std::sin(6.2831853*(55.0*beat+2.0*(1.0-std::exp(-45.0*beat))))*std::exp(-12.0*beat)+0.15*std::sin(6.2831853*220.0*t));pcm[i*2]=v;pcm[i*2+1]=v;sample_time+=1.0/48000.0;}
+   if(count)projectm_pcm_add_float(pm,pcm.data(),count,PROJECTM_STEREO);
+   total_frames+=count;
+  }
+  for(int i=0;!test&&i<8;i++){auto n=read(STDIN_FILENO,bytes.data()+used,bytes.size()-used);
    if(n==0){running=false;break;}if(n<0){if(errno!=EAGAIN&&errno!=EWOULDBLOCK&&errno!=EINTR)running=false;break;}
    used+=static_cast<size_t>(n);size_t complete=(used/8)*8;
-   if(complete){std::memcpy(pcm.data(),bytes.data(),complete);size_t frames=complete/8;size_t max=projectm_pcm_get_max_samples();if(max==0){running=false;break;}for(size_t start=0;start<frames;start+=max){auto count=std::min(max,frames-start);projectm_pcm_add_float(pm,pcm.data()+start*2,static_cast<unsigned int>(count),PROJECTM_STEREO);} }
+   if(complete){std::memcpy(pcm.data(),bytes.data(),complete);size_t frames=complete/8;total_frames+=frames;size_t max=projectm_pcm_get_max_samples();if(max==0){running=false;break;}for(size_t start=0;start<frames;start+=max){auto count=std::min(max,frames-start);projectm_pcm_add_float(pm,pcm.data()+start*2,static_cast<unsigned int>(count),PROJECTM_STEREO);} }
    used-=complete;std::memmove(bytes.data(),bytes.data()+complete,used);
   }
   if(!running)break;
+  if(SDL_GetTicks()-report>=3000){std::fprintf(stderr,"MILK PCM frames received: %llu%s\n",total_frames,test?" (synthetic test)":"");report=SDL_GetTicks();}
   int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);if(w>0&&h>0){if(w!=old_w||h!=old_h){projectm_set_window_size(pm,w,h);old_w=w;old_h=h;}projectm_opengl_render_frame(pm);SDL_GL_SwapWindow(window);}else SDL_Delay(16);
  }
  projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 0;
