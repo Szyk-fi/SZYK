@@ -17,6 +17,8 @@
 #include <vector>
 #include <unistd.h>
 #include <fcntl.h>
+#include <memory>
+#include "deck_mixer.hpp"
 namespace fs=std::filesystem;
 int main(int argc,char** argv){
  SDL_SetMainReady();
@@ -28,7 +30,7 @@ int main(int argc,char** argv){
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS,SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
- bool test=false, uhd=true, start_full=false, control_pcm=false;
+ bool test=false, uhd=true, start_full=false, control_pcm=false, single=false, preview_requested=false;
  if(const char* v=std::getenv("ROVE_MILK_RESOLUTION"))uhd=std::string(v)!="1080p";
  if(const char* v=std::getenv("ROVE_MILK_FULLSCREEN"))start_full=std::string(v)=="1";
  int display=0;
@@ -38,6 +40,8 @@ int main(int argc,char** argv){
   const std::string arg=argv[i];
   if(arg=="--test")test=true;
   else if(arg=="--control-pcm")control_pcm=true;
+  else if(arg=="--single")single=true;
+  else if(arg=="--preview")preview_requested=true;
   else if(arg=="--1080p")uhd=false;
   else if(arg=="--4k")uhd=true;
   else if(arg=="--fullscreen")start_full=true;
@@ -75,18 +79,27 @@ int main(int argc,char** argv){
  if(get_string){auto version=get_string(0x1F02);auto renderer=get_string(0x1F01);std::fprintf(stderr,"MILK OpenGL: %s / %s\n",version?reinterpret_cast<const char*>(version):"?",renderer?reinterpret_cast<const char*>(renderer):"?");}
  auto pm=projectm_create();
  if(!pm){std::fprintf(stderr,"MILK projectM initialization failed\n");SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
+ auto pm_b=single?nullptr:projectm_create();
+ if(!single&&!pm_b)std::fprintf(stderr,"MILK deck B unavailable; single-deck fallback\n");
+ std::array<projectm_handle,2> decks{pm,pm_b};
+ std::unique_ptr<DeckMixer> mixer;
+ if(pm_b){try{mixer=std::make_unique<DeckMixer>();}catch(const std::exception& e){std::fprintf(stderr,"MILK compositor: %s; single-deck fallback\n",e.what());projectm_destroy(pm_b);pm_b=nullptr;decks[1]=nullptr;}}
+ SDL_Window* preview=nullptr;SDL_GLContext preview_gl=nullptr;std::unique_ptr<DeckMixer> preview_mixer;
  int old_w=0,old_h=0;
  SDL_GL_GetDrawableSize(window,&old_w,&old_h);
  if(old_w<=0||old_h<=0){SDL_GetWindowSize(window,&old_w,&old_h);}
- projectm_set_window_size(pm,std::max(1,old_w),std::max(1,old_h));
+ for(auto d:decks)if(d)projectm_set_window_size(d,std::max(1,old_w),std::max(1,old_h));
+ if(mixer)mixer->resize(std::max(1,old_w),std::max(1,old_h));
  std::fprintf(stderr,"MILK drawable: %d x %d\n",old_w,old_h);
- bool failed=false;
- projectm_set_preset_switch_failed_event_callback(pm,[](const char* path,const char* message,void* data){
-  *static_cast<bool*>(data)=true;
-  std::fprintf(stderr,"MILK preset failed: %s — %s\n",path?path:"",message?message:"");
- },&failed);
- projectm_set_fps(pm,60);projectm_set_mesh_size(pm,64,48);
- projectm_set_soft_cut_duration(pm,1.0);projectm_set_preset_locked(pm,true);
+ std::array<bool,2> failed{};
+ for(unsigned i=0;i<2;i++)if(auto d=decks[i]){
+  projectm_set_preset_switch_failed_event_callback(d,[](const char* path,const char* message,void* data){
+   *static_cast<bool*>(data)=true;
+   std::fprintf(stderr,"MILK preset failed: %s — %s\n",path?path:"",message?message:"");
+  },&failed[i]);
+  projectm_set_fps(d,60);projectm_set_mesh_size(d,64,48);
+  projectm_set_soft_cut_duration(d,1.0);projectm_set_preset_locked(d,true);
+ }
  std::vector<std::string> presets;
  if(argc>1){std::error_code ec;for(fs::recursive_directory_iterator it(argv[1],fs::directory_options::skip_permission_denied,ec),end;it!=end&&!ec;it.increment(ec)){if(it->is_regular_file(ec)&&it->path().extension()==".milk")presets.push_back(it->path().string());}}
  std::sort(presets.begin(),presets.end());
@@ -102,23 +115,24 @@ int main(int argc,char** argv){
  };
  auto special=std::stable_partition(presets.begin(),presets.end(),[&](const std::string& p){return !transition_only(p);});
  std::fprintf(stderr,"MILK regular presets: %zu; transition utilities: %zu\n",static_cast<size_t>(special-presets.begin()),static_cast<size_t>(presets.end()-special));
- size_t current=0;
+ std::array<size_t,2> positions{};unsigned selected=0;float crossfade=0.0f;unsigned fade_target=0;bool fading=false;Uint32 fade_start=0;float fade_from=0.f;
  const bool has_regular=special!=presets.begin();
  std::fprintf(stderr,"MILK presets: %zu in %s\n",presets.size(),argc>1?argv[1]:"(not provided)");
- if(argc>1){const char* paths[]={argv[1]};projectm_set_texture_search_paths(pm,paths,1);}
+ if(argc>1){const char* paths[]={argv[1]};for(auto d:decks)if(d)projectm_set_texture_search_paths(d,paths,1);}
  if(presets.empty())SDL_SetWindowTitle(window,"ROVE / MILK — built-in idle preset (no .milk files found)");
  auto load=[&](bool hard){
   if(presets.empty())return;
-  failed=false;std::fprintf(stderr,"MILK loading: %s\n",presets[current].c_str());
-  projectm_load_preset_file(pm,presets[current].c_str(),!hard);
-  SDL_SetWindowTitle(window,(std::string(failed?"MILK / PRESET FAILED — ":"ROVE / MILK — ")+fs::path(presets[current]).stem().string()).c_str());
+  if(!decks[selected])return;
+  auto current=positions[selected];failed[selected]=false;std::fprintf(stderr,"MILK deck %c loading: %s\n",'A'+selected,presets[current].c_str());
+  projectm_load_preset_file(decks[selected],presets[current].c_str(),!hard);
+  SDL_SetWindowTitle(window,(std::string(failed[selected]?"MILK / PRESET FAILED — ":"ROVE / MILK — ")+char('A'+selected)+" / "+fs::path(presets[current]).stem().string()).c_str());
  };
  const size_t regular_count=static_cast<size_t>(special-presets.begin());
  const size_t playable=regular_count?regular_count:presets.size();
- std::array<size_t,8> cues{};
- for(size_t i=0;i<cues.size();i++)cues[i]=playable?i*playable/cues.size():0;
+ std::array<std::array<size_t,8>,2> cues{};
+ for(unsigned d=0;d<2;d++)for(size_t i=0;i<8;i++)cues[d][i]=playable?(i*playable/8+d)%playable:0;
  std::mt19937 rng(std::random_device{}());
- bool blackout=false,freeze=false,hard_cut=false;unsigned transition=2;bool redraw_frozen=false;
+ bool blackout=false,freeze=false,hard_cut=false;unsigned transition=2;bool redraw_frozen=true;
  using ClearColor=void(*)(float,float,float,float);
  using Clear=void(*)(unsigned int);
  using BindFramebuffer=void(*)(unsigned int,unsigned int);
@@ -129,14 +143,15 @@ int main(int argc,char** argv){
  auto disable=reinterpret_cast<Disable>(SDL_GL_GetProcAddress("glDisable"));
  auto publish=[&](){
   if(!control_pcm)return;
-  std::string name=presets.empty()?"Idle":fs::path(presets[current]).stem().string();
-  for(char& c:name)if(c=='\t'||c=='\n'||c=='\r')c=' ';
-  std::printf("MILKSTATE\t%d\t%d\t%d\t%u\t%s%s\n",blackout,freeze,hard_cut,transition,failed?"FAILED: ":"",name.c_str());std::fflush(stdout);
+  auto label=[&](unsigned d){std::string name=!decks[d]?"Unavailable":presets.empty()?"Idle":fs::path(presets[positions[d]]).stem().string();for(char& c:name)if(c=='\t'||c=='\n'||c=='\r')c=' ';return (failed[d]?"FAILED: ":"")+name;};
+  std::printf("MILKSTATE\t%d\t%d\t%d\t%u\t%u\t%u\t%d\t%d\t%s\t%s\n",blackout,freeze,hard_cut,transition,selected,unsigned(std::lround(crossfade*100)),bool(pm_b),bool(preview),label(0).c_str(),label(1).c_str());std::fflush(stdout);
  };
  auto execute=[&](uint32_t cmd){
-  if(cmd>=100&&cmd<108){if(playable){current=cues[cmd-100];load(hard_cut);}return;}
-  if(cmd>=200&&cmd<208){if(playable){cues[cmd-200]=current;std::fprintf(stderr,"MILK cue %u stored: %s\n",cmd-199,presets[current].c_str());}return;}
-  if(cmd>=20&&cmd<=24){const double seconds[]={0.25,0.5,1.0,2.0,4.0};transition=cmd-20;projectm_set_soft_cut_duration(pm,seconds[transition]);return;}
+  auto& current=positions[selected];auto& bank=cues[selected];
+  if(cmd>=300&&cmd<=400){if(pm_b){crossfade=float(cmd-300)/100.f;fading=false;}return;}
+  if(cmd>=100&&cmd<108){if(playable){current=bank[cmd-100];load(hard_cut);}return;}
+  if(cmd>=200&&cmd<208){if(playable){bank[cmd-200]=current;std::fprintf(stderr,"MILK cue %u stored: %s\n",cmd-199,presets[current].c_str());}return;}
+  if(cmd>=20&&cmd<=24){const double seconds[]={0.25,0.5,1.0,2.0,4.0};transition=cmd-20;for(auto d:decks)if(d)projectm_set_soft_cut_duration(d,seconds[transition]);return;}
   switch(cmd){
    case 1:if(playable){current=(current+1)%playable;load(hard_cut);}break;
    case 2:if(playable){current=(current+playable-1)%playable;load(hard_cut);}break;
@@ -145,18 +160,24 @@ int main(int argc,char** argv){
    case 5:freeze=!freeze;break;
    case 6:hard_cut=!hard_cut;break;
    case 7:if(playable){current=(current+1)%playable;load(true);}break;
+   case 8:if(pm_b)selected^=1;break;
+   case 9:selected=0;break;
+   case 10:if(pm_b)selected=1;break;
+   case 11:if(pm_b)preview_requested=!preview_requested;break;
+   case 12:if(pm_b){fade_from=crossfade;fade_target=crossfade<0.5f?1:0;fade_start=SDL_GetTicks();fading=true;}break;
    default:break;
   }
  };
  auto command=[&](uint32_t cmd){execute(cmd);publish();};
- if(has_regular)load(true);
+ if(has_regular){load(true);if(pm_b){selected=1;positions[1]=playable>1?1:0;load(true);selected=0;}}
  else if(!presets.empty())SDL_SetWindowTitle(window,"ROVE / MILK — idle (transition-only collection; N to select)");
  publish();
- int flags=test?0:fcntl(STDIN_FILENO,F_GETFL);if(!test&&(flags<0||fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)<0)){std::fprintf(stderr,"MILK stdin: %s\n",std::strerror(errno));projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
+ int flags=test?0:fcntl(STDIN_FILENO,F_GETFL);if(!test&&(flags<0||fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)<0)){std::fprintf(stderr,"MILK stdin: %s\n",std::strerror(errno));mixer.reset();if(pm_b)projectm_destroy(pm_b);projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
  double sample_time=0.0;unsigned long long total_frames=0;unsigned rendered=0;Uint32 report=SDL_GetTicks();
  bool running=true;std::array<unsigned char,8192> bytes{};size_t used=0;std::array<float,2048> pcm{};
  while(running){
   SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)running=false;
+   if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_CLOSE){if(preview&&e.window.windowID==SDL_GetWindowID(preview))preview_requested=false;else if(e.window.windowID==SDL_GetWindowID(window))running=false;}
    if(e.type==SDL_KEYDOWN&&!e.key.repeat){switch(e.key.keysym.sym){
     case SDLK_ESCAPE:running=false;break;
     case SDLK_f:
@@ -172,6 +193,13 @@ int main(int argc,char** argv){
     case SDLK_z:command(5);break;
     case SDLK_h:command(6);break;
     case SDLK_SPACE:command(7);break;
+    case SDLK_TAB:command(8);break;
+    case SDLK_v:command(11);break;
+    case SDLK_x:command(12);break;
+    case SDLK_COMMA:command(300+unsigned(std::max(0.f,crossfade*100-5)));break;
+    case SDLK_PERIOD:command(300+unsigned(std::min(100.f,crossfade*100+5)));break;
+    case SDLK_HOME:command(300);break;
+    case SDLK_END:command(400);break;
     case SDLK_F1:case SDLK_F2:case SDLK_F3:case SDLK_F4:case SDLK_F5:case SDLK_F6:case SDLK_F7:case SDLK_F8:
      command(((e.key.keysym.mod&KMOD_SHIFT)?200:100)+static_cast<uint32_t>(e.key.keysym.sym-SDLK_F1));break;
     case SDLK_LEFTBRACKET:case SDLK_RIGHTBRACKET:
@@ -185,7 +213,7 @@ int main(int argc,char** argv){
    // Silent diagnostic: synthetic PCM only, no audio output device required.
    const unsigned count=std::min(800u,projectm_pcm_get_max_samples());
    for(unsigned i=0;i<count;i++){double t=sample_time;double beat=std::fmod(t,60.0/128.0);float v=static_cast<float>(0.6*std::sin(6.2831853*(55.0*beat+2.0*(1.0-std::exp(-45.0*beat))))*std::exp(-12.0*beat)+0.15*std::sin(6.2831853*220.0*t));pcm[i*2]=v;pcm[i*2+1]=v;sample_time+=1.0/48000.0;}
-   if(count)projectm_pcm_add_float(pm,pcm.data(),count,PROJECTM_STEREO);
+   if(count)for(auto d:decks)if(d)projectm_pcm_add_float(d,pcm.data(),count,PROJECTM_STEREO);
    total_frames+=count;
   }
   for(int i=0;!test&&i<8;i++){auto n=read(STDIN_FILENO,bytes.data()+used,bytes.size()-used);
@@ -197,15 +225,62 @@ int main(int argc,char** argv){
      if(control_pcm&&tag==0x7fc04d4cU){std::memcpy(&cmd,bytes.data()+offset+4,4);command(cmd);continue;}
      std::memcpy(pcm.data()+frames*2,bytes.data()+offset,8);++frames;
     }
-    total_frames+=frames;size_t max=projectm_pcm_get_max_samples();if(max==0){running=false;break;}for(size_t start=0;start<frames;start+=max){auto count=std::min(max,frames-start);projectm_pcm_add_float(pm,pcm.data()+start*2,static_cast<unsigned int>(count),PROJECTM_STEREO);} }
+    total_frames+=frames;size_t max=projectm_pcm_get_max_samples();if(max==0){running=false;break;}for(size_t start=0;start<frames;start+=max){auto count=std::min(max,frames-start);for(auto d:decks)if(d)projectm_pcm_add_float(d,pcm.data()+start*2,static_cast<unsigned int>(count),PROJECTM_STEREO);} }
    used-=complete;std::memmove(bytes.data(),bytes.data()+complete,used);
   }
   if(!running)break;
   if(SDL_GetTicks()-report>=3000){const Uint32 now=SDL_GetTicks();std::fprintf(stderr,"MILK %d x %d | %.1f render/swap FPS | PCM frames received: %llu%s\n",old_w,old_h,1000.0*rendered/(now-report),total_frames,test?" (synthetic test)":"");report=now;rendered=0;}
-  int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);if(w>0&&h>0){if(w!=old_w||h!=old_h){projectm_set_window_size(pm,w,h);old_w=w;old_h=h;std::fprintf(stderr,"MILK drawable: %d x %d\n",w,h);}if(blackout&&clear_color&&clear&&bind_framebuffer&&disable){
+  if(preview_requested&&!preview&&mixer){
+   SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT,1);
+   preview=SDL_CreateWindow("MILK / CUE PREVIEW",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,640,360,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
+   if(preview)preview_gl=SDL_GL_CreateContext(preview);
+   SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT,0);
+   if(preview_gl&&SDL_GL_MakeCurrent(preview,preview_gl)==0){
+    SDL_GL_SetSwapInterval(0);
+    try{preview_mixer=std::make_unique<DeckMixer>();}catch(const std::exception& e){std::fprintf(stderr,"MILK preview: %s\n",e.what());}
+   }
+   SDL_GL_MakeCurrent(window,gl);
+   if(!preview_mixer){if(preview_gl)SDL_GL_DeleteContext(preview_gl);if(preview)SDL_DestroyWindow(preview);preview=nullptr;preview_gl=nullptr;preview_requested=false;std::fprintf(stderr,"MILK preview unavailable\n");}
+   publish();
+  }
+  if(preview&&!preview_requested){
+   if(SDL_GL_MakeCurrent(preview,preview_gl)==0)preview_mixer.reset();
+   SDL_GL_MakeCurrent(window,gl);SDL_GL_DeleteContext(preview_gl);SDL_DestroyWindow(preview);preview=nullptr;preview_gl=nullptr;publish();
+  }
+  if(fading){
+   const double seconds[]={0.25,0.5,1.0,2.0,4.0};
+   float t=std::min(1.f,float((SDL_GetTicks()-fade_start)/(1000.0*seconds[transition])));
+   crossfade=fade_from+(float(fade_target)-fade_from)*t;
+   if(t>=1){fading=false;publish();}
+  }
+  int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);
+  if(w>0&&h>0){
+   if(w!=old_w||h!=old_h){for(auto d:decks)if(d)projectm_set_window_size(d,w,h);if(mixer)mixer->resize(w,h);old_w=w;old_h=h;redraw_frozen=true;std::fprintf(stderr,"MILK drawable: %d x %d\n",w,h);}
+   if(mixer){
+    if(!freeze||redraw_frozen){
+     for(unsigned d=0;d<2;d++){projectm_opengl_render_frame(decks[d]);mixer->capture(d);}
+     redraw_frozen=false;
+    }
+    mixer->draw(mixer->textures(),w,h,crossfade,blackout);
+    SDL_GL_SwapWindow(window);++rendered;
+    if(preview&&preview_mixer){
+     static Uint32 last_preview=0;const Uint32 now=SDL_GetTicks();
+     if(now-last_preview>=66){
+      last_preview=now;mixer->finish();
+      if(SDL_GL_MakeCurrent(preview,preview_gl)==0){
+       int pw=0,ph=0;SDL_GL_GetDrawableSize(preview,&pw,&ph);
+       if(pw>0&&ph>0){preview_mixer->draw(mixer->textures(),pw,ph,float(selected),false);SDL_GL_SwapWindow(preview);preview_mixer->finish();}
+      }
+      if(SDL_GL_MakeCurrent(window,gl)!=0){std::fprintf(stderr,"MILK main context lost\n");running=false;}
+     }
+    }
+   }else if(blackout&&clear_color&&clear&&bind_framebuffer&&disable){
     bind_framebuffer(0x8D40,0);disable(0x0C11);clear_color(0,0,0,1);clear(0x00004000);SDL_GL_SwapWindow(window);++rendered;
    }else if(!freeze||redraw_frozen){projectm_opengl_render_frame(pm);SDL_GL_SwapWindow(window);++rendered;redraw_frozen=false;}
-   else SDL_Delay(8);}else SDL_Delay(16);
+   else SDL_Delay(8);
+  }else SDL_Delay(16);
  }
+ if(preview){if(SDL_GL_MakeCurrent(preview,preview_gl)==0)preview_mixer.reset();SDL_GL_MakeCurrent(window,gl);SDL_GL_DeleteContext(preview_gl);SDL_DestroyWindow(preview);}
+ mixer.reset();if(pm_b)projectm_destroy(pm_b);
  projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 0;
 }
