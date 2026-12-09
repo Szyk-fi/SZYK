@@ -32,6 +32,7 @@ export component MilkPanel inherits Rectangle {
     in property <image> preview-b;
     in property <image> video-preview;
     in property <float> video-opacity: 100;
+    in property <[float]> generator-values;
     in property <float> mix;
     in property <[float]> fx-values;
     property <int> page: 0;
@@ -52,6 +53,7 @@ export component MilkPanel inherits Rectangle {
             Button { text: "SETS"; clicked => { root.page = 3; } }
             Button { text: "MOD"; clicked => { root.page = 4; } }
             Button { text: "VIDEO"; clicked => { root.page = 5; } }
+            Button { text: "GEN"; clicked => { root.page = 6; } }
             Button { text: "START"; clicked => { root.action(25,0); } }
             Button { text: "STOP"; clicked => { root.action(26,0); } }
         }
@@ -229,6 +231,48 @@ export component MilkPanel inherits Rectangle {
                 Slider { minimum: 0; maximum: 100; value: root.video-opacity; changed(v) => { root.action(150,v); } horizontal-stretch: 1; }
                 Text { text: root.state[107] + "%"; color: #e3e9ee; vertical-alignment: center; }
             }
+        }
+        if root.page == 6 : VerticalLayout {
+            vertical-stretch: 1; spacing: 5px;
+            HorizontalLayout {
+                height: 28px; spacing: 5px;
+                Text { text: "NATIVE VISUAL SYNTHESIS"; color: #b6e2eb; font-size: 15px; horizontal-stretch: 1; vertical-alignment: center; }
+                Button { text: root.state[24] == "A" ? "● DECK A" : "DECK A"; clicked => { root.action(20,0); } }
+                Button { text: root.state[24] == "B" ? "● DECK B" : "DECK B"; clicked => { root.action(21,0); } }
+            }
+            HorizontalLayout {
+                spacing: 7px; vertical-stretch: 1;
+                Rectangle {
+                    background: #020409; border-radius: 5px; clip: true;
+                    horizontal-stretch: 1;
+                    Image { source: root.state[24] == "B" ? root.preview-b : root.preview-a; width: parent.width; height: parent.height; image-fit: contain; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 2; spacing: 4px;
+                    for row[r] in [0,1] : HorizontalLayout {
+                        spacing: 4px; vertical-stretch: 1;
+                        for col[c] in [0,1,2,3] : Rectangle {
+                            background: root.state[root.state[24] == "B" ? 119 : 118] == "" + (r*4+c) ? #1c4656 : #16212b;
+                            border-radius: 4px;
+                            Text { text: ["MILKDROP","PARTICLES","FLOW","ARCHITECTURE","ORGANIC","SPECTRAL GRID","FRACTAL",""][r*4+c]; color: #e2e8ee; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; width: parent.width; height: parent.height; overflow: elide; }
+                            TouchArea { enabled: r*4+c < 7; clicked => { root.action(160+r*4+c,0); } }
+                        }
+                    }
+                }
+            }
+            for row[r] in [0,1] : HorizontalLayout {
+                spacing: 6px; height: 30px;
+                for col[c] in [0,1] : Rectangle {
+                    background: #141d27; border-radius: 4px;
+                    HorizontalLayout {
+                        padding: 4px; spacing: 4px;
+                        Text { text: ["SPEED","DETAIL","COLOUR","REACTION"][r*2+c]; color: #aab8c6; vertical-alignment: center; font-size: 11px; }
+                        Slider { minimum: 0; maximum: 100; value: root.generator-values[r*2+c]; changed(v) => { root.action(170+r*2+c,v); } horizontal-stretch: 1; }
+                        Text { text: root.state[120+r*2+c] + "%"; color: #e3e9ee; vertical-alignment: center; }
+                    }
+                }
+            }
+            Text { text: "Select a generator per deck • audio bands drive reaction • MOD routes detail and colour"; color: #aab8c6; font-size: 11px; overflow: elide; }
         }
         HorizontalLayout {
             height: 32px; spacing: 8px;
