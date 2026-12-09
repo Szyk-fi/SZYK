@@ -1944,6 +1944,10 @@ fn main() {
                 if state.len()>=25 {
                     let mix=state[22].1.split('%').next().and_then(|v|v.parse::<f32>().ok()).unwrap_or(0.0);
                     ui.set_milk_mix(mix);
+                    if state.len()>=37 {
+                        let fx:Vec<f32>=state[25..34].iter().map(|(_,v,_)|v.parse::<f32>().unwrap_or(0.0)).collect();
+                        if !refresh_model(&ui.get_milk_fx(),&fx){ui.set_milk_fx(Rc::new(slint::VecModel::from(fx)).into());}
+                    }
                     let values:Vec<slint::SharedString>=state.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_milk_state(),&values){ui.set_milk_state(Rc::new(slint::VecModel::from(values)).into());}
                 }
