@@ -209,10 +209,13 @@ void main(){
   if(g.mode==0||!generator_ready()||width<=0||height<=0)return false;
   // Optional 1080p internal render ceiling; the final deck texture and
   // audience compositor remain at full drawable resolution.
-  static const bool limited=[](){const char* q=std::getenv("ROVE_MILK_GEN_QUALITY");return q&&std::string(q)=="1080p";}();
+  static const std::string quality=[](){const char* q=std::getenv("ROVE_MILK_GEN_QUALITY");return q?std::string(q):"auto";}();
   int rw=width,rh=height;
-  if(limited&&(width>1920||height>1080)){
-   const float scale=std::min(1920.f/width,1080.f/height);
+  int maxw=width,maxh=height;
+  if(quality=="720p"||(quality=="auto"&&g.mode>=7)){maxw=1280;maxh=720;}
+  else if(quality=="1080p"){maxw=1920;maxh=1080;}
+  if(width>maxw||height>maxh){
+   const float scale=std::min(float(maxw)/width,float(maxh)/height);
    rw=std::max(1,int(width*scale));rh=std::max(1,int(height*scale));
   }
   const bool scaled=rw!=width||rh!=height;
