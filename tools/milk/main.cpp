@@ -118,7 +118,7 @@ int main(int argc,char** argv){
  std::array<size_t,8> cues{};
  for(size_t i=0;i<cues.size();i++)cues[i]=playable?i*playable/cues.size():0;
  std::mt19937 rng(std::random_device{}());
- bool blackout=false,freeze=false,hard_cut=false;
+ bool blackout=false,freeze=false,hard_cut=false;unsigned transition=2;bool redraw_frozen=false;
  using ClearColor=void(*)(float,float,float,float);
  using Clear=void(*)(unsigned int);
  using BindFramebuffer=void(*)(unsigned int,unsigned int);
@@ -127,23 +127,31 @@ int main(int argc,char** argv){
  auto clear=reinterpret_cast<Clear>(SDL_GL_GetProcAddress("glClear"));
  auto bind_framebuffer=reinterpret_cast<BindFramebuffer>(SDL_GL_GetProcAddress("glBindFramebuffer"));
  auto disable=reinterpret_cast<Disable>(SDL_GL_GetProcAddress("glDisable"));
- auto command=[&](uint32_t cmd){
+ auto publish=[&](){
+  if(!control_pcm)return;
+  std::string name=presets.empty()?"Idle":fs::path(presets[current]).stem().string();
+  for(char& c:name)if(c=='\t'||c=='\n'||c=='\r')c=' ';
+  std::printf("MILKSTATE\t%d\t%d\t%d\t%u\t%s%s\n",blackout,freeze,hard_cut,transition,failed?"FAILED: ":"",name.c_str());std::fflush(stdout);
+ };
+ auto execute=[&](uint32_t cmd){
   if(cmd>=100&&cmd<108){if(playable){current=cues[cmd-100];load(hard_cut);}return;}
   if(cmd>=200&&cmd<208){if(playable){cues[cmd-200]=current;std::fprintf(stderr,"MILK cue %u stored: %s\n",cmd-199,presets[current].c_str());}return;}
-  if(cmd>=20&&cmd<=24){const double seconds[]={0.25,0.5,1.0,2.0,4.0};projectm_set_soft_cut_duration(pm,seconds[cmd-20]);return;}
+  if(cmd>=20&&cmd<=24){const double seconds[]={0.25,0.5,1.0,2.0,4.0};transition=cmd-20;projectm_set_soft_cut_duration(pm,seconds[transition]);return;}
   switch(cmd){
    case 1:if(playable){current=(current+1)%playable;load(hard_cut);}break;
    case 2:if(playable){current=(current+playable-1)%playable;load(hard_cut);}break;
    case 3:if(playable>1){current=(current+1+std::uniform_int_distribution<size_t>(0,playable-2)(rng))%playable;load(hard_cut);}break;
-   case 4:blackout=!blackout;break;
+   case 4:blackout=!blackout;if(!blackout)redraw_frozen=true;break;
    case 5:freeze=!freeze;break;
    case 6:hard_cut=!hard_cut;break;
    case 7:if(playable){current=(current+1)%playable;load(true);}break;
    default:break;
   }
  };
+ auto command=[&](uint32_t cmd){execute(cmd);publish();};
  if(has_regular)load(true);
  else if(!presets.empty())SDL_SetWindowTitle(window,"ROVE / MILK — idle (transition-only collection; N to select)");
+ publish();
  int flags=test?0:fcntl(STDIN_FILENO,F_GETFL);if(!test&&(flags<0||fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)<0)){std::fprintf(stderr,"MILK stdin: %s\n",std::strerror(errno));projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
  double sample_time=0.0;unsigned long long total_frames=0;unsigned rendered=0;Uint32 report=SDL_GetTicks();
  bool running=true;std::array<unsigned char,8192> bytes{};size_t used=0;std::array<float,2048> pcm{};
@@ -196,7 +204,7 @@ int main(int argc,char** argv){
   if(SDL_GetTicks()-report>=3000){const Uint32 now=SDL_GetTicks();std::fprintf(stderr,"MILK %d x %d | %.1f render/swap FPS | PCM frames received: %llu%s\n",old_w,old_h,1000.0*rendered/(now-report),total_frames,test?" (synthetic test)":"");report=now;rendered=0;}
   int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);if(w>0&&h>0){if(w!=old_w||h!=old_h){projectm_set_window_size(pm,w,h);old_w=w;old_h=h;std::fprintf(stderr,"MILK drawable: %d x %d\n",w,h);}if(blackout&&clear_color&&clear&&bind_framebuffer&&disable){
     bind_framebuffer(0x8D40,0);disable(0x0C11);clear_color(0,0,0,1);clear(0x00004000);SDL_GL_SwapWindow(window);++rendered;
-   }else if(!freeze){projectm_opengl_render_frame(pm);SDL_GL_SwapWindow(window);++rendered;}
+   }else if(!freeze||redraw_frozen){projectm_opengl_render_frame(pm);SDL_GL_SwapWindow(window);++rendered;redraw_frozen=false;}
    else SDL_Delay(8);}else SDL_Delay(16);
  }
  projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 0;
