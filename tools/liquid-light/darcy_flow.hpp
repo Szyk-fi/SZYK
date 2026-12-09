@@ -19,7 +19,7 @@ class DarcyFlow {
  void setup(Level& l,int mode,float cap){
   glUseProgram(prog);i(prog,"grid",l.n);i(prog,"pass",mode);f(prog,"capillary",cap);
   i(prog,"phaseTex",0);i(prog,"coeffTex",1);i(prog,"pressureTex",2);
-  bind(0,0);bind(1,l.tex[0]);bind(2,l.tex[l.front]);
+  bind(0,0);bind(1,l.tex[0]);bind(2,l.tex[l.front]);bind(3,0);bind(4,0);
  }
  void smooth(Level& l,int count,float cap){
   setup(l,1,cap);
@@ -71,13 +71,13 @@ public:
  DarcyFlow(const DarcyFlow&)=delete;
  void clear(){for(auto& l:levels){for(int k=0;k<4;k++)zero(l,k);l.front=1;}}
  GLuint velocity()const{return levels[0].tex[3];}
- void solve(GLuint phase,float ratio,float gap,float capillary,float drive,float spread,float radius,float squeeze,float cx,float cy,float px,float py){
+ void solve(GLuint phase,GLuint aqueous,GLuint film,float ratio,float gap,float capillary,float drive,float spread,float radius,float squeeze,float cx,float cy,float px,float py){
   auto& l=levels[0];
-  glUseProgram(prog);i(prog,"grid",grid);i(prog,"phaseTex",0);i(prog,"coeffTex",1);i(prog,"pressureTex",2);
+  glUseProgram(prog);i(prog,"grid",grid);i(prog,"phaseTex",0);i(prog,"coeffTex",1);i(prog,"pressureTex",2);i(prog,"aqueousTex",3);i(prog,"filmTex",4);
   f(prog,"ratio",ratio);f(prog,"gap",gap);f(prog,"capillary",capillary);
   f(prog,"drive",drive);f(prog,"spread",spread);f(prog,"radius",radius);f(prog,"squeeze",squeeze);
   v2(prog,"center",cx,cy);v2(prog,"pressCenter",px,py);
-  target(l,0);bind(0,phase);bind(1,0);bind(2,l.tex[l.front]);i(prog,"pass",0);draw();
+  target(l,0);bind(0,phase);bind(1,0);bind(2,l.tex[l.front]);bind(3,aqueous);bind(4,film);i(prog,"pass",0);draw();
   if(multigrid){for(int j=0;j<cycles;j++)cycle(0,capillary);}
   else smooth(l,iterations,capillary);
   residual(l,capillary);glActiveTexture(GL_TEXTURE0);
