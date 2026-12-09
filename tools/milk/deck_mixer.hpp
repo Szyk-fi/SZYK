@@ -13,6 +13,7 @@
 
 // projectM 4.1.8 renders to framebuffer 0. Capture each deck's BACK buffer
 // to a GPU texture before swapping; no CPU pixel readback.
+struct MilkVideo {float opacity=1.f;int mode=0;bool enabled=false;};
 struct MilkFx {
  // Kaleido, mirror, pixels, RGB, warp, hue, glow, luma, feedback.
  std::array<float,9> amount{};
@@ -31,6 +32,7 @@ class DeckMixer {
  MILK_GL(void,BindTexture,(GLenum,GLuint));
  MILK_GL(void,TexParameteri,(GLenum,GLenum,GLint));
  MILK_GL(void,TexImage2D,(GLenum,GLint,GLint,GLsizei,GLsizei,GLint,GLenum,GLenum,const void*));
+ MILK_GL(void,TexSubImage2D,(GLenum,GLint,GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,const void*));
  MILK_GL(void,CopyTexSubImage2D,(GLenum,GLint,GLint,GLint,GLint,GLint,GLsizei,GLsizei));
  MILK_GL(void,BindFramebuffer,(GLenum,GLuint));
  MILK_GL(void,ReadBuffer,(GLenum));
@@ -79,6 +81,8 @@ class DeckMixer {
  MILK_GL(void,DeleteSync,(GLsync));
 #undef MILK_GL
  GLuint program=0,vao=0,thumb_tex=0,thumb_read=0,thumb_draw=0,history=0;
+ GLuint video_tex=0;int video_w=0,video_h=0;bool video_valid=false;
+ GLint video_opacity=-1,video_mode=-1;
  bool history_valid=false;
  struct Readback { GLuint pbo=0;GLsync fence=nullptr; };
  std::array<std::array<Readback,3>,2> readbacks{};
@@ -102,6 +106,7 @@ void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));uv=p;gl_
 in vec2 uv;out vec4 color;
 uniform sampler2D deckA;uniform sampler2D deckB;uniform float crossfade;uniform float blackout;
 uniform sampler2D historyTex;
+uniform sampler2D videoTex;uniform float videoOpacity;uniform int videoMode;
 uniform float fx[9];uniform float energy;uniform float clockTime;
 const float PI=3.14159265359;
 vec3 decks(vec2 p){
@@ -147,6 +152,17 @@ void main(){
   vec2 h=(uv-0.5)*(1.0-0.012*fx[8])+0.5;
   c=mix(c,texture(historyTex,h).rgb,fx[8]*0.88);
  }
+ // Video is an independent post-FX layer. Feedback captures the final mix.
+ if(videoOpacity>0.001){
+  vec3 v=texture(videoTex,vec2(uv.x,1.0-uv.y)).rgb;
+  vec3 layer=v;float alpha=videoOpacity;
+  if(videoMode==1)layer=1.0-(1.0-c)*(1.0-v);
+  else if(videoMode==2)layer=min(c+v,1.0);
+  else if(videoMode==3)layer=c*v;
+  else if(videoMode==4)layer=abs(c-v);
+  else if(videoMode==5)alpha*=smoothstep(0.08,0.42,dot(v,vec3(0.2126,0.7152,0.0722)));
+  c=mix(c,layer,alpha);
+ }
  color=vec4(clamp(c,0.0,1.0),1.0);
 }
 )GL";
@@ -155,9 +171,9 @@ void main(){
   GLint ok=0;GetProgramiv(program,GL_LINK_STATUS,&ok);
   if(!ok){char log[2048]{};GetProgramInfoLog(program,sizeof(log),nullptr,log);DeleteProgram(program);program=0;throw std::runtime_error(log);}
   GenVertexArrays(1,&vao);UseProgram(program);Uniform1i(GetUniformLocation(program,"deckA"),0);Uniform1i(GetUniformLocation(program,"deckB"),1);
-  mixloc=GetUniformLocation(program,"crossfade");blackloc=GetUniformLocation(program,"blackout");fxloc=GetUniformLocation(program,"fx[0]");energyloc=GetUniformLocation(program,"energy");timeloc=GetUniformLocation(program,"clockTime");Uniform1i(GetUniformLocation(program,"historyTex"),2);UseProgram(0);
+  mixloc=GetUniformLocation(program,"crossfade");blackloc=GetUniformLocation(program,"blackout");fxloc=GetUniformLocation(program,"fx[0]");energyloc=GetUniformLocation(program,"energy");timeloc=GetUniformLocation(program,"clockTime");Uniform1i(GetUniformLocation(program,"historyTex"),2);Uniform1i(GetUniformLocation(program,"videoTex"),3);video_opacity=GetUniformLocation(program,"videoOpacity");video_mode=GetUniformLocation(program,"videoMode");UseProgram(0);
  }
- ~DeckMixer(){for(auto& ring:readbacks)for(auto& slot:ring){if(slot.fence)DeleteSync(slot.fence);if(slot.pbo)DeleteBuffers(1,&slot.pbo);}if(history)DeleteTextures(1,&history);if(thumb_tex)DeleteTextures(1,&thumb_tex);if(thumb_read)DeleteFramebuffers(1,&thumb_read);if(thumb_draw)DeleteFramebuffers(1,&thumb_draw);if(tex[0])DeleteTextures(2,tex.data());if(vao)DeleteVertexArrays(1,&vao);if(program)DeleteProgram(program);}
+ ~DeckMixer(){if(video_tex)DeleteTextures(1,&video_tex);for(auto& ring:readbacks)for(auto& slot:ring){if(slot.fence)DeleteSync(slot.fence);if(slot.pbo)DeleteBuffers(1,&slot.pbo);}if(history)DeleteTextures(1,&history);if(thumb_tex)DeleteTextures(1,&thumb_tex);if(thumb_read)DeleteFramebuffers(1,&thumb_read);if(thumb_draw)DeleteFramebuffers(1,&thumb_draw);if(tex[0])DeleteTextures(2,tex.data());if(vao)DeleteVertexArrays(1,&vao);if(program)DeleteProgram(program);}
  DeckMixer(const DeckMixer&)=delete;DeckMixer& operator=(const DeckMixer&)=delete;
  void resize(int w,int h){
   if(w==width&&h==height)return;
@@ -172,7 +188,19 @@ void main(){
   CopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,width,height);BindTexture(GL_TEXTURE_2D,0);
  }
  const std::array<GLuint,2>& textures()const{return tex;}
- void draw(const std::array<GLuint,2>& source,int w,int h,float blend,bool black,const MilkFx* fx=nullptr){
+ void clear_video(){video_valid=false;}
+ void upload_video(int w,int h,const unsigned char* rgb){
+  ActiveTexture(GL_TEXTURE3);
+  if(!video_tex){GenTextures(1,&video_tex);}
+  BindTexture(GL_TEXTURE_2D,video_tex);BindBuffer(GL_PIXEL_UNPACK_BUFFER,0);PixelStorei(GL_UNPACK_ALIGNMENT,1);
+  if(w!=video_w||h!=video_h){
+   TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+   TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+   TexImage2D(GL_TEXTURE_2D,0,GL_RGB8,w,h,0,GL_RGB,GL_UNSIGNED_BYTE,rgb);video_w=w;video_h=h;
+  }else TexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGB,GL_UNSIGNED_BYTE,rgb);
+  PixelStorei(GL_UNPACK_ALIGNMENT,4);BindTexture(GL_TEXTURE_2D,0);ActiveTexture(GL_TEXTURE0);video_valid=true;
+ }
+ void draw(const std::array<GLuint,2>& source,int w,int h,float blend,bool black,const MilkFx* fx=nullptr,const MilkVideo* video=nullptr){
   BindFramebuffer(GL_FRAMEBUFFER,0);DrawBuffer(GL_BACK);Viewport(0,0,w,h);
   Disable(GL_BLEND);Disable(GL_DEPTH_TEST);Disable(GL_CULL_FACE);Disable(GL_SCISSOR_TEST);Disable(GL_STENCIL_TEST);
   ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
@@ -191,7 +219,11 @@ void main(){
   ActiveTexture(GL_TEXTURE2);BindTexture(GL_TEXTURE_2D,history?history:source[0]);
   if(!history_valid)values[8]=0.f;
   Uniform1fv(fxloc,9,values.data());Uniform1f(energyloc,fx&&fx->reactive?fx->energy:0.f);Uniform1f(timeloc,fx?fx->time:0.f);
+  ActiveTexture(GL_TEXTURE3);BindTexture(GL_TEXTURE_2D,video_valid?video_tex:source[0]);
+  Uniform1f(video_opacity,video&&video->enabled&&video_valid?video->opacity:0.f);
+  Uniform1i(video_mode,video?video->mode:0);
   Uniform1f(mixloc,blend);Uniform1f(blackloc,black?1.f:0.f);DrawArrays(GL_TRIANGLES,0,3);
+  BindTexture(GL_TEXTURE_2D,0);ActiveTexture(GL_TEXTURE2);
   if(record_history){
    BindFramebuffer(GL_READ_FRAMEBUFFER,0);ReadBuffer(GL_BACK);
    CopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,w,h);history_valid=true;
