@@ -10,6 +10,8 @@
 #include <cmath>
 #include <cctype>
 #include <cstdlib>
+#include <cstdint>
+#include <random>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -26,7 +28,7 @@ int main(int argc,char** argv){
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS,SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
- bool test=false, uhd=true, start_full=false;
+ bool test=false, uhd=true, start_full=false, control_pcm=false;
  if(const char* v=std::getenv("ROVE_MILK_RESOLUTION"))uhd=std::string(v)!="1080p";
  if(const char* v=std::getenv("ROVE_MILK_FULLSCREEN"))start_full=std::string(v)=="1";
  int display=0;
@@ -35,6 +37,7 @@ int main(int argc,char** argv){
  for(int i=2;i<argc;i++){
   const std::string arg=argv[i];
   if(arg=="--test")test=true;
+  else if(arg=="--control-pcm")control_pcm=true;
   else if(arg=="--1080p")uhd=false;
   else if(arg=="--4k")uhd=true;
   else if(arg=="--fullscreen")start_full=true;
@@ -110,6 +113,35 @@ int main(int argc,char** argv){
   projectm_load_preset_file(pm,presets[current].c_str(),!hard);
   SDL_SetWindowTitle(window,(std::string(failed?"MILK / PRESET FAILED — ":"ROVE / MILK — ")+fs::path(presets[current]).stem().string()).c_str());
  };
+ const size_t regular_count=static_cast<size_t>(special-presets.begin());
+ const size_t playable=regular_count?regular_count:presets.size();
+ std::array<size_t,8> cues{};
+ for(size_t i=0;i<cues.size();i++)cues[i]=playable?i*playable/cues.size():0;
+ std::mt19937 rng(std::random_device{}());
+ bool blackout=false,freeze=false,hard_cut=false;
+ using ClearColor=void(*)(float,float,float,float);
+ using Clear=void(*)(unsigned int);
+ using BindFramebuffer=void(*)(unsigned int,unsigned int);
+ using Disable=void(*)(unsigned int);
+ auto clear_color=reinterpret_cast<ClearColor>(SDL_GL_GetProcAddress("glClearColor"));
+ auto clear=reinterpret_cast<Clear>(SDL_GL_GetProcAddress("glClear"));
+ auto bind_framebuffer=reinterpret_cast<BindFramebuffer>(SDL_GL_GetProcAddress("glBindFramebuffer"));
+ auto disable=reinterpret_cast<Disable>(SDL_GL_GetProcAddress("glDisable"));
+ auto command=[&](uint32_t cmd){
+  if(cmd>=100&&cmd<108){if(playable){current=cues[cmd-100];load(hard_cut);}return;}
+  if(cmd>=200&&cmd<208){if(playable){cues[cmd-200]=current;std::fprintf(stderr,"MILK cue %u stored: %s\n",cmd-199,presets[current].c_str());}return;}
+  if(cmd>=20&&cmd<=24){const double seconds[]={0.25,0.5,1.0,2.0,4.0};projectm_set_soft_cut_duration(pm,seconds[cmd-20]);return;}
+  switch(cmd){
+   case 1:if(playable){current=(current+1)%playable;load(hard_cut);}break;
+   case 2:if(playable){current=(current+playable-1)%playable;load(hard_cut);}break;
+   case 3:if(playable>1){current=(current+1+std::uniform_int_distribution<size_t>(0,playable-2)(rng))%playable;load(hard_cut);}break;
+   case 4:blackout=!blackout;break;
+   case 5:freeze=!freeze;break;
+   case 6:hard_cut=!hard_cut;break;
+   case 7:if(playable){current=(current+1)%playable;load(true);}break;
+   default:break;
+  }
+ };
  if(has_regular)load(true);
  else if(!presets.empty())SDL_SetWindowTitle(window,"ROVE / MILK — idle (transition-only collection; N to select)");
  int flags=test?0:fcntl(STDIN_FILENO,F_GETFL);if(!test&&(flags<0||fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)<0)){std::fprintf(stderr,"MILK stdin: %s\n",std::strerror(errno));projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
@@ -125,9 +157,18 @@ int main(int argc,char** argv){
      break;
     case SDLK_1:uhd=false;apply_resolution();break;
     case SDLK_2:uhd=true;apply_resolution();break;
-    case SDLK_n:case SDLK_RIGHT:if(!presets.empty()){current=(current+1)%presets.size();load(false);}break;
-    case SDLK_p:case SDLK_LEFT:if(!presets.empty()){current=(current+presets.size()-1)%presets.size();load(false);}break;
-    case SDLK_SPACE:if(!presets.empty()){current=(current+1)%presets.size();load(true);}break;
+    case SDLK_n:case SDLK_RIGHT:command(1);break;
+    case SDLK_p:case SDLK_LEFT:command(2);break;
+    case SDLK_r:command(3);break;
+    case SDLK_b:command(4);break;
+    case SDLK_z:command(5);break;
+    case SDLK_h:command(6);break;
+    case SDLK_SPACE:command(7);break;
+    case SDLK_F1:case SDLK_F2:case SDLK_F3:case SDLK_F4:case SDLK_F5:case SDLK_F6:case SDLK_F7:case SDLK_F8:
+     command(((e.key.keysym.mod&KMOD_SHIFT)?200:100)+static_cast<uint32_t>(e.key.keysym.sym-SDLK_F1));break;
+    case SDLK_LEFTBRACKET:case SDLK_RIGHTBRACKET:
+     // Keyboard controls use the same preset transition API as ROVE.
+     command(e.key.keysym.sym==SDLK_LEFTBRACKET?21:23);break;
     default:break;
    }}
   }
@@ -142,12 +183,21 @@ int main(int argc,char** argv){
   for(int i=0;!test&&i<8;i++){auto n=read(STDIN_FILENO,bytes.data()+used,bytes.size()-used);
    if(n==0){running=false;break;}if(n<0){if(errno!=EAGAIN&&errno!=EWOULDBLOCK&&errno!=EINTR)running=false;break;}
    used+=static_cast<size_t>(n);size_t complete=(used/8)*8;
-   if(complete){std::memcpy(pcm.data(),bytes.data(),complete);size_t frames=complete/8;total_frames+=frames;size_t max=projectm_pcm_get_max_samples();if(max==0){running=false;break;}for(size_t start=0;start<frames;start+=max){auto count=std::min(max,frames-start);projectm_pcm_add_float(pm,pcm.data()+start*2,static_cast<unsigned int>(count),PROJECTM_STEREO);} }
+   if(complete){size_t frames=0;
+    for(size_t offset=0;offset<complete;offset+=8){
+     uint32_t tag=0,cmd=0;std::memcpy(&tag,bytes.data()+offset,4);
+     if(control_pcm&&tag==0x7fc04d4cU){std::memcpy(&cmd,bytes.data()+offset+4,4);command(cmd);continue;}
+     std::memcpy(pcm.data()+frames*2,bytes.data()+offset,8);++frames;
+    }
+    total_frames+=frames;size_t max=projectm_pcm_get_max_samples();if(max==0){running=false;break;}for(size_t start=0;start<frames;start+=max){auto count=std::min(max,frames-start);projectm_pcm_add_float(pm,pcm.data()+start*2,static_cast<unsigned int>(count),PROJECTM_STEREO);} }
    used-=complete;std::memmove(bytes.data(),bytes.data()+complete,used);
   }
   if(!running)break;
   if(SDL_GetTicks()-report>=3000){const Uint32 now=SDL_GetTicks();std::fprintf(stderr,"MILK %d x %d | %.1f render/swap FPS | PCM frames received: %llu%s\n",old_w,old_h,1000.0*rendered/(now-report),total_frames,test?" (synthetic test)":"");report=now;rendered=0;}
-  int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);if(w>0&&h>0){if(w!=old_w||h!=old_h){projectm_set_window_size(pm,w,h);old_w=w;old_h=h;std::fprintf(stderr,"MILK drawable: %d x %d\n",w,h);}projectm_opengl_render_frame(pm);SDL_GL_SwapWindow(window);++rendered;}else SDL_Delay(16);
+  int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);if(w>0&&h>0){if(w!=old_w||h!=old_h){projectm_set_window_size(pm,w,h);old_w=w;old_h=h;std::fprintf(stderr,"MILK drawable: %d x %d\n",w,h);}if(blackout&&clear_color&&clear&&bind_framebuffer&&disable){
+    bind_framebuffer(0x8D40,0);disable(0x0C11);clear_color(0,0,0,1);clear(0x00004000);SDL_GL_SwapWindow(window);++rendered;
+   }else if(!freeze){projectm_opengl_render_frame(pm);SDL_GL_SwapWindow(window);++rendered;}
+   else SDL_Delay(8);}else SDL_Delay(16);
  }
  projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 0;
 }
