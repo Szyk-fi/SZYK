@@ -44,13 +44,14 @@ vec3 transmitted(vec3 od){
  vec3 inter=exp(-max(vec3(mix(od.r,od.g,.30),mix(od.g,od.b,.32),mix(od.b,od.r,.12)),0.));
  return .82*primary+.18*inter;
 }
+vec4 phaseFractions(sampler2D tex,vec2 q){vec4 p=max(texture(tex,q),0.);return p/max(dot(p,vec4(1)),1e-5);}
 vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sampler2D filmTex,vec2 q,float depth){
  q=clamp(q,vec2(.001),vec2(.999));
  vec4 raw=max(texture(phaseTex,q),0.);vec4 ph=raw/max(dot(raw,vec4(1)),1e-5);
  vec2 d=1./vec2(textureSize(phaseTex,0));
- vec4 dx=texture(phaseTex,q+vec2(d.x,0))-texture(phaseTex,q-vec2(d.x,0));
- vec4 dy=texture(phaseTex,q+vec2(0,d.y))-texture(phaseTex,q-vec2(0,d.y));
- float interfaceStrength=clamp(.47*(length(dx)+length(dy))/max(dot(raw,vec4(1)),.25),0.,1.);
+ vec4 dx=phaseFractions(phaseTex,q+vec2(d.x,0))-phaseFractions(phaseTex,q-vec2(d.x,0));
+ vec4 dy=phaseFractions(phaseTex,q+vec2(0,d.y))-phaseFractions(phaseTex,q-vec2(0,d.y));
+ float interfaceStrength=clamp(.47*(length(dx)+length(dy)),0.,1.);
  // Refraction is a local coordinate shift; it is not diffuse sphere lighting.
  vec2 grad=vec2(dx.x-dx.y,dy.x-dy.y);
  vec4 film=texture(filmTex,q);
