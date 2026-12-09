@@ -7,7 +7,8 @@ layout(location=0) out vec4 phaseOut;
 layout(location=1) out vec4 oilOut;
 layout(location=2) out vec4 waterOut;
 layout(location=3) out vec4 filmOut;
-uniform sampler2D filmIn;
+uniform sampler2D filmIn,darcyVelocity;
+uniform int physicalFlow;
 uniform float filmMobility,fingering,marangoni,filament,micrograin,capillary;
 uniform sampler2D phaseIn,oilIn,waterIn;
 uniform int reset,drip,carrier,recipe;
@@ -65,11 +66,16 @@ void main(){
   float h=.40+1.05*fb(p*9.+seed+81.);
   filmOut=vec4(h*(.55+.70*thin),h*(.65+.55*fold),0.,.4+.55*clouds);return;
  }
+ vec2 d=uv-center;float rr=length(d),a=atan(d.y,d.x);
+ float finger=.55+.45*sin(a*13.+2.*sin(a*4.)+rr*50.+fb(uv*30.+seed)*4.);
+ vec2 displacement;
+ if(physicalFlow!=0){
+  displacement=texture(darcyVelocity,uv).xy*(speed/.30);
+  displacement*=min(1.,3.*texel.x/max(length(displacement),1e-8));
+ }else{
  vec2 p=uv-.5;float t=time*.43;
  vec2 flow=vec2(-p.y,p.x)*.002+vec2(sin(p.y*8.+t),cos(p.x*7.-t))*.0008;
  flow+=branching*.0018*vec2(sin(p.y*17.+t)*cos(p.x*17.-t),-cos(p.y*17.+t)*sin(p.x*17.-t));
- vec2 d=uv-center;float rr=length(d),a=atan(d.y,d.x);
- float finger=.55+.45*sin(a*13.+2.*sin(a*4.)+rr*50.+fb(uv*30.+seed)*4.);
  flow+=d*exp(-rr*rr*65.)*spread*.018*(.45+.55*finger);
  vec2 press=uv-pressCenter;flow+=press*exp(-dot(press,press)*12.)*pressure*.009;
  // A confined film flows down gradients of local loading. This is a
@@ -103,7 +109,9 @@ void main(){
  flow-=tangent*clamp(dot(da,tangent),-.5,.5)*marangoni*edge*.004;
  float maxStep=3.0*max(texel.x,texel.y);
  flow*=min(1.,maxStep/max(length(flow),1e-6));
- vec2 q=safeUV(uv-flow*speed*(1.-.55*viscosity));
+ displacement=flow*speed*(1.-.55*viscosity);
+ }
+ vec2 q=safeUV(uv-displacement);
  vec4 ph=normalized(texture(phaseIn,q));vec4 o=texture(oilIn,q),w=texture(waterIn,q);
  vec3 oc=clamp(o.rgb/max(ph.x,.0001),0.,12.),wc=clamp(w.rgb/max(ph.y,.0001),0.,12.);
  float phaseDiff=(.010+.015*(1.-tension))*(1.-.45*filament);
