@@ -1,4 +1,4 @@
 id = "liquid_light"
 name = "LIQUID LIGHT"
 category = "utility"
-description = "V3 analogue oil-wheel instrument: dual liquid plates, material blooms, optical mixing, round and full-frame stage projection."
+description = "V7 analogue liquid light instrument with a 2D material-field engine, separate carrier dyes, selective diffusion, optical transmission and live pipette controls."
