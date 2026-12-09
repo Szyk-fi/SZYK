@@ -2,6 +2,8 @@
 use crate::{app::{App,Input},display::FrameBuffer};
 use std::{io::{Write,BufRead,BufReader},path::PathBuf,process::{Child,Command,Stdio},sync::{Mutex,mpsc::{self,SyncSender,Receiver}},time::Duration};
 use std::sync::atomic::{AtomicBool,Ordering};
+#[path = "../milk_sequence.rs"] mod sequence;
+use sequence::{Sequence,Mode};
 const FRAMES:usize=128;
 struct Packet { samples:[f32;FRAMES*2], len:usize }
 pub const THUMB_W:u32=160;
@@ -34,7 +36,7 @@ pub struct Milk {
  child:Option<Child>, control:Option<SyncSender<u32>>, feedback:Option<Receiver<String>>, preset:String, preset_b:String, deck:usize, crossfade:usize, dual:bool, preview:bool, status:String, selected:usize,
  held:[bool;16], save:bool, quantize:bool, hard:bool, freeze:bool, blackout:bool,
  transition:usize, pending:Option<(u32,f64,u64)>,
- fx:[usize;9], fx_bypass:bool, fx_reactive:bool,
+ fx:[usize;9], fx_bypass:bool, fx_reactive:bool, seq:Sequence,
 }
 const FX_LABELS:[&str;9]=["KALEIDO","MIRROR","PIXELS","RGB SPLIT","WARP","HUE","GLOW","LUMA MIX","FEEDBACK"];
 const PAD_LABELS:[&str;16]=["CUE 1","CUE 2","CUE 3","CUE 4","CUE 5","CUE 6","CUE 7","CUE 8","NEXT","PREV","RANDOM","BLACKOUT","FREEZE","HARD CUT","BEAT SYNC","STORE CUE"];
@@ -80,10 +82,24 @@ impl Milk {
   self.hard=false;self.freeze=false;self.blackout=false;self.save=false;self.pending=None;self.transition=2;self.deck=0;self.crossfade=0;self.dual=false;self.preview=false;self.fx=[0;9];self.fx_bypass=false;self.fx_reactive=true;
   self.child=Some(child);self.status="LIVE • master mix connected".into();
  }
- fn send(&mut self,cmd:u32)->bool{
+ fn send_raw(&mut self,cmd:u32)->bool{
   let ok=self.control.as_ref().is_some_and(|tx|tx.try_send(cmd).is_ok());
   if !ok{self.status="Control unavailable / queue full".into();}
   ok
+ }
+ fn send(&mut self,cmd:u32)->bool{
+  let ok=self.send_raw(cmd);
+  if ok{self.seq.capture(cmd,crate::clock::Clock::shared().beat_now());}
+  ok
+ }
+ fn sequence_tick(&mut self){
+  if self.child.is_none(){self.seq.stop();return;}
+  if self.seq.mode==Mode::Idle{return;}
+  let clock=crate::clock::Clock::shared();let snap=clock.snap();
+  let mut baseline=[0u32;11];baseline[0]=20+self.transition as u32;baseline[1]=300+self.crossfade as u32;
+  for i in 0..9{baseline[i+2]=2000+i as u32*101+self.fx[i] as u32;}
+  let due=self.seq.advance(clock.beat_now(),snap.running,snap.epoch,clock.bar_beats(),&baseline);
+  for cmd in due{self.send_raw(cmd);}
  }
  fn cue(&mut self,cmd:u32){
   // Bind a queued cue to the deck chosen when the performer pressed it.
@@ -119,6 +135,7 @@ impl Milk {
     if self.send(cmd){self.pending=None;self.status="LIVE • cue sent".into();}
    }
   }
+  self.sequence_tick();
  }
  fn pad(&mut self,i:usize){
   match i{
@@ -132,7 +149,7 @@ impl Milk {
   }
  }
  fn stop(&mut self){
-  self.control=None;self.feedback=None;*THUMBS.lock().unwrap()=[None,None];self.preset.clear();self.preset_b.clear();self.dual=false;self.preview=false;self.pending=None;self.held=[false;16];
+  self.seq.stop();self.control=None;self.feedback=None;*THUMBS.lock().unwrap()=[None,None];self.preset.clear();self.preset_b.clear();self.dual=false;self.preview=false;self.pending=None;self.held=[false;16];
   if let Some(mut child)=self.child.take(){ACTIVE.store(false,Ordering::Release);*TX.lock().unwrap()=None;let _=child.kill();let _=child.wait();}
  }
 }
@@ -150,7 +167,8 @@ impl App for Milk {
    27=>{let v=(y.round() as i32).clamp(0,4) as usize;if self.send(20+v as u32){self.transition=v;}},
    28=>{self.send(13);},29=>{self.send(14);},
    40..=48=>{let i=x as usize-40;let value=(y.round() as i32).clamp(0,100) as usize;if self.dual&&value!=self.fx[i]&&self.send(2000+i as u32*101+value as u32){self.fx[i]=value;}},
-   49=>{if self.dual&&self.send(3000){self.fx_bypass=!self.fx_bypass;}},50=>{if self.dual&&self.send(3001){self.fx_reactive=!self.fx_reactive;}},51=>{if self.dual&&self.send(3002){self.fx=[0;9];self.fx_bypass=false;}},_=>{}
+   49=>{if self.dual&&self.send(3000){self.fx_bypass=!self.fx_bypass;}},50=>{if self.dual&&self.send(3001){self.fx_reactive=!self.fx_reactive;}},51=>{if self.dual&&self.send(3002){self.fx=[0;9];self.fx_bypass=false;}},
+   60=>{if self.dual{self.pending=None;self.seq.arm(true);}},61=>{if self.dual&&!self.seq.events.is_empty(){self.pending=None;self.seq.arm(false);}},62=>{self.seq.stop();self.pending=None;},63=>{if self.seq.mode==Mode::Idle{self.seq.clear();}},64=>{self.seq.set_bars((y.round() as i32).clamp(1,8) as usize,crate::clock::Clock::shared().bar_beats());},65=>{let clock=crate::clock::Clock::shared();if !clock.running(){clock.start();}},_=>{}
   }
  }
  fn needs_background_audio(&self)->bool{self.child.is_some()}
@@ -192,7 +210,15 @@ impl App for Milk {
   for (i,label) in FX_LABELS.iter().enumerate(){rows.push((label.to_string(),self.fx[i].to_string(),false));}
   rows.push(("FX BYPASS".into(),if self.fx_bypass{"ON"}else{"OFF"}.into(),false));
   rows.push(("FX AUDIO".into(),if self.fx_reactive{"ON"}else{"OFF"}.into(),false));
-  rows.push(("FX AVAILABLE".into(),if self.dual{"YES"}else{"NO"}.into(),false));rows
+  rows.push(("FX AVAILABLE".into(),if self.dual{"YES"}else{"NO"}.into(),false));
+  rows.push(("SEQ MODE".into(),self.seq.label().into(),false));
+  rows.push(("SEQ BARS".into(),self.seq.bars.to_string(),false));
+  rows.push(("SEQ EVENTS".into(),self.seq.events.len().to_string(),false));
+  let clock=crate::clock::Clock::shared();let beat=self.seq.position as f32/24.0;
+  rows.push(("SEQ POSITION".into(),format!("{:.2} / {:.2} beats",beat,self.seq.ticks as f32/24.0),false));
+  let cursor=(self.seq.position as u64*16/self.seq.ticks.max(1) as u64).min(15) as usize;
+  for (i,filled) in self.seq.cells().into_iter().enumerate(){let v=if i==cursor&&matches!(self.seq.mode,Mode::Record|Mode::Play){"PLAYHEAD"}else if filled{"EVENT"}else{"EMPTY"};rows.push((format!("SEQ CELL {}",i+1),v.into(),false));}
+  rows.push(("SEQ CLOCK".into(),format!("{:.1} BPM • {}",clock.bpm(),if clock.running(){"RUNNING"}else{"STOPPED"}),false));rows
  }
  fn grid_led_overlay(&self)->[crate::led_output::PadColor;16]{
   use crate::led_output::PadColor::*;
@@ -209,4 +235,4 @@ impl App for Milk {
   let _=Text::new(&self.status,Point::new(10,40),style).draw(fb);
  }
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None,fx:[0;9],fx_bypass:false,fx_reactive:true})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None,fx:[0;9],fx_bypass:false,fx_reactive:true,seq:Sequence::default()})}
