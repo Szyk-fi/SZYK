@@ -141,6 +141,7 @@ int main(int argc,char** argv){
  std::mt19937 rng(std::random_device{}());
  std::array<float,13> mod_target{},mod_current{};
  std::array<MilkGenerator,2> generators{};std::array<float,4> bands{};Uint32 band_at=SDL_GetTicks();
+ bool native_ready=false;
  const std::array<const char*,7> gen_names{"MILKDROP","PARTICLES","FLOW","ARCHITECTURE","ORGANIC","SPECTRAL GRID","FRACTAL"};
  MilkFx fx;double audio_power=0;size_t audio_samples=0;Uint32 audio_at=SDL_GetTicks();
  bool blackout=false,freeze=false,hard_cut=false;unsigned transition=2;bool redraw_frozen=true;
@@ -183,6 +184,7 @@ int main(int argc,char** argv){
   msg<<"MILKFX\t"<<fx.bypass<<'\t'<<fx.reactive;for(float v:fx.amount)msg<<'\t'<<unsigned(std::lround(v*100));msg<<'\n';
   msg<<"MILKVIDEO\t"<<video.enabled<<'\t'<<video_requested<<'\t'<<clip_slot<<'\t'<<unsigned(std::lround(video.opacity*100))<<'\t'<<video.mode<<'\t'<<video_status;
   for(unsigned i=0;i<8;i++){std::string label=i<clips.size()?fs::path(clips[i]).stem().string():"EMPTY";for(char& c:label)if(c=='\t'||c=='\n'||c=='\r')c=' ';msg<<'\t'<<label;}msg<<'\n';
+  msg<<"MILKCAPS\t10\t"<<(native_ready?"READY":mixer?"SHADER FAILED":"DUAL DECK REQUIRED")<<'\n';
   msg<<"MILKGEN";for(const auto& g:generators){msg<<'\t'<<g.mode;for(float v:g.params)msg<<'\t'<<unsigned(std::lround(v*100));}msg<<'\n';output.publish(msg.str());
  };
  // Slots are one atomic file: Rust writes a JSON automation header to a
@@ -260,6 +262,7 @@ int main(int argc,char** argv){
   redraw_frozen=true;set_ack(false,slot,true,"Set loaded");
  };
  auto execute=[&](uint32_t cmd){
+  if(cmd==8014){if(mixer&&native_ready){selected=0;generators[0].mode=3;generators[0].phase=0;generators[1].mode=2;generators[1].phase=0;crossfade=0;fading=false;redraw_frozen=true;SDL_SetWindowTitle(window,"ROVE / MILK V10 — native visual demo");}return;}
   if(cmd>=8000&&cmd<8014){unsigned d=(cmd-8000)/7;int mode=int((cmd-8000)%7);if(mixer&&(mode==0||mixer->generator_ready())&&generators[d].mode!=mode){generators[d].mode=mode;generators[d].phase=0;redraw_frozen=true;}return;}
   if(cmd>=8100&&cmd<8908){unsigned k=(cmd-8100)/101,d=k/4,p=k%4;generators[d].params[p]=float((cmd-8100)%101)/100.f;redraw_frozen=true;return;}
   if(cmd>=7200&&cmd<7208){choose_video(int(cmd-7200),true,true);return;}
@@ -312,9 +315,10 @@ int main(int argc,char** argv){
   }else execute(cmd);
   publish();
  };
- if(mixer){std::fprintf(stderr,"MILK native visual shader: %s\n",mixer->generator_ready()?"ready":"unavailable; MilkDrop fallback");}
+ if(mixer){native_ready=mixer->generator_ready();std::fprintf(stderr,"MILK V10 native visual shader: %s\n",native_ready?"ready":"unavailable; MilkDrop fallback");}
  if(has_regular){load(true);if(pm_b){selected=1;positions[1]=playable>1?1:0;load(true);selected=0;}}
  else if(!presets.empty())SDL_SetWindowTitle(window,"ROVE / MILK — idle (transition-only collection; N to select)");
+ if(const char* v=std::getenv("ROVE_MILK_NATIVE_DEMO")){if(std::string(v)=="1")execute(8014);}
  publish();
  int flags=test?0:fcntl(STDIN_FILENO,F_GETFL);if(!test&&(flags<0||fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)<0)){std::fprintf(stderr,"MILK stdin: %s\n",std::strerror(errno));mixer.reset();if(pm_b)projectm_destroy(pm_b);projectm_destroy(pm);SDL_GL_DeleteContext(gl);SDL_DestroyWindow(window);SDL_Quit();return 1;}
  double sample_time=0.0;unsigned long long total_frames=0;unsigned rendered=0;Uint32 report=SDL_GetTicks();
@@ -443,7 +447,7 @@ int main(int argc,char** argv){
      for(unsigned d=0;d<2;d++){
       auto& g=generators[d];if(!freeze)g.phase=std::fmod(g.phase+dt*(.05f+g.params[0]*2.5f),10000.f);
       MilkGenerator effective=g;effective.params[1]=std::clamp(g.params[1]+mod_current[11],0.f,1.f);effective.params[2]=std::clamp(g.params[2]+mod_current[12],0.f,1.f);
-      if(!mixer->generate(d,effective,bands)){if(g.mode){g.mode=0;publish();}projectm_opengl_render_frame(decks[d]);mixer->capture(d);}
+      if(!mixer->generate(d,effective,bands)){if(g.mode){std::fprintf(stderr,"MILK V10 generator render failed on deck %c\n",'A'+d);g.mode=0;native_ready=false;publish();}projectm_opengl_render_frame(decks[d]);mixer->capture(d);}
      }
      redraw_frozen=false;
     }
