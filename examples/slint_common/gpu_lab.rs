@@ -12,7 +12,7 @@ struct SceneTexture {
 }
 struct GpuLab {
     pipe:wgpu::RenderPipeline, uniform:wgpu::Buffer, target:TargetProfile,
-    tex:Option<SceneTexture>, pending:Option<mpsc::Receiver<f64>>,
+    tex:Option<[SceneTexture;2]>, back:usize, pending:Option<mpsc::Receiver<f64>>,
     history:VecDeque<f64>, elapsed_frames:u64, started:Instant, last:Instant,
     last_report:Instant, scene:i32, tier:usize, active:bool,
     animation:f32, sample_clock:Instant, needs_render:bool, next_frame:Instant,
@@ -88,14 +88,14 @@ let uniform=device.create_buffer(&wgpu::BufferDescriptor{
             mapped_at_creation:false,
         });
         let now=Instant::now();
-        Self{pipe,uniform,target,tex:None,pending:None,history:VecDeque::with_capacity(120),
+        Self{pipe,uniform,target,tex:None,back:0,pending:None,history:VecDeque::with_capacity(120),
             elapsed_frames:0,started:now,last:now,last_report:now,scene:-1,tier:usize::MAX,active:false,
             animation:0.0,sample_clock:now,needs_render:true,next_frame:now}
     }
     fn reset_stats(&mut self){
         let now=Instant::now();self.history.clear();self.elapsed_frames=0;self.started=now;self.last_report=now;
     }
-    fn texture(&mut self,device:&wgpu::Device,ui:&LiveHomeScreen,tier:usize)->Result<(),String> {
+    fn make_texture(&self,device:&wgpu::Device,tier:usize)->Result<SceneTexture,String> {
         let (w,h,_)=TIERS[tier];
         self.target.rgba_bytes(w,h).ok_or("Scene exceeds BB display or texture allocation budget")?;
         if w.max(h)>device.limits().max_texture_dimension_2d {return Err("GPU texture dimension limit".into());}
@@ -114,10 +114,8 @@ let uniform=device.create_buffer(&wgpu::BufferDescriptor{
                 wgpu::BindGroupEntry{binding:0,resource:self.uniform.as_entire_binding()},
             ],
         });
-        let image=slint::Image::try_from(texture.clone()).map_err(|e|format!("GPU texture import: {e}"))?;
-        ui.set_gpu_lab_image(image);
         let depth=device.create_texture(&wgpu::TextureDescriptor{label:Some("Prism depth"),size:wgpu::Extent3d{width:w,height:h,depth_or_array_layers:1},mip_level_count:1,sample_count:1,dimension:wgpu::TextureDimension::D2,format:wgpu::TextureFormat::Depth32Float,usage:wgpu::TextureUsages::RENDER_ATTACHMENT,view_formats:&[]}).create_view(&Default::default());
-self.tex=Some(SceneTexture{_texture:texture,binding,view,depth,width:w,height:h});Ok(())
+Ok(SceneTexture{_texture:texture,binding,view,depth,width:w,height:h})
     }
     fn frame(&mut self,device:&wgpu::Device,queue:&wgpu::Queue,ui:&LiveHomeScreen) {
         if !ui.get_gpu_lab_active() {self.active=false;return;}
@@ -131,7 +129,17 @@ self.tex=Some(SceneTexture{_texture:texture,binding,view,depth,width:w,height:h}
         let _=device.poll(wgpu::PollType::Poll);
         if let Some(rx)=self.pending.as_ref() {
             match rx.try_recv() {
-                Ok(ms)=>{self.pending=None;if !entering {
+                Ok(ms)=>{
+                    self.pending=None;
+                    // Publish a different GPU texture only after its rendering completes.
+                    // Slint now sees a changed image property for every completed frame.
+                    if let Some(pair)=self.tex.as_ref() {
+                        match slint::Image::try_from(pair[self.back]._texture.clone()) {
+                            Ok(image)=>{ui.set_gpu_lab_image(image);self.back^=1;},
+                            Err(e)=>{ui.set_gpu_lab_stats(format!("GPU texture import: {e}").into());return;}
+                        }
+                    }
+                    if !entering {
                     if self.history.len()==120{self.history.pop_front();}
                     self.history.push_back(ms);self.elapsed_frames+=1;
                 }},
@@ -143,7 +151,10 @@ self.tex=Some(SceneTexture{_texture:texture,binding,view,depth,width:w,height:h}
         let tier=ui.get_gpu_lab_quality().clamp(0,2) as usize;
         if self.scene!=scene || self.tier!=tier {
             if self.tier!=tier || self.tex.is_none() {
-                if let Err(e)=self.texture(device,ui,tier){ui.set_gpu_lab_stats(e.into());return;}
+                match (self.make_texture(device,tier),self.make_texture(device,tier)) {
+                    (Ok(a),Ok(b))=>{self.tex=Some([a,b]);self.back=0;},
+                    (Err(e),_)|(_,Err(e))=>{ui.set_gpu_lab_stats(e.into());return;}
+                }
             }
             self.scene=scene;self.tier=tier;self.reset_stats();self.needs_render=true;self.animation=0.0;
             ui.set_gpu_lab_stats("WGPU30 — measuring real host queue completions...".into());
@@ -155,14 +166,15 @@ self.tex=Some(SceneTexture{_texture:texture,binding,view,depth,width:w,height:h}
             let misses=s.iter().filter(|&&ms|ms>budget).count();
             let fps=self.elapsed_frames as f64/now.duration_since(self.started).as_secs_f64().max(0.001);
             let (w,h,steps)=TIERS[tier];
-            ui.set_gpu_lab_stats(format!("{w}×{h} / mesh {steps} | HOST {fps:.1} completed FPS | queue p95 {p95:.1} ms | {misses}/{} over {budget:.1} ms",s.len()).into());
+            ui.set_gpu_lab_stats(format!("{w}×{h} / mesh {steps} | HOST {fps:.1} published FPS | queue p95 {p95:.1} ms | {misses}/{} over {budget:.1} ms",s.len()).into());
             self.last_report=now;
         }
         if ui.get_gpu_lab_paused() && !self.needs_render{return;}
         if ui.get_gpu_lab_cap() && !self.needs_render && now + Duration::from_millis(2) < self.next_frame {
             ui.window().request_redraw();return;
         }
-        let Some(tex)=self.tex.as_ref() else {return;};
+        let Some(pair)=self.tex.as_ref() else {return;};
+        let tex=&pair[self.back];
         let values=[self.animation,scene as f32,TIERS[tier].2 as f32,tier as f32];
         let mut bytes=[0u8;16];
         for (i,v) in values.iter().enumerate(){bytes[i*4..i*4+4].copy_from_slice(&v.to_le_bytes());}
