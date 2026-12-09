@@ -2,7 +2,7 @@
 in vec2 uv;out vec4 color;
 uniform sampler2D liquid;uniform float aspect;uniform float zoom;uniform float density;uniform float time;uniform float grain;uniform float aperture;uniform int palette;
 uniform int viewMode;uniform float feather;uniform float roundness;uniform float vignette;uniform float hotspot;uniform float bloom;uniform float wetEdge;uniform float sediment;uniform float bubbles;uniform vec2 layerOffset;uniform float layerScale;uniform float layerRotation;uniform float layerDensity;
-uniform sampler2D pigment;uniform int macroMode;
+uniform sampler2D pigment;uniform int macroMode;uniform sampler2D bubbleLayer;uniform int dynamicBubbles;
 uniform sampler2D liquidB;uniform float layer;uniform float ripple;uniform float wheel;uniform int mirror;uniform float opticalTime;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -44,6 +44,7 @@ void main(){
  vec2 q=glass*(viewMode==0?.39:.46)+.5;vec3 rgb=projectDyes(liquid,q,palette,density);
  vec4 ink=texture(pigment,clamp(q,vec2(.002),vec2(.998)));vec3 inkLight=exp(-ink.rgb);
  rgb=macroMode!=0?inkLight:rgb*mix(vec3(1.),inkLight,clamp(ink.a,0.,1.));
+ if(macroMode!=0&&dynamicBubbles!=0){vec4 b=texture(bubbleLayer,clamp(q,vec2(.002),vec2(.998)));float visibility=1.-.72*clamp(ink.a,0.,1.);rgb=rgb*(1.-b.a*visibility)+b.rgb*visibility;}
  // A second, independently evolving plate projected at an offset.
  if(layer>.001){vec2 b=rot(layerRotation+t*.028)*glass*.34/max(layerScale,.2)+.5+layerOffset;vec3 other=projectDyes(liquidB,b,(palette+1)%4,layerDensity);
   float maskB=1.-smoothstep(.72,1.15,length(glass+vec2(.16,-.10)));
