@@ -1,0 +1,98 @@
+#version 330 core
+// Three persistent targets: carrier coverage, oil optical mass, water optical mass.
+// Carrier coverage: oil, water/glycerin, clear immiscible pocket, gas/void.
+// Optical mass: RGB absorption * coverage; alpha carries local halo permeability.
+in vec2 uv;
+layout(location=0) out vec4 phaseOut;
+layout(location=1) out vec4 oilOut;
+layout(location=2) out vec4 waterOut;
+uniform sampler2D phaseIn,oilIn,waterIn;
+uniform int reset,drip,carrier,recipe;
+uniform float time,seed,speed,viscosity,tension,diffusion,bleed,branching,spread,radius,pressure;
+uniform vec2 center,pressCenter,texel;
+uniform vec3 dye;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+float fb(vec2 p){return .55*n(p)+.28*n(p*2.03+17.)+.12*n(p*4.11+31.)+.05*n(p*8.21+51.);}
+float pockets(vec2 p,float scale,float salt){
+ vec2 q=p*scale,id=floor(q);float d=10.;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+  vec2 c=id+vec2(x,y);float h=hash(c+salt);vec2 v=q-c-.5-.65*(vec2(hash(c+salt+21.),hash(c+salt+53.))-.5);
+  float a=atan(v.y,v.x);float r=.12+.34*pow(h,1.8);
+  d=min(d,(length(v)-r*(1.+.10*sin(a*3.+h*13.)+.055*sin(a*5.)))/scale);
+ }return d;
+}
+vec4 normalized(vec4 p){p=max(p,0.);return p/max(dot(p,vec4(1)),1e-6);}
+vec2 safeUV(vec2 p){return clamp(p,texel*.5,1.-texel*.5);}
+void main(){
+ if(reset!=0){
+  vec2 p=uv+.055*vec2(fb(uv*7.+seed)-.5,fb(uv*7.+seed+17.)-.5);
+  vec2 delta=p-vec2(.46,.51);float r=length(delta);
+  float clouds=fb(p*11.+seed);float fold=fb(p*25.+seed);
+  float front=r-(.17+.075*(clouds-.5)+.035*sin(atan(delta.y,delta.x)*5.+fold*6.));
+  float d=min(pockets(p,11.,seed+7.),min(pockets(p,34.,seed+31.),pockets(p,83.,seed+73.)));
+  float oil=1.-smoothstep(-.0015,.0015,d);
+  oil*=smoothstep(-.012,.025,front);
+  float clear=(1.-smoothstep(-.001,.001,pockets(p,51.,seed+141.)))*(1.-oil)*.76;
+  float gas=(1.-smoothstep(-.0008,.0008,pockets(p,113.,seed+201.)))*(1.-oil-clear)*.55;
+  phaseOut=normalized(vec4(oil,1.-oil-clear-gas,clear,gas));
+  // Distinct dye concentrations in each carrier, not painted surface highlights.
+  float thin=fb(p*16.+seed+23.);float fine=fb(p*95.+seed);
+  vec3 o=mix(vec3(5.5,3.8,.18),vec3(3.1,.12,.55),smoothstep(.24,.74,thin));
+  o=mix(o,vec3(.17,.13,2.1),smoothstep(.67,.87,thin));
+  o*=.35+1.4*clouds+.45*fine;
+  vec3 w=mix(vec3(6.5,5.9,1.9),vec3(.20,6.2,2.1),1.-smoothstep(-.04,.035,front));
+  float veins=pow(1.-abs(2.*fb(p*28.+vec2(0.,atan(delta.y,delta.x)*2.))-1.),6.);
+  float pool=exp(-pow((r-.097-.05*(fold-.5))/.051,2.));
+  w=mix(w,vec3(.08,.72,.15),pool*(.37+.63*fold)*(1.-.6*veins));
+  w=mix(w,vec3(8.5,8.5,8.5),1.-smoothstep(.021,.055,r+.018*(fold-.5)));
+  if(recipe==1){w=w.bgr;o=o.gbr;}
+  if(recipe==2){w=mix(w,vec3(2.4,.22,4.2),.65);o=o.brg;}
+  oilOut=vec4(o*phaseOut.x,0.);waterOut=vec4(w*phaseOut.y,0.);return;
+ }
+ vec2 p=uv-.5;float t=time*.43;
+ vec2 flow=vec2(-p.y,p.x)*.002+vec2(sin(p.y*8.+t),cos(p.x*7.-t))*.0008;
+ flow+=branching*.0018*vec2(sin(p.y*17.+t)*cos(p.x*17.-t),-cos(p.y*17.+t)*sin(p.x*17.-t));
+ vec2 d=uv-center;float rr=length(d),a=atan(d.y,d.x);
+ float finger=.55+.45*sin(a*13.+2.*sin(a*4.)+rr*50.+fb(uv*30.+seed)*4.);
+ flow+=d*exp(-rr*rr*65.)*spread*.018*(.45+.55*finger);
+ vec2 press=uv-pressCenter;flow+=press*exp(-dot(press,press)*12.)*pressure*.009;
+ vec2 q=safeUV(uv-flow*speed*(1.-.55*viscosity));
+ vec4 ph=normalized(texture(phaseIn,q));vec4 o=texture(oilIn,q),w=texture(waterIn,q);
+ vec3 oc=o.rgb/max(ph.x,.0001),wc=w.rgb/max(ph.y,.0001);
+ vec3 od=vec3(0),wd=vec3(0);vec4 lap=vec4(0);
+ for(int j=0;j<4;j++){
+  vec2 off=j==0?vec2(texel.x,0):j==1?vec2(-texel.x,0):j==2?vec2(0,texel.y):vec2(0,-texel.y);
+  vec2 pos=safeUV(q+off);vec4 f=normalized(texture(phaseIn,pos));
+  lap+=f-ph;
+  // Same-carrier diffusion only; no direct oil-to-water flux.
+  od+=min(ph.x,f.x)*(texture(oilIn,pos).rgb/max(f.x,.0001)-oc);
+  wd+=min(ph.y,f.y)*(texture(waterIn,pos).rgb/max(f.y,.0001)-wc);
+ }
+ o.rgb=max(o.rgb+od*diffusion*.18,0.);w.rgb=max(w.rgb+wd*diffusion*.18,0.);
+ // Local phase relaxation sharpens incompatible material contacts.
+ // This is a reduced-order phase-field approximation, not a pressure solver.
+ vec4 pNew=normalized(ph+lap*(.035+.035*tension));
+ vec4 sharpen=pNew*pNew;sharpen=normalized(sharpen);
+ pNew=normalized(mix(pNew,sharpen,.10+.22*tension));
+ o.rgb=o.rgb/max(ph.x,.0001)*pNew.x;w.rgb=w.rgb/max(ph.y,.0001)*pNew.y;
+ // Partial miscibility at the interface, only where a halo carrier exists.
+ float permeability=clamp(w.a/max(ph.y,.0001),0.,1.);
+ vec3 exchange=(o.rgb/max(pNew.x,.0001)-w.rgb/max(pNew.y,.0001))*min(pNew.x,pNew.y)*permeability*bleed*.10;
+ o.rgb-=exchange;w.rgb+=exchange;
+ w.a=permeability*pNew.y;
+ if(drip!=0){
+  float R=radius*(.86+.13*finger+.08*(fb(uv*36.+seed)-.5));
+  float f=1.-smoothstep(R*.78,R,rr);
+  vec3 ink=-log(clamp(dye,vec3(.0002),vec3(.995)));
+  // 0 oil dye, 1 water dye, 2 clear displacer, 3 dense absorber,
+  // 4 gas pocket, 5 partially miscible halo dye.
+  int k=carrier==0||carrier==3?0:carrier==1||carrier==5?1:carrier==2?2:3;
+  vec4 target=vec4(0);target[k]=1.;
+  float displace=carrier==5?f*.83:f;
+  pNew=normalized(mix(pNew,target,displace));o*=1.-displace;w*=1.-displace;
+  if(k==0)o.rgb+=ink*displace*(carrier==3?1.65:1.);
+  if(k==1){w.rgb+=ink*displace;w.a+=(carrier==5?1.:0.)*displace;}
+ }
+ phaseOut=pNew;oilOut=clamp(o,0.,12.);waterOut=clamp(w,0.,12.);
+}
