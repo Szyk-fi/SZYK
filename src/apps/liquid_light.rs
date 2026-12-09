@@ -45,7 +45,7 @@ impl LiquidLight{
   self.ripple=a[6];self.wheel=a[7];self.layer=a[8];self.mirror=a[9].clamp(0,2) as usize;
   self.material.copy_from_slice(&a[10..16]);self.set("preset",p as f32);
  }
- fn add_bubble(&mut self){if self.macro_mode==1&&self.physical{self.send(format!("addbubble {} {}\n",self.drop_x as f32/100.,self.drop_y as f32/100.));}}
+ fn add_bubble(&mut self){if self.macro_mode==2||(self.macro_mode==1&&self.physical){self.send(format!("addbubble {} {}\n",self.drop_x as f32/100.,self.drop_y as f32/100.));}}
  fn drip(&mut self){self.send(format!("drip {} {}\n",self.drop_x as f32/100.,self.drop_y as f32/100.));}
  fn poll(&mut self){if self.child.as_mut().is_some_and(|c|matches!(c.try_wait(),Ok(Some(_)))){self.stop();self.status="Projector closed".into();}}
  fn edit(&mut self,delta:i32){if delta==0{return;}let d=delta.clamp(-20,20);match self.selected{
@@ -89,14 +89,14 @@ impl App for LiquidLight{
  fn needs_background_audio(&self)->bool{self.child.is_some()}
  fn background_tick(&mut self){self.poll();}
  fn supports_pad_lock(&self)->bool{true}
- fn hint(&self)->String{if self.macro_mode==2{"9 DRIP • 10 NEXT DYE • 11 NEXT + DRIP • 12 CARRIER • 16 VIEW".into()}else if self.macro_mode==1{"PAD 9 DRIP • 10 NEXT DYE • 11 NEXT + DRIP • 12 BUBBLE • 16 VIEW".into()}else{"PADS 1–4 PALETTES • 9–12 DROPS • 15 LAYER B • 16 VIEW".into()}}
+ fn hint(&self)->String{if self.macro_mode==2{"9 DRIP • 10 NEXT DYE • 11 NEXT + DRIP • 12 CARRIER • 15 HALO • 16 VIEW".into()}else if self.macro_mode==1{"PAD 9 DRIP • 10 NEXT DYE • 11 NEXT + DRIP • 12 BUBBLE • 16 VIEW".into()}else{"PADS 1–4 PALETTES • 9–12 DROPS • 15 LAYER B • 16 VIEW".into()}}
  fn tick(&mut self,input:&Input){
   self.poll();self.selected=(self.selected as i32+input.navigation_steps).clamp(0,54) as usize;
   self.edit(input.knob2);if input.nav_select||input.knob1_press{self.action();}
   for k in 0..7{if input.grid[k]&&!self.held[k]{match k{0..=3=>{self.palette=k;self.set("palette",k as f32);},4=>self.send("reset\n".into()),5=>{self.pause=!self.pause;self.set("pause",self.pause as u8 as f32);},6=>{self.black=!self.black;self.set("blackout",self.black as u8 as f32);},_=>{}}}}
   if input.grid[7]!=self.held[7]{self.set("squeeze",if input.grid[7]{1.}else{0.});}
   for k in 8..12{if input.grid[k]&&!self.held[k]{if self.macro_mode>0{if k==8{self.drip();}else if k==11{if self.macro_mode==2{self.carrier=(self.carrier+1)%6;self.set("carrier",self.carrier as f32);}else{self.add_bubble();}}else{self.dye=(self.dye+1)%12;self.set("dye",self.dye as f32);if k==10{self.drip();}}}else{self.send(format!("drop {} 0.045\n",k-8));}}}
-  for k in 12..16{if input.grid[k]&&!self.held[k]{match k{12=>{self.plate=(self.plate+1)%3;self.set("plate",self.plate as f32);},13=>{self.ripple=if self.ripple==0{65}else{0};self.set("ripple",self.ripple as f32/100.);},14=>{self.layer=if self.layer==0{65}else{0};self.set("layer",self.layer as f32/100.);},15=>{self.view=(self.view+1)%3;self.set("view",self.view as f32);},_=>{}}}}
+  for k in 12..16{if input.grid[k]&&!self.held[k]{match k{12=>{self.plate=(self.plate+1)%3;self.set("plate",self.plate as f32);},13=>{self.ripple=if self.ripple==0{65}else{0};self.set("ripple",self.ripple as f32/100.);},14=>{if self.macro_mode==2{self.interaction[1]=if self.interaction[1]==0{35}else{0};self.set("bleed",self.interaction[1] as f32/100.);}else{self.layer=if self.layer==0{65}else{0};self.set("layer",self.layer as f32/100.);}},15=>{self.view=(self.view+1)%3;self.set("view",self.view as f32);},_=>{}}}}
   self.held=input.grid;
  }
  fn slint_selected(&self)->usize{self.selected}
@@ -107,4 +107,4 @@ impl App for LiquidLight{
  }
  fn draw(&mut self,fb:&mut FrameBuffer){use embedded_graphics::{prelude::*,pixelcolor::Rgb565,mono_font::MonoTextStyle,text::Text};let _=fb.clear(Rgb565::BLACK);let style=MonoTextStyle::new(&crate::spleen_fonts::SPLEEN_6X12,Rgb565::WHITE);let rows=self.slint_rows();let top=self.selected.saturating_sub(6);for (i,(a,b,_)) in rows.iter().enumerate().skip(top).take(7){let _=Text::new(&format!("{} {}: {}",if i==self.selected{">"}else{" "},a,b),Point::new(8,18+(i-top) as i32*17),style).draw(fb);}}
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(LiquidLight{child:None,tx:None,selected:0,held:[false;16],speed:30,viscosity:70,density:100,zoom:95,grain:28,palette:1,view:0,pause:false,black:false,agitation:10,plate:0,ripple:0,wheel:0,layer:0,mirror:0,preset:0,material:[0;6],optics:[20,160,44,7,-4,100,36,100,71,70],macro_mode:2,dye:0,drop_size:55,spread:85,drop_x:50,drop_y:50,physical:true,merging:55,tension:65,carrier:0,recipe:0,interaction:[45,35,120,70],status:"Select to start".into()})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(LiquidLight{child:None,tx:None,selected:0,held:[false;16],speed:30,viscosity:70,density:100,zoom:95,grain:28,palette:1,view:0,pause:false,black:false,agitation:10,plate:0,ripple:0,wheel:0,layer:0,mirror:0,preset:0,material:[40,0,0,0,0,0],optics:[20,160,44,7,-4,100,36,100,71,70],macro_mode:2,dye:0,drop_size:55,spread:85,drop_x:50,drop_y:50,physical:true,merging:55,tension:65,carrier:0,recipe:0,interaction:[45,35,120,70],status:"Select to start".into()})}
