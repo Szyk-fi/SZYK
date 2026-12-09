@@ -97,6 +97,40 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
  rgb+=lamp*exp(-absorb*.65)*thinFilm;
  return rgb;
 }
+// Artistic film-print emulations, not measured historical stock curves.
+// Applied after liquid optics, before the aperture: no simulation reset.
+uniform int filmLook;
+uniform float filmAmount;
+vec3 filmGrade(vec3 c){
+ if(filmLook==0||filmAmount<=0.)return c;
+ c=clamp(c,0.,1.4);
+ float y=dot(c,vec3(.2126,.7152,.0722));
+ vec3 base=c;vec3 shadow=vec3(0),highlight=vec3(1);
+ float sat=1.,gamma=1.,lift=0.;
+ if(filmLook==1){ // Burnt amber / petroleum blue
+  base=vec3(.94*c.r+.09*c.g,.70*c.g+.16*c.r,.72*c.b+.06*c.g);
+  shadow=vec3(.035,.065,.060);highlight=vec3(1.08,.88,.62);sat=.91;gamma=1.10;lift=.012;
+ }else if(filmLook==2){ // Faded reversal
+  base=vec3(.91*c.r+.06*c.b,.91*c.g+.05*c.r,.83*c.b+.09*c.r);
+  shadow=vec3(.11,.072,.062);highlight=vec3(1.,.94,.83);sat=.75;gamma=.94;lift=.035;
+ }else if(filmLook==3){ // Crimson / oxidised cyan
+  base=vec3(1.03*c.r+.035*c.g,.85*c.g+.07*c.b,.79*c.b+.12*c.g);
+  shadow=vec3(.048,.020,.030);highlight=vec3(1.10,.92,.78);sat=1.08;gamma=1.18;lift=.008;
+ }else if(filmLook==4){ // Tobacco / moss
+  base=vec3(.83*c.r+.22*c.g,.77*c.g+.16*c.r,.56*c.b+.09*c.g);
+  shadow=vec3(.065,.049,.027);highlight=vec3(1.02,.92,.65);sat=.76;gamma=1.12;lift=.018;
+ }else if(filmLook==5){ // Aged violet / dusty rose
+  base=vec3(.94*c.r+.10*c.b,.76*c.g+.09*c.r,.89*c.b+.07*c.r);
+  shadow=vec3(.065,.035,.075);highlight=vec3(1.02,.85,.91);sat=.83;gamma=1.02;lift=.025;
+ }else{ // Warm silver / muted blue
+  base=mix(vec3(y),c,.28);shadow=vec3(.026,.039,.056);highlight=vec3(1.05,.97,.85);sat=.8;gamma=1.16;lift=.012;
+ }
+ base=mix(vec3(dot(base,vec3(.2126,.7152,.0722))),base,sat);
+ base=pow(max(base,0.),vec3(gamma));
+ base=base*highlight+shadow*pow(max(1.-clamp(y,0.,1.),0.),2.)+lift;
+ base=base/(1.+.12*max(base-vec3(.7),0.));
+ return mix(c,base,clamp(filmAmount,0.,1.));
+}
 void main(){
  vec2 screen=(uv-.5)*2.;vec2 metric=screen*vec2(aspect,1.);float radius=length(metric);
  // Aperture is independent of lens zoom. Full-frame samples the entire plate
@@ -142,6 +176,10 @@ void main(){
   }else rgb=pow(rgb,vec3(.80));
   rgb+=g*.38*sqrt(max(rgb,vec3(.003)));
  }else rgb=pow(max(rgb,0.),vec3(.72))+g;
+ rgb=filmGrade(rgb);
+ // Very fine projected film grain, never a texture baked into the pigment.
+ if(filmLook>0){float frame=floor(time*24.);float g2=hash(gl_FragCoord.xy+vec2(frame*31.7,frame*13.9))-.5;
+  rgb+=g2*.026*filmAmount*sqrt(clamp(dot(rgb,vec3(.2126,.7152,.0722)),.02,1.));}
  float falloff=1.-vignette*.55*smoothstep(.15,1.35,length(screen));
  float soft=max(feather,.002);float mask=1.;
  if(viewMode==0)mask=1.-smoothstep(1.-soft,1.,radius);
