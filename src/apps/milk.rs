@@ -3,7 +3,9 @@ use crate::{app::{App,Input},display::FrameBuffer};
 use std::{io::{Write,Read,BufRead,BufReader},path::PathBuf,process::{Child,Command,Stdio},sync::{Mutex,mpsc::{self,SyncSender,Receiver}},time::Duration};
 use std::sync::atomic::{AtomicBool,Ordering};
 #[path = "../milk_sequence.rs"] mod sequence;
-use sequence::{Sequence,Mode};
+use sequence::{Sequence,Mode,SavedSequence};
+#[path = "../milk_sets.rs"] mod sets;
+enum SetOperation {Save(usize),Load(usize,SavedSequence)}
 const FRAMES:usize=128;
 struct Packet { samples:[f32;FRAMES*2], len:usize }
 pub const THUMB_W:u32=160;
@@ -37,6 +39,7 @@ pub struct Milk {
  held:[bool;16], save:bool, quantize:bool, hard:bool, freeze:bool, blackout:bool,
  transition:usize, pending:Option<(u32,f64,u64)>,
  fx:[usize;9], fx_bypass:bool, fx_reactive:bool, seq:Sequence,
+ set_root:PathBuf,set_slots:[String;8],set_selected:usize,set_op:Option<SetOperation>,set_note:String,overwrite_armed:bool,
 }
 const FX_LABELS:[&str;9]=["KALEIDO","MIRROR","PIXELS","RGB SPLIT","WARP","HUE","GLOW","LUMA MIX","FEEDBACK"];
 const PAD_LABELS:[&str;16]=["CUE 1","CUE 2","CUE 3","CUE 4","CUE 5","CUE 6","CUE 7","CUE 8","NEXT","PREV","RANDOM","BLACKOUT","FREEZE","HARD CUT","BEAT SYNC","STORE CUE"];
@@ -47,7 +50,7 @@ impl Milk {
   let root=PathBuf::from(env!("CARGO_MANIFEST_DIR"));
   let exe=std::env::var_os("ROVE_MILK_HELPER").map(PathBuf::from).unwrap_or_else(||root.join("tools/milk/build/rove-milk"));
   let presets=std::env::var_os("ROVE_MILK_PRESETS").map(PathBuf::from).unwrap_or_else(||root.join("apps/milk/presets"));
-  let mut child=match Command::new(exe).arg(presets).arg("--control-pcm").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{ACTIVE.store(false,Ordering::Release);self.status=format!("Build MILK helper: {e}");return;}};
+  let mut child=match Command::new(exe).arg(presets).arg("--control-pcm").env("ROVE_MILK_SETS",&self.set_root).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{ACTIVE.store(false,Ordering::Release);self.status=format!("Build MILK helper: {e}");return;}};
   let Some(mut stdin)=child.stdin.take() else {let _=child.kill();let _=child.wait();ACTIVE.store(false,Ordering::Release);return;};
   if let Some(stdout)=child.stdout.take(){
    let (state_tx,state_rx)=mpsc::channel::<String>();
@@ -90,7 +93,50 @@ impl Milk {
    }
   });
   self.hard=false;self.freeze=false;self.blackout=false;self.save=false;self.pending=None;self.transition=2;self.deck=0;self.crossfade=0;self.dual=false;self.preview=false;self.fx=[0;9];self.fx_bypass=false;self.fx_reactive=true;
-  self.child=Some(child);self.status="LIVE • master mix connected".into();
+  self.refresh_sets();self.child=Some(child);self.status="LIVE • master mix connected".into();
+ }
+ fn refresh_sets(&mut self){
+  self.set_slots=std::array::from_fn(|i|sets::summary(&self.set_root,i));
+ }
+ fn save_set(&mut self){
+  if self.set_op.is_some(){return;}
+  if !self.dual{self.set_note="Start dual-deck output first".into();return;}
+  if matches!(self.seq.mode,Mode::Record|Mode::ArmRecord){self.set_note="Finish recording before saving".into();return;}
+  let slot=self.set_selected;
+  if sets::exists(&self.set_root,slot)&&!self.overwrite_armed{
+   self.overwrite_armed=true;self.set_note=format!("Press OVERWRITE again to replace set {}",slot+1);return;
+  }
+  self.overwrite_armed=false;
+  let snapshot=self.seq.snapshot(self.quantize);
+  if let Err(e)=sets::stage(&self.set_root,slot,&snapshot){self.set_note=format!("Save failed: {e}");return;}
+  if self.send_raw(4000+slot as u32){self.set_op=Some(SetOperation::Save(slot));self.set_note=format!("Saving set {}…",slot+1);}
+  else{sets::discard_stage(&self.set_root,slot);self.set_note="Could not queue save".into();}
+ }
+ fn load_set(&mut self){
+  if self.set_op.is_some(){return;}
+  self.overwrite_armed=false;
+  if !self.dual{self.set_note="Start dual-deck output first".into();return;}
+  let slot=self.set_selected;
+  let snapshot=match sets::read(&self.set_root,slot){Ok(s)=>s,Err(e)=>{self.set_note=format!("Load failed: {e}");return;}};
+  // Keep the existing automation data until native preset loading succeeds.
+  self.seq.stop();self.pending=None;
+  if self.send_raw(4010+slot as u32){self.set_op=Some(SetOperation::Load(slot,snapshot));self.set_note=format!("Loading set {}…",slot+1);}
+  else{self.set_note="Could not queue load".into();}
+ }
+ fn set_reply(&mut self,line:&str){
+  let fields:Vec<_>=line.splitn(5,'\t').collect();
+  if fields.len()!=5{return;}
+  let Ok(slot)=fields[2].parse::<usize>()else{return;};
+  let matches=self.set_op.as_ref().is_some_and(|op|match op{SetOperation::Save(i)=>fields[1]=="SAVE"&&*i==slot,SetOperation::Load(i,_)=>fields[1]=="LOAD"&&*i==slot});
+  if !matches{return;}
+  let Some(op)=self.set_op.take()else{return;};
+  let ok=fields[3]=="1";
+  match op{
+   SetOperation::Save(i)=>{sets::discard_stage(&self.set_root,i);}
+   SetOperation::Load(_,s)=>{if ok{self.quantize=s.quantize;self.seq.restore(s);self.pending=None;}}
+  }
+  self.refresh_sets();
+  self.set_note=format!("SET {} • {}",slot+1,fields[4]);
  }
  fn send_raw(&mut self,cmd:u32)->bool{
   let ok=self.control.as_ref().is_some_and(|tx|tx.try_send(cmd).is_ok());
@@ -104,7 +150,7 @@ impl Milk {
  }
  fn sequence_tick(&mut self){
   if self.child.is_none(){self.seq.stop();return;}
-  if self.seq.mode==Mode::Idle{return;}
+  if self.seq.mode==Mode::Idle||self.set_op.is_some(){return;}
   let clock=crate::clock::Clock::shared();let snap=clock.snap();
   let mut baseline=[0u32;11];baseline[0]=20+self.transition as u32;baseline[1]=300+self.crossfade as u32;
   for i in 0..9{baseline[i+2]=2000+i as u32*101+self.fx[i] as u32;}
@@ -122,6 +168,7 @@ impl Milk {
  fn poll(&mut self){
   let messages=self.feedback.as_ref().map(|rx|rx.try_iter().collect::<Vec<_>>()).unwrap_or_default();
   for line in messages{
+   if line.starts_with("MILKSET\t"){self.set_reply(&line);continue;}
    if line.starts_with("MILKFX\t"){
     let fields=line.split('\t').collect::<Vec<_>>();
     if fields.len()==12{self.fx_bypass=fields[1]=="1";self.fx_reactive=fields[2]=="1";for i in 0..9{self.fx[i]=fields[i+3].parse::<usize>().unwrap_or(0).min(100);}}
@@ -159,8 +206,10 @@ impl Milk {
   }
  }
  fn stop(&mut self){
-  self.seq.stop();self.control=None;self.feedback=None;*THUMBS.lock().unwrap()=[None,None];self.preset.clear();self.preset_b.clear();self.dual=false;self.preview=false;self.pending=None;self.held=[false;16];
+  self.seq.stop();self.overwrite_armed=false;
+  let pending_set=self.set_op.take();self.control=None;self.feedback=None;*THUMBS.lock().unwrap()=[None,None];self.preset.clear();self.preset_b.clear();self.dual=false;self.preview=false;self.pending=None;self.held=[false;16];
   if let Some(mut child)=self.child.take(){ACTIVE.store(false,Ordering::Release);*TX.lock().unwrap()=None;let _=child.kill();let _=child.wait();}
+  if let Some(op)=pending_set{if let SetOperation::Save(i)=op{sets::discard_stage(&self.set_root,i);}self.set_note="Output closed during set operation; check slot".into();self.refresh_sets();}
  }
 }
 impl Drop for Milk {fn drop(&mut self){self.stop();}}
@@ -169,6 +218,7 @@ impl App for Milk {
  fn on_exit(&mut self){self.held=[false;16];if self.child.is_some(){self.send(14);}}
  fn on_performance_blur(&mut self){self.on_exit();}
  fn slint_pointer_pick(&mut self,x:f32,y:f32){
+  if self.set_op.is_some()&&!matches!(x as i32,11|26){return;}
   match x as i32{
    0..=15=>self.pad(x as usize),
    20=>{if self.send(9){self.deck=0;}},21=>{if self.dual&&self.send(10){self.deck=1;}},
@@ -178,7 +228,8 @@ impl App for Milk {
    28=>{self.send(13);},29=>{self.send(14);},
    40..=48=>{let i=x as usize-40;let value=(y.round() as i32).clamp(0,100) as usize;if self.dual&&value!=self.fx[i]&&self.send(2000+i as u32*101+value as u32){self.fx[i]=value;}},
    49=>{if self.dual&&self.send(3000){self.fx_bypass=!self.fx_bypass;}},50=>{if self.dual&&self.send(3001){self.fx_reactive=!self.fx_reactive;}},51=>{if self.dual&&self.send(3002){self.fx=[0;9];self.fx_bypass=false;}},
-   60=>{if self.dual{self.pending=None;self.seq.arm(true);}},61=>{if self.dual&&!self.seq.events.is_empty(){self.pending=None;self.seq.arm(false);}},62=>{self.seq.stop();self.pending=None;},63=>{if self.seq.mode==Mode::Idle{self.seq.clear();}},64=>{self.seq.set_bars((y.round() as i32).clamp(1,8) as usize,crate::clock::Clock::shared().bar_beats());},65=>{let clock=crate::clock::Clock::shared();if !clock.running(){clock.start();}},_=>{}
+   60=>{if self.dual{self.pending=None;self.seq.arm(true);}},61=>{if self.dual&&!self.seq.events.is_empty(){self.pending=None;self.seq.arm(false);}},62=>{self.seq.stop();self.pending=None;},63=>{if self.seq.mode==Mode::Idle{self.seq.clear();}},64=>{self.seq.set_bars((y.round() as i32).clamp(1,8) as usize,crate::clock::Clock::shared().bar_beats());},65=>{let clock=crate::clock::Clock::shared();if !clock.running(){clock.start();}},
+   70=>{self.set_selected=(y.round() as i32).clamp(0,7) as usize;self.overwrite_armed=false;self.set_note=format!("Selected set {}",self.set_selected+1);},71=>self.save_set(),72=>self.load_set(),73=>{self.overwrite_armed=false;self.refresh_sets();self.set_note="Slots refreshed".into();},_=>{}
   }
  }
  fn needs_background_audio(&self)->bool{self.child.is_some()}
@@ -188,6 +239,7 @@ impl App for Milk {
  fn hint(&self)->String{"PADS 1–8 CUES • 9–16 PERFORMANCE".into()}
  fn tick(&mut self,input:&Input){
   self.poll();
+  if self.set_op.is_some(){if input.grid[11]&&!self.held[11]{self.pad(11);}self.held=input.grid;return;}
   self.selected=(self.selected as i32+input.navigation_steps).clamp(0,24) as usize;
   for i in 0..16{if input.grid[i]&&!self.held[i]{self.pad(i);}}
   self.held=input.grid;
@@ -228,7 +280,12 @@ impl App for Milk {
   rows.push(("SEQ POSITION".into(),format!("{:.2} / {:.2} beats",beat,self.seq.ticks as f32/24.0),false));
   let cursor=(self.seq.position as u64*16/self.seq.ticks.max(1) as u64).min(15) as usize;
   for (i,filled) in self.seq.cells().into_iter().enumerate(){let v=if i==cursor&&matches!(self.seq.mode,Mode::Record|Mode::Play){"PLAYHEAD"}else if filled{"EVENT"}else{"EMPTY"};rows.push((format!("SEQ CELL {}",i+1),v.into(),false));}
-  rows.push(("SEQ CLOCK".into(),format!("{:.1} BPM • {}",clock.bpm(),if clock.running(){"RUNNING"}else{"STOPPED"}),false));rows
+  rows.push(("SEQ CLOCK".into(),format!("{:.1} BPM • {}",clock.bpm(),if clock.running(){"RUNNING"}else{"STOPPED"}),false));
+  rows.push(("SET SELECTED".into(),(self.set_selected+1).to_string(),false));
+  rows.push(("SET STATUS".into(),self.set_note.clone(),false));
+  rows.push(("SET BUSY".into(),if self.set_op.is_some(){"YES"}else{"NO"}.into(),false));
+  rows.push(("SET OVERWRITE".into(),if self.overwrite_armed{"YES"}else{"NO"}.into(),false));
+  for (i,label) in self.set_slots.iter().enumerate(){rows.push((format!("SET {}",i+1),label.clone(),false));}rows
  }
  fn grid_led_overlay(&self)->[crate::led_output::PadColor;16]{
   use crate::led_output::PadColor::*;
@@ -245,4 +302,4 @@ impl App for Milk {
   let _=Text::new(&self.status,Point::new(10,40),style).draw(fb);
  }
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None,fx:[0;9],fx_bypass:false,fx_reactive:true,seq:Sequence::default()})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(Milk{child:None,control:None,feedback:None,preset:String::new(),preset_b:String::new(),deck:0,crossfade:0,dual:false,preview:false,status:"SELECT to open".into(),selected:0,held:[false;16],save:false,quantize:false,hard:false,freeze:false,blackout:false,transition:2,pending:None,fx:[0;9],fx_bypass:false,fx_reactive:true,seq:Sequence::default(),set_root:sets::root(),set_slots:std::array::from_fn(|_|"EMPTY".into()),set_selected:0,set_op:None,set_note:"Select a slot to save or recall".into(),overwrite_armed:false})}
