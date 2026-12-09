@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <stdexcept>
 #include <string>
+#include "native_visuals.hpp"
 
 // projectM 4.1.8 renders to framebuffer 0. Capture each deck's BACK buffer
 // to a GPU texture before swapping; no CPU pixel readback.
@@ -81,6 +82,7 @@ class DeckMixer {
  MILK_GL(void,DeleteSync,(GLsync));
 #undef MILK_GL
  GLuint program=0,vao=0,thumb_tex=0,thumb_read=0,thumb_draw=0,history=0;
+ GLuint gen_program=0,gen_fbo=0;GLint gen_scene=-1,gen_phase=-1,gen_aspect=-1,gen_params=-1,gen_bands=-1;bool gen_failed=false;
  GLuint video_tex=0;int video_w=0,video_h=0;bool video_valid=false;
  GLint video_opacity=-1,video_mode=-1;
  bool history_valid=false;
@@ -173,7 +175,7 @@ void main(){
   GenVertexArrays(1,&vao);UseProgram(program);Uniform1i(GetUniformLocation(program,"deckA"),0);Uniform1i(GetUniformLocation(program,"deckB"),1);
   mixloc=GetUniformLocation(program,"crossfade");blackloc=GetUniformLocation(program,"blackout");fxloc=GetUniformLocation(program,"fx[0]");energyloc=GetUniformLocation(program,"energy");timeloc=GetUniformLocation(program,"clockTime");Uniform1i(GetUniformLocation(program,"historyTex"),2);Uniform1i(GetUniformLocation(program,"videoTex"),3);video_opacity=GetUniformLocation(program,"videoOpacity");video_mode=GetUniformLocation(program,"videoMode");UseProgram(0);
  }
- ~DeckMixer(){if(video_tex)DeleteTextures(1,&video_tex);for(auto& ring:readbacks)for(auto& slot:ring){if(slot.fence)DeleteSync(slot.fence);if(slot.pbo)DeleteBuffers(1,&slot.pbo);}if(history)DeleteTextures(1,&history);if(thumb_tex)DeleteTextures(1,&thumb_tex);if(thumb_read)DeleteFramebuffers(1,&thumb_read);if(thumb_draw)DeleteFramebuffers(1,&thumb_draw);if(tex[0])DeleteTextures(2,tex.data());if(vao)DeleteVertexArrays(1,&vao);if(program)DeleteProgram(program);}
+ ~DeckMixer(){if(gen_fbo)DeleteFramebuffers(1,&gen_fbo);if(gen_program)DeleteProgram(gen_program);if(video_tex)DeleteTextures(1,&video_tex);for(auto& ring:readbacks)for(auto& slot:ring){if(slot.fence)DeleteSync(slot.fence);if(slot.pbo)DeleteBuffers(1,&slot.pbo);}if(history)DeleteTextures(1,&history);if(thumb_tex)DeleteTextures(1,&thumb_tex);if(thumb_read)DeleteFramebuffers(1,&thumb_read);if(thumb_draw)DeleteFramebuffers(1,&thumb_draw);if(tex[0])DeleteTextures(2,tex.data());if(vao)DeleteVertexArrays(1,&vao);if(program)DeleteProgram(program);}
  DeckMixer(const DeckMixer&)=delete;DeckMixer& operator=(const DeckMixer&)=delete;
  void resize(int w,int h){
   if(w==width&&h==height)return;
@@ -188,6 +190,34 @@ void main(){
   CopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,width,height);BindTexture(GL_TEXTURE_2D,0);
  }
  const std::array<GLuint,2>& textures()const{return tex;}
+ bool generator_ready(){
+  if(gen_failed)return false;if(gen_program)return true;
+  GLuint v=0,f=0,p=0;
+  try{
+   v=compile(GL_VERTEX_SHADER,MilkGeneratorVertex);f=compile(GL_FRAGMENT_SHADER,MilkGeneratorFragment);
+   p=CreateProgram();AttachShader(p,v);AttachShader(p,f);LinkProgram(p);
+   GLint ok=0;GetProgramiv(p,GL_LINK_STATUS,&ok);
+   if(!ok){char log[2048]{};GetProgramInfoLog(p,sizeof(log),nullptr,log);throw std::runtime_error(log);}
+   gen_program=p;gen_scene=GetUniformLocation(p,"scene");gen_phase=GetUniformLocation(p,"phase");gen_aspect=GetUniformLocation(p,"aspect");
+   gen_params=GetUniformLocation(p,"params[0]");gen_bands=GetUniformLocation(p,"bands[0]");
+   GenFramebuffers(1,&gen_fbo);
+  }catch(const std::exception& e){if(p)DeleteProgram(p);gen_program=0;gen_failed=true;std::fprintf(stderr,"MILK native visual shader: %s\n",e.what());}
+  if(v)DeleteShader(v);if(f)DeleteShader(f);return gen_program!=0;
+ }
+ bool generate(unsigned deck,const MilkGenerator& g,const std::array<float,4>& bands){
+  if(g.mode==0||!generator_ready()||width<=0||height<=0)return false;
+  BindFramebuffer(GL_FRAMEBUFFER,gen_fbo);
+  FramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex.at(deck),0);DrawBuffer(GL_COLOR_ATTACHMENT0);
+  bool ok=CheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
+  if(ok){
+   Viewport(0,0,width,height);Disable(GL_BLEND);Disable(GL_DEPTH_TEST);Disable(GL_CULL_FACE);Disable(GL_SCISSOR_TEST);Disable(GL_STENCIL_TEST);
+   ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);UseProgram(gen_program);BindVertexArray(vao);
+   Uniform1i(gen_scene,g.mode);Uniform1f(gen_phase,g.phase);Uniform1f(gen_aspect,float(width)/height);
+   Uniform1fv(gen_params,4,g.params.data());Uniform1fv(gen_bands,4,bands.data());
+   DrawArrays(GL_TRIANGLES,0,3);BindVertexArray(0);UseProgram(0);
+  }
+  BindFramebuffer(GL_FRAMEBUFFER,0);DrawBuffer(GL_BACK);ReadBuffer(GL_BACK);return ok;
+ }
  void clear_video(){video_valid=false;}
  void upload_video(int w,int h,const unsigned char* rgb){
   ActiveTexture(GL_TEXTURE3);
