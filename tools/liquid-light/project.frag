@@ -37,28 +37,35 @@ vec3 projectDyes(sampler2D source,vec2 q,int dyePalette,float dyeDensity){
 }
 // Transmitted illumination from a thin, lateral multi-material plate.
 // Compatible pigments diffuse in the state; optical overlaps add absorption.
+// Six overlapping spectral bands reconstructed from RGB optical depth.
+// A positive, normalized response: illustrative broad-band optics, not measured dyes.
+vec3 transmitted(vec3 od){
+ vec3 primary=exp(-max(od,0.));
+ vec3 inter=exp(-max(vec3(mix(od.r,od.g,.30),mix(od.g,od.b,.32),mix(od.b,od.r,.12)),0.));
+ return .82*primary+.18*inter;
+}
 vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sampler2D filmTex,vec2 q,float depth){
  q=clamp(q,vec2(.001),vec2(.999));
- vec4 ph=texture(phaseTex,q);
+ vec4 raw=max(texture(phaseTex,q),0.);vec4 ph=raw/max(dot(raw,vec4(1)),1e-5);
  vec2 d=1./vec2(textureSize(phaseTex,0));
  vec4 dx=texture(phaseTex,q+vec2(d.x,0))-texture(phaseTex,q-vec2(d.x,0));
  vec4 dy=texture(phaseTex,q+vec2(0,d.y))-texture(phaseTex,q-vec2(0,d.y));
- float interfaceStrength=clamp(.47*(length(dx)+length(dy)),0.,1.);
+ float interfaceStrength=clamp(.47*(length(dx)+length(dy))/max(dot(raw,vec4(1)),.25),0.,1.);
  // Refraction is a local coordinate shift; it is not diffuse sphere lighting.
  vec2 grad=vec2(dx.x-dx.y,dy.x-dy.y);
  vec4 film=texture(filmTex,q);
  vec2 slope=vec2(texture(filmTex,q+vec2(d.x,0)).x-texture(filmTex,q-vec2(d.x,0)).x,texture(filmTex,q+vec2(0,d.y)).x-texture(filmTex,q-vec2(0,d.y)).x);
  vec2 q2=clamp(q+(grad*.0014+slope*.0025)*materialEdge,vec2(.001),vec2(.999));
  vec4 o=texture(oilTex,q2),w=texture(waterTex,q2);
- ph=max(texture(phaseTex,q2),0.);ph/=max(dot(ph,vec4(1)),1e-5);film=texture(filmTex,q2);
+ ph=max(texture(phaseTex,q2),0.);float localVolume=max(dot(ph,vec4(1)),1e-5);ph/=localVolume;o/=localVolume;w/=localVolume;film=texture(filmTex,q2);
  float fine=noise(q*215.+noise(q*41.)*5.);float coarse=noise(q*18.+noise(q*8.)*3.);
- float mottling=.30+.56*coarse+.29*noise(q*63.+11.)+.21*fine;
+ float mottling=.48+.34*coarse+.18*noise(q*63.+11.)+.12*fine;
  float oilThickness=film.x*glassGap*(.57+.57*mottling);
  float waterThickness=film.y*glassGap*(.60+.49*mottling);
  vec3 absorb=(o.rgb*oilThickness+w.rgb*waterThickness)*depth;
  // Clear oil/void show the underlying illumination, while the intervening
  // meniscus can absorb or refract it. No arbitrary white stroke.
- vec3 lamp=vec3(.85,.90,1.)*(.65+.35*noise(q*8.+15.));
+ vec3 lamp=vec3(.92,.96,1.)*(.87+.13*noise(q*8.+15.));
  // A weak dyed backing filter is visible through clear and air regions.
  vec3 backing=mix(vec3(2.8,1.3,.16),vec3(.65,.15,1.2),noise(q*22.+7.));
  absorb+=backing*(ph.z*.85+ph.w*.45);
@@ -77,8 +84,8 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
  float sharp=1.+.85*materialEdge*(1.-permeability);
  vec4 opticalCoverage=pow(ph,vec4(sharp));
  opticalCoverage/=max(dot(opticalCoverage,vec4(1.)),1e-5);
- vec3 lateral=opticalCoverage.x*exp(-od)+opticalCoverage.y*exp(-wd)+opticalCoverage.z*exp(-backing*.85)+opticalCoverage.w*exp(-backing*.45)*.68;
- vec3 rgb=lamp*mix(lateral,exp(-absorb),permeability*.65);
+ vec3 lateral=opticalCoverage.x*transmitted(od)+opticalCoverage.y*transmitted(wd)+opticalCoverage.z*exp(-backing*.85)+opticalCoverage.w*exp(-backing*.45)*.68;
+ vec3 rgb=lamp*mix(lateral,transmitted(absorb),permeability*.65);
  // Variable wetting and thickness determine whether an interface is
  // dark, nearly invisible or a thin translucent fringe.
  float incompatible=interfaceStrength*(1.-.85*permeability);
@@ -126,7 +133,7 @@ void main(){
  if(macroMode!=0){
   // Projector/film response in linear light: deep blacks and a gentle shoulder.
   rgb=max(rgb,vec3(0.));rgb=rgb*(1.17/(1.+.17*rgb));
-  rgb=pow(rgb,vec3(macroMode==2?.70:.80));
+  rgb=pow(rgb,vec3(macroMode==2?.83:.80));
   rgb+=g*.38*sqrt(max(rgb,vec3(.003)));
  }else rgb=pow(max(rgb,0.),vec3(.72))+g;
  float falloff=1.-vignette*.55*smoothstep(.15,1.35,length(screen));
