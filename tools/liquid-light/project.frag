@@ -66,12 +66,18 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
  // is summed only for local halo overlap; don't invent a dark mixed pigment.
  float particles=clamp(o.a/max(ph.x,.0001),0.,1.);
  vec3 od=clamp(o.rgb/max(ph.x,.0001),0.,12.)*oilThickness*depth;
- od+=vec3(particles*micrograin*.42)*oilThickness;
+ od+=vec3(particles*micrograin*.85)*oilThickness;
  vec3 wd=clamp(w.rgb/max(ph.y,.0001),0.,12.)*waterThickness*depth;
  // A neutral extinction term reduces clipping in dense saturated films.
  wd+=vec3(.09*micrograin*waterThickness*fine);
- vec3 lateral=ph.x*exp(-od)+ph.y*exp(-wd)+ph.z*exp(-backing*.85)+ph.w*exp(-backing*.45)*.68;
  float permeability=clamp(w.a/max(ph.y,.0001),0.,1.);
+ // Keep concentrations derived from the unmodified coverage. Only the
+ // optical subpixel weighting of immiscible interfaces is reconstructed.
+ // Halo regions remain soft; same-carrier concentration gradients are untouched.
+ float sharp=1.+.85*materialEdge*(1.-permeability);
+ vec4 opticalCoverage=pow(ph,vec4(sharp));
+ opticalCoverage/=max(dot(opticalCoverage,vec4(1.)),1e-5);
+ vec3 lateral=opticalCoverage.x*exp(-od)+opticalCoverage.y*exp(-wd)+opticalCoverage.z*exp(-backing*.85)+opticalCoverage.w*exp(-backing*.45)*.68;
  vec3 rgb=lamp*mix(lateral,exp(-absorb),permeability*.65);
  // Variable wetting and thickness determine whether an interface is
  // dark, nearly invisible or a thin translucent fringe.
