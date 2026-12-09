@@ -1954,6 +1954,7 @@ fn main() {
                         for i in 0..8 { values.push(state[74+i*4].1.parse().unwrap_or(0.0)); }
                         if !refresh_model(&ui.get_milk_mod_values(),&values){ui.set_milk_mod_values(Rc::new(slint::VecModel::from(values)).into());}
                     }
+                    if state.len()>=118{ui.set_milk_video_opacity(state[107].1.parse::<f32>().unwrap_or(100.0));}
                     let values:Vec<slint::SharedString>=state.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_milk_state(),&values){ui.set_milk_state(Rc::new(slint::VecModel::from(values)).into());}
                 }
@@ -1962,7 +1963,7 @@ fn main() {
                         let mut buf=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(portamax_sim::apps::milk::THUMB_W,portamax_sim::apps::milk::THUMB_H);
                         for (dst,src) in buf.make_mut_slice().iter_mut().zip(rgb.chunks_exact(3)){*dst=slint::Rgba8Pixel{r:src[0],g:src[1],b:src[2],a:255};}
                         let image=slint::Image::from_rgba8(buf);
-                        if d==0{ui.set_milk_preview_a(image);}else{ui.set_milk_preview_b(image);}
+                        if d==0{ui.set_milk_preview_a(image);}else if d==1{ui.set_milk_preview_b(image);}else{ui.set_milk_video_preview(image);}
                     }
                 }
             }
