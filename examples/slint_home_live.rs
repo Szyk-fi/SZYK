@@ -789,6 +789,22 @@ fn main() {
             apps_for_wheel.borrow_mut()[idx].1.slint_pointer_pick(x, y);
         }
     });
+    let apps_for_liquid=Rc::clone(&apps);
+    let active_for_liquid=Rc::clone(&active);
+    ui.on_liquid_action(move |cmd,value|{
+        if let Some(idx)=*active_for_liquid.borrow(){
+            let mut list=apps_for_liquid.borrow_mut();
+            if list[idx].0=="LIQUID LIGHT"{list[idx].1.slint_pointer_pick(cmd as f32,value);}
+        }
+    });
+    let apps_for_drip=Rc::clone(&apps);
+    let active_for_drip=Rc::clone(&active);
+    ui.on_liquid_drip(move |x,y|{
+        if let Some(idx)=*active_for_drip.borrow(){
+            let mut list=apps_for_drip.borrow_mut();
+            if list[idx].0=="LIQUID LIGHT"{list[idx].1.slint_pointer_pick(x,y);}
+        }
+    });
     // Merge touch menu edits into the normal frame so held pads/MIDI remain intact.
     // A touch names a row of the WHOLE list (`RowTouch`), by the window the screen showed when the finger
     // went down; touches before the next frame are merged instead of the last one winning.
@@ -1856,6 +1872,21 @@ fn main() {
                 wide_for_timer.borrow_mut().step(app.as_mut(), &app_name, &mut input, 0.033);
             }
             app.tick(&input);
+            if app_name=="LIQUID LIGHT" {
+                let state=app.slint_rows();
+                if state.len()>=93 {
+                    let num=|idx:usize|state[idx].1.trim_end_matches('%').parse::<f32>().unwrap_or(0.0);
+                    let values=vec![num(64),num(65),num(66),num(40)*10.0,num(41),num(1),num(15),num(53),num(62),num(63),num(71),num(72),num(73),num(74),num(75)*10.0,num(76),num(77),num(78),num(79),num(80),num(81),num(86),num(87),num(88),num(89),num(90),num(91),num(92)];
+                    if !refresh_model(&ui.get_liquid_values(),&values){ui.set_liquid_values(Rc::new(slint::VecModel::from(values)).into());}
+                    let values:Vec<slint::SharedString>=state.iter().map(|(_,v,_)|v.as_str().into()).collect();
+                    if !refresh_model(&ui.get_liquid_state(),&values){ui.set_liquid_state(Rc::new(slint::VecModel::from(values)).into());}
+                }
+                if let Some(rgb)=portamax_sim::apps::liquid_light::take_preview(){
+                    let mut buf=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(portamax_sim::apps::liquid_light::THUMB_W,portamax_sim::apps::liquid_light::THUMB_H);
+                    for (dst,src) in buf.make_mut_slice().iter_mut().zip(rgb.chunks_exact(3)){*dst=slint::Rgba8Pixel{r:src[0],g:src[1],b:src[2],a:255};}
+                    ui.set_liquid_preview(slint::Image::from_rgba8(buf));
+                }
+            }
             let asg_hint = {
                 let mut au = assign_for_timer.borrow_mut();
                 assign_post(&ui, &mut au, app.as_mut(), &app_name);
