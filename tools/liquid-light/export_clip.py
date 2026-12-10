@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline LIQUID LIGHT V30 clip export; run with --help for options."""
+"""Offline LIQUID LIGHT V31 clip export; run with --help for options."""
 import argparse
 import hashlib
 import json
@@ -158,7 +158,7 @@ def main():
         finally:
             clip.unlink(missing_ok=True)
         manifest = {
-            "schema": 8, "extension": args.extension, "stretch_angle_deg": args.stretch_angle, "stretch_radius": args.stretch_radius, "surface_flow": args.surface_flow, "interference": args.interference, "settling": args.settling, "drainage": args.drainage, "rounding": args.rounding, "contact": args.contact, "morphology": args.morphology, "audio_react": args.audio_react, "bpm": args.bpm, "mod_amount": args.mod_amount,
+            "schema": 9, "extension_model": "v31-reference256-film", "extension": args.extension, "stretch_angle_deg": args.stretch_angle, "stretch_radius": args.stretch_radius, "surface_flow": args.surface_flow, "interference": args.interference, "settling": args.settling, "drainage": args.drainage, "rounding": args.rounding, "contact": args.contact, "morphology": args.morphology, "audio_react": args.audio_react, "bpm": args.bpm, "mod_amount": args.mod_amount,
             "generated_tape_sha256": digest(generated_tape) if generated_tape else None, "surface": args.surface, "optics": args.optics, "sources": sources, "loop_video": args.loop_video, "preset": args.preset, "frames": args.frames, "fps": FPS,
             "width": args.width, "height": args.height, "quality_requested": args.quality,
             "helper_sha256": digest(helper), "raw_frame_sha256": hashes,
