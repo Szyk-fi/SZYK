@@ -3,9 +3,9 @@
 #include <vector>
 // Included after the projector's GL shader utilities, while a GL context exists.
 class MaterialPlate {
- GLuint tex[2][4]{},fb[2]{},prog=0,contactProg=0,pigmentProg=0,drainProg=0;
+ GLuint tex[2][4]{},fb[2]{},prog=0,contactProg=0,pigmentProg=0,drainProg=0,surfaceProg=0;
  GLuint drainTex[2]{},drainFb[2]{};int drainFront=0;bool drainValid=false;
- float contactStrength=.75f,naturalInit=.8f,rounding=.85f,settling=0.f,drainage=0.f;
+ float contactStrength=.75f,naturalInit=.8f,rounding=.85f,settling=0.f,drainage=0.f,surfaceFlow=0.f;
  int front=0;
  int N=512;
  bool previousPhysical=false;
@@ -45,12 +45,13 @@ public:
   N=quality=="high"?1024:quality=="performance"?256:512;
   if(const char* x=std::getenv("ROVE_LIQUID_MATERIAL_GRID")){char* end=nullptr;long n=std::strtol(x,&end,10);if(end!=x&&*end==0)N=int(std::clamp(n,256L,1024L));}
   std::fprintf(stderr,"LIQUID LIGHT material grid: %d x %d\n",N,N);
-  prog=program(root+"/material.frag");contactProg=program(root+"/contact.frag");pigmentProg=program(root+"/pigment.frag");drainProg=program(root+"/drain.frag");
+  prog=program(root+"/material.frag");contactProg=program(root+"/contact.frag");pigmentProg=program(root+"/pigment.frag");drainProg=program(root+"/drain.frag");surfaceProg=program(root+"/surface_flow.frag");
   if(const char* x=std::getenv("ROVE_LIQUID_CONTACT")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))contactStrength=std::clamp(value,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_NATURAL_INIT")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))naturalInit=std::clamp(value,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_ROUNDING")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))rounding=std::clamp(value,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_SETTLING")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))settling=std::clamp(value,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_DRAINAGE")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))drainage=std::clamp(value,0.f,1.f);}
+  if(const char* x=std::getenv("ROVE_LIQUID_SURFACE_FLOW")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))surfaceFlow=std::clamp(value,0.f,1.f);}
   glGenFramebuffers(2,fb);
   const GLenum targets[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2,GL_COLOR_ATTACHMENT3};
   for(int j=0;j<2;j++){
@@ -66,11 +67,12 @@ public:
   }
   glBindFramebuffer(GL_FRAMEBUFFER,0);
  }
- ~MaterialPlate(){glDeleteTextures(4,tex[0]);glDeleteTextures(4,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);glDeleteProgram(contactProg);glDeleteProgram(pigmentProg);glDeleteProgram(drainProg);glDeleteTextures(2,drainTex);glDeleteFramebuffers(2,drainFb);}
+ ~MaterialPlate(){glDeleteTextures(4,tex[0]);glDeleteTextures(4,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);glDeleteProgram(contactProg);glDeleteProgram(pigmentProg);glDeleteProgram(drainProg);glDeleteProgram(surfaceProg);glDeleteTextures(2,drainTex);glDeleteFramebuffers(2,drainFb);}
  MaterialPlate(const MaterialPlate&)=delete;
  void setContactStrength(float value){contactStrength=std::clamp(value,0.f,1.f);}
  void setNaturalInit(float value){naturalInit=std::clamp(value,0.f,1.f);}
  void setRounding(float value){rounding=std::clamp(value,0.f,1.f);}
+ void setSurfaceFlow(float value){surfaceFlow=std::clamp(value,0.f,1.f);}
  void setSettling(float value){settling=std::clamp(value,0.f,1.f);}
  void setDrainage(float value){if((drainage>0.f)!=(value>0.f))drainValid=false;drainage=std::clamp(value,0.f,1.f);}
  void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,float fingering,float marangoni,float filament,float micrograin,float capillary,const std::array<float,3>& dye,bool physicalFlow,float ratio,float gap,float drive,float sourceRadius,float px2,float py2,float squeeze2,float tiltX,float tiltY){
@@ -94,6 +96,9 @@ public:
    glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,drainage>0.f?drainTex[drainFront]:0);
    i(contactProg,"drainHistory",4);f(contactProg,"drainage",drainage);
    f(contactProg,"strength",contactStrength*std::clamp(.3f+.7f*tension,0.f,1.f));f(contactProg,"rounding",rounding);glDrawArrays(GL_TRIANGLES,0,3);front=1-front;
+  }
+  if(!reset&&physicalFlow&&surfaceFlow>0.f){
+   bindState(surfaceProg);f(surfaceProg,"surfaceFlow",surfaceFlow);glDrawArrays(GL_TRIANGLES,0,3);front=1-front;
   }
   if(!reset&&physicalFlow&&settling>0.f){
    bindState(pigmentProg);f(pigmentProg,"settling",settling);v2(pigmentProg,"gravity",tiltX,tiltY);
