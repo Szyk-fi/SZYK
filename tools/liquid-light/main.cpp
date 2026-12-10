@@ -55,7 +55,7 @@ int main(int argc,char** argv){
  const int requestedWidth=dimension("ROVE_LIQUID_WIDTH",1280),requestedHeight=dimension("ROVE_LIQUID_HEIGHT",720);
  // Offline rendering is intentionally independent of live input and asynchronous video.
  if(offline&&((argc>2&&std::string(argv[2])=="--control")||std::getenv("ROVE_LIQUID_VIDEO")||std::getenv("ROVE_LIQUID_FULLSCREEN"))){std::fprintf(stderr,"Offline capture cannot use live control, video or fullscreen\n");SDL_Quit();return 1;}
- SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT V25 DEV",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,requestedWidth,requestedHeight,SDL_WINDOW_OPENGL|(offline?0:SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI));
+ SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT V26 DEV",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,requestedWidth,requestedHeight,SDL_WINDOW_OPENGL|(offline?0:SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI));
  if(!w){std::fprintf(stderr,"SDL window: %s\n",SDL_GetError());SDL_Quit();return 1;}SDL_GLContext ctx=SDL_GL_CreateContext(w);if(!ctx){std::fprintf(stderr,"OpenGL context: %s\n",SDL_GetError());SDL_DestroyWindow(w);SDL_Quit();return 1;}SDL_GL_SetSwapInterval(offline?0:1);if(std::getenv("ROVE_LIQUID_FULLSCREEN"))SDL_SetWindowFullscreen(w,SDL_WINDOW_FULLSCREEN_DESKTOP);
  std::fprintf(stderr,"LIQUID GL %s / %s\n",reinterpret_cast<const char*>(glGetString(GL_VERSION)),reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
  GLint mrt=0,units=0;glGetIntegerv(GL_MAX_DRAW_BUFFERS,&mrt);glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&units);
@@ -74,7 +74,7 @@ int main(int argc,char** argv){
   FilmFinish filmFinish(root);
   LiquidVideo video;bool videoSource=offline?video.startRaw(std::getenv("ROVE_LIQUID_RAW_VIDEO")):video.start(std::getenv("ROVE_LIQUID_VIDEO"));
   float videoAmount=videoSource?.65f:0.f;int videoMode=0;
-  int surfaceMode=0;float opticsAmount=0.f,cvPressure=0.f;bool cvGate=false;Uint32 cvPressureAt=0,cvGateAt=0;
+  int surfaceMode=0;float opticsAmount=.65f,cvPressure=0.f;bool cvGate=false;Uint32 cvPressureAt=0,cvGateAt=0;
   LocalCvInput cvInput(offline?nullptr:std::getenv("ROVE_LIQUID_CV_PORT"));
   if(const char* x=std::getenv("ROVE_LIQUID_SURFACE"))surfaceMode=std::clamp(std::atoi(x),0,4);
   if(const char* x=std::getenv("ROVE_LIQUID_OPTICS")){float v=std::strtof(x,nullptr);if(std::isfinite(v))opticsAmount=std::clamp(v,0.f,1.f);}
@@ -196,6 +196,8 @@ int main(int argc,char** argv){
   auto command=[&](const std::string& s){std::istringstream in(s);std::string key;float a=0,b=0;in>>key>>a>>b;if(!std::isfinite(a)||!std::isfinite(b)||std::abs(a)>10000.f||std::abs(b)>10000.f)return;
    if(tape.recording()&&key=="load"){checkpointReply("Load unavailable during tape recording");return;}
    if(key=="surface")surfaceMode=std::clamp(int(a),0,4);else if(key=="optics")opticsAmount=std::clamp(a,0.f,1.f);
+   else if(key=="contact"){materialPlate.setContactStrength(a);materialB.setContactStrength(a);}
+   else if(key=="morphology"){materialPlate.setNaturalInit(a);materialB.setNaturalInit(a);}
    else if(key=="cv"&&a>=1&&a<=8&&std::floor(a)==a){float cv=std::clamp(b,-1.f,1.f),u=.5f+.5f*cv;switch(int(a)){
     case 1:cvPressure=cv;cvPressureAt=audioClock();break;case 2:speed=u*2.f;break;case 3:tiltX=cv;break;
     case 4:cvGateAt=audioClock();if(cv>.6f&&!cvGate){queueDrip(cx,cy,carrier);cvGate=true;}else if(cv<.2f)cvGate=false;break;
