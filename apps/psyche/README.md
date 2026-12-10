@@ -1,3 +1,17 @@
+# Native stage 4 — PRESETS
+Eight user slots store version-1 JSON under saves/psyche/presets (separate
+directory per app copy). Four new factory scenes, not legacy preset ports.
+Save captures both generators, optics, touch center, named audio source,
+all three audio routes, scalar nodes, macros, layer controls, image nodes
+and graph output. Recall validates version, bounds and node ordering
+before changing live state; missing sources are disconnected and reported.
+Transport, orientation and selected bank are retained; feedback buffers
+and phase reset on recall. Occupied slots require a second SAVE tap.
+Slot selection never recalls automatically. K1 selects user slot and K2
+factory scene; explicit touch save/recall. JSON writes use a synced temporary
+file and rename on the Linux/macOS target. No GPU or legacy migration yet.
+Native build and regression tests not executed here.
+
 # Native modular stage 3 — GRAPH
 Four ordered RGB processor slots with independently selectable A/B input
 and final output. Sources: primary generator, raw B (black when Layer B
