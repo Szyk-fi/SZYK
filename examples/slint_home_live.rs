@@ -1996,7 +1996,7 @@ fn main() {
             app.tick(&input);
             if app_name=="PSYCHE" {
                 let rows=app.slint_rows();
-                if rows.len()==24{
+                if rows.len()==32{
                     let values:Vec<f32>=rows.iter().map(|(_,v,_)|v.parse::<f32>().unwrap_or(0.0)).collect();
                     let state:Vec<slint::SharedString>=rows.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_psyche_values(),&values){ui.set_psyche_values(Rc::new(slint::VecModel::from(values)).into());}
@@ -2010,8 +2010,8 @@ fn main() {
             }
             if app_name=="DJ" {
                 let rows=app.slint_rows();
-                if rows.len()==72{
-                    let mut values=vec![0.0_f32;72];
+                if rows.len()==100{
+                    let mut values=vec![0.0_f32;100];
                     let num=|idx:usize|rows[idx].1.parse::<f32>().unwrap_or(0.0);
                     let mut wave=Vec::with_capacity(256);
                     let mut cues=Vec::with_capacity(32);
@@ -2029,7 +2029,9 @@ fn main() {
                     values[56]=num(56).clamp(0.0,3.0);
                     values[57]=num(57).clamp(0.0,1.0);
                     values[58]=num(58).clamp(0.0,1.0);
-                    values[61]=num(61).clamp(0.0,6.0);
+                    values[61]=num(61).clamp(0.0,9.0);
+                    for i in 72..100{values[i]=num(i);}
+                    values[88]=values[88].clamp(0.,3.);values[89]=values[89].clamp(0.,4.);
                     let state:Vec<slint::SharedString>=rows.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_dj_state(),&state){ui.set_dj_state(Rc::new(slint::VecModel::from(state)).into());}
                     if !refresh_model(&ui.get_dj_values(),&values){ui.set_dj_values(Rc::new(slint::VecModel::from(values)).into());}

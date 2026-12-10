@@ -1,3 +1,37 @@
+# ROVE DJ — native performance banks
+
+The two visible decks (A/B or C/D), waveforms, transport, cues and master
+crossfader remain visible across every bank. Drag or tap the horizontal
+selector to switch only the lower faders. This matches the shallow
+interaction of Beads and Liquid Light. TALL/WIDE rearranges the same
+surface. Track loading uses the lower Library bank, not a separate
+full-screen list.
+
+- MIX: gain, rate, three-band EQ.
+- BEAT: manual source BPM (60–200), editable grid offset within one beat,
+  one-shot match to the tempo and phase of another loaded forward deck.
+  This changes rate and seeks to the nearest matching beat phase; it is
+  not a phase-locked sync engine or automatic beat detection.
+- LOOP: 1/4 to 8 beat loop length, beat loop toggle, actual reverse PCM
+  playback, ±1 and ±16 beat jump buttons, clear cues.
+  Loop boundaries depend on the entered BPM/grid. Loops near track edges
+  can be shorter. Rate changes pitch.
+- CURVE: equal-power, linear, cut or custom crossfade; five editable
+  gain points per side with linear interpolation.
+- LIBRARY: rescan, page and drag-select a file from the eight entries;
+  load into selected deck. The waveforms never disappear.
+
+K1/K2 select/edit faders in Mix, Beat, Loop and Curve. Native mix still
+publishes to the ROVE AudioBus. Previous browser suite remains in the
+tree. Still outstanding: automatic tempo/beatgrid analysis, Audio DNA,
+key lock, imported stems, sampler/sequencer, recording and arrangement,
+scratch/platter control, video, and full native session management.
+Source integration checks passed, native Rust tests added for beat loops,
+reverse and curves, but no native compiler or actual playback available
+in this environment. No claim of full prior feature parity.
+
+## Previous native and browser reference notes
+
 # ROVE DJ / native performance surface
 
 The regular DJ launcher now opens the integrated Slint panel, not the

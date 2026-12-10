@@ -1,3 +1,42 @@
+# PSYCHE — native performance banks
+
+The normal ROVE launcher opens the native Slint surface. The live preview
+stays visible and interactive above the bottom horizontal bank selector.
+Drag/tap PLAY, OPTICS, AUDIO or ENGINE to change the lower controls without
+opening a menu or replacing the picture. The design follows the shared
+Beads slide concept and Liquid Light's absolute-touch faders.
+
+- PLAY: motion, scale, detail, temporal memory, color and audio amount.
+- OPTICS: rotation, coordinate warp, contrast, exposure, feedback zoom and
+  angular symmetry. These change the actual rendered image.
+- AUDIO: three independent route slots; each retains its signal,
+  destination and depth. Select Bass/Mid/High/Energy/Hit and the target
+  parameter, then set the amount. All active routes sum before clamping.
+  The preview and source meter remain visible. Tap DJ to choose the
+  native DJ bus, or choose another existing source with the arrows.
+- ENGINE: drag the engine slider or tap Previous/Next; choose a palette.
+  Sixteen CPU-native studies: Filament, Interference, Moiré, Kaleidoscope,
+  Contours, Woven, Optical Rings, Crystal, Newton, Apollonian-style
+  recursive inversion, Quasicrystal, Cymatic standing-wave study,
+  Vortex, Radiolaria, Domain Color and Diffraction study. These are
+  bounded procedural renderers, not exact ports of every earlier shader.
+
+Touch the preview to move the focal point. TALL/WIDE keeps the same
+interaction pattern. K1/K2 edit the active Play/Optics fader bank;
+touch selects the other route/engine controls. Pads 1–8 select the
+first eight engines. The browser assets remain untouched as migration
+reference, not the normal device interface.
+
+Native parity is incomplete: the original 151 engines/modules and
+119 presets, modular graph, video processing, simulation/breeding,
+world memory, performance automation and harmony still need full native
+migration. The six additional optical controls and three routes are
+implemented; no placeholder controls advertise the outstanding functions.
+Source integration checks passed; Rust/Slint build, regression tests,
+touch, audio and actual frame rate remain unverified here.
+
+## Previous native and browser reference notes
+
 # PSYCHE / native performance surface
 
 Open Utilities > PSYCHE in the latest Slint viewer. The normal launcher

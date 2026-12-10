@@ -1,7 +1,7 @@
 // Native, performance-first DJ panel. No webview or nested menu.
 // Same native Slider component used by the recent Liquid Light panel;
 // the parameter bank stays at the bottom in both arrangements.
-import { Slider } from "std-widgets.slint";
+import { PerformanceRail } from "performance_rail.slint";
 
 component DjKey inherits Rectangle {
     in property <string> label;
@@ -9,6 +9,7 @@ component DjKey inherits Rectangle {
     in property <color> accent: #d7edaf;
     in property <bool> enabled-key: true;
     callback activate();
+    horizontal-stretch:1; min-width:0px;
     background: root.lit ? root.accent : #141414;
     border-width: 1px; border-color: root.lit ? root.accent : #303030;
     Text { text:root.label; color:!root.enabled-key ? #555555 : root.lit ? #000000 : #dddddd; font-size:12px; font-weight:600; horizontal-alignment:center; vertical-alignment:center; overflow:elide; }
@@ -22,11 +23,17 @@ component DjTrack inherits Rectangle {
     in property <bool> focused: false;
     callback edit(float);
     background:#101010; border-width:1px; border-color:root.focused ? root.accent : #242424;
-    VerticalLayout {
-        padding:5px; spacing:2px;
-        Text {text:root.label; color:#a0a0a0; font-size:10px; height:12px; horizontal-alignment:center; overflow:elide;}
-        Text {text:root.readout; color:root.accent; font-size:13px; font-weight:600; height:16px; horizontal-alignment:center; overflow:elide;}
-        Slider {minimum:0; maximum:100; value:root.value*100; changed(v)=>{root.edit(v/100);} vertical-stretch:1;}
+    horizontal-stretch:1; min-width:0px;
+    Text {x:7px; y:4px; width:parent.width-14px;height:13px;text:root.label;color:#a0a0a0;font-size:10px;overflow:elide;}
+    Text {x:7px;y:17px;width:parent.width-14px;height:16px;text:root.readout;color:root.accent;font-family:"JetBrains Mono";font-size:13px;overflow:elide;}
+    Rectangle {
+        x:7px;y:parent.height-12px;width:max(0px,parent.width-14px);height:5px;background:#333333;
+        Rectangle {width:parent.width*clamp(root.value,0,1);height:parent.height;background:root.accent;}
+    }
+    finger:=TouchArea {
+        function pos()->float {return self.width>14px?clamp((self.mouse-x-7px)/(self.width-14px),0,1):0;}
+        pointer-event(e)=>{if e.kind==PointerEventKind.down{root.edit(self.pos());}}
+        moved=>{if self.pressed{root.edit(self.pos());}}
     }
 }
 
@@ -96,7 +103,9 @@ export component DjPanel inherits Rectangle {
     in property <bool> portrait;
     callback rotate(bool);
     callback action(int,float);
-    property <bool> library:false;
+    property <int> bank:root.values[89] as int;
+    property <int> ext:72+root.selected*4;
+    property <int> file-choice:0;
     property <int> selected:root.values[56] as int;
     property <int> pair:root.selected<2?0:2;
     property <int> base:root.selected*14;
@@ -113,66 +122,106 @@ export component DjPanel inherits Rectangle {
                 accent:[#72d9c6,#e9a47e,#a8a4ea,#c8d78e][i];
                 activate=>{root.action(i,0);}
             }
-            DjKey {label:root.library?"DECKS":"LIBRARY"; lit:root.library; activate=>{root.library=!root.library;}}
+            DjKey {label:"LIBRARY";lit:root.bank==4;activate=>{root.action(root.bank==4?30:34,0);}}
             DjKey {label:root.portrait?"WIDE":"TALL"; activate=>{root.rotate(!root.portrait);}}
         }
-        if !root.library && !root.portrait: HorizontalLayout {
+        if !root.portrait: HorizontalLayout {
             vertical-stretch:1; spacing:5px;
             for i in 2: DjDeck {
                 deck:root.pair+i; focus:root.selected; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues;
                 action(c,v)=>{root.action(c,v);}
             }
         }
-        if !root.library && root.portrait: VerticalLayout {
+        if root.portrait: VerticalLayout {
             vertical-stretch:1; spacing:5px;
             for i in 2: DjDeck {
                 deck:root.pair+i; focus:root.selected; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues;
                 action(c,v)=>{root.action(c,v);}
             }
         }
-        if root.library: Rectangle {
-            vertical-stretch:1; background:#080808; border-width:1px; border-color:#333333; clip:true;
-            VerticalLayout {
-                padding:6px; spacing:4px;
+        PerformanceRail {height:29px;labels:["MIX","BEAT","LOOP","CURVE","LIBRARY"];selected:root.bank;select-bank(i)=>{root.action(30+i,0);}}
+        Rectangle {
+            height:root.portrait?150px:132px;background:#080808;clip:true;
+            if root.bank==0: VerticalLayout {
+                spacing:4px;
+                Text {height:16px;text:"DECK "+["A","B","C","D"][root.selected]+" / LIVE MIX · RATE CHANGES PITCH";color:root.tint;font-size:10px;}
                 HorizontalLayout {
-                    height:25px; spacing:4px;
-                    Text {text:"LOAD DECK "+["A","B","C","D"][root.selected]; color:root.tint; font-size:13px; font-weight:600; vertical-alignment:center; horizontal-stretch:1;}
-                    DjKey {width:68px; label:"RESCAN"; activate=>{root.action(4,0);}}
-                    DjKey {width:30px; label:"<"; activate=>{root.action(5,0);}}
-                    Text {text:root.state[60]; color:#aaaaaa; font-size:11px; vertical-alignment:center;}
-                    DjKey {width:30px; label:">"; activate=>{root.action(6,0);}}
-                }
-                for i in 4: HorizontalLayout {
-                    spacing:4px; vertical-stretch:1;
-                    for j in 2: DjKey {
-                        label:root.state[64+i*2+j]==""?"—":root.state[64+i*2+j];
-                        enabled-key:root.state[64+i*2+j]!="";
-                        activate=>{root.action(10+i*2+j,0);root.library=false;}
+                    spacing:4px;
+                    for i in 5: DjTrack {
+                        label:["GAIN","RATE","LOW","MID","HIGH"][i];
+                        readout:i==0?"\{(root.values[root.base+4]*100) as int}%":i==1?"\{(root.values[root.base+5]*150-50) as int}%":"\{(root.values[root.base+4+i]*30-24) as int} dB";
+                        value:root.values[root.base+4+i];accent:root.tint;focused:root.values[61]==i+2;
+                        edit(v)=>{root.action(root.code+2+i,v);}
                     }
                 }
-                Text {text:root.state[59]; font-size:11px; color:#999999; height:16px; overflow:elide;}
             }
-        }
-        // Permanent bottom bank: deck selection changes the target, never
-        // the location of the five controls or the master crossfader.
-        HorizontalLayout {
-            height:18px; spacing:4px;
-            Text {text:"DECK "+["A","B","C","D"][root.selected]+" / LIVE CONTROLS"; color:root.tint; font-size:11px; font-weight:600; horizontal-stretch:1; vertical-alignment:center;}
-            Text {text:"RATE changes pitch"; color:#777777; font-size:10px; vertical-alignment:center;}
+            if root.bank==1: VerticalLayout {
+                spacing:4px;
+                HorizontalLayout {
+                    spacing:4px;
+                    DjTrack {label:"MANUAL BPM";readout:"\{round(60+140*root.values[root.ext])}";value:root.values[root.ext];accent:root.tint;focused:root.values[61]==0;edit(v)=>{root.action(root.code+19,v);}}
+                    DjTrack {label:"GRID OFFSET";readout:"\{round(root.values[root.ext+1]*100)}% BEAT";value:root.values[root.ext+1];accent:root.tint;focused:root.values[61]==1;edit(v)=>{root.action(root.code+20,v);}}
+                }
+                HorizontalLayout {
+                    height:28px;spacing:3px;
+                    Text {width:62px;text:"MATCH TO";color:#aaa;font-size:10px;vertical-alignment:center;}
+                    for i in 4:DjKey {label:["A","B","C","D"][i];enabled-key:i!=root.selected&&root.state[i*14]!="No track";activate=>{root.action(40+i,0);}}
+                }
+            }
+            if root.bank==2: VerticalLayout {
+                spacing:4px;
+                HorizontalLayout {
+                    spacing:4px;
+                    DjTrack {label:"LOOP LENGTH";readout:["1/4","1/2","1","2","4","8"][round(root.values[root.ext+2]*5)];value:root.values[root.ext+2];accent:root.tint;focused:root.values[61]==0;edit(v)=>{root.action(root.code+21,v);}}
+                    DjKey {label:root.state[root.base+9]=="EXIT"?"EXIT LOOP":"BEAT LOOP";lit:root.state[root.base+9]=="EXIT";activate=>{root.action(root.code+22,0);}}
+                    DjKey {label:"REVERSE";lit:root.values[root.ext+3]>0.5;activate=>{root.action(root.code+24,0);}}
+                }
+                HorizontalLayout {
+                    height:28px;spacing:3px;
+                    DjKey {label:"-16 BEATS";activate=>{root.action(root.code+23,-16);}}
+                    DjKey {label:"-1";activate=>{root.action(root.code+23,-1);}}
+                    DjKey {label:"+1";activate=>{root.action(root.code+23,1);}}
+                    DjKey {label:"+16 BEATS";activate=>{root.action(root.code+23,16);}}
+                    DjKey {label:"CLEAR CUES";activate=>{root.action(root.code+17,0);}}
+                }
+            }
+            if root.bank==3: VerticalLayout {
+                spacing:3px;
+                HorizontalLayout {
+                    height:25px;spacing:3px;
+                    for i in 4:DjKey {label:["POWER","LINEAR","CUT","CUSTOM"][i];lit:root.values[88]==i;activate=>{root.action(35+i,0);}}
+                }
+                for side in 2: HorizontalLayout {
+                    spacing:3px;
+                    Text {width:18px;text:side==0?"A":"B";color:#aaa;font-size:12px;vertical-alignment:center;}
+                    for i in 5: DjTrack {
+                        label:"\{i*25}";readout:"\{round(root.values[90+side*5+i]*100)}%";value:root.values[90+side*5+i];
+                        accent:side==0?#72d9c6:#e9a47e;focused:root.values[61]==side*5+i;
+                        edit(v)=>{root.action(50+side*5+i,v);}
+                    }
+                }
+            }
+            if root.bank==4: VerticalLayout {
+                spacing:4px;
+                HorizontalLayout {
+                    height:26px;spacing:4px;
+                    Text {text:"LOAD DECK "+["A","B","C","D"][root.selected];color:root.tint;font-size:12px;horizontal-stretch:1;vertical-alignment:center;}
+                    DjKey {label:"RESCAN";activate=>{root.action(4,0);root.file-choice=0;}}
+                    DjKey {label:"‹";activate=>{root.action(5,0);root.file-choice=0;}}
+                    Text {text:root.state[60];color:#aaa;font-size:11px;vertical-alignment:center;}
+                    DjKey {label:"›";activate=>{root.action(6,0);root.file-choice=0;}}
+                }
+                HorizontalLayout {
+                    spacing:4px;
+                    DjTrack {horizontal-stretch:4;label:"TRACK / \{root.file-choice+1} OF 8";readout:root.state[64+root.file-choice]==""?"—":root.state[64+root.file-choice];value:root.file-choice/7;accent:root.tint;edit(v)=>{root.file-choice=round(v*7);}}
+                    DjKey {label:"LOAD";enabled-key:root.state[64+root.file-choice]!="";activate=>{root.action(10+root.file-choice,0);root.action(30,0);}}
+                }
+            }
         }
         HorizontalLayout {
             height:64px; spacing:4px;
-            for i in 5: DjTrack {
-                label:["GAIN","RATE","LOW","MID","HIGH"][i];
-                readout:i==0?"\{(root.values[root.base+4]*100) as int}%":i==1?"\{(root.values[root.base+5]*150-50) as int}%":"\{(root.values[root.base+4+i]*30-24) as int} dB";
-                value:root.values[root.base+4+i]; accent:root.tint; focused:root.values[61]==i+2;
-                edit(v)=>{root.action(root.code+2+i,v);}
-            }
-        }
-        HorizontalLayout {
-            height:64px; spacing:4px;
-            DjTrack {horizontal-stretch:3; label:"CROSSFADER / A — B"; readout:"\{(root.values[57]*100) as int}%"; value:root.values[57]; focused:root.values[61]==0; edit(v)=>{root.action(8,v);}}
-            DjTrack {horizontal-stretch:1; label:"MASTER"; readout:"\{(root.values[58]*100) as int}%"; value:root.values[58]; focused:root.values[61]==1; edit(v)=>{root.action(9,v);}}
+            DjTrack {horizontal-stretch:3; label:"CROSSFADER / A — B"; readout:"\{(root.values[57]*100) as int}%"; value:root.values[57]; focused:root.bank==0&&root.values[61]==0; edit(v)=>{root.action(8,v);}}
+            DjTrack {horizontal-stretch:1; label:"MASTER"; readout:"\{(root.values[58]*100) as int}%"; value:root.values[58]; focused:root.bank==0&&root.values[61]==1; edit(v)=>{root.action(9,v);}}
             DjKey {width:57px; label:"ALL STOP"; activate=>{root.action(7,0);}}
         }
     }
