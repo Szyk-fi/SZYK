@@ -102,19 +102,19 @@ impl DjApp {
             5=>self.page=self.page.saturating_sub(1),
             6=>{if (self.page+1)*8<self.files.len(){self.page+=1}},
             7=>self.silence(),
-            8=>{self.focus=0;self.cross.set(v.clamp(0.,1.));},
-            9=>{self.focus=1;self.master.set(v.clamp(0.,1.));},
+            8=>{if self.bank==0{self.focus=0;}self.cross.set(v.clamp(0.,1.));},
+            9=>{if self.bank==0{self.focus=1;}self.master.set(v.clamp(0.,1.));},
             10..=17=>self.load((cmd-10) as usize),
             30..=34=>{let bank=(cmd-30) as usize;if self.bank!=bank{self.bank=bank;self.focus=0;}},
             35..=38=>self.curve.store((cmd-35) as usize,Ordering::Relaxed),
             40..=43=>self.sync_to((cmd-40) as usize),
-            50..=59=>{self.custom[(cmd-50) as usize].set(v.clamp(0.,1.));self.curve.store(3,Ordering::Relaxed);},
+            50..=59=>{self.focus=(cmd-50) as usize;self.custom[(cmd-50) as usize].set(v.clamp(0.,1.));self.curve.store(3,Ordering::Relaxed);},
             100..=199=>{
                 let k=((cmd-100)/25) as usize;let op=(cmd-100)%25;
-                if (2..=6).contains(&op){self.focus=op as usize;}
+                if self.bank==0&&(2..=6).contains(&op){self.focus=op as usize;}else if self.bank==1&&(19..=20).contains(&op){self.focus=(op-19) as usize;}else if self.bank==2&&op==21{self.focus=0;}
                 let mut d=self.decks[k].lock().unwrap();
                 match op{
-                    0=>{if !d.busy&&d.clip.is_some(){d.playing=!d.playing;if d.playing&&d.position()>=0.99999{d.pos=0.}}},
+                    0=>{if !d.busy&&d.clip.is_some(){d.playing=!d.playing;if d.playing{if d.reverse&&d.pos<1.{if let Some(c)=d.clip.as_ref(){d.pos=c.samples.len().saturating_sub(1) as f64;}}else if !d.reverse&&d.position()>=0.99999{d.pos=0.;}}}},
                     1=>d.seek(v),
                     2=>d.gain=v.clamp(0.,1.),
                     3=>d.rate=0.5+1.5*v.clamp(0.,1.),
@@ -142,11 +142,11 @@ impl DjApp {
         if reference==self.selected{return}
         let (tempo,phase)={
             let d=self.decks[reference].lock().unwrap();
-            if d.clip.is_none(){return}
+            if d.clip.is_none()||d.reverse{return}
             (d.bpm*d.rate,d.beat().rem_euclid(1.))
         };
         let mut d=self.decks[self.selected].lock().unwrap();
-        if d.clip.is_none(){return}
+        if d.clip.is_none()||d.reverse{return}
         d.rate=(tempo/d.bpm).clamp(0.5,2.);
         let delta=(phase-d.beat().rem_euclid(1.)+0.5).rem_euclid(1.)-0.5;
         let next=d.seconds()+delta*d.period();let dur=d.duration();
@@ -191,11 +191,18 @@ impl App for DjApp {
     fn on_enter(&mut self){if self.files.is_empty(){self.scan()}}
     fn tick(&mut self,i:&Input){
         self.poll();
-        if i.knob1!=0{self.focus=(self.focus as i32+i.knob1).rem_euclid(7) as usize;}
-        if i.knob2!=0{let k=self.selected;let d=self.decks[k].lock().unwrap();
-            let a=[self.cross.get(),self.master.get(),d.gain,(d.rate-0.5)/1.5,(d.eq[0]+24.)/30.,(d.eq[1]+24.)/30.,(d.eq[2]+24.)/30.];drop(d);
-            let cmds=[8,9,102+k as i32*25,103+k as i32*25,104+k as i32*25,105+k as i32*25,106+k as i32*25];
-            self.command(cmds[self.focus],a[self.focus]+i.knob2 as f32*0.01);}
+        let count:i32=match self.bank{1=>2,2=>1,3=>10,_=>7};
+        if i.knob1!=0{self.focus=(self.focus as i32+i.knob1).rem_euclid(count) as usize;}
+        if i.knob2!=0{
+            let k=self.selected;let base=100+k as i32*25;let d=self.decks[k].lock().unwrap();
+            let index=self.focus.min(count as usize-1);
+            let (cmd,value,scale)=match self.bank{
+                1=>if index==0{(base+19,(d.bpm-60.)/140.,1./140.)}else{(base+20,d.anchor,0.01)},
+                2=>(base+21,d.loop_beats as f32/5.,0.2),
+                3=>(50+index as i32,self.custom[index].get(),0.01),
+                _=>{let a=[self.cross.get(),self.master.get(),d.gain,(d.rate-0.5)/1.5,(d.eq[0]+24.)/30.,(d.eq[1]+24.)/30.,(d.eq[2]+24.)/30.];let cmds=[8,9,base+2,base+3,base+4,base+5,base+6];(cmds[index],a[index],0.01)}
+            };drop(d);self.command(cmd,value+i.knob2 as f32*scale);
+        }
         let edges=std::array::from_fn::<bool,16,_>(|j|i.grid[j]&&!self.held[j]);self.held=i.grid;
         for (j,edge) in edges.into_iter().enumerate(){if !edge{continue}
             let base=100+self.selected as i32*25;
