@@ -95,13 +95,33 @@ window.PsycheHarmony=(function createHarmony(){
     if(name.startsWith('Chroma '))return h?.chroma?.[names.indexOf(name.slice(7))]||0;
     return .5;
   }
+  // A parallel Web Audio analyser provides a genuinely contiguous window
+  // for imported audio, without changing the existing 256-bin modulator.
+  let local=null, localSerial=0;
+  function attach(source,context,media){
+    if(local)local.analyser.disconnect();
+    const analyser=context.createAnalyser();
+    analyser.fftSize=4096;analyser.smoothingTimeConstant=0;
+    source.connect(analyser);
+    local={analyser,context,media,db:new Float32Array(2048),time:new Float32Array(4096)};
+  }
+  function input(live){
+    if(!local||local.media.paused||local.media.ended||local.media.readyState<2||local.context.state!=='running')return live;
+    const {analyser,context,media,db,time}=local;
+    analyser.getFloatFrequencyData(db);analyser.getFloatTimeDomainData(time);
+    return {connected:true,source:'Local audio '+media.src,local:true,
+      harmonic_serial:++localSerial, harmonic_fft:4096,harmonic_samples:4096,
+      nominal_sample_rate:context.sampleRate,
+      rms:Math.sqrt(time.reduce((s,v)=>s+v*v,0)/time.length),
+      harmonic_power:Array.from(db.subarray(0,342),v=>Number.isFinite(v)?Math.pow(10,v/10):0)};
+  }
   let panel=null;
   function display(q,h){
     if(!document.body)return;
     if(!panel){
       panel=document.createElement('details');panel.id='psy-harmony';panel.open=true;
       panel.style.cssText='border:1px solid #444;margin:12px 0;padding:12px;background:#080808;color:#eee;font:12px system-ui';
-      const sum=document.createElement('summary');sum.textContent='HARMONIC ANALYSIS / LIVE ROVE';panel.append(sum);
+      const sum=document.createElement('summary');sum.textContent='HARMONIC ANALYSIS';panel.append(sum);
       const status=document.createElement('p');status.id='psy-harmony-status';status.style.cssText='color:#d4fc59;font:13px monospace';panel.append(status);
       const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(12,minmax(15px,1fr));gap:4px';
       for(const n of names){const cell=document.createElement('div');cell.style.cssText='text-align:center;font:10px monospace;color:#aaa';const bg=document.createElement('div');bg.style.cssText='height:60px;background:#171717;display:flex;align-items:end';const bar=document.createElement('div');bar.dataset.chroma=n;bar.style.cssText='width:100%;height:0%;background:#53dfcf';bg.append(bar);cell.append(bg,document.createTextNode(n));grid.append(cell);}panel.append(grid);
@@ -110,8 +130,8 @@ window.PsycheHarmony=(function createHarmony(){
       if(anchor)anchor.insertAdjacentElement('afterend',panel);else document.body.append(panel);
     }
     panel.querySelector('#psy-harmony-status').textContent=q?.connected?`${h.pitch?h.pitch.name+' / '+h.pitch.hz.toFixed(1)+' Hz': 'PITCH —'}  ·  ${h.chord?'CHORD '+h.chord.name:'CHORD —'}`:'NO ROVE AUDIO';
-    panel.querySelector('#psy-harmony-info').textContent=q?.connected?`${h.reason} · ${q.harmonic_samples||0} contiguous samples · 48 kHz nominal · focus ${Math.round(h.focus*100)}%`:'Select a playing source in the ROVE launcher.';
+    panel.querySelector('#psy-harmony-info').textContent=q?.connected?`${q.local?'LOCAL AUDIO':'ROVE BUS'} · ${h.reason} · ${q.harmonic_samples||0} samples · ${((q.nominal_sample_rate||48000)/1000).toFixed(1)} kHz${q.local?'':' nominal'} · focus ${Math.round(h.focus*100)}%`:'Select a playing source in the ROVE launcher.';
     panel.querySelectorAll('[data-chroma]').forEach((el,i)=>el.style.height=100*clamp(h.chroma[i]*2)+'%');
   }
-  return {sources,analyze,update,signal,display,reset};
+  return {sources,analyze,update,signal,display,reset,attach,input};
 })();
