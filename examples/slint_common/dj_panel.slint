@@ -63,7 +63,7 @@ component DjDeck inherits Rectangle {
             for i in 64: Rectangle {
                 x:i*parent.width/64; width:max(1px,parent.width/64 - 1px);
                 height:root.waveform[root.deck*64+i]*parent.height*0.9;
-                y:(parent.height-self.height)/2;
+                y:(parent.height - self.height)/2;
                 background:root.tint;
             }
             Rectangle {x:root.values[root.base+2]*max(0px,parent.width - 2px); width:2px; height:parent.height; background:#ffffff;}
