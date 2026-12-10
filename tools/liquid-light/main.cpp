@@ -80,7 +80,7 @@ int main(int argc,char** argv){
   if(const char* x=std::getenv("ROVE_LIQUID_OPTICS")){float v=std::strtof(x,nullptr);if(std::isfinite(v))opticsAmount=std::clamp(v,0.f,1.f);}
   PerformanceTape tape;
   if(offline)tape.load(std::getenv("ROVE_LIQUID_REPLAY"));
-  else tape.startRecord(std::getenv("ROVE_LIQUID_RECORD_TAPE"));
+  else if(const char* record=std::getenv("ROVE_LIQUID_RECORD_TAPE")){if(*record&&!(argc>2&&std::string(argv[2])=="--control"))throw std::runtime_error("Tape recording requires --control");tape.startRecord(record);}
   float pourRate=0.f,pourClock=0.f,temperature=.5f,surfactant=0.f,px2=.72f,py2=.5f,squeeze2=0.f,tiltX=0.f,tiltY=0.f;
   float modAmount=0.f,modKick=0.f,modBass=0.f,modMid=0.f,modHigh=0.f,modBpm=120.f,modGesture=0.f,modMidi=0.f,modClock=0.f;
   bool midArmed=true;
@@ -112,7 +112,7 @@ int main(int argc,char** argv){
   auto applyPreset=[&](unsigned p){if(p>=presetCount)return;presetIndex=p;const auto& a=presets[p];speed=a[0]/100;viscosity=a[1]/100;density=a[2]/100;palette=int(a[3]);agitation=a[4]/100;plate=int(a[5]);ripple=a[6]/100;wheel=a[7]/100;layer=a[8]/100;mirror=int(a[9]);branching=a[10]/100;bubbles=a[11]/100;wetEdge=a[12]/100;sediment=a[13]/100;hotspot=a[14]/100;bloom=a[15]/100;};
   if(argc>2&&std::string(argv[2])=="--control"){int flags=fcntl(STDIN_FILENO,F_GETFL);if(flags>=0)fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK);}
   const bool controlled=argc>2&&std::string(argv[2])=="--control";
-  if(tape.recording()&&!controlled)throw std::runtime_error("Tape recording requires --control");
+  
   PreviewPipe previewPipe(controlled);LiquidPreview monitor(controlled);bool previewOn=controlled;Uint32 previewAt=0;
    auto pointerUV=[&](float sx,float sy){
     int dw=0,dh=0;SDL_GL_GetDrawableSize(w,&dw,&dh);float aspect=float(std::max(dw,1))/std::max(dh,1);int solo=macroMode==2?surfaceMode:0;
