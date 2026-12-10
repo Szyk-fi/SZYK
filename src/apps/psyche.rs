@@ -295,8 +295,11 @@ pub fn take_native_preview()->Option<(u32,u32,Vec<u8>)>{
  // a macro or any earlier node. Earlier-node ordering excludes zero-delay cycles.
 #[path="psyche/image_graph.rs"]
 mod image_graph;
-const PATCH_ROWS:usize=75;
-#[derive(Clone,Copy)]
+#[path="psyche/preset.rs"]
+mod preset;
+const PATCH_ROWS:usize=87;
+#[derive(Clone,Copy,serde::Serialize,serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PatchNode { a:usize,b:usize,op:usize,depth:f32,target:usize }
 impl PatchNode {
     fn new()->Self{Self{a:0,b:6,op:0,depth:0.5,target:0}}
@@ -326,6 +329,7 @@ pub struct PsycheApp {
     renderer:native::Renderer, layers:native::ImageLayers, graph:image_graph::Graph, mode:usize, palette:usize, params:[f32;6],
     signal:usize, target:usize, focus:usize, paused:bool, portrait:bool,
     bank:usize, route:usize, routes:[(usize,usize,f32);3], patch:PatchGraph,
+    preset_dir:std::path::PathBuf, preset_slot:usize, factory_slot:usize, preset_status:String, occupied:[bool;8], overwrite_armed:bool,
     held:[bool;16], features:Features, connected:bool, effective:[f32;6],
     last_frame:Instant, dirty:bool, last_source:usize,
     // Legacy companion can still be explicitly launched from a desktop
@@ -334,9 +338,11 @@ pub struct PsycheApp {
 }
 impl PsycheApp {
     fn new(bus:Arc<AudioBus>)->Self{
+        let preset_dir=std::path::PathBuf::from("saves").join(crate::util::instance::save_key("psyche")).join("presets");
+        let occupied=std::array::from_fn(|i|preset::path(&preset_dir,i).is_file());
         Self{bus,source:Arc::new(AtomicUsize::new(NO_SOURCE)),analyzer:Analysis::new(),
             renderer:native::Renderer::new(),layers:native::ImageLayers::new(),graph:image_graph::Graph::new(),mode:0,palette:0,params:native::defaults(0),
-            signal:0,target:1,focus:5,paused:false,portrait:false,bank:0,route:0,patch:PatchGraph::new(),routes:[(0,1,0.7),(1,2,0.),(2,4,0.)],held:[false;16],
+            signal:0,target:1,focus:5,paused:false,portrait:false,bank:0,route:0,patch:PatchGraph::new(),preset_dir,preset_slot:0,factory_slot:0,preset_status:"Select a patch".into(),occupied,overwrite_armed:false,routes:[(0,1,0.7),(1,2,0.),(2,4,0.)],held:[false;16],
             features:Features::default(),connected:false,effective:native::defaults(0),
             last_frame:Instant::now(),dirty:true,last_source:NO_SOURCE,bridge:None,status:String::new()}
     }
@@ -355,8 +361,23 @@ impl PsycheApp {
     fn select_engine(&mut self,mode:usize){
         if self.mode==mode{return}let amount=self.params[5];self.mode=mode;self.params=native::defaults(mode);self.params[5]=amount;self.renderer.reset();
     }
+    fn save_preset(&mut self){
+        let slot=self.preset_slot;
+        if preset::path(&self.preset_dir,slot).exists()&&!self.overwrite_armed{self.overwrite_armed=true;self.preset_status="Slot occupied / press SAVE again".into();return}
+        self.overwrite_armed=false;
+        match preset::save(&self.preset_dir,slot,&preset::Preset::capture(self)){
+            Ok(())=>{self.occupied[slot]=true;self.preset_status=format!("Saved slot {:02}",slot+1);},Err(e)=>self.preset_status=format!("Save failed: {e}"),
+        }
+    }
+    fn recall_preset(&mut self,factory:bool){
+        self.overwrite_armed=false;let slot=self.preset_slot;
+        let p=if factory{Ok(preset::Preset::factory(self,self.factory_slot))}else{preset::load(&self.preset_dir,slot)};
+        self.preset_status=if factory{format!("Loaded {}",preset::FACTORY[self.factory_slot])}else{format!("Loaded slot {:02}",slot+1)};
+        if let Err(e)=p.and_then(|p|p.apply(self)){self.preset_status=format!("Load failed: {e}");}
+    }
     fn command(&mut self,cmd:i32,v:f32){
         if !v.is_finite(){return}
+        if cmd!=211{self.overwrite_armed=false;}
         match cmd{
             0..=7=>self.select_engine(cmd as usize),
             110..=125=>self.select_engine((cmd-110) as usize),
@@ -371,7 +392,7 @@ impl PsycheApp {
             50..=54=>self.target=(cmd-50) as usize,
             60..=63=>{if self.bank==(cmd-60) as usize{return}self.bank=(cmd-60) as usize;self.focus=if self.bank==1{6}else if self.bank==2{5}else{0};},
             64..=66=>self.select_route((cmd-64) as usize),
-            67..=70=>{let b=(cmd-63) as usize;if self.bank==b{return}self.bank=b;self.focus=0;},
+            67..=71=>{let b=(cmd-63) as usize;if self.bank==b{return}self.bank=b;self.focus=0;},
             140..=143=>self.patch.selected=(cmd-140) as usize,
             144=>self.patch.enabled=!self.patch.enabled,
             145=>{let i=self.patch.selected;self.patch.nodes[i].a=(v.round() as usize).min(13+i);},
@@ -397,6 +418,9 @@ impl PsycheApp {
             201=>{self.graph.nodes[self.graph.selected].depth=v.clamp(0.,1.);if self.bank==7{self.focus=1;}},
             202=>self.graph.nodes[self.graph.selected]=image_graph::Node::new(),
             203=>self.graph.clear(),
+            210=>{self.preset_slot=(v.round() as usize).min(7);self.preset_status=if self.occupied[self.preset_slot]{"User patch / ready"}else{"Empty user slot"}.into();},
+            211=>self.save_preset(),212=>self.recall_preset(false),
+            213=>{self.factory_slot=(v.round() as usize).min(3);},214=>self.recall_preset(true),
             90..=95=>{self.focus=6+(cmd-90) as usize;self.renderer.optics[(cmd-90) as usize]=v.clamp(0.,1.);},
             // Explicit desktop diagnostics only (not on the native panel).
             80|81=>{if !cfg!(test){if self.bridge.is_none(){match Bridge::start(self.bus.clone(),self.source.clone()){Ok(b)=>self.bridge=Some(b),Err(e)=>{self.status=e.to_string();return;}}}
@@ -476,14 +500,17 @@ impl PsycheApp {
             row("Image op",n.op.to_string()),row("Image amount",format!("{:.3}",n.amount)),
             row("Image modulation",n.modulation.to_string()),row("Image depth",format!("{:.3}",n.depth)),
             row("Image effective",format!("{:.3}",g.effective[g.selected])),row("Image op name",image_graph::OPS[n.op].into())]);
+        r.extend([row("User slot",self.preset_slot.to_string()),row("Preset status",self.preset_status.clone()),row("Factory slot",self.factory_slot.to_string())]);
+        for b in self.occupied{r.push(row("Occupied",(b as u8).to_string()));}
+        r.push(row("Overwrite armed",(self.overwrite_armed as u8).to_string()));
         r
     }
 }
 impl App for PsycheApp{
     fn on_enter(&mut self){self.portrait=false;self.dirty=true;}
     fn tick(&mut self,input:&Input){
-        if input.knob1!=0{if self.bank==4{self.patch.selected=(self.patch.selected as i32+input.knob1).rem_euclid(4) as usize;self.dirty=true;}else if self.bank==5{self.focus=(self.focus as i32+input.knob1).rem_euclid(8) as usize;}else if self.bank==6{self.focus=(self.focus as i32+input.knob1).rem_euclid(7) as usize;}else if self.bank==7{self.focus=(self.focus as i32+input.knob1).rem_euclid(2) as usize;}else if self.bank==1{self.focus=6+(self.focus as i32-6+input.knob1).rem_euclid(6) as usize;}else{self.focus=(self.focus as i32+input.knob1).rem_euclid(6) as usize;}}
-        if input.knob2!=0{let f=self.focus;if self.bank==4{self.command(148,self.patch.nodes[self.patch.selected].depth+input.knob2 as f32*0.01);}else if self.bank==5{self.command(160+f as i32,self.patch.macros[f]+input.knob2 as f32*0.01);}else if self.bank==6{self.command(174+f as i32,self.layers.controls[f]+input.knob2 as f32*0.01);}else if self.bank==7{let n=self.graph.nodes[self.graph.selected];self.command(if f==0{199}else{201},(if f==0{n.amount}else{n.depth})+input.knob2 as f32*0.01);}else if f<6{self.command(20+f as i32,self.params[f]+input.knob2 as f32*0.01);}else{self.command(90+(f-6) as i32,self.renderer.optics[f-6]+input.knob2 as f32*0.01);}}
+        if input.knob1!=0{if self.bank==8{self.command(210,(self.preset_slot as i32+input.knob1).rem_euclid(8) as f32);}else if self.bank==4{self.patch.selected=(self.patch.selected as i32+input.knob1).rem_euclid(4) as usize;self.dirty=true;}else if self.bank==5{self.focus=(self.focus as i32+input.knob1).rem_euclid(8) as usize;}else if self.bank==6{self.focus=(self.focus as i32+input.knob1).rem_euclid(7) as usize;}else if self.bank==7{self.focus=(self.focus as i32+input.knob1).rem_euclid(2) as usize;}else if self.bank==1{self.focus=6+(self.focus as i32-6+input.knob1).rem_euclid(6) as usize;}else{self.focus=(self.focus as i32+input.knob1).rem_euclid(6) as usize;}}
+        if input.knob2!=0{let f=self.focus;if self.bank==8{self.command(213,(self.factory_slot as i32+input.knob2).rem_euclid(4) as f32);}else if self.bank==4{self.command(148,self.patch.nodes[self.patch.selected].depth+input.knob2 as f32*0.01);}else if self.bank==5{self.command(160+f as i32,self.patch.macros[f]+input.knob2 as f32*0.01);}else if self.bank==6{self.command(174+f as i32,self.layers.controls[f]+input.knob2 as f32*0.01);}else if self.bank==7{let n=self.graph.nodes[self.graph.selected];self.command(if f==0{199}else{201},(if f==0{n.amount}else{n.depth})+input.knob2 as f32*0.01);}else if f<6{self.command(20+f as i32,self.params[f]+input.knob2 as f32*0.01);}else{self.command(90+(f-6) as i32,self.renderer.optics[f-6]+input.knob2 as f32*0.01);}}
         let edges=std::array::from_fn::<bool,16,_>(|i|input.grid[i]&&!self.held[i]);self.held=input.grid;
         for (i,e) in edges.into_iter().enumerate(){if !e{continue}match i{0..=7=>self.command(i as i32,0.),8..=11=>self.command(10+(i-8) as i32,0.),12=>self.command(32,0.),13=>self.command(33,0.),14=>self.command(35,0.),15=>self.command(31,0.),_=>{}}}
         if input.nav_select||input.knob1_press{self.command(33,0.);}
@@ -495,9 +522,9 @@ impl App for PsycheApp{
         else{self.command(x as i32,y);}
     }
     fn slint_rows(&self)->Vec<(String,String,bool)>{self.rows()}
-    fn slint_selected(&self)->usize{if self.bank==4{37}else if self.bank==5{40+self.focus}else if self.bank==6{56+self.focus}else if self.bank==7{if self.focus==0{70}else{72}}else if self.focus<6{self.focus}else{24+self.focus-6}}
-    fn slint_row_shapes(&self)->Vec<RowShape>{let mut r=vec![RowShape::Plain;PATCH_ROWS];for i in 0..6{r[24+i]=RowShape::Slider(self.renderer.optics[i]);}r[30]=RowShape::choice(self.bank,8);r[31]=RowShape::choice(self.route,3);for i in 0..6{r[i]=RowShape::Slider(self.params[i]);}r[6]=RowShape::choice(self.mode,16);r[7]=RowShape::choice(self.palette,4);r[9]=RowShape::choice(self.signal,5);r[10]=RowShape::choice(self.target,5);r[11]=RowShape::Toggle(self.paused);r[32]=RowShape::choice(self.patch.selected,4);r[33]=RowShape::Toggle(self.patch.enabled);r[37]=RowShape::Slider(self.patch.nodes[self.patch.selected].depth);for i in 0..8{r[40+i]=RowShape::Slider(self.patch.macros[i]);}r[52]=RowShape::Toggle(self.layers.enabled);r[53]=RowShape::choice(self.layers.mode,16);r[54]=RowShape::choice(self.layers.palette,4);r[55]=RowShape::choice(self.layers.blend,5);for i in 0..7{r[56+i]=RowShape::Slider(self.layers.controls[i]);}let g=&self.graph;let n=g.nodes[g.selected];r[64]=RowShape::choice(g.selected,4);r[65]=RowShape::Toggle(g.enabled);r[66]=RowShape::choice(g.output,8);r[67]=RowShape::choice(n.a,4+g.selected);r[68]=RowShape::choice(n.b,4+g.selected);r[69]=RowShape::choice(n.op,10);r[70]=RowShape::Slider(n.amount);r[71]=RowShape::choice(n.modulation,18);r[72]=RowShape::Slider(n.depth);r}
-    fn adjust_setting(&mut self,i:usize,d:i32){if i<6{self.command(20+i as i32,self.params[i]+d as f32*0.01)}else{match i{6=>self.command(110+(self.mode as i32+d).rem_euclid(16),0.),7=>self.command(10+(self.palette as i32+d).rem_euclid(4),0.),8=>self.cycle(d),9=>self.command(40+(self.signal as i32+d).rem_euclid(5),0.),10=>self.command(50+(self.target as i32+d).rem_euclid(5),0.),11=>self.command(33,0.),24..=29=>self.command(90+(i-24) as i32,self.renderer.optics[i-24]+d as f32*0.01),30=>{let b=(self.bank as i32+d).rem_euclid(8);self.command(if b<4{60+b}else{63+b},0.);},31=>self.select_route((self.route as i32+d).rem_euclid(3) as usize),32=>self.command(140+(self.patch.selected as i32+d).rem_euclid(4),0.),33=>self.command(144,0.),37=>self.command(148,self.patch.nodes[self.patch.selected].depth+d as f32*0.01),40..=47=>self.command(160+(i-40) as i32,self.patch.macros[i-40]+d as f32*0.01),52=>self.command(170,0.),53=>self.command(171,(self.layers.mode as i32+d).rem_euclid(16) as f32),54=>self.command(172,(self.layers.palette as i32+d).rem_euclid(4) as f32),55=>self.command(173,(self.layers.blend as i32+d).rem_euclid(5) as f32),56..=62=>self.command(174+(i-56) as i32,self.layers.controls[i-56]+d as f32*0.01),64=>self.command(190+(self.graph.selected as i32+d).rem_euclid(4),0.),65=>self.command(194,0.),66=>self.command(195,(self.graph.output as i32+d).rem_euclid(8) as f32),67..=69|71=>{let g=&self.graph;let n=g.nodes[g.selected];let (cmd,val,count)=match i{67=>(196,n.a,4+g.selected),68=>(197,n.b,4+g.selected),69=>(198,n.op,10),_=>(200,n.modulation,18)};self.command(cmd,(val as i32+d).rem_euclid(count as i32) as f32);},70=>self.command(199,self.graph.nodes[self.graph.selected].amount+d as f32*0.01),72=>self.command(201,self.graph.nodes[self.graph.selected].depth+d as f32*0.01),_=>{}}}}
+    fn slint_selected(&self)->usize{if self.bank==4{37}else if self.bank==5{40+self.focus}else if self.bank==6{56+self.focus}else if self.bank==7{if self.focus==0{70}else{72}}else if self.bank==8{75}else if self.focus<6{self.focus}else{24+self.focus-6}}
+    fn slint_row_shapes(&self)->Vec<RowShape>{let mut r=vec![RowShape::Plain;PATCH_ROWS];for i in 0..6{r[24+i]=RowShape::Slider(self.renderer.optics[i]);}r[30]=RowShape::choice(self.bank,9);r[31]=RowShape::choice(self.route,3);for i in 0..6{r[i]=RowShape::Slider(self.params[i]);}r[6]=RowShape::choice(self.mode,16);r[7]=RowShape::choice(self.palette,4);r[9]=RowShape::choice(self.signal,5);r[10]=RowShape::choice(self.target,5);r[11]=RowShape::Toggle(self.paused);r[32]=RowShape::choice(self.patch.selected,4);r[33]=RowShape::Toggle(self.patch.enabled);r[37]=RowShape::Slider(self.patch.nodes[self.patch.selected].depth);for i in 0..8{r[40+i]=RowShape::Slider(self.patch.macros[i]);}r[52]=RowShape::Toggle(self.layers.enabled);r[53]=RowShape::choice(self.layers.mode,16);r[54]=RowShape::choice(self.layers.palette,4);r[55]=RowShape::choice(self.layers.blend,5);for i in 0..7{r[56+i]=RowShape::Slider(self.layers.controls[i]);}let g=&self.graph;let n=g.nodes[g.selected];r[64]=RowShape::choice(g.selected,4);r[65]=RowShape::Toggle(g.enabled);r[66]=RowShape::choice(g.output,8);r[67]=RowShape::choice(n.a,4+g.selected);r[68]=RowShape::choice(n.b,4+g.selected);r[69]=RowShape::choice(n.op,10);r[70]=RowShape::Slider(n.amount);r[71]=RowShape::choice(n.modulation,18);r[72]=RowShape::Slider(n.depth);r[75]=RowShape::choice(self.preset_slot,8);r[77]=RowShape::choice(self.factory_slot,4);r}
+    fn adjust_setting(&mut self,i:usize,d:i32){if i<6{self.command(20+i as i32,self.params[i]+d as f32*0.01)}else{match i{6=>self.command(110+(self.mode as i32+d).rem_euclid(16),0.),7=>self.command(10+(self.palette as i32+d).rem_euclid(4),0.),8=>self.cycle(d),9=>self.command(40+(self.signal as i32+d).rem_euclid(5),0.),10=>self.command(50+(self.target as i32+d).rem_euclid(5),0.),11=>self.command(33,0.),24..=29=>self.command(90+(i-24) as i32,self.renderer.optics[i-24]+d as f32*0.01),30=>{let b=(self.bank as i32+d).rem_euclid(9);self.command(if b<4{60+b}else{63+b},0.);},31=>self.select_route((self.route as i32+d).rem_euclid(3) as usize),32=>self.command(140+(self.patch.selected as i32+d).rem_euclid(4),0.),33=>self.command(144,0.),37=>self.command(148,self.patch.nodes[self.patch.selected].depth+d as f32*0.01),40..=47=>self.command(160+(i-40) as i32,self.patch.macros[i-40]+d as f32*0.01),52=>self.command(170,0.),53=>self.command(171,(self.layers.mode as i32+d).rem_euclid(16) as f32),54=>self.command(172,(self.layers.palette as i32+d).rem_euclid(4) as f32),55=>self.command(173,(self.layers.blend as i32+d).rem_euclid(5) as f32),56..=62=>self.command(174+(i-56) as i32,self.layers.controls[i-56]+d as f32*0.01),64=>self.command(190+(self.graph.selected as i32+d).rem_euclid(4),0.),65=>self.command(194,0.),66=>self.command(195,(self.graph.output as i32+d).rem_euclid(8) as f32),67..=69|71=>{let g=&self.graph;let n=g.nodes[g.selected];let (cmd,val,count)=match i{67=>(196,n.a,4+g.selected),68=>(197,n.b,4+g.selected),69=>(198,n.op,10),_=>(200,n.modulation,18)};self.command(cmd,(val as i32+d).rem_euclid(count as i32) as f32);},70=>self.command(199,self.graph.nodes[self.graph.selected].amount+d as f32*0.01),72=>self.command(201,self.graph.nodes[self.graph.selected].depth+d as f32*0.01),75=>self.command(210,(self.preset_slot as i32+d).rem_euclid(8) as f32),77=>self.command(213,(self.factory_slot as i32+d).rem_euclid(4) as f32),_=>{}}}}
     fn supports_pad_lock(&self)->bool{true}
     fn hint(&self)->String{"Touch the picture • Pads 1–8 engines • 9–12 palettes • 13 DJ • 14 hold • 15 reset • 16 source".into()}
     fn draw(&mut self,fb:&mut FrameBuffer){
