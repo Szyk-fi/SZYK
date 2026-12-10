@@ -3,9 +3,9 @@
 #include <vector>
 // Included after the projector's GL shader utilities, while a GL context exists.
 class MaterialPlate {
- GLuint tex[2][4]{},fb[2]{},prog=0,contactProg=0,pigmentProg=0,drainProg=0,surfaceProg=0;
+ GLuint tex[2][4]{},fb[2]{},prog=0,contactProg=0,pigmentProg=0,drainProg=0,surfaceProg=0,extensionProg=0;
  GLuint drainTex[2]{},drainFb[2]{};int drainFront=0;bool drainValid=false;
- float contactStrength=.75f,naturalInit=.8f,rounding=.85f,settling=0.f,drainage=0.f,surfaceFlow=0.f;
+ float contactStrength=.75f,naturalInit=.8f,rounding=.85f,settling=0.f,drainage=0.f,surfaceFlow=0.f,extension=0.f,stretchAngle=0.f,stretchRadius=.25f;
  int front=0;
  int N=512;
  bool previousPhysical=false;
@@ -45,13 +45,17 @@ public:
   N=quality=="high"?1024:quality=="performance"?256:512;
   if(const char* x=std::getenv("ROVE_LIQUID_MATERIAL_GRID")){char* end=nullptr;long n=std::strtol(x,&end,10);if(end!=x&&*end==0)N=int(std::clamp(n,256L,1024L));}
   std::fprintf(stderr,"LIQUID LIGHT material grid: %d x %d\n",N,N);
-  prog=program(root+"/material.frag");contactProg=program(root+"/contact.frag");pigmentProg=program(root+"/pigment.frag");drainProg=program(root+"/drain.frag");surfaceProg=program(root+"/surface_flow.frag");
+  prog=program(root+"/material.frag");contactProg=program(root+"/contact.frag");pigmentProg=program(root+"/pigment.frag");drainProg=program(root+"/drain.frag");surfaceProg=program(root+"/surface_flow.frag");extensionProg=program(root+"/extension.frag");
   if(const char* x=std::getenv("ROVE_LIQUID_CONTACT")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))contactStrength=std::clamp(value,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_NATURAL_INIT")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))naturalInit=std::clamp(value,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_ROUNDING")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))rounding=std::clamp(value,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_SETTLING")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))settling=std::clamp(value,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_DRAINAGE")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))drainage=std::clamp(value,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_SURFACE_FLOW")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))surfaceFlow=std::clamp(value,0.f,1.f);}
+  auto readStretch=[](const char* name,float fallback,float lo,float hi){const char* x=std::getenv(name);if(!x)return fallback;char* end=nullptr;float value=std::strtof(x,&end);return end!=x&&*end==0&&std::isfinite(value)?std::clamp(value,lo,hi):fallback;};
+  extension=readStretch("ROVE_LIQUID_EXTENSION",0.f,-1.f,1.f);
+  stretchAngle=readStretch("ROVE_LIQUID_STRETCH_ANGLE",0.f,-3.141593f,3.141593f);
+  stretchRadius=readStretch("ROVE_LIQUID_STRETCH_RADIUS",.25f,.06f,.45f);
   glGenFramebuffers(2,fb);
   const GLenum targets[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2,GL_COLOR_ATTACHMENT3};
   for(int j=0;j<2;j++){
@@ -67,11 +71,14 @@ public:
   }
   glBindFramebuffer(GL_FRAMEBUFFER,0);
  }
- ~MaterialPlate(){glDeleteTextures(4,tex[0]);glDeleteTextures(4,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);glDeleteProgram(contactProg);glDeleteProgram(pigmentProg);glDeleteProgram(drainProg);glDeleteProgram(surfaceProg);glDeleteTextures(2,drainTex);glDeleteFramebuffers(2,drainFb);}
+ ~MaterialPlate(){glDeleteTextures(4,tex[0]);glDeleteTextures(4,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);glDeleteProgram(contactProg);glDeleteProgram(pigmentProg);glDeleteProgram(drainProg);glDeleteProgram(surfaceProg);glDeleteProgram(extensionProg);glDeleteTextures(2,drainTex);glDeleteFramebuffers(2,drainFb);}
  MaterialPlate(const MaterialPlate&)=delete;
  void setContactStrength(float value){contactStrength=std::clamp(value,0.f,1.f);}
  void setNaturalInit(float value){naturalInit=std::clamp(value,0.f,1.f);}
  void setRounding(float value){rounding=std::clamp(value,0.f,1.f);}
+ void setExtension(float value){extension=std::clamp(value,-1.f,1.f);}
+ void setStretchAngle(float value){stretchAngle=std::clamp(value,-3.141593f,3.141593f);}
+ void setStretchRadius(float value){stretchRadius=std::clamp(value,.06f,.45f);}
  void setSurfaceFlow(float value){surfaceFlow=std::clamp(value,0.f,1.f);}
  void setSettling(float value){settling=std::clamp(value,0.f,1.f);}
  void setDrainage(float value){if((drainage>0.f)!=(value>0.f))drainValid=false;drainage=std::clamp(value,0.f,1.f);}
@@ -90,6 +97,10 @@ public:
   v2(prog,"center",cx,cy);v2(prog,"pressCenter",px,py);v2(prog,"texel",1.f/N,1.f/N);
   glUniform3fv(glGetUniformLocation(prog,"dye"),1,dye.data());glDrawArrays(GL_TRIANGLES,0,3);
   front=1-front;
+  if(!reset&&physicalFlow&&std::abs(extension)>0.f){
+   bindState(extensionProg);f(extensionProg,"extension",extension);f(extensionProg,"stretchAngle",stretchAngle);f(extensionProg,"stretchRadius",stretchRadius);v2(extensionProg,"stretchCenter",cx,cy);
+   glDrawArrays(GL_TRIANGLES,0,3);front=1-front;
+  }
   if(!reset&&physicalFlow&&(contactStrength>0.f||rounding>0.f)){
    if(drainage>0.f)stepDrain(pressure);
    bindState(contactProg);
