@@ -146,7 +146,7 @@ export component PsychePanel inherits Rectangle {
                 spacing:3px;
                 HorizontalLayout {
                     height:25px;spacing:3px;
-                    for i in 4:PsyKey {label:"N"+(i+1)+" / "+round(root.values[48+i]*100)+"%";lit:root.node==i;activate=>{root.action(140+i,0);}}
+                    for i in 4:PsyKey {label:"N\{i+1} / \{round(root.values[48+i]*100)}%";lit:root.node==i;activate=>{root.action(140+i,0);}}
                     PsyKey {label:root.values[33]>0.5?"PATCH ON":"BYPASS";lit:root.values[33]>0.5;activate=>{root.action(144,0);}}
                 }
                 HorizontalLayout {
@@ -169,7 +169,7 @@ export component PsychePanel inherits Rectangle {
                 for r in 2:HorizontalLayout {
                     spacing:3px;
                     for i in 4:PsyFader {
-                        label:"MACRO "+(r*4+i+1);value:root.values[40+r*4+i];
+                        label:"MACRO \{r*4+i+1}";value:root.values[40+r*4+i];
                         focused:root.values[12]==r*4+i;
                         edit(v)=>{root.action(160+r*4+i,v);}
                     }
