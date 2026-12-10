@@ -48,11 +48,12 @@ window.PsycheQuick=(function createQuick(){
     panel.hidden=!modular;
     if(audioControls){
       const host=modular?el('psy-quick-input'):audioHome;
-      if(audioControls.parentElement!==host)host.prepend(audioControls);
+      if(audioControls.parentElement!==host){if(modular)host.prepend(audioControls);else host.insertBefore(audioControls,el('bars'));}
     }
     const nodes=api.graph.nodes.filter(n=>n.type!=='delay');
     const old=selection;
     if(api.selected&&api.selected!==api.lastSelected&&nodes.some(n=>n.id===api.selected))selection=api.selected;
+    api.lastSelected=api.selected;
     if(!nodes.some(n=>n.id===selection))selection=nodes[0]?.id||'';
     const n=node();
     if(old!==selection){target=prefer(n);message='';}
