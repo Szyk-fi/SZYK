@@ -1820,6 +1820,10 @@ No ports (a screen-only app).
 | out | audio Blinds: Out 4 | audio | wired | declared on the AudioBus |
 | out | Blinds: Out 1–4 (4) | CV | works | moved in the audit |
 
+### DJ
+
+No ports (a screen-only app).
+
 ### Ears
 
 | dir | port | kind | status | note |
@@ -1900,6 +1904,14 @@ No ports (a screen-only app).
 | out | Links: Sum 1–2 (2) | CV | unverified | declared; did not move in the generic scenario |
 | out | Links: Mix | level | unverified | declared; did not move in the generic scenario |
 
+### LIQUID LIGHT
+
+No ports (a screen-only app).
+
+### MILK
+
+No ports (a screen-only app).
+
 ### Peaks
 
 | dir | port | kind | status | note |
@@ -1921,6 +1933,10 @@ No ports (a screen-only app).
 |---|---|---|---|---|
 | out | audio Podcast | audio | wired | declared on the AudioBus |
 | out | audio Podcast Mix-Minus | audio | wired | declared on the AudioBus |
+
+### Prism 3D
+
+No ports (a screen-only app).
 
 ### Probe
 
@@ -2052,4 +2068,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-142 apps. Port rows: 387 works, 795 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.
+146 apps. Port rows: 387 works, 795 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.
