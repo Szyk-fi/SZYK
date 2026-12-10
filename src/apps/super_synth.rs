@@ -79,6 +79,7 @@ struct SuperSynth {
     focus: Option<usize>,
     hop: i32,
     down: bool,
+    initialized: bool,
     touch_note: Option<u8>,
     keys: [u8; 128],
     input_keys: [u8; 128],
@@ -87,7 +88,7 @@ impl SuperSynth {
     fn new(notes: Arc<NoteBus>, mixer: Option<Arc<MixerBus>>, audio: Option<Arc<AudioBus>>) -> Self {
         let parts = std::array::from_fn(|i| Part::new(notes.register_source_routed(NAMES[i], NONE)));
         Self { notes, mixer, audio, parts, selected: 0, tone_page: 0, octave: 0, page: 0,
-            focus: None, hop: 0, down: false, touch_note: None, keys: [0;128], input_keys: [0;128] }
+            focus: None, hop: 0, down: false, initialized: false, touch_note: None, keys: [0;128], input_keys: [0;128] }
     }
     fn name(&self, i: usize) -> String {
         let r = self.parts[i].out.route();
@@ -102,6 +103,8 @@ impl SuperSynth {
         self.select(i);
     }
     fn choose_defaults(&mut self) {
+        if self.initialized { return; }
+        self.initialized = true;
         if self.parts.iter().any(|p| p.out.external()) { return; }
         if let Some((slot,_,_)) = self.notes.instruments().into_iter().find(|(_,n,_)| n == "Plaits") {
             self.parts[0].out.set_route(slot);
@@ -127,7 +130,11 @@ impl SuperSynth {
     fn send(&mut self) {
         self.keys = self.input_keys;
         if let Some(n) = self.touch_note { self.keys[n as usize] = self.keys[n as usize].max(100); }
-        for p in &mut self.parts { p.sync(&self.keys); }
+        let available = self.notes.instruments();
+        for p in &mut self.parts {
+            if p.out.external() && !available.iter().any(|(slot,_,_)| *slot == p.out.route()) { p.out.set_route(NONE); }
+            p.sync(&self.keys);
+        }
     }
     fn tone_edit(&mut self, row: usize, delta: i32) {
         let slot = self.parts[self.selected].out.route();
@@ -331,6 +338,16 @@ impl App for SuperSynth {
     fn slint_pointer_wide(&mut self,x:f32,y:f32,view_x:f32)->bool {self.touch(x,y,view_x)}
     fn focus_panel(&mut self)->Option<usize>{self.focus.take()}
     fn take_panel_hop(&mut self)->i32{std::mem::take(&mut self.hop)}
+    fn slint_rows(&self)->Vec<(String,String,bool)> {
+        let mut rows=Vec::new();
+        for i in 0..N {
+            rows.push((format!("Plays {}",(b'A'+i as u8) as char),self.name(i),false));
+            for setting in self.notes.instrument_settings(self.parts[i].out.route()) {
+                rows.push((format!("  {}",setting.label),setting.value,false));
+            }
+        }
+        rows
+    }
     fn hint(&self)->String {"PADS PLAY / SLIDE TO EDIT / HOME RELEASES NOTES".into()}
     fn tick(&mut self,input:&Input) {
         self.input_keys=input.midi_keys.0;
