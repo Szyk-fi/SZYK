@@ -61,3 +61,16 @@ impl Recorder {
         Ok(final_path)
     }
 }
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]fn capture_is_real_and_disabled_when_stopped(){
+        let r=Recorder::new();let at=r.tap.position();
+        r.capture(&[0.3,-0.4],2,48000.);assert_eq!(r.tap.position(),at);
+        r.tap.on.store(true,Ordering::Release);
+        r.capture(&[0.3,-0.4,0.2,-0.1],2,48000.);r.stop();
+        let mut v=vec![];r.tap.drain(at,&mut v);
+        assert_eq!(v,vec![0.3,-0.4,0.2,-0.1]);assert_eq!(r.tap.format(),(48000,2));
+    }
+}
