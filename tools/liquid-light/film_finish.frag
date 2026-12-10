@@ -2,7 +2,7 @@
 in vec2 uv;out vec4 color;
 uniform sampler2D projection;
 uniform float halation,filmGrain,lampDrift,clockTime,feather,roundness;
-uniform int viewMode;
+uniform int viewMode,haloTaps;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 linearSample(vec2 p){return pow(max(texture(projection,clamp(p,vec2(0),vec2(1))).rgb,0.),vec3(2.2));}
@@ -17,12 +17,14 @@ void main(){
  // Two spatial scales, normalized to the image height rather than pixel count.
  if(halation>.001){
   vec3 scatter=vec3(0);float radius=max(1.,res.y/720.);
+  int taps=clamp(haloTaps,4,8);
   for(int j=0;j<8;j++){
-   float a=6.2831853*(float(j)+.5)/8.;vec2 d=vec2(cos(a),sin(a))*pixel*radius;
+   if(j>=taps)break;
+   float a=6.2831853*(float(j)+.5)/float(taps);vec2 d=vec2(cos(a),sin(a))*pixel*radius;
    vec3 near=linearSample(uv+d*2.7),far=linearSample(uv+d*7.5);
    scatter+=near*smoothstep(.33,.86,max(near.r,max(near.g,near.b)))*.7+far*smoothstep(.46,.93,max(far.r,max(far.g,far.b)))*.3;
   }
-  scatter*=.125;
+  scatter/=float(taps);
   vec3 spill=vec3(scatter.r*.72+scatter.g*.14+scatter.b*.06,scatter.g*.27+scatter.r*.06,scatter.b*.10);
   lin+=spill*halation*.19*mask*(1.-clamp(lum(lin),0.,1.));
  }
