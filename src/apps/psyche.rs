@@ -459,6 +459,18 @@ mod tests {
         assert_eq!(a.effective[1],0.2);
     }
     #[test]
+    fn multiple_routes_retain_settings_and_sum(){
+        let bus=Arc::new(AudioBus::new());let published=bus.register("DJ");
+        let mut a=PsycheApp::new(bus);a.command(32,0.);
+        a.command(21,0.1);a.command(25,0.2);a.command(51,0.);
+        a.command(65,0.);a.command(40,0.);a.command(51,0.);a.command(25,0.3);
+        a.command(64,0.);assert_eq!(a.params[5],0.2);
+        *published.lock().unwrap()=(0..N).map(|i|(std::f32::consts::TAU*120.*i as f32/NOMINAL_RATE).sin()*0.5).collect();
+        a.update();let expected=(0.1+a.level()*0.5).min(1.0);assert!((a.effective[1]-expected).abs()<1e-5);
+        a.command(61,0.);a.command(91,0.7);assert_eq!(a.renderer.optics[1],0.7);
+        a.command(63,0.);a.command(125,0.);assert_eq!(a.mode,15);assert_eq!(a.renderer.optics[1],0.7);
+    }
+    #[test]
     fn bass_and_treble_are_distinct_and_silence_is_zero() {
         let mut a=Analysis::new();
         let sine=|hz:f32| (0..N).map(|i| (std::f32::consts::TAU*hz*i as f32/NOMINAL_RATE).sin()*0.5).collect::<Vec<_>>();
