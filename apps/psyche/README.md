@@ -39,9 +39,9 @@ spectral centroid; RMS and a decaying positive RMS-change envelope are
 also available. The analysis assumes a nominal 48 kHz sample rate.
 The full graph exposes Live RMS, Live Onset and Live Centroid as additional
 modulation sources. Live Onset is a coarse transient estimate, not beat,
-kick or snare classification. The ordinary Beat source remains a tempo LFO.
+kick or snare classification. Beat, Step, Triangle, Ramp and Noise modulation can now follow the shared ROVE transport.
 The lab uses live bass when there is no locally playing audio. The live
-monitor does not implement audio-clock synchronization, multi-stem analysis,
+monitor does not implement sample-accurate browser rendering, multi-stem analysis,
 native Slint rendering or GPU compute. Local media stays in the browser.
 
 ## Verification and next steps
@@ -64,3 +64,45 @@ cargo run --release --example slint_home_live
 The next integration stage should use the actual audio sample clock and
 multi-source analysis, then move the browser renderer into a native
 GPU-backed app surface. Do not confuse this companion with that port.
+
+
+## Performance timeline (transport integration)
+
+Open MODULAR in the workstation. The new Performance / Parameter Locks
+panel follows the device's shared Clock by default, using its beat position,
+tempo, running flag, epoch and beats per bar from the feature endpoint.
+The original Step source still has 16 steps. Beat, Triangle, Ramp and
+Noise use the same quarter-note position. Choose LOCAL TEMPO in the
+Performance panel to return to the patch's own BPM and animation clock.
+The clock is a read-only follower: PSYCHE cannot start/stop ROVE.
+
+There are four assignable lanes of 64 sixteenth-note steps (16 quarter
+notes; four bars in 4/4). Use PREV 16 / NEXT 16 to change pages. Assign a
+node and a parameter per lane; tap a step to cycle through an empty lock
+and 0/25/50/75/100, or type the desired exact value into the selected
+step's number field. Enable LOCKS ON. A blank step uses the existing
+parameter; a lock is evaluated before ordinary modulation. If lanes
+address the same parameter, the last matching lane wins. Graph exports
+include the optional, versioned performance object. Old version-1 graphs
+without that object still load. Lane matching includes node id, type and
+FX engine id, so a lock does not unintentionally control a replacement FX
+engine. Changing the lane's assigned node clears that lane's locks.
+Performance edits are not part of the structural graph undo history.
+
+The host clock is driven by the simulator audio callback, but the
+companion receives snapshots roughly every 75 ms and extrapolates for
+at most 100 ms. On disconnect it holds the last estimated beat; on stop
+it holds the received beat. This is beat-following, not sample-accurate
+visual output, and latency/jitter remain to be measured with real ROVE.
+The timeline loops every 64 sixteenths regardless of time signature.
+No shared transport or audio callback files were changed.
+
+Validation: eight isolated JavaScript logic checks passed; the actual
+performance.js blob was checked with Node syntax validation and loaded
+into the browser workstation with the same Rust injection markers.
+Eight Chromium checks passed using mocked features: factory counts,
+existing live sources, timeline controls and cursor, parameter lock,
+graph round-trip, paging, timing switch, and disconnect hold. WebGL2
+was unavailable in that environment, so full rendered playback and
+native Cargo compilation remain unverified. Run test_companion.py
+for browser regression tests in a checkout.
