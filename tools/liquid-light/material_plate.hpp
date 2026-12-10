@@ -4,7 +4,7 @@
 // Included after the projector's GL shader utilities, while a GL context exists.
 class MaterialPlate {
  GLuint tex[2][4]{},fb[2]{},prog=0,contactProg=0;
- float contactStrength=.75f;
+ float contactStrength=.75f,naturalInit=.8f;
  int front=0;
  int N=512;
  bool previousPhysical=false;
@@ -17,6 +17,7 @@ public:
   std::fprintf(stderr,"LIQUID LIGHT material grid: %d x %d\n",N,N);
   prog=program(root+"/material.frag");contactProg=program(root+"/contact.frag");
   if(const char* x=std::getenv("ROVE_LIQUID_CONTACT")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))contactStrength=std::clamp(value,0.f,1.f);}
+  if(const char* x=std::getenv("ROVE_LIQUID_NATURAL_INIT")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))naturalInit=std::clamp(value,0.f,1.f);}
   glGenFramebuffers(2,fb);
   const GLenum targets[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2,GL_COLOR_ATTACHMENT3};
   for(int j=0;j<2;j++){
@@ -35,6 +36,7 @@ public:
  ~MaterialPlate(){glDeleteTextures(4,tex[0]);glDeleteTextures(4,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);glDeleteProgram(contactProg);}
  MaterialPlate(const MaterialPlate&)=delete;
  void setContactStrength(float value){contactStrength=std::clamp(value,0.f,1.f);}
+ void setNaturalInit(float value){naturalInit=std::clamp(value,0.f,1.f);}
  void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,float fingering,float marangoni,float filament,float micrograin,float capillary,const std::array<float,3>& dye,bool physicalFlow,float ratio,float gap,float drive,float sourceRadius,float px2,float py2,float squeeze2,float tiltX,float tiltY){
   if(reset||physicalFlow!=previousPhysical)darcy.clear();
   previousPhysical=physicalFlow;
@@ -44,7 +46,7 @@ public:
   for(int k=0;k<4;k++){glActiveTexture(GL_TEXTURE0+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
   glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,darcy.velocity());i(prog,"darcyVelocity",4);i(prog,"physicalFlow",physicalFlow);
   i(prog,"phaseIn",0);i(prog,"oilIn",1);i(prog,"waterIn",2);i(prog,"filmIn",3);f(prog,"filmMobility",mobility);f(prog,"fingering",fingering);f(prog,"marangoni",marangoni);f(prog,"filament",filament);f(prog,"micrograin",micrograin);f(prog,"capillary",capillary);
-  i(prog,"reset",reset);i(prog,"drip",drip);i(prog,"carrier",carrier);i(prog,"recipe",recipe);
+  f(prog,"naturalInit",naturalInit);i(prog,"reset",reset);i(prog,"drip",drip);i(prog,"carrier",carrier);i(prog,"recipe",recipe);
   f(prog,"time",time);f(prog,"seed",seed);f(prog,"speed",speed);f(prog,"viscosity",viscosity);f(prog,"tension",tension);
   f(prog,"diffusion",diffusion);f(prog,"bleed",bleed);f(prog,"branching",branching);f(prog,"spread",spread);f(prog,"radius",radius);f(prog,"pressure",pressure);
   v2(prog,"center",cx,cy);v2(prog,"pressCenter",px,py);v2(prog,"texel",1.f/N,1.f/N);
