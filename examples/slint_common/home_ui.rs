@@ -1404,7 +1404,7 @@ slint::slint! {
             state:root.psyche-state; values:root.psyche-values; preview:root.psyche-preview; portrait:root.psyche-portrait;
             action(i,v)=>{root.psyche-action(i,v);}
             touch-image(x,y)=>{root.psyche-touch(x,y);}
-            rotate(v)=>{root.psyche-portrait=v;root.psyche-rotate(v);}
+            rotate(v)=>{root.psyche-portrait=v;root.psyche-action(34,v?1.0:0.0);root.psyche-rotate(v);}
         }
         if root.dj-active : DjPanel {
             x:0px; y:0px; width:root.display-width; height:root.body-height;
