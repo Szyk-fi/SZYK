@@ -378,7 +378,7 @@ impl PsycheApp {
             148=>self.patch.nodes[self.patch.selected].depth=v.clamp(0.,1.),
             149=>self.patch.nodes[self.patch.selected].target=(v.round() as usize).min(5),
             150=>self.patch.nodes[self.patch.selected]=PatchNode::new(),
-            160..=167=>self.patch.macros[(cmd-160) as usize]=v.clamp(0.,1.),
+            160..=167=>{let i=(cmd-160) as usize;self.patch.macros[i]=v.clamp(0.,1.);if self.bank==5{self.focus=i;}},
             90..=95=>{self.focus=6+(cmd-90) as usize;self.renderer.optics[(cmd-90) as usize]=v.clamp(0.,1.);},
             // Explicit desktop diagnostics only (not on the native panel).
             80|81=>{if !cfg!(test){if self.bridge.is_none(){match Bridge::start(self.bus.clone(),self.source.clone()){Ok(b)=>self.bridge=Some(b),Err(e)=>{self.status=e.to_string();return;}}}
