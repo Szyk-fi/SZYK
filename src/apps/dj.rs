@@ -86,11 +86,12 @@ impl DjApp {
             5=>self.page=self.page.saturating_sub(1),
             6=>{if (self.page+1)*8<self.files.len(){self.page+=1}},
             7=>self.silence(),
-            8=>self.cross.set(v.clamp(0.,1.)),
-            9=>self.master.set(v.clamp(0.,1.)),
+            8=>{self.focus=0;self.cross.set(v.clamp(0.,1.));},
+            9=>{self.focus=1;self.master.set(v.clamp(0.,1.));},
             10..=17=>self.load((cmd-10) as usize),
             100..=199=>{
                 let k=((cmd-100)/25) as usize;let op=(cmd-100)%25;
+                if (2..=6).contains(&op){self.focus=op as usize;}
                 let mut d=self.decks[k].lock().unwrap();
                 match op{
                     0=>{if !d.busy&&d.clip.is_some(){d.playing=!d.playing;if d.playing&&d.position()>=0.99999{d.pos=0.}}},
@@ -117,22 +118,22 @@ impl DjApp {
             let text=|n:&str,v:String|(n.into(),v,false);
             let name=d.clip.as_ref().map_or("No track".into(),|c|c.name.clone());
             let cues=d.cues.iter().enumerate().fold(0u32,|m,(i,c)|m|if c.is_some(){1<<i}else{0});
-            let w=d.wave.iter().map(|x|format!("{x:.4}")).collect::<Vec<_>>().join(",");
+            let wave=d.wave; let playing=d.playing; let position=d.position(); let seconds=d.seconds(); let duration=d.duration(); let gain=d.gain; let rate=d.rate; let eq=d.eq; let loop_text=if d.loop_range.is_some(){"EXIT"}else if d.loop_in.is_some(){"OUT"}else{"IN"}; let status=d.status.clone(); let side=d.side; drop(d);
+            let w=wave.iter().map(|x|format!("{x:.4}")).collect::<Vec<_>>().join(",");
             r.extend([
-                text("Track",name),text("Play",if d.playing{"ON"}else{"OFF"}.into()),
-                text("Position",format!("{:.3}",d.position())),
-                text("Time",format!("{} / {}",timestamp(d.seconds()),timestamp(d.duration()))),
-                text("Gain",format!("{:.3}",d.gain)),text("Rate",format!("{:.3}",d.rate)),
-                text("Low",format!("{:.1}",d.eq[0])),text("Mid",format!("{:.1}",d.eq[1])),text("High",format!("{:.1}",d.eq[2])),
-                text("Loop",if d.loop_range.is_some(){"EXIT"}else if d.loop_in.is_some(){"OUT"}else{"IN"}.into()),
-                text("Cues",cues.to_string()),text("Waveform",w),
-                text("Status",d.status.clone()),text("Side",LETTERS[d.side].into()),
+                text("Track",name),text("Play",if playing{"ON"}else{"OFF"}.into()),
+                text("Position",format!("{:.3}",position)),
+                text("Time",format!("{} / {}",timestamp(seconds),timestamp(duration))),
+                text("Gain",format!("{:.3}",gain)),text("Rate",format!("{:.3}",rate)),
+                text("Low",format!("{:.1}",eq[0])),text("Mid",format!("{:.1}",eq[1])),text("High",format!("{:.1}",eq[2])),
+                text("Loop",loop_text.into()),text("Cues",cues.to_string()),text("Waveform",w),
+                text("Status",status),text("Side",LETTERS[side].into()),
             ]);
         }
         r.extend([("Deck".into(),self.selected.to_string(),false),("Crossfader".into(),format!("{:.3}",self.cross.get()),false),
             ("Master".into(),format!("{:.3}",self.master.get()),false),("Library".into(),self.status.clone(),false),
-            ("Page".into(),format!("{} / {}",self.page+1,self.files.len().div_ceil(8).max(1)),false)]);
-        while r.len()<FILE_START{r.push(("".into(),"".into(),false));}
+            ("Page".into(),format!("{} / {}",self.page+1,self.files.len().div_ceil(8).max(1)),false),("Focused slider".into(),self.focus.to_string(),false)]);
+        while r.len()<FILE_START{r.push(("Reserved".into(),"—".into(),false));}
         for i in 0..8{let name=self.files.get(self.page*8+i).and_then(|p|p.file_name()).map_or(String::new(),|n|n.to_string_lossy().into_owned());r.push(("File".into(),name,false));}
         r
     }
@@ -156,7 +157,29 @@ impl App for DjApp {
     fn background_tick(&mut self){self.poll()}
     fn slint_pointer_pick(&mut self,x:f32,y:f32){if x.is_finite(){self.command(x as i32,y)}}
     fn slint_rows(&self)->Vec<(String,String,bool)>{self.values()}
-    fn slint_row_shapes(&self)->Vec<RowShape>{vec![RowShape::Readout;FILE_START+8]}
+    fn slint_row_shapes(&self)->Vec<RowShape>{
+        let mut r=vec![RowShape::Readout;FILE_START+8];
+        for (i,s) in self.decks.iter().enumerate(){let d=s.lock().unwrap();let b=i*STRIDE;
+            r[b+1]=RowShape::Toggle(d.playing);r[b+2]=RowShape::Slider(d.position());r[b+4]=RowShape::Slider(d.gain);
+            r[b+5]=RowShape::slider(d.rate,0.5,2.0);
+            for j in 0..3{r[b+6+j]=RowShape::slider(d.eq[j],-24.,6.);}
+            r[b+13]=RowShape::choice(d.side,2);
+        }
+        r[56]=RowShape::choice(self.selected,4);r[57]=RowShape::Slider(self.cross.get());r[58]=RowShape::Slider(self.master.get());r
+    }
+    fn adjust_setting(&mut self,index:usize,delta:i32){
+        let step=delta as f32*0.01;
+        if index==56{self.command((self.selected as i32+delta).rem_euclid(4),0.);return}
+        if index==57{self.command(8,self.cross.get()+step);return}
+        if index==58{self.command(9,self.master.get()+step);return}
+        if index>=56{return}
+        let k=index/STRIDE;let field=index%STRIDE;
+        let d=self.decks[k].lock().unwrap();
+        let v=match field{2=>d.position(),4=>d.gain,5=>(d.rate-0.5)/1.5,6..=8=>(d.eq[field-6]+24.)/30.,_=>return};
+        drop(d);
+        let op=if field==2{1}else{field as i32-2};
+        self.command(100+k as i32*25+op,v+step);
+    }
     fn supports_pad_lock(&self)->bool{true}
     fn needs_background_audio(&self)->bool{self.decks.iter().any(|d|d.lock().unwrap().playing)}
     fn running(&self)->Option<bool>{Some(self.needs_background_audio())}
