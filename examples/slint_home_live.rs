@@ -2009,7 +2009,7 @@ fn main() {
             app.tick(&input);
             if app_name=="PSYCHE" {
                 let rows=app.slint_rows();
-                if rows.len()==75{
+                if rows.len()==87{
                     let values:Vec<f32>=rows.iter().map(|(_,v,_)|v.parse::<f32>().unwrap_or(0.0)).collect();
                     let state:Vec<slint::SharedString>=rows.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_psyche_values(),&values){ui.set_psyche_values(Rc::new(slint::VecModel::from(values)).into());}
