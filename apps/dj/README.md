@@ -1,3 +1,57 @@
+# ROVE DJ — professional native performance revision
+
+This revision keeps the existing four real PCM decks, hot cues, EQ, reverse,
+beat jumps, loops, custom crossfader and bottom performance banks. The native
+Slint panel is true black (#000000) for AMOLED; spectral colours have a job,
+and the same controls remain available in TALL/WIDE. The shared rail itself
+retains its existing shared styling.
+
+- On track load, a worker measures onset envelopes and uses normalized
+  autocorrelation with fractional-lag refinement to estimate a constant
+  60–200 BPM grid. Low correlation leaves the grid unconfirmed. Edit BPM
+  and grid offset manually; half/double errors and variable tempo remain
+  possible. No beat/downbeat or phrase classifier is claimed.
+- Scrolling eight-beat detail shows measured low/mid/high band envelopes,
+  a fixed playhead and beat markers. The independent whole-track overview
+  remains a seek surface. This is band-energy detail, not a full-resolution
+  Serato waveform clone.
+- BEAT: choose a loaded, gridded deck as clock master, or SYNC OFF. Sync
+  matches tempo and initial phase, then applies bounded rate correction
+  at audio-block boundaries while both decks play. Manual rate/grid edits
+  and reverse disengage following; cyclic references are not allowed.
+  Rate still changes pitch. QUANTIZE snaps newly set cues and manual loop
+  endpoints to the nearest grid beat; seeking is intentionally free.
+- SAVE GRID / CUES writes the selected track's grid and eight cue times
+  through a background worker; wait for its saved status before reloading.
+  Preparation files are versioned, validated and atomically replaced under
+  saves/dj/tracks. A changed canonical path or duration invalidates recall.
+  Edits are not automatically saved, and cues do not yet have custom names.
+- Offline FFT peak chroma and major/minor profile correlation estimate
+  musical key; weak/ambiguous results display a dash. Key estimation is a
+  heuristic, not a validated commercial key detector, and reflects source
+  pitch rather than playback-rate transposition.
+- REC / STOP REC records DJ's own post-crossfade, post-clamp master bus to
+  32-bit float WAV at the actual callback format under saves/dj/recordings.
+  It does not record unrelated ROVE apps. A background writer drains the
+  existing lock-free RecTap; overrun/format-change errors are reported
+  and partial files retained. Wait for the Saved status before exiting.
+  No audio-thread file I/O.
+
+Native Rust tests added for onset grids, key profiles, quantized cues,
+clock following, preparation validation and capture sample order.
+Source-level integration checks only: no Rust/Slint compiler available in
+the editing environment. Real files, long recordings, device performance,
+sync stability, stereo/headphone routing and visual layout require tests.
+
+Remaining release blockers: variable-tempo/downbeat/phrase grids, key lock
+and high-quality pitch shift, isolated stems, full searchable crates and
+metadata, modular per-deck FX and sampler/sequencer, independent cue
+monitoring, hardware scratch/platter/DVS, arrangement/session relinking,
+and video mixing. No dummy controls added for these. This is not yet
+Serato DJ Pro parity.
+
+## Earlier native notes (historical)
+
 # ROVE DJ — native performance banks
 
 The two visible decks (A/B or C/D), waveforms, transport, cues and master
