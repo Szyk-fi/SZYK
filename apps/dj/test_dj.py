@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         page.locator('[data-view="'+name+'"]').click()
         assert page.locator('[data-view="'+name+'"]').evaluate("(e)=>e.classList.contains('active')")
     page.locator('[data-view="REMIX"]').click()
-    page.locator("#dj-tools input[type=file]").filter(visible=True).first.set_input_files(str(path))
+    page.locator("#dj-tools .dj-panel:not([hidden]) .dj-mini input[type=file]").first.set_input_files(str(path))
     # The 12-second fixture must be rejected by the 10-second sampler limit.
     page.wait_for_function("document.querySelector('#dj-tools').textContent.includes('shorter than 10 seconds')")
     page.locator('[data-view="PERFORM"]').click()
