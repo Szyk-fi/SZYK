@@ -1,6 +1,6 @@
 # ROVE
 
-ROVE is a self-contained groovebox/instrument simulator: <!--n:total-->145<!--/n--> installed
+ROVE is a self-contained groovebox/instrument simulator: <!--n:total-->146<!--/n--> installed
 apps (synths, effects, sequencers, recorders) sharing one real-time audio
 engine, one modulation bus, and one control surface (4x4 pad grid, D-pad,
 four knobs/encoders, F1-F4). It's a software simulation of a piece of
@@ -159,3 +159,8 @@ See [PSYCHE setup and testing](apps/psyche/README.md). Open PSYCHE in Utilities 
 The current `main` contains the 960 × 540 logical / 1920 × 1080 physical panel viewer. Launch `cargo run --release --example slint_home_live -- --view pixel-perfect` (also the default when no arguments are passed). Other modes: `--view compact`, `--view large`, `--view fullscreen`, `--view device`; add `--software` for diagnosis without WGPU. See [target profile](docs/ROVE_SIM_TARGET.md) and [1080p migration](docs/ROVE_NATIVE_1080P.md).
 
 Build the native helpers for MILK and LIQUID LIGHT before entering those apps. PSYCHE remains a desktop browser companion launched by its ROVE app. Prism 3D uses Slint's shared WGPU device. See [integration notes](docs/ROVE_UNIFIED_VIEWER.md).
+
+
+### DJ desktop companion
+
+Open Utilities → DJ → DJ workstation to launch the [local two-deck DJ companion](apps/dj/README.md). Browser audio is independent of the native ROVE mixer.
