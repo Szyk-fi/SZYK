@@ -44,11 +44,30 @@ def main():
     p.add_argument("--quality", choices=("performance", "balanced", "high"), default="high")
     p.add_argument("--helper", type=Path, default=ROOT / "build/rove-liquid-light")
     p.add_argument("--keep-frames", action="store_true")
+    p.add_argument("--tape", type=Path, help="LLT1 performance control tape")
+    p.add_argument("--video", type=Path, help="video source, synchronized from frame zero")
+    p.add_argument("--audio", type=Path, help="audio source, synchronized from time zero")
+    p.add_argument("--loop-video", action="store_true", help="loop short video sources")
+    p.add_argument("--surface", choices=("combined","a","b","dual","triple"), default="combined")
+    p.add_argument("--optics", type=float, default=0.0, help="enhanced meniscus optics amount, 0..1")
     args = p.parse_args()
     if not 1 <= args.frames <= MAX_FRAMES:
         p.error("frames must be 1..1800")
     if any(n < 320 or n > 4096 or n % 2 for n in (args.width, args.height)):
         p.error("width and height must be even and between 320 and 4096")
+    if not 0 <= args.optics <= 1:
+        p.error("optics must be 0..1")
+    if args.loop_video and not args.video:
+        p.error("--loop-video requires --video")
+    sources = {}
+    for key in ("tape", "video", "audio"):
+        src = getattr(args, key)
+        if src is not None:
+            src = src.resolve()
+            if not src.is_file():
+                p.error(f"Missing {key} source: {src}")
+            setattr(args, key, src)
+            sources[key] = {"filename": src.name, "sha256": digest(src)}
     helper = args.helper.resolve()
     if not helper.is_file() or not os.access(helper, os.X_OK):
         p.error(f"Build the native projector first: {helper}")
@@ -58,7 +77,7 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=False, exist_ok=False)
     # PPM is uncompressed; reserve headroom for the encoded output.
-    raw_bytes = args.frames * (3 * args.width * args.height + 64)
+    raw_bytes = args.frames * (3 * args.width * args.height + 64 + (640 * 360 * 3 if args.video else 0))
     if shutil.disk_usage(output).free < raw_bytes * 1.1 + 64 * 1024**2:
         raise RuntimeError(f"Insufficient disk space for approximately {raw_bytes / 1e9:.2f} GB of raw frames")
     env = os.environ.copy()
@@ -68,9 +87,27 @@ def main():
             del env[key]
     env.update(ROVE_LIQUID_WIDTH=str(args.width), ROVE_LIQUID_HEIGHT=str(args.height),
                ROVE_LIQUID_CAPTURE_FRAMES=str(args.frames), ROVE_LIQUID_SHOW_PRESET=str(args.preset),
-               ROVE_LIQUID_QUALITY=args.quality)
+               ROVE_LIQUID_QUALITY=args.quality,
+               ROVE_LIQUID_SURFACE=str(("combined","a","b","dual","triple").index(args.surface)),
+               ROVE_LIQUID_OPTICS=str(args.optics))
+    if args.tape:
+        env["ROVE_LIQUID_REPLAY"] = str(args.tape)
     with tempfile.TemporaryDirectory(prefix="frames-", dir=output) as temp:
-        frames = Path(temp)
+        scratch = Path(temp)
+        frames = scratch / "frames"
+        frames.mkdir()
+        if args.video:
+            raw = scratch / "source.rgb"
+            decode = [ffmpeg, "-nostdin", "-v", "error", "-n"]
+            if args.loop_video:
+                decode += ["-stream_loop", "-1"]
+            decode += ["-i", str(args.video), "-map", "0:v:0", "-an",
+                       "-vf", "setpts=PTS-STARTPTS,fps=60,scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                       "-frames:v", str(args.frames), "-pix_fmt", "rgb24", "-f", "rawvideo", str(raw)]
+            subprocess.run(decode, check=True)
+            if raw.stat().st_size != args.frames * 640 * 360 * 3:
+                raise RuntimeError("Video source too short; use --loop-video or a shorter clip")
+            env["ROVE_LIQUID_RAW_VIDEO"] = str(raw)
         env["ROVE_LIQUID_CAPTURE_DIR"] = str(frames)
         with (output / "projector.log").open("wb") as log:
             subprocess.run([str(helper), str(ROOT)], env=env, check=True, stdout=log, stderr=subprocess.STDOUT)
@@ -78,23 +115,30 @@ def main():
         clip = output / "clip.partial.mp4"
         cmd = [ffmpeg, "-nostdin", "-v", "error", "-n", "-framerate", str(FPS),
                "-start_number", "0", "-i", str(frames / "frame_%06d.ppm"),
-               "-frames:v", str(args.frames), "-an", "-c:v", "libx264",
-               "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p",
-               "-movflags", "+faststart", str(clip)]
+               ]
+        if args.audio:
+            cmd += ["-i", str(args.audio), "-map", "0:v:0", "-map", "1:a:0",
+                    "-af", "asetpts=PTS-STARTPTS,apad", "-c:a", "aac", "-b:a", "256k",
+                    "-t", f"{args.frames / FPS:.9f}"]
+        else:
+            cmd += ["-an"]
+        cmd += ["-frames:v", str(args.frames), "-c:v", "libx264",
+                "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart", str(clip)]
         try:
             subprocess.run(cmd, check=True)
             clip.rename(output / "clip.mp4")
         finally:
             clip.unlink(missing_ok=True)
         manifest = {
-            "schema": 1, "preset": args.preset, "frames": args.frames, "fps": FPS,
+            "schema": 2, "surface": args.surface, "optics": args.optics, "sources": sources, "loop_video": args.loop_video, "preset": args.preset, "frames": args.frames, "fps": FPS,
             "width": args.width, "height": args.height, "quality_requested": args.quality,
             "helper_sha256": digest(helper), "raw_frame_sha256": hashes,
             "renderer_assets_sha256": {f.name: digest(f) for f in sorted(ROOT.iterdir())
                                       if f.suffix in (".frag", ".vert") or f.name == "presets.txt"},
             "clip_sha256": digest(output / "clip.mp4"),
             "ffmpeg_version": subprocess.check_output([ffmpeg, "-version"], text=True).splitlines()[0],
-            "note": "Fixed-step material-only render. Cross-GPU bit-identical output is not guaranteed."
+            "note": "Fixed-step render with optional control replay and synchronized media. Audio track mux does not itself generate modulation events. Cross-GPU bit-identical output is not guaranteed."
         }
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         if args.keep_frames:
