@@ -134,7 +134,11 @@ impl ImageLayers {
     pub fn set_mode(&mut self,i:usize){if i!=self.mode{self.mode=i.min(MODES.len()-1);self.second.reset();}}
     pub fn set_enabled(&mut self,b:bool){if b!=self.enabled{self.enabled=b;self.previous.fill(0);}}
     pub fn render<'a>(&'a mut self,base:&'a [u8],w:u32,h:u32,portrait:bool,dt:f32,bass:f32,advance:bool)->&'a [u8]{
-        if !self.enabled{return base}
+        self.render_pair(base,w,h,portrait,dt,bass,advance).0
+    }
+    // Expose raw B without rendering it a second time.
+    pub fn render_pair<'a>(&'a mut self,base:&'a [u8],w:u32,h:u32,portrait:bool,dt:f32,bass:f32,advance:bool)->(&'a [u8],Option<&'a [u8]>){
+        if !self.enabled{return (base,None)}
         if self.size!=(w,h)||self.output.len()!=base.len(){
             self.size=(w,h);self.output.resize(base.len(),0);self.previous=vec![0;base.len()];
         }
@@ -143,7 +147,7 @@ impl ImageLayers {
         let feedback=c[1]*0.92;
         let p=[c[2],c[3],c[4],0.,c[5],0.];
         let (_,_,second)=self.second.render(self.mode,self.palette,p,portrait,dt);
-        if second.len()!=base.len(){return base}
+        if second.len()!=base.len(){return (base,None)}
         for i in 0..base.len(){
             let a=base[i] as f32/255.;let b=second[i] as f32/255.;
             let mixed=a+(blend_pixel(a,b,self.blend)-a)*opacity;
@@ -153,7 +157,7 @@ impl ImageLayers {
             self.output[i]=((mixed+(1.-mixed)*old*feedback).clamp(0.,1.)*255.).round() as u8;
         }
         if advance{self.previous.copy_from_slice(&self.output);}
-        &self.output
+        (&self.output,Some(second))
     }
 }
 #[cfg(test)]
