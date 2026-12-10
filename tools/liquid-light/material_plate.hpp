@@ -3,22 +3,54 @@
 #include <vector>
 // Included after the projector's GL shader utilities, while a GL context exists.
 class MaterialPlate {
- GLuint tex[2][4]{},fb[2]{},prog=0,contactProg=0;
- float contactStrength=.75f,naturalInit=.8f,rounding=.85f;
+ GLuint tex[2][4]{},fb[2]{},prog=0,contactProg=0,pigmentProg=0,drainProg=0;
+ GLuint drainTex[2]{},drainFb[2]{};int drainFront=0;bool drainValid=false;
+ float contactStrength=.75f,naturalInit=.8f,rounding=.85f,settling=0.f,drainage=0.f;
  int front=0;
  int N=512;
  bool previousPhysical=false;
  DarcyFlow darcy;
+ void bindState(GLuint p){
+  glBindFramebuffer(GL_FRAMEBUFFER,fb[1-front]);glViewport(0,0,N,N);glUseProgram(p);
+  for(int k=0;k<4;k++){glActiveTexture(GL_TEXTURE0+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
+  i(p,"phaseIn",0);i(p,"oilIn",1);i(p,"waterIn",2);i(p,"filmIn",3);
+ }
+ void stepDrain(float load){
+  if(!drainTex[0]){
+   glGenTextures(2,drainTex);glGenFramebuffers(2,drainFb);
+   for(int j=0;j<2;j++){
+    glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,drainTex[j]);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RG32F,N,N,0,GL_RG,GL_FLOAT,nullptr);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    glBindFramebuffer(GL_FRAMEBUFFER,drainFb[j]);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,drainTex[j],0);
+    const GLenum target=GL_COLOR_ATTACHMENT0;glDrawBuffers(1,&target);
+    if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw std::runtime_error("Drainage history framebuffer unavailable");
+   }
+  }
+  if(!drainValid){
+   const GLfloat initial[]={1.f,0.f,0.f,0.f};
+   for(int j=0;j<2;j++){glBindFramebuffer(GL_FRAMEBUFFER,drainFb[j]);glClearBufferfv(GL_COLOR,0,initial);}
+   drainFront=0;drainValid=true;
+  }
+  glBindFramebuffer(GL_FRAMEBUFFER,drainFb[1-drainFront]);glViewport(0,0,N,N);glUseProgram(drainProg);
+  glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,tex[front][0]);
+  glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,drainTex[drainFront]);
+  i(drainProg,"phaseIn",0);i(drainProg,"historyIn",1);f(drainProg,"drainage",drainage);f(drainProg,"load",load);
+  glDrawArrays(GL_TRIANGLES,0,3);drainFront=1-drainFront;
+ }
 public:
  explicit MaterialPlate(const std::string& root):darcy(root){
   const char* q=std::getenv("ROVE_LIQUID_QUALITY");std::string quality=q?q:"balanced";
   N=quality=="high"?1024:quality=="performance"?256:512;
   if(const char* x=std::getenv("ROVE_LIQUID_MATERIAL_GRID")){char* end=nullptr;long n=std::strtol(x,&end,10);if(end!=x&&*end==0)N=int(std::clamp(n,256L,1024L));}
   std::fprintf(stderr,"LIQUID LIGHT material grid: %d x %d\n",N,N);
-  prog=program(root+"/material.frag");contactProg=program(root+"/contact.frag");
+  prog=program(root+"/material.frag");contactProg=program(root+"/contact.frag");pigmentProg=program(root+"/pigment.frag");drainProg=program(root+"/drain.frag");
   if(const char* x=std::getenv("ROVE_LIQUID_CONTACT")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))contactStrength=std::clamp(value,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_NATURAL_INIT")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))naturalInit=std::clamp(value,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_ROUNDING")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))rounding=std::clamp(value,0.f,1.f);}
+  if(const char* x=std::getenv("ROVE_LIQUID_SETTLING")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))settling=std::clamp(value,0.f,1.f);}
+  if(const char* x=std::getenv("ROVE_LIQUID_DRAINAGE")){char* end=nullptr;float value=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(value))drainage=std::clamp(value,0.f,1.f);}
   glGenFramebuffers(2,fb);
   const GLenum targets[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2,GL_COLOR_ATTACHMENT3};
   for(int j=0;j<2;j++){
@@ -34,13 +66,15 @@ public:
   }
   glBindFramebuffer(GL_FRAMEBUFFER,0);
  }
- ~MaterialPlate(){glDeleteTextures(4,tex[0]);glDeleteTextures(4,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);glDeleteProgram(contactProg);}
+ ~MaterialPlate(){glDeleteTextures(4,tex[0]);glDeleteTextures(4,tex[1]);glDeleteFramebuffers(2,fb);glDeleteProgram(prog);glDeleteProgram(contactProg);glDeleteProgram(pigmentProg);glDeleteProgram(drainProg);glDeleteTextures(2,drainTex);glDeleteFramebuffers(2,drainFb);}
  MaterialPlate(const MaterialPlate&)=delete;
  void setContactStrength(float value){contactStrength=std::clamp(value,0.f,1.f);}
  void setNaturalInit(float value){naturalInit=std::clamp(value,0.f,1.f);}
  void setRounding(float value){rounding=std::clamp(value,0.f,1.f);}
+ void setSettling(float value){settling=std::clamp(value,0.f,1.f);}
+ void setDrainage(float value){if((drainage>0.f)!=(value>0.f))drainValid=false;drainage=std::clamp(value,0.f,1.f);}
  void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,float fingering,float marangoni,float filament,float micrograin,float capillary,const std::array<float,3>& dye,bool physicalFlow,float ratio,float gap,float drive,float sourceRadius,float px2,float py2,float squeeze2,float tiltX,float tiltY){
-  if(reset||physicalFlow!=previousPhysical)darcy.clear();
+  if(reset||physicalFlow!=previousPhysical){darcy.clear();drainValid=false;}
   previousPhysical=physicalFlow;
   if(!reset&&physicalFlow)darcy.solve(tex[front][0],tex[front][2],tex[front][3],ratio,gap,capillary*.12f,drive,spread,sourceRadius,pressure,cx,cy,px,py,px2,py2,squeeze2,tiltX,tiltY);
   glActiveTexture(GL_TEXTURE0);
@@ -55,10 +89,15 @@ public:
   glUniform3fv(glGetUniformLocation(prog,"dye"),1,dye.data());glDrawArrays(GL_TRIANGLES,0,3);
   front=1-front;
   if(!reset&&physicalFlow&&(contactStrength>0.f||rounding>0.f)){
-   glBindFramebuffer(GL_FRAMEBUFFER,fb[1-front]);glViewport(0,0,N,N);glUseProgram(contactProg);
-   for(int k=0;k<4;k++){glActiveTexture(GL_TEXTURE0+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
-   i(contactProg,"phaseIn",0);i(contactProg,"oilIn",1);i(contactProg,"waterIn",2);i(contactProg,"filmIn",3);
+   if(drainage>0.f)stepDrain(pressure);
+   bindState(contactProg);
+   glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,drainage>0.f?drainTex[drainFront]:0);
+   i(contactProg,"drainHistory",4);f(contactProg,"drainage",drainage);
    f(contactProg,"strength",contactStrength*std::clamp(.3f+.7f*tension,0.f,1.f));f(contactProg,"rounding",rounding);glDrawArrays(GL_TRIANGLES,0,3);front=1-front;
+  }
+  if(!reset&&physicalFlow&&settling>0.f){
+   bindState(pigmentProg);f(pigmentProg,"settling",settling);v2(pigmentProg,"gravity",tiltX,tiltY);
+   glDrawArrays(GL_TRIANGLES,0,3);front=1-front;
   }
   glActiveTexture(GL_TEXTURE0);
  }
@@ -85,7 +124,7 @@ public:
  void restore(const State& a){
   glActiveTexture(GL_TEXTURE0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
   for(int k=0;k<4;k++){glBindTexture(GL_TEXTURE_2D,tex[front][k]);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,N,N,GL_RGBA,GL_FLOAT,a[k].data());}
-  darcy.clear();previousPhysical=false;glBindFramebuffer(GL_FRAMEBUFFER,0);
+  darcy.clear();previousPhysical=false;drainValid=false;glBindFramebuffer(GL_FRAMEBUFFER,0);
  }
  void bind(GLuint projection,bool second=false){
   const int base=second?8:4;
