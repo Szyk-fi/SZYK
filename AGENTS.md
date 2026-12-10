@@ -3726,3 +3726,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-10: ChatGPT: PSYCHE patchable image processing stage 3
 - Retried writes and added four ordered RGB slots, raw A/B/composite/previous frame/earlier node sources, output selection, ten pixel ops, audio/macro/scalar amount modulation, bypass and delayed feedback. Existing renderer, patch, macros and layers preserved. GRAPH bank stays beneath preview. Tests added for pixel output, bypass, history, disabled B, modulation and source bounds. 75-row model; no global audio changes. Reapplied PSYCHE-specific edits onto newer main preserving concurrent Liquid Light updates. Rust/Slint build and device validation unavailable; no local worktree accessed. Not full free-form graph or legacy feature parity. No outstanding lock.
+
+
+### 2026-12-10: ChatGPT: DJ beat-jump compile fix
+- Max reported E0308/E0277 at dj.rs:133. Convert the clamped f32 beat count to f64 before multiplying by the f64 beat period and adding f64 deck seconds. Keep normalized seek conversion to f32 unchanged. Source-level check only; native Cargo build not run here.

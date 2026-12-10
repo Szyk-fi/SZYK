@@ -130,7 +130,7 @@ impl DjApp {
                     20=>d.anchor=v.clamp(0.,1.),
                     21=>d.loop_beats=(v.clamp(0.,1.)*5.).round() as usize,
                     22=>{if d.loop_range.is_some(){d.loop_range=None;d.loop_in=None;}else if let Some(c)=d.clip.as_ref(){let period=d.period()*c.rate as f64;let anchor=period*d.anchor as f64;let start=((d.pos-anchor)/period).floor()*period+anchor;let start=start.max(0.);let end=(start+period*BEAT_LENGTHS[d.loop_beats]).min(c.samples.len() as f64);if end-start>32.{d.loop_range=Some((start,end));d.loop_in=None;d.pos=start;}}},
-                    23=>{let next=d.seconds()+v.clamp(-32.,32.)*d.period();let dur=d.duration();if dur>0.{d.seek((next/dur) as f32);}},
+                    23=>{let next=d.seconds()+(v.clamp(-32.,32.) as f64)*d.period();let dur=d.duration();if dur>0.{d.seek((next/dur) as f32);}},
                     24=>{d.reverse=!d.reverse;if d.reverse&&d.pos<1.{if let Some(c)=d.clip.as_ref(){d.pos=c.samples.len().saturating_sub(1) as f64;}}},
                     _=>{}
                 }
