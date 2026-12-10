@@ -137,6 +137,7 @@ export component DjPanel inherits Rectangle {
                 accent:[#72d9c6,#e9a47e,#a8a4ea,#c8d78e][i];
                 activate=>{root.action(i,0);}
             }
+            DjKey {label:root.values[120]>0.5?"STOP REC":"REC";lit:root.values[120]>0.5;accent:#ff5048;activate=>{root.action(63,0);}}
             DjKey {label:"LIBRARY";lit:root.bank==4;activate=>{root.action(root.bank==4?30:34,0);}}
             DjKey {label:root.portrait?"WIDE":"TALL"; activate=>{root.rotate(!root.portrait);}}
         }
@@ -154,6 +155,7 @@ export component DjPanel inherits Rectangle {
                 action(c,v)=>{root.action(c,v);}
             }
         }
+        Text {height:14px;text:root.state[121];color:root.values[120]>0.5?#ff5048:#777777;font-size:10px;overflow:elide;}
         PerformanceRail {height:29px;labels:["MIX","BEAT","LOOP","CURVE","LIBRARY"];selected:root.bank;select-bank(i)=>{root.action(30+i,0);}}
         Rectangle {
             height:root.portrait?150px:132px;background:#000000;clip:true;
