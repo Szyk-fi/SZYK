@@ -132,8 +132,8 @@ slint::slint! {
         out property <bool> liquid-active: !root.on-home && !root.splash-active && root.active-app-name == "LIQUID LIGHT";
         in-out property <bool> liquid-advanced: false;
         changed liquid-active => { root.liquid-advanced = false; }
-        in property <[string]> liquid-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
-        in property <[float]> liquid-values: [255,10,138,55,85,30,0,120,65,45,100,30,25,20,0,50,0,0,0,0,65,100,100,100,100,100,100,100,55,70,65,85,65,75,85];
+        in property <[string]> liquid-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <[float]> liquid-values: [255,10,138,55,85,30,0,120,65,45,100,30,25,20,0,50,0,0,0,0,65,100,100,100,100,100,100,100,55,70,65,85,65,75,85,0,45,35,100];
         in property <image> liquid-preview;
         callback liquid-action(int,float);
         callback liquid-drip(float,float);
@@ -1386,6 +1386,7 @@ slint::slint! {
             state:root.liquid-state; values:root.liquid-values; preview:root.liquid-preview;
             action(i,v) => { root.liquid-action(i,v); }
             drip(x,y) => { root.liquid-drip(x,y); }
+            pressure(kind,x,y) => { root.liquid-drip(kind == 1 ? 2.0 + x : kind == 2 ? 4.0 + x : 6.0,y); }
             advanced => { root.liquid-advanced = true; }
         }
         if root.dj-active : DjPanel {

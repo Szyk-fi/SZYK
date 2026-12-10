@@ -1,17 +1,47 @@
-import { Slider } from "std-widgets.slint";
-
-component LiquidControl inherits Rectangle {
+// LIQUID LIGHT performance surface. Only the bottom fader bank changes.
+// Absolute-touch sliders follow the same track/fill convention as device_frame.slint.
+// Preview pixels come from the real projector; no placeholder animation.
+component LiquidFader inherits Rectangle {
     in property <string> label;
+    in property <string> readout;
     in property <float> value;
     in property <float> minimum: 0;
     in property <float> maximum: 100;
     callback change(float);
-    background: #19201f; border-radius: 3px;
-    HorizontalLayout {
-        padding: 5px; spacing: 6px;
-        Text { text: root.label; font-size: 11px; color: #c6ceca; vertical-alignment: center; width: 86px; }
-        Slider { minimum: root.minimum; maximum: root.maximum; value: root.value; changed(v) => { root.change(v); } horizontal-stretch: 1; }
-        Text { text: "\{root.value as int}"; font-size: 11px; color: #e6bb83; width: 28px; horizontal-alignment: right; vertical-alignment: center; }
+    horizontal-stretch: 1;
+    min-width: 0px;
+    background: #171d1a;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: finger.pressed ? #e4be84 : #2b3430;
+    Text {
+        x: 7px; y: 5px; width: parent.width - 14px; height: 14px;
+        text: root.label; font-family: "Space Grotesk"; color: #b6c0b9; font-size: 11px; overflow: elide;
+    }
+    Text {
+        x: 7px; y: 19px; width: parent.width - 14px; height: 17px;
+        text: root.readout; font-family: "JetBrains Mono"; color: #e4be84; font-size: 14px; overflow: elide;
+    }
+    Rectangle {
+        x: 7px; y: parent.height - 13px; width: max(0px,parent.width - 14px); height: 5px;
+        background: #3a4540; border-radius: 2px;
+        Rectangle {
+            width: parent.width * clamp((root.value - root.minimum) / max(0.001,root.maximum - root.minimum),0,1);
+            height: parent.height; background: #e4be84; border-radius: 2px;
+        }
+    }
+    finger := TouchArea {
+        x: 0; y: 0; width: parent.width; height: parent.height;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && self.width > 14px {
+                root.change(root.minimum + clamp((self.mouse-x - 7px) / (self.width - 14px),0,1) * (root.maximum - root.minimum));
+            }
+        }
+        moved => {
+            if self.pressed && self.width > 14px {
+                root.change(root.minimum + clamp((self.mouse-x - 7px) / (self.width - 14px),0,1) * (root.maximum - root.minimum));
+            }
+        }
     }
 }
 
@@ -19,9 +49,15 @@ component LiquidKey inherits Rectangle {
     in property <string> label;
     in property <bool> selected: false;
     callback activate();
-    background: root.selected ? #d5b17b : #222927;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    background: root.selected ? #dfb67d : #242c27;
     border-radius: 3px;
-    Text { text: root.label; color: root.selected ? #171b19 : #d1d8d2; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+    Text {
+        text: root.label; font-family: "Space Grotesk"; font-size: 11px; font-weight: 700;
+        color: root.selected ? #161b17 : #d1d8d1;
+        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+    }
     TouchArea { clicked => { root.activate(); } }
 }
 
@@ -31,169 +67,161 @@ export component LiquidPanel inherits Rectangle {
     in property <image> preview;
     callback action(int,float);
     callback drip(float,float);
+    // 0 release, 1 push, 2 pull. Surface uses normalized projector coordinates.
+    callback pressure(int,float,float);
     callback advanced();
-    property <int> page: 0;
-    property <bool> vintage-dyes: true;
+    property <int> bank: 0;
+    property <int> tool: 0;
     property <bool> projection-only: false;
-    background: #111615; clip: true;
+    property <[string]> bank-labels: root.bank == 0 ? ["MOTION","SPEED","VISCOSITY","DROP SIZE","SPREAD","AUDIO"] : root.bank == 1 ? ["TENSION","NEXT PACK","CONTACT","ROUNDING","DIFFUSION","HALO"] : root.bank == 2 ? ["RED","GREEN","BLUE","FILM MIX","HALATION","GRAIN"] : root.bank == 3 ? ["DEPTH","EDGE LIGHT","LAYER B","PIGMENT","CAPILLARY","LAMP DRIFT"] : root.bank == 4 ? ["SUB","BASS","MID","HIGH","BPM","HAND","MIDI"] : root.bank == 5 ? ["AUTO POUR","HEAT","SURFACTANT","PRESS B","TILT","INJECTION"] : ["LAYER B","VIDEO","FLOW","AUDIO","CONTACT","MOTION"];
+    property <[int]> bank-indices: root.bank == 0 ? [28,5,29,3,4,19] : root.bank == 1 ? [30,31,33,34,36,37] : root.bank == 2 ? [0,1,2,10,11,12] : root.bank == 3 ? [7,32,6,8,9,13] : root.bank == 4 ? [21,22,23,24,25,26,27] : root.bank == 5 ? [14,15,16,17,18,38] : [6,20,35,19,33,28];
+    property <[int]> bank-rows: root.bank == 0 ? [6,1,2,40,41,80] : root.bank == 1 ? [47,106,95,97,51,52] : root.bank == 2 ? [64,65,66,71,72,73] : root.bank == 3 ? [53,94,15,62,63,74] : root.bank == 4 ? [86,87,88,89,90,91,92] : root.bank == 5 ? [75,76,77,78,79,69] : [15,81,100,80,95,6];
+    property <[int]> bank-commands: root.bank == 0 ? [241,152,242,150,151,205] : root.bank == 1 ? [243,240,229,231,247,248] : root.bank == 2 ? [120,121,122,177,192,193] : root.bank == 3 ? [154,228,153,163,164,194] : root.bank == 4 ? [220,221,222,223,224,225,226] : root.bank == 5 ? [200,201,202,203,204,167] : [153,206,246,205,229,241];
+    property <[float]> bank-minima: root.bank == 0 ? [0,0,0,8,0,0] : root.bank == 1 ? [0,0,0,0,0,0] : root.bank == 2 ? [0,0,0,0,0,0] : root.bank == 3 ? [20,0,0,0,0,0] : root.bank == 4 ? [0,0,0,0,0,0,0] : root.bank == 5 ? [0,0,0,-100,-100,0] : [0,0,0,0,0,0];
+    property <[float]> bank-maxima: root.bank == 0 ? [200,200,100,160,200,100] : root.bank == 1 ? [100,100,100,100,100,100] : root.bank == 2 ? [255,255,255,100,100,100] : root.bank == 3 ? [300,100,100,100,100,100] : root.bank == 4 ? [100,100,100,100,100,100,100] : root.bank == 5 ? [120,100,100,100,100,300] : [100,100,100,100,100,200];
+    background: #0e1310; clip: true;
     VerticalLayout {
-        padding: 8px; spacing: 6px;
+        padding: 6px; spacing: 5px;
         HorizontalLayout {
-            height: 30px; spacing: 5px;
-            Text { text: "LIQUID LIGHT"; color: #e3e7df; font-size: 19px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
-            LiquidKey { width: 72px; label: "START"; activate => { root.action(159,0); } }
-            LiquidKey { width: 72px; label: root.state[9] == "ON" ? "RESUME" : "PAUSE"; selected: root.state[9] == "ON"; activate => { root.action(156,0); } }
-            LiquidKey { width: 72px; label: "STOP"; activate => { root.action(160,0); } }
-            LiquidKey { width: 88px; label: root.projection-only ? "CONTROLS" : "EXPAND"; selected: root.projection-only; activate => { root.projection-only = !root.projection-only; } }
+            height: 29px; spacing: 4px;
+            Text { text: "LIQUID LIGHT"; font-family: "Space Grotesk"; color: #e8e9df; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            LiquidKey { width: 65px; label: "START"; activate => { root.action(159,0); } }
+            LiquidKey { width: 65px; label: "STOP"; activate => { root.action(160,0); } }
+            LiquidKey { width: 75px; label: root.state[9] == "ON" ? "RESUME" : "PAUSE"; selected: root.state[9] == "ON"; activate => { root.action(156,0); } }
+            LiquidKey { width: 82px; label: "NEXT DISH"; activate => { root.action(162,0); } }
+            LiquidKey { width: 66px; label: "RESET"; activate => { root.action(158,0); } }
+            LiquidKey { width: 78px; label: root.projection-only ? "CONTROLS" : "EXPAND"; selected: root.projection-only; activate => { root.projection-only = !root.projection-only; } }
         }
         HorizontalLayout {
-            vertical-stretch: 1; spacing: 8px;
-            VerticalLayout {
-                horizontal-stretch: 1; spacing: 5px;
-                Rectangle {
-                    vertical-stretch: 1; background: #050706; clip: true; border-radius: 4px;
-                    Rectangle {
-                        width: min(parent.width, parent.height * 16 / 9);
-                        height: self.width * 9 / 16;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        Image { source: root.preview; width: parent.width; height: parent.height; image-fit: fill; }
-                        TouchArea { clicked => { if self.width > 0px && self.height > 0px { root.drip(self.mouse-x / self.width,self.mouse-y / self.height); } } }
+            spacing: 5px; vertical-stretch: 1;
+            if !root.projection-only : Rectangle {
+                width: min(132px,root.width * 0.18); background: #171d1a; border-radius: 4px;
+                VerticalLayout {
+                    padding: 5px; spacing: 3px;
+                    Text { text: "VINTAGE"; font-size: 11px; height: 15px; color: #e4be84; font-family: "Space Grotesk"; }
+                    for row[r] in [0,1,2] : HorizontalLayout {
+                        spacing: 3px; vertical-stretch: 1;
+                        for col[k] in [0,1,2,3] : Rectangle {
+                            background: [#bc5123,#c98f32,#dac084,#2b6865,#22425f,#6f8038,#8b2427,#814163,#594178,#af6c5d,#3a2722,#e7d5ae][r*4+k];
+                            border-radius: 3px; border-width: root.state[39] == ["BURNT SIENNA","OLD GOLD","OCHRE","PETROL","PRUSSIAN BLUE","OLIVE","OXBLOOD","DUSTY PLUM","FADED VIOLET","TERRACOTTA","SEPIA","AGED CREAM"][r*4+k] ? 2px : 0px; border-color: #ffffff;
+                            TouchArea { clicked => { root.action(180+r*4+k,0); root.tool = 0; } }
+                        }
                     }
+                    Text { text: "CLASSIC"; font-size: 11px; height: 15px; color: #a7b3a9; font-family: "Space Grotesk"; }
+                    for row[r] in [0,1,2] : HorizontalLayout {
+                        spacing: 3px; vertical-stretch: 1;
+                        for col[k] in [0,1,2,3] : Rectangle {
+                            background: [#ff0a89,#05d9f2,#141aff,#26ff1f,#ffd904,#ff3305,#db0608,#870af0,#080808,#faf2d6,#198c57,#f06bc9][r*4+k];
+                            border-radius: 3px; border-width: root.state[39] == ["HOT PINK","CYAN","COBALT","LIME","YELLOW","ORANGE","RED","VIOLET","BLACK","PALE CREAM","JADE","ROSE"][r*4+k] ? 2px : 0px; border-color: #ffffff;
+                            TouchArea { clicked => { root.action(100+r*4+k,0); root.tool = 0; } }
+                        }
+                    }
+                    Text { text: root.state[39]; font-size: 10px; height: 15px; color: #e4be84; overflow: elide; }
                 }
-                HorizontalLayout {
-                    height: 22px; spacing: 6px;
-                    Text { text: root.state[50]; color: #d5b17b; font-size: 12px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                    Text { text: "TAP IMAGE TO ADD LIQUID"; color: #89968f; font-size: 10px; vertical-alignment: center; }
-                }
-                HorizontalLayout {
-                    height: 29px; spacing: 4px;
-                    LiquidKey { label: "PLATE A"; selected: root.state[55] == "A"; activate => { root.action(140,0); } }
-                    LiquidKey { label: "PLATE B"; selected: root.state[55] == "B"; activate => { root.action(141,0); } }
-                    LiquidKey { label: "NEXT DISH"; activate => { root.action(162,0); } }
-                    LiquidKey { label: "RESET DISH"; activate => { root.action(158,0); } }
+            }
+            Rectangle {
+                horizontal-stretch: 1; background: #050706; clip: true; border-radius: 4px;
+                Rectangle {
+                    width: min(parent.width,parent.height * 16 / 9);
+                    height: self.width * 9 / 16;
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    Image { source: root.preview; width: parent.width; height: parent.height; image-fit: fill; }
+                    projection-touch := TouchArea {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down && self.width > 0px && self.height > 0px {
+                                if root.tool == 0 { root.drip(clamp(self.mouse-x / self.width,0,1),clamp(self.mouse-y / self.height,0,1)); }
+                                else { root.pressure(root.tool,clamp(self.mouse-x / self.width,0,1),clamp(self.mouse-y / self.height,0,1)); }
+                            }
+                            if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.pressure(0,0,0); }
+                        }
+                    }
+                    // Bound command rate even on a high-frequency touch device.
+                    Timer {
+                        interval: 180ms; running: projection-touch.pressed && root.tool == 0;
+                        triggered => {
+                            if projection-touch.width > 0px && projection-touch.height > 0px {
+                                root.drip(clamp(projection-touch.mouse-x / projection-touch.width,0,1),clamp(projection-touch.mouse-y / projection-touch.height,0,1));
+                            }
+                        }
+                    }
+                    Timer {
+                        interval: 50ms; running: projection-touch.pressed && root.tool != 0;
+                        triggered => {
+                            if projection-touch.width > 0px && projection-touch.height > 0px {
+                                root.pressure(root.tool,clamp(projection-touch.mouse-x / projection-touch.width,0,1),clamp(projection-touch.mouse-y / projection-touch.height,0,1));
+                            }
+                        }
+                    }
                 }
             }
             if !root.projection-only : Rectangle {
-                width: min(332px, root.width * 0.43); background: #151b19; border-radius: 4px; clip: true;
+                width: min(160px,root.width * 0.22); background: #171d1a; border-radius: 4px;
                 VerticalLayout {
-                    padding: 6px; spacing: 4px;
+                    padding: 4px; spacing: 2px;
+                    Text { text: "TOUCH TOOL"; font-size: 11px; height: 12px; color: #e4be84; }
                     HorizontalLayout {
-                        height: 29px; spacing: 3px;
-                        for tab[k] in ["FLOW","DYE","LOOK","LIVE"] : LiquidKey {
-                            label: tab; selected: root.page == k || (k == 1 && root.page == 4) || (k == 2 && root.page == 5) || (k == 3 && root.page == 6); activate => { root.page = k; }
+                        height: 26px; spacing: 3px;
+                        for tool-name[k] in ["DRIP","PUSH","PULL"] : LiquidKey { label: tool-name; selected: root.tool == k; activate => { root.tool = k; root.pressure(0,0,0); } }
+                    }
+                    Text { text: root.tool == 0 ? "TAP / HOLD TO POUR" : root.tool == 1 ? "PRESS TO PUSH" : "PRESS TO PULL"; font-size: 10px; height: 12px; color: #89968f; overflow: elide; }
+                    for row[r] in [0,1] : HorizontalLayout {
+                        height: 22px; spacing: 3px;
+                        for carrier[k] in [0,1,2] : LiquidKey {
+                            label: ["OIL","WATER","CLEAR","DENSE","AIR","HALO"][r*3+k];
+                            selected: root.state[49] == ["OIL DYE","WATER DYE","CLEAR DISPLACER","DENSE ABSORBER","AIR POCKET","HALO DYE"][r*3+k];
+                            activate => { root.action(130+r*3+k,0); root.tool = 0; }
                         }
                     }
-                    if root.page == 0 : VerticalLayout {
-                        spacing: 4px; vertical-stretch: 1;
-                        Text { text: "MATERIAL / MOVEMENT"; color: #d5b17b; font-size: 11px; font-weight: 600; height: 18px; }
-                        LiquidControl { label: "MOTION"; value: root.values[28]; maximum: 200; change(v) => { root.action(241,v); } }
-                        LiquidControl { label: "SPEED"; value: root.values[5]; maximum: 200; change(v) => { root.action(152,v); } }
-                        LiquidControl { label: "VISCOSITY"; value: root.values[29]; change(v) => { root.action(242,v); } }
-                        LiquidControl { label: "TENSION"; value: root.values[30]; change(v) => { root.action(243,v); } }
-                        LiquidControl { label: "PACKING"; value: root.values[31]; change(v) => { root.action(240,v); } }
-                        Text { text: "Packing applies on reset."; color: #89968f; font-size: 10px; height: 17px; }
-                        HorizontalLayout {
-                            height: 29px; spacing: 3px;
-                            LiquidKey { label: "COPPER"; selected: root.state[50] == "MOLTEN COPPER"; activate => { root.action(244,8); } }
-                            LiquidKey { label: "PETROL"; selected: root.state[50] == "AMBER / PETROL"; activate => { root.action(244,4); } }
-                            LiquidKey { label: "PLUM"; selected: root.state[50] == "DUSTY ROSE / PLUM"; activate => { root.action(244,6); } }
-                        }
+                    HorizontalLayout {
+                        height: 22px; spacing: 3px;
+                        LiquidKey { label: "PLATE A"; selected: root.state[55] == "A"; activate => { root.action(140,0); } }
+                        LiquidKey { label: "PLATE B"; selected: root.state[55] == "B"; activate => { root.action(141,0); } }
                     }
-                    if root.page == 1 : VerticalLayout {
-                        spacing: 4px; vertical-stretch: 1;
-                        HorizontalLayout {
-                            height: 27px; spacing: 3px;
-                            LiquidKey { label: "VINTAGE"; selected: root.vintage-dyes; activate => { root.vintage-dyes = true; } }
-                            LiquidKey { label: "CLASSIC"; selected: !root.vintage-dyes; activate => { root.vintage-dyes = false; } }
-                            LiquidKey { label: "RGB"; activate => { root.page = 4; } }
-                        }
-                        for row[r] in [0,1] : HorizontalLayout {
-                            spacing: 4px; height: 34px;
-                            for swatch[c] in [0,1,2,3,4,5] : Rectangle {
-                                background: root.vintage-dyes ? [#bc5123,#c98f32,#dac084,#2b6865,#22425f,#6f8038,#8b2427,#814163,#594178,#af6c5d,#3a2722,#e7d5ae][r*6+c] : [#ff0a89,#05d9f2,#141aff,#26ff1f,#ffd904,#ff3305,#db0608,#870af0,#080808,#faf2d6,#198c57,#f06bc9][r*6+c];
-                                border-radius: 3px;
-                                TouchArea { clicked => { root.action((root.vintage-dyes ? 180 : 100)+r*6+c,0); } }
-                            }
-                        }
-                        Text { text: root.state[39] + " / " + root.state[49]; color: #d5b17b; font-size: 11px; height: 18px; overflow: elide; }
-                        for row[r] in [0,1] : HorizontalLayout {
-                            height: 26px; spacing: 3px;
-                            for carrier[c] in [0,1,2] : LiquidKey {
-                                label: ["OIL","WATER","CLEAR","DENSE","AIR","HALO"][r*3+c];
-                                selected: root.state[49] == ["OIL DYE","WATER DYE","CLEAR DISPLACER","DENSE ABSORBER","AIR POCKET","HALO DYE"][r*3+c];
-                                activate => { root.action(130+r*3+c,0); }
-                            }
-                        }
-                        LiquidControl { label: "DROP SIZE"; value: root.values[3]; minimum: 8; maximum: 160; change(v) => { root.action(150,v); } }
-                        LiquidControl { label: "SPREAD"; value: root.values[4]; maximum: 200; change(v) => { root.action(151,v); } }
+                    Text { text: "DISH RECIPES"; height: 12px; font-size: 10px; color: #a7b3a9; }
+                    HorizontalLayout {
+                        height: 22px; spacing: 3px;
+                        LiquidKey { label: "COPPER"; selected: root.state[50] == "MOLTEN COPPER"; activate => { root.action(244,8); } }
+                        LiquidKey { label: "PETROL"; selected: root.state[50] == "AMBER / PETROL"; activate => { root.action(244,4); } }
+                        LiquidKey { label: "PLUM"; selected: root.state[50] == "DUSTY ROSE / PLUM"; activate => { root.action(244,6); } }
                     }
-                    if root.page == 4 : VerticalLayout {
-                        vertical-stretch: 1; spacing: 4px;
-                        Text { text: "CUSTOM DYE"; color: #d5b17b; font-size: 11px; }
-                        LiquidControl { label: "RED"; value: root.values[0]; maximum: 255; change(v) => { root.action(120,v); } }
-                        LiquidControl { label: "GREEN"; value: root.values[1]; maximum: 255; change(v) => { root.action(121,v); } }
-                        LiquidControl { label: "BLUE"; value: root.values[2]; maximum: 255; change(v) => { root.action(122,v); } }
-                        LiquidKey { height: 28px; label: "BACK TO DYE"; activate => { root.page = 1; } }
-                    }
-                    if root.page == 2 : VerticalLayout {
-                        vertical-stretch: 1; spacing: 4px;
-                        LiquidControl { label: "DEPTH"; value: root.values[7]; minimum: 20; maximum: 300; change(v) => { root.action(154,v); } }
-                        LiquidControl { label: "EDGE LIGHT"; value: root.values[32]; change(v) => { root.action(228,v); } }
-                        LiquidControl { label: "CONTACT"; value: root.values[33]; change(v) => { root.action(229,v); } }
-                        LiquidControl { label: "ROUNDING"; value: root.values[34]; change(v) => { root.action(231,v); } }
-                        LiquidControl { label: "LAYER B"; value: root.values[6]; change(v) => { root.action(153,v); } }
-                        HorizontalLayout {
-                            height: 28px; spacing: 3px;
-                            LiquidKey { label: "FILM LOOKS"; activate => { root.page = 5; } }
-                            LiquidKey { label: root.state[8]; activate => { root.action(155,0); } }
-                        }
-                    }
-                    if root.page == 5 : VerticalLayout {
-                        vertical-stretch: 1; spacing: 3px;
-                        for row[r] in [0,1,2] : HorizontalLayout {
-                            height: 27px; spacing: 3px;
-                            for choice[c] in [0,1] : LiquidKey {
-                                label: ["BURNT AMBER","FADED REVERSAL","OXIDISED RED","TOBACCO MOSS","DUSTY VIOLET","WARM SILVER"][r*2+c];
-                                activate => { root.action(171+r*2+c,0); }
-                            }
-                        }
-                        LiquidKey { height: 26px; label: "ORIGINAL"; selected: root.state[70] == "ORIGINAL"; activate => { root.action(170,0); } }
-                        LiquidControl { label: "INTENSITY"; value: root.values[10]; change(v) => { root.action(177,v); } }
-                        LiquidControl { label: "HALATION"; value: root.values[11]; change(v) => { root.action(192,v); } }
-                        LiquidControl { label: "FILM GRAIN"; value: root.values[12]; change(v) => { root.action(193,v); } }
-                        LiquidKey { height: 26px; label: "BACK TO LOOK"; activate => { root.page = 2; } }
-                    }
-                    if root.page == 3 : VerticalLayout {
-                        vertical-stretch: 1; spacing: 4px;
-                        Text { text: "AUDIO / PERFORMANCE"; color: #d5b17b; font-size: 11px; height: 18px; }
-                        LiquidControl { label: "AUDIO MOD"; value: root.values[19]; change(v) => { root.action(205,v); } }
-                        LiquidControl { label: "AUTO POUR"; value: root.values[14]; maximum: 120; change(v) => { root.action(200,v); } }
-                        LiquidKey { height: 30px; label: "AUDIO ROUTES"; activate => { root.page = 6; } }
-                        LiquidKey { height: 30px; label: "SLOT " + root.state[83]; activate => { root.action(208,0); } }
-                        HorizontalLayout {
-                            height: 30px; spacing: 3px;
-                            LiquidKey { label: "SAVE"; activate => { root.action(209,0); } }
-                            LiquidKey { label: "LOAD"; activate => { root.action(210,0); } }
-                        }
-                        LiquidKey { height: 30px; label: root.state[10] == "ON" ? "UNBLACK" : "BLACKOUT"; selected: root.state[10] == "ON"; activate => { root.action(157,0); } }
-                    }
-                    if root.page == 6 : VerticalLayout {
-                        vertical-stretch: 1; spacing: 3px;
-                        for route[k] in ["SUB / PRESS","BASS / FLOW","MID / DRIP","HIGH / GRAIN","BPM / SPIN","HAND / PRESS","MIDI / PRESS"] : LiquidControl {
-                            label: route; value: root.values[21+k]; change(v) => { root.action(220+k,v); }
-                        }
-                        LiquidKey { height: 26px; label: "BACK TO LIVE"; activate => { root.page = 3; } }
-                    }
-                    LiquidKey { height: 28px; label: "ALL PARAMETERS  >"; activate => { root.advanced(); } }
+                    Text { text: root.state[50]; height: 12px; font-size: 10px; color: #e4be84; overflow: elide; }
                 }
             }
         }
+        if !root.projection-only : VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                height: 25px; spacing: 4px;
+                for name[k] in ["PLAY","SHAPE","COLOUR","GLASS","AUDIO","LAB","MIX"] : LiquidKey {
+                    label: name; selected: root.bank == k; activate => { root.bank = k; }
+                }
+                LiquidKey { width: 64px; label: "EXPERT"; activate => { root.advanced(); } }
+            }
+            HorizontalLayout {
+                height: 52px; spacing: 4px;
+                for param[k] in root.bank-labels : LiquidFader {
+                    label: param; readout: root.state[root.bank-rows[k]];
+                    value: root.values[root.bank-indices[k]]; minimum: root.bank-minima[k]; maximum: root.bank-maxima[k];
+                    change(v) => { root.action(root.bank-commands[k],v); }
+                }
+            }
+            HorizontalLayout {
+                height: 25px; spacing: 4px;
+                LiquidKey { label: root.state[70]; activate => { root.action(245,0); } }
+                LiquidKey { label: root.state[8]; activate => { root.action(155,0); } }
+                LiquidKey { label: root.state[56]; activate => { root.action(161,0); } }
+                LiquidKey { label: root.state[82]; activate => { root.action(207,0); } }
+                LiquidKey { label: "SLOT " + root.state[83]; activate => { root.action(208,0); } }
+                LiquidKey { label: "SAVE"; activate => { root.action(209,0); } }
+                LiquidKey { label: "LOAD"; activate => { root.action(210,0); } }
+                LiquidKey { label: root.state[10] == "ON" ? "UNBLACK" : "BLACKOUT"; selected: root.state[10] == "ON"; activate => { root.action(157,0); } }
+            }
+        }
         HorizontalLayout {
-            height: 20px; spacing: 6px;
-            Text { text: "PROJECTOR"; color: #89968f; font-size: 10px; vertical-alignment: center; }
-            Text { text: root.state[0]; color: #c6ceca; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-            Text { text: root.state[9] == "ON" ? "PAUSED" : "LIVE MODE"; color: #d5b17b; font-size: 10px; vertical-alignment: center; }
+            height: 16px; spacing: 5px;
+            Text { text: root.state[0]; font-size: 10px; color: #acb7ac; horizontal-stretch: 1; overflow: elide; }
+            Text { text: root.bank == 1 && !root.projection-only ? "PACKING APPLIES ON RESET" : root.state[9] == "ON" ? "PAUSED" : "LIVE PROJECTION"; font-size: 10px; color: #e4be84; }
         }
     }
 }

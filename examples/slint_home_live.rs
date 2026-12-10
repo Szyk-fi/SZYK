@@ -2007,7 +2007,7 @@ fn main() {
                 let state=app.slint_rows();
                 if state.len()>=107 {
                     let num=|idx:usize|state[idx].1.trim_end_matches('%').parse::<f32>().unwrap_or(0.0);
-                    let values=vec![num(64),num(65),num(66),num(40)*10.0,num(41),num(1),num(15),num(53),num(62),num(63),num(71),num(72),num(73),num(74),num(75)*10.0,num(76),num(77),num(78),num(79),num(80),num(81),num(86),num(87),num(88),num(89),num(90),num(91),num(92),num(6),num(2),num(47),num(106),num(94),num(95),num(97)];
+                    let values=vec![num(64),num(65),num(66),num(40)*10.0,num(41),num(1),num(15),num(53),num(62),num(63),num(71),num(72),num(73),num(74),num(75)*10.0,num(76),num(77),num(78),num(79),num(80),num(81),num(86),num(87),num(88),num(89),num(90),num(91),num(92),num(6),num(2),num(47),num(106),num(94),num(95),num(97),num(100),num(51),num(52),num(69)];
                     if !refresh_model(&ui.get_liquid_values(),&values){ui.set_liquid_values(Rc::new(slint::VecModel::from(values)).into());}
                     let values:Vec<slint::SharedString>=state.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_liquid_state(),&values){ui.set_liquid_state(Rc::new(slint::VecModel::from(values)).into());}

@@ -210,7 +210,7 @@ impl LiquidLight{
 impl Drop for LiquidLight{fn drop(&mut self){self.stop();}}
 impl App for LiquidLight{
  fn on_enter(&mut self){self.start();self.set("preview",1.);}
- fn on_exit(&mut self){self.held=[false;16];self.gesture=0.;self.midi=0.;self.set("squeeze",0.);self.set("preview",0.);}
+ fn on_exit(&mut self){self.held=[false;16];self.gesture=0.;self.midi=0.;self.set("squeeze",0.);self.send("touchrelease\n".into());self.set("preview",0.);}
  fn silence(&mut self){self.stop();}
  fn needs_background_audio(&self)->bool{self.child.is_some()}
  fn background_tick(&mut self){self.poll();self.mod_tick();}
@@ -228,7 +228,13 @@ impl App for LiquidLight{
  }
  fn slint_pointer_pick(&mut self,x:f32,y:f32){
   if !x.is_finite()||!y.is_finite(){return;}
-  if (0.0..=1.0).contains(&x)&&(0.0..=1.0).contains(&y){self.send(format!("touchdrip {x} {y}\n"));return;}
+  if (0.0..=1.0).contains(&y){
+   if (0.0..=1.0).contains(&x){self.send(format!("touchdrip {x} {y}\n"));return;}
+   // Slint projection gesture ranges are disjoint from integer parameter commands.
+   if (2.0..=3.0).contains(&x){self.send(format!("touchpush {} {y}\n",x-2.0));return;}
+   if (4.0..=5.0).contains(&x){self.send(format!("touchpull {} {y}\n",x-4.0));return;}
+   if x==6.0{self.send("touchrelease\n".into());return;}
+  }
   let cmd=x.round() as i32;let v=y.round() as i32;
   match cmd{
    100..=111=>self.choose_dye((cmd-100) as usize),
@@ -242,6 +248,10 @@ impl App for LiquidLight{
    242=>{self.viscosity=v.clamp(0,100);self.set("viscosity",self.viscosity as f32/100.);}
    243=>{self.tension=v.clamp(0,100);self.set("tension",self.tension as f32/100.);}
    244=>{self.recipe=v.clamp(0,12) as usize;self.set("recipe",self.recipe as f32);}
+   245=>{self.film_look=(self.film_look+1)%7;self.set("filmlook",self.film_look as f32);}
+   246=>{self.surface_flow=v.clamp(0,100);self.set("surfaceflow",self.surface_flow as f32/100.);}
+   247=>{self.interaction[0]=v.clamp(0,100);self.set("diffusion",self.interaction[0] as f32/100.);}
+   248=>{self.interaction[1]=v.clamp(0,100);self.set("bleed",self.interaction[1] as f32/100.);}
    153=>{self.layer=v.clamp(0,100);self.set("layer",self.layer as f32/100.);}
    154=>{self.interaction[2]=v.clamp(20,300);self.set("materialdepth",self.interaction[2] as f32/100.);}
    155=>{self.view=(self.view+1)%3;self.set("view",self.view as f32);}
