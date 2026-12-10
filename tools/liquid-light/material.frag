@@ -151,6 +151,32 @@ void conservativeStep(){
  phaseOut=ph;oilOut=max(o,0.);waterOut=max(w,0.);filmOut=film;
 }
 
+// Large lenses with rounded compression contacts. Initialization only:
+// the transported water channels separate adjacent oil bodies afterwards.
+vec3 macroLens(vec2 p,float salt,float packing){
+ const float scale=3.6;
+ vec2 q=p*scale,id=floor(q);vec3 best=vec3(10.,1.,.5);float second=10.;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+  vec2 c=id+vec2(x,y);
+  float h=hash(c+salt),tone=hash(c+salt+39.);
+  vec2 v=q-c-.5-.60*(vec2(hash(c+salt+21.),hash(c+salt+53.))-.5);
+  float angle=6.2831853*hash(c+salt+17.);float cs=cos(angle),sn=sin(angle);
+  v=mat2(cs,-sn,sn,cs)*v;
+  float elongation=1.+.55*hash(c+salt+99.);
+  v=vec2(v.x/elongation,v.y*sqrt(elongation));
+  float theta=atan(v.y,v.x);
+  float rad=mix(.26,.54,packing)+.20*(h-.5);
+  float contour=rad*(1.+.055*sin(theta*3.+tone*13.)+.015*sin(theta*5.+angle));
+  float dist=(length(v)-contour)/scale;
+  if(dist<best.x){second=best.x;best=vec3(dist,rad/scale,tone);}else second=min(second,dist);
+ }
+ // Clip overlapping footprints against their equal-distance contact.
+ // A small positive offset leaves a physical water channel, not a painted line.
+ float contact=.5*(best.x-second)+.0035;
+ float blend=max(.012-abs(best.x-contact),0.)/.012;
+ best.x=max(best.x,contact)+.003*blend*blend;
+ return best;
+}
 void main(){
  if(reset!=0){
   vec2 p=uv+.046*vec2(fb(uv*7.+seed)-.5,fb(uv*7.+seed+17.)-.5);
@@ -177,19 +203,14 @@ void main(){
    float open=clamp(1.-oil-clear,0.,1.);
    gas=mix(gas,min(open,max(gas,lens*open*.97*smoothstep(.33,.56,fold))),naturalInit);
   }
+  vec3 lensData=vec3(0.,1.,.5);float lensDepth=0.;
   if(dishDensity>0.){
-   // Packed smooth union of large and medium lenses. Increasing density
-   // expands real carrier coverage only on reset, not optical exposure.
-   float a=naturalPockets(p,4.7,seed+7.,.98,.52);
-   float b=naturalPockets(p,11.,seed+31.,.70,.30)+.009;
-   float h=clamp(.5+.5*(b-a)/.008,0.,1.);
-   float packedDistance=mix(b,a,h)-.008*h*(1.-h)-.006;
-   float coverage=1.-smoothstep(-.0015,.0015,packedDistance+.10*(1.-dishDensity)-.055*dishDensity);
-   oil=max(oil,coverage);
-   clear=min(clear,(1.-oil)*.4);gas=min(gas,max(1.-oil-clear,0.)*.4);
-   // Sparse gas lenses displace oil too, rather than only occupying gaps.
-   float innerGas=(1.-smoothstep(-.001,.001,naturalPockets(p,23.,seed+501.,.23,.20)))*oil*dishDensity;
-   oil-=innerGas;gas+=innerGas;
+   lensData=macroLens(uv+.065*vec2(fb(uv*5.+seed)-.5,fb(uv*5.+seed+17.)-.5),seed+7.,dishDensity);
+   oil=1.-smoothstep(-.0014,.0014,lensData.x);
+   lensDepth=sqrt(clamp(-lensData.x/lensData.y,0.,1.));
+   // No small air or clear specks in this macro composition.
+   clear=0.;
+   gas=0.;
   }
   phaseOut=normalized(vec4(oil,1.-oil-clear-gas,clear,gas));
   // Distinct dye concentrations in each carrier, not painted surface highlights.
@@ -258,11 +279,20 @@ void main(){
    w+=vec3(.28)*pow(1.-abs(2.*streak-1.),8.);
   }
   float particles=pow(fb(p*217.+seed*2.),3.)+.32*pow(n(p*450.+seed),9.);if(recipe==10)particles=clamp(particles*2.7,0.,1.);
+  if(dishDensity>0.){
+   // Broad colour fields inside the large lenses; subordinate grain.
+   float tone=clamp(.88*lensData.z+.12*fb(p*5.+seed+23.),0.,1.);
+   if(recipe==8){o=mix(vec3(.035,.18,2.9),vec3(.55,3.8,5.9),tone);w=mix(vec3(1.05,4.4,6.1),vec3(.40,2.6,4.8),fb(p*4.+seed));}
+   else{o*=.80+.20*fb(p*5.+seed);}
+   particles*=.15;
+  }
   oilOut=vec4(o*phaseOut.x,particles*phaseOut.x);waterOut=vec4(w*phaseOut.y,0.);
   // Relative local film depth (oil, water), residual squeeze and wetting.
   float h=.40+1.05*fb(p*9.+seed+81.);
   float beadDepth=recipe==0?mix(1.,.50,bead):1.;
-  filmOut=vec4(h*(.55+.70*thin)*beadDepth,h*(.65+.55*fold),0.,.4+.55*clouds);return;
+  filmOut=vec4(h*(.55+.70*thin)*beadDepth,h*(.65+.55*fold),0.,.4+.55*clouds);
+  if(dishDensity>0.)filmOut=vec4(.48+.90*lensDepth,.85+.22*fb(p*5.+seed),0.,.28+.28*clouds);
+  return;
  }
  if(physicalFlow!=0){conservativeStep();return;}
  vec2 d=uv-center;float rr=length(d),a=atan(d.y,d.x);
