@@ -106,8 +106,8 @@ export component LiquidPanel inherits Rectangle {
     in property <bool> rotation-available: false;
     callback rotate(bool);
     property <int> control-count: root.bank < 7 ? root.bank-rows.length : root.detail-rows.length;
-    property <int> bank: root.values[146] as int;
-    property <int> focus-index: root.values[147] as int;
+    property <int> bank: round(root.values[146]);
+    property <int> focus-index: round(root.values[147]);
     // The three choice banks occupy the same strip as the faders. No overlay.
     property <[string]> choice-values: root.bank == 16 ? ["COBALT / MAGENTA","AMBER / VIOLET","JADE / CRIMSON","OPEN PLATE","AMBER / PETROL","OXIDISED IRON","DUSTY ROSE / PLUM","SILVER / SAGE","MOLTEN COPPER","CHEMICAL OCEAN","SILVER NITRATE","PSYCHEDELIC REVERSAL","INDIAN INK"] : root.bank == 17 ? ["ORIGINAL","BURNT AMBER","FADED REVERSAL","OXIDISED CRIMSON","TOBACCO MOSS","DUSTY VIOLET","WARM SILVER"] : ["1","2","3","4","5","6","7","8"];
     property <[string]> choice-labels: root.bank == 16 ? ["COBALT / MAG.","AMBER / VIOLET","JADE / CRIMSON","OPEN PLATE","AMBER / PETROL","OXIDISED IRON","ROSE / PLUM","SILVER / SAGE","MOLTEN COPPER","CHEMICAL OCEAN","SILVER NITRATE","PSYCH. REVERSAL","INDIAN INK"] : root.bank == 17 ? ["ORIGINAL","BURNT AMBER","FADED REVERSAL","OXID. CRIMSON","TOBACCO MOSS","DUSTY VIOLET","WARM SILVER"] : ["SLOT 1","SLOT 2","SLOT 3","SLOT 4","SLOT 5","SLOT 6","SLOT 7","SLOT 8"];
