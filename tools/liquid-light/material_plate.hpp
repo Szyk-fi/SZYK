@@ -88,7 +88,7 @@ public:
  void setSurfaceFlow(float value){surfaceFlow=std::clamp(value,0.f,1.f);}
  void setSettling(float value){settling=std::clamp(value,0.f,1.f);}
  void setDrainage(float value){if((drainage>0.f)!=(value>0.f))drainValid=false;drainage=std::clamp(value,0.f,1.f);}
- void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,float fingering,float marangoni,float filament,float micrograin,float capillary,const std::array<float,3>& dye,bool physicalFlow,float ratio,float gap,float drive,float sourceRadius,float px2,float py2,float squeeze2,float tiltX,float tiltY){
+ void step(bool reset,bool drip,int carrier,int recipe,float time,float seed,float speed,float viscosity,float tension,float diffusion,float bleed,float branching,float spread,float radius,float pressure,float cx,float cy,float px,float py,float mobility,float fingering,float marangoni,float filament,float micrograin,float capillary,const std::array<float,3>& dye,bool physicalFlow,float ratio,float gap,float drive,float sourceRadius,float px2,float py2,float squeeze2,float tiltX,float tiltY,float agitation){
   if(reset||physicalFlow!=previousPhysical){darcy.clear();drainValid=false;}
   previousPhysical=physicalFlow;
   if(!reset&&physicalFlow)darcy.solve(tex[front][0],tex[front][2],tex[front][3],ratio,gap,capillary*.12f,drive,spread,sourceRadius,pressure,cx,cy,px,py,px2,py2,squeeze2,tiltX,tiltY);
@@ -103,13 +103,23 @@ public:
   v2(prog,"center",cx,cy);v2(prog,"pressCenter",px,py);v2(prog,"texel",1.f/N,1.f/N);
   glUniform3fv(glGetUniformLocation(prog,"dye"),1,dye.data());glDrawArrays(GL_TRIANGLES,0,3);
   front=1-front;
-  if(!reset&&physicalFlow&&std::abs(extension)>0.f){
+  // Autonomous motion uses the same conservative material transport as manual strain.
+  // Slowly moving center and axis keep large lenses flowing in the absence of input.
+  // An explicit manual strain takes priority; zero agitation and speed disable idle strain.
+  const bool manual=std::abs(extension)>.001f;
+  const float idle=std::clamp(.75f*agitation*speed/.30f,0.f,1.f);
+  const float motion=manual?extension:idle*(.80f+.20f*std::sin(time*.61f));
+  const float angle=manual?stretchAngle:time*.29f+.35f*std::sin(time*.47f);
+  const float rad=manual?stretchRadius:.40f;
+  const float mx=manual?cx:.5f+.15f*std::sin(time*.37f);
+  const float my=manual?cy:.5f+.12f*std::cos(time*.43f);
+  if(!reset&&physicalFlow&&std::abs(motion)>.001f){
    // Match the normalized plate displacement of the 256-grid reference.
    // Split the timestep to keep per-face transport within the donor limit.
    const int substeps=(N+255)/256;
    const float stepScale=float(N)/(256.f*substeps);
    for(int sub=0;sub<substeps;sub++){
-    bindState(extensionProg);f(extensionProg,"extension",extension);f(extensionProg,"stretchAngle",stretchAngle);f(extensionProg,"stretchRadius",stretchRadius);f(extensionProg,"stepScale",stepScale);f(extensionProg,"detailTransport",detailTransport);v2(extensionProg,"stretchCenter",cx,cy);
+    bindState(extensionProg);f(extensionProg,"extension",motion);f(extensionProg,"stretchAngle",angle);f(extensionProg,"stretchRadius",rad);f(extensionProg,"stepScale",stepScale);f(extensionProg,"detailTransport",detailTransport);v2(extensionProg,"stretchCenter",mx,my);
     glDrawArrays(GL_TRIANGLES,0,3);front=1-front;
    }
   }

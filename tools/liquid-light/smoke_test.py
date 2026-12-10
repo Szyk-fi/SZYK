@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--helper", type=pathlib.Path)
     parser.add_argument("--timeout", type=float, default=30)
     parser.add_argument("--preview-only", action="store_true", help="check for a nonblack real projector frame and clean shutdown only")
+    parser.add_argument("--motion-test", action="store_true", help="require a sustained stream of changing native preview frames")
     args = parser.parse_args()
     root = pathlib.Path(__file__).resolve().parent
     helper = (args.helper or root / "build/rove-liquid-light").resolve()
@@ -33,7 +34,16 @@ def main():
                                     stderr=log, env=env)
             replies = queue.Queue()
             preview = threading.Event()
+            motion = threading.Event()
+            motion_stats = {"frames": 0, "changes": 0, "max_difference": 0.0}
+            def coarse_image(pixels):
+                # Average three scanlines per 16x12 tile; suppress fine grain.
+                return tuple(sum(sum(pixels[((y+dy)*320+x)*3+c:((y+dy)*320+x+16)*3:3])
+                                 for dy in (0, 4, 8))/48.0
+                             for y in range(0, 180, 12)
+                             for x in range(0, 320, 16) for c in range(3))
             def reader():
+                baseline = None
                 while True:
                     line = proc.stdout.readline()
                     if not line:
@@ -48,6 +58,19 @@ def main():
                             return
                         if any(pixels):
                             preview.set()
+                            if args.motion_test:
+                                sample = coarse_image(pixels)
+                                motion_stats["frames"] += 1
+                                if baseline is None:
+                                    baseline = sample
+                                else:
+                                    difference = sum(abs(a-b) for a,b in zip(baseline, sample))/len(sample)
+                                    motion_stats["max_difference"] = max(motion_stats["max_difference"], difference)
+                                    if difference >= 1.0:
+                                        motion_stats["changes"] += 1
+                                        baseline = sample
+                                if motion_stats["frames"] >= 8 and motion_stats["changes"] >= 3:
+                                    motion.set()
                     else:
                         replies.put(line.decode("utf-8", "replace").strip())
             worker = threading.Thread(target=reader, daemon=True)
@@ -69,6 +92,14 @@ def main():
             try:
                 if not preview.wait(args.timeout):
                     raise RuntimeError("No nonblack preview")
+                if args.motion_test:
+                    if not motion.wait(args.timeout):
+                        raise RuntimeError(f"No sustained changing preview: {motion_stats}")
+                    send("quit")
+                    if proc.wait(timeout=args.timeout):
+                        raise RuntimeError("Native helper returned nonzero")
+                    print(f"PASS: changing native preview, {motion_stats}")
+                    return
                 if args.preview_only:
                     send("quit")
                     if proc.wait(timeout=args.timeout):

@@ -157,7 +157,11 @@ export component LiquidPanel inherits Rectangle {
                 }
                 LiquidControl { height: 28px; label: "DROP SIZE"; value: root.values[3]; minimum:8; maximum:160; change(v) => { root.action(150,v); } }
                 LiquidControl { height: 28px; label: "SPREAD"; value: root.values[4]; maximum:200; change(v) => { root.action(151,v); } }
-                LiquidControl { height: 28px; label: "SPEED"; value: root.values[5]; maximum:200; change(v) => { root.action(152,v); } }
+                HorizontalLayout {
+                    height: 28px; spacing: 4px;
+                    LiquidControl { label: "SPEED"; value: root.values[5]; maximum:200; change(v) => { root.action(152,v); } }
+                    LiquidControl { label: "MOTION"; value: root.values[28]; maximum:200; change(v) => { root.action(241,v); } }
+                }
             }
         }
         HorizontalLayout {

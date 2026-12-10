@@ -42,7 +42,7 @@ public:
   glBindFramebuffer(GL_READ_FRAMEBUFFER,fb);glReadBuffer(GL_COLOR_ATTACHMENT0);
   glBindBuffer(GL_PIXEL_PACK_BUFFER,pbo[next]);glPixelStorei(GL_PACK_ALIGNMENT,1);
   glReadPixels(0,0,W,H,GL_RGB,GL_UNSIGNED_BYTE,nullptr);
-  fence[next]=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);next^=1;
+  fence[next]=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);glFlush();next^=1;
   glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glPixelStorei(GL_PACK_ALIGNMENT,4);
   glBindFramebuffer(GL_FRAMEBUFFER,0);glReadBuffer(GL_BACK);glDrawBuffer(GL_BACK);
  }
