@@ -234,6 +234,8 @@ int main(int argc,char** argv){
     case SDLK_F8:videoMode=(videoMode+1)%3;break;
     case SDLK_z:halation=halation>.01f?0.f:.30f;break;
     case SDLK_y:filmLook=(filmLook+1)%7;std::fprintf(stderr,"Film look: %s\n",filmNames[filmLook]);break;
+    case SDLK_e:{float value=materialPlate.extensionAmount();value=std::abs(value)<.001f?.6f:value>0.f?-.6f:0.f;materialPlate.setExtension(value);materialB.setExtension(value);std::fprintf(stderr,"LIQUID LIGHT extension: %.2f\n",value);break;}
+    case SDLK_COMMA:case SDLK_PERIOD:{float angle=materialPlate.extensionAngle()+(e.key.keysym.sym==SDLK_PERIOD?.261799388f:-.261799388f);if(angle>3.14159265f)angle-=6.2831853f;if(angle<-3.14159265f)angle+=6.2831853f;materialPlate.setStretchAngle(angle);materialB.setStretchAngle(angle);std::fprintf(stderr,"LIQUID LIGHT stretch angle: %.0f deg\n",angle*57.2957795f);break;}
     case SDLK_k:pressureSolver=!pressureSolver;std::fprintf(stderr,"LIQUID LIGHT solver: %s\n",pressureSolver?"DARCY":"LEGACY");break;
     case SDLK_o:dynamicBubbles=!dynamicBubbles;if(macroMode==1)inkReset=true;break;
     case SDLK_n:if(macroMode==2){queueDrip(cx,cy,4);}else if(macroMode==1&&dynamicBubbles){world.add(cx,cy,dropSize*.6f);bubbleDirty=true;}break;
