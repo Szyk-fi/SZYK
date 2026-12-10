@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from audio_modulation import generate_audio_tape
 
 ROOT = Path(__file__).resolve().parent
 FPS = 60
@@ -47,6 +48,9 @@ def main():
     p.add_argument("--tape", type=Path, help="LLT1 performance control tape")
     p.add_argument("--video", type=Path, help="video source, synchronized from frame zero")
     p.add_argument("--audio", type=Path, help="audio source, synchronized from time zero")
+    p.add_argument("--audio-react", action="store_true", help="derive frame-locked modulation from the audio source")
+    p.add_argument("--bpm", type=float, default=120.0, help="tempo for audio modulation, 20..300")
+    p.add_argument("--mod-amount", type=float, default=0.6, help="audio modulation master amount, 0..1")
     p.add_argument("--loop-video", action="store_true", help="loop short video sources")
     p.add_argument("--surface", choices=("combined","a","b","dual","triple"), default="combined")
     p.add_argument("--optics", type=float, default=0.0, help="enhanced meniscus optics amount, 0..1")
@@ -57,6 +61,10 @@ def main():
         p.error("width and height must be even and between 320 and 4096")
     if not 0 <= args.optics <= 1:
         p.error("optics must be 0..1")
+    if args.audio_react and not args.audio:
+        p.error("--audio-react requires --audio")
+    if not 20 <= args.bpm <= 300 or not 0 <= args.mod_amount <= 1:
+        p.error("bpm must be 20..300 and mod-amount 0..1")
     if args.loop_video and not args.video:
         p.error("--loop-video requires --video")
     sources = {}
@@ -77,7 +85,7 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=False, exist_ok=False)
     # PPM is uncompressed; reserve headroom for the encoded output.
-    raw_bytes = args.frames * (3 * args.width * args.height + 64 + (640 * 360 * 3 if args.video else 0))
+    raw_bytes = args.frames * (3 * args.width * args.height + 64 + (640 * 360 * 3 if args.video else 0) + (3200 if args.audio_react else 0))
     if shutil.disk_usage(output).free < raw_bytes * 1.1 + 64 * 1024**2:
         raise RuntimeError(f"Insufficient disk space for approximately {raw_bytes / 1e9:.2f} GB of raw frames")
     env = os.environ.copy()
@@ -96,6 +104,12 @@ def main():
         scratch = Path(temp)
         frames = scratch / "frames"
         frames.mkdir()
+        generated_tape = None
+        if args.audio_react:
+            generated_tape = generate_audio_tape(ffmpeg, args.audio, args.frames, scratch,
+                                                 args.bpm, args.mod_amount, args.tape)
+            env["ROVE_LIQUID_REPLAY"] = str(generated_tape)
+            shutil.copyfile(generated_tape, output / "modulation.llt")
         if args.video:
             raw = scratch / "source.rgb"
             decode = [ffmpeg, "-nostdin", "-v", "error", "-n"]
@@ -131,14 +145,15 @@ def main():
         finally:
             clip.unlink(missing_ok=True)
         manifest = {
-            "schema": 2, "surface": args.surface, "optics": args.optics, "sources": sources, "loop_video": args.loop_video, "preset": args.preset, "frames": args.frames, "fps": FPS,
+            "schema": 3, "audio_react": args.audio_react, "bpm": args.bpm, "mod_amount": args.mod_amount,
+            "generated_tape_sha256": digest(generated_tape) if generated_tape else None, "surface": args.surface, "optics": args.optics, "sources": sources, "loop_video": args.loop_video, "preset": args.preset, "frames": args.frames, "fps": FPS,
             "width": args.width, "height": args.height, "quality_requested": args.quality,
             "helper_sha256": digest(helper), "raw_frame_sha256": hashes,
             "renderer_assets_sha256": {f.name: digest(f) for f in sorted(ROOT.iterdir())
                                       if f.suffix in (".frag", ".vert") or f.name == "presets.txt"},
             "clip_sha256": digest(output / "clip.mp4"),
             "ffmpeg_version": subprocess.check_output([ffmpeg, "-version"], text=True).splitlines()[0],
-            "note": "Fixed-step render with optional control replay and synchronized media. Audio track mux does not itself generate modulation events. Cross-GPU bit-identical output is not guaranteed."
+            "note": "Fixed-step render with optional control replay and synchronized media. Audio modulation is generated only when audio_react is enabled. Cross-GPU bit-identical output is not guaranteed."
         }
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         if args.keep_frames:
