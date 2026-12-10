@@ -107,7 +107,10 @@ public:
   // Slowly moving center and axis keep large lenses flowing in the absence of input.
   // An explicit manual strain takes priority; zero agitation and speed disable idle strain.
   const bool manual=std::abs(extension)>.001f;
-  const float idle=std::clamp(.75f*agitation*speed/.30f,0.f,1.f);
+  // High capillary rounding should not fight a perpetual strong idle strain.
+  // Explicit manual extension, pressure and Darcy flow remain independent.
+  const float idleScale=1.f-.94f*rounding;
+  const float idle=std::clamp(.75f*agitation*speed/.30f*idleScale,0.f,1.f);
   const float motion=manual?extension:idle*(.80f+.20f*std::sin(time*.61f));
   const float angle=manual?stretchAngle:time*.29f+.35f*std::sin(time*.47f);
   const float rad=manual?stretchRadius:.40f;

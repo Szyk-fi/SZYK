@@ -51,7 +51,7 @@ public:
    float u=speed*(-y*.17f+.024f*std::sin(y*13.f+time*.6f))+force*dx;
    float v=speed*( x*.17f+.023f*std::cos(x*11.f-time*.5f))+force*dy;
    b.vx+=(u-b.vx)*drag;b.vy+=(v-b.vy)*drag;b.x+=b.vx*dt;b.y+=b.vy*dt;
-   b.flatten*=std::exp(-dt*(2.f+5.f*tension));b.contact=std::max(0.f,b.contact-dt*.3f);
+   b.flatten*=std::exp(-dt*(5.f+12.f*tension));b.contact=std::max(0.f,b.contact-dt*.3f);
   }
   // Pair constraints. The contact normal sets the compression axis. Radius
   // is the equivalent circular area; rendering stretches the tangent to
@@ -69,7 +69,7 @@ public:
     a.x=(a.x*massA+b.x*massB)/total;a.y=(a.y*massA+b.y*massB)/total;
     a.vx=(a.vx*massA+b.vx*massB)/total;a.vy=(a.vy*massA+b.vy*massB)/total;
     a.tint=(a.tint*massA+b.tint*massB)/total;a.r=std::sqrt(total);
-    a.angle=std::atan2(ny,nx);a.flatten=.25f;a.contact=0;
+    a.angle=std::atan2(ny,nx);a.flatten=.12f;a.contact=0;
     bubbles.erase(bubbles.begin()+j);continue;
    }
    const float correction=overlap*(.52f+.42f*tension);
@@ -78,7 +78,7 @@ public:
    float impulse=std::max(0.f,(a.vx-b.vx)*nx+(a.vy-b.vy)*ny)*.65f;
    a.vx-=nx*impulse*massB/total;a.vy-=ny*impulse*massB/total;
    b.vx+=nx*impulse*massA/total;b.vy+=ny*impulse*massA/total;
-   float flatten=std::min(.34f,compression*1.7f+.035f);
+   float flatten=std::min(.34f,compression*(1.55f-.65f*tension));
    if(flatten>a.flatten){a.flatten=flatten;a.angle=std::atan2(ny,nx);}
    if(flatten>b.flatten){b.flatten=flatten;b.angle=std::atan2(ny,nx);}
    ++j;

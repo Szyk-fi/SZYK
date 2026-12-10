@@ -133,7 +133,11 @@ void conservativeStep(){
  if(drip!=0){
   vec2 d=uv-center;float rr=length(d),a=atan(d.y,d.x);
   float perturb=fb(uv*86.+seed)*2.-1.;
-  float R=radius*(.92+.08*sin(a*13.+2.*sin(a*4.))+fingering*.13*perturb);
+  // Oil, clear liquid, dense oil and gas enter as round pipette drops.
+  // Water and halo dyes retain the more irregular spreading front.
+  float deviation=.08*sin(a*13.+2.*sin(a*4.))+fingering*.13*perturb;
+  bool immiscible=carrier==0||carrier==2||carrier==3||carrier==4;
+  float R=radius*(immiscible?1.+mix(.03,.25,1.-clamp(tension,0.,1.))*deviation:.92+deviation);
   float core=1.-smoothstep(.15,.95,rr/max(R,.0001));
   float striae=fb(vec2(a*7.+rr*16.,rr*110.)+seed),grain=fb(uv*155.+seed);
   float f=(1.-smoothstep(R*(carrier==5?.70:.88),R,rr))*(carrier==5?.83:1.);
@@ -151,30 +155,31 @@ void conservativeStep(){
  phaseOut=ph;oilOut=max(o,0.);waterOut=max(w,0.);filmOut=film;
 }
 
-// Large lenses with rounded compression contacts. Initialization only:
-// the transported water channels separate adjacent oil bodies afterwards.
+// Circular rest shapes in an isotropic plate metric. A staggered lattice
+// permits dense packing without forcing every lens into an ellipse.
+// Seed jitter moves centres, never deforms a free perimeter.
 vec3 macroLens(vec2 p,float salt,float packing){
  const float scale=3.6;
- vec2 q=p*scale,id=floor(q);vec3 best=vec3(10.,1.,.5);float second=10.;
+ const float rowPitch=.8660254038;
+ vec2 q=p*scale;
+ ivec2 id=ivec2(floor(vec2(q.x,q.y/rowPitch)));
+ vec3 best=vec3(10.,1.,.5);float second=10.;
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-  vec2 c=id+vec2(x,y);
+  vec2 c=vec2(id+ivec2(x,y));
   float h=hash(c+salt),tone=hash(c+salt+39.);
-  vec2 v=q-c-.5-.60*(vec2(hash(c+salt+21.),hash(c+salt+53.))-.5);
-  float angle=6.2831853*hash(c+salt+17.);float cs=cos(angle),sn=sin(angle);
-  v=mat2(cs,-sn,sn,cs)*v;
-  float elongation=1.+.55*hash(c+salt+99.);
-  v=vec2(v.x/elongation,v.y*sqrt(elongation));
-  float theta=atan(v.y,v.x);
-  float rad=mix(.26,.54,packing)+.20*(h-.5);
-  float contour=rad*(1.+.055*sin(theta*3.+tone*13.)+.015*sin(theta*5.+angle));
-  float dist=(length(v)-contour)/scale;
+  vec2 jitter=.12*(vec2(hash(c+salt+21.),hash(c+salt+53.))-.5);
+  vec2 centre=vec2(c.x+.5+.5*mod(c.y,2.),(c.y+.5)*rowPitch)+jitter;
+  float rad=mix(.22,.445,clamp(packing,0.,1.))*mix(.76,1.10,h);
+  float dist=(length(q-centre)-rad)/scale;
   if(dist<best.x){second=best.x;best=vec3(dist,rad/scale,tone);}else second=min(second,dist);
  }
- // Clip overlapping footprints against their equal-distance contact.
- // A small positive offset leaves a physical water channel, not a painted line.
+ // Only overlapping or nearly touching lenses acquire a flattened shoulder.
+ // An isolated circular boundary is untouched; the channel remains actual water.
  float contact=.5*(best.x-second)+.0035;
- float blend=max(.012-abs(best.x-contact),0.)/.012;
- best.x=max(best.x,contact)+.003*blend*blend;
+ if(second<.007){
+  float blend=max(.0035-abs(best.x-contact),0.)/.0035;
+  best.x=max(best.x,contact)+.000875*blend*blend;
+ }
  return best;
 }
 void main(){
@@ -205,7 +210,7 @@ void main(){
   }
   vec3 lensData=vec3(0.,1.,.5);float lensDepth=0.;
   if(dishDensity>0.){
-   lensData=macroLens(uv+.065*vec2(fb(uv*5.+seed)-.5,fb(uv*5.+seed+17.)-.5),seed+7.,dishDensity);
+   lensData=macroLens(uv,seed+7.,dishDensity);
    oil=1.-smoothstep(-.0014,.0014,lensData.x);
    lensDepth=sqrt(clamp(-lensData.x/lensData.y,0.,1.));
    // No small air or clear specks in this macro composition.
@@ -399,7 +404,9 @@ void main(){
  film.xy-=load*.014*vec2(1.,.72);
  film.w=clamp(film.w+filmLap.w*.025+.012*(pNew.y-film.w),0.,1.);
  if(drip!=0){
-  float R=radius*(.86+.13*finger+.08*(fb(uv*36.+seed)-.5)+fingering*.13*(fb(uv*86.+seed)*2.-1.));
+  float deviation=.13*(finger-.5)+.08*(fb(uv*36.+seed)-.5)+fingering*.13*(fb(uv*86.+seed)*2.-1.);
+  bool immiscible=carrier==0||carrier==2||carrier==3||carrier==4;
+  float R=radius*(immiscible?1.+mix(.03,.25,1.-clamp(tension,0.,1.))*deviation:.925+deviation);
   // A real pipette has a dense centre and a thinner, irregular front.
   // Vary absorption and relative depth at deposition, then advect them.
   float localR=rr/max(R,.0001);

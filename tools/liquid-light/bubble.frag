@@ -8,7 +8,9 @@ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(ha
 float fbm(vec2 p){return .57*noise(p)+.28*noise(p*2.13+17.)+.15*noise(p*4.31+43.);}
 void main(){
  float a=atan(local.y,local.x);float seed=tint*79.;
- float wobble=1.+.055*sin(a*3.+seed)+.035*sin(a*5.-seed*1.7)+.018*sin(a*9.+seed*.3);
+ // A free lens has a circular meniscus. Only contact can disturb it.
+ float deformation=clamp(contact*2.,0.,1.);
+ float wobble=1.+deformation*(.008*sin(a*3.+seed)+.004*sin(a*5.-seed*1.7)+.002*sin(a*9.+seed*.3));
  float r=length(local)/wobble;float aa=max(fwidth(r),.008);
  if(r>1.10+aa)discard;
  float z=sqrt(max(0.,1.-min(r*r,1.)));
