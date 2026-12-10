@@ -1822,7 +1822,9 @@ No ports (a screen-only app).
 
 ### DJ
 
-No ports (a screen-only app).
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| out | audio DJ | audio | unverified | declared and published by native DSP; native audit not run |
 
 ### Ears
 
