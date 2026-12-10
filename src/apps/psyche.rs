@@ -293,7 +293,7 @@ pub fn take_native_preview()->Option<(u32,u32,Vec<u8>)>{
 }
 // Native bounded modulation graph. Each node may read live features, an LFO,
  // a macro or any earlier node. Earlier-node ordering excludes zero-delay cycles.
-const PATCH_ROWS:usize=52;
+const PATCH_ROWS:usize=64;
 #[derive(Clone,Copy)]
 struct PatchNode { a:usize,b:usize,op:usize,depth:f32,target:usize }
 impl PatchNode {
@@ -321,7 +321,7 @@ impl PatchGraph {
 }
 pub struct PsycheApp {
     bus: Arc<AudioBus>, source: Arc<AtomicUsize>, analyzer: Analysis,
-    renderer:native::Renderer, mode:usize, palette:usize, params:[f32;6],
+    renderer:native::Renderer, layers:native::ImageLayers, mode:usize, palette:usize, params:[f32;6],
     signal:usize, target:usize, focus:usize, paused:bool, portrait:bool,
     bank:usize, route:usize, routes:[(usize,usize,f32);3], patch:PatchGraph,
     held:[bool;16], features:Features, connected:bool, effective:[f32;6],
@@ -333,7 +333,7 @@ pub struct PsycheApp {
 impl PsycheApp {
     fn new(bus:Arc<AudioBus>)->Self{
         Self{bus,source:Arc::new(AtomicUsize::new(NO_SOURCE)),analyzer:Analysis::new(),
-            renderer:native::Renderer::new(),mode:0,palette:0,params:native::defaults(0),
+            renderer:native::Renderer::new(),layers:native::ImageLayers::new(),mode:0,palette:0,params:native::defaults(0),
             signal:0,target:1,focus:5,paused:false,portrait:false,bank:0,route:0,patch:PatchGraph::new(),routes:[(0,1,0.7),(1,2,0.),(2,4,0.)],held:[false;16],
             features:Features::default(),connected:false,effective:native::defaults(0),
             last_frame:Instant::now(),dirty:true,last_source:NO_SOURCE,bridge:None,status:String::new()}
@@ -364,12 +364,12 @@ impl PsycheApp {
             32=>{self.source.store(self.bus.index_of("DJ").unwrap_or(NO_SOURCE),Ordering::Relaxed);}
             33=>self.paused=!self.paused,
             34=>{let p=v>=0.5;if self.portrait==p{return}self.portrait=p;},
-            35=>{self.renderer.reset();self.renderer.optics=native::OPTICS_DEFAULT;let amount=self.params[5];self.params=native::defaults(self.mode);self.params[5]=amount;}
+            35=>{self.layers.reset_history();self.renderer.reset();self.renderer.optics=native::OPTICS_DEFAULT;let amount=self.params[5];self.params=native::defaults(self.mode);self.params[5]=amount;}
             40..=44=>self.signal=(cmd-40) as usize,
             50..=54=>self.target=(cmd-50) as usize,
             60..=63=>{if self.bank==(cmd-60) as usize{return}self.bank=(cmd-60) as usize;self.focus=if self.bank==1{6}else if self.bank==2{5}else{0};},
             64..=66=>self.select_route((cmd-64) as usize),
-            67|68=>{let b=(cmd-63) as usize;if self.bank==b{return}self.bank=b;self.focus=0;},
+            67..=69=>{let b=(cmd-63) as usize;if self.bank==b{return}self.bank=b;self.focus=0;},
             140..=143=>self.patch.selected=(cmd-140) as usize,
             144=>self.patch.enabled=!self.patch.enabled,
             145=>{let i=self.patch.selected;self.patch.nodes[i].a=(v.round() as usize).min(13+i);},
@@ -379,6 +379,12 @@ impl PsycheApp {
             149=>self.patch.nodes[self.patch.selected].target=(v.round() as usize).min(5),
             150=>self.patch.nodes[self.patch.selected]=PatchNode::new(),
             160..=167=>{let i=(cmd-160) as usize;self.patch.macros[i]=v.clamp(0.,1.);if self.bank==5{self.focus=i;}},
+            170=>{let b=!self.layers.enabled;self.layers.set_enabled(b);},
+            171=>self.layers.set_mode((v.round() as usize).min(15)),
+            172=>self.layers.palette=(v.round() as usize).min(3),
+            173=>self.layers.blend=(v.round() as usize).min(4),
+            174..=180=>{let i=(cmd-174) as usize;self.layers.controls[i]=v.clamp(0.,1.);if self.bank==6{self.focus=i;}},
+            181=>self.layers.reset_history(),
             90..=95=>{self.focus=6+(cmd-90) as usize;self.renderer.optics[(cmd-90) as usize]=v.clamp(0.,1.);},
             // Explicit desktop diagnostics only (not on the native panel).
             80|81=>{if !cfg!(test){if self.bridge.is_none(){match Bridge::start(self.bus.clone(),self.source.clone()){Ok(b)=>self.bridge=Some(b),Err(e)=>{self.status=e.to_string();return;}}}
@@ -410,7 +416,10 @@ impl PsycheApp {
         for p in &mut self.effective[..5]{*p=p.clamp(0.,1.);}
         // HOLD freezes phase and feedback until a direct edit requests a frame.
         if self.paused&&!self.dirty{return}
-        let (w,h,rgb)=self.renderer.render(self.mode,self.palette,self.effective,self.portrait,if self.paused{0.}else{dt});
+        let dt=if self.paused{0.}else{dt};
+        let bass=self.level_for(0);
+        let (w,h,rgb)=self.renderer.render(self.mode,self.palette,self.effective,self.portrait,dt);
+        let rgb=self.layers.render(rgb,w,h,self.portrait,dt,bass,!self.paused);
         if let Ok(mut frame)=PREVIEW.lock(){*frame=Some((w,h,rgb.to_vec()));}
         self.dirty=false;
     }
@@ -440,14 +449,18 @@ impl PsycheApp {
             row("Node output",format!("{:.3}",self.patch.outputs[self.patch.selected]))]);
         for v in self.patch.macros{r.push(row("Macro",format!("{v:.3}")));}
         for v in self.patch.outputs{r.push(row("Output",format!("{v:.3}")));}
+        r.extend([row("Layer enabled",(self.layers.enabled as u8).to_string()),row("Layer engine",self.layers.mode.to_string()),
+            row("Layer palette",self.layers.palette.to_string()),row("Blend",self.layers.blend.to_string())]);
+        for (i,v) in self.layers.controls.iter().enumerate(){r.push(row(["Opacity","Echo","Motion B","Scale B","Detail B","Color B","Bass mix"][i],format!("{v:.3}")));}
+        r.push(row("Layer name",native::MODES[self.layers.mode].into()));
         r
     }
 }
 impl App for PsycheApp{
     fn on_enter(&mut self){self.portrait=false;self.dirty=true;}
     fn tick(&mut self,input:&Input){
-        if input.knob1!=0{if self.bank==4{self.patch.selected=(self.patch.selected as i32+input.knob1).rem_euclid(4) as usize;self.dirty=true;}else if self.bank==5{self.focus=(self.focus as i32+input.knob1).rem_euclid(8) as usize;}else if self.bank==1{self.focus=6+(self.focus as i32-6+input.knob1).rem_euclid(6) as usize;}else{self.focus=(self.focus as i32+input.knob1).rem_euclid(6) as usize;}}
-        if input.knob2!=0{let f=self.focus;if self.bank==4{self.command(148,self.patch.nodes[self.patch.selected].depth+input.knob2 as f32*0.01);}else if self.bank==5{self.command(160+f as i32,self.patch.macros[f]+input.knob2 as f32*0.01);}else if f<6{self.command(20+f as i32,self.params[f]+input.knob2 as f32*0.01);}else{self.command(90+(f-6) as i32,self.renderer.optics[f-6]+input.knob2 as f32*0.01);}}
+        if input.knob1!=0{if self.bank==4{self.patch.selected=(self.patch.selected as i32+input.knob1).rem_euclid(4) as usize;self.dirty=true;}else if self.bank==5{self.focus=(self.focus as i32+input.knob1).rem_euclid(8) as usize;}else if self.bank==6{self.focus=(self.focus as i32+input.knob1).rem_euclid(7) as usize;}else if self.bank==1{self.focus=6+(self.focus as i32-6+input.knob1).rem_euclid(6) as usize;}else{self.focus=(self.focus as i32+input.knob1).rem_euclid(6) as usize;}}
+        if input.knob2!=0{let f=self.focus;if self.bank==4{self.command(148,self.patch.nodes[self.patch.selected].depth+input.knob2 as f32*0.01);}else if self.bank==5{self.command(160+f as i32,self.patch.macros[f]+input.knob2 as f32*0.01);}else if self.bank==6{self.command(174+f as i32,self.layers.controls[f]+input.knob2 as f32*0.01);}else if f<6{self.command(20+f as i32,self.params[f]+input.knob2 as f32*0.01);}else{self.command(90+(f-6) as i32,self.renderer.optics[f-6]+input.knob2 as f32*0.01);}}
         let edges=std::array::from_fn::<bool,16,_>(|i|input.grid[i]&&!self.held[i]);self.held=input.grid;
         for (i,e) in edges.into_iter().enumerate(){if !e{continue}match i{0..=7=>self.command(i as i32,0.),8..=11=>self.command(10+(i-8) as i32,0.),12=>self.command(32,0.),13=>self.command(33,0.),14=>self.command(35,0.),15=>self.command(31,0.),_=>{}}}
         if input.nav_select||input.knob1_press{self.command(33,0.);}
@@ -459,9 +472,9 @@ impl App for PsycheApp{
         else{self.command(x as i32,y);}
     }
     fn slint_rows(&self)->Vec<(String,String,bool)>{self.rows()}
-    fn slint_selected(&self)->usize{if self.bank==4{37}else if self.bank==5{40+self.focus}else if self.focus<6{self.focus}else{24+self.focus-6}}
-    fn slint_row_shapes(&self)->Vec<RowShape>{let mut r=vec![RowShape::Plain;PATCH_ROWS];for i in 0..6{r[24+i]=RowShape::Slider(self.renderer.optics[i]);}r[30]=RowShape::choice(self.bank,6);r[31]=RowShape::choice(self.route,3);for i in 0..6{r[i]=RowShape::Slider(self.params[i]);}r[6]=RowShape::choice(self.mode,16);r[7]=RowShape::choice(self.palette,4);r[9]=RowShape::choice(self.signal,5);r[10]=RowShape::choice(self.target,5);r[11]=RowShape::Toggle(self.paused);r[32]=RowShape::choice(self.patch.selected,4);r[33]=RowShape::Toggle(self.patch.enabled);r[37]=RowShape::Slider(self.patch.nodes[self.patch.selected].depth);for i in 0..8{r[40+i]=RowShape::Slider(self.patch.macros[i]);}r}
-    fn adjust_setting(&mut self,i:usize,d:i32){if i<6{self.command(20+i as i32,self.params[i]+d as f32*0.01)}else{match i{6=>self.command(110+(self.mode as i32+d).rem_euclid(16),0.),7=>self.command(10+(self.palette as i32+d).rem_euclid(4),0.),8=>self.cycle(d),9=>self.command(40+(self.signal as i32+d).rem_euclid(5),0.),10=>self.command(50+(self.target as i32+d).rem_euclid(5),0.),11=>self.command(33,0.),24..=29=>self.command(90+(i-24) as i32,self.renderer.optics[i-24]+d as f32*0.01),30=>{let b=(self.bank as i32+d).rem_euclid(6);self.command(if b<4{60+b}else{63+b},0.);},31=>self.select_route((self.route as i32+d).rem_euclid(3) as usize),32=>self.command(140+(self.patch.selected as i32+d).rem_euclid(4),0.),33=>self.command(144,0.),37=>self.command(148,self.patch.nodes[self.patch.selected].depth+d as f32*0.01),40..=47=>self.command(160+(i-40) as i32,self.patch.macros[i-40]+d as f32*0.01),_=>{}}}}
+    fn slint_selected(&self)->usize{if self.bank==4{37}else if self.bank==5{40+self.focus}else if self.bank==6{56+self.focus}else if self.focus<6{self.focus}else{24+self.focus-6}}
+    fn slint_row_shapes(&self)->Vec<RowShape>{let mut r=vec![RowShape::Plain;PATCH_ROWS];for i in 0..6{r[24+i]=RowShape::Slider(self.renderer.optics[i]);}r[30]=RowShape::choice(self.bank,7);r[31]=RowShape::choice(self.route,3);for i in 0..6{r[i]=RowShape::Slider(self.params[i]);}r[6]=RowShape::choice(self.mode,16);r[7]=RowShape::choice(self.palette,4);r[9]=RowShape::choice(self.signal,5);r[10]=RowShape::choice(self.target,5);r[11]=RowShape::Toggle(self.paused);r[32]=RowShape::choice(self.patch.selected,4);r[33]=RowShape::Toggle(self.patch.enabled);r[37]=RowShape::Slider(self.patch.nodes[self.patch.selected].depth);for i in 0..8{r[40+i]=RowShape::Slider(self.patch.macros[i]);}r[52]=RowShape::Toggle(self.layers.enabled);r[53]=RowShape::choice(self.layers.mode,16);r[54]=RowShape::choice(self.layers.palette,4);r[55]=RowShape::choice(self.layers.blend,5);for i in 0..7{r[56+i]=RowShape::Slider(self.layers.controls[i]);}r}
+    fn adjust_setting(&mut self,i:usize,d:i32){if i<6{self.command(20+i as i32,self.params[i]+d as f32*0.01)}else{match i{6=>self.command(110+(self.mode as i32+d).rem_euclid(16),0.),7=>self.command(10+(self.palette as i32+d).rem_euclid(4),0.),8=>self.cycle(d),9=>self.command(40+(self.signal as i32+d).rem_euclid(5),0.),10=>self.command(50+(self.target as i32+d).rem_euclid(5),0.),11=>self.command(33,0.),24..=29=>self.command(90+(i-24) as i32,self.renderer.optics[i-24]+d as f32*0.01),30=>{let b=(self.bank as i32+d).rem_euclid(7);self.command(if b<4{60+b}else{63+b},0.);},31=>self.select_route((self.route as i32+d).rem_euclid(3) as usize),32=>self.command(140+(self.patch.selected as i32+d).rem_euclid(4),0.),33=>self.command(144,0.),37=>self.command(148,self.patch.nodes[self.patch.selected].depth+d as f32*0.01),40..=47=>self.command(160+(i-40) as i32,self.patch.macros[i-40]+d as f32*0.01),52=>self.command(170,0.),53=>self.command(171,(self.layers.mode as i32+d).rem_euclid(16) as f32),54=>self.command(172,(self.layers.palette as i32+d).rem_euclid(4) as f32),55=>self.command(173,(self.layers.blend as i32+d).rem_euclid(5) as f32),56..=62=>self.command(174+(i-56) as i32,self.layers.controls[i-56]+d as f32*0.01),_=>{}}}}
     fn supports_pad_lock(&self)->bool{true}
     fn hint(&self)->String{"Touch the picture • Pads 1–8 engines • 9–12 palettes • 13 DJ • 14 hold • 15 reset • 16 source".into()}
     fn draw(&mut self,fb:&mut FrameBuffer){
@@ -504,6 +517,15 @@ mod tests {
         published.lock().unwrap().fill(0.);
         a.dirty=true;a.update();
         assert_eq!(a.effective[1],0.2);
+    }
+    #[test]
+    fn layer_controls_preserve_primary_and_graph(){
+        let mut a=PsycheApp::new(Arc::new(AudioBus::new()));
+        a.command(160,0.7);let base=a.params;
+        a.command(69,0.);a.command(170,0.);a.command(171,12.);a.command(174,0.6);a.command(180,0.4);
+        a.command(60,0.);assert_eq!(a.params,base);assert_eq!(a.patch.macros[0],0.7);
+        assert!(a.layers.enabled);assert_eq!(a.layers.mode,12);assert_eq!(a.layers.controls[0],0.6);
+        assert_eq!(a.rows().len(),PATCH_ROWS);assert_eq!(a.slint_row_shapes().len(),PATCH_ROWS);
     }
     #[test]
     fn native_graph_chain_and_bypass(){
