@@ -414,6 +414,27 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
 mod tests {
     use super::*;
     #[test]
+    fn native_dj_route_changes_effective_parameter_and_silence_restores_base(){
+        let bus=Arc::new(AudioBus::new());
+        let published=bus.register("DJ");
+        let mut a=PsycheApp::new(bus);
+        a.command(32,0.);
+        a.command(21,0.2); // scale base
+        a.command(25,0.7); // amount
+        a.command(51,0.); // scale target
+        a.command(40,0.); // bass
+        *published.lock().unwrap()=(0..N).map(|i|(std::f32::consts::TAU*120.*i as f32/NOMINAL_RATE).sin()*0.5).collect();
+        a.update();
+        assert!(a.connected);
+        assert!(a.effective[1]>0.3);
+        assert_eq!(a.params[1],0.2);
+        assert_eq!(a.rows().len(),24);
+        assert_eq!(a.slint_row_shapes().len(),24);
+        published.lock().unwrap().fill(0.);
+        a.dirty=true;a.update();
+        assert_eq!(a.effective[1],0.2);
+    }
+    #[test]
     fn bass_and_treble_are_distinct_and_silence_is_zero() {
         let mut a=Analysis::new();
         let sine=|hz:f32| (0..N).map(|i| (std::f32::consts::TAU*hz*i as f32/NOMINAL_RATE).sin()*0.5).collect::<Vec<_>>();
