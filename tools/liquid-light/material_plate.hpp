@@ -77,6 +77,8 @@ public:
  void setNaturalInit(float value){naturalInit=std::clamp(value,0.f,1.f);}
  void setRounding(float value){rounding=std::clamp(value,0.f,1.f);}
  void setExtension(float value){extension=std::clamp(value,-1.f,1.f);}
+ float extensionAmount()const{return extension;}
+ float extensionAngle()const{return stretchAngle;}
  void setStretchAngle(float value){stretchAngle=std::clamp(value,-3.141593f,3.141593f);}
  void setStretchRadius(float value){stretchRadius=std::clamp(value,.06f,.45f);}
  void setSurfaceFlow(float value){surfaceFlow=std::clamp(value,0.f,1.f);}
