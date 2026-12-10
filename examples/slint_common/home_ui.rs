@@ -97,6 +97,7 @@ slint::slint! {
     import { GpuLabPanel } from "gpu_lab_panel.slint";
     import { MilkPanel } from "milk_panel.slint";
     import { LiquidPanel } from "liquid_panel.slint";
+    import { DjPanel } from "dj_panel.slint";
 
     export component LiveHomeScreen inherits DeviceFrame {
         in property <bool> rk3588-mode: false;
@@ -136,6 +137,16 @@ slint::slint! {
         in property <image> liquid-preview;
         callback liquid-action(int,float);
         callback liquid-drip(float,float);
+        out property <bool> dj-active: !root.on-home && !root.splash-active && root.active-app-name == "DJ";
+        in-out property <bool> dj-portrait: false;
+        portrait-panel: root.dj-active && root.dj-portrait && root.rk3588-screen-only;
+        changed dj-active => { if !root.dj-active && root.dj-portrait { root.dj-portrait = false; root.dj-rotate(false); } }
+        in property <[string]> dj-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <[float]> dj-values: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+        in property <[float]> dj-wave: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+        in property <[bool]> dj-cues: [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false];
+        callback dj-action(int,float);
+        callback dj-rotate(bool);
         // Boot sequence (SZYK -> ROVE, see startup_logo.rs): blanks the
         // title/breadcrumb/bottom bar entirely while a splash stage is
         // showing, same bare-screen look `os.rs`'s own `draw_splash`
@@ -1377,7 +1388,13 @@ slint::slint! {
             drip(x,y) => { root.liquid-drip(x,y); }
             advanced => { root.liquid-advanced = true; }
         }
-        if !root.splash-active && !root.gpu-lab-active && !root.milk-active && (!root.liquid-active || root.liquid-advanced) : Rectangle {
+        if root.dj-active : DjPanel {
+            x:0px; y:0px; width:root.display-width; height:root.body-height;
+            state:root.dj-state; values:root.dj-values; waveform:root.dj-wave; cues:root.dj-cues; portrait:root.dj-portrait;
+            action(i,v)=>{root.dj-action(i,v);}
+            rotate(v)=>{root.dj-portrait=v;root.dj-rotate(v);}
+        }
+        if !root.splash-active && !root.gpu-lab-active && !root.milk-active && !root.dj-active && (!root.liquid-active || root.liquid-advanced) : Rectangle {
         HorizontalLayout {
             // Retro's full-screen game view needs the video edge to
             // edge, not just chrome-free -- see `hide-chrome`'s doc

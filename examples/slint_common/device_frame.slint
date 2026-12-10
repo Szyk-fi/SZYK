@@ -421,19 +421,20 @@ export component DeviceFrame inherits Window {
     // rendered at 2x on a 1920x1080 panel; app raster coordinates remain intact.
     in property <bool> rk3588-profile: false;
     in property <bool> force-rk3588-panel: false;
+    in property <bool> portrait-panel: false;
     property <length> legacy-mm: 7.4px;
     property <length> mm: root.rk3588-profile ? 960px / 154.9056 : root.legacy-mm;
     property <length> body-w: root.rk3588-profile ? 260 * root.mm : 199.7 * root.mm;
     property <length> body-h: root.rk3588-profile ? 100 * root.mm : 84.0 * root.mm;
     preferred-width: root.rk3588-profile ? (root.force-rk3588-panel ? 960px : 1660px) : 1530px;
     preferred-height: root.rk3588-profile ? (root.force-rk3588-panel ? 540px : 820px) : 664px;
-    min-width: 800px;
+    min-width: root.portrait-panel ? 540px : 800px;
     min-height: 480px;
     in property <bool> panel-only: root.rk3588-profile ? (root.force-rk3588-panel || root.width < 1660px || root.height < 820px) : (root.width < 1530px || root.height < 664px);
     property <length> enclosure-x: Math.round((root.width - root.body-w) / 2px) * 1px;
     property <length> enclosure-y: Math.round((root.height - root.body-h - (root.rk3588-profile ? 170px : 0px)) / 2px) * 1px;
-    out property <length> display-width: root.rk3588-profile ? (root.panel-only ? min(root.width, root.height * 16 / 9) : 154.9056 * root.mm) : (root.panel-only ? min(root.width, root.height * 5 / 3) : 800px);
-    out property <length> display-height: root.rk3588-profile ? root.display-width * 9 / 16 : root.display-width * 3 / 5;
+    out property <length> display-width: root.portrait-panel && root.panel-only ? min(root.width, root.height * 9 / 16) : root.rk3588-profile ? (root.panel-only ? min(root.width, root.height * 16 / 9) : 154.9056 * root.mm) : (root.panel-only ? min(root.width, root.height * 5 / 3) : 800px);
+    out property <length> display-height: root.portrait-panel && root.panel-only ? root.display-width * 16 / 9 : root.rk3588-profile ? root.display-width * 9 / 16 : root.display-width * 3 / 5;
     // The true image viewport (not the surrounding bezel), in window coordinates.
     // Recorder and layout audit read these same bindings instead of duplicating offsets.
     out property <length> display-x: root.panel-only ? (root.width - root.display-width) / 2 : root.enclosure-x + (root.rk3588-profile ? 8.5472 * root.mm : 239px);
