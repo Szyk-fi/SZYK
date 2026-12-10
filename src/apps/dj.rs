@@ -297,4 +297,22 @@ mod tests{
         let c=Clip{samples:Arc::new(pcm),rate:48000.,name:"fixture".into(),peak:0.5};let w=waveform(&c);a.decks[0].lock().unwrap().clip=Some(c);a.decks[0].lock().unwrap().wave=w;a}
     #[test]fn native_audio_and_stop(){let mut a=fixture();let mut dsp=a.audio_processor().unwrap();let mut out=[0.;512];a.command(100,0.);dsp.process(&mut out,2,48000.);assert!(out.iter().any(|x|x.abs()>0.01));assert!(a.decks[0].lock().unwrap().pos>0.);a.silence();dsp.process(&mut out,2,48000.);assert!(out.iter().all(|x|*x==0.));}
     #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
+    #[test]fn beat_loop_and_reverse_use_real_pcm(){
+        let mut a=fixture();
+        a.command(119,1.); // 200 BPM
+        a.command(121,0.); // quarter beat
+        a.command(122,0.);
+        {let d=a.decks[0].lock().unwrap();let (lo,hi)=d.loop_range.unwrap();assert!((hi-lo-3600.).abs()<1.);}
+        a.command(122,0.);a.command(101,0.75);a.command(124,0.);a.command(100,0.);
+        let before=a.decks[0].lock().unwrap().pos;let mut dsp=a.audio_processor().unwrap();let mut out=[0.;256];dsp.process(&mut out,2,48000.);
+        assert!(a.decks[0].lock().unwrap().pos<before);assert!(out.iter().any(|v|v.abs()>0.01));
+    }
+    #[test]fn custom_crossfade_changes_gain(){
+        let v=[1.,0.9,0.7,0.3,0.,0.,0.3,0.7,0.9,1.];
+        assert!((curve_gain(0.5,0,3,&v)-0.7).abs()<1e-6);
+        assert!((curve_gain(0.375,0,3,&v)-0.8).abs()<1e-6);
+        assert_eq!(curve_gain(0.,1,2,&v),0.);
+        assert_eq!(curve_gain(1.,0,1,&v),0.);
+    }
+
 }
