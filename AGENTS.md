@@ -3726,3 +3726,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-10: ChatGPT: PSYCHE patchable image processing stage 3
 - Retried writes and added four ordered RGB slots, raw A/B/composite/previous frame/earlier node sources, output selection, ten pixel ops, audio/macro/scalar amount modulation, bypass and delayed feedback. Existing renderer, patch, macros and layers preserved. GRAPH bank stays beneath preview. Tests added for pixel output, bypass, history, disabled B, modulation and source bounds. 75-row model; no global audio changes. Reapplied PSYCHE-specific edits onto newer main preserving concurrent Liquid Light updates. Rust/Slint build and device validation unavailable; no local worktree accessed. Not full free-form graph or legacy feature parity. No outstanding lock.
+
+
+### 2026-12-10: ChatGPT: PSYCHE native preset bank
+- Added eight disk-backed JSON patch slots and four new native factory scenes, explicit save/recall, overwrite confirmation, full native parameter snapshots, version and graph validation, source names and per-instance directories. No changes to legacy patch files, global audio, Liquid Light or DJ. Native build and tests pending; no local worktree accessed. 87-row viewer model. Full legacy preset migration, free-form graph and GPU execution outstanding.
