@@ -184,7 +184,7 @@ void main(){
    float b=naturalPockets(p,11.,seed+31.,.70,.30)+.009;
    float h=clamp(.5+.5*(b-a)/.008,0.,1.);
    float packedDistance=mix(b,a,h)-.008*h*(1.-h)-.006;
-   float coverage=1.-smoothstep(-.0015,.0015,packedDistance+.10*(1.-dishDensity));
+   float coverage=1.-smoothstep(-.0015,.0015,packedDistance+.10*(1.-dishDensity)-.055*dishDensity);
    oil=max(oil,coverage);
    clear=min(clear,(1.-oil)*.4);gas=min(gas,max(1.-oil-clear,0.)*.4);
    // Sparse gas lenses displace oil too, rather than only occupying gaps.
