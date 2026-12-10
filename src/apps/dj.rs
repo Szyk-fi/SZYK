@@ -12,6 +12,8 @@ use embedded_graphics::text::Text;
 use std::path::PathBuf;
 
 const PAGE: &str = include_str!("../../apps/dj/ROVE_DJ.html");
+const CORE: &str = include_str!("../../apps/dj/dj_core.js");
+const PERFORMANCE: &str = include_str!("../../apps/dj/dj_performance.js");
 fn companion_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("apps/dj/ROVE_DJ.html")
 }
@@ -19,9 +21,9 @@ fn launch() -> std::io::Result<()> {
     // The simulator is run from its source checkout. Never execute arbitrary
     // paths or shell strings; pass only the known companion path.
     let path = companion_path();
-    if !path.is_file() {
+    if !path.is_file() || !path.with_file_name("dj_core.js").is_file() || !path.with_file_name("dj_performance.js").is_file() {
         return Err(std::io::Error::new(std::io::ErrorKind::NotFound,
-            "DJ HTML missing from checkout"));
+            "DJ performance suite files missing from checkout"));
     }
     #[cfg(target_os="macos")]
     let mut cmd = std::process::Command::new("open");
@@ -59,7 +61,7 @@ impl App for DjApp {
     }
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         vec![
-            ("DJ workstation".into(), "Open browser".into(), false),
+            ("DJ workstation".into(), "Performance 2 / Open browser".into(), false),
             ("Audio output".into(), "Browser / local tracks".into(), false),
             ("Status".into(), self.status.clone(), false),
         ]
@@ -79,11 +81,11 @@ impl App for DjApp {
             let text: String = format!("{name}: {value}").chars().take(94).collect();
             Text::new(&text,Point::new(20,78+i as i32*36),MonoTextStyle::new(&SPLEEN_6X12,color)).draw(fb).ok();
         }
-        Text::new("Two decks / browser audio / no native mixer routing",Point::new(20,HEIGHT as i32-18),MonoTextStyle::new(&SPLEEN_6X12,white)).draw(fb).ok();
+        Text::new("Four decks / browser audio / no native mixer routing",Point::new(20,HEIGHT as i32-18),MonoTextStyle::new(&SPLEEN_6X12,white)).draw(fb).ok();
     }
 }
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    let _ = (ctx, PAGE);
+    let _ = (ctx, PAGE, CORE, PERFORMANCE);
     Box::new(DjApp::new())
 }
 #[cfg(test)]
@@ -93,6 +95,12 @@ mod tests {
     fn companion_is_bundled_and_launcher_path_exists() {
         assert!(PAGE.contains("createMediaElementSource"));
         assert!(PAGE.contains("function fader("));
+        assert!(PAGE.contains("dj_core.js"));
+        assert!(PAGE.contains("dj_performance.js"));
+        assert!(CORE.contains("validateSession"));
+        assert!(PERFORMANCE.contains("performance-2"));
+        assert!(companion_path().with_file_name("dj_core.js").is_file());
+        assert!(companion_path().with_file_name("dj_performance.js").is_file());
         assert!(companion_path().is_file());
         assert_eq!(DjApp::new().slint_rows().len(),3);
     }

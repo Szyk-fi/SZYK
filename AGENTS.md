@@ -3670,3 +3670,8 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-10: ChatGPT: LIQUID LIGHT preview startup diagnostics
 - Max reports no visuals in app. Existing host and native preview framing match; actual Mac failure not established. Show starting until first nonblack frame, preserve native stderr in terminal and report failed child exit, prefix shader errors with shader path, add preview-only smoke test. No visual algorithm changes. Native macOS build/run remains to be tested.
+
+
+### 2026-12-10: ChatGPT: reconcile mobile DJ performance suite into main
+- Max explicitly requested one canonical main branch across desktop/mobile, with every completed revision merged and pushed. Located the actual `gpt/dj-performance-suite` branch (ten commits ahead, no divergence at initial comparison), rather than replacing it with another reduced prototype. It contains four decks, Audio DNA, tempo/grid tools, imported stems, eight-pad remix sequencing, mix capture, event arrangement, custom fader, simulated scratch grains, video compositor and session persistence. Updated the DJ README to describe the actual implementation and limits. Keep future changes based on current main and verify installed files after merge. No shared audio changes; no outstanding lock.
+- Parsed exact committed HTML/JS and checked seven pure logic cases, including measured 120 BPM fixture. Native compilation, full browser playback, physical hardware, native mixer/PSYCHE routing and projection mapping remain unverified or not implemented. Do not equate this browser suite with the complete native product.

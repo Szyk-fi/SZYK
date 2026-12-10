@@ -1,51 +1,53 @@
-# ROVE DJ — desktop companion
+# ROVE DJ / Performance 2
 
-The full DJ controller sketches from the earlier design conversation were
-inline browser prototypes; there was no retrievable original standalone
-source file to install. This revision is a new, working two-deck companion
-foundation, not a byte-for-byte recovery of those prototypes.
+Canonical DJ workstation: apps/dj/ROVE_DJ.html, dj_core.js and dj_performance.js.
+All three files must remain together. Launch Utilities > DJ > DJ workstation,
+or on macOS run `open apps/dj/ROVE_DJ.html` from the checkout.
 
-## Launch
+The mobile performance-suite branch is the source of this revision. It
+supersedes the original two-deck companion without removing its local playback,
+EQ, gain or crossfade functionality.
 
-Run the latest simulator and open Utilities > DJ > DJ workstation.
-Press SELECT to launch the companion using the OS default HTML opener.
+## Workspaces
 
-On macOS, the same page opens without the simulator:
+- PERFORM: four decks, optional two-deck view, measured spectral-color waveforms,
+  estimated BPM and adjustable beat anchor, phase alignment, phrase navigation,
+  eight cues per deck, beat loops, key lock, EQ and crossfader assignments.
+- LIBRARY: local track assignment, four waveform palettes and versioned session
+  files. Relink local media on restore.
+- STEMS: manually import aligned externally separated drums, bass, music and
+  vocals; individual level, mute and solo. No automatic AI separation.
+- REMIX: eight imported sample pads and sixteen-step patterns with Web Audio
+  lookahead scheduling.
+- ARRANGE: browser master recording, timestamped supported control events,
+  editable event timeline and JSON export/import.
+- VIDEO: local two-source image/video compositor with blend modes, crossfader
+  following, audio zoom and selectable resolution up to 3840 × 2160.
+- HARDWARE: simulated motor reference and manual record position, forward and
+  reverse PCM scratch grains for the first five minutes of a decoded track.
+  No physical motor or sensor connection.
+- MASTER: editable five-point crossfade curves per side.
 
-```sh
-open apps/dj/ROVE_DJ.html
-```
-
-Load a local track per deck, press Play on each deck, and move the
-crossfader. The overview waveforms are computed from decoded audio,
-not simulated. Click a waveform to seek. Enter both tracks' original
-BPM values and press Match Other to adjust a deck's playback speed to
-the other deck's effective tempo. Beat alignment is manual. Set or
-recall four cues per deck. Loop In then Loop Out records a media-time
-loop. EQ, deck gain, master gain and equal-power/linear/cut fader curves
-control the real Web Audio signal chain. Output and deck meters use
-actual time-domain RMS. Portrait and landscape layouts share controls.
-
-This is a desktop browser companion, not a native ROVE audio engine.
-Audio reaches the browser's own output, not the ROVE mixer, PSYCHE bus
-or physical headphone cue. The ROVE transport does not control it.
-There is no physical motor/platter tracking, reverse playback,
-sample-accurate scratching/looping, automatic BPM/beatgrid analysis,
-stem separation, or four-deck performance in this revision. Native
-hardware and full DJ prototype feature migration remain outstanding.
-Waveform decoding is skipped above 80 MB to reduce memory usage;
-playback support depends on browser codecs.
+True-black responsive interface, solid waveform colors, portrait/landscape.
+Browser audio is independent of native ROVE mixer and PSYCHE. Beat estimates
+need manual correction; media loops, stem alignment, arrangement timing and
+scratch grains are not sample-accurate DJ DSP. No native headphone cue,
+automatic stem separation, physical platter tracking, projection mapping or
+native integrated visual engine is claimed. Video rendering at 4K is not a
+performance guarantee. Session files omit media and require relinking.
 
 ## Verification
 
-The exact committed HTML JavaScript passed syntax parsing and eleven
-isolated checks for crossfader endpoints, equal-power center, linear/cut
-curves, manual tempo match, invalid tempo, seek bounds and time display.
-The manifest and factory signature match the automatic app discovery
-contract. Native Rust compilation, actual browser audio playback and
-UI interactions were not executed here. A browser integration test
-is provided for a local Playwright environment.
+Syntax parsed for the three exact committed browser sources. Seven pure
+logic checks passed for measured 700-bin waveform, synthetic 120 BPM fixture,
+beat alignment, custom curve, reverse PCM, pattern validation and arrangement
+sorting. Native Rust compilation, full browser playback, UI and hardware
+remain unverified in this session. Run apps/dj/test_dj.py locally with
+Playwright/Chromium. The Rust launcher verifies all three source files exist.
 
-Do not treat the browser output as a native mixer source; the launcher
-declares no ports. Close the browser tab or press Stop Both Decks
-to stop playback independently of the simulator.
+## Integration rule
+
+Every completed DJ revision must be committed to a branch based on latest
+main, checked, merged non-forcibly to main and verified there, preserving
+unrelated ROVE changes. A chat preview or branch commit alone is not an
+installed revision. Do not claim features that are not in the repository.
