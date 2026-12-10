@@ -17,7 +17,7 @@ pub fn tap(buffer:&[f32],channels:usize,sample_rate:f32){
    let bands=[f[0],f[1]-f[0],f[2]-f[1],x-f[2]];
    for k in 0..4{energy[k]+=bands[k]*bands[k];}count+=1.;
   }
-  if count>0.{for k in 0..4{let target=((energy[k]/count).sqrt()*[5.,6.,7.,9.][k]).clamp(0.,1.);let rate=if target>f[3+k]{.7}else{.18};let old=f[3+k];f[3+k]=old+(target-old)*rate;AUDIO_BANDS[k].store(f[3+k].to_bits(),Ordering::Relaxed);}AUDIO_SEQ.fetch_add(1,Ordering::Release);}
+  if count>0.{for k in 0..4{let target=((energy[k]/count).sqrt()*[5.,6.,7.,9.][k]).clamp(0.,1.);let rate=if target>f[3+k]{0.7}else{0.18};let old=f[3+k];f[3+k]=old+(target-old)*rate;AUDIO_BANDS[k].store(f[3+k].to_bits(),Ordering::Relaxed);}AUDIO_SEQ.fetch_add(1,Ordering::Release);}
  });
 }
 pub const THUMB_W:u32=320;pub const THUMB_H:u32=180;

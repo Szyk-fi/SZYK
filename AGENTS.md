@@ -23,7 +23,7 @@ assistants, not just Claude.
 3. Check **Ownership** (section 2). If the task touches the other assistant's
    area, stop and tell Max before editing.
 4. Work on your own branch, cut from the branch Max names:
-   `claude/<topic>` or `gpt/<topic>`. Never commit straight to `main`.
+   `claude/<topic>` or `gpt/<topic>`. Max's 2026-12-10 instruction: integrate each completed revision into `main` and push it, with a non-forced update after checking conflicts and tests. Log validation limits; do not overwrite uncommitted local work.
 
 ## 2. Ownership
 
@@ -3625,3 +3625,39 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Max requested a locked top program view in MODULAR and clearer audio modulation. Added sticky viewport-bounded preview and a quick source/module/parameter/depth panel, source status and signal meters, unipolar audio routes with silence-neutral response, no overwrite of occupied routes, and graph persistence. Existing rack/legacy modulation semantics remain intact. Changes confined to PSYCHE and work log; no outstanding lock.
 - Ten standalone logic cases and seven actual injected graph/modulation checks passed, including validation of all 47 graph presets. Added browser regression cases but did not run Chromium or native Cargo in this environment. No shared or Liquid Light code changed.
 - Max also reported missing DJ app. Checked main: no apps/dj manifest or src/apps/dj factory. Earlier full DJ controller was a browser prototype, not a registered native app. Separate integration remains needed.
+
+
+### 2026-12-08: ChatGPT: RK3588S2 migration, Plaits first
+- Max approved a separate migration branch from main and asked to remove VCV Rack integration from the scope and migrate apps one by one, starting with Plaits. Added an isolated Slint example `examples/rove_plaits_rk3588.rs` using the existing PlaitsApp and CPAL engine; no other app or shared runtime modified. New nominal BB/AL enclosure and right-only sensor input. See `docs/ROVE_RK3588_PLAITS.md` for limits and build/test commands. No Mac/ARM64 compilation performed; native verification pending. No changes to main.
+
+
+### 2026-12-08: ChatGPT: existing Mutable Instruments batch migration
+- Max requested only the existing MI apps. Added `examples/rove_mi_rk3588.rs` and `docs/ROVE_RK3588_MI.md` on gpt/rk3588-os-migration; 24 allowlisted existing manifests, one module per process via Registry, native audio, controller edits, capability-driven transport/pad mode and explicit registry test-tone patch. No app implementation, Cargo, shared legacy shell or main changes. Not compiled/run; per-module native layout, sound and routing checks outstanding. VCV Rack and new modules excluded.
+
+
+### 2026-12-08: ChatGPT: full built-in app compatibility profile
+- Max asked to do the remaining existing apps. Added opt-in --rk3588 and --rk3588-panel modes to the unified live Slint simulator on gpt/rk3588-os-migration; built-in manifest inventory at base = 141 (24 MI + 117 others). Existing Registry, app UI code, real processors, presets and buses reused. New nominal 260 x 100 mm frame, 20 mm pads, right-only physical sensor, illustrative four rim markers, desktop-only compatibility controls. Old recorder disabled in new mode pending crop rewrite. No DSP, new apps, VCV Rack, cartridge-driver or main changes. Not compiled or run; this is compatibility source, not individual app redesign/validation. See docs/ROVE_RK3588_ALL_APPS.md.
+
+
+### 2026-12-08: ChatGPT: native 1080p catalog display profile
+- Added explicit 960x540 logical / 1920x1080 physical 2x mode to the existing unified Slint app host. Added --render-1080p using the real offline per-app render loop (play/menu), native viewport assertions and tools/check_rove_1080p.py for manifest/PNG coverage. Recorder uses actual shared screen bounds, no hardcoded new crop. Legacy profile and DSP untouched. Raster/wide art remains source resolution; individual UI review, native builds and screenshots unexecuted. See docs/ROVE_NATIVE_1080P.md.
+
+
+### 2026-12-08: ChatGPT: 1080p shared layout density
+- Native profile uses seven launcher entries, wider launcher columns and larger preview; plain full-width menu uses six rows when height permits. Preserves bespoke panels' fixed row contracts and legacy geometry. Offline native audit uses the live menu-window calculation. No app DSP or main changes. Native render/interaction tests remain pending.
+
+
+### 2026-12-08: ChatGPT: BB target profile and view modes
+- Added profiles/rove_bb.toml, src/target_profile.rs with design budgets and explicit Compact/Large/Pixel-perfect/Fullscreen/Device launch modes in unified host. Reports actual host separately; no false SoC speed or memory-limit emulation. Legacy modes preserved; source only, not compiled. See docs/ROVE_SIM_TARGET.md.
+
+
+### 2026-12-08: ChatGPT: Prism 3D GPU lab
+- Max approved a new graphics demo app. Added prism_3d manifest and fallback App, dedicated Slint panel, original WGSL ray-marched scenes and WGPU30 GPU texture host sharing Slint device/queue. New profile defaults to GPU, --software diagnostic fallback. Three workload tiers, measured host queue completions, 60 FPS target, pause/cap. --gpu-lab opens directly; all previous apps preserved. Slint 1.18 feature set extended, no DSP changes, no main changes. Native compile/shader/driver verification pending. See docs/PRISM_3D.md.
+
+
+### 2026-12-08: ChatGPT: managed simulator build cleanup
+- Added tools/rove_build.py post-success wrapper and isolated cleanup tests, retaining current release/debug binaries, dependencies and data. No Mac filesystem access or native cleanup performed. Use wrapper instead of raw Cargo for pruning. See docs/ROVE_BUILD_CLEANUP.md.
+
+
+### 2026-12-10: ChatGPT: unified ROVE viewer and main integration
+- Max requested all new apps in the latest BB layout and each revision merged/pushed to main. Merge RK3588 migration with latest main, preserving LIQUID LIGHT V34 and latest PSYCHE. Fix Mac-reported decimal and Slint subtraction syntax. Default interactive no-argument viewer now requests pixel-perfect BB panel. 145 tracked app manifests. PSYCHE remains a desktop browser companion, DJ still lacks a native manifest/factory. No local worktrees touched. Native build/GPU/UI checks pending. See docs/ROVE_UNIFIED_VIEWER.md.

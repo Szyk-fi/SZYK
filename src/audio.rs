@@ -290,7 +290,8 @@ impl MixBus {
             *out = out.tanh();
         }
 
-        // LIQUID LIGHT receives post-limiter audio without altering delivery.
+        // MILK receives the post-limiter master signal without affecting audio delivery.
+        crate::apps::milk::tap(buffer, channels, sample_rate);
         crate::apps::liquid_light::tap(buffer, channels, sample_rate);
 
         if let Some(tap) = self.tap.get() {

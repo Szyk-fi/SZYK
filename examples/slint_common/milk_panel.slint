@@ -1,0 +1,337 @@
+import { Button, Slider } from "std-widgets.slint";
+
+component DeckCard inherits Rectangle {
+    in property <string> deck;
+    in property <string> preset;
+    in property <image> preview;
+    in property <bool> selected;
+    in property <color> accent;
+    callback choose();
+    background: #10151c;
+    border-radius: 6px;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? accent : #333b46;
+    VerticalLayout {
+        padding: 8px; spacing: 5px;
+        HorizontalLayout {
+            Text { text: root.deck; color: root.accent; font-weight: 700; font-size: 15px; }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: root.selected ? "CONTROL" : "SELECT"; clicked => { root.choose(); } }
+        }
+        Rectangle {
+            vertical-stretch: 1; background: #020409; clip: true;
+            Image { source: root.preview; width: parent.width; height: parent.height; image-fit: contain; }
+        }
+        Text { text: root.preset; color: #e2e8ee; font-size: 12px; overflow: elide; }
+    }
+}
+
+export component MilkPanel inherits Rectangle {
+    in property <[string]> state;
+    in property <image> preview-a;
+    in property <image> preview-b;
+    in property <image> video-preview;
+    in property <float> video-opacity: 100;
+    in property <[float]> generator-values;
+    in property <float> demo-level: 35;
+    in property <float> mix;
+    in property <[float]> fx-values;
+    property <int> page: 0;
+    in property <[float]> mod-values;
+    property <int> mod-bank: 0;
+    callback action(int, float);
+    background: #080c12;
+    clip: true;
+    VerticalLayout {
+        padding: 10px; spacing: 6px;
+        HorizontalLayout {
+            height: 28px;
+            Text { text: "MILK / LIVE"; color: #edf4fa; font-size: 18px; font-weight: 800; vertical-alignment: center; }
+            Text { text: root.state[0]; color: #9eacba; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; font-size: 12px; }
+            Button { text: "START"; clicked => { root.action(25,0); } }
+            Button { text: "STOP"; clicked => { root.action(26,0); } }
+        }
+        HorizontalLayout {
+            height: 32px; spacing: 4px;
+            Button { text: "DECKS"; clicked => { root.page = 0; } }
+            Button { text: "FX RACK"; clicked => { root.page = 1; } }
+            Button { text: "SEQ"; clicked => { root.page = 2; } }
+            Button { text: "SETS"; clicked => { root.page = 3; } }
+            Button { text: "MOD"; clicked => { root.page = 4; } }
+            Button { text: "VIDEO"; clicked => { root.page = 5; } }
+            Button { text: "NATIVE VISUALS"; clicked => { root.page = 6; } }
+            Button { text: "DEMO"; clicked => { root.page = 7; } }
+        }
+        if root.page == 0 : HorizontalLayout {
+            spacing: 8px; vertical-stretch: 1;
+            DeckCard { deck: "A"; preset: root.state[19]; preview: root.preview-a; selected: root.state[24] == "A"; accent: #38c8e7; choose => { root.action(20,0); } }
+            DeckCard { deck: "B"; preset: root.state[20]; preview: root.preview-b; selected: root.state[24] == "B"; accent: #f3a053; choose => { root.action(21,0); } }
+        }
+        if root.page == 1 : VerticalLayout {
+            vertical-stretch: 1; spacing: 6px;
+            HorizontalLayout {
+                height: 30px;
+                Text { text: root.state[36] == "YES" ? "MASTER FX / POST MIX" : "DUAL DECK REQUIRED"; color: #b6e2eb; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                Button { text: root.state[34] == "ON" ? "FX BYPASSED" : "BYPASS"; clicked => { root.action(49,0); } }
+                Button { text: root.state[35] == "ON" ? "AUDIO ON" : "AUDIO OFF"; clicked => { root.action(50,0); } }
+                Button { text: "RESET FX"; clicked => { root.action(51,0); } }
+            }
+            for row[r] in [0,1,2] : HorizontalLayout {
+                spacing: 8px; vertical-stretch: 1;
+                for column[c] in [0,1,2] : Rectangle {
+                    background: #141d27; border-radius: 5px;
+                    VerticalLayout {
+                        padding: 6px; spacing: 2px;
+                        HorizontalLayout {
+                            Text { text: ["KALEIDO","MIRROR","PIXELS","RGB SPLIT","WARP","HUE","GLOW","LUMA MIX","FEEDBACK"][r*3+c]; color: #b6e2eb; font-size: 12px; horizontal-stretch: 1; }
+                            Text { text: root.state[25+r*3+c] + "%"; color: #e8edf3; font-size: 12px; }
+                        }
+                        Slider { minimum: 0; maximum: 100; value: root.fx-values[r*3+c]; changed(v) => { root.action(40+r*3+c,v); } }
+                    }
+                }
+            }
+        }
+        if root.page == 2 : VerticalLayout {
+            vertical-stretch: 1; spacing: 8px;
+            HorizontalLayout {
+                height: 28px;
+                Text { text: "VISUAL AUTOMATION"; color: #b6e2eb; font-size: 15px; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: root.state[57]; color: #aab8c6; vertical-alignment: center; }
+                Button { text: "START CLOCK"; clicked => { root.action(65,0); } }
+            }
+            HorizontalLayout {
+                height: 32px; spacing: 6px;
+                Button { text: root.state[37] == "RECORD" || root.state[37] == "ARM REC" ? "● REC ARMED / LIVE" : "● RECORD"; clicked => { root.action(60,0); } }
+                Button { text: "PLAY LOOP"; clicked => { root.action(61,0); } }
+                Button { text: "STOP SEQ"; clicked => { root.action(62,0); } }
+                Button { text: "CLEAR"; clicked => { root.action(63,0); } }
+                Text { text: root.state[37]; color: #edb475; horizontal-stretch: 1; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                height: 28px; spacing: 4px;
+                Text { text: "LENGTH"; color: #aab8c6; vertical-alignment: center; }
+                for bars[i] in ["1","2","4","8"] : Button {
+                    text: (root.state[38] == bars ? "● " : "") + bars + " BAR";
+                    clicked => { root.action(64, [1,2,4,8][i]); }
+                }
+                Text { text: root.state[39] + " EVENTS"; color: #aab8c6; horizontal-stretch: 1; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                spacing: 3px; vertical-stretch: 1;
+                for step[i] in [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] : Rectangle {
+                    background: root.state[41+i] == "PLAYHEAD" ? #f1b66f : root.state[41+i] == "EVENT" ? #277b9a : #17212c;
+                    border-radius: 3px;
+                    Text { text: "" + (i+1); color: #e3e9ee; horizontal-alignment: center; vertical-alignment: center; font-size: 11px; }
+                }
+            }
+            Text { text: root.state[40] + "  •  Record on next bar; perform in DECKS or FX RACK"; color: #aab8c6; font-size: 11px; overflow: elide; }
+        }
+        if root.page == 3 : VerticalLayout {
+            vertical-stretch: 1; spacing: 6px;
+            HorizontalLayout {
+                height: 28px;
+                Text { text: "PERFORMANCE SETS"; color: #b6e2eb; font-size: 15px; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: root.state[60] == "YES" ? "WORKING" : root.state[59]; color: #e4ba83; overflow: elide; vertical-alignment: center; horizontal-stretch: 2; }
+            }
+            for row[r] in [0,1] : HorizontalLayout {
+                spacing: 6px; vertical-stretch: 1;
+                for col[c] in [0,1,2,3] : Rectangle {
+                    property <int> slot: r*4+c;
+                    property <bool> selected: root.state[58] == "" + (self.slot+1);
+                    background: self.selected ? #183d49 : #151e28;
+                    border-radius: 6px;
+                    border-width: self.selected ? 2px : 1px;
+                    border-color: self.selected ? #39c7de : #344351;
+                    VerticalLayout {
+                        padding: 7px; spacing: 2px;
+                        Text { text: "SET " + ((r*4+c)+1); color: #dce8f2; font-size: 14px; font-weight: 700; }
+                        Text { text: root.state[62+(r*4+c)]; color: #a9bfce; font-size: 11px; overflow: elide; }
+                        Rectangle { vertical-stretch: 1; }
+                    }
+                    TouchArea { enabled: root.state[60] != "YES"; clicked => { root.action(70,r*4+c); } }
+                }
+            }
+            HorizontalLayout {
+                height: 34px; spacing: 6px;
+                Button { text: root.state[61] == "YES" ? "CONFIRM OVERWRITE" : "SAVE SET"; enabled: root.state[60] != "YES"; clicked => { root.action(71,0); } }
+                Button { text: "LOAD SET"; enabled: root.state[60] != "YES"; clicked => { root.action(72,0); } }
+                Button { text: "REFRESH / CANCEL"; enabled: root.state[60] != "YES"; clicked => { root.action(73,0); } }
+                Text { text: "Recall does not start transport or clear blackout."; color: #aab8c6; font-size: 11px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+            }
+        }
+        if root.page == 4 : VerticalLayout {
+            vertical-stretch: 1; spacing: 5px;
+            HorizontalLayout {
+                height: 30px; spacing: 5px;
+                Text { text: "MODULATION MATRIX"; color: #b6e2eb; font-size: 13px; horizontal-stretch: 1; vertical-alignment: center; }
+                Button { text: root.state[70] == "ON" ? "MOD ON" : "MOD OFF"; clicked => { root.action(108,0); } }
+                Button { text: root.mod-bank == 0 ? "● 1–4" : "1–4"; clicked => { root.mod-bank = 0; } }
+                Button { text: root.mod-bank == 1 ? "● 5–8" : "5–8"; clicked => { root.mod-bank = 1; } }
+                Text { text: "MACRO"; color: #a9bfce; vertical-alignment: center; }
+                Slider { minimum: 0; maximum: 100; value: root.mod-values[0]; changed(v) => { root.action(109,v); } horizontal-stretch: 1; }
+            }
+            for route[i] in [0,1,2,3] : Rectangle {
+                property <int> idx: root.mod-bank*4+i;
+                background: #141d27; border-radius: 5px; vertical-stretch: 1;
+                HorizontalLayout {
+                    padding: 5px; spacing: 4px;
+                    Text { text: "" + (root.mod-bank*4+i+1); color: #9cabb8; vertical-alignment: center; }
+                    Button { text: "‹"; clicked => { root.action(120+root.mod-bank*4+i,0); } }
+                    Button { text: root.state[72+(root.mod-bank*4+i)*4]; clicked => { root.action(80+root.mod-bank*4+i,0); } horizontal-stretch: 1; }
+                    Text { text: "→"; color: #9cabb8; vertical-alignment: center; }
+                    Button { text: "‹"; clicked => { root.action(130+root.mod-bank*4+i,0); } }
+                    Button { text: root.state[73+(root.mod-bank*4+i)*4]; clicked => { root.action(90+root.mod-bank*4+i,0); } horizontal-stretch: 1; }
+                    Slider { minimum: -100; maximum: 100; value: root.mod-values[1+root.mod-bank*4+i]; changed(v) => { root.action(100+root.mod-bank*4+i,v); } horizontal-stretch: 2; }
+                    Text { text: root.state[74+(root.mod-bank*4+i)*4] + "%"; color: #e3e9ee; vertical-alignment: center; }
+                    Text { text: root.state[75+(root.mod-bank*4+i)*4]; color: #55cda2; vertical-alignment: center; }
+                    Button { text: "CLR"; clicked => { root.action(110+root.mod-bank*4+i,0); } }
+                }
+            }
+            Text { text: "Tap source/destination to cycle • ‹ previous • signed depth • signal at right"; color: #aab8c6; font-size: 11px; overflow: elide; }
+        }
+        if root.page == 5 : VerticalLayout {
+            vertical-stretch: 1; spacing: 5px;
+            HorizontalLayout {
+                height: 28px;
+                Text { text: "VIDEO / OVERLAY"; color: #b6e2eb; font-size: 15px; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: root.state[109]; color: #aab8c6; vertical-alignment: center; }
+                Button { text: root.state[104] == "YES" ? "HIDE" : "SHOW"; enabled: root.state[105] == "YES"; clicked => { root.action(149,0); } }
+                Button { text: "STOP CLIP"; clicked => { root.action(148,0); } }
+            }
+            HorizontalLayout {
+                spacing: 7px; vertical-stretch: 1;
+                Rectangle {
+                    background: #020409; border-radius: 5px; clip: true;
+                    horizontal-stretch: 1;
+                    Image { visible: root.state[109] == "PLAYING"; source: root.video-preview; width: parent.width; height: parent.height; image-fit: contain; }
+                    Text { visible: root.state[109] != "PLAYING"; text: root.state[109]; color: #8296a8; horizontal-alignment: center; vertical-alignment: center; width: parent.width; height: parent.height; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 2; spacing: 4px;
+                    for row[r] in [0,1] : HorizontalLayout {
+                        spacing: 4px; vertical-stretch: 1;
+                        for col[c] in [0,1,2,3] : Rectangle {
+                            background: root.state[106] == "" + (r*4+c) ? #1c4656 : #16212b;
+                            border-radius: 4px;
+                            VerticalLayout {
+                                padding: 5px; spacing: 3px;
+                                Text { text: "CLIP " + (r*4+c+1); color: #8eb6c5; font-size: 11px; }
+                                Text { text: root.state[110+r*4+c]; color: #e2e8ee; font-size: 11px; overflow: elide; }
+                            }
+                            TouchArea { enabled: root.state[110+r*4+c] != "EMPTY" && root.state[110+r*4+c] != ""; clicked => { root.action(140+r*4+c,0); } }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 30px; spacing: 4px;
+                for label[i] in ["NORMAL","SCREEN","ADD","MULT","DIFF","LUMA"] : Button {
+                    text: (root.state[108] == "" + i ? "● " : "") + label;
+                    clicked => { root.action(151+i,0); }
+                }
+            }
+            HorizontalLayout {
+                height: 28px;
+                Text { text: "OPACITY"; color: #aab8c6; vertical-alignment: center; }
+                Slider { minimum: 0; maximum: 100; value: root.video-opacity; changed(v) => { root.action(150,v); } horizontal-stretch: 1; }
+                Text { text: root.state[107] + "%"; color: #e3e9ee; vertical-alignment: center; }
+            }
+        }
+        if root.page == 6 : VerticalLayout {
+            vertical-stretch: 1; spacing: 5px;
+            HorizontalLayout {
+                height: 28px; spacing: 5px;
+                Text { text: root.state[129]; color: #b6e2eb; font-size: 15px; horizontal-stretch: 1; vertical-alignment: center; }
+                Button { text: "SHOW NATIVE DEMO"; clicked => { root.action(175,0); } }
+                Button { text: root.state[24] == "A" ? "● DECK A" : "DECK A"; clicked => { root.action(20,0); } }
+                Button { text: root.state[24] == "B" ? "● DECK B" : "DECK B"; clicked => { root.action(21,0); } }
+            }
+            HorizontalLayout {
+                spacing: 7px; vertical-stretch: 1;
+                Rectangle {
+                    background: #020409; border-radius: 5px; clip: true;
+                    horizontal-stretch: 1;
+                    Image { source: root.state[24] == "B" ? root.preview-b : root.preview-a; width: parent.width; height: parent.height; image-fit: contain; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 2; spacing: 4px;
+                    for row[r] in [0,1,2] : HorizontalLayout {
+                        spacing: 4px; vertical-stretch: 1;
+                        for col[c] in [0,1,2,3] : Rectangle {
+                            background: root.state[root.state[24] == "B" ? 119 : 118] == "" + (r*4+c) ? #1c4656 : #16212b;
+                            border-radius: 4px;
+                            Text { text: ["MILKDROP","PARTICLES","FLOW","ARCHITECTURE","ORGANIC","SPECTRAL GRID","FRACTAL","CHROME RELIC","CATHEDRAL","MONOLITH","",""][r*4+c]; color: #e2e8ee; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; width: parent.width; height: parent.height; overflow: elide; }
+                            TouchArea { enabled: r*4+c < 10; clicked => { root.action(160+r*4+c,0); } }
+                        }
+                    }
+                }
+            }
+            for row[r] in [0,1] : HorizontalLayout {
+                spacing: 6px; height: 30px;
+                for col[c] in [0,1] : Rectangle {
+                    background: #141d27; border-radius: 4px;
+                    HorizontalLayout {
+                        padding: 4px; spacing: 4px;
+                        Text { text: ["SPEED","DETAIL","COLOUR","REACTION"][r*2+c]; color: #aab8c6; vertical-alignment: center; font-size: 11px; }
+                        Slider { minimum: 0; maximum: 100; value: root.generator-values[r*2+c]; changed(v) => { root.action(170+r*2+c,v); } horizontal-stretch: 1; }
+                        Text { text: root.state[120+r*2+c] + "%"; color: #e3e9ee; vertical-alignment: center; }
+                    }
+                }
+            }
+            Text { text: "Select a generator per deck • audio bands drive reaction • MOD routes detail and colour"; color: #aab8c6; font-size: 11px; overflow: elide; }
+        }
+        if root.page == 7 : VerticalLayout {
+            vertical-stretch: 1; spacing: 8px;
+            Text { text: "DEMO AUDIO / MASTER MIX"; color: #b6e2eb; font-size: 15px; }
+            for track[i] in [0,1,2] : Rectangle {
+                background: root.state[124] == "" + (i+1) ? #1c4656 : #16212b;
+                border-radius: 5px; vertical-stretch: 1;
+                HorizontalLayout {
+                    padding: 8px; spacing: 8px;
+                    Text { text: root.state[126+i]; color: #e2e8ee; vertical-alignment: center; horizontal-stretch: 1; }
+                    Button { text: root.state[124] == "" + (i+1) ? "RESTART" : "PLAY LOOP"; enabled: root.state[126+i] != "NOT INSTALLED" && root.state[126+i] != ""; clicked => { root.action(180+i,0); } }
+                }
+            }
+            HorizontalLayout {
+                height: 34px; spacing: 6px;
+                Button { text: "STOP AUDIO"; clicked => { root.action(183,0); } }
+                Text { text: "DEMO LEVEL"; color: #aab8c6; vertical-alignment: center; }
+                Slider { minimum: 0; maximum: 100; value: root.demo-level; changed(v) => { root.action(184,v); } horizontal-stretch: 1; }
+                Text { text: root.state[125] + "%"; color: #e3e9ee; vertical-alignment: center; }
+            }
+            Text { text: "Audio loops through the master mix. VIDEO tab launches silent demo clips."; color: #aab8c6; font-size: 11px; overflow: elide; }
+        }
+        HorizontalLayout {
+            height: 32px; spacing: 8px;
+            Button { text: "A"; clicked => { root.action(23,0); } }
+            Slider { minimum: 0; maximum: 100; value: root.mix; changed(v) => { root.action(23,v); } horizontal-stretch: 1; }
+            Button { text: "B"; clicked => { root.action(23,100); } }
+            Button { text: "AUTO MIX"; clicked => { root.action(22,0); } }
+            Button { text: root.state[23] == "OPEN" ? "CLOSE PREVIEW" : "PREVIEW"; clicked => { root.action(24,0); } }
+        }
+        if root.page == 0 : HorizontalLayout {
+            height: 28px; spacing: 4px;
+            Text { text: "BLEND"; color: #aab8c6; vertical-alignment: center; font-size: 11px; }
+            for duration[i] in ["0.25 s","0.5 s","1 s","2 s","4 s"] : Button {
+                text: (root.state[1] == duration ? "● " : "") + duration;
+                clicked => { root.action(27,i); }
+            }
+            Button { text: "MONITORS ON"; clicked => { root.action(28,0); } }
+            Button { text: "OFF"; clicked => { root.action(29,0); } }
+        }
+        if root.page == 0 : HorizontalLayout {
+            height: 34px; spacing: 4px;
+            for cue[i] in ["1","2","3","4","5","6","7","8"] : Button {
+                text: (root.state[17] == "ARMED" ? "SAVE " : "CUE ") + cue;
+                clicked => { root.action(i,0); }
+            }
+        }
+        HorizontalLayout {
+            height: 34px; spacing: 4px;
+            for label[i] in ["NEXT","PREV","RANDOM","BLACK","FREEZE","CUT","SYNC","STORE"] : Button {
+                text: ((root.state[i+10] == "ON" || root.state[i+10] == "NEXT BEAT" || root.state[i+10] == "ARMED") ? "● " : "") + label;
+                clicked => { root.action(i+8,0); }
+            }
+        }
+    }
+}

@@ -1,0 +1,4 @@
+id = "prism_3d"
+name = "Prism 3D"
+category = "utility"
+description = "Live GPU visual performance lab with original electronic demo, reactive 3D geometry and playable visual controls."
