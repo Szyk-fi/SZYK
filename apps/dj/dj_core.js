@@ -6,7 +6,7 @@ const wrap=(x,m)=>((x%m)+m)%m;
 const palettes={DNA:['#ff655b','#d4fc59','#53dfcf'],Ember:['#ca4934','#e7b662','#f0d7b4'],Ice:['#315fc2','#53dfcf','#eeeeee'],Mono:['#777777','#aaaaaa','#ffffff']};
 function analyze(channels,sr,bins=700){
   if(!channels?.length||!Number.isFinite(sr)||sr<=0||!channels[0].length)throw Error('Missing PCM');
-  const len=channels[0].length,hop=Math.max(1,Math.floor(sr/12000)),rate=sr/hop;
+  const len=channels[0].length,hop=Math.max(1,Math.floor(sr/12000),Math.ceil(len/12000000)),rate=sr/hop;
   const lows=1-Math.exp(-2*Math.PI*180/rate),mids=1-Math.exp(-2*Math.PI*1800/rate);
   const energies=Array.from({length:bins},()=>[0,0,0]),counts=new Uint32Array(bins),peaks=new Float32Array(bins);
   const env=new Float32Array(Math.min(18000,Math.ceil(len/sr*100))),ecount=new Uint32Array(env.length);
@@ -49,6 +49,19 @@ function alignTime(time,bpm,anchor,refTime,refBpm,refAnchor){
 }
 function phraseTime(index,bpm,anchor=0,bars=8){return anchor+index*bars*4*60/bpm}
 function faderSide(side,g){return side==='THRU'?1:side==='A'?g[0]:g[1]}
+function validateCurve(p){
+ if(!Array.isArray(p)||p.length!==2||p.some(a=>!Array.isArray(a)||a.length!==5||a.some(v=>!Number.isFinite(v)||v<0||v>100)))throw Error('Invalid crossfader curve');
+ return p.map(a=>a.slice());
+}
+function customFader(x,p){const a=validateCurve(p),u=clamp(x,0,1)*4,i=Math.min(3,Math.floor(u)),f=u-i;return a.map(r=>(r[i]*(1-f)+r[i+1]*f)/100)}
+function validateSession(x){
+ if(!x||x.format!=='rove.dj.session'||x.version!==1||!Array.isArray(x.decks)||x.decks.length!==4||!Object.hasOwn(palettes,x.palette)||!['equal','linear','cut','custom'].includes(x.curve)||!Number.isFinite(x.cross)||x.cross<0||x.cross>100||!Number.isFinite(x.master)||x.master<0||x.master>100)throw Error('Invalid session');
+ const decks=x.decks.map((d,i)=>{
+   if(!d||d.id!=='abcd'[i]||!(d.track===null||typeof d.track==='string'&&d.track.length<=1024)||!Number.isFinite(d.bpm)||d.bpm<0||d.bpm>300||!Number.isFinite(d.anchor)||d.anchor<0||d.anchor>86400||!Number.isFinite(d.rate)||d.rate<.5||d.rate>2||!['A','B','THRU'].includes(d.side)||typeof d.keyLock!=='boolean'||!Array.isArray(d.cues)||d.cues.length!==8||d.cues.some(v=>v!==null&&(!Number.isFinite(v)||v<0||v>86400))||!Number.isFinite(d.gain)||d.gain<0||d.gain>100||!Array.isArray(d.eq)||d.eq.length!==3||d.eq.some(v=>!Number.isFinite(v)||v<-24||v>6))throw Error('Invalid deck session');
+   return {id:d.id,track:d.track,bpm:d.bpm,anchor:d.anchor,rate:d.rate,side:d.side,keyLock:d.keyLock,cues:d.cues.slice(),gain:d.gain,eq:d.eq.slice()};
+ });
+ return {format:x.format,version:1,decks,palette:x.palette,curve:x.curve,cross:x.cross,master:x.master,custom:validateCurve(x.custom),pattern:validatePattern(x.pattern),arrangement:validateArrangement(x.arrangement)};
+}
 function grain(pcm,sr,position,direction,seconds=.055){
   const n=Math.max(1,Math.round(sr*seconds)),out=new Float32Array(n),start=Math.round(position*sr),sign=direction<0?-1:1;
   for(let i=0;i<n;i++){let idx=start+i*sign;let envelope=Math.min(1,i/Math.max(1,sr*.004),(n-1-i)/Math.max(1,sr*.006));out[i]=(pcm[idx]||0)*Math.max(0,envelope)}
@@ -72,6 +85,6 @@ function validatePattern(x){
   if(!x||x.format!=='rove.dj.pattern'||x.version!==1||!Number.isFinite(x.bpm)||x.bpm<40||x.bpm>240||!Array.isArray(x.steps)||x.steps.length!==8||x.steps.some(r=>!Array.isArray(r)||r.length!==16||r.some(v=>typeof v!=='boolean')))throw Error('Invalid pattern');
   return {format:x.format,version:1,bpm:x.bpm,steps:x.steps.map(r=>r.slice())};
 }
-const api={palettes,analyze,estimateTempo,beatPosition,alignTime,phraseTime,faderSide,grain,validateArrangement,validatePattern,actions,wrap};
+const api={palettes,analyze,estimateTempo,beatPosition,alignTime,phraseTime,faderSide,customFader,validateCurve,validateSession,grain,validateArrangement,validatePattern,actions,wrap};
 if(typeof module!=='undefined')module.exports=api;else root.RoveDJCore=api;
 })(typeof window==='undefined'?this:window);
