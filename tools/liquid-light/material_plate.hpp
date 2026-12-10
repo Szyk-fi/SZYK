@@ -5,7 +5,7 @@
 class MaterialPlate {
  GLuint tex[2][4]{},fb[2]{},prog=0,contactProg=0,pigmentProg=0,drainProg=0,surfaceProg=0,extensionProg=0;
  GLuint drainTex[2]{},drainFb[2]{};int drainFront=0;bool drainValid=false;
- float contactStrength=.75f,naturalInit=.8f,rounding=.85f,settling=0.f,drainage=0.f,surfaceFlow=0.f,extension=0.f,stretchAngle=0.f,stretchRadius=.25f,detailTransport=1.f,dishDensity=0.f;
+ float contactStrength=.75f,naturalInit=.8f,rounding=.85f,settling=0.f,drainage=0.f,surfaceFlow=0.f,extension=0.f,stretchAngle=0.f,stretchRadius=.25f,detailTransport=1.f,dishDensity=.85f;
  int front=0;
  int N=512;
  bool previousPhysical=false;
@@ -57,7 +57,7 @@ public:
   stretchAngle=readStretch("ROVE_LIQUID_STRETCH_ANGLE",0.f,-3.141593f,3.141593f);
   stretchRadius=readStretch("ROVE_LIQUID_STRETCH_RADIUS",.25f,.06f,.45f);
   detailTransport=readStretch("ROVE_LIQUID_DETAIL_TRANSPORT",1.f,0.f,1.f);
-  dishDensity=readStretch("ROVE_LIQUID_DISH_DENSITY",0.f,0.f,1.f);
+  dishDensity=readStretch("ROVE_LIQUID_DISH_DENSITY",.85f,0.f,1.f);
   glGenFramebuffers(2,fb);
   const GLenum targets[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2,GL_COLOR_ATTACHMENT3};
   for(int j=0;j<2;j++){
