@@ -1,53 +1,75 @@
-# ROVE DJ / Performance 2
+# ROVE DJ / native performance surface
 
-Canonical DJ workstation: apps/dj/ROVE_DJ.html, dj_core.js and dj_performance.js.
-All three files must remain together. Launch Utilities > DJ > DJ workstation,
-or on macOS run `open apps/dj/ROVE_DJ.html` from the checkout.
+The regular DJ launcher now opens the integrated Slint panel, not the
+browser. This is the first native playback and interaction slice of
+the earlier DJ Performance 2 suite.
 
-The mobile performance-suite branch is the source of this revision. It
-supersedes the original two-deck companion without removing its local playback,
-EQ, gain or crossfade functionality.
+## Play
 
-## Workspaces
+Put local audio in the checkout's media/ directory (or set
+PORTAMAX_MEDIA_DIR to your library folder). Open Utilities > DJ.
+Tap LIBRARY, choose A–D and tap a track. A background worker decodes
+the file using the existing Collection audio decoder. Tap PLAY.
+Tap/drag a measured waveform to seek, tap a numbered cue to set or
+recall it, or use LOOP IN / OUT / EXIT. A/B and C/D are visible pairs;
+all four transports can play at once. The X button on each deck changes
+its crossfader side. ALL STOP pauses every deck.
 
-- PERFORM: four decks, optional two-deck view, measured spectral-color waveforms,
-  estimated BPM and adjustable beat anchor, phase alignment, phrase navigation,
-  eight cues per deck, beat loops, key lock, EQ and crossfader assignments.
-- LIBRARY: local track assignment, four waveform palettes and versioned session
-  files. Relink local media on restore.
-- STEMS: manually import aligned externally separated drums, bass, music and
-  vocals; individual level, mute and solo. No automatic AI separation.
-- REMIX: eight imported sample pads and sixteen-step patterns with Web Audio
-  lookahead scheduling.
-- ARRANGE: browser master recording, timestamped supported control events,
-  editable event timeline and JSON export/import.
-- VIDEO: local two-source image/video compositor with blend modes, crossfader
-  following, audio zoom and selectable resolution up to 3840 × 2160.
-- HARDWARE: simulated motor reference and manual record position, forward and
-  reverse PCM scratch grains for the first five minutes of a decoded track.
-  No physical motor or sensor connection.
-- MASTER: editable five-point crossfade curves per side.
+The seven permanent sliders control selected-deck gain, playback rate,
+low/mid/high EQ, crossfader and master. The current deck is chosen
+directly from A–D, not a settings hierarchy. Native Slint Slider controls
+match the recent visual panels and the shared RowShape ranges expose
+real normalized values. K1 moves the focused slider, K2 edits it.
+Pads 1–8 set/recall cues, 9–12 select decks, 13 play/pause,
+14 loop, 15 stop the selected deck, 16 pause all. The waveforms are
+64 measured peak bins per loaded track, not invented data.
 
-True-black responsive interface, solid waveform colors, portrait/landscape.
-Browser audio is independent of native ROVE mixer and PSYCHE. Beat estimates
-need manual correction; media loops, stem alignment, arrangement timing and
-scratch grains are not sample-accurate DJ DSP. No native headphone cue,
-automatic stem separation, physical platter tracking, projection mapping or
-native integrated visual engine is claimed. Video rendering at 4K is not a
-performance guarantee. Session files omit media and require relinking.
+TALL / WIDE rearranges the same controls. In the RK3588 screen-only
+simulator it also requests 540×960 or 960×540 logical window dimensions
+and the portrait viewport. In the full enclosure view only the layout
+is rearranged. Physical display orientation and OS rotation are not
+implemented or tested here. The native panel uses flat pure black and
+deck accents; the lower control positions stay constant.
+
+## Audio
+
+The four decks read real decoded stereo PCM, with linear interpolation
+for sample-rate conversion and playback-rate changes. Three one-pole
+band components sum to unity at flat EQ; gain and equal-power crossfade
+are smoothed while playing. Playback-rate changes pitch; no pitch
+preserving time stretch in this native slice. The native master is
+published as DJ on the AudioBus for the mixer/visual sources. The DSP
+does no file I/O, allocation, or blocking mutex acquisition; the UI
+can cause a missed deck block if a nonblocking lock is contended.
+The current decoder loads whole tracks into memory, not streamed SD
+audio. Real-time load, latency, seek/loop click behavior and RK3588
+performance need measurement.
+
+## Retained prior suite
+
+ROVE_DJ.html, dj_core.js and dj_performance.js remain in this folder,
+unchanged, as the Performance 2 reference and optional desktop-only
+prototype. The native launcher never opens them. Native feature parity
+is incomplete: automatic BPM/beatgrid analysis, sync, phrase tools,
+Audio DNA spectral colors, imported-stem mixer, sampler/sequencer,
+capture/arrangement, custom curves, physical or simulated scratch
+engine, video compositor and session relinking still need native
+ports. No nonfunctional tabs are shown for missing features.
 
 ## Verification
 
-Syntax parsed for the three exact committed browser sources. Seven pure
-logic checks passed for measured 700-bin waveform, synthetic 120 BPM fixture,
-beat alignment, custom curve, reverse PCM, pattern validation and arrangement
-sorting. Native Rust compilation, full browser playback, UI and hardware
-remain unverified in this session. Run apps/dj/test_dj.py locally with
-Playwright/Chromium. The Rust launcher verifies all three source files exist.
+Native unit tests for sample output, stop, cue recall, slider range
+and equal-power center are included in src/apps/dj.rs. This session
+has no Rust/Slint toolchain, so the tests, build, real audio and both
+layouts have not been executed. Source-level integration checks only.
+Run in the actual checkout:
 
-## Integration rule
+```sh
+cargo test --release --lib apps::dj::tests
+cargo check --release --example slint_home_live
+cargo run --release --example slint_home_live -- --view pixel-perfect
+```
 
-Every completed DJ revision must be committed to a branch based on latest
-main, checked, merged non-forcibly to main and verified there, preserving
-unrelated ROVE changes. A chat preview or branch commit alone is not an
-installed revision. Do not claim features that are not in the repository.
+Start each revision from current main, preserve unrelated work, test,
+merge non-forcibly to main, and verify the actual installed source
+files. A browser mock or unmerged branch is not a native release.
