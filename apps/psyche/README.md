@@ -1,3 +1,22 @@
+# Native modular stage 1 — PATCH and MACROS
+
+The native Slint preview stays visible while editing a bounded four-node
+scalar modulation graph. Each node reads Bass/Mid/High/Energy/Hit, a 1 Hz
+LFO, eight user macros or any earlier node. Pass, multiply, add, invert
+and subtract are real operations; depth scales the result. Select NONE
+to use a node only as an intermediate or route its output to Motion,
+Scale, Detail, Memory or Color. Outputs sum with the existing three
+audio routes before clamping. The patch starts bypassed; enable PATCH ON.
+Switching banks preserves patch state. K1 selects node or macro; K2 edits
+depth or macro value. No global audio changes. Clear resets only the
+selected node, not other nodes or the existing visual engine.
+
+This is a scalar modulation foundation, not a full image/synthesis graph:
+free-positioned node cables, image generators/filters/mixers, feedback,
+patch file compatibility, persistence, full 151-module/119-preset parity,
+sequencer, CV/MIDI and arbitrary hardware macros remain outstanding.
+Native build and tests have not run in this remote environment.
+
 # PSYCHE — native performance banks
 
 The normal ROVE launcher opens the native Slint surface. The live preview
