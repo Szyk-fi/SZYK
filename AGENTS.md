@@ -3730,3 +3730,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-10: ChatGPT: DJ beat-jump compile fix
 - Max reported E0308/E0277 at dj.rs:133. Convert the clamped f32 beat count to f64 before multiplying by the f64 beat period and adding f64 deck seconds. Keep normalized seek conversion to f32 unchanged. Source-level check only; native Cargo build not run here.
+
+
+### 2026-12-10: ChatGPT: PSYCHE native preset bank
+- Added eight disk-backed JSON patch slots and four new native factory scenes, explicit save/recall, overwrite confirmation, full native parameter snapshots, version and graph validation, source names and per-instance directories. No changes to legacy patch files, global audio, Liquid Light or DJ. Native build and tests pending; no local worktree accessed. 87-row viewer model. Full legacy preset migration, free-form graph and GPU execution outstanding.

@@ -1,6 +1,7 @@
 //! Ordered image-processing graph; previous-frame input permits delayed feedback.
 pub const OPS:[&str;10]=["Pass","Invert","Luminance","Threshold","Mix","Screen","Multiply","Mask","Blur","Displace"];
-#[derive(Clone,Copy)]
+#[derive(Clone,Copy,serde::Serialize,serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Node{pub a:usize,pub b:usize,pub op:usize,pub amount:f32,pub modulation:usize,pub depth:f32}
 impl Node{pub fn new()->Self{Self{a:2,b:0,op:0,amount:0.5,modulation:0,depth:0.}}}
 pub struct Graph{
