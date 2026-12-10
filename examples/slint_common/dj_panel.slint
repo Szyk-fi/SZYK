@@ -39,7 +39,7 @@ component DjTrack inherits Rectangle {
 
 component DjDeck inherits Rectangle {
     in property <int> deck;
-    in property <int> focus;
+    in property <int> focused-deck;
     in property <[string]> state;
     in property <[float]> values;
     in property <[float]> waveform;
@@ -48,12 +48,12 @@ component DjDeck inherits Rectangle {
     property <int> base:root.deck*14;
     property <int> code:100+root.deck*25;
     property <color> tint:root.deck==0 ? #72d9c6 : root.deck==1 ? #e9a47e : root.deck==2 ? #a8a4ea : #c8d78e;
-    background:#080808; border-width:1px; border-color:root.focus==root.deck ? root.tint : #303030; clip:true;
+    background:#080808; border-width:1px; border-color:root.focused-deck==root.deck ? root.tint : #303030; clip:true;
     VerticalLayout {
         padding:6px; spacing:4px;
         HorizontalLayout {
             height:26px; spacing:4px;
-            DjKey {width:52px; label:["A","B","C","D"][root.deck]; lit:root.focus==root.deck; accent:root.tint; activate=>{root.action(root.deck,0);}}
+            DjKey {width:52px; label:["A","B","C","D"][root.deck]; lit:root.focused-deck==root.deck; accent:root.tint; activate=>{root.action(root.deck,0);}}
             Text {text:root.state[root.base]; font-size:15px; font-weight:600; color:#f0f0f0; vertical-alignment:center; horizontal-stretch:1; overflow:elide;}
             DjKey {width:65px; label:"X / "+root.state[root.base+13]; activate=>{root.action(root.code+18,0);}}
         }
@@ -128,14 +128,14 @@ export component DjPanel inherits Rectangle {
         if !root.portrait: HorizontalLayout {
             vertical-stretch:1; spacing:5px;
             for i in 2: DjDeck {
-                deck:root.pair+i; focus:root.selected; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues;
+                deck:root.pair+i; focused-deck:root.selected; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues;
                 action(c,v)=>{root.action(c,v);}
             }
         }
         if root.portrait: VerticalLayout {
             vertical-stretch:1; spacing:5px;
             for i in 2: DjDeck {
-                deck:root.pair+i; focus:root.selected; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues;
+                deck:root.pair+i; focused-deck:root.selected; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues;
                 action(c,v)=>{root.action(c,v);}
             }
         }
