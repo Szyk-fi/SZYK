@@ -51,6 +51,9 @@ export component PsychePanel inherits Rectangle {
     property <int> bank:root.values[30] as int;
     property <int> route:root.values[31] as int;
     property <int> node:root.values[32] as int;
+    property <int> image-node:root.values[64] as int;
+    property <[string]> image-sources:["GEN A","GEN B","COMPOSITE","PREV FRAME","FX 1","FX 2","FX 3","FX 4"];
+    property <[string]> image-mods:["NONE","BASS","MID","HIGH","ENERGY","HIT","MACRO 1","MACRO 2","MACRO 3","MACRO 4","MACRO 5","MACRO 6","MACRO 7","MACRO 8","NODE 1","NODE 2","NODE 3","NODE 4"];
     property <[string]> sources:["BASS","MID","HIGH","ENERGY","HIT","LFO 1Hz","MACRO 1","MACRO 2","MACRO 3","MACRO 4","MACRO 5","MACRO 6","MACRO 7","MACRO 8","NODE 1","NODE 2","NODE 3","NODE 4"];
     property <[string]> ops:["PASS","MULTIPLY","ADD","INVERT","SUBTRACT"];
     property <[string]> dests:["NONE","MOTION","SCALE","DETAIL","MEMORY","COLOR"];
@@ -92,10 +95,10 @@ export component PsychePanel inherits Rectangle {
                 Text {text:root.values[13]<0.5?"NO BUFFER":"SIGNAL \{(root.values[19]*100) as int}%"; color:#b6b6b6; font-size:10px; vertical-alignment:center; horizontal-alignment:center;}
             }
         }
-        PerformanceRail {height:29px; labels:["PLAY","OPTICS","AUDIO","ENGINE","PATCH","MACROS","LAYERS"];selected:root.bank;select-bank(i)=>{root.action(i<4?60+i:63+i,0);}}
+        PerformanceRail {height:29px; labels:["PLAY","OPTICS","AUDIO","ENGINE","PATCH","MACROS","LAYERS","GRAPH"];selected:root.bank;select-bank(i)=>{root.action(i<4?60+i:63+i,0);}}
         // Constant bank footprint; only the controls below the rail change.
         Rectangle {
-            height:root.bank==4||root.bank==6? (root.portrait?192px:170px):(root.portrait?152px:132px); background:#080808; clip:true;
+            height:root.bank==4||root.bank==6||root.bank==7? (root.portrait?192px:170px):(root.portrait?152px:132px); background:#080808; clip:true;
             if root.bank<2: VerticalLayout {
                 spacing:4px;
                 Text {height:16px; text:root.bank==0?"LIVE PERFORMANCE":"OPTICAL TRANSFORM"; color:#999999; font-size:10px;}
@@ -198,6 +201,32 @@ export component PsychePanel inherits Rectangle {
                         label:["SCALE","DETAIL","COLOR","BASS MIX"][i];value:root.values[59+i];
                         focused:root.values[12]==i+3;edit(v)=>{root.action(177+i,v);}
                     }
+                }
+            }
+            if root.bank==7: VerticalLayout {
+                spacing:3px;
+                HorizontalLayout {
+                    height:25px;spacing:3px;
+                    for i in 4:PsyKey {label:"FX \{i+1}";lit:root.image-node==i;activate=>{root.action(190+i,0);}}
+                    PsyKey {label:root.values[65]>0.5?"GRAPH ON":"BYPASS";lit:root.values[65]>0.5;activate=>{root.action(194,0);}}
+                }
+                HorizontalLayout {
+                    spacing:3px;
+                    PsyFader {label:"IMAGE A";display:root.image-sources[root.values[67] as int];value:root.values[67]/(3+root.image-node);edit(v)=>{root.action(196,round(v*(3+root.image-node)));}}
+                    PsyFader {label:"IMAGE B";display:root.image-sources[root.values[68] as int];value:root.values[68]/(3+root.image-node);edit(v)=>{root.action(197,round(v*(3+root.image-node)));}}
+                    PsyFader {label:"PROCESSOR";display:root.state[74];value:root.values[69]/9;edit(v)=>{root.action(198,round(v*9));}}
+                    PsyFader {label:"OUTPUT";display:root.image-sources[root.values[66] as int];value:root.values[66]/7;edit(v)=>{root.action(195,round(v*7));}}
+                }
+                HorizontalLayout {
+                    spacing:3px;
+                    PsyFader {label:"AMOUNT";value:root.values[70];routed:root.values[71]>0;actual:root.values[73];focused:root.values[12]==0;edit(v)=>{root.action(199,v);}}
+                    PsyFader {label:"MOD SOURCE";display:root.image-mods[root.values[71] as int];value:root.values[71]/17;edit(v)=>{root.action(200,round(v*17));}}
+                    PsyFader {label:"MOD DEPTH";value:root.values[72];focused:root.values[12]==1;edit(v)=>{root.action(201,v);}}
+                }
+                HorizontalLayout {
+                    height:23px;spacing:3px;
+                    PsyKey {label:"CLEAR NODE";activate=>{root.action(202,0);}}
+                    PsyKey {label:"CLEAR HISTORY";activate=>{root.action(203,0);}}
                 }
             }
             if root.bank==3: VerticalLayout {
