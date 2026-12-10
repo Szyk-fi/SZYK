@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 const LAB: &str = include_str!("../../apps/psyche/ROVE_PSYCHE_SYNESTHESIA.html");
 const WORKSTATION: &str = include_str!("../../apps/psyche/ROVE_PSYCHE_SYNESTHESIA_WORKSTATION.html");
+const PERFORMANCE: &str = include_str!("../../apps/psyche/performance.js");
 const N: usize = 1024;
 // The bus itself does not carry a sample-rate tag. These bands assume the
 // simulator's nominal 48 kHz rate; they are estimates at other rates.
@@ -94,8 +95,8 @@ const CLIENT: &str = r#"<script>
    if(el)el.textContent=last&&last.connected?'ROVE LIVE / '+last.source+' / RMS '+Math.round(last.rms*100)+'% / TRANSIENT '+Math.round(last.onset*100)+'%':'ROVE LIVE / NO SIGNAL';
  }
  async function poll(){
-   try{const r=await fetch('/features',{cache:'no-store',signal:AbortSignal.timeout(600)});if(!r.ok)throw Error('offline');last=await r.json();window.ROVE_PSY_FEATURES=last;}
-   catch(e){last=null;window.ROVE_PSY_FEATURES=zero;}
+   try{const r=await fetch('/features',{cache:'no-store',signal:AbortSignal.timeout(600)});if(!r.ok)throw Error('offline');last=await r.json();window.ROVE_PSY_FEATURES=last;window.ROVE_PSY_FEATURES_RECEIVED=performance.now();}
+   catch(e){const q=window.ROVE_PSY_FEATURES;last=null;window.ROVE_PSY_FEATURES={...zero,clock_beat:window.PsychePerformance?window.PsychePerformance.position(0,true,q,window.ROVE_PSY_FEATURES_RECEIVED,performance.now()):0,clock_running:false};}
    display();setTimeout(poll,75);
  }
  poll();
@@ -112,7 +113,15 @@ fn companion_page(lab: bool) -> String {
         page.replacen("const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Beat\'", "const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Live RMS\',\'Live Onset\',\'Live Centroid\',\'Beat\'", 1)
             .replacen("function gSignal(n){let b=", "function gSignal(n){let q=window.ROVE_PSY_FEATURES;if(n.mod===\'Live RMS\')return q?q.rms:0;if(n.mod===\'Live Onset\')return q?q.onset:0;if(n.mod===\'Live Centroid\')return q?Math.min(1,q.centroid_hz/10000):0;let b=", 1)
     };
-    page.replacen("</head>", &format!("{CLIENT}</head>"), 1)
+    let page = if lab { page } else {
+        page.replacen("function gStep(){return Math.floor(phase*(graph.bpm||128)/60*4)%16}", "function gStep(){return PsychePerformance.step(PsychePerformance.beat(phase*(graph.bpm||128)/60),16)}", 1)
+            .replacen("let b=phase*(graph.bpm||128)/60;return n.mod", "let b=PsychePerformance.beat(phase*(graph.bpm||128)/60);return n.mod", 1)
+            .replacen("function gMod(n,v,target=0){let routes=", "function gMod(n,v,target=0){v=PsychePerformance.locked(graph.performance,n,target,PsychePerformance.beat(phase*(graph.bpm||128)/60),v);let routes=", 1)
+            .replacen("schedule(g);return clone(g);", "PsychePerformance.validate(g.performance);schedule(g);return clone(g);", 1)
+            .replacen("gWires();gInspector();gSequenceUi()}", "gWires();gInspector();gSequenceUi();PsychePerformance.mount(graph,gName,PsyMatter.defs,labels,()=>phase*(graph.bpm||128)/60)}", 1)
+            .replacen("Manual tempo, not audio beat detection.", "Follows the ROVE transport by default; switch to local tempo in Performance.", 1)
+    };
+    page.replacen("</head>", &format!("<script>{PERFORMANCE}</script>{CLIENT}</head>"), 1)
 }
 
 struct Bridge { port: u16, stop: Arc<AtomicBool> }
@@ -172,6 +181,7 @@ impl Bridge {
         let lab = companion_page(true);
         let workstation = companion_page(false);
         std::thread::Builder::new().name("psyche-companion".into()).spawn(move || {
+            let clock = crate::clock::Clock::shared();
             let mut analyzer = Analysis::new();
             let mut previous_source = NO_SOURCE;
             let mut samples = Vec::with_capacity(N);
@@ -191,12 +201,16 @@ impl Bridge {
                         }
                     }
                     let features = analyzer.analyze(&samples);
+                    let transport = clock.snap();
                     json = serde_json::json!({
                         "source":bus.source_name(idx),
                         "connected":idx != NO_SOURCE && !samples.is_empty(),
                         "rms":features.rms,"bass":features.bass,"mid":features.mid,
                         "high":features.high,"onset":features.onset,"centroid_hz":features.centroid_hz,
-                        "nominal_sample_rate":NOMINAL_RATE
+                        "nominal_sample_rate":NOMINAL_RATE,
+                        "clock_beat":transport.beat,"clock_bpm":transport.bpm,
+                        "clock_running":transport.running,"clock_epoch":transport.epoch,
+                        "clock_bar_beats":clock.bar_beats()
                     }).to_string();
                 }
                 match listener.accept() {
@@ -322,6 +336,12 @@ mod tests {
         assert!(companion_page(false).contains("Live Onset"));
         assert!(companion_page(false).contains("return q?q.onset:0"));
         assert!(companion_page(true).contains("fetch('/features'"));
+        let work = companion_page(false);
+        assert!(work.contains("PsychePerformance.locked(graph.performance"));
+        assert!(work.contains("PsychePerformance.validate(g.performance)"));
+        assert!(work.contains("PsychePerformance.mount(graph,gName"));
+        assert!(work.contains("PsychePerformance.step(PsychePerformance.beat"));
+        assert!(work.contains("let b=PsychePerformance.beat(phase*"));
     }
     #[test]
     fn rejects_cross_origin_requests() {
