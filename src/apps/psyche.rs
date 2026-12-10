@@ -135,7 +135,7 @@ const CLIENT: &str = r#"<script>
  async function poll(){
    try{const r=await fetch('/features',{cache:'no-store',signal:AbortSignal.timeout(600)});if(!r.ok)throw Error('offline');last=await r.json();window.ROVE_PSY_FEATURES=last;window.ROVE_PSY_FEATURES_RECEIVED=performance.now();}
    catch(e){const q=window.ROVE_PSY_FEATURES;last=null;window.ROVE_PSY_FEATURES={...zero,clock_beat:window.PsychePerformance?window.PsychePerformance.position(0,true,q,window.ROVE_PSY_FEATURES_RECEIVED,performance.now()):0,clock_running:false};}
-   window.ROVE_PSY_HARMONY=PsycheHarmony.update(window.ROVE_PSY_FEATURES);PsycheHarmony.display(window.ROVE_PSY_FEATURES,window.ROVE_PSY_HARMONY);
+   const input=PsycheHarmony.input(window.ROVE_PSY_FEATURES);window.ROVE_PSY_HARMONY=PsycheHarmony.update(input);PsycheHarmony.display(input,window.ROVE_PSY_HARMONY);
    display();setTimeout(poll,75);
  }
  poll();
@@ -160,6 +160,7 @@ fn companion_page(lab: bool) -> String {
             .replacen("gWires();gInspector();gSequenceUi()}", "gWires();gInspector();gSequenceUi();PsychePerformance.mount(graph,gName,PsyMatter.defs,labels,()=>phase*(graph.bpm||128)/60)}", 1)
             .replacen("Manual tempo, not audio beat detection.", "Follows the ROVE transport by default; switch to local tempo in Performance.", 1)
     };
+    let page = page.replacen("s.connect(analyser);analyser.connect(ac.destination)", "s.connect(analyser);analyser.connect(ac.destination);PsycheHarmony.attach(s,ac,audio)", 1);
     page.replacen("</head>", &format!("<script>{PERFORMANCE}</script><script>{HARMONY}</script>{CLIENT}</head>"), 1)
 }
 
@@ -400,7 +401,9 @@ mod tests {
         assert!(work.contains("let b=PsychePerformance.beat(phase*"));
         assert!(work.contains("...PsycheHarmony.sources"));
         assert!(work.contains("return PsycheHarmony.signal(n.mod"));
-        assert!(work.contains("PsycheHarmony.update(window.ROVE_PSY_FEATURES)"));
+        assert!(work.contains("PsycheHarmony.update(input)"));
+        assert!(work.contains("PsycheHarmony.attach(s,ac,audio)"));
+        assert!(companion_page(true).contains("PsycheHarmony.attach(s,ac,audio)"));
     }
     #[test]
     fn rejects_cross_origin_requests() {
