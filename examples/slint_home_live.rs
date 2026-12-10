@@ -899,6 +899,26 @@ fn main() {
             }
         }
     });
+    let apps_for_psyche=Rc::clone(&apps);
+    let active_for_psyche=Rc::clone(&active);
+    ui.on_psyche_action(move |cmd,value|{
+        if let Some(idx)=*active_for_psyche.borrow(){let mut list=apps_for_psyche.borrow_mut();if list[idx].0=="PSYCHE"{list[idx].1.slint_pointer_pick(cmd as f32,value);}}
+    });
+    let apps_for_psyche_touch=Rc::clone(&apps);
+    let active_for_psyche_touch=Rc::clone(&active);
+    ui.on_psyche_touch(move |x,y|{
+        if let Some(idx)=*active_for_psyche_touch.borrow(){let mut list=apps_for_psyche_touch.borrow_mut();if list[idx].0=="PSYCHE"{list[idx].1.slint_pointer_pick(100.0+x,y);}}
+    });
+    let psyche_window=ui.as_weak();
+    ui.on_psyche_rotate(move |portrait|{
+        if let Some(ui)=psyche_window.upgrade(){
+            if ui.get_rk3588_screen_only(){
+                let scale=ui.window().scale_factor();
+                let (w,h)=if portrait{(540.0_f32,960.0_f32)}else{(960.0_f32,540.0_f32)};
+                ui.window().set_size(slint::PhysicalSize::new((w*scale).round() as u32,(h*scale).round() as u32));
+            }
+        }
+    });
     // Merge touch menu edits into the normal frame so held pads/MIDI remain intact.
     // A touch names a row of the WHOLE list (`RowTouch`), by the window the screen showed when the finger
     // went down; touches before the next frame are merged instead of the last one winning.
@@ -1974,6 +1994,20 @@ fn main() {
                 wide_for_timer.borrow_mut().step(app.as_mut(), &app_name, &mut input, 0.033);
             }
             app.tick(&input);
+            if app_name=="PSYCHE" {
+                let rows=app.slint_rows();
+                if rows.len()==24{
+                    let values:Vec<f32>=rows.iter().map(|(_,v,_)|v.parse::<f32>().unwrap_or(0.0)).collect();
+                    let state:Vec<slint::SharedString>=rows.iter().map(|(_,v,_)|v.as_str().into()).collect();
+                    if !refresh_model(&ui.get_psyche_values(),&values){ui.set_psyche_values(Rc::new(slint::VecModel::from(values)).into());}
+                    if !refresh_model(&ui.get_psyche_state(),&state){ui.set_psyche_state(Rc::new(slint::VecModel::from(state)).into());}
+                }
+                if let Some((w,h,rgb))=portamax_sim::apps::psyche::take_native_preview(){
+                    let mut buf=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w,h);
+                    for (dst,src) in buf.make_mut_slice().iter_mut().zip(rgb.chunks_exact(3)){*dst=slint::Rgba8Pixel{r:src[0],g:src[1],b:src[2],a:255};}
+                    ui.set_psyche_preview(slint::Image::from_rgba8(buf));
+                }
+            }
             if app_name=="DJ" {
                 let rows=app.slint_rows();
                 if rows.len()==72{

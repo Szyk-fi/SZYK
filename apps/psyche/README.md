@@ -1,3 +1,80 @@
+# PSYCHE / native performance surface
+
+Open Utilities > PSYCHE in the latest Slint viewer. The normal launcher
+does not start a browser. This is the first native performance revision;
+the earlier workstation and laboratory remain preserved below.
+
+## Play directly
+
+The picture stays visible. Touch or drag it to move the focal point.
+Choose one of eight native visual studies using the engine keys:
+Filament, Interference, Moiré, Kaleidoscope, Contours, Woven, Optical Rings,
+Crystal. These are native CPU procedural algorithms, not complete ports
+of the similarly named browser shaders. Choose Patina, Silver, Acid or
+Ember with one tap. HOLD freezes animation between direct edits; RESET
+restores the selected engine's starting controls. TALL/WIDE switches the
+same control surface. Screen-only RK3588 simulator requests 540×960 or
+960×540 logical viewport; the full enclosure rearranges the panel only.
+Physical OS/display rotation is not implemented.
+
+The bottom absolute-touch sliders use the Liquid Light convention:
+Motion, Scale, Detail, Memory, Color, Audio. No scrolling or submenus.
+The white mark on the routed parameter shows its effective value.
+K1 selects a slider and K2 adjusts it. Pads 1–8 select engines, 9–12
+palettes, 13 DJ source, 14 hold, 15 reset, 16 next source.
+
+## Make the picture respond to music
+
+1. Play a track in the native DJ app or a different ROVE instrument.
+   Pin that app if stop-on-leave would stop its playback.
+2. Open PSYCHE. Tap DJ, or choose another audio bus with the source arrows.
+3. Choose BASS, MID, HIGH, ENERGY or HIT (positive RMS change estimate).
+4. Select the destination (Motion, Scale, Detail, Memory, Color).
+5. Drag the AUDIO fader up. The selected signal meter and effective
+   target marker show the response. Lower the destination base if it
+   is already at maximum.
+
+Silence leaves the base parameter unchanged. A source may be declared
+before its app is constructed; NO BUFFER means no published samples.
+Audio reads use the existing non-consuming AudioBus peek and try_lock.
+They never mute or consume the source or start its transport. Existing
+bus snapshots lack timestamps, so stale buffers cannot reliably be
+distinguished from a playing source. Analysis assumes nominal 48 kHz,
+and HIT is a coarse transient envelope, not beat classification.
+One direct audio route is supported in this native revision.
+
+## Implementation and verification
+
+The CPU renderer produces actual 256×144 or 144×256 RGB frames with
+temporal feedback, transferred as a Slint image. Updates target about
+25 Hz, not a measured frame-rate guarantee. Rendering and analysis
+currently execute on the UI thread, not the audio callback. No new
+GPU shader, video import, 4K output or native node graph is claimed.
+Native build and frame rate on RK3588 have not been tested.
+
+Rust regression tests cover distinct nonempty frames for all eight
+modes, audio-driven geometry changes, silence, portrait size, touch
+and actual published DJ test samples. The native toolchain was absent
+in the integration environment, so these tests were added but not run.
+Run in the checkout:
+
+```sh
+cargo test --release --lib apps::psyche::
+cargo check --release --example slint_home_live
+cargo run --release --example slint_home_live -- --view pixel-perfect
+```
+
+All prior HTML/JS sources and bridge tests are retained. The explicit
+legacy desktop diagnostics (commands 80/81/82 in the app) are not
+exposed on the native panel, and are not the device workflow. The full
+151 browser modules, 119 factory patches, modular graph, video layers,
+genetic breeding, world snapshots, performance locks and harmonic
+sources still require native porting. No feature is represented by a
+nonfunctional button. The previous documentation below is retained for
+the browser reference only, not current launcher instructions.
+
+---
+
 # PSYCHE / SYNESTHESIA (desktop companion)
 
 PSYCHE is installed as a utility in the simulator. The original HTML builds are

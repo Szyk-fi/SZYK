@@ -98,6 +98,7 @@ slint::slint! {
     import { MilkPanel } from "milk_panel.slint";
     import { LiquidPanel } from "liquid_panel.slint";
     import { DjPanel } from "dj_panel.slint";
+    import { PsychePanel } from "psyche_panel.slint";
 
     export component LiveHomeScreen inherits DeviceFrame {
         in property <bool> rk3588-mode: false;
@@ -139,7 +140,16 @@ slint::slint! {
         callback liquid-drip(float,float);
         out property <bool> dj-active: !root.on-home && !root.splash-active && root.active-app-name == "DJ";
         in-out property <bool> dj-portrait: false;
-        portrait-panel: root.dj-active && root.dj-portrait && root.rk3588-screen-only;
+        portrait-panel: ((root.dj-active && root.dj-portrait) || (root.psyche-active && root.psyche-portrait)) && root.rk3588-screen-only;
+        out property <bool> psyche-active: !root.on-home && !root.splash-active && root.active-app-name == "PSYCHE";
+        in-out property <bool> psyche-portrait:false;
+        changed psyche-active => { if !root.psyche-active && root.psyche-portrait {root.psyche-portrait=false;root.psyche-rotate(false);} }
+        in property <[string]> psyche-state:["","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <[float]> psyche-values:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+        in property <image> psyche-preview;
+        callback psyche-action(int,float);
+        callback psyche-touch(float,float);
+        callback psyche-rotate(bool);
         changed dj-active => { if !root.dj-active && root.dj-portrait { root.dj-portrait = false; root.dj-rotate(false); } }
         in property <[string]> dj-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
         in property <[float]> dj-values: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
@@ -1389,13 +1399,20 @@ slint::slint! {
             pressure(kind,x,y) => { root.liquid-drip(kind == 1 ? 2.0 + x : kind == 2 ? 4.0 + x : 6.0,y); }
             advanced => { root.liquid-advanced = true; }
         }
+        if root.psyche-active : PsychePanel {
+            x:0px; y:0px; width:root.display-width; height:root.body-height;
+            state:root.psyche-state; values:root.psyche-values; preview:root.psyche-preview; portrait:root.psyche-portrait;
+            action(i,v)=>{root.psyche-action(i,v);}
+            touch-image(x,y)=>{root.psyche-touch(x,y);}
+            rotate(v)=>{root.psyche-portrait=v;root.psyche-action(34,v?1.0:0.0);root.psyche-rotate(v);}
+        }
         if root.dj-active : DjPanel {
             x:0px; y:0px; width:root.display-width; height:root.body-height;
             state:root.dj-state; values:root.dj-values; waveform:root.dj-wave; cues:root.dj-cues; portrait:root.dj-portrait;
             action(i,v)=>{root.dj-action(i,v);}
             rotate(v)=>{root.dj-portrait=v;root.dj-rotate(v);}
         }
-        if !root.splash-active && !root.gpu-lab-active && !root.milk-active && !root.dj-active && (!root.liquid-active || root.liquid-advanced) : Rectangle {
+        if !root.splash-active && !root.gpu-lab-active && !root.milk-active && !root.dj-active && !root.psyche-active && (!root.liquid-active || root.liquid-advanced) : Rectangle {
         HorizontalLayout {
             // Retro's full-screen game view needs the video edge to
             // edge, not just chrome-free -- see `hide-chrome`'s doc
