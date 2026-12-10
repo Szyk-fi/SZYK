@@ -5,7 +5,6 @@
 use crate::app::{App, Input, RowShape};
 use crate::audio_bus::{AudioBus, NO_SOURCE};
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
-use crate::paramlist::ParamList;
 use crate::spleen_fonts::{SPLEEN_16X32, SPLEEN_6X12};
 use embedded_graphics::mono_font::MonoTextStyle;
 use embedded_graphics::pixelcolor::Rgb565;
@@ -284,78 +283,128 @@ fn open_browser(url: &str) -> io::Result<()> {
     Ok(())
 }
 
+#[path="psyche/native.rs"]
+mod native;
+
+// The viewer takes the latest frame; only a bounded CPU image crosses the
+// UI boundary. No render work runs in the audio callback.
+static PREVIEW: std::sync::Mutex<Option<(u32,u32,Vec<u8>)>> = std::sync::Mutex::new(None);
+pub fn take_native_preview()->Option<(u32,u32,Vec<u8>)>{
+    PREVIEW.lock().ok()?.take()
+}
 pub struct PsycheApp {
-    bus: Arc<AudioBus>,
-    source: Arc<AtomicUsize>,
-    list: ParamList,
-    bridge: Option<Bridge>,
-    status: String,
+    bus: Arc<AudioBus>, source: Arc<AtomicUsize>, analyzer: Analysis,
+    renderer:native::Renderer, mode:usize, palette:usize, params:[f32;6],
+    signal:usize, target:usize, focus:usize, paused:bool, portrait:bool,
+    held:[bool;16], features:Features, connected:bool, effective:[f32;6],
+    last_frame:Instant, dirty:bool, last_source:usize,
+    // Legacy companion can still be explicitly launched from a desktop
+    // diagnostic command, never the default native performance surface.
+    bridge:Option<Bridge>, status:String,
 }
 impl PsycheApp {
-    fn new(bus: Arc<AudioBus>) -> Self {
-        Self {bus,source:Arc::new(AtomicUsize::new(NO_SOURCE)),list:ParamList::new(),bridge:None,status:"Stopped".into()}
+    fn new(bus:Arc<AudioBus>)->Self{
+        Self{bus,source:Arc::new(AtomicUsize::new(NO_SOURCE)),analyzer:Analysis::new(),
+            renderer:native::Renderer::new(),mode:0,palette:0,params:native::defaults(0),
+            signal:0,target:1,focus:5,paused:false,portrait:false,held:[false;16],
+            features:Features::default(),connected:false,effective:native::defaults(0),
+            last_frame:Instant::now(),dirty:true,last_source:NO_SOURCE,bridge:None,status:String::new()}
     }
-    fn cycle(&self, delta: i32) {
-        let current = self.source.load(Ordering::Relaxed);
-        self.source.store(self.bus.cycle(current,delta),Ordering::Relaxed);
+    fn cycle(&mut self,delta:i32){let idx=self.source.load(Ordering::Relaxed);self.source.store(self.bus.cycle(idx,delta),Ordering::Relaxed);self.dirty=true;}
+    fn level(&self)->f32{
+        if !self.connected{return 0.}
+        match self.signal{0=>self.features.bass,1=>self.features.mid,2=>self.features.high,3=>(self.features.rms*2.).clamp(0.,1.),_=>self.features.onset}
     }
-    fn open(&mut self, lab: bool) {
-        // Registry/input audits may exercise every control. Never open external
-        // windows or sockets from those tests.
-        if cfg!(test) { self.status = "Test: launch suppressed".into(); return; }
-        if self.bridge.is_none() {
-            match Bridge::start(self.bus.clone(),self.source.clone()) {
-                Ok(b) => self.bridge = Some(b),
-                Err(e) => { self.status = format!("Bridge: {e}"); return; }
-            }
+    fn command(&mut self,cmd:i32,v:f32){
+        if !v.is_finite(){return}
+        match cmd{
+            0..=7=>{self.mode=cmd as usize;self.params=native::defaults(self.mode);self.renderer.reset();}
+            10..=13=>self.palette=(cmd-10) as usize,
+            20..=25=>{self.focus=(cmd-20) as usize;self.params[self.focus]=v.clamp(0.,1.);}
+            30=>self.cycle(-1),31=>self.cycle(1),
+            32=>{self.source.store(self.bus.index_of("DJ").unwrap_or(NO_SOURCE),Ordering::Relaxed);}
+            33=>self.paused=!self.paused,
+            34=>self.portrait=v>=0.5,
+            35=>{self.renderer.reset();self.params=native::defaults(self.mode);}
+            40..=44=>self.signal=(cmd-40) as usize,
+            50..=54=>self.target=(cmd-50) as usize,
+            // Explicit desktop diagnostics only (not on the native panel).
+            80|81=>{if !cfg!(test){if self.bridge.is_none(){match Bridge::start(self.bus.clone(),self.source.clone()){Ok(b)=>self.bridge=Some(b),Err(e)=>{self.status=e.to_string();return;}}}
+                if let Some(b)=&self.bridge{let url=format!("http://127.0.0.1:{}/{}",b.port,if cmd==81{"lab"}else{"workstation"});self.status=match open_browser(&url){Ok(())=>url,Err(e)=>e.to_string()};}}}
+            82=>self.bridge=None,
+            _=>return,
         }
-        if let Some(b) = self.bridge.as_ref() {
-            let url = format!("http://127.0.0.1:{}/{}",b.port,if lab {"lab"} else {"workstation"});
-            self.status = match open_browser(&url) {
-                Ok(()) => url,
-                Err(_) => format!("Open manually: {url}"),
-            };
-        }
+        self.dirty=true;
     }
-    fn stop(&mut self) { self.bridge = None; self.status = "Stopped".into(); }
+    fn update(&mut self){
+        let now=Instant::now();let dt=now.duration_since(self.last_frame).as_secs_f32();
+        if dt<0.04&&!self.dirty{return}
+        self.last_frame=now;
+        let idx=self.source.load(Ordering::Relaxed);
+        if idx!=self.last_source{self.analyzer.reset();self.last_source=idx;}
+        let mut samples=[0f32;N];let mut len=0;
+        if let Some(buf)=self.bus.peek(idx){if let Ok(data)=buf.try_lock(){len=data.len().min(N);samples[..len].copy_from_slice(&data[data.len()-len..]);}}
+        self.connected=idx!=NO_SOURCE&&len>0;
+        self.features=self.analyzer.analyze(&samples[..len]);
+        self.effective=native::effective(self.params,self.target,self.level());
+        // HOLD freezes phase and feedback until a direct edit requests a frame.
+        if self.paused&&!self.dirty{return}
+        let (w,h,rgb)=self.renderer.render(self.mode,self.palette,self.effective,self.portrait,if self.paused{0.}else{dt});
+        if let Ok(mut frame)=PREVIEW.lock(){*frame=Some((w,h,rgb.to_vec()));}
+        self.dirty=false;
+    }
+    fn rows(&self)->Vec<(String,String,bool)>{
+        let mut r=Vec::with_capacity(24);
+        for (i,p) in self.params.iter().enumerate(){r.push((native::LABELS[i].into(),format!("{p:.3}"),false));}
+        let row=|name:&str,value:String|(name.into(),value,false);
+        r.extend([
+            row("Engine",self.mode.to_string()),row("Palette",self.palette.to_string()),
+            row("Audio source",self.bus.source_name(self.source.load(Ordering::Relaxed))),
+            row("Signal",self.signal.to_string()),row("Target",self.target.to_string()),
+            row("Hold",if self.paused{"1"}else{"0"}.into()),row("Focus",self.focus.to_string()),
+            row("Connected",if self.connected{"1"}else{"0"}.into()),
+            row("Bass",format!("{:.3}",self.features.bass)),row("Mid",format!("{:.3}",self.features.mid)),
+            row("Treble",format!("{:.3}",self.features.high)),row("Energy",format!("{:.3}",(self.features.rms*2.).clamp(0.,1.))),
+            row("Onset",format!("{:.3}",self.features.onset)),row("Selected level",format!("{:.3}",self.level())),
+            row("Effective",format!("{:.3}",self.effective[self.target])),
+            row("Engine name",native::MODES[self.mode].into()),row("Palette name",native::PALETTES[self.palette].into()),
+            row("Legacy diagnostic",self.status.clone()),
+        ]);
+        r
+    }
 }
-impl App for PsycheApp {
-    fn tick(&mut self,input:&Input) {
-        self.list.navigate_input(input,5,1);
-        if self.list.selected == 0 && input.knob2 != 0 { self.cycle(input.knob2); }
-        if input.knob1_press || input.knob2_press || input.nav_select {
-            match self.list.selected { 1 => self.open(false), 2 => self.open(true), 3 => self.stop(), _ => {} }
-        }
+impl App for PsycheApp{
+    fn on_enter(&mut self){self.dirty=true;}
+    fn tick(&mut self,input:&Input){
+        if input.knob1!=0{self.focus=(self.focus as i32+input.knob1).rem_euclid(6) as usize;}
+        if input.knob2!=0{let f=self.focus;self.command(20+f as i32,self.params[f]+input.knob2 as f32*0.01);}
+        let edges=std::array::from_fn::<bool,16,_>(|i|input.grid[i]&&!self.held[i]);self.held=input.grid;
+        for (i,e) in edges.into_iter().enumerate(){if !e{continue}match i{0..=7=>self.command(i as i32,0.),8..=11=>self.command(10+(i-8) as i32,0.),12=>self.command(32,0.),13=>self.command(33,0.),14=>self.command(35,0.),15=>self.command(31,0.),_=>{}}}
+        if input.nav_select||input.knob1_press{self.command(33,0.);}
+        self.update();
     }
-    fn slint_rows(&self) -> Vec<(String,String,bool)> {
-        vec![
-            ("Audio source".into(),self.bus.source_name(self.source.load(Ordering::Relaxed)),false),
-            ("Workstation".into(),"Open browser".into(),false),
-            ("Laboratory".into(),"Open browser".into(),false),
-            ("Stop bridge".into(),"Select".into(),false),
-            ("Status".into(),self.status.clone(),false),
-        ]
+    fn slint_pointer_pick(&mut self,x:f32,y:f32){
+        if !x.is_finite()||!y.is_finite(){return}
+        if (100.0..=101.0).contains(&x){self.renderer.center=[(x-100.).clamp(0.,1.),y.clamp(0.,1.)];self.dirty=true;}
+        else{self.command(x as i32,y);}
     }
-    fn slint_selected(&self) -> usize { self.list.selected }
-    fn slint_row_shapes(&self) -> Vec<RowShape> { vec![RowShape::Plain;5] }
-    fn adjust_setting(&mut self,index:usize,delta:i32) { if index==0 {self.cycle(delta)} }
-    fn hint(&self) -> String { "Pick an audio source; SELECT opens companion".into() }
-    // Leave the bridge up on navigation so other apps can be performed.
-    // The global STOP/PANIC path is still free to stop the sound normally.
-    fn draw(&mut self,fb:&mut FrameBuffer) {
-        let bg=Rgb565::new(0,0,0);
-        let accent=Rgb565::new(26,62,11);
-        let white=Rgb565::new(30,60,30);
-        Rectangle::new(Point::new(0,0),Size::new(WIDTH as u32,HEIGHT as u32))
-            .into_styled(PrimitiveStyle::with_fill(bg)).draw(fb).ok();
-        Text::new("PSYCHE / SYNESTHESIA",Point::new(16,35),MonoTextStyle::new(&SPLEEN_16X32,accent)).draw(fb).ok();
-        for (i,(name,value,_)) in self.slint_rows().iter().enumerate() {
-            let color=if i==self.list.selected {accent} else {white};
-            let text=format!("{name}: {value}");
-            let clipped:String=text.chars().take(94).collect();
-            Text::new(&clipped,Point::new(20,78+i as i32*36),MonoTextStyle::new(&SPLEEN_6X12,color)).draw(fb).ok();
-        }
-        Text::new("Browser companion / ROVE audio monitor",Point::new(20,HEIGHT as i32-18),MonoTextStyle::new(&SPLEEN_6X12,white)).draw(fb).ok();
+    fn slint_rows(&self)->Vec<(String,String,bool)>{self.rows()}
+    fn slint_selected(&self)->usize{self.focus}
+    fn slint_row_shapes(&self)->Vec<RowShape>{let mut r=vec![RowShape::Plain;24];for i in 0..6{r[i]=RowShape::Slider(self.params[i]);}r[6]=RowShape::choice(self.mode,8);r[7]=RowShape::choice(self.palette,4);r[9]=RowShape::choice(self.signal,5);r[10]=RowShape::choice(self.target,5);r[11]=RowShape::Toggle(self.paused);r}
+    fn adjust_setting(&mut self,i:usize,d:i32){if i<6{self.command(20+i as i32,self.params[i]+d as f32*0.01)}else{match i{6=>self.command((self.mode as i32+d).rem_euclid(8),0.),7=>self.command(10+(self.palette as i32+d).rem_euclid(4),0.),8=>self.cycle(d),9=>self.command(40+(self.signal as i32+d).rem_euclid(5),0.),10=>self.command(50+(self.target as i32+d).rem_euclid(5),0.),11=>self.command(33,0.),_=>{}}}}
+    fn supports_pad_lock(&self)->bool{true}
+    fn hint(&self)->String{"Touch the picture • Pads 1–8 engines • 9–12 palettes • 13 DJ • 14 hold • 15 reset • 16 source".into()}
+    fn draw(&mut self,fb:&mut FrameBuffer){
+        let bg=Rgb565::new(0,0,0);let white=Rgb565::new(30,60,30);let accent=Rgb565::new(26,62,11);
+        Rectangle::new(Point::new(0,0),Size::new(WIDTH as u32,HEIGHT as u32)).into_styled(PrimitiveStyle::with_fill(bg)).draw(fb).ok();
+        Text::new("PSYCHE / PERFORMANCE",Point::new(16,35),MonoTextStyle::new(&SPLEEN_16X32,accent)).draw(fb).ok();
+        Text::new(native::MODES[self.mode],Point::new(16,64),MonoTextStyle::new(&SPLEEN_6X12,white)).draw(fb).ok();
+        // Non-Slint fallback: draw the actual native renderer pixels.
+        if let Ok(frame)=PREVIEW.lock(){if let Some((w,h,rgb))=frame.as_ref(){
+            let ox=(WIDTH as i32-*w as i32)/2;let oy=84;
+            let pixels=rgb.chunks_exact(3).enumerate().map(|(i,c)|Pixel(Point::new(ox+(i%*w as usize) as i32,oy+(i/ *w as usize) as i32),Rgb565::new(c[0]>>3,c[1]>>2,c[2]>>3)));
+            fb.draw_iter(pixels).ok();
+        }}
     }
 }
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
