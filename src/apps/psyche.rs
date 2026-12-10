@@ -22,6 +22,7 @@ const LAB: &str = include_str!("../../apps/psyche/ROVE_PSYCHE_SYNESTHESIA.html")
 const WORKSTATION: &str = include_str!("../../apps/psyche/ROVE_PSYCHE_SYNESTHESIA_WORKSTATION.html");
 const PERFORMANCE: &str = include_str!("../../apps/psyche/performance.js");
 const HARMONY: &str = include_str!("../../apps/psyche/harmony.js");
+const QUICK_AUDIO: &str = include_str!("../../apps/psyche/quick_audio.js");
 const N: usize = 1024;
 const HARM_N: usize = 4096;
 const HARM_BINS: usize = 342;
@@ -149,19 +150,20 @@ fn companion_page(lab: bool) -> String {
         source.replacen("else{let b=phase*128/60;bands=", "else if(window.ROVE_PSY_FEATURES){let q=window.ROVE_PSY_FEATURES;bands=[q.bass,q.mid,q.high];for(let i=0;i<128;i++)bins[i]=Math.round(255*bands[Math.min(2,Math.floor(i/43))]);}else{let b=phase*128/60;bands=", 1)
     };
     let page = if lab { page } else {
-        page.replacen("const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Beat\'", "const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Live RMS\',\'Live Onset\',\'Live Centroid\',...PsycheHarmony.sources,\'Beat\'", 1)
-            .replacen("function gSignal(n){let b=", "function gSignal(n){if(PsycheHarmony.sources.includes(n.mod))return PsycheHarmony.signal(n.mod,window.ROVE_PSY_HARMONY);let q=window.ROVE_PSY_FEATURES;if(n.mod===\'Live RMS\')return q?q.rms:0;if(n.mod===\'Live Onset\')return q?q.onset:0;if(n.mod===\'Live Centroid\')return q?Math.min(1,q.centroid_hz/10000):0;let b=", 1)
+        page.replacen("const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Beat\'", "const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Live RMS\',\'Live Onset\',\'Live Centroid\',...PsycheHarmony.sources,...PsycheQuick.sources,\'Beat\'", 1)
+            .replacen("function gSignal(n){let b=", "function gSignal(n){if(PsycheQuick.sources.includes(n.mod))return PsycheQuick.signal(n.mod,graphAudio,window.ROVE_PSY_FEATURES,!!(analyser&&audio&&!audio.paused));if(PsycheHarmony.sources.includes(n.mod))return PsycheHarmony.signal(n.mod,window.ROVE_PSY_HARMONY);let q=window.ROVE_PSY_FEATURES;if(n.mod===\'Live RMS\')return q?q.rms:0;if(n.mod===\'Live Onset\')return q?q.onset:0;if(n.mod===\'Live Centroid\')return q?Math.min(1,q.centroid_hz/10000):0;let b=", 1)
     };
     let page = if lab { page } else {
         page.replacen("function gStep(){return Math.floor(phase*(graph.bpm||128)/60*4)%16}", "function gStep(){return PsychePerformance.step(PsychePerformance.beat(phase*(graph.bpm||128)/60),16)}", 1)
             .replacen("let b=phase*(graph.bpm||128)/60;return n.mod", "let b=PsychePerformance.beat(phase*(graph.bpm||128)/60);return n.mod", 1)
             .replacen("function gMod(n,v,target=0){let routes=", "function gMod(n,v,target=0){v=PsychePerformance.locked(graph.performance,n,target,PsychePerformance.beat(phase*(graph.bpm||128)/60),v);let routes=", 1)
             .replacen("schedule(g);return clone(g);", "PsychePerformance.validate(g.performance);schedule(g);return clone(g);", 1)
-            .replacen("gWires();gInspector();gSequenceUi()}", "gWires();gInspector();gSequenceUi();PsychePerformance.mount(graph,gName,PsyMatter.defs,labels,()=>phase*(graph.bpm||128)/60)}", 1)
+            .replacen("gWires();gInspector();gSequenceUi()}", "gWires();gInspector();gSequenceUi();PsychePerformance.mount(graph,gName,PsyMatter.defs,labels,()=>phase*(graph.bpm||128)/60);PsycheQuick.mount(graph,graphSelected,gName,PsyMatter.defs,labels,gEdit,()=>({bands:graphAudio,live:window.ROVE_PSY_FEATURES,local:!!(analyser&&audio&&!audio.paused),paused}),id=>PsyGraph.schedule(graph).order.some(n=>n.id===id))}", 1)
+            .replacen("(gSignal(r)*2-1)*r.depth", "PsycheQuick.delta(r,gSignal(r))", 1)
             .replacen("Manual tempo, not audio beat detection.", "Follows the ROVE transport by default; switch to local tempo in Performance.", 1)
     };
     let page = page.replacen("s.connect(analyser);analyser.connect(ac.destination)", "s.connect(analyser);analyser.connect(ac.destination);PsycheHarmony.attach(s,ac,audio)", 1);
-    page.replacen("</head>", &format!("<script>{PERFORMANCE}</script><script>{HARMONY}</script>{CLIENT}</head>"), 1)
+    page.replacen("</head>", &format!("<script>{PERFORMANCE}</script><script>{HARMONY}</script><script>{QUICK_AUDIO}</script>{CLIENT}</head>"), 1)
 }
 
 struct Bridge { port: u16, stop: Arc<AtomicBool> }
@@ -402,6 +404,9 @@ mod tests {
         assert!(work.contains("...PsycheHarmony.sources"));
         assert!(work.contains("return PsycheHarmony.signal(n.mod"));
         assert!(work.contains("PsycheHarmony.update(input)"));
+        assert!(work.contains("...PsycheQuick.sources"));
+        assert!(work.contains("PsycheQuick.mount(graph,graphSelected"));
+        assert!(work.contains("PsycheQuick.delta(r,gSignal(r))"));
         assert!(work.contains("PsycheHarmony.attach(s,ac,audio)"));
         assert!(companion_page(true).contains("PsycheHarmony.attach(s,ac,audio)"));
     }

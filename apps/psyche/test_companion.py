@@ -17,7 +17,7 @@ pairs = [
     for a, b in re.findall(r'\.replacen\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)", 1\)', rust)
 ]
 # The final </head> insertion uses a Rust format expression and is not in pairs.
-assert len(pairs) == 11, pairs
+assert len(pairs) == 12, pairs
 stub = """<script>
 window.mockFeatures={rms:.4,bass:.8,mid:.3,high:.1,onset:.6,centroid_hz:4000,source:'Test synthesizer',connected:true,clock_beat:1.75,clock_bpm:120,clock_running:false,clock_epoch:1,clock_bar_beats:4};
 window.mockOffline=false;
@@ -39,7 +39,8 @@ for i, (a, b) in enumerate(pairs):
 performance = "<script>" + (root / "performance.js").read_text() + "</script>"
 harmony = "<script>" + (root / "harmony.js").read_text() + "</script>"
 lab = lab.replace("</head>", stub + performance + harmony + client + "</head>", 1)
-work = work.replace("</head>", stub + performance + harmony + client + "</head>", 1)
+quick = "<script>" + (root / "quick_audio.js").read_text() + "</script>"
+work = work.replace("</head>", stub + performance + harmony + quick + client + "</head>", 1)
 results = {"checks": [], "errors": []}
 with sync_playwright() as pw:
     launch = {"headless": True}
@@ -114,6 +115,25 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelector('#rove-live-source').textContent.includes('NO SIGNAL')")
     assert page.evaluate("PsychePerformance.beat(99)") == 6.25
     results["checks"].append("Disconnect holds clock")
+    # Reconnect the mocked audio feed and check the new quick-route editor.
+    page.evaluate("window.mockOffline=false")
+    page.wait_for_function("window.ROVE_PSY_FEATURES.connected===true")
+    page.locator("#psy-quick-node").select_option("n1")
+    page.locator("#psy-quick-target").select_option("0")
+    page.locator("#psy-quick-source").select_option("Audio Bass")
+    page.locator("#psy-quick-apply").click()
+    assert page.evaluate("[graph.nodes[0],...(graph.nodes[0].routes||[])].some(r=>r.mod==='Audio Bass'&&r.target===0)")
+    assert page.evaluate("PsyGraph.validate(JSON.parse(JSON.stringify(graph))).nodes.length") > 0
+    assert page.evaluate("PsycheQuick.delta({mod:'Audio Bass',depth:70},0)") == 0
+    assert page.evaluate("Math.abs(PsycheQuick.delta({mod:'Audio Bass',depth:70},.8)-56)<1e-8")
+    page.wait_for_function("document.querySelector('#psy-quick-level').textContent==='80%'")
+    assert page.evaluate("getComputedStyle(document.querySelector('#psy-pinned-preview')).position") == "sticky"
+    page.evaluate("window.scrollTo(0,600)")
+    assert abs(page.locator("#psy-pinned-preview").bounding_box()["y"]) < 2
+    results["checks"].append("Quick audio route, graph persistence, signal meter and sticky monitor")
+    page.locator("#psy-quick-remove").click()
+    assert page.evaluate("![graph.nodes[0],...(graph.nodes[0].routes||[])].some(r=>r.mod==='Audio Bass'&&r.target===0)")
+    results["checks"].append("Quick route removal")
     browser.close()
 assert all(e == "WebGL2 required" for e in results["errors"]), results
 print(json.dumps(results, indent=2))

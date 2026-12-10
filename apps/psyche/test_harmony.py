@@ -18,7 +18,7 @@ rust = (root.parent.parent / "src/apps/psyche.rs").read_text()
 client = re.search(r'const CLIENT: &str = r#"(.*?)"#;', rust, re.S).group(1)
 pairs = [(a.replace("\\'", "'"), b.replace("\\'", "'")) for a, b in
          re.findall(r'\.replacen\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)", 1\)', rust)]
-assert len(pairs) == 11
+assert len(pairs) == 12
 stub = """<script>
 window.mockFeatures={rms:.4,bass:.8,mid:.3,high:.1,onset:.6,centroid_hz:4000,source:'Test synthesizer',connected:true,clock_beat:1.75,clock_bpm:120,clock_running:false,clock_epoch:1,clock_bar_beats:4};
 window.mockOffline=false;
@@ -33,7 +33,7 @@ for i, (a, b) in enumerate(pairs):
     if i != 0:
         assert work.count(a) == 1
         work = work.replace(a,b,1)
-scripts = "".join("<script>"+(root/p).read_text()+"</script>" for p in ["performance.js","harmony.js"])
+scripts = "".join("<script>"+(root/p).read_text()+"</script>" for p in ["performance.js","harmony.js","quick_audio.js"])
 lab = lab.replace("</head>",stub+scripts+client+"</head>",1)
 work = work.replace("</head>",stub+scripts+client+"</head>",1)
 
