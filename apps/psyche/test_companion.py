@@ -17,7 +17,7 @@ pairs = [
     for a, b in re.findall(r'\.replacen\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)", 1\)', rust)
 ]
 # The final </head> insertion uses a Rust format expression and is not in pairs.
-assert len(pairs) == 10, pairs
+assert len(pairs) == 11, pairs
 stub = """<script>
 window.mockFeatures={rms:.4,bass:.8,mid:.3,high:.1,onset:.6,centroid_hz:4000,source:'Test synthesizer',connected:true,clock_beat:1.75,clock_bpm:120,clock_running:false,clock_epoch:1,clock_bar_beats:4};
 window.mockOffline=false;
@@ -29,12 +29,17 @@ for i, (a, b) in enumerate(pairs):
     if i == 0:
         assert lab.count(a) == 1
         lab = lab.replace(a, b, 1)
+    elif i == len(pairs) - 1:
+        assert lab.count(a) == work.count(a) == 1
+        lab = lab.replace(a, b, 1)
+        work = work.replace(a, b, 1)
     else:
         assert work.count(a) == 1
         work = work.replace(a, b, 1)
 performance = "<script>" + (root / "performance.js").read_text() + "</script>"
-lab = lab.replace("</head>", stub + performance + client + "</head>", 1)
-work = work.replace("</head>", stub + performance + client + "</head>", 1)
+harmony = "<script>" + (root / "harmony.js").read_text() + "</script>"
+lab = lab.replace("</head>", stub + performance + harmony + client + "</head>", 1)
+work = work.replace("</head>", stub + performance + harmony + client + "</head>", 1)
 results = {"checks": [], "errors": []}
 with sync_playwright() as pw:
     launch = {"headless": True}

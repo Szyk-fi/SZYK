@@ -21,7 +21,10 @@ use std::time::{Duration, Instant};
 const LAB: &str = include_str!("../../apps/psyche/ROVE_PSYCHE_SYNESTHESIA.html");
 const WORKSTATION: &str = include_str!("../../apps/psyche/ROVE_PSYCHE_SYNESTHESIA_WORKSTATION.html");
 const PERFORMANCE: &str = include_str!("../../apps/psyche/performance.js");
+const HARMONY: &str = include_str!("../../apps/psyche/harmony.js");
 const N: usize = 1024;
+const HARM_N: usize = 4096;
+const HARM_BINS: usize = 342;
 // The bus itself does not carry a sample-rate tag. These bands assume the
 // simulator's nominal 48 kHz rate; they are estimates at other rates.
 const NOMINAL_RATE: f32 = 48_000.0;
@@ -82,6 +85,41 @@ impl Analysis {
     }
 }
 
+// An independent, longer transform of a single contiguous published block.
+// Never concatenate snapshots: the AudioBus has no sequence number and
+// the gaps between polls would invent spurious pitch information.
+// Zero padding improves peak interpolation, not frequency resolution.
+struct HarmonicSpectrum {
+    fft: Arc<dyn Fft<f32>>,
+    bins: Vec<Complex<f32>>,
+    scratch: Vec<Complex<f32>>,
+    power: [f32; HARM_BINS],
+}
+impl HarmonicSpectrum {
+    fn new() -> Self {
+        let fft = FftPlanner::<f32>::new().plan_fft_forward(HARM_N);
+        let scratch = vec![Complex::new(0.0, 0.0); fft.get_inplace_scratch_len()];
+        Self { fft, bins: vec![Complex::new(0.0, 0.0); HARM_N], scratch, power: [0.0; HARM_BINS] }
+    }
+    fn analyze(&mut self, data: &[f32]) -> usize {
+        let tail = &data[data.len().saturating_sub(HARM_N)..];
+        self.power.fill(0.0);
+        if tail.len() < 1024 { return tail.len(); }
+        self.bins.fill(Complex::new(0.0, 0.0));
+        let len = tail.len();
+        for (i, &v) in tail.iter().enumerate() {
+            let v = if v.is_finite() { v.clamp(-1.0,1.0) } else { 0.0 };
+            let w = 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / (len-1) as f32).cos();
+            self.bins[i] = Complex::new(v*w, 0.0);
+        }
+        self.fft.process_with_scratch(&mut self.bins, &mut self.scratch);
+        for (p,b) in self.power.iter_mut().zip(self.bins.iter()) {
+            *p = b.norm_sqr() / (len*len) as f32;
+        }
+        len
+    }
+}
+
 // Insert an opt-in-by-launch, same-origin client. Local imported audio still
 // takes precedence. Closing the bridge causes the live features to expire.
 const CLIENT: &str = r#"<script>
@@ -97,6 +135,7 @@ const CLIENT: &str = r#"<script>
  async function poll(){
    try{const r=await fetch('/features',{cache:'no-store',signal:AbortSignal.timeout(600)});if(!r.ok)throw Error('offline');last=await r.json();window.ROVE_PSY_FEATURES=last;window.ROVE_PSY_FEATURES_RECEIVED=performance.now();}
    catch(e){const q=window.ROVE_PSY_FEATURES;last=null;window.ROVE_PSY_FEATURES={...zero,clock_beat:window.PsychePerformance?window.PsychePerformance.position(0,true,q,window.ROVE_PSY_FEATURES_RECEIVED,performance.now()):0,clock_running:false};}
+   const input=PsycheHarmony.input(window.ROVE_PSY_FEATURES);window.ROVE_PSY_HARMONY=PsycheHarmony.update(input);PsycheHarmony.display(input,window.ROVE_PSY_HARMONY);
    display();setTimeout(poll,75);
  }
  poll();
@@ -110,8 +149,8 @@ fn companion_page(lab: bool) -> String {
         source.replacen("else{let b=phase*128/60;bands=", "else if(window.ROVE_PSY_FEATURES){let q=window.ROVE_PSY_FEATURES;bands=[q.bass,q.mid,q.high];for(let i=0;i<128;i++)bins[i]=Math.round(255*bands[Math.min(2,Math.floor(i/43))]);}else{let b=phase*128/60;bands=", 1)
     };
     let page = if lab { page } else {
-        page.replacen("const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Beat\'", "const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Live RMS\',\'Live Onset\',\'Live Centroid\',\'Beat\'", 1)
-            .replacen("function gSignal(n){let b=", "function gSignal(n){let q=window.ROVE_PSY_FEATURES;if(n.mod===\'Live RMS\')return q?q.rms:0;if(n.mod===\'Live Onset\')return q?q.onset:0;if(n.mod===\'Live Centroid\')return q?Math.min(1,q.centroid_hz/10000):0;let b=", 1)
+        page.replacen("const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Beat\'", "const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Live RMS\',\'Live Onset\',\'Live Centroid\',...PsycheHarmony.sources,\'Beat\'", 1)
+            .replacen("function gSignal(n){let b=", "function gSignal(n){if(PsycheHarmony.sources.includes(n.mod))return PsycheHarmony.signal(n.mod,window.ROVE_PSY_HARMONY);let q=window.ROVE_PSY_FEATURES;if(n.mod===\'Live RMS\')return q?q.rms:0;if(n.mod===\'Live Onset\')return q?q.onset:0;if(n.mod===\'Live Centroid\')return q?Math.min(1,q.centroid_hz/10000):0;let b=", 1)
     };
     let page = if lab { page } else {
         page.replacen("function gStep(){return Math.floor(phase*(graph.bpm||128)/60*4)%16}", "function gStep(){return PsychePerformance.step(PsychePerformance.beat(phase*(graph.bpm||128)/60),16)}", 1)
@@ -121,7 +160,8 @@ fn companion_page(lab: bool) -> String {
             .replacen("gWires();gInspector();gSequenceUi()}", "gWires();gInspector();gSequenceUi();PsychePerformance.mount(graph,gName,PsyMatter.defs,labels,()=>phase*(graph.bpm||128)/60)}", 1)
             .replacen("Manual tempo, not audio beat detection.", "Follows the ROVE transport by default; switch to local tempo in Performance.", 1)
     };
-    page.replacen("</head>", &format!("<script>{PERFORMANCE}</script>{CLIENT}</head>"), 1)
+    let page = page.replacen("s.connect(analyser);analyser.connect(ac.destination)", "s.connect(analyser);analyser.connect(ac.destination);PsycheHarmony.attach(s,ac,audio)", 1);
+    page.replacen("</head>", &format!("<script>{PERFORMANCE}</script><script>{HARMONY}</script>{CLIENT}</head>"), 1)
 }
 
 struct Bridge { port: u16, stop: Arc<AtomicBool> }
@@ -183,8 +223,10 @@ impl Bridge {
         std::thread::Builder::new().name("psyche-companion".into()).spawn(move || {
             let clock = crate::clock::Clock::shared();
             let mut analyzer = Analysis::new();
+            let mut harmony = HarmonicSpectrum::new();
+            let mut harmonic_serial = 0u32;
             let mut previous_source = NO_SOURCE;
-            let mut samples = Vec::with_capacity(N);
+            let mut samples = Vec::with_capacity(HARM_N);
             let mut last_analysis = Instant::now() - Duration::from_secs(1);
             let mut json = String::new();
             while !running.load(Ordering::Acquire) {
@@ -197,10 +239,12 @@ impl Bridge {
                     // the dry-send gate nor requests that an app wake up.
                     if let Some(buf) = bus.peek(idx) {
                         if let Ok(data) = buf.try_lock() {
-                            samples.extend_from_slice(&data[data.len().saturating_sub(N)..]);
+                            samples.extend_from_slice(&data[data.len().saturating_sub(HARM_N)..]);
                         }
                     }
                     let features = analyzer.analyze(&samples);
+                    let harmonic_samples = harmony.analyze(&samples);
+                    harmonic_serial = harmonic_serial.wrapping_add(1);
                     let transport = clock.snap();
                     json = serde_json::json!({
                         "source":bus.source_name(idx),
@@ -208,6 +252,8 @@ impl Bridge {
                         "rms":features.rms,"bass":features.bass,"mid":features.mid,
                         "high":features.high,"onset":features.onset,"centroid_hz":features.centroid_hz,
                         "nominal_sample_rate":NOMINAL_RATE,
+                        "harmonic_fft":HARM_N,"harmonic_samples":harmonic_samples,
+                        "harmonic_power":&harmony.power[..],"harmonic_serial":harmonic_serial,
                         "clock_beat":transport.beat,"clock_bpm":transport.bpm,
                         "clock_running":transport.running,"clock_epoch":transport.epoch,
                         "clock_bar_beats":clock.bar_beats()
@@ -330,6 +376,17 @@ mod tests {
         assert_eq!(silence.bass+silence.mid+silence.high,0.0);
     }
     #[test]
+    fn harmonic_spectrum_preserves_window_length_and_tonal_peak() {
+        let mut a = HarmonicSpectrum::new();
+        let data: Vec<f32> = (0..HARM_N).map(|i| (std::f32::consts::TAU*440.0*i as f32/NOMINAL_RATE).sin()*0.5).collect();
+        assert_eq!(a.analyze(&data),HARM_N);
+        let (bin,_) = a.power.iter().enumerate().max_by(|a,b|a.1.total_cmp(b.1)).unwrap();
+        assert!((bin as f32*NOMINAL_RATE/HARM_N as f32-440.0).abs()<12.0);
+        assert_eq!(a.analyze(&data[..256]),256);
+        assert!(a.power.iter().all(|v|*v==0.0));
+        assert_eq!(a.analyze(&[]),0);
+    }
+    #[test]
     fn both_companions_receive_real_feature_fallback() {
         assert!(companion_page(true).contains("window.ROVE_PSY_FEATURES.bass:0"));
         assert!(companion_page(false).contains("bands=[q.bass,q.mid,q.high]"));
@@ -342,6 +399,11 @@ mod tests {
         assert!(work.contains("PsychePerformance.mount(graph,gName"));
         assert!(work.contains("PsychePerformance.step(PsychePerformance.beat"));
         assert!(work.contains("let b=PsychePerformance.beat(phase*"));
+        assert!(work.contains("...PsycheHarmony.sources"));
+        assert!(work.contains("return PsycheHarmony.signal(n.mod"));
+        assert!(work.contains("PsycheHarmony.update(input)"));
+        assert!(work.contains("PsycheHarmony.attach(s,ac,audio)"));
+        assert!(companion_page(true).contains("PsycheHarmony.attach(s,ac,audio)"));
     }
     #[test]
     fn rejects_cross_origin_requests() {

@@ -106,3 +106,58 @@ graph round-trip, paging, timing switch, and disconnect hold. WebGL2
 was unavailable in that environment, so full rendered playback and
 native Cargo compilation remain unverified. Run test_companion.py
 for browser regression tests in a checkout.
+
+
+## Harmonic analysis
+
+The companion now exposes a chroma display (12 pitch classes), dominant
+tonal-peak estimation with note/frequency/cents, and conservative major/minor
+triad estimates. Twenty additional graph modulation sources are available:
+Pitch Class, Pitch Height, Pitch Confidence, Chord Root, Chord Minor,
+Chord Confidence, Harmonic Change, Tonal Focus, and Chroma C through B
+(including the five sharp pitch classes). Pitch Class and Chord Root
+normalize to 0..1, Pitch Height maps MIDI 36..96 into 0..1, and Chord Minor
+is 0 for major and 1 for minor. Missing pitch/root/quality map to 0.5
+(neutral in the graph's bipolar modulation mapping); confidence, change
+and chroma default to zero. Confidence is a heuristic score, not a
+calibrated probability. Harmonic Change is a decaying pulse after a
+confirmed change between two recognized tonal states. Two successive
+distinct analysis serials are needed before displaying a note or chord.
+These are estimates of tonal peaks and triads, not key recognition,
+stem separation, or arbitrary chord transcription.
+
+The native monitor calculates a second Hann-window transform of the last
+up-to-4096 samples of the selected published AudioBus block, with zero
+padding to 4096 bins. Only 342 spectral-power values and metadata leave
+the process, over the existing local-only endpoint. No raw samples are
+sent and no shared audio or clock code changes. The native source assumes
+48 kHz. A minimum of 1024 contiguous samples is required for pitch
+estimation and 3072 for chords; the lower pitch limit also depends on the
+window duration (at least three periods). Ordinary small callback blocks
+can therefore report insufficient audio. The bus does not expose a
+continuous sample history or publication timestamp; identical or stale
+published buffers cannot be distinguished reliably by the monitor.
+Never concatenate polled blocks to manufacture continuous audio.
+
+Imported tracks instead use a separate 4096-sample Web Audio AnalyserNode
+at the context's real sample rate, without changing the existing small
+FFT or audio output path. When local media is actually playing it takes
+precedence for harmony analysis; when paused it falls back to the ROVE
+source. The local analyzer's window is Blackman rather than Hann.
+The laboratory displays harmony; the workstation also exposes the new
+graph modulation sources. Both original HTML blobs remain unchanged
+and the host injects the additional script. Previous graph presets still
+load. Graphs saved with the new modulation names require this release.
+
+Verification: nine synthetic spectral fixtures and an additional
+state-machine check passed (pure tone, major/minor triads, overtones,
+noise, silence, short blocks, detuning, debounce and reset). Eight
+Chromium checks passed using mocked bridge spectra and actual local
+generated WAV playback. The exact harmony.js Git blob was syntax checked
+with Node. The browser test runner is apps/psyche/test_harmony.py; native
+Rust spectrum tests are in the app module. Native compilation, real
+ROVE stream analysis and the full WebGL2 renderer are still unverified.
+A continuous timestamped non-consuming audio history is the next
+necessary shared-system capability for reliable native-source harmony
+and multi-stem analysis; coordinate that change before touching shared
+audio paths.
