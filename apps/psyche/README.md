@@ -1,3 +1,21 @@
+# Native modular stage 2 — LAYERS
+Two independently rendered procedural generators, five pixel blend
+operations (Mix, Screen, Add, Multiply, Difference), opacity, one-frame
+delayed composite feedback (Echo), and direct Bass-to-opacity modulation.
+Layer B has its own engine, palette, motion, scale, detail and color.
+Enable the layer explicitly; disabled returns the primary image unchanged.
+The seven existing scalar/optical/graph controls and previous banks are
+preserved; K1/K2 select/edit the seven layer faders. The preview stays
+visible. Clear Trail resets the second generator phase and both composite
+buffers; it does not reset user parameters. HOLD does not advance the
+composite history. The second CPU renderer doubles generator work when
+enabled; actual RK3588 timing is unmeasured.
+
+This is a fixed two-generator image topology, not a freely wired image
+graph. Full native module/preset migration, patch persistence, arbitrary
+image routing, video, GPU acceleration and sequencing are still pending.
+Rust/Slint build and tests added but not executed in this environment.
+
 # Native modular stage 1 — PATCH and MACROS
 
 The native Slint preview stays visible while editing a bounded four-node
