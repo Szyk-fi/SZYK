@@ -161,6 +161,6 @@ The current `main` contains the 960 × 540 logical / 1920 × 1080 physical panel
 Build the native helpers for MILK and LIQUID LIGHT before entering those apps. PSYCHE remains a desktop browser companion launched by its ROVE app. Prism 3D uses Slint's shared WGPU device. See [integration notes](docs/ROVE_UNIFIED_VIEWER.md).
 
 
-### DJ desktop companion
+### DJ native performance panel
 
-Open Utilities → DJ → DJ workstation to launch the [local two-deck DJ companion](apps/dj/README.md). Browser audio is independent of the native ROVE mixer.
+Open Utilities → DJ for the [native four-deck performance surface](apps/dj/README.md). Load audio from the local media library, use the fixed bottom slider bank and switch TALL/WIDE directly. The previous browser suite remains a reference, not the normal launch path.
