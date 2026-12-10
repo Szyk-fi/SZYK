@@ -22,15 +22,15 @@ component PsyFader inherits Rectangle {
     callback edit(float);
     horizontal-stretch:1; min-width:0px;
     background:#101010; border-width:1px; border-color:root.focused || finger.pressed ? #c7dca2 : #2b2b2b;
-    Text {x:7px; y:5px; width:parent.width-14px; height:14px; text:root.label; color:#aaaaaa; font-size:11px; overflow:elide;}
-    Text {x:7px; y:19px; width:parent.width-14px; height:17px; text:root.display!=""?root.display:"\{(root.value*100) as int}%"; color:#c7dca2; font-family:"JetBrains Mono"; font-size:14px;}
+    Text {x:7px; y:5px; width:parent.width - 14px; height:14px; text:root.label; color:#aaaaaa; font-size:11px; overflow:elide;}
+    Text {x:7px; y:19px; width:parent.width - 14px; height:17px; text:root.display!=""?root.display:"\{round(root.value*100)}%"; color:#c7dca2; font-family:"JetBrains Mono"; font-size:14px;}
     Rectangle {
-        x:7px; y:parent.height-13px; width:max(0px,parent.width-14px); height:5px; background:#303030;
+        x:7px; y:parent.height - 13px; width:max(0px,parent.width - 14px); height:5px; background:#303030;
         Rectangle {width:parent.width*clamp(root.value,0,1); height:parent.height; background:#c7dca2;}
-        if root.routed: Rectangle {x:clamp(root.actual,0,1)*max(0px,parent.width-2px); width:2px; height:9px; y:-2px; background:#ffffff;}
+        if root.routed: Rectangle {x:clamp(root.actual,0,1)*max(0px,parent.width - 2px); width:2px; height:9px; y:-2px; background:#ffffff;}
     }
     finger:=TouchArea {
-        function pos()->float {return self.width>14px ? clamp((self.mouse-x-7px)/(self.width-14px),0,1):0;}
+        function pos()->float {return self.width>14px ? clamp((self.mouse-x - 7px)/(self.width - 14px),0,1):0;}
         pointer-event(e)=>{if e.kind==PointerEventKind.down {root.edit(self.pos());}}
         moved=>{if self.pressed {root.edit(self.pos());}}
     }
@@ -43,15 +43,15 @@ export component PsychePanel inherits Rectangle {
     callback action(int,float);
     callback touch-image(float,float);
     callback rotate(bool);
-    property <int> mode:root.values[6] as int;
-    property <int> palette:root.values[7] as int;
-    property <int> signal:root.values[9] as int;
-    property <int> target:root.values[10] as int;
+    property <int> mode:round(root.values[6]);
+    property <int> palette:round(root.values[7]);
+    property <int> signal:round(root.values[9]);
+    property <int> target:round(root.values[10]);
     property <[string]> labels:["MOTION","SCALE","DETAIL","MEMORY","COLOR","AUDIO"];
-    property <int> bank:root.values[30] as int;
-    property <int> route:root.values[31] as int;
-    property <int> node:root.values[32] as int;
-    property <int> image-node:root.values[64] as int;
+    property <int> bank:round(root.values[30]);
+    property <int> route:round(root.values[31]);
+    property <int> node:round(root.values[32]);
+    property <int> image-node:round(root.values[64]);
     property <[string]> image-sources:["GEN A","GEN B","COMPOSITE","PREV FRAME","FX 1","FX 2","FX 3","FX 4"];
     property <[string]> image-mods:["NONE","BASS","MID","HIGH","ENERGY","HIT","MACRO 1","MACRO 2","MACRO 3","MACRO 4","MACRO 5","MACRO 6","MACRO 7","MACRO 8","NODE 1","NODE 2","NODE 3","NODE 4"];
     property <[string]> sources:["BASS","MID","HIGH","ENERGY","HIT","LFO 1Hz","MACRO 1","MACRO 2","MACRO 3","MACRO 4","MACRO 5","MACRO 6","MACRO 7","MACRO 8","NODE 1","NODE 2","NODE 3","NODE 4"];
@@ -91,8 +91,8 @@ export component PsychePanel inherits Rectangle {
             PsyKey {width:44px; label:"DJ"; activate=>{root.action(32,0);}}
             Rectangle {
                 horizontal-stretch:2; background:#151515;
-                Rectangle {x:0px;y:parent.height-4px; height:4px; width:parent.width*clamp(root.values[19],0,1); background:#c7dca2;}
-                Text {text:root.values[13]<0.5?"NO BUFFER":"SIGNAL \{(root.values[19]*100) as int}%"; color:#b6b6b6; font-size:10px; vertical-alignment:center; horizontal-alignment:center;}
+                Rectangle {x:0px;y:parent.height - 4px; height:4px; width:parent.width*clamp(root.values[19],0,1); background:#c7dca2;}
+                Text {text:root.values[13]<0.5?"NO BUFFER":"SIGNAL \{round(root.values[19]*100)}%"; color:#b6b6b6; font-size:10px; vertical-alignment:center; horizontal-alignment:center;}
             }
         }
         PerformanceRail {height:29px; labels:["PLAY","OPTICS","AUDIO","ENGINE","PATCH","MACROS","LAYERS","GRAPH","PRESETS"];selected:root.bank;select-bank(i)=>{root.action(i<4?60+i:63+i,0);}}
@@ -154,15 +154,15 @@ export component PsychePanel inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing:3px;
-                    PsyFader {label:"INPUT A";display:root.sources[root.values[34] as int];value:root.values[34]/(13+root.node);edit(v)=>{root.action(145,round(v*(13+root.node)));}}
+                    PsyFader {label:"INPUT A";display:root.sources[round(root.values[34])];value:root.values[34]/(13+root.node);edit(v)=>{root.action(145,round(v*(13+root.node)));}}
                     Text {width:12px;text:"›";color:#c7dca2;vertical-alignment:center;horizontal-alignment:center;}
-                    PsyFader {label:"NODE TYPE";display:root.ops[root.values[36] as int];value:root.values[36]/4;edit(v)=>{root.action(147,round(v*4));}}
+                    PsyFader {label:"NODE TYPE";display:root.ops[round(root.values[36])];value:root.values[36]/4;edit(v)=>{root.action(147,round(v*4));}}
                     Text {width:12px;text:"›";color:#c7dca2;vertical-alignment:center;horizontal-alignment:center;}
-                    PsyFader {label:"DESTINATION";display:root.dests[root.values[38] as int];value:root.values[38]/5;edit(v)=>{root.action(149,round(v*5));}}
+                    PsyFader {label:"DESTINATION";display:root.dests[round(root.values[38])];value:root.values[38]/5;edit(v)=>{root.action(149,round(v*5));}}
                 }
                 HorizontalLayout {
                     spacing:3px;
-                    PsyFader {label:"INPUT B";display:root.sources[root.values[35] as int];value:root.values[35]/(13+root.node);edit(v)=>{root.action(146,round(v*(13+root.node)));}}
+                    PsyFader {label:"INPUT B";display:root.sources[round(root.values[35])];value:root.values[35]/(13+root.node);edit(v)=>{root.action(146,round(v*(13+root.node)));}}
                     PsyFader {label:"DEPTH";value:root.values[37];routed:true;actual:root.values[39];edit(v)=>{root.action(148,v);}}
                     PsyKey {label:"CLEAR NODE";activate=>{root.action(150,0);}}
                 }
@@ -189,7 +189,7 @@ export component PsychePanel inherits Rectangle {
                 HorizontalLayout {
                     spacing:3px;
                     PsyFader {label:"GENERATOR B";display:root.state[63];value:root.values[53]/15;edit(v)=>{root.action(171,round(v*15));}}
-                    PsyFader {label:"PALETTE B";display:["PATINA","SILVER","ACID","EMBER"][root.values[54] as int];value:root.values[54]/3;edit(v)=>{root.action(172,round(v*3));}}
+                    PsyFader {label:"PALETTE B";display:["PATINA","SILVER","ACID","EMBER"][round(root.values[54])];value:root.values[54]/3;edit(v)=>{root.action(172,round(v*3));}}
                     for i in 3:PsyFader {
                         label:["OPACITY","ECHO","MOTION"][i];value:root.values[56+i];
                         focused:root.values[12]==i;edit(v)=>{root.action(174+i,v);}
@@ -212,15 +212,15 @@ export component PsychePanel inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing:3px;
-                    PsyFader {label:"IMAGE A";display:root.image-sources[root.values[67] as int];value:root.values[67]/(3+root.image-node);edit(v)=>{root.action(196,round(v*(3+root.image-node)));}}
-                    PsyFader {label:"IMAGE B";display:root.image-sources[root.values[68] as int];value:root.values[68]/(3+root.image-node);edit(v)=>{root.action(197,round(v*(3+root.image-node)));}}
+                    PsyFader {label:"IMAGE A";display:root.image-sources[round(root.values[67])];value:root.values[67]/(3+root.image-node);edit(v)=>{root.action(196,round(v*(3+root.image-node)));}}
+                    PsyFader {label:"IMAGE B";display:root.image-sources[round(root.values[68])];value:root.values[68]/(3+root.image-node);edit(v)=>{root.action(197,round(v*(3+root.image-node)));}}
                     PsyFader {label:"PROCESSOR";display:root.state[74];value:root.values[69]/9;edit(v)=>{root.action(198,round(v*9));}}
-                    PsyFader {label:"OUTPUT";display:root.image-sources[root.values[66] as int];value:root.values[66]/7;edit(v)=>{root.action(195,round(v*7));}}
+                    PsyFader {label:"OUTPUT";display:root.image-sources[round(root.values[66])];value:root.values[66]/7;edit(v)=>{root.action(195,round(v*7));}}
                 }
                 HorizontalLayout {
                     spacing:3px;
                     PsyFader {label:"AMOUNT";value:root.values[70];routed:root.values[71]>0;actual:root.values[73];focused:root.values[12]==0;edit(v)=>{root.action(199,v);}}
-                    PsyFader {label:"MOD SOURCE";display:root.image-mods[root.values[71] as int];value:root.values[71]/17;edit(v)=>{root.action(200,round(v*17));}}
+                    PsyFader {label:"MOD SOURCE";display:root.image-mods[round(root.values[71])];value:root.values[71]/17;edit(v)=>{root.action(200,round(v*17));}}
                     PsyFader {label:"MOD DEPTH";value:root.values[72];focused:root.values[12]==1;edit(v)=>{root.action(201,v);}}
                 }
                 HorizontalLayout {
@@ -243,7 +243,7 @@ export component PsychePanel inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing:3px;
-                    PsyFader {label:"FACTORY PATCH";display:["PATINA FILAMENT","EMBER INTERFERENCE","PRISMATIC VORTEX","SILVER INTERFERENCE"][root.values[77] as int];value:root.values[77]/3;edit(v)=>{root.action(213,round(v*3));}}
+                    PsyFader {label:"FACTORY PATCH";display:["PATINA FILAMENT","EMBER INTERFERENCE","PRISMATIC VORTEX","SILVER INTERFERENCE"][round(root.values[77])];value:root.values[77]/3;edit(v)=>{root.action(213,round(v*3));}}
                     PsyKey {label:"RECALL FACTORY";activate=>{root.action(214,0);}}
                 }
             }
@@ -252,7 +252,7 @@ export component PsychePanel inherits Rectangle {
                 PsyFader {label:"VISUAL ENGINE";display:root.state[21];value:root.mode/15;edit(v)=>{root.action(110+round(v*15),0);}}
                 HorizontalLayout {
                     height:27px;spacing:3px;
-                    PsyKey {label:"PREV";activate=>{root.action(110+max(0,root.mode-1),0);}}
+                    PsyKey {label:"PREV";activate=>{root.action(110+max(0,root.mode - 1),0);}}
                     PsyKey {label:"NEXT";activate=>{root.action(110+min(15,root.mode+1),0);}}
                     for i in 4:PsyKey {label:["PATINA","SILVER","ACID","EMBER"][i];lit:root.palette==i;activate=>{root.action(10+i,0);}}
                 }
