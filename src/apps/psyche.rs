@@ -323,7 +323,7 @@ impl PsycheApp {
         self.signal=signal;self.target=target;self.params[5]=amount;
     }
     fn select_engine(&mut self,mode:usize){
-        let amount=self.params[5];self.mode=mode;self.params=native::defaults(mode);self.params[5]=amount;self.renderer.reset();
+        if self.mode==mode{return}let amount=self.params[5];self.mode=mode;self.params=native::defaults(mode);self.params[5]=amount;self.renderer.reset();
     }
     fn command(&mut self,cmd:i32,v:f32){
         if !v.is_finite(){return}
@@ -339,7 +339,7 @@ impl PsycheApp {
             35=>{self.renderer.reset();self.renderer.optics=native::OPTICS_DEFAULT;let amount=self.params[5];self.params=native::defaults(self.mode);self.params[5]=amount;}
             40..=44=>self.signal=(cmd-40) as usize,
             50..=54=>self.target=(cmd-50) as usize,
-            60..=63=>{self.bank=(cmd-60) as usize;self.focus=if self.bank==1{6}else if self.bank==2{5}else{0};},
+            60..=63=>{if self.bank==(cmd-60) as usize{return}self.bank=(cmd-60) as usize;self.focus=if self.bank==1{6}else if self.bank==2{5}else{0};},
             64..=66=>self.select_route((cmd-64) as usize),
             90..=95=>{self.focus=6+(cmd-90) as usize;self.renderer.optics[(cmd-90) as usize]=v.clamp(0.,1.);},
             // Explicit desktop diagnostics only (not on the native panel).
