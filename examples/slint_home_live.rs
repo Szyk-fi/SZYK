@@ -2023,8 +2023,8 @@ fn main() {
             }
             if app_name=="DJ" {
                 let rows=app.slint_rows();
-                if rows.len()==120{
-                    let mut values=vec![0.0_f32;120];
+                if rows.len()==122{
+                    let mut values=vec![0.0_f32;122];
                     let num=|idx:usize|rows[idx].1.parse::<f32>().unwrap_or(0.0);
                     let mut wave=Vec::with_capacity(1280);
                     let mut cues=Vec::with_capacity(32);
@@ -2044,6 +2044,7 @@ fn main() {
                     values[58]=num(58).clamp(0.0,1.0);
                     values[61]=num(61).clamp(0.0,9.0);
                     for i in 72..116{values[i]=num(i);}
+                    values[120]=num(120);
                     values[88]=values[88].clamp(0.,3.);values[89]=values[89].clamp(0.,4.);
                     let state:Vec<slint::SharedString>=rows.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_dj_state(),&state){ui.set_dj_state(Rc::new(slint::VecModel::from(state)).into());}
