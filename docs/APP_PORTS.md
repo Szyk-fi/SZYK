@@ -1926,6 +1926,10 @@ No ports (a screen-only app).
 
 No ports (a screen-only app).
 
+### PSYCHE
+
+No ports (a screen-only app).
+
 ### Retro
 
 | dir | port | kind | status | note |
@@ -2048,4 +2052,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-141 apps. Port rows: 387 works, 795 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.
+142 apps. Port rows: 387 works, 795 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.
