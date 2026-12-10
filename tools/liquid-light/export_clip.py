@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline LIQUID LIGHT V27 clip export; run with --help for options."""
+"""Offline LIQUID LIGHT V28 clip export; run with --help for options."""
 import argparse
 import hashlib
 import json
@@ -57,13 +57,15 @@ def main():
     p.add_argument("--contact", type=float, default=0.75, help="conservative contact reconstruction, 0..1")
     p.add_argument("--morphology", type=float, default=0.8, help="irregular initial dish geometry, 0..1")
     p.add_argument("--rounding", type=float, default=0.85, help="blend contact sharpening toward curvature relaxation, 0..1")
+    p.add_argument("--settling", type=float, default=0.0, help="experimental pigment settling, 0..1")
+    p.add_argument("--drainage", type=float, default=0.0, help="experimental film resistance and drainage, 0..1")
     args = p.parse_args()
     if not 1 <= args.frames <= MAX_FRAMES:
         p.error("frames must be 1..1800")
     if any(n < 320 or n > 4096 or n % 2 for n in (args.width, args.height)):
         p.error("width and height must be even and between 320 and 4096")
-    if not all(0 <= v <= 1 for v in (args.optics, args.contact, args.morphology, args.rounding)):
-        p.error("optics, contact, morphology and rounding must be 0..1")
+    if not all(0 <= v <= 1 for v in (args.optics, args.contact, args.morphology, args.rounding, args.settling, args.drainage)):
+        p.error("material controls must be 0..1")
     if args.audio_react and not args.audio:
         p.error("--audio-react requires --audio")
     if not 20 <= args.bpm <= 300 or not 0 <= args.mod_amount <= 1:
@@ -101,7 +103,7 @@ def main():
                ROVE_LIQUID_QUALITY=args.quality,
                ROVE_LIQUID_SURFACE=str(("combined","a","b","dual","triple").index(args.surface)),
                ROVE_LIQUID_OPTICS=str(args.optics),
-               ROVE_LIQUID_CONTACT=str(args.contact), ROVE_LIQUID_NATURAL_INIT=str(args.morphology), ROVE_LIQUID_ROUNDING=str(args.rounding))
+               ROVE_LIQUID_CONTACT=str(args.contact), ROVE_LIQUID_NATURAL_INIT=str(args.morphology), ROVE_LIQUID_ROUNDING=str(args.rounding), ROVE_LIQUID_SETTLING=str(args.settling), ROVE_LIQUID_DRAINAGE=str(args.drainage))
     if args.tape:
         env["ROVE_LIQUID_REPLAY"] = str(args.tape)
     with tempfile.TemporaryDirectory(prefix="frames-", dir=output) as temp:
@@ -149,7 +151,7 @@ def main():
         finally:
             clip.unlink(missing_ok=True)
         manifest = {
-            "schema": 5, "rounding": args.rounding, "contact": args.contact, "morphology": args.morphology, "audio_react": args.audio_react, "bpm": args.bpm, "mod_amount": args.mod_amount,
+            "schema": 6, "settling": args.settling, "drainage": args.drainage, "rounding": args.rounding, "contact": args.contact, "morphology": args.morphology, "audio_react": args.audio_react, "bpm": args.bpm, "mod_amount": args.mod_amount,
             "generated_tape_sha256": digest(generated_tape) if generated_tape else None, "surface": args.surface, "optics": args.optics, "sources": sources, "loop_video": args.loop_video, "preset": args.preset, "frames": args.frames, "fps": FPS,
             "width": args.width, "height": args.height, "quality_requested": args.quality,
             "helper_sha256": digest(helper), "raw_frame_sha256": hashes,
