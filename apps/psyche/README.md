@@ -161,3 +161,35 @@ A continuous timestamped non-consuming audio history is the next
 necessary shared-system capability for reliable native-source harmony
 and multi-stem analysis; coordinate that change before touching shared
 audio paths.
+
+
+## Pinned preview and quick audio modulation
+
+In MODULAR the Program output stays at the top as you scroll. Its display
+height is capped to 34% of the viewport (28% on short screens) without
+changing the internal render resolution. Rack layout remains unpinned.
+
+Immediately below the preview, Audio → image shows the actual source and
+signal levels. Import audio and press PLAY AUDIO, or select a playing source
+in ROVE's PSYCHE launcher. Choose a module, parameter, Bass/Mid/Treble/Energy
+signal and signed amount, then APPLY AUDIO. This adds or updates an explicit
+audio route; existing non-quick routes are not overwritten. Up to three
+routes per node remain supported. If all slots are occupied, remove or turn
+off a route first. REMOVE ROUTE removes quick audio routes for the selected
+parameter only. Export the graph to retain the assignments.
+
+New Audio Bass, Audio Mid, Audio Treble and Audio Energy sources are unipolar:
+silence adds zero; 70% depth at 80% signal adds 56 parameter points, bounded
+to 0..100 after summing other modulation. Negative depth subtracts.
+Legacy bipolar sources retain their previous behavior. Lower the base value
+if positive modulation has no room to move. A visible status identifies a
+bypassed module, disconnected node or frozen preview. The older rack band
+selector still controls the rack's global signal, not these explicit graph
+routes. Local playing audio takes precedence over the live ROVE bus.
+
+Ten standalone route/level logic checks and seven checks using the actual
+injected graph and modulation functions passed (including all 47 graph
+factory presets). Original HTML artifacts remain byte-identical.
+Browser scroll/UI regressions were added to test_companion.py but not run
+in this environment. Native compilation, real bus audio and GPU rendering
+remain unverified. No shared or Liquid Light code changed.
