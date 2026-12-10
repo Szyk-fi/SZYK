@@ -114,10 +114,64 @@ impl Renderer{
         (w as u32,h as u32,&self.rgb)
     }
 }
+// The second generator has its own phase and feedback buffer. Compositing
+// uses the previous completed output as a one-frame delayed feedback edge.
+pub struct ImageLayers {
+    pub enabled:bool,pub mode:usize,pub palette:usize,pub blend:usize,
+    // opacity, composite feedback, motion, scale, detail, color, bass -> opacity
+    pub controls:[f32;7],
+    second:Renderer,output:Vec<u8>,previous:Vec<u8>,size:(u32,u32),
+}
+pub const BLENDS:[&str;5]=["Mix","Screen","Add","Multiply","Difference"];
+fn blend_pixel(a:f32,b:f32,mode:usize)->f32{
+    match mode{1=>1.-(1.-a)*(1.-b),2=>(a+b).min(1.),3=>a*b,4=>(a-b).abs(),_=>b}
+}
+impl ImageLayers {
+    pub fn new()->Self{Self{enabled:false,mode:1,palette:3,blend:1,
+        controls:[0.55,0.,0.35,0.55,0.55,0.25,0.],second:Renderer::new(),
+        output:vec![],previous:vec![],size:(0,0)}}
+    pub fn reset_history(&mut self){self.second.reset();self.output.fill(0);self.previous.fill(0);}
+    pub fn set_mode(&mut self,i:usize){if i!=self.mode{self.mode=i.min(MODES.len()-1);self.second.reset();}}
+    pub fn set_enabled(&mut self,b:bool){if b!=self.enabled{self.enabled=b;self.previous.fill(0);}}
+    pub fn render<'a>(&'a mut self,base:&'a [u8],w:u32,h:u32,portrait:bool,dt:f32,bass:f32,advance:bool)->&'a [u8]{
+        if !self.enabled{return base}
+        if self.size!=(w,h)||self.output.len()!=base.len(){
+            self.size=(w,h);self.output.resize(base.len(),0);self.previous=vec![0;base.len()];
+        }
+        let c=self.controls;
+        let opacity=(c[0]+c[6]*bass.clamp(0.,1.)).clamp(0.,1.);
+        let feedback=c[1]*0.92;
+        let p=[c[2],c[3],c[4],0.,c[5],0.];
+        let (_,_,second)=self.second.render(self.mode,self.palette,p,portrait,dt);
+        if second.len()!=base.len(){return base}
+        for i in 0..base.len(){
+            let a=base[i] as f32/255.;let b=second[i] as f32/255.;
+            let mixed=a+(blend_pixel(a,b,self.blend)-a)*opacity;
+            let old=self.previous[i] as f32/255.;
+            // A bounded screen-style delayed return creates afterglow, rather
+            // than unbounded additive gain or same-frame recursive reads.
+            self.output[i]=((mixed+(1.-mixed)*old*feedback).clamp(0.,1.)*255.).round() as u8;
+        }
+        if advance{self.previous.copy_from_slice(&self.output);}
+        &self.output
+    }
+}
 #[cfg(test)]
 mod tests{
     use super::*;
     #[test]fn all_modes_draw_nonempty_distinct_frames(){let mut frames=vec![];for i in 0..16{let mut r=Renderer::new();let (w,h,img)=r.render(i,0,defaults(i),false,0.04);assert_eq!((w,h),(256,144));assert_eq!(img.len(),w as usize*h as usize*3);assert!(img.iter().any(|&v|v>20));frames.push(img.to_vec());}for i in 0..16{for j in 0..i{assert_ne!(frames[i],frames[j]);}}}
     #[test]fn silence_preserves_base_and_live_modulation_changes_pixels(){let p=defaults(0);assert_eq!(p,effective(p,1,0.));let mut r=Renderer::new();let a=r.render(0,0,p,false,0.).2.to_vec();r.reset();let b=r.render(0,0,effective(p,1,0.8),false,0.).2.to_vec();assert_ne!(a,b);}
+    #[test]fn compositor_real_pixels_bypass_and_blend(){
+        let mut a=Renderer::new();let (w,h,base)=a.render(0,0,defaults(0),false,0.04);
+        let mut g=ImageLayers::new();
+        assert_eq!(g.render(base,w,h,false,0.,0.,true),base);
+        g.set_enabled(true);g.controls[0]=0.;
+        assert_eq!(g.render(base,w,h,false,0.,0.,true),base);
+        g.controls[0]=1.;let first=g.render(base,w,h,false,0.04,0.,true).to_vec();
+        assert_ne!(first,base);
+        g.blend=4;let diff=g.render(base,w,h,false,0.,0.,true).to_vec();assert_ne!(diff,first);
+        g.controls[1]=0.8;let echo=g.render(base,w,h,false,0.,0.,true).to_vec();assert_ne!(echo,diff);
+        g.set_enabled(false);assert_eq!(g.render(base,w,h,false,0.,0.,true),base);
+    }
     #[test]fn portrait_and_touch(){let mut r=Renderer::new();let a=r.render(3,1,defaults(3),true,0.).2.to_vec();r.reset();r.center=[0.8,0.2];let(w,h,b)=r.render(3,1,defaults(3),true,0.);assert_eq!((w,h),(144,256));assert_ne!(a,b);}
 }
