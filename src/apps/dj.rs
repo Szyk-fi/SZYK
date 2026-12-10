@@ -21,7 +21,7 @@ const DECKS:usize=4;
 const BINS:usize=64;
 const STRIDE:usize=14;
 const FILE_START:usize=64;
-const MODEL_ROWS:usize=116;
+const MODEL_ROWS:usize=120;
 const BEAT_LENGTHS:[f64;6]=[0.25,0.5,1.,2.,4.,8.];
 const LETTERS:[&str;4]=["A","B","C","D"];
 
@@ -235,6 +235,7 @@ impl DjApp {
                 ("Quantize".into(),if d.quantize{"1"}else{"0"}.into(),false),
                 ("Grid valid".into(),if d.grid_valid{"1"}else{"0"}.into(),false)]);
         }
+        for s in &self.decks{let d=s.lock().unwrap();r.push(("Musical key".into(),analysis::key_name(d.analysis.key),false));}
         r
     }
 }
