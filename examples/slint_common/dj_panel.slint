@@ -185,6 +185,7 @@ export component DjPanel inherits Rectangle {
                     height:25px;spacing:3px;
                     DjKey {label:"SYNC OFF";activate=>{root.action(60,0);}}
                     DjKey {label:"QUANTIZE";lit:root.values[102+root.selected*4]>0.5;activate=>{root.action(61,0);}}
+                    DjKey {label:"SAVE GRID / CUES";enabled-key:root.state[root.base]!="No track";activate=>{root.action(62,0);}}
                 }
             }
             if root.bank==2: VerticalLayout {
