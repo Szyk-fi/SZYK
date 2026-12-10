@@ -1,7 +1,6 @@
-//! PSYCHE's desktop companion launcher. The bundled self-contained browser
-//! renderers are the tested prototype, not a native GPU port. This utility
-//! exposes a selected ROVE audio bus as read-only, local analysis features;
-//! no raw audio leaves the process and no processor is added to the mix.
+//! Native PSYCHE performance surface and retained desktop reference bridge.
+//! Native procedural rendering and read-only audio analysis run on the UI
+//! thread, not in the audio callback. Browser engine parity is outstanding.
 use crate::app::{App, Input, RowShape};
 use crate::audio_bus::{AudioBus, NO_SOURCE};
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
@@ -324,7 +323,7 @@ impl PsycheApp {
             30=>self.cycle(-1),31=>self.cycle(1),
             32=>{self.source.store(self.bus.index_of("DJ").unwrap_or(NO_SOURCE),Ordering::Relaxed);}
             33=>self.paused=!self.paused,
-            34=>self.portrait=v>=0.5,
+            34=>{let p=v>=0.5;if self.portrait==p{return}self.portrait=p;},
             35=>{self.renderer.reset();self.params=native::defaults(self.mode);}
             40..=44=>self.signal=(cmd-40) as usize,
             50..=54=>self.target=(cmd-50) as usize,
@@ -374,7 +373,7 @@ impl PsycheApp {
     }
 }
 impl App for PsycheApp{
-    fn on_enter(&mut self){self.dirty=true;}
+    fn on_enter(&mut self){self.portrait=false;self.dirty=true;}
     fn tick(&mut self,input:&Input){
         if input.knob1!=0{self.focus=(self.focus as i32+input.knob1).rem_euclid(6) as usize;}
         if input.knob2!=0{let f=self.focus;self.command(20+f as i32,self.params[f]+input.knob2 as f32*0.01);}
