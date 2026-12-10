@@ -187,6 +187,17 @@ void main(){
   if(recipe>=4){
    float wash=fb(p*8.+seed+41.),grain=fb(p*66.+seed+17.);
    float streak=fb(vec2(p.x*9.+fold*2.,p.y*38.)+seed);
+   if(naturalInit>.001){
+    // Curved dye folds: a low-frequency warp bends the laminae instead
+    // of laying the same horizontal noise streaks across every dish.
+    vec2 z=p-.5;
+    float bend=.95*sin(z.x*4.+seed*.3)+.55*sin(z.y*5.-seed*.4);
+    vec2 curved=mat2(cos(bend),-sin(bend),sin(bend),cos(bend))*z;
+    curved+=.13*vec2(fb(z*5.+seed+28.)-.5,fb(z*5.+seed+83.)-.5);
+    float lamina=fb(vec2(curved.x*7.+2.*fold,curved.y*23.)+seed);
+    float poolFold=fb(curved*11.+seed+53.);
+    streak=mix(streak,.76*lamina+.24*poolFold,naturalInit);
+   }
    vec3 oilA,oilB,waterA,waterB;
    if(recipe==4){ // amber / petrol
     oilA=vec3(2.85,.56,.47);oilB=vec3(.11,.70,2.4);
