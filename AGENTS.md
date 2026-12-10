@@ -3738,3 +3738,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-10: ChatGPT: shared viewer compile repair
 - Max supplied Mac Cargo diagnostics: invalid Rust-style `as int` in Liquid Light, DJ and PSYCHE Slint panels caused macro failure and cascading undefined generated types. Replaced all 29 casts in these panels with Slint round(), spaced ambiguous subtraction, and explicitly borrowed WGPU device/queue in GPU lab notifier. No feature or engine removal. Deprecation warnings left separate. Source inspection only; no native compiler installed here, so full build remains unverified.
+
+
+### 2026-12-10: ChatGPT: restore LIQUID LIGHT launcher registration
+- Max reported Liquid Light absent from launcher. Manifest and panel remain present; factory discovery used an exact whitespace-sensitive constructor signature, which the bank-control revision reformatted. Restored canonical constructor formatting and made generator's existing signature check insensitive to whitespace, including multiline declarations. Existing registry test `every_installed_app_is_wired_up_and_runs` covers missing factories. Verified the old compact and new formatted signatures match the revised predicate at source level. No native build or launcher runtime executed here. No fluid or interface changes.

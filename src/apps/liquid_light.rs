@@ -400,7 +400,10 @@ impl App for LiquidLight{
  fn draw(&mut self,fb:&mut FrameBuffer){use embedded_graphics::{prelude::*,pixelcolor::Rgb565,mono_font::MonoTextStyle,text::Text};let _=fb.clear(Rgb565::BLACK);let style=MonoTextStyle::new(&crate::spleen_fonts::SPLEEN_6X12,Rgb565::WHITE);let rows=self.slint_rows();let top=self.selected.saturating_sub(6);for (i,(a,b,_)) in rows.iter().enumerate().skip(top).take(7){let _=Text::new(&format!("{} {}: {}",if i==self.selected{">"}else{" "},a,b),Point::new(8,18+(i-top) as i32*17),style).draw(fb);}}
 }
 fn new_liquid_light()->LiquidLight{LiquidLight{child:None,tx:None,selected:0,held:[false;16],native_bank_mode:false,bank:0,focus:0,speed:30,viscosity:70,density:100,zoom:95,grain:28,palette:1,view:0,pause:false,black:false,agitation:55,plate:0,ripple:0,wheel:0,layer:0,mirror:0,preset:0,material:[40,0,0,0,0,0],optics:[20,160,44,7,-4,100,36,100,71,70],macro_mode:2,dye:0,drop_size:55,spread:85,drop_x:50,drop_y:50,physical:true,merging:55,tension:65,carrier:0,recipe:0,interaction:[45,35,120,70],target_plate:0,overlap:0,gap:100,mobility:55,flow:[72,55,80],detail:[65,45],rgb:[255,10,138],custom:false,pressure_solver:true,viscosity_ratio:80,injection_pressure:100,film_look:0,film_amount:100,film_finish:[30,25,20],lab:[0,50,0,0,0],mod_amount:0,video_amount:65,video_mode:0,set_slot:0,surface:0,meniscus:65,contact:75,morphology:80,rounding:85,settling:0,drainage:0,surface_flow:0,interference:0,extension:0,stretch_angle:0,stretch_radius:25,detail_transport:100,dish_density:85,last_mod:Instant::now(),gesture:0.,midi:0.,routes:[100;7],audio_seq:0,audio_seen:Instant::now()-Duration::from_secs(1),feedback:None,projector_error:std::sync::Arc::new(Mutex::new(None)),audio_packet:None,status:"Select to start".into()}}
-pub fn create(ctx:&crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(new_liquid_light())}
+pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
+    let _ = ctx;
+    Box::new(new_liquid_light())
+}
 
 #[cfg(test)]
 mod bank_tests{
