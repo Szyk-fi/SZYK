@@ -968,7 +968,8 @@ pub(crate) mod manifest_contract_tests {
         // flat menu, and Ledger's menu is the kit's control list, which has
         // nowhere to insert rows. The Studio picks each track's instrument on its MIXER view (PLAYS INTO), a full-screen panel with no parameter list. Trellis lists its sound and playing controls first (the route rows are the last three); Chordsmith opens on its Chord, Type and Slot rows
         // so a chord is one D-pad press away; Plays follows them. Their own tests cover them. Orrery has six rings; the NOTE OUT row for the focused ring is on its OUT page, not at the top of a flat menu. Constellation has 12 rows at most and no room for a Plays row: where its notes go is set on the patch map's Notes cable (its own tests cover that).
-        let nested = |n: &str| ["Anemone Shape", "Madness", "Norns", "Sequencer T", "Session ", "Ledger T", "Chordsmith", "Studio T", "Studio Live", "Loom T", "Trellis", "Acid Lab", "Constellation", "Orrery Ring"].iter().any(|p| n.starts_with(p));
+        // Super Synth exposes each part's destination and real controls on its LAYERS and TONE canvas panels; its routing tests cover those independent sources.
+        let nested = |n: &str| ["Anemone Shape", "Madness", "Norns", "Sequencer T", "Session ", "Ledger T", "Chordsmith", "Studio T", "Studio Live", "Loom T", "Trellis", "Acid Lab", "Constellation", "Orrery Ring", "Super Synth "].iter().any(|p| n.starts_with(p));
         for (src, owner, route) in notes.sources() {
             if nested(&src) {
                 continue;
