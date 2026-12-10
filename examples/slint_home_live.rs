@@ -2023,8 +2023,8 @@ fn main() {
             }
             if app_name=="DJ" {
                 let rows=app.slint_rows();
-                if rows.len()==116{
-                    let mut values=vec![0.0_f32;116];
+                if rows.len()==120{
+                    let mut values=vec![0.0_f32;120];
                     let num=|idx:usize|rows[idx].1.parse::<f32>().unwrap_or(0.0);
                     let mut wave=Vec::with_capacity(1280);
                     let mut cues=Vec::with_capacity(32);
