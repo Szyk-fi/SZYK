@@ -14,7 +14,7 @@ export component PerformanceRail inherits Rectangle {
         }
     }
     TouchArea {
-        function bank-at()->int {return self.width>0px ? min(root.labels.length-1,max(0,floor(self.mouse-x/self.width*root.labels.length))):0;}
+        function bank-at()->int {return self.width>0px ? min(root.labels.length - 1,max(0,floor(self.mouse-x/self.width*root.labels.length))):0;}
         pointer-event(e)=>{if e.kind==PointerEventKind.down {root.select-bank(self.bank-at());}}
         moved=>{if self.pressed {root.select-bank(self.bank-at());}}
     }
