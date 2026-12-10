@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline LIQUID LIGHT V33 clip export; run with --help for options."""
+"""Offline LIQUID LIGHT V34 clip export; run with --help for options."""
 import argparse
 import hashlib
 import json
@@ -65,7 +65,7 @@ def main():
     p.add_argument("--stretch-angle", type=float, default=0.0, help="stretch angle in degrees, -180..180")
     p.add_argument("--stretch-radius", type=float, default=0.25, help="stretch radius as fraction of plate width, .06..45")
     p.add_argument("--detail-transport", type=float, default=1.0, help="limited pigment reconstruction during Darcy and extension transport, 0..1")
-    p.add_argument("--dish-density", type=float, default=0.0, help="packed lava dish geometry on initialization, 0..1")
+    p.add_argument("--dish-density", type=float, default=0.85, help="large bubble packing on initialization, 0..1; zero restores fine legacy dish")
     args = p.parse_args()
     if not 1 <= args.frames <= MAX_FRAMES:
         p.error("frames must be 1..1800")
@@ -160,7 +160,7 @@ def main():
         finally:
             clip.unlink(missing_ok=True)
         manifest = {
-            "schema": 11, "darcy_pigment_model": "v33-limited-diffusion-budget", "dish_density": args.dish_density, "extension_model": "v32-reference256-film-limited-pigment", "detail_transport": args.detail_transport, "extension": args.extension, "stretch_angle_deg": args.stretch_angle, "stretch_radius": args.stretch_radius, "surface_flow": args.surface_flow, "interference": args.interference, "settling": args.settling, "drainage": args.drainage, "rounding": args.rounding, "contact": args.contact, "morphology": args.morphology, "audio_react": args.audio_react, "bpm": args.bpm, "mod_amount": args.mod_amount,
+            "schema": 12, "dish_model": "v34-macro-contact-films", "darcy_pigment_model": "v33-limited-diffusion-budget", "dish_density": args.dish_density, "extension_model": "v32-reference256-film-limited-pigment", "detail_transport": args.detail_transport, "extension": args.extension, "stretch_angle_deg": args.stretch_angle, "stretch_radius": args.stretch_radius, "surface_flow": args.surface_flow, "interference": args.interference, "settling": args.settling, "drainage": args.drainage, "rounding": args.rounding, "contact": args.contact, "morphology": args.morphology, "audio_react": args.audio_react, "bpm": args.bpm, "mod_amount": args.mod_amount,
             "generated_tape_sha256": digest(generated_tape) if generated_tape else None, "surface": args.surface, "optics": args.optics, "sources": sources, "loop_video": args.loop_video, "preset": args.preset, "frames": args.frames, "fps": FPS,
             "width": args.width, "height": args.height, "quality_requested": args.quality,
             "helper_sha256": digest(helper), "raw_frame_sha256": hashes,
