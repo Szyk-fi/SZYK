@@ -48,8 +48,13 @@ int main(int argc,char** argv){
 #endif
  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
  auto dimension=[](const char* key,int fallback){if(const char* x=std::getenv(key)){char* end=nullptr;long n=std::strtol(x,&end,10);if(end!=x&&*end==0)return int(std::clamp(n,320L,4096L));}return fallback;};
- SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT V18 DEV",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,dimension("ROVE_LIQUID_WIDTH",1280),dimension("ROVE_LIQUID_HEIGHT",720),SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
- if(!w){std::fprintf(stderr,"SDL window: %s\n",SDL_GetError());SDL_Quit();return 1;}SDL_GLContext ctx=SDL_GL_CreateContext(w);if(!ctx){std::fprintf(stderr,"OpenGL context: %s\n",SDL_GetError());SDL_DestroyWindow(w);SDL_Quit();return 1;}SDL_GL_SetSwapInterval(1);if(std::getenv("ROVE_LIQUID_FULLSCREEN"))SDL_SetWindowFullscreen(w,SDL_WINDOW_FULLSCREEN_DESKTOP);
+ const char* captureEnv=std::getenv("ROVE_LIQUID_CAPTURE_DIR");
+ const bool offline=captureEnv&&*captureEnv;
+ const int requestedWidth=dimension("ROVE_LIQUID_WIDTH",1280),requestedHeight=dimension("ROVE_LIQUID_HEIGHT",720);
+ // Offline rendering is intentionally independent of live input and asynchronous video.
+ if(offline&&((argc>2&&std::string(argv[2])=="--control")||std::getenv("ROVE_LIQUID_VIDEO")||std::getenv("ROVE_LIQUID_FULLSCREEN"))){std::fprintf(stderr,"Offline capture cannot use live control, video or fullscreen\n");SDL_Quit();return 1;}
+ SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT V19 DEV",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,requestedWidth,requestedHeight,SDL_WINDOW_OPENGL|(offline?0:SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI));
+ if(!w){std::fprintf(stderr,"SDL window: %s\n",SDL_GetError());SDL_Quit();return 1;}SDL_GLContext ctx=SDL_GL_CreateContext(w);if(!ctx){std::fprintf(stderr,"OpenGL context: %s\n",SDL_GetError());SDL_DestroyWindow(w);SDL_Quit();return 1;}SDL_GL_SetSwapInterval(offline?0:1);if(std::getenv("ROVE_LIQUID_FULLSCREEN"))SDL_SetWindowFullscreen(w,SDL_WINDOW_FULLSCREEN_DESKTOP);
  std::fprintf(stderr,"LIQUID GL %s / %s\n",reinterpret_cast<const char*>(glGetString(GL_VERSION)),reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
  GLint mrt=0,units=0;glGetIntegerv(GL_MAX_DRAW_BUFFERS,&mrt);glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&units);
  if(mrt<4||units<13){std::fprintf(stderr,"LIQUID requires 4 draw buffers and 13 fragment texture units (got %d, %d)\n",mrt,units);SDL_GL_DeleteContext(ctx);SDL_DestroyWindow(w);SDL_Quit();return 1;}
@@ -164,11 +169,11 @@ int main(int argc,char** argv){
   const char* capturePath=std::getenv("ROVE_LIQUID_CAPTURE_DIR");int captureFrames=0,captured=0;
   if(capturePath&&*capturePath){
    captureFrames=180;if(const char* x=std::getenv("ROVE_LIQUID_CAPTURE_FRAMES")){char* end=nullptr;long n=std::strtol(x,&end,10);if(end!=x&&*end==0)captureFrames=int(std::clamp(n,1L,1800L));}
-   std::filesystem::create_directories(capturePath);if(std::filesystem::exists(std::filesystem::path(capturePath)/"frame_000000.ppm"))throw std::runtime_error("Choose an empty capture directory");
+   std::filesystem::create_directories(capturePath);if(!std::filesystem::is_empty(capturePath))throw std::runtime_error("Choose an empty capture directory");
   }
   auto captureFrame=[&](int w,int h){
    if(w>4096||h>4096)throw std::runtime_error("Capture resolution exceeds 4096 px");
-   std::vector<unsigned char> data(size_t(w)*h*3);glBindFramebuffer(GL_READ_FRAMEBUFFER,0);glReadBuffer(GL_BACK);glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(0,0,w,h,GL_RGB,GL_UNSIGNED_BYTE,data.data());glPixelStorei(GL_PACK_ALIGNMENT,4);
+   std::vector<unsigned char> data(size_t(w)*h*3);glBindFramebuffer(GL_READ_FRAMEBUFFER,0);glReadBuffer(GL_BACK);glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(0,0,w,h,GL_RGB,GL_UNSIGNED_BYTE,data.data());if(glGetError()!=GL_NO_ERROR)throw std::runtime_error("OpenGL capture failed");glPixelStorei(GL_PACK_ALIGNMENT,4);
    std::ostringstream name;name<<"frame_"<<std::setw(6)<<std::setfill('0')<<captured<<".ppm";
    std::ofstream out(std::filesystem::path(capturePath)/name.str(),std::ios::binary);out<<"P6\n"<<w<<" "<<h<<"\n255\n";
    for(int y=h-1;y>=0;y--)out.write(reinterpret_cast<const char*>(data.data()+size_t(y)*w*3),size_t(w)*3);
@@ -182,7 +187,7 @@ int main(int argc,char** argv){
   LiquidGpuTimer gpuTimer(telemetry);
   auto reportAt=last;unsigned frames=0,simSteps=0,dropped=0;double worst=0.;
   while(running){
-   SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)running=false;else if(e.type==SDL_KEYDOWN&&!e.key.repeat){switch(e.key.keysym.sym){
+   SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)running=false;else if(!offline&&e.type==SDL_KEYDOWN&&!e.key.repeat){switch(e.key.keysym.sym){
     case SDLK_ESCAPE:running=false;break;case SDLK_SPACE:paused=!paused;break;case SDLK_b:black=!black;break;case SDLK_a:case SDLK_v:view=(view+1)%3;break;case SDLK_p:if(presetCount)applyPreset((presetIndex+1)%presetCount);break;case SDLK_r:seed+=37.;reset=true;inkReset=true;drops.clear();drip=false;spread=0.f;break;case SDLK_f:SDL_SetWindowFullscreen(w,(SDL_GetWindowFlags(w)&SDL_WINDOW_FULLSCREEN_DESKTOP)?0:SDL_WINDOW_FULLSCREEN_DESKTOP);break;
     case SDLK_UP:speed=std::min(2.f,speed+.05f);break;case SDLK_DOWN:speed=std::max(0.f,speed-.05f);break;case SDLK_1:case SDLK_2:case SDLK_3:case SDLK_4:palette=e.key.keysym.sym-SDLK_1;break;
     case SDLK_c:macroMode=(macroMode+1)%3;inkReset=true;reset=true;drops.clear();drip=false;spread=0.f;std::fprintf(stderr,"LIQUID LIGHT mode: %s\n",macroMode==2?"MATERIAL FIELD":macroMode==1?"FLUORESCENT MACRO":"CLASSIC PLATES");break;
@@ -208,8 +213,8 @@ int main(int argc,char** argv){
     case SDLK_LEFT:density=std::max(.2f,density-.05f);break;case SDLK_RIGHT:density=std::min(2.f,density+.05f);break;default:break;}
    }}
    if(controlled){char buf[256];for(int attempt=0;attempt<8;attempt++){auto n=::read(STDIN_FILENO,buf,sizeof buf);if(n==0){running=false;break;}if(n<0)break;pending.append(buf,size_t(n));}size_t at;while((at=pending.find('\n'))!=std::string::npos){command(pending.substr(0,at));pending.erase(0,at+1);}if(pending.size()>4096)pending.clear();}
-   int width=0,height=0,ww=0,wh=0;SDL_GL_GetDrawableSize(w,&width,&height);SDL_GetWindowSize(w,&ww,&wh);if(width<=0||height<=0||wh<=0){SDL_Delay(10);continue;}
-   int mx,my;const auto mouse=SDL_GetMouseState(&mx,&my);float localSqueeze=squeeze;static bool oldMiddle=false;const bool middle=mouse&SDL_BUTTON_MMASK;const bool shift=SDL_GetModState()&KMOD_SHIFT;static bool oldShiftClick=false;const bool shiftClick=shift&&(mouse&SDL_BUTTON_LMASK);
+   int width=0,height=0,ww=0,wh=0;SDL_GL_GetDrawableSize(w,&width,&height);SDL_GetWindowSize(w,&ww,&wh);if(offline&&(width!=requestedWidth||height!=requestedHeight))throw std::runtime_error("Offline drawable does not match requested dimensions");if(width<=0||height<=0||wh<=0){SDL_Delay(10);continue;}
+   int mx,my;const auto mouse=offline?0u:SDL_GetMouseState(&mx,&my);float localSqueeze=squeeze;static bool oldMiddle=false;const bool middle=mouse&SDL_BUTTON_MMASK;const bool shift=SDL_GetModState()&KMOD_SHIFT;static bool oldShiftClick=false;const bool shiftClick=shift&&(mouse&SDL_BUTTON_LMASK);
    // Match the actual projection transform, including the independent B plate.
    if(mouse&(SDL_BUTTON_LMASK|SDL_BUTTON_RMASK)){auto p=pointerUV(float(mx)/std::max(ww,1),float(my)/std::max(wh,1));px=p[0];py=p[1];localSqueeze=(mouse&SDL_BUTTON_LMASK)?1.f:-1.f;}
    if((middle&&!oldMiddle)||(shiftClick&&!oldShiftClick)){auto p=pointerUV(float(mx)/std::max(ww,1),float(my)/std::max(wh,1));queueDrip(p[0],p[1],carrier);}oldMiddle=middle;oldShiftClick=shiftClick;if(shiftClick)localSqueeze=squeeze;
@@ -284,6 +289,7 @@ int main(int argc,char** argv){
    SDL_GL_SwapWindow(w);
    if(telemetry){auto end=SDL_GetPerformanceCounter();++frames;simSteps+=steps;worst=std::max(worst,double(end-now)/freq*1000.);double elapsed=double(end-reportAt)/freq;if(elapsed>=2.){std::fprintf(stderr,"LIQUID PERF %.1f swap/s, %.1f sim steps/s, worst frame work+swap %.1f ms, %u backlog drops, drawable %dx%d\n",frames/elapsed,simSteps/elapsed,worst,dropped,width,height);gpuTimer.report();reportAt=end;frames=simSteps=dropped=0;worst=0.;}}
   }
+  if(offline&&captured!=captureFrames){std::fprintf(stderr,"Capture incomplete: %d / %d frames\n",captured,captureFrames);result=1;}
   glDeleteTextures(1,&bubbleData);glDeleteTextures(1,&bubbleTex);glDeleteFramebuffers(1,&bubbleFb);glDeleteProgram(bubbleProg);glDeleteFramebuffers(6,fb);glDeleteTextures(6,tex);glDeleteProgram(ink);glDeleteVertexArrays(1,&vao);glDeleteProgram(sim);glDeleteProgram(project);
  }catch(const std::exception& e){std::fprintf(stderr,"LIQUID LIGHT: %s\n",e.what());result=1;}
  SDL_GL_DeleteContext(ctx);SDL_DestroyWindow(w);SDL_Quit();return result;
