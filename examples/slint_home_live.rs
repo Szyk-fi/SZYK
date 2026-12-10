@@ -1995,6 +1995,7 @@ fn main() {
                     values[56]=num(56).clamp(0.0,3.0);
                     values[57]=num(57).clamp(0.0,1.0);
                     values[58]=num(58).clamp(0.0,1.0);
+                    values[61]=num(61).clamp(0.0,6.0);
                     let state:Vec<slint::SharedString>=rows.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_dj_state(),&state){ui.set_dj_state(Rc::new(slint::VecModel::from(state)).into());}
                     if !refresh_model(&ui.get_dj_values(),&values){ui.set_dj_values(Rc::new(slint::VecModel::from(values)).into());}
