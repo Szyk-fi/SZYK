@@ -215,8 +215,8 @@ pub fn attach(ui:&LiveHomeScreen,target:TargetProfile) {
         if !matches!(state,RenderingState::BeforeRendering) {return;}
         if let GraphicsAPI::WGPU30{device,queue,..}=api {
             if !ui.get_gpu_lab_active() && lab.is_none(){return;}
-            if lab.is_none(){lab=Some(GpuLab::new(device,target.clone()));}
-            if let Some(lab)=lab.as_mut(){lab.frame(device,queue,&ui);}
+            if lab.is_none(){lab=Some(GpuLab::new(&device,target.clone()));}
+            if let Some(lab)=lab.as_mut(){lab.frame(&device,&queue,&ui);}
         } else if ui.get_gpu_lab_active(){
             ui.set_gpu_lab_stats("No WGPU30 render device. Select a GPU-enabled backend.".into());
         }
