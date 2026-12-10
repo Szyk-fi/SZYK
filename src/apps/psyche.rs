@@ -2,7 +2,7 @@
 //! renderers are the tested prototype, not a native GPU port. This utility
 //! exposes a selected ROVE audio bus as read-only, local analysis features;
 //! no raw audio leaves the process and no processor is added to the mix.
-use crate::app::{App, AppContext, Input, RowShape};
+use crate::app::{App, Input, RowShape};
 use crate::audio_bus::{AudioBus, NO_SOURCE};
 use crate::display::{FrameBuffer, HEIGHT, WIDTH};
 use crate::paramlist::ParamList;
@@ -296,7 +296,9 @@ impl App for PsycheApp {
         Text::new("Browser companion / ROVE audio monitor",Point::new(20,HEIGHT as i32-18),MonoTextStyle::new(&SPLEEN_6X12,white)).draw(fb).ok();
     }
 }
-pub fn create(ctx:&AppContext,_id:&str)->Box<dyn App> { Box::new(PsycheApp::new(ctx.get::<AudioBus>())) }
+pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
+    Box::new(PsycheApp::new(ctx.get::<AudioBus>()))
+}
 
 #[cfg(test)]
 mod tests {
