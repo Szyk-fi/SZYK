@@ -4,7 +4,7 @@ uniform sampler2D liquid;uniform float aspect;uniform float zoom;uniform float d
 uniform int viewMode;uniform float feather;uniform float roundness;uniform float vignette;uniform float hotspot;uniform float bloom;uniform float wetEdge;uniform float sediment;uniform float bubbles;uniform vec2 layerOffset;uniform float layerScale;uniform float layerRotation;uniform float layerDensity;
 uniform sampler2D materialPhase,materialOil,materialWater,materialFilm;
 uniform sampler2D materialPhaseB,materialOilB,materialWaterB,materialFilmB;
-uniform float materialDepth,materialEdge,glassGap,micrograin,opticsAmount;uniform int overlapMode,surfaceMode;
+uniform float materialDepth,materialEdge,glassGap,micrograin,opticsAmount,interferenceAmount;uniform int overlapMode,surfaceMode;
 uniform sampler2D pigment;uniform int macroMode;uniform sampler2D bubbleLayer;uniform int dynamicBubbles;
 uniform sampler2D liquidB;uniform float layer;uniform float ripple;uniform float wheel;uniform int mirror;uniform float opticalTime;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
@@ -43,6 +43,17 @@ vec3 transmitted(vec3 od){
  vec3 primary=exp(-max(od,0.));
  vec3 inter=exp(-max(vec3(mix(od.r,od.g,.30),mix(od.g,od.b,.32),mix(od.b,od.r,.12)),0.));
  return .82*primary+.18*inter;
+}
+// Broadband, low-finesse Airy transmission approximation. Wavelength
+// samples in nm; film thickness is an uncalibrated visual proxy.
+vec3 filmTransmission(float thickness,float incidence){
+ const vec3 lambda=vec3(620.,535.,460.);
+ const vec3 bandwidth=vec3(35.,32.,28.);
+ float path=3.14159265*2.*1.42*thickness*incidence;
+ const float R=.035;
+ const float finesse=4.*R/((1.-R)*(1.-R));
+ vec3 a=sin(path/(lambda-bandwidth)),b=sin(path/lambda),c=sin(path/(lambda+bandwidth));
+ return (1./(1.+finesse*a*a)+2./(1.+finesse*b*b)+1./(1.+finesse*c*c))*.25;
 }
 vec4 phaseFractions(sampler2D tex,vec2 q){vec4 p=max(texture(tex,q),0.);return p/max(dot(p,vec4(1)),1e-5);}
 vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sampler2D filmTex,vec2 q,float depth){
@@ -126,6 +137,16 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
   float wetRim=interfaceStrength*ridge*wetting*(1.-permeability);
   rgb*=exp(-opticsAmount*(shadow+scattering+.10*wetRim));
   rgb+=opticsAmount*lamp*exp(-absorb*.42)*(glint+scattering*.32);
+ }
+ if(interferenceAmount>.001){
+  // Only transparent/air menisci receive this effect; do not paint
+  // rainbow contours onto ordinary pigment-to-pigment boundaries.
+  float transparent=clamp(ph.z+ph.w,0.,1.);
+  float rim=clamp(length(vec2(dx.z+dx.w,dy.z+dy.w)),0.,1.);
+  float mask=rim*smoothstep(.04,.3,transparent)*smoothstep(.08,.4,1.-transparent);
+  float thickness=85.+650.*clamp(.65*film.w+.21*film.x+.14*film.y,0.,1.);
+  float incidence=inversesqrt(1.+16.*dot(slope,slope));
+  rgb*=mix(vec3(1.),filmTransmission(thickness,incidence),clamp(interferenceAmount,0.,1.)*mask);
  }
  return rgb;
 }
