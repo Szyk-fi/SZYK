@@ -41,7 +41,7 @@ def main():
     p.add_argument("--frames", type=int, default=300, help="number of 60 fps frames (1..1800)")
     p.add_argument("--width", type=int, default=1920)
     p.add_argument("--height", type=int, default=1080)
-    p.add_argument("--quality", choices=("low", "medium", "high"), default="high")
+    p.add_argument("--quality", choices=("performance", "balanced", "high"), default="high")
     p.add_argument("--helper", type=Path, default=ROOT / "build/rove-liquid-light")
     p.add_argument("--keep-frames", action="store_true")
     args = p.parse_args()
