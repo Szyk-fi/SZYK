@@ -26,11 +26,15 @@ void main(){
   // More concentrated suspension tracer gives greater drift mobility.
   float suspended=clamp(.5*(here+on.a/max(pn.x,1e-8)),0.,1.);
   float rate=.055*g*suspended*dot(axis,vec2(d));
-  delta-=connection*rate*(rate>=0.?o.rgb/max(p.x,1e-8):on.rgb/max(pn.x,1e-8));
-  // Weak counter-diffusion reduces pile-up; symmetric donor bounds.
-  delta+=.012*g*connection*suspended*(on.rgb/max(pn.x,1e-8)-o.rgb/max(p.x,1e-8));
+  vec3 oc=o.rgb/max(p.x,1e-8),nc=on.rgb/max(pn.x,1e-8);
+  // Weak counter-diffusion reduces pile-up. Receiver room is shared
+  // equally across four faces; an already dense cell cannot gain more.
+  vec3 flux=connection*(rate*(rate>=0.?oc:nc)+.012*g*suspended*(oc-nc));
+  vec3 forward=.25*min(o.rgb,max(vec3(12.*pn.x)-on.rgb,0.));
+  vec3 backward=.25*min(on.rgb,max(vec3(12.*p.x)-o.rgb,0.));
+  delta-=clamp(flux,-backward,forward);
  }
- // Each carrier donor loses <=4*(.055+.012)=.268 of its mass per pass.
+ // Per-face donor and receiver bounds preserve nonnegative mass.
  phaseOut=p;oilOut=vec4(o.rgb+delta,o.a);
  waterOut=texelFetch(waterIn,c,0);filmOut=texelFetch(filmIn,c,0);
 }
