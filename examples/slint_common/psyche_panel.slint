@@ -1,3 +1,4 @@
+import { PerformanceRail } from "performance_rail.slint";
 // PSYCHE native performance surface; the preview and control bank never scroll.
 component PsyKey inherits Rectangle {
     in property <string> label;
@@ -17,11 +18,12 @@ component PsyFader inherits Rectangle {
     in property <bool> focused:false;
     in property <bool> routed:false;
     in property <float> actual:0;
+    in property <string> display:"";
     callback edit(float);
     horizontal-stretch:1; min-width:0px;
     background:#101010; border-width:1px; border-color:root.focused || finger.pressed ? #c7dca2 : #2b2b2b;
     Text {x:7px; y:5px; width:parent.width-14px; height:14px; text:root.label; color:#aaaaaa; font-size:11px; overflow:elide;}
-    Text {x:7px; y:19px; width:parent.width-14px; height:17px; text:"\{(root.value*100) as int}%"; color:#c7dca2; font-family:"JetBrains Mono"; font-size:14px;}
+    Text {x:7px; y:19px; width:parent.width-14px; height:17px; text:root.display!=""?root.display:"\{(root.value*100) as int}%"; color:#c7dca2; font-family:"JetBrains Mono"; font-size:14px;}
     Rectangle {
         x:7px; y:parent.height-13px; width:max(0px,parent.width-14px); height:5px; background:#303030;
         Rectangle {width:parent.width*clamp(root.value,0,1); height:parent.height; background:#c7dca2;}
@@ -46,7 +48,9 @@ export component PsychePanel inherits Rectangle {
     property <int> signal:root.values[9] as int;
     property <int> target:root.values[10] as int;
     property <[string]> labels:["MOTION","SCALE","DETAIL","MEMORY","COLOR","AUDIO"];
-    property <[string]> engines:["FILAMENT","INTERFERE","MOIRÉ","KALEIDO","CONTOURS","WOVEN","RINGS","CRYSTAL"];
+    property <int> bank:root.values[30] as int;
+    property <int> route:root.values[31] as int;
+    property <[string]> optics:["ROTATION","WARP","CONTRAST","EXPOSURE","TRAIL ZOOM","SYMMETRY"];
     background:#000000; clip:true;
     VerticalLayout {
         padding:7px; spacing:4px;
@@ -72,18 +76,6 @@ export component PsychePanel inherits Rectangle {
                 }
             }
         }
-        if !root.portrait: HorizontalLayout {
-            height:27px; spacing:3px;
-            for i in 8: PsyKey {label:root.engines[i]; lit:root.mode==i; activate=>{root.action(i,0);}}
-        }
-        if root.portrait: VerticalLayout {
-            spacing:3px; height:61px;
-            for r in 2: HorizontalLayout {spacing:3px; for i in 4:PsyKey {label:root.engines[r*4+i]; lit:root.mode==r*4+i; activate=>{root.action(r*4+i,0);}}}
-        }
-        HorizontalLayout {
-            height:26px; spacing:3px;
-            for i in 4: PsyKey {label:["PATINA","SILVER","ACID","EMBER"][i]; lit:root.palette==i; activate=>{root.action(10+i,0);}}
-        }
         HorizontalLayout {
             height:26px; spacing:4px;
             PsyKey {width:30px; label:"‹"; activate=>{root.action(30,0);}}
@@ -96,24 +88,66 @@ export component PsychePanel inherits Rectangle {
                 Text {text:root.values[13]<0.5?"NO BUFFER":"SIGNAL \{(root.values[19]*100) as int}%"; color:#b6b6b6; font-size:10px; vertical-alignment:center; horizontal-alignment:center;}
             }
         }
-        // Every routing choice is immediately visible. No inspector or dialog.
-        HorizontalLayout {
-            height:25px; spacing:3px;
-            Text {width:50px; text:"SIGNAL"; color:#999999; font-size:10px; vertical-alignment:center;}
-            for i in 5: PsyKey {label:["BASS","MID","HIGH","ENERGY","HIT"][i]; lit:root.signal==i; activate=>{root.action(40+i,0);}}
-        }
-        HorizontalLayout {
-            height:25px; spacing:3px;
-            Text {width:50px; text:"TARGET"; color:#999999; font-size:10px; vertical-alignment:center;}
-            for i in 5: PsyKey {label:root.labels[i]; lit:root.target==i; activate=>{root.action(50+i,0);}}
-        }
-        if !root.portrait: HorizontalLayout {
-            height:58px; spacing:4px;
-            for i in 6:PsyFader {label:root.labels[i]; value:root.values[i]; focused:root.values[12]==i; routed:root.target==i; actual:root.values[20]; edit(v)=>{root.action(20+i,v);}}
-        }
-        if root.portrait: VerticalLayout {
-            height:120px; spacing:4px;
-            for r in 2: HorizontalLayout {spacing:4px; for i in 3:PsyFader {label:root.labels[r*3+i];value:root.values[r*3+i];focused:root.values[12]==r*3+i;routed:root.target==r*3+i;actual:root.values[20];edit(v)=>{root.action(20+r*3+i,v);}}}
+        PerformanceRail {height:29px; labels:["PLAY","OPTICS","AUDIO","ENGINE"];selected:root.bank;select-bank(i)=>{root.action(60+i,0);}}
+        // Constant bank footprint; only the controls below the rail change.
+        Rectangle {
+            height:root.portrait?152px:132px; background:#080808; clip:true;
+            if root.bank<2: VerticalLayout {
+                spacing:4px;
+                Text {height:16px; text:root.bank==0?"LIVE PERFORMANCE":"OPTICAL TRANSFORM"; color:#999999; font-size:10px;}
+                if !root.portrait: HorizontalLayout {
+                    spacing:4px;
+                    for i in 6:PsyFader {
+                        label:root.bank==0?root.labels[i]:root.optics[i];value:root.values[root.bank==0?i:24+i];
+                        focused:root.values[12]==(root.bank==0?i:6+i);
+                        routed:root.bank==0&&root.target==i;actual:root.values[20];
+                        edit(v)=>{root.action((root.bank==0?20:90)+i,v);}
+                    }
+                }
+                if root.portrait: VerticalLayout {
+                    spacing:4px;
+                    for r in 2: HorizontalLayout {spacing:4px; for i in 3:PsyFader {
+                        label:root.bank==0?root.labels[r*3+i]:root.optics[r*3+i];
+                        value:root.values[root.bank==0?r*3+i:24+r*3+i];
+                        focused:root.values[12]==(root.bank==0?r*3+i:6+r*3+i);
+                        routed:root.bank==0&&root.target==r*3+i;actual:root.values[20];
+                        edit(v)=>{root.action((root.bank==0?20:90)+r*3+i,v);}
+                    }}
+                }
+            }
+            if root.bank==2: VerticalLayout {
+                spacing:3px;
+                HorizontalLayout {
+                    height:23px; spacing:3px;
+                    Text {width:50px;text:"ROUTE";color:#aaa;font-size:10px;vertical-alignment:center;}
+                    for i in 3:PsyKey {label:"\{i+1}";lit:root.route==i;activate=>{root.action(64+i,0);}}
+                }
+                HorizontalLayout {
+                    height:23px;spacing:3px;
+                    Text {width:50px;text:"SIGNAL";color:#aaa;font-size:10px;vertical-alignment:center;}
+                    for i in 5:PsyKey {label:["BASS","MID","HIGH","ENERGY","HIT"][i];lit:root.signal==i;activate=>{root.action(40+i,0);}}
+                }
+                HorizontalLayout {
+                    height:23px;spacing:3px;
+                    Text {width:50px;text:"TARGET";color:#aaa;font-size:10px;vertical-alignment:center;}
+                    for i in 5:PsyKey {label:root.labels[i];lit:root.target==i;activate=>{root.action(50+i,0);}}
+                }
+                HorizontalLayout {
+                    spacing:3px;
+                    PsyFader {label:"DEPTH";value:root.values[5];edit(v)=>{root.action(25,v);}}
+                    PsyFader {label:root.labels[root.target];value:root.values[root.target];routed:true;actual:root.values[20];edit(v)=>{root.action(20+root.target,v);}}
+                }
+            }
+            if root.bank==3: VerticalLayout {
+                spacing:4px;
+                PsyFader {label:"VISUAL ENGINE";display:root.state[21];value:root.mode/15;edit(v)=>{root.action(110+round(v*15),0);}}
+                HorizontalLayout {
+                    height:27px;spacing:3px;
+                    PsyKey {label:"PREV";activate=>{root.action(110+max(0,root.mode-1),0);}}
+                    PsyKey {label:"NEXT";activate=>{root.action(110+min(15,root.mode+1),0);}}
+                    for i in 4:PsyKey {label:["PATINA","SILVER","ACID","EMBER"][i];lit:root.palette==i;activate=>{root.action(10+i,0);}}
+                }
+            }
         }
     }
 }
