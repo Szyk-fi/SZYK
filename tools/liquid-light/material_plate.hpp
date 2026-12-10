@@ -100,8 +100,14 @@ public:
   glUniform3fv(glGetUniformLocation(prog,"dye"),1,dye.data());glDrawArrays(GL_TRIANGLES,0,3);
   front=1-front;
   if(!reset&&physicalFlow&&std::abs(extension)>0.f){
-   bindState(extensionProg);f(extensionProg,"extension",extension);f(extensionProg,"stretchAngle",stretchAngle);f(extensionProg,"stretchRadius",stretchRadius);v2(extensionProg,"stretchCenter",cx,cy);
-   glDrawArrays(GL_TRIANGLES,0,3);front=1-front;
+   // Match the normalized plate displacement of the 256-grid reference.
+   // Split the timestep to keep per-face transport within the donor limit.
+   const int substeps=(N+255)/256;
+   const float stepScale=float(N)/(256.f*substeps);
+   for(int sub=0;sub<substeps;sub++){
+    bindState(extensionProg);f(extensionProg,"extension",extension);f(extensionProg,"stretchAngle",stretchAngle);f(extensionProg,"stretchRadius",stretchRadius);f(extensionProg,"stepScale",stepScale);v2(extensionProg,"stretchCenter",cx,cy);
+    glDrawArrays(GL_TRIANGLES,0,3);front=1-front;
+   }
   }
   if(!reset&&physicalFlow&&(contactStrength>0.f||rounding>0.f)){
    if(drainage>0.f)stepDrain(pressure);
