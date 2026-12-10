@@ -23,8 +23,8 @@ vec2 tangentFlow(ivec2 c,ivec2 sz){
 }
 void main(){
  ivec2 c=ivec2(gl_FragCoord.xy),sz=textureSize(phaseIn,0);
- vec4 p=rawAt(c,sz),o=texelFetch(oilIn,c,0),w=texelFetch(waterIn,c,0);
- vec4 dp=vec4(0),dO=vec4(0),dW=vec4(0);float vc=max(dot(p,vec4(1)),1e-8);
+ vec4 p=rawAt(c,sz),o=texelFetch(oilIn,c,0),w=texelFetch(waterIn,c,0),film=texelFetch(filmIn,c,0);
+ vec4 dp=vec4(0),dO=vec4(0),dW=vec4(0),df=vec4(0);float vc=max(dot(p,vec4(1)),1e-8),dv=0.;
  vec2 v=tangentFlow(c,sz);
  for(int j=0;j<4;j++){
   ivec2 d=j==0?ivec2(1,0):j==1?ivec2(-1,0):j==2?ivec2(0,1):ivec2(0,-1),q=c+d;
@@ -37,6 +37,8 @@ void main(){
   dp-=courant*(flux>=0.?p:pn);
   dO-=courant*(flux>=0.?o:texelFetch(oilIn,q,0));
   dW-=courant*(flux>=0.?w:texelFetch(waterIn,q,0));
+  dv-=flux;
+  if(flux<0.)df-=flux*(texelFetch(filmIn,q,0)-film);
  }
- phaseOut=p+dp;oilOut=o+dO;waterOut=w+dW;filmOut=texelFetch(filmIn,c,0);
+ phaseOut=p+dp;oilOut=o+dO;waterOut=w+dW;filmOut=film+df/max(vc+dv,1e-8);
 }
