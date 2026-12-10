@@ -1,7 +1,7 @@
 #version 330 core
 // Persistent, dimensionless thin-water-film resistance between oil lenses.
 // This is an interface-kinetics proxy, not a resolved lubrication film.
-in vec2 uv;out float resistanceOut;
+in vec2 uv;out vec2 resistanceOut;
 uniform sampler2D phaseIn,historyIn;
 uniform float drainage,load;
 float oil(ivec2 c,ivec2 sz){vec4 p=texelFetch(phaseIn,clamp(c,ivec2(0),sz-1),0);return p.x/max(dot(p,vec4(1)),1e-8);}
@@ -20,5 +20,5 @@ void main(){
  float old=clamp(texelFetch(historyIn,c,0).r,0.,1.);
  float drain=.009*(1.+3.*clamp(abs(load),0.,1.))*clamp(drainage,0.,1.);
  // Replenishment away from the contact, slow thinning while compressed.
- resistanceOut=clamp(old+(1.-gap)*.06*(1.-old)-gap*drain,0.,1.);
+ resistanceOut=vec2(clamp(old+(1.-gap)*.06*(1.-old)-gap*drain,0.,1.),gap);
 }
