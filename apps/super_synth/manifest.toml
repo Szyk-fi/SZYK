@@ -1,0 +1,5 @@
+id = "super_synth"
+name = "Super Synth"
+category = "instrument"
+description = "Four independently routed instrument layers with key splits, transposition, native tone controls, shared mixer levels and live scope."
+note_outputs = ["Super Synth A", "Super Synth B", "Super Synth C", "Super Synth D"]
