@@ -1,13 +1,12 @@
 #version 330 core
-// Local, divergence-free extensional flow via a streamfunction on grid corners.
-// A kinematic squeeze/stretch control, not a resolved free-surface stress solver.
+// Resolution-normalized corner-curl strain; advect film properties with volume.
 in vec2 uv;
 layout(location=0) out vec4 phaseOut;
 layout(location=1) out vec4 oilOut;
 layout(location=2) out vec4 waterOut;
 layout(location=3) out vec4 filmOut;
 uniform sampler2D phaseIn,oilIn,waterIn,filmIn;
-uniform float extension,stretchAngle,stretchRadius;
+uniform float extension,stretchAngle,stretchRadius,stepScale;
 uniform vec2 stretchCenter;
 float stream(vec2 corner,vec2 size){
  vec2 p=corner/size;
@@ -16,13 +15,14 @@ float stream(vec2 corner,vec2 size){
  vec2 r=(p-stretchCenter)/R;
  float cs=cos(stretchAngle),sn=sin(stretchAngle);
  vec2 a=mat2(cs,-sn,sn,cs)*r;
- return .095*clamp(extension,-1.,1.)*R*size.x*a.x*a.y*exp(-.5*dot(a,a))*wall;
+ return .095*clamp(extension,-1.,1.)*R*size.x*stepScale*a.x*a.y*exp(-.5*dot(a,a))*wall;
 }
 void main(){
  ivec2 c=ivec2(gl_FragCoord.xy),sz=textureSize(phaseIn,0);
- vec4 p=texelFetch(phaseIn,c,0),o=texelFetch(oilIn,c,0),w=texelFetch(waterIn,c,0);
- vec4 dp=vec4(0),dO=vec4(0),dW=vec4(0);
- float vc=max(dot(p,vec4(1)),1e-8);
+ vec4 p=texelFetch(phaseIn,c,0),o=texelFetch(oilIn,c,0),w=texelFetch(waterIn,c,0),film=texelFetch(filmIn,c,0);
+ if(extension==0.||stepScale<=0.){phaseOut=p;oilOut=o;waterOut=w;filmOut=film;return;}
+ vec4 dp=vec4(0),dO=vec4(0),dW=vec4(0),df=vec4(0);
+ float vc=max(dot(p,vec4(1)),1e-8),dv=0.;
  for(int j=0;j<4;j++){
   ivec2 d=j==0?ivec2(1,0):j==1?ivec2(-1,0):j==2?ivec2(0,1):ivec2(0,-1),q=c+d;
   if(any(lessThan(q,ivec2(0)))||any(greaterThanEqual(q,sz)))continue;
@@ -35,6 +35,9 @@ void main(){
   dp-=courant*(flux>=0.?p:pn);
   dO-=courant*(flux>=0.?o:texelFetch(oilIn,q,0));
   dW-=courant*(flux>=0.?w:texelFetch(waterIn,q,0));
+  dv-=flux;
+  // Incoming-volume weighted properties; difference form preserves constants.
+  if(flux<0.)df-=flux*(texelFetch(filmIn,q,0)-film);
  }
- phaseOut=p+dp;oilOut=o+dO;waterOut=w+dW;filmOut=texelFetch(filmIn,c,0);
+ phaseOut=p+dp;oilOut=o+dO;waterOut=w+dW;filmOut=film+df/max(vc+dv,1e-8);
 }
