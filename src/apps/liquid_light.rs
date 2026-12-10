@@ -40,13 +40,15 @@ fn receive_preview(out:std::process::ChildStdout,feedback:mpsc::Sender<String>){
 }
 struct LiquidLight{
  child:Option<Child>,tx:Option<SyncSender<String>>,selected:usize,held:[bool;16],
- native_bank_mode:bool, bank:usize, focus:usize,
+ native_bank_mode:bool, bank:usize, focus:usize, chapter_banks:[usize;8],
  speed:i32,viscosity:i32,density:i32,zoom:i32,grain:i32,palette:usize,view:usize,pause:bool,black:bool,agitation:i32,status:String,plate:usize,ripple:i32,wheel:i32,layer:i32,mirror:usize,
  preset:usize,material:[i32;6],optics:[i32;10],macro_mode:usize,dye:usize,drop_size:i32,spread:i32,drop_x:i32,drop_y:i32,physical:bool,merging:i32,tension:i32,carrier:usize,recipe:usize,interaction:[i32;4],target_plate:usize,overlap:usize,gap:i32,mobility:i32,flow:[i32;3],detail:[i32;2],rgb:[i32;3],custom:bool,pressure_solver:bool,viscosity_ratio:i32,injection_pressure:i32,film_look:usize,film_amount:i32,film_finish:[i32;3],lab:[i32;5],mod_amount:i32,video_amount:i32,video_mode:usize,set_slot:usize,surface:usize,meniscus:i32,contact:i32,morphology:i32,rounding:i32,settling:i32,drainage:i32,surface_flow:i32,interference:i32,extension:i32,stretch_angle:i32,stretch_radius:i32,detail_transport:i32,dish_density:i32,last_mod:Instant,gesture:f32,midi:f32,routes:[i32;7],audio_seq:u32,audio_seen:Instant,feedback:Option<mpsc::Receiver<String>>,projector_error:std::sync::Arc<Mutex<Option<String>>>,audio_packet:Option<std::sync::Arc<Mutex<Option<String>>>>
 }
 // Must agree with LiquidPanel's bank-rows and detail-rows. The original rows are not renumbered.
 const CONTROL_BANKS:[&[usize];16]=[&[6,1,2,40,41,80],&[47,106,95,97,51,52],&[64,65,66,71,72,73],&[53,94,15,62,63,74],&[86,87,88,89,90,91,92],&[75,76,77,78,79,69],&[15,81,100,80,95,6],&[5,12,16,21,38,93],&[3,17,18,19,20,44],&[42,43,48,45,46,54],&[22,23,24,25,26,27],&[4,7,28,29,30,13],&[31,32,33,34,35,36,37],&[57,58,67,68,14],&[59,60,61,96,98,99],&[101,102,103,104,105]];
 const CHOICE_COUNTS:[usize;3]=[13,7,8];
+const BANK_CHAPTER:[usize;19]=[0,2,1,4,7,2,7,3,1,6,4,4,3,2,0,0,6,5,6];
+const CHAPTER_DEFAULTS:[usize;8]=[0,8,1,7,3,17,16,4];
 const MODES:[&str;3]=["CLASSIC PLATES","FLUORESCENT MACRO","MATERIAL FIELD"];
 const CARRIERS:[&str;6]=["OIL DYE","WATER DYE","CLEAR DISPLACER","DENSE ABSORBER","AIR POCKET","HALO DYE"];
 const RECIPES:[&str;13]=["COBALT / MAGENTA","AMBER / VIOLET","JADE / CRIMSON","OPEN PLATE","AMBER / PETROL","OXIDISED IRON","DUSTY ROSE / PLUM","SILVER / SAGE","MOLTEN COPPER","CHEMICAL OCEAN","SILVER NITRATE","PSYCHEDELIC REVERSAL","INDIAN INK"];
@@ -153,6 +155,7 @@ impl LiquidLight{
   let bank=bank.min(18);
   if self.bank==bank{return;}
   self.bank=bank;
+  self.chapter_banks[BANK_CHAPTER[bank]]=bank;
   self.focus=match bank{16=>self.recipe,17=>self.film_look,18=>self.set_slot,_=>0};
   self.sync_bank_row();
  }
@@ -290,6 +293,7 @@ impl App for LiquidLight{
    600=>self.set_bank(v.clamp(0,18) as usize),
    601=>self.set_focus(v.clamp(0,12) as usize),
    602=>{let enabled=v!=0;if enabled&&!self.native_bank_mode{self.sync_bank_row();}self.native_bank_mode=enabled;},
+   603=>{let bank=self.chapter_banks[v.clamp(0,7) as usize];self.set_bank(bank);},
    100..=111=>self.choose_dye((cmd-100) as usize),
    120..=122=>{let k=(cmd-120) as usize;self.rgb[k]=v.clamp(0,255);self.custom=true;self.send_rgb();}
    130..=135=>{self.carrier=(cmd-130) as usize;self.set("carrier",self.carrier as f32);}
@@ -399,7 +403,7 @@ impl App for LiquidLight{
  }
  fn draw(&mut self,fb:&mut FrameBuffer){use embedded_graphics::{prelude::*,pixelcolor::Rgb565,mono_font::MonoTextStyle,text::Text};let _=fb.clear(Rgb565::BLACK);let style=MonoTextStyle::new(&crate::spleen_fonts::SPLEEN_6X12,Rgb565::WHITE);let rows=self.slint_rows();let top=self.selected.saturating_sub(6);for (i,(a,b,_)) in rows.iter().enumerate().skip(top).take(7){let _=Text::new(&format!("{} {}: {}",if i==self.selected{">"}else{" "},a,b),Point::new(8,18+(i-top) as i32*17),style).draw(fb);}}
 }
-fn new_liquid_light()->LiquidLight{LiquidLight{child:None,tx:None,selected:0,held:[false;16],native_bank_mode:false,bank:0,focus:0,speed:30,viscosity:70,density:100,zoom:95,grain:28,palette:1,view:0,pause:false,black:false,agitation:55,plate:0,ripple:0,wheel:0,layer:0,mirror:0,preset:0,material:[40,0,0,0,0,0],optics:[20,160,44,7,-4,100,36,100,71,70],macro_mode:2,dye:0,drop_size:55,spread:85,drop_x:50,drop_y:50,physical:true,merging:55,tension:65,carrier:0,recipe:0,interaction:[45,35,120,70],target_plate:0,overlap:0,gap:100,mobility:55,flow:[72,55,80],detail:[65,45],rgb:[255,10,138],custom:false,pressure_solver:true,viscosity_ratio:80,injection_pressure:100,film_look:0,film_amount:100,film_finish:[30,25,20],lab:[0,50,0,0,0],mod_amount:0,video_amount:65,video_mode:0,set_slot:0,surface:0,meniscus:65,contact:75,morphology:80,rounding:85,settling:0,drainage:0,surface_flow:0,interference:0,extension:0,stretch_angle:0,stretch_radius:25,detail_transport:100,dish_density:85,last_mod:Instant::now(),gesture:0.,midi:0.,routes:[100;7],audio_seq:0,audio_seen:Instant::now()-Duration::from_secs(1),feedback:None,projector_error:std::sync::Arc::new(Mutex::new(None)),audio_packet:None,status:"Select to start".into()}}
+fn new_liquid_light()->LiquidLight{LiquidLight{child:None,tx:None,selected:0,held:[false;16],native_bank_mode:false,bank:0,focus:0,chapter_banks:CHAPTER_DEFAULTS,speed:30,viscosity:70,density:100,zoom:95,grain:28,palette:1,view:0,pause:false,black:false,agitation:55,plate:0,ripple:0,wheel:0,layer:0,mirror:0,preset:0,material:[40,0,0,0,0,0],optics:[20,160,44,7,-4,100,36,100,71,70],macro_mode:2,dye:0,drop_size:55,spread:85,drop_x:50,drop_y:50,physical:true,merging:55,tension:65,carrier:0,recipe:0,interaction:[45,35,120,70],target_plate:0,overlap:0,gap:100,mobility:55,flow:[72,55,80],detail:[65,45],rgb:[255,10,138],custom:false,pressure_solver:true,viscosity_ratio:80,injection_pressure:100,film_look:0,film_amount:100,film_finish:[30,25,20],lab:[0,50,0,0,0],mod_amount:0,video_amount:65,video_mode:0,set_slot:0,surface:0,meniscus:65,contact:75,morphology:80,rounding:85,settling:0,drainage:0,surface_flow:0,interference:0,extension:0,stretch_angle:0,stretch_radius:25,detail_transport:100,dish_density:85,last_mod:Instant::now(),gesture:0.,midi:0.,routes:[100;7],audio_seq:0,audio_seen:Instant::now()-Duration::from_secs(1),feedback:None,projector_error:std::sync::Arc::new(Mutex::new(None)),audio_packet:None,status:"Select to start".into()}}
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     let _ = ctx;
     Box::new(new_liquid_light())
@@ -430,6 +434,20 @@ mod bank_tests{
   app.set_bank(18);app.set_focus(7);app.activate_focus();
   assert_eq!(app.set_slot,7);
   assert_eq!(app.slint_rows().len(),109);
+ }
+ #[test]
+ fn chapter_remembers_last_bank_without_changing_recipe(){
+  let mut app=new_liquid_light();
+  app.set_bank(13);
+  app.slint_pointer_pick(603.,0.);
+  assert_eq!(app.bank,0);
+  app.slint_pointer_pick(603.,2.);
+  assert_eq!(app.bank,13);
+  app.set_bank(18);
+  app.slint_pointer_pick(603.,1.);
+  app.slint_pointer_pick(603.,6.);
+  assert_eq!(app.bank,18);
+  assert_eq!(app.recipe,0);
  }
  #[test]
  fn every_bank_has_valid_focus_and_legacy_rows(){

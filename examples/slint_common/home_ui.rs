@@ -207,7 +207,7 @@ slint::slint! {
         // Retro's full-screen game view -- see `DeviceFrame.hide-chrome`'s
         // own doc comment.
         boot-screen: root.splash-active;
-        hide-chrome: root.splash-active || (!root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45 || root.active-kind == 51)));
+        hide-chrome: root.splash-active || (root.liquid-active && !root.liquid-advanced) || (!root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45 || root.active-kind == 51)));
         in-out property <color> live-accent: #FFA21F;
         in-out property <color> live-bg: #000000;
         // The active app's own text-ink color (white by default,
