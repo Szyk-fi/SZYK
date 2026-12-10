@@ -95,10 +95,10 @@ export component PsychePanel inherits Rectangle {
                 Text {text:root.values[13]<0.5?"NO BUFFER":"SIGNAL \{(root.values[19]*100) as int}%"; color:#b6b6b6; font-size:10px; vertical-alignment:center; horizontal-alignment:center;}
             }
         }
-        PerformanceRail {height:29px; labels:["PLAY","OPTICS","AUDIO","ENGINE","PATCH","MACROS","LAYERS","GRAPH"];selected:root.bank;select-bank(i)=>{root.action(i<4?60+i:63+i,0);}}
+        PerformanceRail {height:29px; labels:["PLAY","OPTICS","AUDIO","ENGINE","PATCH","MACROS","LAYERS","GRAPH","PRESETS"];selected:root.bank;select-bank(i)=>{root.action(i<4?60+i:63+i,0);}}
         // Constant bank footprint; only the controls below the rail change.
         Rectangle {
-            height:root.bank==4||root.bank==6||root.bank==7? (root.portrait?192px:170px):(root.portrait?152px:132px); background:#080808; clip:true;
+            height:root.bank==4||root.bank==6||root.bank==7||root.bank==8? (root.portrait?192px:170px):(root.portrait?152px:132px); background:#080808; clip:true;
             if root.bank<2: VerticalLayout {
                 spacing:4px;
                 Text {height:16px; text:root.bank==0?"LIVE PERFORMANCE":"OPTICAL TRANSFORM"; color:#999999; font-size:10px;}
@@ -227,6 +227,24 @@ export component PsychePanel inherits Rectangle {
                     height:23px;spacing:3px;
                     PsyKey {label:"CLEAR NODE";activate=>{root.action(202,0);}}
                     PsyKey {label:"CLEAR HISTORY";activate=>{root.action(203,0);}}
+                }
+            }
+            if root.bank==8: VerticalLayout {
+                spacing:3px;
+                Text {height:17px;text:root.state[76];color:#c7dca2;font-size:12px;overflow:elide;}
+                HorizontalLayout {
+                    height:28px;spacing:3px;
+                    for i in 8:PsyKey {label:root.values[78+i]>0.5?"\{i+1} *":"\{i+1}";lit:root.values[75]==i;activate=>{root.action(210,i);}}
+                }
+                HorizontalLayout {
+                    height:28px;spacing:3px;
+                    PsyKey {label:root.values[86]>0.5?"CONFIRM OVERWRITE":"SAVE PATCH";activate=>{root.action(211,0);}}
+                    PsyKey {label:"RECALL PATCH";activate=>{root.action(212,0);}}
+                }
+                HorizontalLayout {
+                    spacing:3px;
+                    PsyFader {label:"FACTORY PATCH";display:["PATINA FILAMENT","EMBER INTERFERENCE","PRISMATIC VORTEX","SILVER INTERFERENCE"][root.values[77] as int];value:root.values[77]/3;edit(v)=>{root.action(213,round(v*3));}}
+                    PsyKey {label:"RECALL FACTORY";activate=>{root.action(214,0);}}
                 }
             }
             if root.bank==3: VerticalLayout {
