@@ -92,10 +92,10 @@ export component PsychePanel inherits Rectangle {
                 Text {text:root.values[13]<0.5?"NO BUFFER":"SIGNAL \{(root.values[19]*100) as int}%"; color:#b6b6b6; font-size:10px; vertical-alignment:center; horizontal-alignment:center;}
             }
         }
-        PerformanceRail {height:29px; labels:["PLAY","OPTICS","AUDIO","ENGINE","PATCH","MACROS"];selected:root.bank;select-bank(i)=>{root.action(i<4?60+i:63+i,0);}}
+        PerformanceRail {height:29px; labels:["PLAY","OPTICS","AUDIO","ENGINE","PATCH","MACROS","LAYERS"];selected:root.bank;select-bank(i)=>{root.action(i<4?60+i:63+i,0);}}
         // Constant bank footprint; only the controls below the rail change.
         Rectangle {
-            height:root.bank==4? (root.portrait?192px:170px):root.bank==5? (root.portrait?152px:132px):(root.portrait?152px:132px); background:#080808; clip:true;
+            height:root.bank==4||root.bank==6? (root.portrait?192px:170px):(root.portrait?152px:132px); background:#080808; clip:true;
             if root.bank<2: VerticalLayout {
                 spacing:4px;
                 Text {height:16px; text:root.bank==0?"LIVE PERFORMANCE":"OPTICAL TRANSFORM"; color:#999999; font-size:10px;}
@@ -172,6 +172,31 @@ export component PsychePanel inherits Rectangle {
                         label:"MACRO \{r*4+i+1}";value:root.values[40+r*4+i];
                         focused:root.values[12]==r*4+i;
                         edit(v)=>{root.action(160+r*4+i,v);}
+                    }
+                }
+            }
+            if root.bank==6: VerticalLayout {
+                spacing:3px;
+                HorizontalLayout {
+                    height:25px;spacing:3px;
+                    PsyKey {label:root.values[52]>0.5?"LAYER B ON":"LAYER B OFF";lit:root.values[52]>0.5;activate=>{root.action(170,0);}}
+                    for i in 5:PsyKey {label:["MIX","SCREEN","ADD","MULT","DIFF"][i];lit:root.values[55]==i;activate=>{root.action(173,i);}}
+                    PsyKey {label:"CLEAR TRAIL";activate=>{root.action(181,0);}}
+                }
+                HorizontalLayout {
+                    spacing:3px;
+                    PsyFader {label:"GENERATOR B";display:root.state[63];value:root.values[53]/15;edit(v)=>{root.action(171,round(v*15));}}
+                    PsyFader {label:"PALETTE B";display:["PATINA","SILVER","ACID","EMBER"][root.values[54] as int];value:root.values[54]/3;edit(v)=>{root.action(172,round(v*3));}}
+                    for i in 3:PsyFader {
+                        label:["OPACITY","ECHO","MOTION"][i];value:root.values[56+i];
+                        focused:root.values[12]==i;edit(v)=>{root.action(174+i,v);}
+                    }
+                }
+                HorizontalLayout {
+                    spacing:3px;
+                    for i in 4:PsyFader {
+                        label:["SCALE","DETAIL","COLOR","BASS MIX"][i];value:root.values[59+i];
+                        focused:root.values[12]==i+3;edit(v)=>{root.action(177+i,v);}
                     }
                 }
             }
