@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline LIQUID LIGHT V19 clip export; run with --help for options."""
+"""Offline LIQUID LIGHT V26 clip export; run with --help for options."""
 import argparse
 import hashlib
 import json
@@ -53,14 +53,16 @@ def main():
     p.add_argument("--mod-amount", type=float, default=0.6, help="audio modulation master amount, 0..1")
     p.add_argument("--loop-video", action="store_true", help="loop short video sources")
     p.add_argument("--surface", choices=("combined","a","b","dual","triple"), default="combined")
-    p.add_argument("--optics", type=float, default=0.0, help="enhanced meniscus optics amount, 0..1")
+    p.add_argument("--optics", type=float, default=0.65, help="enhanced meniscus optics amount, 0..1")
+    p.add_argument("--contact", type=float, default=0.75, help="conservative contact reconstruction, 0..1")
+    p.add_argument("--morphology", type=float, default=0.8, help="irregular initial dish geometry, 0..1")
     args = p.parse_args()
     if not 1 <= args.frames <= MAX_FRAMES:
         p.error("frames must be 1..1800")
     if any(n < 320 or n > 4096 or n % 2 for n in (args.width, args.height)):
         p.error("width and height must be even and between 320 and 4096")
-    if not 0 <= args.optics <= 1:
-        p.error("optics must be 0..1")
+    if not all(0 <= v <= 1 for v in (args.optics, args.contact, args.morphology)):
+        p.error("optics, contact and morphology must be 0..1")
     if args.audio_react and not args.audio:
         p.error("--audio-react requires --audio")
     if not 20 <= args.bpm <= 300 or not 0 <= args.mod_amount <= 1:
@@ -97,7 +99,8 @@ def main():
                ROVE_LIQUID_CAPTURE_FRAMES=str(args.frames), ROVE_LIQUID_SHOW_PRESET=str(args.preset),
                ROVE_LIQUID_QUALITY=args.quality,
                ROVE_LIQUID_SURFACE=str(("combined","a","b","dual","triple").index(args.surface)),
-               ROVE_LIQUID_OPTICS=str(args.optics))
+               ROVE_LIQUID_OPTICS=str(args.optics),
+               ROVE_LIQUID_CONTACT=str(args.contact), ROVE_LIQUID_NATURAL_INIT=str(args.morphology))
     if args.tape:
         env["ROVE_LIQUID_REPLAY"] = str(args.tape)
     with tempfile.TemporaryDirectory(prefix="frames-", dir=output) as temp:
@@ -145,7 +148,7 @@ def main():
         finally:
             clip.unlink(missing_ok=True)
         manifest = {
-            "schema": 3, "audio_react": args.audio_react, "bpm": args.bpm, "mod_amount": args.mod_amount,
+            "schema": 4, "contact": args.contact, "morphology": args.morphology, "audio_react": args.audio_react, "bpm": args.bpm, "mod_amount": args.mod_amount,
             "generated_tape_sha256": digest(generated_tape) if generated_tape else None, "surface": args.surface, "optics": args.optics, "sources": sources, "loop_video": args.loop_video, "preset": args.preset, "frames": args.frames, "fps": FPS,
             "width": args.width, "height": args.height, "quality_requested": args.quality,
             "helper_sha256": digest(helper), "raw_frame_sha256": hashes,
