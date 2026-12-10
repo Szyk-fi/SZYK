@@ -1,3 +1,4 @@
+import { PerformanceRail } from "performance_rail.slint";
 // LIQUID LIGHT performance surface. Only the bottom fader bank changes.
 // Absolute-touch sliders follow the same track/fill convention as device_frame.slint.
 // Preview pixels come from the real projector; no placeholder animation.
@@ -61,6 +62,19 @@ component LiquidKey inherits Rectangle {
     TouchArea { clicked => { root.activate(); } }
 }
 
+component LiquidDetailKey inherits Rectangle {
+    in property <string> label;
+    in property <string> readout;
+    callback activate();
+    horizontal-stretch: 1;
+    min-width: 0px;
+    background: #171d1a; border-radius: 4px; border-width: 1px;
+    border-color: detail-touch.pressed ? #e4be84 : #2b3430;
+    Text { x: 7px; y: 5px; width: max(0px,parent.width - 14px); height: 14px; text: root.label; font-family: "Space Grotesk"; color: #b6c0b9; font-size: 11px; overflow: elide; }
+    Text { x: 7px; y: 20px; width: max(0px,parent.width - 14px); height: 16px; text: root.readout; font-family: "JetBrains Mono"; color: #e4be84; font-size: 12px; overflow: elide; }
+    Text { x: 7px; y: parent.height - 14px; width: max(0px,parent.width - 14px); height: 12px; text: root.readout == "SELECT" ? "TRIGGER" : "CHANGE"; color: #89968f; font-size: 9px; overflow: elide; }
+    detail-touch := TouchArea { clicked => { root.activate(); } }
+}
 export component LiquidPanel inherits Rectangle {
     in property <[string]> state;
     in property <[float]> values;
@@ -79,6 +93,12 @@ export component LiquidPanel inherits Rectangle {
     property <[int]> bank-commands: root.bank == 0 ? [241,152,242,150,151,205] : root.bank == 1 ? [243,240,229,231,247,248] : root.bank == 2 ? [120,121,122,177,192,193] : root.bank == 3 ? [154,228,153,163,164,194] : root.bank == 4 ? [220,221,222,223,224,225,226] : root.bank == 5 ? [200,201,202,203,204,167] : [153,206,246,205,229,241];
     property <[float]> bank-minima: root.bank == 0 ? [0,0,0,8,0,0] : root.bank == 1 ? [0,0,0,0,0,0] : root.bank == 2 ? [0,0,0,0,0,0] : root.bank == 3 ? [20,0,0,0,0,0] : root.bank == 4 ? [0,0,0,0,0,0,0] : root.bank == 5 ? [0,0,0,-100,-100,0] : [0,0,0,0,0,0];
     property <[float]> bank-maxima: root.bank == 0 ? [200,200,100,160,200,100] : root.bank == 1 ? [100,100,100,100,100,100] : root.bank == 2 ? [255,255,255,100,100,100] : root.bank == 3 ? [300,100,100,100,100,100] : root.bank == 4 ? [100,100,100,100,100,100,100] : root.bank == 5 ? [120,100,100,100,100,300] : [100,100,100,100,100,200];
+    // All former Expert rows stay on the live performance surface.
+    property <[int]> detail-rows: root.bank == 7 ? [5,12,16,21,38,93] : root.bank == 8 ? [3,17,18,19,20,44] : root.bank == 9 ? [42,43,48,45,46,54] : root.bank == 10 ? [22,23,24,25,26,27] : root.bank == 11 ? [4,7,28,29,30,13] : root.bank == 12 ? [31,32,33,34,35,36,37] : root.bank == 13 ? [57,58,67,68,14] : root.bank == 14 ? [59,60,61,96,98,99] : [101,102,103,104,105];
+    property <[string]> detail-labels: root.bank == 7 ? ["DYE SET","GLASS","MIRROR","PRESET","SIM MODE","SURFACE"] : root.bank == 8 ? ["DENSITY","DYE A","DYE B","DYE C","CLEAR","DRIP"] : root.bank == 9 ? ["PIPETTE X","PIPETTE Y","OIL BUBBLE","PHYSICAL","MERGING","CONTRAST"] : root.bank == 10 ? ["BRANCH","MICRO BUBBLES","WET EDGE","SEDIMENT","HOTSPOT","BLOOM"] : root.bank == 11 ? ["ZOOM","GRAIN","FEATHER","ROUNDNESS","VIGNETTE","RIPPLE"] : root.bank == 12 ? ["OFFSET X","OFFSET Y","SCALE","ROTATION","DENSITY","SPEED","VISCOSITY"] : root.bank == 13 ? ["GLASS GAP","MOBILITY","SOLVER","VISC. RATIO","COLOUR WHEEL"] : root.bank == 14 ? ["FINGERING","ACTIVITY","FILAMENT","NEXT MORPH","SETTLING","DRAINAGE"] : ["THIN FILM","EXTENSION","ANGLE","RADIUS","TRANSPORT"];
+    property <[bool]> detail-numeric: root.bank == 7 ? [false,false,false,false,false,false] : root.bank == 8 ? [true,false,false,false,false,false] : root.bank == 9 ? [true,true,false,false,true,true] : root.bank == 10 ? [true,true,true,true,true,true] : root.bank == 11 ? [true,true,true,true,true,true] : root.bank == 12 ? [true,true,true,true,true,true,true] : root.bank == 13 ? [true,true,false,true,true] : root.bank == 14 ? [true,true,true,true,true,true] : [true,true,true,true,true];
+    property <[float]> detail-minima: root.bank == 7 ? [0,0,0,0,0,0] : root.bank == 8 ? [20,0,0,0,0,0] : root.bank == 9 ? [0,0,0,0,0,0] : root.bank == 10 ? [0,0,0,0,0,0] : root.bank == 11 ? [55,0,2,20,0,0] : root.bank == 12 ? [-30,-30,50,-314,20,0,0] : root.bank == 13 ? [30,0,0,2,0] : root.bank == 14 ? [0,0,0,0,0,0] : [0,-100,-180,6,0];
+    property <[float]> detail-maxima: root.bank == 7 ? [1,1,1,1,1,1] : root.bank == 8 ? [200,1,1,1,1,1] : root.bank == 9 ? [100,100,1,1,100,100] : root.bank == 10 ? [100,100,100,100,100,100] : root.bank == 11 ? [300,100,250,480,100,100] : root.bank == 12 ? [30,30,200,314,200,200,100] : root.bank == 13 ? [200,100,1,200,100] : root.bank == 14 ? [100,100,100,100,100,100] : [100,100,180,45,100];
     background: #0e1310; clip: true;
     VerticalLayout {
         padding: 6px; spacing: 5px;
@@ -191,19 +211,40 @@ export component LiquidPanel inherits Rectangle {
         }
         if !root.projection-only : VerticalLayout {
             spacing: 4px;
+            // Tap or drag either rail; only the parameter strip changes.
             HorizontalLayout {
                 height: 25px; spacing: 4px;
-                for name[k] in ["PLAY","SHAPE","COLOUR","GLASS","AUDIO","LAB","MIX"] : LiquidKey {
-                    label: name; selected: root.bank == k; activate => { root.bank = k; }
-                }
-                LiquidKey { width: 64px; label: "EXPERT"; activate => { root.advanced(); } }
+                Text { width: 52px; text: "LIVE"; color: #e4be84; font-size: 10px; vertical-alignment: center; }
+                PerformanceRail { labels: ["PLAY","SHAPE","COLOUR","GLASS","AUDIO","LAB","MIX"]; selected: root.bank < 7 ? root.bank : -1; select-bank(i) => { root.bank = i; } }
             }
             HorizontalLayout {
+                height: 25px; spacing: 4px;
+                Text { width: 52px; text: "DETAIL"; color: #a7b3a9; font-size: 10px; vertical-alignment: center; }
+                PerformanceRail { labels: ["PROJECT","DYES","PIPETTE","TEXTURE","LENS","LAYER B","MATERIAL","FLOW","STRETCH"]; selected: root.bank >= 7 ? root.bank - 7 : -1; select-bank(i) => { root.bank = 7 + i; } }
+            }
+            if root.bank < 7 : HorizontalLayout {
                 height: 52px; spacing: 4px;
                 for param[k] in root.bank-labels : LiquidFader {
                     label: param; readout: root.state[root.bank-rows[k]];
                     value: root.values[root.bank-indices[k]]; minimum: root.bank-minima[k]; maximum: root.bank-maxima[k];
                     change(v) => { root.action(root.bank-commands[k],v); }
+                }
+            }
+            if root.bank >= 7 : HorizontalLayout {
+                height: 52px; spacing: 4px;
+                for row[k] in root.detail-rows : Rectangle {
+                    horizontal-stretch: 1; min-width: 0px; background: transparent;
+                    if root.detail-numeric[k] : LiquidFader {
+                        width: parent.width; height: parent.height;
+                        label: root.detail-labels[k]; readout: root.state[row];
+                        value: root.values[39+row]; minimum: root.detail-minima[k]; maximum: root.detail-maxima[k];
+                        change(v) => { root.action(400+row,v); }
+                    }
+                    if !root.detail-numeric[k] : LiquidDetailKey {
+                        width: parent.width; height: parent.height;
+                        label: root.detail-labels[k]; readout: root.state[row];
+                        activate => { root.action(300+row,0); }
+                    }
                 }
             }
             HorizontalLayout {
@@ -221,7 +262,7 @@ export component LiquidPanel inherits Rectangle {
         HorizontalLayout {
             height: 16px; spacing: 5px;
             Text { text: root.state[0]; font-size: 10px; color: #acb7ac; horizontal-stretch: 1; overflow: elide; }
-            Text { text: root.bank == 1 && !root.projection-only ? "PACKING APPLIES ON RESET" : root.state[9] == "ON" ? "PAUSED" : "LIVE PROJECTION"; font-size: 10px; color: #e4be84; }
+            Text { text: (root.bank == 1 || root.bank == 14) && !root.projection-only ? "NEXT DISH SETTINGS APPLY ON RESET" : root.state[9] == "ON" ? "PAUSED" : "LIVE PROJECTION"; font-size: 10px; color: #e4be84; }
         }
     }
 }

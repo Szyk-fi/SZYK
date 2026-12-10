@@ -290,6 +290,50 @@ impl App for LiquidLight{
    192..=194=>{let k=(cmd-192) as usize;self.film_finish[k]=v.clamp(0,100);self.set(["halation","filmgrain","lampdrift"][k],self.film_finish[k] as f32/100.);}
    177=>{self.film_amount=v.clamp(0,100);self.set("filmamount",self.film_amount as f32/100.);}
    164=>{self.detail[1]=v.clamp(0,100);self.set("capillary",self.detail[1] as f32/100.);}
+   // Reuse the physical action handler for former Expert choice and trigger rows.
+   305|312|316|321|338|393|317|318|319|320|344|348|345|367=>{
+    let old=self.selected;self.selected=(cmd-300) as usize;self.action();self.selected=old;
+   }
+   // Absolute faders use the original bounds and projector commands.
+   403=>{self.density=v.clamp(20,200);self.set("density",self.density as f32/100.);}
+   404=>{self.zoom=v.clamp(55,300);self.set("zoom",self.zoom as f32/100.);}
+   407=>{self.grain=v.clamp(0,100);self.set("grain",self.grain as f32/1000.);}
+   413=>{self.ripple=v.clamp(0,100);self.set("ripple",self.ripple as f32/100.);}
+   414=>{self.wheel=v.clamp(0,100);self.set("wheel",self.wheel as f32/100.);}
+   422=>{self.material[0]=v.clamp(0,100);self.set(MATERIAL[0],self.material[0] as f32/100.);}
+   423=>{self.material[1]=v.clamp(0,100);self.set(MATERIAL[1],self.material[1] as f32/100.);}
+   424=>{self.material[2]=v.clamp(0,100);self.set(MATERIAL[2],self.material[2] as f32/100.);}
+   425=>{self.material[3]=v.clamp(0,100);self.set(MATERIAL[3],self.material[3] as f32/100.);}
+   426=>{self.material[4]=v.clamp(0,100);self.set(MATERIAL[4],self.material[4] as f32/100.);}
+   427=>{self.material[5]=v.clamp(0,100);self.set(MATERIAL[5],self.material[5] as f32/100.);}
+   428=>{self.optics[0]=v.clamp(2,250);self.sync_optic(0);}
+   429=>{self.optics[1]=v.clamp(20,480);self.sync_optic(1);}
+   430=>{self.optics[2]=v.clamp(0,100);self.sync_optic(2);}
+   431=>{self.optics[3]=v.clamp(-30,30);self.sync_optic(3);}
+   432=>{self.optics[4]=v.clamp(-30,30);self.sync_optic(4);}
+   433=>{self.optics[5]=v.clamp(50,200);self.sync_optic(5);}
+   434=>{self.optics[6]=v.clamp(-314,314);self.sync_optic(6);}
+   435=>{self.optics[7]=v.clamp(20,200);self.sync_optic(7);}
+   436=>{self.optics[8]=v.clamp(0,200);self.sync_optic(8);}
+   437=>{self.optics[9]=v.clamp(0,100);self.sync_optic(9);}
+   442=>{self.drop_x=v.clamp(0,100);}
+   443=>{self.drop_y=v.clamp(0,100);}
+   446=>{self.merging=v.clamp(0,100);self.set("merge",self.merging as f32/100.);}
+   454=>{self.interaction[3]=v.clamp(0,100);self.set(INTERACTION[3],self.interaction[3] as f32/100.);}
+   457=>{self.gap=v.clamp(30,200);self.set("glassgap",self.gap as f32/100.);}
+   458=>{self.mobility=v.clamp(0,100);self.set("mobility",self.mobility as f32/100.);}
+   459=>{self.flow[0]=v.clamp(0,100);self.set("fingering",self.flow[0] as f32/100.);}
+   460=>{self.flow[1]=v.clamp(0,100);self.set("marangoni",self.flow[1] as f32/100.);}
+   461=>{self.flow[2]=v.clamp(0,100);self.set("filament",self.flow[2] as f32/100.);}
+   468=>{self.viscosity_ratio=v.clamp(2,200);self.set("viscosityratio",self.viscosity_ratio as f32/10.);}
+   496=>{self.morphology=v.clamp(0,100);self.set("morphology",self.morphology as f32/100.);}
+   498=>{self.settling=v.clamp(0,100);self.set("settling",self.settling as f32/100.);}
+   499=>{self.drainage=v.clamp(0,100);self.set("drainage",self.drainage as f32/100.);}
+   501=>{self.interference=v.clamp(0,100);self.set("interference",self.interference as f32/100.);}
+   502=>{self.extension=v.clamp(-100,100);self.set("extension",self.extension as f32/100.);}
+   503=>{self.stretch_angle=v.clamp(-180,180);self.set("stretchangle",(self.stretch_angle as f32).to_radians());}
+   504=>{self.stretch_radius=v.clamp(6,45);self.set("stretchradius",self.stretch_radius as f32/100.);}
+   505=>{self.detail_transport=v.clamp(0,100);self.set("detailtransport",self.detail_transport as f32/100.);}
    _=>{}
   }
  }
