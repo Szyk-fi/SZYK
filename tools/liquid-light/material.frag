@@ -9,7 +9,7 @@ layout(location=2) out vec4 waterOut;
 layout(location=3) out vec4 filmOut;
 uniform sampler2D filmIn,darcyVelocity;
 uniform int physicalFlow;
-uniform float filmMobility,fingering,marangoni,filament,micrograin,capillary,naturalInit;
+uniform float filmMobility,fingering,marangoni,filament,micrograin,capillary,naturalInit,detailTransport,dishDensity;
 uniform sampler2D phaseIn,oilIn,waterIn;
 uniform int reset,drip,carrier,recipe;
 uniform float time,seed,speed,viscosity,tension,diffusion,bleed,branching,spread,radius,pressure;
@@ -62,6 +62,22 @@ float activity(vec2 p){vec4 w=texture(waterIn,safeUV(p));vec4 o=texture(oilIn,sa
 // in both adjoining cells, so mass leaves one cell and enters the other.
 // Raw phase channels are material amounts, not renormalized fractions.
 // The projector and pressure coefficients normalize by local total volume.
+// Same-carrier slope reconstruction. With diffusion D, the largest
+// reconstructed outgoing concentration is at most (1.5-.25*D)
+// times the donor. Advective outflow <= (V-.65)/V <= .519;
+// diffusion removes <= .30*D, leaving a nonnegative donor budget.
+vec3 minmod(vec3 a,vec3 b){return .5*(sign(a)+sign(b))*min(abs(a),abs(b));}
+vec4 pigmentFace(sampler2D ink,int k,ivec2 donor,ivec2 direction,ivec2 sz,vec4 pd,float courant){
+ vec4 m=texelFetch(ink,donor,0);
+ if(pd[k]<1e-6)return m;
+ ivec2 back=clamp(donor-direction,ivec2(0),sz-1),ahead=clamp(donor+direction,ivec2(0),sz-1);
+ vec4 pb=texelFetch(phaseIn,back,0),pa=texelFetch(phaseIn,ahead,0);
+ float pure=min(pd[k]/max(dot(pd,vec4(1)),1e-8),min(pb[k]/max(dot(pb,vec4(1)),1e-8),pa[k]/max(dot(pa,vec4(1)),1e-8)));
+ if(pure<.9)return m;
+ vec3 c=m.rgb/pd[k],cb=texelFetch(ink,back,0).rgb/max(pb[k],1e-8),ca=texelFetch(ink,ahead,0).rgb/max(pa[k],1e-8);
+ float amount=.5*(1.-abs(courant))*(1.-.5*clamp(diffusion,0.,1.))*clamp(detailTransport,0.,1.);
+ return vec4(m.rgb+pd[k]*amount*minmod(c-cb,ca-c),m.a);
+}
 void conservativeStep(){
  ivec2 c=ivec2(gl_FragCoord.xy),sz=textureSize(phaseIn,0);
  vec4 ph=texelFetch(phaseIn,c,0),o=texelFetch(oilIn,c,0),w=texelFetch(waterIn,c,0);
@@ -86,10 +102,16 @@ void conservativeStep(){
   float flux=clamp(request,-backward,forward);
   float courant=flux/(flux>=0.?vc:vn);
   phaseDelta-=courant*(courant>=0.?ph:pn);
-  oilDelta-=courant*(courant>=0.?o:on);
-  waterDelta-=courant*(courant>=0.?w:wn);
-  // Symmetric pairwise diffusion: opposite signs in adjacent cells.
-  // .075 per face leaves enough donor mass after max .60 advective loss.
+  if(detailTransport>0.&&flux!=0.){
+   ivec2 donor=flux>=0.?c:nb,direction=flux>=0.?dir:-dir;
+   vec4 pd=flux>=0.?ph:pn;
+   oilDelta-=courant*pigmentFace(oilIn,0,donor,direction,sz,pd,courant);
+   waterDelta-=courant*pigmentFace(waterIn,1,donor,direction,sz,pd,courant);
+  }else{
+   oilDelta-=courant*(courant>=0.?o:on);
+   waterDelta-=courant*(courant>=0.?w:wn);
+  }
+  // Symmetric diffusion budget is included in the reconstruction limiter.
   oilDelta.rgb+=.075*diffusion*min(ph.x,pn.x)*(on.rgb/max(pn.x,.000001)-oc);
   waterDelta.rgb+=.075*diffusion*min(ph.y,pn.y)*(wn.rgb/max(pn.y,.000001)-wc);
   filmLap+=texelFetch(filmIn,nb,0)-film;
@@ -154,6 +176,20 @@ void main(){
    float lens=1.-smoothstep(-.0012,.0012,naturalPockets(p,16.,seed+319.,.18,.24));
    float open=clamp(1.-oil-clear,0.,1.);
    gas=mix(gas,min(open,max(gas,lens*open*.97*smoothstep(.33,.56,fold))),naturalInit);
+  }
+  if(dishDensity>0.){
+   // Packed smooth union of large and medium lenses. Increasing density
+   // expands real carrier coverage only on reset, not optical exposure.
+   float a=naturalPockets(p,4.7,seed+7.,.98,.52);
+   float b=naturalPockets(p,11.,seed+31.,.70,.30)+.009;
+   float h=clamp(.5+.5*(b-a)/.008,0.,1.);
+   float packed=mix(b,a,h)-.008*h*(1.-h)-.006;
+   float coverage=1.-smoothstep(-.0015,.0015,packed+.10*(1.-dishDensity));
+   oil=max(oil,coverage);
+   clear=min(clear,(1.-oil)*.4);gas=min(gas,max(1.-oil-clear,0.)*.4);
+   // Sparse gas lenses displace oil too, rather than only occupying gaps.
+   float innerGas=(1.-smoothstep(-.001,.001,naturalPockets(p,23.,seed+501.,.23,.20)))*oil*dishDensity;
+   oil-=innerGas;gas+=innerGas;
   }
   phaseOut=normalized(vec4(oil,1.-oil-clear-gas,clear,gas));
   // Distinct dye concentrations in each carrier, not painted surface highlights.
