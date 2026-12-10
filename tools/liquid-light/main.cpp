@@ -55,7 +55,7 @@ int main(int argc,char** argv){
  const int requestedWidth=dimension("ROVE_LIQUID_WIDTH",1280),requestedHeight=dimension("ROVE_LIQUID_HEIGHT",720);
  // Offline rendering is intentionally independent of live input and asynchronous video.
  if(offline&&((argc>2&&std::string(argv[2])=="--control")||std::getenv("ROVE_LIQUID_VIDEO")||std::getenv("ROVE_LIQUID_FULLSCREEN"))){std::fprintf(stderr,"Offline capture cannot use live control, video or fullscreen\n");SDL_Quit();return 1;}
- SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT V28 DEV",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,requestedWidth,requestedHeight,SDL_WINDOW_OPENGL|(offline?0:SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI));
+ SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT V29 DEV",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,requestedWidth,requestedHeight,SDL_WINDOW_OPENGL|(offline?0:SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI));
  if(!w){std::fprintf(stderr,"SDL window: %s\n",SDL_GetError());SDL_Quit();return 1;}SDL_GLContext ctx=SDL_GL_CreateContext(w);if(!ctx){std::fprintf(stderr,"OpenGL context: %s\n",SDL_GetError());SDL_DestroyWindow(w);SDL_Quit();return 1;}SDL_GL_SetSwapInterval(offline?0:1);if(std::getenv("ROVE_LIQUID_FULLSCREEN"))SDL_SetWindowFullscreen(w,SDL_WINDOW_FULLSCREEN_DESKTOP);
  std::fprintf(stderr,"LIQUID GL %s / %s\n",reinterpret_cast<const char*>(glGetString(GL_VERSION)),reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
  GLint mrt=0,units=0;glGetIntegerv(GL_MAX_DRAW_BUFFERS,&mrt);glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&units);
@@ -74,9 +74,10 @@ int main(int argc,char** argv){
   FilmFinish filmFinish(root);
   LiquidVideo video;bool videoSource=offline?video.startRaw(std::getenv("ROVE_LIQUID_RAW_VIDEO")):video.start(std::getenv("ROVE_LIQUID_VIDEO"));
   float videoAmount=videoSource?.65f:0.f;int videoMode=0;
-  int surfaceMode=0;float opticsAmount=.65f,cvPressure=0.f;bool cvGate=false;Uint32 cvPressureAt=0,cvGateAt=0;
+  int surfaceMode=0;float opticsAmount=.65f,interferenceAmount=0.f,cvPressure=0.f;bool cvGate=false;Uint32 cvPressureAt=0,cvGateAt=0;
   LocalCvInput cvInput(offline?nullptr:std::getenv("ROVE_LIQUID_CV_PORT"));
   if(const char* x=std::getenv("ROVE_LIQUID_SURFACE"))surfaceMode=std::clamp(std::atoi(x),0,4);
+  if(const char* x=std::getenv("ROVE_LIQUID_INTERFERENCE")){char* end=nullptr;float v=std::strtof(x,&end);if(end!=x&&*end==0&&std::isfinite(v))interferenceAmount=std::clamp(v,0.f,1.f);}
   if(const char* x=std::getenv("ROVE_LIQUID_OPTICS")){float v=std::strtof(x,nullptr);if(std::isfinite(v))opticsAmount=std::clamp(v,0.f,1.f);}
   PerformanceTape tape;
   if(offline)tape.load(std::getenv("ROVE_LIQUID_REPLAY"));
@@ -201,6 +202,8 @@ int main(int argc,char** argv){
    else if(key=="rounding"){materialPlate.setRounding(a);materialB.setRounding(a);}
    else if(key=="settling"){materialPlate.setSettling(a);materialB.setSettling(a);}
    else if(key=="drainage"){materialPlate.setDrainage(a);materialB.setDrainage(a);}
+   else if(key=="surfaceflow"){materialPlate.setSurfaceFlow(a);materialB.setSurfaceFlow(a);}
+   else if(key=="interference")interferenceAmount=std::clamp(a,0.f,1.f);
    else if(key=="cv"&&a>=1&&a<=8&&std::floor(a)==a){float cv=std::clamp(b,-1.f,1.f),u=.5f+.5f*cv;switch(int(a)){
     case 1:cvPressure=cv;cvPressureAt=audioClock();break;case 2:speed=u*2.f;break;case 3:tiltX=cv;break;
     case 4:cvGateAt=audioClock();if(cv>.6f&&!cvGate){queueDrip(cx,cy,carrier);cvGate=true;}else if(cv<.2f)cvGate=false;break;
@@ -311,7 +314,7 @@ int main(int argc,char** argv){
    if(offline)video.advanceRaw();
    if(black){glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);}else{
     const bool finish=surfaceMode<3&&filmLook!=0&&filmAmount>.001f&&(halation+filmGrain+lampDrift)>.001f&&filmFinish.begin(width,height);
-    glUseProgram(project);i(project,"surfaceMode",macroMode==2?surfaceMode:0);f(project,"opticsAmount",opticsAmount);bool videoReady=video.bind(project);f(project,"videoAmount",videoReady?videoAmount:0.f);i(project,"videoMode",videoMode);i(project,"filmLook",filmLook);f(project,"filmAmount",filmAmount);materialPlate.bind(project);materialB.bind(project,true);i(project,"overlapMode",overlapMode);f(project,"glassGap",glassGap);f(project,"materialDepth",materialDepth);f(project,"materialEdge",materialEdge);f(project,"micrograin",micrograin);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,bubbleTex);i(project,"bubbleLayer",3);i(project,"dynamicBubbles",dynamicBubbles);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,tex[4+idx]);i(project,"pigment",2);i(project,"macroMode",macroMode);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,tex[2+idx]);i(project,"liquidB",1);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,tex[idx]);i(project,"liquid",0);f(project,"layer",layer);f(project,"ripple",ripple);f(project,"wheel",wheel);i(project,"mirror",mirror);f(project,"opticalTime",time);f(project,"aspect",float(width)/height);f(project,"zoom",zoom);f(project,"density",density);f(project,"time",time);f(project,"grain",grain);i(project,"viewMode",view);f(project,"feather",feather);f(project,"roundness",roundness);f(project,"vignette",vignette);f(project,"hotspot",hotspot);f(project,"bloom",bloom);f(project,"wetEdge",wetEdge);f(project,"sediment",sediment);f(project,"bubbles",bubbles);v2(project,"layerOffset",offsetX,offsetY);f(project,"layerScale",layerScale);f(project,"layerRotation",layerRotation+modClock*.12f);f(project,"layerDensity",layerDensity);i(project,"palette",palette);glDrawArrays(GL_TRIANGLES,0,3);
+    glUseProgram(project);i(project,"surfaceMode",macroMode==2?surfaceMode:0);f(project,"opticsAmount",opticsAmount);f(project,"interferenceAmount",interferenceAmount);bool videoReady=video.bind(project);f(project,"videoAmount",videoReady?videoAmount:0.f);i(project,"videoMode",videoMode);i(project,"filmLook",filmLook);f(project,"filmAmount",filmAmount);materialPlate.bind(project);materialB.bind(project,true);i(project,"overlapMode",overlapMode);f(project,"glassGap",glassGap);f(project,"materialDepth",materialDepth);f(project,"materialEdge",materialEdge);f(project,"micrograin",micrograin);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,bubbleTex);i(project,"bubbleLayer",3);i(project,"dynamicBubbles",dynamicBubbles);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,tex[4+idx]);i(project,"pigment",2);i(project,"macroMode",macroMode);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,tex[2+idx]);i(project,"liquidB",1);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,tex[idx]);i(project,"liquid",0);f(project,"layer",layer);f(project,"ripple",ripple);f(project,"wheel",wheel);i(project,"mirror",mirror);f(project,"opticalTime",time);f(project,"aspect",float(width)/height);f(project,"zoom",zoom);f(project,"density",density);f(project,"time",time);f(project,"grain",grain);i(project,"viewMode",view);f(project,"feather",feather);f(project,"roundness",roundness);f(project,"vignette",vignette);f(project,"hotspot",hotspot);f(project,"bloom",bloom);f(project,"wetEdge",wetEdge);f(project,"sediment",sediment);f(project,"bubbles",bubbles);v2(project,"layerOffset",offsetX,offsetY);f(project,"layerScale",layerScale);f(project,"layerRotation",layerRotation+modClock*.12f);f(project,"layerDensity",layerDensity);i(project,"palette",palette);glDrawArrays(GL_TRIANGLES,0,3);
     if(finish)filmFinish.draw(halation*filmAmount,filmGrain*filmAmount,lampDrift*filmAmount,captureFrames>0?captured/60.f:SDL_GetTicks()/1000.f,view,feather,roundness);
    }
    if(controlled){monitor.poll(previewPipe);if(previewOn&&SDL_GetTicks()-previewAt>=83){previewAt=SDL_GetTicks();monitor.capture(width,height);}}
