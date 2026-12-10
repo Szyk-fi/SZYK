@@ -47,14 +47,18 @@ public:
   raw.open(path,std::ios::binary);if(!raw)throw std::runtime_error("Cannot open synchronized raw video");
   rawFrame.resize(Bytes);return true;
  }
- bool bind(GLuint prog){
-  std::vector<unsigned char> pixels;
-  {std::unique_lock<std::mutex> g(lock,std::try_to_lock);if(g.owns_lock())pixels.swap(latest);}
+ void advanceRaw(){
   glActiveTexture(GL_TEXTURE12);glBindTexture(GL_TEXTURE_2D,tex);
   if(raw.is_open()){
    if(!raw.read(reinterpret_cast<char*>(rawFrame.data()),Bytes))throw std::runtime_error("Synchronized video ended before render");
    glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,W,H,GL_RGB,GL_UNSIGNED_BYTE,rawFrame.data());glPixelStorei(GL_UNPACK_ALIGNMENT,4);ready=true;
   }
+  glActiveTexture(GL_TEXTURE0);
+ }
+ bool bind(GLuint prog){
+  std::vector<unsigned char> pixels;
+  {std::unique_lock<std::mutex> g(lock,std::try_to_lock);if(g.owns_lock())pixels.swap(latest);}
+  glActiveTexture(GL_TEXTURE12);glBindTexture(GL_TEXTURE_2D,tex);
   if(pixels.size()==Bytes){glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,W,H,GL_RGB,GL_UNSIGNED_BYTE,pixels.data());glPixelStorei(GL_UNPACK_ALIGNMENT,4);ready=true;}
   i(prog,"videoTex",12);glActiveTexture(GL_TEXTURE0);return ready;
  }
