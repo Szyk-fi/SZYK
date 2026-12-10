@@ -26,7 +26,7 @@ component DjTrack inherits Rectangle {
         padding:5px; spacing:2px;
         Text {text:root.label; color:#a0a0a0; font-size:10px; height:12px; horizontal-alignment:center; overflow:elide;}
         Text {text:root.readout; color:root.accent; font-size:13px; font-weight:600; height:16px; horizontal-alignment:center; overflow:elide;}
-        Slider {minimum:0; maximum:1; value:root.value; changed(v)=>{root.edit(v);} vertical-stretch:1;}
+        Slider {minimum:0; maximum:100; value:root.value*100; changed(v)=>{root.edit(v/100);} vertical-stretch:1;}
     }
 }
 
