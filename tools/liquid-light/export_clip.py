@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline LIQUID LIGHT V32 clip export; run with --help for options."""
+"""Offline LIQUID LIGHT V33 clip export; run with --help for options."""
 import argparse
 import hashlib
 import json
@@ -64,13 +64,14 @@ def main():
     p.add_argument("--extension", type=float, default=0.0, help="experimental extensional flow, -1..1")
     p.add_argument("--stretch-angle", type=float, default=0.0, help="stretch angle in degrees, -180..180")
     p.add_argument("--stretch-radius", type=float, default=0.25, help="stretch radius as fraction of plate width, .06..45")
-    p.add_argument("--detail-transport", type=float, default=1.0, help="limited pigment reconstruction during extension, 0..1")
+    p.add_argument("--detail-transport", type=float, default=1.0, help="limited pigment reconstruction during Darcy and extension transport, 0..1")
+    p.add_argument("--dish-density", type=float, default=0.0, help="packed lava dish geometry on initialization, 0..1")
     args = p.parse_args()
     if not 1 <= args.frames <= MAX_FRAMES:
         p.error("frames must be 1..1800")
     if any(n < 320 or n > 4096 or n % 2 for n in (args.width, args.height)):
         p.error("width and height must be even and between 320 and 4096")
-    if not all(0 <= v <= 1 for v in (args.optics, args.contact, args.morphology, args.rounding, args.settling, args.drainage, args.surface_flow, args.interference, args.detail_transport)):
+    if not all(0 <= v <= 1 for v in (args.optics, args.contact, args.morphology, args.rounding, args.settling, args.drainage, args.surface_flow, args.interference, args.detail_transport, args.dish_density)):
         p.error("material controls must be 0..1")
     if not -1 <= args.extension <= 1 or not -180 <= args.stretch_angle <= 180 or not .06 <= args.stretch_radius <= .45:
         p.error("extension must be -1..1, angle -180..180 and radius .06..45")
@@ -111,7 +112,7 @@ def main():
                ROVE_LIQUID_QUALITY=args.quality,
                ROVE_LIQUID_SURFACE=str(("combined","a","b","dual","triple").index(args.surface)),
                ROVE_LIQUID_OPTICS=str(args.optics),
-               ROVE_LIQUID_CONTACT=str(args.contact), ROVE_LIQUID_NATURAL_INIT=str(args.morphology), ROVE_LIQUID_ROUNDING=str(args.rounding), ROVE_LIQUID_SETTLING=str(args.settling), ROVE_LIQUID_DRAINAGE=str(args.drainage), ROVE_LIQUID_SURFACE_FLOW=str(args.surface_flow), ROVE_LIQUID_INTERFERENCE=str(args.interference), ROVE_LIQUID_EXTENSION=str(args.extension), ROVE_LIQUID_STRETCH_ANGLE=str(args.stretch_angle * 3.141592653589793 / 180), ROVE_LIQUID_STRETCH_RADIUS=str(args.stretch_radius), ROVE_LIQUID_DETAIL_TRANSPORT=str(args.detail_transport))
+               ROVE_LIQUID_CONTACT=str(args.contact), ROVE_LIQUID_NATURAL_INIT=str(args.morphology), ROVE_LIQUID_ROUNDING=str(args.rounding), ROVE_LIQUID_SETTLING=str(args.settling), ROVE_LIQUID_DRAINAGE=str(args.drainage), ROVE_LIQUID_SURFACE_FLOW=str(args.surface_flow), ROVE_LIQUID_INTERFERENCE=str(args.interference), ROVE_LIQUID_EXTENSION=str(args.extension), ROVE_LIQUID_STRETCH_ANGLE=str(args.stretch_angle * 3.141592653589793 / 180), ROVE_LIQUID_STRETCH_RADIUS=str(args.stretch_radius), ROVE_LIQUID_DETAIL_TRANSPORT=str(args.detail_transport), ROVE_LIQUID_DISH_DENSITY=str(args.dish_density))
     if args.tape:
         env["ROVE_LIQUID_REPLAY"] = str(args.tape)
     with tempfile.TemporaryDirectory(prefix="frames-", dir=output) as temp:
@@ -159,7 +160,7 @@ def main():
         finally:
             clip.unlink(missing_ok=True)
         manifest = {
-            "schema": 10, "extension_model": "v32-reference256-film-limited-pigment", "detail_transport": args.detail_transport, "extension": args.extension, "stretch_angle_deg": args.stretch_angle, "stretch_radius": args.stretch_radius, "surface_flow": args.surface_flow, "interference": args.interference, "settling": args.settling, "drainage": args.drainage, "rounding": args.rounding, "contact": args.contact, "morphology": args.morphology, "audio_react": args.audio_react, "bpm": args.bpm, "mod_amount": args.mod_amount,
+            "schema": 11, "darcy_pigment_model": "v33-limited-diffusion-budget", "dish_density": args.dish_density, "extension_model": "v32-reference256-film-limited-pigment", "detail_transport": args.detail_transport, "extension": args.extension, "stretch_angle_deg": args.stretch_angle, "stretch_radius": args.stretch_radius, "surface_flow": args.surface_flow, "interference": args.interference, "settling": args.settling, "drainage": args.drainage, "rounding": args.rounding, "contact": args.contact, "morphology": args.morphology, "audio_react": args.audio_react, "bpm": args.bpm, "mod_amount": args.mod_amount,
             "generated_tape_sha256": digest(generated_tape) if generated_tape else None, "surface": args.surface, "optics": args.optics, "sources": sources, "loop_video": args.loop_video, "preset": args.preset, "frames": args.frames, "fps": FPS,
             "width": args.width, "height": args.height, "quality_requested": args.quality,
             "helper_sha256": digest(helper), "raw_frame_sha256": hashes,
