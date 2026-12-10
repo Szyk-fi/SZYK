@@ -7,7 +7,8 @@ layout(location=1) out vec4 oilOut;
 layout(location=2) out vec4 waterOut;
 layout(location=3) out vec4 filmOut;
 uniform sampler2D phaseIn,oilIn,waterIn,filmIn;
-uniform float strength,rounding;
+uniform float strength,rounding,drainage;
+uniform sampler2D drainHistory;
 vec4 fractionAt(ivec2 c,ivec2 sz){vec4 p=texelFetch(phaseIn,clamp(c,ivec2(0),sz-1),0);return p/max(dot(p,vec4(1)),1e-8);}
 vec4 chemical(ivec2 c,ivec2 sz,vec4 a){
  vec4 lap=fractionAt(c+ivec2(1,0),sz)+fractionAt(c-ivec2(1,0),sz)+fractionAt(c+ivec2(0,1),sz)+fractionAt(c-ivec2(0,1),sz)-4.*a;
@@ -36,7 +37,15 @@ void main(){
    float sharpen=.045*clamp(strength,0.,1.)*sign(drive)*smoothstep(.10,.85,abs(drive));
    float curve=.075*clamp(dm[k]-dm[l],-1.,1.);
    float rate=mix(sharpen,curve,blend);
-   if(k==0&&l==1)rate*=1.-.92*halo;
+   if(k==0&&l==1){
+    rate*=1.-.92*halo;
+    if(drainage>0.){
+     // The water donor is the same cell in both face orientations.
+     // Suppress exchange only in the detected thin-film region.
+     vec2 film=texelFetch(drainHistory,rate>=0.?c:q,0).rg;
+     rate*=1.-clamp(drainage,0.,1.)*clamp(film.x*film.y,0.,1.);
+    }
+   }
    float x=rate>=0.?rate*min(p[l],pn[k]):rate*min(p[k],pn[l]);
    dp[k]+=x;dp[l]-=x;
    if(k==0)dO+=x*(x>=0.?ncO:oc);
