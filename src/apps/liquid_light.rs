@@ -25,6 +25,7 @@ static PREVIEW:Mutex<Option<Vec<u8>>>=Mutex::new(None);
 pub fn take_preview()->Option<Vec<u8>>{PREVIEW.lock().ok()?.take()}
 fn receive_preview(out:std::process::ChildStdout,feedback:mpsc::Sender<String>){
  let mut reader=BufReader::new(out);
+ let mut first_frame=false;
  loop{
   let mut header=String::new();if reader.read_line(&mut header).unwrap_or(0)==0{break;}
   if header.starts_with("LLSTATUS\t")||header.starts_with("LLLOADED\t"){let _=feedback.send(header);continue;}
@@ -33,13 +34,14 @@ fn receive_preview(out:std::process::ChildStdout,feedback:mpsc::Sender<String>){
   let size=(THUMB_W*THUMB_H*3) as usize;
   if f.next().and_then(|v|v.parse::<usize>().ok())!=Some(size){break;}
   let mut pixels=vec![0;size];if reader.read_exact(&mut pixels).is_err(){break;}
+  if !first_frame&&pixels.iter().any(|&v|v!=0){first_frame=true;let _=feedback.send("LLFRAME\n".into());}
   if let Ok(mut p)=PREVIEW.lock(){*p=Some(pixels);}
  }
 }
 struct LiquidLight{
  child:Option<Child>,tx:Option<SyncSender<String>>,selected:usize,held:[bool;16],
  speed:i32,viscosity:i32,density:i32,zoom:i32,grain:i32,palette:usize,view:usize,pause:bool,black:bool,agitation:i32,status:String,plate:usize,ripple:i32,wheel:i32,layer:i32,mirror:usize,
- preset:usize,material:[i32;6],optics:[i32;10],macro_mode:usize,dye:usize,drop_size:i32,spread:i32,drop_x:i32,drop_y:i32,physical:bool,merging:i32,tension:i32,carrier:usize,recipe:usize,interaction:[i32;4],target_plate:usize,overlap:usize,gap:i32,mobility:i32,flow:[i32;3],detail:[i32;2],rgb:[i32;3],custom:bool,pressure_solver:bool,viscosity_ratio:i32,injection_pressure:i32,film_look:usize,film_amount:i32,film_finish:[i32;3],lab:[i32;5],mod_amount:i32,video_amount:i32,video_mode:usize,set_slot:usize,surface:usize,meniscus:i32,contact:i32,morphology:i32,rounding:i32,settling:i32,drainage:i32,surface_flow:i32,interference:i32,extension:i32,stretch_angle:i32,stretch_radius:i32,detail_transport:i32,dish_density:i32,last_mod:Instant,gesture:f32,midi:f32,routes:[i32;7],audio_seq:u32,audio_seen:Instant,feedback:Option<mpsc::Receiver<String>>,audio_packet:Option<std::sync::Arc<Mutex<Option<String>>>>
+ preset:usize,material:[i32;6],optics:[i32;10],macro_mode:usize,dye:usize,drop_size:i32,spread:i32,drop_x:i32,drop_y:i32,physical:bool,merging:i32,tension:i32,carrier:usize,recipe:usize,interaction:[i32;4],target_plate:usize,overlap:usize,gap:i32,mobility:i32,flow:[i32;3],detail:[i32;2],rgb:[i32;3],custom:bool,pressure_solver:bool,viscosity_ratio:i32,injection_pressure:i32,film_look:usize,film_amount:i32,film_finish:[i32;3],lab:[i32;5],mod_amount:i32,video_amount:i32,video_mode:usize,set_slot:usize,surface:usize,meniscus:i32,contact:i32,morphology:i32,rounding:i32,settling:i32,drainage:i32,surface_flow:i32,interference:i32,extension:i32,stretch_angle:i32,stretch_radius:i32,detail_transport:i32,dish_density:i32,last_mod:Instant,gesture:f32,midi:f32,routes:[i32;7],audio_seq:u32,audio_seen:Instant,feedback:Option<mpsc::Receiver<String>>,projector_error:std::sync::Arc<Mutex<Option<String>>>,audio_packet:Option<std::sync::Arc<Mutex<Option<String>>>>
 }
 const MODES:[&str;3]=["CLASSIC PLATES","FLUORESCENT MACRO","MATERIAL FIELD"];
 const CARRIERS:[&str;6]=["OIL DYE","WATER DYE","CLEAR DISPLACER","DENSE ABSORBER","AIR POCKET","HALO DYE"];
@@ -63,7 +65,15 @@ impl LiquidLight{
   if self.child.is_some(){return;}
   let dir=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/liquid-light");
   let exe=std::env::var_os("ROVE_LIQUID_HELPER").map(PathBuf::from).unwrap_or_else(||dir.join("build/rove-liquid-light"));
-  let mut c=match Command::new(exe).arg(dir).arg("--control").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{self.status=format!("Build projector: {e}");return;}};
+  let mut c=match Command::new(&exe).arg(dir).arg("--control").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{eprintln!("LIQUID LIGHT cannot launch {}: {e}",exe.display());self.status=format!("Build projector: {e}");return;}};
+  self.projector_error=std::sync::Arc::new(Mutex::new(None));
+  let errors=self.projector_error.clone();
+  if let Some(err)=c.stderr.take(){std::thread::spawn(move||{
+   for line in BufReader::new(err).lines().map_while(Result::ok){
+    eprintln!("{line}");
+    if !line.trim().is_empty(){if let Ok(mut last)=errors.lock(){*last=Some(line.chars().take(240).collect());}}
+   }
+  });}
   let Some(mut stdin)=c.stdin.take()else{let _=c.kill();let _=c.wait();return;};
   let(tx,rx)=mpsc::sync_channel::<String>(256);
   let audio_packet=std::sync::Arc::new(Mutex::new(None::<String>));let worker_packet=audio_packet.clone();
@@ -80,7 +90,7 @@ impl LiquidLight{
    }
   });
   let (feedback,rx)=mpsc::channel();if let Some(out)=c.stdout.take(){std::thread::spawn(move||receive_preview(out,feedback));}self.feedback=Some(rx);
-  self.child=Some(c);self.tx=Some(tx);AUDIO_ACTIVE.store(true,Ordering::Relaxed);self.status="Live projector".into();
+  self.child=Some(c);self.tx=Some(tx);AUDIO_ACTIVE.store(true,Ordering::Relaxed);self.status="Starting projector — waiting for image".into();
   self.sync();
  }
  fn sync(&mut self){self.set("speed",self.speed as f32/100.);self.set("viscosity",self.viscosity as f32/100.);self.set("density",self.density as f32/100.);self.set("zoom",self.zoom as f32/100.);self.set("grain",self.grain as f32/1000.);self.set("palette",self.palette as f32);self.set("view",self.view as f32);self.set("pause",self.pause as u8 as f32);self.set("blackout",self.black as u8 as f32);self.set("agitation",self.agitation as f32/100.);self.set("plate",self.plate as f32);self.set("ripple",self.ripple as f32/100.);self.set("wheel",self.wheel as f32/100.);self.set("layer",self.layer as f32/100.);self.set("mirror",self.mirror as f32);
@@ -118,10 +128,14 @@ impl LiquidLight{
  fn add_bubble(&mut self){if self.macro_mode==2||(self.macro_mode==1&&self.physical){self.send(format!("addbubble {} {}\n",self.drop_x as f32/100.,self.drop_y as f32/100.));}}
  fn drip(&mut self){self.send(format!("drip {} {}\n",self.drop_x as f32/100.,self.drop_y as f32/100.));}
  fn poll(&mut self){
-  if self.child.as_mut().is_some_and(|c|matches!(c.try_wait(),Ok(Some(_)))){self.stop();self.status="Projector closed".into();return;}
+  if let Some(exit)=self.child.as_mut().and_then(|c|c.try_wait().ok().flatten()){
+   let reason=self.projector_error.lock().ok().and_then(|v|v.clone());self.stop();
+   self.status=if exit.success(){"Projector closed".into()}else{format!("Projector failed ({exit}): {}",reason.as_deref().unwrap_or("see terminal"))};return;
+  }
   if let Some(rx)=&self.feedback{for line in rx.try_iter(){
    let fields:Vec<&str>=line.trim_end().split('\t').collect();
-   if fields.first()==Some(&"LLSTATUS"){self.status=fields.get(1).copied().unwrap_or("Checkpoint response").into();}
+   if fields.first()==Some(&"LLFRAME"){self.status="Live projector — image received".into();}
+   else if fields.first()==Some(&"LLSTATUS"){self.status=fields.get(1).copied().unwrap_or("Checkpoint response").into();}
    else if fields.first()==Some(&"LLLOADED")&&fields.len()==7{
     let vals:Option<Vec<f32>>=fields[1..].iter().map(|x|x.parse::<f32>().ok().filter(|v|v.is_finite())).collect();
     if let Some(v)=vals{self.recipe=(v[0] as usize).min(12);self.film_look=(v[1] as usize).min(6);self.film_amount=(v[2]*100.).round().clamp(0.,100.) as i32;self.layer=(v[3]*100.).round().clamp(0.,100.) as i32;self.view=(v[4] as usize).min(2);self.overlap=(v[5] as usize).min(1);self.status="Plate loaded".into();}
@@ -273,4 +287,4 @@ impl App for LiquidLight{
  }
  fn draw(&mut self,fb:&mut FrameBuffer){use embedded_graphics::{prelude::*,pixelcolor::Rgb565,mono_font::MonoTextStyle,text::Text};let _=fb.clear(Rgb565::BLACK);let style=MonoTextStyle::new(&crate::spleen_fonts::SPLEEN_6X12,Rgb565::WHITE);let rows=self.slint_rows();let top=self.selected.saturating_sub(6);for (i,(a,b,_)) in rows.iter().enumerate().skip(top).take(7){let _=Text::new(&format!("{} {}: {}",if i==self.selected{">"}else{" "},a,b),Point::new(8,18+(i-top) as i32*17),style).draw(fb);}}
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(LiquidLight{child:None,tx:None,selected:0,held:[false;16],speed:30,viscosity:70,density:100,zoom:95,grain:28,palette:1,view:0,pause:false,black:false,agitation:10,plate:0,ripple:0,wheel:0,layer:0,mirror:0,preset:0,material:[40,0,0,0,0,0],optics:[20,160,44,7,-4,100,36,100,71,70],macro_mode:2,dye:0,drop_size:55,spread:85,drop_x:50,drop_y:50,physical:true,merging:55,tension:65,carrier:0,recipe:0,interaction:[45,35,120,70],target_plate:0,overlap:0,gap:100,mobility:55,flow:[72,55,80],detail:[65,45],rgb:[255,10,138],custom:false,pressure_solver:true,viscosity_ratio:80,injection_pressure:100,film_look:0,film_amount:100,film_finish:[30,25,20],lab:[0,50,0,0,0],mod_amount:0,video_amount:65,video_mode:0,set_slot:0,surface:0,meniscus:65,contact:75,morphology:80,rounding:85,settling:0,drainage:0,surface_flow:0,interference:0,extension:0,stretch_angle:0,stretch_radius:25,detail_transport:100,dish_density:85,last_mod:Instant::now(),gesture:0.,midi:0.,routes:[100;7],audio_seq:0,audio_seen:Instant::now()-Duration::from_secs(1),feedback:None,audio_packet:None,status:"Select to start".into()})}
+pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(LiquidLight{child:None,tx:None,selected:0,held:[false;16],speed:30,viscosity:70,density:100,zoom:95,grain:28,palette:1,view:0,pause:false,black:false,agitation:10,plate:0,ripple:0,wheel:0,layer:0,mirror:0,preset:0,material:[40,0,0,0,0,0],optics:[20,160,44,7,-4,100,36,100,71,70],macro_mode:2,dye:0,drop_size:55,spread:85,drop_x:50,drop_y:50,physical:true,merging:55,tension:65,carrier:0,recipe:0,interaction:[45,35,120,70],target_plate:0,overlap:0,gap:100,mobility:55,flow:[72,55,80],detail:[65,45],rgb:[255,10,138],custom:false,pressure_solver:true,viscosity_ratio:80,injection_pressure:100,film_look:0,film_amount:100,film_finish:[30,25,20],lab:[0,50,0,0,0],mod_amount:0,video_amount:65,video_mode:0,set_slot:0,surface:0,meniscus:65,contact:75,morphology:80,rounding:85,settling:0,drainage:0,surface_flow:0,interference:0,extension:0,stretch_angle:0,stretch_radius:25,detail_transport:100,dish_density:85,last_mod:Instant::now(),gesture:0.,midi:0.,routes:[100;7],audio_seq:0,audio_seen:Instant::now()-Duration::from_secs(1),feedback:None,projector_error:std::sync::Arc::new(Mutex::new(None)),audio_packet:None,status:"Select to start".into()})}

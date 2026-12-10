@@ -14,6 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--helper", type=pathlib.Path)
     parser.add_argument("--timeout", type=float, default=30)
+    parser.add_argument("--preview-only", action="store_true", help="check for a nonblack real projector frame and clean shutdown only")
     args = parser.parse_args()
     root = pathlib.Path(__file__).resolve().parent
     helper = (args.helper or root / "build/rove-liquid-light").resolve()
@@ -68,6 +69,12 @@ def main():
             try:
                 if not preview.wait(args.timeout):
                     raise RuntimeError("No nonblack preview")
+                if args.preview_only:
+                    send("quit")
+                    if proc.wait(timeout=args.timeout):
+                        raise RuntimeError("Native helper returned nonzero")
+                    print("PASS: nonblack native projector preview reached parent process")
+                    return
                 send("pause 1\nsetslot 0\nsave")
                 expect("LLSTATUS\tSaved plate 1")
                 original = (path / "plate-0.lls").read_bytes()
