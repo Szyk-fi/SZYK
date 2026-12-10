@@ -13,12 +13,14 @@ use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;
-use std::{path::{Path,PathBuf}, sync::{Arc,Mutex,mpsc}, thread};
+use std::{path::{Path,PathBuf}, sync::{Arc,Mutex,mpsc,atomic::{AtomicUsize,Ordering}}, thread};
 
 const DECKS:usize=4;
 const BINS:usize=64;
 const STRIDE:usize=14;
 const FILE_START:usize=64;
+const MODEL_ROWS:usize=100;
+const BEAT_LENGTHS:[f64;6]=[0.25,0.5,1.,2.,4.,8.];
 const LETTERS:[&str;4]=["A","B","C","D"];
 
 struct Deck {
@@ -26,16 +28,19 @@ struct Deck {
     eq:[f32;3], cues:[Option<f64>;8], loop_range:Option<(f64,f64)>,
     loop_in:Option<f64>, wave:[f32;BINS], side:usize, generation:u64,
     busy:bool, status:String,
+    bpm:f32,anchor:f32,loop_beats:usize,reverse:bool,
 }
 impl Deck {
     fn new(i:usize)->Self{Self{clip:None,pos:0.,playing:false,gain:0.85,rate:1.,
         eq:[0.;3],cues:[None;8],loop_range:None,loop_in:None,wave:[0.;BINS],
-        side:i%2,generation:0,busy:false,status:"Load a track".into()}}
+        side:i%2,generation:0,busy:false,status:"Load a track".into(),bpm:120.,anchor:0.,loop_beats:4,reverse:false}}
     fn seek(&mut self,v:f32){if let Some(c)=&self.clip{self.pos=v.clamp(0.,1.) as f64*c.samples.len().saturating_sub(1) as f64;}}
     fn reset_play(&mut self){self.playing=false;self.pos=0.;self.loop_range=None;self.loop_in=None;}
     fn duration(&self)->f64{self.clip.as_ref().map_or(0.,|c|c.samples.len() as f64/c.rate as f64)}
     fn position(&self)->f32{self.clip.as_ref().map_or(0.,|c|(self.pos/c.samples.len().max(1) as f64).clamp(0.,1.) as f32)}
     fn seconds(&self)->f64{self.clip.as_ref().map_or(0.,|c|self.pos/c.rate as f64)}
+    fn period(&self)->f64{60./self.bpm as f64}
+    fn beat(&self)->f64{self.seconds()/self.period()-self.anchor as f64}
 }
 type Slot=Arc<Mutex<Deck>>;
 enum Work { Library(Vec<PathBuf>), Loaded(usize,Result<(Clip,[f32;BINS]),String>) }
@@ -54,8 +59,18 @@ fn waveform(c:&Clip)->[f32;BINS]{
     std::array::from_fn(|i|v.get(i).copied().unwrap_or(0.).clamp(0.,1.))
 }
 fn fader(x:f32,side:usize)->f32{let a=x.clamp(0.,1.)*std::f32::consts::FRAC_PI_2;if side==0{a.cos()}else{a.sin()}}
+fn curve_gain(x:f32,side:usize,mode:usize,custom:&[f32;10])->f32{
+    let x=x.clamp(0.,1.);
+    match mode{
+        1=>if side==0{1.-x}else{x},
+        2=>if side==0{if x>=0.98{0.}else{1.}}else if x<=0.02{0.}else{1.},
+        3=>{let pos=x*4.;let i=(pos.floor() as usize).min(3);let f=pos-i as f32;let b=side*5;custom[b+i]*(1.-f)+custom[b+i+1]*f},
+        _=>fader(x,side)
+    }
+}
 pub struct DjApp {
     decks:[Slot;DECKS],cross:Arc<AtomicF32>,master:Arc<AtomicF32>,
+    curve:Arc<AtomicUsize>,custom:Arc<[AtomicF32;10]>,bank:usize,
     output:Arc<Mutex<Vec<f32>>>,selected:usize,focus:usize,held:[bool;16],
     files:Vec<PathBuf>,page:usize,scanning:bool,tx:mpsc::Sender<Work>,rx:mpsc::Receiver<Work>,status:String,
 }
@@ -64,6 +79,7 @@ impl DjApp {
         let (tx,rx)=mpsc::channel();
         Self{decks:std::array::from_fn(|i|Arc::new(Mutex::new(Deck::new(i)))),
             cross:Arc::new(AtomicF32::new(0.5)),master:Arc::new(AtomicF32::new(0.7)),
+            curve:Arc::new(AtomicUsize::new(0)),custom:Arc::new(std::array::from_fn(|i|AtomicF32::new(if i<5{1.-i as f32/4.}else{(i-5) as f32/4.}))),bank:0,
             output:bus.register("DJ"),selected:0,focus:0,held:[false;16],files:vec![],page:0,scanning:false,tx,rx,status:"Open LIBRARY to load tracks".into()}
     }
     fn scan(&mut self){if self.scanning{return}self.scanning=true;self.status="Scanning media…".into();let tx=self.tx.clone();
@@ -74,7 +90,7 @@ impl DjApp {
     fn poll(&mut self){while let Ok(w)=self.rx.try_recv(){match w{
         Work::Library(f)=>{self.scanning=false;self.files=f;self.page=0;self.status=if self.files.is_empty(){"No audio in media/ (or PORTAMAX_MEDIA_DIR)".into()}else{format!("{} tracks",self.files.len())};}
         Work::Loaded(i,r)=>{let mut d=self.decks[i].lock().unwrap();d.busy=false;match r{
-            Ok((c,w))=>{d.reset_play();d.cues=[None;8];d.clip=Some(c);d.wave=w;d.generation=d.generation.wrapping_add(1);d.status="Ready".into();}
+            Ok((c,w))=>{d.reset_play();d.cues=[None;8];d.clip=Some(c);d.wave=w;d.generation=d.generation.wrapping_add(1);d.bpm=120.;d.anchor=0.;d.reverse=false;d.status="Ready / set BPM".into();}
             Err(e)=>d.status=e,
         }}
     }}}
@@ -89,6 +105,10 @@ impl DjApp {
             8=>{self.focus=0;self.cross.set(v.clamp(0.,1.));},
             9=>{self.focus=1;self.master.set(v.clamp(0.,1.));},
             10..=17=>self.load((cmd-10) as usize),
+            30..=34=>{let bank=(cmd-30) as usize;if self.bank!=bank{self.bank=bank;self.focus=0;}},
+            35..=38=>self.curve.store((cmd-35) as usize,Ordering::Relaxed),
+            40..=43=>self.sync_to((cmd-40) as usize),
+            50..=59=>{self.custom[(cmd-50) as usize].set(v.clamp(0.,1.));self.curve.store(3,Ordering::Relaxed);},
             100..=199=>{
                 let k=((cmd-100)/25) as usize;let op=(cmd-100)%25;
                 if (2..=6).contains(&op){self.focus=op as usize;}
@@ -106,11 +126,32 @@ impl DjApp {
                     9..=16=>{if d.clip.is_some(){let j=(op-9) as usize;if let Some(p)=d.cues[j]{d.pos=p}else{d.cues[j]=Some(d.pos)}}},
                     17=>d.cues=[None;8],
                     18=>d.side=1-d.side,
+                    19=>d.bpm=60.+v.clamp(0.,1.)*140.,
+                    20=>d.anchor=v.clamp(0.,1.),
+                    21=>d.loop_beats=(v.clamp(0.,1.)*5.).round() as usize,
+                    22=>{if d.loop_range.is_some(){d.loop_range=None;d.loop_in=None;}else if let Some(c)=d.clip.as_ref(){let period=d.period()*c.rate as f64;let anchor=period*d.anchor as f64;let start=((d.pos-anchor)/period).floor()*period+anchor;let start=start.max(0.);let end=(start+period*BEAT_LENGTHS[d.loop_beats]).min(c.samples.len() as f64);if end-start>32.{d.loop_range=Some((start,end));d.loop_in=None;d.pos=start;}}},
+                    23=>{let next=d.seconds()+v.clamp(-32.,32.)*d.period();let dur=d.duration();if dur>0.{d.seek((next/dur) as f32);}},
+                    24=>{d.reverse=!d.reverse;if d.reverse&&d.pos<1.{if let Some(c)=d.clip.as_ref(){d.pos=c.samples.len().saturating_sub(1) as f64;}}},
                     _=>{}
                 }
             }
             _=>{}
         }
+    }
+    fn sync_to(&mut self,reference:usize){
+        if reference==self.selected{return}
+        let (tempo,phase)={
+            let d=self.decks[reference].lock().unwrap();
+            if d.clip.is_none(){return}
+            (d.bpm*d.rate,d.beat().rem_euclid(1.))
+        };
+        let mut d=self.decks[self.selected].lock().unwrap();
+        if d.clip.is_none(){return}
+        d.rate=(tempo/d.bpm).clamp(0.5,2.);
+        let delta=(phase-d.beat().rem_euclid(1.)+0.5).rem_euclid(1.)-0.5;
+        let next=d.seconds()+delta*d.period();let dur=d.duration();
+        if dur>0.{d.seek((next/dur) as f32);}
+        d.status="Grid matched / manual BPM".into();
     }
     fn values(&self)->Vec<(String,String,bool)>{
         let mut r=Vec::with_capacity(FILE_START+8);
@@ -135,6 +176,14 @@ impl DjApp {
             ("Page".into(),format!("{} / {}",self.page+1,self.files.len().div_ceil(8).max(1)),false),("Focused slider".into(),self.focus.to_string(),false)]);
         while r.len()<FILE_START{r.push(("Reserved".into(),"—".into(),false));}
         for i in 0..8{let name=self.files.get(self.page*8+i).and_then(|p|p.file_name()).map_or(String::new(),|n|n.to_string_lossy().into_owned());r.push(("File".into(),name,false));}
+        for s in &self.decks{
+            let d=s.lock().unwrap();
+            r.extend([("BPM".into(),format!("{:.3}",(d.bpm-60.)/140.),false),("Grid".into(),format!("{:.3}",d.anchor),false),
+                ("Loop beats".into(),format!("{:.3}",d.loop_beats as f32/5.),false),("Reverse".into(),if d.reverse{"1"}else{"0"}.into(),false)]);
+        }
+        r.push(("Curve".into(),self.curve.load(Ordering::Relaxed).to_string(),false));
+        r.push(("Bank".into(),self.bank.to_string(),false));
+        for v in self.custom.iter(){r.push(("Curve point".into(),format!("{:.3}",v.get()),false));}
         r
     }
 }
@@ -158,14 +207,16 @@ impl App for DjApp {
     fn slint_pointer_pick(&mut self,x:f32,y:f32){if x.is_finite(){self.command(x as i32,y)}}
     fn slint_rows(&self)->Vec<(String,String,bool)>{self.values()}
     fn slint_row_shapes(&self)->Vec<RowShape>{
-        let mut r=vec![RowShape::Readout;FILE_START+8];
+        let mut r=vec![RowShape::Readout;MODEL_ROWS];
         for (i,s) in self.decks.iter().enumerate(){let d=s.lock().unwrap();let b=i*STRIDE;
             r[b+1]=RowShape::Toggle(d.playing);r[b+2]=RowShape::Slider(d.position());r[b+4]=RowShape::Slider(d.gain);
             r[b+5]=RowShape::slider(d.rate,0.5,2.0);
             for j in 0..3{r[b+6+j]=RowShape::slider(d.eq[j],-24.,6.);}
             r[b+13]=RowShape::choice(d.side,2);
         }
-        r[56]=RowShape::choice(self.selected,4);r[57]=RowShape::Slider(self.cross.get());r[58]=RowShape::Slider(self.master.get());r
+        r[56]=RowShape::choice(self.selected,4);r[57]=RowShape::Slider(self.cross.get());r[58]=RowShape::Slider(self.master.get());
+        for (i,s) in self.decks.iter().enumerate(){let d=s.lock().unwrap();let b=72+i*4;r[b]=RowShape::slider(d.bpm,60.,200.);r[b+1]=RowShape::Slider(d.anchor);r[b+2]=RowShape::choice(d.loop_beats,6);r[b+3]=RowShape::Toggle(d.reverse);}
+        r[88]=RowShape::choice(self.curve.load(Ordering::Relaxed),4);r[89]=RowShape::choice(self.bank,5);for i in 0..10{r[90+i]=RowShape::Slider(self.custom[i].get());}r
     }
     fn adjust_setting(&mut self,index:usize,delta:i32){
         let step=delta as f32*0.01;
@@ -187,7 +238,7 @@ impl App for DjApp {
     fn silence(&mut self){for d in &self.decks{d.lock().unwrap().playing=false;}}
     fn hint(&self)->String{"Pads 1–8 cue • 9–12 deck • 13 play • 14 loop • 15 stop • 16 all stop".into()}
     fn audio_processor(&mut self)->Option<Box<dyn AudioProcessor>>{Some(Box::new(DjDsp{
-        decks:self.decks.clone(),cross:self.cross.clone(),master:self.master.clone(),output:self.output.clone(),
+        decks:self.decks.clone(),cross:self.cross.clone(),master:self.master.clone(),output:self.output.clone(),curve:self.curve.clone(),custom:self.custom.clone(),
         low:[[0.;2];4],mid:[[0.;2];4],amp:[0.;4],generation:[0;4]}))}
     fn draw(&mut self,fb:&mut FrameBuffer){
         let bg=Rgb565::new(0,0,0);let white=Rgb565::new(30,60,30);let accent=Rgb565::new(26,62,11);
@@ -200,12 +251,12 @@ impl App for DjApp {
         Text::new("Use Slint performance panel to load media and mix",Point::new(20,HEIGHT as i32-18),MonoTextStyle::new(&SPLEEN_6X12,white)).draw(fb).ok();
     }
 }
-struct DjDsp{decks:[Slot;4],cross:Arc<AtomicF32>,master:Arc<AtomicF32>,output:Arc<Mutex<Vec<f32>>>,
+struct DjDsp{decks:[Slot;4],cross:Arc<AtomicF32>,master:Arc<AtomicF32>,output:Arc<Mutex<Vec<f32>>>,curve:Arc<AtomicUsize>,custom:Arc<[AtomicF32;10]>,
     low:[[f32;2];4],mid:[[f32;2];4],amp:[f32;4],generation:[u64;4]}
 impl AudioProcessor for DjDsp{
     fn process(&mut self,out:&mut[f32],channels:usize,sr:f32){
         out.fill(0.);if channels==0||!sr.is_finite()||sr<=0.{return}
-        let cross=self.cross.get();let master=self.master.get();
+        let cross=self.cross.get();let master=self.master.get();let curve=self.curve.load(Ordering::Relaxed);let custom=std::array::from_fn(|i|self.custom[i].get());
         let l=1.-(-std::f32::consts::TAU*250./sr).exp();let m=1.-(-std::f32::consts::TAU*2500./sr).exp();
         let smooth=1.-(-1./(sr*0.008)).exp();
         for k in 0..4{
@@ -213,10 +264,11 @@ impl AudioProcessor for DjDsp{
             if self.generation[k]!=d.generation{self.generation[k]=d.generation;self.low[k]=[0.;2];self.mid[k]=[0.;2];self.amp[k]=0.;}
             if !d.playing{self.amp[k]=0.;continue}
             let Some(c)=d.clip.as_ref()else{d.playing=false;continue};let len=c.samples.len();
-            let gain=d.gain*fader(cross,d.side)*master;let eq=d.eq.map(|db|10f32.powf(db/20.));let step=c.rate as f64/sr as f64*d.rate as f64;
+            if len==0{d.playing=false;continue}
+            let gain=d.gain*curve_gain(cross,d.side,curve,&custom)*master;let eq=d.eq.map(|db|10f32.powf(db/20.));let step=c.rate as f64/sr as f64*d.rate as f64*if d.reverse{-1.}else{1.};
             for frame in out.chunks_mut(channels){
-                if let Some((a,b))=d.loop_range{if d.pos>=b{d.pos=a+(d.pos-b)%(b-a)}}
-                if d.pos>=len as f64{d.playing=false;d.pos=0.;break}
+                if let Some((a,b))=d.loop_range{if d.pos>=b||d.pos<a{d.pos=a+(d.pos-a).rem_euclid(b-a)}}
+                if d.pos>=len as f64||d.pos<0.{d.playing=false;d.pos=0.;break}
                 let at=d.pos as usize;let f=(d.pos-at as f64) as f32;let a=c.samples.at(at);let b=c.samples.at((at+1).min(len-1));let mut x=[0.;2];
                 self.amp[k]+=(gain-self.amp[k])*smooth;
                 for ch in 0..2{let y=a[ch]+(b[ch]-a[ch])*f;self.low[k][ch]+=l*(y-self.low[k][ch]);self.mid[k][ch]+=m*(y-self.mid[k][ch]);x[ch]=(self.low[k][ch]*eq[0]+(self.mid[k][ch]-self.low[k][ch])*eq[1]+(y-self.mid[k][ch])*eq[2])*self.amp[k];}
@@ -237,5 +289,5 @@ mod tests{
     fn fixture()->DjApp{let mut a=DjApp::new(Arc::new(AudioBus::new()));let mut pcm=Pcm::with_capacity(4800);for i in 0..4800{let x=(i as f32*0.06).sin()*0.5;pcm.push([x,-x*0.5]);}
         let c=Clip{samples:Arc::new(pcm),rate:48000.,name:"fixture".into(),peak:0.5};let w=waveform(&c);a.decks[0].lock().unwrap().clip=Some(c);a.decks[0].lock().unwrap().wave=w;a}
     #[test]fn native_audio_and_stop(){let mut a=fixture();let mut dsp=a.audio_processor().unwrap();let mut out=[0.;512];a.command(100,0.);dsp.process(&mut out,2,48000.);assert!(out.iter().any(|x|x.abs()>0.01));assert!(a.decks[0].lock().unwrap().pos>0.);a.silence();dsp.process(&mut out,2,48000.);assert!(out.iter().all(|x|*x==0.));}
-    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),72);assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
+    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
 }
