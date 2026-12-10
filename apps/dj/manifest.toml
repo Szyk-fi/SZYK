@@ -1,4 +1,5 @@
 id = "dj"
 name = "DJ"
 category = "utility"
-description = "Four-deck DJ performance suite with Audio DNA, stems, remix sequencing, mix capture, arrangement, video and simulated platter controls in a desktop browser."
+description = "Native four-deck DJ player with direct waveforms, hot cues, loops, EQ, a bottom slider bank and portrait or landscape performance layout."
+audio_outputs = ["DJ"]
