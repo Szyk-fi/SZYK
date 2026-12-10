@@ -286,6 +286,7 @@ impl App for LiquidLight{
    206=>{self.video_amount=v.clamp(0,100);self.set("videoamount",self.video_amount as f32/100.);}
    207=>{self.video_mode=(self.video_mode+1)%3;self.set("videomode",self.video_mode as f32);}
    208=>{self.set_slot=(self.set_slot+1)%8;self.set("setslot",self.set_slot as f32);}
+   211=>{self.set_slot=v.clamp(0,7) as usize;self.set("setslot",self.set_slot as f32);}
    209=>self.send("save\n".into()),210=>self.send("load\n".into()),
    192..=194=>{let k=(cmd-192) as usize;self.film_finish[k]=v.clamp(0,100);self.set(["halation","filmgrain","lampdrift"][k],self.film_finish[k] as f32/100.);}
    177=>{self.film_amount=v.clamp(0,100);self.set("filmamount",self.film_amount as f32/100.);}
