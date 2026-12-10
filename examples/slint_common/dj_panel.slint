@@ -10,7 +10,7 @@ component DjKey inherits Rectangle {
     in property <bool> enabled-key: true;
     callback activate();
     horizontal-stretch:1; min-width:0px;
-    background: root.lit ? root.accent : #141414;
+    background: root.lit ? root.accent : #000000;
     border-width: 1px; border-color: root.lit ? root.accent : #303030;
     Text { text:root.label; color:!root.enabled-key ? #555555 : root.lit ? #000000 : #dddddd; font-size:12px; font-weight:600; horizontal-alignment:center; vertical-alignment:center; overflow:elide; }
     TouchArea { enabled:root.enabled-key; clicked => {root.activate();} }
@@ -22,7 +22,7 @@ component DjTrack inherits Rectangle {
     in property <color> accent: #d7edaf;
     in property <bool> focused: false;
     callback edit(float);
-    background:#101010; border-width:1px; border-color:root.focused ? root.accent : #242424;
+    background:#000000; border-width:1px; border-color:root.focused ? root.accent : #242424;
     horizontal-stretch:1; min-width:0px;
     Text {x:7px; y:4px; width:parent.width - 14px;height:13px;text:root.label;color:#a0a0a0;font-size:10px;overflow:elide;}
     Text {x:7px;y:17px;width:parent.width - 14px;height:16px;text:root.readout;color:root.accent;font-family:"JetBrains Mono";font-size:13px;overflow:elide;}
@@ -48,21 +48,36 @@ component DjDeck inherits Rectangle {
     property <int> base:root.deck*14;
     property <int> code:100+root.deck*25;
     property <color> tint:root.deck==0 ? #72d9c6 : root.deck==1 ? #e9a47e : root.deck==2 ? #a8a4ea : #c8d78e;
-    background:#080808; border-width:1px; border-color:root.focused-deck==root.deck ? root.tint : #303030; clip:true;
+    background:#000000; border-width:1px; border-color:root.focused-deck==root.deck ? root.tint : #303030; clip:true;
     VerticalLayout {
         padding:6px; spacing:4px;
         HorizontalLayout {
             height:26px; spacing:4px;
             DjKey {width:52px; label:["A","B","C","D"][root.deck]; lit:root.focused-deck==root.deck; accent:root.tint; activate=>{root.action(root.deck,0);}}
             Text {text:root.state[root.base]; font-size:15px; font-weight:600; color:#f0f0f0; vertical-alignment:center; horizontal-stretch:1; overflow:elide;}
+            Text {text:root.values[103+root.deck*4]>0.5?"\{round(root.values[100+root.deck*4]*10)/10} BPM":"— BPM";font-family:"JetBrains Mono";font-size:12px;color:root.tint;vertical-alignment:center;}
+            Text {text:root.state[116+root.deck];color:#aaaaaa;font-size:11px;vertical-alignment:center;}
             DjKey {width:65px; label:"X / "+root.state[root.base+13]; activate=>{root.action(root.code+18,0);}}
         }
         Rectangle {
-            vertical-stretch:1; min-height:22px; background:#020202; clip:true;
+            vertical-stretch:2; min-height:28px; background:#000000; clip:true;
+            // Measured three-band detail, centred on the playhead.
+            for i in 64: Rectangle {
+                x:i*parent.width/64; width:max(1px,parent.width/64); height:parent.height;
+                background:#000000;
+                if root.waveform[root.deck*320+64+i*4+3]>0.5: Rectangle {width:1px;height:parent.height;background:#454545;}
+                Rectangle {width:parent.width;height:root.waveform[root.deck*320+64+i*4]*parent.height*0.92;y:(parent.height - self.height)/2;background:#f04d36;}
+                Rectangle {width:parent.width;height:root.waveform[root.deck*320+65+i*4]*parent.height*0.78;y:(parent.height - self.height)/2;background:#55da87;}
+                Rectangle {width:parent.width;height:root.waveform[root.deck*320+66+i*4]*parent.height*0.6;y:(parent.height - self.height)/2;background:#80c8ff;}
+            }
+            Rectangle {x:(parent.width - self.width)/2;width:2px;height:parent.height;background:#ffffff;}
+        }
+        Rectangle {
+            vertical-stretch:1; min-height:22px; background:#000000; clip:true;
             Rectangle {y:parent.height/2; height:1px; background:#333333; width:parent.width;}
             for i in 64: Rectangle {
                 x:i*parent.width/64; width:max(1px,parent.width/64 - 1px);
-                height:root.waveform[root.deck*64+i]*parent.height*0.9;
+                height:root.waveform[root.deck*320+i]*parent.height*0.9;
                 y:(parent.height - self.height)/2;
                 background:root.tint;
             }
@@ -122,6 +137,7 @@ export component DjPanel inherits Rectangle {
                 accent:[#72d9c6,#e9a47e,#a8a4ea,#c8d78e][i];
                 activate=>{root.action(i,0);}
             }
+            DjKey {label:root.values[120]>0.5?"STOP REC":"REC";lit:root.values[120]>0.5;accent:#ff5048;activate=>{root.action(63,0);}}
             DjKey {label:"LIBRARY";lit:root.bank==4;activate=>{root.action(root.bank==4?30:34,0);}}
             DjKey {label:root.portrait?"WIDE":"TALL"; activate=>{root.rotate(!root.portrait);}}
         }
@@ -139,9 +155,10 @@ export component DjPanel inherits Rectangle {
                 action(c,v)=>{root.action(c,v);}
             }
         }
+        Text {height:14px;text:root.state[121];color:root.values[120]>0.5?#ff5048:#777777;font-size:10px;overflow:elide;}
         PerformanceRail {height:29px;labels:["MIX","BEAT","LOOP","CURVE","LIBRARY"];selected:root.bank;select-bank(i)=>{root.action(30+i,0);}}
         Rectangle {
-            height:root.portrait?150px:132px;background:#080808;clip:true;
+            height:root.portrait?150px:132px;background:#000000;clip:true;
             if root.bank==0: VerticalLayout {
                 spacing:4px;
                 Text {height:16px;text:"DECK "+["A","B","C","D"][root.selected]+" / LIVE MIX · RATE CHANGES PITCH";color:root.tint;font-size:10px;}
@@ -159,13 +176,19 @@ export component DjPanel inherits Rectangle {
                 spacing:4px;
                 HorizontalLayout {
                     spacing:4px;
-                    DjTrack {label:"MANUAL BPM";readout:"\{round(60+140*root.values[root.ext])}";value:root.values[root.ext];accent:root.tint;focused:root.values[61]==0;edit(v)=>{root.action(root.code+19,v);}}
+                    DjTrack {label:"BPM / EDIT";readout:"\{round(60+140*root.values[root.ext])}";value:root.values[root.ext];accent:root.tint;focused:root.values[61]==0;edit(v)=>{root.action(root.code+19,v);}}
                     DjTrack {label:"GRID OFFSET";readout:"\{round(root.values[root.ext+1]*100)}% BEAT";value:root.values[root.ext+1];accent:root.tint;focused:root.values[61]==1;edit(v)=>{root.action(root.code+20,v);}}
                 }
                 HorizontalLayout {
                     height:28px;spacing:3px;
-                    Text {width:62px;text:"MATCH TO";color:#aaa;font-size:10px;vertical-alignment:center;}
-                    for i in 4:DjKey {label:["A","B","C","D"][i];enabled-key:i!=root.selected&&root.state[i*14]!="No track";activate=>{root.action(40+i,0);}}
+                    Text {width:62px;text:"SYNC TO";color:#aaa;font-size:10px;vertical-alignment:center;}
+                    for i in 4:DjKey {label:["A","B","C","D"][i];enabled-key:i!=root.selected&&root.values[103+i*4]>0.5&&root.values[103+root.selected*4]>0.5;lit:root.values[101+root.selected*4]==i+1;activate=>{root.action(40+i,0);}}
+                }
+                HorizontalLayout {
+                    height:25px;spacing:3px;
+                    DjKey {label:"SYNC OFF";activate=>{root.action(60,0);}}
+                    DjKey {label:"QUANTIZE";lit:root.values[102+root.selected*4]>0.5;activate=>{root.action(61,0);}}
+                    DjKey {label:"SAVE GRID / CUES";enabled-key:root.state[root.base]!="No track";activate=>{root.action(62,0);}}
                 }
             }
             if root.bank==2: VerticalLayout {

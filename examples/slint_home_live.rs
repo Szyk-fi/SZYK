@@ -2023,10 +2023,10 @@ fn main() {
             }
             if app_name=="DJ" {
                 let rows=app.slint_rows();
-                if rows.len()==100{
-                    let mut values=vec![0.0_f32;100];
+                if rows.len()==122{
+                    let mut values=vec![0.0_f32;122];
                     let num=|idx:usize|rows[idx].1.parse::<f32>().unwrap_or(0.0);
-                    let mut wave=Vec::with_capacity(256);
+                    let mut wave=Vec::with_capacity(1280);
                     let mut cues=Vec::with_capacity(32);
                     for i in 0..4{
                         let b=i*14;
@@ -2037,13 +2037,14 @@ fn main() {
                         let mask=rows[b+10].1.parse::<u32>().unwrap_or(0);
                         for j in 0..8{cues.push(mask&(1<<j)!=0);}
                         let mut bins=rows[b+11].1.split(',').map(|v|v.parse::<f32>().unwrap_or(0.0).clamp(0.0,1.0));
-                        for _ in 0..64{wave.push(bins.next().unwrap_or(0.0));}
+                        for _ in 0..320{wave.push(bins.next().unwrap_or(0.0));}
                     }
                     values[56]=num(56).clamp(0.0,3.0);
                     values[57]=num(57).clamp(0.0,1.0);
                     values[58]=num(58).clamp(0.0,1.0);
                     values[61]=num(61).clamp(0.0,9.0);
-                    for i in 72..100{values[i]=num(i);}
+                    for i in 72..116{values[i]=num(i);}
+                    values[120]=num(120);
                     values[88]=values[88].clamp(0.,3.);values[89]=values[89].clamp(0.,4.);
                     let state:Vec<slint::SharedString>=rows.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_dj_state(),&state){ui.set_dj_state(Rc::new(slint::VecModel::from(state)).into());}
