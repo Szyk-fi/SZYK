@@ -1995,9 +1995,6 @@ fn main() {
             }
             app.tick(&input);
             if app_name=="PSYCHE" {
-                // Keep native render orientation consistent with the viewport,
-                // including when a user returns from a different app.
-                app.slint_pointer_pick(34.0,if ui.get_psyche_portrait(){1.0}else{0.0});
                 let rows=app.slint_rows();
                 if rows.len()==24{
                     let values:Vec<f32>=rows.iter().map(|(_,v,_)|v.parse::<f32>().unwrap_or(0.0)).collect();
