@@ -39,6 +39,7 @@ static void v2(GLuint p,const char* n,float x,float y){glUniform2f(uniform(p,n),
 #include "liquid_video.hpp"
 #include "gpu_timer.hpp"
 #include "performance_tape.hpp"
+#include "cv_input.hpp"
 #include <filesystem>
 #include <iomanip>
 int main(int argc,char** argv){
@@ -73,7 +74,8 @@ int main(int argc,char** argv){
   FilmFinish filmFinish(root);
   LiquidVideo video;bool videoSource=offline?video.startRaw(std::getenv("ROVE_LIQUID_RAW_VIDEO")):video.start(std::getenv("ROVE_LIQUID_VIDEO"));
   float videoAmount=videoSource?.65f:0.f;int videoMode=0;
-  int surfaceMode=0;float opticsAmount=0.f;bool cvGate=false;
+  int surfaceMode=0;float opticsAmount=0.f,cvPressure=0.f;bool cvGate=false;Uint32 cvPressureAt=0,cvGateAt=0;
+  LocalCvInput cvInput(offline?nullptr:std::getenv("ROVE_LIQUID_CV_PORT"));
   if(const char* x=std::getenv("ROVE_LIQUID_SURFACE"))surfaceMode=std::clamp(std::atoi(x),0,4);
   if(const char* x=std::getenv("ROVE_LIQUID_OPTICS")){float v=std::strtof(x,nullptr);if(std::isfinite(v))opticsAmount=std::clamp(v,0.f,1.f);}
   PerformanceTape tape;
@@ -113,7 +115,8 @@ int main(int argc,char** argv){
   if(tape.recording()&&!controlled)throw std::runtime_error("Tape recording requires --control");
   PreviewPipe previewPipe(controlled);LiquidPreview monitor(controlled);bool previewOn=controlled;Uint32 previewAt=0;
    auto pointerUV=[&](float sx,float sy){
-    int dw=0,dh=0;SDL_GL_GetDrawableSize(w,&dw,&dh);float aspect=float(std::max(dw,1))/std::max(dh,1);
+    int dw=0,dh=0;SDL_GL_GetDrawableSize(w,&dw,&dh);float aspect=float(std::max(dw,1))/std::max(dh,1);int solo=macroMode==2?surfaceMode:0;
+    if(solo>=3){int tiles=solo==3?2:3;int tile=std::min(int(sx*tiles),tiles-1);sx=sx*tiles-tile;aspect/=tiles;solo=tile==0?1:tile==1?2:0;}
     float fit=view==0?zoom:std::max(aspect,1.f)*std::max(zoom,1.f);
     float gx=(2.f*sx-1.f)*aspect/fit;
     float gy=(1.f-2.f*sy)/fit;
@@ -126,7 +129,7 @@ int main(int argc,char** argv){
     gx+=ripple*.045f*std::sin(oy*18.f+ox*4.f+time*.73f);
     gy+=ripple*.045f*std::cos(ox*16.f-oy*3.f-time*.56f);
     float x,y;
-    if(macroMode==2&&targetPlate==1){
+    if(macroMode==2&&targetPlate==1&&solo==0){
      const float angle=layerRotation+modClock*.12f+time*.028f,c=std::cos(angle),s=std::sin(angle);
      x=(c*gx+s*gy)*.39f/std::max(layerScale,.2f)+.5f+offsetX;
      y=(-s*gx+c*gy)*.39f/std::max(layerScale,.2f)+.5f+offsetY;
@@ -190,12 +193,12 @@ int main(int argc,char** argv){
   };
   const Uint32 tapeStart=SDL_GetTicks();
   auto audioClock=[&]()->Uint32{return offline?Uint32(uint64_t(captured)*1000/60):SDL_GetTicks();};
-  auto command=[&](const std::string& s){std::istringstream in(s);std::string key;float a=0,b=0;in>>key>>a>>b;if(!std::isfinite(a)||!std::isfinite(b))return;
+  auto command=[&](const std::string& s){std::istringstream in(s);std::string key;float a=0,b=0;in>>key>>a>>b;if(!std::isfinite(a)||!std::isfinite(b)||std::abs(a)>10000.f||std::abs(b)>10000.f)return;
    if(tape.recording()&&key=="load"){checkpointReply("Load unavailable during tape recording");return;}
    if(key=="surface")surfaceMode=std::clamp(int(a),0,4);else if(key=="optics")opticsAmount=std::clamp(a,0.f,1.f);
    else if(key=="cv"&&a>=1&&a<=8&&std::floor(a)==a){float cv=std::clamp(b,-1.f,1.f),u=.5f+.5f*cv;switch(int(a)){
-    case 1:squeeze=cv;break;case 2:speed=u*2.f;break;case 3:tiltX=cv;break;
-    case 4:if(cv>.6f&&!cvGate){queueDrip(cx,cy,carrier);cvGate=true;}else if(cv<.2f)cvGate=false;break;
+    case 1:cvPressure=cv;cvPressureAt=audioClock();break;case 2:speed=u*2.f;break;case 3:tiltX=cv;break;
+    case 4:cvGateAt=audioClock();if(cv>.6f&&!cvGate){queueDrip(cx,cy,carrier);cvGate=true;}else if(cv<.2f)cvGate=false;break;
     case 5:layer=u;break;case 6:layerRotation=cv*3.14159265f;break;
     case 7:filmAmount=u;break;case 8:opticsAmount=u;break;
    }}
@@ -232,8 +235,11 @@ int main(int argc,char** argv){
    }}
    if(controlled){char buf[256];for(int attempt=0;attempt<8;attempt++){auto n=::read(STDIN_FILENO,buf,sizeof buf);if(n==0){running=false;break;}if(n<0)break;pending.append(buf,size_t(n));}size_t at;while((at=pending.find('\n'))!=std::string::npos){auto line=pending.substr(0,at);if(tape.recording())tape.record(unsigned(uint64_t(SDL_GetTicks()-tapeStart)*60/1000),line);command(line);pending.erase(0,at+1);}if(pending.size()>4096)pending.clear();}
    if(offline)tape.dispatch(unsigned(captured),command);
+   else cvInput.poll([&](const std::string& line){if(tape.recording())tape.record(unsigned(uint64_t(SDL_GetTicks()-tapeStart)*60/1000),line);command(line);});
+   if(audioClock()-cvPressureAt>500)cvPressure=0.f;
+   if(audioClock()-cvGateAt>500)cvGate=false;
    int width=0,height=0,ww=0,wh=0;SDL_GL_GetDrawableSize(w,&width,&height);SDL_GetWindowSize(w,&ww,&wh);if(offline&&(width!=requestedWidth||height!=requestedHeight))throw std::runtime_error("Offline drawable does not match requested dimensions");if(width<=0||height<=0||wh<=0){SDL_Delay(10);continue;}
-   int mx,my;const auto mouse=(offline||tape.recording()||surfaceMode!=0)?0u:SDL_GetMouseState(&mx,&my);float localSqueeze=squeeze;static bool oldMiddle=false;const bool middle=mouse&SDL_BUTTON_MMASK;const bool shift=SDL_GetModState()&KMOD_SHIFT;static bool oldShiftClick=false;const bool shiftClick=shift&&(mouse&SDL_BUTTON_LMASK);
+   int mx,my;const auto mouse=(offline||tape.recording()||surfaceMode!=0)?0u:SDL_GetMouseState(&mx,&my);float localSqueeze=std::clamp(squeeze+cvPressure,-1.f,1.f);static bool oldMiddle=false;const bool middle=mouse&SDL_BUTTON_MMASK;const bool shift=SDL_GetModState()&KMOD_SHIFT;static bool oldShiftClick=false;const bool shiftClick=shift&&(mouse&SDL_BUTTON_LMASK);
    // Match the actual projection transform, including the independent B plate.
    if(mouse&(SDL_BUTTON_LMASK|SDL_BUTTON_RMASK)){auto p=pointerUV(float(mx)/std::max(ww,1),float(my)/std::max(wh,1));px=p[0];py=p[1];localSqueeze=(mouse&SDL_BUTTON_LMASK)?1.f:-1.f;}
    if((middle&&!oldMiddle)||(shiftClick&&!oldShiftClick)){auto p=pointerUV(float(mx)/std::max(ww,1),float(my)/std::max(wh,1));queueDrip(p[0],p[1],carrier);}oldMiddle=middle;oldShiftClick=shiftClick;if(shiftClick)localSqueeze=squeeze;
