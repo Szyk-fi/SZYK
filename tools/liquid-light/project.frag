@@ -4,7 +4,7 @@ uniform sampler2D liquid;uniform float aspect;uniform float zoom;uniform float d
 uniform int viewMode;uniform float feather;uniform float roundness;uniform float vignette;uniform float hotspot;uniform float bloom;uniform float wetEdge;uniform float sediment;uniform float bubbles;uniform vec2 layerOffset;uniform float layerScale;uniform float layerRotation;uniform float layerDensity;
 uniform sampler2D materialPhase,materialOil,materialWater,materialFilm;
 uniform sampler2D materialPhaseB,materialOilB,materialWaterB,materialFilmB;
-uniform float materialDepth,materialEdge,glassGap,micrograin;uniform int overlapMode;
+uniform float materialDepth,materialEdge,glassGap,micrograin,opticsAmount;uniform int overlapMode,surfaceMode;
 uniform sampler2D pigment;uniform int macroMode;uniform sampler2D bubbleLayer;uniform int dynamicBubbles;
 uniform sampler2D liquidB;uniform float layer;uniform float ripple;uniform float wheel;uniform int mirror;uniform float opticalTime;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
@@ -56,7 +56,9 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
  vec2 grad=vec2(dx.x-dx.y,dy.x-dy.y);
  vec4 film=texture(filmTex,q);
  vec2 slope=vec2(texture(filmTex,q+vec2(d.x,0)).x-texture(filmTex,q-vec2(d.x,0)).x,texture(filmTex,q+vec2(0,d.y)).x-texture(filmTex,q-vec2(0,d.y)).x);
- vec2 q2=clamp(q+(grad*.0014+slope*.0025)*materialEdge,vec2(.001),vec2(.999));
+ // Air has a stronger refractive-index discontinuity than adjacent dyes.
+ vec2 airSlope=vec2(dx.w,dy.w);
+ vec2 q2=clamp(q+(grad*.0014+slope*.0025+opticsAmount*airSlope*.0032)*materialEdge,vec2(.001),vec2(.999));
  vec4 o=texture(oilTex,q2),w=texture(waterTex,q2);
  ph=max(texture(phaseTex,q2),0.);float localVolume=max(dot(ph,vec4(1)),1e-5);ph/=localVolume;o/=localVolume;w/=localVolume;film=texture(filmTex,q2);
  float fine=noise(q*215.+noise(q*41.)*5.);float coarse=noise(q*18.+noise(q*8.)*3.);
@@ -95,6 +97,19 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
  rgb*=exp(-incompatible*edgeDepth);
  float thinFilm=incompatible*ridge*.055*materialEdge*(.2+.8*fine);
  rgb+=lamp*exp(-absorb*.65)*thinFilm;
+ if(opticsAmount>.001){
+  // Directional meniscus transmission, not a painted white circle.
+  // Emulsion scattering is confined to mixed subpixel carrier coverage.
+  float emulsion=4.*ph.x*ph.y*(1.-permeability);
+  float airRim=clamp(length(airSlope)*1.6,0.,1.);
+  float airSide=clamp(dot(airSlope,normalize(vec2(-.65,.76)))*1.8,-1.,1.);
+  float wetting=clamp(film.w,0.,1.);
+  float shadow=airRim*(.10+.26*max(-airSide,0.))*(1.-.55*wetting);
+  float glint=airRim*max(airSide,0.)*(.06+.13*ridge);
+  float scattering=emulsion*(.04+.09*fine)*(.3+.7*wetting);
+  rgb*=exp(-opticsAmount*(shadow+scattering));
+  rgb+=opticsAmount*lamp*exp(-absorb*.42)*(glint+scattering*.32);
+ }
  return rgb;
 }
 // Artistic film-print emulations, not measured historical stock curves.
@@ -133,24 +148,40 @@ vec3 filmGrade(vec3 c){
 }
 uniform sampler2D videoTex;uniform float videoAmount;uniform int videoMode;
 void main(){
- vec2 screen=(uv-.5)*2.;vec2 metric=screen*vec2(aspect,1.);float radius=length(metric);
+ // Surface 0: combined, 1: plate A, 2: plate B, 3: A/B, 4: A/B/combined.
+ // The packed layouts are intended for an external multi-output compositor.
+ vec2 localUV=uv;float localAspect=aspect;int solo=surfaceMode;
+ if(surfaceMode>=3){
+  float tiles=surfaceMode==3?2.:3.;
+  float tile=min(floor(uv.x*tiles),tiles-1.);
+  localUV.x=uv.x*tiles-tile;localAspect=aspect/tiles;
+  solo=tile<.5?1:tile<1.5?2:0;
+ }
+ if(macroMode!=2)solo=0;
+ vec2 screen=(localUV-.5)*2.;vec2 metric=screen*vec2(localAspect,1.);float radius=length(metric);
  // Aperture is independent of lens zoom. Full-frame samples the entire plate
  // with aspect-preserving cover, without clamped streaks at the edges.
- float fit=max(aspect,1.);vec2 p=viewMode==0?metric/zoom:metric/(fit*max(zoom,1.));
+ float fit=max(localAspect,1.);vec2 p=viewMode==0?metric/zoom:metric/(fit*max(zoom,1.));
  vec2 glass=p;float t=opticalTime;
  if(mirror>0){float a=atan(p.y,p.x)+t*.045;float sector=6.2831853/float(mirror==1?4:6);a=abs(mod(a+sector*.5,sector)-sector*.5);glass=length(p)*vec2(cos(a),sin(a));}
  // Emulate moving, irregular glass refraction; no change to the liquid state.
  glass+=ripple*.045*vec2(sin(glass.y*18.+glass.x*4.+t*.73),cos(glass.x*16.-glass.y*3.-t*.56));
- vec2 q=glass*(viewMode==0?.39:.46)+.5;vec3 rgb=macroMode==2?materialLight(materialPhase,materialOil,materialWater,materialFilm,q,materialDepth):projectDyes(liquid,q,palette,density);
- vec4 ink=texture(pigment,clamp(q,vec2(.002),vec2(.998)));vec3 inkLight=exp(-ink.rgb);
- if(macroMode!=2)rgb=macroMode==1?inkLight:rgb*mix(vec3(1.),inkLight,clamp(ink.a,0.,1.));
- if(macroMode==1&&dynamicBubbles!=0){vec4 b=texture(bubbleLayer,clamp(q,vec2(.002),vec2(.998)));float visibility=1.-.72*clamp(ink.a,0.,1.);rgb=rgb*(1.-b.a*visibility)+b.rgb*visibility;}
+ vec2 q=glass*(viewMode==0?.39:.46)+.5;vec3 rgb;
+ if(macroMode==2){
+  if(solo==2)rgb=materialLight(materialPhaseB,materialOilB,materialWaterB,materialFilmB,q,layerDensity);
+  else rgb=materialLight(materialPhase,materialOil,materialWater,materialFilm,q,materialDepth);
+ }else{
+  rgb=projectDyes(liquid,q,palette,density);
+  vec4 ink=texture(pigment,clamp(q,vec2(.002),vec2(.998)));vec3 inkLight=exp(-ink.rgb);
+  rgb=macroMode==1?inkLight:rgb*mix(vec3(1.),inkLight,clamp(ink.a,0.,1.));
+  if(macroMode==1&&dynamicBubbles!=0){vec4 b=texture(bubbleLayer,clamp(q,vec2(.002),vec2(.998)));float visibility=1.-.72*clamp(ink.a,0.,1.);rgb=rgb*(1.-b.a*visibility)+b.rgb*visibility;}
+ }
  // A second, independently evolving plate projected at an offset.
  if(layer>.001&&macroMode!=2){vec2 b=rot(layerRotation+t*.028)*glass*.34/max(layerScale,.2)+.5+layerOffset;vec3 other=projectDyes(liquidB,b,(palette+1)%4,layerDensity);
   float maskB=1.-smoothstep(.72,1.15,length(glass+vec2(.16,-.10)));
   rgb=mix(rgb,1.-(1.-rgb)*(1.-other*.75),layer*maskB*.80);
  }
- if(layer>.001&&macroMode==2){
+ if(layer>.001&&macroMode==2&&solo==0){
   vec2 b=rot(layerRotation+t*.028)*glass*.39/max(layerScale,.2)+.5+layerOffset;
   float maskB=1.-smoothstep(.72,1.15,length(glass+vec2(.16,-.10)));
   float a=clamp(layer*maskB,0.,1.);
@@ -179,7 +210,7 @@ void main(){
  }else rgb=pow(max(rgb,0.),vec3(.72))+g;
  // Video is an independent light source, not a dye.
  if(videoAmount>.001){
-  vec3 video=texture(videoTex,vec2(uv.x,1.-uv.y)).rgb;
+  vec3 video=texture(videoTex,vec2(localUV.x,1.-localUV.y)).rgb;
   float transmission=clamp(dot(rgb,vec3(.2126,.7152,.0722)),0.,1.);
   vec3 light=pow(video,vec3(2.2)),liquidLight=pow(max(rgb,0.),vec3(2.2));
   if(videoMode==0)rgb=mix(rgb,pow(light*liquidLight,vec3(1./2.2)),videoAmount);
