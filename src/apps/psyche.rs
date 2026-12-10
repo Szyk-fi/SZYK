@@ -16,7 +16,7 @@ use rustfft::{num_complex::Complex, Fft, FftPlanner};
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, atomic::{AtomicBool, AtomicUsize, Ordering}};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const LAB: &str = include_str!("../../apps/psyche/ROVE_PSYCHE_SYNESTHESIA.html");
 const WORKSTATION: &str = include_str!("../../apps/psyche/ROVE_PSYCHE_SYNESTHESIA_WORKSTATION.html");
@@ -40,14 +40,15 @@ struct Analysis {
     bins: Vec<Complex<f32>>,
     scratch: Vec<Complex<f32>>,
     previous_rms: f32,
+    onset_hold: f32,
 }
 impl Analysis {
     fn new() -> Self {
         let fft = FftPlanner::<f32>::new().plan_fft_forward(N);
         let scratch = vec![Complex::new(0.0, 0.0); fft.get_inplace_scratch_len()];
-        Self { fft, bins: vec![Complex::new(0.0, 0.0); N], scratch, previous_rms: 0.0 }
+        Self { fft, bins: vec![Complex::new(0.0, 0.0); N], scratch, previous_rms: 0.0, onset_hold: 0.0 }
     }
-    fn reset(&mut self) { self.previous_rms = 0.0; }
+    fn reset(&mut self) { self.previous_rms = 0.0; self.onset_hold = 0.0; }
     fn analyze(&mut self, data: &[f32]) -> Features {
         let tail = &data[data.len().saturating_sub(N)..];
         if tail.is_empty() { self.reset(); return Features::default(); }
@@ -62,6 +63,7 @@ impl Analysis {
         let rms = (sum / tail.len() as f32).sqrt();
         let onset = ((rms - self.previous_rms).max(0.0) * 5.0).clamp(0.0, 1.0);
         self.previous_rms = rms;
+        self.onset_hold = onset.max(self.onset_hold * 0.72);
         self.fft.process_with_scratch(&mut self.bins, &mut self.scratch);
         let mut bands = [0.0f32; 3];
         let (mut weighted, mut power) = (0.0, 0.0);
@@ -74,7 +76,7 @@ impl Analysis {
             power += p;
         }
         let levels = bands.map(|p| (p.sqrt()*2.0).clamp(0.0, 1.0));
-        Features { rms, bass: levels[0], mid: levels[1], high: levels[2], onset,
+        Features { rms, bass: levels[0], mid: levels[1], high: levels[2], onset: self.onset_hold,
             centroid_hz: if power > 1e-12 { weighted / power } else { 0.0 } }
     }
 }
@@ -89,7 +91,7 @@ const CLIENT: &str = r#"<script>
  function display(){
    let el=document.getElementById('rove-live-source');
    if(!el&&document.body){el=document.createElement('div');el.id='rove-live-source';el.style.cssText='position:fixed;bottom:0;right:0;z-index:9999;background:#080808;border:1px solid #444;color:#d4fc59;padding:5px 8px;font:10px monospace;pointer-events:none';document.body.appendChild(el)}
-   if(el)el.textContent=last&&last.connected?'ROVE LIVE / '+last.source:'ROVE LIVE / NO SIGNAL';
+   if(el)el.textContent=last&&last.connected?'ROVE LIVE / '+last.source+' / RMS '+Math.round(last.rms*100)+'% / TRANSIENT '+Math.round(last.onset*100)+'%':'ROVE LIVE / NO SIGNAL';
  }
  async function poll(){
    try{const r=await fetch('/features',{cache:'no-store',signal:AbortSignal.timeout(600)});if(!r.ok)throw Error('offline');last=await r.json();window.ROVE_PSY_FEATURES=last;}
@@ -105,6 +107,10 @@ fn companion_page(lab: bool) -> String {
         source.replacen("else energy=0;if(ticks%3===0)", "else energy=window.ROVE_PSY_FEATURES?window.ROVE_PSY_FEATURES.bass:0;if(ticks%3===0)", 1)
     } else {
         source.replacen("else{let b=phase*128/60;bands=", "else if(window.ROVE_PSY_FEATURES){let q=window.ROVE_PSY_FEATURES;bands=[q.bass,q.mid,q.high];for(let i=0;i<128;i++)bins[i]=Math.round(255*bands[Math.min(2,Math.floor(i/43))]);}else{let b=phase*128/60;bands=", 1)
+    };
+    let page = if lab { page } else {
+        page.replacen("const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Beat\'", "const sources=[\'Off\',\'Bass\',\'Mid\',\'Treble\',\'Live RMS\',\'Live Onset\',\'Live Centroid\',\'Beat\'", 1)
+            .replacen("function gSignal(n){let b=", "function gSignal(n){let q=window.ROVE_PSY_FEATURES;if(n.mod===\'Live RMS\')return q?q.rms:0;if(n.mod===\'Live Onset\')return q?q.onset:0;if(n.mod===\'Live Centroid\')return q?Math.min(1,q.centroid_hz/10000):0;let b=", 1)
     };
     page.replacen("</head>", &format!("{CLIENT}</head>"), 1)
 }
@@ -169,29 +175,32 @@ impl Bridge {
             let mut analyzer = Analysis::new();
             let mut previous_source = NO_SOURCE;
             let mut samples = Vec::with_capacity(N);
+            let mut last_analysis = Instant::now() - Duration::from_secs(1);
+            let mut json = String::new();
             while !running.load(Ordering::Acquire) {
-                match listener.accept() {
-                    Ok((stream,_)) => {
-                        let idx = source.load(Ordering::Relaxed);
-                        if idx != previous_source { analyzer.reset(); previous_source = idx; }
-                        samples.clear();
-                        // peek is a non-consuming monitor; it neither changes
-                        // the dry-send gate nor requests that an app wake up.
-                        if let Some(buf) = bus.peek(idx) {
-                            if let Ok(data) = buf.try_lock() {
-                                samples.extend_from_slice(&data[data.len().saturating_sub(N)..]);
-                            }
+                let idx = source.load(Ordering::Relaxed);
+                if idx != previous_source || last_analysis.elapsed() >= Duration::from_millis(50) {
+                    if idx != previous_source { analyzer.reset(); previous_source = idx; }
+                    last_analysis = Instant::now();
+                    samples.clear();
+                    // peek is a non-consuming monitor; it neither changes
+                    // the dry-send gate nor requests that an app wake up.
+                    if let Some(buf) = bus.peek(idx) {
+                        if let Ok(data) = buf.try_lock() {
+                            samples.extend_from_slice(&data[data.len().saturating_sub(N)..]);
                         }
-                        let features = analyzer.analyze(&samples);
-                        let json = serde_json::json!({
-                            "source":bus.source_name(idx),
-                            "connected":idx != NO_SOURCE && !samples.is_empty(),
-                            "rms":features.rms,"bass":features.bass,"mid":features.mid,
-                            "high":features.high,"onset":features.onset,"centroid_hz":features.centroid_hz,
-                            "nominal_sample_rate":NOMINAL_RATE
-                        }).to_string();
-                        let _ = handle(stream,port,&lab,&workstation,&json);
                     }
+                    let features = analyzer.analyze(&samples);
+                    json = serde_json::json!({
+                        "source":bus.source_name(idx),
+                        "connected":idx != NO_SOURCE && !samples.is_empty(),
+                        "rms":features.rms,"bass":features.bass,"mid":features.mid,
+                        "high":features.high,"onset":features.onset,"centroid_hz":features.centroid_hz,
+                        "nominal_sample_rate":NOMINAL_RATE
+                    }).to_string();
+                }
+                match listener.accept() {
+                    Ok((stream,_)) => { let _ = handle(stream,port,&lab,&workstation,&json); }
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(10)),
                     Err(_) => break,
                 }
@@ -308,6 +317,8 @@ mod tests {
     fn both_companions_receive_real_feature_fallback() {
         assert!(companion_page(true).contains("window.ROVE_PSY_FEATURES.bass:0"));
         assert!(companion_page(false).contains("bands=[q.bass,q.mid,q.high]"));
+        assert!(companion_page(false).contains("Live Onset"));
+        assert!(companion_page(false).contains("return q?q.onset:0"));
         assert!(companion_page(true).contains("fetch('/features'"));
     }
     #[test]
