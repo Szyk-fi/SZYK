@@ -5,7 +5,7 @@
 class MaterialPlate {
  GLuint tex[2][4]{},fb[2]{},prog=0,contactProg=0,pigmentProg=0,drainProg=0,surfaceProg=0,extensionProg=0;
  GLuint drainTex[2]{},drainFb[2]{};int drainFront=0;bool drainValid=false;
- float contactStrength=.75f,naturalInit=.8f,rounding=.85f,settling=0.f,drainage=0.f,surfaceFlow=0.f,extension=0.f,stretchAngle=0.f,stretchRadius=.25f,detailTransport=1.f;
+ float contactStrength=.75f,naturalInit=.8f,rounding=.85f,settling=0.f,drainage=0.f,surfaceFlow=0.f,extension=0.f,stretchAngle=0.f,stretchRadius=.25f,detailTransport=1.f,dishDensity=0.f;
  int front=0;
  int N=512;
  bool previousPhysical=false;
@@ -57,6 +57,7 @@ public:
   stretchAngle=readStretch("ROVE_LIQUID_STRETCH_ANGLE",0.f,-3.141593f,3.141593f);
   stretchRadius=readStretch("ROVE_LIQUID_STRETCH_RADIUS",.25f,.06f,.45f);
   detailTransport=readStretch("ROVE_LIQUID_DETAIL_TRANSPORT",1.f,0.f,1.f);
+  dishDensity=readStretch("ROVE_LIQUID_DISH_DENSITY",0.f,0.f,1.f);
   glGenFramebuffers(2,fb);
   const GLenum targets[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2,GL_COLOR_ATTACHMENT3};
   for(int j=0;j<2;j++){
@@ -81,6 +82,7 @@ public:
  float extensionAmount()const{return extension;}
  float extensionAngle()const{return stretchAngle;}
  void setStretchAngle(float value){stretchAngle=std::clamp(value,-3.141593f,3.141593f);}
+ void setDishDensity(float value){dishDensity=std::clamp(value,0.f,1.f);}
  void setDetailTransport(float value){detailTransport=std::clamp(value,0.f,1.f);}
  void setStretchRadius(float value){stretchRadius=std::clamp(value,.06f,.45f);}
  void setSurfaceFlow(float value){surfaceFlow=std::clamp(value,0.f,1.f);}
@@ -95,7 +97,7 @@ public:
   for(int k=0;k<4;k++){glActiveTexture(GL_TEXTURE0+k);glBindTexture(GL_TEXTURE_2D,tex[front][k]);}
   glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,darcy.velocity());i(prog,"darcyVelocity",4);i(prog,"physicalFlow",physicalFlow);
   i(prog,"phaseIn",0);i(prog,"oilIn",1);i(prog,"waterIn",2);i(prog,"filmIn",3);f(prog,"filmMobility",mobility);f(prog,"fingering",fingering);f(prog,"marangoni",marangoni);f(prog,"filament",filament);f(prog,"micrograin",micrograin);f(prog,"capillary",capillary);
-  f(prog,"naturalInit",naturalInit);i(prog,"reset",reset);i(prog,"drip",drip);i(prog,"carrier",carrier);i(prog,"recipe",recipe);
+  f(prog,"naturalInit",naturalInit);f(prog,"detailTransport",detailTransport);f(prog,"dishDensity",dishDensity);i(prog,"reset",reset);i(prog,"drip",drip);i(prog,"carrier",carrier);i(prog,"recipe",recipe);
   f(prog,"time",time);f(prog,"seed",seed);f(prog,"speed",speed);f(prog,"viscosity",viscosity);f(prog,"tension",tension);
   f(prog,"diffusion",diffusion);f(prog,"bleed",bleed);f(prog,"branching",branching);f(prog,"spread",spread);f(prog,"radius",radius);f(prog,"pressure",pressure);
   v2(prog,"center",cx,cy);v2(prog,"pressCenter",px,py);v2(prog,"texel",1.f/N,1.f/N);
