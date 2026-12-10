@@ -19,8 +19,9 @@ component DjTrack inherits Rectangle {
     in property <string> readout;
     in property <float> value;
     in property <color> accent: #d7edaf;
+    in property <bool> focused: false;
     callback edit(float);
-    background:#101010; border-width:1px; border-color:#242424;
+    background:#101010; border-width:1px; border-color:root.focused ? root.accent : #242424;
     VerticalLayout {
         padding:5px; spacing:2px;
         Text {text:root.label; color:#a0a0a0; font-size:10px; height:12px; horizontal-alignment:center; overflow:elide;}
@@ -164,14 +165,14 @@ export component DjPanel inherits Rectangle {
             for i in 5: DjTrack {
                 label:["GAIN","RATE","LOW","MID","HIGH"][i];
                 readout:i==0?"\{(root.values[root.base+4]*100) as int}%":i==1?"\{(root.values[root.base+5]*150-50) as int}%":"\{(root.values[root.base+4+i]*30-24) as int} dB";
-                value:root.values[root.base+4+i]; accent:root.tint;
+                value:root.values[root.base+4+i]; accent:root.tint; focused:root.values[61]==i+2;
                 edit(v)=>{root.action(root.code+2+i,v);}
             }
         }
         HorizontalLayout {
-            height:54px; spacing:4px;
-            DjTrack {horizontal-stretch:3; label:"CROSSFADER / A — B"; readout:"\{(root.values[57]*100) as int}%"; value:root.values[57]; edit(v)=>{root.action(8,v);}}
-            DjTrack {horizontal-stretch:1; label:"MASTER"; readout:"\{(root.values[58]*100) as int}%"; value:root.values[58]; edit(v)=>{root.action(9,v);}}
+            height:64px; spacing:4px;
+            DjTrack {horizontal-stretch:3; label:"CROSSFADER / A — B"; readout:"\{(root.values[57]*100) as int}%"; value:root.values[57]; focused:root.values[61]==0; edit(v)=>{root.action(8,v);}}
+            DjTrack {horizontal-stretch:1; label:"MASTER"; readout:"\{(root.values[58]*100) as int}%"; value:root.values[58]; focused:root.values[61]==1; edit(v)=>{root.action(9,v);}}
             DjKey {width:57px; label:"ALL STOP"; activate=>{root.action(7,0);}}
         }
     }
