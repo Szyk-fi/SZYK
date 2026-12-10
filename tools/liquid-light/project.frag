@@ -87,7 +87,20 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
  float sharp=1.+.85*materialEdge*(1.-permeability);
  vec4 opticalCoverage=pow(ph,vec4(sharp));
  opticalCoverage/=max(dot(opticalCoverage,vec4(1.)),1e-5);
- vec3 lateral=opticalCoverage.x*transmitted(od)+opticalCoverage.y*transmitted(wd)+opticalCoverage.z*exp(-backing*.85)+opticalCoverage.w*exp(-backing*.45)*.68;
+ // Distinguish transparent displacement from actual gas. Gas exposes
+ // a residual wetting film; a clear liquid retains a thicker dyed layer.
+ vec3 clearLight=exp(-backing*.85),airLight=exp(-backing*.45)*.68;
+ if(opticsAmount>.001){
+  float wet=clamp(film.w,0.,1.);
+  vec3 residual=clamp(o.rgb+w.rgb,vec3(0.),vec3(5.));
+  vec3 tint=mix(vec3(.08,.14,.24),backing*.24,.25+.35*wet);
+  vec3 clearFilm=transmitted(tint+residual*(.17+.28*wet)*depth);
+  vec3 airFilm=transmitted(tint*.55+residual*(.045+.15*wet)*depth);
+  // A refracted background is still a transmissive film, not white paint.
+  clearLight=mix(clearLight,clearFilm,opticsAmount);
+  airLight=mix(airLight,airFilm*(.84+.12*wet),opticsAmount);
+ }
+ vec3 lateral=opticalCoverage.x*transmitted(od)+opticalCoverage.y*transmitted(wd)+opticalCoverage.z*clearLight+opticalCoverage.w*airLight;
  vec3 rgb=lamp*mix(lateral,transmitted(absorb),permeability*.65);
  // Variable wetting and thickness determine whether an interface is
  // dark, nearly invisible or a thin translucent fringe.
@@ -102,12 +115,16 @@ vec3 materialLight(sampler2D phaseTex,sampler2D oilTex,sampler2D waterTex,sample
   // Emulsion scattering is confined to mixed subpixel carrier coverage.
   float emulsion=4.*ph.x*ph.y*(1.-permeability);
   float airRim=clamp(length(airSlope)*1.6,0.,1.);
-  float airSide=clamp(dot(airSlope,normalize(vec2(-.65,.76)))*1.8,-1.,1.);
+  vec2 meniscusNormal=airSlope/max(length(airSlope),1e-5);
+  float airSide=clamp(dot(meniscusNormal,normalize(vec2(-.65,.76))),-1.,1.);
   float wetting=clamp(film.w,0.,1.);
   float shadow=airRim*(.10+.26*max(-airSide,0.))*(1.-.55*wetting);
-  float glint=airRim*max(airSide,0.)*(.06+.13*ridge);
+  float glint=airRim*pow(max(airSide,0.),2.5)*(.035+.13*ridge);
   float scattering=emulsion*(.04+.09*fine)*(.3+.7*wetting);
-  rgb*=exp(-opticsAmount*(shadow+scattering));
+  // Bright/dark asymmetry follows the same interface normal; broad
+  // neutral outlines and arbitrary specular circles are avoided.
+  float wetRim=interfaceStrength*ridge*wetting*(1.-permeability);
+  rgb*=exp(-opticsAmount*(shadow+scattering+.10*wetRim));
   rgb+=opticsAmount*lamp*exp(-absorb*.42)*(glint+scattering*.32);
  }
  return rgb;
@@ -204,7 +221,11 @@ void main(){
    // Bright transmissive pools and deep blacks: reference-inspired film
    // response, with a soft shoulder above the bright end of the range.
    rgb=pow(max(rgb,0.),vec3(.78));
-   rgb=rgb*1.48/(1.+.20*rgb);
+   vec3 legacy=rgb*1.48/(1.+.20*rgb);
+   float peak=max(rgb.r,max(rgb.g,rgb.b));
+   // Common shoulder preserves pigment hue rather than clipping channels independently.
+   vec3 photographic=rgb*(1.42/(1.+.48*peak));
+   rgb=mix(legacy,photographic,opticsAmount);
   }else rgb=pow(rgb,vec3(.80));
   rgb+=g*.38*sqrt(max(rgb,vec3(.003)));
  }else rgb=pow(max(rgb,0.),vec3(.72))+g;
