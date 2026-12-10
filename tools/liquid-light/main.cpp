@@ -55,7 +55,7 @@ int main(int argc,char** argv){
  const int requestedWidth=dimension("ROVE_LIQUID_WIDTH",1280),requestedHeight=dimension("ROVE_LIQUID_HEIGHT",720);
  // Offline rendering is intentionally independent of live input and asynchronous video.
  if(offline&&((argc>2&&std::string(argv[2])=="--control")||std::getenv("ROVE_LIQUID_VIDEO")||std::getenv("ROVE_LIQUID_FULLSCREEN"))){std::fprintf(stderr,"Offline capture cannot use live control, video or fullscreen\n");SDL_Quit();return 1;}
- SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT V31 DEV",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,requestedWidth,requestedHeight,SDL_WINDOW_OPENGL|(offline?0:SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI));
+ SDL_Window* w=SDL_CreateWindow("ROVE / LIQUID LIGHT V32 DEV",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,requestedWidth,requestedHeight,SDL_WINDOW_OPENGL|(offline?0:SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI));
  if(!w){std::fprintf(stderr,"SDL window: %s\n",SDL_GetError());SDL_Quit();return 1;}SDL_GLContext ctx=SDL_GL_CreateContext(w);if(!ctx){std::fprintf(stderr,"OpenGL context: %s\n",SDL_GetError());SDL_DestroyWindow(w);SDL_Quit();return 1;}SDL_GL_SetSwapInterval(offline?0:1);if(std::getenv("ROVE_LIQUID_FULLSCREEN"))SDL_SetWindowFullscreen(w,SDL_WINDOW_FULLSCREEN_DESKTOP);
  std::fprintf(stderr,"LIQUID GL %s / %s\n",reinterpret_cast<const char*>(glGetString(GL_VERSION)),reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
  GLint mrt=0,units=0;glGetIntegerv(GL_MAX_DRAW_BUFFERS,&mrt);glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&units);
@@ -206,6 +206,7 @@ int main(int argc,char** argv){
    else if(key=="extension"){materialPlate.setExtension(a);materialB.setExtension(a);}
    else if(key=="stretchangle"){materialPlate.setStretchAngle(a);materialB.setStretchAngle(a);}
    else if(key=="stretchradius"){materialPlate.setStretchRadius(a);materialB.setStretchRadius(a);}
+   else if(key=="detailtransport"){materialPlate.setDetailTransport(a);materialB.setDetailTransport(a);}
    else if(key=="interference")interferenceAmount=std::clamp(a,0.f,1.f);
    else if(key=="cv"&&a>=1&&a<=8&&std::floor(a)==a){float cv=std::clamp(b,-1.f,1.f),u=.5f+.5f*cv;switch(int(a)){
     case 1:cvPressure=cv;cvPressureAt=audioClock();break;case 2:speed=u*2.f;break;case 3:tiltX=cv;break;
