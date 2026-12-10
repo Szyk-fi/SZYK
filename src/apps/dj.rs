@@ -16,6 +16,7 @@ use embedded_graphics::text::Text;
 use std::{path::{Path,PathBuf}, sync::{Arc,Mutex,mpsc,atomic::{AtomicUsize,Ordering}}, thread};
 
 #[path="dj/analysis.rs"] mod analysis;
+#[path="dj/prep.rs"] mod prep;
 const DECKS:usize=4;
 const BINS:usize=64;
 const STRIDE:usize=14;
@@ -30,12 +31,12 @@ struct Deck {
     loop_in:Option<f64>, wave:[f32;BINS], side:usize, generation:u64,
     busy:bool, status:String,
     bpm:f32,anchor:f32,loop_beats:usize,reverse:bool,
-    analysis:analysis::Analysis, grid_valid:bool, sync:Option<usize>, quantize:bool,
+    analysis:Arc<analysis::Analysis>, grid_valid:bool, sync:Option<usize>, quantize:bool, track_path:Option<PathBuf>,
 }
 impl Deck {
     fn new(i:usize)->Self{Self{clip:None,pos:0.,playing:false,gain:0.85,rate:1.,
         eq:[0.;3],cues:[None;8],loop_range:None,loop_in:None,wave:[0.;BINS],
-        side:i%2,generation:0,busy:false,status:"Load a track".into(),bpm:120.,anchor:0.,loop_beats:4,reverse:false,analysis:analysis::Analysis::empty(),grid_valid:false,sync:None,quantize:false}}
+        side:i%2,generation:0,busy:false,status:"Load a track".into(),bpm:120.,anchor:0.,loop_beats:4,reverse:false,analysis:Arc::new(analysis::Analysis::empty()),grid_valid:false,sync:None,quantize:false,track_path:None}}
     fn seek(&mut self,v:f32){if let Some(c)=&self.clip{self.pos=v.clamp(0.,1.) as f64*c.samples.len().saturating_sub(1) as f64;}}
     fn reset_play(&mut self){self.playing=false;self.pos=0.;self.loop_range=None;self.loop_in=None;}
     fn duration(&self)->f64{self.clip.as_ref().map_or(0.,|c|c.samples.len() as f64/c.rate as f64)}
@@ -49,22 +50,23 @@ impl Deck {
         let p=self.period()*c.rate as f64;let a=p*self.anchor as f64;
         (((pos-a)/p).round()*p+a).clamp(0.,c.samples.len().saturating_sub(1) as f64)
     }
-    fn detail_wave(&self)->String{
+    fn detail_wave(analysis:&analysis::Analysis,seconds:f64,period:f64,anchor:f64,grid_valid:bool)->String{
         // Eight source beats centred on the playhead. All colours are measured envelopes.
         let mut out=String::with_capacity(2048);
         use std::fmt::Write;
         for i in 0..BINS{
-            let t=self.seconds()+(i as f64/8.-4.)*self.period();
-            let b=self.analysis.at(t);
+            let t=seconds+(i as f64/8.-4.)*period;
+            let b=analysis.at(t);
             let scale=|v:f32|(v*2.).sqrt().clamp(0.,1.);
-            let grid=if self.grid_valid&&((t/self.period()-self.anchor as f64+0.0625).rem_euclid(1.)<0.125){1.}else{0.};
+            let grid=if grid_valid&&((t/period-anchor+0.0625).rem_euclid(1.)<0.125){1.}else{0.};
             let _=write!(out,",{:.3},{:.3},{:.3},{:.3}",scale(b.low),scale(b.mid),scale(b.high),grid);
         }
         out
     }
 }
 type Slot=Arc<Mutex<Deck>>;
-enum Work { Library(Vec<PathBuf>), Loaded(usize,Result<(Clip,[f32;BINS],analysis::Analysis),String>) }
+enum Work { Library(Vec<PathBuf>), Loaded(usize,Result<(Clip,[f32;BINS],analysis::Analysis,PathBuf,Option<prep::Prep>),String>), Saved(usize,u64,Result<(),String>) }
+enum PrepJob{Save(usize,u64,prep::Prep)}
 fn media_root()->PathBuf {std::env::var_os("PORTAMAX_MEDIA_DIR").map(PathBuf::from).unwrap_or_else(||PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("media"))}
 fn scan(root:&Path,depth:usize,out:&mut Vec<PathBuf>){
     if depth>4||out.len()>=1024{return}
@@ -93,28 +95,42 @@ pub struct DjApp {
     decks:[Slot;DECKS],cross:Arc<AtomicF32>,master:Arc<AtomicF32>,
     curve:Arc<AtomicUsize>,custom:Arc<[AtomicF32;10]>,bank:usize,
     output:Arc<Mutex<Vec<f32>>>,selected:usize,focus:usize,held:[bool;16],
-    files:Vec<PathBuf>,page:usize,scanning:bool,tx:mpsc::Sender<Work>,rx:mpsc::Receiver<Work>,status:String,
+    files:Vec<PathBuf>,page:usize,scanning:bool,tx:mpsc::Sender<Work>,rx:mpsc::Receiver<Work>,status:String, prep_tx:mpsc::Sender<PrepJob>,
 }
 impl DjApp {
     fn new(bus:Arc<AudioBus>)->Self{
         let (tx,rx)=mpsc::channel();
+        let (prep_tx,prep_rx)=mpsc::channel();
+        let reports=tx.clone();
+        thread::spawn(move||while let Ok(PrepJob::Save(k,generation,p))=prep_rx.recv(){
+            let result=prep::save(&p);let _=reports.send(Work::Saved(k,generation,result));
+        });
         Self{decks:std::array::from_fn(|i|Arc::new(Mutex::new(Deck::new(i)))),
             cross:Arc::new(AtomicF32::new(0.5)),master:Arc::new(AtomicF32::new(0.7)),
             curve:Arc::new(AtomicUsize::new(0)),custom:Arc::new(std::array::from_fn(|i|AtomicF32::new(if i<5{1.-i as f32/4.}else{(i-5) as f32/4.}))),bank:0,
-            output:bus.register("DJ"),selected:0,focus:0,held:[false;16],files:vec![],page:0,scanning:false,tx,rx,status:"Open LIBRARY to load tracks".into()}
+            output:bus.register("DJ"),selected:0,focus:0,held:[false;16],files:vec![],page:0,scanning:false,tx,rx,status:"Open LIBRARY to load tracks".into(),prep_tx}
     }
     fn scan(&mut self){if self.scanning{return}self.scanning=true;self.status="Scanning media…".into();let tx=self.tx.clone();
         thread::spawn(move||{let mut files=vec![];scan(&media_root(),0,&mut files);files.sort();let _=tx.send(Work::Library(files));});}
     fn load(&mut self,i:usize){let Some(path)=self.files.get(self.page*8+i).cloned()else{return};let k=self.selected;
         {let mut d=self.decks[k].lock().unwrap();if d.busy{return}d.busy=true;d.playing=false;d.status="Loading…".into();}
-        let tx=self.tx.clone();thread::spawn(move||{let result=decode::load(&path).map(|c|{let w=waveform(&c);let a=analysis::analyze(&c);(c,w,a)});let _=tx.send(Work::Loaded(k,result));});}
+        let tx=self.tx.clone();thread::spawn(move||{let path=path.canonicalize().unwrap_or(path);let result=decode::load(&path).map(|c|{let w=waveform(&c);let a=analysis::analyze(&c);let p=prep::load(&path,c.samples.len() as f64/c.rate as f64);(c,w,a,path,p)});let _=tx.send(Work::Loaded(k,result));});}
     fn poll(&mut self){while let Ok(w)=self.rx.try_recv(){match w{
         Work::Library(f)=>{self.scanning=false;self.files=f;self.page=0;self.status=if self.files.is_empty(){"No audio in media/ (or PORTAMAX_MEDIA_DIR)".into()}else{format!("{} tracks",self.files.len())};}
         Work::Loaded(i,r)=>{let mut d=self.decks[i].lock().unwrap();d.busy=false;match r{
-            Ok((c,w,a))=>{d.reset_play();d.cues=[None;8];d.clip=Some(c);d.wave=w;d.generation=d.generation.wrapping_add(1);d.bpm=a.bpm;d.anchor=a.anchor;d.reverse=false;d.sync=None;d.grid_valid=a.confidence>=0.12;d.status=if d.grid_valid{format!("Auto grid · {:.0}% confidence",a.confidence*100.)}else{"Set BPM / grid".into()};d.analysis=a;}
+            Ok((c,w,a,path,p))=>{d.reset_play();d.cues=[None;8];d.clip=Some(c);d.wave=w;d.generation=d.generation.wrapping_add(1);d.bpm=a.bpm;d.anchor=a.anchor;d.reverse=false;d.sync=None;d.grid_valid=a.confidence>=0.12;d.status=if d.grid_valid{format!("Auto grid · {:.0}% confidence",a.confidence*100.)}else{"Set BPM / grid".into()};d.analysis=Arc::new(a);d.track_path=Some(path);if let Some(p)=p{d.bpm=p.bpm;d.anchor=p.anchor;d.grid_valid=p.valid;let rate=d.clip.as_ref().unwrap().rate as f64;let last=d.clip.as_ref().unwrap().samples.len().saturating_sub(1) as f64;d.cues=p.cues.map(|v|v.map(|sec|(sec*rate).min(last)));d.status="Saved preparation restored".into();}}
             Err(e)=>d.status=e,
         }}
+        Work::Saved(k,generation,result)=>{let mut d=self.decks[k].lock().unwrap();if d.generation==generation{d.status=match result{Ok(())=>"Track preparation saved".into(),Err(e)=>format!("Save failed: {e}")};}}
     }}}
+    fn save_prep(&mut self){
+        let k=self.selected;let mut d=self.decks[k].lock().unwrap();
+        let Some(path)=d.track_path.clone()else{return};
+        let Some(c)=d.clip.as_ref()else{return};
+        let rate=c.rate as f64;
+        let p=prep::Prep::new(path,d.duration(),d.bpm,d.anchor,d.grid_valid,d.cues.map(|v|v.map(|frames|frames/rate)));
+        d.status=if self.prep_tx.send(PrepJob::Save(k,d.generation,p)).is_ok(){"Saving preparation…".into()}else{"Save worker unavailable".into()};
+    }
     fn command(&mut self,cmd:i32,v:f32){
         if !v.is_finite(){return}
         match cmd {
@@ -131,6 +147,7 @@ impl DjApp {
             40..=43=>self.sync_to((cmd-40) as usize),
             60=>{let mut d=self.decks[self.selected].lock().unwrap();d.sync=None;d.status="Sync off".into();},
             61=>{let mut d=self.decks[self.selected].lock().unwrap();d.quantize=!d.quantize;},
+            62=>self.save_prep(),
             50..=59=>{self.focus=(cmd-50) as usize;self.custom[(cmd-50) as usize].set(v.clamp(0.,1.));self.curve.store(3,Ordering::Relaxed);},
             100..=199=>{
                 let k=((cmd-100)/25) as usize;let op=(cmd-100)%25;
@@ -187,7 +204,7 @@ impl DjApp {
             let text=|n:&str,v:String|(n.into(),v,false);
             let name=d.clip.as_ref().map_or("No track".into(),|c|c.name.clone());
             let cues=d.cues.iter().enumerate().fold(0u32,|m,(i,c)|m|if c.is_some(){1<<i}else{0});
-            let wave=d.wave; let playing=d.playing; let position=d.position(); let seconds=d.seconds(); let duration=d.duration(); let gain=d.gain; let rate=d.rate; let eq=d.eq; let loop_text=if d.loop_range.is_some(){"EXIT"}else if d.loop_in.is_some(){"OUT"}else{"IN"}; let status=d.status.clone(); let side=d.side; let detail=d.detail_wave(); drop(d);
+            let wave=d.wave; let playing=d.playing; let position=d.position(); let seconds=d.seconds(); let duration=d.duration(); let gain=d.gain; let rate=d.rate; let eq=d.eq; let loop_text=if d.loop_range.is_some(){"EXIT"}else if d.loop_in.is_some(){"OUT"}else{"IN"}; let status=d.status.clone(); let side=d.side; let analysis=d.analysis.clone();let period=d.period();let anchor=d.anchor as f64;let grid_valid=d.grid_valid;drop(d);let detail=Deck::detail_wave(&analysis,seconds,period,anchor,grid_valid);
             let w=wave.iter().map(|x|format!("{x:.4}")).collect::<Vec<_>>().join(",")+&detail;
             r.extend([
                 text("Track",name),text("Play",if playing{"ON"}else{"OFF"}.into()),
@@ -354,7 +371,7 @@ mod tests{
         let mut a=fixture();
         {let mut d=a.decks[0].lock().unwrap();d.grid_valid=true;d.bpm=120.;d.quantize=true;d.pos=1000.;}
         a.command(109,0.);assert_eq!(a.decks[0].lock().unwrap().cues[0],Some(0.));
-        let c=fixture().decks[0].lock().unwrap().clip.take().unwrap();
+        let other=fixture();let c=other.decks[0].lock().unwrap().clip.take().unwrap();
         {let mut d=a.decks[1].lock().unwrap();d.clip=Some(c);d.bpm=100.;d.grid_valid=true;d.playing=true;}
         a.sync_to(1);a.command(100,0.);
         a.decks[1].lock().unwrap().rate=1.2;
