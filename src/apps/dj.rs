@@ -17,11 +17,12 @@ use std::{path::{Path,PathBuf}, sync::{Arc,Mutex,mpsc,atomic::{AtomicUsize,Order
 
 #[path="dj/analysis.rs"] mod analysis;
 #[path="dj/prep.rs"] mod prep;
+#[path="dj/record.rs"] mod record;
 const DECKS:usize=4;
 const BINS:usize=64;
 const STRIDE:usize=14;
 const FILE_START:usize=64;
-const MODEL_ROWS:usize=120;
+const MODEL_ROWS:usize=122;
 const BEAT_LENGTHS:[f64;6]=[0.25,0.5,1.,2.,4.,8.];
 const LETTERS:[&str;4]=["A","B","C","D"];
 
@@ -95,7 +96,7 @@ pub struct DjApp {
     decks:[Slot;DECKS],cross:Arc<AtomicF32>,master:Arc<AtomicF32>,
     curve:Arc<AtomicUsize>,custom:Arc<[AtomicF32;10]>,bank:usize,
     output:Arc<Mutex<Vec<f32>>>,selected:usize,focus:usize,held:[bool;16],
-    files:Vec<PathBuf>,page:usize,scanning:bool,tx:mpsc::Sender<Work>,rx:mpsc::Receiver<Work>,status:String, prep_tx:mpsc::Sender<PrepJob>,
+    files:Vec<PathBuf>,page:usize,scanning:bool,tx:mpsc::Sender<Work>,rx:mpsc::Receiver<Work>,status:String, prep_tx:mpsc::Sender<PrepJob>, recorder:Arc<record::Recorder>,
 }
 impl DjApp {
     fn new(bus:Arc<AudioBus>)->Self{
@@ -108,7 +109,7 @@ impl DjApp {
         Self{decks:std::array::from_fn(|i|Arc::new(Mutex::new(Deck::new(i)))),
             cross:Arc::new(AtomicF32::new(0.5)),master:Arc::new(AtomicF32::new(0.7)),
             curve:Arc::new(AtomicUsize::new(0)),custom:Arc::new(std::array::from_fn(|i|AtomicF32::new(if i<5{1.-i as f32/4.}else{(i-5) as f32/4.}))),bank:0,
-            output:bus.register("DJ"),selected:0,focus:0,held:[false;16],files:vec![],page:0,scanning:false,tx,rx,status:"Open LIBRARY to load tracks".into(),prep_tx}
+            output:bus.register("DJ"),selected:0,focus:0,held:[false;16],files:vec![],page:0,scanning:false,tx,rx,status:"Open LIBRARY to load tracks".into(),prep_tx,recorder:record::Recorder::new()}
     }
     fn scan(&mut self){if self.scanning{return}self.scanning=true;self.status="Scanning media…".into();let tx=self.tx.clone();
         thread::spawn(move||{let mut files=vec![];scan(&media_root(),0,&mut files);files.sort();let _=tx.send(Work::Library(files));});}
@@ -148,6 +149,7 @@ impl DjApp {
             60=>{let mut d=self.decks[self.selected].lock().unwrap();d.sync=None;d.status="Sync off".into();},
             61=>{let mut d=self.decks[self.selected].lock().unwrap();d.quantize=!d.quantize;},
             62=>self.save_prep(),
+            63=>self.recorder.toggle(),
             50..=59=>{self.focus=(cmd-50) as usize;self.custom[(cmd-50) as usize].set(v.clamp(0.,1.));self.curve.store(3,Ordering::Relaxed);},
             100..=199=>{
                 let k=((cmd-100)/25) as usize;let op=(cmd-100)%25;
@@ -236,9 +238,12 @@ impl DjApp {
                 ("Grid valid".into(),if d.grid_valid{"1"}else{"0"}.into(),false)]);
         }
         for s in &self.decks{let d=s.lock().unwrap();r.push(("Musical key".into(),analysis::key_name(d.analysis.key),false));}
+        r.push(("Record".into(),if self.recorder.running(){"1"}else{"0"}.into(),false));
+        r.push(("Recording status".into(),self.recorder.status(),false));
         r
     }
 }
+impl Drop for DjApp{fn drop(&mut self){self.recorder.stop();}}
 impl App for DjApp {
     fn on_enter(&mut self){if self.files.is_empty(){self.scan()}}
     fn tick(&mut self,i:&Input){
@@ -292,13 +297,13 @@ impl App for DjApp {
         self.command(100+k as i32*25+op,v+step);
     }
     fn supports_pad_lock(&self)->bool{true}
-    fn needs_background_audio(&self)->bool{self.decks.iter().any(|d|d.lock().unwrap().playing)}
-    fn running(&self)->Option<bool>{Some(self.needs_background_audio())}
-    fn toggle_running(&mut self){if self.needs_background_audio(){self.silence()}else{self.command(100+self.selected as i32*25,0.)}}
+    fn needs_background_audio(&self)->bool{self.recorder.running()||self.decks.iter().any(|d|d.lock().unwrap().playing)}
+    fn running(&self)->Option<bool>{Some(self.decks.iter().any(|d|d.lock().unwrap().playing))}
+    fn toggle_running(&mut self){if self.decks.iter().any(|d|d.lock().unwrap().playing){self.silence()}else{self.command(100+self.selected as i32*25,0.)}}
     fn silence(&mut self){for d in &self.decks{d.lock().unwrap().playing=false;}}
     fn hint(&self)->String{"Pads 1–8 cue • 9–12 deck • 13 play • 14 loop • 15 stop • 16 all stop".into()}
     fn audio_processor(&mut self)->Option<Box<dyn AudioProcessor>>{Some(Box::new(DjDsp{
-        decks:self.decks.clone(),cross:self.cross.clone(),master:self.master.clone(),output:self.output.clone(),curve:self.curve.clone(),custom:self.custom.clone(),
+        decks:self.decks.clone(),cross:self.cross.clone(),master:self.master.clone(),output:self.output.clone(),curve:self.curve.clone(),custom:self.custom.clone(),recorder:self.recorder.clone(),
         low:[[0.;2];4],mid:[[0.;2];4],amp:[0.;4],generation:[0;4]}))}
     fn draw(&mut self,fb:&mut FrameBuffer){
         let bg=Rgb565::new(0,0,0);let white=Rgb565::new(30,60,30);let accent=Rgb565::new(26,62,11);
@@ -311,7 +316,7 @@ impl App for DjApp {
         Text::new("Use Slint performance panel to load media and mix",Point::new(20,HEIGHT as i32-18),MonoTextStyle::new(&SPLEEN_6X12,white)).draw(fb).ok();
     }
 }
-struct DjDsp{decks:[Slot;4],cross:Arc<AtomicF32>,master:Arc<AtomicF32>,output:Arc<Mutex<Vec<f32>>>,curve:Arc<AtomicUsize>,custom:Arc<[AtomicF32;10]>,
+struct DjDsp{decks:[Slot;4],cross:Arc<AtomicF32>,master:Arc<AtomicF32>,output:Arc<Mutex<Vec<f32>>>,curve:Arc<AtomicUsize>,custom:Arc<[AtomicF32;10]>,recorder:Arc<record::Recorder>,
     low:[[f32;2];4],mid:[[f32;2];4],amp:[f32;4],generation:[u64;4]}
 impl AudioProcessor for DjDsp{
     fn process(&mut self,out:&mut[f32],channels:usize,sr:f32){
@@ -345,6 +350,7 @@ impl AudioProcessor for DjDsp{
             }
         }
         for x in out.iter_mut(){*x=x.clamp(-1.,1.)}
+        self.recorder.capture(out,channels,sr);
         if let Ok(mut b)=self.output.try_lock(){b.clear();let cap=b.capacity().min(BUS_FRAMES);for frame in out.chunks(channels).take(cap){b.push(frame.iter().sum::<f32>()/frame.len() as f32);}}
     }
 }
