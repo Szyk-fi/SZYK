@@ -1,3 +1,18 @@
+# Native modular stage 3 — GRAPH
+Four ordered RGB processor slots with independently selectable A/B input
+and final output. Sources: primary generator, raw B (black when Layer B
+is disabled), original layer composite, previous completed graph frame,
+and earlier processor slots. Pass, invert, luminance, threshold, mix,
+screen, multiply, luma mask, cross blur and horizontal luminance
+displacement operate on actual pixels. Modulate each amount with five audio
+features, eight macros or four scalar node outputs. The original LAYERS
+bank is unchanged; GRAPH starts bypassed. Explicit previous-frame routing
+permits delayed feedback without a same-frame cycle. All graph parameters
+survive bank changes. K1/K2 select/edit amount and modulation depth.
+Fixed four ordered slots, not free-positioned cables or an unlimited
+graph. Full legacy modules/presets, GPU execution, video, persistence
+and automation remain outstanding. Native compile/tests not run here.
+
 # Native modular stage 2 — LAYERS
 Two independently rendered procedural generators, five pixel blend
 operations (Mix, Screen, Add, Multiply, Difference), opacity, one-frame
