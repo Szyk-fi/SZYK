@@ -9,12 +9,14 @@ component LiquidFader inherits Rectangle {
     in property <float> minimum: 0;
     in property <float> maximum: 100;
     callback change(float);
+    callback select-control();
+    in property <bool> encoder-focused: false;
     horizontal-stretch: 1;
     min-width: 0px;
     background: #171d1a;
     border-radius: 4px;
     border-width: 1px;
-    border-color: finger.pressed ? #e4be84 : #2b3430;
+    border-color: finger.pressed || root.encoder-focused ? #e4be84 : #2b3430;
     Text {
         x: 7px; y: 5px; width: parent.width - 14px; height: 14px;
         text: root.label; font-family: "Space Grotesk"; color: #b6c0b9; font-size: 11px; overflow: elide;
@@ -41,6 +43,7 @@ component LiquidFader inherits Rectangle {
         }
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && self.width > 14px {
+                root.select-control();
                 self.fine = self.mouse-y < self.height - 19px;
                 self.anchor-x = self.mouse-x;
                 self.anchor-value = root.value;
@@ -60,10 +63,13 @@ component LiquidFader inherits Rectangle {
 component LiquidKey inherits Rectangle {
     in property <string> label;
     in property <bool> selected: false;
+    in property <bool> encoder-focused: false;
     callback activate();
     horizontal-stretch: 1;
     min-width: 0px;
     background: root.selected ? #dfb67d : #242c27;
+    border-width: root.encoder-focused ? 2px : 0px;
+    border-color: root.selected ? #fff1d2 : #e4be84;
     border-radius: 3px;
     Text {
         text: root.label; font-family: "Space Grotesk"; font-size: 11px; font-weight: 700;
@@ -74,13 +80,14 @@ component LiquidKey inherits Rectangle {
 }
 
 component LiquidDetailKey inherits Rectangle {
+    in property <bool> encoder-focused: false;
     in property <string> label;
     in property <string> readout;
     callback activate();
     horizontal-stretch: 1;
     min-width: 0px;
     background: #171d1a; border-radius: 4px; border-width: 1px;
-    border-color: detail-touch.pressed ? #e4be84 : #2b3430;
+    border-color: detail-touch.pressed || root.encoder-focused ? #e4be84 : #2b3430;
     Text { x: 7px; y: 5px; width: max(0px,parent.width - 14px); height: 14px; text: root.label; font-family: "Space Grotesk"; color: #b6c0b9; font-size: 11px; overflow: elide; }
     Text { x: 7px; y: 20px; width: max(0px,parent.width - 14px); height: 16px; text: root.readout; font-family: "JetBrains Mono"; color: #e4be84; font-size: 12px; overflow: elide; }
     Text { x: 7px; y: parent.height - 14px; width: max(0px,parent.width - 14px); height: 12px; text: root.readout == "SELECT" ? "TRIGGER" : "CHANGE"; color: #89968f; font-size: 9px; overflow: elide; }
@@ -99,7 +106,8 @@ export component LiquidPanel inherits Rectangle {
     in property <bool> rotation-available: false;
     callback rotate(bool);
     property <int> control-count: root.bank < 7 ? root.bank-rows.length : root.detail-rows.length;
-    property <int> bank: 0;
+    property <int> bank: root.values[146] as int;
+    property <int> focus-index: root.values[147] as int;
     // The three choice banks occupy the same strip as the faders. No overlay.
     property <[string]> choice-values: root.bank == 16 ? ["COBALT / MAGENTA","AMBER / VIOLET","JADE / CRIMSON","OPEN PLATE","AMBER / PETROL","OXIDISED IRON","DUSTY ROSE / PLUM","SILVER / SAGE","MOLTEN COPPER","CHEMICAL OCEAN","SILVER NITRATE","PSYCHEDELIC REVERSAL","INDIAN INK"] : root.bank == 17 ? ["ORIGINAL","BURNT AMBER","FADED REVERSAL","OXIDISED CRIMSON","TOBACCO MOSS","DUSTY VIOLET","WARM SILVER"] : ["1","2","3","4","5","6","7","8"];
     property <[string]> choice-labels: root.bank == 16 ? ["COBALT / MAG.","AMBER / VIOLET","JADE / CRIMSON","OPEN PLATE","AMBER / PETROL","OXIDISED IRON","ROSE / PLUM","SILVER / SAGE","MOLTEN COPPER","CHEMICAL OCEAN","SILVER NITRATE","PSYCH. REVERSAL","INDIAN INK"] : root.bank == 17 ? ["ORIGINAL","BURNT AMBER","FADED REVERSAL","OXID. CRIMSON","TOBACCO MOSS","DUSTY VIOLET","WARM SILVER"] : ["SLOT 1","SLOT 2","SLOT 3","SLOT 4","SLOT 5","SLOT 6","SLOT 7","SLOT 8"];
@@ -260,22 +268,22 @@ export component LiquidPanel inherits Rectangle {
             HorizontalLayout {
                 height: root.portrait ? 32px : 25px; spacing: 4px;
                 Text { width: root.portrait ? 40px : 52px; text: "LIVE"; color: #e4be84; font-size: 10px; vertical-alignment: center; }
-                PerformanceRail { labels: ["PLAY","SHAPE","COLOUR","GLASS","AUDIO","LAB","MIX"]; selected: root.bank < 7 ? root.bank : -1; select-bank(i) => { root.bank = i; } }
+                PerformanceRail { labels: ["PLAY","SHAPE","COLOUR","GLASS","AUDIO","LAB","MIX"]; selected: root.bank < 7 ? root.bank : -1; select-bank(i) => { root.action(600,i); } }
             }
             if !root.portrait : HorizontalLayout {
                 height: 25px; spacing: 4px;
                 Text { width: 52px; text: "DETAIL"; color: #a7b3a9; font-size: 10px; vertical-alignment: center; }
-                PerformanceRail { labels: ["PROJECT","DYES","PIPETTE","TEXTURE","LENS","LAYER B","MATERIAL","FLOW","STRETCH"]; selected: root.bank >= 7 && root.bank < 16 ? root.bank - 7 : -1; select-bank(i) => { root.bank = 7 + i; } }
+                PerformanceRail { labels: ["PROJECT","DYES","PIPETTE","TEXTURE","LENS","LAYER B","MATERIAL","FLOW","STRETCH"]; selected: root.bank >= 7 && root.bank < 16 ? root.bank - 7 : -1; select-bank(i) => { root.action(600,7+i); } }
             }
             if root.portrait : HorizontalLayout {
                 height: 32px; spacing: 4px;
                 Text { width: 40px; text: "DETAIL"; color: #a7b3a9; font-size: 10px; vertical-alignment: center; }
-                PerformanceRail { labels: ["PROJECT","DYES","PIPETTE","TEXTURE","LENS"]; selected: root.bank >= 7 && root.bank < 12 ? root.bank - 7 : -1; select-bank(i) => { root.bank = 7 + i; } }
+                PerformanceRail { labels: ["PROJECT","DYES","PIPETTE","TEXTURE","LENS"]; selected: root.bank >= 7 && root.bank < 12 ? root.bank - 7 : -1; select-bank(i) => { root.action(600,7+i); } }
             }
             if root.portrait : HorizontalLayout {
                 height: 32px; spacing: 4px;
                 Text { width: 40px; text: "MORE"; color: #a7b3a9; font-size: 10px; vertical-alignment: center; }
-                PerformanceRail { labels: ["LAYER B","MATERIAL","FLOW","STRETCH"]; selected: root.bank >= 12 && root.bank < 16 ? root.bank - 12 : -1; select-bank(i) => { root.bank = 12 + i; } }
+                PerformanceRail { labels: ["LAYER B","MATERIAL","FLOW","STRETCH"]; selected: root.bank >= 12 && root.bank < 16 ? root.bank - 12 : -1; select-bank(i) => { root.action(600,12+i); } }
             }
             // Same row/index/command data in wide and tall, with four columns in tall.
             if root.bank < 16 : VerticalLayout {
@@ -288,18 +296,23 @@ export component LiquidPanel inherits Rectangle {
                             width: parent.width; height: parent.height;
                             label: root.bank-labels[r*4+c]; readout: root.state[root.bank-rows[r*4+c]];
                             value: root.values[root.bank-indices[r*4+c]]; minimum: root.bank-minima[r*4+c]; maximum: root.bank-maxima[r*4+c];
+                            encoder-focused: root.focus-index == r*4+c;
+                            select-control => { root.action(601,r*4+c); }
                             change(v) => { root.action(root.bank-commands[r*4+c],v); }
                         }
                         if root.bank >= 7 && root.detail-numeric[r*4+c] : LiquidFader {
                             width: parent.width; height: parent.height;
                             label: root.detail-labels[r*4+c]; readout: root.state[root.detail-rows[r*4+c]];
                             value: root.values[39+root.detail-rows[r*4+c]]; minimum: root.detail-minima[r*4+c]; maximum: root.detail-maxima[r*4+c];
+                            encoder-focused: root.focus-index == r*4+c;
+                            select-control => { root.action(601,r*4+c); }
                             change(v) => { root.action(400+root.detail-rows[r*4+c],v); }
                         }
                         if root.bank >= 7 && !root.detail-numeric[r*4+c] : LiquidDetailKey {
                             width: parent.width; height: parent.height;
                             label: root.detail-labels[r*4+c]; readout: root.state[root.detail-rows[r*4+c]];
-                            activate => { root.action(300+root.detail-rows[r*4+c],0); }
+                            encoder-focused: root.focus-index == r*4+c;
+                            activate => { root.action(601,r*4+c); root.action(300+root.detail-rows[r*4+c],0); }
                         }
                     }
                 }
@@ -312,7 +325,9 @@ export component LiquidPanel inherits Rectangle {
                     for col[c] in min(root.choice-columns,root.choice-labels.length - r*root.choice-columns) : LiquidKey {
                         label: root.choice-labels[r*root.choice-columns+c];
                         selected: root.choice-current == root.choice-values[r*root.choice-columns+c];
+                        encoder-focused: root.focus-index == r*root.choice-columns+c;
                         activate => {
+                            root.action(601,r*root.choice-columns+c);
                             if root.bank == 16 { root.action(244,r*root.choice-columns+c); }
                             else if root.bank == 17 { root.action(170+r*root.choice-columns+c,0); }
                             else { root.action(211,r*root.choice-columns+c); }
@@ -322,12 +337,12 @@ export component LiquidPanel inherits Rectangle {
             }
             if !root.portrait : HorizontalLayout {
                 height: 25px; spacing: 4px;
-                LiquidKey { label: "FILM"; selected: root.bank == 17; activate => { root.bank = 17; } }
-                LiquidKey { label: "DISHES"; selected: root.bank == 16; activate => { root.bank = 16; } }
+                LiquidKey { label: "FILM"; selected: root.bank == 17; activate => { root.action(600,17); } }
+                LiquidKey { label: "DISHES"; selected: root.bank == 16; activate => { root.action(600,16); } }
                 LiquidKey { label: root.state[8]; activate => { root.action(155,0); } }
                 LiquidKey { label: root.state[56]; activate => { root.action(161,0); } }
                 LiquidKey { label: root.state[82]; activate => { root.action(207,0); } }
-                LiquidKey { label: "SLOT " + root.state[83]; selected: root.bank == 18; activate => { root.bank = 18; } }
+                LiquidKey { label: "SLOT " + root.state[83]; selected: root.bank == 18; activate => { root.action(600,18); } }
                 LiquidKey { label: "SAVE"; activate => { root.action(209,0); } }
                 LiquidKey { label: "LOAD"; activate => { root.action(210,0); } }
                 LiquidKey { label: root.state[10] == "ON" ? "UNBLACK" : "BLACKOUT"; selected: root.state[10] == "ON"; activate => { root.action(157,0); } }
@@ -335,14 +350,14 @@ export component LiquidPanel inherits Rectangle {
             if root.portrait : VerticalLayout {
                 spacing: 4px;
                 HorizontalLayout { height: 30px; spacing: 4px;
-                LiquidKey { label: "FILM"; selected: root.bank == 17; activate => { root.bank = 17; } }
-                LiquidKey { label: "DISHES"; selected: root.bank == 16; activate => { root.bank = 16; } }
+                LiquidKey { label: "FILM"; selected: root.bank == 17; activate => { root.action(600,17); } }
+                LiquidKey { label: "DISHES"; selected: root.bank == 16; activate => { root.action(600,16); } }
                 LiquidKey { label: root.state[8]; activate => { root.action(155,0); } }
                 LiquidKey { label: root.state[56]; activate => { root.action(161,0); } }
                 LiquidKey { label: root.state[82]; activate => { root.action(207,0); } }
                 }
                 HorizontalLayout { height: 30px; spacing: 4px;
-                LiquidKey { label: "SLOT " + root.state[83]; selected: root.bank == 18; activate => { root.bank = 18; } }
+                LiquidKey { label: "SLOT " + root.state[83]; selected: root.bank == 18; activate => { root.action(600,18); } }
                 LiquidKey { label: "SAVE"; activate => { root.action(209,0); } }
                 LiquidKey { label: "LOAD"; activate => { root.action(210,0); } }
                 LiquidKey { label: root.state[10] == "ON" ? "UNBLACK" : "BLACKOUT"; selected: root.state[10] == "ON"; activate => { root.action(157,0); } }

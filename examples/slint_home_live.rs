@@ -2003,6 +2003,9 @@ fn main() {
             if app.wide().is_some() {
                 wide_for_timer.borrow_mut().step(app.as_mut(), &app_name, &mut input, 0.033);
             }
+            if app_name=="LIQUID LIGHT"{
+                app.slint_pointer_pick(602.,if ui.get_liquid_advanced(){0.}else{1.});
+            }
             app.tick(&input);
             if app_name=="PSYCHE" {
                 let rows=app.slint_rows();
@@ -2051,7 +2054,7 @@ fn main() {
             }
             if app_name=="LIQUID LIGHT" {
                 let state=app.slint_rows();
-                if state.len()>=107 {
+                if state.len()>=109 {
                     let num=|idx:usize|state[idx].1.trim_end_matches('%').parse::<f32>().unwrap_or(0.0);
                     let mut values=vec![num(64),num(65),num(66),num(40)*10.0,num(41),num(1),num(15),num(53),num(62),num(63),num(71),num(72),num(73),num(74),num(75)*10.0,num(76),num(77),num(78),num(79),num(80),num(81),num(86),num(87),num(88),num(89),num(90),num(91),num(92),num(6),num(2),num(47),num(106),num(94),num(95),num(97),num(100),num(51),num(52),num(69)];
                     // Slots 0..38 stay stable. Detail faders address 39 + native row.
@@ -2062,6 +2065,7 @@ fn main() {
                         103=>state[row].1.trim_end_matches('°').parse::<f32>().unwrap_or(0.0),
                         _=>num(row),
                     }));
+                    values.extend([num(107),num(108)]);
                     if !refresh_model(&ui.get_liquid_values(),&values){ui.set_liquid_values(Rc::new(slint::VecModel::from(values)).into());}
                     let values:Vec<slint::SharedString>=state.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_liquid_state(),&values){ui.set_liquid_state(Rc::new(slint::VecModel::from(values)).into());}

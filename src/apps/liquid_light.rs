@@ -40,9 +40,13 @@ fn receive_preview(out:std::process::ChildStdout,feedback:mpsc::Sender<String>){
 }
 struct LiquidLight{
  child:Option<Child>,tx:Option<SyncSender<String>>,selected:usize,held:[bool;16],
+ native_bank_mode:bool, bank:usize, focus:usize,
  speed:i32,viscosity:i32,density:i32,zoom:i32,grain:i32,palette:usize,view:usize,pause:bool,black:bool,agitation:i32,status:String,plate:usize,ripple:i32,wheel:i32,layer:i32,mirror:usize,
  preset:usize,material:[i32;6],optics:[i32;10],macro_mode:usize,dye:usize,drop_size:i32,spread:i32,drop_x:i32,drop_y:i32,physical:bool,merging:i32,tension:i32,carrier:usize,recipe:usize,interaction:[i32;4],target_plate:usize,overlap:usize,gap:i32,mobility:i32,flow:[i32;3],detail:[i32;2],rgb:[i32;3],custom:bool,pressure_solver:bool,viscosity_ratio:i32,injection_pressure:i32,film_look:usize,film_amount:i32,film_finish:[i32;3],lab:[i32;5],mod_amount:i32,video_amount:i32,video_mode:usize,set_slot:usize,surface:usize,meniscus:i32,contact:i32,morphology:i32,rounding:i32,settling:i32,drainage:i32,surface_flow:i32,interference:i32,extension:i32,stretch_angle:i32,stretch_radius:i32,detail_transport:i32,dish_density:i32,last_mod:Instant,gesture:f32,midi:f32,routes:[i32;7],audio_seq:u32,audio_seen:Instant,feedback:Option<mpsc::Receiver<String>>,projector_error:std::sync::Arc<Mutex<Option<String>>>,audio_packet:Option<std::sync::Arc<Mutex<Option<String>>>>
 }
+// Must agree with LiquidPanel's bank-rows and detail-rows. The original rows are not renumbered.
+const CONTROL_BANKS:[&[usize];16]=[&[6,1,2,40,41,80],&[47,106,95,97,51,52],&[64,65,66,71,72,73],&[53,94,15,62,63,74],&[86,87,88,89,90,91,92],&[75,76,77,78,79,69],&[15,81,100,80,95,6],&[5,12,16,21,38,93],&[3,17,18,19,20,44],&[42,43,48,45,46,54],&[22,23,24,25,26,27],&[4,7,28,29,30,13],&[31,32,33,34,35,36,37],&[57,58,67,68,14],&[59,60,61,96,98,99],&[101,102,103,104,105]];
+const CHOICE_COUNTS:[usize;3]=[13,7,8];
 const MODES:[&str;3]=["CLASSIC PLATES","FLUORESCENT MACRO","MATERIAL FIELD"];
 const CARRIERS:[&str;6]=["OIL DYE","WATER DYE","CLEAR DISPLACER","DENSE ABSORBER","AIR POCKET","HALO DYE"];
 const RECIPES:[&str;13]=["COBALT / MAGENTA","AMBER / VIOLET","JADE / CRIMSON","OPEN PLATE","AMBER / PETROL","OXIDISED IRON","DUSTY ROSE / PLUM","SILVER / SAGE","MOLTEN COPPER","CHEMICAL OCEAN","SILVER NITRATE","PSYCHEDELIC REVERSAL","INDIAN INK"];
@@ -142,7 +146,34 @@ impl LiquidLight{
    }
   }}
  }
+ fn bank_count(&self)->usize{
+  if self.bank<16{CONTROL_BANKS[self.bank].len()}else{CHOICE_COUNTS[self.bank-16]}
+ }
+ fn set_bank(&mut self,bank:usize){
+  let bank=bank.min(18);
+  if self.bank==bank{return;}
+  self.bank=bank;
+  self.focus=match bank{16=>self.recipe,17=>self.film_look,18=>self.set_slot,_=>0};
+  self.sync_bank_row();
+ }
+ fn sync_bank_row(&mut self){
+  self.selected=if self.bank<16{CONTROL_BANKS[self.bank][self.focus]}else{[50,70,83][self.bank-16]};
+ }
+ fn set_focus(&mut self,focus:usize){self.focus=focus.min(self.bank_count()-1);self.sync_bank_row();}
+ fn move_focus(&mut self,delta:i32){
+  let next=(self.focus as i32+delta.clamp(-20,20)).rem_euclid(self.bank_count() as i32) as usize;
+  self.set_focus(next);
+ }
+ fn activate_focus(&mut self){
+  match self.bank{
+   16=>self.slint_pointer_pick(244.,self.focus as f32),
+   17=>self.slint_pointer_pick((170+self.focus) as f32,0.),
+   18=>self.slint_pointer_pick(211.,self.focus as f32),
+   _=>self.action(),
+  }
+ }
  fn edit(&mut self,delta:i32){if delta==0{return;}let d=delta.clamp(-20,20);match self.selected{
+  64..=66=>{let k=self.selected-64;self.rgb[k]=(self.rgb[k]+d).clamp(0,255);self.custom=true;self.send_rgb();}
   67=>{if d%2!=0{self.pressure_solver=!self.pressure_solver;self.set("solver",self.pressure_solver as u8 as f32);}}
   68=>{self.viscosity_ratio=(self.viscosity_ratio+d*2).clamp(2,200);self.set("viscosityratio",self.viscosity_ratio as f32/10.);}
   70=>{self.film_look=(self.film_look as i32+d).rem_euclid(7) as usize;self.set("filmlook",self.film_look as f32);}
@@ -210,7 +241,7 @@ impl LiquidLight{
 impl Drop for LiquidLight{fn drop(&mut self){self.stop();}}
 impl App for LiquidLight{
  fn on_enter(&mut self){self.start();self.set("preview",1.);}
- fn on_exit(&mut self){self.held=[false;16];self.gesture=0.;self.midi=0.;self.set("squeeze",0.);self.send("touchrelease\n".into());self.set("preview",0.);}
+ fn on_exit(&mut self){self.native_bank_mode=false;self.held=[false;16];self.gesture=0.;self.midi=0.;self.set("squeeze",0.);self.send("touchrelease\n".into());self.set("preview",0.);}
  fn silence(&mut self){self.stop();}
  fn needs_background_audio(&self)->bool{self.child.is_some()}
  fn background_tick(&mut self){self.poll();self.mod_tick();}
@@ -218,8 +249,26 @@ impl App for LiquidLight{
  fn supports_pad_lock(&self)->bool{true}
  fn hint(&self)->String{if self.macro_mode==2{"9 DRIP • 10 NEXT DYE • 11 NEXT + DRIP • 12 CARRIER • 15 LAYER B • 16 VIEW".into()}else if self.macro_mode==1{"PAD 9 DRIP • 10 NEXT DYE • 11 NEXT + DRIP • 12 BUBBLE • 16 VIEW".into()}else{"PADS 1–4 PALETTES • 9–12 DROPS • 15 LAYER B • 16 VIEW".into()}}
  fn tick(&mut self,input:&Input){
-  self.poll();self.gesture=if input.performance_off{0.}else{input.hands[1].clamp(0.,1.)};self.midi=if input.performance_off{0.}else{input.mod_wheel.max(input.aftertouch).clamp(0.,1.)};self.mod_tick();self.selected=(self.selected as i32+input.navigation_steps).clamp(0,106) as usize;
-  self.edit(input.knob2);if input.nav_select||input.knob1_press{self.action();}
+  self.poll();self.gesture=if input.performance_off{0.}else{input.hands[1].clamp(0.,1.)};self.midi=if input.performance_off{0.}else{input.mod_wheel.max(input.aftertouch).clamp(0.,1.)};self.mod_tick();
+  if self.native_bank_mode{
+   // External K1 and up/down focus; K2 and left/right adjust. K2 click advances the bank.
+   // Choice banks only apply on confirm, so scrolling never changes a dish or loads a slot.
+   if input.controller_edit{
+    if let Some(row)=input.controller_row.filter(|r|*r<107){
+     let old=self.selected;self.selected=row;self.edit(input.knob2);self.selected=old;
+    }
+   }else{
+    if input.knob2_press{self.set_bank((self.bank+1)%19);}
+    let focus_delta=if input.navigation_steps!=0{input.navigation_steps}else{input.knob1};
+    if focus_delta!=0{self.move_focus(focus_delta);}
+    if self.bank>=16{if input.knob2!=0{self.move_focus(input.knob2);}}
+    else{self.edit(input.knob2);}
+    if input.nav_select||input.knob1_press{self.activate_focus();}
+   }
+  }else{
+   self.selected=(self.selected as i32+input.navigation_steps).clamp(0,106) as usize;
+   self.edit(input.knob2);if input.nav_select||input.knob1_press{self.action();}
+  }
   for k in 0..7{if input.grid[k]&&!self.held[k]{match k{0..=3=>{self.palette=k;self.set("palette",k as f32);},4=>self.send("reset\n".into()),5=>{self.pause=!self.pause;self.set("pause",self.pause as u8 as f32);},6=>{self.black=!self.black;self.set("blackout",self.black as u8 as f32);},_=>{}}}}
   if input.grid[7]!=self.held[7]{self.set("squeeze",if input.grid[7]{1.}else{0.});}
   for k in 8..12{if input.grid[k]&&!self.held[k]{if self.macro_mode>0{if k==8{self.drip();}else if k==11{if self.macro_mode==2{self.carrier=(self.carrier+1)%6;self.set("carrier",self.carrier as f32);}else{self.add_bubble();}}else{self.choose_dye((self.dye/12)*12+(self.dye+1)%12);if k==10{self.drip();}}}else{self.send(format!("drop {} 0.045\n",k-8));}}}
@@ -237,6 +286,10 @@ impl App for LiquidLight{
   }
   let cmd=x.round() as i32;let v=y.round() as i32;
   match cmd{
+   // Native navigation metadata does not change any fluid property.
+   600=>self.set_bank(v.clamp(0,18) as usize),
+   601=>self.set_focus(v.clamp(0,12) as usize),
+   602=>{let enabled=v!=0;if enabled&&!self.native_bank_mode{self.sync_bank_row();}self.native_bank_mode=enabled;},
    100..=111=>self.choose_dye((cmd-100) as usize),
    120..=122=>{let k=(cmd-120) as usize;self.rgb[k]=v.clamp(0,255);self.custom=true;self.send_rgb();}
    130..=135=>{self.carrier=(cmd-130) as usize;self.set("carrier",self.carrier as f32);}
@@ -342,8 +395,47 @@ impl App for LiquidLight{
  fn slint_rows(&self)->Vec<(String,String,bool)>{
   [("PROJECTOR",self.status.clone()),("WHEEL SPEED",format!("{}%",self.speed)),("VISCOSITY",format!("{}%",self.viscosity)),("DYE DENSITY",format!("{}%",self.density)),("LENS ZOOM",format!("{}%",self.zoom)),("DYE SET",PALETTES[self.palette].into()),("AGITATION",format!("{}%",self.agitation)),("FILM GRAIN",format!("{}%",self.grain)),("VIEW MODE",VIEWS[self.view].into()),("FREEZE",if self.pause{"ON"}else{"OFF"}.into()),("BLACKOUT",if self.black{"ON"}else{"OFF"}.into()),("NEW LIQUID PLATE","SELECT".into()),("GLASS PROFILE",PLATES[self.plate].into()),("RIPPLE GLASS",format!("{}%",self.ripple)),("COLOUR WHEEL",format!("{}%",self.wheel)),("SECOND PROJECTOR",format!("{}%",self.layer)),("MIRROR WHEEL",MIRRORS[self.mirror].into()),("ADD DYE A","SELECT".into()),("ADD DYE B","SELECT".into()),("ADD DYE C","SELECT".into()),("ADD CLEAR BUBBLES","SELECT".into()),("PERFORMANCE PRESET",PRESETS[self.preset].into()),
  ("BRANCHING",format!("{}%",self.material[0])),("MICRO BUBBLES",format!("{}%",self.material[1])),("WET EDGE",format!("{}%",self.material[2])),("SEDIMENT",format!("{}%",self.material[3])),("HOTSPOT",format!("{}%",self.material[4])),("OPTICAL BLOOM",format!("{}%",self.material[5])),
- ("EDGE FEATHER",format!("{:.1}%",self.optics[0] as f32/10.)),("FRAME ROUNDNESS",format!("{:.1}%",self.optics[1] as f32/10.)),("VIGNETTE",format!("{}%",self.optics[2])),("LAYER B OFFSET X",format!("{}%",self.optics[3])),("LAYER B OFFSET Y",format!("{}%",self.optics[4])),("LAYER B SCALE",format!("{}%",self.optics[5])),("LAYER B ROTATION",format!("{:.0}°",self.optics[6] as f32/100.*180./std::f32::consts::PI)),("LAYER B DENSITY",format!("{}%",self.optics[7])),("LAYER B SPEED",format!("{}%",self.optics[8])),("LAYER B VISCOSITY",format!("{}%",self.optics[9])),("SIMULATION MODE",MODES[self.macro_mode].into()),("PIPETTE DYE",if self.custom{"CUSTOM RGB"}else{DYES[self.dye]}.into()),("DROP SIZE",format!("{:.1}%",self.drop_size as f32/10.)),("DROP SPREAD",format!("{}%",self.spread)),("PIPETTE X",format!("{}%",self.drop_x)),("PIPETTE Y",format!("{}%",self.drop_y)),("DRIP SELECTED COLOUR","SELECT".into()),("DYNAMIC BUBBLES",if self.physical{"ON"}else{"OFF"}.into()),("COALESCENCE",format!("{}%",self.merging)),("SURFACE TENSION",format!("{}%",self.tension)),("ADD OIL BUBBLE","SELECT".into()),("DRIP CARRIER",CARRIERS[self.carrier].into()),("MATERIAL RECIPE",RECIPES[self.recipe].into()),("SAME-CARRIER DIFFUSION",format!("{}%",self.interaction[0])),("HALO PERMEABILITY",format!("{}%",self.interaction[1])),("OPTICAL DEPTH",format!("{}%",self.interaction[2])),("INTERFACE CONTRAST",format!("{}%",self.interaction[3])),("PIPETTE PLATE",if self.target_plate==0{"A"}else{"B"}.into()),("OPTICAL OVERLAP",if self.overlap==0{"SERIAL FILTERS"}else{"ADDITIVE PROJECTORS"}.into()),("RELATIVE GLASS GAP",format!("{}%",self.gap)),("FILM MOBILITY",format!("{}%",self.mobility)),("VISCOUS FINGERING",format!("{}%",self.flow[0])),("SURFACE ACTIVITY",format!("{}%",self.flow[1])),("FILAMENT DETAIL",format!("{}%",self.flow[2])),("PIGMENT MICROTEXTURE",format!("{}%",self.detail[0])),("CAPILLARY RELAXATION",format!("{}%",self.detail[1])),("CUSTOM RED",self.rgb[0].to_string()),("CUSTOM GREEN",self.rgb[1].to_string()),("CUSTOM BLUE",self.rgb[2].to_string()),("FLOW SOLVER",if self.pressure_solver{"DARCY / MULTIGRID"}else{"LEGACY V10"}.into()),("OIL / WATER VISCOSITY",format!("{:.1}:1",self.viscosity_ratio as f32/10.)),("INJECTION PRESSURE",format!("{}%",self.injection_pressure)),("FILM LOOK",["ORIGINAL","BURNT AMBER","FADED REVERSAL","OXIDISED CRIMSON","TOBACCO MOSS","DUSTY VIOLET","WARM SILVER"][self.film_look].into()),("FILM INTENSITY",format!("{}%",self.film_amount)),("HALATION",format!("{}%",self.film_finish[0])),("FILM GRAIN DETAIL",format!("{}%",self.film_finish[1])),("LAMP DRIFT",format!("{}%",self.film_finish[2])),("POUR RATE",format!("{:.1}",self.lab[0] as f32/10.)),("TEMPERATURE",format!("{}%",self.lab[1])),("SURFACTANT",format!("{}%",self.lab[2])),("SECOND PRESSURE",format!("{}%",self.lab[3])),("GLASS TILT",format!("{}%",self.lab[4])),("LIVE MODULATION",format!("{}%",self.mod_amount)),("VIDEO AMOUNT",format!("{}%",self.video_amount)),("VIDEO MODE",["TRANSMISSION","LIQUID MASK","ADDITIVE"][self.video_mode].into()),("CHECKPOINT SLOT",format!("{}",self.set_slot+1)),("SAVE MATERIAL STATE","SELECT".into()),("LOAD MATERIAL STATE","SELECT".into()),("SUB / PRESSURE",format!("{}%",self.routes[0])),("BASS / FLOW",format!("{}%",self.routes[1])),("MID / DRIP",format!("{}%",self.routes[2])),("HIGH / TEXTURE",format!("{}%",self.routes[3])),("TEMPO / ROTATE",format!("{}%",self.routes[4])),("HAND / PRESSURE",format!("{}%",self.routes[5])),("MIDI / PRESSURE",format!("{}%",self.routes[6])),("PROJECTION SURFACE",SURFACES[self.surface].into()),("MENISCUS OPTICS",format!("{}%",self.meniscus)),("IMMISCIBLE CONTACT",format!("{}%",self.contact)),("NEXT DISH MORPHOLOGY",format!("{}%",self.morphology)),("CAPILLARY ROUNDING",format!("{}%",self.rounding)),("PIGMENT SETTLING EXP",format!("{}%",self.settling)),("FILM DRAINAGE EXP",format!("{}%",self.drainage)),("SURFACE FLOW EXP",format!("{}%",self.surface_flow)),("THIN FILM OPTICS EXP",format!("{}%",self.interference)),("EXTENSION EXP",format!("{}%",self.extension)),("STRETCH ANGLE",format!("{}°",self.stretch_angle)),("STRETCH RADIUS",format!("{}%",self.stretch_radius)),("PIGMENT TRANSPORT DETAIL",format!("{}%",self.detail_transport)),("NEXT DISH LARGE BUBBLES",format!("{}%",self.dish_density))].into_iter().map(|(n,v)|(n.into(),v,false)).collect()
+ ("EDGE FEATHER",format!("{:.1}%",self.optics[0] as f32/10.)),("FRAME ROUNDNESS",format!("{:.1}%",self.optics[1] as f32/10.)),("VIGNETTE",format!("{}%",self.optics[2])),("LAYER B OFFSET X",format!("{}%",self.optics[3])),("LAYER B OFFSET Y",format!("{}%",self.optics[4])),("LAYER B SCALE",format!("{}%",self.optics[5])),("LAYER B ROTATION",format!("{:.0}°",self.optics[6] as f32/100.*180./std::f32::consts::PI)),("LAYER B DENSITY",format!("{}%",self.optics[7])),("LAYER B SPEED",format!("{}%",self.optics[8])),("LAYER B VISCOSITY",format!("{}%",self.optics[9])),("SIMULATION MODE",MODES[self.macro_mode].into()),("PIPETTE DYE",if self.custom{"CUSTOM RGB"}else{DYES[self.dye]}.into()),("DROP SIZE",format!("{:.1}%",self.drop_size as f32/10.)),("DROP SPREAD",format!("{}%",self.spread)),("PIPETTE X",format!("{}%",self.drop_x)),("PIPETTE Y",format!("{}%",self.drop_y)),("DRIP SELECTED COLOUR","SELECT".into()),("DYNAMIC BUBBLES",if self.physical{"ON"}else{"OFF"}.into()),("COALESCENCE",format!("{}%",self.merging)),("SURFACE TENSION",format!("{}%",self.tension)),("ADD OIL BUBBLE","SELECT".into()),("DRIP CARRIER",CARRIERS[self.carrier].into()),("MATERIAL RECIPE",RECIPES[self.recipe].into()),("SAME-CARRIER DIFFUSION",format!("{}%",self.interaction[0])),("HALO PERMEABILITY",format!("{}%",self.interaction[1])),("OPTICAL DEPTH",format!("{}%",self.interaction[2])),("INTERFACE CONTRAST",format!("{}%",self.interaction[3])),("PIPETTE PLATE",if self.target_plate==0{"A"}else{"B"}.into()),("OPTICAL OVERLAP",if self.overlap==0{"SERIAL FILTERS"}else{"ADDITIVE PROJECTORS"}.into()),("RELATIVE GLASS GAP",format!("{}%",self.gap)),("FILM MOBILITY",format!("{}%",self.mobility)),("VISCOUS FINGERING",format!("{}%",self.flow[0])),("SURFACE ACTIVITY",format!("{}%",self.flow[1])),("FILAMENT DETAIL",format!("{}%",self.flow[2])),("PIGMENT MICROTEXTURE",format!("{}%",self.detail[0])),("CAPILLARY RELAXATION",format!("{}%",self.detail[1])),("CUSTOM RED",self.rgb[0].to_string()),("CUSTOM GREEN",self.rgb[1].to_string()),("CUSTOM BLUE",self.rgb[2].to_string()),("FLOW SOLVER",if self.pressure_solver{"DARCY / MULTIGRID"}else{"LEGACY V10"}.into()),("OIL / WATER VISCOSITY",format!("{:.1}:1",self.viscosity_ratio as f32/10.)),("INJECTION PRESSURE",format!("{}%",self.injection_pressure)),("FILM LOOK",["ORIGINAL","BURNT AMBER","FADED REVERSAL","OXIDISED CRIMSON","TOBACCO MOSS","DUSTY VIOLET","WARM SILVER"][self.film_look].into()),("FILM INTENSITY",format!("{}%",self.film_amount)),("HALATION",format!("{}%",self.film_finish[0])),("FILM GRAIN DETAIL",format!("{}%",self.film_finish[1])),("LAMP DRIFT",format!("{}%",self.film_finish[2])),("POUR RATE",format!("{:.1}",self.lab[0] as f32/10.)),("TEMPERATURE",format!("{}%",self.lab[1])),("SURFACTANT",format!("{}%",self.lab[2])),("SECOND PRESSURE",format!("{}%",self.lab[3])),("GLASS TILT",format!("{}%",self.lab[4])),("LIVE MODULATION",format!("{}%",self.mod_amount)),("VIDEO AMOUNT",format!("{}%",self.video_amount)),("VIDEO MODE",["TRANSMISSION","LIQUID MASK","ADDITIVE"][self.video_mode].into()),("CHECKPOINT SLOT",format!("{}",self.set_slot+1)),("SAVE MATERIAL STATE","SELECT".into()),("LOAD MATERIAL STATE","SELECT".into()),("SUB / PRESSURE",format!("{}%",self.routes[0])),("BASS / FLOW",format!("{}%",self.routes[1])),("MID / DRIP",format!("{}%",self.routes[2])),("HIGH / TEXTURE",format!("{}%",self.routes[3])),("TEMPO / ROTATE",format!("{}%",self.routes[4])),("HAND / PRESSURE",format!("{}%",self.routes[5])),("MIDI / PRESSURE",format!("{}%",self.routes[6])),("PROJECTION SURFACE",SURFACES[self.surface].into()),("MENISCUS OPTICS",format!("{}%",self.meniscus)),("IMMISCIBLE CONTACT",format!("{}%",self.contact)),("NEXT DISH MORPHOLOGY",format!("{}%",self.morphology)),("CAPILLARY ROUNDING",format!("{}%",self.rounding)),("PIGMENT SETTLING EXP",format!("{}%",self.settling)),("FILM DRAINAGE EXP",format!("{}%",self.drainage)),("SURFACE FLOW EXP",format!("{}%",self.surface_flow)),("THIN FILM OPTICS EXP",format!("{}%",self.interference)),("EXTENSION EXP",format!("{}%",self.extension)),("STRETCH ANGLE",format!("{}°",self.stretch_angle)),("STRETCH RADIUS",format!("{}%",self.stretch_radius)),("PIGMENT TRANSPORT DETAIL",format!("{}%",self.detail_transport)),("NEXT DISH LARGE BUBBLES",format!("{}%",self.dish_density)),("CONTROL BANK",self.bank.to_string()),("CONTROL FOCUS",self.focus.to_string())].into_iter().map(|(n,v)|(n.into(),v,false)).collect()
  }
  fn draw(&mut self,fb:&mut FrameBuffer){use embedded_graphics::{prelude::*,pixelcolor::Rgb565,mono_font::MonoTextStyle,text::Text};let _=fb.clear(Rgb565::BLACK);let style=MonoTextStyle::new(&crate::spleen_fonts::SPLEEN_6X12,Rgb565::WHITE);let rows=self.slint_rows();let top=self.selected.saturating_sub(6);for (i,(a,b,_)) in rows.iter().enumerate().skip(top).take(7){let _=Text::new(&format!("{} {}: {}",if i==self.selected{">"}else{" "},a,b),Point::new(8,18+(i-top) as i32*17),style).draw(fb);}}
 }
-pub fn create(ctx: &crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(LiquidLight{child:None,tx:None,selected:0,held:[false;16],speed:30,viscosity:70,density:100,zoom:95,grain:28,palette:1,view:0,pause:false,black:false,agitation:55,plate:0,ripple:0,wheel:0,layer:0,mirror:0,preset:0,material:[40,0,0,0,0,0],optics:[20,160,44,7,-4,100,36,100,71,70],macro_mode:2,dye:0,drop_size:55,spread:85,drop_x:50,drop_y:50,physical:true,merging:55,tension:65,carrier:0,recipe:0,interaction:[45,35,120,70],target_plate:0,overlap:0,gap:100,mobility:55,flow:[72,55,80],detail:[65,45],rgb:[255,10,138],custom:false,pressure_solver:true,viscosity_ratio:80,injection_pressure:100,film_look:0,film_amount:100,film_finish:[30,25,20],lab:[0,50,0,0,0],mod_amount:0,video_amount:65,video_mode:0,set_slot:0,surface:0,meniscus:65,contact:75,morphology:80,rounding:85,settling:0,drainage:0,surface_flow:0,interference:0,extension:0,stretch_angle:0,stretch_radius:25,detail_transport:100,dish_density:85,last_mod:Instant::now(),gesture:0.,midi:0.,routes:[100;7],audio_seq:0,audio_seen:Instant::now()-Duration::from_secs(1),feedback:None,projector_error:std::sync::Arc::new(Mutex::new(None)),audio_packet:None,status:"Select to start".into()})}
+fn new_liquid_light()->LiquidLight{LiquidLight{child:None,tx:None,selected:0,held:[false;16],native_bank_mode:false,bank:0,focus:0,speed:30,viscosity:70,density:100,zoom:95,grain:28,palette:1,view:0,pause:false,black:false,agitation:55,plate:0,ripple:0,wheel:0,layer:0,mirror:0,preset:0,material:[40,0,0,0,0,0],optics:[20,160,44,7,-4,100,36,100,71,70],macro_mode:2,dye:0,drop_size:55,spread:85,drop_x:50,drop_y:50,physical:true,merging:55,tension:65,carrier:0,recipe:0,interaction:[45,35,120,70],target_plate:0,overlap:0,gap:100,mobility:55,flow:[72,55,80],detail:[65,45],rgb:[255,10,138],custom:false,pressure_solver:true,viscosity_ratio:80,injection_pressure:100,film_look:0,film_amount:100,film_finish:[30,25,20],lab:[0,50,0,0,0],mod_amount:0,video_amount:65,video_mode:0,set_slot:0,surface:0,meniscus:65,contact:75,morphology:80,rounding:85,settling:0,drainage:0,surface_flow:0,interference:0,extension:0,stretch_angle:0,stretch_radius:25,detail_transport:100,dish_density:85,last_mod:Instant::now(),gesture:0.,midi:0.,routes:[100;7],audio_seq:0,audio_seen:Instant::now()-Duration::from_secs(1),feedback:None,projector_error:std::sync::Arc::new(Mutex::new(None)),audio_packet:None,status:"Select to start".into()}}
+pub fn create(ctx:&crate::app::AppContext,_id:&str)->Box<dyn App>{let _=ctx;Box::new(new_liquid_light())}
+
+#[cfg(test)]
+mod bank_tests{
+ use super::*;
+ #[test]
+ fn control_bank_focus_wraps_without_changing_values(){
+  let mut app=new_liquid_light();
+  app.slint_pointer_pick(602.,1.);
+  assert_eq!(app.selected,6);
+  app.move_focus(-1);
+  assert_eq!(app.selected,80);
+  app.set_bank(2);
+  assert_eq!(app.selected,64);
+  let before=app.rgb[0];
+  app.edit(-1);
+  assert_eq!(app.rgb[0],before-1);
+  app.set_bank(16);
+  app.set_focus(12);
+  assert_eq!(app.recipe,0);
+  app.activate_focus();
+  assert_eq!(app.recipe,12);
+  app.set_bank(17);app.set_focus(6);app.activate_focus();
+  assert_eq!(app.film_look,6);
+  app.set_bank(18);app.set_focus(7);app.activate_focus();
+  assert_eq!(app.set_slot,7);
+  assert_eq!(app.slint_rows().len(),109);
+ }
+ #[test]
+ fn every_bank_has_valid_focus_and_legacy_rows(){
+  let mut app=new_liquid_light();
+  for bank in 0..19{
+   app.set_bank(bank);
+   let count=app.bank_count();
+   for i in 0..count{app.set_focus(i);assert!(app.selected<107);}
+   app.move_focus(1);assert_eq!(app.focus,0);
+  }
+ }
+}
