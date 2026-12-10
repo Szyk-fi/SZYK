@@ -239,6 +239,9 @@ impl App for LiquidLight{
    151=>{self.spread=v.clamp(0,200);self.set("spread",self.spread as f32/100.);}
    152=>{self.speed=v.clamp(0,200);self.set("speed",self.speed as f32/100.);}
    241=>{self.agitation=v.clamp(0,200);self.set("agitation",self.agitation as f32/100.);}
+   242=>{self.viscosity=v.clamp(0,100);self.set("viscosity",self.viscosity as f32/100.);}
+   243=>{self.tension=v.clamp(0,100);self.set("tension",self.tension as f32/100.);}
+   244=>{self.recipe=v.clamp(0,12) as usize;self.set("recipe",self.recipe as f32);}
    153=>{self.layer=v.clamp(0,100);self.set("layer",self.layer as f32/100.);}
    154=>{self.interaction[2]=v.clamp(20,300);self.set("materialdepth",self.interaction[2] as f32/100.);}
    155=>{self.view=(self.view+1)%3;self.set("view",self.view as f32);}

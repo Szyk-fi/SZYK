@@ -3679,3 +3679,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-10: ChatGPT: LIQUID LIGHT autonomous liquid motion
 - Max reports visible still image without animation. Material mode did not consume agitation; with no pressure/drip/tilt input its pressure flow could become nearly stationary. Reuse the conservative strain transport for autonomous motion, with slowly changing center/axis, speed-scaled strength, and 55% default agitation. Explicit manual extension takes priority; zero agitation/speed disables autonomous strain. Wire MOTION slider in the shared Slint panel. Explicitly flush preview fences and increase capture target to 24 Hz, not a measured frame rate. Add --motion-test requiring eight nonblack frames and three coarse-image changes. Native macOS build/run and animation test not executed here; no claim that Mac freeze is fully resolved. Preserve V34 macro geometry and other apps.
+
+
+### 2026-12-10: ChatGPT: LIQUID LIGHT projection-first interface
+- Max requested a redesign of the awkward studio UI. Reorganize native Slint panel into fixed live monitor, expandable projection, four direct tabs (Flow/Dye/Look/Live), highlighted selection buttons, numeric sliders and a persistent transport/status row. Expose existing viscosity, tension, packing and direct recipe controls. Preserve simulation and advanced parameter access; no shader changes. Validate source mappings and Git tree only; native Slint compilation and layout inspection outstanding.

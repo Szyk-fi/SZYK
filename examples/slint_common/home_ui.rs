@@ -132,7 +132,7 @@ slint::slint! {
         in-out property <bool> liquid-advanced: false;
         changed liquid-active => { root.liquid-advanced = false; }
         in property <[string]> liquid-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
-        in property <[float]> liquid-values: [255,10,138,55,85,30,0,120,65,45,100,30,25,20,0,50,0,0,0,0,65,100,100,100,100,100,100,100];
+        in property <[float]> liquid-values: [255,10,138,55,85,30,0,120,65,45,100,30,25,20,0,50,0,0,0,0,65,100,100,100,100,100,100,100,55,70,65,85,65,75,85];
         in property <image> liquid-preview;
         callback liquid-action(int,float);
         callback liquid-drip(float,float);
