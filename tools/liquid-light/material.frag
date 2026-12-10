@@ -9,7 +9,7 @@ layout(location=2) out vec4 waterOut;
 layout(location=3) out vec4 filmOut;
 uniform sampler2D filmIn,darcyVelocity;
 uniform int physicalFlow;
-uniform float filmMobility,fingering,marangoni,filament,micrograin,capillary;
+uniform float filmMobility,fingering,marangoni,filament,micrograin,capillary,naturalInit;
 uniform sampler2D phaseIn,oilIn,waterIn;
 uniform int reset,drip,carrier,recipe;
 uniform float time,seed,speed,viscosity,tension,diffusion,bleed,branching,spread,radius,pressure;
@@ -25,6 +25,34 @@ float pockets(vec2 p,float scale,float salt){
   float a=atan(v.y,v.x);float r=.12+.34*pow(h,1.8);
   d=min(d,(length(v)-r*(1.+.043*sin(a*3.+h*13.)+.022*sin(a*5.)))/scale);
  }return d;
+}
+// Irregular, sparsely populated lens footprints. Geometry is set only at
+// initialization; thereafter the material solver owns all motion.
+float naturalPockets(vec2 p,float scale,float salt,float occupancy,float stretch){
+ vec2 warped=p+.12/scale*vec2(fb(p*scale*.43+salt)-.5,fb(p*scale*.43+salt+47.)-.5);
+ vec2 q=warped*scale,id=floor(q);float d=10.;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+  vec2 c=id+vec2(x,y);float h=hash(c+salt);
+  if(hash(c+salt+81.)>occupancy)continue;
+  vec2 v=q-c-.5-.82*(vec2(hash(c+salt+21.),hash(c+salt+53.))-.5);
+  float angle=6.2831853*hash(c+salt+17.);float cs=cos(angle),sn=sin(angle);
+  v=mat2(cs,-sn,sn,cs)*v;
+  float elongation=1.+stretch*pow(hash(c+salt+99.),1.8);
+  v=vec2(v.x/elongation,v.y*sqrt(elongation));
+  float theta=atan(v.y,v.x);
+  float radius=.07+.39*pow(h,2.1);
+  float contour=radius*(1.+.065*sin(theta*3.+h*13.)+.025*sin(theta*5.+angle));
+  d=min(d,(length(v)-contour)/scale);
+ }
+ return d;
+}
+float dishPockets(vec2 p,float scale,float salt){
+ if(naturalInit<=.001)return pockets(p,scale,salt);
+ float occupancy=mix(.92,.56,smoothstep(10.,100.,scale));
+ float old=pockets(p,scale,salt);
+ float natural=naturalPockets(p,scale*.86,salt,occupancy,.62);
+ // Interpolate coverage distance only when both distances are local.
+ return mix(clamp(old,-.6/scale,.6/scale),clamp(natural,-.6/scale,.6/scale),naturalInit);
 }
 vec4 normalized(vec4 p){p=max(p,0.);return p/max(dot(p,vec4(1)),1e-6);}
 vec2 safeUV(vec2 p){return clamp(p,texel*.5,1.-texel*.5);}
@@ -107,19 +135,26 @@ void main(){
   vec2 delta=p-vec2(.46,.51);float r=length(delta);
   float clouds=fb(p*11.+seed);float fold=fb(p*25.+seed);
   float front=r-(.17+.075*(clouds-.5)+.035*sin(atan(delta.y,delta.x)*5.+fold*6.));
-  float large=pockets(p,9.,seed+7.);float medium=pockets(p,31.,seed+31.);float small=pockets(p,90.,seed+73.);
+  float large=dishPockets(p,9.,seed+7.);float medium=dishPockets(p,31.,seed+31.);float small=dishPockets(p,90.,seed+73.);
   float ring=exp(-pow((r-.235)/.12,2.));
   float d=min(large,min(medium+.0018*(1.-ring),small+.0025*(1.-ring)));
   // Experimental dishes differ in initial topology, not just hue.
-  if(recipe==8)d=min(pockets(p,5.5,seed+7.),pockets(p,21.,seed+31.)+.006);
-  if(recipe==9)d=min(pockets(p+vec2(.045*sin(p.y*18.),0),12.,seed+7.),pockets(p,47.,seed+31.));
-  if(recipe==10)d=pockets(p,92.,seed+31.);
-  if(recipe==11)d=min(pockets(p,7.,seed+7.),pockets(p,56.,seed+31.));
+  if(recipe==8)d=min(dishPockets(p,5.5,seed+7.),dishPockets(p,21.,seed+31.)+.006);
+  if(recipe==9)d=min(dishPockets(p+vec2(.045*sin(p.y*18.),0),12.,seed+7.),dishPockets(p,47.,seed+31.));
+  if(recipe==10)d=dishPockets(p,92.,seed+31.);
+  if(recipe==11)d=min(dishPockets(p,7.,seed+7.),dishPockets(p,56.,seed+31.));
   if(recipe==12)d=.035*(fb(vec2(p.x*7.+3.*fb(p*9.),p.y*25.)+seed)-.53);
   float oil=1.-smoothstep(-.0015,.0015,d);
   oil*=(recipe==3||recipe>=4)?smoothstep(recipe==4?.27:.35,recipe==4?.50:.55,clouds):smoothstep(-.012,.025,front);
-  float clear=(1.-smoothstep(-.0008,.0008,pockets(p,51.,seed+141.)))*(1.-oil)*(recipe>=3?1.:smoothstep(.19,.28,r))*smoothstep(.52,.75,fold)*.92;
-  float gas=(1.-smoothstep(-.0007,.0007,pockets(p,113.,seed+201.)))*(1.-oil-clear)*(recipe>=3?1.:smoothstep(.21,.30,r))*smoothstep(.65,.85,clouds)*.88;
+  float clear=(1.-smoothstep(-.0008,.0008,dishPockets(p,51.,seed+141.)))*(1.-oil)*(recipe>=3?1.:smoothstep(.19,.28,r))*smoothstep(.52,.75,fold)*.92;
+  float gas=(1.-smoothstep(-.0007,.0007,dishPockets(p,113.,seed+201.)))*(1.-oil-clear)*(recipe>=3?1.:smoothstep(.21,.30,r))*smoothstep(.65,.85,clouds)*.88;
+  if(naturalInit>.001){
+   // A few larger air lenses among the pin bubbles, concentrated in the
+   // open carrier instead of a uniform dot field.
+   float lens=1.-smoothstep(-.0012,.0012,naturalPockets(p,16.,seed+319.,.18,.24));
+   float open=clamp(1.-oil-clear,0.,1.);
+   gas=mix(gas,min(open,max(gas,lens*open*.97*smoothstep(.33,.56,fold))),naturalInit);
+  }
   phaseOut=normalized(vec4(oil,1.-oil-clear-gas,clear,gas));
   // Distinct dye concentrations in each carrier, not painted surface highlights.
   float thin=fb(p*16.+seed+23.);float fine=fb(p*95.+seed);
