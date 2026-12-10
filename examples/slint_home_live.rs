@@ -880,6 +880,25 @@ fn main() {
             if list[idx].0=="LIQUID LIGHT"{list[idx].1.slint_pointer_pick(x,y);}
         }
     });
+    // DJ uses the same direct native command path as the visual panels.
+    let apps_for_dj=Rc::clone(&apps);
+    let active_for_dj=Rc::clone(&active);
+    ui.on_dj_action(move |cmd,value|{
+        if let Some(idx)=*active_for_dj.borrow(){
+            let mut list=apps_for_dj.borrow_mut();
+            if list[idx].0=="DJ"{list[idx].1.slint_pointer_pick(cmd as f32,value);}
+        }
+    });
+    let dj_window=ui.as_weak();
+    ui.on_dj_rotate(move |portrait|{
+        if let Some(ui)=dj_window.upgrade(){
+            if ui.get_rk3588_screen_only(){
+                let scale=ui.window().scale_factor();
+                let (w,h)=if portrait{(540.0_f32,960.0_f32)}else{(960.0_f32,540.0_f32)};
+                ui.window().set_size(slint::PhysicalSize::new((w*scale).round() as u32,(h*scale).round() as u32));
+            }
+        }
+    });
     // Merge touch menu edits into the normal frame so held pads/MIDI remain intact.
     // A touch names a row of the WHOLE list (`RowTouch`), by the window the screen showed when the finger
     // went down; touches before the next frame are merged instead of the last one winning.
@@ -1955,6 +1974,34 @@ fn main() {
                 wide_for_timer.borrow_mut().step(app.as_mut(), &app_name, &mut input, 0.033);
             }
             app.tick(&input);
+            if app_name=="DJ" {
+                let rows=app.slint_rows();
+                if rows.len()==72{
+                    let mut values=vec![0.0_f32;72];
+                    let num=|idx:usize|rows[idx].1.parse::<f32>().unwrap_or(0.0);
+                    let mut wave=Vec::with_capacity(256);
+                    let mut cues=Vec::with_capacity(32);
+                    for i in 0..4{
+                        let b=i*14;
+                        values[b+2]=num(b+2).clamp(0.0,1.0);
+                        values[b+4]=num(b+4).clamp(0.0,1.0);
+                        values[b+5]=((num(b+5)-0.5)/1.5).clamp(0.0,1.0);
+                        for j in 6..=8{values[b+j]=((num(b+j)+24.0)/30.0).clamp(0.0,1.0);}
+                        let mask=rows[b+10].1.parse::<u32>().unwrap_or(0);
+                        for j in 0..8{cues.push(mask&(1<<j)!=0);}
+                        let mut bins=rows[b+11].1.split(',').map(|v|v.parse::<f32>().unwrap_or(0.0).clamp(0.0,1.0));
+                        for _ in 0..64{wave.push(bins.next().unwrap_or(0.0));}
+                    }
+                    values[56]=num(56).clamp(0.0,3.0);
+                    values[57]=num(57).clamp(0.0,1.0);
+                    values[58]=num(58).clamp(0.0,1.0);
+                    let state:Vec<slint::SharedString>=rows.iter().map(|(_,v,_)|v.as_str().into()).collect();
+                    if !refresh_model(&ui.get_dj_state(),&state){ui.set_dj_state(Rc::new(slint::VecModel::from(state)).into());}
+                    if !refresh_model(&ui.get_dj_values(),&values){ui.set_dj_values(Rc::new(slint::VecModel::from(values)).into());}
+                    if !refresh_model(&ui.get_dj_wave(),&wave){ui.set_dj_wave(Rc::new(slint::VecModel::from(wave)).into());}
+                    if !refresh_model(&ui.get_dj_cues(),&cues){ui.set_dj_cues(Rc::new(slint::VecModel::from(cues)).into());}
+                }
+            }
             if app_name=="LIQUID LIGHT" {
                 let state=app.slint_rows();
                 if state.len()>=107 {
