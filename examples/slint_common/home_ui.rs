@@ -144,8 +144,8 @@ slint::slint! {
         out property <bool> psyche-active: !root.on-home && !root.splash-active && root.active-app-name == "PSYCHE";
         in-out property <bool> psyche-portrait:false;
         changed psyche-active => { if !root.psyche-active && root.psyche-portrait {root.psyche-portrait=false;root.psyche-rotate(false);} }
-        in property <[string]> psyche-state:["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
-        in property <[float]> psyche-values:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+        in property <[string]> psyche-state:["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <[float]> psyche-values:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
         in property <image> psyche-preview;
         callback psyche-action(int,float);
         callback psyche-touch(float,float);
