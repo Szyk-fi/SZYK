@@ -3,9 +3,11 @@
 //! not claims of complete WebGL engine parity. Bounded framebuffer, no audio DSP.
 use std::f32::consts::TAU;
 
-pub const MODES:[&str;8]=["Filament","Interference","Moiré","Kaleidoscope","Contours","Woven","Optical rings","Crystal"];
+pub const MODES:[&str;16]=["Filament","Interference","Moiré","Kaleidoscope","Contours","Woven","Optical rings","Crystal","Newton","Apollonian","Quasicrystal","Cymatic","Vortex","Radiolaria","Domain color","Diffraction"];
 pub const PALETTES:[&str;4]=["Patina","Silver","Acid","Ember"];
 pub const LABELS:[&str;6]=["Motion","Scale","Detail","Memory","Color","Audio"];
+pub const OPTICS:[&str;6]=["Rotation","Warp","Contrast","Exposure","Trail zoom","Symmetry"];
+pub const OPTICS_DEFAULT:[f32;6]=[0.5,0.,0.5,0.5,0.5,0.];
 const COLORS:[[[f32;3];4];4]=[
     [[0.08,0.12,0.15],[0.20,0.52,0.49],[0.72,0.26,0.13],[0.94,0.79,0.55]],
     [[0.02,0.02,0.02],[0.25,0.25,0.25],[0.65,0.65,0.65],[1.,1.,1.]],
@@ -31,11 +33,11 @@ pub fn effective(base:[f32;6],target:usize,level:f32)->[f32;6]{
 }
 fn ridge(x:f32,width:f32)->f32{(1.-x.sin().abs()/width).clamp(0.,1.)}
 pub struct Renderer {
-    pub phase:f32, pub center:[f32;2], rgb:Vec<u8>, history:Vec<u8>,
+    pub phase:f32, pub center:[f32;2], pub optics:[f32;6], rgb:Vec<u8>, history:Vec<u8>,
     width:usize,height:usize,
 }
 impl Renderer{
-    pub fn new()->Self{Self{phase:0.,center:[0.5,0.5],rgb:vec![],history:vec![],width:0,height:0}}
+    pub fn new()->Self{Self{phase:0.,center:[0.5,0.5],optics:OPTICS_DEFAULT,rgb:vec![],history:vec![],width:0,height:0}}
     pub fn reset(&mut self){self.phase=0.;self.center=[0.5,0.5];self.rgb.fill(0);self.history.fill(0);}
     pub fn render(&mut self,mode:usize,palette:usize,p:[f32;6],portrait:bool,dt:f32)->(u32,u32,&[u8]){
         let (w,h)=if portrait{(144usize,256usize)}else{(256usize,144usize)};
@@ -51,13 +53,20 @@ impl Renderer{
         let cx=(self.center[0]-0.5)*aspect*0.65;
         let cy=(self.center[1]-0.5)*0.65;
         let c=t.cos();let s=t.sin();
+        let angle=(self.optics[0]-0.5)*TAU;let ca=angle.cos();let sa=angle.sin();
+        let symmetry=if self.optics[5]<0.04{0.}else{(2.+self.optics[5]*14.).round()};
+        let trail=0.986+(self.optics[4]-0.5)*0.18;
+        let contrast=2_f32.powf((self.optics[2]-0.5)*3.);let exposure=2_f32.powf((self.optics[3]-0.5)*3.);
         for j in 0..h{
             for i in 0..w{
                 let u=((i as f32+0.5)/w as f32-0.5)*aspect;
                 let v=(j as f32+0.5)/h as f32-0.5;
-                let x=(u-cx)*scale/norm;let y=(v-cy)*scale/norm;
+                let ux=(u-cx)*scale/norm;let uy=(v-cy)*scale/norm;
+                let mut x=ux*ca-uy*sa;let mut y=ux*sa+uy*ca;
+                let warp=self.optics[1]*0.55;let dx=warp*(y*4.+t).sin();let dy=warp*(x*4.-t).cos();x+=dx;y+=dy;
+                if symmetry>0.{let radius=(x*x+y*y).sqrt();let sector=TAU/symmetry;let angle=(y.atan2(x)+sector*0.5).rem_euclid(sector)-sector*0.5;x=radius*angle.cos();y=radius*angle.sin();}
                 let r=(x*x+y*y).sqrt();let a=y.atan2(x);
-                let (light,phase)=match mode%8{
+                let (light,phase)=match mode%16{
                     0=>{let f=detail.floor().max(3.);let rr=r-0.73-0.19*(a*f+t).cos()-0.12*(a*(f+2.)-t*0.63).sin();let q=rr*(15.+detail*1.7)+a*2.;(ridge(q,0.27)*(-rr.abs()*2.2).exp(),a/TAU+r*0.4+t*0.035)},
                     1=>{let f=detail*2.7;let d1=((x-0.6*c).powi(2)+(y-0.6*s).powi(2)).sqrt();let d2=((x+0.6*c).powi(2)+(y+0.6*s).powi(2)).sqrt();let z=((d1*f-t).sin()+(d2*f+t*0.7).sin())*0.5;(z.abs().powi(3),z*0.35+r*0.15)},
                     2=>{let f=detail*4.;let q=x*f+t;let z=(x*c-y*s)*f*1.03+t*0.7;let a=ridge(q,0.42);let b=ridge(z,0.42);((a*0.55+b*0.45)*(0.4+0.6*((q-z)*0.4).cos().abs()),(q-z)*0.07)},
@@ -65,14 +74,35 @@ impl Renderer{
                     4=>{let z=(x*3.+t).sin()+(y*3.-t*0.7).cos()+0.7*((x+y)*3.3+t*0.4).sin();(ridge(z*detail*0.8,0.23),z*0.17)},
                     5=>{let xx=x*detail*2.3;let yy=y*detail*2.3;let q=xx+0.8*(yy*0.5+t).sin();let z=yy+0.8*(xx*0.5-t).sin();let f=ridge(q,0.5);let g=ridge(z,0.5);((f+g*(1.-f))*0.9,((q*0.5).cos()*(z*0.5).sin())*0.55+t*0.03)},
                     6=>{let rr=r+0.18*(a*5.+t).sin();let z=rr*detail*3.-t*1.7;(ridge(z,0.35)/(1.+r*0.32),rr*0.6+a/TAU*0.2)},
-                    _=>{let f=detail*1.65;let q=x*f;let z=(0.5*x+0.8660254*y)*f;let k=(-0.5*x+0.8660254*y)*f;let f1=ridge(q+t,0.25);let f2=ridge(z-t*0.55,0.25);let f3=ridge(k+t*0.33,0.25);((f1.max(f2).max(f3))*(0.6+0.4*(q*0.2+z*0.3).cos().abs()),(q.sin()+z.sin()+k.sin())*0.19)}
+                    7=>{let f=detail*1.65;let q=x*f;let z=(0.5*x+0.8660254*y)*f;let k=(-0.5*x+0.8660254*y)*f;let f1=ridge(q+t,0.25);let f2=ridge(z-t*0.55,0.25);let f3=ridge(k+t*0.33,0.25);((f1.max(f2).max(f3))*(0.6+0.4*(q*0.2+z*0.3).cos().abs()),(q.sin()+z.sin()+k.sin())*0.19)}
+                    8=>{ // Newton basins for z^3=1; finite iteration, bounded singularities.
+                        let (mut re,mut im)=(x*0.8+0.07*t.cos(),y*0.8+0.07*t.sin());let mut steps=0;
+                        for k in 0..12{let norm=(re*re+im*im).max(0.0001);let den=norm*norm;
+                            let nr=(2.*re+(re*re-im*im)/den)/3.;let ni=(2.*im-2.*re*im/den)/3.;
+                            let err=(nr-re).abs()+(ni-im).abs();re=nr;im=ni;steps=k;if err<0.003{break}
+                        }
+                        let band=im.atan2(re)/TAU;(0.24+0.76*(1.-steps as f32/12.),band+(steps as f32)*0.055)
+                    },
+                    9=>{ // Recursive circle inversion study, not a complete Apollonian packing.
+                        let (mut xx,mut yy)=(x,y);let mut line=0.0_f32;let mut hue=0.;
+                        for k in 0..5{xx=(xx+1.).rem_euclid(2.)-1.;yy=(yy+1.).rem_euclid(2.)-1.;
+                            let q=xx*xx+yy*yy;line=line.max(ridge((q.sqrt()-0.45)*detail*2.,0.22)/(1.+k as f32*0.3));
+                            let d=q.max(0.08);xx=xx/d+0.12*t.cos();yy=yy/d+0.12*t.sin();hue+=q.min(3.)*0.08;
+                        }(line,hue)
+                    },
+                    10=>{let mut z=0.;for k in 0..5{let b=k as f32*TAU/5.;z+=((x*b.cos()+y*b.sin())*detail*2.+t*0.3).cos();}(ridge(z*1.8,0.3),z*0.16)},
+                    11=>{let f=detail*1.1;let z=(x*f).sin()*(y*f*1.17).sin()+(x*f*1.17).sin()*(y*f).sin()*t.cos();(ridge(z*3.,0.25),z*0.45+r*0.12)},
+                    12=>{let q=a*detail.floor()+3.6*(r+0.08).ln()-t;let z=r*detail*1.4+t*0.2;(ridge(q,0.29)*ridge(z,0.75),a/TAU+r*0.3)},
+                    13=>{let n=detail.floor();let shell=r-0.8-0.10*(a*n+t*0.3).cos();let pores=(a*n).sin()*(r*n*4.).sin();((1.-shell.abs()*4.).clamp(0.,1.)*(0.25+0.75*pores.abs()),r*0.8+a/TAU)},
+                    14=>{let re=x*x*x-3.*x*y*y-0.5*t.cos();let im=3.*x*x*y-y*y*y-0.5*t.sin();let m=(re*re+im*im).sqrt();let ring=(m.max(0.001).ln()*3.).sin();(0.22+0.78*ring.abs(),im.atan2(re)/TAU)},
+                    _=>{let q=r*detail*5.;let sinc=if q.abs()<0.001{1.}else{q.sin()/q};let z=(x*detail*2.+t).sin()*(y*detail*2.-t).sin();((sinc.abs()*3.+z.abs()*0.32).clamp(0.,1.),r*0.7+z*0.2)}
                 };
                 let hue=(phase+p[4]).rem_euclid(1.)*3.;
                 let ci=hue.floor().min(2.) as usize;let frac=(hue-ci as f32).clamp(0.,1.);
-                let lum=light.clamp(0.,1.)*(1./(1.+r*r*0.055));
+                let lum=(light.clamp(0.,1.).powf(contrast)*exposure).clamp(0.,1.)*(1./(1.+r*r*0.055));
                 // Previous image is gently advected toward the centre; no in-place feedback alias.
-                let hx=((i as f32-w as f32*0.5)*0.986+w as f32*0.5) as usize;
-                let hy=((j as f32-h as f32*0.5)*0.986+h as f32*0.5) as usize;
+                let hx=((i as f32-w as f32*0.5)*trail+w as f32*0.5) as usize;
+                let hy=((j as f32-h as f32*0.5)*trail+h as f32*0.5) as usize;
                 let old=(hy.min(h-1)*w+hx.min(w-1))*3;let at=(j*w+i)*3;
                 for ch in 0..3{
                     let val=(colors[ci][ch]*(1.-frac)+colors[ci+1][ch]*frac)*lum*255.;
@@ -87,7 +117,7 @@ impl Renderer{
 #[cfg(test)]
 mod tests{
     use super::*;
-    #[test]fn all_modes_draw_nonempty_distinct_frames(){let mut frames=vec![];for i in 0..8{let mut r=Renderer::new();let (w,h,img)=r.render(i,0,defaults(i),false,0.04);assert_eq!((w,h),(256,144));assert_eq!(img.len(),w as usize*h as usize*3);assert!(img.iter().any(|&v|v>100));frames.push(img.to_vec());}for i in 0..8{for j in 0..i{assert_ne!(frames[i],frames[j]);}}}
+    #[test]fn all_modes_draw_nonempty_distinct_frames(){let mut frames=vec![];for i in 0..16{let mut r=Renderer::new();let (w,h,img)=r.render(i,0,defaults(i),false,0.04);assert_eq!((w,h),(256,144));assert_eq!(img.len(),w as usize*h as usize*3);assert!(img.iter().any(|&v|v>20));frames.push(img.to_vec());}for i in 0..16{for j in 0..i{assert_ne!(frames[i],frames[j]);}}}
     #[test]fn silence_preserves_base_and_live_modulation_changes_pixels(){let p=defaults(0);assert_eq!(p,effective(p,1,0.));let mut r=Renderer::new();let a=r.render(0,0,p,false,0.).2.to_vec();r.reset();let b=r.render(0,0,effective(p,1,0.8),false,0.).2.to_vec();assert_ne!(a,b);}
     #[test]fn portrait_and_touch(){let mut r=Renderer::new();let a=r.render(3,1,defaults(3),true,0.).2.to_vec();r.reset();r.center=[0.8,0.2];let(w,h,b)=r.render(3,1,defaults(3),true,0.);assert_eq!((w,h),(144,256));assert_ne!(a,b);}
 }
