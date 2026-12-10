@@ -24,14 +24,14 @@ component DjTrack inherits Rectangle {
     callback edit(float);
     background:#101010; border-width:1px; border-color:root.focused ? root.accent : #242424;
     horizontal-stretch:1; min-width:0px;
-    Text {x:7px; y:4px; width:parent.width-14px;height:13px;text:root.label;color:#a0a0a0;font-size:10px;overflow:elide;}
-    Text {x:7px;y:17px;width:parent.width-14px;height:16px;text:root.readout;color:root.accent;font-family:"JetBrains Mono";font-size:13px;overflow:elide;}
+    Text {x:7px; y:4px; width:parent.width - 14px;height:13px;text:root.label;color:#a0a0a0;font-size:10px;overflow:elide;}
+    Text {x:7px;y:17px;width:parent.width - 14px;height:16px;text:root.readout;color:root.accent;font-family:"JetBrains Mono";font-size:13px;overflow:elide;}
     Rectangle {
-        x:7px;y:parent.height-12px;width:max(0px,parent.width-14px);height:5px;background:#333333;
+        x:7px;y:parent.height - 12px;width:max(0px,parent.width - 14px);height:5px;background:#333333;
         Rectangle {width:parent.width*clamp(root.value,0,1);height:parent.height;background:root.accent;}
     }
     finger:=TouchArea {
-        function pos()->float {return self.width>14px?clamp((self.mouse-x-7px)/(self.width-14px),0,1):0;}
+        function pos()->float {return self.width>14px?clamp((self.mouse-x - 7px)/(self.width - 14px),0,1):0;}
         pointer-event(e)=>{if e.kind==PointerEventKind.down{root.edit(self.pos());}}
         moved=>{if self.pressed{root.edit(self.pos());}}
     }
@@ -61,12 +61,12 @@ component DjDeck inherits Rectangle {
             vertical-stretch:1; min-height:22px; background:#020202; clip:true;
             Rectangle {y:parent.height/2; height:1px; background:#333333; width:parent.width;}
             for i in 64: Rectangle {
-                x:i*parent.width/64; width:max(1px,parent.width/64-1px);
+                x:i*parent.width/64; width:max(1px,parent.width/64 - 1px);
                 height:root.waveform[root.deck*64+i]*parent.height*0.9;
                 y:(parent.height-self.height)/2;
                 background:root.tint;
             }
-            Rectangle {x:root.values[root.base+2]*max(0px,parent.width-2px); width:2px; height:parent.height; background:#ffffff;}
+            Rectangle {x:root.values[root.base+2]*max(0px,parent.width - 2px); width:2px; height:parent.height; background:#ffffff;}
             if root.state[root.base]=="No track": Text {text:"LOAD TRACK"; color:#626262; horizontal-alignment:center; vertical-alignment:center; font-size:13px;}
             touch := TouchArea {
                 function pos() -> float {return self.width>0px ? max(0,min(1,self.mouse-x/self.width)):0;}
@@ -103,10 +103,10 @@ export component DjPanel inherits Rectangle {
     in property <bool> portrait;
     callback rotate(bool);
     callback action(int,float);
-    property <int> bank:root.values[89] as int;
+    property <int> bank:round(root.values[89]);
     property <int> ext:72+root.selected*4;
     property <int> file-choice:0;
-    property <int> selected:root.values[56] as int;
+    property <int> selected:round(root.values[56]);
     property <int> pair:root.selected<2?0:2;
     property <int> base:root.selected*14;
     property <int> code:100+root.selected*25;
@@ -149,7 +149,7 @@ export component DjPanel inherits Rectangle {
                     spacing:4px;
                     for i in 5: DjTrack {
                         label:["GAIN","RATE","LOW","MID","HIGH"][i];
-                        readout:i==0?"\{(root.values[root.base+4]*100) as int}%":i==1?"\{(root.values[root.base+5]*150-50) as int}%":"\{(root.values[root.base+4+i]*30-24) as int} dB";
+                        readout:i==0?"\{round(root.values[root.base+4]*100)}%":i==1?"\{round(root.values[root.base+5]*150 - 50)}%":"\{round(root.values[root.base+4+i]*30 - 24)} dB";
                         value:root.values[root.base+4+i];accent:root.tint;focused:root.values[61]==i+2;
                         edit(v)=>{root.action(root.code+2+i,v);}
                     }
@@ -220,8 +220,8 @@ export component DjPanel inherits Rectangle {
         }
         HorizontalLayout {
             height:64px; spacing:4px;
-            DjTrack {horizontal-stretch:3; label:"CROSSFADER / A — B"; readout:"\{(root.values[57]*100) as int}%"; value:root.values[57]; focused:root.bank==0&&root.values[61]==0; edit(v)=>{root.action(8,v);}}
-            DjTrack {horizontal-stretch:1; label:"MASTER"; readout:"\{(root.values[58]*100) as int}%"; value:root.values[58]; focused:root.bank==0&&root.values[61]==1; edit(v)=>{root.action(9,v);}}
+            DjTrack {horizontal-stretch:3; label:"CROSSFADER / A — B"; readout:"\{round(root.values[57]*100)}%"; value:root.values[57]; focused:root.bank==0&&root.values[61]==0; edit(v)=>{root.action(8,v);}}
+            DjTrack {horizontal-stretch:1; label:"MASTER"; readout:"\{round(root.values[58]*100)}%"; value:root.values[58]; focused:root.bank==0&&root.values[61]==1; edit(v)=>{root.action(9,v);}}
             DjKey {width:57px; label:"ALL STOP"; activate=>{root.action(7,0);}}
         }
     }

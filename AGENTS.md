@@ -3734,3 +3734,7 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 
 ### 2026-12-10: ChatGPT: PSYCHE native preset bank
 - Added eight disk-backed JSON patch slots and four new native factory scenes, explicit save/recall, overwrite confirmation, full native parameter snapshots, version and graph validation, source names and per-instance directories. No changes to legacy patch files, global audio, Liquid Light or DJ. Native build and tests pending; no local worktree accessed. 87-row viewer model. Full legacy preset migration, free-form graph and GPU execution outstanding.
+
+
+### 2026-12-10: ChatGPT: shared viewer compile repair
+- Max supplied Mac Cargo diagnostics: invalid Rust-style `as int` in Liquid Light, DJ and PSYCHE Slint panels caused macro failure and cascading undefined generated types. Replaced all 29 casts in these panels with Slint round(), spaced ambiguous subtraction, and explicitly borrowed WGPU device/queue in GPU lab notifier. No feature or engine removal. Deprecation warnings left separate. Source inspection only; no native compiler installed here, so full build remains unverified.
