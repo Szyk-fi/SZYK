@@ -295,6 +295,7 @@ pub struct PsycheApp {
     bus: Arc<AudioBus>, source: Arc<AtomicUsize>, analyzer: Analysis,
     renderer:native::Renderer, mode:usize, palette:usize, params:[f32;6],
     signal:usize, target:usize, focus:usize, paused:bool, portrait:bool,
+    bank:usize, route:usize, routes:[(usize,usize,f32);3],
     held:[bool;16], features:Features, connected:bool, effective:[f32;6],
     last_frame:Instant, dirty:bool, last_source:usize,
     // Legacy companion can still be explicitly launched from a desktop
@@ -305,28 +306,42 @@ impl PsycheApp {
     fn new(bus:Arc<AudioBus>)->Self{
         Self{bus,source:Arc::new(AtomicUsize::new(NO_SOURCE)),analyzer:Analysis::new(),
             renderer:native::Renderer::new(),mode:0,palette:0,params:native::defaults(0),
-            signal:0,target:1,focus:5,paused:false,portrait:false,held:[false;16],
+            signal:0,target:1,focus:5,paused:false,portrait:false,bank:0,route:0,routes:[(0,1,0.7),(1,2,0.),(2,4,0.)],held:[false;16],
             features:Features::default(),connected:false,effective:native::defaults(0),
             last_frame:Instant::now(),dirty:true,last_source:NO_SOURCE,bridge:None,status:String::new()}
     }
     fn cycle(&mut self,delta:i32){let idx=self.source.load(Ordering::Relaxed);self.source.store(self.bus.cycle(idx,delta),Ordering::Relaxed);self.dirty=true;}
-    fn level(&self)->f32{
+    fn level(&self)->f32{self.level_for(self.signal)}
+    fn level_for(&self,signal:usize)->f32{
         if !self.connected{return 0.}
-        match self.signal{0=>self.features.bass,1=>self.features.mid,2=>self.features.high,3=>(self.features.rms*2.).clamp(0.,1.),_=>self.features.onset}
+        match signal{0=>self.features.bass,1=>self.features.mid,2=>self.features.high,3=>(self.features.rms*2.).clamp(0.,1.),_=>self.features.onset}
+    }
+    fn select_route(&mut self,i:usize){
+        self.routes[self.route]=(self.signal,self.target,self.params[5]);
+        self.route=i;
+        let (signal,target,amount)=self.routes[i];
+        self.signal=signal;self.target=target;self.params[5]=amount;
+    }
+    fn select_engine(&mut self,mode:usize){
+        let amount=self.params[5];self.mode=mode;self.params=native::defaults(mode);self.params[5]=amount;self.renderer.reset();
     }
     fn command(&mut self,cmd:i32,v:f32){
         if !v.is_finite(){return}
         match cmd{
-            0..=7=>{self.mode=cmd as usize;self.params=native::defaults(self.mode);self.renderer.reset();}
+            0..=7=>self.select_engine(cmd as usize),
+            110..=125=>self.select_engine((cmd-110) as usize),
             10..=13=>self.palette=(cmd-10) as usize,
             20..=25=>{self.focus=(cmd-20) as usize;self.params[self.focus]=v.clamp(0.,1.);}
             30=>self.cycle(-1),31=>self.cycle(1),
             32=>{self.source.store(self.bus.index_of("DJ").unwrap_or(NO_SOURCE),Ordering::Relaxed);}
             33=>self.paused=!self.paused,
             34=>{let p=v>=0.5;if self.portrait==p{return}self.portrait=p;},
-            35=>{self.renderer.reset();self.params=native::defaults(self.mode);}
+            35=>{self.renderer.reset();self.renderer.optics=native::OPTICS_DEFAULT;let amount=self.params[5];self.params=native::defaults(self.mode);self.params[5]=amount;}
             40..=44=>self.signal=(cmd-40) as usize,
             50..=54=>self.target=(cmd-50) as usize,
+            60..=63=>{self.bank=(cmd-60) as usize;self.focus=if self.bank==1{6}else if self.bank==2{5}else{0};},
+            64..=66=>self.select_route((cmd-64) as usize),
+            90..=95=>{self.focus=6+(cmd-90) as usize;self.renderer.optics[(cmd-90) as usize]=v.clamp(0.,1.);},
             // Explicit desktop diagnostics only (not on the native panel).
             80|81=>{if !cfg!(test){if self.bridge.is_none(){match Bridge::start(self.bus.clone(),self.source.clone()){Ok(b)=>self.bridge=Some(b),Err(e)=>{self.status=e.to_string();return;}}}
                 if let Some(b)=&self.bridge{let url=format!("http://127.0.0.1:{}/{}",b.port,if cmd==81{"lab"}else{"workstation"});self.status=match open_browser(&url){Ok(())=>url,Err(e)=>e.to_string()};}}}
@@ -345,7 +360,14 @@ impl PsycheApp {
         if let Some(buf)=self.bus.peek(idx){if let Ok(data)=buf.try_lock(){len=data.len().min(N);samples[..len].copy_from_slice(&data[data.len()-len..]);}}
         self.connected=idx!=NO_SOURCE&&len>0;
         self.features=self.analyzer.analyze(&samples[..len]);
-        self.effective=native::effective(self.params,self.target,self.level());
+        // Sum all three independent routes before clamping. The active route
+        // is the editable one; selecting a different slot commits its controls.
+        self.routes[self.route]=(self.signal,self.target,self.params[5]);
+        self.effective=self.params;
+        for &(signal,target,amount) in &self.routes{
+            self.effective[target]+=self.level_for(signal)*amount;
+        }
+        for p in &mut self.effective[..5]{*p=p.clamp(0.,1.);}
         // HOLD freezes phase and feedback until a direct edit requests a frame.
         if self.paused&&!self.dirty{return}
         let (w,h,rgb)=self.renderer.render(self.mode,self.palette,self.effective,self.portrait,if self.paused{0.}else{dt});
@@ -353,7 +375,7 @@ impl PsycheApp {
         self.dirty=false;
     }
     fn rows(&self)->Vec<(String,String,bool)>{
-        let mut r=Vec::with_capacity(24);
+        let mut r=Vec::with_capacity(32);
         for (i,p) in self.params.iter().enumerate(){r.push((native::LABELS[i].into(),format!("{p:.3}"),false));}
         let row=|name:&str,value:String|(name.into(),value,false);
         r.extend([
@@ -369,14 +391,16 @@ impl PsycheApp {
             row("Engine name",native::MODES[self.mode].into()),row("Palette name",native::PALETTES[self.palette].into()),
             row("Legacy diagnostic",self.status.clone()),
         ]);
+        for (i,p) in self.renderer.optics.iter().enumerate(){r.push(row(native::OPTICS[i],format!("{p:.3}")));}
+        r.push(row("Bank",self.bank.to_string()));r.push(row("Route",self.route.to_string()));
         r
     }
 }
 impl App for PsycheApp{
     fn on_enter(&mut self){self.portrait=false;self.dirty=true;}
     fn tick(&mut self,input:&Input){
-        if input.knob1!=0{self.focus=(self.focus as i32+input.knob1).rem_euclid(6) as usize;}
-        if input.knob2!=0{let f=self.focus;self.command(20+f as i32,self.params[f]+input.knob2 as f32*0.01);}
+        if input.knob1!=0{if self.bank==1{self.focus=6+(self.focus as i32-6+input.knob1).rem_euclid(6) as usize;}else{self.focus=(self.focus as i32+input.knob1).rem_euclid(6) as usize;}}
+        if input.knob2!=0{let f=self.focus;if f<6{self.command(20+f as i32,self.params[f]+input.knob2 as f32*0.01);}else{self.command(90+(f-6) as i32,self.renderer.optics[f-6]+input.knob2 as f32*0.01);}}
         let edges=std::array::from_fn::<bool,16,_>(|i|input.grid[i]&&!self.held[i]);self.held=input.grid;
         for (i,e) in edges.into_iter().enumerate(){if !e{continue}match i{0..=7=>self.command(i as i32,0.),8..=11=>self.command(10+(i-8) as i32,0.),12=>self.command(32,0.),13=>self.command(33,0.),14=>self.command(35,0.),15=>self.command(31,0.),_=>{}}}
         if input.nav_select||input.knob1_press{self.command(33,0.);}
@@ -388,9 +412,9 @@ impl App for PsycheApp{
         else{self.command(x as i32,y);}
     }
     fn slint_rows(&self)->Vec<(String,String,bool)>{self.rows()}
-    fn slint_selected(&self)->usize{self.focus}
-    fn slint_row_shapes(&self)->Vec<RowShape>{let mut r=vec![RowShape::Plain;24];for i in 0..6{r[i]=RowShape::Slider(self.params[i]);}r[6]=RowShape::choice(self.mode,8);r[7]=RowShape::choice(self.palette,4);r[9]=RowShape::choice(self.signal,5);r[10]=RowShape::choice(self.target,5);r[11]=RowShape::Toggle(self.paused);r}
-    fn adjust_setting(&mut self,i:usize,d:i32){if i<6{self.command(20+i as i32,self.params[i]+d as f32*0.01)}else{match i{6=>self.command((self.mode as i32+d).rem_euclid(8),0.),7=>self.command(10+(self.palette as i32+d).rem_euclid(4),0.),8=>self.cycle(d),9=>self.command(40+(self.signal as i32+d).rem_euclid(5),0.),10=>self.command(50+(self.target as i32+d).rem_euclid(5),0.),11=>self.command(33,0.),_=>{}}}}
+    fn slint_selected(&self)->usize{if self.focus<6{self.focus}else{24+self.focus-6}}
+    fn slint_row_shapes(&self)->Vec<RowShape>{let mut r=vec![RowShape::Plain;32];for i in 0..6{r[24+i]=RowShape::Slider(self.renderer.optics[i]);}r[30]=RowShape::choice(self.bank,4);r[31]=RowShape::choice(self.route,3);for i in 0..6{r[i]=RowShape::Slider(self.params[i]);}r[6]=RowShape::choice(self.mode,16);r[7]=RowShape::choice(self.palette,4);r[9]=RowShape::choice(self.signal,5);r[10]=RowShape::choice(self.target,5);r[11]=RowShape::Toggle(self.paused);r}
+    fn adjust_setting(&mut self,i:usize,d:i32){if i<6{self.command(20+i as i32,self.params[i]+d as f32*0.01)}else{match i{6=>self.command(110+(self.mode as i32+d).rem_euclid(16),0.),7=>self.command(10+(self.palette as i32+d).rem_euclid(4),0.),8=>self.cycle(d),9=>self.command(40+(self.signal as i32+d).rem_euclid(5),0.),10=>self.command(50+(self.target as i32+d).rem_euclid(5),0.),11=>self.command(33,0.),24..=29=>self.command(90+(i-24) as i32,self.renderer.optics[i-24]+d as f32*0.01),30=>self.command(60+(self.bank as i32+d).rem_euclid(4),0.),31=>self.select_route((self.route as i32+d).rem_euclid(3) as usize),_=>{}}}}
     fn supports_pad_lock(&self)->bool{true}
     fn hint(&self)->String{"Touch the picture • Pads 1–8 engines • 9–12 palettes • 13 DJ • 14 hold • 15 reset • 16 source".into()}
     fn draw(&mut self,fb:&mut FrameBuffer){
@@ -428,8 +452,8 @@ mod tests {
         assert!(a.connected);
         assert!(a.effective[1]>0.3);
         assert_eq!(a.params[1],0.2);
-        assert_eq!(a.rows().len(),24);
-        assert_eq!(a.slint_row_shapes().len(),24);
+        assert_eq!(a.rows().len(),32);
+        assert_eq!(a.slint_row_shapes().len(),32);
         published.lock().unwrap().fill(0.);
         a.dirty=true;a.update();
         assert_eq!(a.effective[1],0.2);
