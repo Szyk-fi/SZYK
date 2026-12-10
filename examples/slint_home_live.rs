@@ -889,6 +889,16 @@ fn main() {
             if list[idx].0=="DJ"{list[idx].1.slint_pointer_pick(cmd as f32,value);}
         }
     });
+    let liquid_window=ui.as_weak();
+    ui.on_liquid_rotate(move |portrait|{
+        if let Some(ui)=liquid_window.upgrade(){
+            if ui.get_rk3588_screen_only(){
+                let scale=ui.window().scale_factor();
+                let (w,h)=if portrait{(540.0_f32,960.0_f32)}else{(960.0_f32,540.0_f32)};
+                ui.window().set_size(slint::PhysicalSize::new((w*scale).round() as u32,(h*scale).round() as u32));
+            }
+        }
+    });
     let dj_window=ui.as_weak();
     ui.on_dj_rotate(move |portrait|{
         if let Some(ui)=dj_window.upgrade(){

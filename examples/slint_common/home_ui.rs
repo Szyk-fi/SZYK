@@ -132,15 +132,17 @@ slint::slint! {
         callback milk-action(int,float);
         out property <bool> liquid-active: !root.on-home && !root.splash-active && root.active-app-name == "LIQUID LIGHT";
         in-out property <bool> liquid-advanced: false;
-        changed liquid-active => { root.liquid-advanced = false; }
+        changed liquid-active => { root.liquid-advanced = false; if !root.liquid-active && root.liquid-portrait { root.liquid-portrait = false; root.liquid-rotate(false); } }
         in property <[string]> liquid-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
         in property <[float]> liquid-values: [255,10,138,55,85,30,0,120,65,45,100,30,25,20,0,50,0,0,0,0,65,100,100,100,100,100,100,100,55,70,65,85,65,75,85,0,45,35,100,0,0,0,100,95,0,0,28,0,0,0,0,0,0,0,0,0,0,0,0,0,0,40,0,0,0,0,0,20,160,44,7,-4,100,36,100,71,70,0,0,0,0,50,50,0,0,55,0,0,0,0,0,0,0,70,0,0,100,55,72,55,80,0,0,0,0,0,0,80,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,80,0,0,0,0,0,0,0,25,100,0];
         in property <image> liquid-preview;
         callback liquid-action(int,float);
         callback liquid-drip(float,float);
+        in-out property <bool> liquid-portrait: false;
+        callback liquid-rotate(bool);
         out property <bool> dj-active: !root.on-home && !root.splash-active && root.active-app-name == "DJ";
         in-out property <bool> dj-portrait: false;
-        portrait-panel: ((root.dj-active && root.dj-portrait) || (root.psyche-active && root.psyche-portrait)) && root.rk3588-screen-only;
+        portrait-panel: ((root.dj-active && root.dj-portrait) || (root.psyche-active && root.psyche-portrait) || (root.liquid-active && root.liquid-portrait)) && root.rk3588-screen-only;
         out property <bool> psyche-active: !root.on-home && !root.splash-active && root.active-app-name == "PSYCHE";
         in-out property <bool> psyche-portrait:false;
         changed psyche-active => { if !root.psyche-active && root.psyche-portrait {root.psyche-portrait=false;root.psyche-rotate(false);} }
@@ -1394,6 +1396,8 @@ slint::slint! {
         if root.liquid-active && !root.liquid-advanced : LiquidPanel {
             x:0px; y:0px; width:root.display-width; height:root.body-height;
             state:root.liquid-state; values:root.liquid-values; preview:root.liquid-preview;
+            portrait:root.liquid-portrait; rotation-available:root.rk3588-screen-only;
+            rotate(tall)=>{root.liquid-portrait=tall;root.liquid-rotate(tall);}
             action(i,v) => { root.liquid-action(i,v); }
             drip(x,y) => { root.liquid-drip(x,y); }
             pressure(kind,x,y) => { root.liquid-drip(kind == 1 ? 2.0 + x : kind == 2 ? 4.0 + x : 6.0,y); }
