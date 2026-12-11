@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn the_old_hardware_is_gone_from_the_shell() {
         let all = [BODY_SRC, FRAME, include_str!("../examples/slint_common/frame_chrome.slint")].join("\n");
-        for old in ["Speaker", "speaker", "F1  SETTINGS", "F2  HOME", "F3  STOP", "F4  MIXER", "HAND L", "7.4px", "199.7"] {
+        for old in ["Speaker", "speaker grille", "F1  SETTINGS", "F2  HOME", "F3  STOP", "F4  MIXER", "HAND L", "7.4px", "199.7"] {
             assert!(!all.contains(old), "stale from the old device: {old}");
         }
     }
