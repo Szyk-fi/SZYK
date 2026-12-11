@@ -1,0 +1,22 @@
+id = "synth_host"
+name = "Synth Host"
+category = "instrument"
+description = "Run up to four synth apps side by side: choose each sound, mix and pan them, and patch any modulation, including each slot's follower and two LFOs, into any other app's inputs."
+icon = "mi_icons/plaits.svg"
+studio_tag = "synth"
+audio_outputs = ["Synth Host"]
+audio_in = false
+mod_inputs = [
+    "Synth Host: Slot 1 Level",
+    "Synth Host: Slot 2 Level",
+    "Synth Host: Slot 3 Level",
+    "Synth Host: Slot 4 Level",
+]
+mod_outputs = [
+    "Synth Host: Slot 1 Env",
+    "Synth Host: Slot 2 Env",
+    "Synth Host: Slot 3 Env",
+    "Synth Host: Slot 4 Env",
+    "Synth Host: LFO 1",
+    "Synth Host: LFO 2",
+]

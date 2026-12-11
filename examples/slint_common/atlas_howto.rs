@@ -62,7 +62,7 @@ pub fn render(directory: &str) {
         ui.set_selected_row(selected as i32);
         ui.set_more_above(above);
         ui.set_more_below(below);
-        ui.set_active_app_name("Atlas".into());
+        ui.set_active_app_name("Synth".into());
         ui.set_grid_mode_label(app.grid_mode_label().unwrap_or("").into());
         ui.set_transport_action(app.transport_action().unwrap_or("").into());
         ui.set_hint_text(app.hint().into());
@@ -72,7 +72,7 @@ pub fn render(directory: &str) {
         ui.set_transport_label("".into());
         // Atlas has no palette of its own in the table, so it gets the shell default,
         // as in the normal preview.
-        let (bg, ink, accent, _) = app_palette("Atlas").unwrap_or((slint::Color::from_rgb_u8(20, 25, 31), slint::Color::from_rgb_u8(231, 237, 244), slint::Color::from_rgb_u8(165, 188, 233), slint::Color::from_rgb_u8(137, 148, 170)));
+        let (bg, ink, accent, _) = app_palette("Synth").unwrap_or((slint::Color::from_rgb_u8(20, 25, 31), slint::Color::from_rgb_u8(231, 237, 244), slint::Color::from_rgb_u8(165, 188, 233), slint::Color::from_rgb_u8(137, 148, 170)));
         ui.set_live_bg(bg);
         ui.set_live_ink(ink);
         ui.set_live_accent(accent);

@@ -1,26 +1,26 @@
 id = "atlas"
-name = "Atlas"
+name = "Synth"
 category = "instrument"
 studio_tag = "synth"
-description = "Designed sounds on one surface: eight performance macros and a MORPH through each preset."
-audio_outputs = ["Atlas"]
+description = "Atlas, the ROVE modular synth engine: wavetable, supersaw, Plaits, modal, granular and more, played with eight macros and a MORPH. Edit and Deep open every parameter. Patch folders in apps/ add cartridges."
+audio_outputs = ["Synth"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).
 mod_inputs = [
-    "Mixer: Atlas Level",
-    "Atlas: Character",
-    "Atlas: Color",
-    "Atlas: Motion",
-    "Atlas: Space",
-    "Atlas: Shape",
-    "Atlas: Energy",
-    "Atlas: Texture",
-    "Atlas: Morph",
-    "Atlas: V/Oct",
-    "Atlas: Trig",
-    "Atlas: Level",
+    "Mixer: Synth Level",
+    "Synth: Character",
+    "Synth: Color",
+    "Synth: Motion",
+    "Synth: Space",
+    "Synth: Shape",
+    "Synth: Energy",
+    "Synth: Texture",
+    "Synth: Morph",
+    "Synth: V/Oct",
+    "Synth: Trig",
+    "Synth: Level",
 ]
 
 # Which modulation ports are gates or triggers (drawn as steps). Every other port is a CV.
 [port_kinds]
-"Atlas: Trig" = "trig"
+"Synth: Trig" = "trig"

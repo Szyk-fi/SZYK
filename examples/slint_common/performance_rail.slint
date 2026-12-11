@@ -3,14 +3,15 @@
 export component PerformanceRail inherits Rectangle {
     in property <[string]> labels;
     in property <int> selected;
+    in property <float> k: 1.0;
     callback select-bank(int);
-    background:#101010; border-width:1px; border-color:#303030;
+    background:#000000; border-width:1px; border-color:#1f1f1f; border-radius:5px*root.k;
     HorizontalLayout {
         spacing:2px; padding:2px;
         for label[i] in root.labels: Rectangle {
             horizontal-stretch:1; min-width:0px;
-            background:root.selected==i?#c7dca2:#171717;
-            Text {text:label; font-size:11px; font-family:"Space Grotesk"; font-weight:600; color:root.selected==i?#080808:#bbbbbb; horizontal-alignment:center; vertical-alignment:center; overflow:elide;}
+            background:#000000; border-width:root.selected==i?1px:0px; border-color:#3dd6ff; border-radius:3px*root.k;
+            Text {text:label; font-size:11px*root.k; font-family:"Space Grotesk"; font-weight:600; color:root.selected==i?#3dd6ff:#9a9a9a; horizontal-alignment:center; vertical-alignment:center; overflow:elide;}
         }
     }
     TouchArea {

@@ -52,7 +52,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-const APP_NAME: &str = "Atlas";
+const APP_NAME: &str = "Synth";
 
 /// The seven macro slots, in knob order. A preset's macros are matched to
 /// these by name, so CHARACTER is always the same knob whatever the sound.
@@ -1757,7 +1757,7 @@ mod jack_tests {
             let mut a = AtlasApp::new(Arc::new(AtomicF32::new(0.1)), Arc::new(AtomicF32::new(3.0)), Arc::clone(&modbus), Arc::new(AudioBus::new()), Arc::new(MixerBus::new()));
             let mut p = a.audio_processor().unwrap();
             if let Some(l) = level {
-                modbus.cv_write("Atlas: Level", l);
+                modbus.cv_write("Synth: Level", l);
             }
             a.tick(&Input { grid: std::array::from_fn(|k| k == 12), ..Default::default() });
             let mut e = 0.0;
@@ -1787,10 +1787,10 @@ mod jack_tests {
             let mut all = Vec::new();
             for b in 0..60 {
                 if let Some(t) = trig {
-                    modbus.cv_write("Atlas: Trig", t);
+                    modbus.cv_write("Synth: Trig", t);
                 }
                 if let Some(v) = voct {
-                    modbus.cv_write("Atlas: V/Oct", v);
+                    modbus.cv_write("Synth: V/Oct", v);
                 }
                 let mut out = vec![0.0f32; 1024];
                 p.process(&mut out, 2, 48_000.0);

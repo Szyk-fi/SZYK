@@ -67,3 +67,4 @@ chiptunes/*
 # Generated showcase output (renders, mixes, films; docs/SHOWCASE.md rebuilds it): never committed.
 work/**/*.wav
 work/**/*.mp4
+tools/liquid-light/build/

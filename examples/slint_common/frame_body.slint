@@ -1,5 +1,5 @@
 // The ROVE front plate as the simulator draws it (docs/ROVE_BODY.md): the 7" 1080p panel's bezel, the 4 x 4 pad grid, the one
-// right-hand depth sensor and the four cartridge slots on the top wall. Nothing else is on the device: no loudspeaker, no left
+// right-hand depth sensor the three cartridge slots and the MIDI in jack on the top wall. Nothing else is on the device: no loudspeaker, no left
 // sensor, no function keys. Every number is in millimetres from the plate's top-left corner and is mirrored by
 // `src/rove_body.rs`, whose tests read this file.
 
@@ -15,13 +15,20 @@ export component RoveBody inherits Rectangle {
     border-width: 2px; border-color: #2c2c2c;
     border-radius: 1.0 * root.mm;
 
-    // Four cartridge slots on the top wall, 34 mm wide (centres 24, 64, 104, 144 mm), each with two contact marks.
-    for cx in [24.0, 64.0, 104.0, 144.0] : Rectangle {
-        x: (cx - 17.0) * root.mm; y: 1px; width: 34.0 * root.mm; height: 5px;
+    // Three cartridge slots on the top wall, 40 mm wide (centres 28, 84, 140 mm), each with two contact marks.
+    for cx in [28.0, 84.0, 140.0] : Rectangle {
+        x: (cx - 20.0) * root.mm; y: 1px; width: 40.0 * root.mm; height: 5px;
         border-radius: 2px; background: #0a0a0a; border-width: 1px; border-color: #3a3a3a;
         for d in [-9.0, 9.0] : Rectangle {
             x: parent.width / 2 + d * root.mm - 4px; y: 0px; width: 8px; height: 3px; border-radius: 1.5px; background: #4a4d51;
         }
+    }
+
+    // MIDI in: a 3.5 mm TRS-A jack in the top wall, centre 205 mm, drawn 4.6 mm across with the sleeve ring and the hole.
+    Rectangle {
+        x: 205.0 * root.mm - 2.3 * root.mm; y: 3.2 * root.mm - 2.3 * root.mm; width: 4.6 * root.mm; height: 4.6 * root.mm;
+        border-radius: 2.3 * root.mm; background: #0a0a0a; border-width: 1px; border-color: #4a4d51;
+        Rectangle {x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 2.0 * root.mm; height: 2.0 * root.mm; border-radius: 1.0 * root.mm; background: #000;}
     }
 
     // The panel's black glass, 8 px bigger than the image on every side. The screen itself is drawn over it by the shell.

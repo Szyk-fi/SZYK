@@ -564,24 +564,6 @@ No ports (a screen-only app).
 | out | Analog Drums: Bass Gate | gate/trig | unverified | declared; did not move in the generic scenario |
 | n/a | V/Oct | - | n/a | unpitched drum voices: every voice has its own Tune input (BD Tune ...) instead, and its own Trig, Level and Gate. |
 
-### Atlas
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Atlas: Character | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Atlas: Color | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Atlas: Motion | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Atlas: Space | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Atlas: Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Atlas: Energy | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Atlas: Texture | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Atlas: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Atlas: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Atlas: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Atlas: Level | level | works | measured: driving it changes the sound |
-| out | audio Atlas | audio | works | audible in the audit |
-
 ### Bent
 
 | dir | port | kind | status | note |
@@ -1351,6 +1333,33 @@ No ports (a screen-only app).
 | in | SYLPH: Trig | gate/trig | works | measured: driving it changes the sound |
 | in | SYLPH: Level | level | works | measured: driving it changes the sound |
 | out | audio SYLPH | audio | works | audible in the audit |
+
+### Synth
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | notes | notes | works | a held note makes sound |
+| in | Synth: Character | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Synth: Color | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Synth: Motion | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Synth: Space | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Synth: Shape | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Synth: Energy | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Synth: Texture | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Synth: Morph | CV | wired | the app holds the input; the audit cannot drive it generically |
+| in | Synth: V/Oct | V/Oct | works | measured: driving it changes the sound |
+| in | Synth: Trig | gate/trig | works | measured: driving it changes the sound |
+| in | Synth: Level | level | works | measured: driving it changes the sound |
+| out | audio Synth | audio | works | audible in the audit |
+
+### Synth Host
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Synth Host: Slot 1–4 Level (4) | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Synth Host | audio | wired | declared on the AudioBus |
+| out | Synth Host: Slot 1–4 Env (4) | CV | unverified | declared; did not move in the generic scenario |
+| out | Synth Host: LFO 1–2 (2) | CV | works | moved in the audit |
 
 ### Tank
 
@@ -2133,4 +2142,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-151 apps. Port rows: 403 works, 813 wired, 131 unverified, 0 declared only, 1 missing, 15 n/a.
+152 apps. Port rows: 404 works, 815 wired, 132 unverified, 0 declared only, 1 missing, 15 n/a.

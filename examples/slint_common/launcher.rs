@@ -131,7 +131,7 @@ pub mod tour{
 #[cfg(test)] mod tests {use super::*;
     #[test]fn filters_keep_real_indices_and_recent_order(){let names=vec!["Orbit".into(),"Portal".into(),"Vinyl".into()];let mut l=Launcher::default();l.category=4;assert_eq!(l.indices(&names),vec![2]);l.visit(2);l.visit(0);l.visit(2);l.category=RECENT;assert_eq!(l.indices(&names),vec![2,0]);l.cycle(1);assert_eq!(l.category,0);}
 
-    fn names()->Vec<String>{["Plaits","Clouds","Braids","Rings","Keyboard","Atlas"].iter().map(|s|s.to_string()).collect()}
+    fn names()->Vec<String>{["Plaits","Clouds","Braids","Rings","Keyboard","Synth"].iter().map(|s|s.to_string()).collect()}
     #[test]fn an_empty_search_changes_nothing_and_a_search_spans_every_section(){
         let mut l=Launcher::default();l.category=2;let n=names();let by_section=l.indices(&n);
         l.query="bra".into();assert_eq!(l.indices(&n),vec![2],"Braids, found from the Effects section");

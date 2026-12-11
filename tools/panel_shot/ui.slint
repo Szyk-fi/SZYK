@@ -1,0 +1,11 @@
+import { DjPanel } from "../../examples/slint_common/dj_panel.slint";
+export component Wrap inherits Window {
+    in property <[string]> state;
+    in property <[float]> values;
+    in property <[float]> waveform;
+    in property <[bool]> cues;
+    in property <bool> portrait;
+    in-out property <int> screen;
+    in property <length> w: 1920px;
+    DjPanel { x:0px; y:0px; width:parent.width; height:parent.height; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues; portrait:root.portrait; screen <=> root.screen; }
+}

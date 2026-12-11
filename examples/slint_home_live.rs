@@ -2023,11 +2023,11 @@ fn main() {
             }
             if app_name=="DJ" {
                 let rows=app.slint_rows();
-                if rows.len()==122{
+                if rows.len()>=122{// DJ may append library rows after the fixed 122 (src/apps/dj.rs MODEL_ROWS)
                     let mut values=vec![0.0_f32;122];
                     let num=|idx:usize|rows[idx].1.parse::<f32>().unwrap_or(0.0);
                     let visual=app.slint_visual();
-                    let mut wave=Vec::with_capacity(1280);
+                    let mut wave=Vec::with_capacity(5416);
                     let mut cues=Vec::with_capacity(32);
                     for i in 0..4{
                         let b=i*14;
@@ -2039,13 +2039,15 @@ fn main() {
                         for j in 0..8{cues.push(mask&(1<<j)!=0);}
                         for j in 0..320{wave.push(visual.get(i*320+j).copied().unwrap_or(0.0).clamp(0.0,1.0));}
                     }
+                    // Library extras after the four decks: 8 match values, then 8 energy values.
+                    for j in 1280..visual.len().max(1320){wave.push(visual.get(j).copied().unwrap_or(0.0).clamp(0.0,1.0));}
                     values[56]=num(56).clamp(0.0,3.0);
                     values[57]=num(57).clamp(0.0,1.0);
                     values[58]=num(58).clamp(0.0,1.0);
                     values[61]=num(61).clamp(0.0,9.0);
                     for i in 72..116{values[i]=num(i);}
                     values[120]=num(120);
-                    values[88]=values[88].clamp(0.,3.);values[89]=values[89].clamp(0.,4.);
+                    values[88]=values[88].clamp(0.,3.);values[89]=values[89].clamp(0.,5.);
                     let state:Vec<slint::SharedString>=rows.iter().map(|(_,v,_)|v.as_str().into()).collect();
                     if !refresh_model(&ui.get_dj_state(),&state){ui.set_dj_state(Rc::new(slint::VecModel::from(state)).into());}
                     if !refresh_model(&ui.get_dj_values(),&values){ui.set_dj_values(Rc::new(slint::VecModel::from(values)).into());}

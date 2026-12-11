@@ -330,7 +330,7 @@ pub static TABLE: FamilyTable = FamilyTable {
         Entry { id: "dread", name: "Dread", def: &DREAD },
         Entry { id: "scope", name: "Scope", def: &SCOPE },
         Entry { id: "vector_filter", name: "Vector Filter", def: &VECTOR_FILTER },
-        Entry { id: "atlas", name: "Atlas", def: &ATLAS },
+        Entry { id: "atlas", name: "Synth", def: &ATLAS },
         Entry { id: "tuner", name: "Tuner", def: &TUNER },
         Entry { id: "membrane", name: "Membrane", def: &MEMBRANE },
         Entry { id: "murmur", name: "Murmur", def: &MURMUR },

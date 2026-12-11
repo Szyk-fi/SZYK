@@ -1,5 +1,5 @@
 //! The ROVE's body as the simulator draws it (docs/ROVE_BODY.md): a 7" 1080p AMOLED (native 1080x1920 portrait, used
-//! landscape as 1920x1080), a 4 x 4 pad grid, ONE right-hand depth sensor and four cartridge slots on the top wall. There
+//! landscape as 1920x1080), a 4 x 4 pad grid, ONE right-hand depth sensor three cartridge slots and a MIDI in jack on the top wall. There
 //! is no speaker, no left sensor and no function keys. The numbers are millimetres from the plate's top-left corner (x
 //! right, y down) and are a simulator layout, not a checked mechanical drawing.
 //!
@@ -22,8 +22,10 @@ pub const PAD_ORIGIN: (f32, f32) = (171.0, 12.0);
 pub const SENSOR: (f32, f32, f32, f32) = (247.0, 3.6, 6.0, 2.8);
 pub const SENSOR_TOUCH: (f32, f32) = (244.0, 12.0);
 /// Cartridge slots on the top wall: centres and width.
-pub const SLOTS: [f32; 4] = [24.0, 64.0, 104.0, 144.0];
-pub const SLOT_WIDTH: f32 = 34.0;
+pub const SLOTS: [f32; 3] = [28.0, 84.0, 140.0];
+pub const SLOT_WIDTH: f32 = 40.0;
+/// MIDI in: a 3.5 mm TRS-A jack on the top wall (centre x, centre y, drawn diameter), clear of the slots and the sensor.
+pub const MIDI_JACK: (f32, f32, f32) = (205.0, 3.2, 4.6);
 /// The battery is 2S (two cells in series).
 pub const BATTERY_CELLS: u32 = 2;
 
@@ -45,7 +47,7 @@ pub fn pad(i: usize) -> Rect {
     (x, y, x + PAD_SIZE, y + PAD_SIZE)
 }
 
-/// Cartridge slot `i` (0 to 3) as a box along the top wall (the mark is 5 px tall).
+/// Cartridge slot `i` (0 to 2) as a box along the top wall (the mark is 5 px tall).
 pub fn slot(i: usize) -> Rect {
     let c = SLOTS[i];
     (c - SLOT_WIDTH / 2.0, 0.0, c + SLOT_WIDTH / 2.0, 5.0 / PX_PER_MM)
@@ -122,12 +124,14 @@ mod tests {
     }
 
     #[test]
-    fn four_cartridge_slots_are_larger_than_before_and_do_not_touch() {
-        assert_eq!(SLOTS.len(), 4);
+    fn three_cartridge_slots_are_larger_than_before_and_do_not_touch() {
+        assert_eq!(SLOTS.len(), 3);
         assert!(SLOT_WIDTH > 28.6, "wider than the old 28.6 mm marks");
-        for i in 0..4 {
-            assert!(slot(i).0 >= 0.0 && slot(i).2 <= BODY.0);
-            for j in (i + 1)..4 {
+        let jack = (MIDI_JACK.0 - MIDI_JACK.2 / 2.0, 0.0, MIDI_JACK.0 + MIDI_JACK.2 / 2.0, MIDI_JACK.1 * 2.0);
+        assert!(!overlap(jack, (SENSOR_TOUCH.0, 0.0, SENSOR_TOUCH.0 + SENSOR_TOUCH.1, 48.0 / PX_PER_MM)), "the jack sits under the sensor box");
+        for i in 0..3 {
+            assert!(slot(i).0 >= 0.0 && slot(i).2 <= BODY.0 && !overlap(slot(i), jack));
+            for j in (i + 1)..3 {
                 assert!(!overlap(slot(i), slot(j)), "slots {i} and {j} overlap");
             }
         }
@@ -210,7 +214,7 @@ mod tests {
 
     #[test]
     fn the_shell_draws_these_numbers() {
-        for needle in ["171.0 + self.c * 21.0", "12.0 + self.r * 21.0", "20.0 * root.mm", "247.0 * root.mm", "3.6 * root.mm", "6.0 * root.mm", "2.8 * root.mm", "244.0 * root.mm", "[24.0, 64.0, 104.0, 144.0]", "34.0 * root.mm", "8.5472", "6.4328", "154.9056", "87.1344"] {
+        for needle in ["171.0 + self.c * 21.0", "12.0 + self.r * 21.0", "20.0 * root.mm", "247.0 * root.mm", "3.6 * root.mm", "6.0 * root.mm", "2.8 * root.mm", "244.0 * root.mm", "[28.0, 84.0, 140.0]", "40.0 * root.mm", "205.0 * root.mm", "4.6 * root.mm", "8.5472", "6.4328", "154.9056", "87.1344"] {
             assert!(BODY_SRC.contains(needle), "frame_body.slint lacks {needle}");
         }
         for needle in ["154.9056", "8.5472 * root.mm", "6.4328 * root.mm", "260 * root.mm", "100 * root.mm"] {

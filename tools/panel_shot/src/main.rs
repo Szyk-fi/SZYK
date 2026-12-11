@@ -1,0 +1,84 @@
+use slint::{ComponentHandle, ModelRc, VecModel, SharedString, Model};
+use std::rc::Rc;
+use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel};
+slint::include_modules!();
+struct P(Rc<MinimalSoftwareWindow>);
+impl slint::platform::Platform for P {
+    fn create_window_adapter(&self)->Result<Rc<dyn slint::platform::WindowAdapter>,slint::PlatformError>{Ok(self.0.clone())}
+}
+fn main(){
+    let args:Vec<String>=std::env::args().collect();
+    let (w,h)=(args[2].parse::<u32>().unwrap(),args[3].parse::<u32>().unwrap());
+    let portrait=args.get(4).map(|s|s=="p").unwrap_or(false);
+    let bank:f32=args.get(5).and_then(|s|s.parse().ok()).unwrap_or(0.0);
+    let win=MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(P(win.clone()))).unwrap();
+    let ui=Wrap::new().unwrap();
+    win.set_size(slint::PhysicalSize::new(w,h));
+    ui.window().set_size(slint::LogicalSize::new(w as f32,h as f32));
+    let mut state=vec![SharedString::new();162];
+    let names=["Midnight Drive - Extended","Solar Flare","","Low Tide"];
+    for d in 0..4{ let b=d*14;
+        state[b]=names[d].into(); state[b+1]=(if d==0||d==1 {"ON"} else {"OFF"}).into();
+        state[b+3]=format!("{}:{:02} / 6:12",1+d,17+d*9).into(); state[b+9]="IN".into(); state[b+12]="grid locked".into(); state[b+13]=(if d%2==0{"A"}else{"B"}).into();
+        state[116+d]=["SYNC","","MASTER","" ][d].into();
+    }
+    state[2*14]="No track".into();
+    state[121]="Ready".into();
+    // Library rows (state[122..]): sort, filter, summary, reference, then 8 x (label, bpm, key, match)
+    state[122]="MATCH".into(); state[123]="ALL".into(); state[124]="214 of 214 tracks · analysing 9".into(); state[125]="Midnight Drive · 124 BPM · 8A".into();
+    let lib=[("Nova – Midnight Drive","124","8A",1.0),("Nova – Solar Flare","128","8A",0.93),("Kite – Afterglow","123","9A",0.88),("Aqua – Low Tide","124","8B",0.86),("Mira – Night Signal","126","7A",0.80),("Vega – Static Bloom","122","9A",0.78),("Orion – Long Way Home","131","8A",0.62),("Pale – Quiet Hours","90","3B",0.0)];
+    for (i,(l,b,k,mt)) in lib.iter().enumerate(){ let r=126+i*4; state[r]=(*l).into(); state[r+1]=(*b).into(); state[r+2]=(*k).into(); state[r+3]=format!("{:.0}%",mt*100.0).into(); }
+
+    let mut values=vec![0.0f32;158];
+    values[56]=bank_sel(args.get(6));
+    values[89]=bank; values[57]=0.5; values[58]=0.8; values[61]=2.0;
+    for d in 0..4{ let b=d*14; values[b+2]=[0.42,0.18,0.0,0.77][d]; values[b+4]=0.85; values[b+5]=0.5+0.1*d as f32; for j in 6..=8{values[b+j]=0.7;}
+        values[100+d*4]=[124.0,128.0,0.0,122.5][d]; values[103+d*4]=if d==2{0.0}else{1.0}; }
+    for i in 72..100{values[i]=0.4;}
+    for d in 0..4{ values[100+d*4]=[124.0,128.0,0.0,122.5][d]; values[103+d*4]=if d==2{0.0}else{1.0}; }
+    let mut wave=vec![0.0f32;1320+4096];
+    for d in 0..4{ if d==2{continue;} for i in 0..64{
+        let t=i as f32/64.0;
+        wave[d*320+i]=(0.3+0.6*((t*9.0+d as f32).sin().abs())*(0.5+0.5*(t*3.0).cos())).clamp(0.0,1.0);
+        let beat=(i%8==0) as u8 as f32;
+        let e=((i as f32*0.7+d as f32).sin()*0.5+0.5).powf(1.5);
+        wave[d*320+64+i*4]=(0.35+0.6*e).min(1.0);
+        wave[d*320+64+i*4+1]=(0.2+0.5*((i as f32*0.4).cos()*0.5+0.5)).min(1.0);
+        wave[d*320+64+i*4+2]=(0.1+0.45*((i as f32*1.3+d as f32).sin()*0.5+0.5)).min(1.0);
+        wave[d*320+64+i*4+3]=beat; } }
+    values[89]=bank;
+    for i in 0..8 { let mt=[1.0,0.93,0.88,0.86,0.80,0.78,0.62,0.0][i]; wave[1280+i]=mt; wave[1288+i]=[0.6,0.7,0.5,0.4,0.8,0.55,0.9,0.2][i]; }
+    wave[1296]=1.0; wave[1297]=0.0; wave[1298]=0.0; wave[1299]=1.0;
+    state[158]="Ready · DSP".into(); state[159]="Not separated".into(); state[160]="".into(); state[161]="".into();
+    for (j,g) in [1.0,0.0,0.7,1.0].iter().enumerate(){ wave[1300+j]=*g; } wave[1304]=1.0; wave[1305]=1.0; wave[1306]=1.0; wave[1307]=1.0; wave[1308]=1.0;
+    // smooth detail block: 128 bins x (low, mid, high, grid, drums, bass, vocals, other) per deck
+    for d in 0..4{ if d==2{continue;} for i in 0..128{ let t=i as f32/128.0; let b=1320+d*1024+i*8;
+        let kick=(((t*8.0+d as f32*0.3).fract()-0.0)*-6.0).exp();
+        wave[b]=(0.25+0.65*kick+0.15*(t*20.0).sin().abs()).min(1.0);
+        wave[b+1]=(0.2+0.4*((t*5.0+d as f32).sin()*0.5+0.5)).min(1.0);
+        wave[b+2]=(0.1+0.35*(t*33.0+d as f32).sin().abs()).min(1.0);
+        wave[b+3]=((i%16==0) as u8) as f32;
+        wave[b+4]=(0.9*kick).min(1.0); wave[b+5]=(0.35+0.4*((t*3.0).sin()*0.5+0.5)).min(1.0);
+        wave[b+6]=if (t*2.0).fract()<0.6 {0.3+0.4*(t*17.0).sin().abs()} else {0.05};
+        wave[b+7]=0.2+0.3*(t*9.0+1.0).cos().abs(); } }
+    if std::env::var("STEMS").is_ok(){ wave[1304]=1.0; wave[1309]=1.0; } else { wave[1304]=0.0; wave[1309]=0.0; }
+    let cues=(0..32).map(|i| i%8<(2+(i/8)) && i/8!=2).collect::<Vec<bool>>();
+    ui.set_state(ModelRc::from(Rc::new(VecModel::from(state))));
+    ui.set_values(ModelRc::from(Rc::new(VecModel::from(values))));
+    ui.set_waveform(ModelRc::from(Rc::new(VecModel::from(wave))));
+    ui.set_cues(ModelRc::from(Rc::new(VecModel::from(cues))));
+    ui.set_portrait(portrait);
+    ui.set_screen(std::env::var("SCREEN").ok().and_then(|s|s.parse().ok()).unwrap_or(0));
+    ui.show().unwrap();
+    slint::platform::update_timers_and_animations();
+    let mut buf=vec![Rgb565Pixel(0);(w*h) as usize];
+    win.draw_if_needed(|r|{ r.render(&mut buf,w as usize); });
+    let mut rgb=Vec::with_capacity((w*h*3) as usize);
+    for p in &buf{ rgb.push((p.0>>11) as u8*8); rgb.push(((p.0>>5)&63) as u8*4); rgb.push((p.0&31) as u8*8);}
+    let f=std::fs::File::create(&args[1]).unwrap();
+    let mut e=png::Encoder::new(f,w,h); e.set_color(png::ColorType::Rgb); e.set_depth(png::BitDepth::Eight);
+    e.write_header().unwrap().write_image_data(&rgb).unwrap();
+    let _=Model::row_count(&ui.get_state());
+}
+fn bank_sel(a:Option<&String>)->f32{ a.and_then(|s|s.parse().ok()).unwrap_or(0.0) }

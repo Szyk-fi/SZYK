@@ -45,7 +45,7 @@ pub const SPECS: &[TriggerSpec] = &[
     t("Contour", "FIRE", &["Contour: Trig"]),
     // Drum and voice modules (their Trig jack strikes the voice).
     t("Analog Drums", "KICK", &["Analog Drums: BD Trig"]),
-    t("Atlas", "TRIG", &["Atlas: Trig"]),
+    t("Synth", "TRIG", &["Synth: Trig"]),
     t("Wisp", "TRIG", &["Wisp: Trig"]),
     t("Braids", "TRIG", &["Braids: Trig"]),
     t("Chop", "TRIG", &["Chop: Trig"]),
