@@ -11,8 +11,9 @@ shows only the screen; a larger one (`--view device`) shows the whole front with
 - **One depth sensor**, top right, with a hand LED. Drag up in its box to bring a hand closer.
 - **Four cartridge slots** on the top wall, 34 mm wide each (centres 24, 64, 104, 144 mm).
 - 2S battery. **No speaker, no left sensor, no F-keys, no platter, no shoulders on the device.**
-- The four soft keys along the bottom of the screen (`bar`, slots 0 to 3) are touch targets on the screen; their labels
-  come from the app (Settings or Home, Apps, transport, Mixer) and carry no "F1" prefix any more.
+- No bottom bar. A small corner menu (bottom-left of the screen, `frame_chrome.slint`) lists the four soft actions the app
+  supplies (`bar`, slots 0 to 3: Settings or Home, the app's second and third action, Mixer); empty slots are not shown. Apps
+  will own their other actions as on-screen buttons (UI redo).
 
 The body is 260 x 100 mm, a simulator layout rather than a mechanical drawing; nothing here is checked against a unit.
 
