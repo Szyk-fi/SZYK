@@ -19,6 +19,6 @@ Put it in `src/viewer_designs/<app_id>.rs` and implement
 `App::viewer_draw` for the app by calling that module. Draw on the 1920x1080
 canvas, keep per-frame work allocation-free, and never block: the viewer is
 drawn on the UI thread. Register the id in `viewer_designs::DESIGNED` so the
-launcher can mark apps that have one. The first designs planned: Liquid Light
-(full-screen projection), DJ (decks and waveforms), Studio (clip grid),
+launcher can mark apps that have one. Done so far: Liquid Light (full-screen projection, `viewer_designs/liquid_light.rs`, reads
+`apps::liquid_light::latest_frame()`). Planned next: DJ (decks and waveforms), Studio (clip grid),
 Synth (scope and modulation map).

@@ -1,0 +1,11 @@
+import { LiquidPanel } from "../../examples/slint_common/liquid_panel.slint";
+export component Wrap inherits Window {
+    in property <[string]> state;
+    in property <[float]> values;
+    in property <image> preview;
+    in property <bool> portrait;
+    in property <bool> rotation-available;
+    in-out property <bool> sheet-open;
+    in-out property <bool> ui-hidden;
+    LiquidPanel { x:0px; y:0px; width:parent.width; height:parent.height; state:root.state; values:root.values; preview:root.preview; portrait:root.portrait; rotation-available:root.rotation-available; sheet-open<=>root.sheet-open; ui-hidden<=>root.ui-hidden; }
+}
