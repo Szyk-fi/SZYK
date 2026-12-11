@@ -2052,6 +2052,13 @@ fn main() {
                     if !refresh_model(&ui.get_dj_state(),&state){ui.set_dj_state(Rc::new(slint::VecModel::from(state)).into());}
                     if !refresh_model(&ui.get_dj_values(),&values){ui.set_dj_values(Rc::new(slint::VecModel::from(values)).into());}
                     if !refresh_model(&ui.get_dj_wave(),&wave){ui.set_dj_wave(Rc::new(slint::VecModel::from(wave)).into());}
+                    {
+                        // Real bitmap waveforms: one RGBA picture per strip, rebuilt each frame the DJ is on screen.
+                        let imgs:Vec<slint::Image>=app.slint_images().into_iter().map(|(w,h,px)|{
+                            let buf=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&px,w,h);
+                            slint::Image::from_rgba8(buf)}).collect();
+                        ui.set_dj_images(Rc::new(slint::VecModel::from(imgs)).into());
+                    }
                     if !refresh_model(&ui.get_dj_cues(),&cues){ui.set_dj_cues(Rc::new(slint::VecModel::from(cues)).into());}
                 }
             }

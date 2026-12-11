@@ -88,6 +88,8 @@ pub struct Look<'a> {
     pub stems: bool,
     /// Divides the peaks so a quiet track still fills the picture (1.0 for none).
     pub gain: f32,
+    /// Chop mode: (time of slice 1 in seconds, seconds per slice). The next eight slices are tinted in the pad colours.
+    pub chop: Option<(f64, f64)>,
 }
 
 fn put(px: &mut [u8], w: usize, x: usize, y: usize, c: [f32; 3], a: f32) {
@@ -178,6 +180,27 @@ pub fn detail(t: &Table, look: &Look, centre: f64, span: f64, w: usize, h: usize
             }
         }
     }
+    if let Some((origin, slice)) = look.chop {
+        const PAD: [[f32; 3]; 8] = [[255.0, 59.0, 92.0], [255.0, 138.0, 61.0], [255.0, 199.0, 44.0], [77.0, 227.0, 138.0], [39.0, 211.0, 195.0], [61.0, 155.0, 255.0], [123.0, 107.0, 255.0], [214.0, 92.0, 255.0]];
+        for n in 0..8usize {
+            let a = ((origin + n as f64 * slice - (centre - span / 2.0)) / per_px).round();
+            let b = ((origin + (n + 1) as f64 * slice - (centre - span / 2.0)) / per_px).round();
+            for x in (a.max(0.0) as usize)..(b.max(0.0) as usize).min(w) {
+                for y in 0..h {
+                    put(&mut px, w, x, y, PAD[n], 0.13);
+                }
+            }
+            if a >= 0.0 && (a as usize) < w {
+                for y in 0..h {
+                    for dx in 0..3usize {
+                        if (a as usize) + dx < w {
+                            put(&mut px, w, a as usize + dx, y, PAD[n], 1.0);
+                        }
+                    }
+                }
+            }
+        }
+    }
     px
 }
 
@@ -218,7 +241,7 @@ mod tests {
         })
     }
     fn look() -> Look<'static> {
-        Look { bands: &|_| [1.0, 0.5, 0.2], grid: Some((0.5, 0.0)), stems: false, gain: 1.0 }
+        Look { bands: &|_| [1.0, 0.5, 0.2], grid: Some((0.5, 0.0)), stems: false, gain: 1.0, chop: None }
     }
 
     #[test]
