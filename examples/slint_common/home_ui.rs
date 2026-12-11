@@ -103,7 +103,6 @@ slint::slint! {
     export component LiveHomeScreen inherits DeviceFrame {
         in property <bool> rk3588-mode: false;
         in property <bool> rk3588-screen-only: false;
-        rk3588-profile: root.rk3588-mode;
         force-rk3588-panel: root.rk3588-screen-only;
         out property <bool> gpu-lab-active: !root.on-home && !root.splash-active && root.active-app-name == "Prism 3D";
         in-out property <int> gpu-lab-scene: 0;

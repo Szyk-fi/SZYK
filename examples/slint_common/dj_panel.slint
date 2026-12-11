@@ -212,6 +212,7 @@ export component DjPanel inherits Rectangle {
     property <int> ext:72+root.selected*4;
     property <int> file-choice:0;
     property <int> selected:round(root.values[56]);
+    property <bool> sready:root.waveform[1300+root.selected*5+4]>0.5;
     property <int> pair:root.selected<2?0:2;
     property <int> base:root.selected*14;
     property <int> code:100+root.selected*25;
@@ -255,7 +256,7 @@ export component DjPanel inherits Rectangle {
             }
         }
         Text {height:12px*root.k; text:root.state[121]; color:root.recording?#ff3b4e:#666666; font-size:10px*root.k; overflow:elide;}
-        PerformanceRail {k:root.k; height:28px*root.k; labels:["MIX","BEAT","LOOP","CURVE","LIBRARY"]; selected:root.bank; select-bank(i)=>{root.action(30+i,0);}}
+        PerformanceRail {k:root.k; height:28px*root.k; labels:["MIX","BEAT","LOOP","CURVE","LIBRARY","STEMS"]; selected:root.bank; select-bank(i)=>{root.action(i==5?39:30+i,0);}}
         Rectangle {
             height:(root.bank==4 ? 62px : root.portrait ? 124px : 104px)*root.k; background:#000000; clip:true;
             if root.bank==0: VerticalLayout {
@@ -321,6 +322,27 @@ export component DjPanel inherits Rectangle {
                         k:root.k; label:"\{i*25}"; readout:"\{round(root.values[90+side*5+i]*100)}%"; value:root.values[90+side*5+i];
                         accent:side==0?#3dd6ff:#ff8a3d; focused:root.values[61]==side*5+i;
                         edit(v)=>{root.action(50+side*5+i,v);}
+                    }
+                }
+            }
+            if root.bank==5: VerticalLayout {
+                spacing:4px*root.k;
+                HorizontalLayout {
+                    height:26px*root.k; spacing:6px*root.k;
+                    Text {text:"DECK "+["A","B","C","D"][root.selected]+" / STEMS"; color:root.tint; font-size:10px*root.k; font-weight:600; vertical-alignment:center; width:120px*root.k;}
+                    Text {text:root.state[158+root.selected]; color:root.sready?#cfcfcf:#7d7d7d; font-size:11px*root.k; vertical-alignment:center; horizontal-stretch:1; overflow:elide;}
+                    DjKey {k:root.k; width:150px*root.k; label:"SEPARATE"; accent:root.tint; enabled-key:!root.sready&&root.state[root.base]!="No track"&&root.state[158+root.selected]!="Separating…"; activate=>{root.action(200+root.selected*10,0);}}
+                }
+                HorizontalLayout {
+                    spacing:5px*root.k;
+                    for i in 4: VerticalLayout {
+                        spacing:3px*root.k;
+                        DjTrack {k:root.k; label:["DRUMS","BASS","VOCALS","OTHER"][i]; readout:"\{round(root.waveform[1300+root.selected*5+i]*100)}%"; value:root.waveform[1300+root.selected*5+i]; accent:root.tint; edit(v)=>{root.action(200+root.selected*10+1+i,v);}}
+                        HorizontalLayout {
+                            height:22px*root.k; spacing:3px*root.k;
+                            DjKey {k:root.k; label:"MUTE"; lit:root.sready&&root.waveform[1300+root.selected*5+i]<0.01; accent:#ff3b4e; enabled-key:root.sready; activate=>{root.action(200+root.selected*10+5+i,0);}}
+                            DjKey {k:root.k; label:"SOLO"; enabled-key:root.sready; activate=>{root.action(200+root.selected*10+9,i);}}
+                        }
                     }
                 }
             }

@@ -372,7 +372,7 @@ impl App for DjApp {
     fn on_enter(&mut self){self.scan()}
     fn tick(&mut self,i:&Input){
         self.poll();
-        let count:i32=match self.bank{1=>2,2=>1,3=>10,_=>7};
+        let count:i32=match self.bank{1=>2,2=>1,3=>10,5=>4,_=>7};
         if i.knob1!=0{self.focus=(self.focus as i32+i.knob1).rem_euclid(count) as usize;}
         if i.knob2!=0{
             let k=self.selected;let base=100+k as i32*25;let d=self.decks[k].lock().unwrap();
@@ -381,6 +381,7 @@ impl App for DjApp {
                 1=>if index==0{(base+19,(d.bpm-60.)/140.,1./140.)}else{(base+20,d.anchor,0.01)},
                 2=>(base+21,d.loop_beats as f32/5.,0.2),
                 3=>(50+index as i32,self.custom[index].get(),0.01),
+                5=>(CMD_STEM+k as i32*10+1+index as i32,d.stem_gain[index],0.05),
                 _=>{let a=[self.cross.get(),self.master.get(),d.gain,(d.rate-0.5)/1.5,(d.eq[0]+24.)/30.,(d.eq[1]+24.)/30.,(d.eq[2]+24.)/30.];let cmds=[8,9,base+2,base+3,base+4,base+5,base+6];(cmds[index],a[index],0.01)}
             };drop(d);self.command(cmd,value+i.knob2 as f32*scale);
         }
@@ -427,7 +428,7 @@ impl App for DjApp {
         }
         r[56]=RowShape::choice(self.selected,4);r[57]=RowShape::Slider(self.cross.get());r[58]=RowShape::Slider(self.master.get());
         for (i,s) in self.decks.iter().enumerate(){let d=s.lock().unwrap();let b=72+i*4;r[b]=RowShape::slider(d.bpm,60.,200.);r[b+1]=RowShape::Slider(d.anchor);r[b+2]=RowShape::choice(d.loop_beats,6);r[b+3]=RowShape::Toggle(d.reverse);}
-        r[88]=RowShape::choice(self.curve.load(Ordering::Relaxed),4);r[89]=RowShape::choice(self.bank,5);for i in 0..10{r[90+i]=RowShape::Slider(self.custom[i].get());}for (i,s) in self.decks.iter().enumerate(){let d=s.lock().unwrap();r[102+i*4]=RowShape::Toggle(d.quantize);}r
+        r[88]=RowShape::choice(self.curve.load(Ordering::Relaxed),4);r[89]=RowShape::choice(self.bank,6);for i in 0..10{r[90+i]=RowShape::Slider(self.custom[i].get());}for (i,s) in self.decks.iter().enumerate(){let d=s.lock().unwrap();r[102+i*4]=RowShape::Toggle(d.quantize);}r
     }
     fn adjust_setting(&mut self,index:usize,delta:i32){
         let step=delta as f32*0.01;

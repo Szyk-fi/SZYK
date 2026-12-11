@@ -74,15 +74,16 @@ pub const FPS: u32 = 30;
 pub const SIZES: [(&str, u32, u32); 5] = [("native", 0, 0), ("720p", 1280, 720), ("1080p", 1920, 1080), ("1440p", 2560, 1440), ("4k", 3840, 2160)];
 
 /// The screen's rectangle inside the window, in logical pixels: the geometry of `device_frame.slint` (the panel alone
-/// when the window is smaller than the console, else the 800 x 480 screen at its place in the body).
+/// when the window is smaller than the console, else the 960 x 540 logical screen at its place in the body).
 pub fn screen_rect(w: f32, h: f32) -> (f32, f32, f32, f32) {
-    if w < 1530.0 || h < 664.0 {
-        let dw = w.min(h * 5.0 / 3.0);
-        let dh = dw * 3.0 / 5.0;
+    if w < 1660.0 || h < 820.0 {
+        let dw = w.min(h * 16.0 / 9.0);
+        let dh = dw * 9.0 / 16.0;
         ((w - dw) / 2.0, (h - dh) / 2.0, dw, dh)
     } else {
-        let (body_w, body_h) = (199.7 * 7.4, 84.0 * 7.4);
-        (((w - body_w) / 2.0).round() + 239.0, ((h - body_h) / 2.0).round() + 74.0, 800.0, 480.0)
+        let mm = 960.0 / 154.9056;
+        let (body_w, body_h) = (260.0 * mm, 100.0 * mm);
+        (((w - body_w) / 2.0).round() + 8.5472 * mm, ((h - body_h - 170.0) / 2.0).round() + 6.4328 * mm, 960.0, 540.0)
     }
 }
 
@@ -316,9 +317,10 @@ mod tests {
 
     #[test]
     fn the_screen_is_found_in_the_console_and_fills_a_small_window() {
-        assert_eq!(screen_rect(1530.0, 664.0), (26.0 + 239.0, 21.0 + 74.0, 800.0, 480.0));
-        assert_eq!(screen_rect(800.0, 480.0), (0.0, 0.0, 800.0, 480.0));
-        assert_eq!(screen_rect(1000.0, 480.0), (100.0, 0.0, 800.0, 480.0));
+        let (x, y, w, h) = screen_rect(1660.0, 820.0);
+        assert!((x - (24.0 + 52.97)).abs() < 0.05 && (y - (15.0 + 39.87)).abs() < 0.05 && (w, h) == (960.0, 540.0), "{x} {y}");
+        assert_eq!(screen_rect(960.0, 540.0), (0.0, 0.0, 960.0, 540.0));
+        assert_eq!(screen_rect(1200.0, 540.0), (120.0, 0.0, 960.0, 540.0));
     }
 
     #[test]

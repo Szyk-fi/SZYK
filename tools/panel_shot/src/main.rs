@@ -16,7 +16,7 @@ fn main(){
     let ui=Wrap::new().unwrap();
     win.set_size(slint::PhysicalSize::new(w,h));
     ui.window().set_size(slint::LogicalSize::new(w as f32,h as f32));
-    let mut state=vec![SharedString::new();158];
+    let mut state=vec![SharedString::new();162];
     let names=["Midnight Drive - Extended","Solar Flare","","Low Tide"];
     for d in 0..4{ let b=d*14;
         state[b]=names[d].into(); state[b+1]=(if d==0||d==1 {"ON"} else {"OFF"}).into();
@@ -37,7 +37,7 @@ fn main(){
         values[100+d*4]=[124.0,128.0,0.0,122.5][d]; values[103+d*4]=if d==2{0.0}else{1.0}; }
     for i in 72..100{values[i]=0.4;}
     for d in 0..4{ values[100+d*4]=[124.0,128.0,0.0,122.5][d]; values[103+d*4]=if d==2{0.0}else{1.0}; }
-    let mut wave=vec![0.0f32;1300];
+    let mut wave=vec![0.0f32;1320];
     for d in 0..4{ if d==2{continue;} for i in 0..64{
         let t=i as f32/64.0;
         wave[d*320+i]=(0.3+0.6*((t*9.0+d as f32).sin().abs())*(0.5+0.5*(t*3.0).cos())).clamp(0.0,1.0);
@@ -50,6 +50,8 @@ fn main(){
     values[89]=bank;
     for i in 0..8 { let mt=[1.0,0.93,0.88,0.86,0.80,0.78,0.62,0.0][i]; wave[1280+i]=mt; wave[1288+i]=[0.6,0.7,0.5,0.4,0.8,0.55,0.9,0.2][i]; }
     wave[1296]=1.0; wave[1297]=0.0; wave[1298]=0.0; wave[1299]=1.0;
+    state[158]="Ready · DSP".into(); state[159]="Not separated".into(); state[160]="".into(); state[161]="".into();
+    for (j,g) in [1.0,0.0,0.7,1.0].iter().enumerate(){ wave[1300+j]=*g; } wave[1304]=1.0; wave[1305]=1.0; wave[1306]=1.0; wave[1307]=1.0; wave[1308]=1.0;
     let cues=(0..32).map(|i| i%8<(2+(i/8)) && i/8!=2).collect::<Vec<bool>>();
     ui.set_state(ModelRc::from(Rc::new(VecModel::from(state))));
     ui.set_values(ModelRc::from(Rc::new(VecModel::from(values))));
