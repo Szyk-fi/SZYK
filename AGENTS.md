@@ -23,7 +23,7 @@ assistants, not just Claude.
 3. Check **Ownership** (section 2). If the task touches the other assistant's
    area, stop and tell Max before editing.
 4. Work on your own branch, cut from the branch Max names:
-   `claude/<topic>` or `gpt/<topic>`. Never commit straight to `main`.
+   `claude/<topic>` or `gpt/<topic>`. Max's 2026-12-10 instruction: integrate each completed revision into `main` and push it, with a non-forced update after checking conflicts and tests. Log validation limits; do not overwrite uncommitted local work.
 
 ## 2. Ownership
 
@@ -3625,3 +3625,158 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Max: huge cinematic sounds. Done: a cycle of 2 to 16 bars builds (riser of noise and a climbing tone, war drums in four patterns that hit harder as it climbs, a string wall that swells, a low drone) and ends in a brass blast of the chord plus a sub boom in a very large room; the chord moves on at each blast (four progressions). Tension scales the weight and brightness. Stick pushes Tension / Riser; stick click fires the blast now; routed notes blast on that note. Slide look "Slab" (HOME a slab that grows with the climb, the drum steps, shock rings; ARC, DRUMS, VOICES).
 - Registered: manifest, glass look family, assign-menu exclusion, launcher preview, generated counts and APP_PORTS. No factory presets yet (the slide has six).
 - Tests: full suite; only the Chisel and Vantage `frame_time_per_view` flakes, and `patch_stress` once under load (passes alone).
+
+
+### 2026-12-10: ChatGPT: PSYCHE Synesthesia companion (`gpt/psyche-synesthesia`)
+- Max explicitly requested PSYCHE integration and merge so it can be tested with other apps. New utility `src/apps/psyche.rs` and `apps/psyche/` contain the byte-identical latest workstation and lab, a localhost-only read-only AudioBus feature bridge, and operating notes. No DSP, shared audio callback, DJ or Studio code changed. The launcher offers a source selection, full WebGL2 workstation, CPU laboratory and stop bridge. Live RMS, onset envelope and centroid join the browser graph modulation sources. The native graphics port is still outstanding.
+- Ownership: new PSYCHE app assigned to ChatGPT by Max in this task. No outstanding lock. Shared documentation count and app-port entries updated for the new manifest. Native Rust build and real cross-app audio test NOT run in this environment (no Rust toolchain/checkout); previous HTML tests are not a native integration test. The browser companion is experimental.
+
+
+### 2026-12-10: ChatGPT: PSYCHE Performance (`gpt/psyche-performance-clock`)
+- Continued Max's PSYCHE integration. Read-only shared Clock snapshots are sent to the browser companion; Beat, Step, Triangle, Ramp and Noise can follow ROVE's transport or local tempo. Four independent 64-sixteenth parameter-lock lanes are saved with graph presets; lock identity includes node/type/FX mode, blank cells preserve the underlying parameter, and imports validate the optional performance v1 object. No changes to the shared clock, mixer, Studio, DJ or audio callback. Work confined to PSYCHE and its docs. No outstanding lock.
+- Checked eight isolated JS logic cases, Node syntax of the byte-identical performance.js blob, and eight Chromium UI/logic checks with mocked audio/clock data (including lock editing, graph round-trip, paging, timing mode and disconnect hold). WebGL2 absent; native Rust compilation and live audio/transport timing NOT verified. Browser clock snapshots are not sample-accurate rendering; timeline is fixed 64 sixteenths. Pitch/chord analysis and native GPU port remain outstanding.
+
+
+### 2026-12-10: ChatGPT: PSYCHE Harmonics (`gpt/psyche-harmonics`)
+- Continued Max's requested PSYCHE work. Added a 4096-bin windowed spectrum analysis of one contiguous published AudioBus block, a 12-class chroma analyzer, conservative dominant tonal-peak and major/minor triad estimation, stable harmonic changes and twenty modulation sources. Parallel Web Audio analysis of imported tracks supports a full 4096-sample window at their actual context rate. Both companion interfaces show the harmonic analyzer; the workstation adds modulation routing. Shared clock/audio callback, Studio, DJ and other apps unchanged. No outstanding lock.
+- Checked nine synthetic spectral fixtures and debounce/change/reset logic, byte-identical harmony.js syntax, eight Chromium UI/logic checks (mocked spectra and actual generated A4 WAV import). Native compilation and actual ROVE stream/GPU playback NOT verified. Native pitch requires >=1024 contiguous samples, chord >=3072; ordinary short blocks may be insufficient and native bus snapshots may be stale. No key recognition or full transcription claimed.
+- Request: the next shared-system improvement needs a non-consuming, timestamped continuous audio history with real sample rate and source identity, suitable for harmonic and per-stem analysis. Do not concatenate sampled bus blocks or alter shared audio paths without coordination with Max.
+
+
+### 2026-12-10: ChatGPT: PSYCHE pinned preview and quick audio (`gpt/psyche-pinned-audio`)
+- Max requested a locked top program view in MODULAR and clearer audio modulation. Added sticky viewport-bounded preview and a quick source/module/parameter/depth panel, source status and signal meters, unipolar audio routes with silence-neutral response, no overwrite of occupied routes, and graph persistence. Existing rack/legacy modulation semantics remain intact. Changes confined to PSYCHE and work log; no outstanding lock.
+- Ten standalone logic cases and seven actual injected graph/modulation checks passed, including validation of all 47 graph presets. Added browser regression cases but did not run Chromium or native Cargo in this environment. No shared or Liquid Light code changed.
+- Max also reported missing DJ app. Checked main: no apps/dj manifest or src/apps/dj factory. Earlier full DJ controller was a browser prototype, not a registered native app. Separate integration remains needed.
+
+
+### 2026-12-08: ChatGPT: RK3588S2 migration, Plaits first
+- Max approved a separate migration branch from main and asked to remove VCV Rack integration from the scope and migrate apps one by one, starting with Plaits. Added an isolated Slint example `examples/rove_plaits_rk3588.rs` using the existing PlaitsApp and CPAL engine; no other app or shared runtime modified. New nominal BB/AL enclosure and right-only sensor input. See `docs/ROVE_RK3588_PLAITS.md` for limits and build/test commands. No Mac/ARM64 compilation performed; native verification pending. No changes to main.
+
+
+### 2026-12-08: ChatGPT: existing Mutable Instruments batch migration
+- Max requested only the existing MI apps. Added `examples/rove_mi_rk3588.rs` and `docs/ROVE_RK3588_MI.md` on gpt/rk3588-os-migration; 24 allowlisted existing manifests, one module per process via Registry, native audio, controller edits, capability-driven transport/pad mode and explicit registry test-tone patch. No app implementation, Cargo, shared legacy shell or main changes. Not compiled/run; per-module native layout, sound and routing checks outstanding. VCV Rack and new modules excluded.
+
+
+### 2026-12-08: ChatGPT: full built-in app compatibility profile
+- Max asked to do the remaining existing apps. Added opt-in --rk3588 and --rk3588-panel modes to the unified live Slint simulator on gpt/rk3588-os-migration; built-in manifest inventory at base = 141 (24 MI + 117 others). Existing Registry, app UI code, real processors, presets and buses reused. New nominal 260 x 100 mm frame, 20 mm pads, right-only physical sensor, illustrative four rim markers, desktop-only compatibility controls. Old recorder disabled in new mode pending crop rewrite. No DSP, new apps, VCV Rack, cartridge-driver or main changes. Not compiled or run; this is compatibility source, not individual app redesign/validation. See docs/ROVE_RK3588_ALL_APPS.md.
+
+
+### 2026-12-08: ChatGPT: native 1080p catalog display profile
+- Added explicit 960x540 logical / 1920x1080 physical 2x mode to the existing unified Slint app host. Added --render-1080p using the real offline per-app render loop (play/menu), native viewport assertions and tools/check_rove_1080p.py for manifest/PNG coverage. Recorder uses actual shared screen bounds, no hardcoded new crop. Legacy profile and DSP untouched. Raster/wide art remains source resolution; individual UI review, native builds and screenshots unexecuted. See docs/ROVE_NATIVE_1080P.md.
+
+
+### 2026-12-08: ChatGPT: 1080p shared layout density
+- Native profile uses seven launcher entries, wider launcher columns and larger preview; plain full-width menu uses six rows when height permits. Preserves bespoke panels' fixed row contracts and legacy geometry. Offline native audit uses the live menu-window calculation. No app DSP or main changes. Native render/interaction tests remain pending.
+
+
+### 2026-12-08: ChatGPT: BB target profile and view modes
+- Added profiles/rove_bb.toml, src/target_profile.rs with design budgets and explicit Compact/Large/Pixel-perfect/Fullscreen/Device launch modes in unified host. Reports actual host separately; no false SoC speed or memory-limit emulation. Legacy modes preserved; source only, not compiled. See docs/ROVE_SIM_TARGET.md.
+
+
+### 2026-12-08: ChatGPT: Prism 3D GPU lab
+- Max approved a new graphics demo app. Added prism_3d manifest and fallback App, dedicated Slint panel, original WGSL ray-marched scenes and WGPU30 GPU texture host sharing Slint device/queue. New profile defaults to GPU, --software diagnostic fallback. Three workload tiers, measured host queue completions, 60 FPS target, pause/cap. --gpu-lab opens directly; all previous apps preserved. Slint 1.18 feature set extended, no DSP changes, no main changes. Native compile/shader/driver verification pending. See docs/PRISM_3D.md.
+
+
+### 2026-12-08: ChatGPT: managed simulator build cleanup
+- Added tools/rove_build.py post-success wrapper and isolated cleanup tests, retaining current release/debug binaries, dependencies and data. No Mac filesystem access or native cleanup performed. Use wrapper instead of raw Cargo for pruning. See docs/ROVE_BUILD_CLEANUP.md.
+
+
+### 2026-12-10: ChatGPT: unified ROVE viewer and main integration
+- Max requested all new apps in the latest BB layout and each revision merged/pushed to main. Merge RK3588 migration with latest main, preserving LIQUID LIGHT V34 and latest PSYCHE. Fix Mac-reported decimal and Slint subtraction syntax. Default interactive no-argument viewer now requests pixel-perfect BB panel. 145 tracked app manifests. PSYCHE remains a desktop browser companion, DJ still lacks a native manifest/factory. No local worktrees touched. Native build/GPU/UI checks pending. See docs/ROVE_UNIFIED_VIEWER.md.
+
+
+### 2026-12-10: ChatGPT: DJ launcher integration (`gpt/dj-launcher-integration`)
+- Max reported DJ missing and requested every revision on main. New `apps/dj/manifest.toml`, `src/apps/dj.rs`, and `apps/dj/ROVE_DJ.html` register DJ under Utilities. Earlier inline prototypes were not recoverable as standalone source, so this is a new two-deck Web Audio foundation: actual local playback, decoded waveforms, EQ, gain, fader curves, four cue points per deck, manual tempo match, media loops and responsive portrait/landscape. Assigned to ChatGPT by Max; no outstanding lock. No native audio ports or shared DSP changes. Browser audio does not enter the ROVE mixer or PSYCHE; hardware and earlier advanced features remain outstanding.
+- Checked exact committed HTML JavaScript syntax and 11 isolated logic cases; launcher factory signature and manifest checked against build.rs. Added Playwright regression test, not executed. Native Rust and actual browser audio/UI unverified. Corrected stale app count/port documentation using preceding 145-manifest baseline plus DJ and existing screen-only MILK, Liquid Light, Prism 3D manifests. No local worktrees touched.
+
+
+### 2026-12-10: ChatGPT: LIQUID LIGHT preview startup diagnostics
+- Max reports no visuals in app. Existing host and native preview framing match; actual Mac failure not established. Show starting until first nonblack frame, preserve native stderr in terminal and report failed child exit, prefix shader errors with shader path, add preview-only smoke test. No visual algorithm changes. Native macOS build/run remains to be tested.
+
+
+### 2026-12-10: ChatGPT: reconcile mobile DJ performance suite into main
+- Max explicitly requested one canonical main branch across desktop/mobile, with every completed revision merged and pushed. Located the actual `gpt/dj-performance-suite` branch (ten commits ahead, no divergence at initial comparison), rather than replacing it with another reduced prototype. It contains four decks, Audio DNA, tempo/grid tools, imported stems, eight-pad remix sequencing, mix capture, event arrangement, custom fader, simulated scratch grains, video compositor and session persistence. Updated the DJ README to describe the actual implementation and limits. Keep future changes based on current main and verify installed files after merge. No shared audio changes; no outstanding lock.
+- Parsed exact committed HTML/JS and checked seven pure logic cases, including measured 120 BPM fixture. Native compilation, full browser playback, physical hardware, native mixer/PSYCHE routing and projection mapping remain unverified or not implemented. Do not equate this browser suite with the complete native product.
+
+
+### 2026-12-10: ChatGPT: LIQUID LIGHT autonomous liquid motion
+- Max reports visible still image without animation. Material mode did not consume agitation; with no pressure/drip/tilt input its pressure flow could become nearly stationary. Reuse the conservative strain transport for autonomous motion, with slowly changing center/axis, speed-scaled strength, and 55% default agitation. Explicit manual extension takes priority; zero agitation/speed disables autonomous strain. Wire MOTION slider in the shared Slint panel. Explicitly flush preview fences and increase capture target to 24 Hz, not a measured frame rate. Add --motion-test requiring eight nonblack frames and three coarse-image changes. Native macOS build/run and animation test not executed here; no claim that Mac freeze is fully resolved. Preserve V34 macro geometry and other apps.
+
+
+### 2026-12-10: ChatGPT: LIQUID LIGHT projection-first interface
+- Max requested a redesign of the awkward studio UI. Reorganize native Slint panel into fixed live monitor, expandable projection, four direct tabs (Flow/Dye/Look/Live), highlighted selection buttons, numeric sliders and a persistent transport/status row. Expose existing viscosity, tension, packing and direct recipe controls. Preserve simulation and advanced parameter access; no shader changes. Validate source mappings and Git tree only; native Slint compilation and layout inspection outstanding.
+
+
+### 2026-12-10: ChatGPT: DJ native performance-first UI (`gpt/dj-native-performance-panel`)
+- Max explicitly requested a device-native, attractive playable UI, no nested menu diving, portrait/landscape, and the bottom slider architecture used by recent ROVE apps. Added a dedicated native Slint panel mounted beside Liquid/MILK, persistent five deck sliders + cross/master, direct A–D selection, paired waveforms, cue/loop/transport buttons and inline library. Encoder focus and pad shortcuts, real RowShape ranges, opt-in portrait viewport in screen-only simulator. Shared UI changes limited to DJ-specific bindings; no global audio engine changes. No outstanding lock.
+- Replaced DJ browser launcher with native four-deck PCM playback using existing Collection decoder on workers, measured peaks, real EQ/rate/gain/crossfade and declared DJ master output. Retained all three prior browser suite sources unchanged for migration reference. Native feature parity incomplete (beatgrid/sync, stems, sampler, arrangement, scratch, visual and session ports); do not present browser code as native. Native Rust/Slint build, sound, touch and orientation tests not executed due to missing toolchain. Source checks only; see apps/dj/README.md for actual validation commands and limitations.
+
+
+### 2026-12-10: ChatGPT: LIQUID LIGHT performance-first bottom faders
+- Max asked for a playable surface with bottom slider architecture like the newer ROVE apps and no nested menus. Replace side-page editor with fixed live projection, direct 24-dye palette, DRIP/PUSH/PULL tools, carrier/plate/recipe keys, transport and seven directly selectable bottom fader banks. Reuse shared absolute-touch bar convention and typography from device_frame.slint; primary PLAY bank includes motion, speed, viscosity, drop size, spread and audio modulation. Hold to pour (180 ms), hold/drag pressure (50 ms refresh), release/cancel/exit and 400 ms helper watchdog. Native pressure uses actual projector UV transform and existing liquid solver. Retain one optional expert editor; packing applies on reset. Checked 43 slider bindings against 39 host values, 107 rows and Rust action ranges, and checked pressure command names end-to-end. Native build, GPU/UI and touch testing not executed here. No simulated visuals or changes to shader geometry. Reapplied shared-file changes on top of DJ native viewer revision 0aa456a to preserve both apps.
+
+
+### 2026-12-10: ChatGPT: PSYCHE native performance surface (`gpt/psyche-native-performance`)
+- Max requested the same no-diving native layout as DJ for the other app (interpreted as PSYCHE, Liquid Light separate). Added native Slint panel beside DJ/Liquid/MILK, fixed touchable picture, eight original CPU visual studies, four palettes, six absolute-touch bottom faders, direct DJ/other source selection, five signal and five destination keys, signal meter and effective parameter marker. Pads and encoder shortcuts and portrait/landscape layout with existing screen-only viewport support. Native default does not launch a browser; old HTML/JS and explicit desktop diagnostic bridge retained. No shared audio engine changes. No outstanding lock.
+- Added native frame/geometry/silence/portrait/touch and DJ-bus test cases; Rust/Slint build, actual UI and performance not run (toolchain unavailable). Native feature parity is incomplete: only eight native studies, one audio route, not 151 native modules; modular/video/genetic/arrangement/harmonic work remains in browser reference. Snapshot staleness and nominal sample rate remain bus limitations. No changes to Liquid Light or DJ app sources.
+
+
+### 2026-12-10: ChatGPT: PSYCHE and DJ persistent performance banks (`gpt/performance-bank-expansion`)
+- Max clarified no feature reduction: keep the visualizer and DJ decks always present, use a bottom slider to reach controls, continue restoring native functionality. Used Beads slide-kit and Liquid Light's absolute-touch bank conventions. Shared PerformanceRail selects banks without changing the preview. PSYCHE now has 16 CPU studies, 6 optical faders, 3 independent audio routes, and 4 banks. DJ has 5 banks, persistent deck waveforms even in Library, manual BPM/grid, one-shot rate/phase matching, beat loops/jumps, real reverse PCM and 10-point custom crossfade. Preserve previous browser assets; do not claim they are all native. No global audio changes. User authorized DJ/PSYCHE and their viewer integration, no outstanding lock.
+- Twelve source-level integration checks passed; native Rust regression tests added but not executed, Rust/Slint build and UI/audio performance unverified. Automatic beat detection, advanced native DJ features and full PSYCHE graph/video/151-module parity remain outstanding. Keep all completed revisions merged into main non-forcibly.
+
+
+### 2026-12-10: ChatGPT: LIQUID LIGHT full-depth live bank navigation
+- Max clarified the feature set must stay intact; change navigation, not simulation. Retained all seven performance banks, 24 dyes, projection touch tools, transport, original shader/solver, and legacy expert implementation. Added nine directly selectable detail banks on a second persistent PerformanceRail; former expert parameters use absolute faders or native action keys while live projection stays visible. All 107 existing native rows statically accounted for by performance banks, direct keys or detail banks; verified 39 existing numeric slots are unchanged, 107 appended slots use matching raw units, and detail action codes are disjoint from existing ranges. Retained existing physical action paths. No change to DJ/PSYCHE, shaders or audio. Native compilation, screen geometry and hardware interaction remain unverified; remote repository only, no local worktree accessed.
+
+
+### 2026-12-10: ChatGPT: PSYCHE modular image layers
+- Max approved persistent visual layout and continued native modular development. Builds on merged stage 1 (four scalar nodes, eight macros, direct Patch/Macros banks). Added independent second CPU generator, five real pixel blends, opacity, bounded previous-frame composite feedback, bass-to-opacity and seven layer faders; native LAYERS bank retains the preview and existing banks. Added bypass/blend/feedback and integration regression tests. No shared audio engine changes; 64-row viewer model, no local worktree accessed. Native Rust/Slint compilation and device performance unverified; this is fixed two-generator topology, not full arbitrary image graph or legacy feature parity. No outstanding lock.
+
+
+### 2026-12-10: ChatGPT: LIQUID LIGHT adaptive touch layout
+- Continued Max's no-feature-loss navigation revision. Keep all 16 banks and 107 rows with identical command mapping, same live projection instance and original fluid engine. Added screen-only TALL/WIDE following DJ/PSYCHE orientation contract, two-row portrait faders, split detail rail, 24 colour swatches in two horizontal strips, accessible tools and utility rows. The palette and tool surfaces relocate around the one real preview rather than creating duplicate preview timers. Leaving the app restores wide viewport. Static source checks only; native Slint compilation and actual touch/GPU/physical hardware remain unverified. No other app behavior intentionally changed, no local worktree accessed.
+
+
+### 2026-12-10: ChatGPT: LIQUID LIGHT direct selection and precision gestures
+- Continue from adaptive-touch revision 65fa309. Add three directly accessible strip banks: 13 dish recipes, seven film grades, and eight checkpoint slots. Exact engine option ordering retained, selected state is read from existing native rows, new absolute slot command 211 uses the same setslot message; SAVE/LOAD stay explicit and never happen on slot selection. Existing NEXT DISH and physical cycle actions retained. Faders: lower track absolute jump/drag, upper label/readout area relative drag at 15% range; no parameter change on upper-area tap. Correct portrait tool pane height budget. All 107 rows/16 parameter bank definitions and real preview preserved; three choice banks added. Source checks only; native build, device touch and physical encoder integration still pending. No changes to solver, shaders, audio or other apps.
+
+
+### 2026-12-10: ChatGPT: LIQUID LIGHT bank-aware external control input
+- Prior adaptive and direct-selection commits fast-forwarded into main. Retain all 107 original rows, 19 banks, live projector and 16 pad actions. Shared native bank/focus state drives touchscreen highlights and external K1/K2/joystick navigation; K1 or up/down selects, K2 or left/right edits, K2 press advances bank, K1 press activates discrete controls/choices. In recipe/film/slot banks moving focus does not apply; confirm selects, SAVE/LOAD stay explicit. Touching a fader selects its encoder focus, even before a fine edit. Legacy non-native navigation retained; external exact-row edit path retained. Added missing RGB relative edit and two native state metadata rows (107/108), preserving original row/slot indexes. No shader, fluid, audio, pad or other-app changes. Added Rust unit tests, not run; static source checks only. Physical ROVE has no built-in rotary encoders in current shell; mappings apply to simulator/external controller input. Native compilation and actual device validation remain pending.
+
+
+### 2026-12-10: ChatGPT: PSYCHE patchable image processing stage 3
+- Retried writes and added four ordered RGB slots, raw A/B/composite/previous frame/earlier node sources, output selection, ten pixel ops, audio/macro/scalar amount modulation, bypass and delayed feedback. Existing renderer, patch, macros and layers preserved. GRAPH bank stays beneath preview. Tests added for pixel output, bypass, history, disabled B, modulation and source bounds. 75-row model; no global audio changes. Reapplied PSYCHE-specific edits onto newer main preserving concurrent Liquid Light updates. Rust/Slint build and device validation unavailable; no local worktree accessed. Not full free-form graph or legacy feature parity. No outstanding lock.
+
+
+### 2026-12-10: ChatGPT: DJ beat-jump compile fix
+- Max reported E0308/E0277 at dj.rs:133. Convert the clamped f32 beat count to f64 before multiplying by the f64 beat period and adding f64 deck seconds. Keep normalized seek conversion to f32 unchanged. Source-level check only; native Cargo build not run here.
+
+
+### 2026-12-10: ChatGPT: PSYCHE native preset bank
+- Added eight disk-backed JSON patch slots and four new native factory scenes, explicit save/recall, overwrite confirmation, full native parameter snapshots, version and graph validation, source names and per-instance directories. No changes to legacy patch files, global audio, Liquid Light or DJ. Native build and tests pending; no local worktree accessed. 87-row viewer model. Full legacy preset migration, free-form graph and GPU execution outstanding.
+
+
+### 2026-12-10: ChatGPT: shared viewer compile repair
+- Max supplied Mac Cargo diagnostics: invalid Rust-style `as int` in Liquid Light, DJ and PSYCHE Slint panels caused macro failure and cascading undefined generated types. Replaced all 29 casts in these panels with Slint round(), spaced ambiguous subtraction, and explicitly borrowed WGPU device/queue in GPU lab notifier. No feature or engine removal. Deprecation warnings left separate. Source inspection only; no native compiler installed here, so full build remains unverified.
+
+
+### 2026-12-10: ChatGPT: restore LIQUID LIGHT launcher registration
+- Max reported Liquid Light absent from launcher. Manifest and panel remain present; factory discovery used an exact whitespace-sensitive constructor signature, which the bank-control revision reformatted. Restored canonical constructor formatting and made generator's existing signature check insensitive to whitespace, including multiline declarations. Existing registry test `every_installed_app_is_wired_up_and_runs` covers missing factories. Verified the old compact and new formatted signatures match the revised predicate at source level. No native build or launcher runtime executed here. No fluid or interface changes.
+
+
+### 2026-12-10: ChatGPT: LIQUID LIGHT circular rest geometry
+- Max reports bubbles far from round. Default Material Field macro reset previously imposed up to 1.55x elongation with area-changing transform, angular noise and global UV warp. Replace with true circular distance in isotropic coordinates, staggered variable-size centres, narrow real-water contact clipping only near another lens. Preserve pigments, optical depth, 13 recipes, pressure, explicit extension and all existing controls. Reduce autonomous strain at high ROUNDING (85% default gives 20.1% of previous idle strain); zero rounding retains old idle strength. Both Darcy and legacy pipette deposition paths make immiscible drops near-circular while leaving irregular water/halo fronts. Fluorescent Macro sprites no longer have permanent wobbled perimeter; contact compression and coalescence retained, faster shape relaxation after contact. Source checks only for shader integration; no full GPU/Slint build or observed live frame. New initialization can change oil coverage and requires a dish reset; native helper must be rebuilt. No independent bubble-identity pressure solver claimed.
+
+
+### 2026-12-10: ChatGPT: DJ AMOLED professional performance pass
+- Max requested Serato-level DJ capability with a clean AMOLED-black native interface. Added real off-thread onset autocorrelation grid estimation, FFT chroma key classification, measured low/mid/high scrolling envelopes, continuous bounded beat-phase correction, optional quantized cue/loop setting, explicit versioned per-track preparation persistence, and dedicated 32-bit float WAV DJ master recording using existing RecTap and background file writer. Preserved previous four-deck transport, banks, cue/loop controls, crossfade, physical bindings, audio bus and portrait/landscape. 122 state/value rows and 1280 waveform floats. No new dependencies or other apps changed. Added six behavior tests; no Rust/Slint toolchain in editing environment so native tests, build, playback, recording and hardware performance not executed. Constant-tempo estimate only; not commercial parity. Key lock, variable tempo/phrase grids, stems, full crates, independent cue monitoring, per-deck modular FX, sampler/arrangement, scratch/DVS and video remain release blockers. No local worktree accessed; no outstanding lock.
+
+
+### 2026-12-11: ChatGPT: LIQUID LIGHT full performance UI restructuring
+- Max requested a full redesign using older ROVE screens. Reviewed actual BeadsBody (hierarchy/typography/hero), organic OrgStage (aspect-preserved stage), current DJ AMOLED panel and PerformanceRail (shallow tap/drag). Replaced Liquid Light's permanent palette/tool sidebars and 19-item competing rail with eight semantic chapters, contextual subrail and contextual controls. Keep all existing bank IDs, numerical mappings, encoder focus and direct recipe/film/slot selection. All 24 dyes in Colour, carriers in Pipette, plate/overlap in Plates, view in Optics, video in Patch, save/load in Memory. Always-visible transport, tool and direct dish/dye/memory access outside projection-only. One real preview and existing pointer/timer code unchanged; aspect preserved. No engine/shader/host changes. Source checks verify bank coverage, unchanged parameter definitions, original direct actions and single preview. Native Slint compiler and live screenshot/touch validation not available here. No local worktree accessed.
+
+
+### 2026-12-11: ChatGPT: LIQUID LIGHT stage-first AMOLED refinement
+- Reclaim existing shell's 64 logical pixels of redundant top/hint chrome in native Liquid Light only; system footer/navigation retained. Wide layout uses side space beside aspect-preserved real 16:9 projector for minimal tool and transport clusters, instead of consuming two full-width rows. Narrow/portrait keep bottom controls. Compact status shortcuts display labels and actual recipe/dye/slot separately. Hide single-page subrail; contextual empty rows collapse to a 14px hint, palette retains all 24 colours. Faders retain fine and absolute interaction with larger track target, position marker and bipolar zero indicator. Native chapter selection remembers last bank via command 603 and an 8-element in-memory array; no projector commands or patch format changes. Added unrun Rust test. All 19 bank mappings, original pad actions, 107 rows and original preview/gesture path retained. Source-level checks only; no native Slint/Cargo build or live render, and no local worktree accessed.

@@ -145,6 +145,7 @@ pub struct Recorder {
     done: Arc<Mutex<Option<String>>>,
     /// A check run: `PORTAMAX_RECORD_CHECK=what,size,seconds` records by itself, prints what happened and quits.
     check: Option<(Instant, f32)>,
+    screen_viewport: Option<(f32,f32,f32,f32)>,
 }
 
 impl Recorder {
@@ -164,16 +165,20 @@ impl Recorder {
                 check = Some((Instant::now(), p[2]));
             }
         }
-        Self { window, tap, want, active: None, done: Arc::new(Mutex::new(None)), check }
+        Self { window, tap, want, active: None, done: Arc::new(Mutex::new(None)), check, screen_viewport: None }
     }
 
+    /// Actual logical bounds of the panel from the live Slint component.
+    pub fn set_screen_viewport(&mut self, rect: (f32,f32,f32,f32)) {
+        self.screen_viewport = Some(rect);
+    }
     fn start(&mut self, main: &slint::Window) -> Result<(), String> {
         let tool = ffmpeg().ok_or("ffmpeg was not found. Install it (brew install ffmpeg) and press RECORD again.")?;
         let shot = main.take_snapshot().map_err(|e| format!("This window cannot be captured: {e}"))?;
         let pic = (shot.width(), shot.height());
         let scale = main.scale_factor();
         let screen_only = self.window.get_what() == 0;
-        let crop = screen_only.then(|| crop_px(screen_rect(pic.0 as f32 / scale, pic.1 as f32 / scale), scale, pic));
+        let crop = screen_only.then(|| crop_px(self.screen_viewport.unwrap_or_else(|| screen_rect(pic.0 as f32 / scale, pic.1 as f32 / scale)), scale, pic));
         let size = self.window.get_size().max(0) as usize;
         let dir = std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir()).join("Movies").join("Rove");
         std::fs::create_dir_all(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
@@ -318,6 +323,7 @@ mod tests {
 
     #[test]
     fn the_crop_is_even_and_stays_inside_the_picture() {
+        assert_eq!(crop_px((0.0,0.0,960.0,540.0),2.0,(1920,1080)),(0,0,1920,1080));
         assert_eq!(crop_px((265.0, 95.0, 800.0, 480.0), 2.0, (3060, 1328)), (530, 190, 1600, 960));
         let (x, y, w, h) = crop_px((0.0, 0.0, 801.0, 481.0), 1.0, (801, 481));
         assert!(x + w <= 801 && y + h <= 481 && w % 2 == 0 && h % 2 == 0);

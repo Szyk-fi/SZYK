@@ -39,6 +39,8 @@ pub use portamax_sim::run_inference;
 
 #[path = "slint_common/live_midi.rs"]
 mod live_midi;
+#[path = "slint_common/gpu_lab.rs"]
+mod gpu_lab;
 
 
 use app::{App, Input};
@@ -568,6 +570,28 @@ mod guide_shot;
 fn main() {
     patch::legacy_names::migrate_default();
     let args: Vec<String> = std::env::args().collect();
+    use portamax_sim::target_profile::{TargetProfile,ViewMode};
+    let target_profile=TargetProfile::bb();
+    let gpu_lab_start=args.iter().any(|a|a=="--gpu-lab");
+    let view_mode=ViewMode::from_args(&args).unwrap_or_else(|e|{eprintln!("{e}");std::process::exit(2)})
+        .or_else(|| (gpu_lab_start || args.len() == 1).then_some(ViewMode::PixelPerfect));
+    let rk3588=view_mode.is_some();
+    let rk3588_panel=view_mode.is_some_and(ViewMode::panel);
+    if let Some(scale)=view_mode.and_then(|m|m.scale(&target_profile)) {
+        std::env::set_var("SLINT_SCALE_FACTOR",scale.to_string());
+    }
+    if args.iter().any(|a| a == "--target-specs") || rk3588 {
+        println!("DESIGN TARGET: {}",target_profile.summary());
+        println!("HOST (actual): {}",TargetProfile::host_label());
+        println!("Frame target {:.2} ms | Audio target {:.2} ms | not SoC emulation",target_profile.frame_budget_ms(),target_profile.audio_budget_ms());
+    }
+    if args.iter().any(|a| a == "--target-specs") {return;}
+    if args.iter().any(|a| a == "--rk3588-list") {
+        let catalog = manifest::discover(std::path::Path::new(APPS_DIR));
+        for m in &catalog { println!("{}\t{}\t{}", m.id, m.name, m.category); }
+        println!("{} built-in manifests", catalog.len());
+        return;
+    }
     if args.get(1).map(String::as_str) == Some("--render-chop") {
         chop_preview::render(args.get(2).expect("usage: --render-chop OUTPUT_DIRECTORY"));
         return;
@@ -578,6 +602,10 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--render-map-stress") {
         map_stress::render(args.get(2).expect("usage: --render-map-stress OUTPUT_DIRECTORY"));
+        return;
+    }
+    if args.get(1).map(String::as_str) == Some("--render-1080p") {
+        display_preview::render_1080p(args.get(2).expect("usage: --render-1080p OUTPUT_DIRECTORY"));
         return;
     }
     if args.get(1).map(String::as_str) == Some("--render-display") {
@@ -615,6 +643,19 @@ fn main() {
     // --- Real engine, real buses, real registry wiring -- exactly
     // main.rs's own setup, just without the embedded_graphics window
     // loop (Slint owns the window here instead). ---
+    // Offline render commands have returned above. Native GPU mode uses
+    // Slint's shared WGPU30 device; legacy and explicit software mode remain available.
+    let use_gpu=(rk3588 || args.iter().any(|a|a=="--gpu")) && !args.iter().any(|a|a=="--software");
+    if use_gpu {
+        if std::env::var_os("SLINT_BACKEND").is_none() {
+            std::env::set_var("SLINT_BACKEND","winit-femtovg-wgpu");
+        }
+        slint::BackendSelector::new()
+            .require_wgpu_30(slint::wgpu_30::WGPUConfiguration::default())
+            .select().unwrap_or_else(|e|panic!("GPU initialization failed: {e}; use --software to debug UI"));
+    } else if args.iter().any(|a|a=="--software") {
+        std::env::set_var("SLINT_BACKEND","winit-software");
+    }
     let cutoff = Arc::new(AtomicF32::new(1000.0));
     let sensitivity = Arc::new(AtomicF32::new(0.1));
     let nav_speed = Arc::new(AtomicF32::new(3.0));
@@ -637,7 +678,12 @@ fn main() {
 
 
     let sd_apps = manifest::sd_apps_dir();
-    let manifests = manifest::discover_all(&[std::path::Path::new(APPS_DIR), sd_apps.as_path()]);
+    let manifests = if rk3588 {
+        // Only existing built-in apps for this migration; no extra cartridge manifests.
+        manifest::discover(std::path::Path::new(APPS_DIR))
+    } else {
+        manifest::discover_all(&[std::path::Path::new(APPS_DIR), sd_apps.as_path()])
+    };
     println!("Found {} app manifest(s) in {APPS_DIR}", manifests.len());
     let note_bus = Arc::new(note_bus::NoteBus::new());
     // MIDI output ports become instruments any app can play.
@@ -704,6 +750,15 @@ fn main() {
 
     println!("App registry ready; creating Slint window");
     let ui = LiveHomeScreen::new().unwrap();
+    ui.set_rk3588_mode(rk3588);
+    ui.set_rk3588_screen_only(rk3588_panel);
+    ui.set_gpu_lab_target(format!("{} / {} / {} GiB {}",target_profile.soc,target_profile.gpu,target_profile.ram_gib,target_profile.ram_type).into());
+    ui.set_gpu_lab_host(TargetProfile::host_label().into());
+    if use_gpu {gpu_lab::attach(&ui,target_profile.clone());}
+    else {ui.set_gpu_lab_stats("GPU disabled — launch with --gpu or a new view mode (without --software)".into());}
+    if rk3588 {
+        println!("RK3588S2 compatibility preview: {} implemented built-in apps", apps.borrow().len());
+    }
     launcher_styles::load();
     let style_host = Rc::new(RefCell::new(style_host::StyleHost::new(&ui, &apps.borrow().iter().map(|(n, _)| n.clone()).collect::<Vec<_>>())));
     let preset_ui = Rc::new(RefCell::new(PresetUi::new()));
@@ -744,7 +799,19 @@ fn main() {
     // real device's `Os::run` (see os.rs's own `SPLASH_DURATION`/
     // `SplashStage`), just driven from this timer loop instead.
     const SPLASH_DURATION: std::time::Duration = std::time::Duration::from_secs(2);
-    let splash_stage: Rc<RefCell<Option<SplashStage>>> = Rc::new(RefCell::new(Some(SplashStage::Szyk)));
+    if gpu_lab_start {
+        let mut list=apps.borrow_mut();
+        if let Some(i)=list.iter().position(|(name,_)|name=="Prism 3D") {
+            list[i].1.on_enter();
+            *active.borrow_mut()=Some(i);
+            launcher.borrow_mut().visit(i);
+            ui.set_active_app_name("Prism 3D".into());
+            ui.set_on_home(false);
+        }
+        ui.set_splash_active(false);
+        ui.set_splash_fading(false);
+    }
+    let splash_stage: Rc<RefCell<Option<SplashStage>>> = Rc::new(RefCell::new(if gpu_lab_start {None}else{Some(SplashStage::Szyk)}));
     let splash_deadline: Rc<RefCell<std::time::Instant>> = Rc::new(RefCell::new(std::time::Instant::now())); // the instant the boot began
     ui.set_splash_active(true);
     ui.set_splash_image(logo_to_slint_image(&startup_logo::SZYK));
@@ -787,6 +854,79 @@ fn main() {
     ui.on_theme_wheel_picked(move |x, y| {
         if let Some(idx) = *active_for_wheel.borrow() {
             apps_for_wheel.borrow_mut()[idx].1.slint_pointer_pick(x, y);
+        }
+    });
+    let apps_for_milk = Rc::clone(&apps);
+    let active_for_milk = Rc::clone(&active);
+    ui.on_milk_action(move |cmd,value| {
+        if let Some(idx)=*active_for_milk.borrow(){
+            let mut list=apps_for_milk.borrow_mut();
+            if list[idx].0=="MILK"{list[idx].1.slint_pointer_pick(cmd as f32,value);}
+        }
+    });
+    let apps_for_liquid=Rc::clone(&apps);
+    let active_for_liquid=Rc::clone(&active);
+    ui.on_liquid_action(move |cmd,value|{
+        if let Some(idx)=*active_for_liquid.borrow(){
+            let mut list=apps_for_liquid.borrow_mut();
+            if list[idx].0=="LIQUID LIGHT"{list[idx].1.slint_pointer_pick(cmd as f32,value);}
+        }
+    });
+    let apps_for_drip=Rc::clone(&apps);
+    let active_for_drip=Rc::clone(&active);
+    ui.on_liquid_drip(move |x,y|{
+        if let Some(idx)=*active_for_drip.borrow(){
+            let mut list=apps_for_drip.borrow_mut();
+            if list[idx].0=="LIQUID LIGHT"{list[idx].1.slint_pointer_pick(x,y);}
+        }
+    });
+    // DJ uses the same direct native command path as the visual panels.
+    let apps_for_dj=Rc::clone(&apps);
+    let active_for_dj=Rc::clone(&active);
+    ui.on_dj_action(move |cmd,value|{
+        if let Some(idx)=*active_for_dj.borrow(){
+            let mut list=apps_for_dj.borrow_mut();
+            if list[idx].0=="DJ"{list[idx].1.slint_pointer_pick(cmd as f32,value);}
+        }
+    });
+    let liquid_window=ui.as_weak();
+    ui.on_liquid_rotate(move |portrait|{
+        if let Some(ui)=liquid_window.upgrade(){
+            if ui.get_rk3588_screen_only(){
+                let scale=ui.window().scale_factor();
+                let (w,h)=if portrait{(540.0_f32,960.0_f32)}else{(960.0_f32,540.0_f32)};
+                ui.window().set_size(slint::PhysicalSize::new((w*scale).round() as u32,(h*scale).round() as u32));
+            }
+        }
+    });
+    let dj_window=ui.as_weak();
+    ui.on_dj_rotate(move |portrait|{
+        if let Some(ui)=dj_window.upgrade(){
+            if ui.get_rk3588_screen_only(){
+                let scale=ui.window().scale_factor();
+                let (w,h)=if portrait{(540.0_f32,960.0_f32)}else{(960.0_f32,540.0_f32)};
+                ui.window().set_size(slint::PhysicalSize::new((w*scale).round() as u32,(h*scale).round() as u32));
+            }
+        }
+    });
+    let apps_for_psyche=Rc::clone(&apps);
+    let active_for_psyche=Rc::clone(&active);
+    ui.on_psyche_action(move |cmd,value|{
+        if let Some(idx)=*active_for_psyche.borrow(){let mut list=apps_for_psyche.borrow_mut();if list[idx].0=="PSYCHE"{list[idx].1.slint_pointer_pick(cmd as f32,value);}}
+    });
+    let apps_for_psyche_touch=Rc::clone(&apps);
+    let active_for_psyche_touch=Rc::clone(&active);
+    ui.on_psyche_touch(move |x,y|{
+        if let Some(idx)=*active_for_psyche_touch.borrow(){let mut list=apps_for_psyche_touch.borrow_mut();if list[idx].0=="PSYCHE"{list[idx].1.slint_pointer_pick(100.0+x,y);}}
+    });
+    let psyche_window=ui.as_weak();
+    ui.on_psyche_rotate(move |portrait|{
+        if let Some(ui)=psyche_window.upgrade(){
+            if ui.get_rk3588_screen_only(){
+                let scale=ui.window().scale_factor();
+                let (w,h)=if portrait{(540.0_f32,960.0_f32)}else{(960.0_f32,540.0_f32)};
+                ui.window().set_size(slint::PhysicalSize::new((w*scale).round() as u32,(h*scale).round() as u32));
+            }
         }
     });
     // Merge touch menu edits into the normal frame so held pads/MIDI remain intact.
@@ -1195,7 +1335,10 @@ fn main() {
     // The screen recorder: its own small window, the final mix through the bus's recorder tap.
     let rec_tap = Arc::new(audio::RecTap::new());
     engine.set_rec_tap(Arc::clone(&rec_tap));
-    let mut screen_recorder = recorder::Recorder::new(rec_tap);
+    // A recorder window is useful on desktop; don't open it on the production-style panel unless requested.
+    let mut screen_recorder = if rk3588_panel && std::env::var_os("PORTAMAX_RECORD_CHECK").is_none() {
+        None
+    } else { Some(recorder::Recorder::new(rec_tap)) };
     let timer = slint::Timer::default();
     let stick_repeat = std::time::Duration::from_millis(120);
     let mut last_stick_step = std::time::Instant::now() - stick_repeat;
@@ -1207,7 +1350,10 @@ fn main() {
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(33), move || {
         audio_host.poll(&device_state);
         let Some(ui) = ui_weak.upgrade() else { return };
-        screen_recorder.frame(ui.window());
+        if let Some(recorder) = screen_recorder.as_mut() {
+            recorder.set_screen_viewport((ui.get_live_display_x(),ui.get_live_display_y(),ui.get_live_display_width(),ui.get_live_display_height()));
+            recorder.frame(ui.window());
+        }
         ui.set_notice(sound_for_timer.toast().unwrap_or_default().into());
         ui.set_audio_connected(audio_host.is_connected());
 
@@ -1481,12 +1627,13 @@ fn main() {
             pad_pressure: std::array::from_fn(|i| if grid[i] { let real = controller.pad_pressure[i].get(); if real > 0. { real } else { app::SIM_PAD_PRESSURE } } else { 0. }),
             stick: [ui.get_live_stick_x(), -ui.get_live_stick_y()],
             stick_click: clicks > 0,
-            hands: [ui.get_live_hand_l(), ui.get_live_hand_r()],
+            hands: [if rk3588 { 0.0 } else { ui.get_live_hand_l() }, ui.get_live_hand_r()],
             shoulders: [ui.get_live_l1_held(), ui.get_live_r1_held()],
             shoulder_press: [l1p > 0, r1p > 0],
             ..Default::default()
         });
         let mut input = Input { navigation_steps: navigation, knob1: k1, knob2: k2, nav_x, knob1_press: press1, knob2_press: press2, ..surface };
+        if rk3588 { input.hands[0] = 0.0; input.zones[0] = None; }
         // In a play app's menu L1 does nothing: its play-view jobs (peek, set a dial) have no dials to act on there.
         if let Some(i) = *active_for_timer.borrow() {
             if apps_ref[i].1.play_surface() && apps_ref[i].1.play_column().is_none() && !apps_ref[i].1.owns_shoulders() {
@@ -1708,7 +1855,8 @@ fn main() {
             list.selected=list.selected.min(indices.len().saturating_sub(1));
             list.navigate(k1,indices.len(),nav_speed.get() as i32);list.navigate_steps(navigation,indices.len());
             if press1 && !indices.is_empty(){let idx=indices[list.selected];apps_ref[idx].1.on_enter();ui.set_active_app_name(apps_ref[idx].0.as_str().into());*active_for_timer.borrow_mut()=Some(idx);browser.visit(idx);}
-            let(start,end)=list.centered_scroll_window(HOME_VISIBLE_ROWS,indices.len());
+            let home_rows = if rk3588 { ui.get_live_home_row_capacity().max(1) as usize } else { HOME_VISIBLE_ROWS };
+            let(start,end)=list.centered_scroll_window(home_rows,indices.len());
             ui.set_home_offset(start as i32);ui.set_home_selected(list.selected.saturating_sub(start) as i32);ui.set_home_more_above(start>0);ui.set_home_more_below(end<indices.len());
             set_model!(ui, get_home_names, set_home_names, indices[start..end].iter().map(|i|slint::SharedString::from(names_all[*i].as_str())).collect::<Vec<_>>());
             set_model!(ui, get_home_ids, set_home_ids, indices[start..end].iter().map(|i|*i as i32).collect::<Vec<_>>());
@@ -1773,7 +1921,7 @@ fn main() {
             ui.set_active_app_name(apps_ref[idx].0.as_str().into());
             let app_name = apps_ref[idx].0.clone();
             // A plain menu has the whole screen: show many rows. Instrument screens keep a short list.
-            let visible_rows = if ui.get_active_kind() == 0 { WIDE_MENU_ROWS } else { VISIBLE_ROWS };
+            let visible_rows = if ui.get_active_kind() == 0 { if rk3588 { ui.get_live_menu_row_capacity().max(1) as usize } else { WIDE_MENU_ROWS } } else { VISIBLE_ROWS };
             let app = &mut apps_ref[idx].1;
             push2_ui.prepare(&app_name, app.as_mut(), &mut input);
             if let Some((target, touch)) = board_touch {
@@ -1855,7 +2003,110 @@ fn main() {
             if app.wide().is_some() {
                 wide_for_timer.borrow_mut().step(app.as_mut(), &app_name, &mut input, 0.033);
             }
+            if app_name=="LIQUID LIGHT"{
+                app.slint_pointer_pick(602.,if ui.get_liquid_advanced(){0.}else{1.});
+            }
             app.tick(&input);
+            if app_name=="PSYCHE" {
+                let rows=app.slint_rows();
+                if rows.len()==87{
+                    let values:Vec<f32>=rows.iter().map(|(_,v,_)|v.parse::<f32>().unwrap_or(0.0)).collect();
+                    let state:Vec<slint::SharedString>=rows.iter().map(|(_,v,_)|v.as_str().into()).collect();
+                    if !refresh_model(&ui.get_psyche_values(),&values){ui.set_psyche_values(Rc::new(slint::VecModel::from(values)).into());}
+                    if !refresh_model(&ui.get_psyche_state(),&state){ui.set_psyche_state(Rc::new(slint::VecModel::from(state)).into());}
+                }
+                if let Some((w,h,rgb))=portamax_sim::apps::psyche::take_native_preview(){
+                    let mut buf=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w,h);
+                    for (dst,src) in buf.make_mut_slice().iter_mut().zip(rgb.chunks_exact(3)){*dst=slint::Rgba8Pixel{r:src[0],g:src[1],b:src[2],a:255};}
+                    ui.set_psyche_preview(slint::Image::from_rgba8(buf));
+                }
+            }
+            if app_name=="DJ" {
+                let rows=app.slint_rows();
+                if rows.len()==122{
+                    let mut values=vec![0.0_f32;122];
+                    let num=|idx:usize|rows[idx].1.parse::<f32>().unwrap_or(0.0);
+                    let mut wave=Vec::with_capacity(1280);
+                    let mut cues=Vec::with_capacity(32);
+                    for i in 0..4{
+                        let b=i*14;
+                        values[b+2]=num(b+2).clamp(0.0,1.0);
+                        values[b+4]=num(b+4).clamp(0.0,1.0);
+                        values[b+5]=((num(b+5)-0.5)/1.5).clamp(0.0,1.0);
+                        for j in 6..=8{values[b+j]=((num(b+j)+24.0)/30.0).clamp(0.0,1.0);}
+                        let mask=rows[b+10].1.parse::<u32>().unwrap_or(0);
+                        for j in 0..8{cues.push(mask&(1<<j)!=0);}
+                        let mut bins=rows[b+11].1.split(',').map(|v|v.parse::<f32>().unwrap_or(0.0).clamp(0.0,1.0));
+                        for _ in 0..320{wave.push(bins.next().unwrap_or(0.0));}
+                    }
+                    values[56]=num(56).clamp(0.0,3.0);
+                    values[57]=num(57).clamp(0.0,1.0);
+                    values[58]=num(58).clamp(0.0,1.0);
+                    values[61]=num(61).clamp(0.0,9.0);
+                    for i in 72..116{values[i]=num(i);}
+                    values[120]=num(120);
+                    values[88]=values[88].clamp(0.,3.);values[89]=values[89].clamp(0.,4.);
+                    let state:Vec<slint::SharedString>=rows.iter().map(|(_,v,_)|v.as_str().into()).collect();
+                    if !refresh_model(&ui.get_dj_state(),&state){ui.set_dj_state(Rc::new(slint::VecModel::from(state)).into());}
+                    if !refresh_model(&ui.get_dj_values(),&values){ui.set_dj_values(Rc::new(slint::VecModel::from(values)).into());}
+                    if !refresh_model(&ui.get_dj_wave(),&wave){ui.set_dj_wave(Rc::new(slint::VecModel::from(wave)).into());}
+                    if !refresh_model(&ui.get_dj_cues(),&cues){ui.set_dj_cues(Rc::new(slint::VecModel::from(cues)).into());}
+                }
+            }
+            if app_name=="LIQUID LIGHT" {
+                let state=app.slint_rows();
+                if state.len()>=109 {
+                    let num=|idx:usize|state[idx].1.trim_end_matches('%').parse::<f32>().unwrap_or(0.0);
+                    let mut values=vec![num(64),num(65),num(66),num(40)*10.0,num(41),num(1),num(15),num(53),num(62),num(63),num(71),num(72),num(73),num(74),num(75)*10.0,num(76),num(77),num(78),num(79),num(80),num(81),num(86),num(87),num(88),num(89),num(90),num(91),num(92),num(6),num(2),num(47),num(106),num(94),num(95),num(97),num(100),num(51),num(52),num(69)];
+                    // Slots 0..38 stay stable. Detail faders address 39 + native row.
+                    values.extend((0..107).map(|row| match row {
+                        28|29=>num(row)*10.0,
+                        34=>state[row].1.trim_end_matches('°').parse::<f32>().unwrap_or(0.0).to_radians()*100.0,
+                        68=>state[row].1.trim_end_matches(":1").parse::<f32>().unwrap_or(0.0)*10.0,
+                        103=>state[row].1.trim_end_matches('°').parse::<f32>().unwrap_or(0.0),
+                        _=>num(row),
+                    }));
+                    values.extend([num(107),num(108)]);
+                    if !refresh_model(&ui.get_liquid_values(),&values){ui.set_liquid_values(Rc::new(slint::VecModel::from(values)).into());}
+                    let values:Vec<slint::SharedString>=state.iter().map(|(_,v,_)|v.as_str().into()).collect();
+                    if !refresh_model(&ui.get_liquid_state(),&values){ui.set_liquid_state(Rc::new(slint::VecModel::from(values)).into());}
+                }
+                if let Some(rgb)=portamax_sim::apps::liquid_light::take_preview(){
+                    let mut buf=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(portamax_sim::apps::liquid_light::THUMB_W,portamax_sim::apps::liquid_light::THUMB_H);
+                    for (dst,src) in buf.make_mut_slice().iter_mut().zip(rgb.chunks_exact(3)){*dst=slint::Rgba8Pixel{r:src[0],g:src[1],b:src[2],a:255};}
+                    ui.set_liquid_preview(slint::Image::from_rgba8(buf));
+                }
+            }
+            if app_name=="MILK" {
+                let state=app.slint_rows();
+                if state.len()>=25 {
+                    let mix=state[22].1.split('%').next().and_then(|v|v.parse::<f32>().ok()).unwrap_or(0.0);
+                    ui.set_milk_mix(mix);
+                    if state.len()>=37 {
+                        let fx:Vec<f32>=state[25..34].iter().map(|(_,v,_)|v.parse::<f32>().unwrap_or(0.0)).collect();
+                        if !refresh_model(&ui.get_milk_fx(),&fx){ui.set_milk_fx(Rc::new(slint::VecModel::from(fx)).into());}
+                    }
+                    if state.len()>=104 {
+                        let mut values=Vec::<f32>::with_capacity(9);
+                        values.push(state[71].1.parse().unwrap_or(0.0));
+                        for i in 0..8 { values.push(state[74+i*4].1.parse().unwrap_or(0.0)); }
+                        if !refresh_model(&ui.get_milk_mod_values(),&values){ui.set_milk_mod_values(Rc::new(slint::VecModel::from(values)).into());}
+                    }
+                    if state.len()>=118{ui.set_milk_video_opacity(state[107].1.parse::<f32>().unwrap_or(100.0));}
+                    if state.len()>=124{let values:Vec<f32>=state[120..124].iter().map(|(_,v,_)|v.parse::<f32>().unwrap_or(0.0)).collect();if !refresh_model(&ui.get_milk_generator_values(),&values){ui.set_milk_generator_values(Rc::new(slint::VecModel::from(values)).into());}}
+                    if state.len()>=129{ui.set_milk_demo_level(state[125].1.parse::<f32>().unwrap_or(35.0));}
+                    let values:Vec<slint::SharedString>=state.iter().map(|(_,v,_)|v.as_str().into()).collect();
+                    if !refresh_model(&ui.get_milk_state(),&values){ui.set_milk_state(Rc::new(slint::VecModel::from(values)).into());}
+                }
+                for (d,pixels) in portamax_sim::apps::milk::take_thumbnails().into_iter().enumerate(){
+                    if let Some(rgb)=pixels {
+                        let mut buf=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(portamax_sim::apps::milk::THUMB_W,portamax_sim::apps::milk::THUMB_H);
+                        for (dst,src) in buf.make_mut_slice().iter_mut().zip(rgb.chunks_exact(3)){*dst=slint::Rgba8Pixel{r:src[0],g:src[1],b:src[2],a:255};}
+                        let image=slint::Image::from_rgba8(buf);
+                        if d==0{ui.set_milk_preview_a(image);}else if d==1{ui.set_milk_preview_b(image);}else{ui.set_milk_video_preview(image);}
+                    }
+                }
+            }
             let asg_hint = {
                 let mut au = assign_for_timer.borrow_mut();
                 assign_post(&ui, &mut au, app.as_mut(), &app_name);
@@ -1974,6 +2225,17 @@ fn main() {
     });
 
     ui.show().unwrap();
+    if let Some(mode)=view_mode {
+        if mode==ViewMode::Fullscreen {ui.window().set_fullscreen(true);}
+        if let Some((w,h))=mode.size(&target_profile) {
+            ui.window().set_size(slint::PhysicalSize::new(w,h));
+            let size=ui.window().size();let scale=ui.window().scale_factor();
+            println!("ROVE {} request {w}x{h} px; actual {}x{} px, scale {scale}",mode.name(),size.width,size.height);
+            if size.width!=w || size.height!=h || (scale-mode.scale(&target_profile).unwrap()).abs()>0.01 {
+                eprintln!("ROVE: host window manager/backend has not confirmed the requested physical size and scale");
+            }
+        }
+    }
     println!("ROVE window shown; starting UI event loop");
     ui.run().unwrap();
 }

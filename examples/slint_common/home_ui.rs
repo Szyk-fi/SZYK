@@ -94,8 +94,71 @@ slint::slint! {
 
     import { BebotPanel } from "bebot_panel.slint";
     import { BloomPanel } from "bloom_panel.slint";
+    import { GpuLabPanel } from "gpu_lab_panel.slint";
+    import { MilkPanel } from "milk_panel.slint";
+    import { LiquidPanel } from "liquid_panel.slint";
+    import { DjPanel } from "dj_panel.slint";
+    import { PsychePanel } from "psyche_panel.slint";
 
     export component LiveHomeScreen inherits DeviceFrame {
+        in property <bool> rk3588-mode: false;
+        in property <bool> rk3588-screen-only: false;
+        rk3588-profile: root.rk3588-mode;
+        force-rk3588-panel: root.rk3588-screen-only;
+        out property <bool> gpu-lab-active: !root.on-home && !root.splash-active && root.active-app-name == "Prism 3D";
+        in-out property <int> gpu-lab-scene: 0;
+        in-out property <int> gpu-lab-quality: 2;
+        in-out property <bool> gpu-lab-paused: false;
+        in-out property <bool> gpu-lab-cap: true;
+        in-out property <bool> gpu-lab-demo: false;
+        in-out property <float> gpu-lab-intensity: 1.8;
+        in-out property <float> gpu-lab-zoom: 1.0;
+        in-out property <float> gpu-lab-palette: 0.0;
+        in property <image> gpu-lab-image;
+        in property <string> gpu-lab-stats: "Waiting for native WGPU renderer";
+        in property <string> gpu-lab-target: "RK3588S2 / Mali-G610 MC4 / 8 GiB LPDDR5";
+        in property <string> gpu-lab-host: "Host not measured";
+        out property <bool> milk-active: !root.on-home && !root.splash-active && root.active-app-name == "MILK";
+        in property <[string]> milk-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <float> milk-mix: 0;
+        in property <[float]> milk-mod-values: [0,0,0,0,0,0,0,0,0];
+        in property <[float]> milk-fx: [0,0,0,0,0,0,0,0,0];
+        in property <image> milk-preview-a;
+        in property <image> milk-preview-b;
+        in property <image> milk-video-preview;
+        in property <float> milk-video-opacity: 100;
+        in property <[float]> milk-generator-values: [45,50,25,65];
+        in property <float> milk-demo-level: 35;
+        callback milk-action(int,float);
+        out property <bool> liquid-active: !root.on-home && !root.splash-active && root.active-app-name == "LIQUID LIGHT";
+        in-out property <bool> liquid-advanced: false;
+        changed liquid-active => { root.liquid-advanced = false; if !root.liquid-active && root.liquid-portrait { root.liquid-portrait = false; root.liquid-rotate(false); } }
+        in property <[string]> liquid-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <[float]> liquid-values: [255,10,138,55,85,30,0,120,65,45,100,30,25,20,0,50,0,0,0,0,65,100,100,100,100,100,100,100,55,70,65,85,65,75,85,0,45,35,100,0,0,0,100,95,0,0,28,0,0,0,0,0,0,0,0,0,0,0,0,0,0,40,0,0,0,0,0,20,160,44,7,-4,100,36,100,71,70,0,0,0,0,50,50,0,0,55,0,0,0,0,0,0,0,70,0,0,100,55,72,55,80,0,0,0,0,0,0,80,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,80,0,0,0,0,0,0,0,25,100,0,0,0];
+        in property <image> liquid-preview;
+        callback liquid-action(int,float);
+        callback liquid-drip(float,float);
+        in-out property <bool> liquid-portrait: false;
+        callback liquid-rotate(bool);
+        out property <bool> dj-active: !root.on-home && !root.splash-active && root.active-app-name == "DJ";
+        in-out property <bool> dj-portrait: false;
+        portrait-panel: ((root.dj-active && root.dj-portrait) || (root.psyche-active && root.psyche-portrait) || (root.liquid-active && root.liquid-portrait)) && root.rk3588-screen-only;
+        out property <bool> psyche-active: !root.on-home && !root.splash-active && root.active-app-name == "PSYCHE";
+        in-out property <bool> psyche-portrait:false;
+        changed psyche-active => { if !root.psyche-active && root.psyche-portrait {root.psyche-portrait=false;root.psyche-rotate(false);} }
+        in property <[string]> psyche-state:["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <[float]> psyche-values:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+        in property <image> psyche-preview;
+        callback psyche-action(int,float);
+        callback psyche-touch(float,float);
+        callback psyche-rotate(bool);
+        changed dj-active => { if !root.dj-active && root.dj-portrait { root.dj-portrait = false; root.dj-rotate(false); } }
+        in property <[string]> dj-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+        in property <[float]> dj-values: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+        in property <[float]> dj-wave: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+        in property <[bool]> dj-cues: [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false];
+        callback dj-action(int,float);
+        callback dj-rotate(bool);
         // Boot sequence (SZYK -> ROVE, see startup_logo.rs): blanks the
         // title/breadcrumb/bottom bar entirely while a splash stage is
         // showing, same bare-screen look `os.rs`'s own `draw_splash`
@@ -144,7 +207,7 @@ slint::slint! {
         // Retro's full-screen game view -- see `DeviceFrame.hide-chrome`'s
         // own doc comment.
         boot-screen: root.splash-active;
-        hide-chrome: root.splash-active || (!root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45 || root.active-kind == 51)));
+        hide-chrome: root.splash-active || (root.liquid-active && !root.liquid-advanced) || (!root.on-home && ((root.active-kind == 30 && !root.retro-menu-visible) || (root.active-kind == 43 || root.active-kind == 44 || root.active-kind == 45 || root.active-kind == 51)));
         in-out property <color> live-accent: #FFA21F;
         in-out property <color> live-bg: #000000;
         // The active app's own text-ink color (white by default,
@@ -1166,6 +1229,12 @@ slint::slint! {
         // visible to this component's own generated Rust API.
         out property <length> live-display-width: root.display-width;
         out property <length> live-display-height: root.display-height;
+        out property <length> live-display-x: root.display-x;
+        out property <length> live-display-y: root.display-y;
+        // Only increase row capacity where the shared panel can actually fit it.
+        // Fixed bespoke panels retain their own row contract.
+        out property <int> live-menu-row-capacity: root.rk3588-mode && root.body-height >= 425px && root.active-kind == 0 && !root.flavour-list && !root.tape-list && !root.crt-list && !root.pc-active ? 6 : 5;
+        out property <int> live-home-row-capacity: root.rk3588-mode && root.body-height >= 425px ? 7 : 6;
         callback pad-toggled(int, bool);
         pad-pressed(i, down) => { root.pad-toggled(i, down); }
         callback knob1-clicked();
@@ -1304,7 +1373,50 @@ slint::slint! {
         ];
         pad-colors: root.live-pad-colors;
 
-        if !root.splash-active : Rectangle {
+        if root.gpu-lab-active : GpuLabPanel {
+            x: 0px; y: 0px; width: root.display-width; height: root.body-height;
+            scene <=> root.gpu-lab-scene;
+            quality <=> root.gpu-lab-quality;
+            paused <=> root.gpu-lab-paused;
+            capped <=> root.gpu-lab-cap;
+            demo <=> root.gpu-lab-demo;
+            intensity <=> root.gpu-lab-intensity;
+            zoom <=> root.gpu-lab-zoom;
+            palette <=> root.gpu-lab-palette;
+            picture: root.gpu-lab-image;
+            stats: root.gpu-lab-stats;
+            target-spec: root.gpu-lab-target;
+            host-spec: root.gpu-lab-host;
+        }
+        if root.milk-active : MilkPanel {
+            x: 0px; y: 0px; width: root.display-width; height: root.body-height;
+            state: root.milk-state; preview-a: root.milk-preview-a; preview-b: root.milk-preview-b; mix: root.milk-mix; fx-values: root.milk-fx; mod-values: root.milk-mod-values; video-preview: root.milk-video-preview; video-opacity: root.milk-video-opacity; generator-values: root.milk-generator-values; demo-level: root.milk-demo-level;
+            action(i,v) => { root.milk-action(i,v); }
+        }
+        if root.liquid-active && !root.liquid-advanced : LiquidPanel {
+            x:0px; y:0px; width:root.display-width; height:root.body-height;
+            state:root.liquid-state; values:root.liquid-values; preview:root.liquid-preview;
+            portrait:root.liquid-portrait; rotation-available:root.rk3588-screen-only;
+            rotate(tall)=>{root.liquid-portrait=tall;root.liquid-rotate(tall);}
+            action(i,v) => { root.liquid-action(i,v); }
+            drip(x,y) => { root.liquid-drip(x,y); }
+            pressure(kind,x,y) => { root.liquid-drip(kind == 1 ? 2.0 + x : kind == 2 ? 4.0 + x : 6.0,y); }
+            advanced => { root.liquid-advanced = true; }
+        }
+        if root.psyche-active : PsychePanel {
+            x:0px; y:0px; width:root.display-width; height:root.body-height;
+            state:root.psyche-state; values:root.psyche-values; preview:root.psyche-preview; portrait:root.psyche-portrait;
+            action(i,v)=>{root.psyche-action(i,v);}
+            touch-image(x,y)=>{root.psyche-touch(x,y);}
+            rotate(v)=>{root.psyche-portrait=v;root.psyche-action(34,v?1.0:0.0);root.psyche-rotate(v);}
+        }
+        if root.dj-active : DjPanel {
+            x:0px; y:0px; width:root.display-width; height:root.body-height;
+            state:root.dj-state; values:root.dj-values; waveform:root.dj-wave; cues:root.dj-cues; portrait:root.dj-portrait;
+            action(i,v)=>{root.dj-action(i,v);}
+            rotate(v)=>{root.dj-portrait=v;root.dj-rotate(v);}
+        }
+        if !root.splash-active && !root.gpu-lab-active && !root.milk-active && !root.dj-active && !root.psyche-active && (!root.liquid-active || root.liquid-advanced) : Rectangle {
         HorizontalLayout {
             // Retro's full-screen game view needs the video edge to
             // edge, not just chrome-free -- see `hide-chrome`'s doc
@@ -1362,7 +1474,8 @@ slint::slint! {
                 }
             }
             if root.on-home && !root.home-tiles && root.launcher-style == 0 : LauncherPanel {
-                width: parent.width - 36px;names:root.home-names;ids:root.home-ids;running:root.home-running;selected:root.home-selected;
+                width: parent.width - 36px; native-wide: root.rk3588-mode && root.display-width >= 950px;
+                names:root.home-names;ids:root.home-ids;running:root.home-running;selected:root.home-selected;
                 offset:root.home-offset;scroll-to(p)=>{root.home-scroll-to(p);}
                 category:root.home-category;total:root.home-total;count:root.home-count;above:root.home-more-above;below:root.home-more-below;
                 title:root.home-title;description:root.home-description;family:root.home-family;
@@ -4293,6 +4406,11 @@ slint::slint! {
         }
 
         // Hydra's flavoured screen draws its own scale keys inside the water window's layout: no second panel on top of it.
+        if root.liquid-active && root.liquid-advanced : Rectangle {
+            x:root.display-width - 112px; y:0px; width:108px; height:28px; background:#243747; border-radius:4px;
+            Text { text:"LIVE PIPETTE"; color:#ffffff; horizontal-alignment:center; vertical-alignment:center; font-size:11px; }
+            TouchArea { clicked => { root.liquid-advanced = false; } }
+        }
         if root.scale-visible && !root.on-home && !root.splash-active && !(root.flavour.on && root.active-app-name == "Hydra") : ScalePanel {
             x: root.active-kind == 29 ? 278px : (root.active-kind == 31 || root.active-kind == 33 || root.active-kind == 34) ? 338px : max(278px, (root.display-width - 56px) * 0.48) + 38px; y: 4px;
             width: root.display-width - self.x - 18px; height: root.body-height - 8px;

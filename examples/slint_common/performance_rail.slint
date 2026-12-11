@@ -1,0 +1,21 @@
+// Beads-style shallow navigation: one absolute-touch horizontal selector.
+// It selects a control bank, not a page or a modal view.
+export component PerformanceRail inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> selected;
+    callback select-bank(int);
+    background:#101010; border-width:1px; border-color:#303030;
+    HorizontalLayout {
+        spacing:2px; padding:2px;
+        for label[i] in root.labels: Rectangle {
+            horizontal-stretch:1; min-width:0px;
+            background:root.selected==i?#c7dca2:#171717;
+            Text {text:label; font-size:11px; font-family:"Space Grotesk"; font-weight:600; color:root.selected==i?#080808:#bbbbbb; horizontal-alignment:center; vertical-alignment:center; overflow:elide;}
+        }
+    }
+    TouchArea {
+        function bank-at()->int {return self.width>0px ? min(root.labels.length - 1,max(0,floor(self.mouse-x/self.width*root.labels.length))):0;}
+        pointer-event(e)=>{if e.kind==PointerEventKind.down {root.select-bank(self.bank-at());}}
+        moved=>{if self.pressed {root.select-bank(self.bank-at());}}
+    }
+}

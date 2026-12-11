@@ -438,7 +438,10 @@ fn generate_app_modules() {
         println!("cargo:rerun-if-changed={}", path.display());
         writeln!(out, "#[path = {:?}]\npub mod {name};", path.display().to_string()).unwrap();
         let text = std::fs::read_to_string(path).unwrap_or_default();
-        if text.contains("pub fn create(ctx: &crate::app::AppContext") {
+        // Whitespace in a Rust signature must not decide whether an app is installed.
+        // Keep the existing factory contract, but accept compact or multiline formatting.
+        let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        if compact.contains("pubfncreate(ctx:&crate::app::AppContext") {
             factories.push(name.clone());
         }
     }

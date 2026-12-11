@@ -50,7 +50,9 @@ fn render_sd_card() {
     std::env::set_var("PORTAMAX_SD_DIR", &scratch);
 }
 
-pub fn render(directory: &str) {
+pub fn render(directory: &str) { render_profile(directory, false); }
+pub fn render_1080p(directory: &str) { render_profile(directory, true); }
+fn render_profile(directory: &str, native_1080p: bool) {
     // The audit drives the real map, which saves patches: keep them out of the real saves.
     let scratch = std::env::temp_dir().join(format!("portamax-render-saves-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&scratch);
@@ -64,9 +66,20 @@ pub fn render(directory: &str) {
     let ui = LiveHomeScreen::new().unwrap();
     ui.set_splash_active(false);
     ui.set_preview_render(true);
+    ui.set_rk3588_mode(native_1080p);
+    ui.set_rk3588_screen_only(native_1080p);
     ui.show().unwrap();
+    if native_1080p {
+        ui.window().dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
+        window.set_size(PhysicalSize::new(1920,1080));
+        slint::platform::update_timers_and_animations();
+        assert!((ui.window().scale_factor() - 2.0).abs() < 0.01);
+    }
     std::fs::create_dir_all(directory).unwrap();
     render_sd_card();
+    // Legacy pointer fixtures use fixed 800x480 coordinates; do not run them against
+    // this new profile and claim a touch pass. The native audit renders actual app states.
+    if !native_1080p {
     if std::env::var("PORTAMAX_ONLY_LAUNCHER_ICONS").is_ok() { verify_launcher_icons(&ui, &window, directory); verify_launcher_find_and_tour(&ui, &window, directory); return; }
     if std::env::var("PORTAMAX_ONLY_COPIES").is_ok() { verify_map_copies(&ui, &window, directory); return; }
     if std::env::var("PORTAMAX_ONLY_ROW_SHAPES").is_ok() { verify_row_shapes(&ui, &window, directory); verify_gap_app_shapes(&ui, &window, directory); return; }
@@ -107,12 +120,14 @@ pub fn render(directory: &str) {
         }
         return;
     }
+    }
     // PORTAMAX_PREVIEWS_ONLY=1: only the play screen of each app at 800x480 (the source of assets/app_previews, see
     // tools/gen_app_previews.sh); no menu view, no other sizes, no launcher or touch checks.
-    let previews_only = std::env::var("PORTAMAX_PREVIEWS_ONLY").is_ok();
-    if !previews_only { verify_parameter_hit_targets(&ui, &window); }
+    let previews_only = !native_1080p && std::env::var("PORTAMAX_PREVIEWS_ONLY").is_ok();
+    if !previews_only && !native_1080p { verify_parameter_hit_targets(&ui, &window); }
     let manifests = manifest::discover(std::path::Path::new(APPS_DIR));
     let mut report = String::from("app,view,width,height\n");
+    let sizes: &[(u32,u32)] = if native_1080p { &[(1920,1080)] } else { &[(800,480), (1000,600), (1530,664), (1600,900)] };
     for manifest in &manifests {
         if let Ok(filter) = std::env::var("PORTAMAX_RENDER_APP") {
             if !filter.split(',').any(|name| name == manifest.name || name == manifest.id) { continue; }
@@ -226,12 +241,29 @@ pub fn render(directory: &str) {
             apply_scale_visual(&ui, app.slint_scale_info());
             apply_play_column(&ui, app.play_column());
             apply_instrument_visual(&ui, app.slint_extra());
-            for (w, h) in [(800,480), (1000,600), (1530,664), (1600,900)] {
+            if native_1080p {
+                // Use the same capacity and page mapping as the live host.
+                let wide = ui.get_active_kind() == 0;
+                let visible = if wide { ui.get_live_menu_row_capacity().max(1) as usize } else { VISIBLE_ROWS };
+                let (rows, sel, above, below, top, total) = menu_window(app.as_mut(), wide, visible);
+                ui.set_row_names(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.0.clone().into()).collect::<Vec<slint::SharedString>>())).into());
+                ui.set_row_values(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.1.clone().into()).collect::<Vec<slint::SharedString>>())).into());
+                ui.set_row_is_group(Rc::new(slint::VecModel::from(rows.iter().map(|r| r.2).collect::<Vec<_>>())).into());
+                ui.set_selected_row(sel as i32); ui.set_more_above(above); ui.set_more_below(below);
+                ui.set_menu_top(top as i32); ui.set_menu_total(total as i32); ui.set_menu_visible(visible as i32);
+            }
+            for &(w, h) in sizes {
                 if previews_only && w != 800 { continue; }
                 window.set_size(PhysicalSize::new(w,h));
                 slint::platform::update_timers_and_animations();
-                assert_eq!(ui.get_live_display_width(), if w < 1530 {w as f32} else {800.});
-                assert_eq!(ui.get_live_display_height(), if w < 1530 {h as f32} else {480.});
+                if native_1080p {
+                    assert!((ui.get_live_display_width() - 960.0).abs() < 0.1, "{}: logical viewport width",manifest.id);
+                    assert!((ui.get_live_display_height() - 540.0).abs() < 0.1, "{}: logical viewport height",manifest.id);
+                    assert!(ui.get_live_display_x().abs() < 0.1 && ui.get_live_display_y().abs() < 0.1, "{}: viewport origin",manifest.id);
+                } else {
+                    assert_eq!(ui.get_live_display_width(), if w < 1530 {w as f32} else {800.});
+                    assert_eq!(ui.get_live_display_height(), if w < 1530 {h as f32} else {480.});
+                }
                 let slug = format!("{}-{}-{w}x{h}", manifest.id, if menu {"menu"} else {"play"});
                 save(&window, directory, &slug, w, h);
                 report.push_str(&format!("{},{},{w},{h}\n",manifest.id,if menu {"menu"} else {"play"}));
@@ -252,10 +284,15 @@ pub fn render(directory: &str) {
         ui.set_home_title(manifests[0].name.as_str().into());
         ui.set_home_description(manifests[0].description.as_str().into());
         ui.set_home_names(Rc::new(slint::VecModel::from(manifests.iter().take(6).map(|m|m.name.clone().into()).collect::<Vec<slint::SharedString>>())).into());
-        for (w,h) in [(800,480),(1530,664)] {
+        let chrome_sizes: &[(u32,u32)] = if native_1080p { &[(1920,1080)] } else { &[(800,480),(1530,664)] };
+        for &(w,h) in chrome_sizes {
             window.set_size(PhysicalSize::new(w,h)); slint::platform::update_timers_and_animations();
             save(&window,directory,&format!("{name}-{w}x{h}"),w,h);
         }
+    }
+    if native_1080p {
+        std::fs::write(std::path::Path::new(directory).join("coverage.csv"),report).unwrap();
+        return;
     }
     verify_launcher_touch(&ui, &window);
     verify_launcher_icons(&ui, &window, directory);

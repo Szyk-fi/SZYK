@@ -628,13 +628,6 @@ No ports (a screen-only app).
 | in | Braids: Level | level | works | measured: driving it changes the sound |
 | out | audio Braids | audio | works | audible in the audit |
 
-### Busker
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | audio | audio | wired | takes another app's audio (contract test) |
-| out | audio Busker | audio | wired | declared on the AudioBus |
-
 ### Cairn
 
 | dir | port | kind | status | note |
@@ -905,21 +898,6 @@ No ports (a screen-only app).
 | in | Flock: Lift | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Flock | audio | works | audible in the audit |
 
-### Foundry
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Foundry: Density | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Foundry: Chaos | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Foundry: Tension | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Foundry: Lane 1–8 Trig (8) | gate/trig | wired | the app holds the input; the audit cannot drive it generically |
-| in | Foundry: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| out | audio Foundry | audio | works | audible in the audit |
-| out | notes Foundry Hits | notes | works | notes seen in the audit |
-| out | Foundry: Lane 1–8 Gate (8) | gate/trig | works/unverified | moved in the audit |
-| out | Foundry: Velocity | CV | works | moved in the audit |
-
 ### Gearbox
 
 | dir | port | kind | status | note |
@@ -1004,21 +982,6 @@ No ports (a screen-only app).
 | n/a | Trig | - | n/a | the player surface: it is what plays (see V/Oct). |
 | n/a | Level | - | n/a | the player surface: the Mixer strip is its level. |
 | n/a | Gate Out | - | n/a | its notes already leave through the Notes cable and through the Pads node's V/Oct, Gate and Trig outputs. |
-
-### Leviathan
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Leviathan: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Leviathan: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Leviathan: Level | level | works | measured: driving it changes the sound |
-| in | Leviathan: Size | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Leviathan: Dread | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Leviathan: Impact | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Leviathan: Rise | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Leviathan: Drop | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Leviathan | audio | works | audible in the audit |
 
 ### Membrane
 
@@ -1353,22 +1316,6 @@ No ports (a screen-only app).
 | in | Tank: Mic X | CV | wired | the app holds the input; the audit cannot drive it generically |
 | in | Tank: Mic Y | CV | wired | the app holds the input; the audit cannot drive it generically |
 | out | audio Tank | audio | works | audible in the audit |
-
-### Tectonic
-
-| dir | port | kind | status | note |
-|---|---|---|---|---|
-| in | notes | notes | works | a held note makes sound |
-| in | Tectonic: V/Oct | V/Oct | works | measured: driving it changes the sound |
-| in | Tectonic: Trig | gate/trig | works | measured: driving it changes the sound |
-| in | Tectonic: Level | level | works | measured: driving it changes the sound |
-| in | Tectonic: Pressure | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tectonic: Drift | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tectonic: Cutoff | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tectonic: Drive | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tectonic: Weight | CV | wired | the app holds the input; the audit cannot drive it generically |
-| in | Tectonic: Quake | CV | wired | the app holds the input; the audit cannot drive it generically |
-| out | audio Tectonic | audio | works | audible in the audit |
 
 ### Terrain
 
@@ -1873,6 +1820,12 @@ No ports (a screen-only app).
 | out | audio Blinds: Out 4 | audio | wired | declared on the AudioBus |
 | out | Blinds: Out 1–4 (4) | CV | works | moved in the audit |
 
+### DJ
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| out | audio DJ | audio | unverified | declared and published by native DSP; native audit not run |
+
 ### Ears
 
 | dir | port | kind | status | note |
@@ -1953,6 +1906,14 @@ No ports (a screen-only app).
 | out | Links: Sum 1–2 (2) | CV | unverified | declared; did not move in the generic scenario |
 | out | Links: Mix | level | unverified | declared; did not move in the generic scenario |
 
+### LIQUID LIGHT
+
+No ports (a screen-only app).
+
+### MILK
+
+No ports (a screen-only app).
+
 ### Peaks
 
 | dir | port | kind | status | note |
@@ -1975,7 +1936,15 @@ No ports (a screen-only app).
 | out | audio Podcast | audio | wired | declared on the AudioBus |
 | out | audio Podcast Mix-Minus | audio | wired | declared on the AudioBus |
 
+### Prism 3D
+
+No ports (a screen-only app).
+
 ### Probe
+
+No ports (a screen-only app).
+
+### PSYCHE
 
 No ports (a screen-only app).
 
@@ -2101,4 +2070,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-145 apps. Port rows: 403 works, 812 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.
+146 apps. Port rows: 387 works, 795 wired, 127 unverified, 0 declared only, 0 missing, 15 n/a.

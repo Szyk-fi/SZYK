@@ -1,0 +1,34 @@
+# BB hardware checkpoint: design target, not a released board.
+name = "ROVE BB"
+soc = "RK3588S2"
+arch = "aarch64"
+performance_cores = 4
+efficiency_cores = 4
+performance_core = "Cortex-A76"
+efficiency_core = "Cortex-A55"
+performance_max_mhz = 2400
+efficiency_max_mhz = 1800
+gpu = "Mali-G610 MC4"
+gpu_cores = 4
+npu_tops_int8 = 6
+ram_gib = 8
+ram_type = "LPDDR5"
+panel_width = 1920
+panel_height = 1080
+panel_scale = 2.0
+panel_module = "DisplayV DV-O070-N-1008"
+panel_interface = "4-lane MIPI DSI"
+case_width_mm = 260
+case_height_mm = 100
+pads = 16
+pad_mm = 20
+cartridge_slots = 4
+right_hand_sensor = "TMF8829"
+left_hand_sensor = false
+platter = false
+shoulder_buttons = false
+# Engineering budgets, not measured/qualified performance:
+target_fps = 60
+audio_rate_hz = 48000
+audio_period_frames = 128
+gpu_lab_budget_mib = 64

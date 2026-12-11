@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(rove_liquid_light LANGUAGES CXX)
+find_package(SDL2 CONFIG REQUIRED)
+find_package(OpenGL REQUIRED)
+find_package(Threads REQUIRED)
+add_executable(rove-liquid-light main.cpp)
+target_compile_features(rove-liquid-light PRIVATE cxx_std_17)
+target_link_libraries(rove-liquid-light PRIVATE SDL2::SDL2 OpenGL::GL Threads::Threads)

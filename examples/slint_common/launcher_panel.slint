@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 export component LauncherPanel inherits Rectangle {
+    in property <bool> native-wide: false;
     in property <[string]> names; in property <[int]> ids; in property <[bool]> running;
     in property <int> selected; in property <int> category; in property <int> total; in property <int> count;
     in property <int> offset;
@@ -18,8 +19,8 @@ export component LauncherPanel inherits Rectangle {
     callback find-toggle(); callback find-key(string); callback tour();
     background:#000000;
     HorizontalLayout {spacing:18px;padding-top:7px;padding-bottom:9px;
-        HorizontalLayout { width:168px; spacing:6px;
-        VerticalLayout {width:146px;spacing:2px;
+        HorizontalLayout { width:root.native-wide?184px:168px; spacing:6px;
+        VerticalLayout {width:root.native-wide?162px:146px;spacing:2px;
             for name[i] in ["ALL APPS","INSTRUMENTS","EFFECTS","SEQUENCING","LIBRARY","UTILITIES","CV TOOLS","RECENT"] : Rectangle {
                 height:36px;border-radius:4px;background:root.category==i&&root.find-query==""?root.accent:#ffffff08;
                 Text {x:12px;text:name;color:root.category==i&&root.find-query==""?#000000:#FFFFFF;font-size:14px;letter-spacing:0.5px;font-weight:root.category==i?700:500;vertical-alignment:center;}
@@ -56,7 +57,7 @@ export component LauncherPanel inherits Rectangle {
         }
         }
         HorizontalLayout { spacing: 3px;
-        Rectangle { width:260px;
+        Rectangle { width:root.native-wide?316px:260px;
         VerticalLayout {spacing:5px;
             HorizontalLayout {height:22px;Text {text:root.find-query!=""?"FIND: "+root.find-query+"  ("+root.count+")":(root.count==root.total?root.count+" APPS":root.count+" OF "+root.total+" APPS");color:root.find-query!=""?root.accent:#8e8e96;font-size:12px;overflow:elide;}Text {text:(root.above?"↑ ":"")+(root.below?"↓":"");color:root.accent;horizontal-alignment:right;font-size:12px;}}
             for name[i] in root.names : Rectangle {height:44px;border-radius:5px;background:i==root.selected?root.accent:#ffffff06;
@@ -111,7 +112,7 @@ export component LauncherPanel inherits Rectangle {
         if !root.find-open : VerticalLayout {spacing:root.has-preview?7px:10px;
             Text {visible:!root.has-preview;height:root.has-preview?0px:22px;text:root.family;color:#b0b0b8;font-size:14px;letter-spacing:1px;}
             // The selected app's picture, large and centred; it gives way (down to 84px) when a long title or description needs the room.
-            Rectangle {min-height:root.has-preview?124px:(root.detail-has-icon?84px:0px);preferred-height:root.has-preview?162px:(root.detail-has-icon?124px:0px);max-height:root.has-preview?170px:(root.detail-has-icon?150px:0px);vertical-stretch:0;
+            Rectangle {min-height:root.has-preview?124px:(root.detail-has-icon?84px:0px);preferred-height:root.has-preview?(root.native-wide?194px:162px):(root.detail-has-icon?124px:0px);max-height:root.has-preview?(root.native-wide?202px:170px):(root.detail-has-icon?150px:0px);vertical-stretch:0;
                 // A tiny device screen: dark bezel, accent rim, the app's own play screen inside. Tap it to open the app.
                 if root.has-preview : Rectangle {background:#111114;border-radius:9px;border-width:2px;border-color:root.preview-accent;
                     Rectangle {x:4px;y:4px;width:parent.width - 8px;height:parent.height - 8px;border-radius:5px;clip:true;background:#000000;

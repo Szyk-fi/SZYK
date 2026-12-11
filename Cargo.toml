@@ -174,4 +174,4 @@ libc = "0.2"
 cc = "1.4.6"
 
 [dev-dependencies]
-slint = "1.18.0"
+slint = { version = "~1.18.0", features = ["unstable-wgpu-30", "renderer-femtovg-wgpu"] }
