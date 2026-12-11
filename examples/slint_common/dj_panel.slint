@@ -343,7 +343,8 @@ export component DjPanel inherits Rectangle {
     callback rotate(bool);
     callback action(int,float);
     // Design basis 800x432; follows whatever body the shell gives this panel.
-    property <float> k:max(0.5, min(root.width/900px, root.height/540px));
+    // Portrait is a tall 540x900 design, not the landscape one squeezed: the same physical controls come out about 1.5x bigger.
+    property <float> k:root.portrait ? max(0.5, min(root.width/660px, root.height/900px)) : max(0.5, min(root.width/900px, root.height/540px));
     property <int> bank:round(root.values[89]);
     // MORE opens the BEAT / LOOP / CURVE / STEMS drawer; closed, the main mix controls stay in front.
     property <bool> more:false;
