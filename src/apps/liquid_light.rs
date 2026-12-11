@@ -71,7 +71,7 @@ impl LiquidLight{
   if self.child.is_some(){return;}
   let dir=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/liquid-light");
   let exe=std::env::var_os("ROVE_LIQUID_HELPER").map(PathBuf::from).unwrap_or_else(||dir.join("build/rove-liquid-light"));
-  let mut c=match Command::new(&exe).arg(dir).arg("--control").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{eprintln!("LIQUID LIGHT cannot launch {}: {e}",exe.display());self.status=format!("Build projector: {e}");return;}};
+  let mut c=match Command::new(&exe).arg(dir).arg("--control").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>{eprintln!("LIQUID LIGHT cannot launch {}: {e}. Build it with tools/liquid-light/build.sh (needs SDL2 and OpenGL), or set ROVE_LIQUID_HELPER.",exe.display());self.status=format!("Projector not built: run tools/liquid-light/build.sh ({e})");return;}};
   self.projector_error=std::sync::Arc::new(Mutex::new(None));
   let errors=self.projector_error.clone();
   if let Some(err)=c.stderr.take(){std::thread::spawn(move||{

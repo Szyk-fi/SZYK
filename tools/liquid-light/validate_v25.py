@@ -14,6 +14,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--helper", type=Path, default=ROOT / "build/rove-liquid-light")
     args = p.parse_args()
+    if not args.helper.exists():
+        print(f"SKIP: projector not built ({args.helper}); run tools/liquid-light/build.sh")
+        return 0
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
         p.error("FFmpeg and ffprobe required")

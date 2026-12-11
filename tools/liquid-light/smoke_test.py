@@ -19,6 +19,10 @@ def main():
     args = parser.parse_args()
     root = pathlib.Path(__file__).resolve().parent
     helper = (args.helper or root / "build/rove-liquid-light").resolve()
+    if not helper.exists():
+        # Not a failure: the projector is a separate native program that is only built on a machine with SDL2 + OpenGL.
+        print(f"SKIP: projector not built ({helper}); run tools/liquid-light/build.sh")
+        raise SystemExit(0)
     with tempfile.TemporaryDirectory(prefix="ll-studio-test-") as directory:
         path = pathlib.Path(directory)
         env = os.environ.copy()
