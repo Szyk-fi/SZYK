@@ -55,7 +55,7 @@ component LiquidFader inherits Rectangle {
             height: parent.height; background: #f1ce96; border-radius: 2px;
         }
         if root.minimum < 0 && root.maximum > 0 : Rectangle { x: parent.width * (0 - root.minimum)/(root.maximum - root.minimum); width:1px; y:-3px; height:12px; background:#a0a0a0; }
-        Rectangle { x: clamp((root.value - root.minimum)/max(.001,root.maximum - root.minimum),0,1)*max(0px,parent.width - 8px); y:-2px; width:8px; height:10px; border-radius:2px; background:#fff1d2; }
+        Rectangle { x: clamp((root.value - root.minimum)/max(0.001,root.maximum - root.minimum),0,1)*max(0px,parent.width - 8px); y:-2px; width:8px; height:10px; border-radius:2px; background:#fff1d2; }
     }
     finger := TouchArea {
         x: 0; y: 0; width: parent.width; height: parent.height;
@@ -299,7 +299,7 @@ export component LiquidPanel inherits Rectangle {
                             background: root.dye-colours[dye-index]; border-radius: min(self.width,self.height)/2;
                             border-width: root.state[39] == root.dye-names[dye-index] ? 2px : 1px;
                             border-color: root.state[39] == root.dye-names[dye-index] ? #ffffff : #383838;
-                            TouchArea { clicked => { root.pressure(0,0,0); root.action(r*12+k<12 ? 180+r*12+k : 100+r*12+k-12,0); root.tool=0; } }
+                            TouchArea { clicked => { root.pressure(0,0,0); root.action(r*12+k<12 ? 180+r*12+k : 100+r*12+k - 12,0); root.tool=0; } }
                         }
                     }
                 }
