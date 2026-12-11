@@ -20,7 +20,7 @@ pub fn tap(buffer:&[f32],channels:usize,sample_rate:f32){
   if count>0.{for k in 0..4{let target=((energy[k]/count).sqrt()*[5.,6.,7.,9.][k]).clamp(0.,1.);let rate=if target>f[3+k]{0.7}else{0.18};let old=f[3+k];f[3+k]=old+(target-old)*rate;AUDIO_BANDS[k].store(f[3+k].to_bits(),Ordering::Relaxed);}AUDIO_SEQ.fetch_add(1,Ordering::Release);}
  });
 }
-pub const THUMB_W:u32=320;pub const THUMB_H:u32=180;
+pub const THUMB_W:u32=640;pub const THUMB_H:u32=360;
 static PREVIEW:Mutex<Option<Vec<u8>>>=Mutex::new(None);
 pub fn take_preview()->Option<Vec<u8>>{PREVIEW.lock().ok()?.take()}
 // The panel consumes PREVIEW with take_preview(); the 4K viewer and any other reader (DJ visuals)

@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 #include "../milk/preview_pipe.hpp"
 // Downsample on the GPU, then asynchronously transfer only a small monitor.
 // Never wait for a GPU fence: an overdue preview is dropped.
@@ -8,7 +9,9 @@ class LiquidPreview {
  unsigned next=0;
  bool enabled=false;
 public:
- static constexpr int W=320,H=180,Bytes=W*H*3;
+ // 640x360 is a 3x enlargement to the 1080p panel and 6x to the 4K viewer (was 320x180). Keep in step
+ // with THUMB_W/THUMB_H in src/apps/liquid_light.rs: the receiver rejects any other frame size.
+ static constexpr int W=640,H=360,Bytes=W*H*3;
  explicit LiquidPreview(bool on):enabled(on){
   if(!on)return;
   glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);
@@ -30,7 +33,7 @@ public:
    if(status==GL_WAIT_FAILED)continue;
    glBindBuffer(GL_PIXEL_PACK_BUFFER,pbo[k]);
    auto src=static_cast<const unsigned char*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,Bytes,GL_MAP_READ_BIT));
-   if(src){std::array<unsigned char,Bytes> rgb{};for(int y=0;y<H;y++)std::copy_n(src+(H-1-y)*W*3,W*3,rgb.data()+y*W*3);glUnmapBuffer(GL_PIXEL_PACK_BUFFER);pipe.frame(0,rgb.data(),rgb.size());}
+   if(src){static std::vector<unsigned char> rgb(Bytes);for(int y=0;y<H;y++)std::copy_n(src+(H-1-y)*W*3,W*3,rgb.data()+y*W*3);glUnmapBuffer(GL_PIXEL_PACK_BUFFER);pipe.frame(0,rgb.data(),rgb.size());}
    glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
   }
  }

@@ -1,7 +1,7 @@
 //! Liquid Light on the 4K viewer: the projector's picture, full screen, nothing else.
 //!
-//! The projector sends a 320x180 preview; the viewer canvas is 1920x1080 (2x to the 4K output), so
-//! the picture is enlarged 6x. Nearest-neighbour would show blocks, so this interpolates bilinearly
+//! The projector sends a 640x360 preview; the viewer canvas is 1920x1080 (2x to the 4K output), so
+//! the picture is enlarged 3x. Nearest-neighbour would show blocks, so this interpolates bilinearly
 //! (fixed point, no allocation). The fluid is soft by nature, so the interpolation costs nothing
 //! visible; a sharper picture needs the projector to render at a higher preview size.
 use crate::viewer::{ViewerFrame, HEIGHT, WIDTH};
