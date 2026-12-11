@@ -31,7 +31,12 @@ const FIXED_ROWS:usize=122;
 const LIB_BASE:usize=FIXED_ROWS;
 const LIB_ROWS_PER_TRACK:usize=4;
 const STEM_BASE:usize=LIB_BASE+4+8*LIB_ROWS_PER_TRACK;
-const MODEL_ROWS:usize=STEM_BASE+DECKS;
+/// Tracks per library page. Rows 0..8 keep their original model slots; rows 8.. live after everything else
+/// (EXTRA_BASE, EXTRA_VISUAL) so the indices the rest of the panel reads never move.
+const LIB_PAGE:usize=14;
+const EXTRA_BASE:usize=STEM_BASE+DECKS;
+const MODEL_ROWS:usize=EXTRA_BASE+(LIB_PAGE-8)*LIB_ROWS_PER_TRACK;
+const EXTRA_VISUAL:usize=STEM_VISUAL+20+12;
 // slint_visual layout after the four decks: 20 library floats, then each deck's four stem gains.
 const STEM_VISUAL:usize=4*VISUAL_PER_DECK+20;
 // Command codes for the library (kept clear of the deck ops at 100..=199).
@@ -144,7 +149,7 @@ impl DjApp {
             output:bus.register("DJ"),selected:0,focus:0,held:[false;16],lib:library::Library::load(&library::cache_file()),query:library::Query::default(),view:vec![],analysing:false,saved_at:0,page:0,scanning:false,tx,rx,status:"Open LIBRARY to load tracks".into(),prep_tx,recorder:record::Recorder::new()}.with_view()
     }
     fn with_view(mut self)->Self{self.rebuild_view();self}
-    fn rebuild_view(&mut self){self.view=self.lib.view(&self.query);let pages=self.view.len().div_ceil(8).max(1);self.page=self.page.min(pages-1);}
+    fn rebuild_view(&mut self){self.view=self.lib.view(&self.query);let pages=self.view.len().div_ceil(LIB_PAGE).max(1);self.page=self.page.min(pages-1);}
     /// Index of the track on `deck` in the library, so MATCH can rank against it.
     fn deck_track(&self,deck:usize)->Option<usize>{
         let path=self.decks[deck].lock().unwrap().track_path.clone()?;
@@ -169,10 +174,10 @@ impl DjApp {
     fn jump_to_letter(&mut self,letter:usize){
         let first=|t:&library::Track|{let s=if self.query.sort==library::Sort::Artist&&!t.artist.is_empty(){&t.artist}else{&t.title};s.chars().next().map(|c|c.to_ascii_uppercase()).unwrap_or(' ')};
         let want=|c:char|if letter==0{!c.is_ascii_alphabetic()}else{c==(b'A'+letter as u8-1) as char};
-        if let Some(pos)=self.view.iter().position(|&i|want(first(&self.lib.tracks[i]))){self.page=pos/8;}
+        if let Some(pos)=self.view.iter().position(|&i|want(first(&self.lib.tracks[i]))){self.page=pos/LIB_PAGE;}
     }
     fn save_library(&mut self){if let Err(e)=self.lib.save(&library::cache_file()){self.status=format!("Library save failed: {e}")}}
-    fn load(&mut self,i:usize){let Some(&idx)=self.view.get(self.page*8+i)else{return};let Some(path)=self.lib.tracks.get(idx).map(|t|t.path.clone())else{return};let k=self.selected;
+    fn load(&mut self,i:usize){let Some(&idx)=self.view.get(self.page*LIB_PAGE+i)else{return};let Some(path)=self.lib.tracks.get(idx).map(|t|t.path.clone())else{return};let k=self.selected;
         {let mut d=self.decks[k].lock().unwrap();if d.busy{return}d.busy=true;d.playing=false;d.status="Loading…".into();}
         let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0,|d|d.as_secs());
         self.lib.record_play(&path,now);
@@ -240,7 +245,7 @@ impl DjApp {
             0..=3=>self.selected=cmd as usize,
             4=>self.scan(),
             5=>self.page=self.page.saturating_sub(1),
-            6=>{if (self.page+1)*8<self.view.len(){self.page+=1}},
+            6=>{if (self.page+1)*LIB_PAGE<self.view.len(){self.page+=1}},
             CMD_LETTER..=90=>self.jump_to_letter((cmd-CMD_LETTER) as usize),
             CMD_SORT..=97=>{let s=library::Sort::ALL[(cmd-CMD_SORT) as usize];if self.query.sort==s{self.query.descending=!self.query.descending}else{self.query.sort=s;self.query.descending=false}
                 if s==library::Sort::Match{self.query.reference=self.deck_track(self.selected)}self.page=0;self.rebuild_view();},
@@ -268,7 +273,7 @@ impl DjApp {
             7=>self.silence(),
             8=>{if self.bank==0{self.focus=0;}self.cross.set(v.clamp(0.,1.));},
             9=>{if self.bank==0{self.focus=1;}self.master.set(v.clamp(0.,1.));},
-            10..=17=>self.load((cmd-10) as usize),
+            10..=23=>self.load((cmd-10) as usize),
             30..=34=>{let bank=(cmd-30) as usize;if self.bank!=bank{self.bank=bank;self.focus=0;}},
             35..=38=>self.curve.store((cmd-35) as usize,Ordering::Relaxed),
             40..=43=>self.sync_to((cmd-40) as usize),
@@ -347,9 +352,9 @@ impl DjApp {
         }
         r.extend([("Deck".into(),self.selected.to_string(),false),("Crossfader".into(),format!("{:.3}",self.cross.get()),false),
             ("Master".into(),format!("{:.3}",self.master.get()),false),("Library".into(),self.status.clone(),false),
-            ("Page".into(),format!("{} / {}",self.page+1,self.view.len().div_ceil(8).max(1)),false),("Focused slider".into(),self.focus.to_string(),false)]);
+            ("Page".into(),format!("{} / {}",self.page+1,self.view.len().div_ceil(LIB_PAGE).max(1)),false),("Focused slider".into(),self.focus.to_string(),false)]);
         while r.len()<FILE_START{r.push(("Reserved".into(),"—".into(),false));}
-        for i in 0..8{let name=self.view.get(self.page*8+i).map_or(String::new(),|&t|self.lib.tracks[t].label());r.push(("File".into(),name,false));}
+        for i in 0..8{let name=self.view.get(self.page*LIB_PAGE+i).map_or(String::new(),|&t|self.lib.tracks[t].label());r.push(("File".into(),name,false));}
         for s in &self.decks{
             let d=s.lock().unwrap();
             r.extend([("BPM".into(),format!("{:.3}",(d.bpm-60.)/140.),false),("Grid".into(),format!("{:.3}",d.anchor),false),
@@ -376,8 +381,10 @@ impl DjApp {
         r.push(("Summary".into(),format!("{} of {} tracks{}",self.view.len(),self.lib.tracks.len(),if pending>0{format!(" · analysing {pending}")}else{String::new()}),false));
         let reference=q.reference.and_then(|i|self.lib.tracks.get(i));
         r.push(("Mixes with".into(),reference.map_or(String::new(),|t|format!("{} · {} · {}",t.title,if t.bpm>0.{format!("{:.0} BPM",t.bpm)}else{"— BPM".into()},t.camelot())),false));
-        for i in 0..8{
-            match self.view.get(self.page*8+i).map(|&t|&self.lib.tracks[t]){
+        let mut extra:Vec<(String,String,bool)>=vec![];
+        for i in 0..LIB_PAGE{
+            let r=if i<8{&mut r}else{&mut extra};
+            match self.view.get(self.page*LIB_PAGE+i).map(|&t|&self.lib.tracks[t]){
                 Some(t)=>{
                     r.push(("Track".into(),t.label(),false));
                     r.push(("BPM".into(),if t.bpm>0.{format!("{:.0}",t.bpm)}else{"—".into()},false));
@@ -388,6 +395,7 @@ impl DjApp {
             }
         }
         for s in &self.decks{r.push(("Stems".into(),s.lock().unwrap().stem_status.clone(),false));}
+        r.extend(extra);
         debug_assert_eq!(r.len(),MODEL_ROWS);
         r
     }
@@ -432,9 +440,10 @@ impl App for DjApp {
         }
         // After the decks: for the 8 visible library rows, match (0..1) then energy (0..1), then 4 flags.
         let reference=self.query.reference.and_then(|i|self.lib.tracks.get(i));
-        let rows:Vec<Option<&library::Track>>=(0..8).map(|i|self.view.get(self.page*8+i).map(|&t|&self.lib.tracks[t])).collect();
-        out.extend(rows.iter().map(|t|match(t,reference){(Some(t),Some(c))=>library::compat(c,t),_=>0.}));
-        out.extend(rows.iter().map(|t|t.map_or(0.,|t|t.energy)));
+        let rows:Vec<Option<&library::Track>>=(0..LIB_PAGE).map(|i|self.view.get(self.page*LIB_PAGE+i).map(|&t|&self.lib.tracks[t])).collect();
+        let matchv:Vec<f32>=rows.iter().map(|t|match(t,reference){(Some(t),Some(c))=>library::compat(c,t),_=>0.}).collect();
+        let energy:Vec<f32>=rows.iter().map(|t|t.map_or(0.,|t|t.energy)).collect();
+        out.extend_from_slice(&matchv[..8]);out.extend_from_slice(&energy[..8]);
         // Then four panel flags: sort index (0..1), descending, filter index (0..1), has a match reference.
         let sort=library::Sort::ALL.iter().position(|x|*x==self.query.sort).unwrap_or(0) as f32/6.;
         let filter=match self.query.filter{library::Filter::All=>0.,library::Filter::History=>0.5,library::Filter::New=>1.};
@@ -444,6 +453,9 @@ impl App for DjApp {
         // Then per deck: pad mode over 3, and the zoom in beats over 128 (read back by the panel at 1320 + deck*2).
         for s in &self.decks{let d=s.lock().unwrap();out.push(d.pad_mode as f32/3.);out.push(d.zoom/128.);}
         for s in &self.decks{out.push(s.lock().unwrap().filter);}
+        debug_assert_eq!(out.len(),EXTRA_VISUAL);
+        // Library rows 8.. : match then energy, after everything else.
+        out.extend_from_slice(&matchv[8..]);out.extend_from_slice(&energy[8..]);
         out
     }
     /// The waveforms as pictures for the pair in front: detail A, overview A, detail B, overview B (RGBA, opaque).
@@ -649,7 +661,7 @@ mod tests{
         assert!(a.decks[0].lock().unwrap().loop_range.is_some(),"loop pad sets a loop");
         a.command(CMD_PAD+2,0.);
         assert!(a.decks[0].lock().unwrap().loop_range.is_none(),"the same pad again leaves it");
-        let v=a.slint_visual();assert_eq!(v.len(),STEM_VISUAL+20+12);assert!((v[STEM_VISUAL+20]-2./3.).abs()<1e-6,"pad mode is exported");
+        let v=a.slint_visual();assert_eq!(v.len(),EXTRA_VISUAL+2*(LIB_PAGE-8));assert!((v[STEM_VISUAL+20]-2./3.).abs()<1e-6,"pad mode is exported");
         assert_eq!(a.slint_images().len(),4);
     }
     #[test]fn dj_filter_cuts_the_right_band_and_is_transparent_at_centre(){
@@ -666,7 +678,7 @@ mod tests{
         assert!(lp<open*0.9||hp<open*0.9,"a fully closed filter removes energy from the fixture (open {open}, low-pass {lp}, high-pass {hp})");
         a.command(CMD_DJFILTER,0.5);let v=a.slint_visual();assert!((v[STEM_VISUAL+20+8]-0.5).abs()<1e-6,"deck A filter is exported at the centre");
     }
-    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),STEM_VISUAL+20+12);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
+    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),EXTRA_VISUAL+2*(LIB_PAGE-8));assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
     #[test]fn beat_loop_and_reverse_use_real_pcm(){
         let mut a=fixture();
         a.command(119,1.); // 200 BPM

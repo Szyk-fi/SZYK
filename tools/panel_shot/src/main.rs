@@ -19,7 +19,7 @@ fn main(){
     let ui=Wrap::new().unwrap();
     win.set_size(slint::PhysicalSize::new(w,h));
     ui.window().set_size(slint::LogicalSize::new(w as f32,h as f32));
-    let mut state=vec![SharedString::new();162];
+    let mut state=vec![SharedString::new();186];
     let names=["Midnight Drive - Extended","Solar Flare","","Low Tide"];
     for d in 0..4{ let b=d*14;
         state[b]=names[d].into(); state[b+1]=(if d==0||d==1 {"ON"} else {"OFF"}).into();
@@ -30,8 +30,8 @@ fn main(){
     state[121]="Ready".into();
     // Library rows (state[122..]): sort, filter, summary, reference, then 8 x (label, bpm, key, match)
     state[122]="MATCH".into(); state[123]="ALL".into(); state[124]="214 of 214 tracks · analysing 9".into(); state[125]="Midnight Drive · 124 BPM · 8A".into();
-    let lib=[("Nova – Midnight Drive","124","8A",1.0),("Nova – Solar Flare","128","8A",0.93),("Kite – Afterglow","123","9A",0.88),("Aqua – Low Tide","124","8B",0.86),("Mira – Night Signal","126","7A",0.80),("Vega – Static Bloom","122","9A",0.78),("Orion – Long Way Home","131","8A",0.62),("Pale – Quiet Hours","90","3B",0.0)];
-    for (i,(l,b,k,mt)) in lib.iter().enumerate(){ let r=126+i*4; state[r]=(*l).into(); state[r+1]=(*b).into(); state[r+2]=(*k).into(); state[r+3]=format!("{:.0}%",mt*100.0).into(); }
+    let lib=[("Nova – Midnight Drive","124","8A",1.0),("Nova – Solar Flare","128","8A",0.93),("Kite – Afterglow","123","9A",0.88),("Aqua – Low Tide","124","8B",0.86),("Mira – Night Signal","126","7A",0.80),("Vega – Static Bloom","122","9A",0.78),("Orion – Long Way Home","131","8A",0.62),("Pale – Quiet Hours","90","3B",0.0),("Rue – Glasshouse","125","8B",0.55),("Ivo – Tidal","120","10A",0.5),("Sable – Lowlight","127","7B",0.41),("Echo Park – Run","132","12A",0.3),("Tarn – Weightless","118","5A",0.2),("Oda – Slow Burn","96","2A",0.1)];
+    for (i,(l,b,k,mt)) in lib.iter().enumerate(){ let r=if i<8{126+i*4}else{162+(i-8)*4}; state[r]=(*l).into(); state[r+1]=(*b).into(); state[r+2]=(*k).into(); state[r+3]=format!("{:.0}%",mt*100.0).into(); }
 
     let mut values=vec![0.0f32;158];
     values[56]=bank_sel(args.get(6));
@@ -69,7 +69,7 @@ fn main(){
     let cues=(0..32).map(|i| i%8<(2+(i/8)) && i/8!=2).collect::<Vec<bool>>();
     ui.set_state(ModelRc::from(Rc::new(VecModel::from(state))));
     ui.set_values(ModelRc::from(Rc::new(VecModel::from(values))));
-    wave.resize(1332,0.0); for i in 1320..1332 { wave[i]=0.0; } for i in 1328..1332 { wave[i]=0.5; } wave[1328]=0.2; wave[1329]=0.5; if std::env::var("CHOP").is_ok(){ wave[1320]=1.0/3.0; wave[1322]=2.0/3.0; }
+    wave.resize(1344,0.0); for i in 1320..1332 { wave[i]=0.0; } for i in 1328..1332 { wave[i]=0.5; } wave[1328]=0.2; wave[1329]=0.5; for i in 0..6 { wave[1332+i]=[0.55,0.5,0.41,0.3,0.2,0.1][i]; wave[1338+i]=[0.5,0.6,0.7,0.45,0.35,0.3][i]; } if std::env::var("CHOP").is_ok(){ wave[1320]=1.0/3.0; wave[1322]=2.0/3.0; }
     ui.set_waveform(ModelRc::from(Rc::new(VecModel::from(wave))));
     ui.set_cues(ModelRc::from(Rc::new(VecModel::from(cues))));
     // Real bitmap waveforms from a synthetic but musical signal: kick on the beat, bass body, hats, a vocal phrase.
