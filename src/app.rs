@@ -763,6 +763,13 @@ pub trait App {
         Vec::new()
     }
 
+    /// Bulk numbers for a bespoke Slint panel (a waveform, a spectrum) that must not ride in a
+    /// menu row: rows are text for the generic list and overflow it. Layout is the app's own
+    /// contract with its panel. Default: none.
+    fn slint_visual(&self) -> Vec<f32> {
+        Vec::new()
+    }
+
     /// The settings a sequencer-like app lists under the instrument it plays,
     /// so the instrument can be dialled in from there. Apps built on the
     /// shared play kit and the Mutable Instruments kit answer from their

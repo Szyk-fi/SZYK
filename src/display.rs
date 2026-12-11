@@ -312,18 +312,19 @@ pub fn open_window() -> Window {
 mod panel_tests {
     use super::*;
     #[test]
-    fn panel_preserves_raster_proportions_edges_and_clears_bars() {
+    fn panel_is_an_exact_3x_of_the_canvas_with_no_bars() {
         let mut fb = FrameBuffer::new();
         fb.pixels.fill(0x123456);
         fb.pixels[0] = 0xff0000;
         fb.pixels[WIDTH * HEIGHT - 1] = 0x00ff00;
         let panel = fb.panel_buffer();
-        assert_eq!(panel.len(), 800 * 480);
-        assert!(panel[..15 * 800].iter().all(|p| *p == 0));
-        assert!(panel[465 * 800..].iter().all(|p| *p == 0));
-        assert_eq!(panel[15 * 800], 0xff0000);
-        assert_eq!(panel[465 * 800 - 1], 0x00ff00);
-        assert_eq!(panel[240 * 800 + 400], 0x123456);
+        assert_eq!((PANEL_WIDTH, PANEL_HEIGHT), (WIDTH * 3, HEIGHT * 3));
+        assert_eq!(panel.len(), PANEL_WIDTH * PANEL_HEIGHT);
+        assert_eq!(panel[0], 0xff0000);
+        assert_eq!(panel[2 * PANEL_WIDTH + 2], 0xff0000, "one canvas pixel is a 3x3 block");
+        assert_eq!(panel[3], 0x123456);
+        assert_eq!(panel[PANEL_WIDTH * PANEL_HEIGHT - 1], 0x00ff00);
+        assert!(panel.iter().all(|p| *p != 0), "no black bars: the 16:9 canvas fills the 16:9 panel");
     }
 
     fn lum(fb: &FrameBuffer, x: usize, y: usize) -> f32 {

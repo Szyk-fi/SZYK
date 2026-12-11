@@ -20,6 +20,7 @@ use std::{path::{Path,PathBuf}, sync::{Arc,Mutex,mpsc,atomic::{AtomicUsize,Order
 #[path="dj/record.rs"] mod record;
 const DECKS:usize=4;
 const BINS:usize=64;
+const VISUAL_PER_DECK:usize=BINS*5;
 const STRIDE:usize=14;
 const FILE_START:usize=64;
 const MODEL_ROWS:usize=122;
@@ -51,16 +52,15 @@ impl Deck {
         let p=self.period()*c.rate as f64;let a=p*self.anchor as f64;
         (((pos-a)/p).round()*p+a).clamp(0.,c.samples.len().saturating_sub(1) as f64)
     }
-    fn detail_wave(analysis:&analysis::Analysis,seconds:f64,period:f64,anchor:f64,grid_valid:bool)->String{
+    fn detail_wave(analysis:&analysis::Analysis,seconds:f64,period:f64,anchor:f64,grid_valid:bool)->Vec<f32>{
         // Eight source beats centred on the playhead. All colours are measured envelopes.
-        let mut out=String::with_capacity(2048);
-        use std::fmt::Write;
+        let mut out=Vec::with_capacity(BINS*4);
         for i in 0..BINS{
             let t=seconds+(i as f64/8.-4.)*period;
             let b=analysis.at(t);
             let scale=|v:f32|(v*2.).sqrt().clamp(0.,1.);
             let grid=if grid_valid&&((t/period-anchor+0.0625).rem_euclid(1.)<0.125){1.}else{0.};
-            let _=write!(out,",{:.3},{:.3},{:.3},{:.3}",scale(b.low),scale(b.mid),scale(b.high),grid);
+            out.extend([scale(b.low),scale(b.mid),scale(b.high),grid]);
         }
         out
     }
@@ -206,8 +206,9 @@ impl DjApp {
             let text=|n:&str,v:String|(n.into(),v,false);
             let name=d.clip.as_ref().map_or("No track".into(),|c|c.name.clone());
             let cues=d.cues.iter().enumerate().fold(0u32,|m,(i,c)|m|if c.is_some(){1<<i}else{0});
-            let wave=d.wave; let playing=d.playing; let position=d.position(); let seconds=d.seconds(); let duration=d.duration(); let gain=d.gain; let rate=d.rate; let eq=d.eq; let loop_text=if d.loop_range.is_some(){"EXIT"}else if d.loop_in.is_some(){"OUT"}else{"IN"}; let status=d.status.clone(); let side=d.side; let analysis=d.analysis.clone();let period=d.period();let anchor=d.anchor as f64;let grid_valid=d.grid_valid;drop(d);let detail=Deck::detail_wave(&analysis,seconds,period,anchor,grid_valid);
-            let w=wave.iter().map(|x|format!("{x:.4}")).collect::<Vec<_>>().join(",")+&detail;
+            let wave=d.wave; let playing=d.playing; let position=d.position(); let seconds=d.seconds(); let duration=d.duration(); let gain=d.gain; let rate=d.rate; let eq=d.eq; let loop_text=if d.loop_range.is_some(){"EXIT"}else if d.loop_in.is_some(){"OUT"}else{"IN"}; let status=d.status.clone(); let side=d.side; let analysis=d.analysis.clone();let period=d.period();let anchor=d.anchor as f64;let grid_valid=d.grid_valid;drop(d);let _=(analysis,period,anchor,grid_valid,wave);
+            // The waveform used to ride in this row as ~320 comma-joined numbers, which overflowed the list; it now travels through `slint_visual`.
+            let w=format!("{} bins",BINS*5);
             r.extend([
                 text("Track",name),text("Play",if playing{"ON"}else{"OFF"}.into()),
                 text("Position",format!("{:.3}",position)),
@@ -270,6 +271,18 @@ impl App for DjApp {
     fn background_tick(&mut self){self.poll()}
     fn slint_pointer_pick(&mut self,x:f32,y:f32){if x.is_finite(){self.command(x as i32,y)}}
     fn slint_rows(&self)->Vec<(String,String,bool)>{self.values()}
+    /// Per deck: 64 overview bins, then 64 detail bins of (low, mid, high, beat-grid), 320 floats, decks in order.
+    fn slint_visual(&self)->Vec<f32>{
+        let mut out=Vec::with_capacity(self.decks.len()*VISUAL_PER_DECK);
+        for s in &self.decks{
+            let d=s.lock().unwrap();
+            let (wave,seconds,period,anchor,grid_valid,analysis)=(d.wave,d.seconds(),d.period(),d.anchor as f64,d.grid_valid,d.analysis.clone());
+            drop(d);
+            out.extend_from_slice(&wave);
+            out.extend(Deck::detail_wave(&analysis,seconds,period,anchor,grid_valid));
+        }
+        out
+    }
     fn slint_row_shapes(&self)->Vec<RowShape>{
         let mut r=vec![RowShape::Readout;MODEL_ROWS];
         for (i,s) in self.decks.iter().enumerate(){let d=s.lock().unwrap();let b=i*STRIDE;
@@ -363,7 +376,7 @@ mod tests{
     fn fixture()->DjApp{let mut a=DjApp::new(Arc::new(AudioBus::new()));let mut pcm=Pcm::with_capacity(4800);for i in 0..4800{let x=(i as f32*0.06).sin()*0.5;pcm.push([x,-x*0.5]);}
         let c=Clip{samples:Arc::new(pcm),rate:48000.,name:"fixture".into(),peak:0.5};let w=waveform(&c);a.decks[0].lock().unwrap().clip=Some(c);a.decks[0].lock().unwrap().wave=w;a}
     #[test]fn native_audio_and_stop(){let mut a=fixture();let mut dsp=a.audio_processor().unwrap();let mut out=[0.;512];a.command(100,0.);dsp.process(&mut out,2,48000.);assert!(out.iter().any(|x|x.abs()>0.01));assert!(a.decks[0].lock().unwrap().pos>0.);a.silence();dsp.process(&mut out,2,48000.);assert!(out.iter().all(|x|*x==0.));}
-    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
+    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),4*VISUAL_PER_DECK);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
     #[test]fn beat_loop_and_reverse_use_real_pcm(){
         let mut a=fixture();
         a.command(119,1.); // 200 BPM
