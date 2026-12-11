@@ -17,7 +17,7 @@ assistants, not just Claude.
 ## 1. Before you start
 
 1. `git status`. Don't start on a dirty tree you didn't make. Ask Max what it
-   is. (`samples/` is always untracked; ignore it.)
+   is. (`media/` is always untracked; the old `samples/` folder is no longer read by anything; ignore it.)
 2. Read the **Work log** (section 5), at least the last few entries, and
    check **In progress / locks** (section 4).
 3. Check **Ownership** (section 2). If the task touches the other assistant's
@@ -3801,3 +3801,4 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - Next: Synth as a host of several synth apps (mixer, cross-modulation), key lock and DJ FX, Liquid Light panel.
 - DJ panel performance redesign (2026-12-11, later): `dj_panel.slint` now stacks two full-width zoomed waveforms (`DjWave`: big BPM, key, time, 3-band wave with beat grid, draggable overview) over a compact transport and 4x2 colour hot-cue pad block per deck (`DjDeck`); design basis is 900x540. No platters in the main area (Max). Shot with `tools/panel_shot` at 1904x880.
 - 2026-12-11 Claude: DJ panel decluttered: GAIN/RATE/EQ moved to a MIXER screen, VIDEO is a full-screen play screen (panel-local, band-reactive rings), quick-jump row BEAT/LOOP/CURVE/STEMS/LIBRARY/MIXER/VIDEO. panel_shot gains SCREEN=0|1|2.
+- 2026-12-11 Claude: media/ is the one default audio folder. Sampler, Chop, Slicer, Scribble, synthesis sampler node, SD browser (card folder is now media/), Fathom, previews and docs no longer read samples/ (the folder is left on disk, untouched). Old Sampler patches that stored samples/... keys still load if the file exists. site/native (browser-demo mirror) still mentions samples/.

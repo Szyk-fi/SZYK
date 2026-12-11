@@ -47,6 +47,6 @@ radio hardware module or RF-browser functionality are claimed.
 
 ## Sample pack and Dexed bank
 
-`node tools/make_sample_pack.mjs` writes the 100-sample ROVE pack into `samples/Samples/ROVE Pack` (for the desktop
+`node tools/make_sample_pack.mjs` writes the 100-sample ROVE pack into `media/Samples/ROVE Pack` (for the desktop
 app) and `site/assets/samples` (for the browser demo). The site copy is gitignored but is deployed from disk, so run
 the generator before `vercel deploy`. `python3 tools/make_dx7_bank.py` writes the Dexed factory bank.

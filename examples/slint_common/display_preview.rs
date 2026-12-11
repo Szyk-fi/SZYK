@@ -46,7 +46,7 @@ fn render_sd_card() {
     std::fs::create_dir_all(&scratch).unwrap();
     for d in ["projects", "amp"] { copy_tree(&real.join(d), &scratch.join(d)); }
     #[cfg(unix)]
-    let _ = std::os::unix::fs::symlink(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("samples"), scratch.join("samples"));
+    let _ = std::os::unix::fs::symlink(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("media"), scratch.join("media"));
     std::env::set_var("PORTAMAX_SD_DIR", &scratch);
 }
 

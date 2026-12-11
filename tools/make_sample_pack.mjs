@@ -3,14 +3,14 @@
 //
 // Everything is synthesised here from scratch, so there is nothing to license: no recordings, no third-party
 // material. Run it with:  node tools/make_sample_pack.mjs [outDir]
-// The default output is samples/Samples/ROVE Pack (user-local, gitignored, scanned by Chop and Sorter) and
+// The default output is media/Samples/ROVE Pack (user-local, gitignored, scanned by Chop and Sorter) and
 // site/assets/samples (bundled by the browser demo).
 import fs from "node:fs";
 import path from "node:path";
 
 const SR = 44100;
 const root = path.resolve(new URL("..", import.meta.url).pathname);
-const outDirs = process.argv[2] ? [path.resolve(process.argv[2])] : [path.join(root, "samples/Samples/ROVE Pack"), path.join(root, "site/assets/samples")];
+const outDirs = process.argv[2] ? [path.resolve(process.argv[2])] : [path.join(root, "media/Samples/ROVE Pack"), path.join(root, "site/assets/samples")];
 
 // ---- tiny deterministic RNG so the pack is reproducible ----
 function rng(seed) {

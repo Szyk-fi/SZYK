@@ -376,7 +376,7 @@ pub fn compile(patch: &Patch, sr: f32) -> Result<Engine, Vec<String>> {
     }
     for n in patch.voice.iter().chain(patch.global.iter()).filter(|n| n.kind == "sampler") {
         match n.opts.get("file").map(opt_string) {
-            None => errs.push(format!("node \"{}\" (sampler): needs a \"file\" (a WAV in samples/)", n.id)),
+            None => errs.push(format!("node \"{}\" (sampler): needs a \"file\" (a WAV in media/)", n.id)),
             Some(f) => {
                 if let Err(e) = blocks::load_sample(&f) {
                     errs.push(format!("node \"{}\": {e}", n.id));

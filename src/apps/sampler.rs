@@ -29,7 +29,7 @@
 //! the loop, plays the sound's tail and fades with the release time. This is
 //! the behaviour of SFZ's `loop_sustain`.
 //!
-//! Sounds come from user-supplied files (`samples/`, any WAV, plus FLAC / MP3
+//! Sounds come from user-supplied files (`media/`, any WAV, plus FLAC / MP3
 //! / OGG / AIFF through the shared decoder) or are *captured* live from any
 //! app on the audio bus: pick a Rec Source, press Record, press again to stop.
 //! The capture is written to `saves/sampler/captures/` (`saves/sampler-2/...` for a copy) and becomes a new
@@ -1315,7 +1315,7 @@ impl SamplerApp {
             }
         }
         let mut found = Vec::new();
-        walk(&self.root.join("samples"), 0, &mut found);
+        walk(&self.root.join("media"), 0, &mut found);
         walk(&self.capture_dir, 0, &mut found);
         let mut keys: Vec<String> = found.iter().map(|p| self.key_of(p)).collect();
         keys.sort();
@@ -1678,7 +1678,7 @@ impl SamplerApp {
             "" => {
                 out.push(Item::Dir { path: "builtin:".into(), label: "Starter sounds".into() });
                 out.push(Item::Dir { path: format!("{}/captures", self.dir), label: "Captures".into() });
-                out.extend(self.read_dir("samples"));
+                out.extend(self.read_dir("media"));
             }
             "builtin:" => out.extend(STARTERS.iter().map(|(id, name)| Item::File { key: format!("builtin:{id}"), label: name.to_string() })),
             d => out.extend(self.read_dir(d)),
@@ -1688,7 +1688,7 @@ impl SamplerApp {
 
     fn parent_dir(&self, dir: &str) -> String {
         match dir.rsplit_once('/') {
-            Some((p, _)) if p != "samples" && p != self.dir && p != "saves" => p.to_string(),
+            Some((p, _)) if p != "media" && p != self.dir && p != "saves" => p.to_string(),
             _ => String::new(),
         }
     }
@@ -2072,7 +2072,7 @@ impl SamplerApp {
         let where_ = match self.lib_dir.as_str() {
             "" => "Library".to_string(),
             "builtin:" => "Library / Starter sounds".to_string(),
-            d => format!("Library / {}", d.trim_start_matches(&format!("{}/", self.dir)).trim_start_matches("samples/")),
+            d => format!("Library / {}", d.trim_start_matches(&format!("{}/", self.dir)).trim_start_matches("media/")),
         };
         Text::new(&clip(&where_.to_uppercase(), 40), Point::new(108, 18), MonoTextStyle::new(&SPLEEN_8X16, AMBER)).draw(f).ok();
         let items = self.listing(&self.lib_dir);
@@ -2091,7 +2091,7 @@ impl SamplerApp {
             label(f, &clip(&name, 60), r.x + 24, r.y + 16, if on { AMBER } else { INK });
         }
         if items.len() == 1 {
-            label(f, "Nothing here. Put WAV, FLAC, MP3, OGG or AIFF files in samples/", 12, 60, DIM);
+            label(f, "Nothing here. Put WAV, FLAC, MP3, OGG or AIFF files in media/", 12, 60, DIM);
         }
         button(f, LIB_UP, false, "UP");
         button(f, LIB_DOWN, false, "DOWN");
@@ -2679,8 +2679,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("zones.toml");
         let mut a = app_at(dir.clone(), Some(path.clone()), Arc::new(AudioBus::new()));
-        a.zones.push(Zone { lo: 36, hi: 47, root: 40, vel_lo: 10, vel_hi: 90, tune: -35.0, level: 0.7, pan: -0.4, mode: Mode::Loop, loop_start: 0.2, loop_end: 0.8, attack: 0.01, release: 0.4, ..Zone::new("samples/kick.wav") });
-        a.zones.push(Zone::new("samples/pad/c3.wav"));
+        a.zones.push(Zone { lo: 36, hi: 47, root: 40, vel_lo: 10, vel_hi: 90, tune: -35.0, level: 0.7, pan: -0.4, mode: Mode::Loop, loop_start: 0.2, loop_end: 0.8, attack: 0.01, release: 0.4, ..Zone::new("media/kick.wav") });
+        a.zones.push(Zone::new("media/pad/c3.wav"));
         a.octave = 2;
         a.sh.level.set(0.55);
         a.sh.tune.set(1.5);
@@ -2722,22 +2722,22 @@ mod tests {
     #[test]
     fn a_zone_loads_its_file_in_the_background_and_then_plays_it() {
         let dir = std::env::temp_dir().join(format!("sampler-load-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("samples")).unwrap();
+        std::fs::create_dir_all(dir.join("media")).unwrap();
         let spec = hound::WavSpec { channels: 1, sample_rate: 48_000, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
-        let mut w = hound::WavWriter::create(dir.join("samples/tone.wav"), spec).unwrap();
+        let mut w = hound::WavWriter::create(dir.join("media/tone.wav"), spec).unwrap();
         for s in sine(400.0, SR, 1.0) {
             w.write_sample(s).unwrap();
         }
         w.finalize().unwrap();
         let mut a = app_at(dir.clone(), None, Arc::new(AudioBus::new()));
-        assert_eq!(a.files, vec!["samples/tone.wav".to_string()]);
+        assert_eq!(a.files, vec!["media/tone.wav".to_string()]);
         // Turn the Sound row: that creates a zone for the file and starts loading it.
         a.edit(R_SOUND, 1);
         assert_eq!(a.zones.len(), 1);
         a.zones[0].mode = Mode::Loop;
         for _ in 0..200 {
             a.tick(&Input::default());
-            if matches!(a.lib.get("samples/tone.wav"), Some(Slot::Ready { .. })) {
+            if matches!(a.lib.get("media/tone.wav"), Some(Slot::Ready { .. })) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
@@ -2875,9 +2875,9 @@ mod tests {
 
     fn library_root(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("sampler-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("samples/drums")).unwrap();
+        std::fs::create_dir_all(dir.join("media/drums")).unwrap();
         let spec = hound::WavSpec { channels: 1, sample_rate: 48_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
-        for rel in ["samples/a.wav", "samples/drums/b.wav", "samples/readme.txt"] {
+        for rel in ["media/a.wav", "media/drums/b.wav", "media/readme.txt"] {
             if rel.ends_with(".wav") {
                 let mut w = hound::WavWriter::create(dir.join(rel), spec).unwrap();
                 for i in 0..4800 {
@@ -2898,11 +2898,11 @@ mod tests {
         let labels = |d: &str| a.listing(d).iter().map(|i| i.label().to_string()).collect::<Vec<_>>();
         assert_eq!(labels(""), vec!["..", "Starter sounds", "Captures", "drums", "a.wav"]);
         assert_eq!(labels("builtin:").len(), 1 + STARTERS.len());
-        assert_eq!(labels("samples/drums"), vec!["..", "b.wav"], "non-audio files are skipped");
+        assert_eq!(labels("media/drums"), vec!["..", "b.wav"], "non-audio files are skipped");
         let a = app();
-        assert_eq!(a.parent_dir("samples/drums"), "");
+        assert_eq!(a.parent_dir("media/drums"), "");
         assert_eq!(a.parent_dir("builtin:"), "");
-        assert_eq!(a.parent_dir("samples/drums/deep"), "samples/drums");
+        assert_eq!(a.parent_dir("media/drums/deep"), "media/drums");
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -2914,9 +2914,9 @@ mod tests {
         assert_eq!(a.view, View::Library);
         // Root: .., Starter sounds, Captures, drums, a.wav -> open a.wav.
         a.lib_activate(4);
-        assert_eq!(a.selected_item(), Some(Item::File { key: "samples/a.wav".into(), label: "a.wav".into() }));
+        assert_eq!(a.selected_item(), Some(Item::File { key: "media/a.wav".into(), label: "a.wav".into() }));
         a.lib_use(true);
-        assert_eq!((a.view, a.zones.len(), a.zones[0].sound.as_str()), (View::Main, 1, "samples/a.wav"));
+        assert_eq!((a.view, a.zones.len(), a.zones[0].sound.as_str()), (View::Main, 1, "media/a.wav"));
         a.open_library();
         a.lib_activate(1);
         assert_eq!(a.lib_dir, "builtin:");
@@ -2950,7 +2950,7 @@ mod tests {
         let dir = library_root("preview");
         let mut b = app_at(dir.clone(), None, Arc::new(AudioBus::new()));
         let mut q = b.audio_processor().unwrap();
-        b.toggle_preview("samples/a.wav");
+        b.toggle_preview("media/a.wav");
         for _ in 0..200 {
             b.tick(&Input::default());
             if !b.preview_pending {
@@ -3025,7 +3025,7 @@ mod tests {
             a.slint_pointer_pick(-1.0, -1.0);
         };
         tap(&mut a, row(3));
-        assert_eq!(a.lib_dir, "samples/drums");
+        assert_eq!(a.lib_dir, "media/drums");
         tap(&mut a, row(0));
         assert_eq!(a.lib_dir, "");
         tap(&mut a, row(0));

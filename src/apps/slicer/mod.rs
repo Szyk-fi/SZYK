@@ -1,6 +1,6 @@
 //! Slicer: cut a sound clip into its notes and play the pieces as an instrument.
 //!
-//! Load a clip from the sample library (SD card `samples/`, `samples/`, `media/`)
+//! Load a clip from the sample library (SD card `media/`, `media/`)
 //! or record one from any audio source. Slicer finds the notes by itself
 //! (spectral-flux and energy onsets plus a YIN pitch track, see `analysis.rs`),
 //! shows each slice's pitch, and deals the slices onto the 16 pads in order or
@@ -1138,7 +1138,7 @@ impl SlicerApp {
                 if let Some(p) = self.library.get(self.lib_sel).cloned() {
                     self.load_path(&p);
                 } else {
-                    self.flash("No audio found in samples/ or media/");
+                    self.flash("No audio found in media/");
                 }
             }
             Record => self.toggle_record(),
@@ -1470,9 +1470,9 @@ pub fn demo(notes: Option<Arc<NoteBus>>, modbus: Arc<ModBus>, mixer: Arc<MixerBu
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let sd = crate::apps::sd_browser::sd_root().join("samples");
+    let sd = crate::apps::sd_browser::sd_root().join("media");
     let media = std::env::var_os("PORTAMAX_MEDIA_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("media"));
-    let paths = Paths { libs: vec![sd, root.join("samples"), media], saves: (!cfg!(test)).then(|| root.join(format!("saves/{}", crate::util::instance::save_key("slicer")))) };
+    let paths = Paths { libs: vec![sd, media], saves: (!cfg!(test)).then(|| root.join(format!("saves/{}", crate::util::instance::save_key("slicer")))) };
     Box::new(SlicerApp::new(ctx.try_get(), ctx.get(), ctx.get(), ctx.try_get(), paths))
 }
 

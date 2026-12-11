@@ -138,7 +138,7 @@ project autosaves every 30 s to `<saves>/studio/autosave.studio` (`saves/`
 in the repo, or `PORTAMAX_SAVES_DIR`).
 
 Why two folders: projects are files on the SD card, so they follow
-`PORTAMAX_SD_DIR` (default `sd/` in the repo, with `samples/` beside
+`PORTAMAX_SD_DIR` (default `sd/` in the repo, with `media/` beside
 `projects/`), while autosave and every other app's saves follow
 `PORTAMAX_SAVES_DIR`. Moving one does not move the other on purpose: a real card
 and the device's own storage are different places. Screenshot and demo runs that

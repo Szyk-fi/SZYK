@@ -37,7 +37,7 @@ export component AudioLibrary inherits Rectangle {
             Rectangle {width:11px;height:max(32px,parent.height*list.height/max(1px,list.viewport-height));y:(parent.height - self.height)*(-list.viewport-y)/max(1px,list.viewport-height - list.height);background:(root.chop?root.accent:#90ae9d);border-radius:5px;}
             TouchArea {pointer-event(e)=>{if e.kind==PointerEventKind.down {list.viewport-y=-max(0px,list.viewport-height - list.height)*max(0,min(1,self.mouse-y/self.height));}}moved=>{if self.pressed{list.viewport-y=-max(0px,list.viewport-height - list.height)*max(0,min(1,self.mouse-y/self.height));}}}
         }
-        Text {visible:root.files.length==0;x:32px;y:160px;width:parent.width - 64px;text:"No matching files. Add audio to "+(root.chop?"samples/ or media/":"media/")+" and tap Rescan files.";wrap:word-wrap;font-size:16px;color:(root.chop?root.ink.with-alpha(0.7):#a6bdb0);}
+        Text {visible:root.files.length==0;x:32px;y:160px;width:parent.width - 64px;text:"No matching files. Add audio to "+("media/")+" and tap Rescan files.";wrap:word-wrap;font-size:16px;color:(root.chop?root.ink.with-alpha(0.7):#a6bdb0);}
         HorizontalLayout {x:16px;y:parent.height - 64px;width:parent.width - 32px;height:48px;spacing:8px;
             LibraryButton {ink:root.ink;accent:root.accent;paper:root.paper;cobalt:root.chop;label:root.previewing?"Stop preview":"Preview";disabled:root.files.length==0;clicked=>{root.use-file(0);}}
             if root.chop : LibraryButton {ink:root.ink;accent:root.accent;paper:root.paper;cobalt:root.chop;label:"Load pad";disabled:root.files.length==0;clicked=>{root.use-file(2);}}

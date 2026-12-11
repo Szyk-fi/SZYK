@@ -1,7 +1,7 @@
 # DX7 presets
 
 Drop Yamaha DX7 patch files (`.syx`) here and Cascade will pick them
-up on startup, the same way `samples/` works for the Sequencer app.
+up on startup, the same way `media/` works for the Sequencer app.
 
 Organize them into subfolders, one per bank/collection -- each
 subfolder becomes its own named **bank** in Cascade's menu (its name

@@ -182,12 +182,12 @@ pub struct ScribbleApp {
     pub slide: Option<slide::SlideState>,
 }
 
-/// Where the player's own sounds are read from. The tests read none (`samples/` is not in git).
+/// Where the player's own sounds are read from. The tests read none (`media/` is not in git).
 fn samples_dir() -> Option<PathBuf> {
     if cfg!(test) {
         None
     } else {
-        Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/samples")))
+        Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/media")))
     }
 }
 

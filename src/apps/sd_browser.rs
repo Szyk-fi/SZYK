@@ -1,17 +1,17 @@
 //! The device's SD card, as three apps that share this one browser:
 //!
 //!   Files     the whole card, folder by folder
-//!   Samples   the card's `samples/` folder (WAV files audition on the spot)
+//!   Samples   the card's `media/` folder (WAV files audition on the spot)
 //!   Projects  the card's `projects/` folder (F3 makes a new project folder)
 //!
 //! On the real device the card is mounted and this is its root. In the
 //! simulator the "card" is the `sd/` folder next to the source (or whatever
-//! `PORTAMAX_SD_DIR` points at), laid out exactly like a card: `samples/` and
+//! `PORTAMAX_SD_DIR` points at), laid out exactly like a card: `media/` and
 //! `projects/` are created on first use, and a fresh simulator card gets
-//! `samples/` linked to the repository's own sample pack so there is
+//! `media/` linked to the repository's own sample pack so there is
 //! something to browse.
 //!
-//! You cannot climb out of a browser's root: Samples ends at `samples/`.
+//! You cannot climb out of a browser's root: Samples ends at `media/`.
 //!
 //! Controls: up/down moves, right (or press) opens a folder or auditions a
 //! WAV, left goes up a folder.
@@ -53,7 +53,7 @@ impl Flavor {
     fn folder(self) -> Option<&'static str> {
         match self {
             Flavor::Files => None,
-            Flavor::Samples => Some("samples"),
+            Flavor::Samples => Some("media"),
             Flavor::Projects => Some("projects"),
         }
     }
@@ -69,14 +69,14 @@ pub fn sd_root() -> PathBuf {
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("sd"))
 }
 
-/// Makes sure the card has its `samples/` and `projects/` folders.
+/// Makes sure the card has its `media/` and `projects/` folders.
 pub fn ensure_layout(root: &Path) {
     let _ = std::fs::create_dir_all(root);
-    let samples = root.join("samples");
+    let samples = root.join("media");
     if !samples.exists() {
         // A fresh simulator card: link the repository's sample pack so the
         // browser has something in it. A real card is never touched here.
-        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples");
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("media");
         #[cfg(unix)]
         let linked = pack.is_dir() && std::os::unix::fs::symlink(&pack, &samples).is_ok();
         #[cfg(not(unix))]
@@ -153,7 +153,7 @@ impl Browser {
         }
     }
 
-    /// Where we are, from the card's point of view: `SD/samples/Kits`.
+    /// Where we are, from the card's point of view: `SD/media/Kits`.
     pub fn path_label(&self, base: &Path) -> String {
         let rel = self.cwd.strip_prefix(base).unwrap_or(&self.cwd);
         let mut s = String::from("SD");
@@ -562,10 +562,10 @@ mod tests {
     #[test]
     fn path_label_reads_like_the_card() {
         let root = scratch("label");
-        std::fs::create_dir_all(root.join("samples/Kits")).unwrap();
-        let mut b = Browser::new(root.join("samples"));
+        std::fs::create_dir_all(root.join("media/Kits")).unwrap();
+        let mut b = Browser::new(root.join("media"));
         b.enter("Kits");
-        assert_eq!(b.path_label(&root), "SD/samples/Kits");
+        assert_eq!(b.path_label(&root), "SD/media/Kits");
         let _ = std::fs::remove_dir_all(root);
     }
 

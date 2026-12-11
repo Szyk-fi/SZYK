@@ -1216,7 +1216,7 @@ fn dress_play(name: &'static str, app: &mut Box<dyn App>) {
 
 fn sandbox_media(directory: &str) {
     let sandbox = std::path::Path::new(directory).join("sandbox-media");
-    let pack = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/Samples/ROVE Pack");
+    let pack = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("media/Samples/ROVE Pack");
     std::fs::create_dir_all(&sandbox).unwrap();
     if !sandbox.join("ROVE Pack").exists() {
         let _ = std::process::Command::new("cp").arg("-R").arg(&pack).arg(&sandbox).status();

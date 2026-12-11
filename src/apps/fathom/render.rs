@@ -595,7 +595,7 @@ pub fn load_sample(path: &std::path::Path) -> Option<Sample> {
 
 /// The WAV files on the card that a SAMPLE voice can pick from, sorted by name (at most 16).
 pub fn sample_files() -> Vec<std::path::PathBuf> {
-    let dir = crate::apps::sd_browser::sd_root().join("samples");
+    let dir = crate::apps::sd_browser::sd_root().join("media");
     let mut v: Vec<std::path::PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav"))).collect();
     v.sort();
     v.truncate(16);

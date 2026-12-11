@@ -351,7 +351,7 @@ pub const SPECS: &[BlockSpec] = &[
             i("loop", "0", "loop between start and end while > 0.5"),
         ],
         opts: &[
-            OptSpec { name: "file", choices: &[], default: "", doc: "WAV path, relative to samples/" },
+            OptSpec { name: "file", choices: &[], default: "", doc: "WAV path, relative to media/" },
             OptSpec { name: "root", choices: &[], default: "60", doc: "MIDI note the sample was recorded at" },
         ],
     },
@@ -811,9 +811,9 @@ pub struct Granular {
 
 // ------------------------------------------------------------ samples
 
-/// Where sample files live (`sampler` file option is relative to this).
+/// Where sample files live (the shared media folder) (`sampler` file option is relative to this).
 pub fn samples_dir() -> std::path::PathBuf {
-    std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/samples"))
+    std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/media"))
 }
 
 /// A loaded sample: mono frames and the rate it was recorded at.

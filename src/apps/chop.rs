@@ -12,7 +12,7 @@
 //! - PLAY: the pads play (and pick) samples. SELECT starts/stops
 //!   resampling into the next empty pad.
 //! - EDIT: the picked pad's start, end, pitch, gain, mode (one-shot,
-//!   gate, loop), reverse, and loading audio from the library (media/ and samples/).
+//!   gate, loop), reverse, and loading audio from the library (media/).
 //! - SAMPLE: the source, how to chop (whole, 4, 8, 16 or at transients),
 //!   and SELECT to record; saving and loading the bank.
 //! - SLICE: choose a WAV, auto-cut a chosen number of one-shots or add/drag manual markers.
@@ -1111,7 +1111,6 @@ pub struct Chop {
     message: (String, u32),
     dir: Option<PathBuf>,
     media: PathBuf,
-    samples: PathBuf,
     poll: u32,
     rec_kind: usize,
     source_sample: Option<Arc<Vec<f32>>>,
@@ -1218,7 +1217,6 @@ impl Chop {
             rec_target: 0,
             message: (String::new(), 0),
             dir,
-            samples: media.parent().unwrap_or(Path::new(".")).join("samples"),
             media,
             poll: 0,
             rec_kind: 0,
@@ -1336,8 +1334,6 @@ impl Chop {
     fn refresh_library(&mut self) {
         let selected = self.library.get(self.lib_index).cloned();
         let mut paths = Vec::new();
-        // Prefer originals in samples/ over exported kit copies.
-        scan_wavs(&self.samples, &mut paths, 0);
         scan_wavs(&self.media, &mut paths, 0);
         let mut canonical = HashSet::new();
         paths.retain(|p| canonical.insert(p.canonicalize().unwrap_or_else(|_| p.clone())));
@@ -1755,7 +1751,7 @@ impl Chop {
         self.stop_preview();
         self.refresh_library();
         let Some(path) = self.library.get(self.lib_index).cloned() else {
-            self.flash("Put audio files in samples/ or media/");
+            self.flash("Put audio files in media/");
             return;
         };
         match read_audio(&path) {
@@ -3571,7 +3567,6 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
         dir,
         media,
     );
-    chop.samples = root.join("samples");
     chop.slide = Some(crate::ui_kit::slide_kit::Slide::new(&super::chop_slide::SPEC));
     chop.jacks = crate::modbus::ModuleJacks::register(&modbus, NAME, crate::modbus::jack::ALL);
     Box::new(chop)
@@ -3887,10 +3882,10 @@ mod tests {
     fn library_hides_identical_copies_but_keeps_different_audio_with_the_same_name() {
         let (mut c, _) = chop_with_input();
         let root=std::env::temp_dir().join(format!("chop-copy-check-{}",std::process::id()));
-        c.media=root.join("media");c.samples=root.join("samples");
-        std::fs::create_dir_all(c.samples.join("deep/one/two/three/four")).unwrap();
+        c.media=root.join("media");
+        std::fs::create_dir_all(c.media.join("deep/one/two/three/four")).unwrap();
         std::fs::create_dir_all(c.media.join("kit")).unwrap();
-        let original=c.samples.join("deep/one/two/three/four/Loop.wav");
+        let original=c.media.join("deep/one/two/three/four/Loop.wav");
         write_wav(&original,&tone(220.,0.1)).unwrap();
         std::fs::copy(&original,c.media.join("kit/Renamed copy.wav")).unwrap();
         write_wav(&c.media.join("Loop.wav"),&tone(440.,0.1)).unwrap();
@@ -3909,11 +3904,9 @@ mod tests {
         let (mut c, _) = chop_with_input();
         let root = std::env::temp_dir().join(format!("chop-library-roots-{}", std::process::id()));
         c.media = root.join("media");
-        c.samples = root.join("samples");
-        std::fs::create_dir_all(&c.media).unwrap();
-        std::fs::create_dir_all(c.samples.join("Drum loops/Nested")).unwrap();
+        std::fs::create_dir_all(c.media.join("Drum loops/Nested")).unwrap();
         write_wav(&c.media.join("Media.wav"), &tone(220., 0.1)).unwrap();
-        let sample = c.samples.join("Drum loops/Nested/Loop.wav");
+        let sample = c.media.join("Drum loops/Nested/Loop.wav");
         write_wav(&sample, &tone(440., 0.2)).unwrap();
         c.refresh_library();
         assert_eq!(c.library.len(), 2);
@@ -3923,10 +3916,9 @@ mod tests {
         let mut processor = c.audio_processor().unwrap();
         c.native_action(2001, 0.);
         assert!(energy(&render(&mut processor, 5)) > 0.001);
-        // Rescanning overlapping roots must not duplicate library entries.
-        c.samples = c.media.clone();
+        // Rescanning must not duplicate library entries.
         c.refresh_library();
-        assert_eq!(c.library.len(), 1);
+        assert_eq!(c.library.len(), 2);
         std::fs::remove_dir_all(root).unwrap();
     }
 

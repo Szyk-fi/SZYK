@@ -27,7 +27,7 @@ patch JSON ──migrate──▶ Patch ──compile (UI thread)──▶ Engin
 - `supersaw`.
 - `wavetable`: tables analog/vocal/glass/metal/digital, with position, phase-mod and warp.
 - `plaits`: the engines of Plaits (open-source eurorack firmware by Emilie Gillet) via FFI.
-- `sampler`: a WAV from `samples/`, with start/end/reverse/loop.
+- `sampler`: a WAV from `media/`, with start/end/reverse/loop.
 - `noise`: white/pink/brown.
 - `modal`: an 8-mode resonator (strings, bars, bells, plates).
 - `comb`: Karplus-Strong.
