@@ -2023,7 +2023,7 @@ fn main() {
             }
             if app_name=="DJ" {
                 let rows=app.slint_rows();
-                if rows.len()==122{
+                if rows.len()>=122{// DJ may append library rows after the fixed 122 (src/apps/dj.rs MODEL_ROWS)
                     let mut values=vec![0.0_f32;122];
                     let num=|idx:usize|rows[idx].1.parse::<f32>().unwrap_or(0.0);
                     let visual=app.slint_visual();
