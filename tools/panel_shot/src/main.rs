@@ -16,7 +16,7 @@ fn main(){
     let ui=Wrap::new().unwrap();
     win.set_size(slint::PhysicalSize::new(w,h));
     ui.window().set_size(slint::LogicalSize::new(w as f32,h as f32));
-    let mut state=vec![SharedString::new();122];
+    let mut state=vec![SharedString::new();158];
     let names=["Midnight Drive - Extended","Solar Flare","","Low Tide"];
     for d in 0..4{ let b=d*14;
         state[b]=names[d].into(); state[b+1]=(if d==0||d==1 {"ON"} else {"OFF"}).into();
@@ -25,14 +25,19 @@ fn main(){
     }
     state[2*14]="No track".into();
     state[121]="Ready".into();
-    let mut values=vec![0.0f32;122];
+    // Library rows (state[122..]): sort, filter, summary, reference, then 8 x (label, bpm, key, match)
+    state[122]="MATCH".into(); state[123]="ALL".into(); state[124]="214 of 214 tracks · analysing 9".into(); state[125]="Midnight Drive · 124 BPM · 8A".into();
+    let lib=[("Nova – Midnight Drive","124","8A",1.0),("Nova – Solar Flare","128","8A",0.93),("Kite – Afterglow","123","9A",0.88),("Aqua – Low Tide","124","8B",0.86),("Mira – Night Signal","126","7A",0.80),("Vega – Static Bloom","122","9A",0.78),("Orion – Long Way Home","131","8A",0.62),("Pale – Quiet Hours","90","3B",0.0)];
+    for (i,(l,b,k,mt)) in lib.iter().enumerate(){ let r=126+i*4; state[r]=(*l).into(); state[r+1]=(*b).into(); state[r+2]=(*k).into(); state[r+3]=format!("{:.0}%",mt*100.0).into(); }
+
+    let mut values=vec![0.0f32;158];
     values[56]=bank_sel(args.get(6));
     values[89]=bank; values[57]=0.5; values[58]=0.8; values[61]=2.0;
     for d in 0..4{ let b=d*14; values[b+2]=[0.42,0.18,0.0,0.77][d]; values[b+4]=0.85; values[b+5]=0.5+0.1*d as f32; for j in 6..=8{values[b+j]=0.7;}
         values[100+d*4]=[124.0,128.0,0.0,122.5][d]; values[103+d*4]=if d==2{0.0}else{1.0}; }
     for i in 72..100{values[i]=0.4;}
     for d in 0..4{ values[100+d*4]=[124.0,128.0,0.0,122.5][d]; values[103+d*4]=if d==2{0.0}else{1.0}; }
-    let mut wave=vec![0.0f32;1280];
+    let mut wave=vec![0.0f32;1300];
     for d in 0..4{ if d==2{continue;} for i in 0..64{
         let t=i as f32/64.0;
         wave[d*320+i]=(0.3+0.6*((t*9.0+d as f32).sin().abs())*(0.5+0.5*(t*3.0).cos())).clamp(0.0,1.0);
@@ -43,6 +48,8 @@ fn main(){
         wave[d*320+64+i*4+2]=(0.1+0.45*((i as f32*1.3+d as f32).sin()*0.5+0.5)).min(1.0);
         wave[d*320+64+i*4+3]=beat; } }
     values[89]=bank;
+    for i in 0..8 { let mt=[1.0,0.93,0.88,0.86,0.80,0.78,0.62,0.0][i]; wave[1280+i]=mt; wave[1288+i]=[0.6,0.7,0.5,0.4,0.8,0.55,0.9,0.2][i]; }
+    wave[1296]=1.0; wave[1297]=0.0; wave[1298]=0.0; wave[1299]=1.0;
     let cues=(0..32).map(|i| i%8<(2+(i/8)) && i/8!=2).collect::<Vec<bool>>();
     ui.set_state(ModelRc::from(Rc::new(VecModel::from(state))));
     ui.set_values(ModelRc::from(Rc::new(VecModel::from(values))));

@@ -51,6 +51,64 @@ component DjTrack inherits Rectangle {
     }
 }
 
+// The track browser: sort chips, the loaded decks for context, then 8 rows of
+// title, BPM, Camelot key, energy and (when a deck is the reference) how well the row mixes with it.
+// Data: state[122..] (see src/apps/dj.rs LIB_BASE) and waveform[1280..1300] (match x8, energy x8, sort, descending, filter, has-reference).
+component DjLibrary inherits Rectangle {
+    in property <[string]> state;
+    in property <[float]> wave;
+    in property <int> choice;
+    in property <int> selected-deck;
+    in property <[color]> tints;
+    in property <float> k: 1.0;
+    callback action(int,float);
+    callback pick(int);
+    property <int> sort:round(root.wave[1280+16]*6);
+    property <bool> reference:root.wave[1280+19]>0.5;
+    background:#070707; border-radius:8px*root.k; border-width:1px; border-color:#222222; clip:true;
+    VerticalLayout {
+        padding:6px*root.k; spacing:4px*root.k;
+        HorizontalLayout {
+            height:26px*root.k; spacing:4px*root.k;
+            for name[i] in ["TITLE","ARTIST","BPM","KEY","ENERGY","RECENT","MATCH"]: DjKey {
+                k:root.k; label:i==root.sort ? name+(root.wave[1280+17]>0.5?" ▼":"") : name; lit:i==root.sort; accent:i==6 ? #ffd23f : #d7edaf;
+                activate=>{root.action(91+i,0);}
+            }
+            DjKey {k:root.k; width:96px*root.k; label:root.state[123]; lit:root.state[123]!="ALL"; activate=>{root.action(98,0);}}
+        }
+        HorizontalLayout {
+            height:15px*root.k; spacing:8px*root.k;
+            Text {text:root.state[124]; color:#999999; font-size:10px*root.k; vertical-alignment:center; horizontal-stretch:1; overflow:elide;}
+            if root.reference: Text {text:"MIXES WITH · "+root.state[125]; color:#ffd23f; font-size:10px*root.k; font-weight:600; vertical-alignment:center; overflow:elide;}
+        }
+        Rectangle {
+            vertical-stretch:1;
+            VerticalLayout {
+                spacing:2px*root.k;
+                for i in 8: row := Rectangle {
+                    property <bool> has:root.state[126+i*4]!="";
+                    property <bool> chosen:root.choice==i&&self.has;
+                    vertical-stretch:1; min-height:14px*root.k; border-radius:4px*root.k;
+                    background:self.chosen ? #1c2a24 : (mod(i,2)==0 ? #0b0b0b : #090909);
+                    border-width:self.chosen ? 1px : 0px; border-color:root.tints[root.selected-deck];
+                    HorizontalLayout {
+                        padding-left:8px*root.k; padding-right:8px*root.k; spacing:8px*root.k;
+                        Text {width:18px*root.k; text:row.has ? "\{i+1}" : ""; color:#666666; font-size:10px*root.k; vertical-alignment:center;}
+                        Text {text:root.state[126+i*4]; color:row.chosen ? #ffffff : #dddddd; font-size:13px*root.k; font-weight:row.chosen ? 700 : 500; vertical-alignment:center; horizontal-stretch:1; overflow:elide;}
+                        Text {width:46px*root.k; text:root.state[126+i*4+1]; color:#9bd5ff; font-family:"JetBrains Mono"; font-size:12px*root.k; horizontal-alignment:right; vertical-alignment:center;}
+                        Text {width:34px*root.k; text:root.state[126+i*4+2]; color:#ffcf7a; font-family:"JetBrains Mono"; font-size:12px*root.k; horizontal-alignment:center; vertical-alignment:center;}
+                        // energy: a short bar
+                        Rectangle {width:56px*root.k; Rectangle {y:(parent.height - self.height)/2; height:5px*root.k; border-radius:2.5px*root.k; width:parent.width; background:#1d1d1d; Rectangle {width:parent.width*clamp(root.wave[1280+8+i],0,1); border-radius:2.5px*root.k; background:#f2503a;}}}
+                        // match: percent text coloured by how good it is
+                        Text {width:42px*root.k; text:root.reference ? root.state[126+i*4+3] : ""; color:root.wave[1280+i]>0.75 ? #52dc86 : root.wave[1280+i]>0.45 ? #ffd23f : #777777; font-family:"JetBrains Mono"; font-size:12px*root.k; font-weight:700; horizontal-alignment:right; vertical-alignment:center;}
+                    }
+                    TouchArea {enabled:row.has; clicked=>{root.pick(i);}}
+                }
+            }
+        }
+    }
+}
+
 component DjDeck inherits Rectangle {
     in property <int> deck;
     in property <int> focused-deck;
@@ -173,14 +231,20 @@ export component DjPanel inherits Rectangle {
             DjKey {k:root.k; label:"LIBRARY"; lit:root.bank==4; activate=>{root.action(root.bank==4?30:34,0);}}
             DjKey {k:root.k; label:root.portrait?"WIDE":"TALL"; activate=>{root.rotate(!root.portrait);}}
         }
-        if !root.portrait: HorizontalLayout {
+        if root.bank==4: DjLibrary {
+            vertical-stretch:1; k:root.k; state:root.state; wave:root.waveform; choice:root.file-choice; selected-deck:root.selected;
+            tints:[#72d9c6,#e9a47e,#a8a4ea,#c8d78e];
+            action(c,v)=>{root.action(c,v);root.file-choice=0;}
+            pick(i)=>{root.file-choice=i;}
+        }
+        if !root.portrait && root.bank!=4: HorizontalLayout {
             vertical-stretch:1; spacing:6px*root.k;
             for i in 2: DjDeck {
                 k:root.k; deck:root.pair+i; focused-deck:root.selected; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues;
                 action(c,v)=>{root.action(c,v);}
             }
         }
-        if root.portrait: VerticalLayout {
+        if root.portrait && root.bank!=4: VerticalLayout {
             vertical-stretch:1; spacing:6px*root.k;
             for i in 2: DjDeck {
                 k:root.k; deck:root.pair+i; focused-deck:root.selected; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues;
@@ -190,7 +254,7 @@ export component DjPanel inherits Rectangle {
         Text {height:12px*root.k; text:root.state[121]; color:root.recording?#ff5048:#777777; font-size:10px*root.k; overflow:elide;}
         PerformanceRail {k:root.k; height:28px*root.k; labels:["MIX","BEAT","LOOP","CURVE","LIBRARY"]; selected:root.bank; select-bank(i)=>{root.action(30+i,0);}}
         Rectangle {
-            height:(root.portrait?124px:104px)*root.k; background:#000000; clip:true;
+            height:(root.bank==4 ? 62px : root.portrait ? 124px : 104px)*root.k; background:#000000; clip:true;
             if root.bank==0: VerticalLayout {
                 spacing:4px*root.k;
                 Text {height:16px*root.k; text:"DECK "+["A","B","C","D"][root.selected]+" / LIVE MIX · RATE CHANGES PITCH"; color:root.tint; font-size:10px*root.k; font-weight:600;}
@@ -259,18 +323,24 @@ export component DjPanel inherits Rectangle {
             }
             if root.bank==4: VerticalLayout {
                 spacing:4px*root.k;
+                // A..Z jump: the fastest way through a big folder with no keyboard.
                 HorizontalLayout {
-                    height:28px*root.k; spacing:5px*root.k;
-                    Text {text:"LOAD DECK "+["A","B","C","D"][root.selected]; color:root.tint; font-size:12px*root.k; font-weight:600; horizontal-stretch:1; vertical-alignment:center;}
-                    DjKey {k:root.k; label:"RESCAN"; activate=>{root.action(4,0);root.file-choice=0;}}
-                    DjKey {k:root.k; label:"‹"; activate=>{root.action(5,0);root.file-choice=0;}}
-                    Text {text:root.state[60]; color:#aaaaaa; font-size:11px*root.k; vertical-alignment:center;}
-                    DjKey {k:root.k; label:"›"; activate=>{root.action(6,0);root.file-choice=0;}}
+                    height:26px*root.k; spacing:2px*root.k;
+                    for ch[i] in ["#","A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z"]: DjKey {k:root.k; label:ch; activate=>{root.action(64+i,0);root.file-choice=0;}}
                 }
                 HorizontalLayout {
-                    spacing:5px*root.k;
-                    DjTrack {k:root.k; horizontal-stretch:4; label:"TRACK / \{root.file-choice+1} OF 8"; readout:root.state[64+root.file-choice]==""?"—":root.state[64+root.file-choice]; value:root.file-choice/7; accent:root.tint; edit(v)=>{root.file-choice=round(v*7);}}
-                    DjKey {k:root.k; label:"LOAD"; accent:root.tint; enabled-key:root.state[64+root.file-choice]!=""; activate=>{root.action(10+root.file-choice,0);root.action(30,0);}}
+                    height:28px*root.k; spacing:4px*root.k;
+                    DjKey {k:root.k; label:"RESCAN"; activate=>{root.action(4,0);root.file-choice=0;}}
+                    DjKey {k:root.k; width:40px*root.k; label:"‹"; activate=>{root.action(5,0);root.file-choice=0;}}
+                    Text {width:64px*root.k; text:root.state[60]; color:#aaaaaa; font-size:11px*root.k; horizontal-alignment:center; vertical-alignment:center;}
+                    DjKey {k:root.k; width:40px*root.k; label:"›"; activate=>{root.action(6,0);root.file-choice=0;}}
+                    DjKey {k:root.k; label:"MATCH"; lit:root.waveform[1296]>0.9; accent:#ffd23f; activate=>{root.action(99,0);root.file-choice=0;}}
+                    Text {width:58px*root.k; text:"LOAD TO"; color:#888888; font-size:10px*root.k; font-weight:600; horizontal-alignment:right; vertical-alignment:center;}
+                    for i in 4: DjKey {
+                        k:root.k; label:["A","B","C","D"][i]; lit:root.selected==i; accent:[#72d9c6,#e9a47e,#a8a4ea,#c8d78e][i];
+                        enabled-key:root.state[126+root.file-choice*4]!="";
+                        activate=>{root.action(i,0);root.action(10+root.file-choice,0);root.action(30,0);}
+                    }
                 }
             }
         }

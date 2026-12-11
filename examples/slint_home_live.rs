@@ -2039,6 +2039,8 @@ fn main() {
                         for j in 0..8{cues.push(mask&(1<<j)!=0);}
                         for j in 0..320{wave.push(visual.get(i*320+j).copied().unwrap_or(0.0).clamp(0.0,1.0));}
                     }
+                    // Library extras after the four decks: 8 match values, then 8 energy values.
+                    for j in 1280..1300{wave.push(visual.get(j).copied().unwrap_or(0.0).clamp(0.0,1.0));}
                     values[56]=num(56).clamp(0.0,3.0);
                     values[57]=num(57).clamp(0.0,1.0);
                     values[58]=num(58).clamp(0.0,1.0);

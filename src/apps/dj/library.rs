@@ -31,6 +31,9 @@ pub struct Track {
 }
 
 impl Track {
+    pub fn new(path: PathBuf, title: &str) -> Self {
+        Track { path, title: title.into(), ..Track::default() }
+    }
     pub fn camelot(&self) -> String {
         self.key.map_or_else(|| "—".into(), |(pc, minor)| camelot(pc, minor))
     }

@@ -18,14 +18,23 @@ use std::{path::{Path,PathBuf}, sync::{Arc,Mutex,mpsc,atomic::{AtomicUsize,Order
 #[path="dj/analysis.rs"] mod analysis;
 #[path="dj/prep.rs"] mod prep;
 #[path="dj/record.rs"] mod record;
-#[path="dj/library.rs"] #[allow(dead_code)] mod library;
+#[path="dj/library.rs"] mod library;
 #[path="dj/stems.rs"] #[allow(dead_code)] mod stems;
 const DECKS:usize=4;
 const BINS:usize=64;
 const VISUAL_PER_DECK:usize=BINS*5;
 const STRIDE:usize=14;
 const FILE_START:usize=64;
-const MODEL_ROWS:usize=122;
+// Fixed per-deck rows come first (shell contract), then the library rows below.
+const FIXED_ROWS:usize=122;
+const LIB_BASE:usize=FIXED_ROWS;
+const LIB_ROWS_PER_TRACK:usize=4;
+const MODEL_ROWS:usize=LIB_BASE+4+8*LIB_ROWS_PER_TRACK;
+// Command codes for the library (kept clear of the deck ops at 100..=199).
+const CMD_LETTER:i32=64;   // 64 = '#', 65..=90 = A..Z
+const CMD_SORT:i32=91;     // 91..=97, one per Sort::ALL
+const CMD_FILTER:i32=98;
+const CMD_MATCH:i32=99;
 const BEAT_LENGTHS:[f64;6]=[0.25,0.5,1.,2.,4.,8.];
 const LETTERS:[&str;4]=["A","B","C","D"];
 
@@ -68,7 +77,7 @@ impl Deck {
     }
 }
 type Slot=Arc<Mutex<Deck>>;
-enum Work { Library(Vec<PathBuf>), Loaded(usize,Result<(Clip,[f32;BINS],analysis::Analysis,PathBuf,Option<prep::Prep>),String>), Saved(usize,u64,Result<(),String>) }
+enum Work { Library(Vec<library::Track>), Analysed(PathBuf,f32,Option<(u8,bool)>,f32), AnalysisDone, Loaded(usize,Result<(Clip,[f32;BINS],analysis::Analysis,PathBuf,Option<prep::Prep>),String>), Saved(usize,u64,Result<(),String>) }
 enum PrepJob{Save(usize,u64,prep::Prep)}
 fn media_root()->PathBuf {std::env::var_os("PORTAMAX_MEDIA_DIR").map(PathBuf::from).unwrap_or_else(||PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("media"))}
 fn scan(root:&Path,depth:usize,out:&mut Vec<PathBuf>){
@@ -78,6 +87,12 @@ fn scan(root:&Path,depth:usize,out:&mut Vec<PathBuf>){
         else if p.is_file()&&decode::supported(&p){out.push(p)}
         if out.len()>=1024{break}
     }}
+}
+/// 0..1 loudness-weighted brightness from the analysis envelope: how hard the track hits.
+fn energy_of(a:&analysis::Analysis)->f32{
+    if a.bands.is_empty(){return 0.}
+    let sum:f32=a.bands.iter().map(|b|b.low*0.5+b.mid+b.high*1.5).sum();
+    (sum/a.bands.len() as f32*3.).clamp(0.,1.)
 }
 fn timestamp(s:f64)->String{let s=s.max(0.) as u64;format!("{}:{:02}",s/60,s%60)}
 fn waveform(c:&Clip)->[f32;BINS]{
@@ -98,7 +113,7 @@ pub struct DjApp {
     decks:[Slot;DECKS],cross:Arc<AtomicF32>,master:Arc<AtomicF32>,
     curve:Arc<AtomicUsize>,custom:Arc<[AtomicF32;10]>,bank:usize,
     output:Arc<Mutex<Vec<f32>>>,selected:usize,focus:usize,held:[bool;16],
-    files:Vec<PathBuf>,page:usize,scanning:bool,tx:mpsc::Sender<Work>,rx:mpsc::Receiver<Work>,status:String, prep_tx:mpsc::Sender<PrepJob>, recorder:Arc<record::Recorder>,
+    lib:library::Library,query:library::Query,view:Vec<usize>,analysing:bool,saved_at:usize,page:usize,scanning:bool,tx:mpsc::Sender<Work>,rx:mpsc::Receiver<Work>,status:String, prep_tx:mpsc::Sender<PrepJob>, recorder:Arc<record::Recorder>,
 }
 impl DjApp {
     fn new(bus:Arc<AudioBus>)->Self{
@@ -111,17 +126,49 @@ impl DjApp {
         Self{decks:std::array::from_fn(|i|Arc::new(Mutex::new(Deck::new(i)))),
             cross:Arc::new(AtomicF32::new(0.5)),master:Arc::new(AtomicF32::new(0.7)),
             curve:Arc::new(AtomicUsize::new(0)),custom:Arc::new(std::array::from_fn(|i|AtomicF32::new(if i<5{1.-i as f32/4.}else{(i-5) as f32/4.}))),bank:0,
-            output:bus.register("DJ"),selected:0,focus:0,held:[false;16],files:vec![],page:0,scanning:false,tx,rx,status:"Open LIBRARY to load tracks".into(),prep_tx,recorder:record::Recorder::new()}
+            output:bus.register("DJ"),selected:0,focus:0,held:[false;16],lib:library::Library::load(&library::cache_file()),query:library::Query::default(),view:vec![],analysing:false,saved_at:0,page:0,scanning:false,tx,rx,status:"Open LIBRARY to load tracks".into(),prep_tx,recorder:record::Recorder::new()}.with_view()
+    }
+    fn with_view(mut self)->Self{self.rebuild_view();self}
+    fn rebuild_view(&mut self){self.view=self.lib.view(&self.query);let pages=self.view.len().div_ceil(8).max(1);self.page=self.page.min(pages-1);}
+    /// Index of the track on `deck` in the library, so MATCH can rank against it.
+    fn deck_track(&self,deck:usize)->Option<usize>{
+        let path=self.decks[deck].lock().unwrap().track_path.clone()?;
+        self.lib.tracks.iter().position(|t|t.path==path||t.path.canonicalize().ok().as_ref()==Some(&path))
     }
     fn scan(&mut self){if self.scanning{return}self.scanning=true;self.status="Scanning media…".into();let tx=self.tx.clone();
-        thread::spawn(move||{let mut files=vec![];scan(&media_root(),0,&mut files);files.sort();let _=tx.send(Work::Library(files));});}
-    fn load(&mut self,i:usize){let Some(path)=self.files.get(self.page*8+i).cloned()else{return};let k=self.selected;
+        thread::spawn(move||{let mut files=vec![];scan(&media_root(),0,&mut files);files.sort();
+            let tracks=files.iter().map(|p|library::scan_track(p)).collect();let _=tx.send(Work::Library(tracks));});}
+    /// One worker analyses unanalysed tracks one at a time (decode is the cost), so BPM/key/energy fill in while you browse.
+    fn analyse_pending(&mut self){
+        if self.analysing{return}
+        let todo:Vec<PathBuf>=self.lib.tracks.iter().filter(|t|!t.analysed).map(|t|t.path.clone()).collect();
+        if todo.is_empty(){return}
+        self.analysing=true;let tx=self.tx.clone();
+        thread::spawn(move||{for path in todo{
+            let r=decode::load(&path).ok().map(|c|{let a=analysis::analyze(&c);let e=energy_of(&a);(if a.confidence>=0.12{a.bpm}else{0.},a.key.map(|(k,m)|(k as u8,m)),e)});
+            let (bpm,key,energy)=r.unwrap_or((0.,None,0.));
+            if tx.send(Work::Analysed(path,bpm,key,energy)).is_err(){return}
+        }let _=tx.send(Work::AnalysisDone);});
+    }
+    /// Jump the list so the first row starts with `letter` (0 = digits and symbols, 1..=26 = A..Z) in the current sort's text.
+    fn jump_to_letter(&mut self,letter:usize){
+        let first=|t:&library::Track|{let s=if self.query.sort==library::Sort::Artist&&!t.artist.is_empty(){&t.artist}else{&t.title};s.chars().next().map(|c|c.to_ascii_uppercase()).unwrap_or(' ')};
+        let want=|c:char|if letter==0{!c.is_ascii_alphabetic()}else{c==(b'A'+letter as u8-1) as char};
+        if let Some(pos)=self.view.iter().position(|&i|want(first(&self.lib.tracks[i]))){self.page=pos/8;}
+    }
+    fn save_library(&mut self){if let Err(e)=self.lib.save(&library::cache_file()){self.status=format!("Library save failed: {e}")}}
+    fn load(&mut self,i:usize){let Some(&idx)=self.view.get(self.page*8+i)else{return};let Some(path)=self.lib.tracks.get(idx).map(|t|t.path.clone())else{return};let k=self.selected;
         {let mut d=self.decks[k].lock().unwrap();if d.busy{return}d.busy=true;d.playing=false;d.status="Loading…".into();}
+        let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0,|d|d.as_secs());
+        self.lib.record_play(&path,now);
         let tx=self.tx.clone();thread::spawn(move||{let path=path.canonicalize().unwrap_or(path);let result=decode::load(&path).map(|c|{let w=waveform(&c);let a=analysis::analyze(&c);let p=prep::load(&path,c.samples.len() as f64/c.rate as f64);(c,w,a,path,p)});let _=tx.send(Work::Loaded(k,result));});}
     fn poll(&mut self){while let Ok(w)=self.rx.try_recv(){match w{
-        Work::Library(f)=>{self.scanning=false;self.files=f;self.page=0;self.status=if self.files.is_empty(){"No audio in media/ (or PORTAMAX_MEDIA_DIR)".into()}else{format!("{} tracks",self.files.len())};}
+        Work::Library(f)=>{self.scanning=false;self.lib.merge_scan(f);self.page=0;self.rebuild_view();self.save_library();self.status=if self.lib.tracks.is_empty(){"No audio in media/ (or PORTAMAX_MEDIA_DIR)".into()}else{format!("{} tracks",self.lib.tracks.len())};self.analyse_pending();}
+        Work::Analysed(path,bpm,key,energy)=>{self.lib.apply_analysis(&path,bpm,key,energy);self.saved_at+=1;if self.saved_at%12==0{self.save_library();}if self.query.sort!=library::Sort::Title||self.query.filter==library::Filter::New{self.rebuild_view();}}
+        Work::AnalysisDone=>{self.analysing=false;self.save_library();self.rebuild_view();}
         Work::Loaded(i,r)=>{let mut d=self.decks[i].lock().unwrap();d.busy=false;match r{
-            Ok((c,w,a,path,p))=>{d.reset_play();d.cues=[None;8];d.clip=Some(c);d.wave=w;d.generation=d.generation.wrapping_add(1);d.bpm=a.bpm;d.anchor=a.anchor;d.reverse=false;d.sync=None;d.grid_valid=a.confidence>=0.12;d.status=if d.grid_valid{format!("Auto grid · {:.0}% confidence",a.confidence*100.)}else{"Set BPM / grid".into()};d.analysis=Arc::new(a);d.track_path=Some(path);if let Some(p)=p{d.bpm=p.bpm;d.anchor=p.anchor;d.grid_valid=p.valid;let rate=d.clip.as_ref().unwrap().rate as f64;let last=d.clip.as_ref().unwrap().samples.len().saturating_sub(1) as f64;d.cues=p.cues.map(|v|v.map(|sec|(sec*rate).min(last)));d.status="Saved preparation restored".into();}}
+            Ok((c,w,a,path,p))=>{if let Some(tp)=self.lib.tracks.iter().find(|t|t.path.canonicalize().ok().as_ref()==Some(&path)).map(|t|t.path.clone()){self.lib.apply_analysis(&tp,if a.confidence>=0.12{a.bpm}else{0.},a.key.map(|(k,m)|(k as u8,m)),energy_of(&a));}
+                d.reset_play();d.cues=[None;8];d.clip=Some(c);d.wave=w;d.generation=d.generation.wrapping_add(1);d.bpm=a.bpm;d.anchor=a.anchor;d.reverse=false;d.sync=None;d.grid_valid=a.confidence>=0.12;d.status=if d.grid_valid{format!("Auto grid · {:.0}% confidence",a.confidence*100.)}else{"Set BPM / grid".into()};d.analysis=Arc::new(a);d.track_path=Some(path);if let Some(p)=p{d.bpm=p.bpm;d.anchor=p.anchor;d.grid_valid=p.valid;let rate=d.clip.as_ref().unwrap().rate as f64;let last=d.clip.as_ref().unwrap().samples.len().saturating_sub(1) as f64;d.cues=p.cues.map(|v|v.map(|sec|(sec*rate).min(last)));d.status="Saved preparation restored".into();}}
             Err(e)=>d.status=e,
         }}
         Work::Saved(k,generation,result)=>{let mut d=self.decks[k].lock().unwrap();if d.generation==generation{d.status=match result{Ok(())=>"Track preparation saved".into(),Err(e)=>format!("Save failed: {e}")};}}
@@ -140,7 +187,12 @@ impl DjApp {
             0..=3=>self.selected=cmd as usize,
             4=>self.scan(),
             5=>self.page=self.page.saturating_sub(1),
-            6=>{if (self.page+1)*8<self.files.len(){self.page+=1}},
+            6=>{if (self.page+1)*8<self.view.len(){self.page+=1}},
+            CMD_LETTER..=90=>self.jump_to_letter((cmd-CMD_LETTER) as usize),
+            CMD_SORT..=97=>{let s=library::Sort::ALL[(cmd-CMD_SORT) as usize];if self.query.sort==s{self.query.descending=!self.query.descending}else{self.query.sort=s;self.query.descending=false}
+                if s==library::Sort::Match{self.query.reference=self.deck_track(self.selected)}self.page=0;self.rebuild_view();},
+            CMD_FILTER=>{use library::Filter::*;self.query.filter=match self.query.filter{All=>History,History=>New,New=>All};self.page=0;self.rebuild_view();},
+            CMD_MATCH=>{if self.query.sort==library::Sort::Match{self.query.sort=library::Sort::Title;self.query.reference=None}else{self.query.sort=library::Sort::Match;self.query.reference=self.deck_track(self.selected)}self.query.descending=false;self.page=0;self.rebuild_view();},
             7=>self.silence(),
             8=>{if self.bank==0{self.focus=0;}self.cross.set(v.clamp(0.,1.));},
             9=>{if self.bank==0{self.focus=1;}self.master.set(v.clamp(0.,1.));},
@@ -223,9 +275,9 @@ impl DjApp {
         }
         r.extend([("Deck".into(),self.selected.to_string(),false),("Crossfader".into(),format!("{:.3}",self.cross.get()),false),
             ("Master".into(),format!("{:.3}",self.master.get()),false),("Library".into(),self.status.clone(),false),
-            ("Page".into(),format!("{} / {}",self.page+1,self.files.len().div_ceil(8).max(1)),false),("Focused slider".into(),self.focus.to_string(),false)]);
+            ("Page".into(),format!("{} / {}",self.page+1,self.view.len().div_ceil(8).max(1)),false),("Focused slider".into(),self.focus.to_string(),false)]);
         while r.len()<FILE_START{r.push(("Reserved".into(),"—".into(),false));}
-        for i in 0..8{let name=self.files.get(self.page*8+i).and_then(|p|p.file_name()).map_or(String::new(),|n|n.to_string_lossy().into_owned());r.push(("File".into(),name,false));}
+        for i in 0..8{let name=self.view.get(self.page*8+i).map_or(String::new(),|&t|self.lib.tracks[t].label());r.push(("File".into(),name,false));}
         for s in &self.decks{
             let d=s.lock().unwrap();
             r.extend([("BPM".into(),format!("{:.3}",(d.bpm-60.)/140.),false),("Grid".into(),format!("{:.3}",d.anchor),false),
@@ -243,12 +295,32 @@ impl DjApp {
         for s in &self.decks{let d=s.lock().unwrap();r.push(("Musical key".into(),analysis::key_name(d.analysis.key),false));}
         r.push(("Record".into(),if self.recorder.running(){"1"}else{"0"}.into(),false));
         r.push(("Recording status".into(),self.recorder.status(),false));
+        debug_assert_eq!(r.len(),LIB_BASE);
+        // Library rows: sort, filter, summary, match reference, then 8 visible tracks of (label, BPM, key, match %).
+        let q=&self.query;
+        r.push(("Sort".into(),format!("{}{}",q.sort.name(),if q.descending{" ▼"}else{""}),false));
+        r.push(("Filter".into(),match q.filter{library::Filter::All=>"ALL",library::Filter::History=>"HISTORY",library::Filter::New=>"NEW"}.into(),false));
+        let pending=self.lib.tracks.iter().filter(|t|!t.analysed).count();
+        r.push(("Summary".into(),format!("{} of {} tracks{}",self.view.len(),self.lib.tracks.len(),if pending>0{format!(" · analysing {pending}")}else{String::new()}),false));
+        let reference=q.reference.and_then(|i|self.lib.tracks.get(i));
+        r.push(("Mixes with".into(),reference.map_or(String::new(),|t|format!("{} · {} · {}",t.title,if t.bpm>0.{format!("{:.0} BPM",t.bpm)}else{"— BPM".into()},t.camelot())),false));
+        for i in 0..8{
+            match self.view.get(self.page*8+i).map(|&t|&self.lib.tracks[t]){
+                Some(t)=>{
+                    r.push(("Track".into(),t.label(),false));
+                    r.push(("BPM".into(),if t.bpm>0.{format!("{:.0}",t.bpm)}else{"—".into()},false));
+                    r.push(("Key".into(),t.camelot(),false));
+                    r.push(("Match".into(),reference.map_or(String::new(),|c|format!("{:.0}%",library::compat(c,t)*100.)),false));
+                }
+                None=>for _ in 0..LIB_ROWS_PER_TRACK{r.push(("".into(),String::new(),false))},
+            }
+        }
         r
     }
 }
 impl Drop for DjApp{fn drop(&mut self){self.recorder.stop();}}
 impl App for DjApp {
-    fn on_enter(&mut self){if self.files.is_empty(){self.scan()}}
+    fn on_enter(&mut self){self.scan()}
     fn tick(&mut self,i:&Input){
         self.poll();
         let count:i32=match self.bank{1=>2,2=>1,3=>10,_=>7};
@@ -283,6 +355,15 @@ impl App for DjApp {
             out.extend_from_slice(&wave);
             out.extend(Deck::detail_wave(&analysis,seconds,period,anchor,grid_valid));
         }
+        // After the decks: for the 8 visible library rows, match (0..1) then energy (0..1), then 4 flags.
+        let reference=self.query.reference.and_then(|i|self.lib.tracks.get(i));
+        let rows:Vec<Option<&library::Track>>=(0..8).map(|i|self.view.get(self.page*8+i).map(|&t|&self.lib.tracks[t])).collect();
+        out.extend(rows.iter().map(|t|match(t,reference){(Some(t),Some(c))=>library::compat(c,t),_=>0.}));
+        out.extend(rows.iter().map(|t|t.map_or(0.,|t|t.energy)));
+        // Then four panel flags: sort index (0..1), descending, filter index (0..1), has a match reference.
+        let sort=library::Sort::ALL.iter().position(|x|*x==self.query.sort).unwrap_or(0) as f32/6.;
+        let filter=match self.query.filter{library::Filter::All=>0.,library::Filter::History=>0.5,library::Filter::New=>1.};
+        out.extend([sort,if self.query.descending{1.}else{0.},filter,if reference.is_some(){1.}else{0.}]);
         out
     }
     fn slint_row_shapes(&self)->Vec<RowShape>{
@@ -377,8 +458,36 @@ mod tests{
     use crate::apps::collection::Pcm;
     fn fixture()->DjApp{let mut a=DjApp::new(Arc::new(AudioBus::new()));let mut pcm=Pcm::with_capacity(4800);for i in 0..4800{let x=(i as f32*0.06).sin()*0.5;pcm.push([x,-x*0.5]);}
         let c=Clip{samples:Arc::new(pcm),rate:48000.,name:"fixture".into(),peak:0.5};let w=waveform(&c);a.decks[0].lock().unwrap().clip=Some(c);a.decks[0].lock().unwrap().wave=w;a}
+    #[test]fn library_commands_sort_filter_jump_and_match(){
+        let mut a=fixture();
+        let mk=|title:&str,bpm:f32,key:(u8,bool)|{let mut t=library::Track::new(PathBuf::from(format!("{title}.wav")),title);t.bpm=bpm;t.key=Some(key);t.analysed=true;t};
+        a.lib=library::Library{tracks:vec![mk("Alpha",120.,(9,true)),mk("Bravo",125.,(4,true)),mk("Charlie",90.,(6,false)),mk("Zulu",121.,(9,true))]};
+        a.rebuild_view();
+        assert_eq!(a.view.len(),4);
+        a.command(CMD_LETTER+26,0.);assert_eq!(a.page,0,"one page: jump keeps page 0");
+        a.command(CMD_SORT+2,0.);// BPM ascending
+        assert_eq!(a.lib.tracks[a.view[0]].title,"Charlie");
+        a.command(CMD_SORT+2,0.);// again: descending
+        assert_eq!(a.lib.tracks[a.view[0]].title,"Bravo");
+        a.command(CMD_FILTER,0.);assert!(a.view.is_empty(),"History is empty until something is played");
+        a.command(CMD_FILTER,0.);assert!(a.view.is_empty(),"nothing is un-analysed");
+        a.command(CMD_FILTER,0.);assert_eq!(a.view.len(),4);
+        // MATCH ranks against the track on the deck
+        a.decks[0].lock().unwrap().track_path=Some(PathBuf::from("Alpha.wav"));
+        a.command(CMD_MATCH,0.);
+        assert_eq!(a.lib.tracks[a.view[0]].title,"Alpha");
+        assert_eq!(a.lib.tracks[a.view[1]].title,"Zulu","same key and 1 BPM away is the best next track");
+        let rows=a.values();
+        assert_eq!(rows.len(),MODEL_ROWS);
+        assert!(rows[LIB_BASE+3].1.contains("Alpha"),"reference row names the deck track");
+        assert_eq!(rows[LIB_BASE+4+LIB_ROWS_PER_TRACK+1].1,"121","second visible row is Zulu at 121 BPM");
+        assert_eq!(rows[LIB_BASE+4+LIB_ROWS_PER_TRACK+2].1,"8A");
+        assert!(rows.iter().all(|r|r.1.len()<80),"no row carries a data blob");
+        let v=a.slint_visual();
+        assert!(v[4*VISUAL_PER_DECK+1]>0.9,"match value for the second row is exported");
+    }
     #[test]fn native_audio_and_stop(){let mut a=fixture();let mut dsp=a.audio_processor().unwrap();let mut out=[0.;512];a.command(100,0.);dsp.process(&mut out,2,48000.);assert!(out.iter().any(|x|x.abs()>0.01));assert!(a.decks[0].lock().unwrap().pos>0.);a.silence();dsp.process(&mut out,2,48000.);assert!(out.iter().all(|x|*x==0.));}
-    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),4*VISUAL_PER_DECK);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
+    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),4*VISUAL_PER_DECK+20);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
     #[test]fn beat_loop_and_reverse_use_real_pcm(){
         let mut a=fixture();
         a.command(119,1.); // 200 BPM
