@@ -258,6 +258,8 @@ impl App for LiquidLight{
  fn needs_background_audio(&self)->bool{self.child.is_some()}
  fn background_tick(&mut self){self.poll();self.mod_tick();}
  fn play_surface(&self)->bool{true}
+ // Both 4K outputs show the projector picture (for example a wall and a stage screen).
+ fn viewer_draw_output(&mut self,_output:usize,frame:&mut crate::viewer::ViewerFrame)->bool{self.viewer_draw(frame)}
  fn viewer_draw(&mut self,frame:&mut crate::viewer::ViewerFrame)->bool{
   match latest_frame(){Some((_,px))=>{crate::viewer_designs::liquid_light::draw(frame,&px,THUMB_W as usize,THUMB_H as usize);true},None=>false}
  }

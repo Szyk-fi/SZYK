@@ -726,6 +726,13 @@ pub trait App {
         false
     }
 
+    /// The same for one of the two 4K outputs (`output` is 0 or 1, `viewer::OUTPUTS`). The default gives
+    /// output 0 the app's `viewer_draw` and leaves output 1 to the mirror; an app overrides this to give
+    /// each display its own picture (or the same picture on both, as Liquid Light does).
+    fn viewer_draw_output(&mut self, output: usize, frame: &mut crate::viewer::ViewerFrame) -> bool {
+        output == 0 && self.viewer_draw(frame)
+    }
+
     /// A bespoke Slint panel's touch area reporting a raw pointer
     /// position, in pixels relative to whatever origin that panel's
     /// own `.slint` markup defines (see the callback it wires up) --

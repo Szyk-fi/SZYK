@@ -1,4 +1,10 @@
-# The second viewer (4K)
+# The 4K viewers (two outputs)
+
+The SoC drives the built-in 1080p panel plus **two** 4K outputs (`viewer::OUTPUTS` = 2). `ViewerSet`
+holds a mode and a frame per output; `App::viewer_draw_output(output, frame)` lets an app give each
+output its own picture (default: output 0 = `viewer_draw`, output 1 mirrors the panel). Liquid Light
+shows its picture on both. Not in this repo: the real scan-out to the two connectors (device layer).
+
 
 The ROVE's SoC can drive a 4K display or projector besides the built-in
 1080p panel. The built-in panel stays the control surface; the viewer shows

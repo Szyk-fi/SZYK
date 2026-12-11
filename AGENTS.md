@@ -88,6 +88,10 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-11 (night): Claude: dual 4K viewer outputs + 1080p panel (branch `claude/project-thread-b1e0xu`, on main)
+- Max: "make sure it supports dual 4K output, and 1080 main display". Done: `viewer::OUTPUTS` = 2 and `ViewerSet` (a mode and a frame per output, `render(app, screen)` follows the app's design or mirrors the panel); new `App::viewer_draw_output(output, frame)` (default: output 0 = `viewer_draw`, output 1 mirrors), so DJ and others can give each display its own picture. Liquid Light shows its picture on both. The panel stays 1920x1080 (`display::PANEL_*`, apps 640x360 at 3x), unchanged. Shared files touched: `src/viewer.rs`, `src/app.rs` (one default method), `docs/VIEWER.md`.
+- Not done: nothing in this repo scans out to real connectors (the sim has no viewer window yet; that is the device layer), so dual 4K is the data path and API only. Two different Liquid Light pictures (plate A on one, plate B on the other) need projector support and are not built.
+
 ### 2026-12-11 (late): Claude: Liquid Light Lab overhaul (branch `claude/project-thread-b1e0xu`, on main)
 - Max: full overhaul of Liquid Light for the new device: pro look, true black, uncluttered, large buttons, nothing pixelated; touch and pads only.
 - Done: `liquid_panel.slint` rewritten. Landscape is a full-bleed stage (the picture is the hero), a status chip, and one dock of 56 px buttons (POUR/PUSH/PULL, DISH, DYE with live swatch, HOLD, BLACKOUT, MORE). MORE opens one sheet (chapter tabs, page tabs, a quick chooser row, big faders; the picture shrinks above it so it is never hidden). HIDE leaves only the picture. Tall mode stacks the same parts. Every tap target is at least 48 logical px (96 px on the panel). The contract is unchanged (state rows, values indexes, command ids, bank numbers), so `home_ui.rs` and the shell were not touched. Removed from the panel: the three wing columns, the START/STOP/NEW DISH button strip (RESTART is in the sheet, NEXT DISH under PERFORM), the "drag readout" captions.

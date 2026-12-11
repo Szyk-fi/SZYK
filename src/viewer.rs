@@ -20,7 +20,11 @@ pub const OUTPUT_WIDTH: usize = 3840;
 pub const OUTPUT_HEIGHT: usize = 2160;
 pub const OUTPUT_SCALE: usize = OUTPUT_WIDTH / WIDTH;
 
-/// What the second output shows.
+/// How many 4K outputs the SoC drives besides the built-in 1080p panel (the panel is a separate,
+/// third display: `display::PANEL_*`). Each output has its own mode and its own frame.
+pub const OUTPUTS: usize = 2;
+
+/// What an extra output shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ViewerMode {
     /// No second display in use.
@@ -88,6 +92,47 @@ impl ViewerFrame {
     }
 }
 
+/// The two 4K outputs together: one mode and one frame each, rendered from the active app.
+pub struct ViewerSet {
+    pub modes: [ViewerMode; OUTPUTS],
+    frames: [ViewerFrame; OUTPUTS],
+}
+
+impl ViewerSet {
+    pub fn new() -> Self {
+        Self { modes: [ViewerMode::Off; OUTPUTS], frames: [ViewerFrame::new(), ViewerFrame::new()] }
+    }
+
+    /// Draws every output that is on and says which ones are live (an output that is off keeps its old pixels).
+    /// `Follow` asks the app for its design for that output (`App::viewer_draw_output`) and mirrors the
+    /// panel's screen when the app has none, so every app works on both outputs without doing anything.
+    pub fn render(&mut self, app: &mut dyn crate::app::App, screen: &FrameBuffer) -> [bool; OUTPUTS] {
+        let mut live = [false; OUTPUTS];
+        for i in 0..OUTPUTS {
+            let frame = &mut self.frames[i];
+            live[i] = match self.modes[i] {
+                ViewerMode::Off => false,
+                ViewerMode::Mirror => { frame.mirror(screen); true }
+                ViewerMode::Follow => {
+                    if !app.viewer_draw_output(i, frame) { frame.mirror(screen); }
+                    true
+                }
+            };
+        }
+        live
+    }
+
+    pub fn frame_mut(&mut self, output: usize) -> &mut ViewerFrame {
+        &mut self.frames[output]
+    }
+}
+
+impl Default for ViewerSet {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Default for ViewerFrame {
     fn default() -> Self {
         Self::new()
@@ -121,5 +166,23 @@ mod tests {
         assert_eq!(out.len(), OUTPUT_WIDTH * OUTPUT_HEIGHT);
         assert_eq!(out[OUTPUT_WIDTH * OUTPUT_HEIGHT - 1], 0xABCDEF);
         assert_eq!(out[0], 0);
+    }
+
+    struct Plain;
+    impl crate::app::App for Plain {
+        fn tick(&mut self, _: &crate::app::Input) {}
+        fn draw(&mut self, _: &mut FrameBuffer) {}
+    }
+
+    #[test]
+    fn two_outputs_are_independent() {
+        let mut set = ViewerSet::new();
+        let fb = FrameBuffer::new();
+        assert_eq!(set.render(&mut Plain, &fb), [false, false]);
+        set.modes = [ViewerMode::Follow, ViewerMode::Off];
+        assert_eq!(set.render(&mut Plain, &fb), [true, false]);
+        set.modes = [ViewerMode::Mirror, ViewerMode::Follow];
+        assert_eq!(set.render(&mut Plain, &fb), [true, true]);
+        assert_eq!(OUTPUTS, 2);
     }
 }
