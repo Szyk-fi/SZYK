@@ -230,7 +230,7 @@ way.
 | **Nebula** | A small real 2D gravity simulation — particles drift and get captured into orbits, each capture fires a note. |
 | **Queen of Pentacles** | CV/gate generator driven by real 1D chaotic maps (logistic map and two relatives), not a disguised sequencer. |
 | **Starlab** | A Karplus-Strong string voice sharing a comb/allpass reverb tank that also processes one audio input. The pads pluck the string the moment the app opens (bottom-left pad lowest, a tap is never lost); its reverb listens to nothing until you pick a source in the menu (R1 → Source), and the screen says so when you open it: pick **Test Tone** to hear the tank at once. DELAY mode (Delay/Karplus control) turns the string into a tap-tempo echo that needs an input. |
-| **Atlas** | The meta-synth: a library of designed sounds (wavetable, granular, modal, Plaits, supersaw, ladder...) all played with the same eight controls — CHARACTER, COLOR, MOTION, SPACE, SHAPE, ENERGY, TEXTURE and MORPH (see §3.3). |
+| **Synth** (was Atlas) | The ROVE synth: a library of designed sounds (wavetable, granular, modal, Plaits, supersaw, ladder...) all played with the same eight controls — CHARACTER, COLOR, MOTION, SPACE, SHAPE, ENERGY, TEXTURE and MORPH (see §3.3). |
 | **Trio** | Three layered Plaits engines that split what you play: Full, Bass, Top or Arp per layer; pads play the scale or diatonic chords. |
 | **Hydra** | The all-in-one hybrid synth (see §3.9): 16 voices, three oscillators each Analog / Wavetable / FM / Pluck / Noise, two filters, a 12-slot mod matrix, effects, an arpeggiator, chords, Hold, and over 250 presets in 16 folders. |
 | **Blaster** | Hold a key and it charges up; let go and it fires. A charge-and-release sound designer for video-game blasts, with 28 characters (see §3.10). |
@@ -290,7 +290,7 @@ comes back next time.
 The power-on tempo is 84 BPM, in the 80–110 range where the original's
 Rock rhythm found its second life in dancehall.
 
-### 3.3 Atlas, the meta-synth
+### 3.3 Synth (formerly Atlas)
 
 Every Atlas preset is a full synth patch (generators, filters, shapers and
 effects wired into each other), but you always play it the same way:
