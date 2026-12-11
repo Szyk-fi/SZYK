@@ -381,7 +381,7 @@ impl App for SuperSynth {
         let _=Text::new("Pads play / select part / turn to pick engine",Point::new(16,325),small).draw(fb);
     }
 }
-pub fn create(ctx:&AppContext,_id:&str)->Box<dyn App> {
+pub fn create(ctx:&crate::app::AppContext,_id:&str)->Box<dyn App> {
     Box::new(SuperSynth::new(ctx.try_get::<NoteBus>().unwrap_or_else(||Arc::new(NoteBus::new())),ctx.try_get(),ctx.try_get()))
 }
 
