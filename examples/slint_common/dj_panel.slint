@@ -179,7 +179,7 @@ component DjWave inherits Rectangle {
                     if !root.loaded: Text {text:"DROP A TRACK  ·  LIBRARY"; color:#4a4a4a; font-size:13px*root.k; font-weight:700; horizontal-alignment:center; vertical-alignment:center;}
                 }
                 Rectangle {
-                    vertical-stretch:1; min-height:16px*root.k; max-height:30px*root.k; background:#000000; border-radius:3px*root.k; clip:true;
+                    vertical-stretch:1; min-height:40px*root.k; max-height:60px*root.k; background:#000000; border-radius:3px*root.k; clip:true;
                     Image {width:parent.width; height:parent.height; source:root.images[Math.mod(root.deck,2)*2+1]; image-fit:fill;}
                     TouchArea {
                         function pos() -> float {return self.width>0px ? max(0,min(1,self.mouse-x/self.width)):0;}

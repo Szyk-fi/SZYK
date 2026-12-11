@@ -89,8 +89,8 @@ fn main(){
         let span=[3.9f64,15.6][d];
         let px=wave_render::detail(&table,&look,30.0+d as f64*7.0,span,1536,192);
         imgs.push(slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&px,1536,192)));
-        let ov=wave_render::overview(&table,if d==0 {[61.0,214.0,255.0]} else {[255.0,138.0,61.0]},0.33,1536,40);
-        imgs.push(slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&ov,1536,40)));
+        let ov=wave_render::overview(&table,if d==0 {[61.0,214.0,255.0]} else {[255.0,138.0,61.0]},0.33,1536,72);
+        imgs.push(slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&ov,1536,72)));
     }
     ui.set_images(ModelRc::from(Rc::new(VecModel::from(imgs))));
     ui.set_portrait(portrait);

@@ -446,7 +446,7 @@ impl App for DjApp {
     /// The waveforms as pictures for the pair in front: detail A, overview A, detail B, overview B (RGBA, opaque).
     /// The detail follows each deck's own zoom (beats across) and shows stems inside the waveform once separated.
     fn slint_images(&self)->Vec<(u32,u32,Vec<u8>)>{
-        const DW:usize=1536;const DH:usize=192;const OW:usize=1536;const OH:usize=40;
+        const DW:usize=1536;const DH:usize=192;const OW:usize=1536;const OH:usize=72;
         let first=if self.selected<2{0}else{2};
         let tints=[[61.,214.,255.],[255.,138.,61.],[183.,131.,255.],[77.,227.,160.]];
         let mut out=Vec::with_capacity(4);
