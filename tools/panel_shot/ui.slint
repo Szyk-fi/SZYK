@@ -8,6 +8,7 @@ export component Wrap inherits Window {
     in property <bool> portrait;
     in-out property <int> screen;
     in-out property <bool> menu;
+    in-out property <int> page;
     in property <length> w: 1920px;
-    DjPanel { x:0px; y:0px; width:parent.width; height:parent.height; state:root.state; values:root.values; waveform:root.waveform; images:root.images; cues:root.cues; portrait:root.portrait; screen <=> root.screen; menu <=> root.menu; }
+    DjPanel { x:0px; y:0px; width:parent.width; height:parent.height; state:root.state; values:root.values; waveform:root.waveform; images:root.images; cues:root.cues; portrait:root.portrait; screen <=> root.screen; menu <=> root.menu; page <=> root.page; }
 }

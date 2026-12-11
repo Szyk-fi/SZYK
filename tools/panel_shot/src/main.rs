@@ -69,7 +69,7 @@ fn main(){
     let cues=(0..32).map(|i| i%8<(2+(i/8)) && i/8!=2).collect::<Vec<bool>>();
     ui.set_state(ModelRc::from(Rc::new(VecModel::from(state))));
     ui.set_values(ModelRc::from(Rc::new(VecModel::from(values))));
-    wave.resize(1328,0.0); if std::env::var("CHOP").is_ok(){ wave[1320]=1.0/3.0; wave[1322]=2.0/3.0; }
+    wave.resize(1328,0.0); for i in 1320..1328 { wave[i]=0.0; } if std::env::var("CHOP").is_ok(){ wave[1320]=1.0/3.0; wave[1322]=2.0/3.0; }
     ui.set_waveform(ModelRc::from(Rc::new(VecModel::from(wave))));
     ui.set_cues(ModelRc::from(Rc::new(VecModel::from(cues))));
     // Real bitmap waveforms from a synthetic but musical signal: kick on the beat, bass body, hats, a vocal phrase.
@@ -94,7 +94,7 @@ fn main(){
     }
     ui.set_images(ModelRc::from(Rc::new(VecModel::from(imgs))));
     ui.set_portrait(portrait);
-    ui.set_menu(std::env::var("MENU").is_ok());
+    ui.set_menu(std::env::var("MENU").is_ok()); ui.set_page(std::env::var("PAGE").ok().and_then(|s|s.parse().ok()).unwrap_or(0));
     ui.set_screen(std::env::var("SCREEN").ok().and_then(|s|s.parse().ok()).unwrap_or(0));
     ui.show().unwrap();
     slint::platform::update_timers_and_animations();

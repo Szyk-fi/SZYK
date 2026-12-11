@@ -338,7 +338,9 @@ export component DjPanel inherits Rectangle {
     property <float> k:max(0.5, min(root.width/900px, root.height/540px));
     property <int> bank:round(root.values[89]);
     // MORE opens the BEAT / LOOP / CURVE / STEMS drawer; closed, the main mix controls stay in front.
-    property <bool> more:root.bank!=0&&root.bank!=4;
+    property <bool> more:false;
+    // Bottom page: 0 PERFORM, 1 MIXER, 2 TEMPO, 3 LOOP, 4 CURVE, 5 STEMS (LIBRARY is the engine's bank 4). The waves stay up top on every page.
+    in-out property <int> page:0;
     // 0 performance, 1 mixer, 2 video: the two extra screens take the whole panel.
     in-out property <int> screen:0;
     // The MORE menu: every other area as a big tile, so the performance screen carries no row of shortcuts.
@@ -393,17 +395,17 @@ export component DjPanel inherits Rectangle {
                 }
             }
         }
-        if root.menu&&root.bank==0: Rectangle {
+        if root.menu: Rectangle {
             vertical-stretch:1;
             GridLayout {
                 spacing:8px*root.k;
-                for name[i] in ["BEAT","LOOP","CURVE","STEMS","LIBRARY","MIXER","VIDEO"]: Rectangle {
-                    row:i<4?0:1; col:i<4?i:i - 4;
-                    border-radius:8px*root.k; border-width:1px; border-color:i>=5 ? #ffffff : #3a3a3a; background:#000000;
+                for name[i] in ["FULL MIXER","VIDEO","TALL / WIDE"]: Rectangle {
+                    row:0; col:i;
+                    border-radius:8px*root.k; border-width:1px; border-color:#3a3a3a; background:#000000;
                     Text {text:name; color:#ffffff; font-size:20px*root.k; font-weight:700; horizontal-alignment:center; vertical-alignment:center;}
                     TouchArea {clicked=>{
                         root.menu=false;
-                        if i==5 {root.screen=1;} else if i==6 {root.screen=2;} else {root.action(i==3 ? 39 : i==4 ? 34 : 31+i,0);}
+                        if i==0 {root.screen=1;} else if i==1 {root.screen=2;} else {root.rotate(!root.portrait);}
                     }}
                 }
             }
@@ -416,17 +418,44 @@ export component DjPanel inherits Rectangle {
                 action(c,v)=>{root.action(c,v);}
             }
         }
-        if root.bank!=4&&!root.menu: HorizontalLayout {
-            height:150px*root.k; spacing:6px*root.k;
+        if root.bank!=4&&!root.menu&&root.page==0&&!root.portrait: HorizontalLayout {
+            height:122px*root.k; spacing:6px*root.k;
             for i in 2: DjDeck {
                 k:root.k; deck:root.pair+i; focused-deck:root.selected; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues;
                 action(c,v)=>{root.action(c,v);}
             }
         }
-        if root.more: PerformanceRail {k:root.k; height:28px*root.k; labels:["MIX","BEAT","LOOP","CURVE","LIBRARY","STEMS"]; selected:root.bank; select-bank(i)=>{root.action(i==5?39:30+i,0);}}
+        if root.bank!=4&&!root.menu&&root.page==0&&root.portrait: VerticalLayout {
+            height:2*150px*root.k + 6px*root.k; spacing:6px*root.k;
+            for i in 2: DjDeck {
+                k:root.k; deck:root.pair+i; focused-deck:root.selected; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues;
+                action(c,v)=>{root.action(c,v);}
+            }
+        }
+        // The bottom page rail: always present, one tap per page, the deck pictures never leave the screen.
+        if !root.menu: PerformanceRail {
+            k:root.k; height:30px*root.k; labels:["PERFORM","MIXER","TEMPO","LOOP","CURVE","STEMS","LIBRARY"]; selected:root.bank==4 ? 6 : root.page;
+            select-bank(i)=>{
+                if root.bank==4 && i!=6 {root.action(30,0);}
+                if i==6 {root.action(34,0);} else {root.page=i;}
+            }
+        }
         Rectangle {
-            height:(root.bank==0 ? 0px : root.bank==4 ? 62px : 76px)*root.k; background:#000000; clip:true;
-            if root.bank==1: VerticalLayout {
+            height:(root.bank==4 ? 62px : root.page==0 ? 0px : 122px)*root.k; background:#000000; clip:true;
+            if root.bank!=4&&root.page==1: HorizontalLayout {
+                spacing:8px*root.k;
+                for i in 2: mixcol := VerticalLayout {
+                    property <int> d:root.pair+i;
+                    spacing:4px*root.k;
+                    Text {height:18px*root.k; text:"DECK "+["A","B","C","D"][mixcol.d]; color:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; font-size:12px*root.k; font-weight:700;}
+                    HorizontalLayout {
+                        spacing:5px*root.k;
+                        DjTrack {k:root.k; label:"GAIN"; readout:"\{round(root.values[mixcol.d*14+4]*100)}%"; value:root.values[mixcol.d*14+4]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(100+mixcol.d*25+2,v);}}
+                        for e[j] in ["LOW","MID","HIGH"]: DjTrack {k:root.k; label:e; readout:"\{round(root.values[mixcol.d*14+6+j]*30 - 24)} dB"; value:root.values[mixcol.d*14+6+j]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(100+mixcol.d*25+4+j,v);}}
+                    }
+                }
+            }
+            if root.bank!=4&&root.page==2: VerticalLayout {
                 spacing:4px*root.k;
                 HorizontalLayout {
                     spacing:5px*root.k;
@@ -445,7 +474,7 @@ export component DjPanel inherits Rectangle {
                     DjKey {k:root.k; label:"SAVE GRID / CUES"; enabled-key:root.state[root.base]!="No track"; activate=>{root.action(62,0);}}
                 }
             }
-            if root.bank==2: VerticalLayout {
+            if root.bank!=4&&root.page==3: VerticalLayout {
                 spacing:4px*root.k;
                 HorizontalLayout {
                     spacing:5px*root.k;
@@ -462,7 +491,7 @@ export component DjPanel inherits Rectangle {
                     DjKey {k:root.k; label:"CLEAR CUES"; activate=>{root.action(root.code+17,0);}}
                 }
             }
-            if root.bank==3: VerticalLayout {
+            if root.bank!=4&&root.page==4: VerticalLayout {
                 spacing:4px*root.k;
                 HorizontalLayout {
                     height:26px*root.k; spacing:4px*root.k;
@@ -478,7 +507,7 @@ export component DjPanel inherits Rectangle {
                     }
                 }
             }
-            if root.bank==5: VerticalLayout {
+            if root.bank!=4&&root.page==5: VerticalLayout {
                 spacing:4px*root.k;
                 HorizontalLayout {
                     height:26px*root.k; spacing:6px*root.k;
