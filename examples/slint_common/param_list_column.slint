@@ -1,0 +1,336 @@
+// The windowed, scrolled "name | value" list every live screen shows. Split out of device_frame.slint (it is re-exported
+// from there, so existing imports keep working).
+import { TapPair } from "tap_pair.slint";
+import { ShowcaseStyle } from "showcase_style.slint";
+import { TouchRange } from "touch_range.slint";
+
+// A real, windowed + scrolled param list -- the same "name | value"
+// list every live-prototype screen shows (each real app's own
+// `ParamList`, via `windowed_rows`-style pub(crate) accessors),
+// factored out here so each screen doesn't re-describe the same ~60
+// lines of Slint. See slint_plaits_live.rs for the pattern this was
+// pulled from.
+export component ParamListColumn inherits Rectangle {
+    in property <[string]> row-names: [];
+    in property <[string]> row-values: [];
+    in property <[bool]> row-is-group: [];
+    // Optional real meter fraction per row, 0..1 -- a negative value
+    // (the default for every index past what a caller sets) means "no
+    // bar for this row" (a group row, or any screen that doesn't have
+    // a meaningful level). Slint arrays have no Option type, so a
+    // sentinel is the simplest way to make this genuinely optional
+    // without a second parallel bool array.
+    in property <[float]> row-levels: [];
+    // How each row's indicator is drawn: 0 none (a name, an action, a readout), 1 slider (its fill is
+    // `row-levels`), 2 on/off, 3 pick from `row-counts` items (the lit one is `row-levels` * (count - 1)).
+    // Left empty, a row with a level is a slider and the rest draw none: every caller that predates the kinds.
+    in property <[int]> row-kinds: [];
+    in property <[int]> row-counts: [];
+    // True while a finger is down on a row: the owner holds the row list still until it lifts, so the row
+    // being touched is never rebuilt under the finger.
+    in-out property <bool> touching: false;
+    in property <int> selected-row: 0;
+    in property <bool> more-above: false;
+    in property <bool> more-below: false;
+    in property <color> accent: #FFDA8A;
+    // The unselected-row/secondary text color -- white by default
+    // (every screen's old look), but overridable per-app (see
+    // `LiveHomeScreen`'s `live-ink`) so a light-bodied app (Clouds,
+    // Turing Machine, Tonestack, Plaits, ...) gets dark text instead
+    // of white-on-white.
+    in property <color> ink: #ffffff;
+    // The home/launcher list only -- larger text, per the real
+    // device's main menu being read from across a room, at the cost
+    // of fewer rows fitting on screen at once (the caller windows its
+    // data to fewer rows accordingly). Every other screen (an app's
+    // own narrow side list) stays at the normal size.
+    in property <bool> big-text: false;
+    in property <bool> instrument-style: false;
+    // Full-width menu: the value sits at the right edge and a horizontal drag edits it.
+    in property <bool> wide: false;
+    callback row-picked(int);
+    callback row-adjusted(int, int);
+    // Full-width menu: a touch anywhere on a row's track sets that row to the touched point of its range (left edge 0, right edge 100).
+    callback row-slid(int, float);
+    // Full-width menu only: where the visible window sits in the whole list, and a drag-to-scroll rail.
+    in property <int> total: 0;
+    in property <int> top: 0;
+    in property <int> window-rows: 0;
+    callback scroll-to(float);
+
+    in property <color> paper: #000000;
+    // Full-width menu: the list is paged, never scrolled. One page of rows at a
+    // time; the strip at the top is the pages, the lit one where you are.
+    property <int> pages: root.wide && root.window-rows > 0 ? max(1, ceil(root.total / root.window-rows)) : 1;
+    property <int> page: root.wide && root.window-rows > 0 ? floor(root.top / root.window-rows) : 0;
+    // A tap on a page's segment jumps there (its fraction of the list).
+    callback page-picked(int);
+    VerticalLayout {
+        alignment: start;
+        spacing: 1px;
+        if root.wide : Rectangle {
+            height: 36px;
+            HorizontalLayout {
+                padding-left: 14px; padding-right: 14px; spacing: 4px; alignment: stretch;
+                // The pages, drawn as segments. One touch area covers the whole strip (no dead gaps between segments): a tap picks
+                // the page under the finger, and a drag along it scrubs through the pages (a long list has more pages than 36 px each).
+                Rectangle {
+                    horizontal-stretch: 1; height: 36px;
+                    HorizontalLayout {
+                        spacing: 4px; alignment: stretch;
+                        for n in root.pages : Rectangle {
+                            height: 36px; horizontal-stretch: 1;
+                            Rectangle { y: 16px; height: 4px; width: 100%; background: n == root.page ? root.ink : root.ink.with-alpha(0.2); }
+                        }
+                    }
+                    strip-touch := TouchArea {
+                        property <int> last: -1;
+                        function page-at() -> int { return max(0, min(root.pages - 1, floor(self.mouse-x / self.width * root.pages))); }
+                        pointer-event(e) => { if e.kind == PointerEventKind.down { self.last = -1; } }
+                        moved => { if self.pressed && self.page-at() != self.last { self.last = self.page-at(); root.page-picked(self.last); } }
+                        clicked => { root.page-picked(self.page-at()); }
+                    }
+                }
+                Text {
+                    width: 100px; horizontal-alignment: right;
+                    text: root.pages > 1 ? "PAGE " + (root.page + 1) + " / " + root.pages : "";
+                    color: root.ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 11px; letter-spacing: 1px; vertical-alignment: center;
+                }
+            }
+        }
+        HorizontalLayout {
+            // The old "SELECT / EDIT / R1 OPEN" line lived here; the shell's
+            // hint line above the F bar says it now (App::hint).
+            height: (root.more-above && !root.wide) ? 18px : 0px;
+            Text {
+                text: (root.more-above && !root.wide) ? "↑" : "";
+                color: root.accent; font-size: root.wide ? 12px : 12px; letter-spacing: root.wide ? 1.5px : 0px; horizontal-alignment: root.wide ? center : right;
+                TouchArea { clicked => { root.row-picked(-1); } }
+            }
+        }
+        for name[i] in root.row-names : row := Rectangle {
+            property <bool> selected: i == root.selected-row;
+            property <bool> group: i < root.row-is-group.length && root.row-is-group[i];
+            property <float> level: i < root.row-levels.length ? root.row-levels[i] : -1;
+            property <int> kind: i < root.row-kinds.length ? root.row-kinds[i] : (row.level >= 0 ? 1 : 0);
+            property <int> count: i < root.row-counts.length ? max(root.row-counts[i], 2) : 2;
+            // Where the finger has the slider while it is down (and a moment after), -1 when it is not: the bar shows the
+            // finger, not the app's value, which follows in its own steps a few frames late.
+            property <float> dv: -1;
+            property <float> shown: row.dv >= 0 ? row.dv : row.level;
+            property <int> lit: round(max(0, min(1, row.shown)) * (row.count - 1));
+            rest := Timer { interval: 450ms; running: false; triggered => { self.running = false; row.dv = -1; } }
+            height: row.group ? (root.wide ? 36px : 30px) : (root.wide ? 58px : 44px);
+            background: transparent;
+            Rectangle {visible:row.selected&&!row.group&&!root.wide;x:0px;y:8px;width:3px;height:28px;border-radius:1.5px;background:root.accent;}
+            // Menu 2: each row is its own slider -- name and value on one
+            // line, the value's bar under them, the chosen row framed.
+            if root.wide && !row.group : Rectangle {
+                x: 14px; y: 2px; width: parent.width - 28px; height: 54px; border-radius: 6px;
+                background: row.selected ? root.accent.with-alpha(0.1) : transparent;
+                border-width: 1px; border-color: row.selected ? root.accent : transparent;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px; padding-top: 6px; spacing: 12px; alignment: stretch;
+                    Text {
+                        text: name; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; height: 24px;
+                        color: row.selected ? root.accent : root.ink;
+                        font-family: "Space Grotesk"; font-size: 20px; font-weight: row.selected ? 700 : 400; overflow: elide;
+                    }
+                    Text {
+                        text: i < root.row-values.length ? root.row-values[i] : "";
+                        vertical-alignment: center; horizontal-alignment: right; height: 24px;
+                        color: row.selected ? root.accent : root.ink;
+                        font-family: "JetBrains Mono"; font-size: 18px; font-weight: row.selected ? 700 : 400; overflow: elide;
+                    }
+                }
+                Rectangle {
+                    x: 12px; y: 40px; width: parent.width - 24px; height: 6px; border-radius: 3px;
+                    background: (row.kind == 2 || (row.kind == 3 && row.count <= 24)) ? transparent : root.ink.with-alpha(0.14);
+                    if row.kind == 1 : Rectangle {
+                        x: 0; width: parent.width * max(0, min(1, row.shown)); height: 6px; border-radius: 3px;
+                        background: row.selected ? root.accent : root.ink;
+                    }
+                    if row.kind == 1 && (row.selected || row.dv >= 0) : Rectangle {
+                        x: parent.width * max(0, min(1, row.shown)) - 7px; y: -4px; width: 14px; height: 14px; border-radius: 7px;
+                        background: root.accent;
+                    }
+                    // On/off and a pick from a short list: one segment per item, the chosen one lit.
+                    if row.kind == 2 || (row.kind == 3 && row.count <= 24) : Rectangle {
+                        for seg in row.count : Rectangle {
+                            x: seg * (parent.width / row.count); width: parent.width / row.count - 3px; height: 6px; border-radius: 3px;
+                            background: seg == row.lit ? (row.selected ? root.accent : root.ink) : root.ink.with-alpha(row.selected ? 0.3 : 0.14);
+                        }
+                    }
+                    // A long list of items: a marker where the chosen one sits.
+                    if row.kind == 3 && row.count > 24 : Rectangle {
+                        x: parent.width * max(0, min(1, row.shown)) - 3px; y: -3px; width: 6px; height: 12px; border-radius: 3px;
+                        background: row.selected ? root.accent : root.ink;
+                    }
+                    // Text, an action or a readout has no scale to draw: a dim track.
+                    if row.kind == 0 : Rectangle { x: 0; width: 100%; height: 6px; border-radius: 3px; background: root.ink.with-alpha(row.selected ? 0.3 : 0.14); }
+                }
+            }
+            if root.wide && row.group : HorizontalLayout {
+                padding-left: 14px; padding-right: 14px;
+                Text {
+                    text: name; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px;
+                    color: root.ink.with-alpha(0.62); font-family: "Space Grotesk"; font-size: 14px; letter-spacing: 2.5px; font-weight: 600; overflow: elide;
+                }
+            }
+            if root.wide && row.group : Rectangle { x: 14px; y: parent.height - 2px; width: parent.width - 28px; height: 1px; background: root.ink.with-alpha(0.22); }
+            if !root.wide : VerticalLayout {
+                padding-left: row.group || root.big-text ? 8px : 14px;
+                padding-right: 95px;
+                padding-top: 3px;
+                padding-bottom: 3px;
+                spacing: 1px;
+                Text {
+                    text: name; height: row.group ? 24px : 20px;
+                    color: row.group ? root.ink.with-alpha(0.5) : row.selected ? root.accent : root.ink;
+                    font-family: "Space Grotesk";
+                    font-size: row.group ? 12px : root.big-text ? 20px : 17px;
+                    letter-spacing: row.group ? 2px : 0px;
+                    font-weight: row.selected || row.group ? 600 : 400;
+                    overflow: elide; min-width: 0px;
+                }
+                Text {
+                    text: i < root.row-values.length ? root.row-values[i] : "";
+                    height: row.group ? 0px : 16px;
+                    color: row.selected ? root.accent : root.ink;
+                    font-family: "JetBrains Mono"; font-size: 14px;
+                    overflow: elide; min-width: 0px;
+                }
+            }
+            TouchArea {
+                width: root.wide ? parent.width : parent.width - 92px;
+                property <length> last-y; property <length> last-x; property <bool> dragged: false; property <bool> armed: false;
+                property <length> start-x; property <length> start-y; property <float> v0: 0;
+                // One touch rule for every row (src/touch_range.rs): a slider row's BAR is absolute (touch sets the value at the
+                // finger, left edge 0, right edge 100, and a drag follows 1:1); a pick (on/off, a short list) is cut into one
+                // segment per item and the finger chooses; a narrow list's rows sweep their whole range over 120 px of vertical drag.
+                // `set`: this touch already set a slider, so the tap that follows is not a second pick.
+                property <bool> set: false;
+                property <bool> bar: false;
+                // The item a pick showed when touched, and the item last asked for.
+                property <int> idx0: 0; property <int> cur: 0;
+                property <int> want: root.wide
+                    ? (row.kind == 3 && row.count > 24
+                        ? round(TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px) * (row.count - 1))
+                        : TouchRange.choice-at(TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px), row.count))
+                    : max(0, min(row.count - 1, self.idx0 + round((self.start-y - self.mouse-y) / (TouchRange.knob-travel / max(1, row.count - 1)))));
+                // Two taps on the row: put its value back to the default (the shell reads +99999 as that).
+                tp := TapPair { double => { root.row-adjusted(i, 99999); } }
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touching = false; if (self.dragged || self.set) && row.kind == 1 { rest.running = true; } if e.kind == PointerEventKind.up && !row.group { tp.up(self.dragged); } else { tp.cancel(); } }
+                    if e.kind == PointerEventKind.down {
+                        root.touching = true; self.last-y = self.mouse-y; self.last-x = self.mouse-x; self.dragged = false; self.armed = row.selected; self.start-x = self.mouse-x; self.start-y = self.mouse-y; self.v0 = row.level; rest.running = false; tp.down(self.mouse-x, self.mouse-y);
+                        self.set = false; self.bar = self.mouse-y >= 22px;
+                        self.idx0 = round(max(0, min(1, row.level)) * (row.count - 1)); self.cur = self.idx0;
+                        if root.wide && row.kind == 1 && !row.group && self.bar {
+                            self.set = true; row.dv = TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px); root.row-slid(i, row.dv);
+                        }
+                    }
+                }
+                moved => {
+                    if root.wide && row.kind == 1 && !row.group {
+                        if self.pressed {
+                            if self.bar {
+                                if Math.abs(self.mouse-x - self.start-x) >= 3px { self.dragged = true; }
+                                row.dv = TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px); root.row-slid(i, row.dv);
+                            } else if self.armed && (self.dragged || Math.abs(self.mouse-x - self.start-x) >= 3px) {
+                                self.dragged = true;
+                                row.dv = max(0.0, min(1.0, self.v0 + (self.mouse-x - self.start-x) / (self.width - 52px))); root.row-slid(i, row.dv);
+                            }
+                        }
+                    } else if (row.kind == 2 || row.kind == 3) && !row.group {
+                        if self.pressed && (self.dragged || Math.abs(self.mouse-x - self.start-x) >= 3px || Math.abs(self.mouse-y - self.start-y) >= 3px) {
+                            self.dragged = true;
+                            if self.want != self.cur { root.row-adjusted(i, self.want - self.cur); self.cur = self.want; }
+                        }
+                    } else if !root.wide && row.kind == 1 && !row.group {
+                        if self.pressed && (self.dragged || Math.abs(self.mouse-y - self.start-y) >= 3px) {
+                            self.dragged = true;
+                            row.dv = max(0.0, min(1.0, self.v0 + (self.start-y - self.mouse-y) / TouchRange.knob-travel));
+                            root.row-slid(i, row.dv);
+                        }
+                    } else if root.wide {
+                        // Drag sideways to change the value. (A row with no scale: text, an action, a readout.)
+                        if self.pressed && !row.group && Math.abs(self.mouse-x - self.last-x) >= 10px {
+                            self.dragged = true; root.row-adjusted(i, round((self.mouse-x - self.last-x) / 10px)); self.last-x = self.mouse-x;
+                        }
+                    } else if self.pressed && !row.group && Math.abs(self.last-y - self.mouse-y) >= 4px {
+                        self.dragged = true; root.row-adjusted(i, round((self.last-y - self.mouse-y) / 4px)); self.last-y = self.mouse-y;
+                    }
+                }
+                clicked => {
+                    if !self.dragged && !self.set {
+                        if root.wide && row.kind == 1 && !row.group && self.armed { row.dv = TouchRange.bar-frac(self.mouse-x, 26px, self.width - 52px); rest.running = true; root.row-slid(i, row.dv); }
+                        else { root.row-picked(i); }
+                    }
+                }
+            }
+            // The narrow list's slider (the selected row's bar): touch it to set it, drag it to change it. Like the wide
+            // menu a drag is relative to the press, and the bar shows the finger while it is down.
+            if !root.wide && row.kind == 1 && !row.group && row.selected : TouchArea {
+                x: 14px; y: parent.height - 36px; width: parent.width - 14px - 95px; height: 36px;
+                property <length> start-x; property <float> v0: 0; property <bool> dragged: false;
+                tp2 := TapPair { double => { root.row-adjusted(i, 99999); } }
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down { root.touching = true; self.start-x = self.mouse-x; self.v0 = row.level; self.dragged = false; rest.running = false; tp2.down(self.mouse-x, self.mouse-y); row.dv = TouchRange.bar-frac(self.mouse-x, 0px, self.width); root.row-slid(i, row.dv); }
+                    else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.touching = false; if self.dragged { rest.running = true; } if e.kind == PointerEventKind.up { tp2.up(self.dragged); } else { tp2.cancel(); } }
+                }
+                moved => {
+                    if self.pressed {
+                        if Math.abs(self.mouse-x - self.start-x) >= 3px { self.dragged = true; }
+                        row.dv = TouchRange.bar-frac(self.mouse-x, 0px, self.width);
+                        root.row-slid(i, row.dv);
+                    }
+                }
+                clicked => { if !self.dragged { row.dv = TouchRange.bar-frac(self.mouse-x, 0px, self.width); rest.running = true; root.row-slid(i, row.dv); } }
+            }
+            for delta in [-1, 1] : Rectangle {
+                x: parent.width - (delta < 0 ? 90px : 44px); width: 44px; height: 44px;
+                visible: !row.group && row.selected && !root.wide;
+                Text { text: delta < 0 ? "−" : "+"; color: root.accent; font-size: 22px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.row-adjusted(i, delta); } }
+            }
+            // The narrow side list draws what the wide menu draws, thinner: a slider's track and fill, the lit
+            // segment of a toggle or a short pick, a marker on a long one. A row with no scale draws nothing.
+            if row.kind != 0 && !row.group && !root.wide : Rectangle {
+                x: 14px; y: parent.height - 5px; width: parent.width - 14px - 95px; height: 3px;
+                if row.kind == 1 : Rectangle { width: 100%; height: 3px; border-radius: 1.5px; background: root.ink.with-alpha(row.selected ? 0.3 : 0.14); }
+                if row.kind == 1 : Rectangle {
+                    width: parent.width * max(0, min(1, row.shown)); height: 3px; border-radius: 1.5px;
+                    background: row.selected ? root.accent : root.ink;
+                }
+                if row.kind == 2 || (row.kind == 3 && row.count <= 24) : Rectangle {
+                    for seg in row.count : Rectangle {
+                        x: seg * (parent.width / row.count); width: parent.width / row.count - 2px; height: 3px; border-radius: 1.5px;
+                        background: seg == row.lit ? (row.selected ? root.accent : root.ink) : root.ink.with-alpha(row.selected ? 0.3 : 0.14);
+                    }
+                }
+                if row.kind == 3 && row.count > 24 : Rectangle {
+                    x: parent.width * max(0, min(1, row.shown)) - 2px; y: -2px; width: 4px; height: 7px; border-radius: 2px;
+                    background: row.selected ? root.accent : root.ink;
+                }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        Text {
+            height: root.big-text ? 18px : 24px;
+            text: root.wide ? "" : root.big-text ? (root.more-below ? "↓ MORE APPS" : "R1 OPEN") :
+                (root.selected-row < root.row-values.length && root.row-values[root.selected-row] != "" ? root.row-values[root.selected-row] : "R1 SELECT  ·  ◀ ▶ ADJUST") + (root.more-below ? "  ↓" : "");
+            color: root.wide ? root.accent : root.ink.with-alpha(0.72);
+            horizontal-alignment: root.wide ? center : left;
+            letter-spacing: root.wide ? 1.5px : 0px;
+            font-family: "JetBrains Mono";
+            font-size: root.wide ? 12px : root.big-text ? 10px : 9px;
+            wrap: word-wrap; overflow: elide;
+            vertical-alignment: center;
+            TouchArea { enabled: root.more-below && !root.wide; clicked => { root.row-picked(root.row-names.length); } }
+        }
+    }
+
+}
+
+// One step on press; repeat after 250 ms, then every 100 ms until release.

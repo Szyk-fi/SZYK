@@ -1,0 +1,260 @@
+// What a screen shows inside the panel: the title row, the app's own area (@children), the one-line hint, the soft-key
+// bar and the MIDI picker. Split out of device_frame.slint so the shell file only holds the body and the window.
+import { Flavour } from "flavour.slint";
+
+export struct BarSegment {
+    label: string,
+    active: bool,
+}
+
+export component ScreenChrome inherits Rectangle {
+    in property <Flavour> flavour;
+    in property <string> chrome-font;
+    in property <string> chrome-display-font;
+    in property <bool> boot-screen: false;
+    in property <bool> hide-bar: false;
+    in property <bool> hide-chrome: false;
+    in property <bool> inline-hint: false;
+    in property <string> app-name: "APP";
+    in property <string> breadcrumb: "";
+    in property <string> hint-line: "";
+    in property <color> accent;
+    in property <color> screen-bg;
+    in property <color> screen-ink;
+    in property <[BarSegment]> bar;
+    in property <[bool]> function-enabled;
+    in-out property <[string]> key-target-options;
+    in-out property <int> key-target-index;
+    in property <bool> key-target-current-available;
+    in-out property <bool> assign-available;
+    in-out property <bool> assign-lit;
+    in-out property <bool> midi-picker-open;
+    out property <bool> title-held: title-hold.pressed;
+    // The app's own area: the panel less the title row (40), the hint (24) and the soft-key bar (48).
+    out property <length> body-height: root.boot-screen ? root.height : root.hide-chrome ? root.height - 48px : root.hide-bar ? root.height - 64px : root.height - 112px + (root.inline-hint ? 24px : 0px);
+    callback midi-arm-toggled();
+    callback key-target-selected(int);
+    callback assign-pressed();
+    callback navigation-pressed(int);
+    callback f-pressed(int);
+    callback f-held(int, bool);
+    background: root.screen-bg;
+    clip: true;
+    VerticalLayout {
+            // Title row: one quiet bar. The accent is kept for focus, not for titles.
+            Rectangle {
+                height: root.hide-chrome ? 0px : 40px;
+                clip: true;
+                background: root.flavour.on ? root.flavour.chrome : transparent;
+                // Holding the app's name opens its COLOUR sheet (the shell times the hold).
+                title-hold := TouchArea {
+                    x: 0px; y: 0px; width: 330px; height: 40px;
+                    enabled: root.app-name != "ROVE" && root.app-name != "";
+                }
+                HorizontalLayout {
+                    padding-left: 18px;
+                    padding-right: 18px;
+                    spacing: 12px;
+                    Text {
+                        text: "ROVE";
+                        font-family: root.chrome-font;
+                        font-weight: 700;
+                        font-size: 14px;
+                        letter-spacing: 3.4px;
+                        color: root.screen-ink;
+                        vertical-alignment: center;
+                    }
+                    if root.app-name != "ROVE" : VerticalLayout {
+                        alignment: center;
+                        Rectangle { width: 1px; height: 22px; background: root.screen-ink.with-alpha(0.28); }
+                    }
+                    // The app's name as large as the 40 px bar allows.
+                    if root.app-name != "ROVE" : Text {
+                        text: root.app-name;
+                        font-family: root.chrome-display-font;
+                        font-weight: 500;
+                        font-size: 28px;
+                        letter-spacing: 0.5px;
+                        color: root.screen-ink;
+                        vertical-alignment: center;
+                        height: 40px;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: root.breadcrumb;
+                        font-family: root.chrome-font;
+                        font-size: 12px;
+                        letter-spacing: 0.6px;
+                        color: root.screen-ink.with-alpha(0.6);
+                        vertical-alignment: center;
+                    }
+                    // ASSIGN: the stick, hands and wheels to the app's parameters. The touch area is the whole 40 px row.
+                    if root.assign-available : VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 78px; height: 24px; border-radius: 12px;
+                            background: root.assign-lit ? root.accent : transparent;
+                            border-width: 1px; border-color: root.assign-lit ? root.accent : root.screen-ink.with-alpha(0.55);
+                            Text {
+                                text: "ASSIGN"; font-family: root.chrome-font; font-size: 12px; font-weight: 700; letter-spacing: 1px;
+                                color: root.assign-lit ? root.screen-bg : root.screen-ink.with-alpha(0.9);
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                            TouchArea { y: -8px; height: 40px; clicked => { root.assign-pressed(); } }
+                        }
+                    }
+                    // MIDI ARM, on the screen: where pads and notes go.
+                    // Tap arms / disarms the app you are in; the ▾ opens
+                    // the picker (any app, AUTO, or OFF).
+                    if root.key-target-options.length > 1 : VerticalLayout {
+                        alignment: center;
+                        midi-chip := Rectangle {
+                            property <bool> armed: root.key-target-index > 1;
+                            property <bool> available: self.armed || root.key-target-current-available;
+                            width: chip-row.preferred-width + 20px; height: 24px; border-radius: 12px;
+                            background: self.armed ? root.accent : transparent;
+                            border-width: 1px; border-color: self.armed ? root.accent : root.screen-ink.with-alpha(self.available ? 0.5 : 0.2);
+                            chip-row := HorizontalLayout {
+                                padding-left: 10px; padding-right: 10px; spacing: 8px;
+                                Text {
+                                    text: midi-chip.armed ? "MIDI \u{2192} " + root.key-target-options[root.key-target-index] : (root.key-target-index == 1 ? "MIDI OFF" : "MIDI ARM");
+                                    font-family: root.chrome-font; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+                                    color: midi-chip.armed ? root.screen-bg : root.screen-ink.with-alpha(midi-chip.available ? 0.9 : 0.4);
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: "\u{25BE}";
+                                    font-family: root.chrome-font; font-size: 11px;
+                                    color: midi-chip.armed ? root.screen-bg : root.screen-ink.with-alpha(0.7);
+                                    vertical-alignment: center;
+                                    TouchArea { clicked => { root.midi-picker-open = !root.midi-picker-open; } }
+                                }
+                            }
+                            TouchArea {
+                                enabled: parent.available;
+                                width: parent.width - 26px;
+                                clicked => { root.midi-picker-open = false; root.midi-arm-toggled(); }
+                            }
+                        }
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: root.screen-ink.with-alpha(0.12); }
+            }
+
+
+        // Native layout space; chrome remains pinned below the clipped body.
+        Rectangle {
+            height: root.body-height;
+            clip: true;
+            // The mouse wheel (or a trackpad scroll) anywhere on the screen that nothing above uses itself
+            // (maps, lists and Flickables take it first) is the D-pad's up/down.
+            TouchArea {
+                property <length> acc: 0px;
+                scroll-event(e) => {
+                    self.acc += e.delta-y;
+                    if (self.acc >= 40px) { self.acc = 0px; root.navigation-pressed(0); }
+                    else if (self.acc <= -40px) { self.acc = 0px; root.navigation-pressed(2); }
+                    return accept;
+                }
+            }
+            @children
+        }
+            // The one line every screen spends on what the controls
+            // do right now (App::hint).
+            Rectangle {
+                height: (root.hide-chrome || root.inline-hint) ? 0px : 24px;
+                clip: true;
+                background: root.flavour.on ? root.flavour.chrome : transparent;
+                Text {
+                    x: 18px; width: parent.width - 36px;
+                    text: root.hint-line;
+                    font-family: root.flavour.on ? "" : "JetBrains Mono";
+                    font-size: 12px;
+                    letter-spacing: 0.5px;
+                    color: root.screen-ink.with-alpha(0.6);
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+            }
+
+            // On-screen bottom bar -- sized for real
+            // legibility on a ~245 PPI 3" panel, not the
+            // desktop mockup's original proportions. See
+            // slint_launcher_poc.rs's doc comment for the
+            // PPI math.
+            Rectangle {
+                height: (root.boot-screen || root.hide-bar) ? 0px : 48px;
+                clip: true;
+                background: root.flavour.on ? root.flavour.chrome : transparent;
+                Rectangle {
+                    y: 0px; height: 1px;
+                    background: root.screen-ink.with-alpha(0.14);
+                }
+                Rectangle {
+                    y: 1px;
+                    height: 47px;
+                    // The touch targets are a fixed set, apart from the drawn labels: the bar's model can be replaced between a press and its release, and a target rebuilt in between never sees the click.
+                    for slot in 8 : TouchArea {
+                        x: slot * (parent.width / max(1, root.bar.length));
+                        width: slot < root.bar.length ? parent.width / max(1, root.bar.length) : 0px;
+                        z: 10;
+                        enabled: slot < root.function-enabled.length && root.function-enabled[slot];
+                        clicked => { root.f-pressed(slot); }
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down { root.f-held(slot, true); }
+                            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.f-held(slot, false); }
+                        }
+                    }
+                    for seg[i] in root.bar: Rectangle {
+                        x: i * (parent.width / max(1, root.bar.length));
+                        width: parent.width / max(1, root.bar.length);
+                        opacity: root.function-enabled[i] ? 1 : 0.35;
+                        // Focus is the only filled state: the active key takes the accent.
+                        background: seg.active ? root.accent : transparent;
+                        if i > 0 : Rectangle { x: 0px; width: 1px; height: 100%; background: root.screen-ink.with-alpha(0.12); }
+                        Text { width: 100%; height: 100%;
+                        overflow: elide;
+                        text: seg.label;
+                        font-family: root.chrome-font;
+                        font-size: 13px;
+                        letter-spacing: 0.8px;
+                        font-weight: seg.active ? 700 : 500;
+                        color: seg.active ? root.screen-bg : root.screen-ink.with-alpha(0.72);
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+        // The MIDI picker: every app that takes notes, plus AUTO and OFF.
+        if root.midi-picker-open && root.key-target-options.length > 1 : Rectangle {
+            width: 100%; height: 100%;
+            background: root.screen-bg.with-alpha(0.72);
+            TouchArea { clicked => { root.midi-picker-open = false; } }
+            Rectangle {
+                x: parent.width - self.width - 14px; y: 44px;
+                width: 300px; height: min(root.height - 90px, root.key-target-options.length * 36px + 48px);
+                background: root.screen-bg; border-width: 1px; border-color: root.screen-ink.with-alpha(0.5); border-radius: 6px;
+                clip: true;
+                Text { x: 14px; y: 10px; text: "PADS AND NOTES GO TO"; color: root.screen-ink.with-alpha(0.6); font-family: "JetBrains Mono"; font-size: 10px; letter-spacing: 2px; }
+                Flickable {
+                    x: 0; y: 36px; width: parent.width; height: parent.height - 36px;
+                    viewport-height: root.key-target-options.length * 36px;
+                    for opt[i] in root.key-target-options : Rectangle {
+                        y: i * 36px; width: parent.width; height: 36px;
+                        background: i == root.key-target-index ? root.accent : transparent;
+                        Text {
+                            x: 14px; width: parent.width - 28px;
+                            text: i == 0 ? "AUTO  \u{B7}  the app you are in" : i == 1 ? "OFF" : opt;
+                            color: i == root.key-target-index ? root.screen-bg : root.screen-ink;
+                            font-family: "JetBrains Mono"; font-size: 15px; font-weight: i == root.key-target-index ? 700 : 500;
+                            vertical-alignment: center; height: 36px; overflow: elide;
+                        }
+                        TouchArea { clicked => { root.key-target-index = i; root.key-target-selected(i); root.midi-picker-open = false; } }
+                    }
+                }
+            }
+        }
+}

@@ -1,0 +1,67 @@
+// Press-and-hold-repeat touch widgets shared by the shell's desktop inputs.
+// The component is the 48 px touch box; the key you see is 40 px (5.4 mm) inside it at (vx, vy).
+export component DirectionalButton inherits Rectangle {
+    in property <string> symbol;
+    in property <length> vx: 4px;
+    in property <length> vy: 4px;
+    callback activated(int);
+    property <bool> repeating: false;
+    // Repeats counted since the press; the first lands at 250 ms.
+    property <int> ticks: 0;
+    width: 48px; height: 48px;
+    Rectangle {
+        x: root.vx; y: root.vy; width: 5.4 * 7.4px; height: 5.4 * 7.4px; border-radius: 0.6 * 7.4px;
+        background: touch.pressed ? #4b5055 : #222528;
+        Text {
+            text: root.symbol; color: #858b90; font-size: 18px;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.repeating = false;
+                root.ticks = 0;
+                root.activated(1);
+            }
+            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                root.repeating = false;
+            }
+        }
+    }
+    Timer {
+        // Steady 100 ms cadence (never faster than a frame, so one tick a
+        // frame, no jitter). The step climbs by one per repeat from the third
+        // repeat up to 8: a smooth ramp, no cliffs.
+        interval: root.repeating ? 100ms : 250ms;
+        running: touch.pressed;
+        triggered => {
+            if touch.pressed {
+                root.repeating = true;
+                root.ticks += 1;
+                root.activated(min(8, 1 + max(0, root.ticks - 2)));
+            }
+        }
+    }
+}
+
+// An invisible 48 px touch box with the same press-and-hold repeat as the D-pad (the rim keys draw their own cap).
+export component HoldRepeat inherits Rectangle {
+    callback activated(int);
+    out property <bool> pressed: touch.pressed;
+    property <bool> repeating: false;
+    property <int> ticks: 0;
+    touch := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { root.repeating = false; root.ticks = 0; root.activated(1); }
+            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.repeating = false; }
+        }
+    }
+    Timer {
+        interval: root.repeating ? 100ms : 250ms;
+        running: touch.pressed;
+        triggered => {
+            if touch.pressed { root.repeating = true; root.ticks += 1; root.activated(min(8, 1 + max(0, root.ticks - 2))); }
+        }
+    }
+}

@@ -1,0 +1,90 @@
+// The ROVE front plate as the simulator draws it (docs/ROVE_BODY.md): the 7" 1080p panel's bezel, the 4 x 4 pad grid, the one
+// right-hand depth sensor and the four cartridge slots on the top wall. Nothing else is on the device: no speaker, no left
+// sensor, no function keys. Every number is in millimetres from the plate's top-left corner and is mirrored by
+// `src/rove_body.rs`, whose tests read this file.
+
+export component RoveBody inherits Rectangle {
+    // Pixels per millimetre: the 154.9 mm wide active area of the 7" panel is the 960 px logical screen (2x on the panel).
+    in property <length> mm;
+    in property <[color]> pad-colors;
+    in property <color> accent;
+    in-out property <float> hand-r: 0;
+    callback pad-pressed(int, bool);
+
+    background: #151515;
+    border-width: 2px; border-color: #2c2c2c;
+    border-radius: 1.0 * root.mm;
+
+    // Four cartridge slots on the top wall, 34 mm wide (centres 24, 64, 104, 144 mm), each with two contact marks.
+    for cx in [24.0, 64.0, 104.0, 144.0] : Rectangle {
+        x: (cx - 17.0) * root.mm; y: 1px; width: 34.0 * root.mm; height: 5px;
+        border-radius: 2px; background: #0a0a0a; border-width: 1px; border-color: #3a3a3a;
+        for d in [-9.0, 9.0] : Rectangle {
+            x: parent.width / 2 + d * root.mm - 4px; y: 0px; width: 8px; height: 3px; border-radius: 1.5px; background: #4a4d51;
+        }
+    }
+
+    // The panel's black glass, 8 px bigger than the image on every side. The screen itself is drawn over it by the shell.
+    Rectangle {
+        x: 8.5472 * root.mm - 8px; y: 6.4328 * root.mm - 8px;
+        width: 154.9056 * root.mm + 16px; height: 87.1344 * root.mm + 16px;
+        border-radius: 10px; background: #000;
+    }
+
+    // The one depth sensor, top right: a slot (6 x 2.8 mm) with a hand LED that glows while a hand is present. The 48 px
+    // touch box above it takes a drag: up brings the hand closer, down pulls it away.
+    Rectangle {
+        x: 247.0 * root.mm; y: 3.6 * root.mm; width: 6.0 * root.mm; height: 2.8 * root.mm;
+        border-radius: 1.4 * root.mm; background: #050505;
+        border-width: 1px; border-color: root.hand-r > 0 ? #5cf07a.with-alpha(0.5 + 0.5 * root.hand-r) : #3a3a3a;
+        Rectangle {
+            x: parent.width + 8px; y: parent.height / 2 - 3.5px; width: 7px; height: 7px; border-radius: 3.5px;
+            background: root.hand-r > 0 ? #5cf07a.with-alpha(0.55 + 0.45 * root.hand-r) : #3d4146;
+        }
+    }
+    sensor-touch := TouchArea {
+        x: 244.0 * root.mm; y: 0px; width: 12.0 * root.mm; height: max(48px, 11.0 * root.mm);
+        Rectangle {
+            visible: parent.has-hover || parent.pressed;
+            x: parent.width / 2 - 80px; y: parent.height + 4px; width: 160px; height: 24px; border-radius: 12px;
+            background: #f4f5f6e6;
+            Text { text: "HAND: drag up/down"; color: #4d535a; font-family: "JetBrains Mono"; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { root.hand-r = 0.5; }
+            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.hand-r = 0; }
+        }
+        moved => { if self.pressed { root.hand-r = max(0.02, min(1, 0.5 + (self.pressed-y - self.mouse-y) / 80px)); } }
+    }
+
+    // Sixteen pads, 20 mm square at 21 mm pitch, row-major ids; a lit pad takes its LED colour, a pressed one the accent.
+    for i in 16 : Rectangle {
+        property <int> r: Math.floor(i / 4);
+        property <int> c: i - self.r * 4;
+        property <bool> lit: root.pad-colors[i] != #232323 && root.pad-colors[i] != #000000 && root.pad-colors[i] != transparent;
+        property <color> light: pad-touch.pressed ? root.accent : root.pad-colors[i];
+        x: (171.0 + self.c * 21.0) * root.mm; y: (12.0 + self.r * 21.0) * root.mm;
+        width: 20.0 * root.mm; height: 20.0 * root.mm;
+        border-radius: 0.82 * root.mm;
+        background: pad-touch.pressed || self.lit ? self.light : #aab0b6;
+        border-width: 1px; border-color: pad-touch.pressed || self.lit ? self.light : #969ca3;
+        Rectangle {
+            x: 2px; y: pad-touch.pressed ? 3px : 1px; width: parent.width - 4px; height: parent.height - 5px;
+            border-radius: 0.7 * root.mm;
+            background: pad-touch.pressed || parent.lit ? parent.light : #f3f3f3;
+            border-width: 1px; border-color: #ffffffcc;
+        }
+        Text {
+            x: 7px; y: parent.height - 22px; width: parent.width - 14px; height: 16px;
+            text: i + 1; color: pad-touch.pressed || parent.lit ? #101113 : #b3b7bc;
+            horizontal-alignment: right; vertical-alignment: center;
+            font-family: "JetBrains Mono"; font-size: 14px;
+        }
+        pad-touch := TouchArea {
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down { root.pad-pressed(i, true); }
+                else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.pad-pressed(i, false); }
+            }
+        }
+    }
+}

@@ -1,0 +1,73 @@
+// Desktop-only test inputs under the body: a D-pad, the two shoulder keys, a virtual platter and volume / restart, for the apps
+// that still read them. They are not drawn on the device (it has none of them); no motor or physical I/O is driven.
+import { DirectionalButton } from "frame_widgets.slint";
+
+export component DesktopInputs inherits Rectangle {
+    in-out property <int> dpad-step: 1;
+    in-out property <bool> l1-held: false;
+    in-out property <bool> r1-held: false;
+    in property <float> platter-angle: 0;
+    in-out property <bool> platter-held: false;
+    in-out property <float> platter-px: 0;
+    in-out property <float> platter-py: 0;
+    in-out property <float> platter-wheel: 0;
+    callback navigation-pressed(int);
+    callback shoulder-pressed(int);
+    callback volume-step(int);
+    callback power-pressed();
+    background: #202327; border-radius: 8px;
+    Text { x: 16px; y: 6px; height: 24px; text: "DESKTOP TEST INPUTS — NOT ON THE DEVICE"; color: #a7b3b0; font-size: 15px; }
+    for d in [0,1,2,3] : DirectionalButton {
+        x: 82px + (d == 1 ? 48px : (d == 3 ? -48px : 0px));
+        y: 80px + (d == 0 ? -48px : (d == 2 ? 48px : 0px)) - 24px;
+        vx: 4px; vy: 4px;
+        symbol: d == 0 ? "▴" : (d == 1 ? "▸" : (d == 2 ? "▾" : "◂"));
+        activated(step) => { root.dpad-step = step; root.navigation-pressed(d); }
+    }
+    Rectangle {
+        x: 82px; y: 56px; width: 48px; height: 48px; background: #34383c; border-radius: 8px;
+        Text { text: "OK"; color: #e0e6e3; horizontal-alignment: center; vertical-alignment: center; }
+        TouchArea { clicked => { root.navigation-pressed(4); } }
+    }
+    for side in [0,1] : Rectangle {
+        x: 230px + side * 126px; y: 48px; width: 116px; height: 54px;
+        background: (side == 0 ? root.l1-held : root.r1-held) ? #526a60 : #353a3e; border-radius: 6px;
+        Text { text: side == 0 ? "SHIFT (L1)" : "NEXT (R1)"; color: #e0e6e3; horizontal-alignment: center; vertical-alignment: center; }
+        TouchArea {
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down { if side == 0 {root.l1-held = !root.l1-held;} else {root.r1-held = true;} }
+                if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { if side == 1 {root.r1-held = false;} }
+            }
+            clicked => { root.shoulder-pressed(side); }
+        }
+    }
+    Rectangle {
+        x: 500px; y: 36px; width: 106px; height: 106px; border-radius: 53px; background: #101113; border-width: 1px; border-color: #777e7a;
+        Rectangle {
+            x: parent.width / 2 + Math.sin(root.platter-angle * 1deg) * 37px - 4px;
+            y: parent.height / 2 - Math.cos(root.platter-angle * 1deg) * 37px - 4px;
+            width: 8px; height: 8px; border-radius: 4px; background: #FF5A1F;
+        }
+        Text { text: "VIRTUAL"; color: #aab4b1; horizontal-alignment: center; vertical-alignment: center; font-size: 12px; }
+        TouchArea {
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    root.platter-held = true;
+                    root.platter-px = (self.mouse-x - self.width / 2) / (self.width / 2);
+                    root.platter-py = (self.mouse-y - self.height / 2) / (self.height / 2);
+                }
+                if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.platter-held = false; }
+            }
+            moved => { if self.pressed {
+                root.platter-px = (self.mouse-x - self.width / 2) / (self.width / 2);
+                root.platter-py = (self.mouse-y - self.height / 2) / (self.height / 2);
+            } }
+            scroll-event(e) => { root.platter-wheel += (e.delta-y + e.delta-x) / 40px; return accept; }
+        }
+    }
+    for i in [0,1,2] : Rectangle {
+        x: 656px + i * 108px; y: 48px; width: 100px; height: 54px; background: #353a3e; border-radius: 6px;
+        Text { text: i == 0 ? "VOL −" : (i == 1 ? "VOL +" : "RESTART"); color: #e0e6e3; horizontal-alignment: center; vertical-alignment: center; }
+        TouchArea { clicked => { if i == 2 {root.power-pressed();} else {root.volume-step(i == 0 ? -1 : 1);} } }
+    }
+}
