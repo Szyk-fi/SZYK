@@ -19,7 +19,7 @@ use std::{path::{Path,PathBuf}, sync::{Arc,Mutex,mpsc,atomic::{AtomicUsize,Order
 #[path="dj/prep.rs"] mod prep;
 #[path="dj/record.rs"] mod record;
 #[path="dj/library.rs"] mod library;
-#[path="dj/stems.rs"] #[allow(dead_code)] mod stems;
+#[path="dj/stems.rs"] mod stems;
 const DECKS:usize=4;
 const BINS:usize=64;
 const VISUAL_PER_DECK:usize=BINS*5;
@@ -29,16 +29,24 @@ const FILE_START:usize=64;
 const FIXED_ROWS:usize=122;
 const LIB_BASE:usize=FIXED_ROWS;
 const LIB_ROWS_PER_TRACK:usize=4;
-const MODEL_ROWS:usize=LIB_BASE+4+8*LIB_ROWS_PER_TRACK;
+const STEM_BASE:usize=LIB_BASE+4+8*LIB_ROWS_PER_TRACK;
+const MODEL_ROWS:usize=STEM_BASE+DECKS;
+// slint_visual layout after the four decks: 20 library floats, then each deck's four stem gains.
+const STEM_VISUAL:usize=4*VISUAL_PER_DECK+20;
 // Command codes for the library (kept clear of the deck ops at 100..=199).
 const CMD_LETTER:i32=64;   // 64 = '#', 65..=90 = A..Z
 const CMD_SORT:i32=91;     // 91..=97, one per Sort::ALL
 const CMD_FILTER:i32=98;
 const CMD_MATCH:i32=99;
+const CMD_STEM_BANK:i32=39;  // the STEMS bank is index 5; 35..=38 are crossfader curves so it cannot ride on 30+bank
+const CMD_STEM:i32=200;      // 200 + deck*10 + op: 0 separate, 1..=4 stem level, 5..=8 mute toggle, 9 solo toggle
 const BEAT_LENGTHS:[f64;6]=[0.25,0.5,1.,2.,4.,8.];
 const LETTERS:[&str;4]=["A","B","C","D"];
 
+/// The four separated stems of a track, kept as 16-bit PCM like the clip itself (a 5 minute track costs ~230 MB as f32).
+struct StemSet{parts:[crate::apps::collection::Pcm;4],method:&'static str}
 struct Deck {
+    stems:Option<Arc<StemSet>>, stem_gain:[f32;4], stem_busy:bool, stem_status:String,
     clip:Option<Clip>, pos:f64, playing:bool, gain:f32, rate:f32,
     eq:[f32;3], cues:[Option<f64>;8], loop_range:Option<(f64,f64)>,
     loop_in:Option<f64>, wave:[f32;BINS], side:usize, generation:u64,
@@ -47,7 +55,7 @@ struct Deck {
     analysis:Arc<analysis::Analysis>, grid_valid:bool, sync:Option<usize>, quantize:bool, track_path:Option<PathBuf>,
 }
 impl Deck {
-    fn new(i:usize)->Self{Self{clip:None,pos:0.,playing:false,gain:0.85,rate:1.,
+    fn new(i:usize)->Self{Self{stems:None,stem_gain:[1.;4],stem_busy:false,stem_status:"Not separated".into(),clip:None,pos:0.,playing:false,gain:0.85,rate:1.,
         eq:[0.;3],cues:[None;8],loop_range:None,loop_in:None,wave:[0.;BINS],
         side:i%2,generation:0,busy:false,status:"Load a track".into(),bpm:120.,anchor:0.,loop_beats:4,reverse:false,analysis:Arc::new(analysis::Analysis::empty()),grid_valid:false,sync:None,quantize:false,track_path:None}}
     fn seek(&mut self,v:f32){if let Some(c)=&self.clip{self.pos=v.clamp(0.,1.) as f64*c.samples.len().saturating_sub(1) as f64;}}
@@ -77,7 +85,7 @@ impl Deck {
     }
 }
 type Slot=Arc<Mutex<Deck>>;
-enum Work { Library(Vec<library::Track>), Analysed(PathBuf,f32,Option<(u8,bool)>,f32), AnalysisDone, Loaded(usize,Result<(Clip,[f32;BINS],analysis::Analysis,PathBuf,Option<prep::Prep>),String>), Saved(usize,u64,Result<(),String>) }
+enum Work { Library(Vec<library::Track>), Analysed(PathBuf,f32,Option<(u8,bool)>,f32), AnalysisDone, Stems(usize,u64,Result<StemSet,String>), Loaded(usize,Result<(Clip,[f32;BINS],analysis::Analysis,PathBuf,Option<prep::Prep>),String>), Saved(usize,u64,Result<(),String>) }
 enum PrepJob{Save(usize,u64,prep::Prep)}
 fn media_root()->PathBuf {std::env::var_os("PORTAMAX_MEDIA_DIR").map(PathBuf::from).unwrap_or_else(||PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("media"))}
 fn scan(root:&Path,depth:usize,out:&mut Vec<PathBuf>){
@@ -168,11 +176,48 @@ impl DjApp {
         Work::AnalysisDone=>{self.analysing=false;self.save_library();self.rebuild_view();}
         Work::Loaded(i,r)=>{let mut d=self.decks[i].lock().unwrap();d.busy=false;match r{
             Ok((c,w,a,path,p))=>{if let Some(tp)=self.lib.tracks.iter().find(|t|t.path.canonicalize().ok().as_ref()==Some(&path)).map(|t|t.path.clone()){self.lib.apply_analysis(&tp,if a.confidence>=0.12{a.bpm}else{0.},a.key.map(|(k,m)|(k as u8,m)),energy_of(&a));}
-                d.reset_play();d.cues=[None;8];d.clip=Some(c);d.wave=w;d.generation=d.generation.wrapping_add(1);d.bpm=a.bpm;d.anchor=a.anchor;d.reverse=false;d.sync=None;d.grid_valid=a.confidence>=0.12;d.status=if d.grid_valid{format!("Auto grid · {:.0}% confidence",a.confidence*100.)}else{"Set BPM / grid".into()};d.analysis=Arc::new(a);d.track_path=Some(path);if let Some(p)=p{d.bpm=p.bpm;d.anchor=p.anchor;d.grid_valid=p.valid;let rate=d.clip.as_ref().unwrap().rate as f64;let last=d.clip.as_ref().unwrap().samples.len().saturating_sub(1) as f64;d.cues=p.cues.map(|v|v.map(|sec|(sec*rate).min(last)));d.status="Saved preparation restored".into();}}
+                d.reset_play();d.cues=[None;8];d.stems=None;d.stem_gain=[1.;4];d.stem_busy=false;d.stem_status="Not separated".into();d.clip=Some(c);d.wave=w;d.generation=d.generation.wrapping_add(1);d.bpm=a.bpm;d.anchor=a.anchor;d.reverse=false;d.sync=None;d.grid_valid=a.confidence>=0.12;d.status=if d.grid_valid{format!("Auto grid · {:.0}% confidence",a.confidence*100.)}else{"Set BPM / grid".into()};d.analysis=Arc::new(a);d.track_path=Some(path);if let Some(p)=p{d.bpm=p.bpm;d.anchor=p.anchor;d.grid_valid=p.valid;let rate=d.clip.as_ref().unwrap().rate as f64;let last=d.clip.as_ref().unwrap().samples.len().saturating_sub(1) as f64;d.cues=p.cues.map(|v|v.map(|sec|(sec*rate).min(last)));d.status="Saved preparation restored".into();}}
             Err(e)=>d.status=e,
         }}
+        Work::Stems(k,generation,r)=>{let mut d=self.decks[k].lock().unwrap();if d.generation==generation{d.stem_busy=false;match r{
+            Ok(set)=>{d.stem_status=format!("Ready · {}",set.method.split(' ').next().unwrap_or(""));d.stems=Some(Arc::new(set));d.stem_gain=[1.;4];}
+            Err(e)=>d.stem_status=format!("Failed: {e}"),
+        }}}
         Work::Saved(k,generation,result)=>{let mut d=self.decks[k].lock().unwrap();if d.generation==generation{d.status=match result{Ok(())=>"Track preparation saved".into(),Err(e)=>format!("Save failed: {e}")};}}
     }}}
+    /// Split the deck's track into stems on a worker. The audio thread keeps playing the untouched track until the set lands.
+    fn separate(&mut self,k:usize){
+        let (samples,rate,generation)={
+            let mut d=self.decks[k].lock().unwrap();
+            let Some(c)=d.clip.as_ref()else{return};
+            if d.stem_busy||d.stems.is_some(){return}
+            let job=(c.samples.clone(),c.rate,d.generation);
+            d.stem_busy=true;d.stem_status="Separating…".into();job
+        };
+        let tx=self.tx.clone();
+        thread::spawn(move||{
+            let sep=stems::best_separator();let method=sep.name();
+            let r=sep.separate(&samples.frames(usize::MAX),rate).map(|s|{
+                let parts=s.parts.map(|v|{let mut p=crate::apps::collection::Pcm::with_capacity(v.len());for f in v{p.push(f)}p});
+                StemSet{parts,method}
+            });
+            let _=tx.send(Work::Stems(k,generation,r));
+        });
+    }
+    fn stem_command(&mut self,cmd:i32,v:f32){
+        let k=((cmd-CMD_STEM)/10) as usize;let op=(cmd-CMD_STEM)%10;
+        if k>=DECKS{return}
+        if op==0{self.separate(k);return}
+        let mut d=self.decks[k].lock().unwrap();
+        if d.stems.is_none(){return}
+        match op{
+            1..=4=>d.stem_gain[(op-1) as usize]=v.clamp(0.,1.),
+            5..=8=>{let i=(op-5) as usize;d.stem_gain[i]=if d.stem_gain[i]>0.001{0.}else{1.};}
+            // Solo: this stem alone; pressing it again when it is already alone brings everything back.
+            _=>{let i=((v.max(0.)) as usize).min(3);let alone=(0..4).all(|j|if j==i{d.stem_gain[j]>0.999}else{d.stem_gain[j]<0.001});
+                d.stem_gain=if alone{[1.;4]}else{std::array::from_fn(|j|if j==i{1.}else{0.})};}
+        }
+    }
     fn save_prep(&mut self){
         let k=self.selected;let mut d=self.decks[k].lock().unwrap();
         let Some(path)=d.track_path.clone()else{return};
@@ -192,6 +237,8 @@ impl DjApp {
             CMD_SORT..=97=>{let s=library::Sort::ALL[(cmd-CMD_SORT) as usize];if self.query.sort==s{self.query.descending=!self.query.descending}else{self.query.sort=s;self.query.descending=false}
                 if s==library::Sort::Match{self.query.reference=self.deck_track(self.selected)}self.page=0;self.rebuild_view();},
             CMD_FILTER=>{use library::Filter::*;self.query.filter=match self.query.filter{All=>History,History=>New,New=>All};self.page=0;self.rebuild_view();},
+            CMD_STEM_BANK=>{if self.bank!=5{self.bank=5;self.focus=0;}},
+            CMD_STEM..=239=>self.stem_command(cmd,v),
             CMD_MATCH=>{if self.query.sort==library::Sort::Match{self.query.sort=library::Sort::Title;self.query.reference=None}else{self.query.sort=library::Sort::Match;self.query.reference=self.deck_track(self.selected)}self.query.descending=false;self.page=0;self.rebuild_view();},
             7=>self.silence(),
             8=>{if self.bank==0{self.focus=0;}self.cross.set(v.clamp(0.,1.));},
@@ -315,6 +362,8 @@ impl DjApp {
                 None=>for _ in 0..LIB_ROWS_PER_TRACK{r.push(("".into(),String::new(),false))},
             }
         }
+        for s in &self.decks{r.push(("Stems".into(),s.lock().unwrap().stem_status.clone(),false));}
+        debug_assert_eq!(r.len(),MODEL_ROWS);
         r
     }
 }
@@ -364,6 +413,8 @@ impl App for DjApp {
         let sort=library::Sort::ALL.iter().position(|x|*x==self.query.sort).unwrap_or(0) as f32/6.;
         let filter=match self.query.filter{library::Filter::All=>0.,library::Filter::History=>0.5,library::Filter::New=>1.};
         out.extend([sort,if self.query.descending{1.}else{0.},filter,if reference.is_some(){1.}else{0.}]);
+        // Then per deck: the four stem levels and a ready flag (1 once the stems exist).
+        for s in &self.decks{let d=s.lock().unwrap();out.extend(d.stem_gain);out.push(if d.stems.is_some(){1.}else{0.});}
         out
     }
     fn slint_row_shapes(&self)->Vec<RowShape>{
@@ -400,7 +451,7 @@ impl App for DjApp {
     fn hint(&self)->String{"Pads 1–8 cue • 9–12 deck • 13 play • 14 loop • 15 stop • 16 all stop".into()}
     fn audio_processor(&mut self)->Option<Box<dyn AudioProcessor>>{Some(Box::new(DjDsp{
         decks:self.decks.clone(),cross:self.cross.clone(),master:self.master.clone(),output:self.output.clone(),curve:self.curve.clone(),custom:self.custom.clone(),recorder:self.recorder.clone(),
-        low:[[0.;2];4],mid:[[0.;2];4],amp:[0.;4],generation:[0;4]}))}
+        low:[[0.;2];4],mid:[[0.;2];4],amp:[0.;4],sg:[[1.;4];4],generation:[0;4]}))}
     fn draw(&mut self,fb:&mut FrameBuffer){
         let bg=Rgb565::new(0,0,0);let white=Rgb565::new(30,60,30);let accent=Rgb565::new(26,62,11);
         Rectangle::new(Point::new(0,0),Size::new(WIDTH as u32,HEIGHT as u32)).into_styled(PrimitiveStyle::with_fill(bg)).draw(fb).ok();
@@ -413,7 +464,7 @@ impl App for DjApp {
     }
 }
 struct DjDsp{decks:[Slot;4],cross:Arc<AtomicF32>,master:Arc<AtomicF32>,output:Arc<Mutex<Vec<f32>>>,curve:Arc<AtomicUsize>,custom:Arc<[AtomicF32;10]>,recorder:Arc<record::Recorder>,
-    low:[[f32;2];4],mid:[[f32;2];4],amp:[f32;4],generation:[u64;4]}
+    low:[[f32;2];4],mid:[[f32;2];4],amp:[f32;4],sg:[[f32;4];4],generation:[u64;4]}
 impl AudioProcessor for DjDsp{
     fn process(&mut self,out:&mut[f32],channels:usize,sr:f32){
         out.fill(0.);if channels==0||!sr.is_finite()||sr<=0.{return}
@@ -424,7 +475,7 @@ impl AudioProcessor for DjDsp{
         let clocks:[Option<(f32,f64,bool)>;4]=std::array::from_fn(|i|self.decks[i].try_lock().ok().and_then(|d|if d.clip.is_some()&&d.grid_valid&&!d.reverse{Some((d.bpm*d.rate,d.beat(),d.playing))}else{None}));
         for k in 0..4{
             let Ok(mut d)=self.decks[k].try_lock()else{continue};let d=&mut *d;
-            if self.generation[k]!=d.generation{self.generation[k]=d.generation;self.low[k]=[0.;2];self.mid[k]=[0.;2];self.amp[k]=0.;}
+            if self.generation[k]!=d.generation{self.generation[k]=d.generation;self.low[k]=[0.;2];self.mid[k]=[0.;2];self.amp[k]=0.;self.sg[k]=[1.;4];}
             if !d.playing{self.amp[k]=0.;continue}
             if let Some(master)=d.sync{if let Some((tempo,beat,true))=clocks[master]{
                 let base=tempo/d.bpm;
@@ -432,7 +483,7 @@ impl AudioProcessor for DjDsp{
                 // Gentle bounded phase correction; never seek in the audio callback.
                 d.rate=(base*(1.+(error as f32*0.10).clamp(-0.035,0.035))).clamp(0.5,2.);
             }}
-            let Some(c)=d.clip.as_ref()else{d.playing=false;continue};let len=c.samples.len();
+            let stems=d.stems.clone();let sg_target=d.stem_gain;let Some(c)=d.clip.as_ref()else{d.playing=false;continue};let len=c.samples.len();
             if len==0{d.playing=false;continue}
             let gain=d.gain*curve_gain(cross,d.side,curve,&custom)*master;let eq=d.eq.map(|db|10f32.powf(db/20.));let step=c.rate as f64/sr as f64*d.rate as f64*if d.reverse{-1.}else{1.};
             for frame in out.chunks_mut(channels){
@@ -440,7 +491,14 @@ impl AudioProcessor for DjDsp{
                 if d.pos>=len as f64||d.pos<0.{d.playing=false;d.pos=0.;break}
                 let at=d.pos as usize;let f=(d.pos-at as f64) as f32;let a=c.samples.at(at);let b=c.samples.at((at+1).min(len-1));let mut x=[0.;2];
                 self.amp[k]+=(gain-self.amp[k])*smooth;
-                for ch in 0..2{let y=a[ch]+(b[ch]-a[ch])*f;self.low[k][ch]+=l*(y-self.low[k][ch]);self.mid[k][ch]+=m*(y-self.mid[k][ch]);x[ch]=(self.low[k][ch]*eq[0]+(self.mid[k][ch]-self.low[k][ch])*eq[1]+(y-self.mid[k][ch])*eq[2])*self.amp[k];}
+                // Stems are applied as a correction on the untouched track: with every level at 1 this adds exactly nothing, so an un-muted deck is bit-identical to the file.
+                let mut fix=[0.;2];
+                if let Some(st)=&stems{for s in 0..4{
+                    self.sg[k][s]+=(sg_target[s]-self.sg[k][s])*smooth;
+                    let dg=self.sg[k][s]-1.;
+                    if dg.abs()>1e-4{let sa=st.parts[s].at(at);let sb=st.parts[s].at((at+1).min(len-1));for ch in 0..2{fix[ch]+=dg*(sa[ch]+(sb[ch]-sa[ch])*f);}}
+                }}
+                for ch in 0..2{let y=a[ch]+(b[ch]-a[ch])*f+fix[ch];self.low[k][ch]+=l*(y-self.low[k][ch]);self.mid[k][ch]+=m*(y-self.mid[k][ch]);x[ch]=(self.low[k][ch]*eq[0]+(self.mid[k][ch]-self.low[k][ch])*eq[1]+(y-self.mid[k][ch])*eq[2])*self.amp[k];}
                 if channels==1{frame[0]+=(x[0]+x[1])*0.5}else{for (j,s) in frame.iter_mut().enumerate(){*s+=x[j%2];}}
                 d.pos+=step;
             }
@@ -486,8 +544,39 @@ mod tests{
         let v=a.slint_visual();
         assert!(v[4*VISUAL_PER_DECK+1]>0.9,"match value for the second row is exported");
     }
+    fn pcm_of(c:&Clip,keep:bool)->crate::apps::collection::Pcm{let mut p=crate::apps::collection::Pcm::with_capacity(c.samples.len());for i in 0..c.samples.len(){p.push(if keep{c.samples.at(i)}else{[0.;2]})}p}
+    #[test]fn stem_levels_correct_the_track_and_unity_is_exact(){
+        let mut a=fixture();
+        let render=|a:&mut DjApp|{a.decks[0].lock().unwrap().pos=0.;a.decks[0].lock().unwrap().playing=true;let mut dsp=a.audio_processor().unwrap();let mut out=vec![0.;2048];
+            for _ in 0..4{dsp.process(&mut out,2,48000.);}out};
+        let plain=render(&mut a);
+        // Stem 0 carries the whole signal, the rest nothing: the shape of a perfectly separated drum-only track.
+        {let mut d=a.decks[0].lock().unwrap();let c=d.clip.as_ref().unwrap();let parts=[pcm_of(c,true),pcm_of(c,false),pcm_of(c,false),pcm_of(c,false)];d.stems=Some(Arc::new(StemSet{parts,method:"test"}));}
+        assert_eq!(render(&mut a),plain,"all stems at unity must not change one sample");
+        a.command(CMD_STEM+5,0.);// mute stem 0
+        let muted=render(&mut a);
+        let tail=muted.iter().rev().take(256).fold(0f32,|m,x|m.max(x.abs()));
+        assert!(tail<0.01,"muting the stem that holds everything leaves silence, got {tail}");
+        a.command(CMD_STEM+5,0.);// back up
+        a.command(CMD_STEM+9,2.);// solo VOCALS (empty): nothing but silence
+        assert_eq!(a.decks[0].lock().unwrap().stem_gain,[0.,0.,1.,0.]);
+        a.command(CMD_STEM+9,2.);
+        assert_eq!(a.decks[0].lock().unwrap().stem_gain,[1.;4],"soloing the same stem again restores the mix");
+        let v=a.slint_visual();assert_eq!(v[STEM_VISUAL+4],1.,"deck A reports stems ready");assert_eq!(v[STEM_VISUAL+9],0.,"deck B has none");
+    }
+    #[test]fn separation_job_runs_on_a_worker_and_lands(){
+        let mut a=fixture();
+        a.command(CMD_STEM,0.);
+        assert!(a.decks[0].lock().unwrap().stem_busy);
+        for _ in 0..600{a.poll();if a.decks[0].lock().unwrap().stems.is_some(){break}std::thread::sleep(std::time::Duration::from_millis(50));}
+        let d=a.decks[0].lock().unwrap();
+        assert!(d.stems.is_some(),"{}",d.stem_status);assert!(d.stem_status.starts_with("Ready"));
+        let st=d.stems.as_ref().unwrap();let c=d.clip.as_ref().unwrap();
+        for i in (0..c.samples.len()).step_by(97){let o=c.samples.at(i);let sum:[f32;2]=std::array::from_fn(|ch|(0..4).map(|s|st.parts[s].at(i)[ch]).sum());
+            for ch in 0..2{assert!((sum[ch]-o[ch]).abs()<0.002,"stems must add back to the track at {i}: {} vs {}",sum[ch],o[ch]);}}
+    }
     #[test]fn native_audio_and_stop(){let mut a=fixture();let mut dsp=a.audio_processor().unwrap();let mut out=[0.;512];a.command(100,0.);dsp.process(&mut out,2,48000.);assert!(out.iter().any(|x|x.abs()>0.01));assert!(a.decks[0].lock().unwrap().pos>0.);a.silence();dsp.process(&mut out,2,48000.);assert!(out.iter().all(|x|*x==0.));}
-    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),4*VISUAL_PER_DECK+20);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
+    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),STEM_VISUAL+20);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
     #[test]fn beat_loop_and_reverse_use_real_pcm(){
         let mut a=fixture();
         a.command(119,1.); // 200 BPM
