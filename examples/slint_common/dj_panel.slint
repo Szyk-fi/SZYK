@@ -343,7 +343,8 @@ export component DjPanel inherits Rectangle {
     callback rotate(bool);
     callback action(int,float);
     // Design basis 800x432; follows whatever body the shell gives this panel.
-    property <float> k:max(0.5, min(root.width/900px, root.height/540px));
+    // Portrait is the same 7-inch glass turned on its side, so it scales from a narrower design width: controls keep a physical size.
+    property <float> k:max(0.5, root.portrait ? min(root.width/720px, root.height/1000px) : min(root.width/900px, root.height/540px));
     property <int> bank:round(root.values[89]);
     // MORE opens the BEAT / LOOP / CURVE / STEMS drawer; closed, the main mix controls stay in front.
     property <bool> more:false;
@@ -448,14 +449,14 @@ export component DjPanel inherits Rectangle {
         }
         // The bottom page rail: always present, one tap per page, the deck pictures never leave the screen.
         if !root.menu: PerformanceRail {
-            k:root.k; height:30px*root.k; labels:["PERFORM","MIXER","TEMPO","LOOP","CURVE","STEMS","LIBRARY"]; selected:root.bank==4 ? 6 : root.page;
+            k:root.k; height:(root.portrait ? 46px : 34px)*root.k; labels:["PERFORM","MIXER","TEMPO","LOOP","CURVE","STEMS","LIBRARY"]; selected:root.bank==4 ? 6 : root.page;
             select-bank(i)=>{
                 if root.bank==4 && i!=6 {root.action(30,0);}
                 if i==6 {root.action(34,0);} else {root.page=i;}
             }
         }
         Rectangle {
-            height:(root.bank==4 ? 74px : root.page==0 ? 0px : 122px)*root.k; background:#000000; clip:true;
+            height:(root.bank==4 ? (root.portrait ? 92px : 82px) : root.page==0 ? 0px : 122px)*root.k; background:#000000; clip:true;
             if root.bank!=4&&root.page==1: HorizontalLayout {
                 spacing:8px*root.k;
                 for i in 2: mixcol := VerticalLayout {
@@ -547,7 +548,7 @@ export component DjPanel inherits Rectangle {
                 spacing:4px*root.k;
                 // A..Z jump: the fastest way through a big folder with no keyboard.
                 HorizontalLayout {
-                    height:30px*root.k; spacing:2px*root.k;
+                    height:(root.portrait ? 40px : 34px)*root.k; spacing:2px*root.k;
                     for ch[i] in ["#","A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z"]: DjKey {k:root.k; label:ch; activate=>{root.action(64+i,0);root.file-choice=0;}}
                 }
                 HorizontalLayout {
