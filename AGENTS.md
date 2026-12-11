@@ -3816,3 +3816,5 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - DJ library density (Claude): library page now shows 14 tracks (LIB_PAGE in src/apps/dj.rs; rows 8..13 live after the stem rows in the model and after the filter floats in slint_visual, so old indices did not move), key chips, 17px minimum rows, compact header and drawer. Load ops 10..=23. Verified with panel_shot in both orientations and apps::dj tests (34 pass); not run in the real sim.
 
 - DJ UX pass (Claude): portrait scale now width/720 (was /900) so controls keep a physical size on the 7-inch glass; page rail 34/46 design px; A-Z strip 34/40. Checked with panel_shot only.
+
+- DJ mixer page uses vertical channel faders (DjFader in dj_panel.slint) for GAIN/LOW/MID/HIGH/FILTER; same action codes as before. panel_shot renders only.

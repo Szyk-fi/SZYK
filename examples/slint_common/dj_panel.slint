@@ -26,6 +26,33 @@ component DjKey inherits Rectangle {
     press := TouchArea { enabled:root.enabled-key; clicked => {root.activate();} }
 }
 
+// A vertical channel fader: the readout on top, the travel in the middle, the name underneath. Dragging anywhere on it sets the value.
+component DjFader inherits Rectangle {
+    in property <string> label;
+    in property <string> readout;
+    in property <float> value;
+    in property <color> accent: #3dd6ff;
+    in property <float> k: 1.0;
+    in property <float> centre: -1;
+    callback edit(float);
+    background:#000000; border-radius:5px*root.k; border-width:1px; border-color:#1f1f1f;
+    horizontal-stretch:1; min-width:0px;
+    Text {x:0px; y:3px*root.k; width:parent.width; height:12px*root.k; text:root.readout; color:#d8d8d8; font-family:"JetBrains Mono"; font-size:10px*root.k; horizontal-alignment:center; vertical-alignment:center;}
+    Text {x:0px; y:parent.height - 14px*root.k; width:parent.width; height:12px*root.k; text:root.label; color:#8a8a8a; font-size:9px*root.k; font-weight:600; horizontal-alignment:center; vertical-alignment:center;}
+    Rectangle {
+        property <length> top:18px*root.k;
+        property <length> travel:max(1px,parent.height - 36px*root.k);
+        x:parent.width/2 - 2.5px*root.k; width:5px*root.k; y:self.top; height:self.travel; border-radius:2.5px*root.k; background:#1e1e1e;
+        Rectangle {x:0px; width:parent.width; height:parent.height*clamp(root.value,0,1); y:parent.height - self.height; border-radius:2.5px*root.k; background:root.accent;}
+        Rectangle {x:parent.width/2 - 9px*root.k; width:18px*root.k; height:8px*root.k; y:parent.height*(1 - clamp(root.value,0,1)) - 4px*root.k; border-radius:3px*root.k; background:#f2f2f2;}
+    }
+    TouchArea {
+        function pos()->float {return self.height>40px?clamp(1 - (self.mouse-y - 18px*root.k)/max(1px,self.height - 36px*root.k),0,1):0;}
+        pointer-event(e)=>{if e.kind==PointerEventKind.down{root.edit(self.pos());}}
+        moved=>{if self.pressed{root.edit(self.pos());}}
+    }
+}
+
 component DjTrack inherits Rectangle {
     in property <string> label;
     in property <string> readout;
@@ -465,9 +492,9 @@ export component DjPanel inherits Rectangle {
                     Text {height:18px*root.k; text:"DECK "+["A","B","C","D"][mixcol.d]; color:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; font-size:12px*root.k; font-weight:700;}
                     HorizontalLayout {
                         spacing:5px*root.k;
-                        DjTrack {k:root.k; label:"GAIN"; readout:"\{round(root.values[mixcol.d*14+4]*100)}%"; value:root.values[mixcol.d*14+4]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(100+mixcol.d*25+2,v);}}
-                        for e[j] in ["LOW","MID","HIGH"]: DjTrack {k:root.k; label:e; readout:"\{round(root.values[mixcol.d*14+6+j]*30 - 24)} dB"; value:root.values[mixcol.d*14+6+j]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(100+mixcol.d*25+4+j,v);}}
-                        DjTrack {k:root.k; label:"FILTER"; readout:root.waveform[1328+mixcol.d]<0.47 ? "LP \{round(root.waveform[1328+mixcol.d]*100)}" : root.waveform[1328+mixcol.d]>0.53 ? "HP \{round((root.waveform[1328+mixcol.d]-0.5)*200)}" : "OFF"; value:root.waveform[1328+mixcol.d]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(264+mixcol.d,v);}}
+                        DjFader {k:root.k; label:"GAIN"; readout:"\{round(root.values[mixcol.d*14+4]*100)}%"; value:root.values[mixcol.d*14+4]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(100+mixcol.d*25+2,v);}}
+                        for e[j] in ["LOW","MID","HIGH"]: DjFader {k:root.k; label:e; readout:"\{round(root.values[mixcol.d*14+6+j]*30 - 24)} dB"; value:root.values[mixcol.d*14+6+j]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(100+mixcol.d*25+4+j,v);}}
+                        DjFader {k:root.k; label:"FILTER"; readout:root.waveform[1328+mixcol.d]<0.47 ? "LP \{round(root.waveform[1328+mixcol.d]*100)}" : root.waveform[1328+mixcol.d]>0.53 ? "HP \{round((root.waveform[1328+mixcol.d]-0.5)*200)}" : "OFF"; value:root.waveform[1328+mixcol.d]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(264+mixcol.d,v);}}
                     }
                 }
             }
