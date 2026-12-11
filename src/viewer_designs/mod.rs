@@ -1,6 +1,6 @@
 //! Full-screen designs for the second (4K) viewer, one file per app id.
-//! See docs/VIEWER.md. Empty on purpose until the per-app designs are made;
-//! until then every app mirrors its normal screen on the viewer.
+//! See docs/VIEWER.md. Apps without a design here mirror their normal screen.
+pub mod liquid_light;
 
 /// App ids that have their own `viewer_draw` design.
-pub const DESIGNED: &[&str] = &[];
+pub const DESIGNED: &[&str] = &["liquid_light"];

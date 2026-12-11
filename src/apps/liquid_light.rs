@@ -23,6 +23,15 @@ pub fn tap(buffer:&[f32],channels:usize,sample_rate:f32){
 pub const THUMB_W:u32=320;pub const THUMB_H:u32=180;
 static PREVIEW:Mutex<Option<Vec<u8>>>=Mutex::new(None);
 pub fn take_preview()->Option<Vec<u8>>{PREVIEW.lock().ok()?.take()}
+// The panel consumes PREVIEW with take_preview(); the 4K viewer and any other reader (DJ visuals)
+// look at LATEST instead, which is never taken, so nobody steals a frame from anybody.
+static LATEST:Mutex<Option<(u64,std::sync::Arc<Vec<u8>>)>>=Mutex::new(None);
+/// Newest projector frame, RGB 8-bit THUMB_W x THUMB_H, with a counter that rises on every new frame.
+/// `None` while the projector is stopped or has not produced a picture yet.
+pub fn latest_frame()->Option<(u64,std::sync::Arc<Vec<u8>>)>{LATEST.lock().ok()?.clone()}
+fn publish_frame(pixels:&[u8]){
+ if let Ok(mut l)=LATEST.lock(){let n=l.as_ref().map_or(1,|(n,_)|n+1);*l=Some((n,std::sync::Arc::new(pixels.to_vec())));}
+}
 fn receive_preview(out:std::process::ChildStdout,feedback:mpsc::Sender<String>){
  let mut reader=BufReader::new(out);
  let mut first_frame=false;
@@ -35,7 +44,7 @@ fn receive_preview(out:std::process::ChildStdout,feedback:mpsc::Sender<String>){
   if f.next().and_then(|v|v.parse::<usize>().ok())!=Some(size){break;}
   let mut pixels=vec![0;size];if reader.read_exact(&mut pixels).is_err(){break;}
   if !first_frame&&pixels.iter().any(|&v|v!=0){first_frame=true;let _=feedback.send("LLFRAME\n".into());}
-  if let Ok(mut p)=PREVIEW.lock(){*p=Some(pixels);}
+  publish_frame(&pixels);if let Ok(mut p)=PREVIEW.lock(){*p=Some(pixels);}
  }
 }
 struct LiquidLight{
@@ -66,7 +75,7 @@ const PALETTES:[&str;4]=["BLUE / RED / AMBER","CYAN / MAGENTA / YELLOW","BLUE / 
 impl LiquidLight{
  fn send(&mut self,s:String){if let Some(tx)=&self.tx{if tx.try_send(s).is_err(){self.status="Control queue busy".into();}}}
  fn set(&mut self,k:&str,v:f32){self.send(format!("{k} {v}\n"));}
- fn stop(&mut self){AUDIO_ACTIVE.store(false,Ordering::Relaxed);self.feedback=None;self.audio_packet=None;self.tx=None;if let Some(mut c)=self.child.take(){let deadline=Instant::now()+Duration::from_millis(150);while Instant::now()<deadline{if matches!(c.try_wait(),Ok(Some(_))){break;}std::thread::sleep(Duration::from_millis(5));}if !matches!(c.try_wait(),Ok(Some(_))){let _=c.kill();let _=c.wait();}}self.status="Stopped".into();if let Ok(mut p)=PREVIEW.lock(){*p=None;}}
+ fn stop(&mut self){AUDIO_ACTIVE.store(false,Ordering::Relaxed);self.feedback=None;self.audio_packet=None;self.tx=None;if let Some(mut c)=self.child.take(){let deadline=Instant::now()+Duration::from_millis(150);while Instant::now()<deadline{if matches!(c.try_wait(),Ok(Some(_))){break;}std::thread::sleep(Duration::from_millis(5));}if !matches!(c.try_wait(),Ok(Some(_))){let _=c.kill();let _=c.wait();}}self.status="Stopped".into();if let Ok(mut p)=PREVIEW.lock(){*p=None;}if let Ok(mut l)=LATEST.lock(){*l=None;}}
  fn start(&mut self){
   if self.child.is_some(){return;}
   let dir=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/liquid-light");
@@ -249,6 +258,9 @@ impl App for LiquidLight{
  fn needs_background_audio(&self)->bool{self.child.is_some()}
  fn background_tick(&mut self){self.poll();self.mod_tick();}
  fn play_surface(&self)->bool{true}
+ fn viewer_draw(&mut self,frame:&mut crate::viewer::ViewerFrame)->bool{
+  match latest_frame(){Some((_,px))=>{crate::viewer_designs::liquid_light::draw(frame,&px,THUMB_W as usize,THUMB_H as usize);true},None=>false}
+ }
  fn supports_pad_lock(&self)->bool{true}
  fn hint(&self)->String{if self.macro_mode==2{"9 DRIP • 10 NEXT DYE • 11 NEXT + DRIP • 12 CARRIER • 15 LAYER B • 16 VIEW".into()}else if self.macro_mode==1{"PAD 9 DRIP • 10 NEXT DYE • 11 NEXT + DRIP • 12 BUBBLE • 16 VIEW".into()}else{"PADS 1–4 PALETTES • 9–12 DROPS • 15 LAYER B • 16 VIEW".into()}}
  fn tick(&mut self,input:&Input){
