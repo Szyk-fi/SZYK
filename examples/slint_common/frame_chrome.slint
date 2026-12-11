@@ -29,9 +29,10 @@ export component ScreenChrome inherits Rectangle {
     in-out property <bool> assign-available;
     in-out property <bool> assign-lit;
     in-out property <bool> midi-picker-open;
+    in-out property <bool> corner-open: false;
     out property <bool> title-held: title-hold.pressed;
-    // The app's own area: the panel less the title row (40), the hint (24) and the soft-key bar (48).
-    out property <length> body-height: root.boot-screen ? root.height : root.hide-chrome ? root.height - 48px : root.hide-bar ? root.height - 64px : root.height - 112px + (root.inline-hint ? 24px : 0px);
+    // The app's own area: the panel less the title row (40) and the hint (24). The soft-key bar is gone: the corner menu floats.
+    out property <length> body-height: root.boot-screen || root.hide-chrome ? root.height : root.height - 40px - (root.inline-hint ? 0px : 24px);
     callback midi-arm-toggled();
     callback key-target-selected(int);
     callback assign-pressed();
@@ -177,51 +178,44 @@ export component ScreenChrome inherits Rectangle {
                 }
             }
 
-            // On-screen bottom bar -- sized for real
-            // legibility on a ~245 PPI 3" panel, not the
-            // desktop mockup's original proportions. See
-            // slint_launcher_poc.rs's doc comment for the
-            // PPI math.
+        }
+        // The corner menu: the four soft actions (Home / Settings, the app's own second and third action, Mixer) behind one
+        // small button in the bottom-left corner, replacing the old 48 px bar. Slots with no label ("" or "—") are not listed.
+        if !root.boot-screen && !root.hide-bar : Rectangle {
+            x: 10px; y: parent.height - 50px; width: 40px; height: 40px; border-radius: 20px;
+            background: root.corner-open ? root.accent : root.screen-bg.with-alpha(0.7);
+            border-width: 1px; border-color: root.screen-ink.with-alpha(0.45);
+            Text {
+                text: "\u{2261}"; font-size: 24px; horizontal-alignment: center; vertical-alignment: center;
+                color: root.corner-open ? root.screen-bg : root.screen-ink;
+            }
+            TouchArea { x: -4px; y: -4px; width: 48px; height: 48px; clicked => { root.corner-open = !root.corner-open; } }
+        }
+        if root.corner-open && !root.boot-screen && !root.hide-bar : Rectangle {
+            width: 100%; height: 100%;
+            TouchArea { clicked => { root.corner-open = false; } }
             Rectangle {
-                height: (root.boot-screen || root.hide-bar) ? 0px : 48px;
+                x: 10px; y: parent.height - 62px - self.height; width: 240px;
+                height: 8px + 52px * 4;
+                background: root.screen-bg; border-width: 1px; border-color: root.screen-ink.with-alpha(0.5); border-radius: 8px;
                 clip: true;
-                background: root.flavour.on ? root.flavour.chrome : transparent;
-                Rectangle {
-                    y: 0px; height: 1px;
-                    background: root.screen-ink.with-alpha(0.14);
-                }
-                Rectangle {
-                    y: 1px;
-                    height: 47px;
-                    // The touch targets are a fixed set, apart from the drawn labels: the bar's model can be replaced between a press and its release, and a target rebuilt in between never sees the click.
-                    for slot in 8 : TouchArea {
-                        x: slot * (parent.width / max(1, root.bar.length));
-                        width: slot < root.bar.length ? parent.width / max(1, root.bar.length) : 0px;
-                        z: 10;
-                        enabled: slot < root.function-enabled.length && root.function-enabled[slot];
-                        clicked => { root.f-pressed(slot); }
-                        pointer-event(e) => {
-                            if e.kind == PointerEventKind.down { root.f-held(slot, true); }
-                            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.f-held(slot, false); }
-                        }
-                    }
-                    for seg[i] in root.bar: Rectangle {
-                        x: i * (parent.width / max(1, root.bar.length));
-                        width: parent.width / max(1, root.bar.length);
-                        opacity: root.function-enabled[i] ? 1 : 0.35;
-                        // Focus is the only filled state: the active key takes the accent.
-                        background: seg.active ? root.accent : transparent;
-                        if i > 0 : Rectangle { x: 0px; width: 1px; height: 100%; background: root.screen-ink.with-alpha(0.12); }
-                        Text { width: 100%; height: 100%;
-                        overflow: elide;
-                        text: seg.label;
-                        font-family: root.chrome-font;
-                        font-size: 13px;
-                        letter-spacing: 0.8px;
-                        font-weight: seg.active ? 700 : 500;
-                        color: seg.active ? root.screen-bg : root.screen-ink.with-alpha(0.72);
+                for seg[i] in root.bar : Rectangle {
+                    y: 4px + i * 52px; height: (seg.label == "" || seg.label == "\u{2014}") ? 0px : 52px;
+                    width: parent.width; clip: true;
+                    opacity: root.function-enabled[i] ? 1 : 0.35;
+                    background: seg.active ? root.accent : transparent;
+                    Text {
+                        x: 18px; width: parent.width - 36px; height: 52px; text: seg.label; overflow: elide;
+                        font-family: root.chrome-font; font-size: 18px; font-weight: seg.active ? 700 : 500;
+                        color: seg.active ? root.screen-bg : root.screen-ink;
                         vertical-alignment: center;
-                        horizontal-alignment: center;
+                    }
+                    TouchArea {
+                        enabled: i < root.function-enabled.length && root.function-enabled[i];
+                        clicked => { root.corner-open = false; root.f-pressed(i); }
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down { root.f-held(i, true); }
+                            else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.f-held(i, false); }
                         }
                     }
                 }
