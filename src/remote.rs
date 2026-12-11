@@ -5,7 +5,7 @@
 //!
 //! One TCP port serves the touch page (`GET /`) and a WebSocket (`/ws`).
 //! Server -> phone, binary messages whose first byte is the kind:
-//!   1 = JPEG of the 800x480 panel, 2 = final mix as PCM
+//!   1 = JPEG of the 1920x1080 panel, 2 = final mix as PCM
 //!       (`u32` LE sample rate, `u8` channels = 2, then interleaved `i16` LE).
 //! and one text message on connect, `hello <audio-rate>`.
 //! Phone -> server, text messages parsed by [`parse_event`].
@@ -864,7 +864,7 @@ mod tests {
         hub.add_client(tx).unwrap();
         let mut frame = vec![0u32; PANEL_WIDTH * PANEL_HEIGHT];
         for (i, px) in frame.iter_mut().enumerate() {
-            *px = if (i % PANEL_WIDTH) < 400 { 0xFF2010 } else { 0x1040FF };
+            *px = if (i % PANEL_WIDTH) < PANEL_WIDTH / 2 { 0xFF2010 } else { 0x1040FF };
         }
         hub.publish_frame(&frame);
         let (mut rgb, mut last, mut seen) = (Vec::new(), Vec::new(), 0);

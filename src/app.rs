@@ -718,6 +718,14 @@ pub trait App {
     /// thread's existing per-frame loop instead. Default: nothing.
     fn background_tick(&mut self) {}
 
+    /// Draw this app's full-screen design for the second (4K) viewer, a
+    /// 1920x1080 logical canvas (`crate::viewer`). Return `false` (the
+    /// default) to have the viewer mirror the app's normal screen instead,
+    /// so no app has to do anything for a second display to work.
+    fn viewer_draw(&mut self, _frame: &mut crate::viewer::ViewerFrame) -> bool {
+        false
+    }
+
     /// A bespoke Slint panel's touch area reporting a raw pointer
     /// position, in pixels relative to whatever origin that panel's
     /// own `.slint` markup defines (see the callback it wires up) --

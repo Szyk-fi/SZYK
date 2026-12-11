@@ -1,5 +1,6 @@
-//! The proposed landscape panel is 800x480. Existing app raster artwork uses
-//! a 640x360 logical canvas, fitted uniformly into 800x450 with 15px bars.
+//! The ROVE panel is a 7" 1080p AMOLED, used landscape as 1920x1080 (native
+//! 1080x1920). Existing app raster artwork uses a 640x360 logical canvas,
+//! which is exactly 1/3 of the panel: a clean 3x nearest-neighbour fit, no bars.
 //! Keeping that coordinate contract preserves games, instruments and embedded
 //! artwork without distorting circles, changing hit tests or cropping controls.
 //! Slint panels lay out at native panel size independently of this raster path.
@@ -9,8 +10,8 @@ use embedded_graphics::prelude::*;
 use embedded_graphics::Pixel;
 use minifb::{Window, WindowOptions};
 
-pub const PANEL_WIDTH: usize = 800;
-pub const PANEL_HEIGHT: usize = 480;
+pub const PANEL_WIDTH: usize = 1920;
+pub const PANEL_HEIGHT: usize = 1080;
 /// Logical raster canvas; do not confuse with the physical panel dimensions.
 pub const WIDTH: usize = 640;
 pub const HEIGHT: usize = 360;

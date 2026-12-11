@@ -7,6 +7,8 @@ pub mod apps;
 pub mod arpeggiator;
 pub mod audio;
 pub mod audio_bus;
+pub mod viewer;
+pub mod viewer_designs;
 pub mod audio_devices;
 pub mod clock;
 pub mod clouds_ffi;
