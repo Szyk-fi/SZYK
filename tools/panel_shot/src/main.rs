@@ -69,6 +69,7 @@ fn main(){
     ui.set_waveform(ModelRc::from(Rc::new(VecModel::from(wave))));
     ui.set_cues(ModelRc::from(Rc::new(VecModel::from(cues))));
     ui.set_portrait(portrait);
+    ui.set_menu(std::env::var("MENU").is_ok());
     ui.set_screen(std::env::var("SCREEN").ok().and_then(|s|s.parse().ok()).unwrap_or(0));
     ui.show().unwrap();
     slint::platform::update_timers_and_animations();
