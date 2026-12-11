@@ -267,6 +267,7 @@ component DjDeck inherits Rectangle {
 // Mixer: per-deck gain, rate and EQ live here so the performance screen stays free for the decks.
 component DjMixer inherits Rectangle {
     in property <[float]> values;
+    in property <[float]> waveform;
     in property <float> k: 1.0;
     callback action(int,float);
     callback close();
@@ -290,6 +291,7 @@ component DjMixer inherits Rectangle {
                     value:root.values[d*14+4+i]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][d];
                     edit(v)=>{root.action(100+d*25+2+i,v);}
                 }
+                DjTrack {k:root.k; label:"FILTER"; readout:root.waveform[1328+d]<0.47 ? "LP \{round(root.waveform[1328+d]*100)}" : root.waveform[1328+d]>0.53 ? "HP \{round((root.waveform[1328+d]-0.5)*200)}" : "OFF"; value:root.waveform[1328+d]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][d]; edit(v)=>{root.action(264+d,v);}}
             }
         }
         HorizontalLayout {
@@ -452,6 +454,7 @@ export component DjPanel inherits Rectangle {
                         spacing:5px*root.k;
                         DjTrack {k:root.k; label:"GAIN"; readout:"\{round(root.values[mixcol.d*14+4]*100)}%"; value:root.values[mixcol.d*14+4]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(100+mixcol.d*25+2,v);}}
                         for e[j] in ["LOW","MID","HIGH"]: DjTrack {k:root.k; label:e; readout:"\{round(root.values[mixcol.d*14+6+j]*30 - 24)} dB"; value:root.values[mixcol.d*14+6+j]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(100+mixcol.d*25+4+j,v);}}
+                        DjTrack {k:root.k; label:"FILTER"; readout:root.waveform[1328+mixcol.d]<0.47 ? "LP \{round(root.waveform[1328+mixcol.d]*100)}" : root.waveform[1328+mixcol.d]>0.53 ? "HP \{round((root.waveform[1328+mixcol.d]-0.5)*200)}" : "OFF"; value:root.waveform[1328+mixcol.d]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(264+mixcol.d,v);}}
                     }
                 }
             }
@@ -558,6 +561,6 @@ export component DjPanel inherits Rectangle {
             DjKey {k:root.k; width:84px*root.k; label:"ALL STOP"; accent:#ff3b4e; lit:true; activate=>{root.action(7,0);}}
         }
     }
-    if root.screen==1: DjMixer {width:root.width; height:root.height; k:root.k; values:root.values; action(c,v)=>{root.action(c,v);} close=>{root.screen=0;}}
+    if root.screen==1: DjMixer {width:root.width; height:root.height; k:root.k; values:root.values; waveform:root.waveform; action(c,v)=>{root.action(c,v);} close=>{root.screen=0;}}
     if root.screen==2: DjVideo {width:root.width; height:root.height; k:root.k; waveform:root.waveform; playing:[root.state[1]=="ON",root.state[15]=="ON",root.state[29]=="ON",root.state[43]=="ON"]; close=>{root.screen=0;}}
 }
