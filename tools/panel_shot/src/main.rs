@@ -37,7 +37,7 @@ fn main(){
         values[100+d*4]=[124.0,128.0,0.0,122.5][d]; values[103+d*4]=if d==2{0.0}else{1.0}; }
     for i in 72..100{values[i]=0.4;}
     for d in 0..4{ values[100+d*4]=[124.0,128.0,0.0,122.5][d]; values[103+d*4]=if d==2{0.0}else{1.0}; }
-    let mut wave=vec![0.0f32;1320];
+    let mut wave=vec![0.0f32;1320+4096];
     for d in 0..4{ if d==2{continue;} for i in 0..64{
         let t=i as f32/64.0;
         wave[d*320+i]=(0.3+0.6*((t*9.0+d as f32).sin().abs())*(0.5+0.5*(t*3.0).cos())).clamp(0.0,1.0);
@@ -52,6 +52,17 @@ fn main(){
     wave[1296]=1.0; wave[1297]=0.0; wave[1298]=0.0; wave[1299]=1.0;
     state[158]="Ready · DSP".into(); state[159]="Not separated".into(); state[160]="".into(); state[161]="".into();
     for (j,g) in [1.0,0.0,0.7,1.0].iter().enumerate(){ wave[1300+j]=*g; } wave[1304]=1.0; wave[1305]=1.0; wave[1306]=1.0; wave[1307]=1.0; wave[1308]=1.0;
+    // smooth detail block: 128 bins x (low, mid, high, grid, drums, bass, vocals, other) per deck
+    for d in 0..4{ if d==2{continue;} for i in 0..128{ let t=i as f32/128.0; let b=1320+d*1024+i*8;
+        let kick=(((t*8.0+d as f32*0.3).fract()-0.0)*-6.0).exp();
+        wave[b]=(0.25+0.65*kick+0.15*(t*20.0).sin().abs()).min(1.0);
+        wave[b+1]=(0.2+0.4*((t*5.0+d as f32).sin()*0.5+0.5)).min(1.0);
+        wave[b+2]=(0.1+0.35*(t*33.0+d as f32).sin().abs()).min(1.0);
+        wave[b+3]=((i%16==0) as u8) as f32;
+        wave[b+4]=(0.9*kick).min(1.0); wave[b+5]=(0.35+0.4*((t*3.0).sin()*0.5+0.5)).min(1.0);
+        wave[b+6]=if (t*2.0).fract()<0.6 {0.3+0.4*(t*17.0).sin().abs()} else {0.05};
+        wave[b+7]=0.2+0.3*(t*9.0+1.0).cos().abs(); } }
+    if std::env::var("STEMS").is_ok(){ wave[1304]=1.0; wave[1309]=1.0; } else { wave[1304]=0.0; wave[1309]=0.0; }
     let cues=(0..32).map(|i| i%8<(2+(i/8)) && i/8!=2).collect::<Vec<bool>>();
     ui.set_state(ModelRc::from(Rc::new(VecModel::from(state))));
     ui.set_values(ModelRc::from(Rc::new(VecModel::from(values))));

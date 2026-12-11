@@ -44,7 +44,18 @@ const BEAT_LENGTHS:[f64;6]=[0.25,0.5,1.,2.,4.,8.];
 const LETTERS:[&str;4]=["A","B","C","D"];
 
 /// The four separated stems of a track, kept as 16-bit PCM like the clip itself (a 5 minute track costs ~230 MB as f32).
-struct StemSet{parts:[crate::apps::collection::Pcm;4],method:&'static str}
+/// `env` is each stem's loudness every 10 ms (RMS), the same grid as the band analysis, so the panel can draw what every stem is doing.
+struct StemSet{parts:[crate::apps::collection::Pcm;4],method:&'static str,env:[Vec<f32>;4]}
+const STEM_ENV_HZ:f64=100.;
+const DETAIL:usize=128;
+const RICH_PER_BIN:usize=8;
+/// The smooth zoomed waveform: DETAIL bins over eight beats, (low, mid, high, grid, drums, bass, vocals, other) each. It sits after all
+/// the older visual data so every earlier index keeps its place.
+const RICH_BASE:usize=STEM_VISUAL+20;
+fn stem_envelope(frames:&[[f32;2]],rate:f32)->Vec<f32>{
+    let hop=(rate as f64/STEM_ENV_HZ).round().max(1.) as usize;
+    frames.chunks(hop).map(|c|(c.iter().map(|f|f[0]*f[0]+f[1]*f[1]).sum::<f32>()/(2*c.len()) as f32).sqrt()).collect()
+}
 struct Deck {
     stems:Option<Arc<StemSet>>, stem_gain:[f32;4], stem_busy:bool, stem_status:String,
     clip:Option<Clip>, pos:f64, playing:bool, gain:f32, rate:f32,
@@ -198,8 +209,9 @@ impl DjApp {
         thread::spawn(move||{
             let sep=stems::best_separator();let method=sep.name();
             let r=sep.separate(&samples.frames(usize::MAX),rate).map(|s|{
+                let env=std::array::from_fn(|i|stem_envelope(&s.parts[i],rate));
                 let parts=s.parts.map(|v|{let mut p=crate::apps::collection::Pcm::with_capacity(v.len());for f in v{p.push(f)}p});
-                StemSet{parts,method}
+                StemSet{parts,method,env}
             });
             let _=tx.send(Work::Stems(k,generation,r));
         });
@@ -416,6 +428,20 @@ impl App for DjApp {
         out.extend([sort,if self.query.descending{1.}else{0.},filter,if reference.is_some(){1.}else{0.}]);
         // Then per deck: the four stem levels and a ready flag (1 once the stems exist).
         for s in &self.decks{let d=s.lock().unwrap();out.extend(d.stem_gain);out.push(if d.stems.is_some(){1.}else{0.});}
+        for s in &self.decks{
+            let d=s.lock().unwrap();
+            let (seconds,period,anchor,grid_valid,analysis,stems)=(d.seconds(),d.period(),d.anchor as f64,d.grid_valid,d.analysis.clone(),d.stems.clone());
+            drop(d);
+            let scale=|v:f32|(v*2.).sqrt().clamp(0.,1.);
+            let stem_scale=|v:f32|(v*3.).sqrt().clamp(0.,1.);
+            for i in 0..DETAIL{
+                let t=seconds+(i as f64/(DETAIL as f64/8.)-4.)*period;
+                let b=analysis.at(t);
+                let grid=if grid_valid&&((t/period-anchor+0.5/(DETAIL as f64/8.)).rem_euclid(1.)<1./(DETAIL as f64/8.)){1.}else{0.};
+                out.extend([scale(b.low),scale(b.mid),scale(b.high),grid]);
+                for k in 0..4{out.push(stems.as_ref().map_or(0.,|st|if t<0.{0.}else{st.env[k].get((t*STEM_ENV_HZ) as usize).copied().map_or(0.,stem_scale)}));}
+            }
+        }
         out
     }
     fn slint_row_shapes(&self)->Vec<RowShape>{
@@ -552,7 +578,7 @@ mod tests{
             for _ in 0..4{dsp.process(&mut out,2,48000.);}out};
         let plain=render(&mut a);
         // Stem 0 carries the whole signal, the rest nothing: the shape of a perfectly separated drum-only track.
-        {let mut d=a.decks[0].lock().unwrap();let c=d.clip.as_ref().unwrap();let parts=[pcm_of(c,true),pcm_of(c,false),pcm_of(c,false),pcm_of(c,false)];d.stems=Some(Arc::new(StemSet{parts,method:"test"}));}
+        {let mut d=a.decks[0].lock().unwrap();let c=d.clip.as_ref().unwrap();let parts=[pcm_of(c,true),pcm_of(c,false),pcm_of(c,false),pcm_of(c,false)];d.stems=Some(Arc::new(StemSet{parts,method:"test",env:Default::default()}));}
         assert_eq!(render(&mut a),plain,"all stems at unity must not change one sample");
         a.command(CMD_STEM+5,0.);// mute stem 0
         let muted=render(&mut a);
@@ -577,7 +603,7 @@ mod tests{
             for ch in 0..2{assert!((sum[ch]-o[ch]).abs()<0.002,"stems must add back to the track at {i}: {} vs {}",sum[ch],o[ch]);}}
     }
     #[test]fn native_audio_and_stop(){let mut a=fixture();let mut dsp=a.audio_processor().unwrap();let mut out=[0.;512];a.command(100,0.);dsp.process(&mut out,2,48000.);assert!(out.iter().any(|x|x.abs()>0.01));assert!(a.decks[0].lock().unwrap().pos>0.);a.silence();dsp.process(&mut out,2,48000.);assert!(out.iter().all(|x|*x==0.));}
-    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),STEM_VISUAL+20);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
+    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),RICH_BASE+4*DETAIL*RICH_PER_BIN);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
     #[test]fn beat_loop_and_reverse_use_real_pcm(){
         let mut a=fixture();
         a.command(119,1.); // 200 BPM

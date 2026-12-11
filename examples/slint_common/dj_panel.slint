@@ -9,6 +9,18 @@
 // `src/apps/dj.rs` and `slint_home_live.rs` and are unchanged.
 import { PerformanceRail } from "performance_rail.slint";
 
+// One slice of a smooth mirrored silhouette: a filled trapezoid whose height at its left edge is `a0` and at its right edge `a1`
+// (both 0..1 of the half height). Neighbouring slices share an edge value, so the outline has no steps. The view box is the
+// element's own size in pixels because a Path keeps its aspect ratio and would otherwise shrink to the width of one bin.
+component DjSlice inherits Path {
+    in property <float> a0;
+    in property <float> a1;
+    property <float> w:self.width/1px;
+    property <float> h:self.height/1px;
+    viewbox-width:max(1.0,self.w); viewbox-height:max(1.0,self.h);
+    commands:"M 0 \{self.h/2*(1-self.a0)} L \{self.w} \{self.h/2*(1-self.a1)} L \{self.w} \{self.h/2*(1+self.a1)} L 0 \{self.h/2*(1+self.a0)} Z";
+}
+
 component DjKey inherits Rectangle {
     in property <string> label;
     in property <bool> lit: false;
@@ -129,6 +141,9 @@ component DjWave inherits Rectangle {
     property <bool> loaded:root.state[root.base]!="No track";
     property <bool> has-grid:root.values[103+root.deck*4]>0.5;
     property <bool> playing:root.state[root.base+1]=="ON";
+    // The smooth detail block lives after everything else in the visual data (src/apps/dj.rs RICH_BASE); the stem ready flag is at 1300+deck*5+4.
+    property <int> rich:1320+root.deck*1024;
+    property <bool> stems-ready:root.waveform[1300+root.deck*5+4]>0.5;
     property <color> tint:root.deck==0 ? #3dd6ff : root.deck==1 ? #ff8a3d : root.deck==2 ? #b783ff : #4de3a0;
     background:#000000; border-radius:6px*root.k; clip:true;
     border-width:root.is-focused ? 2px : 1px; border-color:root.is-focused ? root.tint : #1f1f1f;
@@ -162,13 +177,20 @@ component DjWave inherits Rectangle {
                 spacing:3px*root.k;
                 Rectangle {
                     vertical-stretch:3; min-height:30px*root.k; background:#000000; border-radius:4px*root.k; clip:true;
-                    // beat grid and the 3 bands, mirrored about the centre line
-                    for i in 64: Rectangle {
-                        x:i*parent.width/64; width:max(1px,parent.width/64); height:parent.height;
-                        if root.waveform[root.deck*320+64+i*4+3]>0.5: Rectangle {width:max(1px,1px*root.k); height:parent.height; background:#3a3a3a;}
-                        Rectangle {width:parent.width; height:root.waveform[root.deck*320+64+i*4]*parent.height*0.94; y:(parent.height - self.height)/2; background:#2f6bff;}
-                        Rectangle {width:parent.width; height:root.waveform[root.deck*320+65+i*4]*parent.height*0.72; y:(parent.height - self.height)/2; background:#ff9a2e;}
-                        Rectangle {width:parent.width; height:root.waveform[root.deck*320+66+i*4]*parent.height*0.46; y:(parent.height - self.height)/2; background:#f4f4f4;}
+                    // Smooth silhouettes: every bin pair is a filled slice, so the outline is continuous instead of stepped bars.
+                    // Without stems the three measured bands (blue low, amber mid, white high); with stems the whole-track
+                    // silhouette sits dim behind drums, bass, vocals and other, each in its own colour.
+                    for i in 127: Rectangle {
+                        x:i*parent.width/127; width:parent.width/127 + 1px; height:parent.height;
+                        if root.waveform[root.rich+i*8+3]>0.5: Rectangle {x:0px; width:max(1px,1px*root.k); height:parent.height; background:#3a3a3a;}
+                        if !root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8]*0.94; a1:root.waveform[root.rich+(i+1)*8]*0.94; fill:#2f6bff;}
+                        if !root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+1]*0.72; a1:root.waveform[root.rich+(i+1)*8+1]*0.72; fill:#ff9a2e;}
+                        if !root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+2]*0.46; a1:root.waveform[root.rich+(i+1)*8+2]*0.46; fill:#f4f4f4;}
+                        if root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:max(root.waveform[root.rich+i*8],root.waveform[root.rich+i*8+1])*0.94; a1:max(root.waveform[root.rich+(i+1)*8],root.waveform[root.rich+(i+1)*8+1])*0.94; fill:#2a2a2a;}
+                        if root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+7]*0.80; a1:root.waveform[root.rich+(i+1)*8+7]*0.80; fill:#8f5cff;}
+                        if root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+5]*0.66; a1:root.waveform[root.rich+(i+1)*8+5]*0.66; fill:#2f6bff;}
+                        if root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+4]*0.52; a1:root.waveform[root.rich+(i+1)*8+4]*0.52; fill:#ff7a2f;}
+                        if root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+6]*0.36; a1:root.waveform[root.rich+(i+1)*8+6]*0.36; fill:#ff4fa3;}
                     }
                     // everything left of the playhead has been played: dim it
                     Rectangle {width:parent.width/2; height:parent.height; background:#000000.with-alpha(0.55);}
@@ -180,10 +202,10 @@ component DjWave inherits Rectangle {
                 }
                 Rectangle {
                     vertical-stretch:1; min-height:16px*root.k; max-height:30px*root.k; background:#000000; border-radius:3px*root.k; clip:true;
-                    for i in 64: Rectangle {
-                        x:i*parent.width/64; width:max(1px,parent.width/64 - 1px);
-                        height:max(1px,root.waveform[root.deck*320+i]*parent.height*0.9); y:(parent.height - self.height)/2;
-                        background:i/64<root.values[root.base+2] ? root.tint : root.tint.with-alpha(0.26);
+                    for i in 63: DjSlice {
+                        x:i*parent.width/63; width:parent.width/63 + 1px; height:parent.height;
+                        a0:root.waveform[root.deck*320+i]*0.9; a1:root.waveform[root.deck*320+i+1]*0.9;
+                        fill:i/63<root.values[root.base+2] ? root.tint : root.tint.with-alpha(0.26);
                     }
                     Rectangle {x:root.values[root.base+2]*max(0px,parent.width - 2px); width:max(2px,2px*root.k); height:parent.height; background:#ffffff;}
                     TouchArea {
@@ -266,6 +288,8 @@ export component DjPanel inherits Rectangle {
     // Design basis 800x432; follows whatever body the shell gives this panel.
     property <float> k:max(0.5, min(root.width/900px, root.height/540px));
     property <int> bank:round(root.values[89]);
+    // MORE opens the BEAT / LOOP / CURVE / STEMS drawer; closed, the main mix controls stay in front.
+    property <bool> more:root.bank!=0&&root.bank!=4;
     property <int> ext:72+root.selected*4;
     property <int> file-choice:0;
     property <int> selected:round(root.values[56]);
@@ -289,6 +313,7 @@ export component DjPanel inherits Rectangle {
             // The record light breathes while recording.
             DjKey {k:root.k; label:root.recording?"● STOP REC":"● REC"; lit:root.recording; accent:#ff3b4e; activate=>{root.action(63,0);}
                 opacity:root.recording ? 0.65 + 0.35*abs(sin(animation-tick()/1s*180deg)) : 1.0;}
+            DjKey {k:root.k; label:root.more ? "CLOSE" : "MORE"; lit:root.more; activate=>{root.action(root.more ? 30 : 31,0);}}
             DjKey {k:root.k; label:"LIBRARY"; lit:root.bank==4; activate=>{root.action(root.bank==4?30:34,0);}}
             DjKey {k:root.k; label:root.portrait?"WIDE":"TALL"; activate=>{root.rotate(!root.portrait);}}
         }
@@ -313,13 +338,19 @@ export component DjPanel inherits Rectangle {
                 action(c,v)=>{root.action(c,v);}
             }
         }
-        Text {height:12px*root.k; text:root.state[121]; color:root.recording?#ff3b4e:#666666; font-size:10px*root.k; overflow:elide;}
-        PerformanceRail {k:root.k; height:28px*root.k; labels:["MIX","BEAT","LOOP","CURVE","LIBRARY","STEMS"]; selected:root.bank; select-bank(i)=>{root.action(i==5?39:30+i,0);}}
+        // Quick jumps: the other areas are one tap from the performance surface.
+        if !root.more&&root.bank!=4: HorizontalLayout {
+            height:30px*root.k; spacing:5px*root.k;
+            for name[i] in ["BEAT","LOOP","CURVE","STEMS","LIBRARY"]: DjKey {
+                k:root.k; label:name; accent:#8a8a8a;
+                activate=>{root.action(i==3 ? 39 : i==4 ? 34 : 31+i,0);}
+            }
+        }
+        if root.more: PerformanceRail {k:root.k; height:28px*root.k; labels:["MIX","BEAT","LOOP","CURVE","LIBRARY","STEMS"]; selected:root.bank; select-bank(i)=>{root.action(i==5?39:30+i,0);}}
         Rectangle {
             height:(root.bank==4 ? 62px : 76px)*root.k; background:#000000; clip:true;
             if root.bank==0: VerticalLayout {
                 spacing:4px*root.k;
-                Text {height:16px*root.k; text:"DECK "+["A","B","C","D"][root.selected]+" / LIVE MIX · RATE CHANGES PITCH"; color:root.tint; font-size:10px*root.k; font-weight:600;}
                 HorizontalLayout {
                     spacing:5px*root.k;
                     for i in 5: DjTrack {
