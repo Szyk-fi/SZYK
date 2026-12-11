@@ -89,7 +89,7 @@ component DjLibrary inherits Rectangle {
                 for i in 8: row := Rectangle {
                     property <bool> has:root.state[126+i*4]!="";
                     property <bool> chosen:root.choice==i&&self.has;
-                    vertical-stretch:1; min-height:14px*root.k; border-radius:4px*root.k;
+                    vertical-stretch:1; min-height:26px*root.k; max-height:200px*root.k; border-radius:6px*root.k;
                     background:self.chosen ? root.tints[root.selected-deck].with-alpha(0.14) : #000000;
                     border-width:self.chosen ? 1px : 0px; border-color:root.tints[root.selected-deck];
                     // hairline between rows instead of zebra fills
@@ -97,7 +97,7 @@ component DjLibrary inherits Rectangle {
                     HorizontalLayout {
                         padding-left:8px*root.k; padding-right:8px*root.k; spacing:8px*root.k;
                         Text {width:18px*root.k; text:row.has ? "\{i+1}" : ""; color:#555555; font-size:10px*root.k; vertical-alignment:center;}
-                        Text {text:root.state[126+i*4]; color:row.chosen ? #ffffff : #e6e6e6; font-size:13px*root.k; font-weight:row.chosen ? 700 : 500; vertical-alignment:center; horizontal-stretch:1; overflow:elide;}
+                        Text {text:root.state[126+i*4]; color:row.chosen ? #ffffff : #e6e6e6; font-size:16px*root.k; font-weight:row.chosen ? 700 : 500; vertical-alignment:center; horizontal-stretch:1; overflow:elide;}
                         Text {width:46px*root.k; text:root.state[126+i*4+1]; color:#d0d0d0; font-family:"JetBrains Mono"; font-size:12px*root.k; horizontal-alignment:right; vertical-alignment:center;}
                         Text {width:34px*root.k; text:root.state[126+i*4+2]; color:#8a8a8a; font-family:"JetBrains Mono"; font-size:12px*root.k; horizontal-alignment:center; vertical-alignment:center;}
                         // energy: a short bar
@@ -434,6 +434,12 @@ export component DjPanel inherits Rectangle {
                 action(c,v)=>{root.action(c,v);}
             }
         }
+        if root.bank==4&&!root.menu: DjLibrary {
+            vertical-stretch:1; k:root.k; state:root.state; wave:root.waveform; choice:root.file-choice; selected-deck:root.selected;
+            tints:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0];
+            action(c,v)=>{root.action(c,v);root.file-choice=0;}
+            pick(i)=>{root.file-choice=i;}
+        }
         // The bottom page rail: always present, one tap per page, the deck pictures never leave the screen.
         if !root.menu: PerformanceRail {
             k:root.k; height:30px*root.k; labels:["PERFORM","MIXER","TEMPO","LOOP","CURVE","STEMS","LIBRARY"]; selected:root.bank==4 ? 6 : root.page;
@@ -443,7 +449,7 @@ export component DjPanel inherits Rectangle {
             }
         }
         Rectangle {
-            height:(root.bank==4 ? 62px : root.page==0 ? 0px : 122px)*root.k; background:#000000; clip:true;
+            height:(root.bank==4 ? 100px : root.page==0 ? 0px : 122px)*root.k; background:#000000; clip:true;
             if root.bank!=4&&root.page==1: HorizontalLayout {
                 spacing:8px*root.k;
                 for i in 2: mixcol := VerticalLayout {
@@ -535,11 +541,11 @@ export component DjPanel inherits Rectangle {
                 spacing:4px*root.k;
                 // A..Z jump: the fastest way through a big folder with no keyboard.
                 HorizontalLayout {
-                    height:26px*root.k; spacing:2px*root.k;
+                    height:34px*root.k; spacing:2px*root.k;
                     for ch[i] in ["#","A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z"]: DjKey {k:root.k; label:ch; activate=>{root.action(64+i,0);root.file-choice=0;}}
                 }
                 HorizontalLayout {
-                    height:28px*root.k; spacing:4px*root.k;
+                    height:44px*root.k; spacing:5px*root.k;
                     DjKey {k:root.k; label:"RESCAN"; activate=>{root.action(4,0);root.file-choice=0;}}
                     DjKey {k:root.k; width:40px*root.k; label:"‹"; activate=>{root.action(5,0);root.file-choice=0;}}
                     Text {width:64px*root.k; text:root.state[60]; color:#aaaaaa; font-size:11px*root.k; horizontal-alignment:center; vertical-alignment:center;}
