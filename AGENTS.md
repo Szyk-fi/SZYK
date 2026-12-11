@@ -88,6 +88,11 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-11 (later): Claude: DJ rebuild stage 1a and stems (branch `claude/project-thread-0hs8eh`, on main)
+- Max: redo DJ to be on par with high quality DJ software, intuitive library, AI features; chose stems first. Plan: library, engine (key lock, FX), AI audio (stems, smart analysis, AutoMix), then panel and 4K viewer.
+- Done: `src/apps/dj/library.rs` (cached tag/BPM/key index, search, sort, history, Camelot and tempo match ranking, 9 tests); `src/apps/dj/stems.rs` (DRUMS/BASS/VOCALS/OTHER mask separation that sums back exactly, block processing for long tracks, `Separator` trait with a DSP implementation and a `NeuralSeparator` that honestly reports a missing model; 5 tests). Both are tested and NOT yet wired into the DJ app or panel (`#[allow(dead_code)]`). The DSP separator is harmonic/percussive plus stereo-centre masks, not a trained model; HTDemucs weights/runtime must be installed on the device (`ROVE_STEM_MODEL`, default `saves/models/htdemucs.onnx`).
+- Next: wire library UI (needs the shell to accept more than 122 state rows: `rows.len()==122` in `slint_home_live.rs` is owned by the shell thread), stem mixer per deck, time-stretch key lock.
+
 ### 2026-12-11: Claude: new device sim, 4K viewer, DJ waveform channel (branch `claude/project-thread-0hs8eh`)
 - Max: ROVE is now RK3588S2, 7" 1080p AMOLED, one right-hand depth sensor, no speaker, four cartridge slots; keep it simple, about 10 apps (Synth, Sampler, Drums, Sequencer, Busker with the looper, FX Rack, Studio with the mixer, Patch, DJ, Liquid Light), Mesa on hold.
 - Done: `display::PANEL_*` is 1920x1080; the 640x360 canvas is exactly 3x, no bars (every app unchanged). New `src/viewer.rs` + `src/viewer_designs/` + `docs/VIEWER.md`: second 4K viewer, 1920x1080 logical canvas at 2x, `App::viewer_draw` defaults to mirroring. DJ: waveform moved out of the "Waveform" menu row into new `App::slint_visual` (fixes the list overflow); `slint_home_live.rs` reads it. Tests: `viewer::`, `display`, `dj::` pass.

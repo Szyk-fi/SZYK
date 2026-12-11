@@ -19,6 +19,7 @@ use std::{path::{Path,PathBuf}, sync::{Arc,Mutex,mpsc,atomic::{AtomicUsize,Order
 #[path="dj/prep.rs"] mod prep;
 #[path="dj/record.rs"] mod record;
 #[path="dj/library.rs"] #[allow(dead_code)] mod library;
+#[path="dj/stems.rs"] #[allow(dead_code)] mod stems;
 const DECKS:usize=4;
 const BINS:usize=64;
 const VISUAL_PER_DECK:usize=BINS*5;
