@@ -277,6 +277,69 @@ component DjDeck inherits Rectangle {
     }
 }
 
+
+// ---- own screens ---------------------------------------------------------------------------------
+// Mixer: per-deck gain, rate and EQ live here so the performance screen stays free for the decks.
+component DjMixer inherits Rectangle {
+    in property <[float]> values;
+    in property <float> k: 1.0;
+    callback action(int,float);
+    callback close();
+    background:#000000;
+    VerticalLayout {
+        padding:8px*root.k; spacing:6px*root.k;
+        HorizontalLayout {
+            height:30px*root.k; spacing:6px*root.k;
+            Text {text:"MIXER"; color:#ffffff; font-size:20px*root.k; font-weight:700; vertical-alignment:center; horizontal-stretch:1;}
+            DjKey {k:root.k; width:96px*root.k; label:"BACK"; activate=>{root.close();}}
+        }
+        for d in 4: Rectangle {
+            vertical-stretch:1; border-radius:6px*root.k; border-width:1px; border-color:#1f1f1f;
+            HorizontalLayout {
+                padding:6px*root.k; spacing:5px*root.k;
+                Text {width:30px*root.k; text:["A","B","C","D"][d]; color:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][d]; font-size:22px*root.k; font-weight:800; vertical-alignment:center; horizontal-alignment:center;}
+                for i in 5: DjTrack {
+                    k:root.k;
+                    label:["GAIN","RATE","LOW","MID","HIGH"][i];
+                    readout:i==0?"\{round(root.values[d*14+4]*100)}%":i==1?"\{round(root.values[d*14+5]*150 - 50)}%":"\{round(root.values[d*14+4+i]*30 - 24)} dB";
+                    value:root.values[d*14+4+i]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][d];
+                    edit(v)=>{root.action(100+d*25+2+i,v);}
+                }
+            }
+        }
+        HorizontalLayout {
+            height:50px*root.k; spacing:5px*root.k;
+            DjTrack {k:root.k; horizontal-stretch:3; label:"CROSSFADER / A — B"; readout:"\{round(root.values[57]*100)}%"; value:root.values[57]; edit(v)=>{root.action(8,v);}}
+            DjTrack {k:root.k; horizontal-stretch:1; label:"MASTER"; readout:"\{round(root.values[58]*100)}%"; value:root.values[58]; edit(v)=>{root.action(9,v);}}
+        }
+    }
+}
+
+// Video: a full play screen. Each deck is a set of rings that swell with the track's low, mid and high
+// energy at its playhead (the analysed bands, not the post-mix audio). Tap anywhere to leave.
+component DjVideo inherits Rectangle {
+    in property <[float]> waveform;
+    in property <[bool]> playing;
+    in property <float> k: 1.0;
+    callback close();
+    background:#000000; clip:true;
+    for d in 4: Rectangle {
+        property <float> low:root.playing[d] ? root.waveform[d*320+64+32*4] : 0;
+        property <float> mid:root.playing[d] ? root.waveform[d*320+64+32*4+1] : 0;
+        property <float> high:root.playing[d] ? root.waveform[d*320+64+32*4+2] : 0;
+        property <length> r:min(parent.width,parent.height)*0.48;
+        property <color> c:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][d];
+        x:parent.width*(0.25+0.5*Math.mod(d,2)); y:parent.height*(0.27+0.46*(d<2?0:1));
+        width:0px; height:0px;
+        Rectangle {x:-parent.r*parent.low*0.9; y:-parent.r*parent.low*0.9; width:parent.r*parent.low*1.8; height:self.width; border-radius:self.width/2; background:parent.c.with-alpha(0.12); border-width:2px*root.k; border-color:parent.c.with-alpha(0.9);}
+        Rectangle {x:-parent.r*parent.mid*0.6; y:-parent.r*parent.mid*0.6; width:parent.r*parent.mid*1.2; height:self.width; border-radius:self.width/2; background:parent.c.with-alpha(0.22); border-width:2px*root.k; border-color:#ffb020.with-alpha(0.9);}
+        Rectangle {x:-parent.r*parent.high*0.3; y:-parent.r*parent.high*0.3; width:parent.r*parent.high*0.6; height:self.width; border-radius:self.width/2; background:#ffffff.with-alpha(0.6);}
+        animate low { duration:60ms; }
+    }
+    TouchArea {clicked=>{root.close();}}
+    Text {x:12px*root.k; y:8px*root.k; text:"TAP TO EXIT"; color:#555555; font-size:11px*root.k; font-weight:600;}
+}
+
 export component DjPanel inherits Rectangle {
     in property <[string]> state;
     in property <[float]> values;
@@ -290,6 +353,8 @@ export component DjPanel inherits Rectangle {
     property <int> bank:round(root.values[89]);
     // MORE opens the BEAT / LOOP / CURVE / STEMS drawer; closed, the main mix controls stay in front.
     property <bool> more:root.bank!=0&&root.bank!=4;
+    // 0 performance, 1 mixer, 2 video: the two extra screens take the whole panel.
+    in-out property <int> screen:0;
     property <int> ext:72+root.selected*4;
     property <int> file-choice:0;
     property <int> selected:round(root.values[56]);
@@ -341,27 +406,14 @@ export component DjPanel inherits Rectangle {
         // Quick jumps: the other areas are one tap from the performance surface.
         if !root.more&&root.bank!=4: HorizontalLayout {
             height:30px*root.k; spacing:5px*root.k;
-            for name[i] in ["BEAT","LOOP","CURVE","STEMS","LIBRARY"]: DjKey {
-                k:root.k; label:name; accent:#8a8a8a;
-                activate=>{root.action(i==3 ? 39 : i==4 ? 34 : 31+i,0);}
+            for name[i] in ["BEAT","LOOP","CURVE","STEMS","LIBRARY","MIXER","VIDEO"]: DjKey {
+                k:root.k; label:name; accent:i>=5 ? #ffffff : #8a8a8a;
+                activate=>{if i==5 {root.screen=1;} else if i==6 {root.screen=2;} else {root.action(i==3 ? 39 : i==4 ? 34 : 31+i,0);}}
             }
         }
         if root.more: PerformanceRail {k:root.k; height:28px*root.k; labels:["MIX","BEAT","LOOP","CURVE","LIBRARY","STEMS"]; selected:root.bank; select-bank(i)=>{root.action(i==5?39:30+i,0);}}
         Rectangle {
-            height:(root.bank==4 ? 62px : 76px)*root.k; background:#000000; clip:true;
-            if root.bank==0: VerticalLayout {
-                spacing:4px*root.k;
-                HorizontalLayout {
-                    spacing:5px*root.k;
-                    for i in 5: DjTrack {
-                        k:root.k;
-                        label:["GAIN","RATE","LOW","MID","HIGH"][i];
-                        readout:i==0?"\{round(root.values[root.base+4]*100)}%":i==1?"\{round(root.values[root.base+5]*150 - 50)}%":"\{round(root.values[root.base+4+i]*30 - 24)} dB";
-                        value:root.values[root.base+4+i]; accent:root.tint; focused:root.values[61]==i+2;
-                        edit(v)=>{root.action(root.code+2+i,v);}
-                    }
-                }
-            }
+            height:(root.bank==0 ? 0px : root.bank==4 ? 62px : 76px)*root.k; background:#000000; clip:true;
             if root.bank==1: VerticalLayout {
                 spacing:4px*root.k;
                 HorizontalLayout {
@@ -465,4 +517,6 @@ export component DjPanel inherits Rectangle {
             DjKey {k:root.k; width:84px*root.k; label:"ALL STOP"; accent:#ff3b4e; lit:true; activate=>{root.action(7,0);}}
         }
     }
+    if root.screen==1: DjMixer {width:root.width; height:root.height; k:root.k; values:root.values; action(c,v)=>{root.action(c,v);} close=>{root.screen=0;}}
+    if root.screen==2: DjVideo {width:root.width; height:root.height; k:root.k; waveform:root.waveform; playing:[root.state[1]=="ON",root.state[15]=="ON",root.state[29]=="ON",root.state[43]=="ON"]; close=>{root.screen=0;}}
 }
