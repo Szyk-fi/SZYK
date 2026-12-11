@@ -2,7 +2,7 @@ id = "atlas"
 name = "Synth"
 category = "instrument"
 studio_tag = "synth"
-description = "The ROVE synth: a modular engine (wavetable, supersaw, Plaits, modal, granular, sampler, ladder and more) played from one surface. Eight macros and a MORPH through each patch; Edit and Deep depths open every parameter and the block graph. Drop a patch folder in apps/ to add a cartridge."
+description = "Atlas, the ROVE modular synth engine: wavetable, supersaw, Plaits, modal, granular and more, played with eight macros and a MORPH. Edit and Deep open every parameter. Patch folders in apps/ add cartridges."
 audio_outputs = ["Synth"]
 notes_in = true
 # Modulation inputs this app registers (checked by registry.rs's tests).

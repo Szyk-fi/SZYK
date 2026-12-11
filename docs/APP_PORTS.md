@@ -1352,6 +1352,15 @@ No ports (a screen-only app).
 | in | Synth: Level | level | works | measured: driving it changes the sound |
 | out | audio Synth | audio | works | audible in the audit |
 
+### Synth Host
+
+| dir | port | kind | status | note |
+|---|---|---|---|---|
+| in | Synth Host: Slot 1–4 Level (4) | level | wired | the app holds the input; the audit cannot drive it generically |
+| out | audio Synth Host | audio | wired | declared on the AudioBus |
+| out | Synth Host: Slot 1–4 Env (4) | CV | unverified | declared; did not move in the generic scenario |
+| out | Synth Host: LFO 1–2 (2) | CV | works | moved in the audit |
+
 ### Tank
 
 | dir | port | kind | status | note |
@@ -2133,4 +2142,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-151 apps. Port rows: 403 works, 813 wired, 131 unverified, 0 declared only, 1 missing, 15 n/a.
+152 apps. Port rows: 404 works, 815 wired, 132 unverified, 0 declared only, 1 missing, 15 n/a.
