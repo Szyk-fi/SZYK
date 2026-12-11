@@ -16,6 +16,7 @@ use embedded_graphics::text::Text;
 use std::{path::{Path,PathBuf}, sync::{Arc,Mutex,mpsc,atomic::{AtomicUsize,Ordering}}, thread};
 
 #[path="dj/analysis.rs"] mod analysis;
+#[path="dj/wave_render.rs"] mod wave_render;
 #[path="dj/prep.rs"] mod prep;
 #[path="dj/record.rs"] mod record;
 #[path="dj/library.rs"] mod library;
@@ -39,25 +40,19 @@ const CMD_SORT:i32=91;     // 91..=97, one per Sort::ALL
 const CMD_FILTER:i32=98;
 const CMD_MATCH:i32=99;
 const CMD_STEM_BANK:i32=39;  // the STEMS bank is index 5; 35..=38 are crossfader curves so it cannot ride on 30+bank
+const CMD_PADMODE:i32=248;   // 248 + deck*4 + mode: 0 CUE, 1 CHOP, 2 LOOP, 3 ROLL
+const CMD_PAD:i32=270;       // 270 + deck*8 + pad: a pad press, meaning depends on the deck's pad mode
+const CMD_ZOOM:i32=240;      // 240 + deck*2 + (0 zoom out, 1 zoom in): beats across the waveform, halved or doubled
 const CMD_STEM:i32=200;      // 200 + deck*10 + op: 0 separate, 1..=4 stem level, 5..=8 mute toggle, 9 solo toggle
 const BEAT_LENGTHS:[f64;6]=[0.25,0.5,1.,2.,4.,8.];
 const LETTERS:[&str;4]=["A","B","C","D"];
 
 /// The four separated stems of a track, kept as 16-bit PCM like the clip itself (a 5 minute track costs ~230 MB as f32).
-/// `env` is each stem's loudness every 10 ms (RMS), the same grid as the band analysis, so the panel can draw what every stem is doing.
-struct StemSet{parts:[crate::apps::collection::Pcm;4],method:&'static str,env:[Vec<f32>;4]}
-const STEM_ENV_HZ:f64=100.;
-const DETAIL:usize=128;
-const RICH_PER_BIN:usize=8;
-/// The smooth zoomed waveform: DETAIL bins over eight beats, (low, mid, high, grid, drums, bass, vocals, other) each. It sits after all
-/// the older visual data so every earlier index keeps its place.
-const RICH_BASE:usize=STEM_VISUAL+20;
-fn stem_envelope(frames:&[[f32;2]],rate:f32)->Vec<f32>{
-    let hop=(rate as f64/STEM_ENV_HZ).round().max(1.) as usize;
-    frames.chunks(hop).map(|c|(c.iter().map(|f|f[0]*f[0]+f[1]*f[1]).sum::<f32>()/(2*c.len()) as f32).sqrt()).collect()
-}
+/// `peaks` is each stem's peak every 2.5 ms (the wave_render grid), so the waveform can draw what every stem is doing.
+struct StemSet{parts:[crate::apps::collection::Pcm;4],method:&'static str,peaks:[Vec<u8>;4]}
 struct Deck {
     stems:Option<Arc<StemSet>>, stem_gain:[f32;4], stem_busy:bool, stem_status:String,
+    table:Option<Arc<wave_render::Table>>, zoom:f32, pad_mode:u8, chop_origin:f64, chop_beats:f32,
     clip:Option<Clip>, pos:f64, playing:bool, gain:f32, rate:f32,
     eq:[f32;3], cues:[Option<f64>;8], loop_range:Option<(f64,f64)>,
     loop_in:Option<f64>, wave:[f32;BINS], side:usize, generation:u64,
@@ -66,7 +61,7 @@ struct Deck {
     analysis:Arc<analysis::Analysis>, grid_valid:bool, sync:Option<usize>, quantize:bool, track_path:Option<PathBuf>,
 }
 impl Deck {
-    fn new(i:usize)->Self{Self{stems:None,stem_gain:[1.;4],stem_busy:false,stem_status:"Not separated".into(),clip:None,pos:0.,playing:false,gain:0.85,rate:1.,
+    fn new(i:usize)->Self{Self{stems:None,stem_gain:[1.;4],stem_busy:false,stem_status:"Not separated".into(),table:None,zoom:8.,pad_mode:0,chop_origin:0.,chop_beats:1.,clip:None,pos:0.,playing:false,gain:0.85,rate:1.,
         eq:[0.;3],cues:[None;8],loop_range:None,loop_in:None,wave:[0.;BINS],
         side:i%2,generation:0,busy:false,status:"Load a track".into(),bpm:120.,anchor:0.,loop_beats:4,reverse:false,analysis:Arc::new(analysis::Analysis::empty()),grid_valid:false,sync:None,quantize:false,track_path:None}}
     fn seek(&mut self,v:f32){if let Some(c)=&self.clip{self.pos=v.clamp(0.,1.) as f64*c.samples.len().saturating_sub(1) as f64;}}
@@ -96,7 +91,7 @@ impl Deck {
     }
 }
 type Slot=Arc<Mutex<Deck>>;
-enum Work { Library(Vec<library::Track>), Analysed(PathBuf,f32,Option<(u8,bool)>,f32), AnalysisDone, Stems(usize,u64,Result<StemSet,String>), Loaded(usize,Result<(Clip,[f32;BINS],analysis::Analysis,PathBuf,Option<prep::Prep>),String>), Saved(usize,u64,Result<(),String>) }
+enum Work { Library(Vec<library::Track>), Analysed(PathBuf,f32,Option<(u8,bool)>,f32), AnalysisDone, Stems(usize,u64,Result<StemSet,String>), Loaded(usize,Result<(Clip,[f32;BINS],analysis::Analysis,PathBuf,Option<prep::Prep>,Arc<wave_render::Table>),String>), Saved(usize,u64,Result<(),String>) }
 enum PrepJob{Save(usize,u64,prep::Prep)}
 fn media_root()->PathBuf {std::env::var_os("PORTAMAX_MEDIA_DIR").map(PathBuf::from).unwrap_or_else(||PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("media"))}
 fn scan(root:&Path,depth:usize,out:&mut Vec<PathBuf>){
@@ -180,18 +175,18 @@ impl DjApp {
         {let mut d=self.decks[k].lock().unwrap();if d.busy{return}d.busy=true;d.playing=false;d.status="Loading…".into();}
         let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0,|d|d.as_secs());
         self.lib.record_play(&path,now);
-        let tx=self.tx.clone();thread::spawn(move||{let path=path.canonicalize().unwrap_or(path);let result=decode::load(&path).map(|c|{let w=waveform(&c);let a=analysis::analyze(&c);let p=prep::load(&path,c.samples.len() as f64/c.rate as f64);(c,w,a,path,p)});let _=tx.send(Work::Loaded(k,result));});}
+        let tx=self.tx.clone();thread::spawn(move||{let path=path.canonicalize().unwrap_or(path);let result=decode::load(&path).map(|c|{let w=waveform(&c);let a=analysis::analyze(&c);let p=prep::load(&path,c.samples.len() as f64/c.rate as f64);let tab=Arc::new(wave_render::Table::from_frames(c.samples.len(),c.rate,|i|c.samples.at(i)));(c,w,a,path,p,tab)});let _=tx.send(Work::Loaded(k,result));});}
     fn poll(&mut self){while let Ok(w)=self.rx.try_recv(){match w{
         Work::Library(f)=>{self.scanning=false;self.lib.merge_scan(f);self.page=0;self.rebuild_view();self.save_library();self.status=if self.lib.tracks.is_empty(){"No audio in media/ (or PORTAMAX_MEDIA_DIR)".into()}else{format!("{} tracks",self.lib.tracks.len())};self.analyse_pending();}
         Work::Analysed(path,bpm,key,energy)=>{self.lib.apply_analysis(&path,bpm,key,energy);self.saved_at+=1;if self.saved_at%12==0{self.save_library();}if self.query.sort!=library::Sort::Title||self.query.filter==library::Filter::New{self.rebuild_view();}}
         Work::AnalysisDone=>{self.analysing=false;self.save_library();self.rebuild_view();}
         Work::Loaded(i,r)=>{let mut d=self.decks[i].lock().unwrap();d.busy=false;match r{
-            Ok((c,w,a,path,p))=>{if let Some(tp)=self.lib.tracks.iter().find(|t|t.path.canonicalize().ok().as_ref()==Some(&path)).map(|t|t.path.clone()){self.lib.apply_analysis(&tp,if a.confidence>=0.12{a.bpm}else{0.},a.key.map(|(k,m)|(k as u8,m)),energy_of(&a));}
-                d.reset_play();d.cues=[None;8];d.stems=None;d.stem_gain=[1.;4];d.stem_busy=false;d.stem_status="Not separated".into();d.clip=Some(c);d.wave=w;d.generation=d.generation.wrapping_add(1);d.bpm=a.bpm;d.anchor=a.anchor;d.reverse=false;d.sync=None;d.grid_valid=a.confidence>=0.12;d.status=if d.grid_valid{format!("Auto grid · {:.0}% confidence",a.confidence*100.)}else{"Set BPM / grid".into()};d.analysis=Arc::new(a);d.track_path=Some(path);if let Some(p)=p{d.bpm=p.bpm;d.anchor=p.anchor;d.grid_valid=p.valid;let rate=d.clip.as_ref().unwrap().rate as f64;let last=d.clip.as_ref().unwrap().samples.len().saturating_sub(1) as f64;d.cues=p.cues.map(|v|v.map(|sec|(sec*rate).min(last)));d.status="Saved preparation restored".into();}}
+            Ok((c,w,a,path,p,tab))=>{if let Some(tp)=self.lib.tracks.iter().find(|t|t.path.canonicalize().ok().as_ref()==Some(&path)).map(|t|t.path.clone()){self.lib.apply_analysis(&tp,if a.confidence>=0.12{a.bpm}else{0.},a.key.map(|(k,m)|(k as u8,m)),energy_of(&a));}
+                d.reset_play();d.cues=[None;8];d.stems=None;d.stem_gain=[1.;4];d.stem_busy=false;d.stem_status="Not separated".into();d.clip=Some(c);d.table=Some(tab);d.wave=w;d.generation=d.generation.wrapping_add(1);d.bpm=a.bpm;d.anchor=a.anchor;d.reverse=false;d.sync=None;d.grid_valid=a.confidence>=0.12;d.status=if d.grid_valid{format!("Auto grid · {:.0}% confidence",a.confidence*100.)}else{"Set BPM / grid".into()};d.analysis=Arc::new(a);d.track_path=Some(path);if let Some(p)=p{d.bpm=p.bpm;d.anchor=p.anchor;d.grid_valid=p.valid;let rate=d.clip.as_ref().unwrap().rate as f64;let last=d.clip.as_ref().unwrap().samples.len().saturating_sub(1) as f64;d.cues=p.cues.map(|v|v.map(|sec|(sec*rate).min(last)));d.status="Saved preparation restored".into();}}
             Err(e)=>d.status=e,
         }}
         Work::Stems(k,generation,r)=>{let mut d=self.decks[k].lock().unwrap();if d.generation==generation{d.stem_busy=false;match r{
-            Ok(set)=>{d.stem_status=format!("Ready · {}",set.method.split(' ').next().unwrap_or(""));d.stems=Some(Arc::new(set));d.stem_gain=[1.;4];}
+            Ok(set)=>{if let Some(t)=d.table.clone(){d.table=Some(Arc::new(wave_render::Table{peak:t.peak.clone(),rms:t.rms.clone(),stem:set.peaks.clone()}));}d.stem_status=format!("Ready · {}",set.method.split(' ').next().unwrap_or(""));d.stems=Some(Arc::new(set));d.stem_gain=[1.;4];}
             Err(e)=>d.stem_status=format!("Failed: {e}"),
         }}}
         Work::Saved(k,generation,result)=>{let mut d=self.decks[k].lock().unwrap();if d.generation==generation{d.status=match result{Ok(())=>"Track preparation saved".into(),Err(e)=>format!("Save failed: {e}")};}}
@@ -209,9 +204,9 @@ impl DjApp {
         thread::spawn(move||{
             let sep=stems::best_separator();let method=sep.name();
             let r=sep.separate(&samples.frames(usize::MAX),rate).map(|s|{
-                let env=std::array::from_fn(|i|stem_envelope(&s.parts[i],rate));
+                let peaks=std::array::from_fn(|i|wave_render::Table::from_frames(s.parts[i].len(),rate,|j|s.parts[i][j]).peak);
                 let parts=s.parts.map(|v|{let mut p=crate::apps::collection::Pcm::with_capacity(v.len());for f in v{p.push(f)}p});
-                StemSet{parts,method,env}
+                StemSet{parts,method,peaks}
             });
             let _=tx.send(Work::Stems(k,generation,r));
         });
@@ -251,6 +246,22 @@ impl DjApp {
             CMD_FILTER=>{use library::Filter::*;self.query.filter=match self.query.filter{All=>History,History=>New,New=>All};self.page=0;self.rebuild_view();},
             CMD_STEM_BANK=>{if self.bank!=5{self.bank=5;self.focus=0;}},
             CMD_STEM..=239=>self.stem_command(cmd,v),
+            CMD_PADMODE..=263=>{let k=((cmd-CMD_PADMODE)/4) as usize;if k<DECKS{let mut d=self.decks[k].lock().unwrap();d.pad_mode=((cmd-CMD_PADMODE)%4) as u8;
+                // Chop slices start from the beat the playhead is on when the mode is entered.
+                if d.pad_mode==1{if let Some(c)=d.clip.as_ref(){let pf=d.period()*c.rate as f64;let a=pf*d.anchor as f64;d.chop_origin=(((d.pos-a)/pf).floor()*pf+a).max(0.);}}}},
+            CMD_PAD..=301=>{let k=((cmd-CMD_PAD)/8) as usize;let j=((cmd-CMD_PAD)%8) as usize;if k<DECKS{let mut d=self.decks[k].lock().unwrap();
+                let Some(c)=d.clip.as_ref()else{return};let (rate,last)=(c.rate as f64,c.samples.len().saturating_sub(1) as f64);
+                let pf=d.period()*rate;
+                match d.pad_mode{
+                    1=>{let start=(d.chop_origin+j as f64*d.chop_beats as f64*pf).clamp(0.,last);d.pos=start;d.playing=true;d.loop_range=None;d.loop_in=None;}
+                    2|3=>{const LOOPS:[f64;8]=[0.25,0.5,1.,2.,4.,8.,16.,32.];const ROLLS:[f64;8]=[0.0625,0.125,0.25,0.5,0.75,1.,1.5,2.];
+                        let beats=if d.pad_mode==2{LOOPS[j]}else{ROLLS[j]};
+                        let a=pf*d.anchor as f64;let start=(((d.pos-a)/pf).floor()*pf+a).max(0.);let end=(start+pf*beats).min(last);
+                        // Tapping the pad of the loop that is already running leaves it.
+                        if d.loop_range.is_some_and(|(s0,e0)|((e0-s0)-(end-start)).abs()<2.){d.loop_range=None;d.loop_in=None;}else if end>start+32.{d.loop_range=Some((start,end));d.loop_in=None;d.pos=start;}}
+                    _=>{if let Some(p)=d.cues[j]{d.pos=p}else{d.cues[j]=Some(d.snapped(d.pos))}}
+                }}},
+            CMD_ZOOM..=247=>{let k=((cmd-CMD_ZOOM)/2) as usize;if k<DECKS{let mut d=self.decks[k].lock().unwrap();d.zoom=if (cmd-CMD_ZOOM)%2==1{(d.zoom/2.).max(1.)}else{(d.zoom*2.).min(128.)};}},
             CMD_MATCH=>{if self.query.sort==library::Sort::Match{self.query.sort=library::Sort::Title;self.query.reference=None}else{self.query.sort=library::Sort::Match;self.query.reference=self.deck_track(self.selected)}self.query.descending=false;self.page=0;self.rebuild_view();},
             7=>self.silence(),
             8=>{if self.bank==0{self.focus=0;}self.cross.set(v.clamp(0.,1.));},
@@ -428,19 +439,34 @@ impl App for DjApp {
         out.extend([sort,if self.query.descending{1.}else{0.},filter,if reference.is_some(){1.}else{0.}]);
         // Then per deck: the four stem levels and a ready flag (1 once the stems exist).
         for s in &self.decks{let d=s.lock().unwrap();out.extend(d.stem_gain);out.push(if d.stems.is_some(){1.}else{0.});}
-        for s in &self.decks{
-            let d=s.lock().unwrap();
-            let (seconds,period,anchor,grid_valid,analysis,stems)=(d.seconds(),d.period(),d.anchor as f64,d.grid_valid,d.analysis.clone(),d.stems.clone());
+        // Then per deck: pad mode over 3, and the zoom in beats over 128 (read back by the panel at 1320 + deck*2).
+        for s in &self.decks{let d=s.lock().unwrap();out.push(d.pad_mode as f32/3.);out.push(d.zoom/128.);}
+        out
+    }
+    /// The waveforms as pictures for the pair in front: detail A, overview A, detail B, overview B (RGBA, opaque).
+    /// The detail follows each deck's own zoom (beats across) and shows stems inside the waveform once separated.
+    fn slint_images(&self)->Vec<(u32,u32,Vec<u8>)>{
+        const DW:usize=1536;const DH:usize=192;const OW:usize=1536;const OH:usize=40;
+        let first=if self.selected<2{0}else{2};
+        let tints=[[61.,214.,255.],[255.,138.,61.],[183.,131.,255.],[77.,227.,160.]];
+        let mut out=Vec::with_capacity(4);
+        for k in first..first+2{
+            let d=self.decks[k].lock().unwrap();
+            let Some(table)=d.table.clone()else{
+                out.push((DW as u32,DH as u32,vec![0;DW*DH*4]));out.push((OW as u32,OH as u32,vec![0;OW*OH*4]));continue};
+            let (seconds,period,anchor,grid_valid,analysis,zoom,pos)=(d.seconds(),d.period(),d.anchor as f64,d.grid_valid,d.analysis.clone(),d.zoom,d.position());
+            let stems=d.stems.is_some();
+            let (pad_mode,chop_beats)=(d.pad_mode,d.chop_beats);
+            let chop_origin=d.chop_origin/d.clip.as_ref().map_or(48000.,|c|c.rate as f64);
             drop(d);
-            let scale=|v:f32|(v*2.).sqrt().clamp(0.,1.);
-            let stem_scale=|v:f32|(v*3.).sqrt().clamp(0.,1.);
-            for i in 0..DETAIL{
-                let t=seconds+(i as f64/(DETAIL as f64/8.)-4.)*period;
-                let b=analysis.at(t);
-                let grid=if grid_valid&&((t/period-anchor+0.5/(DETAIL as f64/8.)).rem_euclid(1.)<1./(DETAIL as f64/8.)){1.}else{0.};
-                out.extend([scale(b.low),scale(b.mid),scale(b.high),grid]);
-                for k in 0..4{out.push(stems.as_ref().map_or(0.,|st|if t<0.{0.}else{st.env[k].get((t*STEM_ENV_HZ) as usize).copied().map_or(0.,stem_scale)}));}
-            }
+            let loud=table.peak.iter().copied().max().unwrap_or(0).max(1) as f32/255.;
+            let gain=(1./(loud*loud)).clamp(1.,8.);
+            let bands=|t:f64|{let b=analysis.at(t);[b.low,b.mid,b.high]};
+            let chop=(pad_mode==1).then(||(chop_origin,chop_beats as f64*period));
+            let look=wave_render::Look{bands:&bands,grid:if grid_valid{Some((period,anchor*period))}else{None},stems,gain,chop};
+            let span=(zoom as f64*period).clamp(0.5,300.);
+            out.push((DW as u32,DH as u32,wave_render::detail(&table,&look,seconds,span,DW,DH)));
+            out.push((OW as u32,OH as u32,wave_render::overview(&table,tints[k],pos,OW,OH)));
         }
         out
     }
@@ -578,7 +604,7 @@ mod tests{
             for _ in 0..4{dsp.process(&mut out,2,48000.);}out};
         let plain=render(&mut a);
         // Stem 0 carries the whole signal, the rest nothing: the shape of a perfectly separated drum-only track.
-        {let mut d=a.decks[0].lock().unwrap();let c=d.clip.as_ref().unwrap();let parts=[pcm_of(c,true),pcm_of(c,false),pcm_of(c,false),pcm_of(c,false)];d.stems=Some(Arc::new(StemSet{parts,method:"test",env:Default::default()}));}
+        {let mut d=a.decks[0].lock().unwrap();let c=d.clip.as_ref().unwrap();let parts=[pcm_of(c,true),pcm_of(c,false),pcm_of(c,false),pcm_of(c,false)];d.stems=Some(Arc::new(StemSet{parts,method:"test",peaks:Default::default()}));}
         assert_eq!(render(&mut a),plain,"all stems at unity must not change one sample");
         a.command(CMD_STEM+5,0.);// mute stem 0
         let muted=render(&mut a);
@@ -603,7 +629,22 @@ mod tests{
             for ch in 0..2{assert!((sum[ch]-o[ch]).abs()<0.002,"stems must add back to the track at {i}: {} vs {}",sum[ch],o[ch]);}}
     }
     #[test]fn native_audio_and_stop(){let mut a=fixture();let mut dsp=a.audio_processor().unwrap();let mut out=[0.;512];a.command(100,0.);dsp.process(&mut out,2,48000.);assert!(out.iter().any(|x|x.abs()>0.01));assert!(a.decks[0].lock().unwrap().pos>0.);a.silence();dsp.process(&mut out,2,48000.);assert!(out.iter().all(|x|*x==0.));}
-    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),RICH_BASE+4*DETAIL*RICH_PER_BIN);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
+    #[test]fn pad_modes_chop_and_loop_and_zoom(){
+        let a0=fixture();let mut a=a0;
+        a.command(CMD_ZOOM+1,0.);assert_eq!(a.decks[0].lock().unwrap().zoom,4.,"zoom in halves the beats across");
+        a.command(CMD_ZOOM,0.);a.command(CMD_ZOOM,0.);assert_eq!(a.decks[0].lock().unwrap().zoom,16.);
+        a.command(CMD_PADMODE+1,0.);assert_eq!(a.decks[0].lock().unwrap().pad_mode,1);
+        let (period_frames,origin)={let d=a.decks[0].lock().unwrap();(d.period()*d.clip.as_ref().unwrap().rate as f64,d.chop_origin)};
+        a.command(CMD_PAD+3,0.);
+        {let d=a.decks[0].lock().unwrap();assert!((d.pos-(origin+3.*period_frames).min(d.clip.as_ref().unwrap().samples.len() as f64-1.)).abs()<1.,"chop pad 4 jumps three beats past the chop origin");assert!(d.playing);}
+        a.command(CMD_PADMODE+2,0.);a.command(CMD_PAD+2,0.);
+        assert!(a.decks[0].lock().unwrap().loop_range.is_some(),"loop pad sets a loop");
+        a.command(CMD_PAD+2,0.);
+        assert!(a.decks[0].lock().unwrap().loop_range.is_none(),"the same pad again leaves it");
+        let v=a.slint_visual();assert_eq!(v.len(),STEM_VISUAL+20+8);assert!((v[STEM_VISUAL+20]-2./3.).abs()<1e-6,"pad mode is exported");
+        assert_eq!(a.slint_images().len(),4);
+    }
+    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),STEM_VISUAL+20+8);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
     #[test]fn beat_loop_and_reverse_use_real_pcm(){
         let mut a=fixture();
         a.command(119,1.); // 200 BPM

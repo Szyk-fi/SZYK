@@ -9,18 +9,6 @@
 // `src/apps/dj.rs` and `slint_home_live.rs` and are unchanged.
 import { PerformanceRail } from "performance_rail.slint";
 
-// One slice of a smooth mirrored silhouette: a filled trapezoid whose height at its left edge is `a0` and at its right edge `a1`
-// (both 0..1 of the half height). Neighbouring slices share an edge value, so the outline has no steps. The view box is the
-// element's own size in pixels because a Path keeps its aspect ratio and would otherwise shrink to the width of one bin.
-component DjSlice inherits Path {
-    in property <float> a0;
-    in property <float> a1;
-    property <float> w:self.width/1px;
-    property <float> h:self.height/1px;
-    viewbox-width:max(1.0,self.w); viewbox-height:max(1.0,self.h);
-    commands:"M 0 \{self.h/2*(1-self.a0)} L \{self.w} \{self.h/2*(1-self.a1)} L \{self.w} \{self.h/2*(1+self.a1)} L 0 \{self.h/2*(1+self.a0)} Z";
-}
-
 component DjKey inherits Rectangle {
     in property <string> label;
     in property <bool> lit: false;
@@ -133,6 +121,7 @@ component DjWave inherits Rectangle {
     in property <[string]> state;
     in property <[float]> values;
     in property <[float]> waveform;
+    in property <[image]> images;
     in property <float> k: 1.0;
     callback action(int,float);
     property <int> base:root.deck*14;
@@ -168,6 +157,7 @@ component DjWave inherits Rectangle {
                 Text {height:30px*root.k; text:root.has-grid ? "\{round(root.values[100+root.deck*4]*10)/10}" : "—.—"; color:root.loaded ? #ffffff : #3a3a3a; font-family:"JetBrains Mono"; font-size:26px*root.k; font-weight:700; vertical-alignment:center;}
                 Text {text:root.loaded ? root.state[root.base] : "EMPTY"; color:root.loaded ? #e6e6e6 : #444444; font-size:11px*root.k; font-weight:600; overflow:elide; vertical-alignment:center;}
                 Text {text:root.state[root.base+3]; color:#9a9a9a; font-family:"JetBrains Mono"; font-size:11px*root.k; vertical-alignment:center;}
+                HorizontalLayout {height:34px*root.k; spacing:4px*root.k; DjKey {k:root.k; label:"−"; activate=>{root.action(240+root.deck*2,0);}} Text {text:"ZOOM"; color:#777777; font-size:9px*root.k; horizontal-alignment:center; vertical-alignment:center; width:34px*root.k;} DjKey {k:root.k; label:"+"; activate=>{root.action(241+root.deck*2,0);}}}
             }
         }
         // waves
@@ -180,20 +170,8 @@ component DjWave inherits Rectangle {
                     // Smooth silhouettes: every bin pair is a filled slice, so the outline is continuous instead of stepped bars.
                     // Without stems the three measured bands (blue low, amber mid, white high); with stems the whole-track
                     // silhouette sits dim behind drums, bass, vocals and other, each in its own colour.
-                    for i in 127: Rectangle {
-                        x:i*parent.width/127; width:parent.width/127 + 1px; height:parent.height;
-                        if root.waveform[root.rich+i*8+3]>0.5: Rectangle {x:0px; width:max(1px,1px*root.k); height:parent.height; background:#3a3a3a;}
-                        if !root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8]*0.94; a1:root.waveform[root.rich+(i+1)*8]*0.94; fill:#2f6bff;}
-                        if !root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+1]*0.72; a1:root.waveform[root.rich+(i+1)*8+1]*0.72; fill:#ff9a2e;}
-                        if !root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+2]*0.46; a1:root.waveform[root.rich+(i+1)*8+2]*0.46; fill:#f4f4f4;}
-                        if root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:max(root.waveform[root.rich+i*8],root.waveform[root.rich+i*8+1])*0.94; a1:max(root.waveform[root.rich+(i+1)*8],root.waveform[root.rich+(i+1)*8+1])*0.94; fill:#2a2a2a;}
-                        if root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+7]*0.80; a1:root.waveform[root.rich+(i+1)*8+7]*0.80; fill:#8f5cff;}
-                        if root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+5]*0.66; a1:root.waveform[root.rich+(i+1)*8+5]*0.66; fill:#2f6bff;}
-                        if root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+4]*0.52; a1:root.waveform[root.rich+(i+1)*8+4]*0.52; fill:#ff7a2f;}
-                        if root.stems-ready: DjSlice {width:parent.width; height:parent.height; a0:root.waveform[root.rich+i*8+6]*0.36; a1:root.waveform[root.rich+(i+1)*8+6]*0.36; fill:#ff4fa3;}
-                    }
+                    Image {width:parent.width; height:parent.height; source:root.images[Math.mod(root.deck,2)*2]; image-fit:fill;}
                     // everything left of the playhead has been played: dim it
-                    Rectangle {width:parent.width/2; height:parent.height; background:#000000.with-alpha(0.55);}
                     Rectangle {x:(parent.width - self.width)/2; width:max(2px,2px*root.k); height:parent.height; background:root.playing ? #ffffff : root.tint;}
                     // playhead caps
                     Rectangle {x:(parent.width - self.width)/2; y:0px; width:10px*root.k; height:4px*root.k; background:root.tint;}
@@ -202,12 +180,7 @@ component DjWave inherits Rectangle {
                 }
                 Rectangle {
                     vertical-stretch:1; min-height:16px*root.k; max-height:30px*root.k; background:#000000; border-radius:3px*root.k; clip:true;
-                    for i in 63: DjSlice {
-                        x:i*parent.width/63; width:parent.width/63 + 1px; height:parent.height;
-                        a0:root.waveform[root.deck*320+i]*0.9; a1:root.waveform[root.deck*320+i+1]*0.9;
-                        fill:i/63<root.values[root.base+2] ? root.tint : root.tint.with-alpha(0.26);
-                    }
-                    Rectangle {x:root.values[root.base+2]*max(0px,parent.width - 2px); width:max(2px,2px*root.k); height:parent.height; background:#ffffff;}
+                    Image {width:parent.width; height:parent.height; source:root.images[Math.mod(root.deck,2)*2+1]; image-fit:fill;}
                     TouchArea {
                         function pos() -> float {return self.width>0px ? max(0,min(1,self.mouse-x/self.width)):0;}
                         pointer-event(e)=>{if e.kind==PointerEventKind.down {root.action(root.deck,0);root.action(root.code+1,self.pos());}}
@@ -238,39 +211,51 @@ component DjDeck inherits Rectangle {
     property <bool> has-grid:root.values[103+root.deck*4]>0.5;
     property <color> tint:root.deck==0 ? #3dd6ff : root.deck==1 ? #ff8a3d : root.deck==2 ? #b783ff : #4de3a0;
     property <[color]> cue-colors:[#ff3b5c,#ff8a3d,#ffc72c,#4de38a,#27d3c3,#3d9bff,#7b6bff,#d65cff];
+    property <int> mode:round(root.waveform[1320+root.deck*2]*3);
+    property <[string]> loop-labels:["1/4","1/2","1","2","4","8","16","32"];
+    property <[string]> roll-labels:["1/16","1/8","1/4","1/2","3/4","1","1.5","2"];
     background:#000000; border-radius:6px*root.k; border-width:root.is-focused ? 2px : 1px; border-color:root.is-focused ? root.tint : #1f1f1f; clip:true;
     animate border-color { duration:120ms; }
-    HorizontalLayout {
-        padding:6px*root.k; spacing:8px*root.k;
-        // transport
-        VerticalLayout {
-            width:130px*root.k; spacing:4px*root.k;
-            DjKey {k:root.k; vertical-stretch:2; label:root.playing ? "PAUSE" : "PLAY"; lit:root.playing; accent:root.tint; activate=>{root.action(root.deck,0);root.action(root.code,0);}}
-            HorizontalLayout {
-                spacing:4px*root.k;
-                DjKey {k:root.k; label:"STOP"; activate=>{root.action(root.code+8,0);}}
-                DjKey {k:root.k; label:"SYNC"; lit:root.values[101+root.deck*4]>0.5; accent:#ffb020; enabled-key:root.has-grid; activate=>{root.action(root.deck,0);root.action(40+root.mate,0);}}
-            }
-            HorizontalLayout {
-                spacing:4px*root.k;
-                DjKey {k:root.k; label:"LOOP "+root.state[root.base+9]; lit:root.state[root.base+9]!="IN"; accent:root.tint; activate=>{root.action(root.deck,0);root.action(root.code+7,0);}}
-                DjKey {k:root.k; width:34px*root.k; label:root.state[root.base+13]; activate=>{root.action(root.code+18,0);}}
+    VerticalLayout {
+        padding:6px*root.k; spacing:5px*root.k;
+        // pad mode: what the eight pads do
+        HorizontalLayout {
+            height:34px*root.k; spacing:5px*root.k;
+            for name[m] in ["CUE","CHOP","LOOP","ROLL"]: DjKey {
+                k:root.k; label:name; lit:root.mode==m; accent:m==1 ? #ffb020 : root.tint;
+                activate=>{root.action(root.deck,0);root.action(248+root.deck*4+m,0);}
             }
         }
-        // hot cue pads, 4 x 2
-        VerticalLayout {
-            horizontal-stretch:1; spacing:4px*root.k;
-            for r in 2: HorizontalLayout {
-                spacing:4px*root.k;
-                for c in 4: pd := Rectangle {
-                    property <int> i:r*4+c;
-                    property <bool> set:root.cues[root.deck*8+(r*4+c)];
-                    horizontal-stretch:1; min-width:0px; border-radius:5px*root.k;
-                    background:self.set ? root.cue-colors[r*4+c].with-alpha(pad.pressed ? 1.0 : 0.82) : pad.pressed ? #1c1c1c : #000000;
-                    border-width:1px; border-color:self.set ? root.cue-colors[r*4+c] : #262626;
-                    animate background { duration:80ms; }
-                    Text {text:"\{pd.i+1}"; color:pd.set ? #000000 : #5a5a5a; font-size:18px*root.k; font-weight:800; horizontal-alignment:center; vertical-alignment:center;}
-                    pad := TouchArea {clicked=>{root.action(root.deck,0);root.action(root.code+9+pd.i,0);}}
+        HorizontalLayout {
+            spacing:8px*root.k;
+            // transport
+            VerticalLayout {
+                width:150px*root.k; spacing:5px*root.k;
+                DjKey {k:root.k; vertical-stretch:1; label:root.playing ? "PAUSE" : "PLAY"; lit:root.playing; accent:root.tint; activate=>{root.action(root.deck,0);root.action(root.code,0);}}
+                HorizontalLayout {
+                    vertical-stretch:1; spacing:5px*root.k;
+                    DjKey {k:root.k; label:"SYNC"; lit:root.values[101+root.deck*4]>0.5; accent:#ffb020; enabled-key:root.has-grid; activate=>{root.action(root.deck,0);root.action(40+root.mate,0);}}
+                    DjKey {k:root.k; label:"STOP"; activate=>{root.action(root.code+8,0);}}
+                }
+            }
+            // eight pads, 4 x 2, each as big as the space allows
+            VerticalLayout {
+                horizontal-stretch:1; spacing:5px*root.k;
+                for r in 2: HorizontalLayout {
+                    spacing:5px*root.k;
+                    for c in 4: pd := Rectangle {
+                        property <int> i:r*4+c;
+                        property <bool> lit-pad:root.mode==0 ? root.cues[root.deck*8+(r*4+c)] : true;
+                        horizontal-stretch:1; min-width:0px; border-radius:8px*root.k;
+                        background:self.lit-pad ? root.cue-colors[r*4+c].with-alpha(pad.pressed ? 1.0 : 0.85) : pad.pressed ? #1c1c1c : #000000;
+                        border-width:1px; border-color:self.lit-pad ? root.cue-colors[r*4+c] : #262626;
+                        animate background { duration:80ms; }
+                        Text {
+                            text:root.mode==2 ? root.loop-labels[pd.i] : root.mode==3 ? root.roll-labels[pd.i] : "\{pd.i+1}";
+                            color:pd.lit-pad ? #000000 : #5a5a5a; font-size:22px*root.k; font-weight:800; horizontal-alignment:center; vertical-alignment:center;
+                        }
+                        pad := TouchArea {clicked=>{root.action(root.deck,0);root.action(270+root.deck*8+pd.i,0);}}
+                    }
                 }
             }
         }
@@ -344,6 +329,7 @@ export component DjPanel inherits Rectangle {
     in property <[string]> state;
     in property <[float]> values;
     in property <[float]> waveform;
+    in property <[image]> images;
     in property <[bool]> cues;
     in property <bool> portrait;
     callback rotate(bool);
@@ -357,6 +343,9 @@ export component DjPanel inherits Rectangle {
     in-out property <int> screen:0;
     // The MORE menu: every other area as a big tile, so the performance screen carries no row of shortcuts.
     in-out property <bool> menu:false;
+    property <bool> holding:false;
+    property <float> hold:0;
+    property <duration> hold-start:0ms;
     property <int> ext:72+root.selected*4;
     property <int> file-choice:0;
     property <int> selected:round(root.values[56]);
@@ -380,15 +369,29 @@ export component DjPanel inherits Rectangle {
             // The record light breathes while recording.
             DjKey {k:root.k; label:root.recording?"● STOP REC":"● REC"; lit:root.recording; accent:#ff3b4e; activate=>{root.action(63,0);}
                 opacity:root.recording ? 0.65 + 0.35*abs(sin(animation-tick()/1s*180deg)) : 1.0;}
-            DjKey {k:root.k; label:root.more||root.menu ? "CLOSE" : "MORE"; lit:root.more||root.menu; activate=>{if root.more {root.action(30,0);} else {root.menu=!root.menu;}}}
-            DjKey {k:root.k; label:"LIBRARY"; lit:root.bank==4; activate=>{root.action(root.bank==4?30:34,0);}}
-            DjKey {k:root.k; label:root.portrait?"WIDE":"TALL"; activate=>{root.rotate(!root.portrait);}}
-        }
-        if root.bank==4: DjLibrary {
-            vertical-stretch:1; k:root.k; state:root.state; wave:root.waveform; choice:root.file-choice; selected-deck:root.selected;
-            tints:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0];
-            action(c,v)=>{root.action(c,v);root.file-choice=0;}
-            pick(i)=>{root.file-choice=i;}
+            Rectangle {horizontal-stretch:1;}
+            // MORE sits alone in the corner and needs a deliberate hold, so a stray tap during a mix opens nothing.
+            more-key := Rectangle {
+                width:180px*root.k; border-radius:8px*root.k; border-width:1px; border-color:root.more||root.menu ? #3dd6ff : #555555;
+                background:root.more||root.menu ? #3dd6ff.with-alpha(0.18) : #000000; clip:true;
+                Rectangle {x:0px; width:parent.width*root.hold; height:parent.height; background:#3dd6ff.with-alpha(0.28);}
+                Text {text:root.more||root.menu ? "CLOSE" : "HOLD FOR MORE"; color:root.more||root.menu ? #3dd6ff : #dddddd; font-size:13px*root.k; font-weight:700; horizontal-alignment:center; vertical-alignment:center;}
+                more-touch := TouchArea {
+                    pointer-event(e)=>{
+                        if e.kind==PointerEventKind.down {
+                            if root.more {root.action(30,0);} else if root.menu {root.menu=false;} else {root.hold-start=animation-tick();root.holding=true;}
+                        }
+                        if e.kind==PointerEventKind.up || e.kind==PointerEventKind.cancel {root.holding=false;root.hold=0;}
+                    }
+                }
+                Timer {
+                    interval:30ms; running:root.holding;
+                    triggered=>{
+                        root.hold=min(1.0,(animation-tick() - root.hold-start)/450ms);
+                        if root.hold>=1.0 {root.holding=false;root.hold=0;root.menu=true;}
+                    }
+                }
+            }
         }
         if root.menu&&root.bank==0: Rectangle {
             vertical-stretch:1;
@@ -409,12 +412,12 @@ export component DjPanel inherits Rectangle {
         if root.bank!=4&&!root.menu: VerticalLayout {
             vertical-stretch:1; spacing:4px*root.k;
             for i in 2: DjWave {
-                k:root.k; deck:root.pair+i; focused-deck:root.selected; state:root.state; values:root.values; waveform:root.waveform;
+                k:root.k; deck:root.pair+i; focused-deck:root.selected; state:root.state; values:root.values; waveform:root.waveform; images:root.images;
                 action(c,v)=>{root.action(c,v);}
             }
         }
         if root.bank!=4&&!root.menu: HorizontalLayout {
-            height:72px*root.k; spacing:6px*root.k;
+            height:150px*root.k; spacing:6px*root.k;
             for i in 2: DjDeck {
                 k:root.k; deck:root.pair+i; focused-deck:root.selected; state:root.state; values:root.values; waveform:root.waveform; cues:root.cues;
                 action(c,v)=>{root.action(c,v);}

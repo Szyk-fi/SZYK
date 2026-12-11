@@ -766,6 +766,10 @@ pub trait App {
     /// Bulk numbers for a bespoke Slint panel (a waveform, a spectrum) that must not ride in a
     /// menu row: rows are text for the generic list and overflow it. Layout is the app's own
     /// contract with its panel. Default: none.
+    /// Pictures for a panel that draws real bitmaps (the DJ waveforms): (width, height, RGBA bytes) each.
+    fn slint_images(&self) -> Vec<(u32, u32, Vec<u8>)> {
+        Vec::new()
+    }
     fn slint_visual(&self) -> Vec<f32> {
         Vec::new()
     }

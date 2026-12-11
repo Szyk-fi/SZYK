@@ -2,6 +2,9 @@ use slint::{ComponentHandle, ModelRc, VecModel, SharedString, Model};
 use std::rc::Rc;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel};
 slint::include_modules!();
+#[allow(dead_code)]
+#[path="../../../src/apps/dj/wave_render.rs"]
+mod wave_render;
 struct P(Rc<MinimalSoftwareWindow>);
 impl slint::platform::Platform for P {
     fn create_window_adapter(&self)->Result<Rc<dyn slint::platform::WindowAdapter>,slint::PlatformError>{Ok(self.0.clone())}
@@ -66,8 +69,30 @@ fn main(){
     let cues=(0..32).map(|i| i%8<(2+(i/8)) && i/8!=2).collect::<Vec<bool>>();
     ui.set_state(ModelRc::from(Rc::new(VecModel::from(state))));
     ui.set_values(ModelRc::from(Rc::new(VecModel::from(values))));
+    wave.resize(1328,0.0); if std::env::var("CHOP").is_ok(){ wave[1320]=1.0/3.0; wave[1322]=2.0/3.0; }
     ui.set_waveform(ModelRc::from(Rc::new(VecModel::from(wave))));
     ui.set_cues(ModelRc::from(Rc::new(VecModel::from(cues))));
+    // Real bitmap waveforms from a synthetic but musical signal: kick on the beat, bass body, hats, a vocal phrase.
+    let mut imgs:Vec<slint::Image>=Vec::new();
+    for d in 0..2usize {
+        let bpm=if d==0 {124.0f32} else {128.0};
+        let rate=48000.0f32; let len=(rate*90.0) as usize; let per=60.0/bpm;
+        let sig=|i:usize|->[f32;2]{ let t=i as f32/rate; let ph=(t/per).fract(); let beat=(t/per) as u32;
+            let kick=(-ph*7.0).exp()*(t*55.0*std::f32::consts::TAU*(1.0-ph*0.4)).sin();
+            let bass=0.35*(t*49.0*std::f32::consts::TAU).sin()*(-((t/per)%2.0)).exp();
+            let hat=if ((t/per*2.0).fract())<0.1 {0.25*(((i as u32).wrapping_mul(2654435761)>>16) as f32/32768.0-1.0)} else {0.0};
+            let voc=if (t*0.7).sin()>0.1 {0.3*(t*330.0*std::f32::consts::TAU).sin()*(0.6+0.4*(t*5.3).sin())} else {0.0};
+            let dens=[0.5,0.8,1.0,0.9][(beat/16) as usize%4];
+            let v=(kick*0.8+bass+hat+voc)*dens; [v,v] };
+        let table=wave_render::Table::from_frames(len,rate,&sig);
+        let look=wave_render::Look{bands:&|t|{let ph=((t as f32)/per).fract();[(-ph*5.0).exp()+0.2,0.35,0.2+if ((t as f32/per*2.0).fract())<0.15 {0.6} else {0.0}]},grid:Some((per as f64,0.0)),stems:false,gain:1.0,chop:if d==0 {Some((30.0,per as f64))} else {None}};
+        let span=[3.9f64,15.6][d];
+        let px=wave_render::detail(&table,&look,30.0+d as f64*7.0,span,1536,192);
+        imgs.push(slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&px,1536,192)));
+        let ov=wave_render::overview(&table,if d==0 {[61.0,214.0,255.0]} else {[255.0,138.0,61.0]},0.33,1536,40);
+        imgs.push(slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&ov,1536,40)));
+    }
+    ui.set_images(ModelRc::from(Rc::new(VecModel::from(imgs))));
     ui.set_portrait(portrait);
     ui.set_menu(std::env::var("MENU").is_ok());
     ui.set_screen(std::env::var("SCREEN").ok().and_then(|s|s.parse().ok()).unwrap_or(0));
