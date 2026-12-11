@@ -549,6 +549,7 @@ export component DjPanel inherits Rectangle {
                 }
                 HorizontalLayout {
                     height:26px*root.k; spacing:4px*root.k;
+                    DjKey {k:root.k; label:"KEY LOCK"; lit:root.waveform[1344+root.selected]>0.5; accent:root.tint; enabled-key:root.state[root.base]!="No track"; activate=>{root.action(302+root.selected,0);}}
                     DjKey {k:root.k; label:"SYNC OFF"; activate=>{root.action(60,0);}}
                     DjKey {k:root.k; label:"QUANTIZE"; lit:root.values[102+root.selected*4]>0.5; activate=>{root.action(61,0);}}
                     DjKey {k:root.k; label:"SAVE GRID / CUES"; enabled-key:root.state[root.base]!="No track"; activate=>{root.action(62,0);}}

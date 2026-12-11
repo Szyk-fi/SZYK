@@ -3822,3 +3822,5 @@ Nothing merged or pushed. **Nothing was heard by ear and nothing ran on hardware
 - DJ UX pass (Claude): portrait scale now width/720 (was /900) so controls keep a physical size on the 7-inch glass; page rail 34/46 design px; A-Z strip 34/40. Checked with panel_shot only.
 
 - DJ mixer page uses vertical channel faders (DjFader in dj_panel.slint) for GAIN/LOW/MID/HIGH/FILTER; same action codes as before. panel_shot renders only.
+
+- DJ key lock (Claude): src/apps/dj/keylock.rs is a WSOLA time stretcher (Hann grains, correlation-matched joins, no allocation on the audio thread). Deck.keylock toggles with cmd 302+deck; active only when rate differs from 1 by >0.2 % and the deck is not reversed; exported at slint_visual[KEYLOCK_VISUAL+deck]. Tests: pitch holds at 440 Hz at 1.25x in the module and through DjDsp (36 DJ tests pass). Not listened to on real music; WSOLA smears transients at large ratios; playhead leads the audible grain by up to one grain (~43 ms).
