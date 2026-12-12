@@ -782,6 +782,9 @@ pub trait App {
     }
     /// What a bespoke Slint panel shows when it is not shaped like `slint_rows`: `(text, numbers, picker entries)`.
     /// Busker's Perform screen is the one user (`apps/busker/rackui.rs` says the layout). Default: none.
+    /// A host app (Busker) asks the shell to open another app full screen by name, once.
+    /// The shell remembers the host and offers a way back; apps that never ask return None.
+    fn take_open_request(&mut self) -> Option<String> { None }
     fn slint_panel(&self) -> Option<(Vec<String>, Vec<f32>, Vec<String>)> { None }
 
     /// The settings a sequencer-like app lists under the instrument it plays,

@@ -125,8 +125,8 @@ export component BuskerPanel inherits Rectangle {
         for d[j] in 8 : BKDial { x:(166px + mod(j, 4)*118px)*root.k; y:(48px + floor(j/4)*112px)*root.k; width:112px*root.k; height:104px*root.k; k:root.k;
             visible: root.text[33 + j*2] != ""; label:root.text[33 + j*2]; value:root.text[34 + j*2]; pos:root.num[53 + j];
             step(c) => { root.action(500 + j, c); } }
-        for b[i] in ["MUTE", "SOLO", "OUT", "CLEAR", "BACK"] : BKButton { x:(166px + i*94px)*root.k; y:(48px + 224px - 4px)*root.k; width:88px*root.k; height:32px*root.k; k:root.k; label:b;
-            activate => { if (i == 0) { root.action(410 + root.sel-slot, 0); } if (i == 1) { root.action(420 + root.sel-slot, 0); } if (i == 2) { root.action(560 + root.sel-slot, 0); } if (i == 3) { root.action(440 + root.sel-slot, 0); } if (i == 4) { root.action(473, 0); } } }
+        for b[i] in ["MUTE", "SOLO", "OUT", "CLEAR", "OPEN", "BACK"] : BKButton { x:(166px + i*78px)*root.k; y:(48px + 224px - 4px)*root.k; width:72px*root.k; height:32px*root.k; k:root.k; label:b;
+            activate => { if (i == 0) { root.action(410 + root.sel-slot, 0); } if (i == 1) { root.action(420 + root.sel-slot, 0); } if (i == 2) { root.action(560 + root.sel-slot, 0); } if (i == 3) { root.action(440 + root.sel-slot, 0); } if (i == 4) { root.action(474, 0); } if (i == 5) { root.action(473, 0); } } }
         BKButton { x:358px*root.k; y:4px*root.k; width:72px*root.k; height:32px*root.k; k:root.k; label: "PAGE " + Math.round(root.num[51] + 1) + "/" + Math.round(root.num[52]); visible: root.num[52] > 1.5; activate => { root.action(520, 1); } }
     }
     if root.picker.length > 0 : Rectangle {

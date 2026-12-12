@@ -146,6 +146,9 @@ slint::slint! {
         in property <[float]> busker-num;
         in property <[string]> busker-picker;
         callback busker-action(int,float);
+        // Set while a host app (Busker) has sent the player into another app: a chip to go back.
+        in property <string> host-return-label;
+        callback host-return();
         in-out property <bool> dj-portrait: false;
         portrait-panel: ((root.dj-active && root.dj-portrait) || (root.psyche-active && root.psyche-portrait) || (root.liquid-active && root.liquid-portrait)) && root.rk3588-screen-only;
         out property <bool> psyche-active: !root.on-home && !root.splash-active && root.active-app-name == "PSYCHE";
@@ -1427,6 +1430,11 @@ slint::slint! {
             text:root.busker-text; num:root.busker-num; picker:root.busker-picker;
             clock:root.busker-text[32]; part:Math.round(root.busker-num[48]); scene:Math.round(root.busker-num[49]);
             action(i,v)=>{root.busker-action(i,v);}
+        }
+        if root.host-return-label != "" && !root.on-home : Rectangle {
+            x:root.display-width - 168px; y:6px; width:160px; height:40px; border-radius:20px; background:#ffb300;
+            Text { text:root.host-return-label; color:#000000; font-size:16px; font-weight:700; horizontal-alignment:center; vertical-alignment:center; }
+            TouchArea { clicked => { root.host-return(); } }
         }
         if !root.splash-active && !root.gpu-lab-active && !root.milk-active && !root.dj-active && !root.busker-active && !root.psyche-active && (!root.liquid-active || root.liquid-advanced) : Rectangle {
         HorizontalLayout {

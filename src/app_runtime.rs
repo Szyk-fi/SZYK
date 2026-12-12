@@ -453,6 +453,7 @@ impl App for LazyApp {
     fn slint_pointer_pick(&mut self, x:f32, y:f32) { self.unlatch(); self.ensure().slint_pointer_pick(x,y); self.wake(); }
     fn grid_led_overlay(&self) -> [PadColor;16] { self.instance.as_ref().map_or([PadColor::Off;16], |a| a.grid_led_overlay()) }
     fn slint_rows(&self) -> Vec<(String,String,bool)> { self.instance.as_ref().map_or_else(Vec::new, |a| a.slint_rows()) }
+    fn take_open_request(&mut self) -> Option<String> { self.instance.as_mut().and_then(|a| a.take_open_request()) }
     fn slint_panel(&self) -> Option<(Vec<String>, Vec<f32>, Vec<String>)> { self.instance.as_ref().and_then(|a| a.slint_panel()) }
     fn slint_selected(&self) -> usize { self.instance.as_ref().map_or(0, |a| a.slint_selected()) }
     fn setting_shapes(&self) -> Vec<crate::app::RowShape> { self.instance.as_ref().map_or_else(Vec::new, |a| a.setting_shapes()) }
