@@ -889,6 +889,14 @@ fn main() {
             if list[idx].0=="DJ"{list[idx].1.slint_pointer_pick(cmd as f32,value);}
         }
     });
+    let apps_for_busker=Rc::clone(&apps);
+    let active_for_busker=Rc::clone(&active);
+    ui.on_busker_action(move |cmd,value|{
+        if let Some(idx)=*active_for_busker.borrow(){
+            let mut list=apps_for_busker.borrow_mut();
+            if list[idx].0=="Busker"{list[idx].1.slint_pointer_pick(cmd as f32,value);}
+        }
+    });
     let liquid_window=ui.as_weak();
     ui.on_liquid_rotate(move |portrait|{
         if let Some(ui)=liquid_window.upgrade(){
@@ -2060,6 +2068,15 @@ fn main() {
                         ui.set_dj_images(Rc::new(slint::VecModel::from(imgs)).into());
                     }
                     if !refresh_model(&ui.get_dj_cues(),&cues){ui.set_dj_cues(Rc::new(slint::VecModel::from(cues)).into());}
+                }
+            }
+            if app_name=="Busker" {
+                if let Some((text,num,picker))=app.slint_panel(){
+                    let text:Vec<slint::SharedString>=text.iter().map(|s|s.as_str().into()).collect();
+                    let picker:Vec<slint::SharedString>=picker.iter().map(|s|s.as_str().into()).collect();
+                    if !refresh_model(&ui.get_busker_text(),&text){ui.set_busker_text(Rc::new(slint::VecModel::from(text)).into());}
+                    if !refresh_model(&ui.get_busker_num(),&num){ui.set_busker_num(Rc::new(slint::VecModel::from(num)).into());}
+                    if !refresh_model(&ui.get_busker_picker(),&picker){ui.set_busker_picker(Rc::new(slint::VecModel::from(picker)).into());}
                 }
             }
             if app_name=="LIQUID LIGHT" {

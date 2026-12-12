@@ -937,6 +937,17 @@ impl App for BuskerApp {
             false
         }
     }
+    fn slint_panel(&self) -> Option<(Vec<String>, Vec<f32>, Vec<String>)> {
+        let v = self.rack_view()?;
+        let st = &self.sh.st;
+        let s = self.set_secs() as u64;
+        let part = (st.part.load(Relaxed) as usize).min(4);
+        let mut text = v.text;
+        text.push(format!("S{} {} {:.0} \u{b7} {:02}:{:02}", self.song() + 1, PARTS[part], self.sh.get(C_TEMPO), s / 60 % 60, s % 60));
+        let mut num = v.num;
+        num.extend([part as f32, self.cur_scene as f32]);
+        Some((text, num, v.picker))
+    }
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {
         if !x.is_finite() {
             return;
