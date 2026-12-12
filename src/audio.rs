@@ -132,12 +132,20 @@ pub struct MixBus {
     /// atomic load.
     tap: OnceLock<Arc<dyn OutputTap>>,
     rec_tap: OnceLock<Arc<RecTap>>,
+    /// Device outputs beyond the main pair (see `out_pairs.rs`).
+    pairs: Arc<crate::out_pairs::OutPairs>,
 }
 
 #[allow(dead_code)] // not used by the main binary
 impl MixBus {
     pub fn new(master_volume: Arc<AtomicF32>) -> Self {
-        Self { processors: Mutex::new(Vec::new()), scratch: Mutex::new(Vec::new()), master_volume, load_frac: AtomicF32::new(0.0), tap: OnceLock::new(), rec_tap: OnceLock::new() }
+        Self { processors: Mutex::new(Vec::new()), scratch: Mutex::new(Vec::new()), master_volume, load_frac: AtomicF32::new(0.0), tap: OnceLock::new(), rec_tap: OnceLock::new(), pairs: crate::out_pairs::OutPairs::shared() }
+    }
+
+    /// This bus plays `pairs` instead of the device's shared ones (tests).
+    pub fn with_pairs(mut self, pairs: Arc<crate::out_pairs::OutPairs>) -> Self {
+        self.pairs = pairs;
+        self
     }
 
     /// Installs the (single) final-mix listener. Ignored if one is already set.
@@ -301,6 +309,9 @@ impl MixBus {
             tap.tap(buffer, channels, sample_rate);
         }
 
+        // Extra pairs last, so the taps above saw the main mix only and the pairs keep their own levels.
+        self.pairs.render_into(buffer, channels.max(1));
+
         let frames = (buffer.len() / channels.max(1)) as f32;
         // Every processor has now rendered this block from the same
         // transport snapshot; move the shared clock on (see clock.rs).
@@ -319,6 +330,27 @@ pub fn new_engine(master_volume: Arc<AtomicF32>) -> ActiveProcessor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_host_pair_reaches_outputs_three_and_four_while_apps_keep_the_main_pair() {
+        let pairs = Arc::new(crate::out_pairs::OutPairs::new());
+        let bus = MixBus::new(Arc::new(AtomicF32::new(1.0))).with_pairs(Arc::clone(&pairs));
+        bus.add(Box::new(ConstProcessor(0.5)));
+        let main = 0.5f32.tanh().tanh();
+        let mut four = vec![0.0f32; 4 * 8];
+        bus.process(&mut four, 4, 48_000.0);
+        assert!(four.chunks(4).all(|f| (f[2] - main).abs() < 1e-5), "before a host writes, every channel carries the mix as before");
+        pairs.write(0, &[0.25; 8]);
+        bus.process(&mut four, 4, 48_000.0);
+        for f in four.chunks(4) {
+            assert!((f[0] - main).abs() < 1e-5 && f[0] == f[1], "apps keep outputs 1-2");
+            assert!((f[2] - 0.25f32.tanh()).abs() < 1e-5 && f[2] == f[3], "outputs 3-4 are the host's block alone");
+        }
+        let mut two = vec![0.0f32; 2 * 8];
+        pairs.write(0, &[0.25; 8]);
+        bus.process(&mut two, 2, 48_000.0);
+        assert!(two.iter().all(|v| (*v - main).abs() < 1e-5), "a stereo device is unchanged");
+    }
 
     /// A processor that always writes a fixed constant sample.
     struct ConstProcessor(f32);

@@ -1,0 +1,10 @@
+[package]
+name="busker-shot"
+version="0.1.0"
+edition="2021"
+[dependencies]
+slint = { version = "~1.18.0", default-features=false, features=["std","compat-1-2","renderer-software","software-renderer-systemfonts"] }
+png = "0.17"
+[build-dependencies]
+slint-build = "~1.18.0"
+[workspace]

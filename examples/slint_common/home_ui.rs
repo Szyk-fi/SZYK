@@ -98,6 +98,7 @@ slint::slint! {
     import { MilkPanel } from "milk_panel.slint";
     import { LiquidPanel } from "liquid_panel.slint";
     import { DjPanel } from "dj_panel.slint";
+    import { BuskerPanel } from "busker_panel.slint";
     import { PsychePanel } from "psyche_panel.slint";
 
     export component LiveHomeScreen inherits DeviceFrame {
@@ -140,6 +141,11 @@ slint::slint! {
         in-out property <bool> liquid-portrait: false;
         callback liquid-rotate(bool);
         out property <bool> dj-active: !root.on-home && !root.splash-active && root.active-app-name == "DJ";
+        out property <bool> busker-active: !root.on-home && !root.splash-active && root.active-app-name == "Busker";
+        in property <[string]> busker-text;
+        in property <[float]> busker-num;
+        in property <[string]> busker-picker;
+        callback busker-action(int,float);
         in-out property <bool> dj-portrait: false;
         portrait-panel: ((root.dj-active && root.dj-portrait) || (root.psyche-active && root.psyche-portrait) || (root.liquid-active && root.liquid-portrait)) && root.rk3588-screen-only;
         out property <bool> psyche-active: !root.on-home && !root.splash-active && root.active-app-name == "PSYCHE";
@@ -1416,7 +1422,13 @@ slint::slint! {
             action(i,v)=>{root.dj-action(i,v);}
             rotate(v)=>{root.dj-portrait=v;root.dj-rotate(v);}
         }
-        if !root.splash-active && !root.gpu-lab-active && !root.milk-active && !root.dj-active && !root.psyche-active && (!root.liquid-active || root.liquid-advanced) : Rectangle {
+        if root.busker-active : BuskerPanel {
+            x:0px; y:0px; width:root.display-width; height:root.body-height;
+            text:root.busker-text; num:root.busker-num; picker:root.busker-picker;
+            clock:root.busker-text[32]; part:Math.round(root.busker-num[48]); scene:Math.round(root.busker-num[49]);
+            action(i,v)=>{root.busker-action(i,v);}
+        }
+        if !root.splash-active && !root.gpu-lab-active && !root.milk-active && !root.dj-active && !root.busker-active && !root.psyche-active && (!root.liquid-active || root.liquid-advanced) : Rectangle {
         HorizontalLayout {
             // Retro's full-screen game view needs the video edge to
             // edge, not just chrome-free -- see `hide-chrome`'s doc

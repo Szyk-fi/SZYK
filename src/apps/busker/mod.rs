@@ -17,6 +17,7 @@ pub mod drums;
 pub mod engine;
 pub mod fx;
 pub mod looper;
+pub mod rackui;
 pub mod safe;
 pub mod settings;
 pub mod shadow;
@@ -158,6 +159,14 @@ enum InputSel {
 pub struct BuskerApp {
     pub sh: Arc<Shared>,
     wiring: Option<Wiring>,
+    /// The apps loaded around the built-in show (see `crate::rack`). None without an audio bus.
+    pub rack: Option<crate::rack::Rack>,
+    /// What the Perform screen has selected and whether its app picker is open.
+    pub rack_ui: rackui::RackUi,
+    /// Where the apps in the rack publish their dials (the note bus), if the host has one.
+    pub notes: Option<Arc<crate::note_bus::NoteBus>>,
+    /// The rack each scene A/B/C brings back (None: never edited, the rack stays as it is).
+    pub rack_scenes: [Option<crate::rack::RackState>; NSCENE],
     bus: Option<Arc<AudioBus>>,
     own: usize,
     input_sel: InputSel,
@@ -188,7 +197,7 @@ impl BuskerApp {
         let out = bus.register(NAME);
         let own = bus.index_of(NAME).unwrap_or(NO_SOURCE);
         let sh = Arc::new(Shared::new());
-        let w = Wiring { sh: Arc::clone(&sh), bus: Some(Arc::clone(&bus)), bus_out: Some(out), mix: Some(mix) };
+        let w = Wiring { sh: Arc::clone(&sh), bus: Some(Arc::clone(&bus)), bus_out: Some(out), mix: Some(mix), rack: None };
         let mut a = BuskerApp::build(sh, Some(w), Some(bus), own);
         a.slide = Some(Slide::new(&slide::SPEC));
         a.apply_input();
@@ -199,21 +208,30 @@ impl BuskerApp {
     /// via `with_bus`).
     pub fn bare() -> BuskerApp {
         let sh = Arc::new(Shared::new());
-        let w = Wiring { sh: Arc::clone(&sh), bus: None, bus_out: None, mix: None };
+        let w = Wiring { sh: Arc::clone(&sh), bus: None, bus_out: None, mix: None, rack: None };
         BuskerApp::build(sh, Some(w), None, NO_SOURCE)
     }
 
     /// No mixer, but an audio bus to listen to (the tests publish their own input on it).
     pub fn on_bus(bus: Arc<AudioBus>) -> BuskerApp {
         let sh = Arc::new(Shared::new());
-        let w = Wiring { sh: Arc::clone(&sh), bus: Some(Arc::clone(&bus)), bus_out: None, mix: None };
+        let w = Wiring { sh: Arc::clone(&sh), bus: Some(Arc::clone(&bus)), bus_out: None, mix: None, rack: None };
         BuskerApp::build(sh, Some(w), Some(bus), NO_SOURCE)
     }
 
-    fn build(sh: Arc<Shared>, wiring: Option<Wiring>, bus: Option<Arc<AudioBus>>, own: usize) -> BuskerApp {
+    fn build(sh: Arc<Shared>, mut wiring: Option<Wiring>, bus: Option<Arc<AudioBus>>, own: usize) -> BuskerApp {
+        // The rack exists only with a bus to listen on; the bare engine (no bus) has no slots.
+        let rack = bus.as_ref().map(|b| crate::rack::Rack::new(Arc::clone(b)));
+        if let (Some(w), Some(r)) = (wiring.as_mut(), rack.as_ref()) {
+            w.rack = Some(r.mixer());
+        }
         let mut a = BuskerApp {
             sh,
             wiring,
+            rack,
+            rack_ui: rackui::RackUi::default(),
+            notes: None,
+            rack_scenes: std::array::from_fn(|_| None),
             bus,
             own,
             input_sel: InputSel::Auto,
@@ -240,6 +258,85 @@ impl BuskerApp {
         a.recall_scene(0);
         a.send_stages();
         a
+    }
+
+    /// The apps a rack slot could take now: live bus outputs other than Busker's own and the hardware input.
+    pub fn rack_candidates(&self) -> Vec<String> {
+        let Some(b) = &self.bus else { return Vec::new() };
+        (0..b.len()).filter(|i| *i != self.own && b.is_live(*i)).map(|i| b.source_name(i)).filter(|n| n != "Hardware input").collect()
+    }
+
+    /// A touch on the Perform screen (see `rackui`). A refusal is said on the status line.
+    pub fn rack_touch(&mut self, code: i32, value: f32) {
+        let cands = self.rack_candidates();
+        let Some(rack) = self.rack.as_mut() else { return };
+        if let Some(why) = self.rack_ui.command(rack, &cands, code, value) {
+            self.say(why);
+        }
+    }
+
+    /// The first note-bus instrument slot of the app in the selected rack slot: where its dials are published.
+    fn dial_slot(&self) -> Option<usize> {
+        let (app, _) = self.rack.as_ref()?.app(self.rack_ui.selected)?;
+        self.notes.as_ref()?.slots_of(app).into_iter().next()
+    }
+
+    /// Every dial the selected app publishes: (label, value, place on its range 0..1). Asking keeps the app built and
+    /// publishing (see `NoteBus::instrument_settings`), so this is only called while the Focus screen is up.
+    fn rack_dials(&self) -> Vec<(String, String, f32)> {
+        let (Some(n), Some(slot)) = (self.notes.as_ref(), self.dial_slot()) else { return Vec::new() };
+        let rows = n.instrument_settings(slot);
+        let shapes = n.instrument_shapes(slot);
+        rows.into_iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let pos = match shapes.get(i) {
+                    Some(crate::app::RowShape::Slider(p)) => *p,
+                    Some(crate::app::RowShape::Toggle(on)) => *on as u8 as f32,
+                    Some(crate::app::RowShape::Choice(k, c)) => *k as f32 / (*c).max(2).saturating_sub(1) as f32,
+                    _ => 0.0,
+                };
+                (r.label, r.value, pos.clamp(0.0, 1.0))
+            })
+            .collect()
+    }
+
+    /// The Route page's rows: Busker's own input first, then the note outputs of the apps in the rack, each with
+    /// where it plays now. Returns (what, where now, note-source index) with the index None for the input row.
+    fn route_rows(&self) -> Vec<(String, String, Option<usize>)> {
+        let mut rows = vec![("Busker input".to_string(), self.input_label(), None)];
+        let (Some(n), Some(rack)) = (self.notes.as_ref(), self.rack.as_ref()) else { return rows };
+        let apps: Vec<&str> = (0..crate::rack::MAX_SLOTS).filter_map(|s| rack.app(s).map(|a| a.0)).collect();
+        for (i, (name, owner, route)) in n.sources().into_iter().enumerate() {
+            if apps.contains(&owner.as_str()) && rows.len() < rackui::ROUTES {
+                rows.push((format!("{name} notes"), n.route_name(route.load(Relaxed)), Some(i)));
+            }
+        }
+        rows
+    }
+
+    /// The SET page's rows: the eight songs, the one loaded marked.
+    fn song_rows(&self) -> Vec<(String, String)> {
+        let now = self.song();
+        self.songs
+            .iter()
+            .enumerate()
+            .map(|(k, s)| {
+                let label = format!("{}SONG {}", if k == now { "\u{25b6} " } else { "" }, k + 1);
+                (label, format!("{:.0} BPM \u{b7} {} \u{b7} bass {}", s.tempo, STYLES[(s.style as usize).min(STYLES.len() - 1)], BSTYLES[(s.bstyle as usize).min(BSTYLES.len() - 1)]))
+            })
+            .collect()
+    }
+
+    /// What the Perform screen draws.
+    pub fn rack_view(&self) -> Option<rackui::RackView> {
+        let dials = if self.rack_ui.focus { self.rack_dials() } else { Vec::new() };
+        let route: Vec<(String, String)> = match self.rack_ui.tab {
+            2 => self.route_rows().into_iter().map(|r| (r.0, r.1)).collect(),
+            4 => self.song_rows(),
+            _ => Vec::new(),
+        };
+        self.rack.as_ref().map(|r| self.rack_ui.view(r, &self.rack_candidates(), &dials, &route))
     }
 
     pub fn with_slide(mut self) -> Self {
@@ -341,6 +438,20 @@ impl BuskerApp {
             self.sh.v[c].set(self.scenes[k][j]);
         }
         self.send_stages();
+        // A scene that has its own rack brings it back; one never edited leaves the rack as it is.
+        if let (Some(st), Some(rack)) = (self.rack_scenes[k].clone(), self.rack.as_mut()) {
+            let missing = rack.apply(&st);
+            if !missing.is_empty() {
+                self.say(format!("MISSING: {}", missing.join(", ").to_uppercase()));
+            }
+        }
+    }
+
+    /// Keeps the rack as it is now in the scene in use (called after every rack edit).
+    fn keep_rack_in_scene(&mut self) {
+        if let Some(r) = self.rack.as_ref() {
+            self.rack_scenes[self.cur_scene] = Some(r.state());
+        }
     }
 
     /// Hands every stage whose pedal changed a newly built one.
@@ -818,6 +929,7 @@ impl App for BuskerApp {
     crate::slide_app_hooks!();
 
     fn tick(&mut self, input: &Input) {
+        self.rack_ui.out_channels = self.sh.st.out_channels.load(Relaxed) as usize;
         let stripped = if self.slide.is_some() { Slide::strip(input) } else { input.clone() };
         self.pads(&stripped.grid);
         if stripped.nav_select {
@@ -905,6 +1017,78 @@ impl App for BuskerApp {
             false
         }
     }
+    fn slint_panel(&self) -> Option<(Vec<String>, Vec<f32>, Vec<String>)> {
+        let v = self.rack_view()?;
+        let st = &self.sh.st;
+        let s = self.set_secs() as u64;
+        let part = (st.part.load(Relaxed) as usize).min(4);
+        let mut text = v.text;
+        text.push(format!("S{} {} {:.0} \u{b7} {:02}:{:02}", self.song() + 1, PARTS[part], self.sh.get(C_TEMPO), s / 60 % 60, s % 60));
+        // Fixed offsets, so every list is padded to its full length: 8 dials (label, value), then 8 route rows.
+        let mut dials = v.dials;
+        dials.resize(rackui::DIALS, (String::new(), String::new(), 0.0));
+        let mut route = v.route;
+        route.resize(rackui::ROUTES, (String::new(), String::new()));
+        text.extend(dials.iter().flat_map(|d| [d.0.clone(), d.1.clone()]));
+        text.extend(route.iter().flat_map(|d| [d.0.clone(), d.1.clone()]));
+        let mut num = v.num;
+        num.extend([part as f32, self.cur_scene as f32, v.focus as u8 as f32, v.page as f32, v.pages as f32]);
+        num.extend(dials.iter().map(|d| d.2));
+        num.push(v.tab as f32);
+        Some((text, num, v.picker))
+    }
+    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
+        if !x.is_finite() {
+            return;
+        }
+        let (code, v) = (x as i32, if y.is_finite() { y } else { 0.0 });
+        // The footswitch row of the Perform screen does what the same pads do.
+        match code {
+            rackui::STOMP => self.stomp(),
+            rackui::FILL => self.push(Cmd::Fill),
+            c if (rackui::PART..rackui::PART + 5).contains(&c) => {
+                let i = (c - rackui::PART) as usize;
+                self.push(Cmd::Part(i as u8));
+                self.say(format!("{} AT THE BAR", PARTS[i]));
+            }
+            c if (rackui::SCENE..rackui::SCENE + NSCENE as i32).contains(&c) => {
+                let i = (c - rackui::SCENE) as usize;
+                self.recall_scene(i);
+                self.say(format!("SCENE {}", SCENES[i]));
+            }
+            c if (rackui::DIAL..rackui::DIAL + rackui::DIALS as i32).contains(&c) => {
+                let idx = self.rack_ui.page * rackui::DIALS + (c - rackui::DIAL) as usize;
+                if let (Some(n), Some(slot)) = (self.notes.as_ref(), self.dial_slot()) {
+                    n.adjust_instrument_setting(slot, idx, v as i32);
+                }
+            }
+            c if (rackui::ROUTE..rackui::ROUTE + rackui::ROUTES as i32).contains(&c) => {
+                match self.route_rows().get((c - rackui::ROUTE) as usize) {
+                    Some((_, _, None)) => self.edit(C_SOURCE, 1),
+                    Some((_, _, Some(i))) => {
+                        if let Some(n) = self.notes.as_ref() {
+                            n.step_source(*i, 1);
+                        }
+                    }
+                    None => {}
+                }
+            }
+            c if (rackui::SONG..rackui::SONG + NSONG as i32).contains(&c) => {
+                let k = (c - rackui::SONG) as usize;
+                self.set_ctl(C_SONG, k as f32);
+                self.say(format!("SONG {}", k + 1));
+            }
+            rackui::PAGE => {
+                let pages = self.rack_dials().len().div_ceil(rackui::DIALS).max(1);
+                self.rack_ui.page = (self.rack_ui.page as i32 + if v < 0.0 { -1 } else { 1 }).clamp(0, pages as i32 - 1) as usize;
+            }
+            _ => self.rack_touch(code, v),
+        }
+        // mute, solo, level, clear, picker and pick change the rack; selecting and the footswitch row do not
+        if (rackui::MUTE..rackui::STOMP).contains(&code) {
+            self.keep_rack_in_scene();
+        }
+    }
     fn slint_extra(&mut self) -> SlintExtra {
         if self.slide.is_some() {
             return match crate::ui_kit::pan::rest_picture(self, 0) {
@@ -942,6 +1126,11 @@ impl App for BuskerApp {
         for (k, sc) in self.scenes.iter().enumerate() {
             v.push(Param { label: format!("Busker scene {}", SCENES[k]), value: sc.iter().map(|x| format!("{x}")).collect::<Vec<_>>().join(" "), norm: None });
         }
+        for (k, st) in self.rack_scenes.iter().enumerate() {
+            if let Some(json) = st.as_ref().and_then(|s| serde_json::to_string(s).ok()) {
+                v.push(Param { label: format!("Busker rack scene {}", SCENES[k]), value: json, norm: None });
+            }
+        }
         v
     }
     fn restore_params(&mut self, saved: &[Param]) {
@@ -953,6 +1142,9 @@ impl App for BuskerApp {
                 if let (Some(s), true) = (Song::from_text(&p.value), (1..=NSONG).contains(&k)) {
                     self.songs[k - 1] = s;
                 }
+            }
+            if let Some(k) = p.label.strip_prefix("Busker rack scene ").and_then(|k| SCENES.iter().position(|s| *s == k)) {
+                self.rack_scenes[k] = serde_json::from_str(&p.value).ok();
             }
             if let Some(k) = p.label.strip_prefix("Busker scene ").and_then(|k| SCENES.iter().position(|s| *s == k)) {
                 let v: Vec<f32> = p.value.split_whitespace().filter_map(|x| x.parse().ok()).collect();
@@ -970,7 +1162,9 @@ impl App for BuskerApp {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(BuskerApp::new(ctx.get(), ctx.get(), ctx.get()))
+    let mut a = BuskerApp::new(ctx.get(), ctx.get(), ctx.get());
+    a.notes = ctx.try_get::<crate::note_bus::NoteBus>();
+    Box::new(a)
 }
 
 /// An app with its slide up and no bus or mixer, for the slide's tests.

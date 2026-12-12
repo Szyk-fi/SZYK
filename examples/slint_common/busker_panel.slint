@@ -1,0 +1,148 @@
+// Busker's Perform screen: the rack of loaded apps, the picker, and the footswitch row.
+// It holds no state. `text` and `num` are `RackView` from src/apps/busker/rackui.rs (8 slots x 4 strings, 8 x 6
+// numbers), and every touch goes out through `action(code, value)`, which the host forwards to
+// `App::slint_pointer_pick` (codes are the constants in rackui.rs).
+// Sizes are design pixels of the 640x360 app canvas times `k`, so it is right at 1920x1080 (k = 3) and 1080x1920.
+component BKButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> lit: false;
+    in property <color> accent: #ffb300;
+    in property <float> k: 1.0;
+    callback activate();
+    border-radius:8px*root.k;
+    background: root.lit ? root.accent : press.pressed ? #262626 : #141414;
+    Text { text:root.label; color: root.lit ? #000000 : #9a9a9a; font-size:11px*root.k; font-weight:700; horizontal-alignment:center; vertical-alignment:center; overflow:elide; }
+    press := TouchArea { clicked => { root.activate(); } }
+}
+
+component BKCard inherits Rectangle {
+    in property <string> name;
+    in property <string> role;
+    in property <string> detail;
+    in property <float> level;
+    in property <float> peak;
+    in property <bool> muted;
+    in property <bool> solo;
+    in property <bool> selected;
+    in property <bool> occupied;
+    in property <float> k: 1.0;
+    callback select();
+    callback mute();
+    callback set-level(float);
+    border-radius:8px*root.k;
+    background:#101010;
+    border-width:1px; border-color: root.selected ? #ffb300 : #1e1e1e;
+    opacity: root.muted ? 0.55 : 1.0;
+    Rectangle { visible:!root.occupied; Text { text:"+ load app"; color:#555555; font-size:12px*root.k; horizontal-alignment:center; vertical-alignment:center; } }
+    if root.occupied : Rectangle {
+        Text { x:10px*root.k; y:8px*root.k; text:root.name; color:#ffffff; font-size:12px*root.k; font-weight:700; }
+        Text { x:10px*root.k; y:26px*root.k; text:root.detail; color:#777777; font-size:9px*root.k; }
+        Rectangle { x:parent.width - 62px*root.k; y:8px*root.k; width:54px*root.k; height:14px*root.k; border-radius:7px*root.k; background:#222222;
+            Text { text:root.role; color:#cfcfcf; font-size:8px*root.k; horizontal-alignment:center; vertical-alignment:center; } }
+        // the level bar: drag anywhere on it; the thin line over it is the slot's live peak
+        Rectangle { x:10px*root.k; y:parent.height - 20px*root.k; width:parent.width - 58px*root.k; height:10px*root.k; border-radius:5px*root.k; background:#1b1b1b;
+            Rectangle { x:0px; width:parent.width*root.level; height:parent.height; border-radius:5px*root.k; background:#ffb300; }
+            Rectangle { x:0px; width:parent.width*root.peak; y:parent.height - 2px*root.k; height:2px*root.k; background:#ffffff; opacity:0.7; }
+            TouchArea { width:parent.width; height:parent.height + 16px*root.k; y:-8px*root.k;
+                moved => { root.set-level(Math.clamp(self.mouse-x / self.width, 0, 1)); }
+                pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.set-level(Math.clamp(self.mouse-x / self.width, 0, 1)); } } } }
+        Rectangle { x:parent.width - 40px*root.k; y:parent.height - 28px*root.k; width:32px*root.k; height:22px*root.k; border-radius:6px*root.k; background: root.muted ? #ffb300 : #1d1d1d;
+            Text { text:"M"; color: root.muted ? #000000 : #aaaaaa; font-size:10px*root.k; horizontal-alignment:center; vertical-alignment:center; }
+            TouchArea { clicked => { root.mute(); } } }
+    }
+    // a tap anywhere else on the card selects it (or opens the picker when it is empty)
+    TouchArea { width:parent.width - 44px*root.k; clicked => { root.select(); } }
+}
+
+component BKDial inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <float> pos;
+    in property <float> k: 1.0;
+    callback step(float);
+    property <length> last-y: 0px;
+    border-radius:8px*root.k; background:#080808;
+    // a ring: the arc is approximated by a fill bar under the knob so it works with the software renderer
+    Rectangle { x:(parent.width - 52px*root.k)/2; y:12px*root.k; width:52px*root.k; height:52px*root.k; border-radius:26px*root.k; border-width:4px*root.k; border-color:#333333; background:#000000;
+        Rectangle { x:parent.width/2 - 4px*root.k + 18px*root.k*Math.sin(root.pos*270deg - 135deg); y:parent.height/2 - 4px*root.k - 18px*root.k*Math.cos(root.pos*270deg - 135deg); width:8px*root.k; height:8px*root.k; border-radius:4px*root.k; background:#ffb300; }
+    }
+    Text { y:70px*root.k; width:parent.width; text:root.label; color:#dddddd; font-size:11px*root.k; horizontal-alignment:center; overflow:elide; }
+    Text { y:86px*root.k; width:parent.width; text:root.value; color:#888888; font-size:10px*root.k; horizontal-alignment:center; overflow:elide; }
+    TouchArea {
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.last-y = self.mouse-y; } }
+        moved => {
+            // every 10 design px of upward drag is one click up, downward one click down
+            if (root.last-y - self.mouse-y > 10px*root.k) { root.step(1); root.last-y = root.last-y - 10px*root.k; }
+            if (self.mouse-y - root.last-y > 10px*root.k) { root.step(-1); root.last-y = root.last-y + 10px*root.k; }
+        }
+    }
+}
+
+export component BuskerPanel inherits Rectangle {
+    in property <[string]> text;
+    in property <[float]> num;
+    in property <[string]> picker;
+    in property <string> clock;
+    in property <string> status;
+    in property <int> part: 0;
+    in property <int> scene: 0;
+    callback action(int, float);
+    property <float> k: root.width / 640px;
+    property <int> sel-slot: root.num[4] > 0.5 ? 0 : root.num[10] > 0.5 ? 1 : root.num[16] > 0.5 ? 2 : root.num[22] > 0.5 ? 3 : root.num[28] > 0.5 ? 4 : root.num[34] > 0.5 ? 5 : root.num[40] > 0.5 ? 6 : 7;
+    background:#000000;
+    property <int> tab: Math.round(root.num[61]);
+    for p[i] in ["PERFORM", "RACK", "ROUTE", "MIDI", "SET"] : BKButton {
+        x:(8px + i*70px)*root.k; y:4px*root.k; width:64px*root.k; height:32px*root.k; k:root.k; label:p; lit:i == root.tab; opacity: (i == 0 || i == 2 || i == 4) ? 1.0 : 0.4;
+        activate => { root.action(530 + i, 0); }
+    }
+    Text { x:parent.width - 250px*root.k; y:0px; width:242px*root.k; height:40px*root.k; text:root.clock; color:#ffb300; font-size:11px*root.k; horizontal-alignment:right; vertical-alignment:center; }
+    Rectangle { y:40px*root.k; height:1px; background:#1c1c1c; }
+    // the rack: two columns by four rows; the picker covers the right half when it is open
+    property <bool> focused: root.num[50] > 0.5 && root.tab == 0;
+    for s[i] in 8 : BKCard {
+        visible: !root.focused && root.tab == 0;
+        x:(8px + mod(i, 2)*(316px))*root.k;
+        y:(48px + floor(i/2)*65px)*root.k; width:308px*root.k; height:57px*root.k; k:root.k;
+        occupied:root.num[i*6+5] > 0.5; selected:root.num[i*6+4] > 0.5; level:root.num[i*6]; muted:root.num[i*6+1] > 0.5; solo:root.num[i*6+2] > 0.5; peak:root.num[i*6+3];
+        name:root.text[i*4]; role:root.text[i*4+1]; detail:root.text[i*4+2];
+        select => { root.action(400 + i, 0); }
+        mute => { root.action(410 + i, 0); }
+        set-level(v) => { root.action(430 + i, v); }
+    }
+    if root.tab == 2 || root.tab == 4 : Rectangle {
+        Text { x:12px*root.k; y:46px*root.k; text: root.tab == 2 ? "Tap a row to send it somewhere else" : "Tap a song to load it"; color:#777777; font-size:9px*root.k; }
+        for r[i] in 8 : Rectangle { x:8px*root.k; y:(58px + i*30px)*root.k; width:624px*root.k; height:26px*root.k; border-radius:6px*root.k; background:#101010; visible: root.text[49 + i*2] != "";
+            Text { x:10px*root.k; width:280px*root.k; text:root.text[49 + i*2]; color:#ffffff; font-size:11px*root.k; vertical-alignment:center; overflow:elide; }
+            Text { x:300px*root.k; width:300px*root.k; text:root.text[50 + i*2] + "  \u{203a}"; color:#ffb300; font-size:11px*root.k; vertical-alignment:center; horizontal-alignment:right; overflow:elide; }
+            TouchArea { clicked => { root.action((root.tab == 4 ? 550 : 540) + i, 0); } } }
+    }
+    if root.focused : Rectangle {
+        // the rail: every slot, tap to switch app, the selected one outlined
+        for s[i] in 8 : Rectangle { x:8px*root.k; y:(48px + i*32px)*root.k; width:150px*root.k; height:28px*root.k; border-radius:6px*root.k; background:#101010; border-width:1px; border-color: root.num[i*6+4] > 0.5 ? #ffb300 : #1e1e1e;
+            Text { x:8px*root.k; width:100px*root.k; text: root.num[i*6+5] > 0.5 ? root.text[i*4] : "+ load"; color: root.num[i*6+5] > 0.5 ? #ffffff : #555555; font-size:10px*root.k; vertical-alignment:center; overflow:elide; }
+            Rectangle { x:parent.width - 42px*root.k; y:11px*root.k; width:34px*root.k; height:6px*root.k; border-radius:3px*root.k; background:#1b1b1b; Rectangle { x:0px; width:parent.width*root.num[i*6]; background:#ffb300; border-radius:3px*root.k; } }
+            TouchArea { clicked => { root.action(400 + i, 0); } } }
+        for d[j] in 8 : BKDial { x:(166px + mod(j, 4)*118px)*root.k; y:(48px + floor(j/4)*112px)*root.k; width:112px*root.k; height:104px*root.k; k:root.k;
+            visible: root.text[33 + j*2] != ""; label:root.text[33 + j*2]; value:root.text[34 + j*2]; pos:root.num[53 + j];
+            step(c) => { root.action(500 + j, c); } }
+        for b[i] in ["MUTE", "SOLO", "OUT", "CLEAR", "BACK"] : BKButton { x:(166px + i*94px)*root.k; y:(48px + 224px - 4px)*root.k; width:88px*root.k; height:32px*root.k; k:root.k; label:b;
+            activate => { if (i == 0) { root.action(410 + root.sel-slot, 0); } if (i == 1) { root.action(420 + root.sel-slot, 0); } if (i == 2) { root.action(560 + root.sel-slot, 0); } if (i == 3) { root.action(440 + root.sel-slot, 0); } if (i == 4) { root.action(473, 0); } } }
+        BKButton { x:358px*root.k; y:4px*root.k; width:72px*root.k; height:32px*root.k; k:root.k; label: "PAGE " + Math.round(root.num[51] + 1) + "/" + Math.round(root.num[52]); visible: root.num[52] > 1.5; activate => { root.action(520, 1); } }
+    }
+    if root.picker.length > 0 : Rectangle {
+        x:parent.width*0.25; y:44px*root.k; width:parent.width*0.5; height:root.height - 44px*root.k - 52px*root.k; background:#111111; border-width:1px; border-color:#ffb300; border-radius:12px*root.k;
+        Text { x:12px*root.k; y:8px*root.k; text:"Load an app"; color:#ffb300; font-size:11px*root.k; font-weight:700; }
+        for n[j] in root.picker : Rectangle { x:8px*root.k; y:(30px + j*32px)*root.k; width:parent.width - 16px*root.k; height:28px*root.k; border-radius:6px*root.k; background:#181818;
+            Text { x:10px*root.k; text:n; color:#e8e8e8; font-size:11px*root.k; vertical-alignment:center; }
+            TouchArea { clicked => { root.action(460 + j, 0); } } }
+    }
+    // footswitch row
+    Rectangle { y:root.height - 52px*root.k; height:52px*root.k; background:#0a0a0a;
+        for sc[i] in ["A", "B", "C"] : BKButton { x:(8px + i*38px)*root.k; y:10px*root.k; width:32px*root.k; height:32px*root.k; k:root.k; label:sc; lit:i == root.scene; activate => { root.action(490 + i, 0); } }
+        for pt[i] in ["INTRO", "VERSE", "CHORUS", "BRIDGE", "OUTRO"] : BKButton { x:(120px + i*62px)*root.k; y:10px*root.k; width:58px*root.k; height:32px*root.k; k:root.k; label:pt; lit:i == root.part; activate => { root.action(480 + i, 0); } }
+        BKButton { x:496px*root.k; y:10px*root.k; width:48px*root.k; height:32px*root.k; k:root.k; label:"FILL"; activate => { root.action(471, 0); } }
+        Rectangle { x:parent.width - 8px*root.k - 80px*root.k; y:8px*root.k; width:80px*root.k; height:36px*root.k; border-radius:18px*root.k; background: stomp.pressed ? #e53935 : #c62828;
+            Text { text:"STOMP"; color:#ffffff; font-size:12px*root.k; font-weight:700; horizontal-alignment:center; vertical-alignment:center; }
+            stomp := TouchArea { clicked => { root.action(470, 0); } } }
+    }
+}

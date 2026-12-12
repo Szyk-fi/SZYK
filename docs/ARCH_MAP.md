@@ -152,7 +152,7 @@ Four file decks with library, stems and key lock; the full-screen video page is 
 
 One-person show: guitar in, a pedal chain of real Pedalboard pedals, loops, a drummer on Analog Drums voices and Shadow. Being turned into a rack host.
 
-- Code: [`busker/mod.rs`](../src/apps/busker/mod.rs) and 11 more files
+- Code: [`busker/mod.rs`](../src/apps/busker/mod.rs) and 12 more files
 - Scanned: publishes audio (Busker); reads published audio outputs; takes audio in (Guitar In); embeds code from amp_neural, analog_drums, beads, pedalboard; uses shared modules voice_kit.
 
 ## The 10-app set
@@ -260,7 +260,7 @@ Columns: audio outputs published, reads others' audio, audio in, played by notes
 | blinds | Blinds | utility | 5 | x |  |  |  | 14/4 | x |  |  |  |
 | bloom | Anemone | sequencer | 1 |  |  |  | x | 40/3 | x |  |  | x |
 | braids | Braids | instrument | 1 |  |  | x |  | 15/0 | x |  |  |  |
-| busker | Busker | instrument | 1 | x | x |  |  | 0/0 | x |  |  |  |
+| busker | Busker | instrument | 1 | x | x |  |  | 0/0 | x |  |  | x |
 | cairn | Cairn | instrument | 1 |  |  |  |  | 0/0 | x | x |  |  |
 | cards | Cards | system | 0 |  |  |  |  | 0/0 |  |  |  |  |
 | chance | Chance | cv | 0 |  |  |  |  | 4/4 |  |  |  |  |

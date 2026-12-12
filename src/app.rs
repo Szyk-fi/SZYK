@@ -780,6 +780,9 @@ pub trait App {
     fn slint_visual(&self) -> Vec<f32> {
         Vec::new()
     }
+    /// What a bespoke Slint panel shows when it is not shaped like `slint_rows`: `(text, numbers, picker entries)`.
+    /// Busker's Perform screen is the one user (`apps/busker/rackui.rs` says the layout). Default: none.
+    fn slint_panel(&self) -> Option<(Vec<String>, Vec<f32>, Vec<String>)> { None }
 
     /// The settings a sequencer-like app lists under the instrument it plays,
     /// so the instrument can be dialled in from there. Apps built on the
