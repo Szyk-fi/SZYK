@@ -1045,6 +1045,7 @@ impl App for BuskerApp {
             false
         }
     }
+    fn take_open_request(&mut self) -> Option<String> { self.rack_ui.open_request.take() }
     fn slint_panel(&self) -> Option<(Vec<String>, Vec<f32>, Vec<String>)> {
         let v = self.rack_view()?;
         let st = &self.sh.st;

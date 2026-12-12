@@ -889,6 +889,9 @@ fn main() {
             if list[idx].0=="DJ"{list[idx].1.slint_pointer_pick(cmd as f32,value);}
         }
     });
+    let host_return:Rc<std::cell::Cell<Option<usize>>>=Rc::new(std::cell::Cell::new(None));
+    let host_return_pressed=Rc::new(std::cell::Cell::new(false));
+    {let p=Rc::clone(&host_return_pressed);ui.on_host_return(move||p.set(true));}
     let apps_for_busker=Rc::clone(&apps);
     let active_for_busker=Rc::clone(&active);
     ui.on_busker_action(move |cmd,value|{
@@ -910,6 +913,16 @@ fn main() {
     let dj_window=ui.as_weak();
     ui.on_dj_rotate(move |portrait|{
         if let Some(ui)=dj_window.upgrade(){
+            if ui.get_rk3588_screen_only(){
+                let scale=ui.window().scale_factor();
+                let (w,h)=if portrait{(540.0_f32,960.0_f32)}else{(960.0_f32,540.0_f32)};
+                ui.window().set_size(slint::PhysicalSize::new((w*scale).round() as u32,(h*scale).round() as u32));
+            }
+        }
+    });
+    let busker_rotate_window=ui.as_weak();
+    ui.on_busker_rotate(move |portrait|{
+        if let Some(ui)=busker_rotate_window.upgrade(){
             if ui.get_rk3588_screen_only(){
                 let scale=ui.window().scale_factor();
                 let (w,h)=if portrait{(540.0_f32,960.0_f32)}else{(960.0_f32,540.0_f32)};
@@ -1300,6 +1313,8 @@ fn main() {
     let popouts_for_timer = Rc::clone(&popouts);
     let apps_for_popouts = Rc::clone(&apps);
     let active_for_timer = Rc::clone(&active);
+    let host_return_for_timer = Rc::clone(&host_return);
+    let host_return_pressed_for_timer = Rc::clone(&host_return_pressed);
     let grid_for_timer = Rc::clone(&grid_held);
     // A connected Push's pad and button LEDs, kept equal to the screen.
     let lights_for_timer = Rc::new(RefCell::new(pad_lights::LightSync::new(led_output::LedOutput::open_all())));
@@ -1780,6 +1795,7 @@ fn main() {
         push2_ui.performance_overlay(overlay);
 
         if is_home {
+            host_return_for_timer.set(None);
             assign_home(&ui, &mut assign_for_timer.borrow_mut());
             colour_home(&ui, &mut colour_for_timer.borrow_mut());
             push2_ui.home();
@@ -1902,7 +1918,27 @@ fn main() {
             }
             }
         } else {
-            let idx = active_for_timer.borrow().unwrap();
+            let mut idx = active_for_timer.borrow().unwrap();
+            // A host (Busker) can send the player into one of its apps full screen; the chip returns.
+            if apps_ref[idx].0 == "Busker" {
+                host_return_for_timer.set(None);
+                if let Some(name) = apps_ref[idx].1.take_open_request() {
+                    if let Some(t) = apps_ref.iter().position(|(n, _)| *n == name) {
+                        host_return_for_timer.set(Some(idx));
+                        apps_ref[t].1.on_enter();
+                        *active_for_timer.borrow_mut() = Some(t);
+                        idx = t;
+                    }
+                }
+            } else if host_return_pressed_for_timer.take() {
+                if let Some(h) = host_return_for_timer.take() {
+                    apps_ref[h].1.on_enter();
+                    *active_for_timer.borrow_mut() = Some(h);
+                    idx = h;
+                }
+            }
+            host_return_pressed_for_timer.set(false);
+            ui.set_host_return_label(if host_return_for_timer.get().is_some() { "\u{2039} BUSKER".into() } else { "".into() });
             if previous_visit!=Some(idx){launcher_for_timer.borrow_mut().visit(idx);previous_visit=Some(idx);}
             // A redesigned app overrides the ThemeColor default set
             // above with its own fixed identity -- see `app_palette`.

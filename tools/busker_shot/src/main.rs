@@ -13,6 +13,7 @@ fn main() {
     let win = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(P(win.clone()))).unwrap();
     let ui = Wrap::new().unwrap();
+    ui.set_portrait(h > w);
     win.set_size(slint::PhysicalSize::new(w, h));
     ui.window().set_size(slint::LogicalSize::new(w as f32, h as f32));
     let apps = [("Guitar In", "INPUT", 0.7), ("Analog Drums", "DRUMS", 0.62), ("Atlas", "SYNTH", 0.55), ("Sampler", "BACKING", 0.8), ("Looper", "LOOPS", 0.66), ("Clouds", "FX", 0.3), ("Sequencer", "SEQ", 0.0)];
