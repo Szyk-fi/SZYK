@@ -55,6 +55,7 @@ pub struct Engine {
     mix: Option<(Arc<AtomicF32>, Arc<AtomicF32>)>,
     rack: Option<crate::rack::RackMix>,
     rackb: Vec<f32>,
+    pairs: Arc<crate::out_pairs::OutPairs>,
     test: TestGuitar,
     chain: Chain,
     pub an: Analyzer,
@@ -108,6 +109,7 @@ impl Engine {
             mix: w.mix,
             rack: w.rack,
             rackb: vec![0.0; BUS_FRAMES],
+            pairs: crate::out_pairs::OutPairs::shared(),
             test: TestGuitar::new(),
             chain: Chain::new(),
             an: Analyzer::new(),
@@ -642,6 +644,12 @@ impl Engine {
         self.lim.min_gain = 1.0;
         if let Some(r) = self.rack.as_mut() {
             r.render(&mut self.rackb[..frames]);
+            // Slots sent to Out 2 or Out 3 go to those device outputs as well as, or instead of, the main mix.
+            for p in 0..crate::out_pairs::PAIRS {
+                if r.pair_used(p) {
+                    self.pairs.write(p, r.pair(p));
+                }
+            }
         }
         let mut pos0 = 0;
         while pos0 < frames {
@@ -866,6 +874,7 @@ impl AudioProcessor for Proc {
         }
         let t0 = Instant::now();
         self.e.sh.rate.set(sr);
+        self.e.sh.st.out_channels.store(channels as u32, Relaxed);
         self.e.render(frames, sr);
         let fader = self.e.mix.as_ref().map_or(1.0, |(a, b)| (a.get() + b.get()).clamp(0.0, 2.0));
         for (i, f) in buffer.chunks_mut(channels).take(frames).enumerate() {

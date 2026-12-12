@@ -929,6 +929,7 @@ impl App for BuskerApp {
     crate::slide_app_hooks!();
 
     fn tick(&mut self, input: &Input) {
+        self.rack_ui.out_channels = self.sh.st.out_channels.load(Relaxed) as usize;
         let stripped = if self.slide.is_some() { Slide::strip(input) } else { input.clone() };
         self.pads(&stripped.grid);
         if stripped.nav_select {

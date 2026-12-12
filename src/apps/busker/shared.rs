@@ -161,6 +161,8 @@ pub struct Status {
     pub notch_hz: [AtomicF32; NNOTCH],
     pub howl_hz: AtomicF32,
     pub cpu: AtomicF32,
+    /// Channels of the device block the last callback was given (how many outputs the rack can use).
+    pub out_channels: AtomicU32,
     /// What the last stomp did, for the status line (a `Said` value).
     pub said: AtomicU8,
     pub said_serial: AtomicU32,
@@ -234,6 +236,7 @@ impl Shared {
                 notch_hz: std::array::from_fn(|_| f(0.0)),
                 howl_hz: f(0.0),
                 cpu: f(0.0),
+                out_channels: AtomicU32::new(2),
                 said: AtomicU8::new(0),
                 said_serial: AtomicU32::new(0),
                 drum_hits: AtomicU32::new(0),

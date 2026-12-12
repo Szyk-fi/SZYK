@@ -692,3 +692,26 @@ fn each_scene_remembers_its_own_rack_and_it_survives_a_save() {
     assert_eq!(again.app.rack_scenes[0], r.app.rack_scenes[0]);
     assert_eq!(again.app.rack_scenes[1], r.app.rack_scenes[1]);
 }
+
+#[test]
+fn a_slot_sent_to_out_2_is_written_to_the_shared_pair_and_leaves_the_busker_mix() {
+    let mut r = Rig::new();
+    let bus = Arc::clone(r.app.bus.as_ref().unwrap());
+    let backing = bus.register("Backing");
+    r.app.rack.as_mut().unwrap().assign(0, "Backing", crate::rack::Role::Backing).unwrap();
+    r.app.rack.as_mut().unwrap().set_dest(0, crate::rack::OUT2);
+    let shared = crate::out_pairs::OutPairs::shared();
+    let mut heard_main = 0.0f32;
+    for _ in 0..8 {
+        {
+            let mut b = backing.lock().unwrap();
+            b.clear();
+            b.extend((0..512).map(|i| 0.5 * (i as f32 * 0.2).sin()));
+        }
+        r.block(&mut silence);
+        heard_main = heard_main.max(r.out.iter().fold(0.0f32, |m, v| m.max(v.abs())));
+    }
+    assert!(shared.in_use(0), "the Out 2 pair must have been written");
+    assert!(heard_main < 0.01, "a slot sent only to Out 2 must not be in the Busker mix, got {heard_main}");
+    assert!(!shared.in_use(1));
+}

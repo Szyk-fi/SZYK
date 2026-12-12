@@ -41,6 +41,8 @@ pub const TAB: i32 = 530;
 pub const ROUTE: i32 = 540;
 /// Load song `k` of the setlist (the SET page's rows).
 pub const SONG: i32 = 550;
+/// Step slot `k`'s output (Main, Out 2, Out 3, Main + Out 2, Main + Out 3).
+pub const OUT: i32 = 560;
 /// Route rows one page shows.
 pub const ROUTES: usize = 8;
 /// The most apps the picker lists at once.
@@ -73,6 +75,8 @@ pub struct RackUi {
     pub selected: usize,
     /// The slot the picker is filling, or None while it is closed.
     pub picking: Option<usize>,
+    /// Channels the device block has, so a slot sent to an output the device lacks says so.
+    pub out_channels: usize,
     /// The big-dials screen for the selected app.
     pub focus: bool,
     pub page: usize,
@@ -128,6 +132,7 @@ impl RackUi {
                 self.picking = None;
                 self.focus = false;
             }
+            c if (OUT..OUT + MAX_SLOTS as i32).contains(&c) => rack.cycle_dest(slot(OUT)),
             BACK => self.focus = false,
             c if (TAB..TAB + 5).contains(&c) => {
                 let k = (c - TAB) as usize;
@@ -169,7 +174,17 @@ impl RackUi {
         for s in 0..MAX_SLOTS {
             match rack.app(s) {
                 Some((app, role)) => {
-                    let detail = if rack.muted(s) { "muted".to_string() } else if rack.soloed(s) { "solo".to_string() } else { "from the audio bus".to_string() };
+                    let d = rack.dest(s);
+                    let lacking = (d & crate::rack::OUT2 != 0 && crate::out_pairs::OutPairs::reachable(self.out_channels.max(2)) < 1) || (d & crate::rack::OUT3 != 0 && crate::out_pairs::OutPairs::reachable(self.out_channels.max(2)) < 2);
+                    let mut detail = crate::rack::dest_label(d);
+                    if lacking {
+                        detail.push_str(" (no such output)");
+                    }
+                    if rack.muted(s) {
+                        detail.push_str(" \u{b7} muted");
+                    } else if rack.soloed(s) {
+                        detail.push_str(" \u{b7} solo");
+                    }
                     v.text.extend([app.to_string(), role.label().to_string(), detail, format!("{:.0}%", rack.level(s) * 100.0)]);
                     v.num.extend([rack.level(s), rack.muted(s) as u8 as f32, rack.soloed(s) as u8 as f32, rack.peak(s), (s == self.selected) as u8 as f32, 1.0]);
                 }
@@ -288,6 +303,20 @@ mod tests {
         assert!(ui.command(&mut r, &c, PICK, 0.0).unwrap().contains("publishes no audio"));
         assert!(r.app(0).is_none());
         assert_eq!(ui.picking, Some(0), "the picker stays open to try again");
+    }
+
+    #[test]
+    fn out_steps_the_destination_and_a_missing_output_is_said_on_the_card() {
+        let (mut r, mut ui, c) = setup();
+        ui.command(&mut r, &c, SELECT, 0.0);
+        ui.command(&mut r, &c, PICK, 0.0);
+        ui.out_channels = 2;
+        assert_eq!(ui.view(&r, &c, &[], &[]).text[2], "Main");
+        ui.command(&mut r, &c, OUT, 0.0);
+        assert_eq!(r.dest(0), crate::rack::OUT2);
+        assert_eq!(ui.view(&r, &c, &[], &[]).text[2], "Out 2 (no such output)");
+        ui.out_channels = 6;
+        assert_eq!(ui.view(&r, &c, &[], &[]).text[2], "Out 2");
     }
 
     #[test]
