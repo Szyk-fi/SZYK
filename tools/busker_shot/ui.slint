@@ -1,0 +1,10 @@
+import { BuskerPanel } from "../../examples/slint_common/busker_panel.slint";
+export component Wrap inherits Window {
+    in property <[string]> text;
+    in property <[float]> num;
+    in property <[string]> picker;
+    in property <string> clock;
+    in property <int> part;
+    in property <int> scene;
+    BuskerPanel { x:0px; y:0px; width:parent.width; height:parent.height; text:root.text; num:root.num; picker:root.picker; clock:root.clock; part:root.part; scene:root.scene; }
+}

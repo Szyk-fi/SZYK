@@ -17,6 +17,7 @@ pub mod drums;
 pub mod engine;
 pub mod fx;
 pub mod looper;
+pub mod rackui;
 pub mod safe;
 pub mod settings;
 pub mod shadow;
@@ -160,6 +161,8 @@ pub struct BuskerApp {
     wiring: Option<Wiring>,
     /// The apps loaded around the built-in show (see `crate::rack`). None without an audio bus.
     pub rack: Option<crate::rack::Rack>,
+    /// What the Perform screen has selected and whether its app picker is open.
+    pub rack_ui: rackui::RackUi,
     bus: Option<Arc<AudioBus>>,
     own: usize,
     input_sel: InputSel,
@@ -222,6 +225,7 @@ impl BuskerApp {
             sh,
             wiring,
             rack,
+            rack_ui: rackui::RackUi::default(),
             bus,
             own,
             input_sel: InputSel::Auto,
@@ -248,6 +252,26 @@ impl BuskerApp {
         a.recall_scene(0);
         a.send_stages();
         a
+    }
+
+    /// The apps a rack slot could take now: live bus outputs other than Busker's own and the hardware input.
+    pub fn rack_candidates(&self) -> Vec<String> {
+        let Some(b) = &self.bus else { return Vec::new() };
+        (0..b.len()).filter(|i| *i != self.own && b.is_live(*i)).map(|i| b.source_name(i)).filter(|n| n != "Hardware input").collect()
+    }
+
+    /// A touch on the Perform screen (see `rackui`). A refusal is said on the status line.
+    pub fn rack_touch(&mut self, code: i32, value: f32) {
+        let cands = self.rack_candidates();
+        let Some(rack) = self.rack.as_mut() else { return };
+        if let Some(why) = self.rack_ui.command(rack, &cands, code, value) {
+            self.say(why);
+        }
+    }
+
+    /// What the Perform screen draws.
+    pub fn rack_view(&self) -> Option<rackui::RackView> {
+        self.rack.as_ref().map(|r| self.rack_ui.view(r, &self.rack_candidates()))
     }
 
     pub fn with_slide(mut self) -> Self {
@@ -911,6 +935,28 @@ impl App for BuskerApp {
             true
         } else {
             false
+        }
+    }
+    fn slint_pointer_pick(&mut self, x: f32, y: f32) {
+        if !x.is_finite() {
+            return;
+        }
+        let (code, v) = (x as i32, if y.is_finite() { y } else { 0.0 });
+        // The footswitch row of the Perform screen does what the same pads do.
+        match code {
+            rackui::STOMP => self.stomp(),
+            rackui::FILL => self.push(Cmd::Fill),
+            c if (rackui::PART..rackui::PART + 5).contains(&c) => {
+                let i = (c - rackui::PART) as usize;
+                self.push(Cmd::Part(i as u8));
+                self.say(format!("{} AT THE BAR", PARTS[i]));
+            }
+            c if (rackui::SCENE..rackui::SCENE + NSCENE as i32).contains(&c) => {
+                let i = (c - rackui::SCENE) as usize;
+                self.recall_scene(i);
+                self.say(format!("SCENE {}", SCENES[i]));
+            }
+            _ => self.rack_touch(code, v),
         }
     }
     fn slint_extra(&mut self) -> SlintExtra {

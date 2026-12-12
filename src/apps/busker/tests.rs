@@ -634,12 +634,12 @@ fn an_app_in_the_rack_is_heard_in_the_busker_mix_and_leaves_with_its_slot() {
     let backing = bus.register("Backing");
     let rack = r.app.rack.as_mut().expect("the rack exists with a bus");
     rack.assign(0, "Backing", crate::rack::Role::Backing).unwrap();
-    let mut feed = |amp: f32| {
+    let feed = |amp: f32| {
         let mut b = backing.lock().unwrap();
         b.clear();
         b.extend((0..512).map(|i| amp * (i as f32 * 0.2).sin()));
     };
-    let mut peak = |r: &mut Rig| {
+    let peak = |r: &mut Rig| {
         feed(0.5);
         r.block(&mut silence);
         r.out.iter().fold(0.0f32, |m, v| m.max(v.abs()))

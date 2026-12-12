@@ -1,0 +1,226 @@
+//! The Perform screen's model: what the rack cards show and what a touch does.
+//!
+//! The panel (`examples/slint_common/busker_panel.slint`) holds no state of its own. It shows `RackView` and reports
+//! touches as `(code, value)` through `App::slint_pointer_pick`, the same channel the DJ panel uses; `command` is the
+//! one place those codes are understood, so a test can press every button the screen has.
+use crate::rack::{Rack, Role, MAX_SLOTS};
+
+/// Select slot `k`.
+pub const SELECT: i32 = 400;
+/// Toggle mute of slot `k`.
+pub const MUTE: i32 = 410;
+/// Toggle solo of slot `k`.
+pub const SOLO: i32 = 420;
+/// Set the level of slot `k` to `value` (0..1), as a finger drags the bar.
+pub const LEVEL: i32 = 430;
+/// Empty slot `k`.
+pub const CLEAR: i32 = 440;
+/// Open or close the app picker for the selected slot (or the first empty one).
+pub const PICKER: i32 = 450;
+/// Put picker entry `k` in the picked slot.
+pub const PICK: i32 = 460;
+/// The footswitch: record, play, overdub, next part (pad 6).
+pub const STOMP: i32 = 470;
+/// A fill now (pad 16).
+pub const FILL: i32 = 471;
+/// Go to song part `k` at the next bar (pads 1-5).
+pub const PART: i32 = 480;
+/// Recall scene `k` (pads 13-15).
+pub const SCENE: i32 = 490;
+/// The most apps the picker lists at once.
+pub const PICK_MAX: usize = 16;
+
+/// A role from the app's name. The manifest category would be better, but Busker is not handed manifests; the guess
+/// only labels and colours the card, and routing never reads it.
+pub fn guess_role(app: &str) -> Role {
+    let n = app.to_ascii_lowercase();
+    let has = |w: &[&str]| w.iter().any(|x| n.contains(x));
+    if has(&["drum", "beat", "kick", "perc", "foundry"]) {
+        Role::Drums
+    } else if has(&["sampler", "chop", "stem", "dj", "player", "backing"]) {
+        Role::Backing
+    } else if has(&["loop"]) {
+        Role::Loops
+    } else if has(&["seq", "phrase", "arp"]) {
+        Role::Seq
+    } else if has(&["input", "mic", "guitar"]) {
+        Role::Input
+    } else if has(&["clouds", "beads", "reverb", "delay", "verb", "echo", "filter", "warps", "rack"]) {
+        Role::Fx
+    } else {
+        Role::Synth
+    }
+}
+
+#[derive(Default)]
+pub struct RackUi {
+    pub selected: usize,
+    /// The slot the picker is filling, or None while it is closed.
+    pub picking: Option<usize>,
+}
+
+/// Everything the panel draws, flat, so a Slint model can take it as it is.
+#[derive(Default, Debug, PartialEq)]
+pub struct RackView {
+    /// Per slot, four strings: app name, role label, detail line, level text. Empty name = empty slot.
+    pub text: Vec<String>,
+    /// Per slot, six numbers: level 0..1, muted, soloed, peak 0..1, selected, occupied.
+    pub num: Vec<f32>,
+    /// The picker's entries (bus source names), empty while it is closed.
+    pub picker: Vec<String>,
+}
+
+impl RackUi {
+    /// Applies a touch. `candidates` are the apps that could go in a slot now, in picker order.
+    /// Returns a line for the status bar when something was refused.
+    pub fn command(&mut self, rack: &mut Rack, candidates: &[String], code: i32, value: f32) -> Option<String> {
+        let slot = |base: i32| (code - base) as usize;
+        match code {
+            c if (SELECT..SELECT + MAX_SLOTS as i32).contains(&c) => {
+                self.selected = slot(SELECT);
+                // Tapping an empty card opens the picker for it, so loading an app is one tap.
+                self.picking = rack.app(self.selected).is_none().then_some(self.selected);
+            }
+            c if (MUTE..MUTE + MAX_SLOTS as i32).contains(&c) => rack.set_mute(slot(MUTE), !rack.muted(slot(MUTE))),
+            c if (SOLO..SOLO + MAX_SLOTS as i32).contains(&c) => rack.set_solo(slot(SOLO), !rack.soloed(slot(SOLO))),
+            c if (LEVEL..LEVEL + MAX_SLOTS as i32).contains(&c) => rack.set_level(slot(LEVEL), value),
+            c if (CLEAR..CLEAR + MAX_SLOTS as i32).contains(&c) => {
+                rack.clear(slot(CLEAR));
+                self.picking = None;
+            }
+            PICKER => {
+                self.picking = match self.picking {
+                    Some(_) => None,
+                    None => Some(self.selected.min(MAX_SLOTS - 1)),
+                };
+            }
+            c if (PICK..PICK + PICK_MAX as i32).contains(&c) => {
+                let (Some(s), Some(app)) = (self.picking, candidates.get(slot(PICK))) else { return None };
+                match rack.assign(s, app, guess_role(app)) {
+                    Ok(()) => {
+                        self.selected = s;
+                        self.picking = None;
+                    }
+                    Err(e) => return Some(e),
+                }
+            }
+            _ => {}
+        }
+        None
+    }
+
+    pub fn view(&self, rack: &Rack, candidates: &[String]) -> RackView {
+        let mut v = RackView::default();
+        for s in 0..MAX_SLOTS {
+            match rack.app(s) {
+                Some((app, role)) => {
+                    let detail = if rack.muted(s) { "muted".to_string() } else if rack.soloed(s) { "solo".to_string() } else { "from the audio bus".to_string() };
+                    v.text.extend([app.to_string(), role.label().to_string(), detail, format!("{:.0}%", rack.level(s) * 100.0)]);
+                    v.num.extend([rack.level(s), rack.muted(s) as u8 as f32, rack.soloed(s) as u8 as f32, rack.peak(s), (s == self.selected) as u8 as f32, 1.0]);
+                }
+                None => {
+                    v.text.extend([String::new(), String::new(), String::new(), String::new()]);
+                    v.num.extend([0.0, 0.0, 0.0, 0.0, (s == self.selected) as u8 as f32, 0.0]);
+                }
+            }
+        }
+        if self.picking.is_some() {
+            v.picker = candidates.iter().take(PICK_MAX).cloned().collect();
+        }
+        v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio_bus::AudioBus;
+    use std::sync::Arc;
+
+    fn setup() -> (Rack, RackUi, Vec<String>) {
+        let bus = Arc::new(AudioBus::new());
+        bus.register("Analog Drums");
+        bus.register("Atlas");
+        (Rack::new(bus), RackUi::default(), vec!["Analog Drums".into(), "Atlas".into()])
+    }
+
+    #[test]
+    fn tapping_an_empty_card_opens_the_picker_and_one_more_tap_loads_the_app() {
+        let (mut r, mut ui, c) = setup();
+        assert!(ui.command(&mut r, &c, SELECT + 2, 0.0).is_none());
+        assert_eq!(ui.picking, Some(2));
+        assert_eq!(ui.view(&r, &c).picker, c);
+        assert!(ui.command(&mut r, &c, PICK + 1, 0.0).is_none());
+        assert_eq!(r.app(2), Some(("Atlas", Role::Synth)));
+        assert_eq!(ui.picking, None);
+        assert_eq!(ui.selected, 2);
+    }
+
+    #[test]
+    fn mute_solo_level_and_clear_reach_the_rack() {
+        let (mut r, mut ui, c) = setup();
+        ui.command(&mut r, &c, SELECT, 0.0);
+        ui.command(&mut r, &c, PICK, 0.0);
+        assert_eq!(r.app(0), Some(("Analog Drums", Role::Drums)));
+        ui.command(&mut r, &c, MUTE, 0.0);
+        assert!(r.muted(0));
+        ui.command(&mut r, &c, MUTE, 0.0);
+        assert!(!r.muted(0));
+        ui.command(&mut r, &c, SOLO, 0.0);
+        assert!(r.soloed(0));
+        ui.command(&mut r, &c, LEVEL, 0.25);
+        assert_eq!(r.level(0), 0.25);
+        let v = ui.view(&r, &c);
+        assert_eq!(v.text[0], "Analog Drums");
+        assert_eq!(v.text[3], "25%");
+        assert_eq!(v.num[5], 1.0);
+        ui.command(&mut r, &c, CLEAR, 0.0);
+        assert!(r.app(0).is_none() && !r.soloed(0));
+    }
+
+    #[test]
+    fn a_pick_with_nothing_open_or_out_of_range_does_nothing() {
+        let (mut r, mut ui, c) = setup();
+        assert!(ui.command(&mut r, &c, PICK, 0.0).is_none());
+        ui.command(&mut r, &c, SELECT + 1, 0.0);
+        assert!(ui.command(&mut r, &c, PICK + 9, 0.0).is_none());
+        assert!(r.app(1).is_none());
+        ui.command(&mut r, &c, 12345, 0.0);
+    }
+
+    #[test]
+    fn a_missing_app_is_refused_with_a_reason() {
+        let (mut r, mut ui, _) = setup();
+        let c = vec!["Gone".to_string()];
+        ui.command(&mut r, &c, SELECT, 0.0);
+        assert!(ui.command(&mut r, &c, PICK, 0.0).unwrap().contains("publishes no audio"));
+        assert!(r.app(0).is_none());
+        assert_eq!(ui.picking, Some(0), "the picker stays open to try again");
+    }
+
+    #[test]
+    fn the_footswitch_row_pushes_the_same_commands_as_the_pads() {
+        let mut a = super::super::BuskerApp::bare();
+        use crate::app::App;
+        a.slint_pointer_pick(STOMP as f32, 0.0);
+        a.slint_pointer_pick((PART + 2) as f32, 0.0);
+        a.slint_pointer_pick((SCENE + 1) as f32, 0.0);
+        a.slint_pointer_pick(FILL as f32, 0.0);
+        let mut got = Vec::new();
+        while let Some(c) = a.sh.cmds.pop() {
+            got.push(c);
+        }
+        assert!(got.contains(&crate::apps::busker::shared::Cmd::Stomp));
+        assert!(got.contains(&crate::apps::busker::shared::Cmd::Part(2)));
+        assert!(got.contains(&crate::apps::busker::shared::Cmd::Fill));
+        assert_eq!(a.cur_scene, 1);
+    }
+
+    #[test]
+    fn roles_are_guessed_from_names() {
+        assert_eq!(guess_role("Analog Drums"), Role::Drums);
+        assert_eq!(guess_role("Clouds"), Role::Fx);
+        assert_eq!(guess_role("Sampler"), Role::Backing);
+        assert_eq!(guess_role("Atlas"), Role::Synth);
+    }
+}
