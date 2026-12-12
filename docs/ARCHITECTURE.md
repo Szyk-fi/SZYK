@@ -1,6 +1,6 @@
 # Architecture: a map of the simulator
 
-For someone new to the code. It says where things live, how the parts meet, and what to run. The rules
+For someone new to the code. A generated map of the same ground (every app, the buses it uses, the host apps, the 10-app set) is [ARCH_MAP.md](ARCH_MAP.md), with a browsable diagram in `arch_map.html`; it is rewritten by `tools/gen_arch_map.py`. It says where things live, how the parts meet, and what to run. The rules
 for one app are in [ADDING_AN_APP.md](ADDING_AN_APP.md) and [../CLAUDE.md](../CLAUDE.md); who may edit
 what is in [../AGENTS.md](../AGENTS.md). The last section lists the known problems, ranked.
 

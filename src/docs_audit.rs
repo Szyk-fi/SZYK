@@ -137,4 +137,21 @@ mod tests {
         assert!(seen >= 3, "the docs should carry generated counts (found {seen})");
         assert!(stale.is_empty(), "{}", stale.join("\n"));
     }
+
+    // ---- Generated architecture map ---------------------------------------------------------------------
+    // docs/ARCH_MAP.md and docs/arch_map.html are written by tools/gen_arch_map.py from the manifests and the
+    // apps' code. This fails when an app was added or changed and the map was not regenerated; with
+    // PORTAMAX_WRITE_ARCH=1 it regenerates instead. Skipped (with a note) where python3 is not installed.
+    #[test]
+    fn the_architecture_map_is_generated_and_current() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut cmd = std::process::Command::new("python3");
+        cmd.arg(root.join("tools/gen_arch_map.py"));
+        if std::env::var("PORTAMAX_WRITE_ARCH").is_err() { cmd.arg("--check"); }
+        let out = match cmd.output() {
+            Ok(o) => o,
+            Err(e) => { eprintln!("python3 not available ({e}): architecture map not checked"); return; }
+        };
+        assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    }
 }
