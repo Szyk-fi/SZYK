@@ -656,3 +656,39 @@ fn an_app_in_the_rack_is_heard_in_the_busker_mix_and_leaves_with_its_slot() {
     }
     assert!(after < 0.01, "a cleared slot must go quiet, got {after}");
 }
+
+#[test]
+fn each_scene_remembers_its_own_rack_and_it_survives_a_save() {
+    use crate::apps::busker::rackui::{CLEAR, PICK, SCENE, SELECT};
+    let mut r = Rig::new();
+    let bus = Arc::clone(r.app.bus.as_ref().unwrap());
+    bus.register("Backing");
+    bus.register("Drumz");
+    // scene A: Backing in slot 0
+    r.app.recall_scene(0);
+    r.app.rack.as_mut().unwrap().assign(0, "Backing", crate::rack::Role::Backing).unwrap();
+    r.app.rack_scenes[0] = Some(r.app.rack.as_ref().unwrap().state());
+    // scene B: an edit through the screen's own codes keeps a different rack
+    r.app.slint_pointer_pick((SCENE + 1) as f32, 0.0);
+    assert!(r.app.rack.as_ref().unwrap().app(0).is_some(), "a scene never edited leaves the rack as it is");
+    r.app.slint_pointer_pick(CLEAR as f32, 0.0);
+    r.app.slint_pointer_pick((SELECT + 1) as f32, 0.0);
+    r.app.slint_pointer_pick(PICK as f32 + 1.0, 0.0);
+    r.app.slint_pointer_pick(CLEAR as f32, 0.0);
+    assert!(r.app.rack_scenes[1].is_some());
+    let in_b = r.app.rack.as_ref().unwrap().state();
+    // back to A: Backing returns; to B: B's rack returns
+    r.app.slint_pointer_pick(SCENE as f32, 0.0);
+    assert_eq!(r.app.rack.as_ref().unwrap().app(0).map(|a| a.0), Some("Backing"));
+    r.app.slint_pointer_pick((SCENE + 1) as f32, 0.0);
+    assert_eq!(r.app.rack.as_ref().unwrap().state(), in_b);
+    // a save and restore keeps both
+    let saved = r.app.instance_params();
+    let mut again = Rig::new();
+    let bus2 = Arc::clone(again.app.bus.as_ref().unwrap());
+    bus2.register("Backing");
+    bus2.register("Drumz");
+    again.app.restore_params(&saved);
+    assert_eq!(again.app.rack_scenes[0], r.app.rack_scenes[0]);
+    assert_eq!(again.app.rack_scenes[1], r.app.rack_scenes[1]);
+}

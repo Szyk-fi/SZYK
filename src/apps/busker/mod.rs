@@ -165,6 +165,8 @@ pub struct BuskerApp {
     pub rack_ui: rackui::RackUi,
     /// Where the apps in the rack publish their dials (the note bus), if the host has one.
     pub notes: Option<Arc<crate::note_bus::NoteBus>>,
+    /// The rack each scene A/B/C brings back (None: never edited, the rack stays as it is).
+    pub rack_scenes: [Option<crate::rack::RackState>; NSCENE],
     bus: Option<Arc<AudioBus>>,
     own: usize,
     input_sel: InputSel,
@@ -229,6 +231,7 @@ impl BuskerApp {
             rack,
             rack_ui: rackui::RackUi::default(),
             notes: None,
+            rack_scenes: std::array::from_fn(|_| None),
             bus,
             own,
             input_sel: InputSel::Auto,
@@ -418,6 +421,20 @@ impl BuskerApp {
             self.sh.v[c].set(self.scenes[k][j]);
         }
         self.send_stages();
+        // A scene that has its own rack brings it back; one never edited leaves the rack as it is.
+        if let (Some(st), Some(rack)) = (self.rack_scenes[k].clone(), self.rack.as_mut()) {
+            let missing = rack.apply(&st);
+            if !missing.is_empty() {
+                self.say(format!("MISSING: {}", missing.join(", ").to_uppercase()));
+            }
+        }
+    }
+
+    /// Keeps the rack as it is now in the scene in use (called after every rack edit).
+    fn keep_rack_in_scene(&mut self) {
+        if let Some(r) = self.rack.as_ref() {
+            self.rack_scenes[self.cur_scene] = Some(r.state());
+        }
     }
 
     /// Hands every stage whose pedal changed a newly built one.
@@ -1044,6 +1061,10 @@ impl App for BuskerApp {
             }
             _ => self.rack_touch(code, v),
         }
+        // mute, solo, level, clear, picker and pick change the rack; selecting and the footswitch row do not
+        if (rackui::MUTE..rackui::STOMP).contains(&code) {
+            self.keep_rack_in_scene();
+        }
     }
     fn slint_extra(&mut self) -> SlintExtra {
         if self.slide.is_some() {
@@ -1082,6 +1103,11 @@ impl App for BuskerApp {
         for (k, sc) in self.scenes.iter().enumerate() {
             v.push(Param { label: format!("Busker scene {}", SCENES[k]), value: sc.iter().map(|x| format!("{x}")).collect::<Vec<_>>().join(" "), norm: None });
         }
+        for (k, st) in self.rack_scenes.iter().enumerate() {
+            if let Some(json) = st.as_ref().and_then(|s| serde_json::to_string(s).ok()) {
+                v.push(Param { label: format!("Busker rack scene {}", SCENES[k]), value: json, norm: None });
+            }
+        }
         v
     }
     fn restore_params(&mut self, saved: &[Param]) {
@@ -1093,6 +1119,9 @@ impl App for BuskerApp {
                 if let (Some(s), true) = (Song::from_text(&p.value), (1..=NSONG).contains(&k)) {
                     self.songs[k - 1] = s;
                 }
+            }
+            if let Some(k) = p.label.strip_prefix("Busker rack scene ").and_then(|k| SCENES.iter().position(|s| *s == k)) {
+                self.rack_scenes[k] = serde_json::from_str(&p.value).ok();
             }
             if let Some(k) = p.label.strip_prefix("Busker scene ").and_then(|k| SCENES.iter().position(|s| *s == k)) {
                 let v: Vec<f32> = p.value.split_whitespace().filter_map(|x| x.parse().ok()).collect();
