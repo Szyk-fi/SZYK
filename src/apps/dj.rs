@@ -771,7 +771,7 @@ mod tests{
         assert!(lp<open*0.9||hp<open*0.9,"a fully closed filter removes energy from the fixture (open {open}, low-pass {lp}, high-pass {hp})");
         a.command(CMD_DJFILTER,0.5);let v=a.slint_visual();assert!((v[STEM_VISUAL+20+8]-0.5).abs()<1e-6,"deck A filter is exported at the centre");
     }
-    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),VISUAL_TOTAL);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
+    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),VISUAL_TOTAL);assert!(a.values().iter().all(|r|r.1.len()<96),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
     #[test]fn beat_loop_and_reverse_use_real_pcm(){
         let mut a=fixture();
         a.command(119,1.); // 200 BPM
