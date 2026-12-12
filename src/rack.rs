@@ -55,6 +55,19 @@ pub enum Role {
 }
 
 impl Role {
+    /// The next role in the order the RACK page steps through.
+    pub fn next(self) -> Role {
+        match self {
+            Role::Input => Role::Synth,
+            Role::Synth => Role::Drums,
+            Role::Drums => Role::Backing,
+            Role::Backing => Role::Loops,
+            Role::Loops => Role::Fx,
+            Role::Fx => Role::Seq,
+            Role::Seq => Role::Input,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Role::Input => "INPUT",
@@ -179,6 +192,12 @@ impl Rack {
     }
     pub fn soloed(&self, slot: usize) -> bool {
         self.shared.slots.get(slot).is_some_and(|s| s.solo.load(Relaxed))
+    }
+    /// Steps the slot's role (a label and colour only; the roles guessed from names can be wrong).
+    pub fn cycle_role(&mut self, slot: usize) {
+        if let Some(Some((_, role))) = self.info.get_mut(slot) {
+            *role = role.next();
+        }
     }
     pub fn dest(&self, slot: usize) -> u8 {
         self.shared.slots.get(slot).map_or(MAIN, |s| s.dest.load(Relaxed))
@@ -398,6 +417,19 @@ mod tests {
         assert_eq!(dest_label(MAIN | OUT2), "Main + Out 2");
         r.set_dest(0, 0);
         assert_eq!(r.dest(0), MAIN, "no destination at all is refused");
+    }
+
+    #[test]
+    fn a_wrong_role_guess_can_be_stepped_through_all_seven_and_back() {
+        let (mut r, _, _) = setup();
+        r.assign(0, "Drums", Role::Synth).unwrap();
+        let start = r.app(0).unwrap().1;
+        for _ in 0..7 {
+            r.cycle_role(0);
+        }
+        assert_eq!(r.app(0).unwrap().1, start);
+        r.cycle_role(3);
+        assert!(r.app(3).is_none(), "an empty slot has no role to step");
     }
 
     #[test]

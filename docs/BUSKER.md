@@ -16,7 +16,8 @@ Busker can load other installed apps into a **rack** of eight slots and mix them
 * **ROUTE:** Busker's input, and the note outputs of the rack apps (including MIDI Out ports), step to the next destination with a tap.
 * **SET:** the eight songs; a tap loads one.
 * **Scenes** A to C remember the rack (apps, levels, mute, solo, outputs) and save with the setlist.
-* Not built yet: RACK and MIDI pages, OPEN FULL APP, portrait, the apps' own dials per scene, Busker's private copies of apps. Nobody has run these screens in the real simulator yet.
+* **RACK:** one row per loaded app with its role and output; a tap steps the role label (the guess from the app's name can be wrong). **MIDI:** every MIDI output port and which note outputs play it (read only; send a note output to a port on ROUTE).
+* Not built yet: OPEN FULL APP, portrait, the apps' own dials per scene, Busker's private copies of apps. Nobody has run these screens in the real simulator yet.
 
 ## What it is not (read this first)
 
