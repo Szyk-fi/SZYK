@@ -150,7 +150,9 @@ slint::slint! {
         in property <string> host-return-label;
         callback host-return();
         in-out property <bool> dj-portrait: false;
-        portrait-panel: ((root.dj-active && root.dj-portrait) || (root.psyche-active && root.psyche-portrait) || (root.liquid-active && root.liquid-portrait)) && root.rk3588-screen-only;
+        in-out property <bool> busker-portrait: false;
+        callback busker-rotate(bool);
+        portrait-panel: ((root.dj-active && root.dj-portrait) || (root.busker-active && root.busker-portrait) || (root.psyche-active && root.psyche-portrait) || (root.liquid-active && root.liquid-portrait)) && root.rk3588-screen-only;
         out property <bool> psyche-active: !root.on-home && !root.splash-active && root.active-app-name == "PSYCHE";
         in-out property <bool> psyche-portrait:false;
         changed psyche-active => { if !root.psyche-active && root.psyche-portrait {root.psyche-portrait=false;root.psyche-rotate(false);} }
@@ -160,6 +162,7 @@ slint::slint! {
         callback psyche-action(int,float);
         callback psyche-touch(float,float);
         callback psyche-rotate(bool);
+        changed busker-active => { if !root.busker-active && root.busker-portrait { root.busker-portrait = false; root.busker-rotate(false); } }
         changed dj-active => { if !root.dj-active && root.dj-portrait { root.dj-portrait = false; root.dj-rotate(false); } }
         in property <[string]> dj-state: ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
         in property <[float]> dj-values: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
@@ -1429,7 +1432,9 @@ slint::slint! {
             x:0px; y:0px; width:root.display-width; height:root.body-height;
             text:root.busker-text; num:root.busker-num; picker:root.busker-picker;
             clock:root.busker-text[32]; part:Math.round(root.busker-num[48]); scene:Math.round(root.busker-num[49]);
+            portrait:root.busker-portrait;
             action(i,v)=>{root.busker-action(i,v);}
+            rotate(v)=>{root.busker-portrait=v;root.busker-rotate(v);}
         }
         if root.host-return-label != "" && !root.on-home : Rectangle {
             x:root.display-width - 168px; y:6px; width:160px; height:40px; border-radius:20px; background:#ffb300;

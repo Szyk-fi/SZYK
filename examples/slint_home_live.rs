@@ -920,6 +920,16 @@ fn main() {
             }
         }
     });
+    let busker_rotate_window=ui.as_weak();
+    ui.on_busker_rotate(move |portrait|{
+        if let Some(ui)=busker_rotate_window.upgrade(){
+            if ui.get_rk3588_screen_only(){
+                let scale=ui.window().scale_factor();
+                let (w,h)=if portrait{(540.0_f32,960.0_f32)}else{(960.0_f32,540.0_f32)};
+                ui.window().set_size(slint::PhysicalSize::new((w*scale).round() as u32,(h*scale).round() as u32));
+            }
+        }
+    });
     let apps_for_psyche=Rc::clone(&apps);
     let active_for_psyche=Rc::clone(&active);
     ui.on_psyche_action(move |cmd,value|{
