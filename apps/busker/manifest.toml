@@ -1,7 +1,7 @@
 id = "busker"
 name = "Busker"
 category = "instrument"
-description = "A one-person show: guitar in, Pedalboard pedals, a tuner, four bar-synced loop tracks, a drummer with eight grooves, and SHADOW, a bass and drums that follow your chords and dynamics and stop when you stop. A setlist on one footswitch, feedback notches and a limiter."
+description = "A live-performance host: load other apps into a rack (drums, backing, synths, FX, sequencers), route and mix them to extra outputs, with a guitar chain, four loops, SHADOW and a one-footswitch setlist."
 audio_outputs = ["Busker"]
 audio_in = true
 audio_in_ports = ["Guitar In"]

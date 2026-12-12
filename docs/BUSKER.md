@@ -7,6 +7,17 @@ footswitch. A limiter and a feedback hunter keep the PA safe. The mix is publish
 
 Code: `src/apps/busker/`. Manifest: `apps/busker/manifest.toml`.
 
+## Busker as a live host (2026-12-12, new)
+
+Busker can load other installed apps into a **rack** of eight slots and mix them with its own show. Nothing is embedded: a slot listens to the app's published audio on the audio bus, as Synth Host and the effect apps do, so the app is unchanged and still opens and patches on its own (code: `src/rack.rs`, screen model `src/apps/busker/rackui.rs`, panel `examples/slint_common/busker_panel.slint`).
+
+* **PERFORM:** tap an empty card to pick an app; level bar, mute per card; a second tap on a loaded card opens **FOCUS** (that app's own dials from the note bus, MUTE, SOLO, OUT, CLEAR, BACK). The bottom row is scenes A to C, the five parts, FILL and the STOMP.
+* **OUT:** each slot goes to Main (the Busker mix), Out 2 (device outputs 3-4), Out 3 (5-6) or Main plus one of them. Needs a device with more than two outputs (`src/out_pairs.rs`); Busker's own guitar, loops and band stay on Main. Only tested on synthetic 4-channel buffers.
+* **ROUTE:** Busker's input, and the note outputs of the rack apps (including MIDI Out ports), step to the next destination with a tap.
+* **SET:** the eight songs; a tap loads one.
+* **Scenes** A to C remember the rack (apps, levels, mute, solo, outputs) and save with the setlist.
+* Not built yet: RACK and MIDI pages, OPEN FULL APP, portrait, the apps' own dials per scene, Busker's private copies of apps. Nobody has run these screens in the real simulator yet.
+
 ## What it is not (read this first)
 
 * **Nobody has heard it.** Every sound claim below is backed by tests that render the engine (finite, below 1.0, no
