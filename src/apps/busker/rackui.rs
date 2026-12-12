@@ -35,10 +35,12 @@ pub const DIAL: i32 = 500;
 pub const DIALS: usize = 8;
 /// Next (value > 0) or previous page of dials.
 pub const PAGE: i32 = 520;
-/// Show page `k` of the top row (0 PERFORM, 2 ROUTE; RACK, MIDI and SET are not built and are ignored).
+/// Show page `k` of the top row (0 PERFORM, 2 ROUTE, 4 SET; RACK and MIDI are not built and are ignored).
 pub const TAB: i32 = 530;
 /// Route row `k` (0..8): row 0 is Busker's own input, the rest are the rack apps' note outputs. A tap steps it on.
 pub const ROUTE: i32 = 540;
+/// Load song `k` of the setlist (the SET page's rows).
+pub const SONG: i32 = 550;
 /// Route rows one page shows.
 pub const ROUTES: usize = 8;
 /// The most apps the picker lists at once.
@@ -74,7 +76,7 @@ pub struct RackUi {
     /// The big-dials screen for the selected app.
     pub focus: bool,
     pub page: usize,
-    /// 0 = PERFORM, 2 = ROUTE.
+    /// 0 = PERFORM, 2 = ROUTE, 4 = SET.
     pub tab: usize,
 }
 
@@ -96,7 +98,7 @@ pub struct RackView {
     /// This page's dials: (label, value text, place on its range), at most `DIALS`.
     pub dials: Vec<(String, String, f32)>,
     pub tab: usize,
-    /// Route rows: (what is routed, where it goes now).
+    /// The list rows of the ROUTE page (what is routed, where it goes now) or of the SET page (song, its settings).
     pub route: Vec<(String, String)>,
 }
 
@@ -129,7 +131,7 @@ impl RackUi {
             BACK => self.focus = false,
             c if (TAB..TAB + 5).contains(&c) => {
                 let k = (c - TAB) as usize;
-                if k == 0 || k == 2 {
+                if k == 0 || k == 2 || k == 4 {
                     self.tab = k;
                     self.picking = None;
                     self.focus = false;
@@ -237,6 +239,9 @@ mod tests {
         assert_eq!((ui.tab, ui.picking), (2, None));
         ui.command(&mut r, &c, TAB + 1, 0.0);
         assert_eq!(ui.tab, 2, "RACK is not built yet");
+        ui.command(&mut r, &c, TAB + 4, 0.0);
+        assert_eq!(ui.tab, 4);
+        ui.command(&mut r, &c, TAB + 2, 0.0);
         let rows = vec![("Busker input".to_string(), "TEST GUITAR".to_string())];
         assert_eq!(ui.view(&r, &c, &[], &rows).route, rows);
         ui.command(&mut r, &c, TAB, 0.0);

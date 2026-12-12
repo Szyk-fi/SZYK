@@ -315,10 +315,27 @@ impl BuskerApp {
         rows
     }
 
+    /// The SET page's rows: the eight songs, the one loaded marked.
+    fn song_rows(&self) -> Vec<(String, String)> {
+        let now = self.song();
+        self.songs
+            .iter()
+            .enumerate()
+            .map(|(k, s)| {
+                let label = format!("{}SONG {}", if k == now { "\u{25b6} " } else { "" }, k + 1);
+                (label, format!("{:.0} BPM \u{b7} {} \u{b7} bass {}", s.tempo, STYLES[(s.style as usize).min(STYLES.len() - 1)], BSTYLES[(s.bstyle as usize).min(BSTYLES.len() - 1)]))
+            })
+            .collect()
+    }
+
     /// What the Perform screen draws.
     pub fn rack_view(&self) -> Option<rackui::RackView> {
         let dials = if self.rack_ui.focus { self.rack_dials() } else { Vec::new() };
-        let route: Vec<(String, String)> = if self.rack_ui.tab == 2 { self.route_rows().into_iter().map(|r| (r.0, r.1)).collect() } else { Vec::new() };
+        let route: Vec<(String, String)> = match self.rack_ui.tab {
+            2 => self.route_rows().into_iter().map(|r| (r.0, r.1)).collect(),
+            4 => self.song_rows(),
+            _ => Vec::new(),
+        };
         self.rack.as_ref().map(|r| self.rack_ui.view(r, &self.rack_candidates(), &dials, &route))
     }
 
@@ -1054,6 +1071,11 @@ impl App for BuskerApp {
                     }
                     None => {}
                 }
+            }
+            c if (rackui::SONG..rackui::SONG + NSONG as i32).contains(&c) => {
+                let k = (c - rackui::SONG) as usize;
+                self.set_ctl(C_SONG, k as f32);
+                self.say(format!("SONG {}", k + 1));
             }
             rackui::PAGE => {
                 let pages = self.rack_dials().len().div_ceil(rackui::DIALS).max(1);
