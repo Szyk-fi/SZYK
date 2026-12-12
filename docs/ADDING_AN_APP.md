@@ -77,7 +77,11 @@ code, not pseudocode) and its `apps/<id>/manifest.toml`, plus:
    manifest through the real registry, so a missing `create`, a manifest
    with no code, a duplicate id or a note output that can't be routed fails
    there, with the app's name.
-5. **Commit.** One commit per app is fine.
+5. **Regenerate the architecture map.** `python3 tools/gen_arch_map.py` rewrites
+   [ARCH_MAP.md](ARCH_MAP.md) and `arch_map.html` (which buses the app uses, what it
+   embeds). `cargo test` fails while they are stale. `tools/gen_counts.sh` and
+   `tools/gen_app_ports.sh` run it as well.
+6. **Commit.** One commit per app is fine.
 
 Not drag-and-drop in one respect: the code is compiled in, so a new `.rs`
 file needs a rebuild. A data-only instrument (an Atlas patch) needs no code
