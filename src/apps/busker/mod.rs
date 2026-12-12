@@ -298,10 +298,25 @@ impl BuskerApp {
             .collect()
     }
 
+    /// The Route page's rows: Busker's own input first, then the note outputs of the apps in the rack, each with
+    /// where it plays now. Returns (what, where now, note-source index) with the index None for the input row.
+    fn route_rows(&self) -> Vec<(String, String, Option<usize>)> {
+        let mut rows = vec![("Busker input".to_string(), self.input_label(), None)];
+        let (Some(n), Some(rack)) = (self.notes.as_ref(), self.rack.as_ref()) else { return rows };
+        let apps: Vec<&str> = (0..crate::rack::MAX_SLOTS).filter_map(|s| rack.app(s).map(|a| a.0)).collect();
+        for (i, (name, owner, route)) in n.sources().into_iter().enumerate() {
+            if apps.contains(&owner.as_str()) && rows.len() < rackui::ROUTES {
+                rows.push((format!("{name} notes"), n.route_name(route.load(Relaxed)), Some(i)));
+            }
+        }
+        rows
+    }
+
     /// What the Perform screen draws.
     pub fn rack_view(&self) -> Option<rackui::RackView> {
         let dials = if self.rack_ui.focus { self.rack_dials() } else { Vec::new() };
-        self.rack.as_ref().map(|r| self.rack_ui.view(r, &self.rack_candidates(), &dials))
+        let route: Vec<(String, String)> = if self.rack_ui.tab == 2 { self.route_rows().into_iter().map(|r| (r.0, r.1)).collect() } else { Vec::new() };
+        self.rack.as_ref().map(|r| self.rack_ui.view(r, &self.rack_candidates(), &dials, &route))
     }
 
     pub fn with_slide(mut self) -> Self {
@@ -974,10 +989,17 @@ impl App for BuskerApp {
         let part = (st.part.load(Relaxed) as usize).min(4);
         let mut text = v.text;
         text.push(format!("S{} {} {:.0} \u{b7} {:02}:{:02}", self.song() + 1, PARTS[part], self.sh.get(C_TEMPO), s / 60 % 60, s % 60));
-        text.extend(v.dials.iter().flat_map(|d| [d.0.clone(), d.1.clone()]));
+        // Fixed offsets, so every list is padded to its full length: 8 dials (label, value), then 8 route rows.
+        let mut dials = v.dials;
+        dials.resize(rackui::DIALS, (String::new(), String::new(), 0.0));
+        let mut route = v.route;
+        route.resize(rackui::ROUTES, (String::new(), String::new()));
+        text.extend(dials.iter().flat_map(|d| [d.0.clone(), d.1.clone()]));
+        text.extend(route.iter().flat_map(|d| [d.0.clone(), d.1.clone()]));
         let mut num = v.num;
         num.extend([part as f32, self.cur_scene as f32, v.focus as u8 as f32, v.page as f32, v.pages as f32]);
-        num.extend(v.dials.iter().map(|d| d.2));
+        num.extend(dials.iter().map(|d| d.2));
+        num.push(v.tab as f32);
         Some((text, num, v.picker))
     }
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {
@@ -1003,6 +1025,17 @@ impl App for BuskerApp {
                 let idx = self.rack_ui.page * rackui::DIALS + (c - rackui::DIAL) as usize;
                 if let (Some(n), Some(slot)) = (self.notes.as_ref(), self.dial_slot()) {
                     n.adjust_instrument_setting(slot, idx, v as i32);
+                }
+            }
+            c if (rackui::ROUTE..rackui::ROUTE + rackui::ROUTES as i32).contains(&c) => {
+                match self.route_rows().get((c - rackui::ROUTE) as usize) {
+                    Some((_, _, None)) => self.edit(C_SOURCE, 1),
+                    Some((_, _, Some(i))) => {
+                        if let Some(n) = self.notes.as_ref() {
+                            n.step_source(*i, 1);
+                        }
+                    }
+                    None => {}
                 }
             }
             rackui::PAGE => {

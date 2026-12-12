@@ -90,15 +90,17 @@ export component BuskerPanel inherits Rectangle {
     property <float> k: root.width / 640px;
     property <int> sel-slot: root.num[4] > 0.5 ? 0 : root.num[10] > 0.5 ? 1 : root.num[16] > 0.5 ? 2 : root.num[22] > 0.5 ? 3 : root.num[28] > 0.5 ? 4 : root.num[34] > 0.5 ? 5 : root.num[40] > 0.5 ? 6 : 7;
     background:#000000;
+    property <int> tab: Math.round(root.num[61]);
     for p[i] in ["PERFORM", "RACK", "ROUTE", "MIDI", "SET"] : BKButton {
-        x:(8px + i*70px)*root.k; y:4px*root.k; width:64px*root.k; height:32px*root.k; k:root.k; label:p; lit:i == 0;
+        x:(8px + i*70px)*root.k; y:4px*root.k; width:64px*root.k; height:32px*root.k; k:root.k; label:p; lit:i == root.tab; opacity: (i == 0 || i == 2) ? 1.0 : 0.4;
+        activate => { root.action(530 + i, 0); }
     }
     Text { x:parent.width - 250px*root.k; y:0px; width:242px*root.k; height:40px*root.k; text:root.clock; color:#ffb300; font-size:11px*root.k; horizontal-alignment:right; vertical-alignment:center; }
     Rectangle { y:40px*root.k; height:1px; background:#1c1c1c; }
     // the rack: two columns by four rows; the picker covers the right half when it is open
-    property <bool> focused: root.num[50] > 0.5;
+    property <bool> focused: root.num[50] > 0.5 && root.tab == 0;
     for s[i] in 8 : BKCard {
-        visible: !root.focused;
+        visible: !root.focused && root.tab == 0;
         x:(8px + mod(i, 2)*(316px))*root.k;
         y:(48px + floor(i/2)*65px)*root.k; width:308px*root.k; height:57px*root.k; k:root.k;
         occupied:root.num[i*6+5] > 0.5; selected:root.num[i*6+4] > 0.5; level:root.num[i*6]; muted:root.num[i*6+1] > 0.5; solo:root.num[i*6+2] > 0.5; peak:root.num[i*6+3];
@@ -106,6 +108,13 @@ export component BuskerPanel inherits Rectangle {
         select => { root.action(400 + i, 0); }
         mute => { root.action(410 + i, 0); }
         set-level(v) => { root.action(430 + i, v); }
+    }
+    if root.tab == 2 : Rectangle {
+        Text { x:12px*root.k; y:46px*root.k; text:"Tap a row to send it somewhere else"; color:#777777; font-size:9px*root.k; }
+        for r[i] in 8 : Rectangle { x:8px*root.k; y:(58px + i*30px)*root.k; width:624px*root.k; height:26px*root.k; border-radius:6px*root.k; background:#101010; visible: root.text[49 + i*2] != "";
+            Text { x:10px*root.k; width:280px*root.k; text:root.text[49 + i*2]; color:#ffffff; font-size:11px*root.k; vertical-alignment:center; overflow:elide; }
+            Text { x:300px*root.k; width:300px*root.k; text:root.text[50 + i*2] + "  \u{203a}"; color:#ffb300; font-size:11px*root.k; vertical-alignment:center; horizontal-alignment:right; overflow:elide; }
+            TouchArea { clicked => { root.action(540 + i, 0); } } }
     }
     if root.focused : Rectangle {
         // the rail: every slot, tap to switch app, the selected one outlined

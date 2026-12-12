@@ -35,6 +35,12 @@ pub const DIAL: i32 = 500;
 pub const DIALS: usize = 8;
 /// Next (value > 0) or previous page of dials.
 pub const PAGE: i32 = 520;
+/// Show page `k` of the top row (0 PERFORM, 2 ROUTE; RACK, MIDI and SET are not built and are ignored).
+pub const TAB: i32 = 530;
+/// Route row `k` (0..8): row 0 is Busker's own input, the rest are the rack apps' note outputs. A tap steps it on.
+pub const ROUTE: i32 = 540;
+/// Route rows one page shows.
+pub const ROUTES: usize = 8;
 /// The most apps the picker lists at once.
 pub const PICK_MAX: usize = 16;
 
@@ -68,8 +74,12 @@ pub struct RackUi {
     /// The big-dials screen for the selected app.
     pub focus: bool,
     pub page: usize,
+    /// 0 = PERFORM, 2 = ROUTE.
+    pub tab: usize,
 }
 
+/// Layout handed to the panel by `BuskerApp::slint_panel`: text = 8 slots x 4, clock, 8 dials x (label, value), 8 route rows x (what, where);
+/// numbers = 8 slots x 6, part, scene, focus, page, pages, 8 dial places, tab.
 /// Everything the panel draws, flat, so a Slint model can take it as it is.
 #[derive(Default, Debug, PartialEq)]
 pub struct RackView {
@@ -85,6 +95,9 @@ pub struct RackView {
     pub pages: usize,
     /// This page's dials: (label, value text, place on its range), at most `DIALS`.
     pub dials: Vec<(String, String, f32)>,
+    pub tab: usize,
+    /// Route rows: (what is routed, where it goes now).
+    pub route: Vec<(String, String)>,
 }
 
 impl RackUi {
@@ -114,6 +127,14 @@ impl RackUi {
                 self.focus = false;
             }
             BACK => self.focus = false,
+            c if (TAB..TAB + 5).contains(&c) => {
+                let k = (c - TAB) as usize;
+                if k == 0 || k == 2 {
+                    self.tab = k;
+                    self.picking = None;
+                    self.focus = false;
+                }
+            }
             PICKER => {
                 self.picking = match self.picking {
                     Some(_) => None,
@@ -135,8 +156,10 @@ impl RackUi {
         None
     }
 
-    pub fn view(&self, rack: &Rack, candidates: &[String], dials: &[(String, String, f32)]) -> RackView {
+    pub fn view(&self, rack: &Rack, candidates: &[String], dials: &[(String, String, f32)], route: &[(String, String)]) -> RackView {
         let mut v = RackView::default();
+        v.tab = self.tab;
+        v.route = route.iter().take(ROUTES).cloned().collect();
         v.focus = self.focus && rack.app(self.selected).is_some();
         v.pages = dials.len().div_ceil(DIALS).max(1);
         v.page = self.page.min(v.pages - 1);
@@ -179,7 +202,7 @@ mod tests {
         let (mut r, mut ui, c) = setup();
         assert!(ui.command(&mut r, &c, SELECT + 2, 0.0).is_none());
         assert_eq!(ui.picking, Some(2));
-        assert_eq!(ui.view(&r, &c, &[]).picker, c);
+        assert_eq!(ui.view(&r, &c, &[], &[]).picker, c);
         assert!(ui.command(&mut r, &c, PICK + 1, 0.0).is_none());
         assert_eq!(r.app(2), Some(("Atlas", Role::Synth)));
         assert_eq!(ui.picking, None);
@@ -195,15 +218,29 @@ mod tests {
         ui.command(&mut r, &c, SELECT, 0.0);
         assert!(ui.focus);
         let dials: Vec<_> = (0..11).map(|i| (format!("D{i}"), "0".to_string(), 0.5)).collect();
-        let v = ui.view(&r, &c, &dials);
+        let v = ui.view(&r, &c, &dials, &[]);
         assert!(v.focus && v.pages == 2 && v.dials.len() == 8);
         ui.page = 1;
-        assert_eq!(ui.view(&r, &c, &dials).dials.len(), 3);
+        assert_eq!(ui.view(&r, &c, &dials, &[]).dials.len(), 3);
         ui.command(&mut r, &c, SELECT + 3, 0.0);
         assert!(!ui.focus && ui.page == 0, "an empty card opens the picker, not focus");
         ui.command(&mut r, &c, SELECT, 0.0);
         ui.command(&mut r, &c, BACK, 0.0);
         assert!(!ui.focus);
+    }
+
+    #[test]
+    fn only_the_built_tabs_switch_and_leaving_perform_closes_focus_and_the_picker() {
+        let (mut r, mut ui, c) = setup();
+        ui.command(&mut r, &c, SELECT, 0.0);
+        ui.command(&mut r, &c, TAB + 2, 0.0);
+        assert_eq!((ui.tab, ui.picking), (2, None));
+        ui.command(&mut r, &c, TAB + 1, 0.0);
+        assert_eq!(ui.tab, 2, "RACK is not built yet");
+        let rows = vec![("Busker input".to_string(), "TEST GUITAR".to_string())];
+        assert_eq!(ui.view(&r, &c, &[], &rows).route, rows);
+        ui.command(&mut r, &c, TAB, 0.0);
+        assert_eq!(ui.tab, 0);
     }
 
     #[test]
@@ -220,7 +257,7 @@ mod tests {
         assert!(r.soloed(0));
         ui.command(&mut r, &c, LEVEL, 0.25);
         assert_eq!(r.level(0), 0.25);
-        let v = ui.view(&r, &c, &[]);
+        let v = ui.view(&r, &c, &[], &[]);
         assert_eq!(v.text[0], "Analog Drums");
         assert_eq!(v.text[3], "25%");
         assert_eq!(v.num[5], 1.0);
