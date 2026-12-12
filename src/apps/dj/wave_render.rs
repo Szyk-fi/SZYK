@@ -192,7 +192,7 @@ pub fn detail(t: &Table, look: &Look, centre: f64, span: f64, w: usize, h: usize
             }
             if a >= 0.0 && (a as usize) < w {
                 for y in 0..h {
-                    for dx in 0..3usize {
+                    for dx in 0..2usize {
                         if (a as usize) + dx < w {
                             put(&mut px, w, a as usize + dx, y, PAD[n], 1.0);
                         }

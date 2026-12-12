@@ -36,10 +36,18 @@ const STEM_BASE:usize=LIB_BASE+4+8*LIB_ROWS_PER_TRACK;
 /// (EXTRA_BASE, EXTRA_VISUAL) so the indices the rest of the panel reads never move.
 const LIB_PAGE:usize=14;
 const EXTRA_BASE:usize=STEM_BASE+DECKS;
-const MODEL_ROWS:usize=EXTRA_BASE+(LIB_PAGE-8)*LIB_ROWS_PER_TRACK;
+/// Chord labels: per deck 8 visible chord segments, then per deck the chord under each of the 8 chop pads.
+const CHORD_BASE:usize=EXTRA_BASE+(LIB_PAGE-8)*LIB_ROWS_PER_TRACK;
+const MODEL_ROWS:usize=CHORD_BASE+64;
 const EXTRA_VISUAL:usize=STEM_VISUAL+20+12;
 /// Four key-lock flags sit after the extra library rows.
 const KEYLOCK_VISUAL:usize=EXTRA_VISUAL+2*(LIB_PAGE-8);
+/// Then, per deck, where the chop start and slice-end lines sit across the waveform picture (0..1, 0 = not shown),
+/// where the loop in and out lines sit, and up to 8 chord segments (start, end) in view.
+const CHOPVIEW:usize=KEYLOCK_VISUAL+4;
+const LOOPVIEW:usize=CHOPVIEW+8;
+const CHORDVIEW:usize=LOOPVIEW+8;
+const VISUAL_TOTAL:usize=CHORDVIEW+64;
 // slint_visual layout after the four decks: 20 library floats, then each deck's four stem gains.
 const STEM_VISUAL:usize=4*VISUAL_PER_DECK+20;
 // Command codes for the library (kept clear of the deck ops at 100..=199).
@@ -50,6 +58,8 @@ const CMD_MATCH:i32=99;
 const CMD_STEM_BANK:i32=39;  // the STEMS bank is index 5; 35..=38 are crossfader curves so it cannot ride on 30+bank
 const CMD_DJFILTER:i32=264;  // 264 + deck: one-knob DJ filter, 0 low-pass .. 0.5 off .. 1 high-pass
 const CMD_PADMODE:i32=248;   // 248 + deck*4 + mode: 0 CUE, 1 CHOP, 2 LOOP, 3 ROLL
+const CMD_CHOPSET:i32=310;   // 310 + deck*2 + (0 start of the first slice, 1 end of it): drag a flag, value is the position across the picture
+const CMD_LOOPSET:i32=318;   // 318 + deck*2 + (0 loop in, 1 loop out)
 const CMD_KEYLOCK:i32=302;  // 302 + deck: toggle key lock (tempo changes without changing pitch)
 const CMD_PAD:i32=270;       // 270 + deck*8 + pad: a pad press, meaning depends on the deck's pad mode
 const CMD_ZOOM:i32=240;      // 240 + deck*2 + (0 zoom out, 1 zoom in): beats across the waveform, halved or doubled
@@ -80,6 +90,16 @@ impl Deck {
     fn position(&self)->f32{self.clip.as_ref().map_or(0.,|c|(self.pos/c.samples.len().max(1) as f64).clamp(0.,1.) as f32)}
     fn seconds(&self)->f64{self.clip.as_ref().map_or(0.,|c|self.pos/c.rate as f64)}
     fn period(&self)->f64{60./self.bpm as f64}
+    /// Centre and width, in seconds, of what the detail waveform shows (must match slint_images).
+    fn view(&self)->(f64,f64){(self.seconds(),(self.zoom as f64*self.period()).clamp(0.5,300.))}
+    /// Where a time sits across the detail picture, 0..1 when it is in view.
+    fn frac(&self,t:f64)->f32{let (c,sp)=self.view();((t-c)/sp+0.5) as f32}
+    /// The time under a position across the picture, snapped to sixteenth beats when there is a grid.
+    fn time_at(&self,v:f32)->f64{let (c,sp)=self.view();let t=c-sp/2.+v.clamp(0.,1.) as f64*sp;
+        if self.grid_valid{let p=self.period();(((t/p-self.anchor as f64)*16.).round()/16.+self.anchor as f64)*p}else{t}}
+    /// Chord segments in view: (start frac, end frac, name), at most 8.
+    fn chords_in_view(&self)->Vec<(f32,f32,String)>{let (c,sp)=self.view();let (lo,hi)=(c-sp/2.,c+sp/2.);
+        self.analysis.chords.iter().filter(|h|h.end as f64>lo&&(h.start as f64)<hi).take(8).map(|h|(self.frac(h.start as f64).clamp(0.,1.),self.frac(h.end as f64).clamp(0.,1.),h.name())).collect()}
     fn beat(&self)->f64{self.seconds()/self.period()-self.anchor as f64}
     fn snapped(&self,pos:f64)->f64{
         if !self.quantize||!self.grid_valid{return pos}
@@ -185,7 +205,7 @@ impl DjApp {
         {let mut d=self.decks[k].lock().unwrap();if d.busy{return}d.busy=true;d.playing=false;d.status="Loading…".into();}
         let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0,|d|d.as_secs());
         self.lib.record_play(&path,now);
-        let tx=self.tx.clone();thread::spawn(move||{let path=path.canonicalize().unwrap_or(path);let result=decode::load(&path).map(|c|{let w=waveform(&c);let a=analysis::analyze(&c);let p=prep::load(&path,c.samples.len() as f64/c.rate as f64);let tab=Arc::new(wave_render::Table::from_frames(c.samples.len(),c.rate,|i|c.samples.at(i)));(c,w,a,path,p,tab)});let _=tx.send(Work::Loaded(k,result));});}
+        let tx=self.tx.clone();thread::spawn(move||{let path=path.canonicalize().unwrap_or(path);let result=decode::load(&path).map(|c|{let w=waveform(&c);let mut a=analysis::analyze(&c);a.chords=analysis::detect_chords(&c,a.bpm,a.anchor,a.confidence>=0.12);let p=prep::load(&path,c.samples.len() as f64/c.rate as f64);let tab=Arc::new(wave_render::Table::from_frames(c.samples.len(),c.rate,|i|c.samples.at(i)));(c,w,a,path,p,tab)});let _=tx.send(Work::Loaded(k,result));});}
     fn poll(&mut self){while let Ok(w)=self.rx.try_recv(){match w{
         Work::Library(f)=>{self.scanning=false;self.lib.merge_scan(f);self.page=0;self.rebuild_view();self.save_library();self.status=if self.lib.tracks.is_empty(){"No audio in media/ (or PORTAMAX_MEDIA_DIR)".into()}else{format!("{} tracks",self.lib.tracks.len())};self.analyse_pending();}
         Work::Analysed(path,bpm,key,energy)=>{self.lib.apply_analysis(&path,bpm,key,energy);self.saved_at+=1;if self.saved_at%12==0{self.save_library();}if self.query.sort!=library::Sort::Title||self.query.filter==library::Filter::New{self.rebuild_view();}}
@@ -256,6 +276,13 @@ impl DjApp {
             CMD_FILTER=>{use library::Filter::*;self.query.filter=match self.query.filter{All=>History,History=>New,New=>All};self.page=0;self.rebuild_view();},
             CMD_STEM_BANK=>{if self.bank!=5{self.bank=5;self.focus=0;}},
             CMD_STEM..=239=>self.stem_command(cmd,v),
+            CMD_CHOPSET..=317=>{let k=((cmd-CMD_CHOPSET)/2) as usize;let end=(cmd-CMD_CHOPSET)%2==1;if k<DECKS{let mut d=self.decks[k].lock().unwrap();
+                let rate=d.clip.as_ref().map_or(0.,|c|c.rate as f64);
+                if d.pad_mode==1&&rate>0.{let t=d.time_at(v).max(0.);
+                    if end{let beats=((t-d.chop_origin/rate)/d.period()*16.).round()/16.;d.chop_beats=(beats as f32).clamp(0.0625,8.);}else{d.chop_origin=t*rate;}}}},
+            CMD_LOOPSET..=325=>{let k=((cmd-CMD_LOOPSET)/2) as usize;let out=(cmd-CMD_LOOPSET)%2==1;if k<DECKS{let mut d=self.decks[k].lock().unwrap();
+                if let (Some((a,b)),Some(c))=(d.loop_range,d.clip.as_ref()){let (rate,len)=(c.rate as f64,c.samples.len() as f64);let t=(d.time_at(v)*rate).clamp(0.,len);
+                    d.loop_range=Some(if out{(a,t.max(a+32.).min(len))}else{(t.min(b-32.).max(0.),b)});}}},
             CMD_KEYLOCK..=305=>{let k=(cmd-CMD_KEYLOCK) as usize;if k<DECKS{let mut d=self.decks[k].lock().unwrap();d.keylock=!d.keylock;}},
             CMD_DJFILTER..=267=>{let k=(cmd-CMD_DJFILTER) as usize;if k<DECKS{self.decks[k].lock().unwrap().filter=v.clamp(0.,1.);}},
             CMD_PADMODE..=263=>{let k=((cmd-CMD_PADMODE)/4) as usize;if k<DECKS{let mut d=self.decks[k].lock().unwrap();d.pad_mode=((cmd-CMD_PADMODE)%4) as u8;
@@ -401,6 +428,10 @@ impl DjApp {
         }
         for s in &self.decks{r.push(("Stems".into(),s.lock().unwrap().stem_status.clone(),false));}
         r.extend(extra);
+        // Chord labels: the segments in view for each deck, then the chord under each chop pad.
+        for s in &self.decks{let d=s.lock().unwrap();let v=d.chords_in_view();for i in 0..8{r.push(("Chord".into(),v.get(i).map_or(String::new(),|x|x.2.clone()),false));}}
+        for s in &self.decks{let d=s.lock().unwrap();let rate=d.clip.as_ref().map_or(48000.,|c|c.rate as f64);let pf=d.period();
+            for j in 0..8{let t=d.chop_origin/rate+j as f64*d.chop_beats as f64*pf;r.push(("Pad chord".into(),if d.pad_mode==1{d.analysis.chord_at(t+0.05).map_or(String::new(),|h|h.name())}else{String::new()},false));}}
         debug_assert_eq!(r.len(),MODEL_ROWS);
         r
     }
@@ -463,6 +494,14 @@ impl App for DjApp {
         out.extend_from_slice(&matchv[8..]);out.extend_from_slice(&energy[8..]);
         debug_assert_eq!(out.len(),KEYLOCK_VISUAL);
         for s in &self.decks{out.push(if s.lock().unwrap().keylock{1.}else{0.});}
+        debug_assert_eq!(out.len(),CHOPVIEW);
+        let inview=|f:f32|if f>0.002&&f<0.998{f}else{0.};
+        for s in &self.decks{let d=s.lock().unwrap();let rate=d.clip.as_ref().map_or(48000.,|c|c.rate as f64);
+            if d.pad_mode==1{let a=d.chop_origin/rate;out.push(inview(d.frac(a)));out.push(inview(d.frac(a+d.chop_beats as f64*d.period())));}else{out.push(0.);out.push(0.);}}
+        for s in &self.decks{let d=s.lock().unwrap();let rate=d.clip.as_ref().map_or(48000.,|c|c.rate as f64);
+            match d.loop_range{Some((a,b))=>{out.push(inview(d.frac(a/rate)));out.push(inview(d.frac(b/rate)));},None=>{out.push(0.);out.push(0.);}}}
+        for s in &self.decks{let d=s.lock().unwrap();let v=d.chords_in_view();for i in 0..8{let (a,b)=v.get(i).map_or((0.,0.),|x|(x.0,x.1));out.push(a);out.push(b);}}
+        debug_assert_eq!(out.len(),VISUAL_TOTAL);
         out
     }
     /// The waveforms as pictures for the pair in front: detail A, overview A, detail B, overview B (RGBA, opaque).
@@ -673,8 +712,35 @@ mod tests{
         assert!(a.decks[0].lock().unwrap().loop_range.is_some(),"loop pad sets a loop");
         a.command(CMD_PAD+2,0.);
         assert!(a.decks[0].lock().unwrap().loop_range.is_none(),"the same pad again leaves it");
-        let v=a.slint_visual();assert_eq!(v.len(),KEYLOCK_VISUAL+4);assert!((v[STEM_VISUAL+20]-2./3.).abs()<1e-6,"pad mode is exported");
+        let v=a.slint_visual();assert_eq!(v.len(),VISUAL_TOTAL);assert!((v[STEM_VISUAL+20]-2./3.).abs()<1e-6,"pad mode is exported");
         assert_eq!(a.slint_images().len(),4);
+    }
+    #[test]fn flags_move_the_chop_and_loop_lines_and_chords_label_the_pads(){
+        let mut a=DjApp::new(Arc::new(AudioBus::new()));
+        let rate=44100.;let mut pcm=Pcm::with_capacity(rate as usize*12);
+        for i in 0..rate as usize*12{let t=i as f32/rate;let notes:&[f32]=if t<6.{&[261.63,329.63,392.00]}else{&[220.00,261.63,329.63]};let x:f32=notes.iter().map(|f|(std::f32::consts::TAU*f*t).sin()).sum::<f32>()*0.15;pcm.push([x,x]);}
+        let c=Clip{samples:Arc::new(pcm),rate,name:"chords".into(),peak:0.5};let w=waveform(&c);
+        let chords=analysis::detect_chords(&c,120.,0.,true);
+        {let mut d=a.decks[0].lock().unwrap();d.clip=Some(c);d.wave=w;d.bpm=120.;d.anchor=0.;d.grid_valid=true;d.zoom=16.;d.pos=rate as f64*6.;d.analysis=Arc::new(analysis::Analysis{chords,..analysis::Analysis::empty()});}
+        a.command(CMD_PADMODE+1,0.);
+        let v=a.slint_visual();assert_eq!(v.len(),VISUAL_TOTAL);
+        assert!(v[CHOPVIEW]>0.002&&v[CHOPVIEW]<0.998,"chop start is on screen: {}",v[CHOPVIEW]);
+        assert!(v[CHOPVIEW+1]>v[CHOPVIEW],"slice end is to the right of the start");
+        // drag the slice end to the middle of the picture: 16 beats across at 120 bpm is 8 s, so the middle is the playhead at 6 s
+        a.command(CMD_CHOPSET+1,0.75);let beats=a.decks[0].lock().unwrap().chop_beats;
+        assert!(beats>0.5&&beats<8.,"slice length follows the flag: {beats}");
+        a.command(CMD_CHOPSET,0.5);let origin=a.decks[0].lock().unwrap().chop_origin/rate as f64;
+        assert!((origin-6.).abs()<0.1,"the start flag snaps to the grid near the playhead: {origin}");
+        // chords show on the strip and the pads
+        let rows=a.values();let seg:Vec<&str>=(0..8).map(|i|rows[CHORD_BASE+i].1.as_str()).collect();
+        assert!(seg.iter().any(|x|*x=="C")&&seg.iter().any(|x|*x=="Am"),"chord strip lists both chords: {seg:?}");
+        let pads:Vec<&str>=(0..8).map(|i|rows[CHORD_BASE+32+i].1.as_str()).collect();
+        assert!(pads.iter().any(|x|*x=="Am"),"a chop pad lands on the A minor part: {pads:?}");
+        // loop flags
+        {let mut d=a.decks[0].lock().unwrap();d.loop_range=Some((rate as f64*5.,rate as f64*7.));}
+        let v=a.slint_visual();assert!(v[LOOPVIEW]>0.002&&v[LOOPVIEW+1]>v[LOOPVIEW]);
+        a.command(CMD_LOOPSET+1,0.9);let (lo,hi)=a.decks[0].lock().unwrap().loop_range.unwrap();
+        assert!((lo-rate as f64*5.).abs()<1.&&hi>rate as f64*7.,"out flag moves only the end: {lo} {hi}");
     }
     #[test]fn key_lock_holds_pitch_while_tempo_changes(){
         let mut a=DjApp::new(Arc::new(AudioBus::new()));
@@ -705,7 +771,7 @@ mod tests{
         assert!(lp<open*0.9||hp<open*0.9,"a fully closed filter removes energy from the fixture (open {open}, low-pass {lp}, high-pass {hp})");
         a.command(CMD_DJFILTER,0.5);let v=a.slint_visual();assert!((v[STEM_VISUAL+20+8]-0.5).abs()<1e-6,"deck A filter is exported at the centre");
     }
-    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),KEYLOCK_VISUAL+4);assert!(a.values().iter().all(|r|r.1.len()<40),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
+    #[test]fn controls_and_model(){let mut a=fixture();a.command(101,0.5);a.command(109,0.);a.command(101,0.1);a.command(109,0.);assert!((a.decks[0].lock().unwrap().position()-0.5).abs()<0.001);a.command(103,0.5);assert!((a.decks[0].lock().unwrap().rate-1.25).abs()<0.001);assert_eq!(a.values().len(),MODEL_ROWS);assert_eq!(a.slint_visual().len(),VISUAL_TOTAL);assert!(a.values().iter().all(|r|r.1.len()<96),"no row may carry a data blob");assert!((fader(0.5,0).powi(2)+fader(0.5,1).powi(2)-1.).abs()<1e-6);}
     #[test]fn beat_loop_and_reverse_use_real_pcm(){
         let mut a=fixture();
         a.command(119,1.); // 200 BPM
