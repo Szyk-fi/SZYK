@@ -715,3 +715,48 @@ fn a_slot_sent_to_out_2_is_written_to_the_shared_pair_and_leaves_the_busker_mix(
     assert!(heard_main < 0.01, "a slot sent only to Out 2 must not be in the Busker mix, got {heard_main}");
     assert!(!shared.in_use(1));
 }
+
+#[test]
+fn recalling_a_scene_walks_an_apps_dials_back_to_what_that_scene_stored() {
+    use crate::app::{RowShape, Setting};
+    let mut r = Rig::new();
+    let bus = Arc::clone(r.app.bus.as_ref().unwrap());
+    bus.register("Backing");
+    let notes = Arc::new(crate::note_bus::NoteBus::new());
+    let slot = notes.declare_instrument("Backing", "Backing keys").unwrap();
+    r.app.notes = Some(Arc::clone(&notes));
+    r.app.rack.as_mut().unwrap().assign(0, "Backing", crate::rack::Role::Backing).unwrap();
+    // The app: one slider of 0.05 per click, published after every click it receives.
+    let mut dial = 0.5f32;
+    let publish = |d: f32| {
+        notes.publish_settings(slot, vec![Setting { label: "Tone".into(), value: format!("{d:.2}") }]);
+        notes.publish_setting_shapes(slot, vec![RowShape::Slider(d)]);
+    };
+    publish(dial);
+    let mut pump = |r: &mut Rig, dial: &mut f32, n: usize| {
+        for _ in 0..n {
+            for (_, delta) in notes.take_setting_edits(slot) {
+                *dial = (*dial + 0.05 * delta as f32).clamp(0.0, 1.0);
+            }
+            publish(*dial);
+            r.app.tick(&crate::app::Input::default());
+        }
+    };
+    // scene A keeps the dial at 0.2 (Focus is up on the app, so its dials are remembered)
+    r.app.recall_scene(0);
+    r.app.rack_ui.focus = true;
+    r.app.rack_ui.selected = 0;
+    dial = 0.2;
+    pump(&mut r, &mut dial, 20);
+    assert!(r.app.dial_scenes[0].get("Backing").is_some_and(|v| (v[0] - 0.2).abs() < 0.01));
+    // scene B stores 0.8; moving between them walks the dial
+    r.app.recall_scene(1);
+    dial = 0.8;
+    pump(&mut r, &mut dial, 20);
+    r.app.recall_scene(0);
+    pump(&mut r, &mut dial, 120);
+    assert!((dial - 0.2).abs() <= 0.05, "scene A should bring the dial back to 0.2, got {dial}");
+    r.app.recall_scene(1);
+    pump(&mut r, &mut dial, 120);
+    assert!((dial - 0.8).abs() <= 0.05, "scene B should bring it to 0.8, got {dial}");
+}
