@@ -166,11 +166,12 @@ component DjFlag inherits Rectangle {
     property <float> grab: 0;
     visible:root.frac>0.002&&root.frac<0.998;
     x:root.parent-width*root.frac - 20px*root.k; width:40px*root.k;
-    Rectangle {x:root.width/2 - 1px*root.k; width:2px*root.k; height:root.height; background:root.accent;}
-    Rectangle {y:0px; x:root.width/2 - 17px*root.k; width:34px*root.k; height:15px*root.k; border-radius:3px*root.k; background:root.accent;
-        Text {text:root.label; color:#000000; font-size:9px*root.k; font-weight:800; horizontal-alignment:center; vertical-alignment:center;}}
-    Rectangle {y:root.height - 15px*root.k; x:root.width/2 - 17px*root.k; width:34px*root.k; height:15px*root.k; border-radius:3px*root.k; background:root.accent;
-        Text {text:root.label; color:#000000; font-size:9px*root.k; font-weight:800; horizontal-alignment:center; vertical-alignment:center;}}
+    Rectangle {x:root.width/2 - 0.5px*root.k; width:1px*root.k; height:root.height; background:root.accent;}
+    // Slim tabs hanging off the line: the line is the thing you are moving, the flag only has to be easy to find.
+    Rectangle {y:0px; x:root.width/2 - 13px*root.k; width:26px*root.k; height:11px*root.k; border-radius:2px*root.k; background:root.accent;
+        Text {text:root.label; color:#000000; font-size:7px*root.k; font-weight:700; horizontal-alignment:center; vertical-alignment:center;}}
+    Rectangle {y:root.height - 11px*root.k; x:root.width/2 - 13px*root.k; width:26px*root.k; height:11px*root.k; border-radius:2px*root.k; background:root.accent;
+        Text {text:root.label; color:#000000; font-size:7px*root.k; font-weight:700; horizontal-alignment:center; vertical-alignment:center;}}
     TouchArea {
         pointer-event(e)=>{if e.kind==PointerEventKind.down{root.grab=self.mouse-x/1px;}}
         moved=>{if self.pressed&&root.parent-width>0px{root.drag(clamp(root.frac + (self.mouse-x/1px - root.grab)*1px/root.parent-width,0,1));}}
