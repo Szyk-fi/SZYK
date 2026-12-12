@@ -27,6 +27,14 @@ pub const FILL: i32 = 471;
 pub const PART: i32 = 480;
 /// Recall scene `k` (pads 13-15).
 pub const SCENE: i32 = 490;
+/// Leave the Focus screen.
+pub const BACK: i32 = 473;
+/// Step dial `k` (0..8) of the Focus screen by `value` clicks (a drag turns into whole clicks).
+pub const DIAL: i32 = 500;
+/// How many dials one Focus page shows.
+pub const DIALS: usize = 8;
+/// Next (value > 0) or previous page of dials.
+pub const PAGE: i32 = 520;
 /// The most apps the picker lists at once.
 pub const PICK_MAX: usize = 16;
 
@@ -57,6 +65,9 @@ pub struct RackUi {
     pub selected: usize,
     /// The slot the picker is filling, or None while it is closed.
     pub picking: Option<usize>,
+    /// The big-dials screen for the selected app.
+    pub focus: bool,
+    pub page: usize,
 }
 
 /// Everything the panel draws, flat, so a Slint model can take it as it is.
@@ -68,6 +79,12 @@ pub struct RackView {
     pub num: Vec<f32>,
     /// The picker's entries (bus source names), empty while it is closed.
     pub picker: Vec<String>,
+    pub focus: bool,
+    /// Focus page shown, and how many pages the app's dials make.
+    pub page: usize,
+    pub pages: usize,
+    /// This page's dials: (label, value text, place on its range), at most `DIALS`.
+    pub dials: Vec<(String, String, f32)>,
 }
 
 impl RackUi {
@@ -77,9 +94,16 @@ impl RackUi {
         let slot = |base: i32| (code - base) as usize;
         match code {
             c if (SELECT..SELECT + MAX_SLOTS as i32).contains(&c) => {
-                self.selected = slot(SELECT);
+                let k = slot(SELECT);
+                // A second tap on the selected app opens its Focus screen; the first just selects it.
+                let again = k == self.selected && rack.app(k).is_some() && !self.focus && self.picking.is_none();
+                if k != self.selected {
+                    self.page = 0;
+                }
+                self.selected = k;
                 // Tapping an empty card opens the picker for it, so loading an app is one tap.
-                self.picking = rack.app(self.selected).is_none().then_some(self.selected);
+                self.picking = rack.app(k).is_none().then_some(k);
+                self.focus = (again || self.focus) && rack.app(k).is_some();
             }
             c if (MUTE..MUTE + MAX_SLOTS as i32).contains(&c) => rack.set_mute(slot(MUTE), !rack.muted(slot(MUTE))),
             c if (SOLO..SOLO + MAX_SLOTS as i32).contains(&c) => rack.set_solo(slot(SOLO), !rack.soloed(slot(SOLO))),
@@ -87,7 +111,9 @@ impl RackUi {
             c if (CLEAR..CLEAR + MAX_SLOTS as i32).contains(&c) => {
                 rack.clear(slot(CLEAR));
                 self.picking = None;
+                self.focus = false;
             }
+            BACK => self.focus = false,
             PICKER => {
                 self.picking = match self.picking {
                     Some(_) => None,
@@ -109,8 +135,12 @@ impl RackUi {
         None
     }
 
-    pub fn view(&self, rack: &Rack, candidates: &[String]) -> RackView {
+    pub fn view(&self, rack: &Rack, candidates: &[String], dials: &[(String, String, f32)]) -> RackView {
         let mut v = RackView::default();
+        v.focus = self.focus && rack.app(self.selected).is_some();
+        v.pages = dials.len().div_ceil(DIALS).max(1);
+        v.page = self.page.min(v.pages - 1);
+        v.dials = dials.iter().skip(v.page * DIALS).take(DIALS).cloned().collect();
         for s in 0..MAX_SLOTS {
             match rack.app(s) {
                 Some((app, role)) => {
@@ -149,11 +179,31 @@ mod tests {
         let (mut r, mut ui, c) = setup();
         assert!(ui.command(&mut r, &c, SELECT + 2, 0.0).is_none());
         assert_eq!(ui.picking, Some(2));
-        assert_eq!(ui.view(&r, &c).picker, c);
+        assert_eq!(ui.view(&r, &c, &[]).picker, c);
         assert!(ui.command(&mut r, &c, PICK + 1, 0.0).is_none());
         assert_eq!(r.app(2), Some(("Atlas", Role::Synth)));
         assert_eq!(ui.picking, None);
         assert_eq!(ui.selected, 2);
+    }
+
+    #[test]
+    fn a_second_tap_focuses_and_back_leaves_and_the_dials_page_by_eight() {
+        let (mut r, mut ui, c) = setup();
+        ui.command(&mut r, &c, SELECT, 0.0);
+        ui.command(&mut r, &c, PICK, 0.0);
+        assert!(!ui.focus, "loading an app does not focus it");
+        ui.command(&mut r, &c, SELECT, 0.0);
+        assert!(ui.focus);
+        let dials: Vec<_> = (0..11).map(|i| (format!("D{i}"), "0".to_string(), 0.5)).collect();
+        let v = ui.view(&r, &c, &dials);
+        assert!(v.focus && v.pages == 2 && v.dials.len() == 8);
+        ui.page = 1;
+        assert_eq!(ui.view(&r, &c, &dials).dials.len(), 3);
+        ui.command(&mut r, &c, SELECT + 3, 0.0);
+        assert!(!ui.focus && ui.page == 0, "an empty card opens the picker, not focus");
+        ui.command(&mut r, &c, SELECT, 0.0);
+        ui.command(&mut r, &c, BACK, 0.0);
+        assert!(!ui.focus);
     }
 
     #[test]
@@ -170,7 +220,7 @@ mod tests {
         assert!(r.soloed(0));
         ui.command(&mut r, &c, LEVEL, 0.25);
         assert_eq!(r.level(0), 0.25);
-        let v = ui.view(&r, &c);
+        let v = ui.view(&r, &c, &[]);
         assert_eq!(v.text[0], "Analog Drums");
         assert_eq!(v.text[3], "25%");
         assert_eq!(v.num[5], 1.0);

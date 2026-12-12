@@ -27,13 +27,16 @@ fn main() {
             num.extend([0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         }
     }
+    let focus = a.get(4).map(|x| x == "f").unwrap_or(false);
+    text.push("S3 CHORUS 92 \u{b7} 01:12".into());
+    let dials = [("Pattern", "B", 0.3), ("Swing", "54%", 0.54), ("Level", "0.62", 0.62), ("Decay", "0.40", 0.4), ("Tune", "0.50", 0.5), ("Snap", "0.70", 0.7), ("Drive", "0.10", 0.1), ("Send", "30%", 0.3)];
+    for d in &dials { text.push(d.0.into()); text.push(d.1.into()); }
+    num.extend([2.0, 2.0, focus as u8 as f32, 0.0, 2.0]);
+    num.extend(dials.iter().map(|d| d.2));
     let to = |v: Vec<String>| ModelRc::from(Rc::new(VecModel::from(v.into_iter().map(SharedString::from).collect::<Vec<_>>())));
     ui.set_text(to(text));
     ui.set_num(ModelRc::from(Rc::new(VecModel::from(num))));
-    ui.set_picker(to(if a.get(4).is_some() { vec!["Plaits".into(), "Braids".into(), "Warps".into()] } else { vec![] }));
-    ui.set_clock("S3 CHORUS 92 \u{b7} 01:12".into());
-    ui.set_part(2);
-    ui.set_scene(2);
+    ui.set_picker(to(if a.get(4).map(|x| x == "p").unwrap_or(false) { vec!["Plaits".into(), "Braids".into(), "Warps".into()] } else { vec![] }));
     ui.show().unwrap();
     slint::platform::update_timers_and_animations();
     let mut buf = vec![Rgb565Pixel(0); (w * h) as usize];

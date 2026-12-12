@@ -163,6 +163,8 @@ pub struct BuskerApp {
     pub rack: Option<crate::rack::Rack>,
     /// What the Perform screen has selected and whether its app picker is open.
     pub rack_ui: rackui::RackUi,
+    /// Where the apps in the rack publish their dials (the note bus), if the host has one.
+    pub notes: Option<Arc<crate::note_bus::NoteBus>>,
     bus: Option<Arc<AudioBus>>,
     own: usize,
     input_sel: InputSel,
@@ -226,6 +228,7 @@ impl BuskerApp {
             wiring,
             rack,
             rack_ui: rackui::RackUi::default(),
+            notes: None,
             bus,
             own,
             input_sel: InputSel::Auto,
@@ -269,9 +272,36 @@ impl BuskerApp {
         }
     }
 
+    /// The first note-bus instrument slot of the app in the selected rack slot: where its dials are published.
+    fn dial_slot(&self) -> Option<usize> {
+        let (app, _) = self.rack.as_ref()?.app(self.rack_ui.selected)?;
+        self.notes.as_ref()?.slots_of(app).into_iter().next()
+    }
+
+    /// Every dial the selected app publishes: (label, value, place on its range 0..1). Asking keeps the app built and
+    /// publishing (see `NoteBus::instrument_settings`), so this is only called while the Focus screen is up.
+    fn rack_dials(&self) -> Vec<(String, String, f32)> {
+        let (Some(n), Some(slot)) = (self.notes.as_ref(), self.dial_slot()) else { return Vec::new() };
+        let rows = n.instrument_settings(slot);
+        let shapes = n.instrument_shapes(slot);
+        rows.into_iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let pos = match shapes.get(i) {
+                    Some(crate::app::RowShape::Slider(p)) => *p,
+                    Some(crate::app::RowShape::Toggle(on)) => *on as u8 as f32,
+                    Some(crate::app::RowShape::Choice(k, c)) => *k as f32 / (*c).max(2).saturating_sub(1) as f32,
+                    _ => 0.0,
+                };
+                (r.label, r.value, pos.clamp(0.0, 1.0))
+            })
+            .collect()
+    }
+
     /// What the Perform screen draws.
     pub fn rack_view(&self) -> Option<rackui::RackView> {
-        self.rack.as_ref().map(|r| self.rack_ui.view(r, &self.rack_candidates()))
+        let dials = if self.rack_ui.focus { self.rack_dials() } else { Vec::new() };
+        self.rack.as_ref().map(|r| self.rack_ui.view(r, &self.rack_candidates(), &dials))
     }
 
     pub fn with_slide(mut self) -> Self {
@@ -944,8 +974,10 @@ impl App for BuskerApp {
         let part = (st.part.load(Relaxed) as usize).min(4);
         let mut text = v.text;
         text.push(format!("S{} {} {:.0} \u{b7} {:02}:{:02}", self.song() + 1, PARTS[part], self.sh.get(C_TEMPO), s / 60 % 60, s % 60));
+        text.extend(v.dials.iter().flat_map(|d| [d.0.clone(), d.1.clone()]));
         let mut num = v.num;
-        num.extend([part as f32, self.cur_scene as f32]);
+        num.extend([part as f32, self.cur_scene as f32, v.focus as u8 as f32, v.page as f32, v.pages as f32]);
+        num.extend(v.dials.iter().map(|d| d.2));
         Some((text, num, v.picker))
     }
     fn slint_pointer_pick(&mut self, x: f32, y: f32) {
@@ -966,6 +998,16 @@ impl App for BuskerApp {
                 let i = (c - rackui::SCENE) as usize;
                 self.recall_scene(i);
                 self.say(format!("SCENE {}", SCENES[i]));
+            }
+            c if (rackui::DIAL..rackui::DIAL + rackui::DIALS as i32).contains(&c) => {
+                let idx = self.rack_ui.page * rackui::DIALS + (c - rackui::DIAL) as usize;
+                if let (Some(n), Some(slot)) = (self.notes.as_ref(), self.dial_slot()) {
+                    n.adjust_instrument_setting(slot, idx, v as i32);
+                }
+            }
+            rackui::PAGE => {
+                let pages = self.rack_dials().len().div_ceil(rackui::DIALS).max(1);
+                self.rack_ui.page = (self.rack_ui.page as i32 + if v < 0.0 { -1 } else { 1 }).clamp(0, pages as i32 - 1) as usize;
             }
             _ => self.rack_touch(code, v),
         }
@@ -1035,7 +1077,9 @@ impl App for BuskerApp {
 }
 
 pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
-    Box::new(BuskerApp::new(ctx.get(), ctx.get(), ctx.get()))
+    let mut a = BuskerApp::new(ctx.get(), ctx.get(), ctx.get());
+    a.notes = ctx.try_get::<crate::note_bus::NoteBus>();
+    Box::new(a)
 }
 
 /// An app with its slide up and no bus or mixer, for the slide's tests.

@@ -6,5 +6,5 @@ export component Wrap inherits Window {
     in property <string> clock;
     in property <int> part;
     in property <int> scene;
-    BuskerPanel { x:0px; y:0px; width:parent.width; height:parent.height; text:root.text; num:root.num; picker:root.picker; clock:root.clock; part:root.part; scene:root.scene; }
+    BuskerPanel { x:0px; y:0px; width:parent.width; height:parent.height; text:root.text; num:root.num; picker:root.picker; clock:root.text[32]; part:Math.round(root.num[48]); scene:Math.round(root.num[49]); }
 }
