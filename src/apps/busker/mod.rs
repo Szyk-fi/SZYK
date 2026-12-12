@@ -315,6 +315,32 @@ impl BuskerApp {
         rows
     }
 
+    /// The RACK page's rows, one per slot (empty text for an empty slot): app, then role and where it is heard.
+    fn rack_rows(&self) -> Vec<(String, String)> {
+        let Some(r) = self.rack.as_ref() else { return Vec::new() };
+        (0..crate::rack::MAX_SLOTS)
+            .map(|s| match r.app(s) {
+                Some((app, role)) => (format!("{}  {}", s + 1, app), format!("{} \u{b7} {}", role.label(), crate::rack::dest_label(r.dest(s)))),
+                None => (String::new(), String::new()),
+            })
+            .collect()
+    }
+
+    /// The MIDI page's rows: every MIDI output port and which note outputs play it now.
+    fn midi_rows(&self) -> Vec<(String, String)> {
+        let Some(n) = self.notes.as_ref() else { return Vec::new() };
+        let sources = n.sources();
+        n.instruments()
+            .into_iter()
+            .filter(|(_, name, _)| name.starts_with("MIDI Out"))
+            .take(rackui::ROUTES)
+            .map(|(idx, name, _)| {
+                let by: Vec<String> = sources.iter().filter(|(_, _, route)| route.load(Relaxed) == idx).map(|(s, _, _)| s.clone()).collect();
+                (name, if by.is_empty() { "not played".to_string() } else { format!("played by {}", by.join(", ")) })
+            })
+            .collect()
+    }
+
     /// The SET page's rows: the eight songs, the one loaded marked.
     fn song_rows(&self) -> Vec<(String, String)> {
         let now = self.song();
@@ -334,6 +360,8 @@ impl BuskerApp {
         let route: Vec<(String, String)> = match self.rack_ui.tab {
             2 => self.route_rows().into_iter().map(|r| (r.0, r.1)).collect(),
             4 => self.song_rows(),
+            1 => self.rack_rows(),
+            3 => self.midi_rows(),
             _ => Vec::new(),
         };
         self.rack.as_ref().map(|r| self.rack_ui.view(r, &self.rack_candidates(), &dials, &route))
@@ -1085,7 +1113,7 @@ impl App for BuskerApp {
             _ => self.rack_touch(code, v),
         }
         // mute, solo, level, clear, picker and pick change the rack; selecting and the footswitch row do not
-        if (rackui::MUTE..rackui::STOMP).contains(&code) {
+        if (rackui::MUTE..rackui::STOMP).contains(&code) || (rackui::ROLE..rackui::ROLE + 8).contains(&code) {
             self.keep_rack_in_scene();
         }
     }

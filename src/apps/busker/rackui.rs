@@ -35,7 +35,7 @@ pub const DIAL: i32 = 500;
 pub const DIALS: usize = 8;
 /// Next (value > 0) or previous page of dials.
 pub const PAGE: i32 = 520;
-/// Show page `k` of the top row (0 PERFORM, 2 ROUTE, 4 SET; RACK and MIDI are not built and are ignored).
+/// Show page `k` of the top row (0 PERFORM, 1 RACK, 2 ROUTE, 3 MIDI, 4 SET).
 pub const TAB: i32 = 530;
 /// Route row `k` (0..8): row 0 is Busker's own input, the rest are the rack apps' note outputs. A tap steps it on.
 pub const ROUTE: i32 = 540;
@@ -43,6 +43,8 @@ pub const ROUTE: i32 = 540;
 pub const SONG: i32 = 550;
 /// Step slot `k`'s output (Main, Out 2, Out 3, Main + Out 2, Main + Out 3).
 pub const OUT: i32 = 560;
+/// Step slot `k`'s role label (the RACK page's rows).
+pub const ROLE: i32 = 570;
 /// Route rows one page shows.
 pub const ROUTES: usize = 8;
 /// The most apps the picker lists at once.
@@ -80,7 +82,7 @@ pub struct RackUi {
     /// The big-dials screen for the selected app.
     pub focus: bool,
     pub page: usize,
-    /// 0 = PERFORM, 2 = ROUTE, 4 = SET.
+    /// 0 = PERFORM, 1 = RACK, 2 = ROUTE, 3 = MIDI, 4 = SET.
     pub tab: usize,
 }
 
@@ -133,10 +135,11 @@ impl RackUi {
                 self.focus = false;
             }
             c if (OUT..OUT + MAX_SLOTS as i32).contains(&c) => rack.cycle_dest(slot(OUT)),
+            c if (ROLE..ROLE + MAX_SLOTS as i32).contains(&c) => rack.cycle_role(slot(ROLE)),
             BACK => self.focus = false,
             c if (TAB..TAB + 5).contains(&c) => {
                 let k = (c - TAB) as usize;
-                if k == 0 || k == 2 || k == 4 {
+                {
                     self.tab = k;
                     self.picking = None;
                     self.focus = false;
@@ -247,13 +250,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_built_tabs_switch_and_leaving_perform_closes_focus_and_the_picker() {
+    fn every_tab_switches_and_leaving_perform_closes_focus_and_the_picker() {
         let (mut r, mut ui, c) = setup();
         ui.command(&mut r, &c, SELECT, 0.0);
         ui.command(&mut r, &c, TAB + 2, 0.0);
         assert_eq!((ui.tab, ui.picking), (2, None));
         ui.command(&mut r, &c, TAB + 1, 0.0);
-        assert_eq!(ui.tab, 2, "RACK is not built yet");
+        assert_eq!(ui.tab, 1);
         ui.command(&mut r, &c, TAB + 4, 0.0);
         assert_eq!(ui.tab, 4);
         ui.command(&mut r, &c, TAB + 2, 0.0);
@@ -317,6 +320,17 @@ mod tests {
         assert_eq!(ui.view(&r, &c, &[], &[]).text[2], "Out 2 (no such output)");
         ui.out_channels = 6;
         assert_eq!(ui.view(&r, &c, &[], &[]).text[2], "Out 2");
+    }
+
+    #[test]
+    fn the_rack_page_steps_a_role() {
+        let (mut r, mut ui, c) = setup();
+        ui.command(&mut r, &c, SELECT, 0.0);
+        ui.command(&mut r, &c, PICK, 0.0);
+        let was = r.app(0).unwrap().1;
+        ui.command(&mut r, &c, ROLE, 0.0);
+        assert_eq!(r.app(0).unwrap().1, was.next());
+        ui.command(&mut r, &c, ROLE + 5, 0.0);
     }
 
     #[test]
