@@ -29,6 +29,8 @@ pub const PART: i32 = 480;
 pub const SCENE: i32 = 490;
 /// Leave the Focus screen.
 pub const BACK: i32 = 473;
+/// Open the focused app full screen (the shell shows a way back).
+pub const OPEN: i32 = 474;
 /// Step dial `k` (0..8) of the Focus screen by `value` clicks (a drag turns into whole clicks).
 pub const DIAL: i32 = 500;
 /// How many dials one Focus page shows.
@@ -81,6 +83,8 @@ pub struct RackUi {
     pub out_channels: usize,
     /// The big-dials screen for the selected app.
     pub focus: bool,
+    /// Name of the app the player asked to open full screen; the shell takes it once.
+    pub open_request: Option<String>,
     pub page: usize,
     /// 0 = PERFORM, 1 = RACK, 2 = ROUTE, 3 = MIDI, 4 = SET.
     pub tab: usize,
@@ -137,6 +141,11 @@ impl RackUi {
             c if (OUT..OUT + MAX_SLOTS as i32).contains(&c) => rack.cycle_dest(slot(OUT)),
             c if (ROLE..ROLE + MAX_SLOTS as i32).contains(&c) => rack.cycle_role(slot(ROLE)),
             BACK => self.focus = false,
+            OPEN => {
+                if let Some((name, _)) = rack.app(self.selected) {
+                    self.open_request = Some(name.to_string());
+                }
+            }
             c if (TAB..TAB + 5).contains(&c) => {
                 let k = (c - TAB) as usize;
                 {
@@ -247,6 +256,16 @@ mod tests {
         ui.command(&mut r, &c, SELECT, 0.0);
         ui.command(&mut r, &c, BACK, 0.0);
         assert!(!ui.focus);
+    }
+
+    #[test]
+    fn open_asks_the_shell_for_the_focused_app_once() {
+        let (mut r, mut ui, c) = setup();
+        ui.command(&mut r, &c, SELECT, 0.0);
+        ui.command(&mut r, &c, PICK, 0.0);
+        ui.command(&mut r, &c, OPEN, 0.0);
+        assert!(ui.open_request.is_some());
+        assert!(ui.open_request.take().is_some() && ui.open_request.is_none());
     }
 
     #[test]

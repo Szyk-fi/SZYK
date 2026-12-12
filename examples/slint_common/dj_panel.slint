@@ -62,6 +62,7 @@ component DjTrack inherits Rectangle {
     in property <bool> vertical: false;
     in property <float> k: 1.0;
     callback edit(float);
+    callback released();
     background:#000000; border-radius:5px*root.k; border-width:1px; border-color:root.focused ? root.accent : #1f1f1f;
     horizontal-stretch:1; min-width:0px;
     // Short tiles (the banks that stack two rows) put the readout beside the label instead of under it.
@@ -84,7 +85,7 @@ component DjTrack inherits Rectangle {
         function pos()->float {
             if root.vertical {let top = 34px*root.k; let travel = root.height - top - 20px*root.k; return travel > 10px ? clamp(1 - (self.mouse-y - top)/travel, 0, 1) : 0;}
             return self.width>14px?clamp((self.mouse-x - 7px)/(self.width - 14px),0,1):0;}
-        pointer-event(e)=>{if e.kind==PointerEventKind.down{root.edit(self.pos());}}
+        pointer-event(e)=>{if e.kind==PointerEventKind.down{root.edit(self.pos());} else if e.kind==PointerEventKind.up||e.kind==PointerEventKind.cancel{root.released();}}
         moved=>{if self.pressed{root.edit(self.pos());}}
     }
 }
@@ -376,6 +377,7 @@ component DjMixer inherits Rectangle {
                 VerticalLayout {
                     padding:5px*root.k; spacing:4px*root.k;
                     Text {height:32px*root.k; text:["A","B","C","D"][d]; color:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][d]; font-size:24px*root.k; font-weight:800; horizontal-alignment:center; vertical-alignment:center;}
+                    DjTrack {k:root.k; height:50px*root.k; label:"TRIM"; readout:"\{round((root.waveform[1428+d]-0.5)*24)} dB"; value:root.waveform[1428+d]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][d]; edit(v)=>{root.action(330+d,v);}}
                     for i in 3: DjTrack {
                         k:root.k; height:50px*root.k; label:["LOW","MID","HIGH"][i];
                         readout:"\{round(root.values[d*14+6+i]*30 - 24)} dB";
@@ -398,6 +400,7 @@ component DjMixer inherits Rectangle {
             HorizontalLayout {
                 padding:6px*root.k; spacing:5px*root.k;
                 Text {width:30px*root.k; text:["A","B","C","D"][d]; color:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][d]; font-size:22px*root.k; font-weight:800; vertical-alignment:center; horizontal-alignment:center;}
+                DjTrack {k:root.k; label:"TRIM"; readout:"\{round((root.waveform[1428+d]-0.5)*24)} dB"; value:root.waveform[1428+d]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][d]; edit(v)=>{root.action(330+d,v);}}
                 for i in 5: DjTrack {
                     k:root.k;
                     label:["GAIN","RATE","LOW","MID","HIGH"][i];
@@ -574,6 +577,7 @@ export component DjPanel inherits Rectangle {
                     Text {height:18px*root.k; text:"DECK "+["A","B","C","D"][mixcol.d]; color:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; font-size:12px*root.k; font-weight:700;}
                     HorizontalLayout {
                         spacing:5px*root.k;
+                        DjFader {k:root.k; label:"TRIM"; readout:"\{round((root.waveform[1428+mixcol.d]-0.5)*24)} dB"; value:root.waveform[1428+mixcol.d]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(330+mixcol.d,v);}}
                         DjFader {k:root.k; label:"GAIN"; readout:"\{round(root.values[mixcol.d*14+4]*100)}%"; value:root.values[mixcol.d*14+4]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(100+mixcol.d*25+2,v);}}
                         for e[j] in ["LOW","MID","HIGH"]: DjFader {k:root.k; label:e; readout:"\{round(root.values[mixcol.d*14+6+j]*30 - 24)} dB"; value:root.values[mixcol.d*14+6+j]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(100+mixcol.d*25+4+j,v);}}
                         DjFader {k:root.k; label:"FILTER"; readout:root.waveform[1328+mixcol.d]<0.47 ? "LP \{round(root.waveform[1328+mixcol.d]*100)}" : root.waveform[1328+mixcol.d]>0.53 ? "HP \{round((root.waveform[1328+mixcol.d]-0.5)*200)}" : "OFF"; value:root.waveform[1328+mixcol.d]; accent:[#3dd6ff,#ff8a3d,#b783ff,#4de3a0][mixcol.d]; edit(v)=>{root.action(264+mixcol.d,v);}}
@@ -585,6 +589,7 @@ export component DjPanel inherits Rectangle {
                 HorizontalLayout {
                     spacing:5px*root.k;
                     DjTrack {k:root.k; label:"BPM / EDIT"; readout:"\{round(60+140*root.values[root.ext])}"; value:root.values[root.ext]; accent:root.tint; focused:root.values[61]==0; edit(v)=>{root.action(root.code+19,v);}}
+                    DjTrack {k:root.k; label:"PITCH BEND"; readout:"\{round((root.waveform[1428+4+root.selected]*2-1)*8)}%"; value:root.waveform[1428+4+root.selected]; accent:root.tint; edit(v)=>{root.action(334+root.selected,v*2-1);} released=>{root.action(334+root.selected,0);}}
                     DjTrack {k:root.k; label:"GRID OFFSET"; readout:"\{round(root.values[root.ext+1]*100)}% BEAT"; value:root.values[root.ext+1]; accent:root.tint; focused:root.values[61]==1; edit(v)=>{root.action(root.code+20,v);}}
                 }
                 HorizontalLayout {
@@ -606,6 +611,7 @@ export component DjPanel inherits Rectangle {
                     spacing:5px*root.k;
                     DjTrack {k:root.k; label:"LOOP LENGTH"; readout:["1/4","1/2","1","2","4","8"][round(root.values[root.ext+2]*5)]; value:root.values[root.ext+2]; accent:root.tint; focused:root.values[61]==0; edit(v)=>{root.action(root.code+21,v);}}
                     DjKey {k:root.k; label:root.state[root.base+9]=="EXIT"?"EXIT LOOP":"BEAT LOOP"; lit:root.state[root.base+9]=="EXIT"; accent:root.tint; activate=>{root.action(root.code+22,0);}}
+                    DjKey {k:root.k; label:"SLIP"; lit:root.waveform[1428+8+root.selected]>0.5; accent:root.tint; activate=>{root.action(338+root.selected,0);}}
                     DjKey {k:root.k; label:"REVERSE"; lit:root.values[root.ext+3]>0.5; accent:root.tint; activate=>{root.action(root.code+24,0);}}
                 }
                 HorizontalLayout {

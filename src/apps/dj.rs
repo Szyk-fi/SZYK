@@ -47,7 +47,9 @@ const KEYLOCK_VISUAL:usize=EXTRA_VISUAL+2*(LIB_PAGE-8);
 const CHOPVIEW:usize=KEYLOCK_VISUAL+4;
 const LOOPVIEW:usize=CHOPVIEW+8;
 const CHORDVIEW:usize=LOOPVIEW+8;
-const VISUAL_TOTAL:usize=CHORDVIEW+64;
+/// Trim (4), pitch bend as 0..1 (4) and slip (4), one per deck.
+const DECKCTL:usize=CHORDVIEW+64;
+const VISUAL_TOTAL:usize=DECKCTL+12;
 // slint_visual layout after the four decks: 20 library floats, then each deck's four stem gains.
 const STEM_VISUAL:usize=4*VISUAL_PER_DECK+20;
 // Command codes for the library (kept clear of the deck ops at 100..=199).
@@ -56,6 +58,10 @@ const CMD_SORT:i32=91;     // 91..=97, one per Sort::ALL
 const CMD_FILTER:i32=98;
 const CMD_MATCH:i32=99;
 const CMD_STEM_BANK:i32=39;  // the STEMS bank is index 5; 35..=38 are crossfader curves so it cannot ride on 30+bank
+const CMD_TRIM:i32=330;      // 330 + deck: channel trim, 0..1 is -12..+12 dB
+const CMD_BEND:i32=334;      // 334 + deck: momentary pitch bend, -1..1 is -8..+8 %
+const CMD_SLIP:i32=338;      // 338 + deck: toggle slip (leaving a loop or reverse rejoins where the track would have been)
+const BEND_RANGE:f32=0.08;
 const CMD_DJFILTER:i32=264;  // 264 + deck: one-knob DJ filter, 0 low-pass .. 0.5 off .. 1 high-pass
 const CMD_PADMODE:i32=248;   // 248 + deck*4 + mode: 0 CUE, 1 CHOP, 2 LOOP, 3 ROLL
 const CMD_CHOPSET:i32=310;   // 310 + deck*2 + (0 start of the first slice, 1 end of it): drag a flag, value is the position across the picture
@@ -71,6 +77,7 @@ const LETTERS:[&str;4]=["A","B","C","D"];
 /// `peaks` is each stem's peak every 2.5 ms (the wave_render grid), so the waveform can draw what every stem is doing.
 struct StemSet{parts:[crate::apps::collection::Pcm;4],method:&'static str,peaks:[Vec<u8>;4]}
 struct Deck {
+    trim:f32, bend:f32, slip:bool, slip_pos:f64,
     stems:Option<Arc<StemSet>>, stem_gain:[f32;4], stem_busy:bool, stem_status:String,
     table:Option<Arc<wave_render::Table>>, zoom:f32, pad_mode:u8, chop_origin:f64, chop_beats:f32, filter:f32, keylock:bool,
     clip:Option<Clip>, pos:f64, playing:bool, gain:f32, rate:f32,
@@ -81,11 +88,13 @@ struct Deck {
     analysis:Arc<analysis::Analysis>, grid_valid:bool, sync:Option<usize>, quantize:bool, track_path:Option<PathBuf>,
 }
 impl Deck {
-    fn new(i:usize)->Self{Self{stems:None,stem_gain:[1.;4],stem_busy:false,stem_status:"Not separated".into(),table:None,zoom:8.,pad_mode:0,chop_origin:0.,chop_beats:1.,filter:0.5,keylock:false,clip:None,pos:0.,playing:false,gain:0.85,rate:1.,
+    fn new(i:usize)->Self{Self{stems:None,stem_gain:[1.;4],stem_busy:false,stem_status:"Not separated".into(),table:None,zoom:8.,pad_mode:0,chop_origin:0.,chop_beats:1.,filter:0.5,trim:0.5,bend:0.,slip:false,slip_pos:0.,keylock:false,clip:None,pos:0.,playing:false,gain:0.85,rate:1.,
         eq:[0.;3],cues:[None;8],loop_range:None,loop_in:None,wave:[0.;BINS],
         side:i%2,generation:0,busy:false,status:"Load a track".into(),bpm:120.,anchor:0.,loop_beats:4,reverse:false,analysis:Arc::new(analysis::Analysis::empty()),grid_valid:false,sync:None,quantize:false,track_path:None}}
     fn seek(&mut self,v:f32){if let Some(c)=&self.clip{self.pos=v.clamp(0.,1.) as f64*c.samples.len().saturating_sub(1) as f64;}}
-    fn reset_play(&mut self){self.playing=false;self.pos=0.;self.loop_range=None;self.loop_in=None;}
+    fn reset_play(&mut self){self.playing=false;self.pos=0.;self.loop_range=None;self.loop_in=None;self.bend=0.;self.slip_pos=0.;}
+    /// Leaving a loop or reverse with slip on jumps to where the track would have reached.
+    fn rejoin(&mut self){if self.slip&&self.playing{self.pos=self.slip_pos;}}
     fn duration(&self)->f64{self.clip.as_ref().map_or(0.,|c|c.samples.len() as f64/c.rate as f64)}
     fn position(&self)->f32{self.clip.as_ref().map_or(0.,|c|(self.pos/c.samples.len().max(1) as f64).clamp(0.,1.) as f32)}
     fn seconds(&self)->f64{self.clip.as_ref().map_or(0.,|c|self.pos/c.rate as f64)}
@@ -284,6 +293,9 @@ impl DjApp {
                 if let (Some((a,b)),Some(c))=(d.loop_range,d.clip.as_ref()){let (rate,len)=(c.rate as f64,c.samples.len() as f64);let t=(d.time_at(v)*rate).clamp(0.,len);
                     d.loop_range=Some(if out{(a,t.max(a+32.).min(len))}else{(t.min(b-32.).max(0.),b)});}}},
             CMD_KEYLOCK..=305=>{let k=(cmd-CMD_KEYLOCK) as usize;if k<DECKS{let mut d=self.decks[k].lock().unwrap();d.keylock=!d.keylock;}},
+            CMD_TRIM..=333=>{let k=(cmd-CMD_TRIM) as usize;self.decks[k].lock().unwrap().trim=v.clamp(0.,1.);},
+            CMD_BEND..=337=>{let k=(cmd-CMD_BEND) as usize;self.decks[k].lock().unwrap().bend=v.clamp(-1.,1.);},
+            CMD_SLIP..=341=>{let k=(cmd-CMD_SLIP) as usize;let mut d=self.decks[k].lock().unwrap();d.slip=!d.slip;d.slip_pos=d.pos;},
             CMD_DJFILTER..=267=>{let k=(cmd-CMD_DJFILTER) as usize;if k<DECKS{self.decks[k].lock().unwrap().filter=v.clamp(0.,1.);}},
             CMD_PADMODE..=263=>{let k=((cmd-CMD_PADMODE)/4) as usize;if k<DECKS{let mut d=self.decks[k].lock().unwrap();d.pad_mode=((cmd-CMD_PADMODE)%4) as u8;
                 // Chop slices start from the beat the playhead is on when the mode is entered.
@@ -297,7 +309,7 @@ impl DjApp {
                         let beats=if d.pad_mode==2{LOOPS[j]}else{ROLLS[j]};
                         let a=pf*d.anchor as f64;let start=(((d.pos-a)/pf).floor()*pf+a).max(0.);let end=(start+pf*beats).min(last);
                         // Tapping the pad of the loop that is already running leaves it.
-                        if d.loop_range.is_some_and(|(s0,e0)|((e0-s0)-(end-start)).abs()<2.){d.loop_range=None;d.loop_in=None;}else if end>start+32.{d.loop_range=Some((start,end));d.loop_in=None;d.pos=start;}}
+                        if d.loop_range.is_some_and(|(s0,e0)|((e0-s0)-(end-start)).abs()<2.){d.loop_range=None;d.loop_in=None;d.rejoin();}else if end>start+32.{d.loop_range=Some((start,end));d.loop_in=None;d.pos=start;}}
                     _=>{if let Some(p)=d.cues[j]{d.pos=p}else{d.cues[j]=Some(d.snapped(d.pos))}}
                 }}},
             CMD_ZOOM..=247=>{let k=((cmd-CMD_ZOOM)/2) as usize;if k<DECKS{let mut d=self.decks[k].lock().unwrap();d.zoom=if (cmd-CMD_ZOOM)%2==1{(d.zoom/2.).max(1.)}else{(d.zoom*2.).min(128.)};}},
@@ -324,7 +336,7 @@ impl DjApp {
                     2=>d.gain=v.clamp(0.,1.),
                     3=>{d.rate=0.5+1.5*v.clamp(0.,1.);d.sync=None;},
                     4..=6=>d.eq[(op-4) as usize]=v.clamp(0.,1.)*30.-24.,
-                    7=>{if d.clip.is_some(){if d.loop_range.is_some(){d.loop_range=None;d.loop_in=None;}
+                    7=>{if d.clip.is_some(){if d.loop_range.is_some(){d.loop_range=None;d.loop_in=None;d.rejoin();}
                         else if let Some(start)=d.loop_in{let end=d.snapped(d.pos);if end>start+32.{d.loop_range=Some((start,end));d.pos=start;}else{d.status="Move forward before LOOP OUT".into();}}
                         else{d.loop_in=Some(d.snapped(d.pos));}}},
                     8=>d.reset_play(),
@@ -334,9 +346,9 @@ impl DjApp {
                     19=>{d.bpm=60.+v.clamp(0.,1.)*140.;d.grid_valid=true;d.sync=None;},
                     20=>{d.anchor=v.clamp(0.,1.);d.grid_valid=true;d.sync=None;},
                     21=>d.loop_beats=(v.clamp(0.,1.)*5.).round() as usize,
-                    22=>{if d.loop_range.is_some(){d.loop_range=None;d.loop_in=None;}else if let Some(c)=d.clip.as_ref(){let period=d.period()*c.rate as f64;let anchor=period*d.anchor as f64;let start=((d.pos-anchor)/period).floor()*period+anchor;let start=start.max(0.);let end=(start+period*BEAT_LENGTHS[d.loop_beats]).min(c.samples.len() as f64);if end-start>32.{d.loop_range=Some((start,end));d.loop_in=None;d.pos=start;}}},
+                    22=>{if d.loop_range.is_some(){d.loop_range=None;d.loop_in=None;d.rejoin();}else if let Some(c)=d.clip.as_ref(){let period=d.period()*c.rate as f64;let anchor=period*d.anchor as f64;let start=((d.pos-anchor)/period).floor()*period+anchor;let start=start.max(0.);let end=(start+period*BEAT_LENGTHS[d.loop_beats]).min(c.samples.len() as f64);if end-start>32.{d.loop_range=Some((start,end));d.loop_in=None;d.pos=start;}}},
                     23=>{let next=d.seconds()+(v.clamp(-32.,32.) as f64)*d.period();let dur=d.duration();if dur>0.{d.seek((next/dur) as f32);}},
-                    24=>{d.reverse=!d.reverse;d.sync=None;if d.reverse&&d.pos<1.{if let Some(c)=d.clip.as_ref(){d.pos=c.samples.len().saturating_sub(1) as f64;}}},
+                    24=>{d.reverse=!d.reverse;d.sync=None;if !d.reverse&&d.loop_range.is_none(){d.rejoin();}if d.reverse&&d.pos<1.{if let Some(c)=d.clip.as_ref(){d.pos=c.samples.len().saturating_sub(1) as f64;}}},
                     _=>{}
                 }
             }
@@ -501,6 +513,9 @@ impl App for DjApp {
         for s in &self.decks{let d=s.lock().unwrap();let rate=d.clip.as_ref().map_or(48000.,|c|c.rate as f64);
             match d.loop_range{Some((a,b))=>{out.push(inview(d.frac(a/rate)));out.push(inview(d.frac(b/rate)));},None=>{out.push(0.);out.push(0.);}}}
         for s in &self.decks{let d=s.lock().unwrap();let v=d.chords_in_view();for i in 0..8{let (a,b)=v.get(i).map_or((0.,0.),|x|(x.0,x.1));out.push(a);out.push(b);}}
+        debug_assert_eq!(out.len(),DECKCTL);
+        let ctl:[(f32,f32,bool);4]=std::array::from_fn(|k|{let d=self.decks[k].lock().unwrap();(d.trim,d.bend,d.slip)});
+        out.extend(ctl.map(|c|c.0));out.extend(ctl.map(|c|(c.1+1.)*0.5));out.extend(ctl.map(|c|if c.2{1.}else{0.}));
         debug_assert_eq!(out.len(),VISUAL_TOTAL);
         out
     }
@@ -599,7 +614,8 @@ impl AudioProcessor for DjDsp{
             }}
             let stems=d.stems.clone();let sg_target=d.stem_gain;let Some(c)=d.clip.as_ref()else{d.playing=false;continue};let len=c.samples.len();
             if len==0{d.playing=false;continue}
-            let gain=d.gain*curve_gain(cross,d.side,curve,&custom)*master;let eq=d.eq.map(|db|10f32.powf(db/20.));let step=c.rate as f64/sr as f64*d.rate as f64*if d.reverse{-1.}else{1.};
+            let gain=d.gain*10f32.powf((d.trim-0.5)*24./20.)*curve_gain(cross,d.side,curve,&custom)*master;let eq=d.eq.map(|db|10f32.powf(db/20.));let fwd=c.rate as f64/sr as f64*d.rate as f64;let slipping=d.slip&&(d.loop_range.is_some()||d.reverse);
+            let step=fwd*(1.+(d.bend*BEND_RANGE) as f64)*if d.reverse{-1.}else{1.};
             // One-knob DJ filter: left of centre a 12 dB/oct low-pass sweeping 18 kHz down to 200 Hz, right of centre a 12 dB/oct high-pass from 20 Hz up to 4 kHz, dead zone in the middle where it is bypassed.
             let kl_on=d.keylock&&!d.reverse&&(d.rate-1.).abs()>0.002;if !kl_on{self.kl[k].reset();}
             let fk=d.filter;let (f_lp,f_hp)=(fk<0.47,fk>0.53);
@@ -625,6 +641,7 @@ impl AudioProcessor for DjDsp{
                     if f_lp||f_hp{let s0=&mut self.flt[k][0][ch];*s0+=fa*(x[ch]-*s0);let a1=*s0;let s1=&mut self.flt[k][1][ch];*s1+=fa*(a1-*s1);x[ch]=if f_lp{*s1}else{x[ch]-*s1};}}
                 if channels==1{frame[0]+=(x[0]+x[1])*0.5}else{for (j,s) in frame.iter_mut().enumerate(){*s+=x[j%2];}}
                 d.pos+=step;
+                if slipping{d.slip_pos=(d.slip_pos+fwd).min((len-1) as f64);}else{d.slip_pos=d.pos;}
             }
         }
         for x in out.iter_mut(){*x=x.clamp(-1.,1.)}
@@ -802,4 +819,24 @@ mod tests{
         assert_eq!(curve_gain(1.,0,1,&v),0.);
     }
 
+    fn run(a:&mut DjApp,frames:usize)->Vec<f32>{let mut dsp=a.audio_processor().unwrap();let mut out=vec![0.;frames*2];dsp.process(&mut out,2,48000.);out}
+    fn tail_rms(v:&[f32])->f32{let t=&v[v.len()/2..];(t.iter().map(|x|x*x).sum::<f32>()/t.len() as f32).sqrt()}
+    #[test]fn trim_is_plus_minus_twelve_db(){
+        let mut a=fixture();a.command(100,0.);let b=tail_rms(&run(&mut a,2048));
+        let mut up=fixture();up.command(CMD_TRIM,1.);up.command(100,0.);let r=tail_rms(&run(&mut up,2048))/b;assert!((r-3.98).abs()<0.1,"+12 dB is x3.98, got {r}");
+        let mut dn=fixture();dn.command(CMD_TRIM,0.);dn.command(100,0.);let r=tail_rms(&run(&mut dn,2048))/b;assert!((r-0.251).abs()<0.01,"-12 dB is x0.251, got {r}");
+    }
+    #[test]fn pitch_bend_speeds_up_and_slows_down_by_eight_percent(){
+        let pos=|bend:f32|{let mut a=fixture();a.command(CMD_BEND,bend);a.command(100,0.);run(&mut a,1000);let p=a.decks[0].lock().unwrap().pos;p};
+        let n=pos(0.);assert!((n-1000.).abs()<1.5,"got {n}");
+        assert!((pos(1.)/n-1.08).abs()<0.003);assert!((pos(-1.)/n-0.92).abs()<0.003);
+    }
+    #[test]fn slip_keeps_the_track_running_underneath_a_loop(){
+        let mut a=fixture();{let mut d=a.decks[0].lock().unwrap();d.loop_range=Some((100.,400.));d.pos=100.;}
+        a.command(CMD_SLIP,0.);a.command(100,0.);run(&mut a,1000);
+        {let d=a.decks[0].lock().unwrap();assert!(d.pos>=100.&&d.pos<400.,"still inside the loop at {}",d.pos);}
+        a.command(122,0.);let p=a.decks[0].lock().unwrap().pos;assert!((p-1100.).abs()<2.,"slip rejoins where the track would have been, got {p}");
+        let mut b=fixture();{let mut d=b.decks[0].lock().unwrap();d.loop_range=Some((100.,400.));d.pos=100.;}
+        b.command(100,0.);run(&mut b,1000);b.command(122,0.);let p=b.decks[0].lock().unwrap().pos;assert!(p<400.,"without slip the loop exit continues from inside the loop, got {p}");
+    }
 }
