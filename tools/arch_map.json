@@ -1,0 +1,214 @@
+{
+  "_about": "Hand-kept input for tools/gen_arch_map.py: only the things the code cannot say by itself (which modules form each OS layer, the 10-app set, what each host app is for). Everything else in docs/ARCH_MAP.md and docs/arch_map.html is scanned from the code and the manifests. A path or app id listed here that no longer exists is shown as MISSING in the map, not dropped. `feeds` names the buses a device part puts its data on (drawn as lines; `engine` is the mix engine).",
+  "layers": [
+    {
+      "name": "Hardware and devices",
+      "parts": [
+        {
+          "name": "1080p panel",
+          "file": "src/display.rs"
+        },
+        {
+          "name": "MIDI in/out",
+          "file": "src/midi_devices.rs",
+          "uses": "midi",
+          "feeds": [
+            "notes"
+          ]
+        },
+        {
+          "name": "Audio in/out",
+          "file": "src/audio_devices.rs",
+          "uses": "audio_dev",
+          "feeds": [
+            "engine"
+          ]
+        },
+        {
+          "name": "I/O cards",
+          "file": "src/io_cards.rs",
+          "feeds": [
+            "audio",
+            "notes",
+            "mod"
+          ]
+        },
+        {
+          "name": "Pads, touch, sensor",
+          "file": "src/player_bus.rs",
+          "uses": "player",
+          "feeds": [
+            "player"
+          ]
+        },
+        {
+          "name": "LAN remote",
+          "file": "src/remote.rs"
+        }
+      ]
+    },
+    {
+      "name": "Shell and OS core",
+      "parts": [
+        {
+          "name": "Shell (Slint)",
+          "file": "examples/slint_home_live.rs"
+        },
+        {
+          "name": "Firmware shell",
+          "file": "src/os.rs"
+        },
+        {
+          "name": "App trait",
+          "file": "src/app.rs"
+        },
+        {
+          "name": "Auto-discovery",
+          "file": "build.rs",
+          "symbol": "generate_app_modules"
+        },
+        {
+          "name": "Manifests",
+          "file": "src/manifest.rs"
+        },
+        {
+          "name": "Registry",
+          "file": "src/registry.rs"
+        },
+        {
+          "name": "Lazy runtime",
+          "file": "src/app_runtime.rs"
+        },
+        {
+          "name": "Copies",
+          "file": "src/instances.rs"
+        },
+        {
+          "name": "Patch map",
+          "file": "src/patch_map.rs"
+        }
+      ]
+    },
+    {
+      "name": "Engine and shared buses",
+      "parts": [
+        {
+          "name": "Mix engine",
+          "file": "src/audio.rs"
+        },
+        {
+          "name": "Audio bus",
+          "file": "src/audio_bus.rs",
+          "uses": "audio"
+        },
+        {
+          "name": "Note bus",
+          "file": "src/note_bus.rs",
+          "uses": "notes"
+        },
+        {
+          "name": "Mod bus",
+          "file": "src/modbus.rs",
+          "uses": "mod"
+        },
+        {
+          "name": "Mixer bus",
+          "file": "src/mixer_bus.rs",
+          "uses": "mixer"
+        },
+        {
+          "name": "Clock",
+          "file": "src/clock.rs",
+          "uses": "clock"
+        }
+      ]
+    },
+    {
+      "name": "Viewers and light",
+      "parts": [
+        {
+          "name": "4K viewer (2 outputs)",
+          "file": "src/viewer.rs",
+          "uses": "viewer"
+        },
+        {
+          "name": "Viewer designs",
+          "file": "src/viewer_designs/mod.rs",
+          "uses": "viewer"
+        },
+        {
+          "name": "Liquid Light projector",
+          "file": "tools/liquid-light/main.cpp",
+          "uses": "liquid"
+        }
+      ]
+    }
+  ],
+  "hosts": [
+    {
+      "app": "synth_host",
+      "role": "Four slots that each read one published synth output, mix them, and cross-modulate them over the mod bus."
+    },
+    {
+      "app": "studio",
+      "role": "Session grid and arrangement: note tracks play any instrument over the note bus, audio tracks record published outputs, inserts reuse Pedalboard pedals. Absorbs the Mixer in the 10-app set."
+    },
+    {
+      "app": "dj",
+      "role": "Four file decks with library, stems and key lock; the full-screen video page is meant to show Liquid Light."
+    },
+    {
+      "app": "busker",
+      "role": "One-person show: guitar in, a pedal chain of real Pedalboard pedals, loops, a drummer on Analog Drums voices and Shadow. Being turned into a rack host."
+    }
+  ],
+  "core_set": [
+    {
+      "name": "Synth",
+      "app": "atlas"
+    },
+    {
+      "name": "Sampler",
+      "app": "sampler"
+    },
+    {
+      "name": "Drums",
+      "app": null,
+      "today": "analog_drums"
+    },
+    {
+      "name": "Sequencer",
+      "app": null,
+      "today": "loom"
+    },
+    {
+      "name": "Busker",
+      "app": "busker",
+      "note": "has the looper"
+    },
+    {
+      "name": "FX Rack",
+      "app": null,
+      "today": "pedalboard"
+    },
+    {
+      "name": "Studio",
+      "app": "studio",
+      "note": "absorbs the Mixer"
+    },
+    {
+      "name": "Patch",
+      "app": null,
+      "file": "src/patch_map.rs",
+      "note": "the shell's Patch map, not an app"
+    },
+    {
+      "name": "DJ",
+      "app": "dj"
+    },
+    {
+      "name": "Liquid Light",
+      "app": "liquid_light"
+    }
+  ]
+}
