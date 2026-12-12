@@ -36,6 +36,8 @@ pub struct Wiring {
     pub bus: Option<Arc<AudioBus>>,
     pub bus_out: Option<Arc<Mutex<Vec<f32>>>>,
     pub mix: Option<(Arc<AtomicF32>, Arc<AtomicF32>)>,
+    /// The apps loaded in the rack (backing music, drums, synths...), mixed in with the master below.
+    pub rack: Option<crate::rack::RackMix>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -51,6 +53,8 @@ pub struct Engine {
     reader: Option<SourceReader>,
     bus_out: Option<Arc<Mutex<Vec<f32>>>>,
     mix: Option<(Arc<AtomicF32>, Arc<AtomicF32>)>,
+    rack: Option<crate::rack::RackMix>,
+    rackb: Vec<f32>,
     test: TestGuitar,
     chain: Chain,
     pub an: Analyzer,
@@ -102,6 +106,8 @@ impl Engine {
             reader: w.bus.map(SourceReader::new),
             bus_out: w.bus_out,
             mix: w.mix,
+            rack: w.rack,
+            rackb: vec![0.0; BUS_FRAMES],
             test: TestGuitar::new(),
             chain: Chain::new(),
             an: Analyzer::new(),
@@ -634,6 +640,9 @@ impl Engine {
         }
         let mut tw = sh.tuner_w.load(Relaxed);
         self.lim.min_gain = 1.0;
+        if let Some(r) = self.rack.as_mut() {
+            r.render(&mut self.rackb[..frames]);
+        }
         let mut pos0 = 0;
         while pos0 < frames {
             let n = (frames - pos0).min(BLOCK);
@@ -664,7 +673,7 @@ impl Engine {
                 let (loops, _) = self.tick_transport(gtr, sr);
                 let d = self.drummer.tick(sr);
                 let b = self.bass.tick(&bpatch, sr);
-                let m = (gtr * live + loops * lloops + d * ldrums * 0.8 + b * lbass * 0.9) * master;
+                let m = (gtr * live + loops * lloops + d * ldrums * 0.8 + b * lbass * 0.9 + self.rackb[pos0 + i]) * master;
                 let y = if safe { self.lim.run(m, ceil, sr) } else { 0.98 * (m / 0.98).tanh() };
                 self.out[pos0 + i] = if y.is_finite() { y } else { 0.0 };
                 self.out_peak = self.out_peak.max(y.abs());

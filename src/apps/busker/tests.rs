@@ -626,3 +626,33 @@ fn process_does_not_allocate_and_its_cost_is_measured() {
     let worst = times.iter().cloned().fold(0.0, f64::max);
     println!("busker CPU per 512-frame block at 48 kHz: mean {mean:.0} us, worst {worst:.0} us (budget 10667 us)");
 }
+
+#[test]
+fn an_app_in_the_rack_is_heard_in_the_busker_mix_and_leaves_with_its_slot() {
+    let mut r = Rig::new();
+    let bus = Arc::clone(r.app.bus.as_ref().unwrap());
+    let backing = bus.register("Backing");
+    let rack = r.app.rack.as_mut().expect("the rack exists with a bus");
+    rack.assign(0, "Backing", crate::rack::Role::Backing).unwrap();
+    let mut feed = |amp: f32| {
+        let mut b = backing.lock().unwrap();
+        b.clear();
+        b.extend((0..512).map(|i| amp * (i as f32 * 0.2).sin()));
+    };
+    let mut peak = |r: &mut Rig| {
+        feed(0.5);
+        r.block(&mut silence);
+        r.out.iter().fold(0.0f32, |m, v| m.max(v.abs()))
+    };
+    let mut heard = 0.0f32;
+    for _ in 0..8 {
+        heard = heard.max(peak(&mut r));
+    }
+    assert!(heard > 0.05, "a rack app must reach the Busker output, got {heard}");
+    r.app.rack.as_mut().unwrap().clear(0);
+    let mut after = 0.0f32;
+    for _ in 0..4 {
+        after = peak(&mut r);
+    }
+    assert!(after < 0.01, "a cleared slot must go quiet, got {after}");
+}

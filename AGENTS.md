@@ -88,6 +88,9 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-12: Claude: Busker as a live host, rack core (branch `claude/project-thread-jdit5y`)
+- Max: overhaul Busker into a live-performance host that loads existing apps; Studio and DJ later reuse it. Design and mockups: /mnt/project-files/busker-design/ (Max approved the direction). New shared file `src/rack.rs` (cross-cutting; Max asked for it): `Rack` (UI side: slots, roles, level/mute/solo, scene state) and `RackMix` (audio side) listen to apps' AudioBus outputs, nothing embedded, apps unchanged. Busker's engine adds the rack mix before the limiter (`Wiring.rack`, `BuskerApp.rack`). Tests: 4 in rack.rs, 1 in busker/tests.rs. Not built yet: Rack/Perform/Route screens, host-owned app copies, note routing, multi audio I/O (`audio_devices.rs`) and MIDI I/O, scenes saving the rack. Not heard or run in the real sim.
+
 ### 2026-12-11 (night): Claude: dual 4K viewer outputs + 1080p panel (branch `claude/project-thread-b1e0xu`, on main)
 - Max: "make sure it supports dual 4K output, and 1080 main display". Done: `viewer::OUTPUTS` = 2 and `ViewerSet` (a mode and a frame per output, `render(app, screen)` follows the app's design or mirrors the panel); new `App::viewer_draw_output(output, frame)` (default: output 0 = `viewer_draw`, output 1 mirrors), so DJ and others can give each display its own picture. Liquid Light shows its picture on both. The panel stays 1920x1080 (`display::PANEL_*`, apps 640x360 at 3x), unchanged. Shared files touched: `src/viewer.rs`, `src/app.rs` (one default method), `docs/VIEWER.md`.
 - Not done: nothing in this repo scans out to real connectors (the sim has no viewer window yet; that is the device layer), so dual 4K is the data path and API only. Two different Liquid Light pictures (plate A on one, plate B on the other) need projector support and are not built.

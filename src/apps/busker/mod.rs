@@ -158,6 +158,8 @@ enum InputSel {
 pub struct BuskerApp {
     pub sh: Arc<Shared>,
     wiring: Option<Wiring>,
+    /// The apps loaded around the built-in show (see `crate::rack`). None without an audio bus.
+    pub rack: Option<crate::rack::Rack>,
     bus: Option<Arc<AudioBus>>,
     own: usize,
     input_sel: InputSel,
@@ -188,7 +190,7 @@ impl BuskerApp {
         let out = bus.register(NAME);
         let own = bus.index_of(NAME).unwrap_or(NO_SOURCE);
         let sh = Arc::new(Shared::new());
-        let w = Wiring { sh: Arc::clone(&sh), bus: Some(Arc::clone(&bus)), bus_out: Some(out), mix: Some(mix) };
+        let w = Wiring { sh: Arc::clone(&sh), bus: Some(Arc::clone(&bus)), bus_out: Some(out), mix: Some(mix), rack: None };
         let mut a = BuskerApp::build(sh, Some(w), Some(bus), own);
         a.slide = Some(Slide::new(&slide::SPEC));
         a.apply_input();
@@ -199,21 +201,27 @@ impl BuskerApp {
     /// via `with_bus`).
     pub fn bare() -> BuskerApp {
         let sh = Arc::new(Shared::new());
-        let w = Wiring { sh: Arc::clone(&sh), bus: None, bus_out: None, mix: None };
+        let w = Wiring { sh: Arc::clone(&sh), bus: None, bus_out: None, mix: None, rack: None };
         BuskerApp::build(sh, Some(w), None, NO_SOURCE)
     }
 
     /// No mixer, but an audio bus to listen to (the tests publish their own input on it).
     pub fn on_bus(bus: Arc<AudioBus>) -> BuskerApp {
         let sh = Arc::new(Shared::new());
-        let w = Wiring { sh: Arc::clone(&sh), bus: Some(Arc::clone(&bus)), bus_out: None, mix: None };
+        let w = Wiring { sh: Arc::clone(&sh), bus: Some(Arc::clone(&bus)), bus_out: None, mix: None, rack: None };
         BuskerApp::build(sh, Some(w), Some(bus), NO_SOURCE)
     }
 
-    fn build(sh: Arc<Shared>, wiring: Option<Wiring>, bus: Option<Arc<AudioBus>>, own: usize) -> BuskerApp {
+    fn build(sh: Arc<Shared>, mut wiring: Option<Wiring>, bus: Option<Arc<AudioBus>>, own: usize) -> BuskerApp {
+        // The rack exists only with a bus to listen on; the bare engine (no bus) has no slots.
+        let rack = bus.as_ref().map(|b| crate::rack::Rack::new(Arc::clone(b)));
+        if let (Some(w), Some(r)) = (wiring.as_mut(), rack.as_ref()) {
+            w.rack = Some(r.mixer());
+        }
         let mut a = BuskerApp {
             sh,
             wiring,
+            rack,
             bus,
             own,
             input_sel: InputSel::Auto,
