@@ -19,7 +19,7 @@ fn main(){
     let ui=Wrap::new().unwrap();
     win.set_size(slint::PhysicalSize::new(w,h));
     ui.window().set_size(slint::LogicalSize::new(w as f32,h as f32));
-    let mut state=vec![SharedString::new();186];
+    let mut state=vec![SharedString::new();250];
     let names=["Midnight Drive - Extended","Solar Flare","","Low Tide"];
     for d in 0..4{ let b=d*14;
         state[b]=names[d].into(); state[b+1]=(if d==0||d==1 {"ON"} else {"OFF"}).into();
@@ -67,9 +67,17 @@ fn main(){
         wave[b+7]=0.2+0.3*(t*9.0+1.0).cos().abs(); } }
     if std::env::var("STEMS").is_ok(){ wave[1304]=1.0; wave[1309]=1.0; } else { wave[1304]=0.0; wave[1309]=0.0; }
     let cues=(0..32).map(|i| i%8<(2+(i/8)) && i/8!=2).collect::<Vec<bool>>();
+    for (i,n) in ["C","Am","F","G"].iter().enumerate(){ state[186+i]=(*n).into(); }
+    for (i,n) in ["C","C","Am","Am","F","F","G","G"].iter().enumerate(){ state[218+i]=(*n).into(); }
     ui.set_state(ModelRc::from(Rc::new(VecModel::from(state))));
     ui.set_values(ModelRc::from(Rc::new(VecModel::from(values))));
-    wave.resize(1348,0.0); for i in 1320..1332 { wave[i]=0.0; } for i in 1328..1332 { wave[i]=0.5; } wave[1328]=0.2; wave[1329]=0.5; wave[1344]=1.0; for i in 0..6 { wave[1332+i]=[0.55,0.5,0.41,0.3,0.2,0.1][i]; wave[1338+i]=[0.5,0.6,0.7,0.45,0.35,0.3][i]; } if std::env::var("CHOP").is_ok(){ wave[1320]=1.0/3.0; wave[1322]=2.0/3.0; }
+    wave.resize(1428,0.0); for i in 1344..1428 { wave[i]=0.0; } for i in 1320..1332 { wave[i]=0.0; } for i in 1328..1332 { wave[i]=0.5; } wave[1328]=0.2; wave[1329]=0.5; wave[1344]=1.0; for i in 0..6 { wave[1332+i]=[0.55,0.5,0.41,0.3,0.2,0.1][i]; wave[1338+i]=[0.5,0.6,0.7,0.45,0.35,0.3][i]; } if std::env::var("CHOP").is_ok(){ wave[1320]=1.0/3.0; wave[1322]=2.0/3.0; }
+
+    // chord strip, chop and loop flags for deck A (and chords for deck B)
+    let segs=[(0.0,0.30,"C"),(0.30,0.52,"Am"),(0.52,0.78,"F"),(0.78,1.0,"G")];
+    for (i,(a,b,_)) in segs.iter().enumerate(){ wave[1364+i*2]=*a; wave[1364+i*2+1]=*b; }
+    if std::env::var("CHOP").is_ok() { wave[1348]=0.30; wave[1349]=0.52; }
+    if std::env::var("LOOP").is_ok() { wave[1356]=0.58; wave[1357]=0.86; }
     ui.set_waveform(ModelRc::from(Rc::new(VecModel::from(wave))));
     ui.set_cues(ModelRc::from(Rc::new(VecModel::from(cues))));
     // Real bitmap waveforms from a synthetic but musical signal: kick on the beat, bass body, hats, a vocal phrase.

@@ -155,6 +155,29 @@ component DjLibrary inherits Rectangle {
     }
 }
 
+// A selection line with a flag at its top and its bottom, so it can be grabbed anywhere near its ends and dragged.
+// `frac` is where the engine says the line is across the picture (0..1); dragging reports the wanted position.
+component DjFlag inherits Rectangle {
+    in property <float> frac;
+    in property <color> accent: #ffffff;
+    in property <string> label;
+    in property <float> k: 1.0;
+    callback drag(float);
+    property <float> grab: 0;
+    visible:root.frac>0.002&&root.frac<0.998;
+    x:root.parent-width*root.frac - 20px*root.k; width:40px*root.k;
+    Rectangle {x:root.width/2 - 1px*root.k; width:2px*root.k; height:root.height; background:root.accent;}
+    Rectangle {y:0px; x:root.width/2 - 17px*root.k; width:34px*root.k; height:15px*root.k; border-radius:3px*root.k; background:root.accent;
+        Text {text:root.label; color:#000000; font-size:9px*root.k; font-weight:800; horizontal-alignment:center; vertical-alignment:center;}}
+    Rectangle {y:root.height - 15px*root.k; x:root.width/2 - 17px*root.k; width:34px*root.k; height:15px*root.k; border-radius:3px*root.k; background:root.accent;
+        Text {text:root.label; color:#000000; font-size:9px*root.k; font-weight:800; horizontal-alignment:center; vertical-alignment:center;}}
+    TouchArea {
+        pointer-event(e)=>{if e.kind==PointerEventKind.down{root.grab=self.mouse-x/1px;}}
+        moved=>{if self.pressed&&root.parent-width>0px{root.drag(clamp(root.frac + (self.mouse-x/1px - root.grab)*1px/root.parent-width,0,1));}}
+    }
+    in property <length> parent-width;
+}
+
 // ---- performance deck ------------------------------------------------------------------------
 // One deck's moving picture: identity and big BPM on the left, a zoomed three-band waveform with the
 // beat grid scrolling under a fixed playhead, and the whole track as a thin overview you can drag.
@@ -176,6 +199,9 @@ component DjWave inherits Rectangle {
     // The smooth detail block lives after everything else in the visual data (src/apps/dj.rs RICH_BASE); the stem ready flag is at 1300+deck*5+4.
     property <int> rich:1320+root.deck*1024;
     property <bool> stems-ready:root.waveform[1300+root.deck*5+4]>0.5;
+    property <bool> chop-mode:round(root.waveform[1320+root.deck*2]*3)==1;
+    property <float> loop-a:root.waveform[1356+root.deck*2];
+    property <float> loop-b:root.waveform[1357+root.deck*2];
     property <color> tint:root.deck==0 ? #3dd6ff : root.deck==1 ? #ff8a3d : root.deck==2 ? #b783ff : #4de3a0;
     background:#000000; border-radius:6px*root.k; clip:true;
     border-width:root.is-focused ? 2px : 1px; border-color:root.is-focused ? root.tint : #1f1f1f;
@@ -219,6 +245,24 @@ component DjWave inherits Rectangle {
                     // playhead caps
                     Rectangle {x:(parent.width - self.width)/2; y:0px; width:10px*root.k; height:4px*root.k; background:root.tint;}
                     Rectangle {x:(parent.width - self.width)/2; y:parent.height - self.height; width:10px*root.k; height:4px*root.k; background:root.tint;}
+                    // chord names for the stretch of track in view, only in CHOP mode where slicing on chords matters
+                    if root.chop-mode: Rectangle {
+                        y:16px*root.k; height:16px*root.k; width:parent.width;
+                        for i in 8: Rectangle {
+                            property <float> a:root.waveform[1364+root.deck*16+i*2];
+                            property <float> b:root.waveform[1364+root.deck*16+i*2+1];
+                            visible:self.b - self.a>0.004&&root.state[186+root.deck*8+i]!="";
+                            x:parent.width*self.a; width:max(0px,parent.width*(self.b - self.a) - 1px); height:parent.height; background:#14202c; border-width:1px; border-color:#3a5a78; clip:true;
+                            Text {x:4px*root.k; text:root.state[186+root.deck*8+i]; color:#cfe6ff; font-size:11px*root.k; font-weight:700; vertical-alignment:center;}
+                        }
+                    }
+                    // the loop, when there is one: shaded, with a flag at each end
+                    if root.loop-b>root.loop-a: Rectangle {x:parent.width*root.loop-a; width:parent.width*(root.loop-b - root.loop-a); height:parent.height; background:#4de3a0; opacity:0.12;}
+                    DjFlag {k:root.k; parent-width:parent.width; height:parent.height; frac:root.loop-a; label:"IN"; accent:#4de3a0; drag(v)=>{root.action(318+root.deck*2,v);}}
+                    DjFlag {k:root.k; parent-width:parent.width; height:parent.height; frac:root.loop-b; label:"OUT"; accent:#4de3a0; drag(v)=>{root.action(319+root.deck*2,v);}}
+                    // chop: the start of the first slice moves every slice, the end of it sets how long each slice is
+                    if root.chop-mode: DjFlag {k:root.k; parent-width:parent.width; height:parent.height; frac:root.waveform[1348+root.deck*2]; label:"START"; accent:#ff3b5c; drag(v)=>{root.action(310+root.deck*2,v);}}
+                    if root.chop-mode: DjFlag {k:root.k; parent-width:parent.width; height:parent.height; frac:root.waveform[1349+root.deck*2]; label:"SLICE"; accent:#ffffff; drag(v)=>{root.action(311+root.deck*2,v);}}
                     if !root.loaded: Text {text:"DROP A TRACK  ·  LIBRARY"; color:#4a4a4a; font-size:13px*root.k; font-weight:700; horizontal-alignment:center; vertical-alignment:center;}
                 }
                 Rectangle {
@@ -294,7 +338,7 @@ component DjDeck inherits Rectangle {
                         border-width:1px; border-color:self.lit-pad ? root.cue-colors[r*4+c] : #262626;
                         animate background { duration:80ms; }
                         Text {
-                            text:root.mode==2 ? root.loop-labels[pd.i] : root.mode==3 ? root.roll-labels[pd.i] : "\{pd.i+1}";
+                            text:root.mode==2 ? root.loop-labels[pd.i] : root.mode==3 ? root.roll-labels[pd.i] : (root.mode==1&&root.state[218+root.deck*8+pd.i]!="") ? root.state[218+root.deck*8+pd.i] : "\{pd.i+1}";
                             color:pd.lit-pad ? #000000 : #5a5a5a; font-size:22px*root.k; font-weight:800; horizontal-alignment:center; vertical-alignment:center;
                         }
                         pad := TouchArea {clicked=>{root.action(root.deck,0);root.action(270+root.deck*8+pd.i,0);}}
