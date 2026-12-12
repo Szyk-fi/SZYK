@@ -146,7 +146,7 @@ pub(super) fn detect_chords(c:&Clip,bpm:f32,anchor:f32,grid:bool)->Vec<Chord>{
     let tpl=|root:usize,minor:bool|{let mut t=[0f64;12];t[root]=1.;t[(root+if minor{3}else{4})%12]=0.85;t[(root+7)%12]=0.9;t};
     let templates:Vec<[f64;12]>=(0..24).map(|i|tpl(i%12,i>=12)).collect();
     let windows=((seconds-t0)/step).floor().max(0.) as usize;
-    let mut label:Vec<Option<usize>>=Vec::with_capacity(windows);
+    let mut chromas:Vec<[f64;12]>=Vec::with_capacity(windows);
     for w in 0..windows{
         let centre=t0+(w as f64+0.5)*step;
         let start=((centre*c.rate as f64) as isize-(span/2) as isize).clamp(0,(c.samples.len()-span) as isize) as usize;
@@ -162,17 +162,35 @@ pub(super) fn detect_chords(c:&Clip,bpm:f32,anchor:f32,grid:bool)->Vec<Chord>{
             if (pitch-note).abs()<0.35{chroma[(note as i32).rem_euclid(12) as usize]+=mag.sqrt() as f64;}
         }
         let norm=chroma.iter().map(|v|v*v).sum::<f64>().sqrt();
-        if norm<1e-6{label.push(None);continue}
-        let mut best=(0usize,-1f64);
-        for (i,t) in templates.iter().enumerate(){
-            let tn=t.iter().map(|v|v*v).sum::<f64>().sqrt();
-            let score=(0..12).map(|j|chroma[j]*t[j]).sum::<f64>()/(norm*tn);
-            if score>best.1{best=(i,score);}
-        }
-        label.push(if best.1>=0.72{Some(best.0)}else{None});
+        chromas.push(if norm<1e-6{[0.;12]}else{chroma.map(|v|v/norm)});
     }
-    // A single window that disagrees with equal neighbours is noise.
-    for i in 1..label.len().saturating_sub(1){if label[i-1]==label[i+1]&&label[i]!=label[i-1]{label[i]=label[i-1];}}
+    // Chords last for bars, not for single beats, so average each window with its neighbours before scoring.
+    let n=chromas.len();
+    let smooth:Vec<[f64;12]>=(0..n).map(|i|{let mut m=[0f64;12];for (d,wt) in [(-1i64,0.25),(0,0.5),(1,0.25)]{let j=(i as i64+d).clamp(0,n as i64-1) as usize;for k in 0..12{m[k]+=chromas[j][k]*wt;}}m}).collect();
+    // Score every window against the 24 triads (state 24 = no chord) and pick the best path, not the best window:
+    // changing chord costs SWITCH, so a chord has to be clearly better for a while before the label moves.
+    const SWITCH:f64=0.35;const NONE_SCORE:f64=0.62;
+    let score=|m:&[f64;12],state:usize|->f64{
+        if state==24{return NONE_SCORE}
+        let norm=m.iter().map(|v|v*v).sum::<f64>().sqrt();if norm<1e-6{return 0.}
+        let t=&templates[state];let tn=t.iter().map(|v|v*v).sum::<f64>().sqrt();
+        (0..12).map(|j|m[j]*t[j]).sum::<f64>()/(norm*tn)};
+    let mut best_prev=[0f64;25];let mut back:Vec<[u8;25]>=Vec::with_capacity(n);
+    for (i,m) in smooth.iter().enumerate(){
+        let mut cur=[0f64;25];let mut from=[0u8;25];
+        let top=(0..25).max_by(|&a,&b|best_prev[a].partial_cmp(&best_prev[b]).unwrap()).unwrap_or(24);
+        for st in 0..25{
+            let (stay,jump)=(best_prev[st],best_prev[top]-SWITCH);
+            let (prev,src)=if i==0{(0.,st)}else if stay>=jump{(stay,st)}else{(jump,top)};
+            cur[st]=prev+score(m,st);from[st]=src as u8;
+        }
+        best_prev=cur;back.push(from);
+    }
+    let mut label:Vec<Option<usize>>=vec![None;n];
+    if n>0{
+        let mut st=(0..25).max_by(|&a,&b|best_prev[a].partial_cmp(&best_prev[b]).unwrap()).unwrap_or(24);
+        for i in (0..n).rev(){label[i]=if st==24{None}else{Some(st)};st=back[i][st] as usize;}
+    }
     let mut out:Vec<Chord>=Vec::new();
     for (i,l) in label.iter().enumerate(){
         let Some(l)=*l else{continue};
@@ -205,6 +223,15 @@ mod tests{
         let last=found.last().unwrap();assert_eq!((last.root,last.minor),(9,true),"A minor last: {found:?}");
         assert!((found.iter().find(|c|c.minor).unwrap().start-4.).abs()<=1.0,"the change is near 4 s: {found:?}");
         assert_eq!(found[0].name(),"C");assert_eq!(last.name(),"Am");
+    }
+    #[test]fn a_one_beat_blip_does_not_become_a_chord_change(){
+        use crate::apps::collection::Pcm;use std::sync::Arc;
+        let rate=44100.;let mut pcm=Pcm::with_capacity(rate as usize*10);
+        for i in 0..rate as usize*10{let t=i as f32/rate;let notes:&[f32]=if (4.0..4.5).contains(&t){&[349.23,440.0,523.25]}else{&[261.63,329.63,392.00]};let x:f32=notes.iter().map(|f|(std::f32::consts::TAU*f*t).sin()).sum::<f32>()*0.15;pcm.push([x,x]);}
+        let clip=Clip{samples:Arc::new(pcm),rate,name:"blip".into(),peak:0.5};
+        let found=detect_chords(&clip,120.,0.,true);
+        assert!(found.iter().all(|c|c.root==0&&!c.minor),"only C major should survive: {found:?}");
+        assert!(!found.is_empty());
     }
     #[test]fn periodic_onsets_and_silence(){
         let mut b=vec![Band::default();3000];
