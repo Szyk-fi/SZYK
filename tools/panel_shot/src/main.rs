@@ -76,6 +76,7 @@ fn main(){
     // chord strip, chop and loop flags for deck A (and chords for deck B)
     let segs=[(0.0,0.30,"C"),(0.30,0.52,"Am"),(0.52,0.78,"F"),(0.78,1.0,"G")];
     for (i,(a,b,_)) in segs.iter().enumerate(){ wave[1364+i*2]=*a; wave[1364+i*2+1]=*b; }
+    wave.resize(1440,0.0); for d in 0..4{wave[1428+d]=0.5;wave[1432+d]=0.5;} wave[1429]=0.62; wave[1436]=1.0;
     if std::env::var("CHOP").is_ok() { wave[1348]=0.30; wave[1349]=0.52; }
     if std::env::var("LOOP").is_ok() { wave[1356]=0.58; wave[1357]=0.86; }
     ui.set_waveform(ModelRc::from(Rc::new(VecModel::from(wave))));
