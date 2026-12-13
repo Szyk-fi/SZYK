@@ -40,6 +40,7 @@ slint::slint! {
         callback save-library();
         callback open-library();
         callback import-library();
+        callback reopen-library();
         callback research();
         callback validate-patch();
         callback scan-models();
@@ -83,12 +84,13 @@ slint::slint! {
                 Text { text: root.busy ? "MODEL WORKING" : "WORKSPACE READY"; color: #e0b65a; horizontal-alignment: right; vertical-alignment: center; }
             }
             HorizontalLayout {
-                Button { text: "INSTRUMENT WORKSHOP"; enabled: !root.template-busy; clicked => { root.audition-stop(); root.template-mode = false; } }
+                Button { text: "INSTRUMENT WORKSHOP"; enabled: !root.template-busy && !root.library-busy; clicked => { root.audition-stop(); root.template-mode = false; } }
                 Button { text: "CARTRIDGE WORKSHOP"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.template-mode = true; } }
             }
             HorizontalLayout {
                 Button { text: "SAVE TO APP LIBRARY"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.save-library(); } }
                 Button { text: "OPEN APP LIBRARY"; enabled: !root.library-busy; clicked => { root.open-library(); } }
+                Button { text: "REOPEN SAVED APP"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.reopen-library(); } }
                 Button { text: "IMPORT SAVED APP"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.import-library(); } }
                 Text { text: root.library-status; color: #aab5c5; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; font-size: 12px; }
             }
@@ -151,7 +153,7 @@ slint::slint! {
                             Button { text: "SAVE TO SANDBOX"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.install-template(); } }
                         }
                         HorizontalLayout {
-                            Button { text: root.audition-active ? "STOP AUDITION" : "AUDITION CARTRIDGE"; enabled: !root.template-busy; clicked => { if root.audition-active { root.audition-stop(); } else { root.audition-start(); } } }
+                            Button { text: root.audition-active ? "STOP AUDITION" : "AUDITION CARTRIDGE"; enabled: !root.template-busy && !root.library-busy; clicked => { if root.audition-active { root.audition-stop(); } else { root.audition-start(); } } }
                             if root.audition-active && root.template-category == "sequencer": Button { text: "PLAY / STOP"; clicked => { root.audition-transport(); } }
                             if root.audition-active && root.template-category != "visualizer": Button { text: "KEEP EDITS"; clicked => { root.audition-apply(); } }
                         }
@@ -276,6 +278,40 @@ fn apply_settings(app: &mut AppMakerApp, ui: &MakerWindow) -> Result<(), String>
     app.desktop_save_text(false, ui.get_brief().as_str())?;
     app.desktop_persist_endpoint()
 }
+fn open_working_copy(ui:&MakerWindow,app:&mut AppMakerApp,dir:&std::path::Path)->Result<(),String>{
+    let root=portamax_sim::manifest::sd_apps_dir().canonicalize().map_err(|e|e.to_string())?;
+    let dir=dir.canonicalize().map_err(|e|e.to_string())?;
+    if dir.parent()!=Some(root.as_path()){return Err("Working copy is outside the sandbox".into());}
+    if dir.join("patch.json").is_file(){
+        app.desktop_open_working_copy(&dir)?;
+        ui.set_template_mode(false);
+        return Ok(());
+    }
+    let raw=std::fs::read_to_string(dir.join("template.json")).map_err(|e|e.to_string())?;
+    let t=maker_cartridge::parse(&raw)?;
+    let category=t.category();
+    let design=if category=="visualizer"{String::new()}else{
+        let d=match std::fs::read_to_string(dir.join("ui.json")){
+            Ok(s)=>UiDesign::parse(category,&s)?,
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>UiDesign::example(category)?,
+            Err(e)=>return Err(e.to_string()),
+        };
+        serde_json::to_string_pretty(&d).map_err(|e|e.to_string())?
+    };
+    let sample=if category=="sampler"{
+        let path=dir.join("sample.wav");
+        maker_cartridge::sample_info(&path)?;
+        path.to_string_lossy().to_string()
+    }else{String::new()};
+    ui.set_template_category(category.into());
+    ui.set_template_json(raw.into());
+    ui.set_layout_json(design.into());
+    ui.set_sample_path(sample.into());
+    ui.set_layout_mode(false);ui.set_layout_page(0);ui.set_template_mode(true);
+    ui.set_template_status(format!("Opened sandbox copy. {}\nSaving typed edits creates a separate cartridge.",t.summary()).into());
+    if category!="visualizer"{let _=refresh_layout_preview(ui);}
+    Ok(())
+}
 fn current_design(ui:&MakerWindow,category:&str)->Result<Option<UiDesign>,String>{
     if category=="visualizer"{return Ok(None);}
     UiDesign::parse(category,ui.get_layout_json().as_str()).map(Some)
@@ -332,6 +368,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let effect_test:Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>>=Rc::default();
     let audition:Rc<RefCell<Option<Audition>>>=Rc::default();
     let library_job:Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>>=Rc::default();
+    let reopen_job:Rc<RefCell<Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>>>=Rc::default();
 
     {
         let held = held.clone();
@@ -713,6 +750,33 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_library_status(format!("Use python3 tools/app_maker_library.py import --package <revision> --build <target>. Library: {}",library.display()).into());
         });
     }
+    {
+        let weak=ui.as_weak();let job=reopen_job.clone();let library=workspace.library.clone();
+        ui.on_reopen_library(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            if job.borrow().is_some()||ui.get_library_busy()||ui.get_template_busy()||ui.get_busy()||ui.get_audition_active(){return;}
+            #[cfg(target_os="macos")]
+            {
+                let chooser="on run argv\nPOSIX path of (choose folder with prompt \"Choose a saved revision to reopen in the sandbox\" default location (POSIX file (item 1 of argv)))\nend run";
+                let out=std::process::Command::new("/usr/bin/osascript").args(["-e",chooser,"--"]).arg(&library).output();
+                let package=match out{
+                    Ok(o) if o.status.success()=>std::path::PathBuf::from(String::from_utf8_lossy(&o.stdout).trim_end_matches(['\r','\n'])),
+                    Ok(_)=>return,
+                    Err(e)=>{ui.set_library_status(format!("Folder chooser: {e}").into());return;}
+                };
+                let (tx,rx)=mpsc::channel();let script=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/app_maker_library.py");
+                match std::thread::Builder::new().name("app-library-reopen".into()).spawn(move||{
+                    let result=std::process::Command::new("python3").arg(script).arg("checkout").arg("--package").arg(package).output().map_err(|e|e.to_string()).and_then(|o|if o.status.success(){Ok(std::path::PathBuf::from(String::from_utf8_lossy(&o.stdout).trim_end_matches(['\r','\n'])))}else{Err(String::from_utf8_lossy(&o.stderr).trim().to_string())});
+                    let _=tx.send(result);
+                }){
+                    Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_library_busy(true);ui.set_library_status("Creating an independent working copy...".into());}
+                    Err(e)=>ui.set_library_status(format!("Reopen worker: {e}").into()),
+                }
+            }
+            #[cfg(not(target_os="macos"))]
+            ui.set_library_status(format!("Use python3 tools/app_maker_library.py checkout --package <revision>. Library: {}",library.display()).into());
+        });
+    }
     let timer = Timer::default();
     {
         let app = app.clone(); let weak = ui.as_weak(); let held = held.clone(); let worker = worker.clone();
@@ -731,6 +795,18 @@ fn main() -> Result<(), slint::PlatformError> {
                         *worker.borrow_mut() = None; ui.set_researching(false); ui.set_research_status("Research worker stopped.".into());
                     }
                     Err(mpsc::TryRecvError::Empty) => {}
+                }
+            }
+            let reopened=reopen_job.borrow().as_ref().map(|r|r.try_recv());
+            if let Some(result)=reopened{
+                match result{
+                    Ok(out)=>{
+                        *reopen_job.borrow_mut()=None;ui.set_library_busy(false);
+                        let report=out.and_then(|dir|{open_working_copy(&ui,&mut app.borrow_mut(),&dir)?;Ok(dir)});
+                        ui.set_library_status(match report{Ok(p)=>format!("Opened independent sandbox copy: {}",p.display()).into(),Err(e)=>format!("Reopen: {e}").into()});
+                    }
+                    Err(mpsc::TryRecvError::Disconnected)=>{*reopen_job.borrow_mut()=None;ui.set_library_busy(false);ui.set_library_status("Reopen worker stopped.".into());}
+                    Err(mpsc::TryRecvError::Empty)=>{}
                 }
             }
             let library_result=library_job.borrow().as_ref().map(|r|r.try_recv());
