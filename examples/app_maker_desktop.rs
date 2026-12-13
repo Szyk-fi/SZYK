@@ -48,6 +48,7 @@ slint::slint! {
         callback next-effect(int);
         callback generate-template();
         callback check-template();
+        callback test-effect();
         callback install-template();
         in-out property <bool> layout-mode;
         in-out property <string> layout-json;
@@ -130,7 +131,8 @@ slint::slint! {
                             }
                         }
                         HorizontalLayout {
-                            Button { text: "CHECK CONFIG"; enabled: !root.template-busy; clicked => { root.check-template(); } }
+                            Button { text: "CHECK CONFIG"; enabled: !root.template-busy && !root.audition-active; clicked => { root.check-template(); } }
+                            if root.template-category == "effect": Button { text: "TEST DSP"; enabled: !root.template-busy && !root.audition-active; clicked => { root.test-effect(); } }
                             Button { text: "INSTALL CARTRIDGE"; enabled: !root.template-busy && !root.audition-active; clicked => { root.install-template(); } }
                         }
                         HorizontalLayout {
@@ -309,6 +311,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let template_job: Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>> = Rc::default();
     let install_job: Rc<RefCell<Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>>> = Rc::default();
     let layout_job: Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>> = Rc::default();
+    let effect_test:Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>>=Rc::default();
     let audition:Rc<RefCell<Option<Audition>>>=Rc::default();
 
     {
@@ -529,6 +532,23 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
+        let weak=ui.as_weak();let job=effect_test.clone();
+        ui.on_test_effect(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            if ui.get_template_busy()||ui.get_audition_active()||job.borrow().is_some(){return;}
+            let t=match maker_cartridge::parse(ui.get_template_json().as_str()){
+                Ok(t@Template::Effect{..})=>t,
+                Ok(_)=>{ui.set_template_status("Choose an effect first.".into());return;}
+                Err(e)=>{ui.set_template_status(format!("Config: {e}").into());return;}
+            };
+            let (tx,rx)=mpsc::channel();
+            match std::thread::Builder::new().name("app-maker-effect-test".into()).spawn(move||{let _=tx.send(maker_cartridge::validate_effect(&t));}){
+                Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_template_busy(true);ui.set_template_status("Rendering a deterministic 48 kHz DSP check...".into());}
+                Err(e)=>ui.set_template_status(format!("Cannot start DSP test: {e}").into()),
+            }
+        });
+    }
+    {
         let weak = ui.as_weak(); let job = install_job.clone();
         ui.on_install_template(move || {
             let Some(ui) = weak.upgrade() else { return };
@@ -628,6 +648,14 @@ fn main() -> Result<(), slint::PlatformError> {
                         *worker.borrow_mut() = None; ui.set_researching(false); ui.set_research_status("Research worker stopped.".into());
                     }
                     Err(mpsc::TryRecvError::Empty) => {}
+                }
+            }
+            let effect_result=effect_test.borrow().as_ref().map(|r|r.try_recv());
+            if let Some(result)=effect_result{
+                match result{
+                    Ok(report)=>{*effect_test.borrow_mut()=None;ui.set_template_busy(false);ui.set_template_status(match report{Ok(s)=>s.into(),Err(e)=>format!("DSP TEST FAIL: {e}").into()});}
+                    Err(mpsc::TryRecvError::Disconnected)=>{*effect_test.borrow_mut()=None;ui.set_template_busy(false);ui.set_template_status("DSP test worker stopped.".into());}
+                    Err(mpsc::TryRecvError::Empty)=>{}
                 }
             }
             let layout_result=layout_job.borrow().as_ref().map(|r|r.try_recv());
