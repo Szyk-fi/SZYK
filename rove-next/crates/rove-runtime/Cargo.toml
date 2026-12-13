@@ -1,0 +1,11 @@
+[package]
+name = "rove-runtime"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+[dependencies]
+rove-core = { path = "../rove-core" }
+rove-sdk = { path = "../rove-sdk" }
+rove-audio = { path = "../rove-audio" }
+[lints]
+workspace = true
