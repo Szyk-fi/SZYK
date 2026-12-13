@@ -6,9 +6,9 @@ use serde::{Deserialize,Serialize};
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(rename_all="snake_case")]
-pub enum Control { Source, Amount, Mix, Transport, Plays, Bpm, Gate, Level, Stop, Pitch, Velocity }
+pub enum Control { Source, Amount, Mix, Transport, Plays, Bpm, Gate, Level, Stop, Pitch, Velocity, Stage, Bypass }
 impl Control {
-    pub fn key(self)->&'static str { match self {Self::Source=>"source",Self::Amount=>"amount",Self::Mix=>"mix",Self::Transport=>"transport",Self::Plays=>"plays",Self::Bpm=>"bpm",Self::Gate=>"gate",Self::Level=>"level",Self::Stop=>"stop",Self::Pitch=>"pitch",Self::Velocity=>"velocity"} }
+    pub fn key(self)->&'static str { match self {Self::Source=>"source",Self::Amount=>"amount",Self::Mix=>"mix",Self::Transport=>"transport",Self::Plays=>"plays",Self::Bpm=>"bpm",Self::Gate=>"gate",Self::Level=>"level",Self::Stop=>"stop",Self::Pitch=>"pitch",Self::Velocity=>"velocity",Self::Stage=>"stage",Self::Bypass=>"bypass"} }
 }
 #[derive(Debug,Clone,Copy,Serialize,Deserialize)]
 #[serde(rename_all="snake_case")]
@@ -19,7 +19,7 @@ pub struct UiDesign { pub layout:Layout,pub accent:[u8;3],pub controls:Vec<Contr
 impl UiDesign {
     pub fn allowed(category:&str)->Result<&'static [Control],String> {
         use Control::*;
-        match category {"effect"=>Ok(&[Source,Amount,Mix]),"sequencer"=>Ok(&[Transport,Plays,Bpm,Gate,Pitch,Velocity]),"sampler"=>Ok(&[Level,Stop]),_=>Err("Custom performance layout is available for effects, sequencers and samplers".into())}
+        match category {"effect"=>Ok(&[Source,Amount,Mix]),"effect_chain"=>Ok(&[Source,Stage,Amount,Mix,Bypass,Level]),"sequencer"=>Ok(&[Transport,Plays,Bpm,Gate,Pitch,Velocity]),"sampler"=>Ok(&[Level,Stop]),_=>Err("Custom performance layout is available for effects, sequencers and samplers".into())}
     }
     pub fn example(category:&str)->Result<Self,String>{
         Ok(Self{layout:Layout::Cards,accent:[95,224,190],controls:Self::allowed(category)?.to_vec(),page_size:Some(2)})
@@ -105,7 +105,7 @@ impl Panel {
             if !b.contains(x,y){continue;}
             let v=values.iter().find(|v|v.id==id)?;
             if v.norm.is_some(){self.capture=Some(id);return Some(Edit::Set(id,b.norm(x)));}
-            return Some(match id {Control::Transport|Control::Stop=>Edit::Press(id),_=>Edit::Step(id,if x<(b.x+b.w/2)as f32{-1}else{1})});
+            return Some(match id {Control::Transport|Control::Stop|Control::Bypass=>Edit::Press(id),_=>Edit::Step(id,if x<(b.x+b.w/2)as f32{-1}else{1})});
         }
         if has_pads{for i in 0..16{if Self::pad_bounds(i).contains(x,y){return Some(Edit::Pad(i));}}}
         None
@@ -136,7 +136,7 @@ impl Panel {
                 track.rect().into_styled(PrimitiveStyle::with_fill(muted)).draw(fb).ok();
                 let w=(track.w as f32*n.clamp(0.,1.))as u32;
                 if w>0{Rectangle::new(Point::new(track.x,track.y),Size::new(w,4)).into_styled(PrimitiveStyle::with_fill(accent)).draw(fb).ok();}
-            }else if matches!(id,Control::Source|Control::Plays)&&b.h>=45{
+            }else if matches!(id,Control::Source|Control::Plays|Control::Stage)&&b.h>=45{
                 label(fb,"- / +",b.x+8,b.y+b.h-9,muted,limit);
             }
         }
