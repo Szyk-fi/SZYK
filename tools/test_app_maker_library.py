@@ -188,6 +188,16 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(report["requirements"]["features"], ["effect:drive", "runtime:effect_chain"])
         self.assertFalse(dest.exists())
 
+    def test_default_destination_cannot_alias_another_build(self):
+        v = self.save()
+        # The fixture already contains saves/apps; move its saves aside.
+        saves = self.build / "saves"
+        saves.rename(self.root / "other-saves")
+        saves.symlink_to(self.root / "other-saves", target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "escapes the selected build"):
+            lib.import_preflight(v, self.build)
+        self.assertFalse((self.root / "other-saves/apps/made_night").exists())
+
     def test_contract_blocks_import_before_creating_destination(self):
         v = self.save()
         dest = self.root / "uncreated-apps"
