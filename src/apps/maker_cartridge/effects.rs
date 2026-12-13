@@ -94,7 +94,7 @@ impl Kernel{
         use EffectKind::*;
         match self.kind{
             Lowpass|Highpass=>{
-                let cutoff=if self.kind==Lowpass{80.}else{20.}*200_f32.powf(a);
+                let cutoff=(if self.kind==Lowpass{80.}else{20.})*200_f32.powf(a);
                 self.alpha=1.-(-TAU*cutoff.min(rate*0.45)/rate).exp();
             }
             Tremolo=>self.increment=(0.5+7.5*a)/rate,
@@ -157,6 +157,31 @@ impl Kernel{
     }
 }
 
+/// Offline deterministic two-second render. This measures the selected
+/// algorithm, not host callback latency, hardware performance or subjective quality.
+pub fn smoke_test(kind:EffectKind,amount:f32,mix:f32)->Result<String,String>{
+    const RATE:f32=48000.;
+    const FRAMES:usize=48000;
+    let mut kernel=Kernel::new(kind);
+    let mut dry=Kernel::new(kind);
+    if !kernel.configure(RATE,amount,mix)||!dry.configure(RATE,amount,0.){return Err("Unsupported render rate".into());}
+    let mut peak=0_f32;let mut late_peak=0_f32;let mut energy=0_f64;let mut dry_error=0_f32;
+    for i in 0..FRAMES*2{
+        let x=if i<FRAMES{
+            let t=i as f32/RATE;
+            0.4*(TAU*220.*t).sin()+0.1*(TAU*1760.*t).sin()
+        }else{0.};
+        let y=kernel.sample(x);let d=dry.sample(x);
+        if !y.is_finite()||!d.is_finite()||y.abs()>1.{return Err(format!("DSP output invalid at frame {i}"));}
+        peak=peak.max(y.abs());energy+=(y as f64)*(y as f64);
+        dry_error=dry_error.max((d-x).abs());
+        if i>=FRAMES*2-4800{late_peak=late_peak.max(y.abs());}
+    }
+    if dry_error>0.000001{return Err(format!("Dry bypass error: {dry_error:.8}"));}
+    let rms=(energy/(FRAMES*2)as f64).sqrt();
+    Ok(format!("DSP SMOKE TEST PASS / {}\n48 kHz: 1 s two-tone input + 1 s silence\nPeak: {peak:.4} FS | RMS: {rms:.4} FS\nLast 100 ms peak: {late_peak:.4} FS\nDry bypass error: {dry_error:.8}\nFinite, bounded samples.{}\nNot a hardware performance test.",kind.label(),if peak<0.0001{" Warning: nearly silent output."}else{""}))
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -190,6 +215,9 @@ mod tests{
         let mut r=Kernel::new(EffectKind::Reverb);r.configure(48000.,0.8,1.);
         r.sample(0.8);let mut tail=0_f32;for _ in 0..48000{tail=tail.max(r.sample(0.).abs());}assert!(tail>0.01);
         r.reset();assert!((0..48000).all(|_|r.sample(0.)==0.));
+    }
+    #[test]fn smoke_test_reports_every_effect(){
+        for kind in EffectKind::ALL{let report=smoke_test(kind,0.6,0.8).unwrap();assert!(report.starts_with("DSP SMOKE TEST PASS"));}
     }
     #[test]fn supported_rates_and_schema_keys(){
         assert!(!supported_rate(f32::NAN));assert!(!supported_rate(384000.));
