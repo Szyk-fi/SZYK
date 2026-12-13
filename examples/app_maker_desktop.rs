@@ -42,6 +42,10 @@ slint::slint! {
         callback import-library();
         callback reopen-library();
         callback save-revision();
+        callback search-library();
+        in-out property <bool> catalog-open;
+        in-out property <string> catalog-query;
+        in property <string> catalog-result: "Search for saved applications and revisions.";
         callback research();
         callback validate-patch();
         callback scan-models();
@@ -90,11 +94,20 @@ slint::slint! {
             }
             HorizontalLayout {
                 Button { text: "SAVE TO APP LIBRARY"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.save-library(); } }
-                Button { text: "OPEN APP LIBRARY"; enabled: !root.library-busy; clicked => { root.open-library(); } }
+                Button { text: root.catalog-open ? "CLOSE CATALOG" : "APP CATALOG"; enabled: !root.library-busy; clicked => { root.catalog-open = !root.catalog-open; if root.catalog-open { root.search-library(); } } }
                 Button { text: "SAVE AS REVISION"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.save-revision(); } }
                 Button { text: "REOPEN SAVED APP"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.reopen-library(); } }
                 Button { text: "IMPORT SAVED APP"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.import-library(); } }
                 Text { text: root.library-status; color: #aab5c5; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; font-size: 12px; }
+            }
+            if root.catalog-open: VerticalLayout {
+                spacing: 4px;
+                HorizontalLayout {
+                    LineEdit { text <=> root.catalog-query; placeholder-text: "Search name, category, app ID or revision"; enabled: !root.library-busy; }
+                    Button { text: "SEARCH / REFRESH"; enabled: !root.library-busy; clicked => { root.search-library(); } }
+                    Button { text: "OPEN FOLDER"; enabled: !root.library-busy; clicked => { root.open-library(); } }
+                }
+                TextEdit { text: root.catalog-result; read-only: true; height: 130px; }
             }
             if root.template-mode: HorizontalLayout {
                 spacing: 16px;
@@ -371,6 +384,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let audition:Rc<RefCell<Option<Audition>>>=Rc::default();
     let library_job:Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>>=Rc::default();
     let reopen_job:Rc<RefCell<Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>>>=Rc::default();
+    let catalog_job:Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>>=Rc::default();
 
     {
         let held = held.clone();
@@ -807,6 +821,40 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_library_status(format!("Use python3 tools/app_maker_library.py save --app <sandbox folder> --parent <revision>. Library: {}",library.display()).into());
         });
     }
+    {
+        let weak=ui.as_weak();let job=catalog_job.clone();
+        ui.on_search_library(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            if ui.get_library_busy()||job.borrow().is_some(){return;}
+            let query=ui.get_catalog_query().to_string();
+            let script=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/app_maker_library.py");
+            let (tx,rx)=mpsc::channel();
+            match std::thread::Builder::new().name("app-library-catalog".into()).spawn(move||{
+                let result=(||->Result<String,String>{
+                    let o=std::process::Command::new("python3").arg(script).arg("list").arg("--query").arg(query).output().map_err(|e|e.to_string())?;
+                    if !o.status.success(){return Err(String::from_utf8_lossy(&o.stderr).trim().to_string());}
+                    let rows:Vec<serde_json::Value>=serde_json::from_slice(&o.stdout).map_err(|e|e.to_string())?;
+                    let mut lines=Vec::new();
+                    for row in rows.iter().take(500){
+                        let name=row["name"].as_str().unwrap_or("Unknown");
+                        let rev=row["revision"].as_str().unwrap_or("?");
+                        let runtime=row["runtime"].as_str().unwrap_or("unknown");
+                        let integrity=row["integrity"].as_str().unwrap_or("unknown");
+                        let parent=row["parent"].as_u64().map(|n|format!(" / parent v{n:04}")).unwrap_or_default();
+                        let path=row["path"].as_str().unwrap_or("");
+                        lines.push(format!("{name} / {rev} / {runtime} / {integrity}{parent}\n{path}"));
+                    }
+                    if lines.is_empty(){return Ok("No matching revisions.".into());}
+                    if rows.len()>500{lines.push(format!("Showing 500 of {} revisions. Narrow the search.",rows.len()));}
+                    Ok(lines.join("\n\n"))
+                })();
+                let _=tx.send(result);
+            }){
+                Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_library_busy(true);ui.set_catalog_result("Checking revision integrity...".into());}
+                Err(e)=>ui.set_catalog_result(format!("Catalog worker: {e}").into()),
+            }
+        });
+    }
     let timer = Timer::default();
     {
         let app = app.clone(); let weak = ui.as_weak(); let held = held.clone(); let worker = worker.clone();
@@ -836,6 +884,14 @@ fn main() -> Result<(), slint::PlatformError> {
                         ui.set_library_status(match report{Ok(p)=>format!("Opened independent sandbox copy: {}",p.display()).into(),Err(e)=>format!("Reopen: {e}").into()});
                     }
                     Err(mpsc::TryRecvError::Disconnected)=>{*reopen_job.borrow_mut()=None;ui.set_library_busy(false);ui.set_library_status("Reopen worker stopped.".into());}
+                    Err(mpsc::TryRecvError::Empty)=>{}
+                }
+            }
+            let catalog_result=catalog_job.borrow().as_ref().map(|r|r.try_recv());
+            if let Some(result)=catalog_result{
+                match result{
+                    Ok(out)=>{*catalog_job.borrow_mut()=None;ui.set_library_busy(false);ui.set_catalog_result(match out{Ok(s)=>s.into(),Err(e)=>format!("Catalog: {e}").into()});}
+                    Err(mpsc::TryRecvError::Disconnected)=>{*catalog_job.borrow_mut()=None;ui.set_library_busy(false);ui.set_catalog_result("Catalog worker stopped.".into());}
                     Err(mpsc::TryRecvError::Empty)=>{}
                 }
             }
