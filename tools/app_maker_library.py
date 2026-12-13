@@ -12,6 +12,7 @@ import shutil
 import sys
 import tomllib
 from pathlib import Path
+import app_maker_contract as contract
 
 MAX_FILE = 32 * 1024 * 1024
 ID = re.compile(r"made_[a-z0-9_]{1,120}\Z")
@@ -244,28 +245,41 @@ def validate_target_runtime(build, runtime, payload):
             if any(not isinstance(k, str) or f'"{k}"' not in catalog for k in kinds):
                 raise ValueError("Target source does not advertise every requested effect algorithm")
         # A source check is not a guarantee of matching binary or schema.
+    contract.check(build, runtime, payload)
     return build
 
-def import_app(package, build, apps_dir=None):
+def import_preflight(package, build, apps_dir=None):
+    """Read-only check of dependencies and deployment destination."""
     ident, runtime, payload = read_revision(package)
     build = validate_target_runtime(build, runtime, payload)
     dest_root = Path(apps_dir) if apps_dir else build / "saves" / "apps"
-    # Validate canonical destination before creating even an empty directory.
     prospective = dest_root.resolve()
     workspace = root().resolve()
-    if prospective == workspace or prospective.is_relative_to(workspace):
+    if prospective == workspace or prospective.is_relative_to(workspace) or workspace.is_relative_to(prospective):
         raise ValueError("Import targets must be outside the App Maker workspace")
+    package = clean_dir(package)
+    if prospective == package or prospective.is_relative_to(package):
+        raise ValueError("Target cannot be inside the saved package")
+    if dest_root.is_symlink() or (dest_root.exists() and not dest_root.is_dir()):
+        raise ValueError("Target apps directory must be a regular directory")
+    for candidate in (build / "apps" / ident, prospective / ident):
+        if candidate.exists() or candidate.is_symlink():
+            raise ValueError("App ID already exists; existing app was not changed")
+    check_output_collisions(payload, [build / "apps", prospective])
+    report = contract.check(build, runtime, payload)
+    report.update(id=ident, runtime=runtime, destination=str(prospective / ident),
+                  integrity="verified", operation="new_import", binary_verified=False)
+    return report, prospective, payload
+
+
+def import_app(package, build, apps_dir=None):
+    report, dest_root, payload = import_preflight(package, build, apps_dir)
     dest_root.mkdir(parents=True, exist_ok=True)
     dest_root = clean_dir(dest_root)
-    if dest_root == package or dest_root.is_relative_to(package):
-        raise ValueError("Target cannot be inside the saved package")
-    workspace = root().resolve()
-    if dest_root == workspace or dest_root.is_relative_to(workspace):
-        raise ValueError("Import targets must be outside the App Maker workspace")
-    if (build / "apps" / ident).exists() or (dest_root / ident).exists():
-        raise ValueError("App ID already exists; existing app was not changed")
-    check_output_collisions(payload, [build / "apps", dest_root])
-    return write_new(dest_root / ident, payload)
+    if dest_root / report["id"] != Path(report["destination"]):
+        raise ValueError("Target apps directory changed after preflight")
+    return write_new(dest_root / report["id"], payload)
+
 
 def catalog(library, query=""):
     """Read-only searchable index. Corrupt packages are reported, not hidden."""
@@ -286,7 +300,9 @@ def catalog(library, query=""):
                     raise ValueError("Family ID mismatch")
                 manifest = tomllib.loads(payload["manifest.toml"].decode())
                 receipt = json.loads(read_file(revision / "package.json", 65536))
+                req = contract.requirements(runtime, payload)
                 entry.update(name=manifest.get("name", ident), runtime=runtime,
+                             requirements=req,
                              parent=receipt.get("parent", {}).get("revision"),
                              bytes=sum(map(len, payload.values())), integrity="verified")
             except (OSError, ValueError, TypeError, KeyError) as e:
@@ -302,6 +318,10 @@ def main():
     p.add_argument("--app", type=Path, required=True)
     p.add_argument("--parent", type=Path, help="Explicit saved parent revision for a new working cartridge")
     p = sub.add_parser("import", help="Explicitly copy a library revision into an existing build")
+    p.add_argument("--package", type=Path, required=True)
+    p.add_argument("--build", type=Path, required=True)
+    p.add_argument("--apps-dir", type=Path, help="Override the target's SD apps folder")
+    p = sub.add_parser("check", help="Read-only new-import compatibility report")
     p.add_argument("--package", type=Path, required=True)
     p.add_argument("--build", type=Path, required=True)
     p.add_argument("--apps-dir", type=Path, help="Override the target's SD apps folder")
@@ -326,8 +346,12 @@ def main():
         package = clean_dir(args.package)
         if not package.is_relative_to(clean_dir(library)):
             raise ValueError("Select a saved revision from the App Library")
-        print(import_app(package, args.build, args.apps_dir))
-        print("Imported data only. Restart a compatible ROVE build to discover it.")
+        if args.action == "check":
+            report, _, _ = import_preflight(package, args.build, args.apps_dir)
+            print(json.dumps(report, indent=2))
+        else:
+            print(import_app(package, args.build, args.apps_dir))
+            print("Imported data only. Restart a compatible ROVE build to discover it.")
 if __name__ == "__main__":
     try:
         main()
