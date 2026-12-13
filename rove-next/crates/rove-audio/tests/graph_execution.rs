@@ -69,3 +69,62 @@ fn feed_forward_graph_mixes_branches_once_per_block() {
     assert_eq!(l, [0.0; 128]);
     assert_eq!(r[..64], [0.0; 64]);
 }
+
+#[test]
+fn parameter_events_are_bounded_and_instance_routed() {
+    use rove_audio::graph::{BuildError, EventReport, ParameterRoute};
+    use rove_bridge::{channel, ParameterEvent};
+
+    struct AdjustableGain(f32);
+    impl Processor for AdjustableGain {
+        fn prepare(&mut self, _: AudioConfig) -> Result<(), PrepareError> {
+            Ok(())
+        }
+        fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+            for value in left.iter_mut().chain(right.iter_mut()) {
+                *value *= self.0;
+            }
+        }
+        fn set_parameter(&mut self, local_id: u32, value: f32) -> bool {
+            if local_id != 7 || !(0.0..=1.0).contains(&value) {
+                return false;
+            }
+            self.0 = value;
+            true
+        }
+    }
+
+    let mut graph = Graph::new(
+        rove_sdk::TARGET,
+        vec![Box::new(AdjustableGain(1.0)), Box::new(AdjustableGain(1.0))],
+        &[Edge { from: 0, to: 1, delayed: false }],
+        0,
+        1,
+    ).expect("valid graph");
+    let routes = vec![
+        ParameterRoute { node: 0, local_id: 7 },
+        ParameterRoute { node: 1, local_id: 7 },
+    ];
+    graph.configure_parameters(routes.clone()).expect("valid routes");
+    assert_eq!(
+        graph.configure_parameters(vec![routes[0], routes[0]]),
+        Err(BuildError::InvalidParameterRoute),
+    );
+    let (mut tx, mut rx) = channel(8).expect("capacity");
+    for (slot, value) in [(0, 0.5), (1, 0.25), (2, 0.1), (0, 2.0)] {
+        tx.try_push(ParameterEvent { slot, value }).expect("space");
+    }
+
+    assert_eq!(graph.apply_events(&mut rx, 1), EventReport { accepted: 1, rejected: 0 });
+    let (mut l, mut r) = ([1.0; 128], [-1.0; 128]);
+    graph.process(&mut l, &mut r).expect("block");
+    assert_eq!(l, [0.5; 128]);
+    assert_eq!(r, [-0.5; 128]);
+
+    assert_eq!(graph.apply_events(&mut rx, 8), EventReport { accepted: 1, rejected: 2 });
+    l.fill(1.0);
+    r.fill(-1.0);
+    graph.process(&mut l, &mut r).expect("block");
+    assert_eq!(l, [0.125; 128]);
+    assert_eq!(r, [-0.125; 128]);
+}
