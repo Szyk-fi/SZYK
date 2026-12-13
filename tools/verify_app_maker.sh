@@ -34,6 +34,37 @@ test -f vendor/eurorack/plaits/dsp/fm/algorithms.cc || {
     echo "Initialize vendor submodules in this verification checkout: git submodule update --init --recursive" >&2
     exit 1
 }
+# Yarns needs TEST unset to retain MIDI/SysEx. Its stmlib helper header
+# otherwise selects Cortex-M assembly, even on a desktop host.
+# Change only the two guard lines in this disposable verification checkout.
+python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path("vendor/eurorack/stmlib/dsp/dsp.h")
+text = p.read_text()
+for helper, return_type in (("Clip16", "int32_t"), ("Sqrt", "float")):
+    pattern = rf"(?m)^#ifdef TEST(?=\s*\n\s*inline {return_type} {helper}\()"
+    replacement = "#if defined(TEST) || !defined(__arm__)"
+    text, count = re.subn(pattern, replacement, text)
+    if count != 1 and not re.search(rf"(?m)^#if defined\(TEST\) \|\| !defined\(__arm__\)(?=\s*\n\s*inline {return_type} {helper}\()", text):
+        raise SystemExit(f"Unexpected stmlib guard for {helper}; inspect pinned vendor source")
+p.write_text(text)
+print("Enabled portable stmlib Clip16/ClipU16 and Sqrt on non-ARM32 hosts")
+PY
+# Catch this exact regression before compiling the native dependency graph.
+cat > "$scratch/host_dsp.cc" <<'CPP'
+#include "stmlib/dsp/dsp.h"
+#ifdef TEST
+#error Yarns host compatibility must not enable TEST globally
+#endif
+int main() {
+    return stmlib::Clip16(50000) == 32767 &&
+           stmlib::ClipU16(-1) == 0 &&
+           stmlib::Sqrt(9.0f) == 3.0f ? 0 : 1;
+}
+CPP
+"${CXX:-c++}" -std=c++14 -I vendor/eurorack "$scratch/host_dsp.cc" -o "$scratch/host_dsp"
+"$scratch/host_dsp"
 cargo check --locked --example app_maker_desktop --example slint_home_live
 cargo test --locked --lib maker_cartridge
 cargo test --locked --lib app_maker
