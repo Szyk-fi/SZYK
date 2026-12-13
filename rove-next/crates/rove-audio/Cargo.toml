@@ -8,5 +8,8 @@ rove-bridge = { path = "../rove-bridge" }
 rove-dsp = { path = "../rove-dsp" }
 rove-graph = { path = "../rove-graph" }
 rove-sdk = { path = "../rove-sdk" }
+[dev-dependencies]
+allocation-counter = "=0.8.1"
+
 [lints]
 workspace = true
