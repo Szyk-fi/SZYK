@@ -289,6 +289,23 @@ mod tests {
         assert!(!inbox.any_held());
         assert_eq!(state.step,0);
     }
+    #[test] fn sampler_assets_are_copied_and_failed_installs_cleaned_up(){
+        let root=std::env::temp_dir().join(format!("maker-assets-{}",std::process::id()));let _=std::fs::remove_dir_all(&root);std::fs::create_dir_all(&root).unwrap();
+        let wav=root.join("input.wav");
+        let mut writer=hound::WavWriter::create(&wav,hound::WavSpec{channels:1,sample_rate:44100,bits_per_sample:16,sample_format:hound::SampleFormat::Int}).unwrap();
+        for _ in 0..256{writer.write_sample(6000_i16).unwrap();}writer.finalize().unwrap();
+        let template=Template::example("sampler").unwrap();
+        let apps=root.join("apps");
+        let dir=install_with_asset(&apps,&template,Some(&wav)).unwrap();
+        let bad=root.join("bad.wav");std::fs::write(&bad,b"not a wave").unwrap();
+        assert!(install_with_asset(&apps,&template,Some(&bad)).is_err());
+        assert_eq!(std::fs::read_dir(&apps).unwrap().count(),1);
+        std::fs::remove_file(wav).unwrap();
+        assert!(sample_info(&dir.join("sample.wav")).is_ok());
+        let manifests=crate::manifest::discover(&apps);
+        assert_eq!(manifests.len(),1);assert_eq!(manifests[0].category,"instrument");assert_eq!(manifests[0].studio_tag.as_deref(),Some("sampler"));assert!(manifests[0].notes_in);
+        std::fs::remove_dir_all(root).unwrap();
+    }
     #[test] fn cartridges_have_real_registry_manifest_and_do_not_overwrite(){
         let root=std::env::temp_dir().join(format!("maker-typed-{}",std::process::id()));let _=std::fs::remove_dir_all(&root);
         let t=Template::example("effect").unwrap();assert_ne!(install(&root,&t).unwrap(),install(&root,&t).unwrap());install(&root,&Template::example("sequencer").unwrap()).unwrap();
