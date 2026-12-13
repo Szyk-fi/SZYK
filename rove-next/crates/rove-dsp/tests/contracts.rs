@@ -3,7 +3,13 @@ use rove_dsp::{finite_sample, Delay, Ramp};
 #[test]
 fn feedback_delay_is_exactly_one_sample() {
     let mut delay = Delay::default();
-    for (input, expected) in [(1.0_f32, 0.0_f32), (0.5, 1.0), (0.25, 0.5), (0.125, 0.25), (0.0, 0.125)] {
+    for (input, expected) in [
+        (1.0_f32, 0.0_f32),
+        (0.5, 1.0),
+        (0.25, 0.5),
+        (0.125, 0.25),
+        (0.0, 0.125),
+    ] {
         assert!((delay.tick(input) - expected).abs() < 1e-7);
     }
     delay.reset();
@@ -32,7 +38,12 @@ fn ramp_is_block_independent_and_reaches_target() {
 
 #[test]
 fn invalid_and_subnormal_samples_are_sanitized() {
-    for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::from_bits(1)] {
+    for value in [
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::from_bits(1),
+    ] {
         assert!(finite_sample(value).abs() < f32::MIN_POSITIVE);
     }
     let mut ramp = Ramp::new(1.0);
