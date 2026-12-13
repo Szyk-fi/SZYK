@@ -88,6 +88,10 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: Claude: App Maker, an app that makes apps (branch `claude/project-thread-g06zmq`)
+- Max: an app with a checklist of requirements; unticked items are random so one press makes a working app; it also runs on Ollama like his OrthoPilot router. New `src/apps/app_maker/` (mod.rs app, spec.rs checklist + mood-weighted random fill + patch builder + offline level trim, ollama.rs std-only HTTP client with JSON-schema `format`, same approach as OrthoPilot's `ollama.py`) and `apps/app_maker/manifest.toml`. Output is a data-only Atlas cartridge in `manifest::sd_apps_dir()`; TEST APP plays any installed made app on the pads. No shared files changed. Docs: USER_MANUAL section 27; counts, APP_PORTS and ARCH_MAP regenerated.
+- Not run in the real sim; Ollama only tested against a local stand-in server (cloud cannot reach Max's). Next (Max): Skills (crawl a topic onto the expansion drive, distil it with Ollama into notes the maker reads; `ollama::prompt` already takes a `knowledge` string) and a Mac launcher like OrthoPilot.app.
+
 ### 2026-12-12 (late): Claude: Busker RACK and MIDI pages (branch `claude/project-thread-jdit5y`)
 - RACK tab (1): rows per slot, tap steps the role label (code 570+k, `Rack::cycle_role`); MIDI tab (3): read-only list of `MIDI Out` note-bus instruments and which note outputs play them (`BuskerApp::midi_rows`). All five tabs are live now. Still not built: OPEN FULL APP (needs the shell to switch apps and a way back), portrait.
 

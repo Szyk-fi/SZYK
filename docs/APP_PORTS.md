@@ -1868,6 +1868,10 @@ No ports (a screen-only app).
 
 ## utility
 
+### App Maker
+
+No ports (a screen-only app).
+
 ### Arc
 
 No ports (a screen-only app).
@@ -2142,4 +2146,4 @@ No ports (a screen-only app).
 
 ## Totals
 
-152 apps. Port rows: 404 works, 815 wired, 132 unverified, 0 declared only, 1 missing, 15 n/a.
+153 apps. Port rows: 404 works, 815 wired, 132 unverified, 0 declared only, 1 missing, 15 n/a.

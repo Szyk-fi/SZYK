@@ -313,6 +313,7 @@ impl PlayHost for MenuHost<'_> {
 pub const EXCLUDED: &[(&str, &str)] = &[
     // Utilities: lists, browsers, status pages and wiring screens with nothing continuous to push.
     ("cards", "utility: card browser, no continuous parameter"),
+    ("app_maker", "utility: a checklist of choices and actions, nothing continuous to push"),
     ("probe", "utility: I/O card tool list and SD file browser, no continuous parameter"),
     ("controller", "utility: the Controls page itself (device diagram and bindings)"),
     ("cv_out", "utility: CV output setup, no continuous parameter on the menu"),

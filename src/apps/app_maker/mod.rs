@@ -74,6 +74,9 @@ pub struct AppMakerApp {
     test_idx: usize,
     /// What the pads play right now: the app just made, or one being tested.
     on_pads: String,
+    /// The installed app being worked on (loaded by TEST APP, or just installed) and its name: INSTALL
+    /// saves over it while the name is unchanged. A new name is a new app.
+    editing: Option<(PathBuf, String)>,
     status: String,
     job: Option<ollama::Job>,
     rng: Rng,
@@ -101,6 +104,7 @@ impl AppMakerApp {
             tests: Vec::new(),
             test_idx: 0,
             on_pads: String::new(),
+            editing: None,
             status: "Tick what you want, leave the rest on auto, then MAKE APP.".into(),
             job: None,
             rng: Rng::seeded(),
@@ -117,11 +121,12 @@ impl AppMakerApp {
         rows.push((ACTIONS[1].into(), if self.job.is_some() { "thinking...".into() } else if self.endpoint.is_some() { "local".into() } else { "off".into() }));
         rows.push((ACTIONS[2].into(), match (&made, &self.installed) {
             (Some(n), Some(i)) if n == i => "saved".into(),
+            (Some(n), _) if self.editing.as_ref().is_some_and(|e| &e.1 == n) => "save over".into(),
             (Some(n), _) => n.clone(),
             _ => "make first".into(),
         }));
         rows.push((ACTIONS[3].into(), self.tests.get(self.test_idx).map(|t| format!("{} ({}/{})", t.0, self.test_idx + 1, self.tests.len())).unwrap_or_else(|| "none yet".into())));
-        rows.push((ACTIONS[4].into(), format!("{} ticked", self.spec.ticked())));
+        rows.push((ACTIONS[4].into(), if self.spec.ticked() == 0 { "all on auto".into() } else { "untick all".into() }));
         rows.push(("Name".into(), self.spec.name.clone().unwrap_or_else(|| "auto".into())));
         for (i, item) in ITEMS.iter().enumerate() {
             rows.push((item.label.into(), self.spec.choice[i].map(|c| item.options[c].to_string()).unwrap_or_else(|| "auto".into())));
@@ -157,6 +162,10 @@ impl AppMakerApp {
 
     /// Every app this maker has installed (the `made_` cartridges in the apps folder), by name.
     fn refresh_tests(&mut self) {
+        if !self.out_dir.is_dir() {
+            self.tests.clear();
+            return;
+        }
         let mut found: Vec<(String, PathBuf)> = crate::manifest::discover(&self.out_dir)
             .into_iter()
             .filter(|m| m.id.starts_with("made_") && m.module.as_deref() == Some("atlas"))
@@ -178,7 +187,19 @@ impl AppMakerApp {
         self.status = match res {
             Ok(()) => {
                 self.on_pads = name.clone();
-                format!("Testing {name}: play the pads.")
+                let dir = path.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+                // Its checklist, every item ticked, so one change and MAKE APP remakes this app.
+                let checklist = std::fs::read_to_string(dir.join("maker.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+                match checklist {
+                    Some(v) => {
+                        self.spec = ollama::merge(&Spec::default(), &v).0;
+                        self.editing = Some((dir, name.clone()));
+                        self.made = None;
+                        self.installed = None;
+                        format!("Testing {name}: play the pads. Its checklist is loaded: change any item, MAKE APP, then INSTALL saves over it.")
+                    }
+                    None => format!("Testing {name}: play the pads (it has no saved checklist to edit)."),
+                }
             }
             Err(e) => format!("{name} does not load: {e}"),
         };
@@ -203,15 +224,22 @@ impl AppMakerApp {
             self.make();
         }
         let (r, patch) = self.made.as_ref().ok_or("nothing made")?;
-        let base = spec::slug(&r.name);
-        let mut id = base.clone();
-        let mut n = 2;
-        while self.out_dir.join(&id).exists() {
-            id = format!("{base}_{n}");
-            n += 1;
-        }
-        let name = if id == base { r.name.clone() } else { format!("{} {}", r.name, n - 1) };
-        let dir = self.out_dir.join(&id);
+        // Editing a loaded app: same folder and id, so its launcher entry and mixer channel stay put.
+        let (id, name, dir) = match self.editing.as_ref().filter(|(d, n)| *n == r.name && d.join("manifest.toml").exists()).map(|(d, _)| d) {
+            Some(d) => (d.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default(), r.name.clone(), d.clone()),
+            None => {
+                let base = spec::slug(&r.name);
+                let mut id = base.clone();
+                let mut n = 2;
+                while self.out_dir.join(&id).exists() {
+                    id = format!("{base}_{n}");
+                    n += 1;
+                }
+                let name = if id == base { r.name.clone() } else { format!("{} {}", r.name, n - 1) };
+                let dir = self.out_dir.join(&id);
+                (id, name, dir)
+            }
+        };
         std::fs::create_dir_all(&dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
         let mut p = patch.clone();
         p.name = name.clone();
@@ -224,8 +252,12 @@ impl AppMakerApp {
             toml_str(&name)
         );
         std::fs::write(dir.join("patch.json"), p.to_json()).map_err(|e| e.to_string())?;
+        let mut checklist = spec::checklist_json(r);
+        checklist["name"] = serde_json::Value::String(name.clone());
+        std::fs::write(dir.join("maker.json"), serde_json::to_string_pretty(&checklist).unwrap_or_default()).map_err(|e| e.to_string())?;
         std::fs::write(dir.join("manifest.toml"), manifest).map_err(|e| e.to_string())?;
         self.installed = Some(r.name.clone());
+        self.editing = Some((dir.clone(), name.clone()));
         self.refresh_tests();
         if let Some(i) = self.tests.iter().position(|t| t.0 == name) {
             self.test_idx = i;
@@ -259,6 +291,7 @@ impl AppMakerApp {
             },
             TEST_ROW => self.test_app(),
             4 => {
+                self.editing = None;
                 self.spec = Spec::default();
                 self.status = "Everything is on auto again.".into();
             }
@@ -358,7 +391,7 @@ impl App for AppMakerApp {
         Rectangle::new(Point::zero(), Size::new(WIDTH as u32, HEIGHT as u32)).into_styled(PrimitiveStyle::with_fill(BG)).draw(fb).ok();
         Text::new("App Maker", Point::new(16, 30), MonoTextStyle::new(&SPLEEN_12X24, TITLE)).draw(fb).ok();
         let small = MonoTextStyle::new(&SPLEEN_6X12, DIM);
-        Text::new("auto = random fill   tap = tick / untick   turn = choose", Point::new(16, 46), small).draw(fb).ok();
+        Text::new(&format!("{} ticked, the rest random   tap = tick / untick   turn = choose", self.spec.ticked()), Point::new(16, 46), small).draw(fb).ok();
         let rows = self.rows();
         self.list.draw_themed(fb, 12, 66, 20, 14, &rows, TITLE, DIM, CHIP);
 
@@ -474,7 +507,8 @@ impl AudioProcessor for MakerProcessor {
     }
 }
 
-pub fn create(_ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
+pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
+    let _ = ctx; // needs no shared service: it writes files and plays its own audition engine
     let saves = crate::util::saves_dir().join("app_maker");
     if cfg!(test) {
         // Tests (and the every-app walks) never write into a real SD folder or call a real model.
@@ -536,7 +570,11 @@ mod tests {
         assert!(m.notes_in);
         let patch = Patch::from_json(&std::fs::read_to_string(m.data_path().unwrap()).unwrap()).unwrap();
         compile(&patch, 48_000.0).unwrap();
-        // A second install of the same name gets its own id instead of overwriting the first.
+        // Installing again under the same name saves over it; a new name is a new app.
+        press_row(&mut a, 2);
+        assert_eq!(crate::manifest::discover(&dir.join("apps")).len(), 1);
+        a.spec.name = Some("Second Pad".into());
+        press_row(&mut a, 0);
         press_row(&mut a, 2);
         assert_eq!(crate::manifest::discover(&dir.join("apps")).len(), 2);
         std::fs::remove_dir_all(dir).ok();
@@ -560,7 +598,7 @@ mod tests {
         a.tick(&Input { knob2: 1, ..Default::default() });
         let pick = a.tests[a.test_idx].0.clone();
         a.tick(&Input { knob1_press: true, ..Default::default() });
-        assert_eq!(a.status, format!("Testing {pick}: play the pads."));
+        assert!(a.status.starts_with(&format!("Testing {pick}: play the pads.")), "{}", a.status);
         assert_eq!(a.on_pads, pick);
         let mut buf = vec![0.0f32; 512];
         a.tick(&Input { grid: std::array::from_fn(|k| k == 12), ..Default::default() });
@@ -570,6 +608,36 @@ mod tests {
             loud = loud.max(buf.iter().fold(0.0, |m, x| m.max(x.abs())));
         }
         assert!(loud > 0.003, "{pick} plays: {loud}");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Tweaking: TEST APP loads a made app's checklist; change one item, make it again, and INSTALL
+    /// saves over the same app (same folder and id) instead of adding a new one.
+    #[test]
+    fn a_tested_app_can_be_changed_and_saved_over() {
+        let (mut a, dir) = app("edit");
+        a.spec.name = Some("Edit Me".into());
+        a.spec.choice[spec::SPACE] = Some(0); // Dry
+        press_row(&mut a, 0);
+        press_row(&mut a, 2);
+        let first = a.made.as_ref().unwrap().0.clone();
+        press_row(&mut a, 4); // clear all: a fresh checklist
+        assert_eq!(a.spec.ticked(), 0);
+        press_row(&mut a, TEST_ROW);
+        assert_eq!(a.spec.ticked(), N_ITEMS + N_DETAILS + 1, "the whole checklist came back, ticked");
+        assert_eq!(a.spec.choice, first.choice.map(Some));
+        // Change one thing: the space becomes a hall.
+        a.spec.choice[spec::SPACE] = spec::option_index(spec::SPACE, "Hall");
+        press_row(&mut a, 0);
+        let second = a.made.as_ref().unwrap().0.clone();
+        assert_eq!(second.label(spec::SPACE), "Hall");
+        assert_eq!(second.label(spec::ENGINE), first.label(spec::ENGINE), "everything else kept");
+        press_row(&mut a, 2);
+        let apps = crate::manifest::discover(&dir.join("apps"));
+        assert_eq!(apps.len(), 1, "saved over, not added");
+        assert_eq!(apps[0].id, "made_edit_me");
+        let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("apps/made_edit_me/maker.json")).unwrap()).unwrap();
+        assert_eq!(saved["space"], "Hall");
         std::fs::remove_dir_all(dir).ok();
     }
 
@@ -590,5 +658,32 @@ mod tests {
         a.tick(&Input { knob1_press: true, ..Default::default() });
         assert!(a.spec.choice[spec::PADS].is_none(), "a second tap unticks");
         assert_eq!(a.rows().len(), N_ROWS);
+    }
+
+    /// Screenshots of the app's own screen for review: `PORTAMAX_APP_MAKER_SHOT=<folder>` and run with --ignored.
+    #[test]
+    #[ignore = "writes screenshots to the folder in PORTAMAX_APP_MAKER_SHOT"]
+    fn screenshots() {
+        let Some(out) = std::env::var_os("PORTAMAX_APP_MAKER_SHOT").map(PathBuf::from) else { return };
+        std::fs::create_dir_all(&out).unwrap();
+        let shot = |a: &mut AppMakerApp, name: &str| {
+            let mut fb = FrameBuffer::new();
+            a.draw(&mut fb);
+            let px: Vec<u8> = fb.buffer().iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect();
+            let img = image::RgbImage::from_raw(WIDTH as u32, HEIGHT as u32, px).unwrap();
+            let big = image::imageops::resize(&img, WIDTH as u32 * 2, HEIGHT as u32 * 2, image::imageops::FilterType::Nearest);
+            big.save(out.join(name)).unwrap();
+        };
+        let (mut a, dir) = app("shot");
+        shot(&mut a, "1_start.png");
+        a.spec.choice[spec::MOOD] = Some(4);
+        a.spec.choice[spec::TYPE] = Some(3);
+        press_row(&mut a, 0);
+        a.tick(&Input { navigation_steps: (FIRST_ITEM + 1) as i32 - a.list.selected as i32, ..Default::default() });
+        shot(&mut a, "2_made.png");
+        press_row(&mut a, 2);
+        press_row(&mut a, TEST_ROW);
+        shot(&mut a, "3_testing.png");
+        std::fs::remove_dir_all(dir).ok();
     }
 }

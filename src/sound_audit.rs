@@ -84,6 +84,7 @@ fn after(rig: &mut Rig, i: usize, how: Action) -> Out {
 ///   Instrument = sounds from pads, a note or PLAY (the first action that works is printed).
 /// `oc` (Hemisphere applets) is outside the rig (its own screen and clock) and is CV and gates only.
 const SILENT_BY_DESIGN: &[(&str, Why, &str)] = &[
+    ("app_maker", Why::NeedsContent, "the pads play the app it has made or loaded; nothing is made until MAKE APP or TEST APP (its own test proves it then sounds)"),
     ("adsr", Why::Controller, "CV envelope: outputs a control voltage, patched onto another app's input"),
     ("chance", Why::Controller, "CV / gate random source"),
     ("compare", Why::Controller, "CV comparator and logic"),

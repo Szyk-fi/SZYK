@@ -387,6 +387,20 @@ fn random_name(r: &Resolved, rng: &mut Rng) -> String {
     clean_name(&format!("{a} {n}"))
 }
 
+/// A made app's whole checklist, in the same shape the Ollama schema asks for (`ollama::schema`): saved
+/// beside the patch as `maker.json`, so the app can be loaded back, changed and made again.
+pub fn checklist_json(r: &Resolved) -> Value {
+    let mut m = serde_json::Map::new();
+    m.insert("name".into(), Value::String(r.name.clone()));
+    for (i, item) in ITEMS.iter().enumerate() {
+        m.insert(item.key.into(), Value::String(item.options[r.choice[i]].into()));
+    }
+    for (i, d) in DETAILS.iter().enumerate() {
+        m.insert(d.key.into(), serde_json::json!(r.detail[i]));
+    }
+    Value::Object(m)
+}
+
 /// The id a made app installs under: `made_` + the name in snake case (unique-ified by the installer).
 pub fn slug(name: &str) -> String {
     let s: String = clean_name(name).to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();

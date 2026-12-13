@@ -11,7 +11,7 @@ python3 tools/gen_arch_map.py
 `tools/gen_counts.sh` and `tools/gen_app_ports.sh` run it too, and `cargo test` fails
 (`docs_audit::tests::the_architecture_map_is_generated_and_current`) when an app was added or changed and the map was not regenerated.
 
-152 apps installed (10 cv, 18 effect, 72 instrument, 8 library, 13 sequencer, 6 system, 25 utility); 194 published audio outputs; 1291 mod inputs and 433 mod outputs declared.
+153 apps installed (10 cv, 18 effect, 72 instrument, 8 library, 13 sequencer, 6 system, 26 utility); 194 published audio outputs; 1291 mod inputs and 433 mod outputs declared.
 
 ## The layers
 
@@ -51,7 +51,7 @@ flowchart TB
   end
   H["Host apps: Synth Host, Studio, DJ, Busker"]
   C["10-app set"]
-  O["142 other apps"]
+  O["143 other apps"]
   L0 --> L1 --> L2
   L2 --> H
   L2 --> C
@@ -247,6 +247,7 @@ Columns: audio outputs published, reads others' audio, audio in, played by notes
 | adsr | ADSR | cv | 0 |  |  |  |  | 6/1 |  |  |  |  |
 | amp_neural | Neural Amp | effect | 1 |  | x |  |  | 35/0 | x |  |  |  |
 | analog_drums | Analog Drums | instrument | 18 |  |  | x | x | 74/19 | x | x |  |  |
+| app_maker | App Maker | utility | 0 |  |  |  |  | 0/0 |  |  |  |  |
 | arc | Arc | utility | 0 |  |  |  |  | 0/0 |  |  |  |  |
 | arc_knobs | Arc Knobs | utility | 0 |  |  |  |  | 0/0 |  |  |  |  |
 | arp | ARP | sequencer | 1 |  |  | x | x | 0/3 | x | x |  |  |
