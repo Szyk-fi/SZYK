@@ -76,7 +76,9 @@ fn notes_and_parameters_share_sample_order_without_allocations() {
     ];
     let (mut l, mut r) = ([0.0; 8], [0.0; 8]);
     let measured = allocation_counter::measure(|| {
-        let report = graph.process_events(&mut l, &mut r, &events).expect("render");
+        let report = graph
+            .process_events(&mut l, &mut r, &events)
+            .expect("render");
         assert_eq!(report.accepted, 3);
     });
     assert_eq!(l, [0.0, 0.0, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0]);

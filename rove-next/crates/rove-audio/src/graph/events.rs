@@ -105,9 +105,7 @@ impl Graph {
         }
         let frames = left.len();
         if events.len() > MAX_EVENTS_PER_BLOCK
-            || events
-                .iter()
-                .any(|e| e.offset() >= frames || !e.valid())
+            || events.iter().any(|e| e.offset() >= frames || !e.valid())
             || events.windows(2).any(|p| p[0].offset() > p[1].offset())
         {
             left.fill(0.0);
