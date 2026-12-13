@@ -4,7 +4,10 @@ import argparse
 import pathlib
 import subprocess
 import sys
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:
+    tomllib = None
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -17,8 +20,14 @@ def run(label, *cmd):
         return False
 
 def profile():
-    with (ROOT / "profiles/rove_bb.toml").open("rb") as f:
-        p = tomllib.load(f)
+    target = ROOT / "profiles/rove_bb.toml"
+    if tomllib is not None:
+        with target.open("rb") as f:
+            p = tomllib.load(f)
+    else:
+        # Reuse the repository’s existing parser for this flat scalar profile.
+        from gen_arch_map import parse_toml
+        p = parse_toml(target.read_text(encoding="utf-8"))
     expected = {"soc": "RK3588S2", "panel_width": 1920, "panel_height": 1080,
                 "target_fps": 60, "audio_rate_hz": 48000, "audio_period_frames": 128}
     wrong = {k: (p.get(k), v) for k, v in expected.items() if p.get(k) != v}
