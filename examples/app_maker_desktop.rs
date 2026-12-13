@@ -6,6 +6,8 @@ use std::{cell::RefCell, rc::Rc, sync::{Arc, mpsc}, time::Duration};
 
 #[path = "app_maker_desktop/workspace.rs"]
 mod workspace;
+#[path = "app_maker_desktop/reference.rs"]
+mod reference;
 
 slint::slint! {
     import { Button, LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
@@ -58,6 +60,10 @@ slint::slint! {
         in property <string> template-status: "Choose a cartridge category.";
         in-out property <string> sample-path;
         callback choose-sample();
+        in-out property <string> reference-path;
+        in property <string> reference-report: "Use a PNG or JPEG artwork to derive a palette locally.";
+        callback choose-reference();
+        callback apply-reference();
         in property <bool> template-busy;
         callback choose-template(string);
         callback next-effect(int);
@@ -138,6 +144,13 @@ slint::slint! {
                             LineEdit { text <=> root.sample-path; placeholder-text: "Absolute WAV file path"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; }
                             Button { text: "CHOOSE WAV"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-sample(); } }
                         }
+                        Text { text: "VISUAL REFERENCE"; color: #e0b65a; font-weight: 700; }
+                        HorizontalLayout {
+                            LineEdit { text <=> root.reference-path; placeholder-text: "PNG / JPEG reference path"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; }
+                            Button { text: "CHOOSE IMAGE"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-reference(); } }
+                        }
+                        Button { text: "APPLY IMAGE PALETTE"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.apply-reference(); } }
+                        Text { text: root.reference-report; color: #aab5c5; wrap: word-wrap; font-size: 12px; }
                         Button { text: root.template-busy ? "GENERATING..." : "GENERATE WITH OLLAMA"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.generate-template(); } }
                         TextEdit { text: root.template-status; read-only: true; vertical-stretch: 1; }
                     }
@@ -331,6 +344,38 @@ fn open_working_copy(ui:&MakerWindow,app:&mut AppMakerApp,dir:&std::path::Path)-
     if category!="visualizer"{let _=refresh_layout_preview(ui);}
     Ok(())
 }
+fn analyze_reference(path:&std::path::Path)->Result<reference::Palette,String>{
+    let metadata=std::fs::metadata(path).map_err(|e|e.to_string())?;
+    if !metadata.is_file()||metadata.len()>24*1024*1024{return Err("Select a regular PNG or JPEG file of at most 24 MiB".into());}
+    let mut reader=image::ImageReader::open(path).map_err(|e|e.to_string())?.with_guessed_format().map_err(|e|e.to_string())?;
+    if !matches!(reader.format(),Some(image::ImageFormat::Png|image::ImageFormat::Jpeg)){return Err("Only PNG and JPEG reference images are supported".into());}
+    let mut limits=image::Limits::default();
+    limits.max_image_width=Some(4096);limits.max_image_height=Some(4096);limits.max_alloc=Some(128*1024*1024);
+    reader.limits(limits);
+    let im=reader.decode().map_err(|e|e.to_string())?.to_rgba8();
+    let (w,h)=im.dimensions();if w==0||h==0{return Err("Empty image".into());}
+    let nx=w.min(96);let ny=h.min(96);
+    let mut samples=Vec::with_capacity((nx*ny)as usize);
+    for y in 0..ny{for x in 0..nx{
+        samples.push(im.get_pixel((2*x+1)*w/(2*nx),(2*y+1)*h/(2*ny)).0);
+    }}
+    reference::analyze(samples)
+}
+fn apply_palette(ui:&MakerWindow,palette:&reference::Palette)->Result<(),String>{
+    let mut t=maker_cartridge::parse(ui.get_template_json().as_str())?;
+    if t.category()!=ui.get_template_category().as_str(){return Err("Template category mismatch".into());}
+    if let Template::Visualizer{color,..}=&mut t{
+        *color=palette.accent;t.validate()?;
+        ui.set_template_json(serde_json::to_string_pretty(&t).map_err(|e|e.to_string())?.into());
+    }else{
+        let mut d=current_design(ui,t.category())?.ok_or("Missing layout")?;
+        d.accent=palette.accent;d.validate(t.category())?;
+        ui.set_layout_json(serde_json::to_string_pretty(&d).map_err(|e|e.to_string())?.into());
+        ui.set_layout_mode(true);
+        refresh_layout_preview(ui)?;
+    }
+    Ok(())
+}
 fn current_design(ui:&MakerWindow,category:&str)->Result<Option<UiDesign>,String>{
     if category=="visualizer"{return Ok(None);}
     UiDesign::parse(category,ui.get_layout_json().as_str()).map(Some)
@@ -385,6 +430,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let template_job: Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>> = Rc::default();
     let install_job: Rc<RefCell<Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>>> = Rc::default();
     let layout_job: Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>> = Rc::default();
+    let reference_job:Rc<RefCell<Option<mpsc::Receiver<Result<reference::Palette,String>>>>>=Rc::default();
     let effect_test:Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>>=Rc::default();
     let audition:Rc<RefCell<Option<Audition>>>=Rc::default();
     let library_job:Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>>=Rc::default();
@@ -580,6 +626,33 @@ fn main() -> Result<(), slint::PlatformError> {
             }){
                 Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_template_busy(true);ui.set_template_status("Designing performance interface...".into());}
                 Err(e)=>ui.set_template_status(format!("Cannot start layout generator: {e}").into()),
+            }
+        });
+    }
+    {
+        let weak=ui.as_weak();
+        ui.on_choose_reference(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            #[cfg(target_os="macos")]
+            {
+                let out=std::process::Command::new("/usr/bin/osascript").args(["-e","POSIX path of (choose file with prompt \"Choose a PNG or JPEG artwork reference\")"]).output();
+                if let Ok(o)=out{if o.status.success(){ui.set_reference_path(String::from_utf8_lossy(&o.stdout).trim_end_matches(['\r','\n']).into());}}
+            }
+            #[cfg(not(target_os="macos"))]
+            ui.set_reference_report("Enter an absolute PNG or JPEG file path.".into());
+        });
+    }
+    {
+        let weak=ui.as_weak();let job=reference_job.clone();
+        ui.on_apply_reference(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            if ui.get_template_busy()||ui.get_audition_active()||ui.get_library_busy()||job.borrow().is_some(){return;}
+            let path=std::path::PathBuf::from(ui.get_reference_path().as_str());
+            if !path.is_absolute(){ui.set_reference_report("Choose an absolute image path first.".into());return;}
+            let (tx,rx)=mpsc::channel();
+            match std::thread::Builder::new().name("app-maker-reference".into()).spawn(move||{let _=tx.send(analyze_reference(&path));}){
+                Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_template_busy(true);ui.set_reference_report("Analyzing reference locally...".into());}
+                Err(e)=>ui.set_reference_report(format!("Reference worker: {e}").into()),
             }
         });
     }
@@ -1008,6 +1081,19 @@ fn main() -> Result<(), slint::PlatformError> {
                 match result{
                     Ok(report)=>{*effect_test.borrow_mut()=None;ui.set_template_busy(false);ui.set_template_status(match report{Ok(s)=>s.into(),Err(e)=>format!("DSP TEST FAIL: {e}").into()});}
                     Err(mpsc::TryRecvError::Disconnected)=>{*effect_test.borrow_mut()=None;ui.set_template_busy(false);ui.set_template_status("DSP test worker stopped.".into());}
+                    Err(mpsc::TryRecvError::Empty)=>{}
+                }
+            }
+            let reference_result=reference_job.borrow().as_ref().map(|r|r.try_recv());
+            if let Some(result)=reference_result{
+                match result{
+                    Ok(out)=>{*reference_job.borrow_mut()=None;ui.set_template_busy(false);
+                        ui.set_reference_report(match out.and_then(|p|{apply_palette(&ui,&p)?;Ok(p.report())}){
+                            Ok(report)=>format!("{report}. Applied accent only; controls and DSP unchanged.").into(),
+                            Err(e)=>format!("Reference: {e}").into(),
+                        });
+                    }
+                    Err(mpsc::TryRecvError::Disconnected)=>{*reference_job.borrow_mut()=None;ui.set_template_busy(false);ui.set_reference_report("Reference worker stopped.".into());}
                     Err(mpsc::TryRecvError::Empty)=>{}
                 }
             }
