@@ -14,7 +14,14 @@ impl Transport {
         if rate == 0 || !bpm.is_finite() || !(1.0..=999.0).contains(&bpm) {
             return None;
         }
-        Some(Self { rate, bpm, frame: 0, anchor_frame: 0, anchor_beat: 0.0, running: false })
+        Some(Self {
+            rate,
+            bpm,
+            frame: 0,
+            anchor_frame: 0,
+            anchor_beat: 0.0,
+            running: false,
+        })
     }
 
     pub fn set_running(&mut self, running: bool) {
@@ -26,8 +33,8 @@ impl Transport {
     }
 
     pub fn beat(&self) -> f64 {
-        self.anchor_beat + (self.frame - self.anchor_frame) as f64 * self.bpm
-            / (60.0 * f64::from(self.rate))
+        self.anchor_beat
+            + (self.frame - self.anchor_frame) as f64 * self.bpm / (60.0 * f64::from(self.rate))
     }
 
     pub fn advance(&mut self, frames: u32) {
