@@ -182,6 +182,29 @@ mandatory; there is no automatic downloading of runtime dependencies.
 
 ## Build and verification
 
+The consolidated verification runner executes all package, dependency and
+deployment tests against the actual checkout. Run Rust verification in a
+dedicated development checkout (build.rs can patch vendor files):
+
+    bash tools/verify_app_maker.sh --python-only
+    bash tools/verify_app_maker.sh
+
+Full verification uses a disposable Cargo target and isolated saves/apps/
+skills directories. It does not launch a graphical ROVE or deploy apps.
+It can require substantial CPU, disk space and time for native dependencies.
+
+The App Maker isolated verification GitHub Actions workflow runs the Python
+suite first, then the Linux Rust compile/test job if the package tests pass.
+It triggers on changes to the workflow file on the development branch;
+it does not automatically run on every source commit. Manual dispatch is
+available when GitHub permits it (workflow_dispatch normally requires the
+workflow on the default branch). The first run's results are at:
+https://github.com/Szyk-fi/SZYK/actions/runs/49118574613
+
+Passing these checks does not certify macOS GUI behavior, connected audio
+devices, or performance on the physical RK3588S2 target.
+
+
     bash tools/install_app_maker_mac.sh
     open "$HOME/Applications/ROVE App Maker.app"
 
