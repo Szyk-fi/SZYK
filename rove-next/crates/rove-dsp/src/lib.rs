@@ -11,6 +11,7 @@
 pub mod envelope;
 pub mod filter;
 pub mod oscillator;
+pub mod output;
 pub mod voice;
 
 /// A one-sample feedback delay, independent of host block size.

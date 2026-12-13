@@ -1,6 +1,8 @@
 //! Bounded stereo processing chain and prepared sample-domain graph.
 pub mod exchange;
 pub mod graph;
+pub mod output;
+pub mod reference_render;
 pub mod reference_synth;
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
