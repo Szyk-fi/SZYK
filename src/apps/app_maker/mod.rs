@@ -134,6 +134,50 @@ impl AppMakerApp {
         }
     }
 
+    /// Desktop editor uses the same engine, storage and checklist as the device.
+    pub fn desktop() -> Self {
+        Self::new(crate::manifest::sd_apps_dir(), crate::util::saves_dir().join("app_maker").join("brief.txt"), Some(ollama::Endpoint::from_env()))
+    }
+
+    pub fn desktop_text(&self, topic: bool) -> String {
+        let path = if topic { self.brief_path.with_file_name("topic.txt") } else { self.brief_path.clone() };
+        std::fs::read_to_string(path).unwrap_or_default()
+    }
+
+    pub fn desktop_save_text(&self, topic: bool, text: &str) -> Result<(), String> {
+        if text.len() > if topic { 480 } else { 16000 } { return Err("Text is too long".into()); }
+        let path = if topic { self.brief_path.with_file_name("topic.txt") } else { self.brief_path.clone() };
+        if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+        std::fs::write(path, text).map_err(|e| e.to_string())
+    }
+
+    pub fn desktop_endpoint(&self) -> (String, String) {
+        self.endpoint.as_ref().map(|ep| (ep.host.clone(), ep.model.clone())).unwrap_or_default()
+    }
+
+    pub fn desktop_set_endpoint(&mut self, host: &str, model: &str) -> Result<(), String> {
+        if self.desktop_busy() { return Err("Wait for the current model request to finish".into()); }
+        let host = host.trim();
+        let model = model.trim();
+        if !host.starts_with("http://") || host.len() > 512 || host.chars().any(char::is_whitespace) || model.is_empty() || model.len() > 128 {
+            return Err("Use an http:// Ollama address and a nonempty model name".into());
+        }
+        self.endpoint = Some(ollama::Endpoint { host: host.into(), model: model.into() });
+        Ok(())
+    }
+
+    pub fn desktop_busy(&self) -> bool { self.job.is_some() || self.skill_job.is_some() }
+
+    pub fn desktop_level(&self) -> f32 { self.shared.level.get().clamp(0.0, 1.0) }
+
+    pub fn desktop_summary(&self) -> String {
+        self.made.as_ref().map(|(r, _)| spec::describe(r)).unwrap_or_else(|| if self.on_pads.is_empty() { "Make or load an instrument to audition it.".into() } else { format!("Testing {}", self.on_pads) })
+    }
+
+    pub fn desktop_skill_preview(&self) -> String {
+        self.skill_files.get(self.skill_idx).and_then(|p| skills::preview(p).ok()).unwrap_or_default()
+    }
+
     fn rows(&self) -> Vec<(String, String)> {
         let mut rows = Vec::with_capacity(N_ROWS);
         let made = self.made.as_ref().map(|(r, _)| r.name.clone());
@@ -514,7 +558,7 @@ impl App for AppMakerApp {
         }
         self.list.navigate_input(input, N_ROWS, 1);
         let row = self.list.selected;
-        if input.knob2 != 0 {
+        if !self.desktop_busy() && input.knob2 != 0 {
             match row {
                 NAME_ROW => self.spec.name = Some(spec::resolve(&Spec { name: None, ..self.spec.clone() }, &mut self.rng).name),
                 r if (FIRST_ITEM..FIRST_DETAIL).contains(&r) => self.edit_item(r - FIRST_ITEM, input.knob2.signum()),
@@ -534,7 +578,7 @@ impl App for AppMakerApp {
                 _ => {}
             }
         }
-        if input.knob1_press || input.knob2_press {
+        if !self.desktop_busy() && (input.knob1_press || input.knob2_press) {
             self.press(row);
         }
     }
