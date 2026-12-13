@@ -180,6 +180,27 @@ mandatory; there is no automatic downloading of runtime dependencies.
 
     python3 tools/test_app_maker_contract.py
 
+## Visual Reference Studio (first stage)
+
+In the Cartridge Workshop, select a PNG or JPEG with CHOOSE IMAGE on macOS
+(or enter an absolute path on other platforms), then APPLY IMAGE PALETTE.
+The desktop worker decodes locally, samples a bounded grid and reports up
+to six distinct dominant colors. Files are limited to 24 MiB and 4096 pixels
+per axis. No image or metadata is sent to Ollama or another service.
+
+The accent is selected from visible colors and lifted toward white if
+necessary for at least 4.5:1 contrast against black. Effects, chains,
+sequencers and samplers receive that accent in their existing UiDesign;
+visualizers receive the corresponding engine color. Existing bindings,
+layout geometry and DSP parameters are preserved. Save the resulting
+cartridge to the sandbox and App Library as usual. The original photograph
+is not bundled or changed.
+
+This is deterministic palette extraction, not multimodal AI style
+understanding. Artwork composition, texture, custom control geometry,
+artist-inspired layout synthesis, GPU shaders and motion design remain
+future work. The UI currently supports one reference image at a time.
+
 ## Build and verification
 
 The consolidated verification runner executes all package, dependency and
@@ -195,8 +216,7 @@ It can require substantial CPU, disk space and time for native dependencies.
 
 The App Maker isolated verification GitHub Actions workflow runs the Python
 suite first, then the Linux Rust compile/test job if the package tests pass.
-It triggers on changes to the workflow or verification script on the development branch;
-it does not automatically run on every source commit. Manual dispatch is
+It triggers on relevant App Maker source, package tool, workflow or verification script changes on the development branch. Unrelated commits do not trigger it. Manual dispatch is
 available when GitHub permits it (workflow_dispatch normally requires the
 workflow on the default branch). The first run's results are at:
 https://github.com/Szyk-fi/SZYK/actions/runs/49118574613
