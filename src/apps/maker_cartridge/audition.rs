@@ -50,6 +50,7 @@ impl AudioProcessor for SlotDsp{
 pub struct Audition {
     app:Box<dyn App>,
     category:&'static str,
+    snapshot:Box<dyn Fn()->Template>,
 }
 impl Audition{
     pub fn prepare(t:&Template,design:Option<&UiDesign>,asset:Option<&Path>)->Result<(Self,Box<dyn AudioProcessor>),String>{
@@ -59,13 +60,15 @@ impl Audition{
             design.validate(t.category())?;
             Ok(Panel::new(design))
         };
-        let (mut app,source,notes):(Box<dyn App>,Option<Arc<Mutex<Vec<f32>>>>,Option<(Arc<NoteBus>,usize)>)=match t{
+        let (mut app,source,notes,snapshot):(Box<dyn App>,Option<Arc<Mutex<Vec<f32>>>>,Option<(Arc<NoteBus>,usize)>,Box<dyn Fn()->Template>)=match t{
             Template::Effect{name,kind,amount,mix}=>{
                 let bus=Arc::new(AudioBus::new());
                 let src=bus.register("Preview tone");let own=bus.register("Preview output");
                 let index=bus.index_of("Preview tone").ok_or("Preview source unavailable")?;
                 let a=Effect{panel:make_panel()?,name:name.clone(),kind:*kind,bus,own,source:Arc::new(AtomicUsize::new(index)),amount:Arc::new(AtomicF32::new(*amount)),mix:Arc::new(AtomicF32::new(*mix)),list:ParamList::new()};
-                (Box::new(a),Some(src),None)
+                let amount=a.amount.clone();let mix=a.mix.clone();let name=name.clone();let kind=*kind;
+                let snapshot=Box::new(move||Template::Effect{name:name.clone(),kind,amount:amount.get(),mix:mix.get()});
+                (Box::new(a),Some(src),None,snapshot)
             }
             Template::Sequencer{name,bpm,notes,velocity,gate}=>{
                 let bus=Arc::new(NoteBus::new());
@@ -73,24 +76,31 @@ impl Audition{
                 let out=bus.register_source_routed("Preview sequence",target);
                 let state=Arc::new(Mutex::new(SeqState{out,running:false,bpm:*bpm,notes:*notes,velocity:*velocity,gate:*gate,step:0,remaining:0.}));
                 let a=Sequence{panel:make_panel()?,name:name.clone(),id:"preview_seq".into(),bus:bus.clone(),state,list:ParamList::new(),held:[false;16],edit_step:0};
-                (Box::new(a),None,Some((bus,target)))
+                let state=a.state.clone();let name=name.clone();
+                let snapshot=Box::new(move||{let s=state.lock().unwrap();Template::Sequencer{name:name.clone(),bpm:s.bpm,notes:s.notes,velocity:s.velocity,gate:s.gate}});
+                (Box::new(a),None,Some((bus,target)),snapshot)
             }
             Template::Sampler{name,root,gain,reverse}=>{
                 let sample=media::load_wav(asset.ok_or("Choose a WAV sample first")?)?;
-                (Box::new(media::Sampler::with_panel(name.clone(),sample,*root,*reverse,*gain,make_panel()?)),None,None)
+                let a=media::Sampler::with_panel(name.clone(),sample,*root,*reverse,*gain,make_panel()?);
+                let read=a.gain_reader();let name=name.clone();let root=*root;let reverse=*reverse;
+                let snapshot=Box::new(move||Template::Sampler{name:name.clone(),root,reverse,gain:read()});
+                (Box::new(a),None,None,snapshot)
             }
             Template::Visualizer{name,kind,color,sensitivity}=>{
                 let bus=Arc::new(AudioBus::new());let src=bus.register("Preview tone");
                 let mut a=media::Visualizer::new(name.clone(),bus.clone(),*kind,*color,*sensitivity);
                 a.set_audio_input(0,bus.index_of("Preview tone"));
-                (Box::new(a),Some(src),None)
+                let snapshot=t.clone();
+                (Box::new(a),Some(src),None,Box::new(move||snapshot.clone()))
             }
         };
         app.on_enter();
         let dsp=app.audio_processor();
         let render=PreviewDsp{inner:dsp,source,notes,phase:0.,lfo:0.,view:NoteView::default(),voice_phase:[0.;128],voice_gain:[0.;128],visual:t.category()=="visualizer"};
-        Ok((Self{app,category:t.category()},Box::new(render)))
+        Ok((Self{app,category:t.category(),snapshot},Box::new(render)))
     }
+    pub fn snapshot(&self)->Result<Template,String>{let t=(self.snapshot)();t.validate()?;Ok(t)}
     pub fn tick(&mut self){self.app.tick(&Input::default());}
     pub fn touch(&mut self,x:f32,y:f32){self.app.slint_pointer_pick(x,y);}
     pub fn transport(&mut self){if self.category=="sequencer"{self.app.toggle_running();}}
@@ -164,6 +174,11 @@ mod tests{
         slot.start(dsp);let mut block=[0.;512];processor.process(&mut block,2,48000.);
         assert!(slot.peak()>0.01);assert!(a.frame().is_some());assert!(block.iter().all(|v|v.is_finite()&&v.abs()<=0.65));
         slot.stop();processor.process(&mut block,2,48000.);assert!(block.iter().all(|v|*v==0.));assert!(!processor.is_active());
+    }
+    #[test]fn preview_edits_can_be_applied_to_the_original_config(){
+        let t=Template::example("effect").unwrap();let (mut a,_)=Audition::prepare(&t,None,None).unwrap();
+        a.touch(620.,320.);a.touch(-1.,-1.);a.touch(620.,100.);a.touch(-1.,-1.);
+        match a.snapshot().unwrap(){Template::Effect{mix,..}=>assert!(mix>0.95),_=>panic!("expected effect")}
     }
     #[test]fn sequence_preview_routes_real_notes(){
         let t=Template::example("sequencer").unwrap();let (mut a,mut dsp)=Audition::prepare(&t,None,None).unwrap();
