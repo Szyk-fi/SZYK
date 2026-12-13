@@ -153,6 +153,33 @@ by an installed cartridge, even if app IDs differ. Rename a conflicting
 application and its routing labels before importing. This checks declared
 manifest labels, not every possible dynamic runtime route.
 
+## Dependencies and target compatibility
+
+APP CATALOG shows required runtime features inferred from the actual
+cartridge data, including effect algorithms, serial chain size, layout
+style, control bindings, banked navigation and bundled WAV assets.
+CHECK TARGET selects a saved revision and a target build, then runs a
+read-only new-import preflight. IMPORT SAVED APP performs that same check
+before presenting the confirmation dialog.
+
+    python3 tools/app_maker_library.py check --package "/path/to/App Library/made_example/v0001" --build "/path/to/rove"
+
+The target source can declare supported features and limits in
+tools/app_maker_capabilities.json (format 1). The library rejects missing
+declared features, exceeded limits and unknown contract formats. Imports,
+upgrades and interrupted deployment recovery use the same checks.
+Builds without a capability file retain conservative source checks and
+are explicitly reported as legacy_source_only.
+
+The preflight also rejects existing application IDs, output collisions
+and forbidden workspace destinations without creating an apps directory.
+A declared_source_compatible result is NOT evidence that a compiled
+binary matches the source, that a full patch or layout schema is valid,
+or that a WAV decodes correctly. Actual runtime validation remains
+mandatory; there is no automatic downloading of runtime dependencies.
+
+    python3 tools/test_app_maker_contract.py
+
 ## Build and verification
 
     bash tools/install_app_maker_mac.sh
