@@ -6,10 +6,15 @@ version = 4
 name = "rove-audio"
 version = "0.1.0"
 dependencies = [
+ "rove-bridge",
  "rove-dsp",
  "rove-graph",
  "rove-sdk",
 ]
+
+[[package]]
+name = "rove-bridge"
+version = "0.1.0"
 
 [[package]]
 name = "rove-core"
