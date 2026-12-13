@@ -88,6 +88,10 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: ChatGPT: successful desktop compilation check and icon regression verification
+- CI run 49138527110 (head c5e0e3b6eb817c5349197425d11aa8177d0312a4): package job 151157804849 passed all 48 Python tests, including all four icon tests. Rust job 151157908481 completed cargo check --locked --example app_maker_desktop --example slint_home_live successfully in 26m35s, then was cancelled at the 45-minute job limit while compiling the lib test executable. No Rust runtime test verdict. Disk cleanup worked (31 GB free after SDK cleanup, 17 GB free at cancellation). Run https://github.com/Szyk-fi/SZYK/actions/runs/49138527110.
+- Commit 301ac1f9922e456f4d65e2a122be5ddc614a5c46 increases Rust CI job timeout to 90 minutes, includes installer changes in path triggers and adds independent macOS iconutil conversion/round-trip and installer plist verification job (no ROVE build or GUI launch). New run 49149287054 was in progress at inspection: https://github.com/Szyk-fi/SZYK/actions/runs/49149287054. No new verdict yet. Existing optimized local build profiles retained. No production files or main modified. Next obtain full test verdict, then extend the image design engine and cartridge artwork.
+
 ### 2026-12-13: ChatGPT: original App Maker desktop icon
 - User requested an application icon. Added dependency-free tools/app_maker_icon.py, original geometric charcoal/ivory/acid-green mark, SVG and PNG output and ten macOS iconset files (16–1024 pixels). Installer now builds ICNS with native iconutil in temporary storage, copies to Resources and registers CFBundleIconFile, checks plist and touches bundle. Added four Python tests (geometry, PNG CRC/dimensions, iconset names and packaging contract) and documentation. No production icon or main change. Native iconutil/Finder/Dock installation not verified here; Linux launcher, per-cartridge icons, custom editor and catalog thumbnails still pending. Python suite results pending.
 
