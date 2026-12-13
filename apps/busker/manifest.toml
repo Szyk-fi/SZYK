@@ -1,6 +1,7 @@
 id = "busker"
 name = "Busker"
 category = "instrument"
+studio_tag = "audio-in"
 description = "A live-performance host: load other apps into a rack (drums, backing, synths, FX, sequencers), route and mix them to extra outputs, with a guitar chain, four loops, SHADOW and a one-footswitch setlist."
 audio_outputs = ["Busker"]
 audio_in = true
