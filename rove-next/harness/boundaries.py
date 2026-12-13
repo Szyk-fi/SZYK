@@ -18,14 +18,22 @@ allowed = {
     "rove-audio": {"rove-sdk", "rove-dsp", "rove-graph", "rove-bridge"},
     "rove-runtime": {"rove-core", "rove-sdk", "rove-audio"},
 }
+# Approved test-only allocator instrumentation. Never permit it in runtime
+# or transitive production dependencies.
+test_only = {"allocation-counter": "0.8.1"}
 actual_packages = {p["name"] for p in data["packages"]}
-if actual_packages != set(allowed):
-    raise SystemExit(f"Workspace differs from policy: {actual_packages ^ set(allowed)}")
+if actual_packages != set(allowed) | set(test_only):
+    raise SystemExit(f"Workspace differs from policy: {actual_packages ^ (set(allowed) | set(test_only))}")
 for p in data["packages"]:
     name = p["name"]
-    if name not in allowed:
-        raise SystemExit("Unreviewed package: " + name)
-    actual = {d["name"] for d in p["dependencies"]}
+    if name in test_only:
+        if p["version"] != test_only[name] or p["dependencies"] or not p["source"]:
+            raise SystemExit("Unexpected test dependency metadata: " + name)
+        continue
+    for d in p["dependencies"]:
+        if d["name"] in test_only and (name != "rove-audio" or d["kind"] != "dev"):
+            raise SystemExit("Allocator instrumentation escaped test scope")
+    actual = {d["name"] for d in p["dependencies"] if d["name"] not in test_only}
     if not actual <= allowed[name]:
         raise SystemExit(f"{name}: forbidden dependencies {actual - allowed[name]}")
 for name in ("rove-dsp", "rove-transport"):
