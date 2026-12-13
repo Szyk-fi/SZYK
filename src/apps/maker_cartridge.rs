@@ -146,15 +146,17 @@ fn note_name(n:i16)->String{
     if n<0{return "REST".into();}
     format!("{}{}",["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"][n as usize%12],n/12-1)
 }
-pub fn preview_design(template:&Template,design:&UiDesign)->Result<crate::app::ScreenExtra,String>{
+pub fn preview_design(template:&Template,design:&UiDesign)->Result<crate::app::ScreenExtra,String>{preview_design_page(template,design,0)}
+pub fn preview_design_page(template:&Template,design:&UiDesign,page:usize)->Result<crate::app::ScreenExtra,String>{
     template.validate()?;design.validate(template.category())?;
     let (values,pads):(Vec<Value>,Vec<Pad>)=match template{
         Template::Effect{amount,mix,..}=>(vec![val(Control::Source,"SOURCE","Disconnected".into(),None),val(Control::Amount,"AMOUNT",percent(*amount),Some(*amount)),val(Control::Mix,"MIX",percent(*mix),Some(*mix))],vec![]),
-        Template::Sequencer{bpm,gate,notes,..}=>(vec![val(Control::Transport,"TRANSPORT","Stopped".into(),None),val(Control::Plays,"PLAYS","Disconnected".into(),None),val(Control::Bpm,"TEMPO",format!("{bpm:.0} BPM"),Some((*bpm-30.)/270.)),val(Control::Gate,"GATE",percent(*gate),Some((*gate-0.05)/0.9))],notes.iter().map(|n|Pad{label:note_name(*n),active:*n>=0,held:false}).collect()),
+        Template::Sequencer{bpm,gate,notes,velocity,..}=>(vec![val(Control::Transport,"TRANSPORT","Stopped".into(),None),val(Control::Plays,"PLAYS","Disconnected".into(),None),val(Control::Bpm,"TEMPO",format!("{bpm:.0} BPM"),Some((*bpm-30.)/270.)),val(Control::Gate,"GATE",percent(*gate),Some((*gate-0.05)/0.9)),val(Control::Pitch,"STEP 01 PITCH",note_name(notes[0]),Some((notes[0]+1)as f32/128.)),val(Control::Velocity,"VELOCITY",velocity.to_string(),Some((*velocity-1)as f32/126.))],notes.iter().map(|n|Pad{label:note_name(*n),active:*n>=0,held:false}).collect()),
         Template::Sampler{gain,root,..}=>(vec![val(Control::Level,"LEVEL",percent(*gain),Some(*gain)),val(Control::Stop,"STOP","All voices".into(),None)],(0..16).map(|i|Pad{label:note_name(*root as i16+i),active:true,held:false}).collect()),
         _=>return Err("This category has its own visualizer canvas".into()),
     };
-    Ok(Panel::new(design.clone()).screen(template.name(),"LAYOUT PREVIEW - NOT LIVE AUDIO",&values,&pads))
+    let mut panel=Panel::new(design.clone());panel.set_page(page);
+    Ok(panel.screen(template.name(),"LAYOUT PREVIEW - NOT LIVE AUDIO",&values,&pads))
 }
 
 struct Effect {
@@ -249,14 +251,16 @@ impl SeqState {
         }
     }
 }
-struct Sequence {panel:Panel,name:String,id:String,bus:Arc<NoteBus>,state:Arc<Mutex<SeqState>>,list:ParamList,held:[bool;16]}
+struct Sequence {panel:Panel,name:String,id:String,bus:Arc<NoteBus>,state:Arc<Mutex<SeqState>>,list:ParamList,held:[bool;16],edit_step:usize}
 impl Sequence {
     fn performance(&self)->(Vec<Value>,Vec<Pad>){
-        let (running,route,bpm,gate,notes,step)={let s=self.state.lock().unwrap();(s.running,s.out.route(),s.bpm,s.gate,s.notes,s.step)};
+        let (running,route,bpm,gate,notes,step,velocity)={let s=self.state.lock().unwrap();(s.running,s.out.route(),s.bpm,s.gate,s.notes,s.step,s.velocity)};
         (vec![val(Control::Transport,"TRANSPORT",if running{"Playing".into()}else{"Stopped".into()},None),
         val(Control::Plays,"PLAYS",self.bus.route_name(route),None),
         val(Control::Bpm,"TEMPO",format!("{bpm:.0} BPM"),Some((bpm-30.)/270.)),
-        val(Control::Gate,"GATE",percent(gate),Some((gate-0.05)/0.9))],
+        val(Control::Gate,"GATE",percent(gate),Some((gate-0.05)/0.9)),
+        val(Control::Pitch,"STEP PITCH",format!("{:02}: {}",self.edit_step+1,note_name(notes[self.edit_step])),Some((notes[self.edit_step]+1)as f32/128.)),
+        val(Control::Velocity,"VELOCITY",velocity.to_string(),Some((velocity-1)as f32/126.))],
         notes.iter().enumerate().map(|(i,n)|Pad{label:note_name(*n),active:*n>=0,held:running&&i==(step+15)%16}).collect())
     }
     fn rows(&self)->Vec<(String,String)>{
@@ -268,6 +272,7 @@ impl Sequence {
 impl App for Sequence {
     fn tick(&mut self,input:&Input){
         self.list.navigate_input(input,20,1);
+        if self.list.selected>=4{self.edit_step=self.list.selected-4;}
         let mut s=self.state.lock().unwrap();let d=input.knob2;
         let press=input.knob1_press||input.knob2_press;
         if self.list.selected==0 && press {if s.running{s.stop()}else{s.running=true;}}
@@ -278,12 +283,12 @@ impl App for Sequence {
             i if i>=4=>s.notes[i-4]=(s.notes[i-4]+d.signum() as i16).clamp(-1,127),_=>{}
         }}
         if self.list.selected>=4 && press {let n=&mut s.notes[self.list.selected-4];*n=if *n<0{60}else{-1};}
-        for i in 0..16 {if input.grid[i]&&!self.held[i]{s.notes[i]=if s.notes[i]<0{60}else{-1};}}
+        for i in 0..16 {if input.grid[i]&&!self.held[i]{self.edit_step=i;self.list.selected=i+4;s.notes[i]=if s.notes[i]<0{60}else{-1};}}
         self.held=input.grid;
     }
-    fn draw(&mut self,fb:&mut FrameBuffer){let (v,p)=self.performance();self.panel.draw(fb,&self.name,"TAP STEPS / KNOB EDITS PITCH",&v,&p);}
+    fn draw(&mut self,fb:&mut FrameBuffer){let (v,p)=self.performance();self.panel.draw(fb,&self.name,"TAP STEPS / PITCH BANK SELECTS A STEP",&v,&p);}
     fn slint_extra(&mut self)->crate::app::SlintExtra{
-        let (v,p)=self.performance();crate::app::SlintExtra::Screen(self.panel.screen(&self.name,"TAP STEPS / KNOB EDITS PITCH",&v,&p))
+        let (v,p)=self.performance();crate::app::SlintExtra::Screen(self.panel.screen(&self.name,"TAP STEPS / PITCH BANK SELECTS A STEP",&v,&p))
     }
     fn slint_pointer_pick(&mut self,x:f32,y:f32){
         let (v,_)=self.performance();let Some(e)=self.panel.touch(&v,true,x,y)else{return;};
@@ -293,7 +298,9 @@ impl App for Sequence {
             Edit::Step(Control::Plays,d)=>{let next=self.bus.step_route(s.out.route(),d,&self.id,false);s.out.all_off();s.out.set_route(next);},
             Edit::Set(Control::Bpm,n)=>s.bpm=(30.+n*270.).round(),
             Edit::Set(Control::Gate,n)=>s.gate=0.05+n*0.9,
-            Edit::Pad(i)=>{self.list.selected=i+4;s.notes[i]=if s.notes[i]<0{60}else{-1};},
+            Edit::Set(Control::Pitch,n)=>s.notes[self.edit_step]=(n*128.).round() as i16-1,
+            Edit::Set(Control::Velocity,n)=>s.velocity=(1.+n*126.).round() as u8,
+            Edit::Pad(i)=>{self.edit_step=i;self.list.selected=i+4;if !self.panel.design.controls.contains(&Control::Pitch)||!self.panel.design.controls[self.panel.page()*self.panel.design.page_size()..(self.panel.page()*self.panel.design.page_size()+self.panel.design.page_size()).min(self.panel.design.controls.len())].contains(&Control::Pitch){s.notes[i]=if s.notes[i]<0{60}else{-1};}},
             _=>{}
         }
     }
@@ -326,7 +333,7 @@ pub fn create(ctx:&crate::app::AppContext,id:&str)->Box<dyn App>{
         Ok(Template::Sequencer{bpm,notes,velocity,gate,..}) if m.category=="sequencer"=>{
             let bus=ctx.get::<NoteBus>();let out=bus.register_source_routed(&m.name,NONE);
             let panel=match panel_for(&m.dir,"sequencer"){Ok(p)=>p,Err(e)=>return Box::new(Invalid(e))};
-            Box::new(Sequence{panel,name:m.name.clone(),id:id.into(),bus,state:Arc::new(Mutex::new(SeqState{out,running:false,bpm,notes,velocity,gate,step:0,remaining:0.})),list:ParamList::new(),held:[false;16]})
+            Box::new(Sequence{panel,name:m.name.clone(),id:id.into(),bus,state:Arc::new(Mutex::new(SeqState{out,running:false,bpm,notes,velocity,gate,step:0,remaining:0.})),list:ParamList::new(),held:[false;16],edit_step:0})
         }
         Ok(Template::Sampler{root,gain,reverse,..}) if m.category=="instrument"=>{
             match media::load_wav(&m.dir.join("sample.wav")){
@@ -392,6 +399,18 @@ mod tests {
         assert!(install_designed(&root,&t,None,Some(&d)).is_err());
         assert_eq!(std::fs::read_dir(&root).unwrap().count(),1);
         std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test] fn sequencer_pitch_bank_edits_selected_step_and_velocity(){
+        let bus=Arc::new(NoteBus::new());
+        let state=Arc::new(Mutex::new(SeqState{out:bus.register_source_routed("Seq",NONE),running:false,bpm:120.,notes:[60;16],velocity:100,gate:0.5,step:0,remaining:0.}));
+        let mut a=Sequence{panel:Panel::new(UiDesign::example("sequencer").unwrap()),name:"Seq".into(),id:"seq".into(),bus,state:state.clone(),list:ParamList::new(),held:[false;16],edit_step:0};
+        a.slint_pointer_pick(620.,320.);a.slint_pointer_pick(-1.,-1.);
+        a.slint_pointer_pick(90.,190.);a.slint_pointer_pick(-1.,-1.);
+        assert_eq!(a.edit_step,1);assert_eq!(state.lock().unwrap().notes[1],60);
+        a.slint_pointer_pick(25.,100.);a.slint_pointer_pick(0.,100.);a.slint_pointer_pick(-1.,-1.);
+        assert_eq!(state.lock().unwrap().notes[1],-1);
+        a.slint_pointer_pick(600.,100.);a.slint_pointer_pick(639.,100.);a.slint_pointer_pick(-1.,-1.);
+        assert_eq!(state.lock().unwrap().velocity,127);
     }
     #[test] fn effect_panel_edits_real_engine_controls(){
         let bus=Arc::new(AudioBus::new());
