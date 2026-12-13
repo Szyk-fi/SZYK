@@ -195,11 +195,19 @@ It can require substantial CPU, disk space and time for native dependencies.
 
 The App Maker isolated verification GitHub Actions workflow runs the Python
 suite first, then the Linux Rust compile/test job if the package tests pass.
-It triggers on changes to the workflow file on the development branch;
+It triggers on changes to the workflow or verification script on the development branch;
 it does not automatically run on every source commit. Manual dispatch is
 available when GitHub permits it (workflow_dispatch normally requires the
 workflow on the default branch). The first run's results are at:
 https://github.com/Szyk-fi/SZYK/actions/runs/49118574613
+
+The verification script also enables the upstream portable stmlib clipping and
+square-root helpers on non-ARM32 hosts in the disposable checkout only.
+This preserves Yarns MIDI/SysEx code by not defining TEST globally. The
+preflight compiles and executes a small helper test before Cargo runs.
+CI uses Clang because the existing vendor build flags target Clang.
+The script does modify the checked-out vendor header; do not run it in
+an active production worktree. This is not a permanent vendor-submodule fix.
 
 Passing these checks does not certify macOS GUI behavior, connected audio
 devices, or performance on the physical RK3588S2 target.
