@@ -15,24 +15,27 @@ impl Control {
 pub enum Layout { Cards, Strips }
 #[derive(Debug,Clone,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UiDesign { pub layout:Layout,pub accent:[u8;3],pub controls:Vec<Control> }
+pub struct UiDesign { pub layout:Layout,pub accent:[u8;3],pub controls:Vec<Control>, #[serde(default)] pub page_size:Option<usize> }
 impl UiDesign {
     pub fn allowed(category:&str)->Result<&'static [Control],String> {
         use Control::*;
         match category {"effect"=>Ok(&[Source,Amount,Mix]),"sequencer"=>Ok(&[Transport,Plays,Bpm,Gate]),"sampler"=>Ok(&[Level,Stop]),_=>Err("Custom performance layout is available for effects, sequencers and samplers".into())}
     }
     pub fn example(category:&str)->Result<Self,String>{
-        Ok(Self{layout:Layout::Cards,accent:[95,224,190],controls:Self::allowed(category)?.to_vec()})
+        Ok(Self{layout:Layout::Cards,accent:[95,224,190],controls:Self::allowed(category)?.to_vec(),page_size:Some(2)})
     }
     pub fn validate(&self,category:&str)->Result<(),String>{
         let allowed=Self::allowed(category)?;
         if self.controls.len()!=allowed.len()||allowed.iter().any(|c|self.controls.iter().filter(|v|*v==c).count()!=1){
             return Err("Each required control must appear exactly once; unknown or duplicate bindings are forbidden".into());
         }
+        if self.page_size.is_some_and(|n| !(1..=4).contains(&n)){return Err("Page size must be 1–4 controls".into());}
         let [r,g,b]=self.accent;
         if r.max(g).max(b)<100{return Err("Accent must be visible against black".into());}
         Ok(())
     }
+    pub fn page_size(&self)->usize{self.page_size.unwrap_or(self.controls.len()).clamp(1,4)}
+    pub fn page_count(&self)->usize{self.controls.len().div_ceil(self.page_size()).max(1)}
     pub fn parse(category:&str,text:&str)->Result<Self,String>{
         if text.len()>4096{return Err("Layout exceeds 4 KiB".into());}
         let ui:Self=serde_json::from_str(text).map_err(|e|e.to_string())?;
@@ -41,9 +44,9 @@ impl UiDesign {
     pub fn schema(category:&str)->Result<serde_json::Value,String>{
         let allowed=Self::allowed(category)?;
         Ok(serde_json::json!({"type":"object","additionalProperties":false,
-          "properties":{"layout":{"type":"string","enum":["cards","strips"]},"accent":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":255}},
+          "properties":{"page_size":{"type":"integer","minimum":1,"maximum":4},"layout":{"type":"string","enum":["cards","strips"]},"accent":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":255}},
           "controls":{"type":"array","minItems":allowed.len(),"maxItems":allowed.len(),"uniqueItems":true,"items":{"type":"string","enum":allowed.iter().map(|c|c.key()).collect::<Vec<_>>()}}},
-          "required":["layout","accent","controls"]}))
+          "required":["layout","accent","controls","page_size"]}))
     }
 }
 pub struct Value { pub id:Control,pub label:&'static str,pub value:String,pub norm:Option<f32> }
@@ -57,11 +60,18 @@ impl Bounds {
     fn norm(self,x:f32)->f32{((x-self.x as f32-8.)/(self.w as f32-16.)).clamp(0.,1.)}
     fn rect(self)->Rectangle{Rectangle::new(Point::new(self.x,self.y),Size::new(self.w as u32,self.h as u32))}
 }
-pub struct Panel { pub design:UiDesign, capture:Option<Control>, touching:bool,fb:Option<FrameBuffer> }
+pub struct Panel { pub design:UiDesign, capture:Option<Control>, touching:bool,page:usize,paging:bool,fb:Option<FrameBuffer> }
 impl Panel {
-    pub fn new(design:UiDesign)->Self{Self{design,capture:None,touching:false,fb:None}}
+    pub fn new(design:UiDesign)->Self{Self{design,capture:None,touching:false,page:0,paging:false,fb:None}}
+    pub fn set_page(&mut self,page:usize){self.page=page.min(self.design.page_count()-1);self.capture=None;}
+    pub fn page(&self)->usize{self.page}
+    fn visible(&self)->&[Control]{
+        let start=self.page*self.design.page_size();
+        let end=(start+self.design.page_size()).min(self.design.controls.len());
+        &self.design.controls[start..end]
+    }
     fn bounds(&self,i:usize,has_pads:bool)->Bounds{
-        let n=self.design.controls.len() as i32;
+        let n=self.visible().len().max(1) as i32;
         let area=if has_pads{116}else{252};
         match self.design.layout{
             Layout::Cards=>{let w=(616-(n-1)*8)/n;Bounds{x:12+i as i32*(w+8),y:49,w,h:area}},
@@ -69,15 +79,24 @@ impl Panel {
         }
     }
     fn pad_bounds(i:usize)->Bounds{Bounds{x:12+(i%8)as i32*77,y:179+(i/8)as i32*67,w:70,h:60}}
+    fn page_bounds(i:usize,count:usize)->Bounds{
+        let w=616/count.max(1) as i32;
+        Bounds{x:12+i as i32*w,y:314,w,h:20}
+    }
+    fn page_at(&self,x:f32)->usize{
+        (((x-12.)/616.).clamp(0.,0.999999)*self.design.page_count()as f32)as usize
+    }
     pub fn touch(&mut self,values:&[Value],has_pads:bool,x:f32,y:f32)->Option<Edit>{
-        if !x.is_finite()||!y.is_finite()||x<0.||y<0.{self.touching=false;self.capture=None;return None;}
+        if !x.is_finite()||!y.is_finite()||x<0.||y<0.{self.touching=false;self.capture=None;self.paging=false;return None;}
         if self.touching {
+            if self.paging{self.set_page(self.page_at(x));return None;}
             let id=self.capture?;
-            let i=self.design.controls.iter().position(|v|*v==id)?;
+            let i=self.visible().iter().position(|v|*v==id)?;
             return Some(Edit::Set(id,self.bounds(i,has_pads).norm(x)));
         }
         self.touching=true;
-        for (i,id) in self.design.controls.iter().copied().enumerate(){
+        if self.design.page_count()>1&&(314.0..334.0).contains(&y)&&(12.0..628.0).contains(&x){self.paging=true;self.set_page(self.page_at(x));return None;}
+        for (i,id) in self.visible().iter().copied().enumerate(){
             let b=self.bounds(i,has_pads);
             if !b.contains(x,y){continue;}
             let v=values.iter().find(|v|v.id==id)?;
@@ -96,7 +115,7 @@ impl Panel {
         let font=&crate::spleen_fonts::SPLEEN_8X16;
         let label=|fb:&mut FrameBuffer,s:&str,x:i32,y:i32,color:Rgb565,limit:usize|{let s:String=s.chars().take(limit).collect();Text::new(&s,Point::new(x,y),MonoTextStyle::new(font,color)).draw(fb).ok();};
         Text::new(title,Point::new(12,27),MonoTextStyle::new(&crate::spleen_fonts::SPLEEN_12X24,accent)).draw(fb).ok();
-        for (i,id) in self.design.controls.iter().enumerate(){
+        for (i,id) in self.visible().iter().enumerate(){
             let Some(v)=values.iter().find(|v|v.id==*id)else{continue;};
             let b=self.bounds(i,!pads.is_empty());
             b.rect().into_styled(PrimitiveStyle::with_fill(bg)).draw(fb).ok();
@@ -124,7 +143,14 @@ impl Panel {
             label(fb,&format!("{:02}",i+1),b.x+6,b.y+17,if p.held{Rgb565::BLACK}else{muted},7);
             label(fb,&p.label,b.x+6,b.y+39,if p.held{Rgb565::BLACK}else{accent},7);
         }
-        label(fb,subtitle,12,342,muted,76);
+        if self.design.page_count()>1{
+            for i in 0..self.design.page_count(){
+                let b=Self::page_bounds(i,self.design.page_count());
+                b.rect().into_styled(PrimitiveStyle::with_fill(if i==self.page{accent}else{bg})).draw(fb).ok();
+                label(fb,&format!("BANK {:02}",i+1),b.x+8,b.y+15,if i==self.page{Rgb565::BLACK}else{muted},((b.w-16)/8)as usize);
+            }
+            label(fb,subtitle,12,353,muted,76);
+        }else{label(fb,subtitle,12,342,muted,76);}
     }
     pub fn screen(&mut self,title:&str,subtitle:&str,values:&[Value],pads:&[Pad])->ScreenExtra{
         // Reuse the raster buffer. Only the transfer image is rebuilt.
@@ -143,6 +169,12 @@ mod tests{
     #[test]fn rejects_missing_or_duplicate_bindings(){
         let mut d=UiDesign::example("effect").unwrap();d.controls[0]=Control::Mix;assert!(d.validate("effect").is_err());
         assert!(UiDesign::example("visualizer").is_err());
+    }
+    #[test]fn old_layouts_and_page_bounds_are_compatible(){
+        let d=UiDesign::parse("effect",r#"{"layout":"cards","accent":[95,224,190],"controls":["source","amount","mix"]}"#).unwrap();assert_eq!(d.page_count(),1);
+        let mut d=UiDesign::example("effect").unwrap();d.page_size=Some(0);assert!(d.validate("effect").is_err());d.page_size=Some(1);let mut p=Panel::new(d);
+        p.touch(&[],false,620.,320.);assert_eq!(p.page(),2);p.touch(&[],false,15.,320.);assert_eq!(p.page(),0);p.touch(&[],false,-1.,-1.);
+        assert_eq!(p.visible(),&[Control::Source]);
     }
     #[test]fn controls_are_reordered_without_changing_their_binding(){
         let mut d=UiDesign::example("effect").unwrap();d.controls.swap(0,2);d.validate("effect").unwrap();
