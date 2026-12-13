@@ -1,0 +1,37 @@
+name: ROVE Next quality
+
+on:
+  push:
+    branches: [gpt/rove-next]
+    paths:
+      - 'rove-next/**'
+      - '.github/workflows/rove-next.yml'
+  pull_request:
+    paths:
+      - 'rove-next/**'
+      - '.github/workflows/rove-next.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rove-next-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: rove-next
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust tools
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Shared quality gate
+        run: python3 harness/check.py
