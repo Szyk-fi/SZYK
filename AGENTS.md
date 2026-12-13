@@ -88,6 +88,11 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: ChatGPT: second native compiler blocker and scoped host verification
+- CI run 49120356405 completed: package job succeeded, Rust job failed in native Yarns dependency (stmlib/dsp/dsp.h:154, invalid ARM asm constraint '=w' on x86_64). Clang moved past the previous Clouds narrowing error. Yarns defines intentionally omit TEST for MIDI/SysEx, so do not blanket-enable it.
+- Verification runner now changes only the two exact stmlib TEST guards for Clip16/ClipU16 and Sqrt to select existing portable implementations on non-ARM32 hosts, with fail-closed matching. This is a disposable checkout modification, not a committed vendor-submodule or production DSP change. Added a pre-Cargo C++ compile/run smoke test of these functions with TEST unset. Workflow triggers on verifier changes too. Docs warn about vendor changes.
+- Third CI run 49124805140 (head 92d65c91d81580c57188a6a05ff5b8decac4eaea) launched, package job succeeded and Rust job in progress at last inspection. Includes earlier claimed effect-output fixes. No new Rust verdict or actual host-DSP smoke-test result yet. See https://github.com/Szyk-fi/SZYK/actions/runs/49124805140. Main and production installation unchanged.
+
 ### 2026-12-13: ChatGPT: CI native compiler blocker and claimed effect output
 - Inspected completed first CI run 49118574613: 44 Python tests passed, Rust job failed before checking App Maker Rust code. GCC rejected float-to-bool brace initialization in vendored Clouds Parasite (granular_processor.cc:178) and did not recognize the existing Clang compatibility flag -Wno-c++11-narrowing. Reproduced minimal case locally: GCC failed, Clang passed. Updated branch CI to explicitly use CC=clang and CXX=clang++, install Clang and print version, without changing vendor DSP or shared build.rs.
 - Second CI run 49120356405 (head 755a44744225572cb1fc44d4ff19bad164e6abd5) triggered successfully. Package job passed; native dependencies, compiler and Rust setup passed; Rust compile/test step in progress at last inspection. URL https://github.com/Szyk-fi/SZYK/actions/runs/49120356405. No Rust compilation verdict yet.
