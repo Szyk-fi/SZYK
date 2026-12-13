@@ -121,6 +121,16 @@ class DeployTests(unittest.TestCase):
             deploy.recover(self.build, txn, offline=True)
         self.assert_installed(self.new)
 
+    def test_historical_backup_not_mistaken_for_interrupted_deployment(self):
+        backup = deploy.replace(self.build, self.old, self.new, offline=True)
+        txn = backup.parent.parent
+        self.installed.rename(self.root / "removed-after-success")
+        self.assertEqual(deploy.transaction_info(self.build, txn)["status"], "manual_review")
+        with self.assertRaisesRegex(ValueError, "verified backup"):
+            deploy.recover(self.build, txn, offline=True)
+        self.assertFalse(self.installed.exists())
+        self.assertTrue(backup.is_dir())
+
     def test_tampered_backup_cannot_be_recovered(self):
         txn, backup = self.interrupted()
         (backup / "template.json").write_text("{}")
