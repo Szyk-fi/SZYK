@@ -3,9 +3,16 @@
 version = 4
 
 [[package]]
+name = "allocation-counter"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beb9e990c0a33699f1984d85a6abead615ccc72dd8130bf3e15dcabe2ca149c9"
+
+[[package]]
 name = "rove-audio"
 version = "0.1.0"
 dependencies = [
+ "allocation-counter",
  "rove-bridge",
  "rove-dsp",
  "rove-graph",
