@@ -4,12 +4,15 @@ use portamax_sim::{app::{App, Input}, apps::{app_maker::AppMakerApp, maker_cartr
 use slint::{ComponentHandle, Model, Timer, TimerMode, VecModel};
 use std::{cell::RefCell, rc::Rc, sync::{Arc, mpsc}, time::Duration};
 
+#[path = "app_maker_desktop/workspace.rs"]
+mod workspace;
+
 slint::slint! {
     import { Button, LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
 
     export struct MakerRow { label: string, setting: string }
     export component MakerWindow inherits Window {
-        title: "ROVE / App Maker";
+        title: "ROVE / App Maker — Sandbox";
         width: 1180px; height: 800px;
         min-width: 860px; min-height: 640px;
         background: #080b10;
@@ -32,6 +35,10 @@ slint::slint! {
         in-out property <string> model;
         callback edit-row(int, int, bool);
         callback save-settings();
+        in property <string> library-status: "Sandbox: no writes to the main ROVE app.";
+        in property <bool> library-busy;
+        callback save-library();
+        callback open-library();
         callback research();
         callback validate-patch();
         callback scan-models();
@@ -76,7 +83,12 @@ slint::slint! {
             }
             HorizontalLayout {
                 Button { text: "INSTRUMENT WORKSHOP"; enabled: !root.template-busy; clicked => { root.audition-stop(); root.template-mode = false; } }
-                Button { text: "CARTRIDGE WORKSHOP"; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.template-mode = true; } }
+                Button { text: "CARTRIDGE WORKSHOP"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.template-mode = true; } }
+            }
+            HorizontalLayout {
+                Button { text: "SAVE TO APP LIBRARY"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.save-library(); } }
+                Button { text: "OPEN APP LIBRARY"; enabled: !root.library-busy; clicked => { root.open-library(); } }
+                Text { text: root.library-status; color: #aab5c5; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; font-size: 12px; }
             }
             if root.template-mode: HorizontalLayout {
                 spacing: 16px;
@@ -86,24 +98,24 @@ slint::slint! {
                         padding: 14px; spacing: 10px;
                         Text { text: "TYPED CARTRIDGE / " + root.template-category; color: #e0b65a; font-size: 18px; font-weight: 700; }
                         HorizontalLayout {
-                            Button { text: "EFFECT"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("effect"); } }
-                            Button { text: "FX CHAIN"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("effect_chain"); } }
-                            Button { text: "SEQUENCER"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("sequencer"); } }
-                            Button { text: "SAMPLER"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("sampler"); } }
-                            Button { text: "VISUALIZER"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("visualizer"); } }
+                            Button { text: "EFFECT"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("effect"); } }
+                            Button { text: "FX CHAIN"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("effect_chain"); } }
+                            Button { text: "SEQUENCER"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("sequencer"); } }
+                            Button { text: "SAMPLER"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("sampler"); } }
+                            Button { text: "VISUALIZER"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("visualizer"); } }
                         }
                         if root.template-category == "effect": HorizontalLayout {
-                            Button { text: "PREVIOUS FX"; enabled: !root.template-busy && !root.audition-active; clicked => { root.next-effect(-1); } }
-                            Button { text: "NEXT FX"; enabled: !root.template-busy && !root.audition-active; clicked => { root.next-effect(1); } }
+                            Button { text: "PREVIOUS FX"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.next-effect(-1); } }
+                            Button { text: "NEXT FX"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.next-effect(1); } }
                         }
                         Text { text: "Creative brief"; color: #aab5c5; }
                         TextEdit { text <=> root.brief; read-only: root.audition-active; vertical-stretch: 1; }
                         Text { text: root.template-category == "sampler" ? "Choose your own WAV. The cartridge stores a copy and maps it chromatically to 16 pads." : root.template-category == "visualizer" ? "Choose waveform, amplitude bars or rings, color and sensitivity. Visuals react to a real ROVE audio source." : "Effects: 12 algorithms, including filters, modulation, delay, dynamics, bitcrushing and reverb. Browse FX or generate from a brief. Sequencer: 16 MIDI steps, -1 for rests."; color: #aab5c5; wrap: word-wrap; }
                         if root.template-category == "sampler": HorizontalLayout {
-                            LineEdit { text <=> root.sample-path; placeholder-text: "Absolute WAV file path"; enabled: !root.template-busy && !root.audition-active; }
-                            Button { text: "CHOOSE WAV"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-sample(); } }
+                            LineEdit { text <=> root.sample-path; placeholder-text: "Absolute WAV file path"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; }
+                            Button { text: "CHOOSE WAV"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-sample(); } }
                         }
-                        Button { text: root.template-busy ? "GENERATING..." : "GENERATE WITH OLLAMA"; enabled: !root.template-busy && !root.audition-active; clicked => { root.generate-template(); } }
+                        Button { text: root.template-busy ? "GENERATING..." : "GENERATE WITH OLLAMA"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.generate-template(); } }
                         TextEdit { text: root.template-status; read-only: true; vertical-stretch: 1; }
                     }
                 }
@@ -127,14 +139,14 @@ slint::slint! {
                             Image { source: root.layout-preview; image-fit: contain; vertical-stretch: 1; min-height: 120px; }
                             TextEdit { text <=> root.layout-json; read-only: root.template-busy; vertical-stretch: 1; min-height: 100px; }
                             HorizontalLayout {
-                                Button { text: "GENERATE UI"; enabled: !root.template-busy && !root.audition-active; clicked => { root.generate-layout(); } }
+                                Button { text: "GENERATE UI"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.generate-layout(); } }
                                 Button { text: "REFRESH PREVIEW"; enabled: !root.template-busy; clicked => { root.preview-layout(); } }
                             }
                         }
                         HorizontalLayout {
-                            Button { text: "CHECK CONFIG"; enabled: !root.template-busy && !root.audition-active; clicked => { root.check-template(); } }
-                            if root.template-category == "effect" || root.template-category == "effect_chain": Button { text: "TEST DSP"; enabled: !root.template-busy && !root.audition-active; clicked => { root.test-effect(); } }
-                            Button { text: "INSTALL CARTRIDGE"; enabled: !root.template-busy && !root.audition-active; clicked => { root.install-template(); } }
+                            Button { text: "CHECK CONFIG"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.check-template(); } }
+                            if root.template-category == "effect" || root.template-category == "effect_chain": Button { text: "TEST DSP"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.test-effect(); } }
+                            Button { text: "SAVE TO SANDBOX"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.install-template(); } }
                         }
                         HorizontalLayout {
                             Button { text: root.audition-active ? "STOP AUDITION" : "AUDITION CARTRIDGE"; enabled: !root.template-busy; clicked => { if root.audition-active { root.audition-stop(); } else { root.audition-start(); } } }
@@ -183,9 +195,9 @@ slint::slint! {
                                     HorizontalLayout {
                                         padding: 4px; spacing: 4px;
                                         Text { text: row.label; color: #e1e6ee; font-size: 13px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
-                                        Button { text: "−"; width: 30px; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.edit-row(i, -1, false); } }
-                                        Button { text: row.setting; horizontal-stretch: 1; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.edit-row(i, 0, true); } }
-                                        Button { text: "+"; width: 30px; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.edit-row(i, 1, false); } }
+                                        Button { text: "−"; width: 30px; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.edit-row(i, -1, false); } }
+                                        Button { text: row.setting; horizontal-stretch: 1; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.edit-row(i, 0, true); } }
+                                        Button { text: "+"; width: 30px; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.edit-row(i, 1, false); } }
                                     }
                                 }
                             }
@@ -206,10 +218,10 @@ slint::slint! {
                             Button { text: "NEXT MODEL"; enabled: !root.scanning-models && !root.busy; clicked => { root.next-model(); } }
                         }
                         Text { text: root.model-status; color: #aab5c5; wrap: word-wrap; font-size: 11px; }
-                        Button { text: "SAVE BRIEF / APPLY MODEL"; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.save-settings(); } }
+                        Button { text: "SAVE BRIEF / APPLY MODEL"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.save-settings(); } }
                         Text { text: "03   RESEARCH & SKILLS"; color: #e0b65a; font-weight: 700; }
                         LineEdit { text <=> root.topic; placeholder-text: "e.g. granular synthesis"; }
-                        Button { text: root.researching ? "COLLECTING SOURCES..." : "COLLECT PUBLIC REFERENCES"; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.research(); } }
+                        Button { text: root.researching ? "COLLECTING SOURCES..." : "COLLECT PUBLIC REFERENCES"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.research(); } }
                         Text { text: root.research-status; color: #aab5c5; wrap: word-wrap; font-size: 12px; }
                         Text { text: "Selected skill / preview"; color: #8998ac; font-size: 12px; }
                         TextEdit { text: root.skill-note; read-only: true; vertical-stretch: 1; }
@@ -277,9 +289,11 @@ fn refresh_layout_preview(ui:&MakerWindow)->Result<(),String>{
     ui.set_layout_preview(slint::Image::from_rgba8(pixels));Ok(())
 }
 fn make_rows(app: &AppMakerApp) -> Vec<MakerRow> {
-    app.slint_rows().into_iter().map(|(label, setting, _)| MakerRow { label: label.into(), setting: setting.into() }).collect()
+    app.slint_rows().into_iter().map(|(label, setting, _)| MakerRow { label: if label=="INSTALL"{"SAVE TO SANDBOX".into()}else{label.into()}, setting: setting.into() }).collect()
 }
 fn main() -> Result<(), slint::PlatformError> {
+    let workspace=match workspace::initialize(){Ok(w)=>w,Err(e)=>{eprintln!("Cannot start isolated App Maker: {e}");std::process::exit(1);}};
+    println!("App Maker sandbox: {}",workspace.root.display());
     if std::env::var_os("SLINT_BACKEND").is_none() {
         std::env::set_var("SLINT_BACKEND", "winit-software");
     }
@@ -291,6 +305,7 @@ fn main() -> Result<(), slint::PlatformError> {
     engine.add(audition_slot.audio_processor());
     let (_audio_host, audio_state) = AudioHost::open_resilient(engine);
     let ui = MakerWindow::new()?;
+    ui.set_library_status(format!("Sandbox only | Library: {}",workspace.library.display()).into());
     ui.set_audio_status(format!("Output: {}", audio_state.current_output()).into());
     ui.set_brief(maker.desktop_text(false).into());
     ui.set_topic(maker.desktop_text(true).into());
@@ -314,6 +329,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let layout_job: Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>> = Rc::default();
     let effect_test:Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>>=Rc::default();
     let audition:Rc<RefCell<Option<Audition>>>=Rc::default();
+    let library_job:Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>>=Rc::default();
 
     {
         let held = held.clone();
@@ -631,6 +647,37 @@ fn main() -> Result<(), slint::PlatformError> {
         let audition=audition.clone();
         ui.on_audition_touch(move|x,y|{if let Some(a)=audition.borrow_mut().as_mut(){a.touch(x,y);}});
     }
+    {
+        let path=workspace.library.clone();let weak=ui.as_weak();
+        ui.on_open_library(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            let cmd=if cfg!(target_os="macos"){"open"}else{"xdg-open"};
+            if let Err(e)=std::process::Command::new(cmd).arg(&path).spawn(){ui.set_library_status(format!("Library: {} ({e})",path.display()).into());}
+        });
+    }
+    {
+        let weak=ui.as_weak();let job=library_job.clone();let apps=workspace.apps.clone();
+        ui.on_save_library(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            if job.borrow().is_some()||ui.get_template_busy()||ui.get_busy()||ui.get_audition_active(){return;}
+            #[cfg(target_os="macos")]
+            {
+                let script="on run argv\nPOSIX path of (choose folder with prompt \"Choose a tested sandbox cartridge\" default location (POSIX file (item 1 of argv)))\nend run";
+                let out=std::process::Command::new("/usr/bin/osascript").args(["-e",script,"--"]).arg(&apps).output();
+                let path=match out{Ok(o) if o.status.success()=>std::path::PathBuf::from(String::from_utf8_lossy(&o.stdout).trim_end_matches(['\r','\n'])),Ok(_)=>return,Err(e)=>{ui.set_library_status(format!("Folder chooser: {e}").into());return;}};
+                let (tx,rx)=mpsc::channel();let script=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/app_maker_library.py");
+                match std::thread::Builder::new().name("app-library-save".into()).spawn(move||{
+                    let result=std::process::Command::new("python3").arg(script).arg("save").arg("--app").arg(path).output().map_err(|e|e.to_string()).and_then(|o|if o.status.success(){Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())}else{Err(String::from_utf8_lossy(&o.stderr).trim().to_string())});
+                    let _=tx.send(result);
+                }){
+                    Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_library_busy(true);ui.set_library_status("Saving a new library revision...".into());}
+                    Err(e)=>ui.set_library_status(format!("Library worker: {e}").into()),
+                }
+            }
+            #[cfg(not(target_os="macos"))]
+            ui.set_library_status(format!("Use python3 tools/app_maker_library.py save --app <folder> inside {}",apps.display()).into());
+        });
+    }
     let timer = Timer::default();
     {
         let app = app.clone(); let weak = ui.as_weak(); let held = held.clone(); let worker = worker.clone();
@@ -649,6 +696,14 @@ fn main() -> Result<(), slint::PlatformError> {
                         *worker.borrow_mut() = None; ui.set_researching(false); ui.set_research_status("Research worker stopped.".into());
                     }
                     Err(mpsc::TryRecvError::Empty) => {}
+                }
+            }
+            let library_result=library_job.borrow().as_ref().map(|r|r.try_recv());
+            if let Some(result)=library_result{
+                match result{
+                    Ok(out)=>{*library_job.borrow_mut()=None;ui.set_library_busy(false);ui.set_library_status(match out{Ok(p)=>format!("Saved library revision: {p}").into(),Err(e)=>format!("Library: {e}").into()});}
+                    Err(mpsc::TryRecvError::Disconnected)=>{*library_job.borrow_mut()=None;ui.set_library_busy(false);ui.set_library_status("Library worker stopped.".into());}
+                    Err(mpsc::TryRecvError::Empty)=>{}
                 }
             }
             let effect_result=effect_test.borrow().as_ref().map(|r|r.try_recv());
@@ -675,7 +730,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let installed=install_job.borrow().as_ref().map(|r|r.try_recv());
             if let Some(result)=installed {
                 match result {
-                    Ok(out)=>{*install_job.borrow_mut()=None;ui.set_template_busy(false);ui.set_template_status(match out{Ok(path)=>format!("Installed {}. Restart ROVE to open it.",path.display()).into(),Err(e)=>format!("Install failed: {e}").into()});}
+                    Ok(out)=>{*install_job.borrow_mut()=None;ui.set_template_busy(false);ui.set_template_status(match out{Ok(path)=>format!("Installed {}. Saved in sandbox. Use SAVE TO APP LIBRARY to retain a revision.",path.display()).into(),Err(e)=>format!("Install failed: {e}").into()});}
                     Err(mpsc::TryRecvError::Disconnected)=>{*install_job.borrow_mut()=None;ui.set_template_busy(false);ui.set_template_status("Installation worker stopped.".into());}
                     Err(mpsc::TryRecvError::Empty)=>{}
                 }
