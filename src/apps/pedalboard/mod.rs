@@ -853,7 +853,7 @@ impl PedalboardApp {
         if let Ok(ring) = self.sh.ring.try_lock() {
             let w = self.sh.ring_w.load(Ordering::Acquire) as usize;
             for (i, o) in win.iter_mut().enumerate() {
-                *o = ring[(w.wrapping_sub(4096) + i) & (RING - 1)];
+                *o = ring[(w.wrapping_sub(4096).wrapping_add(i)) & (RING - 1)];
             }
         } else {
             return;
