@@ -101,7 +101,9 @@ impl Graph {
                 self.nodes[id].processor.process(core::slice::from_mut(a), core::slice::from_mut(b));
                 self.nodes[id].sample = sample.map(rove_dsp::finite_sample);
             }
-            [*l, *r] = self.nodes[self.output].sample;
+            let [out_l, out_r] = self.nodes[self.output].sample;
+            *l = out_l;
+            *r = out_r;
             for node in &mut self.nodes {
                 node.previous = node.sample;
             }
