@@ -7,6 +7,14 @@ on:
     paths:
       - .github/workflows/app-maker-verify.yml
       - tools/verify_app_maker.sh
+      - examples/app_maker_desktop.rs
+      - examples/app_maker_desktop/**
+      - src/apps/app_maker/**
+      - src/apps/maker_cartridge.rs
+      - src/apps/maker_cartridge/**
+      - tools/app_maker_*.py
+      - tools/app_maker_capabilities.json
+      - tools/test_app_maker_*.py
   workflow_dispatch:
 
 permissions:
