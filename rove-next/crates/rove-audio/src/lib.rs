@@ -1,0 +1,51 @@
+//! Initial bounded stereo processing chain; not yet a full routing graph.
+use rove_sdk::{AudioConfig, PrepareError, Processor};
+
+pub struct Chain {
+    config: AudioConfig,
+    nodes: Vec<Box<dyn Processor>>,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum BlockError { LengthMismatch, TooLarge, NonFinite }
+
+impl Chain {
+    pub fn new(config: AudioConfig, mut nodes: Vec<Box<dyn Processor>>) -> Result<Self, PrepareError> {
+        if config.sample_rate == 0 || config.max_frames == 0 { return Err(PrepareError::InvalidConfig); }
+        for node in &mut nodes { node.prepare(config)?; }
+        Ok(Self { config, nodes })
+    }
+    pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) -> Result<(), BlockError> {
+        if left.len() != right.len() { left.fill(0.0); right.fill(0.0); return Err(BlockError::LengthMismatch); }
+        if left.len() > self.config.max_frames { left.fill(0.0); right.fill(0.0); return Err(BlockError::TooLarge); }
+        if left.iter().chain(right.iter()).any(|x| !x.is_finite()) { left.fill(0.0); right.fill(0.0); return Err(BlockError::NonFinite); }
+        for node in &mut self.nodes {
+            node.process(left, right);
+            if left.iter().chain(right.iter()).any(|x| !x.is_finite()) {
+                left.fill(0.0); right.fill(0.0); return Err(BlockError::NonFinite);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct Gain(f32);
+    impl Processor for Gain {
+        fn prepare(&mut self, _: AudioConfig) -> Result<(), PrepareError> { Ok(()) }
+        fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
+            for x in l.iter_mut().chain(r.iter_mut()) { *x *= self.0; }
+        }
+    }
+    #[test]
+    fn ordered_processing_and_invalid_block_silence() {
+        let mut c = Chain::new(rove_sdk::TARGET, vec![Box::new(Gain(0.5)), Box::new(Gain(0.5))]).expect("prepare");
+        let (mut l, mut r) = ([1.0;128],[-1.0;128]);
+        assert_eq!(c.process(&mut l,&mut r),Ok(()));
+        assert_eq!(l,[0.25;128]); assert_eq!(r,[-0.25;128]);
+        l[0] = f32::NAN;
+        assert_eq!(c.process(&mut l,&mut r),Err(BlockError::NonFinite));
+        assert_eq!(l,[0.0;128]); assert_eq!(r,[0.0;128]);
+    }
+}
