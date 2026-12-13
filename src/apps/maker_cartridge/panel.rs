@@ -6,9 +6,9 @@ use serde::{Deserialize,Serialize};
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(rename_all="snake_case")]
-pub enum Control { Source, Amount, Mix, Transport, Plays, Bpm, Gate, Level, Stop }
+pub enum Control { Source, Amount, Mix, Transport, Plays, Bpm, Gate, Level, Stop, Pitch, Velocity }
 impl Control {
-    pub fn key(self)->&'static str { match self {Self::Source=>"source",Self::Amount=>"amount",Self::Mix=>"mix",Self::Transport=>"transport",Self::Plays=>"plays",Self::Bpm=>"bpm",Self::Gate=>"gate",Self::Level=>"level",Self::Stop=>"stop"} }
+    pub fn key(self)->&'static str { match self {Self::Source=>"source",Self::Amount=>"amount",Self::Mix=>"mix",Self::Transport=>"transport",Self::Plays=>"plays",Self::Bpm=>"bpm",Self::Gate=>"gate",Self::Level=>"level",Self::Stop=>"stop",Self::Pitch=>"pitch",Self::Velocity=>"velocity"} }
 }
 #[derive(Debug,Clone,Copy,Serialize,Deserialize)]
 #[serde(rename_all="snake_case")]
@@ -19,14 +19,17 @@ pub struct UiDesign { pub layout:Layout,pub accent:[u8;3],pub controls:Vec<Contr
 impl UiDesign {
     pub fn allowed(category:&str)->Result<&'static [Control],String> {
         use Control::*;
-        match category {"effect"=>Ok(&[Source,Amount,Mix]),"sequencer"=>Ok(&[Transport,Plays,Bpm,Gate]),"sampler"=>Ok(&[Level,Stop]),_=>Err("Custom performance layout is available for effects, sequencers and samplers".into())}
+        match category {"effect"=>Ok(&[Source,Amount,Mix]),"sequencer"=>Ok(&[Transport,Plays,Bpm,Gate,Pitch,Velocity]),"sampler"=>Ok(&[Level,Stop]),_=>Err("Custom performance layout is available for effects, sequencers and samplers".into())}
     }
     pub fn example(category:&str)->Result<Self,String>{
         Ok(Self{layout:Layout::Cards,accent:[95,224,190],controls:Self::allowed(category)?.to_vec(),page_size:Some(2)})
     }
     pub fn validate(&self,category:&str)->Result<(),String>{
         let allowed=Self::allowed(category)?;
-        if self.controls.len()!=allowed.len()||allowed.iter().any(|c|self.controls.iter().filter(|v|*v==c).count()!=1){
+        // Old four-control sequencer designs remain readable. New designs include
+        // both pitch and velocity so every editing operation has a visible binding.
+        let required=if category=="sequencer"&&self.controls.len()==4{&allowed[..4]}else{allowed};
+        if self.controls.len()!=required.len()||required.iter().any(|c|self.controls.iter().filter(|v|*v==c).count()!=1){
             return Err("Each required control must appear exactly once; unknown or duplicate bindings are forbidden".into());
         }
         if self.page_size.is_some_and(|n| !(1..=4).contains(&n)){return Err("Page size must be 1–4 controls".into());}
@@ -80,8 +83,8 @@ impl Panel {
     }
     fn pad_bounds(i:usize)->Bounds{Bounds{x:12+(i%8)as i32*77,y:179+(i/8)as i32*67,w:70,h:60}}
     fn page_bounds(i:usize,count:usize)->Bounds{
-        let w=616/count.max(1) as i32;
-        Bounds{x:12+i as i32*w,y:314,w,h:20}
+        let start=616*i as i32/count.max(1) as i32;let end=616*(i+1)as i32/count.max(1)as i32;
+        Bounds{x:12+start,y:314,w:end-start,h:20}
     }
     fn page_at(&self,x:f32)->usize{
         (((x-12.)/616.).clamp(0.,0.999999)*self.design.page_count()as f32)as usize
@@ -169,6 +172,7 @@ mod tests{
     #[test]fn rejects_missing_or_duplicate_bindings(){
         let mut d=UiDesign::example("effect").unwrap();d.controls[0]=Control::Mix;assert!(d.validate("effect").is_err());
         assert!(UiDesign::example("visualizer").is_err());
+        let d=UiDesign::example("sequencer").unwrap();assert_eq!(d.page_count(),3);assert!(d.validate("sequencer").is_ok());
     }
     #[test]fn old_layouts_and_page_bounds_are_compatible(){
         let d=UiDesign::parse("effect",r#"{"layout":"cards","accent":[95,224,190],"controls":["source","amount","mix"]}"#).unwrap();assert_eq!(d.page_count(),1);
