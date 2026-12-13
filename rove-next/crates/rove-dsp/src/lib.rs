@@ -8,6 +8,8 @@
 
 //! Pure sample-domain DSP without an allocator or platform services.
 
+pub mod voice;
+
 /// A one-sample feedback delay, independent of host block size.
 #[derive(Default)]
 pub struct Delay {
