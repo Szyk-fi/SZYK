@@ -753,7 +753,7 @@ impl App for FoundryApp {
                 Row::Ctl(i) => {
                     let s = &SPECS[i];
                     if s.action {
-                        S::Plain
+                        S::Readout
                     } else if s.steps > 0 {
                         S::choice((self.raw(i) - s.min).round().max(0.0) as usize, s.steps)
                     } else {
