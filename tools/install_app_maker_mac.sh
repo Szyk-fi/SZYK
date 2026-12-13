@@ -3,6 +3,9 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 app="${1:-$HOME/Applications/ROVE App Maker.app}"
 cd "$repo"
+# Do not share the main ROVE build target, even when the shell exports one.
+export CARGO_TARGET_DIR="$HOME/Library/Application Support/SZYK/ROVE App Maker/Build"
+mkdir -p "$CARGO_TARGET_DIR"
 target="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
 cargo build --release --example app_maker_desktop
 binary="$target/release/examples/app_maker_desktop"
@@ -40,4 +43,7 @@ if ! "$binary"; then
 fi
 LAUNCH
 chmod +x "$app/Contents/MacOS/launch"
-echo "Installed $app (opens the dedicated App Maker desktop editor)."
+echo "Installed $app (isolated App Maker desktop sandbox)."
+if ! python3 -c "import tomllib" 2>/dev/null; then
+    echo "App Library save/import requires Python 3.11+ on PATH." >&2
+fi
