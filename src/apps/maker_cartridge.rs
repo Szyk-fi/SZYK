@@ -261,7 +261,7 @@ impl Sequence {
         val(Control::Gate,"GATE",percent(gate),Some((gate-0.05)/0.9)),
         val(Control::Pitch,"STEP PITCH",format!("{:02}: {}",self.edit_step+1,note_name(notes[self.edit_step])),Some((notes[self.edit_step]+1)as f32/128.)),
         val(Control::Velocity,"VELOCITY",velocity.to_string(),Some((velocity-1)as f32/126.))],
-        notes.iter().enumerate().map(|(i,n)|Pad{label:note_name(*n),active:*n>=0,held:running&&i==(step+15)%16}).collect())
+        notes.iter().enumerate().map(|(i,n)|Pad{label:if i==self.edit_step&&self.panel.shows(Control::Pitch){format!(">{}",note_name(*n))}else{note_name(*n)},active:*n>=0,held:running&&i==(step+15)%16}).collect())
     }
     fn rows(&self)->Vec<(String,String)>{
         let (running,route,bpm,gate,notes)={let s=self.state.lock().unwrap();(s.running,s.out.route(),s.bpm,s.gate,s.notes)};
@@ -300,7 +300,7 @@ impl App for Sequence {
             Edit::Set(Control::Gate,n)=>s.gate=0.05+n*0.9,
             Edit::Set(Control::Pitch,n)=>s.notes[self.edit_step]=(n*128.).round() as i16-1,
             Edit::Set(Control::Velocity,n)=>s.velocity=(1.+n*126.).round() as u8,
-            Edit::Pad(i)=>{self.edit_step=i;self.list.selected=i+4;if !self.panel.design.controls.contains(&Control::Pitch)||!self.panel.design.controls[self.panel.page()*self.panel.design.page_size()..(self.panel.page()*self.panel.design.page_size()+self.panel.design.page_size()).min(self.panel.design.controls.len())].contains(&Control::Pitch){s.notes[i]=if s.notes[i]<0{60}else{-1};}},
+            Edit::Pad(i)=>{self.edit_step=i;self.list.selected=i+4;if !self.panel.shows(Control::Pitch){s.notes[i]=if s.notes[i]<0{60}else{-1};}},
             _=>{}
         }
     }
