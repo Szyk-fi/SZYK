@@ -1,6 +1,6 @@
 //! Independent desktop editor for the same App Maker that runs on ROVE.
 //! Run: cargo run --release --example app_maker_desktop
-use portamax_sim::{app::{App, Input}, apps::{app_maker::AppMakerApp, maker_cartridge::{self, Template}}, audio, audio_devices::AudioHost, util::{self, AtomicF32}};
+use portamax_sim::{app::{App, Input}, apps::{app_maker::AppMakerApp, maker_cartridge::{self, Template, UiDesign}}, audio, audio_devices::AudioHost, util::{self, AtomicF32}};
 use slint::{ComponentHandle, Model, Timer, TimerMode, VecModel};
 use std::{cell::RefCell, rc::Rc, sync::{Arc, mpsc}, time::Duration};
 
@@ -48,6 +48,11 @@ slint::slint! {
         callback generate-template();
         callback check-template();
         callback install-template();
+        in-out property <bool> layout-mode;
+        in-out property <string> layout-json;
+        in property <image> layout-preview;
+        callback generate-layout();
+        callback preview-layout();
 
         VerticalLayout {
             padding: 18px; spacing: 12px;
@@ -87,8 +92,21 @@ slint::slint! {
                     background: #121820; border-radius: 8px; horizontal-stretch: 1;
                     VerticalLayout {
                         padding: 14px; spacing: 10px;
-                        Text { text: "EDITABLE CONFIGURATION / JSON"; color: #e0b65a; font-weight: 700; }
-                        TextEdit { text <=> root.template-json; read-only: root.template-busy; vertical-stretch: 1; }
+                        HorizontalLayout {
+                            Button { text: "ENGINE CONFIG"; enabled: !root.template-busy; clicked => { root.layout-mode = false; } }
+                            Button { text: "INTERFACE DESIGN"; enabled: !root.template-busy && root.template-category != "visualizer"; clicked => { root.layout-mode = true; root.preview-layout(); } }
+                        }
+                        if !root.layout-mode: TextEdit { text <=> root.template-json; read-only: root.template-busy; vertical-stretch: 1; }
+                        if root.layout-mode: VerticalLayout {
+                            spacing: 6px;
+                            Text { text: "LAYOUT PREVIEW / NOT LIVE AUDIO"; color: #aab5c5; font-size: 11px; }
+                            Image { source: root.layout-preview; image-fit: contain; vertical-stretch: 1; min-height: 120px; }
+                            TextEdit { text <=> root.layout-json; read-only: root.template-busy; vertical-stretch: 1; min-height: 100px; }
+                            HorizontalLayout {
+                                Button { text: "GENERATE UI"; enabled: !root.template-busy; clicked => { root.generate-layout(); } }
+                                Button { text: "REFRESH PREVIEW"; enabled: !root.template-busy; clicked => { root.preview-layout(); } }
+                            }
+                        }
                         HorizontalLayout {
                             Button { text: "CHECK CONFIG"; enabled: !root.template-busy; clicked => { root.check-template(); } }
                             Button { text: "INSTALL CARTRIDGE"; enabled: !root.template-busy; clicked => { root.install-template(); } }
@@ -193,6 +211,18 @@ fn apply_settings(app: &mut AppMakerApp, ui: &MakerWindow) -> Result<(), String>
     app.desktop_save_text(false, ui.get_brief().as_str())?;
     app.desktop_persist_endpoint()
 }
+fn current_design(ui:&MakerWindow,category:&str)->Result<Option<UiDesign>,String>{
+    if category=="visualizer"{return Ok(None);}
+    UiDesign::parse(category,ui.get_layout_json().as_str()).map(Some)
+}
+fn refresh_layout_preview(ui:&MakerWindow)->Result<(),String>{
+    let t=maker_cartridge::parse(ui.get_template_json().as_str())?;
+    if t.category()!=ui.get_template_category().as_str(){return Err("Category mismatch".into());}
+    let Some(d)=current_design(ui,t.category())?else{return Err("Visualizer uses its own canvas".into());};
+    let frame=maker_cartridge::preview_design(&t,&d)?;
+    let pixels=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&frame.frame_rgba,frame.width,frame.height);
+    ui.set_layout_preview(slint::Image::from_rgba8(pixels));Ok(())
+}
 fn make_rows(app: &AppMakerApp) -> Vec<MakerRow> {
     app.slint_rows().into_iter().map(|(label, setting, _)| MakerRow { label: label.into(), setting: setting.into() }).collect()
 }
@@ -214,6 +244,8 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_research_status("Collect a topic, then select LEARN SKILL in the checklist. Discovery uses Wikipedia.".into());
     ui.set_skill_note(maker.desktop_skill_preview().into());
     if let Ok(t) = Template::example("effect") { ui.set_template_json(serde_json::to_string_pretty(&t).unwrap_or_default().into()); }
+    if let Ok(d)=UiDesign::example("effect"){ui.set_layout_json(serde_json::to_string_pretty(&d).unwrap_or_default().into());}
+    let _=refresh_layout_preview(&ui);
     let model = Rc::new(VecModel::from(make_rows(&maker)));
     ui.set_rows(model.clone().into());
     let app = Rc::new(RefCell::new(maker));
@@ -224,6 +256,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let installed_models: Rc<RefCell<Vec<String>>> = Rc::default();
     let template_job: Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>> = Rc::default();
     let install_job: Rc<RefCell<Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>>> = Rc::default();
+    let layout_job: Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>> = Rc::default();
 
     {
         let held = held.clone();
@@ -331,9 +364,12 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = weak.upgrade() else { return };
             match Template::example(cat.as_str()) {
                 Ok(t) => {
+                    ui.set_layout_mode(false);
+                    ui.set_layout_json(UiDesign::example(cat.as_str()).ok().and_then(|d|serde_json::to_string_pretty(&d).ok()).unwrap_or_default().into());
                     ui.set_template_category(cat);
                     ui.set_template_json(serde_json::to_string_pretty(&t).unwrap_or_default().into());
                     ui.set_template_status(t.summary().into());
+                    if t.category()!="visualizer"{let _=refresh_layout_preview(&ui);}
                 }
                 Err(e) => ui.set_template_status(e.into()),
             }
@@ -361,6 +397,31 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
+        let weak=ui.as_weak();
+        ui.on_preview_layout(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            ui.set_template_status(match refresh_layout_preview(&ui){Ok(())=>"Layout valid. Preview refreshed.".into(),Err(e)=>format!("Layout: {e}").into()});
+        });
+    }
+    {
+        let weak=ui.as_weak();let app=app.clone();let job=layout_job.clone();
+        ui.on_generate_layout(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            if ui.get_template_busy()||job.borrow().is_some()||app.borrow().desktop_busy(){return;}
+            let mut app=app.borrow_mut();
+            if let Err(e)=apply_settings(&mut app,&ui){ui.set_template_status(e.into());return;}
+            let category=ui.get_template_category().to_string();
+            let (host,model)=app.desktop_endpoint();let brief=ui.get_brief().to_string();let knowledge=app.desktop_template_knowledge(&brief);
+            let (tx,rx)=mpsc::channel();
+            match std::thread::Builder::new().name("app-maker-layout".into()).spawn(move||{
+                let _=tx.send(AppMakerApp::desktop_generate_layout(host,model,&category,&brief,&knowledge));
+            }){
+                Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_template_busy(true);ui.set_template_status("Designing performance interface...".into());}
+                Err(e)=>ui.set_template_status(format!("Cannot start layout generator: {e}").into()),
+            }
+        });
+    }
+    {
         let weak = ui.as_weak();
         ui.on_choose_sample(move || {
             let Some(ui) = weak.upgrade() else { return };
@@ -378,7 +439,7 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_check_template(move || {
             let Some(ui) = weak.upgrade() else { return };
             let report = match maker_cartridge::parse(ui.get_template_json().as_str()) {
-                Ok(t) if t.category() == ui.get_template_category().as_str() => format!("CONFIG PASS\n{}{}", t.summary(), if t.category()=="sampler" {"\nWAV contents are validated on install."} else {""}),
+                Ok(t) if t.category() == ui.get_template_category().as_str() => match current_design(&ui,t.category()){Ok(_)=>format!("CONFIG PASS\n{}{}",t.summary(),if t.category()=="sampler"{"\nWAV contents are validated on install."}else{""}),Err(e)=>format!("LAYOUT FAIL: {e}")},
                 Ok(_) => "Config category does not match the selected category.".into(),
                 Err(e) => format!("CONFIG FAIL: {e}"),
             };
@@ -395,11 +456,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 Ok(_) => { ui.set_template_status("Category mismatch".into()); return; }
                 Err(e) => { ui.set_template_status(format!("Config: {e}").into()); return; }
             };
+            let design=match current_design(&ui,t.category()){Ok(d)=>d,Err(e)=>{ui.set_template_status(format!("Layout: {e}").into());return;}};
             let asset = std::path::PathBuf::from(ui.get_sample_path().as_str());
             let (tx,rx)=mpsc::channel();
             match std::thread::Builder::new().name("app-maker-install".into()).spawn(move || {
                 let path=portamax_sim::manifest::sd_apps_dir();
-                let result=if t.category()=="sampler" {maker_cartridge::install_with_asset(&path,&t,Some(&asset))} else {maker_cartridge::install(&path,&t)};
+                let result=maker_cartridge::install_designed(&path,&t,if t.category()=="sampler"{Some(asset.as_path())}else{None},design.as_ref());
                 let _=tx.send(result);
             }) {
                 Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_template_busy(true);ui.set_template_status("Validating and installing cartridge...".into());}
@@ -427,6 +489,19 @@ fn main() -> Result<(), slint::PlatformError> {
                     Err(mpsc::TryRecvError::Empty) => {}
                 }
             }
+            let layout_result=layout_job.borrow().as_ref().map(|r|r.try_recv());
+            if let Some(result)=layout_result{
+                match result{
+                    Ok(out)=>{*layout_job.borrow_mut()=None;ui.set_template_busy(false);
+                        match out{
+                            Ok(json)=>{ui.set_layout_json(json.into());ui.set_template_status(match refresh_layout_preview(&ui){Ok(())=>"Generated valid layout.".into(),Err(e)=>format!("Preview: {e}").into()});}
+                            Err(e)=>ui.set_template_status(format!("Layout generation failed: {e}").into()),
+                        }
+                    }
+                    Err(mpsc::TryRecvError::Disconnected)=>{*layout_job.borrow_mut()=None;ui.set_template_busy(false);ui.set_template_status("Layout worker stopped.".into());}
+                    Err(mpsc::TryRecvError::Empty)=>{}
+                }
+            }
             let installed=install_job.borrow().as_ref().map(|r|r.try_recv());
             if let Some(result)=installed {
                 match result {
@@ -444,6 +519,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             Ok(json) => {
                                 let report = maker_cartridge::parse(&json).map(|t| t.summary()).unwrap_or_default();
                                 ui.set_template_json(json.into()); ui.set_template_status(format!("Generated valid configuration.\n{report}").into());
+                                if ui.get_template_category().as_str()!="visualizer"{let _=refresh_layout_preview(&ui);}
                             }
                             Err(e) => ui.set_template_status(format!("Generation failed: {e}").into()),
                         }
