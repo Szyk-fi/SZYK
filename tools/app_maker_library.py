@@ -120,6 +120,8 @@ def save(source, sandbox, library, parent=None):
     lineage = source / "lineage.json"
     if parent is None and lineage.is_file():
         record = json.loads(read_file(lineage, 65536))
+        if not isinstance(record, dict):
+            raise ValueError("Invalid working-copy lineage")
         family = record.get("family")
         revision = record.get("revision")
         if not isinstance(family, str) or not ID.fullmatch(family) or type(revision) is not int or not 1 <= revision <= 9999:
@@ -259,6 +261,34 @@ def import_app(package, build, apps_dir=None):
     check_output_collisions(payload, [build / "apps", dest_root])
     return write_new(dest_root / ident, payload)
 
+def catalog(library, query=""):
+    """Read-only searchable index. Corrupt packages are reported, not hidden."""
+    if not library.exists():
+        return []
+    library = clean_dir(library)
+    rows = []
+    for family in sorted(library.iterdir()):
+        if not ID.fullmatch(family.name) or family.is_symlink() or not family.is_dir():
+            continue
+        for revision in sorted(family.iterdir(), reverse=True):
+            if not re.fullmatch(r"v[0-9]{4}", revision.name):
+                continue
+            entry = {"id": family.name, "revision": revision.name, "path": str(revision)}
+            try:
+                ident, runtime, payload = read_revision(revision)
+                if ident != family.name:
+                    raise ValueError("Family ID mismatch")
+                manifest = tomllib.loads(payload["manifest.toml"].decode())
+                receipt = json.loads(read_file(revision / "package.json", 65536))
+                entry.update(name=manifest.get("name", ident), runtime=runtime,
+                             parent=receipt.get("parent", {}).get("revision"),
+                             bytes=sum(map(len, payload.values())), integrity="verified")
+            except (OSError, ValueError, TypeError, KeyError) as e:
+                entry.update(name=family.name, integrity="invalid", error=str(e))
+            if query.casefold() in " ".join(str(entry.get(k, "")) for k in ("id", "name", "runtime", "revision")).casefold():
+                rows.append(entry)
+    return rows
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -271,11 +301,16 @@ def main():
     p.add_argument("--apps-dir", type=Path, help="Override the target's SD apps folder")
     p = sub.add_parser("checkout", help="Copy a library revision into the sandbox for editing")
     p.add_argument("--package", type=Path, required=True)
+    p = sub.add_parser("list", help="Search saved applications and revision history")
+    p.add_argument("--query", default="")
     p = sub.add_parser("paths")
     args = parser.parse_args()
     sandbox, library = roots()
     if args.action == "paths":
         print(f"Sandbox apps: {sandbox}\nApp Library: {library}")
+        return
+    if args.action == "list":
+        print(json.dumps(catalog(library, args.query), indent=2, ensure_ascii=False))
         return
     if args.action == "save":
         print(save(args.app, sandbox, library, args.parent))
