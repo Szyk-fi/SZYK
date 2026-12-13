@@ -199,12 +199,14 @@ def checkout(package, sandbox, library):
             continue
     raise ValueError("No available working-copy ID")
 
-def check_output_collisions(payload, roots):
+def check_output_collisions(payload, roots, exclude=None):
     incoming = tomllib.loads(payload["manifest.toml"].decode())
     for directory in roots:
         if not directory.is_dir():
             continue
         for manifest_path in sorted(directory.glob("*/manifest.toml")):
+            if exclude is not None and manifest_path.parent == exclude:
+                continue
             # Fail closed if an installed manifest cannot be inspected.
             existing = tomllib.loads(read_file(manifest_path, 65536).decode())
             for key in ("audio_outputs", "note_outputs"):
@@ -216,8 +218,7 @@ def check_output_collisions(payload, roots):
                 if collisions:
                     raise ValueError(f"Existing app uses {key} {collisions!r}; rename the incoming app and its outputs first")
 
-def import_app(package, build, apps_dir=None):
-    ident, runtime, payload = read_revision(package)
+def validate_target_runtime(build, runtime, payload):
     build = clean_dir(build)
     if not (build / "Cargo.toml").is_file() or not (build / "apps").is_dir():
         raise ValueError("Select a ROVE source/build folder containing Cargo.toml and apps/")
@@ -243,6 +244,11 @@ def import_app(package, build, apps_dir=None):
             if any(not isinstance(k, str) or f'"{k}"' not in catalog for k in kinds):
                 raise ValueError("Target source does not advertise every requested effect algorithm")
         # A source check is not a guarantee of matching binary or schema.
+    return build
+
+def import_app(package, build, apps_dir=None):
+    ident, runtime, payload = read_revision(package)
+    build = validate_target_runtime(build, runtime, payload)
     dest_root = Path(apps_dir) if apps_dir else build / "saves" / "apps"
     # Validate canonical destination before creating even an empty directory.
     prospective = dest_root.resolve()
