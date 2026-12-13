@@ -1,6 +1,6 @@
 //! Independent desktop editor for the same App Maker that runs on ROVE.
 //! Run: cargo run --release --example app_maker_desktop
-use portamax_sim::{app::{App, Input}, apps::{app_maker::AppMakerApp, maker_cartridge::{self, Template, UiDesign}}, audio, audio_devices::AudioHost, util::{self, AtomicF32}};
+use portamax_sim::{app::{App, Input}, apps::{app_maker::AppMakerApp, maker_cartridge::{self, Template, UiDesign, Audition, AuditionSlot}}, audio, audio_devices::AudioHost, util::{self, AtomicF32}};
 use slint::{ComponentHandle, Model, Timer, TimerMode, VecModel};
 use std::{cell::RefCell, rc::Rc, sync::{Arc, mpsc}, time::Duration};
 
@@ -56,6 +56,14 @@ slint::slint! {
         callback layout-page-step(int);
         callback generate-layout();
         callback preview-layout();
+        in property <bool> audition-active;
+        in property <image> audition-frame;
+        in property <float> audition-peak;
+        in property <string> audition-info: "Preview is stopped.";
+        callback audition-start();
+        callback audition-stop();
+        callback audition-transport();
+        callback audition-touch(float,float);
 
         VerticalLayout {
             padding: 18px; spacing: 12px;
@@ -64,7 +72,7 @@ slint::slint! {
                 Text { text: root.busy ? "MODEL WORKING" : "WORKSPACE READY"; color: #e0b65a; horizontal-alignment: right; vertical-alignment: center; }
             }
             HorizontalLayout {
-                Button { text: "INSTRUMENT WORKSHOP"; enabled: !root.template-busy; clicked => { root.template-mode = false; } }
+                Button { text: "INSTRUMENT WORKSHOP"; enabled: !root.template-busy; clicked => { root.audition-stop(); root.template-mode = false; } }
                 Button { text: "CARTRIDGE WORKSHOP"; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.template-mode = true; } }
             }
             if root.template-mode: HorizontalLayout {
@@ -75,19 +83,19 @@ slint::slint! {
                         padding: 14px; spacing: 10px;
                         Text { text: "TYPED CARTRIDGE / " + root.template-category; color: #e0b65a; font-size: 18px; font-weight: 700; }
                         HorizontalLayout {
-                            Button { text: "EFFECT"; enabled: !root.template-busy; clicked => { root.choose-template("effect"); } }
-                            Button { text: "SEQUENCER"; enabled: !root.template-busy; clicked => { root.choose-template("sequencer"); } }
-                            Button { text: "SAMPLER"; enabled: !root.template-busy; clicked => { root.choose-template("sampler"); } }
-                            Button { text: "VISUALIZER"; enabled: !root.template-busy; clicked => { root.choose-template("visualizer"); } }
+                            Button { text: "EFFECT"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("effect"); } }
+                            Button { text: "SEQUENCER"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("sequencer"); } }
+                            Button { text: "SAMPLER"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("sampler"); } }
+                            Button { text: "VISUALIZER"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("visualizer"); } }
                         }
                         Text { text: "Creative brief"; color: #aab5c5; }
-                        TextEdit { text <=> root.brief; vertical-stretch: 1; }
+                        TextEdit { text <=> root.brief; read-only: root.audition-active; vertical-stretch: 1; }
                         Text { text: root.template-category == "sampler" ? "Choose your own WAV. The cartridge stores a copy and maps it chromatically to 16 pads." : root.template-category == "visualizer" ? "Choose waveform, amplitude bars or rings, color and sensitivity. Visuals react to a real ROVE audio source." : "Effects: low-pass, tremolo, drive. Sequencer: 16 MIDI steps, -1 for rests. Uses the configured Ollama connection."; color: #aab5c5; wrap: word-wrap; }
                         if root.template-category == "sampler": HorizontalLayout {
-                            LineEdit { text <=> root.sample-path; placeholder-text: "Absolute WAV file path"; enabled: !root.template-busy; }
-                            Button { text: "CHOOSE WAV"; enabled: !root.template-busy; clicked => { root.choose-sample(); } }
+                            LineEdit { text <=> root.sample-path; placeholder-text: "Absolute WAV file path"; enabled: !root.template-busy && !root.audition-active; }
+                            Button { text: "CHOOSE WAV"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-sample(); } }
                         }
-                        Button { text: root.template-busy ? "GENERATING..." : "GENERATE WITH OLLAMA"; enabled: !root.template-busy; clicked => { root.generate-template(); } }
+                        Button { text: root.template-busy ? "GENERATING..." : "GENERATE WITH OLLAMA"; enabled: !root.template-busy && !root.audition-active; clicked => { root.generate-template(); } }
                         TextEdit { text: root.template-status; read-only: true; vertical-stretch: 1; }
                     }
                 }
@@ -99,8 +107,8 @@ slint::slint! {
                             Button { text: "ENGINE CONFIG"; enabled: !root.template-busy; clicked => { root.layout-mode = false; } }
                             Button { text: "INTERFACE DESIGN"; enabled: !root.template-busy && root.template-category != "visualizer"; clicked => { root.layout-mode = true; root.preview-layout(); } }
                         }
-                        if !root.layout-mode: TextEdit { text <=> root.template-json; read-only: root.template-busy; vertical-stretch: 1; }
-                        if root.layout-mode: VerticalLayout {
+                        if !root.layout-mode && !root.audition-active: TextEdit { text <=> root.template-json; read-only: root.template-busy; vertical-stretch: 1; }
+                        if root.layout-mode && !root.audition-active: VerticalLayout {
                             spacing: 6px;
                             HorizontalLayout {
                                 Button { text: "‹"; enabled: !root.template-busy && root.layout-page > 0; clicked => { root.layout-page-step(-1); } }
@@ -111,15 +119,40 @@ slint::slint! {
                             Image { source: root.layout-preview; image-fit: contain; vertical-stretch: 1; min-height: 120px; }
                             TextEdit { text <=> root.layout-json; read-only: root.template-busy; vertical-stretch: 1; min-height: 100px; }
                             HorizontalLayout {
-                                Button { text: "GENERATE UI"; enabled: !root.template-busy; clicked => { root.generate-layout(); } }
+                                Button { text: "GENERATE UI"; enabled: !root.template-busy && !root.audition-active; clicked => { root.generate-layout(); } }
                                 Button { text: "REFRESH PREVIEW"; enabled: !root.template-busy; clicked => { root.preview-layout(); } }
                             }
                         }
                         HorizontalLayout {
                             Button { text: "CHECK CONFIG"; enabled: !root.template-busy; clicked => { root.check-template(); } }
-                            Button { text: "INSTALL CARTRIDGE"; enabled: !root.template-busy; clicked => { root.install-template(); } }
+                            Button { text: "INSTALL CARTRIDGE"; enabled: !root.template-busy && !root.audition-active; clicked => { root.install-template(); } }
                         }
-                        Text { text: "Restart ROVE to open the cartridge. Select a source for effects and visuals, route sequencer notes, or play the sampler pads. Desktop audition currently supports synthesizers only."; color: #aab5c5; wrap: word-wrap; }
+                        HorizontalLayout {
+                            Button { text: root.audition-active ? "STOP AUDITION" : "AUDITION CARTRIDGE"; enabled: !root.template-busy; clicked => { if root.audition-active { root.audition-stop(); } else { root.audition-start(); } } }
+                            if root.audition-active && root.template-category == "sequencer": Button { text: "PLAY / STOP"; clicked => { root.audition-transport(); } }
+                        }
+                        if root.audition-active: VerticalLayout {
+                            spacing: 6px;
+                            Rectangle {
+                                vertical-stretch: 1; min-height: 120px; background: black;
+                                Image { source: root.audition-frame; image-fit: contain; width: 100%; height: 100%; }
+                                TouchArea {
+                                    property <float> sc: min(self.width / 640px,self.height / 360px);
+                                    property <float> fx: (self.mouse-x - (self.width - 640px * sc)/2)/1px/max(sc,0.001);
+                                    property <float> fy: (self.mouse-y - (self.height - 360px * sc)/2)/1px/max(sc,0.001);
+                                    pointer-event(e) => {
+                                        if e.kind == PointerEventKind.down { root.audition-touch(fx,fy); }
+                                        else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.audition-touch(-1,-1); }
+                                    }
+                                    moved => { if self.pressed { root.audition-touch(fx,fy); } }
+                                }
+                            }
+                            Rectangle { height: 8px; background: #263341;
+                                Rectangle { width: parent.width * root.audition-peak; height: parent.height; background: #e0b65a; }
+                            }
+                        }
+                        Text { text: root.audition-info; color: #aab5c5; wrap: word-wrap; }
+                        Text { text: "Audition uses an isolated snapshot. Live edits are temporary; edit engine JSON to save changes before installing."; color: #aab5c5; wrap: word-wrap; }
                     }
                 }
             }
@@ -244,6 +277,8 @@ fn main() -> Result<(), slint::PlatformError> {
     maker.on_enter();
     let engine = audio::new_engine(Arc::new(AtomicF32::new(0.65)));
     if let Some(processor) = maker.audio_processor() { engine.add(processor); }
+    let audition_slot=Rc::new(AuditionSlot::default());
+    engine.add(audition_slot.audio_processor());
     let (_audio_host, audio_state) = AudioHost::open_resilient(engine);
     let ui = MakerWindow::new()?;
     ui.set_audio_status(format!("Output: {}", audio_state.current_output()).into());
@@ -267,6 +302,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let template_job: Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>> = Rc::default();
     let install_job: Rc<RefCell<Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>>> = Rc::default();
     let layout_job: Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>> = Rc::default();
+    let audition:Rc<RefCell<Option<Audition>>>=Rc::default();
 
     {
         let held = held.clone();
@@ -488,6 +524,45 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    {
+        let weak=ui.as_weak();let audition=audition.clone();let slot=audition_slot.clone();let held=held.clone();
+        ui.on_audition_start(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            if ui.get_template_busy()||audition.borrow().is_some(){return;}
+            let result=(||->Result<_,String>{
+                let t=maker_cartridge::parse(ui.get_template_json().as_str())?;
+                if t.category()!=ui.get_template_category().as_str(){return Err("Category mismatch".into());}
+                let d=current_design(&ui,t.category())?;
+                let asset=std::path::PathBuf::from(ui.get_sample_path().as_str());
+                Audition::prepare(&t,d.as_ref(),if t.category()=="sampler"{Some(asset.as_path())}else{None})
+            })();
+            match result{
+                Ok((a,dsp))=>{
+                    held.borrow_mut().fill(false);
+                    ui.set_audition_info(a.description().into());
+                    *audition.borrow_mut()=Some(a);
+                    slot.start(dsp);ui.set_audition_active(true);
+                }
+                Err(e)=>ui.set_audition_info(format!("Cannot audition: {e}").into()),
+            }
+        });
+    }
+    {
+        let weak=ui.as_weak();let audition=audition.clone();let slot=audition_slot.clone();
+        ui.on_audition_stop(move||{
+            slot.stop();
+            if let Some(mut a)=audition.borrow_mut().take(){a.silence();}
+            if let Some(ui)=weak.upgrade(){ui.set_audition_active(false);ui.set_audition_peak(0.);ui.set_audition_info("Preview stopped.".into());}
+        });
+    }
+    {
+        let audition=audition.clone();
+        ui.on_audition_transport(move||{if let Some(a)=audition.borrow_mut().as_mut(){a.transport();}});
+    }
+    {
+        let audition=audition.clone();
+        ui.on_audition_touch(move|x,y|{if let Some(a)=audition.borrow_mut().as_mut(){a.touch(x,y);}});
+    }
     let timer = Timer::default();
     {
         let app = app.clone(); let weak = ui.as_weak(); let held = held.clone(); let worker = worker.clone();
@@ -580,8 +655,16 @@ fn main() -> Result<(), slint::PlatformError> {
                     Err(mpsc::TryRecvError::Empty) => {}
                 }
             }
+            if let Some(a)=audition.borrow_mut().as_mut(){
+                a.tick();
+                if let Some(frame)=a.frame(){
+                    let pixels=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&frame.frame_rgba,frame.width,frame.height);
+                    ui.set_audition_frame(slint::Image::from_rgba8(pixels));
+                }
+                ui.set_audition_peak(audition_slot.peak().clamp(0.,1.));
+            }
             let mut app = app.borrow_mut();
-            app.tick(&input(None, 0, false, *held.borrow()));
+            app.tick(&input(None, 0, false, if ui.get_template_mode(){[false;16]}else{*held.borrow()}));
             for (i, row) in make_rows(&app).into_iter().enumerate() {
                 if model.row_data(i).is_some_and(|old| old.label != row.label || old.setting != row.setting) { model.set_row_data(i, row); }
             }
