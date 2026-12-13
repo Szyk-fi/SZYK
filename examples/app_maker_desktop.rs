@@ -13,7 +13,6 @@ slint::slint! {
     export struct MakerRow { label: string, setting: string }
     export component MakerWindow inherits Window {
         title: "ROVE / App Maker — Sandbox";
-        width: 1180px; height: 800px;
         min-width: 860px; min-height: 640px;
         background: #080b10;
         in property <[MakerRow]> rows;
@@ -271,7 +270,7 @@ slint::slint! {
                                 for c in 4: Rectangle {
                                     height: 48px; border-radius: 5px;
                                     background: hit.pressed ? #e0b65a : #233a49;
-                                    Text { text: "\{r*4+c+1}"; color: hit.pressed ? #10151b : #dbe5ed; horizontal-alignment: center; vertical-alignment: center; }
+                                    Text { text: "" + (r*4+c+1); color: hit.pressed ? #10151b : #dbe5ed; horizontal-alignment: center; vertical-alignment: center; }
                                     hit := TouchArea { changed pressed => { root.pad(r*4+c, self.pressed); } }
                                 }
                             }
@@ -363,6 +362,7 @@ fn main() -> Result<(), slint::PlatformError> {
     engine.add(audition_slot.audio_processor());
     let (_audio_host, audio_state) = AudioHost::open_resilient(engine);
     let ui = MakerWindow::new()?;
+    ui.window().set_size(slint::LogicalSize::new(1180.,800.));
     ui.set_library_status(format!("Sandbox only | Library: {}",workspace.library.display()).into());
     ui.set_audio_status(format!("Output: {}", audio_state.current_output()).into());
     ui.set_brief(maker.desktop_text(false).into());
