@@ -39,7 +39,7 @@ slint::slint! {
         in property <bool> library-busy;
         callback save-library();
         callback open-library();
-        callback import-library();
+        callback import-library(bool);
         callback deploy-revision();
         callback recover-deployment();
         callback reopen-library();
@@ -99,7 +99,7 @@ slint::slint! {
                 Button { text: root.catalog-open ? "CLOSE CATALOG" : "APP CATALOG"; enabled: !root.library-busy; clicked => { root.catalog-open = !root.catalog-open; if root.catalog-open { root.search-library(); } } }
                 Button { text: "SAVE AS REVISION"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.save-revision(); } }
                 Button { text: "REOPEN SAVED APP"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.reopen-library(); } }
-                Button { text: "IMPORT SAVED APP"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.import-library(); } }
+                Button { text: "IMPORT SAVED APP"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.import-library(false); } }
                 Text { text: root.library-status; color: #aab5c5; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; font-size: 12px; }
             }
             if root.catalog-open: VerticalLayout {
@@ -108,6 +108,7 @@ slint::slint! {
                     LineEdit { text <=> root.catalog-query; placeholder-text: "Search name, category, app ID or revision"; enabled: !root.library-busy; }
                     Button { text: "SEARCH / REFRESH"; enabled: !root.library-busy; clicked => { root.search-library(); } }
                     Button { text: "OPEN FOLDER"; enabled: !root.library-busy; clicked => { root.open-library(); } }
+                    Button { text: "CHECK TARGET"; enabled: !root.library-busy && !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active; clicked => { root.import-library(true); } }
                     Button { text: "UPGRADE / ROLLBACK"; enabled: !root.library-busy && !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active; clicked => { root.deploy-revision(); } }
                     Button { text: "RECOVER DEPLOYMENT"; enabled: !root.library-busy && !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active; clicked => { root.recover-deployment(); } }
                 }
@@ -739,7 +740,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let weak=ui.as_weak();let job=library_job.clone();let library=workspace.library.clone();
-        ui.on_import_library(move||{
+        ui.on_import_library(move|check_only|{
             let Some(ui)=weak.upgrade()else{return;};
             if job.borrow().is_some()||ui.get_template_busy()||ui.get_busy()||ui.get_audition_active(){return;}
             #[cfg(target_os="macos")]
@@ -753,16 +754,27 @@ fn main() -> Result<(), slint::PlatformError> {
                 let Some(package)=choose("Choose a saved app revision (v0001, v0002, ...)",&library)else{return;};
                 let start=std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(||library.clone());
                 let Some(build)=choose("Choose the existing ROVE build folder containing Cargo.toml",&start)else{return;};
-                let message=format!("Copy {} into {}? Existing app IDs will not be overwritten. Target must support this cartridge.",package.display(),build.join("saves/apps").display());
-                let confirm="on run argv\ndisplay dialog (item 1 of argv) buttons {\"Cancel\", \"Import\"} default button \"Cancel\" cancel button \"Cancel\" with icon caution\nend run";
-                let ok=std::process::Command::new("/usr/bin/osascript").args(["-e",confirm,"--",&message]).output().is_ok_and(|o|o.status.success());
-                if !ok{return;}
                 let (tx,rx)=mpsc::channel();let script=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/app_maker_library.py");
                 match std::thread::Builder::new().name("app-library-import".into()).spawn(move||{
-                    let result=std::process::Command::new("python3").arg(script).arg("import").arg("--package").arg(package).arg("--build").arg(build).output().map_err(|e|e.to_string()).and_then(|o|if o.status.success(){Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())}else{Err(String::from_utf8_lossy(&o.stderr).trim().to_string())});
+                    let result=(||->Result<String,String>{
+                        let call=|action:&str|{
+                            std::process::Command::new("python3").arg(&script).arg(action).arg("--package").arg(&package).arg("--build").arg(&build).output().map_err(|e|e.to_string()).and_then(|o|if o.status.success(){Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())}else{Err(String::from_utf8_lossy(&o.stderr).trim().to_string())})
+                        };
+                        let raw=call("check")?;
+                        let v:serde_json::Value=serde_json::from_str(&raw).map_err(|e|e.to_string())?;
+                        let status=v["status"].as_str().unwrap_or("unknown");
+                        let warning=v["warning"].as_str().unwrap_or("Binary compatibility unverified");
+                        let features=v["requirements"]["features"].as_array().map(|a|a.iter().filter_map(|x|x.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+                        let report=format!("{}: {}\nRequired: {}\n{}",v["id"].as_str().unwrap_or("?"),status,features,warning);
+                        if check_only{return Ok(format!("Preflight only (no files changed).\n{report}"));}
+                        let message=format!("Copy {} into {}?\n\n{report}\n\nExisting app IDs will not be overwritten. Target binary must support this cartridge.",package.display(),build.join("saves/apps").display());
+                        let confirm="on run argv\ndisplay dialog (item 1 of argv) buttons {\"Cancel\", \"Import\"} default button \"Cancel\" cancel button \"Cancel\" with icon caution\nend run";
+                        if !std::process::Command::new("/usr/bin/osascript").args(["-e",confirm,"--",&message]).output().is_ok_and(|o|o.status.success()){return Ok("Import cancelled. No cartridge copied.".into());}
+                        call("import")
+                    })();
                     let _=tx.send(result);
                 }){
-                    Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_library_busy(true);ui.set_library_status("Importing explicitly selected revision...".into());}
+                    Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_library_busy(true);ui.set_library_status("Checking package dependencies and target compatibility...".into());}
                     Err(e)=>ui.set_library_status(format!("Import worker: {e}").into()),
                 }
             }
@@ -846,7 +858,8 @@ fn main() -> Result<(), slint::PlatformError> {
                         let integrity=row["integrity"].as_str().unwrap_or("unknown");
                         let parent=row["parent"].as_u64().map(|n|format!(" / parent v{n:04}")).unwrap_or_default();
                         let path=row["path"].as_str().unwrap_or("");
-                        lines.push(format!("{name} / {rev} / {runtime} / {integrity}{parent}\n{path}"));
+                        let requirements=row["requirements"]["features"].as_array().map(|a|a.iter().filter_map(|v|v.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+                        lines.push(format!("{name} / {rev} / {runtime} / {integrity}{parent}\n{path}\nRequires: {requirements}"));
                     }
                     if lines.is_empty(){return Ok("No matching revisions.".into());}
                     if rows.len()>500{lines.push(format!("Showing 500 of {} revisions. Narrow the search.",rows.len()));}
