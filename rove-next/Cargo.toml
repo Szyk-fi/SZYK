@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["crates/rove-core", "crates/rove-audio", "crates/rove-sdk", "crates/rove-runtime"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
