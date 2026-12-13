@@ -13,10 +13,14 @@ allowed = {
     "rove-dsp": set(),
     "rove-transport": set(),
     "rove-graph": set(),
+    "rove-bridge": set(),
     "rove-sdk": {"rove-core"},
-    "rove-audio": {"rove-sdk", "rove-dsp", "rove-graph"},
+    "rove-audio": {"rove-sdk", "rove-dsp", "rove-graph", "rove-bridge"},
     "rove-runtime": {"rove-core", "rove-sdk", "rove-audio"},
 }
+actual_packages = {p["name"] for p in data["packages"]}
+if actual_packages != set(allowed):
+    raise SystemExit(f"Workspace differs from policy: {actual_packages ^ set(allowed)}")
 for p in data["packages"]:
     name = p["name"]
     if name not in allowed:
