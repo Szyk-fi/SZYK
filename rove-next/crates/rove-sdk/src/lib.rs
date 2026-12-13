@@ -2,10 +2,16 @@
 pub use rove_core::Parameter;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AudioConfig { pub sample_rate: u32, pub max_frames: usize }
+pub struct AudioConfig {
+    pub sample_rate: u32,
+    pub max_frames: usize,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PrepareError { InvalidConfig, Unsupported }
+pub enum PrepareError {
+    InvalidConfig,
+    Unsupported,
+}
 
 pub trait Processor: Send {
     fn prepare(&mut self, config: AudioConfig) -> Result<(), PrepareError>;
@@ -21,4 +27,7 @@ pub trait Processor: Send {
     }
 }
 
-pub const TARGET: AudioConfig = AudioConfig { sample_rate: 48000, max_frames: 128 };
+pub const TARGET: AudioConfig = AudioConfig {
+    sample_rate: 48000,
+    max_frames: 128,
+};
