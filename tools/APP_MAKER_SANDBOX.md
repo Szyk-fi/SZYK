@@ -116,7 +116,29 @@ stopped and inspect transaction.json plus the backup/ and staged/ folders.
 If the installed directory is missing, verify the backup against the
 previous_sha256 receipt and restore that directory to the exact installed
 path. Do not delete the transaction or overwrite an existing destination.
-There is not yet a crash-recovery command or graphical upgrade button.
+The desktop APP CATALOG now offers UPGRADE / ROLLBACK and RECOVER DEPLOYMENT
+on macOS. Upgrade selects current and desired library revisions and the target
+build, runs read-only preflight, then shows a cancel-default confirmation.
+Selecting an older revision performs rollback. Recovery lists verified
+interrupted transactions and requests separate offline confirmation.
+
+CLI transaction inspection is read-only:
+
+    python3 tools/app_maker_deploy.py transactions --build "/path/to/rove"
+
+To restore a missing app after a verified interrupted replacement:
+
+    python3 tools/app_maker_deploy.py recover --offline --build "/path/to/rove" --transaction "/path/to/rove/saves/.app-maker-deploy/<transaction-folder>"
+
+Recovery requires a missing installed directory, matching backup hashes,
+and a verified staged replacement. Completed historical backups and altered
+transactions are not automatically recovered. Recovery moves the previous
+directory back and leaves the staged replacement and receipt for inspection.
+It refuses occupied destinations and checks target runtime and output
+collisions again. File and directory sync checkpoints reduce interruption
+risk, but filesystem and power-loss durability are not guaranteed. The GUI
+does not detect whether ROVE is actually stopped; the user must confirm.
+These operations are not automatically triggered by sandbox testing.
 
 Run deployment regression tests with:
 
