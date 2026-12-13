@@ -179,6 +179,26 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(rows[0]["integrity"], "invalid")
         self.assertEqual(rows[1]["integrity"], "verified")
         self.assertEqual(lib.catalog(self.library, "nonexistent"), [])
+    def test_preflight_has_no_destination_side_effects(self):
+        v = self.save()
+        dest = self.root / "uncreated-apps"
+        report, _, _ = lib.import_preflight(v, self.build, dest)
+        self.assertEqual(report["status"], "legacy_source_only")
+        self.assertFalse(report["binary_verified"])
+        self.assertEqual(report["requirements"]["features"], ["effect:drive", "runtime:effect_chain"])
+        self.assertFalse(dest.exists())
+
+    def test_contract_blocks_import_before_creating_destination(self):
+        v = self.save()
+        dest = self.root / "uncreated-apps"
+        cap = self.build / "tools/app_maker_capabilities.json"
+        cap.parent.mkdir()
+        cap.write_text(json.dumps({"format": 1, "features": ["runtime:effect_chain"], "max_chain_stages": 4, "max_layout_controls": 6}))
+        with self.assertRaisesRegex(ValueError, "Target capability missing"):
+            lib.import_app(v, self.build, dest)
+        self.assertFalse(dest.exists())
+        self.assertEqual((self.live / "marker").read_text(), "leave me alone")
+
     def test_run_commands_are_not_exported(self):
         (self.cart / "RUN.txt").write_text('do not export commands')
         v = self.save()
