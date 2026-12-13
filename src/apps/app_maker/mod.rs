@@ -145,7 +145,7 @@ impl AppMakerApp {
     }
 
     pub fn desktop_save_text(&self, topic: bool, text: &str) -> Result<(), String> {
-        if text.len() > if topic { 480 } else { 16000 } { return Err("Text is too long".into()); }
+        if text.len() > (if topic { 480 } else { 16000 }) { return Err("Text is too long".into()); }
         let path = if topic { self.brief_path.with_file_name("topic.txt") } else { self.brief_path.clone() };
         if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
         std::fs::write(path, text).map_err(|e| e.to_string())
@@ -751,6 +751,22 @@ mod tests {
     fn press_row(a: &mut AppMakerApp, row: usize) {
         let steps = row as i32 - a.list.selected as i32;
         a.tick(&Input { navigation_steps: steps, knob1_press: true, ..Default::default() });
+    }
+
+    #[test]
+    fn desktop_brief_and_model_settings() {
+        let (mut a, dir) = app("desktop-settings");
+        a.desktop_save_text(false, "A dark glass pad").unwrap();
+        assert_eq!(a.desktop_text(false), "A dark glass pad");
+        a.desktop_save_text(true, "Granular synthesis").unwrap();
+        assert_eq!(a.desktop_text(true), "Granular synthesis");
+        assert!(a.desktop_save_text(true, &"x".repeat(481)).is_err());
+        assert_eq!(a.desktop_text(true), "Granular synthesis");
+        assert!(a.desktop_set_endpoint("https://example.com", "model").is_err());
+        a.desktop_set_endpoint("http://127.0.0.1:11434", "qwen2.5-coder:7b").unwrap();
+        assert_eq!(a.desktop_endpoint().1, "qwen2.5-coder:7b");
+        assert_eq!(a.desktop_level(), 0.0);
+        std::fs::remove_dir_all(dir).ok();
     }
 
     /// One press with nothing ticked: a random app, and holding a pad plays it; letting go lets it fade.
