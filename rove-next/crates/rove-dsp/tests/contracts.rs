@@ -3,12 +3,11 @@ use rove_dsp::{finite_sample, Delay, Ramp};
 #[test]
 fn feedback_delay_is_exactly_one_sample() {
     let mut delay = Delay::default();
-    let mut input = 1.0;
-    for expected in [0.0_f32, 1.0, 0.5, 0.25, 0.125] {
-        let out = delay.tick(input);
-        assert!((out - expected).abs() < 1e-7);
-        input = if expected == 0.0 { 0.5 } else { out * 0.5 };
+    for (input, expected) in [(1.0_f32, 0.0_f32), (0.5, 1.0), (0.25, 0.5), (0.125, 0.25), (0.0, 0.125)] {
+        assert!((delay.tick(input) - expected).abs() < 1e-7);
     }
+    delay.reset();
+    assert!(delay.tick(0.0).abs() < 1e-7);
 }
 
 #[test]
