@@ -201,6 +201,22 @@ understanding. Artwork composition, texture, custom control geometry,
 artist-inspired layout synthesis, GPU shaders and motion design remain
 future work. The UI currently supports one reference image at a time.
 
+## Desktop application icon
+
+The macOS installer generates an original geometric ROVE App Maker icon
+(charcoal, ivory and acid green), renders all ten standard iconset files
+from 16 to 1024 pixels, converts them using Apple's iconutil, and registers
+AppMaker.icns in the application bundle's Info.plist. Re-run the installer
+to update an existing App Maker bundle. It does not change the main ROVE icon.
+
+For Linux or artwork inspection, generate standalone SVG and 512px PNG:
+
+    python3 tools/app_maker_icon.py /tmp/rove-maker-artwork
+
+The generator has no third-party dependencies. Linux launcher installation,
+individual generated cartridge icons, custom icon editing and graphical
+App Library thumbnails remain separate future work.
+
 ## Build and verification
 
 The consolidated verification runner executes all package, dependency and
