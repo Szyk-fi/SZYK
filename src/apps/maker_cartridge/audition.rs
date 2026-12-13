@@ -186,6 +186,20 @@ mod tests{
         a.transport();dsp.process(&mut block,2,48000.);assert!(block.iter().any(|v|v.abs()>0.001));
         a.silence();for _ in 0..50{dsp.process(&mut block,2,48000.);}assert!(block.iter().all(|v|v.abs()<0.0001));
     }
+    #[test]fn sampler_preview_uses_selected_wav_and_retains_gain(){
+        let path=std::env::temp_dir().join(format!("maker-audition-{}.wav",std::process::id()));
+        let mut writer=hound::WavWriter::create(&path,hound::WavSpec{channels:1,sample_rate:48000,bits_per_sample:16,sample_format:hound::SampleFormat::Int}).unwrap();
+        for n in 0..2048{writer.write_sample(((n as f32*0.1).sin()*12000.)as i16).unwrap();}
+        writer.finalize().unwrap();
+        let (mut a,mut dsp)=Audition::prepare(&Template::example("sampler").unwrap(),None,Some(&path)).unwrap();
+        let mut block=[0.;512];dsp.process(&mut block,2,48000.);assert!(block.iter().all(|v|*v==0.));
+        a.touch(40.,200.);a.touch(-1.,-1.);
+        dsp.process(&mut block,2,48000.);assert!(block.iter().any(|v|v.abs()>0.01));
+        a.touch(100.,100.);a.touch(0.,100.);a.touch(-1.,-1.);
+        match a.snapshot().unwrap(){Template::Sampler{gain,..}=>assert_eq!(gain,0.),_=>panic!("expected sampler")}
+        a.silence();dsp.process(&mut block,2,48000.);assert!(block.iter().all(|v|*v==0.));
+        std::fs::remove_file(path).unwrap();
+    }
     #[test]fn visualizer_preview_is_silent_and_sample_requires_asset(){
         let (mut a,mut dsp)=Audition::prepare(&Template::example("visualizer").unwrap(),None,None).unwrap();
         let mut block=[0.;512];dsp.process(&mut block,2,48000.);a.tick();assert!(block.iter().all(|v|*v==0.));assert!(a.frame().is_some());
