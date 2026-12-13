@@ -7,6 +7,20 @@ pub enum BuildError {
     Graph(GraphError),
     Prepare(PrepareError),
     InvalidEndpoint,
+    InvalidParameterRoute,
+}
+
+/// Runtime parameter slot maps to exactly one processor-local parameter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ParameterRoute {
+    pub node: usize,
+    pub local_id: u32,
+}
+
+#[derive(Default, Debug, PartialEq, Eq)]
+pub struct EventReport {
+    pub accepted: usize,
+    pub rejected: usize,
 }
 
 struct Node {
@@ -28,6 +42,7 @@ pub struct Graph {
     config: AudioConfig,
     feedback: bool,
     scratch: [Vec<f32>; 2],
+    parameters: Vec<ParameterRoute>,
 }
 
 impl Graph {
@@ -76,8 +91,40 @@ impl Graph {
             output,
             config,
             feedback,
+            parameters: Vec::new(),
             scratch: std::array::from_fn(|_| vec![0.0; if feedback { 0 } else { config.max_frames }]),
         })
+    }
+
+    /// Replace the slot map while stopped, on the control thread.
+    pub fn configure_parameters(&mut self, routes: Vec<ParameterRoute>) -> Result<(), BuildError> {
+        if routes.len() > 65536 || routes.iter().any(|r| r.node >= self.nodes.len()) {
+            return Err(BuildError::InvalidParameterRoute);
+        }
+        let mut unique = routes.clone();
+        unique.sort_unstable();
+        if unique.windows(2).any(|p| p[0] == p[1]) {
+            return Err(BuildError::InvalidParameterRoute);
+        }
+        self.parameters = routes;
+        Ok(())
+    }
+
+    /// Drain a bounded number of control updates before processing the next block.
+    /// No allocations, locks or handle disposal occur here.
+    pub fn apply_events(&mut self, rx: &mut rove_bridge::Consumer, limit: usize) -> EventReport {
+        let mut report = EventReport::default();
+        rx.drain(limit, |event| {
+            let accepted = self.parameters.get(event.slot as usize)
+                .and_then(|route| self.nodes.get_mut(route.node).map(|node| (node, route.local_id)))
+                .is_some_and(|(node, local_id)| node.processor.set_parameter(local_id, event.value));
+            if accepted {
+                report.accepted += 1;
+            } else {
+                report.rejected += 1;
+            }
+        });
+        report
     }
 
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) -> Result<(), crate::BlockError> {
