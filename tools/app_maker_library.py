@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Save data-only ROVE cartridges outside any build; explicitly import a saved revision.
+
+Python 3.11+. No source code or executable files are copied. The destination
+build must already support the cartridge's runtime; this does not build it.
+"""
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import sys
+import tomllib
+from pathlib import Path
+
+MAX_FILE = 32 * 1024 * 1024
+ID = re.compile(r"made_[a-z0-9_]{1,120}\Z")
+def root():
+    home = Path.home()
+    return (home / "Library/Application Support" if sys.platform == "darwin" else home / ".local/share") / "SZYK/ROVE App Maker"
+def roots():
+    return root() / "Sandbox" / "apps", root() / "App Library"
+
+def clean_dir(p):
+    p = Path(p)
+    if p.is_symlink() or not p.is_dir():
+        raise ValueError(f"Not a regular directory: {p}")
+    return p.resolve(strict=True)
+
+def read_file(p, limit=MAX_FILE):
+    if p.is_symlink() or not p.is_file():
+        raise ValueError(f"Not a regular file: {p}")
+    with p.open("rb") as f:
+        data = f.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"File too large: {p.name}")
+    return data
+
+def load_cart(folder, library=False, expected_id=None):
+    folder = clean_dir(folder)
+    manifest = tomllib.loads(read_file(folder / "manifest.toml", 65536).decode())
+    ident = manifest.get("id")
+    if not isinstance(ident, str) or not ID.fullmatch(ident):
+        raise ValueError("Not a generated App Maker cartridge ID")
+    if ident != (expected_id if library else folder.name):
+        raise ValueError("Manifest ID does not match package ID")
+    module = manifest.get("module")
+    data = manifest.get("data")
+    files = {"manifest.toml"}
+    category = manifest.get("category")
+    if module == "atlas" and data == "patch.json" and category == "instrument":
+        files.add("patch.json")
+        if (folder / "maker.json").exists():
+            files.add("maker.json")
+        runtime = "atlas"
+    elif module == "maker_cartridge" and data == "template.json":
+        files.add("template.json")
+        config = json.loads(read_file(folder / "template.json", 16384))
+        runtime = config.get("category")
+        categories = {"effect": "effect", "effect_chain": "effect", "sequencer": "sequencer",
+                      "sampler": "instrument", "visualizer": "utility"}
+        if runtime not in categories or category != categories[runtime]:
+            raise ValueError("Template and manifest category differ or unsupported category")
+        if runtime == "sampler":
+            files.add("sample.wav")
+        if (folder / "ui.json").exists():
+            files.add("ui.json")
+    else:
+        raise ValueError("Only generated Atlas and typed Maker cartridges can be saved")
+    # Ignore RUN.txt, which contains shell instructions; never distribute it.
+    allowed = files | ({"package.json"} if library else {"RUN.txt"})
+    if any(p.name not in allowed or p.is_symlink() or not p.is_file() for p in folder.iterdir()):
+        raise ValueError("Package contains unexpected files, folders or symlinks")
+    payload = {}
+    for name in sorted(files):
+        limit = MAX_FILE if name == "sample.wav" else 2 * 1024 * 1024
+        payload[name] = read_file(folder / name, limit)
+        if name.endswith(".json"):
+            json.loads(payload[name])
+    return ident, runtime, payload
+
+def hashes(payload):
+    return {name: hashlib.sha256(data).hexdigest() for name, data in payload.items()}
+
+def write_new(dest, payload, receipt=None):
+    # Exclusive directory creation prevents replacement. Manifest written last.
+    dest.mkdir()
+    try:
+        for name, data in payload.items():
+            if name != "manifest.toml":
+                with (dest / name).open("xb") as f:
+                    f.write(data)
+        if receipt is not None:
+            with (dest / "package.json").open("x", encoding="utf-8") as f:
+                json.dump(receipt, f, indent=2, sort_keys=True)
+        with (dest / "manifest.toml").open("xb") as f:
+            f.write(payload["manifest.toml"])
+    except BaseException:
+        shutil.rmtree(dest)
+        raise
+    return dest
+
+def save(source, sandbox, library):
+    sandbox = clean_dir(sandbox)
+    source = clean_dir(source)
+    if source.parent != sandbox:
+        raise ValueError("Select an app directly inside the sandbox apps folder")
+    ident, runtime, payload = load_cart(source)
+    library.mkdir(parents=True, exist_ok=True)
+    library = clean_dir(library)
+    if library == sandbox or library.is_relative_to(sandbox) or sandbox.is_relative_to(library):
+        raise ValueError("Library and sandbox must be separate")
+    appdir = library / ident
+    appdir.mkdir(exist_ok=True)
+    appdir = clean_dir(appdir)
+    for n in range(1, 10000):
+        dest = appdir / f"v{n:04d}"
+        receipt = {"format": 1, "id": ident, "runtime": runtime,
+                   "revision": n, "sha256": hashes(payload),
+                   "validation": "package integrity only; no runtime certification"}
+        try:
+            return write_new(dest, payload, receipt)
+        except FileExistsError:
+            continue
+    raise ValueError("Too many revisions")
+
+def import_app(package, build, apps_dir=None):
+    package = clean_dir(package)
+    receipt = json.loads(read_file(package / "package.json", 65536))
+    if receipt.get("format") != 1:
+        raise ValueError("Unsupported package format")
+    ident, runtime, payload = load_cart(package, library=True, expected_id=receipt.get("id"))
+    if receipt.get("runtime") != runtime or receipt.get("sha256") != hashes(payload):
+        raise ValueError("Package checksum or runtime mismatch")
+    build = clean_dir(build)
+    if not (build / "Cargo.toml").is_file() or not (build / "apps").is_dir():
+        raise ValueError("Select a ROVE source/build folder containing Cargo.toml and apps/")
+    source = build / "src/apps"
+    if runtime == "atlas":
+        if not (source / "atlas.rs").is_file():
+            raise ValueError("Target lacks Atlas runtime")
+    else:
+        maker = source / "maker_cartridge.rs"
+        if not maker.is_file():
+            raise ValueError("Target lacks Maker cartridge runtime; update/rebuild target first")
+        code = read_file(maker, 2 * 1024 * 1024).decode()
+        if runtime == "effect_chain" and "EffectChain" not in code:
+            raise ValueError("Target lacks the effect-chain runtime")
+        # A source check is not a guarantee of matching binary or schema.
+    dest_root = Path(apps_dir) if apps_dir else build / "saves" / "apps"
+    dest_root.mkdir(parents=True, exist_ok=True)
+    dest_root = clean_dir(dest_root)
+    if dest_root == package or dest_root.is_relative_to(package):
+        raise ValueError("Target cannot be inside the saved package")
+    if (build / "apps" / ident).exists() or (dest_root / ident).exists():
+        raise ValueError("App ID already exists; existing app was not changed")
+    return write_new(dest_root / ident, payload)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    p = sub.add_parser("save", help="Copy a sandbox cartridge into the revisioned app library")
+    p.add_argument("--app", type=Path, required=True)
+    p = sub.add_parser("import", help="Explicitly copy a library revision into an existing build")
+    p.add_argument("--package", type=Path, required=True)
+    p.add_argument("--build", type=Path, required=True)
+    p.add_argument("--apps-dir", type=Path, help="Override the target's SD apps folder")
+    p = sub.add_parser("paths")
+    args = parser.parse_args()
+    sandbox, library = roots()
+    if args.action == "paths":
+        print(f"Sandbox apps: {sandbox}\nApp Library: {library}")
+        return
+    if args.action == "save":
+        print(save(args.app, sandbox, library))
+    else:
+        package = clean_dir(args.package)
+        if not package.is_relative_to(clean_dir(library)):
+            raise ValueError("Select a saved revision from the App Library")
+        print(import_app(package, args.build, args.apps_dir))
+        print("Imported data only. Restart a compatible ROVE build to discover it.")
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"App library: {e}", file=sys.stderr)
+        sys.exit(1)
