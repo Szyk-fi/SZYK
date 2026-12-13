@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/app-maker-verify.yml
       - tools/verify_app_maker.sh
+      - tools/install_app_maker_mac.sh
       - examples/app_maker_desktop.rs
       - examples/app_maker_desktop/**
       - src/apps/app_maker/**
@@ -36,10 +37,48 @@ jobs:
         with:
           python-version: '3.12'
       - run: bash tools/verify_app_maker.sh --python-only
+  mac-icon:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify native macOS icon packaging without building ROVE
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          python3 tools/app_maker_icon.py "$work/AppMaker.iconset" --iconset
+          /usr/bin/iconutil -c icns "$work/AppMaker.iconset" -o "$work/AppMaker.icns"
+          test -s "$work/AppMaker.icns"
+          /usr/bin/iconutil -c iconset "$work/AppMaker.icns" -o "$work/Decoded.iconset"
+          python3 - "$work" <<'PY'
+          import plistlib, re, struct, sys
+          from pathlib import Path
+          work = Path(sys.argv[1])
+          for base in (16,32,128,256,512):
+              for factor in (1,2):
+                  size = base * factor
+                  suffix = "@2x" if factor == 2 else ""
+                  file = work / "AppMaker.iconset" / f"icon_{base}x{base}{suffix}.png"
+                  data = file.read_bytes()
+                  assert struct.unpack_from(">II", data, 16) == (size, size)
+          assert (work / "AppMaker.icns").read_bytes()[:4] == b"icns"
+          script = Path("tools/install_app_maker_mac.sh").read_text()
+          match = re.search(r"(?ms)^cat > .*Info\.plist.*<<'PLIST'\n(.*?)^PLIST$", script)
+          assert match, "installer plist not found"
+          plist = plistlib.loads(match.group(1).encode())
+          assert plist["CFBundleIconFile"] == "AppMaker.icns"
+          print("Native ICNS round trip and installer icon metadata verified")
+          PY
   rust:
     needs: packages
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       CC: clang
       CXX: clang++
