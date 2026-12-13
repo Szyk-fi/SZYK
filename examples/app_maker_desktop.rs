@@ -62,6 +62,7 @@ slint::slint! {
         in property <string> audition-info: "Preview is stopped.";
         callback audition-start();
         callback audition-stop();
+        callback audition-apply();
         callback audition-transport();
         callback audition-touch(float,float);
 
@@ -130,6 +131,7 @@ slint::slint! {
                         HorizontalLayout {
                             Button { text: root.audition-active ? "STOP AUDITION" : "AUDITION CARTRIDGE"; enabled: !root.template-busy; clicked => { if root.audition-active { root.audition-stop(); } else { root.audition-start(); } } }
                             if root.audition-active && root.template-category == "sequencer": Button { text: "PLAY / STOP"; clicked => { root.audition-transport(); } }
+                            if root.audition-active && root.template-category != "visualizer": Button { text: "KEEP EDITS"; clicked => { root.audition-apply(); } }
                         }
                         if root.audition-active: VerticalLayout {
                             spacing: 6px;
@@ -152,7 +154,7 @@ slint::slint! {
                             }
                         }
                         Text { text: root.audition-info; color: #aab5c5; wrap: word-wrap; }
-                        Text { text: "Audition uses an isolated snapshot. Live edits are temporary; edit engine JSON to save changes before installing."; color: #aab5c5; wrap: word-wrap; }
+                        Text { text: "Audition uses an isolated snapshot. KEEP EDITS copies validated parameter changes into engine JSON; routing and transport remain temporary."; color: #aab5c5; wrap: word-wrap; }
                     }
                 }
             }
@@ -553,6 +555,26 @@ fn main() -> Result<(), slint::PlatformError> {
             slot.stop();
             if let Some(mut a)=audition.borrow_mut().take(){a.silence();}
             if let Some(ui)=weak.upgrade(){ui.set_audition_active(false);ui.set_audition_peak(0.);ui.set_audition_info("Preview stopped.".into());}
+        });
+    }
+    {
+        let weak=ui.as_weak();let audition=audition.clone();let slot=audition_slot.clone();
+        ui.on_audition_apply(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            let result=match audition.borrow().as_ref(){
+                Some(a)=>a.snapshot().and_then(|t|serde_json::to_string_pretty(&t).map_err(|e|e.to_string())),
+                None=>return,
+            };
+            match result{
+                Ok(json)=>{
+                    slot.stop();
+                    if let Some(mut a)=audition.borrow_mut().take(){a.silence();}
+                    ui.set_template_json(json.into());ui.set_audition_active(false);ui.set_audition_peak(0.);
+                    ui.set_audition_info("Edits retained in engine configuration. Install to save a cartridge.".into());
+                    if ui.get_template_category().as_str()!="visualizer"{let _=refresh_layout_preview(&ui);}
+                }
+                Err(e)=>ui.set_audition_info(format!("Cannot retain edits: {e}").into()),
+            }
         });
     }
     {
