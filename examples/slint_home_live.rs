@@ -809,9 +809,9 @@ fn main() {
         ui.set_splash_active(false);
         ui.set_splash_fading(false);
     }
-    let splash_stage: Rc<RefCell<Option<SplashStage>>> = Rc::new(RefCell::new(if gpu_lab_start {None}else{Some(SplashStage::Szyk)}));
+    let splash_stage: Rc<RefCell<Option<SplashStage>>> = Rc::new(RefCell::new(if gpu_lab_start || app_maker_start {None}else{Some(SplashStage::Szyk)}));
     let splash_deadline: Rc<RefCell<std::time::Instant>> = Rc::new(RefCell::new(std::time::Instant::now())); // the instant the boot began
-    ui.set_splash_active(true);
+    ui.set_splash_active(!(gpu_lab_start || app_maker_start));
     ui.set_splash_image(logo_to_slint_image(&startup_logo::SZYK));
 
     // Real MIDI input, alongside the mouse -- see live_midi.rs.
