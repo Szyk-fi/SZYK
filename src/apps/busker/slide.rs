@@ -89,7 +89,7 @@ static WIDE: WideSpec = WideSpec { panels: &PANELS, gap: 0, margin: 0 };
 static PAGES: [Page; 11] = [
     Page { name: "INPUT", note: "What you plug in, and how hot. The tuner always listens; Tuner mute silences the guitar while you tune.", ctrls: &[C_SOURCE, C_GAIN, C_SCENE, C_TMUTE, C_REF], graph: g_input },
     Page { name: "DYNAMICS", note: "The noise gate keeps the hiss out between songs; the compressor evens your picking. Pedalboard pedals.", ctrls: &[C_GATE_T, C_GATE_A, C_COMP_T, C_COMP_A, C_COMP_B], graph: g_dynamics },
-    Page { name: "AMP", note: "An amp head or a drive, then a cabinet. Every knob is the pedal's own. The scene keeps what you set.", ctrls: &[C_AMP_T, C_AMP_A, C_AMP_B, C_AMP_C, C_CAB_T], graph: g_amp },
+    Page { name: "AMP", note: "An amp head or a drive, then a cabinet. Every dial is the pedal's own. The scene keeps what you set.", ctrls: &[C_AMP_T, C_AMP_A, C_AMP_B, C_AMP_C, C_CAB_T], graph: g_amp },
     Page { name: "MOD", note: "Chorus, tremolo, vibe, flanger or vibrato after the amp. Off by default in scene A.", ctrls: &[C_MOD_T, C_MOD_A, C_MOD_B, C_MOD_C], graph: g_mod },
     Page { name: "DELAY", note: "Echoes. A delay that follows tap tempo follows the show's tempo.", ctrls: &[C_DLY_T, C_DLY_A, C_DLY_B, C_DLY_C], graph: g_delay },
     Page { name: "REVERB", note: "The room you wish the street had. Last in the chain, before the loops.", ctrls: &[C_REV_T, C_REV_A, C_REV_B, C_REV_C], graph: g_reverb },
