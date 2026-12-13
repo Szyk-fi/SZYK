@@ -44,6 +44,9 @@ impl Sampler{
     pub(super) fn with_panel(name:String,sample:Sample,root:u8,reverse:bool,gain:f32,panel:super::Panel)->Self{
         Self{panel,name,sample:Arc::new(sample),root,reverse,shared:Arc::new(Shared{strikes:std::array::from_fn(|_|AtomicU32::new(0)),stop:AtomicU32::new(0),gain:AtomicF32::new(gain),active:AtomicU32::new(0)}),held:[false;16],list:ParamList::new()}
     }
+    pub(super) fn gain_reader(&self)->impl Fn()->f32 + 'static{
+        let shared=self.shared.clone();move||shared.gain.get()
+    }
     fn performance(&self)->(Vec<super::Value>,Vec<super::Pad>){
         let gain=self.shared.gain.get();let active=self.shared.active.load(Ordering::Relaxed);
         (vec![super::val(super::Control::Level,"LEVEL",super::percent(gain),Some(gain)),super::val(super::Control::Stop,"STOP","All voices".into(),None)],
