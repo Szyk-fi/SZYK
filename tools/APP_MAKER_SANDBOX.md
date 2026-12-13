@@ -63,11 +63,27 @@ working copy receives a fresh _work_N ID rather than replacing it.
 
     python3 tools/app_maker_library.py checkout --package "/path/to/App Library/made_example/v0001"
 
-A checkout with a new ID is a separate app family when archived. Typed
-SAVE TO SANDBOX currently writes another new cartridge instead of updating
-the reopened folder. Saving multiple revisions of the same working folder
-retains that folder's library family. Automatic lineage tracking and
-in-place upgrades of a published application are not implemented.
+A checkout records its family, parent revision and parent file checksums in
+local-only lineage.json. SAVE TO APP LIBRARY preserves that family and stable
+published app ID even when the working copy was forked to a different ID.
+The metadata is not copied into published app data.
+
+Typed SAVE TO SANDBOX currently writes a new working cartridge rather than
+overwriting the reopened one. For those new folders use SAVE AS REVISION:
+choose the edited sandbox cartridge, then choose its original library
+revision as the parent. The importer will still reject a duplicate published
+ID; this operation does not upgrade the running build.
+
+    python3 tools/app_maker_library.py save --app "/path/to/Sandbox/apps/made_new" --parent "/path/to/App Library/made_example/v0001"
+
+APP CATALOG searches by name, ID, category or revision and shows the parent
+revision and verified/invalid package integrity. It is read-only. OPEN FOLDER
+opens the actual library directory. Search verifies file checksums; it is not
+a DSP or executable compatibility certificate.
+
+    python3 tools/app_maker_library.py list --query "effect_chain"
+
+In-place upgrades and rollback of a published application remain unimplemented.
 
 Import also rejects explicit audio/note output labels already declared
 by an installed cartridge, even if app IDs differ. Rename a conflicting
