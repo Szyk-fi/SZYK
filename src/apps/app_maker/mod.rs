@@ -47,7 +47,9 @@ const DIM: Rgb565 = Rgb565::new(11, 26, 18);
 const CHIP: Rgb565 = Rgb565::new(4, 14, 20);
 
 /// The action rows above the checklist.
-const ACTIONS: [&str; 7] = ["MAKE APP", "ASK OLLAMA", "INSTALL", "TEST APP", "RUN CMDS", "CLEAR ALL", "LEARN SKILL"];
+const ACTIONS: [&str; 9] = ["MAKE APP", "ASK OLLAMA", "INSTALL", "TEST APP", "RUN CMDS", "CLEAR ALL", "LEARN SKILL", "SKILLS", "ENABLE / DISABLE"];
+const BROWSE_SKILL_ROW: usize = 7;
+const TOGGLE_SKILL_ROW: usize = 8;
 const SKILL_ROW: usize = 6;
 const TEST_ROW: usize = 3;
 const CMDS_ROW: usize = 4;
@@ -89,6 +91,8 @@ pub struct AppMakerApp {
     status: String,
     job: Option<ollama::Job>,
     skill_job: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
+    skill_files: Vec<PathBuf>,
+    skill_idx: usize,
     rng: Rng,
     /// Where installed apps go: the SD card's apps folder (a scratch folder under test).
     out_dir: PathBuf,
@@ -121,6 +125,8 @@ impl AppMakerApp {
             status: "Tick what you want, leave the rest on auto, then MAKE APP.".into(),
             job: None,
             skill_job: None,
+            skill_files: Vec::new(),
+            skill_idx: 0,
             rng: Rng::seeded(),
             out_dir,
             brief_path,
@@ -143,6 +149,9 @@ impl AppMakerApp {
         rows.push((ACTIONS[4].into(), if self.commands.is_empty() { "install first".into() } else { "shown".into() }));
         rows.push((ACTIONS[5].into(), if self.spec.ticked() == 0 { "all on auto".into() } else { "untick all".into() }));
         rows.push((ACTIONS[6].into(), if self.skill_job.is_some() { "learning...".into() } else { "research.txt".into() }));
+        let selected = self.skill_files.get(self.skill_idx);
+        rows.push((ACTIONS[7].into(), selected.map(|p| format!("{} ({}/{})", p.file_stem().unwrap_or_default().to_string_lossy(), self.skill_idx + 1, self.skill_files.len())).unwrap_or_else(|| "none".into())));
+        rows.push((ACTIONS[8].into(), selected.map(|p| if p.extension().and_then(|s| s.to_str()) == Some("md") { "enabled" } else { "disabled" }).unwrap_or("none").into()));
         rows.push(("Name".into(), self.spec.name.clone().unwrap_or_else(|| "auto".into())));
         for (i, item) in ITEMS.iter().enumerate() {
             rows.push((item.label.into(), self.spec.choice[i].map(|c| item.options[c].to_string()).unwrap_or_else(|| "auto".into())));
@@ -282,6 +291,37 @@ impl AppMakerApp {
         self.job = Some(ollama::Job::spawn(ep, self.spec.clone(), brief, knowledge));
     }
 
+    fn refresh_skills(&mut self) {
+        self.skill_files = skills::catalog(&skills::root(&self.out_dir));
+        self.skill_idx = self.skill_idx.min(self.skill_files.len().saturating_sub(1));
+    }
+
+    fn show_skill(&mut self) {
+        self.refresh_skills();
+        self.status = match self.skill_files.get(self.skill_idx) {
+            Some(path) => match skills::preview(path) {
+                Ok(note) => { println!("Skill {}:\n{}", path.display(), note); note.chars().take(220).collect() },
+                Err(e) => format!("Cannot read skill: {e}"),
+            },
+            None => "No skills yet. Use LEARN SKILL.".into(),
+        };
+    }
+
+    fn toggle_skill(&mut self) {
+        self.refresh_skills();
+        let Some(path) = self.skill_files.get(self.skill_idx).cloned() else {
+            self.status = "No skills to toggle.".into(); return;
+        };
+        match skills::toggle(&path) {
+            Ok(next) => {
+                self.refresh_skills();
+                if let Some(i) = self.skill_files.iter().position(|p| p == &next) { self.skill_idx = i; }
+                self.status = format!("{}: {}", next.file_stem().unwrap_or_default().to_string_lossy(), if next.extension().and_then(|s| s.to_str()) == Some("md") { "enabled" } else { "disabled" });
+            }
+            Err(e) => self.status = format!("Skill toggle failed: {e}"),
+        }
+    }
+
     fn learn_skill(&mut self) {
         if self.skill_job.is_some() || self.job.is_some() { return; }
         let Some(ep) = self.endpoint.clone() else {
@@ -385,6 +425,8 @@ impl AppMakerApp {
                 self.status = "Everything is on auto again.".into();
             }
             SKILL_ROW => self.learn_skill(),
+            BROWSE_SKILL_ROW => self.show_skill(),
+            TOGGLE_SKILL_ROW => self.toggle_skill(),
             NAME_ROW => self.spec.name = None,
             r if r < FIRST_DETAIL => {
                 // A tap ticks an AUTO item with a random pick, or puts a ticked one back on AUTO.
@@ -427,6 +469,7 @@ impl App for AppMakerApp {
 
     fn on_enter(&mut self) {
         self.refresh_tests();
+        self.refresh_skills();
     }
 
     fn hint(&self) -> String {
@@ -445,6 +488,7 @@ impl App for AppMakerApp {
             match result {
                 Ok(res) => {
                     self.skill_job = None;
+                    self.refresh_skills();
                     self.status = match res {
                         Ok(path) => format!("Skill saved: {}", path.display()),
                         Err(e) => format!("Skill failed: {e}"),
@@ -475,6 +519,12 @@ impl App for AppMakerApp {
                 NAME_ROW => self.spec.name = Some(spec::resolve(&Spec { name: None, ..self.spec.clone() }, &mut self.rng).name),
                 r if (FIRST_ITEM..FIRST_DETAIL).contains(&r) => self.edit_item(r - FIRST_ITEM, input.knob2.signum()),
                 r if r >= FIRST_DETAIL => self.edit_detail(r - FIRST_DETAIL, input.knob2),
+                BROWSE_SKILL_ROW => {
+                    self.refresh_skills();
+                    if !self.skill_files.is_empty() {
+                        self.skill_idx = (self.skill_idx as i32 + input.knob2.signum()).rem_euclid(self.skill_files.len() as i32) as usize;
+                    }
+                }
                 TEST_ROW => {
                     self.refresh_tests();
                     if !self.tests.is_empty() {
