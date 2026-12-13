@@ -6,6 +6,7 @@ on:
       - gpt/app-maker-completion
     paths:
       - .github/workflows/app-maker-verify.yml
+      - tools/verify_app_maker.sh
   workflow_dispatch:
 
 permissions:
@@ -48,5 +49,5 @@ jobs:
         run: clang++ --version
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
-      - name: Verify App Maker in disposable build and data directories
+      - name: Verify desktop DSP compatibility and App Maker in disposable directories
         run: bash tools/verify_app_maker.sh
