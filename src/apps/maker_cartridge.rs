@@ -376,6 +376,37 @@ mod tests {
         assert!(!inbox.any_held());
         assert_eq!(state.step,0);
     }
+    #[test] fn designed_cartridge_persists_and_rejects_bad_bindings(){
+        let root=std::env::temp_dir().join(format!("maker-design-{}",std::process::id()));
+        let _=std::fs::remove_dir_all(&root);
+        let t=Template::example("effect").unwrap();
+        let mut d=UiDesign::example("effect").unwrap();
+        d.controls.swap(0,2);d.layout=Layout::Strips;d.accent=[250,120,40];
+        let dir=install_designed(&root,&t,None,Some(&d)).unwrap();
+        let restored=UiDesign::parse("effect",&std::fs::read_to_string(dir.join("ui.json")).unwrap()).unwrap();
+        assert_eq!(restored.controls,d.controls);
+        let preview=preview_design(&t,&restored).unwrap();
+        assert_eq!(preview.frame_rgba.len(),(preview.width*preview.height*4)as usize);
+        assert!(preview.frame_rgba.chunks_exact(4).any(|p|p[0]>200&&p[1]>80&&p[2]<80));
+        d.controls[0]=Control::Stop;
+        assert!(install_designed(&root,&t,None,Some(&d)).is_err());
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(),1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test] fn effect_panel_edits_real_engine_controls(){
+        let bus=Arc::new(AudioBus::new());
+        let own=bus.register("Effect");
+        let mut design=UiDesign::example("effect").unwrap();
+        design.controls.swap(0,2);
+        let mut a=Effect{panel:Panel::new(design),name:"Test".into(),kind:EffectKind::Drive,bus,own,
+            source:Arc::new(AtomicUsize::new(NO_SOURCE)),amount:Arc::new(AtomicF32::new(0.4)),
+            mix:Arc::new(AtomicF32::new(0.5)),list:ParamList::new()};
+        a.slint_pointer_pick(100.,100.);
+        a.slint_pointer_pick(600.,100.);
+        a.slint_pointer_pick(-1.,-1.);
+        assert_eq!(a.mix.get(),1.);
+        assert_eq!(a.amount.get(),0.4);
+    }
     #[test] fn sampler_assets_are_copied_and_failed_installs_cleaned_up(){
         let root=std::env::temp_dir().join(format!("maker-assets-{}",std::process::id()));let _=std::fs::remove_dir_all(&root);std::fs::create_dir_all(&root).unwrap();
         let wav=root.join("input.wav");
