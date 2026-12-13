@@ -39,6 +39,9 @@ def read_file(p, limit=MAX_FILE):
 def load_cart(folder, library=False, expected_id=None):
     folder = clean_dir(folder)
     manifest = tomllib.loads(read_file(folder / "manifest.toml", 65536).decode())
+    allowed_manifest = {"id", "name", "module", "category", "studio_tag", "description", "audio_outputs", "notes_in", "data", "audio_in", "note_outputs"}
+    if set(manifest) - allowed_manifest:
+        raise ValueError("Manifest contains unsupported fields")
     ident = manifest.get("id")
     if not isinstance(ident, str) or not ID.fullmatch(ident):
         raise ValueError("Not a generated App Maker cartridge ID")
@@ -56,6 +59,8 @@ def load_cart(folder, library=False, expected_id=None):
     elif module == "maker_cartridge" and data == "template.json":
         files.add("template.json")
         config = json.loads(read_file(folder / "template.json", 16384))
+        if not isinstance(config, dict):
+            raise ValueError("Template must be a JSON object")
         runtime = config.get("category")
         categories = {"effect": "effect", "effect_chain": "effect", "sequencer": "sequencer",
                       "sampler": "instrument", "visualizer": "utility"}
@@ -127,7 +132,7 @@ def save(source, sandbox, library):
 def import_app(package, build, apps_dir=None):
     package = clean_dir(package)
     receipt = json.loads(read_file(package / "package.json", 65536))
-    if receipt.get("format") != 1:
+    if not isinstance(receipt, dict) or receipt.get("format") != 1:
         raise ValueError("Unsupported package format")
     ident, runtime, payload = load_cart(package, library=True, expected_id=receipt.get("id"))
     if receipt.get("runtime") != runtime or receipt.get("sha256") != hashes(payload):
@@ -144,14 +149,27 @@ def import_app(package, build, apps_dir=None):
         if not maker.is_file():
             raise ValueError("Target lacks Maker cartridge runtime; update/rebuild target first")
         code = read_file(maker, 2 * 1024 * 1024).decode()
-        if runtime == "effect_chain" and "EffectChain" not in code:
-            raise ValueError("Target lacks the effect-chain runtime")
+        required = {"effect": "Template::Effect", "effect_chain": "Template::EffectChain",
+                    "sequencer": "Template::Sequencer", "sampler": "Template::Sampler",
+                    "visualizer": "Template::Visualizer"}
+        if required[runtime] not in code:
+            raise ValueError(f"Target lacks the {runtime} runtime")
+        cfg = json.loads(payload["template.json"])
+        kinds = [cfg.get("kind")] if runtime == "effect" else [s.get("kind") for s in cfg.get("stages", [])] if runtime == "effect_chain" else []
+        if kinds:
+            effects = source / "maker_cartridge/effects.rs"
+            catalog = read_file(effects, 2 * 1024 * 1024).decode() if effects.is_file() else code
+            if any(not isinstance(k, str) or f'"{k}"' not in catalog for k in kinds):
+                raise ValueError("Target source does not advertise every requested effect algorithm")
         # A source check is not a guarantee of matching binary or schema.
     dest_root = Path(apps_dir) if apps_dir else build / "saves" / "apps"
     dest_root.mkdir(parents=True, exist_ok=True)
     dest_root = clean_dir(dest_root)
     if dest_root == package or dest_root.is_relative_to(package):
         raise ValueError("Target cannot be inside the saved package")
+    workspace = root().resolve()
+    if dest_root == workspace or dest_root.is_relative_to(workspace):
+        raise ValueError("Import targets must be outside the App Maker workspace")
     if (build / "apps" / ident).exists() or (dest_root / ident).exists():
         raise ValueError("App ID already exists; existing app was not changed")
     return write_new(dest_root / ident, payload)
