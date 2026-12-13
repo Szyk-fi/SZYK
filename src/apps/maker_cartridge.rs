@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 #[path = "maker_cartridge/media.rs"]
 mod media;
 pub use media::VisualKind;
+#[path = "maker_cartridge/panel.rs"]
+mod panel;
+pub use panel::{UiDesign, Layout, Control};
+use panel::{Panel,Value,Pad,Edit};
 use std::{path::{Path, PathBuf}, sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}}};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -71,7 +75,11 @@ pub fn install(root: &Path, template: &Template) -> Result<PathBuf,String> {
 }
 pub fn sample_info(path:&Path)->Result<String,String>{media::wav_info(path)}
 pub fn install_with_asset(root: &Path, template: &Template, asset:Option<&Path>) -> Result<PathBuf,String> {
+    install_designed(root,template,asset,None)
+}
+pub fn install_designed(root:&Path,template:&Template,asset:Option<&Path>,design:Option<&UiDesign>)->Result<PathBuf,String>{
     template.validate()?;
+    if let Some(ui)=design{ui.validate(template.category())?;}
     if template.category()=="sampler" && asset.is_none(){return Err("Sampler requires a user-selected WAV file".into());}
     std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
     let base = crate::apps::app_maker::spec::slug(template.name());
@@ -97,7 +105,13 @@ pub fn install_with_asset(root: &Path, template: &Template, asset:Option<&Path>)
         if matches!(template,Template::Sampler{..}) {
             if let Err(e)=media::copy_wav(asset.expect("asset checked"),&dir.join("sample.wav")){let _=std::fs::remove_dir_all(&dir);return Err(e);}
         }
-        let result = std::fs::write(dir.join("template.json"), &json).and_then(|_|std::fs::write(dir.join("manifest.toml"),manifest));
+        let result = (|| -> Result<(),String>{
+            if let Some(ui)=design{
+                let json=serde_json::to_string_pretty(ui).map_err(|e|e.to_string())?;
+                std::fs::write(dir.join("ui.json"),json).map_err(|e|e.to_string())?;
+            }
+            std::fs::write(dir.join("template.json"), &json).and_then(|_|std::fs::write(dir.join("manifest.toml"),manifest)).map_err(|e|e.to_string())
+        })();
         if let Err(e) = result { let _ = std::fs::remove_dir_all(&dir); return Err(e.to_string()); }
         return Ok(dir);
     }
@@ -117,11 +131,41 @@ fn draw_rows(fb:&mut FrameBuffer,title:&str,rows:&[(String,String)],selected:usi
     let mut list=ParamList::new();list.selected=selected;
     list.draw_themed(fb,12,52,22,14,rows,Rgb565::new(31,50,8),Rgb565::new(20,40,20),Rgb565::new(4,14,20));
 }
+fn panel_for(dir:&Path,category:&str)->Result<Panel,String>{
+    let p=dir.join("ui.json");
+    let design=match std::fs::read_to_string(p){
+        Ok(s)=>UiDesign::parse(category,&s)?,
+        Err(e) if e.kind()==std::io::ErrorKind::NotFound=>UiDesign::example(category)?,
+        Err(e)=>return Err(e.to_string()),
+    };
+    Ok(Panel::new(design))
+}
+fn val(id:Control,label:&'static str,value:String,norm:Option<f32>)->Value{Value{id,label,value,norm}}
+fn percent(x:f32)->String{format!("{:.0}%",x*100.)}
+fn note_name(n:i16)->String{
+    if n<0{return "REST".into();}
+    format!("{}{}",["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"][n as usize%12],n/12-1)
+}
+pub fn preview_design(template:&Template,design:&UiDesign)->Result<crate::app::ScreenExtra,String>{
+    template.validate()?;design.validate(template.category())?;
+    let (values,pads):(Vec<Value>,Vec<Pad>)=match template{
+        Template::Effect{amount,mix,..}=>(vec![val(Control::Source,"SOURCE","Disconnected".into(),None),val(Control::Amount,"AMOUNT",percent(*amount),Some(*amount)),val(Control::Mix,"MIX",percent(*mix),Some(*mix))],vec![]),
+        Template::Sequencer{bpm,gate,notes,..}=>(vec![val(Control::Transport,"TRANSPORT","Stopped".into(),None),val(Control::Plays,"PLAYS","Disconnected".into(),None),val(Control::Bpm,"TEMPO",format!("{bpm:.0} BPM"),Some((*bpm-30.)/270.)),val(Control::Gate,"GATE",percent(*gate),Some((*gate-0.05)/0.9))],notes.iter().map(|n|Pad{label:note_name(*n),active:*n>=0,held:false}).collect()),
+        Template::Sampler{gain,root,..}=>(vec![val(Control::Level,"LEVEL",percent(*gain),Some(*gain)),val(Control::Stop,"STOP","All voices".into(),None)],(0..16).map(|i|Pad{label:note_name(*root as i16+i),active:true,held:false}).collect()),
+        _=>return Err("This category has its own visualizer canvas".into()),
+    };
+    Ok(Panel::new(design.clone()).screen(template.name(),"LAYOUT PREVIEW - NOT LIVE AUDIO",&values,&pads))
+}
+
 struct Effect {
-    name:String, kind:EffectKind, bus:Arc<AudioBus>, own:Arc<Mutex<Vec<f32>>>,
+    panel:Panel,name:String, kind:EffectKind, bus:Arc<AudioBus>, own:Arc<Mutex<Vec<f32>>>,
     source:Arc<AtomicUsize>, amount:Arc<AtomicF32>, mix:Arc<AtomicF32>, list:ParamList,
 }
 impl Effect {
+    fn values(&self)->Vec<Value>{
+        let a=self.amount.get();let m=self.mix.get();
+        vec![val(Control::Source,"SOURCE",self.bus.source_name(self.source.load(Ordering::Relaxed)),None),val(Control::Amount,"AMOUNT",percent(a),Some(a)),val(Control::Mix,"MIX",percent(m),Some(m))]
+    }
     fn rows(&self)->Vec<(String,String)> {
         vec![("Source".into(),self.bus.source_name(self.source.load(Ordering::Relaxed))),("Type".into(),self.kind.label().into()),("Amount".into(),format!("{:.0}%",self.amount.get()*100.)),("Mix".into(),format!("{:.0}%",self.mix.get()*100.))]
     }
@@ -137,7 +181,18 @@ impl App for Effect {
             3=>self.mix.set((self.mix.get()+d as f32*0.02).clamp(0.,1.)), _=>{}
         }
     }
-    fn draw(&mut self,fb:&mut FrameBuffer){draw_rows(fb,&self.name,&self.rows(),self.list.selected);}
+    fn draw(&mut self,fb:&mut FrameBuffer){self.panel.draw(fb,&self.name,self.kind.label(),&self.values(),&[]);}
+    fn slint_extra(&mut self)->crate::app::SlintExtra{
+        let values=self.values();crate::app::SlintExtra::Screen(self.panel.screen(&self.name,self.kind.label(),&values,&[]))
+    }
+    fn slint_pointer_pick(&mut self,x:f32,y:f32){
+        let v=self.values();
+        match self.panel.touch(&v,false,x,y){
+            Some(Edit::Step(Control::Source,d))=>{let cur=self.source.load(Ordering::Relaxed);self.source.store(self.bus.cycle_excluding(cur,d,&self.own),Ordering::Relaxed);}
+            Some(Edit::Set(Control::Amount,n))=>self.amount.set(n),
+            Some(Edit::Set(Control::Mix,n))=>self.mix.set(n),_=>{}
+        }
+    }
     fn slint_rows(&self)->Vec<(String,String,bool)>{self.rows().into_iter().map(|(a,b)|(a,b,false)).collect()}
     fn slint_selected(&self)->usize{self.list.selected}
     fn audio_input_source(&self,port:usize)->Option<Option<usize>> { (port==0).then(||crate::audio_bus::source_opt(self.source.load(Ordering::Relaxed))) }
@@ -194,8 +249,16 @@ impl SeqState {
         }
     }
 }
-struct Sequence {name:String,id:String,bus:Arc<NoteBus>,state:Arc<Mutex<SeqState>>,list:ParamList,held:[bool;16]}
+struct Sequence {panel:Panel,name:String,id:String,bus:Arc<NoteBus>,state:Arc<Mutex<SeqState>>,list:ParamList,held:[bool;16]}
 impl Sequence {
+    fn performance(&self)->(Vec<Value>,Vec<Pad>){
+        let (running,route,bpm,gate,notes,step)={let s=self.state.lock().unwrap();(s.running,s.out.route(),s.bpm,s.gate,s.notes,s.step)};
+        (vec![val(Control::Transport,"TRANSPORT",if running{"Playing".into()}else{"Stopped".into()},None),
+        val(Control::Plays,"PLAYS",self.bus.route_name(route),None),
+        val(Control::Bpm,"TEMPO",format!("{bpm:.0} BPM"),Some((bpm-30.)/270.)),
+        val(Control::Gate,"GATE",percent(gate),Some((gate-0.05)/0.9))],
+        notes.iter().enumerate().map(|(i,n)|Pad{label:note_name(*n),active:*n>=0,held:running&&i==(step+15)%16}).collect())
+    }
     fn rows(&self)->Vec<(String,String)>{
         let (running,route,bpm,gate,notes)={let s=self.state.lock().unwrap();(s.running,s.out.route(),s.bpm,s.gate,s.notes)};
         let mut rows=vec![("Transport".into(),(if running{"Playing"}else{"Stopped"}).into()),("Plays".into(),self.bus.route_name(route)),("BPM".into(),format!("{bpm:.0}")),("Gate".into(),format!("{:.0}%",gate*100.))];
@@ -218,7 +281,26 @@ impl App for Sequence {
         for i in 0..16 {if input.grid[i]&&!self.held[i]{s.notes[i]=if s.notes[i]<0{60}else{-1};}}
         self.held=input.grid;
     }
-    fn draw(&mut self,fb:&mut FrameBuffer){draw_rows(fb,&self.name,&self.rows(),self.list.selected);}
+    fn draw(&mut self,fb:&mut FrameBuffer){let (v,p)=self.performance();self.panel.draw(fb,&self.name,"TAP STEPS / KNOB EDITS PITCH",&v,&p);}
+    fn slint_extra(&mut self)->crate::app::SlintExtra{
+        let (v,p)=self.performance();crate::app::SlintExtra::Screen(self.panel.screen(&self.name,"TAP STEPS / KNOB EDITS PITCH",&v,&p))
+    }
+    fn slint_pointer_pick(&mut self,x:f32,y:f32){
+        let (v,_)=self.performance();let Some(e)=self.panel.touch(&v,true,x,y)else{return;};
+        let mut s=self.state.lock().unwrap();
+        match e{
+            Edit::Press(Control::Transport)=>{if s.running{s.stop()}else{s.running=true;}},
+            Edit::Step(Control::Plays,d)=>{let next=self.bus.step_route(s.out.route(),d,&self.id,false);s.out.all_off();s.out.set_route(next);},
+            Edit::Set(Control::Bpm,n)=>s.bpm=(30.+n*270.).round(),
+            Edit::Set(Control::Gate,n)=>s.gate=0.05+n*0.9,
+            Edit::Pad(i)=>{self.list.selected=i+4;s.notes[i]=if s.notes[i]<0{60}else{-1};},
+            _=>{}
+        }
+    }
+    fn grid_led_overlay(&self)->[crate::led_output::PadColor;16]{
+        use crate::led_output::PadColor;let s=self.state.lock().unwrap();
+        std::array::from_fn(|i|if s.running&&i==(s.step+15)%16{PadColor::Red}else if s.notes[i]>=0{PadColor::Green}else{PadColor::Off})
+    }
     fn slint_rows(&self)->Vec<(String,String,bool)>{self.rows().into_iter().map(|(a,b)|(a,b,false)).collect()}
     fn slint_selected(&self)->usize{self.list.selected}
     fn running(&self)->Option<bool>{Some(self.state.lock().unwrap().running)}
@@ -238,15 +320,20 @@ pub fn create(ctx:&crate::app::AppContext,id:&str)->Box<dyn App>{
     match result {
         Ok(Template::Effect{kind,amount,mix,..}) if m.category=="effect"=>{
             let bus=ctx.get::<AudioBus>();let own=bus.index_of(&m.name).and_then(|i|bus.peek(i)).unwrap_or_else(||bus.register(&m.name));
-            Box::new(Effect{name:m.name.clone(),kind,bus,own,source:Arc::new(AtomicUsize::new(NO_SOURCE)),amount:Arc::new(AtomicF32::new(amount)),mix:Arc::new(AtomicF32::new(mix)),list:ParamList::new()})
+            let panel=match panel_for(&m.dir,"effect"){Ok(p)=>p,Err(e)=>return Box::new(Invalid(e))};
+            Box::new(Effect{panel,name:m.name.clone(),kind,bus,own,source:Arc::new(AtomicUsize::new(NO_SOURCE)),amount:Arc::new(AtomicF32::new(amount)),mix:Arc::new(AtomicF32::new(mix)),list:ParamList::new()})
         }
         Ok(Template::Sequencer{bpm,notes,velocity,gate,..}) if m.category=="sequencer"=>{
             let bus=ctx.get::<NoteBus>();let out=bus.register_source_routed(&m.name,NONE);
-            Box::new(Sequence{name:m.name.clone(),id:id.into(),bus,state:Arc::new(Mutex::new(SeqState{out,running:false,bpm,notes,velocity,gate,step:0,remaining:0.})),list:ParamList::new(),held:[false;16]})
+            let panel=match panel_for(&m.dir,"sequencer"){Ok(p)=>p,Err(e)=>return Box::new(Invalid(e))};
+            Box::new(Sequence{panel,name:m.name.clone(),id:id.into(),bus,state:Arc::new(Mutex::new(SeqState{out,running:false,bpm,notes,velocity,gate,step:0,remaining:0.})),list:ParamList::new(),held:[false;16]})
         }
         Ok(Template::Sampler{root,gain,reverse,..}) if m.category=="instrument"=>{
             match media::load_wav(&m.dir.join("sample.wav")){
-                Ok(sample)=>Box::new(media::Sampler::new(m.name.clone(),sample,root,reverse,gain)),
+                Ok(sample)=>{
+                    let panel=match panel_for(&m.dir,"sampler"){Ok(p)=>p,Err(e)=>return Box::new(Invalid(e))};
+                    Box::new(media::Sampler::with_panel(m.name.clone(),sample,root,reverse,gain,panel))
+                },
                 Err(e)=>Box::new(Invalid(format!("Cannot load sample: {e}"))),
             }
         }
