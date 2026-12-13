@@ -21,6 +21,8 @@ slint::slint! {
         in property <string> audio-status;
         in property <string> validation-report: "Generate an instrument to run its offline checks.";
         in property <bool> validating;
+        in property <bool> scanning-models;
+        in property <string> model-status: "Discover installed models from Ollama.";
         in property <float> level;
         in property <bool> busy;
         in property <bool> researching;
@@ -32,6 +34,8 @@ slint::slint! {
         callback save-settings();
         callback research();
         callback validate-patch();
+        callback scan-models();
+        callback next-model();
         callback pad(int, bool);
 
         VerticalLayout {
@@ -76,6 +80,11 @@ slint::slint! {
                         Text { text: "OLLAMA CONNECTION"; color: #aab5c5; font-size: 12px; }
                         LineEdit { text <=> root.host; placeholder-text: "http://127.0.0.1:11434"; }
                         LineEdit { text <=> root.model; placeholder-text: "Ollama model name"; }
+                        HorizontalLayout {
+                            Button { text: root.scanning-models ? "SCANNING..." : "FIND MODELS"; enabled: !root.scanning-models; clicked => { root.scan-models(); } }
+                            Button { text: "NEXT MODEL"; enabled: !root.scanning-models && !root.busy; clicked => { root.next-model(); } }
+                        }
+                        Text { text: root.model-status; color: #aab5c5; wrap: word-wrap; font-size: 11px; }
                         Button { text: "SAVE BRIEF / APPLY MODEL"; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.save-settings(); } }
                         Text { text: "03   RESEARCH & SKILLS"; color: #e0b65a; font-weight: 700; }
                         LineEdit { text <=> root.topic; placeholder-text: "e.g. granular synthesis"; }
@@ -158,6 +167,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let held = Rc::new(RefCell::new([false;16]));
     let worker: Rc<RefCell<Option<mpsc::Receiver<ResearchResult>>>> = Rc::default();
     let validator: Rc<RefCell<Option<mpsc::Receiver<String>>>> = Rc::default();
+    let model_scan: Rc<RefCell<Option<mpsc::Receiver<Result<Vec<String>, String>>>>> = Rc::default();
+    let installed_models: Rc<RefCell<Vec<String>>> = Rc::default();
 
     {
         let held = held.clone();
@@ -232,6 +243,33 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    {
+        let scan = model_scan.clone(); let weak = ui.as_weak();
+        ui.on_scan_models(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if scan.borrow().is_some() { return; }
+            let host = ui.get_host().trim().to_string();
+            let (tx, rx) = mpsc::channel();
+            match std::thread::Builder::new().name("app-maker-models".into()).spawn(move || {
+                let _ = tx.send(AppMakerApp::desktop_installed_models(&host));
+            }) {
+                Ok(_) => { *scan.borrow_mut() = Some(rx); ui.set_scanning_models(true); ui.set_model_status("Connecting to Ollama...".into()); }
+                Err(e) => ui.set_model_status(format!("Cannot start scan: {e}").into()),
+            }
+        });
+    }
+    {
+        let models = installed_models.clone(); let weak = ui.as_weak();
+        ui.on_next_model(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let models = models.borrow();
+            if models.is_empty() { ui.set_model_status("Find installed models first.".into()); return; }
+            let current = ui.get_model();
+            let next = models.iter().position(|m| m == current.as_str()).map(|i| (i+1)%models.len()).unwrap_or(0);
+            ui.set_model(models[next].as_str().into());
+            ui.set_model_status(format!("Model {}/{} selected; save to keep it.", next+1, models.len()).into());
+        });
+    }
     let timer = Timer::default();
     {
         let app = app.clone(); let weak = ui.as_weak(); let held = held.clone(); let worker = worker.clone();
@@ -248,6 +286,25 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                     Err(mpsc::TryRecvError::Disconnected) => {
                         *worker.borrow_mut() = None; ui.set_researching(false); ui.set_research_status("Research worker stopped.".into());
+                    }
+                    Err(mpsc::TryRecvError::Empty) => {}
+                }
+            }
+            let scan_result = model_scan.borrow().as_ref().map(|r| r.try_recv());
+            if let Some(result) = scan_result {
+                match result {
+                    Ok(out) => {
+                        *model_scan.borrow_mut() = None; ui.set_scanning_models(false);
+                        match out {
+                            Ok(models) => {
+                                ui.set_model_status(format!("Connected: {} installed model(s).", models.len()).into());
+                                *installed_models.borrow_mut() = models;
+                            }
+                            Err(e) => { installed_models.borrow_mut().clear(); ui.set_model_status(format!("Ollama: {e}").into()); }
+                        }
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        *model_scan.borrow_mut() = None; ui.set_scanning_models(false); ui.set_model_status("Model scan stopped.".into());
                     }
                     Err(mpsc::TryRecvError::Empty) => {}
                 }
