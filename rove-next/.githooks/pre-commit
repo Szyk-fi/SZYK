@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+root=$(git rev-parse --show-toplevel)
+if git diff --cached --name-only -- | grep -q '^rove-next/'; then
+    exec python3 "$root/rove-next/harness/check.py" fast
+fi
