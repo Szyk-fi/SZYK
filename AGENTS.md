@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: ChatGPT: dedicated App Maker desktop editor
+- Added `examples/app_maker_desktop.rs`: independent Slint window with the existing AppMakerApp checklist, creative brief, Ollama host/model fields, Python research collection worker, skill preview, real audio engine and 16 audition pads. It does not initialize the full device registry, GPU lab or MIDI subsystems. Normal startup uses software rendering unless SLINT_BACKEND is set.
+- App Maker now exposes desktop settings, preview and state helpers; checklist edits are blocked while an Ollama job is running so the answer cannot overwrite intervening edits. Added regression test for desktop text/settings. The macOS installer builds the dedicated example once and the installed launcher starts that binary directly.
+- Previous continuation updates on this branch: current display profile discovers installed cartridges; direct --app-maker simulator flag; topic-only Wikipedia discovery; skills browsing, toggle, preview, source attribution and revision files; launcher logs and errors.
+- Not yet compiled or run here (no local Rust toolchain or Mac runtime). Validate with cargo test --lib app_maker and cargo check --release --example app_maker_desktop; launch from terminal before reinstalling. Desktop model choice is session-only. Still missing generalized code generation, skill full-text editing/import/export, live model discovery, and comprehensive validation. Do not merge an unverified revision into main.
+
 ### 2026-12-13: ChatGPT: App Maker continuation (branch `gpt/app-maker-completion`)
 - Max requested takeover of Claude's App Maker branch. Added skills.rs, LEARN SKILL action, bounded relevant-note retrieval for ASK OLLAMA, explicit-source HTTPS text collector, and macOS simulator launcher installer.
 - Skills default to the sibling skills directory of the SD apps directory; ROVE_SKILLS_DIR overrides it. Collector is user-seeded, not autonomous topic discovery. The launcher opens the existing simulator, not a separate native editor.
