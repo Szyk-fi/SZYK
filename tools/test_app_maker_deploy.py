@@ -89,6 +89,62 @@ class DeployTests(unittest.TestCase):
                 deploy.replace(self.build, self.old, self.new, offline=True)
         self.assert_installed(self.old)
 
+    def interrupted(self):
+        # Reproduce the on-disk state after the first rename, without
+        # forcibly killing the test process or writing to a real installation.
+        backup = deploy.replace(self.build, self.old, self.new, offline=True)
+        txn = backup.parent.parent
+        self.installed.rename(txn / "staged" / self.installed.name)
+        return txn, backup
+
+    def test_transaction_inventory_and_recovery(self):
+        txn, backup = self.interrupted()
+        row = deploy.transaction_info(self.build, txn)
+        self.assertEqual(row["status"], "recoverable")
+        self.assertTrue(row["backup_verified"])
+        self.assertTrue(row["staged_verified"])
+        self.assertEqual(deploy.transactions(self.build)[0]["status"], "recoverable")
+        with self.assertRaisesRegex(ValueError, "offline"):
+            deploy.recover(self.build, txn)
+        self.assertFalse(self.installed.exists())
+        self.assertEqual(deploy.recover(self.build, txn, offline=True), self.installed)
+        self.assert_installed(self.old)
+        self.assertEqual(deploy.transaction_info(self.build, txn)["status"], "previous_installed")
+        self.assertFalse(backup.exists())
+        self.assertTrue((txn / "staged" / self.installed.name).is_dir())
+
+    def test_recovery_never_replaces_existing_install(self):
+        backup = deploy.replace(self.build, self.old, self.new, offline=True)
+        txn = backup.parent.parent
+        self.assertEqual(deploy.transaction_info(self.build, txn)["status"], "deployed")
+        with self.assertRaisesRegex(ValueError, "missing installed"):
+            deploy.recover(self.build, txn, offline=True)
+        self.assert_installed(self.new)
+
+    def test_tampered_backup_cannot_be_recovered(self):
+        txn, backup = self.interrupted()
+        (backup / "template.json").write_text("{}")
+        self.assertEqual(deploy.transaction_info(self.build, txn)["status"], "manual_review")
+        with self.assertRaisesRegex(ValueError, "verified backup"):
+            deploy.recover(self.build, txn, offline=True)
+        self.assertFalse(self.installed.exists())
+
+    def test_foreign_transaction_and_builtin_rejected(self):
+        txn, backup = self.interrupted()
+        foreign = self.root / "elsewhere"
+        txn.rename(foreign)
+        with self.assertRaisesRegex(ValueError, "directly inside"):
+            deploy.recover(self.build, foreign, offline=True)
+        foreign.rename(txn)
+        (self.build / "apps/made_test").mkdir()
+        with self.assertRaisesRegex(ValueError, "built-in"):
+            deploy.recover(self.build, txn, offline=True)
+        self.assertFalse(self.installed.exists())
+
+    def test_empty_transaction_inventory_is_read_only(self):
+        self.assertEqual(deploy.transactions(self.build), [])
+        self.assertFalse((self.build / "saves/.app-maker-deploy").exists())
+
     def test_output_collision_and_unsupported_runtime_rejected(self):
         (self.other / "manifest.toml").write_text('audio_outputs=["Test"]\n')
         with self.assertRaisesRegex(ValueError, "Existing app uses"):
