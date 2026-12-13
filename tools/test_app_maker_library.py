@@ -144,6 +144,41 @@ class LibraryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside the App Maker workspace"):
                 lib.import_app(saved, self.build, dest)
         self.assertFalse(dest.exists())
+    def test_checkout_archives_as_same_family_with_parent(self):
+        v1 = self.save()
+        copy = lib.checkout(v1, self.sandbox, self.library)
+        self.config["gain"] = .3
+        (copy / "template.json").write_text(json.dumps(self.config))
+        v2 = lib.save(copy, self.sandbox, self.library)
+        self.assertEqual(v2, v1.parent / "v0002")
+        self.assertEqual(lib.read_revision(v2)[0], "made_night")
+        self.assertEqual(json.loads((v2 / "package.json").read_text())["parent"]["revision"], 1)
+        self.assertFalse((v2 / "lineage.json").exists())
+        self.assertEqual(json.loads((v1 / "template.json").read_text())["gain"], .8)
+    def test_explicit_parent_for_new_working_folder(self):
+        v1 = self.save()
+        copy = lib.checkout(v1, self.sandbox, self.library)
+        (copy / "lineage.json").unlink()
+        v2 = lib.save(copy, self.sandbox, self.library, parent=v1)
+        self.assertEqual(v2.parent, v1.parent)
+        self.assertEqual(lib.read_revision(v2)[0], "made_night")
+    def test_parent_runtime_mismatch_is_rejected(self):
+        v1 = self.save()
+        self.config = {"category": "effect", "name": "Night", "kind": "drive", "amount": .5, "mix": .5}
+        self.write_config()
+        with self.assertRaisesRegex(ValueError, "runtime differs"):
+            lib.save(self.cart, self.sandbox, self.library, parent=v1)
+    def test_catalog_search_and_corruption(self):
+        v1 = self.save()
+        v2 = self.save()
+        rows = lib.catalog(self.library, "effect_chain")
+        self.assertEqual([r["revision"] for r in rows], ["v0002", "v0001"])
+        self.assertTrue(all(r["integrity"] == "verified" for r in rows))
+        (v2 / "template.json").write_text("{}")
+        rows = lib.catalog(self.library, "night")
+        self.assertEqual(rows[0]["integrity"], "invalid")
+        self.assertEqual(rows[1]["integrity"], "verified")
+        self.assertEqual(lib.catalog(self.library, "nonexistent"), [])
     def test_run_commands_are_not_exported(self):
         (self.cart / "RUN.txt").write_text('do not export commands')
         v = self.save()
