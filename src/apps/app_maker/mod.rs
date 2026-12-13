@@ -188,6 +188,13 @@ impl AppMakerApp {
         Ok(())
     }
 
+    pub fn desktop_installed_models(host: &str) -> Result<Vec<String>, String> {
+        if !host.starts_with("http://") || host.chars().any(char::is_whitespace) || host.len() > 512 {
+            return Err("Use a valid http:// Ollama address".into());
+        }
+        ollama::installed_models(host)
+    }
+
     pub fn desktop_busy(&self) -> bool { self.job.is_some() || self.skill_job.is_some() }
 
     pub fn desktop_level(&self) -> f32 { self.shared.level.get().clamp(0.0, 1.0) }
