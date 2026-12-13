@@ -2,7 +2,13 @@
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 app="${1:-$HOME/Applications/ROVE App Maker.app}"
+cd "$repo"
+target="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
+cargo build --release --example slint_home_live
+binary="$target/release/examples/slint_home_live"
+test -x "$binary"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+printf '%s\n' "$binary" > "$app/Contents/Resources/binary.txt"
 printf '%s\n' "$repo" > "$app/Contents/Resources/repo.txt"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -23,7 +29,15 @@ repo="$(cat "$(dirname "$0")/../Resources/repo.txt")"
 mkdir -p "$HOME/Library/Logs/ROVE"
 exec >> "$HOME/Library/Logs/ROVE/app-maker.log" 2>&1
 cd "$repo"
-exec cargo run --release --example slint_home_live -- --app-maker --view pixel-perfect
+binary="$(cat "$(dirname "$0")/../Resources/binary.txt")"
+if [[ ! -x "$binary" ]]; then
+    /usr/bin/osascript -e 'display alert "ROVE executable missing" message "Run the App Maker installer from the repository again."'
+    exit 1
+fi
+if ! "$binary" --app-maker --view pixel-perfect; then
+    /usr/bin/osascript -e 'display alert "ROVE startup failed" message "See ~/Library/Logs/ROVE/app-maker.log for details."'
+    exit 1
+fi
 LAUNCH
 chmod +x "$app/Contents/MacOS/launch"
 echo "Installed $app (opens App Maker directly in the ROVE simulator)."
