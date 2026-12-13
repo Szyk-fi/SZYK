@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: ChatGPT: typed effects and step-sequencer cartridges
+- Added `src/apps/maker_cartridge.rs`, an auto-registered factory for data-only effect and sequencer manifests. Supported DSP: mono bus low-pass filter, tremolo, soft-clipping drive with amount/wet mix; sequencer: 16 sixteenth-note steps, rests, MIDI pitches, tempo, velocity, gate duration and NoteBus route. No arbitrary code execution. Configurations are checked on load and install; installs reserve a fresh directory.
+- Desktop now has an Effects / Sequencers workshop, example configurations, editable JSON, Ollama structured generation using enabled skills, configuration check and installation. Synth workshop remains unchanged. Effects and sequences are auditioned in ROVE after restart, not in the desktop audition pads.
+- Added tests for configuration bounds, serialization, manifest/factory registration, duplicate installs, effect math and sequencer timing/stop note release.
+- Not compiled or runtime-tested in this session: container has no cargo/rustc and the Mac terminal is not accessible. Run cargo test --lib maker_cartridge, cargo test --lib app_maker, cargo check --release --example app_maker_desktop and cargo check --release --example slint_home_live. Do not merge until validated. Initial sequencer uses its own tempo (no transport sync), and effect uses the existing mono bus and bus lookup; no stereo DSP, full RT timing assurance or hardware performance claims. Runtime UI is generic parameter rows, not a bespoke production interface. Samplers, visualizers and general app generation remain open.
+
 ### 2026-12-13: ChatGPT: desktop model management and instrument smoke tests
 - Persist Ollama host/model in the desktop workspace (environment overrides still take precedence at startup), expose installed-model discovery via GET /api/tags, add asynchronous FIND MODELS / NEXT MODEL controls.
 - Add a dedicated validation worker and report: compile the generated patch, audition two pads at 48 kHz, report peak and late release peak and finite samples. The smoke test is not a hardware performance certification and does not gate cartridge installation.
