@@ -88,6 +88,11 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: ChatGPT: sandbox startup preflight and independent Rust validation
+- Reworked examples/app_maker_desktop/workspace.rs to inspect all components below canonical HOME and resolve prospective production paths through existing ancestors before any mkdir. Reject workspace symlink/file ancestors, missing-path overlaps, production ancestor aliases, and existing unsafe sandbox/library entries. Existing environment overrides still applied only after successful preflight. Does not provide OS-level security or protection against concurrent malicious path changes.
+- Added .github/workflows/app-maker-workspace.yml: separate lightweight rustc --test job, no Cargo/vendor DSP build or production directories. Run 49126203244, head 64aee3ae0dc04439b9f209851e29bb682c9999a3, job 151118420746 completed SUCCESS: 5/5 actual Rust tests passed, including three new path regressions. URL https://github.com/Szyk-fi/SZYK/actions/runs/49126203244.
+- Third full repository CI run 49124805140 still in progress at last inspection, 44 Python tests passed, Rust native/compile step running. No full Rust/Slint verdict. Workspace changes postdate that snapshot, verified independently only. No user production files changed or main merged.
+
 ### 2026-12-13: ChatGPT: second native compiler blocker and scoped host verification
 - CI run 49120356405 completed: package job succeeded, Rust job failed in native Yarns dependency (stmlib/dsp/dsp.h:154, invalid ARM asm constraint '=w' on x86_64). Clang moved past the previous Clouds narrowing error. Yarns defines intentionally omit TEST for MIDI/SysEx, so do not blanket-enable it.
 - Verification runner now changes only the two exact stmlib TEST guards for Clip16/ClipU16 and Sqrt to select existing portable implementations on non-ARM32 hosts, with fail-closed matching. This is a disposable checkout modification, not a committed vendor-submodule or production DSP change. Added a pre-Cargo C++ compile/run smoke test of these functions with TEST unset. Workflow triggers on verifier changes too. Docs warn about vendor changes.
