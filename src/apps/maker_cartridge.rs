@@ -48,6 +48,7 @@ impl Template {
     }
 }
 pub fn parse(text: &str) -> Result<Template,String> {
+    if text.len() > 16384 { return Err("Template exceeds 16 KiB".into()); }
     let t: Template = serde_json::from_str(text).map_err(|e|e.to_string())?;
     t.validate()?;
     Ok(t)
@@ -171,9 +172,9 @@ impl SeqState {
 struct Sequence {name:String,id:String,bus:Arc<NoteBus>,state:Arc<Mutex<SeqState>>,list:ParamList,held:[bool;16]}
 impl Sequence {
     fn rows(&self)->Vec<(String,String)>{
-        let s=self.state.lock().unwrap();
-        let mut rows=vec![("Transport".into(),if s.running{"Playing"}else{"Stopped"}.into()),("Plays".into(),self.bus.route_name(s.out.route())),("BPM".into(),format!("{:.0}",s.bpm)),("Gate".into(),format!("{:.0}%",s.gate*100.))];
-        rows.extend(s.notes.iter().enumerate().map(|(i,n)|(format!("Step {:02}",i+1),if *n<0{"Rest".into()}else{n.to_string()})));rows
+        let (running,route,bpm,gate,notes)={let s=self.state.lock().unwrap();(s.running,s.out.route(),s.bpm,s.gate,s.notes)};
+        let mut rows=vec![("Transport".into(),(if running{"Playing"}else{"Stopped"}).into()),("Plays".into(),self.bus.route_name(route)),("BPM".into(),format!("{bpm:.0}")),("Gate".into(),format!("{:.0}%",gate*100.))];
+        rows.extend(notes.iter().enumerate().map(|(i,n)|(format!("Step {:02}",i+1),if *n<0{"Rest".into()}else{n.to_string()})));rows
     }
 }
 impl App for Sequence {
@@ -236,10 +237,29 @@ mod tests {
             for i in 0..10000 {let x=(i as f32*0.07).sin();let y=effect_sample(kind,x,0.8,1.,48000.,&mut state,&mut phase);assert!(y.is_finite()&&y.abs()<=1.);assert_eq!(effect_sample(kind,x,0.8,0.,48000.,&mut state,&mut phase),x);}
         }
     }
+    #[test] fn sequencer_routes_notes_and_releases_on_stop(){
+        let bus=NoteBus::new();
+        let slot=bus.declare_instrument("target","Target").unwrap();
+        let mut state=SeqState{out:bus.register_source_routed("Sequence",NONE),running:true,bpm:120.,notes:[60;16],velocity:100,gate:0.5,step:0,remaining:0.};
+        state.out.set_route(slot);
+        state.render(1,48000.);
+        let inbox=bus.inbox(slot).unwrap();
+        assert!(inbox.any_held());
+        assert_eq!(inbox.strike_total(),1);
+        state.render(2999,48000.);
+        assert!(!inbox.any_held());
+        state.render(3001,48000.);
+        assert_eq!(inbox.strike_total(),2);
+        assert!(inbox.any_held());
+        state.stop();
+        assert!(!inbox.any_held());
+        assert_eq!(state.step,0);
+    }
     #[test] fn cartridges_have_real_registry_manifest_and_do_not_overwrite(){
         let root=std::env::temp_dir().join(format!("maker-typed-{}",std::process::id()));let _=std::fs::remove_dir_all(&root);
         let t=Template::example("effect").unwrap();assert_ne!(install(&root,&t).unwrap(),install(&root,&t).unwrap());install(&root,&Template::example("sequencer").unwrap()).unwrap();
         let m=crate::manifest::discover(&root);assert_eq!(m.len(),3);assert!(m.iter().all(|m|m.module()=="maker_cartridge"&&parse(&std::fs::read_to_string(m.data_path().unwrap()).unwrap()).is_ok()));
+        assert!(crate::apps::FACTORIES.iter().any(|(id,_)|*id=="maker_cartridge"));
         std::fs::remove_dir_all(root).unwrap();
     }
 }
