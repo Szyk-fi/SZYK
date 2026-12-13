@@ -78,7 +78,10 @@ fn prepared_graph_events_processing_and_rewire_do_not_allocate_or_free() {
         }
         black_box((&left, &right, &mut graph, &mut next));
     });
-    assert_eq!(measured.count_total, 0, "callback allocations: {measured:?}");
+    assert_eq!(
+        measured.count_total, 0,
+        "callback allocations: {measured:?}"
+    );
     assert_eq!(measured.count_current, 0, "callback frees: {measured:?}");
     assert_eq!(measured.bytes_total, 0);
     assert_eq!(measured.bytes_current, 0);
