@@ -409,6 +409,25 @@ impl App for LiquidLight{
    _=>{}
   }
  }
+ fn reset_row(&mut self,row:usize)->bool{
+  if row==16{self.mirror=0;self.set("mirror",0.);return true;}
+  false
+ }
+ fn slint_row_shapes(&self)->Vec<crate::app::RowShape>{
+  use crate::app::RowShape as S;
+  let rows=self.slint_rows();let mut shapes=crate::app::shapes_from_text(&rows);
+  for (i,(label,_,_)) in rows.iter().enumerate(){shapes[i]=match label.as_str(){
+   "LAYER B ROTATION"=>S::slider(self.optics[6] as f32,-314.,314.),
+   "CUSTOM RED"=>S::slider(self.rgb[0] as f32,0.,255.),
+   "CUSTOM GREEN"=>S::slider(self.rgb[1] as f32,0.,255.),
+   "CUSTOM BLUE"=>S::slider(self.rgb[2] as f32,0.,255.),
+   "CHECKPOINT SLOT"=>S::choice(self.set_slot,8),
+   "STRETCH ANGLE"=>S::slider(self.stretch_angle as f32,-180.,180.),
+   "CONTROL BANK"=>S::choice(self.bank,19),
+   "CONTROL FOCUS"=>S::choice(self.focus,self.bank_count()),
+   _=>shapes[i].clone(),
+  };}shapes
+ }
  fn slint_selected(&self)->usize{self.selected}
  fn slint_rows(&self)->Vec<(String,String,bool)>{
   [("PROJECTOR",self.status.clone()),("WHEEL SPEED",format!("{}%",self.speed)),("VISCOSITY",format!("{}%",self.viscosity)),("DYE DENSITY",format!("{}%",self.density)),("LENS ZOOM",format!("{}%",self.zoom)),("DYE SET",PALETTES[self.palette].into()),("AGITATION",format!("{}%",self.agitation)),("FILM GRAIN",format!("{}%",self.grain)),("VIEW MODE",VIEWS[self.view].into()),("FREEZE",if self.pause{"ON"}else{"OFF"}.into()),("BLACKOUT",if self.black{"ON"}else{"OFF"}.into()),("NEW LIQUID PLATE","SELECT".into()),("GLASS PROFILE",PLATES[self.plate].into()),("RIPPLE GLASS",format!("{}%",self.ripple)),("COLOUR WHEEL",format!("{}%",self.wheel)),("SECOND PROJECTOR",format!("{}%",self.layer)),("MIRROR WHEEL",MIRRORS[self.mirror].into()),("ADD DYE A","SELECT".into()),("ADD DYE B","SELECT".into()),("ADD DYE C","SELECT".into()),("ADD CLEAR BUBBLES","SELECT".into()),("PERFORMANCE PRESET",PRESETS[self.preset].into()),
