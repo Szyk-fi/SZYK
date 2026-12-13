@@ -129,7 +129,7 @@ def save(source, sandbox, library):
             continue
     raise ValueError("Too many revisions")
 
-def import_app(package, build, apps_dir=None):
+def read_revision(package):
     package = clean_dir(package)
     receipt = json.loads(read_file(package / "package.json", 65536))
     if not isinstance(receipt, dict) or receipt.get("format") != 1:
@@ -137,6 +137,38 @@ def import_app(package, build, apps_dir=None):
     ident, runtime, payload = load_cart(package, library=True, expected_id=receipt.get("id"))
     if receipt.get("runtime") != runtime or receipt.get("sha256") != hashes(payload):
         raise ValueError("Package checksum or runtime mismatch")
+    return ident, runtime, payload
+
+def checkout(package, sandbox, library):
+    """Make an editable copy. A collision forks to a distinct app ID."""
+    package = clean_dir(package)
+    library = clean_dir(library)
+    sandbox = clean_dir(sandbox)
+    if package.parent.parent != library or not re.fullmatch(r"v[0-9]{4}", package.name):
+        raise ValueError("Select a numbered revision directly inside the App Library")
+    if sandbox == library or sandbox.is_relative_to(library) or library.is_relative_to(sandbox):
+        raise ValueError("Library and sandbox must be separate")
+    ident, runtime, payload = read_revision(package)
+    if package.parent.name != ident:
+        raise ValueError("Library family and package ID differ")
+    for n in range(1, 10000):
+        candidate = ident if n == 1 else f"{ident[:105]}_work_{n}"
+        dest = sandbox / candidate
+        copy = dict(payload)
+        if candidate != ident:
+            manifest = payload["manifest.toml"].decode()
+            manifest, count = re.subn(r"(?m)^id\s*=\s*[^\r\n]+$", lambda _: "id = " + json.dumps(candidate), manifest)
+            if count != 1 or tomllib.loads(manifest).get("id") != candidate:
+                raise ValueError("Cannot safely rewrite manifest ID")
+            copy["manifest.toml"] = manifest.encode()
+        try:
+            return write_new(dest, copy)
+        except FileExistsError:
+            continue
+    raise ValueError("No available working-copy ID")
+
+def import_app(package, build, apps_dir=None):
+    ident, runtime, payload = read_revision(package)
     build = clean_dir(build)
     if not (build / "Cargo.toml").is_file() or not (build / "apps").is_dir():
         raise ValueError("Select a ROVE source/build folder containing Cargo.toml and apps/")
@@ -163,6 +195,11 @@ def import_app(package, build, apps_dir=None):
                 raise ValueError("Target source does not advertise every requested effect algorithm")
         # A source check is not a guarantee of matching binary or schema.
     dest_root = Path(apps_dir) if apps_dir else build / "saves" / "apps"
+    # Validate canonical destination before creating even an empty directory.
+    prospective = dest_root.resolve()
+    workspace = root().resolve()
+    if prospective == workspace or prospective.is_relative_to(workspace):
+        raise ValueError("Import targets must be outside the App Maker workspace")
     dest_root.mkdir(parents=True, exist_ok=True)
     dest_root = clean_dir(dest_root)
     if dest_root == package or dest_root.is_relative_to(package):
@@ -183,6 +220,8 @@ def main():
     p.add_argument("--package", type=Path, required=True)
     p.add_argument("--build", type=Path, required=True)
     p.add_argument("--apps-dir", type=Path, help="Override the target's SD apps folder")
+    p = sub.add_parser("checkout", help="Copy a library revision into the sandbox for editing")
+    p.add_argument("--package", type=Path, required=True)
     p = sub.add_parser("paths")
     args = parser.parse_args()
     sandbox, library = roots()
@@ -191,6 +230,8 @@ def main():
         return
     if args.action == "save":
         print(save(args.app, sandbox, library))
+    elif args.action == "checkout":
+        print(checkout(args.package, sandbox, library))
     else:
         package = clean_dir(args.package)
         if not package.is_relative_to(clean_dir(library)):
