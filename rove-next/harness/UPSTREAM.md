@@ -7,12 +7,11 @@ Starter: https://brylie.github.io/agent-quality-harness/examples/rust-starter/
 
 The upstream project provides the assess-quality-harness skill and policy guidance, not a universal executable test suite. ROVE implements its five gates using the existing Python runner rather than duplicating task runners.
 
-## Install the upstream skill (developer action)
+## Upstream skill installed in the repository
 
-From the rove-next workspace run:
-    npx skills add brylie/agent-quality-harness
+The complete unmodified upstream skill is committed in both `.agents/skills/assess-quality-harness/` (Codex) and `.claude/skills/assess-quality-harness/` (Claude Code), relative to the ROVE Next workspace. Both contain SKILL.md, all 26 bundled references and the Apache-2.0 licence from revision 7aa0cf1346ac95a99f02fca0769d875b219a6d25. All 56 destination blobs were verified against the upstream Git tree. No npm installation is required for these project-local copies. Open the ROVE Next workspace in the agent, review/trust the local configuration, and ask it to assess this repository's quality harness.
 
-Select the assess-quality-harness skill and your installed coding agents. Review the installer prompts and trust agent hook definitions explicitly. This command has not been run on the owner's Mac by the GitHub connector. After installing, ask your agent to assess this repository's quality harness.
+Updates to the upstream skill are a separate reviewed change. Do not edit the vendored copies. The original optional installation method is `npx skills add brylie/agent-quality-harness`; avoid installing a second copy unnecessarily.
 
 To activate the Git commit gate without replacing existing hooks, run `python3 harness/install_commit_hook.py`. Launch coding agents from the ROVE Next workspace, review their project hook settings, and in Codex use `/hooks` to trust the definitions. Local execution of those hooks is not yet verified.
 
