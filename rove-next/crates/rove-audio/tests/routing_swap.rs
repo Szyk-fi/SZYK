@@ -22,14 +22,8 @@ impl Processor for Counter {
 
 #[test]
 fn topology_exchange_preserves_processor_state_and_feedback_history() {
-    let mut graph = Graph::new(
-        rove_sdk::TARGET,
-        vec![Box::new(Counter(0))],
-        &[],
-        0,
-        0,
-    )
-    .expect("graph");
+    let mut graph =
+        Graph::new(rove_sdk::TARGET, vec![Box::new(Counter(0))], &[], 0, 0).expect("graph");
     let (mut l, mut r) = ([0.0; 2], [0.0; 2]);
     graph.process(&mut l, &mut r).expect("block");
     assert_eq!(l, [1.0, 2.0]);
