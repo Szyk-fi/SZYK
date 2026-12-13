@@ -70,7 +70,9 @@ impl Graph {
                 delayed: Vec::new(),
                 sample: [0.0; 2],
                 previous: [0.0; 2],
-                block: std::array::from_fn(|_| vec![0.0; if feedback { 0 } else { config.max_frames }]),
+                block: std::array::from_fn(|_| {
+                    vec![0.0; if feedback { 0 } else { config.max_frames }]
+                }),
             });
         }
         for edge in edges {
@@ -92,7 +94,9 @@ impl Graph {
             config,
             feedback,
             parameters: Vec::new(),
-            scratch: std::array::from_fn(|_| vec![0.0; if feedback { 0 } else { config.max_frames }]),
+            scratch: std::array::from_fn(|_| {
+                vec![0.0; if feedback { 0 } else { config.max_frames }]
+            }),
         })
     }
 
@@ -115,9 +119,17 @@ impl Graph {
     pub fn apply_events(&mut self, rx: &mut rove_bridge::Consumer, limit: usize) -> EventReport {
         let mut report = EventReport::default();
         rx.drain(limit, |event| {
-            let accepted = self.parameters.get(event.slot as usize)
-                .and_then(|route| self.nodes.get_mut(route.node).map(|node| (node, route.local_id)))
-                .is_some_and(|(node, local_id)| node.processor.set_parameter(local_id, event.value));
+            let accepted = self
+                .parameters
+                .get(event.slot as usize)
+                .and_then(|route| {
+                    self.nodes
+                        .get_mut(route.node)
+                        .map(|node| (node, route.local_id))
+                })
+                .is_some_and(|(node, local_id)| {
+                    node.processor.set_parameter(local_id, event.value)
+                });
             if accepted {
                 report.accepted += 1;
             } else {
@@ -127,7 +139,11 @@ impl Graph {
         report
     }
 
-    pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) -> Result<(), crate::BlockError> {
+    pub fn process(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) -> Result<(), crate::BlockError> {
         if left.len() != right.len() || left.len() > self.config.max_frames {
             let error = if left.len() != right.len() {
                 crate::BlockError::LengthMismatch
@@ -168,7 +184,9 @@ impl Graph {
                 let [a, b] = &mut sample;
                 *a = rove_dsp::finite_sample(*a);
                 *b = rove_dsp::finite_sample(*b);
-                self.nodes[id].processor.process(core::slice::from_mut(a), core::slice::from_mut(b));
+                self.nodes[id]
+                    .processor
+                    .process(core::slice::from_mut(a), core::slice::from_mut(b));
                 self.nodes[id].sample = sample.map(rove_dsp::finite_sample);
             }
             let [out_l, out_r] = self.nodes[self.output].sample;
