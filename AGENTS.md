@@ -90,6 +90,7 @@ Remove your line when you're done.
 
 ### 2026-12-13: Claude: App Maker, an app that makes apps (branch `claude/project-thread-g06zmq`)
 - Max: an app with a checklist of requirements; unticked items are random so one press makes a working app; it also runs on Ollama like his OrthoPilot router. New `src/apps/app_maker/` (mod.rs app, spec.rs checklist + mood-weighted random fill + patch builder + offline level trim, ollama.rs std-only HTTP client with JSON-schema `format`, same approach as OrthoPilot's `ollama.py`) and `apps/app_maker/manifest.toml`. Output is a data-only Atlas cartridge in `manifest::sd_apps_dir()`; TEST APP plays any installed made app on the pads. No shared files changed. Docs: USER_MANUAL section 27; counts, APP_PORTS and ARCH_MAP regenerated.
+- Follow-up (Max): RUN CMDS row (ready-to-paste shell commands for a made app, printed to the terminal and saved as RUN.txt); and the plain (non-Slint) sim window's Up/Down arrows now scroll an app's menu: new `Input::arrow_steps` (src/app.rs), added to `navigation_steps` in src/os.rs for apps that do not play the stick themselves. Shared files, done on Max's ask.
 - Not run in the real sim; Ollama only tested against a local stand-in server (cloud cannot reach Max's). Next (Max): Skills (crawl a topic onto the expansion drive, distil it with Ollama into notes the maker reads; `ollama::prompt` already takes a `knowledge` string) and a Mac launcher like OrthoPilot.app.
 
 ### 2026-12-12 (late): Claude: Busker RACK and MIDI pages (branch `claude/project-thread-jdit5y`)

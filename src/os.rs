@@ -272,6 +272,7 @@ impl Os {
             if let Some(i) = self.active {
                 let (name, app) = &mut self.apps[i];
                 if !navigation_frame { push2_ui.prepare(name, app.as_mut(), &mut input); }
+                if !app.play_surface() { input.navigation_steps += std::mem::take(&mut input.arrow_steps); }
                 app.tick(&input);
             }
             let overlay = self.routing.target(self.active).map(|i| self.apps[i].1.grid_led_overlay());

@@ -43,6 +43,10 @@ pub struct Input {
     pub knob1: i32,
     /// Discrete D-pad/joystick row steps, independent of encoder sensitivity.
     pub navigation_steps: i32,
+    /// The plain (non-Slint) sim window's Up/Down arrow keys, as row steps (auto-repeating). The shell adds
+    /// them to `navigation_steps` for an app that does not play the stick itself (the arrows are that app's
+    /// stick), so a menu scrolls with the arrows there as it does in the Slint shell.
+    pub arrow_steps: i32,
     pub knob2: i32,
     /// D-pad left/right steps. ROVE has no encoders: the shell adds
     /// these into `knob2` too (so every menu edits with them), and the play
@@ -212,12 +216,14 @@ impl Input {
         let nav_x = dpad_x + controller.take_nav_x();
         let knob1_press = pressed(Key::Backslash) || controller.take_knob1_press();
         let navigation_steps = controller.take_nav_delta();
+        let arrow_steps = repeating(Key::Down) as i32 - repeating(Key::Up) as i32;
 
         Self {
             grid,
             top,
             knob1,
             navigation_steps,
+            arrow_steps,
             knob2,
             nav_x,
             knob1_press,

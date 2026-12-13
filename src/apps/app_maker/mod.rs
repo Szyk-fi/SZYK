@@ -46,8 +46,10 @@ const DIM: Rgb565 = Rgb565::new(11, 26, 18);
 const CHIP: Rgb565 = Rgb565::new(4, 14, 20);
 
 /// The action rows above the checklist.
-const ACTIONS: [&str; 5] = ["MAKE APP", "ASK OLLAMA", "INSTALL", "TEST APP", "CLEAR ALL"];
+const ACTIONS: [&str; 6] = ["MAKE APP", "ASK OLLAMA", "INSTALL", "TEST APP", "RUN CMDS", "CLEAR ALL"];
 const TEST_ROW: usize = 3;
+const CMDS_ROW: usize = 4;
+const CLEAR_ROW: usize = 5;
 const NAME_ROW: usize = ACTIONS.len();
 const FIRST_ITEM: usize = NAME_ROW + 1;
 const FIRST_DETAIL: usize = FIRST_ITEM + N_ITEMS;
@@ -74,6 +76,11 @@ pub struct AppMakerApp {
     test_idx: usize,
     /// What the pads play right now: the app just made, or one being tested.
     on_pads: String,
+    /// The shell commands for the app last installed or tested (RUN CMDS), one per line.
+    commands: Vec<String>,
+    show_cmds: bool,
+    /// The repository folder the commands start in (this build's source tree).
+    repo: PathBuf,
     /// The installed app being worked on (loaded by TEST APP, or just installed) and its name: INSTALL
     /// saves over it while the name is unchanged. A new name is a new app.
     editing: Option<(PathBuf, String)>,
@@ -104,6 +111,9 @@ impl AppMakerApp {
             tests: Vec::new(),
             test_idx: 0,
             on_pads: String::new(),
+            commands: Vec::new(),
+            show_cmds: false,
+            repo: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
             editing: None,
             status: "Tick what you want, leave the rest on auto, then MAKE APP.".into(),
             job: None,
@@ -126,7 +136,8 @@ impl AppMakerApp {
             _ => "make first".into(),
         }));
         rows.push((ACTIONS[3].into(), self.tests.get(self.test_idx).map(|t| format!("{} ({}/{})", t.0, self.test_idx + 1, self.tests.len())).unwrap_or_else(|| "none yet".into())));
-        rows.push((ACTIONS[4].into(), if self.spec.ticked() == 0 { "all on auto".into() } else { "untick all".into() }));
+        rows.push((ACTIONS[4].into(), if self.commands.is_empty() { "install first".into() } else { "shown".into() }));
+        rows.push((ACTIONS[5].into(), if self.spec.ticked() == 0 { "all on auto".into() } else { "untick all".into() }));
         rows.push(("Name".into(), self.spec.name.clone().unwrap_or_else(|| "auto".into())));
         for (i, item) in ITEMS.iter().enumerate() {
             rows.push((item.label.into(), self.spec.choice[i].map(|c| item.options[c].to_string()).unwrap_or_else(|| "auto".into())));
@@ -203,6 +214,53 @@ impl AppMakerApp {
             }
             Err(e) => format!("{name} does not load: {e}"),
         };
+    }
+
+    /// Ready-to-paste commands for the app in `dir`: start the sim it shows up in, and, to ship it as a
+    /// built-in app, move the cartridge into the repo's `apps/` and draw its launcher picture. Max's rule
+    /// (project notes): one command per line, starting with the cd, no trailing comments (zsh broke on them).
+    fn commands_for(&self, dir: &std::path::Path) -> Vec<String> {
+        let id = dir.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+        let home = std::env::var("HOME").unwrap_or_default();
+        let tilde = |p: &std::path::Path| {
+            let s = p.display().to_string();
+            if !home.is_empty() && s.starts_with(&home) { format!("~{}", &s[home.len()..]) } else { s }
+        };
+        let quote = |s: String| if s.contains(' ') { format!("\"{s}\"") } else { s };
+        let cart = match dir.strip_prefix(&self.repo) {
+            Ok(rel) => rel.display().to_string(),
+            Err(_) => tilde(dir),
+        };
+        vec![
+            format!("cd {}", quote(tilde(&self.repo))),
+            "cargo run --release --example slint_home_live".into(),
+            format!("mv {} apps/{id}", quote(cart)),
+            format!("tools/gen_app_previews.sh {id}"),
+        ]
+    }
+
+    /// RUN CMDS: show the commands, print them to the terminal the sim runs in, and save them beside
+    /// the app (`RUN.txt`) and in `saves/app_maker/run_commands.txt`, so they can be copied from any of
+    /// the three.
+    fn show_commands(&mut self) {
+        let dir = self.editing.as_ref().map(|(d, _)| d.clone()).or_else(|| self.tests.get(self.test_idx).and_then(|t| t.1.parent().map(|p| p.to_path_buf())));
+        let Some(dir) = dir else {
+            self.status = "INSTALL an app (or pick one with TEST APP) first.".into();
+            return;
+        };
+        self.commands = self.commands_for(&dir);
+        self.show_cmds = true;
+        let text = format!(
+            "Try it in the sim:\n{}\n{}\n\nMake it a built-in app instead (then run the sim again):\n{}\n{}\n{}\n",
+            self.commands[0], self.commands[1], self.commands[0], self.commands[2], self.commands[3]
+        );
+        println!("App Maker, run commands for {}:\n```shell\n{}\n```", dir.display(), self.commands.join("\n"));
+        std::fs::write(dir.join("RUN.txt"), &text).ok();
+        if let Some(parent) = self.brief_path.parent() {
+            std::fs::create_dir_all(parent).ok();
+            std::fs::write(parent.join("run_commands.txt"), &text).ok();
+        }
+        self.status = "Run commands shown, printed to the terminal and saved as RUN.txt beside the app.".into();
     }
 
     fn ask_ollama(&mut self) {
@@ -282,6 +340,9 @@ impl AppMakerApp {
     }
 
     fn press(&mut self, row: usize) {
+        if row != CMDS_ROW {
+            self.show_cmds = false;
+        }
         match row {
             0 => self.make(),
             1 => self.ask_ollama(),
@@ -290,7 +351,8 @@ impl AppMakerApp {
                 Err(e) => self.status = format!("Install failed: {e}"),
             },
             TEST_ROW => self.test_app(),
-            4 => {
+            CMDS_ROW => self.show_commands(),
+            CLEAR_ROW => {
                 self.editing = None;
                 self.spec = Spec::default();
                 self.status = "Everything is on auto again.".into();
@@ -399,6 +461,22 @@ impl App for AppMakerApp {
         let x = 352;
         Rectangle::new(Point::new(x - 8, 56), Size::new(WIDTH as u32 - x as u32, 290)).into_styled(PrimitiveStyle::with_fill(PANEL)).draw(fb).ok();
         let text = MonoTextStyle::new(&SPLEEN_8X16, TEXT);
+        if self.show_cmds && !self.commands.is_empty() {
+            Text::new("Try it in the sim", Point::new(x, 78), MonoTextStyle::new(&SPLEEN_8X16, TITLE)).draw(fb).ok();
+            let mut y = 98;
+            for (i, c) in self.commands.iter().enumerate() {
+                if i == 2 {
+                    y += 8;
+                    Text::new("Make it built-in", Point::new(x, y), MonoTextStyle::new(&SPLEEN_8X16, TITLE)).draw(fb).ok();
+                    y += 20;
+                    Text::new(&self.commands[0].chars().take(46).collect::<String>(), Point::new(x, y), small).draw(fb).ok();
+                    y += 14;
+                }
+                // Long paths are cut on screen; RUN.txt and the terminal have them whole.
+                Text::new(&c.chars().take(46).collect::<String>(), Point::new(x, y), small).draw(fb).ok();
+                y += 14;
+            }
+        } else {
         match &self.made {
             Some((r, p)) => {
                 Text::new(&r.name, Point::new(x, 80), MonoTextStyle::new(&SPLEEN_12X24, TITLE)).draw(fb).ok();
@@ -430,6 +508,7 @@ impl App for AppMakerApp {
                 Text::new("MAKE APP with nothing ticked", Point::new(x, 104), small).draw(fb).ok();
                 Text::new("gives a random working app.", Point::new(x, 118), small).draw(fb).ok();
             }
+        }
         }
         // The status, wrapped to the panel.
         let mut y = 262;
@@ -592,7 +671,7 @@ mod tests {
             press_row(&mut a, 0);
             press_row(&mut a, 2);
         }
-        press_row(&mut a, 4); // clear all
+        press_row(&mut a, CLEAR_ROW); // clear all
         a.tick(&Input { navigation_steps: TEST_ROW as i32 - a.list.selected as i32, ..Default::default() });
         assert_eq!(a.tests.len(), 2);
         a.tick(&Input { knob2: 1, ..Default::default() });
@@ -621,7 +700,7 @@ mod tests {
         press_row(&mut a, 0);
         press_row(&mut a, 2);
         let first = a.made.as_ref().unwrap().0.clone();
-        press_row(&mut a, 4); // clear all: a fresh checklist
+        press_row(&mut a, CLEAR_ROW); // clear all: a fresh checklist
         assert_eq!(a.spec.ticked(), 0);
         press_row(&mut a, TEST_ROW);
         assert_eq!(a.spec.ticked(), N_ITEMS + N_DETAILS + 1, "the whole checklist came back, ticked");
@@ -638,6 +717,29 @@ mod tests {
         assert_eq!(apps[0].id, "made_edit_me");
         let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("apps/made_edit_me/maker.json")).unwrap()).unwrap();
         assert_eq!(saved["space"], "Hall");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// RUN CMDS gives the commands to try an installed app, one per line, no comments, starting with the cd.
+    #[test]
+    fn run_commands_are_ready_to_paste() {
+        let (mut a, dir) = app("cmds");
+        a.repo = dir.clone();
+        a.out_dir = dir.join("saves/apps");
+        press_row(&mut a, CMDS_ROW);
+        assert!(a.status.starts_with("INSTALL"), "{}", a.status);
+        a.spec.name = Some("Cmd Keys".into());
+        press_row(&mut a, 0);
+        press_row(&mut a, 2);
+        press_row(&mut a, CMDS_ROW);
+        assert!(a.show_cmds);
+        assert!(a.commands[0].starts_with("cd "));
+        assert_eq!(a.commands[1], "cargo run --release --example slint_home_live");
+        assert_eq!(a.commands[2], "mv saves/apps/made_cmd_keys apps/made_cmd_keys", "a cartridge inside the repo is named relative to it");
+        assert_eq!(a.commands[3], "tools/gen_app_previews.sh made_cmd_keys");
+        assert!(a.commands.iter().all(|c| !c.contains('#')));
+        let saved = std::fs::read_to_string(dir.join("saves/apps/made_cmd_keys/RUN.txt")).unwrap();
+        assert!(saved.contains("cargo run --release --example slint_home_live"));
         std::fs::remove_dir_all(dir).ok();
     }
 

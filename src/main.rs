@@ -188,7 +188,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("Running. Send MIDI CC1 on any connected port to sweep the synth cutoff.");
     println!("Menu: arrows to navigate, Enter to select. Esc: home.");
-    println!("In an app: 1234/qwer/asdf/zxcv = grid, F1-F4 = top buttons, , . = D-pad left / right, [ ] = a MIDI controller's first encoder.");
+    println!("In an app: 1234/qwer/asdf/zxcv = grid, F1-F4 = top buttons, Up / Down = scroll the menu, , . = D-pad left / right, [ ] = a MIDI controller's first encoder.");
 
     let sd_apps = manifest::sd_apps_dir();
     let manifests = manifest::discover_all(&[Path::new(APPS_DIR), sd_apps.as_path()]);
