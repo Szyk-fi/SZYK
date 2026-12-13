@@ -9,6 +9,9 @@ pub use media::VisualKind;
 #[path = "maker_cartridge/panel.rs"]
 mod panel;
 pub use panel::{UiDesign, Layout, Control};
+#[path = "maker_cartridge/audition.rs"]
+mod audition;
+pub use audition::{Audition, AuditionSlot};
 use panel::{Panel,Value,Pad,Edit};
 use std::{path::{Path, PathBuf}, sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}}};
 
