@@ -75,6 +75,11 @@ pub fn install(root: &Path, template: &Template) -> Result<PathBuf,String> {
     install_with_asset(root,template,None)
 }
 pub fn sample_info(path:&Path)->Result<String,String>{media::wav_info(path)}
+pub fn validate_effect(t:&Template)->Result<String,String>{
+    t.validate()?;
+    match t{Template::Effect{kind,amount,mix,..}=>effects::smoke_test(*kind,*amount,*mix),_=>Err("Effect configuration required".into())}
+}
+
 pub fn install_with_asset(root: &Path, template: &Template, asset:Option<&Path>) -> Result<PathBuf,String> {
     install_designed(root,template,asset,None)
 }
