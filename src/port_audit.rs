@@ -303,6 +303,7 @@ pub fn all_facts() -> Vec<Facts> {
 /// A port the Eurorack rule asks for that an app deliberately does not have, and why. Anything
 /// else the rule asks for and the app lacks fails `the_eurorack_rule_holds_for_every_app`.
 pub const EXEMPT: &[(&str, &str, &str)] = &[
+    ("Super Synth", "Gate Out", "four routed note streams carry note-on and note-off to destination voices; there is no independent CV gate generator (covered by four_parts_route_to_real_inboxes_and_release_on_exit)."),
     ("Streams", "Mix", "a dynamics gate: its two channel functions are the whole processing, there is no wet / dry blend to control."),
     ("Keyboard", "V/Oct", "the player surface: it is what plays. The Pads node taps its notes and carries V/Oct, Gate and Trig outputs for them."),
     ("Keyboard", "Trig", "the player surface: it is what plays (see V/Oct)."),
