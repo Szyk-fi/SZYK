@@ -1,7 +1,7 @@
 //! Independent desktop editor for the same App Maker that runs on ROVE.
 //! Run: cargo run --release --example app_maker_desktop
 use portamax_sim::{app::{App, Input}, apps::app_maker::AppMakerApp, audio, audio_devices::AudioHost, util::{self, AtomicF32}};
-use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Model, Timer, TimerMode, VecModel};
 use std::{cell::RefCell, rc::Rc, sync::{Arc, mpsc}, time::Duration};
 
 slint::slint! {
@@ -147,7 +147,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_research_status("Collect a topic, then select LEARN SKILL in the checklist. Discovery uses Wikipedia.".into());
     ui.set_skill_note(maker.desktop_skill_preview().into());
     let model = Rc::new(VecModel::from(make_rows(&maker)));
-    ui.set_rows(ModelRc::from(model.clone()));
+    ui.set_rows(model.clone().into());
     let app = Rc::new(RefCell::new(maker));
     let held = Rc::new(RefCell::new([false;16]));
     let worker: Rc<RefCell<Option<mpsc::Receiver<ResearchResult>>>> = Rc::default();
@@ -163,8 +163,8 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = weak.upgrade() else { return };
             let mut app = app.borrow_mut();
             if app.desktop_busy() || worker.borrow().is_some() || row < 0 || row as usize >= app.slint_rows().len() { return; }
-            // ASK OLLAMA always uses the visible brief and endpoint, not stale disk settings.
-            if row == 1 && press {
+            // ASK OLLAMA and LEARN SKILL use the visible endpoint, not stale settings.
+            if (row == 1 || row == 6) && press {
                 if let Err(e) = apply_settings(&mut app, &ui) {
                     ui.set_research_status(format!("Settings: {e}").into()); return;
                 }
