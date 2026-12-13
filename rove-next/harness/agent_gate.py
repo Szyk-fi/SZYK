@@ -63,15 +63,16 @@ def main():
             print(reason, file=sys.stderr)
             return 2
         return 0
-    if mode == "full" and event.get("stop_hook_active"):
-        print(json.dumps({"systemMessage": "Stop retry exhausted; report any unresolved check failure honestly."}))
-        return 0
     result = subprocess.run(
         [sys.executable, str(ROOT / "harness/check.py"), mode],
         cwd=ROOT, capture_output=True, text=True,
     )
     if result.returncode:
-        print(result.stdout + result.stderr, file=sys.stderr)
+        failure = result.stdout + result.stderr
+        if mode == "full" and event.get("stop_hook_active"):
+            print(json.dumps({"systemMessage": "Quality gate still failed after retry; report the blocker honestly.\n" + failure[-12000:]}))
+            return 0
+        print(failure, file=sys.stderr)
         return 2
     if mode == "full":
         print("{}")
