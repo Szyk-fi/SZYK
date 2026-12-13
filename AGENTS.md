@@ -88,6 +88,11 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: ChatGPT: stable library lineage and searchable catalog
+- Checkout now stores local-only lineage.json (family, parent revision and parent file checksums). Archiving a checkout with an occupied/forked working ID restores the stable published manifest ID and records the selected parent in the new numbered receipt. Explicit save --parent handles typed app edits written to a new working directory. Reject mismatched parent runtime and changed parent payload. Earlier saved revisions are never replaced.
+- Desktop adds SAVE AS REVISION and read-only APP CATALOG search (name/category/ID/revision, parent and checksum status, path). GUI catalog delegates hashing to a worker; no automatic deployment. Existing duplicate-ID import protection remains unchanged.
+- Executed all 19 Python package tests successfully (0.142s) in temporary fixtures, verified exact Git blob hashes 5b58d219a88349570617b9c1657aed4667ef2a0c (library) and 93a888d72d7bac79117540eed5a887d384ba2c3c (tests). New coverage: same-family checkout save, explicit parent, runtime mismatch, catalog search/corruption. Cargo and rustc still unavailable in container. Rust desktop changes uncompiled; no existing ROVE build modified. Main not merged. Controlled installed-app upgrade/rollback, graphical catalog thumbnails and full runtime compatibility verification remain open.
+
 ### 2026-12-13: ChatGPT: reopen saved revisions and protect target output names
 - Added library checkout: verify package hashes and copy a selected numbered revision into the isolated sandbox. Preserve ID if free, fork to a fresh _work_N ID on collision. No replacement of existing working copies or library files. Desktop REOPEN SAVED APP loads Atlas patch/checklist or typed engine JSON, UI and copied sample into appropriate workshop. No auto playback or import. Typed save still creates a fresh cartridge; automatic library lineage/in-place published upgrade not implemented.
 - Explicit import now checks declared audio/note output labels for collisions with target app manifests and checks forbidden workspace destination before mkdir. Not a complete runtime routing or schema compatibility guarantee.
