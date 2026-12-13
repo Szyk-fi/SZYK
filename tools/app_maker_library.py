@@ -167,6 +167,23 @@ def checkout(package, sandbox, library):
             continue
     raise ValueError("No available working-copy ID")
 
+def check_output_collisions(payload, roots):
+    incoming = tomllib.loads(payload["manifest.toml"].decode())
+    for directory in roots:
+        if not directory.is_dir():
+            continue
+        for manifest_path in sorted(directory.glob("*/manifest.toml")):
+            # Fail closed if an installed manifest cannot be inspected.
+            existing = tomllib.loads(read_file(manifest_path, 65536).decode())
+            for key in ("audio_outputs", "note_outputs"):
+                labels = incoming.get(key, [])
+                other = existing.get(key, [])
+                if not isinstance(labels, list) or not isinstance(other, list):
+                    raise ValueError(f"Cannot safely compare {key}")
+                collisions = [label for label in labels if label in other]
+                if collisions:
+                    raise ValueError(f"Existing app uses {key} {collisions!r}; rename the incoming app and its outputs first")
+
 def import_app(package, build, apps_dir=None):
     ident, runtime, payload = read_revision(package)
     build = clean_dir(build)
@@ -209,6 +226,7 @@ def import_app(package, build, apps_dir=None):
         raise ValueError("Import targets must be outside the App Maker workspace")
     if (build / "apps" / ident).exists() or (dest_root / ident).exists():
         raise ValueError("App ID already exists; existing app was not changed")
+    check_output_collisions(payload, [build / "apps", dest_root])
     return write_new(dest_root / ident, payload)
 
 def main():
