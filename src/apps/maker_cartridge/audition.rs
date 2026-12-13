@@ -175,6 +175,20 @@ mod tests{
         assert!(slot.peak()>0.01);assert!(a.frame().is_some());assert!(block.iter().all(|v|v.is_finite()&&v.abs()<=0.65));
         slot.stop();processor.process(&mut block,2,48000.);assert!(block.iter().all(|v|*v==0.));assert!(!processor.is_active());
     }
+    #[test]fn every_effect_can_run_through_the_actual_audition_runtime(){
+        for kind in EffectKind::ALL{
+            let t=Template::Effect{name:"Effect test".into(),kind,amount:0.6,mix:1.};
+            let (mut app,mut dsp)=Audition::prepare(&t,None,None).unwrap();
+            let mut out=[0.;512];let mut peak=0_f32;
+            for _ in 0..240{
+                dsp.process(&mut out,2,48000.);
+                assert!(out.iter().all(|v|v.is_finite()&&v.abs()<=1.),"{kind:?}");
+                peak=peak.max(out.iter().fold(0_f32,|p,v|p.max(v.abs())));
+            }
+            assert!(peak>0.0001,"{kind:?} produced no audio");
+            assert!(app.frame().is_some());
+        }
+    }
     #[test]fn preview_edits_can_be_applied_to_the_original_config(){
         let t=Template::example("effect").unwrap();let (mut a,_)=Audition::prepare(&t,None,None).unwrap();
         a.touch(620.,320.);a.touch(-1.,-1.);a.touch(620.,100.);a.touch(-1.,-1.);
