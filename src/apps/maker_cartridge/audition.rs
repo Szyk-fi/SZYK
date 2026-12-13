@@ -70,6 +70,13 @@ impl Audition{
                 let snapshot=Box::new(move||Template::Effect{name:name.clone(),kind,amount:amount.get(),mix:mix.get()});
                 (Box::new(a),Some(src),None,snapshot)
             }
+            Template::EffectChain{name,stages,gain}=>{
+                let bus=Arc::new(AudioBus::new());let src=bus.register("Preview tone");let own=bus.register("Preview output");
+                let index=bus.index_of("Preview tone").ok_or("Preview source unavailable")?;
+                let a=chain::Chain::new(name.clone(),stages,*gain,make_panel()?,bus,own,index);
+                let snapshot=Box::new(a.snapshot_reader());
+                (Box::new(a),Some(src),None,snapshot)
+            }
             Template::Sequencer{name,bpm,notes,velocity,gate}=>{
                 let bus=Arc::new(NoteBus::new());
                 let target=bus.declare_instrument("preview_tone","Preview instrument").ok_or("Cannot create preview instrument")?;
@@ -108,7 +115,7 @@ impl Audition{
     pub fn frame(&mut self)->Option<ScreenExtra>{match self.app.slint_extra(){SlintExtra::Screen(s)=>Some(s),_=>None}}
     pub fn description(&self)->&'static str{
         match self.category{
-            "effect"=>"Actual effect DSP / generated test tone input",
+            "effect"|"effect_chain"=>"Actual effect DSP / generated test tone input",
             "sequencer"=>"Actual NoteBus sequencer / reference sine instrument / press Play",
             "sampler"=>"Actual sample DSP / tap the chromatic pads",
             "visualizer"=>"Actual audio-reactive canvas / generated test tone input (silent monitor)",
