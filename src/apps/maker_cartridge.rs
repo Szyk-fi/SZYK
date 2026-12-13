@@ -15,12 +15,10 @@ pub use audition::{Audition, AuditionSlot};
 use panel::{Panel,Value,Pad,Edit};
 use std::{path::{Path, PathBuf}, sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}}};
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum EffectKind { Lowpass, Tremolo, Drive }
-impl EffectKind {
-    fn label(self) -> &'static str { match self { Self::Lowpass => "Low-pass", Self::Tremolo => "Tremolo", Self::Drive => "Drive" } }
-}
+#[path = "maker_cartridge/effects.rs"]
+mod effects;
+pub use effects::EffectKind;
+use effects::Kernel;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "category", rename_all = "snake_case", deny_unknown_fields)]
@@ -59,7 +57,7 @@ impl Template {
     pub fn manifest_category(&self) -> &'static str { match self { Self::Sampler{..}=>"instrument", Self::Visualizer{..}=>"utility", _=>self.category() } }
     pub fn summary(&self) -> String {
         match self {
-            Self::Effect {name,kind,amount,mix} => format!("{name}\n{} effect | Amount {:.0}% | Wet {:.0}%\nConnect an audio source in ROVE.", kind.label(), amount*100., mix*100.),
+            Self::Effect {name,kind,amount,mix} => format!("{name}\n{} | {} {} | Wet {:.0}%\nConnect an audio source in ROVE.", kind.label(),kind.parameter(),kind.parameter_text(*amount), mix*100.),
             Self::Sequencer {name,bpm,notes,velocity,gate} => format!("{name}\n16 steps | {bpm:.0} BPM | Velocity {velocity} | Gate {:.0}%\n{}\nRoute to an instrument in ROVE.", gate*100., notes.iter().map(|n| if *n < 0 {"—".into()} else {n.to_string()}).collect::<Vec<_>>().join(" ")),
             Self::Sampler{name,root,gain,reverse}=>format!("{name}\n16 chromatic one-shot pads | MIDI {root}–{} | Gain {:.0}% | {}\nRequires a user-selected WAV.",*root+15,gain*100.,if *reverse{"Reverse"}else{"Forward"}),
             Self::Visualizer{name,kind,color,sensitivity}=>format!("{name}\n{kind:?} | RGB {color:?} | Sensitivity {sensitivity:.1}\nSelect a live audio source on ROVE."),
@@ -153,7 +151,7 @@ pub fn preview_design(template:&Template,design:&UiDesign)->Result<crate::app::S
 pub fn preview_design_page(template:&Template,design:&UiDesign,page:usize)->Result<crate::app::ScreenExtra,String>{
     template.validate()?;design.validate(template.category())?;
     let (values,pads):(Vec<Value>,Vec<Pad>)=match template{
-        Template::Effect{amount,mix,..}=>(vec![val(Control::Source,"SOURCE","Disconnected".into(),None),val(Control::Amount,"AMOUNT",percent(*amount),Some(*amount)),val(Control::Mix,"MIX",percent(*mix),Some(*mix))],vec![]),
+        Template::Effect{kind,amount,mix,..}=>(vec![val(Control::Source,"SOURCE","Disconnected".into(),None),val(Control::Amount,kind.parameter(),kind.parameter_text(*amount),Some(*amount)),val(Control::Mix,"MIX",percent(*mix),Some(*mix))],vec![]),
         Template::Sequencer{bpm,gate,notes,velocity,..}=>(vec![val(Control::Transport,"TRANSPORT","Stopped".into(),None),val(Control::Plays,"PLAYS","Disconnected".into(),None),val(Control::Bpm,"TEMPO",format!("{bpm:.0} BPM"),Some((*bpm-30.)/270.)),val(Control::Gate,"GATE",percent(*gate),Some((*gate-0.05)/0.9)),val(Control::Pitch,"STEP 01 PITCH",note_name(notes[0]),Some((notes[0]+1)as f32/128.)),val(Control::Velocity,"VELOCITY",velocity.to_string(),Some((*velocity-1)as f32/126.))],notes.iter().map(|n|Pad{label:note_name(*n),active:*n>=0,held:false}).collect()),
         Template::Sampler{gain,root,..}=>(vec![val(Control::Level,"LEVEL",percent(*gain),Some(*gain)),val(Control::Stop,"STOP","All voices".into(),None)],(0..16).map(|i|Pad{label:note_name(*root as i16+i),active:true,held:false}).collect()),
         _=>return Err("This category has its own visualizer canvas".into()),
@@ -169,10 +167,10 @@ struct Effect {
 impl Effect {
     fn values(&self)->Vec<Value>{
         let a=self.amount.get();let m=self.mix.get();
-        vec![val(Control::Source,"SOURCE",self.bus.source_name(self.source.load(Ordering::Relaxed)),None),val(Control::Amount,"AMOUNT",percent(a),Some(a)),val(Control::Mix,"MIX",percent(m),Some(m))]
+        vec![val(Control::Source,"SOURCE",self.bus.source_name(self.source.load(Ordering::Relaxed)),None),val(Control::Amount,self.kind.parameter(),self.kind.parameter_text(a),Some(a)),val(Control::Mix,"MIX",percent(m),Some(m))]
     }
     fn rows(&self)->Vec<(String,String)> {
-        vec![("Source".into(),self.bus.source_name(self.source.load(Ordering::Relaxed))),("Type".into(),self.kind.label().into()),("Amount".into(),format!("{:.0}%",self.amount.get()*100.)),("Mix".into(),format!("{:.0}%",self.mix.get()*100.))]
+        vec![("Source".into(),self.bus.source_name(self.source.load(Ordering::Relaxed))),("Type".into(),self.kind.label().into()),(self.kind.parameter().into(),self.kind.parameter_text(self.amount.get())),("Mix".into(),format!("{:.0}%",self.mix.get()*100.))]
     }
 }
 impl App for Effect {
@@ -207,29 +205,22 @@ impl App for Effect {
         self.source.store(source.unwrap_or(NO_SOURCE),Ordering::Relaxed);true
     }
     fn audio_processor(&mut self)->Option<Box<dyn AudioProcessor>> {
-        Some(Box::new(EffectDsp{kind:self.kind,bus:self.bus.clone(),own:self.own.clone(),source:self.source.clone(),amount:self.amount.clone(),mix:self.mix.clone(),state:0.,phase:0.}))
+        Some(Box::new(EffectDsp{kernel:Kernel::new(self.kind),bus:self.bus.clone(),own:self.own.clone(),source:self.source.clone(),amount:self.amount.clone(),mix:self.mix.clone(),last_source:NO_SOURCE}))
     }
 }
-struct EffectDsp {kind:EffectKind,bus:Arc<AudioBus>,own:Arc<Mutex<Vec<f32>>>,source:Arc<AtomicUsize>,amount:Arc<AtomicF32>,mix:Arc<AtomicF32>,state:f32,phase:f32}
-fn effect_sample(kind:EffectKind,x:f32,a:f32,wet:f32,rate:f32,state:&mut f32,phase:&mut f32)->f32 {
-    let x=if x.is_finite(){x.clamp(-1.,1.)}else{0.};
-    let y=match kind {
-        EffectKind::Lowpass=>{let cutoff=80.*(200_f32).powf(a);let alpha=1.-(-std::f32::consts::TAU*cutoff.min(rate*0.45)/rate).exp();*state+=alpha*(x-*state);*state}
-        EffectKind::Tremolo=>{*phase=(*phase+(0.5+7.5*a)/rate).fract();x*(1.-a*(0.5+0.5*(*phase*std::f32::consts::TAU).sin()))}
-        EffectKind::Drive=>{let gain=1.+12.*a;(x*gain).tanh()/gain.tanh()}
-    };
-    (x+(y-x)*wet).clamp(-1.,1.)
-}
+struct EffectDsp {kernel:Kernel,bus:Arc<AudioBus>,own:Arc<Mutex<Vec<f32>>>,source:Arc<AtomicUsize>,amount:Arc<AtomicF32>,mix:Arc<AtomicF32>,last_source:usize}
 impl AudioProcessor for EffectDsp {
     fn process(&mut self,out:&mut[f32],channels:usize,rate:f32) {
         out.fill(0.);
-        if channels==0 || !rate.is_finite() || rate<=0. {return;}
-        let Some(src)=self.bus.get(self.source.load(Ordering::Relaxed)) else {self.state=0.;return;};
+        if channels==0 || !effects::supported_rate(rate) {return;}
+        let index=self.source.load(Ordering::Relaxed);
+        if index!=self.last_source{self.kernel.reset();self.last_source=index;}
+        let Some(src)=self.bus.get(index) else {return;};
         if Arc::ptr_eq(&src,&self.own){return;}
         let Ok(src)=src.try_lock() else{return;};
-        let a=self.amount.get().clamp(0.,1.);let wet=self.mix.get().clamp(0.,1.);
+        if !self.kernel.configure(rate,self.amount.get(),self.mix.get()){return;}
         for (i,f) in out.chunks_mut(channels).enumerate() {
-            let v=effect_sample(self.kind,src.get(i).copied().unwrap_or(0.),a,wet,rate,&mut self.state,&mut self.phase);
+            let v=self.kernel.sample(src.get(i).copied().unwrap_or(0.));
             f.fill(v);
         }
         // The standard lazy runtime publishes the rendered output to the declared bus.
@@ -362,10 +353,11 @@ mod tests {
         for cat in ["effect","sequencer","sampler","visualizer"] {let t=Template::example(cat).unwrap();assert_eq!(parse(&serde_json::to_string(&t).unwrap()).unwrap().category(),cat);}
         assert!(parse(r#"{"category":"effect","name":"Bad","kind":"drive","amount":2,"mix":0.5}"#).is_err());
     }
-    #[test] fn effect_math_is_bounded_and_dry_mix_is_identity(){
-        for kind in [EffectKind::Lowpass,EffectKind::Tremolo,EffectKind::Drive] {
-            let(mut state,mut phase)=(0.,0.);
-            for i in 0..10000 {let x=(i as f32*0.07).sin();let y=effect_sample(kind,x,0.8,1.,48000.,&mut state,&mut phase);assert!(y.is_finite()&&y.abs()<=1.);assert_eq!(effect_sample(kind,x,0.8,0.,48000.,&mut state,&mut phase),x);}
+    #[test] fn effect_catalog_round_trips_every_generated_algorithm(){
+        for kind in EffectKind::ALL{
+            let t=Template::Effect{name:"Test effect".into(),kind,amount:0.6,mix:0.75};
+            let parsed=parse(&serde_json::to_string(&t).unwrap()).unwrap();
+            assert!(matches!(parsed,Template::Effect{kind:k,..} if k==kind));
         }
     }
     #[test] fn sequencer_routes_notes_and_releases_on_stop(){
