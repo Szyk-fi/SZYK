@@ -13,6 +13,12 @@ pub trait Processor: Send {
     /// A processor must support any length from one to max_frames, and its
     /// output and state must be independent of block partitioning.
     fn process(&mut self, left: &mut [f32], right: &mut [f32]);
+    /// Real-time parameter update, called before a block. Reject unknown IDs,
+    /// non-finite or out-of-range values without mutating state. Implementations
+    /// must smooth audible changes where appropriate and may not allocate or block.
+    fn set_parameter(&mut self, _local_id: u32, _value: f32) -> bool {
+        false
+    }
 }
 
 pub const TARGET: AudioConfig = AudioConfig { sample_rate: 48000, max_frames: 128 };
