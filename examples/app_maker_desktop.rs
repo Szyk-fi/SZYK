@@ -87,6 +87,7 @@ slint::slint! {
                         Text { text: "TYPED CARTRIDGE / " + root.template-category; color: #e0b65a; font-size: 18px; font-weight: 700; }
                         HorizontalLayout {
                             Button { text: "EFFECT"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("effect"); } }
+                            Button { text: "FX CHAIN"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("effect_chain"); } }
                             Button { text: "SEQUENCER"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("sequencer"); } }
                             Button { text: "SAMPLER"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("sampler"); } }
                             Button { text: "VISUALIZER"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("visualizer"); } }
@@ -132,7 +133,7 @@ slint::slint! {
                         }
                         HorizontalLayout {
                             Button { text: "CHECK CONFIG"; enabled: !root.template-busy && !root.audition-active; clicked => { root.check-template(); } }
-                            if root.template-category == "effect": Button { text: "TEST DSP"; enabled: !root.template-busy && !root.audition-active; clicked => { root.test-effect(); } }
+                            if root.template-category == "effect" || root.template-category == "effect_chain": Button { text: "TEST DSP"; enabled: !root.template-busy && !root.audition-active; clicked => { root.test-effect(); } }
                             Button { text: "INSTALL CARTRIDGE"; enabled: !root.template-busy && !root.audition-active; clicked => { root.install-template(); } }
                         }
                         HorizontalLayout {
@@ -537,7 +538,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui)=weak.upgrade()else{return;};
             if ui.get_template_busy()||ui.get_audition_active()||job.borrow().is_some(){return;}
             let t=match maker_cartridge::parse(ui.get_template_json().as_str()){
-                Ok(t@Template::Effect{..})=>t,
+                Ok(t) if matches!(&t,Template::Effect{..}|Template::EffectChain{..})=>t,
                 Ok(_)=>{ui.set_template_status("Choose an effect first.".into());return;}
                 Err(e)=>{ui.set_template_status(format!("Config: {e}").into());return;}
             };
