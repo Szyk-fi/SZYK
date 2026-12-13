@@ -1,7 +1,10 @@
 use rove_bridge::{channel, ParameterEvent, PushError};
 
 fn event(slot: u32) -> ParameterEvent {
-    ParameterEvent { slot, value: slot as f32 * 0.25 }
+    ParameterEvent {
+        slot,
+        value: slot as f32 * 0.25,
+    }
 }
 
 #[test]
@@ -19,7 +22,10 @@ fn full_queue_preserves_fifo_and_wraps() {
         assert_eq!(rx.try_pop(), None);
     }
     assert_eq!(
-        tx.try_push(ParameterEvent { slot: 0, value: f32::NAN }),
+        tx.try_push(ParameterEvent {
+            slot: 0,
+            value: f32::NAN
+        }),
         Err(PushError::InvalidValue)
     );
 }
@@ -39,7 +45,10 @@ fn drain_is_bounded() {
 
 #[test]
 fn concurrent_transfer_preserves_every_event() {
-    use std::{thread, time::{Duration, Instant}};
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
     let (mut tx, mut rx) = channel(64).expect("capacity");
     let writer = thread::spawn(move || {
         let deadline = Instant::now() + Duration::from_secs(10);
