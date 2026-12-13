@@ -71,12 +71,11 @@ crate	allocator-api2	0.2.21	MIT OR Apache-2.0	Zakarum	https://github.com/zakarum
 crate	alsa	0.9.1	Apache-2.0/MIT		registry+https://github.com/rust-lang/crates.io-index	
 crate	alsa-sys	0.3.1	MIT		registry+https://github.com/rust-lang/crates.io-index	
 crate	android-activity	0.6.1	MIT OR Apache-2.0	Robert Bragg	registry+https://github.com/rust-lang/crates.io-index	
+crate	android-build	0.1.4	MIT	Kevin Boos	registry+https://github.com/rust-lang/crates.io-index	
 crate	android-properties	0.2.2	MIT	Mikhail Lappo	registry+https://github.com/rust-lang/crates.io-index	
 crate	android_system_properties	0.1.6	MIT OR Apache-2.0	Nicolas Silva	registry+https://github.com/rust-lang/crates.io-index	
 crate	annotate-snippets	0.12.16	MIT OR Apache-2.0		https://github.com/rust-lang/annotate-snippets-rs	
 crate	anstyle	1.0.14	MIT OR Apache-2.0		https://github.com/rust-cli/anstyle.git	
-crate	anyhow	1.0.104	MIT OR Apache-2.0	David Tolnay	https://github.com/dtolnay/anyhow	
-crate	anymap3	1.1.0	BlueOak-1.0.0 OR MIT OR Apache-2.0	Olivier 'reivilibre' (fork maintainer), Chris Morgan (original author)	https://github.com/reivilibre/anymap3	
 crate	anymap3	1.1.0	BlueOak-1.0.0 OR MIT OR Apache-2.0	Olivier 'reivilibre' (fork maintainer), Chris Morgan (original author)	https://github.com/reivilibre/anymap3	
 crate	arboard	3.6.1	MIT OR Apache-2.0		https://github.com/1Password/arboard	
 crate	array-init	2.1.0	MIT OR Apache-2.0	Manish Goregaokar, Michal 'vorner' Vaner	https://github.com/Manishearth/array-init/	
@@ -101,26 +100,20 @@ crate	atspi-proxies	0.13.0	Apache-2.0 OR MIT	Tait Hoyem	registry+https://github.
 crate	autocfg	1.5.1	Apache-2.0 OR MIT	Josh Stone	https://github.com/cuviper/autocfg	
 crate	az	1.2.1	MIT/Apache-2.0		https://gitlab.com/tspiteri/az	
 crate	base64	0.13.1	MIT/Apache-2.0	Marshall Pierce	registry+https://github.com/rust-lang/crates.io-index	
-crate	base64	0.22.1	MIT OR Apache-2.0	Marshall Pierce	https://github.com/marshallpierce/rust-base64	
 crate	base64	0.23.1	MIT OR Apache-2.0	Marshall Pierce	https://github.com/marshallpierce/rust-base64	
 crate	base64-serde	0.6.1	Apache-2.0	Marshall Pierce	registry+https://github.com/rust-lang/crates.io-index	
 crate	bincode	1.3.3	MIT	Ty Overby, Francesco Mazzoli, David Tolnay, Zoey Riordan	https://github.com/servo/bincode	
 crate	bincode	2.0.1	MIT	Ty Overby, Zoey Riordan, Victor Koenders	https://github.com/bincode-org/bincode	
-crate	bindgen	0.65.1	BSD-3-Clause	Christian Poveda Ruiz	registry+https://github.com/rust-lang/crates.io-index	
 crate	bindgen	0.72.1	BSD-3-Clause	Jyun-Yan You, Emilio Cobos Álvarez, Nick Fitzgerald, The Servo project developers	https://github.com/rust-lang/rust-bindgen	
 crate	bit-set	0.10.0	Apache-2.0 OR MIT	Alexis Beingessner	https://github.com/contain-rs/bit-set	
-crate	bit-set	0.11.1	Apache-2.0 OR MIT	Alexis Beingessner	https://github.com/contain-rs/bit-vec	
-crate	bit-vec	0.10.1	Apache-2.0 OR MIT	Alexis Beingessner	https://github.com/contain-rs/bit-vec	
 crate	bit-vec	0.9.1	Apache-2.0 OR MIT	Alexis Beingessner	https://github.com/contain-rs/bit-vec	
 crate	bitflags	1.3.2	MIT/Apache-2.0	The Rust Project Developers	https://github.com/bitflags/bitflags	
 crate	bitflags	2.13.2	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/bitflags/bitflags	
 crate	blip_buf	0.2.1	MIT	Mathijs van de Nes	https://github.com/mvdnes/blip_buf-rs	
-crate	block	0.1.6	MIT	Steven Sheldon	http://github.com/SSheldon/rust-block	
 crate	block2	0.5.1	MIT	Steven Sheldon, Mads Marquart	https://github.com/madsmtm/objc2	
 crate	block2	0.6.2	MIT	Mads Marquart	https://github.com/madsmtm/objc2	
 crate	blocking	1.7.0	Apache-2.0 OR MIT	Ellen Emilia Anna Zscheile	registry+https://github.com/rust-lang/crates.io-index	
 crate	borsh	1.8.1	MIT OR Apache-2.0	Near Inc	https://github.com/near/borsh-rs	
-crate	borsh-derive	1.8.1	Apache-2.0	Near Inc	https://github.com/near/borsh-rs	
 crate	bstr	1.13.1	MIT OR Apache-2.0	Andrew Gallant	https://github.com/BurntSushi/bstr	
 crate	bumpalo	3.20.3	MIT OR Apache-2.0	Nick Fitzgerald	registry+https://github.com/rust-lang/crates.io-index	
 crate	by_address	1.2.1	MIT OR Apache-2.0	Matt Brubeck	https://github.com/mbrubeck/by_address	
@@ -135,7 +128,6 @@ crate	calloop-wayland-source	0.3.0	MIT	Kirill Chibisov	registry+https://github.c
 crate	cc	1.4.6	MIT OR Apache-2.0		https://github.com/rust-lang/cc-rs	
 crate	cesu8	1.1.0	Apache-2.0/MIT		registry+https://github.com/rust-lang/crates.io-index	
 crate	cexpr	0.6.0	Apache-2.0/MIT	Jethro Beekman	https://github.com/jethrogb/rust-cexpr	
-crate	cfg-if	0.1.10	MIT/Apache-2.0	Alex Crichton	https://github.com/alexcrichton/cfg-if	
 crate	cfg-if	1.0.4	MIT OR Apache-2.0	Alex Crichton	https://github.com/rust-lang/cfg-if	
 crate	cfg_aliases	0.2.2	MIT	Zicklag	https://github.com/katharostech/cfg_aliases	
 crate	cgl	0.3.2	MIT / Apache-2.0	The Servo Project Developers	https://github.com/servo/cgl-rs	
@@ -150,8 +142,6 @@ crate	clap_builder	4.6.7	MIT OR Apache-2.0	Ed Page	registry+https://github.com/r
 crate	clap_lex	1.1.1	MIT OR Apache-2.0	Ed Page	registry+https://github.com/rust-lang/crates.io-index	
 crate	clipboard-win	5.4.1	BSL-1.0	Douman	registry+https://github.com/rust-lang/crates.io-index	
 crate	clru	0.6.3	MIT	marmeladema	https://github.com/marmeladema/clru-rs	
-crate	cocoa	0.20.2	MIT / Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	
-crate	cocoa-foundation	0.2.1	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	
 crate	codespan-reporting	0.13.1	Apache-2.0	Brendan Zabarauskas	https://github.com/brendanzab/codespan	
 crate	color_quant	1.1.0	MIT	nwin	https://github.com/image-rs/color_quant.git	
 crate	combine	4.6.8	MIT	Markus Westerlind	registry+https://github.com/rust-lang/crates.io-index	
@@ -161,16 +151,10 @@ crate	const-field-offset	0.2.1	MIT OR Apache-2.0	Slint Developers	https://github
 crate	const-field-offset-macro	0.2.1	MIT OR Apache-2.0	Slint Developers	https://github.com/slint-ui/slint	
 crate	convert_case	0.10.0	MIT	rutrum	https://github.com/rutrum/convert-case	
 crate	core-foundation	0.10.1	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	
-crate	core-foundation	0.7.0	MIT / Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	
 crate	core-foundation	0.9.4	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	
-crate	core-foundation-sys	0.7.0	MIT / Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	
 crate	core-foundation-sys	0.8.7	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	
-crate	core-graphics	0.19.2	MIT / Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	
 crate	core-graphics	0.23.2	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	
 crate	core-graphics-types	0.1.3	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	
-crate	core-graphics-types	0.2.0	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	
-crate	core-media-sys	0.1.2	MIT	luozijun	https://github.com/luozijun/rust-core-media-sys	
-crate	core-video-sys	0.1.4	MIT	luozijun, michael.laifx	https://github.com/luozijun/rust-core-video-sys	
 crate	core_detect	1.0.0	MIT/Apache-2.0	Thom Chiovoloni	registry+https://github.com/rust-lang/crates.io-index	
 crate	coreaudio-rs	0.11.3	MIT/Apache-2.0	mitchmindtree, yupferris	https://github.com/RustAudio/coreaudio-rs.git	
 crate	coreaudio-sys	0.2.18	MIT	Mitchell Nordine	https://github.com/RustAudio/coreaudio-sys.git	
@@ -182,8 +166,6 @@ crate	cpufeatures	0.3.1	MIT OR Apache-2.0	Tony Arcieri	registry+https://github.c
 crate	crc32fast	1.5.2	MIT OR Apache-2.0	Sam Rijs, Alex Crichton	https://github.com/srijs/rust-crc32fast	
 crate	critical-section	1.2.0	MIT OR Apache-2.0		https://github.com/rust-embedded/critical-section	
 crate	crossbeam-channel	0.5.17	MIT OR Apache-2.0		https://github.com/crossbeam-rs/crossbeam	
-crate	crossbeam-deque	0.8.8	MIT OR Apache-2.0		https://github.com/crossbeam-rs/crossbeam	
-crate	crossbeam-epoch	0.9.21	MIT OR Apache-2.0		https://github.com/crossbeam-rs/crossbeam	
 crate	crossbeam-utils	0.8.23	MIT OR Apache-2.0		https://github.com/crossbeam-rs/crossbeam	
 crate	crunchy	0.2.4	MIT	Eira Fransham	registry+https://github.com/rust-lang/crates.io-index	
 crate	ctor	0.10.1	Apache-2.0 OR MIT	Matt Mastracci	registry+https://github.com/rust-lang/crates.io-index	
@@ -195,7 +177,6 @@ crate	cxxbridge-flags	1.0.202	MIT OR Apache-2.0	David Tolnay	https://github.com/
 crate	cxxbridge-macro	1.0.202	MIT OR Apache-2.0	David Tolnay	https://github.com/dtolnay/cxx	
 crate	dasp_sample	0.11.0	MIT OR Apache-2.0	mitchmindtree	https://github.com/rustaudio/sample.git	
 crate	data-url	0.3.2	MIT OR Apache-2.0	Simon Sapin	https://github.com/servo/rust-url	
-crate	derive-new	0.7.0	MIT	Nick Cameron	https://github.com/nrc/derive-new	
 crate	derive_more	2.1.1	MIT	Jelte Fennema	https://github.com/JelteF/derive_more	
 crate	derive_more-impl	2.1.1	MIT	Jelte Fennema	https://github.com/JelteF/derive_more	
 crate	dirs	6.0.0	MIT OR Apache-2.0	Simon Ochsenreither	https://github.com/soc/dirs-rs	
@@ -203,19 +184,17 @@ crate	dirs-sys	0.5.0	MIT OR Apache-2.0	Simon Ochsenreither	https://github.com/di
 crate	dispatch	0.2.0	MIT	Steven Sheldon	http://github.com/SSheldon/rust-dispatch	
 crate	dispatch2	0.3.1	Zlib OR Apache-2.0 OR MIT	Mads Marquart, Mary	https://github.com/madsmtm/objc2	
 crate	displaydoc	0.2.7	MIT OR Apache-2.0	Jane Lusby	https://github.com/yaahc/displaydoc	
-crate	dlib	0.5.3	MIT	Ian Douglas Scott	registry+https://github.com/rust-lang/crates.io-index	
+crate	dlib	0.5.3	MIT	Elinor Berger	https://github.com/elinorbgr/dlib	
 crate	document-features	0.2.12	MIT OR Apache-2.0	Slint Developers	https://github.com/slint-ui/document-features	
 crate	downcast-rs	1.2.1	MIT/Apache-2.0	Ashish Myles	registry+https://github.com/rust-lang/crates.io-index	
-crate	downcast-rs	2.0.2	MIT OR Apache-2.0		https://github.com/marcianx/downcast-rs	
 crate	dpi	0.1.2	Apache-2.0 AND MIT		https://github.com/rust-windowing/winit	
 crate	drm	0.14.1	MIT	Victoria Brekenfeld	registry+https://github.com/rust-lang/crates.io-index	
+crate	drm	0.15.0	MIT	Victoria Brekenfeld	registry+https://github.com/rust-lang/crates.io-index	
 crate	drm-ffi	0.9.1	MIT	Victoria Brekenfeld	registry+https://github.com/rust-lang/crates.io-index	
 crate	drm-fourcc	2.2.0	MIT	Daniel Franklin	registry+https://github.com/rust-lang/crates.io-index	
 crate	drm-sys	0.8.1	MIT	Victoria Brekenfeld	registry+https://github.com/rust-lang/crates.io-index	
 crate	dtor	0.8.1	Apache-2.0 OR MIT	Matt Mastracci	registry+https://github.com/rust-lang/crates.io-index	
-crate	dunce	1.0.5	CC0-1.0 OR MIT-0 OR Apache-2.0	Kornel	https://gitlab.com/kornelski/dunce	
 crate	dyn-clone	1.0.20	MIT OR Apache-2.0	David Tolnay	https://github.com/dtolnay/dyn-clone	
-crate	dyn-hash	1.0.0	MIT OR Apache-2.0	David Tolnay	https://github.com/dtolnay/dyn-hash	
 crate	easyfft	0.4.2	MIT OR Apache-2.0	Walter Smuts	https://github.com/WalterSmuts/easyfft	
 crate	educe	0.4.23	MIT	Magic Len	https://github.com/magiclen/educe	
 crate	either	1.18.0	MIT OR Apache-2.0		https://github.com/rayon-rs/either	
@@ -245,35 +224,30 @@ crate	fixed_decimal	0.7.2	Unicode-3.0	The ICU4X Project Developers	https://githu
 crate	fixedbitset	0.5.7	MIT OR Apache-2.0	James Liu	registry+https://github.com/rust-lang/crates.io-index	
 crate	flate2	1.1.10	MIT OR Apache-2.0	Alex Crichton, Josh Triplett	https://github.com/rust-lang/flate2-rs	
 crate	float-cmp	0.9.0	MIT	Mike Dilger	https://github.com/mikedilger/float-cmp	
-crate	float-ord	0.3.2	MIT / Apache-2.0	Michael Howell	https://github.com/notriddle/rust-float-ord	
-crate	flume	0.11.1	Apache-2.0/MIT	Joshua Barretto	https://github.com/zesterer/flume	
 crate	fnv	1.0.7	Apache-2.0 / MIT	Alex Crichton	https://github.com/servo/rust-fnv	
 crate	foldhash	0.1.5	Zlib	Orson Peters	registry+https://github.com/rust-lang/crates.io-index	
 crate	foldhash	0.2.0	Zlib	Orson Peters	https://github.com/orlp/foldhash	
 crate	font-types	0.12.5	MIT OR Apache-2.0		https://github.com/googlefonts/fontations	
 crate	fontdb	0.24.0	MIT	Yevhenii Reizner	https://github.com/RazrFalcon/fontdb	
 crate	fontique	0.11.1	Apache-2.0 OR MIT		https://github.com/linebender/parley	
-crate	foreign-types	0.3.2	MIT/Apache-2.0	Steven Fackler	https://github.com/sfackler/foreign-types	
 crate	foreign-types	0.5.0	MIT/Apache-2.0	Steven Fackler	https://github.com/sfackler/foreign-types	
 crate	foreign-types-macros	0.2.4	MIT/Apache-2.0	Steven Fackler	https://github.com/sfackler/foreign-types	
-crate	foreign-types-shared	0.1.1	MIT/Apache-2.0	Steven Fackler	https://github.com/sfackler/foreign-types	
 crate	foreign-types-shared	0.3.1	MIT/Apache-2.0	Steven Fackler	https://github.com/sfackler/foreign-types	
 crate	form_urlencoded	1.2.2	MIT OR Apache-2.0	The rust-url developers	https://github.com/servo/rust-url	
 crate	futures	0.3.34	MIT OR Apache-2.0	Taiki Endo	registry+https://github.com/rust-lang/crates.io-index	
 crate	futures-channel	0.3.34	MIT OR Apache-2.0	Taiki Endo	registry+https://github.com/rust-lang/crates.io-index	
-crate	futures-core	0.3.34	MIT OR Apache-2.0		https://github.com/rust-lang/futures-rs	
+crate	futures-core	0.3.34	MIT OR Apache-2.0		registry+https://github.com/rust-lang/crates.io-index	
 crate	futures-executor	0.3.34	MIT OR Apache-2.0	Taiki Endo	registry+https://github.com/rust-lang/crates.io-index	
 crate	futures-io	0.3.34	MIT OR Apache-2.0	Taiki Endo	registry+https://github.com/rust-lang/crates.io-index	
 crate	futures-lite	2.6.1	Apache-2.0 OR MIT	John Nunley	registry+https://github.com/rust-lang/crates.io-index	
 crate	futures-macro	0.3.34	MIT OR Apache-2.0	Taiki Endo	registry+https://github.com/rust-lang/crates.io-index	
-crate	futures-sink	0.3.34	MIT OR Apache-2.0		https://github.com/rust-lang/futures-rs	
+crate	futures-sink	0.3.34	MIT OR Apache-2.0		registry+https://github.com/rust-lang/crates.io-index	
 crate	futures-task	0.3.34	MIT OR Apache-2.0	Taiki Endo	registry+https://github.com/rust-lang/crates.io-index	
 crate	futures-util	0.3.34	MIT OR Apache-2.0	Taiki Endo	registry+https://github.com/rust-lang/crates.io-index	
 crate	gbm	0.18.0	MIT	Victoria Brekenfeld	registry+https://github.com/rust-lang/crates.io-index	
 crate	gbm-sys	0.4.0	MIT	Victoria Brekenfeld	registry+https://github.com/rust-lang/crates.io-index	
 crate	generic_singleton	0.5.3	MIT OR Apache-2.0	Walter Smuts	https://github.com/WalterSmuts/generic_singleton	
 crate	gethostname	1.1.0	Apache-2.0		registry+https://github.com/rust-lang/crates.io-index	
-crate	getrandom	0.2.17	MIT OR Apache-2.0	The Rand Project Developers	https://github.com/rust-random/getrandom	
 crate	getrandom	0.3.4	MIT OR Apache-2.0	Joe Richey	registry+https://github.com/rust-lang/crates.io-index	
 crate	getrandom	0.4.3	MIT OR Apache-2.0	The Rand Project Developers	https://github.com/rust-random/getrandom	
 crate	gif	0.14.2	MIT OR Apache-2.0	The image-rs Developers	https://github.com/image-rs/image-gif	
@@ -281,6 +255,7 @@ crate	gilrs	0.10.10	Apache-2.0/MIT	Arvamer	https://gitlab.com/gilrs-project/gilr
 crate	gilrs-core	0.5.15	Apache-2.0/MIT	Mateusz Sieczko	https://gitlab.com/gilrs-project/gilrs	
 crate	gl_generator	0.14.0	Apache-2.0	Brendan Zabarauskas	registry+https://github.com/rust-lang/crates.io-index	
 crate	glob	0.3.4	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/rust-lang/glob	
+crate	glow	0.17.0	MIT OR Apache-2.0 OR Zlib	Joshua Groves, Dzmitry Malyshau	https://github.com/grovesNL/glow	
 crate	glow	0.18.0	MIT OR Apache-2.0 OR Zlib	Joshua Groves, Dzmitry Malyshau	https://github.com/grovesNL/glow	
 crate	glutin	0.32.3	Apache-2.0	Kirill Chibisov	https://github.com/rust-windowing/glutin	
 crate	glutin-winit	0.5.0	MIT	Kirill Chibisov	https://github.com/rust-windowing/glutin	
@@ -299,9 +274,9 @@ crate	heck	0.5.0	MIT OR Apache-2.0		https://github.com/withoutboats/heck
 crate	hermit-abi	0.3.9	MIT OR Apache-2.0	Stefan Lankes	registry+https://github.com/rust-lang/crates.io-index	
 crate	hermit-abi	0.5.3	MIT OR Apache-2.0	Martin Kröning	registry+https://github.com/rust-lang/crates.io-index	
 crate	hex	0.4.3	MIT OR Apache-2.0	KokaKiwi	registry+https://github.com/rust-lang/crates.io-index	
-crate	home	0.5.12	MIT OR Apache-2.0	Eric Huss	registry+https://github.com/rust-lang/crates.io-index	
 crate	hound	3.5.1	Apache-2.0	Ruud van Asseldonk	https://github.com/ruuda/hound	
 crate	htmlparser	0.2.1	MIT OR Apache-2.0	Jeremie Drouet	https://github.com/jdrouet/htmlparser.git	
+crate	i-slint-backend-android-activity	1.18.0	GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0		registry+https://github.com/rust-lang/crates.io-index	REVIEW: Slint is GPL-3.0, or the Slint Royalty-free licence (desktop, mobile and web; needs attribution), or the paid Slint Software licence. A closed commercial device (embedded) needs the Software licence, or the product must be GPL-3.0
 crate	i-slint-backend-linuxkms	1.18.0	GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0		registry+https://github.com/rust-lang/crates.io-index	REVIEW: Slint is GPL-3.0, or the Slint Royalty-free licence (desktop, mobile and web; needs attribution), or the paid Slint Software licence. A closed commercial device (embedded) needs the Software licence, or the product must be GPL-3.0
 crate	i-slint-backend-selector	1.18.0	GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0	Slint Developers	https://github.com/slint-ui/slint	REVIEW: Slint is GPL-3.0, or the Slint Royalty-free licence (desktop, mobile and web; needs attribution), or the paid Slint Software licence. A closed commercial device (embedded) needs the Software licence, or the product must be GPL-3.0
 crate	i-slint-backend-testing	1.18.0	GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0	Slint Developers	https://github.com/slint-ui/slint	REVIEW: Slint is GPL-3.0, or the Slint Royalty-free licence (desktop, mobile and web; needs attribution), or the paid Slint Software licence. A closed commercial device (embedded) needs the Software licence, or the product must be GPL-3.0
@@ -358,11 +333,11 @@ crate	jobserver	0.1.35	MIT OR Apache-2.0	Alex Crichton	https://github.com/rust-l
 crate	jpeg-encoder	0.6.1	(MIT OR Apache-2.0) AND IJG	Volker Ströbel	https://github.com/vstroebel/jpeg-encoder	
 crate	js-sys	0.3.105	MIT OR Apache-2.0		registry+https://github.com/rust-lang/crates.io-index	
 crate	keyboard-types	0.7.0	MIT OR Apache-2.0	Pyfisch	https://github.com/pyfisch/keyboard-types	
+crate	khronos-egl	6.0.0	MIT/Apache-2.0	Timothée Haudebourg, Sean Kerr	https://github.com/timothee-haudebourg/khronos-egl	
 crate	khronos_api	3.1.0	Apache-2.0	Brendan Zabarauskas	registry+https://github.com/rust-lang/crates.io-index	
 crate	ksni	0.3.6	Unlicense	iovxw	registry+https://github.com/rust-lang/crates.io-index	
 crate	kurbo	0.13.1	Apache-2.0 OR MIT		https://github.com/linebender/kurbo	
 crate	lazy_static	1.5.0	MIT OR Apache-2.0	Marvin Löbel	https://github.com/rust-lang-nursery/lazy-static.rs	
-crate	lazycell	1.3.0	MIT/Apache-2.0	Nikita Pekin	registry+https://github.com/rust-lang/crates.io-index	
 crate	libc	0.2.189	MIT OR Apache-2.0		https://github.com/rust-lang/libc	
 crate	libloading	0.8.9	ISC	Simonas Kazlauskas	https://github.com/nagisa/rust_libloading/	
 crate	libm	0.2.16	MIT	Alex Crichton, Amanieu d'Antras, Jorge Aparicio, Trevor Gross	https://github.com/rust-lang/compiler-builtins	
@@ -386,20 +361,13 @@ crate	lyon_extra	1.1.0	MIT OR Apache-2.0	Nicolas Silva	https://github.com/nical/
 crate	lyon_geom	1.0.19	MIT OR Apache-2.0	Nicolas Silva	https://github.com/nical/lyon	
 crate	lyon_path	1.0.19	MIT OR Apache-2.0	Nicolas Silva	https://github.com/nical/lyon	
 crate	mach2	0.4.3	BSD-2-Clause OR MIT OR Apache-2.0		https://github.com/JohnTitor/mach2	
-crate	malloc_buf	0.0.6	MIT	Steven Sheldon	https://github.com/SSheldon/malloc_buf	
-crate	maplit	1.0.2	MIT/Apache-2.0	bluss	https://github.com/bluss/maplit	
-crate	matrixmultiply	0.3.11	MIT/Apache-2.0	bluss, R. Janis Goldschmidt	https://github.com/bluss/matrixmultiply/	
 crate	memchr	2.8.3	Unlicense OR MIT	Andrew Gallant, bluss	https://github.com/BurntSushi/memchr	
 crate	memmap2	0.9.11	MIT OR Apache-2.0	Dan Burkert, Yevhenii Reizner, The Contributors	https://github.com/RazrFalcon/memmap2-rs	
-crate	memo-map	0.3.4	Apache-2.0	Armin Ronacher	https://github.com/mitsuhiko/memo-map	
 crate	memoffset	0.6.5	MIT	Gilad Naaman	registry+https://github.com/rust-lang/crates.io-index	
 crate	memoffset	0.9.1	MIT	Gilad Naaman	https://github.com/Gilnaa/memoffset	
-crate	metal	0.18.0	MIT OR Apache-2.0	GFX Developers	https://github.com/gfx-rs/metal-rs	
-crate	metrics	0.24.6	MIT	Toby Lawrence	https://github.com/metrics-rs/metrics	
 crate	micromath	2.1.0	Apache-2.0 OR MIT	Tony Arcieri	https://github.com/tarcieri/micromath	
 crate	midir	0.10.4	MIT	Patrick Reisert	https://github.com/Boddlnagg/midir	
 crate	minifb	0.28.0	MIT OR Apache-2.0	Daniel Collin	https://github.com/emoon/rust_minifb	
-crate	minijinja	2.24.0	Apache-2.0	Armin Ronacher	https://github.com/mitsuhiko/minijinja	
 crate	minimal-lexical	0.2.1	MIT/Apache-2.0	Alex Huszagh	https://github.com/Alexhuszagh/minimal-lexical	
 crate	miniz_oxide	0.8.9	MIT OR Zlib OR Apache-2.0	Frommi, oyvindln, Rich Geldreich richgel99@gmail.com	https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide	
 crate	miniz_oxide	0.9.1	MIT OR Zlib OR Apache-2.0	Frommi, oyvindln, Rich Geldreich richgel99@gmail.com	https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide	
@@ -408,15 +376,10 @@ crate	mlua-sys	0.6.8	MIT	Aleksandr Orlenko	https://github.com/mlua-rs/mlua
 crate	modular-bitfield	0.11.2	MIT/Apache-2.0	Robin Freyler	https://github.com/robbepop/modular-bitfield	
 crate	modular-bitfield-impl	0.11.2	MIT/Apache-2.0	Robin Freyler	https://github.com/robbepop/modular-bitfield	
 crate	moxcms	0.8.1	BSD-3-Clause OR Apache-2.0	Radzivon Bartoshyk	https://github.com/awxkee/moxcms.git	
-crate	mozjpeg	0.10.13	IJG	Kornel	https://github.com/ImageOptim/mozjpeg-rust	
-crate	mozjpeg-sys	2.2.3	IJG AND Zlib AND BSD-3-Clause	Kornel	https://github.com/kornelski/mozjpeg-sys.git	
 crate	muda	0.19.3	Apache-2.0 OR MIT		https://github.com/tauri-apps/muda	
 crate	multiversion_no_op	1.0.0	Apache-2.0 OR MIT	Henri Sivonen	https://github.com/hsivonen/multiversion_no_op	
 crate	naga	30.0.1	MIT OR Apache-2.0	gfx-rs developers	https://github.com/gfx-rs/wgpu	
 crate	naga-types	30.0.1	MIT OR Apache-2.0	gfx-rs developers	https://github.com/gfx-rs/wgpu	
-crate	nanorand	0.7.0	Zlib	Lucy	https://github.com/Absolucy/nanorand-rs	
-crate	nasm-rs	0.3.2	MIT OR Apache-2.0	Allen Goodman, Gavin Massey, Jerome Rasky, Justinas Stankevičius, Kornel Lesinski	https://github.com/medek/nasm-rs	
-crate	ndarray	0.17.2	MIT OR Apache-2.0	Ulrik Sverdrup "bluss", Jim Turner	https://github.com/rust-ndarray/ndarray	
 crate	ndk	0.8.0	MIT OR Apache-2.0	Marijn Suijten	registry+https://github.com/rust-lang/crates.io-index	
 crate	ndk	0.9.0	MIT OR Apache-2.0	Marijn Suijten	registry+https://github.com/rust-lang/crates.io-index	
 crate	ndk-context	0.1.1	MIT OR Apache-2.0	Aster Nightbloom	registry+https://github.com/rust-lang/crates.io-index	
@@ -425,23 +388,16 @@ crate	ndk-sys	0.6.0+11769913	MIT OR Apache-2.0	Marijn Suijten	registry+https://g
 crate	nix	0.24.3	MIT	Ryan Zoeller	registry+https://github.com/rust-lang/crates.io-index	
 crate	nix	0.29.0	MIT	SteveLauC	registry+https://github.com/rust-lang/crates.io-index	
 crate	nix	0.31.3	MIT	SteveLauC	registry+https://github.com/rust-lang/crates.io-index	
-crate	nnnoiseless	0.5.2	BSD-3-Clause	Joe Neeman	https://github.com/jneem/nnnoiseless	Podcast CLEANUP, RNNOISE engine: Rust port of Xiph RNNoise (Valin, Mozilla, Xiph.Org); weights inside; BSD-3 notice in NOTICES.txt
-crate	nokhwa	0.10.11	Apache-2.0	l1npengtul	https://github.com/l1npengtul/nokhwa	
-crate	nokhwa-bindings-linux	0.1.4	Apache-2.0		https://github.com/l1npengtul/nokhwa	
-crate	nokhwa-bindings-macos	0.2.4	Apache-2.0	l1npengtul	https://github.com/l1npengtul/nokhwa	
-crate	nokhwa-core	0.1.9	Apache-2.0	l1npengtul	https://github.com/l1npengtul/nokhwa	
+crate	nnnoiseless	0.5.2	BSD-3-Clause	Joe Neeman	https://github.com/jneem/nnnoiseless	
 crate	nom	7.1.3	MIT	contact@geoffroycouprie.com	https://github.com/Geal/nom	
-crate	nom	8.0.0	MIT	contact@geoffroycouprie.com	https://github.com/rust-bakery/nom	
-crate	nom-language	0.1.0	MIT	contact@geoffroycouprie.com	https://github.com/rust-bakery/nom	
+crate	nom	8.0.0	MIT	contact@geoffroycouprie.com	registry+https://github.com/rust-lang/crates.io-index	
 crate	num-bigint	0.4.8	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/rust-num/num-bigint	
 crate	num-complex	0.4.6	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/rust-num/num-complex	
 crate	num-derive	0.4.2	MIT OR Apache-2.0	Josh Stone	registry+https://github.com/rust-lang/crates.io-index	
 crate	num-integer	0.1.47	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/rust-num/num-integer	
-crate	num-rational	0.4.2	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/rust-num/num-rational	
 crate	num-traits	0.2.19	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/rust-num/num-traits	
 crate	num_enum	0.7.6	BSD-3-Clause OR MIT OR Apache-2.0	Daniel Wagner-Hall, Daniel Henry-Mantilla, Vincent Esche	https://github.com/illicitonion/num_enum	
 crate	num_enum_derive	0.7.6	BSD-3-Clause OR MIT OR Apache-2.0	Daniel Wagner-Hall, Daniel Henry-Mantilla, Vincent Esche	https://github.com/illicitonion/num_enum	
-crate	objc	0.2.7	MIT	Steven Sheldon	http://github.com/SSheldon/rust-objc	
 crate	objc-sys	0.3.5	MIT	Mads Marquart	https://github.com/madsmtm/objc2	
 crate	objc2	0.5.2	MIT	Steven Sheldon, Mads Marquart	https://github.com/madsmtm/objc2	
 crate	objc2	0.6.4	MIT	Mads Marquart	https://github.com/madsmtm/objc2	
@@ -470,7 +426,6 @@ crate	objc2-ui-kit	0.2.2	MIT	Mads Marquart	registry+https://github.com/rust-lang
 crate	objc2-ui-kit	0.3.2	Zlib OR Apache-2.0 OR MIT	Mads Marquart	registry+https://github.com/rust-lang/crates.io-index	
 crate	objc2-uniform-type-identifiers	0.2.2	MIT	Mads Marquart	registry+https://github.com/rust-lang/crates.io-index	
 crate	objc2-user-notifications	0.2.2	MIT	Mads Marquart	registry+https://github.com/rust-lang/crates.io-index	
-crate	objc_exception	0.1.2	MIT	Steven Sheldon	http://github.com/SSheldon/rust-objc-exception	
 crate	oboe	0.6.1	Apache-2.0	K. P.	registry+https://github.com/rust-lang/crates.io-index	
 crate	oboe-sys	0.6.1	Apache-2.0	K. P.	registry+https://github.com/rust-lang/crates.io-index	
 crate	once_cell	1.21.4	MIT OR Apache-2.0	Aleksey Kladov	https://github.com/matklad/once_cell	
@@ -486,9 +441,7 @@ crate	parking_lot_core	0.9.12	MIT OR Apache-2.0	Amanieu d'Antras	https://github.
 crate	parlance	0.1.0	Apache-2.0 OR MIT		https://github.com/linebender/parley	
 crate	parley	0.11.1	Apache-2.0 OR MIT		https://github.com/linebender/parley	
 crate	parley_data	0.11.1	Apache-2.0 OR MIT		https://github.com/linebender/parley	
-crate	paste	1.0.15	MIT OR Apache-2.0	David Tolnay	https://github.com/dtolnay/paste	
-crate	pastey	0.2.3	MIT OR Apache-2.0	Aditya Kumar, David Tolnay	https://github.com/as1100k/pastey	
-crate	peeking_take_while	0.1.2	Apache-2.0/MIT		registry+https://github.com/rust-lang/crates.io-index	
+crate	pastey	0.2.3	MIT OR Apache-2.0	Aditya Kumar, David Tolnay	registry+https://github.com/rust-lang/crates.io-index	
 crate	percent-encoding	2.3.2	MIT OR Apache-2.0	The rust-url developers	https://github.com/servo/rust-url/	
 crate	petgraph	0.8.3	MIT OR Apache-2.0	Agustín Borgna	registry+https://github.com/rust-lang/crates.io-index	
 crate	phf	0.13.1	MIT	Yuki Okushi	registry+https://github.com/rust-lang/crates.io-index	
@@ -517,8 +470,6 @@ crate	primal-check	0.3.4	MIT OR Apache-2.0	Huon Wilson	https://github.com/huonw/
 crate	proc-macro-crate	3.5.0	MIT OR Apache-2.0	Bastian Köcher	https://github.com/bkchr/proc-macro-crate	
 crate	proc-macro2	1.0.107	MIT OR Apache-2.0	David Tolnay, Alex Crichton	https://github.com/dtolnay/proc-macro2	
 crate	profiling	1.0.18	MIT OR Apache-2.0	Philip Degarmo	https://github.com/aclysma/profiling	
-crate	prost	0.14.4	Apache-2.0	Dan Burkert, Lucio Franco, Casper Meijn, Tokio Contributors	https://github.com/tokio-rs/prost	
-crate	prost-derive	0.14.4	Apache-2.0	Dan Burkert, Lucio Franco, Casper Meijn, Tokio Contributors	https://github.com/tokio-rs/prost	
 crate	pulldown-cmark	0.13.4	MIT	Raph Levien, Marcus Klaas de Vries	https://github.com/raphlinus/pulldown-cmark	
 crate	pxfm	0.1.30	BSD-3-Clause OR Apache-2.0	Radzivon Bartoshyk	https://github.com/awxkee/pxfm	
 crate	quick-error	2.0.1	MIT/Apache-2.0	Paul Colomiets, Colin Kiegel	http://github.com/tailhook/quick-error	
@@ -528,14 +479,9 @@ crate	r-efi	5.3.0	MIT OR Apache-2.0 OR LGPL-2.1-or-later	David Rheinsberg	regist
 crate	r-efi	6.0.0	MIT OR Apache-2.0 OR LGPL-2.1-or-later	David Rheinsberg	registry+https://github.com/rust-lang/crates.io-index	
 crate	rand	0.10.3	MIT OR Apache-2.0	The Rand Project Developers, The Rust Project Developers	https://github.com/rust-random/rand	
 crate	rand_core	0.10.1	MIT OR Apache-2.0	The Rand Project Developers	https://github.com/rust-random/rand_core	
-crate	rand_distr	0.6.0	MIT OR Apache-2.0	The Rand Project Developers	https://github.com/rust-random/rand_distr	
 crate	range-alloc	0.1.5	MIT OR Apache-2.0	Connor Fitzgerald	registry+https://github.com/rust-lang/crates.io-index	
-crate	rapidhash	4.5.1	MIT OR Apache-2.0	Liam Gray	https://github.com/hoxxep/rapidhash	
 crate	raw-window-handle	0.6.2	MIT OR Apache-2.0 OR Zlib	Osspial	https://github.com/rust-windowing/raw-window-handle	
 crate	raw-window-metal	1.1.0	MIT OR Apache-2.0		https://github.com/rust-windowing/raw-window-metal	
-crate	rawpointer	0.2.1	MIT/Apache-2.0	bluss	https://github.com/bluss/rawpointer/	
-crate	rayon	1.12.0	MIT OR Apache-2.0		https://github.com/rayon-rs/rayon	
-crate	rayon-core	1.13.0	MIT OR Apache-2.0		https://github.com/rayon-rs/rayon	
 crate	read-fonts	0.41.0	MIT OR Apache-2.0		https://github.com/googlefonts/fontations	
 crate	realfft	3.5.1	MIT	HEnquist	https://github.com/HEnquist/realfft	
 crate	redox_syscall	0.4.1	MIT	Jeremy Soller	registry+https://github.com/rust-lang/crates.io-index	
@@ -548,7 +494,6 @@ crate	regex-syntax	0.8.11	MIT OR Apache-2.0	The Rust Project Developers, Andrew 
 crate	renderdoc-sys	1.1.0	MIT OR Apache-2.0	Eyal Kalderon	https://github.com/ebkalderon/renderdoc-rs	
 crate	resvg	0.48.1	Apache-2.0 OR MIT		https://github.com/linebender/resvg	
 crate	rgb	0.8.53	MIT	Kornel Lesiński, James Forster	https://github.com/kornelski/rust-rgb	
-crate	ring	0.17.14	Apache-2.0 AND ISC		https://github.com/briansmith/ring	
 crate	rowan	0.17.0	MIT OR Apache-2.0	Aleksey Kladov	https://github.com/rust-analyzer/rowan	
 crate	roxmltree	0.21.1	MIT OR Apache-2.0	Yevhenii Reizner	https://github.com/RazrFalcon/roxmltree	
 crate	rustc-hash	1.1.0	Apache-2.0/MIT	The Rust Project Developers	https://github.com/rust-lang-nursery/rustc-hash	
@@ -557,12 +502,9 @@ crate	rustc_version	0.4.1	MIT OR Apache-2.0		https://github.com/djc/rustc-versio
 crate	rustfft	6.4.1	MIT OR Apache-2.0	Allen Welkie, Elliott Mahler	https://github.com/ejmahler/RustFFT	
 crate	rustix	0.38.44	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	Dan Gohman	registry+https://github.com/rust-lang/crates.io-index	
 crate	rustix	1.1.4	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	Dan Gohman, Jakub Konka	https://github.com/bytecodealliance/rustix	
-crate	rustls	0.23.45	Apache-2.0 OR ISC OR MIT		https://github.com/rustls/rustls	
-crate	rustls-pki-types	1.15.1	MIT OR Apache-2.0		https://github.com/rustls/pki-types	
-crate	rustls-webpki	0.103.15	ISC		https://github.com/rustls/webpki	
 crate	rustversion	1.0.23	MIT OR Apache-2.0	David Tolnay	https://github.com/dtolnay/rustversion	
-crate	rusty_mp3	1.2.2	Apache-2.0	Mata Network	https://github.com/Remade-With-Rust/remade_ffmpeg_rs	Podcast MP3 export (pure Rust encoder); LAME and shine (LGPL) not used
-crate	same-file	1.0.6	Unlicense/MIT	Andrew Gallant	https://github.com/BurntSushi/same-file	
+crate	rusty_mp3	1.2.2	Apache-2.0	Mata Network	https://github.com/Remade-With-Rust/remade_ffmpeg_rs	
+crate	same-file	1.0.6	Unlicense/MIT	Andrew Gallant	registry+https://github.com/rust-lang/crates.io-index	
 crate	schemars	0.8.22	MIT	Graham Esau	https://github.com/GREsau/schemars	
 crate	schemars_derive	0.8.22	MIT	Graham Esau	https://github.com/GREsau/schemars	
 crate	scoped-tls	1.0.1	MIT/Apache-2.0	Alex Crichton	registry+https://github.com/rust-lang/crates.io-index	
@@ -601,18 +543,15 @@ crate	smithay-client-toolkit	0.19.2	MIT	Ashley Wulber	registry+https://github.co
 crate	smol_str	0.2.2	MIT OR Apache-2.0	Aleksey Kladov	https://github.com/rust-analyzer/smol_str	
 crate	smol_str	0.3.6	MIT OR Apache-2.0	Aleksey Kladov, Lukas Wirth	https://github.com/rust-lang/rust-analyzer/tree/master/lib/smol_str	
 crate	softbuffer	0.4.8	MIT OR Apache-2.0		https://github.com/rust-windowing/softbuffer	
-crate	spin	0.9.9	MIT	Mathijs van de Nes, John Ericson, Joshua Barretto	https://github.com/mvdnes/spin-rs.git	
 crate	spin_on	0.1.1	Apache-2.0 OR MIT	paulkernfeld	registry+https://github.com/rust-lang/crates.io-index	
 crate	spirv	0.4.0+sdk-1.4.341.0	Apache-2.0	Lei Zhang	https://github.com/gfx-rs/rspirv	
 crate	stable_deref_trait	1.2.1	MIT OR Apache-2.0	Robert Grosse	https://github.com/storyyeller/stable_deref_trait	
 crate	static_assertions	1.1.0	MIT OR Apache-2.0	Nikolai Vazquez	https://github.com/nvzqz/static-assertions-rs	
 crate	strength_reduce	0.2.4	MIT OR Apache-2.0	Elliott Mahler	http://github.com/ejmahler/strength_reduce	
 crate	strict-num	0.1.1	MIT	Yevhenii Reizner	https://github.com/RazrFalcon/strict-num	
-crate	string-interner	0.20.0	MIT/Apache-2.0	Robbepop	https://github.com/robbepop/string-interner	
 crate	strsim	0.11.1	MIT	Max Bachmann	registry+https://github.com/rust-lang/crates.io-index	
 crate	strum	0.28.0	MIT	Peter Glotfelty	https://github.com/Peternator7/strum	
 crate	strum_macros	0.28.0	MIT	Peter Glotfelty	https://github.com/Peternator7/strum	
-crate	subtle	2.6.1	BSD-3-Clause	Isis Lovecruft, Henry de Valence	https://github.com/dalek-cryptography/subtle	
 crate	svgtypes	0.16.1	Apache-2.0 OR MIT		https://github.com/linebender/svgtypes	
 crate	swash	0.2.10	Apache-2.0 OR MIT	Chad Brokaw	https://github.com/dfrg/swash	
 crate	symphonia	0.5.5	MPL-2.0	Philip Deljanov	https://github.com/pdeljanov/Symphonia	
@@ -658,15 +597,6 @@ crate	toml_writer	1.1.2+spec-1.1.0	MIT OR Apache-2.0		https://github.com/toml-rs
 crate	tracing	0.1.44	MIT	Eliza Weisman, Tokio Contributors	https://github.com/tokio-rs/tracing	
 crate	tracing-attributes	0.1.31	MIT	Tokio Contributors, Eliza Weisman, David Barsky	https://github.com/tokio-rs/tracing	
 crate	tracing-core	0.1.36	MIT	Tokio Contributors	https://github.com/tokio-rs/tracing	
-crate	tract-core	0.23.9	MIT OR Apache-2.0	Mathieu Poumeyrol	https://github.com/sonos/tract	
-crate	tract-data	0.23.9	MIT OR Apache-2.0	Mathieu Poumeyrol	https://github.com/sonos/tract	
-crate	tract-extra	0.23.9	MIT OR Apache-2.0	Mathieu Poumeyrol	https://github.com/sonos/tract	
-crate	tract-hir	0.23.9	MIT OR Apache-2.0	Mathieu Poumeyrol	https://github.com/sonos/tract	
-crate	tract-linalg	0.23.9	MIT OR Apache-2.0	Mathieu Poumeyrol	https://github.com/sonos/tract	
-crate	tract-nnef	0.23.9	MIT OR Apache-2.0	Mathieu Poumeyrol	https://github.com/sonos/tract	
-crate	tract-onnx	0.23.9	MIT OR Apache-2.0	Mathieu Poumeyrol	https://github.com/sonos/tract	
-crate	tract-onnx-opl	0.23.9	MIT OR Apache-2.0	Mathieu Poumeyrol	https://github.com/sonos/tract	
-crate	tract-transformers	0.23.9	MIT OR Apache-2.0	Mathieu Poumeyrol, Louis Chouraki	https://github.com/sonos/tract	
 crate	transpose	0.2.3	MIT OR Apache-2.0	Elliott Mahler	https://github.com/ejmahler/transpose	
 crate	tree_magic_mini	3.2.2	MIT	Matt Brubeck	registry+https://github.com/rust-lang/crates.io-index	
 crate	ttf-parser	0.25.1	MIT OR Apache-2.0	Caleb Maclennan	registry+https://github.com/rust-lang/crates.io-index	
@@ -685,22 +615,17 @@ crate	unicode-segmentation	1.13.3	MIT OR Apache-2.0	kwantam, Manish Goregaokar	h
 crate	unicode-vo	0.1.0	MIT/Apache-2.0	Evgeniy Reizner	https://github.com/RazrFalcon/unicode-vo	
 crate	unicode-width	0.2.2	MIT OR Apache-2.0	kwantam, Manish Goregaokar	https://github.com/unicode-rs/unicode-width	
 crate	unicode-xid	0.2.6	MIT OR Apache-2.0	erick.tryzelaar, kwantam, Manish Goregaokar	https://github.com/unicode-rs/unicode-xid	
-crate	untrusted	0.9.0	ISC	Brian Smith	https://github.com/briansmith/untrusted	
 crate	unty	0.0.4	MIT OR Apache-2.0	Victor Koenders	https://github.com/bincode-org/unty	
-crate	ureq	2.12.1	MIT OR Apache-2.0	Martin Algesten, Jacob Hoffman-Andrews	https://github.com/algesten/ureq	
 crate	url	2.5.8	MIT OR Apache-2.0	The rust-url developers	https://github.com/servo/rust-url	
 crate	usvg	0.48.1	Apache-2.0 OR MIT		https://github.com/linebender/resvg	
 crate	utf8_iter	1.0.4	Apache-2.0 OR MIT	Henri Sivonen	https://github.com/hsivonen/utf8_iter	
 crate	uuid	1.26.1	Apache-2.0 OR MIT	Ashley Mannix, Dylan DPC, Hunar Roop Kahlon	https://github.com/uuid-rs/uuid	
-crate	v4l	0.14.0	MIT	Christopher N. Hesse	registry+https://github.com/rust-lang/crates.io-index	
-crate	v4l2-sys-mit	0.3.0	MIT	Christopher N. Hesse	registry+https://github.com/rust-lang/crates.io-index	
 crate	vec_map	0.8.2	MIT/Apache-2.0	Alex Crichton, Jorge Aparicio, Alexis Beingessner, Brian Anderson, tbu-, Manish Goregaokar, Aaron Turon, Adolfo Ochagaví	https://github.com/contain-rs/vec-map	
 crate	version-compare	0.1.1	MIT	Tim Visée	registry+https://github.com/rust-lang/crates.io-index	
 crate	version_check	0.9.5	MIT/Apache-2.0	Sergio Benitez	https://github.com/SergioBenitez/version_check	
 crate	vtable	0.5.0	MIT OR Apache-2.0	Slint Developers	https://github.com/slint-ui/slint	
 crate	vtable-macro	0.5.0	MIT OR Apache-2.0	Slint Developers	https://github.com/slint-ui/slint	
-crate	walkdir	2.5.0	Unlicense/MIT	Andrew Gallant	https://github.com/BurntSushi/walkdir	
-crate	wasi	0.11.1+wasi-snapshot-preview1	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	Alex Crichton	registry+https://github.com/rust-lang/crates.io-index	
+crate	walkdir	2.5.0	Unlicense/MIT	Andrew Gallant	registry+https://github.com/rust-lang/crates.io-index	
 crate	wasip2	1.0.4+wasi-0.2.12	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	Alex Crichton	registry+https://github.com/rust-lang/crates.io-index	
 crate	wasm-bindgen	0.2.128	MIT OR Apache-2.0		registry+https://github.com/rust-lang/crates.io-index	
 crate	wasm-bindgen-futures	0.4.78	MIT OR Apache-2.0		registry+https://github.com/rust-lang/crates.io-index	
@@ -721,21 +646,20 @@ crate	wayland-protocols-wlr	0.3.12	MIT	Elinor B.	registry+https://github.com/rus
 crate	wayland-scanner	0.29.5	MIT	Elinor B.	registry+https://github.com/rust-lang/crates.io-index	
 crate	wayland-scanner	0.31.11	MIT	Ian Douglas Scott	registry+https://github.com/rust-lang/crates.io-index	
 crate	wayland-sys	0.29.5	MIT	Elinor B.	registry+https://github.com/rust-lang/crates.io-index	
-crate	wayland-sys	0.31.11	MIT	Ian Douglas Scott	registry+https://github.com/rust-lang/crates.io-index	
+crate	wayland-sys	0.31.11	MIT	Elinor Berger	https://github.com/smithay/wayland-rs	
 crate	web-sys	0.3.105	MIT OR Apache-2.0		registry+https://github.com/rust-lang/crates.io-index	
 crate	web-time	1.1.0	MIT OR Apache-2.0		registry+https://github.com/rust-lang/crates.io-index	
 crate	webbrowser	1.2.4	MIT OR Apache-2.0	Amod Malviya @amodm	https://github.com/amodm/webbrowser-rs	
-crate	webpki-roots	0.26.11	CDLA-Permissive-2.0		https://github.com/rustls/webpki-roots	
-crate	webpki-roots	1.0.9	CDLA-Permissive-2.0		https://github.com/rustls/webpki-roots	
 crate	weezl	0.1.12	MIT OR Apache-2.0	The image-rs Developers	https://github.com/image-rs/weezl	
 crate	wgpu	30.0.1	MIT OR Apache-2.0	gfx-rs developers	https://github.com/gfx-rs/wgpu	
 crate	wgpu-core	30.0.1	MIT OR Apache-2.0	gfx-rs developers	https://github.com/gfx-rs/wgpu	
 crate	wgpu-core-deps-apple	30.0.1	MIT OR Apache-2.0	gfx-rs developers	https://github.com/gfx-rs/wgpu	
+crate	wgpu-core-deps-emscripten	30.0.2	MIT OR Apache-2.0	Connor Fitzgerald	registry+https://github.com/rust-lang/crates.io-index	
+crate	wgpu-core-deps-wasm	30.0.2	MIT OR Apache-2.0	Connor Fitzgerald	registry+https://github.com/rust-lang/crates.io-index	
 crate	wgpu-core-deps-windows-linux-android	30.0.1	MIT OR Apache-2.0	Connor Fitzgerald	registry+https://github.com/rust-lang/crates.io-index	
 crate	wgpu-hal	30.0.1	MIT OR Apache-2.0	gfx-rs developers	https://github.com/gfx-rs/wgpu	
 crate	wgpu-naga-bridge	30.0.1	MIT OR Apache-2.0	gfx-rs developers	https://github.com/gfx-rs/wgpu	
 crate	wgpu-types	30.0.1	MIT OR Apache-2.0	gfx-rs developers	https://github.com/gfx-rs/wgpu	
-crate	which	4.4.2	MIT	Jacob Kiesel	registry+https://github.com/rust-lang/crates.io-index	
 crate	which	7.0.3	MIT	Harry Fei	https://github.com/harryfei/which-rs.git	
 crate	winapi	0.3.9	MIT/Apache-2.0	Peter Atashian	registry+https://github.com/rust-lang/crates.io-index	
 crate	winapi-i686-pc-windows-gnu	0.4.0	MIT/Apache-2.0		registry+https://github.com/rust-lang/crates.io-index	
@@ -832,7 +756,6 @@ crate	zerocopy	0.8.57	BSD-2-Clause OR Apache-2.0 OR MIT		https://github.com/goog
 crate	zerocopy-derive	0.8.57	BSD-2-Clause OR Apache-2.0 OR MIT		https://github.com/google/zerocopy	
 crate	zerofrom	0.1.8	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	
 crate	zerofrom-derive	0.1.8	Unicode-3.0	Manish Goregaokar	https://github.com/unicode-org/icu4x	
-crate	zeroize	1.9.0	Apache-2.0 OR MIT	The RustCrypto Project Developers	https://github.com/RustCrypto/utils	
 crate	zerotrie	0.2.5	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	
 crate	zerovec	0.11.8	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	
 crate	zerovec-derive	0.11.6	Unicode-3.0	Manish Goregaokar	https://github.com/unicode-org/icu4x	
