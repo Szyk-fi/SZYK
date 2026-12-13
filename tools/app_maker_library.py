@@ -73,7 +73,7 @@ def load_cart(folder, library=False, expected_id=None):
     else:
         raise ValueError("Only generated Atlas and typed Maker cartridges can be saved")
     # Ignore RUN.txt, which contains shell instructions; never distribute it.
-    allowed = files | ({"package.json"} if library else {"RUN.txt"})
+    allowed = files | ({"package.json"} if library else {"RUN.txt", "lineage.json"})
     if any(p.name not in allowed or p.is_symlink() or not p.is_file() for p in folder.iterdir()):
         raise ValueError("Package contains unexpected files, folders or symlinks")
     payload = {}
@@ -105,7 +105,7 @@ def write_new(dest, payload, receipt=None):
         raise
     return dest
 
-def save(source, sandbox, library):
+def save(source, sandbox, library, parent=None):
     sandbox = clean_dir(sandbox)
     source = clean_dir(source)
     if source.parent != sandbox:
@@ -115,6 +115,30 @@ def save(source, sandbox, library):
     library = clean_dir(library)
     if library == sandbox or library.is_relative_to(sandbox) or sandbox.is_relative_to(library):
         raise ValueError("Library and sandbox must be separate")
+    # A checkout stores its parent in local-only metadata. An explicit parent
+    # also supports typed edits saved into a newly created working folder.
+    lineage = source / "lineage.json"
+    if parent is None and lineage.is_file():
+        record = json.loads(read_file(lineage, 65536))
+        family = record.get("family")
+        revision = record.get("revision")
+        if not isinstance(family, str) or not ID.fullmatch(family) or type(revision) is not int or not 1 <= revision <= 9999:
+            raise ValueError("Invalid working-copy lineage")
+        parent = library / family / f"v{revision:04d}"
+        if record.get("parent_sha256") != hashes(read_revision(parent)[2]):
+            raise ValueError("Working-copy parent changed")
+    parent_receipt = None
+    if parent is not None:
+        parent = clean_dir(parent)
+        if parent.parent.parent != library or not re.fullmatch(r"v[0-9]{4}", parent.name):
+            raise ValueError("Parent must be a saved library revision")
+        family, parent_runtime, parent_payload = read_revision(parent)
+        if family != parent.parent.name or parent_runtime != runtime:
+            raise ValueError("Parent application identity or runtime differs")
+        parent_receipt = {"revision": int(parent.name[1:]), "sha256": hashes(parent_payload)}
+        # Keep the published app ID stable, independently of the working ID.
+        payload = with_id(payload, family)
+        ident = family
     appdir = library / ident
     appdir.mkdir(exist_ok=True)
     appdir = clean_dir(appdir)
@@ -123,6 +147,8 @@ def save(source, sandbox, library):
         receipt = {"format": 1, "id": ident, "runtime": runtime,
                    "revision": n, "sha256": hashes(payload),
                    "validation": "package integrity only; no runtime certification"}
+        if parent_receipt is not None:
+            receipt["parent"] = parent_receipt
         try:
             return write_new(dest, payload, receipt)
         except FileExistsError:
@@ -139,6 +165,15 @@ def read_revision(package):
         raise ValueError("Package checksum or runtime mismatch")
     return ident, runtime, payload
 
+def with_id(payload, candidate):
+    copy = dict(payload)
+    manifest = payload["manifest.toml"].decode()
+    manifest, count = re.subn(r"(?m)^id\s*=\s*[^\r\n]+$", lambda _: "id = " + json.dumps(candidate), manifest)
+    if count != 1 or tomllib.loads(manifest).get("id") != candidate:
+        raise ValueError("Cannot safely rewrite manifest ID")
+    copy["manifest.toml"] = manifest.encode()
+    return copy
+
 def checkout(package, sandbox, library):
     """Make an editable copy. A collision forks to a distinct app ID."""
     package = clean_dir(package)
@@ -154,13 +189,8 @@ def checkout(package, sandbox, library):
     for n in range(1, 10000):
         candidate = ident if n == 1 else f"{ident[:105]}_work_{n}"
         dest = sandbox / candidate
-        copy = dict(payload)
-        if candidate != ident:
-            manifest = payload["manifest.toml"].decode()
-            manifest, count = re.subn(r"(?m)^id\s*=\s*[^\r\n]+$", lambda _: "id = " + json.dumps(candidate), manifest)
-            if count != 1 or tomllib.loads(manifest).get("id") != candidate:
-                raise ValueError("Cannot safely rewrite manifest ID")
-            copy["manifest.toml"] = manifest.encode()
+        copy = with_id(payload, candidate) if candidate != ident else dict(payload)
+        copy["lineage.json"] = json.dumps({"family": ident, "revision": int(package.name[1:]), "parent_sha256": hashes(payload)}, indent=2).encode()
         try:
             return write_new(dest, copy)
         except FileExistsError:
@@ -234,6 +264,7 @@ def main():
     sub = parser.add_subparsers(dest="action", required=True)
     p = sub.add_parser("save", help="Copy a sandbox cartridge into the revisioned app library")
     p.add_argument("--app", type=Path, required=True)
+    p.add_argument("--parent", type=Path, help="Explicit saved parent revision for a new working cartridge")
     p = sub.add_parser("import", help="Explicitly copy a library revision into an existing build")
     p.add_argument("--package", type=Path, required=True)
     p.add_argument("--build", type=Path, required=True)
@@ -247,7 +278,7 @@ def main():
         print(f"Sandbox apps: {sandbox}\nApp Library: {library}")
         return
     if args.action == "save":
-        print(save(args.app, sandbox, library))
+        print(save(args.app, sandbox, library, args.parent))
     elif args.action == "checkout":
         print(checkout(args.package, sandbox, library))
     else:
