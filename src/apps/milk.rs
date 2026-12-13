@@ -387,6 +387,33 @@ impl App for Milk {
   rows.push(("NATIVE STATUS".into(),self.native_status.clone(),false));
   rows
  }
+ fn slint_row_shapes(&self)->Vec<crate::app::RowShape>{
+  use crate::app::RowShape as S;
+  let rows=self.slint_rows();let mut shapes=crate::app::shapes_from_text(&rows);
+  for (i,(label,_,_)) in rows.iter().enumerate(){shapes[i]=match label.as_str(){
+   "Blend duration"=>S::choice(self.transition,5),
+   "CROSSFADER"=>S::slider(self.crossfade as f32,0.,100.),
+   "SEQ BARS"=>S::choice(self.seq.bars.saturating_sub(1) as usize,8),
+   "SEQ EVENTS"|"SEQ POSITION"|"SEQ CLOCK"|"VIDEO SLOT"|"DEMO TRACK"=>S::Readout,
+   "SET SELECTED"=>S::choice(self.set_selected,8),
+   "MOD MACRO"=>S::slider(self.matrix.macro_value as f32,0.,100.),
+   "VIDEO OPACITY"=>S::slider(self.video_opacity as f32,0.,100.),
+   "VIDEO MODE"=>S::choice(self.video_mode,6),
+   "GEN MODE A"=>S::choice(self.gen_mode[0],10),
+   "GEN MODE B"=>S::choice(self.gen_mode[1],10),
+   "DEMO LEVEL"=>S::slider(self.demo.volume.load(Ordering::Relaxed) as f32,0.,100.),
+   name if FX_LABELS.contains(&name)=>S::slider(self.fx[FX_LABELS.iter().position(|x|*x==name).unwrap()] as f32,0.,100.),
+   name if name.starts_with("MOD ")&&name.ends_with(" DEPTH")=>{
+    let k=name.split_whitespace().nth(1).and_then(|n|n.parse::<usize>().ok()).unwrap_or(1)-1;
+    S::slider(self.matrix.routes[k].depth as f32,-100.,100.)
+   },
+   name if ["GEN SPEED","GEN DETAIL","GEN COLOUR","GEN REACTION"].contains(&name)=>{
+    let k=["GEN SPEED","GEN DETAIL","GEN COLOUR","GEN REACTION"].iter().position(|x|*x==name).unwrap();
+    S::slider(self.gen_params[self.deck][k] as f32,0.,100.)
+   },
+   _=>shapes[i].clone(),
+  };}shapes
+ }
  fn grid_led_overlay(&self)->[crate::led_output::PadColor;16]{
   use crate::led_output::PadColor::*;
   let mut pads=[Blue;16];
