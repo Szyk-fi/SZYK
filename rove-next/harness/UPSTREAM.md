@@ -1,6 +1,7 @@
 # Agent Quality Harness integration
 
 Upstream: https://github.com/brylie/agent-quality-harness
+Assessment source revision: 7aa0cf1346ac95a99f02fca0769d875b219a6d25
 Real-time profile: https://brylie.github.io/agent-quality-harness/profiles/realtime-audio/
 Starter: https://brylie.github.io/agent-quality-harness/examples/rust-starter/
 
@@ -12,6 +13,8 @@ From the rove-next workspace run:
     npx skills add brylie/agent-quality-harness
 
 Select the assess-quality-harness skill and your installed coding agents. Review the installer prompts and trust agent hook definitions explicitly. This command has not been run on the owner's Mac by the GitHub connector. After installing, ask your agent to assess this repository's quality harness.
+
+To activate the Git commit gate without replacing existing hooks, run `python3 harness/install_commit_hook.py`. Launch coding agents from the ROVE Next workspace, review their project hook settings, and in Codex use `/hooks` to trust the definitions. Local execution of those hooks is not yet verified.
 
 ## Gates
 
@@ -25,7 +28,7 @@ The adapters are guardrails, not security boundaries. Shell code can hide paths.
 
 ## Initial assessment
 
-Already enforced by the runner: formatting, strict Clippy, tests, Cargo dependency boundaries, zero-suppression and size policy. Implemented tests cover graph validity, buffer partitioning, feedback, transport, scalar queues, routing swaps, allocator positive controls and measured callback activity. The latest full CI result still needs verification.
+Already enforced by the runner: formatting, strict Clippy, tests, Cargo dependency boundaries, zero-suppression and size policy. Implemented tests cover graph validity, buffer partitioning, feedback, transport, scalar queues, routing swaps, allocator positive controls and measured callback activity. The engine baseline at a1f40ae1e219382deedb4cd3dd83f45c0ba30089 passed all 19 Rust tests, formatting, dependency checks and strict Clippy on Linux and macOS (Actions run 49166376215). Re-run the expanded gate on the exact new revision.
 
 Decisions: explicit one-sample feedback, no_std pure DSP, safe Rust and bounded atomic scalar queues. Routing-plan ownership handoff is not yet a cross-thread channel. Remaining high-priority gaps: RealtimeSanitizer, DSP-specific API bans beyond the pure DSP crate, reference-render library, performance/coverage baselines and verified owner approval. Do not mark a policy complete without evidence.
 
