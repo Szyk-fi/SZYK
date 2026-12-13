@@ -35,19 +35,19 @@ pub fn copy_wav(source:&Path,dest:&Path)->Result<(),String>{
     Ok(())
 }
 
-struct Shared { strikes:[AtomicU32;16], stop:AtomicU32, gain:AtomicF32 }
+struct Shared { strikes:[AtomicU32;16], stop:AtomicU32, gain:AtomicF32, active:AtomicU32 }
 pub struct Sampler {panel:super::Panel,name:String,sample:Arc<Sample>,root:u8,reverse:bool,shared:Arc<Shared>,held:[bool;16],list:ParamList}
 impl Sampler{
     pub fn new(name:String,sample:Sample,root:u8,reverse:bool,gain:f32)->Self{
         Self::with_panel(name,sample,root,reverse,gain,super::Panel::new(super::UiDesign::example("sampler").expect("fixed sampler layout")))
     }
     pub(super) fn with_panel(name:String,sample:Sample,root:u8,reverse:bool,gain:f32,panel:super::Panel)->Self{
-        Self{panel,name,sample:Arc::new(sample),root,reverse,shared:Arc::new(Shared{strikes:std::array::from_fn(|_|AtomicU32::new(0)),stop:AtomicU32::new(0),gain:AtomicF32::new(gain)}),held:[false;16],list:ParamList::new()}
+        Self{panel,name,sample:Arc::new(sample),root,reverse,shared:Arc::new(Shared{strikes:std::array::from_fn(|_|AtomicU32::new(0)),stop:AtomicU32::new(0),gain:AtomicF32::new(gain),active:AtomicU32::new(0)}),held:[false;16],list:ParamList::new()}
     }
     fn performance(&self)->(Vec<super::Value>,Vec<super::Pad>){
-        let gain=self.shared.gain.get();
+        let gain=self.shared.gain.get();let active=self.shared.active.load(Ordering::Relaxed);
         (vec![super::val(super::Control::Level,"LEVEL",super::percent(gain),Some(gain)),super::val(super::Control::Stop,"STOP","All voices".into(),None)],
-        (0..16).map(|p|super::Pad{label:super::note_name(self.root as i16+p as i16),active:true,held:self.held[p]}).collect())
+        (0..16).map(|p|super::Pad{label:super::note_name(self.root as i16+p as i16),active:true,held:self.held[p]||(active&(1<<p))!=0}).collect())
     }
     fn rows(&self)->Vec<(String,String)>{vec![("Level".into(),format!("{:.0}%",self.shared.gain.get()*100.)),("Base MIDI note".into(),self.root.to_string()),("Direction".into(),if self.reverse{"Reverse".into()}else{"Forward".into()}),("Length".into(),format!("{:.2} s",self.sample.frames.len() as f32/self.sample.rate as f32))]}
 }
@@ -77,7 +77,7 @@ impl App for Sampler{
     fn slint_selected(&self)->usize{self.list.selected}
     fn supports_pad_lock(&self)->bool{true}
     fn hint(&self)->String{"16 chromatic one-shot pads; turn Level to adjust volume".into()}
-    fn silence(&mut self){self.shared.stop.fetch_add(1,Ordering::Relaxed);self.held.fill(false);}
+    fn silence(&mut self){self.shared.stop.fetch_add(1,Ordering::Relaxed);self.shared.active.store(0,Ordering::Relaxed);}
     fn audio_processor(&mut self)->Option<Box<dyn AudioProcessor>>{
         Some(Box::new(SampleDsp{sample:self.sample.clone(),shared:self.shared.clone(),reverse:self.reverse,seen:[0;16],positions:[None;16],stop:self.shared.stop.load(Ordering::Relaxed)}))
     }
@@ -88,7 +88,7 @@ impl AudioProcessor for SampleDsp{
         out.fill(0.);
         if channels==0||!rate.is_finite()||rate<=0.{return;}
         let epoch=self.shared.stop.load(Ordering::Relaxed);
-        if epoch!=self.stop{self.positions.fill(None);self.stop=epoch;for p in 0..16{self.seen[p]=self.shared.strikes[p].load(Ordering::Relaxed);}return;}
+        if epoch!=self.stop{self.shared.active.store(0,Ordering::Relaxed);self.positions.fill(None);self.stop=epoch;for p in 0..16{self.seen[p]=self.shared.strikes[p].load(Ordering::Relaxed);}return;}
         let len=self.sample.frames.len();
         if len==0{return;}
         let gain=self.shared.gain.get().clamp(0.,1.);
@@ -109,6 +109,8 @@ impl AudioProcessor for SampleDsp{
             l=(l*gain*0.5).clamp(-1.,1.);r=(r*gain*0.5).clamp(-1.,1.);
             if f.len()==1{f[0]=(l+r)*0.5;}else{f[0]=l;f[1]=r;}
         }
+        let active=self.positions.iter().enumerate().fold(0u32,|mask,(p,pos)|if pos.is_some_and(|x|x<len as f64){mask|(1<<p)}else{mask});
+        self.shared.active.store(active,Ordering::Relaxed);
     }
 }
 
@@ -169,7 +171,7 @@ mod tests{
         let mut a=Sampler::new("Test".into(),load_wav(&path).unwrap(),60,false,1.);
         let mut dsp=a.audio_processor().unwrap();let mut i=Input::default();i.grid[0]=true;a.tick(&i);
         let mut buf=[0.;256];dsp.process(&mut buf,2,48000.);
-        assert!(buf[160]>0.1&&buf[161]< -0.05);a.silence();dsp.process(&mut buf,2,48000.);assert!(buf.iter().all(|v|*v==0.));
+        assert!(buf[160]>0.1&&buf[161]< -0.05);assert_eq!(a.shared.active.load(Ordering::Relaxed),1);a.silence();dsp.process(&mut buf,2,48000.);assert!(buf.iter().all(|v|*v==0.));assert_eq!(a.shared.active.load(Ordering::Relaxed),0);
         std::fs::remove_file(path).unwrap();
     }
 }
