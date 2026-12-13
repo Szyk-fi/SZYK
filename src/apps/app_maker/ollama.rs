@@ -289,6 +289,14 @@ mod tests {
         assert!(dechunk(b"3\r\nx").is_err());
     }
 
+    #[test]
+    fn installed_model_scan_uses_tags_and_deduplicates_names() {
+        let reply = json!({"models":[{"name":"z:7b"},{"model":"a:3b"},{"name":"z:7b"}]}).to_string();
+        let (host, server) = fake_ollama(reply, false);
+        assert_eq!(installed_models(&host).unwrap(), vec!["a:3b".to_string(), "z:7b".to_string()]);
+        assert!(server.join().unwrap().starts_with("GET /api/tags HTTP/1.1"));
+    }
+
     fn answer() -> Value {
         json!({"name": "Fog Choir", "mood": "Eerie", "type": "Pad", "engine": "Wavetable", "table": "Vocal", "plaits": "chord",
                "filter": "Band-pass", "character": "Clean", "movement": "Drift", "modfx": "Chorus", "space": "Cloud",
