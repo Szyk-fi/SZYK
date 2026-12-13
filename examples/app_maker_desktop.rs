@@ -51,6 +51,9 @@ slint::slint! {
         in-out property <bool> layout-mode;
         in-out property <string> layout-json;
         in property <image> layout-preview;
+        in-out property <int> layout-page: 0;
+        in property <int> layout-page-count: 1;
+        callback layout-page-step(int);
         callback generate-layout();
         callback preview-layout();
 
@@ -99,6 +102,11 @@ slint::slint! {
                         if !root.layout-mode: TextEdit { text <=> root.template-json; read-only: root.template-busy; vertical-stretch: 1; }
                         if root.layout-mode: VerticalLayout {
                             spacing: 6px;
+                            HorizontalLayout {
+                                Button { text: "‹"; enabled: !root.template-busy && root.layout-page > 0; clicked => { root.layout-page-step(-1); } }
+                                Text { text: "BANK " + (root.layout-page + 1) + " / " + root.layout-page-count; color: #aab5c5; horizontal-alignment: center; vertical-alignment: center; }
+                                Button { text: "›"; enabled: !root.template-busy && root.layout-page + 1 < root.layout-page-count; clicked => { root.layout-page-step(1); } }
+                            }
                             Text { text: "LAYOUT PREVIEW / NOT LIVE AUDIO"; color: #aab5c5; font-size: 11px; }
                             Image { source: root.layout-preview; image-fit: contain; vertical-stretch: 1; min-height: 120px; }
                             TextEdit { text <=> root.layout-json; read-only: root.template-busy; vertical-stretch: 1; min-height: 100px; }
@@ -219,7 +227,9 @@ fn refresh_layout_preview(ui:&MakerWindow)->Result<(),String>{
     let t=maker_cartridge::parse(ui.get_template_json().as_str())?;
     if t.category()!=ui.get_template_category().as_str(){return Err("Category mismatch".into());}
     let Some(d)=current_design(ui,t.category())?else{return Err("Visualizer uses its own canvas".into());};
-    let frame=maker_cartridge::preview_design(&t,&d)?;
+    let count=d.page_count();let page=(ui.get_layout_page().max(0)as usize).min(count-1);
+    ui.set_layout_page_count(count as i32);ui.set_layout_page(page as i32);
+    let frame=maker_cartridge::preview_design_page(&t,&d,page)?;
     let pixels=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&frame.frame_rgba,frame.width,frame.height);
     ui.set_layout_preview(slint::Image::from_rgba8(pixels));Ok(())
 }
@@ -365,6 +375,7 @@ fn main() -> Result<(), slint::PlatformError> {
             match Template::example(cat.as_str()) {
                 Ok(t) => {
                     ui.set_layout_mode(false);
+                    ui.set_layout_page(0);
                     ui.set_layout_json(UiDesign::example(cat.as_str()).ok().and_then(|d|serde_json::to_string_pretty(&d).ok()).unwrap_or_default().into());
                     ui.set_template_category(cat);
                     ui.set_template_json(serde_json::to_string_pretty(&t).unwrap_or_default().into());
@@ -401,6 +412,14 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_preview_layout(move||{
             let Some(ui)=weak.upgrade()else{return;};
             ui.set_template_status(match refresh_layout_preview(&ui){Ok(())=>"Layout valid. Preview refreshed.".into(),Err(e)=>format!("Layout: {e}").into()});
+        });
+    }
+    {
+        let weak=ui.as_weak();
+        ui.on_layout_page_step(move|delta|{
+            let Some(ui)=weak.upgrade()else{return;};
+            ui.set_layout_page((ui.get_layout_page()+delta).clamp(0,(ui.get_layout_page_count()-1).max(0)));
+            if let Err(e)=refresh_layout_preview(&ui){ui.set_template_status(format!("Preview: {e}").into());}
         });
     }
     {
@@ -494,7 +513,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 match result{
                     Ok(out)=>{*layout_job.borrow_mut()=None;ui.set_template_busy(false);
                         match out{
-                            Ok(json)=>{ui.set_layout_json(json.into());ui.set_template_status(match refresh_layout_preview(&ui){Ok(())=>"Generated valid layout.".into(),Err(e)=>format!("Preview: {e}").into()});}
+                            Ok(json)=>{ui.set_layout_json(json.into());ui.set_layout_page(0);ui.set_template_status(match refresh_layout_preview(&ui){Ok(())=>"Generated valid layout.".into(),Err(e)=>format!("Preview: {e}").into()});}
                             Err(e)=>ui.set_template_status(format!("Layout generation failed: {e}").into()),
                         }
                     }
