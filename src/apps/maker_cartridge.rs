@@ -224,10 +224,26 @@ impl App for Effect {
         Some(Box::new(EffectDsp{kernel:Kernel::new(self.kind),bus:self.bus.clone(),own:self.own.clone(),source:self.source.clone(),amount:self.amount.clone(),mix:self.mix.clone(),last_source:NO_SOURCE}))
     }
 }
+/// A claimed bus is not automatically published by the lazy host. Publish
+/// the rendered block directly, without allocating or waiting for the reader.
+fn publish_output(own:&Mutex<Vec<f32>>,out:&[f32],channels:usize){
+    if let Ok(mut buffer)=own.try_lock(){
+        buffer.clear();
+        if channels==0{return;}
+        let n=buffer.capacity();
+        buffer.extend(out.chunks(channels).take(n).map(|f|f.iter().sum::<f32>()/f.len() as f32));
+    }
+}
 struct EffectDsp {kernel:Kernel,bus:Arc<AudioBus>,own:Arc<Mutex<Vec<f32>>>,source:Arc<AtomicUsize>,amount:Arc<AtomicF32>,mix:Arc<AtomicF32>,last_source:usize}
 impl AudioProcessor for EffectDsp {
     fn process(&mut self,out:&mut[f32],channels:usize,rate:f32) {
         out.fill(0.);
+        self.render(out,channels,rate);
+        publish_output(&self.own,out,channels);
+    }
+}
+impl EffectDsp{
+    fn render(&mut self,out:&mut[f32],channels:usize,rate:f32){
         if channels==0 || !effects::supported_rate(rate) {return;}
         let index=self.source.load(Ordering::Relaxed);
         if index!=self.last_source{self.kernel.reset();self.last_source=index;}
@@ -239,7 +255,6 @@ impl AudioProcessor for EffectDsp {
             let v=self.kernel.sample(src.get(i).copied().unwrap_or(0.));
             f.fill(v);
         }
-        // The standard lazy runtime publishes the rendered output to the declared bus.
     }
 }
 
@@ -336,12 +351,12 @@ pub fn create(ctx:&crate::app::AppContext,id:&str)->Box<dyn App>{
     let result=std::fs::read_to_string(path).map_err(|e|e.to_string()).and_then(|s|parse(&s));
     match result {
         Ok(Template::Effect{kind,amount,mix,..}) if m.category=="effect"=>{
-            let bus=ctx.get::<AudioBus>();let own=bus.index_of(&m.name).and_then(|i|bus.peek(i)).unwrap_or_else(||bus.register(&m.name));
+            let bus=ctx.get::<AudioBus>();let own=bus.register(&m.name);
             let panel=match panel_for(&m.dir,"effect"){Ok(p)=>p,Err(e)=>return Box::new(Invalid(e))};
             Box::new(Effect{panel,name:m.name.clone(),kind,bus,own,source:Arc::new(AtomicUsize::new(NO_SOURCE)),amount:Arc::new(AtomicF32::new(amount)),mix:Arc::new(AtomicF32::new(mix)),list:ParamList::new()})
         }
         Ok(Template::EffectChain{stages,gain,..}) if m.category=="effect"=>{
-            let bus=ctx.get::<AudioBus>();let own=bus.index_of(&m.name).and_then(|i|bus.peek(i)).unwrap_or_else(||bus.register(&m.name));
+            let bus=ctx.get::<AudioBus>();let own=bus.register(&m.name);
             let panel=match panel_for(&m.dir,"effect_chain"){Ok(p)=>p,Err(e)=>return Box::new(Invalid(e))};
             Box::new(chain::Chain::new(m.name.clone(),&stages,gain,panel,bus,own,NO_SOURCE))
         }
@@ -373,6 +388,22 @@ mod tests {
     #[test] fn examples_round_trip_and_reject_invalid_values(){
         for cat in ["effect","effect_chain","sequencer","sampler","visualizer"] {let t=Template::example(cat).unwrap();assert_eq!(parse(&serde_json::to_string(&t).unwrap()).unwrap().category(),cat);}
         assert!(parse(r#"{"category":"effect","name":"Bad","kind":"drive","amount":2,"mix":0.5}"#).is_err());
+    }
+    #[test] fn effect_claimed_output_is_published_and_cleared_on_disconnect(){
+        let bus=Arc::new(AudioBus::new());
+        let src=bus.register("Test input");
+        src.lock().unwrap().extend([0.25, -0.5, 0.125]);
+        let own=bus.register("Test effect");
+        let index=bus.index_of("Test input").unwrap();
+        let source=Arc::new(AtomicUsize::new(index));
+        let mut dsp=EffectDsp{kernel:Kernel::new(EffectKind::Drive),bus,own:own.clone(),source:source.clone(),amount:Arc::new(AtomicF32::new(0.5)),mix:Arc::new(AtomicF32::new(0.)),last_source:NO_SOURCE};
+        let mut out=[0.;6];
+        dsp.process(&mut out,2,48000.);
+        assert_eq!(out,[0.25,0.25,-0.5,-0.5,0.125,0.125]);
+        assert_eq!(own.lock().unwrap().as_slice(),&[0.25,-0.5,0.125]);
+        source.store(NO_SOURCE,Ordering::Relaxed);
+        dsp.process(&mut out,2,48000.);
+        assert_eq!(own.lock().unwrap().as_slice(),&[0.;3]);
     }
     #[test] fn effect_catalog_round_trips_every_generated_algorithm(){
         for kind in EffectKind::ALL{
