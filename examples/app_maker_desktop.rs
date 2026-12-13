@@ -1,6 +1,6 @@
 //! Independent desktop editor for the same App Maker that runs on ROVE.
 //! Run: cargo run --release --example app_maker_desktop
-use portamax_sim::{app::{App, Input}, apps::app_maker::AppMakerApp, audio, audio_devices::AudioHost, util::{self, AtomicF32}};
+use portamax_sim::{app::{App, Input}, apps::{app_maker::AppMakerApp, maker_cartridge::{self, Template}}, audio, audio_devices::AudioHost, util::{self, AtomicF32}};
 use slint::{ComponentHandle, Model, Timer, TimerMode, VecModel};
 use std::{cell::RefCell, rc::Rc, sync::{Arc, mpsc}, time::Duration};
 
@@ -37,6 +37,15 @@ slint::slint! {
         callback scan-models();
         callback next-model();
         callback pad(int, bool);
+        in-out property <bool> template-mode;
+        in-out property <string> template-category: "effect";
+        in-out property <string> template-json;
+        in property <string> template-status: "Choose an effect or sequencer.";
+        in property <bool> template-busy;
+        callback choose-template(string);
+        callback generate-template();
+        callback check-template();
+        callback install-template();
 
         VerticalLayout {
             padding: 18px; spacing: 12px;
@@ -44,8 +53,43 @@ slint::slint! {
                 Text { text: "ROVE  /  APP MAKER"; color: #e5e9f1; font-size: 24px; font-weight: 700; }
                 Text { text: root.busy ? "MODEL WORKING" : "WORKSPACE READY"; color: #e0b65a; horizontal-alignment: right; vertical-alignment: center; }
             }
-            Text { text: "DESIGN  ·  RESEARCH  ·  GENERATE  ·  AUDITION  ·  INSTALL"; color: #8998ac; font-size: 12px; }
             HorizontalLayout {
+                Button { text: "INSTRUMENT WORKSHOP"; enabled: !root.template-busy; clicked => { root.template-mode = false; } }
+                Button { text: "EFFECTS / SEQUENCERS"; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.template-mode = true; } }
+            }
+            if root.template-mode: HorizontalLayout {
+                spacing: 16px;
+                Rectangle {
+                    background: #121820; border-radius: 8px; horizontal-stretch: 1;
+                    VerticalLayout {
+                        padding: 14px; spacing: 10px;
+                        Text { text: "TYPED CARTRIDGE / " + root.template-category; color: #e0b65a; font-size: 18px; font-weight: 700; }
+                        HorizontalLayout {
+                            Button { text: "EFFECT"; enabled: !root.template-busy; clicked => { root.choose-template("effect"); } }
+                            Button { text: "SEQUENCER"; enabled: !root.template-busy; clicked => { root.choose-template("sequencer"); } }
+                        }
+                        Text { text: "Creative brief"; color: #aab5c5; }
+                        TextEdit { text <=> root.brief; vertical-stretch: 1; }
+                        Text { text: "Effects: low-pass, tremolo, drive. Sequencer: 16 steps, MIDI notes 0–127, -1 for rests. Settings use the Ollama connection from Instrument Workshop."; color: #aab5c5; wrap: word-wrap; }
+                        Button { text: root.template-busy ? "GENERATING..." : "GENERATE WITH OLLAMA"; enabled: !root.template-busy; clicked => { root.generate-template(); } }
+                        TextEdit { text: root.template-status; read-only: true; vertical-stretch: 1; }
+                    }
+                }
+                Rectangle {
+                    background: #121820; border-radius: 8px; horizontal-stretch: 1;
+                    VerticalLayout {
+                        padding: 14px; spacing: 10px;
+                        Text { text: "EDITABLE CONFIGURATION / JSON"; color: #e0b65a; font-weight: 700; }
+                        TextEdit { text <=> root.template-json; read-only: root.template-busy; vertical-stretch: 1; }
+                        HorizontalLayout {
+                            Button { text: "CHECK CONFIG"; enabled: !root.template-busy; clicked => { root.check-template(); } }
+                            Button { text: "INSTALL CARTRIDGE"; enabled: !root.template-busy; clicked => { root.install-template(); } }
+                        }
+                        Text { text: "Restart ROVE, open the installed cartridge, and connect an audio source or route notes to an instrument. Desktop audition currently supports synthesizers only."; color: #aab5c5; wrap: word-wrap; }
+                    }
+                }
+            }
+            if !root.template-mode: HorizontalLayout {
                 spacing: 16px;
                 Rectangle {
                     background: #121820; border-radius: 8px; horizontal-stretch: 1;
@@ -161,6 +205,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_host(host.into()); ui.set_model(model.into());
     ui.set_research_status("Collect a topic, then select LEARN SKILL in the checklist. Discovery uses Wikipedia.".into());
     ui.set_skill_note(maker.desktop_skill_preview().into());
+    if let Ok(t) = Template::example("effect") { ui.set_template_json(serde_json::to_string_pretty(&t).unwrap_or_default().into()); }
     let model = Rc::new(VecModel::from(make_rows(&maker)));
     ui.set_rows(model.clone().into());
     let app = Rc::new(RefCell::new(maker));
@@ -169,6 +214,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let validator: Rc<RefCell<Option<mpsc::Receiver<String>>>> = Rc::default();
     let model_scan: Rc<RefCell<Option<mpsc::Receiver<Result<Vec<String>, String>>>>> = Rc::default();
     let installed_models: Rc<RefCell<Vec<String>>> = Rc::default();
+    let template_job: Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>> = Rc::default();
 
     {
         let held = held.clone();
@@ -270,6 +316,67 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_model_status(format!("Model {}/{} selected; save to keep it.", next+1, models.len()).into());
         });
     }
+    {
+        let weak = ui.as_weak();
+        ui.on_choose_template(move |cat| {
+            let Some(ui) = weak.upgrade() else { return };
+            match Template::example(cat.as_str()) {
+                Ok(t) => {
+                    ui.set_template_category(cat);
+                    ui.set_template_json(serde_json::to_string_pretty(&t).unwrap_or_default().into());
+                    ui.set_template_status(t.summary().into());
+                }
+                Err(e) => ui.set_template_status(e.into()),
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak(); let app = app.clone(); let job = template_job.clone();
+        let worker = worker.clone(); let validator = validator.clone();
+        ui.on_generate_template(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if job.borrow().is_some() || worker.borrow().is_some() || validator.borrow().is_some() || app.borrow().desktop_busy() { return; }
+            let mut app = app.borrow_mut();
+            if let Err(e) = apply_settings(&mut app, &ui) { ui.set_template_status(e.into()); return; }
+            let (host, model) = app.desktop_endpoint();
+            let brief = ui.get_brief().to_string();
+            let knowledge = app.desktop_template_knowledge(&brief);
+            let category = ui.get_template_category().to_string();
+            let (tx, rx) = mpsc::channel();
+            match std::thread::Builder::new().name("app-maker-template".into()).spawn(move || {
+                let _ = tx.send(AppMakerApp::desktop_generate_template(host, model, &category, &brief, &knowledge));
+            }) {
+                Ok(_) => { *job.borrow_mut() = Some(rx); ui.set_template_busy(true); ui.set_template_status("Generating a typed configuration...".into()); }
+                Err(e) => ui.set_template_status(format!("Cannot start generation: {e}").into()),
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_check_template(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let report = match maker_cartridge::parse(ui.get_template_json().as_str()) {
+                Ok(t) if t.category() == ui.get_template_category().as_str() => format!("CONFIG PASS\n{}", t.summary()),
+                Ok(_) => "Config category does not match the selected category.".into(),
+                Err(e) => format!("CONFIG FAIL: {e}"),
+            };
+            ui.set_template_status(report.into());
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_install_template(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let result = maker_cartridge::parse(ui.get_template_json().as_str()).and_then(|t| {
+                if t.category() != ui.get_template_category().as_str() { return Err("Category mismatch".into()); }
+                maker_cartridge::install(&portamax_sim::manifest::sd_apps_dir(), &t)
+            });
+            ui.set_template_status(match result {
+                Ok(path) => format!("Installed {}. Restart ROVE to open it.", path.display()).into(),
+                Err(e) => format!("Install failed: {e}").into(),
+            });
+        });
+    }
     let timer = Timer::default();
     {
         let app = app.clone(); let weak = ui.as_weak(); let held = held.clone(); let worker = worker.clone();
@@ -286,6 +393,25 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                     Err(mpsc::TryRecvError::Disconnected) => {
                         *worker.borrow_mut() = None; ui.set_researching(false); ui.set_research_status("Research worker stopped.".into());
+                    }
+                    Err(mpsc::TryRecvError::Empty) => {}
+                }
+            }
+            let template_result = template_job.borrow().as_ref().map(|r| r.try_recv());
+            if let Some(result) = template_result {
+                match result {
+                    Ok(out) => {
+                        *template_job.borrow_mut() = None; ui.set_template_busy(false);
+                        match out {
+                            Ok(json) => {
+                                let report = maker_cartridge::parse(&json).map(|t| t.summary()).unwrap_or_default();
+                                ui.set_template_json(json.into()); ui.set_template_status(format!("Generated valid configuration.\n{report}").into());
+                            }
+                            Err(e) => ui.set_template_status(format!("Generation failed: {e}").into()),
+                        }
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        *template_job.borrow_mut() = None; ui.set_template_busy(false); ui.set_template_status("Generation worker stopped.".into());
                     }
                     Err(mpsc::TryRecvError::Empty) => {}
                 }
