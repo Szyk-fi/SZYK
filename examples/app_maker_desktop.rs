@@ -40,6 +40,8 @@ slint::slint! {
         callback save-library();
         callback open-library();
         callback import-library();
+        callback deploy-revision();
+        callback recover-deployment();
         callback reopen-library();
         callback save-revision();
         callback search-library();
@@ -106,6 +108,8 @@ slint::slint! {
                     LineEdit { text <=> root.catalog-query; placeholder-text: "Search name, category, app ID or revision"; enabled: !root.library-busy; }
                     Button { text: "SEARCH / REFRESH"; enabled: !root.library-busy; clicked => { root.search-library(); } }
                     Button { text: "OPEN FOLDER"; enabled: !root.library-busy; clicked => { root.open-library(); } }
+                    Button { text: "UPGRADE / ROLLBACK"; enabled: !root.library-busy && !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active; clicked => { root.deploy-revision(); } }
+                    Button { text: "RECOVER DEPLOYMENT"; enabled: !root.library-busy && !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active; clicked => { root.recover-deployment(); } }
                 }
                 TextEdit { text: root.catalog-result; read-only: true; height: 130px; }
             }
@@ -853,6 +857,89 @@ fn main() -> Result<(), slint::PlatformError> {
                 Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_library_busy(true);ui.set_catalog_result("Checking revision integrity...".into());}
                 Err(e)=>ui.set_catalog_result(format!("Catalog worker: {e}").into()),
             }
+        });
+    }
+    {
+        let weak=ui.as_weak();let job=library_job.clone();let library=workspace.library.clone();
+        ui.on_deploy_revision(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            if ui.get_library_busy()||ui.get_template_busy()||ui.get_busy()||ui.get_researching()||ui.get_validating()||ui.get_audition_active(){return;}
+            #[cfg(target_os="macos")]
+            {
+                let chooser="on run argv\nPOSIX path of (choose folder with prompt (item 1 of argv) default location (POSIX file (item 2 of argv)))\nend run";
+                let choose=|prompt:&str,start:&std::path::Path|->Option<std::path::PathBuf>{
+                    let o=std::process::Command::new("/usr/bin/osascript").args(["-e",chooser,"--",prompt]).arg(start).output().ok()?;
+                    if !o.status.success(){return None;}
+                    Some(std::path::PathBuf::from(String::from_utf8_lossy(&o.stdout).trim_end_matches(['\r','\n'])))
+                };
+                let Some(current)=choose("Choose the currently installed library revision",&library)else{return;};
+                let Some(target)=choose("Choose the desired revision (newer or older)",&library)else{return;};
+                let start=std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(||library.clone());
+                let Some(build)=choose("Choose the target ROVE build",&start)else{return;};
+                let (tx,rx)=mpsc::channel();let script=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/app_maker_deploy.py");
+                match std::thread::Builder::new().name("app-library-deploy".into()).spawn(move||{
+                    let result=(||->Result<String,String>{
+                        let call=|action:&str,offline:bool|{
+                            let mut cmd=std::process::Command::new("python3");
+                            cmd.arg(&script).arg(action).arg("--build").arg(&build).arg("--current").arg(&current).arg("--target").arg(&target);
+                            if offline{cmd.arg("--offline");}
+                            cmd.output().map_err(|e|e.to_string()).and_then(|o|if o.status.success(){Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())}else{Err(String::from_utf8_lossy(&o.stderr).trim().to_string())})
+                        };
+                        let report=call("plan",false)?;
+                        let message=format!("{report}\n\nCurrent: {}\nDesired: {}\n\nQuit target ROVE and all other writers before proceeding. Previous files will be retained. Confirm only if the target is stopped.",current.display(),target.display());
+                        let confirm="on run argv\ndisplay dialog (item 1 of argv) buttons {\"Cancel\", \"ROVE stopped - Replace\"} default button \"Cancel\" cancel button \"Cancel\" with icon caution\nend run";
+                        if !std::process::Command::new("/usr/bin/osascript").args(["-e",confirm,"--",&message]).output().is_ok_and(|o|o.status.success()){return Ok("Deployment cancelled. No cartridge replaced.".into());}
+                        call("replace",true)
+                    })();
+                    let _=tx.send(result);
+                }){
+                    Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_library_busy(true);ui.set_library_status("Checking installed revision and deployment plan...".into());}
+                    Err(e)=>ui.set_library_status(format!("Deployment worker: {e}").into()),
+                }
+            }
+            #[cfg(not(target_os="macos"))]
+            ui.set_library_status("Use tools/app_maker_deploy.py plan / replace. See APP_MAKER_SANDBOX.md.".into());
+        });
+    }
+    {
+        let weak=ui.as_weak();let job=library_job.clone();let library=workspace.library.clone();
+        ui.on_recover_deployment(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            if ui.get_library_busy()||ui.get_template_busy()||ui.get_busy()||ui.get_researching()||ui.get_validating()||ui.get_audition_active(){return;}
+            #[cfg(target_os="macos")]
+            {
+                let chooser="on run argv\nPOSIX path of (choose folder with prompt (item 1 of argv) default location (POSIX file (item 2 of argv)))\nend run";
+                let start=std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(||library.clone());
+                let o=std::process::Command::new("/usr/bin/osascript").args(["-e",chooser,"--","Choose the target ROVE build to inspect"]).arg(&start).output();
+                let build=match o{Ok(o) if o.status.success()=>std::path::PathBuf::from(String::from_utf8_lossy(&o.stdout).trim_end_matches(['\r','\n'])),Ok(_)=>return,Err(e)=>{ui.set_library_status(e.to_string().into());return;}};
+                let script=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/app_maker_deploy.py");
+                let (tx,rx)=mpsc::channel();
+                match std::thread::Builder::new().name("app-library-recovery".into()).spawn(move||{
+                    let result=(||->Result<String,String>{
+                        let out=std::process::Command::new("python3").arg(&script).arg("transactions").arg("--build").arg(&build).output().map_err(|e|e.to_string())?;
+                        if !out.status.success(){return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());}
+                        let rows:Vec<serde_json::Value>=serde_json::from_slice(&out.stdout).map_err(|e|e.to_string())?;
+                        let candidates:Vec<_>=rows.iter().filter(|r|r["status"].as_str()==Some("recoverable")).filter_map(|r|r["transaction"].as_str()).collect();
+                        if candidates.is_empty(){return Ok(format!("No verified missing-app recovery candidates. {} transaction(s), {} need manual review.",rows.len(),rows.iter().filter(|r|r["status"].as_str()==Some("manual_review")).count()));}
+                        let pick="on run argv\nset selected to choose from list argv with prompt \"Select a verified interrupted deployment to recover\" OK button name \"Inspect\" cancel button name \"Cancel\"\nif selected is false then error number -128\nreturn item 1 of selected\nend run";
+                        let selected=std::process::Command::new("/usr/bin/osascript").args(["-e",pick,"--"]).args(&candidates).output().map_err(|e|e.to_string())?;
+                        if !selected.status.success(){return Ok("Recovery cancelled.".into());}
+                        let txn=String::from_utf8_lossy(&selected.stdout).trim_end_matches(['\r','\n']).to_string();
+                        if !candidates.iter().any(|p|*p==txn.as_str()){return Err("Invalid recovery selection".into());}
+                        let message=format!("Restore verified backup from:\n{txn}\n\nQuit target ROVE and all other writers first. Recovery will refuse to overwrite any installed app.");
+                        let confirm="on run argv\ndisplay dialog (item 1 of argv) buttons {\"Cancel\", \"ROVE stopped - Recover\"} default button \"Cancel\" cancel button \"Cancel\" with icon caution\nend run";
+                        if !std::process::Command::new("/usr/bin/osascript").args(["-e",confirm,"--",&message]).output().is_ok_and(|o|o.status.success()){return Ok("Recovery cancelled.".into());}
+                        let out=std::process::Command::new("python3").arg(script).arg("recover").arg("--offline").arg("--build").arg(build).arg("--transaction").arg(txn).output().map_err(|e|e.to_string())?;
+                        if out.status.success(){Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())}else{Err(String::from_utf8_lossy(&out.stderr).trim().to_string())}
+                    })();
+                    let _=tx.send(result);
+                }){
+                    Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_library_busy(true);ui.set_library_status("Inspecting deployment transactions...".into());}
+                    Err(e)=>ui.set_library_status(format!("Recovery worker: {e}").into()),
+                }
+            }
+            #[cfg(not(target_os="macos"))]
+            ui.set_library_status("Use tools/app_maker_deploy.py transactions / recover. See APP_MAKER_SANDBOX.md.".into());
         });
     }
     let timer = Timer::default();
