@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: ChatGPT: bottom control-bank slider and performance editing
+- Extend UiDesign with optional page_size (1–4 controls), deterministic bank boundaries, draggable/tappable bottom bank strip, and persistent pads across banks. Legacy ui.json files lacking page_size retain a single bank when they have up to four controls; old four-control sequencer designs remain valid.
+- New sequencer defaults: transport/routing, tempo/gate, pitch/velocity. Pitch bank selects a step without toggling it; pitch slider sets rest or MIDI note 0–127, velocity sets 1–127; selected step indicated by >. Other banks retain pad toggling. Physical pads continue to toggle steps. Sampler UI reports actual active voice mask from DSP and stop does not retrigger already-held pads.
+- Desktop preview can step through all banks; AI schema/prompt includes page_size and control ordering. Added tests for page bounds, legacy layout parsing, pitch/velocity touch changes, and sampler voice activity. 
+- Checked session environment: cargo and rustc not found. No compile or runtime verification possible here. Run cargo test --lib maker_cartridge; cargo test --lib app_maker; cargo check --release --example app_maker_desktop; cargo check --release --example slint_home_live. Main remains untouched pending validation. Portrait-specific layout, interactive desktop audition for non-synth cartridges, unrestricted app generation, and hardware performance verification remain open.
+
 ### 2026-12-13: ChatGPT: declarative performance interface generation
 - Added `src/apps/maker_cartridge/panel.rs`: validated cards/strips layouts, RGB accent on true black, required control binding permutation, reusable 640x360 raster and touch hit testing. Touch capture keeps sliders bound to the same parameter until release. No arbitrary executable code.
 - Effect panel controls source, amount and mix; sequencer panel controls transport, instrument route, tempo, gate and 16 step toggles with current playhead; sampler panel controls gain, stop and 16 chromatic one-shot triggers. Generic parameter rows remain for hardware controls. Rendered through the existing ScreenExtra path with touch forwarded by the lazy runtime.
