@@ -1,4 +1,5 @@
-//! Initial bounded stereo processing chain; not yet a full routing graph.
+//! Bounded stereo processing chain and prepared sample-domain graph.
+pub mod graph;
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
 pub struct Chain {
