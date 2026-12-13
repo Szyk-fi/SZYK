@@ -36,10 +36,18 @@ pub fn copy_wav(source:&Path,dest:&Path)->Result<(),String>{
 }
 
 struct Shared { strikes:[AtomicU32;16], stop:AtomicU32, gain:AtomicF32 }
-pub struct Sampler {name:String,sample:Arc<Sample>,root:u8,reverse:bool,shared:Arc<Shared>,held:[bool;16],list:ParamList}
+pub struct Sampler {panel:super::Panel,name:String,sample:Arc<Sample>,root:u8,reverse:bool,shared:Arc<Shared>,held:[bool;16],list:ParamList}
 impl Sampler{
     pub fn new(name:String,sample:Sample,root:u8,reverse:bool,gain:f32)->Self{
-        Self{name,sample:Arc::new(sample),root,reverse,shared:Arc::new(Shared{strikes:std::array::from_fn(|_|AtomicU32::new(0)),stop:AtomicU32::new(0),gain:AtomicF32::new(gain)}),held:[false;16],list:ParamList::new()}
+        Self::with_panel(name,sample,root,reverse,gain,super::Panel::new(super::UiDesign::example("sampler").expect("fixed sampler layout")))
+    }
+    pub(super) fn with_panel(name:String,sample:Sample,root:u8,reverse:bool,gain:f32,panel:super::Panel)->Self{
+        Self{panel,name,sample:Arc::new(sample),root,reverse,shared:Arc::new(Shared{strikes:std::array::from_fn(|_|AtomicU32::new(0)),stop:AtomicU32::new(0),gain:AtomicF32::new(gain)}),held:[false;16],list:ParamList::new()}
+    }
+    fn performance(&self)->(Vec<super::Value>,Vec<super::Pad>){
+        let gain=self.shared.gain.get();
+        (vec![super::val(super::Control::Level,"LEVEL",super::percent(gain),Some(gain)),super::val(super::Control::Stop,"STOP","All voices".into(),None)],
+        (0..16).map(|p|super::Pad{label:super::note_name(self.root as i16+p as i16),active:true,held:self.held[p]}).collect())
     }
     fn rows(&self)->Vec<(String,String)>{vec![("Level".into(),format!("{:.0}%",self.shared.gain.get()*100.)),("Base MIDI note".into(),self.root.to_string()),("Direction".into(),if self.reverse{"Reverse".into()}else{"Forward".into()}),("Length".into(),format!("{:.2} s",self.sample.frames.len() as f32/self.sample.rate as f32))]}
 }
@@ -54,7 +62,17 @@ impl App for Sampler{
             self.held[p]=down;
         }
     }
-    fn draw(&mut self,fb:&mut FrameBuffer){super::draw_rows(fb,&self.name,&self.rows(),self.list.selected);}
+    fn draw(&mut self,fb:&mut FrameBuffer){let (v,p)=self.performance();self.panel.draw(fb,&self.name,"CHROMATIC ONE-SHOT / TAP PADS",&v,&p);}
+    fn slint_extra(&mut self)->SlintExtra{let (v,p)=self.performance();SlintExtra::Screen(self.panel.screen(&self.name,"CHROMATIC ONE-SHOT / TAP PADS",&v,&p))}
+    fn slint_pointer_pick(&mut self,x:f32,y:f32){
+        let (v,_)=self.performance();
+        match self.panel.touch(&v,true,x,y){
+            Some(super::Edit::Set(super::Control::Level,n))=>self.shared.gain.set(n),
+            Some(super::Edit::Press(super::Control::Stop))=>self.silence(),
+            Some(super::Edit::Pad(p))=>{self.shared.strikes[p].fetch_add(1,Ordering::Relaxed);},
+            _=>{}
+        }
+    }
     fn slint_rows(&self)->Vec<(String,String,bool)>{self.rows().into_iter().map(|(a,b)|(a,b,false)).collect()}
     fn slint_selected(&self)->usize{self.list.selected}
     fn supports_pad_lock(&self)->bool{true}
