@@ -19,6 +19,8 @@ slint::slint! {
         in property <string> skill-note;
         in property <string> research-status;
         in property <string> audio-status;
+        in property <string> validation-report: "Generate an instrument to run its offline checks.";
+        in property <bool> validating;
         in property <float> level;
         in property <bool> busy;
         in property <bool> researching;
@@ -29,6 +31,7 @@ slint::slint! {
         callback edit-row(int, int, bool);
         callback save-settings();
         callback research();
+        callback validate-patch();
         callback pad(int, bool);
 
         VerticalLayout {
@@ -55,9 +58,9 @@ slint::slint! {
                                     HorizontalLayout {
                                         padding: 4px; spacing: 4px;
                                         Text { text: row.label; color: #e1e6ee; font-size: 13px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
-                                        Button { text: "−"; width: 30px; enabled: !root.busy && !root.researching; clicked => { root.edit-row(i, -1, false); } }
-                                        Button { text: row.setting; horizontal-stretch: 1; enabled: !root.busy && !root.researching; clicked => { root.edit-row(i, 0, true); } }
-                                        Button { text: "+"; width: 30px; enabled: !root.busy && !root.researching; clicked => { root.edit-row(i, 1, false); } }
+                                        Button { text: "−"; width: 30px; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.edit-row(i, -1, false); } }
+                                        Button { text: row.setting; horizontal-stretch: 1; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.edit-row(i, 0, true); } }
+                                        Button { text: "+"; width: 30px; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.edit-row(i, 1, false); } }
                                     }
                                 }
                             }
@@ -73,10 +76,10 @@ slint::slint! {
                         Text { text: "OLLAMA CONNECTION"; color: #aab5c5; font-size: 12px; }
                         LineEdit { text <=> root.host; placeholder-text: "http://127.0.0.1:11434"; }
                         LineEdit { text <=> root.model; placeholder-text: "Ollama model name"; }
-                        Button { text: "SAVE BRIEF / APPLY MODEL"; enabled: !root.busy && !root.researching; clicked => { root.save-settings(); } }
+                        Button { text: "SAVE BRIEF / APPLY MODEL"; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.save-settings(); } }
                         Text { text: "03   RESEARCH & SKILLS"; color: #e0b65a; font-weight: 700; }
                         LineEdit { text <=> root.topic; placeholder-text: "e.g. granular synthesis"; }
-                        Button { text: root.researching ? "COLLECTING SOURCES..." : "COLLECT PUBLIC REFERENCES"; enabled: !root.busy && !root.researching; clicked => { root.research(); } }
+                        Button { text: root.researching ? "COLLECTING SOURCES..." : "COLLECT PUBLIC REFERENCES"; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.research(); } }
                         Text { text: root.research-status; color: #aab5c5; wrap: word-wrap; font-size: 12px; }
                         Text { text: "Selected skill / preview"; color: #8998ac; font-size: 12px; }
                         TextEdit { text: root.skill-note; read-only: true; vertical-stretch: 1; }
@@ -93,6 +96,8 @@ slint::slint! {
                             Rectangle { x: 0px; width: parent.width * root.level; height: parent.height; background: #e0b65a; border-radius: 3px; }
                         }
                         TextEdit { text: root.summary; read-only: true; vertical-stretch: 1; }
+                        Button { text: root.validating ? "VALIDATING..." : "VALIDATE INSTRUMENT"; enabled: !root.validating && !root.busy && !root.researching; clicked => { root.validate-patch(); } }
+                        TextEdit { text: root.validation-report; read-only: true; vertical-stretch: 1; }
                         VerticalLayout {
                             spacing: 5px;
                             for r in 4: HorizontalLayout {
@@ -124,7 +129,8 @@ fn input(row: Option<usize>, delta: i32, press: bool, held: [bool;16]) -> Input 
 }
 fn apply_settings(app: &mut AppMakerApp, ui: &MakerWindow) -> Result<(), String> {
     app.desktop_set_endpoint(ui.get_host().as_str(), ui.get_model().as_str())?;
-    app.desktop_save_text(false, ui.get_brief().as_str())
+    app.desktop_save_text(false, ui.get_brief().as_str())?;
+    app.desktop_persist_endpoint()
 }
 fn make_rows(app: &AppMakerApp) -> Vec<MakerRow> {
     app.slint_rows().into_iter().map(|(label, setting, _)| MakerRow { label: label.into(), setting: setting.into() }).collect()
@@ -151,6 +157,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let app = Rc::new(RefCell::new(maker));
     let held = Rc::new(RefCell::new([false;16]));
     let worker: Rc<RefCell<Option<mpsc::Receiver<ResearchResult>>>> = Rc::default();
+    let validator: Rc<RefCell<Option<mpsc::Receiver<String>>>> = Rc::default();
 
     {
         let held = held.clone();
@@ -158,17 +165,18 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let app = app.clone(); let held = held.clone(); let weak = ui.as_weak();
-        let worker = worker.clone();
+        let worker = worker.clone(); let validator = validator.clone();
         ui.on_edit_row(move |row, delta, press| {
             let Some(ui) = weak.upgrade() else { return };
             let mut app = app.borrow_mut();
-            if app.desktop_busy() || worker.borrow().is_some() || row < 0 || row as usize >= app.slint_rows().len() { return; }
+            if app.desktop_busy() || worker.borrow().is_some() || validator.borrow().is_some() || row < 0 || row as usize >= app.slint_rows().len() { return; }
             // ASK OLLAMA and LEARN SKILL use the visible endpoint, not stale settings.
             if (row == 1 || row == 6) && press {
                 if let Err(e) = apply_settings(&mut app, &ui) {
                     ui.set_research_status(format!("Settings: {e}").into()); return;
                 }
             }
+            if press && matches!(row, 0 | 1 | 2 | 3 | 5) { ui.set_validation_report("Run validation for the current generated instrument.".into()); }
             app.tick(&input(Some(row as usize), delta, press, *held.borrow()));
         });
     }
@@ -177,7 +185,7 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_save_settings(move || {
             let Some(ui) = weak.upgrade() else { return };
             let result = apply_settings(&mut app.borrow_mut(), &ui);
-            ui.set_research_status(match result { Ok(()) => "Brief saved and model applied for this session.".into(), Err(e) => format!("Settings: {e}").into() });
+            ui.set_research_status(match result { Ok(()) => "Brief and model settings saved.".into(), Err(e) => format!("Settings: {e}").into() });
         });
     }
     {
@@ -206,6 +214,24 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    {
+        let app = app.clone(); let validator = validator.clone(); let weak = ui.as_weak();
+        let worker = worker.clone();
+        ui.on_validate_patch(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if validator.borrow().is_some() || worker.borrow().is_some() || app.borrow().desktop_busy() { return; }
+            let Some(patch) = app.borrow().desktop_validation_patch() else {
+                ui.set_validation_report("Generate an instrument first.".into()); return;
+            };
+            let (tx, rx) = mpsc::channel();
+            match std::thread::Builder::new().name("app-maker-validation".into()).spawn(move || {
+                let _ = tx.send(AppMakerApp::desktop_validate_patch(&patch));
+            }) {
+                Ok(_) => { *validator.borrow_mut() = Some(rx); ui.set_validating(true); ui.set_validation_report("Rendering offline at 48 kHz...".into()); }
+                Err(e) => ui.set_validation_report(format!("Cannot start validator: {e}").into()),
+            }
+        });
+    }
     let timer = Timer::default();
     {
         let app = app.clone(); let weak = ui.as_weak(); let held = held.clone(); let worker = worker.clone();
@@ -222,6 +248,18 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                     Err(mpsc::TryRecvError::Disconnected) => {
                         *worker.borrow_mut() = None; ui.set_researching(false); ui.set_research_status("Research worker stopped.".into());
+                    }
+                    Err(mpsc::TryRecvError::Empty) => {}
+                }
+            }
+            let validation_result = validator.borrow().as_ref().map(|r| r.try_recv());
+            if let Some(result) = validation_result {
+                match result {
+                    Ok(report) => {
+                        *validator.borrow_mut() = None; ui.set_validating(false); ui.set_validation_report(report.into());
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        *validator.borrow_mut() = None; ui.set_validating(false); ui.set_validation_report("Validation worker stopped.".into());
                     }
                     Err(mpsc::TryRecvError::Empty) => {}
                 }
