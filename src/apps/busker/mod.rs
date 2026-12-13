@@ -1034,6 +1034,18 @@ impl App for BuskerApp {
     fn slint_rows(&self) -> Vec<(String, String, bool)> {
         (0..N).map(|i| (self.label(i), self.value(i), false)).collect()
     }
+    fn slint_row_shapes(&self) -> Vec<crate::app::RowShape> {
+        use crate::app::RowShape as S;
+        (0..N).map(|i| {
+            if i == C_BARS { return S::Readout; }
+            let (lo, hi) = self.range(i);
+            if hi <= lo { return S::Readout; }
+            if self.stepped(i) {
+                let n = self.steps(i).max(1);
+                S::choice((self.norm(i) * (n - 1) as f32).round() as usize, n)
+            } else { S::Slider(self.norm(i)) }
+        }).collect()
+    }
     fn adjust_setting(&mut self, index: usize, delta: i32) {
         self.edit(index, delta);
     }
