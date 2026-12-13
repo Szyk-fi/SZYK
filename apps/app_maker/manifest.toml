@@ -1,0 +1,4 @@
+id = "app_maker"
+name = "App Maker"
+category = "utility"
+description = "Makes new instrument apps from a checklist: leave items on auto for a random one, or set every detail; Ollama can fill the rest."

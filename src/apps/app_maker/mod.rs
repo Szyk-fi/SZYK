@@ -1,0 +1,594 @@
+//! App Maker: an app that makes ROVE apps.
+//!
+//! A checklist of what the app should be (mood, type, sound engine, filter, character, movement,
+//! effects, space, pad behaviour, envelope, scale, controls, visual, morph, plus fine detail such as
+//! attack or brightness). Leave an item on AUTO and it is filled at random, mood-weighted so the result
+//! hangs together; tick as many as you like, down to single numbers. MAKE APP builds it and the pads
+//! play it at once; INSTALL saves it as a real installed app; ASK OLLAMA lets a local language model
+//! fill the AUTO items from the checklist and a written brief (`saves/app_maker/brief.txt`).
+//!
+//! What it makes is a data-only cartridge, the mechanism ROVE already has for new instruments without
+//! code: a folder in the SD card's `apps/` holding a manifest (`module = "atlas"`) and a synthesis
+//! patch. It gets its own launcher entry, mixer channel and a place in every "Plays" picker, the same
+//! as a built-in app (registry test `a_cartridge_folder_is_a_new_playable_instrument`). It does not
+//! write or compile Rust: the device cannot rebuild itself, and a patch on the shared synthesis engine
+//! is a real instrument, validated by the same compiler Atlas uses. Apps are read at startup, so an
+//! installed app shows in the launcher after the next restart; until then the pads here play it.
+
+mod ollama;
+pub mod spec;
+
+use crate::app::{App, Input};
+use crate::audio::AudioProcessor;
+use crate::display::{FrameBuffer, HEIGHT, WIDTH};
+use crate::paramlist::ParamList;
+use crate::spleen_fonts::{SPLEEN_6X12, SPLEEN_8X16, SPLEEN_12X24};
+use crate::synthesis::engine::{compile, Controls, Engine};
+use crate::synthesis::evolve::Rng;
+use crate::synthesis::patch::Patch;
+use crate::util::AtomicF32;
+use embedded_graphics::mono_font::MonoTextStyle;
+use embedded_graphics::pixelcolor::Rgb565;
+use embedded_graphics::prelude::*;
+use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
+use embedded_graphics::text::Text;
+use spec::{Resolved, Spec, DETAILS, ITEMS, N_DETAILS, N_ITEMS};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+// Its own palette: workshop blueprint blue with a brass accent.
+const BG: Rgb565 = Rgb565::new(1, 5, 10);
+const PANEL: Rgb565 = Rgb565::new(2, 9, 15);
+const TITLE: Rgb565 = Rgb565::new(31, 50, 8);
+const TEXT: Rgb565 = Rgb565::new(24, 52, 28);
+const DIM: Rgb565 = Rgb565::new(11, 26, 18);
+const CHIP: Rgb565 = Rgb565::new(4, 14, 20);
+
+/// The action rows above the checklist.
+const ACTIONS: [&str; 5] = ["MAKE APP", "ASK OLLAMA", "INSTALL", "TEST APP", "CLEAR ALL"];
+const TEST_ROW: usize = 3;
+const NAME_ROW: usize = ACTIONS.len();
+const FIRST_ITEM: usize = NAME_ROW + 1;
+const FIRST_DETAIL: usize = FIRST_ITEM + N_ITEMS;
+const N_ROWS: usize = FIRST_DETAIL + N_DETAILS;
+
+/// What the audio side shares with the UI. Engines cross in `pending` and go back in `retired` so the
+/// audio thread never allocates or frees one (the Atlas handover, src/apps/atlas.rs).
+struct Shared {
+    pending: Mutex<Option<Box<Engine>>>,
+    retired: Mutex<Option<Box<Engine>>>,
+    controls: Mutex<Controls>,
+    held: [AtomicBool; 16],
+    level: AtomicF32,
+}
+
+pub struct AppMakerApp {
+    shared: Arc<Shared>,
+    list: ParamList,
+    spec: Spec,
+    made: Option<(Resolved, Patch)>,
+    installed: Option<String>,
+    /// Installed made apps the TEST row steps through: (name, patch file).
+    tests: Vec<(String, PathBuf)>,
+    test_idx: usize,
+    /// What the pads play right now: the app just made, or one being tested.
+    on_pads: String,
+    status: String,
+    job: Option<ollama::Job>,
+    rng: Rng,
+    /// Where installed apps go: the SD card's apps folder (a scratch folder under test).
+    out_dir: PathBuf,
+    /// Where the written brief is read from.
+    brief_path: PathBuf,
+    endpoint: Option<ollama::Endpoint>,
+}
+
+impl AppMakerApp {
+    pub fn new(out_dir: PathBuf, brief_path: PathBuf, endpoint: Option<ollama::Endpoint>) -> Self {
+        Self {
+            shared: Arc::new(Shared {
+                pending: Mutex::new(None),
+                retired: Mutex::new(None),
+                controls: Mutex::new(Controls::default()),
+                held: std::array::from_fn(|_| AtomicBool::new(false)),
+                level: AtomicF32::new(0.0),
+            }),
+            list: ParamList::new(),
+            spec: Spec::default(),
+            made: None,
+            installed: None,
+            tests: Vec::new(),
+            test_idx: 0,
+            on_pads: String::new(),
+            status: "Tick what you want, leave the rest on auto, then MAKE APP.".into(),
+            job: None,
+            rng: Rng::seeded(),
+            out_dir,
+            brief_path,
+            endpoint,
+        }
+    }
+
+    fn rows(&self) -> Vec<(String, String)> {
+        let mut rows = Vec::with_capacity(N_ROWS);
+        let made = self.made.as_ref().map(|(r, _)| r.name.clone());
+        rows.push((ACTIONS[0].into(), if made.is_some() { "again".into() } else { "press".into() }));
+        rows.push((ACTIONS[1].into(), if self.job.is_some() { "thinking...".into() } else if self.endpoint.is_some() { "local".into() } else { "off".into() }));
+        rows.push((ACTIONS[2].into(), match (&made, &self.installed) {
+            (Some(n), Some(i)) if n == i => "saved".into(),
+            (Some(n), _) => n.clone(),
+            _ => "make first".into(),
+        }));
+        rows.push((ACTIONS[3].into(), self.tests.get(self.test_idx).map(|t| format!("{} ({}/{})", t.0, self.test_idx + 1, self.tests.len())).unwrap_or_else(|| "none yet".into())));
+        rows.push((ACTIONS[4].into(), format!("{} ticked", self.spec.ticked())));
+        rows.push(("Name".into(), self.spec.name.clone().unwrap_or_else(|| "auto".into())));
+        for (i, item) in ITEMS.iter().enumerate() {
+            rows.push((item.label.into(), self.spec.choice[i].map(|c| item.options[c].to_string()).unwrap_or_else(|| "auto".into())));
+        }
+        for (i, d) in DETAILS.iter().enumerate() {
+            rows.push((d.label.into(), self.spec.detail[i].map(|v| format_detail(d, v)).unwrap_or_else(|| "auto".into())));
+        }
+        rows
+    }
+
+    /// Fill the AUTO items, build the patch, check it compiles, and hand it to the pads.
+    fn make(&mut self) {
+        let r = spec::resolve(&self.spec, &mut self.rng);
+        let patch = spec::build_patch(&r, &mut self.rng);
+        match self.to_pads(&patch) {
+            Ok(()) => {
+                self.on_pads = r.name.clone();
+                self.status = format!("Made {}. Play the pads; INSTALL keeps it.", r.name);
+                self.made = Some((r, patch));
+            }
+            // Should not happen: the generator's tests compile every branch. Say so rather than hide it.
+            Err(e) => self.status = format!("The generator made a patch that does not compile: {e}"),
+        }
+    }
+
+    /// Compile a patch and hand it to the pads (the audio side swaps it in on its next block).
+    fn to_pads(&mut self, patch: &Patch) -> Result<(), String> {
+        let engine = compile(patch, 48_000.0).map_err(|errs| errs.join("; "))?;
+        *self.shared.controls.lock().unwrap_or_else(|e| e.into_inner()) = spec::controls_for(patch);
+        *self.shared.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(engine));
+        Ok(())
+    }
+
+    /// Every app this maker has installed (the `made_` cartridges in the apps folder), by name.
+    fn refresh_tests(&mut self) {
+        let mut found: Vec<(String, PathBuf)> = crate::manifest::discover(&self.out_dir)
+            .into_iter()
+            .filter(|m| m.id.starts_with("made_") && m.module.as_deref() == Some("atlas"))
+            .filter_map(|m| m.data_path().map(|p| (m.name.clone(), p)))
+            .collect();
+        found.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+        self.tests = found;
+        self.test_idx = self.test_idx.min(self.tests.len().saturating_sub(1));
+    }
+
+    /// Load one made app onto the pads, exactly as its cartridge file says, to try it here.
+    fn test_app(&mut self) {
+        self.refresh_tests();
+        let Some((name, path)) = self.tests.get(self.test_idx).cloned() else {
+            self.status = "No made apps installed yet: MAKE APP, then INSTALL.".into();
+            return;
+        };
+        let res = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| Patch::from_json(&t)).and_then(|p| self.to_pads(&p));
+        self.status = match res {
+            Ok(()) => {
+                self.on_pads = name.clone();
+                format!("Testing {name}: play the pads.")
+            }
+            Err(e) => format!("{name} does not load: {e}"),
+        };
+    }
+
+    fn ask_ollama(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
+        let Some(ep) = self.endpoint.clone() else {
+            self.status = "Ollama is off for this run.".into();
+            return;
+        };
+        let brief = std::fs::read_to_string(&self.brief_path).unwrap_or_default();
+        self.status = format!("Asking {} ...", ep.model);
+        self.job = Some(ollama::Job::spawn(ep, self.spec.clone(), brief, String::new()));
+    }
+
+    /// Write the cartridge folder: manifest + patch, under a fresh id.
+    fn install(&mut self) -> Result<PathBuf, String> {
+        if self.made.is_none() {
+            self.make();
+        }
+        let (r, patch) = self.made.as_ref().ok_or("nothing made")?;
+        let base = spec::slug(&r.name);
+        let mut id = base.clone();
+        let mut n = 2;
+        while self.out_dir.join(&id).exists() {
+            id = format!("{base}_{n}");
+            n += 1;
+        }
+        let name = if id == base { r.name.clone() } else { format!("{} {}", r.name, n - 1) };
+        let dir = self.out_dir.join(&id);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
+        let mut p = patch.clone();
+        p.name = name.clone();
+        let manifest = format!(
+            "# Made by App Maker. A data-only cartridge: the Synth engine plays patch.json.\nid = {}\nname = {}\nmodule = \"atlas\"\ncategory = \"instrument\"\nstudio_tag = \"{}\"\ndescription = {}\naudio_outputs = [{}]\nnotes_in = true\ndata = \"patch.json\"\n",
+            toml_str(&id),
+            toml_str(&name),
+            spec::studio_tag(r),
+            toml_str(&p.description),
+            toml_str(&name)
+        );
+        std::fs::write(dir.join("patch.json"), p.to_json()).map_err(|e| e.to_string())?;
+        std::fs::write(dir.join("manifest.toml"), manifest).map_err(|e| e.to_string())?;
+        self.installed = Some(r.name.clone());
+        self.refresh_tests();
+        if let Some(i) = self.tests.iter().position(|t| t.0 == name) {
+            self.test_idx = i;
+        }
+        Ok(dir)
+    }
+
+    fn edit_item(&mut self, i: usize, delta: i32) {
+        let n = ITEMS[i].options.len() as i32;
+        // AUTO sits between the last option and the first, so turning walks the whole list and back to AUTO.
+        let pos = self.spec.choice[i].map(|c| c as i32).unwrap_or(n);
+        let next = (pos + delta).rem_euclid(n + 1);
+        self.spec.choice[i] = if next == n { None } else { Some(next as usize) };
+    }
+
+    fn edit_detail(&mut self, i: usize, delta: i32) {
+        let d = &DETAILS[i];
+        self.spec.detail[i] = Some(match self.spec.detail[i] {
+            None => d.start,
+            Some(v) => (v + d.step * delta as f32).clamp(d.min, d.max),
+        });
+    }
+
+    fn press(&mut self, row: usize) {
+        match row {
+            0 => self.make(),
+            1 => self.ask_ollama(),
+            2 => match self.install() {
+                Ok(dir) => self.status = format!("Installed in {}. Restart ROVE to see it in the launcher.", dir.display()),
+                Err(e) => self.status = format!("Install failed: {e}"),
+            },
+            TEST_ROW => self.test_app(),
+            4 => {
+                self.spec = Spec::default();
+                self.status = "Everything is on auto again.".into();
+            }
+            NAME_ROW => self.spec.name = None,
+            r if r < FIRST_DETAIL => {
+                // A tap ticks an AUTO item with a random pick, or puts a ticked one back on AUTO.
+                let i = r - FIRST_ITEM;
+                self.spec.choice[i] = match self.spec.choice[i] {
+                    Some(_) => None,
+                    None => Some((self.rng.uni() * ITEMS[i].options.len() as f32) as usize % ITEMS[i].options.len()),
+                };
+            }
+            r => {
+                let i = r - FIRST_DETAIL;
+                self.spec.detail[i] = if self.spec.detail[i].is_some() { None } else { Some(DETAILS[i].start) };
+            }
+        }
+    }
+}
+
+fn format_detail(d: &spec::Detail, v: f32) -> String {
+    if d.step >= 1.0 {
+        format!("{v:.0}{}", d.unit)
+    } else if d.unit == "s" && v < 0.1 {
+        format!("{:.0} ms", v * 1000.0)
+    } else {
+        format!("{v:.2}{}", if d.unit.is_empty() { String::new() } else { format!(" {}", d.unit) })
+    }
+}
+
+fn toml_str(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+impl App for AppMakerApp {
+    fn slint_rows(&self) -> Vec<(String, String, bool)> {
+        self.rows().into_iter().map(|(a, b)| (a, b, false)).collect()
+    }
+
+    fn slint_selected(&self) -> usize {
+        self.list.selected
+    }
+
+    fn on_enter(&mut self) {
+        self.refresh_tests();
+    }
+
+    fn hint(&self) -> String {
+        self.status.clone()
+    }
+
+    fn tick(&mut self, input: &Input) {
+        for (h, g) in self.shared.held.iter().zip(input.grid.iter()) {
+            h.store(*g, Ordering::Relaxed);
+        }
+        // An engine the audio side has let go of is freed here, never on the audio thread.
+        if let Ok(mut r) = self.shared.retired.try_lock() {
+            r.take();
+        }
+        if let Some(res) = self.job.as_ref().and_then(|j| j.poll()) {
+            self.job = None;
+            match res {
+                Ok((spec, filled)) => {
+                    self.spec = spec;
+                    self.make();
+                    self.status = format!("Ollama filled {filled} items. {}", self.status);
+                }
+                Err(e) => self.status = format!("Ollama: {e}. The random fill still works."),
+            }
+        }
+        self.list.navigate_input(input, N_ROWS, 1);
+        let row = self.list.selected;
+        if input.knob2 != 0 {
+            match row {
+                NAME_ROW => self.spec.name = Some(spec::resolve(&Spec { name: None, ..self.spec.clone() }, &mut self.rng).name),
+                r if (FIRST_ITEM..FIRST_DETAIL).contains(&r) => self.edit_item(r - FIRST_ITEM, input.knob2.signum()),
+                r if r >= FIRST_DETAIL => self.edit_detail(r - FIRST_DETAIL, input.knob2),
+                TEST_ROW => {
+                    self.refresh_tests();
+                    if !self.tests.is_empty() {
+                        self.test_idx = (self.test_idx as i32 + input.knob2.signum()).rem_euclid(self.tests.len() as i32) as usize;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if input.knob1_press || input.knob2_press {
+            self.press(row);
+        }
+    }
+
+    fn audio_processor(&mut self) -> Option<Box<dyn AudioProcessor>> {
+        Some(Box::new(MakerProcessor { shared: Arc::clone(&self.shared), current: None, l: vec![0.0; 4096], r: vec![0.0; 4096], fade_in: 0 }))
+    }
+
+    fn draw(&mut self, fb: &mut FrameBuffer) {
+        Rectangle::new(Point::zero(), Size::new(WIDTH as u32, HEIGHT as u32)).into_styled(PrimitiveStyle::with_fill(BG)).draw(fb).ok();
+        Text::new("App Maker", Point::new(16, 30), MonoTextStyle::new(&SPLEEN_12X24, TITLE)).draw(fb).ok();
+        let small = MonoTextStyle::new(&SPLEEN_6X12, DIM);
+        Text::new("auto = random fill   tap = tick / untick   turn = choose", Point::new(16, 46), small).draw(fb).ok();
+        let rows = self.rows();
+        self.list.draw_themed(fb, 12, 66, 20, 14, &rows, TITLE, DIM, CHIP);
+
+        // Right: the app as last made.
+        let x = 352;
+        Rectangle::new(Point::new(x - 8, 56), Size::new(WIDTH as u32 - x as u32, 290)).into_styled(PrimitiveStyle::with_fill(PANEL)).draw(fb).ok();
+        let text = MonoTextStyle::new(&SPLEEN_8X16, TEXT);
+        match &self.made {
+            Some((r, p)) => {
+                Text::new(&r.name, Point::new(x, 80), MonoTextStyle::new(&SPLEEN_12X24, TITLE)).draw(fb).ok();
+                let lines = [
+                    format!("{} {} {}", r.label(spec::MOOD), r.label(spec::ENGINE), r.label(spec::TYPE)),
+                    format!("filter {}  {}", r.label(spec::FILTER), r.label(spec::CHARACTER)),
+                    format!("move {}  fx {}", r.label(spec::MOVEMENT), r.label(spec::MODFX)),
+                    format!("space {}  pads {}", r.label(spec::SPACE), r.label(spec::PADS)),
+                    format!("{} {}  {}", spec::ROOTS[r.choice[spec::ROOT]], r.label(spec::SCALE), r.label(spec::ENVELOPE)),
+                    format!("{} dials, {} macros, {}", p.params.len(), p.macros.len(), r.label(spec::VISUAL).to_lowercase()),
+                ];
+                for (i, l) in lines.iter().enumerate() {
+                    Text::new(l, Point::new(x, 106 + i as i32 * 20), text).draw(fb).ok();
+                }
+                if !self.on_pads.is_empty() && self.on_pads != r.name {
+                    Text::new(&format!("pads: testing {}", self.on_pads), Point::new(x, 226), small).draw(fb).ok();
+                }
+                // Output level, so a silent pad is visible.
+                let w = (self.shared.level.get().clamp(0.0, 1.0) * 260.0) as u32;
+                Rectangle::new(Point::new(x, 236), Size::new(260, 6)).into_styled(PrimitiveStyle::with_fill(CHIP)).draw(fb).ok();
+                Rectangle::new(Point::new(x, 236), Size::new(w, 6)).into_styled(PrimitiveStyle::with_fill(TITLE)).draw(fb).ok();
+            }
+            None if !self.on_pads.is_empty() => {
+                Text::new(&self.on_pads, Point::new(x, 80), MonoTextStyle::new(&SPLEEN_12X24, TITLE)).draw(fb).ok();
+                Text::new("testing an installed app: play the pads", Point::new(x, 104), small).draw(fb).ok();
+            }
+            None => {
+                Text::new("Nothing made yet.", Point::new(x, 80), text).draw(fb).ok();
+                Text::new("MAKE APP with nothing ticked", Point::new(x, 104), small).draw(fb).ok();
+                Text::new("gives a random working app.", Point::new(x, 118), small).draw(fb).ok();
+            }
+        }
+        // The status, wrapped to the panel.
+        let mut y = 262;
+        let mut line = String::new();
+        for word in self.status.split_whitespace() {
+            if line.len() + word.len() + 1 > 44 {
+                Text::new(&line, Point::new(x, y), small).draw(fb).ok();
+                y += 14;
+                line.clear();
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+        if !line.is_empty() && y < 346 {
+            Text::new(&line, Point::new(x, y), small).draw(fb).ok();
+        }
+    }
+}
+
+struct MakerProcessor {
+    shared: Arc<Shared>,
+    current: Option<Box<Engine>>,
+    l: Vec<f32>,
+    r: Vec<f32>,
+    /// Samples left in the short fade-in after a new engine arrives (no click on the swap).
+    fade_in: usize,
+}
+
+const FADE: usize = 480;
+
+impl AudioProcessor for MakerProcessor {
+    fn process(&mut self, buffer: &mut [f32], channels: usize, sample_rate: f32) {
+        let channels = channels.max(1);
+        let frames = (buffer.len() / channels).min(self.l.len());
+        // Take a new engine only when the old one has somewhere to go that is not this thread's free().
+        if let (Ok(mut pending), Ok(mut retired)) = (self.shared.pending.try_lock(), self.shared.retired.try_lock()) {
+            if pending.is_some() && retired.is_none() {
+                *retired = self.current.take();
+                self.current = pending.take();
+                self.fade_in = FADE;
+            }
+        }
+        buffer.fill(0.0);
+        let Some(engine) = self.current.as_mut() else { return };
+        let mut ctl = match self.shared.controls.try_lock() {
+            Ok(c) => *c,
+            Err(_) => return,
+        };
+        for (h, a) in ctl.held.iter_mut().zip(self.shared.held.iter()) {
+            *h = a.load(Ordering::Relaxed);
+        }
+        let (l, r) = (&mut self.l[..frames], &mut self.r[..frames]);
+        engine.process(&ctl, &[], l, r, sample_rate);
+        let mut peak = 0.0f32;
+        for (i, frame) in buffer.chunks_mut(channels).take(frames).enumerate() {
+            let g = if self.fade_in > 0 {
+                self.fade_in -= 1;
+                1.0 - self.fade_in as f32 / FADE as f32
+            } else {
+                1.0
+            };
+            let (a, b) = (l[i] * g, r[i] * g);
+            peak = peak.max(a.abs().max(b.abs()));
+            match frame.len() {
+                1 => frame[0] = (a + b) * 0.5,
+                _ => {
+                    frame[0] = a;
+                    frame[1] = b;
+                }
+            }
+        }
+        self.shared.level.set(peak.max(self.shared.level.get() * 0.9));
+    }
+}
+
+pub fn create(_ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
+    let saves = crate::util::saves_dir().join("app_maker");
+    if cfg!(test) {
+        // Tests (and the every-app walks) never write into a real SD folder or call a real model.
+        let scratch = std::env::temp_dir().join(format!("app-maker-test-{}", std::process::id()));
+        return Box::new(AppMakerApp::new(scratch.join("apps"), scratch.join("brief.txt"), None));
+    }
+    Box::new(AppMakerApp::new(crate::manifest::sd_apps_dir(), saves.join("brief.txt"), Some(ollama::Endpoint::from_env())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Input;
+
+    fn app(tag: &str) -> (AppMakerApp, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("app-maker-{tag}-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let mut a = AppMakerApp::new(dir.join("apps"), dir.join("brief.txt"), None);
+        a.rng = Rng(42);
+        (a, dir)
+    }
+
+    fn press_row(a: &mut AppMakerApp, row: usize) {
+        let steps = row as i32 - a.list.selected as i32;
+        a.tick(&Input { navigation_steps: steps, knob1_press: true, ..Default::default() });
+    }
+
+    /// One press with nothing ticked: a random app, and holding a pad plays it; letting go lets it fade.
+    #[test]
+    fn make_app_then_the_pads_play_it() {
+        let (mut a, dir) = app("play");
+        let mut p = a.audio_processor().unwrap();
+        press_row(&mut a, 0);
+        assert!(a.made.is_some(), "{}", a.status);
+        let mut buf = vec![0.0f32; 512];
+        a.tick(&Input { grid: std::array::from_fn(|k| k == 12), ..Default::default() });
+        let mut loud = 0.0f32;
+        for _ in 0..400 {
+            p.process(&mut buf, 2, 48_000.0);
+            loud = loud.max(buf.iter().fold(0.0, |m, x| m.max(x.abs())));
+        }
+        assert!(loud > 0.003, "{} plays: {loud}", a.made.as_ref().unwrap().0.name);
+        assert!(buf.iter().all(|x| x.is_finite()));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// INSTALL writes a cartridge the real registry loads as its own playable instrument.
+    #[test]
+    fn install_writes_a_cartridge_the_registry_loads() {
+        let (mut a, dir) = app("install");
+        a.spec.name = Some("Test Maker Pad".into());
+        press_row(&mut a, 2);
+        assert!(a.status.starts_with("Installed"), "{}", a.status);
+        let manifests = crate::manifest::discover(&dir.join("apps"));
+        assert_eq!(manifests.len(), 1);
+        let m = &manifests[0];
+        assert_eq!(m.id, "made_test_maker_pad");
+        assert_eq!(m.module.as_deref(), Some("atlas"));
+        assert!(m.notes_in);
+        let patch = Patch::from_json(&std::fs::read_to_string(m.data_path().unwrap()).unwrap()).unwrap();
+        compile(&patch, 48_000.0).unwrap();
+        // A second install of the same name gets its own id instead of overwriting the first.
+        press_row(&mut a, 2);
+        assert_eq!(crate::manifest::discover(&dir.join("apps")).len(), 2);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// TEST APP lists what was installed and plays the picked one on the pads, without a restart.
+    #[test]
+    fn test_app_plays_an_installed_app() {
+        let (mut a, dir) = app("test");
+        let mut p = a.audio_processor().unwrap();
+        press_row(&mut a, TEST_ROW);
+        assert!(a.status.starts_with("No made apps"), "{}", a.status);
+        for name in ["Alpha Keys", "Beta Bass"] {
+            a.spec.name = Some(name.into());
+            press_row(&mut a, 0);
+            press_row(&mut a, 2);
+        }
+        press_row(&mut a, 4); // clear all
+        a.tick(&Input { navigation_steps: TEST_ROW as i32 - a.list.selected as i32, ..Default::default() });
+        assert_eq!(a.tests.len(), 2);
+        a.tick(&Input { knob2: 1, ..Default::default() });
+        let pick = a.tests[a.test_idx].0.clone();
+        a.tick(&Input { knob1_press: true, ..Default::default() });
+        assert_eq!(a.status, format!("Testing {pick}: play the pads."));
+        assert_eq!(a.on_pads, pick);
+        let mut buf = vec![0.0f32; 512];
+        a.tick(&Input { grid: std::array::from_fn(|k| k == 12), ..Default::default() });
+        let mut loud = 0.0f32;
+        for _ in 0..300 {
+            p.process(&mut buf, 2, 48_000.0);
+            loud = loud.max(buf.iter().fold(0.0, |m, x| m.max(x.abs())));
+        }
+        assert!(loud > 0.003, "{pick} plays: {loud}");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Turning an item walks its options and comes back round to AUTO; a tap ticks and unticks.
+    #[test]
+    fn items_cycle_through_auto() {
+        let (mut a, _) = app("cycle");
+        let row = FIRST_ITEM + spec::PADS;
+        a.tick(&Input { navigation_steps: row as i32, ..Default::default() });
+        for want in [Some(0), Some(1), Some(2), None, Some(0)] {
+            a.tick(&Input { knob2: 1, ..Default::default() });
+            assert_eq!(a.spec.choice[spec::PADS], want);
+        }
+        a.tick(&Input { knob2: -1, ..Default::default() });
+        assert_eq!(a.spec.choice[spec::PADS], None);
+        a.tick(&Input { knob1_press: true, ..Default::default() });
+        assert!(a.spec.choice[spec::PADS].is_some(), "a tap ticks");
+        a.tick(&Input { knob1_press: true, ..Default::default() });
+        assert!(a.spec.choice[spec::PADS].is_none(), "a second tap unticks");
+        assert_eq!(a.rows().len(), N_ROWS);
+    }
+}
