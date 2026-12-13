@@ -116,6 +116,12 @@ struct ChainDsp{
 impl AudioProcessor for ChainDsp{
     fn process(&mut self,out:&mut[f32],channels:usize,rate:f32){
         out.fill(0.);
+        self.render_block(out,channels,rate);
+        publish_output(&self.own,out,channels);
+    }
+}
+impl ChainDsp{
+    fn render_block(&mut self,out:&mut[f32],channels:usize,rate:f32){
         if channels==0||!effects::supported_rate(rate){return;}
         let index=self.source.load(Ordering::Relaxed);
         if index!=self.last_source{self.render.reset();self.last_source=index;}
@@ -149,6 +155,21 @@ pub fn smoke_test(stages:&[Stage],gain:f32)->Result<String,String>{
 mod tests{
     use super::*;
     fn s(kind:EffectKind,amount:f32)->Stage{Stage{kind,amount,mix:1.,enabled:true}}
+    #[test]fn chain_publishes_claimed_output_and_disconnect_silence(){
+        let bus=Arc::new(AudioBus::new());
+        let src=bus.register("Chain input");
+        src.lock().unwrap().extend([0.25,-0.5,0.125]);
+        let own=bus.register("Chain output");
+        let index=bus.index_of("Chain input").unwrap();
+        let stages=[Stage{kind:EffectKind::Drive,amount:0.5,mix:0.,enabled:true}];
+        let mut a=Chain::new("Chain".into(),&stages,0.8,Panel::new(UiDesign::example("effect_chain").unwrap()),bus,own.clone(),index);
+        let mut dsp=a.audio_processor().unwrap();
+        let mut out=[0.;6];dsp.process(&mut out,2,48000.);
+        for (x,y) in own.lock().unwrap().iter().zip([0.2,-0.4,0.1]){assert!((x-y).abs()<0.00001);}
+        assert_eq!(own.lock().unwrap().len(),3);
+        a.set_audio_input(0,None);dsp.process(&mut out,2,48000.);
+        assert_eq!(own.lock().unwrap().as_slice(),&[0.;3]);
+    }
     #[test]fn chain_order_and_bypass_are_real(){
         let a=[s(EffectKind::Drive,0.8),s(EffectKind::Compressor,0.8)];
         let b=[a[1].clone(),a[0].clone()];let mut r=Render::new(&a);let mut q=Render::new(&b);
