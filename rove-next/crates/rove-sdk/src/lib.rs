@@ -10,6 +10,8 @@ pub enum PrepareError { InvalidConfig, Unsupported }
 pub trait Processor: Send {
     fn prepare(&mut self, config: AudioConfig) -> Result<(), PrepareError>;
     /// Equal-length stereo planes, in place. No allocations, locks, IO or panic.
+    /// A processor must support any length from one to max_frames, and its
+    /// output and state must be independent of block partitioning.
     fn process(&mut self, left: &mut [f32], right: &mut [f32]);
 }
 
