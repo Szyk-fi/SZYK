@@ -4,11 +4,44 @@ use std::path::{Path,PathBuf};
 use std::fs;
 
 pub struct Workspace{pub root:PathBuf,pub apps:PathBuf,pub library:PathBuf}
-fn regular_dir(path:&Path)->Result<PathBuf,String>{
+// Resolve existing ancestors even when the final directory does not exist.
+// Production destinations may be symlinked or not yet created.
+fn resolve_future(path:&Path)->Result<PathBuf,String>{
+    match fs::symlink_metadata(path){
+        Ok(_)=>path.canonicalize().map_err(|e|format!("{}: {e}",path.display())),
+        Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{
+            let parent=path.parent().ok_or_else(||format!("Cannot resolve {}",path.display()))?;
+            let name=path.file_name().ok_or_else(||format!("Invalid path {}",path.display()))?;
+            Ok(resolve_future(parent)?.join(name))
+        }
+        Err(e)=>Err(format!("{}: {e}",path.display())),
+    }
+}
+
+// Inspect each component below the trusted canonical home directory. Do not
+// follow a symlink, including one in an ancestor of an uncreated workspace.
+fn inspect_path(home:&Path,path:&Path)->Result<(),String>{
+    let relative=path.strip_prefix(home).map_err(|_|"Workspace path escaped HOME")?;
+    let mut at=home.to_path_buf();
+    for component in relative.components(){
+        let std::path::Component::Normal(name)=component else{return Err("Invalid workspace path component".into());};
+        at.push(name);
+        match fs::symlink_metadata(&at){
+            Ok(m) if m.is_dir()&&!m.file_type().is_symlink()=>{}
+            Ok(_)=>return Err(format!("Workspace directory must not be a symlink or file: {}",at.display())),
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{}
+            Err(e)=>return Err(format!("{}: {e}",at.display())),
+        }
+    }
+    Ok(())
+}
+fn regular_dir(home:&Path,path:&Path)->Result<PathBuf,String>{
+    inspect_path(home,path)?;
     fs::create_dir_all(path).map_err(|e|format!("{}: {e}",path.display()))?;
-    let m=fs::symlink_metadata(path).map_err(|e|e.to_string())?;
-    if m.file_type().is_symlink()||!m.is_dir(){return Err(format!("Workspace directory must not be a symlink: {}",path.display()));}
-    path.canonicalize().map_err(|e|e.to_string())
+    inspect_path(home,path)?;
+    let resolved=path.canonicalize().map_err(|e|e.to_string())?;
+    if resolved!=path{return Err(format!("Workspace directory alias: {}",path.display()));}
+    Ok(resolved)
 }
 fn check_tree(path:&Path)->Result<(),String>{
     for entry in fs::read_dir(path).map_err(|e|e.to_string())?{
@@ -25,18 +58,26 @@ fn check_tree(path:&Path)->Result<(),String>{
     Ok(())
 }
 fn overlaps(a:&Path,b:&Path)->bool{a.starts_with(b)||b.starts_with(a)}
+fn prepare_workspace(home:&Path,base:&Path,production:&[PathBuf])->Result<(PathBuf,PathBuf,PathBuf,PathBuf,PathBuf),String>{
+    let root=base.join("Sandbox");
+    let library=base.join("App Library");
+    let apps=root.join("apps");let saves=root.join("saves");let skills=root.join("skills");
+    for p in [base,root.as_path(),library.as_path(),apps.as_path(),saves.as_path(),skills.as_path()]{inspect_path(home,p)?;}
+    for p in production {
+        let p=resolve_future(p)?;
+        if overlaps(base,&p){return Err(format!("Workspace overlaps production path: {}",p.display()));}
+    }
+    // Existing directories must pass checks before new directories are created.
+    for p in [&root,&library]{if p.is_dir(){check_tree(p)?;}}
+    regular_dir(home,base)?;
+    for p in [&root,&library,&apps,&saves,&skills]{regular_dir(home,p)?;}
+    Ok((root,apps,saves,skills,library))
+}
 pub fn initialize()->Result<Workspace,String>{
     let home=std::env::var_os("HOME").ok_or("HOME is required for the App Maker workspace")?;
-    let base=PathBuf::from(home).join(if cfg!(target_os="macos"){"Library/Application Support"}else{".local/share"}).join("SZYK/ROVE App Maker");
-    let base=regular_dir(&base)?;
-    let root=regular_dir(&base.join("Sandbox"))?;
-    let library=regular_dir(&base.join("App Library"))?;
-    let apps=regular_dir(&root.join("apps"))?;
-    let saves=regular_dir(&root.join("saves"))?;
-    let skills=regular_dir(&root.join("skills"))?;
-    for p in [&apps,&saves,&skills]{if p.parent()!=Some(root.as_path()){return Err("Workspace paths escaped sandbox".into());}}
-    if root.parent()!=Some(base.as_path())||library.parent()!=Some(base.as_path())||root==library{return Err("Invalid workspace separation".into());}
-    // Do not open a sandbox or library which aliases a known production path.
+    let home=PathBuf::from(home).canonicalize().map_err(|e|format!("HOME: {e}"))?;
+    let base=home.join(if cfg!(target_os="macos"){"Library/Application Support"}else{".local/share"}).join("SZYK/ROVE App Maker");
+    // All checks precede mkdir, including checks of prospective paths.
     let repo=Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut production=vec![repo.join("apps"),repo.join("saves")];
     for key in ["PORTAMAX_SAVES_DIR","PORTAMAX_SD_APPS","ROVE_SKILLS_DIR"]{
@@ -46,12 +87,7 @@ pub fn initialize()->Result<Workspace,String>{
             production.push(if path.is_absolute(){path}else{std::env::current_dir().map_err(|e|e.to_string())?.join(path)});
         }
     }
-    for p in production {
-        let p=p.canonicalize().unwrap_or(p);
-        if overlaps(&root,&p)||overlaps(&library,&p){return Err(format!("Workspace overlaps production path: {}",p.display()));}
-    }
-    // Check existing entries before any application code may open them.
-    check_tree(&root)?;check_tree(&library)?;
+    let (root,apps,saves,skills,library)=prepare_workspace(&home,&base,&production)?;
     // Override inherited production paths rather than respecting them.
     std::env::set_var("PORTAMAX_SAVES_DIR",&saves);
     std::env::set_var("PORTAMAX_SD_APPS",&apps);
@@ -66,6 +102,37 @@ mod tests{
     #[test]fn path_overlap_uses_components_not_string_prefixes(){
         assert!(overlaps(Path::new("/a/sandbox"),Path::new("/a/sandbox/apps")));
         assert!(!overlaps(Path::new("/a/sandbox"),Path::new("/a/sandbox-old")));
+    }
+    #[test]fn prospective_overlap_is_rejected_before_mkdir(){
+        let temp=std::env::temp_dir().join(format!("rove-sandbox-overlap-{}",std::process::id()));
+        fs::create_dir(&temp).unwrap();let home=temp.canonicalize().unwrap();
+        let base=home.join("future/workspace");
+        let prod=base.join("Sandbox/saves");
+        assert!(prepare_workspace(&home,&base,&[prod]).is_err());
+        assert!(!home.join("future").exists());
+        fs::remove_dir_all(temp).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]fn ancestor_symlink_is_rejected_without_writing_through_it(){
+        let temp=std::env::temp_dir().join(format!("rove-sandbox-alias-{}",std::process::id()));
+        fs::create_dir(&temp).unwrap();let home=temp.canonicalize().unwrap();
+        let production=home.join("production");fs::create_dir(&production).unwrap();
+        std::os::unix::fs::symlink(&production,home.join("redirect")).unwrap();
+        let base=home.join("redirect/workspace");
+        assert!(prepare_workspace(&home,&base,&[production.clone()]).is_err());
+        assert!(!production.join("workspace").exists());
+        assert_eq!(fs::read_dir(&production).unwrap().count(),0);
+        fs::remove_dir_all(temp).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]fn redirected_production_ancestor_is_checked_even_if_leaf_missing(){
+        let temp=std::env::temp_dir().join(format!("rove-sandbox-prod-alias-{}",std::process::id()));
+        fs::create_dir(&temp).unwrap();let home=temp.canonicalize().unwrap();
+        let base=home.join("workspace");fs::create_dir(&base).unwrap();
+        std::os::unix::fs::symlink(&base,home.join("prod")).unwrap();
+        assert!(prepare_workspace(&home,&base,&[home.join("prod/future")]).is_err());
+        assert!(!base.join("Sandbox").exists());
+        fs::remove_dir_all(temp).unwrap();
     }
     #[cfg(unix)]
     #[test]fn tree_rejects_symlink_and_hard_link(){
