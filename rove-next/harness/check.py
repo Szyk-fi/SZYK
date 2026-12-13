@@ -6,6 +6,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TASKS = [
+    [sys.executable, "harness/boundaries.py"],
     ["cargo", "fmt", "--all", "--", "--check"],
     ["cargo", "test", "--workspace", "--all-targets", "--locked"],
     ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"],
