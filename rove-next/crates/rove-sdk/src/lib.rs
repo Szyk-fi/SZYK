@@ -1,4 +1,5 @@
 //! Trusted processor interface. Preparation is outside the callback.
+pub mod midi;
 pub use rove_core::Parameter;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +24,11 @@ pub trait Processor: Send {
     /// non-finite or out-of-range values without mutating state. Implementations
     /// must smooth audible changes where appropriate and may not allocate or block.
     fn set_parameter(&mut self, _local_id: u32, _value: f32) -> bool {
+        false
+    }
+
+    /// Deliver a validated note at a sample boundary. Return false if unsupported.
+    fn note(&mut self, _event: midi::NoteEvent) -> bool {
         false
     }
 }

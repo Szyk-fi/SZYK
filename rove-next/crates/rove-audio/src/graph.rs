@@ -175,9 +175,7 @@ impl Graph {
                         .get_mut(route.node)
                         .map(|node| (node, route.local_id))
                 })
-                .is_some_and(|(node, local_id)| {
-                    node.processor.set_parameter(local_id, event.value)
-                })
+                .is_some_and(|(node, local_id)| node.processor.set_parameter(local_id, event.value))
     }
 
     pub fn process(
