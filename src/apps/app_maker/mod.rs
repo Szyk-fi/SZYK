@@ -391,6 +391,11 @@ impl AppMakerApp {
     /// the app (`RUN.txt`) and in `saves/app_maker/run_commands.txt`, so they can be copied from any of
     /// the three.
     fn show_commands(&mut self) {
+        if std::env::var_os("ROVE_APP_MAKER_SANDBOX").is_some() {
+            self.commands.clear();self.show_cmds=false;
+            self.status="Sandbox only. Use SAVE TO LIBRARY in the desktop editor; import a saved revision explicitly into a compatible build.".into();
+            return;
+        }
         let dir = self.editing.as_ref().map(|(d, _)| d.clone()).or_else(|| self.tests.get(self.test_idx).and_then(|t| t.1.parent().map(|p| p.to_path_buf())));
         let Some(dir) = dir else {
             self.status = "INSTALL an app (or pick one with TEST APP) first.".into();
