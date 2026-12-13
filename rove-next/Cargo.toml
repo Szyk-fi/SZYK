@@ -8,6 +8,7 @@ members = [
     "crates/rove-dsp",
     "crates/rove-graph",
     "crates/rove-transport",
+    "crates/rove-bridge",
 ]
 
 [workspace.package]
