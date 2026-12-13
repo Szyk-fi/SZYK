@@ -1,6 +1,6 @@
 //! WAV sample player and audio-reactive display for typed Maker cartridges.
 use crate::{app::{App,Input,ScreenExtra,SlintExtra},audio::AudioProcessor,audio_bus::{AudioBus,NO_SOURCE},display::{FrameBuffer,WIDTH,HEIGHT},paramlist::ParamList,util::AtomicF32};
-use embedded_graphics::{mono_font::MonoTextStyle,pixelcolor::Rgb565,prelude::*,primitives::{Line,Rectangle,PrimitiveStyle},text::Text};
+use embedded_graphics::{mono_font::MonoTextStyle,pixelcolor::{Rgb565,RgbColor},prelude::*,primitives::{Line,Rectangle,PrimitiveStyle},text::Text};
 use std::{path::Path,sync::{Arc,atomic::{AtomicU32,Ordering}}};
 
 pub struct Sample { frames: Vec<[f32;2]>, rate: u32 }
@@ -10,11 +10,13 @@ pub fn load_wav(path:&Path)->Result<Sample,String>{
     let mut r=hound::WavReader::open(path).map_err(|e|e.to_string())?;
     let spec=r.spec();
     if !(1..=2).contains(&spec.channels)||!(8000..=192000).contains(&spec.sample_rate)||r.duration()==0||r.duration()>spec.sample_rate*30{return Err("WAV must be mono/stereo, 8–192 kHz, and 0–30 seconds".into());}
-    let mut values=Vec::with_capacity(r.duration() as usize*spec.channels as usize);
+    let expected=r.duration() as usize*spec.channels as usize;
+    let mut values=Vec::with_capacity(expected);
     match spec.sample_format{
-        hound::SampleFormat::Float=>{if spec.bits_per_sample!=32{return Err("Only 32-bit float WAV is supported".into());}for x in r.samples::<f32>(){let x=x.map_err(|e|e.to_string())?;if !x.is_finite(){return Err("Non-finite WAV sample".into());}values.push(x.clamp(-1.,1.));}},
-        hound::SampleFormat::Int=>{if !matches!(spec.bits_per_sample,8|16|24|32){return Err("Unsupported WAV bit depth".into());}let scale=2_f32.powi(spec.bits_per_sample as i32-1);for x in r.samples::<i32>(){values.push((x.map_err(|e|e.to_string())? as f32/scale).clamp(-1.,1.));}},
+        hound::SampleFormat::Float=>{if spec.bits_per_sample!=32{return Err("Only 32-bit float WAV is supported".into());}for x in r.samples::<f32>().take(expected+1){let x=x.map_err(|e|e.to_string())?;if !x.is_finite(){return Err("Non-finite WAV sample".into());}values.push(x.clamp(-1.,1.));}},
+        hound::SampleFormat::Int=>{if !matches!(spec.bits_per_sample,8|16|24|32){return Err("Unsupported WAV bit depth".into());}let scale=2_f32.powi(spec.bits_per_sample as i32-1);for x in r.samples::<i32>().take(expected+1){values.push((x.map_err(|e|e.to_string())? as f32/scale).clamp(-1.,1.));}},
     }
+    if values.len()!=expected{return Err("Incomplete WAV data".into());}
     let frames:Vec<_>=values.chunks_exact(spec.channels as usize).map(|v|[v[0],*v.get(1).unwrap_or(&v[0])]).collect();
     if frames.len()!=r.duration() as usize{return Err("Incomplete WAV data".into());}
     Ok(Sample{frames,rate:spec.sample_rate})
@@ -79,7 +81,7 @@ impl AudioProcessor for SampleDsp{
             for p in 0..16{
                 let Some(pos)=self.positions[p]else{continue;};
                 if pos>=len as f64{self.positions[p]=None;continue;}
-                let at=if self.reverse{(len-1)as f64-pos}else{pos}.max(0.);
+                let at=(if self.reverse{(len-1)as f64-pos}else{pos}).clamp(0.,(len-1)as f64);
                 let a=at.floor()as usize;let b=(a+1).min(len-1);let t=(at-a as f64)as f32;
                 let x=self.sample.frames[a];let y=self.sample.frames[b];
                 let fade=(pos/64.).min((len as f64-pos)/64.).clamp(0.,1.)as f32;
@@ -131,6 +133,17 @@ impl App for Visualizer{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn visualizer_reads_real_audio_and_returns_rgba(){
+        let bus=Arc::new(AudioBus::new());
+        let src=bus.register("Test Signal");
+        *src.lock().unwrap()=(0..128).map(|i|(i as f32*0.2).sin()*0.5).collect();
+        let mut v=Visualizer::new("Test".into(),bus.clone(),VisualKind::Waveform,[255,128,0],2.);
+        assert!(v.set_audio_input(0,bus.index_of("Test Signal")));
+        v.tick(&Input::default());
+        assert!(v.trace.iter().any(|x|x.abs()>0.5));
+        match v.slint_extra(){SlintExtra::Screen(s)=>{assert_eq!(s.frame_rgba.len(),WIDTH*HEIGHT*4);assert!(s.frame_rgba.chunks_exact(4).any(|p|p[0]>100&&p[1]>40&&p[2]==0));},_=>panic!("expected visualizer screen")}
+        v.set_audio_input(0,None);v.tick(&Input::default());assert!(v.trace.iter().all(|x|*x==0.));
+    }
     #[test]fn wav_playback_is_stereo_and_stops(){
         let path=std::env::temp_dir().join(format!("maker-wav-{}.wav",std::process::id()));
         let mut w=hound::WavWriter::create(&path,hound::WavSpec{channels:2,sample_rate:48000,bits_per_sample:16,sample_format:hound::SampleFormat::Int}).unwrap();
