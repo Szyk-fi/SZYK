@@ -80,6 +80,70 @@ class LibraryTests(unittest.TestCase):
         (self.build / "apps/made_night").mkdir()
         with self.assertRaisesRegex(ValueError, "already exists"):
             lib.import_app(self.save(), self.build)
+    def test_checkout_forks_without_overwriting_work_or_saved_revision(self):
+        saved = self.save()
+        original = (saved / "template.json").read_bytes()
+        self.config["gain"] = .2
+        self.write_config()
+        copy = lib.checkout(saved, self.sandbox, self.library)
+        self.assertEqual(copy.name, "made_night_work_2")
+        self.assertEqual((copy / "template.json").read_bytes(), original)
+        self.assertEqual(lib.load_cart(copy)[0], copy.name)
+        self.assertEqual(json.loads((self.cart / "template.json").read_text())["gain"], .2)
+        (copy / "template.json").write_text(json.dumps(self.config))
+        self.assertEqual((saved / "template.json").read_bytes(), original)
+        self.assertEqual((self.live / "marker").read_text(), "leave me alone")
+    def test_checkout_preserves_id_if_no_working_copy_exists(self):
+        saved = self.save()
+        self.cart.rename(self.root / "removed-original")
+        self.assertEqual(lib.checkout(saved, self.sandbox, self.library), self.cart)
+        self.assertFalse((self.cart / "package.json").exists())
+    def test_checkout_rejects_tampered_revision(self):
+        saved = self.save()
+        self.config["gain"] = .1
+        (saved / "template.json").write_text(json.dumps(self.config))
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            lib.checkout(saved, self.sandbox, self.library)
+        self.assertEqual(list(self.sandbox.iterdir()), [self.cart])
+    def test_checkout_rejects_external_package(self):
+        saved = self.save()
+        external = self.root / "outside" / "made_night"
+        external.mkdir(parents=True)
+        saved = saved.rename(external / saved.name)
+        with self.assertRaisesRegex(ValueError, "inside the App Library"):
+            lib.checkout(saved, self.sandbox, self.library)
+    def test_checkout_preserves_sample_assets(self):
+        import wave
+        self.config = {"category": "sampler", "name": "Night", "root": 60, "gain": .8, "reverse": False}
+        self.write_config()
+        manifest = self.cart / "manifest.toml"
+        manifest.write_text(manifest.read_text().replace('category="effect"', 'category="instrument"'))
+        wav = self.cart / "sample.wav"
+        with wave.open(str(wav), "wb") as w:
+            w.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
+            w.writeframes(b"\x10\x00" * 64)
+        original = wav.read_bytes()
+        saved = self.save()
+        copy = lib.checkout(saved, self.sandbox, self.library)
+        self.assertEqual((copy / "sample.wav").read_bytes(), original)
+        wav.unlink()
+        self.assertEqual((saved / "sample.wav").read_bytes(), original)
+    def test_import_rejects_shared_output_names(self):
+        manifest = self.cart / "manifest.toml"
+        manifest.write_text(manifest.read_text() + 'audio_outputs=["Shared"]\n')
+        (self.live / "manifest.toml").write_text('audio_outputs=["Shared"]\n')
+        with self.assertRaisesRegex(ValueError, "Existing app uses audio_outputs"):
+            lib.import_app(self.save(), self.build)
+        self.assertEqual((self.live / "marker").read_text(), "leave me alone")
+        self.assertFalse((self.build / "saves/apps/made_night").exists())
+    def test_invalid_workspace_import_does_not_create_directory(self):
+        from unittest.mock import patch
+        dest = self.root / "never-created"
+        saved = self.save()
+        with patch.object(lib, "root", return_value=self.root):
+            with self.assertRaisesRegex(ValueError, "outside the App Maker workspace"):
+                lib.import_app(saved, self.build, dest)
+        self.assertFalse(dest.exists())
     def test_run_commands_are_not_exported(self):
         (self.cart / "RUN.txt").write_text('do not export commands')
         v = self.save()
