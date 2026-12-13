@@ -39,6 +39,7 @@ slint::slint! {
         in property <bool> library-busy;
         callback save-library();
         callback open-library();
+        callback import-library();
         callback research();
         callback validate-patch();
         callback scan-models();
@@ -88,6 +89,7 @@ slint::slint! {
             HorizontalLayout {
                 Button { text: "SAVE TO APP LIBRARY"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.save-library(); } }
                 Button { text: "OPEN APP LIBRARY"; enabled: !root.library-busy; clicked => { root.open-library(); } }
+                Button { text: "IMPORT SAVED APP"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.import-library(); } }
                 Text { text: root.library-status; color: #aab5c5; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; font-size: 12px; }
             }
             if root.template-mode: HorizontalLayout {
@@ -678,6 +680,39 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_library_status(format!("Use python3 tools/app_maker_library.py save --app <folder> inside {}",apps.display()).into());
         });
     }
+    {
+        let weak=ui.as_weak();let job=library_job.clone();let library=workspace.library.clone();
+        ui.on_import_library(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            if job.borrow().is_some()||ui.get_template_busy()||ui.get_busy()||ui.get_audition_active(){return;}
+            #[cfg(target_os="macos")]
+            {
+                let chooser="on run argv\nPOSIX path of (choose folder with prompt (item 1 of argv) default location (POSIX file (item 2 of argv)))\nend run";
+                let choose=|prompt:&str,start:&std::path::Path|->Option<std::path::PathBuf>{
+                    let o=std::process::Command::new("/usr/bin/osascript").args(["-e",chooser,"--",prompt]).arg(start).output().ok()?;
+                    if !o.status.success(){return None;}
+                    Some(std::path::PathBuf::from(String::from_utf8_lossy(&o.stdout).trim_end_matches(['\r','\n'])))
+                };
+                let Some(package)=choose("Choose a saved app revision (v0001, v0002, ...)",&library)else{return;};
+                let start=std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(||library.clone());
+                let Some(build)=choose("Choose the existing ROVE build folder containing Cargo.toml",&start)else{return;};
+                let message=format!("Copy {} into {}? Existing app IDs will not be overwritten. Target must support this cartridge.",package.display(),build.join("saves/apps").display());
+                let confirm="on run argv\ndisplay dialog (item 1 of argv) buttons {\"Cancel\", \"Import\"} default button \"Cancel\" cancel button \"Cancel\" with icon caution\nend run";
+                let ok=std::process::Command::new("/usr/bin/osascript").args(["-e",confirm,"--",&message]).output().is_ok_and(|o|o.status.success());
+                if !ok{return;}
+                let (tx,rx)=mpsc::channel();let script=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/app_maker_library.py");
+                match std::thread::Builder::new().name("app-library-import".into()).spawn(move||{
+                    let result=std::process::Command::new("python3").arg(script).arg("import").arg("--package").arg(package).arg("--build").arg(build).output().map_err(|e|e.to_string()).and_then(|o|if o.status.success(){Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())}else{Err(String::from_utf8_lossy(&o.stderr).trim().to_string())});
+                    let _=tx.send(result);
+                }){
+                    Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_library_busy(true);ui.set_library_status("Importing explicitly selected revision...".into());}
+                    Err(e)=>ui.set_library_status(format!("Import worker: {e}").into()),
+                }
+            }
+            #[cfg(not(target_os="macos"))]
+            ui.set_library_status(format!("Use python3 tools/app_maker_library.py import --package <revision> --build <target>. Library: {}",library.display()).into());
+        });
+    }
     let timer = Timer::default();
     {
         let app = app.clone(); let weak = ui.as_weak(); let held = held.clone(); let worker = worker.clone();
@@ -701,7 +736,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let library_result=library_job.borrow().as_ref().map(|r|r.try_recv());
             if let Some(result)=library_result{
                 match result{
-                    Ok(out)=>{*library_job.borrow_mut()=None;ui.set_library_busy(false);ui.set_library_status(match out{Ok(p)=>format!("Saved library revision: {p}").into(),Err(e)=>format!("Library: {e}").into()});}
+                    Ok(out)=>{*library_job.borrow_mut()=None;ui.set_library_busy(false);ui.set_library_status(match out{Ok(p)=>format!("Library operation complete: {p}").into(),Err(e)=>format!("Library: {e}").into()});}
                     Err(mpsc::TryRecvError::Disconnected)=>{*library_job.borrow_mut()=None;ui.set_library_busy(false);ui.set_library_status("Library worker stopped.".into());}
                     Err(mpsc::TryRecvError::Empty)=>{}
                 }
