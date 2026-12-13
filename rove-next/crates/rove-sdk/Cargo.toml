@@ -1,0 +1,9 @@
+[package]
+name = "rove-sdk"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+[dependencies]
+rove-core = { path = "../rove-core" }
+[lints]
+workspace = true
