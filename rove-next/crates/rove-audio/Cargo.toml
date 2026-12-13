@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 [dependencies]
+rove-dsp = { path = "../rove-dsp" }
+rove-graph = { path = "../rove-graph" }
 rove-sdk = { path = "../rove-sdk" }
 [lints]
 workspace = true
