@@ -205,7 +205,11 @@ impl Graph {
         }
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             for &id in &self.routing.order {
-                let mut sample = if id == self.routing.input { [*l, *r] } else { [0.0; 2] };
+                let mut sample = if id == self.routing.input {
+                    [*l, *r]
+                } else {
+                    [0.0; 2]
+                };
                 for &source in &self.routing.inputs[id].incoming {
                     for (dst, src) in sample.iter_mut().zip(self.nodes[source].sample) {
                         *dst += src;
