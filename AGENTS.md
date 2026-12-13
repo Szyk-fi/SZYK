@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: ChatGPT: App Maker continuation (branch `gpt/app-maker-completion`)
+- Max requested takeover of Claude's App Maker branch. Added skills.rs, LEARN SKILL action, bounded relevant-note retrieval for ASK OLLAMA, explicit-source HTTPS text collector, and macOS simulator launcher installer.
+- Skills default to the sibling skills directory of the SD apps directory; ROVE_SKILLS_DIR overrides it. Collector is user-seeded, not autonomous topic discovery. The launcher opens the existing simulator, not a separate native editor.
+- No local checkout, simulator build or live Ollama verification was available. Keep on the continuation branch pending tests and launcher preview generation; do not merge unverified changes into main.
+
+
 ### 2026-12-13: Claude: App Maker, an app that makes apps (branch `claude/project-thread-g06zmq`)
 - Max: an app with a checklist of requirements; unticked items are random so one press makes a working app; it also runs on Ollama like his OrthoPilot router. New `src/apps/app_maker/` (mod.rs app, spec.rs checklist + mood-weighted random fill + patch builder + offline level trim, ollama.rs std-only HTTP client with JSON-schema `format`, same approach as OrthoPilot's `ollama.py`) and `apps/app_maker/manifest.toml`. Output is a data-only Atlas cartridge in `manifest::sd_apps_dir()`; TEST APP plays any installed made app on the pads. No shared files changed. Docs: USER_MANUAL section 27; counts, APP_PORTS and ARCH_MAP regenerated.
 - Follow-up (Max): RUN CMDS row (ready-to-paste shell commands for a made app, printed to the terminal and saved as RUN.txt); and the plain (non-Slint) sim window's Up/Down arrows now scroll an app's menu: new `Input::arrow_steps` (src/app.rs), added to `navigation_steps` in src/os.rs for apps that do not play the stick themselves. Shared files, done on Max's ask.
