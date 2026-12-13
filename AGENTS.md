@@ -88,6 +88,10 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: ChatGPT: hosted CI disk exhaustion recovery
+- Fourth full run 49132291351 finished: packages succeeded; Rust job 151138051027 failed with OS error 28 (No space left on device) during glow/serde dependency compilation, after the runner reported 88 MB free. No new App Maker compiler diagnostic or full Rust verdict. Logs: https://github.com/Szyk-fi/SZYK/actions/runs/49132291351.
+- On gpt/app-maker-completion only, commit f3cf33c65694894692b8fdf545dd4850d4a2048a disables dev/test debug info and incremental compilation in CI, reclaims unused preinstalled SDKs only on GitHub-hosted runners and reports filesystem usage. Does not change normal local Cargo profiles, production data or main. Fresh full CI result not yet available; GUI/audio/hardware remain unverified. Next resolve actual Rust/Slint errors, then extend image-reference design beyond color extraction.
+
 ### 2026-12-13: ChatGPT: desktop Slint fixes and first image-reference capability
 - Third full run 49124805140 passed Python and progressed through native DSP compilation (scoped stmlib portability preflight succeeded). App Maker desktop compile failed on pad label interpolation and conflicting explicit width/height with minimum size. Replaced label with string concatenation and set initial logical size through Window API while keeping minimum size. Full desktop still requires compiler verification.
 - User requested image/artist-inspired designs. Added examples/app_maker_desktop/reference.rs: bounded deterministic 12-bit RGB histogram, up to 6 distinct population-ranked colors, transparency handling, contrast-adjusted accent for black. Desktop Cartridge Workshop adds PNG/JPEG path, macOS chooser and explicit APPLY IMAGE PALETTE worker. Uses existing image dependency, decode limits, 24 MiB file limit, 4096 pixels per axis, sampled grid <=96x96. Applies accent to current UiDesign or visualizer color; preserves DSP and control bindings; no original image upload or copy. No multimodal art analysis, geometry or texture transfer yet. Original image decoder and Slint integration remain uncompiled.
