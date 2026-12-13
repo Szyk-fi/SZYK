@@ -41,6 +41,7 @@ slint::slint! {
         callback open-library();
         callback import-library();
         callback reopen-library();
+        callback save-revision();
         callback research();
         callback validate-patch();
         callback scan-models();
@@ -90,6 +91,7 @@ slint::slint! {
             HorizontalLayout {
                 Button { text: "SAVE TO APP LIBRARY"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.save-library(); } }
                 Button { text: "OPEN APP LIBRARY"; enabled: !root.library-busy; clicked => { root.open-library(); } }
+                Button { text: "SAVE AS REVISION"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.save-revision(); } }
                 Button { text: "REOPEN SAVED APP"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.reopen-library(); } }
                 Button { text: "IMPORT SAVED APP"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.import-library(); } }
                 Text { text: root.library-status; color: #aab5c5; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; font-size: 12px; }
@@ -775,6 +777,34 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             #[cfg(not(target_os="macos"))]
             ui.set_library_status(format!("Use python3 tools/app_maker_library.py checkout --package <revision>. Library: {}",library.display()).into());
+        });
+    }
+    {
+        let weak=ui.as_weak();let job=library_job.clone();let apps=workspace.apps.clone();let library=workspace.library.clone();
+        ui.on_save_revision(move||{
+            let Some(ui)=weak.upgrade()else{return;};
+            if ui.get_library_busy()||ui.get_template_busy()||ui.get_busy()||ui.get_audition_active(){return;}
+            #[cfg(target_os="macos")]
+            {
+                let chooser="on run argv\nPOSIX path of (choose folder with prompt (item 1 of argv) default location (POSIX file (item 2 of argv)))\nend run";
+                let choose=|prompt:&str,start:&std::path::Path|->Option<std::path::PathBuf>{
+                    let o=std::process::Command::new("/usr/bin/osascript").args(["-e",chooser,"--",prompt]).arg(start).output().ok()?;
+                    if !o.status.success(){return None;}
+                    Some(std::path::PathBuf::from(String::from_utf8_lossy(&o.stdout).trim_end_matches(['\r','\n'])))
+                };
+                let Some(source)=choose("Choose the edited sandbox cartridge",&apps)else{return;};
+                let Some(parent)=choose("Choose its parent library revision",&library)else{return;};
+                let (tx,rx)=mpsc::channel();let script=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/app_maker_library.py");
+                match std::thread::Builder::new().name("app-library-revision".into()).spawn(move||{
+                    let result=std::process::Command::new("python3").arg(script).arg("save").arg("--app").arg(source).arg("--parent").arg(parent).output().map_err(|e|e.to_string()).and_then(|o|if o.status.success(){Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())}else{Err(String::from_utf8_lossy(&o.stderr).trim().to_string())});
+                    let _=tx.send(result);
+                }){
+                    Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_library_busy(true);ui.set_library_status("Saving a new revision of the same application...".into());}
+                    Err(e)=>ui.set_library_status(format!("Revision worker: {e}").into()),
+                }
+            }
+            #[cfg(not(target_os="macos"))]
+            ui.set_library_status(format!("Use python3 tools/app_maker_library.py save --app <sandbox folder> --parent <revision>. Library: {}",library.display()).into());
         });
     }
     let timer = Timer::default();
