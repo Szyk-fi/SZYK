@@ -83,7 +83,48 @@ a DSP or executable compatibility certificate.
 
     python3 tools/app_maker_library.py list --query "effect_chain"
 
-In-place upgrades and rollback of a published application remain unimplemented.
+## Controlled upgrades and rollback (command line)
+
+Normal import still refuses duplicate IDs. Use the separate deployment tool
+for an explicitly approved replacement. Quit the target ROVE app and all
+other writers before replacement; --offline is your confirmation, not a
+process detector.
+
+Select both the currently installed library revision and the desired revision:
+
+    python3 tools/app_maker_deploy.py plan --build "/path/to/rove" --current "/path/to/App Library/made_example/v0001" --target "/path/to/App Library/made_example/v0002"
+
+Plan is read-only. It requires the installed cartridge to exactly match
+the selected current revision, checks source compatibility and rejects
+built-in apps, extra local files, routing contract changes and conflicting
+output names. The target must use its default saves/apps directory.
+
+After reviewing the plan and stopping ROVE:
+
+    python3 tools/app_maker_deploy.py replace --offline --build "/path/to/rove" --current "/path/to/App Library/made_example/v0001" --target "/path/to/App Library/made_example/v0002"
+
+Rollback uses the same command with --current and --target reversed.
+Every replacement retains the previous directory and a transaction receipt
+in the target's saves/.app-maker-deploy/ directory, outside apps discovery.
+No unrelated apps, source or general saves are replaced.
+
+Deployment stages and verifies the new data before moving the old app.
+It uses two directory renames, not a single atomic swap. A normal failure
+during the second rename attempts to restore the previous directory. If
+power is lost or the process is forcibly killed between renames, keep ROVE
+stopped and inspect transaction.json plus the backup/ and staged/ folders.
+If the installed directory is missing, verify the backup against the
+previous_sha256 receipt and restore that directory to the exact installed
+path. Do not delete the transaction or overwrite an existing destination.
+There is not yet a crash-recovery command or graphical upgrade button.
+
+Run deployment regression tests with:
+
+    python3 tools/test_app_maker_deploy.py
+
+This is package replacement, not a binary update. It does not update
+runtime code, guarantee runtime compatibility, or verify actual audio
+behavior of the replacement.
 
 Import also rejects explicit audio/note output labels already declared
 by an installed cartridge, even if app IDs differ. Rename a conflicting
