@@ -136,7 +136,29 @@ impl AppMakerApp {
 
     /// Desktop editor uses the same engine, storage and checklist as the device.
     pub fn desktop() -> Self {
-        Self::new(crate::manifest::sd_apps_dir(), crate::util::saves_dir().join("app_maker").join("brief.txt"), Some(ollama::Endpoint::from_env()))
+        let mut app = Self::new(crate::manifest::sd_apps_dir(), crate::util::saves_dir().join("app_maker").join("brief.txt"), Some(ollama::Endpoint::from_env()));
+        app.load_desktop_settings();
+        app
+    }
+
+    fn load_desktop_settings(&mut self) {
+        let path = self.brief_path.with_file_name("desktop_settings.json");
+        let Ok(raw) = std::fs::read_to_string(path) else { return };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else { return };
+        let (default_host, default_model) = self.desktop_endpoint();
+        let host = std::env::var("ROVE_OLLAMA_HOST").unwrap_or_else(|_| value["host"].as_str().unwrap_or(&default_host).to_string());
+        let model = std::env::var("ROVE_OLLAMA_MODEL").unwrap_or_else(|_| value["model"].as_str().unwrap_or(&default_model).to_string());
+        let _ = self.desktop_set_endpoint(&host, &model);
+    }
+
+    pub fn desktop_persist_endpoint(&self) -> Result<(), String> {
+        let (host, model) = self.desktop_endpoint();
+        let path = self.brief_path.with_file_name("desktop_settings.json");
+        if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+        let tmp = path.with_extension("json.tmp");
+        let data = serde_json::to_string_pretty(&serde_json::json!({"host": host, "model": model})).map_err(|e| e.to_string())?;
+        std::fs::write(&tmp, data).map_err(|e| e.to_string())?;
+        std::fs::rename(tmp, path).map_err(|e| e.to_string())
     }
 
     pub fn desktop_text(&self, topic: bool) -> String {
@@ -172,6 +194,20 @@ impl AppMakerApp {
 
     pub fn desktop_summary(&self) -> String {
         self.made.as_ref().map(|(r, _)| spec::describe(r)).unwrap_or_else(|| if self.on_pads.is_empty() { "Make or load an instrument to audition it.".into() } else { format!("Testing {}", self.on_pads) })
+    }
+
+    /// Snapshot the exact generated patch. Validation runs off the UI and audio threads.
+    pub fn desktop_validation_patch(&self) -> Option<Patch> {
+        self.made.as_ref().map(|(_, p)| p.clone())
+    }
+
+    pub fn desktop_validate_patch(patch: &Patch) -> String {
+        if let Err(errors) = compile(patch, 48_000.0) {
+            return format!("FAIL: patch compilation: {}", errors.join("; "));
+        }
+        let (peak, tail, finite) = spec::audition(patch, 300, 500);
+        let verdict = if !finite || peak > 1.0 || peak < 0.0001 { "FAIL" } else { "PASS" };
+        format!("{verdict}: {}\n48 kHz offline audition (two pads)\nPeak: {peak:.4} FS\nLate release peak: {tail:.4} FS\nFinite samples: {}\nThis is a smoke test, not a hardware performance certification.", patch.name, if finite { "yes" } else { "no" })
     }
 
     pub fn desktop_skill_preview(&self) -> String {
@@ -765,6 +801,9 @@ mod tests {
         assert!(a.desktop_set_endpoint("https://example.com", "model").is_err());
         a.desktop_set_endpoint("http://127.0.0.1:11434", "qwen2.5-coder:7b").unwrap();
         assert_eq!(a.desktop_endpoint().1, "qwen2.5-coder:7b");
+        a.desktop_persist_endpoint().unwrap();
+        let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("desktop_settings.json")).unwrap()).unwrap();
+        assert_eq!(saved["model"], "qwen2.5-coder:7b");
         assert_eq!(a.desktop_level(), 0.0);
         std::fs::remove_dir_all(dir).ok();
     }
