@@ -49,7 +49,9 @@ pub fn channel(capacity: usize) -> Option<(Producer, Consumer)> {
         mask: capacity - 1,
     });
     Some((
-        Producer { queue: Arc::clone(&queue) },
+        Producer {
+            queue: Arc::clone(&queue),
+        },
         Consumer { queue },
     ))
 }
