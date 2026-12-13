@@ -12,6 +12,7 @@ pub enum BlockError {
     LengthMismatch,
     TooLarge,
     NonFinite,
+    InvalidEvents,
 }
 
 impl Chain {

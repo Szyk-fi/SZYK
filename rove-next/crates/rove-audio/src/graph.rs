@@ -1,4 +1,6 @@
 //! Prepared stereo graph: block execution for DAGs, sample execution for feedback.
+pub mod events;
+
 use rove_graph::{compile, Edge, GraphError};
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
@@ -154,7 +156,18 @@ impl Graph {
     pub fn apply_events(&mut self, rx: &mut rove_bridge::Consumer, limit: usize) -> EventReport {
         let mut report = EventReport::default();
         rx.drain(limit, |event| {
-            let accepted = self
+            if self.apply_parameter(event) {
+                report.accepted += 1;
+            } else {
+                report.rejected += 1;
+            }
+        });
+        report
+    }
+
+    fn apply_parameter(&mut self, event: rove_bridge::ParameterEvent) -> bool {
+        event.value.is_finite()
+            && self
                 .parameters
                 .get(event.slot as usize)
                 .and_then(|route| {
@@ -164,14 +177,7 @@ impl Graph {
                 })
                 .is_some_and(|(node, local_id)| {
                     node.processor.set_parameter(local_id, event.value)
-                });
-            if accepted {
-                report.accepted += 1;
-            } else {
-                report.rejected += 1;
-            }
-        });
-        report
+                })
     }
 
     pub fn process(
