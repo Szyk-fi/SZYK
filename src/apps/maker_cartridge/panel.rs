@@ -68,6 +68,7 @@ impl Panel {
     pub fn new(design:UiDesign)->Self{Self{design,capture:None,touching:false,page:0,paging:false,fb:None}}
     pub fn set_page(&mut self,page:usize){self.page=page.min(self.design.page_count()-1);self.capture=None;}
     pub fn page(&self)->usize{self.page}
+    pub fn shows(&self,id:Control)->bool{self.visible().contains(&id)}
     fn visible(&self)->&[Control]{
         let start=self.page*self.design.page_size();
         let end=(start+self.design.page_size()).min(self.design.controls.len());
@@ -176,6 +177,7 @@ mod tests{
     }
     #[test]fn old_layouts_and_page_bounds_are_compatible(){
         let d=UiDesign::parse("effect",r#"{"layout":"cards","accent":[95,224,190],"controls":["source","amount","mix"]}"#).unwrap();assert_eq!(d.page_count(),1);
+        let old=UiDesign::parse("sequencer",r#"{"layout":"cards","accent":[95,224,190],"controls":["transport","plays","bpm","gate"]}"#).unwrap();assert_eq!(old.page_count(),1);
         let mut d=UiDesign::example("effect").unwrap();d.page_size=Some(0);assert!(d.validate("effect").is_err());d.page_size=Some(1);let mut p=Panel::new(d);
         p.touch(&[],false,620.,320.);assert_eq!(p.page(),2);p.touch(&[],false,15.,320.);assert_eq!(p.page(),0);p.touch(&[],false,-1.,-1.);
         assert_eq!(p.visible(),&[Control::Source]);
