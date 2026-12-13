@@ -19,18 +19,22 @@ use std::{path::{Path, PathBuf}, sync::{Arc, Mutex, atomic::{AtomicUsize, Orderi
 mod effects;
 pub use effects::EffectKind;
 use effects::Kernel;
+#[path = "maker_cartridge/chain.rs"]
+mod chain;
+pub use chain::Stage;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "category", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Template {
     Effect { name: String, kind: EffectKind, amount: f32, mix: f32 },
+    EffectChain { name: String, stages: Vec<Stage>, gain: f32 },
     Sequencer { name: String, bpm: f32, notes: [i16; 16], velocity: u8, gate: f32 },
     Sampler { name: String, root: u8, gain: f32, reverse: bool },
     Visualizer { name: String, kind: VisualKind, color: [u8;3], sensitivity: f32 },
 }
 impl Template {
-    pub fn name(&self) -> &str { match self { Self::Effect {name,..} | Self::Sequencer {name,..} | Self::Sampler {name,..} | Self::Visualizer {name,..} => name } }
-    pub fn category(&self) -> &'static str { match self { Self::Effect {..} => "effect", Self::Sequencer {..} => "sequencer", Self::Sampler {..} => "sampler", Self::Visualizer {..} => "visualizer" } }
+    pub fn name(&self) -> &str { match self { Self::Effect {name,..} | Self::EffectChain {name,..} | Self::Sequencer {name,..} | Self::Sampler {name,..} | Self::Visualizer {name,..} => name } }
+    pub fn category(&self) -> &'static str { match self { Self::Effect {..} => "effect", Self::EffectChain {..} => "effect_chain", Self::Sequencer {..} => "sequencer", Self::Sampler {..} => "sampler", Self::Visualizer {..} => "visualizer" } }
     pub fn validate(&self) -> Result<(), String> {
         let n = self.name();
         if n.trim() != n || n.is_empty() || n.chars().count() > 32 || !n.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')) {
@@ -39,6 +43,7 @@ impl Template {
         let range = |x: f32, lo: f32, hi: f32| x.is_finite() && (lo..=hi).contains(&x);
         match self {
             Self::Effect {amount,mix,..} if range(*amount,0.,1.) && range(*mix,0.,1.) => Ok(()),
+            Self::EffectChain {stages,gain,..} if chain::validate(stages,*gain)=>Ok(()),
             Self::Sequencer {bpm,notes,velocity,gate,..} if range(*bpm,30.,300.) && notes.iter().all(|n| (-1..=127).contains(n)) && notes.iter().any(|n| *n >= 0) && (1..=127).contains(velocity) && range(*gate,0.05,0.95) => Ok(()),
             Self::Sampler {root,gain,..} if *root<=112 && range(*gain,0.,1.) => Ok(()),
             Self::Visualizer {sensitivity,..} if range(*sensitivity,0.1,8.) => Ok(()),
@@ -48,16 +53,18 @@ impl Template {
     pub fn example(category: &str) -> Result<Self,String> {
         match category {
             "effect" => Ok(Self::Effect { name:"Warm Drive".into(),kind:EffectKind::Drive,amount:0.4,mix:0.65 }),
+            "effect_chain" => Ok(Self::EffectChain{name:"Night Signal".into(),stages:vec![Stage{kind:EffectKind::Drive,amount:0.3,mix:0.7,enabled:true},Stage{kind:EffectKind::Delay,amount:0.2,mix:0.35,enabled:true},Stage{kind:EffectKind::Reverb,amount:0.5,mix:0.3,enabled:true}],gain:0.8}),
             "sequencer" => Ok(Self::Sequencer { name:"Night Steps".into(),bpm:110.,notes:[48,-1,48,55,51,-1,58,-1,48,-1,55,60,51,-1,46,-1],velocity:100,gate:0.5 }),
             "sampler" => Ok(Self::Sampler{name:"Tape Keys".into(),root:60,gain:0.7,reverse:false}),
             "visualizer" => Ok(Self::Visualizer{name:"Signal Rings".into(),kind:VisualKind::Rings,color:[80,230,190],sensitivity:2.}),
             _ => Err("Unsupported template category".into()),
         }
     }
-    pub fn manifest_category(&self) -> &'static str { match self { Self::Sampler{..}=>"instrument", Self::Visualizer{..}=>"utility", _=>self.category() } }
+    pub fn manifest_category(&self) -> &'static str { match self { Self::EffectChain{..}=>"effect", Self::Sampler{..}=>"instrument", Self::Visualizer{..}=>"utility", _=>self.category() } }
     pub fn summary(&self) -> String {
         match self {
             Self::Effect {name,kind,amount,mix} => format!("{name}\n{} | {} {} | Wet {:.0}%\nConnect an audio source in ROVE.", kind.label(),kind.parameter(),kind.parameter_text(*amount), mix*100.),
+            Self::EffectChain{name,stages,gain}=>format!("{name}\n{} serial stages | Output {:.0}%\n{}",stages.len(),gain*100.,stages.iter().enumerate().map(|(i,s)|format!("{}: {} / {} / Mix {:.0}% / {}",i+1,s.kind.label(),s.kind.parameter_text(s.amount),s.mix*100.,if s.enabled{"active"}else{"bypassed"})).collect::<Vec<_>>().join("\n")),
             Self::Sequencer {name,bpm,notes,velocity,gate} => format!("{name}\n16 steps | {bpm:.0} BPM | Velocity {velocity} | Gate {:.0}%\n{}\nRoute to an instrument in ROVE.", gate*100., notes.iter().map(|n| if *n < 0 {"—".into()} else {n.to_string()}).collect::<Vec<_>>().join(" ")),
             Self::Sampler{name,root,gain,reverse}=>format!("{name}\n16 chromatic one-shot pads | MIDI {root}–{} | Gain {:.0}% | {}\nRequires a user-selected WAV.",*root+15,gain*100.,if *reverse{"Reverse"}else{"Forward"}),
             Self::Visualizer{name,kind,color,sensitivity}=>format!("{name}\n{kind:?} | RGB {color:?} | Sensitivity {sensitivity:.1}\nSelect a live audio source on ROVE."),
@@ -77,7 +84,7 @@ pub fn install(root: &Path, template: &Template) -> Result<PathBuf,String> {
 pub fn sample_info(path:&Path)->Result<String,String>{media::wav_info(path)}
 pub fn validate_effect(t:&Template)->Result<String,String>{
     t.validate()?;
-    match t{Template::Effect{kind,amount,mix,..}=>effects::smoke_test(*kind,*amount,*mix),_=>Err("Effect configuration required".into())}
+    match t{Template::Effect{kind,amount,mix,..}=>effects::smoke_test(*kind,*amount,*mix),Template::EffectChain{stages,gain,..}=>chain::smoke_test(stages,*gain),_=>Err("Effect configuration required".into())}
 }
 
 pub fn install_with_asset(root: &Path, template: &Template, asset:Option<&Path>) -> Result<PathBuf,String> {
@@ -102,7 +109,7 @@ pub fn install_designed(root:&Path,template:&Template,asset:Option<&Path>,design
         }
         let q = |s: &str| serde_json::to_string(s).expect("string serialization");
         let ports = match template {
-            Template::Effect{..}=>format!("audio_in = true\naudio_outputs = [{}]\n",q(&name)),
+            Template::Effect{..}|Template::EffectChain{..}=>format!("audio_in = true\naudio_outputs = [{}]\n",q(&name)),
             Template::Sequencer{..}=>format!("note_outputs = [{}]\n",q(&name)),
             Template::Sampler{..}=>format!("studio_tag = \"sampler\"\nnotes_in = true\naudio_outputs = [{}]\n",q(&name)),
             Template::Visualizer{..}=>"audio_in = true\n".into(),
@@ -157,6 +164,10 @@ pub fn preview_design_page(template:&Template,design:&UiDesign,page:usize)->Resu
     template.validate()?;design.validate(template.category())?;
     let (values,pads):(Vec<Value>,Vec<Pad>)=match template{
         Template::Effect{kind,amount,mix,..}=>(vec![val(Control::Source,"SOURCE","Disconnected".into(),None),val(Control::Amount,kind.parameter(),kind.parameter_text(*amount),Some(*amount)),val(Control::Mix,"MIX",percent(*mix),Some(*mix))],vec![]),
+        Template::EffectChain{stages,gain,..}=>{
+            let s=&stages[0];
+            (vec![val(Control::Source,"SOURCE","Disconnected".into(),None),val(Control::Stage,"STAGE",format!("1/{} {}",stages.len(),s.kind.label()),None),val(Control::Amount,s.kind.parameter(),s.kind.parameter_text(s.amount),Some(s.amount)),val(Control::Mix,"STAGE MIX",percent(s.mix),Some(s.mix)),val(Control::Bypass,"STAGE BYPASS",if s.enabled{"Active".into()}else{"Bypassed".into()},None),val(Control::Level,"OUTPUT",percent(*gain),Some(*gain))],vec![])
+        },
         Template::Sequencer{bpm,gate,notes,velocity,..}=>(vec![val(Control::Transport,"TRANSPORT","Stopped".into(),None),val(Control::Plays,"PLAYS","Disconnected".into(),None),val(Control::Bpm,"TEMPO",format!("{bpm:.0} BPM"),Some((*bpm-30.)/270.)),val(Control::Gate,"GATE",percent(*gate),Some((*gate-0.05)/0.9)),val(Control::Pitch,"STEP 01 PITCH",note_name(notes[0]),Some((notes[0]+1)as f32/128.)),val(Control::Velocity,"VELOCITY",velocity.to_string(),Some((*velocity-1)as f32/126.))],notes.iter().map(|n|Pad{label:note_name(*n),active:*n>=0,held:false}).collect()),
         Template::Sampler{gain,root,..}=>(vec![val(Control::Level,"LEVEL",percent(*gain),Some(*gain)),val(Control::Stop,"STOP","All voices".into(),None)],(0..16).map(|i|Pad{label:note_name(*root as i16+i),active:true,held:false}).collect()),
         _=>return Err("This category has its own visualizer canvas".into()),
@@ -329,6 +340,11 @@ pub fn create(ctx:&crate::app::AppContext,id:&str)->Box<dyn App>{
             let panel=match panel_for(&m.dir,"effect"){Ok(p)=>p,Err(e)=>return Box::new(Invalid(e))};
             Box::new(Effect{panel,name:m.name.clone(),kind,bus,own,source:Arc::new(AtomicUsize::new(NO_SOURCE)),amount:Arc::new(AtomicF32::new(amount)),mix:Arc::new(AtomicF32::new(mix)),list:ParamList::new()})
         }
+        Ok(Template::EffectChain{stages,gain,..}) if m.category=="effect"=>{
+            let bus=ctx.get::<AudioBus>();let own=bus.index_of(&m.name).and_then(|i|bus.peek(i)).unwrap_or_else(||bus.register(&m.name));
+            let panel=match panel_for(&m.dir,"effect_chain"){Ok(p)=>p,Err(e)=>return Box::new(Invalid(e))};
+            Box::new(chain::Chain::new(m.name.clone(),&stages,gain,panel,bus,own,NO_SOURCE))
+        }
         Ok(Template::Sequencer{bpm,notes,velocity,gate,..}) if m.category=="sequencer"=>{
             let bus=ctx.get::<NoteBus>();let out=bus.register_source_routed(&m.name,NONE);
             let panel=match panel_for(&m.dir,"sequencer"){Ok(p)=>p,Err(e)=>return Box::new(Invalid(e))};
@@ -355,7 +371,7 @@ pub fn create(ctx:&crate::app::AppContext,id:&str)->Box<dyn App>{
 mod tests {
     use super::*;
     #[test] fn examples_round_trip_and_reject_invalid_values(){
-        for cat in ["effect","sequencer","sampler","visualizer"] {let t=Template::example(cat).unwrap();assert_eq!(parse(&serde_json::to_string(&t).unwrap()).unwrap().category(),cat);}
+        for cat in ["effect","effect_chain","sequencer","sampler","visualizer"] {let t=Template::example(cat).unwrap();assert_eq!(parse(&serde_json::to_string(&t).unwrap()).unwrap().category(),cat);}
         assert!(parse(r#"{"category":"effect","name":"Bad","kind":"drive","amount":2,"mix":0.5}"#).is_err());
     }
     #[test] fn effect_catalog_round_trips_every_generated_algorithm(){
