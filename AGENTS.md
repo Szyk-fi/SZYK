@@ -88,6 +88,12 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: ChatGPT: desktop model management and instrument smoke tests
+- Persist Ollama host/model in the desktop workspace (environment overrides still take precedence at startup), expose installed-model discovery via GET /api/tags, add asynchronous FIND MODELS / NEXT MODEL controls.
+- Add a dedicated validation worker and report: compile the generated patch, audition two pads at 48 kHz, report peak and late release peak and finite samples. The smoke test is not a hardware performance certification and does not gate cartridge installation.
+- Bound Ollama response size, parse chunked replies bytewise before UTF-8 decoding, handle worker spawn errors, and explicitly treat skill notes as reference data. Added local-server model-list and split-UTF-8 tests, and extended settings test.
+- No live build/test run available in this chat. New commits require cargo test --lib app_maker and cargo check --release --example app_maker_desktop before merging into main. Multi-category generation, full Skills editing/import/export, and real hardware benchmarking remain open.
+
 ### 2026-12-13: ChatGPT: dedicated App Maker desktop editor
 - Added `examples/app_maker_desktop.rs`: independent Slint window with the existing AppMakerApp checklist, creative brief, Ollama host/model fields, Python research collection worker, skill preview, real audio engine and 16 audition pads. It does not initialize the full device registry, GPU lab or MIDI subsystems. Normal startup uses software rendering unless SLINT_BACKEND is set.
 - App Maker now exposes desktop settings, preview and state helpers; checklist edits are blocked while an Ollama job is running so the answer cannot overwrite intervening edits. Added regression test for desktop text/settings. The macOS installer builds the dedicated example once and the installed launcher starts that binary directly.
