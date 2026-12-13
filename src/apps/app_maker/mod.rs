@@ -16,6 +16,7 @@
 //! installed app shows in the launcher after the next restart; until then the pads here play it.
 
 mod ollama;
+mod skills;
 pub mod spec;
 
 use crate::app::{App, Input};
@@ -46,7 +47,8 @@ const DIM: Rgb565 = Rgb565::new(11, 26, 18);
 const CHIP: Rgb565 = Rgb565::new(4, 14, 20);
 
 /// The action rows above the checklist.
-const ACTIONS: [&str; 6] = ["MAKE APP", "ASK OLLAMA", "INSTALL", "TEST APP", "RUN CMDS", "CLEAR ALL"];
+const ACTIONS: [&str; 7] = ["MAKE APP", "ASK OLLAMA", "INSTALL", "TEST APP", "RUN CMDS", "CLEAR ALL", "LEARN SKILL"];
+const SKILL_ROW: usize = 6;
 const TEST_ROW: usize = 3;
 const CMDS_ROW: usize = 4;
 const CLEAR_ROW: usize = 5;
@@ -86,6 +88,7 @@ pub struct AppMakerApp {
     editing: Option<(PathBuf, String)>,
     status: String,
     job: Option<ollama::Job>,
+    skill_job: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
     rng: Rng,
     /// Where installed apps go: the SD card's apps folder (a scratch folder under test).
     out_dir: PathBuf,
@@ -117,6 +120,7 @@ impl AppMakerApp {
             editing: None,
             status: "Tick what you want, leave the rest on auto, then MAKE APP.".into(),
             job: None,
+            skill_job: None,
             rng: Rng::seeded(),
             out_dir,
             brief_path,
@@ -138,6 +142,7 @@ impl AppMakerApp {
         rows.push((ACTIONS[3].into(), self.tests.get(self.test_idx).map(|t| format!("{} ({}/{})", t.0, self.test_idx + 1, self.tests.len())).unwrap_or_else(|| "none yet".into())));
         rows.push((ACTIONS[4].into(), if self.commands.is_empty() { "install first".into() } else { "shown".into() }));
         rows.push((ACTIONS[5].into(), if self.spec.ticked() == 0 { "all on auto".into() } else { "untick all".into() }));
+        rows.push((ACTIONS[6].into(), if self.skill_job.is_some() { "learning...".into() } else { "research.txt".into() }));
         rows.push(("Name".into(), self.spec.name.clone().unwrap_or_else(|| "auto".into())));
         for (i, item) in ITEMS.iter().enumerate() {
             rows.push((item.label.into(), self.spec.choice[i].map(|c| item.options[c].to_string()).unwrap_or_else(|| "auto".into())));
@@ -264,7 +269,7 @@ impl AppMakerApp {
     }
 
     fn ask_ollama(&mut self) {
-        if self.job.is_some() {
+        if self.job.is_some() || self.skill_job.is_some() {
             return;
         }
         let Some(ep) = self.endpoint.clone() else {
@@ -273,7 +278,29 @@ impl AppMakerApp {
         };
         let brief = std::fs::read_to_string(&self.brief_path).unwrap_or_default();
         self.status = format!("Asking {} ...", ep.model);
-        self.job = Some(ollama::Job::spawn(ep, self.spec.clone(), brief, String::new()));
+        let knowledge = skills::knowledge(&skills::root(&self.out_dir), &brief);
+        self.job = Some(ollama::Job::spawn(ep, self.spec.clone(), brief, knowledge));
+    }
+
+    fn learn_skill(&mut self) {
+        if self.skill_job.is_some() || self.job.is_some() { return; }
+        let Some(ep) = self.endpoint.clone() else {
+            self.status = "Ollama is off.".into(); return;
+        };
+        let Some(parent) = self.brief_path.parent() else { return };
+        let topic = std::fs::read_to_string(parent.join("topic.txt")).unwrap_or_default();
+        let source = std::fs::read_to_string(parent.join("research.txt")).unwrap_or_default();
+        if topic.trim().is_empty() || source.trim().is_empty() {
+            self.status = "Add topic.txt and research.txt beside brief.txt first.".into(); return;
+        }
+        let dir = skills::root(&self.out_dir);
+        let (tx, rx) = std::sync::mpsc::channel();
+        match std::thread::Builder::new().name("app-maker-skills".into()).spawn(move || {
+            let _ = tx.send(skills::distill(&ep, &dir, &topic, &source));
+        }) {
+            Ok(_) => { self.skill_job = Some(rx); self.status = "Distilling research with Ollama...".into(); }
+            Err(e) => self.status = format!("Cannot start skill worker: {e}"),
+        }
     }
 
     /// Write the cartridge folder: manifest + patch, under a fresh id.
@@ -357,6 +384,7 @@ impl AppMakerApp {
                 self.spec = Spec::default();
                 self.status = "Everything is on auto again.".into();
             }
+            SKILL_ROW => self.learn_skill(),
             NAME_ROW => self.spec.name = None,
             r if r < FIRST_DETAIL => {
                 // A tap ticks an AUTO item with a random pick, or puts a ticked one back on AUTO.
@@ -412,6 +440,22 @@ impl App for AppMakerApp {
         // An engine the audio side has let go of is freed here, never on the audio thread.
         if let Ok(mut r) = self.shared.retired.try_lock() {
             r.take();
+        }
+        if let Some(result) = self.skill_job.as_ref().map(|j| j.try_recv()) {
+            match result {
+                Ok(res) => {
+                    self.skill_job = None;
+                    self.status = match res {
+                        Ok(path) => format!("Skill saved: {}", path.display()),
+                        Err(e) => format!("Skill failed: {e}"),
+                    };
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.skill_job = None;
+                    self.status = "Skill worker stopped unexpectedly.".into();
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
         }
         if let Some(res) = self.job.as_ref().and_then(|j| j.poll()) {
             self.job = None;
