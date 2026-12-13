@@ -38,7 +38,7 @@ slint::slint! {
                 Text { text: root.audio-text; color: #b6c4c0; font-size: 25 * root.u; vertical-alignment: center; overflow: elide; }
                 Button { text: "ALL OFF"; clicked => { root.release-all(); } }
             }
-            Rectangle { height: 2 * root.u; background: #40534e; }
+            Rectangle { height: 2 * root.u; background: rgb(64, 83, 78); }
             Text { text: "MODEL / VOICE / MODULATION"; font-size: 26 * root.u; color: #a6bcb5; height: 42 * root.u; }
             for row in root.rows : Rectangle {
                 height: 109 * root.u;
@@ -114,10 +114,10 @@ slint::slint! {
                 }
                 for i in 16 : Rectangle {
                     visible: !root.panel-only;
-                    property <int> row: Math.floor(i / 4);
-                    property <int> col: i - self.row * 4;
-                    x: (171 + 21 * self.col) * root.mm;
-                    y: (12 + 21 * self.row) * root.mm;
+                    property <int> pad-row: Math.floor(i / 4);
+                    property <int> pad-col: i - self.pad-row * 4;
+                    x: (171 + 21 * self.pad-col) * root.mm;
+                    y: (12 + 21 * self.pad-row) * root.mm;
                     width: 20 * root.mm; height: 20 * root.mm;
                     background: root.held[i] ? #9ce0c7 : #363b3e;
                     border-radius: 1.1 * root.mm;
