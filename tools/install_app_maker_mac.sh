@@ -23,7 +23,7 @@ repo="$(cat "$(dirname "$0")/../Resources/repo.txt")"
 mkdir -p "$HOME/Library/Logs/ROVE"
 exec >> "$HOME/Library/Logs/ROVE/app-maker.log" 2>&1
 cd "$repo"
-exec cargo run --release --example slint_home_live
+exec cargo run --release --example slint_home_live -- --app-maker --view pixel-perfect
 LAUNCH
 chmod +x "$app/Contents/MacOS/launch"
-echo "Installed $app (opens the ROVE simulator; select App Maker)."
+echo "Installed $app (opens App Maker directly in the ROVE simulator)."
