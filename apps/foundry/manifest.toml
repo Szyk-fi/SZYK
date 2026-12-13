@@ -2,7 +2,7 @@ id = "foundry"
 name = "Foundry"
 category = "instrument"
 studio_tag = "drums"
-description = "Avant-garde percussion: eleven synthesized sources (struck bars, plates, bowls and skins, a prepared string, dust, FM metal, friction, a spring or can, glitches, a sub thump) on eight lanes, each made into rhythm by its own Euclidean or chance generator, polymetric, with textures, A/B morph, a conductor and scenes."
+description = "Avant-garde percussion with eleven synthesized sources on eight polymetric lanes, Euclidean and chance rhythms, textures, A/B morph, conductor and scenes."
 notes_in = true
 note_outputs = ["Foundry Hits"]
 audio_outputs = ["Foundry"]
@@ -34,3 +34,21 @@ mod_outputs = [
     "Foundry: Lane 8 Gate",
     "Foundry: Velocity",
 ]
+
+[port_kinds]
+"Foundry: Lane 1 Gate" = "gate"
+"Foundry: Lane 1 Trig" = "trig"
+"Foundry: Lane 2 Gate" = "gate"
+"Foundry: Lane 2 Trig" = "trig"
+"Foundry: Lane 3 Gate" = "gate"
+"Foundry: Lane 3 Trig" = "trig"
+"Foundry: Lane 4 Gate" = "gate"
+"Foundry: Lane 4 Trig" = "trig"
+"Foundry: Lane 5 Gate" = "gate"
+"Foundry: Lane 5 Trig" = "trig"
+"Foundry: Lane 6 Gate" = "gate"
+"Foundry: Lane 6 Trig" = "trig"
+"Foundry: Lane 7 Gate" = "gate"
+"Foundry: Lane 7 Trig" = "trig"
+"Foundry: Lane 8 Gate" = "gate"
+"Foundry: Lane 8 Trig" = "trig"
