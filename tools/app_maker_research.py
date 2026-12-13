@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Collect explicitly selected HTTPS references for App Maker; no third-party packages."""
+"""Discover or collect HTTPS references for App Maker; no third-party packages."""
 import argparse
+import json
 import ipaddress
 import pathlib
 import socket
@@ -50,16 +51,31 @@ def collect(url):
             text = "".join(parser.parts)
         return " ".join(text.split())[:3000]
 
+def discover(topic):
+    """Use the English Wikipedia search API; no fabricated model-generated URLs."""
+    query = urllib.parse.urlencode({"action":"query","list":"search","srsearch":topic,
+        "srlimit":4,"format":"json","utf8":1})
+    url = "https://en.wikipedia.org/w/api.php?" + query
+    request = urllib.request.Request(url, headers={"User-Agent":"ROVE-App-Maker/1.0 (https://szyk.fi)"})
+    with urllib.request.urlopen(request, timeout=15) as response:
+        payload = json.loads(response.read(250000))
+    return ["https://en.wikipedia.org/wiki/" + urllib.parse.quote(item["title"].replace(" ", "_"), safe="")
+        for item in payload.get("query", {}).get("search", [])[:4]]
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("topic")
-    p.add_argument("urls", nargs="+")
+    p.add_argument("urls", nargs="*", help="Explicit references; omit to discover Wikipedia articles")
     p.add_argument("--output", type=pathlib.Path, required=True, help="directory containing App Maker brief.txt")
     args = p.parse_args()
     if not args.topic.strip() or len(args.topic) > 120 or len(args.urls) > 4:
         p.error("Supply a short topic and at most four URLs")
+    try:
+        urls = args.urls or discover(args.topic)
+    except Exception as exc:
+        p.error(f"Topic discovery failed: {exc}")
     sections = []
-    for url in args.urls:
+    for url in urls:
         try:
             text = collect(url)
             if text: sections.append("Source: " + url + "\n" + text)
