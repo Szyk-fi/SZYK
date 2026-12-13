@@ -52,6 +52,28 @@ use maker_cartridge. No source, arbitrary scripts or executables are imported.
 Checksums detect changed package contents; they are not signatures or a DSP
 certification. Review/test generated data before importing.
 
+## Reopen and refine a saved app
+
+REOPEN SAVED APP copies the selected numbered revision into Sandbox/apps,
+verifies its hashes, and opens it in the correct desktop workshop. The
+original library files are never edited. Atlas apps with a saved checklist
+can be remade using it; typed apps load their engine JSON, UI layout and
+copied WAV asset, if present. If the original sandbox ID is occupied, the
+working copy receives a fresh _work_N ID rather than replacing it.
+
+    python3 tools/app_maker_library.py checkout --package "/path/to/App Library/made_example/v0001"
+
+A checkout with a new ID is a separate app family when archived. Typed
+SAVE TO SANDBOX currently writes another new cartridge instead of updating
+the reopened folder. Saving multiple revisions of the same working folder
+retains that folder's library family. Automatic lineage tracking and
+in-place upgrades of a published application are not implemented.
+
+Import also rejects explicit audio/note output labels already declared
+by an installed cartridge, even if app IDs differ. Rename a conflicting
+application and its routing labels before importing. This checks declared
+manifest labels, not every possible dynamic runtime route.
+
 ## Build and verification
 
     bash tools/install_app_maker_mac.sh
