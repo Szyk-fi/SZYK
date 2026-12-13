@@ -4,8 +4,8 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 app="${1:-$HOME/Applications/ROVE App Maker.app}"
 cd "$repo"
 target="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
-cargo build --release --example slint_home_live
-binary="$target/release/examples/slint_home_live"
+cargo build --release --example app_maker_desktop
+binary="$target/release/examples/app_maker_desktop"
 test -x "$binary"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 printf '%s\n' "$binary" > "$app/Contents/Resources/binary.txt"
@@ -34,10 +34,10 @@ if [[ ! -x "$binary" ]]; then
     /usr/bin/osascript -e 'display alert "ROVE executable missing" message "Run the App Maker installer from the repository again."'
     exit 1
 fi
-if ! "$binary" --app-maker --view pixel-perfect; then
+if ! "$binary"; then
     /usr/bin/osascript -e 'display alert "ROVE startup failed" message "See ~/Library/Logs/ROVE/app-maker.log for details."'
     exit 1
 fi
 LAUNCH
 chmod +x "$app/Contents/MacOS/launch"
-echo "Installed $app (opens App Maker directly in the ROVE simulator)."
+echo "Installed $app (opens the dedicated App Maker desktop editor)."
