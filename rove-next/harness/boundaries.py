@@ -15,7 +15,8 @@ allowed = {
     "rove-graph": set(),
     "rove-bridge": set(),
     "rove-sdk": {"rove-core"},
-    "rove-audio": {"rove-sdk", "rove-dsp", "rove-graph", "rove-bridge"},
+    "rove-audio": {"rove-sdk", "rove-dsp", "rove-graph", "rove-bridge", "rtrb"},
+    "rtrb": set(),
     "rove-runtime": {"rove-core", "rove-sdk", "rove-audio"},
 }
 # Approved test-only allocator instrumentation. Never permit it in runtime
@@ -26,11 +27,17 @@ if actual_packages != set(allowed) | set(test_only):
     raise SystemExit(f"Workspace differs from policy: {actual_packages ^ (set(allowed) | set(test_only))}")
 for p in data["packages"]:
     name = p["name"]
+    if name == "rtrb":
+        if p["version"] != "0.3.2" or not p["source"] or any(d["kind"] != "dev" for d in p["dependencies"]):
+            raise SystemExit("Unreviewed routing queue dependency")
+        continue
     if name in test_only:
         if p["version"] != test_only[name] or p["dependencies"] or not p["source"]:
             raise SystemExit("Unexpected test dependency metadata: " + name)
         continue
     for d in p["dependencies"]:
+        if d["name"] == "rtrb" and (name != "rove-audio" or d["kind"] is not None):
+            raise SystemExit("Routing queue dependency escaped the audio boundary")
         if d["name"] in test_only and (name != "rove-audio" or d["kind"] != "dev"):
             raise SystemExit("Allocator instrumentation escaped test scope")
     actual = {d["name"] for d in p["dependencies"] if d["name"] not in test_only}
