@@ -13,12 +13,18 @@ fn cycles_require_explicit_delay() {
     let schedule = compile(2, &[edge(0, 1, false), edge(1, 0, true)]).expect("delayed");
     assert_eq!(schedule.order, [0, 1]);
     assert_eq!(schedule.feedback, [edge(1, 0, true)]);
-    assert_eq!(compile(1, &[edge(0, 0, false)]), Err(GraphError::UndelayedCycle));
+    assert_eq!(
+        compile(1, &[edge(0, 0, false)]),
+        Err(GraphError::UndelayedCycle)
+    );
 }
 
 #[test]
 fn invalid_and_duplicate_edges_are_rejected() {
-    assert_eq!(compile(1, &[edge(0, 2, false)]), Err(GraphError::UnknownNode));
+    assert_eq!(
+        compile(1, &[edge(0, 2, false)]),
+        Err(GraphError::UnknownNode)
+    );
     assert_eq!(
         compile(2, &[edge(0, 1, false), edge(0, 1, true)]),
         Err(GraphError::DuplicateEdge)
@@ -40,8 +46,16 @@ fn generated_graphs_respect_every_instantaneous_dependency() {
         }
         let schedule = compile(8, &edges).expect("acyclic instantaneous edges");
         for e in edges.iter().filter(|e| !e.delayed) {
-            let a = schedule.order.iter().position(|v| *v == e.from).expect("node");
-            let b = schedule.order.iter().position(|v| *v == e.to).expect("node");
+            let a = schedule
+                .order
+                .iter()
+                .position(|v| *v == e.from)
+                .expect("node");
+            let b = schedule
+                .order
+                .iter()
+                .position(|v| *v == e.to)
+                .expect("node");
             assert!(a < b);
         }
         edges.reverse();
