@@ -8,6 +8,7 @@ pub enum BuildError {
     Prepare(PrepareError),
     InvalidEndpoint,
     InvalidParameterRoute,
+    IncompatibleRouting,
 }
 
 /// Runtime parameter slot maps to exactly one processor-local parameter.
@@ -23,10 +24,57 @@ pub struct EventReport {
     pub rejected: usize,
 }
 
-struct Node {
-    processor: Box<dyn Processor>,
+#[derive(Default)]
+struct Inputs {
     incoming: Vec<usize>,
     delayed: Vec<usize>,
+}
+
+/// An owned, validated topology prepared on the control thread.
+/// Swapping it with a running graph does not allocate or drop either plan.
+pub struct PreparedRouting {
+    inputs: Vec<Inputs>,
+    order: Vec<usize>,
+    input: usize,
+    output: usize,
+    feedback: bool,
+}
+
+impl PreparedRouting {
+    pub fn new(
+        count: usize,
+        edges: &[Edge],
+        input: usize,
+        output: usize,
+    ) -> Result<Self, BuildError> {
+        if input >= count || output >= count {
+            return Err(BuildError::InvalidEndpoint);
+        }
+        let schedule = compile(count, edges).map_err(BuildError::Graph)?;
+        let mut inputs: Vec<Inputs> = (0..count).map(|_| Inputs::default()).collect();
+        for edge in edges {
+            if edge.delayed {
+                inputs[edge.to].delayed.push(edge.from);
+            } else {
+                inputs[edge.to].incoming.push(edge.from);
+            }
+        }
+        for node in &mut inputs {
+            node.incoming.sort_unstable();
+            node.delayed.sort_unstable();
+        }
+        Ok(Self {
+            inputs,
+            order: schedule.order,
+            input,
+            output,
+            feedback: !schedule.feedback.is_empty(),
+        })
+    }
+}
+
+struct Node {
+    processor: Box<dyn Processor>,
     sample: [f32; 2],
     previous: [f32; 2],
     block: [Vec<f32>; 2],
@@ -36,11 +84,8 @@ struct Node {
 /// Dropping the graph must happen on the control thread.
 pub struct Graph {
     nodes: Vec<Node>,
-    order: Vec<usize>,
-    input: usize,
-    output: usize,
+    routing: PreparedRouting,
     config: AudioConfig,
-    feedback: bool,
     scratch: [Vec<f32>; 2],
     parameters: Vec<ParameterRoute>,
 }
@@ -59,45 +104,35 @@ impl Graph {
         if config.sample_rate == 0 || !(1..=4096).contains(&config.max_frames) {
             return Err(BuildError::Prepare(PrepareError::InvalidConfig));
         }
-        let schedule = compile(processors.len(), edges).map_err(BuildError::Graph)?;
-        let feedback = !schedule.feedback.is_empty();
+        let routing = PreparedRouting::new(processors.len(), edges, input, output)?;
         let mut nodes = Vec::with_capacity(processors.len());
         for mut processor in processors {
             processor.prepare(config).map_err(BuildError::Prepare)?;
             nodes.push(Node {
                 processor,
-                incoming: Vec::new(),
-                delayed: Vec::new(),
                 sample: [0.0; 2],
                 previous: [0.0; 2],
-                block: std::array::from_fn(|_| {
-                    vec![0.0; if feedback { 0 } else { config.max_frames }]
-                }),
+                block: std::array::from_fn(|_| vec![0.0; config.max_frames]),
             });
-        }
-        for edge in edges {
-            if edge.delayed {
-                nodes[edge.to].delayed.push(edge.from);
-            } else {
-                nodes[edge.to].incoming.push(edge.from);
-            }
-        }
-        for node in &mut nodes {
-            node.incoming.sort_unstable();
-            node.delayed.sort_unstable();
         }
         Ok(Self {
             nodes,
-            order: schedule.order,
-            input,
-            output,
+            routing,
             config,
-            feedback,
             parameters: Vec::new(),
-            scratch: std::array::from_fn(|_| {
-                vec![0.0; if feedback { 0 } else { config.max_frames }]
-            }),
+            scratch: std::array::from_fn(|_| vec![0.0; config.max_frames]),
         })
+    }
+
+    /// Exchange topology at a block boundary without resetting processors.
+    /// The caller retains the old topology in `next` and must dispose of it
+    /// off the real-time thread. Node identities and parameter routes stay fixed.
+    pub fn swap_routing(&mut self, next: &mut PreparedRouting) -> Result<(), BuildError> {
+        if next.inputs.len() != self.nodes.len() {
+            return Err(BuildError::IncompatibleRouting);
+        }
+        std::mem::swap(&mut self.routing, next);
+        Ok(())
     }
 
     /// Replace the slot map while stopped, on the control thread.
@@ -164,19 +199,19 @@ impl Graph {
                 *r = 0.0;
             }
         }
-        if !self.feedback {
+        if !self.routing.feedback {
             self.process_blocks(left, right);
             return Ok(());
         }
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            for &id in &self.order {
-                let mut sample = if id == self.input { [*l, *r] } else { [0.0; 2] };
-                for &source in &self.nodes[id].incoming {
+            for &id in &self.routing.order {
+                let mut sample = if id == self.routing.input { [*l, *r] } else { [0.0; 2] };
+                for &source in &self.routing.inputs[id].incoming {
                     for (dst, src) in sample.iter_mut().zip(self.nodes[source].sample) {
                         *dst += src;
                     }
                 }
-                for &source in &self.nodes[id].delayed {
+                for &source in &self.routing.inputs[id].delayed {
                     for (dst, src) in sample.iter_mut().zip(self.nodes[source].previous) {
                         *dst += src;
                     }
@@ -189,7 +224,7 @@ impl Graph {
                     .process(core::slice::from_mut(a), core::slice::from_mut(b));
                 self.nodes[id].sample = sample.map(rove_dsp::finite_sample);
             }
-            let [out_l, out_r] = self.nodes[self.output].sample;
+            let [out_l, out_r] = self.nodes[self.routing.output].sample;
             *l = out_l;
             *r = out_r;
             for node in &mut self.nodes {
@@ -204,15 +239,15 @@ impl Graph {
         let frames = left.len();
         let [a, b] = &mut self.scratch;
         let (a, b) = (&mut a[..frames], &mut b[..frames]);
-        for &id in &self.order {
-            if id == self.input {
+        for &id in &self.routing.order {
+            if id == self.routing.input {
                 a.copy_from_slice(left);
                 b.copy_from_slice(right);
             } else {
                 a.fill(0.0);
                 b.fill(0.0);
             }
-            for &source in &self.nodes[id].incoming {
+            for &source in &self.routing.inputs[id].incoming {
                 let [src_a, src_b] = &self.nodes[source].block;
                 for (dst, src) in a.iter_mut().zip(src_a.iter()) {
                     *dst += src;
@@ -231,8 +266,10 @@ impl Graph {
             }
             node.block[0][..frames].copy_from_slice(a);
             node.block[1][..frames].copy_from_slice(b);
+            // Preserve the last output for a newly added delayed connection.
+            node.previous = [a[frames - 1], b[frames - 1]];
         }
-        left.copy_from_slice(&self.nodes[self.output].block[0][..frames]);
-        right.copy_from_slice(&self.nodes[self.output].block[1][..frames]);
+        left.copy_from_slice(&self.nodes[self.routing.output].block[0][..frames]);
+        right.copy_from_slice(&self.nodes[self.routing.output].block[1][..frames]);
     }
 }
