@@ -88,6 +88,9 @@ Remove your line when you're done.
 
 ## 5. Work log
 
+### 2026-12-13: ChatGPT: original App Maker desktop icon
+- User requested an application icon. Added dependency-free tools/app_maker_icon.py, original geometric charcoal/ivory/acid-green mark, SVG and PNG output and ten macOS iconset files (16–1024 pixels). Installer now builds ICNS with native iconutil in temporary storage, copies to Resources and registers CFBundleIconFile, checks plist and touches bundle. Added four Python tests (geometry, PNG CRC/dimensions, iconset names and packaging contract) and documentation. No production icon or main change. Native iconutil/Finder/Dock installation not verified here; Linux launcher, per-cartridge icons, custom editor and catalog thumbnails still pending. Python suite results pending.
+
 ### 2026-12-13: ChatGPT: hosted CI disk exhaustion recovery
 - Fourth full run 49132291351 finished: packages succeeded; Rust job 151138051027 failed with OS error 28 (No space left on device) during glow/serde dependency compilation, after the runner reported 88 MB free. No new App Maker compiler diagnostic or full Rust verdict. Logs: https://github.com/Szyk-fi/SZYK/actions/runs/49132291351.
 - On gpt/app-maker-completion only, commit f3cf33c65694894692b8fdf545dd4850d4a2048a disables dev/test debug info and incremental compilation in CI, reclaims unused preinstalled SDKs only on GitHub-hosted runners and reports filesystem usage. Does not change normal local Cargo profiles, production data or main. Fresh full CI result not yet available; GUI/audio/hardware remain unverified. Next resolve actual Rust/Slint errors, then extend image-reference design beyond color extraction.
