@@ -254,6 +254,8 @@ def import_preflight(package, build, apps_dir=None):
     build = validate_target_runtime(build, runtime, payload)
     dest_root = Path(apps_dir) if apps_dir else build / "saves" / "apps"
     prospective = dest_root.resolve()
+    if apps_dir is None and prospective != build / "saves" / "apps":
+        raise ValueError("Default apps directory escapes the selected build")
     workspace = root().resolve()
     if prospective == workspace or prospective.is_relative_to(workspace) or workspace.is_relative_to(prospective):
         raise ValueError("Import targets must be outside the App Maker workspace")
