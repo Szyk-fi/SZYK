@@ -1,6 +1,14 @@
 [workspace]
 resolver = "2"
-members = ["crates/rove-core", "crates/rove-audio", "crates/rove-sdk", "crates/rove-runtime"]
+members = [
+    "crates/rove-core",
+    "crates/rove-audio",
+    "crates/rove-sdk",
+    "crates/rove-runtime",
+    "crates/rove-dsp",
+    "crates/rove-graph",
+    "crates/rove-transport",
+]
 
 [workspace.package]
 version = "0.1.0"
