@@ -141,6 +141,31 @@ impl AppMakerApp {
         app
     }
 
+    /// Reopen an Atlas working copy only from this maker's own apps directory.
+    pub fn desktop_open_working_copy(&mut self, dir:&std::path::Path)->Result<(),String>{
+        if self.desktop_busy(){return Err("App Maker is busy".into());}
+        let root=self.out_dir.canonicalize().map_err(|e|e.to_string())?;
+        let dir=dir.canonicalize().map_err(|e|e.to_string())?;
+        if dir.parent()!=Some(root.as_path()){return Err("Select a cartridge inside the sandbox".into());}
+        self.refresh_tests();
+        let patch_path=dir.join("patch.json");
+        let index=self.tests.iter().position(|(_,p)|p==&patch_path).ok_or("Atlas working copy is not discoverable")?;
+        let name=self.tests[index].0.clone();
+        let patch=Patch::from_json(&std::fs::read_to_string(&patch_path).map_err(|e|e.to_string())?)?;
+        let checklist=std::fs::read_to_string(dir.join("maker.json")).ok().and_then(|s|serde_json::from_str::<serde_json::Value>(&s).ok());
+        self.to_pads(&patch)?;
+        self.test_idx=index;self.on_pads=name.clone();self.made=None;self.installed=None;
+        self.editing=None;self.spec=Spec::default();
+        if let Some(v)=checklist{
+            self.spec=ollama::merge(&Spec::default(),&v).0;
+            self.editing=Some((dir,name.clone()));
+            self.status=format!("Opened {name} in sandbox. Edit the checklist, MAKE APP, then save.");
+        }else{
+            self.status=format!("Opened {name} for audition. No editable checklist is present.");
+        }
+        Ok(())
+    }
+
     fn load_desktop_settings(&mut self) {
         let path = self.brief_path.with_file_name("desktop_settings.json");
         let Ok(raw) = std::fs::read_to_string(path) else { return };
