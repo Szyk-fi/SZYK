@@ -1,6 +1,6 @@
 //! Independent desktop editor for the same App Maker that runs on ROVE.
 //! Run: cargo run --release --example app_maker_desktop
-use portamax_sim::{app::{App, Input}, apps::{app_maker::AppMakerApp, maker_cartridge::{self, Template, UiDesign, Audition, AuditionSlot}}, audio, audio_devices::AudioHost, util::{self, AtomicF32}};
+use portamax_sim::{app::{App, Input}, apps::{app_maker::AppMakerApp, maker_cartridge::{self, Template, UiDesign, Audition, AuditionSlot, EffectKind}}, audio, audio_devices::AudioHost, util::{self, AtomicF32}};
 use slint::{ComponentHandle, Model, Timer, TimerMode, VecModel};
 use std::{cell::RefCell, rc::Rc, sync::{Arc, mpsc}, time::Duration};
 
@@ -45,6 +45,7 @@ slint::slint! {
         callback choose-sample();
         in property <bool> template-busy;
         callback choose-template(string);
+        callback next-effect(int);
         callback generate-template();
         callback check-template();
         callback install-template();
@@ -89,9 +90,13 @@ slint::slint! {
                             Button { text: "SAMPLER"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("sampler"); } }
                             Button { text: "VISUALIZER"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-template("visualizer"); } }
                         }
+                        if root.template-category == "effect": HorizontalLayout {
+                            Button { text: "PREVIOUS FX"; enabled: !root.template-busy && !root.audition-active; clicked => { root.next-effect(-1); } }
+                            Button { text: "NEXT FX"; enabled: !root.template-busy && !root.audition-active; clicked => { root.next-effect(1); } }
+                        }
                         Text { text: "Creative brief"; color: #aab5c5; }
                         TextEdit { text <=> root.brief; read-only: root.audition-active; vertical-stretch: 1; }
-                        Text { text: root.template-category == "sampler" ? "Choose your own WAV. The cartridge stores a copy and maps it chromatically to 16 pads." : root.template-category == "visualizer" ? "Choose waveform, amplitude bars or rings, color and sensitivity. Visuals react to a real ROVE audio source." : "Effects: low-pass, tremolo, drive. Sequencer: 16 MIDI steps, -1 for rests. Uses the configured Ollama connection."; color: #aab5c5; wrap: word-wrap; }
+                        Text { text: root.template-category == "sampler" ? "Choose your own WAV. The cartridge stores a copy and maps it chromatically to 16 pads." : root.template-category == "visualizer" ? "Choose waveform, amplitude bars or rings, color and sensitivity. Visuals react to a real ROVE audio source." : "Effects: 12 algorithms, including filters, modulation, delay, dynamics, bitcrushing and reverb. Browse FX or generate from a brief. Sequencer: 16 MIDI steps, -1 for rests."; color: #aab5c5; wrap: word-wrap; }
                         if root.template-category == "sampler": HorizontalLayout {
                             LineEdit { text <=> root.sample-path; placeholder-text: "Absolute WAV file path"; enabled: !root.template-busy && !root.audition-active; }
                             Button { text: "CHOOSE WAV"; enabled: !root.template-busy && !root.audition-active; clicked => { root.choose-sample(); } }
@@ -421,6 +426,26 @@ fn main() -> Result<(), slint::PlatformError> {
                     if t.category()!="visualizer"{let _=refresh_layout_preview(&ui);}
                 }
                 Err(e) => ui.set_template_status(e.into()),
+            }
+        });
+    }
+    {
+        let weak=ui.as_weak();
+        ui.on_next_effect(move|delta|{
+            let Some(ui)=weak.upgrade()else{return;};
+            if ui.get_template_busy()||ui.get_audition_active(){return;}
+            let t=match maker_cartridge::parse(ui.get_template_json().as_str()){
+                Ok(Template::Effect{name,kind,amount,mix})=>{
+                    let index=EffectKind::ALL.iter().position(|k|*k==kind).unwrap_or(0);
+                    let next=(index as i32+delta).rem_euclid(EffectKind::ALL.len()as i32)as usize;
+                    Template::Effect{name,kind:EffectKind::ALL[next],amount,mix}
+                }
+                Ok(_)=>{ui.set_template_status("Choose an effect configuration first.".into());return;}
+                Err(e)=>{ui.set_template_status(format!("Config: {e}").into());return;}
+            };
+            match serde_json::to_string_pretty(&t){
+                Ok(json)=>{ui.set_template_json(json.into());ui.set_template_status(t.summary().into());let _=refresh_layout_preview(&ui);}
+                Err(e)=>ui.set_template_status(e.to_string().into()),
             }
         });
     }
