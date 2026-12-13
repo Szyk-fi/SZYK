@@ -40,7 +40,9 @@ slint::slint! {
         in-out property <bool> template-mode;
         in-out property <string> template-category: "effect";
         in-out property <string> template-json;
-        in property <string> template-status: "Choose an effect or sequencer.";
+        in property <string> template-status: "Choose a cartridge category.";
+        in-out property <string> sample-path;
+        callback choose-sample();
         in property <bool> template-busy;
         callback choose-template(string);
         callback generate-template();
@@ -55,7 +57,7 @@ slint::slint! {
             }
             HorizontalLayout {
                 Button { text: "INSTRUMENT WORKSHOP"; enabled: !root.template-busy; clicked => { root.template-mode = false; } }
-                Button { text: "EFFECTS / SEQUENCERS"; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.template-mode = true; } }
+                Button { text: "CARTRIDGE WORKSHOP"; enabled: !root.busy && !root.researching && !root.validating; clicked => { root.template-mode = true; } }
             }
             if root.template-mode: HorizontalLayout {
                 spacing: 16px;
@@ -67,10 +69,16 @@ slint::slint! {
                         HorizontalLayout {
                             Button { text: "EFFECT"; enabled: !root.template-busy; clicked => { root.choose-template("effect"); } }
                             Button { text: "SEQUENCER"; enabled: !root.template-busy; clicked => { root.choose-template("sequencer"); } }
+                            Button { text: "SAMPLER"; enabled: !root.template-busy; clicked => { root.choose-template("sampler"); } }
+                            Button { text: "VISUALIZER"; enabled: !root.template-busy; clicked => { root.choose-template("visualizer"); } }
                         }
                         Text { text: "Creative brief"; color: #aab5c5; }
                         TextEdit { text <=> root.brief; vertical-stretch: 1; }
-                        Text { text: "Effects: low-pass, tremolo, drive. Sequencer: 16 steps, MIDI notes 0–127, -1 for rests. Settings use the Ollama connection from Instrument Workshop."; color: #aab5c5; wrap: word-wrap; }
+                        Text { text: root.template-category == "sampler" ? "Choose your own WAV. The cartridge stores a copy and maps it chromatically to 16 pads." : root.template-category == "visualizer" ? "Choose waveform, amplitude bars or rings, color and sensitivity. Visuals react to a real ROVE audio source." : "Effects: low-pass, tremolo, drive. Sequencer: 16 MIDI steps, -1 for rests. Uses the configured Ollama connection."; color: #aab5c5; wrap: word-wrap; }
+                        if root.template-category == "sampler": HorizontalLayout {
+                            LineEdit { text <=> root.sample-path; placeholder-text: "Absolute WAV file path"; enabled: !root.template-busy; }
+                            Button { text: "CHOOSE WAV"; enabled: !root.template-busy; clicked => { root.choose-sample(); } }
+                        }
                         Button { text: root.template-busy ? "GENERATING..." : "GENERATE WITH OLLAMA"; enabled: !root.template-busy; clicked => { root.generate-template(); } }
                         TextEdit { text: root.template-status; read-only: true; vertical-stretch: 1; }
                     }
@@ -85,7 +93,7 @@ slint::slint! {
                             Button { text: "CHECK CONFIG"; enabled: !root.template-busy; clicked => { root.check-template(); } }
                             Button { text: "INSTALL CARTRIDGE"; enabled: !root.template-busy; clicked => { root.install-template(); } }
                         }
-                        Text { text: "Restart ROVE, open the installed cartridge, and connect an audio source or route notes to an instrument. Desktop audition currently supports synthesizers only."; color: #aab5c5; wrap: word-wrap; }
+                        Text { text: "Restart ROVE to open the cartridge. Select a source for effects and visuals, route sequencer notes, or play the sampler pads. Desktop audition currently supports synthesizers only."; color: #aab5c5; wrap: word-wrap; }
                     }
                 }
             }
@@ -215,6 +223,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let model_scan: Rc<RefCell<Option<mpsc::Receiver<Result<Vec<String>, String>>>>> = Rc::default();
     let installed_models: Rc<RefCell<Vec<String>>> = Rc::default();
     let template_job: Rc<RefCell<Option<mpsc::Receiver<Result<String,String>>>>> = Rc::default();
+    let install_job: Rc<RefCell<Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>>> = Rc::default();
 
     {
         let held = held.clone();
@@ -353,10 +362,23 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let weak = ui.as_weak();
+        ui.on_choose_sample(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            #[cfg(target_os = "macos")]
+            {
+                let out = std::process::Command::new("/usr/bin/osascript").args(["-e", "POSIX path of (choose file with prompt \"Choose a WAV sample\")"]).output();
+                if let Ok(o) = out { if o.status.success() { ui.set_sample_path(String::from_utf8_lossy(&o.stdout).trim_end_matches(['\r','\n']).into()); } }
+            }
+            #[cfg(not(target_os = "macos"))]
+            ui.set_template_status("Enter the full path to your WAV file.".into());
+        });
+    }
+    {
+        let weak = ui.as_weak();
         ui.on_check_template(move || {
             let Some(ui) = weak.upgrade() else { return };
             let report = match maker_cartridge::parse(ui.get_template_json().as_str()) {
-                Ok(t) if t.category() == ui.get_template_category().as_str() => format!("CONFIG PASS\n{}", t.summary()),
+                Ok(t) if t.category() == ui.get_template_category().as_str() => format!("CONFIG PASS\n{}{}", t.summary(), if t.category()=="sampler" {"\nWAV contents are validated on install."} else {""}),
                 Ok(_) => "Config category does not match the selected category.".into(),
                 Err(e) => format!("CONFIG FAIL: {e}"),
             };
@@ -364,17 +386,25 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
-        let weak = ui.as_weak();
+        let weak = ui.as_weak(); let job = install_job.clone();
         ui.on_install_template(move || {
             let Some(ui) = weak.upgrade() else { return };
-            let result = maker_cartridge::parse(ui.get_template_json().as_str()).and_then(|t| {
-                if t.category() != ui.get_template_category().as_str() { return Err("Category mismatch".into()); }
-                maker_cartridge::install(&portamax_sim::manifest::sd_apps_dir(), &t)
-            });
-            ui.set_template_status(match result {
-                Ok(path) => format!("Installed {}. Restart ROVE to open it.", path.display()).into(),
-                Err(e) => format!("Install failed: {e}").into(),
-            });
+            if job.borrow().is_some() || ui.get_template_busy() { return; }
+            let t = match maker_cartridge::parse(ui.get_template_json().as_str()) {
+                Ok(t) if t.category() == ui.get_template_category().as_str() => t,
+                Ok(_) => { ui.set_template_status("Category mismatch".into()); return; }
+                Err(e) => { ui.set_template_status(format!("Config: {e}").into()); return; }
+            };
+            let asset = std::path::PathBuf::from(ui.get_sample_path().as_str());
+            let (tx,rx)=mpsc::channel();
+            match std::thread::Builder::new().name("app-maker-install".into()).spawn(move || {
+                let path=portamax_sim::manifest::sd_apps_dir();
+                let result=if t.category()=="sampler" {maker_cartridge::install_with_asset(&path,&t,Some(&asset))} else {maker_cartridge::install(&path,&t)};
+                let _=tx.send(result);
+            }) {
+                Ok(_)=>{*job.borrow_mut()=Some(rx);ui.set_template_busy(true);ui.set_template_status("Validating and installing cartridge...".into());}
+                Err(e)=>ui.set_template_status(format!("Cannot start installer: {e}").into()),
+            }
         });
     }
     let timer = Timer::default();
@@ -395,6 +425,14 @@ fn main() -> Result<(), slint::PlatformError> {
                         *worker.borrow_mut() = None; ui.set_researching(false); ui.set_research_status("Research worker stopped.".into());
                     }
                     Err(mpsc::TryRecvError::Empty) => {}
+                }
+            }
+            let installed=install_job.borrow().as_ref().map(|r|r.try_recv());
+            if let Some(result)=installed {
+                match result {
+                    Ok(out)=>{*install_job.borrow_mut()=None;ui.set_template_busy(false);ui.set_template_status(match out{Ok(path)=>format!("Installed {}. Restart ROVE to open it.",path.display()).into(),Err(e)=>format!("Install failed: {e}").into()});}
+                    Err(mpsc::TryRecvError::Disconnected)=>{*install_job.borrow_mut()=None;ui.set_template_busy(false);ui.set_template_status("Installation worker stopped.".into());}
+                    Err(mpsc::TryRecvError::Empty)=>{}
                 }
             }
             let template_result = template_job.borrow().as_ref().map(|r| r.try_recv());
