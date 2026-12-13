@@ -88,6 +88,7 @@ def replace(build, current, target, *, offline=False):
     state = lib.clean_dir(state)
     if state.parent != installed.parent.parent:
         raise ValueError("Backup directory escapes the selected build")
+    sync_directory(state.parent)
     # Cooperating deployments are serialized. User must stop ROVE and other writers.
     with deployment_lock(state):
         installed, old, new = plan(build, current, target)
@@ -172,7 +173,9 @@ def transaction_info(build, transaction):
     if not isinstance(old, dict) or not isinstance(new, dict) or not old or not new:
         raise ValueError("Invalid transaction checksums")
     actual, saved, pending = digest(installed), digest(backup), digest(staged)
-    if actual is None and saved == old:
+    # Completed historical transactions have no staged copy. Do not mistake
+    # them for the interrupted first rename if an app is deleted later.
+    if actual is None and saved == old and pending == new:
         status = "recoverable"
     elif actual == new and saved == old:
         status = "deployed"
@@ -209,7 +212,7 @@ def recover(build, transaction, *, offline=False):
     with deployment_lock(state):
         info = transaction_info(build, transaction)
         if info["status"] != "recoverable":
-            raise ValueError("Recovery requires a missing installed app and verified backup; no files replaced")
+            raise ValueError("Recovery requires a missing installed app and verified backup/staging; no files replaced")
         installed = Path(info["installed"])
         backup = Path(info["backup"])
         _, runtime, payload = lib.load_cart(backup)
