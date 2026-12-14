@@ -2,6 +2,20 @@ import AppKit
 import AVFoundation
 import SwiftUI
 
+// The host selects the sibling media directory for this lab, never a package.
+func runtimeEnvironment(store: String? = nil) -> [String: String] {
+    var environment = ProcessInfo.processInfo.environment
+    let args = CommandLine.arguments
+    let selected = store ?? (args.count > 2 ? args[2] : "")
+    if !selected.isEmpty {
+        environment["ROVE_MEDIA_STORE"] = URL(fileURLWithPath: selected)
+            .deletingLastPathComponent().appendingPathComponent("media").path
+    } else {
+        environment.removeValue(forKey: "ROVE_MEDIA_STORE")
+    }
+    return environment
+}
+
 struct Tile {
     let id: String
     let release: String
@@ -132,6 +146,7 @@ final class PreviewModel: ObservableObject {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: runtime)
         process.arguments = args
+        process.environment = runtimeEnvironment()
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

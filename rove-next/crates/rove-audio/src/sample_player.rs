@@ -1,11 +1,13 @@
 //! Prepared sample bank with bounded layered voices and sustain loops.
 //! Linear interpolation is a first migration slice, not legacy sinc parity.
 use crate::sample::{Sample, MAX_SAMPLE_FRAMES};
+use rove_dsp::Ramp;
 use rove_sdk::{midi::NoteEvent, AudioConfig, PrepareError, Processor};
 
 pub const MAX_ZONES: usize = 16;
 pub const MAX_BANK_FRAMES: usize = MAX_SAMPLE_FRAMES * 4;
 pub const VOICES: usize = 32;
+pub const GAIN_ID: u32 = 0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -92,6 +94,9 @@ pub struct SamplePlayer {
     increments: [[f64; 128]; MAX_ZONES],
     rate: u32,
     age: u64,
+    initial_gain: f32,
+    gain: Ramp,
+    modulation: f32,
 }
 
 impl SamplePlayer {
@@ -112,6 +117,9 @@ impl SamplePlayer {
             increments: [[0.0; 128]; MAX_ZONES],
             rate: 0,
             age: 0,
+            initial_gain: 1.0,
+            gain: Ramp::new(1.0),
+            modulation: 0.0,
         })
     }
 
@@ -227,6 +235,8 @@ impl Processor for SamplePlayer {
         self.rate = config.sample_rate;
         self.voices = [Voice::default(); VOICES];
         self.age = 0;
+        self.gain = Ramp::new(self.initial_gain);
+        self.modulation = 0.0;
         Ok(())
     }
 
@@ -246,13 +256,34 @@ impl Processor for SamplePlayer {
         true
     }
 
+    fn set_parameter(&mut self, id: u32, value: f32) -> bool {
+        if id != GAIN_ID || !(0.0..=1.0).contains(&value) {
+            return false;
+        }
+        self.initial_gain = value;
+        self.gain.set(value, self.rate / 200)
+    }
+
+    fn supports_modulation(&self, id: u32) -> bool {
+        id == GAIN_ID
+    }
+
+    fn set_modulation(&mut self, id: u32, offset: f32) -> bool {
+        if id != GAIN_ID || !(-1.0..=1.0).contains(&offset) {
+            return false;
+        }
+        self.modulation = offset;
+        true
+    }
+
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let gain = (self.gain.tick() + self.modulation).clamp(0.0, 1.0);
             for voice in self.voices.iter_mut().filter(|v| v.active) {
                 let zone = self.zones[voice.zone];
                 let [a, b] = tick(voice, zone, &self.samples[zone.sample], self.rate);
-                *l += a;
-                *r += b;
+                *l += a * gain;
+                *r += b * gain;
             }
         }
     }

@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 
 const MAGIC: &str = "ROVE-PRESET 1";
 const MAGIC_PROGRAM: &str = "ROVE-PRESET 2";
+const MAGIC_BANK: &str = "ROVE-PRESET 3";
 const MAX_BYTES: usize = 32768;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -19,7 +20,9 @@ pub enum PresetError {
 
 pub fn encode(state: &State) -> String {
     let descriptor = state.descriptor();
-    let magic = if state.program_source().is_some() {
+    let magic = if state.bank_source().is_some() {
+        MAGIC_BANK
+    } else if state.program_source().is_some() {
         MAGIC_PROGRAM
     } else {
         MAGIC
@@ -33,6 +36,10 @@ pub fn encode(state: &State) -> String {
         out.push_str("dsp\n");
         out.push_str(program);
     }
+    if let Some(bank) = state.bank_source() {
+        out.push_str("bank\n");
+        out.push_str(bank);
+    }
     out
 }
 
@@ -40,20 +47,17 @@ pub fn decode(registry: &Registry, text: &str) -> Result<State, PresetError> {
     if text.len() > MAX_BYTES {
         return Err(PresetError::TooLarge);
     }
-    let (body, program) = if text.starts_with("ROVE-PRESET 2\n") {
+    let (body, program, bank, magic) = if text.starts_with("ROVE-PRESET 2\n") {
         let (body, program) = text.split_once("\ndsp\n").ok_or(PresetError::Format)?;
-        (body, Some(program))
+        (body, Some(program), None, MAGIC_PROGRAM)
+    } else if text.starts_with("ROVE-PRESET 3\n") {
+        let (body, bank) = text.split_once("\nbank\n").ok_or(PresetError::Format)?;
+        (body, None, Some(bank), MAGIC_BANK)
     } else {
-        (text, None)
+        (text, None, None, MAGIC)
     };
     let mut lines = body.lines();
-    if lines.next()
-        != Some(if program.is_some() {
-            MAGIC_PROGRAM
-        } else {
-            MAGIC
-        })
-    {
+    if lines.next() != Some(magic) {
         return Err(PresetError::Format);
     }
     let (id, version) = lines
@@ -67,6 +71,12 @@ pub fn decode(registry: &Registry, text: &str) -> Result<State, PresetError> {
     }
     if let Some(program) = program {
         state = state.with_program(program).map_err(PresetError::Registry)?;
+    }
+    if (state.descriptor().id == crate::sample_app::ID) != bank.is_some() {
+        return Err(PresetError::Format);
+    }
+    if let Some(bank) = bank {
+        state = state.with_bank(bank).map_err(PresetError::Registry)?;
     }
     if version != state.descriptor().version {
         return Err(PresetError::Version);

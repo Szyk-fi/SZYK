@@ -46,6 +46,7 @@ pub struct State {
     values: Vec<f32>,
     ports: Option<SignalPorts>,
     program: Option<String>,
+    bank: Option<String>,
 }
 
 impl State {
@@ -53,6 +54,7 @@ impl State {
         Self {
             descriptor,
             ports: None,
+            bank: None,
             program: (descriptor.id == crate::program_app::ID)
                 .then(|| crate::program_app::DEFAULT_PROGRAM.to_owned()),
             values: descriptor
@@ -79,6 +81,23 @@ impl State {
             return Err(RegistryError::FactoryRejected);
         }
         self.program = Some(canonical);
+        Ok(self)
+    }
+
+    pub fn bank_source(&self) -> Option<&str> {
+        self.bank.as_deref()
+    }
+
+    pub fn with_bank(mut self, text: &str) -> Result<Self, RegistryError> {
+        if self.descriptor.id != crate::sample_app::ID {
+            return Err(RegistryError::FactoryRejected);
+        }
+        crate::sample_bank::Bank::decode(text).map_err(|_| RegistryError::FactoryRejected)?;
+        let canonical = text.lines().collect::<Vec<_>>().join("\n") + "\n";
+        if canonical.len() > crate::sample_bank::MAX_MANIFEST_BYTES {
+            return Err(RegistryError::FactoryRejected);
+        }
+        self.bank = Some(canonical);
         Ok(self)
     }
 
@@ -128,9 +147,20 @@ impl State {
 pub struct Registry {
     entries: BTreeMap<&'static str, Entry>,
     signals: BTreeMap<&'static str, SignalEntry>,
+    media: Option<crate::media_store::MediaStore>,
 }
 
 impl Registry {
+    /// Explicit trusted host setup; the registry never obtains a path from a package.
+    pub fn enable_media(
+        &mut self,
+        store: crate::media_store::MediaStore,
+    ) -> Result<(), RegistryError> {
+        crate::sample_app::register(self)?;
+        self.media = Some(store);
+        Ok(())
+    }
+
     pub fn register(&mut self, entry: Entry) -> Result<(), RegistryError> {
         entry.descriptor.validate().map_err(RegistryError::Schema)?;
         if self.entries.contains_key(entry.descriptor.id)
@@ -210,6 +240,11 @@ impl Registry {
             .ok_or(RegistryError::UnknownApp)?;
         if !std::ptr::eq(entry.descriptor, state.descriptor) {
             return Err(RegistryError::FactoryRejected);
+        }
+        if state.descriptor.id == crate::sample_app::ID {
+            let store = self.media.as_ref().ok_or(RegistryError::FactoryRejected)?;
+            return crate::sample_app::instantiate(state, store)
+                .ok_or(RegistryError::FactoryRejected);
         }
         (entry.factory)(state).ok_or(RegistryError::FactoryRejected)
     }

@@ -10,6 +10,7 @@ enum AuthorRunner {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: runtime)
         process.arguments = ["author"] + args
+        process.environment = runtimeEnvironment()
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

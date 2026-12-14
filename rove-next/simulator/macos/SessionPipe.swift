@@ -11,6 +11,7 @@ final class SessionPipe {
     init(runtime: String, store: String, checkpoints: String) throws {
         process.executableURL = URL(fileURLWithPath: runtime)
         process.arguments = ["host", store, checkpoints]
+        process.environment = runtimeEnvironment(store: store)
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.standardError

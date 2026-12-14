@@ -11,13 +11,22 @@ use rove_runtime::builtins;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let registry = match builtins::registry() {
+    let mut registry = match builtins::registry() {
         Ok(registry) => registry,
         Err(error) => {
             eprintln!("Registry failed: {error:?}");
             return ExitCode::FAILURE;
         }
     };
+    if let Some(root) = std::env::var_os("ROVE_MEDIA_STORE") {
+        let result = rove_runtime::media_store::MediaStore::open(std::path::Path::new(&root))
+            .map_err(|e| format!("{e:?}"))
+            .and_then(|store| registry.enable_media(store).map_err(|e| format!("{e:?}")));
+        if let Err(error) = result {
+            eprintln!("Media setup failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    }
     let args: Vec<_> = std::env::args().skip(1).collect();
     if let Some((command, rest)) = args.split_first() {
         let result = match command.as_str() {

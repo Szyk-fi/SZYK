@@ -53,6 +53,7 @@ fn compatible(package: &Cartridge, state: &State) -> bool {
     state.descriptor().id == expected.descriptor().id
         && state.descriptor().version == expected.descriptor().version
         && state.program_source() == expected.program_source()
+        && state.bank_source() == expected.bank_source()
 }
 
 pub fn encode(package: &Cartridge, state: &State) -> Result<String, Error> {

@@ -104,7 +104,7 @@ impl Bank {
     }
 
     /// Only publish a prepared player if all referenced assets and zones validate.
-    pub fn prepare(&self, store: &MediaStore, config: AudioConfig) -> Result<SamplePlayer, Error> {
+    pub fn build(&self, store: &MediaStore) -> Result<SamplePlayer, Error> {
         let mut samples = Vec::with_capacity(self.assets.len());
         let mut total = 0;
         for asset in &self.assets {
@@ -117,8 +117,11 @@ impl Bank {
             }
             samples.push(sample);
         }
-        let mut player =
-            SamplePlayer::new(samples, self.zones.clone()).ok_or(Error::InvalidBank)?;
+        SamplePlayer::new(samples, self.zones.clone()).ok_or(Error::InvalidBank)
+    }
+
+    pub fn prepare(&self, store: &MediaStore, config: AudioConfig) -> Result<SamplePlayer, Error> {
+        let mut player = self.build(store)?;
         player.prepare(config).map_err(|_| Error::InvalidBank)?;
         Ok(player)
     }

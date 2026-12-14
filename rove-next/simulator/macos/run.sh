@@ -35,7 +35,7 @@ runtime="$build/rust/release/rove-runtime"
 for package in "$workspace"/cartridges/*.roveapp; do
     id="$(basename "$package" .roveapp)"
     if [[ ! -e "$store/$id-1.roveapp" && ! -L "$store/$id-1.roveapp" ]]; then
-        "$runtime" cartridge install "$store" "$package"
+        ROVE_MEDIA_STORE="$root/media" "$runtime" cartridge install "$store" "$package"
     fi
 done
 app="$build/ROVE Next.app"

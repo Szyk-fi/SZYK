@@ -23,3 +23,22 @@ Trusted `media import STORE ID INPUT.wav` validates and publishes original WAV b
     end
 
 Zone fields: asset ID, root, low/high keys, low/high velocities, cents, gain, pan, attack/release milliseconds, mode (gate/oneshot/loop), start/end frame indices (zero for non-loop modes). Use the actual checksum returned by media import. Multiple zones may reference one loaded asset; prepared banks own immutable copies and survive later external file changes. Missing, changed or invalid media prevents bank preparation. The 8192-byte manifest is a standalone preparation contract, not yet a cartridge or host checkpoint format. Shared decoded caching across instances, cryptographic asset identity, removal/reference counting, physical capture and live deployment remain open.
+
+## Live sample-backed cartridges
+
+Enable the trusted media root explicitly with `ROVE_MEDIA_STORE=/path/to/media` for the runtime CLI. The Mac preview selects the sibling `media` directory of its chosen cartridge store, including isolated labs, for its runtime subprocesses. No cartridge supplies a filesystem path. The sample_bank engine is registered only with a configured media store. Its gain is a smoothed live parameter with a dedicated SDK modulation offset. A sample-backed ROVE-CARTRIDGE 4 embeds a ROVE-PRESET 3 containing the exact versioned bank text; user presets cannot substitute a bank. Older package and preset formats remain unchanged. The author source format accepts a `bank` section before optional UI:
+
+    ROVE-AUTHOR 1
+    id sampled_tone
+    release 1
+    title Sampled Tone
+    icon synth
+    engine sample_bank
+    default gain=0.8
+    bank
+    ROVE-SAMPLE-BANK 1
+    asset tone 0123456789abcdef
+    zone tone 60 0 127 1 127 0 1 0 2 150 gate 0 0
+    end
+
+Use the actual imported checksum. `author export` and `author deploy` resolve media and perform independent audition before publishing. The existing persistent host can launch these cartridges and play them through its MIDI performance bus, mixer, and audio/modulation patches. Checkpoint restore and resume re-resolve media and reject missing or changed assets; a prepared running instance owns its immutable audio buffers. Each running sample bank remains capped at 32 MiB decoded; sixteen host instances imply a worst-case 512 MiB of sample data, excluding temporary decode buffers and other allocations. No aggregate measured system memory guarantee. The native session can install and launch exported packages, but the GUI App Maker does not yet edit bank manifests; use text authoring. No full legacy Sampler UI, live recording, streaming, or cryptographic identity yet.

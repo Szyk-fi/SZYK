@@ -57,6 +57,13 @@ pub fn compile(registry: &Registry, source: &str) -> Result<Cartridge, Error> {
     } else {
         (body, None)
     };
+    let (defaults, bank) = if let Some(bank) = defaults.strip_prefix("bank\n") {
+        ("", Some(bank))
+    } else if let Some((defaults, bank)) = defaults.split_once("\nbank\n") {
+        (defaults, Some(bank))
+    } else {
+        (defaults, None)
+    };
     let (defaults, program) = if let Some(program) = defaults.strip_prefix("dsp\n") {
         ("", Some(program))
     } else if let Some((defaults, program)) = defaults.split_once("\ndsp\n") {
@@ -78,6 +85,9 @@ pub fn compile(registry: &Registry, source: &str) -> Result<Cartridge, Error> {
     let mut state = registry.defaults(engine).map_err(Error::Registry)?;
     if let Some(program) = program {
         state = state.with_program(program).map_err(Error::Registry)?;
+    }
+    if let Some(bank) = bank {
+        state = state.with_bank(bank).map_err(Error::Registry)?;
     }
     let seed = Cartridge::new(id, release, title, icon, state).map_err(Error::Package)?;
     let state = cartridge_preset::from_controls(&seed, &controls).map_err(Error::Controls)?;
