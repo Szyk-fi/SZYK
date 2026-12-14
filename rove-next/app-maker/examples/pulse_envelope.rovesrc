@@ -1,0 +1,27 @@
+ROVE-AUTHOR 1
+id pulse_envelope
+release 1
+title Pulse Envelope
+icon envelope
+engine adsr
+default attack=0.1
+default release=0.4
+ui
+ROVE-UI 1
+page onset Onset
+control attack
+control decay
+end
+page tail Tail
+control sustain
+control release
+end
+action snap Snap
+set attack 0
+set decay 0.2
+set sustain 0.15
+end
+action extend Extend
+add release 0.15
+end
+end-ui

@@ -2,6 +2,7 @@
 pub mod arrangement;
 pub mod arrangement_file;
 pub mod audition;
+pub mod author;
 pub mod builtins;
 pub mod cartridge;
 pub mod cartridge_preset;

@@ -20,7 +20,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    fn parse(value: &str) -> Option<Self> {
+    pub fn parse(value: &str) -> Option<Self> {
         match value {
             "synth" => Some(Self::Synth),
             "envelope" => Some(Self::Envelope),

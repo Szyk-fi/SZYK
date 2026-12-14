@@ -1,6 +1,7 @@
 //! Deterministic two-second offline audition for installed cartridges.
 //! Not a device callback: allocations and control-side operations are permitted.
 use crate::{
+    cartridge::Cartridge,
     cartridge_store::Store,
     launcher::{self, Launcher},
     registry::Registry,
@@ -32,12 +33,24 @@ pub fn render(
     note: u8,
     controls: &[(&str, f32)],
 ) -> Result<Audition, Error> {
+    let package = store.get(registry, id, release)
+        .map_err(|error| Error::Launcher(launcher::Error::Store(error)))?;
+    render_package(registry, &package, note, controls)
+}
+
+/// A fresh, in-memory audition of a candidate package. No store is accessed.
+pub fn render_package(
+    registry: &Registry,
+    package: &Cartridge,
+    note: u8,
+    controls: &[(&str, f32)],
+) -> Result<Audition, Error> {
     if note >= 128 {
         return Err(Error::InvalidNote);
     }
     let mut host = Launcher::new(TARGET);
     let instance = host
-        .launch(registry, store, id, release)
+        .launch_package(registry, package.clone())
         .map_err(Error::Launcher)?;
     let state = host.state(instance).ok_or(Error::InvalidControl)?;
     let descriptor = state.descriptor();

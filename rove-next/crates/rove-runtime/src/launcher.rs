@@ -85,6 +85,19 @@ impl Launcher {
         let cartridge = store
             .get(registry, package, release)
             .map_err(Error::Store)?;
+        self.launch_package(registry, cartridge)
+    }
+
+    /// Prepare a validated package without installing it. Used by the isolated
+    /// authoring audition; callers own the launcher and its lifetime.
+    pub(crate) fn launch_package(
+        &mut self,
+        registry: &Registry,
+        cartridge: Cartridge,
+    ) -> Result<InstanceId, Error> {
+        if self.instances.len() >= MAX_OPEN || self.next_id == u64::MAX {
+            return Err(Error::Capacity);
+        }
         let state = cartridge.launch();
         let engine = Engine::prepare(registry, &state, self.config).map_err(Error::Engine)?;
         let id = self.next_id;

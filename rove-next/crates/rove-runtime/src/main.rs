@@ -1,4 +1,5 @@
 mod arrangement_cli;
+mod author_cli;
 mod cartridge_cli;
 mod preview_cli;
 use rove_runtime::builtins;
@@ -15,14 +16,16 @@ fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if let Some((command, rest)) = args.split_first() {
         let result = match command.as_str() {
+            "author" => author_cli::run(&registry, rest),
             "cartridge" => cartridge_cli::run(&registry, rest),
             "arrangement" => arrangement_cli::run(&registry, rest),
             "preview" => preview_cli::run(&registry, rest),
             _ => Err(format!(
-                "{}\n{}\n{}",
+                "{}\n{}\n{}\n{}",
                 cartridge_cli::USAGE,
                 preview_cli::USAGE,
-                arrangement_cli::USAGE
+                arrangement_cli::USAGE,
+                author_cli::USAGE
             )),
         };
         return match result {
