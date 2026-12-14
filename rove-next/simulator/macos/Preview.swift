@@ -210,17 +210,18 @@ final class PreviewModel: ObservableObject {
         refreshMidi()
         if keyboardMonitor == nil {
             keyboardMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-                MainActor.assumeIsolated {
-                    guard let self else { return event }
+                let consumed = MainActor.assumeIsolated {
+                    guard let self else { return false }
                     if event.type == .keyUp {
-                        return self.performance.keyUp(event.keyCode) ? nil : event
+                        return self.performance.keyUp(event.keyCode)
                     }
                     guard self.live, self.keyboardEnabled, self.selected != nil,
                           event.window?.isKeyWindow == true,
                           !(event.window?.firstResponder is NSTextView),
-                          event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-                    return self.performance.keyDown(event.keyCode, base: self.note) ? nil : event
+                          event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
+                    return self.performance.keyDown(event.keyCode, base: self.note)
                 }
+                return consumed ? nil : event
             }
         }
     }
@@ -467,10 +468,13 @@ struct Root: View {
                         Text(source.name).tag(source.id)
                     }
                 }
-                Toggle("Computer keyboard", isOn: $model.keyboardEnabled)
-                    .onChange(of: model.keyboardEnabled) { enabled in
+                Toggle("Computer keyboard", isOn: Binding(
+                    get: { model.keyboardEnabled },
+                    set: { enabled in
+                        model.keyboardEnabled = enabled
                         if !enabled { model.releaseKeyboard() }
                     }
+                ))
                 Text("A W S E D F T G Y H U J K")
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.secondary)

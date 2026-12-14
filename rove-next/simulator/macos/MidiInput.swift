@@ -78,12 +78,13 @@ final class MidiInput {
         var result: [UInt32] = []
         // CoreMIDI provides valid packets. Bound work per callback; overflow
         // clears the MIDI owners instead of dropping a possible note-off.
+        guard list.pointee.numPackets <= 128 else { return [UInt32.max] }
         for _ in 0..<list.pointee.numPackets {
             let count = Int(packet.pointee.wordCount)
             guard count <= 64, result.count + count <= 2048 else { return [UInt32.max] }
             let words = UnsafeRawPointer(packet).advanced(by: wordsOffset).assumingMemoryBound(to: UInt32.self)
             result += PerformanceState.channelVoiceWords(Array(UnsafeBufferPointer(start: words, count: count)))
-            packet = MIDIEventPacketNext(packet)
+            packet = UnsafePointer(MIDIEventPacketNext(packet))
         }
         return result
     }
