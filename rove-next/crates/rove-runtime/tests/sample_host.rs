@@ -17,10 +17,8 @@ impl Drop for Fixture {
 
 #[test]
 fn sample_cartridge_export_deploy_performance_and_recovery() {
-    let dir = Fixture(std::env::temp_dir().join(format!(
-        "rove-sample-host-{}",
-        std::process::id()
-    )));
+    let dir =
+        Fixture(std::env::temp_dir().join(format!("rove-sample-host-{}", std::process::id())));
     fs::create_dir(&dir.0).expect("directory");
     let source = dir.0.join("source.wav");
     let mut wav = Vec::new();
@@ -69,7 +67,16 @@ fn sample_cartridge_export_deploy_performance_and_recovery() {
     let saved = snapshot::encode(&host).expect("checkpoint");
     let mut restored = snapshot::decode(&registry, &store, &saved).expect("restore");
     assert_eq!(restored.state(id).expect("state").get("gain"), Some(0.5));
-    restored.note(id, NoteEvent::On { channel: 0, key: 60, velocity: 127 }).expect("note");
+    restored
+        .note(
+            id,
+            NoteEvent::On {
+                channel: 0,
+                key: 60,
+                velocity: 127,
+            },
+        )
+        .expect("note");
     restored.render(&mut l, &mut r).expect("render");
     assert!(l.iter().all(|v| (*v - 0.125).abs() < 0.00004));
     let state = host.state(id).expect("state");
