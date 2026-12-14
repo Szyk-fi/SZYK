@@ -104,8 +104,8 @@ fn focus_home_and_muting_do_not_stop_independent_engines() {
     host.note(a, NOTE).expect("note");
     // Compare the resumed voice to the actual reference engine, including
     // its 16-voice normalization, 5 ms attack and remembered 0.6 strip gain.
-    let mut reference = rove_audio::reference_synth::ReferenceSynth::with_gain(0.25)
-        .expect("reference");
+    let mut reference =
+        rove_audio::reference_synth::ReferenceSynth::with_gain(0.25).expect("reference");
     reference.prepare(TARGET).expect("prepare");
     assert!(reference.note(NOTE));
     for _ in 0..4 {

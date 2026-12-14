@@ -1,0 +1,7 @@
+# Legacy migration inventory and parity gates
+
+Reference snapshot: 7ec73857af4c4c01a2909ab8523af150cd527501. Its full Git tree contains 152 direct app manifests. legacy-inventory.tsv records each manifest directory ID, path, exact Git blob identity and migration status. Directory IDs are inventory keys, not a claim that every manifest parses or every app works. Original files are unchanged.
+
+Mixer is the first partial vertical slice. Legacy sources: apps/mixer/manifest.toml, src/apps/mixer.rs, src/mixer_bus.rs, examples/slint_common/mixer_board.slint. Implemented in app_host: per-instance fader 0..1.5, unity default, remembered mute/solo, master, pre-fader peak and focus-independent audio. Tests compare output to reference DSP and exercise restart. Remaining: direct/FX-only monitor routing, processed/dry/both, modulation target compatibility, track arm, hardware shortcut, legacy presets and Slint layout parity. No full migrated apps yet.
+
+Next migration batches need reference renders, controls/preset/schema mapping, UI pages and icons, portrait and landscape, output parity and resource gates. Never count multiple variants of Reference Poly or ADSR as migrated legacy apps. Mark each inventory entry fully migrated only after actual evidence. Plaits requires its verified native/vendor engine and reviewed integration; Liquid Light requires GPU/rendering and assets; DJ requires library, transport, stems and external audio integration. No placeholder substitutes.

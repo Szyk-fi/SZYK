@@ -4,7 +4,7 @@ Updated 2026-12-14. This is a planning estimate, not a delivery commitment. The 
 
 ## Current baseline
 
-Last fully verified revision: 03086c577106ca24222a91feb57b7bcd96fe00b8, Actions run 49266089329, 128 Linux / 132 macOS tests passed. UI 5 is the next increment and needs its own full validation. Four trusted DSP engines; nine starter packages with UI 5. Next branch gpt/rove-next; legacy application unchanged. Native Mac Cartridge Lab is a development preview, not production Slint or embedded Linux. No legacy migration parity demonstrated.
+Last fully verified revision: 03086c577106ca24222a91feb57b7bcd96fe00b8, Actions run 49266089329, 128 Linux / 132 macOS tests passed. UI 5 passed 129 Linux / 133 macOS tests (7ec73857af4c4c01a2909ab8523af150cd527501; run 49267990602). Current work adds persistent host, checkpoint recovery, routing de-click, bounded executable DSP and migration inventory. Full validation of the current increment is required. Four trusted DSP engines; nine starter packages with UI 5. Next branch gpt/rove-next; legacy application unchanged. Native Mac Cartridge Lab is a development preview, not production Slint or embedded Linux. 152 legacy manifests inventoried; Mixer initial slice only, no full migration parity demonstrated.
 
 ## This week's development backlog — December 14–20, 2026
 
