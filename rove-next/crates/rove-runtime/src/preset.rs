@@ -19,7 +19,11 @@ pub enum PresetError {
 
 pub fn encode(state: &State) -> String {
     let descriptor = state.descriptor();
-    let magic = if state.program_source().is_some() { MAGIC_PROGRAM } else { MAGIC };
+    let magic = if state.program_source().is_some() {
+        MAGIC_PROGRAM
+    } else {
+        MAGIC
+    };
     let mut out = format!("{magic}\n{} {}\n", descriptor.id, descriptor.version);
     for (key, value) in state.values() {
         // String's fmt::Write implementation cannot fail.
@@ -43,7 +47,13 @@ pub fn decode(registry: &Registry, text: &str) -> Result<State, PresetError> {
         (text, None)
     };
     let mut lines = body.lines();
-    if lines.next() != Some(if program.is_some() { MAGIC_PROGRAM } else { MAGIC }) {
+    if lines.next()
+        != Some(if program.is_some() {
+            MAGIC_PROGRAM
+        } else {
+            MAGIC
+        })
+    {
         return Err(PresetError::Format);
     }
     let (id, version) = lines

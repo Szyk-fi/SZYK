@@ -33,7 +33,10 @@ fn endpoint(id: Option<InstanceId>) -> String {
 }
 
 pub fn encode(project: &Project) -> Result<String, FileError> {
-    let magic = if project.instances().any(|(_, s)| s.program_source().is_some()) {
+    let magic = if project
+        .instances()
+        .any(|(_, s)| s.program_source().is_some())
+    {
         MAGIC_PROGRAM
     } else if project.instances().any(|(_, s)| s.signal_ports().is_some()) {
         MAGIC_CV
@@ -173,7 +176,11 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
             return Err(FileError::Format);
         }
     }
-    if version == 3 && !project.instances().any(|(_, s)| s.program_source().is_some()) {
+    if version == 3
+        && !project
+            .instances()
+            .any(|(_, s)| s.program_source().is_some())
+    {
         return Err(FileError::Format);
     }
     project.set_input(input).map_err(FileError::Project)?;

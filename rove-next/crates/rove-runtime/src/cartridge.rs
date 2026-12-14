@@ -127,7 +127,13 @@ impl Cartridge {
 
     pub fn encode(&self) -> String {
         let program = self.defaults.program_source().is_some();
-        let magic = if program { MAGIC_PROGRAM } else if self.ui.is_some() { MAGIC_UI } else { MAGIC };
+        let magic = if program {
+            MAGIC_PROGRAM
+        } else if self.ui.is_some() {
+            MAGIC_UI
+        } else {
+            MAGIC
+        };
         let mode = if program { "program" } else { "builtin" };
         let mut text = format!(
             "{magic}\nid {}\nrelease {}\nhost {}\ntitle {}\nicon {}\nlayout both\nmode {mode}\n{}",
@@ -181,7 +187,9 @@ impl Cartridge {
                 let (preset, ui) = body.split_once("\nui\n").ok_or(Error::Format)?;
                 (preset, Some(ui))
             }
-            _ => body.split_once("\nui\n").map_or((body, None), |(preset, ui)| (preset, Some(ui))),
+            _ => body
+                .split_once("\nui\n")
+                .map_or((body, None), |(preset, ui)| (preset, Some(ui))),
         };
         let defaults = preset::decode(registry, preset).map_err(Error::Preset)?;
         if defaults.program_source().is_some() != (version == 3) {

@@ -53,7 +53,8 @@ impl State {
         Self {
             descriptor,
             ports: None,
-            program: (descriptor.id == crate::program_app::ID).then(|| crate::program_app::DEFAULT_PROGRAM.to_owned()),
+            program: (descriptor.id == crate::program_app::ID)
+                .then(|| crate::program_app::DEFAULT_PROGRAM.to_owned()),
             values: descriptor
                 .controls
                 .iter()

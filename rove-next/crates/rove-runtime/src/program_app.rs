@@ -2,7 +2,10 @@
 use crate::registry::{Entry, Registry, RegistryError, State};
 use rove_audio::program::Program;
 use rove_core::{Parameter, Scale};
-use rove_sdk::{app::{Category, Control, Descriptor, Update}, Processor};
+use rove_sdk::{
+    app::{Category, Control, Descriptor, Update},
+    Processor,
+};
 
 pub const ID: &str = "program_stereo";
 pub const DEFAULT_PROGRAM: &str = "ROVE-DSP 1\ncopy 0 0\nout 0 1\n";
@@ -51,5 +54,8 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 }
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
-    registry.register(Entry { descriptor: &DESCRIPTOR, factory })
+    registry.register(Entry {
+        descriptor: &DESCRIPTOR,
+        factory,
+    })
 }

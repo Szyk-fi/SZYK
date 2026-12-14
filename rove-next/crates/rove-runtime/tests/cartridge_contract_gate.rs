@@ -70,7 +70,9 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
             package.ui().map_or(0, |ui| ui.actions().len())
         );
         for invalid in [
-            canonical.replace("mode builtin", "mode native").replace("mode program", "mode native"),
+            canonical
+                .replace("mode builtin", "mode native")
+                .replace("mode program", "mode native"),
             canonical.replace("host 1\n", "host 4294967295\n"),
             format!("{canonical}unrecognized payload\n"),
         ] {
