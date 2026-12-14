@@ -209,6 +209,8 @@ pub fn serve(
 ) -> Result<(), Error> {
     let mut line = Vec::with_capacity(MAX_COMMAND + 1);
     let mut packet = [0; PACKET_BYTES];
+    let mut analysis = crate::stream_analysis::Analysis::new().ok_or(Error::InvalidCommand)?;
+    let mut bins = [0; crate::stream_analysis::ANALYSIS_BYTES];
     loop {
         line.clear();
         let read = input
@@ -226,11 +228,22 @@ pub fn serve(
         if text.trim() == "quit" {
             return Ok(());
         }
-        stream.command(text)?;
+        // V1 remains available to older clients. V2 adds fixed-size FFT data.
+        let extended = text.starts_with("block2 ");
+        if extended {
+            stream.command(&format!("block {}", &text[7..]))?;
+        } else {
+            stream.command(text)?;
+        }
         stream.render(&mut packet)?;
-        output
-            .write_all(&packet)
-            .and_then(|()| output.flush())
-            .map_err(Error::Io)?;
+        if extended {
+            analysis.encode(&packet, &mut bins).ok_or(Error::InvalidCommand)?;
+            packet[..4].copy_from_slice(b"ROV2");
+        }
+        output.write_all(&packet).map_err(Error::Io)?;
+        if extended {
+            output.write_all(&bins).map_err(Error::Io)?;
+        }
+        output.flush().map_err(Error::Io)?;
     }
 }
