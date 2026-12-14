@@ -88,8 +88,11 @@ fn heading(line: &str, prefix: &str) -> Result<(String, String), Error> {
         .strip_prefix(prefix)
         .and_then(|s| s.split_once(' '))
         .ok_or(Error::Format)?;
-    if !valid_id(id) || title.is_empty() || title.len() > 80
-        || title.trim() != title || title.chars().any(char::is_control)
+    if !valid_id(id)
+        || title.is_empty()
+        || title.len() > 80
+        || title.trim() != title
+        || title.chars().any(char::is_control)
     {
         return Err(Error::Format);
     }
@@ -108,7 +111,9 @@ impl Ui {
     /// Every engine control must be visible exactly once across all pages.
     /// Action instructions can affect only validated live controls.
     pub fn decode(descriptor: &'static Descriptor, text: &str) -> Result<Self, Error> {
-        if text.len() > crate::cartridge::MAX_BYTES { return Err(Error::Capacity); }
+        if text.len() > crate::cartridge::MAX_BYTES {
+            return Err(Error::Capacity);
+        }
         let mut lines = text.lines();
         if lines.next() != Some("ROVE-UI 1") {
             return Err(Error::Format);
@@ -120,45 +125,88 @@ impl Ui {
         let mut action_ids = BTreeSet::new();
         while let Some(line) = lines.next() {
             if line == "end-ui" {
-                if lines.next().is_some() || pages.is_empty() || controls.len() != descriptor.controls.len() {
+                if lines.next().is_some()
+                    || pages.is_empty()
+                    || controls.len() != descriptor.controls.len()
+                {
                     return Err(Error::MissingControl);
                 }
-                return Ok(Self { descriptor, pages, actions });
+                return Ok(Self {
+                    descriptor,
+                    pages,
+                    actions,
+                });
             }
             if line.starts_with("page ") {
-                if pages.len() >= MAX_PAGES { return Err(Error::Capacity); }
+                if pages.len() >= MAX_PAGES {
+                    return Err(Error::Capacity);
+                }
                 let (id, title) = heading(line, "page ")?;
-                if !page_ids.insert(id.clone()) { return Err(Error::Duplicate); }
+                if !page_ids.insert(id.clone()) {
+                    return Err(Error::Duplicate);
+                }
                 let mut keys = Vec::new();
                 loop {
                     let line = lines.next().ok_or(Error::Format)?;
-                    if line == "end" { break; }
+                    if line == "end" {
+                        break;
+                    }
                     let key = line.strip_prefix("control ").ok_or(Error::Format)?;
-                    if descriptor.control(key).is_none() { return Err(Error::UnknownControl); }
-                    if !controls.insert(key.to_owned()) { return Err(Error::Duplicate); }
+                    if descriptor.control(key).is_none() {
+                        return Err(Error::UnknownControl);
+                    }
+                    if !controls.insert(key.to_owned()) {
+                        return Err(Error::Duplicate);
+                    }
                     keys.push(key.to_owned());
                 }
-                if keys.is_empty() { return Err(Error::MissingControl); }
-                pages.push(Page { id, title, controls: keys });
+                if keys.is_empty() {
+                    return Err(Error::MissingControl);
+                }
+                pages.push(Page {
+                    id,
+                    title,
+                    controls: keys,
+                });
             } else if line.starts_with("action ") {
-                if actions.len() >= MAX_ACTIONS { return Err(Error::Capacity); }
+                if actions.len() >= MAX_ACTIONS {
+                    return Err(Error::Capacity);
+                }
                 let (id, title) = heading(line, "action ")?;
-                if !action_ids.insert(id.clone()) { return Err(Error::Duplicate); }
+                if !action_ids.insert(id.clone()) {
+                    return Err(Error::Duplicate);
+                }
                 let mut steps = Vec::new();
                 loop {
                     let line = lines.next().ok_or(Error::Format)?;
-                    if line == "end" { break; }
-                    if steps.len() >= MAX_STEPS { return Err(Error::Capacity); }
+                    if line == "end" {
+                        break;
+                    }
+                    if steps.len() >= MAX_STEPS {
+                        return Err(Error::Capacity);
+                    }
                     let fields: Vec<_> = line.split(' ').collect();
-                    let [op, key, value] = fields.as_slice() else { return Err(Error::Format); };
+                    let [op, key, value] = fields.as_slice() else {
+                        return Err(Error::Format);
+                    };
                     let op = Op::parse(op).ok_or(Error::Format)?;
                     let control = descriptor.control(key).ok_or(Error::UnknownControl)?;
-                    if control.update != Update::Live { return Err(Error::PrepareControl); }
+                    if control.update != Update::Live {
+                        return Err(Error::PrepareControl);
+                    }
                     let value = value.parse::<f32>().map_err(|_| Error::InvalidValue)?;
-                    if !op.valid(value) { return Err(Error::InvalidValue); }
-                    steps.push(Step { op, control: (*key).to_owned(), value });
+                    if !op.valid(value) {
+                        return Err(Error::InvalidValue);
+                    }
+                    steps.push(Step {
+                        op,
+                        control: (*key).to_owned(),
+                        value,
+                    });
                 }
-                if steps.is_empty() { return Err(Error::Format); }
+                if steps.is_empty() {
+                    return Err(Error::Format);
+                }
                 actions.push(Action { id, title, steps });
             } else {
                 return Err(Error::Format);
@@ -193,19 +241,30 @@ impl Ui {
         if !std::ptr::eq(self.descriptor, state.descriptor()) {
             return Err(Error::WrongEngine);
         }
-        let action = self.actions.iter().find(|action| action.id == id).ok_or(Error::UnknownAction)?;
+        let action = self
+            .actions
+            .iter()
+            .find(|action| action.id == id)
+            .ok_or(Error::UnknownAction)?;
         let mut candidate = state.clone();
         for step in &action.steps {
-            let p = self.descriptor.control(&step.control).ok_or(Error::UnknownControl)?.parameter;
+            let p = self
+                .descriptor
+                .control(&step.control)
+                .ok_or(Error::UnknownControl)?
+                .parameter;
             let value = candidate.get(&step.control).ok_or(Error::UnknownControl)?;
             let n = p.normalized(value).map_err(|_| Error::InvalidValue)?;
             let next = match step.op {
                 Op::Set => step.value,
                 Op::Add => n + step.value,
                 Op::Scale => n * step.value,
-            }.clamp(0.0, 1.0);
+            }
+            .clamp(0.0, 1.0);
             let value = p.from_normalized(next).map_err(|_| Error::InvalidValue)?;
-            candidate.set(&step.control, value).map_err(|_| Error::InvalidValue)?;
+            candidate
+                .set(&step.control, value)
+                .map_err(|_| Error::InvalidValue)?;
         }
         Ok(candidate)
     }

@@ -32,7 +32,8 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
             describe(&state);
         }
         ("ui", [id, release]) => {
-            let cartridge = store.get(registry, id, release.parse().map_err(|_| USAGE.to_owned())?)
+            let cartridge = store
+                .get(registry, id, release.parse().map_err(|_| USAGE.to_owned())?)
                 .map_err(|e| format!("{e:?}"))?;
             if let Some(ui) = cartridge.ui() {
                 for page in ui.pages() {
@@ -47,11 +48,13 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
             }
         }
         ("action", [id, release, action, controls @ ..]) => {
-            let cartridge = store.get(registry, id, release.parse().map_err(|_| USAGE.to_owned())?)
+            let cartridge = store
+                .get(registry, id, release.parse().map_err(|_| USAGE.to_owned())?)
                 .map_err(|e| format!("{e:?}"))?;
             let ui = cartridge.ui().ok_or("Cartridge has no actions")?;
             let values = parse_controls(controls)?;
-            let state = cartridge_preset::from_controls(&cartridge, &values).map_err(|e| format!("{e:?}"))?;
+            let state = cartridge_preset::from_controls(&cartridge, &values)
+                .map_err(|e| format!("{e:?}"))?;
             let candidate = ui.execute(action, &state).map_err(|e| format!("{e:?}"))?;
             for c in launcher_view::controls(&candidate) {
                 if state.get(c.id) != Some(c.value) {
