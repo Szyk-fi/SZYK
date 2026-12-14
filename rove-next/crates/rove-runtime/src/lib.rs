@@ -13,6 +13,7 @@ pub mod cartridge_ui;
 pub mod combined_session;
 pub mod launcher;
 pub mod launcher_view;
+pub mod mobile_shell;
 pub mod patch;
 pub mod preset;
 mod preview_engine;

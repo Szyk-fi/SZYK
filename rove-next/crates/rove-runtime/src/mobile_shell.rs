@@ -1,0 +1,219 @@
+//! Renderer-neutral mobile navigation. All commands execute on the control plane.
+use crate::{
+    app_host::{Error as HostError, Host, Id},
+    cartridge::Cartridge,
+    launcher_view::{controls, ControlView, Orientation, Tile},
+    registry::Registry,
+};
+
+pub const ENCODERS: usize = 8;
+pub const BOTTOM_HEIGHT: u32 = 96;
+pub const HEADER_HEIGHT: u32 = 80;
+pub const MIN_TARGET: u32 = 64;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    pub width: u32,
+    pub height: u32,
+    pub bottom_y: u32,
+    pub columns: usize,
+    pub control_rows: usize,
+}
+
+impl Layout {
+    pub fn new(orientation: Orientation) -> Self {
+        let (width, height) = orientation.dimensions();
+        let columns = match orientation {
+            Orientation::Landscape => 4,
+            Orientation::Portrait => 2,
+        };
+        Self {
+            width,
+            height,
+            bottom_y: height - BOTTOM_HEIGHT,
+            columns,
+            control_rows: ENCODERS / columns,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct PageView {
+    pub id: String,
+    pub title: String,
+    pub controls: Vec<ControlView>,
+}
+
+#[derive(Clone, Debug)]
+pub struct View {
+    pub instance: Id,
+    pub tile: Tile,
+    pub running: bool,
+    pub pages: Vec<PageView>,
+    pub page: usize,
+    pub bank: usize,
+    pub actions: Vec<(String, String)>,
+    pub generation: u64,
+    pub layout: Layout,
+}
+
+impl View {
+    pub fn visible(&self) -> &[ControlView] {
+        let start = self.bank * ENCODERS;
+        let page = &self.pages[self.page].controls;
+        &page[start..(start + ENCODERS).min(page.len())]
+    }
+}
+
+#[derive(Debug)]
+pub enum Error {
+    NoFocus,
+    Stale,
+    Bounds,
+    Host(HostError),
+}
+
+pub struct Shell {
+    orientation: Orientation,
+    instance: Option<Id>,
+    page: usize,
+    bank: usize,
+    generation: u64,
+}
+
+fn pages(package: &Cartridge, all: &[ControlView]) -> Vec<PageView> {
+    if let Some(ui) = package.ui() {
+        ui.pages()
+            .iter()
+            .map(|page| PageView {
+                id: page.id.clone(),
+                title: page.title.clone(),
+                controls: page.controls.iter().filter_map(|id| {
+                    all.iter().find(|c| c.id == id).copied()
+                }).collect(),
+            })
+            .collect()
+    } else {
+        vec![PageView {
+            id: "main".into(),
+            title: "Main".into(),
+            controls: all.to_vec(),
+        }]
+    }
+}
+
+impl Shell {
+    pub fn new(orientation: Orientation) -> Self {
+        Self { orientation, instance: None, page: 0, bank: 0, generation: 0 }
+    }
+
+    fn invalidate(&mut self) {
+        self.generation = self.generation.saturating_add(1);
+    }
+
+    fn sync_focus(&mut self, host: &Host) {
+        if self.instance != host.focus() {
+            self.instance = host.focus();
+            self.page = 0;
+            self.bank = 0;
+            self.invalidate();
+        }
+    }
+
+    pub fn orient(&mut self, orientation: Orientation) {
+        if self.orientation != orientation {
+            self.orientation = orientation;
+            self.invalidate();
+        }
+    }
+
+    pub fn show(&mut self, host: &mut Host, id: Id) -> Result<(), Error> {
+        host.show(id).map_err(Error::Host)?;
+        self.sync_focus(host);
+        Ok(())
+    }
+
+    pub fn home(&mut self, host: &mut Host) {
+        host.home();
+        self.sync_focus(host);
+    }
+
+    pub fn snapshot(&mut self, host: &Host) -> Result<View, Error> {
+        self.sync_focus(host);
+        let id = self.instance.ok_or(Error::NoFocus)?;
+        let (_, package, running, ..) = host.instances().find(|i| i.0 == id).ok_or(Error::NoFocus)?;
+        let state = host.state(id).ok_or(Error::NoFocus)?;
+        let pages = pages(package, &controls(state));
+        let actions = package.ui().map_or_else(Vec::new, |ui| {
+            ui.actions().iter().map(|a| (a.id.clone(), a.title.clone())).collect()
+        });
+        Ok(View {
+            instance: id,
+            tile: Tile::from(package),
+            running,
+            pages,
+            page: self.page,
+            bank: self.bank,
+            actions,
+            generation: self.generation,
+            layout: Layout::new(self.orientation),
+        })
+    }
+
+    fn checked(&mut self, host: &Host, generation: u64) -> Result<View, Error> {
+        let view = self.snapshot(host)?;
+        if view.generation != generation {
+            return Err(Error::Stale);
+        }
+        Ok(view)
+    }
+
+    pub fn page(&mut self, host: &Host, generation: u64, index: usize) -> Result<(), Error> {
+        let view = self.checked(host, generation)?;
+        if index >= view.pages.len() { return Err(Error::Bounds); }
+        if self.page != index {
+            self.page = index;
+            self.bank = 0;
+            self.invalidate();
+        }
+        Ok(())
+    }
+
+    pub fn bank(&mut self, host: &Host, generation: u64, index: usize) -> Result<(), Error> {
+        let view = self.checked(host, generation)?;
+        let count = view.pages[view.page].controls.len().div_ceil(ENCODERS).max(1);
+        if index >= count { return Err(Error::Bounds); }
+        if self.bank != index {
+            self.bank = index;
+            self.invalidate();
+        }
+        Ok(())
+    }
+
+    /// The physical encoder and touch slider both refer to the current view
+    /// generation, never a global parameter number or an arbitrary instance.
+    pub fn control(
+        &mut self,
+        host: &mut Host,
+        registry: &Registry,
+        generation: u64,
+        slot: usize,
+        value: f32,
+    ) -> Result<(), Error> {
+        let view = self.checked(host, generation)?;
+        let control = view.visible().get(slot).ok_or(Error::Bounds)?;
+        host.set(registry, view.instance, control.id, value).map_err(Error::Host)
+    }
+
+    pub fn action(
+        &mut self,
+        host: &mut Host,
+        registry: &Registry,
+        generation: u64,
+        id: &str,
+    ) -> Result<(), Error> {
+        let view = self.checked(host, generation)?;
+        if !view.actions.iter().any(|a| a.0 == id) { return Err(Error::Bounds); }
+        host.action(registry, view.instance, id).map_err(Error::Host)
+    }
+}
