@@ -1,5 +1,9 @@
 //! App Maker interface. No implicit installation or modification of OS state.
-use rove_runtime::{author, cartridge_store::{read_package, Store}, registry::Registry};
+use rove_runtime::{
+    author,
+    cartridge_store::{read_package, Store},
+    registry::Registry,
+};
 use std::{fs::OpenOptions, io::Write, path::Path};
 
 pub const USAGE: &str =
@@ -76,8 +80,7 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
             }
         }
         [cmd, root, path] if cmd == "deploy" => {
-            let package =
-                read_package(registry, Path::new(path)).map_err(|e| format!("{e:?}"))?;
+            let package = read_package(registry, Path::new(path)).map_err(|e| format!("{e:?}"))?;
             let result = author::test(registry, &package).map_err(|e| format!("{e:?}"))?;
             let store = Store::open(Path::new(root)).map_err(|e| format!("{e:?}"))?;
             store
