@@ -9,6 +9,8 @@ final class SessionStudioModel: ObservableObject {
     @Published var info: SessionViewInfo?
     @Published var master = 1.0
     @Published var system: SessionSystem?
+    @Published var visual: SessionVisual?
+    @Published var telemetry = ArtTelemetry()
     @Published var status = "Start a persistent session"
     @Published var peak = 0.0
     @Published var running = false
@@ -23,6 +25,7 @@ final class SessionStudioModel: ObservableObject {
     private var timer: Timer?
     private var queued = 0
     private var batchesSinceMeters = 0
+    private var batchesSinceVisual = 0
     private var started = false
     private var outstanding = false {
         didSet {
@@ -95,13 +98,13 @@ final class SessionStudioModel: ObservableObject {
         if let command {
             self.command = nil
             outstanding = true
-            pipe.request([command, "list", "view", "view-info", "master-level", "system"]) { [weak self] result in
+            pipe.request([command, "list", "view", "view-info", "master-level", "system", "visual"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 self.busy = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 6, let list = SessionProtocol.list(rows[1]),
+                    guard rows.count == 7, let list = SessionProtocol.list(rows[1]),
                           let master = SessionProtocol.master(rows[4]),
                           let system = SessionSystem.parse(rows[5]), system.focus == list.0,
                           system.open == list.1.count,
@@ -116,17 +119,22 @@ final class SessionStudioModel: ObservableObject {
                     if list.0 == nil {
                         self.view = nil
                         self.info = nil
+                        self.visual = nil
+                        self.telemetry = ArtTelemetry()
                     } else {
                         guard let view = SessionViewState.parse(rows[2]), view.instance == list.0,
                               let info = SessionViewInfo.parse(rows[3]), info.instance == view.instance,
                               info.generation == view.generation, system.generation == view.generation,
                               view.width == system.width, view.height == system.height,
                               view.page < info.pages.count,
-                              view.bank < info.bankCount else {
+                              view.bank < info.bankCount,
+                              let visual = SessionVisual.parse(rows[6]), visual.instance == view.instance,
+                              visual.generation == view.generation else {
                             throw HostError(message: "Invalid session view")
                         }
                         self.view = view
                         self.info = info
+                        self.visual = visual
                     }
                     if command == "save-recovery" {
                         self.lastRecovery = ProcessInfo.processInfo.systemUptime
@@ -155,6 +163,24 @@ final class SessionStudioModel: ObservableObject {
         // Coalesce settings changes; never write a checkpoint from an audio callback.
         if queued >= 2 && autoRecovery && recoveryDirty && now - lastRecovery >= 5 {
             send("save-recovery")
+            return
+        }
+        // Analyze at most once per three rendered buffers, only for artwork.
+        if queued >= 2 && batchesSinceVisual >= 3 && visual?.shapes.isEmpty == false {
+            outstanding = true
+            batchesSinceVisual = 0
+            pipe.request(["telemetry"]) { [weak self] result in
+                guard let self, self.token == request else { return }
+                self.outstanding = false
+                do {
+                    let rows = try result.get()
+                    guard rows.count == 1, let telemetry = SessionProtocol.telemetry(rows[0]) else {
+                        throw HostError(message: "Invalid visual telemetry")
+                    }
+                    self.telemetry = telemetry
+                    self.pump()
+                } catch { self.stop(); self.status = error.localizedDescription }
+            }
             return
         }
         // Poll only after buffering audio, never on a render callback.
@@ -204,6 +230,7 @@ final class SessionStudioModel: ObservableObject {
         buffer.frameLength = 1024
         queued += 1
         batchesSinceMeters += 1
+        batchesSinceVisual = min(3, batchesSinceVisual + 1)
         player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.token == token else { return }
@@ -230,6 +257,7 @@ final class SessionStudioModel: ObservableObject {
         outstanding = false
         queued = 0
         batchesSinceMeters = 0
+        batchesSinceVisual = 0
         started = false
         busy = false
         running = false
@@ -239,6 +267,8 @@ final class SessionStudioModel: ObservableObject {
         info = nil
         master = 1.0
         system = nil
+        visual = nil
+        telemetry = ArtTelemetry()
         peak = 0
     }
 }
@@ -385,6 +415,11 @@ struct SessionStudio: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(title(strip)).font(.title2)
                 Text(strip.running ? "RUNNING" : "SUSPENDED").font(.caption)
+                if let visual = model.visual, !visual.shapes.isEmpty {
+                    ArtworkCanvas(shapes: visual.shapes, values: visual.values, telemetry: model.telemetry)
+                        .frame(height: 220)
+                    Text("CARTRIDGE ART / MASTER MIX TELEMETRY").font(.caption2).foregroundStyle(.secondary)
+                }
                 HStack {
                     Button("NOTE ON") { model.send("note \(strip.id) 69 127") }
                     Button("NOTE OFF") { model.send("note \(strip.id) 69 0") }
@@ -394,7 +429,7 @@ struct SessionStudio: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("E\(index + 1) / \(control.0)").font(.system(.caption, design: .monospaced))
                             Text(control.1, format: .number.precision(.fractionLength(3))).monospacedDigit()
-                            ProgressView(value: control.1).tint(.cyan)
+                            ProgressView(value: control.1).tint(CartridgePalette.accent(model.visual?.theme))
                             HStack {
                                 Button("−") { model.send("encoder \(view.generation) \(index) \(max(0, control.1 - 0.05))") }
                                 Button("+") { model.send("encoder \(view.generation) \(index) \(min(1, control.1 + 0.05))") }

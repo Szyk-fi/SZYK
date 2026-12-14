@@ -38,6 +38,7 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
     for text in [
         include_str!("../../../cartridges/reference_poly.roveapp"),
         include_str!("../../../cartridges/adsr_performance.roveapp"),
+        include_str!("../../../cartridges/reactive_poly.roveapp"),
     ] {
         let package = Cartridge::decode(&registry, text).expect("package");
         store.install(&registry, &package).expect("install");
@@ -84,6 +85,19 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
     assert_eq!(rows[2], "ok system 1 1920 1080 0 1 1 16 0 256");
     assert_eq!(rows[5], "ok system 3 1080 1920 - 1 1 16 0 256");
     assert_eq!(rows[7], "ok system 3 1080 1920 - 0 1 16 0 256");
+    let visual = run(b"visual\nlaunch reactive_poly 1\nvisual\nset 0 gain 0.25\nvisual\nnote 0 69 127\nrender-pcm\ntelemetry\nhome\nvisual\nquit\n");
+    let rows: Vec<_> = visual.lines().collect();
+    assert!(rows[0].starts_with("error "));
+    assert!(rows[2].starts_with("ok visual 1 0 amber|gain=0.5|"));
+    assert!(rows[2].contains("meter 100 180 800 90 ffb847 peak"));
+    assert!(rows[4].starts_with("ok visual 1 0 amber|gain=0.25|"));
+    let fields: Vec<_> = rows[7].split_ascii_whitespace().collect();
+    assert_eq!(&fields[..3], ["ok", "telemetry", "128"]);
+    assert!(fields[3].parse::<f32>().expect("peak") > 0.0);
+    assert!(fields[4].parse::<f32>().expect("rms") > 0.0);
+    assert_eq!(fields[5].len(), 513 * 8);
+    assert!(fields[5].bytes().any(|b| b != b'0'));
+    assert!(rows[9].starts_with("error "));
     let restored = run(b"load-session mix\nstate 0\nrender-pcm\nnote 0 69 127\nrender-pcm\nquit\n");
     let rows: Vec<_> = restored.lines().collect();
     assert_eq!(rows[0], "ok ok");

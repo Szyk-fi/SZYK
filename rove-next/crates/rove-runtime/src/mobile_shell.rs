@@ -236,6 +236,33 @@ impl Shell {
         })
     }
 
+    /// One bounded, validated scene for the exact focused installed release.
+    /// Full normalized state is included so artwork can bind off-page controls.
+    pub fn visual(&mut self, host: &Host) -> Result<String, Error> {
+        use std::fmt::Write as _;
+        let view = self.snapshot(host)?;
+        let (_, package, ..) = host
+            .instances()
+            .find(|i| i.0 == view.instance)
+            .ok_or(Error::NoFocus)?;
+        let ui = package.ui();
+        let theme = ui.and_then(|ui| ui.theme()).map_or("-", |t| t.key());
+        let mut result = format!("visual {} {} {theme}|", view.generation, view.instance);
+        let state = host.state(view.instance).ok_or(Error::NoFocus)?;
+        for (index, control) in controls(state).iter().enumerate() {
+            if index != 0 {
+                result.push(' ');
+            }
+            let _ = write!(result, "{}={}", control.id, control.normalized);
+        }
+        if let Some(ui) = ui {
+            for shape in ui.artwork() {
+                let _ = write!(result, "|{}", shape.encode());
+            }
+        }
+        Ok(result)
+    }
+
     fn checked(&mut self, host: &Host, generation: u64) -> Result<View, Error> {
         let view = self.snapshot(host)?;
         if view.generation != generation {

@@ -17,16 +17,16 @@ final class SessionPipe {
         try process.run()
     }
 
-    private func readLine() throws -> String {
+    private func readLine(maxBytes: Int) throws -> String {
         while true {
             if let end = pending.firstIndex(of: 10) {
-                guard end < 8192, let line = String(data: pending[..<end], encoding: .utf8) else {
+                guard pending.distance(from: pending.startIndex, to: end) < maxBytes, let line = String(data: pending[..<end], encoding: .utf8) else {
                     throw HostError(message: "Invalid session response")
                 }
                 pending.removeSubrange(...end)
                 return line
             }
-            guard pending.count < 8192,
+            guard pending.count < maxBytes,
                   let bytes = try output.fileHandleForReading.read(upToCount: 4096),
                   !bytes.isEmpty else {
                 throw HostError(message: "Session process ended or returned an oversized response")
@@ -45,7 +45,7 @@ final class SessionPipe {
                         throw HostError(message: "Invalid session command")
                     }
                     try input.fileHandleForWriting.write(contentsOf: Data((command + "\n").utf8))
-                    replies.append(try readLine())
+                    replies.append(try readLine(maxBytes: command == "visual" ? 65536 : 8192))
                 }
                 return replies
             }
@@ -152,7 +152,50 @@ struct SessionSystem {
     }
 }
 
+struct SessionVisual {
+    let generation: UInt64
+    let instance: UInt64
+    let theme: String?
+    let values: [String: Double]
+    let shapes: [ArtShape]
+
+    static func parse(_ line: String) -> SessionVisual? {
+        guard line.utf8.count < 65536 else { return nil }
+        let sections = line.split(separator: "|", omittingEmptySubsequences: false)
+        guard sections.count >= 2, sections.count <= ArtShape.maximum + 2 else { return nil }
+        let h = sections[0].split(separator: " ")
+        guard h.count == 5, h[0] == "ok", h[1] == "visual",
+              let generation = UInt64(h[2]), let instance = UInt64(h[3]),
+              h[4] == "-" || CartridgePages.themes.contains(String(h[4])) else { return nil }
+        var values: [String: Double] = [:]
+        let controls = sections[1].split(separator: " ")
+        guard controls.count <= 256 else { return nil }
+        for item in controls {
+            let pair = item.split(separator: "=", omittingEmptySubsequences: false)
+            guard pair.count == 2, !pair[0].isEmpty,
+                  let value = Double(pair[1]), (0...1).contains(value),
+                  values[String(pair[0])] == nil else { return nil }
+            values[String(pair[0])] = value
+        }
+        guard let shapes = ArtShape.scene(sections.dropFirst(2).joined(separator: "\n"),
+                                          keys: Set(values.keys)) else { return nil }
+        return SessionVisual(generation: generation, instance: instance,
+                             theme: h[4] == "-" ? nil : String(h[4]), values: values, shapes: shapes)
+    }
+}
+
 enum SessionProtocol {
+    static func telemetry(_ line: String) -> ArtTelemetry? {
+        let f = line.split(separator: " ")
+        guard f.count == 6, f[0] == "ok", f[1] == "telemetry",
+              let frames = UInt64(f[2]), let peak = Double(f[3]), let rms = Double(f[4]),
+              (0...1).contains(peak), (0...1).contains(rms),
+              let bins = floats(f[5], count: 513),
+              bins.allSatisfy({ $0 >= 0 }) else { return nil }
+        return ArtTelemetry(peak: peak, rms: rms, spectrum: bins.map(Double.init),
+                            milliseconds: Double(frames) / 48)
+    }
+
     static func master(_ line: String) -> Double? {
         let f = line.split(separator: " ")
         guard f.count == 3, f[0] == "ok", f[1] == "master",
@@ -182,8 +225,14 @@ enum SessionProtocol {
     static func pcm(_ line: String) -> [Float]? {
         let f = line.split(separator: " ")
         guard f.count == 5, f[0] == "ok", f[1] == "pcm1", f[2] == "48000", f[3] == "128",
-              f[4].utf8.count == 2048 else { return nil }
-        let bytes = Array(f[4].utf8)
+              let samples = floats(f[4], count: 256),
+              samples.allSatisfy({ abs($0) <= 1 }) else { return nil }
+        return samples
+    }
+
+    private static func floats(_ hex: Substring, count: Int) -> [Float]? {
+        guard hex.utf8.count == count * 8 else { return nil }
+        let bytes = Array(hex.utf8)
         func digit(_ b: UInt8) -> UInt32? {
             if (48...57).contains(b) { return UInt32(b - 48) }
             if (97...102).contains(b) { return UInt32(b - 87) }
@@ -191,7 +240,7 @@ enum SessionProtocol {
             return nil
         }
         var samples: [Float] = []
-        samples.reserveCapacity(256)
+        samples.reserveCapacity(count)
         for offset in stride(from: 0, to: bytes.count, by: 8) {
             var bits: UInt32 = 0
             for i in 0..<4 {
@@ -199,7 +248,7 @@ enum SessionProtocol {
                 bits |= (hi * 16 + lo) << (i * 8)
             }
             let sample = Float(bitPattern: bits)
-            guard sample.isFinite, abs(sample) <= 1 else { return nil }
+            guard sample.isFinite else { return nil }
             samples.append(sample)
         }
         return samples

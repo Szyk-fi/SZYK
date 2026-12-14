@@ -2,6 +2,7 @@
 use rove_runtime::{
     app_host::{snapshot, Host},
     cartridge_store::Store,
+    host_transport::VisualMeter,
     launcher_view::Orientation,
     mobile_shell::Shell,
     registry::Registry,
@@ -36,6 +37,7 @@ fn command(
     registry: &Registry,
     store: &Store,
     checkpoints: &Path,
+    meter: &mut VisualMeter,
     line: &str,
 ) -> Result<String, String> {
     let fields: Vec<_> = line.split_ascii_whitespace().collect();
@@ -116,6 +118,7 @@ fn command(
             let candidate = snapshot::load_recovery(registry, store, checkpoints).map_err(error)?;
             *host = candidate;
             shell.session_replaced();
+            meter.reset();
         }
         ["load-session", label] if valid_id(label) => {
             if !host.is_pristine() {
@@ -129,6 +132,7 @@ fn command(
             .map_err(error)?;
             *host = candidate;
             shell.session_replaced();
+            meter.reset();
         }
         ["orientation", value] => {
             let orientation = match *value {
@@ -207,7 +211,11 @@ fn command(
         ["ui-action", generation, action] => shell
             .action(host, registry, number(generation)?, action)
             .map_err(error)?,
-        ["render-pcm"] => return rove_runtime::host_transport::pcm(host).map_err(error),
+        ["visual"] => return shell.visual(host).map_err(error),
+        ["telemetry"] => return meter.reply().ok_or_else(|| "analysis unavailable".into()),
+        ["render-pcm"] => {
+            return rove_runtime::host_transport::pcm_with_meter(host, meter).map_err(error)
+        }
         ["render"] => {
             let mut l = [0.0; TARGET.max_frames];
             let mut r = [0.0; TARGET.max_frames];
@@ -265,6 +273,7 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
     }
     let mut host = Host::new().map_err(error)?;
     let mut shell = Shell::new(Orientation::Landscape);
+    let mut meter = VisualMeter::new().ok_or("cannot initialize preview analysis")?;
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
     loop {
@@ -286,7 +295,15 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
         if line == "quit" {
             return Ok(());
         }
-        match command(&mut host, &mut shell, registry, &store, checkpoints, line) {
+        match command(
+            &mut host,
+            &mut shell,
+            registry,
+            &store,
+            checkpoints,
+            &mut meter,
+            line,
+        ) {
             Ok(reply) => writeln!(output, "ok {reply}"),
             Err(e) => writeln!(output, "error {}", e.replace(['\n', '\r'], " ")),
         }
