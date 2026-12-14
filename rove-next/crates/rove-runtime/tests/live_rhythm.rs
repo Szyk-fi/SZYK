@@ -23,10 +23,9 @@ impl Drop for Fixture {
 }
 
 fn fixture(label: &str) -> (Fixture, Registry, Store) {
-    let dir = Fixture(std::env::temp_dir().join(format!(
-        "rove-live-rhythm-{label}-{}",
-        std::process::id()
-    )));
+    let dir = Fixture(
+        std::env::temp_dir().join(format!("rove-live-rhythm-{label}-{}", std::process::id())),
+    );
     fs::create_dir(&dir.0).expect("directory");
     let registry = builtins::registry().expect("registry");
     let store = Store::open(&dir.0).expect("store");
@@ -106,7 +105,9 @@ fn live_clock_drives_real_audio_and_restores_stopped() {
     assert_eq!(state.frame, 0);
     assert!(render(&mut restored, 128).iter().all(|v| *v == [0.0; 2]));
     restored.rhythm_start().expect("restart");
-    assert!(render(&mut restored, 128).iter().any(|v| v[0].abs() > 0.001));
+    assert!(render(&mut restored, 128)
+        .iter()
+        .any(|v| v[0].abs() > 0.001));
     let mut l = [0.42; 128];
     let mut r = [0.42; 127];
     let frame = restored.rhythm_status().expect("state").frame;
@@ -181,7 +182,12 @@ fn host_protocol_controls_live_clock_and_pcm() {
     let request = format!(
         "launch foundry_spatial_kit 1\nrhythm-load 0 {scene}\nrhythm-status\nrhythm-start\nrender-pcm\nrhythm-status\nrhythm-stop\nsave-session beat\nquit\n"
     );
-    child.stdin.take().expect("stdin").write_all(request.as_bytes()).expect("commands");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(request.as_bytes())
+        .expect("commands");
     let output = child.wait_with_output().expect("output");
     assert!(output.status.success());
     let reply = String::from_utf8(output.stdout).expect("utf8");

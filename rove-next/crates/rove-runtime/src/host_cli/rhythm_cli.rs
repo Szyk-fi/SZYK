@@ -8,7 +8,9 @@ use std::fmt::Write as _;
 pub(super) fn command(host: &mut Host, line: &str) -> Result<String, String> {
     let fields: Vec<_> = line.split_ascii_whitespace().collect();
     match fields.as_slice() {
-        ["rhythm-bind", id] => host.rhythm_bind(number(id)?, rhythm::starter_scene()).map_err(error)?,
+        ["rhythm-bind", id] => host
+            .rhythm_bind(number(id)?, rhythm::starter_scene())
+            .map_err(error)?,
         ["rhythm-load", id, hex] => host
             .rhythm_bind(number(id)?, rhythm::parse_scene(hex).map_err(error)?)
             .map_err(error)?,
@@ -17,20 +19,35 @@ pub(super) fn command(host: &mut Host, line: &str) -> Result<String, String> {
         ["rhythm-stop"] => host.rhythm_stop(),
         ["rhythm-tempo", bpm] => host.rhythm_bpm(number(bpm)?).map_err(error)?,
         ["rhythm-context", morph, density, chaos, tension] => {
-            let mut context = host.rhythm_status().ok_or("no rhythm binding")?.scene.pattern.context;
+            let mut context = host
+                .rhythm_status()
+                .ok_or("no rhythm binding")?
+                .scene
+                .pattern
+                .context;
             context.morph = number(morph)?;
             context.conductor.density = number(density)?;
             context.conductor.chaos = number(chaos)?;
             context.conductor.tension = number(tension)?;
             host.rhythm_context(context).map_err(error)?;
         }
-        ["rhythm-texture", lane, rate, scatter, swell] => host.rhythm_texture(number(lane)?, Settings {
-            rate: number(rate)?,
-            scatter: number(scatter)?,
-            swell: number(swell)?,
-        }).map_err(error)?,
-        ["rhythm-lane", lane, side, mode, steps, hits, rot, chance, accent, ratchet, nudge, human] => {
-            let mut pattern = host.rhythm_status().ok_or("no rhythm binding")?.scene.pattern;
+        ["rhythm-texture", lane, rate, scatter, swell] => host
+            .rhythm_texture(
+                number(lane)?,
+                Settings {
+                    rate: number(rate)?,
+                    scatter: number(scatter)?,
+                    swell: number(swell)?,
+                },
+            )
+            .map_err(error)?,
+        ["rhythm-lane", lane, side, mode, steps, hits, rot, chance, accent, ratchet, nudge, human] =>
+        {
+            let mut pattern = host
+                .rhythm_status()
+                .ok_or("no rhythm binding")?
+                .scene
+                .pattern;
             let index: usize = number(lane)?;
             let target = pattern.lanes.get_mut(index).ok_or("invalid lane")?;
             target.mode = number(mode)?;
@@ -52,13 +69,20 @@ pub(super) fn command(host: &mut Host, line: &str) -> Result<String, String> {
             host.rhythm_pattern(pattern).map_err(error)?;
         }
         ["rhythm-swing", swing] => {
-            let mut pattern = host.rhythm_status().ok_or("no rhythm binding")?.scene.pattern;
+            let mut pattern = host
+                .rhythm_status()
+                .ok_or("no rhythm binding")?
+                .scene
+                .pattern;
             pattern.swing = number(swing)?;
             host.rhythm_pattern(pattern).map_err(error)?;
         }
         ["rhythm-scene"] => {
             let status = host.rhythm_status().ok_or("no rhythm binding")?;
-            return Ok(format!("rhythm-scene {}", rhythm::scene_hex(status.scene).map_err(error)?));
+            return Ok(format!(
+                "rhythm-scene {}",
+                rhythm::scene_hex(status.scene).map_err(error)?
+            ));
         }
         ["rhythm-status"] => {
             let mut reply = if let Some(status) = host.rhythm_status() {

@@ -63,7 +63,10 @@ pub fn starter_scene() -> Scene {
             ..Gen::new(16, (hits + 2).min(16), 0)
         };
     }
-    Scene { bpm: 120.0, pattern }
+    Scene {
+        bpm: 120.0,
+        pattern,
+    }
 }
 
 fn encode_hex(bytes: &[u8]) -> String {
@@ -95,7 +98,8 @@ pub fn parse_scene(text: &str) -> Result<Scene, Error> {
 
 impl Binding {
     fn new(id: Id, scene: Scene, settings: [Settings; LANES]) -> Result<Self, Error> {
-        let clock = RhythmClock::new(TARGET.sample_rate, scene.bpm, scene.pattern).map_err(error)?;
+        let clock =
+            RhythmClock::new(TARGET.sample_rate, scene.bpm, scene.pattern).map_err(error)?;
         let mut binding = Self {
             id,
             scene,
@@ -111,8 +115,8 @@ impl Binding {
     fn reset_clouds(&mut self) -> Result<(), Error> {
         for (i, settings) in self.settings.iter().copied().enumerate() {
             let seed = self.scene.pattern.context.seed.wrapping_add(i as u32);
-            let cloud = Cloud::new(settings, TARGET.sample_rate, seed)
-                .ok_or(Error::InvalidPerformance)?;
+            let cloud =
+                Cloud::new(settings, TARGET.sample_rate, seed).ok_or(Error::InvalidPerformance)?;
             self.clouds[i] = Some(cloud);
         }
         Ok(())
@@ -205,7 +209,10 @@ impl Binding {
 
 impl Host {
     pub fn rhythm_targets(&self) -> impl Iterator<Item = Id> + '_ {
-        self.instances.keys().copied().filter(|&id| self.accepts_percussion(id))
+        self.instances
+            .keys()
+            .copied()
+            .filter(|&id| self.accepts_percussion(id))
     }
 
     pub fn rhythm_bind(&mut self, id: Id, scene: Scene) -> Result<(), Error> {
@@ -299,12 +306,25 @@ impl Host {
     }
 
     pub(super) fn rhythm_snapshot(&self) -> Result<Option<String>, Error> {
-        self.rhythm.as_ref().map(|b| {
-            Ok(format!("rhythm {} {} {}", b.id, scene_hex(b.scene)?, b.settings_hex()))
-        }).transpose()
+        self.rhythm
+            .as_ref()
+            .map(|b| {
+                Ok(format!(
+                    "rhythm {} {} {}",
+                    b.id,
+                    scene_hex(b.scene)?,
+                    b.settings_hex()
+                ))
+            })
+            .transpose()
     }
 
-    pub(super) fn restore_rhythm(&mut self, id: Id, scene: &str, texture: &str) -> Result<(), Error> {
+    pub(super) fn restore_rhythm(
+        &mut self,
+        id: Id,
+        scene: &str,
+        texture: &str,
+    ) -> Result<(), Error> {
         let bytes = decode_hex::<TEXTURE_BYTES>(texture)?;
         let mut settings = [DEFAULT_TEXTURE; LANES];
         for (s, chunk) in settings.iter_mut().zip(bytes.chunks_exact(12)) {
@@ -320,7 +340,11 @@ impl Host {
         self.bind_rhythm(id, parse_scene(scene)?, settings)
     }
 
-    pub(super) fn render_rhythm(&mut self, left: &mut [f32], right: &mut [f32]) -> Result<(), Error> {
+    pub(super) fn render_rhythm(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) -> Result<(), Error> {
         if left.len() != right.len() || left.len() > TARGET.max_frames {
             return Err(Error::InvalidBlock);
         }
@@ -334,17 +358,23 @@ impl Host {
         let Some(state) = self.state(binding.id) else {
             return Err(Error::UnknownInstance);
         };
-        const MUTE: [&str; LANES] = ["l1_mute", "l2_mute", "l3_mute", "l4_mute", "l5_mute", "l6_mute", "l7_mute", "l8_mute"];
-        const SOLO: [&str; LANES] = ["l1_solo", "l2_solo", "l3_solo", "l4_solo", "l5_solo", "l6_solo", "l7_solo", "l8_solo"];
+        const MUTE: [&str; LANES] = [
+            "l1_mute", "l2_mute", "l3_mute", "l4_mute", "l5_mute", "l6_mute", "l7_mute", "l8_mute",
+        ];
+        const SOLO: [&str; LANES] = [
+            "l1_solo", "l2_solo", "l3_solo", "l4_solo", "l5_solo", "l6_solo", "l7_solo", "l8_solo",
+        ];
         let solo = SOLO.iter().any(|key| state.get(key).unwrap_or(0.0) >= 0.5);
         let audible = std::array::from_fn(|i| {
             state.get(MUTE[i]).unwrap_or(0.0) < 0.5
                 && (!solo || state.get(SOLO[i]).unwrap_or(0.0) >= 0.5)
         });
         let mut events = [EMPTY; MAX_PERCUSSION_STRIKES];
-        let result = binding.events(left.len(), audible, &mut events).and_then(|count| {
-            self.render_with_percussion(left, right, binding.id, &events[..count])
-        });
+        let result = binding
+            .events(left.len(), audible, &mut events)
+            .and_then(|count| {
+                self.render_with_percussion(left, right, binding.id, &events[..count])
+            });
         if result.is_err() {
             binding.clock.stop();
         }

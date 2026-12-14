@@ -19,8 +19,8 @@ use std::{
 mod modulation;
 mod monitor;
 mod performance;
-mod routing;
 pub mod rhythm;
+mod routing;
 pub mod snapshot;
 pub use modulation::{Modulation, MAX_MODULATIONS};
 pub use monitor::Hear;
