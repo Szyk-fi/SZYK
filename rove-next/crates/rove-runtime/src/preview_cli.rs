@@ -7,7 +7,7 @@ use rove_runtime::{
 };
 use std::{fs::OpenOptions, io::Write, path::Path};
 
-pub const USAGE: &str = "preview <catalog STORE | describe STORE ID RELEASE | save-preset STORE ID RELEASE PATH [KEY=NORMALIZED ...] | load-preset STORE ID RELEASE PATH | rack-describe STORE | rack-stream STORE | stream STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
+pub const USAGE: &str = "preview <catalog STORE | describe STORE ID RELEASE | ui STORE ID RELEASE | action STORE ID RELEASE ACTION [KEY=NORMALIZED ...] | save-preset STORE ID RELEASE PATH [KEY=NORMALIZED ...] | load-preset STORE ID RELEASE PATH | rack-describe STORE | rack-stream STORE | stream STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
 
 pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
     let [command, root, rest @ ..] = args else {
@@ -30,6 +30,34 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
                 .map_err(|e| format!("{e:?}"))?;
             let state = cartridge.launch();
             describe(&state);
+        }
+        ("ui", [id, release]) => {
+            let cartridge = store.get(registry, id, release.parse().map_err(|_| USAGE.to_owned())?)
+                .map_err(|e| format!("{e:?}"))?;
+            if let Some(ui) = cartridge.ui() {
+                for page in ui.pages() {
+                    println!("page\t{}\t{}", page.id, page.title);
+                    for key in &page.controls {
+                        println!("member\t{}\t{key}", page.id);
+                    }
+                }
+                for action in ui.actions() {
+                    println!("action\t{}\t{}", action.id, action.title);
+                }
+            }
+        }
+        ("action", [id, release, action, controls @ ..]) => {
+            let cartridge = store.get(registry, id, release.parse().map_err(|_| USAGE.to_owned())?)
+                .map_err(|e| format!("{e:?}"))?;
+            let ui = cartridge.ui().ok_or("Cartridge has no actions")?;
+            let values = parse_controls(controls)?;
+            let state = cartridge_preset::from_controls(&cartridge, &values).map_err(|e| format!("{e:?}"))?;
+            let candidate = ui.execute(action, &state).map_err(|e| format!("{e:?}"))?;
+            for c in launcher_view::controls(&candidate) {
+                if state.get(c.id) != Some(c.value) {
+                    println!("change\t{}\t{}", c.id, c.normalized);
+                }
+            }
         }
         ("save-preset", [id, release, path, controls @ ..]) => {
             let release = release.parse().map_err(|_| USAGE.to_owned())?;

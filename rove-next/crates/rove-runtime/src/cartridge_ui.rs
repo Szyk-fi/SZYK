@@ -108,6 +108,7 @@ impl Ui {
     /// Every engine control must be visible exactly once across all pages.
     /// Action instructions can affect only validated live controls.
     pub fn decode(descriptor: &'static Descriptor, text: &str) -> Result<Self, Error> {
+        if text.len() > crate::cartridge::MAX_BYTES { return Err(Error::Capacity); }
         let mut lines = text.lines();
         if lines.next() != Some("ROVE-UI 1") {
             return Err(Error::Format);
