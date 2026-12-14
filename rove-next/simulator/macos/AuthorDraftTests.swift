@@ -62,6 +62,30 @@ struct AuthorDraftTests {
         precondition(CartridgePages.parse(layout, keys: ["gain", "decay"])?.widgets["gain"] == "knob")
         precondition(CartridgePages.parse(layout + [["theme", "ice"]], keys: ["gain", "decay"]) == nil)
         precondition(CartridgePages.parse(layout + [["widget", "unknown", "knob"]], keys: ["gain", "decay"]) == nil)
-        print("Author catalog, pages, actions, visuals and source reopening passed")
+        let art = "rect 0 0 1000 1000 ABCDEF\nbar 10 20 800 50 ff9900 gain"
+        styled.artworkText = art
+        guard let artSource = styled.source(), let scene = ArtShape.scene(art, keys: ["gain"]) else {
+            fatalError("art source")
+        }
+        precondition(artSource.contains("ROVE-UI 3\n"))
+        precondition(scene[0].source == "rect 0 0 1000 1000 abcdef")
+        precondition(scene[1].width(values: ["gain": 0.25]) == 200)
+        precondition(scene[1].width(values: ["gain": 1.5]) == 800)
+        precondition(scene[1].width(values: ["gain": .nan]) == 0)
+        precondition(scene[1].width(values: [:]) == 0)
+        let reopenedArt = AuthorDraft.reopen(artSource.split(separator: "\n").map { [String($0)] }, engines: engines)
+        precondition(reopenedArt?.source() == artSource)
+        precondition(CartridgePages.parse(layout + [["art", scene[1].source]], keys: ["gain", "decay"])?.artwork == [scene[1]])
+        for bad in ["rect 990 0 20 1 ffffff", "rect 0 0 0 1 ffffff", "line 1 1 1 1 ffffff",
+                    "bar 0 0 1 1 ffffff missing", "rect 0 0 1 1 #ffffff",
+                    "rect 0 0 1 1 ffffff extra", "rect -1 0 1 1 ffffff"] {
+            precondition(ArtShape.scene(bad, keys: ["gain"]) == nil)
+        }
+        let maxScene = Array(repeating: "rect 0 0 1 1 ffffff", count: 32)
+        precondition(ArtShape.scene(maxScene.joined(separator: "\n"), keys: [])?.count == 32)
+        precondition(ArtShape.scene((maxScene + [maxScene[0]]).joined(separator: "\n"), keys: []) == nil)
+        styled.artworkText = "bar 0 0 1 1 ffffff unknown"
+        precondition(styled.source() == nil)
+        print("Author catalog, pages, actions, visuals, artwork and source reopening passed")
     }
 }

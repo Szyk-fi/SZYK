@@ -7,6 +7,8 @@ use std::{
     fmt::Write as _,
 };
 
+pub use crate::cartridge_art::{Theme, Widget};
+
 pub const MAX_PAGES: usize = 16;
 pub const MAX_ACTIONS: usize = 32;
 pub const MAX_STEPS: usize = 16;
@@ -64,62 +66,6 @@ pub struct Action {
     pub id: String,
     pub title: String,
     steps: Vec<Step>,
-}
-
-/// Renderer-independent, host-owned visual tokens.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Theme {
-    Mint,
-    Amber,
-    Ice,
-    Magenta,
-    Mono,
-}
-
-impl Theme {
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "mint" => Some(Self::Mint),
-            "amber" => Some(Self::Amber),
-            "ice" => Some(Self::Ice),
-            "magenta" => Some(Self::Magenta),
-            "mono" => Some(Self::Mono),
-            _ => None,
-        }
-    }
-
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Mint => "mint",
-            Self::Amber => "amber",
-            Self::Ice => "ice",
-            Self::Magenta => "magenta",
-            Self::Mono => "mono",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Widget {
-    Slider,
-    Knob,
-}
-
-impl Widget {
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "slider" => Some(Self::Slider),
-            "knob" => Some(Self::Knob),
-            _ => None,
-        }
-    }
-
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Slider => "slider",
-            Self::Knob => "knob",
-        }
-    }
 }
 
 #[derive(Clone, Debug)]

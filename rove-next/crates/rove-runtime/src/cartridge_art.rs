@@ -95,3 +95,59 @@ impl Shape {
         text
     }
 }
+
+/// Renderer-independent, host-owned visual tokens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Theme {
+    Mint,
+    Amber,
+    Ice,
+    Magenta,
+    Mono,
+}
+
+impl Theme {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "mint" => Some(Self::Mint),
+            "amber" => Some(Self::Amber),
+            "ice" => Some(Self::Ice),
+            "magenta" => Some(Self::Magenta),
+            "mono" => Some(Self::Mono),
+            _ => None,
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Mint => "mint",
+            Self::Amber => "amber",
+            Self::Ice => "ice",
+            Self::Magenta => "magenta",
+            Self::Mono => "mono",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Widget {
+    Slider,
+    Knob,
+}
+
+impl Widget {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "slider" => Some(Self::Slider),
+            "knob" => Some(Self::Knob),
+            _ => None,
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Slider => "slider",
+            Self::Knob => "knob",
+        }
+    }
+}

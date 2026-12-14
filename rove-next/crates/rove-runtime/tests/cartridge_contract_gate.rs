@@ -89,6 +89,7 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
         "stereo_reverb",
         "adsr_performance",
         "amber_envelope",
+        "graphic_poly",
     ] {
         assert!(
             identities.contains(&(id.to_owned(), 1)),
