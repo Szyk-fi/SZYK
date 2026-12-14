@@ -192,3 +192,24 @@ fn offline_cli_build_edit_and_failed_edit_leave_original_file_unchanged() {
     assert!(text.contains("audio\t1\t2\t0"));
     assert!(text.contains("out\t2"));
 }
+
+#[test]
+fn builder_catalog_exposes_real_port_types_and_opt_in_modulation() {
+    let f = Fixture::new();
+    let result = Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+        .args(["arrangement", "catalog", f.path.to_str().expect("path")])
+        .output()
+        .expect("command");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let text = String::from_utf8(result.stdout).expect("text");
+    assert!(text.contains("package\tadsr\t1\tADSR\t0\t0\n"));
+    assert!(text.contains("port\tadsr\t1\tin\tgate\tGate\n"));
+    assert!(text.contains("port\tadsr\t1\tout\tenvelope\tCv\n"));
+    assert!(text.contains("mod-target\treference_poly\t1\tgain\n"));
+    assert!(!text.contains("mod-target\tstereo_delay"));
+    assert!(!text.contains("mod-target\tstereo_reverb"));
+}

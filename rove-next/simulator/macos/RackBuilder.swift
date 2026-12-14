@@ -2,7 +2,7 @@ import SwiftUI
 
 struct RackBuilder: View {
     let packages: [RackPackage]
-    let publish: ([String]) -> Bool
+    let publish: ([String]) -> String?
     @Environment(\.dismiss) private var dismiss
     @State private var draft = RackDraft()
     @State private var packageID = ""
@@ -151,8 +151,8 @@ struct RackBuilder: View {
                 Spacer()
                 Button("SAVE & OPEN") {
                     guard let ops = draft.operations() else { return }
-                    if publish(ops) { dismiss() }
-                    else { message = "Not saved. Check the host error; your draft is retained." }
+                    if let error = publish(ops) { message = error }
+                    else { dismiss() }
                 }.buttonStyle(.borderedProminent).disabled(draft.operations() == nil)
             }
         }

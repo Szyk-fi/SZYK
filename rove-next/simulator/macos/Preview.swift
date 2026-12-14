@@ -197,7 +197,7 @@ final class PreviewModel: ObservableObject {
         } catch { status = error.localizedDescription }
     }
 
-    func publishArrangement(_ operations: [String]) -> Bool {
+    func publishArrangement(_ operations: [String]) -> String? {
         do {
             let folder = URL(fileURLWithPath: store).deletingLastPathComponent()
                 .appendingPathComponent("arrangements", isDirectory: true)
@@ -206,15 +206,15 @@ final class PreviewModel: ObservableObject {
             panel.directoryURL = folder
             panel.nameFieldStringValue = "new-rack.rovearr"
             panel.message = "Save a new validated arrangement"
-            guard panel.runModal() == .OK, var url = panel.url else { return false }
+            guard panel.runModal() == .OK, var url = panel.url else { return "Save cancelled; draft retained." }
             if url.pathExtension != "rovearr" { url.appendPathExtension("rovearr") }
             _ = try run(["arrangement", "build", store, url.path] + operations)
             select(Tile(id: url.path, release: "1", title: url.deletingPathExtension().lastPathComponent,
                         icon: "Synth", engine: "arrangement"))
-            return selected?.id == url.path
+            return selected?.id == url.path ? nil : "Saved but could not open: " + status
         } catch {
             status = error.localizedDescription
-            return false
+            return status
         }
     }
 
