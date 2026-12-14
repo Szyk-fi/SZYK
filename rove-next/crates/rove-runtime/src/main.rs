@@ -5,6 +5,7 @@ mod cartridge_cli;
 mod dsp_cli;
 mod host_cli;
 mod preview_cli;
+mod sample_cli;
 use rove_runtime::builtins;
 use std::process::ExitCode;
 
@@ -26,15 +27,17 @@ fn main() -> ExitCode {
             "dsp" => dsp_cli::run(rest),
             "host" => host_cli::run(&registry, rest),
             "preview" => preview_cli::run(&registry, rest),
+            "sample" => sample_cli::run(rest),
             _ => Err(format!(
-                "{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                 cartridge_cli::USAGE,
                 preview_cli::USAGE,
                 arrangement_cli::USAGE,
                 author_cli::USAGE,
                 host_cli::USAGE,
                 dsp_cli::USAGE,
-                audio_probe_cli::USAGE
+                audio_probe_cli::USAGE,
+                sample_cli::USAGE
             )),
         };
         return match result {
