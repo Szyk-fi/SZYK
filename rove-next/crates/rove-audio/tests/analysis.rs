@@ -5,7 +5,9 @@ fn antiphase_tone_preserves_pitch_and_spectral_energy() {
     let rate = 48000;
     let frames = (0..12000)
         .map(|i| {
-            let value = (core::f64::consts::TAU * 440.0 * f64::from(i) / f64::from(rate)).sin() as f32 * 0.5;
+            let value = (core::f64::consts::TAU * 440.0 * f64::from(i) / f64::from(rate)).sin()
+                as f32
+                * 0.5;
             [value, -value]
         })
         .collect();

@@ -13,7 +13,8 @@ fn descriptor(store: &MediaStore, id: &str, hash: u64) -> Result<Option<Descript
 }
 
 pub(super) fn run(root: &str, id: &str, hash: &str, candidates: &[String]) -> Result<(), String> {
-    if candidates.is_empty() || candidates.len() > MAX_CANDIDATES * 2
+    if candidates.is_empty()
+        || candidates.len() > MAX_CANDIDATES * 2
         || !candidates.len().is_multiple_of(2)
     {
         return Err("expected 1 to 16 candidate ID/checksum pairs".into());

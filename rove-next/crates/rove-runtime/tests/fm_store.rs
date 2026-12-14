@@ -14,16 +14,34 @@ fn immutable_library_search_and_identity() {
     assert_eq!(store.list().expect("list"), vec![entry.clone()]);
     assert_eq!(store.search("GLASS").expect("search").len(), 1);
     assert!(store.search("other").expect("search").is_empty());
-    assert_eq!(store.resolve("glass", entry.checksum, 0).expect("resolve"), patch);
-    assert!(matches!(store.resolve("glass", entry.checksum ^ 1, 0), Err(Error::Identity)));
-    assert!(matches!(store.resolve("glass", entry.checksum, 1), Err(Error::Index)));
+    assert_eq!(
+        store.resolve("glass", entry.checksum, 0).expect("resolve"),
+        patch
+    );
+    assert!(matches!(
+        store.resolve("glass", entry.checksum ^ 1, 0),
+        Err(Error::Identity)
+    ));
+    assert!(matches!(
+        store.resolve("glass", entry.checksum, 1),
+        Err(Error::Index)
+    ));
     assert!(matches!(store.install("glass", &bytes), Err(Error::Exists)));
-    assert!(matches!(store.install("../escape", &bytes), Err(Error::InvalidPath)));
-    assert!(matches!(store.install("broken", &[0; 163]), Err(Error::InvalidPatch)));
+    assert!(matches!(
+        store.install("../escape", &bytes),
+        Err(Error::InvalidPath)
+    ));
+    assert!(matches!(
+        store.install("broken", &[0; 163]),
+        Err(Error::InvalidPatch)
+    ));
     let bank = sysex::encode_bank(&[patch; 32], 0).expect("bank");
     let bank = store.install("bank", &bank).expect("install bank");
     assert_eq!(bank.voices, 32);
     assert_eq!(store.search("glass").expect("search").len(), 33);
-    assert_eq!(store.resolve("bank", bank.checksum, 31).expect("resolve"), patch);
+    assert_eq!(
+        store.resolve("bank", bank.checksum, 31).expect("resolve"),
+        patch
+    );
     fs::remove_dir_all(dir).expect("cleanup");
 }

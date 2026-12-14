@@ -46,19 +46,22 @@ pub(super) fn estimate(frames: &[[f32; 2]], rate: u32) -> Option<Pitch> {
     let mut curve = vec![1.0; max_lag + 1];
     let mut sum = 0.0;
     for (lag, normalized) in curve.iter_mut().enumerate().skip(1) {
-        let d = chunk[..count].iter().zip(&chunk[lag..lag + count]).map(|(a, b)| {
-            let delta = f64::from(a[channel]) - f64::from(b[channel]);
-            delta * delta
-        }).sum::<f64>();
+        let d = chunk[..count]
+            .iter()
+            .zip(&chunk[lag..lag + count])
+            .map(|(a, b)| {
+                let delta = f64::from(a[channel]) - f64::from(b[channel]);
+                delta * delta
+            })
+            .sum::<f64>();
         sum += d;
         if sum > 1e-20 {
             *normalized = d * lag as f64 / sum;
         }
     }
     // First sufficiently periodic trough avoids choosing arbitrary multiples.
-    let index = (min_lag..max_lag).find(|&i| {
-        curve[i] < 0.15 && curve[i] <= curve[i - 1] && curve[i] < curve[i + 1]
-    })?;
+    let index = (min_lag..max_lag)
+        .find(|&i| curve[i] < 0.15 && curve[i] <= curve[i - 1] && curve[i] < curve[i + 1])?;
     let (a, b, c) = (curve[index - 1], curve[index], curve[index + 1]);
     let denom = a - 2.0 * b + c;
     let offset = if denom.abs() > 1e-12 {

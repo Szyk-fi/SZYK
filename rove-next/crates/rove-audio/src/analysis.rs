@@ -64,8 +64,7 @@ fn levels(frames: &[[f32; 2]]) -> Features {
         peak,
         rms: ((ll + rr) / (2.0 * n)).sqrt(),
         dc: [l / n, r / n],
-        stereo_correlation: (denom > 1e-12)
-            .then(|| ((lr - l * r / n) / denom).clamp(-1.0, 1.0)),
+        stereo_correlation: (denom > 1e-12).then(|| ((lr - l * r / n) / denom).clamp(-1.0, 1.0)),
         centroid_hz: None,
         bandwidth_hz: None,
         rolloff_hz: None,
@@ -152,7 +151,11 @@ impl Spectral {
         if self.windows > 0 {
             let centroid = self.moment / self.power;
             features.centroid_hz = Some(centroid);
-            features.bandwidth_hz = Some((self.moment2 / self.power - centroid * centroid).max(0.0).sqrt());
+            features.bandwidth_hz = Some(
+                (self.moment2 / self.power - centroid * centroid)
+                    .max(0.0)
+                    .sqrt(),
+            );
             features.rolloff_hz = Some(self.rolloff / self.windows as f64);
             features.flatness = Some(self.flatness / self.windows as f64);
         }

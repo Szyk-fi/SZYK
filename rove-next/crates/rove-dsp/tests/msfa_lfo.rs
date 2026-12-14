@@ -1,10 +1,19 @@
-use rove_dsp::msfa::{lfo::{self, Lfo, Settings}, sine::Sine, tables::OCTAVE};
+use rove_dsp::msfa::{
+    lfo::{self, Lfo, Settings},
+    sine::Sine,
+    tables::OCTAVE,
+};
 
 #[test]
 fn six_waveforms_are_bounded_and_seeded() {
     let sine = Sine::new();
     for wave in 0..6 {
-        let settings = Settings { speed: 99, delay: 0, sync: true, wave };
+        let settings = Settings {
+            speed: 99,
+            delay: 0,
+            sync: true,
+            wave,
+        };
         let mut a = Lfo::new(settings, 48000).expect("lfo");
         let mut b = Lfo::new(settings, 48000).expect("lfo");
         a.keydown();
@@ -26,7 +35,16 @@ fn six_waveforms_are_bounded_and_seeded() {
 #[test]
 fn delay_and_pitch_controls_are_bounded() {
     let sine = Sine::new();
-    let mut lfo = Lfo::new(Settings { speed: 50, delay: 99, sync: false, wave: 4 }, 48000).expect("lfo");
+    let mut lfo = Lfo::new(
+        Settings {
+            speed: 50,
+            delay: 99,
+            sync: false,
+            wave: 4,
+        },
+        48000,
+    )
+    .expect("lfo");
     lfo.keydown();
     assert_eq!(lfo.tick(&sine).1, 0);
     let mut previous = 0;
@@ -49,7 +67,10 @@ fn delay_and_pitch_controls_are_bounded() {
 fn amplitude_extension_is_monotonic_and_disabled_at_zero_depth() {
     use rove_dsp::msfa::lfo::amplitude_attenuation;
 
-    assert_eq!(amplitude_attenuation(99, 3, OCTAVE, OCTAVE), Some(4 * OCTAVE));
+    assert_eq!(
+        amplitude_attenuation(99, 3, OCTAVE, OCTAVE),
+        Some(4 * OCTAVE)
+    );
     assert_eq!(amplitude_attenuation(0, 3, OCTAVE, OCTAVE), Some(0));
     assert_eq!(amplitude_attenuation(99, 0, OCTAVE, OCTAVE), Some(0));
     assert_eq!(amplitude_attenuation(99, 3, OCTAVE, 0), Some(0));

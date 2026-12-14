@@ -8,10 +8,14 @@ use rove_audio::sample::Sample;
 
 #[test]
 fn key_profiles_rotate_and_reject_insufficient_evidence() {
-    let c = [1.0, 0.0, 0.35, 0.0, 0.75, 0.4, 0.0, 0.8, 0.0, 0.35, 0.0, 0.3];
+    let c = [
+        1.0, 0.0, 0.35, 0.0, 0.75, 0.4, 0.0, 0.8, 0.0, 0.35, 0.0, 0.3,
+    ];
     let major = estimate(&c).expect("C major");
     assert_eq!((major.tonic, major.mode), (0, Mode::Major));
-    let mut minor = [1.0, 0.0, 0.35, 0.75, 0.0, 0.4, 0.0, 0.8, 0.35, 0.0, 0.3, 0.0];
+    let mut minor = [
+        1.0, 0.0, 0.35, 0.75, 0.0, 0.4, 0.0, 0.8, 0.35, 0.0, 0.3, 0.0,
+    ];
     minor.rotate_right(9);
     let minor = estimate(&minor).expect("A minor");
     assert_eq!((minor.tonic, minor.mode), (9, Mode::Minor));
@@ -44,8 +48,8 @@ fn descriptors_rank_similar_tones_and_reject_silence() {
     assert!(x.distance(&y) < x.distance(&z));
     assert!(tags(&a).contains(&Tag::Tonal));
     assert!(tags(&a).contains(&Tag::Short));
-    let silent = analyze(&Sample::new(48000, vec![[0.0; 2]; 8192]).expect("sample"))
-        .expect("analysis");
+    let silent =
+        analyze(&Sample::new(48000, vec![[0.0; 2]; 8192]).expect("sample")).expect("analysis");
     assert_eq!(tags(&silent), vec![Tag::Silent]);
     assert!(Descriptor::from_report(&silent).is_none());
     assert!(Descriptor::new([f64::NAN; DIMENSIONS]).is_none());
@@ -58,8 +62,13 @@ fn dense_classifier_matches_known_logits_and_rejects_bad_models() {
     let mut out = [0.0; MAX_HIDDEN];
     out[0] = 1.0;
     let model = Classifier::new(
-        FEATURE_VERSION, vec![weights], vec![0.0], vec![[0.0; MAX_HIDDEN], out], vec![0.0; 2],
-    ).expect("model");
+        FEATURE_VERSION,
+        vec![weights],
+        vec![0.0],
+        vec![[0.0; MAX_HIDDEN], out],
+        vec![0.0; 2],
+    )
+    .expect("model");
     let mut input = [0.0; DIMENSIONS];
     input[0] = 0.5;
     let input = Descriptor::new(input).expect("input");
@@ -67,14 +76,29 @@ fn dense_classifier_matches_known_logits_and_rejects_bad_models() {
     assert_eq!(result.class, 1);
     assert!((result.score - 0.7310585786300049).abs() < 1e-12);
     assert!((result.margin - 0.4621171572600098).abs() < 1e-12);
-    assert!(matches!(Classifier::new(
-        99, vec![weights], vec![0.0], vec![out; 2], vec![0.0; 2],
-    ), Err(Error::FeatureVersion)));
-    assert!(matches!(Classifier::new(
-        FEATURE_VERSION, vec![weights], vec![f64::NAN], vec![out; 2], vec![0.0; 2],
-    ), Err(Error::Coefficient)));
+    assert!(matches!(
+        Classifier::new(99, vec![weights], vec![0.0], vec![out; 2], vec![0.0; 2],),
+        Err(Error::FeatureVersion)
+    ));
+    assert!(matches!(
+        Classifier::new(
+            FEATURE_VERSION,
+            vec![weights],
+            vec![f64::NAN],
+            vec![out; 2],
+            vec![0.0; 2],
+        ),
+        Err(Error::Coefficient)
+    ));
     out[1] = 1.0;
-    assert!(matches!(Classifier::new(
-        FEATURE_VERSION, vec![weights], vec![0.0], vec![out; 2], vec![0.0; 2],
-    ), Err(Error::Shape)));
+    assert!(matches!(
+        Classifier::new(
+            FEATURE_VERSION,
+            vec![weights],
+            vec![0.0],
+            vec![out; 2],
+            vec![0.0; 2],
+        ),
+        Err(Error::Shape)
+    ));
 }

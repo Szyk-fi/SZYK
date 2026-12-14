@@ -52,16 +52,29 @@ impl Classifier {
         {
             return Err(Error::Shape);
         }
-        if !hidden.iter().flatten().chain(&hidden_bias)
-            .chain(output.iter().flatten()).chain(&output_bias).all(valid)
+        if !hidden
+            .iter()
+            .flatten()
+            .chain(&hidden_bias)
+            .chain(output.iter().flatten())
+            .chain(&output_bias)
+            .all(valid)
         {
             return Err(Error::Coefficient);
         }
         // Unused columns must be zero, avoiding ambiguous model semantics.
-        if output.iter().any(|row| row.iter().skip(hidden.len()).any(|&v| v != 0.0)) {
+        if output
+            .iter()
+            .any(|row| row.iter().skip(hidden.len()).any(|&v| v != 0.0))
+        {
             return Err(Error::Shape);
         }
-        Ok(Self { hidden, hidden_bias, output, output_bias })
+        Ok(Self {
+            hidden,
+            hidden_bias,
+            output,
+            output_bias,
+        })
     }
 
     pub fn classes(&self) -> usize {
@@ -71,8 +84,13 @@ impl Classifier {
     pub fn predict(&self, input: &Descriptor) -> Option<Prediction> {
         let mut hidden = [0.0; MAX_HIDDEN];
         for ((slot, weights), bias) in hidden.iter_mut().zip(&self.hidden).zip(&self.hidden_bias) {
-            *slot = (bias + weights.iter().zip(input.values()).map(|(w, x)| w * x).sum::<f64>())
-                .max(0.0);
+            *slot = (bias
+                + weights
+                    .iter()
+                    .zip(input.values())
+                    .map(|(w, x)| w * x)
+                    .sum::<f64>())
+            .max(0.0);
         }
         let mut scores = [0.0; MAX_CLASSES];
         let scores = scores.get_mut(..self.classes())?;
@@ -97,6 +115,10 @@ impl Classifier {
                 second = second.max(score);
             }
         }
-        Some(Prediction { class: best, score: first, margin: first - second })
+        Some(Prediction {
+            class: best,
+            score: first,
+            margin: first - second,
+        })
     }
 }

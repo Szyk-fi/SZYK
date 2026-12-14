@@ -63,7 +63,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
             let checksum = u64::from_str_radix(hash, 16).map_err(error)?;
             let sample = store.resolve(id, checksum).map_err(error)?;
             let report = analysis::analyze(&sample).ok_or("analysis unavailable")?;
-            println!("analysis1\t{id}\t{checksum:016x}\t{}\t{}", report.rate, report.frames);
+            println!(
+                "analysis1\t{id}\t{checksum:016x}\t{}\t{}",
+                report.rate, report.frames
+            );
             let f = report.features;
             println!("levels\t{}\t{}\t{}\t{}", f.peak, f.rms, f.dc[0], f.dc[1]);
             for (key, value) in [
@@ -87,7 +90,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 println!("chroma\t{i}\t{value}");
             }
             if let Some(key) = analysis::key::estimate(&report.chroma) {
-                println!("key\t{}\t{:?}\t{}\t{}", key.tonic, key.mode, key.score, key.margin);
+                println!(
+                    "key\t{}\t{:?}\t{}\t{}",
+                    key.tonic, key.mode, key.score, key.margin
+                );
             }
             for tag in analysis::characterize::tags(&report) {
                 println!("tag\t{}", tag.label());

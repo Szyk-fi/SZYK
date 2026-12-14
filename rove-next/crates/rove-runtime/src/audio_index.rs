@@ -151,7 +151,8 @@ impl Index {
     }
 
     pub fn tagged(&self, tag: Tag) -> impl Iterator<Item = &Entry> {
-        self.entries().filter(move |entry| entry.tags.contains(&tag))
+        self.entries()
+            .filter(move |entry| entry.tags.contains(&tag))
     }
 
     pub fn encode(&self) -> Result<String, Error> {

@@ -151,7 +151,9 @@ pub fn pitch_bend(value: u16) -> Option<i32> {
 /// MSFA's scalar DX7 implementation does not implement AMS. This
 /// monotonic approximation deliberately does not claim DX7 calibration.
 pub fn amplitude_attenuation(depth: u8, sensitivity: u8, wave: i32, delay: i32) -> Option<i32> {
-    if depth > 99 || sensitivity > 3 || !(0..=OCTAVE).contains(&wave)
+    if depth > 99
+        || sensitivity > 3
+        || !(0..=OCTAVE).contains(&wave)
         || !(0..=OCTAVE).contains(&delay)
     {
         return None;

@@ -21,7 +21,9 @@ use super::{
     fm::{Core, Operator, BLOCK, OPERATORS},
     lfo::{self, Lfo},
     sine::Sine,
-    tables::{key_level, oscillator_pitch, scale_level, scale_rate, scale_velocity, Tables, OCTAVE},
+    tables::{
+        key_level, oscillator_pitch, scale_level, scale_rate, scale_velocity, Tables, OCTAVE,
+    },
     Patch,
 };
 
@@ -120,8 +122,13 @@ impl Voice {
             return None;
         }
         let (wave, delay) = self.lfo.tick(sine);
-        let modulation = lfo::pitch_modulation(self.pitch_depth, self.pitch_sensitivity, wave, delay)?;
-        let pitch = self.pitch.tick().saturating_add(modulation).saturating_add(self.bend);
+        let modulation =
+            lfo::pitch_modulation(self.pitch_depth, self.pitch_sensitivity, wave, delay)?;
+        let pitch = self
+            .pitch
+            .tick()
+            .saturating_add(modulation)
+            .saturating_add(self.bend);
         for (((op, env), base), sensitivity) in self
             .operators
             .iter_mut()
@@ -130,11 +137,14 @@ impl Voice {
             .zip(self.amplitude_sensitivity)
         {
             op.gain_start = op.gain_end;
-            let attenuation = lfo::amplitude_attenuation(self.amplitude_depth, sensitivity, wave, delay)?;
+            let attenuation =
+                lfo::amplitude_attenuation(self.amplitude_depth, sensitivity, wave, delay)?;
             op.gain_end = tables.gain(env.tick() - 14 * OCTAVE - attenuation);
             op.increment = tables.increment(base.saturating_add(pitch));
         }
-        self.core.render(sine, self.algorithm, self.feedback, &mut self.operators).ok()
+        self.core
+            .render(sine, self.algorithm, self.feedback, &mut self.operators)
+            .ok()
     }
 
     pub fn set_bend(&mut self, value: u16) -> bool {

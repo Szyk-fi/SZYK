@@ -41,9 +41,20 @@ pub struct VoiceInfo {
 }
 
 pub fn name(patch: &FmPatch) -> String {
-    patch.name().into_iter().flatten().map(|&b| {
-        if (32..=126).contains(&b) { char::from(b) } else { '?' }
-    }).collect::<String>().trim_end().to_owned()
+    patch
+        .name()
+        .into_iter()
+        .flatten()
+        .map(|&b| {
+            if (32..=126).contains(&b) {
+                char::from(b)
+            } else {
+                '?'
+            }
+        })
+        .collect::<String>()
+        .trim_end()
+        .to_owned()
 }
 
 fn checksum(bytes: &[u8]) -> u64 {
@@ -61,8 +72,11 @@ pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
         return Err(Error::Capacity);
     }
     let mut data = Vec::new();
-    File::open(path).map_err(Error::Io)?.take(BANK_BYTES as u64 + 1)
-        .read_to_end(&mut data).map_err(Error::Io)?;
+    File::open(path)
+        .map_err(Error::Io)?
+        .take(BANK_BYTES as u64 + 1)
+        .read_to_end(&mut data)
+        .map_err(Error::Io)?;
     if data.len() > BANK_BYTES {
         return Err(Error::Capacity);
     }
@@ -76,10 +90,16 @@ pub struct Store {
 impl Store {
     pub fn open(root: &Path) -> Result<Self, Error> {
         fs::create_dir_all(root).map_err(Error::Io)?;
-        if !fs::symlink_metadata(root).map_err(Error::Io)?.file_type().is_dir() {
+        if !fs::symlink_metadata(root)
+            .map_err(Error::Io)?
+            .file_type()
+            .is_dir()
+        {
             return Err(Error::InvalidPath);
         }
-        Ok(Self { root: root.canonicalize().map_err(Error::Io)? })
+        Ok(Self {
+            root: root.canonicalize().map_err(Error::Io)?,
+        })
     }
 
     fn path(&self, id: &str) -> Result<PathBuf, Error> {
@@ -97,14 +117,20 @@ impl Store {
             if path.extension().and_then(|s| s.to_str()) != Some("syx") {
                 continue;
             }
-            let id = path.file_stem().and_then(|s| s.to_str())
-                .filter(|s| valid_id(s)).ok_or(Error::InvalidPath)?;
+            let id = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .filter(|s| valid_id(s))
+                .ok_or(Error::InvalidPath)?;
             let meta = fs::symlink_metadata(&path).map_err(Error::Io)?;
             if !meta.file_type().is_file() {
                 return Err(Error::InvalidPath);
             }
             total += meta.len();
-            if meta.len() > BANK_BYTES as u64 || total > MAX_STORE_BYTES || entries.len() >= MAX_BANKS {
+            if meta.len() > BANK_BYTES as u64
+                || total > MAX_STORE_BYTES
+                || entries.len() >= MAX_BANKS
+            {
                 return Err(Error::Capacity);
             }
             entries.push((id.to_owned(), meta.len()));
@@ -124,32 +150,49 @@ impl Store {
         if entries.iter().any(|(key, _)| key == id) {
             return Err(Error::Exists);
         }
-        if entries.len() >= MAX_BANKS ||
-            entries.iter().map(|(_, size)| size).sum::<u64>() + bytes.len() as u64 > MAX_STORE_BYTES
+        if entries.len() >= MAX_BANKS
+            || entries.iter().map(|(_, size)| size).sum::<u64>() + bytes.len() as u64
+                > MAX_STORE_BYTES
         {
             return Err(Error::Capacity);
         }
         let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
-        let temp = self.root.join(format!(".fm-{}-{serial}", std::process::id()));
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&temp)
+        let temp = self
+            .root
+            .join(format!(".fm-{}-{serial}", std::process::id()));
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
             .map_err(Error::Io)?;
         let result = file.write_all(bytes).and_then(|()| file.sync_all());
         drop(file);
         let result = result.and_then(|()| fs::hard_link(&temp, &dest));
         let _ = fs::remove_file(temp);
         match result {
-            Ok(()) => Ok(Entry { id: id.into(), checksum: checksum(bytes), voices: library.count() }),
+            Ok(()) => Ok(Entry {
+                id: id.into(),
+                checksum: checksum(bytes),
+                voices: library.count(),
+            }),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(Error::Exists),
             Err(e) => Err(Error::Io(e)),
         }
     }
 
     pub fn list(&self) -> Result<Vec<Entry>, Error> {
-        self.entries()?.into_iter().map(|(id, _)| {
-            let bytes = read(&self.path(&id)?)?;
-            let library = sysex::Library::parse(&bytes).map_err(|_| Error::InvalidPatch)?;
-            Ok(Entry { id, checksum: checksum(&bytes), voices: library.count() })
-        }).collect()
+        self.entries()?
+            .into_iter()
+            .map(|(id, _)| {
+                let bytes = read(&self.path(&id)?)?;
+                let library = sysex::Library::parse(&bytes).map_err(|_| Error::InvalidPatch)?;
+                Ok(Entry {
+                    id,
+                    checksum: checksum(&bytes),
+                    voices: library.count(),
+                })
+            })
+            .collect()
     }
 
     pub fn search(&self, query: &str) -> Result<Vec<VoiceInfo>, Error> {
@@ -167,7 +210,13 @@ impl Store {
                 let name = name(&patch);
                 if id.contains(&query) || name.to_ascii_lowercase().contains(&query) {
                     let algorithm = *patch.bytes().get(134).ok_or(Error::InvalidPatch)?;
-                    results.push(VoiceInfo { id: id.clone(), checksum: hash, index, name, algorithm });
+                    results.push(VoiceInfo {
+                        id: id.clone(),
+                        checksum: hash,
+                        index,
+                        name,
+                        algorithm,
+                    });
                 }
             }
         }
@@ -181,7 +230,9 @@ impl Store {
         if checksum(&bytes) != expected {
             return Err(Error::Identity);
         }
-        sysex::Library::parse(&bytes).map_err(|_| Error::InvalidPatch)?
-            .voice(index).ok_or(Error::Index)
+        sysex::Library::parse(&bytes)
+            .map_err(|_| Error::InvalidPatch)?
+            .voice(index)
+            .ok_or(Error::Index)
     }
 }

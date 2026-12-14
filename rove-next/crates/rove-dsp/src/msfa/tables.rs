@@ -42,10 +42,10 @@ const FINE: [i32; 100] = [
 ];
 
 const VELOCITY: [u8; 64] = [
-    0, 70, 86, 97, 106, 114, 121, 126, 132, 138, 142, 148, 152, 156, 160, 163, 166, 170, 173,
-    174, 178, 181, 184, 186, 189, 190, 194, 196, 198, 200, 202, 205, 206, 209, 211, 214, 216,
-    218, 220, 222, 224, 225, 227, 229, 230, 232, 233, 235, 237, 238, 240, 241, 242, 243, 244,
-    246, 246, 248, 249, 250, 251, 252, 253, 254,
+    0, 70, 86, 97, 106, 114, 121, 126, 132, 138, 142, 148, 152, 156, 160, 163, 166, 170, 173, 174,
+    178, 181, 184, 186, 189, 190, 194, 196, 198, 200, 202, 205, 206, 209, 211, 214, 216, 218, 220,
+    222, 224, 225, 227, 229, 230, 232, 233, 235, 237, 238, 240, 241, 242, 243, 244, 246, 246, 248,
+    249, 250, 251, 252, 253, 254,
 ];
 
 const EXP_SCALE: [u8; 33] = [
@@ -169,13 +169,7 @@ fn curve(group: i32, depth: u8, kind: u8) -> Option<i32> {
 }
 
 pub fn key_level(note: u8, breakpoint: u8, left: (u8, u8), right: (u8, u8)) -> Option<i32> {
-    if note > 127
-        || breakpoint > 99
-        || left.0 > 99
-        || right.0 > 99
-        || left.1 > 3
-        || right.1 > 3
-    {
+    if note > 127 || breakpoint > 99 || left.0 > 99 || right.0 > 99 || left.1 > 3 || right.1 > 3 {
         return None;
     }
     let offset = i32::from(note) - i32::from(breakpoint) - 17;
@@ -193,7 +187,8 @@ pub fn oscillator_pitch(note: u8, mode: u8, coarse: u8, fine: u8, detune: u8) ->
     }
     if mode == 0 {
         Some(
-            50_857_777 + (OCTAVE / 12) * i32::from(note)
+            50_857_777
+                + (OCTAVE / 12) * i32::from(note)
                 + *COARSE.get(usize::from(coarse))?
                 + *FINE.get(usize::from(fine))?
                 + 12_606 * (i32::from(detune) - 7),

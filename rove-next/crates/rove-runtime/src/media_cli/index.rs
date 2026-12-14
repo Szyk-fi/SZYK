@@ -24,9 +24,11 @@ fn pairs(args: &[String]) -> Result<Vec<(&str, u64)>, String> {
     if args.is_empty() || args.len() > MAX_UPDATE * 2 || !args.len().is_multiple_of(2) {
         return Err("expected 1..32 ID/checksum pairs".into());
     }
-    args.as_chunks::<2>().0.iter().map(|[id, checksum]| {
-        Ok((id.as_str(), hash(checksum)?))
-    }).collect()
+    args.as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[id, checksum]| Ok((id.as_str(), hash(checksum)?)))
+        .collect()
 }
 
 fn update(store: &str, mut index: Index, output: &str, args: &[String]) -> Result<(), String> {
@@ -38,7 +40,9 @@ fn update(store: &str, mut index: Index, output: &str, args: &[String]) -> Resul
 }
 
 fn current(store: &MediaStore, entry: &Entry) -> bool {
-    store.inspect(entry.id()).is_ok_and(|asset| asset.checksum == entry.checksum())
+    store
+        .inspect(entry.id())
+        .is_ok_and(|asset| asset.checksum == entry.checksum())
 }
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
@@ -79,7 +83,12 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
                     stale += 1;
                     continue;
                 }
-                println!("match\t{}\t{:016x}\t{}", m.entry.id(), m.entry.checksum(), m.distance);
+                println!(
+                    "match\t{}\t{:016x}\t{}",
+                    m.entry.id(),
+                    m.entry.checksum(),
+                    m.distance
+                );
                 emitted += 1;
             }
             println!("checked\t{emitted}\t{stale}");

@@ -9,7 +9,9 @@ const USAGE: &str = "fm library <import STORE ID FILE | list STORE | search STOR
 fn export(voice: &FmPatch, path: &str) -> Result<(), String> {
     let bytes = sysex::encode_single(voice, 0).map_err(error)?;
     let mut file = output(path, "syx")?;
-    file.write_all(&bytes).and_then(|()| file.flush()).map_err(error)
+    file.write_all(&bytes)
+        .and_then(|()| file.flush())
+        .map_err(error)
 }
 
 pub(super) fn run(command: &str, args: &[String]) -> Result<(), String> {
@@ -17,25 +19,39 @@ pub(super) fn run(command: &str, args: &[String]) -> Result<(), String> {
         ("library", [cmd, root, id, file]) if cmd == "import" => {
             let store = Store::open(Path::new(root)).map_err(error)?;
             let entry = store.import(id, Path::new(file)).map_err(error)?;
-            println!("bank\t{}\t{:016x}\t{}", entry.id, entry.checksum, entry.voices);
+            println!(
+                "bank\t{}\t{:016x}\t{}",
+                entry.id, entry.checksum, entry.voices
+            );
         }
         ("library", [cmd, root]) if cmd == "list" => {
             let store = Store::open(Path::new(root)).map_err(error)?;
             for entry in store.list().map_err(error)? {
-                println!("bank\t{}\t{:016x}\t{}", entry.id, entry.checksum, entry.voices);
+                println!(
+                    "bank\t{}\t{:016x}\t{}",
+                    entry.id, entry.checksum, entry.voices
+                );
             }
         }
         ("library", [cmd, root, query]) if cmd == "search" => {
             let store = Store::open(Path::new(root)).map_err(error)?;
             for voice in store.search(query).map_err(error)? {
-                println!("patch\t{}\t{:016x}\t{}\t{}\t{}", voice.id, voice.checksum,
-                    voice.index, voice.algorithm + 1, voice.name);
+                println!(
+                    "patch\t{}\t{:016x}\t{}\t{}\t{}",
+                    voice.id,
+                    voice.checksum,
+                    voice.index,
+                    voice.algorithm + 1,
+                    voice.name
+                );
             }
         }
         ("library", [cmd, root, id, hash, index, note, path]) if cmd == "audition" => {
             let store = Store::open(Path::new(root)).map_err(error)?;
             let hash = u64::from_str_radix(hash, 16).map_err(error)?;
-            let voice = store.resolve(id, hash, index.parse().map_err(error)?).map_err(error)?;
+            let voice = store
+                .resolve(id, hash, index.parse().map_err(error)?)
+                .map_err(error)?;
             audition(voice, note.parse().map_err(error)?, path)?;
         }
         ("factory", [cmd]) if cmd == "list" => {
@@ -45,7 +61,10 @@ pub(super) fn run(command: &str, args: &[String]) -> Result<(), String> {
             }
         }
         ("factory", [cmd, index, path]) if cmd == "export" => {
-            export(&factory::patch(index.parse().map_err(error)?).map_err(error)?, path)?;
+            export(
+                &factory::patch(index.parse().map_err(error)?).map_err(error)?,
+                path,
+            )?;
         }
         ("edit", [input, index, path, mode, rest @ ..]) => {
             let voice = patch(input, index)?;
@@ -53,12 +72,14 @@ pub(super) fn run(command: &str, args: &[String]) -> Result<(), String> {
                 ("name", [value]) => editor::rename(&voice, value).map_err(error)?,
                 ("global", [field, value]) => {
                     let address = editor::Address::global(field).ok_or("unknown global field")?;
-                    editor::edit(&voice, &[(address, value.parse().map_err(error)?)]).map_err(error)?
+                    editor::edit(&voice, &[(address, value.parse().map_err(error)?)])
+                        .map_err(error)?
                 }
                 ("operator", [index, field, value]) => {
                     let address = editor::Address::operator(index.parse().map_err(error)?, field)
                         .ok_or("unknown operator field")?;
-                    editor::edit(&voice, &[(address, value.parse().map_err(error)?)]).map_err(error)?
+                    editor::edit(&voice, &[(address, value.parse().map_err(error)?)])
+                        .map_err(error)?
                 }
                 _ => return Err(USAGE.into()),
             };

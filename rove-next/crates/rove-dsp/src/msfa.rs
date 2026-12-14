@@ -73,7 +73,17 @@ fn operator(src: &[u8; 17]) -> Result<[u8; 21], Error> {
         return Err(Error::Parameter);
     }
     Ok([
-        r1, r2, r3, r4, l1, l2, l3, l4, bp, ld, rd,
+        r1,
+        r2,
+        r3,
+        r4,
+        l1,
+        l2,
+        l3,
+        l4,
+        bp,
+        ld,
+        rd,
         curves & 3,
         (curves >> 2) & 3,
         detune_rs & 7,
@@ -102,8 +112,36 @@ fn common(src: &[u8; 26]) -> Result<[u8; 30], Error> {
         return Err(Error::Parameter);
     }
     Ok([
-        r1, r2, r3, r4, l1, l2, l3, l4, algorithm, sync_fb & 7, sync_fb >> 3, speed, delay, pmd,
-        amd, lfo & 1, wave, lfo >> 4, transpose, n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, 0x3f,
+        r1,
+        r2,
+        r3,
+        r4,
+        l1,
+        l2,
+        l3,
+        l4,
+        algorithm,
+        sync_fb & 7,
+        sync_fb >> 3,
+        speed,
+        delay,
+        pmd,
+        amd,
+        lfo & 1,
+        wave,
+        lfo >> 4,
+        transpose,
+        n0,
+        n1,
+        n2,
+        n3,
+        n4,
+        n5,
+        n6,
+        n7,
+        n8,
+        n9,
+        0x3f,
     ])
 }
 

@@ -1,4 +1,7 @@
-use rove_dsp::msfa::{editor::{self, Address}, factory, sysex};
+use rove_dsp::msfa::{
+    editor::{self, Address},
+    factory, sysex,
+};
 
 #[test]
 fn factory_presets_are_unique_and_losslessly_serializable() {
@@ -40,5 +43,8 @@ fn edit_validates_every_address_and_is_transactional() {
     assert!(editor::rename(&edited, "line\nbreak").is_err());
     assert!(Address::operator(6, "output").is_none());
     assert!(Address::global("name").is_none());
-    assert_eq!(sysex::decode_single(&sysex::encode_single(&renamed, 0).expect("encode")), Ok(renamed));
+    assert_eq!(
+        sysex::decode_single(&sysex::encode_single(&renamed, 0).expect("encode")),
+        Ok(renamed)
+    );
 }

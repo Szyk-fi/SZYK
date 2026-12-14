@@ -22,7 +22,11 @@ pub(super) fn onsets(
     let spacing = (f64::from(rate) * 0.07 / hop as f64).ceil() as usize;
     let mut peaks: Vec<(usize, f64)> = Vec::new();
     for (i, &value) in flux.iter().enumerate() {
-        let before = i.checked_sub(1).and_then(|j| flux.get(j)).copied().unwrap_or(0.0);
+        let before = i
+            .checked_sub(1)
+            .and_then(|j| flux.get(j))
+            .copied()
+            .unwrap_or(0.0);
         let after = flux.get(i + 1).copied().unwrap_or(0.0);
         if value < threshold || value < before || value <= after {
             continue;
@@ -65,7 +69,8 @@ pub(super) fn tempo(onsets: &[usize], rate: u32) -> Option<Tempo> {
     let regularity = intervals
         .iter()
         .filter(|&&v| (v / median - 1.0).abs() <= 0.1)
-        .count() as f64 / intervals.len() as f64;
+        .count() as f64
+        / intervals.len() as f64;
     if regularity < 0.75 {
         return None;
     }

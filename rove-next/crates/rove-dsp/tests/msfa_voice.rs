@@ -1,7 +1,9 @@
 use rove_dsp::msfa::{
     envelope::{Envelope, PitchEnvelope, Shape},
     sine::Sine,
-    tables::{key_level, oscillator_pitch, scale_level, scale_rate, scale_velocity, Tables, OCTAVE},
+    tables::{
+        key_level, oscillator_pitch, scale_level, scale_rate, scale_velocity, Tables, OCTAVE,
+    },
     unpack,
     voice::Voice,
     PACKED_BYTES,
@@ -71,14 +73,10 @@ fn original_envelope_stages_sustain_and_release() {
 
 fn patch() -> rove_dsp::msfa::Patch {
     let mut bytes = [0; PACKED_BYTES];
-    for op in bytes[..102].chunks_exact_mut(17) {
-        op.copy_from_slice(&[
-            99, 99, 99, 99, 99, 90, 80, 0, 48, 0, 0, 0, 56, 0, 80, 2, 0,
-        ]);
+    for op in bytes[..102].as_chunks_mut::<17>().0 {
+        op.copy_from_slice(&[99, 99, 99, 99, 99, 90, 80, 0, 48, 0, 0, 0, 56, 0, 80, 2, 0]);
     }
-    bytes[102..118].copy_from_slice(&[
-        99, 99, 99, 99, 50, 50, 50, 50, 31, 0, 0, 0, 0, 0, 0, 24,
-    ]);
+    bytes[102..118].copy_from_slice(&[99, 99, 99, 99, 50, 50, 50, 50, 31, 0, 0, 0, 0, 0, 0, 24]);
     unpack(&bytes).expect("patch")
 }
 

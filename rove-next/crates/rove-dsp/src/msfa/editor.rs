@@ -3,24 +3,61 @@
 use super::{sysex, Error, Patch};
 
 pub const OPERATOR_FIELDS: [&str; 21] = [
-    "rate1", "rate2", "rate3", "rate4", "level1", "level2", "level3", "level4",
-    "breakpoint", "left_depth", "right_depth", "left_curve", "right_curve",
-    "rate_scaling", "ams", "velocity", "output", "mode", "coarse", "fine", "detune",
+    "rate1",
+    "rate2",
+    "rate3",
+    "rate4",
+    "level1",
+    "level2",
+    "level3",
+    "level4",
+    "breakpoint",
+    "left_depth",
+    "right_depth",
+    "left_curve",
+    "right_curve",
+    "rate_scaling",
+    "ams",
+    "velocity",
+    "output",
+    "mode",
+    "coarse",
+    "fine",
+    "detune",
 ];
 
 pub const GLOBAL_FIELDS: [&str; 19] = [
-    "pitch_rate1", "pitch_rate2", "pitch_rate3", "pitch_rate4",
-    "pitch_level1", "pitch_level2", "pitch_level3", "pitch_level4",
-    "algorithm", "feedback", "osc_sync", "lfo_speed", "lfo_delay",
-    "pitch_depth", "amplitude_depth", "lfo_sync", "lfo_wave", "pitch_sensitivity",
+    "pitch_rate1",
+    "pitch_rate2",
+    "pitch_rate3",
+    "pitch_rate4",
+    "pitch_level1",
+    "pitch_level2",
+    "pitch_level3",
+    "pitch_level4",
+    "algorithm",
+    "feedback",
+    "osc_sync",
+    "lfo_speed",
+    "lfo_delay",
+    "pitch_depth",
+    "amplitude_depth",
+    "lfo_sync",
+    "lfo_wave",
+    "pitch_sensitivity",
     "transpose",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Address {
     /// Packed order 0..5 means physical operator 6..1.
-    Operator { index: usize, field: usize },
-    Global { field: usize },
+    Operator {
+        index: usize,
+        field: usize,
+    },
+    Global {
+        field: usize,
+    },
 }
 
 impl Address {
@@ -39,9 +76,7 @@ impl Address {
 
     fn offset(self) -> Option<usize> {
         match self {
-            Self::Operator { index, field } if index < 6 && field < 21 => {
-                Some(index * 21 + field)
-            }
+            Self::Operator { index, field } if index < 6 && field < 21 => Some(index * 21 + field),
             Self::Global { field } if field < 19 => Some(126 + field),
             _ => None,
         }
@@ -84,7 +119,9 @@ pub fn edit(patch: &Patch, changes: &[(Address, u8)]) -> Result<Patch, Error> {
         if value > address.maximum().ok_or(Error::Parameter)? {
             return Err(Error::Parameter);
         }
-        *next.0.get_mut(address.offset().ok_or(Error::Parameter)?)
+        *next
+            .0
+            .get_mut(address.offset().ok_or(Error::Parameter)?)
             .ok_or(Error::Parameter)? = value;
     }
     sysex::pack(&next)?;

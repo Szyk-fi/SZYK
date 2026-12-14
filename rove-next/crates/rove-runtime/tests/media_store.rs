@@ -71,9 +71,7 @@ fn analysis_cli_is_bound_to_the_imported_asset_identity() {
     fs::create_dir(&root).expect("directory");
     let source = root.join("source.wav");
     let left: Vec<_> = (0..12000)
-        .map(|i| {
-            (core::f64::consts::TAU * 440.0 * f64::from(i) / 48000.0).sin() as f32 * 0.5
-        })
+        .map(|i| (core::f64::consts::TAU * 440.0 * f64::from(i) / 48000.0).sin() as f32 * 0.5)
         .collect();
     let right = left.iter().map(|&v| -v).collect();
     let render = StereoRender::from_channels(48000, left, right).expect("render");
@@ -97,14 +95,21 @@ fn analysis_cli_is_bound_to_the_imported_asset_identity() {
     let text = String::from_utf8(reply.stdout).expect("output");
     assert!(text.starts_with(&format!("analysis1\ttone\t{hash}\t48000\t12000\n")));
     assert_eq!(
-        text.lines().filter(|row| row.starts_with("chroma\t")).count(),
+        text.lines()
+            .filter(|row| row.starts_with("chroma\t"))
+            .count(),
         12
     );
     let pitch = text
         .lines()
         .find_map(|row| row.strip_prefix("pitch\t"))
         .expect("pitch");
-    let hz: f64 = pitch.split('\t').next().expect("frequency").parse().expect("number");
+    let hz: f64 = pitch
+        .split('\t')
+        .next()
+        .expect("frequency")
+        .parse()
+        .expect("number");
     assert!((hz - 440.0).abs() < 2.0);
     assert!(!command("0000000000000000").status.success());
     let mut changed = bytes;
@@ -124,9 +129,7 @@ fn similar_cli_orders_explicit_candidates_and_checks_identity() {
     let store = MediaStore::open(&media).expect("store");
     let install = |id: &str, hz: f64, gain: f64| {
         let left: Vec<_> = (0..12000)
-            .map(|i| {
-                ((core::f64::consts::TAU * hz * f64::from(i) / 48000.0).sin() * gain) as f32
-            })
+            .map(|i| ((core::f64::consts::TAU * hz * f64::from(i) / 48000.0).sin() * gain) as f32)
             .collect();
         let render = StereoRender::from_channels(48000, left.clone(), left).expect("render");
         let mut bytes = Vec::new();

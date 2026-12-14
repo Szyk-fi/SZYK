@@ -32,16 +32,42 @@ fn operators() -> [Operator; 6] {
 fn all_32_algorithms_match_scalar_reference_hashes() {
     // Word-wise FNV-1a over 3 x 64 samples, independent integer reference.
     let hashes: [u32; ALGORITHMS] = [
-        0xbd73_c7cc, 0x1ac9_51dd, 0x1592_183c, 0xc231_2967, 0x4871_28f2, 0x6a56_70ba,
-        0xa247_5cc3, 0x9849_a46e, 0x95be_1f30, 0x1dc7_9a8b, 0xb40e_5c49, 0x3eae_95c7,
-        0x4593_c115, 0x1f70_5e2a, 0xc744_4011, 0xa166_08a6, 0xba25_7a53, 0xb315_d126,
-        0xd099_1424, 0xe387_8c18, 0xb587_bb57, 0xff6b_1877, 0x3601_2837, 0x8b68_d6ad,
-        0xf9e4_72ef, 0x396d_a466, 0xdeb7_bc8b, 0xa10d_0baa, 0xebb9_bea8, 0x3850_47ec,
-        0xbb36_99e0, 0x3350_20af,
+        0xbd73_c7cc,
+        0x1ac9_51dd,
+        0x1592_183c,
+        0xc231_2967,
+        0x4871_28f2,
+        0x6a56_70ba,
+        0xa247_5cc3,
+        0x9849_a46e,
+        0x95be_1f30,
+        0x1dc7_9a8b,
+        0xb40e_5c49,
+        0x3eae_95c7,
+        0x4593_c115,
+        0x1f70_5e2a,
+        0xc744_4011,
+        0xa166_08a6,
+        0xba25_7a53,
+        0xb315_d126,
+        0xd099_1424,
+        0xe387_8c18,
+        0xb587_bb57,
+        0xff6b_1877,
+        0x3601_2837,
+        0x8b68_d6ad,
+        0xf9e4_72ef,
+        0x396d_a466,
+        0xdeb7_bc8b,
+        0xa10d_0baa,
+        0xebb9_bea8,
+        0x3850_47ec,
+        0xbb36_99e0,
+        0x3350_20af,
     ];
     let counts = [
-        2, 2, 2, 2, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1,
-        1, 1, 3, 3, 4, 4, 4, 5, 5, 3, 3, 3, 4, 4, 5, 6,
+        2, 2, 2, 2, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 3, 3, 4, 4, 4, 5, 5, 3, 3, 3, 4, 4,
+        5, 6,
     ];
     let sine = Sine::new();
     for (index, (expected, count)) in hashes.into_iter().zip(counts).enumerate() {
@@ -80,10 +106,7 @@ fn independent_state_invalid_input_and_silent_operators() {
     let invalid_before = invalid;
     assert_eq!(a.render(&sine, 0, 7, &mut invalid), Err(Error::Operator));
     assert_eq!(invalid, invalid_before);
-    assert_eq!(
-        a.render(&sine, 0, 7, &mut x),
-        b.render(&sine, 0, 7, &mut y)
-    );
+    assert_eq!(a.render(&sine, 0, 7, &mut x), b.render(&sine, 0, 7, &mut y));
     let mut silent = [Operator {
         increment: 100,
         ..Operator::default()

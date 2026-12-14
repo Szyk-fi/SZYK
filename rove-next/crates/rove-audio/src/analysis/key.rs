@@ -15,8 +15,12 @@ pub struct Key {
     pub margin: f64,
 }
 
-const MAJOR: [f64; 12] = [1.0, 0.0, 0.35, 0.0, 0.75, 0.4, 0.0, 0.8, 0.0, 0.35, 0.0, 0.3];
-const MINOR: [f64; 12] = [1.0, 0.0, 0.35, 0.75, 0.0, 0.4, 0.0, 0.8, 0.35, 0.0, 0.3, 0.0];
+const MAJOR: [f64; 12] = [
+    1.0, 0.0, 0.35, 0.0, 0.75, 0.4, 0.0, 0.8, 0.0, 0.35, 0.0, 0.3,
+];
+const MINOR: [f64; 12] = [
+    1.0, 0.0, 0.35, 0.75, 0.0, 0.4, 0.0, 0.8, 0.35, 0.0, 0.3, 0.0,
+];
 
 pub fn estimate(chroma: &[f64; 12]) -> Option<Key> {
     if chroma.iter().any(|v| !v.is_finite() || *v < 0.0) {
@@ -32,7 +36,11 @@ pub fn estimate(chroma: &[f64; 12]) -> Option<Key> {
         return None;
     }
     let mean = 1.0 / 12.0;
-    let norm = normalized.iter().map(|v| (v - mean).powi(2)).sum::<f64>().sqrt();
+    let norm = normalized
+        .iter()
+        .map(|v| (v - mean).powi(2))
+        .sum::<f64>()
+        .sqrt();
     if norm < 0.06 {
         return None;
     }
@@ -40,12 +48,26 @@ pub fn estimate(chroma: &[f64; 12]) -> Option<Key> {
     let mut second = -1.0_f64;
     for (mode, template) in [(Mode::Major, MAJOR), (Mode::Minor, MINOR)] {
         let avg = template.iter().sum::<f64>() / 12.0;
-        let template_norm = template.iter().map(|v| (v - avg).powi(2)).sum::<f64>().sqrt();
+        let template_norm = template
+            .iter()
+            .map(|v| (v - avg).powi(2))
+            .sum::<f64>()
+            .sqrt();
         for tonic in 0..12 {
-            let score = normalized.iter().cycle().skip(tonic).zip(template)
+            let score = normalized
+                .iter()
+                .cycle()
+                .skip(tonic)
+                .zip(template)
                 .map(|(value, weight)| (value - mean) * (weight - avg))
-                .sum::<f64>() / (norm * template_norm);
-            let candidate = Key { tonic: tonic as u8, mode, score, margin: 0.0 };
+                .sum::<f64>()
+                / (norm * template_norm);
+            let candidate = Key {
+                tonic: tonic as u8,
+                mode,
+                score,
+                margin: 0.0,
+            };
             if best.is_none_or(|b: Key| score > b.score) {
                 if let Some(b) = best {
                     second = second.max(b.score);

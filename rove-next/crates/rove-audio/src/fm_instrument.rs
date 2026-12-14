@@ -45,7 +45,9 @@ impl FmInstrument {
     }
 
     pub fn pitch_bend(&mut self, channel: u8, value: u16) -> bool {
-        self.pool.as_mut().is_some_and(|p| p.pitch_bend(channel, value))
+        self.pool
+            .as_mut()
+            .is_some_and(|p| p.pitch_bend(channel, value))
     }
 
     pub fn active_voices(&self) -> usize {
@@ -93,7 +95,11 @@ impl Processor for FmInstrument {
             return false;
         };
         match event {
-            NoteEvent::On { channel, key, velocity } => pool.note_on(&self.patch, channel, key, velocity),
+            NoteEvent::On {
+                channel,
+                key,
+                velocity,
+            } => pool.note_on(&self.patch, channel, key, velocity),
             NoteEvent::Off { channel, key } => pool.note_off(channel, key),
             NoteEvent::AllNotesOff { channel } => pool.all_notes_off(channel),
         }

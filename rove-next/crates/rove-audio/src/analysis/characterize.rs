@@ -114,7 +114,10 @@ impl Descriptor {
     }
 
     pub fn new(values: [f64; DIMENSIONS]) -> Option<Self> {
-        values.iter().all(|v| (0.0..=1.0).contains(v)).then_some(Self(values))
+        values
+            .iter()
+            .all(|v| (0.0..=1.0).contains(v))
+            .then_some(Self(values))
     }
 
     pub fn values(&self) -> &[f64; DIMENSIONS] {

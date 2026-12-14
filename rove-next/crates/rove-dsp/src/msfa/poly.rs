@@ -52,9 +52,10 @@ impl Pool {
     }
 
     pub fn owns(&self, channel: u8, key: u8) -> bool {
-        self.slots.iter().flatten().any(|slot| {
-            slot.channel == channel && slot.key == key && !slot.voice.released()
-        })
+        self.slots
+            .iter()
+            .flatten()
+            .any(|slot| slot.channel == channel && slot.key == key && !slot.voice.released())
     }
 
     /// Retrigger the same held channel/key, otherwise prefer a free slot,
@@ -74,9 +75,8 @@ impl Pool {
             return false;
         }
         let existing = self.slots.iter().position(|slot| {
-            slot.as_ref().is_some_and(|s| {
-                s.channel == channel && s.key == key && !s.voice.released()
-            })
+            slot.as_ref()
+                .is_some_and(|s| s.channel == channel && s.key == key && !s.voice.released())
         });
         let free = self.slots.iter().position(Option::is_none);
         let steal = || {
@@ -84,7 +84,8 @@ impl Pool {
                 .iter()
                 .enumerate()
                 .filter_map(|(i, slot)| {
-                    slot.as_ref().map(|s| ((u8::from(!s.voice.released()), s.age), i))
+                    slot.as_ref()
+                        .map(|s| ((u8::from(!s.voice.released()), s.age), i))
                 })
                 .min_by_key(|(priority, _)| *priority)
                 .map(|(_, i)| i)
@@ -168,7 +169,8 @@ impl Pool {
                     let sample = if let Some(previous) = transition {
                         let n = i as i64;
                         let length = (BLOCK - 1) as i64;
-                        ((i64::from(previous) * (length - n) + i64::from(sample) * n) / length) as i32
+                        ((i64::from(previous) * (length - n) + i64::from(sample) * n) / length)
+                            as i32
                     } else {
                         sample
                     };

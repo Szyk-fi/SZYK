@@ -37,39 +37,61 @@ fn patch(input: &str, index: &str) -> Result<FmPatch, String> {
     let data = load(input)?;
     let library = sysex::Library::parse(&data).map_err(error)?;
     let index = index.parse::<usize>().map_err(error)?;
-    library.voice(index).ok_or("voice index out of range".into())
+    library
+        .voice(index)
+        .ok_or("voice index out of range".into())
 }
 
 fn output(path: &str, extension: &str) -> Result<File, String> {
     if Path::new(path).extension().and_then(|s| s.to_str()) != Some(extension) {
         return Err(format!("expected .{extension} destination"));
     }
-    OpenOptions::new().write(true).create_new(true).open(path).map_err(error)
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(error)
 }
 
 fn audition(patch: FmPatch, note: u8, path: &str) -> Result<(), String> {
     let mut synth = FmInstrument::new(patch, 0.8).ok_or("invalid gain")?;
     synth.prepare(TARGET).map_err(error)?;
-    if !synth.note(NoteEvent::On { channel: 0, key: note, velocity: 100 }) {
+    if !synth.note(NoteEvent::On {
+        channel: 0,
+        key: note,
+        velocity: 100,
+    }) {
         return Err("invalid note".into());
     }
     let mut guard = OutputProtection::new(0.95).ok_or("output protection")?;
     guard.prepare(TARGET).map_err(error)?;
     let mut left = vec![0.0; TARGET.sample_rate as usize * 3];
     let mut right = left.clone();
-    for (index, (l, r)) in left.chunks_mut(TARGET.max_frames)
-        .zip(right.chunks_mut(TARGET.max_frames)).enumerate()
+    for (index, (l, r)) in left
+        .chunks_mut(TARGET.max_frames)
+        .zip(right.chunks_mut(TARGET.max_frames))
+        .enumerate()
     {
         if index == 375 {
-            synth.note(NoteEvent::Off { channel: 0, key: note });
+            synth.note(NoteEvent::Off {
+                channel: 0,
+                key: note,
+            });
         }
         synth.process(l, r);
         guard.process(l, r);
     }
     let render = StereoRender::from_channels(TARGET.sample_rate, left, right).map_err(error)?;
     let mut file = output(path, "wav")?;
-    render.write_wav(&mut file).and_then(|()| file.flush()).map_err(error)?;
-    println!("audition {} frames peak {}", render.channels().0.len(), render.metrics().peak);
+    render
+        .write_wav(&mut file)
+        .and_then(|()| file.flush())
+        .map_err(error)?;
+    println!(
+        "audition {} frames peak {}",
+        render.channels().0.len(),
+        render.metrics().peak
+    );
     Ok(())
 }
 
@@ -80,8 +102,17 @@ pub fn run(args: &[String]) -> Result<(), String> {
             let library = sysex::Library::parse(&data).map_err(error)?;
             for index in 0..library.count() {
                 let voice = library.voice(index).ok_or("invalid voice")?;
-                let name: String = voice.name().ok_or("invalid name")?.iter()
-                    .map(|&b| if (32..=126).contains(&b) { char::from(b) } else { '?' })
+                let name: String = voice
+                    .name()
+                    .ok_or("invalid name")?
+                    .iter()
+                    .map(|&b| {
+                        if (32..=126).contains(&b) {
+                            char::from(b)
+                        } else {
+                            '?'
+                        }
+                    })
                     .collect();
                 println!("voice\t{index}\t{}", name.trim_end());
             }
@@ -90,7 +121,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
             let voice = patch(input, index)?;
             let bytes = sysex::encode_single(&voice, 0).map_err(error)?;
             let mut file = output(path, "syx")?;
-            file.write_all(&bytes).and_then(|()| file.flush()).map_err(error)?;
+            file.write_all(&bytes)
+                .and_then(|()| file.flush())
+                .map_err(error)?;
         }
         [cmd, input, index, note, path] if cmd == "audition" => {
             audition(patch(input, index)?, note.parse().map_err(error)?, path)?;

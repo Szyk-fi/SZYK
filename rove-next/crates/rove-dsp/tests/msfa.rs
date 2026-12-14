@@ -5,7 +5,7 @@ fn packed() -> [u8; PACKED_BYTES] {
     let op = [
         99, 80, 60, 40, 99, 60, 40, 0, 48, 30, 20, 9, 59, 22, 97, 13, 51,
     ];
-    for dst in v[..102].chunks_exact_mut(17) {
+    for dst in v[..102].as_chunks_mut::<17>().0 {
         dst.copy_from_slice(&op);
     }
     v[102..118].copy_from_slice(&[
@@ -26,7 +26,7 @@ fn checksum(packet: &mut [u8; BANK_BYTES]) {
 fn bank() -> [u8; BANK_BYTES] {
     let mut packet = [0; BANK_BYTES];
     packet[..6].copy_from_slice(&[0xf0, 0x43, 3, 0x09, 0x20, 0]);
-    for dst in packet[6..BANK_BYTES - 2].chunks_exact_mut(PACKED_BYTES) {
+    for dst in packet[6..BANK_BYTES - 2].as_chunks_mut::<PACKED_BYTES>().0 {
         dst.copy_from_slice(&packed());
     }
     packet[BANK_BYTES - 1] = 0xf7;
@@ -79,7 +79,14 @@ fn complete_banks_validate_checksum_and_every_voice() {
 
 #[test]
 fn invalid_reserved_fields_and_high_bits_are_rejected() {
-    for (index, value) in [(0, 100), (11, 16), (12, 120), (13, 32), (15, 64), (116, 127)] {
+    for (index, value) in [
+        (0, 100),
+        (11, 16),
+        (12, 120),
+        (13, 32),
+        (15, 64),
+        (116, 127),
+    ] {
         let mut v = packed();
         v[index] = value;
         assert_eq!(unpack(&v), Err(Error::Parameter));
@@ -111,6 +118,9 @@ fn single_and_bulk_roundtrip_without_losing_parameters() {
     assert_eq!(library.count(), 32);
     assert_eq!(library.voice(31), Some(patch));
     assert!(library.voice(32).is_none());
-    assert_eq!(Library::parse(&single).expect("single").voice(0), Some(patch));
+    assert_eq!(
+        Library::parse(&single).expect("single").voice(0),
+        Some(patch)
+    );
     assert!(encode_single(&patch, 16).is_err());
 }

@@ -1,5 +1,7 @@
 //! Strict versioned text codec and create-only snapshot publication.
-use super::{parse_tag, Descriptor, Entry, Error, Index, Tag, DIMENSIONS, FEATURE_VERSION, MAX_ASSETS};
+use super::{
+    parse_tag, Descriptor, Entry, Error, Index, Tag, DIMENSIONS, FEATURE_VERSION, MAX_ASSETS,
+};
 use rove_sdk::app::valid_id;
 use std::{
     fmt::Write as _,
@@ -118,12 +120,15 @@ pub(super) fn decode(text: &str) -> Result<Index, Error> {
         if fields.next().is_some() || (tags.contains(&Tag::Silent) && descriptor.is_some()) {
             return Err(Error::Format);
         }
-        index.entries.insert(id.to_owned(), Entry {
-            id: id.to_owned(),
-            checksum,
-            descriptor,
-            tags,
-        });
+        index.entries.insert(
+            id.to_owned(),
+            Entry {
+                id: id.to_owned(),
+                checksum,
+                descriptor,
+                tags,
+            },
+        );
     }
     Err(Error::Format)
 }
@@ -149,7 +154,10 @@ pub fn load(path: &Path) -> Result<Index, Error> {
 /// for every update; the previous index is not removed or overwritten.
 pub fn publish(index: &Index, path: &Path) -> Result<(), Error> {
     let text = encode(index)?;
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
     let temp = parent.join(format!(".audio-index-{}-{serial}", std::process::id()));
     let mut file = OpenOptions::new()
@@ -157,7 +165,9 @@ pub fn publish(index: &Index, path: &Path) -> Result<(), Error> {
         .create_new(true)
         .open(&temp)
         .map_err(Error::Io)?;
-    let result = file.write_all(text.as_bytes()).and_then(|()| file.sync_all());
+    let result = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all());
     drop(file);
     let result = result.and_then(|()| fs::hard_link(&temp, path));
     let _ = fs::remove_file(temp);

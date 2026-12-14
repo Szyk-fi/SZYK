@@ -3,7 +3,11 @@ use rove_runtime::{
     audio_index::{self, Error, Index},
     media_store::MediaStore,
 };
-use std::{fs, path::{Path, PathBuf}, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 struct Fixture(PathBuf);
 
@@ -23,9 +27,7 @@ impl Drop for Fixture {
 
 fn install(root: &Path, store: &MediaStore, id: &str, hz: f64, gain: f64) -> u64 {
     let samples: Vec<_> = (0..12000)
-        .map(|i| {
-            ((core::f64::consts::TAU * hz * f64::from(i) / 48000.0).sin() * gain) as f32
-        })
+        .map(|i| ((core::f64::consts::TAU * hz * f64::from(i) / 48000.0).sin() * gain) as f32)
         .collect();
     let render = StereoRender::from_channels(48000, samples.clone(), samples).expect("render");
     let mut wav = Vec::new();
@@ -45,15 +47,27 @@ fn index_snapshots_rank_and_verify_current_media() {
     let c = install(&fixture.0, &store, "far", 1000.0, 0.5);
     let d = install(&fixture.0, &store, "silent", 440.0, 0.0);
     let mut index = Index::default();
-    assert_eq!(index.update(&store, &[("query", a), ("near", b)]).expect("update"), 2);
+    assert_eq!(
+        index
+            .update(&store, &[("query", a), ("near", b)])
+            .expect("update"),
+        2
+    );
     let before = index.encode().expect("encode");
-    assert!(index.update(&store, &[("far", c), ("silent", d ^ 1)]).is_err());
+    assert!(index
+        .update(&store, &[("far", c), ("silent", d ^ 1)])
+        .is_err());
     assert_eq!(index.encode().expect("encode"), before);
     let first = fixture.0.join("first.idx");
     audio_index::publish(&index, &first).expect("publish");
     assert!(audio_index::publish(&index, &first).is_err());
     let mut index = audio_index::load(&first).expect("load");
-    assert_eq!(index.update(&store, &[("far", c), ("silent", d)]).expect("update"), 2);
+    assert_eq!(
+        index
+            .update(&store, &[("far", c), ("silent", d)])
+            .expect("update"),
+        2
+    );
     let saved = index.encode().expect("encode");
     let decoded = Index::decode(&saved).expect("decode");
     assert_eq!(decoded.encode().expect("roundtrip"), saved);
@@ -93,5 +107,7 @@ fn index_snapshots_rank_and_verify_current_media() {
     assert!(Index::decode(saved.trim_end_matches("end\n")).is_err());
     let row = saved.lines().nth(1).expect("row");
     assert!(Index::decode(&saved.replace("end\n", &format!("{row}\nend\n"))).is_err());
-    assert!(Index::decode("ROVE-AUDIO-INDEX 1 1\nx\t0000000000000000\tsilent,short\t-\nend\n").is_err());
+    assert!(
+        Index::decode("ROVE-AUDIO-INDEX 1 1\nx\t0000000000000000\tsilent,short\t-\nend\n").is_err()
+    );
 }

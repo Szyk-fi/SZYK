@@ -16,27 +16,72 @@ pub fn pack(patch: &Patch) -> Result<[u8; PACKED_BYTES], Error> {
     for (i, dst) in ops.as_chunks_mut::<17>().0.iter_mut().enumerate() {
         let &[r1, r2, r3, r4, l1, l2, l3, l4, bp, ld, rd, lc, rc, rs, ams, kvs, level, mode, coarse, fine, detune] =
             patch.operator(i).ok_or(Error::Parameter)?;
-        if lc > 3 || rc > 3 || rs > 7 || ams > 3 || kvs > 7
-            || mode > 1 || coarse > 31 || detune > 14
+        if lc > 3
+            || rc > 3
+            || rs > 7
+            || ams > 3
+            || kvs > 7
+            || mode > 1
+            || coarse > 31
+            || detune > 14
         {
             return Err(Error::Parameter);
         }
         *dst = [
-            r1, r2, r3, r4, l1, l2, l3, l4, bp, ld, rd, lc | (rc << 2),
-            rs | (detune << 3), ams | (kvs << 2), level, mode | (coarse << 1), fine,
+            r1,
+            r2,
+            r3,
+            r4,
+            l1,
+            l2,
+            l3,
+            l4,
+            bp,
+            ld,
+            rd,
+            lc | (rc << 2),
+            rs | (detune << 3),
+            ams | (kvs << 2),
+            level,
+            mode | (coarse << 1),
+            fine,
         ];
     }
     let &[r1, r2, r3, r4, l1, l2, l3, l4, alg, fb, sync, speed, delay, pmd, amd, lks, wave, pms, transpose, n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, mask] =
-        patch.bytes().get(126..).ok_or(Error::Length)? else {
+        patch.bytes().get(126..).ok_or(Error::Length)?
+    else {
         return Err(Error::Length);
     };
     if fb > 7 || sync > 1 || lks > 1 || wave > 5 || pms > 7 || mask != 0x3f {
         return Err(Error::Parameter);
     }
     global.copy_from_slice(&[
-        r1, r2, r3, r4, l1, l2, l3, l4, alg, fb | (sync << 3), speed, delay,
-        pmd, amd, lks | (wave << 1) | (pms << 4), transpose,
-        n0, n1, n2, n3, n4, n5, n6, n7, n8, n9,
+        r1,
+        r2,
+        r3,
+        r4,
+        l1,
+        l2,
+        l3,
+        l4,
+        alg,
+        fb | (sync << 3),
+        speed,
+        delay,
+        pmd,
+        amd,
+        lks | (wave << 1) | (pms << 4),
+        transpose,
+        n0,
+        n1,
+        n2,
+        n3,
+        n4,
+        n5,
+        n6,
+        n7,
+        n8,
+        n9,
     ]);
     if unpack(&bytes)? != *patch {
         return Err(Error::Parameter);
@@ -95,7 +140,12 @@ pub fn encode_bank(patches: &[Patch; BANK_VOICES], channel: u8) -> Result<[u8; B
     let (header, rest) = packet.split_at_mut(6);
     header.copy_from_slice(&[0xf0, 0x43, channel, 9, 0x20, 0]);
     let (data, trailer) = rest.split_at_mut(BANK_VOICES * PACKED_BYTES);
-    for (dst, patch) in data.as_chunks_mut::<PACKED_BYTES>().0.iter_mut().zip(patches) {
+    for (dst, patch) in data
+        .as_chunks_mut::<PACKED_BYTES>()
+        .0
+        .iter_mut()
+        .zip(patches)
+    {
         *dst = pack(patch)?;
     }
     trailer.copy_from_slice(&[checksum(data), 0xf7]);
