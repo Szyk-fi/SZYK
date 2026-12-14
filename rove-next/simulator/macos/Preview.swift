@@ -53,7 +53,11 @@ final class PreviewModel: ObservableObject {
     @Published var points: [Point] = []
     @Published var domain = "audio"
     @Published var note = 69
-    @Published var held: Set<Int> = []
+    @Published private var performance = PerformanceState()
+    @Published var midiSources: [MidiSource] = []
+    @Published var midiSelection: UInt32 = 0
+    @Published var keyboardEnabled = true
+    var held: Set<Int> { Set(performance.notes.keys) }
     @Published var live = false
     @Published var status = "Select an installed cartridge"
     @Published var peak = "—"
@@ -63,6 +67,8 @@ final class PreviewModel: ObservableObject {
     private let store: String
     private var player: AVAudioPlayer?
     private var stream: LiveAudio?
+    private var midi: MidiInput?
+    private var keyboardMonitor: Any?
 
     init() {
         let args = CommandLine.arguments
@@ -140,7 +146,7 @@ final class PreviewModel: ObservableObject {
     func stop() {
         stream?.stop()
         stream = nil
-        held.removeAll()
+        performance.clearAll()
         live = false
         player?.stop()
         player = nil
@@ -153,7 +159,7 @@ final class PreviewModel: ObservableObject {
             let session = try LiveAudio(runtime: runtime, store: store, tile: tile, cv: domain == "cv",
                 command: { [weak self] in
                     guard let self else { return "block -" }
-                    let keys = self.held.isEmpty ? "-" : self.held.sorted().map(String.init).joined(separator: ",")
+                    let keys = self.performance.snapshot
                     let values = self.controls.map { "\($0.id)=\($0.normalized)" }.joined(separator: " ")
                     return "block " + keys + " " + values
                 },
@@ -177,8 +183,70 @@ final class PreviewModel: ObservableObject {
     func togglePad(_ key: Int) {
         if !live { startLive() }
         guard live else { return }
-        if held.contains(key) { held.remove(key) }
-        else { held.insert(key) }
+        performance.togglePad(key)
+    }
+
+    func releaseAll() { performance.clearAll() }
+
+    func releaseKeyboard() { performance.clearKeyboard() }
+
+    func installInputs() {
+        if midi == nil {
+            do {
+                midi = try MidiInput(receive: { [weak self] words in
+                    guard let self, self.live else { return }
+                    if words == [UInt32.max] {
+                        self.performance.clearMidi()
+                        self.status = "MIDI overflow — MIDI notes released"
+                    } else {
+                        for word in words { self.performance.accept(word) }
+                    }
+                }, disconnected: { [weak self] in
+                    self?.performance.clearMidi()
+                    self?.midiSelection = 0
+                })
+            } catch { status = error.localizedDescription }
+        }
+        refreshMidi()
+        if keyboardMonitor == nil {
+            keyboardMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self else { return event }
+                    if event.type == .keyUp {
+                        return self.performance.keyUp(event.keyCode) ? nil : event
+                    }
+                    guard self.live, self.keyboardEnabled, self.selected != nil,
+                          event.window?.isKeyWindow == true,
+                          !(event.window?.firstResponder is NSTextView),
+                          event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+                    return self.performance.keyDown(event.keyCode, base: self.note) ? nil : event
+                }
+            }
+        }
+    }
+
+    func refreshMidi() {
+        guard let midi else { return }
+        let sources = midi.sources()
+        if sources != midiSources { midiSources = sources }
+        midi.checkConnection(sources)
+    }
+
+    func chooseMidi(_ source: UInt32) {
+        do {
+            guard let midi else { return }
+            try midi.connect(source)
+            midiSelection = source
+            status = source == 0 ? "MIDI input disabled" : "MIDI connected — press LIVE to play"
+        } catch { status = error.localizedDescription }
+    }
+
+    func removeInputs() {
+        if let monitor = keyboardMonitor { NSEvent.removeMonitor(monitor) }
+        keyboardMonitor = nil
+        midi?.close()
+        midi = nil
+        performance.clearAll()
     }
 
     func importPackage() {
@@ -333,7 +401,7 @@ struct Root: View {
                         Button("RESET") { model.reset() }
                         Button("STOP") { model.stop() }
                         Button(model.live ? "RELEASE ALL" : "LIVE") {
-                            if model.live { model.held.removeAll() }
+                            if model.live { model.releaseAll() }
                             else { model.startLive() }
                         }
                         Button(model.domain == "cv" ? "RUN GATE" : "AUDITION") { model.audition() }
@@ -352,15 +420,25 @@ struct Root: View {
             NSApp.setActivationPolicy(.regular)
             NSApp.activate(ignoringOtherApps: true)
             model.refresh()
+            model.installInputs()
         }
-        .onDisappear { model.stop() }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+            model.refreshMidi()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            model.releaseKeyboard()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            model.releaseKeyboard()
+        }
+        .onDisappear { model.stop(); model.removeInputs() }
     }
 
     var waveformPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
             Waveform(points: model.points, cv: model.domain == "cv")
             HStack {
-                Text(model.domain == "cv" ? "GATE 500 ms / WINDOW 2 s" : "PEAK \(model.peak)  RMS \(model.rms)")
+                Text(model.domain == "cv" ? (model.live ? "LIVE CV" : "GATE 500 ms / WINDOW 2 s") : "PEAK \(model.peak)  RMS \(model.rms)")
                 Spacer()
                 Text(model.live ? "21.3 ms / generated" : "0 — 2 s")
             }.font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
@@ -383,6 +461,19 @@ struct Root: View {
                 if model.domain != "cv" {
                     Stepper("MIDI NOTE  \(model.note)", value: $model.note, in: 36...84)
                 }
+                Picker("MIDI INPUT", selection: Binding(get: { model.midiSelection }, set: { model.chooseMidi($0) })) {
+                    Text("None").tag(UInt32(0))
+                    ForEach(model.midiSources) { source in
+                        Text(source.name).tag(source.id)
+                    }
+                }
+                Toggle("Computer keyboard", isOn: $model.keyboardEnabled)
+                    .onChange(of: model.keyboardEnabled) { enabled in
+                        if !enabled { model.releaseKeyboard() }
+                    }
+                Text("A W S E D F T G Y H U J K")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 8) {
                     ForEach([0, 2, 4, 5, 7, 9, 11, 12], id: \.self) { interval in
                         let key = min(127, model.note + interval)
@@ -393,7 +484,7 @@ struct Root: View {
                         }.buttonStyle(.plain)
                     }
                 }
-                Text("Tap pads to latch notes or gates. Live edits are buffered; prepare-only controls reset effect history.")
+                Text("Pads latch; keyboard and MIDI notes release normally. Live edits are buffered; prepare-only controls reset effect history.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

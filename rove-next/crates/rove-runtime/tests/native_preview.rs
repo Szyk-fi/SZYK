@@ -7,6 +7,8 @@ fn native_preview_typechecks_against_macos_sdk() {
         .args(["swiftc", "-typecheck", "-parse-as-library"])
         .arg(&source)
         .arg(source.with_file_name("LiveAudio.swift"))
+        .arg(source.with_file_name("PerformanceState.swift"))
+        .arg(source.with_file_name("MidiInput.swift"))
         .output()
         .expect("macOS SDK");
     assert!(
@@ -14,4 +16,30 @@ fn native_preview_typechecks_against_macos_sdk() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn native_performance_input_ownership_and_midi_parser() {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../simulator/macos");
+    let dir = std::env::temp_dir().join(format!("rove-performance-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).expect("temporary directory");
+    let binary = dir.join("performance-tests");
+    let output = std::process::Command::new("xcrun")
+        .args(["swiftc", "-parse-as-library"])
+        .arg(source.join("PerformanceState.swift"))
+        .arg(source.join("PerformanceTests.swift"))
+        .arg("-o")
+        .arg(&binary)
+        .output()
+        .expect("Swift compiler");
+    let result = if output.status.success() {
+        Some(std::process::Command::new(&binary).output().expect("tests"))
+    } else {
+        None
+    };
+    std::fs::remove_dir_all(dir).expect("cleanup");
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let result = result.expect("test result");
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
 }
