@@ -72,9 +72,24 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
     if lines.next() != Some(MAGIC) {
         return Err(FileError::Format);
     }
-    let next = number(lines.next().and_then(|l| l.strip_prefix("next ")).ok_or(FileError::Format)?)?;
-    let input = optional_id(lines.next().and_then(|l| l.strip_prefix("input ")).ok_or(FileError::Format)?)?;
-    let output = optional_id(lines.next().and_then(|l| l.strip_prefix("output ")).ok_or(FileError::Format)?)?;
+    let next = number(
+        lines
+            .next()
+            .and_then(|l| l.strip_prefix("next "))
+            .ok_or(FileError::Format)?,
+    )?;
+    let input = optional_id(
+        lines
+            .next()
+            .and_then(|l| l.strip_prefix("input "))
+            .ok_or(FileError::Format)?,
+    )?;
+    let output = optional_id(
+        lines
+            .next()
+            .and_then(|l| l.strip_prefix("output "))
+            .ok_or(FileError::Format)?,
+    )?;
     let mut project = Project::restore_empty(next);
     let mut edges_started = false;
     while let Some(line) = lines.next() {
@@ -95,7 +110,9 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
                 }
             }
             let state = preset::decode(registry, &encoded).map_err(FileError::Preset)?;
-            project.restore_instance(number(id)?, state).map_err(FileError::Project)?;
+            project
+                .restore_instance(number(id)?, state)
+                .map_err(FileError::Project)?;
         } else if let Some(edge) = line.strip_prefix("edge ") {
             edges_started = true;
             let mut fields = edge.split(' ');
@@ -109,7 +126,9 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
             if fields.next().is_some() {
                 return Err(FileError::Format);
             }
-            project.connect(Connection { from, to, delayed }).map_err(FileError::Project)?;
+            project
+                .connect(Connection { from, to, delayed })
+                .map_err(FileError::Project)?;
         } else {
             return Err(FileError::Format);
         }
@@ -123,7 +142,9 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
 pub fn load(registry: &Registry, path: &Path) -> Result<Project, FileError> {
     let file = File::open(path).map_err(FileError::Io)?;
     let mut bytes = Vec::new();
-    file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(FileError::Io)?;
+    file.take(MAX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(FileError::Io)?;
     if bytes.len() > MAX_BYTES {
         return Err(FileError::TooLarge);
     }
@@ -136,11 +157,20 @@ pub fn load(registry: &Registry, path: &Path) -> Result<Project, FileError> {
 /// the rename is atomic. Directory fsync/power-loss durability is not promised.
 pub fn save_atomic(project: &Project, path: &Path) -> Result<(), FileError> {
     let text = encode(project)?;
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let id = TEMP_ID.fetch_add(1, Ordering::Relaxed);
     let temp = parent.join(format!(".rove-project-{}-{id}.tmp", std::process::id()));
-    let mut file = OpenOptions::new().write(true).create_new(true).open(&temp).map_err(FileError::Io)?;
-    let result = file.write_all(text.as_bytes()).and_then(|()| file.sync_all());
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(FileError::Io)?;
+    let result = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all());
     drop(file);
     let result = result.and_then(|()| fs::rename(&temp, path));
     if result.is_err() {

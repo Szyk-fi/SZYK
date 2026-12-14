@@ -55,10 +55,17 @@ impl Project {
     }
 
     pub(crate) fn restore_empty(next_id: InstanceId) -> Self {
-        Self { next_id, ..Self::default() }
+        Self {
+            next_id,
+            ..Self::default()
+        }
     }
 
-    pub(crate) fn restore_instance(&mut self, id: InstanceId, state: State) -> Result<(), ProjectError> {
+    pub(crate) fn restore_instance(
+        &mut self,
+        id: InstanceId,
+        state: State,
+    ) -> Result<(), ProjectError> {
         if id >= self.next_id {
             return Err(ProjectError::InvalidInstanceId);
         }
@@ -82,7 +89,10 @@ impl Project {
 
     pub fn set_input(&mut self, input: Option<InstanceId>) -> Result<(), ProjectError> {
         if let Some(id) = input {
-            let state = self.instances.get(&id).ok_or(ProjectError::UnknownInstance)?;
+            let state = self
+                .instances
+                .get(&id)
+                .ok_or(ProjectError::UnknownInstance)?;
             if !state.descriptor().audio_input {
                 return Err(ProjectError::InvalidDestination);
             }
@@ -118,8 +128,12 @@ impl Project {
     pub fn remove(&mut self, id: InstanceId) -> Option<State> {
         let state = self.instances.remove(&id)?;
         self.connections.retain(|c| c.from != id && c.to != id);
-        if self.input == Some(id) { self.input = None; }
-        if self.output == Some(id) { self.output = None; }
+        if self.input == Some(id) {
+            self.input = None;
+        }
+        if self.output == Some(id) {
+            self.output = None;
+        }
         Some(state)
     }
 
