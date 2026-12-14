@@ -46,8 +46,13 @@ pub fn compile(registry: &Registry, source: &str) -> Result<Cartridge, Error> {
     let icon = Icon::parse(field("icon ")?).ok_or(Error::Format)?;
     let engine = field("engine ")?;
     let body = lines.next().ok_or(Error::Format)?;
-    let mut parts = body.splitn(2, "ui\n");
-    let defaults = parts.next().ok_or(Error::Format)?;
+    let (defaults, ui) = if let Some(ui) = body.strip_prefix("ui\n") {
+        ("", Some(ui))
+    } else if let Some((defaults, ui)) = body.split_once("\nui\n") {
+        (defaults, Some(ui))
+    } else {
+        (body, None)
+    };
     let mut controls = Vec::new();
     for line in defaults.lines() {
         let (key, value) = line.strip_prefix("default ").and_then(|s| s.split_once('=')).ok_or(Error::Format)?;
@@ -58,7 +63,7 @@ pub fn compile(registry: &Registry, source: &str) -> Result<Cartridge, Error> {
     let seed = Cartridge::new(id, release, title, icon, state).map_err(Error::Package)?;
     let state = cartridge_preset::from_controls(&seed, &controls).map_err(Error::Controls)?;
     let package = Cartridge::new(id, release, title, icon, state).map_err(Error::Package)?;
-    let package = if let Some(ui) = parts.next() {
+    let package = if let Some(ui) = ui {
         package.with_ui(ui).map_err(Error::Package)?
     } else {
         package

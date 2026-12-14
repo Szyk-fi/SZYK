@@ -1,0 +1,95 @@
+use rove_runtime::{author, builtins, cartridge_store::{read_package, Store}};
+use std::{fs, path::PathBuf, process::Command, sync::atomic::{AtomicU64, Ordering}};
+const SOURCE: &str = include_str!("../../../app-maker/examples/pulse_envelope.rovesrc");
+static TEMP: AtomicU64 = AtomicU64::new(0);
+
+struct Dir(PathBuf);
+impl Dir {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!("rove-author-test-{}-{}", std::process::id(), TEMP.fetch_add(1, Ordering::Relaxed)));
+        fs::create_dir(&path).expect("directory");
+        Self(path)
+    }
+}
+impl Drop for Dir {
+    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+}
+
+#[test]
+fn compiler_uses_engine_defaults_and_validates_every_action() {
+    let registry = builtins::registry().expect("registry");
+    let package = author::compile(&registry, SOURCE).expect("compile");
+    assert_eq!(package.id(), "pulse_envelope");
+    assert_eq!(package.engine(), "adsr");
+    assert_eq!(package.launch().get("attack"), Some(0.1));
+    assert_eq!(package.launch().get("release"), Some(0.4));
+    assert_eq!(package.launch().get("sustain"), Some(0.7));
+    assert_eq!(package.ui().expect("ui").pages().len(), 2);
+    let result = author::test(&registry, &package).expect("smoke");
+    assert_eq!(result.frames, 96000);
+    assert!(result.signal_only);
+    assert_eq!(result.peak, 0.0);
+    assert_eq!(result.action_count, 2);
+    let source = "ROVE-AUTHOR 1\nid quiet_poly\nrelease 1\ntitle Quiet Poly\nicon synth\nengine reference_poly\ndefault gain=0\n";
+    let package = author::compile(&registry, source).expect("v1");
+    assert!(package.ui().is_none());
+    let result = author::test(&registry, &package).expect("silent valid synth");
+    assert!(!result.signal_only);
+    assert_eq!(result.peak, 0.0);
+    assert_eq!(result.action_count, 0);
+}
+
+#[test]
+fn invalid_author_sources_never_publish() {
+    let registry = builtins::registry().expect("registry");
+    let dir = Dir::new();
+    let path = dir.0.join("candidate.roveapp");
+    for invalid in [
+        SOURCE.replace("engine adsr", "engine unknown"),
+        SOURCE.replace("id pulse_envelope", "id ../system"),
+        SOURCE.replace("default attack=0.1", "default attack=NaN"),
+        SOURCE.replace("default attack=0.1", "default attack=1.1"),
+        SOURCE.replace("default release=0.4", "default attack=0.4"),
+        SOURCE.replace("default release=0.4\nui", "default release=0.4ui"),
+        SOURCE.replace("control release", "control unknown"),
+        SOURCE.replace("add release 0.15", "exec /bin/sh 0"),
+        SOURCE.replace("end-ui", "end-ui\ntrailing"),
+        "x".repeat(65537),
+    ] {
+        assert!(author::export(&registry, &invalid, &path).is_err());
+        assert!(!path.exists());
+    }
+    assert_eq!(fs::read_dir(&dir.0).expect("files").count(), 0);
+}
+
+#[test]
+fn cli_export_is_create_only_and_import_requires_explicit_install() {
+    let registry = builtins::registry().expect("registry");
+    let dir = Dir::new();
+    let source = dir.0.join("draft.rovesrc");
+    let output = dir.0.join("export.roveapp");
+    let store_dir = dir.0.join("installed");
+    fs::write(&source, SOURCE).expect("source");
+    let store = Store::open(&store_dir).expect("store");
+    let run = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_rove-runtime")).args(args).output().expect("run");
+    let s = source.to_str().expect("path");
+    let p = output.to_str().expect("path");
+    let catalog = run(&["author", "catalog"]);
+    assert!(catalog.status.success());
+    assert!(String::from_utf8_lossy(&catalog.stdout).contains("parameter\tadsr\tattack\tAttack\tLive\t"));
+    let checked = run(&["author", "check", s]);
+    assert!(checked.status.success(), "{}", String::from_utf8_lossy(&checked.stderr));
+    assert!(!output.exists());
+    let exported = run(&["author", "export", s, p]);
+    assert!(exported.status.success(), "{}", String::from_utf8_lossy(&exported.stderr));
+    assert_eq!(exported.stdout, b"tested\t96000\tcv\t0\t0\t2\n");
+    let original = fs::read(&output).expect("file");
+    assert!(!run(&["author", "export", s, p]).status.success());
+    assert_eq!(fs::read(&output).expect("file"), original);
+    assert!(run(&["author", "test", p]).status.success());
+    assert!(store.list(&registry).expect("list").is_empty());
+    let package = read_package(&registry, &output).expect("package");
+    store.install(&registry, &package).expect("explicit install");
+    assert_eq!(store.list(&registry).expect("list").len(), 1);
+    assert_eq!(store.get(&registry, "pulse_envelope", 1).expect("installed").encode(), package.encode());
+}
