@@ -57,3 +57,5 @@ Owner-supplied Awesome Audio DSP discovery source recorded at exact mirror revis
 Offline audio intelligence baseline: reusable stereo spectral/pitch/transient/regular pulse features and identity-bound media analyze CLI; synthetic tests added. Rust Plaits source audit identifies allocated buffers, global RNG and embedded resource provenance concerns. No ML model, NPU backend, key/beat grid or native UI yet; CI still failed with unavailable diagnostic log. No policy changes.
 
 Audio intelligence descriptive slice: heuristic tags, conservative 24-key template ranking, versioned 20-coordinate descriptor, bounded explicit-candidate media similarity CLI, and validated offline dense inference interface. No trained classifier, cache, persistent index, NPU or full-track analysis. Source/tests only pending quality gate.
+
+Audio feature index slice: versioned bounded persistent snapshots, transactional incremental analysis, tag and cached similarity lookup, explicit removal, identity-checked CLI results and regression tests. No new dependencies or callback work. CI still failed on previous revision and job logs return 404; exact revision acceptance pending.

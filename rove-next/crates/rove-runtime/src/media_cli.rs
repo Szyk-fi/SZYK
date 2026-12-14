@@ -1,5 +1,6 @@
 //! Trusted operator media catalog and independent bank validation.
 use rove_audio::analysis;
+mod index;
 mod search;
 use rove_runtime::{
     media_store::{Asset, MediaStore},
@@ -13,7 +14,7 @@ use std::{
 };
 
 pub const USAGE: &str =
-    "media <import STORE ID INPUT.wav | list STORE | waveform STORE ID CHECKSUM | analyze STORE ID CHECKSUM | similar STORE ID CHECKSUM (ID CHECKSUM)... | bank-check STORE BANK.rovebank>";
+    "media <import STORE ID INPUT.wav | list STORE | waveform STORE ID CHECKSUM | analyze STORE ID CHECKSUM | similar STORE ID CHECKSUM (ID CHECKSUM)... | index ... | bank-check STORE BANK.rovebank>";
 
 fn report(asset: Asset) {
     println!(
@@ -28,6 +29,7 @@ fn error(e: impl core::fmt::Debug) -> String {
 
 pub fn run(args: &[String]) -> Result<(), String> {
     match args {
+        [cmd, rest @ ..] if cmd == "index" => index::run(rest)?,
         [cmd, root, id, input] if cmd == "import" => {
             let store = MediaStore::open(Path::new(root)).map_err(error)?;
             report(store.import(id, Path::new(input)).map_err(error)?);

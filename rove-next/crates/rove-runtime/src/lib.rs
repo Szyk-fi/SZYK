@@ -2,6 +2,7 @@
 pub mod app_host;
 pub mod arrangement;
 pub mod arrangement_file;
+pub mod audio_index;
 pub mod audio_timing;
 pub mod audition;
 pub mod author;
