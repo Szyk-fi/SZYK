@@ -74,6 +74,21 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
         assert!(samples.chunks(2).all(|pair| pair[0] == pair[1]));
     }
     assert!(pcm(rows[8]).iter().all(|&v| v == 0.0));
+    let timing = run(b"audio-timing\nrender-pcm\nrender-pcm\naudio-timing\nquit\n");
+    let rows: Vec<_> = timing.lines().collect();
+    assert_eq!(rows[0], "ok audio-timing 0 0 0 0 0 0 2666666");
+    assert!(rows[3].starts_with("ok audio-timing 2 "));
+    let probe = Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+        .arg("audio-probe")
+        .arg(&dir.0)
+        .arg(dir.0.join("checkpoints/mix.rovehost"))
+        .args(["16", "0"])
+        .output()
+        .expect("probe");
+    assert!(probe.status.success());
+    let report = String::from_utf8(probe.stdout).expect("report");
+    assert!(report.starts_with("audio-timing 16 "));
+    assert!(report.contains("pushed 2048 delivered 2048 silent 0 underruns 0 overruns 0"));
     let navigation = run(b"launch adsr_performance 1\nview-info\npage 1 1\nview-info\nmaster 0.5\nmaster-level\nquit\n");
     let rows: Vec<_> = navigation.lines().collect();
     assert!(rows[1].starts_with("ok view-info 1 0 2 1 "));

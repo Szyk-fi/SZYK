@@ -14,7 +14,7 @@ Goal: a usable development build with installable, playable, independently testa
 |---|---|---|
 | Cartridge graphics and animation | Implemented through UI 6, including embedded 16×16 RGB artwork | General image import/high-resolution assets; target graphics performance |
 | Mobile shell | Scoped page/bank/touch/encoder model, remembered per-instance navigation, system snapshot, searchable launcher and persistent bottom navigation, bounded view metadata, both-orientation geometry tests, native Session/Mixer preview | Reviewed Slint dependency and actual mobile compositor, layout/device tests |
-| Application lifecycle | Persistent host, focus-independent DSP, suspend/resume/close, direct PCM transport | Production device service and full routed-instance integration |
+| Application lifecycle | Persistent host, focus-independent DSP, suspend/resume/close, direct PCM transport | Production device service, measured device scheduling and full routed-instance integration |
 | Executable cartridges | Bounded stereo DSP interpreter, validated install, capability inspection, aggregate instruction admission, author/export/reopen and independent instances | Broader DSP ABI, device permissions, OS-level isolation, measured CPU/RAM and system-wide budgets |
 | Recovery | Whole-host create-only checkpoints, rolling recovery, opt-in coalesced autosave, explicit restart/restore and preview request watchdog; exact package/code validation and stale-input protection | Production supervision, device fault injection, power-loss durability and live state/voice policy |
 | Live routing | Fixed-node state-preserving topology exchange; prepared whole-stereo-graph replacement with bounded de-click and no allocator activity in tested path | Combined audio/CV live editing, retained processor state across node edits, event fencing, device integration |
@@ -32,7 +32,7 @@ No fixed commercial launch date is part of this backlog. Owner dependency review
 1. Native startup confirmed by owner. Continue actual Mac lab acceptance for usability, sound, hot-unplug and latency; fix any issues. CI SDK type checking is not a GUI test.
 2. Owner review of Slint and any additional sandbox/runtime dependencies. Do not circumvent protected manifests or quality policy.
 3. Production Slint compositor and target layout tests. Bound graphics, separate UI from real-time audio, and preserve cartridge-defined pages and identity.
-4. Real-time Linux platform host; introduce measured timing/xrun gates, executable isolation and capability/resource budgets. Do not allow arbitrary plug-in native code in trusted audio.
+4. Real-time Linux platform host; preview render timing and an offline bounded PCM adapter probe are implemented, pending exact-revision CI. Introduce actual device timing/xrun gates, executable isolation and capability/resource budgets. Do not allow arbitrary plug-in native code in trusted audio.
 5. Native app slices and App Maker integration, then migration batches driven by inventory and parity evidence.
 6. Hardware and release gates.
 

@@ -1,9 +1,9 @@
 //! Control-plane transport for the trusted shell and device adapters.
 //! The wire encoder is deliberately outside the audio callback.
-use crate::app_host::{Error, Host};
+use crate::{app_host::{Error, Host}, audio_timing::RenderTiming};
 use rove_audio::spectrum::{Spectrum, Window};
 use rove_sdk::TARGET;
-use std::fmt::Write as _;
+use std::{fmt::Write as _, time::Instant};
 
 pub const PCM_SAMPLES: usize = TARGET.max_frames * 2;
 pub const PCM_HEX_BYTES: usize = PCM_SAMPLES * 8;
@@ -21,8 +21,10 @@ pub fn pcm_with_meter(host: &mut Host, meter: &mut VisualMeter) -> Result<String
 fn render_pcm(host: &mut Host, meter: Option<&mut VisualMeter>) -> Result<String, Error> {
     let mut left = [0.0; TARGET.max_frames];
     let mut right = [0.0; TARGET.max_frames];
+    let start = Instant::now();
     host.render(&mut left, &mut right)?;
     if let Some(meter) = meter {
+        meter.timing.record(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
         meter.push(&left, &right);
     }
     let mut result = format!("pcm1 {} {} ", TARGET.sample_rate, TARGET.max_frames);
@@ -47,6 +49,7 @@ pub struct VisualMeter {
     right: [f32; WINDOW],
     next: usize,
     frames: u64,
+    timing: RenderTiming,
 }
 
 impl VisualMeter {
@@ -57,6 +60,7 @@ impl VisualMeter {
             right: [0.0; WINDOW],
             next: 0,
             frames: 0,
+            timing: RenderTiming::default(),
         })
     }
 
@@ -65,6 +69,11 @@ impl VisualMeter {
         self.right.fill(0.0);
         self.next = 0;
         self.frames = 0;
+        self.timing = RenderTiming::default();
+    }
+
+    pub fn timing_reply(&self) -> String {
+        self.timing.reply()
     }
 
     fn push(&mut self, left: &[f32], right: &[f32]) {

@@ -275,6 +275,7 @@ fn command(
             .action(host, registry, number(generation)?, action)
             .map_err(error)?,
         ["visual"] => return shell.visual(host).map_err(error),
+        ["audio-timing"] => return Ok(meter.timing_reply()),
         ["telemetry"] => return meter.reply().ok_or_else(|| "analysis unavailable".into()),
         ["render-pcm"] => {
             return rove_runtime::host_transport::pcm_with_meter(host, meter).map_err(error)

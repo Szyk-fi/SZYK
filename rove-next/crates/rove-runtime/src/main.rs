@@ -1,4 +1,5 @@
 mod arrangement_cli;
+mod audio_probe_cli;
 mod author_cli;
 mod cartridge_cli;
 mod dsp_cli;
@@ -18,6 +19,7 @@ fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if let Some((command, rest)) = args.split_first() {
         let result = match command.as_str() {
+            "audio-probe" => audio_probe_cli::run(&registry, rest),
             "author" => author_cli::run(&registry, rest),
             "cartridge" => cartridge_cli::run(&registry, rest),
             "arrangement" => arrangement_cli::run(&registry, rest),
@@ -25,13 +27,14 @@ fn main() -> ExitCode {
             "host" => host_cli::run(&registry, rest),
             "preview" => preview_cli::run(&registry, rest),
             _ => Err(format!(
-                "{}\n{}\n{}\n{}\n{}\n{}",
+                "{}\n{}\n{}\n{}\n{}\n{}\n{}",
                 cartridge_cli::USAGE,
                 preview_cli::USAGE,
                 arrangement_cli::USAGE,
                 author_cli::USAGE,
                 host_cli::USAGE,
-                dsp_cli::USAGE
+                dsp_cli::USAGE,
+                audio_probe_cli::USAGE
             )),
         };
         return match result {
