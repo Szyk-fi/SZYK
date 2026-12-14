@@ -144,6 +144,7 @@ impl Ui {
             Some("ROVE-UI 1") => 1,
             Some("ROVE-UI 2") => 2,
             Some("ROVE-UI 3") => 3,
+            Some("ROVE-UI 4") => 4,
             _ => return Err(Error::Format),
         };
         let visual = version >= 2;
@@ -158,7 +159,8 @@ impl Ui {
         while let Some(line) = lines.next() {
             if line == "end-ui" {
                 if lines.next().is_some()
-                    || (version == 3 && artwork.is_empty())
+                    || (version >= 3 && artwork.is_empty())
+                    || (version == 4 && !artwork.iter().any(Shape::reactive))
                     || pages.is_empty()
                     || controls.len() != descriptor.controls.len()
                 {
@@ -173,11 +175,15 @@ impl Ui {
                     artwork,
                 });
             }
-            if let Some(value) = line.strip_prefix("art ").filter(|_| version == 3) {
+            if let Some(value) = line.strip_prefix("art ").filter(|_| version >= 3) {
                 if artwork.len() >= MAX_SHAPES {
                     return Err(Error::Capacity);
                 }
-                artwork.push(Shape::parse(descriptor, value).ok_or(Error::Format)?);
+                let shape = Shape::parse(descriptor, value).ok_or(Error::Format)?;
+                if shape.reactive() && version < 4 {
+                    return Err(Error::Format);
+                }
+                artwork.push(shape);
             } else if let Some(value) = line.strip_prefix("theme ").filter(|_| visual) {
                 if theme.is_some() {
                     return Err(Error::Duplicate);
@@ -272,7 +278,9 @@ impl Ui {
 
     pub fn encode(&self) -> String {
         let visual = self.theme.is_some() || !self.widgets.is_empty();
-        let mut text = String::from(if !self.artwork.is_empty() {
+        let mut text = String::from(if self.artwork.iter().any(Shape::reactive) {
+            "ROVE-UI 4\n"
+        } else if !self.artwork.is_empty() {
             "ROVE-UI 3\n"
         } else if visual {
             "ROVE-UI 2\n"

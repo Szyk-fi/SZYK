@@ -32,8 +32,9 @@ extension AuthorDraft {
         // V1 sources are reopened with a generated Main page.
         if i == lines.count { return draft.source() == nil ? nil : draft }
         guard lines[i] == "ui", i + 1 < lines.count,
-              ["ROVE-UI 1", "ROVE-UI 2", "ROVE-UI 3"].contains(lines[i+1]) else { return nil }
-        let artVersion = lines[i+1] == "ROVE-UI 3"
+              ["ROVE-UI 1", "ROVE-UI 2", "ROVE-UI 3", "ROVE-UI 4"].contains(lines[i+1]) else { return nil }
+        let reactiveVersion = lines[i+1] == "ROVE-UI 4"
+        let artVersion = reactiveVersion || lines[i+1] == "ROVE-UI 3"
         let visual = lines[i+1] != "ROVE-UI 1"
         i += 2
         draft.pages = []
@@ -43,6 +44,8 @@ extension AuthorDraft {
             let line = lines[i]
             i += 1
             if line == "end-ui" {
+                guard let shapes = ArtShape.scene(draft.artworkText, keys: Set(engine.parameters.map(\.id))),
+                      shapes.contains(where: { $0.kind == .meter }) == reactiveVersion else { return nil }
                 return i == lines.count && (!artVersion || !draft.artworkText.isEmpty) && draft.source() != nil ? draft : nil
             }
             if artVersion && line.hasPrefix("art ") {

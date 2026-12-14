@@ -112,7 +112,7 @@ struct AuthorEditor: View {
     private var artwork: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("VECTOR ARTWORK / 1000 × 1000").font(.headline)
-            Text("One shape per line: rect or ellipse x y width height RRGGBB; line x1 y1 x2 y2 RRGGBB; bar x y width height RRGGBB control.")
+            Text("One shape per line: rect or ellipse x y width height RRGGBB; line x1 y1 x2 y2 RRGGBB; bar x y width height RRGGBB control; meter x y width height RRGGBB peak|rms|fft:0…512.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("RECT") { addShape("rect 100 100 800 800 263f52") }
@@ -123,12 +123,13 @@ struct AuthorEditor: View {
                         addShape("bar 150 800 700 40 80caff " + key)
                     }
                 }.disabled(draft.engine.parameters.isEmpty)
+                Button("METER") { addShape("meter 150 870 700 40 80caff peak") }
                 Button("CLEAR") { draft.artworkText = "" }
             }.font(.system(size: 11, design: .monospaced))
             TextEditor(text: $draft.artworkText).font(.system(size: 12, design: .monospaced))
                 .frame(minHeight: 140).border(Color(white: 0.25))
             if let shapes = ArtShape.scene(draft.artworkText, keys: Set(draft.engine.parameters.map(\.id))) {
-                Text("\(shapes.count)/32 shapes • preview").font(.caption)
+                Text("\(shapes.count)/32 shapes • preview (audio meters silent until installed and played live)").font(.caption)
                 ArtworkCanvas(shapes: shapes, values: draft.values).frame(height: 200)
             } else {
                 Text("Invalid scene. Check coordinate bounds, six-digit colors, control IDs and the 32-shape limit.")

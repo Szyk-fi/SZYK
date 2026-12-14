@@ -90,6 +90,7 @@ final class PreviewModel: ObservableObject {
     }
     @Published var points: [Point] = []
     @Published var spectrum: [Double] = []
+    @Published var artTelemetry = ArtTelemetry()
     @Published var showSpectrum = false
     @Published var domain = "audio"
     @Published var note = 69
@@ -327,6 +328,7 @@ final class PreviewModel: ObservableObject {
         stream = nil
         performance.clearAll()
         live = false
+        artTelemetry = ArtTelemetry()
         player?.stop()
         player = nil
     }
@@ -343,6 +345,7 @@ final class PreviewModel: ObservableObject {
                     return "block2 " + keys + " " + values
                 },
                 report: { [weak self] points, peak, rms, spectrum in
+                    self?.artTelemetry = ArtTelemetry(peak: peak, rms: rms, spectrum: spectrum)
                     self?.spectrum = spectrum
                     self?.points = points
                     self?.peak = String(format: "%.3f", peak)
@@ -757,7 +760,8 @@ struct Root: View {
         VStack(alignment: .leading, spacing: 10) {
             if !model.cartridgePages.artwork.isEmpty {
                 ArtworkCanvas(shapes: model.cartridgePages.artwork,
-                              values: Dictionary(uniqueKeysWithValues: model.controls.map { ($0.id, $0.normalized) }))
+                              values: Dictionary(uniqueKeysWithValues: model.controls.map { ($0.id, $0.normalized) }),
+                              telemetry: model.live ? model.artTelemetry : ArtTelemetry())
                     .frame(height: 112)
             }
             if model.showSpectrum && model.domain != "cv" {

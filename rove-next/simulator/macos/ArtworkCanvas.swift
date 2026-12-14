@@ -4,6 +4,7 @@ import SwiftUI
 struct ArtworkCanvas: View {
     let shapes: [ArtShape]
     let values: [String: Double]
+    var telemetry = ArtTelemetry()
 
     var body: some View {
         Canvas { context, size in
@@ -27,7 +28,7 @@ struct ArtworkCanvas: View {
                                              y: top + CGFloat(shape.b) * scale))
                     drawing.stroke(path, with: .color(color), lineWidth: 6 * scale)
                 } else {
-                    let rect = CGRect(x: x, y: y, width: CGFloat(shape.width(values: values)) * scale,
+                    let rect = CGRect(x: x, y: y, width: CGFloat(shape.width(values: values, telemetry: telemetry)) * scale,
                                       height: CGFloat(shape.b) * scale)
                     let path = shape.kind == .ellipse ? Path(ellipseIn: rect) : Path(rect)
                     drawing.fill(path, with: .color(color))

@@ -1,7 +1,7 @@
 import Foundation
 
 struct ArtShape: Equatable {
-    enum Kind: String { case rect, ellipse, line, bar }
+    enum Kind: String { case rect, ellipse, line, bar, meter }
     let kind: Kind
     let x: Int
     let y: Int
@@ -16,7 +16,7 @@ struct ArtShape: Equatable {
         let fields = line.split(separator: " ", omittingEmptySubsequences: false)
         guard fields.count == 6 || fields.count == 7,
               let kind = Kind(rawValue: String(fields[0])),
-              fields.count == (kind == .bar ? 7 : 6) else { return nil }
+              fields.count == (kind == .bar || kind == .meter ? 7 : 6) else { return nil }
         var coords: [Int] = []
         for field in fields[1...4] {
             guard !field.isEmpty, field.utf8.allSatisfy({ (48...57).contains($0) }),
@@ -33,8 +33,12 @@ struct ArtShape: Equatable {
         guard color.utf8.count == 6, color.utf8.allSatisfy({
             (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0)
         }), let rgb = UInt32(color, radix: 16) else { return nil }
-        let control = kind == .bar ? String(fields[6]) : nil
-        if let control, !keys.contains(control) { return nil }
+        let control = kind == .bar || kind == .meter ? String(fields[6]) : nil
+        if let control {
+            if kind == .meter {
+                guard ArtTelemetry.valid(control) else { return nil }
+            } else if !keys.contains(control) { return nil }
+        }
         return ArtShape(kind: kind, x: x, y: y, a: a, b: b, rgb: rgb, control: control)
     }
 
@@ -43,10 +47,11 @@ struct ArtShape: Equatable {
         return "\(kind.rawValue) \(x) \(y) \(a) \(b) " + String(format: "%06x", rgb) + suffix
     }
 
-    func width(values: [String: Double]) -> Double {
-        guard kind == .bar else { return Double(a) }
-        guard let control, let value = values[control], value.isFinite else { return 0 }
-        return Double(a) * min(1, max(0, value))
+    func width(values: [String: Double], telemetry: ArtTelemetry = ArtTelemetry()) -> Double {
+        guard kind == .bar || kind == .meter else { return Double(a) }
+        guard let control else { return 0 }
+        let value = kind == .meter ? telemetry.value(control) : (values[control] ?? 0)
+        return Double(a) * ArtTelemetry.unit(value)
     }
 
     static func scene(_ text: String, keys: Set<String>) -> [ArtShape]? {
@@ -61,5 +66,34 @@ struct ArtShape: Equatable {
             result.append(shape)
         }
         return result
+    }
+}
+
+struct ArtTelemetry {
+    var peak = 0.0
+    var rms = 0.0
+    var spectrum: [Double] = []
+
+    static func bin(_ key: String) -> Int? {
+        guard key.hasPrefix("fft:") else { return nil }
+        let digits = key.dropFirst(4)
+        guard !digits.isEmpty, digits.utf8.allSatisfy({ (48...57).contains($0) }),
+              let n = Int(digits), (0...512).contains(n) else { return nil }
+        return n
+    }
+
+    static func valid(_ key: String) -> Bool {
+        key == "peak" || key == "rms" || bin(key) != nil
+    }
+
+    static func unit(_ value: Double) -> Double {
+        value.isFinite ? min(1, max(0, value)) : 0
+    }
+
+    func value(_ key: String) -> Double {
+        if key == "peak" { return Self.unit(peak) }
+        if key == "rms" { return Self.unit(rms) }
+        guard let index = Self.bin(key), spectrum.count == 513 else { return 0 }
+        return Self.unit(spectrum[index])
     }
 }

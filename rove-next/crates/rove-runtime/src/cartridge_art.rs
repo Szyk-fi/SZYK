@@ -10,6 +10,7 @@ enum Kind {
     Ellipse,
     Line,
     Bar,
+    Meter,
 }
 
 impl Kind {
@@ -19,6 +20,7 @@ impl Kind {
             "ellipse" => Some(Self::Ellipse),
             "line" => Some(Self::Line),
             "bar" => Some(Self::Bar),
+            "meter" => Some(Self::Meter),
             _ => None,
         }
     }
@@ -29,6 +31,7 @@ impl Kind {
             Self::Ellipse => "ellipse",
             Self::Line => "line",
             Self::Bar => "bar",
+            Self::Meter => "meter",
         }
     }
 }
@@ -44,7 +47,7 @@ pub struct Shape {
 impl Shape {
     /// Four integer coordinates in a square 1000-unit design space.
     /// Rect/ellipse/bar use x, y, width, height; line uses two endpoints.
-    /// Only a bar may read a normalized control from its own cartridge.
+    /// Bar binds a control; meter binds protected preview audio telemetry.
     pub fn parse(descriptor: &Descriptor, text: &str) -> Option<Self> {
         let mut fields = text.split(' ');
         let kind = Kind::parse(fields.next()?)?;
@@ -76,6 +79,12 @@ impl Shape {
             let key = fields.next()?;
             descriptor.control(key)?;
             Some(key.to_owned())
+        } else if kind == Kind::Meter {
+            let key = fields.next()?;
+            if !valid_meter(key) {
+                return None;
+            }
+            Some(key.to_owned())
         } else {
             None
         };
@@ -90,6 +99,10 @@ impl Shape {
         })
     }
 
+    pub fn reactive(&self) -> bool {
+        self.kind == Kind::Meter
+    }
+
     pub fn encode(&self) -> String {
         let [x, y, a, b] = self.coordinates;
         let mut text = format!("{} {x} {y} {a} {b} {:06x}", self.kind.key(), self.rgb);
@@ -99,6 +112,17 @@ impl Shape {
         }
         text
     }
+}
+
+fn valid_meter(value: &str) -> bool {
+    if matches!(value, "peak" | "rms") {
+        return true;
+    }
+    value.strip_prefix("fft:").is_some_and(|bin| {
+        !bin.is_empty()
+            && bin.bytes().all(|b| b.is_ascii_digit())
+            && bin.parse::<usize>().is_ok_and(|index| index <= 512)
+    })
 }
 
 /// Renderer-independent, host-owned visual tokens.

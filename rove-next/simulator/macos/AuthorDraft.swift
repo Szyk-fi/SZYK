@@ -155,7 +155,7 @@ struct AuthorDraft {
               widgets.allSatisfy({ validKeys.contains($0.key) && ["slider", "knob"].contains($0.value) }),
               theme == nil || ["mint", "amber", "ice", "magenta", "mono"].contains(theme ?? "") else { return nil }
         guard let artwork = ArtShape.scene(artworkText, keys: validKeys) else { return nil }
-        let visualVersion = artwork.isEmpty ? (theme != nil || !widgets.isEmpty ? 2 : 1) : 3
+        let visualVersion = artwork.contains(where: { $0.kind == .meter }) ? 4 : (artwork.isEmpty ? (theme != nil || !widgets.isEmpty ? 2 : 1) : 3)
         lines += ["ui", "ROVE-UI \(visualVersion)"]
         lines += artwork.map { "art " + $0.source }
         if let theme { lines.append("theme " + theme) }
