@@ -178,7 +178,9 @@ impl<'a> Stream<'a> {
         }
         packet[..4].copy_from_slice(b"ROV1");
         for (bytes, ((l, r), c)) in packet[4..]
-            .as_chunks_mut::<12>().0.iter_mut()
+            .as_chunks_mut::<12>()
+            .0
+            .iter_mut()
             .zip(left.into_iter().zip(right).zip(cv))
         {
             for (field, value) in bytes.as_chunks_mut::<4>().0.iter_mut().zip([l, r, c]) {

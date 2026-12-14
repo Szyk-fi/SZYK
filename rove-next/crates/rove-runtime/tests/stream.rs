@@ -34,7 +34,9 @@ fn peak(packet: &[u8], channel: usize) -> f32 {
     assert_eq!(&packet[..4], b"ROV1");
     assert_eq!(packet.len(), PACKET_BYTES);
     packet[4..]
-        .as_chunks::<12>().0.iter()
+        .as_chunks::<12>()
+        .0
+        .iter()
         .map(|frame| {
             let start = channel * 4;
             f32::from_le_bytes(frame[start..start + 4].try_into().expect("float")).abs()
