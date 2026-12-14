@@ -24,12 +24,15 @@ struct Slot {
     channel: u8,
     key: u8,
     age: u64,
+    last: i32,
+    transition: Option<i32>,
 }
 
 pub struct Pool {
     sine: Sine,
     tables: Tables,
     slots: [Option<Slot>; POLYPHONY],
+    bends: [u16; 16],
     age: u64,
 }
 
@@ -39,6 +42,7 @@ impl Pool {
             sine: Sine::new(),
             tables: Tables::new(rate)?,
             slots: core::array::from_fn(|_| None),
+            bends: [8192; 16],
             age: 0,
         })
     }
@@ -60,9 +64,15 @@ impl Pool {
         if channel > 15 {
             return false;
         }
-        let Some(voice) = Voice::new(patch, key, velocity, self.tables.sample_rate()) else {
+        let Some(mut voice) = Voice::new(patch, key, velocity, self.tables.sample_rate()) else {
             return false;
         };
+        let Some(&bend) = self.bends.get(usize::from(channel)) else {
+            return false;
+        };
+        if !voice.set_bend(bend) {
+            return false;
+        }
         let existing = self.slots.iter().position(|slot| {
             slot.as_ref().is_some_and(|s| {
                 s.channel == channel && s.key == key && !s.voice.released()
@@ -86,11 +96,14 @@ impl Pool {
             return false;
         };
         self.age = self.age.saturating_add(1);
+        let previous = slot.as_ref().map(|s| s.last);
         *slot = Some(Slot {
             voice,
             channel,
             key,
             age: self.age,
+            last: previous.unwrap_or(0),
+            transition: previous,
         });
         true
     }
@@ -119,10 +132,28 @@ impl Pool {
         true
     }
 
+    /// Per-channel 14-bit bend applies to current and future notes.
+    pub fn pitch_bend(&mut self, channel: u8, value: u16) -> bool {
+        if value > 16383 {
+            return false;
+        }
+        let Some(bend) = self.bends.get_mut(usize::from(channel)) else {
+            return false;
+        };
+        *bend = value;
+        for slot in self.slots.iter_mut().flatten() {
+            if slot.channel == channel {
+                slot.voice.set_bend(value);
+            }
+        }
+        true
+    }
+
     /// Hard reset for explicit panic/reprepare commands, not ordinary release.
     pub fn reset(&mut self) {
         self.slots.fill_with(|| None);
         self.age = 0;
+        self.bends.fill(8192);
     }
 
     /// Sum native Q24 mono blocks in i64 without clipping or hidden gain
@@ -131,7 +162,17 @@ impl Pool {
         let mut output = [0_i64; BLOCK];
         for slot in &mut self.slots {
             if let Some(s) = slot {
-                for (out, sample) in output.iter_mut().zip(s.voice.render(&self.sine, &self.tables)?) {
+                let block = s.voice.render(&self.sine, &self.tables)?;
+                let transition = s.transition.take();
+                for (i, (out, sample)) in output.iter_mut().zip(block).enumerate() {
+                    let sample = if let Some(previous) = transition {
+                        let n = i as i64;
+                        let length = (BLOCK - 1) as i64;
+                        ((i64::from(previous) * (length - n) + i64::from(sample) * n) / length) as i32
+                    } else {
+                        sample
+                    };
+                    s.last = sample;
                     *out += i64::from(sample);
                 }
                 if s.voice.silent_release() {

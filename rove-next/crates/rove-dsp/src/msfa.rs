@@ -19,6 +19,7 @@
 
 pub mod envelope;
 pub mod fm;
+pub mod lfo;
 pub mod poly;
 pub mod sine;
 pub mod tables;

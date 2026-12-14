@@ -14,11 +14,12 @@
 
 //! Prepared single FM voice driven by the decoded MSFA patch.
 //! Pitch EG, operator EGs, velocity, key scaling and fixed/ratio tuning.
-//! No LFO, amplitude modulation, pitch bend controller, polyphony or
-//! cartridge registration yet.
+//! Per-voice LFO and pitch modulation. AMS and global/free-running
+//! oscillator sync behavior remain pending.
 use super::{
     envelope::{Envelope, PitchEnvelope, Shape},
     fm::{Core, Operator, BLOCK, OPERATORS},
+    lfo::{self, Lfo},
     sine::Sine,
     tables::{key_level, oscillator_pitch, scale_level, scale_rate, scale_velocity, Tables, OCTAVE},
     Patch,
@@ -30,6 +31,10 @@ pub struct Voice {
     envelopes: [Envelope; OPERATORS],
     pitches: [i32; OPERATORS],
     pitch: PitchEnvelope,
+    lfo: Lfo,
+    pitch_depth: u8,
+    pitch_sensitivity: u8,
+    bend: i32,
     algorithm: u8,
     feedback: u8,
     rate: u32,
@@ -66,12 +71,26 @@ impl Voice {
         for (i, pair) in pairs.iter_mut().enumerate() {
             *pair = prepare_operator(patch.operator(i)?, pitch_note, velocity)?;
         }
+        let mut lfo = Lfo::new(
+            lfo::Settings {
+                speed: *data.get(137)?,
+                delay: *data.get(138)?,
+                sync: *data.get(141)? != 0,
+                wave: *data.get(142)?,
+            },
+            rate,
+        )?;
+        lfo.keydown();
         Some(Self {
             core: Core::default(),
             operators: [Operator::default(); OPERATORS],
             envelopes: pairs.map(|p| p.0),
             pitches: pairs.map(|p| p.1),
             pitch: PitchEnvelope::new(shape(data.get(126..134)?)?, rate)?,
+            lfo,
+            pitch_depth: *data.get(139)?,
+            pitch_sensitivity: *data.get(143)?,
+            bend: 0,
             algorithm: *data.get(134)?,
             feedback: *data.get(135)?,
             rate,
@@ -92,7 +111,9 @@ impl Voice {
         if tables.sample_rate() != self.rate {
             return None;
         }
-        let pitch = self.pitch.tick();
+        let (wave, delay) = self.lfo.tick(sine);
+        let modulation = lfo::pitch_modulation(self.pitch_depth, self.pitch_sensitivity, wave, delay)?;
+        let pitch = self.pitch.tick().saturating_add(modulation).saturating_add(self.bend);
         for ((op, env), base) in self
             .operators
             .iter_mut()
@@ -104,6 +125,14 @@ impl Voice {
             op.increment = tables.increment(base.saturating_add(pitch));
         }
         self.core.render(sine, self.algorithm, self.feedback, &mut self.operators).ok()
+    }
+
+    pub fn set_bend(&mut self, value: u16) -> bool {
+        let Some(bend) = lfo::pitch_bend(value) else {
+            return false;
+        };
+        self.bend = bend;
+        true
     }
 
     pub fn released(&self) -> bool {
