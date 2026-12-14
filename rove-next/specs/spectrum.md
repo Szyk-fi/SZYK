@@ -1,0 +1,3 @@
+# Spectrum analysis
+
+Prepared radix-2 FFT, power-of-two windows 64–8192 samples, periodic Hann or rectangular window. Precomputed twiddle factors, f64 complex work buffer, single-sided amplitude normalized by the window sum. DC and Nyquist are not doubled. Invalid samples become zero. Input length must equal FFT size. Bin frequency is sample_rate * bin / size. This is amplitude, not PSD, LUFS or a true-peak measurement. FFT work runs on the control/analysis side rather than inside the audio callback. Tests compare against a direct DFT, coherent sine amplitude, DC, Nyquist, silence and reuse of prepared buffers. Spectral overlap, beat detection and log-frequency aggregation are future work.

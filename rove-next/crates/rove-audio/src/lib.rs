@@ -7,6 +7,7 @@ pub mod output;
 pub mod reference_render;
 pub mod reference_synth;
 pub mod reverb;
+pub mod spectrum;
 pub mod stereo_delay;
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
