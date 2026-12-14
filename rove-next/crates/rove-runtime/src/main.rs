@@ -18,7 +18,12 @@ fn main() -> ExitCode {
             "cartridge" => cartridge_cli::run(&registry, rest),
             "arrangement" => arrangement_cli::run(&registry, rest),
             "preview" => preview_cli::run(&registry, rest),
-            _ => Err(format!("{}\n{}\n{}", cartridge_cli::USAGE, preview_cli::USAGE, arrangement_cli::USAGE)),
+            _ => Err(format!(
+                "{}\n{}\n{}",
+                cartridge_cli::USAGE,
+                preview_cli::USAGE,
+                arrangement_cli::USAGE
+            )),
         };
         return match result {
             Ok(()) => ExitCode::SUCCESS,

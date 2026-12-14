@@ -74,12 +74,32 @@ impl Rack {
         if project.instances().count() > crate::arrangement::MAX_MODULES {
             return Err(Error::InvalidCommand);
         }
-        let note_targets = project.instances().filter(|(_, s)| s.descriptor().note_input).map(|(id, _)| id).collect();
-        let gate_targets = project.instances().filter(|(id, s)| {
-            s.signal_ports().is_some_and(|p| p.inputs.iter().any(|p| p.id == "gate" && p.kind == rove_sdk::signal::Kind::Gate))
-                && !project.cv_patches().iter().any(|p| p.to == *id && p.input == "gate")
-        }).map(|(id, _)| id).collect();
-        let monitor = project.instances().find(|(_, s)| s.signal_ports().is_some_and(|p| p.outputs.iter().any(|p| p.id == "envelope"))).map(|(id, _)| id);
+        let note_targets = project
+            .instances()
+            .filter(|(_, s)| s.descriptor().note_input)
+            .map(|(id, _)| id)
+            .collect();
+        let gate_targets = project
+            .instances()
+            .filter(|(id, s)| {
+                s.signal_ports().is_some_and(|p| {
+                    p.inputs
+                        .iter()
+                        .any(|p| p.id == "gate" && p.kind == rove_sdk::signal::Kind::Gate)
+                }) && !project
+                    .cv_patches()
+                    .iter()
+                    .any(|p| p.to == *id && p.input == "gate")
+            })
+            .map(|(id, _)| id)
+            .collect();
+        let monitor = project
+            .instances()
+            .find(|(_, s)| {
+                s.signal_ports()
+                    .is_some_and(|p| p.outputs.iter().any(|p| p.id == "envelope"))
+            })
+            .map(|(id, _)| id);
         let prepared = combined_session::prepare(&project, registry, TARGET).map_err(error)?;
         Ok(Self {
             project,
@@ -162,7 +182,9 @@ impl Pull for Rack {
                     }
                 };
                 for &id in &self.note_targets {
-                    events.push(Event::Audio(self.prepared.audio.note(id, 0, note).map_err(error)?));
+                    events.push(Event::Audio(
+                        self.prepared.audio.note(id, 0, note).map_err(error)?,
+                    ));
                 }
             }
         }
