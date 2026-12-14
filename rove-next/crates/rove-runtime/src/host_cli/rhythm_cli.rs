@@ -107,6 +107,10 @@ pub(super) fn command(host: &mut Host, line: &str) -> Result<String, String> {
             for id in host.rhythm_targets() {
                 let _ = write!(reply, " {id}");
             }
+            reply.push_str(" |");
+            if let Some((scene, textures)) = host.rhythm_configuration().map_err(error)? {
+                let _ = write!(reply, " {scene} {textures}");
+            }
             return Ok(reply);
         }
         _ => return Err("invalid rhythm command".into()),

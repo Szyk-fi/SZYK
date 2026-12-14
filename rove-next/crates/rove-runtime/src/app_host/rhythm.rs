@@ -305,6 +305,13 @@ impl Host {
         })
     }
 
+    pub fn rhythm_configuration(&self) -> Result<Option<(String, String)>, Error> {
+        self.rhythm
+            .as_ref()
+            .map(|b| Ok((scene_hex(b.scene)?, b.settings_hex())))
+            .transpose()
+    }
+
     pub(super) fn rhythm_snapshot(&self) -> Result<Option<String>, Error> {
         self.rhythm
             .as_ref()
@@ -346,6 +353,8 @@ impl Host {
         right: &mut [f32],
     ) -> Result<(), Error> {
         if left.len() != right.len() || left.len() > TARGET.max_frames {
+            left.fill(0.0);
+            right.fill(0.0);
             return Err(Error::InvalidBlock);
         }
         let Some(mut binding) = self.rhythm.take() else {

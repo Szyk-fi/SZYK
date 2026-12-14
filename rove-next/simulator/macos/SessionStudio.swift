@@ -16,6 +16,7 @@ final class SessionStudioModel: ObservableObject {
     @Published var visual: SessionVisual?
     @Published var telemetry = ArtTelemetry()
     @Published private(set) var performanceRoutes: [UInt64: Bool] = [:]
+    @Published private(set) var rhythm: SessionRhythm?
     @Published private(set) var audioPatches: SessionAudioPatches?
     @Published private(set) var modulations: SessionModulations?
     @Published private(set) var heldNotes: [Int: UInt8] = [:]
@@ -238,13 +239,13 @@ final class SessionStudioModel: ObservableObject {
         if let command {
             self.command = nil
             outstanding = true
-            pipe.request([command, "list", "view", "view-info", "master-level", "system", "visual", "performance-routes", "audio-patches", "mod-patches"]) { [weak self] result in
+            pipe.request([command, "list", "view", "view-info", "master-level", "system", "visual", "performance-routes", "audio-patches", "mod-patches", "rhythm-status"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 self.busy = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 10, let list = SessionProtocol.list(rows[1]),
+                    guard rows.count == 11, let list = SessionProtocol.list(rows[1]),
                           let master = SessionProtocol.master(rows[4]),
                           let system = SessionSystem.parse(rows[5]), system.focus == list.0,
                           system.open == list.1.count,
@@ -254,7 +255,9 @@ final class SessionStudioModel: ObservableObject {
                           let patches = SessionAudioPatches.parse(rows[8]),
                           patches.endpoints.keys.allSatisfy({ id in list.1.contains(where: { $0.id == id }) }),
                           let mods = SessionModulations.parse(rows[9]),
-                          (mods.sources + mods.targets + mods.gates).allSatisfy({ p in list.1.contains(where: { $0.id == p.instance }) }) else {
+                          (mods.sources + mods.targets + mods.gates).allSatisfy({ p in list.1.contains(where: { $0.id == p.instance }) }),
+                          let rhythm = SessionRhythm.parse(rows[10]),
+                          rhythm.targets.allSatisfy({ id in list.1.contains(where: { $0.id == id && $0.running }) }) else {
                         throw HostError(message: "Invalid session list")
                     }
                     self.focus = list.0
@@ -264,6 +267,7 @@ final class SessionStudioModel: ObservableObject {
                     self.performanceRoutes = routes
                     self.audioPatches = patches
                     self.modulations = mods
+                    self.rhythm = rhythm
                     self.batchesSinceMeters = 0
                     if list.0 == nil {
                         self.view = nil
@@ -300,7 +304,9 @@ final class SessionStudioModel: ObservableObject {
                            let verb = command.split(separator: " ").first,
                            ["launch", "show", "home", "close", "suspend", "resume", "set",
                             "action", "strip", "master", "encoder", "ui-action", "load-session",
-                            "recover", "audio-connect", "audio-disconnect", "mod-connect", "mod-disconnect", "monitor"].contains(String(verb)) {
+                            "recover", "audio-connect", "audio-disconnect", "mod-connect", "mod-disconnect", "monitor",
+                            "rhythm-bind", "rhythm-load", "rhythm-clear", "rhythm-tempo", "rhythm-context",
+                            "rhythm-lane", "rhythm-swing", "rhythm-texture"].contains(String(verb)) {
                             self.recoveryDirty = true
                         }
                     }
@@ -357,14 +363,16 @@ final class SessionStudioModel: ObservableObject {
         if queued >= 2 && batchesSinceMeters >= 12 {
             outstanding = true
             batchesSinceMeters = 0
-            pipe.request(["list"]) { [weak self] result in
+            pipe.request(["list", "rhythm-status"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 1, let list = SessionProtocol.list(rows[0]),
-                          list.0 == self.focus else { throw HostError(message: "Invalid meter snapshot") }
+                    guard rows.count == 2, let list = SessionProtocol.list(rows[0]),
+                          list.0 == self.focus, let rhythm = SessionRhythm.parse(rows[1]),
+                          rhythm.targets.allSatisfy({ id in list.1.contains(where: { $0.id == id && $0.running }) }) else { throw HostError(message: "Invalid meter snapshot") }
                     self.strips = list.1
+                    self.rhythm = rhythm
                     self.pump()
                 } catch { self.stop(); self.status = error.localizedDescription }
             }
@@ -423,6 +431,7 @@ final class SessionStudioModel: ObservableObject {
         heldNotes = [:]
         pendingNotes = nil
         performanceRoutes = [:]
+        rhythm = nil
         audioPatches = nil
         modulations = nil
         setAutoRecovery(false)
@@ -456,7 +465,7 @@ final class SessionStudioModel: ObservableObject {
 
 struct SessionStudio: View {
     private enum Surface: String, CaseIterable {
-        case home = "HOME", apps = "APPS", controls = "CONTROLS", performance = "PLAY", patch = "PATCH", mixer = "MIXER", session = "SESSION"
+        case home = "HOME", apps = "APPS", controls = "CONTROLS", performance = "PLAY", rhythm = "RHYTHM", patch = "PATCH", mixer = "MIXER", session = "SESSION"
     }
 
     @StateObject private var model: SessionStudioModel
@@ -508,6 +517,8 @@ struct SessionStudio: View {
                     case .apps: switcher
                     case .controls: focusedControls
                     case .performance: performancePanel
+                    case .rhythm: RhythmStudio(status: model.rhythm, strips: model.strips,
+                        title: { title($0) }, send: { model.send($0) }, enabled: model.running && !model.busy)
                     case .patch: patchPanel
                     case .mixer: mixer
                     case .session: sessionSettings

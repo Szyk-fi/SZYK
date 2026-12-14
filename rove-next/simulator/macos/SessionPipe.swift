@@ -39,7 +39,7 @@ final class SessionPipe {
     func request(_ commands: [String], completion: @escaping (Result<[String], Error>) -> Void) {
         worker.async { [self] in
             let result = Result {
-                guard commands.count <= 10 else { throw HostError(message: "Too many session commands") }
+                guard commands.count <= 11 else { throw HostError(message: "Too many session commands") }
                 var replies: [String] = []
                 for command in commands {
                     guard command.utf8.count < 4096, !command.contains("\n"), !command.contains("\r") else {

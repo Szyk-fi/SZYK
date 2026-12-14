@@ -24,6 +24,8 @@ fn native_preview_typechecks_against_macos_sdk() {
         .arg(source.with_file_name("SessionStudio.swift"))
         .arg(source.with_file_name("SampleBankDraft.swift"))
         .arg(source.with_file_name("SamplerStudio.swift"))
+        .arg(source.with_file_name("RhythmDraft.swift"))
+        .arg(source.with_file_name("RhythmStudio.swift"))
         .output()
         .expect("macOS SDK");
     assert!(
@@ -165,6 +167,40 @@ fn native_sample_bank_draft_validates_references_and_ranges() {
         .args(["swiftc", "-parse-as-library"])
         .arg(source.join("SampleBankDraft.swift"))
         .arg(source.join("SampleBankDraftTests.swift"))
+        .arg("-o")
+        .arg(&binary)
+        .output()
+        .expect("Swift compiler");
+    let result = if output.status.success() {
+        Some(std::process::Command::new(&binary).output().expect("tests"))
+    } else {
+        None
+    };
+    std::fs::remove_dir_all(dir).expect("cleanup");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result = result.expect("test result");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn native_rhythm_status_parser_checks_scene_and_targets() {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../simulator/macos");
+    let dir = std::env::temp_dir().join(format!("rove-rhythm-parser-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).expect("temporary directory");
+    let binary = dir.join("rhythm-tests");
+    let output = std::process::Command::new("xcrun")
+        .args(["swiftc", "-parse-as-library"])
+        .arg(source.join("RhythmDraft.swift"))
+        .arg(source.join("RhythmDraftTests.swift"))
         .arg("-o")
         .arg(&binary)
         .output()

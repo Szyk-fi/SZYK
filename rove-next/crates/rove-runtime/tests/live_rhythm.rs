@@ -112,7 +112,8 @@ fn live_clock_drives_real_audio_and_restores_stopped() {
     let mut r = [0.42; 127];
     let frame = restored.rhythm_status().expect("state").frame;
     assert!(restored.render(&mut l, &mut r).is_err());
-    assert_eq!(l, [0.42; 128]);
+    assert_eq!(l, [0.0; 128]);
+    assert_eq!(r, [0.0; 127]);
     assert_eq!(restored.rhythm_status().expect("state").frame, frame);
     restored.suspend(id).expect("suspend");
     assert!(restored.rhythm_status().is_none());
