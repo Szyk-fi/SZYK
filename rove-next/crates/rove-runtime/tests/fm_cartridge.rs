@@ -112,3 +112,60 @@ fn imported_patch_preserves_all_numeric_parameters_and_exports_tested_package() 
         .expect("cartridge");
     assert_eq!(imported.encode(), package.encode());
 }
+
+#[test]
+fn factory_buttons_keep_held_notes_and_performance_subscription() {
+    let registry = builtins::registry().expect("registry");
+    let package = author::compile(
+        &registry,
+        include_str!("../../../app-maker/examples/fm_six.rovesrc"),
+    )
+    .expect("package");
+    let dir = fixture("factory-action");
+    let store = Store::open(&dir.0).expect("store");
+    store.install(&registry, &package).expect("install");
+    let mut a = Host::new().expect("host");
+    let mut b = Host::new().expect("host");
+    let first = a.launch(&registry, &store, "fm_six", 1).expect("a");
+    let second = b.launch(&registry, &store, "fm_six", 1).expect("b");
+    a.performance_target(first, true).expect("route");
+    b.performance_target(second, true).expect("route");
+    let mut notes = [0; 128];
+    notes[69] = 127;
+    a.performance_notes(notes).expect("notes");
+    b.performance_notes(notes).expect("notes");
+
+    let (mut l, mut r) = ([0.0; TARGET.max_frames], [0.0; TARGET.max_frames]);
+    let (mut x, mut y) = (l, r);
+    for _ in 0..16 {
+        a.render(&mut l, &mut r).expect("render");
+        b.render(&mut x, &mut y).expect("render");
+        assert_eq!(l, x);
+        assert_eq!(r, y);
+    }
+    assert!(l.iter().any(|v| v.abs() > 0.0001));
+
+    a.action(&registry, first, "factory_4").expect("factory");
+    assert_eq!(a.state(first).expect("state").get("factory"), Some(4.0));
+    assert_eq!(b.state(second).expect("state").get("factory"), Some(0.0));
+    assert!(a.performance_routes().any(|route| route == (first, true)));
+    for _ in 0..16 {
+        a.render(&mut l, &mut r).expect("held voice");
+        b.render(&mut x, &mut y).expect("held voice");
+        assert_eq!(l, x);
+        assert_eq!(r, y);
+    }
+
+    notes[72] = 100;
+    a.performance_notes(notes).expect("new note");
+    b.performance_notes(notes).expect("new note");
+    let mut different = false;
+    for _ in 0..16 {
+        a.render(&mut l, &mut r).expect("new voice");
+        b.render(&mut x, &mut y).expect("new voice");
+        different |= l != x;
+    }
+    assert!(different);
+    a.performance_clear().expect("release");
+    b.performance_clear().expect("release");
+}

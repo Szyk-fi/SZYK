@@ -283,11 +283,26 @@ impl Host {
     }
 
     /// Scoped cartridge action. Prepare the entire candidate before committing.
-    /// In this preview, a running action restarts that instance's DSP only.
+    /// Running actions restart that instance, except FM factory-only changes
+    /// which use its voice-preserving live selector.
     pub fn action(&mut self, registry: &Registry, id: Id, action: &str) -> Result<(), Error> {
         let i = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
         let ui = i.package.ui().ok_or(Error::NoAction)?;
         let candidate = ui.execute(action, &i.state).map_err(Error::Action)?;
+        if let Some(value) = crate::fm_app::factory_action_value(&i.state, &candidate) {
+            if let Some(engine) = &mut i.engine {
+                let control = i
+                    .state
+                    .descriptor()
+                    .control("factory")
+                    .ok_or(Error::InvalidControl)?;
+                engine
+                    .control(control.local_id, value)
+                    .map_err(Error::Engine)?;
+            }
+            i.state = candidate;
+            return Ok(());
+        }
         if i.engine.is_some() {
             let engine = Engine::prepare(registry, &candidate, TARGET).map_err(Error::Engine)?;
             i.engine = Some(engine);

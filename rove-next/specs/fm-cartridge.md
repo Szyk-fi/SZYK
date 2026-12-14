@@ -16,8 +16,10 @@ packages are immutable data, not dynamically loaded executable code.
   0 through 31 and transpose is raw 0 through 48 (24 = no transpose).
 - Overrides remain when the factory changes. Individual control updates
   affect future notes only, preserving existing voices and release tails.
-  The generic cartridge action API rebuilds the instance, so named factory
-  buttons restart its DSP. Gain is smoothed and accepts normalized CV.
+  Factory-only FM actions now use the same live selector, preserving held
+  voices and performance subscriptions. Actions changing other controls
+  still use the generic transactional rebuild path. Gain is smoothed and
+  accepts normalized CV.
 - The scalar pool supports 16 voices per instance, not 16 per MIDI channel.
   Its 64-frame cache gives note events up to 63 samples of control latency.
 - Sessions and presets preserve selected factory and all overrides, not
@@ -47,3 +49,14 @@ The contract tests cover import, state isolation, round-trip, host audio,
 recovery and allocation-free patch updates; hardware timing, listening,
 native graphical interaction, per-voice continuous editing, MIDI pitch
 bend host routing and exact original DX7 calibration remain unverified.
+
+## Factory-button continuity regression
+
+The new host regression compares two independent instances through the same
+performance-bus note sequence, checks that a factory action leaves the held
+voice and bus subscription intact, and verifies that subsequent notes use
+the newly selected factory patch. The static package audit confirmed that
+all 147 controls occur exactly once across ten pages, and the bundled UI
+matches the author source. These source-level checks are not a substitute
+for the Rust harness. The previous revision's two CI jobs failed and log
+retrieval returned HTTP 404; this change still needs the full local gate.

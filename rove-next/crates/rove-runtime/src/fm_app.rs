@@ -259,3 +259,20 @@ pub fn source_for_patch(id: &str, patch: &FmPatch) -> Option<String> {
     source.push_str(ui);
     Some(source)
 }
+
+/// A factory-only action can use the live selector rather than rebuilding
+/// the processor. Any action that changes another parameter keeps the
+/// host's existing transactional rebuild behavior.
+pub(crate) fn factory_action_value(before: &State, after: &State) -> Option<f32> {
+    if before.descriptor().id != ID || after.descriptor().id != ID {
+        return None;
+    }
+    if before
+        .values()
+        .zip(after.values())
+        .any(|((key, old), (_, new))| key != "factory" && old != new)
+    {
+        return None;
+    }
+    after.get("factory")
+}
