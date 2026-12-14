@@ -50,7 +50,9 @@ pub struct Host {
 impl Host {
     pub fn new() -> Result<Self, Error> {
         let mut protection = OutputProtection::new(0.95).ok_or(Error::InvalidBlock)?;
-        protection.prepare(TARGET).map_err(|e| Error::Engine(crate::launcher::EngineError::Prepare(e)))?;
+        protection
+            .prepare(TARGET)
+            .map_err(|e| Error::Engine(crate::launcher::EngineError::Prepare(e)))?;
         Ok(Self {
             instances: BTreeMap::new(),
             focus: None,
@@ -65,35 +67,69 @@ impl Host {
     }
 
     pub fn instances(&self) -> impl Iterator<Item = (Id, &Cartridge, bool, f32, bool, bool, f32)> {
-        self.instances.iter().map(|(&id, i)| (id, &i.package, i.engine.is_some(), i.level, i.mute, i.solo, i.peak))
+        self.instances.iter().map(|(&id, i)| {
+            (
+                id,
+                &i.package,
+                i.engine.is_some(),
+                i.level,
+                i.mute,
+                i.solo,
+                i.peak,
+            )
+        })
     }
 
     pub fn state(&self, id: Id) -> Option<&State> {
         self.instances.get(&id).map(|i| &i.state)
     }
 
-    fn insert(&mut self, registry: &Registry, package: Cartridge, state: State) -> Result<Id, Error> {
+    fn insert(
+        &mut self,
+        registry: &Registry,
+        package: Cartridge,
+        state: State,
+    ) -> Result<Id, Error> {
         if self.instances.len() >= MAX_INSTANCES || self.next_id == Id::MAX {
             return Err(Error::Capacity);
         }
         let engine = Engine::prepare(registry, &state, TARGET).map_err(Error::Engine)?;
         let id = self.next_id;
         self.next_id += 1;
-        self.instances.insert(id, Instance {
-            package, state, engine: Some(engine), level: 1.0, mute: false, solo: false, peak: 0.0,
-        });
+        self.instances.insert(
+            id,
+            Instance {
+                package,
+                state,
+                engine: Some(engine),
+                level: 1.0,
+                mute: false,
+                solo: false,
+                peak: 0.0,
+            },
+        );
         self.focus = Some(id);
         Ok(id)
     }
 
-    pub fn launch(&mut self, registry: &Registry, store: &Store, package: &str, release: u32) -> Result<Id, Error> {
-        let package = store.get(registry, package, release).map_err(Error::Store)?;
+    pub fn launch(
+        &mut self,
+        registry: &Registry,
+        store: &Store,
+        package: &str,
+        release: u32,
+    ) -> Result<Id, Error> {
+        let package = store
+            .get(registry, package, release)
+            .map_err(Error::Store)?;
         let state = package.launch();
         self.insert(registry, package, state)
     }
 
     pub fn show(&mut self, id: Id) -> Result<(), Error> {
-        if !self.instances.contains_key(&id) { return Err(Error::UnknownInstance); }
+        if !self.instances.contains_key(&id) {
+            return Err(Error::UnknownInstance);
+        }
         self.focus = Some(id);
         Ok(())
     }
@@ -119,21 +155,45 @@ impl Host {
 
     pub fn close(&mut self, id: Id) -> Result<(), Error> {
         self.instances.remove(&id).ok_or(Error::UnknownInstance)?;
-        if self.focus == Some(id) { self.home(); }
+        if self.focus == Some(id) {
+            self.home();
+        }
         Ok(())
     }
 
-    pub fn set(&mut self, registry: &Registry, id: Id, key: &str, normalized: f32) -> Result<(), Error> {
-        if !(0.0..=1.0).contains(&normalized) { return Err(Error::InvalidControl); }
+    pub fn set(
+        &mut self,
+        registry: &Registry,
+        id: Id,
+        key: &str,
+        normalized: f32,
+    ) -> Result<(), Error> {
+        if !(0.0..=1.0).contains(&normalized) {
+            return Err(Error::InvalidControl);
+        }
         let i = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
-        let control = i.state.descriptor().control(key).ok_or(Error::InvalidControl)?;
-        let value = control.parameter.from_normalized(normalized).map_err(|_| Error::InvalidControl)?;
+        let control = i
+            .state
+            .descriptor()
+            .control(key)
+            .ok_or(Error::InvalidControl)?;
+        let value = control
+            .parameter
+            .from_normalized(normalized)
+            .map_err(|_| Error::InvalidControl)?;
         let mut candidate = i.state.clone();
-        candidate.set(key, value).map_err(|_| Error::InvalidControl)?;
+        candidate
+            .set(key, value)
+            .map_err(|_| Error::InvalidControl)?;
         if let Some(engine) = &mut i.engine {
             match control.update {
-                Update::Live => engine.control(control.local_id, value).map_err(Error::Engine)?,
-                Update::Prepare => *engine = Engine::prepare(registry, &candidate, TARGET).map_err(Error::Engine)?,
+                Update::Live => engine
+                    .control(control.local_id, value)
+                    .map_err(Error::Engine)?,
+                Update::Prepare => {
+                    *engine =
+                        Engine::prepare(registry, &candidate, TARGET).map_err(Error::Engine)?
+                }
             }
         }
         i.state = candidate;
@@ -155,8 +215,12 @@ impl Host {
     }
 
     fn running(&mut self, id: Id) -> Result<&mut Engine, Error> {
-        self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?
-            .engine.as_mut().ok_or(Error::Suspended)
+        self.instances
+            .get_mut(&id)
+            .ok_or(Error::UnknownInstance)?
+            .engine
+            .as_mut()
+            .ok_or(Error::Suspended)
     }
 
     pub fn note(&mut self, id: Id, event: NoteEvent) -> Result<(), Error> {
@@ -170,9 +234,13 @@ impl Host {
     /// Initial Mixer slice: independent output faders, remembered mute/solo.
     /// These affect only the host's direct mix, never engine settings.
     pub fn strip(&mut self, id: Id, level: f32, mute: bool, solo: bool) -> Result<(), Error> {
-        if !(0.0..=1.5).contains(&level) { return Err(Error::InvalidControl); }
+        if !(0.0..=1.5).contains(&level) {
+            return Err(Error::InvalidControl);
+        }
         let i = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
-        if i.state.signal_ports().is_some() { return Err(Error::InvalidControl); }
+        if i.state.signal_ports().is_some() {
+            return Err(Error::InvalidControl);
+        }
         i.level = level;
         i.mute = mute;
         i.solo = solo;
@@ -180,7 +248,9 @@ impl Host {
     }
 
     pub fn master(&mut self, level: f32) -> Result<(), Error> {
-        if !(0.0..=1.5).contains(&level) { return Err(Error::InvalidControl); }
+        if !(0.0..=1.5).contains(&level) {
+            return Err(Error::InvalidControl);
+        }
         self.master = level;
         Ok(())
     }
@@ -193,18 +263,31 @@ impl Host {
         if left.len() != right.len() || left.len() > TARGET.max_frames {
             return Err(Error::InvalidBlock);
         }
-        let solo = self.instances.values().any(|i| i.engine.is_some() && i.solo && !i.mute);
+        let solo = self
+            .instances
+            .values()
+            .any(|i| i.engine.is_some() && i.solo && !i.mute);
         let mut l = [0.0; TARGET.max_frames];
         let mut r = [0.0; TARGET.max_frames];
         for i in self.instances.values_mut() {
             i.peak = 0.0;
-            let Some(engine) = &mut i.engine else { continue; };
+            let Some(engine) = &mut i.engine else {
+                continue;
+            };
             let (l, r) = (&mut l[..left.len()], &mut r[..right.len()]);
             l.fill(0.0);
             r.fill(0.0);
             engine.process(l, r);
-            let gain = if i.mute || (solo && !i.solo) { 0.0 } else { i.level };
-            for ((out_l, out_r), (&sample_l, &sample_r)) in left.iter_mut().zip(right.iter_mut()).zip(l.iter().zip(r.iter())) {
+            let gain = if i.mute || (solo && !i.solo) {
+                0.0
+            } else {
+                i.level
+            };
+            for ((out_l, out_r), (&sample_l, &sample_r)) in left
+                .iter_mut()
+                .zip(right.iter_mut())
+                .zip(l.iter().zip(r.iter()))
+            {
                 i.peak = i.peak.max(sample_l.abs()).max(sample_r.abs());
                 *out_l += sample_l * gain;
                 *out_r += sample_r * gain;
@@ -224,8 +307,17 @@ impl Host {
     }
 
     /// Recover a fresh instance only after checking the exact installed release.
-    pub fn recover(&mut self, registry: &Registry, store: &Store, package: &str, release: u32, path: &Path) -> Result<Id, Error> {
-        let package = store.get(registry, package, release).map_err(Error::Store)?;
+    pub fn recover(
+        &mut self,
+        registry: &Registry,
+        store: &Store,
+        package: &str,
+        release: u32,
+        path: &Path,
+    ) -> Result<Id, Error> {
+        let package = store
+            .get(registry, package, release)
+            .map_err(Error::Store)?;
         let state = cartridge_preset::load(registry, &package, path).map_err(Error::Preset)?;
         self.insert(registry, package, state)
     }

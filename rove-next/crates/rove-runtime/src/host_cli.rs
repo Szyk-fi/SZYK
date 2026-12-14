@@ -1,7 +1,10 @@
 //! Trusted operator protocol over stdin/stdout, not an untrusted app IPC endpoint.
 use rove_runtime::{app_host::Host, cartridge_store::Store, registry::Registry};
 use rove_sdk::{app::valid_id, midi::NoteEvent, TARGET};
-use std::{io::{self, BufRead, Read, Write}, path::Path};
+use std::{
+    io::{self, BufRead, Read, Write},
+    path::Path,
+};
 
 pub const USAGE: &str = "host STORE CHECKPOINT_DIR";
 const MAX_LINE: u64 = 4096;
@@ -9,37 +12,80 @@ const MAX_LINE: u64 = 4096;
 fn number<T: std::str::FromStr>(s: &str) -> Result<T, String> {
     s.parse().map_err(|_| "invalid number".to_owned())
 }
-fn error(e: impl core::fmt::Debug) -> String { format!("{e:?}") }
+fn error(e: impl core::fmt::Debug) -> String {
+    format!("{e:?}")
+}
 fn flag(s: &str) -> Result<bool, String> {
-    match s { "0" => Ok(false), "1" => Ok(true), _ => Err("expected 0 or 1".into()) }
+    match s {
+        "0" => Ok(false),
+        "1" => Ok(true),
+        _ => Err("expected 0 or 1".into()),
+    }
 }
 
-fn command(host: &mut Host, registry: &Registry, store: &Store, checkpoints: &Path, line: &str) -> Result<String, String> {
+fn command(
+    host: &mut Host,
+    registry: &Registry,
+    store: &Store,
+    checkpoints: &Path,
+    line: &str,
+) -> Result<String, String> {
     let fields: Vec<_> = line.split_ascii_whitespace().collect();
     match fields.as_slice() {
-        ["launch", package, release] => return Ok(format!("instance {}", host.launch(registry, store, package, number(release)?).map_err(error)?)),
+        ["launch", package, release] => {
+            return Ok(format!(
+                "instance {}",
+                host.launch(registry, store, package, number(release)?)
+                    .map_err(error)?
+            ))
+        }
         ["show", id] => host.show(number(id)?).map_err(error)?,
         ["home"] => host.home(),
         ["suspend", id] => host.suspend(number(id)?).map_err(error)?,
         ["resume", id] => host.resume(registry, number(id)?).map_err(error)?,
         ["close", id] => host.close(number(id)?).map_err(error)?,
-        ["set", id, key, value] => host.set(registry, number(id)?, key, number(value)?).map_err(error)?,
+        ["set", id, key, value] => host
+            .set(registry, number(id)?, key, number(value)?)
+            .map_err(error)?,
         ["action", id, action] => host.action(registry, number(id)?, action).map_err(error)?,
         ["note", id, key, velocity] => {
             let key = number(key)?;
             let velocity = number(velocity)?;
-            let note = if velocity == 0 { NoteEvent::Off { channel: 0, key } }
-                else { NoteEvent::On { channel: 0, key, velocity } };
+            let note = if velocity == 0 {
+                NoteEvent::Off { channel: 0, key }
+            } else {
+                NoteEvent::On {
+                    channel: 0,
+                    key,
+                    velocity,
+                }
+            };
             host.note(number(id)?, note).map_err(error)?;
         }
-        ["signal", id, key, value] => host.signal(number(id)?, key, number(value)?).map_err(error)?,
-        ["strip", id, level, mute, solo] => host.strip(number(id)?, number(level)?, flag(mute)?, flag(solo)?).map_err(error)?,
+        ["signal", id, key, value] => host
+            .signal(number(id)?, key, number(value)?)
+            .map_err(error)?,
+        ["strip", id, level, mute, solo] => host
+            .strip(number(id)?, number(level)?, flag(mute)?, flag(solo)?)
+            .map_err(error)?,
         ["master", level] => host.master(number(level)?).map_err(error)?,
         ["checkpoint", id, label] if valid_id(label) => {
-            host.checkpoint(number(id)?, &checkpoints.join(format!("{label}.rovepreset"))).map_err(error)?;
+            host.checkpoint(
+                number(id)?,
+                &checkpoints.join(format!("{label}.rovepreset")),
+            )
+            .map_err(error)?;
         }
         ["recover", package, release, label] if valid_id(label) => {
-            let id = host.recover(registry, store, package, number(release)?, &checkpoints.join(format!("{label}.rovepreset"))).map_err(error)?;
+            let id = host
+                .recover(
+                    registry,
+                    store,
+                    package,
+                    number(release)?,
+                    &checkpoints.join(format!("{label}.rovepreset")),
+                )
+                .map_err(error)?;
             return Ok(format!("instance {id}"));
         }
         ["render"] => {
@@ -53,9 +99,21 @@ fn command(host: &mut Host, registry: &Registry, store: &Store, checkpoints: &Pa
             use std::fmt::Write as _;
             let mut result = String::new();
             for (id, package, running, level, mute, solo, peak) in host.instances() {
-                let _ = write!(result, " {id}:{}:{}:{}:{level}:{}:{}:{peak}", package.id(), package.release(), u8::from(running), u8::from(mute), u8::from(solo));
+                let _ = write!(
+                    result,
+                    " {id}:{}:{}:{}:{level}:{}:{}:{peak}",
+                    package.id(),
+                    package.release(),
+                    u8::from(running),
+                    u8::from(mute),
+                    u8::from(solo)
+                );
             }
-            return Ok(format!("focus {}{result}", host.focus().map_or_else(|| "-".to_owned(), |id| id.to_string())));
+            return Ok(format!(
+                "focus {}{result}",
+                host.focus()
+                    .map_or_else(|| "-".to_owned(), |id| id.to_string())
+            ));
         }
         _ => return Err("invalid command".into()),
     }
@@ -63,11 +121,17 @@ fn command(host: &mut Host, registry: &Registry, store: &Store, checkpoints: &Pa
 }
 
 pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
-    let [store, checkpoints] = args else { return Err(USAGE.into()); };
+    let [store, checkpoints] = args else {
+        return Err(USAGE.into());
+    };
     let store = Store::open(Path::new(store)).map_err(error)?;
     let checkpoints = Path::new(checkpoints);
     std::fs::create_dir_all(checkpoints).map_err(error)?;
-    if !std::fs::symlink_metadata(checkpoints).map_err(error)?.file_type().is_dir() {
+    if !std::fs::symlink_metadata(checkpoints)
+        .map_err(error)?
+        .file_type()
+        .is_dir()
+    {
         return Err("checkpoint directory is not a regular directory".into());
     }
     let mut host = Host::new().map_err(error)?;
@@ -75,18 +139,28 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
     let mut output = io::stdout().lock();
     loop {
         let mut line = Vec::new();
-        if (&mut input).take(MAX_LINE + 1).read_until(b'\n', &mut line).map_err(error)? == 0 {
+        if (&mut input)
+            .take(MAX_LINE + 1)
+            .read_until(b'\n', &mut line)
+            .map_err(error)?
+            == 0
+        {
             return Ok(());
         }
         if line.len() as u64 > MAX_LINE || line.last() != Some(&b'\n') {
             return Err("oversized or truncated request".into());
         }
-        let line = std::str::from_utf8(&line).map_err(error)?.trim_end_matches('\n');
-        if line == "quit" { return Ok(()); }
+        let line = std::str::from_utf8(&line)
+            .map_err(error)?
+            .trim_end_matches('\n');
+        if line == "quit" {
+            return Ok(());
+        }
         match command(&mut host, registry, &store, checkpoints, line) {
             Ok(reply) => writeln!(output, "ok {reply}"),
             Err(e) => writeln!(output, "error {}", e.replace(['\n', '\r'], " ")),
-        }.map_err(error)?;
+        }
+        .map_err(error)?;
         output.flush().map_err(error)?;
     }
 }
