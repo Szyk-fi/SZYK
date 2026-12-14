@@ -95,6 +95,16 @@ fn audition(patch: FmPatch, note: u8, path: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn export_cartridge(voice: &FmPatch, id: &str, path: &str) -> Result<(), String> {
+    let source = rove_runtime::fm_app::source_for_patch(id, voice)
+        .ok_or("invalid cartridge identity or patch")?;
+    let registry = rove_runtime::builtins::registry().map_err(error)?;
+    let report =
+        rove_runtime::author::export(&registry, &source, Path::new(path)).map_err(error)?;
+    println!("tested {} frames peak {}", report.frames, report.peak);
+    Ok(())
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     match args {
         [cmd, input] if cmd == "list" => {
@@ -130,12 +140,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         [cmd, input, index, id, path] if cmd == "cartridge" => {
             let voice = patch(input, index)?;
-            let source = rove_runtime::fm_app::source_for_patch(id, &voice)
-                .ok_or("invalid cartridge identity or patch")?;
-            let registry = rove_runtime::builtins::registry().map_err(error)?;
-            let report =
-                rove_runtime::author::export(&registry, &source, Path::new(path)).map_err(error)?;
-            println!("tested {} frames peak {}", report.frames, report.peak);
+            export_cartridge(&voice, id, path)?;
         }
         [cmd, rest @ ..] if matches!(cmd.as_str(), "library" | "factory" | "edit") => {
             library::run(cmd, rest)?;

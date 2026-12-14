@@ -1,10 +1,10 @@
 //! Offline commands. Edits produce new files, never replace imported banks.
-use super::{audition, error, output, patch};
+use super::{audition, error, export_cartridge, output, patch};
 use rove_audio::fm_instrument::{editor, factory, sysex, FmPatch};
 use rove_runtime::fm_store::{name, Store};
 use std::{io::Write, path::Path};
 
-const USAGE: &str = "fm library <import STORE ID FILE | list STORE | search STORE QUERY | audition STORE ID CHECKSUM INDEX NOTE OUTPUT.wav>; fm factory <list | export INDEX OUTPUT.syx>; fm edit INPUT.syx INDEX OUTPUT.syx <name VALUE | global FIELD VALUE | operator INDEX FIELD VALUE>";
+const USAGE: &str = "fm library <import STORE ID FILE | list STORE | search STORE QUERY | audition STORE ID CHECKSUM INDEX NOTE OUTPUT.wav | cartridge STORE ID CHECKSUM INDEX APP_ID OUTPUT.roveapp>; fm factory <list | export INDEX OUTPUT.syx | cartridge INDEX APP_ID OUTPUT.roveapp>; fm edit INPUT.syx INDEX OUTPUT.syx <name VALUE | global FIELD VALUE | operator INDEX FIELD VALUE>";
 
 fn export(voice: &FmPatch, path: &str) -> Result<(), String> {
     let bytes = sysex::encode_single(voice, 0).map_err(error)?;
@@ -53,6 +53,18 @@ pub(super) fn run(command: &str, args: &[String]) -> Result<(), String> {
                 .resolve(id, hash, index.parse().map_err(error)?)
                 .map_err(error)?;
             audition(voice, note.parse().map_err(error)?, path)?;
+        }
+        ("library", [cmd, root, id, hash, index, app_id, path]) if cmd == "cartridge" => {
+            let store = Store::open(Path::new(root)).map_err(error)?;
+            let hash = u64::from_str_radix(hash, 16).map_err(error)?;
+            let voice = store
+                .resolve(id, hash, index.parse().map_err(error)?)
+                .map_err(error)?;
+            export_cartridge(&voice, app_id, path)?;
+        }
+        ("factory", [cmd, index, app_id, path]) if cmd == "cartridge" => {
+            let voice = factory::patch(index.parse().map_err(error)?).map_err(error)?;
+            export_cartridge(&voice, app_id, path)?;
         }
         ("factory", [cmd]) if cmd == "list" => {
             for i in 0..factory::COUNT {
