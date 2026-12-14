@@ -1,0 +1,4 @@
+//! Control-plane application infrastructure. No device or UI host yet.
+pub mod builtins;
+pub mod preset;
+pub mod registry;

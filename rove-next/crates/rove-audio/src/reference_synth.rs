@@ -11,6 +11,7 @@ pub struct ReferenceSynth {
     voices: VoiceBank<POLYPHONY>,
     increments: [f64; 128],
     gain: Ramp,
+    initial_gain: f32,
     smoothing: u32,
 }
 
@@ -20,8 +21,18 @@ impl Default for ReferenceSynth {
             voices: VoiceBank::new(0, 0),
             increments: [0.0; 128],
             gain: Ramp::new(0.5),
+            initial_gain: 0.5,
             smoothing: 0,
         }
+    }
+}
+
+impl ReferenceSynth {
+    pub fn with_gain(gain: f32) -> Option<Self> {
+        if !(0.0..=1.0).contains(&gain) {
+            return None;
+        }
+        Some(Self { initial_gain: gain, gain: Ramp::new(gain), ..Self::default() })
     }
 }
 
@@ -35,7 +46,7 @@ impl Processor for ReferenceSynth {
             std::array::from_fn(|key| 440.0 * 2.0_f64.powf((key as f64 - 69.0) / 12.0) / rate);
         self.smoothing = (rate * 0.005).round() as u32;
         self.voices = VoiceBank::new(self.smoothing, (rate * 0.05).round() as u32);
-        self.gain = Ramp::new(0.5);
+        self.gain = Ramp::new(self.initial_gain);
         Ok(())
     }
 
@@ -66,6 +77,10 @@ impl Processor for ReferenceSynth {
     }
 
     fn set_parameter(&mut self, id: u32, value: f32) -> bool {
-        id == GAIN_ID && (0.0..=1.0).contains(&value) && self.gain.set(value, self.smoothing)
+        if id != GAIN_ID || !(0.0..=1.0).contains(&value) {
+            return false;
+        }
+        self.initial_gain = value;
+        self.gain.set(value, self.smoothing)
     }
 }

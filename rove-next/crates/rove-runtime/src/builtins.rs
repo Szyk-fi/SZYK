@@ -1,0 +1,111 @@
+//! Initial native apps registered from the verified DSP library.
+use crate::registry::{Entry, Registry, RegistryError, State};
+use rove_audio::{reference_synth::ReferenceSynth, reverb, stereo_delay};
+use rove_core::{Parameter, Scale};
+use rove_sdk::{
+    app::{Category, Control, Descriptor, Update},
+    Processor,
+};
+
+const fn control(
+    local_id: u32,
+    name: &'static str,
+    parameter: Parameter,
+    update: Update,
+) -> Control {
+    Control { local_id, name, parameter, update }
+}
+
+const SYNTH: Descriptor = Descriptor {
+    id: "reference_poly",
+    name: "Reference Poly",
+    version: 1,
+    category: Category::Instrument,
+    note_input: true,
+    audio_input: false,
+    controls: &[control(
+        rove_audio::reference_synth::GAIN_ID,
+        "Gain",
+        Parameter {
+            id: "gain", unit: "linear", min: 0.0, max: 1.0, default: 0.5,
+            scale: Scale::Linear, smoothing_ms: 5.0,
+        },
+        Update::Live,
+    )],
+};
+
+const DELAY: Descriptor = Descriptor {
+    id: "stereo_delay",
+    name: "Stereo Delay",
+    version: 1,
+    category: Category::Effect,
+    note_input: false,
+    audio_input: true,
+    controls: &[
+        control(stereo_delay::TIME_MS, "Time", Parameter {
+            id: "time_ms", unit: "ms", min: 1.0, max: 2000.0, default: 250.0,
+            scale: Scale::Logarithmic, smoothing_ms: 10.0,
+        }, Update::Live),
+        control(stereo_delay::FEEDBACK, "Feedback", Parameter {
+            id: "feedback", unit: "linear", min: -0.95, max: 0.95, default: 0.35,
+            scale: Scale::Linear, smoothing_ms: 10.0,
+        }, Update::Live),
+        control(stereo_delay::MIX, "Mix", Parameter {
+            id: "mix", unit: "linear", min: 0.0, max: 1.0, default: 0.5,
+            scale: Scale::Linear, smoothing_ms: 10.0,
+        }, Update::Live),
+    ],
+};
+
+const REVERB: Descriptor = Descriptor {
+    id: "stereo_reverb",
+    name: "Stereo Reverb",
+    version: 1,
+    category: Category::Effect,
+    note_input: false,
+    audio_input: true,
+    controls: &[
+        control(1, "Decay", Parameter {
+            id: "decay_seconds", unit: "s", min: 0.1, max: 10.0, default: 2.5,
+            scale: Scale::Logarithmic, smoothing_ms: 0.0,
+        }, Update::Prepare),
+        control(2, "Damping", Parameter {
+            id: "damping", unit: "linear", min: 0.0, max: 0.95, default: 0.25,
+            scale: Scale::Linear, smoothing_ms: 0.0,
+        }, Update::Prepare),
+        control(reverb::MIX, "Mix", Parameter {
+            id: "mix", unit: "linear", min: 0.0, max: 1.0, default: 0.4,
+            scale: Scale::Linear, smoothing_ms: 10.0,
+        }, Update::Live),
+    ],
+};
+
+fn synth(state: &State) -> Option<Box<dyn Processor>> {
+    Some(Box::new(ReferenceSynth::with_gain(state.get("gain")?)?))
+}
+
+fn delay(state: &State) -> Option<Box<dyn Processor>> {
+    Some(Box::new(stereo_delay::StereoDelay::new(
+        state.get("time_ms")?, state.get("feedback")?, state.get("mix")?,
+    )?))
+}
+
+fn reverb(state: &State) -> Option<Box<dyn Processor>> {
+    Some(Box::new(reverb::StereoReverb::new(reverb::Settings {
+        decay_seconds: state.get("decay_seconds")?,
+        damping: state.get("damping")?,
+        mix: state.get("mix")?,
+    })))
+}
+
+pub fn registry() -> Result<Registry, RegistryError> {
+    let mut registry = Registry::default();
+    for entry in [
+        Entry { descriptor: &SYNTH, factory: synth },
+        Entry { descriptor: &DELAY, factory: delay },
+        Entry { descriptor: &REVERB, factory: reverb },
+    ] {
+        registry.register(entry)?;
+    }
+    Ok(registry)
+}

@@ -1,0 +1,7 @@
+# Native application registration and preset contract
+
+Stable lowercase application and parameter IDs, unique processor-local numeric IDs, schema version, category, note/audio input capabilities and shared typed parameter descriptors. Live controls map to Processor::set_parameter; prepare-only controls must create a replacement processor outside the callback. UI and modulation consumers can read the same schema; no automatic UI generation or modulation transport is implemented yet.
+
+Registry validates before inserting; duplicate app IDs rejected. State is an independent owned control-plane value set, not a DSP snapshot or shared real-time object. Factory creates a new processor using all saved settings; prepare happens separately. Registered reference poly, stereo delay and stereo reverb are new native SDK examples, not migrations of legacy ROVE apps. Preset format: ROVE-PRESET 1, application ID/version, then complete key=value records. Reject unknown, duplicate, missing, nonfinite, out-of-range and incompatible-version entries; maximum 32 KiB. No filesystem writes or paths are accepted by this codec. Restore validates into a new state before instantiation. Presets do not store delay history, held voices or routing. File persistence and project sessions are separate work.
+
+Tests check descriptor defaults, independent instances, reset, round trips, schema rejections, live parameter boundaries and restored synth gain after preparation.

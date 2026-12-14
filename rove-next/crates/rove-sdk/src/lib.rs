@@ -1,4 +1,5 @@
 //! Trusted processor interface. Preparation is outside the callback.
+pub mod app;
 pub mod midi;
 pub use rove_core::Parameter;
 
