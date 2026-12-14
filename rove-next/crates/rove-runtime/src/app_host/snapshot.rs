@@ -170,6 +170,7 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
                 mute,
                 solo,
                 peak: 0.0,
+                performance_enabled: false,
             },
         );
     }

@@ -11,6 +11,10 @@ final class SessionStudioModel: ObservableObject {
     @Published var system: SessionSystem?
     @Published var visual: SessionVisual?
     @Published var telemetry = ArtTelemetry()
+    @Published private(set) var performanceRoutes: [UInt64: Bool] = [:]
+    @Published private(set) var heldNotes: [Int: UInt8] = [:]
+    @Published private(set) var midiSources: [MidiSource] = []
+    @Published private(set) var midiSource: UInt32 = 0
     @Published var status = "Start a persistent session"
     @Published var peak = 0.0
     @Published var running = false
@@ -37,6 +41,10 @@ final class SessionStudioModel: ObservableObject {
     private var lastRecovery = 0.0
     private var command: String?
     private var token = UUID()
+    private var performance = PerformanceState()
+    private var pendingNotes: String?
+    private var midi: MidiInput?
+    private var lastMidiRefresh = 0.0
 
     init(runtime: String, store: String) {
         self.runtime = runtime
@@ -62,8 +70,12 @@ final class SessionStudioModel: ObservableObject {
             try engine.start()
             running = true
             status = "Session running. Launch a cartridge."
+            installMidi()
             timer = Timer.scheduledTimer(withTimeInterval: 0.008, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.pump() }
+                Task { @MainActor in
+                    self?.refreshMidi()
+                    self?.pump()
+                }
             }
             send(restoreRecovery ? "load-recovery" : "list")
         } catch { stop(); status = error.localizedDescription }
@@ -74,6 +86,65 @@ final class SessionStudioModel: ObservableObject {
         command = value
         busy = true
         pump()
+    }
+
+    private func installMidi() {
+        do {
+            midi = try MidiInput(receive: { [weak self] words in
+                guard let self, self.running else { return }
+                if words.contains(UInt32.max) {
+                    self.performance.clearMidi()
+                } else {
+                    for word in words { self.performance.accept(word) }
+                }
+                self.publishNotes()
+            }, disconnected: { [weak self] in
+                guard let self else { return }
+                self.midiSource = 0
+                self.performance.clearMidi()
+                self.publishNotes()
+            })
+            lastMidiRefresh = 0
+            refreshMidi()
+        } catch { status = error.localizedDescription }
+    }
+
+    private func refreshMidi() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let midi, now - lastMidiRefresh >= 1 else { return }
+        lastMidiRefresh = now
+        let sources = midi.sources()
+        if midiSources != sources { midiSources = sources }
+        midi.checkConnection(sources)
+    }
+
+    func chooseMidi(_ source: UInt32) {
+        guard running, let midi else { return }
+        do {
+            try midi.connect(source)
+            midiSource = source
+        } catch { status = error.localizedDescription }
+    }
+
+    func togglePad(_ key: Int) {
+        guard running else { return }
+        performance.togglePad(key)
+        publishNotes()
+    }
+
+    func releaseNotes() {
+        performance.clearAll()
+        publishNotes()
+    }
+
+    private func publishNotes() {
+        let next = performance.notes
+        guard next != heldNotes else { return }
+        heldNotes = next
+        if running {
+            pendingNotes = performance.snapshot
+            pump()
+        }
     }
 
     func setAutoRecovery(_ enabled: Bool) {
@@ -98,23 +169,26 @@ final class SessionStudioModel: ObservableObject {
         if let command {
             self.command = nil
             outstanding = true
-            pipe.request([command, "list", "view", "view-info", "master-level", "system", "visual"]) { [weak self] result in
+            pipe.request([command, "list", "view", "view-info", "master-level", "system", "visual", "performance-routes"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 self.busy = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 7, let list = SessionProtocol.list(rows[1]),
+                    guard rows.count == 8, let list = SessionProtocol.list(rows[1]),
                           let master = SessionProtocol.master(rows[4]),
                           let system = SessionSystem.parse(rows[5]), system.focus == list.0,
                           system.open == list.1.count,
-                          system.running == list.1.filter({ $0.running }).count else {
+                          system.running == list.1.filter({ $0.running }).count,
+                          let routes = SessionProtocol.performanceRoutes(rows[7]),
+                          routes.keys.allSatisfy({ id in list.1.contains(where: { $0.id == id && $0.running }) }) else {
                         throw HostError(message: "Invalid session list")
                     }
                     self.focus = list.0
                     self.strips = list.1
                     self.master = master
                     self.system = system
+                    self.performanceRoutes = routes
                     self.batchesSinceMeters = 0
                     if list.0 == nil {
                         self.view = nil
@@ -155,6 +229,27 @@ final class SessionStudioModel: ObservableObject {
                             self.recoveryDirty = true
                         }
                     }
+                    self.pump()
+                } catch { self.stop(); self.status = error.localizedDescription }
+            }
+            return
+        }
+        // Keep only the newest complete snapshot while an operator request is
+        // outstanding; never drop the final release just because the UI is busy.
+        // Refill audio first when the queue is low.
+        if queued >= 2, let notes = pendingNotes {
+            pendingNotes = nil
+            outstanding = true
+            pipe.request(["performance-notes " + notes, "performance-routes"]) { [weak self] result in
+                guard let self, self.token == request else { return }
+                self.outstanding = false
+                do {
+                    let rows = try result.get()
+                    guard rows.count == 2, rows[0] == "ok ok",
+                          let routes = SessionProtocol.performanceRoutes(rows[1]) else {
+                        throw HostError(message: "Performance input rejected; audio stopped")
+                    }
+                    self.performanceRoutes = routes
                     self.pump()
                 } catch { self.stop(); self.status = error.localizedDescription }
             }
@@ -244,6 +339,15 @@ final class SessionStudioModel: ObservableObject {
 
     func stop() {
         token = UUID()
+        running = false
+        midi?.close()
+        midi = nil
+        midiSource = 0
+        midiSources = []
+        performance.clearAll()
+        heldNotes = [:]
+        pendingNotes = nil
+        performanceRoutes = [:]
         setAutoRecovery(false)
         timer?.invalidate()
         timer = nil
@@ -275,7 +379,7 @@ final class SessionStudioModel: ObservableObject {
 
 struct SessionStudio: View {
     private enum Surface: String, CaseIterable {
-        case home = "HOME", apps = "APPS", controls = "CONTROLS", mixer = "MIXER", session = "SESSION"
+        case home = "HOME", apps = "APPS", controls = "CONTROLS", performance = "PLAY", mixer = "MIXER", session = "SESSION"
     }
 
     @StateObject private var model: SessionStudioModel
@@ -318,6 +422,7 @@ struct SessionStudio: View {
                     case .home: catalog
                     case .apps: switcher
                     case .controls: focusedControls
+                    case .performance: performancePanel
                     case .mixer: mixer
                     case .session: sessionSettings
                     }
@@ -420,10 +525,14 @@ struct SessionStudio: View {
                         .frame(height: 220)
                     Text("CARTRIDGE ART / MASTER MIX TELEMETRY").font(.caption2).foregroundStyle(.secondary)
                 }
-                HStack {
-                    Button("NOTE ON") { model.send("note \(strip.id) 69 127") }
-                    Button("NOTE OFF") { model.send("note \(strip.id) 69 0") }
-                }.disabled(!strip.running)
+                if let enabled = model.performanceRoutes[strip.id] {
+                    HStack {
+                        Button(enabled ? "UNROUTE PLAY" : "ROUTE PLAY") {
+                            model.send("performance-target \(strip.id) \(enabled ? 0 : 1)")
+                        }
+                        Button("PLAY") { surface = .performance }
+                    }
+                }
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(Array(view.controls.enumerated()), id: \.offset) { index, control in
                         VStack(alignment: .leading, spacing: 8) {
@@ -448,6 +557,49 @@ struct SessionStudio: View {
             }.disabled(!model.running || model.busy)
         } else {
             Text("Choose an installed cartridge or open application.").foregroundStyle(.secondary)
+        }
+    }
+
+    private var performancePanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("PERFORMANCE BUS").font(.headline)
+                Spacer()
+                Button("RELEASE ALL") { model.releaseNotes() }
+                    .disabled(!model.running)
+            }
+            Picker("MIDI input", selection: Binding(get: { model.midiSource },
+                                                    set: { model.chooseMidi($0) })) {
+                Text("None").tag(UInt32(0))
+                ForEach(model.midiSources) { source in
+                    Text(source.name).tag(source.id)
+                }
+            }.disabled(!model.running)
+            Text("Route pads and MIDI to one or more running instruments. Routes stay active when switching screens.")
+                .font(.caption).foregroundStyle(.secondary)
+            ForEach(model.strips.filter { model.performanceRoutes[$0.id] != nil }) { strip in
+                let enabled = model.performanceRoutes[strip.id] == true
+                Button {
+                    model.send("performance-target \(strip.id) \(enabled ? 0 : 1)")
+                } label: {
+                    HStack {
+                        Text(title(strip))
+                        Spacer()
+                        Text(enabled ? "ROUTED" : "OFF").foregroundStyle(enabled ? Color.cyan : Color.secondary)
+                    }.padding(10).background(Color(white: 0.09))
+                }.buttonStyle(.plain).disabled(!model.running || model.busy)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                ForEach(60..<76, id: \.self) { key in
+                    Button { model.togglePad(key) } label: {
+                        Text("\(key)").font(.system(.headline, design: .monospaced))
+                            .frame(maxWidth: .infinity, minHeight: 64)
+                            .background(model.heldNotes[key] != nil ? Color.cyan.opacity(0.35) : Color(white: 0.12))
+                    }.buttonStyle(.plain)
+                }
+            }.disabled(!model.running)
+            Text("Pads latch until tapped again. MIDI disconnect clears only MIDI notes. Suspend, restart or engine rebuild requires re-routing.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 

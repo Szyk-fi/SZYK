@@ -185,6 +185,19 @@ struct SessionVisual {
 }
 
 enum SessionProtocol {
+    static func performanceRoutes(_ line: String) -> [UInt64: Bool]? {
+        let f = line.split(separator: " ")
+        guard f.count >= 2, f.count <= 18, f[0] == "ok", f[1] == "performance-routes" else { return nil }
+        var result: [UInt64: Bool] = [:]
+        for field in f.dropFirst(2) {
+            let pair = field.split(separator: ":")
+            guard pair.count == 2, let id = UInt64(pair[0]), result[id] == nil,
+                  ["0", "1"].contains(pair[1]) else { return nil }
+            result[id] = pair[1] == "1"
+        }
+        return result
+    }
+
     static func telemetry(_ line: String) -> ArtTelemetry? {
         let f = line.split(separator: " ")
         guard f.count == 6, f[0] == "ok", f[1] == "telemetry",

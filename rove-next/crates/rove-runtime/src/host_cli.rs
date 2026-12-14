@@ -72,6 +72,34 @@ fn command(
             };
             host.note(number(id)?, note).map_err(error)?;
         }
+        ["performance-target", id, enabled] => host
+            .performance_target(number(id)?, flag(enabled)?)
+            .map_err(error)?,
+        ["performance-notes", snapshot] => {
+            let mut notes = [0; 128];
+            if *snapshot != "-" {
+                for entry in snapshot.split(',') {
+                    let (key, velocity) = entry.split_once(':').ok_or("invalid note snapshot")?;
+                    let key: usize = number(key)?;
+                    let velocity: u8 = number(velocity)?;
+                    let slot = notes.get_mut(key).ok_or("invalid note key")?;
+                    if *slot != 0 || !(1..=127).contains(&velocity) {
+                        return Err("invalid or duplicate note".into());
+                    }
+                    *slot = velocity;
+                }
+            }
+            host.performance_notes(notes).map_err(error)?;
+        }
+        ["performance-clear"] => host.performance_clear().map_err(error)?,
+        ["performance-routes"] => {
+            use std::fmt::Write as _;
+            let mut result = String::from("performance-routes");
+            for (id, enabled) in host.performance_routes() {
+                let _ = write!(result, " {id}:{}", u8::from(enabled));
+            }
+            return Ok(result);
+        }
         ["signal", id, key, value] => host
             .signal(number(id)?, key, number(value)?)
             .map_err(error)?,

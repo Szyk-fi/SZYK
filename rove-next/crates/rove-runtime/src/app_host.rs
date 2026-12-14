@@ -13,6 +13,7 @@ use rove_audio::output::OutputProtection;
 use rove_sdk::{app::Update, midi::NoteEvent, Processor, TARGET};
 use std::{collections::BTreeMap, path::Path};
 
+mod performance;
 pub mod snapshot;
 
 pub const MAX_INSTANCES: usize = 16;
@@ -27,6 +28,7 @@ pub enum Error {
     InvalidControl,
     InvalidBlock,
     NoAction,
+    InvalidPerformance,
     Store(crate::cartridge_store::Error),
     Preset(cartridge_preset::Error),
     Action(cartridge_ui::Error),
@@ -41,6 +43,7 @@ struct Instance {
     mute: bool,
     solo: bool,
     peak: f32,
+    performance_enabled: bool,
 }
 
 pub struct Host {
@@ -49,6 +52,7 @@ pub struct Host {
     next_id: Id,
     master: f32,
     protection: OutputProtection,
+    performance_notes: [u8; 128],
 }
 
 impl Host {
@@ -63,6 +67,7 @@ impl Host {
             next_id: 0,
             master: 1.0,
             protection,
+            performance_notes: [0; 128],
         })
     }
 
@@ -137,6 +142,7 @@ impl Host {
                 mute: false,
                 solo: false,
                 peak: 0.0,
+                performance_enabled: false,
             },
         );
         self.focus = Some(id);
@@ -172,6 +178,7 @@ impl Host {
     pub fn suspend(&mut self, id: Id) -> Result<(), Error> {
         let i = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
         i.engine = None;
+        i.performance_enabled = false;
         i.peak = 0.0;
         Ok(())
     }
@@ -229,7 +236,8 @@ impl Host {
                     .map_err(Error::Engine)?,
                 Update::Prepare => {
                     *engine =
-                        Engine::prepare(registry, &candidate, TARGET).map_err(Error::Engine)?
+                        Engine::prepare(registry, &candidate, TARGET).map_err(Error::Engine)?;
+                    i.performance_enabled = false;
                 }
             }
         }
@@ -246,6 +254,7 @@ impl Host {
         if i.engine.is_some() {
             let engine = Engine::prepare(registry, &candidate, TARGET).map_err(Error::Engine)?;
             i.engine = Some(engine);
+            i.performance_enabled = false;
         }
         i.state = candidate;
         Ok(())

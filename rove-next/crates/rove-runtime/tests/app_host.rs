@@ -218,3 +218,52 @@ fn operator_protocol_recovers_explicit_checkpoint_after_process_death() {
             > 0.01
     );
 }
+
+#[test]
+fn shared_performance_bus_layers_and_releases_without_following_focus() {
+    let f = Fixture::new();
+    let mut host = Host::new().expect("host");
+    let a = host
+        .launch(&f.registry, &f.store, "reference_poly", 1)
+        .expect("a");
+    let b = host
+        .launch(&f.registry, &f.store, "graphic_poly", 1)
+        .expect("b");
+    let cv = host.launch(&f.registry, &f.store, "adsr", 1).expect("cv");
+    assert!(host.performance_target(cv, true).is_err());
+    host.performance_target(a, true).expect("route a");
+    let mut notes = [0; 128];
+    notes[69] = 100;
+    host.performance_notes(notes).expect("play");
+    host.home();
+    assert!(peak(&mut host) > 0.01);
+    host.performance_target(b, true).expect("layer b");
+    peak(&mut host);
+    assert!(host.instances().find(|row| row.0 == b).expect("b").6 > 0.0);
+    notes[69] = 200;
+    assert!(host.performance_notes(notes).is_err());
+    notes[69] = 110;
+    host.performance_notes(notes).expect("same pitch");
+    host.performance_target(a, false).expect("release a");
+    for _ in 0..100 {
+        peak(&mut host);
+    }
+    assert_eq!(host.instances().find(|row| row.0 == a).expect("a").6, 0.0);
+    assert!(host.instances().find(|row| row.0 == b).expect("b").6 > 0.01);
+    host.performance_clear().expect("release bus");
+    for _ in 0..100 {
+        peak(&mut host);
+    }
+    assert_eq!(peak(&mut host), 0.0);
+    host.suspend(b).expect("suspend");
+    host.resume(&f.registry, b).expect("resume");
+    assert_eq!(
+        host.performance_routes().collect::<Vec<_>>(),
+        vec![(a, false), (b, false)]
+    );
+    host.performance_target(b, true).expect("route");
+    let saved = rove_runtime::app_host::snapshot::encode(&host).expect("save");
+    let restored = rove_runtime::app_host::snapshot::decode(&f.registry, &f.store, &saved)
+        .expect("restore");
+    assert!(restored.performance_routes().all(|(_, enabled)| !enabled));
+}
