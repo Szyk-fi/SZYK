@@ -78,6 +78,7 @@ struct AuthorDraft {
     var widgets: [String: String] = [:]
     var order: [String] = []
     var artworkText = ""
+    var programText = ""
     private var nextPage = 1
     private var nextAction = 1
 
@@ -95,12 +96,13 @@ struct AuthorDraft {
         theme = nil
         widgets = [:]
         artworkText = ""
+        programText = engine.id == "program_stereo" ? "ROVE-DSP 1\ncopy 0 0\nout 0 1" : ""
         order = engine.parameters.map(\.id)
         nextPage = 1
         nextAction = 1
         switch engine.id {
         case "adsr": icon = "envelope"
-        case "stereo_delay": icon = "delay"
+        case "stereo_delay", "program_stereo": icon = "delay"
         case "stereo_reverb": icon = "reverb"
         default: icon = "synth"
         }
@@ -148,6 +150,15 @@ struct AuthorDraft {
             guard let value = values[p.id], value.isFinite, (0...1).contains(value) else { return nil }
             lines.append("default \(p.id)=\(value)")
         }
+        if engine.id == "program_stereo" {
+            guard programText.utf8.count <= 8192 else { return nil }
+            var code = programText.components(separatedBy: "\n")
+            if code.last == "" { code.removeLast() }
+            guard (3...66).contains(code.count), code.first == "ROVE-DSP 1",
+                  code.last?.hasPrefix("out ") == true,
+                  !code.contains(where: { $0 == "ui" || $0 == "dsp" || $0.isEmpty }) else { return nil }
+            lines += ["dsp"] + code
+        } else if !programText.isEmpty { return nil }
         let validKeys = Set(engine.parameters.map(\.id))
         guard Set(order) == validKeys, order.count == validKeys.count,
               Set(pages.map(\.id)).count == pages.count,

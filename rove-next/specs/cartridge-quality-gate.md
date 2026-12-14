@@ -4,7 +4,7 @@ New rules enforced by the existing full quality harness, through the automatical
 
 - Discover all direct .roveapp files in cartridges/ and .rovesrc files in app-maker/examples/ rather than only testing a manually curated subset.
 - Require regular files, nonempty catalogs and filename/identity agreement for shipped examples. Installed user files have their existing versioned naming rule; this rule applies only to repository examples.
-- Require all nine starter releases to remain covered unless a future reviewed migration replaces them.
+- Require all ten starter releases to remain covered unless a future reviewed migration replaces them.
 - Every cartridge must decode using the actual installer, round-trip canonically, retain immutable factory settings despite independent instance changes, and pass the independent DSP audition gate for factory settings and all declared actions.
 - Reject unsupported native execution, incompatible host versions and unexpected trailing content for each package.
 - Every author source must compile deterministically and pass the same audition gate without installing into a store.
@@ -17,3 +17,5 @@ UI 3 artwork regression tests enforce ordered canonical serialization, strict in
 UI 4 tests enforce bounded FFT indices, recognized protected audio telemetry sources, version gating, finite/clamped renderer values, missing-telemetry silence, and source round-trip. Reactive Poly is included in the discovery suite. Actual graphics timing remains a target-device gate.
 
 UI 5 adds period bounds, minimum/maximum phase geometry, no animation in older formats, and mixed reactive/animated source round-trip. Pulse Poly is a required discovered example.
+
+Executable program cartridges add fixed instruction/register/state bounds, allocator-instrumented processing, independent state, exact program-source provenance in presets and arrangements, and actual routed audio output. The discovery gate now covers ten starter releases and their supported executable modes; native code remains forbidden.

@@ -37,6 +37,7 @@ struct AuthorEditor: View {
                     case 1: parameters
                     case 2: actions
                     case 4: artwork
+                    case 5: dspProgram
                     default: review
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -48,6 +49,7 @@ struct AuthorEditor: View {
                 Text("PAGES & CONTROLS").tag(1)
                 Text("ACTIONS").tag(2)
                 Text("ARTWORK").tag(4)
+                if draft.engine.id == "program_stereo" { Text("DSP").tag(5) }
                 Text("TEST & EXPORT").tag(3)
             }.pickerStyle(.segmented).disabled(busy)
             HStack {
@@ -104,7 +106,26 @@ struct AuthorEditor: View {
                         .foregroundStyle(CartridgePalette.accent(theme)).tag(theme)
                 }
             }
-            Text("Changing the trusted engine resets its control pages and actions. No new executable DSP is generated.")
+            Text("Changing engines resets control pages, actions and DSP. Program Stereo accepts bounded ROVE-DSP source. Other engines retain their trusted implementations.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var dspProgram: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("EXECUTABLE DSP / ROVE-DSP 1").font(.headline)
+            Text("Eight registers (0/1 stereo input), four scalar state cells and four normalized parameters. Maximum 64 operations. Rust validates all instructions during CHECK, AUDITION and EXPORT.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("PASSTHROUGH") { draft.programText = "ROVE-DSP 1\ncopy 0 0\nout 0 1" }
+                Button("GAIN") { draft.programText = "ROVE-DSP 1\nparam 2 0\nmul 0 0 2\nmul 1 1 2\nout 0 1" }
+                Button("STEREO MEMORY") {
+                    draft.programText = "ROVE-DSP 1\nparam 2 0\nload 3 0\nload 4 1\nmul 3 3 2\nmul 4 4 2\nconst 5 0.5\nmul 0 0 5\nmul 1 1 5\nadd 0 0 3\nadd 1 1 4\nstore 0 0\nstore 1 1\nout 0 1"
+                }
+            }
+            TextEditor(text: $draft.programText).font(.system(size: 13, design: .monospaced))
+                .frame(minHeight: 260).border(Color(white: 0.25))
+            Text("No branches, loops, host calls, native code or device access. Export creates a versioned program cartridge, not an installed application.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

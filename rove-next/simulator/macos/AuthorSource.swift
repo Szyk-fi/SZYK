@@ -29,6 +29,13 @@ extension AuthorDraft {
             draft.values[String(pair[0])] = value
             i += 1
         }
+        if i < lines.count, lines[i] == "dsp" {
+            guard engine.id == "program_stereo" else { return nil }
+            i += 1
+            let start = i
+            while i < lines.count && lines[i] != "ui" { i += 1 }
+            draft.programText = lines[start..<i].joined(separator: "\n")
+        }
         // V1 sources are reopened with a generated Main page.
         if i == lines.count { return draft.source() == nil ? nil : draft }
         guard lines[i] == "ui", i + 1 < lines.count,

@@ -120,6 +120,15 @@ struct AuthorDraftTests {
         precondition(animated.contains("ROVE-UI 5"))
         precondition(AuthorDraft.reopen(animated.split(separator: "\n").map { [String($0)] }, engines: engines)?.source() == animated)
         precondition(AuthorDraft.reopen(animated.replacingOccurrences(of: "ROVE-UI 5", with: "ROVE-UI 4").split(separator: "\n").map { [String($0)] }, engines: engines) == nil)
-        print("Author catalog, pages, actions, artwork, animation and source reopening passed")
+        let executable = AuthorEngine(id: "program_stereo", version: "1", title: "Program",
+            parameters: (0..<4).map { AuthorParameter(id: "p\($0)", label: "P\($0)", live: true, initial: 0.5) })
+        var executableDraft = AuthorDraft(engine: executable)
+        executableDraft.programText = "ROVE-DSP 1\nparam 2 0\nmul 0 0 2\nmul 1 1 2\nout 0 1"
+        guard let executableSource = executableDraft.source() else { fatalError("program source") }
+        precondition(executableSource.contains("\ndsp\nROVE-DSP 1\n"))
+        precondition(AuthorDraft.reopen(executableSource.split(separator: "\n").map { [String($0)] }, engines: [executable])?.source() == executableSource)
+        executableDraft.programText += "\nui\n"
+        precondition(executableDraft.source() == nil)
+        print("Author catalog, pages, actions, artwork, animation, DSP and source reopening passed")
     }
 }

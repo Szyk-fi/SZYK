@@ -28,7 +28,7 @@ pub enum Error {
     Io(io::Error),
 }
 
-/// Source is data only: identity, engine, normalized defaults and optional UI.
+/// Identity, engine, normalized defaults, optional bounded DSP and UI.
 /// All omitted defaults come from the trusted engine schema.
 pub fn compile(registry: &Registry, source: &str) -> Result<Cartridge, Error> {
     if source.len() > MAX_BYTES {

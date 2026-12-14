@@ -74,6 +74,9 @@ impl State {
         }
         rove_audio::program::Program::decode(text).map_err(|_| RegistryError::FactoryRejected)?;
         let canonical = text.lines().collect::<Vec<_>>().join("\n") + "\n";
+        if canonical.len() > rove_audio::program::MAX_BYTES {
+            return Err(RegistryError::FactoryRejected);
+        }
         self.program = Some(canonical);
         Ok(self)
     }

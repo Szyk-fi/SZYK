@@ -1,4 +1,4 @@
-//! Versioned data-only cartridges. No package-supplied executable code is loaded.
+//! Versioned cartridges: trusted builtins or bounded interpreted DSP programs.
 use crate::{
     cartridge_ui::{self, Ui},
     preset::{self, PresetError},
