@@ -51,6 +51,8 @@ final class PreviewModel: ObservableObject {
     @Published var selected: Tile?
     @Published var controls: [Control] = []
     @Published var points: [Point] = []
+    @Published var spectrum: [Double] = []
+    @Published var showSpectrum = false
     @Published var domain = "audio"
     @Published var note = 69
     @Published private var performance = PerformanceState()
@@ -126,6 +128,8 @@ final class PreviewModel: ObservableObject {
             domain = first[1]
             controls = nextControls
             points = []
+            spectrum = []
+            showSpectrum = false
             peak = "—"
             rms = "—"
             status = "Ready — adjust controls and audition"
@@ -136,6 +140,7 @@ final class PreviewModel: ObservableObject {
         stop()
         selected = nil
         points = []
+        spectrum = []
         refresh()
     }
 
@@ -158,12 +163,13 @@ final class PreviewModel: ObservableObject {
         do {
             let session = try LiveAudio(runtime: runtime, store: store, tile: tile, cv: domain == "cv",
                 command: { [weak self] in
-                    guard let self else { return "block -" }
+                    guard let self else { return "block2 -" }
                     let keys = self.performance.snapshot
                     let values = self.controls.map { "\($0.id)=\($0.normalized)" }.joined(separator: " ")
-                    return "block " + keys + " " + values
+                    return "block2 " + keys + " " + values
                 },
-                report: { [weak self] points, peak, rms in
+                report: { [weak self] points, peak, rms, spectrum in
+                    self?.spectrum = spectrum
                     self?.points = points
                     self?.peak = String(format: "%.3f", peak)
                     self?.rms = String(format: "%.3f", rms)
@@ -250,6 +256,65 @@ final class PreviewModel: ObservableObject {
         performance.clearAll()
     }
 
+    private func presetDirectory() throws -> URL {
+        let path = URL(fileURLWithPath: store).deletingLastPathComponent()
+            .appendingPathComponent("presets", isDirectory: true)
+        try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+        return path
+    }
+
+    func savePreset() {
+        guard let tile = selected else { return }
+        stop()
+        do {
+            let panel = NSSavePanel()
+            panel.directoryURL = try presetDirectory()
+            panel.nameFieldStringValue = "\(tile.id)-sound.rovepreset"
+            panel.message = "Save a new preset for this exact cartridge release"
+            guard panel.runModal() == .OK, var url = panel.url else { return }
+            if url.pathExtension != "rovepreset" { url.appendPathExtension("rovepreset") }
+            var args = ["preview", "save-preset", store, tile.id, tile.release, url.path]
+            args += controls.map { "\($0.id)=\($0.normalized)" }
+            _ = try run(args)
+            status = "Preset saved: \(url.lastPathComponent)"
+        } catch { status = error.localizedDescription }
+    }
+
+    func loadPreset() {
+        guard let tile = selected else { return }
+        stop()
+        do {
+            let panel = NSOpenPanel()
+            panel.directoryURL = try presetDirectory()
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = false
+            panel.message = "Load a compatible .rovepreset file"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            guard url.pathExtension == "rovepreset" else {
+                throw HostError(message: "Choose a .rovepreset file")
+            }
+            let rows = try run(["preview", "load-preset", store, tile.id, tile.release, url.path])
+            guard rows.first == ["domain", domain], rows.count == controls.count + 1 else {
+                throw HostError(message: "Preset descriptor mismatch")
+            }
+            var candidate = controls
+            var seen = Set<String>()
+            for row in rows.dropFirst() {
+                guard row.count == 9, row[0] == "control",
+                      let index = candidate.firstIndex(where: { $0.id == row[1] }),
+                      seen.insert(row[1]).inserted,
+                      let value = Double(row[5]), value.isFinite, (0...1).contains(value) else {
+                    throw HostError(message: "Invalid preset controls")
+                }
+                candidate[index].normalized = value
+            }
+            controls = candidate
+            points = []
+            spectrum = []
+            status = "Preset loaded: \(url.lastPathComponent) — press LIVE to play"
+        } catch { status = error.localizedDescription }
+    }
+
     func importPackage() {
         stop()
         let panel = NSOpenPanel()
@@ -268,6 +333,8 @@ final class PreviewModel: ObservableObject {
     }
 
     func audition() {
+        showSpectrum = false
+        spectrum = []
         guard let tile = selected else { return }
         stop()
         let url = FileManager.default.temporaryDirectory
@@ -437,7 +504,17 @@ struct Root: View {
 
     var waveformPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Waveform(points: model.points, cv: model.domain == "cv")
+            if model.showSpectrum && model.domain != "cv" {
+                SpectrumView(amplitudes: model.spectrum)
+            } else {
+                Waveform(points: model.points, cv: model.domain == "cv")
+            }
+            if model.domain != "cv" {
+                Picker("Analysis", selection: $model.showSpectrum) {
+                    Text("WAVEFORM").tag(false)
+                    Text("SPECTRUM").tag(true)
+                }.pickerStyle(.segmented)
+            }
             HStack {
                 Text(model.domain == "cv" ? (model.live ? "LIVE CV" : "GATE 500 ms / WINDOW 2 s") : "PEAK \(model.peak)  RMS \(model.rms)")
                 Spacer()
@@ -449,6 +526,10 @@ struct Root: View {
     var controlPanel: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Button("SAVE PRESET") { model.savePreset() }
+                    Button("LOAD PRESET") { model.loadPreset() }
+                }.font(.system(size: 11, weight: .medium, design: .monospaced))
                 ForEach($model.controls) { $control in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {

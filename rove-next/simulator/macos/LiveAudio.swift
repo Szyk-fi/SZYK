@@ -5,7 +5,9 @@ import Foundation
 // runs in an audio render callback. One request at a time, fixed packet size.
 final class StreamPipe {
     static let frames = 1024
-    static let bytes = 4 + frames * 12
+    static let pcmBytes = 4 + frames * 12
+    static let bins = frames / 2 + 1
+    static let bytes = pcmBytes + bins * 4
     private let process = Process()
     private let input = Pipe()
     private let output = Pipe()
@@ -32,7 +34,7 @@ final class StreamPipe {
                     }
                     packet.append(next)
                 }
-                guard packet.prefix(4) == Data("ROV1".utf8) else {
+                guard packet.prefix(4) == Data("ROV2".utf8) else {
                     throw HostError(message: "Invalid stream packet")
                 }
                 return packet
@@ -60,7 +62,7 @@ final class LiveAudio {
     private let player = AVAudioPlayerNode()
     private let format: AVAudioFormat
     private let command: () -> String
-    private let report: ([Point], Double, Double) -> Void
+    private let report: ([Point], Double, Double, [Double]) -> Void
     private let failure: (String) -> Void
     private let cv: Bool
     private var timer: Timer?
@@ -71,7 +73,7 @@ final class LiveAudio {
 
     init(runtime: String, store: String, tile: Tile, cv: Bool,
          command: @escaping () -> String,
-         report: @escaping ([Point], Double, Double) -> Void,
+         report: @escaping ([Point], Double, Double, [Double]) -> Void,
          failure: @escaping (String) -> Void) throws {
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2) else {
             throw HostError(message: "Cannot construct preview audio format")
@@ -125,6 +127,8 @@ final class LiveAudio {
         var low = Double.infinity
         var high = -Double.infinity
         var valid = true
+        var spectrum: [Double] = []
+        spectrum.reserveCapacity(StreamPipe.bins)
         data.withUnsafeBytes { bytes in
             for i in 0..<StreamPipe.frames {
                 let offset = 4 + i * 12
@@ -151,8 +155,19 @@ final class LiveAudio {
                     high = -Double.infinity
                 }
             }
+            if valid {
+                for i in 0..<StreamPipe.bins {
+                    let offset = StreamPipe.pcmBytes + i * 4
+                    let amplitude = Float(bitPattern: UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: offset, as: UInt32.self)))
+                    guard amplitude.isFinite, amplitude >= 0 else {
+                        valid = false
+                        break
+                    }
+                    spectrum.append(Double(amplitude))
+                }
+            }
         }
-        guard valid else { throw HostError(message: "Invalid audio sample") }
+        guard valid else { throw HostError(message: "Invalid audio or analysis sample") }
         queued += 1
         player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor in
@@ -165,7 +180,7 @@ final class LiveAudio {
             player.play()
             started = true
         }
-        report(points, peak, sqrt(energy / Double(StreamPipe.frames * 2)))
+        report(points, peak, sqrt(energy / Double(StreamPipe.frames * 2)), spectrum)
     }
 
     func stop() {
