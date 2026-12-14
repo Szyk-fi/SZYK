@@ -61,7 +61,11 @@ pub struct View {
 
 impl View {
     pub fn bank_count(&self) -> usize {
-        self.pages[self.page].controls.len().div_ceil(ENCODERS).max(1)
+        self.pages[self.page]
+            .controls
+            .len()
+            .div_ceil(ENCODERS)
+            .max(1)
     }
 
     pub fn visible(&self) -> &[ControlView] {
@@ -208,7 +212,8 @@ impl Shell {
         if self.page != index {
             self.page = index;
             self.bank = 0;
-            self.navigation.insert(view.instance, (self.page, self.bank));
+            self.navigation
+                .insert(view.instance, (self.page, self.bank));
             self.invalidate();
         }
         Ok(())
@@ -222,7 +227,8 @@ impl Shell {
         }
         if self.bank != index {
             self.bank = index;
-            self.navigation.insert(view.instance, (self.page, self.bank));
+            self.navigation
+                .insert(view.instance, (self.page, self.bank));
             self.invalidate();
         }
         Ok(())

@@ -143,7 +143,10 @@ fn command(
             let view = shell.snapshot(host).map_err(error)?;
             let mut result = format!(
                 "view-info {} {} {} {}",
-                view.generation, view.instance, view.pages.len(), view.bank_count()
+                view.generation,
+                view.instance,
+                view.pages.len(),
+                view.bank_count()
             );
             for page in &view.pages {
                 let _ = write!(result, " {}", page.id);
