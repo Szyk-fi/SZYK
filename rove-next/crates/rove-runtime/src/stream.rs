@@ -1,0 +1,149 @@
+//! Persistent pull-based preview session. IPC and control preparation stay off
+//! the device callback. This is a simulator transport, not a hard RT service.
+use crate::{cartridge_store::Store, launcher::{self, Launcher}, registry::Registry};
+use rove_sdk::{midi::NoteEvent, TARGET};
+use std::io::{self, BufRead, Read, Write};
+
+pub const FRAMES: usize = 1024;
+pub const PACKET_BYTES: usize = 4 + FRAMES * 12;
+const MAX_COMMAND: usize = 4096;
+
+#[derive(Debug)]
+pub enum Error {
+    Launcher(launcher::Error),
+    InvalidCommand,
+    Io(io::Error),
+}
+
+pub struct Stream<'a> {
+    registry: &'a Registry,
+    host: Launcher,
+    instance: u64,
+    keys: [bool; 128],
+    values: Vec<(&'static str, f32)>,
+    cv: bool,
+    instrument: bool,
+    effect: bool,
+    phase: f64,
+    amplitude: f32,
+}
+
+impl<'a> Stream<'a> {
+    pub fn new(registry: &'a Registry, store: &Store, id: &str, release: u32) -> Result<Self, Error> {
+        let mut host = Launcher::new(TARGET);
+        let instance = host.launch(registry, store, id, release).map_err(Error::Launcher)?;
+        let state = host.state(instance).ok_or(Error::InvalidCommand)?;
+        let descriptor = state.descriptor();
+        let values = state.values().collect();
+        let cv = state.signal_ports().is_some();
+        Ok(Self {
+            registry, host, instance, keys: [false; 128], values, cv,
+            instrument: descriptor.note_input, effect: descriptor.audio_input,
+            phase: 0.0, amplitude: 0.0,
+        })
+    }
+
+    /// One snapshot per pull. Missing controls retain their last values.
+    /// Validate every field before changing the engine. A processor failure
+    /// terminates the stream rather than continuing with ambiguous settings.
+    pub fn command(&mut self, command: &str) -> Result<(), Error> {
+        let mut fields = command.split_ascii_whitespace();
+        if fields.next() != Some("block") { return Err(Error::InvalidCommand); }
+        let notes = fields.next().ok_or(Error::InvalidCommand)?;
+        let mut keys = [false; 128];
+        if notes != "-" {
+            for note in notes.split(',') {
+                let key: usize = note.parse().map_err(|_| Error::InvalidCommand)?;
+                let held = keys.get_mut(key).ok_or(Error::InvalidCommand)?;
+                if *held { return Err(Error::InvalidCommand); }
+                *held = true;
+            }
+        }
+        let state = self.host.state(self.instance).ok_or(Error::InvalidCommand)?;
+        let mut updates = Vec::new();
+        for field in fields {
+            let (id, value) = field.split_once('=').ok_or(Error::InvalidCommand)?;
+            let n: f32 = value.parse().map_err(|_| Error::InvalidCommand)?;
+            if !(0.0..=1.0).contains(&n) { return Err(Error::InvalidCommand); }
+            let p = state.descriptor().control(id).ok_or(Error::InvalidCommand)?.parameter;
+            let value = p.from_normalized(n).map_err(|_| Error::InvalidCommand)?;
+            let index = self.values.iter().position(|(key, _)| *key == id).ok_or(Error::InvalidCommand)?;
+            if updates.iter().any(|&(i, _)| i == index) { return Err(Error::InvalidCommand); }
+            updates.push((index, value));
+        }
+        for (index, value) in updates {
+            let (id, previous) = self.values[index];
+            if value != previous {
+                self.host.set_control(self.registry, self.instance, id, value).map_err(Error::Launcher)?;
+                self.values[index].1 = value;
+            }
+        }
+        if self.instrument {
+            for (i, (&old, &new)) in self.keys.iter().zip(&keys).enumerate() {
+                if old != new {
+                    let event = if new {
+                        NoteEvent::On { channel: 0, key: i as u8, velocity: 110 }
+                    } else {
+                        NoteEvent::Off { channel: 0, key: i as u8 }
+                    };
+                    self.host.note(event).map_err(Error::Launcher)?;
+                }
+            }
+        }
+        if self.cv {
+            self.host.signal_input("gate", if keys.iter().any(|v| *v) { 1.0 } else { 0.0 }).map_err(Error::Launcher)?;
+        }
+        self.keys = keys;
+        Ok(())
+    }
+
+    pub fn render(&mut self, packet: &mut [u8; PACKET_BYTES]) -> Result<(), Error> {
+        let mut left = [0.0; FRAMES];
+        let mut right = [0.0; FRAMES];
+        let mut cv = [0.0; FRAMES];
+        if self.effect {
+            let note = self.keys.iter().position(|v| *v);
+            let target = if note.is_some() { 0.2 } else { 0.0 };
+            let hz = 440.0 * 2.0_f64.powf((note.unwrap_or(69) as f64 - 69.0) / 12.0);
+            let increment = hz / f64::from(TARGET.sample_rate);
+            for (l, r) in left.iter_mut().zip(&mut right) {
+                self.amplitude += (target - self.amplitude) * 0.005;
+                *l = self.amplitude * (core::f64::consts::TAU * self.phase).sin() as f32;
+                *r = *l;
+                self.phase = (self.phase + increment).fract();
+            }
+        }
+        let block = if self.cv { 1 } else { TARGET.max_frames };
+        for ((l, r), c) in left.chunks_mut(block).zip(right.chunks_mut(block)).zip(cv.chunks_mut(block)) {
+            self.host.process(l, r).map_err(Error::Launcher)?;
+            if self.cv {
+                c.fill(self.host.signal_output("envelope").map_err(Error::Launcher)?);
+            }
+        }
+        packet[..4].copy_from_slice(b"ROV1");
+        for (bytes, ((l, r), c)) in packet[4..].chunks_exact_mut(12).zip(left.into_iter().zip(right).zip(cv)) {
+            for (field, value) in bytes.chunks_exact_mut(4).zip([l, r, c]) {
+                field.copy_from_slice(&value.to_le_bytes());
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Fixed-size response per command; no uncontrolled producer or queue.
+/// EOF/quit closes the stream. Invalid input fails closed.
+pub fn serve(mut stream: Stream<'_>, mut input: impl BufRead, mut output: impl Write) -> Result<(), Error> {
+    let mut line = Vec::with_capacity(MAX_COMMAND + 1);
+    let mut packet = [0; PACKET_BYTES];
+    loop {
+        line.clear();
+        let read = input.by_ref().take((MAX_COMMAND + 1) as u64).read_until(b'\n', &mut line).map_err(Error::Io)?;
+        if read == 0 { return Ok(()); }
+        if read > MAX_COMMAND || line.last() != Some(&b'\n') { return Err(Error::InvalidCommand); }
+        let text = std::str::from_utf8(&line).map_err(|_| Error::InvalidCommand)?;
+        if text.trim() == "quit" { return Ok(()); }
+        stream.command(text)?;
+        stream.render(&mut packet)?;
+        output.write_all(&packet).and_then(|()| output.flush()).map_err(Error::Io)?;
+    }
+}

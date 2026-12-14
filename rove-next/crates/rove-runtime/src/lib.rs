@@ -14,3 +14,4 @@ pub mod project_file;
 pub mod registry;
 pub mod session;
 pub mod signal_apps;
+pub mod stream;

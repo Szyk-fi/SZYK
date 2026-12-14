@@ -2,7 +2,7 @@
 use rove_runtime::{audition, cartridge_store::Store, launcher_view, registry::Registry};
 use std::{fs::OpenOptions, io::Write, path::Path};
 
-pub const USAGE: &str = "preview <catalog STORE | describe STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
+pub const USAGE: &str = "preview <catalog STORE | describe STORE ID RELEASE | stream STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
 
 pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
     let [command, root, rest @ ..] = args else {
@@ -38,6 +38,11 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
                     c.id, c.label, c.unit, c.value, c.normalized, c.min, c.max, c.scale
                 );
             }
+        }
+        ("stream", [id, release]) => {
+            let release = release.parse().map_err(|_| USAGE.to_owned())?;
+            let stream = rove_runtime::stream::Stream::new(registry, &store, id, release).map_err(|e| format!("{e:?}"))?;
+            rove_runtime::stream::serve(stream, std::io::stdin().lock(), std::io::stdout().lock()).map_err(|e| format!("{e:?}"))?;
         }
         ("render", [id, release, note, output, controls @ ..]) => {
             if controls.len() > 256 {
