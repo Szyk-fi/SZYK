@@ -100,6 +100,16 @@ fn command(
             snapshot::save_new(host, &checkpoints.join(format!("{label}.rovehost")))
                 .map_err(error)?;
         }
+        ["save-recovery"] => snapshot::save_recovery(host, checkpoints).map_err(error)?,
+        ["load-recovery"] => {
+            if !host.is_pristine() {
+                return Err("restart the host before restoring recovery".into());
+            }
+            let candidate =
+                snapshot::load_recovery(registry, store, checkpoints).map_err(error)?;
+            *host = candidate;
+            shell.session_replaced();
+        }
         ["load-session", label] if valid_id(label) => {
             if !host.is_pristine() {
                 return Err("restart the host before restoring a session".into());

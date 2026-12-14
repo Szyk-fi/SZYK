@@ -12,6 +12,8 @@ final class SessionStudioModel: ObservableObject {
     @Published var peak = 0.0
     @Published var running = false
     @Published var busy = false
+    @Published private(set) var autoRecovery = false
+    @Published private(set) var recoveryStatus = "Automatic recovery off"
     private let runtime: String
     private let store: String
     private var pipe: SessionPipe?
@@ -21,7 +23,14 @@ final class SessionStudioModel: ObservableObject {
     private var queued = 0
     private var batchesSinceMeters = 0
     private var started = false
-    private var outstanding = false
+    private var outstanding = false {
+        didSet {
+            if outstanding { requestStartedAt = ProcessInfo.processInfo.systemUptime }
+        }
+    }
+    private var requestStartedAt = 0.0
+    private var recoveryDirty = false
+    private var lastRecovery = 0.0
     private var command: String?
     private var token = UUID()
 
@@ -30,7 +39,7 @@ final class SessionStudioModel: ObservableObject {
         self.store = store
     }
 
-    func start() {
+    func start(restoreRecovery: Bool = false) {
         guard !running else { return }
         do {
             let checkpoints = URL(fileURLWithPath: store).deletingLastPathComponent()
@@ -52,7 +61,7 @@ final class SessionStudioModel: ObservableObject {
             timer = Timer.scheduledTimer(withTimeInterval: 0.008, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.pump() }
             }
-            send("list")
+            send(restoreRecovery ? "load-recovery" : "list")
         } catch { stop(); status = error.localizedDescription }
     }
 
@@ -63,8 +72,24 @@ final class SessionStudioModel: ObservableObject {
         pump()
     }
 
+    func setAutoRecovery(_ enabled: Bool) {
+        autoRecovery = enabled
+        recoveryDirty = enabled && !strips.isEmpty
+        lastRecovery = ProcessInfo.processInfo.systemUptime
+        recoveryStatus = enabled ? "Automatic recovery enabled" : "Automatic recovery off"
+    }
+
     private func pump() {
-        guard running, !outstanding, let pipe else { return }
+        guard running, let pipe else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if outstanding {
+            if now - requestStartedAt >= 5 {
+                NSLog("ROVE: persistent host response timed out")
+                stop()
+                status = "Host response timed out. Audio stopped. Restore the last recovery checkpoint or start a new session."
+            }
+            return
+        }
         let request = token
         if let command {
             self.command = nil
@@ -96,10 +121,33 @@ final class SessionStudioModel: ObservableObject {
                         self.view = view
                         self.info = info
                     }
-                    self.status = rows[0].hasPrefix("error ") ? rows[0] : "OK • " + command
+                    if command == "save-recovery" {
+                        self.lastRecovery = ProcessInfo.processInfo.systemUptime
+                        if rows[0] == "ok ok" {
+                            self.recoveryDirty = false
+                            self.recoveryStatus = "Recovery saved at " + Date().formatted(date: .omitted, time: .standard)
+                        } else {
+                            self.setAutoRecovery(false)
+                            self.recoveryStatus = "Recovery failed: " + rows[0]
+                        }
+                    } else {
+                        self.status = rows[0].hasPrefix("error ") ? rows[0] : "OK • " + command
+                        if !rows[0].hasPrefix("error "), self.autoRecovery,
+                           let verb = command.split(separator: " ").first,
+                           ["launch", "show", "home", "close", "suspend", "resume", "set",
+                            "action", "strip", "master", "encoder", "ui-action", "load-session",
+                            "recover"].contains(String(verb)) {
+                            self.recoveryDirty = true
+                        }
+                    }
                     self.pump()
                 } catch { self.stop(); self.status = error.localizedDescription }
             }
+            return
+        }
+        // Coalesce settings changes; never write a checkpoint from an audio callback.
+        if queued >= 2 && autoRecovery && recoveryDirty && now - lastRecovery >= 5 {
+            send("save-recovery")
             return
         }
         // Poll only after buffering audio, never on a render callback.
@@ -162,6 +210,7 @@ final class SessionStudioModel: ObservableObject {
 
     func stop() {
         token = UUID()
+        setAutoRecovery(false)
         timer?.invalidate()
         timer = nil
         player?.stop()
@@ -193,6 +242,7 @@ struct SessionStudio: View {
     @State private var selection = ""
     @State private var checkpoint = "session"
     @State private var confirmRestart = false
+    @State private var restoreOnRestart = false
 
     init(runtime: String, store: String, tiles: [Tile]) {
         self.tiles = tiles
@@ -299,17 +349,37 @@ struct SessionStudio: View {
                 Button("SAVE SESSION") { model.send("save-session " + checkpoint) }
                 Button("LOAD SESSION") { model.send("load-session " + checkpoint) }
                 Spacer()
-                Button("RESTART HOST") { confirmRestart = true }
+                Button("RESTART HOST") { restoreOnRestart = false; confirmRestart = true }
             }.disabled(!model.running || model.busy)
-            if !model.running { Button("START") { model.start() } }
+            HStack {
+                Toggle("Automatic recovery", isOn: Binding(get: { model.autoRecovery },
+                                                            set: { model.setAutoRecovery($0) }))
+                    .disabled(!model.running)
+                Button("SAVE RECOVERY") { model.send("save-recovery") }
+                    .disabled(!model.running || model.busy)
+                Button("RESTORE RECOVERY") {
+                    if model.running {
+                        restoreOnRestart = true
+                        confirmRestart = true
+                    } else {
+                        model.start(restoreRecovery: true)
+                    }
+                }.disabled(model.busy)
+                if !model.running { Button("START") { model.start() } }
+            }
+            Text(model.recoveryStatus).font(.caption).foregroundStyle(.secondary)
             Text("Direct preview mix; routed effects use Arrangement. Restart before restoring. Live notes and tails are not saved.")
                 .font(.caption).foregroundStyle(.secondary)
         }.padding(20).frame(minWidth: 700, minHeight: 520)
             .background(Color.black).preferredColorScheme(.dark)
             .onAppear { model.start() }
             .onDisappear { model.stop() }
-            .confirmationDialog("Restart and discard unsaved live session?", isPresented: $confirmRestart) {
-                Button("Restart", role: .destructive) { model.stop(); model.start() }
+            .confirmationDialog(restoreOnRestart ? "Restore saved recovery and discard unsaved session?" :
+                                "Restart and discard unsaved live session?", isPresented: $confirmRestart) {
+                Button(restoreOnRestart ? "Restore" : "Restart", role: .destructive) {
+                    model.stop()
+                    model.start(restoreRecovery: restoreOnRestart)
+                }
                 Button("Cancel", role: .cancel) {}
             }
     }

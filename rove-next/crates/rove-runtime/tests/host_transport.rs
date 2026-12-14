@@ -1,7 +1,7 @@
 use rove_runtime::{builtins, cartridge::Cartridge, cartridge_store::Store};
 use std::{
     fs,
-    io::Write,
+    io::{BufRead, BufReader, Write},
     path::PathBuf,
     process::{Command, Stdio},
 };
@@ -85,4 +85,74 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
     // Checkpoint restores settings, not live note or effect-tail state.
     assert!(pcm(rows[2]).iter().all(|&v| v == 0.0));
     assert!(pcm(rows[4]).iter().any(|v| v.abs() > 0.001));
+}
+
+#[test]
+fn acknowledged_rolling_recovery_survives_abrupt_host_exit() {
+    let dir = Fixture(std::env::temp_dir().join(format!(
+        "rove-recovery-{}",
+        std::process::id()
+    )));
+    fs::create_dir(&dir.0).expect("directory");
+    let registry = builtins::registry().expect("registry");
+    let store = Store::open(&dir.0).expect("store");
+    let package = Cartridge::decode(
+        &registry,
+        include_str!("../../../cartridges/reference_poly.roveapp"),
+    )
+    .expect("package");
+    store.install(&registry, &package).expect("install");
+    let checkpoints = dir.0.join("checkpoints");
+    let spawn = || {
+        Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+            .arg("host")
+            .arg(&dir.0)
+            .arg(&checkpoints)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("host")
+    };
+    let mut child = spawn();
+    let mut input = child.stdin.take().expect("stdin");
+    let mut output = BufReader::new(child.stdout.take().expect("stdout"));
+    for command in [
+        "launch reference_poly 1",
+        "set 0 gain 0.25",
+        "save-session named",
+        "save-recovery",
+        "set 0 gain 0.5",
+        "master 0.75",
+        "save-recovery",
+        "set 0 gain 0.9",
+    ] {
+        writeln!(input, "{command}").expect("write");
+        let mut reply = String::new();
+        output.read_line(&mut reply).expect("reply");
+        assert!(reply.starts_with("ok "), "{command}: {reply}");
+    }
+    child.kill().expect("abrupt exit");
+    assert!(!child.wait().expect("exit").success());
+    drop(input);
+    drop(output);
+    let restore = |requests: &[u8]| {
+        let mut child = spawn();
+        child
+            .stdin
+            .take()
+            .expect("stdin")
+            .write_all(requests)
+            .expect("write");
+        let result = child.wait_with_output().expect("result");
+        assert!(result.status.success());
+        String::from_utf8(result.stdout).expect("UTF8")
+    };
+    let result = restore(b"load-recovery\nstate 0\nmaster-level\nload-recovery\nquit\n");
+    assert!(result.starts_with("ok ok\nok state gain=0.5\nok master 0.75\nerror "));
+    let named = restore(b"load-session named\nstate 0\nquit\n");
+    assert_eq!(named, "ok ok\nok state gain=0.25\n");
+    fs::write(checkpoints.join(".rove-recovery"), "corrupt").expect("corrupt");
+    let rejected = restore(b"load-recovery\nlist\nquit\n");
+    assert!(rejected.starts_with("error "));
+    assert!(rejected.ends_with("ok focus -\n"));
 }

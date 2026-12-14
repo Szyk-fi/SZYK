@@ -175,6 +175,27 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
 }
 
 pub fn save_new(host: &Host, path: &Path) -> Result<(), Error> {
+    publish(host, path, false)
+}
+
+/// Reserved rolling recovery slot; named checkpoints remain create-only.
+/// Atomic publication is not a guarantee of persistence through power loss.
+pub fn save_recovery(host: &Host, directory: &Path) -> Result<(), Error> {
+    let path = directory.join(".rove-recovery");
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) if !metadata.file_type().is_file() => return Err(Error::Format),
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(Error::Io(e)),
+    }
+    publish(host, &path, true)
+}
+
+pub fn load_recovery(registry: &Registry, store: &Store, directory: &Path) -> Result<Host, Error> {
+    load(registry, store, &directory.join(".rove-recovery"))
+}
+
+fn publish(host: &Host, path: &Path, replace: bool) -> Result<(), Error> {
     let text = encode(host)?;
     let parent = path
         .parent()
@@ -191,7 +212,13 @@ pub fn save_new(host: &Host, path: &Path) -> Result<(), Error> {
         .write_all(text.as_bytes())
         .and_then(|()| file.sync_all());
     drop(file);
-    let result = result.and_then(|()| fs::hard_link(&temp, path));
+    let result = result.and_then(|()| {
+        if replace {
+            fs::rename(&temp, path)
+        } else {
+            fs::hard_link(&temp, path)
+        }
+    });
     let _ = fs::remove_file(temp);
     result.map_err(Error::Io)
 }

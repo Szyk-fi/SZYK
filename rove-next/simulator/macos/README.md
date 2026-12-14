@@ -55,3 +55,7 @@ Open PERSISTENT SESSION / MIXER to launch multiple independent instances and hea
 ## Native window startup
 
 The launcher now builds a development `.app` bundle and opens it through Launch Services with a separate instance. An explicit AppKit window hosts the existing SwiftUI root; the Dock icon is generated using AppKit. Startup stages are logged to the printed `startup.log` path. The launcher waits for the application to quit. Native Swift uses `-Onone` for faster debug builds; Rust remains optimized. Actual window visibility and playback require manual confirmation. A shared native executable cache in ~/Library/Caches/ROVE Next Preview/native is keyed by source content, compiler, SDK and architecture. Each lab receives its own copy of the binary. Cartridge data and Rust build outputs remain independent. Cache entries are not automatically pruned.
+
+## Session recovery
+
+SAVE RECOVERY writes a separate rolling snapshot without replacing named sessions. Enable Automatic recovery to coalesce changes while the session is running. RESTORE RECOVERY starts a fresh host (confirm if replacing a live session), restores settings and leaves notes released. An unresponsive host request stops preview audio after five seconds and offers explicit restart/recovery. Automatic recovery is off by default and resets on restart. The preview is not a real-time crash supervisor; see specs/host-recovery.md.
