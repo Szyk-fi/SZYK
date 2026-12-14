@@ -50,9 +50,15 @@ impl Hit {
     fn valid(self, rate: u32) -> bool {
         (8000..=192000).contains(&rate)
             && (20.0..=rate as f32 * 0.45).contains(&self.frequency)
-            && [self.velocity, self.material, self.size, self.damp, self.grit]
-                .iter()
-                .all(|v| (0.0..=1.0).contains(v))
+            && [
+                self.velocity,
+                self.material,
+                self.size,
+                self.damp,
+                self.grit,
+            ]
+            .iter()
+            .all(|v| (0.0..=1.0).contains(v))
     }
 }
 
@@ -98,8 +104,14 @@ pub fn mode_ratios(source: Source) -> Option<[f32; MODES]> {
     Some(match source {
         Source::Bar => {
             let x = [
-                4.730_04_f32, 7.853_20, 10.995_61, 14.137_17, 17.278_76, 20.420_35,
-                23.561_94, 26.703_54,
+                4.730_04_f32,
+                7.853_20,
+                10.995_61,
+                14.137_17,
+                17.278_76,
+                20.420_35,
+                23.561_94,
+                26.703_54,
             ];
             std::array::from_fn(|i| (x[i] / x[0]).powi(2))
         }
@@ -181,8 +193,8 @@ impl Modal {
             }
             let t60 = (base * (ratios[0] / ratio).powf(k)).max(0.01);
             md.modes[i].set(f, t60, rate);
-            md.amp[i] = (0.35 + 0.65 * (PI * (i + 1) as f32 * pos).sin().abs())
-                / (1.0 + 0.3 * i as f32);
+            md.amp[i] =
+                (0.35 + 0.65 * (PI * (i + 1) as f32 * pos).sin().abs()) / (1.0 + 0.3 * i as f32);
             md.n += 1;
         }
         md.n = md.n.max(1);

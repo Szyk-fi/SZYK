@@ -44,7 +44,14 @@ static DESCRIPTOR: Descriptor = Descriptor {
     audio_input: false,
     controls: &[
         control(kit::GAIN, "gain", "Gain", 1.0, 0.7, Update::Live),
-        control(kit::MATERIAL, "material", "Material", 1.0, 0.5, Update::Live),
+        control(
+            kit::MATERIAL,
+            "material",
+            "Material",
+            1.0,
+            0.5,
+            Update::Live,
+        ),
         control(kit::SIZE, "size", "Size", 1.0, 0.5, Update::Live),
         control(kit::DAMP, "damp", "Damp", 1.0, 0.3, Update::Live),
         control(kit::GRIT, "grit", "Grit", 1.0, 0.2, Update::Live),

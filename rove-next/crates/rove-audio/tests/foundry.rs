@@ -48,7 +48,13 @@ fn real_sources_are_seeded_finite_audible_and_terminate() {
                 energy += value * value;
             }
             assert!(energy > 0.001, "{source:?} at {rate}");
-            assert!(!voice.trigger(Hit { grit: f32::NAN, ..h }, rate));
+            assert!(!voice.trigger(
+                Hit {
+                    grit: f32::NAN,
+                    ..h
+                },
+                rate
+            ));
             for _ in 0..((MAX_SECONDS + 0.1) * rate as f32) as u32 {
                 if !voice.active() {
                     break;
