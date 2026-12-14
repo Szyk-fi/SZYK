@@ -54,6 +54,8 @@ struct HostError: LocalizedError {
 final class PreviewModel: ObservableObject {
     @Published var tiles: [Tile] = []
     @Published var selected: Tile?
+    @Published var builderPackages: [RackPackage] = []
+    @Published var builderOpen = false
     @Published var rackModule = "0"
     @Published var rackModules: [RackModule] = []
     @Published var rackRoutes: [String] = []
@@ -181,6 +183,39 @@ final class PreviewModel: ObservableObject {
 
     func openRack() {
         select(Tile(id: "rack", release: "1", title: "Four-cartridge rack", icon: "Synth", engine: "rack"))
+    }
+
+    func newArrangement() {
+        stop()
+        do {
+            let rows = try run(["arrangement", "catalog", store])
+            guard let packages = RackPackage.parse(rows), !packages.isEmpty else {
+                throw HostError(message: "No valid installed cartridge releases")
+            }
+            builderPackages = packages
+            builderOpen = true
+        } catch { status = error.localizedDescription }
+    }
+
+    func publishArrangement(_ operations: [String]) -> Bool {
+        do {
+            let folder = URL(fileURLWithPath: store).deletingLastPathComponent()
+                .appendingPathComponent("arrangements", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let panel = NSSavePanel()
+            panel.directoryURL = folder
+            panel.nameFieldStringValue = "new-rack.rovearr"
+            panel.message = "Save a new validated arrangement"
+            guard panel.runModal() == .OK, var url = panel.url else { return false }
+            if url.pathExtension != "rovearr" { url.appendPathExtension("rovearr") }
+            _ = try run(["arrangement", "build", store, url.path] + operations)
+            select(Tile(id: url.path, release: "1", title: url.deletingPathExtension().lastPathComponent,
+                        icon: "Synth", engine: "arrangement"))
+            return selected?.id == url.path
+        } catch {
+            status = error.localizedDescription
+            return false
+        }
     }
 
     func openArrangement() {
@@ -540,6 +575,8 @@ struct Root: View {
                             Image(systemName: "arrow.right")
                         }.padding(14).background(Color(white: 0.1))
                     }.buttonStyle(.plain)
+                    Button("NEW ARRANGEMENT") { model.newArrangement() }
+                        .font(.system(.headline, design: .monospaced))
                     Button("OPEN SAVED ARRANGEMENT") { model.openArrangement() }
                         .font(.system(.headline, design: .monospaced))
                     ScrollView {
@@ -605,6 +642,9 @@ struct Root: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
             model.releaseKeyboard()
+        }
+        .sheet(isPresented: $model.builderOpen) {
+            RackBuilder(packages: model.builderPackages, publish: { model.publishArrangement($0) })
         }
         .onDisappear { model.stop(); model.removeInputs() }
     }

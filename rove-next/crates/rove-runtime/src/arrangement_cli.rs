@@ -12,7 +12,7 @@ use rove_runtime::{
 };
 use std::path::Path;
 
-pub const USAGE: &str = "arrangement <build STORE OUTPUT [OP ...] | edit STORE INPUT OUTPUT [OP ...] | describe STORE INPUT | stream STORE INPUT>";
+pub const USAGE: &str = "arrangement <catalog STORE | build STORE OUTPUT [OP ...] | edit STORE INPUT OUTPUT [OP ...] | describe STORE INPUT | stream STORE INPUT>";
 
 fn fail(value: impl core::fmt::Debug) -> String {
     format!("{value:?}")
@@ -144,6 +144,7 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
     };
     let store = Store::open(Path::new(root)).map_err(fail)?;
     match (command.as_str(), rest) {
+        ("catalog", []) => catalog(registry, &store)?,
         ("build", [output, ops @ ..]) => {
             let mut a = Arrangement::default();
             for op in ops {
@@ -168,6 +169,32 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
             stream::serve(rack, std::io::stdin().lock(), std::io::stdout().lock()).map_err(fail)?;
         }
         _ => return Err(USAGE.to_owned()),
+    }
+    Ok(())
+}
+
+fn catalog(registry: &Registry, store: &Store) -> Result<(), String> {
+    for package in store.list(registry).map_err(fail)? {
+        let state = package.launch();
+        let descriptor = state.descriptor();
+        let signal = state.signal_ports();
+        let audio_out = signal.is_none();
+        println!("package\t{}\t{}\t{}\t{}\t{}", package.id(), package.release(), package.title(), u8::from(audio_out), u8::from(descriptor.audio_input));
+        if let Some(ports) = signal {
+            for (direction, ports) in [("in", ports.inputs), ("out", ports.outputs)] {
+                for p in ports {
+                    println!("port\t{}\t{}\t{direction}\t{}\t{:?}", package.id(), package.release(), p.id, p.kind);
+                }
+            }
+        } else {
+            // Report opt-in modulation support, not all live controls.
+            let processor = registry.instantiate(&state).map_err(fail)?;
+            for c in descriptor.controls {
+                if c.update == rove_sdk::app::Update::Live && processor.supports_modulation(c.local_id) {
+                    println!("mod-target\t{}\t{}\t{}", package.id(), package.release(), c.parameter.id);
+                }
+            }
+        }
     }
     Ok(())
 }

@@ -10,6 +10,8 @@ fn native_preview_typechecks_against_macos_sdk() {
         .arg(source.with_file_name("PerformanceState.swift"))
         .arg(source.with_file_name("MidiInput.swift"))
         .arg(source.with_file_name("SpectrumView.swift"))
+        .arg(source.with_file_name("RackDraft.swift"))
+        .arg(source.with_file_name("RackBuilder.swift"))
         .output()
         .expect("macOS SDK");
     assert!(
