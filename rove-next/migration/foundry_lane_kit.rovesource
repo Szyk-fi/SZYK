@@ -1,0 +1,108 @@
+ROVE-AUTHOR 1
+id foundry_lane_kit
+release 1
+title Foundry Lane Kit
+icon synth
+engine foundry_lanes
+ui
+ROVE-UI 1
+page master Master
+control gain
+end
+page lane_1 Lane 1
+control l1_source
+control l1_pitch
+control l1_material
+control l1_size
+control l1_damp
+control l1_grit
+control l1_level
+control l1_pan
+control l1_mute
+control l1_solo
+end
+page lane_2 Lane 2
+control l2_source
+control l2_pitch
+control l2_material
+control l2_size
+control l2_damp
+control l2_grit
+control l2_level
+control l2_pan
+control l2_mute
+control l2_solo
+end
+page lane_3 Lane 3
+control l3_source
+control l3_pitch
+control l3_material
+control l3_size
+control l3_damp
+control l3_grit
+control l3_level
+control l3_pan
+control l3_mute
+control l3_solo
+end
+page lane_4 Lane 4
+control l4_source
+control l4_pitch
+control l4_material
+control l4_size
+control l4_damp
+control l4_grit
+control l4_level
+control l4_pan
+control l4_mute
+control l4_solo
+end
+page lane_5 Lane 5
+control l5_source
+control l5_pitch
+control l5_material
+control l5_size
+control l5_damp
+control l5_grit
+control l5_level
+control l5_pan
+control l5_mute
+control l5_solo
+end
+page lane_6 Lane 6
+control l6_source
+control l6_pitch
+control l6_material
+control l6_size
+control l6_damp
+control l6_grit
+control l6_level
+control l6_pan
+control l6_mute
+control l6_solo
+end
+page lane_7 Lane 7
+control l7_source
+control l7_pitch
+control l7_material
+control l7_size
+control l7_damp
+control l7_grit
+control l7_level
+control l7_pan
+control l7_mute
+control l7_solo
+end
+page lane_8 Lane 8
+control l8_source
+control l8_pitch
+control l8_material
+control l8_size
+control l8_damp
+control l8_grit
+control l8_level
+control l8_pan
+control l8_mute
+control l8_solo
+end
+end-ui

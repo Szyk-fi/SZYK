@@ -1,6 +1,9 @@
 //! Eight-lane, four voices per lane, note-driven percussion processor.
-//! The Foundry sequencer and remaining sound sources are separate work.
-use super::{Hit, Source, Voice};
+//! The Foundry sequencer is separate work.
+use super::{
+    lanes::{Lane, LaneBank},
+    Hit, Source, Voice,
+};
 use rove_dsp::Ramp;
 use rove_sdk::{midi::NoteEvent, AudioConfig, PrepareError, Processor};
 
@@ -53,6 +56,7 @@ struct Slot {
 
 pub struct Kit {
     settings: Settings,
+    lanes: Option<LaneBank>,
     voices: [[Slot; VOICES_PER_LANE]; LANES],
     tuning: [f32; 128],
     rate: u32,
@@ -77,6 +81,7 @@ impl Kit {
         }
         Some(Self {
             settings,
+            lanes: None,
             voices: std::array::from_fn(|_| std::array::from_fn(|_| Slot::default())),
             tuning: [0.0; 128],
             rate: 0,
@@ -84,6 +89,15 @@ impl Kit {
             gain: Ramp::new(settings.gain),
             modulation: 0.0,
         })
+    }
+
+    pub fn with_lanes(gain: f32, lanes: [Lane; LANES]) -> Option<Self> {
+        let mut kit = Self::new(Settings {
+            gain,
+            ..Settings::default()
+        })?;
+        kit.lanes = Some(LaneBank::new(lanes)?);
+        Some(kit)
     }
 
     fn hit(&mut self, channel: u8, key: u8, velocity: u8) {
@@ -96,7 +110,18 @@ impl Kit {
         } else {
             return;
         };
-        let source = self.settings.sources[lane];
+        let settings = self.lanes.as_ref().map_or_else(
+            || Lane {
+                material: self.settings.material,
+                size: self.settings.size,
+                damp: self.settings.damp,
+                grit: self.settings.grit,
+                ..Lane::new(self.settings.sources[lane])
+            },
+            |bank| bank.lane(lane),
+        );
+        let source = settings.source;
+        let ratio = ratio * 2_f32.powf((settings.pitch - 0.5) * 4.0);
         let voices = &mut self.voices[lane];
         let index = voices
             .iter()
@@ -114,10 +139,10 @@ impl Kit {
                 source,
                 frequency: (source.base_hz() * ratio).clamp(20.0, self.rate as f32 * 0.45),
                 velocity: f32::from(velocity) / 127.0,
-                material: self.settings.material,
-                size: self.settings.size,
-                damp: self.settings.damp,
-                grit: self.settings.grit,
+                material: settings.material,
+                size: settings.size,
+                damp: settings.damp,
+                grit: settings.grit,
                 seed: self.seed,
             };
             if voices[index].voice.trigger(hit, self.rate) {
@@ -138,6 +163,9 @@ impl Processor for Kit {
         self.seed = 0;
         self.gain = Ramp::new(self.settings.gain);
         self.modulation = 0.0;
+        if let Some(bank) = &mut self.lanes {
+            bank.reset();
+        }
         Ok(())
     }
 
@@ -164,6 +192,12 @@ impl Processor for Kit {
     }
 
     fn set_parameter(&mut self, id: u32, value: f32) -> bool {
+        if id >= super::lanes::FIRST {
+            return self
+                .lanes
+                .as_mut()
+                .is_some_and(|bank| bank.set(id, value, self.rate));
+        }
         if !(0.0..=1.0).contains(&value) {
             return false;
         }
@@ -196,15 +230,22 @@ impl Processor for Kit {
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             let gain = (self.gain.tick() + self.modulation).clamp(0.0, 1.0);
-            let mut sum = 0.0;
-            for slot in self.voices.iter_mut().flatten() {
-                sum += slot.voice.tick();
+            if let Some(bank) = &mut self.lanes {
+                let samples = std::array::from_fn(|i| {
+                    self.voices[i].iter_mut().map(|slot| slot.voice.tick()).sum()
+                });
+                let (a, b) = bank.mix(samples);
+                *l += (a * 0.25).tanh() * gain;
+                *r += (b * 0.25).tanh() * gain;
+            } else {
+                let mut sum = 0.0;
+                for slot in self.voices.iter_mut().flatten() {
+                    sum += slot.voice.tick();
+                }
+                let sample = (sum * 0.25).tanh() * gain;
+                *l += sample;
+                *r += sample;
             }
-            // Separate from the original Foundry room/conductor/mixer.
-            // Centered stereo, bounded sum before the host's protection.
-            let sample = (sum * 0.25).tanh() * gain;
-            *l += sample;
-            *r += sample;
         }
     }
 }

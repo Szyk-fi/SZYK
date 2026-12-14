@@ -32,3 +32,15 @@ fn partial_foundry_is_a_real_exportable_playable_cartridge() {
     assert_eq!(l, r);
     fs::remove_dir_all(dir).expect("cleanup");
 }
+
+#[test]
+fn independent_lane_kit_authoring_exposes_every_control_and_preserves_old_schema() {
+    let registry = builtins::registry().expect("registry");
+    let old = registry.defaults("foundry_sources").expect("old");
+    assert_eq!(old.descriptor().controls.len(), 13);
+    let source = include_str!("../../../migration/foundry_lane_kit.rovesource");
+    let package = author::compile(&registry, source).expect("compile");
+    assert_eq!(package.launch().descriptor().controls.len(), 81);
+    assert_eq!(package.ui().expect("ui").pages().len(), 9);
+    assert!(author::test(&registry, &package).expect("audition").peak > 0.01);
+}
