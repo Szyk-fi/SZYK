@@ -48,9 +48,6 @@ impl OutputGuard {
         } else {
             (left, right)
         };
-        (
-            crate::finite_sample(left),
-            crate::finite_sample(right),
-        )
+        (crate::finite_sample(left), crate::finite_sample(right))
     }
 }

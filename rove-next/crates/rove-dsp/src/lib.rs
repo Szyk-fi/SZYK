@@ -10,6 +10,8 @@
 
 pub mod envelope;
 pub mod filter;
+pub mod lfo;
+pub mod modulation;
 pub mod oscillator;
 pub mod output;
 pub mod voice;
