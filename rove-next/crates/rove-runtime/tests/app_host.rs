@@ -334,11 +334,17 @@ fn modulation_changes_audio_without_overwriting_base_and_survives_checkpoint() {
         .expect("synth");
     host.set(&f.registry, cv, "attack", 0.0).expect("attack");
     host.set(&f.registry, synth, "gain", 0.0).expect("base");
-    assert!(host.connect_modulation(cv, "gate", synth, "gain", 1.0).is_err());
-    assert!(host.connect_modulation(cv, "envelope", synth, "gain", f32::NAN).is_err());
+    assert!(host
+        .connect_modulation(cv, "gate", synth, "gain", 1.0)
+        .is_err());
+    assert!(host
+        .connect_modulation(cv, "envelope", synth, "gain", f32::NAN)
+        .is_err());
     host.connect_modulation(cv, "envelope", synth, "gain", 1.0)
         .expect("route");
-    assert!(host.connect_modulation(cv, "envelope", synth, "gain", -0.5).is_err());
+    assert!(host
+        .connect_modulation(cv, "envelope", synth, "gain", -0.5)
+        .is_err());
     host.note(synth, NOTE).expect("note");
     assert_eq!(peak(&mut host), 0.0);
     host.signal(cv, "gate", 1.0).expect("gate");
@@ -354,9 +360,13 @@ fn modulation_changes_audio_without_overwriting_base_and_survives_checkpoint() {
         rove_runtime::app_host::snapshot::decode(&f.registry, &f.store, &saved).expect("restore");
     assert_eq!(restored.modulations(), host.modulations());
     assert_eq!(restored.modulation_value(cv, "envelope").expect("cv"), 0.0);
-    let invalid = saved.replace("modulation 0 envelope 1 gain 1\n", "modulation 0 gate 1 gain 1\n");
+    let invalid = saved.replace(
+        "modulation 0 envelope 1 gain 1\n",
+        "modulation 0 gate 1 gain 1\n",
+    );
     assert!(rove_runtime::app_host::snapshot::decode(&f.registry, &f.store, &invalid).is_err());
-    host.disconnect_modulation(synth, "gain").expect("disconnect");
+    host.disconnect_modulation(synth, "gain")
+        .expect("disconnect");
     for _ in 0..100 {
         peak(&mut host);
     }

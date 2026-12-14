@@ -130,7 +130,8 @@ fn command(
         ["mod-value", from, output] => {
             return Ok(format!(
                 "mod-value {}",
-                host.modulation_value(number(from)?, output).map_err(error)?
+                host.modulation_value(number(from)?, output)
+                    .map_err(error)?
             ));
         }
         ["mod-patches"] => return modulation_catalog(host),

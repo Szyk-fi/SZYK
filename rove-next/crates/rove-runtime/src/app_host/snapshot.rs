@@ -11,11 +11,10 @@ use std::{
 const MAGIC: &str = "ROVE-HOST 1";
 const MAGIC_PATCHES: &str = "ROVE-HOST 2";
 const MAGIC_MODULATION: &str = "ROVE-HOST 3";
-const MAX_BYTES: usize =
-    MAX_INSTANCES * (2 * cartridge::MAX_BYTES + 512)
-        + 512
-        + super::MAX_AUDIO_PATCHES * 64
-        + super::MAX_MODULATIONS * 256;
+const MAX_BYTES: usize = MAX_INSTANCES * (2 * cartridge::MAX_BYTES + 512)
+    + 512
+    + super::MAX_AUDIO_PATCHES * 64
+    + super::MAX_MODULATIONS * 256;
 static TEMP: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]

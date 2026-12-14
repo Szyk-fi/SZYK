@@ -68,7 +68,10 @@ impl Host {
         depth: f32,
     ) -> Result<(), Error> {
         if !(-1.0..=1.0).contains(&depth)
-            || self.modulations.iter().any(|m| m.to == to && m.control == control)
+            || self
+                .modulations
+                .iter()
+                .any(|m| m.to == to && m.control == control)
         {
             return Err(Error::InvalidPatch);
         }
@@ -94,7 +97,10 @@ impl Host {
     }
 
     fn set_effective(&mut self, route: Modulation, cv: f32) -> Result<(), Error> {
-        let target = self.instances.get_mut(&route.to).ok_or(Error::UnknownInstance)?;
+        let target = self
+            .instances
+            .get_mut(&route.to)
+            .ok_or(Error::UnknownInstance)?;
         let Some(engine) = &mut target.engine else {
             return Ok(());
         };
@@ -103,7 +109,10 @@ impl Host {
             .descriptor()
             .control(route.control)
             .ok_or(Error::InvalidControl)?;
-        let base = target.state.get(route.control).ok_or(Error::InvalidControl)?;
+        let base = target
+            .state
+            .get(route.control)
+            .ok_or(Error::InvalidControl)?;
         let base = control
             .parameter
             .normalized(base)
@@ -112,7 +121,9 @@ impl Host {
             .parameter
             .from_normalized((base + route.depth * Kind::Cv.sanitize(cv)).clamp(0.0, 1.0))
             .map_err(|_| Error::InvalidControl)?;
-        engine.control(control.local_id, value).map_err(Error::Engine)
+        engine
+            .control(control.local_id, value)
+            .map_err(Error::Engine)
     }
 
     pub fn disconnect_modulation(&mut self, to: Id, control: &str) -> Result<(), Error> {
@@ -143,7 +154,10 @@ impl Host {
     pub fn modulation_value(&self, from: Id, output: &str) -> Result<f32, Error> {
         let source = self.instances.get(&from).ok_or(Error::UnknownInstance)?;
         if !source.state.signal_ports().is_some_and(|ports| {
-            ports.outputs.iter().any(|p| p.id == output && p.kind == Kind::Cv)
+            ports
+                .outputs
+                .iter()
+                .any(|p| p.id == output && p.kind == Kind::Cv)
         }) {
             return Err(Error::InvalidPatch);
         }
