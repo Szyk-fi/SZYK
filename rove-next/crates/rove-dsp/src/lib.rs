@@ -18,6 +18,7 @@ pub mod lfo;
 pub mod meter;
 pub mod mixer;
 pub mod modulation;
+pub mod msfa;
 pub mod oscillator;
 pub mod output;
 pub mod reverb;

@@ -1,0 +1,61 @@
+# Expanded open-source DSP source program
+
+Owner direction: broaden the shared Mutable Instruments migration to the
+entire useful open-source instrument ecosystem. This is a source inventory,
+not an assertion that third-party code is already built or cleared.
+
+See migration/open-dsp-inventory.tsv for 30 repositories beyond the existing
+18-directory Mutable firmware inventory. Each has a candidate, review,
+reference, or partial-port disposition. Licenses are preliminary, not legal
+clearance. Verify each file, dependency, notice, preset and asset at an exact
+revision before shipping. Unspecified licensing is not permission.
+
+## Priority for a commercial ROVE
+
+1. Shared stmlib and permissive DSP primitives; Bastl Kastle 2 and Plinky
+   software, DaisySP MIT subset, O_C Phazerville MIT subset.
+2. Google MSFA Apache 2.0 FM engine (separate from GPL Dexed wrapper).
+   Preserve Yamaha DX7 SysEx compatibility, six operators, 32 algorithms,
+   fixed/ratio tuning, feedback, envelope rates and levels. Build per-instance
+   tables/state and voice management before exposing an instrument.
+3. Signalsmith DSP/Stretch for DJ and Sampler, sfizz BSD core for SFZ.
+   Audit bundled dependencies; measure real latency, CPU, and streaming IO.
+4. Soundpipe/sndkit and physical-model libraries, with a specific file audit.
+5. GPL and mixed-license candidates (LXR, Surge, Rack ecosystem, Deluge,
+   norns, etc.) require an owner-approved licensing/distribution plan or an
+   independently designed equivalent. A process boundary is not automatic
+   GPL exemption. VCV Rack has a non-commercial plugin exception and separate
+   commercial licensing; individual module licenses also matter.
+6. Erica DIY, Yocto and Nava are primarily hardware/circuit and sequencer
+   references. Audit firmware and hardware independently; analog sound
+   paths need digital modelling, not a claimed direct DSP port.
+
+Plinky LICENSE.md explicitly distinguishes MIT project software, original
+licenses for third-party code, CC BY-SA 4.0 graphics, and CERN-OHL-P v2
+hardware. It requests distinct derived product branding. Bastl Kastle 2
+has MIT source; the original Kastle repository describes CC BY-SA.
+Do not reuse product branding, protected artwork or unlicensed patches.
+
+## First implemented non-Mutable slice
+
+rove-dsp/src/msfa.rs adapts UnpackPatch from
+https://github.com/google/music-synthesizer-for-android/blob/f67d41d313b7dc85f6fb99e79e515cc9d208cfff/app/src/main/jni/patch.cc
+with original Apache notice and copied COPYING in licenses/msfa-APACHE-2.0.txt.
+The decoder converts packed 128-byte voices to the original 156-byte
+MSFA layout, validates parameter ranges, and accepts a complete 4104-byte
+32-voice Yamaha-format bulk SysEx bank only after framing, 7-bit data,
+checksum and all voices validate. Reserved/out-of-range fields are rejected
+rather than repaired. No heap allocation, unsafe code, dependencies, assets
+or arbitrary MIDI execution. The tests use synthetic fixtures, not a factory
+preset bank. Single-voice SysEx, file/browser integration, voice synthesis,
+independent C++ comparisons, and native audio remain pending.
+
+## Architecture gate
+
+The current safe Rust DSP layer and host capability boundary remain intact.
+Native C++ libraries, CLAP/LV2/plugin hosting, shared-library dependencies
+and GPL distribution decisions require separate owner review. Keep catalog
+metadata out of the trusted executable engine registry until a real engine
+passes parity, allocation, resource, and hardware deadline gates. Preserve
+existing Foundry and Sampler work. Do not copy entire projects or add
+third-party native build scripts just to increase the apparent module count.

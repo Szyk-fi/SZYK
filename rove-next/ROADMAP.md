@@ -33,6 +33,10 @@ No fixed commercial launch date is part of this backlog. Owner dependency review
 
 Replace the isolated Plaits-first port with a shared upstream DSP program. Preserve the existing ROVE Next architecture and quality gates. The 18-directory firmware inventory and first stmlib primitives are tracked in specs/mutable-dsp.md and migration/mutable-instruments-inventory.tsv. Continue the Foundry acceptance work in parallel with shared primitives; full native module integration requires the appropriate license, resource and dependency review.
 
+## Expanded open-source instrument ecosystem
+
+Track 30 additional DSP and instrument repositories in migration/open-dsp-inventory.tsv and specs/open-dsp-program.md. Prioritize audited permissive cores, reuse shared utilities, and distinguish native adapter approval, copyleft distribution review and circuit modelling. First non-Mutable slice is the MSFA DX7 bulk patch decoder; complete FM synthesis remains pending.
+
 ## Next work in dependency order
 
 1. Native startup confirmed by owner. Continue actual Mac lab acceptance for usability, sound, hot-unplug and latency; fix any issues. CI SDK type checking is not a GUI test.
