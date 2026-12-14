@@ -140,7 +140,14 @@ impl<'a> Stream<'a> {
         }
         if self.cv {
             self.host
-                .signal_input("gate", if keys.iter().any(|&v| v != 0) { 1.0 } else { 0.0 })
+                .signal_input(
+                    "gate",
+                    if keys.iter().any(|&v| v != 0) {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                )
                 .map_err(Error::Launcher)?;
         }
         self.keys = keys;
