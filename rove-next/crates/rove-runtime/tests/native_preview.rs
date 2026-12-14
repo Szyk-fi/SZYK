@@ -20,6 +20,8 @@ fn native_preview_typechecks_against_macos_sdk() {
         .arg(source.with_file_name("CartridgeVisuals.swift"))
         .arg(source.with_file_name("CartridgeArtwork.swift"))
         .arg(source.with_file_name("ArtworkCanvas.swift"))
+        .arg(source.with_file_name("SessionPipe.swift"))
+        .arg(source.with_file_name("SessionStudio.swift"))
         .output()
         .expect("macOS SDK");
     assert!(

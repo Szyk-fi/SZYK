@@ -1,0 +1,266 @@
+import AVFoundation
+import SwiftUI
+
+@MainActor
+final class SessionStudioModel: ObservableObject {
+    @Published var strips: [SessionStrip] = []
+    @Published var focus: UInt64?
+    @Published var view: SessionViewState?
+    @Published var status = "Start a persistent session"
+    @Published var peak = 0.0
+    @Published var running = false
+    @Published var busy = false
+    private let runtime: String
+    private let store: String
+    private var pipe: SessionPipe?
+    private var engine: AVAudioEngine?
+    private var player: AVAudioPlayerNode?
+    private var timer: Timer?
+    private var queued = 0
+    private var started = false
+    private var outstanding = false
+    private var command: String?
+    private var token = UUID()
+
+    init(runtime: String, store: String) {
+        self.runtime = runtime
+        self.store = store
+    }
+
+    func start() {
+        guard !running else { return }
+        do {
+            let checkpoints = URL(fileURLWithPath: store).deletingLastPathComponent()
+                .appendingPathComponent("host-sessions").path
+            let pipe = try SessionPipe(runtime: runtime, store: store, checkpoints: checkpoints)
+            self.pipe = pipe
+            let engine = AVAudioEngine()
+            let player = AVAudioPlayerNode()
+            guard let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2) else {
+                throw HostError(message: "Cannot create audio format")
+            }
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: format)
+            self.engine = engine
+            self.player = player
+            try engine.start()
+            running = true
+            status = "Session running. Launch a cartridge."
+            timer = Timer.scheduledTimer(withTimeInterval: 0.008, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.pump() }
+            }
+            send("list")
+        } catch { stop(); status = error.localizedDescription }
+    }
+
+    func send(_ value: String) {
+        guard running, !busy else { return }
+        command = value
+        busy = true
+        pump()
+    }
+
+    private func pump() {
+        guard running, !outstanding, let pipe else { return }
+        let request = token
+        if let command {
+            self.command = nil
+            outstanding = true
+            pipe.request([command, "list", "view"]) { [weak self] result in
+                guard let self, self.token == request else { return }
+                self.outstanding = false
+                self.busy = false
+                do {
+                    let rows = try result.get()
+                    guard rows.count == 3, let list = SessionProtocol.list(rows[1]) else {
+                        throw HostError(message: "Invalid session list")
+                    }
+                    self.focus = list.0
+                    self.strips = list.1
+                    if list.0 == nil {
+                        self.view = nil
+                    } else {
+                        guard let view = SessionViewState.parse(rows[2]), view.instance == list.0 else {
+                            throw HostError(message: "Invalid session view")
+                        }
+                        self.view = view
+                    }
+                    self.status = rows[0].hasPrefix("error ") ? rows[0] : "OK • " + command
+                    self.pump()
+                } catch { self.stop(); self.status = error.localizedDescription }
+            }
+            return
+        }
+        guard queued < 3 else { return }
+        outstanding = true
+        pipe.request(Array(repeating: "render-pcm", count: 8)) { [weak self] result in
+            guard let self, self.token == request else { return }
+            self.outstanding = false
+            do {
+                try self.schedule(result.get(), token: request)
+                self.pump()
+            } catch { self.stop(); self.status = error.localizedDescription }
+        }
+    }
+
+    private func schedule(_ lines: [String], token: UUID) throws {
+        guard let player, lines.count == 8,
+              let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024),
+              let channels = buffer.floatChannelData else { throw HostError(message: "Invalid PCM batch") }
+        var peak = 0.0
+        for (block, line) in lines.enumerated() {
+            guard let samples = SessionProtocol.pcm(line) else { throw HostError(message: "Invalid PCM") }
+            for i in 0..<128 {
+                let left = samples[i * 2], right = samples[i * 2 + 1]
+                channels[0][block * 128 + i] = left
+                channels[1][block * 128 + i] = right
+                peak = max(peak, Double(max(abs(left), abs(right))))
+            }
+        }
+        buffer.frameLength = 1024
+        queued += 1
+        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.token == token else { return }
+                self.queued = max(0, self.queued - 1)
+                self.pump()
+            }
+        }
+        if !started && queued >= 2 { player.play(); started = true }
+        self.peak = peak
+    }
+
+    func stop() {
+        token = UUID()
+        timer?.invalidate()
+        timer = nil
+        player?.stop()
+        engine?.stop()
+        pipe?.stop()
+        pipe = nil
+        player = nil
+        engine = nil
+        command = nil
+        outstanding = false
+        queued = 0
+        started = false
+        busy = false
+        running = false
+        strips = []
+        focus = nil
+        view = nil
+        peak = 0
+    }
+}
+
+struct SessionStudio: View {
+    @StateObject private var model: SessionStudioModel
+    let tiles: [Tile]
+    @Environment(\.dismiss) private var dismiss
+    @State private var selection = ""
+    @State private var checkpoint = "session"
+    @State private var confirmRestart = false
+
+    init(runtime: String, store: String, tiles: [Tile]) {
+        self.tiles = tiles
+        _model = StateObject(wrappedValue: SessionStudioModel(runtime: runtime, store: store))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("PERSISTENT SESSION / MIXER").font(.system(.title2, design: .monospaced))
+                Spacer()
+                Text(String(format: "PEAK %.3f", model.peak)).monospacedDigit()
+                Button("CLOSE") { model.stop(); dismiss() }
+            }
+            HStack {
+                Picker("Cartridge", selection: $selection) {
+                    Text("Select").tag("")
+                    ForEach(tiles) { t in Text(t.title + " / v" + t.release).tag(t.id) }
+                }
+                Button("LAUNCH") {
+                    if let t = tiles.first(where: { $0.id == selection }) {
+                        model.send("launch \(t.id) \(t.release)")
+                    }
+                }.disabled(selection.isEmpty)
+                Button("HOME") { model.send("home") }
+                Button("REFRESH") { model.send("list") }
+            }.disabled(!model.running || model.busy)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(model.strips) { strip in
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text("\(strip.id) / \(strip.package)").font(.system(.headline, design: .monospaced))
+                                Spacer()
+                                Text(strip.running ? "RUNNING" : "SUSPENDED")
+                                Button("FOCUS") { model.send("show \(strip.id)") }
+                                Button(strip.running ? "SUSPEND" : "RESUME") {
+                                    model.send("\(strip.running ? "suspend" : "resume") \(strip.id)")
+                                }
+                                Button("CLOSE") { model.send("close \(strip.id)") }
+                            }
+                            HStack {
+                                Button("NOTE ON") { model.send("note \(strip.id) 69 127") }
+                                Button("NOTE OFF") { model.send("note \(strip.id) 69 0") }
+                                Text(String(format: "LEVEL %.2f", strip.level)).monospacedDigit()
+                                Button("−") { setStrip(strip, level: max(0, strip.level - 0.1)) }
+                                Button("+") { setStrip(strip, level: min(1.5, strip.level + 0.1)) }
+                                Button(strip.mute ? "UNMUTE" : "MUTE") { setStrip(strip, mute: !strip.mute) }
+                                Button(strip.solo ? "UNSOLO" : "SOLO") { setStrip(strip, solo: !strip.solo) }
+                            }
+                        }.padding(9).background(model.focus == strip.id ? Color(white: 0.15) : Color(white: 0.07))
+                    }
+                    if let view = model.view {
+                        Divider()
+                        Text("FOCUSED CONTROLS / PAGE \(view.page + 1) BANK \(view.bank + 1)").font(.headline)
+                        HStack {
+                            Button("PREV PAGE") { model.send("page \(view.generation) \(view.page - 1)") }.disabled(view.page == 0)
+                            Button("NEXT PAGE") { model.send("page \(view.generation) \(view.page + 1)") }
+                            Button("PREV BANK") { model.send("bank \(view.generation) \(view.bank - 1)") }.disabled(view.bank == 0)
+                            Button("NEXT BANK") { model.send("bank \(view.generation) \(view.bank + 1)") }
+                        }
+                        ForEach(Array(view.controls.enumerated()), id: \.offset) { index, control in
+                            HStack {
+                                Text(control.0)
+                                Spacer()
+                                Text(control.1, format: .number.precision(.fractionLength(3))).monospacedDigit()
+                                Button("−") { model.send("encoder \(view.generation) \(index) \(max(0, control.1 - 0.05))") }
+                                Button("+") { model.send("encoder \(view.generation) \(index) \(min(1, control.1 + 0.05))") }
+                            }
+                        }
+                        HStack {
+                            Button("LANDSCAPE") { model.send("orientation landscape") }
+                            Button("PORTRAIT") { model.send("orientation portrait") }
+                            Text("\(view.width) × \(view.height)").foregroundStyle(.secondary)
+                        }
+                    }
+                }.disabled(!model.running || model.busy)
+            }
+            Text(model.status).font(.caption).foregroundStyle(.secondary)
+            HStack {
+                TextField("Checkpoint name", text: $checkpoint).frame(width: 150)
+                Button("SAVE SESSION") { model.send("save-session " + checkpoint) }
+                Button("LOAD SESSION") { model.send("load-session " + checkpoint) }
+                Spacer()
+                Button("RESTART HOST") { confirmRestart = true }
+            }.disabled(!model.running || model.busy)
+            if !model.running { Button("START") { model.start() } }
+            Text("Direct preview mix; routed effects use Arrangement. Restart before restoring. Live notes and tails are not saved.")
+                .font(.caption).foregroundStyle(.secondary)
+        }.padding(20).frame(minWidth: 700, minHeight: 520)
+            .background(Color.black).preferredColorScheme(.dark)
+            .onAppear { model.start() }
+            .onDisappear { model.stop() }
+            .confirmationDialog("Restart and discard unsaved live session?", isPresented: $confirmRestart) {
+                Button("Restart", role: .destructive) { model.stop(); model.start() }
+                Button("Cancel", role: .cancel) {}
+            }
+    }
+
+    private func setStrip(_ strip: SessionStrip, level: Double? = nil, mute: Bool? = nil, solo: Bool? = nil) {
+        model.send("strip \(strip.id) \(level ?? strip.level) \((mute ?? strip.mute) ? 1 : 0) \((solo ?? strip.solo) ? 1 : 0)")
+    }
+}

@@ -1,0 +1,150 @@
+import Foundation
+
+// Trusted operator process; the cartridge never receives these handles.
+final class SessionPipe {
+    private let process = Process()
+    private let input = Pipe()
+    private let output = Pipe()
+    private let worker = DispatchQueue(label: "rove.session.operator", qos: .userInitiated)
+    private var pending = Data()
+
+    init(runtime: String, store: String, checkpoints: String) throws {
+        process.executableURL = URL(fileURLWithPath: runtime)
+        process.arguments = ["host", store, checkpoints]
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.standardError
+        try process.run()
+    }
+
+    private func readLine() throws -> String {
+        while true {
+            if let end = pending.firstIndex(of: 10) {
+                guard end < 8192, let line = String(data: pending[..<end], encoding: .utf8) else {
+                    throw HostError(message: "Invalid session response")
+                }
+                pending.removeSubrange(...end)
+                return line
+            }
+            guard pending.count < 8192,
+                  let bytes = try output.fileHandleForReading.read(upToCount: 4096),
+                  !bytes.isEmpty else {
+                throw HostError(message: "Session process ended or returned an oversized response")
+            }
+            pending.append(bytes)
+        }
+    }
+
+    func request(_ commands: [String], completion: @escaping (Result<[String], Error>) -> Void) {
+        worker.async { [self] in
+            let result = Result {
+                guard commands.count <= 8 else { throw HostError(message: "Too many session commands") }
+                var replies: [String] = []
+                for command in commands {
+                    guard command.utf8.count < 4096, !command.contains("\n"), !command.contains("\r") else {
+                        throw HostError(message: "Invalid session command")
+                    }
+                    try input.fileHandleForWriting.write(contentsOf: Data((command + "\n").utf8))
+                    replies.append(try readLine())
+                }
+                return replies
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    func stop() {
+        if process.isRunning { process.terminate() }
+        worker.async { [self] in
+            try? input.fileHandleForWriting.close()
+            try? output.fileHandleForReading.close()
+            process.waitUntilExit()
+        }
+    }
+}
+
+struct SessionStrip: Identifiable {
+    let id: UInt64
+    let package: String
+    let release: String
+    let running: Bool
+    let level: Double
+    let mute: Bool
+    let solo: Bool
+    let peak: Double
+}
+
+struct SessionViewState {
+    let generation: UInt64
+    let instance: UInt64
+    let page: Int
+    let bank: Int
+    let width: Int
+    let height: Int
+    let controls: [(String, Double)]
+
+    static func parse(_ line: String) -> SessionViewState? {
+        let f = line.split(separator: " ")
+        guard f.count >= 8, f.count <= 16, f[0] == "ok", f[1] == "view",
+              let generation = UInt64(f[2]), let instance = UInt64(f[3]),
+              let page = Int(f[4]), page >= 0, let bank = Int(f[5]), bank >= 0,
+              let width = Int(f[6]), let height = Int(f[7]),
+              (width == 1920 && height == 1080) || (width == 1080 && height == 1920) else { return nil }
+        var values: [(String, Double)] = []
+        for field in f.dropFirst(8) {
+            let pair = field.split(separator: "=")
+            guard pair.count == 2, let value = Double(pair[1]), value.isFinite,
+                  (0...1).contains(value), !values.contains(where: { $0.0 == String(pair[0]) }) else { return nil }
+            values.append((String(pair[0]), value))
+        }
+        return SessionViewState(generation: generation, instance: instance, page: page, bank: bank,
+                                width: width, height: height, controls: values)
+    }
+}
+
+enum SessionProtocol {
+    static func list(_ line: String) -> (UInt64?, [SessionStrip])? {
+        let f = line.split(separator: " ")
+        guard f.count >= 3, f.count <= 19, f[0] == "ok", f[1] == "focus" else { return nil }
+        let focus = UInt64(f[2])
+        guard f[2] == "-" || focus != nil else { return nil }
+        var rows: [SessionStrip] = []
+        for field in f.dropFirst(3) {
+            let p = field.split(separator: ":")
+            guard p.count == 8, let id = UInt64(p[0]), !rows.contains(where: { $0.id == id }),
+                  ["0", "1"].contains(p[3]), ["0", "1"].contains(p[5]), ["0", "1"].contains(p[6]),
+                  let level = Double(p[4]), (0...1.5).contains(level),
+                  let peak = Double(p[7]), peak.isFinite, peak >= 0 else { return nil }
+            rows.append(SessionStrip(id: id, package: String(p[1]), release: String(p[2]), running: p[3] == "1",
+                                     level: level, mute: p[5] == "1", solo: p[6] == "1", peak: peak))
+        }
+        if let focus, !rows.contains(where: { $0.id == focus }) { return nil }
+        return (focus, rows)
+    }
+
+    static func pcm(_ line: String) -> [Float]? {
+        let f = line.split(separator: " ")
+        guard f.count == 5, f[0] == "ok", f[1] == "pcm1", f[2] == "48000", f[3] == "128",
+              f[4].utf8.count == 2048 else { return nil }
+        let bytes = Array(f[4].utf8)
+        func digit(_ b: UInt8) -> UInt32? {
+            if (48...57).contains(b) { return UInt32(b - 48) }
+            if (97...102).contains(b) { return UInt32(b - 87) }
+            if (65...70).contains(b) { return UInt32(b - 55) }
+            return nil
+        }
+        var samples: [Float] = []
+        samples.reserveCapacity(256)
+        for offset in stride(from: 0, to: bytes.count, by: 8) {
+            var bits: UInt32 = 0
+            for i in 0..<4 {
+                guard let hi = digit(bytes[offset + i * 2]), let lo = digit(bytes[offset + i * 2 + 1]) else { return nil }
+                bits |= (hi * 16 + lo) << (i * 8)
+            }
+            let sample = Float(bitPattern: bits)
+            guard sample.isFinite, abs(sample) <= 1 else { return nil }
+            samples.append(sample)
+        }
+        return samples
+    }
+}

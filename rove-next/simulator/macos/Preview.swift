@@ -57,6 +57,8 @@ final class PreviewModel: ObservableObject {
     @Published var builderPackages: [RackPackage] = []
     @Published var builderOpen = false
     @Published var authorOpen = false
+    @Published var sessionOpen = false
+    var sessionStore: String { store }
     @Published var authorEngines: [AuthorEngine] = []
     var authorRuntime: String { runtime }
     var authorWorkspace: URL {
@@ -663,6 +665,8 @@ struct Root: View {
                             Image(systemName: "arrow.right")
                         }.padding(14).background(Color(white: 0.1))
                     }.buttonStyle(.plain)
+                    Button("PERSISTENT SESSION / MIXER") { model.stop(); model.sessionOpen = true }
+                        .font(.system(.headline, design: .monospaced))
                     Button("APP MAKER / NEW CARTRIDGE") { model.openAuthor() }
                         .font(.system(.headline, design: .monospaced))
                     Button("NEW ARRANGEMENT") { model.newArrangement() }
@@ -755,6 +759,9 @@ struct Root: View {
                 AuthorEditor(engines: model.authorEngines, initial: initial,
                              runtime: model.authorRuntime, workspace: model.authorWorkspace)
             }
+        }
+        .sheet(isPresented: $model.sessionOpen) {
+            SessionStudio(runtime: model.authorRuntime, store: model.sessionStore, tiles: model.tiles)
         }
         .onDisappear { model.stop(); model.removeInputs() }
     }
