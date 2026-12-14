@@ -44,3 +44,14 @@ fn delay_and_pitch_controls_are_bounded() {
     assert_eq!(lfo::pitch_bend(0), Some(-4_194_304));
     assert!(lfo::pitch_bend(16384).is_none());
 }
+
+#[test]
+fn amplitude_extension_is_monotonic_and_disabled_at_zero_depth() {
+    use rove_dsp::msfa::lfo::amplitude_attenuation;
+
+    assert_eq!(amplitude_attenuation(99, 3, OCTAVE, OCTAVE), Some(4 * OCTAVE));
+    assert_eq!(amplitude_attenuation(0, 3, OCTAVE, OCTAVE), Some(0));
+    assert_eq!(amplitude_attenuation(99, 0, OCTAVE, OCTAVE), Some(0));
+    assert_eq!(amplitude_attenuation(99, 3, OCTAVE, 0), Some(0));
+    assert!(amplitude_attenuation(99, 4, OCTAVE, OCTAVE).is_none());
+}

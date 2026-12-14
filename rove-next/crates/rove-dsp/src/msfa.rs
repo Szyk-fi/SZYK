@@ -22,6 +22,7 @@ pub mod fm;
 pub mod lfo;
 pub mod poly;
 pub mod sine;
+pub mod sysex;
 pub mod tables;
 pub mod voice;
 

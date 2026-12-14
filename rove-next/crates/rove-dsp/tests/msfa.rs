@@ -88,3 +88,29 @@ fn invalid_reserved_fields_and_high_bits_are_rejected() {
     v[127] = 128;
     assert_eq!(unpack(&v), Err(Error::Data));
 }
+
+#[test]
+fn single_and_bulk_roundtrip_without_losing_parameters() {
+    use rove_dsp::msfa::sysex::{decode_single, encode_bank, encode_single, pack, Library};
+
+    let original = packed();
+    let patch = unpack(&original).expect("voice");
+    assert_eq!(pack(&patch), Ok(original));
+    let single = encode_single(&patch, 15).expect("single");
+    assert_eq!(decode_single(&single), Ok(patch));
+    let mut corrupt = single;
+    corrupt[161] ^= 1;
+    assert_eq!(decode_single(&corrupt), Err(Error::Checksum));
+    let mut invalid = single;
+    invalid[6 + 13] = 8;
+    let sum: u32 = invalid[6..161].iter().map(|&v| u32::from(v)).sum();
+    invalid[161] = ((128 - (sum & 127)) & 127) as u8;
+    assert_eq!(decode_single(&invalid), Err(Error::Parameter));
+    let bank = encode_bank(&[patch; 32], 3).expect("bank");
+    let library = Library::parse(&bank).expect("library");
+    assert_eq!(library.count(), 32);
+    assert_eq!(library.voice(31), Some(patch));
+    assert!(library.voice(32).is_none());
+    assert_eq!(Library::parse(&single).expect("single").voice(0), Some(patch));
+    assert!(encode_single(&patch, 16).is_err());
+}

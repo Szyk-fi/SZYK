@@ -47,3 +47,5 @@ MSFA patch-to-voice slice: original amplitude and pitch EGs, key/velocity scalin
 MSFA pool slice: sixteen bounded inline voice slots, independent MIDI ownership, deterministic free/released/held stealing, shared tables, block rendering and silent-release retirement. Runtime adapter, de-clicked voice stealing, live MIDI/preset import and independent full-engine comparisons pending.
 
 FM modulation/adapter slice: six upstream LFO shapes, delay and pitch modulation, channel bend, bounded replacement transition, arbitrary-block audio SDK adapter and allocation/partition tests. Trusted cartridge registration remains gated by actual harness verification; AMS, full sync parity, MIDI pitch-bend device routing and patch browser remain pending.
+
+FM interchange slice: single/bulk SysEx validation and lossless conversion, offline list/extract/audition CLI, bounded original ROVE AMS approximation. Existing scalar reference fingerprints independently recalculated and matched. No trusted cartridge registration or full DX7 parity claim; full CI remains outstanding.

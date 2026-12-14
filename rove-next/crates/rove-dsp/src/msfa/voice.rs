@@ -14,8 +14,8 @@
 
 //! Prepared single FM voice driven by the decoded MSFA patch.
 //! Pitch EG, operator EGs, velocity, key scaling and fixed/ratio tuning.
-//! Per-voice LFO and pitch modulation. AMS and global/free-running
-//! oscillator sync behavior remain pending.
+//! Per-voice LFO, pitch modulation and ROVE amplitude-modulation extension.
+//! Global/free-running oscillator sync behavior remains pending.
 use super::{
     envelope::{Envelope, PitchEnvelope, Shape},
     fm::{Core, Operator, BLOCK, OPERATORS},
@@ -34,6 +34,8 @@ pub struct Voice {
     lfo: Lfo,
     pitch_depth: u8,
     pitch_sensitivity: u8,
+    amplitude_depth: u8,
+    amplitude_sensitivity: [u8; OPERATORS],
     bend: i32,
     algorithm: u8,
     feedback: u8,
@@ -71,6 +73,10 @@ impl Voice {
         for (i, pair) in pairs.iter_mut().enumerate() {
             *pair = prepare_operator(patch.operator(i)?, pitch_note, velocity)?;
         }
+        let mut amplitude_sensitivity = [0; OPERATORS];
+        for (i, sensitivity) in amplitude_sensitivity.iter_mut().enumerate() {
+            *sensitivity = *patch.operator(i)?.get(14)?;
+        }
         let mut lfo = Lfo::new(
             lfo::Settings {
                 speed: *data.get(137)?,
@@ -90,6 +96,8 @@ impl Voice {
             lfo,
             pitch_depth: *data.get(139)?,
             pitch_sensitivity: *data.get(143)?,
+            amplitude_depth: *data.get(140)?,
+            amplitude_sensitivity,
             bend: 0,
             algorithm: *data.get(134)?,
             feedback: *data.get(135)?,
@@ -114,14 +122,16 @@ impl Voice {
         let (wave, delay) = self.lfo.tick(sine);
         let modulation = lfo::pitch_modulation(self.pitch_depth, self.pitch_sensitivity, wave, delay)?;
         let pitch = self.pitch.tick().saturating_add(modulation).saturating_add(self.bend);
-        for ((op, env), base) in self
+        for (((op, env), base), sensitivity) in self
             .operators
             .iter_mut()
             .zip(&mut self.envelopes)
             .zip(self.pitches)
+            .zip(self.amplitude_sensitivity)
         {
             op.gain_start = op.gain_end;
-            op.gain_end = tables.gain(env.tick() - 14 * OCTAVE);
+            let attenuation = lfo::amplitude_attenuation(self.amplitude_depth, sensitivity, wave, delay)?;
+            op.gain_end = tables.gain(env.tick() - 14 * OCTAVE - attenuation);
             op.increment = tables.increment(base.saturating_add(pitch));
         }
         self.core.render(sine, self.algorithm, self.feedback, &mut self.operators).ok()

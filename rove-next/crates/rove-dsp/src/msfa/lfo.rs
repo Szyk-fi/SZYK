@@ -146,3 +146,17 @@ pub fn pitch_modulation(depth: u8, sensitivity: u8, wave: i32, delay: i32) -> Op
 pub fn pitch_bend(value: u16) -> Option<i32> {
     (value <= 16383).then(|| (i32::from(value) - 8192) << 9)
 }
+
+/// ROVE extension: unipolar LFO attenuation in Q24 log2 gain.
+/// MSFA's scalar DX7 implementation does not implement AMS. This
+/// monotonic approximation deliberately does not claim DX7 calibration.
+pub fn amplitude_attenuation(depth: u8, sensitivity: u8, wave: i32, delay: i32) -> Option<i32> {
+    if depth > 99 || sensitivity > 3 || !(0..=OCTAVE).contains(&wave)
+        || !(0..=OCTAVE).contains(&delay)
+    {
+        return None;
+    }
+    let range = [0_i64, 1, 2, 4].get(usize::from(sensitivity)).copied()?;
+    let value = range * i64::from(depth) * i64::from(wave) * i64::from(delay);
+    Some((value / (99 * i64::from(OCTAVE))) as i32)
+}

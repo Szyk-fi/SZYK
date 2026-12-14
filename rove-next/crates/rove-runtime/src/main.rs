@@ -3,6 +3,7 @@ mod audio_probe_cli;
 mod author_cli;
 mod cartridge_cli;
 mod dsp_cli;
+mod fm_cli;
 mod host_cli;
 mod media_cli;
 mod preview_cli;
@@ -35,12 +36,13 @@ fn main() -> ExitCode {
             "cartridge" => cartridge_cli::run(&registry, rest),
             "arrangement" => arrangement_cli::run(&registry, rest),
             "dsp" => dsp_cli::run(rest),
+            "fm" => fm_cli::run(rest),
             "host" => host_cli::run(&registry, rest),
             "preview" => preview_cli::run(&registry, rest),
             "sample" => sample_cli::run(rest),
             "media" => media_cli::run(rest),
             _ => Err(format!(
-                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                 cartridge_cli::USAGE,
                 preview_cli::USAGE,
                 arrangement_cli::USAGE,
@@ -49,7 +51,8 @@ fn main() -> ExitCode {
                 dsp_cli::USAGE,
                 audio_probe_cli::USAGE,
                 sample_cli::USAGE,
-                media_cli::USAGE
+                media_cli::USAGE,
+                fm_cli::USAGE
             )),
         };
         return match result {
