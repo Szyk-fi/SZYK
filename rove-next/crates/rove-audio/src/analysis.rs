@@ -5,11 +5,13 @@ use crate::{
     spectrum::{Spectrum, Window},
 };
 
+pub mod beat_grid;
 pub mod characterize;
 pub mod inference;
 pub mod key;
 mod pitch;
 mod rhythm;
+pub mod slicing;
 
 pub use pitch::Pitch;
 pub use rhythm::Tempo;

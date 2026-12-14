@@ -2,6 +2,7 @@
 use rove_audio::analysis;
 mod index;
 mod search;
+mod slicing;
 use rove_runtime::{
     media_store::{Asset, MediaStore},
     sample_bank::{Bank, MAX_MANIFEST_BYTES},
@@ -14,7 +15,7 @@ use std::{
 };
 
 pub const USAGE: &str =
-    "media <import STORE ID INPUT.wav | list STORE | waveform STORE ID CHECKSUM | analyze STORE ID CHECKSUM | similar STORE ID CHECKSUM (ID CHECKSUM)... | index ... | bank-check STORE BANK.rovebank>";
+    "media <import STORE ID INPUT.wav | list STORE | waveform STORE ID CHECKSUM | analyze STORE ID CHECKSUM | similar STORE ID CHECKSUM (ID CHECKSUM)... | index ... | slice-plan STORE ID CHECKSUM MIN_MS | slice-export STORE ID CHECKSUM START END OUTPUT.wav | bank-check STORE BANK.rovebank>";
 
 fn report(asset: Asset) {
     println!(
@@ -94,6 +95,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
             for frame in report.onsets {
                 println!("onset\t{frame}");
             }
+        }
+        [cmd, root, id, hash, minimum] if cmd == "slice-plan" => {
+            slicing::plan(root, id, hash, minimum)?;
+        }
+        [cmd, root, id, hash, start, end, output] if cmd == "slice-export" => {
+            slicing::export(root, id, hash, start, end, output)?;
         }
         [cmd, root, id, hash, candidates @ ..] if cmd == "similar" => {
             search::run(root, id, hash, candidates)?;
