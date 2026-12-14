@@ -49,6 +49,11 @@ pub fn render(
         let value = p.from_normalized(normalized).map_err(|_| Error::InvalidControl)?;
         host.set_control(registry, instance, key, value).map_err(Error::Launcher)?;
     }
+    // Settle live parameter ramps before starting the deterministic fixture.
+    let (mut warm_l, mut warm_r) = ([0.0; TARGET.max_frames], [0.0; TARGET.max_frames]);
+    for _ in 0..4 {
+        host.process(&mut warm_l, &mut warm_r).map_err(Error::Launcher)?;
+    }
     let rate = TARGET.sample_rate as usize;
     let frames = rate * 2;
     let held = rate / 2;
@@ -60,6 +65,7 @@ pub fn render(
     } else if signal_only {
         host.signal_input("gate", 1.0).map_err(Error::Launcher)?;
     }
+    let hz = 440.0 * 2.0_f64.powf((f64::from(note) - 69.0) / 12.0);
     let mut start = 0;
     while start < frames {
         if start == held {
@@ -79,7 +85,6 @@ pub fn render(
                 let duration = 0.125;
                 if t < duration {
                     let envelope = (t / 0.005).min(1.0) * ((duration - t) / 0.005).min(1.0);
-                    let hz = 440.0 * 2.0_f64.powf((f64::from(note) - 69.0) / 12.0);
                     *l = (0.25 * envelope * (core::f64::consts::TAU * hz * t).sin()) as f32;
                     *r = *l;
                 }
