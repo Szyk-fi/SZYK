@@ -2,26 +2,28 @@
 
 Updated 2026-12-14. This is a planning estimate, not a delivery commitment. The timeline assumes a small project team (primarily one owner plus agent-assisted development), sustained work, owner approval of dependency changes, access to a Mac and later a representative RK3588S2 board. PCB/enclosure production and funding schedules are separate dependencies, not yet estimated here. Ranges overlap only where work can genuinely proceed independently. Re-estimate after each acceptance gate; do not infer completion percentage from test count.
 
-## Current baseline
+## Current verified baseline
 
-Last fully verified revision: 03086c577106ca24222a91feb57b7bcd96fe00b8, Actions run 49266089329, 128 Linux / 132 macOS tests passed. UI 5 passed 129 Linux / 133 macOS tests (7ec73857af4c4c01a2909ab8523af150cd527501; run 49267990602). Current work adds persistent host, checkpoint recovery, routing de-click, bounded executable DSP and migration inventory. Full validation of the current increment is required. Four trusted DSP engines; nine starter packages with UI 5. Next branch gpt/rove-next; legacy application unchanged. Native Mac Cartridge Lab is a development preview, not production Slint or embedded Linux. 152 legacy manifests inventoried; Mixer initial slice only, no full migration parity demonstrated.
+Revision a2560d8065c6bdd4124a745d5b3128de92f70382, Actions run 49276138689: 146 Linux and 150 macOS tests passed, including strict Clippy and native SDK type checks. Eleven starter packages, five engine descriptors (including the bounded executable stereo interpreter). Next branch gpt/rove-next; legacy application unchanged. 152 legacy manifests inventoried; Mixer is a partial vertical slice, not full parity. Native Mac Cartridge Lab and Session/Mixer are development previews, not production Slint or embedded Linux. Manual audio, GUI, hot-unplug and hardware deadline tests remain unverified.
 
 ## This week's development backlog — December 14–20, 2026
 
-Goal: a usable development build with installable, playable, independently testable cartridges. Stretch target, not a promise. No claim that full production, hardware or legacy parity can be completed in a week.
+Goal: a usable development build with installable, playable, independently testable cartridges. Stretch target, not a delivery commitment. Full production, hardware and legacy parity are separate acceptance gates.
 
-| Priority | Task | Exit gate |
+| Task | Current status | Remaining acceptance gate |
 |---|---|---|
-| P0 | Current preview acceptance | Run Mac lab; audio, MIDI, preset/arrangement, author/export/import and both orientations work |
-| P0 | Native mobile shell | Owner-reviewed Slint dependency; launcher, bottom page strip, touch/encoder event contract and layout tests |
-| P0 | Application lifecycle | Stable instance identities, independent state, suspend/resume/close, bounded service requests, recovery |
-| P0 | Executable cartridge architecture | Define capability-scoped ABI, fault/resource limits and independent execution; no untrusted native code in trusted audio |
-| P1 | Graphics | UI 5 bounded animation; custom image assets and reviewed GPU strategy |
-| P1 | Live routing | Validated topology exchange, preserve state, bounded ownership handoff, de-clicking and node lifecycle |
-| P1 | Authoring | Integrate App Maker export/import and isolated testing; preserve sources and validated graphics |
-| P1 | Representative legacy slice | Start with Mixer/Plaits or another small dependency slice; demonstrate parity, no silent feature loss |
-| P2 | Remaining apps | Inventory and migrate in batches with per-app parity evidence |
-| Separate | Target hardware and release | Linux audio/MIDI, GPU profiling, board bring-up, battery/thermal, beta, production readiness |
+| Cartridge graphics and animation | Implemented through UI 6, including embedded 16×16 RGB artwork | General image import/high-resolution assets; target graphics performance |
+| Mobile shell | Scoped page/bank/touch/encoder model, both-orientation geometry tests, native Session/Mixer preview | Reviewed Slint dependency and actual mobile compositor, layout/device tests |
+| Application lifecycle | Persistent host, focus-independent DSP, suspend/resume/close, direct PCM transport | Production device service and full routed-instance integration |
+| Executable cartridges | Bounded stereo DSP interpreter, validated install, author/export/reopen and independent instances | Broader DSP ABI, permissions, OS-level isolation, resource measurements |
+| Recovery | Whole-host create-only checkpoints, exact package/code validation, restored IDs/state/mixer/focus, stale-input protection | Automatic supervision, crash/power-loss testing, live state/voice policy |
+| Live routing | Fixed-node state-preserving topology exchange; prepared whole-stereo-graph replacement with bounded de-click and no allocator activity in tested path | Combined audio/CV live editing, retained processor state across node edits, event fencing, device integration |
+| App Maker | Source/export/import, graphics, bounded DSP editing and isolated audition gate | Legacy App Maker integration and broader sandboxed authoring |
+| Representative legacy slice | Mixer direct mix, faders, mute/solo, master, peak, native session panel | Legacy direct/FX-only/dry/both, modulation, track arm, shortcuts, presets and layout parity |
+| End-to-end development gate | Actual CLI author/export/install/navigation/checkpoint/recovery/routed executable playback tested | Manual Mac acceptance, physical MIDI/audio, native app UX |
+| GPU shader architecture | Bounded host-owned graphics scene; review proposal | Actual GPU backend and shader capability/runtime enforcement |
+| Remaining legacy apps | 152-manifest inventory | Per-app migration and parity evidence |
+| Target hardware/release | Separate | RK3588S2 audio, GPU, IO, board, battery/thermal, beta |
 
 No fixed commercial launch date is part of this backlog. Owner dependency review, actual Mac testing and target hardware availability are explicit blockers. Update task status from measured evidence, not number of commits.
 

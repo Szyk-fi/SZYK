@@ -1,0 +1,5 @@
+# GPU compositor integration review (proposal, not implemented)
+
+Use the existing validated cartridge artwork scene as the portable render contract. The renderer owns all GPU objects and pipeline selection; no raw native libraries or arbitrary shader strings from packages. First implement host-reviewed built-in shader effects with explicit normalized control/telemetry uniforms, fixed render target and bounded texture/pipeline counts. CPU preview remains a reference fallback. Separate future shader-language validation and compiler isolation from trusted audio and compositor. No GPU dispatch, readback, compilation or resource allocation in audio callbacks.
+
+Before introducing a GPU/Slint dependency, owner review must approve exact crate versions, features, lockfile, licences and ARM64 backend. Target acceptance: 1920×1080/1080×1920, 60 FPS (16.67 ms frame budget), sustained combined audio and graphics workloads, measured GPU memory, frame-time percentiles, thermal behavior, resource exhaustion/rejection, device-loss recovery and reduced-motion behavior. No production GPU backend or arbitrary shader execution has been implemented by this proposal.
