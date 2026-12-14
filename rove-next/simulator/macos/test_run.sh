@@ -40,6 +40,17 @@ printf '%s\n' "$2"
 PREVIEW
 chmod +x "$2"
 STUB
+cat > "$fixture/bin/open" <<'STUB'
+#!/bin/bash
+set -eu
+[[ "$1" == -n && "$2" == -W && "$3" == -a ]]
+app="$4"
+[[ -f "$app/Contents/Info.plist" ]]
+[[ "$5" == --stdout && "$7" == --stderr && "$9" == --args ]]
+[[ "$6" == "$8" ]]
+touch "$6"
+"$app/Contents/MacOS/rove-preview" "${10}" "${11}"
+STUB
 chmod +x "$fixture/bin/"*
 
 default="$HOME/Library/Application Support/ROVE Next Preview/cartridges"
@@ -54,7 +65,8 @@ second="$(bash "$launcher" --isolated)"
 for store in "$first" "$second"; do
     case "$store" in "$TMPDIR"/rove-next-lab.*/cartridges) ;; *) exit 1 ;; esac
     [[ -f "$store/reference_poly-1.roveapp" ]]
-    [[ -x "$store/../build/rove-preview" ]]
+    [[ -x "$store/../build/ROVE Next.app/Contents/MacOS/rove-preview" ]]
+    [[ -f "$store/../startup.log" ]]
     [[ "$(cat "$store/reference_poly-1.roveapp")" != sentinel ]]
 done
 [[ "$(cat "$default/reference_poly-1.roveapp")" == sentinel ]]

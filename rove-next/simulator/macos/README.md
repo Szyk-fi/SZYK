@@ -51,3 +51,7 @@ ADSR Performance is a V2 starter cartridge. Select it from the home screen and u
 ## Persistent session / mixer
 
 Open PERSISTENT SESSION / MIXER to launch multiple independent instances and hear the direct stereo mix. Focus/home does not suspend engines. The panel exposes A4 note on/off, normalized encoder increments, per-instance fader/mute/solo, suspend/resume/close, orientation contract and whole-session checkpoint save/load. Restart the host before loading an existing checkpoint. The trusted operator pipe pulls eight 128-frame stereo blocks per 1024-frame AVAudioPlayer buffer, at most three queued, with one request in flight. UI/IPC is not a real-time device callback, and audible latency/GUI operation require manual verification. The panel is an initial preview, not production Slint or legacy Mixer parity. CV instruments and effects need appropriate routing through the separate arrangement host.
+
+## Native window startup
+
+The launcher now builds a development `.app` bundle and opens it through Launch Services with a separate instance. An explicit AppKit window hosts the existing SwiftUI root; the Dock icon is generated using AppKit. Startup stages are logged to the printed `startup.log` path. The launcher waits for the application to quit. Native Swift uses `-Onone` for faster debug builds; Rust remains optimized. Actual window visibility and playback require manual confirmation. No shared binary cache is introduced in this revision.

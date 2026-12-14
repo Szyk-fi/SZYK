@@ -37,3 +37,5 @@ The Mac preview schedules 1024-frame packets, so do not equate its latency with 
 ## Development log
 
 2026-12-14: Add isolated launch path and automated regression of launch-path behavior using stand-ins for platform build and execution, without modifying legacy ROVE, dependencies, quality policy or existing tests. The stand-ins verify actual shell path isolation only; actual Mac GUI/audio remains a manual gate. The default launcher is unchanged in its data location.
+
+2026-12-14: User reports bare executable repeatedly running without a visible window, then disappearing. Replace SwiftUI implicit application lifecycle with explicit AppKit window and Launch Services bundle launch, preserve the existing SwiftUI root and all runtime contracts. Add startup-stage logging and runtime Dock icon; extend launch-path regression to check the bundle and log path. Exact failure cause and actual window visibility remain unverified. Shared build caching is deferred.

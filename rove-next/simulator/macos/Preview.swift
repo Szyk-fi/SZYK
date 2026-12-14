@@ -737,10 +737,11 @@ struct Root: View {
         .background(Color.black)
         .preferredColorScheme(.dark)
         .onAppear {
-            NSApp.setActivationPolicy(.regular)
-            NSApp.activate(ignoringOtherApps: true)
+            NSLog("ROVE: root appeared")
             model.refresh()
+            NSLog("ROVE: catalog loaded: %d cartridges", model.tiles.count)
             model.installInputs()
+            NSLog("ROVE: input initialization returned")
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             model.refreshMidi()
@@ -879,13 +880,66 @@ struct Root: View {
 }
 
 @main
-struct RovePreview: App {
-    @StateObject private var model = PreviewModel()
-
-    var body: some Scene {
-        WindowGroup("ROVE OS — Cartridge Lab") {
-            Root(model: model).frame(minWidth: 540, minHeight: 480)
+@MainActor
+struct RovePreview {
+    static func main() {
+        NSLog("ROVE: entering native main")
+        let app = NSApplication.shared
+        app.setActivationPolicy(.regular)
+        let icon = NSImage(size: NSSize(width: 128, height: 128), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect.insetBy(dx: 4, dy: 4), xRadius: 25, yRadius: 25).fill()
+            NSColor.systemCyan.setStroke()
+            let wave = NSBezierPath()
+            wave.lineWidth = 6
+            wave.lineCapStyle = .round
+            wave.move(to: NSPoint(x: 18, y: 64))
+            for point in [(34, 64), (46, 94), (64, 34), (82, 82), (94, 64), (110, 64)] {
+                wave.line(to: NSPoint(x: CGFloat(point.0), y: CGFloat(point.1)))
+            }
+            wave.stroke()
+            return true
         }
-        .defaultSize(width: 960, height: 540)
+        app.applicationIconImage = icon
+        let model = PreviewModel()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 960, height: 540),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered, defer: false)
+        window.title = "ROVE OS — Cartridge Lab"
+        window.minSize = NSSize(width: 540, height: 480)
+        window.isReleasedWhenClosed = false
+        let delegate = PreviewApplicationDelegate(window: window)
+        app.delegate = delegate
+        let menu = NSMenu()
+        let item = NSMenuItem()
+        let applicationMenu = NSMenu()
+        applicationMenu.addItem(withTitle: "Quit ROVE Next",
+                                action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        item.submenu = applicationMenu
+        menu.addItem(item)
+        app.mainMenu = menu
+        window.contentViewController = NSHostingController(rootView: Root(model: model)
+            .frame(minWidth: 540, minHeight: 480))
+        window.center()
+        NSLog("ROVE: window constructed; starting application event loop")
+        withExtendedLifetime(delegate) { app.run() }
+        NSLog("ROVE: application event loop returned")
     }
+}
+
+@MainActor
+private final class PreviewApplicationDelegate: NSObject, NSApplicationDelegate {
+    private let window: NSWindow
+
+    init(window: NSWindow) { self.window = window }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSLog("ROVE: application did finish launching")
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        NSLog("ROVE: window visible=%@ key=%@", String(window.isVisible), String(window.isKeyWindow))
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
