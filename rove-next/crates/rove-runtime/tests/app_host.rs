@@ -345,6 +345,11 @@ fn modulation_changes_audio_without_overwriting_base_and_survives_checkpoint() {
     assert!(host
         .connect_modulation(cv, "envelope", synth, "gain", -0.5)
         .is_err());
+    // The base gain uses a five millisecond ramp. Let it settle before
+    // starting the note; the modulation offset must not restart that ramp.
+    for _ in 0..3 {
+        peak(&mut host);
+    }
     host.note(synth, NOTE).expect("note");
     assert_eq!(peak(&mut host), 0.0);
     host.signal(cv, "gate", 1.0).expect("gate");

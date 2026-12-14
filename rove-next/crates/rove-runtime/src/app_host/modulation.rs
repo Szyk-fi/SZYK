@@ -1,5 +1,6 @@
 //! Preview block-rate CV modulation. The stored base parameter never changes.
-use super::{Error, Host, Id};
+use super::{Engine, Error, Host, Id};
+use crate::registry::State;
 use rove_sdk::{app::Update, signal::Kind};
 
 pub const MAX_MODULATIONS: usize = 32;
@@ -11,6 +12,16 @@ pub struct Modulation {
     pub to: Id,
     pub control: &'static str,
     pub depth: f32,
+}
+
+pub(super) fn supported_controls(state: &State, engine: &Engine) -> Vec<&'static str> {
+    state
+        .descriptor()
+        .controls
+        .iter()
+        .filter(|c| c.update == Update::Live && engine.supports_modulation(c.local_id))
+        .map(|c| c.parameter.id)
+        .collect()
 }
 
 impl Host {
@@ -29,15 +40,7 @@ impl Host {
     pub fn modulation_targets(&self) -> impl Iterator<Item = (Id, &'static str)> + '_ {
         self.instances
             .iter()
-            .filter(|(_, i)| i.state.signal_ports().is_none())
-            .flat_map(|(&id, i)| {
-                i.state
-                    .descriptor()
-                    .controls
-                    .iter()
-                    .filter(|c| c.update == Update::Live)
-                    .map(move |c| (id, c.parameter.id))
-            })
+            .flat_map(|(&id, i)| i.modulation_controls.iter().map(move |&key| (id, key)))
     }
 
     pub fn gate_inputs(&self) -> impl Iterator<Item = (Id, &'static str)> + '_ {
@@ -109,20 +112,8 @@ impl Host {
             .descriptor()
             .control(route.control)
             .ok_or(Error::InvalidControl)?;
-        let base = target
-            .state
-            .get(route.control)
-            .ok_or(Error::InvalidControl)?;
-        let base = control
-            .parameter
-            .normalized(base)
-            .map_err(|_| Error::InvalidControl)?;
-        let value = control
-            .parameter
-            .from_normalized((base + route.depth * Kind::Cv.sanitize(cv)).clamp(0.0, 1.0))
-            .map_err(|_| Error::InvalidControl)?;
         engine
-            .control(control.local_id, value)
+            .modulation(control.local_id, route.depth * Kind::Cv.sanitize(cv))
             .map_err(Error::Engine)
     }
 

@@ -204,15 +204,14 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
         {
             return Err(Error::Format);
         }
-        let engine = if flag(running)? {
+        let running = flag(running)?;
+        if running {
             host.admit(&state).map_err(Error::Host)?;
-            Some(
-                Engine::prepare(registry, &state, TARGET)
-                    .map_err(|e| Error::Host(super::Error::Engine(e)))?,
-            )
-        } else {
-            None
-        };
+        }
+        let prepared = Engine::prepare(registry, &state, TARGET)
+            .map_err(|e| Error::Host(super::Error::Engine(e)))?;
+        let modulation_controls = super::modulation::supported_controls(&state, &prepared);
+        let engine = running.then_some(prepared);
         host.instances.insert(
             id,
             Instance {
@@ -224,6 +223,7 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
                 solo,
                 peak: 0.0,
                 performance_enabled: false,
+                modulation_controls,
             },
         );
     }

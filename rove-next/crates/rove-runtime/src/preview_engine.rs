@@ -77,6 +77,19 @@ impl Engine {
         }
     }
 
+    pub(crate) fn supports_modulation(&self, id: u32) -> bool {
+        matches!(self, Self::Audio { processor, .. } if processor.supports_modulation(id))
+    }
+
+    pub(crate) fn modulation(&mut self, id: u32, offset: f32) -> Result<(), Error> {
+        if let Self::Audio { processor, .. } = self {
+            if processor.supports_modulation(id) && processor.set_modulation(id, offset) {
+                return Ok(());
+            }
+        }
+        Err(Error::Rejected)
+    }
+
     pub(crate) fn note(&mut self, event: NoteEvent) -> Result<(), Error> {
         match self {
             Self::Audio {

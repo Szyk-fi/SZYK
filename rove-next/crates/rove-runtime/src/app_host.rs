@@ -53,6 +53,7 @@ struct Instance {
     solo: bool,
     peak: f32,
     performance_enabled: bool,
+    modulation_controls: Vec<&'static str>,
 }
 
 pub struct Host {
@@ -145,6 +146,7 @@ impl Host {
         }
         self.admit(&state)?;
         let engine = Engine::prepare(registry, &state, TARGET).map_err(Error::Engine)?;
+        let modulation_controls = modulation::supported_controls(&state, &engine);
         let id = self.next_id;
         self.next_id += 1;
         self.instances.insert(
@@ -158,6 +160,7 @@ impl Host {
                 solo: false,
                 peak: 0.0,
                 performance_enabled: false,
+                modulation_controls,
             },
         );
         self.render_order.push(id);
