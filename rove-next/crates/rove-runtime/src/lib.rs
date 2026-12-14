@@ -7,3 +7,4 @@ pub mod registry;
 pub mod session;
 pub mod signal_apps;
 pub mod patch;
+pub mod combined_session;

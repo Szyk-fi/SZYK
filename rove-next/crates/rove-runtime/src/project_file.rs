@@ -1,5 +1,6 @@
 //! Versioned project codec and control-side file storage.
 use crate::{
+    patch::{CvPatch, ModPatch},
     preset::{self, PresetError},
     project::{Connection, InstanceId, Project, ProjectError},
     registry::Registry,
@@ -13,6 +14,7 @@ use std::{
 };
 
 const MAGIC: &str = "ROVE-PROJECT 1";
+const MAGIC_CV: &str = "ROVE-PROJECT 2";
 pub const MAX_BYTES: usize = 9 * 1024 * 1024;
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -30,8 +32,9 @@ fn endpoint(id: Option<InstanceId>) -> String {
 }
 
 pub fn encode(project: &Project) -> Result<String, FileError> {
+    let magic = if project.instances().any(|(_, s)| s.signal_ports().is_some()) { MAGIC_CV } else { MAGIC };
     let mut text = format!(
-        "{MAGIC}\nnext {}\ninput {}\noutput {}\n",
+        "{magic}\nnext {}\ninput {}\noutput {}\n",
         project.next_id(),
         endpoint(project.input()),
         endpoint(project.output())
@@ -44,6 +47,12 @@ pub fn encode(project: &Project) -> Result<String, FileError> {
     for edge in project.connections() {
         let delay = u8::from(edge.delayed);
         let _ = writeln!(text, "edge {} {} {delay}", edge.from, edge.to);
+    }
+    for patch in project.cv_patches() {
+        let _ = writeln!(text, "cv {} {} {} {} {}", patch.from, patch.output, patch.to, patch.input, u8::from(patch.delayed));
+    }
+    for patch in project.modulation_patches() {
+        let _ = writeln!(text, "mod {} {} {} {} {}", patch.from, patch.output, patch.to, patch.control, patch.depth);
     }
     if text.len() > MAX_BYTES {
         return Err(FileError::TooLarge);
@@ -69,9 +78,11 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
         return Err(FileError::TooLarge);
     }
     let mut lines = text.lines();
-    if lines.next() != Some(MAGIC) {
-        return Err(FileError::Format);
-    }
+    let cv_version = match lines.next() {
+        Some(MAGIC) => false,
+        Some(MAGIC_CV) => true,
+        _ => return Err(FileError::Format),
+    };
     let next = number(
         lines
             .next()
@@ -110,6 +121,9 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
                 }
             }
             let state = preset::decode(registry, &encoded).map_err(FileError::Preset)?;
+            if !cv_version && state.signal_ports().is_some() {
+                return Err(FileError::Format);
+            }
             project
                 .restore_instance(number(id)?, state)
                 .map_err(FileError::Project)?;
@@ -129,6 +143,9 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
             project
                 .connect(Connection { from, to, delayed })
                 .map_err(FileError::Project)?;
+        } else if cv_version && (line.starts_with("cv ") || line.starts_with("mod ")) {
+            edges_started = true;
+            parse_patch(&mut project, line)?;
         } else {
             return Err(FileError::Format);
         }
@@ -136,6 +153,26 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
     project.set_input(input).map_err(FileError::Project)?;
     project.set_output(output).map_err(FileError::Project)?;
     Ok(project)
+}
+
+fn parse_patch(project: &mut Project, line: &str) -> Result<(), FileError> {
+    let fields: Vec<_> = line.split(' ').collect();
+    let [kind, from, output, to, target, value] = fields.as_slice() else {
+        return Err(FileError::Format);
+    };
+    let from = number(from)?;
+    let to = number(to)?;
+    match *kind {
+        "cv" => project.connect_cv(CvPatch {
+            from, output: (*output).to_owned(), to, input: (*target).to_owned(),
+            delayed: match *value { "0" => false, "1" => true, _ => return Err(FileError::Format) },
+        }),
+        "mod" => project.connect_modulation(ModPatch {
+            from, output: (*output).to_owned(), to, control: (*target).to_owned(),
+            depth: value.parse().map_err(|_| FileError::Format)?,
+        }),
+        _ => return Err(FileError::Format),
+    }.map_err(FileError::Project)
 }
 
 /// Read at most MAX_BYTES + 1 bytes, even when the file is larger than advertised.
