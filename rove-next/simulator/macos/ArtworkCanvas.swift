@@ -5,6 +5,7 @@ struct ArtworkCanvas: View {
     let shapes: [ArtShape]
     let values: [String: Double]
     var telemetry = ArtTelemetry()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Canvas { context, size in
@@ -27,6 +28,14 @@ struct ArtworkCanvas: View {
                     path.addLine(to: CGPoint(x: left + CGFloat(shape.a) * scale,
                                              y: top + CGFloat(shape.b) * scale))
                     drawing.stroke(path, with: .color(color), lineWidth: 6 * scale)
+                } else if shape.kind == .pulse {
+                    let factor = CGFloat(shape.pulseScale(milliseconds: reduceMotion ? 0 : telemetry.milliseconds))
+                    let w = CGFloat(shape.a) * scale
+                    let h = CGFloat(shape.b) * scale
+                    let rect = CGRect(x: x + w * (1 - factor) / 2,
+                                      y: y + h * (1 - factor) / 2,
+                                      width: w * factor, height: h * factor)
+                    drawing.fill(Path(ellipseIn: rect), with: .color(color))
                 } else {
                     let rect = CGRect(x: x, y: y, width: CGFloat(shape.width(values: values, telemetry: telemetry)) * scale,
                                       height: CGFloat(shape.b) * scale)

@@ -145,6 +145,7 @@ impl Ui {
             Some("ROVE-UI 2") => 2,
             Some("ROVE-UI 3") => 3,
             Some("ROVE-UI 4") => 4,
+            Some("ROVE-UI 5") => 5,
             _ => return Err(Error::Format),
         };
         let visual = version >= 2;
@@ -161,6 +162,7 @@ impl Ui {
                 if lines.next().is_some()
                     || (version >= 3 && artwork.is_empty())
                     || (version == 4 && !artwork.iter().any(Shape::reactive))
+                    || (version == 5 && !artwork.iter().any(Shape::animated))
                     || pages.is_empty()
                     || controls.len() != descriptor.controls.len()
                 {
@@ -180,7 +182,7 @@ impl Ui {
                     return Err(Error::Capacity);
                 }
                 let shape = Shape::parse(descriptor, value).ok_or(Error::Format)?;
-                if shape.reactive() && version < 4 {
+                if (shape.reactive() && version < 4) || (shape.animated() && version < 5) {
                     return Err(Error::Format);
                 }
                 artwork.push(shape);
@@ -278,7 +280,9 @@ impl Ui {
 
     pub fn encode(&self) -> String {
         let visual = self.theme.is_some() || !self.widgets.is_empty();
-        let mut text = String::from(if self.artwork.iter().any(Shape::reactive) {
+        let mut text = String::from(if self.artwork.iter().any(Shape::animated) {
+            "ROVE-UI 5\n"
+        } else if self.artwork.iter().any(Shape::reactive) {
             "ROVE-UI 4\n"
         } else if !self.artwork.is_empty() {
             "ROVE-UI 3\n"

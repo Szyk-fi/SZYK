@@ -112,7 +112,7 @@ struct AuthorEditor: View {
     private var artwork: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("VECTOR ARTWORK / 1000 × 1000").font(.headline)
-            Text("One shape per line: rect or ellipse x y width height RRGGBB; line x1 y1 x2 y2 RRGGBB; bar x y width height RRGGBB control; meter x y width height RRGGBB peak|rms|fft:0…512.")
+            Text("One shape per line: rect or ellipse x y width height RRGGBB; line x1 y1 x2 y2 RRGGBB; bar x y width height RRGGBB control; meter x y width height RRGGBB peak|rms|fft:0…512; pulse x y width height RRGGBB period_ms (1000–10000).")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("RECT") { addShape("rect 100 100 800 800 263f52") }
@@ -124,6 +124,7 @@ struct AuthorEditor: View {
                     }
                 }.disabled(draft.engine.parameters.isEmpty)
                 Button("METER") { addShape("meter 150 870 700 40 80caff peak") }
+                Button("PULSE") { addShape("pulse 250 250 500 500 80caff 2000") }
                 Button("CLEAR") { draft.artworkText = "" }
             }.font(.system(size: 11, design: .monospaced))
             TextEditor(text: $draft.artworkText).font(.system(size: 12, design: .monospaced))

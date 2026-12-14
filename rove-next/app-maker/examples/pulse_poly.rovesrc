@@ -1,0 +1,24 @@
+ROVE-AUTHOR 1
+id pulse_poly
+release 1
+title Pulse Poly
+icon synth
+engine reference_poly
+default gain=0.5
+ui
+ROVE-UI 5
+theme ice
+widget gain knob
+art rect 40 40 920 920 101820
+art ellipse 140 140 720 720 253744
+art pulse 140 140 720 720 80caff 2400
+art pulse 300 300 400 400 153548 3600
+art rect 100 840 800 60 34404a
+art meter 100 840 800 60 80caff rms
+page main Performance
+control gain
+end
+action mute Mute
+set gain 0
+end
+end-ui

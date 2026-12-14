@@ -4,18 +4,26 @@ Updated 2026-12-14. This is a planning estimate, not a delivery commitment. The 
 
 ## Current baseline
 
-Last fully verified revision before UI 4: a17140c8bd0328b98a6f333af03080c3c87c4291, Actions run 49264626198, 126 Linux / 130 macOS tests passed, zero failures or ignored tests. Next branch gpt/rove-next; legacy application unchanged. UI 4 reactive artwork is the current increment and requires its own CI result. Native Mac Cartridge Lab is a development preview, not production Slint or embedded Linux. Four trusted DSP engines; eight starter packages with UI 4 (variants are not additional engines). Legacy migration parity not yet demonstrated. Existing App Maker GUI is separate; Next contains its own authoring studio.
+Last fully verified revision: 03086c577106ca24222a91feb57b7bcd96fe00b8, Actions run 49266089329, 128 Linux / 132 macOS tests passed. UI 5 is the next increment and needs its own full validation. Four trusted DSP engines; nine starter packages with UI 5. Next branch gpt/rove-next; legacy application unchanged. Native Mac Cartridge Lab is a development preview, not production Slint or embedded Linux. No legacy migration parity demonstrated.
 
-| Milestone | Target window (estimated) | Exit gate |
+## This week's development backlog — December 14–20, 2026
+
+Goal: a usable development build with installable, playable, independently testable cartridges. Stretch target, not a promise. No claim that full production, hardware or legacy parity can be completed in a week.
+
+| Priority | Task | Exit gate |
 |---|---|---|
-| M0 — Core/SDK and harness | achieved by Dec 2026 (initial scope) | Rust boundaries, graph/routing tests, bounded events, allocator checks |
-| M1 — Interactive desktop cartridge lab | Dec 2026–Jan 2027 | Launch on owner's Mac; audible synth/effects, MIDI hot unplug, preset/arrangement round-trip, author/export/import, portrait/landscape interaction; fix regressions |
-| M2 — Production shell and app ABI | Jan–Mar 2027 | Reviewed Slint dependency/lockfile, mobile launcher, bottom page strip, touch/encoder routing, app lifecycle, independent UI/DSP state, capability-scoped executable strategy and resource tests |
-| M3 — Real-time host and graphics | Feb–Apr 2027 | Linux audio/MIDI adapter, safe graph changes with bounded handoff/de-click, GPU compositor/asset/shader budget, audio-reactive graphics, measured latency and frame pacing on representative hardware |
-| M4 — Vertical slices and App Maker | Mar–Jun 2027 | Mixer, Plaits, Sampler, Foundry, Super Synth, DJ and Liquid Light each pass feature/DSP/UX parity gates against legacy; authoring sandbox and exported packages run without main OS rebuild where supported |
-| M5 — Remaining catalog migration | Jun–Oct 2027 or later | Inventory actual legacy app count; each migrated app has reference tests, control/preset parity, icon, both orientations, measured resource limits; no silent feature loss |
-| M6 — Hardware integration and beta | Aug–Dec 2027 or later | Production board bring-up, battery/thermal/storage/IO, ALSA/DRM/KMS, sustained workloads, crash recovery, signed update and rollback, release candidate |
-| M7 — Production release | 2028 planning placeholder, not a launch date | Manufacturing readiness, compliance, external beta, reproducible production build, support and recovery procedures |
+| P0 | Current preview acceptance | Run Mac lab; audio, MIDI, preset/arrangement, author/export/import and both orientations work |
+| P0 | Native mobile shell | Owner-reviewed Slint dependency; launcher, bottom page strip, touch/encoder event contract and layout tests |
+| P0 | Application lifecycle | Stable instance identities, independent state, suspend/resume/close, bounded service requests, recovery |
+| P0 | Executable cartridge architecture | Define capability-scoped ABI, fault/resource limits and independent execution; no untrusted native code in trusted audio |
+| P1 | Graphics | UI 5 bounded animation; custom image assets and reviewed GPU strategy |
+| P1 | Live routing | Validated topology exchange, preserve state, bounded ownership handoff, de-clicking and node lifecycle |
+| P1 | Authoring | Integrate App Maker export/import and isolated testing; preserve sources and validated graphics |
+| P1 | Representative legacy slice | Start with Mixer/Plaits or another small dependency slice; demonstrate parity, no silent feature loss |
+| P2 | Remaining apps | Inventory and migrate in batches with per-app parity evidence |
+| Separate | Target hardware and release | Linux audio/MIDI, GPU profiling, board bring-up, battery/thermal, beta, production readiness |
+
+No fixed commercial launch date is part of this backlog. Owner dependency review, actual Mac testing and target hardware availability are explicit blockers. Update task status from measured evidence, not number of commits.
 
 ## Next work in dependency order
 

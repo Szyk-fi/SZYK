@@ -345,7 +345,10 @@ final class PreviewModel: ObservableObject {
                     return "block2 " + keys + " " + values
                 },
                 report: { [weak self] points, peak, rms, spectrum in
-                    self?.artTelemetry = ArtTelemetry(peak: peak, rms: rms, spectrum: spectrum)
+                    if let self {
+                        let time = self.artTelemetry.milliseconds + 1024.0 / 48.0
+                        self.artTelemetry = ArtTelemetry(peak: peak, rms: rms, spectrum: spectrum, milliseconds: time)
+                    }
                     self?.spectrum = spectrum
                     self?.points = points
                     self?.peak = String(format: "%.3f", peak)

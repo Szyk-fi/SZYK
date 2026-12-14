@@ -1,7 +1,7 @@
 import Foundation
 
 struct ArtShape: Equatable {
-    enum Kind: String { case rect, ellipse, line, bar, meter }
+    enum Kind: String { case rect, ellipse, line, bar, meter, pulse }
     let kind: Kind
     let x: Int
     let y: Int
@@ -16,7 +16,7 @@ struct ArtShape: Equatable {
         let fields = line.split(separator: " ", omittingEmptySubsequences: false)
         guard fields.count == 6 || fields.count == 7,
               let kind = Kind(rawValue: String(fields[0])),
-              fields.count == (kind == .bar || kind == .meter ? 7 : 6) else { return nil }
+              fields.count == (kind == .bar || kind == .meter || kind == .pulse ? 7 : 6) else { return nil }
         var coords: [Int] = []
         for field in fields[1...4] {
             guard !field.isEmpty, field.utf8.allSatisfy({ (48...57).contains($0) }),
@@ -33,10 +33,13 @@ struct ArtShape: Equatable {
         guard color.utf8.count == 6, color.utf8.allSatisfy({
             (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0)
         }), let rgb = UInt32(color, radix: 16) else { return nil }
-        let control = kind == .bar || kind == .meter ? String(fields[6]) : nil
+        let control = kind == .bar || kind == .meter || kind == .pulse ? String(fields[6]) : nil
         if let control {
             if kind == .meter {
                 guard ArtTelemetry.valid(control) else { return nil }
+            } else if kind == .pulse {
+                guard let period = Self.period(control) else { return nil }
+                return ArtShape(kind: kind, x: x, y: y, a: a, b: b, rgb: rgb, control: String(period))
             } else if !keys.contains(control) { return nil }
         }
         return ArtShape(kind: kind, x: x, y: y, a: a, b: b, rgb: rgb, control: control)
@@ -52,6 +55,20 @@ struct ArtShape: Equatable {
         guard let control else { return 0 }
         let value = kind == .meter ? telemetry.value(control) : (values[control] ?? 0)
         return Double(a) * ArtTelemetry.unit(value)
+    }
+
+    static func period(_ text: String) -> Int? {
+        guard !text.isEmpty, text.utf8.allSatisfy({ (48...57).contains($0) }),
+              let n = Int(text), (1000...10000).contains(n) else { return nil }
+        return n
+    }
+
+    // Centered ellipse stays inside its declared rectangle at every phase.
+    func pulseScale(milliseconds: Double) -> Double {
+        guard kind == .pulse, let control, let period = Self.period(control),
+              milliseconds.isFinite, milliseconds >= 0 else { return 0.25 }
+        let phase = milliseconds.truncatingRemainder(dividingBy: Double(period)) / Double(period)
+        return 0.25 + 0.75 * (1 - abs(2 * phase - 1))
     }
 
     static func scene(_ text: String, keys: Set<String>) -> [ArtShape]? {
@@ -73,6 +90,7 @@ struct ArtTelemetry {
     var peak = 0.0
     var rms = 0.0
     var spectrum: [Double] = []
+    var milliseconds = 0.0
 
     static func bin(_ key: String) -> Int? {
         guard key.hasPrefix("fft:") else { return nil }

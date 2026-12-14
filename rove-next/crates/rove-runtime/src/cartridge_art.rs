@@ -11,6 +11,7 @@ enum Kind {
     Line,
     Bar,
     Meter,
+    Pulse,
 }
 
 impl Kind {
@@ -21,6 +22,7 @@ impl Kind {
             "line" => Some(Self::Line),
             "bar" => Some(Self::Bar),
             "meter" => Some(Self::Meter),
+            "pulse" => Some(Self::Pulse),
             _ => None,
         }
     }
@@ -32,6 +34,7 @@ impl Kind {
             Self::Line => "line",
             Self::Bar => "bar",
             Self::Meter => "meter",
+            Self::Pulse => "pulse",
         }
     }
 }
@@ -85,6 +88,16 @@ impl Shape {
                 return None;
             }
             Some(key.to_owned())
+        } else if kind == Kind::Pulse {
+            let period = fields.next()?;
+            if !period.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let period: u16 = period.parse().ok()?;
+            if !(1000..=10000).contains(&period) {
+                return None;
+            }
+            Some(period.to_string())
         } else {
             None
         };
@@ -101,6 +114,10 @@ impl Shape {
 
     pub fn reactive(&self) -> bool {
         self.kind == Kind::Meter
+    }
+
+    pub fn animated(&self) -> bool {
+        self.kind == Kind::Pulse
     }
 
     pub fn encode(&self) -> String {

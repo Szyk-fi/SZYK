@@ -104,6 +104,22 @@ struct AuthorDraftTests {
         precondition(AuthorDraft.reopen(reactive.split(separator: "\n").map { [String($0)] }, engines: engines)?.source() == reactive)
         let oldVersion = reactive.replacingOccurrences(of: "ROVE-UI 4", with: "ROVE-UI 3")
         precondition(AuthorDraft.reopen(oldVersion.split(separator: "\n").map { [String($0)] }, engines: engines) == nil)
-        print("Author catalog, pages, actions, visuals, reactive artwork and source reopening passed")
+        guard let pulse = ArtShape.parse("pulse 100 100 800 800 ffffff 2000", keys: []) else {
+            fatalError("pulse")
+        }
+        precondition(pulse.pulseScale(milliseconds: 0) == 0.25)
+        precondition(pulse.pulseScale(milliseconds: 1000) == 1)
+        precondition(pulse.pulseScale(milliseconds: 2000) == 0.25)
+        precondition(pulse.pulseScale(milliseconds: 500) == 0.625)
+        precondition(pulse.pulseScale(milliseconds: .infinity) == 0.25)
+        for period in ["999", "10001", "-1000", "nan", "0", "1.5"] {
+            precondition(ArtShape.parse("pulse 0 0 800 800 ffffff " + period, keys: []) == nil)
+        }
+        styled.artworkText = pulse.source + "\n" + meter.source
+        guard let animated = styled.source() else { fatalError("animated source") }
+        precondition(animated.contains("ROVE-UI 5"))
+        precondition(AuthorDraft.reopen(animated.split(separator: "\n").map { [String($0)] }, engines: engines)?.source() == animated)
+        precondition(AuthorDraft.reopen(animated.replacingOccurrences(of: "ROVE-UI 5", with: "ROVE-UI 4").split(separator: "\n").map { [String($0)] }, engines: engines) == nil)
+        print("Author catalog, pages, actions, artwork, animation and source reopening passed")
     }
 }
