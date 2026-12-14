@@ -4,6 +4,7 @@ mod author_cli;
 mod cartridge_cli;
 mod dsp_cli;
 mod host_cli;
+mod media_cli;
 mod preview_cli;
 mod sample_cli;
 use rove_runtime::builtins;
@@ -28,8 +29,9 @@ fn main() -> ExitCode {
             "host" => host_cli::run(&registry, rest),
             "preview" => preview_cli::run(&registry, rest),
             "sample" => sample_cli::run(rest),
+            "media" => media_cli::run(rest),
             _ => Err(format!(
-                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                 cartridge_cli::USAGE,
                 preview_cli::USAGE,
                 arrangement_cli::USAGE,
@@ -37,7 +39,8 @@ fn main() -> ExitCode {
                 host_cli::USAGE,
                 dsp_cli::USAGE,
                 audio_probe_cli::USAGE,
-                sample_cli::USAGE
+                sample_cli::USAGE,
+                media_cli::USAGE
             )),
         };
         return match result {

@@ -12,3 +12,14 @@ Offline CLI from workspace:
 The latter renders two seconds at 48 kHz, releases after one second and publishes a create-only WAV. No live session or store is touched. Input and output paths belong to the trusted operator, never to a cartridge.
 
 This is not a complete Sampler application. See migration-status.md for gaps. In particular do not expose arbitrary paths or allow oversized assets inside a cartridge. A separate verified media store and exact asset binding are necessary for live deployment and checkpoint recovery.
+
+## Shared media and versioned bank references
+
+Trusted `media import STORE ID INPUT.wav` validates and publishes original WAV bytes create-only. `media list STORE` reports ID, 16-hex FNV-1a checksum, bytes, sample rate and frames. The store is bounded to 1024 assets and 512 MiB of WAV bytes, assuming one trusted writer; no hostile concurrent access or power-loss durability guarantee. Asset IDs are validated names, not paths. FNV-1a is a provisional noncryptographic corruption check, not an adversarial content identity or signature. Do not treat it as a sandbox boundary. `media bank-check STORE BANK.rovebank` resolves every expected checksum and prepares a fresh player subject to zone and decoded-memory budgets. Manifest format:
+
+    ROVE-SAMPLE-BANK 1
+    asset tone 0123456789abcdef
+    zone tone 60 0 127 1 127 0 1 0 2 150 gate 0 0
+    end
+
+Zone fields: asset ID, root, low/high keys, low/high velocities, cents, gain, pan, attack/release milliseconds, mode (gate/oneshot/loop), start/end frame indices (zero for non-loop modes). Use the actual checksum returned by media import. Multiple zones may reference one loaded asset; prepared banks own immutable copies and survive later external file changes. Missing, changed or invalid media prevents bank preparation. The 8192-byte manifest is a standalone preparation contract, not yet a cartridge or host checkpoint format. Shared decoded caching across instances, cryptographic asset identity, removal/reference counting, physical capture and live deployment remain open.
