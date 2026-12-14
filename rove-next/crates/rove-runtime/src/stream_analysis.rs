@@ -13,12 +13,19 @@ pub struct Analysis {
 
 impl Analysis {
     pub fn new() -> Option<Self> {
-        Some(Self { fft: Spectrum::new(FRAMES, Window::Hann)?, samples: [0.0; FRAMES] })
+        Some(Self {
+            fft: Spectrum::new(FRAMES, Window::Hann)?,
+            samples: [0.0; FRAMES],
+        })
     }
 
     /// Left-channel audio amplitude, no DC removal or loudness weighting.
     /// CV-only cartridges have silent stereo channels and thus zero spectrum.
-    pub fn encode(&mut self, pcm: &[u8; PACKET_BYTES], output: &mut [u8; ANALYSIS_BYTES]) -> Option<()> {
+    pub fn encode(
+        &mut self,
+        pcm: &[u8; PACKET_BYTES],
+        output: &mut [u8; ANALYSIS_BYTES],
+    ) -> Option<()> {
         for (sample, frame) in self.samples.iter_mut().zip(pcm[4..].as_chunks::<12>().0) {
             *sample = f32::from_le_bytes(frame[..4].try_into().ok()?);
         }

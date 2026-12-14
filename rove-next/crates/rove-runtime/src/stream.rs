@@ -237,7 +237,9 @@ pub fn serve(
         }
         stream.render(&mut packet)?;
         if extended {
-            analysis.encode(&packet, &mut bins).ok_or(Error::InvalidCommand)?;
+            analysis
+                .encode(&packet, &mut bins)
+                .ok_or(Error::InvalidCommand)?;
             packet[..4].copy_from_slice(b"ROV2");
         }
         output.write_all(&packet).map_err(Error::Io)?;

@@ -1,5 +1,10 @@
 //! Machine-readable, bounded protocol for the native preview harness.
-use rove_runtime::{audition, cartridge_preset, cartridge_store::Store, launcher_view, registry::{Registry, State}};
+use rove_runtime::{
+    audition, cartridge_preset,
+    cartridge_store::Store,
+    launcher_view,
+    registry::{Registry, State},
+};
 use std::{fs::OpenOptions, io::Write, path::Path};
 
 pub const USAGE: &str = "preview <catalog STORE | describe STORE ID RELEASE | save-preset STORE ID RELEASE PATH [KEY=NORMALIZED ...] | load-preset STORE ID RELEASE PATH | stream STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
@@ -28,16 +33,23 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
         }
         ("save-preset", [id, release, path, controls @ ..]) => {
             let release = release.parse().map_err(|_| USAGE.to_owned())?;
-            let cartridge = store.get(registry, id, release).map_err(|e| format!("{e:?}"))?;
+            let cartridge = store
+                .get(registry, id, release)
+                .map_err(|e| format!("{e:?}"))?;
             let values = parse_controls(controls)?;
-            let state = cartridge_preset::from_controls(&cartridge, &values).map_err(|e| format!("{e:?}"))?;
-            cartridge_preset::save_new(&cartridge, &state, Path::new(path)).map_err(|e| format!("{e:?}"))?;
+            let state = cartridge_preset::from_controls(&cartridge, &values)
+                .map_err(|e| format!("{e:?}"))?;
+            cartridge_preset::save_new(&cartridge, &state, Path::new(path))
+                .map_err(|e| format!("{e:?}"))?;
             println!("saved");
         }
         ("load-preset", [id, release, path]) => {
             let release = release.parse().map_err(|_| USAGE.to_owned())?;
-            let cartridge = store.get(registry, id, release).map_err(|e| format!("{e:?}"))?;
-            let state = cartridge_preset::load(registry, &cartridge, Path::new(path)).map_err(|e| format!("{e:?}"))?;
+            let cartridge = store
+                .get(registry, id, release)
+                .map_err(|e| format!("{e:?}"))?;
+            let state = cartridge_preset::load(registry, &cartridge, Path::new(path))
+                .map_err(|e| format!("{e:?}"))?;
             describe(&state);
         }
         ("stream", [id, release]) => {
@@ -80,17 +92,34 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
 }
 
 fn describe(state: &State) {
-    println!("domain\t{}", if state.signal_ports().is_some() { "cv" } else { "audio" });
+    println!(
+        "domain\t{}",
+        if state.signal_ports().is_some() {
+            "cv"
+        } else {
+            "audio"
+        }
+    );
     for c in launcher_view::controls(state) {
-        println!("control\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:?}",
-            c.id, c.label, c.unit, c.value, c.normalized, c.min, c.max, c.scale);
+        println!(
+            "control\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:?}",
+            c.id, c.label, c.unit, c.value, c.normalized, c.min, c.max, c.scale
+        );
     }
 }
 
 fn parse_controls(controls: &[String]) -> Result<Vec<(&str, f32)>, String> {
-    if controls.len() > 256 { return Err(USAGE.to_owned()); }
-    controls.iter().map(|value| {
-        let (key, normalized) = value.split_once('=').ok_or(USAGE.to_owned())?;
-        Ok((key, normalized.parse::<f32>().map_err(|_| USAGE.to_owned())?))
-    }).collect()
+    if controls.len() > 256 {
+        return Err(USAGE.to_owned());
+    }
+    controls
+        .iter()
+        .map(|value| {
+            let (key, normalized) = value.split_once('=').ok_or(USAGE.to_owned())?;
+            Ok((
+                key,
+                normalized.parse::<f32>().map_err(|_| USAGE.to_owned())?,
+            ))
+        })
+        .collect()
 }
