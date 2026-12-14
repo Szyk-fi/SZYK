@@ -1,5 +1,6 @@
 //! Versioned data-only cartridges. No package-supplied executable code is loaded.
 use crate::{
+    cartridge_ui::{self, Ui},
     preset::{self, PresetError},
     registry::{Registry, State},
 };
@@ -8,6 +9,7 @@ use rove_sdk::app::valid_id;
 pub const MAX_BYTES: usize = 65536;
 pub const HOST_API: u32 = 1;
 const MAGIC: &str = "ROVE-CARTRIDGE 1";
+const MAGIC_UI: &str = "ROVE-CARTRIDGE 2";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -45,6 +47,7 @@ pub enum Error {
     IncompatibleHost,
     InvalidIdentity,
     Preset(PresetError),
+    Ui(cartridge_ui::Error),
 }
 
 #[derive(Clone, Debug)]
@@ -54,6 +57,7 @@ pub struct Cartridge {
     title: String,
     icon: Icon,
     defaults: State,
+    ui: Option<Ui>,
 }
 
 impl Cartridge {
@@ -79,6 +83,7 @@ impl Cartridge {
             title: title.to_owned(),
             icon,
             defaults,
+            ui: None,
         })
     }
 
@@ -107,16 +112,34 @@ impl Cartridge {
         self.defaults.clone()
     }
 
+    pub fn ui(&self) -> Option<&Ui> {
+        self.ui.as_ref()
+    }
+
+    pub fn with_ui(mut self, text: &str) -> Result<Self, Error> {
+        self.ui = Some(Ui::decode(self.defaults.descriptor(), text).map_err(Error::Ui)?);
+        if self.encode().len() > MAX_BYTES {
+            return Err(Error::TooLarge);
+        }
+        Ok(self)
+    }
+
     pub fn encode(&self) -> String {
-        format!(
-            "{MAGIC}\nid {}\nrelease {}\nhost {}\ntitle {}\nicon {}\nlayout both\nmode builtin\n{}",
+        let magic = if self.ui.is_some() { MAGIC_UI } else { MAGIC };
+        let mut text = format!(
+            "{magic}\nid {}\nrelease {}\nhost {}\ntitle {}\nicon {}\nlayout both\nmode builtin\n{}",
             self.id,
             self.release,
             HOST_API,
             self.title,
             self.icon.key(),
             preset::encode(&self.defaults)
-        )
+        );
+        if let Some(ui) = &self.ui {
+            text.push_str("ui\n");
+            text.push_str(&ui.encode());
+        }
+        text
     }
 
     pub fn decode(registry: &Registry, text: &str) -> Result<Self, Error> {
@@ -124,9 +147,11 @@ impl Cartridge {
             return Err(Error::TooLarge);
         }
         let mut lines = text.splitn(9, '\n');
-        if lines.next() != Some(MAGIC) {
-            return Err(Error::Format);
-        }
+        let custom = match lines.next() {
+            Some(MAGIC) => false,
+            Some(MAGIC_UI) => true,
+            _ => return Err(Error::Format),
+        };
         let mut field = |key| {
             lines
                 .next()
@@ -144,8 +169,19 @@ impl Cartridge {
         if field("layout ")? != "both" || field("mode ")? != "builtin" {
             return Err(Error::Format);
         }
-        let defaults =
-            preset::decode(registry, lines.next().ok_or(Error::Format)?).map_err(Error::Preset)?;
-        Self::new(id, release, title, icon, defaults)
+        let body = lines.next().ok_or(Error::Format)?;
+        let (preset, ui) = if custom {
+            let (preset, ui) = body.split_once("\nui\n").ok_or(Error::Format)?;
+            (preset, Some(ui))
+        } else {
+            (body, None)
+        };
+        let defaults = preset::decode(registry, preset).map_err(Error::Preset)?;
+        let cartridge = Self::new(id, release, title, icon, defaults)?;
+        if let Some(ui) = ui {
+            cartridge.with_ui(ui)
+        } else {
+            Ok(cartridge)
+        }
     }
 }

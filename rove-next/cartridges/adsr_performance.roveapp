@@ -1,0 +1,40 @@
+ROVE-CARTRIDGE 2
+id adsr_performance
+release 1
+host 1
+title ADSR Performance
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+adsr 1
+attack=0.3
+decay=0.55
+sustain=0.7
+release=0.55
+ui
+ROVE-UI 1
+page onset Onset
+control attack
+control decay
+end
+page tail Tail
+control sustain
+control release
+end
+action pluck Pluck
+set attack 0
+set decay 0.25
+set sustain 0.1
+set release 0.3
+end
+action swell Swell
+set attack 0.7
+set decay 0.65
+set sustain 0.85
+set release 0.75
+end
+action longer Longer tail
+add release 0.1
+end
+end-ui
