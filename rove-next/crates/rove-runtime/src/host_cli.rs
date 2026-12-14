@@ -1,5 +1,11 @@
 //! Trusted operator protocol over stdin/stdout, not an untrusted app IPC endpoint.
-use rove_runtime::{app_host::{snapshot, Host}, cartridge_store::Store, launcher_view::Orientation, mobile_shell::Shell, registry::Registry};
+use rove_runtime::{
+    app_host::{snapshot, Host},
+    cartridge_store::Store,
+    launcher_view::Orientation,
+    mobile_shell::Shell,
+    registry::Registry,
+};
 use rove_sdk::{app::valid_id, midi::NoteEvent, TARGET};
 use std::{
     io::{self, BufRead, Read, Write},
@@ -90,14 +96,19 @@ fn command(
             return Ok(format!("instance {id}"));
         }
         ["save-session", label] if valid_id(label) => {
-            snapshot::save_new(host, &checkpoints.join(format!("{label}.rovehost"))).map_err(error)?;
+            snapshot::save_new(host, &checkpoints.join(format!("{label}.rovehost")))
+                .map_err(error)?;
         }
         ["load-session", label] if valid_id(label) => {
             if host.instances().next().is_some() {
                 return Err("close all instances before restoring a session".into());
             }
-            let candidate = snapshot::load(registry, store, &checkpoints.join(format!("{label}.rovehost")))
-                .map_err(error)?;
+            let candidate = snapshot::load(
+                registry,
+                store,
+                &checkpoints.join(format!("{label}.rovehost")),
+            )
+            .map_err(error)?;
             *host = candidate;
             *shell = Shell::new(Orientation::Landscape);
         }
@@ -112,17 +123,38 @@ fn command(
         ["view"] => {
             use std::fmt::Write as _;
             let view = shell.snapshot(host).map_err(error)?;
-            let mut result = format!("view {} {} {} {} {} {}", view.generation, view.instance,
-                view.page, view.bank, view.layout.width, view.layout.height);
+            let mut result = format!(
+                "view {} {} {} {} {} {}",
+                view.generation,
+                view.instance,
+                view.page,
+                view.bank,
+                view.layout.width,
+                view.layout.height
+            );
             for c in view.visible() {
                 let _ = write!(result, " {}={}", c.id, c.normalized);
             }
             return Ok(result);
         }
-        ["page", generation, index] => shell.page(host, number(generation)?, number(index)?).map_err(error)?,
-        ["bank", generation, index] => shell.bank(host, number(generation)?, number(index)?).map_err(error)?,
-        ["encoder", generation, slot, value] => shell.control(host, registry, number(generation)?, number(slot)?, number(value)?).map_err(error)?,
-        ["ui-action", generation, action] => shell.action(host, registry, number(generation)?, action).map_err(error)?,
+        ["page", generation, index] => shell
+            .page(host, number(generation)?, number(index)?)
+            .map_err(error)?,
+        ["bank", generation, index] => shell
+            .bank(host, number(generation)?, number(index)?)
+            .map_err(error)?,
+        ["encoder", generation, slot, value] => shell
+            .control(
+                host,
+                registry,
+                number(generation)?,
+                number(slot)?,
+                number(value)?,
+            )
+            .map_err(error)?,
+        ["ui-action", generation, action] => shell
+            .action(host, registry, number(generation)?, action)
+            .map_err(error)?,
         ["render"] => {
             let mut l = [0.0; TARGET.max_frames];
             let mut r = [0.0; TARGET.max_frames];

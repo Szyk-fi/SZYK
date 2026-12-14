@@ -52,7 +52,10 @@ fn chunk<'a>(text: &mut &'a str, length: usize) -> Result<&'a str, Error> {
 pub fn encode(host: &Host) -> Result<String, Error> {
     use std::fmt::Write as _;
     let focus = host.focus.map_or_else(|| "-".into(), |id| id.to_string());
-    let mut text = format!("{MAGIC}\nnext {}\nfocus {focus}\nmaster {}\n", host.next_id, host.master);
+    let mut text = format!(
+        "{MAGIC}\nnext {}\nfocus {focus}\nmaster {}\n",
+        host.next_id, host.master
+    );
     for (&id, i) in &host.instances {
         let package = i.package.encode();
         let state = cartridge_preset::encode(&i.package, &i.state).map_err(Error::Preset)?;
@@ -87,10 +90,24 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
     if line(&mut text)? != MAGIC {
         return Err(Error::Format);
     }
-    let next: Id = number(line(&mut text)?.strip_prefix("next ").ok_or(Error::Format)?)?;
-    let focus = line(&mut text)?.strip_prefix("focus ").ok_or(Error::Format)?;
-    let focus: Option<Id> = if focus == "-" { None } else { Some(number(focus)?) };
-    let master = number(line(&mut text)?.strip_prefix("master ").ok_or(Error::Format)?)?;
+    let next: Id = number(
+        line(&mut text)?
+            .strip_prefix("next ")
+            .ok_or(Error::Format)?,
+    )?;
+    let focus = line(&mut text)?
+        .strip_prefix("focus ")
+        .ok_or(Error::Format)?;
+    let focus: Option<Id> = if focus == "-" {
+        None
+    } else {
+        Some(number(focus)?)
+    };
+    let master = number(
+        line(&mut text)?
+            .strip_prefix("master ")
+            .ok_or(Error::Format)?,
+    )?;
     let mut host = Host::new().map_err(Error::Host)?;
     host.master(master).map_err(Error::Host)?;
     loop {
@@ -107,45 +124,72 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
             return Err(Error::Capacity);
         }
         let fields: Vec<_> = row.split(' ').collect();
-        let ["instance", id, package, release, running, level, mute, solo, package_len, state_len] = fields.as_slice() else {
+        let ["instance", id, package, release, running, level, mute, solo, package_len, state_len] =
+            fields.as_slice()
+        else {
             return Err(Error::Format);
         };
         let id: Id = number(id)?;
         if id >= next || host.instances.contains_key(&id) {
             return Err(Error::Format);
         }
-        let package = store.get(registry, package, number(release)?)
+        let package = store
+            .get(registry, package, number(release)?)
             .map_err(|e| Error::Host(super::Error::Store(e)))?;
         let expected = chunk(&mut text, number(package_len)?)?;
         if expected != package.encode() {
             return Err(Error::Identity);
         }
-        let state = cartridge_preset::decode(registry, &package, chunk(&mut text, number(state_len)?)?)
-            .map_err(Error::Preset)?;
+        let state =
+            cartridge_preset::decode(registry, &package, chunk(&mut text, number(state_len)?)?)
+                .map_err(Error::Preset)?;
         let level: f32 = number(level)?;
         let mute = flag(mute)?;
         let solo = flag(solo)?;
         if !(0.0..=1.5).contains(&level)
-            || (state.signal_ports().is_some() && (level != 1.0 || mute || solo)) {
+            || (state.signal_ports().is_some() && (level != 1.0 || mute || solo))
+        {
             return Err(Error::Format);
         }
         let engine = if flag(running)? {
-            Some(Engine::prepare(registry, &state, TARGET)
-                .map_err(|e| Error::Host(super::Error::Engine(e)))?)
+            Some(
+                Engine::prepare(registry, &state, TARGET)
+                    .map_err(|e| Error::Host(super::Error::Engine(e)))?,
+            )
         } else {
             None
         };
-        host.instances.insert(id, Instance { package, state, engine, level, mute, solo, peak: 0.0 });
+        host.instances.insert(
+            id,
+            Instance {
+                package,
+                state,
+                engine,
+                level,
+                mute,
+                solo,
+                peak: 0.0,
+            },
+        );
     }
 }
 
 pub fn save_new(host: &Host, path: &Path) -> Result<(), Error> {
     let text = encode(host)?;
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let id = TEMP.fetch_add(1, Ordering::Relaxed);
     let temp = parent.join(format!(".rove-host-{}-{id}.tmp", std::process::id()));
-    let mut file = OpenOptions::new().write(true).create_new(true).open(&temp).map_err(Error::Io)?;
-    let result = file.write_all(text.as_bytes()).and_then(|()| file.sync_all());
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(Error::Io)?;
+    let result = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all());
     drop(file);
     let result = result.and_then(|()| fs::hard_link(&temp, path));
     let _ = fs::remove_file(temp);
@@ -153,13 +197,25 @@ pub fn save_new(host: &Host, path: &Path) -> Result<(), Error> {
 }
 
 pub fn load(registry: &Registry, store: &Store, path: &Path) -> Result<Host, Error> {
-    if !fs::symlink_metadata(path).map_err(Error::Io)?.file_type().is_file() {
+    if !fs::symlink_metadata(path)
+        .map_err(Error::Io)?
+        .file_type()
+        .is_file()
+    {
         return Err(Error::Format);
     }
     let mut bytes = Vec::new();
-    File::open(path).map_err(Error::Io)?.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(Error::Io)?;
+    File::open(path)
+        .map_err(Error::Io)?
+        .take(MAX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(Error::Io)?;
     if bytes.len() > MAX_BYTES {
         return Err(Error::Capacity);
     }
-    decode(registry, store, std::str::from_utf8(&bytes).map_err(|_| Error::Format)?)
+    decode(
+        registry,
+        store,
+        std::str::from_utf8(&bytes).map_err(|_| Error::Format)?,
+    )
 }

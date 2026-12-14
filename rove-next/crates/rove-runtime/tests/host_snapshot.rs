@@ -16,12 +16,23 @@ fn full_host_recovery_preserves_ids_settings_focus_mixer_and_suspension() {
         include_str!("../../../cartridges/reference_poly.roveapp"),
         include_str!("../../../cartridges/stereo_memory.roveapp"),
     ] {
-        store.install(&registry, &Cartridge::decode(&registry, text).expect("package")).expect("install");
+        store
+            .install(
+                &registry,
+                &Cartridge::decode(&registry, text).expect("package"),
+            )
+            .expect("install");
     }
     let mut host = Host::new().expect("host");
-    let a = host.launch(&registry, &store, "reference_poly", 1).expect("a");
-    let removed = host.launch(&registry, &store, "reference_poly", 1).expect("removed");
-    let b = host.launch(&registry, &store, "stereo_memory", 1).expect("b");
+    let a = host
+        .launch(&registry, &store, "reference_poly", 1)
+        .expect("a");
+    let removed = host
+        .launch(&registry, &store, "reference_poly", 1)
+        .expect("removed");
+    let b = host
+        .launch(&registry, &store, "stereo_memory", 1)
+        .expect("b");
     host.close(removed).expect("close");
     host.set(&registry, a, "gain", 0.25).expect("set");
     host.strip(a, 0.6, false, true).expect("strip");
@@ -37,8 +48,17 @@ fn full_host_recovery_preserves_ids_settings_focus_mixer_and_suspension() {
     assert_eq!(restored.focus(), Some(a));
     assert_eq!(restored.state(a).expect("a").get("gain"), Some(0.25));
     assert!(!restored.instances().find(|row| row.0 == b).expect("b").2);
-    assert_eq!(restored.launch(&registry, &store, "reference_poly", 1).expect("next"), b + 1);
-    for invalid in [text.replace("master 0.7", "master NaN"), text.replace("focus 0", "focus 99"), format!("{text}extra")] {
+    assert_eq!(
+        restored
+            .launch(&registry, &store, "reference_poly", 1)
+            .expect("next"),
+        b + 1
+    );
+    for invalid in [
+        text.replace("master 0.7", "master NaN"),
+        text.replace("focus 0", "focus 99"),
+        format!("{text}extra"),
+    ] {
         assert!(snapshot::decode(&registry, &store, &invalid).is_err());
     }
     store.remove(&registry, "stereo_memory", 1).expect("remove");
