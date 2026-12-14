@@ -13,7 +13,8 @@
       "id": "adsr",
       "manifest": "apps/adsr/manifest.toml",
       "manifest_sha": "7594ec1c81f92b10f13bb5140eda29959b367672",
-      "status": "not_assessed"
+      "status": "dsp_adapter_implemented_pending_parity",
+      "assessment": "migration/adsr.md"
     },
     {
       "id": "amp_neural",
