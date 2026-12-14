@@ -1,0 +1,7 @@
+# Versioned project persistence
+
+Format ROVE-PROJECT 1: monotonic next instance ID, optional input/output endpoints, instance records containing the full existing preset encoding, then stereo connections including explicit delay flags. Stable instance IDs and the deleted-ID high-water mark survive reload. Decode builds a fresh validated project with bounded input (9 MiB, 32 KiB per preset, existing project capacity checks); unknown app/control/version, invalid values, duplicate IDs, bad endpoints and invalid cycles are rejected. Parsing never replaces a running graph or caller state.
+
+The explicit save operation writes a uniquely created temporary file in the same directory, syncs file contents, and renames over the chosen destination. Linux/macOS atomic rename semantics; no promise of directory-fsync power-loss durability, Windows replacement semantics or concurrent save ordering. Failure before rename preserves the existing destination; temporary file cleanup is best effort. No automatic backup or asset management.
+
+Tests compare actual compiled audio from original and decoded sessions, persistent IDs, malformed input, bounded reading and save/replace/load behavior. Presets and projects store control settings rather than DSP histories, queued notes or sample assets. New graphs must be prepared and installed separately; live graph generation and control acknowledgements remain future work.

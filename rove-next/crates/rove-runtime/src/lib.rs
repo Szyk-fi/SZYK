@@ -2,5 +2,6 @@
 pub mod builtins;
 pub mod preset;
 pub mod project;
+pub mod project_file;
 pub mod registry;
 pub mod session;

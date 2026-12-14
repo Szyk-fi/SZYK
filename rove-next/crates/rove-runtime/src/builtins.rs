@@ -21,7 +21,7 @@ const fn control(
     }
 }
 
-const SYNTH: Descriptor = Descriptor {
+static SYNTH: Descriptor = Descriptor {
     id: "reference_poly",
     name: "Reference Poly",
     version: 1,
@@ -44,7 +44,7 @@ const SYNTH: Descriptor = Descriptor {
     )],
 };
 
-const DELAY: Descriptor = Descriptor {
+static DELAY: Descriptor = Descriptor {
     id: "stereo_delay",
     name: "Stereo Delay",
     version: 1,
@@ -97,7 +97,7 @@ const DELAY: Descriptor = Descriptor {
     ],
 };
 
-const REVERB: Descriptor = Descriptor {
+static REVERB: Descriptor = Descriptor {
     id: "stereo_reverb",
     name: "Stereo Reverb",
     version: 1,
