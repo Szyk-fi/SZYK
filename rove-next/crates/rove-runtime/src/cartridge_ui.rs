@@ -2,7 +2,7 @@
 //! The program has no filesystem, network, native code, loops or host calls.
 use crate::registry::State;
 use rove_sdk::app::{valid_id, Descriptor, Update};
-use std::{collections::BTreeSet, fmt::Write as _};
+use std::{collections::{BTreeMap, BTreeSet}, fmt::Write as _};
 
 pub const MAX_PAGES: usize = 16;
 pub const MAX_ACTIONS: usize = 32;
@@ -63,11 +63,69 @@ pub struct Action {
     steps: Vec<Step>,
 }
 
+/// Renderer-independent, host-owned visual tokens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Theme {
+    Mint,
+    Amber,
+    Ice,
+    Magenta,
+    Mono,
+}
+
+impl Theme {
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "mint" => Some(Self::Mint),
+            "amber" => Some(Self::Amber),
+            "ice" => Some(Self::Ice),
+            "magenta" => Some(Self::Magenta),
+            "mono" => Some(Self::Mono),
+            _ => None,
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Mint => "mint",
+            Self::Amber => "amber",
+            Self::Ice => "ice",
+            Self::Magenta => "magenta",
+            Self::Mono => "mono",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Widget {
+    Slider,
+    Knob,
+}
+
+impl Widget {
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "slider" => Some(Self::Slider),
+            "knob" => Some(Self::Knob),
+            _ => None,
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Slider => "slider",
+            Self::Knob => "knob",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Ui {
     descriptor: &'static Descriptor,
     pages: Vec<Page>,
     actions: Vec<Action>,
+    theme: Option<Theme>,
+    widgets: BTreeMap<String, Widget>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -108,6 +166,14 @@ impl Ui {
         &self.actions
     }
 
+    pub fn theme(&self) -> Option<Theme> {
+        self.theme
+    }
+
+    pub fn widgets(&self) -> impl Iterator<Item = (&str, Widget)> {
+        self.widgets.iter().map(|(key, &widget)| (key.as_str(), widget))
+    }
+
     /// Every engine control must be visible exactly once across all pages.
     /// Action instructions can affect only validated live controls.
     pub fn decode(descriptor: &'static Descriptor, text: &str) -> Result<Self, Error> {
@@ -115,9 +181,13 @@ impl Ui {
             return Err(Error::Capacity);
         }
         let mut lines = text.lines();
-        if lines.next() != Some("ROVE-UI 1") {
-            return Err(Error::Format);
-        }
+        let visual = match lines.next() {
+            Some("ROVE-UI 1") => false,
+            Some("ROVE-UI 2") => true,
+            _ => return Err(Error::Format),
+        };
+        let mut theme = None;
+        let mut widgets = BTreeMap::new();
         let mut pages = Vec::new();
         let mut actions = Vec::new();
         let mut controls = BTreeSet::new();
@@ -135,9 +205,25 @@ impl Ui {
                     descriptor,
                     pages,
                     actions,
+                    theme,
+                    widgets,
                 });
             }
-            if line.starts_with("page ") {
+            if visual && line.starts_with("theme ") {
+                if theme.is_some() {
+                    return Err(Error::Duplicate);
+                }
+                theme = Some(Theme::parse(&line[6..]).ok_or(Error::Format)?);
+            } else if visual && line.starts_with("widget ") {
+                let (key, widget) = line[7..].split_once(' ').ok_or(Error::Format)?;
+                if descriptor.control(key).is_none() {
+                    return Err(Error::UnknownControl);
+                }
+                let widget = Widget::parse(widget).ok_or(Error::Format)?;
+                if widgets.insert(key.to_owned(), widget).is_some() {
+                    return Err(Error::Duplicate);
+                }
+            } else if line.starts_with("page ") {
                 if pages.len() >= MAX_PAGES {
                     return Err(Error::Capacity);
                 }
@@ -216,7 +302,14 @@ impl Ui {
     }
 
     pub fn encode(&self) -> String {
-        let mut text = String::from("ROVE-UI 1\n");
+        let visual = self.theme.is_some() || !self.widgets.is_empty();
+        let mut text = String::from(if visual { "ROVE-UI 2\n" } else { "ROVE-UI 1\n" });
+        if let Some(theme) = self.theme {
+            let _ = writeln!(text, "theme {}", theme.key());
+        }
+        for (key, widget) in self.widgets() {
+            let _ = writeln!(text, "widget {key} {}", widget.key());
+        }
         for page in &self.pages {
             let _ = writeln!(text, "page {} {}", page.id, page.title);
             for key in &page.controls {

@@ -36,6 +36,12 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
                 .get(registry, id, release.parse().map_err(|_| USAGE.to_owned())?)
                 .map_err(|e| format!("{e:?}"))?;
             if let Some(ui) = cartridge.ui() {
+                if let Some(theme) = ui.theme() {
+                    println!("theme\t{}", theme.key());
+                }
+                for (key, widget) in ui.widgets() {
+                    println!("widget\t{key}\t{}", widget.key());
+                }
                 for page in ui.pages() {
                     println!("page\t{}\t{}", page.id, page.title);
                     for key in &page.controls {

@@ -3,7 +3,7 @@ use rove_runtime::{author, cartridge_store::read_package, registry::Registry};
 use std::{fs::OpenOptions, io::Write, path::Path};
 
 pub const USAGE: &str =
-    "author <catalog | check SOURCE | export SOURCE OUTPUT.roveapp | test PACKAGE.roveapp | audition SOURCE NOTE OUTPUT.wav>";
+    "author <catalog | inspect SOURCE | check SOURCE | export SOURCE OUTPUT.roveapp | test PACKAGE.roveapp | audition SOURCE NOTE OUTPUT.wav>";
 
 fn report(r: author::Report) {
     println!(
@@ -33,6 +33,11 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
                     );
                 }
             }
+        }
+        [cmd, source] if cmd == "inspect" => {
+            let source = author::read_source(Path::new(source)).map_err(|e| format!("{e:?}"))?;
+            author::compile(registry, &source).map_err(|e| format!("{e:?}"))?;
+            print!("{source}");
         }
         [cmd, source] if cmd == "check" => {
             let source = author::read_source(Path::new(source)).map_err(|e| format!("{e:?}"))?;

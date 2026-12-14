@@ -1,0 +1,33 @@
+ROVE-CARTRIDGE 2
+id amber_envelope
+release 1
+host 1
+title Amber Envelope
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+adsr 1
+attack=0.15
+decay=0.4
+sustain=0.65
+release=0.5
+ui
+ROVE-UI 2
+theme amber
+widget attack knob
+widget decay knob
+widget release knob
+page onset Onset
+control attack
+control decay
+end
+page tail Tail
+control sustain
+control release
+end
+action snap Snap
+set attack 0
+set decay 0.2
+end
+end-ui

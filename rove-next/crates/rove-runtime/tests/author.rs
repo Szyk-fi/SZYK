@@ -160,7 +160,7 @@ fn draft_audition_renders_without_installation_and_refuses_overwrite() {
     assert_eq!(rows.lines().count(), 251);
     assert!(rows.lines().skip(1).any(|line| line
         .split('\t')
-        .last()
+        .next_back()
         .and_then(|v| v.parse::<f32>().ok())
         .is_some_and(|v| v > 0.5)));
     let bytes = fs::read(&wav).expect("wav");
