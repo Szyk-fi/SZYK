@@ -2,8 +2,7 @@
 use crate::{
     audition::{self, Audition},
     cartridge::{self, Cartridge, Icon, MAX_BYTES},
-    cartridge_preset,
-    cartridge_ui,
+    cartridge_preset, cartridge_ui,
     registry::{Registry, RegistryError},
 };
 use std::{
@@ -39,7 +38,12 @@ pub fn compile(registry: &Registry, source: &str) -> Result<Cartridge, Error> {
     if lines.next() != Some(MAGIC) {
         return Err(Error::Format);
     }
-    let mut field = |key| lines.next().and_then(|line| line.strip_prefix(key)).ok_or(Error::Format);
+    let mut field = |key| {
+        lines
+            .next()
+            .and_then(|line| line.strip_prefix(key))
+            .ok_or(Error::Format)
+    };
     let id = field("id ")?;
     let release = field("release ")?.parse().map_err(|_| Error::Format)?;
     let title = field("title ")?;
@@ -55,8 +59,13 @@ pub fn compile(registry: &Registry, source: &str) -> Result<Cartridge, Error> {
     };
     let mut controls = Vec::new();
     for line in defaults.lines() {
-        let (key, value) = line.strip_prefix("default ").and_then(|s| s.split_once('=')).ok_or(Error::Format)?;
-        if controls.len() >= 256 { return Err(Error::TooLarge); }
+        let (key, value) = line
+            .strip_prefix("default ")
+            .and_then(|s| s.split_once('='))
+            .ok_or(Error::Format)?;
+        if controls.len() >= 256 {
+            return Err(Error::TooLarge);
+        }
         controls.push((key, value.parse::<f32>().map_err(|_| Error::Format)?));
     }
     let state = registry.defaults(engine).map_err(Error::Registry)?;
@@ -84,11 +93,16 @@ pub struct Report {
 fn check_output(audition: &Audition) -> Result<(), Error> {
     let (left, right) = audition.audio.channels();
     let metrics = audition.audio.metrics();
-    if left.len() != 96000 || right.len() != left.len()
-        || !metrics.peak.is_finite() || metrics.peak > 0.95
+    if left.len() != 96000
+        || right.len() != left.len()
+        || !metrics.peak.is_finite()
+        || metrics.peak > 0.95
         || !metrics.rms.is_finite()
         || audition.waveform.len() != audition::POINTS
-        || !audition.waveform.iter().all(|&(lo, hi)| lo.is_finite() && hi.is_finite() && lo <= hi)
+        || !audition
+            .waveform
+            .iter()
+            .all(|&(lo, hi)| lo.is_finite() && hi.is_finite() && lo <= hi)
         || (audition.signal_only && metrics.peak != 0.0)
     {
         return Err(Error::InvalidOutput);
@@ -107,10 +121,19 @@ pub fn test(registry: &Registry, package: &Cartridge) -> Result<Report, Error> {
     let mut action_count = 0;
     if let Some(ui) = package.ui() {
         for action in ui.actions() {
-            let state = ui.execute(&action.id, &package.launch()).map_err(Error::Action)?;
-            let candidate = Cartridge::new(package.id(), package.release(), package.title(), package.icon(), state)
-                .map_err(Error::Package)?;
-            let result = audition::render_package(registry, &candidate, 69, &[]).map_err(Error::Audition)?;
+            let state = ui
+                .execute(&action.id, &package.launch())
+                .map_err(Error::Action)?;
+            let candidate = Cartridge::new(
+                package.id(),
+                package.release(),
+                package.title(),
+                package.icon(),
+                state,
+            )
+            .map_err(Error::Package)?;
+            let result =
+                audition::render_package(registry, &candidate, 69, &[]).map_err(Error::Audition)?;
             check_output(&result)?;
             action_count += 1;
         }
@@ -126,12 +149,22 @@ pub fn test(registry: &Registry, package: &Cartridge) -> Result<Report, Error> {
 }
 
 pub fn read_source(path: &Path) -> Result<String, Error> {
-    if !fs::symlink_metadata(path).map_err(Error::Io)?.file_type().is_file() {
+    if !fs::symlink_metadata(path)
+        .map_err(Error::Io)?
+        .file_type()
+        .is_file()
+    {
         return Err(Error::Format);
     }
     let mut bytes = Vec::new();
-    File::open(path).map_err(Error::Io)?.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(Error::Io)?;
-    if bytes.len() > MAX_BYTES { return Err(Error::TooLarge); }
+    File::open(path)
+        .map_err(Error::Io)?
+        .take(MAX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(Error::Io)?;
+    if bytes.len() > MAX_BYTES {
+        return Err(Error::TooLarge);
+    }
     String::from_utf8(bytes).map_err(|_| Error::Format)
 }
 
@@ -143,11 +176,20 @@ pub fn export(registry: &Registry, source: &str, path: &Path) -> Result<Report, 
     }
     let package = compile(registry, source)?;
     let report = test(registry, &package)?;
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let id = TEMP.fetch_add(1, Ordering::Relaxed);
     let temp = parent.join(format!(".rove-author-{}-{id}.tmp", std::process::id()));
-    let mut file = OpenOptions::new().write(true).create_new(true).open(&temp).map_err(Error::Io)?;
-    let result = file.write_all(package.encode().as_bytes()).and_then(|()| file.sync_all());
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(Error::Io)?;
+    let result = file
+        .write_all(package.encode().as_bytes())
+        .and_then(|()| file.sync_all());
     drop(file);
     let result = result.and_then(|()| fs::hard_link(&temp, path));
     let _ = fs::remove_file(temp);

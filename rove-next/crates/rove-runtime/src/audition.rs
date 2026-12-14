@@ -33,7 +33,8 @@ pub fn render(
     note: u8,
     controls: &[(&str, f32)],
 ) -> Result<Audition, Error> {
-    let package = store.get(registry, id, release)
+    let package = store
+        .get(registry, id, release)
         .map_err(|error| Error::Launcher(launcher::Error::Store(error)))?;
     render_package(registry, &package, note, controls)
 }

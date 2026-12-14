@@ -1,18 +1,32 @@
-use rove_runtime::{author, builtins, cartridge_store::{read_package, Store}};
-use std::{fs, path::PathBuf, process::Command, sync::atomic::{AtomicU64, Ordering}};
+use rove_runtime::{
+    author, builtins,
+    cartridge_store::{read_package, Store},
+};
+use std::{
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::atomic::{AtomicU64, Ordering},
+};
 const SOURCE: &str = include_str!("../../../app-maker/examples/pulse_envelope.rovesrc");
 static TEMP: AtomicU64 = AtomicU64::new(0);
 
 struct Dir(PathBuf);
 impl Dir {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!("rove-author-test-{}-{}", std::process::id(), TEMP.fetch_add(1, Ordering::Relaxed)));
+        let path = std::env::temp_dir().join(format!(
+            "rove-author-test-{}-{}",
+            std::process::id(),
+            TEMP.fetch_add(1, Ordering::Relaxed)
+        ));
         fs::create_dir(&path).expect("directory");
         Self(path)
     }
 }
 impl Drop for Dir {
-    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 #[test]
@@ -71,17 +85,31 @@ fn cli_export_is_create_only_and_import_requires_explicit_install() {
     let store_dir = dir.0.join("installed");
     fs::write(&source, SOURCE).expect("source");
     let store = Store::open(&store_dir).expect("store");
-    let run = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_rove-runtime")).args(args).output().expect("run");
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+            .args(args)
+            .output()
+            .expect("run")
+    };
     let s = source.to_str().expect("path");
     let p = output.to_str().expect("path");
     let catalog = run(&["author", "catalog"]);
     assert!(catalog.status.success());
-    assert!(String::from_utf8_lossy(&catalog.stdout).contains("parameter\tadsr\tattack\tAttack\tLive\t"));
+    assert!(String::from_utf8_lossy(&catalog.stdout)
+        .contains("parameter\tadsr\tattack\tAttack\tLive\t"));
     let checked = run(&["author", "check", s]);
-    assert!(checked.status.success(), "{}", String::from_utf8_lossy(&checked.stderr));
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
     assert!(!output.exists());
     let exported = run(&["author", "export", s, p]);
-    assert!(exported.status.success(), "{}", String::from_utf8_lossy(&exported.stderr));
+    assert!(
+        exported.status.success(),
+        "{}",
+        String::from_utf8_lossy(&exported.stderr)
+    );
     assert_eq!(exported.stdout, b"tested\t96000\tcv\t0\t0\t2\n");
     let original = fs::read(&output).expect("file");
     assert!(!run(&["author", "export", s, p]).status.success());
@@ -89,7 +117,15 @@ fn cli_export_is_create_only_and_import_requires_explicit_install() {
     assert!(run(&["author", "test", p]).status.success());
     assert!(store.list(&registry).expect("list").is_empty());
     let package = read_package(&registry, &output).expect("package");
-    store.install(&registry, &package).expect("explicit install");
+    store
+        .install(&registry, &package)
+        .expect("explicit install");
     assert_eq!(store.list(&registry).expect("list").len(), 1);
-    assert_eq!(store.get(&registry, "pulse_envelope", 1).expect("installed").encode(), package.encode());
+    assert_eq!(
+        store
+            .get(&registry, "pulse_envelope", 1)
+            .expect("installed")
+            .encode(),
+        package.encode()
+    );
 }
