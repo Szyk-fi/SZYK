@@ -460,6 +460,9 @@ struct SessionStudio: View {
     }
 
     @StateObject private var model: SessionStudioModel
+    private let runtime: String
+    private let store: String
+    @State private var samplerOpen = false
     @Environment(\.dismiss) private var dismiss
     @State private var surface = Surface.home
     @State private var patchFrom = UInt64.max
@@ -473,6 +476,8 @@ struct SessionStudio: View {
     @State private var restoreOnRestart = false
 
     init(runtime: String, store: String, tiles: [Tile]) {
+        self.runtime = runtime
+        self.store = store
         _model = StateObject(wrappedValue: SessionStudioModel(runtime: runtime, store: store, tiles: tiles))
     }
 
@@ -536,6 +541,9 @@ struct SessionStudio: View {
             .onAppear { model.start(); model.refreshCatalog() }
             .onDisappear { model.stop() }
             .interactiveDismissDisabled(model.deploymentBusy)
+            .sheet(isPresented: $samplerOpen, onDismiss: { model.refreshCatalog() }) {
+                SamplerStudio(runtime: runtime, store: store)
+            }
             .confirmationDialog(restoreOnRestart ? "Restore saved recovery and discard unsaved session?" :
                                 "Restart and discard unsaved live session?", isPresented: $confirmRestart) {
                 Button(restoreOnRestart ? "Restore" : "Restart", role: .destructive) {
@@ -562,6 +570,7 @@ struct SessionStudio: View {
                     }
                 }
                 Button("REFRESH LIBRARY") { model.refreshCatalog() }
+                Button("SAMPLER STUDIO") { samplerOpen = true }
                 if model.deploymentBusy { ProgressView().controlSize(.small) }
             }.disabled(model.deploymentBusy)
             if !model.deploymentStatus.isEmpty {

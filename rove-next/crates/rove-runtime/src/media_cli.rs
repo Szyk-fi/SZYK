@@ -11,7 +11,7 @@ use std::{
 };
 
 pub const USAGE: &str =
-    "media <import STORE ID INPUT.wav | list STORE | bank-check STORE BANK.rovebank>";
+    "media <import STORE ID INPUT.wav | list STORE | waveform STORE ID CHECKSUM | bank-check STORE BANK.rovebank>";
 
 fn report(asset: Asset) {
     println!(
@@ -34,6 +34,23 @@ pub fn run(args: &[String]) -> Result<(), String> {
             let store = MediaStore::open(Path::new(root)).map_err(error)?;
             for asset in store.list().map_err(error)? {
                 report(asset);
+            }
+        }
+        [cmd, root, id, hash] if cmd == "waveform" => {
+            let store = MediaStore::open(Path::new(root)).map_err(error)?;
+            let checksum = u64::from_str_radix(hash, 16).map_err(error)?;
+            let sample = store.resolve(id, checksum).map_err(error)?;
+            let frames = sample.frames();
+            let columns = frames.len().min(256);
+            println!("waveform\t{}\t{}\t{}", sample.rate(), frames.len(), columns);
+            for index in 0..columns {
+                let start = index * frames.len() / columns;
+                let end = (index + 1) * frames.len() / columns;
+                let (lo, hi) = frames[start..end]
+                    .iter()
+                    .flatten()
+                    .fold((0.0_f32, 0.0_f32), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+                println!("point\t{lo}\t{hi}");
             }
         }
         [cmd, root, path] if cmd == "bank-check" => {

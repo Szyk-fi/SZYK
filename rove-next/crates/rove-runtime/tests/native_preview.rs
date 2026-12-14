@@ -22,6 +22,8 @@ fn native_preview_typechecks_against_macos_sdk() {
         .arg(source.with_file_name("ArtworkCanvas.swift"))
         .arg(source.with_file_name("SessionPipe.swift"))
         .arg(source.with_file_name("SessionStudio.swift"))
+        .arg(source.with_file_name("SampleBankDraft.swift"))
+        .arg(source.with_file_name("SamplerStudio.swift"))
         .output()
         .expect("macOS SDK");
     assert!(
@@ -149,5 +151,39 @@ fn native_launcher_preserves_persistent_data_and_isolates_test_runs() {
         output.status.success(),
         "{}",
         String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn native_sample_bank_draft_validates_references_and_ranges() {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../simulator/macos");
+    let dir = std::env::temp_dir().join(format!("rove-sample-draft-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).expect("temporary directory");
+    let binary = dir.join("sample-draft-tests");
+    let output = std::process::Command::new("xcrun")
+        .args(["swiftc", "-parse-as-library"])
+        .arg(source.join("SampleBankDraft.swift"))
+        .arg(source.join("SampleBankDraftTests.swift"))
+        .arg("-o")
+        .arg(&binary)
+        .output()
+        .expect("Swift compiler");
+    let result = if output.status.success() {
+        Some(std::process::Command::new(&binary).output().expect("tests"))
+    } else {
+        None
+    };
+    std::fs::remove_dir_all(dir).expect("cleanup");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result = result.expect("test result");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
     );
 }
