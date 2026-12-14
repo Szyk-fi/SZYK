@@ -1,0 +1,13 @@
+ROVE-CARTRIDGE 1
+id stereo_delay
+release 1
+host 1
+title Stereo Delay
+icon delay
+layout both
+mode builtin
+ROVE-PRESET 1
+stereo_delay 1
+time_ms=250
+feedback=0.35
+mix=0.5

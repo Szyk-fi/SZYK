@@ -1,0 +1,13 @@
+ROVE-CARTRIDGE 1
+id stereo_reverb
+release 1
+host 1
+title Stereo Reverb
+icon reverb
+layout both
+mode builtin
+ROVE-PRESET 1
+stereo_reverb 1
+decay_seconds=2.5
+damping=0.25
+mix=0.4

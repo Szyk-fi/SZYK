@@ -1,0 +1,11 @@
+ROVE-CARTRIDGE 1
+id reference_poly
+release 1
+host 1
+title Reference Poly
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+reference_poly 1
+gain=0.5

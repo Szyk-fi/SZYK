@@ -1,5 +1,7 @@
 //! Control-plane application infrastructure. No device or UI host yet.
 pub mod builtins;
+pub mod cartridge;
+pub mod cartridge_store;
 pub mod combined_session;
 pub mod patch;
 pub mod preset;

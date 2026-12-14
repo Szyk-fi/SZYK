@@ -1,0 +1,14 @@
+ROVE-CARTRIDGE 1
+id adsr
+release 1
+host 1
+title ADSR
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+adsr 1
+attack=0.3
+decay=0.55
+sustain=0.7
+release=0.55
