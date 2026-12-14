@@ -1,0 +1,19 @@
+upstream_path	platform	license_preliminary	legacy_bridge	capabilities	rove_next_status
+beads	STM32H7	MIT candidate	beads	granular synthesis, texture, recording media	not-ported
+braids	STM32F1	MIT	braids	macro oscillator, fixed-point synthesis	not-ported
+branches	AVR	GPL-3.0	none	Bernoulli gate, routing	license-review
+clouds	STM32F4	MIT	clouds	granular, spectral, buffer and delay processing	not-ported
+edges	AVR	GPL-3.0	none	chiptune oscillator and digital voice	license-review
+elements	STM32F4	MIT	elements	modal and physical-model synthesis	not-ported
+frames	STM32F1	MIT	frames	keyframe modulation and mixing	not-ported
+grids	AVR	GPL-3.0	none	topographic percussion sequencing	license-review
+marbles	STM32F4	MIT	marbles	random gates and CV, quantization	not-ported
+peaks	STM32F1	MIT	peaks	envelopes, LFO and percussion	not-ported
+plaits	STM32F3	MIT	plaits	multi-model oscillator and synth voice	not-ported
+rings	STM32F4	MIT	rings	resonators, strings and sympathetic voices	not-ported
+stages	STM32F3	MIT	stages	segment and envelope generator	not-ported
+streams	STM32F1	MIT	streams	dynamics and analog-control behavior	not-ported
+tides	STM32F1	MIT	tides1	function generator and oscillator	not-ported
+tides2	STM32F3	MIT	tides	polyphase function generator	not-ported
+warps	STM32F4	MIT	none	cross-modulation, vocoding, wavefolding	not-ported
+yarns	STM32F1	MIT	yarns	MIDI/CV, arpeggiation and sequencing	not-ported

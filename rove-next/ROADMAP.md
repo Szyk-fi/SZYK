@@ -29,6 +29,10 @@ Goal: a usable development build with installable, playable, independently testa
 
 No fixed commercial launch date is part of this backlog. Owner dependency review, actual Mac testing and target hardware availability are explicit blockers. Update task status from measured evidence, not number of commits.
 
+## Shared Mutable Instruments DSP direction
+
+Replace the isolated Plaits-first port with a shared upstream DSP program. Preserve the existing ROVE Next architecture and quality gates. The 18-directory firmware inventory and first stmlib primitives are tracked in specs/mutable-dsp.md and migration/mutable-instruments-inventory.tsv. Continue the Foundry acceptance work in parallel with shared primitives; full native module integration requires the appropriate license, resource and dependency review.
+
 ## Next work in dependency order
 
 1. Native startup confirmed by owner. Continue actual Mac lab acceptance for usability, sound, hot-unplug and latency; fix any issues. CI SDK type checking is not a GUI test.

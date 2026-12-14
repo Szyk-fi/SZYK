@@ -1,0 +1,93 @@
+# Shared upstream DSP program
+
+Owner direction: reuse the Mutable Instruments DSP architecture across ROVE
+instead of migrating Plaits as a standalone application first.
+
+## Pinned upstream evidence
+
+- https://github.com/pichenettes/eurorack/tree/f4cfa7697095a28d292bff758beb51deb49b5a86
+- https://github.com/pichenettes/stmlib/tree/e3bd7c9cc00e4364166f9905c0509b6ffd0535ec
+- The legacy repository's vendor/eurorack gitlink matches that Eurorack
+  revision; its stmlib gitlink matches the shared library revision.
+- See migration/mutable-instruments-inventory.tsv for 18 firmware directories
+  with C/C++ source, including both generations of Tides. The preliminary
+  license classification follows upstream README and per-module makefiles;
+  individual source and bundled resource notices must still be audited.
+- Legacy vendor/bridge and root build.rs already provide adapters for 14
+  firmware directories (13 module families). These are reference implementations,
+  not verified ROVE Next builds. Reuse their rate, block, calibration and
+  parameter contracts only after review. The inventory excludes fork variants.
+- Upstream README distinguishes AVR GPLv3, STM32F MIT, and hardware CC BY-SA
+  3.0. Beads uses STM32H7 and has MIT notices in DSP; inspect all files.
+  Branches, Edges and Grids are held for licensing review; do not copy their
+  source into the proprietary product without a reviewed distribution plan.
+- Original author Emilie Gillet requests derivative products avoid Mutable
+  Instruments branding and recommends new module names.
+
+## Implementation boundary
+
+Keep ROVE's existing SDK, transport, graph, storage, lifecycle and quality
+harness. Do not copy upstream hardware drivers, display UI, bootloaders,
+flashing or calibration code into the audio runtime. The shared primitive
+layer belongs to rove-dsp (no_std, no allocator, no dependencies, safe Rust).
+Module-specific voice, scratch memory and resampling belong in rove-audio.
+Trusted host registration belongs in runtime. Cartridge and App Maker
+authors may access only explicitly validated engine capabilities, never
+arbitrary pointers, native code or firmware binaries.
+
+First slice: stmlib random generator, gate flags, HysteresisQuantizer2,
+HysteresisFilter, PolyBLEP and integrated BLEP, and additive parameter
+interpolation. Original MIT notices preserved. The random generator is
+instance-owned (upstream global state is unsuitable for independent
+cartridges). Float unit conversion preserves upstream rounding to 1.0.
+Normalized quantizer input, bounded hysteresis, invalid-value rejection,
+and explicit finite interpolation lifetime are deliberate host contracts.
+Interpolation does not replace ROVE's existing exact-endpoint Ramp.
+Tests use formula-derived reference vectors; independent full C++ DSP
+reference renders remain a separate gate.
+
+## Migration order
+
+1. Shared stmlib oscillators, filters, delay interpolation, LUT units, FFT,
+   resampling, allocation-free memory interfaces and voice utilities.
+2. Synthesis: Plaits and Braids; then shared resonators, Rings and Elements.
+3. Texture/processing: Clouds and Beads; Warps, Streams and effects.
+4. Modulation/control: both Tides generations, Stages, Peaks, Marbles,
+   Frames and Yarns, using shared ROVE transport and graph where appropriate.
+5. Analog-only modules: original digital equivalents with measured transfer
+   functions where relevant; no claim to import nonexistent firmware DSP.
+6. License-reviewed AVR functions: Branches, Edges and Grids. Consider
+   independently designed equivalents or compliant distribution only after
+   owner review; no automatic license exemption.
+7. App Maker primitives, native cartridge surfaces, interoperation and
+   independent reference renders for every migrated engine.
+
+Do not rewrite all firmware one module at a time without sharing reusable
+primitives. Preserve algorithm semantics, dual outputs, model indices,
+gate transitions and original sample-rate assumptions. Every engine needs
+per-instance RNG, scratch memory and state, bounded event queues, explicit
+ports and stable parameter metadata. Exact block sizes, conversion latency,
+sample-rate handling, model changes and resource cost must be validated.
+
+## Native upstream build alternative (not approved)
+
+Compiling upstream C++ with a single audited adapter may accelerate the
+large synthesis engines relative to a Rust port. Existing root C++ bridges
+are useful for independent comparison but are not an approved runtime FFI.
+A new native adapter/build dependency, any Cargo changes, native memory
+safety and real-time instrumentation, and any Rust FFI safety exception
+require explicit owner review. Do not bypass these by putting C++ in an
+unreviewed build script. Until that review, continue safe-Rust primitives
+and upstream evidence collection. No harness change is part of this slice.
+
+## Acceptance
+
+Per primitive: formula vectors, invalid inputs, deterministic state,
+partition invariance where applicable. Per full module: compare against
+pinned upstream C++ for all supported models, main/aux channels, parameter
+sweeps, note/gate behavior and state isolation; include native block
+adaptation and 48 kHz host latency. Assert no callback allocation, locks or
+IO; measure worst-case and percentiles at 48 kHz / 128 samples (2.667 ms)
+on target RK3588S2, with multiple active instances. Test cartridge install,
+suspend, restore, automation, and routing. No completion or performance
+claim based solely on a successful compile.
