@@ -10,6 +10,7 @@
 
 pub mod biquad;
 pub mod delay;
+pub mod dynamics;
 pub mod envelope;
 pub mod filter;
 pub mod lfo;
