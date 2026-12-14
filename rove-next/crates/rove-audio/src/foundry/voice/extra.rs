@@ -164,7 +164,6 @@ struct Glitch {
     lvl: f32,
 }
 
-
 #[derive(Clone, Copy, Default)]
 enum Kind {
     #[default]

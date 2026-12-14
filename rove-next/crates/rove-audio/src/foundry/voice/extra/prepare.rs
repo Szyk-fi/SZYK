@@ -11,7 +11,17 @@ impl Extra {
         let nyq = sr * 0.45;
         self.eng = match hit.source {
             Source::String => {
-                let mut s = KString { kind: if m < 0.34 { 0 } else if m < 0.67 { 1 } else { 2 }, amount: grit, ..KString::default() };
+                let mut s = KString {
+                    kind: if m < 0.34 {
+                        0
+                    } else if m < 0.67 {
+                        1
+                    } else {
+                        2
+                    },
+                    amount: grit,
+                    ..KString::default()
+                };
                 let f0 = freq * 2f32.powf(-(size - 0.5));
                 s.len = (sr / f0).clamp(4.0, (BUF - 4) as f32);
                 let t60 = (0.25 + 4.0 * size) * (1.0 - 0.9 * damp);
@@ -19,7 +29,16 @@ impl Extra {
                 s.b = 0.15 + 0.35 * damp;
                 if s.kind == 0 {
                     let a = -(0.25 + 0.5 * grit);
-                    s.ap = [Ap1 { a, ..Ap1::default() }, Ap1 { a, ..Ap1::default() }];
+                    s.ap = [
+                        Ap1 {
+                            a,
+                            ..Ap1::default()
+                        },
+                        Ap1 {
+                            a,
+                            ..Ap1::default()
+                        },
+                    ];
                 }
                 s.th = 0.12 * vel.max(0.2) * (1.0 - 0.7 * grit);
                 s.rbp.set(2600.0 + 1800.0 * rng.uni(), 6.0, sr);
@@ -75,7 +94,17 @@ impl Extra {
                 Kind::Metal(mt)
             }
             Source::Friction => {
-                let mut f = Friction { kind: if m < 0.34 { 0 } else if m < 0.67 { 1 } else { 2 }, grit, ..Friction::default() };
+                let mut f = Friction {
+                    kind: if m < 0.34 {
+                        0
+                    } else if m < 0.67 {
+                        1
+                    } else {
+                        2
+                    },
+                    grit,
+                    ..Friction::default()
+                };
                 f.dur = ((0.08 + 1.4 * size) * sr) as u32;
                 match f.kind {
                     0 => {
@@ -104,7 +133,10 @@ impl Extra {
                 Kind::Fric(f)
             }
             Source::Spring => {
-                let mut sp = Spring { can: m >= 0.5, ..Spring::default() };
+                let mut sp = Spring {
+                    can: m >= 0.5,
+                    ..Spring::default()
+                };
                 let t60 = (0.3 + 3.0 * size) * (1.0 - 0.9 * damp);
                 if sp.can {
                     sp.d1 = (sr / freq).clamp(4.0, (BUF2 / 2 - 4) as f32 / 1.47);
@@ -116,7 +148,10 @@ impl Extra {
                     sp.d1 = (d * sr).clamp(8.0, (BUF - 4) as f32);
                     sp.d2 = 0.0;
                     let a = 0.55 + 0.2 * grit;
-                    sp.ap.fill(Ap1 { a, ..Ap1::default() });
+                    sp.ap.fill(Ap1 {
+                        a,
+                        ..Ap1::default()
+                    });
                     sp.drive = 1.0;
                 }
                 sp.g = 10f32.powf(-3.0 * sp.d1 / (t60 * sr));
@@ -128,7 +163,10 @@ impl Extra {
                 Kind::Spring(sp)
             }
             Source::Glitch => {
-                let mut g = Glitch { wave: ((m * 4.0) as u8).min(3), ..Glitch::default() };
+                let mut g = Glitch {
+                    wave: ((m * 4.0) as u8).min(3),
+                    ..Glitch::default()
+                };
                 g.slice = (((0.004 + 0.08 * size) * sr) as u32).clamp(16, BUF as u32 - 1);
                 g.reps = 1 + (damp * 7.0).round() as u32;
                 g.inc = freq / sr;

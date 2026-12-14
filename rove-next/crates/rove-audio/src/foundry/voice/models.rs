@@ -100,4 +100,3 @@ impl Thump {
         (s * self.drive).tanh() / self.drive.tanh() * velocity * 0.9
     }
 }
-

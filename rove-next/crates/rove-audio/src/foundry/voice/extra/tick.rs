@@ -45,9 +45,12 @@ impl Extra {
                         // regular (chaos 0) to exponential gaps (Poisson: Geiger counter, crackle)
                         d.next += d.period * ((1.0 - d.chaos) + d.chaos * -u.ln());
                         let dens = (1.0 - d.t as f32 / d.win as f32).powf(d.fade);
-                        imp = (0.5 + 0.5 * rng.uni()) * dens * if rng.next() & 1 == 0 { 1.0 } else { -1.0 };
+                        imp = (0.5 + 0.5 * rng.uni())
+                            * dens
+                            * if rng.next() & 1 == 0 { 1.0 } else { -1.0 };
                         if d.chaos > 0.05 {
-                            let f = (d.base * 2f32.powf(d.chaos * 1.5 * rng.bi())).clamp(40.0, sr * 0.45);
+                            let f = (d.base * 2f32.powf(d.chaos * 1.5 * rng.bi()))
+                                .clamp(40.0, sr * 0.45);
                             d.bp.set(f, d.q, sr);
                         }
                     }
@@ -76,13 +79,21 @@ impl Extra {
                 // the gesture: a rise and fall over its length (a hand that speeds up and slows down). The square root
                 // gets the hand moving within a few milliseconds, as a stroke does, rather than easing in from rest
                 let u = (t as f32 / f.dur.max(1) as f32).min(1.0);
-                let gest = if t < f.dur { (PI * u).sin().max(0.0).sqrt() } else { 0.0 };
+                let gest = if t < f.dur {
+                    (PI * u).sin().max(0.0).sqrt()
+                } else {
+                    0.0
+                };
                 // friction is driven, not struck: noise through a resonant band, ridges through a comb, slips that fall
                 // in step with a body mode all pile up (a squeal) to several times one event's ring. The sum saturates
                 // rather than running past full scale. The gains are chosen by test (peak < 1), not by ear.
                 let y = match f.kind {
                     0 => {
-                        f.env = if (t as f32) * f.att < 1.0 { t as f32 * f.att } else { fz(f.env * f.dec) };
+                        f.env = if (t as f32) * f.att < 1.0 {
+                            t as f32 * f.att
+                        } else {
+                            fz(f.env * f.dec)
+                        };
                         let n = rng.bi();
                         let (_, b1, _) = f.f1.tick(n);
                         let (_, b2, _) = f.f2.tick(n);

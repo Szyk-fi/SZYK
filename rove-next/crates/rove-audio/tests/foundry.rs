@@ -117,7 +117,10 @@ fn delay_sources_retrigger_without_allocations_or_stale_history() {
     for index in 5..11 {
         let source = Source::from_index(index).expect("source");
         for material in [0.1, 0.5, 0.9] {
-            let h = Hit { material, ..hit(source) };
+            let h = Hit {
+                material,
+                ..hit(source)
+            };
             let mut used = Voice::default();
             let mut clean = Voice::default();
             assert!(used.trigger(Hit { seed: 1, ..h }, 48000));
