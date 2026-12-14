@@ -21,13 +21,17 @@ pub enum ProjectError {
     InvalidDestination,
     DuplicateConnection,
     Cycle,
+    DuplicateInstance,
+    InvalidInstanceId,
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Project {
     instances: BTreeMap<InstanceId, State>,
     connections: BTreeSet<Connection>,
     next_id: InstanceId,
+    input: Option<InstanceId>,
+    output: Option<InstanceId>,
 }
 
 impl Project {
@@ -44,6 +48,55 @@ impl Project {
         self.next_id += 1;
         self.instances.insert(id, state);
         Ok(id)
+    }
+
+    pub fn next_id(&self) -> InstanceId {
+        self.next_id
+    }
+
+    pub(crate) fn restore_empty(next_id: InstanceId) -> Self {
+        Self { next_id, ..Self::default() }
+    }
+
+    pub(crate) fn restore_instance(&mut self, id: InstanceId, state: State) -> Result<(), ProjectError> {
+        if id >= self.next_id {
+            return Err(ProjectError::InvalidInstanceId);
+        }
+        if self.instances.contains_key(&id) {
+            return Err(ProjectError::DuplicateInstance);
+        }
+        if self.instances.len() >= MAX_INSTANCES {
+            return Err(ProjectError::Capacity);
+        }
+        self.instances.insert(id, state);
+        Ok(())
+    }
+
+    pub fn input(&self) -> Option<InstanceId> {
+        self.input
+    }
+
+    pub fn output(&self) -> Option<InstanceId> {
+        self.output
+    }
+
+    pub fn set_input(&mut self, input: Option<InstanceId>) -> Result<(), ProjectError> {
+        if let Some(id) = input {
+            let state = self.instances.get(&id).ok_or(ProjectError::UnknownInstance)?;
+            if !state.descriptor().audio_input {
+                return Err(ProjectError::InvalidDestination);
+            }
+        }
+        self.input = input;
+        Ok(())
+    }
+
+    pub fn set_output(&mut self, output: Option<InstanceId>) -> Result<(), ProjectError> {
+        if output.is_some_and(|id| !self.instances.contains_key(&id)) {
+            return Err(ProjectError::UnknownInstance);
+        }
+        self.output = output;
+        Ok(())
     }
 
     pub fn state(&self, id: InstanceId) -> Option<&State> {
@@ -65,6 +118,8 @@ impl Project {
     pub fn remove(&mut self, id: InstanceId) -> Option<State> {
         let state = self.instances.remove(&id)?;
         self.connections.retain(|c| c.from != id && c.to != id);
+        if self.input == Some(id) { self.input = None; }
+        if self.output == Some(id) { self.output = None; }
         Some(state)
     }
 

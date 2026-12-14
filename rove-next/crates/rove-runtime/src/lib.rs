@@ -3,3 +3,4 @@ pub mod builtins;
 pub mod preset;
 pub mod project;
 pub mod registry;
+pub mod session;

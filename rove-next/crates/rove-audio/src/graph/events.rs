@@ -1,7 +1,7 @@
 //! Sample-accurate, bounded parameter automation for a prepared graph.
 use super::{EventReport, Graph};
 use crate::BlockError;
-use rove_bridge::ParameterEvent;
+pub use rove_bridge::ParameterEvent;
 use rove_sdk::midi::NoteEvent;
 
 /// Event relative to the beginning of the supplied audio block.

@@ -1,0 +1,5 @@
+# Project-to-graph compilation
+
+Explicit optional stereo input and selected output instance. Input can only target an audio-input-capable app. Removing an endpoint clears its selection. Prepare builds a new graph in persistent ID order, with an internal input pass-through node and a final 0.95 sample-peak guard. No external input is injected if the input is unselected; missing output is an error. Factory settings initialize each new processor. Live controls map to unique graph-local slots; prepare-only controls return a distinct error. MIDI events validate note capability. Bindings belong to exactly one graph generation; discard old events when replacing the graph. The returned graph does not mutate the source project and is not installed into an existing audio thread. Live-edit acknowledgement and persistent control-state synchronization remain future work.
+
+Tests verify input isolation, note timing, live gain, output selection, invalid endpoints and prepare-only controls. No new dependencies: audio publicly re-exports its graph edge and parameter-event types for the runtime boundary.

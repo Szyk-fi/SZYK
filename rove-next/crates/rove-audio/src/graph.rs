@@ -1,7 +1,8 @@
 //! Prepared stereo graph: block execution for DAGs, sample execution for feedback.
 pub mod events;
 
-use rove_graph::{compile, Edge, GraphError};
+pub use rove_graph::Edge;
+use rove_graph::{compile, GraphError};
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
 #[derive(Debug, PartialEq, Eq)]
