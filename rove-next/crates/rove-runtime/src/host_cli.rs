@@ -15,6 +15,7 @@ use std::{
 };
 
 mod fm_capture;
+mod fm_load;
 mod modulation_catalog;
 mod rhythm_cli;
 use modulation_catalog::modulation_catalog;
@@ -47,6 +48,9 @@ fn command(
 ) -> Result<String, String> {
     if line.starts_with("rhythm-") {
         return rhythm_cli::command(host, line);
+    }
+    if line.starts_with("fm-load ") {
+        return fm_load::command(host, shell, checkpoints, line);
     }
     let fields: Vec<_> = line.split_ascii_whitespace().collect();
     match fields.as_slice() {

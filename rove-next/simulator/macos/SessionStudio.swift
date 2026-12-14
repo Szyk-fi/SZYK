@@ -307,7 +307,7 @@ final class SessionStudioModel: ObservableObject {
                         if !rows[0].hasPrefix("error "), self.autoRecovery,
                            let verb = command.split(separator: " ").first,
                            ["launch", "show", "home", "close", "suspend", "resume", "set",
-                            "action", "strip", "master", "encoder", "fm-algorithm", "ui-action", "load-session",
+                            "action", "strip", "master", "encoder", "fm-algorithm", "fm-load", "ui-action", "load-session",
                             "recover", "audio-connect", "audio-disconnect", "mod-connect", "mod-disconnect", "monitor",
                             "rhythm-bind", "rhythm-load", "rhythm-clear", "rhythm-tempo", "rhythm-context",
                             "rhythm-lane", "rhythm-swing", "rhythm-texture"].contains(String(verb)) {
@@ -562,7 +562,7 @@ struct SessionStudio: View {
                 SamplerStudio(runtime: runtime, store: store)
             }
             .sheet(isPresented: $fmLibraryOpen, onDismiss: { model.refreshCatalog() }) {
-                FmLibraryStudio(runtime: runtime, store: store)
+                FmLibraryStudio(runtime: runtime, store: store, loadIntoSuspended: fmLoadAction)
             }
             .confirmationDialog(restoreOnRestart ? "Restore saved recovery and discard unsaved session?" :
                                 "Restart and discard unsaved live session?", isPresented: $confirmRestart) {
@@ -644,6 +644,22 @@ struct SessionStudio: View {
         }.disabled(!model.running || model.busy)
     }
 
+    private var fmLoadAction: ((FmLibraryVoice) -> Bool)? {
+        guard surface == .controls, let target = model.view, target.fm != nil,
+              model.strips.contains(where: { $0.id == target.instance && !$0.running }) else { return nil }
+        return { voice in
+            guard model.running, !model.busy, let current = model.view,
+                  current.instance == target.instance, current.generation == target.generation,
+                  model.strips.contains(where: { $0.id == target.instance && !$0.running }) else { return false }
+            if let bank = voice.bank, let checksum = voice.checksum {
+                model.send("fm-load \(target.generation) library \(bank) \(checksum) \(voice.index)")
+            } else {
+                model.send("fm-load \(target.generation) factory \(voice.index)")
+            }
+            return true
+        }
+    }
+
     @ViewBuilder private var focusedControls: some View {
         if let view = model.view, let info = model.info,
            let strip = model.strips.first(where: { $0.id == view.instance }) {
@@ -665,7 +681,9 @@ struct SessionStudio: View {
                         }
                         .disabled(!SampleBankDraft.validID(fmCaptureName) || fmCaptureName.utf8.count > 10)
                     }
-                    Text("Save resolved FM settings as a new library voice. Existing patches are never replaced.")
+                    Text(strip.running
+                         ? "Save a voice without replacing any bank. Suspend the instrument to load a different voice."
+                         : "Load a library voice into this suspended instrument, then resume to play.")
                         .font(.caption2).foregroundStyle(.secondary)
                     FmRoutingPanel(routing: fm, accent: CartridgePalette.accent(model.visual?.theme),
                                    selectAlgorithm: { raw in

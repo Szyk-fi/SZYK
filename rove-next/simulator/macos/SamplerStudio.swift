@@ -346,7 +346,7 @@ struct SamplerStudio: View {
 
 
 /// A catalog row retains the immutable bank identity, not merely its title.
-private struct FmLibraryVoice: Identifiable, Hashable, Sendable {
+struct FmLibraryVoice: Identifiable, Hashable, Sendable {
     let bank: String?
     let checksum: String?
     let index: Int
@@ -385,10 +385,11 @@ private struct FmLibraryVoice: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Independent authoring surface; no edits to an already running instrument.
+/// Independent authoring surface; replacement is restricted to suspended instances.
 struct FmLibraryStudio: View {
     let runtime: String
     let store: String
+    var loadIntoSuspended: ((FmLibraryVoice) -> Bool)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var voices: [FmLibraryVoice] = []
     @State private var selection: FmLibraryVoice.ID?
@@ -477,6 +478,18 @@ struct FmLibraryStudio: View {
                 Button("STOP") { player?.stop(); player = nil }
                 Spacer()
                 Button("AUDITION") { audition() }.disabled(busy || selected == nil)
+                if let loadIntoSuspended {
+                    Button("LOAD INTO SUSPENDED") {
+                        guard let voice = selected else { return }
+                        player?.stop()
+                        if loadIntoSuspended(voice) {
+                            dismiss()
+                        } else {
+                            status = "Target changed or host busy. Close and reopen the focused library."
+                        }
+                    }.disabled(busy || selected == nil)
+                    .help("Replace numeric patch settings, preserving gain. Resume explicitly.")
+                }
                 Button("EXPORT") { chooseExport() }.disabled(!canPublish)
                 Button("TEST & INSTALL") { publish(destination: nil) }
                     .buttonStyle(.borderedProminent).disabled(!canPublish)

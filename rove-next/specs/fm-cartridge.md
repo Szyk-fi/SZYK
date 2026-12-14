@@ -151,3 +151,26 @@ routing, performance state and sounding notes are deliberately not included.
 The session also marks successful fm-algorithm edits dirty for automatic
 recovery. Capture performs small control-plane file I/O, not DSP callback
 work; live audio continuity on the target still requires measurement.
+
+## Load a voice into a suspended instance
+
+The trusted host accepts `fm-load GENERATION factory INDEX` and
+`fm-load GENERATION library BANK CHECKSUM INDEX`. The focused instance must
+be FM Six and suspended; no command interrupts a running voice. The library
+root is derived from the trusted checkpoint location. The host validates
+identity and all numeric parameters in a cloned state before committing.
+Imported voices replace all 145 numeric patch fields with explicit overrides.
+Factory loading clears every override and selects the requested factory.
+Gain, cartridge identity, mixer routing and installed files remain unchanged.
+The source bank is immutable. Resume is a separate operator action, with the
+existing performance-subscription behavior of suspend/resume. Loading does
+not restore the original SysEx name in runtime state.
+
+The native library shows LOAD INTO SUSPENDED only when opened from a focused
+suspended FM editor. It sends a generation-scoped command, closes on dispatch
+(not on confirmation), and the host status reports success or failure.
+The command participates in automatic recovery. Tests exercise stale focus,
+running and unrelated instances, invalid checksum/index, exact patch capture,
+factory override removal, retained gain and explicit resume. No new
+dependencies or policy changes. Live replacement preserving held notes
+remains a separate feature.
