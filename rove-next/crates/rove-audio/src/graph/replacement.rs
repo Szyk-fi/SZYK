@@ -8,11 +8,7 @@ impl Graph {
     /// Replace a fully prepared graph, including node count and parameter
     /// bindings. The caller retains the old graph; new nodes start from
     /// their prepared state. Never allocate or destroy a graph here.
-    pub fn replace_prepared(
-        &mut self,
-        next: &mut Graph,
-        frames: u32,
-    ) -> Result<(), BuildError> {
+    pub fn replace_prepared(&mut self, next: &mut Graph, frames: u32) -> Result<(), BuildError> {
         if self.config != next.config {
             return Err(BuildError::IncompatibleRouting);
         }
@@ -22,7 +18,11 @@ impl Graph {
         let anchor = self.last_output;
         std::mem::swap(self, next);
         self.last_output = anchor;
-        self.transition = Some(Transition { anchor, frames, elapsed: 0 });
+        self.transition = Some(Transition {
+            anchor,
+            frames,
+            elapsed: 0,
+        });
         Ok(())
     }
 }
@@ -53,8 +53,16 @@ pub fn channel() -> (Control, Audio) {
     let (send, receive) = RingBuffer::new(1);
     let (return_graph, collect) = RingBuffer::new(1);
     (
-        Control { proposed: send, retired: collect, outstanding: false },
-        Audio { proposed: receive, retired: return_graph, deferred: None },
+        Control {
+            proposed: send,
+            retired: collect,
+            outstanding: false,
+        },
+        Audio {
+            proposed: receive,
+            retired: return_graph,
+            deferred: None,
+        },
     )
 }
 
@@ -97,8 +105,15 @@ impl Audio {
             return Poll::Idle;
         };
         let result = graph.replace_prepared(&mut proposal.graph, proposal.frames);
-        let status = if result.is_ok() { Poll::Installed } else { Poll::Rejected };
-        let retired = Retired { graph: proposal.graph, result };
+        let status = if result.is_ok() {
+            Poll::Installed
+        } else {
+            Poll::Rejected
+        };
+        let retired = Retired {
+            graph: proposal.graph,
+            result,
+        };
         if let Err(PushError::Full(retired)) = self.retired.push(retired) {
             self.deferred = Some(retired);
             return Poll::Deferred;

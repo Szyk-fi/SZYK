@@ -21,9 +21,7 @@ fn pcm(row: &str) -> Vec<f32> {
     let bytes: Vec<_> = fields[4]
         .as_bytes()
         .chunks(2)
-        .map(|pair| {
-            u8::from_str_radix(std::str::from_utf8(pair).expect("ASCII"), 16).expect("hex")
-        })
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).expect("ASCII"), 16).expect("hex"))
         .collect();
     bytes
         .chunks(4)
@@ -33,10 +31,7 @@ fn pcm(row: &str) -> Vec<f32> {
 
 #[test]
 fn operator_pcm_survives_focus_changes_and_session_restore() {
-    let dir = Fixture(std::env::temp_dir().join(format!(
-        "rove-transport-{}",
-        std::process::id()
-    )));
+    let dir = Fixture(std::env::temp_dir().join(format!("rove-transport-{}", std::process::id())));
     fs::create_dir(&dir.0).expect("directory");
     let registry = builtins::registry().expect("registry");
     let store = Store::open(&dir.0).expect("store");
