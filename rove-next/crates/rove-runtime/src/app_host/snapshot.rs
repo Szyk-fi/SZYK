@@ -152,6 +152,7 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
             return Err(Error::Format);
         }
         let engine = if flag(running)? {
+            host.admit(&state).map_err(Error::Host)?;
             Some(
                 Engine::prepare(registry, &state, TARGET)
                     .map_err(|e| Error::Host(super::Error::Engine(e)))?,

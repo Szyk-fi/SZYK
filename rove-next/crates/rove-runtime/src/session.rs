@@ -2,6 +2,7 @@
 use crate::{
     project::{InstanceId, Project},
     registry::{Registry, RegistryError},
+    resources,
 };
 use rove_audio::{
     graph::{
@@ -24,6 +25,7 @@ pub enum SessionError {
     UnsupportedNote,
     MissingOutput,
     CombinedRequired,
+    Resources(resources::Error),
 }
 
 struct Input;
@@ -124,6 +126,8 @@ pub(crate) fn prepare_audio(
     config: AudioConfig,
 ) -> Result<PreparedSession, SessionError> {
     let output = project.output().ok_or(SessionError::MissingOutput)?;
+    resources::admit(project.instances().map(|(_, state)| state))
+        .map_err(SessionError::Resources)?;
     let mut bindings = Bindings {
         nodes: BTreeMap::new(),
         controls: BTreeMap::new(),

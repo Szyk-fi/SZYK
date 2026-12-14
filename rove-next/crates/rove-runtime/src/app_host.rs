@@ -7,6 +7,7 @@ use crate::{
     cartridge_ui,
     preview_engine::Engine,
     registry::{Registry, State},
+    resources,
 };
 use rove_audio::output::OutputProtection;
 use rove_sdk::{app::Update, midi::NoteEvent, Processor, TARGET};
@@ -20,6 +21,7 @@ pub type Id = u64;
 #[derive(Debug)]
 pub enum Error {
     Capacity,
+    Resources(resources::Error),
     UnknownInstance,
     Suspended,
     InvalidControl,
@@ -90,6 +92,28 @@ impl Host {
         self.instances.get(&id).map(|i| &i.state)
     }
 
+    pub fn program_usage(&self) -> Result<usize, Error> {
+        resources::admit(
+            self.instances
+                .values()
+                .filter(|i| i.engine.is_some())
+                .map(|i| &i.state),
+        )
+        .map_err(Error::Resources)
+    }
+
+    fn admit(&self, candidate: &State) -> Result<(), Error> {
+        resources::admit(
+            self.instances
+                .values()
+                .filter(|i| i.engine.is_some())
+                .map(|i| &i.state)
+                .chain(std::iter::once(candidate)),
+        )
+        .map(|_| ())
+        .map_err(Error::Resources)
+    }
+
     fn insert(
         &mut self,
         registry: &Registry,
@@ -99,6 +123,7 @@ impl Host {
         if self.instances.len() >= MAX_INSTANCES || self.next_id == Id::MAX {
             return Err(Error::Capacity);
         }
+        self.admit(&state)?;
         let engine = Engine::prepare(registry, &state, TARGET).map_err(Error::Engine)?;
         let id = self.next_id;
         self.next_id += 1;
@@ -152,10 +177,16 @@ impl Host {
     }
 
     pub fn resume(&mut self, registry: &Registry, id: Id) -> Result<(), Error> {
-        let i = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
-        if i.engine.is_none() {
-            i.engine = Some(Engine::prepare(registry, &i.state, TARGET).map_err(Error::Engine)?);
+        let i = self.instances.get(&id).ok_or(Error::UnknownInstance)?;
+        if i.engine.is_some() {
+            return Ok(());
         }
+        self.admit(&i.state)?;
+        let engine = Engine::prepare(registry, &i.state, TARGET).map_err(Error::Engine)?;
+        self.instances
+            .get_mut(&id)
+            .ok_or(Error::UnknownInstance)?
+            .engine = Some(engine);
         Ok(())
     }
 

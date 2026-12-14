@@ -22,6 +22,7 @@ mod program_app;
 pub mod project;
 pub mod project_file;
 pub mod rack;
+pub mod resources;
 pub mod registry;
 pub mod session;
 pub mod signal_apps;

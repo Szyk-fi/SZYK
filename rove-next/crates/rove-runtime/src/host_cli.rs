@@ -5,6 +5,7 @@ use rove_runtime::{
     launcher_view::Orientation,
     mobile_shell::Shell,
     registry::Registry,
+    resources::MAX_PROGRAM_INSTRUCTIONS,
 };
 use rove_sdk::{app::valid_id, midi::NoteEvent, TARGET};
 use std::{
@@ -77,6 +78,13 @@ fn command(
             .map_err(error)?,
         ["master", level] => host.master(number(level)?).map_err(error)?,
         ["master-level"] => return Ok(format!("master {}", host.master_level())),
+        ["resources"] => {
+            return Ok(format!(
+                "resources {} {}",
+                host.program_usage().map_err(error)?,
+                MAX_PROGRAM_INSTRUCTIONS
+            ))
+        }
         ["checkpoint", id, label] if valid_id(label) => {
             host.checkpoint(
                 number(id)?,
