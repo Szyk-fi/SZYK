@@ -64,3 +64,70 @@ struct CartridgeKnob: View {
         value = min(1, max(0, value + delta))
     }
 }
+
+
+/// Compact routing matrix; rows are destinations, columns are modulators.
+/// The data comes from the same scalar bus table used by the audio engine.
+struct FmRoutingPanel: View {
+    let routing: FmRouting
+    let accent: Color
+    let selectAlgorithm: (Int) -> Void
+    let selectOperator: (Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(String(format: "ALGORITHM %02d / 32", routing.algorithm + 1))
+                    .font(.system(.headline, design: .monospaced))
+                Spacer()
+                Button("−") { selectAlgorithm(routing.algorithm - 1) }
+                    .disabled(routing.algorithm == 0)
+                Button("+") { selectAlgorithm(routing.algorithm + 1) }
+                    .disabled(routing.algorithm == 31)
+                Button("INHERIT") { selectAlgorithm(-1) }
+                    .disabled(routing.inherited)
+            }
+            Text("MODULATOR → OPERATOR   •   FB \(routing.feedback)")
+                .font(.system(.caption2, design: .monospaced)).foregroundStyle(accent)
+            HStack(spacing: 4) {
+                Text("TO").frame(width: 50)
+                ForEach(0..<6, id: \.self) { source in
+                    Text("\(6 - source)").frame(maxWidth: .infinity)
+                }
+                Text("OUT").frame(width: 38)
+            }.font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
+            ForEach(0..<6, id: \.self) { destination in
+                HStack(spacing: 4) {
+                    Button("OP \(6 - destination)") { selectOperator(destination) }
+                        .buttonStyle(.plain)
+                        .font(.system(.caption, design: .monospaced))
+                        .frame(width: 50, height: 28)
+                        .background(Color(white: 0.12))
+                    ForEach(0..<6, id: \.self) { source in
+                        let connected = routing.connects(from: source, to: destination)
+                        let loop = source == destination && routing.loops(destination)
+                        Text(loop ? "↻" : connected ? "●" : "·")
+                            .foregroundStyle(connected || loop ? accent : Color.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 28)
+                            .background(connected || loop ? accent.opacity(0.13) : Color(white: 0.08))
+                            .accessibilityLabel("Operator \(6 - source) to \(6 - destination): " +
+                                                (loop ? "self feedback" : connected ? "modulation" : "none"))
+                    }
+                    Text(routing.carrier(destination) ? "●" : "·")
+                        .foregroundStyle(routing.carrier(destination) ? accent : Color.secondary)
+                        .frame(width: 38, height: 28)
+                        .accessibilityLabel(routing.carrier(destination) ? "Audio carrier" : "Modulator only")
+                }
+            }
+            Text("Potential routing for new notes. Tap an operator to edit.")
+                .font(.caption2).foregroundStyle(.secondary)
+            if routing.algorithm == 3 || routing.algorithm == 5 {
+                Text("Original split feedback is not implemented by the scalar engine.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(12)
+        .background(Color.black)
+        .tint(accent)
+    }
+}

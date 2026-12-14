@@ -1,7 +1,7 @@
 //! Trusted audio-side adapter for the scalar MSFA voice pool.
 //! Native 64-frame rendering is cached, so MIDI and bend events take effect
 //! at the next native boundary (0..63 samples of control latency).
-pub use rove_dsp::msfa::{editor, factory, sysex, Patch as FmPatch, BANK_BYTES};
+pub use rove_dsp::msfa::{editor, factory, fm::routing, sysex, Patch as FmPatch, BANK_BYTES};
 use rove_dsp::{
     msfa::{fm::BLOCK, poly::Pool, Patch},
     Ramp,

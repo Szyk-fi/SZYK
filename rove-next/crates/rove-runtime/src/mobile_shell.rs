@@ -56,6 +56,7 @@ pub struct View {
     pub page: usize,
     pub bank: usize,
     pub actions: Vec<(String, String)>,
+    pub fm: Option<crate::fm_app::topology::Topology>,
     pub generation: u64,
     pub layout: Layout,
 }
@@ -75,6 +76,9 @@ impl View {
             self.layout.width,
             self.layout.height
         );
+        if let Some(fm) = self.fm.filter(|_| detail) {
+            let _ = write!(result, " {}", fm.wire());
+        }
         for control in self.visible() {
             let _ = write!(result, " {}={}", control.id, control.normalized);
             if detail && self.tile.engine == crate::fm_app::ID && control.unit == "index" {
@@ -254,6 +258,7 @@ impl Shell {
             page: self.page,
             bank: self.bank,
             actions,
+            fm: crate::fm_app::topology::Topology::from_state(state),
             generation: self.generation,
             layout: Layout::new(self.orientation),
         })
@@ -338,6 +343,27 @@ impl Shell {
         let control = view.visible().get(slot).ok_or(Error::Bounds)?;
         host.set(registry, view.instance, control.id, value)
             .map_err(Error::Host)
+    }
+
+    /// Set an exact algorithm index (-1 inherits) for the focused FM instance.
+    pub fn fm_algorithm(
+        &mut self,
+        host: &mut Host,
+        registry: &Registry,
+        generation: u64,
+        raw: i8,
+    ) -> Result<(), Error> {
+        let view = self.checked(host, generation)?;
+        if view.fm.is_none() || !(-1..=31).contains(&raw) {
+            return Err(Error::Bounds);
+        }
+        host.set(
+            registry,
+            view.instance,
+            "algorithm",
+            f32::from(raw + 1) / 32.0,
+        )
+        .map_err(Error::Host)
     }
 
     pub fn action(

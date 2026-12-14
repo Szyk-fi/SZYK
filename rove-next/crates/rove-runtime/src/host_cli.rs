@@ -279,6 +279,9 @@ fn command(
                 number(value)?,
             )
             .map_err(error)?,
+        ["fm-algorithm", generation, raw] => shell
+            .fm_algorithm(host, registry, number(generation)?, number(raw)?)
+            .map_err(error)?,
         ["ui-action", generation, action] => shell
             .action(host, registry, number(generation)?, action)
             .map_err(error)?,

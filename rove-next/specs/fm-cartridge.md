@@ -75,3 +75,23 @@ cartridges using the same engine receive the same editing behavior.
 
 The transport regression checks both wire formats and a one-step change.
 Native macOS compilation and interaction still require device verification.
+
+## Routing matrix
+
+The focused live-session detailed view now includes optional `@fm` metadata:
+resolved zero-based algorithm, feedback level, inheritance flag, six-bit
+carrier and scalar self-feedback masks, and six input masks in packed DX7
+order (bit 0 = operator 6). These are computed from the actual scalar
+routing table, including bus overwrite and additive paths, with all operators
+assumed active. They describe the next note's potential topology, not
+instantaneous modulation or the patch of a held note.
+
+The native session displays the matrix, carrier outputs, self-feedback,
+algorithm +/- and inherit controls, and direct operator-page navigation.
+Algorithm edits are generation-scoped, bounded to -1..31 and use the existing
+live parameter path. No DSP or package schema changes. The original `view`
+response is unchanged. Split feedback in original algorithms 4 and 6 remains
+unsupported. Standalone preview routing visualization is not part of this
+batch. Tests exercise all 32 topologies, additive and overwritten buses,
+stale generations, invalid indices and factory inheritance. Native rendering
+and hardware verification remain required.

@@ -645,6 +645,16 @@ struct SessionStudio: View {
                         .frame(height: 220)
                     Text("CARTRIDGE ART / MASTER MIX TELEMETRY").font(.caption2).foregroundStyle(.secondary)
                 }
+                if let fm = view.fm {
+                    FmRoutingPanel(routing: fm, accent: CartridgePalette.accent(model.visual?.theme),
+                                   selectAlgorithm: { raw in
+                        model.send("fm-algorithm \(view.generation) \(raw)")
+                    }, selectOperator: { index in
+                        if let page = info.pages.firstIndex(of: "op\(6 - index)") {
+                            model.send("page \(view.generation) \(page)")
+                        }
+                    })
+                }
                 if let enabled = model.performanceRoutes[strip.id] {
                     HStack {
                         Button(enabled ? "UNROUTE PLAY" : "ROUTE PLAY") {

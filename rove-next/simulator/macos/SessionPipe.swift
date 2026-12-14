@@ -103,6 +103,40 @@ struct IntegerControlRange {
     }
 }
 
+/// Six-operator potential routing, supplied by the trusted engine.
+struct FmRouting {
+    let algorithm: Int
+    let feedback: Int
+    let inherited: Bool
+    let carriers: Int
+    let selfFeedback: Int
+    let inputs: [Int]
+
+    static func parse(_ token: Substring) -> FmRouting? {
+        guard token.hasPrefix("@fm=") else { return nil }
+        let fields = token.dropFirst(4).split(separator: ":", omittingEmptySubsequences: false)
+        let values = fields.compactMap { Int($0) }
+        guard fields.count == 11, values.count == 11,
+              (0...31).contains(values[0]), (0...7).contains(values[1]),
+              (0...1).contains(values[2]), (1...63).contains(values[3]),
+              (0...63).contains(values[4]), values[4].nonzeroBitCount <= 1 else { return nil }
+        let inputs = Array(values.dropFirst(5))
+        for (index, input) in inputs.enumerated() {
+            guard input >= 0, input < (1 << index) else { return nil }
+        }
+        return FmRouting(algorithm: values[0], feedback: values[1], inherited: values[2] == 1,
+                         carriers: values[3], selfFeedback: values[4], inputs: inputs)
+    }
+
+    func connects(from source: Int, to destination: Int) -> Bool {
+        guard (0..<6).contains(source), inputs.indices.contains(destination) else { return false }
+        return inputs[destination] & (1 << source) != 0
+    }
+
+    func carrier(_ index: Int) -> Bool { (0..<6).contains(index) && carriers & (1 << index) != 0 }
+    func loops(_ index: Int) -> Bool { (0..<6).contains(index) && selfFeedback & (1 << index) != 0 }
+}
+
 struct SessionViewState {
     let generation: UInt64
     let instance: UInt64
@@ -112,17 +146,25 @@ struct SessionViewState {
     let height: Int
     let controls: [(String, Double)]
     let integerRanges: [String: IntegerControlRange]
+    let fm: FmRouting?
 
     static func parse(_ line: String) -> SessionViewState? {
         let f = line.split(separator: " ")
-        guard f.count >= 8, f.count <= 16, f[0] == "ok", ["view", "view-detail"].contains(String(f[1])),
+        guard f.count >= 8, f.count <= 17, f[0] == "ok", ["view", "view-detail"].contains(String(f[1])),
               let generation = UInt64(f[2]), let instance = UInt64(f[3]),
               let page = Int(f[4]), page >= 0, let bank = Int(f[5]), bank >= 0,
               let width = Int(f[6]), let height = Int(f[7]),
               (width == 1920 && height == 1080) || (width == 1080 && height == 1920) else { return nil }
         var values: [(String, Double)] = []
         var ranges: [String: IntegerControlRange] = [:]
+        var fm: FmRouting?
         for field in f.dropFirst(8) {
+            if field.hasPrefix("@fm=") {
+                guard f[1] == "view-detail", fm == nil, let route = FmRouting.parse(field) else { return nil }
+                fm = route
+                continue
+            }
+            guard values.count < 8 else { return nil }
             let pair = field.split(separator: "=", omittingEmptySubsequences: false)
             guard pair.count == 2, !pair[0].isEmpty,
                   !values.contains(where: { $0.0 == String(pair[0]) }) else { return nil }
@@ -138,7 +180,7 @@ struct SessionViewState {
             values.append((key, value))
         }
         return SessionViewState(generation: generation, instance: instance, page: page, bank: bank,
-                                width: width, height: height, controls: values, integerRanges: ranges)
+                                width: width, height: height, controls: values, integerRanges: ranges, fm: fm)
     }
 }
 

@@ -14,6 +14,8 @@ use std::fmt::Write as _;
 
 pub const ID: &str = "fm_six";
 
+pub mod topology;
+
 const fn control(
     local_id: u32,
     id: &'static str,
