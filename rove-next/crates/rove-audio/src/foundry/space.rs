@@ -160,8 +160,7 @@ impl Space {
             let b = self.comb[i][(self.cw + COMB - di - 1) % COMB];
             let y = a + (b - a) * f;
             self.clp[i] = fz(self.clp[i] + (y - self.clp[i]) * k.clpc);
-            self.comb[i][self.cw] =
-                fz(resonator * (1.0 - k.cfb) * 2.0 + k.cfb * self.clp[i]);
+            self.comb[i][self.cw] = fz(resonator * (1.0 - k.cfb) * 2.0 + k.cfb * self.clp[i]);
             *out = y;
         }
         self.cw = (self.cw + 1) % COMB;

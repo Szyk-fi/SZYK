@@ -58,8 +58,20 @@ const EXTRA: [Control; 22] = [
     control(space::DECAY, "decay", "Room Decay", 0.4, Update::Prepare),
     control(space::TONE, "tone", "Room Tone", 0.5, Update::Prepare),
     control(space::RETURN, "space", "Room Return", 0.3, Update::Prepare),
-    control(space::PITCH, "reso_pitch", "Resonator Pitch", 0.5, Update::Prepare),
-    control(space::FEEDBACK, "reso_fb", "Resonator Feedback", 0.3, Update::Prepare),
+    control(
+        space::PITCH,
+        "reso_pitch",
+        "Resonator Pitch",
+        0.5,
+        Update::Prepare,
+    ),
+    control(
+        space::FEEDBACK,
+        "reso_fb",
+        "Resonator Feedback",
+        0.3,
+        Update::Prepare,
+    ),
 ];
 
 const fn combine() -> [Control; 103] {
