@@ -60,11 +60,15 @@ impl Bank {
                         checksum: u64::from_str_radix(hash, 16).map_err(|_| Error::Format)?,
                     });
                 }
-                ["zone", asset, root, low, high, vlo, vhi, cents, gain, pan, attack, release, mode, start, end] => {
+                ["zone", asset, root, low, high, vlo, vhi, cents, gain, pan, attack, release, mode, start, end] =>
+                {
                     if zones.len() >= MAX_ZONES {
                         return Err(Error::Capacity);
                     }
-                    let sample = assets.iter().position(|a| a.id == *asset).ok_or(Error::Format)?;
+                    let sample = assets
+                        .iter()
+                        .position(|a| a.id == *asset)
+                        .ok_or(Error::Format)?;
                     let mode = match (*mode, *start, *end) {
                         ("gate", "0", "0") => Mode::Gate,
                         ("oneshot", "0", "0") => Mode::OneShot,
@@ -104,7 +108,9 @@ impl Bank {
         let mut samples = Vec::with_capacity(self.assets.len());
         let mut total = 0;
         for asset in &self.assets {
-            let sample = store.resolve(&asset.id, asset.checksum).map_err(Error::Media)?;
+            let sample = store
+                .resolve(&asset.id, asset.checksum)
+                .map_err(Error::Media)?;
             total += sample.frames().len();
             if total > MAX_BANK_FRAMES {
                 return Err(Error::Capacity);

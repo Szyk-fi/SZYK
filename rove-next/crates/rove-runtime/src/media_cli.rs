@@ -1,9 +1,17 @@
 //! Trusted operator media catalog and independent bank validation.
-use rove_runtime::{media_store::{Asset, MediaStore}, sample_bank::{Bank, MAX_MANIFEST_BYTES}};
+use rove_runtime::{
+    media_store::{Asset, MediaStore},
+    sample_bank::{Bank, MAX_MANIFEST_BYTES},
+};
 use rove_sdk::TARGET;
-use std::{fs::{self, File}, io::Read, path::Path};
+use std::{
+    fs::{self, File},
+    io::Read,
+    path::Path,
+};
 
-pub const USAGE: &str = "media <import STORE ID INPUT.wav | list STORE | bank-check STORE BANK.rovebank>";
+pub const USAGE: &str =
+    "media <import STORE ID INPUT.wav | list STORE | bank-check STORE BANK.rovebank>";
 
 fn report(asset: Asset) {
     println!(
@@ -29,7 +37,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
             }
         }
         [cmd, root, path] if cmd == "bank-check" => {
-            if !fs::symlink_metadata(path).map_err(error)?.file_type().is_file() {
+            if !fs::symlink_metadata(path)
+                .map_err(error)?
+                .file_type()
+                .is_file()
+            {
                 return Err("not a regular bank manifest".into());
             }
             let mut text = String::new();
