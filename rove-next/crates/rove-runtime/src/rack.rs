@@ -27,13 +27,29 @@ pub fn project(registry: &Registry, store: &Store) -> Result<Project, Error> {
         }
         project.add_state(package.launch()).map_err(error)?;
     }
-    project.state_mut(0).ok_or(Error::InvalidCommand)?.set("gain", 0.0).map_err(error)?;
+    project
+        .state_mut(0)
+        .ok_or(Error::InvalidCommand)?
+        .set("gain", 0.0)
+        .map_err(error)?;
     for (from, to) in [(0, 2), (2, 3)] {
-        project.connect(Connection { from, to, delayed: false }).map_err(error)?;
+        project
+            .connect(Connection {
+                from,
+                to,
+                delayed: false,
+            })
+            .map_err(error)?;
     }
-    project.connect_modulation(ModPatch {
-        from: 1, output: "envelope".to_owned(), to: 0, control: "gain".to_owned(), depth: 1.0,
-    }).map_err(error)?;
+    project
+        .connect_modulation(ModPatch {
+            from: 1,
+            output: "envelope".to_owned(),
+            to: 0,
+            control: "gain".to_owned(),
+            depth: 1.0,
+        })
+        .map_err(error)?;
     project.set_output(Some(3)).map_err(error)?;
     Ok(project)
 }
@@ -49,7 +65,12 @@ impl Rack {
     pub fn new(registry: &Registry, store: &Store) -> Result<Self, Error> {
         let project = project(registry, store)?;
         let prepared = combined_session::prepare(&project, registry, TARGET).map_err(error)?;
-        Ok(Self { project, prepared, keys: [0; 128], pending: Vec::new() })
+        Ok(Self {
+            project,
+            prepared,
+            keys: [0; 128],
+            pending: Vec::new(),
+        })
     }
 
     pub fn project(&self) -> &Project {
@@ -60,9 +81,13 @@ impl Rack {
 impl Pull for Rack {
     fn command(&mut self, command: &str) -> Result<(), Error> {
         // A command must be rendered before accepting another snapshot.
-        if !self.pending.is_empty() { return Err(Error::InvalidCommand); }
+        if !self.pending.is_empty() {
+            return Err(Error::InvalidCommand);
+        }
         let mut fields = command.split_ascii_whitespace();
-        if fields.next() != Some("block") { return Err(Error::InvalidCommand); }
+        if fields.next() != Some("block") {
+            return Err(Error::InvalidCommand);
+        }
         let keys = stream::parse_notes(fields.next().ok_or(Error::InvalidCommand)?)?;
         let mut candidate = self.project.clone();
         let mut events = Vec::new();
@@ -71,30 +96,62 @@ impl Pull for Rack {
             let (target, value) = field.split_once('=').ok_or(Error::InvalidCommand)?;
             let (id, name) = target.split_once('.').ok_or(Error::InvalidCommand)?;
             let id: u64 = id.parse().map_err(error)?;
-            if !seen.insert((id, name)) { return Err(Error::InvalidCommand); }
+            if !seen.insert((id, name)) {
+                return Err(Error::InvalidCommand);
+            }
             let state = candidate.state_mut(id).ok_or(Error::InvalidCommand)?;
-            let control = state.descriptor().control(name).ok_or(Error::InvalidCommand)?;
-            if control.update != Update::Live { return Err(Error::InvalidCommand); }
+            let control = state
+                .descriptor()
+                .control(name)
+                .ok_or(Error::InvalidCommand)?;
+            if control.update != Update::Live {
+                return Err(Error::InvalidCommand);
+            }
             let n = value.parse::<f32>().map_err(error)?;
-            if !(0.0..=1.0).contains(&n) { return Err(Error::InvalidCommand); }
+            if !(0.0..=1.0).contains(&n) {
+                return Err(Error::InvalidCommand);
+            }
             let value = control.parameter.from_normalized(n).map_err(error)?;
-            if state.get(name) == Some(value) { continue; }
+            if state.get(name) == Some(value) {
+                continue;
+            }
             let event = if state.signal_ports().is_some() {
                 self.prepared.control(id, name, 0, value).map_err(error)?
             } else {
-                Event::Audio(self.prepared.audio.parameter(id, name, 0, value).map_err(error)?)
+                Event::Audio(
+                    self.prepared
+                        .audio
+                        .parameter(id, name, 0, value)
+                        .map_err(error)?,
+                )
             };
             state.set(name, value).map_err(error)?;
             events.push(event);
         }
         for (i, (&old, &new)) in self.keys.iter().zip(&keys).enumerate() {
             if old != new {
-                let note = if new == 0 { NoteEvent::Off { channel: 0, key: i as u8 } }
-                    else { NoteEvent::On { channel: 0, key: i as u8, velocity: new } };
-                events.push(Event::Audio(self.prepared.audio.note(0, 0, note).map_err(error)?));
+                let note = if new == 0 {
+                    NoteEvent::Off {
+                        channel: 0,
+                        key: i as u8,
+                    }
+                } else {
+                    NoteEvent::On {
+                        channel: 0,
+                        key: i as u8,
+                        velocity: new,
+                    }
+                };
+                events.push(Event::Audio(
+                    self.prepared.audio.note(0, 0, note).map_err(error)?,
+                ));
             }
         }
-        let gate = if keys.iter().any(|&v| v != 0) { 1.0 } else { 0.0 };
+        let gate = if keys.iter().any(|&v| v != 0) {
+            1.0
+        } else {
+            0.0
+        };
         events.push(self.prepared.input(1, "gate", 0, gate).map_err(error)?);
         self.project = candidate;
         self.keys = keys;
@@ -106,8 +163,12 @@ impl Pull for Rack {
         let mut left = [0.0; FRAMES];
         let mut right = [0.0; FRAMES];
         let mut cv = [0.0; FRAMES];
-        for (i, ((l, r), c)) in left.chunks_mut(TARGET.max_frames)
-            .zip(right.chunks_mut(TARGET.max_frames)).zip(cv.chunks_mut(TARGET.max_frames)).enumerate() {
+        for (i, ((l, r), c)) in left
+            .chunks_mut(TARGET.max_frames)
+            .zip(right.chunks_mut(TARGET.max_frames))
+            .zip(cv.chunks_mut(TARGET.max_frames))
+            .enumerate()
+        {
             let events = if i == 0 { self.pending.as_slice() } else { &[] };
             let report = self.prepared.graph.process(l, r, events).map_err(error)?;
             if report.rejected != 0 || report.accepted != events.len() {

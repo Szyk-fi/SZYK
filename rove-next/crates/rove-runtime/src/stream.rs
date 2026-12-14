@@ -196,7 +196,12 @@ pub(crate) fn parse_notes(notes: &str) -> Result<[u8; 128], Error> {
     Ok(keys)
 }
 
-pub(crate) fn pack_pcm(packet: &mut [u8; PACKET_BYTES], left: [f32; FRAMES], right: [f32; FRAMES], cv: [f32; FRAMES]) {
+pub(crate) fn pack_pcm(
+    packet: &mut [u8; PACKET_BYTES],
+    left: [f32; FRAMES],
+    right: [f32; FRAMES],
+    cv: [f32; FRAMES],
+) {
     packet[..4].copy_from_slice(b"ROV1");
     for (bytes, ((l, r), c)) in packet[4..]
         .as_chunks_mut::<12>()

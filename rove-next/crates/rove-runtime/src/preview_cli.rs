@@ -53,19 +53,23 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
             describe(&state);
         }
         ("rack-describe", []) => {
-            let project = rove_runtime::rack::project(registry, &store).map_err(|e| format!("{e:?}"))?;
+            let project =
+                rove_runtime::rack::project(registry, &store).map_err(|e| format!("{e:?}"))?;
             println!("domain\taudio");
             for (id, state) in project.instances() {
                 for c in launcher_view::controls(state) {
                     if c.update == rove_sdk::app::Update::Live {
-                        println!("control\t{id}.{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:?}",
-                            c.id, c.label, c.unit, c.value, c.normalized, c.min, c.max, c.scale);
+                        println!(
+                            "control\t{id}.{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:?}",
+                            c.id, c.label, c.unit, c.value, c.normalized, c.min, c.max, c.scale
+                        );
                     }
                 }
             }
         }
         ("rack-stream", []) => {
-            let rack = rove_runtime::rack::Rack::new(registry, &store).map_err(|e| format!("{e:?}"))?;
+            let rack =
+                rove_runtime::rack::Rack::new(registry, &store).map_err(|e| format!("{e:?}"))?;
             rove_runtime::stream::serve(rack, std::io::stdin().lock(), std::io::stdout().lock())
                 .map_err(|e| format!("{e:?}"))?;
         }
