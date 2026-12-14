@@ -155,7 +155,10 @@ impl Arrangement {
                 .get(registry, &reference.id, reference.release)
                 .map_err(Error::Store)?;
             let state = self.project.state(id).ok_or(Error::Incompatible)?;
-            if !std::ptr::eq(state.descriptor(), package.launch().descriptor()) {
+            let expected = package.launch();
+            if !std::ptr::eq(state.descriptor(), expected.descriptor())
+                || state.program_source() != expected.program_source()
+            {
                 return Err(Error::Incompatible);
             }
         }

@@ -52,6 +52,7 @@ fn compatible(package: &Cartridge, state: &State) -> bool {
     let expected = package.launch();
     state.descriptor().id == expected.descriptor().id
         && state.descriptor().version == expected.descriptor().version
+        && state.program_source() == expected.program_source()
 }
 
 pub fn encode(package: &Cartridge, state: &State) -> Result<String, Error> {

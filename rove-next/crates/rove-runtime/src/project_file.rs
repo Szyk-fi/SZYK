@@ -15,6 +15,7 @@ use std::{
 
 const MAGIC: &str = "ROVE-PROJECT 1";
 const MAGIC_CV: &str = "ROVE-PROJECT 2";
+const MAGIC_PROGRAM: &str = "ROVE-PROJECT 3";
 pub const MAX_BYTES: usize = 9 * 1024 * 1024;
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -32,7 +33,9 @@ fn endpoint(id: Option<InstanceId>) -> String {
 }
 
 pub fn encode(project: &Project) -> Result<String, FileError> {
-    let magic = if project.instances().any(|(_, s)| s.signal_ports().is_some()) {
+    let magic = if project.instances().any(|(_, s)| s.program_source().is_some()) {
+        MAGIC_PROGRAM
+    } else if project.instances().any(|(_, s)| s.signal_ports().is_some()) {
         MAGIC_CV
     } else {
         MAGIC
@@ -94,11 +97,13 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
         return Err(FileError::TooLarge);
     }
     let mut lines = text.lines();
-    let cv_version = match lines.next() {
-        Some(MAGIC) => false,
-        Some(MAGIC_CV) => true,
+    let version = match lines.next() {
+        Some(MAGIC) => 1,
+        Some(MAGIC_CV) => 2,
+        Some(MAGIC_PROGRAM) => 3,
         _ => return Err(FileError::Format),
     };
+    let cv_version = version >= 2;
     let next = number(
         lines
             .next()
@@ -137,7 +142,9 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
                 }
             }
             let state = preset::decode(registry, &encoded).map_err(FileError::Preset)?;
-            if !cv_version && state.signal_ports().is_some() {
+            if (!cv_version && state.signal_ports().is_some())
+                || (version < 3 && state.program_source().is_some())
+            {
                 return Err(FileError::Format);
             }
             project
@@ -165,6 +172,9 @@ pub fn decode(registry: &Registry, text: &str) -> Result<Project, FileError> {
         } else {
             return Err(FileError::Format);
         }
+    }
+    if version == 3 && !project.instances().any(|(_, s)| s.program_source().is_some()) {
+        return Err(FileError::Format);
     }
     project.set_input(input).map_err(FileError::Project)?;
     project.set_output(output).map_err(FileError::Project)?;

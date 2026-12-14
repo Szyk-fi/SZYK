@@ -15,6 +15,7 @@ pub mod launcher;
 pub mod launcher_view;
 pub mod patch;
 pub mod preset;
+mod program_app;
 mod preview_engine;
 pub mod project;
 pub mod project_file;

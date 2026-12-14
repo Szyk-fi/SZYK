@@ -45,6 +45,7 @@ pub struct State {
     descriptor: &'static Descriptor,
     values: Vec<f32>,
     ports: Option<SignalPorts>,
+    program: Option<String>,
 }
 
 impl State {
@@ -52,12 +53,29 @@ impl State {
         Self {
             descriptor,
             ports: None,
+            program: (descriptor.id == crate::program_app::ID).then(|| crate::program_app::DEFAULT_PROGRAM.to_owned()),
             values: descriptor
                 .controls
                 .iter()
                 .map(|c| c.parameter.default)
                 .collect(),
         }
+    }
+
+    pub fn program_source(&self) -> Option<&str> {
+        self.program.as_deref()
+    }
+
+    /// Program identity is immutable once published in a cartridge release.
+    /// Call only on a candidate state before validation/publication.
+    pub fn with_program(mut self, text: &str) -> Result<Self, RegistryError> {
+        if self.descriptor.id != crate::program_app::ID {
+            return Err(RegistryError::FactoryRejected);
+        }
+        rove_audio::program::Program::decode(text).map_err(|_| RegistryError::FactoryRejected)?;
+        let canonical = text.lines().collect::<Vec<_>>().join("\n") + "\n";
+        self.program = Some(canonical);
+        Ok(self)
     }
 
     pub fn signal_ports(&self) -> Option<SignalPorts> {

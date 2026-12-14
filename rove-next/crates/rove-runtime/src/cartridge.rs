@@ -10,6 +10,7 @@ pub const MAX_BYTES: usize = 65536;
 pub const HOST_API: u32 = 1;
 const MAGIC: &str = "ROVE-CARTRIDGE 1";
 const MAGIC_UI: &str = "ROVE-CARTRIDGE 2";
+const MAGIC_PROGRAM: &str = "ROVE-CARTRIDGE 3";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -125,9 +126,11 @@ impl Cartridge {
     }
 
     pub fn encode(&self) -> String {
-        let magic = if self.ui.is_some() { MAGIC_UI } else { MAGIC };
+        let program = self.defaults.program_source().is_some();
+        let magic = if program { MAGIC_PROGRAM } else if self.ui.is_some() { MAGIC_UI } else { MAGIC };
+        let mode = if program { "program" } else { "builtin" };
         let mut text = format!(
-            "{magic}\nid {}\nrelease {}\nhost {}\ntitle {}\nicon {}\nlayout both\nmode builtin\n{}",
+            "{magic}\nid {}\nrelease {}\nhost {}\ntitle {}\nicon {}\nlayout both\nmode {mode}\n{}",
             self.id,
             self.release,
             HOST_API,
@@ -147,9 +150,10 @@ impl Cartridge {
             return Err(Error::TooLarge);
         }
         let mut lines = text.splitn(9, '\n');
-        let custom = match lines.next() {
-            Some(MAGIC) => false,
-            Some(MAGIC_UI) => true,
+        let version = match lines.next() {
+            Some(MAGIC) => 1,
+            Some(MAGIC_UI) => 2,
+            Some(MAGIC_PROGRAM) => 3,
             _ => return Err(Error::Format),
         };
         let mut field = |key| {
@@ -166,17 +170,23 @@ impl Cartridge {
         }
         let title = field("title ")?;
         let icon = Icon::parse(field("icon ")?).ok_or(Error::Format)?;
-        if field("layout ")? != "both" || field("mode ")? != "builtin" {
+        let mode = if version == 3 { "program" } else { "builtin" };
+        if field("layout ")? != "both" || field("mode ")? != mode {
             return Err(Error::Format);
         }
         let body = lines.next().ok_or(Error::Format)?;
-        let (preset, ui) = if custom {
-            let (preset, ui) = body.split_once("\nui\n").ok_or(Error::Format)?;
-            (preset, Some(ui))
-        } else {
-            (body, None)
+        let (preset, ui) = match version {
+            1 => (body, None),
+            2 => {
+                let (preset, ui) = body.split_once("\nui\n").ok_or(Error::Format)?;
+                (preset, Some(ui))
+            }
+            _ => body.split_once("\nui\n").map_or((body, None), |(preset, ui)| (preset, Some(ui))),
         };
         let defaults = preset::decode(registry, preset).map_err(Error::Preset)?;
+        if defaults.program_source().is_some() != (version == 3) {
+            return Err(Error::Format);
+        }
         let cartridge = Self::new(id, release, title, icon, defaults)?;
         if let Some(ui) = ui {
             cartridge.with_ui(ui)

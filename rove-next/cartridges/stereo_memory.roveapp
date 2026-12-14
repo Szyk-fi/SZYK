@@ -1,0 +1,43 @@
+ROVE-CARTRIDGE 3
+id stereo_memory
+release 1
+host 1
+title Stereo Memory
+icon delay
+layout both
+mode program
+ROVE-PRESET 2
+program_stereo 1
+p0=0.5
+p1=0.5
+p2=0.5
+p3=0.5
+dsp
+ROVE-DSP 1
+param 2 0
+load 3 0
+load 4 1
+mul 3 3 2
+mul 4 4 2
+const 5 0.5
+mul 0 0 5
+mul 1 1 5
+add 0 0 3
+add 1 1 4
+store 0 0
+store 1 1
+out 0 1
+ui
+ROVE-UI 2
+theme ice
+widget p0 knob
+page main Stereo memory
+control p0
+control p1
+control p2
+control p3
+end
+action clear Clear feedback
+set p0 0
+end
+end-ui

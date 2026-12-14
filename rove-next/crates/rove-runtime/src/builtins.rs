@@ -190,5 +190,6 @@ pub fn registry() -> Result<Registry, RegistryError> {
         registry.register(entry)?;
     }
     signal_apps::register(&mut registry)?;
+    crate::program_app::register(&mut registry)?;
     Ok(registry)
 }

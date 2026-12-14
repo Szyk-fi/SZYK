@@ -57,6 +57,13 @@ pub fn compile(registry: &Registry, source: &str) -> Result<Cartridge, Error> {
     } else {
         (body, None)
     };
+    let (defaults, program) = if let Some(program) = defaults.strip_prefix("dsp\n") {
+        ("", Some(program))
+    } else if let Some((defaults, program)) = defaults.split_once("\ndsp\n") {
+        (defaults, Some(program))
+    } else {
+        (defaults, None)
+    };
     let mut controls = Vec::new();
     for line in defaults.lines() {
         let (key, value) = line
@@ -68,7 +75,10 @@ pub fn compile(registry: &Registry, source: &str) -> Result<Cartridge, Error> {
         }
         controls.push((key, value.parse::<f32>().map_err(|_| Error::Format)?));
     }
-    let state = registry.defaults(engine).map_err(Error::Registry)?;
+    let mut state = registry.defaults(engine).map_err(Error::Registry)?;
+    if let Some(program) = program {
+        state = state.with_program(program).map_err(Error::Registry)?;
+    }
     let seed = Cartridge::new(id, release, title, icon, state).map_err(Error::Package)?;
     let state = cartridge_preset::from_controls(&seed, &controls).map_err(Error::Controls)?;
     let package = Cartridge::new(id, release, title, icon, state).map_err(Error::Package)?;
