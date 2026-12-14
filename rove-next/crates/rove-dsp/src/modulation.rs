@@ -34,9 +34,12 @@ impl<const S: usize, const D: usize, const R: usize> Matrix<S, D, R> {
         if !(-1.0..=1.0).contains(&route.depth) {
             return Err(RouteError::InvalidDepth);
         }
-        if self.routes.iter().flatten().any(|r| {
-            r.source == route.source && r.destination == route.destination
-        }) {
+        if self
+            .routes
+            .iter()
+            .flatten()
+            .any(|r| r.source == route.source && r.destination == route.destination)
+        {
             return Err(RouteError::Duplicate);
         }
         let slot = self
@@ -49,9 +52,11 @@ impl<const S: usize, const D: usize, const R: usize> Matrix<S, D, R> {
     }
 
     pub fn remove(&mut self, source: usize, destination: usize) -> bool {
-        if let Some(slot) = self.routes.iter_mut().find(|r| {
-            r.is_some_and(|r| r.source == source && r.destination == destination)
-        }) {
+        if let Some(slot) = self
+            .routes
+            .iter_mut()
+            .find(|r| r.is_some_and(|r| r.source == source && r.destination == destination))
+        {
             *slot = None;
             true
         } else {
@@ -65,10 +70,9 @@ impl<const S: usize, const D: usize, const R: usize> Matrix<S, D, R> {
     pub fn evaluate(&self, sources: &[f32; S], base: &[f32; D]) -> [f32; D] {
         let mut sum = base.map(|v| f64::from(crate::finite_sample(v).clamp(0.0, 1.0)));
         for route in self.routes.iter().flatten() {
-            if let (Some(source), Some(destination)) = (
-                sources.get(route.source),
-                sum.get_mut(route.destination),
-            ) {
+            if let (Some(source), Some(destination)) =
+                (sources.get(route.source), sum.get_mut(route.destination))
+            {
                 *destination += f64::from(crate::finite_sample(*source).clamp(-1.0, 1.0))
                     * f64::from(route.depth);
             }

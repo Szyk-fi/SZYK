@@ -75,8 +75,12 @@ impl Processor for StereoDelay {
             let mix = self.mix_ramp.tick();
             let dry_l = rove_dsp::finite_sample(*l);
             let dry_r = rove_dsp::finite_sample(*r);
-            let wet_l = cursor_l.tick(memory_l, dry_l, time, feedback).unwrap_or(0.0);
-            let wet_r = cursor_r.tick(memory_r, dry_r, time, feedback).unwrap_or(0.0);
+            let wet_l = cursor_l
+                .tick(memory_l, dry_l, time, feedback)
+                .unwrap_or(0.0);
+            let wet_r = cursor_r
+                .tick(memory_r, dry_r, time, feedback)
+                .unwrap_or(0.0);
             *l = rove_dsp::finite_sample(dry_l * (1.0 - mix) + wet_l * mix);
             *r = rove_dsp::finite_sample(dry_r * (1.0 - mix) + wet_r * mix);
         }

@@ -28,7 +28,10 @@ fn modulation_sums_before_clamping_and_keeps_destinations_independent() {
     let values = matrix.evaluate(&[1.0, 1.0], &[0.5, 0.5]);
     assert!((values[0] - 0.5).abs() < 1e-6);
     assert!((values[1] - 0.75).abs() < 1e-6);
-    assert_eq!(matrix.evaluate(&[f32::NAN, 0.0], &[0.5, f32::NAN]), [0.5, 0.0]);
+    assert_eq!(
+        matrix.evaluate(&[f32::NAN, 0.0], &[0.5, f32::NAN]),
+        [0.5, 0.0]
+    );
     assert!(matrix.remove(1, 0));
     assert!(!matrix.remove(1, 0));
     assert_eq!(matrix.evaluate(&[1.0, 0.0], &[0.5, 0.5]), [1.0, 0.5]);
@@ -42,11 +45,23 @@ fn modulation_rejects_bad_routes_and_capacity_overflow() {
         destination: 0,
         depth: 0.5,
     };
-    assert_eq!(matrix.add(Route { source: 2, ..route }), Err(RouteError::InvalidIndex));
-    assert_eq!(matrix.add(Route { depth: f32::NAN, ..route }), Err(RouteError::InvalidDepth));
+    assert_eq!(
+        matrix.add(Route { source: 2, ..route }),
+        Err(RouteError::InvalidIndex)
+    );
+    assert_eq!(
+        matrix.add(Route {
+            depth: f32::NAN,
+            ..route
+        }),
+        Err(RouteError::InvalidDepth)
+    );
     assert_eq!(matrix.add(route), Ok(()));
     assert_eq!(matrix.add(route), Err(RouteError::Duplicate));
-    assert_eq!(matrix.add(Route { source: 1, ..route }), Err(RouteError::Full));
+    assert_eq!(
+        matrix.add(Route { source: 1, ..route }),
+        Err(RouteError::Full)
+    );
     assert_eq!(matrix.evaluate(&[-1.0, 0.0], &[0.75]), [0.25]);
 }
 
