@@ -12,6 +12,8 @@ use rove_audio::output::OutputProtection;
 use rove_sdk::{app::Update, midi::NoteEvent, Processor, TARGET};
 use std::{collections::BTreeMap, path::Path};
 
+pub mod snapshot;
+
 pub const MAX_INSTANCES: usize = 16;
 pub type Id = u64;
 

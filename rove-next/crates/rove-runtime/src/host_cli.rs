@@ -1,5 +1,5 @@
 //! Trusted operator protocol over stdin/stdout, not an untrusted app IPC endpoint.
-use rove_runtime::{app_host::Host, cartridge_store::Store, registry::Registry};
+use rove_runtime::{app_host::{snapshot, Host}, cartridge_store::Store, launcher_view::Orientation, mobile_shell::Shell, registry::Registry};
 use rove_sdk::{app::valid_id, midi::NoteEvent, TARGET};
 use std::{
     io::{self, BufRead, Read, Write},
@@ -25,6 +25,7 @@ fn flag(s: &str) -> Result<bool, String> {
 
 fn command(
     host: &mut Host,
+    shell: &mut Shell,
     registry: &Registry,
     store: &Store,
     checkpoints: &Path,
@@ -39,8 +40,8 @@ fn command(
                     .map_err(error)?
             ))
         }
-        ["show", id] => host.show(number(id)?).map_err(error)?,
-        ["home"] => host.home(),
+        ["show", id] => shell.show(host, number(id)?).map_err(error)?,
+        ["home"] => shell.home(host),
         ["suspend", id] => host.suspend(number(id)?).map_err(error)?,
         ["resume", id] => host.resume(registry, number(id)?).map_err(error)?,
         ["close", id] => host.close(number(id)?).map_err(error)?,
@@ -88,6 +89,40 @@ fn command(
                 .map_err(error)?;
             return Ok(format!("instance {id}"));
         }
+        ["save-session", label] if valid_id(label) => {
+            snapshot::save_new(host, &checkpoints.join(format!("{label}.rovehost"))).map_err(error)?;
+        }
+        ["load-session", label] if valid_id(label) => {
+            if host.instances().next().is_some() {
+                return Err("close all instances before restoring a session".into());
+            }
+            let candidate = snapshot::load(registry, store, &checkpoints.join(format!("{label}.rovehost")))
+                .map_err(error)?;
+            *host = candidate;
+            *shell = Shell::new(Orientation::Landscape);
+        }
+        ["orientation", value] => {
+            let orientation = match *value {
+                "landscape" => Orientation::Landscape,
+                "portrait" => Orientation::Portrait,
+                _ => return Err("invalid orientation".into()),
+            };
+            shell.orient(orientation);
+        }
+        ["view"] => {
+            use std::fmt::Write as _;
+            let view = shell.snapshot(host).map_err(error)?;
+            let mut result = format!("view {} {} {} {} {} {}", view.generation, view.instance,
+                view.page, view.bank, view.layout.width, view.layout.height);
+            for c in view.visible() {
+                let _ = write!(result, " {}={}", c.id, c.normalized);
+            }
+            return Ok(result);
+        }
+        ["page", generation, index] => shell.page(host, number(generation)?, number(index)?).map_err(error)?,
+        ["bank", generation, index] => shell.bank(host, number(generation)?, number(index)?).map_err(error)?,
+        ["encoder", generation, slot, value] => shell.control(host, registry, number(generation)?, number(slot)?, number(value)?).map_err(error)?,
+        ["ui-action", generation, action] => shell.action(host, registry, number(generation)?, action).map_err(error)?,
         ["render"] => {
             let mut l = [0.0; TARGET.max_frames];
             let mut r = [0.0; TARGET.max_frames];
@@ -144,6 +179,7 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
         return Err("checkpoint directory is not a regular directory".into());
     }
     let mut host = Host::new().map_err(error)?;
+    let mut shell = Shell::new(Orientation::Landscape);
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
     loop {
@@ -165,7 +201,7 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
         if line == "quit" {
             return Ok(());
         }
-        match command(&mut host, registry, &store, checkpoints, line) {
+        match command(&mut host, &mut shell, registry, &store, checkpoints, line) {
             Ok(reply) => writeln!(output, "ok {reply}"),
             Err(e) => writeln!(output, "error {}", e.replace(['\n', '\r'], " ")),
         }
