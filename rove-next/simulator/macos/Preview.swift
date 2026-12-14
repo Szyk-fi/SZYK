@@ -2,12 +2,14 @@ import AppKit
 import AVFoundation
 import SwiftUI
 
-struct Tile: Identifiable {
+struct Tile {
     let id: String
     let release: String
     let title: String
     let icon: String
     let engine: String
+
+    var releaseKey: String { "\(id)@\(release)" }
 
     var symbol: String {
         switch icon {
@@ -676,7 +678,7 @@ struct Root: View {
                     ScrollView {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
                                                 count: geo.size.width > geo.size.height ? 4 : 2), spacing: 12) {
-                            ForEach(model.tiles) { tile in
+                            ForEach(model.tiles, id: \.releaseKey) { tile in
                                 Button { model.select(tile) } label: {
                                     VStack(alignment: .leading, spacing: 14) {
                                         Image(systemName: tile.symbol).font(.system(size: 34)).foregroundStyle(accent)

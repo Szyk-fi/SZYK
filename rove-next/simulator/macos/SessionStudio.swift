@@ -178,10 +178,10 @@ struct SessionStudio: View {
             HStack {
                 Picker("Cartridge", selection: $selection) {
                     Text("Select").tag("")
-                    ForEach(tiles) { t in Text(t.title + " / v" + t.release).tag(t.id) }
+                    ForEach(tiles, id: \.releaseKey) { t in Text(t.title + " / v" + t.release).tag(t.releaseKey) }
                 }
                 Button("LAUNCH") {
-                    if let t = tiles.first(where: { $0.id == selection }) {
+                    if let t = tiles.first(where: { $0.releaseKey == selection }) {
                         model.send("launch \(t.id) \(t.release)")
                     }
                 }.disabled(selection.isEmpty)

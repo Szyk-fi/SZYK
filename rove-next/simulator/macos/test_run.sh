@@ -11,7 +11,7 @@ export PATH="$fixture/bin:$PATH"
 
 cat > "$fixture/bin/uname" <<'STUB'
 #!/bin/bash
-printf 'Darwin\n'
+if [[ "${1:-}" == -m ]]; then printf 'arm64\n'; else printf 'Darwin\n'; fi
 STUB
 cat > "$fixture/bin/cargo" <<'STUB'
 #!/bin/bash
@@ -31,6 +31,12 @@ STUB
 cat > "$fixture/bin/xcrun" <<'STUB'
 #!/bin/bash
 set -eu
+case "$*" in
+    "swiftc --version") printf '%s\n' "${ROVE_TEST_COMPILER:-Swift test version}"; exit 0 ;;
+    "--show-sdk-path") printf '/test/sdk\n'; exit 0 ;;
+    "--show-sdk-version") printf '26.0\n'; exit 0 ;;
+esac
+printf 'compile\n' >> "$HOME/compile-count"
 while [[ "$1" != -o ]]; do shift; done
 cat > "$2" <<'PREVIEW'
 #!/bin/bash
@@ -71,6 +77,9 @@ for store in "$first" "$second"; do
 done
 [[ "$(cat "$default/reference_poly-1.roveapp")" == sentinel ]]
 [[ "$(cat "$default/../keep.txt")" == 'user preset' ]]
+[[ "$(wc -l < "$HOME/compile-count" | tr -d ' ')" == 1 ]]
+ROVE_TEST_COMPILER="Swift changed" bash "$launcher" --isolated >/dev/null
+[[ "$(wc -l < "$HOME/compile-count" | tr -d ' ')" == 2 ]]
 printf 'first run only\n' > "$first/../draft.txt"
 [[ ! -e "$second/../draft.txt" ]]
 bash "$launcher" --help >/dev/null

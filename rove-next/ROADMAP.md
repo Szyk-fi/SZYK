@@ -4,7 +4,7 @@ Updated 2026-12-14. This is a planning estimate, not a delivery commitment. The 
 
 ## Current verified baseline
 
-Revision a2560d8065c6bdd4124a745d5b3128de92f70382, Actions run 49276138689: 146 Linux and 150 macOS tests passed, including strict Clippy and native SDK type checks. Eleven starter packages, five engine descriptors (including the bounded executable stereo interpreter). Next branch gpt/rove-next; legacy application unchanged. 152 legacy manifests inventoried; Mixer is a partial vertical slice, not full parity. Native Mac Cartridge Lab and Session/Mixer are development previews, not production Slint or embedded Linux. Manual audio, GUI, hot-unplug and hardware deadline tests remain unverified.
+Revision a2560d8065c6bdd4124a745d5b3128de92f70382, Actions run 49276138689: 146 Linux and 150 macOS tests passed, including strict Clippy and native SDK type checks. Eleven starter packages, five engine descriptors (including the bounded executable stereo interpreter). Next branch gpt/rove-next; legacy application unchanged. 152 legacy manifests inventoried; Mixer is a partial vertical slice, not full parity. Native Mac Cartridge Lab and Session/Mixer are development previews, not production Slint or embedded Linux. Owner confirmed the AppKit bundle opens on his Mac after repeated invisible-window failures (revision e867ef2; Actions run 49283106201 passed). This confirms startup only; audio, MIDI, full GUI acceptance, hot-unplug and hardware deadline tests remain unverified.
 
 ## This week's development backlog — December 14–20, 2026
 
@@ -29,7 +29,7 @@ No fixed commercial launch date is part of this backlog. Owner dependency review
 
 ## Next work in dependency order
 
-1. Run actual Mac lab and record usability, sound, hot-unplug and latency; fix any issues. CI SDK type checking is not a GUI test.
+1. Native startup confirmed by owner. Continue actual Mac lab acceptance for usability, sound, hot-unplug and latency; fix any issues. CI SDK type checking is not a GUI test.
 2. Owner review of Slint and any additional sandbox/runtime dependencies. Do not circumvent protected manifests or quality policy.
 3. Production Slint compositor and target layout tests. Bound graphics, separate UI from real-time audio, and preserve cartridge-defined pages and identity.
 4. Real-time Linux platform host; introduce measured timing/xrun gates, executable isolation and capability/resource budgets. Do not allow arbitrary plug-in native code in trusted audio.

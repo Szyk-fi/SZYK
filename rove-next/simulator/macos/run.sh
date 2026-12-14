@@ -41,8 +41,35 @@ done
 app="$build/ROVE Next.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$workspace/simulator/macos/Info.plist" "$app/Contents/Info.plist"
-printf 'Building native window and icon...\n' >&2
-xcrun swiftc -Onone -parse-as-library "$workspace/simulator/macos/Preview.swift" "$workspace/simulator/macos/LiveAudio.swift" "$workspace/simulator/macos/PerformanceState.swift" "$workspace/simulator/macos/MidiInput.swift" "$workspace/simulator/macos/SpectrumView.swift" "$workspace/simulator/macos/RackDraft.swift" "$workspace/simulator/macos/RackBuilder.swift" "$workspace/simulator/macos/CartridgePages.swift" "$workspace/simulator/macos/AuthorDraft.swift" "$workspace/simulator/macos/AuthorRunner.swift" "$workspace/simulator/macos/AuthorEditor.swift" "$workspace/simulator/macos/AuthorSource.swift" "$workspace/simulator/macos/CartridgeVisuals.swift" "$workspace/simulator/macos/CartridgeArtwork.swift" "$workspace/simulator/macos/ArtworkCanvas.swift" "$workspace/simulator/macos/SessionPipe.swift" "$workspace/simulator/macos/SessionStudio.swift" -o "$app/Contents/MacOS/rove-preview"
+# Cache only the native binary, never a package, preset or runtime state.
+# Source content, compiler version, SDK and architecture all enter the key.
+sources=("$workspace/simulator/macos/Preview.swift" "$workspace/simulator/macos/LiveAudio.swift" "$workspace/simulator/macos/PerformanceState.swift" "$workspace/simulator/macos/MidiInput.swift" "$workspace/simulator/macos/SpectrumView.swift" "$workspace/simulator/macos/RackDraft.swift" "$workspace/simulator/macos/RackBuilder.swift" "$workspace/simulator/macos/CartridgePages.swift" "$workspace/simulator/macos/AuthorDraft.swift" "$workspace/simulator/macos/AuthorRunner.swift" "$workspace/simulator/macos/AuthorEditor.swift" "$workspace/simulator/macos/AuthorSource.swift" "$workspace/simulator/macos/CartridgeVisuals.swift" "$workspace/simulator/macos/CartridgeArtwork.swift" "$workspace/simulator/macos/ArtworkCanvas.swift" "$workspace/simulator/macos/SessionPipe.swift" "$workspace/simulator/macos/SessionStudio.swift")
+cache="$HOME/Library/Caches/ROVE Next Preview/native"
+mkdir -p "$cache"
+key="$({
+    xcrun swiftc --version
+    xcrun --show-sdk-path
+    xcrun --show-sdk-version
+    uname -m
+    printf '%s\n' '-Onone -parse-as-library'
+    for source in "${sources[@]}" "$workspace/simulator/macos/Info.plist"; do
+        shasum -a 256 "$source"
+    done
+} | shasum -a 256 | cut -d ' ' -f 1)"
+cached="$cache/$key"
+if [[ ! -x "$cached" ]]; then
+    printf 'Building native window and icon...\n' >&2
+    stage="$(mktemp -d "$cache/.compile.XXXXXXXX")"
+    trap 'rm -rf "$stage"' EXIT
+    xcrun swiftc -Onone -parse-as-library "${sources[@]}" -o "$stage/rove-preview"
+    # Publish a complete binary; concurrent builds of the same key are harmless.
+    mv -f "$stage/rove-preview" "$cached"
+    rmdir "$stage"
+    trap - EXIT
+else
+    printf 'Reusing cached native window build...\n' >&2
+fi
+cp "$cached" "$app/Contents/MacOS/rove-preview"
 log="$root/startup.log"
 printf 'Opening ROVE Next.app; startup log: %s\n' "$log" >&2
 open -n -W -a "$app" --stdout "$log" --stderr "$log" --args "$runtime" "$store"
