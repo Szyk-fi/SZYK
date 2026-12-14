@@ -1,0 +1,201 @@
+ROVE-AUTHOR 1
+id fm_six
+release 1
+title ROVE FM Six
+icon synth
+engine fm_six
+ui
+ROVE-UI 2
+theme mint
+page play Play - Factory 0-7
+control gain
+control factory
+end
+page op6 Operator 6 - minus one inherits
+control op6_rate1
+control op6_rate2
+control op6_rate3
+control op6_rate4
+control op6_level1
+control op6_level2
+control op6_level3
+control op6_level4
+control op6_breakpoint
+control op6_left_depth
+control op6_right_depth
+control op6_left_curve
+control op6_right_curve
+control op6_rate_scaling
+control op6_ams
+control op6_velocity
+control op6_output
+control op6_mode
+control op6_coarse
+control op6_fine
+control op6_detune
+end
+page op5 Operator 5 - minus one inherits
+control op5_rate1
+control op5_rate2
+control op5_rate3
+control op5_rate4
+control op5_level1
+control op5_level2
+control op5_level3
+control op5_level4
+control op5_breakpoint
+control op5_left_depth
+control op5_right_depth
+control op5_left_curve
+control op5_right_curve
+control op5_rate_scaling
+control op5_ams
+control op5_velocity
+control op5_output
+control op5_mode
+control op5_coarse
+control op5_fine
+control op5_detune
+end
+page op4 Operator 4 - minus one inherits
+control op4_rate1
+control op4_rate2
+control op4_rate3
+control op4_rate4
+control op4_level1
+control op4_level2
+control op4_level3
+control op4_level4
+control op4_breakpoint
+control op4_left_depth
+control op4_right_depth
+control op4_left_curve
+control op4_right_curve
+control op4_rate_scaling
+control op4_ams
+control op4_velocity
+control op4_output
+control op4_mode
+control op4_coarse
+control op4_fine
+control op4_detune
+end
+page op3 Operator 3 - minus one inherits
+control op3_rate1
+control op3_rate2
+control op3_rate3
+control op3_rate4
+control op3_level1
+control op3_level2
+control op3_level3
+control op3_level4
+control op3_breakpoint
+control op3_left_depth
+control op3_right_depth
+control op3_left_curve
+control op3_right_curve
+control op3_rate_scaling
+control op3_ams
+control op3_velocity
+control op3_output
+control op3_mode
+control op3_coarse
+control op3_fine
+control op3_detune
+end
+page op2 Operator 2 - minus one inherits
+control op2_rate1
+control op2_rate2
+control op2_rate3
+control op2_rate4
+control op2_level1
+control op2_level2
+control op2_level3
+control op2_level4
+control op2_breakpoint
+control op2_left_depth
+control op2_right_depth
+control op2_left_curve
+control op2_right_curve
+control op2_rate_scaling
+control op2_ams
+control op2_velocity
+control op2_output
+control op2_mode
+control op2_coarse
+control op2_fine
+control op2_detune
+end
+page op1 Operator 1 - minus one inherits
+control op1_rate1
+control op1_rate2
+control op1_rate3
+control op1_rate4
+control op1_level1
+control op1_level2
+control op1_level3
+control op1_level4
+control op1_breakpoint
+control op1_left_depth
+control op1_right_depth
+control op1_left_curve
+control op1_right_curve
+control op1_rate_scaling
+control op1_ams
+control op1_velocity
+control op1_output
+control op1_mode
+control op1_coarse
+control op1_fine
+control op1_detune
+end
+page pitch_env Pitch Envelope - minus one inherits
+control pitch_rate1
+control pitch_rate2
+control pitch_rate3
+control pitch_rate4
+control pitch_level1
+control pitch_level2
+control pitch_level3
+control pitch_level4
+end
+page engine Algorithm and Tuning
+control algorithm
+control feedback
+control osc_sync
+control transpose
+end
+page lfo LFO - minus one inherits
+control lfo_speed
+control lfo_delay
+control pitch_depth
+control amplitude_depth
+control lfo_sync
+control lfo_wave
+control pitch_sensitivity
+end
+action factory_0 Glass Keys
+set factory 0
+end
+action factory_1 Deep Core
+set factory 0.1428571492433548
+end
+action factory_2 Velvet Pad
+set factory 0.2857142984867096
+end
+action factory_3 Alloy Bell
+set factory 0.4285714328289032
+end
+action factory_4 Sine Stack
+set factory 0.5714285969734192
+end
+action factory_5 Ion Lead
+set factory 0.7142857313156128
+end
+action factory_6 Pluck Wire
+set factory 0.8571428656578064
+end
+action factory_7 Orbital
+set factory 1
+end
+end-ui

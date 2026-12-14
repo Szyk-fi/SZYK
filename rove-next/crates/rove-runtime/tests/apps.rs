@@ -4,7 +4,7 @@ use rove_sdk::{app::Update, midi::NoteEvent};
 #[test]
 fn registered_apps_have_valid_unique_controls_and_independent_state() {
     let registry = builtins::registry().expect("registry");
-    assert_eq!(registry.descriptors().count(), 8);
+    assert_eq!(registry.descriptors().count(), 9);
     for id in [
         "reference_poly",
         "adsr",
@@ -14,6 +14,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "foundry_sources",
         "foundry_lanes",
         "foundry_spatial",
+        "fm_six",
     ] {
         assert!(registry.defaults(id).is_ok());
     }

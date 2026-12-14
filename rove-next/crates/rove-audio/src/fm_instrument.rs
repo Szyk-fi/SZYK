@@ -1,5 +1,4 @@
-//! Trusted audio-side preview adapter for the scalar MSFA voice pool.
-//! Not registered in the cartridge catalog until the quality gate passes.
+//! Trusted audio-side adapter for the scalar MSFA voice pool.
 //! Native 64-frame rendering is cached, so MIDI and bend events take effect
 //! at the next native boundary (0..63 samples of control latency).
 pub use rove_dsp::msfa::{editor, factory, sysex, Patch as FmPatch, BANK_BYTES};
@@ -8,6 +7,8 @@ use rove_dsp::{
     Ramp,
 };
 use rove_sdk::{midi::NoteEvent, AudioConfig, PrepareError, Processor};
+
+pub mod patch_controls;
 
 pub const GAIN_ID: u32 = 0;
 

@@ -1,5 +1,5 @@
 //! Offline FM patch inspection, single-voice export and WAV audition.
-//! The unverified FM engine is not registered in the live cartridge catalog.
+//! Includes create-only tested cartridge export from a validated voice.
 use rove_audio::{
     fm_instrument::{sysex, FmInstrument, FmPatch, BANK_BYTES},
     output::OutputProtection,
@@ -13,7 +13,7 @@ use std::{
 };
 
 mod library;
-pub const USAGE: &str = "fm <list INPUT.syx | extract INPUT.syx INDEX OUTPUT.syx | audition INPUT.syx INDEX NOTE OUTPUT.wav | library ... | factory ... | edit ...>";
+pub const USAGE: &str = "fm <list INPUT.syx | extract INPUT.syx INDEX OUTPUT.syx | audition INPUT.syx INDEX NOTE OUTPUT.wav | cartridge INPUT.syx INDEX ID OUTPUT.roveapp | library ... | factory ... | edit ...>";
 
 fn load(path: &str) -> Result<Vec<u8>, String> {
     let meta = fs::symlink_metadata(path).map_err(error)?;
@@ -127,6 +127,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         [cmd, input, index, note, path] if cmd == "audition" => {
             audition(patch(input, index)?, note.parse().map_err(error)?, path)?;
+        }
+        [cmd, input, index, id, path] if cmd == "cartridge" => {
+            let voice = patch(input, index)?;
+            let source = rove_runtime::fm_app::source_for_patch(id, &voice)
+                .ok_or("invalid cartridge identity or patch")?;
+            let registry = rove_runtime::builtins::registry().map_err(error)?;
+            let report =
+                rove_runtime::author::export(&registry, &source, Path::new(path)).map_err(error)?;
+            println!("tested {} frames peak {}", report.frames, report.peak);
         }
         [cmd, rest @ ..] if matches!(cmd.as_str(), "library" | "factory" | "edit") => {
             library::run(cmd, rest)?;
