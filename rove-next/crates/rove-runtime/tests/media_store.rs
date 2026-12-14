@@ -62,3 +62,54 @@ fn immutable_media_binding_prepares_real_audio_and_rejects_replaced_assets() {
     assert!(Bank::decode(&manifest.replace("asset tone", "asset ../tone")).is_err());
     fs::remove_dir_all(root).expect("cleanup");
 }
+
+#[test]
+fn analysis_cli_is_bound_to_the_imported_asset_identity() {
+    use std::process::Command;
+
+    let root = std::env::temp_dir().join(format!("rove-analysis-{}", std::process::id()));
+    fs::create_dir(&root).expect("directory");
+    let source = root.join("source.wav");
+    let left: Vec<_> = (0..12000)
+        .map(|i| {
+            (core::f64::consts::TAU * 440.0 * f64::from(i) / 48000.0).sin() as f32 * 0.5
+        })
+        .collect();
+    let right = left.iter().map(|&v| -v).collect();
+    let render = StereoRender::from_channels(48000, left, right).expect("render");
+    let mut bytes = Vec::new();
+    render.write_wav(&mut bytes).expect("wav");
+    fs::write(&source, &bytes).expect("write");
+    let media = root.join("media");
+    let store = MediaStore::open(&media).expect("store");
+    let asset = store.import("tone", &source).expect("import");
+    let hash = format!("{:016x}", asset.checksum);
+    let command = |hash: &str| {
+        Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+            .args(["media", "analyze"])
+            .arg(&media)
+            .args(["tone", hash])
+            .output()
+            .expect("command")
+    };
+    let reply = command(&hash);
+    assert!(reply.status.success());
+    let text = String::from_utf8(reply.stdout).expect("output");
+    assert!(text.starts_with(&format!("analysis1\ttone\t{hash}\t48000\t12000\n")));
+    assert_eq!(
+        text.lines().filter(|row| row.starts_with("chroma\t")).count(),
+        12
+    );
+    let pitch = text
+        .lines()
+        .find_map(|row| row.strip_prefix("pitch\t"))
+        .expect("pitch");
+    let hz: f64 = pitch.split('\t').next().expect("frequency").parse().expect("number");
+    assert!((hz - 440.0).abs() < 2.0);
+    assert!(!command("0000000000000000").status.success());
+    let mut changed = bytes;
+    *changed.last_mut().expect("sample byte") ^= 1;
+    fs::write(media.join("tone.wav"), changed).expect("external replacement");
+    assert!(!command(&hash).status.success());
+    fs::remove_dir_all(root).expect("cleanup");
+}

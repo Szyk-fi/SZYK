@@ -1,4 +1,5 @@
 //! Trusted operator media catalog and independent bank validation.
+use rove_audio::analysis;
 use rove_runtime::{
     media_store::{Asset, MediaStore},
     sample_bank::{Bank, MAX_MANIFEST_BYTES},
@@ -11,7 +12,7 @@ use std::{
 };
 
 pub const USAGE: &str =
-    "media <import STORE ID INPUT.wav | list STORE | waveform STORE ID CHECKSUM | bank-check STORE BANK.rovebank>";
+    "media <import STORE ID INPUT.wav | list STORE | waveform STORE ID CHECKSUM | analyze STORE ID CHECKSUM | bank-check STORE BANK.rovebank>";
 
 fn report(asset: Asset) {
     println!(
@@ -51,6 +52,38 @@ pub fn run(args: &[String]) -> Result<(), String> {
                     .flatten()
                     .fold((0.0_f32, 0.0_f32), |(lo, hi), &v| (lo.min(v), hi.max(v)));
                 println!("point\t{lo}\t{hi}");
+            }
+        }
+        [cmd, root, id, hash] if cmd == "analyze" => {
+            let store = MediaStore::open(Path::new(root)).map_err(error)?;
+            let checksum = u64::from_str_radix(hash, 16).map_err(error)?;
+            let sample = store.resolve(id, checksum).map_err(error)?;
+            let report = analysis::analyze(&sample).ok_or("analysis unavailable")?;
+            println!("analysis1\t{id}\t{checksum:016x}\t{}\t{}", report.rate, report.frames);
+            let f = report.features;
+            println!("levels\t{}\t{}\t{}\t{}", f.peak, f.rms, f.dc[0], f.dc[1]);
+            for (key, value) in [
+                ("correlation", f.stereo_correlation),
+                ("centroid", f.centroid_hz),
+                ("bandwidth", f.bandwidth_hz),
+                ("rolloff", f.rolloff_hz),
+                ("flatness", f.flatness),
+            ] {
+                if let Some(v) = value {
+                    println!("feature\t{key}\t{v}");
+                }
+            }
+            if let Some(p) = report.pitch {
+                println!("pitch\t{}\t{}\t{}", p.hz, p.midi, p.periodicity);
+            }
+            if let Some(t) = report.tempo {
+                println!("tempo\t{}\t{}", t.bpm, t.regularity);
+            }
+            for (i, value) in report.chroma.into_iter().enumerate() {
+                println!("chroma\t{i}\t{value}");
+            }
+            for frame in report.onsets {
+                println!("onset\t{frame}");
             }
         }
         [cmd, root, path] if cmd == "bank-check" => {
