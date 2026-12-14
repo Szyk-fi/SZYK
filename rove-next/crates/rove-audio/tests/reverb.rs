@@ -36,8 +36,14 @@ fn reverb_impulse_is_causal_stereo_decaying_and_partition_invariant() {
         assert!(r.iter().any(|v| v.abs() > 0.01));
         assert_ne!(l, r);
         assert!(l.iter().chain(r).all(|v| v.is_finite()));
-        let early: f64 = l[..rate as usize / 4].iter().map(|&v| f64::from(v).powi(2)).sum();
-        let late: f64 = l[rate as usize * 3 / 4..].iter().map(|&v| f64::from(v).powi(2)).sum();
+        let early: f64 = l[..rate as usize / 4]
+            .iter()
+            .map(|&v| f64::from(v).powi(2))
+            .sum();
+        let late: f64 = l[rate as usize * 3 / 4..]
+            .iter()
+            .map(|&v| f64::from(v).powi(2))
+            .sum();
         assert!(early > 0.01 && late < early * 0.001);
         assert_eq!(render(rate, 1), reference);
         assert_eq!(render(rate, 512), reference);

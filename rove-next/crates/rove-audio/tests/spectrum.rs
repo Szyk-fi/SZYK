@@ -12,7 +12,10 @@ fn coherent_tone_has_correct_bin_and_amplitude() {
             .collect();
         for window in [Window::Rectangular, Window::Hann] {
             let mut fft = Spectrum::new(size, window).expect("FFT");
-            assert_eq!(fft.bin_hz(bin, 48000), Some(bin as f64 * 48000.0 / size as f64));
+            assert_eq!(
+                fft.bin_hz(bin, 48000),
+                Some(bin as f64 * 48000.0 / size as f64)
+            );
             let amplitudes = fft.analyze(&signal).expect("spectrum");
             let (peak, amplitude) = amplitudes
                 .iter()

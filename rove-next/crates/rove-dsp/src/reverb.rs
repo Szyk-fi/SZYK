@@ -10,9 +10,7 @@ pub struct Fdn {
 impl Fdn {
     /// Each gain is below unity. Damping is the retained low-pass state.
     pub fn new(gains: [f32; 4], damping: f32) -> Option<Self> {
-        if !gains.iter().all(|v| (0.0..1.0).contains(v))
-            || !(0.0..1.0).contains(&damping)
-        {
+        if !gains.iter().all(|v| (0.0..1.0).contains(v)) || !(0.0..1.0).contains(&damping) {
             return None;
         }
         Some(Self {
@@ -25,11 +23,7 @@ impl Fdn {
 
     /// The caller retains four initialized, nonempty delay buffers.
     /// Invalid storage is rejected before changing the network state.
-    pub fn tick(
-        &mut self,
-        memory: &mut [&mut [f32]; 4],
-        input: [f32; 2],
-    ) -> Option<[f32; 2]> {
+    pub fn tick(&mut self, memory: &mut [&mut [f32]; 4], input: [f32; 2]) -> Option<[f32; 2]> {
         let mut delayed = [0.0; 4];
         for ((value, line), &position) in delayed.iter_mut().zip(memory.iter()).zip(&self.positions)
         {
@@ -40,12 +34,7 @@ impl Fdn {
         }
         let mixed = hadamard(self.low);
         let [l, r] = input.map(crate::finite_sample);
-        let injection = [
-            (l + r) * 0.5,
-            (l - r) * 0.5,
-            (-l + r) * 0.5,
-            (-l - r) * 0.5,
-        ];
+        let injection = [(l + r) * 0.5, (l - r) * 0.5, (-l + r) * 0.5, (-l - r) * 0.5];
         for ((((line, position), &gain), &feedback), &dry) in memory
             .iter_mut()
             .zip(&mut self.positions)
