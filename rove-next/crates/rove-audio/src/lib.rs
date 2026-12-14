@@ -1,4 +1,5 @@
 //! Bounded stereo processing chain and prepared sample-domain graph.
+pub mod eq;
 pub mod exchange;
 pub mod graph;
 pub mod output;

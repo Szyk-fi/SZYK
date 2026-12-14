@@ -1,0 +1,3 @@
+# Parametric equalizer
+
+Three stereo-linked peaking bands with independent per-channel filter state. Each band is configured in Hz, Q and dB. RBJ coefficients are computed on the control side, normalized to a0=1 and checked for strict Jury stability. Transposed direct form II uses f64 state and flushes very small state. Range: 8–192 kHz, center 10 Hz to 0.49 times sample rate, Q 0.1–12, gain +/-18 dB. Zero gain is exact identity. Static prepared EQ only: live frequency/Q/gain automation and shelf/HP/LP modes are future work. Tests compare center gain to analytic dB targets and exact block-partition equality, and reject unstable coefficients.
