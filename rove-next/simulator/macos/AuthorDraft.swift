@@ -74,6 +74,9 @@ struct AuthorDraft {
     var pages: [AuthorPage] = []
     var assignments: [String: String] = [:]
     var actions: [AuthorAction] = []
+    var theme: String?
+    var widgets: [String: String] = [:]
+    var order: [String] = []
     private var nextPage = 1
     private var nextAction = 1
 
@@ -88,6 +91,9 @@ struct AuthorDraft {
         pages = [AuthorPage(id: "main", title: "Main")]
         assignments = Dictionary(uniqueKeysWithValues: engine.parameters.map { ($0.id, "main") })
         actions = []
+        theme = nil
+        widgets = [:]
+        order = engine.parameters.map(\.id)
         nextPage = 1
         nextAction = 1
         switch engine.id {
@@ -100,18 +106,20 @@ struct AuthorDraft {
 
     mutating func addPage() {
         guard pages.count < 16 else { return }
+        while pages.contains(where: { $0.id == "page_\(nextPage)" }) { nextPage += 1 }
         pages.append(AuthorPage(id: "page_\(nextPage)", title: "Page \(nextPage + 1)"))
         nextPage += 1
     }
 
     mutating func removePage(_ id: String) {
-        guard id != "main" else { return }
+        guard pages.count > 1, let fallback = pages.first(where: { $0.id != id })?.id else { return }
         pages.removeAll { $0.id == id }
-        for key in Array(assignments.keys) where assignments[key] == id { assignments[key] = "main" }
+        for key in Array(assignments.keys) where assignments[key] == id { assignments[key] = fallback }
     }
 
     mutating func addAction() {
         guard actions.count < 32, let first = engine.parameters.first(where: { $0.live }) else { return }
+        while actions.contains(where: { $0.id == "action_\(nextAction)" }) { nextAction += 1 }
         actions.append(AuthorAction(id: "action_\(nextAction)", title: "Action \(nextAction)",
                                     steps: [AuthorStep(control: first.id)]))
         nextAction += 1
@@ -138,17 +146,27 @@ struct AuthorDraft {
             guard let value = values[p.id], value.isFinite, (0...1).contains(value) else { return nil }
             lines.append("default \(p.id)=\(value)")
         }
-        lines += ["ui", "ROVE-UI 1"]
+        let validKeys = Set(engine.parameters.map(\.id))
+        guard Set(order) == validKeys, order.count == validKeys.count,
+              Set(pages.map(\.id)).count == pages.count,
+              Set(actions.map(\.id)).count == actions.count,
+              widgets.allSatisfy({ validKeys.contains($0.key) && ["slider", "knob"].contains($0.value) }),
+              theme == nil || ["mint", "amber", "ice", "magenta", "mono"].contains(theme ?? "") else { return nil }
+        lines += ["ui", theme != nil || !widgets.isEmpty ? "ROVE-UI 2" : "ROVE-UI 1"]
+        if let theme { lines.append("theme " + theme) }
+        for key in widgets.keys.sorted() {
+            if let widget = widgets[key] { lines.append("widget \(key) \(widget)") }
+        }
         for page in pages {
-            let members = engine.parameters.filter { assignments[$0.id] == page.id }
-            guard Self.validTitle(page.title), !members.isEmpty else { return nil }
+            let members = order.filter { assignments[$0] == page.id }
+            guard Self.validID(page.id), Self.validTitle(page.title), !members.isEmpty else { return nil }
             lines.append("page \(page.id) \(page.title)")
-            lines += members.map { "control \($0.id)" }
+            lines += members.map { "control \($0)" }
             lines.append("end")
         }
         guard engine.parameters.allSatisfy({ p in pages.contains { $0.id == assignments[p.id] } }) else { return nil }
         for action in actions {
-            guard Self.validTitle(action.title), (1...16).contains(action.steps.count) else { return nil }
+            guard Self.validID(action.id), Self.validTitle(action.title), (1...16).contains(action.steps.count) else { return nil }
             lines.append("action \(action.id) \(action.title)")
             for step in action.steps {
                 guard engine.parameters.contains(where: { $0.live && $0.id == step.control }),

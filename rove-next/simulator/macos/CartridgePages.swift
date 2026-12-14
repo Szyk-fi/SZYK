@@ -14,6 +14,9 @@ struct CartridgeAction: Identifiable {
 struct CartridgePages {
     var pages: [CartridgePage] = []
     var actions: [CartridgeAction] = []
+    var theme: String?
+    var widgets: [String: String] = [:]
+    static let themes = ["mint", "amber", "ice", "magenta", "mono"]
 
     static func parse(_ rows: [[String]], keys: [String]) -> CartridgePages? {
         var result = CartridgePages()
@@ -22,8 +25,17 @@ struct CartridgePages {
         guard expected.count == keys.count else { return nil }
         if rows.isEmpty { return result } // V1 descriptor-generated controls
         for row in rows {
+            if row.first == "theme" {
+                guard row.count == 2, result.theme == nil, themes.contains(row[1]) else { return nil }
+                result.theme = row[1]
+                continue
+            }
             guard row.count == 3, !row[1].isEmpty, !row[2].isEmpty else { return nil }
             switch row[0] {
+            case "widget":
+                guard expected.contains(row[1]), result.widgets[row[1]] == nil,
+                      ["slider", "knob"].contains(row[2]) else { return nil }
+                result.widgets[row[1]] = row[2]
             case "page":
                 guard result.pages.count < 16,
                       !result.pages.contains(where: { $0.id == row[1] }) else { return nil }

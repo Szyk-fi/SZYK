@@ -619,7 +619,7 @@ struct Waveform: View {
 
 struct Root: View {
     @ObservedObject var model: PreviewModel
-    let accent = Color(red: 0.60, green: 0.94, blue: 0.76)
+    var accent: Color { CartridgePalette.accent(model.cartridgePages.theme) }
 
     var body: some View {
         GeometryReader { geo in
@@ -804,7 +804,12 @@ struct Root: View {
                                 Spacer()
                                 Text(model.controls[index].display).font(.system(size: 11, design: .monospaced))
                             }
-                            Slider(value: $model.controls[index].normalized, in: 0...1).tint(accent)
+                            if model.cartridgePages.widgets[key] == "knob" {
+                                CartridgeKnob(value: $model.controls[index].normalized,
+                                              label: model.controls[index].label, accent: accent)
+                            } else {
+                                Slider(value: $model.controls[index].normalized, in: 0...1).tint(accent)
+                            }
                         }
                     }
                 }

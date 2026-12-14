@@ -50,6 +50,7 @@ struct AuthorEditor: View {
             }.pickerStyle(.segmented).disabled(busy)
             HStack {
                 Button("CLOSE") { player?.stop(); dismiss() }.disabled(busy)
+                Button("OPEN SOURCE") { openSource() }.disabled(busy)
                 Spacer()
                 Button("STOP SOUND") { player?.stop(); player = nil }
                 Button("CHECK") { run("check") }.disabled(busy || draft.source() == nil)
@@ -94,6 +95,13 @@ struct AuthorEditor: View {
                 Label("Delay", systemImage: "repeat").tag("delay")
                 Label("Reverb", systemImage: "water.waves").tag("reverb")
             }
+            Picker("Palette", selection: Binding(get: { draft.theme ?? "" }, set: { draft.theme = $0.isEmpty ? nil : $0 })) {
+                Text("Host default").tag("")
+                ForEach(CartridgePages.themes, id: \.self) { theme in
+                    Label(theme.capitalized, systemImage: "circle.fill")
+                        .foregroundStyle(CartridgePalette.accent(theme)).tag(theme)
+                }
+            }
             Text("Changing the trusted engine resets its control pages and actions. No new executable DSP is generated.")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -110,7 +118,7 @@ struct AuthorEditor: View {
                 HStack {
                     Text(p.id).font(.system(size: 10, design: .monospaced))
                     TextField("Page title", text: $p.title)
-                    Button("REMOVE") { draft.removePage(p.id) }.disabled(p.id == "main")
+                    Button("REMOVE") { draft.removePage(p.id) }.disabled(draft.pages.count <= 1)
                 }
             }
             Divider()
@@ -122,8 +130,21 @@ struct AuthorEditor: View {
                         Text(p.live ? "LIVE" : "PREPARE").font(.caption).foregroundStyle(.secondary)
                         Text(draft.values[p.id] ?? p.initial, format: .number.precision(.fractionLength(3))).monospacedDigit()
                     }
-                    Slider(value: Binding(get: { draft.values[p.id] ?? p.initial },
-                                          set: { draft.values[p.id] = $0 }), in: 0...1)
+                    if draft.widgets[p.id] == "knob" {
+                        CartridgeKnob(value: Binding(get: { draft.values[p.id] ?? p.initial },
+                            set: { draft.values[p.id] = $0 }), label: p.label, accent: CartridgePalette.accent(draft.theme))
+                    } else {
+                        Slider(value: Binding(get: { draft.values[p.id] ?? p.initial },
+                                              set: { draft.values[p.id] = $0 }), in: 0...1)
+                            .tint(CartridgePalette.accent(draft.theme))
+                    }
+                    Picker("Widget", selection: Binding(
+                        get: { draft.widgets[p.id] ?? "slider" },
+                        set: { draft.widgets[p.id] = $0 }
+                    )) {
+                        Text("Slider").tag("slider")
+                        Text("Rotary knob").tag("knob")
+                    }.pickerStyle(.segmented)
                     Picker("Page", selection: Binding(get: { draft.assignments[p.id] ?? "main" },
                                                        set: { draft.assignments[p.id] = $0 })) {
                         ForEach(draft.pages) { page in Text(page.title).tag(page.id) }
@@ -213,6 +234,36 @@ struct AuthorEditor: View {
         guard panel.runModal() == .OK, var url = panel.url else { return nil }
         if url.pathExtension != suffix { url.appendPathExtension(suffix) }
         return url
+    }
+
+    private func openSource() {
+        do {
+            let folder = workspace.appendingPathComponent("sources", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let panel = NSOpenPanel()
+            panel.directoryURL = folder
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = false
+            panel.message = "Open a validated source copy; replaces current draft after confirmation"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            guard url.pathExtension == "rovesrc" else { throw HostError(message: "Choose a .rovesrc file") }
+            let rows = try AuthorRunner.invoke(runtime: runtime, args: ["inspect", url.path])
+            guard let candidate = AuthorDraft.reopen(rows, engines: engines) else {
+                throw HostError(message: "Source cannot be represented by this editor")
+            }
+            let alert = NSAlert()
+            alert.messageText = "Replace current draft?"
+            alert.informativeText = "Save a source copy first if you need to keep your current edits."
+            alert.addButton(withTitle: "Open")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            player?.stop()
+            player = nil
+            draft = candidate
+            points = []
+            page = 0
+            message = "Opened " + url.lastPathComponent
+        } catch { message = error.localizedDescription }
     }
 
     private func saveSource(_ source: String) {
