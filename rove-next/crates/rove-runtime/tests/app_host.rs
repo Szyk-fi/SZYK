@@ -5,7 +5,7 @@ use rove_runtime::{
     cartridge_store::Store,
     registry::Registry,
 };
-use rove_sdk::midi::NoteEvent;
+use rove_sdk::{midi::NoteEvent, Processor, TARGET};
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
@@ -102,11 +102,19 @@ fn focus_home_and_muting_do_not_stop_independent_engines() {
     host.resume(&f.registry, a).expect("resume");
     assert_eq!(peak(&mut host), 0.0);
     host.note(a, NOTE).expect("note");
-    // The 5 ms voice attack spans more than one 128-frame block.
-    for _ in 0..3 {
-        peak(&mut host);
+    // Compare the resumed voice to the actual reference engine, including
+    // its 16-voice normalization, 5 ms attack and remembered 0.6 strip gain.
+    let mut reference = rove_audio::reference_synth::ReferenceSynth::with_gain(0.25)
+        .expect("reference");
+    reference.prepare(TARGET).expect("prepare");
+    assert!(reference.note(NOTE));
+    for _ in 0..4 {
+        let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
+        reference.process(&mut l, &mut r);
+        let expected = l.iter().chain(&r).fold(0.0_f32, |p, v| p.max(v.abs()));
+        assert!(expected > 0.0);
+        assert!((peak(&mut host) - expected * 0.6).abs() < 1e-6);
     }
-    assert!(peak(&mut host) > 0.01);
     host.master(0.0).expect("master");
     assert_eq!(peak(&mut host), 0.0);
     host.close(a).expect("close");
