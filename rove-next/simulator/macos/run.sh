@@ -2,11 +2,30 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 workspace="$PWD"
+usage() {
+    printf '%s\n' 'Usage: bash simulator/macos/run.sh [--isolated]' \
+        'Default: persistent ROVE Next preview store.' \
+        '--isolated: fresh temporary lab data and build; retained for inspection.'
+}
+if [[ $# -gt 1 ]]; then
+    usage >&2
+    exit 2
+fi
+case "${1:-}" in
+    --help|-h) usage; exit 0 ;;
+    --isolated|"") ;;
+    *) usage >&2; exit 2 ;;
+esac
 if [[ "$(uname -s)" != Darwin ]]; then
     echo "The native cartridge lab currently uses macOS system frameworks." >&2
     exit 1
 fi
-root="$HOME/Library/Application Support/ROVE Next Preview"
+if [[ "${1:-}" == --isolated ]]; then
+    root="$(mktemp -d "${TMPDIR:-/tmp}/rove-next-lab.XXXXXXXX")"
+else
+    root="$HOME/Library/Application Support/ROVE Next Preview"
+fi
+printf 'ROVE Next lab data: %s\n' "$root" >&2
 store="$root/cartridges"
 build="$root/build"
 mkdir -p "$store" "$build"
