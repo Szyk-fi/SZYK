@@ -139,8 +139,8 @@ fn native_author_draft_validates_and_generates_source() {
 #[cfg(unix)]
 #[test]
 fn native_launcher_preserves_persistent_data_and_isolates_test_runs() {
-    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../simulator/macos/test_run.sh");
+    let source =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../simulator/macos/test_run.sh");
     let output = std::process::Command::new("bash")
         .arg(source)
         .output()
