@@ -343,3 +343,272 @@ struct SamplerStudio: View {
         }
     }
 }
+
+
+/// A catalog row retains the immutable bank identity, not merely its title.
+private struct FmLibraryVoice: Identifiable, Hashable, Sendable {
+    let bank: String?
+    let checksum: String?
+    let index: Int
+    let algorithm: Int?
+    let name: String
+
+    var id: String {
+        if let bank, let checksum { return "\(bank):\(checksum):\(index)" }
+        return "factory:\(index)"
+    }
+
+    var sourceLabel: String { bank ?? "FACTORY" }
+
+    static func parse(_ row: [String]) -> FmLibraryVoice? {
+        if row.count == 3, row[0] == "factory", let index = Int(row[1]),
+           (0..<8).contains(index), row[2].utf8.count <= 10 {
+            return FmLibraryVoice(bank: nil, checksum: nil, index: index,
+                                  algorithm: nil, name: row[2])
+        }
+        guard row.count == 6, row[0] == "patch",
+              SampleBankDraft.validID(row[1]), row[2].utf8.count == 16,
+              UInt64(row[2], radix: 16) != nil,
+              let index = Int(row[3]), (0..<32).contains(index),
+              let algorithm = Int(row[4]), (1...32).contains(algorithm),
+              row[5].utf8.count <= 10 else { return nil }
+        return FmLibraryVoice(bank: row[1], checksum: row[2], index: index,
+                              algorithm: algorithm, name: row[5])
+    }
+
+    func cartridgeArgs(root: String, appID: String, path: String) -> [String] {
+        if let bank, let checksum {
+            return ["fm", "library", "cartridge", root, bank, checksum,
+                    String(index), appID, path]
+        }
+        return ["fm", "factory", "cartridge", String(index), appID, path]
+    }
+}
+
+/// Independent authoring surface; no edits to an already running instrument.
+struct FmLibraryStudio: View {
+    let runtime: String
+    let store: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var voices: [FmLibraryVoice] = []
+    @State private var selection: FmLibraryVoice.ID?
+    @State private var query = ""
+    @State private var source = 0
+    @State private var importID = "dx_bank"
+    @State private var appID = "my_fm"
+    @State private var note = 60
+    @State private var busy = false
+    @State private var status = "Loading FM catalog…"
+    @State private var player: AVAudioPlayer?
+
+    private var library: String {
+        URL(fileURLWithPath: store).deletingLastPathComponent()
+            .appendingPathComponent("fm-library").path
+    }
+
+    private var selected: FmLibraryVoice? { voices.first { $0.id == selection } }
+
+    private var filtered: [FmLibraryVoice] {
+        voices.filter { voice in
+            (source == 0 || (source == 1 && voice.bank == nil) || (source == 2 && voice.bank != nil))
+                && (query.isEmpty || voice.name.localizedCaseInsensitiveContains(query)
+                    || voice.sourceLabel.localizedCaseInsensitiveContains(query))
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("FM SIX / PATCH LIBRARY").font(.system(.title2, design: .monospaced))
+                Spacer()
+                Text("\(voices.count) VOICES").font(.caption.monospaced())
+            }
+            HStack {
+                TextField("Bank ID", text: $importID)
+                Button("IMPORT SYSEX") { chooseImport() }
+                    .disabled(!SampleBankDraft.validID(importID))
+                Button("REFRESH") { refresh() }
+            }.disabled(busy)
+            Picker("Source", selection: $source) {
+                Text("ALL").tag(0)
+                Text("FACTORY").tag(1)
+                Text("IMPORTED").tag(2)
+            }.pickerStyle(.segmented)
+            TextField("Search patch or bank name", text: $query)
+            let matches = filtered
+            ScrollView {
+                LazyVStack(spacing: 5) {
+                    ForEach(Array(matches.prefix(256))) { voice in
+                        Button {
+                            player?.stop()
+                            selection = voice.id
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(voice.name.isEmpty ? "UNTITLED" : voice.name).font(.headline)
+                                    Text("\(voice.sourceLabel) / SLOT \(voice.index + 1)")
+                                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if let algorithm = voice.algorithm {
+                                    Text("ALG \(algorithm)").font(.caption.monospaced())
+                                }
+                            }.padding(9).background(selection == voice.id ? Color.cyan.opacity(0.18) : Color(white: 0.08))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }.disabled(busy)
+            if matches.count > 256 {
+                Text("Showing first 256 of \(matches.count) results. Refine the search.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let voice = selected {
+                Text("SELECTED / \(voice.name.isEmpty ? "UNTITLED" : voice.name) • \(voice.sourceLabel)")
+                    .font(.caption.monospaced()).foregroundStyle(.cyan)
+            }
+            HStack {
+                TextField("New cartridge ID", text: $appID)
+                Stepper("MIDI NOTE \(note)", value: $note, in: 0...127)
+            }.disabled(busy)
+            Text(status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            if busy { ProgressView().controlSize(.small) }
+            HStack {
+                Button("CLOSE") { player?.stop(); dismiss() }.disabled(busy)
+                Button("STOP") { player?.stop(); player = nil }
+                Spacer()
+                Button("AUDITION") { audition() }.disabled(busy || selected == nil)
+                Button("EXPORT") { chooseExport() }.disabled(!canPublish)
+                Button("TEST & INSTALL") { publish(destination: nil) }
+                    .buttonStyle(.borderedProminent).disabled(!canPublish)
+            }.font(.system(size: 12, design: .monospaced))
+        }
+        .padding(22).frame(minWidth: 620, minHeight: 540)
+        .background(Color.black).preferredColorScheme(.dark)
+        .interactiveDismissDisabled(busy)
+        .onAppear { refresh() }
+        .onDisappear { player?.stop() }
+    }
+
+    private var canPublish: Bool {
+        !busy && selected != nil && SampleBankDraft.validID(appID)
+    }
+
+    private func perform<T: Sendable>(_ operation: @escaping @Sendable () throws -> T,
+                                      success: @escaping (T) -> Void) {
+        guard !busy else { return }
+        busy = true
+        status = "Independent FM runtime operation…"
+        Task { @MainActor in
+            let result = await Task.detached(priority: .utility) { Result { try operation() } }.value
+            busy = false
+            do { success(try result.get()) }
+            catch { status = error.localizedDescription }
+        }
+    }
+
+    private func refresh() {
+        let executable = runtime, root = library
+        perform({
+            let factory = try PreviewModel.invoke(runtime: executable, args: ["fm", "factory", "list"])
+            let imported = try PreviewModel.invoke(runtime: executable, args: ["fm", "library", "search", root, ""])
+            let rows = factory + imported
+            let next = rows.compactMap(FmLibraryVoice.parse)
+            guard factory.count == 8, imported.count <= 16384, next.count == rows.count,
+                  Set(next.map(\.id)).count == next.count else {
+                throw HostError(message: "Invalid FM catalog response")
+            }
+            return next
+        }) { next in
+            voices = next
+            if !voices.contains(where: { $0.id == selection }) { selection = nil }
+            status = "\(next.count) validated voices • immutable imported banks"
+        }
+    }
+
+    private func chooseImport() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Import a single DX7 voice or 32-voice bank"
+        let id = importID
+        panel.begin { response in
+            if response == .OK, let url = panel.url {
+                Task { @MainActor in
+                    let executable = runtime, root = library
+                    perform({ try PreviewModel.invoke(runtime: executable,
+                        args: ["fm", "library", "import", root, id, url.path]) }) { rows in
+                        guard rows.count == 1, rows[0].count == 4, rows[0][0] == "bank",
+                              rows[0][1] == id else { status = "Unexpected import response"; return }
+                        refresh()
+                    }
+                }
+            }
+        }
+    }
+
+    private func audition() {
+        guard let voice = selected else { return }
+        let executable = runtime, root = library, key = String(note)
+        player?.stop()
+        player = nil
+        perform({
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rove-fm-" + UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                     attributes: [.posixPermissions: 0o700])
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let wav = folder.appendingPathComponent("audition.wav")
+            if let bank = voice.bank, let checksum = voice.checksum {
+                _ = try PreviewModel.invoke(runtime: executable,
+                    args: ["fm", "library", "audition", root, bank, checksum, String(voice.index), key, wav.path])
+            } else {
+                let syx = folder.appendingPathComponent("factory.syx")
+                _ = try PreviewModel.invoke(runtime: executable,
+                    args: ["fm", "factory", "export", String(voice.index), syx.path])
+                _ = try PreviewModel.invoke(runtime: executable,
+                    args: ["fm", "audition", syx.path, "0", key, wav.path])
+            }
+            return try Data(contentsOf: wav)
+        }) { data in
+            do {
+                player = try AVAudioPlayer(data: data)
+                status = player?.play() == true ? "Playing independent three-second audition" : "Could not start audition"
+            } catch { status = error.localizedDescription }
+        }
+    }
+
+    private func chooseExport() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = appID + ".roveapp"
+        panel.begin { response in
+            if response == .OK, let url = panel.url {
+                Task { @MainActor in publish(destination: url) }
+            }
+        }
+    }
+
+    private func publish(destination: URL?) {
+        guard canPublish, let voice = selected else { return }
+        let executable = runtime, root = library, target = store, id = appID
+        player?.stop()
+        perform({
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rove-fm-" + UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                     attributes: [.posixPermissions: 0o700])
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let package = destination ?? folder.appendingPathComponent("draft.roveapp")
+            guard package.pathExtension == "roveapp" else {
+                throw HostError(message: "Choose a .roveapp destination")
+            }
+            _ = try PreviewModel.invoke(runtime: executable,
+                args: voice.cartridgeArgs(root: root, appID: id, path: package.path))
+            if destination != nil { return "Tested and exported " + package.lastPathComponent }
+            let rows = try PreviewModel.invoke(runtime: executable,
+                args: ["author", "deploy", target, package.path])
+            guard let last = rows.last, last.count == 3, last[0] == "installed",
+                  last[1] == id else {
+                throw HostError(message: "Unexpected deployment reply; refresh the cartridge library")
+            }
+            return "Tested and installed \(last[1])@\(last[2]). Close the library to refresh."
+        }) { message in status = message }
+    }
+}

@@ -113,3 +113,22 @@ pitch-calibrated simulation. Existing voices are not modified.
 The Rust tests cover all seven envelopes, inheritance and overrides,
 unrelated engines, and the detailed host transport. Native interaction
 and exact hardware timing still require verification.
+
+## Native FM patch library
+
+The live session Home and focused FM editor expose a native FM Library
+sheet, alongside Sampler Studio. It uses a sibling `fm-library` store
+under the selected preview root, so isolated labs keep their own banks.
+Factory and imported voices are fetched from the existing runtime CLI
+in a separate utility task. Search matches names and bank IDs; source
+filters distinguish factory and imported patches; display is limited to
+256 matches at once. Each imported selection retains bank ID, checksum
+and zero-based index. Imports use create-only validated SysEx storage.
+Audition renders a three-second WAV in a private temporary directory and
+plays it locally, then removes the directory. Export and Test & Install
+reuse existing cartridge audition and deployment gates. Installation is
+explicit, uses the current session's cartridge store, and never replaces
+a running voice or existing release. The editor does not yet load an
+imported patch into an existing FM instance: launch the exported or
+installed cartridge instead. No Rust, dependency or harness changes.
+Native compilation and listening tests are still required.

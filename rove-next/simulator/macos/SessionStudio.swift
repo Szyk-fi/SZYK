@@ -472,6 +472,7 @@ struct SessionStudio: View {
     private let runtime: String
     private let store: String
     @State private var samplerOpen = false
+    @State private var fmLibraryOpen = false
     @Environment(\.dismiss) private var dismiss
     @State private var surface = Surface.home
     @State private var patchFrom = UInt64.max
@@ -555,6 +556,9 @@ struct SessionStudio: View {
             .sheet(isPresented: $samplerOpen, onDismiss: { model.refreshCatalog() }) {
                 SamplerStudio(runtime: runtime, store: store)
             }
+            .sheet(isPresented: $fmLibraryOpen, onDismiss: { model.refreshCatalog() }) {
+                FmLibraryStudio(runtime: runtime, store: store)
+            }
             .confirmationDialog(restoreOnRestart ? "Restore saved recovery and discard unsaved session?" :
                                 "Restart and discard unsaved live session?", isPresented: $confirmRestart) {
                 Button(restoreOnRestart ? "Restore" : "Restart", role: .destructive) {
@@ -582,6 +586,7 @@ struct SessionStudio: View {
                 }
                 Button("REFRESH LIBRARY") { model.refreshCatalog() }
                 Button("SAMPLER STUDIO") { samplerOpen = true }
+                Button("FM LIBRARY") { fmLibraryOpen = true }
                 if model.deploymentBusy { ProgressView().controlSize(.small) }
             }.disabled(model.deploymentBusy)
             if !model.deploymentStatus.isEmpty {
@@ -646,6 +651,7 @@ struct SessionStudio: View {
                     Text("CARTRIDGE ART / MASTER MIX TELEMETRY").font(.caption2).foregroundStyle(.secondary)
                 }
                 if let fm = view.fm {
+                    Button("FM PATCH LIBRARY") { fmLibraryOpen = true }
                     FmRoutingPanel(routing: fm, accent: CartridgePalette.accent(model.visual?.theme),
                                    selectAlgorithm: { raw in
                         model.send("fm-algorithm \(view.generation) \(raw)")
