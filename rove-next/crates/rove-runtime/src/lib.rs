@@ -3,6 +3,8 @@ pub mod builtins;
 pub mod cartridge;
 pub mod cartridge_store;
 pub mod combined_session;
+pub mod launcher;
+mod preview_engine;
 pub mod patch;
 pub mod preset;
 pub mod project;
