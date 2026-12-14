@@ -1,9 +1,9 @@
 //! App Maker interface. No implicit installation or modification of OS state.
 use rove_runtime::{author, cartridge_store::read_package, registry::Registry};
-use std::path::Path;
+use std::{fs::OpenOptions, io::Write, path::Path};
 
 pub const USAGE: &str =
-    "author <catalog | check SOURCE | export SOURCE OUTPUT.roveapp | test PACKAGE.roveapp>";
+    "author <catalog | check SOURCE | export SOURCE OUTPUT.roveapp | test PACKAGE.roveapp | audition SOURCE NOTE OUTPUT.wav>";
 
 fn report(r: author::Report) {
     println!(
@@ -45,6 +45,20 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
                 author::export(registry, &source, Path::new(output))
                     .map_err(|e| format!("{e:?}"))?,
             );
+        }
+        [cmd, source, note, output] if cmd == "audition" => {
+            let source = author::read_source(Path::new(source)).map_err(|e| format!("{e:?}"))?;
+            let package = author::compile(registry, &source).map_err(|e| format!("{e:?}"))?;
+            let note = note.parse::<u8>().map_err(|e| format!("{e:?}"))?;
+            let rendered = rove_runtime::audition::render_package(registry, &package, note, &[])
+                .map_err(|e| format!("{e:?}"))?;
+            let mut file = OpenOptions::new().write(true).create_new(true).open(output)
+                .map_err(|e| e.to_string())?;
+            rendered.audio.write_wav(&mut file).and_then(|()| file.flush()).map_err(|e| e.to_string())?;
+            println!("domain\t{}", if rendered.signal_only { "cv" } else { "audio" });
+            for (lo, hi) in rendered.waveform {
+                println!("point\t{lo}\t{hi}");
+            }
         }
         [cmd, package] if cmd == "test" => {
             let package =
