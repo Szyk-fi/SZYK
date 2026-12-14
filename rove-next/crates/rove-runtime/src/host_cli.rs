@@ -100,8 +100,8 @@ fn command(
                 .map_err(error)?;
         }
         ["load-session", label] if valid_id(label) => {
-            if host.instances().next().is_some() {
-                return Err("close all instances before restoring a session".into());
+            if !host.is_pristine() {
+                return Err("restart the host before restoring a session".into());
             }
             let candidate = snapshot::load(
                 registry,
@@ -110,7 +110,7 @@ fn command(
             )
             .map_err(error)?;
             *host = candidate;
-            *shell = Shell::new(Orientation::Landscape);
+            shell.session_replaced();
         }
         ["orientation", value] => {
             let orientation = match *value {

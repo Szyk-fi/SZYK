@@ -64,6 +64,10 @@ impl Host {
         })
     }
 
+    pub fn is_pristine(&self) -> bool {
+        self.next_id == 0 && self.instances.is_empty()
+    }
+
     pub fn focus(&self) -> Option<Id> {
         self.focus
     }

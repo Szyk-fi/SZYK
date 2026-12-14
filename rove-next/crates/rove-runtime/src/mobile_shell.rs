@@ -128,6 +128,13 @@ impl Shell {
         }
     }
 
+    pub fn session_replaced(&mut self) {
+        self.instance = None;
+        self.page = 0;
+        self.bank = 0;
+        self.invalidate();
+    }
+
     pub fn orient(&mut self, orientation: Orientation) {
         if self.orientation != orientation {
             self.orientation = orientation;
