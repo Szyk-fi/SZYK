@@ -1,3 +1,4 @@
+mod arrangement_cli;
 mod cartridge_cli;
 mod preview_cli;
 use rove_runtime::builtins;
@@ -15,8 +16,9 @@ fn main() -> ExitCode {
     if let Some((command, rest)) = args.split_first() {
         let result = match command.as_str() {
             "cartridge" => cartridge_cli::run(&registry, rest),
+            "arrangement" => arrangement_cli::run(&registry, rest),
             "preview" => preview_cli::run(&registry, rest),
-            _ => Err(format!("{}\n{}", cartridge_cli::USAGE, preview_cli::USAGE)),
+            _ => Err(format!("{}\n{}\n{}", cartridge_cli::USAGE, preview_cli::USAGE, arrangement_cli::USAGE)),
         };
         return match result {
             Ok(()) => ExitCode::SUCCESS,
