@@ -101,6 +101,7 @@ fn invalid_packages_cannot_declare_paths_code_or_unknown_engines() {
 #[test]
 fn install_versions_remove_and_reopen_without_changing_engine_registry() {
     let registry = builtins::registry().expect("registry");
+    let engines = registry.descriptors().map(|d| d.id).collect::<Vec<_>>();
     let dir = TestDir::new();
     let store = Store::open(&dir.0).expect("store");
     let first = example(&registry);
@@ -130,7 +131,10 @@ fn install_versions_remove_and_reopen_without_changing_engine_registry() {
     );
     store.remove(&registry, first.id(), 2).expect("remove");
     assert_eq!(store.list(&registry).expect("list").len(), 1);
-    assert_eq!(registry.descriptors().count(), 4);
+    assert_eq!(
+        registry.descriptors().map(|d| d.id).collect::<Vec<_>>(),
+        engines
+    );
     assert!(store.get(&registry, "../outside", 1).is_err());
     assert_eq!(fs::read_dir(&dir.0).expect("files").count(), 1);
 }
