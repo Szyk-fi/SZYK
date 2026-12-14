@@ -8,6 +8,7 @@ final class SessionStudioModel: ObservableObject {
     @Published var view: SessionViewState?
     @Published var info: SessionViewInfo?
     @Published var master = 1.0
+    @Published var system: SessionSystem?
     @Published var status = "Start a persistent session"
     @Published var peak = 0.0
     @Published var running = false
@@ -94,19 +95,23 @@ final class SessionStudioModel: ObservableObject {
         if let command {
             self.command = nil
             outstanding = true
-            pipe.request([command, "list", "view", "view-info", "master-level"]) { [weak self] result in
+            pipe.request([command, "list", "view", "view-info", "master-level", "system"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 self.busy = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 5, let list = SessionProtocol.list(rows[1]),
-                          let master = SessionProtocol.master(rows[4]) else {
+                    guard rows.count == 6, let list = SessionProtocol.list(rows[1]),
+                          let master = SessionProtocol.master(rows[4]),
+                          let system = SessionSystem.parse(rows[5]), system.focus == list.0,
+                          system.open == list.1.count,
+                          system.running == list.1.filter({ $0.running }).count else {
                         throw HostError(message: "Invalid session list")
                     }
                     self.focus = list.0
                     self.strips = list.1
                     self.master = master
+                    self.system = system
                     self.batchesSinceMeters = 0
                     if list.0 == nil {
                         self.view = nil
@@ -114,7 +119,9 @@ final class SessionStudioModel: ObservableObject {
                     } else {
                         guard let view = SessionViewState.parse(rows[2]), view.instance == list.0,
                               let info = SessionViewInfo.parse(rows[3]), info.instance == view.instance,
-                              info.generation == view.generation, view.page < info.pages.count,
+                              info.generation == view.generation, system.generation == view.generation,
+                              view.width == system.width, view.height == system.height,
+                              view.page < info.pages.count,
                               view.bank < info.bankCount else {
                             throw HostError(message: "Invalid session view")
                         }
@@ -231,15 +238,21 @@ final class SessionStudioModel: ObservableObject {
         view = nil
         info = nil
         master = 1.0
+        system = nil
         peak = 0
     }
 }
 
 struct SessionStudio: View {
+    private enum Surface: String, CaseIterable {
+        case home = "HOME", apps = "APPS", controls = "CONTROLS", mixer = "MIXER", session = "SESSION"
+    }
+
     @StateObject private var model: SessionStudioModel
     let tiles: [Tile]
     @Environment(\.dismiss) private var dismiss
-    @State private var selection = ""
+    @State private var surface = Surface.home
+    @State private var search = ""
     @State private var checkpoint = "session"
     @State private var confirmRestart = false
     @State private var restoreOnRestart = false
@@ -249,112 +262,229 @@ struct SessionStudio: View {
         _model = StateObject(wrappedValue: SessionStudioModel(runtime: runtime, store: store))
     }
 
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 8), count: model.system?.width == 1080 ? 2 : 4)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("PERSISTENT SESSION / MIXER").font(.system(.title2, design: .monospaced))
+                Text("ROVE / LIVE SESSION").font(.system(.title2, design: .monospaced))
                 Spacer()
                 Text(String(format: "PEAK %.3f", model.peak)).monospacedDigit()
-                Button("CLOSE") { model.stop(); dismiss() }
+                Button("EXIT LAB") { model.stop(); dismiss() }
             }
-            HStack {
-                Picker("Cartridge", selection: $selection) {
-                    Text("Select").tag("")
-                    ForEach(tiles, id: \.releaseKey) { t in Text(t.title + " / v" + t.release).tag(t.releaseKey) }
-                }
-                Button("LAUNCH") {
-                    if let t = tiles.first(where: { $0.releaseKey == selection }) {
-                        model.send("launch \(t.id) \(t.release)")
+            if let system = model.system {
+                HStack {
+                    Text("RUN \(system.running) / OPEN \(system.open) / \(system.instanceLimit)")
+                    Spacer()
+                    Text("DSP OPS \(system.programUsage)/\(system.programLimit)")
+                    Text("\(system.width) × \(system.height)")
+                }.font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    switch surface {
+                    case .home: catalog
+                    case .apps: switcher
+                    case .controls: focusedControls
+                    case .mixer: mixer
+                    case .session: sessionSettings
                     }
-                }.disabled(selection.isEmpty)
-                Button("HOME") { model.send("home") }
-                Button("REFRESH") { model.send("list") }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Text(model.status).font(.caption).foregroundStyle(.secondary)
+            if surface == .controls, let view = model.view, let info = model.info {
+                pageStrip(view, info)
+                    .disabled(!model.running || model.busy)
+            }
+            Divider()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Surface.allCases, id: \.self) { item in
+                        Button {
+                            if item == .home && model.running { model.send("home") }
+                            surface = item
+                        } label: {
+                            Text(item.rawValue)
+                                .font(.system(.headline, design: .monospaced))
+                                .padding(.horizontal, 18).frame(minHeight: 44)
+                                .background(surface == item ? Color.cyan.opacity(0.25) : Color(white: 0.1))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }.disabled(model.busy)
+        }.padding(20).frame(minWidth: 540, minHeight: 520)
+            .background(Color.black).preferredColorScheme(.dark)
+            .onAppear { model.start() }
+            .onDisappear { model.stop() }
+            .confirmationDialog(restoreOnRestart ? "Restore saved recovery and discard unsaved session?" :
+                                "Restart and discard unsaved live session?", isPresented: $confirmRestart) {
+                Button(restoreOnRestart ? "Restore" : "Restart", role: .destructive) {
+                    model.stop()
+                    model.start(restoreRecovery: restoreOnRestart)
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+    }
+
+    private var catalog: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("INSTALLED CARTRIDGES").font(.headline)
+            TextField("Search cartridges", text: $search)
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(tiles.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)
+                    || $0.id.localizedCaseInsensitiveContains(search) }, id: \.releaseKey) { tile in
+                    Button {
+                        model.send("launch \(tile.id) \(tile.release)")
+                        surface = .controls
+                    } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Image(systemName: tile.symbol).font(.system(size: 28)).foregroundStyle(.cyan)
+                            Text(tile.title).font(.headline)
+                            Text("v\(tile.release)").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+                        .padding(10).background(Color(white: 0.09))
+                    }.buttonStyle(.plain)
+                }
+            }.disabled(!model.running || model.busy || (model.system.map { $0.open >= $0.instanceLimit } ?? false))
+        }
+    }
+
+    private var switcher: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("OPEN APPLICATIONS").font(.headline)
+            if model.strips.isEmpty { Text("No open applications").foregroundStyle(.secondary) }
+            ForEach(model.strips) { strip in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(title(strip)).font(.headline)
+                        Spacer()
+                        Text(strip.running ? "RUNNING" : "SUSPENDED").font(.caption)
+                    }
+                    HStack {
+                        Button("OPEN") {
+                            model.send("show \(strip.id)")
+                            surface = .controls
+                        }
+                        Button(strip.running ? "SUSPEND" : "RESUME") {
+                            model.send("\(strip.running ? "suspend" : "resume") \(strip.id)")
+                        }
+                        Button("CLOSE") { model.send("close \(strip.id)") }
+                    }
+                }.padding(10).background(model.focus == strip.id ? Color.cyan.opacity(0.15) : Color(white: 0.09))
+            }
+        }.disabled(!model.running || model.busy)
+    }
+
+    @ViewBuilder private var focusedControls: some View {
+        if let view = model.view, let info = model.info,
+           let strip = model.strips.first(where: { $0.id == view.instance }) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title(strip)).font(.title2)
+                Text(strip.running ? "RUNNING" : "SUSPENDED").font(.caption)
+                HStack {
+                    Button("NOTE ON") { model.send("note \(strip.id) 69 127") }
+                    Button("NOTE OFF") { model.send("note \(strip.id) 69 0") }
+                }.disabled(!strip.running)
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(Array(view.controls.enumerated()), id: \.offset) { index, control in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("E\(index + 1) / \(control.0)").font(.system(.caption, design: .monospaced))
+                            Text(control.1, format: .number.precision(.fractionLength(3))).monospacedDigit()
+                            ProgressView(value: control.1).tint(.cyan)
+                            HStack {
+                                Button("−") { model.send("encoder \(view.generation) \(index) \(max(0, control.1 - 0.05))") }
+                                Button("+") { model.send("encoder \(view.generation) \(index) \(min(1, control.1 + 0.05))") }
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10).background(Color(white: 0.09))
+                    }
+                }
+                if !info.actions.isEmpty {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))]) {
+                        ForEach(info.actions, id: \.self) { action in
+                            Button(action.uppercased()) { model.send("ui-action \(view.generation) \(action)") }
+                        }
+                    }
+                }
             }.disabled(!model.running || model.busy)
+        } else {
+            Text("Choose an installed cartridge or open application.").foregroundStyle(.secondary)
+        }
+    }
+
+    private func pageStrip(_ view: SessionViewState, _ info: SessionViewInfo) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("PAGE \(view.page + 1)/\(info.pages.count)   BANK \(view.bank + 1)/\(info.bankCount)")
+                    .font(.system(.caption, design: .monospaced))
+                Spacer()
+                Button("PREV BANK") { model.send("bank \(view.generation) \(view.bank - 1)") }.disabled(view.bank == 0)
+                Button("NEXT BANK") { model.send("bank \(view.generation) \(view.bank + 1)") }.disabled(view.bank + 1 >= info.bankCount)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(info.pages.enumerated()), id: \.offset) { index, id in
+                        Button {
+                            model.send("page \(view.generation) \(index)")
+                        } label: {
+                            Text(id.uppercased()).padding(.horizontal, 16).frame(minHeight: 40)
+                                .background(index == view.page ? Color.cyan.opacity(0.25) : Color(white: 0.1))
+                        }.buttonStyle(.plain).disabled(index == view.page)
+                    }
+                }
+            }
+        }
+    }
+
+    private var mixer: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(String(format: "MASTER %.2f", model.master)).monospacedDigit()
                 Button("−") { model.send("master \(max(0, model.master - 0.05))") }
                 Button("+") { model.send("master \(min(1.5, model.master + 0.05))") }
-                Spacer()
-            }.disabled(!model.running || model.busy)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(model.strips) { strip in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text("\(strip.id) / \(strip.package)").font(.system(.headline, design: .monospaced))
-                                Spacer()
-                                Text(strip.running ? "RUNNING" : "SUSPENDED")
-                                Text(String(format: "PK %.3f", strip.peak)).monospacedDigit()
-                                Button("FOCUS") { model.send("show \(strip.id)") }
-                                Button(strip.running ? "SUSPEND" : "RESUME") {
-                                    model.send("\(strip.running ? "suspend" : "resume") \(strip.id)")
-                                }
-                                Button("CLOSE") { model.send("close \(strip.id)") }
-                            }
-                            HStack {
-                                Button("NOTE ON") { model.send("note \(strip.id) 69 127") }
-                                Button("NOTE OFF") { model.send("note \(strip.id) 69 0") }
-                                Text(String(format: "LEVEL %.2f", strip.level)).monospacedDigit()
-                                Button("−") { setStrip(strip, level: max(0, strip.level - 0.1)) }
-                                Button("+") { setStrip(strip, level: min(1.5, strip.level + 0.1)) }
-                                Button(strip.mute ? "UNMUTE" : "MUTE") { setStrip(strip, mute: !strip.mute) }
-                                Button(strip.solo ? "UNSOLO" : "SOLO") { setStrip(strip, solo: !strip.solo) }
-                            }
-                        }.padding(9).background(model.focus == strip.id ? Color(white: 0.15) : Color(white: 0.07))
-                    }
-                    if let view = model.view, let info = model.info {
-                        Divider()
-                        Text("FOCUSED CONTROLS / PAGE \(view.page + 1) BANK \(view.bank + 1)").font(.headline)
-                        HStack {
-                            Button("PREV PAGE") { model.send("page \(view.generation) \(view.page - 1)") }.disabled(view.page == 0)
-                            Button("NEXT PAGE") { model.send("page \(view.generation) \(view.page + 1)") }.disabled(view.page + 1 >= info.pages.count)
-                            Button("PREV BANK") { model.send("bank \(view.generation) \(view.bank - 1)") }.disabled(view.bank == 0)
-                            Button("NEXT BANK") { model.send("bank \(view.generation) \(view.bank + 1)") }.disabled(view.bank + 1 >= info.bankCount)
-                        }
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack {
-                                ForEach(Array(info.pages.enumerated()), id: \.offset) { index, id in
-                                    Button(id.uppercased()) { model.send("page \(view.generation) \(index)") }
-                                        .disabled(index == view.page)
-                                }
-                            }
-                        }
-                        ForEach(Array(view.controls.enumerated()), id: \.offset) { index, control in
-                            HStack {
-                                Text(control.0)
-                                Spacer()
-                                Text(control.1, format: .number.precision(.fractionLength(3))).monospacedDigit()
-                                Button("−") { model.send("encoder \(view.generation) \(index) \(max(0, control.1 - 0.05))") }
-                                Button("+") { model.send("encoder \(view.generation) \(index) \(min(1, control.1 + 0.05))") }
-                            }
-                        }
-                        if !info.actions.isEmpty {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))]) {
-                                ForEach(info.actions, id: \.self) { action in
-                                    Button(action.uppercased()) { model.send("ui-action \(view.generation) \(action)") }
-                                }
-                            }
-                        }
-                        HStack {
-                            Button("LANDSCAPE") { model.send("orientation landscape") }
-                            Button("PORTRAIT") { model.send("orientation portrait") }
-                            Text("\(view.width) × \(view.height)").foregroundStyle(.secondary)
-                        }
-                    }
-                }.disabled(!model.running || model.busy)
             }
-            Text(model.status).font(.caption).foregroundStyle(.secondary)
+            ForEach(model.strips) { strip in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(title(strip)).font(.headline)
+                        Spacer()
+                        Text(String(format: "PK %.3f", strip.peak)).monospacedDigit()
+                    }
+                    ProgressView(value: min(1, strip.peak)).tint(.cyan)
+                    HStack {
+                        Text(String(format: "LEVEL %.2f", strip.level)).monospacedDigit()
+                        Button("−") { setStrip(strip, level: max(0, strip.level - 0.1)) }
+                        Button("+") { setStrip(strip, level: min(1.5, strip.level + 0.1)) }
+                        Button(strip.mute ? "UNMUTE" : "MUTE") { setStrip(strip, mute: !strip.mute) }
+                        Button(strip.solo ? "UNSOLO" : "SOLO") { setStrip(strip, solo: !strip.solo) }
+                    }
+                }.padding(10).background(Color(white: 0.09))
+            }
+            Text("Direct preview mix; routed effects use Arrangement.").font(.caption).foregroundStyle(.secondary)
+        }.disabled(!model.running || model.busy)
+    }
+
+    private var sessionSettings: some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                TextField("Checkpoint name", text: $checkpoint).frame(width: 150)
+                Button("LANDSCAPE") { model.send("orientation landscape") }
+                Button("PORTRAIT") { model.send("orientation portrait") }
+                Button("REFRESH") { model.send("list") }
+            }.disabled(!model.running || model.busy)
+            TextField("Checkpoint name", text: $checkpoint)
+            HStack {
                 Button("SAVE SESSION") { model.send("save-session " + checkpoint) }
                 Button("LOAD SESSION") { model.send("load-session " + checkpoint) }
-                Spacer()
                 Button("RESTART HOST") { restoreOnRestart = false; confirmRestart = true }
             }.disabled(!model.running || model.busy)
+            Toggle("Automatic recovery", isOn: Binding(get: { model.autoRecovery },
+                                                        set: { model.setAutoRecovery($0) }))
+                .disabled(!model.running)
             HStack {
-                Toggle("Automatic recovery", isOn: Binding(get: { model.autoRecovery },
-                                                            set: { model.setAutoRecovery($0) }))
-                    .disabled(!model.running)
                 Button("SAVE RECOVERY") { model.send("save-recovery") }
                     .disabled(!model.running || model.busy)
                 Button("RESTORE RECOVERY") {
@@ -368,20 +498,14 @@ struct SessionStudio: View {
                 if !model.running { Button("START") { model.start() } }
             }
             Text(model.recoveryStatus).font(.caption).foregroundStyle(.secondary)
-            Text("Direct preview mix; routed effects use Arrangement. Restart before restoring. Live notes and tails are not saved.")
+            Text("Restart before restoring named sessions. Live notes and tails are not saved.")
                 .font(.caption).foregroundStyle(.secondary)
-        }.padding(20).frame(minWidth: 700, minHeight: 520)
-            .background(Color.black).preferredColorScheme(.dark)
-            .onAppear { model.start() }
-            .onDisappear { model.stop() }
-            .confirmationDialog(restoreOnRestart ? "Restore saved recovery and discard unsaved session?" :
-                                "Restart and discard unsaved live session?", isPresented: $confirmRestart) {
-                Button(restoreOnRestart ? "Restore" : "Restart", role: .destructive) {
-                    model.stop()
-                    model.start(restoreRecovery: restoreOnRestart)
-                }
-                Button("Cancel", role: .cancel) {}
-            }
+        }
+    }
+
+    private func title(_ strip: SessionStrip) -> String {
+        let name = tiles.first(where: { $0.id == strip.package && $0.release == strip.release })?.title ?? strip.package
+        return "\(name) / v\(strip.release) / #\(strip.id)"
     }
 
     private func setStrip(_ strip: SessionStrip, level: Double? = nil, mute: Bool? = nil, solo: Bool? = nil) {

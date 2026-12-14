@@ -1,9 +1,10 @@
 //! Renderer-neutral mobile navigation. All commands execute on the control plane.
 use crate::{
-    app_host::{Error as HostError, Host, Id},
+    app_host::{Error as HostError, Host, Id, MAX_INSTANCES},
     cartridge::Cartridge,
     launcher_view::{controls, ControlView, Orientation, Tile},
     registry::Registry,
+    resources::MAX_PROGRAM_INSTRUCTIONS,
 };
 
 use std::collections::BTreeMap;
@@ -73,6 +74,25 @@ impl View {
         let page = &self.pages[self.page].controls;
         &page[start..(start + ENCODERS).min(page.len())]
     }
+}
+
+/// System snapshot is available even when no cartridge has focus.
+#[derive(Clone, Debug)]
+pub struct SystemView {
+    pub generation: u64,
+    pub layout: Layout,
+    pub focus: Option<Id>,
+    pub open: Vec<OpenApp>,
+    pub instance_limit: usize,
+    pub program_usage: usize,
+    pub program_limit: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct OpenApp {
+    pub instance: Id,
+    pub tile: Tile,
+    pub running: bool,
 }
 
 #[derive(Debug)]
@@ -168,6 +188,26 @@ impl Shell {
     pub fn home(&mut self, host: &mut Host) {
         host.home();
         self.sync_focus(host);
+    }
+
+    pub fn system(&mut self, host: &Host) -> Result<SystemView, Error> {
+        self.sync_focus(host);
+        Ok(SystemView {
+            generation: self.generation,
+            layout: Layout::new(self.orientation),
+            focus: self.instance,
+            open: host
+                .instances()
+                .map(|(instance, package, running, ..)| OpenApp {
+                    instance,
+                    tile: Tile::from(package),
+                    running,
+                })
+                .collect(),
+            instance_limit: MAX_INSTANCES,
+            program_usage: host.program_usage().map_err(Error::Host)?,
+            program_limit: MAX_PROGRAM_INSTRUCTIONS,
+        })
     }
 
     pub fn snapshot(&mut self, host: &Host) -> Result<View, Error> {

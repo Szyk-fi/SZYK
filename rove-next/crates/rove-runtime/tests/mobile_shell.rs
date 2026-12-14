@@ -85,6 +85,19 @@ fn pages_and_encoders_are_scoped_to_current_instance_and_generation() {
     shell.show(&mut host, a).expect("return from home");
     assert_eq!(shell.snapshot(&host).expect("view").page, 1);
     shell.home(&mut host);
-    assert_eq!(host.instances().filter(|row| row.2).count(), 2);
+    let system = shell.system(&host).expect("home system");
+    assert_eq!(system.focus, None);
+    assert_eq!((system.layout.width, system.layout.height), (1080, 1920));
+    assert_eq!(system.open.len(), 2);
+    assert!(system.open.iter().all(|app| app.running));
+    assert_eq!(system.open[0].instance, a);
+    assert_eq!(system.open[1].instance, b);
+    assert_eq!(system.program_usage, 0);
+    host.suspend(b).expect("suspend");
+    let system = shell.system(&host).expect("suspended system");
+    assert!(!system.open[1].running);
+    host.close(b).expect("close");
+    assert_eq!(shell.system(&host).expect("closed system").open.len(), 1);
+    assert_eq!(host.instances().filter(|row| row.2).count(), 1);
     fs::remove_dir_all(dir).expect("cleanup");
 }

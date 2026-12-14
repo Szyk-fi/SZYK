@@ -124,6 +124,34 @@ struct SessionViewInfo {
     }
 }
 
+struct SessionSystem {
+    let generation: UInt64
+    let width: Int
+    let height: Int
+    let focus: UInt64?
+    let running: Int
+    let open: Int
+    let instanceLimit: Int
+    let programUsage: Int
+    let programLimit: Int
+
+    static func parse(_ line: String) -> SessionSystem? {
+        let f = line.split(separator: " ")
+        guard f.count == 11, f[0] == "ok", f[1] == "system",
+              let generation = UInt64(f[2]), let width = Int(f[3]), let height = Int(f[4]),
+              (width == 1920 && height == 1080) || (width == 1080 && height == 1920),
+              let running = Int(f[6]), let open = Int(f[7]), let limit = Int(f[8]),
+              let usage = Int(f[9]), let budget = Int(f[10]),
+              running >= 0, running <= open, open <= limit, limit > 0,
+              usage >= 0, usage <= budget, budget > 0 else { return nil }
+        let focus = UInt64(f[5])
+        guard f[5] == "-" || focus != nil else { return nil }
+        return SessionSystem(generation: generation, width: width, height: height, focus: focus,
+                             running: running, open: open, instanceLimit: limit,
+                             programUsage: usage, programLimit: budget)
+    }
+}
+
 enum SessionProtocol {
     static func master(_ line: String) -> Double? {
         let f = line.split(separator: " ")

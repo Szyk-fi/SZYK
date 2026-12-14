@@ -138,6 +138,22 @@ fn command(
             };
             shell.orient(orientation);
         }
+        ["system"] => {
+            let view = shell.system(host).map_err(error)?;
+            return Ok(format!(
+                "system {} {} {} {} {} {} {} {} {}",
+                view.generation,
+                view.layout.width,
+                view.layout.height,
+                view.focus
+                    .map_or_else(|| "-".to_owned(), |id| id.to_string()),
+                view.open.iter().filter(|app| app.running).count(),
+                view.open.len(),
+                view.instance_limit,
+                view.program_usage,
+                view.program_limit
+            ));
+        }
         ["view"] => {
             use std::fmt::Write as _;
             let view = shell.snapshot(host).map_err(error)?;

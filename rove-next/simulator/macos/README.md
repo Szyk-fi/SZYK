@@ -59,3 +59,7 @@ The launcher now builds a development `.app` bundle and opens it through Launch 
 ## Session recovery
 
 SAVE RECOVERY writes a separate rolling snapshot without replacing named sessions. Enable Automatic recovery to coalesce changes while the session is running. RESTORE RECOVERY starts a fresh host (confirm if replacing a live session), restores settings and leaves notes released. An unresponsive host request stops preview audio after five seconds and offers explicit restart/recovery. Automatic recovery is off by default and resets on restart. The preview is not a real-time crash supervisor; see specs/host-recovery.md.
+
+## Mobile session shell
+
+Inside PERSISTENT SESSION / MIXER, the bottom strip opens Home (installed releases/search), Apps (open/suspend/resume/close), Controls (eight-slot encoder banks and cartridge actions), Mixer, and Session (orientation and checkpoints). Returning Home clears focus only; background instances continue. Controls has a separate bottom page strip, with a 4-column landscape or 2-column portrait grid driven by the runtime orientation. Header reports running/open counts and static interpreted DSP instruction usage, not CPU utilization. Exit Lab stops the host. This is the Mac preview slice; hardware encoder input and production Slint/GPU remain separate.

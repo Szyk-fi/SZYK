@@ -13,7 +13,7 @@ Goal: a usable development build with installable, playable, independently testa
 | Task | Current status | Remaining acceptance gate |
 |---|---|---|
 | Cartridge graphics and animation | Implemented through UI 6, including embedded 16×16 RGB artwork | General image import/high-resolution assets; target graphics performance |
-| Mobile shell | Scoped page/bank/touch/encoder model, remembered per-instance navigation, bounded view metadata, both-orientation geometry tests, native Session/Mixer preview | Reviewed Slint dependency and actual mobile compositor, layout/device tests |
+| Mobile shell | Scoped page/bank/touch/encoder model, remembered per-instance navigation, system snapshot, searchable launcher and persistent bottom navigation, bounded view metadata, both-orientation geometry tests, native Session/Mixer preview | Reviewed Slint dependency and actual mobile compositor, layout/device tests |
 | Application lifecycle | Persistent host, focus-independent DSP, suspend/resume/close, direct PCM transport | Production device service and full routed-instance integration |
 | Executable cartridges | Bounded stereo DSP interpreter, validated install, capability inspection, aggregate instruction admission, author/export/reopen and independent instances | Broader DSP ABI, device permissions, OS-level isolation, measured CPU/RAM and system-wide budgets |
 | Recovery | Whole-host create-only checkpoints, rolling recovery, opt-in coalesced autosave, explicit restart/restore and preview request watchdog; exact package/code validation and stale-input protection | Production supervision, device fault injection, power-loss durability and live state/voice policy |

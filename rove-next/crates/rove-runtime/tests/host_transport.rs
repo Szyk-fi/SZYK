@@ -78,6 +78,12 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
     assert!(rows[1].contains("pluck"));
     assert!(rows[3].starts_with("ok view-info 2 0 2 1 "));
     assert_eq!(rows[5], "ok master 0.5");
+    let system = run(b"system\nlaunch reference_poly 1\nsystem\nhome\norientation portrait\nsystem\nsuspend 0\nsystem\nquit\n");
+    let rows: Vec<_> = system.lines().collect();
+    assert_eq!(rows[0], "ok system 0 1920 1080 - 0 0 16 0 256");
+    assert_eq!(rows[2], "ok system 1 1920 1080 0 1 1 16 0 256");
+    assert_eq!(rows[5], "ok system 3 1080 1920 - 1 1 16 0 256");
+    assert_eq!(rows[7], "ok system 3 1080 1920 - 0 1 16 0 256");
     let restored = run(b"load-session mix\nstate 0\nrender-pcm\nnote 0 69 127\nrender-pcm\nquit\n");
     let rows: Vec<_> = restored.lines().collect();
     assert_eq!(rows[0], "ok ok");
