@@ -5,6 +5,9 @@ use crate::{
     spectrum::{Spectrum, Window},
 };
 
+pub mod characterize;
+pub mod inference;
+pub mod key;
 mod pitch;
 mod rhythm;
 

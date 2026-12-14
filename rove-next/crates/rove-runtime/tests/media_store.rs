@@ -113,3 +113,51 @@ fn analysis_cli_is_bound_to_the_imported_asset_identity() {
     assert!(!command(&hash).status.success());
     fs::remove_dir_all(root).expect("cleanup");
 }
+
+#[test]
+fn similar_cli_orders_explicit_candidates_and_checks_identity() {
+    use std::process::Command;
+
+    let root = std::env::temp_dir().join(format!("rove-similar-{}", std::process::id()));
+    fs::create_dir(&root).expect("directory");
+    let media = root.join("media");
+    let store = MediaStore::open(&media).expect("store");
+    let install = |id: &str, hz: f64, gain: f64| {
+        let left: Vec<_> = (0..12000)
+            .map(|i| {
+                ((core::f64::consts::TAU * hz * f64::from(i) / 48000.0).sin() * gain) as f32
+            })
+            .collect();
+        let render = StereoRender::from_channels(48000, left.clone(), left).expect("render");
+        let mut bytes = Vec::new();
+        render.write_wav(&mut bytes).expect("wav");
+        let path = root.join(format!("{id}.wav"));
+        fs::write(&path, bytes).expect("write");
+        let asset = store.import(id, &path).expect("import");
+        format!("{:016x}", asset.checksum)
+    };
+    let a = install("query", 440.0, 0.5);
+    let b = install("near", 440.0, 0.25);
+    let c = install("far", 1000.0, 0.5);
+    let d = install("silent", 440.0, 0.0);
+    let run = |pairs: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+            .args(["media", "similar"])
+            .arg(&media)
+            .args(["query", a.as_str()])
+            .args(pairs)
+            .output()
+            .expect("command")
+    };
+    let reply = run(&["far", &c, "near", &b, "silent", &d]);
+    assert!(reply.status.success());
+    let text = String::from_utf8(reply.stdout).expect("output");
+    let rows: Vec<_> = text.lines().collect();
+    assert!(rows[0].starts_with("similar1\tquery\t"));
+    assert!(rows[1].starts_with("match\tnear\t"));
+    assert!(rows[2].starts_with("match\tfar\t"));
+    assert!(rows[3].starts_with("skip\tsilent\t"));
+    assert!(!run(&["near", "0000000000000000"]).status.success());
+    assert!(!run(&["near", &b, "near", &b]).status.success());
+    fs::remove_dir_all(root).expect("cleanup");
+}

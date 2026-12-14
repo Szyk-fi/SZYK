@@ -1,5 +1,6 @@
 //! Trusted operator media catalog and independent bank validation.
 use rove_audio::analysis;
+mod search;
 use rove_runtime::{
     media_store::{Asset, MediaStore},
     sample_bank::{Bank, MAX_MANIFEST_BYTES},
@@ -12,7 +13,7 @@ use std::{
 };
 
 pub const USAGE: &str =
-    "media <import STORE ID INPUT.wav | list STORE | waveform STORE ID CHECKSUM | analyze STORE ID CHECKSUM | bank-check STORE BANK.rovebank>";
+    "media <import STORE ID INPUT.wav | list STORE | waveform STORE ID CHECKSUM | analyze STORE ID CHECKSUM | similar STORE ID CHECKSUM (ID CHECKSUM)... | bank-check STORE BANK.rovebank>";
 
 fn report(asset: Asset) {
     println!(
@@ -82,9 +83,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
             for (i, value) in report.chroma.into_iter().enumerate() {
                 println!("chroma\t{i}\t{value}");
             }
+            if let Some(key) = analysis::key::estimate(&report.chroma) {
+                println!("key\t{}\t{:?}\t{}\t{}", key.tonic, key.mode, key.score, key.margin);
+            }
+            for tag in analysis::characterize::tags(&report) {
+                println!("tag\t{}", tag.label());
+            }
             for frame in report.onsets {
                 println!("onset\t{frame}");
             }
+        }
+        [cmd, root, id, hash, candidates @ ..] if cmd == "similar" => {
+            search::run(root, id, hash, candidates)?;
         }
         [cmd, root, path] if cmd == "bank-check" => {
             if !fs::symlink_metadata(path)
