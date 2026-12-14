@@ -161,9 +161,12 @@ impl RhythmClock {
 
     fn schedule(&mut self) -> Result<(), Error> {
         let start = self.tick_for(self.next_step);
-        let width = self.tick_for(self.next_step.saturating_add(1)).saturating_sub(start);
+        let width = self
+            .tick_for(self.next_step.saturating_add(1))
+            .saturating_sub(start);
         for (i, lane) in self.pattern.lanes.iter().enumerate() {
-            let h = lane.step(self.pattern.context, i, self.next_step)
+            let h = lane
+                .step(self.pattern.context, i, self.next_step)
                 .ok_or(Error::InvalidPattern)?;
             let p = &mut self.pending[i];
             *p = Pending::default();

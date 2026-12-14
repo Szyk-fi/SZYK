@@ -40,7 +40,10 @@ fn legacy_generator_morph_endpoints_and_polymeter() {
     for pos in 0..16 {
         let mut was_hit = false;
         for i in 0..=100 {
-            let hit = empty.step(calm(i as f32 / 100.0), 2, pos).expect("step").hit;
+            let hit = empty
+                .step(calm(i as f32 / 100.0), 2, pos)
+                .expect("step")
+                .hit;
             assert!(!was_hit || hit);
             was_hit = hit;
         }
@@ -51,14 +54,19 @@ fn legacy_generator_morph_endpoints_and_polymeter() {
 #[test]
 fn density_chance_recording_and_texture_contract() {
     let mut lane = Rhythm {
-        a: Gen { chance: 0.4, ..Gen::default() },
+        a: Gen {
+            chance: 0.4,
+            ..Gen::default()
+        },
         mode: M_CHANCE,
         ..Rhythm::default()
     };
     let count = |density| {
         let mut ctx = calm(0.0);
         ctx.conductor.density = density;
-        (0..512).filter(|s| lane.step(ctx, 1, *s).expect("step").hit).count()
+        (0..512)
+            .filter(|s| lane.step(ctx, 1, *s).expect("step").hit)
+            .count()
     };
     assert!(count(0.1) < count(0.5));
     assert!(count(0.5) < count(0.9));
@@ -74,7 +82,10 @@ fn density_chance_recording_and_texture_contract() {
     assert!(lane.step(calm(0.0), 8, 3).is_none());
     assert!(!rhythm::euclid(usize::MAX, 1, 0, 0));
     for seed in 0..50 {
-        assert_eq!(rhythm::mutate(&lane.a, seed), rhythm::mutate(&lane.a, seed).sane());
+        assert_eq!(
+            rhythm::mutate(&lane.a, seed),
+            rhythm::mutate(&lane.a, seed).sane()
+        );
     }
 }
 
@@ -86,7 +97,11 @@ fn collect(clock: &mut RhythmClock, frames: u32, size: u32) -> Vec<(u64, u8, u8)
         let block = remaining.min(size);
         let start = clock.frame();
         clock.advance(block, &mut out).expect("advance");
-        all.extend(out.as_slice().iter().map(|s| (start + u64::from(s.offset), s.lane, s.velocity)));
+        all.extend(
+            out.as_slice()
+                .iter()
+                .map(|s| (start + u64::from(s.offset), s.lane, s.velocity)),
+        );
         remaining -= block;
     }
     all
@@ -103,7 +118,11 @@ fn delayed_ratchets_are_deterministic_and_bounded() {
         human: 0.0,
         ..Gen::default()
     };
-    let lane = Rhythm { a: g, b: g, ..Rhythm::default() };
+    let lane = Rhythm {
+        a: g,
+        b: g,
+        ..Rhythm::default()
+    };
     let p = Pattern {
         lanes: [lane; 8],
         context: calm(0.0),

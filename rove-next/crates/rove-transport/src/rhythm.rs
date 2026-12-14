@@ -32,23 +32,46 @@ pub struct Gen {
     /// Random lateness per hit, up to a quarter step.
     pub human: f32,
 }
-
 impl Default for Gen {
     fn default() -> Gen {
-        Gen { steps: 16, hits: 4, rot: 0, chance: 1.0, accent: 0.25, ratchet: 0.0, nudge: 0.0, human: 0.1 }
+        Gen {
+            steps: 16,
+            hits: 4,
+            rot: 0,
+            chance: 1.0,
+            accent: 0.25,
+            ratchet: 0.0,
+            nudge: 0.0,
+            human: 0.1,
+        }
     }
 }
 
 impl Gen {
     pub fn new(steps: u8, hits: u8, rot: u8) -> Gen {
-        Gen { steps, hits, rot, ..Gen::default() }
+        Gen {
+            steps,
+            hits,
+            rot,
+            ..Gen::default()
+        }
     }
     pub fn sane(mut self) -> Gen {
         self.steps = self.steps.clamp(1, MAX_STEPS as u8);
         self.hits = self.hits.min(self.steps);
         self.rot %= self.steps;
-        for v in [&mut self.chance, &mut self.accent, &mut self.ratchet, &mut self.nudge, &mut self.human] {
-            *v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+        for v in [
+            &mut self.chance,
+            &mut self.accent,
+            &mut self.ratchet,
+            &mut self.nudge,
+            &mut self.human,
+        ] {
+            *v = if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
         }
         self
     }
@@ -67,7 +90,11 @@ pub struct Cond {
 
 impl Default for Cond {
     fn default() -> Cond {
-        Cond { density: 0.5, chaos: 0.2, tension: 0.3 }
+        Cond {
+            density: 0.5,
+            chaos: 0.2,
+            tension: 0.3,
+        }
     }
 }
 
@@ -133,14 +160,26 @@ fn side_step(g: &Gen, c: &Cond, mode: u8, seed: u32, lane: usize, side: u64, pos
     let n = g.steps as u64;
     let s = (pos % n) as usize;
     let cycle = pos / n;
-    let (seed, lane) = (seed as u64, (lane as u64).wrapping_add(side.wrapping_mul(16)));
+    let (seed, lane) = (
+        seed as u64,
+        (lane as u64).wrapping_add(side.wrapping_mul(16)),
+    );
     // a CHAOS share of the steps is rolled afresh every cycle; the rest repeat
-    let roll = if unit(&[seed, lane, s as u64, cycle, K_REROLL]) < c.chaos { cycle.saturating_add(1) } else { 0 };
+    let roll = if unit(&[seed, lane, s as u64, cycle, K_REROLL]) < c.chaos {
+        cycle.saturating_add(1)
+    } else {
+        0
+    };
     let hit = match mode {
         M_EUCLID => {
             // with chaos the necklace may also turn, a different amount each cycle
-            let turn = if unit(&[seed, lane, cycle, K_ROT]) < c.chaos * 0.5 { (hash(seed ^ lane ^ cycle << 8) % n) as usize } else { 0 };
-            euclid(n as usize, dense_hits(&g, c), g.rot as usize + turn, s) && unit(&[seed, lane, s as u64, roll, K_PLAY]) < g.chance
+            let turn = if unit(&[seed, lane, cycle, K_ROT]) < c.chaos * 0.5 {
+                (hash(seed ^ lane ^ cycle << 8) % n) as usize
+            } else {
+                0
+            };
+            euclid(n as usize, dense_hits(&g, c), g.rot as usize + turn, s)
+                && unit(&[seed, lane, s as u64, roll, K_PLAY]) < g.chance
         }
         M_CHANCE => {
             let p = (g.chance * density_scale(c.density)).clamp(0.0, 1.0);
@@ -154,12 +193,27 @@ fn side_step(g: &Gen, c: &Cond, mode: u8, seed: u32, lane: usize, side: u64, pos
     let acc_p = (g.accent + (c.tension - 0.3) * 0.8).clamp(0.0, 1.0);
     let accent = unit(&[seed, lane, s as u64, roll, K_ACC]) < acc_p;
     let rat_p = (g.ratchet + (c.tension - 0.5).max(0.0) * 0.6).clamp(0.0, 1.0);
-    let ratchet = if unit(&[seed, lane, s as u64, roll, K_RAT]) < rat_p { 2 + (hash(seed ^ lane << 4 ^ s as u64 ^ roll << 12 ^ K_RATN) % 3) as u8 } else { 1 };
+    let ratchet = if unit(&[seed, lane, s as u64, roll, K_RAT]) < rat_p {
+        2 + (hash(seed ^ lane << 4 ^ s as u64 ^ roll << 12 ^ K_RATN) % 3) as u8
+    } else {
+        1
+    };
     let human = (g.human + c.chaos * 0.2).min(1.0);
-    let delay = (g.nudge * 0.5 + human * 0.25 * unit(&[seed, lane, s as u64, cycle, K_HUM])).clamp(0.0, 0.75);
+    let delay = (g.nudge * 0.5 + human * 0.25 * unit(&[seed, lane, s as u64, cycle, K_HUM]))
+        .clamp(0.0, 0.75);
     let v = unit(&[seed, lane, s as u64, cycle, K_VEL]);
-    let vel = if accent { 0.95 + 0.05 * v } else { 0.55 + 0.2 * v * (0.3 + human) };
-    StepHit { hit, accent, ratchet, vel, delay }
+    let vel = if accent {
+        0.95 + 0.05 * v
+    } else {
+        0.55 + 0.2 * v * (0.3 + human)
+    };
+    StepHit {
+        hit,
+        accent,
+        ratchet,
+        vel,
+        delay,
+    }
 }
 
 /// A lane's length as it is heard: the side that decides most of the steps.
@@ -288,13 +342,18 @@ pub fn mutate(g: &Gen, r: u64) -> Gen {
         }
         changed += 1;
         match k {
-            0 => g.rot = ((g.rot as i32 + sgn(k) * (1 + (u(k + 20) * 3.0) as i32)).rem_euclid(g.steps as i32)) as u8,
+            0 => {
+                g.rot = ((g.rot as i32 + sgn(k) * (1 + (u(k + 20) * 3.0) as i32))
+                    .rem_euclid(g.steps as i32)) as u8
+            }
             1 => g.hits = (g.hits as i32 + sgn(k)).clamp(1, g.steps as i32) as u8,
             2 => g.chance = (g.chance + sgn(k) as f32 * 0.15).clamp(0.2, 1.0),
             3 => g.accent = (g.accent + sgn(k) as f32 * 0.15).clamp(0.0, 1.0),
             4 => g.ratchet = (g.ratchet + sgn(k) as f32 * 0.1).clamp(0.0, 0.6),
             5 => g.human = (g.human + sgn(k) as f32 * 0.1).clamp(0.0, 1.0),
-            6 if u(k + 40) < 0.3 => g.steps = (g.steps as i32 + sgn(k)).clamp(3, MAX_STEPS as i32) as u8,
+            6 if u(k + 40) < 0.3 => {
+                g.steps = (g.steps as i32 + sgn(k)).clamp(3, MAX_STEPS as i32) as u8
+            }
             _ => g.nudge = (g.nudge + sgn(k) as f32 * 0.05).clamp(0.0, 0.5),
         }
         if changed >= 3 {
@@ -306,7 +365,11 @@ pub fn mutate(g: &Gen, r: u64) -> Gen {
     if g == was {
         g.rot = ((g.rot as usize + 1) % g.steps as usize) as u8;
         if g == was {
-            g.hits = if g.hits > 1 { g.hits - 1 } else { (g.hits + 1).min(g.steps) };
+            g.hits = if g.hits > 1 {
+                g.hits - 1
+            } else {
+                (g.hits + 1).min(g.steps)
+            };
         }
     }
     g
