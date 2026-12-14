@@ -35,14 +35,22 @@ pub struct Metrics {
 
 impl StereoRender {
     /// Construct a finite, equal-length offline stereo render.
-    pub fn from_channels(sample_rate: u32, left: Vec<f32>, right: Vec<f32>) -> Result<Self, RenderError> {
+    pub fn from_channels(
+        sample_rate: u32,
+        left: Vec<f32>,
+        right: Vec<f32>,
+    ) -> Result<Self, RenderError> {
         if !(8000..=192000).contains(&sample_rate)
             || left.len() != right.len()
             || !left.iter().chain(&right).all(|v| v.is_finite())
         {
             return Err(RenderError::InvalidConfig);
         }
-        Ok(Self { sample_rate, left, right })
+        Ok(Self {
+            sample_rate,
+            left,
+            right,
+        })
     }
 
     pub fn sample_rate(&self) -> u32 {

@@ -36,7 +36,9 @@ pub fn render(
         return Err(Error::InvalidNote);
     }
     let mut host = Launcher::new(TARGET);
-    let instance = host.launch(registry, store, id, release).map_err(Error::Launcher)?;
+    let instance = host
+        .launch(registry, store, id, release)
+        .map_err(Error::Launcher)?;
     let state = host.state(instance).ok_or(Error::InvalidControl)?;
     let descriptor = state.descriptor();
     let signal_only = state.signal_ports().is_some();
@@ -45,23 +47,39 @@ pub fn render(
         if !seen.insert(key) || !(0.0..=1.0).contains(&normalized) {
             return Err(Error::InvalidControl);
         }
-        let p = descriptor.control(key).ok_or(Error::InvalidControl)?.parameter;
-        let value = p.from_normalized(normalized).map_err(|_| Error::InvalidControl)?;
-        host.set_control(registry, instance, key, value).map_err(Error::Launcher)?;
+        let p = descriptor
+            .control(key)
+            .ok_or(Error::InvalidControl)?
+            .parameter;
+        let value = p
+            .from_normalized(normalized)
+            .map_err(|_| Error::InvalidControl)?;
+        host.set_control(registry, instance, key, value)
+            .map_err(Error::Launcher)?;
     }
     // Settle live parameter ramps before starting the deterministic fixture.
     let (mut warm_l, mut warm_r) = ([0.0; TARGET.max_frames], [0.0; TARGET.max_frames]);
     for _ in 0..4 {
-        host.process(&mut warm_l, &mut warm_r).map_err(Error::Launcher)?;
+        host.process(&mut warm_l, &mut warm_r)
+            .map_err(Error::Launcher)?;
     }
     let rate = TARGET.sample_rate as usize;
     let frames = rate * 2;
     let held = rate / 2;
     let mut left = vec![0.0; frames];
     let mut right = left.clone();
-    let mut signal = if signal_only { vec![0.0; frames] } else { Vec::new() };
+    let mut signal = if signal_only {
+        vec![0.0; frames]
+    } else {
+        Vec::new()
+    };
     if descriptor.note_input {
-        host.note(NoteEvent::On { channel: 0, key: note, velocity: 110 }).map_err(Error::Launcher)?;
+        host.note(NoteEvent::On {
+            channel: 0,
+            key: note,
+            velocity: 110,
+        })
+        .map_err(Error::Launcher)?;
     } else if signal_only {
         host.signal_input("gate", 1.0).map_err(Error::Launcher)?;
     }
@@ -70,7 +88,11 @@ pub fn render(
     while start < frames {
         if start == held {
             if descriptor.note_input {
-                host.note(NoteEvent::Off { channel: 0, key: note }).map_err(Error::Launcher)?;
+                host.note(NoteEvent::Off {
+                    channel: 0,
+                    key: note,
+                })
+                .map_err(Error::Launcher)?;
             } else if signal_only {
                 host.signal_input("gate", 0.0).map_err(Error::Launcher)?;
             }
@@ -80,7 +102,11 @@ pub fn render(
         let block = if signal_only { 1 } else { TARGET.max_frames };
         let end = (start + block).min(boundary);
         if descriptor.audio_input {
-            for (i, (l, r)) in left[start..end].iter_mut().zip(&mut right[start..end]).enumerate() {
+            for (i, (l, r)) in left[start..end]
+                .iter_mut()
+                .zip(&mut right[start..end])
+                .enumerate()
+            {
                 let t = (start + i) as f64 / rate as f64;
                 let duration = 0.125;
                 if t < duration {
@@ -90,21 +116,30 @@ pub fn render(
                 }
             }
         }
-        host.process(&mut left[start..end], &mut right[start..end]).map_err(Error::Launcher)?;
+        host.process(&mut left[start..end], &mut right[start..end])
+            .map_err(Error::Launcher)?;
         if signal_only {
             signal[start] = host.signal_output("envelope").map_err(Error::Launcher)?;
         }
         start = end;
     }
     let waveform = summarize(if signal_only { &signal } else { &left });
-    let audio = StereoRender::from_channels(TARGET.sample_rate, left, right).map_err(Error::Render)?;
-    Ok(Audition { audio, waveform, signal_only })
+    let audio =
+        StereoRender::from_channels(TARGET.sample_rate, left, right).map_err(Error::Render)?;
+    Ok(Audition {
+        audio,
+        waveform,
+        signal_only,
+    })
 }
 
 fn summarize(samples: &[f32]) -> Vec<(f32, f32)> {
-    samples.chunks(samples.len().div_ceil(POINTS).max(1)).map(|chunk| {
-        let min = chunk.iter().copied().fold(f32::INFINITY, f32::min);
-        let max = chunk.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-        (min, max)
-    }).collect()
+    samples
+        .chunks(samples.len().div_ceil(POINTS).max(1))
+        .map(|chunk| {
+            let min = chunk.iter().copied().fold(f32::INFINITY, f32::min);
+            let max = chunk.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            (min, max)
+        })
+        .collect()
 }

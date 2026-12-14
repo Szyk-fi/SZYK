@@ -27,7 +27,12 @@ fn main() -> ExitCode {
         };
     }
     let target = rove_sdk::TARGET;
-    println!("ROVE Next: {} Hz / {} frames / {:.3} ms deadline", target.sample_rate, target.max_frames, 1000.0 * target.max_frames as f64 / target.sample_rate as f64);
+    println!(
+        "ROVE Next: {} Hz / {} frames / {:.3} ms deadline",
+        target.sample_rate,
+        target.max_frames,
+        1000.0 * target.max_frames as f64 / target.sample_rate as f64
+    );
     for descriptor in registry.descriptors() {
         println!(
             "{}: {} ({:?}, {} controls)",
