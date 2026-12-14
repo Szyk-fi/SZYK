@@ -287,7 +287,8 @@ fn persistent_audio_patches_preserve_engines_and_restore_validated_topology() {
     host.set(&f.registry, second, "p0", 0.0)
         .expect("no feedback");
     host.strip(synth, 0.0, false, false).expect("dry off");
-    host.strip(effect, 0.0, false, false).expect("first wet off");
+    host.strip(effect, 0.0, false, false)
+        .expect("first wet off");
     host.note(synth, NOTE).expect("held note");
     assert_eq!(peak(&mut host), 0.0);
     host.connect_audio(synth, effect).expect("send");

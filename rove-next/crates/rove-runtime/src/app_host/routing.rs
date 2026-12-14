@@ -100,10 +100,10 @@ impl Host {
             let (l, r) = (&mut l[..left.len()], &mut r[..right.len()]);
             for (&source, [source_l, source_r]) in self.render_order[..index].iter().zip(previous) {
                 if self.audio_patches.contains(&(source, id)) {
-                    for ((a, b), (&x, &y)) in
-                        l.iter_mut()
-                            .zip(r.iter_mut())
-                            .zip(source_l.iter().zip(source_r.iter()))
+                    for ((a, b), (&x, &y)) in l
+                        .iter_mut()
+                        .zip(r.iter_mut())
+                        .zip(source_l.iter().zip(source_r.iter()))
                     {
                         *a += x;
                         *b += y;
