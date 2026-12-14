@@ -105,8 +105,7 @@ fn command(
             if !host.is_pristine() {
                 return Err("restart the host before restoring recovery".into());
             }
-            let candidate =
-                snapshot::load_recovery(registry, store, checkpoints).map_err(error)?;
+            let candidate = snapshot::load_recovery(registry, store, checkpoints).map_err(error)?;
             *host = candidate;
             shell.session_replaced();
         }

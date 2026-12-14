@@ -89,10 +89,7 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
 
 #[test]
 fn acknowledged_rolling_recovery_survives_abrupt_host_exit() {
-    let dir = Fixture(std::env::temp_dir().join(format!(
-        "rove-recovery-{}",
-        std::process::id()
-    )));
+    let dir = Fixture(std::env::temp_dir().join(format!("rove-recovery-{}", std::process::id())));
     fs::create_dir(&dir.0).expect("directory");
     let registry = builtins::registry().expect("registry");
     let store = Store::open(&dir.0).expect("store");
