@@ -7,7 +7,7 @@ use rove_runtime::{
 };
 use std::{fs::OpenOptions, io::Write, path::Path};
 
-pub const USAGE: &str = "preview <catalog STORE | describe STORE ID RELEASE | ui STORE ID RELEASE | action STORE ID RELEASE ACTION [KEY=NORMALIZED ...] | save-preset STORE ID RELEASE PATH [KEY=NORMALIZED ...] | load-preset STORE ID RELEASE PATH | rack-describe STORE | rack-stream STORE | stream STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
+pub const USAGE: &str = "preview <catalog STORE | catalog-all STORE | describe STORE ID RELEASE | ui STORE ID RELEASE | action STORE ID RELEASE ACTION [KEY=NORMALIZED ...] | save-preset STORE ID RELEASE PATH [KEY=NORMALIZED ...] | load-preset STORE ID RELEASE PATH | rack-describe STORE | rack-stream STORE | stream STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
 
 pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
     let [command, root, rest @ ..] = args else {
@@ -15,6 +15,15 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
     };
     let store = Store::open(Path::new(root)).map_err(|e| format!("{e:?}"))?;
     match (command.as_str(), rest) {
+        ("catalog-all", []) => {
+            for package in store.list(registry).map_err(|e| format!("{e:?}"))? {
+                let tile = launcher_view::Tile::from(&package);
+                println!(
+                    "tile\t{}\t{}\t{}\t{:?}\t{}",
+                    tile.id, tile.release, tile.title, tile.icon, tile.engine
+                );
+            }
+        }
         ("catalog", []) => {
             for tile in launcher_view::home_tiles(&store, registry).map_err(|e| format!("{e:?}"))? {
                 println!(

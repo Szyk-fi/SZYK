@@ -1,9 +1,9 @@
 //! App Maker interface. No implicit installation or modification of OS state.
-use rove_runtime::{author, cartridge_store::read_package, registry::Registry};
+use rove_runtime::{author, cartridge_store::{read_package, Store}, registry::Registry};
 use std::{fs::OpenOptions, io::Write, path::Path};
 
 pub const USAGE: &str =
-    "author <catalog | inspect SOURCE | check SOURCE | export SOURCE OUTPUT.roveapp | test PACKAGE.roveapp | audition SOURCE NOTE OUTPUT.wav>";
+    "author <catalog | inspect SOURCE | check SOURCE | export SOURCE OUTPUT.roveapp | test PACKAGE.roveapp | deploy STORE PACKAGE.roveapp | audition SOURCE NOTE OUTPUT.wav>";
 
 fn report(r: author::Report) {
     println!(
@@ -74,6 +74,17 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
             for (lo, hi) in rendered.waveform {
                 println!("point\t{lo}\t{hi}");
             }
+        }
+        [cmd, root, path] if cmd == "deploy" => {
+            let package =
+                read_package(registry, Path::new(path)).map_err(|e| format!("{e:?}"))?;
+            let result = author::test(registry, &package).map_err(|e| format!("{e:?}"))?;
+            let store = Store::open(Path::new(root)).map_err(|e| format!("{e:?}"))?;
+            store
+                .install(registry, &package)
+                .map_err(|e| format!("{e:?}"))?;
+            report(result);
+            println!("installed\t{}\t{}", package.id(), package.release());
         }
         [cmd, package] if cmd == "test" => {
             let package =

@@ -128,7 +128,7 @@ final class PreviewModel: ObservableObject {
         return try Self.invoke(runtime: runtime, args: args)
     }
 
-    private nonisolated static func invoke(runtime: String, args: [String]) throws -> [[String]] {
+    nonisolated static func invoke(runtime: String, args: [String]) throws -> [[String]] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: runtime)
         process.arguments = args
@@ -149,7 +149,7 @@ final class PreviewModel: ObservableObject {
 
     func refresh() {
         do {
-            tiles = try run(["preview", "catalog", store]).compactMap { row in
+            tiles = try run(["preview", "catalog-all", store]).compactMap { row in
                 guard row.count == 6, row[0] == "tile" else { return nil }
                 return Tile(id: row[1], release: row[2], title: row[3], icon: row[4], engine: row[5])
             }
@@ -763,7 +763,7 @@ struct Root: View {
                              runtime: model.authorRuntime, workspace: model.authorWorkspace)
             }
         }
-        .sheet(isPresented: $model.sessionOpen) {
+        .sheet(isPresented: $model.sessionOpen, onDismiss: { model.refresh() }) {
             SessionStudio(runtime: model.authorRuntime, store: model.sessionStore, tiles: model.tiles)
         }
         .onDisappear { model.stop(); model.removeInputs() }

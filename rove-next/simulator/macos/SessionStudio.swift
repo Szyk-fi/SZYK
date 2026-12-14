@@ -1,8 +1,12 @@
+import AppKit
 import AVFoundation
 import SwiftUI
 
 @MainActor
 final class SessionStudioModel: ObservableObject {
+    @Published private(set) var tiles: [Tile]
+    @Published private(set) var deploymentBusy = false
+    @Published private(set) var deploymentStatus = ""
     @Published var strips: [SessionStrip] = []
     @Published var focus: UInt64?
     @Published var view: SessionViewState?
@@ -48,9 +52,72 @@ final class SessionStudioModel: ObservableObject {
     private var midi: MidiInput?
     private var lastMidiRefresh = 0.0
 
-    init(runtime: String, store: String) {
+    init(runtime: String, store: String, tiles: [Tile]) {
         self.runtime = runtime
         self.store = store
+        self.tiles = tiles
+    }
+
+    func refreshCatalog() {
+        updateCatalog(package: nil)
+    }
+
+    func installPackage(_ url: URL) {
+        guard url.pathExtension == "roveapp" else {
+            deploymentStatus = "Choose a .roveapp cartridge"
+            return
+        }
+        updateCatalog(package: url)
+    }
+
+    // Package validation and store IO use a separate process, not the live
+    // host pipe. The audio pump remains independent of deploymentBusy.
+    private func updateCatalog(package: URL?) {
+        guard !deploymentBusy else { return }
+        deploymentBusy = true
+        deploymentStatus = package == nil ? "Refreshing library…" : "Testing cartridge independently…"
+        let executable = runtime
+        let destination = store
+        Task { @MainActor in
+            let result = await Task.detached(priority: .utility) {
+                Result { () -> ([Tile], String) in
+                    var message = "Library refreshed"
+                    if let package {
+                        let rows = try PreviewModel.invoke(runtime: executable,
+                            args: ["author", "deploy", destination, package.path])
+                        guard rows.count == 2, rows[0].count == 6, rows[0][0] == "tested",
+                              rows[1].count == 3, rows[1][0] == "installed" else {
+                            throw HostError(message: "Unexpected deployment reply; refresh the library to check installation")
+                        }
+                        message = "Tested and installed " + rows[1][1] + "@" + rows[1][2]
+                    }
+                    do {
+                        let rows = try PreviewModel.invoke(runtime: executable,
+                            args: ["preview", "catalog-all", destination])
+                        let tiles = try rows.map { row -> Tile in
+                            guard row.count == 6, row[0] == "tile" else {
+                                throw HostError(message: "Invalid library row")
+                            }
+                            return Tile(id: row[1], release: row[2], title: row[3], icon: row[4], engine: row[5])
+                        }
+                        guard Set(tiles.map(\.releaseKey)).count == tiles.count else {
+                            throw HostError(message: "Duplicate library release")
+                        }
+                        return (tiles, message)
+                    } catch {
+                        throw HostError(message: message + "; catalog refresh failed: " + error.localizedDescription)
+                    }
+                }
+            }.value
+            deploymentBusy = false
+            do {
+                let (next, message) = try result.get()
+                tiles = next
+                deploymentStatus = message
+            } catch {
+                deploymentStatus = error.localizedDescription
+            }
+        }
     }
 
     func start(restoreRecovery: Bool = false) {
@@ -393,7 +460,6 @@ struct SessionStudio: View {
     }
 
     @StateObject private var model: SessionStudioModel
-    let tiles: [Tile]
     @Environment(\.dismiss) private var dismiss
     @State private var surface = Surface.home
     @State private var patchFrom = UInt64.max
@@ -407,8 +473,7 @@ struct SessionStudio: View {
     @State private var restoreOnRestart = false
 
     init(runtime: String, store: String, tiles: [Tile]) {
-        self.tiles = tiles
-        _model = StateObject(wrappedValue: SessionStudioModel(runtime: runtime, store: store))
+        _model = StateObject(wrappedValue: SessionStudioModel(runtime: runtime, store: store, tiles: tiles))
     }
 
     private var columns: [GridItem] {
@@ -421,7 +486,7 @@ struct SessionStudio: View {
                 Text("ROVE / LIVE SESSION").font(.system(.title2, design: .monospaced))
                 Spacer()
                 Text(String(format: "PEAK %.3f", model.peak)).monospacedDigit()
-                Button("EXIT LAB") { model.stop(); dismiss() }
+                Button("EXIT LAB") { model.stop(); dismiss() }.disabled(model.deploymentBusy)
             }
             if let system = model.system {
                 HStack {
@@ -468,8 +533,9 @@ struct SessionStudio: View {
             }.disabled(model.busy)
         }.padding(20).frame(minWidth: 540, minHeight: 520)
             .background(Color.black).preferredColorScheme(.dark)
-            .onAppear { model.start() }
+            .onAppear { model.start(); model.refreshCatalog() }
             .onDisappear { model.stop() }
+            .interactiveDismissDisabled(model.deploymentBusy)
             .confirmationDialog(restoreOnRestart ? "Restore saved recovery and discard unsaved session?" :
                                 "Restart and discard unsaved live session?", isPresented: $confirmRestart) {
                 Button(restoreOnRestart ? "Restore" : "Restart", role: .destructive) {
@@ -483,9 +549,27 @@ struct SessionStudio: View {
     private var catalog: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("INSTALLED CARTRIDGES").font(.headline)
+            HStack {
+                Button("TEST & INSTALL") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = false
+                    panel.allowsMultipleSelection = false
+                    panel.message = "Test and install into this session's cartridge store"
+                    panel.begin { response in
+                        if response == .OK, let url = panel.url {
+                            Task { @MainActor in model.installPackage(url) }
+                        }
+                    }
+                }
+                Button("REFRESH LIBRARY") { model.refreshCatalog() }
+                if model.deploymentBusy { ProgressView().controlSize(.small) }
+            }.disabled(model.deploymentBusy)
+            if !model.deploymentStatus.isEmpty {
+                Text(model.deploymentStatus).font(.caption).foregroundStyle(.secondary)
+            }
             TextField("Search cartridges", text: $search)
             LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(tiles.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)
+                ForEach(model.tiles.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)
                     || $0.id.localizedCaseInsensitiveContains(search) }, id: \.releaseKey) { tile in
                     Button {
                         model.send("launch \(tile.id) \(tile.release)")
@@ -801,7 +885,7 @@ struct SessionStudio: View {
     }
 
     private func title(_ strip: SessionStrip) -> String {
-        let name = tiles.first(where: { $0.id == strip.package && $0.release == strip.release })?.title ?? strip.package
+        let name = model.tiles.first(where: { $0.id == strip.package && $0.release == strip.release })?.title ?? strip.package
         return "\(name) / v\(strip.release) / #\(strip.id)"
     }
 

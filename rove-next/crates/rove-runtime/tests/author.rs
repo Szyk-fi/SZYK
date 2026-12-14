@@ -197,3 +197,80 @@ fn inspect_validates_source_and_preserves_visual_declarations() {
     assert!(!run().status.success());
     assert_eq!(fs::read_dir(&dir.0).expect("files").count(), 1);
 }
+
+#[test]
+fn tested_deploy_publishes_exact_release_without_restarting_live_host() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+
+    let dir = Dir::new();
+    let registry = builtins::registry().expect("registry");
+    let store_dir = dir.0.join("store");
+    let store = Store::open(&store_dir).expect("store");
+    let old = author::compile(&registry, SOURCE).expect("old");
+    store.install(&registry, &old).expect("install old");
+    let next = SOURCE.replace("release 1", "release 2");
+    let export = dir.0.join("next.roveapp");
+    author::export(&registry, &next, &export).expect("export");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+        .arg("host")
+        .arg(&store_dir)
+        .arg(dir.0.join("checkpoints"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("host");
+    let mut input = child.stdin.take().expect("stdin");
+    let mut output = BufReader::new(child.stdout.take().expect("stdout"));
+    let mut request = |command: &str| {
+        writeln!(input, "{command}").expect("write");
+        let mut line = String::new();
+        output.read_line(&mut line).expect("reply");
+        line
+    };
+    assert_eq!(request("launch pulse_envelope 1"), "ok instance 0\n");
+    assert_eq!(request("set 0 attack 0.25"), "ok ok\n");
+    assert_eq!(store.list(&registry).expect("before").len(), 1);
+    let deploy = || {
+        Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+            .args(["author", "deploy"])
+            .arg(&store_dir)
+            .arg(&export)
+            .output()
+            .expect("deploy")
+    };
+    let result = deploy();
+    assert!(result.status.success());
+    assert!(String::from_utf8_lossy(&result.stdout).contains("installed\tpulse_envelope\t2"));
+    assert!(!deploy().status.success());
+    let bad = dir.0.join("bad.roveapp");
+    fs::write(&bad, "not a cartridge").expect("invalid package");
+    assert!(!Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+        .args(["author", "deploy"])
+        .arg(&store_dir)
+        .arg(&bad)
+        .output()
+        .expect("reject invalid")
+        .status
+        .success());
+    let catalog = Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+        .args(["preview", "catalog-all"])
+        .arg(&store_dir)
+        .output()
+        .expect("catalog");
+    assert!(catalog.status.success());
+    assert_eq!(String::from_utf8_lossy(&catalog.stdout).lines().count(), 2);
+    assert_eq!(request("launch pulse_envelope 2"), "ok instance 1\n");
+    assert!(request("state 0").contains("attack=0.25"));
+    assert!(request("state 1").contains("attack=0.1"));
+    assert_eq!(store.list(&registry).expect("after").len(), 2);
+    assert_eq!(
+        store
+            .get(&registry, "pulse_envelope", 1)
+            .expect("old")
+            .encode(),
+        old.encode()
+    );
+    writeln!(input, "quit").expect("quit");
+    assert!(child.wait().expect("exit").success());
+}
