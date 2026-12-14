@@ -144,8 +144,8 @@ impl Cartridge {
         if field("layout ")? != "both" || field("mode ")? != "builtin" {
             return Err(Error::Format);
         }
-        let defaults = preset::decode(registry, lines.next().ok_or(Error::Format)?)
-            .map_err(Error::Preset)?;
+        let defaults =
+            preset::decode(registry, lines.next().ok_or(Error::Format)?).map_err(Error::Preset)?;
         Self::new(id, release, title, icon, defaults)
     }
 }

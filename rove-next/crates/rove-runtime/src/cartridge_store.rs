@@ -58,7 +58,11 @@ impl Store {
     /// against a concurrent hostile process with write access to the store.
     pub fn open(root: &Path) -> Result<Self, Error> {
         fs::create_dir_all(root).map_err(Error::Io)?;
-        if !fs::symlink_metadata(root).map_err(Error::Io)?.file_type().is_dir() {
+        if !fs::symlink_metadata(root)
+            .map_err(Error::Io)?
+            .file_type()
+            .is_dir()
+        {
             return Err(Error::InvalidPath);
         }
         Ok(Self {
@@ -80,19 +84,25 @@ impl Store {
             return Err(Error::Capacity);
         }
         let id = TEMP.fetch_add(1, Ordering::Relaxed);
-        let temp = self.root.join(format!(".incoming-{}-{id}", std::process::id()));
+        let temp = self
+            .root
+            .join(format!(".incoming-{}-{id}", std::process::id()));
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&temp)
             .map_err(Error::Io)?;
-        let result = file.write_all(text.as_bytes()).and_then(|()| file.sync_all());
+        let result = file
+            .write_all(text.as_bytes())
+            .and_then(|()| file.sync_all());
         drop(file);
         let result = result.and_then(|()| fs::hard_link(&temp, &destination));
         let _ = fs::remove_file(&temp);
         match result {
             Ok(()) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Err(Error::AlreadyInstalled),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                Err(Error::AlreadyInstalled)
+            }
             Err(error) => Err(Error::Io(error)),
         }
     }

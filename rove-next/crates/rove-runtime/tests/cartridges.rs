@@ -47,7 +47,12 @@ fn all_four_packages_launch_independently_prepared_processors() {
     let registry = builtins::registry().expect("registry");
     for text in EXAMPLES {
         let package = Cartridge::decode(&registry, text).expect("package");
-        assert_eq!(Cartridge::decode(&registry, &package.encode()).expect("round trip").id(), package.id());
+        assert_eq!(
+            Cartridge::decode(&registry, &package.encode())
+                .expect("round trip")
+                .id(),
+            package.id()
+        );
         let a = package.launch();
         let mut b = package.launch();
         let p = a.descriptor().controls[0].parameter;
@@ -55,9 +60,17 @@ fn all_four_packages_launch_independently_prepared_processors() {
         assert_eq!(a.get(p.id), Some(p.default));
         assert_eq!(package.launch().get(p.id), Some(p.default));
         if a.signal_ports().is_some() {
-            registry.instantiate_signal(&a).expect("signal").prepare(rove_sdk::TARGET).expect("prepare");
+            registry
+                .instantiate_signal(&a)
+                .expect("signal")
+                .prepare(rove_sdk::TARGET)
+                .expect("prepare");
         } else {
-            registry.instantiate(&a).expect("audio").prepare(rove_sdk::TARGET).expect("prepare");
+            registry
+                .instantiate(&a)
+                .expect("audio")
+                .prepare(rove_sdk::TARGET)
+                .expect("prepare");
         }
     }
 }
@@ -79,7 +92,10 @@ fn invalid_packages_cannot_declare_paths_code_or_unknown_engines() {
     ] {
         assert!(Cartridge::decode(&registry, &invalid).is_err());
     }
-    assert!(matches!(Cartridge::decode(&registry, &"x".repeat(65537)), Err(PackageError::TooLarge)));
+    assert!(matches!(
+        Cartridge::decode(&registry, &"x".repeat(65537)),
+        Err(PackageError::TooLarge)
+    ));
 }
 
 #[test]
@@ -89,13 +105,29 @@ fn install_versions_remove_and_reopen_without_changing_engine_registry() {
     let store = Store::open(&dir.0).expect("store");
     let first = example(&registry);
     store.install(&registry, &first).expect("install");
-    assert!(matches!(store.install(&registry, &first), Err(Error::AlreadyInstalled)));
-    let second = Cartridge::new(first.id(), 2, "Reference Poly II", Icon::Synth, first.launch()).expect("update");
+    assert!(matches!(
+        store.install(&registry, &first),
+        Err(Error::AlreadyInstalled)
+    ));
+    let second = Cartridge::new(
+        first.id(),
+        2,
+        "Reference Poly II",
+        Icon::Synth,
+        first.launch(),
+    )
+    .expect("update");
     store.install(&registry, &second).expect("second release");
     let store = Store::open(&dir.0).expect("reopen");
     let releases = store.list(&registry).expect("list");
-    assert_eq!(releases.iter().map(Cartridge::release).collect::<Vec<_>>(), [1, 2]);
-    assert_eq!(store.get(&registry, first.id(), 1).expect("old").title(), first.title());
+    assert_eq!(
+        releases.iter().map(Cartridge::release).collect::<Vec<_>>(),
+        [1, 2]
+    );
+    assert_eq!(
+        store.get(&registry, first.id(), 1).expect("old").title(),
+        first.title()
+    );
     store.remove(&registry, first.id(), 2).expect("remove");
     assert_eq!(store.list(&registry).expect("list").len(), 1);
     assert_eq!(registry.descriptors().count(), 4);
@@ -110,12 +142,24 @@ fn mismatched_filename_and_oversized_import_are_rejected() {
     let store = Store::open(&dir.0).expect("store");
     let wrong = dir.0.join("wrong-1.roveapp");
     fs::write(&wrong, EXAMPLES[0]).expect("write");
-    assert!(matches!(store.list(&registry), Err(Error::IdentityMismatch)));
-    assert!(matches!(store.get(&registry, "wrong", 1), Err(Error::IdentityMismatch)));
+    assert!(matches!(
+        store.list(&registry),
+        Err(Error::IdentityMismatch)
+    ));
+    assert!(matches!(
+        store.get(&registry, "wrong", 1),
+        Err(Error::IdentityMismatch)
+    ));
     fs::remove_file(wrong).expect("remove");
     let large = dir.0.join("large.rov");
-    fs::File::create(&large).expect("file").set_len(65537).expect("size");
-    assert!(matches!(read_package(&registry, &large), Err(Error::Package(PackageError::TooLarge))));
+    fs::File::create(&large)
+        .expect("file")
+        .set_len(65537)
+        .expect("size");
+    assert!(matches!(
+        read_package(&registry, &large),
+        Err(Error::Package(PackageError::TooLarge))
+    ));
 }
 
 #[cfg(unix)]
@@ -129,8 +173,14 @@ fn symlink_import_and_install_destination_are_not_followed() {
     fs::write(&target, "untouched").expect("write");
     let link = dir.0.join("reference_poly-1.roveapp");
     symlink(&target, &link).expect("link");
-    assert!(matches!(read_package(&registry, &link), Err(Error::InvalidPath)));
-    assert!(matches!(store.install(&registry, &example(&registry)), Err(Error::AlreadyInstalled)));
+    assert!(matches!(
+        read_package(&registry, &link),
+        Err(Error::InvalidPath)
+    ));
+    assert!(matches!(
+        store.install(&registry, &example(&registry)),
+        Err(Error::AlreadyInstalled)
+    ));
     assert!(store.remove(&registry, "reference_poly", 1).is_err());
     assert_eq!(fs::read_to_string(target).expect("read"), "untouched");
 }
