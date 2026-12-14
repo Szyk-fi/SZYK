@@ -1,0 +1,29 @@
+ROVE-AUTHOR 1
+id reactive_poly
+release 1
+title Reactive Poly
+icon synth
+engine reference_poly
+default gain=0.5
+ui
+ROVE-UI 4
+theme amber
+widget gain knob
+art rect 40 40 920 920 181818
+art rect 100 180 800 90 303030
+art meter 100 180 800 90 ffb847 peak
+art rect 100 340 800 90 303030
+art meter 100 340 800 90 80caff rms
+art rect 100 500 800 90 303030
+art meter 100 500 800 90 f786cf fft:9
+art bar 100 760 800 50 cccccc gain
+page main Performance
+control gain
+end
+action mute Mute
+set gain 0
+end
+action restore Restore
+set gain 0.5
+end
+end-ui

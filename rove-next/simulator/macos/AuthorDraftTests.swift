@@ -86,6 +86,24 @@ struct AuthorDraftTests {
         precondition(ArtShape.scene((maxScene + [maxScene[0]]).joined(separator: "\n"), keys: []) == nil)
         styled.artworkText = "bar 0 0 1 1 ffffff unknown"
         precondition(styled.source() == nil)
-        print("Author catalog, pages, actions, visuals, artwork and source reopening passed")
+        let meter = ArtShape.parse("meter 0 0 800 100 ffffff fft:512", keys: [])!
+        var bins = Array(repeating: 0.0, count: 513)
+        bins[512] = 0.25
+        precondition(meter.width(values: [:], telemetry: ArtTelemetry(spectrum: bins)) == 200)
+        precondition(meter.width(values: [:]) == 0)
+        bins[512] = .infinity
+        precondition(meter.width(values: [:], telemetry: ArtTelemetry(spectrum: bins)) == 0)
+        precondition(ArtTelemetry(peak: 2, rms: -1).value("peak") == 1)
+        precondition(ArtTelemetry(peak: 2, rms: -1).value("rms") == 0)
+        for key in ["fft:513", "fft:-1", "fft:+1", "fft:", "microphone", "other.gain"] {
+            precondition(ArtShape.parse("meter 0 0 800 100 ffffff " + key, keys: ["gain"]) == nil)
+        }
+        styled.artworkText = meter.source
+        guard let reactive = styled.source() else { fatalError("reactive source") }
+        precondition(reactive.contains("ROVE-UI 4"))
+        precondition(AuthorDraft.reopen(reactive.split(separator: "\n").map { [String($0)] }, engines: engines)?.source() == reactive)
+        let oldVersion = reactive.replacingOccurrences(of: "ROVE-UI 4", with: "ROVE-UI 3")
+        precondition(AuthorDraft.reopen(oldVersion.split(separator: "\n").map { [String($0)] }, engines: engines) == nil)
+        print("Author catalog, pages, actions, visuals, reactive artwork and source reopening passed")
     }
 }

@@ -90,6 +90,7 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
         "adsr_performance",
         "amber_envelope",
         "graphic_poly",
+        "reactive_poly",
     ] {
         assert!(
             identities.contains(&(id.to_owned(), 1)),
