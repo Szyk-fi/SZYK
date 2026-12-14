@@ -1,6 +1,7 @@
 //! Prepared stereo graph: block execution for DAGs, sample execution for feedback.
 pub mod combined;
 pub mod events;
+pub mod replacement;
 
 pub use rove_graph::Edge;
 use rove_graph::{compile, GraphError};
