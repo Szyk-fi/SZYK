@@ -76,6 +76,15 @@ impl RoutingControl {
 impl RoutingAudio {
     /// At most one edit per callback; never wait, allocate, or free a plan.
     pub fn poll(&mut self, graph: &mut Graph) -> Poll {
+        self.poll_inner(graph, None)
+    }
+
+    /// Optional fixed-node output de-click at the ownership handoff.
+    pub fn poll_smoothed(&mut self, graph: &mut Graph, frames: u32) -> Poll {
+        self.poll_inner(graph, Some(frames))
+    }
+
+    fn poll_inner(&mut self, graph: &mut Graph, frames: Option<u32>) -> Poll {
         if let Some(retired) = self.deferred.take() {
             if let Err(PushError::Full(retired)) = self.retired.push(retired) {
                 self.deferred = Some(retired);
@@ -86,7 +95,10 @@ impl RoutingAudio {
         let Ok(mut plan) = self.proposed.pop() else {
             return Poll::Idle;
         };
-        let result = graph.swap_routing(&mut plan);
+        let result = match frames {
+            Some(frames) => graph.swap_routing_smoothed(&mut plan, frames),
+            None => graph.swap_routing(&mut plan),
+        };
         let status = if result.is_ok() {
             Poll::Installed
         } else {

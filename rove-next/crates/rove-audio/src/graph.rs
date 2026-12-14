@@ -13,6 +13,7 @@ pub enum BuildError {
     InvalidEndpoint,
     InvalidParameterRoute,
     IncompatibleRouting,
+    InvalidTransition,
 }
 
 /// Runtime parameter slot maps to exactly one processor-local parameter.
@@ -92,6 +93,14 @@ pub struct Graph {
     config: AudioConfig,
     scratch: [Vec<f32>; 2],
     parameters: Vec<ParameterRoute>,
+    last_output: [f32; 2],
+    transition: Option<Transition>,
+}
+
+struct Transition {
+    anchor: [f32; 2],
+    frames: u32,
+    elapsed: u32,
 }
 
 impl Graph {
@@ -124,6 +133,8 @@ impl Graph {
             routing,
             config,
             parameters: Vec::new(),
+            last_output: [0.0; 2],
+            transition: None,
             scratch: std::array::from_fn(|_| vec![0.0; config.max_frames]),
         })
     }
@@ -136,7 +147,54 @@ impl Graph {
             return Err(BuildError::IncompatibleRouting);
         }
         std::mem::swap(&mut self.routing, next);
+        self.transition = None;
         Ok(())
+    }
+
+    /// Fixed-node edit with a bounded output de-click ramp. The first
+    /// sample equals the last delivered sample; subsequent samples approach
+    /// the new graph output. DSP state is retained; this is not a dual-graph
+    /// crossfade. No allocation or plan destruction occurs here.
+    pub fn swap_routing_smoothed(
+        &mut self,
+        next: &mut PreparedRouting,
+        frames: u32,
+    ) -> Result<(), BuildError> {
+        if !(2..=4096).contains(&frames) {
+            return Err(BuildError::InvalidTransition);
+        }
+        self.swap_routing(next)?;
+        self.transition = Some(Transition {
+            anchor: self.last_output,
+            frames,
+            elapsed: 0,
+        });
+        Ok(())
+    }
+
+    fn finish_output(&mut self, left: &mut [f32], right: &mut [f32]) {
+        if let Some(t) = &mut self.transition {
+            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                let fraction = t.elapsed as f32 / (t.frames - 1) as f32;
+                // Convex combination in f64 avoids overflow from subtraction.
+                let blend = |anchor: f32, sample: f32| {
+                    let mix = f64::from(fraction);
+                    (f64::from(anchor) * (1.0 - mix) + f64::from(sample) * mix) as f32
+                };
+                *l = blend(t.anchor[0], *l);
+                *r = blend(t.anchor[1], *r);
+                t.elapsed += 1;
+                if t.elapsed == t.frames {
+                    break;
+                }
+            }
+            if t.elapsed == t.frames {
+                self.transition = None;
+            }
+        }
+        if let (Some(&l), Some(&r)) = (left.last(), right.last()) {
+            self.last_output = [l, r];
+        }
     }
 
     /// Replace the slot map while stopped, on the control thread.
@@ -207,6 +265,7 @@ impl Graph {
         }
         if !self.routing.feedback {
             self.process_blocks(left, right);
+            self.finish_output(left, right);
             return Ok(());
         }
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
@@ -241,6 +300,7 @@ impl Graph {
                 node.previous = node.sample;
             }
         }
+        self.finish_output(left, right);
         Ok(())
     }
     /// All ranges and node IDs have been validated by construction.

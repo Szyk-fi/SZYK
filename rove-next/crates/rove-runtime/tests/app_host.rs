@@ -1,0 +1,141 @@
+use rove_runtime::{app_host::{Error, Host, MAX_INSTANCES}, builtins, cartridge::Cartridge, cartridge_store::Store, registry::Registry};
+use rove_sdk::midi::NoteEvent;
+use std::{fs, io::{BufRead, BufReader, Write}, path::PathBuf, process::{Command, Stdio}, sync::atomic::{AtomicU64, Ordering}};
+
+static TEMP: AtomicU64 = AtomicU64::new(0);
+struct Fixture {
+    path: PathBuf,
+    registry: Registry,
+    store: Store,
+}
+impl Fixture {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!("rove-host-{}-{}", std::process::id(), TEMP.fetch_add(1, Ordering::Relaxed)));
+        fs::create_dir(&path).expect("directory");
+        let registry = builtins::registry().expect("registry");
+        let store = Store::open(&path).expect("store");
+        for text in [
+            include_str!("../../../cartridges/reference_poly.roveapp"),
+            include_str!("../../../cartridges/graphic_poly.roveapp"),
+            include_str!("../../../cartridges/adsr.roveapp"),
+        ] {
+            store.install(&registry, &Cartridge::decode(&registry, text).expect("package")).expect("install");
+        }
+        Self { path, registry, store }
+    }
+}
+impl Drop for Fixture {
+    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.path); }
+}
+const NOTE: NoteEvent = NoteEvent::On { channel: 0, key: 69, velocity: 127 };
+fn peak(host: &mut Host) -> f32 {
+    let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
+    host.render(&mut l, &mut r).expect("render");
+    l.iter().chain(&r).fold(0.0_f32, |p, v| p.max(v.abs()))
+}
+
+#[test]
+fn focus_home_and_muting_do_not_stop_independent_engines() {
+    let f = Fixture::new();
+    let mut host = Host::new().expect("host");
+    let a = host.launch(&f.registry, &f.store, "reference_poly", 1).expect("a");
+    let b = host.launch(&f.registry, &f.store, "graphic_poly", 1).expect("b");
+    host.note(a, NOTE).expect("note");
+    assert_eq!(host.focus(), Some(b));
+    assert!(peak(&mut host) > 0.01);
+    host.home();
+    assert!(peak(&mut host) > 0.01);
+    host.strip(a, 0.6, true, false).expect("mute");
+    assert_eq!(peak(&mut host), 0.0);
+    let strip = host.instances().find(|row| row.0 == a).expect("strip");
+    assert_eq!(strip.3, 0.6);
+    assert!(strip.6 > 0.01);
+    host.strip(a, 0.6, false, false).expect("unmute");
+    assert!(peak(&mut host) > 0.01);
+    host.strip(b, 1.0, false, true).expect("solo");
+    assert_eq!(peak(&mut host), 0.0);
+    host.strip(b, 1.0, false, false).expect("unsolo");
+    host.note(b, NOTE).expect("note");
+    host.set(&f.registry, a, "gain", 0.25).expect("set");
+    host.action(&f.registry, b, "mute").expect("action");
+    assert_eq!(host.state(a).expect("a").get("gain"), Some(0.25));
+    assert_eq!(host.state(b).expect("b").get("gain"), Some(0.0));
+    assert!(peak(&mut host) > 0.01);
+    host.suspend(a).expect("suspend");
+    assert!(matches!(host.note(a, NOTE), Err(Error::Suspended)));
+    assert_eq!(peak(&mut host), 0.0);
+    host.resume(&f.registry, a).expect("resume");
+    assert_eq!(peak(&mut host), 0.0);
+    host.note(a, NOTE).expect("note");
+    assert!(peak(&mut host) > 0.01);
+    host.master(0.0).expect("master");
+    assert_eq!(peak(&mut host), 0.0);
+    host.close(a).expect("close");
+    assert!(host.state(a).is_none());
+    assert!(host.state(b).is_some());
+}
+
+#[test]
+fn capacity_checkpoint_and_failed_edits_are_transactional() {
+    let f = Fixture::new();
+    let mut host = Host::new().expect("host");
+    let a = host.launch(&f.registry, &f.store, "reference_poly", 1).expect("a");
+    host.set(&f.registry, a, "gain", 0.75).expect("gain");
+    assert!(host.set(&f.registry, a, "gain", f32::NAN).is_err());
+    let path = f.path.join("snapshot.rovepreset");
+    host.checkpoint(a, &path).expect("save");
+    assert!(host.checkpoint(a, &path).is_err());
+    assert!(host.recover(&f.registry, &f.store, "graphic_poly", 1, &path).is_err());
+    assert_eq!(host.instances().count(), 1);
+    let b = host.recover(&f.registry, &f.store, "reference_poly", 1, &path).expect("recover");
+    assert_ne!(a, b);
+    assert_eq!(host.state(b).expect("state").get("gain"), Some(0.75));
+    for _ in 2..MAX_INSTANCES {
+        host.launch(&f.registry, &f.store, "reference_poly", 1).expect("launch");
+    }
+    assert!(matches!(host.launch(&f.registry, &f.store, "reference_poly", 1), Err(Error::Capacity)));
+    host.close(a).expect("close");
+    let next = host.launch(&f.registry, &f.store, "reference_poly", 1).expect("new");
+    assert!(next > b);
+    assert!(host.set(&f.registry, a, "gain", 0.5).is_err());
+    let mut l = [1.0; 129];
+    let mut r = l;
+    assert!(host.render(&mut l, &mut r).is_err());
+    assert_eq!(l, [0.0; 129]);
+    assert_eq!(r, l);
+}
+
+#[test]
+fn operator_protocol_recovers_explicit_checkpoint_after_process_death() {
+    let f = Fixture::new();
+    let dir = f.path.join("checkpoints");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+        .arg("host").arg(&f.path).arg(&dir)
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("host");
+    let mut input = child.stdin.take().expect("input");
+    let mut output = BufReader::new(child.stdout.take().expect("output"));
+    input.write_all(b"launch reference_poly 1\nset 0 gain 0.25\ncheckpoint 0 safe\n").expect("requests");
+    for expected in ["ok instance 0\n", "ok ok\n", "ok ok\n"] {
+        let mut line = String::new();
+        output.read_line(&mut line).expect("reply");
+        assert_eq!(line, expected);
+    }
+    child.kill().expect("simulate worker death");
+    child.wait().expect("reap");
+    let mut recovered = Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+        .arg("host").arg(&f.path).arg(&dir)
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("host");
+    recovered.stdin.take().expect("input").write_all(
+        b"recover graphic_poly 1 safe\nrecover reference_poly 1 safe\nset 0 gain NaN\ncheckpoint 0 ../bad\nnote 0 69 127\nrender\nquit\n"
+    ).expect("requests");
+    let result = recovered.wait_with_output().expect("wait");
+    assert!(result.status.success());
+    let text = String::from_utf8(result.stdout).expect("reply");
+    let rows: Vec<_> = text.lines().collect();
+    assert!(rows[0].starts_with("error "));
+    assert_eq!(rows[1], "ok instance 0");
+    assert!(rows[2].starts_with("error "));
+    assert!(rows[3].starts_with("error "));
+    assert_eq!(rows[4], "ok ok");
+    assert!(rows[5].strip_prefix("ok peak ").expect("peak").parse::<f32>().expect("value") > 0.01);
+}
