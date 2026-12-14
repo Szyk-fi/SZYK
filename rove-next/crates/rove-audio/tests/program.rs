@@ -71,16 +71,28 @@ fn executable_program_rejects_unbounded_or_unsupported_operations() {
     assert!(Program::decode("ROVE-DSP 1\ncopy 0 1\n").is_err());
     assert!(Program::decode("ROVE-DSP 1\nout 0 1\n").is_err());
     assert!(Program::decode("ROVE-DSP 1\ncopy 0 1\nout 0 1\nextra\n").is_err());
-    let max = format!("ROVE-DSP 1\n{}out 0 1\n", "copy 0 0\n".repeat(MAX_INSTRUCTIONS));
-    assert_eq!(Program::decode(&max).expect("max").instruction_count(), MAX_INSTRUCTIONS);
+    let max = format!(
+        "ROVE-DSP 1\n{}out 0 1\n",
+        "copy 0 0\n".repeat(MAX_INSTRUCTIONS)
+    );
+    assert_eq!(
+        Program::decode(&max).expect("max").instruction_count(),
+        MAX_INSTRUCTIONS
+    );
     let excess = max.replace("out 0 1", "copy 0 0\nout 0 1");
     assert!(matches!(Program::decode(&excess), Err(Error::Capacity)));
-    assert!(matches!(Program::decode(&"x".repeat(MAX_BYTES+1)), Err(Error::Capacity)));
+    assert!(matches!(
+        Program::decode(&"x".repeat(MAX_BYTES + 1)),
+        Err(Error::Capacity)
+    ));
 }
 
 #[test]
 fn executable_callback_has_bounded_output_and_no_allocator_activity() {
-    let source = format!("ROVE-DSP 1\n{}out 0 1\n", "mul 0 0 0\n".repeat(MAX_INSTRUCTIONS));
+    let source = format!(
+        "ROVE-DSP 1\n{}out 0 1\n",
+        "mul 0 0 0\n".repeat(MAX_INSTRUCTIONS)
+    );
     let mut machine = Program::decode(&source).expect("max").instantiate();
     machine.prepare(TARGET).expect("prepare");
     let (mut l, mut r) = ([16.0; 128], [f32::NEG_INFINITY; 128]);
