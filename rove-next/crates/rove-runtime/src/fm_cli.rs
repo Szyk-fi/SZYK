@@ -12,7 +12,8 @@ use std::{
     path::Path,
 };
 
-pub const USAGE: &str = "fm <list INPUT.syx | extract INPUT.syx INDEX OUTPUT.syx | audition INPUT.syx INDEX NOTE OUTPUT.wav>";
+mod library;
+pub const USAGE: &str = "fm <list INPUT.syx | extract INPUT.syx INDEX OUTPUT.syx | audition INPUT.syx INDEX NOTE OUTPUT.wav | library ... | factory ... | edit ...>";
 
 fn load(path: &str) -> Result<Vec<u8>, String> {
     let meta = fs::symlink_metadata(path).map_err(error)?;
@@ -93,6 +94,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         [cmd, input, index, note, path] if cmd == "audition" => {
             audition(patch(input, index)?, note.parse().map_err(error)?, path)?;
+        }
+        [cmd, rest @ ..] if matches!(cmd.as_str(), "library" | "factory" | "edit") => {
+            library::run(cmd, rest)?;
         }
         _ => return Err(USAGE.into()),
     }

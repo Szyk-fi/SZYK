@@ -12,6 +12,7 @@ pub mod cartridge_preset;
 pub mod cartridge_store;
 pub mod cartridge_ui;
 pub mod combined_session;
+pub mod fm_store;
 mod foundry_app;
 mod foundry_lanes_app;
 mod foundry_spatial_app;

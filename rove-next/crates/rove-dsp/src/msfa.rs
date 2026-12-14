@@ -17,7 +17,9 @@
 //! Source: google/music-synthesizer-for-android, f67d41d313b7dc85f6fb99e79e515cc9d208cfff.
 //! This is an offline format decoder, not a complete FM voice.
 
+pub mod editor;
 pub mod envelope;
+pub mod factory;
 pub mod fm;
 pub mod lfo;
 pub mod poly;
