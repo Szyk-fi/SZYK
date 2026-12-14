@@ -1,7 +1,8 @@
 //! Whole-host recovery, on the control plane. No voices or effect tails persist.
-use super::{Engine, Host, Id, Instance, MAX_INSTANCES, TARGET};
+use super::{Engine, Hear, Host, Id, Instance, MAX_INSTANCES, TARGET};
 use crate::{cartridge, cartridge_preset, cartridge_store::Store, registry::Registry};
 use std::{
+    collections::BTreeSet,
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::Path,
@@ -11,10 +12,12 @@ use std::{
 const MAGIC: &str = "ROVE-HOST 1";
 const MAGIC_PATCHES: &str = "ROVE-HOST 2";
 const MAGIC_MODULATION: &str = "ROVE-HOST 3";
+const MAGIC_MONITOR: &str = "ROVE-HOST 4";
 const MAX_BYTES: usize = MAX_INSTANCES * (2 * cartridge::MAX_BYTES + 512)
     + 512
     + super::MAX_AUDIO_PATCHES * 64
-    + super::MAX_MODULATIONS * 256;
+    + super::MAX_MODULATIONS * 256
+    + MAX_INSTANCES * 64;
 static TEMP: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
@@ -57,7 +60,12 @@ fn chunk<'a>(text: &mut &'a str, length: usize) -> Result<&'a str, Error> {
 pub fn encode(host: &Host) -> Result<String, Error> {
     use std::fmt::Write as _;
     let focus = host.focus.map_or_else(|| "-".into(), |id| id.to_string());
-    let magic = if !host.modulations().is_empty() {
+    let magic = if host
+        .monitors()
+        .any(|(_, direct, hear)| !direct || hear != Hear::Processed)
+    {
+        MAGIC_MONITOR
+    } else if !host.modulations().is_empty() {
         MAGIC_MODULATION
     } else if host.audio_patches.is_empty() {
         MAGIC
@@ -96,6 +104,11 @@ pub fn encode(host: &Host) -> Result<String, Error> {
             route.from, route.output, route.to, route.control, route.depth
         );
     }
+    for (id, direct, hear) in host.monitors() {
+        if !direct || hear != Hear::Processed {
+            let _ = writeln!(text, "monitor {id} {} {}", u8::from(direct), hear.key());
+        }
+    }
     text.push_str("end\n");
     if text.len() > MAX_BYTES {
         return Err(Error::Capacity);
@@ -113,6 +126,7 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
         MAGIC => 1,
         MAGIC_PATCHES => 2,
         MAGIC_MODULATION => 3,
+        MAGIC_MONITOR => 4,
         _ => return Err(Error::Format),
     };
     let next: Id = number(
@@ -136,6 +150,7 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
     let mut host = Host::new().map_err(Error::Host)?;
     host.master(master).map_err(Error::Host)?;
     let mut patch_rows = false;
+    let mut monitor_ids = BTreeSet::new();
     loop {
         let row = line(&mut text)?;
         if row == "end" {
@@ -167,6 +182,23 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
                 return Err(Error::Format);
             };
             host.connect_modulation(number(from)?, output, number(to)?, control, number(depth)?)
+                .map_err(Error::Host)?;
+            continue;
+        }
+        if let Some(value) = row.strip_prefix("monitor ") {
+            if version < 4 {
+                return Err(Error::Format);
+            }
+            patch_rows = true;
+            let fields: Vec<_> = value.split(' ').collect();
+            let [id, direct, hear] = fields.as_slice() else {
+                return Err(Error::Format);
+            };
+            let id = number(id)?;
+            if !monitor_ids.insert(id) {
+                return Err(Error::Format);
+            }
+            host.monitor(id, flag(direct)?, Hear::parse(hear).ok_or(Error::Format)?)
                 .map_err(Error::Host)?;
             continue;
         }
@@ -224,6 +256,8 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
                 peak: 0.0,
                 performance_enabled: false,
                 modulation_controls,
+                direct: true,
+                hear: Hear::Processed,
             },
         );
     }

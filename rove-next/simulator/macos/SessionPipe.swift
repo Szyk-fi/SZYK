@@ -189,13 +189,19 @@ struct SessionAudioPatch: Hashable {
     let to: UInt64
 }
 
+struct SessionMonitor {
+    let direct: Bool
+    let hear: String
+}
+
 struct SessionAudioPatches {
     let endpoints: [UInt64: Bool]
     let patches: [SessionAudioPatch]
+    let monitors: [UInt64: SessionMonitor]
 
     static func parse(_ line: String) -> SessionAudioPatches? {
         let sections = line.split(separator: "|", omittingEmptySubsequences: false)
-        guard sections.count == 2 else { return nil }
+        guard sections.count == 2 || sections.count == 3 else { return nil }
         let header = sections[0].split(separator: " ")
         guard header.count >= 2, header.count <= 18,
               header[0] == "ok", header[1] == "audio-patches" else { return nil }
@@ -217,7 +223,19 @@ struct SessionAudioPatches {
             guard !patches.contains(patch) else { return nil }
             patches.append(patch)
         }
-        return SessionAudioPatches(endpoints: endpoints, patches: patches)
+        var monitors: [UInt64: SessionMonitor] = [:]
+        if sections.count == 3 {
+            for row in sections[2].split(separator: " ") {
+                let f = row.split(separator: ":")
+                guard f.count == 3, let id = UInt64(f[0]), let input = endpoints[id],
+                      monitors[id] == nil, ["0", "1"].contains(f[1]),
+                      ["processed", "dry", "both"].contains(f[2]),
+                      input || f[2] == "processed" else { return nil }
+                monitors[id] = SessionMonitor(direct: f[1] == "1", hear: String(f[2]))
+            }
+            guard monitors.count == endpoints.count else { return nil }
+        }
+        return SessionAudioPatches(endpoints: endpoints, patches: patches, monitors: monitors)
     }
 }
 

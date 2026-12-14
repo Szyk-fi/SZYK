@@ -1,6 +1,6 @@
 //! Trusted operator protocol over stdin/stdout, not an untrusted app IPC endpoint.
 use rove_runtime::{
-    app_host::{snapshot, Host},
+    app_host::{snapshot, Hear, Host},
     cartridge_store::Store,
     host_transport::VisualMeter,
     launcher_view::Orientation,
@@ -119,8 +119,25 @@ fn command(
             for (from, to) in host.audio_patches() {
                 let _ = write!(result, " {from}:{to}");
             }
+            // Optional extension keeps the existing default reply unchanged.
+            if host
+                .monitors()
+                .any(|(_, direct, hear)| !direct || hear != Hear::Processed)
+            {
+                result.push_str(" |");
+                for (id, direct, hear) in host.monitors() {
+                    let _ = write!(result, " {id}:{}:{}", u8::from(direct), hear.key());
+                }
+            }
             return Ok(result);
         }
+        ["monitor", id, direct, hear] => host
+            .monitor(
+                number(id)?,
+                flag(direct)?,
+                Hear::parse(hear).ok_or("invalid hear mode")?,
+            )
+            .map_err(error)?,
         ["mod-connect", from, output, to, control, depth] => host
             .connect_modulation(number(from)?, output, number(to)?, control, number(depth)?)
             .map_err(error)?,

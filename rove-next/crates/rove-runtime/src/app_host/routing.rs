@@ -1,5 +1,5 @@
 //! Bounded preview stereo routing. Topology changes are control-plane only.
-use super::{Error, Host, Id, MAX_INSTANCES, TARGET};
+use super::{Error, Hear, Host, Id, MAX_INSTANCES, TARGET};
 use rove_sdk::Processor;
 use std::collections::BTreeSet;
 
@@ -113,17 +113,28 @@ impl Host {
                     }
                 }
             }
+            // The processor always runs and its output is always the cable
+            // signal. Only the master contribution uses the monitor choice.
+            let mut dry_l = [0.0; TARGET.max_frames];
+            let mut dry_r = [0.0; TARGET.max_frames];
+            if i.hear != Hear::Processed {
+                dry_l[..l.len()].copy_from_slice(l);
+                dry_r[..r.len()].copy_from_slice(r);
+            }
             engine.process(l, r);
-            let gain = if i.mute || (solo && !i.solo) {
+            let gain = if !i.direct || i.mute || (solo && !i.solo) {
                 0.0
             } else {
                 i.level
             };
-            for ((out_l, out_r), (&sample_l, &sample_r)) in left
+            for (frame, ((out_l, out_r), (&wet_l, &wet_r))) in left
                 .iter_mut()
                 .zip(right.iter_mut())
                 .zip(l.iter().zip(r.iter()))
+                .enumerate()
             {
+                let sample_l = i.hear.mix(wet_l, dry_l[frame]);
+                let sample_r = i.hear.mix(wet_r, dry_r[frame]);
                 i.peak = i.peak.max(sample_l.abs()).max(sample_r.abs());
                 *out_l += sample_l * gain;
                 *out_r += sample_r * gain;

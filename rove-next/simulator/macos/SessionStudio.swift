@@ -300,7 +300,7 @@ final class SessionStudioModel: ObservableObject {
                            let verb = command.split(separator: " ").first,
                            ["launch", "show", "home", "close", "suspend", "resume", "set",
                             "action", "strip", "master", "encoder", "ui-action", "load-session",
-                            "recover", "audio-connect", "audio-disconnect", "mod-connect", "mod-disconnect"].contains(String(verb)) {
+                            "recover", "audio-connect", "audio-disconnect", "mod-connect", "mod-disconnect", "monitor"].contains(String(verb)) {
                             self.recoveryDirty = true
                         }
                     }
@@ -828,7 +828,7 @@ struct SessionStudio: View {
                 Button("−") { model.send("master \(max(0, model.master - 0.05))") }
                 Button("+") { model.send("master \(min(1.5, model.master + 0.05))") }
             }
-            ForEach(model.strips) { strip in
+            ForEach(model.strips.filter { model.audioPatches?.endpoints[$0.id] != nil }) { strip in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text(title(strip)).font(.headline)
@@ -843,10 +843,28 @@ struct SessionStudio: View {
                         Button(strip.mute ? "UNMUTE" : "MUTE") { setStrip(strip, mute: !strip.mute) }
                         Button(strip.solo ? "UNSOLO" : "SOLO") { setStrip(strip, solo: !strip.solo) }
                     }
+                    monitorControls(strip)
                 }.padding(10).background(Color(white: 0.09))
             }
-            Text("Direct mixer levels do not change pre-fader patch sends.").font(.caption).foregroundStyle(.secondary)
+            Text("Monitoring changes only the master mix. Effects keep processing and patch sends remain wet.").font(.caption).foregroundStyle(.secondary)
         }.disabled(!model.running || model.busy)
+    }
+
+    @ViewBuilder private func monitorControls(_ strip: SessionStrip) -> some View {
+        if let patch = model.audioPatches, let input = patch.endpoints[strip.id] {
+            let monitor = patch.monitors[strip.id] ?? SessionMonitor(direct: true, hear: "processed")
+            HStack {
+                Button(monitor.direct ? "DIRECT" : "FX ONLY") {
+                    model.send("monitor \(strip.id) \(monitor.direct ? 0 : 1) \(monitor.hear)")
+                }
+                if input {
+                    Button("HEAR " + monitor.hear.uppercased()) {
+                        let next = monitor.hear == "processed" ? "dry" : monitor.hear == "dry" ? "both" : "processed"
+                        model.send("monitor \(strip.id) \(monitor.direct ? 1 : 0) \(next)")
+                    }
+                }
+            }
+        }
     }
 
     private var sessionSettings: some View {

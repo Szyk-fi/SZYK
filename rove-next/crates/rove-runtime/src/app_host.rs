@@ -17,10 +17,12 @@ use std::{
 };
 
 mod modulation;
+mod monitor;
 mod performance;
 mod routing;
 pub mod snapshot;
 pub use modulation::{Modulation, MAX_MODULATIONS};
+pub use monitor::Hear;
 pub use routing::MAX_AUDIO_PATCHES;
 
 pub const MAX_INSTANCES: usize = 16;
@@ -54,6 +56,8 @@ struct Instance {
     peak: f32,
     performance_enabled: bool,
     modulation_controls: Vec<&'static str>,
+    direct: bool,
+    hear: Hear,
 }
 
 pub struct Host {
@@ -161,6 +165,8 @@ impl Host {
                 peak: 0.0,
                 performance_enabled: false,
                 modulation_controls,
+                direct: true,
+                hear: Hear::Processed,
             },
         );
         self.render_order.push(id);
