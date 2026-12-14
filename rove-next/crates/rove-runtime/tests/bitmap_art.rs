@@ -22,6 +22,9 @@ fn embedded_bitmap_has_bounded_payload_and_roundtrips() {
     assert!(Shape::parse(descriptor, &line.replace("ABCDEF", "ABCDE")).is_none());
     assert!(Shape::parse(descriptor, &line.replace("1000 1000", "1001 1000")).is_none());
     assert!(Cartridge::decode(&registry, &PACKAGE.replace("ROVE-UI 6", "ROVE-UI 5")).is_err());
-    let excess = PACKAGE.replace("page main Main", &format!("art {line}\nart {line}\npage main Main"));
+    let excess = PACKAGE.replace(
+        "page main Main",
+        &format!("art {line}\nart {line}\npage main Main"),
+    );
     assert!(Cartridge::decode(&registry, &excess).is_err());
 }

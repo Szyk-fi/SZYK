@@ -80,10 +80,18 @@ impl Shape {
         }
         let color = fields.next()?;
         if kind == Kind::Bitmap {
-            if color.len() != BITMAP_HEX || !color.bytes().all(|b| b.is_ascii_hexdigit()) || fields.next().is_some() {
+            if color.len() != BITMAP_HEX
+                || !color.bytes().all(|b| b.is_ascii_hexdigit())
+                || fields.next().is_some()
+            {
                 return None;
             }
-            return Some(Self { kind, coordinates, rgb: 0, control: Some(color.to_ascii_lowercase()) });
+            return Some(Self {
+                kind,
+                coordinates,
+                rgb: 0,
+                control: Some(color.to_ascii_lowercase()),
+            });
         }
         if color.len() != 6 || !color.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
@@ -138,7 +146,10 @@ impl Shape {
     pub fn encode(&self) -> String {
         let [x, y, a, b] = self.coordinates;
         if self.bitmap() {
-            return format!("bitmap {x} {y} {a} {b} {}", self.control.as_deref().unwrap_or_default());
+            return format!(
+                "bitmap {x} {y} {a} {b} {}",
+                self.control.as_deref().unwrap_or_default()
+            );
         }
         let mut text = format!("{} {x} {y} {a} {b} {:06x}", self.kind.key(), self.rgb);
         if let Some(key) = &self.control {
