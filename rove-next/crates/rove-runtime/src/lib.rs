@@ -1,4 +1,5 @@
 //! Control-plane application infrastructure. No device or UI host yet.
+pub mod audition;
 pub mod builtins;
 pub mod cartridge;
 pub mod cartridge_store;

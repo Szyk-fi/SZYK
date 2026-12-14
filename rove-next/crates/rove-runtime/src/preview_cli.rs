@@ -1,0 +1,50 @@
+//! Machine-readable, bounded protocol for the native preview harness.
+use rove_runtime::{
+    audition,
+    cartridge_store::Store,
+    launcher_view,
+    registry::Registry,
+};
+use std::{fs::OpenOptions, io::Write, path::Path};
+
+pub const USAGE: &str = "preview <catalog STORE | describe STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
+
+pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
+    let [command, root, rest @ ..] = args else { return Err(USAGE.to_owned()); };
+    let store = Store::open(Path::new(root)).map_err(|e| format!("{e:?}"))?;
+    match (command.as_str(), rest) {
+        ("catalog", []) => {
+            for tile in launcher_view::home_tiles(&store, registry).map_err(|e| format!("{e:?}"))? {
+                println!("tile\t{}\t{}\t{}\t{:?}\t{}", tile.id, tile.release, tile.title, tile.icon, tile.engine);
+            }
+        }
+        ("describe", [id, release]) => {
+            let release = release.parse().map_err(|_| USAGE.to_owned())?;
+            let cartridge = store.get(registry, id, release).map_err(|e| format!("{e:?}"))?;
+            let state = cartridge.launch();
+            println!("domain\t{}", if state.signal_ports().is_some() { "cv" } else { "audio" });
+            for c in launcher_view::controls(&state) {
+                println!("control\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:?}", c.id, c.label, c.unit, c.value, c.normalized, c.min, c.max, c.scale);
+            }
+        }
+        ("render", [id, release, note, output, controls @ ..]) => {
+            if controls.len() > 256 { return Err(USAGE.to_owned()); }
+            let release = release.parse().map_err(|_| USAGE.to_owned())?;
+            let note = note.parse().map_err(|_| USAGE.to_owned())?;
+            let values: Vec<_> = controls.iter().map(|value| {
+                let (key, normalized) = value.split_once('=').ok_or(USAGE.to_owned())?;
+                Ok((key, normalized.parse::<f32>().map_err(|_| USAGE.to_owned())?))
+            }).collect::<Result<_, String>>()?;
+            let result = audition::render(registry, &store, id, release, note, &values).map_err(|e| format!("{e:?}"))?;
+            let mut file = OpenOptions::new().write(true).create_new(true).open(output).map_err(|e| e.to_string())?;
+            result.audio.write_wav(&mut file).and_then(|()| file.flush()).map_err(|e| e.to_string())?;
+            let metrics = result.audio.metrics();
+            println!("result\t{}\t{}\t{}", if result.signal_only { "cv" } else { "audio" }, metrics.peak, metrics.rms);
+            for (lo, hi) in result.waveform {
+                println!("point\t{lo}\t{hi}");
+            }
+        }
+        _ => return Err(USAGE.to_owned()),
+    }
+    Ok(())
+}

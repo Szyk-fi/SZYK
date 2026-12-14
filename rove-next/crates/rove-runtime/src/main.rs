@@ -1,15 +1,9 @@
 mod cartridge_cli;
+mod preview_cli;
 use rove_runtime::builtins;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let target = rove_sdk::TARGET;
-    println!(
-        "ROVE Next: {} Hz / {} frames / {:.3} ms deadline",
-        target.sample_rate,
-        target.max_frames,
-        1000.0 * target.max_frames as f64 / target.sample_rate as f64
-    );
     let registry = match builtins::registry() {
         Ok(registry) => registry,
         Err(error) => {
@@ -19,11 +13,12 @@ fn main() -> ExitCode {
     };
     let args: Vec<_> = std::env::args().skip(1).collect();
     if let Some((command, rest)) = args.split_first() {
-        if command != "cartridge" {
-            eprintln!("{}", cartridge_cli::USAGE);
-            return ExitCode::FAILURE;
-        }
-        return match cartridge_cli::run(&registry, rest) {
+        let result = match command.as_str() {
+            "cartridge" => cartridge_cli::run(&registry, rest),
+            "preview" => preview_cli::run(&registry, rest),
+            _ => Err(format!("{}\n{}", cartridge_cli::USAGE, preview_cli::USAGE)),
+        };
+        return match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("{error}");
@@ -31,6 +26,8 @@ fn main() -> ExitCode {
             }
         };
     }
+    let target = rove_sdk::TARGET;
+    println!("ROVE Next: {} Hz / {} frames / {:.3} ms deadline", target.sample_rate, target.max_frames, 1000.0 * target.max_frames as f64 / target.sample_rate as f64);
     for descriptor in registry.descriptors() {
         println!(
             "{}: {} ({:?}, {} controls)",
