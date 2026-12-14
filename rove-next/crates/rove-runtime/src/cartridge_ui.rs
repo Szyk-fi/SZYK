@@ -209,13 +209,13 @@ impl Ui {
                     widgets,
                 });
             }
-            if visual && line.starts_with("theme ") {
+            if let Some(value) = line.strip_prefix("theme ").filter(|_| visual) {
                 if theme.is_some() {
                     return Err(Error::Duplicate);
                 }
-                theme = Some(Theme::parse(&line[6..]).ok_or(Error::Format)?);
-            } else if visual && line.starts_with("widget ") {
-                let (key, widget) = line[7..].split_once(' ').ok_or(Error::Format)?;
+                theme = Some(Theme::parse(value).ok_or(Error::Format)?);
+            } else if let Some(value) = line.strip_prefix("widget ").filter(|_| visual) {
+                let (key, widget) = value.split_once(' ').ok_or(Error::Format)?;
                 if descriptor.control(key).is_none() {
                     return Err(Error::UnknownControl);
                 }

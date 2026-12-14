@@ -107,6 +107,7 @@ fn native_author_draft_validates_and_generates_source() {
         .arg(source.join("AuthorDraft.swift"))
         .arg(source.join("AuthorDraftTests.swift"))
         .arg(source.join("AuthorSource.swift"))
+        .arg(source.join("CartridgePages.swift"))
         .arg("-o")
         .arg(&binary)
         .output()

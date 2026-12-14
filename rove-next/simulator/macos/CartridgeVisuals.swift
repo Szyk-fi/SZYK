@@ -29,7 +29,7 @@ struct CartridgeKnob: View {
                 Circle().trim(from: 0, to: 0.75)
                     .stroke(Color(white: 0.25), style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(135)).padding(4)
-                Circle().trim(from: 0, to: 0.75 * min(1, max(0, value)))
+                Circle().trim(from: 0, to: CGFloat(0.75 * min(1, max(0, value))))
                     .stroke(accent, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(135)).padding(4)
                 Capsule().fill(accent).frame(width: 3, height: 15)

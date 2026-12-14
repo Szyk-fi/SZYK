@@ -41,6 +41,27 @@ struct AuthorDraftTests {
         draft.select(engines[1])
         precondition(draft.actions.isEmpty && draft.pages.count == 1 && draft.icon == "envelope")
         precondition(draft.source()?.contains("engine adsr\ndefault attack=0.3") == true)
-        print("Author catalog, pages, actions and source generation passed")
+        var styled = AuthorDraft(engine: engines[0])
+        styled.id = "styled"
+        styled.theme = "amber"
+        styled.widgets["gain"] = "knob"
+        styled.order = ["decay", "gain"]
+        styled.addAction()
+        guard let source = styled.source() else { fatalError("source") }
+        let sourceRows = source.split(separator: "\n").map { [String($0)] }
+        guard var reopened = AuthorDraft.reopen(sourceRows, engines: engines) else { fatalError("reopen") }
+        precondition(reopened.source() == source)
+        precondition(reopened.order == ["decay", "gain"])
+        reopened.addAction()
+        precondition(reopened.actions[0].id != reopened.actions[1].id)
+        precondition(AuthorDraft.reopen(sourceRows + [["extra"]], engines: engines) == nil)
+        let invalid = source.replacingOccurrences(of: "widget gain knob", with: "widget unknown knob")
+        precondition(AuthorDraft.reopen(invalid.split(separator: "\n").map { [String($0)] }, engines: engines) == nil)
+        let layout = [["theme", "amber"], ["widget", "gain", "knob"], ["page", "main", "Main"],
+                      ["member", "main", "gain"], ["member", "main", "decay"]]
+        precondition(CartridgePages.parse(layout, keys: ["gain", "decay"])?.widgets["gain"] == "knob")
+        precondition(CartridgePages.parse(layout + [["theme", "ice"]], keys: ["gain", "decay"]) == nil)
+        precondition(CartridgePages.parse(layout + [["widget", "unknown", "knob"]], keys: ["gain", "decay"]) == nil)
+        print("Author catalog, pages, actions, visuals and source reopening passed")
     }
 }
