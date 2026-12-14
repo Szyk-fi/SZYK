@@ -19,6 +19,11 @@ struct Tile: Identifiable {
     }
 }
 
+struct RackModule: Identifiable {
+    let id: String
+    let title: String
+}
+
 struct Control: Identifiable {
     let id: String
     let label: String
@@ -49,8 +54,10 @@ struct HostError: LocalizedError {
 final class PreviewModel: ObservableObject {
     @Published var tiles: [Tile] = []
     @Published var selected: Tile?
-    @Published var rackModule = 0
-    var rackMode: Bool { selected?.engine == "rack" }
+    @Published var rackModule = "0"
+    @Published var rackModules: [RackModule] = []
+    @Published var rackRoutes: [String] = []
+    var rackMode: Bool { selected?.engine == "rack" || selected?.engine == "arrangement" }
     @Published var controls: [Control] = []
     @Published var points: [Point] = []
     @Published var spectrum: [Double] = []
@@ -114,7 +121,12 @@ final class PreviewModel: ObservableObject {
 
     func select(_ tile: Tile) {
         do {
-            let args = tile.engine == "rack" ? ["preview", "rack-describe", store] : ["preview", "describe", store, tile.id, tile.release]
+            let args: [String]
+            switch tile.engine {
+            case "rack": args = ["preview", "rack-describe", store]
+            case "arrangement": args = ["arrangement", "describe", store, tile.id]
+            default: args = ["preview", "describe", store, tile.id, tile.release]
+            }
             let rows = try run(args)
             let nextControls: [Control] = rows.compactMap { row in
                 guard row.count == 9, row[0] == "control",
@@ -128,7 +140,34 @@ final class PreviewModel: ObservableObject {
             }
             stop()
             selected = tile
-            rackModule = 0
+            if tile.engine == "rack" {
+                rackModules = ["Synth", "ADSR", "Delay", "Reverb"].enumerated().map {
+                    RackModule(id: String($0.offset), title: $0.element)
+                }
+                rackRoutes = ["1.envelope → 0.gain × 1", "0 → 2", "2 → 3", "3 → OUTPUT"]
+            } else if tile.engine == "arrangement" {
+                rackModules = rows.compactMap { row in
+                    guard row.count == 5, row[0] == "module" else { return nil }
+                    return RackModule(id: row[1], title: row[4])
+                }
+                rackRoutes = rows.compactMap { row in
+                    switch row.first {
+                    case "audio" where row.count == 4:
+                        return "\(row[1]) → \(row[2])" + (row[3] == "1" ? " / z⁻¹" : "")
+                    case "cv" where row.count == 6:
+                        return "\(row[1]).\(row[2]) → \(row[3]).\(row[4])" + (row[5] == "1" ? " / z⁻¹" : "")
+                    case "mod" where row.count == 6:
+                        return "\(row[1]).\(row[2]) → \(row[3]).\(row[4]) × \(row[5])"
+                    case "out" where row.count == 2:
+                        return "\(row[1]) → OUTPUT"
+                    default: return nil
+                    }
+                }
+            } else {
+                rackModules = []
+                rackRoutes = []
+            }
+            rackModule = rackModules.first?.id ?? "0"
             domain = first[1]
             controls = nextControls
             points = []
@@ -142,6 +181,53 @@ final class PreviewModel: ObservableObject {
 
     func openRack() {
         select(Tile(id: "rack", release: "1", title: "Four-cartridge rack", icon: "Synth", engine: "rack"))
+    }
+
+    func openArrangement() {
+        stop()
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Open a version-pinned ROVE arrangement"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard url.pathExtension == "rovearr" else {
+            status = "Choose a .rovearr arrangement"
+            return
+        }
+        select(Tile(id: url.path, release: "1", title: url.deletingPathExtension().lastPathComponent,
+                    icon: "Synth", engine: "arrangement"))
+    }
+
+    func saveArrangement() {
+        guard rackMode, let tile = selected else { return }
+        stop()
+        do {
+            let folder = URL(fileURLWithPath: store).deletingLastPathComponent()
+                .appendingPathComponent("arrangements", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let panel = NSSavePanel()
+            panel.directoryURL = folder
+            panel.nameFieldStringValue = "my-rack.rovearr"
+            panel.message = "Save a new arrangement with all current module settings"
+            guard panel.runModal() == .OK, var url = panel.url else { return }
+            if url.pathExtension != "rovearr" { url.appendPathExtension("rovearr") }
+            var args: [String]
+            if tile.engine == "rack" {
+                args = ["arrangement", "build", store, url.path,
+                        "add:reference_poly:1", "add:adsr:1", "add:stereo_delay:1", "add:stereo_reverb:1",
+                        "set:0:gain:0", "audio:0:2:0", "audio:2:3:0",
+                        "mod:1:envelope:0:gain:1", "out:3"]
+            } else {
+                args = ["arrangement", "edit", store, tile.id, url.path]
+            }
+            for control in controls {
+                let key = control.id.split(separator: ".", maxSplits: 1)
+                guard key.count == 2 else { throw HostError(message: "Invalid arrangement control") }
+                args.append("set:\(key[0]):\(key[1]):\(control.normalized)")
+            }
+            _ = try run(args)
+            status = "Arrangement saved: \(url.lastPathComponent)"
+        } catch { status = error.localizedDescription }
     }
 
     func home() {
@@ -454,6 +540,8 @@ struct Root: View {
                             Image(systemName: "arrow.right")
                         }.padding(14).background(Color(white: 0.1))
                     }.buttonStyle(.plain)
+                    Button("OPEN SAVED ARRANGEMENT") { model.openArrangement() }
+                        .font(.system(.headline, design: .monospaced))
                     ScrollView {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
                                                 count: geo.size.width > geo.size.height ? 4 : 2), spacing: 12) {
@@ -546,16 +634,17 @@ struct Root: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if model.rackMode {
-                    Text("ADSR → GAIN   /   SYNTH → DELAY → REVERB")
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(accent)
+                    Button("SAVE ARRANGEMENT") { model.saveArrangement() }
+                    ForEach(Array(model.rackRoutes.enumerated()), id: \.offset) { _, route in
+                        Text(route).font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(accent)
+                    }
                     Picker("Module", selection: $model.rackModule) {
-                        Text("SYNTH").tag(0)
-                        Text("ADSR").tag(1)
-                        Text("DELAY").tag(2)
-                        Text("REVERB").tag(3)
-                    }.pickerStyle(.segmented)
-                    Text("All four processors remain active. Only the displayed controls change.")
+                        ForEach(model.rackModules) { module in
+                            Text("\(module.id) / \(module.title)").tag(module.id)
+                        }
+                    }
+                    Text("All processors remain active. Only the displayed controls change.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     HStack {
@@ -567,7 +656,7 @@ struct Root: View {
                     if !model.rackMode || control.id.hasPrefix("\(model.rackModule).") {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text(control.id == "0.gain" ? "Base gain" : control.label)
+                                Text(control.label)
                                 Spacer()
                                 Text(control.display).font(.system(size: 11, design: .monospaced))
                             }
