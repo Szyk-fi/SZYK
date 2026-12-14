@@ -52,10 +52,20 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
             let note = note.parse::<u8>().map_err(|e| format!("{e:?}"))?;
             let rendered = rove_runtime::audition::render_package(registry, &package, note, &[])
                 .map_err(|e| format!("{e:?}"))?;
-            let mut file = OpenOptions::new().write(true).create_new(true).open(output)
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(output)
                 .map_err(|e| e.to_string())?;
-            rendered.audio.write_wav(&mut file).and_then(|()| file.flush()).map_err(|e| e.to_string())?;
-            println!("domain\t{}", if rendered.signal_only { "cv" } else { "audio" });
+            rendered
+                .audio
+                .write_wav(&mut file)
+                .and_then(|()| file.flush())
+                .map_err(|e| e.to_string())?;
+            println!(
+                "domain\t{}",
+                if rendered.signal_only { "cv" } else { "audio" }
+            );
             for (lo, hi) in rendered.waveform {
                 println!("point\t{lo}\t{hi}");
             }
