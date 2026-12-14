@@ -39,6 +39,7 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
         include_str!("../../../cartridges/reference_poly.roveapp"),
         include_str!("../../../cartridges/adsr_performance.roveapp"),
         include_str!("../../../cartridges/reactive_poly.roveapp"),
+        include_str!("../../../cartridges/stereo_memory.roveapp"),
     ] {
         let package = Cartridge::decode(&registry, text).expect("package");
         store.install(&registry, &package).expect("install");
@@ -98,6 +99,12 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
     assert_eq!(fields[5].len(), 513 * 8);
     assert!(fields[5].bytes().any(|b| b != b'0'));
     assert!(rows[9].starts_with("error "));
+    let patch = run(b"launch reference_poly 1\nlaunch stereo_memory 1\naudio-connect 0 1\naudio-patches\nstrip 0 0 0 0\nnote 0 69 127\nrender-pcm\naudio-disconnect 0 1\naudio-patches\nquit\n");
+    let rows: Vec<_> = patch.lines().collect();
+    assert_eq!(rows[2], "ok ok");
+    assert_eq!(rows[3], "ok audio-patches 0:0 1:1 | 0:1");
+    assert!(pcm(rows[6]).iter().any(|v| v.abs() > 0.001));
+    assert_eq!(rows[8], "ok audio-patches 0:0 1:1 |");
     let restored = run(b"load-session mix\nstate 0\nrender-pcm\nnote 0 69 127\nrender-pcm\nquit\n");
     let rows: Vec<_> = restored.lines().collect();
     assert_eq!(rows[0], "ok ok");

@@ -100,6 +100,24 @@ fn command(
             }
             return Ok(result);
         }
+        ["audio-connect", from, to] => host
+            .connect_audio(number(from)?, number(to)?)
+            .map_err(error)?,
+        ["audio-disconnect", from, to] => host
+            .disconnect_audio(number(from)?, number(to)?)
+            .map_err(error)?,
+        ["audio-patches"] => {
+            use std::fmt::Write as _;
+            let mut result = String::from("audio-patches");
+            for (id, input) in host.audio_endpoints() {
+                let _ = write!(result, " {id}:{}", u8::from(input));
+            }
+            result.push_str(" |");
+            for (from, to) in host.audio_patches() {
+                let _ = write!(result, " {from}:{to}");
+            }
+            return Ok(result);
+        }
         ["signal", id, key, value] => host
             .signal(number(id)?, key, number(value)?)
             .map_err(error)?,

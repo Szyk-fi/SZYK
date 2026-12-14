@@ -9,7 +9,9 @@ use std::{
 };
 
 const MAGIC: &str = "ROVE-HOST 1";
-const MAX_BYTES: usize = MAX_INSTANCES * (2 * cartridge::MAX_BYTES + 512) + 512;
+const MAGIC_PATCHES: &str = "ROVE-HOST 2";
+const MAX_BYTES: usize =
+    MAX_INSTANCES * (2 * cartridge::MAX_BYTES + 512) + 512 + super::MAX_AUDIO_PATCHES * 64;
 static TEMP: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
@@ -52,8 +54,13 @@ fn chunk<'a>(text: &mut &'a str, length: usize) -> Result<&'a str, Error> {
 pub fn encode(host: &Host) -> Result<String, Error> {
     use std::fmt::Write as _;
     let focus = host.focus.map_or_else(|| "-".into(), |id| id.to_string());
+    let magic = if host.audio_patches.is_empty() {
+        MAGIC
+    } else {
+        MAGIC_PATCHES
+    };
     let mut text = format!(
-        "{MAGIC}\nnext {}\nfocus {focus}\nmaster {}\n",
+        "{magic}\nnext {}\nfocus {focus}\nmaster {}\n",
         host.next_id, host.master
     );
     for (&id, i) in &host.instances {
@@ -74,6 +81,9 @@ pub fn encode(host: &Host) -> Result<String, Error> {
         text.push_str(&package);
         text.push_str(&state);
     }
+    for (from, to) in host.audio_patches() {
+        let _ = writeln!(text, "patch {from} {to}");
+    }
     text.push_str("end\n");
     if text.len() > MAX_BYTES {
         return Err(Error::Capacity);
@@ -87,9 +97,11 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
     if text.len() > MAX_BYTES {
         return Err(Error::Capacity);
     }
-    if line(&mut text)? != MAGIC {
-        return Err(Error::Format);
-    }
+    let patches_allowed = match line(&mut text)? {
+        MAGIC => false,
+        MAGIC_PATCHES => true,
+        _ => return Err(Error::Format),
+    };
     let next: Id = number(
         line(&mut text)?
             .strip_prefix("next ")
@@ -110,6 +122,7 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
     )?;
     let mut host = Host::new().map_err(Error::Host)?;
     host.master(master).map_err(Error::Host)?;
+    let mut patch_rows = false;
     loop {
         let row = line(&mut text)?;
         if row == "end" {
@@ -118,7 +131,21 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
             }
             host.focus = focus;
             host.next_id = next;
+            host.rebuild_render_order().map_err(Error::Host)?;
             return Ok(host);
+        }
+        if let Some(patch) = row.strip_prefix("patch ") {
+            if !patches_allowed {
+                return Err(Error::Format);
+            }
+            patch_rows = true;
+            let (from, to) = patch.split_once(' ').ok_or(Error::Format)?;
+            host.connect_audio(number(from)?, number(to)?)
+                .map_err(Error::Host)?;
+            continue;
+        }
+        if patch_rows {
+            return Err(Error::Format);
         }
         if host.instances.len() >= MAX_INSTANCES {
             return Err(Error::Capacity);

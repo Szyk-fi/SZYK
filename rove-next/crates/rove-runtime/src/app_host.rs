@@ -11,10 +11,15 @@ use crate::{
 };
 use rove_audio::output::OutputProtection;
 use rove_sdk::{app::Update, midi::NoteEvent, Processor, TARGET};
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 mod performance;
+mod routing;
 pub mod snapshot;
+pub use routing::MAX_AUDIO_PATCHES;
 
 pub const MAX_INSTANCES: usize = 16;
 pub type Id = u64;
@@ -29,6 +34,8 @@ pub enum Error {
     InvalidBlock,
     NoAction,
     InvalidPerformance,
+    InvalidPatch,
+    PatchCycle,
     Store(crate::cartridge_store::Error),
     Preset(cartridge_preset::Error),
     Action(cartridge_ui::Error),
@@ -53,6 +60,8 @@ pub struct Host {
     master: f32,
     protection: OutputProtection,
     performance_notes: [u8; 128],
+    audio_patches: BTreeSet<(Id, Id)>,
+    render_order: Vec<Id>,
 }
 
 impl Host {
@@ -68,6 +77,8 @@ impl Host {
             master: 1.0,
             protection,
             performance_notes: [0; 128],
+            audio_patches: BTreeSet::new(),
+            render_order: Vec::new(),
         })
     }
 
@@ -145,6 +156,7 @@ impl Host {
                 performance_enabled: false,
             },
         );
+        self.render_order.push(id);
         self.focus = Some(id);
         Ok(id)
     }
@@ -199,6 +211,9 @@ impl Host {
 
     pub fn close(&mut self, id: Id) -> Result<(), Error> {
         self.instances.remove(&id).ok_or(Error::UnknownInstance)?;
+        self.audio_patches
+            .retain(|&(from, to)| from != id && to != id);
+        self.render_order.retain(|&node| node != id);
         if self.focus == Some(id) {
             self.home();
         }
@@ -302,51 +317,6 @@ impl Host {
             return Err(Error::InvalidControl);
         }
         self.master = level;
-        Ok(())
-    }
-
-    /// Fresh independent stereo output; routed effects still use Arrangement.
-    /// All active engines tick even if muted, unfocused or not soloed.
-    pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) -> Result<(), Error> {
-        left.fill(0.0);
-        right.fill(0.0);
-        if left.len() != right.len() || left.len() > TARGET.max_frames {
-            return Err(Error::InvalidBlock);
-        }
-        let solo = self
-            .instances
-            .values()
-            .any(|i| i.engine.is_some() && i.solo && !i.mute);
-        let mut l = [0.0; TARGET.max_frames];
-        let mut r = [0.0; TARGET.max_frames];
-        for i in self.instances.values_mut() {
-            i.peak = 0.0;
-            let Some(engine) = &mut i.engine else {
-                continue;
-            };
-            let (l, r) = (&mut l[..left.len()], &mut r[..right.len()]);
-            l.fill(0.0);
-            r.fill(0.0);
-            engine.process(l, r);
-            let gain = if i.mute || (solo && !i.solo) {
-                0.0
-            } else {
-                i.level
-            };
-            for ((out_l, out_r), (&sample_l, &sample_r)) in left
-                .iter_mut()
-                .zip(right.iter_mut())
-                .zip(l.iter().zip(r.iter()))
-            {
-                i.peak = i.peak.max(sample_l.abs()).max(sample_r.abs());
-                *out_l += sample_l * gain;
-                *out_r += sample_r * gain;
-            }
-        }
-        for sample in left.iter_mut().chain(right.iter_mut()) {
-            *sample *= self.master;
-        }
-        self.protection.process(left, right);
         Ok(())
     }
 

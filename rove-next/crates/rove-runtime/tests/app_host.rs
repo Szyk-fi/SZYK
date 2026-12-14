@@ -34,6 +34,7 @@ impl Fixture {
             include_str!("../../../cartridges/reference_poly.roveapp"),
             include_str!("../../../cartridges/graphic_poly.roveapp"),
             include_str!("../../../cartridges/adsr.roveapp"),
+            include_str!("../../../cartridges/stereo_memory.roveapp"),
         ] {
             store
                 .install(
@@ -266,4 +267,58 @@ fn shared_performance_bus_layers_and_releases_without_following_focus() {
     let restored =
         rove_runtime::app_host::snapshot::decode(&f.registry, &f.store, &saved).expect("restore");
     assert!(restored.performance_routes().all(|(_, enabled)| !enabled));
+}
+
+#[test]
+fn persistent_audio_patches_preserve_engines_and_restore_validated_topology() {
+    let f = Fixture::new();
+    let mut host = Host::new().expect("host");
+    let synth = host
+        .launch(&f.registry, &f.store, "reference_poly", 1)
+        .expect("synth");
+    let effect = host
+        .launch(&f.registry, &f.store, "stereo_memory", 1)
+        .expect("effect");
+    let second = host
+        .launch(&f.registry, &f.store, "stereo_memory", 1)
+        .expect("second");
+    host.set(&f.registry, effect, "p0", 0.0)
+        .expect("no feedback");
+    host.set(&f.registry, second, "p0", 0.0)
+        .expect("no feedback");
+    host.strip(synth, 0.0, false, false).expect("dry off");
+    host.strip(effect, 0.0, false, false).expect("first wet off");
+    host.note(synth, NOTE).expect("held note");
+    assert_eq!(peak(&mut host), 0.0);
+    host.connect_audio(synth, effect).expect("send");
+    host.connect_audio(effect, second).expect("chain");
+    assert!(matches!(
+        host.connect_audio(second, effect),
+        Err(Error::PatchCycle)
+    ));
+    assert!(host.connect_audio(synth, effect).is_err());
+    assert!(host.connect_audio(effect, synth).is_err());
+    assert_eq!(host.audio_patches().count(), 2);
+    // The existing held note continues through both effects.
+    assert!(peak(&mut host) > 0.001);
+    let saved = rove_runtime::app_host::snapshot::encode(&host).expect("save");
+    assert!(saved.starts_with("ROVE-HOST 2\n"));
+    let mut restored =
+        rove_runtime::app_host::snapshot::decode(&f.registry, &f.store, &saved).expect("restore");
+    assert_eq!(
+        restored.audio_patches().collect::<Vec<_>>(),
+        vec![(synth, effect), (effect, second)]
+    );
+    assert_eq!(peak(&mut restored), 0.0);
+    restored.note(synth, NOTE).expect("restored note");
+    assert!(peak(&mut restored) > 0.001);
+    restored.suspend(synth).expect("suspend");
+    assert_eq!(peak(&mut restored), 0.0);
+    assert_eq!(restored.audio_patches().count(), 2);
+    restored.close(effect).expect("close");
+    assert_eq!(restored.audio_patches().count(), 0);
+    let bad = saved.replace("patch 0 1\n", "patch 2 1\n");
+    assert!(rove_runtime::app_host::snapshot::decode(&f.registry, &f.store, &bad).is_err());
+    host.disconnect_audio(effect, second).expect("disconnect");
+    assert_eq!(peak(&mut host), 0.0);
 }

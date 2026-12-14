@@ -38,7 +38,7 @@ final class SessionPipe {
     func request(_ commands: [String], completion: @escaping (Result<[String], Error>) -> Void) {
         worker.async { [self] in
             let result = Result {
-                guard commands.count <= 8 else { throw HostError(message: "Too many session commands") }
+                guard commands.count <= 9 else { throw HostError(message: "Too many session commands") }
                 var replies: [String] = []
                 for command in commands {
                     guard command.utf8.count < 4096, !command.contains("\n"), !command.contains("\r") else {
@@ -181,6 +181,43 @@ struct SessionVisual {
                                           keys: Set(values.keys)) else { return nil }
         return SessionVisual(generation: generation, instance: instance,
                              theme: h[4] == "-" ? nil : String(h[4]), values: values, shapes: shapes)
+    }
+}
+
+struct SessionAudioPatch: Hashable {
+    let from: UInt64
+    let to: UInt64
+}
+
+struct SessionAudioPatches {
+    let endpoints: [UInt64: Bool]
+    let patches: [SessionAudioPatch]
+
+    static func parse(_ line: String) -> SessionAudioPatches? {
+        let sections = line.split(separator: "|", omittingEmptySubsequences: false)
+        guard sections.count == 2 else { return nil }
+        let header = sections[0].split(separator: " ")
+        guard header.count >= 2, header.count <= 18,
+              header[0] == "ok", header[1] == "audio-patches" else { return nil }
+        var endpoints: [UInt64: Bool] = [:]
+        for field in header.dropFirst(2) {
+            let pair = field.split(separator: ":")
+            guard pair.count == 2, let id = UInt64(pair[0]), endpoints[id] == nil,
+                  ["0", "1"].contains(pair[1]) else { return nil }
+            endpoints[id] = pair[1] == "1"
+        }
+        let rows = sections[1].split(separator: " ")
+        guard rows.count <= 64 else { return nil }
+        var patches: [SessionAudioPatch] = []
+        for field in rows {
+            let pair = field.split(separator: ":")
+            guard pair.count == 2, let from = UInt64(pair[0]), let to = UInt64(pair[1]),
+                  from != to, endpoints[from] != nil, endpoints[to] == true else { return nil }
+            let patch = SessionAudioPatch(from: from, to: to)
+            guard !patches.contains(patch) else { return nil }
+            patches.append(patch)
+        }
+        return SessionAudioPatches(endpoints: endpoints, patches: patches)
     }
 }
 

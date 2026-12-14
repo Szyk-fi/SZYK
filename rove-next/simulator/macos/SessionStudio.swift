@@ -12,6 +12,7 @@ final class SessionStudioModel: ObservableObject {
     @Published var visual: SessionVisual?
     @Published var telemetry = ArtTelemetry()
     @Published private(set) var performanceRoutes: [UInt64: Bool] = [:]
+    @Published private(set) var audioPatches: SessionAudioPatches?
     @Published private(set) var heldNotes: [Int: UInt8] = [:]
     @Published private(set) var midiSources: [MidiSource] = []
     @Published private(set) var midiSource: UInt32 = 0
@@ -169,19 +170,21 @@ final class SessionStudioModel: ObservableObject {
         if let command {
             self.command = nil
             outstanding = true
-            pipe.request([command, "list", "view", "view-info", "master-level", "system", "visual", "performance-routes"]) { [weak self] result in
+            pipe.request([command, "list", "view", "view-info", "master-level", "system", "visual", "performance-routes", "audio-patches"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 self.busy = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 8, let list = SessionProtocol.list(rows[1]),
+                    guard rows.count == 9, let list = SessionProtocol.list(rows[1]),
                           let master = SessionProtocol.master(rows[4]),
                           let system = SessionSystem.parse(rows[5]), system.focus == list.0,
                           system.open == list.1.count,
                           system.running == list.1.filter({ $0.running }).count,
                           let routes = SessionProtocol.performanceRoutes(rows[7]),
-                          routes.keys.allSatisfy({ id in list.1.contains(where: { $0.id == id && $0.running }) }) else {
+                          routes.keys.allSatisfy({ id in list.1.contains(where: { $0.id == id && $0.running }) }),
+                          let patches = SessionAudioPatches.parse(rows[8]),
+                          patches.endpoints.keys.allSatisfy({ id in list.1.contains(where: { $0.id == id }) }) else {
                         throw HostError(message: "Invalid session list")
                     }
                     self.focus = list.0
@@ -189,6 +192,7 @@ final class SessionStudioModel: ObservableObject {
                     self.master = master
                     self.system = system
                     self.performanceRoutes = routes
+                    self.audioPatches = patches
                     self.batchesSinceMeters = 0
                     if list.0 == nil {
                         self.view = nil
@@ -225,7 +229,7 @@ final class SessionStudioModel: ObservableObject {
                            let verb = command.split(separator: " ").first,
                            ["launch", "show", "home", "close", "suspend", "resume", "set",
                             "action", "strip", "master", "encoder", "ui-action", "load-session",
-                            "recover"].contains(String(verb)) {
+                            "recover", "audio-connect", "audio-disconnect"].contains(String(verb)) {
                             self.recoveryDirty = true
                         }
                     }
@@ -348,6 +352,7 @@ final class SessionStudioModel: ObservableObject {
         heldNotes = [:]
         pendingNotes = nil
         performanceRoutes = [:]
+        audioPatches = nil
         setAutoRecovery(false)
         timer?.invalidate()
         timer = nil
@@ -379,13 +384,15 @@ final class SessionStudioModel: ObservableObject {
 
 struct SessionStudio: View {
     private enum Surface: String, CaseIterable {
-        case home = "HOME", apps = "APPS", controls = "CONTROLS", performance = "PLAY", mixer = "MIXER", session = "SESSION"
+        case home = "HOME", apps = "APPS", controls = "CONTROLS", performance = "PLAY", patch = "PATCH", mixer = "MIXER", session = "SESSION"
     }
 
     @StateObject private var model: SessionStudioModel
     let tiles: [Tile]
     @Environment(\.dismiss) private var dismiss
     @State private var surface = Surface.home
+    @State private var patchFrom = UInt64.max
+    @State private var patchTo = UInt64.max
     @State private var search = ""
     @State private var checkpoint = "session"
     @State private var confirmRestart = false
@@ -423,6 +430,7 @@ struct SessionStudio: View {
                     case .apps: switcher
                     case .controls: focusedControls
                     case .performance: performancePanel
+                    case .patch: patchPanel
                     case .mixer: mixer
                     case .session: sessionSettings
                     }
@@ -627,6 +635,48 @@ struct SessionStudio: View {
         }
     }
 
+    private var patchPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("STEREO PATCH BAY").font(.headline)
+            if let patch = model.audioPatches {
+                let sources = model.strips.filter { patch.endpoints[$0.id] != nil }
+                let targets = model.strips.filter { patch.endpoints[$0.id] == true && $0.id != patchFrom }
+                Picker("From", selection: $patchFrom) {
+                    Text("Select source").tag(UInt64.max)
+                    ForEach(sources) { strip in Text(title(strip)).tag(strip.id) }
+                }
+                Picker("To", selection: $patchTo) {
+                    Text("Select effect input").tag(UInt64.max)
+                    ForEach(targets) { strip in Text(title(strip)).tag(strip.id) }
+                }
+                Button("CONNECT") { model.send("audio-connect \(patchFrom) \(patchTo)") }
+                    .disabled(!sources.contains(where: { $0.id == patchFrom })
+                              || !targets.contains(where: { $0.id == patchTo })
+                              || patch.patches.contains(SessionAudioPatch(from: patchFrom, to: patchTo))
+                              || patch.patches.count >= 64)
+                Text("\(patch.patches.count) / 64 CONNECTIONS").font(.caption.monospaced())
+                if patch.patches.isEmpty {
+                    Text("No connections. All audio currently feeds the direct mixer.").foregroundStyle(.secondary)
+                }
+                ForEach(patch.patches, id: \.self) { edge in
+                    HStack {
+                        Text(endpointTitle(edge.from))
+                        Image(systemName: "arrow.right").foregroundStyle(.cyan)
+                        Text(endpointTitle(edge.to))
+                        Spacer()
+                        Button("DISCONNECT") { model.send("audio-disconnect \(edge.from) \(edge.to)") }
+                    }.padding(10).background(Color(white: 0.09))
+                }
+            }
+            Text("Connections are unity-gain pre-fader stereo sends. Set the source's mixer level to zero for wet-only routing. Suspended sources send silence. Feedback cycles are rejected.")
+                .font(.caption).foregroundStyle(.secondary)
+        }.disabled(!model.running || model.busy)
+    }
+
+    private func endpointTitle(_ id: UInt64) -> String {
+        model.strips.first(where: { $0.id == id }).map { title($0) } ?? "#\(id)"
+    }
+
     private var mixer: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -651,7 +701,7 @@ struct SessionStudio: View {
                     }
                 }.padding(10).background(Color(white: 0.09))
             }
-            Text("Direct preview mix; routed effects use Arrangement.").font(.caption).foregroundStyle(.secondary)
+            Text("Direct mixer levels do not change pre-fader patch sends.").font(.caption).foregroundStyle(.secondary)
         }.disabled(!model.running || model.busy)
     }
 
