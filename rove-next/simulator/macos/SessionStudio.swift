@@ -299,11 +299,15 @@ final class SessionStudioModel: ObservableObject {
                             self.recoveryStatus = "Recovery failed: " + rows[0]
                         }
                     } else {
-                        self.status = rows[0].hasPrefix("error ") ? rows[0] : "OK • " + command
+                        if rows[0].hasPrefix("ok fm-captured ") {
+                            self.status = "Saved voice to FM library • " + String(rows[0].dropFirst(15))
+                        } else {
+                            self.status = rows[0].hasPrefix("error ") ? rows[0] : "OK • " + command
+                        }
                         if !rows[0].hasPrefix("error "), self.autoRecovery,
                            let verb = command.split(separator: " ").first,
                            ["launch", "show", "home", "close", "suspend", "resume", "set",
-                            "action", "strip", "master", "encoder", "ui-action", "load-session",
+                            "action", "strip", "master", "encoder", "fm-algorithm", "ui-action", "load-session",
                             "recover", "audio-connect", "audio-disconnect", "mod-connect", "mod-disconnect", "monitor",
                             "rhythm-bind", "rhythm-load", "rhythm-clear", "rhythm-tempo", "rhythm-context",
                             "rhythm-lane", "rhythm-swing", "rhythm-texture"].contains(String(verb)) {
@@ -473,6 +477,7 @@ struct SessionStudio: View {
     private let store: String
     @State private var samplerOpen = false
     @State private var fmLibraryOpen = false
+    @State private var fmCaptureName = ""
     @Environment(\.dismiss) private var dismiss
     @State private var surface = Surface.home
     @State private var patchFrom = UInt64.max
@@ -651,7 +656,17 @@ struct SessionStudio: View {
                     Text("CARTRIDGE ART / MASTER MIX TELEMETRY").font(.caption2).foregroundStyle(.secondary)
                 }
                 if let fm = view.fm {
-                    Button("FM PATCH LIBRARY") { fmLibraryOpen = true }
+                    HStack {
+                        Button("FM PATCH LIBRARY") { fmLibraryOpen = true }
+                        TextField("Patch ID (max 10)", text: $fmCaptureName)
+                            .textFieldStyle(.roundedBorder)
+                        Button("SAVE VOICE") {
+                            model.send("fm-capture \(view.generation) \(fmCaptureName)")
+                        }
+                        .disabled(!SampleBankDraft.validID(fmCaptureName) || fmCaptureName.utf8.count > 10)
+                    }
+                    Text("Save resolved FM settings as a new library voice. Existing patches are never replaced.")
+                        .font(.caption2).foregroundStyle(.secondary)
                     FmRoutingPanel(routing: fm, accent: CartridgePalette.accent(model.visual?.theme),
                                    selectAlgorithm: { raw in
                         model.send("fm-algorithm \(view.generation) \(raw)")

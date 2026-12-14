@@ -14,6 +14,7 @@ use std::{
     path::Path,
 };
 
+mod fm_capture;
 mod modulation_catalog;
 mod rhythm_cli;
 use modulation_catalog::modulation_catalog;
@@ -279,6 +280,9 @@ fn command(
                 number(value)?,
             )
             .map_err(error)?,
+        ["fm-capture", generation, id] => {
+            return fm_capture::capture(host, shell, checkpoints, number(generation)?, id);
+        }
         ["fm-algorithm", generation, raw] => shell
             .fm_algorithm(host, registry, number(generation)?, number(raw)?)
             .map_err(error)?,

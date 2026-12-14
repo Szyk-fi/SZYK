@@ -132,3 +132,22 @@ a running voice or existing release. The editor does not yet load an
 imported patch into an existing FM instance: launch the exported or
 installed cartridge instead. No Rust, dependency or harness changes.
 Native compilation and listening tests are still required.
+
+## Capture edited voices
+
+The trusted host command `fm-capture GENERATION ID` saves the focused FM
+instance's resolved next-note patch as a single-voice SysEx bank in
+`fm-library`, next to the operator-selected host checkpoint directory.
+The native session's SAVE VOICE action uses this command. ID must be a valid
+lowercase cartridge-style identifier of 1–10 ASCII characters and is also
+the SysEx voice name. Existing banks are never overwritten. Stale navigation
+generations, non-FM instances, invalid names and duplicate IDs are rejected.
+The command neither changes live state nor touches installed cartridges.
+The result is visible in the existing FM library on refresh, where it may
+be auditioned or exported as an independent tested cartridge.
+
+DX7 interchange carries the 145 resolved patch parameters; ROVE gain,
+routing, performance state and sounding notes are deliberately not included.
+The session also marks successful fm-algorithm edits dirty for automatic
+recovery. Capture performs small control-plane file I/O, not DSP callback
+work; live audio continuity on the target still requires measurement.
