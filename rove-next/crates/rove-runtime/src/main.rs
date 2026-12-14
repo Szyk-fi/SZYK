@@ -1,3 +1,4 @@
+mod cartridge_cli;
 use rove_runtime::builtins;
 use std::process::ExitCode;
 
@@ -16,6 +17,20 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if let Some((command, rest)) = args.split_first() {
+        if command != "cartridge" {
+            eprintln!("{}", cartridge_cli::USAGE);
+            return ExitCode::FAILURE;
+        }
+        return match cartridge_cli::run(&registry, rest) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     for descriptor in registry.descriptors() {
         println!(
             "{}: {} ({:?}, {} controls)",
