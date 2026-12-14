@@ -23,7 +23,7 @@ pub struct Stream<'a> {
     registry: &'a Registry,
     host: Launcher,
     instance: u64,
-    keys: [bool; 128],
+    keys: [u8; 128],
     values: Vec<(&'static str, f32)>,
     cv: bool,
     instrument: bool,
@@ -51,7 +51,7 @@ impl<'a> Stream<'a> {
             registry,
             host,
             instance,
-            keys: [false; 128],
+            keys: [0; 128],
             values,
             cv,
             instrument: descriptor.note_input,
@@ -70,15 +70,17 @@ impl<'a> Stream<'a> {
             return Err(Error::InvalidCommand);
         }
         let notes = fields.next().ok_or(Error::InvalidCommand)?;
-        let mut keys = [false; 128];
+        let mut keys = [0; 128];
         if notes != "-" {
             for note in notes.split(',') {
-                let key: usize = note.parse().map_err(|_| Error::InvalidCommand)?;
+                let (key, velocity) = note.split_once(':').unwrap_or((note, "110"));
+                let key: usize = key.parse().map_err(|_| Error::InvalidCommand)?;
+                let velocity: u8 = velocity.parse().map_err(|_| Error::InvalidCommand)?;
                 let held = keys.get_mut(key).ok_or(Error::InvalidCommand)?;
-                if *held {
+                if *held != 0 || !(1..=127).contains(&velocity) {
                     return Err(Error::InvalidCommand);
                 }
-                *held = true;
+                *held = velocity;
             }
         }
         let state = self
@@ -120,11 +122,11 @@ impl<'a> Stream<'a> {
         if self.instrument {
             for (i, (&old, &new)) in self.keys.iter().zip(&keys).enumerate() {
                 if old != new {
-                    let event = if new {
+                    let event = if new != 0 {
                         NoteEvent::On {
                             channel: 0,
                             key: i as u8,
-                            velocity: 110,
+                            velocity: new,
                         }
                     } else {
                         NoteEvent::Off {
@@ -138,7 +140,7 @@ impl<'a> Stream<'a> {
         }
         if self.cv {
             self.host
-                .signal_input("gate", if keys.iter().any(|v| *v) { 1.0 } else { 0.0 })
+                .signal_input("gate", if keys.iter().any(|&v| v != 0) { 1.0 } else { 0.0 })
                 .map_err(Error::Launcher)?;
         }
         self.keys = keys;
@@ -150,8 +152,8 @@ impl<'a> Stream<'a> {
         let mut right = [0.0; FRAMES];
         let mut cv = [0.0; FRAMES];
         if self.effect {
-            let note = self.keys.iter().position(|v| *v);
-            let target = if note.is_some() { 0.2 } else { 0.0 };
+            let note = self.keys.iter().position(|&v| v != 0);
+            let target = note.map_or(0.0, |key| 0.2 * f32::from(self.keys[key]) / 127.0);
             let hz = 440.0 * 2.0_f64.powf((note.unwrap_or(69) as f64 - 69.0) / 12.0);
             let increment = hz / f64::from(TARGET.sample_rate);
             for (l, r) in left.iter_mut().zip(&mut right) {

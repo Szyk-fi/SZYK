@@ -125,3 +125,32 @@ fn subprocess_pull_protocol_has_fixed_packets_and_clean_shutdown() {
     drop(input);
     assert!(child.wait().expect("exit").success());
 }
+
+#[test]
+fn velocity_snapshots_scale_notes_and_reject_invalid_values() {
+    let dir = Dir::new();
+    let registry = builtins::registry().expect("registry");
+    let store = Store::open(&dir.0).expect("store");
+    let package = Cartridge::decode(
+        &registry,
+        include_str!("../../../cartridges/reference_poly.roveapp"),
+    )
+    .expect("package");
+    store.install(&registry, &package).expect("install");
+    let render = |velocity| {
+        let mut stream = Stream::new(&registry, &store, "reference_poly", 1).expect("stream");
+        let mut packet = [0; PACKET_BYTES];
+        stream.command(&format!("block 69:{velocity}")).expect("note");
+        stream.render(&mut packet).expect("attack");
+        stream.render(&mut packet).expect("held");
+        peak(&packet, 0)
+    };
+    let quiet = render(32);
+    let loud = render(127);
+    assert!(quiet > 0.0);
+    assert!((quiet / loud - 32.0 / 127.0).abs() < 1e-5);
+    let mut stream = Stream::new(&registry, &store, "reference_poly", 1).expect("stream");
+    for invalid in ["block 69:0", "block 69:128", "block 69:1,69:2", "block 69:abc"] {
+        assert!(stream.command(invalid).is_err());
+    }
+}
