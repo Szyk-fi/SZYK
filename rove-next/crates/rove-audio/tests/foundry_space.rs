@@ -58,3 +58,38 @@ fn texture_is_seeded_bounded_and_stops_with_transport() {
     assert_eq!(measured.count_total, 0);
     assert!(hits > 30 && hits < 200);
 }
+
+#[test]
+fn live_room_parameters_preserve_tails_and_reject_invalid_updates() {
+    use rove_audio::foundry::space::{DECAY, FEEDBACK, RETURN, ROOM, TONE};
+
+    let mut room = Space::new(Settings::default(), 48000).expect("space");
+    let mut control = Space::new(Settings::default(), 48000).expect("control");
+    for i in 0..4096 {
+        let impulse = if i == 0 { 1.0 } else { 0.0 };
+        assert_eq!(room.tick(impulse, impulse), control.tick(impulse, impulse));
+    }
+    assert!(!room.set_live(ROOM, 0.7));
+    assert!(!room.set_live(DECAY, f32::NAN));
+    assert!(!room.set_live(RETURN, 1.1));
+    for _ in 0..256 {
+        assert_eq!(room.tick(0.0, 0.0), control.tick(0.0, 0.0));
+    }
+    let mut energy = 0.0;
+    let mut changed = false;
+    let measured = allocation_counter::measure(|| {
+        for (id, value) in [(DECAY, 0.9), (TONE, 0.1), (RETURN, 0.8), (FEEDBACK, 0.8)] {
+            assert!(room.set_live(id, value));
+        }
+        for _ in 0..8192 {
+            let (l, r) = room.tick(0.0, 0.0);
+            let old = control.tick(0.0, 0.0);
+            assert!(l.is_finite() && r.is_finite());
+            energy += l.abs() + r.abs();
+            changed |= (l, r) != old;
+        }
+    });
+    assert!(energy > 0.0001 && changed);
+    assert_eq!(measured.count_total, 0);
+    assert_eq!(measured.count_current, 0);
+}

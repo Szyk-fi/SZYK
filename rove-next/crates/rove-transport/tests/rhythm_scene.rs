@@ -5,8 +5,10 @@ use rove_transport::{
 };
 
 fn scene() -> Scene {
-    let mut pattern = Pattern::default();
-    pattern.swing = 73;
+    let mut pattern = Pattern {
+        swing: 73,
+        ..Pattern::default()
+    };
     pattern.context.seed = 987654;
     pattern.context.morph = 0.6;
     pattern.context.conductor.density = 0.72;

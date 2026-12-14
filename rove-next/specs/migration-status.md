@@ -31,3 +31,5 @@ Foundry spatial slice: four tuned combs, two allpass diffusers and four-line Hou
 Foundry live integration seam: typed SDK percussion strike, per-voice pitch/pan scatter, validated sample-offset host delivery with outer-block modulation unchanged. Existing note-only behavior retained. Actual shared RhythmClock ownership and command/UI routing await separately approved internal dependency wiring. See specs/foundry-live-wiring-review.md.
 
 Portable rhythm scene slice: fixed-size versioned validated A/B pattern and conductor persistence format, plus shared per-lane cycle phase and running query. No actual file persistence, texture parameters, cartridge binding or live transport connection yet. Exact revision validation pending.
+
+Spatial live-control improvement: room decay/tone/return and resonator feedback now ramp without resetting active voices or delay memory. Room size and resonator pitch remain prepare-time controls. Full shared transport connection remains subject to the separate dependency review.

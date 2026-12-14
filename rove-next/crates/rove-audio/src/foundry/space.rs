@@ -88,11 +88,11 @@ impl Diff {
 
 struct Coefficients {
     ld: [usize; 4],
-    lg: [f32; 4],
-    lpc: f32,
-    ret: f32,
+    lg: [Ramp; 4],
+    lpc: Ramp,
+    ret: Ramp,
     cd: [f32; 4],
-    cfb: f32,
+    cfb: Ramp,
     clpc: f32,
 }
 
@@ -100,19 +100,45 @@ impl Coefficients {
     fn new(s: Settings, rate: u32) -> Self {
         let sr = rate as f32;
         let scale = sr / 48000.0 * (0.5 + s.room);
-        let t60 = 0.3 * 2_f32.powf(s.decay * 5.0);
         let ld = LINES.map(|n| ((n * scale) as usize).clamp(16, LINE - 2));
-        let lg = ld.map(|n| 10_f32.powf(-3.0 * n as f32 / (t60 * sr)));
-        let cut = 1200.0 * 2_f32.powf(s.tone * 3.7);
         let root = 110.0 * 2_f32.powf((s.pitch - 0.5) * 4.0);
         Self {
             ld,
-            lg,
-            lpc: 1.0 - (-2.0 * PI * cut / sr).exp(),
-            ret: s.return_level * 0.6,
+            lg: ld.map(|n| Ramp::new(Self::loop_gain(n, s.decay, sr))),
+            lpc: Ramp::new(Self::tone(s.tone, sr)),
+            ret: Ramp::new(s.return_level * 0.6),
             cd: COMBS.map(|ratio| (sr / (root * ratio)).clamp(2.0, (COMB - 6) as f32)),
-            cfb: 0.6 + 0.39 * s.feedback,
+            cfb: Ramp::new(0.6 + 0.39 * s.feedback),
             clpc: 1.0 - (-2.0 * PI * 6000.0 / sr).exp(),
+        }
+    }
+
+    fn loop_gain(delay: usize, decay: f32, rate: f32) -> f32 {
+        let t60 = 0.3 * 2_f32.powf(decay * 5.0);
+        10_f32.powf(-3.0 * delay as f32 / (t60 * rate))
+    }
+
+    fn tone(value: f32, rate: f32) -> f32 {
+        let cut = 1200.0 * 2_f32.powf(value * 3.7);
+        1.0 - (-2.0 * PI * cut / rate).exp()
+    }
+
+    fn set_live(&mut self, id: u32, value: f32, rate: u32) -> bool {
+        let frames = rate / 200;
+        let sr = rate as f32;
+        match id {
+            DECAY => {
+                for (gain, delay) in self.lg.iter_mut().zip(self.ld) {
+                    if !gain.set(Self::loop_gain(delay, value, sr), frames) {
+                        return false;
+                    }
+                }
+                true
+            }
+            TONE => self.lpc.set(Self::tone(value, sr), frames),
+            RETURN => self.ret.set(value * 0.6, frames),
+            FEEDBACK => self.cfb.set(0.6 + 0.39 * value, frames),
+            _ => false,
         }
     }
 }
@@ -121,6 +147,7 @@ impl Coefficients {
 /// inputs drive the room and the tuned comb bank, producing stereo returns.
 pub struct Space {
     k: Coefficients,
+    rate: u32,
     line: [Box<[f32]>; 4],
     lw: usize,
     lp: [f32; 4],
@@ -137,6 +164,7 @@ impl Space {
         }
         Some(Self {
             k: Coefficients::new(settings, rate),
+            rate,
             line: std::array::from_fn(|_| memory(LINE)),
             lw: 0,
             lp: [0.0; 4],
@@ -147,10 +175,22 @@ impl Space {
         })
     }
 
+    /// Change non-delay-length coefficients without clearing the delay state.
+    /// The caller retains the base settings for future preparation.
+    pub fn set_live(&mut self, id: u32, value: f32) -> bool {
+        if !(0.0..=1.0).contains(&value) {
+            return false;
+        }
+        self.k.set_live(id, value, self.rate)
+    }
+
     pub fn tick(&mut self, room: f32, resonator: f32) -> (f32, f32) {
         let room = rove_dsp::finite_sample(room).clamp(-8.0, 8.0);
         let resonator = rove_dsp::finite_sample(resonator).clamp(-8.0, 8.0);
-        let k = &self.k;
+        let k = &mut self.k;
+        let cfb = k.cfb.tick();
+        let lpc = k.lpc.tick();
+        let ret = k.ret.tick();
         let mut res = [0.0; 4];
         for (i, out) in res.iter_mut().enumerate() {
             let d = k.cd[i];
@@ -160,7 +200,7 @@ impl Space {
             let b = self.comb[i][(self.cw + COMB - di - 1) % COMB];
             let y = a + (b - a) * f;
             self.clp[i] = fz(self.clp[i] + (y - self.clp[i]) * k.clpc);
-            self.comb[i][self.cw] = fz(resonator * (1.0 - k.cfb) * 2.0 + k.cfb * self.clp[i]);
+            self.comb[i][self.cw] = fz(resonator * (1.0 - cfb) * 2.0 + cfb * self.clp[i]);
             *out = y;
         }
         self.cw = (self.cw + 1) % COMB;
@@ -171,17 +211,17 @@ impl Space {
         let mut o = [0.0; 4];
         for (i, out) in o.iter_mut().enumerate() {
             *out = self.line[i][(self.lw + LINE - k.ld[i]) % LINE];
-            self.lp[i] = fz(self.lp[i] + (*out - self.lp[i]) * k.lpc);
+            self.lp[i] = fz(self.lp[i] + (*out - self.lp[i]) * lpc);
         }
         let sum = self.lp.iter().sum::<f32>() * 0.5;
         for (i, line) in self.line.iter_mut().enumerate() {
             let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
-            line[self.lw] = fz(x * sign * 0.5 + k.lg[i] * (self.lp[i] - sum));
+            line[self.lw] = fz(x * sign * 0.5 + k.lg[i].tick() * (self.lp[i] - sum));
         }
         self.lw = (self.lw + 1) % LINE;
         (
-            (o[0] + o[2]) * k.ret + rl * 0.5,
-            (o[1] + o[3]) * k.ret + rr * 0.5,
+            (o[0] + o[2]) * ret + rl * 0.5,
+            (o[1] + o[3]) * ret + rr * 0.5,
         )
     }
 }
@@ -216,6 +256,19 @@ impl Sends {
     }
 
     pub(super) fn set(&mut self, id: u32, value: f32, rate: u32) -> bool {
+        if matches!(id, DECAY | TONE | RETURN | FEEDBACK) {
+            if !self.space.set_live(id, value) {
+                return false;
+            }
+            match id {
+                DECAY => self.settings.decay = value,
+                TONE => self.settings.tone = value,
+                RETURN => self.settings.return_level = value,
+                FEEDBACK => self.settings.feedback = value,
+                _ => return false,
+            }
+            return true;
+        }
         let Some(index) = id.checked_sub(FIRST_SEND) else {
             return false;
         };

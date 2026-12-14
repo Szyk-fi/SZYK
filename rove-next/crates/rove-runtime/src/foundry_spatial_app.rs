@@ -55,9 +55,9 @@ const EXTRA: [Control; 22] = [
     control(214, "l8_send", "L8 Room Send", 0.0, Update::Live),
     control(215, "l8_reso", "L8 Resonator Send", 0.0, Update::Live),
     control(space::ROOM, "room", "Room Size", 0.5, Update::Prepare),
-    control(space::DECAY, "decay", "Room Decay", 0.4, Update::Prepare),
-    control(space::TONE, "tone", "Room Tone", 0.5, Update::Prepare),
-    control(space::RETURN, "space", "Room Return", 0.3, Update::Prepare),
+    control(space::DECAY, "decay", "Room Decay", 0.4, Update::Live),
+    control(space::TONE, "tone", "Room Tone", 0.5, Update::Live),
+    control(space::RETURN, "space", "Room Return", 0.3, Update::Live),
     control(
         space::PITCH,
         "reso_pitch",
@@ -70,7 +70,7 @@ const EXTRA: [Control; 22] = [
         "reso_fb",
         "Resonator Feedback",
         0.3,
-        Update::Prepare,
+        Update::Live,
     ),
 ];
 
