@@ -17,6 +17,9 @@
 //! Source: google/music-synthesizer-for-android, f67d41d313b7dc85f6fb99e79e515cc9d208cfff.
 //! This is an offline format decoder, not a complete FM voice.
 
+pub mod fm;
+pub mod sine;
+
 pub const PACKED_BYTES: usize = 128;
 pub const PATCH_BYTES: usize = 156;
 pub const BANK_VOICES: usize = 32;

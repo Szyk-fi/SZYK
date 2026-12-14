@@ -59,3 +59,7 @@ metadata out of the trusted executable engine registry until a real engine
 passes parity, allocation, resource, and hardware deadline gates. Preserve
 existing Foundry and Sampler work. Do not copy entire projects or add
 third-party native build scripts just to increase the apparent module count.
+
+## Scalar MSFA FM core
+
+Ported the upstream 32 six-operator routing tables, scalar Q24 operator gain interpolation, fixed-point sine lookup and two-sample feedback from fm_core.cc, fm_op_kernel.cc and sin.cc at f67d41d313b7dc85f6fb99e79e515cc9d208cfff. No global mutable state, allocations, external dependencies or unsafe code. Native 64-sample block interface accepts explicit phase increments and prepared gains; validated bounds (increment at most Nyquist, gain at most 8.0 Q24). The output is a fresh block, not accumulated into caller memory. Upstream scalar single-operator feedback is preserved; split multi-operator loops in algorithms 4 and 6 are still unsupported, as in the pinned source. Independent integer scalar model produced 32 three-block golden hashes and six sine reference samples. Tests check routing, silence, phase advancement and rejection without mutation. These are not measurements against a compiled upstream binary or full patch render. Envelope, key/velocity scaling, pitch and gain tables, voice allocation, sample-rate adaptation, cartridge and patch browser remain pending. The previous CI diagnostics endpoint continues to return 404, so this slice requires the full harness before acceptance.
