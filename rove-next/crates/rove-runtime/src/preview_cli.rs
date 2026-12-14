@@ -42,6 +42,9 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
                 for (key, widget) in ui.widgets() {
                     println!("widget\t{key}\t{}", widget.key());
                 }
+                for shape in ui.artwork() {
+                    println!("art\t{}", shape.encode());
+                }
                 for page in ui.pages() {
                     println!("page\t{}\t{}", page.id, page.title);
                     for key in &page.controls {

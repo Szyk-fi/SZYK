@@ -1,6 +1,6 @@
 //! Bounded cartridge-defined UI pages and straight-line control actions.
 //! The program has no filesystem, network, native code, loops or host calls.
-use crate::registry::State;
+use crate::{cartridge_art::{Shape, MAX_SHAPES}, registry::State};
 use rove_sdk::app::{valid_id, Descriptor, Update};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -129,6 +129,7 @@ pub struct Ui {
     actions: Vec<Action>,
     theme: Option<Theme>,
     widgets: BTreeMap<String, Widget>,
+    artwork: Vec<Shape>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -179,6 +180,10 @@ impl Ui {
             .map(|(key, &widget)| (key.as_str(), widget))
     }
 
+    pub fn artwork(&self) -> &[Shape] {
+        &self.artwork
+    }
+
     /// Every engine control must be visible exactly once across all pages.
     /// Action instructions can affect only validated live controls.
     pub fn decode(descriptor: &'static Descriptor, text: &str) -> Result<Self, Error> {
@@ -186,11 +191,14 @@ impl Ui {
             return Err(Error::Capacity);
         }
         let mut lines = text.lines();
-        let visual = match lines.next() {
-            Some("ROVE-UI 1") => false,
-            Some("ROVE-UI 2") => true,
+        let version = match lines.next() {
+            Some("ROVE-UI 1") => 1,
+            Some("ROVE-UI 2") => 2,
+            Some("ROVE-UI 3") => 3,
             _ => return Err(Error::Format),
         };
+        let visual = version >= 2;
+        let mut artwork = Vec::new();
         let mut theme = None;
         let mut widgets = BTreeMap::new();
         let mut pages = Vec::new();
@@ -201,6 +209,7 @@ impl Ui {
         while let Some(line) = lines.next() {
             if line == "end-ui" {
                 if lines.next().is_some()
+                    || (version == 3 && artwork.is_empty())
                     || pages.is_empty()
                     || controls.len() != descriptor.controls.len()
                 {
@@ -212,9 +221,15 @@ impl Ui {
                     actions,
                     theme,
                     widgets,
+                    artwork,
                 });
             }
-            if let Some(value) = line.strip_prefix("theme ").filter(|_| visual) {
+            if let Some(value) = line.strip_prefix("art ").filter(|_| version == 3) {
+                if artwork.len() >= MAX_SHAPES {
+                    return Err(Error::Capacity);
+                }
+                artwork.push(Shape::parse(descriptor, value).ok_or(Error::Format)?);
+            } else if let Some(value) = line.strip_prefix("theme ").filter(|_| visual) {
                 if theme.is_some() {
                     return Err(Error::Duplicate);
                 }
@@ -308,7 +323,16 @@ impl Ui {
 
     pub fn encode(&self) -> String {
         let visual = self.theme.is_some() || !self.widgets.is_empty();
-        let mut text = String::from(if visual { "ROVE-UI 2\n" } else { "ROVE-UI 1\n" });
+        let mut text = String::from(if !self.artwork.is_empty() {
+            "ROVE-UI 3\n"
+        } else if visual {
+            "ROVE-UI 2\n"
+        } else {
+            "ROVE-UI 1\n"
+        });
+        for shape in &self.artwork {
+            let _ = writeln!(text, "art {}", shape.encode());
+        }
         if let Some(theme) = self.theme {
             let _ = writeln!(text, "theme {}", theme.key());
         }

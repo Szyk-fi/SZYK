@@ -5,6 +5,7 @@ pub mod audition;
 pub mod author;
 pub mod builtins;
 pub mod cartridge;
+pub mod cartridge_art;
 pub mod cartridge_preset;
 pub mod cartridge_store;
 pub mod cartridge_ui;

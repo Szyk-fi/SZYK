@@ -1,0 +1,97 @@
+//! Small, bounded renderer-independent vector scene. No external resources.
+use rove_sdk::app::Descriptor;
+
+pub const MAX_SHAPES: usize = 32;
+pub const EXTENT: u16 = 1000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Rect,
+    Ellipse,
+    Line,
+    Bar,
+}
+
+impl Kind {
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "rect" => Some(Self::Rect),
+            "ellipse" => Some(Self::Ellipse),
+            "line" => Some(Self::Line),
+            "bar" => Some(Self::Bar),
+            _ => None,
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Rect => "rect",
+            Self::Ellipse => "ellipse",
+            Self::Line => "line",
+            Self::Bar => "bar",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shape {
+    kind: Kind,
+    coordinates: [u16; 4],
+    rgb: u32,
+    control: Option<String>,
+}
+
+impl Shape {
+    /// Four integer coordinates in a square 1000-unit design space.
+    /// Rect/ellipse/bar use x, y, width, height; line uses two endpoints.
+    /// Only a bar may read a normalized control from its own cartridge.
+    pub fn parse(descriptor: &Descriptor, text: &str) -> Option<Self> {
+        let mut fields = text.split(' ');
+        let kind = Kind::parse(fields.next()?)?;
+        let mut coordinates = [0; 4];
+        for value in &mut coordinates {
+            let field = fields.next()?;
+            if field.is_empty() || !field.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            *value = field.parse().ok()?;
+            if *value > EXTENT {
+                return None;
+            }
+        }
+        let [x, y, a, b] = coordinates;
+        if kind == Kind::Line {
+            if x == a && y == b {
+                return None;
+            }
+        } else if a == 0 || b == 0 || x + a > EXTENT || y + b > EXTENT {
+            return None;
+        }
+        let color = fields.next()?;
+        if color.len() != 6 || !color.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let rgb = u32::from_str_radix(color, 16).ok()?;
+        let control = if kind == Kind::Bar {
+            let key = fields.next()?;
+            descriptor.control(key)?;
+            Some(key.to_owned())
+        } else {
+            None
+        };
+        if fields.next().is_some() {
+            return None;
+        }
+        Some(Self { kind, coordinates, rgb, control })
+    }
+
+    pub fn encode(&self) -> String {
+        let [x, y, a, b] = self.coordinates;
+        let mut text = format!("{} {x} {y} {a} {b} {:06x}", self.kind.key(), self.rgb);
+        if let Some(key) = &self.control {
+            text.push(' ');
+            text.push_str(key);
+        }
+        text
+    }
+}

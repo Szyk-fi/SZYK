@@ -1,0 +1,27 @@
+ROVE-AUTHOR 1
+id graphic_poly
+release 1
+title Graphic Poly
+icon synth
+engine reference_poly
+default gain=0.5
+ui
+ROVE-UI 3
+theme ice
+widget gain knob
+art rect 70 70 860 860 151d24
+art ellipse 140 140 720 720 263f52
+art ellipse 270 270 460 460 0b1118
+art line 140 500 860 500 80caff
+art rect 150 800 700 45 34404a
+art bar 150 800 700 45 80caff gain
+page main Performance
+control gain
+end
+action mute Mute
+set gain 0
+end
+action half Half gain
+set gain 0.5
+end
+end-ui
