@@ -1,0 +1,13 @@
+# Cartridge contract regression gate
+
+New rules enforced by the existing full quality harness, through the automatically discovered Cargo integration test `cartridge_contract_gate`. No protected runner, dependency, suppression or baseline change is necessary.
+
+- Discover all direct .roveapp files in cartridges/ and .rovesrc files in app-maker/examples/ rather than only testing a manually curated subset.
+- Require regular files, nonempty catalogs and filename/identity agreement for shipped examples. Installed user files have their existing versioned naming rule; this rule applies only to repository examples.
+- Require all six starter releases to remain covered unless a future reviewed migration replaces them.
+- Every cartridge must decode using the actual installer, round-trip canonically, retain immutable factory settings despite independent instance changes, and pass the independent DSP audition gate for factory settings and all declared actions.
+- Reject unsupported native execution, incompatible host versions and unexpected trailing content for each package.
+- Every author source must compile deterministically and pass the same audition gate without installing into a store.
+- New visuals must use validated theme/widget tokens; unknown/duplicate tokens and unsupported UI versions are rejected by cartridge_visuals tests. Source reopening and visual protocol tests run in the macOS matrix.
+
+Run `python3 harness/check.py full` from rove-next. The existing runner remains authoritative and still enforces formatting, source ratchets, dependency boundaries, strict Clippy and all tests. These are functional contract rules, not a proof of hostile native-code isolation, raw DSP safety or hardware performance. When the graphics contract grows, add new rejection/round-trip rules before treating the feature as complete.
