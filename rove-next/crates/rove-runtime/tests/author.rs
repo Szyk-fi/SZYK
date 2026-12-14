@@ -178,14 +178,21 @@ fn inspect_validates_source_and_preserves_visual_declarations() {
     let source = dir.0.join("styled.rovesrc");
     let styled = SOURCE.replace("ROVE-UI 1", "ROVE-UI 2\ntheme amber\nwidget attack knob");
     fs::write(&source, &styled).expect("source");
-    let run = || Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
-        .args(["author", "inspect", source.to_str().expect("path")]).output().expect("inspect");
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+            .args(["author", "inspect", source.to_str().expect("path")])
+            .output()
+            .expect("inspect")
+    };
     let output = run();
     assert!(output.status.success());
     assert_eq!(output.stdout, styled.as_bytes());
     let registry = builtins::registry().expect("registry");
     let package = author::compile(&registry, &styled).expect("compile");
-    assert_eq!(package.ui().expect("ui").theme(), Some(rove_runtime::cartridge_ui::Theme::Amber));
+    assert_eq!(
+        package.ui().expect("ui").theme(),
+        Some(rove_runtime::cartridge_ui::Theme::Amber)
+    );
     fs::write(&source, styled.replace("theme amber", "theme unknown")).expect("invalid");
     assert!(!run().status.success());
     assert_eq!(fs::read_dir(&dir.0).expect("files").count(), 1);

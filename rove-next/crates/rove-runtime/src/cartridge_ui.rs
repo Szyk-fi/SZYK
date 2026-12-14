@@ -2,7 +2,10 @@
 //! The program has no filesystem, network, native code, loops or host calls.
 use crate::registry::State;
 use rove_sdk::app::{valid_id, Descriptor, Update};
-use std::{collections::{BTreeMap, BTreeSet}, fmt::Write as _};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+};
 
 pub const MAX_PAGES: usize = 16;
 pub const MAX_ACTIONS: usize = 32;
@@ -171,7 +174,9 @@ impl Ui {
     }
 
     pub fn widgets(&self) -> impl Iterator<Item = (&str, Widget)> {
-        self.widgets.iter().map(|(key, &widget)| (key.as_str(), widget))
+        self.widgets
+            .iter()
+            .map(|(key, &widget)| (key.as_str(), widget))
     }
 
     /// Every engine control must be visible exactly once across all pages.
