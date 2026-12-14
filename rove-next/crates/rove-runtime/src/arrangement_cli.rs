@@ -179,19 +179,39 @@ fn catalog(registry: &Registry, store: &Store) -> Result<(), String> {
         let descriptor = state.descriptor();
         let signal = state.signal_ports();
         let audio_out = signal.is_none();
-        println!("package\t{}\t{}\t{}\t{}\t{}", package.id(), package.release(), package.title(), u8::from(audio_out), u8::from(descriptor.audio_input));
+        println!(
+            "package\t{}\t{}\t{}\t{}\t{}",
+            package.id(),
+            package.release(),
+            package.title(),
+            u8::from(audio_out),
+            u8::from(descriptor.audio_input)
+        );
         if let Some(ports) = signal {
             for (direction, ports) in [("in", ports.inputs), ("out", ports.outputs)] {
                 for p in ports {
-                    println!("port\t{}\t{}\t{direction}\t{}\t{:?}", package.id(), package.release(), p.id, p.kind);
+                    println!(
+                        "port\t{}\t{}\t{direction}\t{}\t{:?}",
+                        package.id(),
+                        package.release(),
+                        p.id,
+                        p.kind
+                    );
                 }
             }
         } else {
             // Report opt-in modulation support, not all live controls.
             let processor = registry.instantiate(&state).map_err(fail)?;
             for c in descriptor.controls {
-                if c.update == rove_sdk::app::Update::Live && processor.supports_modulation(c.local_id) {
-                    println!("mod-target\t{}\t{}\t{}", package.id(), package.release(), c.parameter.id);
+                if c.update == rove_sdk::app::Update::Live
+                    && processor.supports_modulation(c.local_id)
+                {
+                    println!(
+                        "mod-target\t{}\t{}\t{}",
+                        package.id(),
+                        package.release(),
+                        c.parameter.id
+                    );
                 }
             }
         }
