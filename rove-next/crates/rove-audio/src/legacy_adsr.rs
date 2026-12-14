@@ -104,8 +104,12 @@ impl SignalProcessor for LegacyAdsr {
     }
 
     fn tick(&mut self, inputs: &[f32], outputs: &mut [f32]) {
-        let ([gate, trigger, a, d, s, r], [out]) = (inputs, outputs) else {
+        let [out] = outputs else {
             outputs.fill(0.0);
+            return;
+        };
+        let [gate, trigger, a, d, s, r] = inputs else {
+            *out = 0.0;
             return;
         };
         let [a, d, s, r] = core::array::from_fn(|i| {

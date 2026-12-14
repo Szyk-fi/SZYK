@@ -8,6 +8,7 @@ pub mod output;
 pub mod reference_render;
 pub mod reference_synth;
 pub mod reverb;
+pub mod signal_graph;
 pub mod spectrum;
 pub mod stereo_delay;
 pub mod telemetry;
