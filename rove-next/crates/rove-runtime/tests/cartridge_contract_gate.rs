@@ -1,7 +1,11 @@
 //! Discovery-based quality gate. Every committed example must compile, decode,
 //! preserve its semantics on round-trip and pass the isolated audition suite.
 use rove_runtime::{author, builtins, cartridge::Cartridge, cartridge_store::read_package};
-use std::{collections::BTreeSet, fs, path::{Path, PathBuf}};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+};
 
 fn workspace() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -12,13 +16,23 @@ fn examples(folder: &Path, extension: &str) -> Vec<PathBuf> {
     for entry in fs::read_dir(folder).expect("example directory") {
         let path = entry.expect("directory entry").path();
         if path.extension().and_then(|value| value.to_str()) == Some(extension) {
-            assert!(fs::symlink_metadata(&path).expect("metadata").file_type().is_file(),
-                "example is not a regular file: {}", path.display());
+            assert!(
+                fs::symlink_metadata(&path)
+                    .expect("metadata")
+                    .file_type()
+                    .is_file(),
+                "example is not a regular file: {}",
+                path.display()
+            );
             files.push(path);
         }
     }
     files.sort();
-    assert!(!files.is_empty(), "empty example catalog: {}", folder.display());
+    assert!(
+        !files.is_empty(),
+        "empty example catalog: {}",
+        folder.display()
+    );
     files
 }
 
@@ -29,33 +43,57 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
     for path in examples(&workspace().join("cartridges"), "roveapp") {
         let package = read_package(&registry, &path)
             .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
-        assert_eq!(path.file_stem().and_then(|value| value.to_str()), Some(package.id()));
+        assert_eq!(
+            path.file_stem().and_then(|value| value.to_str()),
+            Some(package.id())
+        );
         assert!(identities.insert((package.id().to_owned(), package.release())));
         let canonical = package.encode();
         let restored = Cartridge::decode(&registry, &canonical).expect("canonical package");
         assert_eq!(restored.encode(), canonical);
         let mut candidate = package.launch();
         for control in candidate.descriptor().controls {
-            candidate.set(control.parameter.id, control.parameter.min).expect("control minimum");
+            candidate
+                .set(control.parameter.id, control.parameter.min)
+                .expect("control minimum");
         }
-        assert_eq!(package.encode(), canonical, "factory state changed through instance");
+        assert_eq!(
+            package.encode(),
+            canonical,
+            "factory state changed through instance"
+        );
         let report = author::test(&registry, &restored)
             .unwrap_or_else(|error| panic!("{} audition: {error:?}", path.display()));
         assert_eq!(report.frames, 96000);
-        assert_eq!(report.action_count, package.ui().map_or(0, |ui| ui.actions().len()));
+        assert_eq!(
+            report.action_count,
+            package.ui().map_or(0, |ui| ui.actions().len())
+        );
         for invalid in [
             canonical.replace("mode builtin", "mode native"),
             canonical.replace("host 1\n", "host 4294967295\n"),
             format!("{canonical}unrecognized payload\n"),
         ] {
-            assert!(Cartridge::decode(&registry, &invalid).is_err(),
-                "{} accepted unsupported capabilities", path.display());
+            assert!(
+                Cartridge::decode(&registry, &invalid).is_err(),
+                "{} accepted unsupported capabilities",
+                path.display()
+            );
         }
     }
     // Existing starter coverage cannot silently disappear from the catalog.
-    for id in ["reference_poly", "adsr", "stereo_delay", "stereo_reverb",
-        "adsr_performance", "amber_envelope"] {
-        assert!(identities.contains(&(id.to_owned(), 1)), "missing starter: {id}");
+    for id in [
+        "reference_poly",
+        "adsr",
+        "stereo_delay",
+        "stereo_reverb",
+        "adsr_performance",
+        "amber_envelope",
+    ] {
+        assert!(
+            identities.contains(&(id.to_owned(), 1)),
+            "missing starter: {id}"
+        );
     }
 }
 
@@ -66,12 +104,23 @@ fn every_author_example_compiles_and_tests_without_installing() {
         let source = author::read_source(&path).expect("bounded source");
         let package = author::compile(&registry, &source)
             .unwrap_or_else(|error| panic!("{} compile: {error:?}", path.display()));
-        assert_eq!(path.file_stem().and_then(|value| value.to_str()), Some(package.id()));
+        assert_eq!(
+            path.file_stem().and_then(|value| value.to_str()),
+            Some(package.id())
+        );
         let report = author::test(&registry, &package)
             .unwrap_or_else(|error| panic!("{} audition: {error:?}", path.display()));
         assert_eq!(report.frames, 96000);
-        assert_eq!(report.action_count, package.ui().map_or(0, |ui| ui.actions().len()));
+        assert_eq!(
+            report.action_count,
+            package.ui().map_or(0, |ui| ui.actions().len())
+        );
         let canonical = package.encode();
-        assert_eq!(author::compile(&registry, &source).expect("recompile").encode(), canonical);
+        assert_eq!(
+            author::compile(&registry, &source)
+                .expect("recompile")
+                .encode(),
+            canonical
+        );
     }
 }
