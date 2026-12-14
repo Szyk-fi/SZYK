@@ -4,6 +4,8 @@ Updated 2026-12-14. This is a planning estimate, not a delivery commitment. The 
 
 ## Current verified baseline
 
+Actions run 49309572457 passed on Linux and macOS at 6c543b8374a27fa8e562281aabcff22483051eae: live audio/CV/MIDI routing, Mixer monitoring, sample-backed cartridges, media catalog, and native Sampler Studio. CI includes native Swift type checks, not manual GUI/device acceptance. The sequencer foundation is a separate, pending-validation batch; live host integration requires reviewed dependency wiring.
+
 Revision a2560d8065c6bdd4124a745d5b3128de92f70382, Actions run 49276138689: 146 Linux and 150 macOS tests passed, including strict Clippy and native SDK type checks. Eleven starter packages, five engine descriptors (including the bounded executable stereo interpreter). Next branch gpt/rove-next; legacy application unchanged. 152 legacy manifests inventoried; Mixer is a partial vertical slice, not full parity. Native Mac Cartridge Lab and Session/Mixer are development previews, not production Slint or embedded Linux. Owner confirmed the AppKit bundle opens on his Mac after repeated invisible-window failures (revision e867ef2; Actions run 49283106201 passed). This confirms startup only; audio, MIDI, full GUI acceptance, hot-unplug and hardware deadline tests remain unverified.
 
 ## This week's development backlog — December 14–20, 2026

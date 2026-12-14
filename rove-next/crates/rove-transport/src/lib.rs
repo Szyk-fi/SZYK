@@ -1,5 +1,6 @@
 #![no_std]
 //! Integer sample position; tempo changes preserve the current beat.
+pub mod sequencer;
 pub struct Transport {
     rate: u32,
     bpm: f64,
