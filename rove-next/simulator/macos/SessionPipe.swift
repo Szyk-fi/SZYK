@@ -137,6 +137,41 @@ struct FmRouting {
     func loops(_ index: Int) -> Bool { (0..<6).contains(index) && selfFeedback & (1 << index) != 0 }
 }
 
+/// Raw DX7 envelope targets; inheritance is separate from the resolved value.
+struct FmEnvelope {
+    let operatorNumber: Int
+    let inherited: Int
+    let rates: [Int]
+    let levels: [Int]
+
+    static func parse(_ token: Substring) -> FmEnvelope? {
+        guard token.hasPrefix("@eg=") else { return nil }
+        let fields = token.dropFirst(4).split(separator: ":", omittingEmptySubsequences: false)
+        let values = fields.compactMap { Int($0) }
+        guard fields.count == 10, values.count == 10,
+              (0...6).contains(values[0]), (0...255).contains(values[1]),
+              values.dropFirst(2).allSatisfy({ (0...99).contains($0) }) else { return nil }
+        return FmEnvelope(operatorNumber: values[0], inherited: values[1],
+                          rates: Array(values[2..<6]), levels: Array(values[6..<10]))
+    }
+
+    var title: String { operatorNumber == 0 ? "PITCH ENVELOPE" : "OP \(operatorNumber) ENVELOPE" }
+
+    func key(_ slot: Int) -> String {
+        let prefix = operatorNumber == 0 ? "pitch_" : "op\(operatorNumber)_"
+        return prefix + (slot < 4 ? "rate" : "level") + String(slot % 4 + 1)
+    }
+
+    func inherits(_ slot: Int) -> Bool {
+        (0..<8).contains(slot) && inherited & (1 << slot) != 0
+    }
+
+    func raw(_ slot: Int) -> Int {
+        guard (0..<8).contains(slot) else { return 0 }
+        return slot < 4 ? rates[slot] : levels[slot - 4]
+    }
+}
+
 struct SessionViewState {
     let generation: UInt64
     let instance: UInt64
@@ -147,10 +182,11 @@ struct SessionViewState {
     let controls: [(String, Double)]
     let integerRanges: [String: IntegerControlRange]
     let fm: FmRouting?
+    let envelope: FmEnvelope?
 
     static func parse(_ line: String) -> SessionViewState? {
         let f = line.split(separator: " ")
-        guard f.count >= 8, f.count <= 17, f[0] == "ok", ["view", "view-detail"].contains(String(f[1])),
+        guard f.count >= 8, f.count <= 18, f[0] == "ok", ["view", "view-detail"].contains(String(f[1])),
               let generation = UInt64(f[2]), let instance = UInt64(f[3]),
               let page = Int(f[4]), page >= 0, let bank = Int(f[5]), bank >= 0,
               let width = Int(f[6]), let height = Int(f[7]),
@@ -158,10 +194,17 @@ struct SessionViewState {
         var values: [(String, Double)] = []
         var ranges: [String: IntegerControlRange] = [:]
         var fm: FmRouting?
+        var envelope: FmEnvelope?
         for field in f.dropFirst(8) {
             if field.hasPrefix("@fm=") {
                 guard f[1] == "view-detail", fm == nil, let route = FmRouting.parse(field) else { return nil }
                 fm = route
+                continue
+            }
+            if field.hasPrefix("@eg=") {
+                guard f[1] == "view-detail", envelope == nil,
+                      let shape = FmEnvelope.parse(field) else { return nil }
+                envelope = shape
                 continue
             }
             guard values.count < 8 else { return nil }
@@ -179,8 +222,10 @@ struct SessionViewState {
             }
             values.append((key, value))
         }
+        guard envelope == nil || fm != nil else { return nil }
         return SessionViewState(generation: generation, instance: instance, page: page, bank: bank,
-                                width: width, height: height, controls: values, integerRanges: ranges, fm: fm)
+                                width: width, height: height, controls: values,
+                                integerRanges: ranges, fm: fm, envelope: envelope)
     }
 }
 

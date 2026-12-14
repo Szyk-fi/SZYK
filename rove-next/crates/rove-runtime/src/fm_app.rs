@@ -14,6 +14,7 @@ use std::fmt::Write as _;
 
 pub const ID: &str = "fm_six";
 
+pub mod envelope;
 pub mod topology;
 
 const fn control(

@@ -57,6 +57,7 @@ pub struct View {
     pub bank: usize,
     pub actions: Vec<(String, String)>,
     pub fm: Option<crate::fm_app::topology::Topology>,
+    pub envelope: Option<crate::fm_app::envelope::EnvelopeView>,
     pub generation: u64,
     pub layout: Layout,
 }
@@ -78,6 +79,9 @@ impl View {
         );
         if let Some(fm) = self.fm.filter(|_| detail) {
             let _ = write!(result, " {}", fm.wire());
+        }
+        if let Some(envelope) = self.envelope.filter(|_| detail) {
+            let _ = write!(result, " {}", envelope.wire());
         }
         for control in self.visible() {
             let _ = write!(result, " {}={}", control.id, control.normalized);
@@ -250,6 +254,9 @@ impl Shell {
                 .map(|a| (a.id.clone(), a.title.clone()))
                 .collect()
         });
+        let envelope = pages.get(self.page).and_then(|page| {
+            crate::fm_app::envelope::EnvelopeView::from_state(state, &page.id)
+        });
         Ok(View {
             instance: id,
             tile: Tile::from(package),
@@ -259,6 +266,7 @@ impl Shell {
             bank: self.bank,
             actions,
             fm: crate::fm_app::topology::Topology::from_state(state),
+            envelope,
             generation: self.generation,
             layout: Layout::new(self.orientation),
         })

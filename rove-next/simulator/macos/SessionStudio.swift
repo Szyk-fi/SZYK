@@ -655,6 +655,17 @@ struct SessionStudio: View {
                         }
                     })
                 }
+                if let envelope = view.envelope {
+                    FmEnvelopePanel(envelope: envelope, accent: CartridgePalette.accent(model.visual?.theme),
+                                    editable: { slot in
+                        view.controls.contains(where: { $0.0 == envelope.key(slot) })
+                    }, change: { slot, raw in
+                        if (-1...99).contains(raw),
+                           let index = view.controls.firstIndex(where: { $0.0 == envelope.key(slot) }) {
+                            model.send("encoder \(view.generation) \(index) \(Double(raw + 1) / 100)")
+                        }
+                    }).id("\(view.instance):\(view.generation)")
+                }
                 if let enabled = model.performanceRoutes[strip.id] {
                     HStack {
                         Button(enabled ? "UNROUTE PLAY" : "ROUTE PLAY") {

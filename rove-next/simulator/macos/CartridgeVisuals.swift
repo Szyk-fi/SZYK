@@ -131,3 +131,95 @@ struct FmRoutingPanel: View {
         .tint(accent)
     }
 }
+
+
+/// Raw stage-target sketch: horizontal spacing is not envelope time.
+struct FmEnvelopePanel: View {
+    let envelope: FmEnvelope
+    let accent: Color
+    let editable: (Int) -> Bool
+    let change: (Int, Int) -> Void
+    @State private var dragStage: Int?
+    @State private var dragValue: Int?
+
+    private func level(_ stage: Int) -> Int {
+        dragStage == stage ? dragValue ?? envelope.levels[stage] : envelope.levels[stage]
+    }
+
+    private func point(_ stage: Int, in size: CGSize) -> CGPoint {
+        CGPoint(x: 12 + CGFloat(stage + 1) * max(1, size.width - 24) / 4,
+                y: 12 + (1 - CGFloat(level(stage)) / 99) * max(1, size.height - 24))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(envelope.title).font(.system(.headline, design: .monospaced))
+            GeometryReader { geo in
+                let size = geo.size
+                ZStack {
+                    Path { path in
+                        for fraction in [0.0, 0.5, 1.0] {
+                            let y = 12 + CGFloat(fraction) * max(1, size.height - 24)
+                            path.move(to: CGPoint(x: 12, y: y))
+                            path.addLine(to: CGPoint(x: size.width - 12, y: y))
+                        }
+                    }.stroke(Color(white: 0.25), style: StrokeStyle(lineWidth: 1, dash: [3, 5]))
+                    Path { path in
+                        let start = envelope.operatorNumber == 0 ? envelope.levels[3] : 0
+                        path.move(to: CGPoint(x: 12, y: 12 + (1 - CGFloat(start) / 99) * max(1, size.height - 24)))
+                        for stage in 0..<4 { path.addLine(to: point(stage, in: size)) }
+                    }.stroke(accent, lineWidth: 2)
+                    ForEach(0..<4, id: \.self) { stage in
+                        Circle().fill(envelope.inherits(stage + 4) ? Color(white: 0.55) : accent)
+                            .frame(width: 14, height: 14)
+                            .padding(9)
+                            .contentShape(Rectangle())
+                            .position(point(stage, in: size))
+                            .gesture(DragGesture(minimumDistance: 1)
+                                .onChanged { gesture in
+                                    guard editable(stage + 4) else { return }
+                                    dragStage = stage
+                                    let raw = Double(envelope.levels[stage]) -
+                                        Double(gesture.translation.height / max(1, size.height - 24)) * 99
+                                    dragValue = Int(min(99, max(0, raw)).rounded())
+                                }
+                                .onEnded { _ in
+                                    if dragStage == stage, let value = dragValue, editable(stage + 4) {
+                                        change(stage + 4, value)
+                                    }
+                                    dragStage = nil
+                                    dragValue = nil
+                                })
+                            .accessibilityLabel("Stage \(stage + 1) level \(level(stage))")
+                    }
+                }
+            }.frame(height: 124)
+            HStack {
+                ForEach(0..<4, id: \.self) { stage in
+                    VStack(spacing: 5) {
+                        Text(["1", "2", "3 HOLD", "4 RELEASE"][stage])
+                            .font(.system(.caption2, design: .monospaced))
+                        parameter(stage, label: "R")
+                        parameter(stage + 4, label: "L")
+                    }.frame(maxWidth: .infinity)
+                }
+            }
+            Text("Raw rate/level targets • stage spacing is not time • edits affect new notes")
+                .font(.caption2).foregroundStyle(.secondary)
+        }.padding(12).background(Color.black).tint(accent)
+    }
+
+    private func parameter(_ slot: Int, label: String) -> some View {
+        let value = envelope.raw(slot)
+        return VStack(spacing: 3) {
+            Text("\(label) \(value)" + (envelope.inherits(slot) ? "*" : ""))
+                .font(.system(.caption, design: .monospaced)).foregroundStyle(accent)
+            HStack(spacing: 2) {
+                Button("−") { change(slot, max(0, value - 1)) }.disabled(value == 0)
+                Button("+") { change(slot, min(99, value + 1)) }.disabled(value == 99)
+            }
+            Button("INH") { change(slot, -1) }.disabled(envelope.inherits(slot))
+                .accessibilityLabel("Inherit " + envelope.key(slot))
+        }.disabled(!editable(slot))
+    }
+}

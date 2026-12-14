@@ -95,3 +95,21 @@ unsupported. Standalone preview routing visualization is not part of this
 batch. Tests exercise all 32 topologies, additive and overwritten buses,
 stale generations, invalid indices and factory inheritance. Native rendering
 and hardware verification remain required.
+
+## Envelope target editor
+
+The detailed view includes an optional `@eg` token for operator and pitch
+envelope pages: operator number (0 for pitch), eight-bit inheritance mask,
+four resolved rates and four resolved levels. Factory values are resolved
+by the same patch builder as the audio engine. The native session draws
+the four stage targets and allows dragging a level handle, stepping rates
+and levels by one, and restoring individual inherited values. Only the
+currently visible encoder keys can be edited; on the standard cartridge
+this is bank one of each operator page, or the pitch envelope page.
+Drags publish one existing generation-scoped encoder command on release.
+The drawing is a raw target sketch, not an elapsed-time, amplitude or
+pitch-calibrated simulation. Existing voices are not modified.
+
+The Rust tests cover all seven envelopes, inheritance and overrides,
+unrelated engines, and the detailed host transport. Native interaction
+and exact hardware timing still require verification.
