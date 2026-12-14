@@ -11,6 +11,7 @@ pub mod cartridge_preset;
 pub mod cartridge_store;
 pub mod cartridge_ui;
 pub mod combined_session;
+pub mod host_transport;
 pub mod launcher;
 pub mod launcher_view;
 pub mod mobile_shell;

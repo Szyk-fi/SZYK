@@ -1,0 +1,87 @@
+use rove_runtime::{builtins, cartridge::Cartridge, cartridge_store::Store};
+use std::{
+    fs,
+    io::Write,
+    path::PathBuf,
+    process::{Command, Stdio},
+};
+
+struct Fixture(PathBuf);
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn pcm(row: &str) -> Vec<f32> {
+    let fields: Vec<_> = row.split_ascii_whitespace().collect();
+    assert_eq!(&fields[..4], ["ok", "pcm1", "48000", "128"]);
+    assert_eq!(fields.len(), 5);
+    assert_eq!(fields[4].len(), 2048);
+    let bytes: Vec<_> = fields[4]
+        .as_bytes()
+        .chunks(2)
+        .map(|pair| {
+            u8::from_str_radix(std::str::from_utf8(pair).expect("ASCII"), 16).expect("hex")
+        })
+        .collect();
+    bytes
+        .chunks(4)
+        .map(|sample| f32::from_le_bytes(sample.try_into().expect("sample")))
+        .collect()
+}
+
+#[test]
+fn operator_pcm_survives_focus_changes_and_session_restore() {
+    let dir = Fixture(std::env::temp_dir().join(format!(
+        "rove-transport-{}",
+        std::process::id()
+    )));
+    fs::create_dir(&dir.0).expect("directory");
+    let registry = builtins::registry().expect("registry");
+    let store = Store::open(&dir.0).expect("store");
+    for text in [
+        include_str!("../../../cartridges/reference_poly.roveapp"),
+        include_str!("../../../cartridges/adsr_performance.roveapp"),
+    ] {
+        let package = Cartridge::decode(&registry, text).expect("package");
+        store.install(&registry, &package).expect("install");
+    }
+    let run = |requests: &[u8]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_rove-runtime"))
+            .arg("host")
+            .arg(&dir.0)
+            .arg(dir.0.join("checkpoints"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("host");
+        child
+            .stdin
+            .take()
+            .expect("stdin")
+            .write_all(requests)
+            .expect("request");
+        let result = child.wait_with_output().expect("host response");
+        assert!(result.status.success());
+        String::from_utf8(result.stdout).expect("UTF8")
+    };
+    let result = run(b"launch reference_poly 1\nset 0 gain 0.25\nnote 0 69 127\nrender-pcm\nlaunch adsr_performance 1\nhome\nrender-pcm\nstrip 0 1 1 0\nrender-pcm\nstrip 0 1 0 0\nsave-session mix\nquit\n");
+    let rows: Vec<_> = result.lines().collect();
+    assert_eq!(rows.len(), 11);
+    for index in [3, 6] {
+        let samples = pcm(rows[index]);
+        assert_eq!(samples.len(), 256);
+        assert!(samples.iter().all(|v| v.is_finite() && v.abs() <= 0.95));
+        assert!(samples.iter().any(|v| v.abs() > 0.001));
+        assert!(samples.chunks(2).all(|pair| pair[0] == pair[1]));
+    }
+    assert!(pcm(rows[8]).iter().all(|&v| v == 0.0));
+    let restored = run(b"load-session mix\nstate 0\nrender-pcm\nnote 0 69 127\nrender-pcm\nquit\n");
+    let rows: Vec<_> = restored.lines().collect();
+    assert_eq!(rows[0], "ok ok");
+    assert_eq!(rows[1], "ok state gain=0.25");
+    // Checkpoint restores settings, not live note or effect-tail state.
+    assert!(pcm(rows[2]).iter().all(|&v| v == 0.0));
+    assert!(pcm(rows[4]).iter().any(|v| v.abs() > 0.001));
+}

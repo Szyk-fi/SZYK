@@ -155,6 +155,7 @@ fn command(
         ["ui-action", generation, action] => shell
             .action(host, registry, number(generation)?, action)
             .map_err(error)?,
+        ["render-pcm"] => return rove_runtime::host_transport::pcm(host).map_err(error),
         ["render"] => {
             let mut l = [0.0; TARGET.max_frames];
             let mut r = [0.0; TARGET.max_frames];
