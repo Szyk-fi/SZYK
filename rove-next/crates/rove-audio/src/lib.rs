@@ -9,6 +9,7 @@ pub mod reference_synth;
 pub mod reverb;
 pub mod spectrum;
 pub mod stereo_delay;
+pub mod telemetry;
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
 pub struct Chain {
