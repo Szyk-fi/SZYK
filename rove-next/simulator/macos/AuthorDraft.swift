@@ -77,6 +77,7 @@ struct AuthorDraft {
     var theme: String?
     var widgets: [String: String] = [:]
     var order: [String] = []
+    var artworkText = ""
     private var nextPage = 1
     private var nextAction = 1
 
@@ -93,6 +94,7 @@ struct AuthorDraft {
         actions = []
         theme = nil
         widgets = [:]
+        artworkText = ""
         order = engine.parameters.map(\.id)
         nextPage = 1
         nextAction = 1
@@ -152,7 +154,10 @@ struct AuthorDraft {
               Set(actions.map(\.id)).count == actions.count,
               widgets.allSatisfy({ validKeys.contains($0.key) && ["slider", "knob"].contains($0.value) }),
               theme == nil || ["mint", "amber", "ice", "magenta", "mono"].contains(theme ?? "") else { return nil }
-        lines += ["ui", theme != nil || !widgets.isEmpty ? "ROVE-UI 2" : "ROVE-UI 1"]
+        guard let artwork = ArtShape.scene(artworkText, keys: validKeys) else { return nil }
+        let visualVersion = artwork.isEmpty ? (theme != nil || !widgets.isEmpty ? 2 : 1) : 3
+        lines += ["ui", "ROVE-UI \(visualVersion)"]
+        lines += artwork.map { "art " + $0.source }
         if let theme { lines.append("theme " + theme) }
         for key in widgets.keys.sorted() {
             if let widget = widgets[key] { lines.append("widget \(key) \(widget)") }

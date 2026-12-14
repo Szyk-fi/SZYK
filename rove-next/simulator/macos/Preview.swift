@@ -755,6 +755,11 @@ struct Root: View {
 
     var waveformPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if !model.cartridgePages.artwork.isEmpty {
+                ArtworkCanvas(shapes: model.cartridgePages.artwork,
+                              values: Dictionary(uniqueKeysWithValues: model.controls.map { ($0.id, $0.normalized) }))
+                    .frame(height: 112)
+            }
             if model.showSpectrum && model.domain != "cv" {
                 SpectrumView(amplitudes: model.spectrum)
             } else {

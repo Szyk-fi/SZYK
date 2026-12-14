@@ -16,6 +16,7 @@ struct CartridgePages {
     var actions: [CartridgeAction] = []
     var theme: String?
     var widgets: [String: String] = [:]
+    var artwork: [ArtShape] = []
     static let themes = ["mint", "amber", "ice", "magenta", "mono"]
 
     static func parse(_ rows: [[String]], keys: [String]) -> CartridgePages? {
@@ -25,6 +26,12 @@ struct CartridgePages {
         guard expected.count == keys.count else { return nil }
         if rows.isEmpty { return result } // V1 descriptor-generated controls
         for row in rows {
+            if row.first == "art" {
+                guard row.count == 2, result.artwork.count < ArtShape.maximum,
+                      let shape = ArtShape.parse(row[1], keys: expected) else { return nil }
+                result.artwork.append(shape)
+                continue
+            }
             if row.first == "theme" {
                 guard row.count == 2, result.theme == nil, themes.contains(row[1]) else { return nil }
                 result.theme = row[1]

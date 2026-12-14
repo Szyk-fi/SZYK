@@ -36,6 +36,7 @@ struct AuthorEditor: View {
                     case 0: identity
                     case 1: parameters
                     case 2: actions
+                    case 4: artwork
                     default: review
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -46,6 +47,7 @@ struct AuthorEditor: View {
                 Text("IDENTITY").tag(0)
                 Text("PAGES & CONTROLS").tag(1)
                 Text("ACTIONS").tag(2)
+                Text("ARTWORK").tag(4)
                 Text("TEST & EXPORT").tag(3)
             }.pickerStyle(.segmented).disabled(busy)
             HStack {
@@ -105,6 +107,40 @@ struct AuthorEditor: View {
             Text("Changing the trusted engine resets its control pages and actions. No new executable DSP is generated.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private var artwork: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("VECTOR ARTWORK / 1000 × 1000").font(.headline)
+            Text("One shape per line: rect or ellipse x y width height RRGGBB; line x1 y1 x2 y2 RRGGBB; bar x y width height RRGGBB control.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("RECT") { addShape("rect 100 100 800 800 263f52") }
+                Button("ELLIPSE") { addShape("ellipse 200 200 600 600 80caff") }
+                Button("LINE") { addShape("line 100 500 900 500 ffffff") }
+                Button("CONTROL BAR") {
+                    if let key = draft.engine.parameters.first?.id {
+                        addShape("bar 150 800 700 40 80caff " + key)
+                    }
+                }.disabled(draft.engine.parameters.isEmpty)
+                Button("CLEAR") { draft.artworkText = "" }
+            }.font(.system(size: 11, design: .monospaced))
+            TextEditor(text: $draft.artworkText).font(.system(size: 12, design: .monospaced))
+                .frame(minHeight: 140).border(Color(white: 0.25))
+            if let shapes = ArtShape.scene(draft.artworkText, keys: Set(draft.engine.parameters.map(\.id))) {
+                Text("\(shapes.count)/32 shapes • preview").font(.caption)
+                ArtworkCanvas(shapes: shapes, values: draft.values).frame(height: 200)
+            } else {
+                Text("Invalid scene. Check coordinate bounds, six-digit colors, control IDs and the 32-shape limit.")
+                    .foregroundStyle(.orange).font(.caption)
+            }
+        }
+    }
+
+    private func addShape(_ line: String) {
+        guard let shapes = ArtShape.scene(draft.artworkText, keys: Set(draft.engine.parameters.map(\.id))),
+              shapes.count < ArtShape.maximum else { return }
+        draft.artworkText = (shapes.map(\.source) + [line]).joined(separator: "\n")
     }
 
     private var parameters: some View {

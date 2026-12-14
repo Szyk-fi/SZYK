@@ -32,8 +32,9 @@ extension AuthorDraft {
         // V1 sources are reopened with a generated Main page.
         if i == lines.count { return draft.source() == nil ? nil : draft }
         guard lines[i] == "ui", i + 1 < lines.count,
-              ["ROVE-UI 1", "ROVE-UI 2"].contains(lines[i+1]) else { return nil }
-        let visual = lines[i+1] == "ROVE-UI 2"
+              ["ROVE-UI 1", "ROVE-UI 2", "ROVE-UI 3"].contains(lines[i+1]) else { return nil }
+        let artVersion = lines[i+1] == "ROVE-UI 3"
+        let visual = lines[i+1] != "ROVE-UI 1"
         i += 2
         draft.pages = []
         draft.assignments = [:]
@@ -42,7 +43,12 @@ extension AuthorDraft {
             let line = lines[i]
             i += 1
             if line == "end-ui" {
-                return i == lines.count && draft.source() != nil ? draft : nil
+                return i == lines.count && (!artVersion || !draft.artworkText.isEmpty) && draft.source() != nil ? draft : nil
+            }
+            if artVersion && line.hasPrefix("art ") {
+                if !draft.artworkText.isEmpty { draft.artworkText += "\n" }
+                draft.artworkText += String(line.dropFirst(4))
+                continue
             }
             if visual && line.hasPrefix("theme ") {
                 guard draft.theme == nil else { return nil }

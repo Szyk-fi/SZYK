@@ -18,6 +18,8 @@ fn native_preview_typechecks_against_macos_sdk() {
         .arg(source.with_file_name("AuthorEditor.swift"))
         .arg(source.with_file_name("AuthorSource.swift"))
         .arg(source.with_file_name("CartridgeVisuals.swift"))
+        .arg(source.with_file_name("CartridgeArtwork.swift"))
+        .arg(source.with_file_name("ArtworkCanvas.swift"))
         .output()
         .expect("macOS SDK");
     assert!(
@@ -108,6 +110,7 @@ fn native_author_draft_validates_and_generates_source() {
         .arg(source.join("AuthorDraftTests.swift"))
         .arg(source.join("AuthorSource.swift"))
         .arg(source.join("CartridgePages.swift"))
+        .arg(source.join("CartridgeArtwork.swift"))
         .arg("-o")
         .arg(&binary)
         .output()
