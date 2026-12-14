@@ -88,9 +88,11 @@ fn pages(package: &Cartridge, all: &[ControlView]) -> Vec<PageView> {
             .map(|page| PageView {
                 id: page.id.clone(),
                 title: page.title.clone(),
-                controls: page.controls.iter().filter_map(|id| {
-                    all.iter().find(|c| c.id == id).copied()
-                }).collect(),
+                controls: page
+                    .controls
+                    .iter()
+                    .filter_map(|id| all.iter().find(|c| c.id == id).copied())
+                    .collect(),
             })
             .collect()
     } else {
@@ -104,7 +106,13 @@ fn pages(package: &Cartridge, all: &[ControlView]) -> Vec<PageView> {
 
 impl Shell {
     pub fn new(orientation: Orientation) -> Self {
-        Self { orientation, instance: None, page: 0, bank: 0, generation: 0 }
+        Self {
+            orientation,
+            instance: None,
+            page: 0,
+            bank: 0,
+            generation: 0,
+        }
     }
 
     fn invalidate(&mut self) {
@@ -141,11 +149,15 @@ impl Shell {
     pub fn snapshot(&mut self, host: &Host) -> Result<View, Error> {
         self.sync_focus(host);
         let id = self.instance.ok_or(Error::NoFocus)?;
-        let (_, package, running, ..) = host.instances().find(|i| i.0 == id).ok_or(Error::NoFocus)?;
+        let (_, package, running, ..) =
+            host.instances().find(|i| i.0 == id).ok_or(Error::NoFocus)?;
         let state = host.state(id).ok_or(Error::NoFocus)?;
         let pages = pages(package, &controls(state));
         let actions = package.ui().map_or_else(Vec::new, |ui| {
-            ui.actions().iter().map(|a| (a.id.clone(), a.title.clone())).collect()
+            ui.actions()
+                .iter()
+                .map(|a| (a.id.clone(), a.title.clone()))
+                .collect()
         });
         Ok(View {
             instance: id,
@@ -170,7 +182,9 @@ impl Shell {
 
     pub fn page(&mut self, host: &Host, generation: u64, index: usize) -> Result<(), Error> {
         let view = self.checked(host, generation)?;
-        if index >= view.pages.len() { return Err(Error::Bounds); }
+        if index >= view.pages.len() {
+            return Err(Error::Bounds);
+        }
         if self.page != index {
             self.page = index;
             self.bank = 0;
@@ -181,8 +195,14 @@ impl Shell {
 
     pub fn bank(&mut self, host: &Host, generation: u64, index: usize) -> Result<(), Error> {
         let view = self.checked(host, generation)?;
-        let count = view.pages[view.page].controls.len().div_ceil(ENCODERS).max(1);
-        if index >= count { return Err(Error::Bounds); }
+        let count = view.pages[view.page]
+            .controls
+            .len()
+            .div_ceil(ENCODERS)
+            .max(1);
+        if index >= count {
+            return Err(Error::Bounds);
+        }
         if self.bank != index {
             self.bank = index;
             self.invalidate();
@@ -202,7 +222,8 @@ impl Shell {
     ) -> Result<(), Error> {
         let view = self.checked(host, generation)?;
         let control = view.visible().get(slot).ok_or(Error::Bounds)?;
-        host.set(registry, view.instance, control.id, value).map_err(Error::Host)
+        host.set(registry, view.instance, control.id, value)
+            .map_err(Error::Host)
     }
 
     pub fn action(
@@ -213,7 +234,10 @@ impl Shell {
         id: &str,
     ) -> Result<(), Error> {
         let view = self.checked(host, generation)?;
-        if !view.actions.iter().any(|a| a.0 == id) { return Err(Error::Bounds); }
-        host.action(registry, view.instance, id).map_err(Error::Host)
+        if !view.actions.iter().any(|a| a.0 == id) {
+            return Err(Error::Bounds);
+        }
+        host.action(registry, view.instance, id)
+            .map_err(Error::Host)
     }
 }
