@@ -61,6 +61,29 @@ pub struct View {
 }
 
 impl View {
+    /// Preserve the original normalized wire format. The opt-in detailed
+    /// form appends integer bounds for FM selectors, sourced from the schema.
+    pub fn wire(&self, detail: bool) -> String {
+        use std::fmt::Write as _;
+        let kind = if detail { "view-detail" } else { "view" };
+        let mut result = format!(
+            "{kind} {} {} {} {} {} {}",
+            self.generation,
+            self.instance,
+            self.page,
+            self.bank,
+            self.layout.width,
+            self.layout.height
+        );
+        for control in self.visible() {
+            let _ = write!(result, " {}={}", control.id, control.normalized);
+            if detail && self.tile.engine == crate::fm_app::ID && control.unit == "index" {
+                let _ = write!(result, ":{}:{}", control.min, control.max);
+            }
+        }
+        result
+    }
+
     pub fn bank_count(&self) -> usize {
         self.pages[self.page]
             .controls

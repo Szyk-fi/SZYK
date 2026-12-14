@@ -49,7 +49,15 @@ struct Control: Identifiable {
     let high: Double
     let logScale: Bool
 
+    var integerRange: IntegerControlRange? {
+        guard unit == "index", !logScale, low.isFinite, high.isFinite,
+              low >= -1, high <= 99, high > low,
+              low.rounded() == low, high.rounded() == high else { return nil }
+        return IntegerControlRange(low: Int(low), high: Int(high))
+    }
+
     var display: String {
+        if let integerRange { return integerRange.display(normalized) }
         let value = logScale ? exp(log(low) + (log(high) - log(low)) * normalized)
             : low + (high - low) * normalized
         return String(format: "%.3g", value) + " " + unit
@@ -841,7 +849,20 @@ struct Root: View {
                                 Spacer()
                                 Text(model.controls[index].display).font(.system(size: 11, design: .monospaced))
                             }
-                            if model.cartridgePages.widgets[key] == "knob" {
+                            if let range = model.controls[index].integerRange {
+                                HStack {
+                                    Button("−") {
+                                        model.controls[index].normalized = range.adjust(model.controls[index].normalized, by: -1)
+                                    }
+                                    Slider(value: $model.controls[index].normalized, in: 0...1, step: range.step).tint(accent)
+                                    Button("+") {
+                                        model.controls[index].normalized = range.adjust(model.controls[index].normalized, by: 1)
+                                    }
+                                    if range.low == -1 {
+                                        Button("INHERIT") { model.controls[index].normalized = 0 }
+                                    }
+                                }
+                            } else if model.cartridgePages.widgets[key] == "knob" {
                                 CartridgeKnob(value: $model.controls[index].normalized,
                                               label: model.controls[index].label, accent: accent)
                             } else {

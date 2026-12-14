@@ -75,6 +75,34 @@ struct SessionStrip: Identifiable {
     let peak: Double
 }
 
+/// Integer selectors retain their exact raw values; -1 is FM inheritance.
+struct IntegerControlRange {
+    let low: Int
+    let high: Int
+
+    init?(low: Int, high: Int) {
+        guard low >= -1, high <= 99, high > low else { return nil }
+        self.low = low
+        self.high = high
+    }
+
+    var step: Double { 1 / Double(high - low) }
+
+    func raw(_ normalized: Double) -> Int {
+        let value = normalized.isFinite ? min(1, max(0, normalized)) : 0
+        return Int((Double(low) + Double(high - low) * value).rounded())
+    }
+
+    func display(_ normalized: Double) -> String {
+        let value = raw(normalized)
+        return value == -1 ? "INHERIT" : String(value)
+    }
+
+    func adjust(_ normalized: Double, by delta: Int) -> Double {
+        Double(min(high, max(low, raw(normalized) + delta)) - low) * step
+    }
+}
+
 struct SessionViewState {
     let generation: UInt64
     let instance: UInt64
@@ -83,23 +111,34 @@ struct SessionViewState {
     let width: Int
     let height: Int
     let controls: [(String, Double)]
+    let integerRanges: [String: IntegerControlRange]
 
     static func parse(_ line: String) -> SessionViewState? {
         let f = line.split(separator: " ")
-        guard f.count >= 8, f.count <= 16, f[0] == "ok", f[1] == "view",
+        guard f.count >= 8, f.count <= 16, f[0] == "ok", ["view", "view-detail"].contains(String(f[1])),
               let generation = UInt64(f[2]), let instance = UInt64(f[3]),
               let page = Int(f[4]), page >= 0, let bank = Int(f[5]), bank >= 0,
               let width = Int(f[6]), let height = Int(f[7]),
               (width == 1920 && height == 1080) || (width == 1080 && height == 1920) else { return nil }
         var values: [(String, Double)] = []
+        var ranges: [String: IntegerControlRange] = [:]
         for field in f.dropFirst(8) {
-            let pair = field.split(separator: "=")
-            guard pair.count == 2, let value = Double(pair[1]), value.isFinite,
-                  (0...1).contains(value), !values.contains(where: { $0.0 == String(pair[0]) }) else { return nil }
-            values.append((String(pair[0]), value))
+            let pair = field.split(separator: "=", omittingEmptySubsequences: false)
+            guard pair.count == 2, !pair[0].isEmpty,
+                  !values.contains(where: { $0.0 == String(pair[0]) }) else { return nil }
+            let parts = pair[1].split(separator: ":", omittingEmptySubsequences: false)
+            guard parts.count == 1 || (f[1] == "view-detail" && parts.count == 3),
+                  let value = Double(parts[0]), value.isFinite, (0...1).contains(value) else { return nil }
+            let key = String(pair[0])
+            if parts.count == 3 {
+                guard let low = Int(parts[1]), let high = Int(parts[2]),
+                      let range = IntegerControlRange(low: low, high: high) else { return nil }
+                ranges[key] = range
+            }
+            values.append((key, value))
         }
         return SessionViewState(generation: generation, instance: instance, page: page, bank: bank,
-                                width: width, height: height, controls: values)
+                                width: width, height: height, controls: values, integerRanges: ranges)
     }
 }
 

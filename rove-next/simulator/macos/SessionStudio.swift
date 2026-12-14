@@ -239,7 +239,7 @@ final class SessionStudioModel: ObservableObject {
         if let command {
             self.command = nil
             outstanding = true
-            pipe.request([command, "list", "view", "view-info", "master-level", "system", "visual", "performance-routes", "audio-patches", "mod-patches", "rhythm-status"]) { [weak self] result in
+            pipe.request([command, "list", "view-detail", "view-info", "master-level", "system", "visual", "performance-routes", "audio-patches", "mod-patches", "rhythm-status"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 self.busy = false
@@ -655,13 +655,23 @@ struct SessionStudio: View {
                 }
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(Array(view.controls.enumerated()), id: \.offset) { index, control in
+                        let range = view.integerRanges[control.0]
+                        let previous = range?.adjust(control.1, by: -1) ?? max(0, control.1 - 0.05)
+                        let next = range?.adjust(control.1, by: 1) ?? min(1, control.1 + 0.05)
                         VStack(alignment: .leading, spacing: 8) {
                             Text("E\(index + 1) / \(control.0)").font(.system(.caption, design: .monospaced))
-                            Text(control.1, format: .number.precision(.fractionLength(3))).monospacedDigit()
+                            Text(range?.display(control.1) ?? control.1.formatted(.number.precision(.fractionLength(3))))
+                                .monospacedDigit()
                             ProgressView(value: control.1).tint(CartridgePalette.accent(model.visual?.theme))
                             HStack {
-                                Button("−") { model.send("encoder \(view.generation) \(index) \(max(0, control.1 - 0.05))") }
-                                Button("+") { model.send("encoder \(view.generation) \(index) \(min(1, control.1 + 0.05))") }
+                                Button("−") { model.send("encoder \(view.generation) \(index) \(previous)") }
+                                    .disabled(previous == control.1)
+                                Button("+") { model.send("encoder \(view.generation) \(index) \(next)") }
+                                    .disabled(next == control.1)
+                                if range?.low == -1 {
+                                    Button("INHERIT") { model.send("encoder \(view.generation) \(index) 0") }
+                                        .disabled(control.1 == 0)
+                                }
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10).background(Color(white: 0.09))

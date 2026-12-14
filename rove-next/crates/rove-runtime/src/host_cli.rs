@@ -242,22 +242,9 @@ fn command(
                 view.program_limit
             ));
         }
-        ["view"] => {
-            use std::fmt::Write as _;
+        ["view" | "view-detail"] => {
             let view = shell.snapshot(host).map_err(error)?;
-            let mut result = format!(
-                "view {} {} {} {} {} {}",
-                view.generation,
-                view.instance,
-                view.page,
-                view.bank,
-                view.layout.width,
-                view.layout.height
-            );
-            for c in view.visible() {
-                let _ = write!(result, " {}={}", c.id, c.normalized);
-            }
-            return Ok(result);
+            return Ok(view.wire(line == "view-detail"));
         }
         ["view-info"] => {
             use std::fmt::Write as _;

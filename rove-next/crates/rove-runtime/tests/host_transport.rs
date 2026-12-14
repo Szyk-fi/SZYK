@@ -40,6 +40,7 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
         include_str!("../../../cartridges/adsr_performance.roveapp"),
         include_str!("../../../cartridges/reactive_poly.roveapp"),
         include_str!("../../../cartridges/stereo_memory.roveapp"),
+        include_str!("../../../cartridges/fm_six.roveapp"),
     ] {
         let package = Cartridge::decode(&registry, text).expect("package");
         store.install(&registry, &package).expect("install");
@@ -95,6 +96,13 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
     assert!(rows[1].contains("pluck"));
     assert!(rows[3].starts_with("ok view-info 2 0 2 1 "));
     assert_eq!(rows[5], "ok master 0.5");
+    let fm = run(b"launch fm_six 1\nview\nview-detail\npage 1 1\nview-detail\nencoder 2 0 0.01\nview-detail\nquit\n");
+    let rows: Vec<_> = fm.lines().collect();
+    assert!(rows[1].starts_with("ok view 1 0 0 0 1920 1080 "));
+    assert!(rows[1].ends_with("factory=0"));
+    assert!(rows[2].ends_with("factory=0:0:7"));
+    assert!(rows[4].contains("op6_rate1=0:-1:99"));
+    assert!(rows[6].contains("op6_rate1=0.01:-1:99"));
     let system = run(b"system\nlaunch reference_poly 1\nsystem\nhome\norientation portrait\nsystem\nsuspend 0\nsystem\nquit\n");
     let rows: Vec<_> = system.lines().collect();
     assert_eq!(rows[0], "ok system 0 1920 1080 - 0 0 16 0 256");

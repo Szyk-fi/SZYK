@@ -60,3 +60,18 @@ all 147 controls occur exactly once across ten pages, and the bundled UI
 matches the author source. These source-level checks are not a substitute
 for the Rust harness. The previous revision's two CI jobs failed and log
 retrieval returned HTTP 404; this change still needs the full local gate.
+
+## Precise integer editing
+
+The optional trusted operator command `view-detail` preserves the old
+`view` command unchanged. It adds `:min:max` to normalized FM index
+controls, sourced directly from the registry descriptor; other controls
+keep their existing normalized form. The native session uses these bounds
+for exact single-value encoder increments and an explicit INHERIT reset.
+The standalone preview uses its existing descriptor metadata for stepped
+sliders and raw values. Values remain normalized on the wire and the DSP
+retains its existing rounding and future-note-only semantics. Imported
+cartridges using the same engine receive the same editing behavior.
+
+The transport regression checks both wire formats and a one-step change.
+Native macOS compilation and interaction still require device verification.
