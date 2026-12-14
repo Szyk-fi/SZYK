@@ -4,6 +4,7 @@ pub mod cartridge;
 pub mod cartridge_store;
 pub mod combined_session;
 pub mod launcher;
+pub mod launcher_view;
 mod preview_engine;
 pub mod patch;
 pub mod preset;
