@@ -56,7 +56,10 @@ fn interpreted_budget_is_transactional_across_launch_resume_restore_and_graphs()
             id
         );
     }
-    assert_eq!(host.program_usage().expect("usage"), MAX_PROGRAM_INSTRUCTIONS);
+    assert_eq!(
+        host.program_usage().expect("usage"),
+        MAX_PROGRAM_INSTRUCTIONS
+    );
     assert!(matches!(
         host.launch(&registry, &store, "max_program", 1),
         Err(HostError::Resources(Error::Budget))
