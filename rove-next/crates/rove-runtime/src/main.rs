@@ -17,7 +17,13 @@ fn main() -> ExitCode {
         }
     };
     for descriptor in registry.descriptors() {
-        println!("{}: {} ({:?}, {} controls)", descriptor.id, descriptor.name, descriptor.category, descriptor.controls.len());
+        println!(
+            "{}: {} ({:?}, {} controls)",
+            descriptor.id,
+            descriptor.name,
+            descriptor.category,
+            descriptor.controls.len()
+        );
     }
     println!("Headless native registry; hardware, UI and legacy migration pending.");
     ExitCode::SUCCESS

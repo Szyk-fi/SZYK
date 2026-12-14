@@ -53,7 +53,9 @@ pub fn valid_id(id: &str) -> bool {
 
 impl Descriptor {
     pub fn validate(&self) -> Result<(), SchemaError> {
-        if !valid_id(self.id) || self.name.trim().is_empty() || self.version == 0
+        if !valid_id(self.id)
+            || self.name.trim().is_empty()
+            || self.version == 0
             || self.controls.len() > 256
         {
             return Err(SchemaError::InvalidDescriptor);

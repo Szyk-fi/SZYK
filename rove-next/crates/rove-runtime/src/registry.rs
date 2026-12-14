@@ -34,7 +34,11 @@ impl State {
     fn new(descriptor: &'static Descriptor) -> Self {
         Self {
             descriptor,
-            values: descriptor.controls.iter().map(|c| c.parameter.default).collect(),
+            values: descriptor
+                .controls
+                .iter()
+                .map(|c| c.parameter.default)
+                .collect(),
         }
     }
 
@@ -55,7 +59,11 @@ impl State {
     }
 
     pub fn set(&mut self, id: &str, value: f32) -> Result<(), RegistryError> {
-        let i = self.descriptor.controls.iter().position(|c| c.parameter.id == id)
+        let i = self
+            .descriptor
+            .controls
+            .iter()
+            .position(|c| c.parameter.id == id)
             .ok_or(RegistryError::UnknownControl)?;
         let p = self.descriptor.controls[i].parameter;
         if !(p.min..=p.max).contains(&value) {
@@ -99,7 +107,10 @@ impl Registry {
     /// The factory builds an unprepared processor using the complete state.
     /// No state is applied to an already-running instance.
     pub fn instantiate(&self, state: &State) -> Result<Box<dyn Processor>, RegistryError> {
-        let entry = self.entries.get(state.descriptor.id).ok_or(RegistryError::UnknownApp)?;
+        let entry = self
+            .entries
+            .get(state.descriptor.id)
+            .ok_or(RegistryError::UnknownApp)?;
         if !std::ptr::eq(entry.descriptor, state.descriptor) {
             return Err(RegistryError::FactoryRejected);
         }

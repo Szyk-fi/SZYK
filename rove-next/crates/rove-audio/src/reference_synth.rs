@@ -32,7 +32,11 @@ impl ReferenceSynth {
         if !(0.0..=1.0).contains(&gain) {
             return None;
         }
-        Some(Self { initial_gain: gain, gain: Ramp::new(gain), ..Self::default() })
+        Some(Self {
+            initial_gain: gain,
+            gain: Ramp::new(gain),
+            ..Self::default()
+        })
     }
 }
 

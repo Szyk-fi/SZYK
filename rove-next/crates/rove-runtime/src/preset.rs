@@ -34,7 +34,9 @@ pub fn decode(registry: &Registry, text: &str) -> Result<State, PresetError> {
     if lines.next() != Some(MAGIC) {
         return Err(PresetError::Format);
     }
-    let (id, version) = lines.next().and_then(|line| line.split_once(' '))
+    let (id, version) = lines
+        .next()
+        .and_then(|line| line.split_once(' '))
         .ok_or(PresetError::Format)?;
     let version = version.parse::<u32>().map_err(|_| PresetError::Format)?;
     let mut state = registry.defaults(id).map_err(PresetError::Registry)?;

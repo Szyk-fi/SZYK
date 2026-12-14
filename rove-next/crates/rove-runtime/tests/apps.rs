@@ -31,13 +31,20 @@ fn presets_round_trip_and_reject_bad_schema_or_values() {
     let restored = preset::decode(&registry, &encoded).expect("preset");
     assert_eq!(preset::encode(&restored), encoded);
     assert_eq!(
-        preset::decode(&registry, &encoded.replace("stereo_delay 1", "stereo_delay 2")).expect_err("version"),
+        preset::decode(
+            &registry,
+            &encoded.replace("stereo_delay 1", "stereo_delay 2")
+        )
+        .expect_err("version"),
         preset::PresetError::Version
     );
     assert!(preset::decode(&registry, &format!("{encoded}mix=0.1\n")).is_err());
     assert!(preset::decode(&registry, "ROVE-PRESET 1\nstereo_delay 1\nmix=0.1\n").is_err());
     assert!(preset::decode(&registry, &encoded.replace("mix=0.5", "mix=NaN")).is_err());
-    assert_eq!(state.set("unknown", 0.0), Err(RegistryError::UnknownControl));
+    assert_eq!(
+        state.set("unknown", 0.0),
+        Err(RegistryError::UnknownControl)
+    );
     assert!(preset::decode(&registry, &"x".repeat(32769)).is_err());
 }
 
@@ -50,7 +57,11 @@ fn registered_processors_accept_live_schema_bounds() {
         processor.prepare(rove_sdk::TARGET).expect("prepare");
         for control in descriptor.controls {
             if control.update == Update::Live {
-                for value in [control.parameter.min, control.parameter.default, control.parameter.max] {
+                for value in [
+                    control.parameter.min,
+                    control.parameter.default,
+                    control.parameter.max,
+                ] {
                     assert!(processor.set_parameter(control.local_id, value));
                 }
                 assert!(!processor.set_parameter(control.local_id, f32::NAN));
@@ -68,10 +79,16 @@ fn restored_synth_gain_is_used_after_prepare() {
     state.set("gain", 0.0).expect("gain");
     let restored = preset::decode(&registry, &preset::encode(&state)).expect("preset");
     let mut silent = registry.instantiate(&restored).expect("synth");
-    let mut audible = registry.instantiate(&registry.defaults("reference_poly").expect("state")).expect("synth");
+    let mut audible = registry
+        .instantiate(&registry.defaults("reference_poly").expect("state"))
+        .expect("synth");
     for synth in [&mut silent, &mut audible] {
         synth.prepare(rove_sdk::TARGET).expect("prepare");
-        assert!(synth.note(NoteEvent::On { channel: 0, key: 69, velocity: 127 }));
+        assert!(synth.note(NoteEvent::On {
+            channel: 0,
+            key: 69,
+            velocity: 127
+        }));
     }
     let mut l = [0.0; 128];
     let mut r = l;

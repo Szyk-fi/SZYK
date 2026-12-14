@@ -74,14 +74,21 @@ impl Project {
 
     /// Reject ordinary cycles. Explicit delayed edges break instantaneous dependencies.
     pub fn connect(&mut self, connection: Connection) -> Result<(), ProjectError> {
-        let target = self.instances.get(&connection.to).ok_or(ProjectError::UnknownInstance)?;
+        let target = self
+            .instances
+            .get(&connection.to)
+            .ok_or(ProjectError::UnknownInstance)?;
         if !self.instances.contains_key(&connection.from) {
             return Err(ProjectError::UnknownInstance);
         }
         if !target.descriptor().audio_input {
             return Err(ProjectError::InvalidDestination);
         }
-        if self.connections.iter().any(|c| c.from == connection.from && c.to == connection.to) {
+        if self
+            .connections
+            .iter()
+            .any(|c| c.from == connection.from && c.to == connection.to)
+        {
             return Err(ProjectError::DuplicateConnection);
         }
         if self.connections.len() >= MAX_CONNECTIONS {
@@ -102,7 +109,12 @@ impl Project {
                 return true;
             }
             if visited.insert(node) {
-                pending.extend(self.connections.iter().filter(|c| !c.delayed && c.from == node).map(|c| c.to));
+                pending.extend(
+                    self.connections
+                        .iter()
+                        .filter(|c| !c.delayed && c.from == node)
+                        .map(|c| c.to),
+                );
             }
         }
         false

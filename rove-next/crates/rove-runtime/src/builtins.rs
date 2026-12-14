@@ -13,7 +13,12 @@ const fn control(
     parameter: Parameter,
     update: Update,
 ) -> Control {
-    Control { local_id, name, parameter, update }
+    Control {
+        local_id,
+        name,
+        parameter,
+        update,
+    }
 }
 
 const SYNTH: Descriptor = Descriptor {
@@ -27,8 +32,13 @@ const SYNTH: Descriptor = Descriptor {
         rove_audio::reference_synth::GAIN_ID,
         "Gain",
         Parameter {
-            id: "gain", unit: "linear", min: 0.0, max: 1.0, default: 0.5,
-            scale: Scale::Linear, smoothing_ms: 5.0,
+            id: "gain",
+            unit: "linear",
+            min: 0.0,
+            max: 1.0,
+            default: 0.5,
+            scale: Scale::Linear,
+            smoothing_ms: 5.0,
         },
         Update::Live,
     )],
@@ -42,18 +52,48 @@ const DELAY: Descriptor = Descriptor {
     note_input: false,
     audio_input: true,
     controls: &[
-        control(stereo_delay::TIME_MS, "Time", Parameter {
-            id: "time_ms", unit: "ms", min: 1.0, max: 2000.0, default: 250.0,
-            scale: Scale::Logarithmic, smoothing_ms: 10.0,
-        }, Update::Live),
-        control(stereo_delay::FEEDBACK, "Feedback", Parameter {
-            id: "feedback", unit: "linear", min: -0.95, max: 0.95, default: 0.35,
-            scale: Scale::Linear, smoothing_ms: 10.0,
-        }, Update::Live),
-        control(stereo_delay::MIX, "Mix", Parameter {
-            id: "mix", unit: "linear", min: 0.0, max: 1.0, default: 0.5,
-            scale: Scale::Linear, smoothing_ms: 10.0,
-        }, Update::Live),
+        control(
+            stereo_delay::TIME_MS,
+            "Time",
+            Parameter {
+                id: "time_ms",
+                unit: "ms",
+                min: 1.0,
+                max: 2000.0,
+                default: 250.0,
+                scale: Scale::Logarithmic,
+                smoothing_ms: 10.0,
+            },
+            Update::Live,
+        ),
+        control(
+            stereo_delay::FEEDBACK,
+            "Feedback",
+            Parameter {
+                id: "feedback",
+                unit: "linear",
+                min: -0.95,
+                max: 0.95,
+                default: 0.35,
+                scale: Scale::Linear,
+                smoothing_ms: 10.0,
+            },
+            Update::Live,
+        ),
+        control(
+            stereo_delay::MIX,
+            "Mix",
+            Parameter {
+                id: "mix",
+                unit: "linear",
+                min: 0.0,
+                max: 1.0,
+                default: 0.5,
+                scale: Scale::Linear,
+                smoothing_ms: 10.0,
+            },
+            Update::Live,
+        ),
     ],
 };
 
@@ -65,18 +105,48 @@ const REVERB: Descriptor = Descriptor {
     note_input: false,
     audio_input: true,
     controls: &[
-        control(1, "Decay", Parameter {
-            id: "decay_seconds", unit: "s", min: 0.1, max: 10.0, default: 2.5,
-            scale: Scale::Logarithmic, smoothing_ms: 0.0,
-        }, Update::Prepare),
-        control(2, "Damping", Parameter {
-            id: "damping", unit: "linear", min: 0.0, max: 0.95, default: 0.25,
-            scale: Scale::Linear, smoothing_ms: 0.0,
-        }, Update::Prepare),
-        control(reverb::MIX, "Mix", Parameter {
-            id: "mix", unit: "linear", min: 0.0, max: 1.0, default: 0.4,
-            scale: Scale::Linear, smoothing_ms: 10.0,
-        }, Update::Live),
+        control(
+            1,
+            "Decay",
+            Parameter {
+                id: "decay_seconds",
+                unit: "s",
+                min: 0.1,
+                max: 10.0,
+                default: 2.5,
+                scale: Scale::Logarithmic,
+                smoothing_ms: 0.0,
+            },
+            Update::Prepare,
+        ),
+        control(
+            2,
+            "Damping",
+            Parameter {
+                id: "damping",
+                unit: "linear",
+                min: 0.0,
+                max: 0.95,
+                default: 0.25,
+                scale: Scale::Linear,
+                smoothing_ms: 0.0,
+            },
+            Update::Prepare,
+        ),
+        control(
+            reverb::MIX,
+            "Mix",
+            Parameter {
+                id: "mix",
+                unit: "linear",
+                min: 0.0,
+                max: 1.0,
+                default: 0.4,
+                scale: Scale::Linear,
+                smoothing_ms: 10.0,
+            },
+            Update::Live,
+        ),
     ],
 };
 
@@ -86,7 +156,9 @@ fn synth(state: &State) -> Option<Box<dyn Processor>> {
 
 fn delay(state: &State) -> Option<Box<dyn Processor>> {
     Some(Box::new(stereo_delay::StereoDelay::new(
-        state.get("time_ms")?, state.get("feedback")?, state.get("mix")?,
+        state.get("time_ms")?,
+        state.get("feedback")?,
+        state.get("mix")?,
     )?))
 }
 
@@ -101,9 +173,18 @@ fn reverb(state: &State) -> Option<Box<dyn Processor>> {
 pub fn registry() -> Result<Registry, RegistryError> {
     let mut registry = Registry::default();
     for entry in [
-        Entry { descriptor: &SYNTH, factory: synth },
-        Entry { descriptor: &DELAY, factory: delay },
-        Entry { descriptor: &REVERB, factory: reverb },
+        Entry {
+            descriptor: &SYNTH,
+            factory: synth,
+        },
+        Entry {
+            descriptor: &DELAY,
+            factory: delay,
+        },
+        Entry {
+            descriptor: &REVERB,
+            factory: reverb,
+        },
     ] {
         registry.register(entry)?;
     }
