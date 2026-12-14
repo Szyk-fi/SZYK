@@ -129,3 +129,26 @@ fn cli_export_is_create_only_and_import_requires_explicit_install() {
         package.encode()
     );
 }
+
+#[test]
+fn draft_audition_renders_without_installation_and_refuses_overwrite() {
+    let dir = Dir::new();
+    let source = dir.0.join("draft.rovesrc");
+    let wav = dir.0.join("preview.wav");
+    fs::write(&source, SOURCE).expect("draft");
+    let args = ["author", "audition", source.to_str().expect("path"), "69", wav.to_str().expect("path")];
+    let run = || Command::new(env!("CARGO_BIN_EXE_rove-runtime")).args(args).output().expect("run");
+    let result = run();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let rows = String::from_utf8(result.stdout).expect("text");
+    assert!(rows.starts_with("domain\tcv\npoint\t"));
+    assert_eq!(rows.lines().count(), 251);
+    assert!(rows.lines().skip(1).any(|line| line.split('\t').last().and_then(|v| v.parse::<f32>().ok()).is_some_and(|v| v > 0.5)));
+    let bytes = fs::read(&wav).expect("wav");
+    assert_eq!(&bytes[..4], b"RIFF");
+    assert_eq!(bytes.len(), 44 + 96000 * 4);
+    assert!(bytes[44..].iter().all(|&b| b == 0));
+    assert!(!run().status.success());
+    assert_eq!(fs::read(wav).expect("unchanged"), bytes);
+    assert_eq!(fs::read_dir(&dir.0).expect("files").count(), 2);
+}
