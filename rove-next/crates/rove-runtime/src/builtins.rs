@@ -1,5 +1,6 @@
 //! Initial native apps registered from the verified DSP library.
 use crate::registry::{Entry, Registry, RegistryError, State};
+use crate::signal_apps;
 use rove_audio::{reference_synth::ReferenceSynth, reverb, stereo_delay};
 use rove_core::{Parameter, Scale};
 use rove_sdk::{
@@ -188,5 +189,6 @@ pub fn registry() -> Result<Registry, RegistryError> {
     ] {
         registry.register(entry)?;
     }
+    signal_apps::register(&mut registry)?;
     Ok(registry)
 }

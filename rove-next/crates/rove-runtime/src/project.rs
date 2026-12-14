@@ -1,5 +1,6 @@
 //! Control-plane session model. No real-time graph edits or disk I/O here.
 use crate::registry::{Registry, RegistryError, State};
+use crate::patch::{CvPatch, ModPatch};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type InstanceId = u64;
@@ -23,6 +24,7 @@ pub enum ProjectError {
     Cycle,
     DuplicateInstance,
     InvalidInstanceId,
+    InvalidPatch,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -32,6 +34,8 @@ pub struct Project {
     next_id: InstanceId,
     input: Option<InstanceId>,
     output: Option<InstanceId>,
+    pub(crate) cv: Vec<CvPatch>,
+    pub(crate) modulation: Vec<ModPatch>,
 }
 
 impl Project {
@@ -105,6 +109,9 @@ impl Project {
         if output.is_some_and(|id| !self.instances.contains_key(&id)) {
             return Err(ProjectError::UnknownInstance);
         }
+        if output.and_then(|id| self.state(id)).is_some_and(|s| s.signal_ports().is_some()) {
+            return Err(ProjectError::InvalidDestination);
+        }
         self.output = output;
         Ok(())
     }
@@ -128,6 +135,8 @@ impl Project {
     pub fn remove(&mut self, id: InstanceId) -> Option<State> {
         let state = self.instances.remove(&id)?;
         self.connections.retain(|c| c.from != id && c.to != id);
+        self.cv.retain(|c| c.from != id && c.to != id);
+        self.modulation.retain(|c| c.from != id && c.to != id);
         if self.input == Some(id) {
             self.input = None;
         }
@@ -150,7 +159,7 @@ impl Project {
         if !self.instances.contains_key(&connection.from) {
             return Err(ProjectError::UnknownInstance);
         }
-        if !target.descriptor().audio_input {
+        if self.state(connection.from).is_some_and(|s| s.signal_ports().is_some()) || !target.descriptor().audio_input {
             return Err(ProjectError::InvalidDestination);
         }
         if self

@@ -4,7 +4,7 @@ use rove_sdk::{app::Update, midi::NoteEvent};
 #[test]
 fn registered_apps_have_valid_unique_controls_and_independent_state() {
     let registry = builtins::registry().expect("registry");
-    assert_eq!(registry.descriptors().count(), 3);
+    assert_eq!(registry.descriptors().count(), 4);
     for descriptor in registry.descriptors() {
         descriptor.validate().expect("schema");
         let mut a = registry.defaults(descriptor.id).expect("state");
@@ -53,6 +53,17 @@ fn registered_processors_accept_live_schema_bounds() {
     let registry = builtins::registry().expect("registry");
     for descriptor in registry.descriptors() {
         let state = registry.defaults(descriptor.id).expect("state");
+        if state.signal_ports().is_some() {
+            let mut processor = registry.instantiate_signal(&state).expect("signal processor");
+            processor.prepare(rove_sdk::TARGET).expect("prepare");
+            for control in descriptor.controls {
+                for value in [control.parameter.min, control.parameter.default, control.parameter.max] {
+                    assert!(processor.set_control(control.local_id, value));
+                }
+                assert!(!processor.set_control(control.local_id, f32::NAN));
+            }
+            continue;
+        }
         let mut processor = registry.instantiate(&state).expect("processor");
         processor.prepare(rove_sdk::TARGET).expect("prepare");
         for control in descriptor.controls {

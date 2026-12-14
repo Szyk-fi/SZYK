@@ -1,6 +1,7 @@
 //! Registry and independently owned instance settings.
 use rove_sdk::{
     app::{Descriptor, SchemaError},
+    signal::{Port, SignalProcessor},
     Processor,
 };
 use std::collections::BTreeMap;
@@ -11,6 +12,21 @@ pub type Factory = fn(&State) -> Option<Box<dyn Processor>>;
 pub struct Entry {
     pub descriptor: &'static Descriptor,
     pub factory: Factory,
+}
+
+pub type SignalFactory = fn(&State) -> Option<Box<dyn SignalProcessor>>;
+
+#[derive(Clone, Copy, Debug)]
+pub struct SignalPorts {
+    pub inputs: &'static [Port],
+    pub outputs: &'static [Port],
+}
+
+#[derive(Clone, Copy)]
+pub struct SignalEntry {
+    pub descriptor: &'static Descriptor,
+    pub ports: SignalPorts,
+    pub factory: SignalFactory,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -28,18 +44,24 @@ pub enum RegistryError {
 pub struct State {
     descriptor: &'static Descriptor,
     values: Vec<f32>,
+    ports: Option<SignalPorts>,
 }
 
 impl State {
     fn new(descriptor: &'static Descriptor) -> Self {
         Self {
             descriptor,
+            ports: None,
             values: descriptor
                 .controls
                 .iter()
                 .map(|c| c.parameter.default)
                 .collect(),
         }
+    }
+
+    pub fn signal_ports(&self) -> Option<SignalPorts> {
+        self.ports
     }
 
     pub fn descriptor(&self) -> &'static Descriptor {
@@ -83,23 +105,58 @@ impl State {
 #[derive(Default)]
 pub struct Registry {
     entries: BTreeMap<&'static str, Entry>,
+    signals: BTreeMap<&'static str, SignalEntry>,
 }
 
 impl Registry {
     pub fn register(&mut self, entry: Entry) -> Result<(), RegistryError> {
         entry.descriptor.validate().map_err(RegistryError::Schema)?;
-        if self.entries.contains_key(entry.descriptor.id) {
+        if self.entries.contains_key(entry.descriptor.id) || self.signals.contains_key(entry.descriptor.id) {
             return Err(RegistryError::DuplicateApp);
         }
         self.entries.insert(entry.descriptor.id, entry);
         Ok(())
     }
 
+    pub fn register_signal(&mut self, entry: SignalEntry) -> Result<(), RegistryError> {
+        entry.descriptor.validate().map_err(RegistryError::Schema)?;
+        if self.entries.contains_key(entry.descriptor.id) || self.signals.contains_key(entry.descriptor.id) {
+            return Err(RegistryError::DuplicateApp);
+        }
+        let valid = |ports: &[Port]| ports.len() <= 64 && ports.iter().enumerate().all(|(i, p)| {
+            rove_sdk::app::valid_id(p.id) && !ports[..i].iter().any(|q| q.id == p.id)
+        });
+        if entry.descriptor.audio_input || entry.descriptor.note_input
+            || !valid(entry.ports.inputs) || !valid(entry.ports.outputs)
+        {
+            return Err(RegistryError::Schema(SchemaError::InvalidDescriptor));
+        }
+        self.signals.insert(entry.descriptor.id, entry);
+        Ok(())
+    }
+
+    pub fn instantiate_signal(&self, state: &State) -> Result<Box<dyn SignalProcessor>, RegistryError> {
+        let entry = self.signals.get(state.descriptor.id).ok_or(RegistryError::UnknownApp)?;
+        if !std::ptr::eq(entry.descriptor, state.descriptor) {
+            return Err(RegistryError::FactoryRejected);
+        }
+        let processor = (entry.factory)(state).ok_or(RegistryError::FactoryRejected)?;
+        if processor.inputs() != entry.ports.inputs || processor.outputs() != entry.ports.outputs {
+            return Err(RegistryError::FactoryRejected);
+        }
+        Ok(processor)
+    }
+
     pub fn descriptors(&self) -> impl Iterator<Item = &'static Descriptor> + '_ {
-        self.entries.values().map(|entry| entry.descriptor)
+        self.entries.values().map(|entry| entry.descriptor).chain(self.signals.values().map(|entry| entry.descriptor))
     }
 
     pub fn defaults(&self, id: &str) -> Result<State, RegistryError> {
+        if let Some(entry) = self.signals.get(id) {
+            let mut state = State::new(entry.descriptor);
+            state.ports = Some(entry.ports);
+            return Ok(state);
+        }
         let entry = self.entries.get(id).ok_or(RegistryError::UnknownApp)?;
         Ok(State::new(entry.descriptor))
     }

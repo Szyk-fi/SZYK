@@ -23,6 +23,7 @@ pub enum SessionError {
     InvalidValue,
     UnsupportedNote,
     MissingOutput,
+    CombinedRequired,
 }
 
 struct Input;
@@ -108,6 +109,13 @@ pub fn prepare(
     registry: &Registry,
     config: AudioConfig,
 ) -> Result<PreparedSession, SessionError> {
+    if project.instances().any(|(_, state)| state.signal_ports().is_some()) {
+        return Err(SessionError::CombinedRequired);
+    }
+    prepare_audio(project, registry, config)
+}
+
+pub(crate) fn prepare_audio(project: &Project, registry: &Registry, config: AudioConfig) -> Result<PreparedSession, SessionError> {
     let output = project.output().ok_or(SessionError::MissingOutput)?;
     let mut bindings = Bindings {
         nodes: BTreeMap::new(),
@@ -116,6 +124,7 @@ pub fn prepare(
     let mut processors: Vec<Box<dyn Processor>> = vec![Box::new(Input)];
     let mut routes = Vec::new();
     for (id, state) in project.instances() {
+        if state.signal_ports().is_some() { continue; }
         let node = processors.len();
         let descriptor = state.descriptor();
         processors.push(
