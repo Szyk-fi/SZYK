@@ -2,7 +2,8 @@
 use crate::registry::{Registry, RegistryError, State};
 use rove_audio::output::OutputProtection;
 use rove_sdk::{
-    midi::NoteEvent, percussion::Strike, signal::SignalProcessor, AudioConfig, PrepareError, Processor,
+    midi::NoteEvent, percussion::Strike, signal::SignalProcessor, AudioConfig, PrepareError,
+    Processor,
 };
 
 #[derive(Debug, PartialEq, Eq)]
