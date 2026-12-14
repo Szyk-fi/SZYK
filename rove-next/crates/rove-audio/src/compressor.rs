@@ -30,9 +30,8 @@ impl Settings {
                 (peak / threshold).powf(exponent) as f32
             }
         }))?;
-        let coefficient = |ms: f32| {
-            (1.0 - (-1000.0 / (f64::from(rate) * f64::from(ms))).exp()) as f32
-        };
+        let coefficient =
+            |ms: f32| (1.0 - (-1000.0 / (f64::from(rate) * f64::from(ms))).exp()) as f32;
         Compressor::new(
             curve,
             coefficient(self.attack_ms),

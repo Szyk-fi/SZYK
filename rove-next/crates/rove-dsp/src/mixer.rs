@@ -51,9 +51,7 @@ impl<const N: usize> Mixer<N> {
 
     /// Mute overrides solo. Invalid updates leave all strips unchanged.
     pub fn configure(&mut self, index: usize, settings: StripSettings) -> bool {
-        if !(0.0..=4.0).contains(&settings.gain)
-            || !(-1.0..=1.0).contains(&settings.balance)
-        {
+        if !(0.0..=4.0).contains(&settings.gain) || !(-1.0..=1.0).contains(&settings.balance) {
             return false;
         }
         let Some(strip) = self.strips.get_mut(index) else {
@@ -68,8 +66,12 @@ impl<const N: usize> Mixer<N> {
             } else {
                 s.gain
             };
-            strip.left.set(gain * (1.0 - s.balance.max(0.0)), self.smoothing);
-            strip.right.set(gain * (1.0 + s.balance.min(0.0)), self.smoothing);
+            strip
+                .left
+                .set(gain * (1.0 - s.balance.max(0.0)), self.smoothing);
+            strip
+                .right
+                .set(gain * (1.0 + s.balance.min(0.0)), self.smoothing);
         }
         true
     }

@@ -16,7 +16,11 @@ fn biquad_rejects_unstable_poles_and_matches_impulse() {
 }
 
 fn measure(rate: u32, db: f64, block: usize) -> (Vec<f32>, f64) {
-    let band = Band { hz: 1000.0, q: 1.0, db };
+    let band = Band {
+        hz: 1000.0,
+        q: 1.0,
+        db,
+    };
     let flat = Band { db: 0.0, ..band };
     let mut eq = StereoEq::new([band, flat, flat]);
     eq.prepare(AudioConfig {
@@ -25,7 +29,9 @@ fn measure(rate: u32, db: f64, block: usize) -> (Vec<f32>, f64) {
     })
     .expect("prepare");
     let mut l: Vec<f32> = (0..8192)
-        .map(|i| (core::f64::consts::TAU * 1000.0 * f64::from(i) / f64::from(rate)).sin() as f32 * 0.1)
+        .map(|i| {
+            (core::f64::consts::TAU * 1000.0 * f64::from(i) / f64::from(rate)).sin() as f32 * 0.1
+        })
         .collect();
     let input_power: f64 = l[4096..].iter().map(|&v| f64::from(v).powi(2)).sum();
     let mut r = vec![0.0; l.len()];

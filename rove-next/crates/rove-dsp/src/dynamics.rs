@@ -9,7 +9,9 @@ pub struct GainCurve {
 impl GainCurve {
     pub fn new(values: [f32; CURVE_POINTS]) -> Option<Self> {
         if values.first().copied() != Some(1.0)
-            || values.iter().any(|v| !v.is_finite() || *v <= 0.0 || *v > 1.0)
+            || values
+                .iter()
+                .any(|v| !v.is_finite() || *v <= 0.0 || *v > 1.0)
             || values.windows(2).any(|p| {
                 let [a, b] = p else { return true };
                 b > a

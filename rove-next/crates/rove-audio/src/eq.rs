@@ -65,8 +65,7 @@ impl Processor for StereoEq {
             b.ok_or(PrepareError::InvalidConfig)?,
             c.ok_or(PrepareError::InvalidConfig)?,
         ];
-        self.filters =
-            core::array::from_fn(|_| coefficients.map(Biquad::new));
+        self.filters = core::array::from_fn(|_| coefficients.map(Biquad::new));
         Ok(())
     }
 
