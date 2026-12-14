@@ -1,0 +1,21 @@
+project	url	preliminary_license	disposition	execution_target	capability
+RTNeural	https://github.com/jatinchowdhury18/RTNeural	BSD-3-Clause code	realtime-candidate	bounded CPU inference	neural effects
+NeuralAmpModelerCore	https://github.com/sdatkinson/NeuralAmpModelerCore	MIT code; captures separate	realtime-candidate	bounded CPU inference	amp and pedal capture
+AIDA-X	https://github.com/AidaDSP/AIDA-X	file-level review	reference	bounded CPU inference	model player compatibility
+GuitarML	https://github.com/GuitarML	per-project/model review	reference	bounded CPU inference	amp and pedal modelling
+NeuralNote	https://github.com/DamRsn/NeuralNote	wrapper and weights review	reference	worker	polyphonic audio-to-MIDI
+Basic Pitch	https://github.com/spotify/basic-pitch	Apache-2.0 code; weights and notices review	worker-candidate	CPU/NPU experiment	audio-to-MIDI
+DeepFilterNet	https://github.com/Rikorose/DeepFilterNet	MIT/Apache code; checkpoints require separate confirmation	worker-candidate	buffered CPU/NPU experiment	speech enhancement
+RNNoise	https://github.com/xiph/rnnoise	BSD-3-Clause code; model review	worker-candidate	buffered CPU	speech denoising
+Ultimate Vocal Remover	https://github.com/Anjok07/ultimatevocalremovergui	per-model and dependency review	reference	offline worker	source separation
+audioFlux	https://github.com/libAudioFlux/audioFlux	license and dependency review	worker-candidate	CPU feature extraction	spectral analysis
+nnAudio	https://github.com/KinWaiCheuk/nnAudio	license and dependency review	training-reference	off-device	feature extraction
+SmartCore	https://smartcorelib.org/	license and dependency review	worker-candidate	CPU	sample classification
+RKNN Toolkit2	https://github.com/airockchip/rknn-toolkit2	SDK redistribution and operator review	hardware-experiment	NPU worker	model acceleration
+mi-plaits-dsp-rs	https://github.com/sourcebox/mi-plaits-dsp-rs	MIT code	port-reference	CPU	24 Plaits engines
+Firewheel	https://github.com/BillyDM/Firewheel	license and dependency review	reference	CPU	audio graph and DSP
+FunDSP	https://github.com/SamiPerttu/fundsp	license and dependency review	reference	CPU	Rust DSP building blocks
+HexoDSP	https://github.com/WeirdConstructor/HexoDSP	license and dependency review	reference	CPU	modular graph
+chowdsp_wdf	https://github.com/Chowdhury-DSP/chowdsp_wdf	license and dependency review	reference	CPU	wave digital circuit models
+sst-oscillators-mit	https://github.com/surge-synthesizer/sst-oscillators-mit	verify exact revision and notices	port-reference	CPU	Surge oscillator subset
+RealtimeSanitizer	https://github.com/realtime-sanitizer/rtsan	tool and platform review	test-reference	development only	callback safety

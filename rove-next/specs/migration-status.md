@@ -51,3 +51,5 @@ FM modulation/adapter slice: six upstream LFO shapes, delay and pitch modulation
 FM interchange slice: single/bulk SysEx validation and lossless conversion, offline list/extract/audition CLI, bounded original ROVE AMS approximation. Existing scalar reference fingerprints independently recalculated and matched. No trusted cartridge registration or full DX7 parity claim; full CI remains outstanding.
 
 FM catalog slice: transactional operator/global patch editing, eight original starter recipes, bounded immutable bank library with searchable name/algorithm metadata and identity-checked resolution, offline CLI commands. Source and tests added; actual sound acceptance, native editor and live cartridge gate remain pending.
+
+Owner-supplied Awesome Audio DSP discovery source recorded at exact mirror revision; 20 additional candidates/references in audio-intelligence inventory, including non-generative ML and existing MIT Rust Plaits port. Architecture separates bounded CPU inference from buffered/offline workers and experimental RKNN NPU acceleration. Documentation only; no model, engine, dependency or harness changes. See specs/audio-intelligence.md.

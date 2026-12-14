@@ -37,6 +37,10 @@ Replace the isolated Plaits-first port with a shared upstream DSP program. Prese
 
 Track 30 additional DSP and instrument repositories in migration/open-dsp-inventory.tsv and specs/open-dsp-program.md. Prioritize audited permissive cores, reuse shared utilities, and distinguish native adapter approval, copyleft distribution review and circuit modelling. First non-Mutable slice is the MSFA DX7 bulk patch decoder; complete FM synthesis remains pending.
 
+## Local audio intelligence and additional DSP sources
+
+Use the owner-supplied Awesome Audio DSP catalog as a discovery index. Track the 20 candidates/references in migration/audio-intelligence-inventory.tsv and specs/audio-intelligence.md. Prioritize audio analysis, transcription, neural hardware modelling, speech cleanup and offline separation. Keep NPU experiments outside the callback. Review the existing Rust Plaits port before further duplicate migration. No model or dependency additions without review; resolve existing CI failures first.
+
 ## Next work in dependency order
 
 1. Native startup confirmed by owner. Continue actual Mac lab acceptance for usability, sound, hot-unplug and latency; fix any issues. CI SDK type checking is not a GUI test.
