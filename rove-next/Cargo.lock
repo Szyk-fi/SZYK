@@ -43,6 +43,7 @@ dependencies = [
  "rove-audio",
  "rove-core",
  "rove-sdk",
+ "rove-transport",
 ]
 
 [[package]]

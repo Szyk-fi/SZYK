@@ -1,6 +1,6 @@
 # Owner review: shared transport connection
 
-Status: PROPOSED, not authorized or applied.
+Status: owner explicitly approved the proposed internal dependency, Cargo manifest, lockfile and dependency allowlist changes on 2026-12-14. No external dependencies or other policy changes authorized.
 
 The transport crate already owns the deterministic basic Sequencer and Foundry
 RhythmClock. The audio kit now accepts typed, sample-position percussion
@@ -36,6 +36,4 @@ After owner approval:
    MIDI independence, bounded allocations, failure handling and actual
    audio output. Measure target deadlines separately.
 
-No Cargo manifests, lockfile, harness policies or upstream skill files were
-changed by this preparatory batch. A general "continue" is not explicit
-approval to modify protected files under the repository's AGENTS.md.
+The owner has now explicitly approved the three exact protected-file edits above. The lockfile edge is updated directly because Cargo is unavailable in this editing environment; CI must verify the resolved graph with cargo metadata --locked. No other harness policies or upstream skill files were changed.

@@ -7,5 +7,6 @@ publish.workspace = true
 rove-core = { path = "../rove-core" }
 rove-sdk = { path = "../rove-sdk" }
 rove-audio = { path = "../rove-audio" }
+rove-transport = { path = "../rove-transport" }
 [lints]
 workspace = true

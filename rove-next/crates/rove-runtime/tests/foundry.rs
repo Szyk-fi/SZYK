@@ -86,7 +86,12 @@ fn spatial_live_controls_do_not_reset_running_percussion() {
     .expect("hit");
     let (mut l, mut r) = ([0.0; TARGET.max_frames], [0.0; TARGET.max_frames]);
     host.render(&mut l, &mut r).expect("initial");
-    for (key, value) in [("decay", 0.9), ("tone", 0.2), ("space", 0.8), ("reso_fb", 0.7)] {
+    for (key, value) in [
+        ("decay", 0.9),
+        ("tone", 0.2),
+        ("space", 0.8),
+        ("reso_fb", 0.7),
+    ] {
         host.set(&registry, id, key, value).expect("live");
         host.render(&mut l, &mut r).expect("tail");
         assert!(l.iter().any(|v| v.abs() > 0.0001));

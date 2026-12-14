@@ -17,7 +17,7 @@ allowed = {
     "rove-sdk": {"rove-core"},
     "rove-audio": {"rove-sdk", "rove-dsp", "rove-graph", "rove-bridge", "rtrb"},
     "rtrb": set(),
-    "rove-runtime": {"rove-core", "rove-sdk", "rove-audio"},
+    "rove-runtime": {"rove-core", "rove-sdk", "rove-audio", "rove-transport"},
 }
 # Approved test-only allocator instrumentation. Never permit it in runtime
 # or transitive production dependencies.
