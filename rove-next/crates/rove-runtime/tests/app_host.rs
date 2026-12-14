@@ -263,7 +263,7 @@ fn shared_performance_bus_layers_and_releases_without_following_focus() {
     );
     host.performance_target(b, true).expect("route");
     let saved = rove_runtime::app_host::snapshot::encode(&host).expect("save");
-    let restored = rove_runtime::app_host::snapshot::decode(&f.registry, &f.store, &saved)
-        .expect("restore");
+    let restored =
+        rove_runtime::app_host::snapshot::decode(&f.registry, &f.store, &saved).expect("restore");
     assert!(restored.performance_routes().all(|(_, enabled)| !enabled));
 }

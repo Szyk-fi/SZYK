@@ -76,7 +76,11 @@ impl Host {
             return Err(Error::InvalidPerformance);
         }
         let mut failure = None;
-        for i in self.instances.values_mut().filter(|i| i.performance_enabled) {
+        for i in self
+            .instances
+            .values_mut()
+            .filter(|i| i.performance_enabled)
+        {
             if let Some(engine) = &mut i.engine {
                 if let Err(e) = apply(engine, &self.performance_notes, &notes) {
                     let _ = release(engine);
@@ -91,7 +95,11 @@ impl Host {
 
     pub fn performance_clear(&mut self) -> Result<(), Error> {
         let mut failure = None;
-        for i in self.instances.values_mut().filter(|i| i.performance_enabled) {
+        for i in self
+            .instances
+            .values_mut()
+            .filter(|i| i.performance_enabled)
+        {
             if let Some(engine) = &mut i.engine {
                 if let Err(e) = release(engine) {
                     i.performance_enabled = false;
