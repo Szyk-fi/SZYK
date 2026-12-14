@@ -1,6 +1,9 @@
 //! Bounded cartridge-defined UI pages and straight-line control actions.
 //! The program has no filesystem, network, native code, loops or host calls.
-use crate::{cartridge_art::{Shape, MAX_SHAPES}, registry::State};
+use crate::{
+    cartridge_art::{Shape, MAX_SHAPES},
+    registry::State,
+};
 use rove_sdk::app::{valid_id, Descriptor, Update};
 use std::{
     collections::{BTreeMap, BTreeSet},

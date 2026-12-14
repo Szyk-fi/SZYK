@@ -1,4 +1,8 @@
-use rove_runtime::{author, builtins, cartridge::Cartridge, cartridge_art::{Shape, MAX_SHAPES}};
+use rove_runtime::{
+    author, builtins,
+    cartridge::Cartridge,
+    cartridge_art::{Shape, MAX_SHAPES},
+};
 const PACKAGE: &str = include_str!("../../../cartridges/graphic_poly.roveapp");
 const SOURCE: &str = include_str!("../../../app-maker/examples/graphic_poly.rovesrc");
 
@@ -43,15 +47,41 @@ fn artwork_rejects_bad_geometry_resources_bindings_and_versions() {
     ] {
         assert!(Shape::parse(descriptor, invalid).is_none(), "{invalid}");
     }
-    assert_eq!(Shape::parse(descriptor, "rect 0 0 1000 1000 ABCDEF").expect("boundary").encode(),
-        "rect 0 0 1000 1000 abcdef");
-    let without_art = PACKAGE.lines().filter(|line| !line.starts_with("art ")).collect::<Vec<_>>().join("\n");
+    assert_eq!(
+        Shape::parse(descriptor, "rect 0 0 1000 1000 ABCDEF")
+            .expect("boundary")
+            .encode(),
+        "rect 0 0 1000 1000 abcdef"
+    );
+    let without_art = PACKAGE
+        .lines()
+        .filter(|line| !line.starts_with("art "))
+        .collect::<Vec<_>>()
+        .join("\n");
     assert!(Cartridge::decode(&registry, &without_art).is_err());
     for version in [1, 2, 4] {
-        assert!(Cartridge::decode(&registry, &PACKAGE.replace("ROVE-UI 3", &format!("ROVE-UI {version}"))).is_err());
+        assert!(Cartridge::decode(
+            &registry,
+            &PACKAGE.replace("ROVE-UI 3", &format!("ROVE-UI {version}"))
+        )
+        .is_err());
     }
-    let full = without_art.replace("ROVE-UI 3\n", &format!("ROVE-UI 3\n{}", "art rect 0 0 1 1 000000\n".repeat(MAX_SHAPES)));
-    assert_eq!(Cartridge::decode(&registry, &full).expect("maximum").ui().expect("ui").artwork().len(), MAX_SHAPES);
+    let full = without_art.replace(
+        "ROVE-UI 3\n",
+        &format!(
+            "ROVE-UI 3\n{}",
+            "art rect 0 0 1 1 000000\n".repeat(MAX_SHAPES)
+        ),
+    );
+    assert_eq!(
+        Cartridge::decode(&registry, &full)
+            .expect("maximum")
+            .ui()
+            .expect("ui")
+            .artwork()
+            .len(),
+        MAX_SHAPES
+    );
     let excess = full.replace("ROVE-UI 3\n", "ROVE-UI 3\nart rect 0 0 1 1 000000\n");
     assert!(Cartridge::decode(&registry, &excess).is_err());
 }

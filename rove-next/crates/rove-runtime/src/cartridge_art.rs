@@ -82,7 +82,12 @@ impl Shape {
         if fields.next().is_some() {
             return None;
         }
-        Some(Self { kind, coordinates, rgb, control })
+        Some(Self {
+            kind,
+            coordinates,
+            rgb,
+            control,
+        })
     }
 
     pub fn encode(&self) -> String {
