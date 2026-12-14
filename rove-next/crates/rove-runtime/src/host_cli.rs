@@ -15,6 +15,7 @@ use std::{
 };
 
 mod modulation_catalog;
+mod rhythm_cli;
 use modulation_catalog::modulation_catalog;
 
 pub const USAGE: &str = "host STORE CHECKPOINT_DIR";
@@ -43,6 +44,9 @@ fn command(
     meter: &mut VisualMeter,
     line: &str,
 ) -> Result<String, String> {
+    if line.starts_with("rhythm-") {
+        return rhythm_cli::command(host, line);
+    }
     let fields: Vec<_> = line.split_ascii_whitespace().collect();
     match fields.as_slice() {
         ["launch", package, release] => {

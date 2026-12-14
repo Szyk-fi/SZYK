@@ -86,7 +86,7 @@ impl Host {
     /// Patch sends are protected pre-fader signals; mixer strips affect direct
     /// master contributions only. Suspended sources send silence.
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) -> Result<(), Error> {
-        self.render_inner(left, right, None)
+        self.render_rhythm(left, right)
     }
 
     pub fn accepts_percussion(&self, id: Id) -> bool {
@@ -106,6 +106,9 @@ impl Host {
         id: Id,
         events: &[TimedStrike],
     ) -> Result<(), Error> {
+        if self.rhythm_status().is_some_and(|s| s.running) {
+            return Err(Error::InvalidPerformance);
+        }
         if left.len() != right.len()
             || left.len() > TARGET.max_frames
             || events.len() > MAX_PERCUSSION_STRIKES
@@ -124,7 +127,7 @@ impl Host {
         self.render_inner(left, right, Some((id, events)))
     }
 
-    fn render_inner(
+    pub(super) fn render_inner(
         &mut self,
         left: &mut [f32],
         right: &mut [f32],

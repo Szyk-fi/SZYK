@@ -20,6 +20,7 @@ mod modulation;
 mod monitor;
 mod performance;
 mod routing;
+pub mod rhythm;
 pub mod snapshot;
 pub use modulation::{Modulation, MAX_MODULATIONS};
 pub use monitor::Hear;
@@ -70,6 +71,7 @@ pub struct Host {
     audio_patches: BTreeSet<(Id, Id)>,
     modulations: Vec<Modulation>,
     render_order: Vec<Id>,
+    rhythm: Option<rhythm::Binding>,
 }
 
 impl Host {
@@ -88,6 +90,7 @@ impl Host {
             audio_patches: BTreeSet::new(),
             modulations: Vec::new(),
             render_order: Vec::new(),
+            rhythm: None,
         })
     }
 
@@ -205,6 +208,7 @@ impl Host {
         i.engine = None;
         i.performance_enabled = false;
         i.peak = 0.0;
+        self.invalidate_rhythm(id);
         Ok(())
     }
 
@@ -228,6 +232,7 @@ impl Host {
         self.audio_patches
             .retain(|&(from, to)| from != id && to != id);
         self.render_order.retain(|&node| node != id);
+        self.invalidate_rhythm(id);
         if self.focus == Some(id) {
             self.home();
         }
@@ -271,6 +276,9 @@ impl Host {
             }
         }
         i.state = candidate;
+        if matches!(control.update, Update::Prepare) {
+            self.invalidate_rhythm(id);
+        }
         Ok(())
     }
 
@@ -286,6 +294,7 @@ impl Host {
             i.performance_enabled = false;
         }
         i.state = candidate;
+        self.invalidate_rhythm(id);
         Ok(())
     }
 

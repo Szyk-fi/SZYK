@@ -33,3 +33,5 @@ Foundry live integration seam: typed SDK percussion strike, per-voice pitch/pan 
 Portable rhythm scene slice: fixed-size versioned validated A/B pattern and conductor persistence format, plus shared per-lane cycle phase and running query. No actual file persistence, texture parameters, cartridge binding or live transport connection yet. Exact revision validation pending.
 
 Spatial live-control improvement: room decay/tone/return and resonator feedback now ramp without resetting active voices or delay memory. Room size and resonator pitch remain prepare-time controls. Full shared transport connection remains subject to the separate dependency review.
+
+Foundry live transport slice: approved runtime->transport dependency, shared RhythmClock, one explicit destination, sample-offset rhythm and texture strikes, independent MIDI channel ownership, stopped-state v5 host persistence and trusted control commands. Tests cover audio output, exact generated frame advancement, reproducible textures, invalidation and recovery. No original full-engine reference or physical timing claim; dedicated native editing remains pending.

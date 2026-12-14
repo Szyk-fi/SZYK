@@ -13,11 +13,13 @@ const MAGIC: &str = "ROVE-HOST 1";
 const MAGIC_PATCHES: &str = "ROVE-HOST 2";
 const MAGIC_MODULATION: &str = "ROVE-HOST 3";
 const MAGIC_MONITOR: &str = "ROVE-HOST 4";
+const MAGIC_RHYTHM: &str = "ROVE-HOST 5";
 const MAX_BYTES: usize = MAX_INSTANCES * (2 * cartridge::MAX_BYTES + 512)
     + 512
     + super::MAX_AUDIO_PATCHES * 64
     + super::MAX_MODULATIONS * 256
-    + MAX_INSTANCES * 64;
+    + MAX_INSTANCES * 64
+    + 2048;
 static TEMP: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
@@ -60,7 +62,10 @@ fn chunk<'a>(text: &mut &'a str, length: usize) -> Result<&'a str, Error> {
 pub fn encode(host: &Host) -> Result<String, Error> {
     use std::fmt::Write as _;
     let focus = host.focus.map_or_else(|| "-".into(), |id| id.to_string());
-    let magic = if host
+    let rhythm = host.rhythm_snapshot().map_err(Error::Host)?;
+    let magic = if rhythm.is_some() {
+        MAGIC_RHYTHM
+    } else if host
         .monitors()
         .any(|(_, direct, hear)| !direct || hear != Hear::Processed)
     {
@@ -109,6 +114,9 @@ pub fn encode(host: &Host) -> Result<String, Error> {
             let _ = writeln!(text, "monitor {id} {} {}", u8::from(direct), hear.key());
         }
     }
+    if let Some(rhythm) = rhythm {
+        let _ = writeln!(text, "{rhythm}");
+    }
     text.push_str("end\n");
     if text.len() > MAX_BYTES {
         return Err(Error::Capacity);
@@ -127,6 +135,7 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
         MAGIC_PATCHES => 2,
         MAGIC_MODULATION => 3,
         MAGIC_MONITOR => 4,
+        MAGIC_RHYTHM => 5,
         _ => return Err(Error::Format),
     };
     let next: Id = number(
@@ -199,6 +208,19 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
                 return Err(Error::Format);
             }
             host.monitor(id, flag(direct)?, Hear::parse(hear).ok_or(Error::Format)?)
+                .map_err(Error::Host)?;
+            continue;
+        }
+        if let Some(value) = row.strip_prefix("rhythm ") {
+            if version < 5 || host.rhythm_status().is_some() {
+                return Err(Error::Format);
+            }
+            patch_rows = true;
+            let fields: Vec<_> = value.split(' ').collect();
+            let [id, scene, texture] = fields.as_slice() else {
+                return Err(Error::Format);
+            };
+            host.restore_rhythm(number(id)?, scene, texture)
                 .map_err(Error::Host)?;
             continue;
         }
