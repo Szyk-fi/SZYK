@@ -2,6 +2,7 @@
 //! Integer sample position; tempo changes preserve the current beat.
 pub mod rhythm;
 pub mod rhythm_clock;
+pub mod rhythm_scene;
 pub mod sequencer;
 pub struct Transport {
     rate: u32,

@@ -110,6 +110,18 @@ impl RhythmClock {
         self.clock.beat()
     }
 
+    pub fn running(&self) -> bool {
+        self.running
+    }
+
+    /// The current sample's normalized lane cycle, using the same musical
+    /// position and dominant A/B length as the rhythm generator.
+    pub fn lane_phase(&self, lane: usize) -> Option<f32> {
+        let rhythm = self.pattern.lanes.get(lane)?;
+        let length = rhythm.length(self.pattern.context.morph) as f64;
+        Some(((self.clock.beat() * 4.0 % length) / length) as f32)
+    }
+
     pub fn start(&mut self) {
         if !self.running {
             self.clock.reset();
