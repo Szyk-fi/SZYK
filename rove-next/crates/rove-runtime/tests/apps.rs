@@ -4,13 +4,14 @@ use rove_sdk::{app::Update, midi::NoteEvent};
 #[test]
 fn registered_apps_have_valid_unique_controls_and_independent_state() {
     let registry = builtins::registry().expect("registry");
-    assert_eq!(registry.descriptors().count(), 5);
+    assert_eq!(registry.descriptors().count(), 6);
     for id in [
         "reference_poly",
         "adsr",
         "stereo_delay",
         "stereo_reverb",
         "program_stereo",
+        "foundry_sources",
     ] {
         assert!(registry.defaults(id).is_ok());
     }

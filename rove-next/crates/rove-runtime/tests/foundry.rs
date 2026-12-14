@@ -1,0 +1,34 @@
+use rove_runtime::{app_host::Host, author, builtins, cartridge_store::Store};
+use rove_sdk::{midi::NoteEvent, TARGET};
+use std::fs;
+
+#[test]
+fn partial_foundry_is_a_real_exportable_playable_cartridge() {
+    let registry = builtins::registry().expect("registry");
+    let source = include_str!("../../../migration/foundry_sources.rovesource");
+    let package = author::compile(&registry, source).expect("compile");
+    let report = author::test(&registry, &package).expect("independent audition");
+    assert!(report.peak > 0.01);
+    let dir = std::env::temp_dir().join(format!("rove-foundry-{}", std::process::id()));
+    fs::create_dir(&dir).expect("directory");
+    let store = Store::open(&dir).expect("store");
+    store.install(&registry, &package).expect("install");
+    let mut host = Host::new().expect("host");
+    let id = host
+        .launch(&registry, &store, "foundry_sources_preview", 1)
+        .expect("launch");
+    host.note(
+        id,
+        NoteEvent::On {
+            channel: 0,
+            key: 36,
+            velocity: 127,
+        },
+    )
+    .expect("hit");
+    let (mut l, mut r) = ([0.0; TARGET.max_frames], [0.0; TARGET.max_frames]);
+    host.render(&mut l, &mut r).expect("render");
+    assert!(l.iter().any(|v| v.abs() > 0.001));
+    assert_eq!(l, r);
+    fs::remove_dir_all(dir).expect("cleanup");
+}

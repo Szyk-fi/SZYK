@@ -2,6 +2,7 @@
 pub mod compressor;
 pub mod eq;
 pub mod exchange;
+pub mod foundry;
 pub mod graph;
 pub mod legacy_adsr;
 pub mod output;
