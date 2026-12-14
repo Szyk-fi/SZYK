@@ -61,6 +61,17 @@ final class PreviewModel: ObservableObject {
     @Published var rackRoutes: [String] = []
     var rackMode: Bool { selected?.engine == "rack" || selected?.engine == "arrangement" }
     @Published var controls: [Control] = []
+    @Published var cartridgePages = CartridgePages()
+    @Published var activePage = ""
+    @Published var actionBusy = false
+    private var actionToken: UUID?
+    var visibleControls: [String] {
+        if rackMode { return controls.filter { $0.id.hasPrefix("\(rackModule).") }.map(\.id) }
+        if let page = cartridgePages.pages.first(where: { $0.id == activePage }) {
+            return page.controls
+        }
+        return controls.map(\.id)
+    }
     @Published var points: [Point] = []
     @Published var spectrum: [Double] = []
     @Published var showSpectrum = false
@@ -93,6 +104,10 @@ final class PreviewModel: ObservableObject {
         guard !runtime.isEmpty, !store.isEmpty else {
             throw HostError(message: "Start using run.sh.")
         }
+        return try Self.invoke(runtime: runtime, args: args)
+    }
+
+    private nonisolated static func invoke(runtime: String, args: [String]) throws -> [[String]] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: runtime)
         process.arguments = args
@@ -140,8 +155,18 @@ final class PreviewModel: ObservableObject {
             guard let first = rows.first, first.count == 2, first[0] == "domain" else {
                 throw HostError(message: "Invalid preview descriptor")
             }
+            var layout = CartridgePages()
+            if tile.engine != "rack" && tile.engine != "arrangement" {
+                let uiRows = try run(["preview", "ui", store, tile.id, tile.release])
+                guard let parsed = CartridgePages.parse(uiRows, keys: nextControls.map(\.id)) else {
+                    throw HostError(message: "Invalid cartridge UI contract")
+                }
+                layout = parsed
+            }
             stop()
             selected = tile
+            cartridgePages = layout
+            activePage = layout.pages.first?.id ?? ""
             if tile.engine == "rack" {
                 rackModules = ["Synth", "ADSR", "Delay", "Reverb"].enumerated().map {
                     RackModule(id: String($0.offset), title: $0.element)
@@ -268,6 +293,8 @@ final class PreviewModel: ObservableObject {
     func home() {
         stop()
         selected = nil
+        cartridgePages = CartridgePages()
+        activePage = ""
         points = []
         spectrum = []
         refresh()
@@ -278,6 +305,8 @@ final class PreviewModel: ObservableObject {
     }
 
     func stop() {
+        actionToken = nil
+        actionBusy = false
         stream?.stop()
         stream = nil
         performance.clearAll()
@@ -312,6 +341,43 @@ final class PreviewModel: ObservableObject {
             status = rackMode ? "Rack running • change module views without stopping audio" : "Live preview • tap pads to hold/release • edits apply during playback"
         } catch {
             status = error.localizedDescription
+        }
+    }
+
+    func executeAction(_ action: CartridgeAction) {
+        guard !rackMode, !actionBusy, let tile = selected,
+              cartridgePages.actions.contains(where: { $0.id == action.id }) else { return }
+        let snapshot = controls.map { "\($0.id)=\($0.normalized)" }
+        let args = ["preview", "action", store, tile.id, tile.release, action.id] + snapshot
+        let runtime = self.runtime
+        let token = UUID()
+        actionToken = token
+        actionBusy = true
+        // Bounded control program runs off the UI and audio scheduling thread.
+        // Never apply a stale result after navigation or a competing manual edit.
+        Task { @MainActor [weak self] in
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try Self.invoke(runtime: runtime, args: args) }
+            }.value
+            guard let self, self.actionToken == token else { return }
+            self.actionToken = nil
+            self.actionBusy = false
+            guard self.controls.map({ "\($0.id)=\($0.normalized)" }) == snapshot else {
+                self.status = "Action cancelled because controls changed"
+                return
+            }
+            do {
+                let rows = try result.get()
+                guard let changes = CartridgePages.changes(rows, keys: self.controls.map(\.id)) else {
+                    throw HostError(message: "Invalid cartridge action response")
+                }
+                var candidate = self.controls
+                for index in candidate.indices {
+                    if let value = changes[candidate[index].id] { candidate[index].normalized = value }
+                }
+                self.controls = candidate
+                self.status = "Action: \(action.title)"
+            } catch { self.status = error.localizedDescription }
         }
     }
 
@@ -599,6 +665,20 @@ struct Root: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if model.selected != nil && !model.cartridgePages.pages.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(model.cartridgePages.pages) { page in
+                                Button { model.activePage = page.id } label: {
+                                    Text(page.title.uppercased())
+                                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                        .padding(.horizontal, 18).frame(minHeight: 40)
+                                        .background(model.activePage == page.id ? accent.opacity(0.25) : Color(white: 0.1))
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
                 Text(model.status).font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.secondary).lineLimit(2)
                 Divider()
@@ -692,15 +772,25 @@ struct Root: View {
                         Button("LOAD PRESET") { model.loadPreset() }
                     }.font(.system(size: 11, weight: .medium, design: .monospaced))
                 }
-                ForEach($model.controls) { $control in
-                    if !model.rackMode || control.id.hasPrefix("\(model.rackModule).") {
+                ForEach(model.visibleControls, id: \.self) { key in
+                    if let index = model.controls.firstIndex(where: { $0.id == key }) {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text(control.label)
+                                Text(model.controls[index].label)
                                 Spacer()
-                                Text(control.display).font(.system(size: 11, design: .monospaced))
+                                Text(model.controls[index].display).font(.system(size: 11, design: .monospaced))
                             }
-                            Slider(value: $control.normalized, in: 0...1).tint(accent)
+                            Slider(value: $model.controls[index].normalized, in: 0...1).tint(accent)
+                        }
+                    }
+                }
+                if !model.cartridgePages.actions.isEmpty {
+                    Text("CARTRIDGE ACTIONS").font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 95))], spacing: 8) {
+                        ForEach(model.cartridgePages.actions) { action in
+                            Button(action.title) { model.executeAction(action) }
+                                .disabled(model.actionBusy)
+                                .frame(minHeight: 36)
                         }
                     }
                 }
