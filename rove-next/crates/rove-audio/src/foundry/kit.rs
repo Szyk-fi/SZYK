@@ -232,7 +232,10 @@ impl Processor for Kit {
             let gain = (self.gain.tick() + self.modulation).clamp(0.0, 1.0);
             if let Some(bank) = &mut self.lanes {
                 let samples = std::array::from_fn(|i| {
-                    self.voices[i].iter_mut().map(|slot| slot.voice.tick()).sum()
+                    self.voices[i]
+                        .iter_mut()
+                        .map(|slot| slot.voice.tick())
+                        .sum()
                 });
                 let (a, b) = bank.mix(samples);
                 *l += (a * 0.25).tanh() * gain;

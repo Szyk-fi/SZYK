@@ -24,7 +24,8 @@ const fn control(
             max,
             default,
             scale: Scale::Linear,
-            smoothing_ms: if local_id == kit::GAIN || (local_id >= 32 && (local_id - 32) % 10 >= 6) {
+            smoothing_ms: if local_id == kit::GAIN || (local_id >= 32 && (local_id - 32) % 10 >= 6)
+            {
                 5.0
             } else {
                 0.0
