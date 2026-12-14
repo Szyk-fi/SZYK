@@ -1,0 +1,3 @@
+# Initial project/session model
+
+Control-plane only: up to 256 independent registered app instances, up to 4096 stereo edges, monotonic instance IDs never reused within a session. Removal also removes incident connections. Audio input capability is checked for destinations. Reject unknown nodes, duplicate edges and instantaneous cycles, but accept explicitly delayed feedback. This is deliberately not yet a live DSP graph, project file format, or undo system. Parameters are owned independently; no DSP histories are serialized. Next step: validated project-to-graph compilation and output endpoint selection, then versioned project persistence and transactional restore. Test state isolation, ID lifetime, edge cleanup, endpoint rules and cycles.

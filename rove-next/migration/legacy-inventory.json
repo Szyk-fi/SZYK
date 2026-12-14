@@ -1,0 +1,919 @@
+{
+  "format": 1,
+  "source_commit": "d0447f82cbbedb534c9c98b39a74ec57af035695",
+  "scope": "All tracked root apps/*/manifest.toml files at source commit; not proof of working apps or migration parity.",
+  "apps": [
+    {
+      "id": "acidlab",
+      "manifest": "apps/acidlab/manifest.toml",
+      "manifest_sha": "252542c6754630b6cb3b4c2e1c375fd8d98d639a",
+      "status": "not_assessed"
+    },
+    {
+      "id": "adsr",
+      "manifest": "apps/adsr/manifest.toml",
+      "manifest_sha": "7594ec1c81f92b10f13bb5140eda29959b367672",
+      "status": "not_assessed"
+    },
+    {
+      "id": "amp_neural",
+      "manifest": "apps/amp_neural/manifest.toml",
+      "manifest_sha": "edcb42c50e295d03ea5e5d4363e7db292e33dddb",
+      "status": "not_assessed"
+    },
+    {
+      "id": "analog_drums",
+      "manifest": "apps/analog_drums/manifest.toml",
+      "manifest_sha": "645db4749021552714a731e05762cf2328cb9d42",
+      "status": "not_assessed"
+    },
+    {
+      "id": "arc",
+      "manifest": "apps/arc/manifest.toml",
+      "manifest_sha": "b14ff7f84fb391517b44d0dfcfbbf77905ecdcb1",
+      "status": "not_assessed"
+    },
+    {
+      "id": "arc_knobs",
+      "manifest": "apps/arc_knobs/manifest.toml",
+      "manifest_sha": "65906a561d16ab086af7de67a7398cf1e15a9d33",
+      "status": "not_assessed"
+    },
+    {
+      "id": "arp",
+      "manifest": "apps/arp/manifest.toml",
+      "manifest_sha": "edad2db56d7b4a1c4029618d86f2d32e57478be4",
+      "status": "not_assessed"
+    },
+    {
+      "id": "atlas",
+      "manifest": "apps/atlas/manifest.toml",
+      "manifest_sha": "7b491236117062ac05f5a65d99863b3c677422ef",
+      "status": "not_assessed"
+    },
+    {
+      "id": "beads",
+      "manifest": "apps/beads/manifest.toml",
+      "manifest_sha": "a5d2a4a4969256f0238547e6eeeafeaa814dd0ca",
+      "status": "not_assessed"
+    },
+    {
+      "id": "bebot",
+      "manifest": "apps/bebot/manifest.toml",
+      "manifest_sha": "53736611c9c6fb1d2a8fa58f1dad15e042b5edcc",
+      "status": "not_assessed"
+    },
+    {
+      "id": "bent",
+      "manifest": "apps/bent/manifest.toml",
+      "manifest_sha": "d7e5cee0028cd3bba2ed908c92345091a36b12d2",
+      "status": "not_assessed"
+    },
+    {
+      "id": "biome",
+      "manifest": "apps/biome/manifest.toml",
+      "manifest_sha": "7f56af6f8323eb5ad2c451faa16b58cd16a7b902",
+      "status": "not_assessed"
+    },
+    {
+      "id": "black_hole",
+      "manifest": "apps/black_hole/manifest.toml",
+      "manifest_sha": "8f7adb153a5a0d8bc7875e74ae4d4d144cc6609c",
+      "status": "not_assessed"
+    },
+    {
+      "id": "blades",
+      "manifest": "apps/blades/manifest.toml",
+      "manifest_sha": "e517b4be0edf20bae13f906a145ee769168bb172",
+      "status": "not_assessed"
+    },
+    {
+      "id": "blinds",
+      "manifest": "apps/blinds/manifest.toml",
+      "manifest_sha": "ab25c07bb21a8b5e9576eed38a897541f719b67f",
+      "status": "not_assessed"
+    },
+    {
+      "id": "bloom",
+      "manifest": "apps/bloom/manifest.toml",
+      "manifest_sha": "ee1f041fe91c14033b1e025baa642ed38c09f168",
+      "status": "not_assessed"
+    },
+    {
+      "id": "braids",
+      "manifest": "apps/braids/manifest.toml",
+      "manifest_sha": "09954076280bdd6b8c951339d8cec4eaf91a48e3",
+      "status": "not_assessed"
+    },
+    {
+      "id": "busker",
+      "manifest": "apps/busker/manifest.toml",
+      "manifest_sha": "5a62e4773127cd276a36d34e67f4e9730b8758f0",
+      "status": "not_assessed"
+    },
+    {
+      "id": "cairn",
+      "manifest": "apps/cairn/manifest.toml",
+      "manifest_sha": "ae1d5187e6d792c2be5a415f21644031693ff8b8",
+      "status": "not_assessed"
+    },
+    {
+      "id": "cards",
+      "manifest": "apps/cards/manifest.toml",
+      "manifest_sha": "4a4f04b7e8c151885e208c7d5628721c4ddd1e8a",
+      "status": "not_assessed"
+    },
+    {
+      "id": "chance",
+      "manifest": "apps/chance/manifest.toml",
+      "manifest_sha": "898fd799a4b5afabbb3ecfa00cdb808763ad3d2a",
+      "status": "not_assessed"
+    },
+    {
+      "id": "chipset",
+      "manifest": "apps/chipset/manifest.toml",
+      "manifest_sha": "a76618697f68aea2a9736c811ff24cbe700f2fd3",
+      "status": "not_assessed"
+    },
+    {
+      "id": "chisel",
+      "manifest": "apps/chisel/manifest.toml",
+      "manifest_sha": "593b9cc1cde7eb7d91e35b0172650e8b106cab44",
+      "status": "not_assessed"
+    },
+    {
+      "id": "chop",
+      "manifest": "apps/chop/manifest.toml",
+      "manifest_sha": "60711cd47b4f412c2ffade329368a828b3a32338",
+      "status": "not_assessed"
+    },
+    {
+      "id": "chordsmith",
+      "manifest": "apps/chordsmith/manifest.toml",
+      "manifest_sha": "c5a088c34606e1a00303135d9153fa2885bb6868",
+      "status": "not_assessed"
+    },
+    {
+      "id": "circuits",
+      "manifest": "apps/circuits/manifest.toml",
+      "manifest_sha": "9fa0413f807deadd2cf786d8bb33687c6dea3d03",
+      "status": "not_assessed"
+    },
+    {
+      "id": "clouds",
+      "manifest": "apps/clouds/manifest.toml",
+      "manifest_sha": "7498c3f8f82ffd06583ded87096977a440cab7cd",
+      "status": "not_assessed"
+    },
+    {
+      "id": "colossus",
+      "manifest": "apps/colossus/manifest.toml",
+      "manifest_sha": "b052284dec2f0b9fabee3b6c825efed945f452e6",
+      "status": "not_assessed"
+    },
+    {
+      "id": "compare",
+      "manifest": "apps/compare/manifest.toml",
+      "manifest_sha": "68669b488e20baa71d6ff0668f77a9a3d05c3783",
+      "status": "not_assessed"
+    },
+    {
+      "id": "conductor",
+      "manifest": "apps/conductor/manifest.toml",
+      "manifest_sha": "2d724bd07f1d386fdfa11bb74896586ade3131be",
+      "status": "not_assessed"
+    },
+    {
+      "id": "constellation",
+      "manifest": "apps/constellation/manifest.toml",
+      "manifest_sha": "7cfdd2af6fa0b4a535dc2fc35926faaa2e6e5667",
+      "status": "not_assessed"
+    },
+    {
+      "id": "contour",
+      "manifest": "apps/contour/manifest.toml",
+      "manifest_sha": "ce1ef277726a04aadd57e58716b2f2a1b3dd744e",
+      "status": "not_assessed"
+    },
+    {
+      "id": "controller",
+      "manifest": "apps/controller/manifest.toml",
+      "manifest_sha": "b78dad63798a99dfb32cb161d6ba868a55bc412a",
+      "status": "not_assessed"
+    },
+    {
+      "id": "cv_out",
+      "manifest": "apps/cv_out/manifest.toml",
+      "manifest_sha": "d2775a48e55b2fdf2a43927dd0d86d45209f2463",
+      "status": "not_assessed"
+    },
+    {
+      "id": "cv_tools",
+      "manifest": "apps/cv_tools/manifest.toml",
+      "manifest_sha": "15647ff452e46da09abef6815d46fc2dd2bf902b",
+      "status": "not_assessed"
+    },
+    {
+      "id": "dexed",
+      "manifest": "apps/dexed/manifest.toml",
+      "manifest_sha": "b834f0d7e705ac3a7b41ba38a9e85292aadbf768",
+      "status": "not_assessed"
+    },
+    {
+      "id": "dj",
+      "manifest": "apps/dj/manifest.toml",
+      "manifest_sha": "374ea51abd9d40f3de84f5ae5270f67bd7a8e709",
+      "status": "not_assessed"
+    },
+    {
+      "id": "dread",
+      "manifest": "apps/dread/manifest.toml",
+      "manifest_sha": "5972a22337da31e78c5744ea3e95e0819b4a8257",
+      "status": "not_assessed"
+    },
+    {
+      "id": "dream",
+      "manifest": "apps/dream/manifest.toml",
+      "manifest_sha": "7a360d67f0f32d64f75661866b70bcd9e5d57757",
+      "status": "not_assessed"
+    },
+    {
+      "id": "duet",
+      "manifest": "apps/duet/manifest.toml",
+      "manifest_sha": "0fc20d31895f19f0251ec317e63bcac0a1e0f3a3",
+      "status": "not_assessed"
+    },
+    {
+      "id": "ears",
+      "manifest": "apps/ears/manifest.toml",
+      "manifest_sha": "3e3bdd1678784b7d72a460ae1492066540d38b36",
+      "status": "not_assessed"
+    },
+    {
+      "id": "elements",
+      "manifest": "apps/elements/manifest.toml",
+      "manifest_sha": "fde028f75a9c1b77fa9d0438c49bcab6efecf838",
+      "status": "not_assessed"
+    },
+    {
+      "id": "emcee",
+      "manifest": "apps/emcee/manifest.toml",
+      "manifest_sha": "1973f2005a6db2cd5c943efbe33a3cdf7a7eb94b",
+      "status": "not_assessed"
+    },
+    {
+      "id": "encore",
+      "manifest": "apps/encore/manifest.toml",
+      "manifest_sha": "b6364926f371510fe7c2d4e4d62e1ca32ce8f62b",
+      "status": "not_assessed"
+    },
+    {
+      "id": "etch",
+      "manifest": "apps/etch/manifest.toml",
+      "manifest_sha": "b5af82980bdc1c1ec8014808f8c56c745ea1a3fb",
+      "status": "not_assessed"
+    },
+    {
+      "id": "fathom",
+      "manifest": "apps/fathom/manifest.toml",
+      "manifest_sha": "855c2b7cd1be91a9057c265a7306da027bb370e2",
+      "status": "not_assessed"
+    },
+    {
+      "id": "field",
+      "manifest": "apps/field/manifest.toml",
+      "manifest_sha": "21798958f645e33b043ac98619862f59cb28fe7e",
+      "status": "not_assessed"
+    },
+    {
+      "id": "files",
+      "manifest": "apps/files/manifest.toml",
+      "manifest_sha": "b2b46a5971ea5f6b03ce1d037470f3a2b1db8877",
+      "status": "not_assessed"
+    },
+    {
+      "id": "flock",
+      "manifest": "apps/flock/manifest.toml",
+      "manifest_sha": "8fae2407d2e671956e2cf3a038b8021da0265180",
+      "status": "not_assessed"
+    },
+    {
+      "id": "foundry",
+      "manifest": "apps/foundry/manifest.toml",
+      "manifest_sha": "c7b99d90d6da19ccc41b887c8b9538d0ba0ba531",
+      "status": "not_assessed"
+    },
+    {
+      "id": "frames",
+      "manifest": "apps/frames/manifest.toml",
+      "manifest_sha": "ce7b6f425c30d664c1d21fd7cb6f2ebaf95d6d40",
+      "status": "not_assessed"
+    },
+    {
+      "id": "gearbox",
+      "manifest": "apps/gearbox/manifest.toml",
+      "manifest_sha": "48e98d67e2a1a3178f9f055fad68e7a111f14bd8",
+      "status": "not_assessed"
+    },
+    {
+      "id": "gesture",
+      "manifest": "apps/gesture/manifest.toml",
+      "manifest_sha": "b7ddc994645b6cc4978c52c6f6887ab055b3d873",
+      "status": "not_assessed"
+    },
+    {
+      "id": "graft",
+      "manifest": "apps/graft/manifest.toml",
+      "manifest_sha": "731eada8b966d5b8776bb74132149b20f55947a3",
+      "status": "not_assessed"
+    },
+    {
+      "id": "grid",
+      "manifest": "apps/grid/manifest.toml",
+      "manifest_sha": "7f44468a9d55dee9f819afbcaf128c2538237244",
+      "status": "not_assessed"
+    },
+    {
+      "id": "hydra",
+      "manifest": "apps/hydra/manifest.toml",
+      "manifest_sha": "2ea097a1fb9fc3069f74e656f87c4503d22c399f",
+      "status": "not_assessed"
+    },
+    {
+      "id": "june60",
+      "manifest": "apps/june60/manifest.toml",
+      "manifest_sha": "854ddbfd06002c49c4319b0e8f7bb0e9b5c6c5a7",
+      "status": "not_assessed"
+    },
+    {
+      "id": "kepler",
+      "manifest": "apps/kepler/manifest.toml",
+      "manifest_sha": "a919ab49f06c6052957426060cec726409d7a1f2",
+      "status": "not_assessed"
+    },
+    {
+      "id": "keyboard",
+      "manifest": "apps/keyboard/manifest.toml",
+      "manifest_sha": "f9f614efbac805243f2bd2f0fc1d99b748090098",
+      "status": "not_assessed"
+    },
+    {
+      "id": "kinks",
+      "manifest": "apps/kinks/manifest.toml",
+      "manifest_sha": "ba295ff79040c1a365c370e31b8cba9bd7672c50",
+      "status": "not_assessed"
+    },
+    {
+      "id": "ledger",
+      "manifest": "apps/ledger/manifest.toml",
+      "manifest_sha": "540dbdbee1c0da2f0e99c58e6af600474424db85",
+      "status": "not_assessed"
+    },
+    {
+      "id": "leviathan",
+      "manifest": "apps/leviathan/manifest.toml",
+      "manifest_sha": "2f192e6e8de13c1f483bebfd7e44ec0772457805",
+      "status": "not_assessed"
+    },
+    {
+      "id": "links",
+      "manifest": "apps/links/manifest.toml",
+      "manifest_sha": "0b28db7ecbbdeb7f384ba1279bd62bb5bf7e4e92",
+      "status": "not_assessed"
+    },
+    {
+      "id": "liquid_light",
+      "manifest": "apps/liquid_light/manifest.toml",
+      "manifest_sha": "445ea42f089961d258373d5956f807260a54b982",
+      "status": "not_assessed"
+    },
+    {
+      "id": "loom",
+      "manifest": "apps/loom/manifest.toml",
+      "manifest_sha": "6448120067d34e77b0aa7f1cab5433eb496236ed",
+      "status": "not_assessed"
+    },
+    {
+      "id": "looper",
+      "manifest": "apps/looper/manifest.toml",
+      "manifest_sha": "29475ecf421b8e855598bc6a4dd68c92603bf9a5",
+      "status": "not_assessed"
+    },
+    {
+      "id": "marbles",
+      "manifest": "apps/marbles/manifest.toml",
+      "manifest_sha": "7b793b9185b2bbca742c3284d91ee84603e3df9c",
+      "status": "not_assessed"
+    },
+    {
+      "id": "master",
+      "manifest": "apps/master/manifest.toml",
+      "manifest_sha": "ea38cdf96f668a9ca888d0c4d4eb2abc8530597b",
+      "status": "not_assessed"
+    },
+    {
+      "id": "membrane",
+      "manifest": "apps/membrane/manifest.toml",
+      "manifest_sha": "f1080e9f8f07879fbdc616d3830a0d0ac0b25b80",
+      "status": "not_assessed"
+    },
+    {
+      "id": "memories",
+      "manifest": "apps/memories/manifest.toml",
+      "manifest_sha": "63f6a700129c61fabe58f9179ec60a741b84ef38",
+      "status": "not_assessed"
+    },
+    {
+      "id": "midi_learn",
+      "manifest": "apps/midi_learn/manifest.toml",
+      "manifest_sha": "3a3e65724b87b61cc0190f33c77f70b7250e3d78",
+      "status": "not_assessed"
+    },
+    {
+      "id": "milk",
+      "manifest": "apps/milk/manifest.toml",
+      "manifest_sha": "ed5b669e576501963fa3c81cf426275d56a947f5",
+      "status": "not_assessed"
+    },
+    {
+      "id": "mixer",
+      "manifest": "apps/mixer/manifest.toml",
+      "manifest_sha": "1672713791b04330545df2eb208d30c7e7726087",
+      "status": "not_assessed"
+    },
+    {
+      "id": "monolith",
+      "manifest": "apps/monolith/manifest.toml",
+      "manifest_sha": "fd9e9575c5a067929a6ed73a3a80c278f1ebb289",
+      "status": "not_assessed"
+    },
+    {
+      "id": "monsoon",
+      "manifest": "apps/monsoon/manifest.toml",
+      "manifest_sha": "826d125d26ec0c70ef69bf76e16e698d588b8e79",
+      "status": "not_assessed"
+    },
+    {
+      "id": "mouth_drums",
+      "manifest": "apps/mouth_drums/manifest.toml",
+      "manifest_sha": "945e2a2ec6b29d53dbf456969f0d9f087d2be409",
+      "status": "not_assessed"
+    },
+    {
+      "id": "murmur",
+      "manifest": "apps/murmur/manifest.toml",
+      "manifest_sha": "236ad0eb3af986e4b865c98da11dc20c29a194f9",
+      "status": "not_assessed"
+    },
+    {
+      "id": "natural_gate",
+      "manifest": "apps/natural_gate/manifest.toml",
+      "manifest_sha": "a859fa2d00f44de60d20b7393f0692881bc5aaa5",
+      "status": "not_assessed"
+    },
+    {
+      "id": "nebula",
+      "manifest": "apps/nebula/manifest.toml",
+      "manifest_sha": "3b354431541b941a4e8810c1a694ffee919262a7",
+      "status": "not_assessed"
+    },
+    {
+      "id": "norns",
+      "manifest": "apps/norns/manifest.toml",
+      "manifest_sha": "8228e8205e2199fef6553a30c6a81bffa2953a64",
+      "status": "not_assessed"
+    },
+    {
+      "id": "now_playing",
+      "manifest": "apps/now_playing/manifest.toml",
+      "manifest_sha": "26a0f6b2dca7c26c75656315727c3e8516366d6f",
+      "status": "not_assessed"
+    },
+    {
+      "id": "oc",
+      "manifest": "apps/oc/manifest.toml",
+      "manifest_sha": "d58bc7171449d405a26655ab36a208cd6980633a",
+      "status": "not_assessed"
+    },
+    {
+      "id": "orbit",
+      "manifest": "apps/orbit/manifest.toml",
+      "manifest_sha": "6b8b41744feeaf92fbe3fd618a10d1286833c8aa",
+      "status": "not_assessed"
+    },
+    {
+      "id": "orca",
+      "manifest": "apps/orca/manifest.toml",
+      "manifest_sha": "7e818872f11ffeab63e3f8a0ae0341396503cf6a",
+      "status": "not_assessed"
+    },
+    {
+      "id": "orrery",
+      "manifest": "apps/orrery/manifest.toml",
+      "manifest_sha": "964f44623efc9755bf3bb82dd9879564feb9faab",
+      "status": "not_assessed"
+    },
+    {
+      "id": "ostinato",
+      "manifest": "apps/ostinato/manifest.toml",
+      "manifest_sha": "b41008ff9d0489ecb01ae7dbefc85eee0026ee95",
+      "status": "not_assessed"
+    },
+    {
+      "id": "pads",
+      "manifest": "apps/pads/manifest.toml",
+      "manifest_sha": "6ef665a8d81cd4f423ed98470e19223268454292",
+      "status": "not_assessed"
+    },
+    {
+      "id": "pams",
+      "manifest": "apps/pams/manifest.toml",
+      "manifest_sha": "1eac1b7145ba7d03e1b7323b4f67f2ce07e1a96a",
+      "status": "not_assessed"
+    },
+    {
+      "id": "patina",
+      "manifest": "apps/patina/manifest.toml",
+      "manifest_sha": "a9e50a6fde258c5ddd478b344d3a0d049acee05b",
+      "status": "not_assessed"
+    },
+    {
+      "id": "peaks",
+      "manifest": "apps/peaks/manifest.toml",
+      "manifest_sha": "d75a89d8f4b6c10992141b2cbb229e58a1e41508",
+      "status": "not_assessed"
+    },
+    {
+      "id": "pedalboard",
+      "manifest": "apps/pedalboard/manifest.toml",
+      "manifest_sha": "d0afe4dedf4b4f5e51ce7cb85b6d419fdaf544a5",
+      "status": "not_assessed"
+    },
+    {
+      "id": "phrase",
+      "manifest": "apps/phrase/manifest.toml",
+      "manifest_sha": "b758ce30ae14a731f0f1f1b6439e8b33d2f09c07",
+      "status": "not_assessed"
+    },
+    {
+      "id": "plaits",
+      "manifest": "apps/plaits/manifest.toml",
+      "manifest_sha": "f74e4797faa7abefc7951e9b4cf022eab1fbbd82",
+      "status": "not_assessed"
+    },
+    {
+      "id": "plate",
+      "manifest": "apps/plate/manifest.toml",
+      "manifest_sha": "bf2260bf4114b48b4994a6c5ca199c9ad78de49d",
+      "status": "not_assessed"
+    },
+    {
+      "id": "podcast",
+      "manifest": "apps/podcast/manifest.toml",
+      "manifest_sha": "0aa1c404d85fc175848c779786675229c3a16433",
+      "status": "not_assessed"
+    },
+    {
+      "id": "pomplemouse",
+      "manifest": "apps/pomplemouse/manifest.toml",
+      "manifest_sha": "b2950f712fbfdc4afbae311166cce17e0d07a4bb",
+      "status": "not_assessed"
+    },
+    {
+      "id": "prism_3d",
+      "manifest": "apps/prism_3d/manifest.toml",
+      "manifest_sha": "a8717f6fe055a122b5cd942196757381802e73f1",
+      "status": "not_assessed"
+    },
+    {
+      "id": "probe",
+      "manifest": "apps/probe/manifest.toml",
+      "manifest_sha": "14fabb84d0f9d683c1228811413d5abfb60eb64c",
+      "status": "not_assessed"
+    },
+    {
+      "id": "projects",
+      "manifest": "apps/projects/manifest.toml",
+      "manifest_sha": "88c4469b9b4536707e9c1eb23745db3e574748de",
+      "status": "not_assessed"
+    },
+    {
+      "id": "prophet",
+      "manifest": "apps/prophet/manifest.toml",
+      "manifest_sha": "e6a882fbd99ab2b22087ae13ef0c69453d2479a1",
+      "status": "not_assessed"
+    },
+    {
+      "id": "psyche",
+      "manifest": "apps/psyche/manifest.toml",
+      "manifest_sha": "67ebf9abf6de3057ebe6a16374755a8cccb02827",
+      "status": "not_assessed"
+    },
+    {
+      "id": "radio",
+      "manifest": "apps/radio/manifest.toml",
+      "manifest_sha": "dd0a84ae67c35f2ccb9743c81f8f96bc9026e115",
+      "status": "not_assessed"
+    },
+    {
+      "id": "retro",
+      "manifest": "apps/retro/manifest.toml",
+      "manifest_sha": "8673ab85e338501dbe33f5cb284934f8f5ebdbf4",
+      "status": "not_assessed"
+    },
+    {
+      "id": "rings",
+      "manifest": "apps/rings/manifest.toml",
+      "manifest_sha": "de9ff1eecee807439aa382e352aea49fb0c76553",
+      "status": "not_assessed"
+    },
+    {
+      "id": "ripples",
+      "manifest": "apps/ripples/manifest.toml",
+      "manifest_sha": "37078d16100865033894ef01b9316ab3152a0b98",
+      "status": "not_assessed"
+    },
+    {
+      "id": "runnel",
+      "manifest": "apps/runnel/manifest.toml",
+      "manifest_sha": "79c3d32976ab87a50fb199fa728a6d5a17ebb730",
+      "status": "not_assessed"
+    },
+    {
+      "id": "sample_hunter",
+      "manifest": "apps/sample_hunter/manifest.toml",
+      "manifest_sha": "7091b74fae01012525def5815fde12a9e4eaee8b",
+      "status": "not_assessed"
+    },
+    {
+      "id": "sampler",
+      "manifest": "apps/sampler/manifest.toml",
+      "manifest_sha": "4469681164aa071df08e43ed40eb3dbea30a891a",
+      "status": "not_assessed"
+    },
+    {
+      "id": "samples",
+      "manifest": "apps/samples/manifest.toml",
+      "manifest_sha": "749f47b555dc6b198d639210641a0bf8a2555e40",
+      "status": "not_assessed"
+    },
+    {
+      "id": "scale_snap",
+      "manifest": "apps/scale_snap/manifest.toml",
+      "manifest_sha": "08b6ad78fad2f8f7212dc05173d318025f4a2d12",
+      "status": "not_assessed"
+    },
+    {
+      "id": "scope",
+      "manifest": "apps/scope/manifest.toml",
+      "manifest_sha": "3caf73bbc2a3b5fb9b991b582c19e9deb8610eda",
+      "status": "not_assessed"
+    },
+    {
+      "id": "scribble",
+      "manifest": "apps/scribble/manifest.toml",
+      "manifest_sha": "5e73cc7b8f19bbf302699fa6d90ae74ecdf8f214",
+      "status": "not_assessed"
+    },
+    {
+      "id": "settings",
+      "manifest": "apps/settings/manifest.toml",
+      "manifest_sha": "3ec2c5cd7d3740440e3a264e6e747ac801b3ecf1",
+      "status": "not_assessed"
+    },
+    {
+      "id": "shades",
+      "manifest": "apps/shades/manifest.toml",
+      "manifest_sha": "0707e270e17d20d2e8803dc7774e13213e2928fe",
+      "status": "not_assessed"
+    },
+    {
+      "id": "shelves",
+      "manifest": "apps/shelves/manifest.toml",
+      "manifest_sha": "31a536a15d560b324be93dacb0c8a263ece26df5",
+      "status": "not_assessed"
+    },
+    {
+      "id": "singularity",
+      "manifest": "apps/singularity/manifest.toml",
+      "manifest_sha": "68540826e8e987cf78874b8ac665d3957885a7c3",
+      "status": "not_assessed"
+    },
+    {
+      "id": "skyveil",
+      "manifest": "apps/skyveil/manifest.toml",
+      "manifest_sha": "63761bac05ee10ba938194b7c1cf77996377d72d",
+      "status": "not_assessed"
+    },
+    {
+      "id": "slicer",
+      "manifest": "apps/slicer/manifest.toml",
+      "manifest_sha": "2f079d585c3f8044083fea9d9932f2d4fa9a46b0",
+      "status": "not_assessed"
+    },
+    {
+      "id": "sorter",
+      "manifest": "apps/sorter/manifest.toml",
+      "manifest_sha": "f746fd7be13b155ca2c98a19ee3905bd3158bd4a",
+      "status": "not_assessed"
+    },
+    {
+      "id": "soundfont",
+      "manifest": "apps/soundfont/manifest.toml",
+      "manifest_sha": "448b26cbb0cd6dd4487c5c2380ada49fcef1d05d",
+      "status": "not_assessed"
+    },
+    {
+      "id": "stages",
+      "manifest": "apps/stages/manifest.toml",
+      "manifest_sha": "a85daef66ef81c9c55f29355b3b97133e52b6308",
+      "status": "not_assessed"
+    },
+    {
+      "id": "starlab",
+      "manifest": "apps/starlab/manifest.toml",
+      "manifest_sha": "487e7c47e77be39db578bbcf27eb393ff669bea8",
+      "status": "not_assessed"
+    },
+    {
+      "id": "strange",
+      "manifest": "apps/strange/manifest.toml",
+      "manifest_sha": "6412ce9872191d56ab599f24f8de453f72cf6b1a",
+      "status": "not_assessed"
+    },
+    {
+      "id": "streams",
+      "manifest": "apps/streams/manifest.toml",
+      "manifest_sha": "e5294cd96220755fcf11f62840b74eba9be8ce41",
+      "status": "not_assessed"
+    },
+    {
+      "id": "studio",
+      "manifest": "apps/studio/manifest.toml",
+      "manifest_sha": "190cd32c886394a454587841f4e3675502bf03cd",
+      "status": "not_assessed"
+    },
+    {
+      "id": "super_synth",
+      "manifest": "apps/super_synth/manifest.toml",
+      "manifest_sha": "c967c3c67df13a321627965e8fa2dd20d8810145",
+      "status": "not_assessed"
+    },
+    {
+      "id": "swarm",
+      "manifest": "apps/swarm/manifest.toml",
+      "manifest_sha": "10cd486a6f568b9b10033b5a761b2f7d83b2cc53",
+      "status": "not_assessed"
+    },
+    {
+      "id": "sweep",
+      "manifest": "apps/sweep/manifest.toml",
+      "manifest_sha": "e1a62cd675bfd5b35f692168a29e501d6637caa0",
+      "status": "not_assessed"
+    },
+    {
+      "id": "sylph",
+      "manifest": "apps/sylph/manifest.toml",
+      "manifest_sha": "5a9b31633500e82191d6dbf5b0f5a590d236b080",
+      "status": "not_assessed"
+    },
+    {
+      "id": "synth_host",
+      "manifest": "apps/synth_host/manifest.toml",
+      "manifest_sha": "9072f826993f376e15bd78686f956f11630086dc",
+      "status": "not_assessed"
+    },
+    {
+      "id": "tank",
+      "manifest": "apps/tank/manifest.toml",
+      "manifest_sha": "e0f8e3899db10905afced8d845194cf03bf3a8f4",
+      "status": "not_assessed"
+    },
+    {
+      "id": "tectonic",
+      "manifest": "apps/tectonic/manifest.toml",
+      "manifest_sha": "4e86cea7da557f49779057d59d42d756d30aba2f",
+      "status": "not_assessed"
+    },
+    {
+      "id": "tempo",
+      "manifest": "apps/tempo/manifest.toml",
+      "manifest_sha": "d65c01e6bf465e9b9f68463ef222b4a0bc0556d4",
+      "status": "not_assessed"
+    },
+    {
+      "id": "terrain",
+      "manifest": "apps/terrain/manifest.toml",
+      "manifest_sha": "af4bb3c8559d348aa13dc6b112ea3f85fb4484c8",
+      "status": "not_assessed"
+    },
+    {
+      "id": "tessera",
+      "manifest": "apps/tessera/manifest.toml",
+      "manifest_sha": "7ef32601a68d55c347597e016286fb9b1a163232",
+      "status": "not_assessed"
+    },
+    {
+      "id": "theremin",
+      "manifest": "apps/theremin/manifest.toml",
+      "manifest_sha": "0449d70fb342bb585582831f5574ce36fde9901f",
+      "status": "not_assessed"
+    },
+    {
+      "id": "throat",
+      "manifest": "apps/throat/manifest.toml",
+      "manifest_sha": "9a08ed33262fb3d24d6711c9d05f463cfd3a1a1d",
+      "status": "not_assessed"
+    },
+    {
+      "id": "tidepool",
+      "manifest": "apps/tidepool/manifest.toml",
+      "manifest_sha": "f796a7e1505e13459a022d9023f5c786c2ad4178",
+      "status": "not_assessed"
+    },
+    {
+      "id": "tides",
+      "manifest": "apps/tides/manifest.toml",
+      "manifest_sha": "acff3d38fa4595a43498e227326887a4e4318533",
+      "status": "not_assessed"
+    },
+    {
+      "id": "tides1",
+      "manifest": "apps/tides1/manifest.toml",
+      "manifest_sha": "dcb3f2e049dec46c9e3e00bf91120d5e9669807d",
+      "status": "not_assessed"
+    },
+    {
+      "id": "tinkertone",
+      "manifest": "apps/tinkertone/manifest.toml",
+      "manifest_sha": "6464e494fb343b6b453ccbe80c250aaf43cbab2e",
+      "status": "not_assessed"
+    },
+    {
+      "id": "trellis",
+      "manifest": "apps/trellis/manifest.toml",
+      "manifest_sha": "0815e92f11f7d7ea4c90af8bd9df2ffc0ea40da9",
+      "status": "not_assessed"
+    },
+    {
+      "id": "tuner",
+      "manifest": "apps/tuner/manifest.toml",
+      "manifest_sha": "13ba956abb660192e283852e18b3376a113ca951",
+      "status": "not_assessed"
+    },
+    {
+      "id": "turing_machine",
+      "manifest": "apps/turing_machine/manifest.toml",
+      "manifest_sha": "66ba578d28c63108cf7cb7ff1af89a0d3f3c43a0",
+      "status": "not_assessed"
+    },
+    {
+      "id": "vantage",
+      "manifest": "apps/vantage/manifest.toml",
+      "manifest_sha": "0391ef41d8dea4598cb2a28c29946dfdd3d81d6f",
+      "status": "not_assessed"
+    },
+    {
+      "id": "vector_filter",
+      "manifest": "apps/vector_filter/manifest.toml",
+      "manifest_sha": "176c760a19fd7a190da2cf7806d224f28dfe8d63",
+      "status": "not_assessed"
+    },
+    {
+      "id": "veils",
+      "manifest": "apps/veils/manifest.toml",
+      "manifest_sha": "3f802c48b28057dc2fd6b664eee90d415f43b604",
+      "status": "not_assessed"
+    },
+    {
+      "id": "vistas",
+      "manifest": "apps/vistas/manifest.toml",
+      "manifest_sha": "291fe37b25e43820cc01493376a39cf23c91330a",
+      "status": "not_assessed"
+    },
+    {
+      "id": "vocoder",
+      "manifest": "apps/vocoder/manifest.toml",
+      "manifest_sha": "2e84c237497cbd21f92ed1bf00f3b457ca046a5e",
+      "status": "not_assessed"
+    },
+    {
+      "id": "warps",
+      "manifest": "apps/warps/manifest.toml",
+      "manifest_sha": "33d36f23104c26c025c43dc0ec88be78de2b4448",
+      "status": "not_assessed"
+    },
+    {
+      "id": "weave",
+      "manifest": "apps/weave/manifest.toml",
+      "manifest_sha": "f5dca534e8e08aed958add00cca7a125986fc398",
+      "status": "not_assessed"
+    },
+    {
+      "id": "yarns",
+      "manifest": "apps/yarns/manifest.toml",
+      "manifest_sha": "2493b2d686f8669c731d3bf0ce29719fb899be75",
+      "status": "not_assessed"
+    }
+  ]
+}
