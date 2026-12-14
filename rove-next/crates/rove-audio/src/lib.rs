@@ -3,6 +3,7 @@ pub mod compressor;
 pub mod eq;
 pub mod exchange;
 pub mod graph;
+pub mod legacy_adsr;
 pub mod output;
 pub mod reference_render;
 pub mod reference_synth;

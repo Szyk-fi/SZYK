@@ -12,6 +12,7 @@ pub mod biquad;
 pub mod delay;
 pub mod dynamics;
 pub mod envelope;
+pub mod exponential_envelope;
 pub mod filter;
 pub mod lfo;
 pub mod meter;

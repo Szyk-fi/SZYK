@@ -1,6 +1,7 @@
 //! Trusted processor interface. Preparation is outside the callback.
 pub mod app;
 pub mod midi;
+pub mod signal;
 pub use rove_core::Parameter;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

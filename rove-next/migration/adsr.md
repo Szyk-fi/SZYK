@@ -1,0 +1,7 @@
+# ADSR migration — DSP adapter implemented, not complete
+
+Source: dce00b1e838ce148831061881864b74ea2d6526b; apps/adsr/manifest.toml blob 7594ec1c81f92b10f13bb5140eda29959b367672; src/apps/adsr.rs blob 03531bc39dbf01f436919001d09c1921b572c0d1.
+
+Original normalized controls: attack .30 (1 ms–4 s), decay .55 (5 ms–4 s), sustain .70, release .55 (5 ms–8 s); logarithmic time spans. Gate and Trig inputs; signed additive CV on all four dials; unipolar Envelope output. Attack aims at 1.3, decay/release coefficient uses 4.6, legacy settle thresholds .0005/.0001. Gate takes precedence over trigger, gate fall releases, trigger alone runs one shot. Retrigger starts at current level. Manual pad gate ORs with patched gate. Legacy observes gate edges once per block; new adapter observes per sample (intentional improvement).
+
+The DSP adapter precomputes 16,385 coefficients per time control at prepare, interpolates per sample, and uses the legacy recurrence. Tests compare against the original formula with a numerical tolerance, rather than claim bit equality. Legacy UI: four sliders and values, selected row, 0.02 knob increments, reset, manual PAD 1 and live graphical envelope/level. These UI actions, native app registration in the runtime CV catalogue, project persistence of CV patches, cross-domain audio modulation and legacy saved-state migration remain outstanding. Keep legacy inventory status incomplete until these are verified.
