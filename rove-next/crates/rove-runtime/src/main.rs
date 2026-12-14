@@ -1,6 +1,7 @@
 mod arrangement_cli;
 mod author_cli;
 mod cartridge_cli;
+mod host_cli;
 mod preview_cli;
 use rove_runtime::builtins;
 use std::process::ExitCode;
@@ -19,13 +20,15 @@ fn main() -> ExitCode {
             "author" => author_cli::run(&registry, rest),
             "cartridge" => cartridge_cli::run(&registry, rest),
             "arrangement" => arrangement_cli::run(&registry, rest),
+            "host" => host_cli::run(&registry, rest),
             "preview" => preview_cli::run(&registry, rest),
             _ => Err(format!(
-                "{}\n{}\n{}\n{}",
+                "{}\n{}\n{}\n{}\n{}",
                 cartridge_cli::USAGE,
                 preview_cli::USAGE,
                 arrangement_cli::USAGE,
-                author_cli::USAGE
+                author_cli::USAGE,
+                host_cli::USAGE
             )),
         };
         return match result {

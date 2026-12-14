@@ -1,4 +1,5 @@
 //! Control-plane application infrastructure. No device or UI host yet.
+pub mod app_host;
 pub mod arrangement;
 pub mod arrangement_file;
 pub mod audition;
