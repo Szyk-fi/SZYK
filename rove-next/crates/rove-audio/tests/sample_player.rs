@@ -6,7 +6,11 @@ use rove_audio::{
 use rove_sdk::{midi::NoteEvent, Processor, TARGET};
 
 fn on(key: u8, velocity: u8) -> NoteEvent {
-    NoteEvent::On { channel: 0, key, velocity }
+    NoteEvent::On {
+        channel: 0,
+        key,
+        velocity,
+    }
 }
 
 fn off(key: u8) -> NoteEvent {
@@ -15,8 +19,8 @@ fn off(key: u8) -> NoteEvent {
 
 #[test]
 fn wav_roundtrip_rejects_truncation_and_duplicate_data() {
-    let render = StereoRender::from_channels(48000, vec![0.5, -0.5], vec![-0.25, 0.25])
-        .expect("render");
+    let render =
+        StereoRender::from_channels(48000, vec![0.5, -0.5], vec![-0.25, 0.25]).expect("render");
     let mut wav = Vec::new();
     render.write_wav(&mut wav).expect("wav");
     let sound = sample::decode(&wav).expect("decode");
@@ -35,8 +39,11 @@ fn wav_roundtrip_rejects_truncation_and_duplicate_data() {
 }
 
 fn player(mode: Mode) -> SamplePlayer {
-    let sound = Sample::new(48000, vec![[0.0, 0.0], [0.25, -0.25], [0.5, -0.5], [0.75, -0.75]])
-        .expect("sample");
+    let sound = Sample::new(
+        48000,
+        vec![[0.0, 0.0], [0.25, -0.25], [0.5, -0.5], [0.75, -0.75]],
+    )
+    .expect("sample");
     let mut zone = Zone::full(0, 60);
     zone.mode = mode;
     zone.attack_ms = 0.0;

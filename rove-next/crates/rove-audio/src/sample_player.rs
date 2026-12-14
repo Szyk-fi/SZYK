@@ -196,8 +196,7 @@ fn tick(voice: &mut Voice, zone: Zone, sample: &Sample, rate: u32) -> [f32; 2] {
     voice.position += voice.increment;
     if let Some((start, end)) = looping {
         if voice.position >= end as f64 {
-            voice.position =
-                start as f64 + (voice.position - end as f64) % (end - start) as f64;
+            voice.position = start as f64 + (voice.position - end as f64) % (end - start) as f64;
         }
     }
     if voice.released {
@@ -219,8 +218,10 @@ impl Processor for SamplePlayer {
         for (index, zone) in self.zones.iter().enumerate() {
             let ratio = f64::from(self.samples[zone.sample].rate()) / f64::from(config.sample_rate);
             self.increments[index] = std::array::from_fn(|key| {
-                ratio * 2.0_f64.powf((key as f64 - f64::from(zone.root)) / 12.0
-                    + f64::from(zone.cents) / 1200.0)
+                ratio
+                    * 2.0_f64.powf(
+                        (key as f64 - f64::from(zone.root)) / 12.0 + f64::from(zone.cents) / 1200.0,
+                    )
             });
         }
         self.rate = config.sample_rate;
@@ -234,7 +235,11 @@ impl Processor for SamplePlayer {
             return false;
         }
         match event {
-            NoteEvent::On { channel, key, velocity } => self.start(channel, key, velocity),
+            NoteEvent::On {
+                channel,
+                key,
+                velocity,
+            } => self.start(channel, key, velocity),
             NoteEvent::Off { channel, key } => self.release(channel, Some(key)),
             NoteEvent::AllNotesOff { channel } => self.release(channel, None),
         }

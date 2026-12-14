@@ -12,8 +12,7 @@ use std::{
     path::Path,
 };
 
-pub const USAGE: &str =
-    "sample <inspect INPUT.wav | audition INPUT.wav ROOT NOTE OUTPUT.wav>";
+pub const USAGE: &str = "sample <inspect INPUT.wav | audition INPUT.wav ROOT NOTE OUTPUT.wav>";
 
 fn load(path: &str) -> Result<Sample, String> {
     let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
@@ -45,10 +44,14 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 return Err("invalid root, note or destination".into());
             }
             let sample = load(input)?;
-            let mut player = SamplePlayer::new(vec![sample], vec![Zone::full(0, root)])
-                .ok_or("invalid bank")?;
+            let mut player =
+                SamplePlayer::new(vec![sample], vec![Zone::full(0, root)]).ok_or("invalid bank")?;
             player.prepare(TARGET).map_err(|e| format!("{e:?}"))?;
-            if !player.note(NoteEvent::On { channel: 0, key, velocity: 127 }) {
+            if !player.note(NoteEvent::On {
+                channel: 0,
+                key,
+                velocity: 127,
+            }) {
                 return Err("note rejected".into());
             }
             let mut protection = OutputProtection::new(0.95).ok_or("protection")?;
@@ -73,8 +76,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 .create_new(true)
                 .open(output)
                 .map_err(|e| e.to_string())?;
-            render.write_wav(&mut file).and_then(|()| file.flush()).map_err(|e| e.to_string())?;
-            println!("audition {} frames peak {}", render.channels().0.len(), render.metrics().peak);
+            render
+                .write_wav(&mut file)
+                .and_then(|()| file.flush())
+                .map_err(|e| e.to_string())?;
+            println!(
+                "audition {} frames peak {}",
+                render.channels().0.len(),
+                render.metrics().peak
+            );
         }
         _ => return Err(USAGE.into()),
     }

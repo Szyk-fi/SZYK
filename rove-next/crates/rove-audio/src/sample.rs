@@ -59,12 +59,8 @@ fn u32_at(data: &[u8], offset: usize) -> Result<u32, Error> {
 fn value(bytes: &[u8], format: u16, bits: u16) -> f32 {
     match (format, bits, bytes) {
         (1, 16, [a, b]) => f32::from(i16::from_le_bytes([*a, *b])) / 32768.0,
-        (1, 24, [a, b, c]) => {
-            (i32::from_le_bytes([0, *a, *b, *c]) >> 8) as f32 / 8388608.0
-        }
-        (1, 32, [a, b, c, d]) => {
-            i32::from_le_bytes([*a, *b, *c, *d]) as f32 / 2147483648.0
-        }
+        (1, 24, [a, b, c]) => (i32::from_le_bytes([0, *a, *b, *c]) >> 8) as f32 / 8388608.0,
+        (1, 32, [a, b, c, d]) => i32::from_le_bytes([*a, *b, *c, *d]) as f32 / 2147483648.0,
         (3, 32, [a, b, c, d]) => f32::from_le_bytes([*a, *b, *c, *d]),
         _ => f32::NAN,
     }
