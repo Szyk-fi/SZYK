@@ -149,7 +149,8 @@ impl Combined {
         }
         let mut report = EventReport::default();
         let mut pending = events.iter().copied().peekable();
-        for i in 0..frames {
+        let mut completed = 0;
+        for (i, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
             while pending.peek().is_some_and(|e| e.offset() == i) {
                 if let Some(event) = pending.next() {
                     if self.apply(event) {
@@ -160,11 +161,16 @@ impl Combined {
                 }
             }
             if !self.modulate() {
-                left.fill(0.0);
-                right.fill(0.0);
-                return Err(BlockError::ModulationRejected);
+                // End the iterator borrow before muting the whole block.
+                break;
             }
-            self.audio.process(core::slice::from_mut(&mut left[i]), core::slice::from_mut(&mut right[i]))?;
+            self.audio.process(core::slice::from_mut(l), core::slice::from_mut(r))?;
+            completed += 1;
+        }
+        if completed != frames {
+            left.fill(0.0);
+            right.fill(0.0);
+            return Err(BlockError::ModulationRejected);
         }
         Ok(report)
     }
