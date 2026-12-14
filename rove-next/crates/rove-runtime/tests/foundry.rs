@@ -44,3 +44,16 @@ fn independent_lane_kit_authoring_exposes_every_control_and_preserves_old_schema
     assert_eq!(package.ui().expect("ui").pages().len(), 9);
     assert!(author::test(&registry, &package).expect("audition").peak > 0.01);
 }
+
+#[test]
+fn spatial_kit_exposes_all_controls_without_replacing_prior_schemas() {
+    let registry = builtins::registry().expect("registry");
+    let package = author::compile(
+        &registry,
+        include_str!("../../../migration/foundry_spatial_kit.rovesource"),
+    )
+    .expect("compile");
+    assert_eq!(package.launch().descriptor().controls.len(), 103);
+    assert_eq!(package.ui().expect("ui").pages().len(), 10);
+    assert!(author::test(&registry, &package).expect("audition").peak > 0.01);
+}

@@ -14,6 +14,7 @@ pub mod cartridge_ui;
 pub mod combined_session;
 mod foundry_app;
 mod foundry_lanes_app;
+mod foundry_spatial_app;
 pub mod host_transport;
 pub mod launcher;
 pub mod launcher_view;

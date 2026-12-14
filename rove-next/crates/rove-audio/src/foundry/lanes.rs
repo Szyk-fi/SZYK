@@ -148,14 +148,16 @@ impl LaneBank {
         true
     }
 
-    pub(super) fn mix(&mut self, samples: [f32; LANES]) -> (f32, f32) {
+    pub(super) fn mix(&mut self, samples: [f32; LANES]) -> ((f32, f32), [f32; LANES]) {
         let (mut left, mut right) = (0.0, 0.0);
+        let mut mono = [0.0; LANES];
         for (i, sample) in samples.into_iter().enumerate() {
             let value = sample * self.levels[i].tick();
+            mono[i] = value;
             let pan = self.pans[i].tick() * 2.0 - 1.0;
             left += value * (1.0 - pan.max(0.0));
             right += value * (1.0 + pan.min(0.0));
         }
-        (left, right)
+        ((left, right), mono)
     }
 }

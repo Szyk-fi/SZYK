@@ -193,5 +193,6 @@ pub fn registry() -> Result<Registry, RegistryError> {
     crate::program_app::register(&mut registry)?;
     crate::foundry_app::register(&mut registry)?;
     crate::foundry_lanes_app::register(&mut registry)?;
+    crate::foundry_spatial_app::register(&mut registry)?;
     Ok(registry)
 }

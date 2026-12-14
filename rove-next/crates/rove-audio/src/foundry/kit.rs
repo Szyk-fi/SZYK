@@ -2,6 +2,7 @@
 //! The Foundry sequencer is separate work.
 use super::{
     lanes::{Lane, LaneBank},
+    space::{self, Sends},
     Hit, Source, Voice,
 };
 use rove_dsp::Ramp;
@@ -57,6 +58,7 @@ struct Slot {
 pub struct Kit {
     settings: Settings,
     lanes: Option<LaneBank>,
+    sends: Option<Sends>,
     voices: [[Slot; VOICES_PER_LANE]; LANES],
     tuning: [f32; 128],
     rate: u32,
@@ -82,6 +84,7 @@ impl Kit {
         Some(Self {
             settings,
             lanes: None,
+            sends: None,
             voices: std::array::from_fn(|_| std::array::from_fn(|_| Slot::default())),
             tuning: [0.0; 128],
             rate: 0,
@@ -97,6 +100,17 @@ impl Kit {
             ..Settings::default()
         })?;
         kit.lanes = Some(LaneBank::new(lanes)?);
+        Some(kit)
+    }
+
+    pub fn with_space(
+        gain: f32,
+        lanes: [Lane; LANES],
+        settings: space::Settings,
+        sends: [[f32; 2]; LANES],
+    ) -> Option<Self> {
+        let mut kit = Self::with_lanes(gain, lanes)?;
+        kit.sends = Some(Sends::new(settings, sends)?);
         Some(kit)
     }
 
@@ -166,6 +180,11 @@ impl Processor for Kit {
         if let Some(bank) = &mut self.lanes {
             bank.reset();
         }
+        if let Some(sends) = &mut self.sends {
+            if !sends.prepare(self.rate) {
+                return Err(PrepareError::InvalidConfig);
+            }
+        }
         Ok(())
     }
 
@@ -192,6 +211,12 @@ impl Processor for Kit {
     }
 
     fn set_parameter(&mut self, id: u32, value: f32) -> bool {
+        if id >= space::FIRST_SEND {
+            return self
+                .sends
+                .as_mut()
+                .is_some_and(|s| s.set(id, value, self.rate));
+        }
         if id >= super::lanes::FIRST {
             return self
                 .lanes
@@ -237,7 +262,12 @@ impl Processor for Kit {
                         .map(|slot| slot.voice.tick())
                         .sum()
                 });
-                let (a, b) = bank.mix(samples);
+                let ((mut a, mut b), mono) = bank.mix(samples);
+                if let Some(sends) = &mut self.sends {
+                    let (wet_l, wet_r) = sends.tick(mono);
+                    a += wet_l;
+                    b += wet_r;
+                }
                 *l += (a * 0.25).tanh() * gain;
                 *r += (b * 0.25).tanh() * gain;
             } else {

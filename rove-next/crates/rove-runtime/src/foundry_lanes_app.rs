@@ -35,14 +35,7 @@ const fn control(
     }
 }
 
-static DESCRIPTOR: Descriptor = Descriptor {
-    id: "foundry_lanes",
-    name: "Foundry Lane Kit (partial)",
-    version: 1,
-    category: Category::Instrument,
-    note_input: true,
-    audio_input: false,
-    controls: &[
+pub(super) const LANE_CONTROLS: &[Control] = &[
         control(kit::GAIN, "gain", "Master Gain", 1.0, 0.7),
         control(32, "l1_source", "L1 Source", 10.0, 4.0),
         control(33, "l1_pitch", "L1 Pitch", 1.0, 0.5),
@@ -124,10 +117,19 @@ static DESCRIPTOR: Descriptor = Descriptor {
         control(109, "l8_pan", "L8 Pan", 1.0, 0.5),
         control(110, "l8_mute", "L8 Mute", 1.0, 0.0),
         control(111, "l8_solo", "L8 Solo", 1.0, 0.0),
-    ],
+    ];
+
+static DESCRIPTOR: Descriptor = Descriptor {
+    id: "foundry_lanes",
+    name: "Foundry Lane Kit (partial)",
+    version: 1,
+    category: Category::Instrument,
+    note_input: true,
+    audio_input: false,
+    controls: LANE_CONTROLS,
 };
 
-fn factory(state: &State) -> Option<Box<dyn Processor>> {
+pub(super) fn read_lanes(state: &State) -> Option<[Lane; kit::LANES]> {
     let mut lanes = kit::DEFAULT_SOURCES.map(Lane::new);
     for (i, lane) in lanes.iter_mut().enumerate() {
         let key = |field: &str| state.get(&format!("l{}_{field}", i + 1));
@@ -144,7 +146,11 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
             solo: key("solo")? >= 0.5,
         };
     }
-    Some(Box::new(kit::Kit::with_lanes(state.get("gain")?, lanes)?))
+    Some(lanes)
+}
+
+fn factory(state: &State) -> Option<Box<dyn Processor>> {
+    Some(Box::new(kit::Kit::with_lanes(state.get("gain")?, read_lanes(state)?)?))
 }
 
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {

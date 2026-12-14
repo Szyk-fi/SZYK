@@ -374,4 +374,3 @@ pub fn mutate(g: &Gen, r: u64) -> Gen {
     }
     g
 }
-
