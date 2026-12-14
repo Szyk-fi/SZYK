@@ -33,3 +33,9 @@ or change protected files to evade that gate. Production tempo synchronization,
 external MIDI clock, recording, pattern persistence, native editor and Foundry
 DSP/parity are pending. Device scheduling jitter and callback cost remain
 unmeasured.
+
+## Foundry generative rhythm slice
+
+The dependency-free transport crate ports the legacy gen.rs rhythm equations (A/B Euclidean or Chance, 1–32 independent lane steps, rotation, accent, ratchet 1–4, nudge, humanization, seeded chaos and conductor density/tension, mutation and recorded-hit overlays). Stable per-step morph thresholds choose A or B, and the reported cycle length follows the dominant side exactly as in the legacy generator. Texture mode deliberately emits no step strikes: its continuous cloud generator belongs to the audio engine. The no_std chance-density exponential uses a bounded Taylor approximation instead of std powf; no claim of bit-identical thresholds at rounding boundaries.
+
+RhythmClock schedules one-shot lane-tagged strike events against the same sample-position Transport, with a fixed 512-event buffer and four pending strikes per lane. Swing changes the interval; humanization/nudge delay within that interval, and ratchets divide its remaining time. No ratchet crosses the next step boundary. This timing policy is provisional, not verified against the legacy engine's ratchet render. Live conductor/morph changes apply to the next evaluated step, queued strikes stay fixed; edits to the pattern require stop. Stop discards queued strikes and does not cut audio tails. No allocation, external dependencies or live host wiring. Existing basic note-on/off Sequencer is unchanged. Tests cover morph endpoints and stable thresholds, independent lengths, density, recorded overlays, repeatability, dense ratchets and partition invariance. Actual MIDI destinations, note ownership, texture clouds, recording UI and legacy reference renders remain pending.

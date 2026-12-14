@@ -1,5 +1,7 @@
 #![no_std]
 //! Integer sample position; tempo changes preserve the current beat.
+pub mod rhythm;
+pub mod rhythm_clock;
 pub mod sequencer;
 pub struct Transport {
     rate: u32,
