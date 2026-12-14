@@ -1,12 +1,12 @@
 //! Mobile launcher lifecycle, with one foreground preview and parked settings.
 //! Control-thread API only: not a real-time device callback or process sandbox.
+pub use crate::preview_engine::Error as EngineError;
 use crate::{
     cartridge::Cartridge,
     cartridge_store::{self, Store},
     preview_engine::Engine,
     registry::{Registry, RegistryError, State},
 };
-pub use crate::preview_engine::Error as EngineError;
 use rove_sdk::{app::Update, midi::NoteEvent, AudioConfig};
 use std::collections::BTreeMap;
 
@@ -72,11 +72,19 @@ impl Launcher {
 
     /// Prepare a candidate before replacing the current foreground. Failed
     /// preparation leaves the previous app and its engine untouched.
-    pub fn launch(&mut self, registry: &Registry, store: &Store, package: &str, release: u32) -> Result<InstanceId, Error> {
+    pub fn launch(
+        &mut self,
+        registry: &Registry,
+        store: &Store,
+        package: &str,
+        release: u32,
+    ) -> Result<InstanceId, Error> {
         if self.instances.len() >= MAX_OPEN || self.next_id == u64::MAX {
             return Err(Error::Capacity);
         }
-        let cartridge = store.get(registry, package, release).map_err(Error::Store)?;
+        let cartridge = store
+            .get(registry, package, release)
+            .map_err(Error::Store)?;
         let state = cartridge.launch();
         let engine = Engine::prepare(registry, &state, self.config).map_err(Error::Engine)?;
         let id = self.next_id;
@@ -112,16 +120,31 @@ impl Launcher {
 
     /// Commit settings only after acceptance. Prepare-only changes replace
     /// the foreground engine off-thread; suspended edits need no DSP resource.
-    pub fn set_control(&mut self, registry: &Registry, id: InstanceId, key: &str, value: f32) -> Result<(), Error> {
+    pub fn set_control(
+        &mut self,
+        registry: &Registry,
+        id: InstanceId,
+        key: &str,
+        value: f32,
+    ) -> Result<(), Error> {
         let instance = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
-        let control = instance.state.descriptor().control(key).ok_or(Error::Registry(RegistryError::UnknownControl))?;
+        let control = instance
+            .state
+            .descriptor()
+            .control(key)
+            .ok_or(Error::Registry(RegistryError::UnknownControl))?;
         let mut candidate = instance.state.clone();
         candidate.set(key, value).map_err(Error::Registry)?;
         if let Some((active, engine)) = self.foreground.as_mut() {
             if *active == id {
                 match control.update {
-                    Update::Live => engine.control(control.local_id, value).map_err(Error::Engine)?,
-                    Update::Prepare => *engine = Engine::prepare(registry, &candidate, self.config).map_err(Error::Engine)?,
+                    Update::Live => engine
+                        .control(control.local_id, value)
+                        .map_err(Error::Engine)?,
+                    Update::Prepare => {
+                        *engine = Engine::prepare(registry, &candidate, self.config)
+                            .map_err(Error::Engine)?
+                    }
                 }
             }
         }
@@ -133,8 +156,13 @@ impl Launcher {
     pub fn reset(&mut self, registry: &Registry, id: InstanceId) -> Result<(), Error> {
         let instance = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
         let candidate = instance.cartridge.launch();
-        if self.foreground.as_ref().is_some_and(|(active, _)| *active == id) {
-            let engine = Engine::prepare(registry, &candidate, self.config).map_err(Error::Engine)?;
+        if self
+            .foreground
+            .as_ref()
+            .is_some_and(|(active, _)| *active == id)
+        {
+            let engine =
+                Engine::prepare(registry, &candidate, self.config).map_err(Error::Engine)?;
             self.foreground = Some((id, engine));
         }
         instance.state = candidate;
@@ -142,7 +170,10 @@ impl Launcher {
     }
 
     fn engine(&mut self) -> Result<&mut Engine, Error> {
-        self.foreground.as_mut().map(|(_, engine)| engine).ok_or(Error::NoForeground)
+        self.foreground
+            .as_mut()
+            .map(|(_, engine)| engine)
+            .ok_or(Error::NoForeground)
     }
 
     pub fn note(&mut self, event: NoteEvent) -> Result<(), Error> {
@@ -154,7 +185,12 @@ impl Launcher {
     }
 
     pub fn signal_output(&self, name: &str) -> Result<f32, Error> {
-        self.foreground.as_ref().ok_or(Error::NoForeground)?.1.output(name).map_err(Error::Engine)
+        self.foreground
+            .as_ref()
+            .ok_or(Error::NoForeground)?
+            .1
+            .output(name)
+            .map_err(Error::Engine)
     }
 
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) -> Result<(), Error> {

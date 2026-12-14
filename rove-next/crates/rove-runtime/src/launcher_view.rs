@@ -75,11 +75,14 @@ pub struct OpenTile {
 }
 
 pub fn open_tiles(launcher: &Launcher) -> Vec<OpenTile> {
-    launcher.instances().map(|(instance, package, status)| OpenTile {
-        instance,
-        cartridge: Tile::from(package),
-        status,
-    }).collect()
+    launcher
+        .instances()
+        .map(|(instance, package, status)| OpenTile {
+            instance,
+            cartridge: Tile::from(package),
+            status,
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -97,19 +100,24 @@ pub struct ControlView {
 
 /// The native view and physical encoder bindings consume the same values.
 pub fn controls(state: &State) -> Vec<ControlView> {
-    state.descriptor().controls.iter().filter_map(|control| {
-        let p = control.parameter;
-        let value = state.get(p.id)?;
-        Some(ControlView {
-            id: p.id,
-            label: control.name,
-            unit: p.unit,
-            value,
-            normalized: p.normalized(value).ok()?,
-            min: p.min,
-            max: p.max,
-            scale: p.scale,
-            update: control.update,
+    state
+        .descriptor()
+        .controls
+        .iter()
+        .filter_map(|control| {
+            let p = control.parameter;
+            let value = state.get(p.id)?;
+            Some(ControlView {
+                id: p.id,
+                label: control.name,
+                unit: p.unit,
+                value,
+                normalized: p.normalized(value).ok()?,
+                min: p.min,
+                max: p.max,
+                scale: p.scale,
+                update: control.update,
+            })
         })
-    }).collect()
+        .collect()
 }
