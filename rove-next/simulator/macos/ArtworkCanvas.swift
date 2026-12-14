@@ -22,7 +22,20 @@ struct ArtworkCanvas: View {
                                   blue: Double(rgb & 255) / 255)
                 let x = left + CGFloat(shape.x) * scale
                 let y = top + CGFloat(shape.y) * scale
-                if shape.kind == .line {
+                if shape.kind == .bitmap {
+                    let pixels = shape.pixels
+                    guard pixels.count == 256 else { continue }
+                    let w = CGFloat(shape.a) * scale / 16
+                    let h = CGFloat(shape.b) * scale / 16
+                    for (index, rgb) in pixels.enumerated() {
+                        let pixel = Color(red: Double((rgb >> 16) & 255) / 255,
+                                          green: Double((rgb >> 8) & 255) / 255,
+                                          blue: Double(rgb & 255) / 255)
+                        let rect = CGRect(x: x + CGFloat(index % 16) * w,
+                                          y: y + CGFloat(index / 16) * h, width: w, height: h)
+                        drawing.fill(Path(rect), with: .color(pixel))
+                    }
+                } else if shape.kind == .line {
                     var path = Path()
                     path.move(to: CGPoint(x: x, y: y))
                     path.addLine(to: CGPoint(x: left + CGFloat(shape.a) * scale,

@@ -167,7 +167,8 @@ struct AuthorDraft {
               theme == nil || ["mint", "amber", "ice", "magenta", "mono"].contains(theme ?? "") else { return nil }
         guard let artwork = ArtShape.scene(artworkText, keys: validKeys) else { return nil }
         let visualVersion: Int
-        if artwork.contains(where: { $0.kind == .pulse }) { visualVersion = 5 }
+        if artwork.contains(where: { $0.kind == .bitmap }) { visualVersion = 6 }
+        else if artwork.contains(where: { $0.kind == .pulse }) { visualVersion = 5 }
         else if artwork.contains(where: { $0.kind == .meter }) { visualVersion = 4 }
         else if !artwork.isEmpty { visualVersion = 3 }
         else { visualVersion = theme != nil || !widgets.isEmpty ? 2 : 1 }

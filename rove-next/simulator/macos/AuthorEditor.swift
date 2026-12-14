@@ -133,7 +133,7 @@ struct AuthorEditor: View {
     private var artwork: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("VECTOR ARTWORK / 1000 × 1000").font(.headline)
-            Text("One shape per line: rect or ellipse x y width height RRGGBB; line x1 y1 x2 y2 RRGGBB; bar x y width height RRGGBB control; meter x y width height RRGGBB peak|rms|fft:0…512; pulse x y width height RRGGBB period_ms (1000–10000).")
+            Text("One shape per line: rect or ellipse x y width height RRGGBB; line x1 y1 x2 y2 RRGGBB; bar x y width height RRGGBB control; meter x y width height RRGGBB peak|rms|fft:0…512; pulse x y width height RRGGBB period_ms (1000–10000); bitmap x y width height followed by 1536 RGB hex digits.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("RECT") { addShape("rect 100 100 800 800 263f52") }
@@ -146,6 +146,12 @@ struct AuthorEditor: View {
                 }.disabled(draft.engine.parameters.isEmpty)
                 Button("METER") { addShape("meter 150 870 700 40 80caff peak") }
                 Button("PULSE") { addShape("pulse 250 250 500 500 80caff 2000") }
+                Button("PIXEL ART") {
+                    let pixels = (0..<256).map { index in
+                        ((index / 16 + index % 16) % 2 == 0) ? "80caff" : "102030"
+                    }.joined()
+                    addShape("bitmap 100 100 800 800 " + pixels)
+                }
                 Button("CLEAR") { draft.artworkText = "" }
             }.font(.system(size: 11, design: .monospaced))
             TextEditor(text: $draft.artworkText).font(.system(size: 12, design: .monospaced))
@@ -163,7 +169,9 @@ struct AuthorEditor: View {
     private func addShape(_ line: String) {
         guard let shapes = ArtShape.scene(draft.artworkText, keys: Set(draft.engine.parameters.map(\.id))),
               shapes.count < ArtShape.maximum else { return }
-        draft.artworkText = (shapes.map(\.source) + [line]).joined(separator: "\n")
+        let candidate = (shapes.map(\.source) + [line]).joined(separator: "\n")
+        guard ArtShape.scene(candidate, keys: Set(draft.engine.parameters.map(\.id))) != nil else { return }
+        draft.artworkText = candidate
     }
 
     private var parameters: some View {

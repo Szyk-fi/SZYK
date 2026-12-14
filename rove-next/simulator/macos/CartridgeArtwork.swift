@@ -1,7 +1,7 @@
 import Foundation
 
 struct ArtShape: Equatable {
-    enum Kind: String { case rect, ellipse, line, bar, meter, pulse }
+    enum Kind: String { case rect, ellipse, line, bar, meter, pulse, bitmap }
     let kind: Kind
     let x: Int
     let y: Int
@@ -11,6 +11,7 @@ struct ArtShape: Equatable {
     let control: String?
 
     static let maximum = 32
+    static let maximumBitmaps = 2
 
     static func parse(_ line: String, keys: Set<String>) -> ArtShape? {
         let fields = line.split(separator: " ", omittingEmptySubsequences: false)
@@ -30,6 +31,10 @@ struct ArtShape: Equatable {
             guard a > 0, b > 0, x + a <= 1000, y + b <= 1000 else { return nil }
         }
         let color = fields[5]
+        if kind == .bitmap {
+            guard color.utf8.count == 1536, color.utf8.allSatisfy({ Self.hex($0) }) else { return nil }
+            return ArtShape(kind: kind, x: x, y: y, a: a, b: b, rgb: 0, control: color.lowercased())
+        }
         guard color.utf8.count == 6, color.utf8.allSatisfy({
             (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0)
         }), let rgb = UInt32(color, radix: 16) else { return nil }
@@ -45,7 +50,21 @@ struct ArtShape: Equatable {
         return ArtShape(kind: kind, x: x, y: y, a: a, b: b, rgb: rgb, control: control)
     }
 
+    private static func hex(_ byte: UInt8) -> Bool {
+        (48...57).contains(byte) || (65...70).contains(byte) || (97...102).contains(byte)
+    }
+
+    var pixels: [UInt32] {
+        guard kind == .bitmap, let control else { return [] }
+        let bytes = Array(control.utf8)
+        guard bytes.count == 1536 else { return [] }
+        return stride(from: 0, to: bytes.count, by: 6).compactMap { offset in
+            UInt32(String(decoding: bytes[offset..<(offset + 6)], as: UTF8.self), radix: 16)
+        }
+    }
+
     var source: String {
+        if kind == .bitmap { return "bitmap \(x) \(y) \(a) \(b) \(control ?? "")" }
         let suffix = control.map { " " + $0 } ?? ""
         return "\(kind.rawValue) \(x) \(y) \(a) \(b) " + String(format: "%06x", rgb) + suffix
     }
@@ -80,6 +99,7 @@ struct ArtShape: Equatable {
         var result: [ArtShape] = []
         for line in lines {
             guard let shape = parse(line, keys: keys) else { return nil }
+            if shape.kind == .bitmap && result.filter({ $0.kind == .bitmap }).count >= maximumBitmaps { return nil }
             result.append(shape)
         }
         return result

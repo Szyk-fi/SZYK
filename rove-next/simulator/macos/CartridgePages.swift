@@ -29,6 +29,7 @@ struct CartridgePages {
             if row.first == "art" {
                 guard row.count == 2, result.artwork.count < ArtShape.maximum,
                       let shape = ArtShape.parse(row[1], keys: expected) else { return nil }
+                if shape.kind == .bitmap && result.artwork.filter({ $0.kind == .bitmap }).count >= ArtShape.maximumBitmaps { return nil }
                 result.artwork.append(shape)
                 continue
             }

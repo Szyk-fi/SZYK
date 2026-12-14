@@ -95,6 +95,7 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
         "reactive_poly",
         "pulse_poly",
         "stereo_memory",
+        "pixel_poly",
     ] {
         assert!(
             identities.contains(&(id.to_owned(), 1)),

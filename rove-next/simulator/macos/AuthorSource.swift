@@ -39,10 +39,11 @@ extension AuthorDraft {
         // V1 sources are reopened with a generated Main page.
         if i == lines.count { return draft.source() == nil ? nil : draft }
         guard lines[i] == "ui", i + 1 < lines.count,
-              ["ROVE-UI 1", "ROVE-UI 2", "ROVE-UI 3", "ROVE-UI 4", "ROVE-UI 5"].contains(lines[i+1]) else { return nil }
+              ["ROVE-UI 1", "ROVE-UI 2", "ROVE-UI 3", "ROVE-UI 4", "ROVE-UI 5", "ROVE-UI 6"].contains(lines[i+1]) else { return nil }
         let reactiveVersion = lines[i+1] == "ROVE-UI 4"
         let animatedVersion = lines[i+1] == "ROVE-UI 5"
-        let artVersion = animatedVersion || reactiveVersion || lines[i+1] == "ROVE-UI 3"
+        let bitmapVersion = lines[i+1] == "ROVE-UI 6"
+        let artVersion = bitmapVersion || animatedVersion || reactiveVersion || lines[i+1] == "ROVE-UI 3"
         let visual = lines[i+1] != "ROVE-UI 1"
         i += 2
         draft.pages = []
@@ -53,8 +54,9 @@ extension AuthorDraft {
             i += 1
             if line == "end-ui" {
                 guard let shapes = ArtShape.scene(draft.artworkText, keys: Set(engine.parameters.map(\.id))),
-                      shapes.contains(where: { $0.kind == .pulse }) == animatedVersion,
-                      animatedVersion || shapes.contains(where: { $0.kind == .meter }) == reactiveVersion else { return nil }
+                      shapes.contains(where: { $0.kind == .bitmap }) == bitmapVersion,
+                      bitmapVersion || shapes.contains(where: { $0.kind == .pulse }) == animatedVersion,
+                      bitmapVersion || animatedVersion || shapes.contains(where: { $0.kind == .meter }) == reactiveVersion else { return nil }
                 return i == lines.count && (!artVersion || !draft.artworkText.isEmpty) && draft.source() != nil ? draft : nil
             }
             if artVersion && line.hasPrefix("art ") {

@@ -1,7 +1,7 @@
 //! Bounded cartridge-defined UI pages and straight-line control actions.
 //! The program has no filesystem, network, native code, loops or host calls.
 use crate::{
-    cartridge_art::{Shape, MAX_SHAPES},
+    cartridge_art::{Shape, MAX_BITMAPS, MAX_SHAPES},
     registry::State,
 };
 use rove_sdk::app::{valid_id, Descriptor, Update};
@@ -146,6 +146,7 @@ impl Ui {
             Some("ROVE-UI 3") => 3,
             Some("ROVE-UI 4") => 4,
             Some("ROVE-UI 5") => 5,
+            Some("ROVE-UI 6") => 6,
             _ => return Err(Error::Format),
         };
         let visual = version >= 2;
@@ -163,6 +164,7 @@ impl Ui {
                     || (version >= 3 && artwork.is_empty())
                     || (version == 4 && !artwork.iter().any(Shape::reactive))
                     || (version == 5 && !artwork.iter().any(Shape::animated))
+                    || (version == 6 && !artwork.iter().any(Shape::bitmap))
                     || pages.is_empty()
                     || controls.len() != descriptor.controls.len()
                 {
@@ -184,6 +186,14 @@ impl Ui {
                 let shape = Shape::parse(descriptor, value).ok_or(Error::Format)?;
                 if (shape.reactive() && version < 4) || (shape.animated() && version < 5) {
                     return Err(Error::Format);
+                }
+                if shape.bitmap() {
+                    if version < 6 {
+                        return Err(Error::Format);
+                    }
+                    if artwork.iter().filter(|s| s.bitmap()).count() >= MAX_BITMAPS {
+                        return Err(Error::Capacity);
+                    }
                 }
                 artwork.push(shape);
             } else if let Some(value) = line.strip_prefix("theme ").filter(|_| visual) {
@@ -280,7 +290,9 @@ impl Ui {
 
     pub fn encode(&self) -> String {
         let visual = self.theme.is_some() || !self.widgets.is_empty();
-        let mut text = String::from(if self.artwork.iter().any(Shape::animated) {
+        let mut text = String::from(if self.artwork.iter().any(Shape::bitmap) {
+            "ROVE-UI 6\n"
+        } else if self.artwork.iter().any(Shape::animated) {
             "ROVE-UI 5\n"
         } else if self.artwork.iter().any(Shape::reactive) {
             "ROVE-UI 4\n"

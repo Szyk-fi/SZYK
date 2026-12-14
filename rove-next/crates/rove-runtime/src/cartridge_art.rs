@@ -3,6 +3,8 @@ use rove_sdk::app::Descriptor;
 
 pub const MAX_SHAPES: usize = 32;
 pub const EXTENT: u16 = 1000;
+pub const MAX_BITMAPS: usize = 2;
+pub const BITMAP_HEX: usize = 16 * 16 * 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -12,6 +14,7 @@ enum Kind {
     Bar,
     Meter,
     Pulse,
+    Bitmap,
 }
 
 impl Kind {
@@ -23,6 +26,7 @@ impl Kind {
             "bar" => Some(Self::Bar),
             "meter" => Some(Self::Meter),
             "pulse" => Some(Self::Pulse),
+            "bitmap" => Some(Self::Bitmap),
             _ => None,
         }
     }
@@ -35,6 +39,7 @@ impl Kind {
             Self::Bar => "bar",
             Self::Meter => "meter",
             Self::Pulse => "pulse",
+            Self::Bitmap => "bitmap",
         }
     }
 }
@@ -74,6 +79,12 @@ impl Shape {
             return None;
         }
         let color = fields.next()?;
+        if kind == Kind::Bitmap {
+            if color.len() != BITMAP_HEX || !color.bytes().all(|b| b.is_ascii_hexdigit()) || fields.next().is_some() {
+                return None;
+            }
+            return Some(Self { kind, coordinates, rgb: 0, control: Some(color.to_ascii_lowercase()) });
+        }
         if color.len() != 6 || !color.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
@@ -120,8 +131,15 @@ impl Shape {
         self.kind == Kind::Pulse
     }
 
+    pub fn bitmap(&self) -> bool {
+        self.kind == Kind::Bitmap
+    }
+
     pub fn encode(&self) -> String {
         let [x, y, a, b] = self.coordinates;
+        if self.bitmap() {
+            return format!("bitmap {x} {y} {a} {b} {}", self.control.as_deref().unwrap_or_default());
+        }
         let mut text = format!("{} {x} {y} {a} {b} {:06x}", self.kind.key(), self.rgb);
         if let Some(key) = &self.control {
             text.push(' ');
