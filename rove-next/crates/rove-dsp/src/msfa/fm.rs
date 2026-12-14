@@ -23,7 +23,7 @@ pub const OPERATORS: usize = 6;
 pub const ALGORITHMS: usize = 32;
 pub const MAX_INCREMENT: u32 = 1 << 23;
 pub const MAX_GAIN: i32 = 1 << 27;
-const THRESHOLD: i32 = 1120;
+pub(super) const THRESHOLD: i32 = 1120;
 
 const ROUTING: [[u8; OPERATORS]; ALGORITHMS] = [
     [0xc1, 0x11, 0x11, 0x14, 0x01, 0x14],

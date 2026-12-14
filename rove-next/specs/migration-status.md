@@ -41,3 +41,7 @@ Shared Mutable Instruments direction: pin upstream Eurorack and stmlib against t
 Expanded upstream DSP inventory: 30 additional repositories across Erica, Bastl, Plinky, Ornament & Crime, drum hardware, FM, hybrid synthesis, modular hosts, sampling and spectral processing. Implemented the first MSFA Apache-2.0 patch/bank decoder with synthetic format and rejection tests. No FM sound engine or imported presets yet; see specs/open-dsp-program.md. Existing Foundry CI failure remains undiagnosed because GitHub job logs return 404.
 
 MSFA scalar FM slice: all 32 original six-operator routing tables, native 64-frame Q24 render, instance-owned sine lookup and feedback, independently calculated scalar reference hashes. Not yet a complete DX7 voice or host cartridge; source-level implementation only until exact revision CI passes. No new dependency or policy changes.
+
+MSFA patch-to-voice slice: original amplitude and pitch EGs, key/velocity scaling, ratio/fixed frequency and detune tables, bounded gain and phase conversion, deterministic prepared single-voice rendering from decoded patch. No cartridge registration or full DX7 compatibility claim. CI diagnostics still unavailable; exact revision acceptance remains pending.
+
+MSFA pool slice: sixteen bounded inline voice slots, independent MIDI ownership, deterministic free/released/held stealing, shared tables, block rendering and silent-release retirement. Runtime adapter, de-clicked voice stealing, live MIDI/preset import and independent full-engine comparisons pending.
