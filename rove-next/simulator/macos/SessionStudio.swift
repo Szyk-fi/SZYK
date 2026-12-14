@@ -13,6 +13,7 @@ final class SessionStudioModel: ObservableObject {
     @Published var telemetry = ArtTelemetry()
     @Published private(set) var performanceRoutes: [UInt64: Bool] = [:]
     @Published private(set) var audioPatches: SessionAudioPatches?
+    @Published private(set) var modulations: SessionModulations?
     @Published private(set) var heldNotes: [Int: UInt8] = [:]
     @Published private(set) var midiSources: [MidiSource] = []
     @Published private(set) var midiSource: UInt32 = 0
@@ -170,13 +171,13 @@ final class SessionStudioModel: ObservableObject {
         if let command {
             self.command = nil
             outstanding = true
-            pipe.request([command, "list", "view", "view-info", "master-level", "system", "visual", "performance-routes", "audio-patches"]) { [weak self] result in
+            pipe.request([command, "list", "view", "view-info", "master-level", "system", "visual", "performance-routes", "audio-patches", "mod-patches"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 self.busy = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 9, let list = SessionProtocol.list(rows[1]),
+                    guard rows.count == 10, let list = SessionProtocol.list(rows[1]),
                           let master = SessionProtocol.master(rows[4]),
                           let system = SessionSystem.parse(rows[5]), system.focus == list.0,
                           system.open == list.1.count,
@@ -184,7 +185,9 @@ final class SessionStudioModel: ObservableObject {
                           let routes = SessionProtocol.performanceRoutes(rows[7]),
                           routes.keys.allSatisfy({ id in list.1.contains(where: { $0.id == id && $0.running }) }),
                           let patches = SessionAudioPatches.parse(rows[8]),
-                          patches.endpoints.keys.allSatisfy({ id in list.1.contains(where: { $0.id == id }) }) else {
+                          patches.endpoints.keys.allSatisfy({ id in list.1.contains(where: { $0.id == id }) }),
+                          let mods = SessionModulations.parse(rows[9]),
+                          (mods.sources + mods.targets + mods.gates).allSatisfy({ p in list.1.contains(where: { $0.id == p.instance }) }) else {
                         throw HostError(message: "Invalid session list")
                     }
                     self.focus = list.0
@@ -193,6 +196,7 @@ final class SessionStudioModel: ObservableObject {
                     self.system = system
                     self.performanceRoutes = routes
                     self.audioPatches = patches
+                    self.modulations = mods
                     self.batchesSinceMeters = 0
                     if list.0 == nil {
                         self.view = nil
@@ -229,7 +233,7 @@ final class SessionStudioModel: ObservableObject {
                            let verb = command.split(separator: " ").first,
                            ["launch", "show", "home", "close", "suspend", "resume", "set",
                             "action", "strip", "master", "encoder", "ui-action", "load-session",
-                            "recover", "audio-connect", "audio-disconnect"].contains(String(verb)) {
+                            "recover", "audio-connect", "audio-disconnect", "mod-connect", "mod-disconnect"].contains(String(verb)) {
                             self.recoveryDirty = true
                         }
                     }
@@ -353,6 +357,7 @@ final class SessionStudioModel: ObservableObject {
         pendingNotes = nil
         performanceRoutes = [:]
         audioPatches = nil
+        modulations = nil
         setAutoRecovery(false)
         timer?.invalidate()
         timer = nil
@@ -393,6 +398,9 @@ struct SessionStudio: View {
     @State private var surface = Surface.home
     @State private var patchFrom = UInt64.max
     @State private var patchTo = UInt64.max
+    @State private var modFrom: ModPort?
+    @State private var modTo: ModPort?
+    @State private var modDepth = 1.0
     @State private var search = ""
     @State private var checkpoint = "session"
     @State private var confirmRestart = false
@@ -668,9 +676,61 @@ struct SessionStudio: View {
                     }.padding(10).background(Color(white: 0.09))
                 }
             }
+            modulationPanel
             Text("Connections are unity-gain pre-fader stereo sends. Set the source's mixer level to zero for wet-only routing. Suspended sources send silence. Feedback cycles are rejected.")
                 .font(.caption).foregroundStyle(.secondary)
         }.disabled(!model.running || model.busy)
+    }
+
+    @ViewBuilder private var modulationPanel: some View {
+        if let mods = model.modulations {
+            Divider()
+            Text("CV / MODULATION").font(.headline)
+            Picker("CV source", selection: $modFrom) {
+                Text("Select CV output").tag(nil as ModPort?)
+                ForEach(mods.sources, id: \.self) { p in
+                    Text(endpointTitle(p.instance) + " / " + p.name).tag(Optional(p))
+                }
+            }
+            Picker("Parameter", selection: $modTo) {
+                Text("Select live control").tag(nil as ModPort?)
+                ForEach(mods.targets, id: \.self) { p in
+                    Text(endpointTitle(p.instance) + " / " + p.name).tag(Optional(p))
+                }
+            }
+            HStack {
+                Slider(value: $modDepth, in: -1...1)
+                Text(modDepth, format: .number.precision(.fractionLength(2))).monospacedDigit()
+                Button("CONNECT CV") {
+                    if let from = modFrom, let to = modTo {
+                        model.send("mod-connect \(from.command) \(to.command) \(modDepth)")
+                    }
+                }.disabled(!mods.sources.contains(where: { Optional($0) == modFrom })
+                            || !mods.targets.contains(where: { Optional($0) == modTo })
+                            || mods.routes.contains(where: { Optional($0.to) == modTo })
+                            || mods.routes.count >= 32)
+            }
+            ForEach(mods.routes, id: \.self) { route in
+                HStack {
+                    Text(endpointTitle(route.from.instance) + " / " + route.from.name)
+                    Image(systemName: "arrow.right").foregroundStyle(.cyan)
+                    Text(endpointTitle(route.to.instance) + " / " + route.to.name)
+                    Text(route.depth, format: .number.precision(.fractionLength(2)))
+                    Spacer()
+                    Button("REMOVE") { model.send("mod-disconnect \(route.to.command)") }
+                }.padding(8).background(Color(white: 0.09))
+            }
+            ForEach(mods.gates, id: \.self) { p in
+                HStack {
+                    Text(endpointTitle(p.instance) + " / " + p.name)
+                    Spacer()
+                    Button("GATE ON") { model.send("signal \(p.command) 1") }
+                    Button("GATE OFF") { model.send("signal \(p.command) 0") }
+                }
+            }
+            Text("Preview block-rate CV. Base parameters stay unchanged. Gate controls latch until released.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private func endpointTitle(_ id: UInt64) -> String {

@@ -84,6 +84,9 @@ impl Host {
         if left.len() != right.len() || left.len() > TARGET.max_frames {
             return Err(Error::InvalidBlock);
         }
+        if !left.is_empty() {
+            self.apply_modulations()?;
+        }
         let solo = self
             .instances
             .values()

@@ -323,3 +323,46 @@ fn persistent_audio_patches_preserve_engines_and_restore_validated_topology() {
     host.disconnect_audio(effect, second).expect("disconnect");
     assert_eq!(peak(&mut host), 0.0);
 }
+
+#[test]
+fn modulation_changes_audio_without_overwriting_base_and_survives_checkpoint() {
+    let f = Fixture::new();
+    let mut host = Host::new().expect("host");
+    let cv = host.launch(&f.registry, &f.store, "adsr", 1).expect("cv");
+    let synth = host
+        .launch(&f.registry, &f.store, "reference_poly", 1)
+        .expect("synth");
+    host.set(&f.registry, cv, "attack", 0.0).expect("attack");
+    host.set(&f.registry, synth, "gain", 0.0).expect("base");
+    assert!(host.connect_modulation(cv, "gate", synth, "gain", 1.0).is_err());
+    assert!(host.connect_modulation(cv, "envelope", synth, "gain", f32::NAN).is_err());
+    host.connect_modulation(cv, "envelope", synth, "gain", 1.0)
+        .expect("route");
+    assert!(host.connect_modulation(cv, "envelope", synth, "gain", -0.5).is_err());
+    host.note(synth, NOTE).expect("note");
+    assert_eq!(peak(&mut host), 0.0);
+    host.signal(cv, "gate", 1.0).expect("gate");
+    for _ in 0..20 {
+        peak(&mut host);
+    }
+    assert!(host.modulation_value(cv, "envelope").expect("cv") > 0.1);
+    assert!(peak(&mut host) > 0.001);
+    assert_eq!(host.state(synth).expect("state").get("gain"), Some(0.0));
+    let saved = rove_runtime::app_host::snapshot::encode(&host).expect("save");
+    assert!(saved.starts_with("ROVE-HOST 3\n"));
+    let restored =
+        rove_runtime::app_host::snapshot::decode(&f.registry, &f.store, &saved).expect("restore");
+    assert_eq!(restored.modulations(), host.modulations());
+    assert_eq!(restored.modulation_value(cv, "envelope").expect("cv"), 0.0);
+    let invalid = saved.replace("modulation 0 envelope 1 gain 1\n", "modulation 0 gate 1 gain 1\n");
+    assert!(rove_runtime::app_host::snapshot::decode(&f.registry, &f.store, &invalid).is_err());
+    host.disconnect_modulation(synth, "gain").expect("disconnect");
+    for _ in 0..100 {
+        peak(&mut host);
+    }
+    assert_eq!(peak(&mut host), 0.0);
+    host.connect_modulation(cv, "envelope", synth, "gain", 1.0)
+        .expect("reconnect");
+    host.close(cv).expect("close");
+    assert!(host.modulations().is_empty());
+}

@@ -73,3 +73,5 @@ PLAY is a separate bottom surface with 16 latching pads (MIDI notes 60–75), se
 ## Persistent stereo patch bay
 
 PATCH connects existing audio cartridges to effects without reconstructing the session. Use the source and destination selectors; the runtime validates ports and rejects cycles. Sends are pre-fader, so lower the direct source mixer level for wet-only processing. Connections persist in named and rolling session checkpoints. Closing an instance removes its edges; suspending retains them. CV and modulation still use Arrangement. Graph edits are block-boundary preview edits, not de-clicked hardware graph swaps.
+
+The PATCH surface also exposes CV source/parameter selectors, bipolar depth, manual signal gate on/off, and modulation removal. Modulation uses the last rendered block's CV sample; the stored base parameter is not overwritten. v3 checkpoints store routes, not held gates or envelope phase. Full sample-rate cross-domain routing remains in Arrangement.

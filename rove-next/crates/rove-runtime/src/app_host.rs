@@ -16,9 +16,11 @@ use std::{
     path::Path,
 };
 
+mod modulation;
 mod performance;
 mod routing;
 pub mod snapshot;
+pub use modulation::{Modulation, MAX_MODULATIONS};
 pub use routing::MAX_AUDIO_PATCHES;
 
 pub const MAX_INSTANCES: usize = 16;
@@ -61,6 +63,7 @@ pub struct Host {
     protection: OutputProtection,
     performance_notes: [u8; 128],
     audio_patches: BTreeSet<(Id, Id)>,
+    modulations: Vec<Modulation>,
     render_order: Vec<Id>,
 }
 
@@ -78,6 +81,7 @@ impl Host {
             protection,
             performance_notes: [0; 128],
             audio_patches: BTreeSet::new(),
+            modulations: Vec::new(),
             render_order: Vec::new(),
         })
     }
@@ -210,6 +214,7 @@ impl Host {
     }
 
     pub fn close(&mut self, id: Id) -> Result<(), Error> {
+        self.remove_modulations(id)?;
         self.instances.remove(&id).ok_or(Error::UnknownInstance)?;
         self.audio_patches
             .retain(|&(from, to)| from != id && to != id);

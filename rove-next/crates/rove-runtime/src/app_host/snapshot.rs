@@ -10,8 +10,12 @@ use std::{
 
 const MAGIC: &str = "ROVE-HOST 1";
 const MAGIC_PATCHES: &str = "ROVE-HOST 2";
+const MAGIC_MODULATION: &str = "ROVE-HOST 3";
 const MAX_BYTES: usize =
-    MAX_INSTANCES * (2 * cartridge::MAX_BYTES + 512) + 512 + super::MAX_AUDIO_PATCHES * 64;
+    MAX_INSTANCES * (2 * cartridge::MAX_BYTES + 512)
+        + 512
+        + super::MAX_AUDIO_PATCHES * 64
+        + super::MAX_MODULATIONS * 256;
 static TEMP: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
@@ -54,7 +58,9 @@ fn chunk<'a>(text: &mut &'a str, length: usize) -> Result<&'a str, Error> {
 pub fn encode(host: &Host) -> Result<String, Error> {
     use std::fmt::Write as _;
     let focus = host.focus.map_or_else(|| "-".into(), |id| id.to_string());
-    let magic = if host.audio_patches.is_empty() {
+    let magic = if !host.modulations().is_empty() {
+        MAGIC_MODULATION
+    } else if host.audio_patches.is_empty() {
         MAGIC
     } else {
         MAGIC_PATCHES
@@ -84,6 +90,13 @@ pub fn encode(host: &Host) -> Result<String, Error> {
     for (from, to) in host.audio_patches() {
         let _ = writeln!(text, "patch {from} {to}");
     }
+    for route in host.modulations() {
+        let _ = writeln!(
+            text,
+            "modulation {} {} {} {} {}",
+            route.from, route.output, route.to, route.control, route.depth
+        );
+    }
     text.push_str("end\n");
     if text.len() > MAX_BYTES {
         return Err(Error::Capacity);
@@ -97,9 +110,10 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
     if text.len() > MAX_BYTES {
         return Err(Error::Capacity);
     }
-    let patches_allowed = match line(&mut text)? {
-        MAGIC => false,
-        MAGIC_PATCHES => true,
+    let version = match line(&mut text)? {
+        MAGIC => 1,
+        MAGIC_PATCHES => 2,
+        MAGIC_MODULATION => 3,
         _ => return Err(Error::Format),
     };
     let next: Id = number(
@@ -135,12 +149,25 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
             return Ok(host);
         }
         if let Some(patch) = row.strip_prefix("patch ") {
-            if !patches_allowed {
+            if version < 2 {
                 return Err(Error::Format);
             }
             patch_rows = true;
             let (from, to) = patch.split_once(' ').ok_or(Error::Format)?;
             host.connect_audio(number(from)?, number(to)?)
+                .map_err(Error::Host)?;
+            continue;
+        }
+        if let Some(route) = row.strip_prefix("modulation ") {
+            if version < 3 {
+                return Err(Error::Format);
+            }
+            patch_rows = true;
+            let fields: Vec<_> = route.split(' ').collect();
+            let [from, output, to, control, depth] = fields.as_slice() else {
+                return Err(Error::Format);
+            };
+            host.connect_modulation(number(from)?, output, number(to)?, control, number(depth)?)
                 .map_err(Error::Host)?;
             continue;
         }

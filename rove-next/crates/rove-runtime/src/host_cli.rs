@@ -14,6 +14,9 @@ use std::{
     path::Path,
 };
 
+mod modulation_catalog;
+use modulation_catalog::modulation_catalog;
+
 pub const USAGE: &str = "host STORE CHECKPOINT_DIR";
 const MAX_LINE: u64 = 4096;
 
@@ -118,6 +121,19 @@ fn command(
             }
             return Ok(result);
         }
+        ["mod-connect", from, output, to, control, depth] => host
+            .connect_modulation(number(from)?, output, number(to)?, control, number(depth)?)
+            .map_err(error)?,
+        ["mod-disconnect", to, control] => host
+            .disconnect_modulation(number(to)?, control)
+            .map_err(error)?,
+        ["mod-value", from, output] => {
+            return Ok(format!(
+                "mod-value {}",
+                host.modulation_value(number(from)?, output).map_err(error)?
+            ));
+        }
+        ["mod-patches"] => return modulation_catalog(host),
         ["signal", id, key, value] => host
             .signal(number(id)?, key, number(value)?)
             .map_err(error)?,

@@ -38,14 +38,14 @@ final class SessionPipe {
     func request(_ commands: [String], completion: @escaping (Result<[String], Error>) -> Void) {
         worker.async { [self] in
             let result = Result {
-                guard commands.count <= 9 else { throw HostError(message: "Too many session commands") }
+                guard commands.count <= 10 else { throw HostError(message: "Too many session commands") }
                 var replies: [String] = []
                 for command in commands {
                     guard command.utf8.count < 4096, !command.contains("\n"), !command.contains("\r") else {
                         throw HostError(message: "Invalid session command")
                     }
                     try input.fileHandleForWriting.write(contentsOf: Data((command + "\n").utf8))
-                    replies.append(try readLine(maxBytes: command == "visual" ? 65536 : 8192))
+                    replies.append(try readLine(maxBytes: ["visual", "mod-patches"].contains(command) ? 65536 : 8192))
                 }
                 return replies
             }
@@ -218,6 +218,62 @@ struct SessionAudioPatches {
             patches.append(patch)
         }
         return SessionAudioPatches(endpoints: endpoints, patches: patches)
+    }
+}
+
+struct ModPort: Hashable {
+    let instance: UInt64
+    let name: String
+    var command: String { "\(instance) \(name)" }
+}
+
+struct ModRoute: Hashable {
+    let from: ModPort
+    let to: ModPort
+    let depth: Double
+}
+
+struct SessionModulations {
+    let sources: [ModPort]
+    let targets: [ModPort]
+    let routes: [ModRoute]
+    let gates: [ModPort]
+
+    static func parse(_ line: String) -> SessionModulations? {
+        let sections = line.split(separator: "|", omittingEmptySubsequences: false)
+        guard sections.count == 4 else { return nil }
+        let header = sections[0].split(separator: " ")
+        guard header.count >= 2, header[0] == "ok", header[1] == "mod-patches" else { return nil }
+        func port(_ id: Substring, _ name: Substring) -> ModPort? {
+            guard let instance = UInt64(id), !name.isEmpty, name.utf8.count <= 64,
+                  name.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 95 })
+            else { return nil }
+            return ModPort(instance: instance, name: String(name))
+        }
+        func ports<S: Sequence>(_ rows: S) -> [ModPort]? where S.Element == Substring {
+            var values: [ModPort] = []
+            for row in rows {
+                let p = row.split(separator: ":", omittingEmptySubsequences: false)
+                guard p.count == 2, let value = port(p[0], p[1]) else { return nil }
+                values.append(value)
+            }
+            return Set(values).count == values.count ? values : nil
+        }
+        guard let sources = ports(header.dropFirst(2)),
+              let targets = ports(sections[1].split(separator: " ")),
+              let gates = ports(sections[3].split(separator: " ")) else { return nil }
+        let rows = sections[2].split(separator: " ")
+        guard rows.count <= 32 else { return nil }
+        var routes: [ModRoute] = []
+        for row in rows {
+            let p = row.split(separator: ":", omittingEmptySubsequences: false)
+            guard p.count == 5, let from = port(p[0], p[1]), let to = port(p[2], p[3]),
+                  sources.contains(from), targets.contains(to),
+                  let depth = Double(p[4]), (-1...1).contains(depth),
+                  !routes.contains(where: { $0.to == to }) else { return nil }
+            routes.append(ModRoute(from: from, to: to, depth: depth))
+        }
+        return SessionModulations(sources: sources, targets: targets, routes: routes, gates: gates)
     }
 }
 
