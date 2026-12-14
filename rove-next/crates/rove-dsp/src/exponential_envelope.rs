@@ -23,7 +23,11 @@ impl Coefficients {
             .iter()
             .all(|v| (0.0..=1.0).contains(v) && *v > 0.0)
         {
-            Some(Self { attack, decay, release })
+            Some(Self {
+                attack,
+                decay,
+                release,
+            })
         } else {
             None
         }
@@ -73,7 +77,11 @@ impl Envelope {
                 self.level += (sustain - self.level) * coefficients.decay;
                 if (self.level - sustain).abs() < 0.0005 {
                     self.level = sustain;
-                    self.stage = if self.oneshot { Stage::Release } else { Stage::Sustain };
+                    self.stage = if self.oneshot {
+                        Stage::Release
+                    } else {
+                        Stage::Sustain
+                    };
                 }
             }
             Stage::Sustain => {

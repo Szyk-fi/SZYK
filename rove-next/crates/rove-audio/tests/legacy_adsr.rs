@@ -7,10 +7,12 @@ use rove_sdk::{signal::SignalProcessor, AudioConfig};
 
 fn compare(rate: u32, dynamic: bool) {
     let mut adapter = LegacyAdsr::default();
-    adapter.prepare(AudioConfig {
-        sample_rate: rate,
-        max_frames: 128,
-    }).expect("prepare");
+    adapter
+        .prepare(AudioConfig {
+            sample_rate: rate,
+            max_frames: 128,
+        })
+        .expect("prepare");
     let mut reference = legacy::Envelope::new();
     let mut gate_before = false;
     let mut trigger_before = false;
@@ -49,7 +51,17 @@ fn compare(rate: u32, dynamic: bool) {
         let mut output = [0.0];
         let [a, d, s, r] = mods;
         adapter.set_manual_gate(manual);
-        adapter.tick(&[f32::from(u8::from(patched_gate)), f32::from(u8::from(trigger)), a, d, s, r], &mut output);
+        adapter.tick(
+            &[
+                f32::from(u8::from(patched_gate)),
+                f32::from(u8::from(trigger)),
+                a,
+                d,
+                s,
+                r,
+            ],
+            &mut output,
+        );
         let actual = output[0];
         assert!((0.0..=1.0).contains(&actual));
         worst = worst.max((actual - expected).abs());
@@ -57,7 +69,10 @@ fn compare(rate: u32, dynamic: bool) {
         trigger_before = trigger;
     }
     let tolerance = if dynamic { 0.002 } else { 1e-6 };
-    assert!(worst <= tolerance, "{rate} Hz, dynamic={dynamic}, max error={worst}");
+    assert!(
+        worst <= tolerance,
+        "{rate} Hz, dynamic={dynamic}, max error={worst}"
+    );
 }
 
 #[test]

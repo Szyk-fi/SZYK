@@ -8,14 +8,35 @@ use rove_sdk::{
 pub const DEFAULTS: [f32; 4] = [0.30, 0.55, 0.70, 0.55];
 pub const RANGES: [(f32, f32); 3] = [(0.001, 4.0), (0.005, 4.0), (0.005, 8.0)];
 pub const INPUTS: [Port; 6] = [
-    Port { id: "gate", kind: Kind::Gate },
-    Port { id: "trig", kind: Kind::Trigger },
-    Port { id: "attack", kind: Kind::Cv },
-    Port { id: "decay", kind: Kind::Cv },
-    Port { id: "sustain", kind: Kind::Cv },
-    Port { id: "release", kind: Kind::Cv },
+    Port {
+        id: "gate",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "trig",
+        kind: Kind::Trigger,
+    },
+    Port {
+        id: "attack",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "decay",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "sustain",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "release",
+        kind: Kind::Cv,
+    },
 ];
-pub const OUTPUTS: [Port; 1] = [Port { id: "envelope", kind: Kind::Cv }];
+pub const OUTPUTS: [Port; 1] = [Port {
+    id: "envelope",
+    kind: Kind::Cv,
+}];
 const TABLE_STEPS: usize = 16384;
 
 pub struct LegacyAdsr {
@@ -78,12 +99,18 @@ impl SignalProcessor for LegacyAdsr {
         let rate = config.sample_rate as f32;
         self.tables = core::array::from_fn(|i| {
             let (lo, hi) = RANGES[i];
-            let factor = if i == 0 { (1.3_f32 / (1.3_f32 - 1.0)).ln() } else { 4.6 };
-            (0..=TABLE_STEPS).map(|step| {
-                let dial = step as f32 / TABLE_STEPS as f32;
-                let seconds = lo * (hi / lo).powf(dial);
-                1.0 - (-1.0 / ((seconds / factor).max(1e-5) * rate)).exp()
-            }).collect()
+            let factor = if i == 0 {
+                (1.3_f32 / (1.3_f32 - 1.0)).ln()
+            } else {
+                4.6
+            };
+            (0..=TABLE_STEPS)
+                .map(|step| {
+                    let dial = step as f32 / TABLE_STEPS as f32;
+                    let seconds = lo * (hi / lo).powf(dial);
+                    1.0 - (-1.0 / ((seconds / factor).max(1e-5) * rate)).exp()
+                })
+                .collect()
         });
         self.envelope = Envelope::default();
         self.gate_high = false;

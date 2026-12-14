@@ -51,9 +51,10 @@ pub struct SignalGraph {
 
 fn valid_ports(ports: &[Port]) -> bool {
     ports.len() <= MAX_PORTS
-        && ports.iter().enumerate().all(|(i, p)| {
-            valid_id(p.id) && !ports[..i].iter().any(|other| other.id == p.id)
-        })
+        && ports
+            .iter()
+            .enumerate()
+            .all(|(i, p)| valid_id(p.id) && !ports[..i].iter().any(|other| other.id == p.id))
 }
 
 impl SignalGraph {
@@ -87,15 +88,25 @@ impl SignalGraph {
         }
         let mut dependencies = BTreeSet::new();
         for &connection in connections {
-            let from = nodes.get(connection.from.node)
+            let from = nodes
+                .get(connection.from.node)
                 .and_then(|node| node.processor.outputs().get(connection.from.port))
                 .ok_or(Error::InvalidPort)?;
-            let target = nodes.get_mut(connection.to.node).ok_or(Error::InvalidPort)?;
-            let to = target.processor.inputs().get(connection.to.port).ok_or(Error::InvalidPort)?;
+            let target = nodes
+                .get_mut(connection.to.node)
+                .ok_or(Error::InvalidPort)?;
+            let to = target
+                .processor
+                .inputs()
+                .get(connection.to.port)
+                .ok_or(Error::InvalidPort)?;
             if from.kind != to.kind {
                 return Err(Error::KindMismatch);
             }
-            let route = target.routes.get_mut(connection.to.port).ok_or(Error::InvalidPort)?;
+            let route = target
+                .routes
+                .get_mut(connection.to.port)
+                .ok_or(Error::InvalidPort)?;
             if route.is_some() {
                 return Err(Error::DrivenInput);
             }
@@ -104,17 +115,29 @@ impl SignalGraph {
                 dependencies.insert((connection.from.node, connection.to.node));
             }
         }
-        let edges: Vec<_> = dependencies.into_iter().map(|(from, to)| Edge {
-            from, to, delayed: false,
-        }).collect();
+        let edges: Vec<_> = dependencies
+            .into_iter()
+            .map(|(from, to)| Edge {
+                from,
+                to,
+                delayed: false,
+            })
+            .collect();
         let order = compile(nodes.len(), &edges).map_err(Error::Graph)?.order;
         Ok(Self { nodes, order })
     }
 
     /// Set an unconnected input; the caller holds its value until changed.
     pub fn set_input(&mut self, endpoint: Endpoint, value: f32) -> Result<(), Error> {
-        let node = self.nodes.get_mut(endpoint.node).ok_or(Error::InvalidPort)?;
-        let port = node.processor.inputs().get(endpoint.port).ok_or(Error::InvalidPort)?;
+        let node = self
+            .nodes
+            .get_mut(endpoint.node)
+            .ok_or(Error::InvalidPort)?;
+        let port = node
+            .processor
+            .inputs()
+            .get(endpoint.port)
+            .ok_or(Error::InvalidPort)?;
         if !port.kind.accepts(value) {
             return Err(Error::InvalidValue);
         }
@@ -126,12 +149,19 @@ impl SignalGraph {
     }
 
     pub fn set_control(&mut self, node: usize, id: u32, value: f32) -> bool {
-        value.is_finite() && self.nodes.get_mut(node)
-            .is_some_and(|node| node.processor.set_control(id, value))
+        value.is_finite()
+            && self
+                .nodes
+                .get_mut(node)
+                .is_some_and(|node| node.processor.set_control(id, value))
     }
 
     pub fn output(&self, endpoint: Endpoint) -> Option<f32> {
-        self.nodes.get(endpoint.node)?.output.get(endpoint.port).copied()
+        self.nodes
+            .get(endpoint.node)?
+            .output
+            .get(endpoint.port)
+            .copied()
     }
 
     /// Advance exactly one sample. Connections and buffers never resize.
@@ -141,8 +171,11 @@ impl SignalGraph {
                 let value = match self.nodes[id].routes[port] {
                     Some(route) => {
                         let source = &self.nodes[route.from.node];
-                        if route.delayed { source.previous[route.from.port] }
-                        else { source.output[route.from.port] }
+                        if route.delayed {
+                            source.previous[route.from.port]
+                        } else {
+                            source.output[route.from.port]
+                        }
                     }
                     None => self.nodes[id].external[port],
                 };

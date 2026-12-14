@@ -31,7 +31,11 @@ pub struct Envelope {
 
 impl Envelope {
     pub fn new() -> Self {
-        Envelope { stage: Stage::Idle, level: 0.0, oneshot: false }
+        Envelope {
+            stage: Stage::Idle,
+            level: 0.0,
+            oneshot: false,
+        }
     }
 
     /// A gate edge: attack from the current level. `oneshot` (a trigger)
@@ -55,7 +59,8 @@ impl Envelope {
         match self.stage {
             Stage::Idle => {}
             Stage::Attack => {
-                self.level += (ATTACK_TARGET - self.level) * coef(attack / (ATTACK_TARGET / (ATTACK_TARGET - 1.0)).ln());
+                self.level += (ATTACK_TARGET - self.level)
+                    * coef(attack / (ATTACK_TARGET / (ATTACK_TARGET - 1.0)).ln());
                 if self.level >= 1.0 {
                     self.level = 1.0;
                     self.stage = Stage::Decay;
@@ -65,7 +70,11 @@ impl Envelope {
                 self.level += (sustain - self.level) * coef(decay / TIME_TO_1_PERCENT);
                 if (self.level - sustain).abs() < 0.0005 {
                     self.level = sustain;
-                    self.stage = if self.oneshot { Stage::Release } else { Stage::Sustain };
+                    self.stage = if self.oneshot {
+                        Stage::Release
+                    } else {
+                        Stage::Sustain
+                    };
                 }
             }
             Stage::Sustain => {
@@ -83,4 +92,3 @@ impl Envelope {
         self.level
     }
 }
-
