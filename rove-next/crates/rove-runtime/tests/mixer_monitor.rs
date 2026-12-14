@@ -27,8 +27,7 @@ fn monitor_modes_change_master_only_and_persist_without_losing_faders() {
     let effect = host
         .launch(&registry, &store, "stereo_memory", 1)
         .expect("effect");
-    host.set(&registry, effect, "p0", 0.0)
-        .expect("no feedback");
+    host.set(&registry, effect, "p0", 0.0).expect("no feedback");
     host.strip(synth, 0.7, false, false).expect("fader");
     host.monitor(synth, false, Hear::Processed)
         .expect("fx only");
@@ -68,7 +67,11 @@ fn monitor_modes_change_master_only_and_persist_without_losing_faders() {
         vec![(synth, false, Hear::Processed), (effect, true, Hear::Both)]
     );
     assert_eq!(
-        restored.instances().find(|r| r.0 == synth).expect("synth").3,
+        restored
+            .instances()
+            .find(|r| r.0 == synth)
+            .expect("synth")
+            .3,
         0.7
     );
     let bad = saved.replace("monitor 0 0 processed\n", "monitor 0 0 dry\n");
