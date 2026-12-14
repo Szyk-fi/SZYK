@@ -1,0 +1,280 @@
+import AppKit
+import AVFoundation
+import SwiftUI
+
+struct AuthorEditor: View {
+    let engines: [AuthorEngine]
+    let runtime: String
+    let workspace: URL
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: AuthorDraft
+    @State private var page = 0
+    @State private var busy = false
+    @State private var message = "Design a cartridge using a trusted engine."
+    @State private var points: [Point] = []
+    @State private var cv = false
+    @State private var player: AVAudioPlayer?
+
+    init(engines: [AuthorEngine], initial: AuthorEngine, runtime: String, workspace: URL) {
+        self.engines = engines
+        self.runtime = runtime
+        self.workspace = workspace
+        _draft = State(initialValue: AuthorDraft(engine: initial))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "square.stack.3d.up")
+                Text("APP MAKER / CARTRIDGE STUDIO").font(.system(.title2, design: .monospaced))
+                Spacer()
+                Text("V2").foregroundStyle(.secondary)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    switch page {
+                    case 0: identity
+                    case 1: parameters
+                    case 2: actions
+                    default: review
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.disabled(busy)
+            Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            if busy { ProgressView().controlSize(.small) }
+            Picker("Page", selection: $page) {
+                Text("IDENTITY").tag(0)
+                Text("PAGES & CONTROLS").tag(1)
+                Text("ACTIONS").tag(2)
+                Text("TEST & EXPORT").tag(3)
+            }.pickerStyle(.segmented).disabled(busy)
+            HStack {
+                Button("CLOSE") { player?.stop(); dismiss() }.disabled(busy)
+                Spacer()
+                Button("STOP SOUND") { player?.stop(); player = nil }
+                Button("CHECK") { run("check") }.disabled(busy || draft.source() == nil)
+                Button("AUDITION") { run("audition") }.disabled(busy || draft.source() == nil)
+                Button("EXPORT") { export() }
+                    .buttonStyle(.borderedProminent).disabled(busy || draft.source() == nil)
+            }.font(.system(size: 12, design: .monospaced))
+        }
+        .padding(22)
+        .frame(minWidth: 620, idealWidth: 760, minHeight: 500, idealHeight: 700)
+        .background(Color.black)
+        .preferredColorScheme(.dark)
+        .interactiveDismissDisabled(busy)
+        .onDisappear { player?.stop() }
+    }
+
+    private var identity: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("CARTRIDGE IDENTITY").font(.headline)
+            TextField("Application title", text: $draft.title)
+            TextField("Package ID (lowercase, underscores)", text: $draft.id)
+            HStack {
+                Text("Release")
+                TextField("Version", value: $draft.release, format: .number.grouping(.never))
+                    .frame(width: 100)
+            }
+            Picker("Trusted engine", selection: Binding(
+                get: { draft.engine.id },
+                set: { id in
+                    if let engine = engines.first(where: { $0.id == id }) {
+                        draft.select(engine)
+                        points = []
+                        message = "Engine changed. Pages, defaults and actions reset."
+                    }
+                }
+            )) {
+                ForEach(engines) { e in Text(e.title + " / schema " + e.version).tag(e.id) }
+            }
+            Picker("Launcher icon", selection: $draft.icon) {
+                Label("Synth", systemImage: "waveform").tag("synth")
+                Label("Envelope", systemImage: "waveform.path").tag("envelope")
+                Label("Delay", systemImage: "repeat").tag("delay")
+                Label("Reverb", systemImage: "water.waves").tag("reverb")
+            }
+            Text("Changing the trusted engine resets its control pages and actions. No new executable DSP is generated.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var parameters: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("CONTROL PAGES").font(.headline)
+                Spacer()
+                Button("ADD PAGE") { draft.addPage() }.disabled(draft.pages.count >= 16)
+            }
+            ForEach($draft.pages) { $p in
+                HStack {
+                    Text(p.id).font(.system(size: 10, design: .monospaced))
+                    TextField("Page title", text: $p.title)
+                    Button("REMOVE") { draft.removePage(p.id) }.disabled(p.id == "main")
+                }
+            }
+            Divider()
+            ForEach(draft.engine.parameters) { p in
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text(p.label)
+                        Spacer()
+                        Text(p.live ? "LIVE" : "PREPARE").font(.caption).foregroundStyle(.secondary)
+                        Text(draft.values[p.id] ?? p.initial, format: .number.precision(.fractionLength(3))).monospacedDigit()
+                    }
+                    Slider(value: Binding(get: { draft.values[p.id] ?? p.initial },
+                                          set: { draft.values[p.id] = $0 }), in: 0...1)
+                    Picker("Page", selection: Binding(get: { draft.assignments[p.id] ?? "main" },
+                                                       set: { draft.assignments[p.id] = $0 })) {
+                        ForEach(draft.pages) { page in Text(page.title).tag(page.id) }
+                    }
+                }.padding(9).background(Color(white: 0.07))
+            }
+            Text("Every control must belong to exactly one nonempty page. Values are normalized.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var actions: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("CARTRIDGE ACTIONS").font(.headline)
+                Spacer()
+                Button("ADD ACTION") { draft.addAction() }
+                    .disabled(draft.actions.count >= 32 || !draft.engine.parameters.contains(where: { $0.live }))
+            }
+            ForEach($draft.actions) { $action in
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        TextField("Action title", text: $action.title)
+                        Button("DELETE") { draft.actions.removeAll { $0.id == action.id } }
+                    }
+                    ForEach($action.steps) { $step in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Picker("Operation", selection: Binding(
+                                    get: { step.operation },
+                                    set: { op in
+                                        step.operation = op
+                                        step.value = min(op.range.upperBound, max(op.range.lowerBound, step.value))
+                                    }
+                                )) {
+                                    ForEach(AuthorOperation.allCases) { op in Text(op.rawValue).tag(op) }
+                                }
+                                Picker("Control", selection: $step.control) {
+                                    ForEach(draft.engine.parameters.filter { $0.live }) { p in Text(p.label).tag(p.id) }
+                                }
+                                Button("−") { action.steps.removeAll { $0.id == step.id } }
+                                    .disabled(action.steps.count <= 1)
+                            }
+                            HStack {
+                                Slider(value: $step.value, in: step.operation.range)
+                                Text(step.value, format: .number.precision(.fractionLength(3))).monospacedDigit()
+                            }
+                        }
+                    }
+                    Button("ADD STEP") {
+                        if let p = draft.engine.parameters.first(where: { $0.live }) {
+                            action.steps.append(AuthorStep(control: p.id))
+                        }
+                    }.disabled(action.steps.count >= 16)
+                }.padding(10).background(Color(white: 0.07))
+            }
+            Text("Actions are sequential normalized set/add/scale instructions. Only live controls are available.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var review: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("INDEPENDENT TEST / EXPORT").font(.headline)
+            if let source = draft.source() {
+                Text(source).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(10).background(Color(white: 0.07))
+                Button("SAVE SOURCE COPY") { saveSource(source) }
+            } else {
+                Text("Invalid draft. Check identity, nonempty pages and action steps.").foregroundStyle(.orange)
+            }
+            if !points.isEmpty {
+                Waveform(points: points, cv: cv).frame(height: 180)
+            }
+            Text("Export always repeats the Rust validation and isolated smoke test. No package is installed automatically.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func destination(_ suffix: String, folder: String) throws -> URL? {
+        let directory = workspace.appendingPathComponent(folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let panel = NSSavePanel()
+        panel.directoryURL = directory
+        panel.nameFieldStringValue = draft.id + "." + suffix
+        panel.message = "Create a new file without overwriting"
+        guard panel.runModal() == .OK, var url = panel.url else { return nil }
+        if url.pathExtension != suffix { url.appendPathExtension(suffix) }
+        return url
+    }
+
+    private func saveSource(_ source: String) {
+        do {
+            guard let url = try destination("rovesrc", folder: "sources") else { return }
+            try Data(source.utf8).write(to: url, options: .withoutOverwriting)
+            message = "Source saved: " + url.lastPathComponent
+        } catch { message = error.localizedDescription }
+    }
+
+    private func export() {
+        do {
+            guard let url = try destination("roveapp", folder: "exports") else { return }
+            run("export", output: url)
+        } catch { message = error.localizedDescription }
+    }
+
+    private func run(_ command: String, output: URL? = nil) {
+        guard !busy, let source = draft.source() else { return }
+        player?.stop()
+        player = nil
+        busy = true
+        page = 3
+        points = []
+        message = "Running independent " + command + "…"
+        let executable = runtime
+        Task { @MainActor in
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try AuthorRunner.run(runtime: executable, source: source, command: command, output: output) }
+            }.value
+            busy = false
+            do {
+                let report = try result.get()
+                if command == "audition" {
+                    guard let head = report.rows.first, head.count == 2, head[0] == "domain",
+                          ["cv", "audio"].contains(head[1]), report.rows.count == 251 else {
+                        throw HostError(message: "Invalid audition response")
+                    }
+                    var samples: [Point] = []
+                    for row in report.rows.dropFirst() {
+                        guard row.count == 3, row[0] == "point", let lo = Double(row[1]),
+                              let hi = Double(row[2]), lo.isFinite, hi.isFinite, lo <= hi else {
+                            throw HostError(message: "Invalid waveform")
+                        }
+                        samples.append(Point(low: lo, high: hi))
+                    }
+                    cv = head[1] == "cv"
+                    points = samples
+                    if !cv, let audio = report.audio {
+                        let sound = try AVAudioPlayer(data: audio)
+                        guard sound.prepareToPlay(), sound.play() else { throw HostError(message: "Cannot play preview") }
+                        player = sound
+                    }
+                    message = cv ? "Actual envelope CV render" : "Playing isolated two-second render"
+                } else {
+                    guard let row = report.rows.first, row.count == 6, row[0] == "tested" else {
+                        throw HostError(message: "Invalid check response")
+                    }
+                    message = "PASS • \(row[1]) frames • \(row[5]) actions • peak \(row[3]) • RMS \(row[4])"
+                    if let output { message += " • exported " + output.lastPathComponent }
+                }
+            } catch { message = error.localizedDescription }
+        }
+    }
+}

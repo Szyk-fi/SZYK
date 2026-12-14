@@ -13,6 +13,9 @@ fn native_preview_typechecks_against_macos_sdk() {
         .arg(source.with_file_name("RackDraft.swift"))
         .arg(source.with_file_name("RackBuilder.swift"))
         .arg(source.with_file_name("CartridgePages.swift"))
+        .arg(source.with_file_name("AuthorDraft.swift"))
+        .arg(source.with_file_name("AuthorRunner.swift"))
+        .arg(source.with_file_name("AuthorEditor.swift"))
         .output()
         .expect("macOS SDK");
     assert!(

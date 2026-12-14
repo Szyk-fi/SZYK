@@ -56,6 +56,22 @@ final class PreviewModel: ObservableObject {
     @Published var selected: Tile?
     @Published var builderPackages: [RackPackage] = []
     @Published var builderOpen = false
+    @Published var authorOpen = false
+    @Published var authorEngines: [AuthorEngine] = []
+    var authorRuntime: String { runtime }
+    var authorWorkspace: URL {
+        URL(fileURLWithPath: store).deletingLastPathComponent().appendingPathComponent("app-maker", isDirectory: true)
+    }
+
+    func openAuthor() {
+        stop()
+        do {
+            let rows = try AuthorRunner.invoke(runtime: runtime, args: ["catalog"])
+            guard let engines = AuthorEngine.parse(rows) else { throw HostError(message: "Invalid author catalog") }
+            authorEngines = engines
+            authorOpen = true
+        } catch { status = error.localizedDescription }
+    }
     @Published var rackModule = "0"
     @Published var rackModules: [RackModule] = []
     @Published var rackRoutes: [String] = []
@@ -641,6 +657,8 @@ struct Root: View {
                             Image(systemName: "arrow.right")
                         }.padding(14).background(Color(white: 0.1))
                     }.buttonStyle(.plain)
+                    Button("APP MAKER / NEW CARTRIDGE") { model.openAuthor() }
+                        .font(.system(.headline, design: .monospaced))
                     Button("NEW ARRANGEMENT") { model.newArrangement() }
                         .font(.system(.headline, design: .monospaced))
                     Button("OPEN SAVED ARRANGEMENT") { model.openArrangement() }
@@ -725,6 +743,12 @@ struct Root: View {
         }
         .sheet(isPresented: $model.builderOpen) {
             RackBuilder(packages: model.builderPackages, publish: { model.publishArrangement($0) })
+        }
+        .sheet(isPresented: $model.authorOpen) {
+            if let initial = model.authorEngines.first {
+                AuthorEditor(engines: model.authorEngines, initial: initial,
+                             runtime: model.authorRuntime, workspace: model.authorWorkspace)
+            }
         }
         .onDisappear { model.stop(); model.removeInputs() }
     }
