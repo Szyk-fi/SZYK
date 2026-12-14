@@ -198,7 +198,7 @@ impl Binding {
 
     fn settings_hex(&self) -> String {
         let mut bytes = [0; TEXTURE_BYTES];
-        for (chunk, s) in bytes.chunks_exact_mut(12).zip(self.settings) {
+        for (chunk, s) in bytes.as_chunks_mut::<12>().0.iter_mut().zip(self.settings) {
             chunk[..4].copy_from_slice(&s.rate.to_le_bytes());
             chunk[4..8].copy_from_slice(&s.scatter.to_le_bytes());
             chunk[8..].copy_from_slice(&s.swell.to_le_bytes());
@@ -334,7 +334,7 @@ impl Host {
     ) -> Result<(), Error> {
         let bytes = decode_hex::<TEXTURE_BYTES>(texture)?;
         let mut settings = [DEFAULT_TEXTURE; LANES];
-        for (s, chunk) in settings.iter_mut().zip(bytes.chunks_exact(12)) {
+        for (s, chunk) in settings.iter_mut().zip(bytes.as_chunks::<12>().0) {
             let read = |b: &[u8]| -> Result<f32, Error> {
                 Ok(f32::from_le_bytes(b.try_into().map_err(error)?))
             };
