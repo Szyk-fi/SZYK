@@ -19,6 +19,7 @@ pub mod mixer;
 pub mod modulation;
 pub mod oscillator;
 pub mod output;
+pub mod reverb;
 pub mod voice;
 
 /// A one-sample feedback delay, independent of host block size.
