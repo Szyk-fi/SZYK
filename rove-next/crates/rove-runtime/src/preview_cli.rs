@@ -41,8 +41,10 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
         }
         ("stream", [id, release]) => {
             let release = release.parse().map_err(|_| USAGE.to_owned())?;
-            let stream = rove_runtime::stream::Stream::new(registry, &store, id, release).map_err(|e| format!("{e:?}"))?;
-            rove_runtime::stream::serve(stream, std::io::stdin().lock(), std::io::stdout().lock()).map_err(|e| format!("{e:?}"))?;
+            let stream = rove_runtime::stream::Stream::new(registry, &store, id, release)
+                .map_err(|e| format!("{e:?}"))?;
+            rove_runtime::stream::serve(stream, std::io::stdin().lock(), std::io::stdout().lock())
+                .map_err(|e| format!("{e:?}"))?;
         }
         ("render", [id, release, note, output, controls @ ..]) => {
             if controls.len() > 256 {
