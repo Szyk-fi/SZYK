@@ -71,8 +71,20 @@ fn pages_and_encoders_are_scoped_to_current_instance_and_generation() {
         .expect("action");
     assert_eq!(host.state(b).expect("b").get("sustain"), Some(0.1));
     assert_eq!(host.state(a).expect("a").get("sustain"), Some(0.2));
+    shell.show(&mut host, a).expect("return to first instance");
+    let returned = shell.snapshot(&host).expect("remembered view");
+    assert_eq!(returned.page, 1);
+    assert_eq!(returned.visible()[0].id, "sustain");
+    assert_eq!(returned.bank_count(), 1);
+    assert!(matches!(
+        shell.control(&mut host, &registry, rotated.generation, 0, 0.1),
+        Err(Error::Stale)
+    ));
     shell.home(&mut host);
     assert!(matches!(shell.snapshot(&host), Err(Error::NoFocus)));
+    shell.show(&mut host, a).expect("return from home");
+    assert_eq!(shell.snapshot(&host).expect("view").page, 1);
+    shell.home(&mut host);
     assert_eq!(host.instances().filter(|row| row.2).count(), 2);
     fs::remove_dir_all(dir).expect("cleanup");
 }

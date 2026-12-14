@@ -253,6 +253,10 @@ impl Host {
         Ok(())
     }
 
+    pub fn master_level(&self) -> f32 {
+        self.master
+    }
+
     pub fn master(&mut self, level: f32) -> Result<(), Error> {
         if !(0.0..=1.5).contains(&level) {
             return Err(Error::InvalidControl);

@@ -102,7 +102,36 @@ struct SessionViewState {
     }
 }
 
+struct SessionViewInfo {
+    let generation: UInt64
+    let instance: UInt64
+    let pages: [String]
+    let bankCount: Int
+    let actions: [String]
+
+    static func parse(_ line: String) -> SessionViewInfo? {
+        let f = line.split(separator: " ")
+        guard f.count >= 7, f[0] == "ok", f[1] == "view-info",
+              let generation = UInt64(f[2]), let instance = UInt64(f[3]),
+              let count = Int(f[4]), (1...16).contains(count),
+              let banks = Int(f[5]), banks > 0,
+              f.count >= 6 + count, f.count <= 6 + count + 32 else { return nil }
+        let pages = f[6..<(6 + count)].map(String.init)
+        let actions = f.dropFirst(6 + count).map(String.init)
+        guard Set(pages).count == pages.count, Set(actions).count == actions.count else { return nil }
+        return SessionViewInfo(generation: generation, instance: instance, pages: pages,
+                               bankCount: banks, actions: actions)
+    }
+}
+
 enum SessionProtocol {
+    static func master(_ line: String) -> Double? {
+        let f = line.split(separator: " ")
+        guard f.count == 3, f[0] == "ok", f[1] == "master",
+              let value = Double(f[2]), (0...1.5).contains(value) else { return nil }
+        return value
+    }
+
     static func list(_ line: String) -> (UInt64?, [SessionStrip])? {
         let f = line.split(separator: " ")
         guard f.count >= 3, f.count <= 19, f[0] == "ok", f[1] == "focus" else { return nil }

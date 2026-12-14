@@ -72,6 +72,12 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
         assert!(samples.chunks(2).all(|pair| pair[0] == pair[1]));
     }
     assert!(pcm(rows[8]).iter().all(|&v| v == 0.0));
+    let navigation = run(b"launch adsr_performance 1\nview-info\npage 1 1\nview-info\nmaster 0.5\nmaster-level\nquit\n");
+    let rows: Vec<_> = navigation.lines().collect();
+    assert!(rows[1].starts_with("ok view-info 1 0 2 1 "));
+    assert!(rows[1].contains("pluck"));
+    assert!(rows[3].starts_with("ok view-info 2 0 2 1 "));
+    assert_eq!(rows[5], "ok master 0.5");
     let restored = run(b"load-session mix\nstate 0\nrender-pcm\nnote 0 69 127\nrender-pcm\nquit\n");
     let rows: Vec<_> = restored.lines().collect();
     assert_eq!(rows[0], "ok ok");

@@ -13,13 +13,13 @@ Goal: a usable development build with installable, playable, independently testa
 | Task | Current status | Remaining acceptance gate |
 |---|---|---|
 | Cartridge graphics and animation | Implemented through UI 6, including embedded 16×16 RGB artwork | General image import/high-resolution assets; target graphics performance |
-| Mobile shell | Scoped page/bank/touch/encoder model, both-orientation geometry tests, native Session/Mixer preview | Reviewed Slint dependency and actual mobile compositor, layout/device tests |
+| Mobile shell | Scoped page/bank/touch/encoder model, remembered per-instance navigation, bounded view metadata, both-orientation geometry tests, native Session/Mixer preview | Reviewed Slint dependency and actual mobile compositor, layout/device tests |
 | Application lifecycle | Persistent host, focus-independent DSP, suspend/resume/close, direct PCM transport | Production device service and full routed-instance integration |
 | Executable cartridges | Bounded stereo DSP interpreter, validated install, author/export/reopen and independent instances | Broader DSP ABI, permissions, OS-level isolation, resource measurements |
 | Recovery | Whole-host create-only checkpoints, exact package/code validation, restored IDs/state/mixer/focus, stale-input protection | Automatic supervision, crash/power-loss testing, live state/voice policy |
 | Live routing | Fixed-node state-preserving topology exchange; prepared whole-stereo-graph replacement with bounded de-click and no allocator activity in tested path | Combined audio/CV live editing, retained processor state across node edits, event fencing, device integration |
 | App Maker | Source/export/import, graphics, bounded DSP editing and isolated audition gate | Legacy App Maker integration and broader sandboxed authoring |
-| Representative legacy slice | Mixer direct mix, faders, mute/solo, master, peak, native session panel | Legacy direct/FX-only/dry/both, modulation, track arm, shortcuts, presets and layout parity |
+| Representative legacy slice | Mixer direct mix, faders, mute/solo, master controls and sampled strip peaks in native session panel | Legacy direct/FX-only/dry/both, modulation, track arm, shortcuts, presets and layout parity |
 | End-to-end development gate | Actual CLI author/export/install/navigation/checkpoint/recovery/routed executable playback tested | Manual Mac acceptance, physical MIDI/audio, native app UX |
 | GPU shader architecture | Bounded host-owned graphics scene; review proposal | Actual GPU backend and shader capability/runtime enforcement |
 | Remaining legacy apps | 152-manifest inventory | Per-app migration and parity evidence |

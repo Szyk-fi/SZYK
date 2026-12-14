@@ -6,6 +6,8 @@ final class SessionStudioModel: ObservableObject {
     @Published var strips: [SessionStrip] = []
     @Published var focus: UInt64?
     @Published var view: SessionViewState?
+    @Published var info: SessionViewInfo?
+    @Published var master = 1.0
     @Published var status = "Start a persistent session"
     @Published var peak = 0.0
     @Published var running = false
@@ -17,6 +19,7 @@ final class SessionStudioModel: ObservableObject {
     private var player: AVAudioPlayerNode?
     private var timer: Timer?
     private var queued = 0
+    private var batchesSinceMeters = 0
     private var started = false
     private var outstanding = false
     private var command: String?
@@ -66,26 +69,51 @@ final class SessionStudioModel: ObservableObject {
         if let command {
             self.command = nil
             outstanding = true
-            pipe.request([command, "list", "view"]) { [weak self] result in
+            pipe.request([command, "list", "view", "view-info", "master-level"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 self.busy = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 3, let list = SessionProtocol.list(rows[1]) else {
+                    guard rows.count == 5, let list = SessionProtocol.list(rows[1]),
+                          let master = SessionProtocol.master(rows[4]) else {
                         throw HostError(message: "Invalid session list")
                     }
                     self.focus = list.0
                     self.strips = list.1
+                    self.master = master
+                    self.batchesSinceMeters = 0
                     if list.0 == nil {
                         self.view = nil
+                        self.info = nil
                     } else {
-                        guard let view = SessionViewState.parse(rows[2]), view.instance == list.0 else {
+                        guard let view = SessionViewState.parse(rows[2]), view.instance == list.0,
+                              let info = SessionViewInfo.parse(rows[3]), info.instance == view.instance,
+                              info.generation == view.generation, view.page < info.pages.count,
+                              view.bank < info.bankCount else {
                             throw HostError(message: "Invalid session view")
                         }
                         self.view = view
+                        self.info = info
                     }
                     self.status = rows[0].hasPrefix("error ") ? rows[0] : "OK • " + command
+                    self.pump()
+                } catch { self.stop(); self.status = error.localizedDescription }
+            }
+            return
+        }
+        // Poll only after buffering audio, never on a render callback.
+        if queued >= 2 && batchesSinceMeters >= 12 {
+            outstanding = true
+            batchesSinceMeters = 0
+            pipe.request(["list"]) { [weak self] result in
+                guard let self, self.token == request else { return }
+                self.outstanding = false
+                do {
+                    let rows = try result.get()
+                    guard rows.count == 1, let list = SessionProtocol.list(rows[0]),
+                          list.0 == self.focus else { throw HostError(message: "Invalid meter snapshot") }
+                    self.strips = list.1
                     self.pump()
                 } catch { self.stop(); self.status = error.localizedDescription }
             }
@@ -120,6 +148,7 @@ final class SessionStudioModel: ObservableObject {
         }
         buffer.frameLength = 1024
         queued += 1
+        batchesSinceMeters += 1
         player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.token == token else { return }
@@ -144,12 +173,15 @@ final class SessionStudioModel: ObservableObject {
         command = nil
         outstanding = false
         queued = 0
+        batchesSinceMeters = 0
         started = false
         busy = false
         running = false
         strips = []
         focus = nil
         view = nil
+        info = nil
+        master = 1.0
         peak = 0
     }
 }
@@ -188,6 +220,12 @@ struct SessionStudio: View {
                 Button("HOME") { model.send("home") }
                 Button("REFRESH") { model.send("list") }
             }.disabled(!model.running || model.busy)
+            HStack {
+                Text(String(format: "MASTER %.2f", model.master)).monospacedDigit()
+                Button("−") { model.send("master \(max(0, model.master - 0.05))") }
+                Button("+") { model.send("master \(min(1.5, model.master + 0.05))") }
+                Spacer()
+            }.disabled(!model.running || model.busy)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(model.strips) { strip in
@@ -196,6 +234,7 @@ struct SessionStudio: View {
                                 Text("\(strip.id) / \(strip.package)").font(.system(.headline, design: .monospaced))
                                 Spacer()
                                 Text(strip.running ? "RUNNING" : "SUSPENDED")
+                                Text(String(format: "PK %.3f", strip.peak)).monospacedDigit()
                                 Button("FOCUS") { model.send("show \(strip.id)") }
                                 Button(strip.running ? "SUSPEND" : "RESUME") {
                                     model.send("\(strip.running ? "suspend" : "resume") \(strip.id)")
@@ -213,14 +252,22 @@ struct SessionStudio: View {
                             }
                         }.padding(9).background(model.focus == strip.id ? Color(white: 0.15) : Color(white: 0.07))
                     }
-                    if let view = model.view {
+                    if let view = model.view, let info = model.info {
                         Divider()
                         Text("FOCUSED CONTROLS / PAGE \(view.page + 1) BANK \(view.bank + 1)").font(.headline)
                         HStack {
                             Button("PREV PAGE") { model.send("page \(view.generation) \(view.page - 1)") }.disabled(view.page == 0)
-                            Button("NEXT PAGE") { model.send("page \(view.generation) \(view.page + 1)") }
+                            Button("NEXT PAGE") { model.send("page \(view.generation) \(view.page + 1)") }.disabled(view.page + 1 >= info.pages.count)
                             Button("PREV BANK") { model.send("bank \(view.generation) \(view.bank - 1)") }.disabled(view.bank == 0)
-                            Button("NEXT BANK") { model.send("bank \(view.generation) \(view.bank + 1)") }
+                            Button("NEXT BANK") { model.send("bank \(view.generation) \(view.bank + 1)") }.disabled(view.bank + 1 >= info.bankCount)
+                        }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(Array(info.pages.enumerated()), id: \.offset) { index, id in
+                                    Button(id.uppercased()) { model.send("page \(view.generation) \(index)") }
+                                        .disabled(index == view.page)
+                                }
+                            }
                         }
                         ForEach(Array(view.controls.enumerated()), id: \.offset) { index, control in
                             HStack {
@@ -229,6 +276,13 @@ struct SessionStudio: View {
                                 Text(control.1, format: .number.precision(.fractionLength(3))).monospacedDigit()
                                 Button("−") { model.send("encoder \(view.generation) \(index) \(max(0, control.1 - 0.05))") }
                                 Button("+") { model.send("encoder \(view.generation) \(index) \(min(1, control.1 + 0.05))") }
+                            }
+                        }
+                        if !info.actions.isEmpty {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))]) {
+                                ForEach(info.actions, id: \.self) { action in
+                                    Button(action.uppercased()) { model.send("ui-action \(view.generation) \(action)") }
+                                }
                             }
                         }
                         HStack {

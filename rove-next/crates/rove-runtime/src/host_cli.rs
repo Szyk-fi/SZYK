@@ -76,6 +76,7 @@ fn command(
             .strip(number(id)?, number(level)?, flag(mute)?, flag(solo)?)
             .map_err(error)?,
         ["master", level] => host.master(number(level)?).map_err(error)?,
+        ["master-level"] => return Ok(format!("master {}", host.master_level())),
         ["checkpoint", id, label] if valid_id(label) => {
             host.checkpoint(
                 number(id)?,
@@ -134,6 +135,21 @@ fn command(
             );
             for c in view.visible() {
                 let _ = write!(result, " {}={}", c.id, c.normalized);
+            }
+            return Ok(result);
+        }
+        ["view-info"] => {
+            use std::fmt::Write as _;
+            let view = shell.snapshot(host).map_err(error)?;
+            let mut result = format!(
+                "view-info {} {} {} {}",
+                view.generation, view.instance, view.pages.len(), view.bank_count()
+            );
+            for page in &view.pages {
+                let _ = write!(result, " {}", page.id);
+            }
+            for (id, _) in &view.actions {
+                let _ = write!(result, " {id}");
             }
             return Ok(result);
         }

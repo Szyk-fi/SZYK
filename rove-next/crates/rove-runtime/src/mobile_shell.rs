@@ -6,6 +6,8 @@ use crate::{
     registry::Registry,
 };
 
+use std::collections::BTreeMap;
+
 pub const ENCODERS: usize = 8;
 pub const BOTTOM_HEIGHT: u32 = 96;
 pub const HEADER_HEIGHT: u32 = 80;
@@ -58,6 +60,10 @@ pub struct View {
 }
 
 impl View {
+    pub fn bank_count(&self) -> usize {
+        self.pages[self.page].controls.len().div_ceil(ENCODERS).max(1)
+    }
+
     pub fn visible(&self) -> &[ControlView] {
         let start = self.bank * ENCODERS;
         let page = &self.pages[self.page].controls;
@@ -79,6 +85,7 @@ pub struct Shell {
     page: usize,
     bank: usize,
     generation: u64,
+    navigation: BTreeMap<Id, (usize, usize)>,
 }
 
 fn pages(package: &Cartridge, all: &[ControlView]) -> Vec<PageView> {
@@ -112,6 +119,7 @@ impl Shell {
             page: 0,
             bank: 0,
             generation: 0,
+            navigation: BTreeMap::new(),
         }
     }
 
@@ -120,15 +128,20 @@ impl Shell {
     }
 
     fn sync_focus(&mut self, host: &Host) {
+        // Only live instance identities may retain navigation state.
+        self.navigation.retain(|id, _| host.state(*id).is_some());
         if self.instance != host.focus() {
             self.instance = host.focus();
-            self.page = 0;
-            self.bank = 0;
+            (self.page, self.bank) = self
+                .instance
+                .and_then(|id| self.navigation.get(&id).copied())
+                .unwrap_or_default();
             self.invalidate();
         }
     }
 
     pub fn session_replaced(&mut self) {
+        self.navigation.clear();
         self.instance = None;
         self.page = 0;
         self.bank = 0;
@@ -195,6 +208,7 @@ impl Shell {
         if self.page != index {
             self.page = index;
             self.bank = 0;
+            self.navigation.insert(view.instance, (self.page, self.bank));
             self.invalidate();
         }
         Ok(())
@@ -202,16 +216,13 @@ impl Shell {
 
     pub fn bank(&mut self, host: &Host, generation: u64, index: usize) -> Result<(), Error> {
         let view = self.checked(host, generation)?;
-        let count = view.pages[view.page]
-            .controls
-            .len()
-            .div_ceil(ENCODERS)
-            .max(1);
+        let count = view.bank_count();
         if index >= count {
             return Err(Error::Bounds);
         }
         if self.bank != index {
             self.bank = index;
+            self.navigation.insert(view.instance, (self.page, self.bank));
             self.invalidate();
         }
         Ok(())
