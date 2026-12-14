@@ -49,6 +49,8 @@ struct HostError: LocalizedError {
 final class PreviewModel: ObservableObject {
     @Published var tiles: [Tile] = []
     @Published var selected: Tile?
+    @Published var rackModule = 0
+    var rackMode: Bool { selected?.engine == "rack" }
     @Published var controls: [Control] = []
     @Published var points: [Point] = []
     @Published var spectrum: [Double] = []
@@ -112,7 +114,8 @@ final class PreviewModel: ObservableObject {
 
     func select(_ tile: Tile) {
         do {
-            let rows = try run(["preview", "describe", store, tile.id, tile.release])
+            let args = tile.engine == "rack" ? ["preview", "rack-describe", store] : ["preview", "describe", store, tile.id, tile.release]
+            let rows = try run(args)
             let nextControls: [Control] = rows.compactMap { row in
                 guard row.count == 9, row[0] == "control",
                       let normalized = Double(row[5]), let low = Double(row[6]),
@@ -125,6 +128,7 @@ final class PreviewModel: ObservableObject {
             }
             stop()
             selected = tile
+            rackModule = 0
             domain = first[1]
             controls = nextControls
             points = []
@@ -134,6 +138,10 @@ final class PreviewModel: ObservableObject {
             rms = "—"
             status = "Ready — adjust controls and audition"
         } catch { status = error.localizedDescription }
+    }
+
+    func openRack() {
+        select(Tile(id: "rack", release: "1", title: "Four-cartridge rack", icon: "Synth", engine: "rack"))
     }
 
     func home() {
@@ -180,7 +188,7 @@ final class PreviewModel: ObservableObject {
                 })
             stream = session
             live = true
-            status = "Live preview • tap pads to hold/release • edits apply during playback"
+            status = rackMode ? "Rack running • change module views without stopping audio" : "Live preview • tap pads to hold/release • edits apply during playback"
         } catch {
             status = error.localizedDescription
         }
@@ -264,7 +272,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func savePreset() {
-        guard let tile = selected else { return }
+        guard !rackMode, let tile = selected else { return }
         stop()
         do {
             let panel = NSSavePanel()
@@ -281,7 +289,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func loadPreset() {
-        guard let tile = selected else { return }
+        guard !rackMode, let tile = selected else { return }
         stop()
         do {
             let panel = NSOpenPanel()
@@ -333,6 +341,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func audition() {
+        guard !rackMode else { return }
         showSpectrum = false
         spectrum = []
         guard let tile = selected else { return }
@@ -437,6 +446,14 @@ struct Root: View {
                         controlPanel
                     }
                 } else {
+                    Button { model.openRack() } label: {
+                        HStack {
+                            Image(systemName: "square.grid.2x2")
+                            Text("OPEN FOUR-CARTRIDGE RACK").font(.system(.headline, design: .monospaced))
+                            Spacer()
+                            Image(systemName: "arrow.right")
+                        }.padding(14).background(Color(white: 0.1))
+                    }.buttonStyle(.plain)
                     ScrollView {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
                                                 count: geo.size.width > geo.size.height ? 4 : 2), spacing: 12) {
@@ -472,10 +489,12 @@ struct Root: View {
                             if model.live { model.releaseAll() }
                             else { model.startLive() }
                         }
-                        Button(model.domain == "cv" ? "RUN GATE" : "AUDITION") { model.audition() }
-                            .keyboardShortcut(.return)
-                            .tint(accent)
-                            .buttonStyle(.borderedProminent)
+                        if !model.rackMode {
+                            Button(model.domain == "cv" ? "RUN GATE" : "AUDITION") { model.audition() }
+                                .keyboardShortcut(.return)
+                                .tint(accent)
+                                .buttonStyle(.borderedProminent)
+                        }
                     }
                 }.font(.system(size: 12, weight: .medium, design: .monospaced))
             }
@@ -526,18 +545,34 @@ struct Root: View {
     var controlPanel: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Button("SAVE PRESET") { model.savePreset() }
-                    Button("LOAD PRESET") { model.loadPreset() }
-                }.font(.system(size: 11, weight: .medium, design: .monospaced))
+                if model.rackMode {
+                    Text("ADSR → GAIN   /   SYNTH → DELAY → REVERB")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(accent)
+                    Picker("Module", selection: $model.rackModule) {
+                        Text("SYNTH").tag(0)
+                        Text("ADSR").tag(1)
+                        Text("DELAY").tag(2)
+                        Text("REVERB").tag(3)
+                    }.pickerStyle(.segmented)
+                    Text("All four processors remain active. Only the displayed controls change.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    HStack {
+                        Button("SAVE PRESET") { model.savePreset() }
+                        Button("LOAD PRESET") { model.loadPreset() }
+                    }.font(.system(size: 11, weight: .medium, design: .monospaced))
+                }
                 ForEach($model.controls) { $control in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(control.label)
-                            Spacer()
-                            Text(control.display).font(.system(size: 11, design: .monospaced))
+                    if !model.rackMode || control.id.hasPrefix("\(model.rackModule).") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(control.id == "0.gain" ? "Base gain" : control.label)
+                                Spacer()
+                                Text(control.display).font(.system(size: 11, design: .monospaced))
+                            }
+                            Slider(value: $control.normalized, in: 0...1).tint(accent)
                         }
-                        Slider(value: $control.normalized, in: 0...1).tint(accent)
                     }
                 }
                 if model.domain != "cv" {

@@ -15,7 +15,7 @@ final class StreamPipe {
 
     init(runtime: String, store: String, tile: Tile) throws {
         process.executableURL = URL(fileURLWithPath: runtime)
-        process.arguments = ["preview", "stream", store, tile.id, tile.release]
+        process.arguments = tile.engine == "rack" ? ["preview", "rack-stream", store] : ["preview", "stream", store, tile.id, tile.release]
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.standardError

@@ -76,6 +76,7 @@ impl Pull for Rack {
             let control = state.descriptor().control(name).ok_or(Error::InvalidCommand)?;
             if control.update != Update::Live { return Err(Error::InvalidCommand); }
             let n = value.parse::<f32>().map_err(error)?;
+            if !(0.0..=1.0).contains(&n) { return Err(Error::InvalidCommand); }
             let value = control.parameter.from_normalized(n).map_err(error)?;
             if state.get(name) == Some(value) { continue; }
             let event = if state.signal_ports().is_some() {
