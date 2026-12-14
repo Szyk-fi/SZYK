@@ -25,7 +25,7 @@ pub struct TimedEvent {
     pub event: ControlEvent,
 }
 
-trait Scheduled {
+pub(super) trait Scheduled {
     fn offset(&self) -> usize;
     fn valid(&self) -> bool;
     fn apply(&self, graph: &mut Graph) -> bool;

@@ -12,6 +12,7 @@ pub struct ReferenceSynth {
     increments: [f64; 128],
     gain: Ramp,
     initial_gain: f32,
+    modulation: f32,
     smoothing: u32,
 }
 
@@ -22,6 +23,7 @@ impl Default for ReferenceSynth {
             increments: [0.0; 128],
             gain: Ramp::new(0.5),
             initial_gain: 0.5,
+            modulation: 0.0,
             smoothing: 0,
         }
     }
@@ -51,15 +53,29 @@ impl Processor for ReferenceSynth {
         self.smoothing = (rate * 0.005).round() as u32;
         self.voices = VoiceBank::new(self.smoothing, (rate * 0.05).round() as u32);
         self.gain = Ramp::new(self.initial_gain);
+        self.modulation = 0.0;
         Ok(())
     }
 
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            let sample = self.voices.tick() * self.gain.tick();
+            let gain = (self.gain.tick() + self.modulation).clamp(0.0, 1.0);
+            let sample = self.voices.tick() * gain;
             *l += sample;
             *r += sample;
         }
+    }
+
+    fn supports_modulation(&self, id: u32) -> bool {
+        id == GAIN_ID
+    }
+
+    fn set_modulation(&mut self, id: u32, offset: f32) -> bool {
+        if id != GAIN_ID || !(-1.0..=1.0).contains(&offset) {
+            return false;
+        }
+        self.modulation = offset;
+        true
     }
 
     fn note(&mut self, event: NoteEvent) -> bool {

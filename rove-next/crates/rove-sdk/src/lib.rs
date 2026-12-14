@@ -29,6 +29,19 @@ pub trait Processor: Send {
         false
     }
 
+    /// Opt in only when the processor can accept a signed normalized offset
+    /// on every sample, independently of its stored base parameter.
+    fn supports_modulation(&self, _local_id: u32) -> bool {
+        false
+    }
+
+    /// The offset replaces the previous offset; zero removes modulation.
+    /// Clamp the effective normalized value after adding the smoothed base.
+    /// A supported parameter must accept every finite offset in [-1, 1].
+    fn set_modulation(&mut self, _local_id: u32, _offset: f32) -> bool {
+        false
+    }
+
     /// Deliver a validated note at a sample boundary. Return false if unsupported.
     fn note(&mut self, _event: midi::NoteEvent) -> bool {
         false

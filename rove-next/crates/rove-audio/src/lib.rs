@@ -24,6 +24,7 @@ pub enum BlockError {
     TooLarge,
     NonFinite,
     InvalidEvents,
+    ModulationRejected,
 }
 
 impl Chain {

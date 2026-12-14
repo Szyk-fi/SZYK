@@ -45,6 +45,7 @@ struct Node {
 }
 
 pub struct SignalGraph {
+    config: AudioConfig,
     nodes: Vec<Node>,
     order: Vec<usize>,
 }
@@ -124,7 +125,15 @@ impl SignalGraph {
             })
             .collect();
         let order = compile(nodes.len(), &edges).map_err(Error::Graph)?.order;
-        Ok(Self { nodes, order })
+        Ok(Self { config, nodes, order })
+    }
+
+    pub fn config(&self) -> AudioConfig {
+        self.config
+    }
+
+    pub fn output_kind(&self, endpoint: Endpoint) -> Option<rove_sdk::signal::Kind> {
+        self.nodes.get(endpoint.node)?.processor.outputs().get(endpoint.port).map(|p| p.kind)
     }
 
     /// Set an unconnected input; the caller holds its value until changed.
