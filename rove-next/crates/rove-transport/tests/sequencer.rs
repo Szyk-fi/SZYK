@@ -132,15 +132,17 @@ fn dense_patterns_have_bounded_output_and_off_precedes_on() {
         assert!(out.as_slice().windows(2).all(|pair| {
             pair[0].offset < pair[1].offset
                 || (pair[0].offset == pair[1].offset
-                    && !(matches!(pair[0].edge, Edge::On(_))
-                        && pair[1].edge == Edge::Off))
+                    && !(matches!(pair[0].edge, Edge::On(_)) && pair[1].edge == Edge::Off))
         }));
     }
     seq.stop(&mut out).expect("stop");
     assert!(out.as_slice().len() <= LANES);
     seq.start();
     let frame = seq.frame();
-    assert_eq!(seq.advance(MAX_BLOCK + 1, &mut out), Err(Error::InvalidBlock));
+    assert_eq!(
+        seq.advance(MAX_BLOCK + 1, &mut out),
+        Err(Error::InvalidBlock)
+    );
     assert_eq!(seq.frame(), frame);
     assert!(out.as_slice().is_empty());
     assert!(seq.set_bpm(f64::NAN).is_err());

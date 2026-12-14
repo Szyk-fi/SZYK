@@ -253,9 +253,9 @@ impl Sequencer {
     }
 
     fn next_tick(&self) -> u64 {
-        self.next_step.saturating_mul(STEP_TICKS).saturating_add(
-            (self.next_step % 2) * u64::from(self.pattern.swing_ticks),
-        )
+        self.next_step
+            .saturating_mul(STEP_TICKS)
+            .saturating_add((self.next_step % 2) * u64::from(self.pattern.swing_ticks))
     }
 
     /// The block's half-open interval is [frame, frame + frames).
