@@ -1,7 +1,9 @@
 //! Single-cartridge preview engine, owned by the synchronous simulator host.
 use crate::registry::{Registry, RegistryError, State};
 use rove_audio::output::OutputProtection;
-use rove_sdk::{midi::NoteEvent, signal::SignalProcessor, AudioConfig, PrepareError, Processor};
+use rove_sdk::{
+    midi::NoteEvent, percussion::Strike, signal::SignalProcessor, AudioConfig, PrepareError, Processor,
+};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -84,6 +86,19 @@ impl Engine {
     pub(crate) fn modulation(&mut self, id: u32, offset: f32) -> Result<(), Error> {
         if let Self::Audio { processor, .. } = self {
             if processor.supports_modulation(id) && processor.set_modulation(id, offset) {
+                return Ok(());
+            }
+        }
+        Err(Error::Rejected)
+    }
+
+    pub(crate) fn supports_percussion(&self) -> bool {
+        matches!(self, Self::Audio { processor, .. } if processor.supports_percussion())
+    }
+
+    pub(crate) fn percussion(&mut self, strike: Strike) -> Result<(), Error> {
+        if let Self::Audio { processor, .. } = self {
+            if strike.valid() && processor.supports_percussion() && processor.percussion(strike) {
                 return Ok(());
             }
         }

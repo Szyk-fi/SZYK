@@ -23,7 +23,7 @@ mod routing;
 pub mod snapshot;
 pub use modulation::{Modulation, MAX_MODULATIONS};
 pub use monitor::Hear;
-pub use routing::MAX_AUDIO_PATCHES;
+pub use routing::{TimedStrike, MAX_AUDIO_PATCHES, MAX_PERCUSSION_STRIKES};
 
 pub const MAX_INSTANCES: usize = 16;
 pub type Id = u64;

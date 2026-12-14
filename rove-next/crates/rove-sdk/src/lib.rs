@@ -1,6 +1,7 @@
 //! Trusted processor interface. Preparation is outside the callback.
 pub mod app;
 pub mod midi;
+pub mod percussion;
 pub mod signal;
 pub use rove_core::Parameter;
 
@@ -39,6 +40,17 @@ pub trait Processor: Send {
     /// Clamp the effective normalized value after adding the smoothed base.
     /// A supported parameter must accept every finite offset in [-1, 1].
     fn set_modulation(&mut self, _local_id: u32, _offset: f32) -> bool {
+        false
+    }
+
+    /// Explicit opt-in for lane-tagged, pitch/pan-aware percussion strikes.
+    fn supports_percussion(&self) -> bool {
+        false
+    }
+
+    /// Deliver a validated one-shot strike. No allocation, locks or IO.
+    /// A prepared supporting processor must accept every valid strike.
+    fn percussion(&mut self, _strike: percussion::Strike) -> bool {
         false
     }
 

@@ -1,9 +1,16 @@
 //! Bounded preview stereo routing. Topology changes are control-plane only.
 use super::{Error, Hear, Host, Id, MAX_INSTANCES, TARGET};
-use rove_sdk::Processor;
+use rove_sdk::{percussion::Strike, Processor};
 use std::collections::BTreeSet;
 
 pub const MAX_AUDIO_PATCHES: usize = 64;
+pub const MAX_PERCUSSION_STRIKES: usize = 64;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TimedStrike {
+    pub offset: usize,
+    pub strike: Strike,
+}
 
 fn order(ids: impl Iterator<Item = Id>, patches: &BTreeSet<(Id, Id)>) -> Result<Vec<Id>, Error> {
     let mut pending: BTreeSet<_> = ids.collect();
@@ -79,6 +86,50 @@ impl Host {
     /// Patch sends are protected pre-fader signals; mixer strips affect direct
     /// master contributions only. Suspended sources send silence.
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) -> Result<(), Error> {
+        self.render_inner(left, right, None)
+    }
+
+    pub fn accepts_percussion(&self, id: Id) -> bool {
+        self.instances
+            .get(&id)
+            .and_then(|i| i.engine.as_ref())
+            .is_some_and(|engine| engine.supports_percussion())
+    }
+
+    /// One explicitly selected destination; all events are checked before
+    /// any engine or output buffer is touched. Only this engine's processing
+    /// is split, so CV evaluation and other engines keep their block cadence.
+    pub fn render_with_percussion(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        id: Id,
+        events: &[TimedStrike],
+    ) -> Result<(), Error> {
+        if left.len() != right.len()
+            || left.len() > TARGET.max_frames
+            || events.len() > MAX_PERCUSSION_STRIKES
+            || events
+                .iter()
+                .any(|e| e.offset >= left.len() || !e.strike.valid())
+            || events.windows(2).any(|p| p[0].offset > p[1].offset)
+        {
+            return Err(Error::InvalidBlock);
+        }
+        let instance = self.instances.get(&id).ok_or(Error::UnknownInstance)?;
+        let engine = instance.engine.as_ref().ok_or(Error::Suspended)?;
+        if !engine.supports_percussion() {
+            return Err(Error::InvalidPerformance);
+        }
+        self.render_inner(left, right, Some((id, events)))
+    }
+
+    fn render_inner(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        scheduled: Option<(Id, &[TimedStrike])>,
+    ) -> Result<(), Error> {
         left.fill(0.0);
         right.fill(0.0);
         if left.len() != right.len() || left.len() > TARGET.max_frames {
@@ -121,7 +172,21 @@ impl Host {
                 dry_l[..l.len()].copy_from_slice(l);
                 dry_r[..r.len()].copy_from_slice(r);
             }
-            engine.process(l, r);
+            if let Some((_, events)) = scheduled.filter(|(target, _)| *target == id) {
+                let mut start = 0;
+                for e in events {
+                    if e.offset > start {
+                        engine.process(&mut l[start..e.offset], &mut r[start..e.offset]);
+                    }
+                    engine.percussion(e.strike).map_err(Error::Engine)?;
+                    start = e.offset;
+                }
+                if start < l.len() {
+                    engine.process(&mut l[start..], &mut r[start..]);
+                }
+            } else {
+                engine.process(l, r);
+            }
             let gain = if !i.direct || i.mute || (solo && !i.solo) {
                 0.0
             } else {

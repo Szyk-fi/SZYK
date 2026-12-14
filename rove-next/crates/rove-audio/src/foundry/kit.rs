@@ -6,7 +6,7 @@ use super::{
     Hit, Source, Voice,
 };
 use rove_dsp::Ramp;
-use rove_sdk::{midi::NoteEvent, AudioConfig, PrepareError, Processor};
+use rove_sdk::{midi::NoteEvent, percussion::Strike, AudioConfig, PrepareError, Processor};
 
 pub const LANES: usize = 8;
 pub const VOICES_PER_LANE: usize = 4;
@@ -53,6 +53,7 @@ impl Default for Settings {
 struct Slot {
     voice: Voice,
     channel: u8,
+    scatter: f32,
 }
 
 pub struct Kit {
@@ -124,6 +125,10 @@ impl Kit {
         } else {
             return;
         };
+        self.fire(lane, channel, f32::from(velocity) / 127.0, ratio, 0.0);
+    }
+
+    fn fire(&mut self, lane: usize, channel: u8, velocity: f32, ratio: f32, pan: f32) -> bool {
         let settings = self.lanes.as_ref().map_or_else(
             || Lane {
                 material: self.settings.material,
@@ -152,7 +157,7 @@ impl Kit {
             let hit = Hit {
                 source,
                 frequency: (source.base_hz() * ratio).clamp(20.0, self.rate as f32 * 0.45),
-                velocity: f32::from(velocity) / 127.0,
+                velocity,
                 material: settings.material,
                 size: settings.size,
                 damp: settings.damp,
@@ -161,8 +166,11 @@ impl Kit {
             };
             if voices[index].voice.trigger(hit, self.rate) {
                 voices[index].channel = channel;
+                voices[index].scatter = pan;
+                return true;
             }
         }
+        false
     }
 }
 
@@ -186,6 +194,23 @@ impl Processor for Kit {
             }
         }
         Ok(())
+    }
+
+    fn supports_percussion(&self) -> bool {
+        self.lanes.is_some()
+    }
+
+    fn percussion(&mut self, strike: Strike) -> bool {
+        if self.rate == 0 || !self.supports_percussion() || !strike.valid() {
+            return false;
+        }
+        self.fire(
+            usize::from(strike.lane),
+            strike.channel,
+            strike.velocity,
+            2_f32.powf(strike.semitones / 12.0),
+            strike.pan,
+        )
     }
 
     fn note(&mut self, event: NoteEvent) -> bool {
@@ -257,10 +282,10 @@ impl Processor for Kit {
             let gain = (self.gain.tick() + self.modulation).clamp(0.0, 1.0);
             if let Some(bank) = &mut self.lanes {
                 let samples = std::array::from_fn(|i| {
-                    self.voices[i]
-                        .iter_mut()
-                        .map(|slot| slot.voice.tick())
-                        .sum()
+                    std::array::from_fn(|j| {
+                        let slot = &mut self.voices[i][j];
+                        (slot.voice.tick(), slot.scatter)
+                    })
                 });
                 let ((mut a, mut b), mono) = bank.mix(samples);
                 if let Some(sends) = &mut self.sends {

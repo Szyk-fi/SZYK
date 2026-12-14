@@ -1,5 +1,8 @@
 //! Independent strike parameters and smoothed stereo lane mixing.
-use super::{kit::LANES, Source};
+use super::{
+    kit::{LANES, VOICES_PER_LANE},
+    Source,
+};
 use rove_dsp::Ramp;
 
 pub const FIRST: u32 = 32;
@@ -148,15 +151,31 @@ impl LaneBank {
         true
     }
 
-    pub(super) fn mix(&mut self, samples: [f32; LANES]) -> ((f32, f32), [f32; LANES]) {
+    pub(super) fn mix(
+        &mut self,
+        samples: [[(f32, f32); VOICES_PER_LANE]; LANES],
+    ) -> ((f32, f32), [f32; LANES]) {
         let (mut left, mut right) = (0.0, 0.0);
         let mut mono = [0.0; LANES];
-        for (i, sample) in samples.into_iter().enumerate() {
-            let value = sample * self.levels[i].tick();
+        for (i, voices) in samples.into_iter().enumerate() {
+            let gain = self.levels[i].tick();
+            let value = voices.iter().map(|(sample, _)| sample).sum::<f32>() * gain;
             mono[i] = value;
             let pan = self.pans[i].tick() * 2.0 - 1.0;
-            left += value * (1.0 - pan.max(0.0));
-            right += value * (1.0 + pan.min(0.0));
+            // Keep the existing mix exactly for unscattered MIDI strikes.
+            if voices
+                .iter()
+                .all(|(sample, scatter)| *sample == 0.0 || *scatter == 0.0)
+            {
+                left += value * (1.0 - pan.max(0.0));
+                right += value * (1.0 + pan.min(0.0));
+            } else {
+                for (sample, scatter) in voices {
+                    let p = (pan + scatter).clamp(-1.0, 1.0);
+                    left += sample * gain * (1.0 - p.max(0.0));
+                    right += sample * gain * (1.0 + p.min(0.0));
+                }
+            }
         }
         ((left, right), mono)
     }
