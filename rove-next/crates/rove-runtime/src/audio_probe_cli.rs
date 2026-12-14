@@ -1,7 +1,7 @@
 //! Offline adapter probe. No hardware backend or wall-clock pacing.
 use rove_runtime::{
-    app_host::snapshot, audio_timing::RenderTiming, cartridge_store::Store,
-    pcm_queue::PcmQueue, registry::Registry,
+    app_host::snapshot, audio_timing::RenderTiming, cartridge_store::Store, pcm_queue::PcmQueue,
+    registry::Registry,
 };
 use rove_sdk::{midi::NoteEvent, TARGET};
 use std::{path::Path, time::Instant};

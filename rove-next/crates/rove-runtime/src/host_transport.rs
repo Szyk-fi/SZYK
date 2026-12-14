@@ -1,6 +1,9 @@
 //! Control-plane transport for the trusted shell and device adapters.
 //! The wire encoder is deliberately outside the audio callback.
-use crate::{app_host::{Error, Host}, audio_timing::RenderTiming};
+use crate::{
+    app_host::{Error, Host},
+    audio_timing::RenderTiming,
+};
 use rove_audio::spectrum::{Spectrum, Window};
 use rove_sdk::TARGET;
 use std::{fmt::Write as _, time::Instant};
@@ -24,7 +27,9 @@ fn render_pcm(host: &mut Host, meter: Option<&mut VisualMeter>) -> Result<String
     let start = Instant::now();
     host.render(&mut left, &mut right)?;
     if let Some(meter) = meter {
-        meter.timing.record(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
+        meter
+            .timing
+            .record(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
         meter.push(&left, &right);
     }
     let mut result = format!("pcm1 {} {} ", TARGET.sample_rate, TARGET.max_frames);
