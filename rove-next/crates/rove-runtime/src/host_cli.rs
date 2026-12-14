@@ -95,6 +95,15 @@ fn command(
             let peak = l.iter().chain(&r).fold(0.0_f32, |p, v| p.max(v.abs()));
             return Ok(format!("peak {peak}"));
         }
+        ["state", id] => {
+            use std::fmt::Write as _;
+            let state = host.state(number(id)?).ok_or("unknown instance")?;
+            let mut result = String::from("state");
+            for control in rove_runtime::launcher_view::controls(state) {
+                let _ = write!(result, " {}={}", control.id, control.normalized);
+            }
+            return Ok(result);
+        }
         ["list"] => {
             use std::fmt::Write as _;
             let mut result = String::new();

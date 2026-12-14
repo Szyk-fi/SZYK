@@ -102,6 +102,10 @@ fn focus_home_and_muting_do_not_stop_independent_engines() {
     host.resume(&f.registry, a).expect("resume");
     assert_eq!(peak(&mut host), 0.0);
     host.note(a, NOTE).expect("note");
+    // The 5 ms voice attack spans more than one 128-frame block.
+    for _ in 0..3 {
+        peak(&mut host);
+    }
     assert!(peak(&mut host) > 0.01);
     host.master(0.0).expect("master");
     assert_eq!(peak(&mut host), 0.0);
@@ -185,7 +189,7 @@ fn operator_protocol_recovers_explicit_checkpoint_after_process_death() {
         .spawn()
         .expect("host");
     recovered.stdin.take().expect("input").write_all(
-        b"recover graphic_poly 1 safe\nrecover reference_poly 1 safe\nset 0 gain NaN\ncheckpoint 0 ../bad\nnote 0 69 127\nrender\nquit\n"
+        b"recover graphic_poly 1 safe\nrecover reference_poly 1 safe\nstate 0\nset 0 gain NaN\ncheckpoint 0 ../bad\nnote 0 69 127\nrender\nrender\nrender\nrender\nquit\n"
     ).expect("requests");
     let result = recovered.wait_with_output().expect("wait");
     assert!(result.status.success());
@@ -193,11 +197,12 @@ fn operator_protocol_recovers_explicit_checkpoint_after_process_death() {
     let rows: Vec<_> = text.lines().collect();
     assert!(rows[0].starts_with("error "));
     assert_eq!(rows[1], "ok instance 0");
-    assert!(rows[2].starts_with("error "));
+    assert_eq!(rows[2], "ok state gain=0.25");
     assert!(rows[3].starts_with("error "));
-    assert_eq!(rows[4], "ok ok");
+    assert!(rows[4].starts_with("error "));
+    assert_eq!(rows[5], "ok ok");
     assert!(
-        rows[5]
+        rows[9]
             .strip_prefix("ok peak ")
             .expect("peak")
             .parse::<f32>()
