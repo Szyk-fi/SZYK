@@ -16,6 +16,7 @@ const MAX_COMMAND: usize = 4096;
 pub enum Error {
     Launcher(launcher::Error),
     InvalidCommand,
+    Rack(String),
     Io(io::Error),
 }
 
@@ -70,19 +71,7 @@ impl<'a> Stream<'a> {
             return Err(Error::InvalidCommand);
         }
         let notes = fields.next().ok_or(Error::InvalidCommand)?;
-        let mut keys = [0; 128];
-        if notes != "-" {
-            for note in notes.split(',') {
-                let (key, velocity) = note.split_once(':').unwrap_or((note, "110"));
-                let key: usize = key.parse().map_err(|_| Error::InvalidCommand)?;
-                let velocity: u8 = velocity.parse().map_err(|_| Error::InvalidCommand)?;
-                let held = keys.get_mut(key).ok_or(Error::InvalidCommand)?;
-                if *held != 0 || !(1..=127).contains(&velocity) {
-                    return Err(Error::InvalidCommand);
-                }
-                *held = velocity;
-            }
-        }
+        let keys = parse_notes(notes)?;
         let state = self
             .host
             .state(self.instance)
@@ -185,25 +174,61 @@ impl<'a> Stream<'a> {
                 );
             }
         }
-        packet[..4].copy_from_slice(b"ROV1");
-        for (bytes, ((l, r), c)) in packet[4..]
-            .as_chunks_mut::<12>()
-            .0
-            .iter_mut()
-            .zip(left.into_iter().zip(right).zip(cv))
-        {
-            for (field, value) in bytes.as_chunks_mut::<4>().0.iter_mut().zip([l, r, c]) {
-                field.copy_from_slice(&value.to_le_bytes());
-            }
-        }
+        pack_pcm(packet, left, right, cv);
         Ok(())
+    }
+}
+
+pub(crate) fn parse_notes(notes: &str) -> Result<[u8; 128], Error> {
+    let mut keys = [0; 128];
+    if notes != "-" {
+        for note in notes.split(',') {
+            let (key, velocity) = note.split_once(':').unwrap_or((note, "110"));
+            let key: usize = key.parse().map_err(|_| Error::InvalidCommand)?;
+            let velocity: u8 = velocity.parse().map_err(|_| Error::InvalidCommand)?;
+            let held = keys.get_mut(key).ok_or(Error::InvalidCommand)?;
+            if *held != 0 || !(1..=127).contains(&velocity) {
+                return Err(Error::InvalidCommand);
+            }
+            *held = velocity;
+        }
+    }
+    Ok(keys)
+}
+
+pub(crate) fn pack_pcm(packet: &mut [u8; PACKET_BYTES], left: [f32; FRAMES], right: [f32; FRAMES], cv: [f32; FRAMES]) {
+    packet[..4].copy_from_slice(b"ROV1");
+    for (bytes, ((l, r), c)) in packet[4..]
+        .as_chunks_mut::<12>()
+        .0
+        .iter_mut()
+        .zip(left.into_iter().zip(right).zip(cv))
+    {
+        for (field, value) in bytes.as_chunks_mut::<4>().0.iter_mut().zip([l, r, c]) {
+            field.copy_from_slice(&value.to_le_bytes());
+        }
+    }
+}
+
+pub trait Pull {
+    fn command(&mut self, command: &str) -> Result<(), Error>;
+    fn render(&mut self, packet: &mut [u8; PACKET_BYTES]) -> Result<(), Error>;
+}
+
+impl Pull for Stream<'_> {
+    fn command(&mut self, command: &str) -> Result<(), Error> {
+        Stream::command(self, command)
+    }
+
+    fn render(&mut self, packet: &mut [u8; PACKET_BYTES]) -> Result<(), Error> {
+        Stream::render(self, packet)
     }
 }
 
 /// Fixed-size response per command; no uncontrolled producer or queue.
 /// EOF/quit closes the stream. Invalid input fails closed.
 pub fn serve(
-    mut stream: Stream<'_>,
+    mut stream: impl Pull,
     mut input: impl BufRead,
     mut output: impl Write,
 ) -> Result<(), Error> {

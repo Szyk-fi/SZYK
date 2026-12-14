@@ -7,7 +7,7 @@ use rove_runtime::{
 };
 use std::{fs::OpenOptions, io::Write, path::Path};
 
-pub const USAGE: &str = "preview <catalog STORE | describe STORE ID RELEASE | save-preset STORE ID RELEASE PATH [KEY=NORMALIZED ...] | load-preset STORE ID RELEASE PATH | stream STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
+pub const USAGE: &str = "preview <catalog STORE | describe STORE ID RELEASE | save-preset STORE ID RELEASE PATH [KEY=NORMALIZED ...] | load-preset STORE ID RELEASE PATH | rack-describe STORE | rack-stream STORE | stream STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
 
 pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
     let [command, root, rest @ ..] = args else {
@@ -51,6 +51,23 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
             let state = cartridge_preset::load(registry, &cartridge, Path::new(path))
                 .map_err(|e| format!("{e:?}"))?;
             describe(&state);
+        }
+        ("rack-describe", []) => {
+            let project = rove_runtime::rack::project(registry, &store).map_err(|e| format!("{e:?}"))?;
+            println!("domain\taudio");
+            for (id, state) in project.instances() {
+                for c in launcher_view::controls(state) {
+                    if c.update == rove_sdk::app::Update::Live {
+                        println!("control\t{id}.{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:?}",
+                            c.id, c.label, c.unit, c.value, c.normalized, c.min, c.max, c.scale);
+                    }
+                }
+            }
+        }
+        ("rack-stream", []) => {
+            let rack = rove_runtime::rack::Rack::new(registry, &store).map_err(|e| format!("{e:?}"))?;
+            rove_runtime::stream::serve(rack, std::io::stdin().lock(), std::io::stdout().lock())
+                .map_err(|e| format!("{e:?}"))?;
         }
         ("stream", [id, release]) => {
             let release = release.parse().map_err(|_| USAGE.to_owned())?;

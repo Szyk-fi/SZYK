@@ -12,6 +12,7 @@ pub mod preset;
 mod preview_engine;
 pub mod project;
 pub mod project_file;
+pub mod rack;
 pub mod registry;
 pub mod session;
 pub mod signal_apps;
