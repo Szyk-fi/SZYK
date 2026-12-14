@@ -32,7 +32,11 @@ fn endpoint(id: Option<InstanceId>) -> String {
 }
 
 pub fn encode(project: &Project) -> Result<String, FileError> {
-    let magic = if project.instances().any(|(_, s)| s.signal_ports().is_some()) { MAGIC_CV } else { MAGIC };
+    let magic = if project.instances().any(|(_, s)| s.signal_ports().is_some()) {
+        MAGIC_CV
+    } else {
+        MAGIC
+    };
     let mut text = format!(
         "{magic}\nnext {}\ninput {}\noutput {}\n",
         project.next_id(),
@@ -49,10 +53,22 @@ pub fn encode(project: &Project) -> Result<String, FileError> {
         let _ = writeln!(text, "edge {} {} {delay}", edge.from, edge.to);
     }
     for patch in project.cv_patches() {
-        let _ = writeln!(text, "cv {} {} {} {} {}", patch.from, patch.output, patch.to, patch.input, u8::from(patch.delayed));
+        let _ = writeln!(
+            text,
+            "cv {} {} {} {} {}",
+            patch.from,
+            patch.output,
+            patch.to,
+            patch.input,
+            u8::from(patch.delayed)
+        );
     }
     for patch in project.modulation_patches() {
-        let _ = writeln!(text, "mod {} {} {} {} {}", patch.from, patch.output, patch.to, patch.control, patch.depth);
+        let _ = writeln!(
+            text,
+            "mod {} {} {} {} {}",
+            patch.from, patch.output, patch.to, patch.control, patch.depth
+        );
     }
     if text.len() > MAX_BYTES {
         return Err(FileError::TooLarge);
@@ -164,15 +180,26 @@ fn parse_patch(project: &mut Project, line: &str) -> Result<(), FileError> {
     let to = number(to)?;
     match *kind {
         "cv" => project.connect_cv(CvPatch {
-            from, output: (*output).to_owned(), to, input: (*target).to_owned(),
-            delayed: match *value { "0" => false, "1" => true, _ => return Err(FileError::Format) },
+            from,
+            output: (*output).to_owned(),
+            to,
+            input: (*target).to_owned(),
+            delayed: match *value {
+                "0" => false,
+                "1" => true,
+                _ => return Err(FileError::Format),
+            },
         }),
         "mod" => project.connect_modulation(ModPatch {
-            from, output: (*output).to_owned(), to, control: (*target).to_owned(),
+            from,
+            output: (*output).to_owned(),
+            to,
+            control: (*target).to_owned(),
             depth: value.parse().map_err(|_| FileError::Format)?,
         }),
         _ => return Err(FileError::Format),
-    }.map_err(FileError::Project)
+    }
+    .map_err(FileError::Project)
 }
 
 /// Read at most MAX_BYTES + 1 bytes, even when the file is larger than advertised.

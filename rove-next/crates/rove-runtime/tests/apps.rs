@@ -54,10 +54,16 @@ fn registered_processors_accept_live_schema_bounds() {
     for descriptor in registry.descriptors() {
         let state = registry.defaults(descriptor.id).expect("state");
         if state.signal_ports().is_some() {
-            let mut processor = registry.instantiate_signal(&state).expect("signal processor");
+            let mut processor = registry
+                .instantiate_signal(&state)
+                .expect("signal processor");
             processor.prepare(rove_sdk::TARGET).expect("prepare");
             for control in descriptor.controls {
-                for value in [control.parameter.min, control.parameter.default, control.parameter.max] {
+                for value in [
+                    control.parameter.min,
+                    control.parameter.default,
+                    control.parameter.max,
+                ] {
                     assert!(processor.set_control(control.local_id, value));
                 }
                 assert!(!processor.set_control(control.local_id, f32::NAN));

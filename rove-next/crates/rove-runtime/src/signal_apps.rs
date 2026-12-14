@@ -2,15 +2,23 @@
 use crate::registry::{Registry, RegistryError, SignalEntry, SignalPorts, State};
 use rove_audio::legacy_adsr::{LegacyAdsr, DEFAULTS, INPUTS, OUTPUTS};
 use rove_core::{Parameter, Scale};
-use rove_sdk::{app::{Category, Control, Descriptor, Update}, signal::SignalProcessor};
+use rove_sdk::{
+    app::{Category, Control, Descriptor, Update},
+    signal::SignalProcessor,
+};
 
 const fn dial(local_id: u32, id: &'static str, name: &'static str, default: f32) -> Control {
     Control {
         local_id,
         name,
         parameter: Parameter {
-            id, unit: "normalized", min: 0.0, max: 1.0, default,
-            scale: Scale::Linear, smoothing_ms: 0.0,
+            id,
+            unit: "normalized",
+            min: 0.0,
+            max: 1.0,
+            default,
+            scale: Scale::Linear,
+            smoothing_ms: 0.0,
         },
         update: Update::Live,
     }
@@ -44,7 +52,10 @@ fn factory(state: &State) -> Option<Box<dyn SignalProcessor>> {
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register_signal(SignalEntry {
         descriptor: &ADSR,
-        ports: SignalPorts { inputs: &INPUTS, outputs: &OUTPUTS },
+        ports: SignalPorts {
+            inputs: &INPUTS,
+            outputs: &OUTPUTS,
+        },
         factory,
     })
 }

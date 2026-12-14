@@ -111,7 +111,9 @@ pub struct Registry {
 impl Registry {
     pub fn register(&mut self, entry: Entry) -> Result<(), RegistryError> {
         entry.descriptor.validate().map_err(RegistryError::Schema)?;
-        if self.entries.contains_key(entry.descriptor.id) || self.signals.contains_key(entry.descriptor.id) {
+        if self.entries.contains_key(entry.descriptor.id)
+            || self.signals.contains_key(entry.descriptor.id)
+        {
             return Err(RegistryError::DuplicateApp);
         }
         self.entries.insert(entry.descriptor.id, entry);
@@ -120,14 +122,21 @@ impl Registry {
 
     pub fn register_signal(&mut self, entry: SignalEntry) -> Result<(), RegistryError> {
         entry.descriptor.validate().map_err(RegistryError::Schema)?;
-        if self.entries.contains_key(entry.descriptor.id) || self.signals.contains_key(entry.descriptor.id) {
+        if self.entries.contains_key(entry.descriptor.id)
+            || self.signals.contains_key(entry.descriptor.id)
+        {
             return Err(RegistryError::DuplicateApp);
         }
-        let valid = |ports: &[Port]| ports.len() <= 64 && ports.iter().enumerate().all(|(i, p)| {
-            rove_sdk::app::valid_id(p.id) && !ports[..i].iter().any(|q| q.id == p.id)
-        });
-        if entry.descriptor.audio_input || entry.descriptor.note_input
-            || !valid(entry.ports.inputs) || !valid(entry.ports.outputs)
+        let valid = |ports: &[Port]| {
+            ports.len() <= 64
+                && ports.iter().enumerate().all(|(i, p)| {
+                    rove_sdk::app::valid_id(p.id) && !ports[..i].iter().any(|q| q.id == p.id)
+                })
+        };
+        if entry.descriptor.audio_input
+            || entry.descriptor.note_input
+            || !valid(entry.ports.inputs)
+            || !valid(entry.ports.outputs)
         {
             return Err(RegistryError::Schema(SchemaError::InvalidDescriptor));
         }
@@ -135,8 +144,14 @@ impl Registry {
         Ok(())
     }
 
-    pub fn instantiate_signal(&self, state: &State) -> Result<Box<dyn SignalProcessor>, RegistryError> {
-        let entry = self.signals.get(state.descriptor.id).ok_or(RegistryError::UnknownApp)?;
+    pub fn instantiate_signal(
+        &self,
+        state: &State,
+    ) -> Result<Box<dyn SignalProcessor>, RegistryError> {
+        let entry = self
+            .signals
+            .get(state.descriptor.id)
+            .ok_or(RegistryError::UnknownApp)?;
         if !std::ptr::eq(entry.descriptor, state.descriptor) {
             return Err(RegistryError::FactoryRejected);
         }
@@ -148,7 +163,10 @@ impl Registry {
     }
 
     pub fn descriptors(&self) -> impl Iterator<Item = &'static Descriptor> + '_ {
-        self.entries.values().map(|entry| entry.descriptor).chain(self.signals.values().map(|entry| entry.descriptor))
+        self.entries
+            .values()
+            .map(|entry| entry.descriptor)
+            .chain(self.signals.values().map(|entry| entry.descriptor))
     }
 
     pub fn defaults(&self, id: &str) -> Result<State, RegistryError> {
