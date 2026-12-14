@@ -56,7 +56,10 @@ fn scene_roundtrip_preserves_every_rhythm_and_restarts_stopped() {
 fn rejects_truncated_unknown_and_invalid_fields() {
     let bytes = scene().encode().expect("encode");
     for length in 0..SCENE_BYTES {
-        assert!(matches!(Scene::decode(&bytes[..length]), Err(Error::Format)));
+        assert!(matches!(
+            Scene::decode(&bytes[..length]),
+            Err(Error::Format)
+        ));
     }
     let mut extended = bytes.to_vec();
     extended.push(0);
