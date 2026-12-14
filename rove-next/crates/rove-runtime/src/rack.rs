@@ -1,4 +1,4 @@
-//! Fixed four-cartridge lab patch. UI focus is not a DSP lifecycle event.
+//! Persistent arrangement preview. UI focus is not a DSP lifecycle event.
 use crate::{
     cartridge_store::Store,
     combined_session::{self, Prepared},
@@ -58,17 +58,36 @@ pub struct Rack {
     project: Project,
     prepared: Prepared,
     keys: [u8; 128],
+    note_targets: Vec<u64>,
+    gate_targets: Vec<u64>,
+    monitor: Option<u64>,
     pending: Vec<Event>,
 }
 
 impl Rack {
     pub fn new(registry: &Registry, store: &Store) -> Result<Self, Error> {
         let project = project(registry, store)?;
+        Self::from_project(registry, project)
+    }
+
+    pub fn from_project(registry: &Registry, project: Project) -> Result<Self, Error> {
+        if project.instances().count() > crate::arrangement::MAX_MODULES {
+            return Err(Error::InvalidCommand);
+        }
+        let note_targets = project.instances().filter(|(_, s)| s.descriptor().note_input).map(|(id, _)| id).collect();
+        let gate_targets = project.instances().filter(|(id, s)| {
+            s.signal_ports().is_some_and(|p| p.inputs.iter().any(|p| p.id == "gate" && p.kind == rove_sdk::signal::Kind::Gate))
+                && !project.cv_patches().iter().any(|p| p.to == *id && p.input == "gate")
+        }).map(|(id, _)| id).collect();
+        let monitor = project.instances().find(|(_, s)| s.signal_ports().is_some_and(|p| p.outputs.iter().any(|p| p.id == "envelope"))).map(|(id, _)| id);
         let prepared = combined_session::prepare(&project, registry, TARGET).map_err(error)?;
         Ok(Self {
             project,
             prepared,
             keys: [0; 128],
+            note_targets,
+            gate_targets,
+            monitor,
             pending: Vec::new(),
         })
     }
@@ -142,9 +161,9 @@ impl Pull for Rack {
                         velocity: new,
                     }
                 };
-                events.push(Event::Audio(
-                    self.prepared.audio.note(0, 0, note).map_err(error)?,
-                ));
+                for &id in &self.note_targets {
+                    events.push(Event::Audio(self.prepared.audio.note(id, 0, note).map_err(error)?));
+                }
             }
         }
         let gate = if keys.iter().any(|&v| v != 0) {
@@ -152,7 +171,12 @@ impl Pull for Rack {
         } else {
             0.0
         };
-        events.push(self.prepared.input(1, "gate", 0, gate).map_err(error)?);
+        for &id in &self.gate_targets {
+            events.push(self.prepared.input(id, "gate", 0, gate).map_err(error)?);
+        }
+        if events.len() > rove_audio::graph::events::MAX_EVENTS_PER_BLOCK {
+            return Err(Error::InvalidCommand);
+        }
         self.project = candidate;
         self.keys = keys;
         self.pending = events;
@@ -175,7 +199,9 @@ impl Pull for Rack {
                 return Err(Error::InvalidCommand);
             }
             // Preview telemetry only: last envelope sample held for this chunk.
-            c.fill(self.prepared.output(1, "envelope").map_err(error)?);
+            if let Some(id) = self.monitor {
+                c.fill(self.prepared.output(id, "envelope").map_err(error)?);
+            }
         }
         self.pending.clear();
         stream::pack_pcm(packet, left, right, cv);
