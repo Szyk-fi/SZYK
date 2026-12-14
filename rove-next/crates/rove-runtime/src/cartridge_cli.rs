@@ -1,5 +1,5 @@
 //! Explicit control-side package commands for the simulator and future OS launcher.
-use crate::{
+use rove_runtime::{
     cartridge_store::{read_package, Store},
     registry::Registry,
 };
