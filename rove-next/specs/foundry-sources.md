@@ -7,3 +7,9 @@ Five source indices: 0 BAR, 1 PLATE, 2 BOWL, 3 SKIN, 4 THUMP. Eight lanes, four 
 Author source: migration/foundry_sources.rovesource. Export with the existing author CLI and install explicitly. It is intentionally not an automatic starter release. No claim of full Foundry migration.
 
 The other six sources, original lane control model, polymetric sequencer, morph, conductor, texture generation, room and resonator, note/CV outputs, UI and hardware acceptance remain outstanding. Sequencer foundation has passed CI but is not connected; dependency review required before live runtime integration.
+
+## Source migration, slice 2
+
+Append source indices 5 STRING, 6 DUST, 7 METAL, 8 FRICTION, 9 SPRING, 10 GLITCH. Earlier cartridge indices 0–4 are unchanged. The additional six retain original prepared-string dispersion/contact/rattle, dust impulse timing, inharmonic FM, breath/scrape/stick-slip, spring/can feedback, and glitch stutter/reduction algorithms. Each voice allocates 8192+4096 floats of scratch storage before use (1.5 MiB across 32 voices, excluding other state). Strike and processing reuse it; scrape clears its full delay history and can uses independent half-buffer circular lines with bounded lengths rather than overlapping taps. These intentional changes may alter legacy edge cases. New tests exercise all eleven sources, multiple rates, deterministic re-strike and allocator activity. Source-index UI stays numeric, shared strike macros remain provisional, no automatic starter install. Full lane-specific controls, sequencer integration, spatial DSP and legacy reference renders remain pending.
+
+FM ratio uses the full f32 square-root-of-two constant instead of the legacy rounded 1.4142. Numeric source indices stay stable; the normalized UI range expands from 0–4 to 0–10. This is a preview schema extension, not bit-identical legacy automation mapping.

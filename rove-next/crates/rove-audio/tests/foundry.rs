@@ -32,7 +32,7 @@ fn legacy_modal_ratios() {
 
 #[test]
 fn real_sources_are_seeded_finite_audible_and_terminate() {
-    for index in 0..5 {
+    for index in 0..11 {
         let source = Source::from_index(index).expect("source");
         for rate in [44100, 48000, 96000] {
             let mut voice = Voice::default();
@@ -110,4 +110,29 @@ fn dense_lane_hits_allocate_nothing_and_channel_release_is_scoped() {
     r.fill(0.0);
     a.process(&mut l, &mut r);
     assert_eq!(l, [0.0; 128]);
+}
+
+#[test]
+fn delay_sources_retrigger_without_allocations_or_stale_history() {
+    for index in 5..11 {
+        let source = Source::from_index(index).expect("source");
+        for material in [0.1, 0.5, 0.9] {
+            let h = Hit { material, ..hit(source) };
+            let mut used = Voice::default();
+            let mut clean = Voice::default();
+            assert!(used.trigger(Hit { seed: 1, ..h }, 48000));
+            for _ in 0..4096 {
+                used.tick();
+            }
+            let measured = allocation_counter::measure(|| {
+                assert!(used.trigger(h, 48000));
+                assert!(clean.trigger(h, 48000));
+                for _ in 0..8192 {
+                    assert_eq!(used.tick(), clean.tick());
+                }
+            });
+            assert_eq!(measured.count_total, 0);
+            assert_eq!(measured.count_current, 0);
+        }
+    }
 }

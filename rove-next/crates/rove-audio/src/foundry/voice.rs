@@ -1,6 +1,10 @@
-//! Foundry modal and thump source port from src/apps/foundry/sources.rs.
+//! Foundry source port from src/apps/foundry/sources.rs.
 //! Source formulas and constants retained; validation and ownership adapted.
 use std::f32::consts::PI;
+mod extra;
+mod models;
+use extra::Extra;
+use models::{Modal, Thump};
 
 pub const MAX_SECONDS: f32 = 12.0;
 const MODES: usize = 8;
@@ -14,13 +18,31 @@ pub enum Source {
     Skin,
     #[default]
     Thump,
+    String,
+    Dust,
+    Metal,
+    Friction,
+    Spring,
+    Glitch,
 }
 
 impl Source {
     pub fn from_index(value: usize) -> Option<Self> {
-        [Self::Bar, Self::Plate, Self::Bowl, Self::Skin, Self::Thump]
-            .get(value)
-            .copied()
+        [
+            Self::Bar,
+            Self::Plate,
+            Self::Bowl,
+            Self::Skin,
+            Self::Thump,
+            Self::String,
+            Self::Dust,
+            Self::Metal,
+            Self::Friction,
+            Self::Spring,
+            Self::Glitch,
+        ]
+        .get(value)
+        .copied()
     }
 
     pub fn base_hz(self) -> f32 {
@@ -30,6 +52,12 @@ impl Source {
             Self::Bowl => 220.0,
             Self::Skin => 130.81,
             Self::Thump => 49.0,
+            Self::String => 110.0,
+            Self::Dust => 1200.0,
+            Self::Metal => 293.66,
+            Self::Friction => 392.0,
+            Self::Spring => 174.61,
+            Self::Glitch => 587.33,
         }
     }
 }
@@ -70,13 +98,17 @@ impl Rng {
         Self(seed.wrapping_mul(0x9E37_79B9).wrapping_add(0x7F4A_7C15) | 1)
     }
 
-    fn uni(&mut self) -> f32 {
+    fn next(&mut self) -> u32 {
         let mut x = self.0;
         x ^= x << 13;
         x ^= x >> 17;
         x ^= x << 5;
         self.0 = x;
-        (x >> 8) as f32 / (1_u32 << 24) as f32
+        x
+    }
+
+    fn uni(&mut self) -> f32 {
+        (self.next() >> 8) as f32 / (1_u32 << 24) as f32
     }
 
     fn bi(&mut self) -> f32 {
@@ -135,7 +167,7 @@ pub fn mode_ratios(source: Source) -> Option<[f32; MODES]> {
             std::array::from_fn(|i| f(i as f32 + 2.0) / f(2.0))
         }
         Source::Skin => [1.0, 1.5933, 2.1355, 2.2954, 2.6531, 2.9173, 3.1554, 3.5001],
-        Source::Thump => return None,
+        _ => return None,
     })
 }
 
@@ -166,118 +198,19 @@ impl Resonator {
 }
 
 #[derive(Clone, Copy, Default)]
-struct Modal {
-    modes: [Resonator; MODES],
-    amp: [f32; MODES],
-    n: usize,
-    left: u32,
-    len: u32,
-    noise: f32,
-    norm: f32,
-}
-
-impl Modal {
-    fn new(hit: Hit, ratios: [f32; MODES], rate: f32, rng: &mut Rng) -> Self {
-        let mut md = Self::default();
-        let m = hit.material;
-        let size = hit.size;
-        let f0 = hit.frequency * 2_f32.powf(-(size - 0.5) * 1.5);
-        let k = 0.4 + 1.4 * (1.0 - m);
-        let base = (0.06 + 3.2 * m.powf(1.5)) * (0.4 + 1.2 * size) * (1.0 - 0.92 * hit.damp);
-        let pos = 0.13 + 0.12 * rng.uni() * (0.3 + hit.grit);
-        for (i, ratio) in ratios.iter().copied().enumerate() {
-            let jit = 1.0 + hit.grit * 0.035 * rng.bi() * (i as f32).min(3.0);
-            let f = f0 * ratio * jit;
-            if f >= rate * 0.45 {
-                break;
-            }
-            let t60 = (base * (ratios[0] / ratio).powf(k)).max(0.01);
-            md.modes[i].set(f, t60, rate);
-            md.amp[i] =
-                (0.35 + 0.65 * (PI * (i + 1) as f32 * pos).sin().abs()) / (1.0 + 0.3 * i as f32);
-            md.n += 1;
-        }
-        md.n = md.n.max(1);
-        md.norm = 0.75 / md.amp[..md.n].iter().sum::<f32>().max(1.0);
-        let hard = (0.25 + 0.55 * m + 0.2 * hit.velocity).clamp(0.0, 1.0);
-        md.len = ((0.0004 + 0.0056 * (1.0 - hard)) * rate).max(2.0) as u32;
-        md.left = md.len;
-        md.noise = 0.25 * hit.grit;
-        md
-    }
-
-    fn tick(&mut self, rng: &mut Rng, velocity: f32) -> f32 {
-        let mut x = 0.0;
-        if self.left > 0 {
-            let k = (self.len - self.left) as f32 + 0.5;
-            x = (PI * k / self.len as f32).sin() * PI / (2.0 * self.len as f32);
-            x *= 1.0 + self.noise * rng.bi();
-            self.left -= 1;
-        }
-        let mut s = 0.0;
-        for i in 0..self.n {
-            s += self.modes[i].tick(x * self.amp[i]);
-        }
-        s * velocity * self.norm
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Thump {
-    phase: f32,
-    f0: f32,
-    depth: f32,
-    pdec: f32,
-    pe: f32,
-    amp: f32,
-    adec: f32,
-    drive: f32,
-    click: u32,
-    clickv: f32,
-}
-
-impl Thump {
-    fn new(hit: Hit, rate: f32) -> Self {
-        Self {
-            phase: 0.0,
-            f0: hit.frequency,
-            depth: 1.0 + 15.0 * hit.material,
-            pdec: decay_gain(0.003 + 0.08 * (1.0 - hit.damp), rate),
-            pe: 1.0,
-            amp: 1.0,
-            adec: decay_gain(0.08 + 1.4 * hit.size, rate),
-            drive: 1.0 + 6.0 * hit.grit,
-            click: (0.0015 * rate) as u32,
-            clickv: 0.15 + 0.6 * hit.grit,
-        }
-    }
-
-    fn tick(&mut self, rng: &mut Rng, velocity: f32, rate: f32) -> f32 {
-        let f = self.f0 * (1.0 + self.depth * self.pe);
-        self.pe = fz(self.pe * self.pdec);
-        self.phase = (self.phase + f / rate).fract();
-        let mut s = sin_cyc(self.phase) * self.amp;
-        self.amp = fz(self.amp * self.adec);
-        if self.click > 0 {
-            self.click -= 1;
-            s += rng.bi() * self.clickv;
-        }
-        (s * self.drive).tanh() / self.drive.tanh() * velocity * 0.9
-    }
-}
-
-#[derive(Clone, Copy, Default)]
 enum Engine {
     #[default]
     Off,
     Modal(Modal),
     Thump(Thump),
+    Extra,
 }
 
-/// Fully inline voice state; no delay allocation for these five sources.
-#[derive(Clone, Copy, Default)]
+/// Voice owns reusable delay storage allocated off the callback.
+#[derive(Default)]
 pub struct Voice {
     engine: Engine,
+    extra: Extra,
     rng: Rng,
     rate: f32,
     velocity: f32,
@@ -312,22 +245,23 @@ impl Voice {
         }
         let rate = rate as f32;
         let mut rng = Rng::new(hit.seed);
-        let engine = match mode_ratios(hit.source) {
+        self.engine = match mode_ratios(hit.source) {
             Some(ratios) => Engine::Modal(Modal::new(hit, ratios, rate, &mut rng)),
-            None => Engine::Thump(Thump::new(hit, rate)),
+            None if hit.source == Source::Thump => Engine::Thump(Thump::new(hit, rate)),
+            None => {
+                self.extra.prepare(hit, rate, &mut rng);
+                Engine::Extra
+            }
         };
-        *self = Self {
-            engine,
-            rng,
-            rate,
-            velocity: hit.velocity,
-            age: 0,
-            level: 0.0,
-            level_fall: (-1.0 / (0.02 * rate)).exp(),
-            max_age: (MAX_SECONDS * rate) as u32,
-            fade: 1.0,
-            fade_step: 1.0 / (0.05 * rate),
-        };
+        self.rng = rng;
+        self.rate = rate;
+        self.velocity = hit.velocity;
+        self.age = 0;
+        self.level = 0.0;
+        self.level_fall = (-1.0 / (0.02 * rate)).exp();
+        self.max_age = (MAX_SECONDS * rate) as u32;
+        self.fade = 1.0;
+        self.fade_step = 1.0 / (0.05 * rate);
         true
     }
 
@@ -336,6 +270,7 @@ impl Voice {
             Engine::Off => return 0.0,
             Engine::Modal(md) => md.tick(&mut self.rng, self.velocity),
             Engine::Thump(t) => t.tick(&mut self.rng, self.velocity, self.rate),
+            Engine::Extra => self.extra.tick(self.rate, self.velocity, &mut self.rng),
         };
         let y = if y.is_finite() { y } else { 0.0 };
         self.age = self.age.saturating_add(1);
@@ -357,6 +292,7 @@ impl Voice {
         let quiet = match self.engine {
             Engine::Modal(md) => md.left == 0,
             Engine::Thump(t) => t.click == 0,
+            Engine::Extra => self.extra.quiet_for_good(),
             Engine::Off => true,
         };
         if self.age > (0.03 * self.rate) as u32 && self.level < SILENT && quiet {

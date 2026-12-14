@@ -45,7 +45,7 @@ impl Default for Settings {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 struct Slot {
     voice: Voice,
     channel: u8,
@@ -77,7 +77,7 @@ impl Kit {
         }
         Some(Self {
             settings,
-            voices: [[Slot::default(); VOICES_PER_LANE]; LANES],
+            voices: std::array::from_fn(|_| std::array::from_fn(|_| Slot::default())),
             tuning: [0.0; 128],
             rate: 0,
             seed: 0,
@@ -134,7 +134,7 @@ impl Processor for Kit {
         }
         self.rate = config.sample_rate;
         self.tuning = std::array::from_fn(|key| 2_f32.powf((key as f32 - 60.0) / 12.0));
-        self.voices = [[Slot::default(); VOICES_PER_LANE]; LANES];
+        self.voices = std::array::from_fn(|_| std::array::from_fn(|_| Slot::default()));
         self.seed = 0;
         self.gain = Ramp::new(self.settings.gain);
         self.modulation = 0.0;
