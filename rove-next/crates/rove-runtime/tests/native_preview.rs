@@ -5,7 +5,8 @@ fn native_preview_typechecks_against_macos_sdk() {
         .join("../../simulator/macos/Preview.swift");
     let output = std::process::Command::new("xcrun")
         .args(["swiftc", "-typecheck", "-parse-as-library"])
-        .arg(source)
+        .arg(&source)
+        .arg(source.with_file_name("LiveAudio.swift"))
         .output()
         .expect("macOS SDK");
     assert!(

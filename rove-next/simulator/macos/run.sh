@@ -18,5 +18,5 @@ for package in "$workspace"/cartridges/*.roveapp; do
         "$runtime" cartridge install "$store" "$package"
     fi
 done
-xcrun swiftc -O -parse-as-library "$workspace/simulator/macos/Preview.swift" -o "$build/rove-preview"
+xcrun swiftc -O -parse-as-library "$workspace/simulator/macos/Preview.swift" "$workspace/simulator/macos/LiveAudio.swift" -o "$build/rove-preview"
 exec "$build/rove-preview" "$runtime" "$store"

@@ -53,6 +53,8 @@ final class PreviewModel: ObservableObject {
     @Published var points: [Point] = []
     @Published var domain = "audio"
     @Published var note = 69
+    @Published var held: Set<Int> = []
+    @Published var live = false
     @Published var status = "Select an installed cartridge"
     @Published var peak = "—"
     @Published var rms = "—"
@@ -60,6 +62,7 @@ final class PreviewModel: ObservableObject {
     private let runtime: String
     private let store: String
     private var player: AVAudioPlayer?
+    private var stream: LiveAudio?
 
     init() {
         let args = CommandLine.arguments
@@ -135,11 +138,51 @@ final class PreviewModel: ObservableObject {
     }
 
     func stop() {
+        stream?.stop()
+        stream = nil
+        held.removeAll()
+        live = false
         player?.stop()
         player = nil
     }
 
+    func startLive() {
+        guard let tile = selected else { return }
+        stop()
+        do {
+            let session = try LiveAudio(runtime: runtime, store: store, tile: tile, cv: domain == "cv",
+                command: { [weak self] in
+                    guard let self else { return "block -" }
+                    let keys = self.held.isEmpty ? "-" : self.held.sorted().map(String.init).joined(separator: ",")
+                    let values = self.controls.map { "\($0.id)=\($0.normalized)" }.joined(separator: " ")
+                    return "block " + keys + " " + values
+                },
+                report: { [weak self] points, peak, rms in
+                    self?.points = points
+                    self?.peak = String(format: "%.3f", peak)
+                    self?.rms = String(format: "%.3f", rms)
+                },
+                failure: { [weak self] error in
+                    self?.stop()
+                    self?.status = error
+                })
+            stream = session
+            live = true
+            status = "Live preview • tap pads to hold/release • edits apply during playback"
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func togglePad(_ key: Int) {
+        if !live { startLive() }
+        guard live else { return }
+        if held.contains(key) { held.remove(key) }
+        else { held.insert(key) }
+    }
+
     func importPackage() {
+        stop()
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
@@ -289,6 +332,10 @@ struct Root: View {
                     if model.selected != nil {
                         Button("RESET") { model.reset() }
                         Button("STOP") { model.stop() }
+                        Button(model.live ? "RELEASE ALL" : "LIVE") {
+                            if model.live { model.held.removeAll() }
+                            else { model.startLive() }
+                        }
                         Button(model.domain == "cv" ? "RUN GATE" : "AUDITION") { model.audition() }
                             .keyboardShortcut(.return)
                             .tint(accent)
@@ -306,6 +353,7 @@ struct Root: View {
             NSApp.activate(ignoringOtherApps: true)
             model.refresh()
         }
+        .onDisappear { model.stop() }
     }
 
     var waveformPanel: some View {
@@ -314,7 +362,7 @@ struct Root: View {
             HStack {
                 Text(model.domain == "cv" ? "GATE 500 ms / WINDOW 2 s" : "PEAK \(model.peak)  RMS \(model.rms)")
                 Spacer()
-                Text("0 — 2 s")
+                Text(model.live ? "21.3 ms / generated" : "0 — 2 s")
             }.font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -335,7 +383,17 @@ struct Root: View {
                 if model.domain != "cv" {
                     Stepper("MIDI NOTE  \(model.note)", value: $model.note, in: 36...84)
                 }
-                Text("Edits apply on the next audition. No live device stream.")
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 8) {
+                    ForEach([0, 2, 4, 5, 7, 9, 11, 12], id: \.self) { interval in
+                        let key = min(127, model.note + interval)
+                        Button { model.togglePad(key) } label: {
+                            Text("\(key)").font(.system(.body, design: .monospaced))
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .background(model.held.contains(key) ? accent.opacity(0.5) : Color(white: 0.12))
+                        }.buttonStyle(.plain)
+                    }
+                }
+                Text("Tap pads to latch notes or gates. Live edits are buffered; prepare-only controls reset effect history.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
