@@ -104,14 +104,20 @@ final class PreviewModel: ObservableObject {
     var superMode: Bool { selected?.engine == "super" }
     var rackMode: Bool { selected?.engine == "rack" || selected?.engine == "arrangement" || superMode }
     private var superTargets: [String: [String]] = [:]
+    private var controlGeneration = UUID()
 
     func controlBinding(_ index: Int) -> Binding<Double> {
-        Binding(get: { self.controls.indices.contains(index) ? self.controls[index].normalized : 0 },
-                set: { value in
-            guard self.controls.indices.contains(index), value.isFinite,
-                  (0...1).contains(value) else { return }
-            let key = self.controls[index].id
-            self.controls[index].normalized = value
+        guard controls.indices.contains(index) else { return .constant(0) }
+        let key = controls[index].id
+        let generation = controlGeneration
+        return Binding(get: {
+            guard self.controlGeneration == generation else { return 0 }
+            return self.controls.first(where: { $0.id == key })?.normalized ?? 0
+        }, set: { value in
+            guard self.controlGeneration == generation, value.isFinite,
+                  (0...1).contains(value),
+                  let slot = self.controls.firstIndex(where: { $0.id == key }) else { return }
+            self.controls[slot].normalized = value
             if self.superMode {
                 for target in self.superTargets[key] ?? [] {
                     if let slot = self.controls.firstIndex(where: { $0.id == target }) {
@@ -132,6 +138,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func controlDisplay(_ index: Int) -> String {
+        guard controls.indices.contains(index) else { return "—" }
         let control = controls[index]
         if superMode, let targets = superTargets[control.id],
            targets.contains(where: { key in
@@ -254,9 +261,16 @@ final class PreviewModel: ObservableObject {
                     }
                     targets[row[1], default: []].append(row[2])
                 }
-                guard targets.count == 8,
-                      targets.keys.allSatisfy({ keys.contains($0) }),
-                      keys.contains("master.level") else {
+                let expectedMacros = Set((0..<8).map { "macro.\($0)" })
+                guard keys.count == nextControls.count,
+                      Set(targets.keys) == expectedMacros,
+                      targets["macro.7"] == ["master.level"],
+                      nextControls.allSatisfy({ control in
+                          control.normalized.isFinite && (0...1).contains(control.normalized)
+                              && control.low.isFinite && control.high.isFinite
+                              && control.low < control.high
+                              && (!control.logScale || control.low > 0)
+                      }) else {
                     throw HostError(message: "Incomplete Super Synth descriptor")
                 }
                 layout.theme = "mint"
@@ -279,6 +293,7 @@ final class PreviewModel: ObservableObject {
                 layout = parsed
             }
             stop()
+            controlGeneration = UUID()
             selected = tile
             cartridgePages = layout
             superTargets = targets
