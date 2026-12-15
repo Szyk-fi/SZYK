@@ -4,6 +4,7 @@ pub mod braids_instrument;
 pub mod capture;
 pub mod compressor;
 pub mod diffusion;
+pub mod elements_instrument;
 pub mod eq;
 pub mod exchange;
 pub mod fft;
