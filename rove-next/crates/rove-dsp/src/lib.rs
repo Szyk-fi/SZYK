@@ -30,6 +30,7 @@ pub mod physical_excitation;
 pub mod pitch;
 pub mod plaits;
 pub mod reverb;
+pub mod rings;
 pub mod stmlib;
 pub mod tides;
 pub mod variable_shape;
