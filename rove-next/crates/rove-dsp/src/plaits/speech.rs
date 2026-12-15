@@ -64,6 +64,11 @@ impl Speech {
         Some(())
     }
 
+    /// One-shot completion is reported only when a word asset is installed.
+    pub fn word_complete(&self) -> bool {
+        self.word.as_ref().is_some_and(|player| !player.is_playing())
+    }
+
     /// Reset oscillator state but keep the prepared word asset.
     pub fn reset(&mut self, rate: u32) -> Option<()> {
         if rate != self.rate {
