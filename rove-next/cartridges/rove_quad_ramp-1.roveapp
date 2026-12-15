@@ -1,0 +1,28 @@
+ROVE-CARTRIDGE 2
+id rove_quad_ramp
+release 1
+host 1
+title ROVE Quad Ramp
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+quad_ramp 1
+rate_hz=1
+width=0.5
+ratio=10
+mode=1
+ui
+ROVE-UI 2
+theme mint
+widget rate_hz knob
+widget width knob
+widget ratio slider
+widget mode slider
+page ramps Ramps
+control rate_hz
+control width
+control ratio
+control mode
+end
+end-ui
