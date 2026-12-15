@@ -1,5 +1,6 @@
 //! Bounded stereo processing chain and prepared sample-domain graph.
 pub mod analysis;
+pub mod braids_instrument;
 pub mod capture;
 pub mod compressor;
 pub mod diffusion;
