@@ -2,7 +2,23 @@ use super::{error, number};
 use rove_runtime::{app_host::Host, virtual_device::Device};
 use std::fmt::Write as _;
 
-pub fn command(device: &mut Device, host: &mut Host, line: &str) -> Result<String, String> {
+#[derive(Default)]
+pub struct Peripherals {
+    device: Device,
+    routes: Vec<Route>,
+}
+
+struct Route {
+    slot: usize,
+    target: u64,
+    port: String,
+}
+
+const MAX_ROUTES: usize = 32;
+
+pub fn command(peripherals: &mut Peripherals, host: &mut Host, line: &str) -> Result<String, String> {
+    let device = &mut peripherals.device;
+    let routes = &mut peripherals.routes;
     let fields: Vec<_> = line.split_ascii_whitespace().collect();
     match fields.as_slice() {
         ["device", "hand", "-"] => {
@@ -23,7 +39,17 @@ pub fn command(device: &mut Device, host: &mut Host, line: &str) -> Result<Strin
         ["device", "attach", slot, identity] => device
             .attach(number(slot)?, number(identity)?)
             .map_err(error)?,
-        ["device", "detach", slot] => device.detach(number(slot)?).map_err(error)?,
+        ["device", "detach", slot] => {
+            let slot: usize = number(slot)?;
+            device.detach(slot).map_err(error)?;
+            for route in routes.iter().filter(|r| r.slot == slot) {
+                // A closed or suspended target has no live signal to reset.
+                if host.instances().any(|(id, _, running, ..)| id == route.target && running) {
+                    host.signal(route.target, &route.port, 0.0).map_err(error)?;
+                }
+            }
+            routes.retain(|r| r.slot != slot);
+        }
         ["device", "slot-signal", slot, identity, target, port, value] => {
             let slot: usize = number(slot)?;
             let identity: u32 = number(identity)?;
@@ -34,7 +60,20 @@ pub fn command(device: &mut Device, host: &mut Host, line: &str) -> Result<Strin
             if !(-1.0..=1.0).contains(&value) {
                 return Err("invalid normalized expansion signal".into());
             }
-            host.signal(number(target)?, port, value).map_err(error)?;
+            let target = number(target)?;
+            routes.retain(|r| host.state(r.target).is_some());
+            let owner = routes.iter().find(|r| r.target == target && r.port == *port);
+            if owner.is_some_and(|r| r.slot != slot) {
+                return Err("expansion input already owned".into());
+            }
+            let new_route = owner.is_none();
+            if new_route && routes.len() >= MAX_ROUTES {
+                return Err("expansion route capacity".into());
+            }
+            host.signal(target, port, value).map_err(error)?;
+            if new_route {
+                routes.push(Route { slot, target, port: (*port).into() });
+            }
         }
         ["device", "status"] => {
             let hand = device

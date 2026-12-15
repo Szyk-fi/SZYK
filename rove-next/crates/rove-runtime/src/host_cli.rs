@@ -372,7 +372,7 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
         return Err("checkpoint directory is not a regular directory".into());
     }
     let mut host = Host::new().map_err(error)?;
-    let mut device = rove_runtime::virtual_device::Device::default();
+    let mut device = virtual_peripherals::Peripherals::default();
     let mut shell = Shell::new(Orientation::Landscape);
     let mut meter = VisualMeter::new().ok_or("cannot initialize preview analysis")?;
     let mut input = io::stdin().lock();
