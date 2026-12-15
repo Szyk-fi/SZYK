@@ -7,6 +7,7 @@ use crate::{
 };
 
 pub mod plaits;
+pub mod plaits_stream;
 pub mod stream;
 pub mod view;
 
