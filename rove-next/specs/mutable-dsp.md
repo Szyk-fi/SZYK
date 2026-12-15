@@ -195,3 +195,24 @@ template is not ported. Full upstream C++ render comparisons, spectral
 alias measurements, modulation smoothing and integration are outstanding.
 The tests cover an analytic saw vector, reset timing, validation,
 frequency-dependent width, partitioning and deterministic state.
+
+## Shared modal resonator and excitation slice
+
+The pinned Rings and Plaits resonators use 64 and 24 modes respectively.
+The new scalar `modal` module adapts their bandpass SVF recurrence and
+stmlib's fast tangent approximation, preserving separate main/aux sums
+with index-based mode identity. It uses f64 coefficients and state for
+high-Q numerical stability; this is not bit-exact upstream DSP.
+Mode plans support up to 64 caller-prepared modes. Q is bounded to
+0.5..=3000000, normalized frequency to 0.000001..=0.499, signed gain
+to +/- 1. Plan replacement preserves surviving index state and clears
+removed/new modes; de-clicking and modulation smoothing are host work.
+The shared stretch/Q-loss layout accepts explicit stiffness and pickup
+gains instead of importing module-specific tuning tables. It stops
+at the first unsupported partial, unlike Plaits' attenuated clamp.
+The independent seeded noise and one-sample strike exciter is an original
+utility, not the complete upstream mallet, bow, blow or strike models.
+Regression tests cover scalar impulse math, decay, dual outputs, state
+isolation, layout, capacity, validation, retuning and excitation.
+Native build, upstream reference rendering and target benchmarks remain
+required. Rings/Elements/Plaits cartridge integration is not yet complete.
