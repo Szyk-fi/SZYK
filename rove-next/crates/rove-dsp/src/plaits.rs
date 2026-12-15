@@ -41,3 +41,4 @@ pub mod wave_data;
 pub mod wave_terrain;
 pub mod waveshaping;
 pub mod wavetable;
+pub mod wavetable_user;
