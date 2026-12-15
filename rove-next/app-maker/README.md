@@ -27,3 +27,48 @@ UI 3 adds bounded vector artwork. Open ARTWORK to insert/edit up to 32 ordered s
 ## Tested deployment into an existing session
 
 Export remains separate from installation. `author deploy STORE PACKAGE.roveapp` reads the candidate once, runs the existing fresh-processor smoke and action tests, then publishes those same validated package contents using the immutable release store. Duplicate releases are rejected; use a new release number for an update. `preview catalog-all STORE` returns every release rather than only the newest. In the native live session, Home / TEST & INSTALL runs deployment in a separate worker process against the current session's store; Refresh Library discovers external installs. Existing running instances are not replaced, and launch remains explicit. The isolated launcher selects its own store; deployment does not copy files into the normal lab. Tests cover export, deployment, duplicate rejection, discovery and retaining old instance state with a live host. This is process-separated trusted testing, not an OS security sandbox; CPU contention and actual audio continuity still require device tests.
+
+## Synthesis asset studio
+
+Select Wave Atlas, Wave Terrain, Phonemes or one of the three six-op
+FM engines, then open ASSETS in the native page strip. This is offline
+draft editing, not a live mutation of a running cartridge. Wave Atlas
+supports drawing any of 64 cycles (128 signed PCM points each), importing
+one or 64 explicit equal-length cycles from WAV, selecting left/right/mix,
+normalizing a cycle and interpolating between endpoint cycles. Wave Terrain
+supports 64×64 grayscale height maps, a radial raise/lower brush,
+smoothing and PGM import. FM supports strict 32-voice DX7 bulk SysEx import,
+patch selection and field edits through the existing shared codec.
+The native speech panel can import one LPC word as a phrase or open an
+existing multi-word phrase asset. Ordered phrase construction remains a
+CLI operation. No automatic arbitrary WAV cycle detection, PNG/JPEG
+decoder, licensed speech ROM or text-to-speech data is added.
+
+Custom data is embedded in the editable source and cartridge; opening a
+source restores the data, switching engines clears it, and exports
+remain create-only and explicitly installed. The native panel checks
+the asset shape before editing; the Rust compiler owns full validation
+and independent audition. Preview controls choose the custom bank
+when attaching it. Mac SDK typechecking, full compilation and manual
+native playback remain required; no pass is asserted.
+
+From the workspace, the same backend is available without the native UI:
+
+```sh
+cargo run --locked -p rove-runtime -- asset wave import input.wav 2048 mix wave.asset
+cargo run --locked -p rove-runtime -- asset terrain import height.pgm terrain.asset
+cargo run --locked -p rove-runtime -- asset fm import voices.syx fm.asset
+cargo run --locked -p rove-runtime -- asset fm fields fm.asset 0
+cargo run --locked -p rove-runtime -- asset fm set fm.asset 0 op1.output 90 fm-edited.asset
+cargo run --locked -p rove-runtime -- asset speech phrase.asset first.lpc 4 second.lpc 0
+cargo run --locked -p rove-runtime -- asset source plaits_wavetable wave_custom 1 "Wave Custom" wave.asset wave.rovesrc
+cargo run --locked -p rove-runtime -- author check wave.rovesrc
+cargo run --locked -p rove-runtime -- asset export wave.rovesrc wave.roveapp
+```
+
+All file outputs are create-only. Use the existing author check/export
+and explicit deploy steps. The optional asset replace command accepts
+a higher release number and retains original control defaults and UI.
+The CLI asset read commands emit tab-separated coordinates/fields for
+other trusted desktop clients. No dependency or cartridge version change
+is needed for these editors.
