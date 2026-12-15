@@ -14,6 +14,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "morph_effect",
         "phase_instrument",
         "plaits_additive",
+        "plaits_chord",
         "plaits_fm",
         "plaits_grain",
         "plaits_pd",

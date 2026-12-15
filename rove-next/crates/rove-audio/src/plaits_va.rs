@@ -5,6 +5,7 @@ use rove_dsp::{
     envelope::{Adsr, AdsrConfig, Stage},
     plaits::{
         additive::Additive,
+        chord::Chord,
         fm::Fm,
         grain::Grain,
         phase_distortion::PhaseDistortion,
@@ -39,6 +40,7 @@ pub enum Model {
     Additive,
     Grain,
     Wavetable,
+    Chord,
 }
 
 enum Engine {
@@ -49,6 +51,7 @@ enum Engine {
     Additive(Additive),
     Grain(Grain),
     Wavetable(Wavetable),
+    Chord(Chord),
 }
 
 impl Engine {
@@ -61,6 +64,7 @@ impl Engine {
             Model::Additive => Additive::new(rate).map(Self::Additive),
             Model::Grain => Grain::new(rate).map(Self::Grain),
             Model::Wavetable => Wavetable::new(rate).map(Self::Wavetable),
+            Model::Chord => Chord::new(rate).map(Self::Chord),
         }
     }
 
@@ -73,6 +77,7 @@ impl Engine {
             Self::Additive(engine) => engine.render(p, main, aux),
             Self::Grain(engine) => engine.render(p, main, aux),
             Self::Wavetable(engine) => engine.render(p, main, aux),
+            Self::Chord(engine) => engine.render(p, main, aux),
         }
     }
 }
@@ -90,7 +95,10 @@ struct Voice {
 
 impl Voice {
     fn tick(&mut self, p: Parameters) -> Option<(f32, f32)> {
-        if matches!(self.engine, Engine::Additive(_) | Engine::Wavetable(_)) {
+        if matches!(
+            self.engine,
+            Engine::Additive(_) | Engine::Wavetable(_) | Engine::Chord(_)
+        ) {
             // Fixed internal 12-frame cadence for block-rate spectral updates.
             // New parameters take effect at the next internal block boundary.
             if self.cursor == ADDITIVE_BLOCK {

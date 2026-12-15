@@ -30,7 +30,12 @@ fn divide_down_and_chord_render() {
     let mut b = a;
     let (mut l, mut r) = ([0.0; 12], [0.0; 12]);
     let (mut x, mut y) = (l, r);
-    let mut p = Parameters { note: 60.0, harmonics: 0.9, timbre: 0.4, morph: 0.0 };
+    let mut p = Parameters {
+        note: 60.0,
+        harmonics: 0.9,
+        timbre: 0.4,
+        morph: 0.0,
+    };
     for i in 0..256 {
         p.morph = if i < 128 { 0.0 } else { 1.0 };
         a.render(p, &mut l, &mut r).expect("render");

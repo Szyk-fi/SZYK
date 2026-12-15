@@ -1,0 +1,41 @@
+ROVE-CARTRIDGE 2
+id rove_chord
+release 1
+host 1
+title ROVE Chord
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+plaits_chord 1
+gain=0.6
+harmonics=0.95
+timbre=0.4
+morph=0.3
+ui
+ROVE-UI 4
+theme magenta
+widget gain knob
+widget harmonics knob
+widget timbre knob
+widget morph knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 610 182014
+art line 80 350 920 350 455e33
+art meter 90 100 90 500 b6e686 fft:5
+art meter 210 100 90 500 b6e686 fft:15
+art meter 330 100 90 500 b6e686 fft:30
+art meter 450 100 90 500 b6e686 fft:60
+art meter 570 100 90 500 b6e686 fft:120
+art meter 690 100 90 500 b6e686 fft:240
+art meter 810 100 90 500 b6e686 fft:400
+art bar 80 750 250 140 b6e686 harmonics
+art bar 375 750 250 140 b6e686 morph
+art meter 670 750 250 140 d9f9b9 peak
+page chords Chords
+control harmonics
+control timbre
+control morph
+control gain
+end
+end-ui

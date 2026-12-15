@@ -155,7 +155,12 @@ impl Chord {
                 )?;
             }
             if divide_amount > 0.0 {
-                self.divide[i].render(f, registration, voicing.amplitudes[i] * divide_amount, destination)?;
+                self.divide[i].render(
+                    f,
+                    registration,
+                    voicing.amplitudes[i] * divide_amount,
+                    destination,
+                )?;
             }
         }
         for (main, secondary) in out.iter_mut().zip(aux.iter_mut()) {

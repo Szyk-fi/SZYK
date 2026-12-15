@@ -54,7 +54,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 5–7 | Wave terrain, string machine, chiptune | Pending |
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
-| 13–15 | Wavetable, chord, speech | Factory wavetable DSP/cartridge; chord and speech pending |
+| 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
 | 16–20 | Swarm, noise, particle, string, modal | Existing generic models are not proof of upstream ports |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
 
@@ -165,4 +165,6 @@ chords, hysteretic selection, continuous five-voice inversion, root mask,
 eight divide-down registrations, 15 original integrated wave selections,
 and per-voice crossfades. The divide-down oscillator is independently
 reusable. The alternate compile-time chord bank and independent upstream
-reference renders are pending. Runtime integration is pending.
+reference renders are pending. ROVE Chord release 1 is registered, with
+four root-note instances (five internal chord voices each), fixed 12-frame
+control cadence, instance memory admission and mandatory catalogue coverage.
