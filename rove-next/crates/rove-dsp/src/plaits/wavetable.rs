@@ -21,12 +21,13 @@
 // THE SOFTWARE.
 //
 //! Pinned factory wavetable engine (f4cfa7697095a28d292bff758beb51deb49b5a86).
-//! Factory bank four uses the upstream deterministic permutation. User
-//! wave uploads are deliberately not accepted by this implementation.
+//! Factory bank four uses the upstream deterministic permutation unless a
+//! prepared user bank is supplied.
 use super::{
     fm::{note_frequency, valid},
     virtual_analog::Parameters,
     wave_data::{read, FACTORY_WAVES},
+    wavetable_user::Bank,
 };
 use crate::stmlib::Interpolator;
 
@@ -59,7 +60,12 @@ fn bank(z: usize) -> usize {
     if z >= 4 { 7 - z } else { z }
 }
 
-fn corner(x: usize, y: usize, z: usize, phase: f32) -> Option<f32> {
+fn corner(x: usize, y: usize, z: usize, phase: f32, user: Option<&Bank>) -> Option<f32> {
+    if let Some(user) = user {
+        if bank(z) == 3 {
+            return user.read(x + y * 8, phase);
+        }
+    }
     let i = x + y * 8 + bank(z) * 64;
     let wave = if i >= FACTORY_WAVES {
         i * 101 % FACTORY_WAVES
@@ -69,13 +75,13 @@ fn corner(x: usize, y: usize, z: usize, phase: f32) -> Option<f32> {
     read(wave, phase)
 }
 
-fn terrain(coords: [f32; 3], phase: f32) -> Option<f32> {
+fn terrain(coords: [f32; 3], phase: f32, user: Option<&Bank>) -> Option<f32> {
     let [x, y, z] = coords.map(|v| v.clamp(0.0, 6.9999));
     let (xi, yi, zi) = (x as usize, y as usize, z as usize);
     let (xf, yf, zf) = (x - xi as f32, y - yi as f32, z - zi as f32);
     let plane = |z| -> Option<f32> {
-        let a = mix(corner(xi, yi, z, phase)?, corner(xi + 1, yi, z, phase)?, xf);
-        let b = mix(corner(xi, yi + 1, z, phase)?, corner(xi + 1, yi + 1, z, phase)?, xf);
+        let a = mix(corner(xi, yi, z, phase, user)?, corner(xi + 1, yi, z, phase, user)?, xf);
+        let b = mix(corner(xi, yi + 1, z, phase, user)?, corner(xi + 1, yi + 1, z, phase, user)?, xf);
         Some(mix(a, b, yf))
     };
     Some(mix(plane(zi)?, plane(zi + 1)?, zf))
@@ -107,6 +113,16 @@ impl Wavetable {
     }
 
     pub fn render(&mut self, p: Parameters, out: &mut [f32], aux: &mut [f32]) -> Option<()> {
+        self.render_with_bank(p, None, out, aux)
+    }
+
+    pub fn render_with_bank(
+        &mut self,
+        p: Parameters,
+        user: Option<&Bank>,
+        out: &mut [f32],
+        aux: &mut [f32],
+    ) -> Option<()> {
         if !valid(p) || out.len() != aux.len() || out.is_empty() || out.len() > 128 {
             return None;
         }
@@ -138,7 +154,7 @@ impl Wavetable {
             if self.phase >= 1.0 {
                 self.phase -= 1.0;
             }
-            let sample = self.diff.tick(cutoff, terrain(self.low, self.phase)?) * gain;
+            let sample = self.diff.tick(cutoff, terrain(self.low, self.phase, user)?) * gain;
             *main = sample;
             *secondary = (sample * 32.0) as i32 as f32 / 32.0;
         }
