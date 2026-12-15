@@ -266,3 +266,59 @@ struct AuthorAsset {
 
     var text: String { header + "\n" + hex + "\n" }
 }
+
+/// Shape-only editor for caller-owned LPC words. Rust validates the decoded
+/// LPC frame budget and word bitstreams before a cartridge is exported.
+struct SpeechPhrase {
+    struct Word: Identifiable {
+        let id = UUID()
+        var bytes: [UInt8]
+        var gap = 0
+    }
+
+    var words: [Word] = []
+
+    init() {}
+
+    init?(_ asset: AuthorAsset) {
+        if asset.header == "ROVE-LPC-WORD 1" {
+            guard !asset.bytes.isEmpty, asset.bytes.count <= 2048 else { return nil }
+            words = [Word(bytes: asset.bytes)]
+            return
+        }
+        guard asset.header == "ROVE-LPC-PHRASE 1",
+              let count = asset.bytes.first, (1...16).contains(count),
+              asset.bytes.count <= 2048 else { return nil }
+        var offset = 1
+        for index in 0..<Int(count) {
+            guard offset + 3 <= asset.bytes.count else { return nil }
+            let gap = Int(asset.bytes[offset])
+            let size = Int(asset.bytes[offset + 1]) + 256 * Int(asset.bytes[offset + 2])
+            offset += 3
+            guard size > 0, offset + size <= asset.bytes.count, gap <= 32,
+                  index + 1 < Int(count) || gap == 0 else { return nil }
+            words.append(Word(bytes: Array(asset.bytes[offset..<offset + size]), gap: gap))
+            offset += size
+        }
+        guard offset == asset.bytes.count else { return nil }
+    }
+
+    var asset: AuthorAsset? {
+        guard (1...16).contains(words.count) else { return nil }
+        var bytes = [UInt8(words.count)]
+        for (index, word) in words.enumerated() {
+            let count = word.bytes.count
+            let gap = index + 1 == words.count ? 0 : word.gap
+            guard (1...2048).contains(count), (0...32).contains(gap),
+                  bytes.count + count + 3 <= 2048 else { return nil }
+            bytes += [UInt8(gap), UInt8(count & 255), UInt8(count >> 8)]
+            bytes += word.bytes
+        }
+        return AuthorAsset(header: "ROVE-LPC-PHRASE 1", bytes: bytes)
+    }
+
+    mutating func move(_ from: Int, _ to: Int) {
+        guard words.indices.contains(from), words.indices.contains(to) else { return }
+        words.swapAt(from, to)
+    }
+}
