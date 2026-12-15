@@ -18,6 +18,7 @@ final class StreamPipe {
         process.environment = runtimeEnvironment(store: store)
         switch tile.engine {
         case "super": process.arguments = ["super", "stream", store]
+        case "super_plaits": process.arguments = ["super", "plaits-stream", store, tile.id]
         case "rack": process.arguments = ["preview", "rack-stream", store]
         case "arrangement": process.arguments = ["arrangement", "stream", store, tile.id]
         default: process.arguments = ["preview", "stream", store, tile.id, tile.release]
