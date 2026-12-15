@@ -92,6 +92,7 @@ impl Route {
                 }
             }
         }
+        self.sequencer.stop(&mut Events::default()).map_err(|_| Error::InvalidBlock)?;
         failure.map_or(Ok(()), Err)
     }
 }
