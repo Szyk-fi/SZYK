@@ -15,6 +15,7 @@ pub mod live_granular;
 pub mod modal_instrument;
 pub mod output;
 pub mod oversample;
+pub mod phase_instrument;
 pub mod program;
 pub mod reference_render;
 pub mod reference_synth;
