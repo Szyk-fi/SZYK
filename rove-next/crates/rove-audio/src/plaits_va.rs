@@ -13,6 +13,7 @@ use engine::Engine;
 
 pub const POLYPHONY: usize = 4;
 const ADDITIVE_BLOCK: usize = 12;
+const MAX_NATIVE_RELEASE_SECONDS: u32 = 30;
 pub const GAIN: u32 = 0;
 pub const HARMONICS: u32 = 1;
 pub const TIMBRE: u32 = 2;
@@ -63,9 +64,38 @@ struct Voice {
     cached_aux: [f32; ADDITIVE_BLOCK],
     cursor: usize,
     pending_strike: bool,
+    release_frames: u32,
+    tail_frames: Option<u32>,
 }
 
 impl Voice {
+    fn native_envelope(&self) -> bool {
+        matches!(self.engine, Engine::SixOp(_))
+    }
+
+    /// Keep a released FM voice alive until its own envelopes finish.
+    /// A short final fade also handles nonzero DX release levels.
+    fn native_tail(&mut self, rate: u32) -> (f32, bool) {
+        if !matches!(self.envelope.stage(), Stage::Idle | Stage::Release) {
+            return (1.0, false);
+        }
+        self.release_frames = self.release_frames.saturating_add(1);
+        let fade = (rate / 200).max(1);
+        if self.tail_frames.is_none()
+            && ((self.cursor == ADDITIVE_BLOCK && self.engine.native_release_complete())
+                || self.release_frames >= rate * MAX_NATIVE_RELEASE_SECONDS)
+        {
+            self.tail_frames = Some(fade);
+        }
+        match &mut self.tail_frames {
+            Some(left) => {
+                *left = left.saturating_sub(1);
+                (*left as f32 / fade as f32, *left == 0)
+            }
+            None => (1.0, false),
+        }
+    }
+
     fn tick(&mut self, p: Parameters) -> Option<(f32, f32)> {
         let gate = !matches!(self.envelope.stage(), Stage::Idle | Stage::Release);
         if matches!(
@@ -164,6 +194,8 @@ impl Instrument {
             voice.velocity = f32::from(velocity) / 127.0;
             voice.envelope.note_on();
             voice.pending_strike = true;
+            voice.release_frames = 0;
+            voice.tail_frames = None;
             return true;
         }
         // Do not steal a held voice or introduce an abrupt output discontinuity.
@@ -197,6 +229,8 @@ impl Instrument {
             cached_aux: [0.0; ADDITIVE_BLOCK],
             cursor: ADDITIVE_BLOCK,
             pending_strike: true,
+            release_frames: 0,
+            tail_frames: None,
         });
         true
     }
@@ -284,18 +318,27 @@ impl Processor for Instrument {
             });
             for (slot, parked) in self.voices.iter_mut().zip(&mut self.parked) {
                 if let Some(voice) = slot {
-                    let level = voice.envelope.tick() * voice.velocity * gain / POLYPHONY as f32;
+                    let outer = voice.envelope.tick();
+                    let native = voice.native_envelope();
+                    let level = if native { 1.0 } else { outer * voice.velocity }
+                        * gain / POLYPHONY as f32;
                     let p = Parameters {
                         note: f32::from(voice.key).min(120.0),
                         harmonics,
                         timbre,
                         morph,
                     };
-                    if let Some((main, aux)) = voice.tick(p) {
-                        *l += main * level;
-                        *r += aux * level;
+                    let sample = voice.tick(p);
+                    let (tail, finished) = if native {
+                        voice.native_tail(self.rate)
+                    } else {
+                        (1.0, voice.envelope.stage() == Stage::Idle)
+                    };
+                    if let Some((main, aux)) = sample {
+                        *l += main * level * tail;
+                        *r += aux * level * tail;
                     }
-                    if voice.envelope.stage() == Stage::Idle {
+                    if finished {
                         if let Some(released) = slot.take() {
                             *parked = Some(released.engine);
                         }
