@@ -19,6 +19,7 @@ mod fm_load;
 mod modulation_catalog;
 mod rhythm_cli;
 mod virtual_pads;
+mod virtual_peripherals;
 use modulation_catalog::modulation_catalog;
 
 pub const USAGE: &str = "host STORE CHECKPOINT_DIR";
@@ -359,6 +360,7 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
         return Err("checkpoint directory is not a regular directory".into());
     }
     let mut host = Host::new().map_err(error)?;
+    let mut device = rove_runtime::virtual_device::Device::default();
     let mut shell = Shell::new(Orientation::Landscape);
     let mut meter = VisualMeter::new().ok_or("cannot initialize preview analysis")?;
     let mut input = io::stdin().lock();
@@ -382,15 +384,20 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
         if line == "quit" {
             return Ok(());
         }
-        match command(
-            &mut host,
-            &mut shell,
-            registry,
-            &store,
-            checkpoints,
-            &mut meter,
-            line,
-        ) {
+        let reply = if line.split_ascii_whitespace().next() == Some("device") {
+            virtual_peripherals::command(&mut device, line)
+        } else {
+            command(
+                &mut host,
+                &mut shell,
+                registry,
+                &store,
+                checkpoints,
+                &mut meter,
+                line,
+            )
+        };
+        match reply {
             Ok(reply) => writeln!(output, "ok {reply}"),
             Err(e) => writeln!(output, "error {}", e.replace(['\n', '\r'], " ")),
         }
