@@ -33,6 +33,7 @@ pub mod rings_instrument;
 pub mod sample;
 pub mod sample_player;
 pub mod scratch;
+pub mod segment_envelope;
 pub mod signal_graph;
 pub mod spectral_effect;
 pub mod spectrum;
