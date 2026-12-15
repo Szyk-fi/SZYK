@@ -6,6 +6,8 @@ use crate::{
     registry::Registry,
 };
 
+pub mod view;
+
 const PACKAGES: [(&str, u32, &str); 7] = [
     ("rove_modal", 2, "modal_instrument"),
     ("rove_phase", 1, "phase_instrument"),
