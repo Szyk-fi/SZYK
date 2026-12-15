@@ -16,6 +16,7 @@ pub mod cartridge_store;
 pub mod cartridge_ui;
 pub mod clock_route;
 pub mod combined_session;
+mod elements_app;
 pub mod external_sequence;
 pub mod fm_app;
 pub mod fm_bank;
