@@ -152,6 +152,7 @@ struct Held {
     until: u64,
 }
 
+#[derive(Clone, Copy)]
 pub struct Sequencer {
     clock: Transport,
     running: bool,
@@ -173,6 +174,9 @@ fn chance(seed: u64, step: u64, lane: usize, probability: u8) -> bool {
     x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
     (x ^ (x >> 31)) % 100 < u64::from(probability)
 }
+
+mod external;
+pub use external::{ClockEvent, ExternalSequencer};
 
 impl Sequencer {
     pub fn new(rate: u32, bpm: f64, pattern: Pattern) -> Result<Self, Error> {
@@ -258,6 +262,45 @@ impl Sequencer {
             .saturating_add((self.next_step % 2) * u64::from(self.pattern.swing_ticks))
     }
 
+    fn at_tick(&mut self, tick: u64, offset: u32, out: &mut Events) -> Result<(), Error> {
+        for (lane, held) in self.held.iter_mut().enumerate() {
+            if let Some(note) = *held {
+                if note.until <= tick {
+                    out.push(Event {
+                        offset,
+                        lane: lane as u8,
+                        key: note.key,
+                        edge: Edge::Off,
+                    })?;
+                    *held = None;
+                }
+            }
+        }
+        let scheduled = self.next_tick();
+        if scheduled <= tick {
+            let step = (self.next_step % u64::from(self.pattern.length)) as usize;
+            for (lane, track) in self.pattern.lanes.iter().enumerate() {
+                let value = track.steps[step];
+                if value.velocity != 0
+                    && chance(self.pattern.seed, self.next_step, lane, value.probability)
+                {
+                    out.push(Event {
+                        offset,
+                        lane: lane as u8,
+                        key: track.key,
+                        edge: Edge::On(value.velocity),
+                    })?;
+                    self.held[lane] = Some(Held {
+                        key: track.key,
+                        until: scheduled.saturating_add(u64::from(track.gate_ticks)),
+                    });
+                }
+            }
+            self.next_step = self.next_step.saturating_add(1);
+        }
+        Ok(())
+    }
+
     /// The block's half-open interval is [frame, frame + frames).
     /// Events at the next block boundary belong to that next block.
     /// Off events precede on events at the same sample.
@@ -274,41 +317,7 @@ impl Sequencer {
             // values are cast. The tiny tolerance avoids rounding an
             // exact integer tick down at an exactly representable boundary.
             let tick = (self.clock.beat() * TICKS_PER_BEAT as f64 + 1e-9) as u64;
-            for (lane, held) in self.held.iter_mut().enumerate() {
-                if let Some(note) = *held {
-                    if note.until <= tick {
-                        out.push(Event {
-                            offset,
-                            lane: lane as u8,
-                            key: note.key,
-                            edge: Edge::Off,
-                        })?;
-                        *held = None;
-                    }
-                }
-            }
-            let scheduled = self.next_tick();
-            if scheduled <= tick {
-                let step = (self.next_step % u64::from(self.pattern.length)) as usize;
-                for (lane, track) in self.pattern.lanes.iter().enumerate() {
-                    let value = track.steps[step];
-                    if value.velocity != 0
-                        && chance(self.pattern.seed, self.next_step, lane, value.probability)
-                    {
-                        out.push(Event {
-                            offset,
-                            lane: lane as u8,
-                            key: track.key,
-                            edge: Edge::On(value.velocity),
-                        })?;
-                        self.held[lane] = Some(Held {
-                            key: track.key,
-                            until: scheduled.saturating_add(u64::from(track.gate_ticks)),
-                        });
-                    }
-                }
-                self.next_step = self.next_step.saturating_add(1);
-            }
+            self.at_tick(tick, offset, out)?;
             self.clock.advance(1);
         }
         Ok(())
