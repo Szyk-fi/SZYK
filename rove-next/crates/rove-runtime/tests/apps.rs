@@ -47,6 +47,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "reference_poly",
         "rings_body",
         "spectral_effect",
+        "stages_segment",
         "stereo_delay",
         "stereo_reverb",
         "string_instrument",
