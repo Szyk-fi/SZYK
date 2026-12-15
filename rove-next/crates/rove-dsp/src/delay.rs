@@ -53,7 +53,7 @@ impl DelayCursor {
         Some(wet)
     }
     /// Read a causal integer delay, in the same forward-ring convention as tick.
-    fn read(&self, storage: &[f32], delay: usize) -> Option<f32> {
+    pub(crate) fn read(&self, storage: &[f32], delay: usize) -> Option<f32> {
         let len = storage.len();
         if self.write >= len || delay == 0 || delay > len {
             return None;
@@ -66,7 +66,7 @@ impl DelayCursor {
         Some(crate::finite_sample(*storage.get(index)?))
     }
 
-    fn write_sample(&mut self, storage: &mut [f32], sample: f32) -> Option<()> {
+    pub(crate) fn write_sample(&mut self, storage: &mut [f32], sample: f32) -> Option<()> {
         *storage.get_mut(self.write)? = crate::finite_sample(sample);
         self.write += 1;
         if self.write == storage.len() {

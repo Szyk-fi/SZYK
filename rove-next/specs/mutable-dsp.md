@@ -216,3 +216,24 @@ Regression tests cover scalar impulse math, decay, dual outputs, state
 isolation, layout, capacity, validation, retuning and excitation.
 Native build, upstream reference rendering and target benchmarks remain
 required. Rings/Elements/Plaits cartridge integration is not yet complete.
+
+## Shared string/waveguide slice
+
+The pinned Plaits string and string voice sources were reviewed for
+delay-loop topology, damping, dispersion, excitation and pitch bounds.
+The new waveguide is an original bounded Karplus-Strong utility, not
+a full port of those algorithms. Caller-owned f32 delay storage is
+exclusively borrowed per voice, initialized off the callback, and
+reused with the shared delay cursor. Linear fractional reads are used
+inside the feedback loop to avoid cubic interpolation overshoot.
+Feedback is below unity, damping is a two-tap convex blend, dispersion
+is an optional first-order allpass, and the loop write is bounded.
+The voice exposes the delayed signal and independent dry excitation,
+including a finite seeded noise burst and external excitation.
+Nominal frequency conversion does not compensate filter phase delay.
+The full Plaits damping compensation LUT, curved bridge, stochastic
+dispersion, low-frequency resampling, smoothed control changes and
+exact upstream comparison remain open. No module-level parity or
+hardware timing claim. Regression tests exercise integer/fractional
+impulses, decay, damping, dispersion, deterministic plucks and rejected
+controls. Native harness execution remains required.
