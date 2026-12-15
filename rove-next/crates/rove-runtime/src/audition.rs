@@ -55,7 +55,10 @@ pub fn render_package(
         .map_err(Error::Launcher)?;
     let state = host.state(instance).ok_or(Error::InvalidControl)?;
     let descriptor = state.descriptor();
-    let signal_only = state.signal_ports().is_some();
+    let ports = state.signal_ports();
+    let signal_only = ports.is_some();
+    let gate = ports.and_then(|p| p.inputs.iter().find(|p| p.kind == rove_sdk::signal::Kind::Gate)).map(|p| p.id);
+    let output = ports.and_then(|p| p.outputs.first()).map(|p| p.id);
     let mut seen = std::collections::BTreeSet::new();
     for &(key, normalized) in controls {
         if !seen.insert(key) || !(0.0..=1.0).contains(&normalized) {
@@ -94,8 +97,8 @@ pub fn render_package(
             velocity: 110,
         })
         .map_err(Error::Launcher)?;
-    } else if signal_only {
-        host.signal_input("gate", 1.0).map_err(Error::Launcher)?;
+    } else if let Some(gate) = gate {
+        host.signal_input(gate, 1.0).map_err(Error::Launcher)?;
     }
     let hz = 440.0 * 2.0_f64.powf((f64::from(note) - 69.0) / 12.0);
     let mut start = 0;
@@ -107,8 +110,8 @@ pub fn render_package(
                     key: note,
                 })
                 .map_err(Error::Launcher)?;
-            } else if signal_only {
-                host.signal_input("gate", 0.0).map_err(Error::Launcher)?;
+            } else if let Some(gate) = gate {
+                host.signal_input(gate, 0.0).map_err(Error::Launcher)?;
             }
         }
         let boundary = if start < held { held } else { frames };
@@ -132,8 +135,8 @@ pub fn render_package(
         }
         host.process(&mut left[start..end], &mut right[start..end])
             .map_err(Error::Launcher)?;
-        if signal_only {
-            signal[start] = host.signal_output("envelope").map_err(Error::Launcher)?;
+        if let Some(output) = output {
+            signal[start] = host.signal_output(output).map_err(Error::Launcher)?;
         }
         start = end;
     }
