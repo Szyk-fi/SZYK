@@ -541,3 +541,22 @@ struct SessionTiming {
         return SessionTiming(blocks: v[0], misses: v[1], p99: v[4])
     }
 }
+
+struct SessionDevice {
+    let hand: UInt16?
+    let slots: [UInt32?]
+
+    static func parse(_ line: String) -> SessionDevice? {
+        let f = line.split(separator: " ")
+        guard f.count == 7, f[0] == "ok", f[1] == "device" else { return nil }
+        let hand = UInt16(f[2])
+        guard f[2] == "-" || (hand != nil && hand != 0) else { return nil }
+        var slots: [UInt32?] = []
+        for field in f.dropFirst(3) {
+            let id = UInt32(field)
+            guard field == "-" || (id != nil && id != 0) else { return nil }
+            slots.append(id)
+        }
+        return SessionDevice(hand: hand, slots: slots)
+    }
+}

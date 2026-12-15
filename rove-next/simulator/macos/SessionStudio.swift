@@ -14,6 +14,7 @@ final class SessionStudioModel: ObservableObject {
     @Published var master = 1.0
     @Published var system: SessionSystem?
     @Published private(set) var timing: SessionTiming?
+    @Published private(set) var device: SessionDevice?
     @Published var visual: SessionVisual?
     @Published var telemetry = ArtTelemetry()
     @Published private(set) var performanceRoutes: [UInt64: Bool] = [:]
@@ -392,18 +393,20 @@ final class SessionStudioModel: ObservableObject {
         if queued >= 2 && batchesSinceMeters >= 12 {
             outstanding = true
             batchesSinceMeters = 0
-            pipe.request(["list", "rhythm-status", "audio-timing"]) { [weak self] result in
+            pipe.request(["list", "rhythm-status", "audio-timing", "device status"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 3, let timing = SessionTiming.parse(rows[2]),
+                    guard rows.count == 4, let timing = SessionTiming.parse(rows[2]),
+                          let device = SessionDevice.parse(rows[3]),
                           let list = SessionProtocol.list(rows[0]),
                           list.0 == self.focus, let rhythm = SessionRhythm.parse(rows[1]),
                           rhythm.targets.allSatisfy({ id in list.1.contains(where: { $0.id == id && $0.running }) }) else { throw HostError(message: "Invalid meter snapshot") }
                     self.strips = list.1
                     self.rhythm = rhythm
                     self.timing = timing
+                    self.device = device
                     self.pump()
                 } catch { self.stop(); self.status = error.localizedDescription }
             }
@@ -489,6 +492,7 @@ final class SessionStudioModel: ObservableObject {
         master = 1.0
         system = nil
         timing = nil
+        device = nil
         visual = nil
         telemetry = ArtTelemetry()
         peak = 0
@@ -518,6 +522,7 @@ struct SessionStudio: View {
     @State private var modDepth = 1.0
     @State private var search = ""
     @State private var checkpoint = "session"
+    @State private var handDistance = 250.0
     @State private var confirmRestart = false
     @State private var restoreOnRestart = false
 
@@ -1020,6 +1025,7 @@ struct SessionStudio: View {
                 Button("PORTRAIT") { model.send("orientation portrait") }
                 Button("REFRESH") { model.send("list") }
             }.disabled(!model.running || model.busy)
+            virtualHardwarePanel
             TextField("Checkpoint name", text: $checkpoint)
             HStack {
                 Button("SAVE SESSION") { model.send("save-session " + checkpoint) }
@@ -1046,6 +1052,39 @@ struct SessionStudio: View {
             Text("Restart before restoring named sessions. Live notes and tails are not saved.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private var virtualHardwarePanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("VIRTUAL HARDWARE").font(.headline)
+            if let device = model.device {
+                Text(device.hand.map { "HAND / \($0) mm" } ?? "HAND / NO TARGET")
+                    .monospacedDigit()
+                HStack {
+                    Slider(value: $handDistance, in: 1...2000, step: 1)
+                    Text("\(Int(handDistance)) mm").monospacedDigit()
+                    Button("APPLY") { model.send("device hand \(Int(handDistance))") }
+                    Button("LOSE TARGET") { model.send("device hand -") }
+                }
+                ForEach(device.slots.indices, id: \.self) { slot in
+                    HStack {
+                        Text("SLOT \(slot + 1)")
+                        Spacer()
+                        if let id = device.slots[slot] {
+                            Text("CARD \(id)")
+                            Button("REMOVE") { model.send("device detach \(slot)") }
+                        } else {
+                            Text("EMPTY")
+                            Button("INSERT TEST CARD") { model.send("device attach \(slot) \(slot + 1)") }
+                        }
+                    }
+                }
+            } else {
+                Text("Waiting for device status").foregroundStyle(.secondary)
+            }
+            Text("Synthetic peripheral state only; no electrical bus or modulation routing.")
+                .font(.caption).foregroundStyle(.secondary)
+        }.disabled(!model.running || model.busy)
     }
 
     private func title(_ strip: SessionStrip) -> String {
