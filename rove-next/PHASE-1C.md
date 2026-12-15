@@ -10,7 +10,7 @@ is required for simulator functional acceptance.
 | 1 | Tides 2 | Quad Ramp, polyphase envelopes/oscillators | Quad Ramp and Quad Slope candidates implemented; full outputs, clock tracking and parity pending |
 | 2 | Braids | Macro oscillator collection | Fixed-point pitch/folding assets and ROVE Fold eight-voice candidate implemented; other models, resampling quality and parity pending |
 | 3 | Rings | Sympathetic modal/string resonator | Modal recurrence and Resonant Body candidate implemented; sympathetic strings, FM, external excitation and parity pending |
-| 4 | Elements | Bow/blow/strike physical instrument | Shared primitives exist; dedicated source port pending |
+| 4 | Elements | Bow/blow/strike physical instrument | Physical Body candidate with independent bow, blow and strike; original bowed delay bank, sample exciters, stereo modulation and parity pending |
 | 5 | Clouds | Granular, pitch/time, spectral and looping modes | Existing texture components are not upstream parity |
 | 6 | Beads | Grain capture and texture instrument | Source and resource audit, then native implementation |
 | 7 | Warps | Cross-modulator/vocoder | Source audit and DSP port |
@@ -68,3 +68,18 @@ not the original Rings part-level voice allocation or excitation filter.
 Native cartridge, schema, resource accounting and regression tests are wired.
 Sympathetic string, string/reverb and FM modes, external input, continuous
 retuning, upstream render comparisons and exact-revision qualification remain.
+
+## ROVE Physical Body candidate
+
+The Elements and Rings stiffness and four-decade damping tables match for all
+514 binary32 values; the shared plan retains Elements' 0.8 damping scaling and
+linear brightness. The original unfiltered Flow recurrence uses instance-local
+random state. Four voices with up to 24 modes each mix separate procedural
+contact, breath and friction/Flow excitations with causal sample-delayed
+feedback. Bow, blow, spread and gain have 5 ms ramps; body geometry, brightness,
+damping, position and strike are latched at note-on. Voice duration is capped at
+60 seconds, note-off excitation releases over 100 ms and tails at two seconds.
+These are ROVE host choices, not a complete upstream voice or bowed waveguide
+port. Native cartridge and tests are wired; original sample/particle exciters,
+tube, diffuser, bowed delay bank, stereo modulation, string/chord modes,
+external excitation, upstream render comparisons and harness acceptance remain.
