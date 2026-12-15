@@ -106,6 +106,10 @@ impl Player {
         self.playing = true;
     }
 
+    pub fn stop(&mut self) {
+        self.playing = false;
+    }
+
     pub fn is_playing(&self) -> bool {
         self.playing
     }
