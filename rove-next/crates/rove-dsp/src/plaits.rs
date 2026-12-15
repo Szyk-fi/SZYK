@@ -25,6 +25,7 @@ pub mod physical_string;
 pub mod resonator;
 mod shape_tables;
 pub mod sine;
+pub mod six_op;
 pub mod snare_drum;
 pub mod speech;
 pub mod string_engine;

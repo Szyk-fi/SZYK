@@ -50,7 +50,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | Slots (zero-based) | Upstream engine | ROVE source-port status |
 | --- | --- | --- |
 | 0–1 | Virtual analog VCF, phase distortion | VCF and phase distortion DSP/cartridge implementations |
-| 2–4 | Six-op FM (three banks) | MSFA exists; Plaits engine parity not established |
+| 2–4 | Six-op FM (three banks) | Plaits floating-point routing, operator, DX units and envelope primitives; bank/voice integration pending |
 | 5–7 | Wave terrain, string machine, chiptune | Terrain, string machine and chiptune DSP/cartridge implementations |
 | 8 | Virtual analog | VA_VARIANT 2 DSP/cartridge implementation; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
@@ -331,3 +331,13 @@ ROVE Phonemes release 1 is registered, with four prepared voices, 12-frame
 cadence, MIDI consonant trigger and catalogue coverage. Word sequencing,
 prosody controls and asset import remain outstanding; the speech slot is
 partial, not complete. Tests are added but have not run.
+
+### Six-operator FM primitives
+
+Pinned fm/algorithms.cc/.h, operator.h, dx_units.h/.cc and envelope.h.
+All 32 exact source opcode rows are retained; scalar sample-major rendering
+supports feedback spanning multiple operators (algorithms 4 and 6), unlike
+the existing MSFA scalar implementation. Includes original gain interpolation,
+phase order, DX parameter LUTs, operator/pitch envelope rate and level maps,
+keyboard/velocity scaling and envelope scrubbing. No new dependencies.
+No preset data imported. Voice/LFO integration and qualification pending.
