@@ -122,7 +122,12 @@ impl Host {
     }
 
     pub fn program_usage(&self) -> Result<usize, Error> {
-        resources::admit(
+        Ok(self.resource_usage()?.instructions_per_frame)
+    }
+
+    /// Active interpreted workload; suspended instances do not consume it.
+    pub fn resource_usage(&self) -> Result<resources::Reservation, Error> {
+        resources::account(
             self.instances
                 .values()
                 .filter(|i| i.engine.is_some())
