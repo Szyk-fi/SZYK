@@ -470,3 +470,25 @@ or harness changes. Tests are authored for allocation counting,
 partition invariance, freeze, parameter validation and factory
 roundtrip; native execution and real-time target benchmarks remain
 outstanding.
+
+## Polyphonic phase-distortion instrument (review candidate)
+
+ROVE Phase uses eight fixed voices, a shared prepared sine table,
+independent carrier and modulator phases, continuous phase distortion,
+phase modulation, per-voice wavefolding and velocity-sensitive ADSR.
+Direct synthesis at four times the host rate feeds a shared 257-tap
+FIR decimator with 32 host frames of group delay. This avoids
+upsampling a previously aliased oscillator but cannot remove aliases
+already generated at the internal rate. Modulator frequency is capped
+at 0.25 cycles per internal sample. Five normalized live controls
+accept modulation; the ratio is smoothed and attack/release apply
+to new notes. Decay and sustain are fixed (100 ms and 0.8).
+Repeated keys retrigger; released voices are preferred for stealing,
+then oldest held voices. A 5 ms sample-value blend reduces replacement
+clicks, not a full voice crossfade. The runtime exposes eight controls
+and a data-only magenta reactive cartridge, release 1. Tests cover
+decimator impulse/DC, channel isolation, MIDI saturation, release,
+partition invariance, callback allocation counts and registry
+roundtrip. Native tests, actual audio and target timing are unverified;
+no dependency or harness changes. This is not a full upstream Plaits
+model or a claim of broadband alias-free synthesis.
