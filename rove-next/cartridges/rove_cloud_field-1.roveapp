@@ -1,0 +1,71 @@
+ROVE-CARTRIDGE 2
+id rove_cloud_field
+release 1
+host 1
+title ROVE Cloud Field
+icon delay
+layout both
+mode builtin
+ROVE-PRESET 1
+cloud_grains 1
+mix=0.5
+size=0.4
+density=0.35
+position=0.25
+pitch=0
+feedback=0.15
+diffusion=0.2
+freeze=0
+spread=0.75
+reverse=0
+shape=0.5
+random=0.15
+seed=0
+ui
+ROVE-UI 4
+theme ice
+widget mix knob
+widget size knob
+widget density knob
+widget position slider
+widget pitch knob
+widget feedback knob
+widget diffusion knob
+widget freeze slider
+widget spread knob
+widget reverse knob
+widget shape knob
+widget random knob
+widget seed slider
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 640 101820
+art line 80 350 920 350 324b61
+art meter 90 100 90 500 85ceff fft:5
+art meter 230 100 90 500 85ceff fft:15
+art meter 370 100 90 500 85ceff fft:30
+art meter 510 100 90 500 85ceff fft:60
+art meter 650 100 90 500 85ceff fft:120
+art meter 790 100 90 500 85ceff fft:240
+art bar 80 760 250 140 85ceff position
+art bar 375 760 250 140 85ceff freeze
+art meter 670 760 250 140 c7eaff peak
+page grain Grain
+control size
+control density
+control pitch
+control shape
+end
+page capture Capture
+control position
+control random
+control reverse
+control freeze
+control seed
+end
+page output Output
+control spread
+control feedback
+control diffusion
+control mix
+end
+end-ui
