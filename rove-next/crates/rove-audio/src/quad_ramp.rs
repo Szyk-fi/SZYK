@@ -2,7 +2,7 @@
 //! Exposes skewed phase ramps, not the complete upstream waveform engine.
 use rove_dsp::{
     stmlib::Gate,
-    tides::{ratios::CONTROL, skew, Controls, Mode, Ramps},
+    tides::{ratios::CONTROL, shaper::Shaper, skew, Controls, Mode, Ramps},
 };
 use rove_sdk::{
     signal::{Kind, Port, SignalProcessor},
@@ -28,6 +28,10 @@ pub struct QuadRamp {
     hz: f32,
     width: f32,
     ratio: usize,
+    shaped: bool,
+    shape: f32,
+    smoothness: f32,
+    shapers: [Shaper; 4],
 }
 
 impl Default for QuadRamp {
@@ -40,6 +44,24 @@ impl Default for QuadRamp {
             hz: 1.0,
             width: 0.5,
             ratio: 10,
+            shaped: false,
+            shape: 0.5,
+            smoothness: 0.5,
+            shapers: [Shaper::default(); 4],
+        }
+    }
+}
+
+impl QuadRamp {
+    pub fn shaped() -> Self {
+        Self { shaped: true, ..Self::default() }
+    }
+
+    fn reset(&mut self) {
+        self.ramps.reset();
+        self.gate = Gate::Low;
+        for shaper in &mut self.shapers {
+            shaper.reset();
         }
     }
 }
@@ -55,8 +77,7 @@ impl SignalProcessor for QuadRamp {
             return Err(PrepareError::InvalidConfig);
         }
         self.rate = config.sample_rate;
-        self.ramps.reset();
-        self.gate = Gate::Low;
+        self.reset();
         Ok(())
     }
 
@@ -73,10 +94,11 @@ impl SignalProcessor for QuadRamp {
                 };
                 if mode != self.mode {
                     self.mode = mode;
-                    self.ramps.reset();
-                    self.gate = Gate::Low;
+                    self.reset();
                 }
             }
+            4 if self.shaped && (0.0..=1.0).contains(&value) => self.shape = value,
+            5 if self.shaped && (0.0..=1.0).contains(&value) => self.smoothness = value,
             _ => return false,
         }
         true
@@ -96,9 +118,14 @@ impl SignalProcessor for QuadRamp {
             mode: self.mode, frequency, width: [self.width; 4], ratios,
             gate, external: None,
         }) else { return; };
-        for ((out, phase), hz) in outputs.iter_mut().zip(phases).zip(self.ramps.frequencies()) {
-            *out = if self.mode == Mode::AttackRelease { phase }
+        for (((out, phase), hz), shaper) in outputs.iter_mut().zip(phases)
+            .zip(self.ramps.frequencies()).zip(&mut self.shapers)
+        {
+            let raw = if self.mode == Mode::AttackRelease { phase }
                 else { skew(phase, 0.0, hz, self.width).unwrap_or(0.0) };
+            *out = if self.shaped {
+                shaper.tick(self.mode, raw, self.shape, self.smoothness, hz).unwrap_or(0.0)
+            } else { raw };
         }
     }
 }
