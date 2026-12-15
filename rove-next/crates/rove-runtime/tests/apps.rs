@@ -6,6 +6,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
     let registry = builtins::registry().expect("registry");
     let expected = [
         "adsr",
+        "braids_fold",
         "fm_six",
         "foundry_lanes",
         "foundry_sources",
