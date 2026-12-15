@@ -58,7 +58,9 @@ impl ParticleDiffuser {
     }
 
     fn read(&self, line: usize, offset: usize) -> f32 {
-        f32::from(self.buffer[(self.write + BASES[line] + offset) & MASK]) / 4096.0
+        let base = BASES.get(line).copied().unwrap_or(0);
+        let index = (self.write + base + offset) & MASK;
+        f32::from(self.buffer.get(index).copied().unwrap_or(0)) / 4096.0
     }
 
     fn tap(&self, line: usize, offset: f32) -> f32 {
@@ -69,7 +71,11 @@ impl ParticleDiffuser {
     }
 
     fn store(&mut self, line: usize, value: f32) {
-        self.buffer[(self.write + BASES[line]) & MASK] = (value * 4096.0) as i16;
+        if let Some(&base) = BASES.get(line) {
+            if let Some(sample) = self.buffer.get_mut((self.write + base) & MASK) {
+                *sample = (value * 4096.0) as i16;
+            }
+        }
     }
 
     fn allpass(&mut self, line: usize, delayed: f32, input: f32, k: f32) -> f32 {

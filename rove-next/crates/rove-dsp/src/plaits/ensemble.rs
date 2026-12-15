@@ -51,8 +51,8 @@ impl Ensemble {
     fn tap(&self, base: usize, delay: f32) -> f32 {
         let i = delay as usize;
         let t = delay - i as f32;
-        let a = self.buffer[(self.write + base + i) & 1023];
-        let b = self.buffer[(self.write + base + i + 1) & 1023];
+        let a = self.buffer.get((self.write + base + i) & 1023).copied().unwrap_or(0.0);
+        let b = self.buffer.get((self.write + base + i + 1) & 1023).copied().unwrap_or(0.0);
         a + (b - a) * t
     }
 
@@ -65,8 +65,8 @@ impl Ensemble {
             return None;
         }
         self.write = self.write.wrapping_sub(1) & 1023;
-        self.buffer[self.write] = left;
-        self.buffer[(self.write + 512) & 1023] = right;
+        *self.buffer.get_mut(self.write)? = left;
+        *self.buffer.get_mut((self.write + 512) & 1023)? = right;
         self.slow = self.slow.wrapping_add(self.increments[0]);
         self.fast = self.fast.wrapping_add(self.increments[1]);
         let [a, b, c] = [0_u32, 1_417_339_207, 2_834_678_415].map(|offset| {

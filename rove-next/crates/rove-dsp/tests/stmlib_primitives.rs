@@ -48,3 +48,15 @@ fn filter_impulse_and_rejected_input() {
         copy.tick(0.0).expect("next").low
     );
 }
+
+#[test]
+fn positive_square_root_without_platform_math() {
+    use rove_dsp::stmlib::util::positive_sqrt;
+    for x in [0.000001_f32, 0.25, 1.0, 2.0, 100.0] {
+        let y = positive_sqrt(x).expect("root");
+        assert!((y * y - x).abs() <= x * 0.00001);
+    }
+    assert_eq!(positive_sqrt(0.0), Some(0.0));
+    assert_eq!(positive_sqrt(-1.0), None);
+    assert_eq!(positive_sqrt(f32::NAN), None);
+}

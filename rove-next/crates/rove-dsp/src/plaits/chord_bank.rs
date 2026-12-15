@@ -65,16 +65,16 @@ pub fn inversion(chord: usize, position: f32) -> Option<Voicing> {
         let previous = (target + 4) % 5;
         let ratio = semitones_to_ratio(note)? * transposition;
         if i == rotated {
-            result.ratios[target] = ratio;
-            result.ratios[previous] = ratio * 2.0;
-            result.amplitudes[previous] = 0.25 * fraction;
-            result.amplitudes[target] = 0.25 * (1.0 - fraction);
+            *result.ratios.get_mut(target)? = ratio;
+            *result.ratios.get_mut(previous)? = ratio * 2.0;
+            *result.amplitudes.get_mut(previous)? = 0.25 * fraction;
+            *result.amplitudes.get_mut(target)? = 0.25 * (1.0 - fraction);
         } else if i < rotated {
-            result.ratios[previous] = ratio;
-            result.amplitudes[previous] = 0.25;
+            *result.ratios.get_mut(previous)? = ratio;
+            *result.amplitudes.get_mut(previous)? = 0.25;
         } else {
-            result.ratios[target] = ratio;
-            result.amplitudes[target] = 0.25;
+            *result.ratios.get_mut(target)? = ratio;
+            *result.amplitudes.get_mut(target)? = 0.25;
         }
         if i == 0 {
             if i >= rotated {

@@ -48,10 +48,14 @@ fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
-fn registration(value: f32) -> [f32; 7] {
+fn registration(value: f32) -> Option<[f32; 7]> {
     let v = value.clamp(0.0, 1.0) * 6.999;
     let i = v as usize;
-    core::array::from_fn(|j| mix(REGISTRATIONS[i][j], REGISTRATIONS[i + 1][j], v - i as f32))
+    let mut result = [0.0; 7];
+    for ((value, &a), &b) in result.iter_mut().zip(REGISTRATIONS.get(i)?).zip(REGISTRATIONS.get(i + 1)?) {
+        *value = mix(a, b, v - i as f32);
+    }
+    Some(result)
 }
 
 fn read(index: usize, phase: f32) -> Option<f32> {
@@ -132,14 +136,14 @@ impl Chord {
         self.morph += 0.1 * (p.morph - self.morph);
         self.timbre += 0.1 * (p.timbre - self.timbre);
         let voicing = inversion(self.bank.select(p.harmonics)?, self.timbre.clamp(0.0, 1.0))?;
-        let registration = registration((1.0 - self.morph * 2.15).max(0.0));
+        let registration = registration((1.0 - self.morph * 2.15).max(0.0))?;
         let waveform = ((self.morph - 0.535) * 2.15).max(0.0);
         let f0 = note_frequency(p.note, self.rate)? * 0.998;
         out.fill(0.0);
         aux.fill(0.0);
         for (i, fade) in FADE.into_iter().enumerate() {
             let wave_amount = (50.0 * (self.morph - fade)).clamp(0.0, 1.0);
-            let f = f0 * voicing.ratios[i];
+            let f = f0 * *voicing.ratios.get(i)?;
             let divide_amount = (1.0 - wave_amount) * (4.0 - f * 32.0).clamp(0.0, 1.0);
             let destination = if voicing.root_mask & (1 << i) != 0 {
                 &mut *aux
@@ -147,18 +151,18 @@ impl Chord {
                 &mut *out
             };
             if wave_amount > 0.0 {
-                self.waves[i].render(
+                self.waves.get_mut(i)?.render(
                     f * 1.004,
-                    voicing.amplitudes[i] * wave_amount,
+                    *voicing.amplitudes.get(i)? * wave_amount,
                     waveform,
                     destination,
                 )?;
             }
             if divide_amount > 0.0 {
-                self.divide[i].render(
+                self.divide.get_mut(i)?.render(
                     f,
                     registration,
-                    voicing.amplitudes[i] * divide_amount,
+                    *voicing.amplitudes.get(i)? * divide_amount,
                     destination,
                 )?;
             }

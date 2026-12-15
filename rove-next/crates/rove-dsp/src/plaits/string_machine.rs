@@ -94,10 +94,10 @@ impl StringMachine {
         let chord = CHORDS.get(self.bank.select(p.harmonics)?)?;
         let pos = self.morph.clamp(0.0, 1.0) * 9.999;
         let i = pos as usize;
-        let registration = core::array::from_fn(|j| {
-            let a = REGISTRATIONS[i][j];
-            a + (REGISTRATIONS[i + 1][j] - a) * (pos - i as f32)
-        });
+        let mut registration = [0.0; 7];
+        for ((value, &a), &b) in registration.iter_mut().zip(REGISTRATIONS.get(i)?).zip(REGISTRATIONS.get(i + 1)?) {
+            *value = a + (b - a) * (pos - i as f32);
+        }
         let f0 = note_frequency(p.note, self.rate)? * 0.998;
         out.fill(0.0);
         aux.fill(0.0);
@@ -105,7 +105,7 @@ impl StringMachine {
             let f = f0 * semitones_to_ratio(note)?;
             let gain = 0.25 * (4.0 - f * 32.0).clamp(0.0, 1.0);
             let dest = if i & 1 == 0 { &mut *out } else { &mut *aux };
-            self.divide[i].render(f, registration, gain, dest)?;
+            self.divide.get_mut(i)?.render(f, registration, gain, dest)?;
         }
         let cutoff = 2.2 * f0 * semitones_to_ratio(120.0 * p.timbre)?;
         let amount = (p.timbre - 0.5).abs() * 2.0;

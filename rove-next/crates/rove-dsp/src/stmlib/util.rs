@@ -77,6 +77,19 @@ pub fn rsqrt_carmack(x: f32) -> Option<f32> {
     Some(y * (1.5 - (x * 0.5 * y * y)))
 }
 
+/// Positive normal-domain square root without a platform math dependency.
+pub fn positive_sqrt(x: f32) -> Option<f32> {
+    if x == 0.0 {
+        return Some(0.0);
+    }
+    let mut y = rsqrt_carmack(x)?;
+    for _ in 0..2 {
+        y *= 1.5 - x * 0.5 * y * y;
+    }
+    let result = x * y;
+    result.is_finite().then_some(result)
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Smoother {
     value: f32,

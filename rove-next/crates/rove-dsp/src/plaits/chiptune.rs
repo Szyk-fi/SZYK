@@ -103,8 +103,8 @@ impl Chiptune {
             let v = inversion(self.bank.select(p.harmonics)?, p.timbre)?;
             out.fill(0.0);
             for (i, voice) in self.voices.iter_mut().enumerate() {
-                voice.render(f0 * v.ratios[i], shape, aux)?;
-                let amplitude = v.amplitudes[i] * if i & 1 == 0 { 1.0 } else { -1.0 };
+                voice.render(f0 * *v.ratios.get(i)?, shape, aux)?;
+                let amplitude = *v.amplitudes.get(i)? * if i & 1 == 0 { 1.0 } else { -1.0 };
                 for (main, &sample) in out.iter_mut().zip(aux.iter()) {
                     *main += sample * amplitude;
                 }
@@ -126,15 +126,15 @@ impl Chiptune {
                 // Fixed insertion sort: no allocation on the audio thread.
                 for i in 1..4 {
                     let mut j = i;
-                    while j > 0 && ratios[j] < ratios[j - 1] {
+                    while j > 0 && ratios.get(j)? < ratios.get(j - 1)? {
                         ratios.swap(j, j - 1);
                         j -= 1;
                     }
                 }
                 let pattern = self.pattern.process(0, p.timbre)? as usize;
-                let mode = [Mode::Up, Mode::Down, Mode::UpDown, Mode::Random][pattern / 3];
+                let mode = *[Mode::Up, Mode::Down, Mode::UpDown, Mode::Random].get(pattern / 3)?;
                 let (note, octave) = self.arp.clock(count, 1 << (pattern % 3), mode)?;
-                self.ratio = ratios[note];
+                self.ratio = *ratios.get(note)?;
                 self.octave = octave;
                 self.envelope = 1.0;
             }

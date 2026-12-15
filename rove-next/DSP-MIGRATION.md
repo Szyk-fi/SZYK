@@ -229,3 +229,12 @@ damping and filtered-excitation AUX. The explicit endpoint guard, bounded
 frequency and per-instance RNG are adaptations. Resonator also accepts external
 excitation as an independent DSP primitive. Runtime publication and independent
 reference comparison are pending.
+
+### Compatibility review
+
+The preceding CI run 49579406856 failed; job logs were unavailable (404).
+Source review found platform sqrt calls in no_std DSP and unchecked dynamic
+indexing in several recent ports. Replaced these with a bounded reciprocal
+square-root refinement and checked access, preserving all harness rules.
+This addresses identified issues, not proof of the CI failure's exact cause.
+Full compilation and lint verification still required.

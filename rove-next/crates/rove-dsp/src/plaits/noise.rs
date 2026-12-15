@@ -29,6 +29,7 @@ use crate::stmlib::{
     blep,
     filter::{accurate_tan, Svf},
     units::semitones_to_ratio,
+    util::positive_sqrt,
     Interpolator, Random,
 };
 
@@ -134,7 +135,7 @@ impl Noise {
         let clock = note_frequency(p.timbre * (128.0 - lowest) + lowest, self.rate)?;
         let q = 0.5 * semitones_to_ratio(p.morph * 120.0)?;
         let mut temp = [0.0; 128];
-        let temp = &mut temp[..out.len()];
+        let temp = temp.get_mut(..out.len())?;
         self.clocks[0].render(sync, clock, aux)?;
         self.clocks[1].render(sync, clock * f1 / f0, temp)?;
         let n = out.len() as u32;
@@ -147,7 +148,7 @@ impl Noise {
             let f1 = br.advance()?.clamp(0.0000001, 0.49);
             let q = qr.advance()?.clamp(0.01, 2048.0);
             let mode = mr.advance()?.clamp(0.0, 1.0);
-            let gain = 1.0 / ((0.5 + q) * 40.0 * f).sqrt();
+            let gain = 1.0 / positive_sqrt((0.5 + q) * 40.0 * f)?;
             let g = accurate_tan(f)?;
             self.filters[0].set_g_q(g, q);
             self.filters[1].set_g_q(g, q);
