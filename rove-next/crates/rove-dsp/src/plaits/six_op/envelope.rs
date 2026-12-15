@@ -107,6 +107,11 @@ impl Envelope {
         self.value(self.stage, self.phase, self.start)
     }
 
+    /// True only after the release segment has reached its endpoint.
+    pub fn release_complete(&self) -> bool {
+        self.stage == 3 && self.phase >= 1.0
+    }
+
     fn held_at(&self, mut samples: f32) -> Option<f32> {
         for (stage, &increment) in self.increments.iter().take(3).enumerate() {
             let duration = 1.0 / increment;
