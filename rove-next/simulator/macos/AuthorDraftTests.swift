@@ -150,6 +150,24 @@ struct AuthorDraftTests {
         precondition(waveDraft.bankText.isEmpty)
         waveDraft.bankText = bank.text
         precondition(waveDraft.source() == nil)
-        print("Author catalog, pages, actions, artwork, animation, DSP, assets and source reopening passed")
+        var phrase = SpeechPhrase()
+        phrase.words = [SpeechPhrase.Word(bytes: [0x12, 0x34], gap: 4),
+                        SpeechPhrase.Word(bytes: [0x56], gap: 8)]
+        guard let phraseAsset = phrase.asset, var restoredPhrase = SpeechPhrase(phraseAsset) else {
+            fatalError("phrase roundtrip")
+        }
+        precondition(phraseAsset.bytes == [2, 4, 2, 0, 0x12, 0x34, 0, 1, 0, 0x56])
+        precondition(restoredPhrase.words[0].gap == 4 && restoredPhrase.words[1].gap == 0)
+        restoredPhrase.move(0, 1)
+        precondition(restoredPhrase.words[0].bytes == [0x56])
+        precondition(restoredPhrase.asset?.bytes == [2, 0, 1, 0, 0x56, 0, 2, 0, 0x12, 0x34])
+        restoredPhrase.words[0].gap = 33
+        precondition(restoredPhrase.asset == nil)
+        precondition(SpeechPhrase(AuthorAsset(header: "ROVE-LPC-PHRASE 1",
+                                              bytes: Array(phraseAsset.bytes.dropLast()))) == nil)
+        precondition(SpeechPhrase(AuthorAsset(header: "ROVE-LPC-PHRASE 1",
+                                              bytes: phraseAsset.bytes + [0])) == nil)
+        precondition(SpeechPhrase(AuthorAsset(header: "ROVE-LPC-WORD 1", bytes: [0x12]))?.words.count == 1)
+        print("Author catalog, pages, actions, artwork, animation, DSP, assets, phrases and source reopening passed")
     }
 }
