@@ -144,3 +144,50 @@ impl OversampledShaper {
         ]
     }
 }
+
+/// Decimate four directly synthesized stereo frames to one host frame.
+/// Same prepared low-pass as the 4x shaper, without upsampling.
+/// Group delay is 32 host frames, retaining the first high-rate phase.
+pub struct SynthDecimator {
+    filter: Filter,
+    history: [[f64; MAX_TAPS]; 2],
+    head: usize,
+}
+
+impl Default for SynthDecimator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SynthDecimator {
+    pub fn new() -> Self {
+        Self {
+            filter: Filter::new(Factor::Four),
+            history: [[0.0; MAX_TAPS]; 2],
+            head: 0,
+        }
+    }
+
+    pub fn tick(&mut self, frames: [[f32; 2]; 4]) -> [f32; 2] {
+        let mut output = [0.0; 2];
+        for (phase, frame) in frames.into_iter().enumerate() {
+            for (history, sample) in self.history.iter_mut().zip(frame) {
+                history[self.head] = f64::from(finite_sample(sample));
+            }
+            if phase == 0 {
+                for (out, history) in output.iter_mut().zip(&self.history) {
+                    let mut sum = 0.0;
+                    let mut index = self.head;
+                    for &weight in &self.filter.taps[..self.filter.len] {
+                        sum += weight * history[index];
+                        index = older(index, self.filter.len);
+                    }
+                    *out = finite_sample(sum as f32);
+                }
+            }
+            self.head = newer(self.head, self.filter.len);
+        }
+        output
+    }
+}
