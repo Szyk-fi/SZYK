@@ -75,3 +75,23 @@ PLAY is a separate bottom surface with 16 latching pads (MIDI notes 60–75), se
 PATCH connects existing audio cartridges to effects without reconstructing the session. Use the source and destination selectors; the runtime validates ports and rejects cycles. Sends are pre-fader, so lower the direct source mixer level for wet-only processing. Connections persist in named and rolling session checkpoints. Closing an instance removes its edges; suspending retains them. CV and modulation still use Arrangement. Graph edits are block-boundary preview edits, not de-clicked hardware graph swaps.
 
 The PATCH surface also exposes CV source/parameter selectors, bipolar depth, manual signal gate on/off, and modulation removal. Modulation uses the last rendered block's CV sample; the stored base parameter is not overwritten. v3 checkpoints store routes, not held gates or envelope phase. Full sample-rate cross-domain routing remains in Arrangement.
+
+## Selectable Super Synth layers
+
+Open SUPER SYNTH / SELECTABLE LAYERS from Home. Choose one to three
+entries from the 24-engine catalog, including duplicates. The runtime
+builds a fresh independent workspace with a shared Texture → Morph →
+Spectral chain and master control. Layer 1 is subscribed to performance
+notes by default; enable additional layers on their own bottom pages.
+Controls use the existing ROV1/ROV2 buffered stream and the ordinary
+host's validation and output protection. Changing pages preserves DSP
+state. Changing the engine selection creates a new workspace rather
+than hot-swapping voices. The original fixed Super Synth (with its
+macros and envelope) remains available and unchanged. Dynamic layer
+configuration is not yet a persistent project format.
+
+The same preview bridge exposes super slots, super plaits-describe STORE
+SLOTS and super plaits-stream STORE SLOTS, where SLOTS is a comma-separated
+list of one to three zero-based catalog indices. The native picker uses
+these exact runtime identities. Full Rust tests, macOS SDK typechecking,
+manual playback and UI acceptance remain pending.
