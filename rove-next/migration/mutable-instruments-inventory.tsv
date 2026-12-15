@@ -9,11 +9,11 @@ frames	STM32F1	MIT	frames	keyframe modulation and mixing	not-ported
 grids	AVR	GPL-3.0	none	topographic percussion sequencing	license-review
 marbles	STM32F4	MIT	marbles	random gates and CV, quantization	not-ported
 peaks	STM32F1	MIT	peaks	envelopes, LFO and percussion	not-ported
-plaits	STM32F3	MIT	plaits	multi-model oscillator and synth voice	not-ported
+plaits	STM32F3	MIT	plaits	multi-model oscillator and synth voice	24-slot-source-implemented-qualification-pending
 rings	STM32F4	MIT	rings	resonators, strings and sympathetic voices	not-ported
 stages	STM32F3	MIT	stages	segment and envelope generator	not-ported
 streams	STM32F1	MIT	streams	dynamics and analog-control behavior	not-ported
 tides	STM32F1	MIT	tides1	function generator and oscillator	not-ported
-tides2	STM32F3	MIT	tides	polyphase function generator	not-ported
+tides2	STM32F3	MIT	tides	polyphase function generator	control-ramp-subset-quad-ramp-cartridge-qualification-pending
 warps	STM32F4	MIT	none	cross-modulation, vocoding, wavefolding	not-ported
 yarns	STM32F1	MIT	yarns	MIDI/CV, arpeggiation and sequencing	not-ported
