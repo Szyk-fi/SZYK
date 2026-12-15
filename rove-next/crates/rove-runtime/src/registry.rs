@@ -100,6 +100,9 @@ impl State {
         } else if crate::fm_bank::supports(self.descriptor.id) {
             let packet = crate::fm_bank::decode(text).ok_or(RegistryError::FactoryRejected)?;
             crate::fm_bank::encode(&packet).ok_or(RegistryError::FactoryRejected)?
+        } else if crate::speech_word::supports(self.descriptor.id) {
+            let packet = crate::speech_word::decode(text).ok_or(RegistryError::FactoryRejected)?;
+            crate::speech_word::encode(&packet).ok_or(RegistryError::FactoryRejected)?
         } else {
             return Err(RegistryError::FactoryRejected);
         };
