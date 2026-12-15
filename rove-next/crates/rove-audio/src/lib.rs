@@ -12,6 +12,7 @@ pub mod output;
 pub mod program;
 pub mod reference_render;
 pub mod reference_synth;
+pub mod resample;
 pub mod reverb;
 pub mod sample;
 pub mod sample_player;

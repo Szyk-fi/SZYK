@@ -255,3 +255,20 @@ real-time path and timing evidence exist. No new dependency or policy
 change. Direct DFT, inverse roundtrip, reconstruction, frame lifecycle
 and invalid-input tests are included, but native harness execution is
 still required. No claim of Clouds/Beads/Warps parity.
+
+## Fixed-rate sample conversion (review candidate)
+
+Original prepared stereo windowed-sinc converter with 128 taps and 256
+fractional phases plus endpoint, linearly interpolated phase kernels,
+per-phase DC normalization and a 0.9 Nyquist guard. Supports 8–192 kHz
+within a 4:1 ratio in either direction. Output count uses exact rational
+ceil rounding and the existing media frame cap; sample positions use
+integer arithmetic without accumulated drift. Endpoint extension is
+explicit, equal rates copy exactly, and conversion never silently clips
+overshoot. Caller handles peak normalization or clipping before creating
+a bounded Sample. Existing sample-player interpolation is unchanged.
+The offline API is not a streaming or callback resampler. A direct
+numerical model of 48-to-24 kHz conversion measured RMS 7.071063e-1
+at 3 kHz and 1.561144e-6 at 18 kHz, excluding edge transients.
+Native regression tests and harness remain unexecuted. Streaming phase
+continuity, arbitrary pitch ratios and legacy parity are separate work.
