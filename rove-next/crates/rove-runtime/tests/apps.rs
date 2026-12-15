@@ -42,6 +42,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "quad_ramp",
         "quad_slope",
         "reference_poly",
+        "rings_body",
         "spectral_effect",
         "stereo_delay",
         "stereo_reverb",
