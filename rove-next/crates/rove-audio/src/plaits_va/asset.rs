@@ -101,6 +101,22 @@ impl Instrument {
         Word::decode(packet).is_ok()
     }
 
+    pub fn valid_speech_phrase(packet: &[u8]) -> bool {
+        Word::decode_phrase(packet).is_ok()
+    }
+
+    /// The phrase occupies the same bounded prepared frame storage as a word.
+    pub fn set_speech_phrase(&mut self, packet: &[u8]) -> bool {
+        if self.rate != 0 || self.model != Model::Speech {
+            return false;
+        }
+        let Ok(word) = Word::decode_phrase(packet) else {
+            return false;
+        };
+        self.asset = Some(Asset::Word(Box::new(word)));
+        true
+    }
+
     /// Install a word only on an unprepared speech instance.
     pub fn set_speech_word(&mut self, packet: &[u8]) -> bool {
         if self.rate != 0 || self.model != Model::Speech {
