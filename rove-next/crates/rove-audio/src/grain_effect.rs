@@ -79,8 +79,6 @@ pub const CAPTURE_SECONDS: usize = 4;
 pub fn buffer_bytes(rate: u32) -> u64 {
     u64::from(rate) * CAPTURE_SECONDS as u64 * 8
         + crate::diffusion::buffer_bytes(rate)
-        + std::mem::size_of::<LiveGranular>() as u64
-        + std::mem::size_of::<Diffuser>() as u64
         + std::mem::size_of::<GrainEffect>() as u64
 }
 
@@ -209,10 +207,8 @@ impl GrainEffect {
         let Some(settings) = self.settings else {
             return input;
         };
-        if let Some(live) = &mut self.live {
-            if self.resume && live.set_frozen(false) {
-                self.resume = false;
-            }
+        if self.resume && self.live.as_mut().is_some_and(|live| live.set_frozen(false)) {
+            self.resume = false;
         }
         let Some(live) = &self.live else {
             return input;
