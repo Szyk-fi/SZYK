@@ -57,7 +57,13 @@ pub fn render_package(
     let descriptor = state.descriptor();
     let ports = state.signal_ports();
     let signal_only = ports.is_some();
-    let gate = ports.and_then(|p| p.inputs.iter().find(|p| p.kind == rove_sdk::signal::Kind::Gate)).map(|p| p.id);
+    let gate = ports
+        .and_then(|p| {
+            p.inputs
+                .iter()
+                .find(|p| p.kind == rove_sdk::signal::Kind::Gate)
+        })
+        .map(|p| p.id);
     let output = ports.and_then(|p| p.outputs.first()).map(|p| p.id);
     let mut seen = std::collections::BTreeSet::new();
     for &(key, normalized) in controls {

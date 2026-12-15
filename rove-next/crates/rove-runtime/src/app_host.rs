@@ -27,7 +27,9 @@ pub mod snapshot;
 mod virtual_gpu;
 pub use modulation::{Modulation, MAX_MODULATIONS};
 pub use monitor::Hear;
-pub use routing::{TimedNote, TimedStrike, MAX_AUDIO_PATCHES, MAX_PERCUSSION_STRIKES, MAX_TIMED_NOTES};
+pub use routing::{
+    TimedNote, TimedStrike, MAX_AUDIO_PATCHES, MAX_PERCUSSION_STRIKES, MAX_TIMED_NOTES,
+};
 
 pub const MAX_INSTANCES: usize = 16;
 pub type Id = u64;

@@ -1,6 +1,4 @@
-use rove_dsp::plaits::{
-    additive::Additive, virtual_analog::Parameters, waveshaping::Waveshaping,
-};
+use rove_dsp::plaits::{additive::Additive, virtual_analog::Parameters, waveshaping::Waveshaping};
 
 #[test]
 fn dual_outputs_and_independent_state() {

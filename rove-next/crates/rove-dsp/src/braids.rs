@@ -8,10 +8,10 @@
 // to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 // copies of the Software, and to permit persons to whom the Software is
 // furnished to do so, subject to the following conditions:
-// 
+//
 // The above copyright notice and this permission notice shall be included in
 // all copies or substantial portions of the Software.
-// 
+//
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
@@ -19,7 +19,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
-// 
+//
 // See http://creativecommons.org/licenses/MIT/ for more information.
 //
 
@@ -41,19 +41,24 @@ pub fn phase_increment(pitch: i16) -> Option<u32> {
     let reference = (shifts * 1536 - distance) as usize;
     let a = *tables::PITCH.get(reference >> 4)?;
     let b = *tables::PITCH.get((reference >> 4) + 1)?;
-    let interpolated = u64::from(a) + (u64::from(b - a) * (reference & 15) as u64 >> 4);
+    let interpolated = u64::from(a) + ((u64::from(b - a) * (reference & 15) as u64) >> 4);
     Some((interpolated as u32) >> shifts)
 }
 
 fn interpolate(table: &[i16; 257], index: usize, fraction: i64, bits: u32) -> Option<i16> {
     let a = i64::from(*table.get(index)?);
     let b = i64::from(*table.get(index + 1)?);
-    Some((a + ((b - a) * fraction >> bits)) as i16)
+    Some((a + (((b - a) * fraction) >> bits)) as i16)
 }
 
 pub fn sine(phase: u32) -> i16 {
-    interpolate(&tables::SINE, (phase >> 24) as usize, i64::from((phase >> 8) & 65535), 16)
-        .unwrap_or(0)
+    interpolate(
+        &tables::SINE,
+        (phase >> 24) as usize,
+        i64::from((phase >> 8) & 65535),
+        16,
+    )
+    .unwrap_or(0)
 }
 
 pub fn triangle(phase: u32) -> i16 {
@@ -63,8 +68,8 @@ pub fn triangle(phase: u32) -> i16 {
 }
 
 fn fold(sample: i16, parameter: u16, table: &[i16; 257]) -> i16 {
-    let gain = 2048 + (i32::from(parameter) * 30720 >> 15);
-    let scaled = (i32::from(sample) * gain >> 15) + 32768;
+    let gain = 2048 + ((i32::from(parameter) * 30720) >> 15);
+    let scaled = ((i32::from(sample) * gain) >> 15) + 32768;
     interpolate(table, (scaled >> 8) as usize, i64::from(scaled & 255), 8).unwrap_or(0)
 }
 
@@ -89,8 +94,8 @@ impl FoldOscillator {
         let attenuation = |note: i32, slope: i32| {
             (32767 - slope * (i32::from(pitch) - (note << 7))).clamp(0, 32767)
         };
-        let sine_parameter = (i32::from(timbre) * attenuation(92, 6) >> 15) as u16;
-        let tri_parameter = (i32::from(timbre) * attenuation(80, 7) >> 15) as u16;
+        let sine_parameter = ((i32::from(timbre) * attenuation(92, 6)) >> 15) as u16;
+        let tri_parameter = ((i32::from(timbre) * attenuation(80, 7)) >> 15) as u16;
         if sync {
             self.phase = 0;
         }

@@ -42,13 +42,20 @@ pub(super) struct NesTriangle {
 
 impl Default for NesTriangle {
     fn default() -> Self {
-        Self { phase: 0.0, next: 0.0, step: 0, ascending: true, frequency: 0.001 }
+        Self {
+            phase: 0.0,
+            next: 0.0,
+            step: 0,
+            ascending: true,
+            frequency: 0.001,
+        }
     }
 }
 
 impl NesTriangle {
     pub(super) fn render(&mut self, frequency: f32, out: &mut [f32]) -> Option<()> {
-        let mut ramp = Interpolator::new(self.frequency, frequency.clamp(0.0, 0.25), out.len() as u32)?;
+        let mut ramp =
+            Interpolator::new(self.frequency, frequency.clamp(0.0, 0.25), out.len() as u32)?;
         for sample in out {
             let f = ramp.advance()?.clamp(0.0, 0.25);
             self.phase += f;
@@ -59,7 +66,13 @@ impl NesTriangle {
             let mut next = 0.0;
             if self.ascending && self.phase >= 0.5 {
                 if f > 0.0 && tri > 0.0 {
-                    correction(&mut current, &mut next, (self.phase - 0.5) / f, -4.0 * f * tri, true);
+                    correction(
+                        &mut current,
+                        &mut next,
+                        (self.phase - 0.5) / f,
+                        -4.0 * f * tri,
+                        true,
+                    );
                 }
                 self.ascending = false;
             }
@@ -78,7 +91,13 @@ impl NesTriangle {
                     -nes
                 };
                 if delta != 0.0 && f > 0.0 {
-                    correction(&mut current, &mut next, (self.phase * 32.0 - step as f32) / (f * 32.0), delta, false);
+                    correction(
+                        &mut current,
+                        &mut next,
+                        (self.phase * 32.0 - step as f32) / (f * 32.0),
+                        delta,
+                        false,
+                    );
                 }
                 if wrap {
                     if tri > 0.0 && f > 0.0 {
@@ -89,7 +108,12 @@ impl NesTriangle {
             }
             self.step = step;
             next += nes * (if step < 16 { step } else { 31 - step }) as f32;
-            next += tri * if self.phase < 0.5 { 2.0 * self.phase } else { 2.0 - 2.0 * self.phase };
+            next += tri
+                * if self.phase < 0.5 {
+                    2.0 * self.phase
+                } else {
+                    2.0 - 2.0 * self.phase
+                };
             self.next = next;
             *sample = current * (4.0 / 30.0) - 1.0;
         }
@@ -109,7 +133,13 @@ pub(super) struct SuperSquare {
 
 impl Default for SuperSquare {
     fn default() -> Self {
-        Self { master: 0.0, slave: 0.0, next: 0.0, high: false, frequencies: [0.0, 0.01] }
+        Self {
+            master: 0.0,
+            slave: 0.0,
+            next: 0.0,
+            high: false,
+            frequencies: [0.0, 0.01],
+        }
     }
 }
 

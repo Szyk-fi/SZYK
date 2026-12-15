@@ -90,8 +90,7 @@ impl State {
 
     pub fn with_bank(mut self, text: &str) -> Result<Self, RegistryError> {
         let canonical = if self.descriptor.id == crate::sample_app::ID {
-            crate::sample_bank::Bank::decode(text)
-                .map_err(|_| RegistryError::FactoryRejected)?;
+            crate::sample_bank::Bank::decode(text).map_err(|_| RegistryError::FactoryRejected)?;
             let canonical = text.lines().collect::<Vec<_>>().join("\n") + "\n";
             if canonical.len() > crate::sample_bank::MAX_MANIFEST_BYTES {
                 return Err(RegistryError::FactoryRejected);

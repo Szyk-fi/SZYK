@@ -138,7 +138,14 @@ impl Voice {
             return Some((main, aux));
         }
         let (mut main, mut aux) = ([0.0], [0.0]);
-        self.engine.render(p, self.pending_strike, gate, self.velocity, &mut main, &mut aux)?;
+        self.engine.render(
+            p,
+            self.pending_strike,
+            gate,
+            self.velocity,
+            &mut main,
+            &mut aux,
+        )?;
         self.pending_strike = false;
         Some((main[0], aux[0]))
     }
@@ -259,7 +266,9 @@ impl Processor for Instrument {
             let mut engine =
                 Engine::new(self.model, config.sample_rate).ok_or(PrepareError::InvalidConfig)?;
             if let Some(asset) = &self.asset {
-                asset.apply(&mut engine).ok_or(PrepareError::InvalidConfig)?;
+                asset
+                    .apply(&mut engine)
+                    .ok_or(PrepareError::InvalidConfig)?;
             }
             *slot = Some(engine);
         }
@@ -320,15 +329,14 @@ impl Processor for Instrument {
             return;
         }
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            let [gain, harmonics, timbre, morph] = core::array::from_fn(|i| {
-                (self.ramps[i].tick() + self.offsets[i]).clamp(0.0, 1.0)
-            });
+            let [gain, harmonics, timbre, morph] =
+                core::array::from_fn(|i| (self.ramps[i].tick() + self.offsets[i]).clamp(0.0, 1.0));
             for (slot, parked) in self.voices.iter_mut().zip(&mut self.parked) {
                 if let Some(voice) = slot {
                     let outer = voice.envelope.tick();
                     let native = voice.native_envelope();
-                    let level = if native { 1.0 } else { outer * voice.velocity }
-                        * gain / POLYPHONY as f32;
+                    let level =
+                        if native { 1.0 } else { outer * voice.velocity } * gain / POLYPHONY as f32;
                     let p = Parameters {
                         note: f32::from(voice.key).min(120.0),
                         harmonics,

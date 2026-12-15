@@ -37,7 +37,18 @@ impl Frame {
         Self {
             energy: energy as u8,
             period: period as u8,
-            coefficients: [a, b, c * 256, d * 256, e * 256, f * 256, g * 256, h * 256, i * 256, j * 256],
+            coefficients: [
+                a,
+                b,
+                c * 256,
+                d * 256,
+                e * 256,
+                f * 256,
+                g * 256,
+                h * 256,
+                i * 256,
+                j * 256,
+            ],
         }
     }
 }
@@ -81,11 +92,19 @@ impl Lpc {
             return None;
         }
         let frequency = |frame: Frame| {
-            if frame.period == 0 { self.frequency } else { 1.0 / f32::from(frame.period) }
+            if frame.period == 0 {
+                self.frequency
+            } else {
+                1.0 / f32::from(frame.period)
+            }
         };
         self.frequency = mix(frequency(a), frequency(b), blend);
         let energy = |frame: Frame, voiced: bool| {
-            if (frame.period != 0) == voiced { f32::from(frame.energy) / 256.0 } else { 0.0 }
+            if (frame.period != 0) == voiced {
+                f32::from(frame.energy) / 256.0
+            } else {
+                0.0
+            }
         };
         self.noise = mix(energy(a, false), energy(b, false), blend);
         self.pulse = mix(energy(a, true), energy(b, true), blend);
@@ -107,8 +126,11 @@ impl Lpc {
             self.phase -= 1.0;
             let t = (self.phase / f).clamp(0.0, 1.0);
             let reset = (32.0 * t) as usize;
-            let discontinuity = self.pulse_index.checked_sub(reset)
-                .and_then(|i| PULSE.get(i)).map_or(0.0, |&s| f32::from(s) / 128.0 * self.pulse);
+            let discontinuity = self
+                .pulse_index
+                .checked_sub(reset)
+                .and_then(|i| PULSE.get(i))
+                .map_or(0.0, |&s| f32::from(s) / 128.0 * self.pulse);
             let (a, b) = blep(t)?;
             current -= discontinuity * a;
             next -= discontinuity * b;
@@ -119,7 +141,11 @@ impl Lpc {
             self.pulse_index += 32;
         }
         self.next = next;
-        let noise = if self.random.sample() > 0 { self.noise } else { -self.noise };
+        let noise = if self.random.sample() > 0 {
+            self.noise
+        } else {
+            -self.noise
+        };
         let excitation = (noise + current) * 1.5;
         let mut forward = excitation;
         let mut errors = [0.0; 10];
@@ -132,7 +158,9 @@ impl Lpc {
         let old = self.state;
         let (first, rest) = self.state.split_first_mut()?;
         *first = forward;
-        for (((state, &previous), &k), &error) in rest.iter_mut().zip(&old).zip(&self.k).zip(&errors) {
+        for (((state, &previous), &k), &error) in
+            rest.iter_mut().zip(&old).zip(&self.k).zip(&errors)
+        {
             *state = previous + k * error;
         }
         if !self.state.iter().all(|v| v.is_finite()) {
@@ -160,9 +188,9 @@ impl Controller {
         frequency: f32,
         address: f32,
         shift: f32,
-        out: &mut [f32],
-        aux: &mut [f32],
+        outputs: (&mut [f32], &mut [f32]),
     ) -> Option<()> {
+        let (out, aux) = outputs;
         let ratio = semitones_to_ratio((shift - 0.5) * 36.0)?;
         let clock = (ratio * 8000.0 / rate as f32).min(1.0);
         let pitch = frequency / (clock * 0.0125);
@@ -170,7 +198,11 @@ impl Controller {
             self.consonant = 5 + ((address + 3.0 * shift + 7.0 * frequency) * 8.0) as usize % 10;
             self.hold = (rate / 40) as usize;
         }
-        let position = if self.hold > 0 { self.consonant as f32 } else { address * 3.9999 };
+        let position = if self.hold > 0 {
+            self.consonant as f32
+        } else {
+            address * 3.9999
+        };
         let i = position as usize;
         let a = Frame::from_table(*PHONEMES.get(i)?);
         let b = Frame::from_table(*PHONEMES.get((i + 1).min(14))?);
@@ -185,8 +217,11 @@ impl Controller {
                 let t = (self.phase / clock).clamp(0.0, 1.0);
                 let (a, b) = blep(t)?;
                 let (main, aux) = self.synth.tick(0.0, pitch)?;
-                for (((now, next), sample), new) in
-                    current.iter_mut().zip(&mut self.next).zip(&mut self.sample).zip([main, aux])
+                for (((now, next), sample), new) in current
+                    .iter_mut()
+                    .zip(&mut self.next)
+                    .zip(&mut self.sample)
+                    .zip([main, aux])
                 {
                     let delta = new - *sample;
                     *now += a * delta;

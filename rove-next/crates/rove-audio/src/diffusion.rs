@@ -8,7 +8,11 @@ fn lengths(rate: u32) -> [[usize; 4]; 2] {
 }
 
 pub fn buffer_bytes(rate: u32) -> u64 {
-    lengths(rate).into_iter().flatten().map(|n| n as u64 * 4).sum()
+    lengths(rate)
+        .into_iter()
+        .flatten()
+        .map(|n| n as u64 * 4)
+        .sum()
 }
 
 struct Stage {

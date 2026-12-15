@@ -144,7 +144,8 @@ impl Chiptune {
         self.bass.render(f0 * 0.5 * transposition, aux)?;
         if let Some(shape) = self.envelope_shape {
             let magnitude = shape.abs();
-            let decay = 1.0 - 2.0 / self.rate as f32 * semitones_to_ratio(60.0 * magnitude)? * magnitude;
+            let decay =
+                1.0 - 2.0 / self.rate as f32 * semitones_to_ratio(60.0 * magnitude)? * magnitude;
             let amount = (shape * 20.0).clamp(0.0, 1.0);
             for (main, secondary) in out.iter_mut().zip(aux.iter_mut()) {
                 self.aux_envelope += 0.01 * (amount - self.aux_envelope);

@@ -36,20 +36,42 @@ impl Bank {
         };
         let mut patch = factory::patch(recipe)?;
         let algorithm = index as u8;
-        patch = edit(&patch, &[
-            (Address::global("algorithm").ok_or(Error::Parameter)?, algorithm),
-            (Address::global("feedback").ok_or(Error::Parameter)?, algorithm % 5),
-        ])?;
+        patch = edit(
+            &patch,
+            &[
+                (
+                    Address::global("algorithm").ok_or(Error::Parameter)?,
+                    algorithm,
+                ),
+                (
+                    Address::global("feedback").ok_or(Error::Parameter)?,
+                    algorithm % 5,
+                ),
+            ],
+        )?;
         for i in 0..6 {
             let modulator = is_modulator(algorithm, i).ok_or(Error::Parameter)?;
             let field = |name| Address::operator(i, name).ok_or(Error::Parameter);
-            patch = edit(&patch, &[
-                (field("output")?, if modulator { mod_level + (i % 3) as u8 * 4 } else { 90 }),
-                (field("coarse")?, if modulator { ratio + (i % 4) as u8 } else { 1 }),
-                (field("rate1")?, rate),
-                (field("level3")?, sustain),
-                (field("level4")?, 0),
-            ])?;
+            patch = edit(
+                &patch,
+                &[
+                    (
+                        field("output")?,
+                        if modulator {
+                            mod_level + (i % 3) as u8 * 4
+                        } else {
+                            90
+                        },
+                    ),
+                    (
+                        field("coarse")?,
+                        if modulator { ratio + (i % 4) as u8 } else { 1 },
+                    ),
+                    (field("rate1")?, rate),
+                    (field("level3")?, sustain),
+                    (field("level4")?, 0),
+                ],
+            )?;
         }
         // Unique fixed-length names; no allocation required.
         let prefix: &[u8; 6] = match self {
@@ -58,7 +80,9 @@ impl Bank {
             Self::Texture => b"TEXTUR",
         };
         let mut name = *b"          ";
-        name.get_mut(..6).ok_or(Error::Length)?.copy_from_slice(prefix);
+        name.get_mut(..6)
+            .ok_or(Error::Length)?
+            .copy_from_slice(prefix);
         let suffix = name.get_mut(6..8).ok_or(Error::Length)?;
         suffix.copy_from_slice(&[b'0' + (index / 10) as u8, b'0' + (index % 10) as u8]);
         let name = core::str::from_utf8(&name).map_err(|_| Error::Parameter)?;
@@ -149,8 +173,11 @@ impl BankVoice {
         out: &mut [f32],
         aux: &mut [f32],
     ) -> Option<()> {
-        if !valid(p) || !(0.0..=1.0).contains(&velocity)
-            || out.len() != aux.len() || out.is_empty() || out.len() > 128
+        if !valid(p)
+            || !(0.0..=1.0).contains(&velocity)
+            || out.len() != aux.len()
+            || out.is_empty()
+            || out.len() > 128
         {
             return None;
         }
@@ -160,15 +187,18 @@ impl BankVoice {
             self.voice = Some(Voice::new(patch, self.rate)?);
             self.loaded = Some(index);
         }
-        self.voice.as_mut()?.render(Controls {
-            note: p.note,
-            velocity,
-            brightness: p.timbre,
-            envelope: p.morph,
-            gate,
-            sustain: false,
-            strike,
-        }, out)?;
+        self.voice.as_mut()?.render(
+            Controls {
+                note: p.note,
+                velocity,
+                brightness: p.timbre,
+                envelope: p.morph,
+                gate,
+                sustain: false,
+                strike,
+            },
+            out,
+        )?;
         aux.copy_from_slice(out);
         Some(())
     }

@@ -55,12 +55,12 @@ impl Voice {
         &mut self,
         p: Parameters,
         f0: f32,
-        sustain: bool,
-        trigger: bool,
+        gate: (bool, bool),
         accent: f32,
         out: &mut [f32],
         aux: &mut [f32],
     ) -> Option<()> {
+        let (sustain, trigger) = gate;
         let brightness = p.timbre * p.timbre;
         let density = brightness * brightness;
         let brightness = brightness + 0.25 * accent * (1.0 - brightness);
@@ -70,7 +70,10 @@ impl Voice {
                 (4.0 * f0 * semitones_to_ratio((brightness * (2.0 - brightness) - 0.5) * 72.0)?)
                     .min(0.49);
             self.remaining_noise = (1.0 / f0) as usize;
-            if !self.excitation.set_g_q(dirty_tan_extended(cutoff)?, if sustain { 1.0 } else { 0.5 }) {
+            if !self
+                .excitation
+                .set_g_q(dirty_tan_extended(cutoff)?, if sustain { 1.0 } else { 0.5 })
+            {
                 return None;
             }
         }
@@ -101,7 +104,14 @@ impl Voice {
         } else {
             0.0
         };
-        self.string.process(f0, nonlinearity.clamp(-1.0, 1.0), brightness, damping, excitation, out)
+        self.string.process(
+            f0,
+            nonlinearity.clamp(-1.0, 1.0),
+            brightness,
+            damping,
+            excitation,
+            out,
+        )
     }
 }
 
@@ -164,7 +174,14 @@ impl StringEngine {
         out.fill(0.0);
         aux.fill(0.0);
         for (i, (voice, f)) in self.voices.iter_mut().zip(self.frequencies).enumerate() {
-            voice.render(p, f, sustain && i == self.active, trigger && i == self.active, accent, out, aux)?;
+            voice.render(
+                p,
+                f,
+                (sustain && i == self.active, trigger && i == self.active),
+                accent,
+                out,
+                aux,
+            )?;
         }
         Some(())
     }

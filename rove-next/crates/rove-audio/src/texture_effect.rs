@@ -92,8 +92,8 @@ impl Processor for TextureEffect {
         if !(8000..=192000).contains(&rate) || config.max_frames == 0 {
             return Err(PrepareError::InvalidConfig);
         }
-        let mut engine =
-            Texture::new(rate, rate as usize * CAPTURE_SECONDS, self.seed).ok_or(PrepareError::InvalidConfig)?;
+        let mut engine = Texture::new(rate, rate as usize * CAPTURE_SECONDS, self.seed)
+            .ok_or(PrepareError::InvalidConfig)?;
         if !engine.set_schedule(Some(schedule(&self.values, rate)))
             || !engine.set_mix(self.values[MIX as usize], 0)
             || !engine.set_diffusion(0.5, self.values[DIFFUSION as usize], 0)

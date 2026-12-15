@@ -102,10 +102,15 @@ impl Clock {
         if self.last_event.is_some_and(|last| frame < last) {
             return None;
         }
-        let fresh = self.last_clock.zip(self.period).is_some_and(|(last, period)| {
-            (frame - last) as f64 <= (period * 4.0).max(f64::from(self.rate) * 0.25)
-        });
-        let bpm = self.period.filter(|_| fresh)
+        let fresh = self
+            .last_clock
+            .zip(self.period)
+            .is_some_and(|(last, period)| {
+                (frame - last) as f64 <= (period * 4.0).max(f64::from(self.rate) * 0.25)
+            });
+        let bpm = self
+            .period
+            .filter(|_| fresh)
             .map(|period| 60.0 * f64::from(self.rate) / (PPQN as f64 * period));
         Some(Status {
             running: self.running,

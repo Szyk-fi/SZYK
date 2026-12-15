@@ -30,7 +30,14 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         }
         [cmd, input, cycle, start, end, from, to, output] if cmd == "draw" => {
             let mut editor = load(input)?;
-            editor.draw(parse(cycle)?, parse(start)?, parse(end)?, parse(from)?, parse(to)?)
+            editor
+                .draw(
+                    parse(cycle)?,
+                    parse(start)?,
+                    parse(end)?,
+                    parse(from)?,
+                    parse(to)?,
+                )
                 .ok_or("invalid stroke")?;
             publish(output, editor.asset())
         }
@@ -41,7 +48,9 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         }
         [cmd, input, first, last, output] if cmd == "morph" => {
             let mut editor = load(input)?;
-            editor.interpolate(parse(first)?, parse(last)?).ok_or("invalid range")?;
+            editor
+                .interpolate(parse(first)?, parse(last)?)
+                .ok_or("invalid range")?;
             publish(output, editor.asset())
         }
         _ => Err(USAGE.into()),

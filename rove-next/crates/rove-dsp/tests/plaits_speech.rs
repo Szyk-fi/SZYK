@@ -16,7 +16,8 @@ fn three_phoneme_models_render_deterministically() {
             let (mut x, mut y) = (l, r);
             let mut energy = 0.0;
             for i in 0..256 {
-                a.render_triggered(p, i == 0, &mut l, &mut r).expect("render");
+                a.render_triggered(p, i == 0, &mut l, &mut r)
+                    .expect("render");
                 b.render_triggered(p, i == 0, &mut x, &mut y).expect("copy");
                 assert_eq!((l, r), (x, y));
                 assert!(l.iter().chain(&r).all(|s| s.is_finite()));

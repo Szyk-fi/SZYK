@@ -44,7 +44,10 @@ impl Metal {
         match self {
             Self::Square(phases) => {
                 let mut count = 0;
-                for (phase, ratio) in phases.iter_mut().zip([1.0, 1.304, 1.466, 1.787, 1.932, 2.536]) {
+                for (phase, ratio) in phases
+                    .iter_mut()
+                    .zip([1.0, 1.304, 1.466, 1.787, 1.932, 2.536])
+                {
                     let increment = ((frequency * ratio).min(0.499) * 4_294_967_296.0) as u32;
                     *phase = phase.wrapping_add(increment);
                     count += *phase >> 31;
@@ -54,13 +57,13 @@ impl Metal {
             Self::Ring(pairs) => {
                 let ratio = frequency / (0.01 + frequency) / rate as f32;
                 let mut output = 0.0;
-                for ((square, saw), (a, b)) in pairs.iter_mut().zip([
-                    (200.0, 7530.0),
-                    (510.0, 8075.0),
-                    (730.0, 10500.0),
-                ]) {
-                    output += square.tick(a * ratio, 0.5, None)?
-                        * saw.tick(b * ratio, 0.5, None)?;
+                for ((square, saw), (a, b)) in
+                    pairs
+                        .iter_mut()
+                        .zip([(200.0, 7530.0), (510.0, 8075.0), (730.0, 10500.0)])
+                {
+                    output +=
+                        square.tick(a * ratio, 0.5, None)? * saw.tick(b * ratio, 0.5, None)?;
                 }
                 Some(output)
             }
@@ -118,7 +121,9 @@ impl Hat {
             .min(16_000.0 / rate)
             .min(0.49);
         let g = accurate_tan(cutoff)?;
-        if !self.coloration.set_g_q(g, if square { 3.0 + 3.0 * p.tone } else { 1.0 })
+        if !self
+            .coloration
+            .set_g_q(g, if square { 3.0 + 3.0 * p.tone } else { 1.0 })
             || !self.high_pass.set_g_q(g, 0.5)
         {
             return None;
@@ -135,9 +140,17 @@ impl Hat {
                 self.noise_sample = self.random.unit() - 0.5;
             }
             let mut signal = metal + noisiness * (self.noise_sample - metal);
-            self.envelope *= if self.envelope > 0.5 || square { decay } else { cut };
+            self.envelope *= if self.envelope > 0.5 || square {
+                decay
+            } else {
+                cut
+            };
             let sustain_gain = gain.advance()?.clamp(0.0, 1.0);
-            let amplitude = if p.sustain { sustain_gain } else { self.envelope };
+            let amplitude = if p.sustain {
+                sustain_gain
+            } else {
+                self.envelope
+            };
             if square {
                 signal *= if signal > 0.0 { 4.0 } else { 0.1 };
                 signal = signal / (1.0 + signal.abs()) + 0.1;

@@ -50,7 +50,11 @@ impl<const N: usize> DelayLine<N> {
             return None;
         }
         *self.samples.get_mut(self.write)? = value;
-        self.write = if self.write == 0 { N - 1 } else { self.write - 1 };
+        self.write = if self.write == 0 {
+            N - 1
+        } else {
+            self.write - 1
+        };
         Some(())
     }
 

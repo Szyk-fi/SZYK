@@ -145,7 +145,11 @@ impl Cartridge {
         let fm = bank && crate::fm_bank::supports(self.engine());
         let word = bank && crate::speech_word::supports(self.engine());
         let wave = bank && crate::wave_asset::Kind::for_engine(self.engine()).is_some();
-        let phrase = word && self.defaults.bank_source().is_some_and(crate::speech_word::is_phrase);
+        let phrase = word
+            && self
+                .defaults
+                .bank_source()
+                .is_some_and(crate::speech_word::is_phrase);
         let magic = if phrase {
             MAGIC_PHRASE
         } else if wave {
@@ -256,7 +260,10 @@ impl Cartridge {
             || has_bank != matches!(version, 4..=8)
             || (has_bank && fm != (version == 5))
             || (has_bank && word != matches!(version, 6 | 8))
-            || (defaults.bank_source().is_some_and(crate::speech_word::is_phrase) != (version == 8))
+            || (defaults
+                .bank_source()
+                .is_some_and(crate::speech_word::is_phrase)
+                != (version == 8))
             || (has_bank && wave != (version == 7))
         {
             return Err(Error::Format);

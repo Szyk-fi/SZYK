@@ -8,7 +8,12 @@ use rove_sdk::{
 };
 
 const fn control(local_id: u32, name: &'static str, parameter: Parameter) -> Control {
-    Control { local_id, name, parameter, update: Update::Live }
+    Control {
+        local_id,
+        name,
+        parameter,
+        update: Update::Live,
+    }
 }
 
 pub const ID: &str = "quad_ramp";
@@ -21,22 +26,58 @@ static DESCRIPTOR: Descriptor = Descriptor {
     note_input: false,
     audio_input: false,
     controls: &[
-        control(0, "Rate", Parameter {
-            id: "rate_hz", unit: "Hz", min: 0.01, max: 100.0,
-            default: 1.0, scale: Scale::Logarithmic, smoothing_ms: 0.0,
-        }),
-        control(1, "Width", Parameter {
-            id: "width", unit: "linear", min: 0.0, max: 1.0,
-            default: 0.5, scale: Scale::Linear, smoothing_ms: 0.0,
-        }),
-        control(2, "Ratio bank", Parameter {
-            id: "ratio", unit: "index", min: 0.0, max: 20.0,
-            default: 10.0, scale: Scale::Linear, smoothing_ms: 0.0,
-        }),
-        control(3, "Mode (AD/Loop/AR)", Parameter {
-            id: "mode", unit: "index", min: 0.0, max: 2.0,
-            default: 1.0, scale: Scale::Linear, smoothing_ms: 0.0,
-        }),
+        control(
+            0,
+            "Rate",
+            Parameter {
+                id: "rate_hz",
+                unit: "Hz",
+                min: 0.01,
+                max: 100.0,
+                default: 1.0,
+                scale: Scale::Logarithmic,
+                smoothing_ms: 0.0,
+            },
+        ),
+        control(
+            1,
+            "Width",
+            Parameter {
+                id: "width",
+                unit: "linear",
+                min: 0.0,
+                max: 1.0,
+                default: 0.5,
+                scale: Scale::Linear,
+                smoothing_ms: 0.0,
+            },
+        ),
+        control(
+            2,
+            "Ratio bank",
+            Parameter {
+                id: "ratio",
+                unit: "index",
+                min: 0.0,
+                max: 20.0,
+                default: 10.0,
+                scale: Scale::Linear,
+                smoothing_ms: 0.0,
+            },
+        ),
+        control(
+            3,
+            "Mode (AD/Loop/AR)",
+            Parameter {
+                id: "mode",
+                unit: "index",
+                min: 0.0,
+                max: 2.0,
+                default: 1.0,
+                scale: Scale::Linear,
+                smoothing_ms: 0.0,
+            },
+        ),
     ],
 };
 
@@ -48,35 +89,93 @@ static SLOPE: Descriptor = Descriptor {
     note_input: false,
     audio_input: false,
     controls: &[
-        control(0, "Rate", Parameter {
-            id: "rate_hz", unit: "Hz", min: 0.01, max: 100.0,
-            default: 1.0, scale: Scale::Logarithmic, smoothing_ms: 0.0,
-        }),
-        control(1, "Width", Parameter {
-            id: "width", unit: "linear", min: 0.0, max: 1.0,
-            default: 0.5, scale: Scale::Linear, smoothing_ms: 0.0,
-        }),
-        control(2, "Ratio bank", Parameter {
-            id: "ratio", unit: "index", min: 0.0, max: 20.0,
-            default: 10.0, scale: Scale::Linear, smoothing_ms: 0.0,
-        }),
-        control(3, "Mode (AD/Loop/AR)", Parameter {
-            id: "mode", unit: "index", min: 0.0, max: 2.0,
-            default: 1.0, scale: Scale::Linear, smoothing_ms: 0.0,
-        }),
-        control(4, "Shape", Parameter {
-            id: "shape", unit: "linear", min: 0.0, max: 1.0,
-            default: 0.5, scale: Scale::Linear, smoothing_ms: 0.0,
-        }),
-        control(5, "Smooth / Fold", Parameter {
-            id: "smoothness", unit: "linear", min: 0.0, max: 1.0,
-            default: 0.5, scale: Scale::Linear, smoothing_ms: 0.0,
-        }),
+        control(
+            0,
+            "Rate",
+            Parameter {
+                id: "rate_hz",
+                unit: "Hz",
+                min: 0.01,
+                max: 100.0,
+                default: 1.0,
+                scale: Scale::Logarithmic,
+                smoothing_ms: 0.0,
+            },
+        ),
+        control(
+            1,
+            "Width",
+            Parameter {
+                id: "width",
+                unit: "linear",
+                min: 0.0,
+                max: 1.0,
+                default: 0.5,
+                scale: Scale::Linear,
+                smoothing_ms: 0.0,
+            },
+        ),
+        control(
+            2,
+            "Ratio bank",
+            Parameter {
+                id: "ratio",
+                unit: "index",
+                min: 0.0,
+                max: 20.0,
+                default: 10.0,
+                scale: Scale::Linear,
+                smoothing_ms: 0.0,
+            },
+        ),
+        control(
+            3,
+            "Mode (AD/Loop/AR)",
+            Parameter {
+                id: "mode",
+                unit: "index",
+                min: 0.0,
+                max: 2.0,
+                default: 1.0,
+                scale: Scale::Linear,
+                smoothing_ms: 0.0,
+            },
+        ),
+        control(
+            4,
+            "Shape",
+            Parameter {
+                id: "shape",
+                unit: "linear",
+                min: 0.0,
+                max: 1.0,
+                default: 0.5,
+                scale: Scale::Linear,
+                smoothing_ms: 0.0,
+            },
+        ),
+        control(
+            5,
+            "Smooth / Fold",
+            Parameter {
+                id: "smoothness",
+                unit: "linear",
+                min: 0.0,
+                max: 1.0,
+                default: 0.5,
+                scale: Scale::Linear,
+                smoothing_ms: 0.0,
+            },
+        ),
     ],
 };
 
 fn factory(state: &State) -> Option<Box<dyn SignalProcessor>> {
-    let mut processor = if state.descriptor().id == SLOPE_ID { QuadRamp::shaped() } else { QuadRamp::default() };
+    let mut processor = if state.descriptor().id == SLOPE_ID {
+        QuadRamp::shaped()
+    } else {
+        QuadRamp::default()
+    };
     for control in state.descriptor().controls {
         if !processor.set_control(control.local_id, state.get(control.parameter.id)?) {
             return None;
@@ -89,7 +188,10 @@ pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     for descriptor in [&DESCRIPTOR, &SLOPE] {
         registry.register_signal(SignalEntry {
             descriptor,
-            ports: SignalPorts { inputs: &INPUTS, outputs: &OUTPUTS },
+            ports: SignalPorts {
+                inputs: &INPUTS,
+                outputs: &OUTPUTS,
+            },
             factory,
         })?;
     }

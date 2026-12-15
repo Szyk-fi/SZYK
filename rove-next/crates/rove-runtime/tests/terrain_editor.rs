@@ -10,7 +10,10 @@ fn grayscale_import_maps_corners_and_preserves_binary_whitespace() {
     assert_eq!(editor.height(63, 0), Some(-118.0 / 128.0));
     assert_eq!(editor.height(0, 63), Some(0.0));
     assert_eq!(editor.height(63, 63), Some(127.0 / 128.0));
-    assert_eq!(editor.asset(), Editor::from_pgm(&editor.to_pgm()).expect("export").asset());
+    assert_eq!(
+        editor.asset(),
+        Editor::from_pgm(&editor.to_pgm()).expect("export").asset()
+    );
     assert!(Editor::from_pgm(&pgm[..pgm.len() - 1]).is_none());
     assert!(Editor::from_pgm(b"P5\n3000 2\n255\n").is_none());
     assert!(Editor::from_pgm(b"P5\n1 1\n65535\n00").is_none());

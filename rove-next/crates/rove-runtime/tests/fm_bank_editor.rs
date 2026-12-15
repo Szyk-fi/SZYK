@@ -10,7 +10,9 @@ fn bulk_edit_is_transactional_and_preserves_every_other_patch() {
     assert_eq!(editor.voices().count(), 32);
     let algorithm = Address::global("algorithm").expect("algorithm");
     let coarse = Address::operator(0, "coarse").expect("coarse");
-    editor.edit(3, &[(algorithm, 31), (coarse, 4)]).expect("edit");
+    editor
+        .edit(3, &[(algorithm, 31), (coarse, 4)])
+        .expect("edit");
     editor.rename(3, "ROVE TEST").expect("name");
     assert_eq!(editor.read(3, algorithm), Some(31));
     assert_eq!(editor.read(3, coarse), Some(4));

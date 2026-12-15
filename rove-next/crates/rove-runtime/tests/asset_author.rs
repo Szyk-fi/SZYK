@@ -8,8 +8,15 @@ fn editor_assets_create_and_replace_validated_sources_without_losing_ui() {
     wave.set_cycle(63, &[0.5, -0.5]).expect("last");
     wave.interpolate(0, 63).expect("morph");
     let asset = wave.asset().expect("asset");
-    let source = asset_author::source(&registry, "wave_edit", 1, "Wave Edit", "plaits_wavetable", &asset)
-        .expect("source");
+    let source = asset_author::source(
+        &registry,
+        "wave_edit",
+        1,
+        "Wave Edit",
+        "plaits_wavetable",
+        &asset,
+    )
+    .expect("source");
     let package = author::compile(&registry, &source).expect("package");
     assert_eq!(package.release(), 1);
     assert_eq!(package.launch().bank_source(), Some(asset.as_str()));
@@ -24,12 +31,20 @@ fn editor_assets_create_and_replace_validated_sources_without_losing_ui() {
     assert_eq!(replacement.release(), 2);
     assert_eq!(replacement.id(), package.id());
     assert_eq!(replacement.launch().bank_source(), Some(next.as_str()));
-    assert_eq!(replacement.ui().expect("ui").encode(), package.ui().expect("ui").encode());
-    assert_eq!(replacement.launch().values().collect::<Vec<_>>(), package.launch().values().collect::<Vec<_>>());
+    assert_eq!(
+        replacement.ui().expect("ui").encode(),
+        package.ui().expect("ui").encode()
+    );
+    assert_eq!(
+        replacement.launch().values().collect::<Vec<_>>(),
+        package.launch().values().collect::<Vec<_>>()
+    );
     assert_eq!(package.launch().bank_source(), Some(asset.as_str()));
     let terrain = terrain_editor::Editor::default().asset().expect("terrain");
     assert!(asset_author::replace(&registry, &source, 3, &terrain).is_err());
-    assert!(asset_author::source(&registry, "../bad", 1, "Bad", "plaits_wavetable", &asset).is_err());
+    assert!(
+        asset_author::source(&registry, "../bad", 1, "Bad", "plaits_wavetable", &asset).is_err()
+    );
 }
 
 #[test]

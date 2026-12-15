@@ -86,7 +86,13 @@ impl Naive {
         let c = NAIVE.get((pi + 1) * 5 + ri)?;
         let d = NAIVE.get((pi + 1) * 5 + ri + 1)?;
         for (i, ((((filter, a), b), c), d)) in self
-            .filters.iter_mut().zip(a).zip(b).zip(c).zip(d).enumerate()
+            .filters
+            .iter_mut()
+            .zip(a)
+            .zip(b)
+            .zip(c)
+            .zip(d)
+            .enumerate()
         {
             let blend = |j| {
                 Some(mix(
@@ -165,8 +171,8 @@ impl Sam {
         for (((inc, gain), &[fa, aa]), &[fb, ab]) in
             increments.iter_mut().zip(&mut gains).zip(a).zip(b)
         {
-            let f = mix(f32::from(fa), f32::from(fb), fraction)
-                * 8.0 * (1.0 + shift * 2.5) / self.rate as f32;
+            let f = mix(f32::from(fa), f32::from(fb), fraction) * 8.0 * (1.0 + shift * 2.5)
+                / self.rate as f32;
             *inc = (f.min(0.499) * 4_294_967_296.0) as u32;
             *gain = mix(
                 f32::from_bits(*AMPLITUDE.get(usize::from(aa))?),
@@ -198,8 +204,12 @@ impl Sam {
             let d = current - 0.5 - self.low;
             self.low += (16.0 * f).min(1.0) * d;
             *excitation = d;
-            *output = self.phases.iter().zip(gains)
-                .map(|(&phase, gain)| sine_raw(phase) * gain).sum::<f32>()
+            *output = self
+                .phases
+                .iter()
+                .zip(gains)
+                .map(|(&phase, gain)| sine_raw(phase) * gain)
+                .sum::<f32>()
                 * (1.0 - self.phase);
         }
         self.frequency = ramp.value();

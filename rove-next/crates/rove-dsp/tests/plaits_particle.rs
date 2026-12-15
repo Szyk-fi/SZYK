@@ -32,10 +32,8 @@ fn particles_seeded_sync_and_resonance() {
     for i in 0..1024 {
         p.morph = (i % 101) as f32 / 100.0;
         let sync = i % 64 == 0;
-        a.render_triggered(p, sync, &mut l, &mut r)
-            .expect("render");
-        b.render_triggered(p, sync, &mut x, &mut y)
-            .expect("copy");
+        a.render_triggered(p, sync, &mut l, &mut r).expect("render");
+        b.render_triggered(p, sync, &mut x, &mut y).expect("copy");
         assert_eq!((l, r), (x, y));
         assert!(l.iter().chain(&r).all(|s| s.is_finite()));
         if sync {

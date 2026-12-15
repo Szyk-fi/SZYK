@@ -50,12 +50,9 @@ pub const MAX_LAYERS: usize = 3;
 /// Build a fresh ordinary host with up to three selected layers, the existing
 /// serial effect chain, and explicit performance routing. Duplicate slots
 /// intentionally create independent instruments. No running host is mutated.
-pub fn build(
-    registry: &Registry,
-    store: &Store,
-    slots: &[usize],
-) -> Result<Host, Error> {
-    if slots.is_empty() || slots.len() > MAX_LAYERS
+pub fn build(registry: &Registry, store: &Store, slots: &[usize]) -> Result<Host, Error> {
+    if slots.is_empty()
+        || slots.len() > MAX_LAYERS
         || slots.iter().any(|&index| index >= SLOTS.len())
     {
         return Err(Error::InvalidValue);

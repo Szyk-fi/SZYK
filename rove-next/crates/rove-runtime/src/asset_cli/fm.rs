@@ -1,5 +1,8 @@
 use super::{asset, parse, publish, read, write};
-use rove_audio::fm_instrument::{editor::{Address, GLOBAL_FIELDS, OPERATOR_FIELDS}, BANK_BYTES};
+use rove_audio::fm_instrument::{
+    editor::{Address, GLOBAL_FIELDS, OPERATOR_FIELDS},
+    BANK_BYTES,
+};
 use rove_runtime::fm_bank_editor::Editor;
 
 const USAGE: &str = "asset fm <import SYX OUTPUT | sysex ASSET OUTPUT.syx | list ASSET | fields ASSET INDEX | set ASSET INDEX FIELD VALUE OUTPUT | rename ASSET INDEX NAME OUTPUT | copy ASSET FROM TO OUTPUT | replace ASSET INDEX SINGLE.syx OUTPUT>";
@@ -29,7 +32,10 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         }
         [cmd, input] if cmd == "list" => {
             for voice in load(input)?.voices() {
-                println!("voice\t{}\t{}\t{}", voice.index, voice.name, voice.algorithm);
+                println!(
+                    "voice\t{}\t{}\t{}",
+                    voice.index, voice.name, voice.algorithm
+                );
             }
             Ok(())
         }
@@ -56,22 +62,29 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         [cmd, input, index, field, value, output] if cmd == "set" => {
             let mut editor = load(input)?;
             let address = address(field).ok_or("invalid field")?;
-            editor.edit(parse(index)?, &[(address, parse(value)?)]).ok_or("invalid edit")?;
+            editor
+                .edit(parse(index)?, &[(address, parse(value)?)])
+                .ok_or("invalid edit")?;
             publish(output, editor.asset())
         }
         [cmd, input, index, name, output] if cmd == "rename" => {
             let mut editor = load(input)?;
-            editor.rename(parse(index)?, name).ok_or("invalid name or voice")?;
+            editor
+                .rename(parse(index)?, name)
+                .ok_or("invalid name or voice")?;
             publish(output, editor.asset())
         }
         [cmd, input, from, to, output] if cmd == "copy" => {
             let mut editor = load(input)?;
-            editor.copy(parse(from)?, parse(to)?).ok_or("invalid voice")?;
+            editor
+                .copy(parse(from)?, parse(to)?)
+                .ok_or("invalid voice")?;
             publish(output, editor.asset())
         }
         [cmd, input, index, voice, output] if cmd == "replace" => {
             let mut editor = load(input)?;
-            editor.replace_single(parse(index)?, &read(voice, BANK_BYTES)?)
+            editor
+                .replace_single(parse(index)?, &read(voice, BANK_BYTES)?)
                 .ok_or("invalid single voice")?;
             publish(output, editor.asset())
         }

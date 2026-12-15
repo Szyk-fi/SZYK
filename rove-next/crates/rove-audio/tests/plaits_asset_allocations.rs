@@ -34,7 +34,12 @@ fn prepared_assets_do_not_allocate_in_note_or_audio_processing() {
     let speech = speech_packet();
     let patch = Bank::Keys.patch(0).expect("patch");
     let fm = sysex::encode_bank(&[patch; 32], 0).expect("bank");
-    for model in [Model::Wavetable, Model::WaveTerrain, Model::Speech, Model::SixOpKeys] {
+    for model in [
+        Model::Wavetable,
+        Model::WaveTerrain,
+        Model::Speech,
+        Model::SixOpKeys,
+    ] {
         let mut instrument = Instrument::with_model(model);
         assert!(match model {
             Model::Wavetable => instrument.set_wavetable(&wave),
@@ -61,7 +66,10 @@ fn prepared_assets_do_not_allocate_in_note_or_audio_processing() {
                     instrument.process(&mut l, &mut r);
                     assert!(l.iter().chain(&r).all(|s| s.is_finite()));
                 }
-                assert!(instrument.note(NoteEvent::Off { channel: 0, key: 60 }));
+                assert!(instrument.note(NoteEvent::Off {
+                    channel: 0,
+                    key: 60
+                }));
                 for _ in 0..128 {
                     l.fill(0.0);
                     r.fill(0.0);

@@ -5,7 +5,13 @@ fn packet(kind: Kind, invert: bool) -> Vec<u8> {
     (0..kind.bytes())
         .map(|index| {
             let value = match kind {
-                Kind::Wavetable => if index % 128 < 64 { 96_i8 } else { -96 },
+                Kind::Wavetable => {
+                    if index % 128 < 64 {
+                        96_i8
+                    } else {
+                        -96
+                    }
+                }
                 Kind::Terrain => ((index % 64) as i8 - 32) * 3,
             };
             (if invert { -value } else { value }) as u8
@@ -42,8 +48,12 @@ fn custom_assets_are_typed_and_roundtrip_through_cartridges() {
         assert!(saved.starts_with("ROVE-PRESET 6\n"));
         let state = preset::decode(&registry, &saved).expect("preset");
         assert_eq!(state.bank_source(), Some(asset.as_str()));
-        assert!(Cartridge::decode(&registry, &text.replace("mode wave-asset", "mode sample")).is_err());
-        assert!(preset::decode(&registry, &saved.replace("ROVE-PRESET 6", "ROVE-PRESET 5")).is_err());
+        assert!(
+            Cartridge::decode(&registry, &text.replace("mode wave-asset", "mode sample")).is_err()
+        );
+        assert!(
+            preset::decode(&registry, &saved.replace("ROVE-PRESET 6", "ROVE-PRESET 5")).is_err()
+        );
         author::test(&registry, &restored).expect("isolated audition");
     }
 }
@@ -57,13 +67,20 @@ fn custom_waves_render_and_keep_independent_prepared_instances() {
     ] {
         let create = |invert| {
             let asset = kind.encode(&packet(kind, invert)).expect("asset");
-            let mut state = registry.defaults(engine).expect("state")
-                .with_bank(&asset).expect("bank");
+            let mut state = registry
+                .defaults(engine)
+                .expect("state")
+                .with_bank(&asset)
+                .expect("bank");
             state.set("harmonics", harmonics).expect("harmonics");
             state.set("morph", 0.5).expect("morph");
             let mut synth = registry.instantiate(&state).expect("factory");
             synth.prepare(TARGET).expect("prepare");
-            assert!(synth.note(NoteEvent::On { channel: 0, key: 60, velocity: 127 }));
+            assert!(synth.note(NoteEvent::On {
+                channel: 0,
+                key: 60,
+                velocity: 127
+            }));
             synth
         };
         let mut a = create(false);
@@ -81,7 +98,12 @@ fn custom_waves_render_and_keep_independent_prepared_instances() {
                 twin.process(u, v);
             }
             assert_eq!((l, r), (u, v));
-            assert!(l.iter().chain(&r).chain(&x).chain(&y).all(|s| s.is_finite()));
+            assert!(l
+                .iter()
+                .chain(&r)
+                .chain(&x)
+                .chain(&y)
+                .all(|s| s.is_finite()));
             if block >= 128 {
                 difference += l.iter().zip(x).map(|(a, b)| (a - b).abs()).sum::<f32>();
                 energy += l.iter().map(|s| s * s).sum::<f32>();

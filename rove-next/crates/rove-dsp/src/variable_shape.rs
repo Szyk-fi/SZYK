@@ -137,12 +137,7 @@ impl VariableShape {
 
     /// Upstream phase-output mode for phase distortion. In free-running
     /// mode both phases advance but the master never resets the slave.
-    pub fn tick_phase(
-        &mut self,
-        control: ShapeControl,
-        amount: f32,
-        sync: bool,
-    ) -> Option<f32> {
+    pub fn tick_phase(&mut self, control: ShapeControl, amount: f32, sync: bool) -> Option<f32> {
         if !(0.0..=8.0).contains(&amount) {
             return None;
         }

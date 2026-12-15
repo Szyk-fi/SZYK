@@ -51,7 +51,13 @@ impl<'a> Stream<'a> {
         let values = state.values().collect();
         let ports = state.signal_ports();
         let cv = ports.is_some();
-        let gate = ports.and_then(|p| p.inputs.iter().find(|p| p.kind == rove_sdk::signal::Kind::Gate)).map(|p| p.id);
+        let gate = ports
+            .and_then(|p| {
+                p.inputs
+                    .iter()
+                    .find(|p| p.kind == rove_sdk::signal::Kind::Gate)
+            })
+            .map(|p| p.id);
         let cv_output = ports.and_then(|p| p.outputs.first()).map(|p| p.id);
         Ok(Self {
             registry,
@@ -174,11 +180,7 @@ impl<'a> Stream<'a> {
         {
             self.host.process(l, r).map_err(Error::Launcher)?;
             if let Some(output) = self.cv_output {
-                c.fill(
-                    self.host
-                        .signal_output(output)
-                        .map_err(Error::Launcher)?,
-                );
+                c.fill(self.host.signal_output(output).map_err(Error::Launcher)?);
             }
         }
         pack_pcm(packet, left, right, cv);

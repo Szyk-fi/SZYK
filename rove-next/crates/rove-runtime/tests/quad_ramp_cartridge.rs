@@ -7,7 +7,12 @@ fn quad_ramp_cartridge_declares_four_real_cv_outputs_and_auditions() {
     let source = include_str!("../../../cartridges/rove_quad_ramp-1.roveapp");
     let package = Cartridge::decode(&registry, source).expect("cartridge");
     let encoded = package.encode();
-    assert_eq!(Cartridge::decode(&registry, &encoded).expect("round trip").encode(), encoded);
+    assert_eq!(
+        Cartridge::decode(&registry, &encoded)
+            .expect("round trip")
+            .encode(),
+        encoded
+    );
     let caps = resources::capabilities(&package).expect("capabilities");
     assert_eq!(caps.signal_outputs, 4);
     assert_eq!(caps.signal_inputs, 2);

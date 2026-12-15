@@ -47,7 +47,7 @@ fn phrase_frames_preserve_word_order_and_explicit_gaps() {
     assert!(Word::decode_phrase(&trailing).is_err());
     assert!(Word::decode_phrase(&phrase(&[(&a, 1)])).is_err());
     assert!(Word::decode_phrase(&phrase(&[(&a, 33), (&b, 0)])).is_err());
-    assert!(Word::decode_phrase(&phrase(&[(&a, 0); 17])).is_err());
+    assert!(Word::decode_phrase(&phrase(&[(a.as_slice(), 0); 17])).is_err());
     let large = word(12, MAX_WORD_FRAMES);
     assert!(Word::decode_phrase(&phrase(&[(&large, 0)])).is_ok());
     assert!(Word::decode_phrase(&phrase(&[(&large, 0), (&b, 0)])).is_err());

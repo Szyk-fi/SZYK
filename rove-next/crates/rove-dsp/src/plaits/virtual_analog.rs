@@ -176,11 +176,10 @@ impl VirtualAnalog {
             ControlRamp::new(self.primary_controls, primary_control.values(), frames)?;
         let mut auxiliary_ramp =
             ControlRamp::new(self.auxiliary_controls, aux_control.values(), frames)?;
-        let mut sync_ramp =
-            ControlRamp::new(self.sync_controls, square_control.values(), frames)?;
-        let mut saw_controls =
-            ControlRamp::new(self.saw_controls, saw_control.values(), frames)?;
-        let mut square_ramp = Interpolator::new(self.square_gain, square_gain * 0.3 * norm, frames)?;
+        let mut sync_ramp = ControlRamp::new(self.sync_controls, square_control.values(), frames)?;
+        let mut saw_controls = ControlRamp::new(self.saw_controls, saw_control.values(), frames)?;
+        let mut square_ramp =
+            Interpolator::new(self.square_gain, square_gain * 0.3 * norm, frames)?;
         let mut saw_ramp = Interpolator::new(self.saw_gain, saw_gain * 0.5 * norm, frames)?;
         for (main, secondary) in out.iter_mut().zip(aux.iter_mut()) {
             let a = self.primary.tick(primary_ramp.next()?);

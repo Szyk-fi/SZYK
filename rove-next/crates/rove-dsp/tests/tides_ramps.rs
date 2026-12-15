@@ -1,6 +1,9 @@
 use rove_dsp::{
     stmlib::Gate,
-    tides::{ratios::{AUDIO, CONTROL, UNITY}, skew, Controls, Mode, Ramps},
+    tides::{
+        ratios::{AUDIO, CONTROL, UNITY},
+        skew, Controls, Mode, Ramps,
+    },
 };
 
 fn controls(mode: Mode) -> Controls {
@@ -43,15 +46,21 @@ fn one_shot_and_gate_modes_preserve_endpoints() {
     c.gate = Gate::Rising;
     assert_eq!(ramps.step(c), Some([0.125; 4]));
     c.gate = Gate::Low;
-    for _ in 0..20 { ramps.step(c).expect("step"); }
+    for _ in 0..20 {
+        ramps.step(c).expect("step");
+    }
     assert_eq!(ramps.phases(), [1.0; 4]);
     ramps.reset();
     c.mode = Mode::AttackRelease;
     c.gate = Gate::High;
-    for _ in 0..12 { ramps.step(c).expect("step"); }
+    for _ in 0..12 {
+        ramps.step(c).expect("step");
+    }
     assert_eq!(ramps.phases(), [0.5; 4]);
     c.gate = Gate::Falling;
-    for _ in 0..12 { ramps.step(c).expect("step"); }
+    for _ in 0..12 {
+        ramps.step(c).expect("step");
+    }
     assert_eq!(ramps.phases(), [1.0; 4]);
     c.gate = Gate::Rising;
     assert!(ramps.step(c).expect("retrigger").iter().all(|v| *v < 0.5));

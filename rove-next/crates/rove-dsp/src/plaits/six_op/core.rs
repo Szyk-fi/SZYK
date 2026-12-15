@@ -103,7 +103,9 @@ impl Core {
         out: &mut [f32],
     ) -> Option<()> {
         let row = routing(algorithm)?;
-        if feedback > 7 || out.is_empty() || out.len() > 128
+        if feedback > 7
+            || out.is_empty()
+            || out.len() > 128
             || !frequencies.iter().all(|f| f.is_finite() && *f >= 0.0)
             || !amplitudes.iter().all(|a| a.is_finite() && *a >= 0.0)
         {
@@ -114,11 +116,19 @@ impl Core {
         for ((step, op), a) in steps.iter_mut().zip(&self.operators).zip(amplitudes) {
             *step = (a.min(4.0) - op.amplitude) / out.len() as f32;
         }
-        let scale = if feedback == 0 { 0.0 } else { (1_u32 << feedback) as f32 / 512.0 };
+        let scale = if feedback == 0 {
+            0.0
+        } else {
+            (1_u32 << feedback) as f32 / 512.0
+        };
         for sample in out {
             let mut buses = [0.0_f32; 3];
             for (((op, &flags), increment), step) in self
-                .operators.iter_mut().zip(row).zip(increments).zip(steps)
+                .operators
+                .iter_mut()
+                .zip(row)
+                .zip(increments)
+                .zip(steps)
             {
                 let input = match (flags >> 4) & 3 {
                     0 => 0.0,

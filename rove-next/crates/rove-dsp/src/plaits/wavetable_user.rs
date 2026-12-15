@@ -18,9 +18,8 @@ impl Bank {
             return None;
         }
         let mut integrated = [[0.0; SAMPLES]; WAVES];
-        for (wave, input) in integrated.iter_mut().zip(pcm.chunks_exact(SAMPLES)) {
-            let mean = input.iter().map(|&s| f32::from(s as i8)).sum::<f32>()
-                / SAMPLES as f32;
+        for (wave, input) in integrated.iter_mut().zip(pcm.as_chunks::<SAMPLES>().0) {
+            let mean = input.iter().map(|&s| f32::from(s as i8)).sum::<f32>() / SAMPLES as f32;
             let mut accumulator = 0.0;
             for (dst, &sample) in wave.iter_mut().zip(input) {
                 *dst = accumulator;

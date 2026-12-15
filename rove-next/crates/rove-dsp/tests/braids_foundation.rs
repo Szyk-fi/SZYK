@@ -35,12 +35,18 @@ fn folded_oscillators_are_independent_and_invalid_controls_are_transactional() {
     let mut b = a;
     for i in 0..1024 {
         let t = (i * 31 % 32768) as u16;
-        assert_eq!(a.tick(69 * 128, t, 16384, i == 0), b.tick(69 * 128, t, 16384, i == 0));
+        assert_eq!(
+            a.tick(69 * 128, t, 16384, i == 0),
+            b.tick(69 * 128, t, 16384, i == 0)
+        );
     }
     assert!(a.tick(-1, 0, 0, true).is_none());
     assert!(a.tick(69 * 128, 32768, 0, true).is_none());
     assert_eq!(a.tick(69 * 128, 0, 0, false), b.tick(69 * 128, 0, 0, false));
     a.reset();
     b.reset();
-    assert_eq!(a.tick(60 * 128, 24000, 32767, false), b.tick(60 * 128, 24000, 32767, false));
+    assert_eq!(
+        a.tick(60 * 128, 24000, 32767, false),
+        b.tick(60 * 128, 24000, 32767, false)
+    );
 }

@@ -8,10 +8,10 @@
 // to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 // copies of the Software, and to permit persons to whom the Software is
 // furnished to do so, subject to the following conditions:
-// 
+//
 // The above copyright notice and this permission notice shall be included in
 // all copies or substantial portions of the Software.
-// 
+//
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
@@ -19,7 +19,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
-// 
+//
 // See http://creativecommons.org/licenses/MIT/ for more information.
 //
 
@@ -62,7 +62,12 @@ struct Channel {
 
 impl Default for Channel {
     fn default() -> Self {
-        Self { phase: 0.0, frequency: 0.0, ratio: UNITY, wraps: 0 }
+        Self {
+            phase: 0.0,
+            frequency: 0.0,
+            ratio: UNITY,
+            wraps: 0,
+        }
     }
 }
 
@@ -99,16 +104,23 @@ impl Ramps {
         match c.mode {
             Mode::AttackDecay => {
                 for (channel, ratio) in self.channels.iter_mut().zip(c.ratios) {
-                    if rising { channel.phase = 0.0; }
+                    if rising {
+                        channel.phase = 0.0;
+                    }
                     channel.frequency = (c.frequency * ratio.factor).min(0.25);
-                    channel.phase = c.external.map_or(channel.phase + channel.frequency,
-                        |r| r * ratio.factor).min(1.0);
+                    channel.phase = c
+                        .external
+                        .map_or(channel.phase + channel.frequency, |r| r * ratio.factor)
+                        .min(1.0);
                 }
             }
             Mode::AttackRelease => {
-                let up = c.external.map_or(matches!(c.gate, Gate::High | Gate::Rising), |r| r < 0.5);
+                let up = c
+                    .external
+                    .map_or(matches!(c.gate, Gate::High | Gate::Rising), |r| r < 0.5);
                 let limit = if up { 0.5 } else { 1.0 };
-                for ((channel, ratio), width) in self.channels.iter_mut().zip(c.ratios).zip(c.width) {
+                for ((channel, ratio), width) in self.channels.iter_mut().zip(c.ratios).zip(c.width)
+                {
                     channel.frequency = (c.frequency * ratio.factor).min(0.25);
                     if !up && channel.phase < 0.5 {
                         channel.phase = 0.5;
@@ -139,7 +151,9 @@ impl Ramps {
                         self.master += c.frequency;
                     }
                     wrapped = self.master >= 1.0;
-                    if wrapped { self.master -= 1.0; }
+                    if wrapped {
+                        self.master -= 1.0;
+                    }
                 }
                 for (channel, ratio) in self.channels.iter_mut().zip(c.ratios) {
                     channel.frequency = (c.frequency * channel.ratio.factor).min(0.25);
@@ -162,17 +176,26 @@ impl Ramps {
 /// Control-range skewed ramp. ROVE requires an explicit phase shift and
 /// guards zero-width endpoints even when the frequency is zero.
 pub fn skew(phase: f32, shift: f32, frequency: f32, width: f32) -> Option<f32> {
-    if !(0.0..=1.0).contains(&phase) || !(-1.0..=1.0).contains(&shift)
-        || !(0.0..=0.25).contains(&frequency) || !(0.0..=1.0).contains(&width)
+    if !(0.0..=1.0).contains(&phase)
+        || !(-1.0..=1.0).contains(&shift)
+        || !(0.0..=0.25).contains(&frequency)
+        || !(0.0..=1.0).contains(&width)
     {
         return None;
     }
     let mut p = phase + shift;
     if shift != 0.0 {
-        if p >= 1.0 { p -= 1.0; }
-        else if p < 0.0 { p += 1.0; }
+        if p >= 1.0 {
+            p -= 1.0;
+        } else if p < 0.0 {
+            p += 1.0;
+        }
     }
     let edge = (2.0 * frequency).max(0.000001);
     let pw = width.clamp(edge, 1.0 - edge);
-    Some(if p < pw { 0.5 * p / pw } else { 0.5 + 0.5 * (p - pw) / (1.0 - pw) })
+    Some(if p < pw {
+        0.5 * p / pw
+    } else {
+        0.5 + 0.5 * (p - pw) / (1.0 - pw)
+    })
 }

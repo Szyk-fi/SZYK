@@ -98,7 +98,12 @@ impl PhaseDistortion {
             *main = x;
             *secondary = y;
         }
-        self.controls = [master.value(), frequency.value(), width.value(), depth.value()];
+        self.controls = [
+            master.value(),
+            frequency.value(),
+            width.value(),
+            depth.value(),
+        ];
         Some(())
     }
 }

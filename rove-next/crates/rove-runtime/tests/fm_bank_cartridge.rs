@@ -6,16 +6,14 @@ fn packet() -> [u8; 4104] {
     let (header, rest) = packet.split_at_mut(6);
     header.copy_from_slice(&[0xf0, 0x43, 0, 9, 0x20, 0]);
     let (data, trailer) = rest.split_at_mut(4096);
-    for voice in data.chunks_exact_mut(128) {
+    for voice in data.as_chunks_mut::<128>().0 {
         let (ops, global) = voice.split_at_mut(102);
-        for op in ops.chunks_exact_mut(17) {
-            op.copy_from_slice(&[
-                99, 99, 99, 30, 99, 99, 99, 0, 48, 0, 0, 0, 56, 0, 90, 2, 0,
-            ]);
+        for op in ops.as_chunks_mut::<17>().0 {
+            op.copy_from_slice(&[99, 99, 99, 30, 99, 99, 99, 0, 48, 0, 0, 0, 56, 0, 90, 2, 0]);
         }
         global.copy_from_slice(&[
-            99, 99, 99, 99, 50, 50, 50, 50, 31, 8, 0, 0, 0, 0, 0, 24, 82, 79, 86,
-            69, 32, 84, 69, 83, 84, 32,
+            99, 99, 99, 99, 50, 50, 50, 50, 31, 8, 0, 0, 0, 0, 0, 24, 82, 79, 86, 69, 32, 84, 69,
+            83, 84, 32,
         ]);
     }
     let sum: u32 = data.iter().map(|&b| u32::from(b)).sum();
@@ -43,7 +41,11 @@ fn fm_bank_compiles_roundtrips_and_instantiates_without_media_access() {
     let decoded = preset::decode(&registry, &encoded).expect("preset");
     assert_eq!(decoded.bank_source(), Some(bank.as_str()));
     assert!(Cartridge::decode(&registry, &text.replace("mode fm-bank", "mode sample")).is_err());
-    assert!(preset::decode(&registry, &encoded.replace("ROVE-PRESET 4", "ROVE-PRESET 3")).is_err());
+    assert!(preset::decode(
+        &registry,
+        &encoded.replace("ROVE-PRESET 4", "ROVE-PRESET 3")
+    )
+    .is_err());
     assert!(registry
         .defaults("plaits_va")
         .and_then(|state| state.with_bank(&bank))

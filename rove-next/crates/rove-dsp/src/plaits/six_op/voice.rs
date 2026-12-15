@@ -27,7 +27,10 @@ use super::{
     lfo::Lfo,
     units,
 };
-use crate::{msfa::Patch, stmlib::{units::semitones_to_ratio_safe, util::soft_clip}};
+use crate::{
+    msfa::Patch,
+    stmlib::{units::semitones_to_ratio_safe, util::soft_clip},
+};
 
 #[derive(Clone, Copy, Debug)]
 struct Operator {
@@ -45,7 +48,8 @@ struct Operator {
 
 impl Operator {
     fn new(p: &[u8; 21], rate: u32) -> Option<Self> {
-        let [r1, r2, r3, r4, l1, l2, l3, l4, bp, ld, rd, lc, rc, rs, ams, kvs, level, mode, coarse, fine, detune] = *p;
+        let [r1, r2, r3, r4, l1, l2, l3, l4, bp, ld, rd, lc, rc, rs, ams, kvs, level, mode, coarse, fine, detune] =
+            *p;
         Some(Self {
             envelope: Envelope::operator([r1, r2, r3, r4], [l1, l2, l3, l4], level, rate)?,
             ratio: units::frequency_ratio(mode, coarse, fine, detune)?,
@@ -122,8 +126,11 @@ impl Voice {
     /// DX7 transpose byte (the firmware's voice does not apply it).
     pub fn render(&mut self, p: Controls, out: &mut [f32]) -> Option<()> {
         if !(-119.0..=120.0).contains(&p.note)
-            || ![p.velocity, p.brightness, p.envelope].iter().all(|v| (0.0..=1.0).contains(v))
-            || out.is_empty() || out.len() > 128
+            || ![p.velocity, p.brightness, p.envelope]
+                .iter()
+                .all(|v| (0.0..=1.0).contains(v))
+            || out.is_empty()
+            || out.len() > 128
         {
             return None;
         }
@@ -164,7 +171,13 @@ impl Voice {
             * semitones_to_ratio_safe(p.note - 9.0 + (pitch + pitch_mod) * 12.0)?;
         let mut frequencies = [0.0; OPERATORS];
         let mut amplitudes = [0.0; OPERATORS];
-        for (i, ((op, f), a)) in self.ops.iter_mut().zip(&mut frequencies).zip(&mut amplitudes).enumerate() {
+        for (i, ((op, f), a)) in self
+            .ops
+            .iter_mut()
+            .zip(&mut frequencies)
+            .zip(&mut amplitudes)
+            .enumerate()
+        {
             *f = op.ratio * if op.fixed { 1.0 / self.rate as f32 } else { f0 };
             let rate = units::rate_scaling(self.note, op.rate_scaling)?;
             let mut level = if p.sustain {
@@ -178,11 +191,13 @@ impl Voice {
             } else {
                 0.0
             };
-            level += 0.125 * (keyboard + self.velocity * f32::from(op.velocity) + brightness).min(op.headroom);
+            level += 0.125
+                * (keyboard + self.velocity * f32::from(op.velocity) + brightness).min(op.headroom);
             let modulation = 1.0 - units::pow2(6.4 * (op.ams * amp_mod - 1.0))?;
             *a = units::pow2(-14.0 + level * modulation)?;
         }
-        self.core.render(self.algorithm, self.feedback, frequencies, amplitudes, out)?;
+        self.core
+            .render(self.algorithm, self.feedback, frequencies, amplitudes, out)?;
         for v in out {
             *v = soft_clip(*v * 0.25)?;
         }

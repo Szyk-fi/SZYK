@@ -23,7 +23,8 @@ fn inversion_preserves_total_gain_and_root_mask() {
 fn divide_down_and_chord_render() {
     let mut organ = DivideDown::default();
     let mut l = [0.0; 128];
-    organ.render(0.01, [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 0.5, &mut l)
+    organ
+        .render(0.01, [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 0.5, &mut l)
         .expect("organ");
     assert!(l.iter().any(|s| s.abs() > 0.001));
     let mut a = Chord::new(48_000).expect("chord");

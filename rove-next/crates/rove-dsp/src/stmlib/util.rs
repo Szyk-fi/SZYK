@@ -46,7 +46,7 @@ pub fn interpolate(table: &[f32], position: f32) -> Option<f32> {
 pub fn smooth_step(value: f32) -> Option<f32> {
     (0.0..=1.0)
         .contains(&value)
-        .then(|| value * value * (3.0 - 2.0 * value))
+        .then_some(value * value * (3.0 - 2.0 * value))
 }
 
 pub fn soft_limit(x: f32) -> Option<f32> {

@@ -38,14 +38,9 @@ fn selected_layers_use_existing_fx_and_independent_performance_routes() {
     ));
     fs::create_dir(&path).expect("directory");
     let store = Store::open(&path).expect("store");
-    for id in [
-        "rove_analog",
-        "rove_texture",
-        "rove_morph",
-        "rove_spectral",
-    ] {
-        let package = read_package(&registry, &root.join(format!("{id}-1.roveapp")))
-            .expect("package");
+    for id in ["rove_analog", "rove_texture", "rove_morph", "rove_spectral"] {
+        let package =
+            read_package(&registry, &root.join(format!("{id}-1.roveapp"))).expect("package");
         store.install(&registry, &package).expect("install");
     }
     assert!(build(&registry, &store, &[]).is_err());
@@ -55,7 +50,9 @@ fn selected_layers_use_existing_fx_and_independent_performance_routes() {
     assert_eq!(host.instances().count(), 5);
     assert_eq!(host.audio_patches().count(), 4);
     assert_eq!(
-        host.performance_routes().filter(|(_, enabled)| *enabled).count(),
+        host.performance_routes()
+            .filter(|(_, enabled)| *enabled)
+            .count(),
         1
     );
     host.set(&registry, 0, "harmonics", 0.1).expect("control");

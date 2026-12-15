@@ -27,13 +27,17 @@ fn valid(points: &[f32]) -> bool {
 
 impl Default for Editor {
     fn default() -> Self {
-        Self { pcm: [0; CYCLES * POINTS] }
+        Self {
+            pcm: [0; CYCLES * POINTS],
+        }
     }
 }
 
 impl Editor {
     pub fn from_asset(text: &str) -> Option<Self> {
-        Some(Self { pcm: Kind::Wavetable.decode(text)?.try_into().ok()? })
+        Some(Self {
+            pcm: Kind::Wavetable.decode(text)?.try_into().ok()?,
+        })
     }
 
     pub fn asset(&self) -> Option<String> {
@@ -75,11 +79,14 @@ impl Editor {
         }
         let mut editor = Self::default();
         for (index, chunk) in source.frames().chunks_exact(cycle_frames).enumerate() {
-            let points: Vec<_> = chunk.iter().map(|&[l, r]| match channel {
-                Channel::Left => l,
-                Channel::Right => r,
-                Channel::Mix => (l + r) * 0.5,
-            }).collect();
+            let points: Vec<_> = chunk
+                .iter()
+                .map(|&[l, r]| match channel {
+                    Channel::Left => l,
+                    Channel::Right => r,
+                    Channel::Mix => (l + r) * 0.5,
+                })
+                .collect();
             editor.set_cycle(index, &points)?;
         }
         if count == cycle_frames {
@@ -121,7 +128,14 @@ impl Editor {
         self.set_cycle(index, &points)
     }
 
-    pub fn draw(&mut self, cycle: usize, start: usize, end: usize, from: f32, to: f32) -> Option<()> {
+    pub fn draw(
+        &mut self,
+        cycle: usize,
+        start: usize,
+        end: usize,
+        from: f32,
+        to: f32,
+    ) -> Option<()> {
         if start > end || end >= POINTS || !valid(&[from, to]) {
             return None;
         }

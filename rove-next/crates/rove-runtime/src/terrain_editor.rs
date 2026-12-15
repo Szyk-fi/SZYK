@@ -41,7 +41,9 @@ fn token<'a>(bytes: &mut &'a [u8]) -> Option<&'a [u8]> {
 
 impl Editor {
     pub fn from_asset(text: &str) -> Option<Self> {
-        Some(Self { pcm: Kind::Terrain.decode(text)?.try_into().ok()? })
+        Some(Self {
+            pcm: Kind::Terrain.decode(text)?.try_into().ok()?,
+        })
     }
 
     pub fn asset(&self) -> Option<String> {
@@ -65,7 +67,10 @@ impl Editor {
     /// Map an 8-bit grayscale image onto the entire terrain using bilinear
     /// interpolation; black is -1, white is +127/128.
     pub fn from_grayscale(width: usize, height: usize, pixels: &[u8]) -> Option<Self> {
-        if width == 0 || height == 0 || width > 2048 || height > 2048
+        if width == 0
+            || height == 0
+            || width > 2048
+            || height > 2048
             || width.checked_mul(height)? != pixels.len()
         {
             return None;
@@ -76,8 +81,10 @@ impl Editor {
             let y = (index / SIZE) * (height - 1);
             let (a, b) = (x / (SIZE - 1), y / (SIZE - 1));
             let (c, d) = ((a + 1).min(width - 1), (b + 1).min(height - 1));
-            let (fx, fy) = ((x % (SIZE - 1)) as f32 / (SIZE - 1) as f32,
-                (y % (SIZE - 1)) as f32 / (SIZE - 1) as f32);
+            let (fx, fy) = (
+                (x % (SIZE - 1)) as f32 / (SIZE - 1) as f32,
+                (y % (SIZE - 1)) as f32 / (SIZE - 1) as f32,
+            );
             let sample = |x, y| f32::from(pixels[y * width + x]);
             let top = sample(a, b) + (sample(c, b) - sample(a, b)) * fx;
             let bottom = sample(a, d) + (sample(c, d) - sample(a, d)) * fx;
@@ -97,7 +104,11 @@ impl Editor {
         if parse(token(&mut bytes)?)? != 255 {
             return None;
         }
-        let pixels = if bytes.starts_with(b"\r\n") { bytes.get(2..)? } else { bytes.get(1..)? };
+        let pixels = if bytes.starts_with(b"\r\n") {
+            bytes.get(2..)?
+        } else {
+            bytes.get(1..)?
+        };
         Self::from_grayscale(width, height, pixels)
     }
 
@@ -109,8 +120,7 @@ impl Editor {
 
     /// Radial brush with a linear falloff and bounded strength.
     pub fn brush(&mut self, x: usize, y: usize, radius: usize, delta: f32) -> Option<()> {
-        if x >= SIZE || y >= SIZE || !(1..=SIZE).contains(&radius)
-            || !(-1.0..=1.0).contains(&delta)
+        if x >= SIZE || y >= SIZE || !(1..=SIZE).contains(&radius) || !(-1.0..=1.0).contains(&delta)
         {
             return None;
         }

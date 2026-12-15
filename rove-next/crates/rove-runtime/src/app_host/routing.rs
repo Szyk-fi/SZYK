@@ -150,13 +150,18 @@ impl Host {
         if left.len() != right.len()
             || left.len() > TARGET.max_frames
             || notes.len() > MAX_TIMED_NOTES
-            || notes.iter().any(|e| e.offset >= left.len() || !e.note.valid())
+            || notes
+                .iter()
+                .any(|e| e.offset >= left.len() || !e.note.valid())
             || notes.windows(2).any(|p| p[0].offset > p[1].offset)
         {
             return Err(Error::InvalidBlock);
         }
         for event in notes {
-            let target = self.instances.get(&event.target).ok_or(Error::UnknownInstance)?;
+            let target = self
+                .instances
+                .get(&event.target)
+                .ok_or(Error::UnknownInstance)?;
             if target.engine.is_none() {
                 return Err(Error::Suspended);
             }

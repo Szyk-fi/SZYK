@@ -1,4 +1,8 @@
-use rove_dsp::plaits::six_op::{core::{routing, Core}, envelope::Envelope, units};
+use rove_dsp::plaits::six_op::{
+    core::{routing, Core},
+    envelope::Envelope,
+    units,
+};
 
 #[test]
 fn all_32_algorithms_render_and_feedback_is_active() {
@@ -33,8 +37,8 @@ fn pitch_and_envelope_units() {
     assert_eq!(units::pitch_level(50), 0.0);
     assert_eq!(units::frequency_ratio(0, 1, 0, 7), Some(1.0));
     assert_eq!(units::frequency_ratio(0, 0, 0, 7), Some(0.5));
-    let mut env = Envelope::operator([99, 60, 50, 70], [99, 85, 65, 0], 99, 48_000)
-        .expect("envelope");
+    let mut env =
+        Envelope::operator([99, 60, 50, 70], [99, 85, 65, 0], 99, 48_000).expect("envelope");
     for _ in 0..100 {
         assert!(env.render(true, 12.0, 1.0, 1.0).expect("gate").is_finite());
     }

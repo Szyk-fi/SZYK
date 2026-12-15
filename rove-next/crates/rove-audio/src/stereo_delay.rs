@@ -64,7 +64,8 @@ impl Processor for StereoDelay {
         }
         self.rate = config.sample_rate as f32;
         self.smoothing = (self.rate * 0.01).round() as u32;
-        self.memory = std::array::from_fn(|_| vec![0.0; config.sample_rate as usize * BUFFER_SECONDS]);
+        self.memory =
+            std::array::from_fn(|_| vec![0.0; config.sample_rate as usize * BUFFER_SECONDS]);
         self.cursors = [DelayCursor::default(), DelayCursor::default()];
         self.time_ramp = Ramp::new(self.milliseconds * self.rate / 1000.0);
         self.feedback_ramp = Ramp::new(self.feedback);

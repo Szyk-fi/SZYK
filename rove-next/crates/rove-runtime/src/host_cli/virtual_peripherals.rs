@@ -16,7 +16,11 @@ struct Route {
 
 const MAX_ROUTES: usize = 32;
 
-pub fn command(peripherals: &mut Peripherals, host: &mut Host, line: &str) -> Result<String, String> {
+pub fn command(
+    peripherals: &mut Peripherals,
+    host: &mut Host,
+    line: &str,
+) -> Result<String, String> {
     let device = &mut peripherals.device;
     let routes = &mut peripherals.routes;
     let fields: Vec<_> = line.split_ascii_whitespace().collect();
@@ -33,9 +37,9 @@ pub fn command(peripherals: &mut Peripherals, host: &mut Host, line: &str) -> Re
         ["device", "hand-connect", id, control, depth] => host
             .connect_hand(number(id)?, control, number(depth)?)
             .map_err(error)?,
-        ["device", "hand-disconnect", id, control] => host
-            .disconnect_hand(number(id)?, control)
-            .map_err(error)?,
+        ["device", "hand-disconnect", id, control] => {
+            host.disconnect_hand(number(id)?, control).map_err(error)?
+        }
         ["device", "attach", slot, identity] => device
             .attach(number(slot)?, number(identity)?)
             .map_err(error)?,
@@ -46,7 +50,10 @@ pub fn command(peripherals: &mut Peripherals, host: &mut Host, line: &str) -> Re
             candidate.detach(slot).map_err(error)?;
             for route in routes.iter().filter(|r| r.slot == slot) {
                 // A closed or suspended target has no live signal to reset.
-                if host.instances().any(|(id, _, running, ..)| id == route.target && running) {
+                if host
+                    .instances()
+                    .any(|(id, _, running, ..)| id == route.target && running)
+                {
                     host.signal(route.target, &route.port, 0.0).map_err(error)?;
                 }
             }
@@ -65,7 +72,9 @@ pub fn command(peripherals: &mut Peripherals, host: &mut Host, line: &str) -> Re
             }
             let target = number(target)?;
             routes.retain(|r| host.state(r.target).is_some());
-            let owner = routes.iter().find(|r| r.target == target && r.port == *port);
+            let owner = routes
+                .iter()
+                .find(|r| r.target == target && r.port == *port);
             if owner.is_some_and(|r| r.slot != slot) {
                 return Err("expansion input already owned".into());
             }
@@ -93,7 +102,10 @@ pub fn command(peripherals: &mut Peripherals, host: &mut Host, line: &str) -> Re
                 .iter()
                 .position(|r| r.slot == slot && r.target == target && r.port == *port)
                 .ok_or("unknown expansion route")?;
-            if host.instances().any(|(id, _, running, ..)| id == target && running) {
+            if host
+                .instances()
+                .any(|(id, _, running, ..)| id == target && running)
+            {
                 host.signal(target, port, 0.0).map_err(error)?;
             }
             routes.remove(index);
@@ -111,11 +123,16 @@ pub fn command(peripherals: &mut Peripherals, host: &mut Host, line: &str) -> Re
             return Ok(reply);
         }
         ["device", "gpu-allocate", id, width, height, buffers] => host
-            .gpu_allocate(number(id)?, number(width)?, number(height)?, number(buffers)?)
+            .gpu_allocate(
+                number(id)?,
+                number(width)?,
+                number(height)?,
+                number(buffers)?,
+            )
             .map_err(error)?,
-        ["device", "gpu-clear", id, byte] => host
-            .gpu_clear(number(id)?, number(byte)?)
-            .map_err(error)?,
+        ["device", "gpu-clear", id, byte] => {
+            host.gpu_clear(number(id)?, number(byte)?).map_err(error)?
+        }
         ["device", "gpu-release", id] => host.gpu_release(number(id)?).map_err(error)?,
         ["device", "status"] => {
             let hand = device

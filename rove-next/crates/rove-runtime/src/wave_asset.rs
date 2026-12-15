@@ -68,7 +68,7 @@ impl Kind {
             return None;
         }
         let mut packet = Vec::with_capacity(self.bytes());
-        for pair in hex.as_bytes().chunks_exact(2) {
+        for pair in hex.as_bytes().as_chunks::<2>().0 {
             packet.push(u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?);
         }
         self.valid(&packet).then_some(packet)

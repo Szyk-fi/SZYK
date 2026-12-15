@@ -38,6 +38,8 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "plaits_wavetable",
         "plaits_ws",
         "program_stereo",
+        "quad_ramp",
+        "quad_slope",
         "reference_poly",
         "spectral_effect",
         "stereo_delay",

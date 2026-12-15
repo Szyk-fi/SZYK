@@ -117,8 +117,7 @@ impl Program {
     /// Logical machine storage, including the owned instruction array.
     /// Excludes allocator metadata and spare vector capacity.
     pub fn machine_payload_bytes(&self) -> u64 {
-        (std::mem::size_of::<Machine>()
-            + self.operations.len() * std::mem::size_of::<Op>()) as u64
+        (std::mem::size_of::<Machine>() + self.operations.len() * std::mem::size_of::<Op>()) as u64
     }
 
     pub fn instantiate(&self) -> Machine {

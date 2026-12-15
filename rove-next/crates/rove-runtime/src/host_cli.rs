@@ -356,7 +356,10 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
             )
         };
         if reply.is_ok()
-            && matches!(line.split_ascii_whitespace().next(), Some("load-session" | "load-recovery"))
+            && matches!(
+                line.split_ascii_whitespace().next(),
+                Some("load-session" | "load-recovery")
+            )
         {
             device = virtual_peripherals::Peripherals::default();
         }

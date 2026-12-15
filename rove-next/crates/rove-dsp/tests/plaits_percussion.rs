@@ -1,6 +1,4 @@
-use rove_dsp::plaits::{
-    hi_hat::HiHat, snare_drum::SnareDrum, virtual_analog::Parameters,
-};
+use rove_dsp::plaits::{hi_hat::HiHat, snare_drum::SnareDrum, virtual_analog::Parameters};
 
 #[test]
 fn percussion_outputs_are_deterministic_at_supported_rates() {
@@ -20,7 +18,8 @@ fn percussion_outputs_are_deterministic_at_supported_rates() {
         let mut energy = [0.0_f32; 4];
         for i in 0..256 {
             let trigger = i % 64 == 0;
-            snare.render_triggered(p, false, trigger, 0.8, &mut l, &mut r)
+            snare
+                .render_triggered(p, false, trigger, 0.8, &mut l, &mut r)
                 .expect("snare render");
             snare_copy
                 .render_triggered(p, false, trigger, 0.8, &mut x, &mut y)
@@ -41,8 +40,12 @@ fn percussion_outputs_are_deterministic_at_supported_rates() {
         }
         assert!(energy.iter().all(|v| v.is_finite() && *v > 0.000001));
         p.note = f32::NAN;
-        assert!(snare.render_triggered(p, false, true, 1.0, &mut l, &mut r).is_none());
-        assert!(hat.render_triggered(p, false, true, 1.0, &mut l, &mut r).is_none());
+        assert!(snare
+            .render_triggered(p, false, true, 1.0, &mut l, &mut r)
+            .is_none());
+        assert!(hat
+            .render_triggered(p, false, true, 1.0, &mut l, &mut r)
+            .is_none());
         assert_eq!((l, r), (x, y));
     }
 }

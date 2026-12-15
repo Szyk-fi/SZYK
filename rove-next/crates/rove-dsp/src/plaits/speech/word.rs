@@ -168,19 +168,19 @@ impl Player {
         let index = self.position as usize;
         let silence = Frame::default();
         let a = self.word.frames().get(index).copied().unwrap_or(silence);
-        let b = self.word.frames().get(index + 1).copied().unwrap_or(silence);
+        let b = self
+            .word
+            .frames()
+            .get(index + 1)
+            .copied()
+            .unwrap_or(silence);
         self.synth.play(a, b, self.position - index as f32)?;
         let (main, aux) = self.synth.tick(prosody, pitch)?;
         self.position += speed / FRAME_SAMPLES;
         Some([main, aux])
     }
 
-    pub fn render(
-        &mut self,
-        controls: Controls,
-        out: &mut [f32],
-        aux: &mut [f32],
-    ) -> Option<()> {
+    pub fn render(&mut self, controls: Controls, out: &mut [f32], aux: &mut [f32]) -> Option<()> {
         if out.len() != aux.len()
             || out.is_empty()
             || out.len() > 128
@@ -193,8 +193,7 @@ impl Player {
         }
         let ratio = semitones_to_ratio(controls.formant)?;
         let clock = (ratio * 8000.0 / self.rate as f32).min(1.0);
-        let pitch = semitones_to_ratio(controls.pitch)? * 8000.0
-            / (clock * self.rate as f32);
+        let pitch = semitones_to_ratio(controls.pitch)? * 8000.0 / (clock * self.rate as f32);
         // Keep word duration independent of formant shift.
         let speed = controls.speed * 8000.0 / (clock * self.rate as f32);
         for (main, secondary) in out.iter_mut().zip(aux.iter_mut()) {

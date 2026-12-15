@@ -49,5 +49,7 @@ fn strike_tail_and_deterministic_continuous_excitation() {
         assert_eq!((l, r), (x, y));
     }
     assert!(l.iter().any(|v| v.abs() > 0.000001));
-    assert!(a.render_triggered(p, false, true, f32::NAN, &mut l, &mut r).is_none());
+    assert!(a
+        .render_triggered(p, false, true, f32::NAN, &mut l, &mut r)
+        .is_none());
 }

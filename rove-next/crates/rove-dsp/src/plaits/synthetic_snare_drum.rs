@@ -84,7 +84,9 @@ impl Synthetic {
         let drum_level = positive_sqrt(1.0 - snappy)?;
         let snare_level = positive_sqrt(snappy)?;
         if !self.snare_hp.set_g(fast_tan((10.0 * p.f0).min(0.499))?)
-            || !self.snare_lp.set_g_q(fast_tan((35.0 * p.f0).min(0.499))?, 0.5 + 2.0 * snappy)
+            || !self
+                .snare_lp
+                .set_g_q(fast_tan((35.0 * p.f0).min(0.499))?, 0.5 + 2.0 * snappy)
             || !self.drum_lp.set_g(fast_tan((3.0 * p.f0).min(0.499))?)
         {
             return None;
@@ -118,8 +120,7 @@ impl Synthetic {
                 self.fm *= fm_decay;
             }
             let [a, b] = self.phase;
-            let noise = (if a > 0.5 { -1.0 } else { 1.0 })
-                + (if b > 0.5 { -1.0 } else { 1.0 });
+            let noise = (if a > 0.5 { -1.0 } else { 1.0 }) + (if b > 0.5 { -1.0 } else { 1.0 });
             let reset_noise = noise * reset * 0.025;
             let f = (p.f0 * (1.0 + fm_amount * 4.0 * self.fm)).min(0.499 / 1.47);
             for (phase, ratio) in self.phase.iter_mut().zip([1.0, 1.47]) {

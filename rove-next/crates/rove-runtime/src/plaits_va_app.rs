@@ -63,13 +63,14 @@ pub(crate) fn model_for_id(id: &str) -> Option<Model> {
 fn factory(state: &State) -> Option<Box<dyn Processor>> {
     let mut synth = Instrument::with_model(model_for_id(state.descriptor().id)?);
     if let Some(bank) = state.bank_source() {
-        let accepted = if let Some(kind) = crate::wave_asset::Kind::for_engine(state.descriptor().id) {
-            kind.apply(&mut synth, bank).is_some()
-        } else if crate::speech_word::supports(state.descriptor().id) {
-            crate::speech_word::apply(&mut synth, bank).is_some()
-        } else {
-            synth.set_fm_bank(&crate::fm_bank::decode(bank)?)
-        };
+        let accepted =
+            if let Some(kind) = crate::wave_asset::Kind::for_engine(state.descriptor().id) {
+                kind.apply(&mut synth, bank).is_some()
+            } else if crate::speech_word::supports(state.descriptor().id) {
+                crate::speech_word::apply(&mut synth, bank).is_some()
+            } else {
+                synth.set_fm_bank(&crate::fm_bank::decode(bank)?)
+            };
         if !accepted {
             return None;
         }

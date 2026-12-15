@@ -27,7 +27,8 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         }
         [cmd, input, x, y, radius, delta, output] if cmd == "brush" => {
             let mut editor = load(input)?;
-            editor.brush(parse(x)?, parse(y)?, parse(radius)?, parse(delta)?)
+            editor
+                .brush(parse(x)?, parse(y)?, parse(radius)?, parse(delta)?)
                 .ok_or("invalid brush")?;
             publish(output, editor.asset())
         }

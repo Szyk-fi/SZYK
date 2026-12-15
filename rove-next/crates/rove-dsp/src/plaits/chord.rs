@@ -32,7 +32,9 @@ use super::{
 use crate::stmlib::Interpolator;
 
 const FADE: [f32; 5] = [0.55, 0.47, 0.49, 0.51, 0.53];
-const WAVES: [usize; 15] = [177, 182, 180, 48, 49, 50, 55, 167, 166, 165, 164, 163, 162, 161, 160];
+const WAVES: [usize; 15] = [
+    177, 182, 180, 48, 49, 50, 55, 167, 166, 165, 164, 163, 162, 161, 160,
+];
 const REGISTRATIONS: [[f32; 7]; 8] = [
     [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
@@ -52,7 +54,11 @@ fn registration(value: f32) -> Option<[f32; 7]> {
     let v = value.clamp(0.0, 1.0) * 6.999;
     let i = v as usize;
     let mut result = [0.0; 7];
-    for ((value, &a), &b) in result.iter_mut().zip(REGISTRATIONS.get(i)?).zip(REGISTRATIONS.get(i + 1)?) {
+    for ((value, &a), &b) in result
+        .iter_mut()
+        .zip(REGISTRATIONS.get(i)?)
+        .zip(REGISTRATIONS.get(i + 1)?)
+    {
         *value = mix(a, b, v - i as f32);
     }
     Some(result)

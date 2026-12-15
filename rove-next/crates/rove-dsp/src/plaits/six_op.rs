@@ -23,9 +23,9 @@
 //! Pinned algorithms.cc, algorithms.h and operator.h (f4cfa7697095a28d292bff758beb51deb49b5a86).
 //! Scalar sample-major rendering, including cross-operator feedback.
 //! Voice scheduling and patch control live outside this core.
-pub mod core;
-pub mod units;
-pub mod envelope;
 pub mod banks;
+pub mod core;
+pub mod envelope;
 pub mod lfo;
+pub mod units;
 pub mod voice;

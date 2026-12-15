@@ -53,8 +53,10 @@ impl Route {
     /// Division is MIDI clock pulses per trigger; 6 = sixteenth notes,
     /// 24 = quarter notes. Width is the MIDI gate length in samples.
     pub fn new(target: Id, key: u8, velocity: u8, division: u32, width: u32) -> Option<Self> {
-        if key >= 128 || !(1..=127).contains(&velocity)
-            || !(1..=96).contains(&division) || !(1..=TARGET.sample_rate).contains(&width)
+        if key >= 128
+            || !(1..=127).contains(&velocity)
+            || !(1..=96).contains(&division)
+            || !(1..=TARGET.sample_rate).contains(&width)
         {
             return None;
         }
@@ -79,7 +81,10 @@ impl Route {
             out.push(TimedNote {
                 offset,
                 target: self.target,
-                note: NoteEvent::Off { channel: CHANNEL, key: self.key },
+                note: NoteEvent::Off {
+                    channel: CHANNEL,
+                    key: self.key,
+                },
             })?;
         }
         Ok(())
@@ -91,22 +96,33 @@ impl Route {
         out.push(TimedNote {
             offset,
             target: self.target,
-            note: NoteEvent::On { channel: CHANNEL, key: self.key, velocity: self.velocity },
+            note: NoteEvent::On {
+                channel: CHANNEL,
+                key: self.key,
+                velocity: self.velocity,
+            },
         })
     }
 
     /// Validate and stage the entire block before committing route state.
     /// No allocations, synthetic pulses or unbounded pending event queues.
     pub fn schedule(&mut self, frames: usize, events: &[Event]) -> Result<Notes, Error> {
-        if frames > TARGET.max_frames || events.len() > MAX_CLOCK_EVENTS
+        if frames > TARGET.max_frames
+            || events.len() > MAX_CLOCK_EVENTS
             || events.iter().any(|e| e.offset >= frames)
             || events.windows(2).any(|p| p[0].offset > p[1].offset)
         {
             return Err(Error::InvalidBlock);
         }
         let mut candidate = *self;
-        let mut out = Notes { items: [EMPTY; MAX_TIMED_NOTES], count: 0 };
-        let end = candidate.frame.checked_add(frames as u64).ok_or(Error::InvalidBlock)?;
+        let mut out = Notes {
+            items: [EMPTY; MAX_TIMED_NOTES],
+            count: 0,
+        };
+        let end = candidate
+            .frame
+            .checked_add(frames as u64)
+            .ok_or(Error::InvalidBlock)?;
         let mut events = events.iter().peekable();
         for offset in 0..frames {
             let frame = candidate.frame + offset as u64;
@@ -144,8 +160,7 @@ impl Route {
         right: &mut [f32],
         events: &[Event],
     ) -> Result<(), Error> {
-        if left.len() != right.len()
-            || !host.performance_routes().any(|(id, _)| id == self.target)
+        if left.len() != right.len() || !host.performance_routes().any(|(id, _)| id == self.target)
         {
             return Err(Error::InvalidPerformance);
         }

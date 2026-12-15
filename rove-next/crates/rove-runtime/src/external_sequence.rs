@@ -11,7 +11,9 @@ pub const FIRST_CHANNEL: u8 = 4;
 const EMPTY: TimedNote = TimedNote {
     offset: 0,
     target: 0,
-    note: NoteEvent::AllNotesOff { channel: FIRST_CHANNEL },
+    note: NoteEvent::AllNotesOff {
+        channel: FIRST_CHANNEL,
+    },
 };
 
 pub struct Route {
@@ -49,9 +51,12 @@ impl Route {
         if left.len() != right.len() || left.len() > TARGET.max_frames {
             return Err(Error::InvalidBlock);
         }
-        if self.targets.iter().flatten().any(|target| {
-            !host.performance_routes().any(|(id, _)| id == *target)
-        }) {
+        if self
+            .targets
+            .iter()
+            .flatten()
+            .any(|target| !host.performance_routes().any(|(id, _)| id == *target))
+        {
             return Err(Error::InvalidPerformance);
         }
         let mut next = self.sequencer;
@@ -66,11 +71,20 @@ impl Route {
             };
             let channel = FIRST_CHANNEL + event.lane;
             let note = match event.edge {
-                Edge::On(velocity) => NoteEvent::On { channel, key: event.key, velocity },
-                Edge::Off => NoteEvent::Off { channel, key: event.key },
+                Edge::On(velocity) => NoteEvent::On {
+                    channel,
+                    key: event.key,
+                    velocity,
+                },
+                Edge::Off => NoteEvent::Off {
+                    channel,
+                    key: event.key,
+                },
             };
             *notes.get_mut(count).ok_or(Error::Capacity)? = TimedNote {
-                offset: event.offset as usize, target, note,
+                offset: event.offset as usize,
+                target,
+                note,
             };
             count += 1;
         }
@@ -85,14 +99,19 @@ impl Route {
         let mut failure = None;
         for (lane, target) in self.targets.iter().enumerate() {
             if let Some(id) = target {
-                if let Err(e) = host.note(*id, NoteEvent::AllNotesOff {
-                    channel: FIRST_CHANNEL + lane as u8,
-                }) {
+                if let Err(e) = host.note(
+                    *id,
+                    NoteEvent::AllNotesOff {
+                        channel: FIRST_CHANNEL + lane as u8,
+                    },
+                ) {
                     failure = Some(e);
                 }
             }
         }
-        self.sequencer.stop(&mut Events::default()).map_err(|_| Error::InvalidBlock)?;
+        self.sequencer
+            .stop(&mut Events::default())
+            .map_err(|_| Error::InvalidBlock)?;
         failure.map_or(Ok(()), Err)
     }
 }

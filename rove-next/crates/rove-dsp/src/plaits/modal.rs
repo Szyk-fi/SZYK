@@ -83,7 +83,8 @@ impl Modal {
         let f = f0 * if sustain { 4.0 } else { 2.0 };
         let cutoff = (f * semitones_to_ratio((brightness * (2.0 - brightness) - 0.5) * range)?)
             .clamp(0.0000001, 0.499);
-        self.excitation.configure(cutoff, if sustain { 0.7 } else { 1.5 })?;
+        self.excitation
+            .configure(cutoff, if sustain { 0.7 } else { 1.5 })?;
         out.fill(0.0);
         let dust_f = 0.00005 + 0.99995 * density * density;
         let amplitude = (0.12 + 0.08 * accent) * (1.0 - damping * 0.5);
@@ -103,6 +104,7 @@ impl Modal {
             };
             *sample = self.excitation.tick(excitation)?.0;
         }
-        self.resonator.process(f0, self.structure, brightness, damping, aux, out)
+        self.resonator
+            .process(f0, self.structure, brightness, damping, aux, out)
     }
 }

@@ -74,7 +74,8 @@ impl Analog {
         let decay_xt = p.decay * (1.0 + p.decay * (p.decay - 1.0));
         let q = 2000.0 * semitones_to_ratio(decay_xt * 84.0)?;
         let noise_decay = (1.0
-            - 0.0017 * (47_872.34 / rate)
+            - 0.0017
+                * (47_872.34 / rate)
                 * semitones_to_ratio(-p.decay * (50.0 + p.harmonics * 10.0))?)
         .clamp(0.0, 1.0);
         let leak = p.harmonics * (2.0 - p.harmonics) * 0.1;
@@ -93,14 +94,23 @@ impl Analog {
         }
         let gains = if p.tone < 0.666667 {
             let t = p.tone * 1.5;
-            [1.5 + (1.0 - t) * (1.0 - t) * 4.5, 2.0 * t + 0.15, 0.0, 0.0, 0.0]
+            [
+                1.5 + (1.0 - t) * (1.0 - t) * 4.5,
+                2.0 * t + 0.15,
+                0.0,
+                0.0,
+                0.0,
+            ]
         } else {
             let t = (p.tone - 0.666667) * 3.0;
             let t2 = t * t;
             [1.5 - t * 0.5, 2.15 - t * 0.7, t, t2, t2 * t2]
         };
         let f_noise = (p.f0 * 16.0).min(0.499);
-        if !self.noise_filter.set_g_q(fast_tan(f_noise)?, 1.0 + f_noise * 1.5) {
+        if !self
+            .noise_filter
+            .set_g_q(fast_tan(f_noise)?, 1.0 + f_noise * 1.5)
+        {
             return None;
         }
         let mut gain = Interpolator::new(self.sustain_gain, p.accent * p.decay, out.len() as u32)?;
@@ -132,16 +142,21 @@ impl Analog {
                 } else {
                     0.026 * self.pulse
                 };
-                shell += gain * if p.sustain {
-                    oscillator.tick(frequency)? * sustain_gain * 0.25
-                } else {
-                    filter.tick(excitation)?.band + excitation * leak
-                };
+                shell += gain
+                    * if p.sustain {
+                        oscillator.tick(frequency)? * sustain_gain * 0.25
+                    } else {
+                        filter.tick(excitation)?.band + excitation * leak
+                    };
             }
             let shell = soft_clip(shell)?;
             let raw = (2.0 * self.random.unit() - 1.0).max(0.0);
             self.noise_envelope *= noise_decay;
-            let amplitude = if p.sustain { sustain_gain } else { self.noise_envelope };
+            let amplitude = if p.sustain {
+                sustain_gain
+            } else {
+                self.noise_envelope
+            };
             let noise = self.noise_filter.tick(raw * amplitude * snappy * 2.0)?.band;
             *sample = noise + shell * (1.0 - snappy);
         }

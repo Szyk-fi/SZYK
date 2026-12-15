@@ -14,8 +14,8 @@ fn selectable_super_synth_stream_validates_controls_and_routes_independent_layer
     let store = Store::open(&path).expect("store");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cartridges");
     for id in ["rove_analog", "rove_texture", "rove_morph", "rove_spectral"] {
-        let package = read_package(&registry, &root.join(format!("{id}-1.roveapp")))
-            .expect("package");
+        let package =
+            read_package(&registry, &root.join(format!("{id}-1.roveapp"))).expect("package");
         store.install(&registry, &package).expect("install");
     }
     assert_eq!(parse_slots("8,8").expect("slots"), vec![8, 8]);
@@ -23,7 +23,10 @@ fn selectable_super_synth_stream_validates_controls_and_routes_independent_layer
         assert!(parse_slots(bad).is_err());
     }
     let mut session = Session::new(&registry, &store, &[8, 8]).expect("session");
-    assert_eq!(session.host().performance_routes().collect::<Vec<_>>(), vec![(0, true), (1, false)]);
+    assert_eq!(
+        session.host().performance_routes().collect::<Vec<_>>(),
+        vec![(0, true), (1, false)]
+    );
     let before = session.host().state(0).expect("layer").get("harmonics");
     for bad in [
         "block - 0.harmonics=0.1 1.enabled=0.5",
@@ -32,11 +35,18 @@ fn selectable_super_synth_stream_validates_controls_and_routes_independent_layer
         "block - 0.harmonics=0.1 0.harmonics=0.2",
     ] {
         assert!(session.command(bad).is_err());
-        assert_eq!(session.host().state(0).expect("layer").get("harmonics"), before);
+        assert_eq!(
+            session.host().state(0).expect("layer").get("harmonics"),
+            before
+        );
     }
-    session.command("block 60:100 0.harmonics=0.1 1.harmonics=0.9 1.enabled=1")
+    session
+        .command("block 60:100 0.harmonics=0.1 1.harmonics=0.9 1.enabled=1")
         .expect("play");
-    assert_eq!(session.host().performance_routes().collect::<Vec<_>>(), vec![(0, true), (1, true)]);
+    assert_eq!(
+        session.host().performance_routes().collect::<Vec<_>>(),
+        vec![(0, true), (1, true)]
+    );
     assert_ne!(
         session.host().state(0).expect("layer").get("harmonics"),
         session.host().state(1).expect("layer").get("harmonics")
@@ -46,15 +56,20 @@ fn selectable_super_synth_stream_validates_controls_and_routes_independent_layer
     for _ in 0..16 {
         session.render(&mut packet).expect("render");
         assert_eq!(&packet[..4], b"ROV1");
-        for sample in packet[4..].chunks_exact(4) {
-            let value = f32::from_le_bytes(sample.try_into().expect("sample"));
+        for sample in packet[4..].as_chunks::<4>().0 {
+            let value = f32::from_le_bytes(*sample);
             assert!(value.is_finite());
             peak = peak.max(value.abs());
         }
     }
     assert!(peak > 0.0);
-    session.command("block - 0.enabled=0 1.enabled=0").expect("release");
-    assert!(session.host().performance_routes().all(|(_, enabled)| !enabled));
+    session
+        .command("block - 0.enabled=0 1.enabled=0")
+        .expect("release");
+    assert!(session
+        .host()
+        .performance_routes()
+        .all(|(_, enabled)| !enabled));
     drop(session);
     fs::remove_dir_all(path).expect("cleanup");
 }

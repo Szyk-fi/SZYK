@@ -30,7 +30,10 @@ impl Editor {
         for (i, dst) in patches.iter_mut().enumerate() {
             *dst = library.voice(i)?;
         }
-        Some(Self { channel: *bytes.get(2)?, patches })
+        Some(Self {
+            channel: *bytes.get(2)?,
+            patches,
+        })
     }
 
     pub fn from_asset(text: &str) -> Option<Self> {

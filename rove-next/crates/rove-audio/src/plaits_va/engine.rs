@@ -65,24 +65,40 @@ impl Engine {
             Model::Waveshaping => Waveshaping::new(rate).map(Box::new).map(Self::Waveshaping),
             Model::Additive => Additive::new(rate).map(Box::new).map(Self::Additive),
             Model::Grain => Grain::new(rate).map(Box::new).map(Self::Grain),
-            Model::Wavetable => Wavetable::new(rate).map(|engine| Self::Wavetable(Box::new(engine), None)),
+            Model::Wavetable => {
+                Wavetable::new(rate).map(|engine| Self::Wavetable(Box::new(engine), None))
+            }
             Model::Chord => Chord::new(rate).map(Box::new).map(Self::Chord),
-            Model::StringMachine => StringMachine::new(rate).map(Box::new).map(Self::StringMachine),
+            Model::StringMachine => StringMachine::new(rate)
+                .map(Box::new)
+                .map(Self::StringMachine),
             Model::Chiptune => Chiptune::new(rate).map(Box::new).map(Self::Chiptune),
             Model::Particles => Particles::new(rate).map(Box::new).map(Self::Particles),
             Model::Noise => Noise::new(rate).map(Box::new).map(Self::Noise),
             Model::Swarm => Swarm::new(rate).map(Box::new).map(Self::Swarm),
             Model::Modal => Modal::new(rate).map(Box::new).map(Self::Modal),
-            Model::PhysicalString => StringEngine::new(rate).map(Box::new).map(Self::PhysicalString),
+            Model::PhysicalString => StringEngine::new(rate)
+                .map(Box::new)
+                .map(Self::PhysicalString),
             Model::BassDrum => BassDrum::new(rate).map(Box::new).map(Self::BassDrum),
-            Model::WaveTerrain => WaveTerrain::new(rate).map(|engine| Self::WaveTerrain(Box::new(engine), None)),
-            Model::AnalogVcf => VirtualAnalogVcf::new(rate).map(Box::new).map(Self::AnalogVcf),
+            Model::WaveTerrain => {
+                WaveTerrain::new(rate).map(|engine| Self::WaveTerrain(Box::new(engine), None))
+            }
+            Model::AnalogVcf => VirtualAnalogVcf::new(rate)
+                .map(Box::new)
+                .map(Self::AnalogVcf),
             Model::HiHat => HiHat::new(rate).map(Box::new).map(Self::HiHat),
             Model::SnareDrum => SnareDrum::new(rate).map(Box::new).map(Self::SnareDrum),
             Model::Speech => Speech::new(rate).map(Box::new).map(Self::Speech),
-            Model::SixOpBass => BankVoice::new(Bank::Bass, rate).map(Box::new).map(Self::SixOp),
-            Model::SixOpKeys => BankVoice::new(Bank::Keys, rate).map(Box::new).map(Self::SixOp),
-            Model::SixOpTexture => BankVoice::new(Bank::Texture, rate).map(Box::new).map(Self::SixOp),
+            Model::SixOpBass => BankVoice::new(Bank::Bass, rate)
+                .map(Box::new)
+                .map(Self::SixOp),
+            Model::SixOpKeys => BankVoice::new(Bank::Keys, rate)
+                .map(Box::new)
+                .map(Self::SixOp),
+            Model::SixOpTexture => BankVoice::new(Bank::Texture, rate)
+                .map(Box::new)
+                .map(Self::SixOp),
         }
     }
 
@@ -124,10 +140,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn import_terrain(
-        &mut self,
-        terrain: &Arc<[i8; USER_TERRAIN_SIZE]>,
-    ) -> Option<()> {
+    pub(super) fn import_terrain(&mut self, terrain: &Arc<[i8; USER_TERRAIN_SIZE]>) -> Option<()> {
         match self {
             Self::WaveTerrain(_, asset) => {
                 *asset = Some(Arc::clone(terrain));
@@ -175,7 +188,9 @@ impl Engine {
             Self::Waveshaping(engine) => engine.render(p, main, aux),
             Self::Additive(engine) => engine.render(p, main, aux),
             Self::Grain(engine) => engine.render(p, main, aux),
-            Self::Wavetable(engine, asset) => engine.render_with_bank(p, asset.as_deref(), main, aux),
+            Self::Wavetable(engine, asset) => {
+                engine.render_with_bank(p, asset.as_deref(), main, aux)
+            }
             Self::Chord(engine) => engine.render(p, main, aux),
             Self::StringMachine(engine) => engine.render(p, main, aux),
             Self::Chiptune(engine) => engine.render(p, main, aux),
@@ -183,9 +198,13 @@ impl Engine {
             Self::Noise(engine) => engine.render(p, main, aux),
             Self::Swarm(engine) => engine.render(p, main, aux),
             Self::Modal(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
-            Self::PhysicalString(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
+            Self::PhysicalString(engine) => {
+                engine.render_triggered(p, false, strike, accent, main, aux)
+            }
             Self::BassDrum(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
-            Self::WaveTerrain(engine, asset) => engine.render_with_terrain(p, asset.as_deref(), main, aux),
+            Self::WaveTerrain(engine, asset) => {
+                engine.render_with_terrain(p, asset.as_deref(), main, aux)
+            }
             Self::AnalogVcf(engine) => engine.render(p, main, aux),
             Self::HiHat(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
             Self::SnareDrum(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
@@ -219,7 +238,9 @@ impl Model {
             Self::HiHat => core::mem::size_of::<HiHat>(),
             Self::SnareDrum => core::mem::size_of::<SnareDrum>(),
             Self::Speech => core::mem::size_of::<Speech>(),
-            Self::SixOpBass | Self::SixOpKeys | Self::SixOpTexture => core::mem::size_of::<BankVoice>(),
+            Self::SixOpBass | Self::SixOpKeys | Self::SixOpTexture => {
+                core::mem::size_of::<BankVoice>()
+            }
         }
     }
 }

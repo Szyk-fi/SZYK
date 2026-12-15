@@ -36,7 +36,11 @@ pub fn parse_slots(text: &str) -> Result<Vec<usize>, Error> {
 impl<'a> Session<'a> {
     pub fn new(registry: &'a Registry, store: &Store, slots: &[usize]) -> Result<Self, Error> {
         let host = super::plaits::build(registry, store, slots).map_err(error)?;
-        Ok(Self { registry, host, layers: slots.len() })
+        Ok(Self {
+            registry,
+            host,
+            layers: slots.len(),
+        })
     }
 
     pub fn host(&self) -> &Host {
@@ -53,9 +57,21 @@ impl<'a> Session<'a> {
             }
             let state = self.host.state(id).ok_or(Error::InvalidCommand)?;
             for c in launcher_view::controls(state) {
-                println!("control\t{id}.{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
-                    c.id, c.label, c.unit, c.value, c.normalized, c.min, c.max,
-                    if matches!(c.scale, rove_core::Scale::Logarithmic) { "Logarithmic" } else { "Linear" });
+                println!(
+                    "control\t{id}.{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                    c.id,
+                    c.label,
+                    c.unit,
+                    c.value,
+                    c.normalized,
+                    c.min,
+                    c.max,
+                    if matches!(c.scale, rove_core::Scale::Logarithmic) {
+                        "Logarithmic"
+                    } else {
+                        "Linear"
+                    }
+                );
             }
         }
         let master = self.host.master_level();
@@ -104,7 +120,11 @@ impl Pull for Session<'_> {
                 }
                 changes.push(Change::Enabled(id, n == 1.0));
             } else {
-                let p = state.descriptor().control(control).ok_or(Error::InvalidCommand)?.parameter;
+                let p = state
+                    .descriptor()
+                    .control(control)
+                    .ok_or(Error::InvalidCommand)?
+                    .parameter;
                 let value = p.from_normalized(n).map_err(|_| Error::InvalidCommand)?;
                 if state.get(control) != Some(value) {
                     changes.push(Change::Control(id, control, n));
@@ -113,9 +133,13 @@ impl Pull for Session<'_> {
         }
         for change in &changes {
             match *change {
-                Change::Control(id, key, n) => self.host.set(self.registry, id, key, n).map_err(error)?,
+                Change::Control(id, key, n) => {
+                    self.host.set(self.registry, id, key, n).map_err(error)?
+                }
                 Change::Master(n) => self.host.master(n).map_err(error)?,
-                Change::Enabled(id, false) => self.host.performance_target(id, false).map_err(error)?,
+                Change::Enabled(id, false) => {
+                    self.host.performance_target(id, false).map_err(error)?
+                }
                 Change::Enabled(_, true) => {}
             }
         }
@@ -131,7 +155,10 @@ impl Pull for Session<'_> {
     fn render(&mut self, packet: &mut [u8; PACKET_BYTES]) -> Result<(), Error> {
         let mut left = [0.0; FRAMES];
         let mut right = [0.0; FRAMES];
-        for (l, r) in left.chunks_mut(TARGET.max_frames).zip(right.chunks_mut(TARGET.max_frames)) {
+        for (l, r) in left
+            .chunks_mut(TARGET.max_frames)
+            .zip(right.chunks_mut(TARGET.max_frames))
+        {
             self.host.render(l, r).map_err(error)?;
         }
         stream::pack_pcm(packet, left, right, [0.0; FRAMES]);

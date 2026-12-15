@@ -202,7 +202,8 @@ impl Swarm {
             voice.envelope.step(density, burst, start, &mut self.random);
             let gain = voice.envelope.amplitude(size)? * 0.125;
             let expo = voice.envelope.frequency(size);
-            let frequency = f0 * semitones_to_ratio(48.0 * expo * spread * rank)?
+            let frequency = f0
+                * semitones_to_ratio(48.0 * expo * spread * rank)?
                 * (1.0 + rank * (rank + 0.01) * spread * 0.25);
             voice.saw.render(frequency, gain, out)?;
             let mut sine = voice.sine.begin_block(frequency, gain, frames)?;

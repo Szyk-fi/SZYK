@@ -58,7 +58,12 @@ impl ExternalSequencer {
     fn release(&mut self, offset: u32, out: &mut Events) -> Result<(), Error> {
         for (lane, held) in self.sequencer.held.iter_mut().enumerate() {
             if let Some(note) = held.take() {
-                out.push(Event { offset, lane: lane as u8, key: note.key, edge: Edge::Off })?;
+                out.push(Event {
+                    offset,
+                    lane: lane as u8,
+                    key: note.key,
+                    edge: Edge::Off,
+                })?;
             }
         }
         Ok(())
@@ -90,7 +95,10 @@ impl ExternalSequencer {
                 let status = self.clock.status(frame).ok_or(Error::InvalidBlock)?;
                 if status.running {
                     self.last_pulse = Some(frame);
-                    let tick = status.ticks.saturating_sub(1).saturating_mul(TICKS_PER_BEAT / PPQN);
+                    let tick = status
+                        .ticks
+                        .saturating_sub(1)
+                        .saturating_mul(TICKS_PER_BEAT / PPQN);
                     self.sequencer.at_tick(tick, event.offset, out)?;
                 }
             }
@@ -102,16 +110,25 @@ impl ExternalSequencer {
     /// overflow leaves the sequencer unchanged and clears the output.
     /// A one-second missing-clock watchdog releases all held notes and
     /// requires an explicit Start/Continue before resuming.
-    pub fn advance(&mut self, frames: u32, events: &[ClockEvent], out: &mut Events) -> Result<(), Error> {
+    pub fn advance(
+        &mut self,
+        frames: u32,
+        events: &[ClockEvent],
+        out: &mut Events,
+    ) -> Result<(), Error> {
         out.len = 0;
-        if frames > MAX_BLOCK || events.len() > MAX_CLOCK_EVENTS
+        if frames > MAX_BLOCK
+            || events.len() > MAX_CLOCK_EVENTS
             || events.iter().any(|e| e.offset >= frames)
             || events.windows(2).any(|p| p[0].offset > p[1].offset)
         {
             return Err(Error::InvalidBlock);
         }
         let mut next = *self;
-        let end = next.frame.checked_add(u64::from(frames)).ok_or(Error::InvalidBlock)?;
+        let end = next
+            .frame
+            .checked_add(u64::from(frames))
+            .ok_or(Error::InvalidBlock)?;
         let mut staged = Events::default();
         let mut cursor = events.iter().peekable();
         for offset in 0..frames {
@@ -120,7 +137,10 @@ impl ExternalSequencer {
                 next.receive(frame, **event, &mut staged)?;
                 let _ = cursor.next();
             }
-            if next.last_pulse.is_some_and(|last| frame - last >= u64::from(next.rate)) {
+            if next
+                .last_pulse
+                .is_some_and(|last| frame - last >= u64::from(next.rate))
+            {
                 next.release(offset, &mut staged)?;
                 if !next.clock.receive(frame, Message::Stop) {
                     return Err(Error::InvalidBlock);

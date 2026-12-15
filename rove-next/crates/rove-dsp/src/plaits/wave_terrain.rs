@@ -147,7 +147,9 @@ impl WaveTerrain {
         let radius = 0.1 + 0.9 * p.timbre * attenuation * (2.0 - attenuation);
         let count = if user.is_some() { 9.0 } else { 8.0 };
         let frames = out.len() as u32;
-        let mut path = self.path.begin_block(f0 * 0.5, radius.clamp(0.0, 1.0), frames * 2)?;
+        let mut path = self
+            .path
+            .begin_block(f0 * 0.5, radius.clamp(0.0, 1.0), frames * 2)?;
         let mut offset = Interpolator::new(self.offset, 1.9 * p.morph - 1.0, frames)?;
         let mut z = Interpolator::new(
             self.terrain.min(count - 1.0001),

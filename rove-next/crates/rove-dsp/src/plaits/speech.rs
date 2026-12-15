@@ -66,7 +66,9 @@ impl Speech {
 
     /// One-shot completion is reported only when a word asset is installed.
     pub fn word_complete(&self) -> bool {
-        self.word.as_ref().is_some_and(|player| !player.is_playing())
+        self.word
+            .as_ref()
+            .is_some_and(|player| !player.is_playing())
     }
 
     /// Reset oscillator state but keep the prepared word asset.
@@ -114,18 +116,22 @@ impl Speech {
             self.naive.render(trigger, f, p.morph, p.timbre, out, aux)?;
             group
         } else {
-            self.lpc.render(self.rate, trigger, f, p.morph, p.timbre, out, aux)?;
+            self.lpc
+                .render(self.rate, trigger, f, p.morph, p.timbre, (out, aux))?;
             2.0 - group
         };
         let mut temp = [0.0; 128];
         let mut excitation = [0.0; 128];
         let temp = temp.get_mut(..out.len())?;
         let excitation = excitation.get_mut(..out.len())?;
-        self.sam.render(trigger, f, p.morph, p.timbre, temp, excitation)?;
+        self.sam
+            .render(trigger, f, p.morph, p.timbre, temp, excitation)?;
         let blend = blend * blend * (3.0 - 2.0 * blend);
         let blend = blend * blend * (3.0 - 2.0 * blend);
-        for ((main, aux), (&sample, &e)) in
-            out.iter_mut().zip(aux.iter_mut()).zip(temp.iter().zip(excitation.iter()))
+        for ((main, aux), (&sample, &e)) in out
+            .iter_mut()
+            .zip(aux.iter_mut())
+            .zip(temp.iter().zip(excitation.iter()))
         {
             *main += (sample - *main) * blend;
             *aux += (e - *aux) * blend;

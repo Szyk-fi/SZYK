@@ -57,7 +57,11 @@ fn coordinate(x: f32, quantization: f32) -> f32 {
 }
 
 fn bank(z: usize) -> usize {
-    if z >= 4 { 7 - z } else { z }
+    if z >= 4 {
+        7 - z
+    } else {
+        z
+    }
 }
 
 fn corner(x: usize, y: usize, z: usize, phase: f32, user: Option<&Bank>) -> Option<f32> {
@@ -80,8 +84,16 @@ fn terrain(coords: [f32; 3], phase: f32, user: Option<&Bank>) -> Option<f32> {
     let (xi, yi, zi) = (x as usize, y as usize, z as usize);
     let (xf, yf, zf) = (x - xi as f32, y - yi as f32, z - zi as f32);
     let plane = |z| -> Option<f32> {
-        let a = mix(corner(xi, yi, z, phase, user)?, corner(xi + 1, yi, z, phase, user)?, xf);
-        let b = mix(corner(xi, yi + 1, z, phase, user)?, corner(xi + 1, yi + 1, z, phase, user)?, xf);
+        let a = mix(
+            corner(xi, yi, z, phase, user)?,
+            corner(xi + 1, yi, z, phase, user)?,
+            xf,
+        );
+        let b = mix(
+            corner(xi, yi + 1, z, phase, user)?,
+            corner(xi + 1, yi + 1, z, phase, user)?,
+            xf,
+        );
         Some(mix(a, b, yf))
     };
     Some(mix(plane(zi)?, plane(zi + 1)?, zf))
@@ -147,7 +159,11 @@ impl Wavetable {
             let f = fr.advance()?.clamp(0.0000001, 0.5);
             let gain = (1.0 / (f * 131072.0)) * (0.95 - f);
             let cutoff = (128.0 * f).min(1.0);
-            for (low, target) in self.low.iter_mut().zip([xr.advance()?, yr.advance()?, zr.advance()?]) {
+            for (low, target) in
+                self.low
+                    .iter_mut()
+                    .zip([xr.advance()?, yr.advance()?, zr.advance()?])
+            {
                 *low += coefficient * (target - *low);
             }
             self.phase += f;

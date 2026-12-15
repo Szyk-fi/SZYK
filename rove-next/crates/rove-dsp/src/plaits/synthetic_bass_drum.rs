@@ -55,7 +55,11 @@ pub(super) struct Synthetic {
 fn body(phase: f32, noise: f32, dirt: f32) -> Option<f32> {
     let phase = phase + noise * dirt;
     let fraction = phase - phase as i32 as f32;
-    let phase = if fraction < 0.0 { fraction + 1.0 } else { fraction };
+    let phase = if fraction < 0.0 {
+        fraction + 1.0
+    } else {
+        fraction
+    };
     let triangle = if phase < 0.5 { phase } else { 1.0 - phase } * 4.0 - 1.0;
     let distorted = 2.0 * triangle / (1.0 + triangle.abs());
     Some(distorted + (1.0 - dirt) * (sine(phase + 0.75)? - distorted))
@@ -111,7 +115,11 @@ impl Synthetic {
         let body_decay = 1.0 - semitones_to_ratio(-decay * 60.0)? / (0.02 * rate);
         let transient_decay = 1.0 - 1.0 / (0.005 * rate);
         let tone_f = (4.0 * p.f0 * semitones_to_ratio(p.tone * 108.0)?).min(1.0);
-        let dirt = if p.sustain { p.harmonics } else { 0.4 - 0.25 * decay };
+        let dirt = if p.sustain {
+            p.harmonics
+        } else {
+            0.4 - 0.25 * decay
+        };
         let dirt = dirt * (1.0 - 8.0 * p.f0).max(0.0);
         if p.trigger {
             self.fm = 1.0;

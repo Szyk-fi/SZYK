@@ -105,8 +105,11 @@ impl PhysicalString {
         if !self.damping.set_g_q(fast_tan(f.min(0.499))?, 0.5) {
             return None;
         }
-        let mut ramp =
-            Interpolator::new(self.delay, delay * compensation(cutoff.min(128.0))?, input.len() as u32)?;
+        let mut ramp = Interpolator::new(
+            self.delay,
+            delay * compensation(cutoff.min(128.0))?,
+            input.len() as u32,
+        )?;
         let amount = nonlinearity.abs();
         let stretch_point = amount * (2.0 - amount) * 0.225;
         let stretch_correction = (160.0 / self.rate as f32 * delay).clamp(1.0, 2.1);

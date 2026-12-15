@@ -40,5 +40,8 @@ fn analog_cartridge_roundtrip_admission_and_playback() {
     }
     assert!(l.iter().any(|s| s.abs() > 0.0001));
     assert!(r.iter().any(|s| s.abs() > 0.0001));
-    assert_eq!(author::test(&registry, &restored).expect("audition").frames, 96000);
+    assert_eq!(
+        author::test(&registry, &restored).expect("audition").frames,
+        96000
+    );
 }

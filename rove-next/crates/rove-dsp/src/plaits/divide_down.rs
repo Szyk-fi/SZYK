@@ -70,7 +70,8 @@ impl DivideDown {
             frequency *= 0.5;
         }
         let mut r = [0.0; 7];
-        r.get_mut(shift..)?.copy_from_slice(registration.get(..7 - shift)?);
+        r.get_mut(shift..)?
+            .copy_from_slice(registration.get(..7 - shift)?);
         let targets = [
             frequency,
             (r[0] + 2.0 * r[1]) * gain,

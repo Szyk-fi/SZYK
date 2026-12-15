@@ -45,7 +45,7 @@ fn decode_packet(magic: &str, text: &str, valid: fn(&[u8]) -> bool) -> Option<Ve
         return None;
     }
     let mut packet = Vec::with_capacity(hex.len() / 2);
-    for pair in hex.as_bytes().chunks_exact(2) {
+    for pair in hex.as_bytes().as_chunks::<2>().0 {
         packet.push(u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?);
     }
     valid(&packet).then_some(packet)
@@ -84,7 +84,11 @@ pub fn decode_phrase(text: &str) -> Option<Vec<u8>> {
 
 pub(crate) fn canonical(text: &str) -> Option<String> {
     if is_phrase(text) {
-        encode_packet(PHRASE, &decode_phrase(text)?, Instrument::valid_speech_phrase)
+        encode_packet(
+            PHRASE,
+            &decode_phrase(text)?,
+            Instrument::valid_speech_phrase,
+        )
     } else {
         encode(&decode(text)?)
     }

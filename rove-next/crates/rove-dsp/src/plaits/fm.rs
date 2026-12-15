@@ -50,7 +50,8 @@ impl Downsampler {
     fn tick(&mut self, samples: [f32; 4]) -> f32 {
         let mut head = self.head;
         let mut tail = 0.0;
-        for ((sample, forward), reverse) in samples.into_iter().zip(FIR).zip(FIR.into_iter().rev()) {
+        for ((sample, forward), reverse) in samples.into_iter().zip(FIR).zip(FIR.into_iter().rev())
+        {
             head += sample * f32::from_bits(reverse);
             tail += sample * f32::from_bits(forward);
         }

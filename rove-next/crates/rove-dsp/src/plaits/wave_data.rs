@@ -1,6 +1,8 @@
 //! Immutable source-pinned integrated wavetable data.
 mod bank_0;
 mod bank_1;
+mod bank_10;
+mod bank_11;
 mod bank_2;
 mod bank_3;
 mod bank_4;
@@ -9,8 +11,6 @@ mod bank_6;
 mod bank_7;
 mod bank_8;
 mod bank_9;
-mod bank_10;
-mod bank_11;
 
 pub const FACTORY_WAVES: usize = 192;
 pub const WAVE_SIZE: usize = 132;

@@ -79,13 +79,22 @@ impl Lfo {
             0 => 2.0 * (self.phase - 0.5).abs(),
             1 => 1.0 - self.phase,
             2 => self.phase,
-            3 => if self.phase < 0.5 { 0.0 } else { 1.0 },
+            3 => {
+                if self.phase < 0.5 {
+                    0.0
+                } else {
+                    1.0
+                }
+            }
             4 => 0.5 + 0.5 * sine(self.phase + 0.5)?,
             5 => self.random_value,
             _ => return None,
         };
         let delay = ((self.delay_phase - 0.5) * 2.0).clamp(0.0, 1.0);
-        Some(((v - 0.5) * delay * self.pitch_depth, (1.0 - v) * delay * self.amp_depth))
+        Some((
+            (v - 0.5) * delay * self.pitch_depth,
+            (1.0 - v) * delay * self.amp_depth,
+        ))
     }
 
     pub fn step(&mut self, frames: u32) -> Option<(f32, f32)> {
@@ -98,8 +107,14 @@ impl Lfo {
             self.random_value = self.random.unit();
         }
         let [first, second] = self.delay_increment;
-        self.delay_phase = (self.delay_phase + frames as f32 *
-            if self.delay_phase < 0.5 { first } else { second }).min(1.0);
+        self.delay_phase = (self.delay_phase
+            + frames as f32
+                * if self.delay_phase < 0.5 {
+                    first
+                } else {
+                    second
+                })
+        .min(1.0);
         self.modulations()
     }
 

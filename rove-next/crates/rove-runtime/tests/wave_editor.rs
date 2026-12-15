@@ -64,10 +64,12 @@ fn edited_points_morph_normalize_and_roundtrip_without_touching_other_cycles() {
 
 #[test]
 fn sixty_four_cycle_wav_preserves_order() {
-    let frames: Vec<_> = (0..64).flat_map(|i| {
-        let v = i * 256;
-        [[v, v], [-v, -v]]
-    }).collect();
+    let frames: Vec<_> = (0..64)
+        .flat_map(|i| {
+            let v = i * 256;
+            [[v, v], [-v, -v]]
+        })
+        .collect();
     let editor = Editor::from_wav(&wav(&frames), 2, Channel::Left).expect("bank");
     for i in 0..64 {
         assert_eq!(editor.cycle(i).expect("cycle")[0], i as f32 / 128.0);

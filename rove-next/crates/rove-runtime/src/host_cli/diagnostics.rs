@@ -21,18 +21,14 @@ pub fn command(
                 MAX_PROGRAM_INSTRUCTIONS
             ))
         }
-        ["resources"] => {
-            Ok(format!(
-                "resources {} {}",
-                host.program_usage().map_err(error)?,
-                MAX_PROGRAM_INSTRUCTIONS
-            ))
-        }
+        ["resources"] => Ok(format!(
+            "resources {} {}",
+            host.program_usage().map_err(error)?,
+            MAX_PROGRAM_INSTRUCTIONS
+        )),
         ["audio-timing"] => Ok(meter.timing_reply()),
         ["telemetry"] => meter.reply().ok_or_else(|| "analysis unavailable".into()),
-        ["render-pcm"] => {
-            rove_runtime::host_transport::pcm_with_meter(host, meter).map_err(error)
-        }
+        ["render-pcm"] => rove_runtime::host_transport::pcm_with_meter(host, meter).map_err(error),
         ["render"] => {
             let mut l = [0.0; TARGET.max_frames];
             let mut r = [0.0; TARGET.max_frames];

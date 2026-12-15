@@ -117,7 +117,13 @@ impl VirtualAnalogVcf {
             *main = lp + stage.advance()?.clamp(0.0, 1.0) * (lp2 - lp);
             *high = soft_clip(filtered.high * g)?;
         }
-        self.controls = [sub.value(), cutoff.value(), stage.value(), q.value(), gain.value()];
+        self.controls = [
+            sub.value(),
+            cutoff.value(),
+            stage.value(),
+            q.value(),
+            gain.value(),
+        ];
         self.osc_controls = [freq.value(), width.value(), shape.value()];
         Some(())
     }

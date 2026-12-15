@@ -35,12 +35,23 @@ pub struct Envelope {
 
 impl Envelope {
     fn new(increments: [f32; 4], levels: [f32; 4], reshape: bool) -> Self {
-        Self { increments, levels, stage: 3, phase: 1.0, start: Some(0.0), reshape }
+        Self {
+            increments,
+            levels,
+            stage: 3,
+            phase: 1.0,
+            start: Some(0.0),
+            reshape,
+        }
     }
 
     pub fn operator(rates: [u8; 4], levels: [u8; 4], global: u8, rate: u32) -> Option<Self> {
-        if !(8_000..=192_000).contains(&rate) || global > 99
-            || rates.iter().chain(&levels).any(|&v| v > 99) { return None; }
+        if !(8_000..=192_000).contains(&rate)
+            || global > 99
+            || rates.iter().chain(&levels).any(|&v| v > 99)
+        {
+            return None;
+        }
         let scaled = levels.map(|v| {
             let v = (operator_level(v) & !1) + operator_level(global) - 133;
             0.125 * if v < 1 { 0.5 } else { v as f32 }
@@ -52,11 +63,17 @@ impl Envelope {
             let mut value = operator_increment(*rates.get(i)?);
             if from == to {
                 value *= 0.6;
-                if i == 0 && *levels.first()? == 0 { value *= 20.0; }
+                if i == 0 && *levels.first()? == 0 {
+                    value *= 20.0;
+                }
             } else if from < to {
                 let from = from.max(6.7);
                 let to = to.max(6.7);
-                value = if from == to { 1.0 } else { value * 7.2 / (to - from) };
+                value = if from == to {
+                    1.0
+                } else {
+                    value * 7.2 / (to - from)
+                };
             } else {
                 value /= from - to;
             }
@@ -66,15 +83,20 @@ impl Envelope {
     }
 
     pub fn pitch(rates: [u8; 4], levels: [u8; 4], rate: u32) -> Option<Self> {
-        if !(8_000..=192_000).contains(&rate)
-            || rates.iter().chain(&levels).any(|&v| v > 99) { return None; }
+        if !(8_000..=192_000).contains(&rate) || rates.iter().chain(&levels).any(|&v| v > 99) {
+            return None;
+        }
         let scaled = levels.map(pitch_level);
         let mut increments = [0.0; 4];
         for (i, inc) in increments.iter_mut().enumerate() {
             let from = *scaled.get((i + 3) % 4)?;
             let to = *scaled.get(i)?;
             let mut value = pitch_increment(*rates.get(i)?);
-            if from != to { value /= (from - to).abs(); } else if i != 3 { value = 0.2; }
+            if from != to {
+                value /= (from - to).abs();
+            } else if i != 3 {
+                value = 0.2;
+            }
             *inc = value * 44_100.0 / rate as f32;
         }
         Some(Self::new(increments, scaled, false))
@@ -91,17 +113,37 @@ impl Envelope {
         Some(phase * (to - from) + from)
     }
 
-    pub fn render(&mut self, gate: bool, frames: f32, ad_scale: f32, release_scale: f32) -> Option<f32> {
-        if ![frames, ad_scale, release_scale].iter().all(|v| v.is_finite() && *v >= 0.0) { return None; }
+    pub fn render(
+        &mut self,
+        gate: bool,
+        frames: f32,
+        ad_scale: f32,
+        release_scale: f32,
+    ) -> Option<f32> {
+        if ![frames, ad_scale, release_scale]
+            .iter()
+            .all(|v| v.is_finite() && *v >= 0.0)
+        {
+            return None;
+        }
         if (gate && self.stage == 3) || (!gate && self.stage != 3) {
             self.start = Some(self.value(self.stage, self.phase, self.start)?);
             self.stage = if gate { 0 } else { 3 };
             self.phase = 0.0;
         }
-        let scale = if self.stage == 3 { release_scale } else { ad_scale };
+        let scale = if self.stage == 3 {
+            release_scale
+        } else {
+            ad_scale
+        };
         self.phase += self.increments.get(self.stage)? * frames * scale;
         if self.phase >= 1.0 {
-            if self.stage >= 2 { self.phase = 1.0; } else { self.stage += 1; self.phase = 0.0; }
+            if self.stage >= 2 {
+                self.phase = 1.0;
+            } else {
+                self.stage += 1;
+                self.phase = 0.0;
+            }
             self.start = None;
         }
         self.value(self.stage, self.phase, self.start)
@@ -124,8 +166,15 @@ impl Envelope {
     }
 
     pub fn scrub(&self, samples: f32, gate_duration: f32) -> Option<f32> {
-        if ![samples, gate_duration].iter().all(|v| v.is_finite() && *v >= 0.0) { return None; }
-        if samples <= gate_duration { return self.held_at(samples); }
+        if ![samples, gate_duration]
+            .iter()
+            .all(|v| v.is_finite() && *v >= 0.0)
+        {
+            return None;
+        }
+        if samples <= gate_duration {
+            return self.held_at(samples);
+        }
         let phase = (samples - gate_duration) * self.increments.last()?;
         self.value(3, phase.min(1.0), Some(self.held_at(gate_duration)?))
     }

@@ -40,7 +40,12 @@ fn engines_render_two_finite_outputs() {
     let mut strings = StringMachine::new(48_000).expect("strings");
     let mut copy = strings.clone();
     let mut chip = Chiptune::new(48_000).expect("chip");
-    let mut p = Parameters { note: 60.0, harmonics: 0.8, timbre: 0.4, morph: 0.6 };
+    let mut p = Parameters {
+        note: 60.0,
+        harmonics: 0.8,
+        timbre: 0.4,
+        morph: 0.6,
+    };
     let (mut l, mut r) = ([0.0; 12], [0.0; 12]);
     let (mut x, mut y) = (l, r);
     for _ in 0..128 {
@@ -59,8 +64,13 @@ fn engines_render_two_finite_outputs() {
     assert!(r.iter().any(|s| s.abs() > 0.001));
     assert!(chip.set_envelope(Some(0.4)));
     for i in 0..128 {
-        let trigger = if i % 16 == 0 { Trigger::Rising } else { Trigger::Hold };
-        chip.render_triggered(p, trigger, &mut l, &mut r).expect("clocked chip");
+        let trigger = if i % 16 == 0 {
+            Trigger::Rising
+        } else {
+            Trigger::Hold
+        };
+        chip.render_triggered(p, trigger, &mut l, &mut r)
+            .expect("clocked chip");
         assert!(l.iter().chain(&r).all(|s| s.is_finite()));
     }
     p.harmonics = f32::NAN;

@@ -10,14 +10,32 @@ use rove_sdk::{
 };
 
 pub const INPUTS: [Port; 2] = [
-    Port { id: "gate", kind: Kind::Gate },
-    Port { id: "rate_mod", kind: Kind::Cv },
+    Port {
+        id: "gate",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "rate_mod",
+        kind: Kind::Cv,
+    },
 ];
 pub const OUTPUTS: [Port; 4] = [
-    Port { id: "out1", kind: Kind::Cv },
-    Port { id: "out2", kind: Kind::Cv },
-    Port { id: "out3", kind: Kind::Cv },
-    Port { id: "out4", kind: Kind::Cv },
+    Port {
+        id: "out1",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "out2",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "out3",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "out4",
+        kind: Kind::Cv,
+    },
 ];
 
 pub struct QuadRamp {
@@ -54,7 +72,10 @@ impl Default for QuadRamp {
 
 impl QuadRamp {
     pub fn shaped() -> Self {
-        Self { shaped: true, ..Self::default() }
+        Self {
+            shaped: true,
+            ..Self::default()
+        }
     }
 
     fn reset(&mut self) {
@@ -67,8 +88,12 @@ impl QuadRamp {
 }
 
 impl SignalProcessor for QuadRamp {
-    fn inputs(&self) -> &'static [Port] { &INPUTS }
-    fn outputs(&self) -> &'static [Port] { &OUTPUTS }
+    fn inputs(&self) -> &'static [Port] {
+        &INPUTS
+    }
+    fn outputs(&self) -> &'static [Port] {
+        &OUTPUTS
+    }
 
     fn prepare(&mut self, config: AudioConfig) -> Result<(), PrepareError> {
         if !(8_000..=192_000).contains(&config.sample_rate)
@@ -106,26 +131,48 @@ impl SignalProcessor for QuadRamp {
 
     fn tick(&mut self, inputs: &[f32], outputs: &mut [f32]) {
         outputs.fill(0.0);
-        let [gate, modulation] = inputs else { return; };
-        if outputs.len() != 4 || self.rate == 0 { return; }
-        let Some(&ratios) = CONTROL.get(self.ratio) else { return; };
+        let [gate, modulation] = inputs else {
+            return;
+        };
+        if outputs.len() != 4 || self.rate == 0 {
+            return;
+        }
+        let Some(&ratios) = CONTROL.get(self.ratio) else {
+            return;
+        };
         let gate = self.gate.tick(*gate == 1.0);
         // Original ROVE rate modulation: a linear 0.5–1.5 multiplier
         // across the normalized CV range.
         let multiplier = 1.0 + 0.5 * Kind::Cv.sanitize(*modulation);
         let frequency = (self.hz * multiplier / self.rate as f32).min(0.25);
         let Some(phases) = self.ramps.step(Controls {
-            mode: self.mode, frequency, width: [self.width; 4], ratios,
-            gate, external: None,
-        }) else { return; };
-        for (((out, phase), hz), shaper) in outputs.iter_mut().zip(phases)
-            .zip(self.ramps.frequencies()).zip(&mut self.shapers)
+            mode: self.mode,
+            frequency,
+            width: [self.width; 4],
+            ratios,
+            gate,
+            external: None,
+        }) else {
+            return;
+        };
+        for (((out, phase), hz), shaper) in outputs
+            .iter_mut()
+            .zip(phases)
+            .zip(self.ramps.frequencies())
+            .zip(&mut self.shapers)
         {
-            let raw = if self.mode == Mode::AttackRelease { phase }
-                else { skew(phase, 0.0, hz, self.width).unwrap_or(0.0) };
+            let raw = if self.mode == Mode::AttackRelease {
+                phase
+            } else {
+                skew(phase, 0.0, hz, self.width).unwrap_or(0.0)
+            };
             *out = if self.shaped {
-                shaper.tick(self.mode, raw, self.shape, self.smoothness, hz).unwrap_or(0.0)
-            } else { raw };
+                shaper
+                    .tick(self.mode, raw, self.shape, self.smoothness, hz)
+                    .unwrap_or(0.0)
+            } else {
+                raw
+            };
         }
     }
 }

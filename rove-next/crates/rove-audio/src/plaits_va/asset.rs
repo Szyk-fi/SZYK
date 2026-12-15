@@ -55,9 +55,7 @@ impl Instrument {
     }
 
     pub fn set_fm_bank(&mut self, packet: &[u8]) -> bool {
-        if self.rate != 0 || !Self::accepts_fm_bank(self.model)
-            || !Self::valid_fm_bank(packet)
-        {
+        if self.rate != 0 || !Self::accepts_fm_bank(self.model) || !Self::valid_fm_bank(packet) {
             return false;
         }
         let Ok(bytes) = <&[u8; BANK_BYTES]>::try_from(packet) else {

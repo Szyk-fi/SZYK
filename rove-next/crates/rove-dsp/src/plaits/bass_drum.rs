@@ -108,7 +108,11 @@ impl Analog {
         for sample in out {
             if self.pulse_remaining > 0 {
                 self.pulse_remaining -= 1;
-                self.pulse = if self.pulse_remaining > 0 { self.height } else { self.height - 1.0 };
+                self.pulse = if self.pulse_remaining > 0 {
+                    self.height
+                } else {
+                    self.height - 1.0
+                };
             } else {
                 self.pulse *= (1.0 - 1.0 / (0.0002 * rate)).max(0.0);
             }
@@ -126,15 +130,18 @@ impl Analog {
             let fm = if p.sustain { 0.0 } else { fm };
             self.fm_lp += pulse_filter * (fm - self.fm_lp);
             let punch = 0.7 + diode(10.0 * self.lp - 1.0);
-            let f = (p.f0 * (1.0 + self.fm_lp * 1.7 * attack + punch * 0.08 * self_fm))
-                .clamp(0.0, 0.4);
+            let f =
+                (p.f0 * (1.0 + self.fm_lp * 1.7 * attack + punch * 0.08 * self_fm)).clamp(0.0, 0.4);
             let g = gain.advance()?.clamp(0.0, 1.0);
             let resonated = if p.sustain {
                 let (sine, cosine) = self.oscillator.quadrature(f, g)?;
                 self.lp = cosine;
                 sine
             } else {
-                if !self.resonator.set_g_q(dirty_tan_extended(f)?, (1.0 + q * f).min(2048.0)) {
+                if !self
+                    .resonator
+                    .set_g_q(dirty_tan_extended(f)?, (1.0 + q * f).min(2048.0))
+                {
                     return None;
                 }
                 let modes = self.resonator.tick((pulse - self.retrig * 0.2) * scale)?;

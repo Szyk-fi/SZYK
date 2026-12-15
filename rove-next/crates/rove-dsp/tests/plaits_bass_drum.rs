@@ -28,5 +28,7 @@ fn analog_and_synthetic_kick_are_seeded_and_distinct() {
     }
     assert!(energy.iter().all(|e| e.is_finite() && *e > 0.001));
     assert!(difference > 0.01);
-    assert!(a.render_triggered(p, false, true, f32::NAN, &mut l, &mut r).is_none());
+    assert!(a
+        .render_triggered(p, false, true, f32::NAN, &mut l, &mut r)
+        .is_none());
 }

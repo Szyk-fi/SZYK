@@ -85,10 +85,7 @@ impl ParticleDiffuser {
     }
 
     pub fn tick(&mut self, input: f32, amount: f32, rt: f32) -> Option<f32> {
-        if !input.is_finite()
-            || !(0.0..=1.0).contains(&amount)
-            || !(0.0..=0.75).contains(&rt)
-        {
+        if !input.is_finite() || !(0.0..=1.0).contains(&amount) || !(0.0..=0.75).contains(&rt) {
             return None;
         }
         self.write = self.write.wrapping_sub(1) & MASK;

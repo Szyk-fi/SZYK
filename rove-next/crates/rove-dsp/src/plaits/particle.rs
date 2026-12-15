@@ -109,8 +109,7 @@ impl Particles {
                     sample = u * gain;
                     if retune {
                         let offset = 2.0 * self.random.unit() - 1.0;
-                        let f = (semitones_to_ratio(spread * offset)? * f0)
-                            .clamp(0.0000001, 0.25);
+                        let f = (semitones_to_ratio(spread * offset)? * f0).clamp(0.0000001, 0.25);
                         particle.pre_gain = 0.5 / positive_sqrt(q * f * positive_sqrt(density)?)?;
                         particle.filter.set_g_q(dirty_tan_extended(f)?, q);
                         retune = false;
@@ -124,9 +123,9 @@ impl Particles {
         self.post.set_g_q(dirty_tan_extended(f0.min(0.49))?, 0.5);
         for sample in out {
             let low = self.post.tick(*sample)?.low;
-            *sample = self
-                .diffuser
-                .tick(low, 0.8 * diffusion * diffusion, 0.25 + 0.5 * diffusion)?;
+            *sample =
+                self.diffuser
+                    .tick(low, 0.8 * diffusion * diffusion, 0.25 + 0.5 * diffusion)?;
         }
         Some(())
     }
