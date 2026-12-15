@@ -45,6 +45,7 @@ mod quad_ramp_app;
 pub mod rack;
 pub mod registry;
 pub mod resources;
+mod rings_app;
 mod sample_app;
 pub mod sample_bank;
 pub mod session;
