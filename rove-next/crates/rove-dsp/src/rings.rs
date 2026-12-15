@@ -66,6 +66,15 @@ fn pickup_coefficient(position: f32) -> f32 {
 }
 
 pub fn plan(fundamental: f32, patch: Patch) -> Option<ModalPlan> {
+    plan_inner(fundamental, patch, MODES, true)
+}
+
+pub(crate) fn plan_inner(
+    fundamental: f32,
+    patch: Patch,
+    resolution: usize,
+    square_brightness: bool,
+) -> Option<ModalPlan> {
     if !(0.000001..0.49).contains(&fundamental)
         || !(0.0..=1.0).contains(&patch.brightness)
         || !(0.0..=1.0).contains(&patch.position)
@@ -78,7 +87,11 @@ pub fn plan(fundamental: f32, patch: Patch) -> Option<ModalPlan> {
     for _ in 0..3 {
         attenuation *= attenuation;
     }
-    let brightness = patch.brightness * patch.brightness * (1.0 - 0.2 * attenuation);
+    let brightness = if square_brightness {
+        patch.brightness * patch.brightness
+    } else {
+        patch.brightness
+    } * (1.0 - 0.2 * attenuation);
     let mut loss = brightness * (2.0 - brightness) * 0.85 + 0.15;
     let loss_rate = patch.structure * (2.0 - patch.structure) * 0.1;
     let coefficient = pickup_coefficient(patch.position);
@@ -86,9 +99,9 @@ pub fn plan(fundamental: f32, patch: Patch) -> Option<ModalPlan> {
     let mut y1 = coefficient * 0.25;
     let mut harmonic = fundamental;
     let mut stretch = 1.0;
-    let mut modes = [Mode::new(fundamental, 1.0, 0.0)?; MODES];
+    let mut modes = [Mode::new(fundamental, 1.0, 0.0)?; crate::modal::MAX_MODES];
     let mut count = 0;
-    for mode in &mut modes {
+    for mode in modes.iter_mut().take(resolution) {
         let frequency = harmonic * stretch;
         if !(0.000001..0.49).contains(&frequency) {
             break;
