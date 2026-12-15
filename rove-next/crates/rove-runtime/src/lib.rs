@@ -44,4 +44,5 @@ mod spectral_app;
 pub mod stream;
 pub mod stream_analysis;
 mod string_app;
+pub mod super_synth;
 mod texture_app;
