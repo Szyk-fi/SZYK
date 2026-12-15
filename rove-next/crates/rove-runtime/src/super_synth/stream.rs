@@ -134,25 +134,51 @@ impl Pull for Stream<'_> {
             }
             match input.target {
                 Target::Parameter(id, key) => {
-                    self.synth.set_control(self.registry, id, key, value).map_err(error)?;
+                    self.synth
+                        .set_control(self.registry, id, key, value)
+                        .map_err(error)?;
+                    input.value = self
+                        .synth
+                        .host()
+                        .state(id)
+                        .and_then(|state| state.get(key))
+                        .ok_or(Error::InvalidCommand)?;
                 }
                 Target::Master => {
-                    self.synth.set_macro(self.registry, Macro::Master, value).map_err(error)?;
+                    self.synth
+                        .set_macro(self.registry, Macro::Master, value)
+                        .map_err(error)?;
+                    input.value = self.synth.host().master_level();
                 }
                 Target::Enabled(_) => continue,
             }
             input.normalized = value;
         }
-        for (index, value) in changes {
+        // Disconnect removed destinations before applying the new chord.
+        // Connect newly enabled destinations only after the bus holds the
+        // new snapshot: otherwise the host replays the stale chord.
+        for &(index, value) in &changes {
             let input = &mut self.inputs[index];
             if let Target::Enabled(layer) = input.target {
-                if input.normalized != value {
-                    self.synth.set_layer_enabled(layer, value == 1.0).map_err(error)?;
+                if value == 0.0 && input.normalized != value {
+                    self.synth.set_layer_enabled(layer, false).map_err(error)?;
                     input.normalized = value;
+                    input.value = value;
                 }
             }
         }
-        self.synth.notes(notes).map_err(error)
+        self.synth.notes(notes).map_err(error)?;
+        for (index, value) in changes {
+            let input = &mut self.inputs[index];
+            if let Target::Enabled(layer) = input.target {
+                if value == 1.0 && input.normalized != value {
+                    self.synth.set_layer_enabled(layer, true).map_err(error)?;
+                    input.normalized = value;
+                    input.value = value;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn render(&mut self, packet: &mut [u8; PACKET_BYTES]) -> Result<(), Error> {
@@ -165,7 +191,12 @@ impl Pull for Stream<'_> {
             .zip(cv.chunks_mut(TARGET.max_frames))
         {
             self.synth.render(l, r).map_err(error)?;
-            c.fill(self.synth.host().modulation_value(6, "envelope").map_err(error)?);
+            c.fill(
+                self.synth
+                    .host()
+                    .modulation_value(6, "envelope")
+                    .map_err(error)?,
+            );
         }
         stream::pack_pcm(packet, left, right, cv);
         Ok(())

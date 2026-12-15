@@ -197,3 +197,44 @@ fn preview_stream_validates_snapshot_and_renders_layered_pcm() {
     stream.command("block - 1.enabled=0 2.enabled=0").expect("release");
     assert_eq!(stream.workspace().host().performance_routes().filter(|(_, enabled)| *enabled).count(), 1);
 }
+
+#[test]
+fn preview_layer_switch_does_not_replay_stale_chord() {
+    use rove_runtime::{
+        stream::{Pull, PACKET_BYTES},
+        super_synth::stream::Stream,
+    };
+
+    let f = Fixture::new(7);
+    let mut stream = Stream::new(&f.registry, &f.store).expect("stream");
+    stream.command("block 60:127").expect("modal note");
+    let mut packet = [0; PACKET_BYTES];
+    stream.render(&mut packet).expect("render");
+    stream
+        .command("block - 0.enabled=0 2.enabled=1 2.decay=0.5")
+        .expect("switch and release");
+    for _ in 0..4 {
+        stream.render(&mut packet).expect("render");
+        let string = stream
+            .workspace()
+            .host()
+            .instances()
+            .find(|row| row.0 == 2)
+            .expect("string");
+        assert_eq!(string.6, 0.0);
+    }
+    let inputs = stream.inputs();
+    let decay = inputs.iter().find(|c| c.id == "2.decay").expect("decay");
+    let actual = stream.workspace().host().state(2).expect("state").get("decay");
+    assert_eq!(Some(decay.value), actual);
+    assert_eq!(decay.normalized, 0.5);
+    stream.command("block 67:127").expect("new string note");
+    stream.render(&mut packet).expect("render");
+    let string = stream
+        .workspace()
+        .host()
+        .instances()
+        .find(|row| row.0 == 2)
+        .expect("string");
+    assert!(string.6 > 0.0);
+}
