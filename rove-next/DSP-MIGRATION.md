@@ -8,7 +8,7 @@ separate from software acceptance. A similar algorithm is not an upstream port.
 | Family | Pinned source | Existing implementation | Remaining evidence |
 | --- | --- | --- | --- |
 | stmlib | e3bd7c9cc00e4364166f9905c0509b6ffd0535ec | Random, gate, hysteresis, BLEP, interpolation; utility, pitch LUT, DC blocker, OnePole, SVF subsets | Independent C++ vectors and remaining primitive inventory |
-| Plaits | eurorack f4cfa7697095a28d292bff758beb51deb49b5a86 | Variable-shape oscillator audio subset; pinned sine LUT and phase-modulation primitive | Complete engine inventory, auxiliary outputs, controls and reference renders |
+| Plaits | eurorack f4cfa7697095a28d292bff758beb51deb49b5a86 | Variable-shape oscillator audio subset; pinned sine LUT, phase modulation, magic-circle and eight-shape oscillator primitives | Complete engine inventory, auxiliary outputs, controls and reference renders |
 | MSFA | f67d41d313b7dc85f6fb99e79e515cc9d208cfff | Patch decoding, FM, envelopes, LFO, voice and poly modules | Per-algorithm reference renders and full patch behavior |
 
 Source declarations are taken from the current Rust headers; they do not
@@ -65,3 +65,15 @@ per-sample frequency and quadrature rather than the original block renderer;
 the magic-circle oscillator now additionally provides explicit block-rate
 normalization and interpolated frequency/amplitude. LUT oscillator block ramps
 and complete voice behavior remain pending. No independent C++ reference render has yet been executed.
+
+### Eight-shape oscillator batch
+
+Ported the sample recurrence from pinned `plaits/dsp/oscillator/oscillator.h`:
+impulse train, saw, triangle, variable slope, square, bright square, dark square
+and integrated square-triangle. Reuses the pinned stmlib BLEP/BLAMP routines.
+The API accepts explicit per-sample controls rather than implicit upstream
+block ramps. Zero-frequency crossing and abrupt PWM are bounded; reverse
+frequency is rejected for the three filtered square shapes because the
+original signed integrator is unstable in that domain. These are explicit
+adaptations, not full oscillator or engine parity. Independent upstream vectors
+and runtime/cartridge integration remain pending.
