@@ -6,6 +6,7 @@ pub mod asset_author;
 pub mod audio_index;
 pub mod audio_timing;
 pub mod audition;
+mod braids_app;
 pub mod author;
 pub mod builtins;
 pub mod cartridge;
