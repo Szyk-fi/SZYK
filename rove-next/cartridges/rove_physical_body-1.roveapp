@@ -1,0 +1,59 @@
+ROVE-CARTRIDGE 2
+id rove_physical_body
+release 1
+host 1
+title ROVE Physical Body
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+elements_body 1
+gain=0.6
+bow=0.3
+blow=0.2
+strike=0.7
+geometry=0.25
+brightness=0.5
+damping=0.5
+position=0.3
+spread=0.8
+ui
+ROVE-UI 4
+theme magenta
+widget gain knob
+widget bow knob
+widget blow knob
+widget strike knob
+widget geometry knob
+widget brightness knob
+widget damping knob
+widget position knob
+widget spread knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 610 180f1c
+art line 80 350 920 350 543058
+art meter 90 100 90 500 f49bff fft:5
+art meter 230 100 90 500 f49bff fft:15
+art meter 370 100 90 500 f49bff fft:30
+art meter 510 100 90 500 f49bff fft:60
+art meter 650 100 90 500 f49bff fft:120
+art meter 790 100 90 500 f49bff fft:240
+art bar 80 750 250 140 f49bff bow
+art bar 375 750 250 140 f49bff blow
+art bar 670 750 250 140 f49bff strike
+page excitation Excitation
+control bow
+control blow
+control strike
+end
+page body Body
+control geometry
+control brightness
+control damping
+control position
+end
+page output Output
+control spread
+control gain
+end
+end-ui
