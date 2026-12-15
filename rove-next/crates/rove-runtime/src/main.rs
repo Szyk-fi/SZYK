@@ -13,6 +13,32 @@ use rove_runtime::builtins;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("device-profile") {
+        if std::env::args().len() != 2 {
+            eprintln!("Usage: rove-runtime device-profile");
+            return ExitCode::FAILURE;
+        }
+        use rove_core::device as d;
+        println!("ROVE-DEVICE 1");
+        println!("soc={}", d::SOC);
+        println!("arch={}", d::ARCH);
+        println!("performance_cores={}", d::PERFORMANCE_CORES);
+        println!("efficiency_cores={}", d::EFFICIENCY_CORES);
+        println!("performance_max_mhz={}", d::PERFORMANCE_MAX_MHZ);
+        println!("efficiency_max_mhz={}", d::EFFICIENCY_MAX_MHZ);
+        println!("gpu={}", d::GPU);
+        println!("ram_bytes={}", d::RAM_BYTES);
+        println!("width={}", d::WIDTH);
+        println!("height={}", d::HEIGHT);
+        println!("fps={}", d::FPS);
+        println!("audio_rate={}", d::AUDIO_RATE);
+        println!("audio_frames={}", d::AUDIO_FRAMES);
+        println!("audio_deadline_ns={}", d::AUDIO_DEADLINE_NS);
+        println!("pads={}", d::PADS);
+        println!("expansion_slots={}", d::EXPANSION_SLOTS);
+        println!("gpu_lab_bytes={}", d::GPU_LAB_BYTES);
+        return ExitCode::SUCCESS;
+    }
     let mut registry = match builtins::registry() {
         Ok(registry) => registry,
         Err(error) => {
