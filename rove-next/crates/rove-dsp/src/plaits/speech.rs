@@ -1,0 +1,91 @@
+// Copyright 2016 Emilie Gillet.
+//
+// Author: Emilie Gillet (emilie.o.gillet@gmail.com)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+//! Phoneme-only subset of the pinned speech_engine.cc (f4cfa7697095a28d292bff758beb51deb49b5a86).
+//! Original TI ROM word data is deliberately not redistributed.
+mod formants;
+pub mod lpc;
+mod tables;
+
+use super::{
+    fm::{note_frequency, valid},
+    virtual_analog::Parameters,
+};
+use formants::{Naive, Sam};
+use lpc::Controller;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Speech {
+    rate: u32,
+    naive: Naive,
+    sam: Sam,
+    lpc: Controller,
+}
+
+impl Speech {
+    pub fn new(rate: u32) -> Option<Self> {
+        if !(8_000..=192_000).contains(&rate) {
+            return None;
+        }
+        Some(Self {
+            rate,
+            naive: Naive::new(rate)?,
+            sam: Sam::new(rate),
+            lpc: Controller::default(),
+        })
+    }
+
+    pub fn render_triggered(
+        &mut self,
+        p: Parameters,
+        trigger: bool,
+        out: &mut [f32],
+        aux: &mut [f32],
+    ) -> Option<()> {
+        if !valid(p) || out.len() != aux.len() || out.is_empty() || out.len() > 128 {
+            return None;
+        }
+        let f = note_frequency(p.note, self.rate)?;
+        let group = p.harmonics * 2.0;
+        let blend = if group <= 1.0 {
+            self.naive.render(trigger, f, p.morph, p.timbre, out, aux)?;
+            group
+        } else {
+            self.lpc.render(self.rate, trigger, f, p.morph, p.timbre, out, aux)?;
+            2.0 - group
+        };
+        let mut temp = [0.0; 128];
+        let mut excitation = [0.0; 128];
+        let temp = temp.get_mut(..out.len())?;
+        let excitation = excitation.get_mut(..out.len())?;
+        self.sam.render(trigger, f, p.morph, p.timbre, temp, excitation)?;
+        let blend = blend * blend * (3.0 - 2.0 * blend);
+        let blend = blend * blend * (3.0 - 2.0 * blend);
+        for ((main, aux), (&sample, &e)) in
+            out.iter_mut().zip(aux.iter_mut()).zip(temp.iter().zip(excitation.iter()))
+        {
+            *main += (sample - *main) * blend;
+            *aux += (e - *aux) * blend;
+        }
+        Some(())
+    }
+}

@@ -54,7 +54,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 5–7 | Wave terrain, string machine, chiptune | Terrain, string machine and chiptune DSP/cartridge implementations |
 | 8 | Virtual analog | VA_VARIANT 2 DSP/cartridge implementation; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
-| 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
+| 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech phoneme DSP subset |
 | 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; modal DSP/cartridge implementation; physical string DSP/cartridge implementation |
 | 21–23 | Bass drum, snare, hi-hat | DSP/cartridge implementations; qualification pending |
 
@@ -309,3 +309,15 @@ registered, with prepared voice memory and mandatory catalogue coverage.
 The descriptor constructor consolidates repeated metadata without changing
 existing IDs or controls. Added regression tests; compilation and reference
 comparison remain pending. CI 49592502495 failed and its logs returned 404.
+
+### Speech phoneme synthesis
+
+Pinned naive_speech_synth.cc, sam_speech_synth.cc, lpc_speech_synth.cc and
+lpc_speech_synth_controller.cc: original five-by-five naive formant sets,
+17 SAM phonemes plus guard, amplitude LUT, 15 LPC phonemes and the original
+excitation pulse. Glottal pulse, five band-pass filters, three synchronized
+formants, tenth-order lattice, BLEP resampling and double smooth-step model
+crossfade. ROVE maps normalized harmonics to the phoneme-only group 0..2.
+TI ROM word data has separate provenance and is not included pending
+redistribution-rights review. Word-bank decoder/controller and full slot
+parity are pending. Runtime cartridge and Rust/reference validation pending.
