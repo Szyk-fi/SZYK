@@ -364,3 +364,22 @@ not a broadband ranking or guarantee. Native tests, callback allocation
 instrumentation and target CPU timing remain pending. The tests cover
 impulse latency, DC, stereo isolation, reset, partitioning and alias
 reduction. This is not arbitrary-ratio streaming conversion.
+
+## Advanced physical excitation (review candidate)
+
+Original finite parabolic mallet contact pulses, filtered noise bursts,
+continuous breath noise and velocity-dependent bow friction. Independent
+contact and breath PRNG streams isolate trigger effects. Explicit
+durations, accent, noise blend, brightness, bow velocity and pressure
+are validated; individual sources and a conservative mixed output are
+available. The bow transfer is memoryless with peak traction at slip
+magnitude 0.25, not a coupled stick-slip solver. Surface velocity must
+be supplied by the host using an explicit causal feedback connection.
+Contact re-triggering and parameter changes are not de-clicked. No
+upstream Elements exciter parity or calibrated acoustic model is claimed.
+A numerical friction sweep covered 65537 pairs and a separate modal
+impulse calculation yielded peak 2.292998e-1 and maximum
+tail 3.957751e-7 after frame 4096. Tests include contact duration,
+independent noise streams, friction validation and integration with the
+existing modal bank. Native execution and callback measurement remain
+pending.
