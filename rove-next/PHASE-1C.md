@@ -7,8 +7,8 @@ is required for simulator functional acceptance.
 
 | Priority | Upstream family | Dedicated ROVE capability | Status |
 |---|---|---|---|
-| 1 | Tides 2 | Quad Ramp, polyphase envelopes/oscillators | Ramp/ratio subset and first cartridge implemented; shaping, outputs and parity pending |
-| 2 | Braids | Macro oscillator collection | Audit pinned algorithms and fixed-point assets |
+| 1 | Tides 2 | Quad Ramp, polyphase envelopes/oscillators | Quad Ramp and Quad Slope candidates implemented; full outputs, clock tracking and parity pending |
+| 2 | Braids | Macro oscillator collection | Fixed-point pitch/folding assets and ROVE Fold eight-voice candidate implemented; other models, resampling quality and parity pending |
 | 3 | Rings | Sympathetic modal/string resonator | Shared primitives exist; dedicated source port pending |
 | 4 | Elements | Bow/blow/strike physical instrument | Shared primitives exist; dedicated source port pending |
 | 5 | Clouds | Granular, pitch/time, spectral and looping modes | Existing texture components are not upstream parity |
@@ -42,3 +42,14 @@ rather than Mutable Instruments branding.
 
 No gate is waived because source work has started. Dependency changes and
 native FFI remain subject to the existing owner approval policy.
+
+## ROVE Fold candidate
+
+The first Braids-derived instrument uses the pinned sine/triangle folding kernel,
+with eight independent voices, velocity, channel/key note ownership, 5 ms attack
+and parameter ramps, 50 ms release, and bounded deterministic voice stealing.
+The oscillator runs at 96 kHz; the target 48 kHz host averages pairs of samples.
+This simple decimation is not a production anti-aliasing filter. The candidate
+supports 48 and 96 kHz only. Native UI, preset serialization, reservation and
+regression tests are wired. Exact-revision harness, simulator acceptance and
+upstream waveform comparison remain pending.
