@@ -1,15 +1,23 @@
 //! Bounded preview stereo routing. Topology changes are control-plane only.
 use super::{Error, Hear, Host, Id, MAX_INSTANCES, TARGET};
-use rove_sdk::{percussion::Strike, Processor};
+use rove_sdk::{midi::NoteEvent, percussion::Strike, Processor};
 use std::collections::BTreeSet;
 
 pub const MAX_AUDIO_PATCHES: usize = 64;
 pub const MAX_PERCUSSION_STRIKES: usize = 64;
+pub const MAX_TIMED_NOTES: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TimedStrike {
     pub offset: usize,
     pub strike: Strike,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimedNote {
+    pub offset: usize,
+    pub target: Id,
+    pub note: NoteEvent,
 }
 
 fn order(ids: impl Iterator<Item = Id>, patches: &BTreeSet<(Id, Id)>) -> Result<Vec<Id>, Error> {
@@ -127,11 +135,53 @@ impl Host {
         self.render_inner(left, right, Some((id, events)))
     }
 
+    /// Sample-offset note routing to explicitly selected running instruments.
+    /// The complete event list is validated before any audio state changes.
+    /// Internal rhythm transport is deliberately mutually exclusive for now.
+    pub fn render_with_notes(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        notes: &[TimedNote],
+    ) -> Result<(), Error> {
+        if self.rhythm_status().is_some_and(|s| s.running) {
+            return Err(Error::InvalidPerformance);
+        }
+        if left.len() != right.len()
+            || left.len() > TARGET.max_frames
+            || notes.len() > MAX_TIMED_NOTES
+            || notes.iter().any(|e| e.offset >= left.len() || !e.note.valid())
+            || notes.windows(2).any(|p| p[0].offset > p[1].offset)
+        {
+            return Err(Error::InvalidBlock);
+        }
+        for event in notes {
+            let target = self.instances.get(&event.target).ok_or(Error::UnknownInstance)?;
+            if target.engine.is_none() {
+                return Err(Error::Suspended);
+            }
+            if !target.state.descriptor().note_input {
+                return Err(Error::InvalidPerformance);
+            }
+        }
+        self.render_scheduled(left, right, None, notes)
+    }
+
     pub(super) fn render_inner(
         &mut self,
         left: &mut [f32],
         right: &mut [f32],
         scheduled: Option<(Id, &[TimedStrike])>,
+    ) -> Result<(), Error> {
+        self.render_scheduled(left, right, scheduled, &[])
+    }
+
+    fn render_scheduled(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        scheduled: Option<(Id, &[TimedStrike])>,
+        notes: &[TimedNote],
     ) -> Result<(), Error> {
         left.fill(0.0);
         right.fill(0.0);
@@ -188,7 +238,17 @@ impl Host {
                     engine.process(&mut l[start..], &mut r[start..]);
                 }
             } else {
-                engine.process(l, r);
+                let mut start = 0;
+                for event in notes.iter().filter(|event| event.target == id) {
+                    if event.offset > start {
+                        engine.process(&mut l[start..event.offset], &mut r[start..event.offset]);
+                    }
+                    engine.note(event.note).map_err(Error::Engine)?;
+                    start = event.offset;
+                }
+                if start < l.len() {
+                    engine.process(&mut l[start..], &mut r[start..]);
+                }
             }
             let gain = if !i.direct || i.mute || (solo && !i.solo) {
                 0.0
