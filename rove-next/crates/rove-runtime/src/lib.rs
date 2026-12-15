@@ -36,6 +36,7 @@ pub mod pcm_queue;
 mod phase_app;
 mod plaits_va_app;
 pub mod preset;
+mod quad_ramp_app;
 mod preview_engine;
 mod program_app;
 pub mod project;
