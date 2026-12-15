@@ -87,3 +87,23 @@ impl RenderTiming {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simulated_deadline_overruns_are_counted() {
+        let mut timing = RenderTiming::default();
+        assert_eq!(timing.summary().blocks, 0);
+        timing.record(DEADLINE_NS - 1);
+        timing.record(DEADLINE_NS);
+        timing.record(DEADLINE_NS + 1);
+        timing.record(20_000_000);
+        let summary = timing.summary();
+        assert_eq!(summary.blocks, 4);
+        assert_eq!(summary.misses, 2);
+        assert_eq!(summary.max_ns, 20_000_000);
+        assert_eq!(summary.p99_upper_ns, summary.max_ns);
+    }
+}
