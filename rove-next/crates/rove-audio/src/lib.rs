@@ -11,6 +11,7 @@ pub mod fft;
 pub mod fm_instrument;
 pub mod foundry;
 pub mod granular;
+pub mod grain_effect;
 pub mod graph;
 pub mod legacy_adsr;
 pub mod live_granular;
