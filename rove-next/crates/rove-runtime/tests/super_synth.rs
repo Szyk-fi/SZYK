@@ -185,9 +185,13 @@ fn preview_stream_validates_snapshot_and_renders_layered_pcm() {
         stream.render(&mut packet).expect("render");
         assert_eq!(&packet[..4], b"ROV1");
         assert_eq!(packet[4..].len(), FRAMES * 12);
-        for frame in packet[4..].chunks_exact(12) {
-            for field in frame[..8].chunks_exact(4) {
-                let v = f32::from_le_bytes(field.try_into().expect("sample"));
+        let (frames, remainder) = packet[4..].as_chunks::<12>();
+        assert!(remainder.is_empty());
+        for frame in frames {
+            let (fields, remainder) = frame[..8].as_chunks::<4>();
+            assert!(remainder.is_empty());
+            for field in fields {
+                let v = f32::from_le_bytes(*field);
                 assert!(v.is_finite());
                 peak = peak.max(v.abs());
             }
