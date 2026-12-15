@@ -61,6 +61,6 @@ pub trait Processor: Send {
 }
 
 pub const TARGET: AudioConfig = AudioConfig {
-    sample_rate: 48000,
-    max_frames: 128,
+    sample_rate: rove_core::device::AUDIO_RATE,
+    max_frames: rove_core::device::AUDIO_FRAMES,
 };
