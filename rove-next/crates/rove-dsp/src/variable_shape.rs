@@ -132,6 +132,32 @@ impl VariableShape {
     /// One sample of the upstream two-sample BLEP/BLAMP correction scheme.
     /// No allocation; at most one width crossing, wrap and master reset.
     pub fn tick(&mut self, control: ShapeControl) -> f32 {
+        crate::finite_sample(2.0 * self.advance(control, true, false) - 1.0)
+    }
+
+    /// Upstream phase-output mode for phase distortion. In free-running
+    /// mode both phases advance but the master never resets the slave.
+    pub fn tick_phase(
+        &mut self,
+        control: ShapeControl,
+        amount: f32,
+        sync: bool,
+    ) -> Option<f32> {
+        if !(0.0..=8.0).contains(&amount) {
+            return None;
+        }
+        let mut sample = self.advance(control, sync, true);
+        let mut phase = self.master_phase;
+        if sync {
+            let w = 4.0 * (1.0 - phase) * phase;
+            sample *= w * (2.0 - w);
+            let p2 = phase * phase;
+            phase += (p2 * p2 - phase) * (control.width - 0.5).abs() * 2.0;
+        }
+        Some(phase + amount * sample)
+    }
+
+    fn advance(&mut self, control: ShapeControl, sync: bool, output_phase: bool) -> f32 {
         let wave = Wave::new(control);
         let mut current = self.next_sample;
         let mut next = 0.0;
@@ -139,7 +165,7 @@ impl VariableShape {
         let mut transition_during_reset = false;
         let mut reset_time = 0.0;
 
-        if control.master > 0.0 {
+        if sync && control.master > 0.0 {
             self.master_phase += control.master;
             if self.master_phase >= 1.0 {
                 self.master_phase -= 1.0;
@@ -154,6 +180,13 @@ impl VariableShape {
                 }
                 step(&mut current, &mut next, reset_time, -wave.sample(phase));
                 reset = true;
+            }
+        }
+
+        if !sync && output_phase {
+            self.master_phase += control.master;
+            if self.master_phase >= 1.0 {
+                self.master_phase -= 1.0;
             }
         }
 
@@ -190,7 +223,7 @@ impl VariableShape {
         }
         self.next_sample = next + wave.sample(self.slave_phase);
         self.previous_width = wave.width;
-        crate::finite_sample(2.0 * current - 1.0)
+        current
     }
 }
 

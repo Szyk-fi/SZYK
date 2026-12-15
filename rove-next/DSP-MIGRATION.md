@@ -49,11 +49,11 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 
 | Slots (zero-based) | Upstream engine | ROVE source-port status |
 | --- | --- | --- |
-| 0–1 | Virtual analog VCF, phase distortion | Not established |
+| 0–1 | Virtual analog VCF, phase distortion | VCF pending; phase distortion dual-output DSP subset added |
 | 2–4 | Six-op FM (three banks) | MSFA exists; Plaits engine parity not established |
 | 5–7 | Wave terrain, string machine, chiptune | Pending |
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
-| 9–12 | Waveshaping, FM, grain, additive | Sine building block only |
+| 9–12 | Waveshaping, FM, grain, additive | Two-operator FM DSP subset added; other engines pending |
 | 13–15 | Wavetable, chord, speech | Pending |
 | 16–20 | Swarm, noise, particle, string, modal | Existing generic models are not proof of upstream ports |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
@@ -101,3 +101,17 @@ The ADSR, MIDI voice allocation, and polyphony are ROVE adaptations rather than
 original Plaits voice/LPG behavior. Runtime registry and the ROVE Analog release-1 cartridge are implemented.
 The catalogue gate requires its presence and audition; the processor's fixed
 instance storage is included in logical resource admission. No timing guarantee or upstream reference pass is claimed.
+
+### Phase distortion and two-operator FM batch
+
+The pinned `engine2/phase_distortion_engine.cc` and `engine/fm_engine.cc`
+signal paths are ported to shared DSP. Both expose MAIN and AUX with parameter
+ramps. The FM implementation retains the 130 explicit ratio-table entries
+and four FIR coefficients, fixed-point carrier/modulator/sub phases, signed
+feedback modes and 4x oversampling. Phase distortion adds phase output to the
+existing variable-shape oscillator and uses synced/free-running paths with
+2x oversampling and the upstream two-sample average. Intentional adaptations:
+actual configured sample rate, bounded phase/PWM handling, explicit signed
+phase wrapping and zero-initialized FIR memory. Runtime registration,
+cartridges, allocator checks and independent C++ reference comparisons remain
+pending. No full voice or original firmware parity is claimed.
