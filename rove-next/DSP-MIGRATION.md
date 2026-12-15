@@ -475,3 +475,39 @@ canonical round trips, isolated audition, distinct custom sounds and host
 partition independence. No changes to dependencies or harness policies.
 Formatting, compilation, Clippy, allocation/timing and numerical parity
 remain unverified in this session.
+
+### External clock and sample-timed triggers
+
+The transport now exposes a sample-timestamped MIDI realtime clock
+observer for Start, Continue, Stop and 24-PPQN Clock. It estimates tempo
+from accepted intervals (20–300 BPM), reports lock after three intervals,
+preserves position on Continue, and reports missing clock rather than
+inventing pulses. Its running flag records transport intent, not clock
+presence. No physical MIDI device or wall-clock dependency is introduced.
+
+The trusted runtime can deliver up to 64 sorted note events with
+sample offsets and explicit destination IDs per preview block. It
+validates event bounds, ordering, note fields and target capabilities
+before rendering. Only destination processors are split at the event
+boundaries; other processors, signal modulation and routing retain
+their existing block cadence. Individual Plaits engines retain their
+internal 12-frame DSP cadence where applicable, so the final synthesis
+response can be internally quantized.
+
+A bounded clock-route adapter maps divided clock pulses to note gates
+on channel 3 (separate from the preview performance and Foundry buses).
+Gate width is measured in samples; pending note-off crosses block
+boundaries and completes even when the external clock disappears, as
+long as contiguous blocks continue rendering. Stop releases the gate
+immediately. Explicit cleanup is required before abandoning the route.
+A route currently controls one target; multiple-target timed notes are
+supported by the underlying host. External notes/clock and running
+internal Foundry rhythm are mutually exclusive in this first slice.
+
+Added tests for clock tempo, transport semantics, loss/relock,
+transactional event rejection, gate division, block partitioning and
+host target isolation. Physical MIDI/CV input, external clock slaving
+of the internal sequencer, desktop controls and persistent route
+configuration are not implemented by this batch. The Rust compiler
+is not available in the execution environment; the unchanged full
+quality harness and audio regressions remain to be run.
