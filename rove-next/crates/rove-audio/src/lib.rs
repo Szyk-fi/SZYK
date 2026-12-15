@@ -25,6 +25,7 @@ pub mod sample;
 pub mod sample_player;
 pub mod scratch;
 pub mod signal_graph;
+pub mod spectral_effect;
 pub mod spectrum;
 pub mod stereo_delay;
 pub mod stft;
