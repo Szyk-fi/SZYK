@@ -6,6 +6,7 @@ use crate::{
     registry::Registry,
 };
 
+pub mod stream;
 pub mod view;
 
 const PACKAGES: [(&str, u32, &str); 7] = [

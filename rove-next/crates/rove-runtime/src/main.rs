@@ -8,6 +8,7 @@ mod host_cli;
 mod media_cli;
 mod preview_cli;
 mod sample_cli;
+mod super_cli;
 use rove_runtime::builtins;
 use std::process::ExitCode;
 
@@ -41,6 +42,7 @@ fn main() -> ExitCode {
             "preview" => preview_cli::run(&registry, rest),
             "sample" => sample_cli::run(rest),
             "media" => media_cli::run(rest),
+            "super" => super_cli::run(&registry, rest),
             _ => Err(format!(
                 "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                 cartridge_cli::USAGE,
