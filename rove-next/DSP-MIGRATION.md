@@ -91,3 +91,12 @@ permits 1–128 frames per call instead of the firmware's usual 12-frame block;
 exact reference behavior at matching block sizes still requires comparison.
 No full Plaits voice/LPG, runtime registration or independent reference
 comparison is claimed.
+
+### ROVE audio adapter
+
+The VA variant 2 signal paths now have a four-voice SDK Processor adapter in
+rove-audio. MAIN and AUX map to separate output planes. Per-sample rendering
+and external sample-counted ramps preserve SDK block partition independence.
+The ADSR, MIDI voice allocation, and polyphony are ROVE adaptations rather than
+original Plaits voice/LPG behavior. Runtime registry and cartridge publication
+are pending. No timing guarantee or upstream reference pass is claimed.

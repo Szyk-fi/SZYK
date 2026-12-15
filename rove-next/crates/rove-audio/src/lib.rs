@@ -18,6 +18,7 @@ pub mod morph_effect;
 pub mod output;
 pub mod oversample;
 pub mod phase_instrument;
+pub mod plaits_va;
 pub mod program;
 pub mod reference_render;
 pub mod reference_synth;
