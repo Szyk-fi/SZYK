@@ -41,40 +41,35 @@ struct AuthorEditor: View {
                     case 5: dspProgram
                     default: review
                     }
-                }.frame(width: 600, alignment: .leading)
+                }.frame(width: 496, alignment: .leading)
             }.disabled(busy)
             Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             if busy { ProgressView().controlSize(.small) }
             ScrollView(.horizontal, showsIndicators: true) {
-                ScrollView(.horizontal, showsIndicators: true) {
                 Picker("Page", selection: $page) {
-                Text("IDENTITY").tag(0)
-                Text("PAGES & CONTROLS").tag(1)
-                Text("ACTIONS").tag(2)
-                Text("ARTWORK").tag(4)
-                if draft.engine.id == "program_stereo" { Text("DSP").tag(5) }
-                Text("TEST & EXPORT").tag(3)
-                }.pickerStyle(.segmented).fixedSize(horizontal: true, vertical: false).disabled(busy)
-            }
-            ScrollView(.horizontal, showsIndicators: true) {
+                    Text("IDENTITY").tag(0)
+                    Text("PAGES & CONTROLS").tag(1)
+                    Text("ACTIONS").tag(2)
+                    Text("ARTWORK").tag(4)
+                    if draft.engine.id == "program_stereo" { Text("DSP").tag(5) }
+                    Text("TEST & EXPORT").tag(3)
+                }.pickerStyle(.segmented).fixedSize(horizontal: true, vertical: false)
+            }.disabled(busy)
             ScrollView(.horizontal, showsIndicators: true) {
                 HStack {
-                Button("CLOSE") { player?.stop(); dismiss() }.disabled(busy)
-                Button("OPEN SOURCE") { openSource() }.disabled(busy)
-                Spacer()
-                Button("STOP SOUND") { player?.stop(); player = nil }
-                Button("CHECK") { run("check") }.disabled(busy || draft.source() == nil)
-                Button("AUDITION") { run("audition") }.disabled(busy || draft.source() == nil)
-                Button("EXPORT") { export() }
-                    .buttonStyle(.borderedProminent).disabled(busy || draft.source() == nil)
-                }.font(.system(size: 12, design: .monospaced)).fixedSize(horizontal: true, vertical: false)
-            }
-                .fixedSize(horizontal: true, vertical: false)
+                    Button("CLOSE") { player?.stop(); dismiss() }.disabled(busy)
+                    Button("OPEN SOURCE") { openSource() }.disabled(busy)
+                    Button("STOP SOUND") { player?.stop(); player = nil }
+                    Button("CHECK") { run("check") }.disabled(busy || draft.source() == nil)
+                    Button("AUDITION") { run("audition") }.disabled(busy || draft.source() == nil)
+                    Button("EXPORT") { export() }
+                        .buttonStyle(.borderedProminent).disabled(busy || draft.source() == nil)
+                }.font(.system(size: 12, design: .monospaced))
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
         .padding(12)
-        .frame(minWidth: 0, idealWidth: 520, maxWidth: .infinity,
-               minHeight: 0, idealHeight: 460, maxHeight: .infinity)
+        .frame(width: 520, height: 460, alignment: .topLeading)
         .background(Color.black)
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(busy)
