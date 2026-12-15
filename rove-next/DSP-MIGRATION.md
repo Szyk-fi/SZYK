@@ -55,7 +55,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
-| 16–20 | Swarm, noise, particle, string, modal | Existing generic models are not proof of upstream ports |
+| 16–20 | Swarm, noise, particle, string, modal | Swarm and noise DSP subsets; particle, string and modal pending |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
 
 The sine batch preserves all 641 explicit binary32 samples from
@@ -189,3 +189,13 @@ and allocated in prepare, moved between parked and active slots without
 allocation or deallocation during note/render callbacks. Admission counts the
 fixed adapter and four model-specific heap payloads, excluding allocator
 metadata. No independent C++ reference or Rust harness pass is claimed.
+
+### Swarm and clocked noise
+
+Pinned swarm_engine.h/.cc and noise_engine.cc, clocked_noise.h: eight
+ranked saw/sine grain voices with burst/glissando behavior, dual sample-and-hold
+noise clocks with BLEP and white-noise crossfade, three retunable SVFs,
+LP/BP/inverted-HP morph and dual-band auxiliary. Local random streams replace
+the upstream global generator. Accurate tangent coefficients retain the source
+binary32 values; resonance up to 2048 is supported, and cutoff is bounded.
+Runtime cartridge registration and independent reference checks remain pending.

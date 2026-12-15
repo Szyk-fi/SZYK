@@ -59,6 +59,31 @@ pub fn dirty_tan(f: f32) -> Option<f32> {
     Some(f * (core::f32::consts::PI + a * f * f))
 }
 
+/// Upstream accurate tangent polynomial, restricted to sub-Nyquist input.
+pub fn accurate_tan(f: f32) -> Option<f32> {
+    if !(0.0..=0.49).contains(&f) {
+        return None;
+    }
+    let [a, b, c, d, e] = [
+        f32::from_bits(0x4125_5da9),
+        f32::from_bits(0x4223_4865),
+        f32::from_bits(0x4321_348f),
+        f32::from_bits(0x42ac_ec90),
+        f32::from_bits(0x452e_fe23),
+    ];
+    let f2 = f * f;
+    Some(f * (core::f32::consts::PI + f2 * (a + f2 * (b + f2 * (c + f2 * (d + f2 * e))))))
+}
+
+/// Dirty polynomial as used by the particle engine beyond the optimized range.
+pub fn dirty_tan_extended(f: f32) -> Option<f32> {
+    if !(0.0..=0.49).contains(&f) {
+        return None;
+    }
+    let a = f32::from_bits(0x4139_57d7);
+    Some(f * (core::f32::consts::PI + a * f * f))
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct OnePole {
     g: f32,
@@ -120,7 +145,7 @@ pub struct Outputs {
 
 impl Svf {
     pub fn new(g: f32, resonance: f32) -> Option<Self> {
-        if !(0.0..=100.0).contains(&g) || !(0.01..=100.0).contains(&resonance) {
+        if !(0.0..=100.0).contains(&g) || !(0.01..=2048.0).contains(&resonance) {
             return None;
         }
         let r = 1.0 / resonance;
@@ -132,6 +157,17 @@ impl Svf {
             s1: 0.0,
             s2: 0.0,
         })
+    }
+
+    /// Retune without resetting filter memory.
+    pub fn set_g_q(&mut self, g: f32, resonance: f32) -> bool {
+        if !(0.0..=100.0).contains(&g) || !(0.01..=2048.0).contains(&resonance) {
+            return false;
+        }
+        self.g = g;
+        self.r = 1.0 / resonance;
+        self.h = 1.0 / (1.0 + self.r * g + g * g);
+        true
     }
 
     pub fn tick(&mut self, input: f32) -> Option<Outputs> {
