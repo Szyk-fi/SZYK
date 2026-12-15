@@ -36,6 +36,13 @@ extension AuthorDraft {
             while i < lines.count && lines[i] != "ui" { i += 1 }
             draft.programText = lines[start..<i].joined(separator: "\n")
         }
+        if i < lines.count, lines[i] == "bank" {
+            guard i + 2 < lines.count, draft.programText.isEmpty else { return nil }
+            let text = lines[i+1...i+2].joined(separator: "\n") + "\n"
+            guard let asset = AuthorAsset.decode(text, engine: engine.id) else { return nil }
+            draft.bankText = asset.text
+            i += 3
+        }
         // V1 sources are reopened with a generated Main page.
         if i == lines.count { return draft.source() == nil ? nil : draft }
         guard lines[i] == "ui", i + 1 < lines.count,
