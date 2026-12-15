@@ -23,6 +23,7 @@ pub mod modulation;
 pub mod msfa;
 pub mod oscillator;
 pub mod output;
+pub mod phase_distortion;
 pub mod pitch;
 pub mod reverb;
 pub mod stmlib;
