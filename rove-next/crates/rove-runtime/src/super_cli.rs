@@ -7,9 +7,28 @@ use rove_runtime::{
 };
 use std::path::Path;
 
-pub const USAGE: &str = "super <describe|stream> STORE";
+pub const USAGE: &str = "super <describe|stream> STORE | super slots | super <plaits-describe|plaits-stream> STORE SLOTS";
 
 pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
+    use rove_runtime::super_synth::{plaits, plaits_stream};
+    if matches!(args, [cmd] if cmd == "slots") {
+        for (index, slot) in plaits::SLOTS.iter().enumerate() {
+            let state = registry.defaults(slot.engine).map_err(|e| format!("{e:?}"))?;
+            println!("slot\t{index}\t{}\t{}", slot.package, state.descriptor().name);
+        }
+        return Ok(());
+    }
+    if let [command, root, selection] = args {
+        let store = Store::open(Path::new(root)).map_err(|e| format!("{e:?}"))?;
+        let slots = plaits_stream::parse_slots(selection).map_err(|e| format!("{e:?}"))?;
+        let session = plaits_stream::Session::new(registry, &store, &slots).map_err(|e| format!("{e:?}"))?;
+        return match command.as_str() {
+            "plaits-describe" => session.describe().map_err(|e| format!("{e:?}")),
+            "plaits-stream" => stream::serve(session, std::io::stdin().lock(), std::io::stdout().lock())
+                .map_err(|e| format!("{e:?}")),
+            _ => Err(USAGE.into()),
+        };
+    }
     let [command, root] = args else {
         return Err(USAGE.into());
     };
