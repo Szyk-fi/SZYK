@@ -137,3 +137,21 @@ Next implementation order: exact safe Hermite LUT and delay interpolation,
 allpass, semitone conversion and bounded scratch contract, then variable
 shape/sync oscillators. Keep full-module reference comparisons separate.
 No runtime code, dependencies or policy changes in this compatibility slice.
+
+## Cubic interpolation and allpass slice
+
+Source: pinned stmlib `dsp/dsp.h` (InterpolateHermite, copyright 2012)
+and `dsp/delay_line.h` (ReadHermite and Allpass, copyright 2014),
+Emilie Gillet, MIT; notice retained in stmlib.rs. The shared cubic helper
+uses the upstream f32 polynomial order. LUT coordinates are explicitly in
+samples, with checked guard taps; callers translate normalized phase.
+The delay cursor reads before writing and only accepts 2..=len-2 for
+four-tap Hermite so all taps are causal. The integer allpass uses the
+upstream feedback sign and requires a finite coefficient of magnitude
+below one. Invalid controls do not advance the cursor. Linear-delay
+semantics are unchanged. No allocation, FFI or new dependency is added.
+
+Regression tests cover cubic values, guard boundaries, fractional impulse
+and wrap, allpass impulse sign and energy, and rejected controls. Native
+Rust compilation and full harness verification remain required. These
+are analytic primitive tests, not full module reference renders.

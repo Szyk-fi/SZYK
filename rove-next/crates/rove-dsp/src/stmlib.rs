@@ -1,4 +1,4 @@
-// Copyright 2012, 2015, 2017, 2019 Emilie Gillet.
+// Copyright 2012, 2014, 2015, 2017, 2019 Emilie Gillet.
 // Rust adaptations for SZYK ROVE; original MIT notice retained.
 //
 // Author: Emilie Gillet (emilie.o.gillet@gmail.com)
@@ -248,4 +248,39 @@ impl Interpolator {
         let value = self.value + self.increment * t;
         value.is_finite().then_some(value)
     }
+}
+
+/// Four-point cubic Hermite interpolation in upstream f32 operation order.
+/// The central samples are x0 and x1; fraction is in [0, 1].
+pub fn hermite(samples: [f32; 4], fraction: f32) -> Option<f32> {
+    if !(0.0..=1.0).contains(&fraction) || !samples.iter().all(|x| x.is_finite()) {
+        return None;
+    }
+    let [xm1, x0, x1, x2] = samples;
+    let c = (x1 - xm1) * 0.5;
+    let v = x0 - x1;
+    let w = c + v;
+    let a = w + v + (x2 - x0) * 0.5;
+    let b_neg = w + a;
+    let result = (((a * fraction) - b_neg) * fraction + c) * fraction + x0;
+    result.is_finite().then_some(result)
+}
+
+/// Sample-index coordinates, not normalized phase. The caller supplies
+/// a preceding guard sample and two following samples for every legal cell.
+pub fn hermite_lut(table: &[f32], position: f32) -> Option<f32> {
+    if !position.is_finite() || position < 1.0 || position >= table.len() as f32 {
+        return None;
+    }
+    let index = position as usize;
+    let fraction = position - index as f32;
+    hermite(
+        [
+            *table.get(index.checked_sub(1)?)?,
+            *table.get(index)?,
+            *table.get(index.checked_add(1)?)?,
+            *table.get(index.checked_add(2)?)?,
+        ],
+        fraction,
+    )
 }
