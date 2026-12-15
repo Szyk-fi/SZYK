@@ -12,6 +12,7 @@ pub mod cartridge_art;
 pub mod cartridge_preset;
 pub mod cartridge_store;
 pub mod cartridge_ui;
+pub mod clock_route;
 pub mod combined_session;
 pub mod fm_app;
 pub mod fm_bank;
