@@ -57,10 +57,8 @@ struct AuthorAssetEditor: View {
                 if let asset { terrainPanel(asset) }
             } else if fm {
                 if let asset { fmPanel(asset) }
-            } else if let asset {
-                Text(asset.header + " • " + String(asset.bytes.count) + " bytes").font(.caption)
-                Text("Use the asset speech command to assemble ordered words and gaps, then open the resulting asset here.")
-                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                SpeechPhraseEditor(bankText: $draft.bankText, message: $message)
             }
             if asset == nil { Text("No custom asset attached.").foregroundStyle(.secondary) }
         }.disabled(busy)
