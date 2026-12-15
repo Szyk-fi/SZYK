@@ -27,6 +27,7 @@
 //! Tides 2 ramp_generator.h and ramp_shaper.h (eurorack f4cfa769...).
 //! Explicit per-sample inputs; audio-range anti-aliasing and LUT shaping
 //! belong to separate layers. No global mutable state.
+pub mod luts;
 pub mod ratios;
 
 use crate::stmlib::Gate;
