@@ -62,5 +62,6 @@ The sine batch preserves all 641 explicit binary32 samples from
 `plaits/resources.cc`, and ports interpolated, raw and phase-modulated lookup
 from `plaits/dsp/oscillator/sine_oscillator.h`. The oscillator exposes
 per-sample frequency and quadrature rather than the original block renderer;
-parameter ramps, magic-circle oscillator and complete voice behavior remain
-pending. No independent C++ reference render has yet been executed.
+the magic-circle oscillator now additionally provides explicit block-rate
+normalization and interpolated frequency/amplitude. LUT oscillator block ramps
+and complete voice behavior remain pending. No independent C++ reference render has yet been executed.

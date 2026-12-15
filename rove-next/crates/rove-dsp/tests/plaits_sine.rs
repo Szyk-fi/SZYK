@@ -28,3 +28,22 @@ fn oscillator_instances_and_invalid_input() {
     assert_eq!(sin, 0.0);
     assert_eq!(cos, 0.5);
 }
+
+#[test]
+fn magic_circle_block_and_attenuation() {
+    use rove_dsp::plaits::sine::FastSine;
+    let mut oscillator = FastSine::default();
+    assert!(oscillator.begin_block(0.01, 1.0, 0).is_none());
+    {
+        let mut block = oscillator.begin_block(0.0, 1.0, 2).expect("block");
+        assert_eq!(block.tick(), Some((1.0, (0.5, 0.0))));
+        assert_eq!(block.tick(), Some((1.0, (1.0, 0.0))));
+        assert_eq!(block.tick(), None);
+    }
+    {
+        let mut block = oscillator.begin_block(0.25, 1.0, 1).expect("block");
+        let (raw, (x, y)) = block.tick().expect("sample");
+        assert!(raw.is_finite());
+        assert_eq!((x, y), (0.0, 0.0));
+    }
+}

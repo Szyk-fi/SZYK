@@ -105,3 +105,75 @@ impl SineOscillator {
         ))
     }
 }
+
+/// Plaits magic-circle oscillator. Explicit begin_block preserves upstream
+/// block-rate normalization and interpolation of epsilon and amplitude.
+#[derive(Clone, Copy, Debug)]
+pub struct FastSine {
+    x: f32,
+    y: f32,
+    epsilon: f32,
+    amplitude: f32,
+}
+
+impl Default for FastSine {
+    fn default() -> Self {
+        Self {
+            x: 1.0,
+            y: 0.0,
+            epsilon: 0.0,
+            amplitude: 0.0,
+        }
+    }
+}
+
+pub struct FastSineBlock<'a> {
+    oscillator: &'a mut FastSine,
+    epsilon: crate::stmlib::Interpolator,
+    amplitude: crate::stmlib::Interpolator,
+}
+
+impl FastSine {
+    pub fn begin_block(
+        &mut self,
+        frequency: f32,
+        amplitude: f32,
+        frames: u32,
+    ) -> Option<FastSineBlock<'_>> {
+        if !frequency.is_finite() || frequency < 0.0 || !(-1.0..=1.0).contains(&amplitude) {
+            return None;
+        }
+        let frequency = frequency.min(0.25);
+        let amplitude = amplitude * (1.0 - frequency * 4.0);
+        let f_pi = frequency * core::f32::consts::PI;
+        let target = f_pi * (2.0 - (2.0 * 0.96 / 6.0) * f_pi * f_pi);
+        let epsilon = crate::stmlib::Interpolator::new(self.epsilon, target, frames)?;
+        let amplitude = crate::stmlib::Interpolator::new(self.amplitude, amplitude, frames)?;
+        let norm = self.x * self.x + self.y * self.y;
+        if norm <= 0.5 || norm >= 2.0 {
+            let scale = crate::stmlib::util::rsqrt_carmack(norm)?;
+            self.x *= scale;
+            self.y *= scale;
+        }
+        Some(FastSineBlock {
+            oscillator: self,
+            epsilon,
+            amplitude,
+        })
+    }
+}
+
+impl FastSineBlock<'_> {
+    /// Unscaled normal output and scaled quadrature. The latter can also
+    /// be accumulated by the caller for the upstream additive mode.
+    pub fn tick(&mut self) -> Option<(f32, (f32, f32))> {
+        let e = self.epsilon.advance()?;
+        let a = self.amplitude.advance()?;
+        let o = &mut self.oscillator;
+        o.x += e * o.y;
+        o.y -= e * o.x;
+        o.epsilon = e;
+        o.amplitude = a;
+        Some((o.x, (a * o.x, a * o.y)))
+    }
+}
