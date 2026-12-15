@@ -1,5 +1,8 @@
 //! Source-pinned Plaits DSP building blocks, not a complete voice firmware.
 pub mod additive;
+pub mod chord;
+pub mod chord_bank;
+pub mod divide_down;
 pub mod fm;
 mod fm_tables;
 mod fold_tables;

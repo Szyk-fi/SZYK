@@ -156,3 +156,13 @@ wave maps and independent reference renders remain pending. ROVE Wave Atlas
 release 1 is registered and mandatory in catalogue tests. Wavetable control
 prefiltering uses the fixed 12-frame internal cadence, independent of host
 block sizes, with at most 11 samples of control latency.
+
+### Chord synthesis batch
+
+Pinned chord_bank.cc, chord_engine.cc, string_synth_oscillator.h and
+wavetable_oscillator.h are implemented as a shared DSP subset: 11 default
+chords, hysteretic selection, continuous five-voice inversion, root mask,
+eight divide-down registrations, 15 original integrated wave selections,
+and per-voice crossfades. The divide-down oscillator is independently
+reusable. The alternate compile-time chord bank and independent upstream
+reference renders are pending. Runtime integration is pending.
