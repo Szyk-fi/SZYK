@@ -3,7 +3,7 @@ import Foundation
 // Distinct input owners prevent a keyboard release from cancelling a MIDI
 // note or latched pad at the same pitch. The simulator merges to one channel.
 struct PerformanceState {
-    private var pads: Set<Int> = []
+    private var pads: [Int: UInt8] = [:]
     private var keyboard: [UInt16: Int] = [:]
     private var midi: [Int: UInt8] = [:]
 
@@ -14,7 +14,7 @@ struct PerformanceState {
 
     var notes: [Int: UInt8] {
         var result: [Int: UInt8] = [:]
-        for key in pads { result[key] = 110 }
+        for (key, velocity) in pads { result[key] = velocity }
         for key in keyboard.values { result[key] = max(result[key] ?? 0, 100) }
         for (address, velocity) in midi {
             let key = address % 128
@@ -32,7 +32,16 @@ struct PerformanceState {
 
     mutating func togglePad(_ key: Int) {
         guard (0...127).contains(key) else { return }
-        if pads.contains(key) { pads.remove(key) } else { pads.insert(key) }
+        if pads[key] != nil { pads.removeValue(forKey: key) } else { pads[key] = 110 }
+    }
+
+    /// Replace only the pad owner; keyboard and MIDI notes remain independent.
+    @discardableResult
+    mutating func setPad(_ key: Int, velocity: UInt8) -> Bool {
+        guard (0...127).contains(key), velocity <= 127 else { return false }
+        if velocity == 0 { pads.removeValue(forKey: key) }
+        else { pads[key] = velocity }
+        return true
     }
 
     mutating func keyDown(_ code: UInt16, base: Int) -> Bool {
