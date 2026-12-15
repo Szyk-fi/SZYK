@@ -1,0 +1,41 @@
+ROVE-CARTRIDGE 2
+id rove_hi_hat
+release 1
+host 1
+title ROVE Hi-Hat
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+plaits_hi_hat 1
+gain=0.6
+harmonics=0.65
+timbre=0.5
+morph=0.5
+ui
+ROVE-UI 4
+theme magenta
+widget gain knob
+widget harmonics knob
+widget timbre knob
+widget morph knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 610 121d24
+art line 80 350 920 350 37586b
+art meter 90 100 90 500 b6e5fa fft:5
+art meter 210 100 90 500 b6e5fa fft:15
+art meter 330 100 90 500 b6e5fa fft:30
+art meter 450 100 90 500 b6e5fa fft:60
+art meter 570 100 90 500 b6e5fa fft:120
+art meter 690 100 90 500 b6e5fa fft:240
+art meter 810 100 90 500 b6e5fa fft:400
+art bar 80 750 250 140 b6e5fa harmonics
+art bar 375 750 250 140 b6e5fa morph
+art meter 670 750 250 140 b6e5fa peak
+page hat Hi-Hat
+control harmonics
+control timbre
+control morph
+control gain
+end
+end-ui

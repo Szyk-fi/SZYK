@@ -56,7 +56,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
 | 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; modal DSP/cartridge implementation; physical string DSP/cartridge implementation |
-| 21–23 | Bass drum, snare drum, hi-hat | Pending |
+| 21–23 | Bass drum, snare, hi-hat | DSP/cartridge implementations; qualification pending |
 
 The sine batch preserves all 641 explicit binary32 samples from
 `plaits/resources.cc`, and ports interpolated, raw and phase-modulated lookup
@@ -279,3 +279,18 @@ analog and synthetic outputs; MIDI pitch follows the existing synth adapter.
 Both are included in required catalogue coverage and partition/retrigger
 regression tests. Continuous unpatched excitation remains a DSP API.
 Compilation and reference comparison have not been verified.
+
+### Snare and hi-hat synthesis
+
+Pinned analog_snare_drum.h, synthetic_snare_drum.h, hi_hat.h and engine wrappers:
+five analog shell resonators, clipped excitation, filtered noise; coupled
+1:1.47 synthetic drum oscillators with 40–70 ms noise hold, independent decay
+and FM. Hi-hat MAIN uses six fixed-point square sources and Swing VCA; AUX
+uses three square/saw ring-mod pairs and two-stage decay. Both retain clocked
+noise mix and post high-pass. Runtime cartridges ROVE Snare Drum and ROVE Hi-Hat
+use the prepared four-voice MIDI adapter with 12-frame strike scheduling.
+Explicit sample-rate scaling, bounded Q/cutoff and per-instance RNG are ROVE
+adaptations. Synthetic snare's alternating low-level decay uses persistent
+sample parity; ring-mod controls use the existing per-sample oscillator.
+Sustain is a DSP-only path. Added regression tests, not executed. Previous
+CI failed on Linux and macOS; log retrieval returned 404. No harness change.

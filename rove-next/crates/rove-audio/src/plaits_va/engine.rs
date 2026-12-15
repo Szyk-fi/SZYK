@@ -7,16 +7,18 @@ use rove_dsp::plaits::{
     chord::Chord,
     fm::Fm,
     grain::Grain,
+    hi_hat::HiHat,
     modal::Modal,
     noise::Noise,
     particle::Particles,
     phase_distortion::PhaseDistortion,
+    snare_drum::SnareDrum,
     string_engine::StringEngine,
     string_machine::StringMachine,
     swarm::Swarm,
     virtual_analog::{Parameters, VirtualAnalog},
-    wavetable::Wavetable,
     waveshaping::Waveshaping,
+    wavetable::Wavetable,
 };
 
 // Engines are allocated exclusively during prepare, then moved between active
@@ -38,6 +40,8 @@ pub(super) enum Engine {
     Modal(Box<Modal>),
     PhysicalString(Box<StringEngine>),
     BassDrum(Box<BassDrum>),
+    HiHat(Box<HiHat>),
+    SnareDrum(Box<SnareDrum>),
 }
 
 impl Engine {
@@ -61,6 +65,8 @@ impl Engine {
             Model::Modal => Modal::new(rate).map(Box::new).map(Self::Modal),
             Model::PhysicalString => StringEngine::new(rate).map(Box::new).map(Self::PhysicalString),
             Model::BassDrum => BassDrum::new(rate).map(Box::new).map(Self::BassDrum),
+            Model::HiHat => HiHat::new(rate).map(Box::new).map(Self::HiHat),
+            Model::SnareDrum => SnareDrum::new(rate).map(Box::new).map(Self::SnareDrum),
         }
     }
 
@@ -82,6 +88,8 @@ impl Engine {
             Self::Modal(engine) => **engine = Modal::new(rate)?,
             Self::PhysicalString(engine) => **engine = StringEngine::new(rate)?,
             Self::BassDrum(engine) => **engine = BassDrum::new(rate)?,
+            Self::HiHat(engine) => **engine = HiHat::new(rate)?,
+            Self::SnareDrum(engine) => **engine = SnareDrum::new(rate)?,
         }
         Some(())
     }
@@ -111,6 +119,8 @@ impl Engine {
             Self::Modal(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
             Self::PhysicalString(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
             Self::BassDrum(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
+            Self::HiHat(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
+            Self::SnareDrum(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
         }
     }
 }
@@ -134,6 +144,8 @@ impl Model {
             Self::Modal => core::mem::size_of::<Modal>(),
             Self::PhysicalString => core::mem::size_of::<StringEngine>(),
             Self::BassDrum => core::mem::size_of::<BassDrum>(),
+            Self::HiHat => core::mem::size_of::<HiHat>(),
+            Self::SnareDrum => core::mem::size_of::<SnareDrum>(),
         }
     }
 }

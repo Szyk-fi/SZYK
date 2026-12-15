@@ -43,6 +43,8 @@ pub enum Model {
     Modal,
     PhysicalString,
     BassDrum,
+    SnareDrum,
+    HiHat,
 }
 
 struct Voice {
@@ -71,6 +73,8 @@ impl Voice {
                 | Engine::Modal(_)
                 | Engine::PhysicalString(_)
                 | Engine::BassDrum(_)
+                | Engine::SnareDrum(_)
+                | Engine::HiHat(_)
         ) {
             // Fixed internal 12-frame cadence for block-rate spectral updates.
             // New parameters take effect at the next internal block boundary.

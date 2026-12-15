@@ -20,6 +20,8 @@ pub const CHIP_ID: &str = "plaits_chiptune";
 pub const MODAL_ID: &str = "plaits_modal";
 pub const PHYSICAL_STRING_ID: &str = "plaits_string";
 pub const BASS_DRUM_ID: &str = "plaits_bass_drum";
+pub const HAT_ID: &str = "plaits_hi_hat";
+pub const SNARE_ID: &str = "plaits_snare_drum";
 pub const PARTICLE_ID: &str = "plaits_particle";
 pub const NOISE_ID: &str = "plaits_noise";
 pub const SWARM_ID: &str = "plaits_swarm";
@@ -282,6 +284,36 @@ static BASS_DRUM: Descriptor = Descriptor {
     ],
 };
 
+static SNARE: Descriptor = Descriptor {
+    id: SNARE_ID,
+    name: "ROVE Snare Drum",
+    version: 1,
+    category: Category::Instrument,
+    note_input: true,
+    audio_input: false,
+    controls: &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Snappy"),
+        control(TIMBRE, "timbre", "Tone / FM"),
+        control(MORPH, "morph", "Decay"),
+    ],
+};
+
+static HAT: Descriptor = Descriptor {
+    id: HAT_ID,
+    name: "ROVE Hi-Hat",
+    version: 1,
+    category: Category::Instrument,
+    note_input: true,
+    audio_input: false,
+    controls: &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Noise"),
+        control(TIMBRE, "timbre", "Metal Tone"),
+        control(MORPH, "morph", "Decay"),
+    ],
+};
+
 pub(crate) fn model_for_id(id: &str) -> Option<Model> {
     Some(match id {
         ID => Model::Analog,
@@ -300,6 +332,8 @@ pub(crate) fn model_for_id(id: &str) -> Option<Model> {
         MODAL_ID => Model::Modal,
         PHYSICAL_STRING_ID => Model::PhysicalString,
         BASS_DRUM_ID => Model::BassDrum,
+        HAT_ID => Model::HiHat,
+        SNARE_ID => Model::SnareDrum,
         _ => return None,
     })
 }
@@ -317,7 +351,7 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     for descriptor in [
         &DESCRIPTOR, &FM, &PD, &WS, &ADD, &GRAIN, &WT, &CHORD, &STRINGS, &CHIP, &SWARM,
-        &NOISE, &PARTICLE, &MODAL, &PHYSICAL_STRING, &BASS_DRUM,
+        &NOISE, &PARTICLE, &MODAL, &PHYSICAL_STRING, &BASS_DRUM, &SNARE, &HAT,
     ] {
         registry.register(Entry {
             descriptor,
