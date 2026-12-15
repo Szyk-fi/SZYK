@@ -27,6 +27,7 @@ pub mod output;
 pub mod phase_distortion;
 pub mod physical_excitation;
 pub mod pitch;
+pub mod plaits;
 pub mod reverb;
 pub mod stmlib;
 pub mod variable_shape;

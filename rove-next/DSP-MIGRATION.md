@@ -8,7 +8,7 @@ separate from software acceptance. A similar algorithm is not an upstream port.
 | Family | Pinned source | Existing implementation | Remaining evidence |
 | --- | --- | --- | --- |
 | stmlib | e3bd7c9cc00e4364166f9905c0509b6ffd0535ec | Random, gate, hysteresis, BLEP, interpolation; utility, pitch LUT, DC blocker, OnePole, SVF subsets | Independent C++ vectors and remaining primitive inventory |
-| Plaits | eurorack f4cfa769 | Variable-shape oscillator audio subset | Complete engine inventory, auxiliary outputs, controls and reference renders |
+| Plaits | eurorack f4cfa7697095a28d292bff758beb51deb49b5a86 | Variable-shape oscillator audio subset; pinned sine LUT and phase-modulation primitive | Complete engine inventory, auxiliary outputs, controls and reference renders |
 | MSFA | f67d41d313b7dc85f6fb99e79e515cc9d208cfff | Patch decoding, FM, envelopes, LFO, voice and poly modules | Per-algorithm reference renders and full patch behavior |
 
 Source declarations are taken from the current Rust headers; they do not
@@ -42,3 +42,25 @@ distribution obligations and dependency policy require review before import.
 ### Phase 1B primitive batch
 
 Pinned stmlib `dsp/dsp.h`, `dsp/rsqrt.h`, `dsp/units.h`, `dsp/units.cc` and `dsp/filter.h` were inspected. The new Rust modules retain the original MIT notices. Each pitch table preserves the 256 explicit upstream binary32 values; the declared 257th implicit zero is deliberately excluded. Input bounds, explicit error returns, and per-instance state are intentional adaptations. Filters currently expose supplied coefficients and the dirty tangent approximation; the remaining frequency approximations and filter variants are not claimed. No full module parity or independent upstream reference execution is asserted.
+
+### Plaits engine inventory and sine batch
+
+The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slots share one implementation but select different patch banks.
+
+| Slots (zero-based) | Upstream engine | ROVE source-port status |
+| --- | --- | --- |
+| 0–1 | Virtual analog VCF, phase distortion | Not established |
+| 2–4 | Six-op FM (three banks) | MSFA exists; Plaits engine parity not established |
+| 5–7 | Wave terrain, string machine, chiptune | Pending |
+| 8 | Virtual analog | Variable-shape primitive subset only |
+| 9–12 | Waveshaping, FM, grain, additive | Sine building block only |
+| 13–15 | Wavetable, chord, speech | Pending |
+| 16–20 | Swarm, noise, particle, string, modal | Existing generic models are not proof of upstream ports |
+| 21–23 | Bass drum, snare drum, hi-hat | Pending |
+
+The sine batch preserves all 641 explicit binary32 samples from
+`plaits/resources.cc`, and ports interpolated, raw and phase-modulated lookup
+from `plaits/dsp/oscillator/sine_oscillator.h`. The oscillator exposes
+per-sample frequency and quadrature rather than the original block renderer;
+parameter ramps, magic-circle oscillator and complete voice behavior remain
+pending. No independent C++ reference render has yet been executed.
