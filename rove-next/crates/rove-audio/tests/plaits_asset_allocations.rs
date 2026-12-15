@@ -73,3 +73,41 @@ fn prepared_assets_do_not_allocate_in_note_or_audio_processing() {
         assert_eq!(allocations.bytes_total, 0, "allocated bytes in {model:?}");
     }
 }
+
+#[test]
+fn prepared_phrase_retriggers_without_allocating_or_redecoding() {
+    let word = speech_packet();
+    let mut phrase = vec![2];
+    for gap in [4, 0] {
+        phrase.push(gap);
+        phrase.extend_from_slice(&(word.len() as u16).to_le_bytes());
+        phrase.extend_from_slice(&word);
+    }
+    let mut instrument = Instrument::with_model(Model::Speech);
+    assert!(instrument.set_speech_phrase(&phrase));
+    assert!(!instrument.set_speech_phrase(&phrase[..phrase.len() - 1]));
+    instrument.prepare(TARGET).expect("prepare");
+    assert!(!instrument.set_speech_phrase(&phrase));
+    let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
+    let _ = measure(|| {});
+    let allocations = measure(|| {
+        for _ in 0..2 {
+            assert!(instrument.note(NoteEvent::On {
+                channel: 0,
+                key: 60,
+                velocity: 127,
+            }));
+            let mut energy = 0.0;
+            for _ in 0..TARGET.sample_rate.div_ceil(128) {
+                l.fill(0.0);
+                r.fill(0.0);
+                instrument.process(&mut l, &mut r);
+                energy += l.iter().map(|s| s * s).sum::<f32>();
+            }
+            assert!(energy > 0.0 && energy.is_finite());
+            assert_eq!(instrument.active_voices(), 0);
+        }
+    });
+    assert_eq!(allocations.count_total, 0);
+    assert_eq!(allocations.bytes_total, 0);
+}
