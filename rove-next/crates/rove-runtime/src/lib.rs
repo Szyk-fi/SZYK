@@ -29,6 +29,7 @@ mod morph_app;
 pub mod patch;
 pub mod pcm_queue;
 mod phase_app;
+mod plaits_va_app;
 pub mod preset;
 mod preview_engine;
 mod program_app;

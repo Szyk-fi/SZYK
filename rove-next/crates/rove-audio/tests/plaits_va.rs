@@ -41,7 +41,11 @@ fn partition_independent_and_two_outputs() {
 fn bounded_voices_and_release() {
     let mut synth = synth();
     for key in 61..70 {
-        assert!(synth.note(NoteEvent::On { channel: 0, key, velocity: 100 }));
+        assert!(synth.note(NoteEvent::On {
+            channel: 0,
+            key,
+            velocity: 100,
+        }));
     }
     assert_eq!(synth.active_voices(), POLYPHONY);
     assert!(synth.note(NoteEvent::AllNotesOff { channel: 0 }));

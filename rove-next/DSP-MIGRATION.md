@@ -98,5 +98,6 @@ The VA variant 2 signal paths now have a four-voice SDK Processor adapter in
 rove-audio. MAIN and AUX map to separate output planes. Per-sample rendering
 and external sample-counted ramps preserve SDK block partition independence.
 The ADSR, MIDI voice allocation, and polyphony are ROVE adaptations rather than
-original Plaits voice/LPG behavior. Runtime registry and cartridge publication
-are pending. No timing guarantee or upstream reference pass is claimed.
+original Plaits voice/LPG behavior. Runtime registry and the ROVE Analog release-1 cartridge are implemented.
+The catalogue gate requires its presence and audition; the processor's fixed
+instance storage is included in logical resource admission. No timing guarantee or upstream reference pass is claimed.

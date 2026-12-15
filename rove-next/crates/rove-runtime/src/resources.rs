@@ -72,6 +72,7 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
         "spectral_effect" => rove_audio::spectral_effect::buffer_bytes(),
         "string_instrument" => rove_audio::string_instrument::buffer_bytes(rate),
         "modal_instrument" => rove_audio::modal_instrument::buffer_bytes(),
+        crate::plaits_va_app::ID => std::mem::size_of::<rove_audio::plaits_va::Instrument>() as u64,
         crate::sample_app::ID => sample_bank_reservation_bytes(),
         _ => 0,
     }

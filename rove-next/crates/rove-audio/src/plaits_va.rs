@@ -118,7 +118,11 @@ impl Processor for Instrument {
             return false;
         }
         match event {
-            NoteEvent::On { channel, key, velocity } => self.start(channel, key, velocity),
+            NoteEvent::On {
+                channel,
+                key,
+                velocity,
+            } => self.start(channel, key, velocity),
             NoteEvent::Off { channel, key } => {
                 self.release(channel, Some(key));
                 true
