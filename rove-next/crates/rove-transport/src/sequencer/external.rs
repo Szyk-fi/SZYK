@@ -41,6 +41,16 @@ impl ExternalSequencer {
         self.lost
     }
 
+    /// Stop the transport immediately and return releases for held notes.
+    pub fn stop(&mut self, out: &mut Events) -> Result<(), Error> {
+        out.len = 0;
+        self.release(0, out)?;
+        let _ = self.clock.receive(self.frame, Message::Stop);
+        self.sequencer.running = false;
+        self.last_pulse = None;
+        Ok(())
+    }
+
     pub fn set_pattern(&mut self, pattern: Pattern) -> Result<(), Error> {
         self.sequencer.set_pattern(pattern)
     }
