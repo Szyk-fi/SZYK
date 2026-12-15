@@ -47,6 +47,7 @@ final class SessionStudioModel: ObservableObject {
     private var recoveryDirty = false
     private var lastRecovery = 0.0
     private var command: String?
+    private var fmLoadCompletion: ((String) -> Void)?
     private var token = UUID()
     private var performance = PerformanceState()
     private var pendingNotes: String?
@@ -156,6 +157,21 @@ final class SessionStudioModel: ObservableObject {
         command = value
         busy = true
         pump()
+    }
+
+    /// One outstanding FM load, completed only after the refreshed host
+    /// snapshot has been validated. A stopped pipe has an unknown outcome.
+    func sendFmLoad(_ value: String, completion: @escaping (String) -> Void) -> Bool {
+        guard running, !busy, fmLoadCompletion == nil else { return false }
+        fmLoadCompletion = completion
+        send(value)
+        return true
+    }
+
+    private func finishFmLoad(_ reply: String) {
+        let completion = fmLoadCompletion
+        fmLoadCompletion = nil
+        completion?(reply)
     }
 
     private func installMidi() {
@@ -314,6 +330,9 @@ final class SessionStudioModel: ObservableObject {
                             self.recoveryDirty = true
                         }
                     }
+                    if command.hasPrefix("fm-load ") {
+                        self.finishFmLoad(rows[0])
+                    }
                     self.pump()
                 } catch { self.stop(); self.status = error.localizedDescription }
             }
@@ -464,6 +483,7 @@ final class SessionStudioModel: ObservableObject {
         visual = nil
         telemetry = ArtTelemetry()
         peak = 0
+        finishFmLoad("")
     }
 }
 
@@ -644,19 +664,22 @@ struct SessionStudio: View {
         }.disabled(!model.running || model.busy)
     }
 
-    private var fmLoadAction: ((FmLibraryVoice) -> Bool)? {
+    private var fmLoadAction: ((FmLibraryVoice, @escaping (FmLoadReply) -> Void) -> Bool)? {
         guard surface == .controls, let target = model.view, target.fm != nil,
               model.strips.contains(where: { $0.id == target.instance && !$0.running }) else { return nil }
-        return { voice in
+        return { voice, completion in
             guard model.running, !model.busy, let current = model.view,
                   current.instance == target.instance, current.generation == target.generation,
                   model.strips.contains(where: { $0.id == target.instance && !$0.running }) else { return false }
+            let command: String
             if let bank = voice.bank, let checksum = voice.checksum {
-                model.send("fm-load \(target.generation) library \(bank) \(checksum) \(voice.index)")
+                command = "fm-load \(target.generation) library \(bank) \(checksum) \(voice.index)"
             } else {
-                model.send("fm-load \(target.generation) factory \(voice.index)")
+                command = "fm-load \(target.generation) factory \(voice.index)"
             }
-            return true
+            return model.sendFmLoad(command) { reply in
+                completion(FmLoadReply.parse(reply, instance: target.instance))
+            }
         }
     }
 

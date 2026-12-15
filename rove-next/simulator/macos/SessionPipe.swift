@@ -107,6 +107,21 @@ struct IntegerControlRange {
     }
 }
 
+/// A load is confirmed only by the exact target-instance acknowledgement.
+enum FmLoadReply: Equatable {
+    case loaded
+    case rejected(String)
+    case uncertain
+
+    static func parse(_ line: String, instance: UInt64) -> Self {
+        if line == "ok fm-loaded \(instance)" { return .loaded }
+        if line.hasPrefix("error "), !line.dropFirst(6).isEmpty {
+            return .rejected(String(line.dropFirst(6)))
+        }
+        return .uncertain
+    }
+}
+
 /// Six-operator potential routing, supplied by the trusted engine.
 struct FmRouting {
     let algorithm: Int

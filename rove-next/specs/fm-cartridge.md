@@ -167,10 +167,25 @@ existing performance-subscription behavior of suspend/resume. Loading does
 not restore the original SysEx name in runtime state.
 
 The native library shows LOAD INTO SUSPENDED only when opened from a focused
-suspended FM editor. It sends a generation-scoped command, closes on dispatch
-(not on confirmation), and the host status reports success or failure.
+suspended FM editor. It sends a generation-scoped command and closes only
+after the refreshed host view is validated and the exact target instance
+acknowledges the load. A rejected request leaves the sheet open with its
+error. A stopped pipe or malformed/mismatched acknowledgement leaves the
+outcome unconfirmed, with instructions to inspect the target before retrying.
 The command participates in automatic recovery. Tests exercise stale focus,
 running and unrelated instances, invalid checksum/index, exact patch capture,
 factory override removal, retained gain and explicit resume. No new
 dependencies or policy changes. Live replacement preserving held notes
 remains a separate feature.
+
+## Native load acknowledgement regression
+
+The library now tracks one in-flight load through the existing session
+command pump. The acknowledgement parser requires exactly `ok fm-loaded ID`
+for the intended instance, distinguishes explicit host rejection from an
+unknown outcome, and clears the pending callback on success or stop. No
+change to Rust state, patch loading semantics, or audio processing. Seven
+acknowledgement cases and the callback signature compiled and passed in a
+standalone Swift check on Linux; the updated native protocol regression is
+included in the existing test script. Full AppKit/SwiftUI compilation and
+the Rust harness are still required; prior CI logs were inaccessible.

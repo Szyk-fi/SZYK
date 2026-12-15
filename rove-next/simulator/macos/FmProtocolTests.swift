@@ -47,6 +47,11 @@ struct FmProtocolTests {
         ] {
             precondition(SessionViewState.parse(invalid) == nil, invalid)
         }
-        print("FM protocol and exact integer stepping verified across \(ranges) ranges")
+        precondition(FmLoadReply.parse("ok fm-loaded 7", instance: 7) == .loaded)
+        precondition(FmLoadReply.parse("error stale focused view", instance: 7) == .rejected("stale focused view"))
+        for invalid in ["ok fm-loaded 8", "ok fm-loaded 7 extra", "ok ok", "error ", ""] {
+            precondition(FmLoadReply.parse(invalid, instance: 7) == .uncertain)
+        }
+        print("FM protocol, load acknowledgements and exact integer stepping verified across \(ranges) ranges")
     }
 }

@@ -389,7 +389,7 @@ struct FmLibraryVoice: Identifiable, Hashable, Sendable {
 struct FmLibraryStudio: View {
     let runtime: String
     let store: String
-    var loadIntoSuspended: ((FmLibraryVoice) -> Bool)? = nil
+    var loadIntoSuspended: ((FmLibraryVoice, @escaping (FmLoadReply) -> Void) -> Bool)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var voices: [FmLibraryVoice] = []
     @State private var selection: FmLibraryVoice.ID?
@@ -482,9 +482,21 @@ struct FmLibraryStudio: View {
                     Button("LOAD INTO SUSPENDED") {
                         guard let voice = selected else { return }
                         player?.stop()
-                        if loadIntoSuspended(voice) {
-                            dismiss()
-                        } else {
+                        busy = true
+                        status = "Waiting for host confirmation…"
+                        let accepted = loadIntoSuspended(voice) { reply in
+                            busy = false
+                            switch reply {
+                            case .loaded:
+                                dismiss()
+                            case .rejected(let reason):
+                                status = "Load rejected: " + reason
+                            case .uncertain:
+                                status = "Load not confirmed. Close and inspect the target before retrying."
+                            }
+                        }
+                        if !accepted {
+                            busy = false
                             status = "Target changed or host busy. Close and reopen the focused library."
                         }
                     }.disabled(busy || selected == nil)
