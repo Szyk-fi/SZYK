@@ -406,3 +406,41 @@ and host partition independence. The tests have not executed in this session;
 Rust formatting, compilation, Clippy, callback allocation, timing, and full
 upstream numerical parity still require the unchanged harness. GUI file
 selection and named patch browsing are not yet exposed.
+
+### LPC word assets and selectable Plaits workspace
+
+Implemented bounded caller-owned LPC word playback: up to 256 decoded
+frames, 25 ms nominal LPC frame duration, interpolated energy/pitch/lattice
+coefficients, BLEP resampling, independent pitch, formant, speed and
+prosody, and an implicit silent frame with terminal fade. Preparation
+decodes the supplied word once; each MIDI voice owns independent playback
+state and preserves its decoded word across reassignment. A held voice is
+retired after its final internal block; early MIDI note-off still uses the
+existing generic ADSR release. This is a single-word asset, not a complete
+upstream word-bank sequencer, and does not include TI ROM data.
+
+The path-free `ROVE-LPC-WORD 1` hex payload is accepted only by the speech
+engine and uses the existing author bank section. Presets V5 and
+cartridges V6 (`mode speech-word`) serialize it separately from existing
+FM and sample banks. Existing phoneme-only cartridges retain their
+previous format and control behavior. With a word asset present, harmonics
+maps to prosody, timbre to formant shift, morph to playback speed, and MIDI
+note to pitch. The existing generic descriptor labels remain unchanged;
+dedicated word-mode labels, multi-word banks and graphical import are
+pending. Admission includes prepared word memory via the engine sizes
+and the bounded control-plane asset reservation.
+
+Added a Super Synth Plaits catalogue of all 24 registered source slots,
+with ROVE starter presets for the three six-op slots. The selectable
+workspace builder creates a separate ordinary Host containing one to
+three independently prepared cartridge instances (duplicates allowed)
+routed through the existing texture, morph and spectral effects. It
+preserves the original Super Synth workspace and snapshot format.
+Only the first layer is enabled for performance initially. The new
+builder is a runtime API; the desktop selector, macros, and stream UI
+for this workspace are not yet wired.
+
+Added word decoder/playback, cartridge round-trip and slot/workspace
+regression tests. No dependency or harness policy changes. Rust
+compilation, formatting, Clippy, complete audition, allocation/timing,
+and reference comparison remain unverified in this session.
