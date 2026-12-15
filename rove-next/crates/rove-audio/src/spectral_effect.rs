@@ -211,6 +211,7 @@ pub struct SpectralEffect {
     rate: u32,
     hop_index: usize,
     dry_index: usize,
+    primed: usize,
 }
 
 impl Default for SpectralEffect {
@@ -223,6 +224,7 @@ impl Default for SpectralEffect {
             rate: 0,
             hop_index: 0,
             dry_index: 0,
+            primed: 0,
         }
     }
 }
@@ -245,6 +247,7 @@ impl Processor for SpectralEffect {
         self.rate = config.sample_rate;
         self.hop_index = 0;
         self.dry_index = 0;
+        self.primed = 0;
         Ok(())
     }
 
@@ -271,6 +274,12 @@ impl Processor for SpectralEffect {
             let mix = self.mix.tick();
             *l = a.tick(*l, self.hop_index, self.dry_index, mix);
             *r = b.tick(*r, self.hop_index, self.dry_index, mix);
+            // Do not emit edited pre-history while overlap weights are small.
+            if self.primed < SIZE {
+                *l = 0.0;
+                *r = 0.0;
+                self.primed += 1;
+            }
             self.hop_index += 1;
             self.dry_index = (self.dry_index + 1) % SIZE;
             if self.hop_index == HOP {
