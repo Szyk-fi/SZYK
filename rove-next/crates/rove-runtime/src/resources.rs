@@ -37,12 +37,18 @@ pub fn instructions(state: &State) -> Result<usize, Error> {
 /// Check before instantiating any candidate engine; caller chooses the states
 /// that would be active in the resulting execution plan.
 pub fn admit<'a>(states: impl IntoIterator<Item = &'a State>) -> Result<usize, Error> {
-    let mut total = 0;
+    Ok(account(states)?.instructions_per_frame)
+}
+
+/// Account for active interpreted engines using the common reservation policy.
+/// Native engine memory and GPU allocations are not yet tracked here.
+pub fn account<'a>(states: impl IntoIterator<Item = &'a State>) -> Result<Reservation, Error> {
+    let mut total = Reservation::default();
     for state in states {
-        total += instructions(state)?;
-        if total > MAX_PROGRAM_INSTRUCTIONS {
-            return Err(Error::Budget);
-        }
+        total.reserve(Reservation {
+            instructions_per_frame: instructions(state)?,
+            ..Reservation::default()
+        })?;
     }
     Ok(total)
 }
@@ -106,6 +112,39 @@ impl Reservation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_account_has_no_reservations() {
+        assert_eq!(account(std::iter::empty()), Ok(Reservation::default()));
+        assert_eq!(admit(std::iter::empty()), Ok(0));
+    }
+
+    #[test]
+    fn independent_budget_limits() {
+        for request in [
+            Reservation {
+                ram_bytes: rove_core::device::RAM_BYTES + 1,
+                ..Reservation::default()
+            },
+            Reservation {
+                ram_bytes: rove_core::device::RAM_BYTES,
+                gpu_bytes: rove_core::device::GPU_LAB_BYTES + 1,
+                ..Reservation::default()
+            },
+            Reservation {
+                instructions_per_frame: MAX_PROGRAM_INSTRUCTIONS + 1,
+                ..Reservation::default()
+            },
+            Reservation {
+                gpu_bytes: 1,
+                ..Reservation::default()
+            },
+        ] {
+            let mut used = Reservation::default();
+            assert_eq!(used.reserve(request), Err(Error::Budget));
+            assert_eq!(used, Reservation::default());
+        }
+    }
 
     #[test]
     fn reservations_are_transactional() {
