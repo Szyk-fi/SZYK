@@ -14,6 +14,7 @@ pub mod legacy_adsr;
 pub mod live_granular;
 pub mod modal_instrument;
 pub mod morph;
+pub mod morph_effect;
 pub mod output;
 pub mod oversample;
 pub mod phase_instrument;
