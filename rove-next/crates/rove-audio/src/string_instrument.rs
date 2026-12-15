@@ -42,7 +42,13 @@ pub fn tuned_delay(rate: u32, hz: f64, damping: f32, dispersion: Option<f32>) ->
         return None;
     }
     let period = f64::from(rate) / hz;
+    if !period.is_finite() {
+        return None;
+    }
     let w = core::f64::consts::TAU / period;
+    if w == 0.0 {
+        return None;
+    }
     let (sin, cos) = w.sin_cos();
     let d = f64::from(damping);
     let mut lag = (d * sin).atan2(1.0 - d + d * cos);
@@ -57,7 +63,8 @@ pub fn tuned_delay(rate: u32, hz: f64, damping: f32, dispersion: Option<f32>) ->
     }
     let theta = (target - whole) * w;
     let numerator = theta.sin();
-    Some(whole + numerator / (numerator + (w - theta).sin()))
+    let delay = whole + numerator / (numerator + (w - theta).sin());
+    (delay.is_finite() && delay >= 2.0).then_some(delay)
 }
 
 struct Note {

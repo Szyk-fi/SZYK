@@ -18,7 +18,7 @@ impl Stft {
     /// Two windows are applied (analysis and synthesis).
     pub fn new(size: usize, hop: usize) -> Option<Self> {
         let plan = FftPlan::new(size)?;
-        if hop == 0 || hop > size / 2 || size % hop != 0 {
+        if hop == 0 || hop > size / 2 || !size.is_multiple_of(hop) {
             return None;
         }
         let window = (0..size)

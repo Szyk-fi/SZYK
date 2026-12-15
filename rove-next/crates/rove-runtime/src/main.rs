@@ -44,7 +44,7 @@ fn main() -> ExitCode {
             "media" => media_cli::run(rest),
             "super" => super_cli::run(&registry, rest),
             _ => Err(format!(
-                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                 cartridge_cli::USAGE,
                 preview_cli::USAGE,
                 arrangement_cli::USAGE,
@@ -54,7 +54,8 @@ fn main() -> ExitCode {
                 audio_probe_cli::USAGE,
                 sample_cli::USAGE,
                 media_cli::USAGE,
-                fm_cli::USAGE
+                fm_cli::USAGE,
+                super_cli::USAGE
             )),
         };
         return match result {

@@ -74,11 +74,19 @@ impl Default for Channel {
 }
 
 fn older(index: usize, len: usize) -> usize {
-    if index == 0 { len - 1 } else { index - 1 }
+    if index == 0 {
+        len - 1
+    } else {
+        index - 1
+    }
 }
 
 fn newer(index: usize, len: usize) -> usize {
-    if index + 1 == len { 0 } else { index + 1 }
+    if index + 1 == len {
+        0
+    } else {
+        index + 1
+    }
 }
 
 impl Channel {

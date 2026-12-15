@@ -51,6 +51,7 @@ fn compensated_delay_matches_fundamental_phase() {
         }
     }
     assert!(tuned_delay(48000, f64::NAN, 0.0, None).is_none());
+    assert!(tuned_delay(48000, f64::MIN_POSITIVE, 0.0, None).is_none());
 }
 
 #[test]

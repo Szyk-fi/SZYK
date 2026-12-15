@@ -50,7 +50,7 @@ fn friction_is_bounded_odd_and_pressure_dependent() {
         let velocity = i as f32 / 512.0;
         let a = bow_force(velocity, 1.0).expect("force");
         let b = bow_force(-velocity, 1.0).expect("force");
-        assert!(a <= 1.000001 && a >= 0.0);
+        assert!((0.0..=1.000001).contains(&a));
         assert_eq!(a, -b);
     }
     assert!(bow_force(f32::NAN, 1.0).is_none());
