@@ -55,7 +55,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
-| 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; modal DSP subset; string pending |
+| 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; modal DSP/cartridge implementation; string pending |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
 
 The sine batch preserves all 641 explicit binary32 samples from
@@ -238,3 +238,12 @@ indexing in several recent ports. Replaced these with a bounded reciprocal
 square-root refinement and checked access, preserving all harness rules.
 This addresses identified issues, not proof of the CI failure's exact cause.
 Full compilation and lint verification still required.
+
+### Resonator cartridge
+
+ROVE Resonator release 1 is registered independently of the existing ROVE Modal
+instrument. MIDI note-on/retrigger schedules mallet excitation at the next
+12-sample internal block, with velocity as accent; continuous dust mode and
+external excitation remain DSP APIs. Prepared voice memory is included in
+admission. Added deterministic retrigger and partition regression coverage.
+CI and upstream reference verification remain required.

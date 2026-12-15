@@ -18,6 +18,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "plaits_chord",
         "plaits_fm",
         "plaits_grain",
+        "plaits_modal",
         "plaits_noise",
         "plaits_particle",
         "plaits_pd",

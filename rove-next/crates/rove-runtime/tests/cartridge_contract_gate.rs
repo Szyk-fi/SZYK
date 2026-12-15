@@ -106,6 +106,7 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
         ("rove_swarm", 1),
         ("rove_clocked_noise", 1),
         ("rove_particles", 1),
+        ("rove_resonator", 1),
         ("rove_string", 1),
         ("rove_texture", 1),
         ("rove_morph", 1),

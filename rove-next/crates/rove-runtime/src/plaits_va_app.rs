@@ -17,6 +17,7 @@ pub const WT_ID: &str = "plaits_wavetable";
 pub const CHORD_ID: &str = "plaits_chord";
 pub const STRINGS_ID: &str = "plaits_string_machine";
 pub const CHIP_ID: &str = "plaits_chiptune";
+pub const MODAL_ID: &str = "plaits_modal";
 pub const PARTICLE_ID: &str = "plaits_particle";
 pub const NOISE_ID: &str = "plaits_noise";
 pub const SWARM_ID: &str = "plaits_swarm";
@@ -234,6 +235,21 @@ static PARTICLE: Descriptor = Descriptor {
     ],
 };
 
+static MODAL: Descriptor = Descriptor {
+    id: MODAL_ID,
+    name: "ROVE Resonator",
+    version: 1,
+    category: Category::Instrument,
+    note_input: true,
+    audio_input: false,
+    controls: &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Structure"),
+        control(TIMBRE, "timbre", "Brightness"),
+        control(MORPH, "morph", "Damping"),
+    ],
+};
+
 pub(crate) fn model_for_id(id: &str) -> Option<Model> {
     Some(match id {
         ID => Model::Analog,
@@ -249,6 +265,7 @@ pub(crate) fn model_for_id(id: &str) -> Option<Model> {
         PARTICLE_ID => Model::Particles,
         NOISE_ID => Model::Noise,
         SWARM_ID => Model::Swarm,
+        MODAL_ID => Model::Modal,
         _ => return None,
     })
 }
@@ -266,7 +283,7 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     for descriptor in [
         &DESCRIPTOR, &FM, &PD, &WS, &ADD, &GRAIN, &WT, &CHORD, &STRINGS, &CHIP, &SWARM,
-        &NOISE, &PARTICLE,
+        &NOISE, &PARTICLE, &MODAL,
     ] {
         registry.register(Entry {
             descriptor,

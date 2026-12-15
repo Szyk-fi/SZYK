@@ -6,6 +6,7 @@ use rove_dsp::plaits::{
     chord::Chord,
     fm::Fm,
     grain::Grain,
+    modal::Modal,
     noise::Noise,
     particle::Particles,
     phase_distortion::PhaseDistortion,
@@ -32,6 +33,7 @@ pub(super) enum Engine {
     Particles(Box<Particles>),
     Noise(Box<Noise>),
     Swarm(Box<Swarm>),
+    Modal(Box<Modal>),
 }
 
 impl Engine {
@@ -52,6 +54,7 @@ impl Engine {
             Model::Particles => Particles::new(rate).map(Box::new).map(Self::Particles),
             Model::Noise => Noise::new(rate).map(Box::new).map(Self::Noise),
             Model::Swarm => Swarm::new(rate).map(Box::new).map(Self::Swarm),
+            Model::Modal => Modal::new(rate).map(Box::new).map(Self::Modal),
         }
     }
 
@@ -70,6 +73,7 @@ impl Engine {
             Self::Particles(engine) => **engine = Particles::new(rate)?,
             Self::Noise(engine) => **engine = Noise::new(rate)?,
             Self::Swarm(engine) => **engine = Swarm::new(rate)?,
+            Self::Modal(engine) => **engine = Modal::new(rate)?,
         }
         Some(())
     }
@@ -77,6 +81,8 @@ impl Engine {
     pub(super) fn render(
         &mut self,
         p: Parameters,
+        strike: bool,
+        accent: f32,
         main: &mut [f32],
         aux: &mut [f32],
     ) -> Option<()> {
@@ -94,6 +100,7 @@ impl Engine {
             Self::Particles(engine) => engine.render(p, main, aux),
             Self::Noise(engine) => engine.render(p, main, aux),
             Self::Swarm(engine) => engine.render(p, main, aux),
+            Self::Modal(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
         }
     }
 }
@@ -114,6 +121,7 @@ impl Model {
             Self::Particles => core::mem::size_of::<Particles>(),
             Self::Noise => core::mem::size_of::<Noise>(),
             Self::Swarm => core::mem::size_of::<Swarm>(),
+            Self::Modal => core::mem::size_of::<Modal>(),
         }
     }
 }

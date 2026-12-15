@@ -40,6 +40,7 @@ pub enum Model {
     Swarm,
     Noise,
     Particles,
+    Modal,
 }
 
 struct Voice {
@@ -51,6 +52,7 @@ struct Voice {
     cached_main: [f32; ADDITIVE_BLOCK],
     cached_aux: [f32; ADDITIVE_BLOCK],
     cursor: usize,
+    pending_strike: bool,
 }
 
 impl Voice {
@@ -64,11 +66,19 @@ impl Voice {
                 | Engine::Swarm(_)
                 | Engine::Noise(_)
                 | Engine::Particles(_)
+                | Engine::Modal(_)
         ) {
             // Fixed internal 12-frame cadence for block-rate spectral updates.
             // New parameters take effect at the next internal block boundary.
             if self.cursor == ADDITIVE_BLOCK {
-                self.engine.render(p, &mut self.cached_main, &mut self.cached_aux)?;
+                self.engine.render(
+                    p,
+                    self.pending_strike,
+                    self.velocity,
+                    &mut self.cached_main,
+                    &mut self.cached_aux,
+                )?;
+                self.pending_strike = false;
                 self.cursor = 0;
             }
             let main = *self.cached_main.get(self.cursor)?;
@@ -77,7 +87,8 @@ impl Voice {
             return Some((main, aux));
         }
         let (mut main, mut aux) = ([0.0], [0.0]);
-        self.engine.render(p, &mut main, &mut aux)?;
+        self.engine.render(p, self.pending_strike, self.velocity, &mut main, &mut aux)?;
+        self.pending_strike = false;
         Some((main[0], aux[0]))
     }
 }
@@ -133,6 +144,7 @@ impl Instrument {
         {
             voice.velocity = f32::from(velocity) / 127.0;
             voice.envelope.note_on();
+            voice.pending_strike = true;
             return true;
         }
         // Do not steal a held voice or introduce an abrupt output discontinuity.
@@ -165,6 +177,7 @@ impl Instrument {
             cached_main: [0.0; ADDITIVE_BLOCK],
             cached_aux: [0.0; ADDITIVE_BLOCK],
             cursor: ADDITIVE_BLOCK,
+            pending_strike: true,
         });
         true
     }
