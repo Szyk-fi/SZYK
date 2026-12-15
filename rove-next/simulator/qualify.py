@@ -148,6 +148,7 @@ def audition(worker, path):
     candidate = worker.lab / name
     copy_input(path, candidate, MAX_PACKAGE)
     try:
+        fingerprint = sha256(candidate)
         operation = "check" if path.suffix == ".rovesrc" else "test"
         fields = worker.run(["author", operation, candidate]).strip().split("\t")
         require(len(fields) == 6 and fields[0] == "tested" and fields[1] == "96000"
@@ -157,7 +158,8 @@ def audition(worker, path):
         require(math.isfinite(peak) and 0 <= peak <= 0.950001 and math.isfinite(rms)
                 and 0 <= rms <= 1 and actions >= 0, "invalid audio metrics")
         require(fields[2] != "cv" or peak == 0, "signal cartridge produced audio")
-        return {"file": path.name, "sha256": sha256(candidate),
+        require(sha256(candidate) == fingerprint, "worker modified candidate")
+        return {"file": path.name, "sha256": fingerprint,
                 "domain": fields[2], "frames": 96000,
                 "peak": peak, "rms": rms, "actions": actions}
     finally:

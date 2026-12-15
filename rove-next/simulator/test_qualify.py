@@ -68,7 +68,7 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(list(self.root.glob("candidate-*")))
 
     def test_signal_exit_and_restart(self):
-        self.worker.run(["-c", "kill -KILL $"], fail=True)
+        self.worker.run(["-c", "kill -KILL $$"], fail=True)
         self.assertEqual(self.worker.run(["-c", "printf recovered"]), "recovered")
 
     def test_target_header(self):

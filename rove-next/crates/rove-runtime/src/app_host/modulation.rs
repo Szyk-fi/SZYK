@@ -70,7 +70,11 @@ impl Host {
         control: &str,
         depth: f32,
     ) -> Result<(), Error> {
-        if self.hand.routes.iter().any(|r| r.to == to && r.control == control)
+        if self
+            .hand
+            .routes
+            .iter()
+            .any(|r| r.to == to && r.control == control)
             || !(-1.0..=1.0).contains(&depth)
             || self
                 .modulations

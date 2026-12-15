@@ -66,8 +66,7 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
         "adsr" => rove_audio::legacy_adsr::buffer_bytes(),
         "stereo_delay" => rove_audio::stereo_delay::buffer_bytes(rate),
         crate::texture_app::ID => {
-            rove_audio::texture_effect::capture_bytes(rate)
-                + rove_audio::diffusion::buffer_bytes(rate)
+            rove_audio::texture_effect::capture_bytes(rate) + rove_audio::diffusion::buffer_bytes(rate)
         }
         "stereo_reverb" => rove_audio::reverb::buffer_bytes(rate),
         "spectral_effect" => rove_audio::spectral_effect::buffer_bytes(),

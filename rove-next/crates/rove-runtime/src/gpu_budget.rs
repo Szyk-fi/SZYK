@@ -145,7 +145,9 @@ mod tests {
     #[test]
     fn framebuffer_budget_and_overflow() {
         let mut budget = Budget::default();
-        budget.reserve_rgba8(1, WIDTH, HEIGHT, 3).expect("triple buffer");
+        budget
+            .reserve_rgba8(1, WIDTH, HEIGHT, 3)
+            .expect("triple buffer");
         assert_eq!(budget.used(), 24_883_200);
         assert_eq!(
             budget.reserve_rgba8(2, u32::MAX, u32::MAX, 4),
