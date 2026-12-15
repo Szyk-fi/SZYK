@@ -13,6 +13,7 @@ pub mod graph;
 pub mod legacy_adsr;
 pub mod live_granular;
 pub mod output;
+pub mod oversample;
 pub mod program;
 pub mod reference_render;
 pub mod reference_synth;
