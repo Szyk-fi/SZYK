@@ -65,3 +65,66 @@ pub fn capabilities(package: &Cartridge) -> Result<Capabilities, Error> {
         program_instructions: instructions(&state)?,
     })
 }
+
+/// Explicit reservations for virtual-device resources, not measured process RSS.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Reservation {
+    pub ram_bytes: u64,
+    pub gpu_bytes: u64,
+    pub instructions_per_frame: usize,
+}
+
+impl Reservation {
+    /// Transactional admission: overflow and over-budget requests are rejected.
+    pub fn reserve(&mut self, request: Self) -> Result<(), Error> {
+        let candidate = Self {
+            ram_bytes: self
+                .ram_bytes
+                .checked_add(request.ram_bytes)
+                .ok_or(Error::Budget)?,
+            gpu_bytes: self
+                .gpu_bytes
+                .checked_add(request.gpu_bytes)
+                .ok_or(Error::Budget)?,
+            instructions_per_frame: self
+                .instructions_per_frame
+                .checked_add(request.instructions_per_frame)
+                .ok_or(Error::Budget)?,
+        };
+        if candidate.ram_bytes > rove_core::device::RAM_BYTES
+            || candidate.gpu_bytes > rove_core::device::GPU_LAB_BYTES
+            || candidate.gpu_bytes > candidate.ram_bytes
+            || candidate.instructions_per_frame > MAX_PROGRAM_INSTRUCTIONS
+        {
+            return Err(Error::Budget);
+        }
+        *self = candidate;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reservations_are_transactional() {
+        let mut used = Reservation::default();
+        let request = Reservation {
+            ram_bytes: rove_core::device::RAM_BYTES,
+            gpu_bytes: rove_core::device::GPU_LAB_BYTES,
+            instructions_per_frame: MAX_PROGRAM_INSTRUCTIONS,
+        };
+        assert_eq!(used.reserve(request), Ok(()));
+        assert_eq!(used.reserve(request), Err(Error::Budget));
+        assert_eq!(used, request);
+        assert_eq!(
+            used.reserve(Reservation {
+                ram_bytes: u64::MAX,
+                ..Reservation::default()
+            }),
+            Err(Error::Budget)
+        );
+        assert_eq!(used, request);
+    }
+}
