@@ -39,9 +39,11 @@ normalizing a cycle and interpolating between endpoint cycles. Wave Terrain
 supports 64×64 grayscale height maps, a radial raise/lower brush,
 smoothing and PGM import. FM supports strict 32-voice DX7 bulk SysEx import,
 patch selection and field edits through the existing shared codec.
-The native speech panel can import one LPC word as a phrase or open an
-existing multi-word phrase asset. Ordered phrase construction remains a
-CLI operation. No automatic arbitrary WAV cycle detection, PNG/JPEG
+The native speech panel can import one LPC word or reopen a multi-word
+phrase asset. ADD LPC WORD, reorder arrows and 25-ms gap steppers assemble
+up to 16 ordered words. APPLY PHRASE attaches the draft to the cartridge.
+CHECK and EXPORT validate all LPC bitstreams and the total decoded frame
+budget; the same operations remain available through the CLI. No automatic arbitrary WAV cycle detection, PNG/JPEG
 decoder, licensed speech ROM or text-to-speech data is added.
 
 Custom data is embedded in the editable source and cartridge; opening a
