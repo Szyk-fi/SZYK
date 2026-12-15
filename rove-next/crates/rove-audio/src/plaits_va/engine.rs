@@ -112,6 +112,10 @@ impl Engine {
         Some(())
     }
 
+    pub(super) fn native_release_complete(&self) -> bool {
+        matches!(self, Self::SixOp(engine) if engine.release_complete())
+    }
+
     pub(super) fn render(
         &mut self,
         p: Parameters,
