@@ -5,6 +5,7 @@ pub mod capture;
 pub mod compressor;
 pub mod cross_mod;
 pub mod diffusion;
+pub mod dual_lfo;
 pub mod elements_instrument;
 pub mod eq;
 pub mod exchange;
