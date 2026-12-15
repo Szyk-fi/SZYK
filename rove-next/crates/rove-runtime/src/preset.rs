@@ -9,6 +9,7 @@ const MAGIC_BANK: &str = "ROVE-PRESET 3";
 const MAGIC_FM_BANK: &str = "ROVE-PRESET 4";
 const MAGIC_WORD: &str = "ROVE-PRESET 5";
 const MAGIC_WAVE: &str = "ROVE-PRESET 6";
+const MAGIC_PHRASE: &str = "ROVE-PRESET 7";
 const MAX_BYTES: usize = 32768;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -23,11 +24,15 @@ pub enum PresetError {
 
 pub fn encode(state: &State) -> String {
     let descriptor = state.descriptor();
-    let magic = if state.bank_source().is_some() {
+    let magic = if let Some(bank) = state.bank_source() {
         if crate::wave_asset::Kind::for_engine(descriptor.id).is_some() {
             MAGIC_WAVE
         } else if crate::speech_word::supports(descriptor.id) {
-            MAGIC_WORD
+            if crate::speech_word::is_phrase(bank) {
+                MAGIC_PHRASE
+            } else {
+                MAGIC_WORD
+            }
         } else if crate::fm_bank::supports(descriptor.id) {
             MAGIC_FM_BANK
         } else {
@@ -61,6 +66,9 @@ pub fn decode(registry: &Registry, text: &str) -> Result<State, PresetError> {
     let (body, program, bank, magic) = if text.starts_with("ROVE-PRESET 2\n") {
         let (body, program) = text.split_once("\ndsp\n").ok_or(PresetError::Format)?;
         (body, Some(program), None, MAGIC_PROGRAM)
+    } else if text.starts_with("ROVE-PRESET 7\n") {
+        let (body, bank) = text.split_once("\nbank\n").ok_or(PresetError::Format)?;
+        (body, None, Some(bank), MAGIC_PHRASE)
     } else if text.starts_with("ROVE-PRESET 6\n") {
         let (body, bank) = text.split_once("\nbank\n").ok_or(PresetError::Format)?;
         (body, None, Some(bank), MAGIC_WAVE)
@@ -98,7 +106,8 @@ pub fn decode(registry: &Registry, text: &str) -> Result<State, PresetError> {
     let wave = crate::wave_asset::Kind::for_engine(state.descriptor().id).is_some();
     if sample != (magic == MAGIC_BANK)
         || (magic == MAGIC_FM_BANK && !fm)
-        || (magic == MAGIC_WORD && !word)
+        || (matches!(magic, MAGIC_WORD | MAGIC_PHRASE) && !word)
+        || (bank.is_some_and(crate::speech_word::is_phrase) != (magic == MAGIC_PHRASE))
         || (magic == MAGIC_WAVE && !wave)
     {
         return Err(PresetError::Format);
