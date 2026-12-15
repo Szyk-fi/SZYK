@@ -53,8 +53,8 @@ impl Host {
         height: u32,
         buffers: u32,
     ) -> Result<(), Error> {
-        let bytes = crate::gpu_budget::rgba8_bytes(width, height, buffers)
-            .map_err(Error::Resources)?;
+        let bytes =
+            crate::gpu_budget::rgba8_bytes(width, height, buffers).map_err(Error::Resources)?;
         let mut total = self.resource_usage()?;
         total
             .reserve(resources::Reservation {
@@ -63,9 +63,7 @@ impl Host {
                 ..resources::Reservation::default()
             })
             .map_err(Error::Resources)?;
-        self.gpu
-            .allocate(id, bytes)
-            .map_err(Error::Resources)
+        self.gpu.allocate(id, bytes).map_err(Error::Resources)
     }
 
     pub fn gpu_release(&mut self, id: u64) -> Result<(), Error> {

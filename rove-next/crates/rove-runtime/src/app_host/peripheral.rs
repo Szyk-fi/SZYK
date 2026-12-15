@@ -26,7 +26,11 @@ impl Host {
 
     pub fn connect_hand(&mut self, to: Id, control: &str, depth: f32) -> Result<(), Error> {
         if !(-1.0..=1.0).contains(&depth)
-            || self.hand.routes.iter().chain(&self.modulations)
+            || self
+                .hand
+                .routes
+                .iter()
+                .chain(&self.modulations)
                 .any(|r| r.to == to && r.control == control)
         {
             return Err(Error::InvalidPatch);
@@ -34,15 +38,26 @@ impl Host {
         if self.hand.routes.len() + self.modulations.len() >= MAX_MODULATIONS {
             return Err(Error::Capacity);
         }
-        let (_, control) = self.modulation_targets()
+        let (_, control) = self
+            .modulation_targets()
             .find(|&(id, name)| id == to && name == control)
             .ok_or(Error::InvalidPatch)?;
-        self.hand.routes.push(Modulation { from: Id::MAX, output: "hand", to, control, depth });
+        self.hand.routes.push(Modulation {
+            from: Id::MAX,
+            output: "hand",
+            to,
+            control,
+            depth,
+        });
         Ok(())
     }
 
     pub fn disconnect_hand(&mut self, to: Id, control: &str) -> Result<(), Error> {
-        let index = self.hand.routes.iter().position(|r| r.to == to && r.control == control)
+        let index = self
+            .hand
+            .routes
+            .iter()
+            .position(|r| r.to == to && r.control == control)
             .ok_or(Error::InvalidPatch)?;
         self.set_effective(self.hand.routes[index], 0.0)?;
         self.hand.routes.remove(index);

@@ -19,12 +19,12 @@ use std::{
 mod fm;
 mod modulation;
 mod monitor;
-mod peripheral;
-mod virtual_gpu;
 mod performance;
+mod peripheral;
 pub mod rhythm;
 mod routing;
 pub mod snapshot;
+mod virtual_gpu;
 pub use modulation::{Modulation, MAX_MODULATIONS};
 pub use monitor::Hear;
 pub use routing::{TimedStrike, MAX_AUDIO_PATCHES, MAX_PERCUSSION_STRIKES};

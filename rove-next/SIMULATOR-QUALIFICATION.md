@@ -27,6 +27,10 @@ python3 simulator/qualify.py --candidate /path/to/app.roveapp --media-dir /path/
 ```
 
 Each operation uses a new trusted runtime process and private data directory.
+Every catalogue audition has its own fresh HOME, working directory and copied
+media, preventing one candidate's transient files from affecting another.
+Schema 2 reports include SHA-256 fingerprints of the runtime and tested
+candidate bytes, so results can be matched to the actual artifacts.
 Asset staging copies bounded regular WAV files; it never links them into the
 production store. The supervisor enforces CPU time, wall time and file/output
 limits, and an 8 GiB address-space ceiling on native Linux workers. That

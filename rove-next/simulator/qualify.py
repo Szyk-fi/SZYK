@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """ROVE functional qualification using trusted, disposable runtime workers."""
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -108,6 +109,24 @@ class Worker:
         return stdout.decode("utf-8", errors="strict")
 
 
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def isolated_audition(executable, parent, timeout, emulator, path):
+    # A fresh HOME, media copy, and working directory for every candidate.
+    # No worker can leave stale state for the next audition.
+    with tempfile.TemporaryDirectory(prefix="candidate-", dir=parent) as temporary:
+        lab = Path(temporary).resolve()
+        stage_media(parent / "media", lab / "media")
+        worker = Worker(executable, lab, timeout, emulator)
+        return audition(worker, path)
+
+
 def profile(worker):
     lines = worker.run(["device-profile"]).splitlines()
     require(lines and lines[0] == "ROVE-DEVICE 1", "invalid profile version")
@@ -138,7 +157,8 @@ def audition(worker, path):
         require(math.isfinite(peak) and 0 <= peak <= 0.950001 and math.isfinite(rms)
                 and 0 <= rms <= 1 and actions >= 0, "invalid audio metrics")
         require(fields[2] != "cv" or peak == 0, "signal cartridge produced audio")
-        return {"file": path.name, "domain": fields[2], "frames": 96000,
+        return {"file": path.name, "sha256": sha256(candidate),
+                "domain": fields[2], "frames": 96000,
                 "peak": peak, "rms": rms, "actions": actions}
     finally:
         candidate.unlink()
@@ -170,6 +190,9 @@ def host_scenario(worker):
         ("pads 60 0:100,15:127", "ok ok"),
         ("device hand-connect 0 gain 0.5", "ok ok"),
         ("device hand 500", "ok ok"),
+        ("device routes", "ok device-routes 0:gain:0.5 |"),
+        ("device hand-connect 0 gain -0.5", "error "),
+        ("device hand 0", "error "),
         ("render-pcm", "ok pcm1 48000 128 "),
         ("device hand -", "ok ok"),
         ("render-pcm", "ok pcm1 48000 128 "),
@@ -179,6 +202,9 @@ def host_scenario(worker):
         ("device attach 1 43", "ok ok"),
         ("device slot-signal 0 42 1 gate 1", "ok ok"),
         ("device slot-signal 1 43 1 gate 1", "error "),
+        ("device slot-signal 0 999 1 gate 1", "error "),
+        ("device slot-signal 0 42 1 gate NaN", "error "),
+        ("device routes", "ok device-routes | 0:1:gate"),
         ("render", "ok peak "),
         ("mod-value 1 envelope", "ok mod-value "),
         ("device detach 0", "ok ok"),
@@ -186,13 +212,21 @@ def host_scenario(worker):
         *[("render", "ok peak ")] * 8,
         ("mod-value 1 envelope", "ok mod-value "),
         ("device slot-signal 1 43 1 gate 1", "ok ok"),
+        ("device slot-disconnect 1 43 1 gate", "ok ok"),
+        ("device routes", "ok device-routes |"),
         ("device detach 1", "ok ok"),
         ("device gpu-allocate 1 1920 1080 3", "ok ok"),
         ("device gpu-clear 1 127", "ok ok"),
         ("device gpu-allocate 2 1920 1080 3", "ok ok"),
         ("device gpu-allocate 3 1920 1080 3", "error "),
+        ("device gpu-allocate 1 1 1 1", "error "),
+        ("device gpu-allocate 4 0 1080 3", "error "),
+        ("device gpu-allocate 4 4294967295 4294967295 4", "error "),
         ("resource-detail", "ok resource-detail "),
         ("device gpu-release 2", "ok ok"),
+        ("device gpu-release 2", "error "),
+        ("device gpu-allocate 3 1920 1080 3", "ok ok"),
+        ("device gpu-release 3", "ok ok"),
         ("save-recovery", "ok ok"),
     ]
     # Deliberately terminate the worker through its existing oversized request
@@ -255,7 +289,8 @@ def main():
         lab = Path(temporary).resolve()
         stage_media(options.media_dir, lab / "media")
         worker = Worker(executable, lab, options.timeout, emulator)
-        report = {"profile": profile(worker), "arm64_elf_checked": bool(options.require_arm64 or options.qemu),
+        report = {"schema": 2, "runtime_sha256": sha256(executable),
+                  "profile": profile(worker), "arm64_elf_checked": bool(options.require_arm64 or options.qemu),
                   "emulated": bool(emulator), "hardware_timing_qualified": False, "auditions": []}
         if options.candidate:
             require(options.candidate.suffix in (".roveapp", ".rovesrc"), "unsupported candidate type")
@@ -267,7 +302,8 @@ def main():
             paths += sorted((ROOT / "app-maker/examples").glob("*.rovesrc"))
             require(bool(paths), "empty catalogue")
         for path in paths:
-            report["auditions"].append(audition(worker, path))
+            report["auditions"].append(isolated_audition(
+                executable, lab, options.timeout, emulator, path))
         if not options.candidate:
             report["host"] = host_scenario(worker)
     result = json.dumps(report, indent=2, allow_nan=False) + "\n"
