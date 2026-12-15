@@ -26,8 +26,9 @@ fn midi_polyphony_and_channel_release() {
         assert!(synth.note(on(1, key)));
     }
     assert_eq!(synth.active_voices(), POLYPHONY);
-    assert!(!synth.note(on(0, 70)));
-    assert_eq!(synth.dropped_notes(), 1);
+    assert!(synth.note(on(0, 70)));
+    assert_eq!(synth.dropped_notes(), 0);
+    assert_eq!(synth.stolen_notes(), 1);
     assert!(!synth.note(on(16, 60)));
     assert!(synth.note(NoteEvent::AllNotesOff { channel: 0 }));
     let mut peak = 0.0_f32;
@@ -130,4 +131,30 @@ fn multiple_rates_and_unprepared_rejection() {
             assert!(a.is_finite() && b.is_finite());
         }
     }
+}
+
+#[test]
+fn released_voice_is_preferred_and_retrigger_is_bounded() {
+    let mut synth = instrument(Preset::Air);
+    for key in 60..68 {
+        assert!(synth.note(on(0, key)));
+    }
+    assert!(synth.note(NoteEvent::Off {
+        channel: 0,
+        key: 67,
+    }));
+    assert!(synth.note(on(0, 80)));
+    assert_eq!(synth.stolen_notes(), 1);
+    assert!(synth.note(on(0, 80)));
+    assert_eq!(synth.stolen_notes(), 1);
+    assert_eq!(synth.active_voices(), POLYPHONY);
+    assert!(synth.note(NoteEvent::Off {
+        channel: 0,
+        key: 60,
+    }));
+    for _ in 0..9600 {
+        let (a, b) = synth.tick_ports();
+        assert!(a.is_finite() && b.is_finite());
+    }
+    assert_eq!(synth.active_voices(), POLYPHONY - 1);
 }

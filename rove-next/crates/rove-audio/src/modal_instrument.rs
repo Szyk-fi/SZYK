@@ -88,6 +88,10 @@ struct Voice {
     active: bool,
     held: bool,
     release: u32,
+    serial: u64,
+    last: (f32, f32),
+    tail: (f32, f32),
+    fade: u32,
 }
 
 impl Voice {
@@ -102,10 +106,14 @@ impl Voice {
             active: false,
             held: false,
             release: 0,
+            serial: 0,
+            last: (0.0, 0.0),
+            tail: (0.0, 0.0),
+            fade: 0,
         }
     }
 
-    fn tick(&mut self, brightness: f32, release_frames: u32) -> (f32, f32) {
+    fn tick(&mut self, brightness: f32, release_frames: u32, fade_frames: u32) -> (f32, f32) {
         let envelope = if self.held {
             1.0
         } else {
@@ -127,7 +135,14 @@ impl Voice {
                 self.active = false;
             }
         }
-        (main * envelope, aux * envelope)
+        let blend = self.fade as f32 / fade_frames as f32;
+        let output = (
+            main * envelope * (1.0 - blend) + self.tail.0 * blend,
+            aux * envelope * (1.0 - blend) + self.tail.1 * blend,
+        );
+        self.fade = self.fade.saturating_sub(1);
+        self.last = output;
+        output
     }
 }
 
@@ -144,6 +159,9 @@ pub struct ModalInstrument {
     modulation: [f32; 3],
     seed: u32,
     dropped: u64,
+    stolen: u64,
+    serial: u64,
+    fade_frames: u32,
 }
 
 impl ModalInstrument {
@@ -162,6 +180,9 @@ impl ModalInstrument {
             modulation: [0.0; 3],
             seed,
             dropped: 0,
+            stolen: 0,
+            serial: 0,
+            fade_frames: 1,
         })
     }
 
@@ -178,22 +199,52 @@ impl ModalInstrument {
         self.dropped
     }
 
+    pub fn stolen_notes(&self) -> u64 {
+        self.stolen
+    }
+
     fn start(&mut self, channel: u8, key: u8, velocity: u8) -> bool {
         let index = self.preset.index() * 128 + usize::from(key);
         let Some(&plan) = self.plans.get(index) else {
             return false;
         };
         if plan.is_empty() {
+            self.dropped = self.dropped.saturating_add(1);
             return false;
         }
         let accent = f32::from(velocity) / 127.0;
         let Some(strike) = self.preset.strike(self.rate, accent) else {
             return false;
         };
-        let Some(voice) = self.voices.iter_mut().find(|v| !v.active) else {
-            self.dropped = self.dropped.saturating_add(1);
+        // A repeated held key retriggers its own slot. Otherwise prefer
+        // free slots, then the oldest released voice, then oldest held.
+        let candidate = self
+            .voices
+            .iter()
+            .position(|v| v.active && v.held && v.channel == channel && v.key == key)
+            .or_else(|| self.voices.iter().position(|v| !v.active))
+            .or_else(|| {
+                self.voices
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, v)| (v.held, v.serial))
+                    .map(|(i, _)| i)
+            });
+        let Some(voice) = candidate.and_then(|i| self.voices.get_mut(i)) else {
             return false;
         };
+        if voice.active {
+            if !(voice.held && voice.channel == channel && voice.key == key) {
+                self.stolen = self.stolen.saturating_add(1);
+            }
+            voice.tail = voice.last;
+            voice.fade = self.fade_frames;
+        } else {
+            voice.tail = (0.0, 0.0);
+            voice.fade = 0;
+        }
+        self.serial = self.serial.saturating_add(1);
+        voice.serial = self.serial;
         self.seed = self.seed.wrapping_add(1);
         voice.bank.set_plan(plan);
         voice.bank.reset();
@@ -224,7 +275,7 @@ impl ModalInstrument {
         let mut main = 0.0;
         let mut aux = 0.0;
         for voice in self.voices.iter_mut().filter(|v| v.active) {
-            let (a, b) = voice.tick(brightness, self.release_frames);
+            let (a, b) = voice.tick(brightness, self.release_frames, self.fade_frames);
             main += a;
             aux += b;
         }
@@ -249,11 +300,14 @@ impl Processor for ModalInstrument {
         self.plans = plans;
         self.rate = config.sample_rate;
         self.release_frames = self.rate / 5;
+        self.fade_frames = (self.rate / 200).max(1);
         self.gain = Ramp::new(self.base[0]);
         self.brightness = Ramp::new(self.base[1]);
         self.spread = Ramp::new(self.base[2]);
         self.modulation.fill(0.0);
         self.dropped = 0;
+        self.stolen = 0;
+        self.serial = 0;
         Ok(())
     }
 
