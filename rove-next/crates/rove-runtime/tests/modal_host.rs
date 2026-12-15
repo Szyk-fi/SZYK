@@ -86,10 +86,9 @@ fn modal_release_discovery_visual_controls_performance_and_recovery() {
 
     host.performance_target(a, true).expect("route");
     let mut notes = [0; 128];
-    notes[60] = 100;
-    notes[64] = 100;
-    notes[67] = 100;
-    host.performance_notes(notes).expect("chord");
+    notes[60..70].fill(100);
+    host.performance_notes(notes).expect("over-capacity chord");
+    assert!(host.performance_routes().any(|(id, enabled)| id == a && enabled));
     shell.home(&mut host);
     let mut loudest = 0.0_f32;
     for _ in 0..16 {

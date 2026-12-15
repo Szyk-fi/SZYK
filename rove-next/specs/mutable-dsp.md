@@ -445,3 +445,28 @@ independent instances and release tails, and restores a whole-host
 snapshot without resurrecting held notes or bus subscriptions.
 The test is authored but unexecuted; native Rust and hardware validation
 remain required. No quality policy or dependency change.
+
+## Modal saturation and Texture cartridge (review candidate)
+
+Modal now accepts valid notes at saturation, retriggering an existing
+held channel/key or choosing a free, oldest released, then oldest held
+slot. The stolen count is separate from actual rejected notes. A 5 ms
+blend from the previous output sample to the new voice reduces abrupt
+replacement discontinuities; it is not a full old-voice crossfade.
+The host test now exercises an over-capacity performance chord.
+Stolen held notes do not automatically resume when newer notes release.
+
+TextureEffect wraps the prepared live granular engine in the SDK
+stereo effect interface. Four seconds of capture memory are prepared
+at the host rate; eight live controls cover mix, grain size, density,
+history position, speed, feedback, diffusion and freeze. Mix, feedback
+and diffusion ramp over 10 ms; grain settings apply to future grains.
+Cubic interpolation is enabled, with fixed stereo spread and a 15%
+reverse probability. History is not serialized. Restoring a frozen
+preset freezes an empty buffer; unfreeze to record fresh material.
+The data-only ROVE Texture release 1 has one page, ice theme, output
+FFT telemetry and freeze/position indicators. No new dependencies
+or harness changes. Tests are authored for allocation counting,
+partition invariance, freeze, parameter validation and factory
+roundtrip; native execution and real-time target benchmarks remain
+outstanding.
