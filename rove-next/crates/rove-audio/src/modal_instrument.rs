@@ -12,6 +12,7 @@ pub const POLYPHONY: usize = 8;
 pub const GAIN_ID: u32 = 0;
 pub const BRIGHTNESS_ID: u32 = 1;
 pub const SPREAD_ID: u32 = 2;
+pub const MODEL_ID: u32 = 3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Preset {
@@ -288,6 +289,19 @@ impl Processor for ModalInstrument {
     }
 
     fn set_parameter(&mut self, id: u32, value: f32) -> bool {
+        if id == MODEL_ID {
+            if !(0.0..=2.0).contains(&value) {
+                return false;
+            }
+            self.select_preset(if value < 0.5 {
+                Preset::Wood
+            } else if value < 1.5 {
+                Preset::Metal
+            } else {
+                Preset::Air
+            });
+            return true;
+        }
         if !(0.0..=1.0).contains(&value) {
             return false;
         }

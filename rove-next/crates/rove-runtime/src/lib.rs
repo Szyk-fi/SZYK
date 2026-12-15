@@ -23,6 +23,7 @@ pub mod launcher;
 pub mod launcher_view;
 pub mod media_store;
 pub mod mobile_shell;
+mod modal_app;
 pub mod patch;
 pub mod pcm_queue;
 pub mod preset;

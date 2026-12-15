@@ -84,7 +84,7 @@ fn partition_invariance_and_callback_allocations() {
             assert!(synth.set_parameter(BRIGHTNESS_ID, 0.9));
             assert!(synth.set_parameter(SPREAD_ID, 0.7));
             assert!(synth.set_modulation(GAIN_ID, -0.1));
-            assert!(!synth.set_parameter(3, 0.5));
+            assert!(!synth.set_parameter(4, 0.5));
             assert!(!synth.set_modulation(BRIGHTNESS_ID, f32::NAN));
         }
         let mut peak = 0.0_f32;
