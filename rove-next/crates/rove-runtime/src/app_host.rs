@@ -220,10 +220,10 @@ impl Host {
         }
         self.admit(&i.state)?;
         let engine = Engine::prepare(registry, &i.state, TARGET).map_err(Error::Engine)?;
-        self.instances
-            .get_mut(&id)
-            .ok_or(Error::UnknownInstance)?
-            .engine = Some(engine);
+        let modulation_controls = modulation::supported_controls(&i.state, &engine);
+        let i = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
+        i.modulation_controls = modulation_controls;
+        i.engine = Some(engine);
         Ok(())
     }
 
@@ -272,6 +272,7 @@ impl Host {
                 Update::Prepare => {
                     *engine =
                         Engine::prepare(registry, &candidate, TARGET).map_err(Error::Engine)?;
+                    i.modulation_controls = modulation::supported_controls(&candidate, engine);
                     i.performance_enabled = false;
                 }
             }
@@ -306,6 +307,7 @@ impl Host {
         }
         if i.engine.is_some() {
             let engine = Engine::prepare(registry, &candidate, TARGET).map_err(Error::Engine)?;
+            i.modulation_controls = modulation::supported_controls(&candidate, &engine);
             i.engine = Some(engine);
             i.performance_enabled = false;
         }
