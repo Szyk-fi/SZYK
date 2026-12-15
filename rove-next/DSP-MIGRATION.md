@@ -55,7 +55,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
-| 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; modal DSP/cartridge implementation; physical string DSP subset |
+| 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; modal DSP/cartridge implementation; physical string DSP/cartridge implementation |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
 
 The sine batch preserves all 641 explicit binary32 samples from
@@ -268,3 +268,14 @@ Explicit trigger/accent, actual sample rate, bounded SVF Q and phase,
 initialized transient state and per-instance RNG are adaptations. Source
 pulse durations are sample-rate scaled; coefficient bounds protect low-rate
 operation. Runtime registration and independent reference checks pending.
+
+### String and bass cartridge integration
+
+ROVE String Resonator and ROVE Bass Drum release 1 use the existing prepared
+voice adapter. MIDI note/retrigger supplies the strike and velocity accent
+at the next 12-sample block. The string adapter admits all three internal
+strings per prepared MIDI voice. The bass cartridge exposes independent
+analog and synthetic outputs; MIDI pitch follows the existing synth adapter.
+Both are included in required catalogue coverage and partition/retrigger
+regression tests. Continuous unpatched excitation remains a DSP API.
+Compilation and reference comparison have not been verified.

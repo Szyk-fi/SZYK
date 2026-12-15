@@ -1,0 +1,41 @@
+ROVE-CARTRIDGE 2
+id rove_string_resonator
+release 1
+host 1
+title ROVE String Resonator
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+plaits_string 1
+gain=0.6
+harmonics=0.25
+timbre=0.7
+morph=0.5
+ui
+ROVE-UI 4
+theme magenta
+widget gain knob
+widget harmonics knob
+widget timbre knob
+widget morph knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 610 14251c
+art line 80 350 920 350 406c50
+art meter 90 100 90 500 b7e5c4 fft:5
+art meter 210 100 90 500 b7e5c4 fft:15
+art meter 330 100 90 500 b7e5c4 fft:30
+art meter 450 100 90 500 b7e5c4 fft:60
+art meter 570 100 90 500 b7e5c4 fft:120
+art meter 690 100 90 500 b7e5c4 fft:240
+art meter 810 100 90 500 b7e5c4 fft:400
+art bar 80 750 250 140 b7e5c4 harmonics
+art bar 375 750 250 140 b7e5c4 morph
+art meter 670 750 250 140 d7f4df peak
+page strings String Resonator
+control harmonics
+control timbre
+control morph
+control gain
+end
+end-ui

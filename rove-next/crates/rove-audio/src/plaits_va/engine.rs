@@ -2,6 +2,7 @@
 use super::Model;
 use rove_dsp::plaits::{
     additive::Additive,
+    bass_drum::BassDrum,
     chiptune::Chiptune,
     chord::Chord,
     fm::Fm,
@@ -10,6 +11,7 @@ use rove_dsp::plaits::{
     noise::Noise,
     particle::Particles,
     phase_distortion::PhaseDistortion,
+    string_engine::StringEngine,
     string_machine::StringMachine,
     swarm::Swarm,
     virtual_analog::{Parameters, VirtualAnalog},
@@ -34,6 +36,8 @@ pub(super) enum Engine {
     Noise(Box<Noise>),
     Swarm(Box<Swarm>),
     Modal(Box<Modal>),
+    PhysicalString(Box<StringEngine>),
+    BassDrum(Box<BassDrum>),
 }
 
 impl Engine {
@@ -55,6 +59,8 @@ impl Engine {
             Model::Noise => Noise::new(rate).map(Box::new).map(Self::Noise),
             Model::Swarm => Swarm::new(rate).map(Box::new).map(Self::Swarm),
             Model::Modal => Modal::new(rate).map(Box::new).map(Self::Modal),
+            Model::PhysicalString => StringEngine::new(rate).map(Box::new).map(Self::PhysicalString),
+            Model::BassDrum => BassDrum::new(rate).map(Box::new).map(Self::BassDrum),
         }
     }
 
@@ -74,6 +80,8 @@ impl Engine {
             Self::Noise(engine) => **engine = Noise::new(rate)?,
             Self::Swarm(engine) => **engine = Swarm::new(rate)?,
             Self::Modal(engine) => **engine = Modal::new(rate)?,
+            Self::PhysicalString(engine) => **engine = StringEngine::new(rate)?,
+            Self::BassDrum(engine) => **engine = BassDrum::new(rate)?,
         }
         Some(())
     }
@@ -101,6 +109,8 @@ impl Engine {
             Self::Noise(engine) => engine.render(p, main, aux),
             Self::Swarm(engine) => engine.render(p, main, aux),
             Self::Modal(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
+            Self::PhysicalString(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
+            Self::BassDrum(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
         }
     }
 }
@@ -122,6 +132,8 @@ impl Model {
             Self::Noise => core::mem::size_of::<Noise>(),
             Self::Swarm => core::mem::size_of::<Swarm>(),
             Self::Modal => core::mem::size_of::<Modal>(),
+            Self::PhysicalString => core::mem::size_of::<StringEngine>(),
+            Self::BassDrum => core::mem::size_of::<BassDrum>(),
         }
     }
 }
