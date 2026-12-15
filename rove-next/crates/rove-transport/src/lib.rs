@@ -5,6 +5,7 @@ pub mod rhythm;
 pub mod rhythm_clock;
 pub mod rhythm_scene;
 pub mod sequencer;
+#[derive(Clone, Copy)]
 pub struct Transport {
     rate: u32,
     bpm: f64,
