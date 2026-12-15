@@ -492,3 +492,30 @@ partition invariance, callback allocation counts and registry
 roundtrip. Native tests, actual audio and target timing are unverified;
 no dependency or harness changes. This is not a full upstream Plaits
 model or a claim of broadband alias-free synthesis.
+
+## Tuned polyphonic string instrument (review candidate)
+
+ROVE String uses eight preallocated waveguide voices, finite contact
+and noise excitation, deterministic voice replacement, note release,
+and stereo placement. The detached WaveguideState invalidates delay
+history in constant time without clearing storage during note-on;
+the original borrowing wrapper retains its explicit clearing behavior.
+Synthesis at four times the host rate reuses the 257-tap SynthDecimator
+with 32 host frames of group delay. The fundamental phase condition
+accounts for fractional-delay interpolation, damping and allpass
+dispersion. An independent double-precision sweep of 19200 combinations
+found maximum phase residual 1.78e-15 radians and minimum delay 6.76
+internal samples. This is a mathematical check, not measured tuning.
+Tuning and feedback computations use bounded transcendental operations
+at note-on, not in the sample loop; target timing remains unmeasured.
+Decay is a nominal feedback target: damping and interpolation add
+frequency-dependent loss. Dispersion is always enabled in this model.
+Gain and stereo spread are smoothed live controls; the six remaining
+controls affect new notes only. Repeated notes and stolen voices use
+a brief sample-value transition rather than full voice crossfading.
+ROVE String release 1 is a mint reactive, eight-control native
+cartridge. Four regression tests cover stale-buffer invalidation,
+phase compensation, saturation, partition invariance, allocation
+instrumentation and factory serialization. Native execution and
+hardware audio testing remain outstanding; no harness or dependency
+changes. This is not a full bowed-string or upstream Rings model.
