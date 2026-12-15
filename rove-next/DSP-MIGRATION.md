@@ -126,7 +126,9 @@ Additive preserves the three 12-slot Chebyshev oscillator banks, 24 integer
 partials on MAIN and eight selected organ harmonics on AUX, including the
 original block-rate amplitude normalization and per-partial Nyquist taper.
 Zero-initialized state, actual sample rate, bounded lookup indices and existing
-oscillator control limits are intentional adaptations. Additive normalization
-is block-dependent; its SDK adapter must define a fixed internal update cadence
-before claiming partition independence. Runtime registration and independent
-upstream reference renders are pending.
+oscillator control limits are intentional adaptations. Additive normalization is block-dependent; the SDK adapter now caches an
+internal 12-frame render per voice, independent of host block boundaries.
+Spectral control changes take effect at the next internal boundary (up to
+11 samples); envelope and gain remain sample-rate. ROVE Wavefold and ROVE
+Partials release-1 cartridges are registered and required by catalogue tests.
+Independent upstream reference renders and SDK test execution remain pending.

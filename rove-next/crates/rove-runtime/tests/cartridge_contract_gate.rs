@@ -96,6 +96,8 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
         ("rove_analog", 1),
         ("rove_feedback_fm", 1),
         ("rove_phase_warp", 1),
+        ("rove_wavefold", 1),
+        ("rove_partials", 1),
         ("rove_string", 1),
         ("rove_texture", 1),
         ("rove_morph", 1),

@@ -10,6 +10,8 @@ use rove_sdk::{
 pub const ID: &str = "plaits_va";
 pub const FM_ID: &str = "plaits_fm";
 pub const PD_ID: &str = "plaits_pd";
+pub const WS_ID: &str = "plaits_ws";
+pub const ADD_ID: &str = "plaits_additive";
 
 const fn control(local_id: u32, id: &'static str, name: &'static str) -> Control {
     let (min, max, default) = BOUNDS[local_id as usize];
@@ -74,11 +76,43 @@ static PD: Descriptor = Descriptor {
     ],
 };
 
+static WS: Descriptor = Descriptor {
+    id: WS_ID,
+    name: "ROVE Wavefold",
+    version: 1,
+    category: Category::Instrument,
+    note_input: true,
+    audio_input: false,
+    controls: &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Transfer Curve"),
+        control(TIMBRE, "timbre", "Fold Amount"),
+        control(MORPH, "morph", "Slope"),
+    ],
+};
+
+static ADD: Descriptor = Descriptor {
+    id: ADD_ID,
+    name: "ROVE Partials",
+    version: 1,
+    category: Category::Instrument,
+    note_input: true,
+    audio_input: false,
+    controls: &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Harmonic Peaks"),
+        control(TIMBRE, "timbre", "Centroid"),
+        control(MORPH, "morph", "Spectral Slope"),
+    ],
+};
+
 fn factory(state: &State) -> Option<Box<dyn Processor>> {
     let model = match state.descriptor().id {
         ID => Model::Analog,
         FM_ID => Model::FeedbackFm,
         PD_ID => Model::PhaseDistortion,
+        WS_ID => Model::Waveshaping,
+        ADD_ID => Model::Additive,
         _ => return None,
     };
     let mut synth = Instrument::with_model(model);
@@ -91,7 +125,7 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 }
 
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
-    for descriptor in [&DESCRIPTOR, &FM, &PD] {
+    for descriptor in [&DESCRIPTOR, &FM, &PD, &WS, &ADD] {
         registry.register(Entry {
             descriptor,
             factory,

@@ -2,11 +2,13 @@ use rove_runtime::{builtins, cartridge::Cartridge, resources};
 use rove_sdk::{midi::NoteEvent, TARGET};
 
 #[test]
-fn fm_and_pd_cartridges_have_independent_partition_invariant_processors() {
+fn plaits_cartridges_have_independent_partition_invariant_processors() {
     let registry = builtins::registry().expect("registry");
     for text in [
         include_str!("../../../cartridges/rove_feedback_fm-1.roveapp"),
         include_str!("../../../cartridges/rove_phase_warp-1.roveapp"),
+        include_str!("../../../cartridges/rove_wavefold-1.roveapp"),
+        include_str!("../../../cartridges/rove_partials-1.roveapp"),
     ] {
         let package = Cartridge::decode(&registry, text).expect("package");
         let canonical = package.encode();

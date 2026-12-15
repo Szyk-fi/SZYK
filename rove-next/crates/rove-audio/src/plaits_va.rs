@@ -1,18 +1,21 @@
-//! Shared ROVE instrument adapter for pinned Plaits VA, FM and PD signal paths.
+//! Shared ROVE instrument adapter for pinned Plaits synthesis signal paths.
 //! ROVE-specific polyphony, ADSR, and sample-counted control smoothing.
 //! MAIN and AUX are exposed on separate stereo planes, not a stereo image.
 use rove_dsp::{
     envelope::{Adsr, AdsrConfig, Stage},
     plaits::{
+        additive::Additive,
         fm::Fm,
         phase_distortion::PhaseDistortion,
         virtual_analog::{Parameters, VirtualAnalog},
+        waveshaping::Waveshaping,
     },
     Ramp,
 };
 use rove_sdk::{midi::NoteEvent, AudioConfig, PrepareError, Processor};
 
 pub const POLYPHONY: usize = 4;
+const ADDITIVE_BLOCK: usize = 12;
 pub const GAIN: u32 = 0;
 pub const HARMONICS: u32 = 1;
 pub const TIMBRE: u32 = 2;
@@ -30,12 +33,16 @@ pub enum Model {
     Analog,
     FeedbackFm,
     PhaseDistortion,
+    Waveshaping,
+    Additive,
 }
 
 enum Engine {
     Analog(VirtualAnalog),
     FeedbackFm(Fm),
     PhaseDistortion(PhaseDistortion),
+    Waveshaping(Waveshaping),
+    Additive(Additive),
 }
 
 impl Engine {
@@ -44,6 +51,8 @@ impl Engine {
             Model::Analog => VirtualAnalog::new(rate).map(Self::Analog),
             Model::FeedbackFm => Fm::new(rate).map(Self::FeedbackFm),
             Model::PhaseDistortion => PhaseDistortion::new(rate).map(Self::PhaseDistortion),
+            Model::Waveshaping => Waveshaping::new(rate).map(Self::Waveshaping),
+            Model::Additive => Additive::new(rate).map(Self::Additive),
         }
     }
 
@@ -52,6 +61,8 @@ impl Engine {
             Self::Analog(engine) => engine.render(p, main, aux),
             Self::FeedbackFm(engine) => engine.render(p, main, aux),
             Self::PhaseDistortion(engine) => engine.render(p, main, aux),
+            Self::Waveshaping(engine) => engine.render(p, main, aux),
+            Self::Additive(engine) => engine.render(p, main, aux),
         }
     }
 }
@@ -62,6 +73,29 @@ struct Voice {
     channel: u8,
     key: u8,
     velocity: f32,
+    cached_main: [f32; ADDITIVE_BLOCK],
+    cached_aux: [f32; ADDITIVE_BLOCK],
+    cursor: usize,
+}
+
+impl Voice {
+    fn tick(&mut self, p: Parameters) -> Option<(f32, f32)> {
+        if matches!(self.engine, Engine::Additive(_)) {
+            // Fixed internal 12-frame cadence for block-rate spectral updates.
+            // New parameters take effect at the next internal block boundary.
+            if self.cursor == ADDITIVE_BLOCK {
+                self.engine.render(p, &mut self.cached_main, &mut self.cached_aux)?;
+                self.cursor = 0;
+            }
+            let main = *self.cached_main.get(self.cursor)?;
+            let aux = *self.cached_aux.get(self.cursor)?;
+            self.cursor += 1;
+            return Some((main, aux));
+        }
+        let (mut main, mut aux) = ([0.0], [0.0]);
+        self.engine.render(p, &mut main, &mut aux)?;
+        Some((main[0], aux[0]))
+    }
 }
 
 pub struct Instrument {
@@ -133,6 +167,9 @@ impl Instrument {
             channel,
             key,
             velocity: f32::from(velocity) / 127.0,
+            cached_main: [0.0; ADDITIVE_BLOCK],
+            cached_aux: [0.0; ADDITIVE_BLOCK],
+            cursor: ADDITIVE_BLOCK,
         });
         true
     }
@@ -219,12 +256,9 @@ impl Processor for Instrument {
                         timbre,
                         morph,
                     };
-                    let (mut main, mut aux) = ([0.0], [0.0]);
-                    // One-sample calls keep the SDK partition-independent.
-                    // External ramps smooth controls at the sample rate.
-                    if voice.engine.render(p, &mut main, &mut aux).is_some() {
-                        *l += main[0] * level;
-                        *r += aux[0] * level;
+                    if let Some((main, aux)) = voice.tick(p) {
+                        *l += main * level;
+                        *r += aux * level;
                     }
                     if voice.envelope.stage() == Stage::Idle {
                         *slot = None;
