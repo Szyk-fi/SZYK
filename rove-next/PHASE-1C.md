@@ -11,12 +11,12 @@ is required for simulator functional acceptance.
 | 2 | Braids | Macro oscillator collection | Fixed-point pitch/folding assets and ROVE Fold eight-voice candidate implemented; other models, resampling quality and parity pending |
 | 3 | Rings | Sympathetic modal/string resonator | Modal recurrence and Resonant Body candidate implemented; sympathetic strings, FM, external excitation and parity pending |
 | 4 | Elements | Bow/blow/strike physical instrument | Physical Body candidate with independent bow, blow and strike; original bowed delay bank, sample exciters, stereo modulation and parity pending |
-| 5 | Clouds | Granular, pitch/time, spectral and looping modes | Existing texture components are not upstream parity |
-| 6 | Beads | Grain capture and texture instrument | Source and resource audit, then native implementation |
-| 7 | Warps | Cross-modulator/vocoder | Source audit and DSP port |
+| 5 | Clouds | Granular, pitch/time, spectral and looping modes | Cloud Field candidate: original size LUT and overlap law, live grain engine; WSOLA, looping, spectral modes and parity pending |
+| 6 | Beads | Grain capture and texture instrument | Grain Scatter candidate: source regular/random seed law, live grains; external clock divider, media and delay modes pending |
+| 7 | Warps | Cross-modulator/vocoder | Cross Mod candidate: six source cross-modulation kernels and raw transition; vocoder, quadrature and original SRC pending |
 | 8 | Tides 1 | Original function generator | Distinguish original modes from Tides 2 |
-| 9 | Stages | Segment envelopes, LFO and sequence | Port shared segment engine |
-| 10 | Peaks | LFO, envelope, percussion | Port modes, including independent channels |
+| 9 | Stages | Segment envelopes, LFO and sequence | Segment Lab candidate: source phase-warp law and six programmable segments; remaining upstream single-segment, clock and patch modes pending |
+| 10 | Peaks | LFO, envelope, percussion | Dual Motion candidate: five fixed-point free-running LFO kernels and independent resets; synced modes, envelopes and percussion pending |
 | 11 | Marbles | Generative gates and CV | Port correlated randomness, clock and quantization |
 | 12 | Frames | Keyframe modulation and mixing | Port interpolation and modulation |
 | 13 | Streams | Dynamics and analog control modeling | Port detector/response modes |
@@ -83,3 +83,34 @@ These are ROVE host choices, not a complete upstream voice or bowed waveguide
 port. Native cartridge and tests are wired; original sample/particle exciters,
 tube, diffuser, bowed delay bank, stereo modulation, string/chord modes,
 external excitation, upstream render comparisons and harness acceptance remain.
+
+## Expanded cartridge candidates — Clouds, Beads, Warps, Stages, Peaks
+
+Cloud Field and Grain Scatter share four-second stereo capture, a 64-grain
+pool, protected read trajectories, three windows, pitch, reverse, diffusion,
+feedback and deferred resume. Cloud Field uses the pinned Clouds grain-size
+resource and cubic overlap law. Grain Scatter uses Beads' free-running
+regular/random pulse law, including a manual-density zone. The host adapters
+use ROVE's capture, interpolation and position bounds, not source buffer,
+media, envelope, resampling or full effect-chain parity. Manual seed is a
+rising-edge control; automatic scheduling resumes independently.
+
+Cross Mod retains original Warps crossfade and bipolar-fold tables and
+cross-modulation formulas for crossfade, fold, analog ring, digital ring,
+XOR and comparator, plus the raw-modulator endpoint. ROVE maps left/right
+inputs to carrier/modulator and offers internal sine/triangle carrier, smoothed
+controls and a right-output raw blend. Original six-times SRC, VCA, vocoder
+and quadrature modes remain pending.
+
+Segment Lab uses the source Stages phase-warp function with a ROVE six-stage
+ramp/hold/step program, explicit duration, optional loop and sustain, gate
+and reset inputs, and value, phase, segment and completion outputs. It does
+not yet port the complete Stages configuration and clock engine.
+
+Dual Motion uses the original Peaks increment, raised-cosine and three wave
+resources with the five free-running LFO waveform kernels. Two channels
+have independently configurable rate, shape, parameter, reset phase and
+level. Original clock predictor, envelope and percussion modes remain.
+
+All five are registered native cartridge candidates with regression tests;
+none is certified by an exact-revision build or simulator acceptance yet.
