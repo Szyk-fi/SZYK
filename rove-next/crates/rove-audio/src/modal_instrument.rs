@@ -24,6 +24,11 @@ pub enum Preset {
 
 const PRESETS: [Preset; 3] = [Preset::Wood, Preset::Metal, Preset::Air];
 
+/// Prepared modal plan cache, excluding inline processor state.
+pub fn buffer_bytes() -> u64 {
+    (PRESETS.len() * 128 * std::mem::size_of::<ModalPlan>()) as u64
+}
+
 impl Preset {
     fn index(self) -> usize {
         match self {
@@ -289,7 +294,7 @@ impl Processor for ModalInstrument {
         if !(32000..=192000).contains(&config.sample_rate) || config.max_frames == 0 {
             return Err(PrepareError::InvalidConfig);
         }
-        let mut plans = Vec::with_capacity(3 * 128);
+        let mut plans = Vec::with_capacity(PRESETS.len() * 128);
         for preset in PRESETS {
             for key in 0..128 {
                 plans.push(

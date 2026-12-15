@@ -69,6 +69,8 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
         }
         "stereo_reverb" => rove_audio::reverb::buffer_bytes(rate),
         "spectral_effect" => rove_audio::spectral_effect::buffer_bytes(),
+        "string_instrument" => rove_audio::string_instrument::buffer_bytes(rate),
+        "modal_instrument" => rove_audio::modal_instrument::buffer_bytes(),
         _ => 0,
     }
 }
@@ -192,6 +194,21 @@ mod tests {
         let spectral = registry.defaults("spectral_effect").expect("spectral");
         assert_eq!(native_buffer_bytes(&reverb), 29_112);
         assert_eq!(native_buffer_bytes(&spectral), 188_560);
+    }
+
+    #[test]
+    fn physical_model_buffers_are_accounted() {
+        let registry = crate::builtins::registry().expect("registry");
+        let string = registry.defaults("string_instrument").expect("string");
+        let modal = registry.defaults("modal_instrument").expect("modal");
+        assert!(native_buffer_bytes(&string) > 750_000);
+        assert!(native_buffer_bytes(&modal) > 0);
+        let usage = account([&string, &modal]).expect("budget");
+        assert_eq!(
+            usage.ram_bytes,
+            native_buffer_bytes(&string) + native_buffer_bytes(&modal)
+                + state_payload_bytes(&string) + state_payload_bytes(&modal)
+        );
     }
 
     #[test]

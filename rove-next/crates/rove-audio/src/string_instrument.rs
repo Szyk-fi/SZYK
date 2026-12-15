@@ -67,6 +67,18 @@ pub fn tuned_delay(rate: u32, hz: f64, damping: f32, dispersion: Option<f32>) ->
     (delay.is_finite() && delay >= 2.0).then_some(delay)
 }
 
+fn voice_capacity(rate: u32) -> usize {
+    let lowest = 440.0 * 2.0_f64.powf(-69.0 / 12.0);
+    (f64::from(rate) * 4.0 / lowest).ceil() as usize + 4
+}
+
+/// Prepared voice vector and per-voice waveguide storage.
+pub fn buffer_bytes(rate: u32) -> u64 {
+    POLYPHONY as u64
+        * (std::mem::size_of::<Voice>() as u64
+            + voice_capacity(rate) as u64 * std::mem::size_of::<f32>() as u64)
+}
+
 struct Note {
     control: StringControl,
     channel: u8,
@@ -255,7 +267,7 @@ impl Processor for StringInstrument {
         }
         let frequencies =
             core::array::from_fn(|key| 440.0 * 2.0_f64.powf((key as f64 - 69.0) / 12.0));
-        let capacity = (f64::from(config.sample_rate) * 4.0 / frequencies[0]).ceil() as usize + 4;
+        let capacity = voice_capacity(config.sample_rate);
         let mut voices = Vec::with_capacity(POLYPHONY);
         for i in 0..POLYPHONY {
             voices.push(Voice::new(capacity, i as u32).ok_or(PrepareError::InvalidConfig)?);
