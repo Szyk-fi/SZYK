@@ -279,8 +279,12 @@ pub(crate) fn model_for_id(id: &str) -> Option<Model> {
 fn factory(state: &State) -> Option<Box<dyn Processor>> {
     let mut synth = Instrument::with_model(model_for_id(state.descriptor().id)?);
     if let Some(bank) = state.bank_source() {
-        let packet = crate::fm_bank::decode(bank)?;
-        if !synth.set_fm_bank(&packet) {
+        let accepted = if crate::speech_word::supports(state.descriptor().id) {
+            synth.set_speech_word(&crate::speech_word::decode(bank)?)
+        } else {
+            synth.set_fm_bank(&crate::fm_bank::decode(bank)?)
+        };
+        if !accepted {
             return None;
         }
     }
