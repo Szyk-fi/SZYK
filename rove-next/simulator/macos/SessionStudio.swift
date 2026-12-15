@@ -13,6 +13,7 @@ final class SessionStudioModel: ObservableObject {
     @Published var info: SessionViewInfo?
     @Published var master = 1.0
     @Published var system: SessionSystem?
+    @Published private(set) var timing: SessionTiming?
     @Published var visual: SessionVisual?
     @Published var telemetry = ArtTelemetry()
     @Published private(set) var performanceRoutes: [UInt64: Bool] = [:]
@@ -386,16 +387,18 @@ final class SessionStudioModel: ObservableObject {
         if queued >= 2 && batchesSinceMeters >= 12 {
             outstanding = true
             batchesSinceMeters = 0
-            pipe.request(["list", "rhythm-status"]) { [weak self] result in
+            pipe.request(["list", "rhythm-status", "audio-timing"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 2, let list = SessionProtocol.list(rows[0]),
+                    guard rows.count == 3, let timing = SessionTiming.parse(rows[2]),
+                          let list = SessionProtocol.list(rows[0]),
                           list.0 == self.focus, let rhythm = SessionRhythm.parse(rows[1]),
                           rhythm.targets.allSatisfy({ id in list.1.contains(where: { $0.id == id && $0.running }) }) else { throw HostError(message: "Invalid meter snapshot") }
                     self.strips = list.1
                     self.rhythm = rhythm
+                    self.timing = timing
                     self.pump()
                 } catch { self.stop(); self.status = error.localizedDescription }
             }
@@ -480,6 +483,7 @@ final class SessionStudioModel: ObservableObject {
         info = nil
         master = 1.0
         system = nil
+        timing = nil
         visual = nil
         telemetry = ArtTelemetry()
         peak = 0
@@ -533,6 +537,10 @@ struct SessionStudio: View {
                     Text("RUN \(system.running) / OPEN \(system.open) / \(system.instanceLimit)")
                     Spacer()
                     Text("DSP OPS \(system.programUsage)/\(system.programLimit)")
+                    if let timing = model.timing {
+                        Text("HOST P99 \(Double(timing.p99) / 1_000_000, specifier: "%.2f") ms / MISS \(timing.misses)")
+                            .foregroundStyle(timing.misses > 0 ? Color.orange : Color.secondary)
+                    }
                     Text("\(system.width) × \(system.height)")
                 }.font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
             }

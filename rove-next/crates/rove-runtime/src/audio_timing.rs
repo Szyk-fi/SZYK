@@ -1,7 +1,5 @@
 //! Control-plane render-time diagnostics; no device scheduling claims.
-use rove_sdk::TARGET;
-
-pub const DEADLINE_NS: u64 = TARGET.max_frames as u64 * 1_000_000_000 / TARGET.sample_rate as u64;
+pub const DEADLINE_NS: u64 = rove_core::device::AUDIO_DEADLINE_NS;
 const BIN_NS: u64 = 100_000;
 const BINS: usize = 101;
 

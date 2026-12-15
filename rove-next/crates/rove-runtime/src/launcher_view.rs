@@ -17,8 +17,8 @@ pub enum Orientation {
 impl Orientation {
     pub fn dimensions(self) -> (u32, u32) {
         match self {
-            Self::Landscape => (1920, 1080),
-            Self::Portrait => (1080, 1920),
+            Self::Landscape => (rove_core::device::WIDTH, rove_core::device::HEIGHT),
+            Self::Portrait => (rove_core::device::HEIGHT, rove_core::device::WIDTH),
         }
     }
 

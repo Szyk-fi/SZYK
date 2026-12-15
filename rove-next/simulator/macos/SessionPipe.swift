@@ -524,3 +524,20 @@ enum SessionProtocol {
         return samples
     }
 }
+
+
+/// Host render timings, not hardware callback or playback underrun counts.
+struct SessionTiming {
+    let blocks: UInt64
+    let misses: UInt64
+    let p99: UInt64
+
+    static func parse(_ line: String) -> SessionTiming? {
+        let f = line.split(separator: " ")
+        guard f.count == 9, f[0] == "ok", f[1] == "audio-timing" else { return nil }
+        let v = f.dropFirst(2).compactMap { UInt64($0) }
+        guard v.count == 7, v[1] <= v[0], v[2] <= v[5],
+              v[3] <= v[4], v[4] <= v[5], v[6] > 0 else { return nil }
+        return SessionTiming(blocks: v[0], misses: v[1], p99: v[4])
+    }
+}
