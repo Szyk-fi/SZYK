@@ -27,6 +27,8 @@ pub struct Stream<'a> {
     keys: [u8; 128],
     values: Vec<(&'static str, f32)>,
     cv: bool,
+    gate: Option<&'static str>,
+    cv_output: Option<&'static str>,
     instrument: bool,
     effect: bool,
     phase: f64,
@@ -47,7 +49,10 @@ impl<'a> Stream<'a> {
         let state = host.state(instance).ok_or(Error::InvalidCommand)?;
         let descriptor = state.descriptor();
         let values = state.values().collect();
-        let cv = state.signal_ports().is_some();
+        let ports = state.signal_ports();
+        let cv = ports.is_some();
+        let gate = ports.and_then(|p| p.inputs.iter().find(|p| p.kind == rove_sdk::signal::Kind::Gate)).map(|p| p.id);
+        let cv_output = ports.and_then(|p| p.outputs.first()).map(|p| p.id);
         Ok(Self {
             registry,
             host,
@@ -55,6 +60,8 @@ impl<'a> Stream<'a> {
             keys: [0; 128],
             values,
             cv,
+            gate,
+            cv_output,
             instrument: descriptor.note_input,
             effect: descriptor.audio_input,
             phase: 0.0,
@@ -127,10 +134,10 @@ impl<'a> Stream<'a> {
                 }
             }
         }
-        if self.cv {
+        if let Some(gate) = self.gate {
             self.host
                 .signal_input(
-                    "gate",
+                    gate,
                     if keys.iter().any(|&v| v != 0) {
                         1.0
                     } else {
@@ -166,10 +173,10 @@ impl<'a> Stream<'a> {
             .zip(cv.chunks_mut(block))
         {
             self.host.process(l, r).map_err(Error::Launcher)?;
-            if self.cv {
+            if let Some(output) = self.cv_output {
                 c.fill(
                     self.host
-                        .signal_output("envelope")
+                        .signal_output(output)
                         .map_err(Error::Launcher)?,
                 );
             }
