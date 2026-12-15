@@ -121,13 +121,13 @@ impl Route {
                     Message::Start | Message::Stop => candidate.release(offset, &mut out)?,
                     Message::Clock => {
                         let status = candidate.clock.status(frame).ok_or(Error::InvalidBlock)?;
-                        if status.running && (status.ticks - 1) % candidate.division == 0 {
+                        if status.running && (status.ticks - 1).is_multiple_of(candidate.division) {
                             candidate.trigger(frame, offset, &mut out)?;
                         }
                     }
                     Message::Continue => {}
                 }
-                events.next();
+                let _ = events.next();
             }
         }
         candidate.frame = end;
@@ -160,7 +160,7 @@ impl Route {
     pub fn clear(&mut self, host: &mut Host) -> Result<(), Error> {
         host.note(self.target, NoteEvent::AllNotesOff { channel: CHANNEL })?;
         self.off = None;
-        self.clock.receive(self.frame, Message::Stop);
+        let _ = self.clock.receive(self.frame, Message::Stop);
         Ok(())
     }
 }
