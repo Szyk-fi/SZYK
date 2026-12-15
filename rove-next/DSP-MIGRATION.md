@@ -53,7 +53,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 2–4 | Six-op FM (three banks) | MSFA exists; Plaits engine parity not established |
 | 5–7 | Wave terrain, string machine, chiptune | Pending |
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
-| 9–12 | Waveshaping, FM, grain, additive | FM cartridge; waveshaping and additive DSP subsets; grain pending |
+| 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Pending |
 | 16–20 | Swarm, noise, particle, string, modal | Existing generic models are not proof of upstream ports |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
@@ -140,5 +140,6 @@ as a dual-output DSP subset. MAIN combines two windowed-sine Grainlets;
 AUX uses the synchronized Z oscillator. Both use the upstream reset BLEP,
 subsampled control interpolation and pitch-dependent one-pole high pass.
 The high-pass dirty tangent is bounded, FIR/phase state is initialized,
-and the actual configured sample rate is used. Runtime integration and
-independent reference comparison remain pending.
+and the actual configured sample rate is used. ROVE Grainlets release 1 is registered using the shared four-voice adapter,
+with fixed instance admission and mandatory catalogue coverage. Independent
+reference comparison and execution of the Rust harness remain pending.

@@ -15,6 +15,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "phase_instrument",
         "plaits_additive",
         "plaits_fm",
+        "plaits_grain",
         "plaits_pd",
         "plaits_va",
         "plaits_ws",

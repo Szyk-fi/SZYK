@@ -6,6 +6,7 @@ use rove_dsp::{
     plaits::{
         additive::Additive,
         fm::Fm,
+        grain::Grain,
         phase_distortion::PhaseDistortion,
         virtual_analog::{Parameters, VirtualAnalog},
         waveshaping::Waveshaping,
@@ -35,6 +36,7 @@ pub enum Model {
     PhaseDistortion,
     Waveshaping,
     Additive,
+    Grain,
 }
 
 enum Engine {
@@ -43,6 +45,7 @@ enum Engine {
     PhaseDistortion(PhaseDistortion),
     Waveshaping(Waveshaping),
     Additive(Additive),
+    Grain(Grain),
 }
 
 impl Engine {
@@ -53,6 +56,7 @@ impl Engine {
             Model::PhaseDistortion => PhaseDistortion::new(rate).map(Self::PhaseDistortion),
             Model::Waveshaping => Waveshaping::new(rate).map(Self::Waveshaping),
             Model::Additive => Additive::new(rate).map(Self::Additive),
+            Model::Grain => Grain::new(rate).map(Self::Grain),
         }
     }
 
@@ -63,6 +67,7 @@ impl Engine {
             Self::PhaseDistortion(engine) => engine.render(p, main, aux),
             Self::Waveshaping(engine) => engine.render(p, main, aux),
             Self::Additive(engine) => engine.render(p, main, aux),
+            Self::Grain(engine) => engine.render(p, main, aux),
         }
     }
 }
