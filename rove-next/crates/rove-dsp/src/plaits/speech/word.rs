@@ -7,6 +7,9 @@ use super::{
 use crate::stmlib::{blep, units::semitones_to_ratio};
 
 pub const MAX_WORD_FRAMES: usize = 256;
+pub const MAX_PHRASE_WORDS: usize = 16;
+pub const MAX_GAP_FRAMES: u8 = 32;
+pub const MAX_PHRASE_BYTES: usize = 2048;
 const FRAME_SAMPLES: f32 = 200.0; // 25 ms at the nominal 8 kHz LPC clock.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +17,7 @@ pub enum Error {
     Decode(DecodeError),
     Empty,
     TrailingData,
+    PhraseFormat,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -37,6 +41,51 @@ impl Word {
             frames,
             count: decoded.frames,
         })
+    }
+
+    /// Prepare a phrase as one bounded frame timeline. Packet: word count,
+    /// followed by (trailing gap frames, little-endian u16 byte count, word).
+    /// The final gap must be zero; each word has an independent LPC decoder.
+    pub fn decode_phrase(data: &[u8]) -> Result<Self, Error> {
+        if data.len() > MAX_PHRASE_BYTES {
+            return Err(Error::PhraseFormat);
+        }
+        let (&words, mut rest) = data.split_first().ok_or(Error::Empty)?;
+        if !(1..=MAX_PHRASE_WORDS).contains(&usize::from(words)) {
+            return Err(Error::PhraseFormat);
+        }
+        let mut frames = [Frame::default(); MAX_WORD_FRAMES];
+        let mut count = 0;
+        for index in 0..words {
+            let header: &[u8; 3] = rest
+                .get(..3)
+                .and_then(|bytes| bytes.try_into().ok())
+                .ok_or(Error::PhraseFormat)?;
+            let [gap, low, high] = *header;
+            if gap > MAX_GAP_FRAMES || (index + 1 == words && gap != 0) {
+                return Err(Error::PhraseFormat);
+            }
+            let size = usize::from(u16::from_le_bytes([low, high]));
+            let end = 3 + size;
+            let word = rest.get(3..end).ok_or(Error::PhraseFormat)?;
+            rest = rest.get(end..).ok_or(Error::PhraseFormat)?;
+            let output = frames.get_mut(count..).ok_or(Error::PhraseFormat)?;
+            let decoded = decode_word(word, output).map_err(Error::Decode)?;
+            if decoded.frames == 0 {
+                return Err(Error::Empty);
+            }
+            if decoded.bytes != size {
+                return Err(Error::TrailingData);
+            }
+            count += decoded.frames + usize::from(gap);
+            if count > MAX_WORD_FRAMES {
+                return Err(Error::PhraseFormat);
+            }
+        }
+        if !rest.is_empty() {
+            return Err(Error::TrailingData);
+        }
+        Ok(Self { frames, count })
     }
 
     pub fn frames(&self) -> &[Frame] {
