@@ -26,7 +26,8 @@ struct AuthorEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Image(systemName: "square.stack.3d.up")
-                Text("APP MAKER / CARTRIDGE STUDIO").font(.system(.title2, design: .monospaced))
+                Text("APP MAKER / CARTRIDGE STUDIO").font(.system(.headline, design: .monospaced))
+                    .lineLimit(2)
                 Spacer()
                 Text("V2").foregroundStyle(.secondary)
             }
@@ -44,14 +45,17 @@ struct AuthorEditor: View {
             }.disabled(busy)
             Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             if busy { ProgressView().controlSize(.small) }
-            Picker("Page", selection: $page) {
+            ScrollView(.horizontal, showsIndicators: true) {
+                Picker("Page", selection: $page) {
                 Text("IDENTITY").tag(0)
                 Text("PAGES & CONTROLS").tag(1)
                 Text("ACTIONS").tag(2)
                 Text("ARTWORK").tag(4)
                 if draft.engine.id == "program_stereo" { Text("DSP").tag(5) }
                 Text("TEST & EXPORT").tag(3)
-            }.pickerStyle(.segmented).disabled(busy)
+                }.pickerStyle(.segmented).fixedSize(horizontal: true, vertical: false).disabled(busy)
+            }
+            ScrollView(.horizontal, showsIndicators: true) {
             HStack {
                 Button("CLOSE") { player?.stop(); dismiss() }.disabled(busy)
                 Button("OPEN SOURCE") { openSource() }.disabled(busy)
@@ -62,9 +66,12 @@ struct AuthorEditor: View {
                 Button("EXPORT") { export() }
                     .buttonStyle(.borderedProminent).disabled(busy || draft.source() == nil)
             }.font(.system(size: 12, design: .monospaced))
+                .fixedSize(horizontal: true, vertical: false)
+            }
         }
-        .padding(22)
-        .frame(minWidth: 620, idealWidth: 760, minHeight: 500, idealHeight: 700)
+        .padding(12)
+        .frame(minWidth: 0, idealWidth: 520, maxWidth: .infinity,
+               minHeight: 0, idealHeight: 460, maxHeight: .infinity)
         .background(Color.black)
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(busy)
@@ -135,6 +142,7 @@ struct AuthorEditor: View {
             Text("VECTOR ARTWORK / 1000 × 1000").font(.headline)
             Text("One shape per line: rect or ellipse x y width height RRGGBB; line x1 y1 x2 y2 RRGGBB; bar x y width height RRGGBB control; meter x y width height RRGGBB peak|rms|fft:0…512; pulse x y width height RRGGBB period_ms (1000–10000); bitmap x y width height followed by 1536 RGB hex digits.")
                 .font(.caption).foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: true) {
             HStack {
                 Button("RECT") { addShape("rect 100 100 800 800 263f52") }
                 Button("ELLIPSE") { addShape("ellipse 200 200 600 600 80caff") }
@@ -154,6 +162,8 @@ struct AuthorEditor: View {
                 }
                 Button("CLEAR") { draft.artworkText = "" }
             }.font(.system(size: 11, design: .monospaced))
+                .fixedSize(horizontal: true, vertical: false)
+            }
             TextEditor(text: $draft.artworkText).font(.system(size: 12, design: .monospaced))
                 .frame(minHeight: 140).border(Color(white: 0.25))
             if let shapes = ArtShape.scene(draft.artworkText, keys: Set(draft.engine.parameters.map(\.id))) {

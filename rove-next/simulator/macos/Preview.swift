@@ -884,6 +884,7 @@ struct Root: View {
             if let initial = model.authorEngines.first {
                 AuthorEditor(engines: model.authorEngines, initial: initial,
                              runtime: model.authorRuntime, workspace: model.authorWorkspace)
+                    .frame(width: 520, height: 460)
             }
         }
         .sheet(isPresented: $model.sessionOpen, onDismiss: { model.refresh() }) {
