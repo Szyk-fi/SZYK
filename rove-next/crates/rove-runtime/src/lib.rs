@@ -41,4 +41,5 @@ pub mod session;
 pub mod signal_apps;
 pub mod stream;
 pub mod stream_analysis;
+mod string_app;
 mod texture_app;
