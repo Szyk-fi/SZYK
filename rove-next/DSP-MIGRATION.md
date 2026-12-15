@@ -541,3 +541,32 @@ results. This is a fixed authored phrase, not a random-access speech
 bank, graphical sequencer or text-to-speech system. Existing single
 word and phoneme-only behavior is preserved by the format design.
 Full build and qualification are still pending.
+
+### External note sequencing and next-phase ramp slice
+
+The existing eight-lane, 16-step note sequencer now accepts timestamped
+24 PPQN MIDI realtime pulses. The shared tick scheduler evaluates 40
+internal ticks per external pulse, so swing and gate edges quantize to
+the next received pulse (no invented interpolation). Start resets the
+pattern, Continue retains position, Stop releases held lanes; a one-second
+missing-clock watchdog releases and requires explicit Start/Continue.
+The host adapter routes lanes to explicit instruments on channels 4–11.
+Physical MIDI ingress and combined internal percussion/external note
+scheduling are not implemented by this adapter. Full build and tests
+remain outstanding; no physical prototype is required for these software
+checks.
+
+Phase 1C has begun as a parallel source branch milestone, not a Phase 1B
+acceptance declaration. The pinned Tides 2 ramp_generator.h,
+ramp_shaper.h and poly_slope_generator.cc were inspected at eurorack
+f4cfa7697095a28d292bff758beb51deb49b5a86. MIT notices retained.
+The safe Rust control-range ramp core implements AD, AR and master-locked
+loop phase recurrences, ratio updates on wrap, optional external ramp,
+and skewed ramp shaping. Both original 21-by-4 ratio tables are preserved
+as binary32 data. ROVE Quad Ramp release 1 exposes four unipolar CV ramp
+outputs, a gate, rate modulation, width, ratio bank and mode. It is not
+a complete Tides envelope or oscillator port: original LUT waveshaping,
+folding, smoothness filtering, audio-range BLEP/BLAMP, all output modes
+and clock acquisition remain to be migrated. Preview uses declared CV
+ports rather than assuming every signal processor is an ADSR. Added
+transport, host, DSP and cartridge tests; not executed here.
