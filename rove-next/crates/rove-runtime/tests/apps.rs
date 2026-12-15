@@ -25,6 +25,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "plaits_particle",
         "plaits_pd",
         "plaits_snare_drum",
+        "plaits_speech",
         "plaits_string",
         "plaits_string_machine",
         "plaits_swarm",

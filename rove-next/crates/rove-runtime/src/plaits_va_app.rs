@@ -21,6 +21,7 @@ pub const MODAL_ID: &str = "plaits_modal";
 pub const PHYSICAL_STRING_ID: &str = "plaits_string";
 pub const BASS_DRUM_ID: &str = "plaits_bass_drum";
 pub const TERRAIN_ID: &str = "plaits_terrain";
+pub const SPEECH_ID: &str = "plaits_speech";
 pub const VCF_ID: &str = "plaits_vcf";
 pub const HAT_ID: &str = "plaits_hi_hat";
 pub const SNARE_ID: &str = "plaits_snare_drum";
@@ -198,6 +199,17 @@ static TERRAIN: Descriptor = descriptor(TERRAIN_ID, "ROVE Wave Terrain", &[
     control(MORPH, "morph", "Offset"),
 ]);
 
+static SPEECH: Descriptor = descriptor(
+    SPEECH_ID,
+    "ROVE Phonemes",
+    &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Speech Model"),
+        control(TIMBRE, "timbre", "Vocal Register"),
+        control(MORPH, "morph", "Phoneme"),
+    ],
+);
+
 pub(crate) fn model_for_id(id: &str) -> Option<Model> {
     Some(match id {
         ID => Model::Analog,
@@ -217,6 +229,7 @@ pub(crate) fn model_for_id(id: &str) -> Option<Model> {
         PHYSICAL_STRING_ID => Model::PhysicalString,
         BASS_DRUM_ID => Model::BassDrum,
         TERRAIN_ID => Model::WaveTerrain,
+        SPEECH_ID => Model::Speech,
         VCF_ID => Model::AnalogVcf,
         HAT_ID => Model::HiHat,
         SNARE_ID => Model::SnareDrum,
@@ -238,7 +251,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     for descriptor in [
         &DESCRIPTOR, &FM, &PD, &WS, &ADD, &GRAIN, &WT, &CHORD, &STRINGS, &CHIP, &SWARM,
         &NOISE, &PARTICLE, &MODAL, &PHYSICAL_STRING, &BASS_DRUM, &SNARE, &HAT, &VCF,
-        &TERRAIN,
+        &TERRAIN, &SPEECH,
     ] {
         registry.register(Entry {
             descriptor,

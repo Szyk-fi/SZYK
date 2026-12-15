@@ -13,6 +13,7 @@ use rove_dsp::plaits::{
     particle::Particles,
     phase_distortion::PhaseDistortion,
     snare_drum::SnareDrum,
+    speech::Speech,
     string_engine::StringEngine,
     string_machine::StringMachine,
     swarm::Swarm,
@@ -46,6 +47,7 @@ pub(super) enum Engine {
     AnalogVcf(Box<VirtualAnalogVcf>),
     HiHat(Box<HiHat>),
     SnareDrum(Box<SnareDrum>),
+    Speech(Box<Speech>),
 }
 
 impl Engine {
@@ -73,6 +75,7 @@ impl Engine {
             Model::AnalogVcf => VirtualAnalogVcf::new(rate).map(Box::new).map(Self::AnalogVcf),
             Model::HiHat => HiHat::new(rate).map(Box::new).map(Self::HiHat),
             Model::SnareDrum => SnareDrum::new(rate).map(Box::new).map(Self::SnareDrum),
+            Model::Speech => Speech::new(rate).map(Box::new).map(Self::Speech),
         }
     }
 
@@ -98,6 +101,7 @@ impl Engine {
             Self::AnalogVcf(engine) => **engine = VirtualAnalogVcf::new(rate)?,
             Self::HiHat(engine) => **engine = HiHat::new(rate)?,
             Self::SnareDrum(engine) => **engine = SnareDrum::new(rate)?,
+            Self::Speech(engine) => **engine = Speech::new(rate)?,
         }
         Some(())
     }
@@ -131,6 +135,7 @@ impl Engine {
             Self::AnalogVcf(engine) => engine.render(p, main, aux),
             Self::HiHat(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
             Self::SnareDrum(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
+            Self::Speech(engine) => engine.render_triggered(p, strike, main, aux),
         }
     }
 }
@@ -158,6 +163,7 @@ impl Model {
             Self::AnalogVcf => core::mem::size_of::<VirtualAnalogVcf>(),
             Self::HiHat => core::mem::size_of::<HiHat>(),
             Self::SnareDrum => core::mem::size_of::<SnareDrum>(),
+            Self::Speech => core::mem::size_of::<Speech>(),
         }
     }
 }

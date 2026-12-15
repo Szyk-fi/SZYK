@@ -54,7 +54,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 5–7 | Wave terrain, string machine, chiptune | Terrain, string machine and chiptune DSP/cartridge implementations |
 | 8 | Virtual analog | VA_VARIANT 2 DSP/cartridge implementation; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
-| 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech phoneme DSP subset |
+| 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech phoneme DSP/cartridge subset |
 | 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; modal DSP/cartridge implementation; physical string DSP/cartridge implementation |
 | 21–23 | Bass drum, snare, hi-hat | DSP/cartridge implementations; qualification pending |
 
@@ -321,3 +321,13 @@ crossfade. ROVE maps normalized harmonics to the phoneme-only group 0..2.
 TI ROM word data has separate provenance and is not included pending
 redistribution-rights review. Word-bank decoder/controller and full slot
 parity are pending. Runtime cartridge and Rust/reference validation pending.
+
+### LPC decoder and phoneme cartridge
+
+The caller-owned LPC10 decoder retains source energy/period/reflection LUTs,
+LSB-first byte reading, repeat, silence and stop-marker semantics, with
+explicit truncation/capacity errors. It does not redistribute TI ROM data.
+ROVE Phonemes release 1 is registered, with four prepared voices, 12-frame
+cadence, MIDI consonant trigger and catalogue coverage. Word sequencing,
+prosody controls and asset import remain outstanding; the speech slot is
+partial, not complete. Tests are added but have not run.

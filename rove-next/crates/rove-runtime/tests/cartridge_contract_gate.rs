@@ -113,6 +113,7 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
         ("rove_hi_hat", 1),
         ("rove_analog_vcf", 1),
         ("rove_wave_terrain", 1),
+        ("rove_phonemes", 1),
         ("rove_string", 1),
         ("rove_texture", 1),
         ("rove_morph", 1),

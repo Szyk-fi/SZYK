@@ -22,6 +22,7 @@
 //
 //! Phoneme-only subset of the pinned speech_engine.cc (f4cfa7697095a28d292bff758beb51deb49b5a86).
 //! Original TI ROM word data is deliberately not redistributed.
+pub mod decoder;
 mod formants;
 pub mod lpc;
 mod tables;
