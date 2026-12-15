@@ -26,6 +26,7 @@ pub mod decoder;
 mod formants;
 pub mod lpc;
 mod tables;
+pub mod word;
 
 use super::{
     fm::{note_frequency, valid},
