@@ -14,7 +14,7 @@ use rove_dsp::plaits::{
     phase_distortion::PhaseDistortion,
     six_op::banks::{Bank, BankVoice},
     snare_drum::SnareDrum,
-    speech::Speech,
+    speech::{word::Word, Speech},
     string_engine::StringEngine,
     string_machine::StringMachine,
     swarm::Swarm,
@@ -106,10 +106,17 @@ impl Engine {
             Self::AnalogVcf(engine) => **engine = VirtualAnalogVcf::new(rate)?,
             Self::HiHat(engine) => **engine = HiHat::new(rate)?,
             Self::SnareDrum(engine) => **engine = SnareDrum::new(rate)?,
-            Self::Speech(engine) => **engine = Speech::new(rate)?,
+            Self::Speech(engine) => engine.reset(rate)?,
             Self::SixOp(engine) => engine.reset(rate)?,
         }
         Some(())
+    }
+
+    pub(super) fn import_speech_word(&mut self, word: Word) -> Option<()> {
+        match self {
+            Self::Speech(engine) => engine.set_word(word),
+            _ => None,
+        }
     }
 
     pub(super) fn import_fm_bank(&mut self, packet: &[u8]) -> Option<()> {
