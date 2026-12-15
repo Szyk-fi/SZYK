@@ -199,6 +199,7 @@ pub fn registry() -> Result<Registry, RegistryError> {
     crate::fm_app::register(&mut registry)?;
     crate::modal_app::register(&mut registry)?;
     crate::rings_app::register(&mut registry)?;
+    crate::elements_app::register(&mut registry)?;
     crate::texture_app::register(&mut registry)?;
     crate::phase_app::register(&mut registry)?;
     crate::plaits_va_app::register(&mut registry)?;
