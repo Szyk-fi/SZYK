@@ -16,6 +16,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "foundry_spatial",
         "modal_instrument",
         "morph_effect",
+        "peaks_dual_lfo",
         "phase_instrument",
         "plaits_additive",
         "plaits_bass_drum",
