@@ -18,6 +18,7 @@ fn native_preview_typechecks_against_macos_sdk() {
         .arg(source.with_file_name("AuthorWorker.swift"))
         .arg(source.with_file_name("AuthorEditor.swift"))
         .arg(source.with_file_name("AuthorAssetEditor.swift"))
+        .arg(source.with_file_name("PlaitsLayerPicker.swift"))
         .arg(source.with_file_name("AuthorSource.swift"))
         .arg(source.with_file_name("CartridgeVisuals.swift"))
         .arg(source.with_file_name("CartridgeArtwork.swift"))
