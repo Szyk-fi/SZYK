@@ -34,7 +34,10 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
         return None;
     }
     let hex = lines.next()?;
-    if lines.next().is_some() || hex.len() != BANK_BYTES * 2 || !hex.is_ascii() {
+    if lines.next().is_some()
+        || hex.len() != BANK_BYTES * 2
+        || !hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
         return None;
     }
     let mut packet = Vec::with_capacity(BANK_BYTES);
