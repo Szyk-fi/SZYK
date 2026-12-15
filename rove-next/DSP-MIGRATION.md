@@ -55,7 +55,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
-| 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; string and modal pending |
+| 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; modal DSP subset; string pending |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
 
 The sine batch preserves all 641 explicit binary32 samples from
@@ -218,3 +218,14 @@ diffuser payload in admission. The adapter dispatch is split into its own
 module to preserve the source-size ratchet. The cartridges expose continuous
 (unpatched) synthesis; burst, sync and clock routing remain DSP-level APIs.
 Determinism/partition and output-energy regression tests are added but not run.
+
+### Modal resonator batch
+
+Pinned physical_modelling/resonator.h/.cc, modal_voice.cc, engine/modal_engine.cc
+and noise/dust.h: original 65 stiffness table entries, harmonic compensation,
+24 resonant modes in six four-mode groups, source cosine amplitude recurrence,
+fast tangent coefficients, mallet and dust excitation, accent, brightness,
+damping and filtered-excitation AUX. The explicit endpoint guard, bounded
+frequency and per-instance RNG are adaptations. Resonator also accepts external
+excitation as an independent DSP primitive. Runtime publication and independent
+reference comparison are pending.

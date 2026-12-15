@@ -75,6 +75,17 @@ pub fn accurate_tan(f: f32) -> Option<f32> {
     Some(f * (core::f32::consts::PI + f2 * (a + f2 * (b + f2 * (c + f2 * (d + f2 * e))))))
 }
 
+/// Pinned fast tangent approximation, also used by the modal resonator.
+pub fn fast_tan(f: f32) -> Option<f32> {
+    if !(0.0..=0.499).contains(&f) {
+        return None;
+    }
+    let a = f32::from_bits(0x4121_ba8f);
+    let b = f32::from_bits(0x425f_2649);
+    let f2 = f * f;
+    Some(f * (core::f32::consts::PI + f2 * (a + b * f2)))
+}
+
 /// Dirty polynomial as used by the particle engine beyond the optimized range.
 pub fn dirty_tan_extended(f: f32) -> Option<f32> {
     if !(0.0..=0.49).contains(&f) {
