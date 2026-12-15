@@ -7,6 +7,7 @@ const MAGIC: &str = "ROVE-PRESET 1";
 const MAGIC_PROGRAM: &str = "ROVE-PRESET 2";
 const MAGIC_BANK: &str = "ROVE-PRESET 3";
 const MAGIC_FM_BANK: &str = "ROVE-PRESET 4";
+const MAGIC_WORD: &str = "ROVE-PRESET 5";
 const MAX_BYTES: usize = 32768;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -22,7 +23,9 @@ pub enum PresetError {
 pub fn encode(state: &State) -> String {
     let descriptor = state.descriptor();
     let magic = if state.bank_source().is_some() {
-        if crate::fm_bank::supports(descriptor.id) {
+        if crate::speech_word::supports(descriptor.id) {
+            MAGIC_WORD
+        } else if crate::fm_bank::supports(descriptor.id) {
             MAGIC_FM_BANK
         } else {
             MAGIC_BANK
@@ -55,6 +58,9 @@ pub fn decode(registry: &Registry, text: &str) -> Result<State, PresetError> {
     let (body, program, bank, magic) = if text.starts_with("ROVE-PRESET 2\n") {
         let (body, program) = text.split_once("\ndsp\n").ok_or(PresetError::Format)?;
         (body, Some(program), None, MAGIC_PROGRAM)
+    } else if text.starts_with("ROVE-PRESET 5\n") {
+        let (body, bank) = text.split_once("\nbank\n").ok_or(PresetError::Format)?;
+        (body, None, Some(bank), MAGIC_WORD)
     } else if text.starts_with("ROVE-PRESET 4\n") {
         let (body, bank) = text.split_once("\nbank\n").ok_or(PresetError::Format)?;
         (body, None, Some(bank), MAGIC_FM_BANK)
@@ -82,7 +88,11 @@ pub fn decode(registry: &Registry, text: &str) -> Result<State, PresetError> {
     }
     let sample = state.descriptor().id == crate::sample_app::ID;
     let fm = crate::fm_bank::supports(state.descriptor().id);
-    if sample != (magic == MAGIC_BANK) || (magic == MAGIC_FM_BANK && !fm) {
+    let word = crate::speech_word::supports(state.descriptor().id);
+    if sample != (magic == MAGIC_BANK)
+        || (magic == MAGIC_FM_BANK && !fm)
+        || (magic == MAGIC_WORD && !word)
+    {
         return Err(PresetError::Format);
     }
     if let Some(bank) = bank {
