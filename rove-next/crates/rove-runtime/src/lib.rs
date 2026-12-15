@@ -55,6 +55,7 @@ pub mod session;
 pub mod signal_apps;
 mod spectral_app;
 pub mod speech_word;
+mod stages_app;
 pub mod stream;
 pub mod stream_analysis;
 mod string_app;
