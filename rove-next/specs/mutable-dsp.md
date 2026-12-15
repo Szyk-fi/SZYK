@@ -272,3 +272,23 @@ numerical model of 48-to-24 kHz conversion measured RMS 7.071063e-1
 at 3 kHz and 1.561144e-6 at 18 kHz, excluding edge transients.
 Native regression tests and harness remain unexecuted. Streaming phase
 continuity, arbitrary pitch ratios and legacy parity are separate work.
+
+## Immutable sample granular engine (review candidate)
+
+Reviewed pinned Clouds granular_sample_player.h: a 64-grain bounded
+pool, scheduling, playback-ratio control, envelopes and stereo spread.
+The ROVE implementation is original and reuses validated immutable
+Sample storage and instance-owned stmlib Random. Supports 64 concurrent
+grains, explicit triggers and fixed-period scheduling, deterministic
+position/rate/pan jitter, probabilistic direction reversal, triangular,
+Hann and parabolic envelopes, stereo balance and source-rate correction.
+All grains wrap at the immutable sample boundary. Existing grains retain
+their controls; a full pool drops and counts new requests. The render
+path uses fixed storage and prepared Hann weights, no heap allocation
+by design. Output is an unnormalized sum; host gain staging is required.
+Linear playback interpolation is not a band-limited pitch shifter.
+Live capture ring, freeze/unfreeze, recording-head safety, density
+normalization, quality tiers and Clouds/Beads reference comparison
+remain unimplemented. Tests cover envelopes, direction/wrap, fractional
+speed, state isolation, capacity, validation and deterministic scheduling.
+No native Rust execution or callback instrumentation has been performed.
