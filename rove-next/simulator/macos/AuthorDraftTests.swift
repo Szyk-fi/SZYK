@@ -129,6 +129,27 @@ struct AuthorDraftTests {
         precondition(AuthorDraft.reopen(executableSource.split(separator: "\n").map { [String($0)] }, engines: [executable])?.source() == executableSource)
         executableDraft.programText += "\nui\n"
         precondition(executableDraft.source() == nil)
-        print("Author catalog, pages, actions, artwork, animation, DSP and source reopening passed")
+        let wave = AuthorEngine(id: "plaits_wavetable", version: "1", title: "Wave",
+            parameters: ["gain", "harmonics", "timbre", "morph"].map {
+                AuthorParameter(id: $0, label: $0, live: true, initial: 0.5)
+            })
+        let terrain = AuthorEngine(id: "plaits_terrain", version: "1", title: "Terrain", parameters: wave.parameters)
+        var waveDraft = AuthorDraft(engine: wave)
+        var bank = AuthorAsset(header: "ROVE-WAVETABLE 1", bytes: Array(repeating: 0, count: 8192))
+        bank.bytes[0] = 128
+        bank.bytes[8191] = 127
+        waveDraft.bankText = bank.text
+        guard let waveSource = waveDraft.source() else { fatalError("wave source") }
+        precondition(waveSource.contains("\nbank\nROVE-WAVETABLE 1\n80"))
+        let waveRows = waveSource.split(separator: "\n").map { [String($0)] }
+        precondition(AuthorDraft.reopen(waveRows, engines: [wave, terrain])?.source() == waveSource)
+        precondition(AuthorAsset.decode(bank.text, engine: terrain.id) == nil)
+        precondition(AuthorAsset.decode(bank.text + "extra", engine: wave.id) == nil)
+        precondition(AuthorAsset.decode("ROVE-WAVETABLE 1\nff\n", engine: wave.id) == nil)
+        waveDraft.select(terrain)
+        precondition(waveDraft.bankText.isEmpty)
+        waveDraft.bankText = bank.text
+        precondition(waveDraft.source() == nil)
+        print("Author catalog, pages, actions, artwork, animation, DSP, assets and source reopening passed")
     }
 }
