@@ -29,6 +29,7 @@
 //! belong to separate layers. No global mutable state.
 pub mod luts;
 pub mod ratios;
+pub mod shaper;
 
 use crate::stmlib::Gate;
 use ratios::{Ratio, UNITY};
