@@ -130,6 +130,10 @@ impl BankVoice {
         self.bank
     }
 
+    pub fn release_complete(&self) -> bool {
+        self.voice.as_ref().is_none_or(Voice::release_complete)
+    }
+
     pub fn selected(&self) -> Option<u16> {
         self.loaded
     }
