@@ -18,6 +18,7 @@ use std::{
 
 mod fm;
 mod modulation;
+mod peripheral;
 mod monitor;
 mod performance;
 pub mod rhythm;
@@ -71,6 +72,7 @@ pub struct Host {
     performance_notes: [u8; 128],
     audio_patches: BTreeSet<(Id, Id)>,
     modulations: Vec<Modulation>,
+    hand: peripheral::HandRoutes,
     render_order: Vec<Id>,
     rhythm: Option<rhythm::Binding>,
 }
@@ -90,6 +92,7 @@ impl Host {
             performance_notes: [0; 128],
             audio_patches: BTreeSet::new(),
             modulations: Vec::new(),
+            hand: peripheral::HandRoutes::default(),
             render_order: Vec::new(),
             rhythm: None,
         })
@@ -234,6 +237,7 @@ impl Host {
 
     pub fn close(&mut self, id: Id) -> Result<(), Error> {
         self.remove_modulations(id)?;
+        self.hand.routes.retain(|route| route.to != id);
         self.instances.remove(&id).ok_or(Error::UnknownInstance)?;
         self.audio_patches
             .retain(|&(from, to)| from != id && to != id);

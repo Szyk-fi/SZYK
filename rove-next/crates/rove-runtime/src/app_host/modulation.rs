@@ -70,7 +70,8 @@ impl Host {
         control: &str,
         depth: f32,
     ) -> Result<(), Error> {
-        if !(-1.0..=1.0).contains(&depth)
+        if self.hand.routes.iter().any(|r| r.to == to && r.control == control)
+            || !(-1.0..=1.0).contains(&depth)
             || self
                 .modulations
                 .iter()
@@ -78,7 +79,7 @@ impl Host {
         {
             return Err(Error::InvalidPatch);
         }
-        if self.modulations.len() >= MAX_MODULATIONS {
+        if self.modulations.len() + self.hand.routes.len() >= MAX_MODULATIONS {
             return Err(Error::Capacity);
         }
         let (_, output) = self
@@ -99,7 +100,7 @@ impl Host {
         Ok(())
     }
 
-    fn set_effective(&mut self, route: Modulation, cv: f32) -> Result<(), Error> {
+    pub(super) fn set_effective(&mut self, route: Modulation, cv: f32) -> Result<(), Error> {
         let target = self
             .instances
             .get_mut(&route.to)
@@ -165,6 +166,7 @@ impl Host {
             let cv = self.modulation_value(route.from, route.output)?;
             self.set_effective(route, cv)?;
         }
+        self.apply_hand()?;
         Ok(())
     }
 }

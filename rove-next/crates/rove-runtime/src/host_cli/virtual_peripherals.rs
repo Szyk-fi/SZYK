@@ -1,12 +1,25 @@
 use super::{error, number};
-use rove_runtime::virtual_device::Device;
+use rove_runtime::{app_host::Host, virtual_device::Device};
 use std::fmt::Write as _;
 
-pub fn command(device: &mut Device, line: &str) -> Result<String, String> {
+pub fn command(device: &mut Device, host: &mut Host, line: &str) -> Result<String, String> {
     let fields: Vec<_> = line.split_ascii_whitespace().collect();
     match fields.as_slice() {
-        ["device", "hand", "-"] => device.hand(None).map_err(error)?,
-        ["device", "hand", mm] => device.hand(Some(number(mm)?)).map_err(error)?,
+        ["device", "hand", "-"] => {
+            device.hand(None).map_err(error)?;
+            host.hand_distance(None).map_err(error)?;
+        }
+        ["device", "hand", mm] => {
+            let distance = Some(number(mm)?);
+            device.hand(distance).map_err(error)?;
+            host.hand_distance(distance).map_err(error)?;
+        }
+        ["device", "hand-connect", id, control, depth] => host
+            .connect_hand(number(id)?, control, number(depth)?)
+            .map_err(error)?,
+        ["device", "hand-disconnect", id, control] => host
+            .disconnect_hand(number(id)?, control)
+            .map_err(error)?,
         ["device", "attach", slot, identity] => device
             .attach(number(slot)?, number(identity)?)
             .map_err(error)?,

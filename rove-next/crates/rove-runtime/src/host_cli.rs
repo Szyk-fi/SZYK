@@ -397,7 +397,7 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
             return Ok(());
         }
         let reply = if line.split_ascii_whitespace().next() == Some("device") {
-            virtual_peripherals::command(&mut device, line)
+            virtual_peripherals::command(&mut device, &mut host, line)
         } else {
             command(
                 &mut host,
