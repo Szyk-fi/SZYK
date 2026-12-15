@@ -82,6 +82,7 @@ pub struct LiveGranular {
     feedback: f32,
     previous_wet: [f32; 2],
     normalize: bool,
+    cubic: bool,
     dropped: u64,
 }
 
@@ -94,6 +95,7 @@ impl LiveGranular {
             feedback: 0.0,
             previous_wet: [0.0; 2],
             normalize: true,
+            cubic: false,
             dropped: 0,
         })
     }
@@ -142,6 +144,11 @@ impl LiveGranular {
         self.normalize = normalize;
     }
 
+    /// Optional cubic interpolation; linear fallback at history boundaries.
+    pub fn set_cubic(&mut self, cubic: bool) {
+        self.cubic = cubic;
+    }
+
     pub fn spawn(&mut self, spec: LiveSpec) -> Result<(), LiveError> {
         if !spec.valid() {
             return Err(LiveError::Invalid);
@@ -169,14 +176,20 @@ impl LiveGranular {
     }
 
     /// Render wet stereo, then record input plus delayed wet feedback.
-    /// No allocation. Linear interpolation is not band-limited.
+    /// No allocation. Neither interpolation mode is band-limited.
     pub fn tick(&mut self, input: [f32; 2]) -> [f32; 2] {
         let mut wet = [0.0; 2];
         let mut weight_sum = 0.0_f32;
         for grain in self.grains.iter_mut().filter(|grain| grain.active) {
             let frame = grain
                 .coordinate(grain.age)
-                .and_then(|(seq, frac)| self.capture.interpolate(seq, frac));
+                .and_then(|(seq, frac)| {
+                    if self.cubic {
+                        self.capture.interpolate_cubic(seq, frac)
+                    } else {
+                        self.capture.interpolate(seq, frac)
+                    }
+                });
             let (Some([l, r]), Some(spec)) = (frame, grain.spec) else {
                 grain.active = false;
                 self.dropped = self.dropped.saturating_add(1);

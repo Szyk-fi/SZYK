@@ -2,6 +2,7 @@
 pub mod analysis;
 pub mod capture;
 pub mod compressor;
+pub mod diffusion;
 pub mod eq;
 pub mod exchange;
 pub mod fft;

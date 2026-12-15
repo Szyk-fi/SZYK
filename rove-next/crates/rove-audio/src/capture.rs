@@ -72,4 +72,25 @@ impl Capture {
         let [c, d] = self.read(sequence.checked_add(1)?)?;
         Some([a + (c - a) * fraction, b + (d - b) * fraction])
     }
+
+    /// Cubic reads use four valid samples, falling back to linear at
+    /// either chronological boundary. Clamp overshoot to capture range.
+    pub fn interpolate_cubic(&self, sequence: u64, fraction: f32) -> Option<[f32; 2]> {
+        let linear = self.interpolate(sequence, fraction)?;
+        if fraction == 0.0 {
+            return Some(linear);
+        }
+        let guards = sequence
+            .checked_sub(1)
+            .and_then(|i| self.read(i))
+            .zip(self.read(sequence))
+            .zip(sequence.checked_add(1).and_then(|i| self.read(i)))
+            .zip(sequence.checked_add(2).and_then(|i| self.read(i)));
+        let Some((((a, b), c), d)) = guards else {
+            return Some(linear);
+        };
+        let l = rove_dsp::stmlib::hermite([a[0], b[0], c[0], d[0]], fraction)?;
+        let r = rove_dsp::stmlib::hermite([a[1], b[1], c[1], d[1]], fraction)?;
+        Some([l.clamp(-1.0, 1.0), r.clamp(-1.0, 1.0)])
+    }
 }
