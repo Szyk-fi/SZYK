@@ -4,18 +4,27 @@ use rove_sdk::{app::Update, midi::NoteEvent};
 #[test]
 fn registered_apps_have_valid_unique_controls_and_independent_state() {
     let registry = builtins::registry().expect("registry");
-    assert_eq!(registry.descriptors().count(), 9);
-    for id in [
-        "reference_poly",
+    let expected = [
         "adsr",
+        "fm_six",
+        "foundry_lanes",
+        "foundry_sources",
+        "foundry_spatial",
+        "modal_instrument",
+        "morph_effect",
+        "phase_instrument",
+        "program_stereo",
+        "reference_poly",
+        "spectral_effect",
         "stereo_delay",
         "stereo_reverb",
-        "program_stereo",
-        "foundry_sources",
-        "foundry_lanes",
-        "foundry_spatial",
-        "fm_six",
-    ] {
+        "string_instrument",
+        "texture_effect",
+    ];
+    let mut actual: Vec<_> = registry.descriptors().map(|d| d.id).collect();
+    actual.sort_unstable();
+    assert_eq!(actual.as_slice(), expected.as_slice());
+    for id in expected {
         assert!(registry.defaults(id).is_ok());
     }
     for descriptor in registry.descriptors() {
