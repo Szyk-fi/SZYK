@@ -52,7 +52,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 0–1 | Virtual analog VCF, phase distortion | Not established |
 | 2–4 | Six-op FM (three banks) | MSFA exists; Plaits engine parity not established |
 | 5–7 | Wave terrain, string machine, chiptune | Pending |
-| 8 | Virtual analog | Variable-shape primitive subset only |
+| 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | Sine building block only |
 | 13–15 | Wavetable, chord, speech | Pending |
 | 16–20 | Swarm, noise, particle, string, modal | Existing generic models are not proof of upstream ports |
@@ -77,3 +77,15 @@ frequency is rejected for the three filtered square shapes because the
 original signed integrator is unstable in that domain. These are explicit
 adaptations, not full oscillator or engine parity. Independent upstream vectors
 and runtime/cartridge integration remain pending.
+
+### Virtual analog batch
+
+The pinned `virtual_analog_engine.h` selects VA_VARIANT 2. Its detuning
+intervals, two synchronized auxiliary oscillators, notch-saw and synchronized
+square main output, and gain ramps are implemented in a shared DSP engine.
+The original variable-saw recurrence is separately reusable. ROVE uses the
+actual configured sample rate instead of the original 47872.34 Hz hardware
+clock correction. Oscillator parameter transitions still use the existing
+per-sample adaptation rather than the upstream oscillator block ramps.
+No full Plaits voice/LPG, runtime registration or independent reference
+comparison is claimed.

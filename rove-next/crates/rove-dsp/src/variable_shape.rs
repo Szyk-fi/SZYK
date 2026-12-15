@@ -113,6 +113,14 @@ impl VariableShape {
         *self = Self::default();
     }
 
+    pub fn set_master_phase(&mut self, phase: f32) -> bool {
+        if !(0.0..1.0).contains(&phase) {
+            return false;
+        }
+        self.master_phase = phase;
+        true
+    }
+
     pub fn phases(&self) -> (f32, f32) {
         (self.master_phase, self.slave_phase)
     }
