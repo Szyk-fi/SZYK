@@ -37,11 +37,8 @@ pub fn density(value: f32) -> Option<Density> {
     if !(0.0..=1.0).contains(&value) {
         return None;
     }
-    // The shared semitone table has a finite input range. Split the
-    // original exponent in half so the complete density range is legal.
     let rate = |distance: f32| -> Option<f32> {
-        let half = semitones_to_ratio(-distance * 96.0)?;
-        Some(130.81278 * half * half)
+        Some(130.81278 * semitones_to_ratio(-distance * 192.0)?)
     };
     Some(if value < 0.48 {
         Density::Regular(rate(value)?)
