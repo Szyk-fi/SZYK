@@ -200,5 +200,6 @@ pub fn registry() -> Result<Registry, RegistryError> {
     crate::phase_app::register(&mut registry)?;
     crate::string_app::register(&mut registry)?;
     crate::spectral_app::register(&mut registry)?;
+    crate::morph_app::register(&mut registry)?;
     Ok(registry)
 }
