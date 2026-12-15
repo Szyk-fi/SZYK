@@ -46,6 +46,12 @@ fn schedule(values: &[f32; 8], rate: u32) -> Schedule {
     }
 }
 
+pub const CAPTURE_SECONDS: usize = 4;
+
+pub fn capture_bytes(rate: u32) -> u64 {
+    u64::from(rate) * CAPTURE_SECONDS as u64 * std::mem::size_of::<[f32; 2]>() as u64
+}
+
 pub struct TextureEffect {
     engine: Option<Texture>,
     values: [f32; 8],
@@ -87,7 +93,7 @@ impl Processor for TextureEffect {
             return Err(PrepareError::InvalidConfig);
         }
         let mut engine =
-            Texture::new(rate, rate as usize * 4, self.seed).ok_or(PrepareError::InvalidConfig)?;
+            Texture::new(rate, rate as usize * CAPTURE_SECONDS, self.seed).ok_or(PrepareError::InvalidConfig)?;
         if !engine.set_schedule(Some(schedule(&self.values, rate)))
             || !engine.set_mix(self.values[MIX as usize], 0)
             || !engine.set_diffusion(0.5, self.values[DIFFUSION as usize], 0)

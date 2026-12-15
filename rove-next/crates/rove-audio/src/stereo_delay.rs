@@ -6,6 +6,12 @@ pub const TIME_MS: u32 = 0;
 pub const FEEDBACK: u32 = 1;
 pub const MIX: u32 = 2;
 
+pub const BUFFER_SECONDS: usize = 2;
+
+pub fn buffer_bytes(rate: u32) -> u64 {
+    u64::from(rate) * BUFFER_SECONDS as u64 * 2 * std::mem::size_of::<f32>() as u64
+}
+
 pub struct StereoDelay {
     milliseconds: f32,
     feedback: f32,
@@ -58,7 +64,7 @@ impl Processor for StereoDelay {
         }
         self.rate = config.sample_rate as f32;
         self.smoothing = (self.rate * 0.01).round() as u32;
-        self.memory = std::array::from_fn(|_| vec![0.0; config.sample_rate as usize * 2]);
+        self.memory = std::array::from_fn(|_| vec![0.0; config.sample_rate as usize * BUFFER_SECONDS]);
         self.cursors = [DelayCursor::default(), DelayCursor::default()];
         self.time_ramp = Ramp::new(self.milliseconds * self.rate / 1000.0);
         self.feedback_ramp = Ramp::new(self.feedback);

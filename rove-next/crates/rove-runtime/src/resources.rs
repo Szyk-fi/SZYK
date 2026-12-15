@@ -48,12 +48,24 @@ pub fn account<'a>(states: impl IntoIterator<Item = &'a State>) -> Result<Reserv
         total.reserve(Reservation {
             ram_bytes: state_payload_bytes(state)
                 .checked_add(interpreter_payload_bytes(state)?)
+                .and_then(|bytes| bytes.checked_add(native_buffer_bytes(state)))
                 .ok_or(Error::Budget)?,
             instructions_per_frame: instructions(state)?,
             ..Reservation::default()
         })?;
     }
     Ok(total)
+}
+
+/// Known fixed native buffer payload at the target rate; other allocations
+/// are not yet included. Uses the same sizing constants as preparation.
+pub fn native_buffer_bytes(state: &State) -> u64 {
+    let rate = rove_core::device::AUDIO_RATE;
+    match state.descriptor().id {
+        "stereo_delay" => rove_audio::stereo_delay::buffer_bytes(rate),
+        crate::texture_app::ID => rove_audio::texture_effect::capture_bytes(rate),
+        _ => 0,
+    }
 }
 
 /// Known interpreter machine storage. Native builtin heap remains untracked.
@@ -151,6 +163,20 @@ mod tests {
         assert!(machine > 0);
         assert_eq!(usage.ram_bytes, 2 * (expected as u64 + machine));
         assert_eq!(usage.gpu_bytes, 0);
+    }
+
+    #[test]
+    fn fixed_native_buffers_are_accounted() {
+        let registry = crate::builtins::registry().expect("registry");
+        let delay = registry.defaults("stereo_delay").expect("delay");
+        let texture = registry.defaults("texture_effect").expect("texture");
+        assert_eq!(native_buffer_bytes(&delay), 768_000);
+        assert_eq!(native_buffer_bytes(&texture), 1_536_000);
+        let usage = account([&delay, &texture]).expect("budget");
+        assert_eq!(
+            usage.ram_bytes,
+            2_304_000 + state_payload_bytes(&delay) + state_payload_bytes(&texture)
+        );
     }
 
     #[test]
