@@ -620,3 +620,31 @@ layering, modulation, snapshot recovery and invalid topology. They
 are authored but unexecuted. Native quality gates, CPU admission,
 measured latency and target deadline verification remain outstanding.
 No dependency or harness changes.
+
+## Super Synth native preview connection (review candidate)
+
+The dedicated super describe/stream commands expose real normalized
+workspace controls and eight virtual macro-to-target mappings. The
+existing bounded ROV1/ROV2 pull transport renders 1024 frames per pull
+in 128-frame host blocks. The stream validates every input and rejects
+duplicate fields, unknown controls, nonfinite values, and fractional
+layer subscriptions before applying updates. Unchanged snapshot values
+do not restart ramps. Processor rejection terminates the stream rather
+than claiming atomic DSP rollback.
+
+The macOS preview launcher adds Super Synth as a trusted workspace,
+with the shared waveform/spectrum, performance pads, computer keyboard,
+MIDI input, and eight bottom navigation pages (Macros, Modal, Phase,
+String, Texture, Morph, Spectral, Envelope). Macro fanout uses mapping
+rows from the runtime; the wire receives only real normalized controls.
+Direct changes update the displayed macro's first target and mixed
+indicator without altering its other destinations. Layer enable is an
+integer selector. Ordinary cartridge and rack behavior is retained.
+The native installer now checks the manifest id/release rather than
+assuming a source filename denotes release 1, without overwriting
+installed releases. The preview stream is a distinct disposable
+workspace, not the persistent SessionStudio host. Dedicated preset
+browser, save/load UI, custom modulation matrix, and device
+latency/CPU verification remain pending. A transport regression is
+authored for validated updates, layer activation, and PCM rendering.
+Native Rust and macOS builds remain unexecuted in this environment.

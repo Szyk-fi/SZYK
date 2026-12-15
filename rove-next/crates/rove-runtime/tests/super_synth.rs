@@ -156,3 +156,44 @@ fn missing_package_and_modified_topology_fail_closed() {
         Err(Error::InvalidWorkspace)
     ));
 }
+
+#[test]
+fn preview_stream_validates_snapshot_and_renders_layered_pcm() {
+    use rove_runtime::{
+        stream::{Pull, FRAMES, PACKET_BYTES},
+        super_synth::stream::Stream,
+    };
+
+    let f = Fixture::new(7);
+    let mut stream = Stream::new(&f.registry, &f.store).expect("stream");
+    assert!(stream.inputs().iter().any(|c| c.id == "0.enabled"));
+    assert!(stream.inputs().iter().any(|c| c.id == "master.level"));
+    assert!(stream.command("block 60:100 0.brightness=0.9 1.enabled=0.5").is_err());
+    assert_eq!(
+        stream.workspace().host().state(0).expect("modal").get("brightness"),
+        Some(0.5)
+    );
+    assert!(stream.command("block - 0.brightness=0.2 0.brightness=0.3").is_err());
+    assert!(stream.command("block - macro.0=0.5").is_err());
+    stream
+        .command("block 60:100,64:100,67:100 1.enabled=1 2.enabled=1 0.brightness=0.8 1.shape=0.8")
+        .expect("notes and fanout");
+    assert!(stream.workspace().host().performance_routes().all(|(_, enabled)| enabled));
+    let mut packet = [0; PACKET_BYTES];
+    let mut peak = 0.0_f32;
+    for _ in 0..8 {
+        stream.render(&mut packet).expect("render");
+        assert_eq!(&packet[..4], b"ROV1");
+        assert_eq!(packet[4..].len(), FRAMES * 12);
+        for frame in packet[4..].chunks_exact(12) {
+            for field in frame[..8].chunks_exact(4) {
+                let v = f32::from_le_bytes(field.try_into().expect("sample"));
+                assert!(v.is_finite());
+                peak = peak.max(v.abs());
+            }
+        }
+    }
+    assert!(peak > 0.0001);
+    stream.command("block - 1.enabled=0 2.enabled=0").expect("release");
+    assert_eq!(stream.workspace().host().performance_routes().filter(|(_, enabled)| *enabled).count(), 1);
+}
