@@ -64,6 +64,7 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
     let rate = rove_core::device::AUDIO_RATE;
     match state.descriptor().id {
         "adsr" => rove_audio::legacy_adsr::buffer_bytes(),
+        crate::quad_ramp_app::ID => std::mem::size_of::<rove_audio::quad_ramp::QuadRamp>() as u64,
         "stereo_delay" => rove_audio::stereo_delay::buffer_bytes(rate),
         crate::texture_app::ID => {
             rove_audio::texture_effect::capture_bytes(rate) + rove_audio::diffusion::buffer_bytes(rate)
