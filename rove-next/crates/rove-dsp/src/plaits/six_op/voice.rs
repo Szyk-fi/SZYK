@@ -113,6 +113,11 @@ impl Voice {
         })
     }
 
+    /// Operator envelopes determine the lifetime of a released note.
+    pub fn release_complete(&self) -> bool {
+        !self.gate && self.ops.iter().all(|op| op.envelope.release_complete())
+    }
+
     /// The pitch path follows Plaits' note mapping, without applying the
     /// DX7 transpose byte (the firmware's voice does not apply it).
     pub fn render(&mut self, p: Controls, out: &mut [f32]) -> Option<()> {
