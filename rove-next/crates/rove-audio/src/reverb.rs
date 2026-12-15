@@ -5,6 +5,14 @@ use rove_sdk::{AudioConfig, PrepareError, Processor};
 pub const MIX: u32 = 0;
 const DELAY_MS: [f64; 4] = [29.7, 37.1, 41.1, 43.7];
 
+fn lengths(rate: u32) -> [usize; 4] {
+    DELAY_MS.map(|ms| (ms * f64::from(rate) / 1000.0).round() as usize)
+}
+
+pub fn buffer_bytes(rate: u32) -> u64 {
+    lengths(rate).into_iter().map(|n| n as u64 * 4).sum()
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
     pub decay_seconds: f32,
@@ -44,7 +52,7 @@ impl Processor for StereoReverb {
             return Err(PrepareError::InvalidConfig);
         }
         let rate = f64::from(config.sample_rate);
-        let lengths = DELAY_MS.map(|ms| (ms * rate / 1000.0).round() as usize);
+        let lengths = lengths(config.sample_rate);
         let gains = lengths
             .map(|n| 10.0_f64.powf(-3.0 * n as f64 / (rate * f64::from(s.decay_seconds))) as f32);
         let network = Fdn::new(gains, s.damping).ok_or(PrepareError::InvalidConfig)?;

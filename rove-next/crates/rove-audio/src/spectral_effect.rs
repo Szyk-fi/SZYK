@@ -26,6 +26,16 @@ pub const BOUNDS: [(f32, f32, f32); 8] = [
     (-1.0, 1.0, 0.0),
 ];
 
+/// Logical heap buffer payload for two channels, excluding inline fields.
+pub fn buffer_bytes() -> u64 {
+    let complex = std::mem::size_of::<Complex>();
+    let scalar = std::mem::size_of::<f64>();
+    let editor = BINS * (4 * complex + scalar);
+    let stft = SIZE * (3 * scalar + complex) + SIZE / 2 * complex;
+    let history = 2 * SIZE * std::mem::size_of::<f32>();
+    (2 * (editor + stft + history)) as u64
+}
+
 fn magnitude(z: Complex) -> f64 {
     z.re.hypot(z.im)
 }

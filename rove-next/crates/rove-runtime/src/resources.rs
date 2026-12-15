@@ -63,7 +63,12 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
     let rate = rove_core::device::AUDIO_RATE;
     match state.descriptor().id {
         "stereo_delay" => rove_audio::stereo_delay::buffer_bytes(rate),
-        crate::texture_app::ID => rove_audio::texture_effect::capture_bytes(rate),
+        crate::texture_app::ID => {
+            rove_audio::texture_effect::capture_bytes(rate)
+                + rove_audio::diffusion::buffer_bytes(rate)
+        }
+        "stereo_reverb" => rove_audio::reverb::buffer_bytes(rate),
+        "spectral_effect" => rove_audio::spectral_effect::buffer_bytes(),
         _ => 0,
     }
 }
@@ -171,12 +176,22 @@ mod tests {
         let delay = registry.defaults("stereo_delay").expect("delay");
         let texture = registry.defaults("texture_effect").expect("texture");
         assert_eq!(native_buffer_bytes(&delay), 768_000);
-        assert_eq!(native_buffer_bytes(&texture), 1_536_000);
+        assert_eq!(native_buffer_bytes(&texture), 1_536_000 + rove_audio::diffusion::buffer_bytes(48_000));
         let usage = account([&delay, &texture]).expect("budget");
         assert_eq!(
             usage.ram_bytes,
-            2_304_000 + state_payload_bytes(&delay) + state_payload_bytes(&texture)
+            2_304_000 + rove_audio::diffusion::buffer_bytes(48_000)
+                + state_payload_bytes(&delay) + state_payload_bytes(&texture)
         );
+    }
+
+    #[test]
+    fn reverb_and_spectral_buffers_are_accounted() {
+        let registry = crate::builtins::registry().expect("registry");
+        let reverb = registry.defaults("stereo_reverb").expect("reverb");
+        let spectral = registry.defaults("spectral_effect").expect("spectral");
+        assert_eq!(native_buffer_bytes(&reverb), 29_112);
+        assert_eq!(native_buffer_bytes(&spectral), 188_560);
     }
 
     #[test]

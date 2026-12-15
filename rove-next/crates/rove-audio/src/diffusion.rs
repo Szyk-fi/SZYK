@@ -3,6 +3,14 @@ use rove_dsp::{delay::DelayCursor, finite_sample, Ramp};
 
 const LENGTH_MS: [[f64; 4]; 2] = [[3.7, 5.3, 8.3, 11.7], [4.1, 6.1, 9.1, 13.1]];
 
+fn lengths(rate: u32) -> [[usize; 4]; 2] {
+    LENGTH_MS.map(|channel| channel.map(|ms| (ms * f64::from(rate) / 1000.0).round() as usize))
+}
+
+pub fn buffer_bytes(rate: u32) -> u64 {
+    lengths(rate).into_iter().flatten().map(|n| n as u64 * 4).sum()
+}
+
 struct Stage {
     memory: Vec<f32>,
     cursor: DelayCursor,
@@ -36,9 +44,7 @@ impl Diffuser {
         if !(8000..=192000).contains(&rate) {
             return None;
         }
-        let stages = LENGTH_MS.map(|channel| {
-            channel.map(|ms| Stage::new((ms * f64::from(rate) / 1000.0).round() as usize))
-        });
+        let stages = lengths(rate).map(|channel| channel.map(Stage::new));
         Some(Self {
             stages,
             coefficient: Ramp::new(0.5),
