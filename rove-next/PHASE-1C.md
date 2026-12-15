@@ -9,7 +9,7 @@ is required for simulator functional acceptance.
 |---|---|---|---|
 | 1 | Tides 2 | Quad Ramp, polyphase envelopes/oscillators | Quad Ramp and Quad Slope candidates implemented; full outputs, clock tracking and parity pending |
 | 2 | Braids | Macro oscillator collection | Fixed-point pitch/folding assets and ROVE Fold eight-voice candidate implemented; other models, resampling quality and parity pending |
-| 3 | Rings | Sympathetic modal/string resonator | Shared primitives exist; dedicated source port pending |
+| 3 | Rings | Sympathetic modal/string resonator | Modal recurrence and Resonant Body candidate implemented; sympathetic strings, FM, external excitation and parity pending |
 | 4 | Elements | Bow/blow/strike physical instrument | Shared primitives exist; dedicated source port pending |
 | 5 | Clouds | Granular, pitch/time, spectral and looping modes | Existing texture components are not upstream parity |
 | 6 | Beads | Grain capture and texture instrument | Source and resource audit, then native implementation |
@@ -53,3 +53,18 @@ This simple decimation is not a production anti-aliasing filter. The candidate
 supports 48 and 96 kHz only. Native UI, preset serialization, reservation and
 regression tests are wired. Exact-revision harness, simulator acceptance and
 upstream waveform comparison remain pending.
+
+## ROVE Resonant Body candidate
+
+The modal path retains the 257-entry stiffness and four-decade damping tables
+from the pinned Rings resources. All 514 stored binary32 values were compared
+against the source decimal values. The modal plan adapts the original stretch,
+Q-loss and approximate cosine pickup recurrence to the shared scalar modal bank.
+The host uses four independent 16-mode voices, a bounded pulse excitation,
+20-second maximum tails and a two-second note-off tail cap with final fade.
+Structure, brightness, damping and pickup position are latched at each strike;
+gain and stereo spread are smoothed during playback. These host decisions are
+not the original Rings part-level voice allocation or excitation filter.
+Native cartridge, schema, resource accounting and regression tests are wired.
+Sympathetic string, string/reverb and FM modes, external input, continuous
+retuning, upstream render comparisons and exact-revision qualification remain.
