@@ -155,3 +155,25 @@ Regression tests cover cubic values, guard boundaries, fractional impulse
 and wrap, allpass impulse sign and energy, and rejected controls. Native
 Rust compilation and full harness verification remain required. These
 are analytic primitive tests, not full module reference renders.
+
+## Pitch and scratch slice
+
+The pinned `dsp/units.cc` tables contain 256 values each; preserve their
+f32 bit patterns in the dependency-free pitch module. The bounded safe
+conversion follows upstream `SemitonesToRatioSafe` in +/- 120-semitone
+groups, with a host limit of +/- 960 semitones (seven reductions maximum).
+The fractional index is truncated, not interpolated. The standalone
+numeric sweep covered 122881 half-table-step values from -120 to +120
+semitones, with maximum error 0.195539 cents against equal temperament.
+This is formula/LUT evidence, not Rust test execution.
+
+`rove-audio::scratch::Scratch` is an original typed replacement for the
+upstream raw buffer allocator contract. Caller-owned f32 storage is
+borrowed in disjoint regions, with checked capacities, checked pair
+sizes, no hidden clearing, and no allocation during reservation. A failed
+reservation leaves the remaining capacity unchanged. Engines must prepare
+and budget their storage off-thread and initialize reused regions.
+Non-f32 persistent state belongs to separately typed engine fields.
+There is no cartridge-facing pointer or new dependency. Full engine
+integration, actual allocator instrumentation and reference renders
+remain open. Run the existing full quality harness before acceptance.

@@ -14,6 +14,7 @@ pub mod reference_synth;
 pub mod reverb;
 pub mod sample;
 pub mod sample_player;
+pub mod scratch;
 pub mod signal_graph;
 pub mod spectrum;
 pub mod stereo_delay;
