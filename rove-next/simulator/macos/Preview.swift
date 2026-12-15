@@ -101,7 +101,9 @@ final class PreviewModel: ObservableObject {
     @Published var rackModule = "0"
     @Published var rackModules: [RackModule] = []
     @Published var rackRoutes: [String] = []
-    var superMode: Bool { selected?.engine == "super" }
+    var superMode: Bool { selected?.engine == "super" || selected?.engine == "super_plaits" }
+    @Published var plaitsOpen = false
+    @Published var plaitsSlots: [RackModule] = []
     var rackMode: Bool { selected?.engine == "rack" || selected?.engine == "arrangement" || superMode }
     private var superTargets: [String: [String]] = [:]
     private var controlGeneration = UUID()
@@ -233,6 +235,7 @@ final class PreviewModel: ObservableObject {
             let args: [String]
             switch tile.engine {
             case "super": args = ["super", "describe", store]
+            case "super_plaits": args = ["super", "plaits-describe", store, tile.id]
             case "rack": args = ["preview", "rack-describe", store]
             case "arrangement": args = ["arrangement", "describe", store, tile.id]
             default: args = ["preview", "describe", store, tile.id, tile.release]
@@ -285,6 +288,28 @@ final class PreviewModel: ObservableObject {
                         layout.widgets[key] = "knob"
                     }
                 }
+            } else if tile.engine == "super_plaits" {
+                let keys = Set(nextControls.map(\.id))
+                guard !keys.isEmpty, keys.count == nextControls.count,
+                      nextControls.allSatisfy({ $0.normalized.isFinite && (0...1).contains($0.normalized)
+                          && $0.low.isFinite && $0.high.isFinite && $0.low < $0.high
+                          && (!$0.logScale || $0.low > 0) }) else {
+                    throw HostError(message: "Invalid selectable Super Synth controls")
+                }
+                layout.theme = "mint"
+                var assigned = Set<String>()
+                var pageIDs = Set<String>()
+                for row in rows where row.first == "page" {
+                    guard row.count == 3, pageIDs.insert(row[1]).inserted else {
+                        throw HostError(message: "Invalid layer page")
+                    }
+                    let members = nextControls.filter { $0.id.hasPrefix(row[1] + ".") }.map(\.id)
+                    guard !members.isEmpty else { throw HostError(message: "Empty layer page") }
+                    assigned.formUnion(members)
+                    layout.pages.append(CartridgePage(id: row[1], title: row[2], controls: members))
+                    for key in members where !key.hasSuffix(".enabled") { layout.widgets[key] = "knob" }
+                }
+                guard assigned == keys else { throw HostError(message: "Incomplete layer pages") }
             } else if tile.engine != "rack" && tile.engine != "arrangement" {
                 let uiRows = try run(["preview", "ui", store, tile.id, tile.release])
                 guard let parsed = CartridgePages.parse(uiRows, keys: nextControls.map(\.id)) else {
@@ -339,6 +364,30 @@ final class PreviewModel: ObservableObject {
 
     func openSuperSynth() {
         select(Tile(id: "super", release: "1", title: "ROVE Super Synth", icon: "Synth", engine: "super"))
+    }
+
+    func choosePlaits() {
+        do {
+            let rows = try run(["super", "slots"])
+            let slots = rows.compactMap { row -> RackModule? in
+                guard row.count == 4, row[0] == "slot" else { return nil }
+                return RackModule(id: row[1], title: row[3])
+            }
+            guard slots.count == 24, Set(slots.map(\.id)) == Set((0..<24).map(String.init)) else {
+                throw HostError(message: "Invalid Plaits slot catalog")
+            }
+            plaitsSlots = slots
+            plaitsOpen = true
+        } catch { status = error.localizedDescription }
+    }
+
+    func openPlaits(_ slots: [String]) {
+        guard (1...3).contains(slots.count), slots.allSatisfy({ slot in
+            plaitsSlots.contains(where: { $0.id == slot })
+        }) else { return }
+        select(Tile(id: slots.joined(separator: ","), release: "1",
+                    title: "ROVE Super Synth / Layers", icon: "Synth", engine: "super_plaits"))
+        plaitsOpen = false
     }
 
     func openRack() {
@@ -782,6 +831,8 @@ struct Root: View {
                             Image(systemName: "arrow.right")
                         }.padding(14).background(Color(white: 0.1))
                     }.buttonStyle(.plain)
+                    Button("SUPER SYNTH / SELECTABLE LAYERS") { model.choosePlaits() }
+                        .font(.system(.headline, design: .monospaced))
                     Button { model.openRack() } label: {
                         HStack {
                             Image(systemName: "square.grid.2x2")
@@ -877,6 +928,9 @@ struct Root: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
             model.releaseKeyboard()
         }
+        .sheet(isPresented: $model.plaitsOpen) {
+            PlaitsLayerPicker(slots: model.plaitsSlots, launch: { model.openPlaits($0) })
+        }
         .sheet(isPresented: $model.builderOpen) {
             RackBuilder(packages: model.builderPackages, publish: { model.publishArrangement($0) })
         }
@@ -924,9 +978,9 @@ struct Root: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if model.superMode {
-                    Text("MODAL + PHASE + STRING  →  TEXTURE  →  MORPH  →  SPECTRAL")
+                    Text(model.selected?.engine == "super_plaits" ? "SELECTED LAYERS  →  TEXTURE  →  MORPH  →  SPECTRAL" : "MODAL + PHASE + STRING  →  TEXTURE  →  MORPH  →  SPECTRAL")
                         .font(.system(size: 10, design: .monospaced)).foregroundStyle(accent)
-                    Text("Use the bottom pages to edit layers, effects and the shared envelope while audio continues.")
+                    Text("Use the bottom pages to edit layers and effects while audio continues. Enable each layer to play it.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else if model.rackMode {
                     Button("SAVE ARRANGEMENT") { model.saveArrangement() }
