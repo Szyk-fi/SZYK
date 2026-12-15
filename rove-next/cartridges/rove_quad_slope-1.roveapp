@@ -1,0 +1,36 @@
+ROVE-CARTRIDGE 2
+id rove_quad_slope
+release 1
+host 1
+title ROVE Quad Slope
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+quad_slope 1
+rate_hz=1
+width=0.5
+ratio=10
+mode=1
+shape=0.5
+smoothness=0.5
+ui
+ROVE-UI 2
+theme mint
+widget rate_hz knob
+widget width knob
+widget ratio slider
+widget mode slider
+widget shape knob
+widget smoothness knob
+page ramps Ramps
+control rate_hz
+control width
+control ratio
+control mode
+end
+page shape Shape
+control shape
+control smoothness
+end
+end-ui
