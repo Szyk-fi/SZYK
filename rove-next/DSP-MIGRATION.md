@@ -50,7 +50,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | Slots (zero-based) | Upstream engine | ROVE source-port status |
 | --- | --- | --- |
 | 0–1 | Virtual analog VCF, phase distortion | VCF and phase distortion DSP/cartridge implementations |
-| 2–4 | Six-op FM (three banks) | Plaits floating-point routing, operator, DX units and envelope primitives; bank/voice integration pending |
+| 2–4 | Six-op FM (three banks) | Plaits floating-point voice and three ROVE starter-bank cartridges; original bank assets and qualification pending |
 | 5–7 | Wave terrain, string machine, chiptune | Terrain, string machine and chiptune DSP/cartridge implementations |
 | 8 | Virtual analog | VA_VARIANT 2 DSP/cartridge implementation; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
@@ -341,3 +341,22 @@ the existing MSFA scalar implementation. Includes original gain interpolation,
 phase order, DX parameter LUTs, operator/pitch envelope rate and level maps,
 keyboard/velocity scaling and envelope scrubbing. No new dependencies.
 No preset data imported. Voice/LFO integration and qualification pending.
+
+### Six-operator voice and three starter banks
+
+Pinned fm/voice.h and lfo.h: six envelopes plus pitch envelope, rate and
+keyboard scaling, velocity sensitivity, modulator-only brightness,
+fixed/ratio tuning, LFO pitch/amp modulation, gate/retrigger and optional
+sustain scrubbing API. Uses the existing validated DX-format Patch codec.
+ROVE FM Bass, Keys and Texture release 1 each select 32 original starter
+recipes covering all 32 algorithms; no original Plaits presets are copied.
+Upstream resources/fm_patches.py selects DX7 ROM and other collections;
+commercial redistribution rights must be reviewed separately. ROVE latches
+patch selection on note-on and maps MIDI gate to the FM voice on its fixed
+12-frame cadence; MAIN/AUX are identical. The existing four-voice adapter's
+outer ADSR limits release to 200 ms, unlike upstream FM envelope behavior.
+This is not upstream two-voice staggered scheduling or complete bank parity.
+Patch setup is allocation-free but not yet timing-qualified. DX patch asset
+import, native long-release retirement, Super Synth integration and full
+Rust/independent reference qualification are pending. Added 96-patch codec
+and render regression coverage, not executed.

@@ -22,6 +22,9 @@ pub const PHYSICAL_STRING_ID: &str = "plaits_string";
 pub const BASS_DRUM_ID: &str = "plaits_bass_drum";
 pub const TERRAIN_ID: &str = "plaits_terrain";
 pub const SPEECH_ID: &str = "plaits_speech";
+pub const SIX_TEXTURE_ID: &str = "plaits_six_texture";
+pub const SIX_KEYS_ID: &str = "plaits_six_keys";
+pub const SIX_BASS_ID: &str = "plaits_six_bass";
 pub const VCF_ID: &str = "plaits_vcf";
 pub const HAT_ID: &str = "plaits_hi_hat";
 pub const SNARE_ID: &str = "plaits_snare_drum";
@@ -210,6 +213,39 @@ static SPEECH: Descriptor = descriptor(
     ],
 );
 
+static SIX_BASS: Descriptor = descriptor(
+    SIX_BASS_ID,
+    "ROVE FM Bass",
+    &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Patch (Next Note)"),
+        control(TIMBRE, "timbre", "Brightness"),
+        control(MORPH, "morph", "Envelope Time"),
+    ],
+);
+
+static SIX_KEYS: Descriptor = descriptor(
+    SIX_KEYS_ID,
+    "ROVE FM Keys",
+    &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Patch (Next Note)"),
+        control(TIMBRE, "timbre", "Brightness"),
+        control(MORPH, "morph", "Envelope Time"),
+    ],
+);
+
+static SIX_TEXTURE: Descriptor = descriptor(
+    SIX_TEXTURE_ID,
+    "ROVE FM Texture",
+    &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Patch (Next Note)"),
+        control(TIMBRE, "timbre", "Brightness"),
+        control(MORPH, "morph", "Envelope Time"),
+    ],
+);
+
 pub(crate) fn model_for_id(id: &str) -> Option<Model> {
     Some(match id {
         ID => Model::Analog,
@@ -230,6 +266,9 @@ pub(crate) fn model_for_id(id: &str) -> Option<Model> {
         BASS_DRUM_ID => Model::BassDrum,
         TERRAIN_ID => Model::WaveTerrain,
         SPEECH_ID => Model::Speech,
+        SIX_TEXTURE_ID => Model::SixOpTexture,
+        SIX_KEYS_ID => Model::SixOpKeys,
+        SIX_BASS_ID => Model::SixOpBass,
         VCF_ID => Model::AnalogVcf,
         HAT_ID => Model::HiHat,
         SNARE_ID => Model::SnareDrum,
@@ -251,7 +290,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     for descriptor in [
         &DESCRIPTOR, &FM, &PD, &WS, &ADD, &GRAIN, &WT, &CHORD, &STRINGS, &CHIP, &SWARM,
         &NOISE, &PARTICLE, &MODAL, &PHYSICAL_STRING, &BASS_DRUM, &SNARE, &HAT, &VCF,
-        &TERRAIN, &SPEECH,
+        &TERRAIN, &SPEECH, &SIX_BASS, &SIX_KEYS, &SIX_TEXTURE,
     ] {
         registry.register(Entry {
             descriptor,

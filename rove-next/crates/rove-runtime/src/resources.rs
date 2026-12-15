@@ -92,7 +92,10 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
         | crate::plaits_va_app::HAT_ID
         | crate::plaits_va_app::VCF_ID
         | crate::plaits_va_app::TERRAIN_ID
-        | crate::plaits_va_app::SPEECH_ID => {
+        | crate::plaits_va_app::SPEECH_ID
+        | crate::plaits_va_app::SIX_BASS_ID
+        | crate::plaits_va_app::SIX_KEYS_ID
+        | crate::plaits_va_app::SIX_TEXTURE_ID => {
             crate::plaits_va_app::model_for_id(state.descriptor().id)
                 .map_or(0, rove_audio::plaits_va::Instrument::buffer_bytes)
         }

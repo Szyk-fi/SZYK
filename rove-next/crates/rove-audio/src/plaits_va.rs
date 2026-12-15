@@ -48,6 +48,9 @@ pub enum Model {
     AnalogVcf,
     WaveTerrain,
     Speech,
+    SixOpBass,
+    SixOpKeys,
+    SixOpTexture,
 }
 
 struct Voice {
@@ -64,6 +67,7 @@ struct Voice {
 
 impl Voice {
     fn tick(&mut self, p: Parameters) -> Option<(f32, f32)> {
+        let gate = !matches!(self.envelope.stage(), Stage::Idle | Stage::Release);
         if matches!(
             self.engine,
             Engine::Additive(_)
@@ -80,6 +84,7 @@ impl Voice {
                 | Engine::HiHat(_)
                 | Engine::WaveTerrain(_)
                 | Engine::Speech(_)
+                | Engine::SixOp(_)
         ) {
             // Fixed internal 12-frame cadence for block-rate spectral updates.
             // New parameters take effect at the next internal block boundary.
@@ -87,6 +92,7 @@ impl Voice {
                 self.engine.render(
                     p,
                     self.pending_strike,
+                    gate,
                     self.velocity,
                     &mut self.cached_main,
                     &mut self.cached_aux,
@@ -100,7 +106,7 @@ impl Voice {
             return Some((main, aux));
         }
         let (mut main, mut aux) = ([0.0], [0.0]);
-        self.engine.render(p, self.pending_strike, self.velocity, &mut main, &mut aux)?;
+        self.engine.render(p, self.pending_strike, gate, self.velocity, &mut main, &mut aux)?;
         self.pending_strike = false;
         Some((main[0], aux[0]))
     }

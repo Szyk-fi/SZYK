@@ -12,6 +12,7 @@ use rove_dsp::plaits::{
     noise::Noise,
     particle::Particles,
     phase_distortion::PhaseDistortion,
+    six_op::banks::{Bank, BankVoice},
     snare_drum::SnareDrum,
     speech::Speech,
     string_engine::StringEngine,
@@ -48,6 +49,7 @@ pub(super) enum Engine {
     HiHat(Box<HiHat>),
     SnareDrum(Box<SnareDrum>),
     Speech(Box<Speech>),
+    SixOp(Box<BankVoice>),
 }
 
 impl Engine {
@@ -76,6 +78,9 @@ impl Engine {
             Model::HiHat => HiHat::new(rate).map(Box::new).map(Self::HiHat),
             Model::SnareDrum => SnareDrum::new(rate).map(Box::new).map(Self::SnareDrum),
             Model::Speech => Speech::new(rate).map(Box::new).map(Self::Speech),
+            Model::SixOpBass => BankVoice::new(Bank::Bass, rate).map(Box::new).map(Self::SixOp),
+            Model::SixOpKeys => BankVoice::new(Bank::Keys, rate).map(Box::new).map(Self::SixOp),
+            Model::SixOpTexture => BankVoice::new(Bank::Texture, rate).map(Box::new).map(Self::SixOp),
         }
     }
 
@@ -102,6 +107,7 @@ impl Engine {
             Self::HiHat(engine) => **engine = HiHat::new(rate)?,
             Self::SnareDrum(engine) => **engine = SnareDrum::new(rate)?,
             Self::Speech(engine) => **engine = Speech::new(rate)?,
+            Self::SixOp(engine) => **engine = BankVoice::new(engine.bank(), rate)?,
         }
         Some(())
     }
@@ -110,6 +116,7 @@ impl Engine {
         &mut self,
         p: Parameters,
         strike: bool,
+        gate: bool,
         accent: f32,
         main: &mut [f32],
         aux: &mut [f32],
@@ -136,6 +143,7 @@ impl Engine {
             Self::HiHat(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
             Self::SnareDrum(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
             Self::Speech(engine) => engine.render_triggered(p, strike, main, aux),
+            Self::SixOp(engine) => engine.render(p, gate, strike, accent, main, aux),
         }
     }
 }
@@ -164,6 +172,7 @@ impl Model {
             Self::HiHat => core::mem::size_of::<HiHat>(),
             Self::SnareDrum => core::mem::size_of::<SnareDrum>(),
             Self::Speech => core::mem::size_of::<Speech>(),
+            Self::SixOpBass | Self::SixOpKeys | Self::SixOpTexture => core::mem::size_of::<BankVoice>(),
         }
     }
 }

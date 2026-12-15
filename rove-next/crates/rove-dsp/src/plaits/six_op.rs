@@ -26,3 +26,6 @@
 pub mod core;
 pub mod units;
 pub mod envelope;
+pub mod banks;
+pub mod lfo;
+pub mod voice;
