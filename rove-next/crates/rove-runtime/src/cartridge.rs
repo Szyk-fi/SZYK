@@ -15,6 +15,7 @@ const MAGIC_BANK: &str = "ROVE-CARTRIDGE 4";
 const MAGIC_FM_BANK: &str = "ROVE-CARTRIDGE 5";
 const MAGIC_WORD: &str = "ROVE-CARTRIDGE 6";
 const MAGIC_WAVE: &str = "ROVE-CARTRIDGE 7";
+const MAGIC_PHRASE: &str = "ROVE-CARTRIDGE 8";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -144,7 +145,10 @@ impl Cartridge {
         let fm = bank && crate::fm_bank::supports(self.engine());
         let word = bank && crate::speech_word::supports(self.engine());
         let wave = bank && crate::wave_asset::Kind::for_engine(self.engine()).is_some();
-        let magic = if wave {
+        let phrase = word && self.defaults.bank_source().is_some_and(crate::speech_word::is_phrase);
+        let magic = if phrase {
+            MAGIC_PHRASE
+        } else if wave {
             MAGIC_WAVE
         } else if word {
             MAGIC_WORD
@@ -159,7 +163,9 @@ impl Cartridge {
         } else {
             MAGIC
         };
-        let mode = if wave {
+        let mode = if phrase {
+            "speech-phrase"
+        } else if wave {
             "wave-asset"
         } else if word {
             "speech-word"
@@ -201,6 +207,7 @@ impl Cartridge {
             Some(MAGIC_FM_BANK) => 5,
             Some(MAGIC_WORD) => 6,
             Some(MAGIC_WAVE) => 7,
+            Some(MAGIC_PHRASE) => 8,
             _ => return Err(Error::Format),
         };
         let mut field = |key| {
@@ -223,6 +230,7 @@ impl Cartridge {
             5 => "fm-bank",
             6 => "speech-word",
             7 => "wave-asset",
+            8 => "speech-phrase",
             _ => "builtin",
         };
         if field("layout ")? != "both" || field("mode ")? != mode {
@@ -245,9 +253,10 @@ impl Cartridge {
         let word = crate::speech_word::supports(defaults.descriptor().id);
         let wave = crate::wave_asset::Kind::for_engine(defaults.descriptor().id).is_some();
         if defaults.program_source().is_some() != (version == 3)
-            || has_bank != matches!(version, 4..=7)
+            || has_bank != matches!(version, 4..=8)
             || (has_bank && fm != (version == 5))
-            || (has_bank && word != (version == 6))
+            || (has_bank && word != matches!(version, 6 | 8))
+            || (defaults.bank_source().is_some_and(crate::speech_word::is_phrase) != (version == 8))
             || (has_bank && wave != (version == 7))
         {
             return Err(Error::Format);
