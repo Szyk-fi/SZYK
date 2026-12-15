@@ -28,6 +28,7 @@ pub mod signal_graph;
 pub mod spectrum;
 pub mod stereo_delay;
 pub mod stft;
+pub mod string_instrument;
 pub mod telemetry;
 pub mod texture;
 pub mod texture_effect;
