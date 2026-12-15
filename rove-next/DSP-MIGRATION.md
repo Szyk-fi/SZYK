@@ -7,7 +7,7 @@ separate from software acceptance. A similar algorithm is not an upstream port.
 
 | Family | Pinned source | Existing implementation | Remaining evidence |
 | --- | --- | --- | --- |
-| stmlib | e3bd7c9cc00e4364166f9905c0509b6ffd0535ec | Random, gate, hysteresis, BLEP, interpolation | Independent upstream vectors and remaining primitive inventory |
+| stmlib | e3bd7c9cc00e4364166f9905c0509b6ffd0535ec | Random, gate, hysteresis, BLEP, interpolation; utility, pitch LUT, DC blocker, OnePole, SVF subsets | Independent C++ vectors and remaining primitive inventory |
 | Plaits | eurorack f4cfa769 | Variable-shape oscillator audio subset | Complete engine inventory, auxiliary outputs, controls and reference renders |
 | MSFA | f67d41d313b7dc85f6fb99e79e515cc9d208cfff | Patch decoding, FM, envelopes, LFO, voice and poly modules | Per-algorithm reference renders and full patch behavior |
 
@@ -38,3 +38,7 @@ Review DaisySP, Soundpipe, STK, Faust libraries, Surge XT, ChowDSP,
 VCV Rack modules, ZynAddSubFX, FluidSynth and Rubber Band individually.
 These are candidates, not approved dependencies. License compatibility,
 distribution obligations and dependency policy require review before import.
+
+### Phase 1B primitive batch
+
+Pinned stmlib `dsp/dsp.h`, `dsp/rsqrt.h`, `dsp/units.h`, `dsp/units.cc` and `dsp/filter.h` were inspected. The new Rust modules retain the original MIT notices. Each pitch table preserves the 256 explicit upstream binary32 values; the declared 257th implicit zero is deliberately excluded. Input bounds, explicit error returns, and per-instance state are intentional adaptations. Filters currently expose supplied coefficients and the dirty tangent approximation; the remaining frequency approximations and filter variants are not claimed. No full module parity or independent upstream reference execution is asserted.
