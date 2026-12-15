@@ -52,6 +52,4 @@ pub mod super_synth;
 mod texture_app;
 pub mod virtual_device;
 pub mod virtual_input;
-
-
 pub mod wave_asset;
