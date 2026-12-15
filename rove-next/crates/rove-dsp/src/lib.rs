@@ -12,6 +12,7 @@ pub mod biquad;
 pub mod braids;
 pub mod delay;
 pub mod dynamics;
+pub mod elements;
 pub mod envelope;
 pub mod excitation;
 pub mod exponential_envelope;
