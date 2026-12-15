@@ -3,6 +3,7 @@ pub mod analysis;
 pub mod compressor;
 pub mod eq;
 pub mod exchange;
+pub mod fft;
 pub mod fm_instrument;
 pub mod foundry;
 pub mod graph;
@@ -18,6 +19,7 @@ pub mod scratch;
 pub mod signal_graph;
 pub mod spectrum;
 pub mod stereo_delay;
+pub mod stft;
 pub mod telemetry;
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 

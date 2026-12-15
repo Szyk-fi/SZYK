@@ -237,3 +237,21 @@ exact upstream comparison remain open. No module-level parity or
 hardware timing claim. Regression tests exercise integer/fractional
 impulses, decay, damping, dispersion, deterministic plucks and rejected
 controls. Native harness execution remains required.
+
+## Shared spectral transforms (review candidate)
+
+Extract the existing control-side FFT into a shared prepared complex
+transform; preserve the single-sided Spectrum API, window scaling and
+analysis consumers. The inverse uses positive exponential sign and 1/N
+normalization. A separate STFT helper provides periodic Hann analysis,
+editable full complex bins and weighted overlap-add synthesis with
+a fixed hop dividing the window. It consumes each analyzed frame once,
+rejects invalid synthesis sizes and nonfinite/oversized bins, and
+requires callers to preserve conjugate symmetry for real output.
+Startup and end padding are caller responsibilities. Construction
+allocates on the control plane; transforms reuse prepared storage.
+The existing policy keeps FFT off the callback until a reviewed
+real-time path and timing evidence exist. No new dependency or policy
+change. Direct DFT, inverse roundtrip, reconstruction, frame lifecycle
+and invalid-input tests are included, but native harness execution is
+still required. No claim of Clouds/Beads/Warps parity.
