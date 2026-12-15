@@ -585,3 +585,38 @@ instrumentation, block partitioning and cartridge restoration.
 Native compilation, listening tests and hardware timing remain
 unverified. External sidechain routing requires a separately
 validated multi-port audio graph.
+
+## Super Synth workspace (review candidate)
+
+The trusted SuperSynth control-plane workspace reuses seven existing
+cartridge processors: Modal, Phase, String, Texture, Morph, Spectral,
+and a shared ADSR utility packaged as Super Synth Envelope. It prepares
+a separate candidate Host, requiring exact installed package releases.
+Instrument layers feed Texture, then Morph, then Spectral, with only
+the last effect contributing directly to the master. Layer gain uses
+engine gain because existing cable sends are pre-fader. The serial
+chain begins neutral; Spectral still adds 1024 frames of latency.
+Morph uses its internal carrier, not an external stereo sidechain.
+
+One performance chord feeds explicitly enabled layers and drives the
+shared monophonic envelope gate. Existing block-rate CV routes add
+envelope modulation to Modal brightness and Phase fold. Eight macros
+map normalized controls across layers/effects: Tone, Motion, Texture,
+Morph, Blur, Freeze, Width and Master. The view reports mixed values
+after direct control edits. Multi-target updates pre-read base values
+and attempt rollback on rejection; this does not restore ramp history.
+The renderer-neutral view exposes layer state, per-engine controls,
+peaks, effect controls, macro values and envelope level in both
+orientations. It does not create a new native graphical screen or
+install a standalone Super Synth cartridge. The host can be handed to
+the existing host UI; dedicated front-end/protocol binding is pending.
+
+Recovery uses the existing exact-release Host snapshot and validates
+the workspace topology, monitors and modulation routes. Parameters
+and gain persist, not held notes, effect capture, or enabled layer
+subscriptions. Rearm desired layers after restoration. Tests cover
+package validation, macro mappings, mixed values, orientations,
+layering, modulation, snapshot recovery and invalid topology. They
+are authored but unexecuted. Native quality gates, CPU admission,
+measured latency and target deadline verification remain outstanding.
+No dependency or harness changes.
