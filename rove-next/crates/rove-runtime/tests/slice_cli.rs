@@ -18,9 +18,7 @@ fn slice_cli_is_identity_checked_and_create_only() {
     let source = fixture.0.join("source.wav");
     let output = fixture.0.join("clip.wav");
     let samples: Vec<_> = (0..48000)
-        .map(|i| {
-            (core::f64::consts::TAU * 440.0 * f64::from(i) / 48000.0).sin() as f32 * 0.5
-        })
+        .map(|i| (core::f64::consts::TAU * 440.0 * f64::from(i) / 48000.0).sin() as f32 * 0.5)
         .collect();
     let render = StereoRender::from_channels(48000, samples.clone(), samples).expect("render");
     let mut data = Vec::new();

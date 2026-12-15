@@ -12,8 +12,8 @@ pub(super) fn plan(root: &str, id: &str, hash: &str, minimum: &str) -> Result<()
     let store = MediaStore::open(Path::new(root)).map_err(error)?;
     let sample = store.resolve(id, hash).map_err(error)?;
     let report = analysis::analyze(&sample).ok_or("analysis unavailable")?;
-    let regions = slicing::plan(&sample, &report, minimum.parse().map_err(error)?)
-        .map_err(error)?;
+    let regions =
+        slicing::plan(&sample, &report, minimum.parse().map_err(error)?).map_err(error)?;
     println!(
         "slice-plan1\t{id}\t{hash:016x}\t{}\t{}\t{}",
         sample.rate(),
@@ -57,7 +57,10 @@ pub(super) fn export(
     if start >= end || Path::new(output).extension().and_then(|v| v.to_str()) != Some("wav") {
         return Err("invalid slice range or destination extension".into());
     }
-    let frames = sample.frames().get(start..end).ok_or("slice out of range")?;
+    let frames = sample
+        .frames()
+        .get(start..end)
+        .ok_or("slice out of range")?;
     let (left, right) = frames.iter().map(|&[l, r]| (l, r)).unzip();
     let render = StereoRender::from_channels(sample.rate(), left, right).map_err(error)?;
     let mut file = OpenOptions::new()
@@ -65,7 +68,10 @@ pub(super) fn export(
         .create_new(true)
         .open(output)
         .map_err(error)?;
-    render.write_wav(&mut file).and_then(|()| file.flush()).map_err(error)?;
+    render
+        .write_wav(&mut file)
+        .and_then(|()| file.flush())
+        .map_err(error)?;
     println!("slice-exported\t{id}\t{hash:016x}\t{start}\t{end}");
     Ok(())
 }

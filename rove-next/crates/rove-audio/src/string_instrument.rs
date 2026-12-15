@@ -181,12 +181,20 @@ impl StringInstrument {
         let frames = (rate / hz * (0.25 + 0.75 * f64::from(self.base[PLUCK as usize])))
             .round()
             .max(3.0) as u32;
-        let strike = Strike::new(frames, f32::from(velocity) / 127.0, self.base[NOISE as usize])?;
+        let strike = Strike::new(
+            frames,
+            f32::from(velocity) / 127.0,
+            self.base[NOISE as usize],
+        )?;
         let release = (rate * f64::from(self.base[RELEASE as usize]) / 1000.0).round() as u32;
         let slot = self
             .voices
             .iter()
-            .position(|v| v.note.as_ref().is_some_and(|n| n.channel == channel && n.key == key))
+            .position(|v| {
+                v.note
+                    .as_ref()
+                    .is_some_and(|n| n.channel == channel && n.key == key)
+            })
             .or_else(|| self.voices.iter().position(|v| v.note.is_none()))
             .or_else(|| {
                 self.voices
@@ -203,7 +211,9 @@ impl StringInstrument {
         voice.last = voice.tail;
         voice.string.reset();
         self.serial = self.serial.saturating_add(1);
-        voice.exciter.reset((self.serial as u32).wrapping_add(0x5354_5247));
+        voice
+            .exciter
+            .reset((self.serial as u32).wrapping_add(0x5354_5247));
         voice.exciter.trigger(strike);
         voice.note = Some(Note {
             control,
@@ -243,9 +253,8 @@ impl Processor for StringInstrument {
         if !(32000..=192000).contains(&config.sample_rate) || config.max_frames == 0 {
             return Err(PrepareError::InvalidConfig);
         }
-        let frequencies = core::array::from_fn(|key| {
-            440.0 * 2.0_f64.powf((key as f64 - 69.0) / 12.0)
-        });
+        let frequencies =
+            core::array::from_fn(|key| 440.0 * 2.0_f64.powf((key as f64 - 69.0) / 12.0));
         let capacity = (f64::from(config.sample_rate) * 4.0 / frequencies[0]).ceil() as usize + 4;
         let mut voices = Vec::with_capacity(POLYPHONY);
         for i in 0..POLYPHONY {

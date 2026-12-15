@@ -108,10 +108,7 @@ fn cloud_is_partition_invariant_and_seeded() {
     };
     assert!(a.set_cloud(Some(cloud)));
     assert!(b.set_cloud(Some(cloud)));
-    assert!(!a.set_cloud(Some(Cloud {
-        period: 0,
-        ..cloud
-    })));
+    assert!(!a.set_cloud(Some(Cloud { period: 0, ..cloud })));
     let expected: Vec<_> = (0..1024).map(|_| a.tick()).collect();
     let mut actual = Vec::new();
     for block in (0..1024).step_by(37) {

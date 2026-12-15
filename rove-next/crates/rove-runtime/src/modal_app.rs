@@ -15,7 +15,11 @@ const fn control(local_id: u32, id: &'static str, name: &'static str, default: f
         name,
         parameter: Parameter {
             id,
-            unit: if local_id == MODEL_ID { "index" } else { "linear" },
+            unit: if local_id == MODEL_ID {
+                "index"
+            } else {
+                "linear"
+            },
             min: 0.0,
             max: if local_id == MODEL_ID { 2.0 } else { 1.0 },
             default,

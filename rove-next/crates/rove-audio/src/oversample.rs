@@ -96,12 +96,15 @@ impl Channel {
         for phase in 0..filter.factor {
             let mut up = 0.0;
             let mut index = self.input_head;
-            for &weight in filter.taps[..filter.len].iter().skip(phase).step_by(filter.factor) {
+            for &weight in filter.taps[..filter.len]
+                .iter()
+                .skip(phase)
+                .step_by(filter.factor)
+            {
                 up += weight * self.input[index];
                 index = older(index, HOST_TAPS);
             }
-            self.high[self.high_head] =
-                f64::from(shaper.tick((up * filter.factor as f64) as f32));
+            self.high[self.high_head] = f64::from(shaper.tick((up * filter.factor as f64) as f32));
             // Decimate at phase zero to preserve integer host latency.
             if phase == 0 {
                 let mut index = self.high_head;

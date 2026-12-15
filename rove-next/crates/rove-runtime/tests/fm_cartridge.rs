@@ -1,7 +1,10 @@
 use rove_audio::fm_instrument::{editor, factory};
 use rove_runtime::{
     app_host::{snapshot, Host},
-    author, builtins, cartridge::Cartridge, cartridge_store::Store, fm_app, preset,
+    author, builtins,
+    cartridge::Cartridge,
+    cartridge_store::Store,
+    fm_app, preset,
 };
 use rove_sdk::{midi::NoteEvent, TARGET};
 use std::{fs, path::PathBuf, process::Command};
@@ -40,7 +43,9 @@ fn shipped_fm_cartridge_is_editable_and_plays_in_the_live_host() {
     let mut host = Host::new().expect("host");
     let a = host.launch(&registry, &store, "fm_six", 1).expect("a");
     let b = host.launch(&registry, &store, "fm_six", 1).expect("b");
-    assert!(host.modulation_targets().any(|target| target == (a, "gain")));
+    assert!(host
+        .modulation_targets()
+        .any(|target| target == (a, "gain")));
     host.set(&registry, a, "factory", 1.0).expect("factory");
     host.set(&registry, a, "algorithm", 1.0).expect("algorithm");
     assert_eq!(host.state(a).expect("a").get("factory"), Some(7.0));

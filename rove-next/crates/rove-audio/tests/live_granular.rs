@@ -101,10 +101,7 @@ fn no_future_or_overwritten_samples() {
     for _ in 0..8 {
         live.tick([0.5; 2]);
     }
-    let future = LiveSpec {
-        delay: 0,
-        ..spec()
-    };
+    let future = LiveSpec { delay: 0, ..spec() };
     assert_eq!(live.spawn(future), Err(LiveError::History));
     let slow = LiveSpec {
         speed: 0.125,

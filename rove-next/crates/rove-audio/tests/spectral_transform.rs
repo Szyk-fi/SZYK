@@ -43,7 +43,11 @@ fn overlap_add_reconstructs_unmodified_signal() {
         stft.analyze(&input[start..start + size]).expect("analysis");
         assert!(stft.synthesize(&mut out));
         for (i, &actual) in out.iter().enumerate() {
-            let expected = if start + i == 0 { 0.0 } else { input[start + i] };
+            let expected = if start + i == 0 {
+                0.0
+            } else {
+                input[start + i]
+            };
             assert!((actual - expected).abs() < 0.00001);
         }
     }

@@ -128,8 +128,7 @@ impl Texture {
         }
         self.countdown = schedule.period - 1;
         let mut grain = schedule.grain;
-        let jitter =
-            (2.0 * f64::from(self.random.unit()) - 1.0) * f64::from(schedule.delay_jitter);
+        let jitter = (2.0 * f64::from(self.random.unit()) - 1.0) * f64::from(schedule.delay_jitter);
         grain.delay = (f64::from(grain.delay) + jitter).clamp(0.0, f64::from(u32::MAX)) as u32;
         grain.pan = (grain.pan + (2.0 * self.random.unit() - 1.0) * schedule.stereo_spread)
             .clamp(-1.0, 1.0);

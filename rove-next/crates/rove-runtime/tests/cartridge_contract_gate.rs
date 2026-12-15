@@ -43,9 +43,14 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
     for path in examples(&workspace().join("cartridges"), "roveapp") {
         let package = read_package(&registry, &path)
             .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
-        assert_eq!(
-            path.file_stem().and_then(|value| value.to_str()),
-            Some(package.id())
+        let versioned = format!("{}-{}", package.id(), package.release());
+        let stem = path.file_stem().and_then(|value| value.to_str());
+        assert!(
+            stem == Some(versioned.as_str())
+                || (package.release() == 1 && stem == Some(package.id())),
+            "{}: expected {}.roveapp or an unversioned release-1 filename",
+            path.display(),
+            versioned
         );
         assert!(identities.insert((package.id().to_owned(), package.release())));
         let canonical = package.encode();
@@ -82,6 +87,22 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
                 path.display()
             );
         }
+    }
+    // Every newly shipped engine release must remain covered as well.
+    for (id, release) in [
+        ("rove_modal", 1),
+        ("rove_modal", 2),
+        ("rove_phase", 1),
+        ("rove_string", 1),
+        ("rove_texture", 1),
+        ("rove_morph", 1),
+        ("rove_spectral", 1),
+        ("rove_super_envelope", 1),
+    ] {
+        assert!(
+            identities.contains(&(id.to_owned(), release)),
+            "missing cartridge: {id}-{release}"
+        );
     }
     // Existing starter coverage cannot silently disappear from the catalog.
     for id in [

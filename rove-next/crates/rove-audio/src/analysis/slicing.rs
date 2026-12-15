@@ -49,9 +49,7 @@ fn snap(frames: &[[f32; 2]], start: usize, end: usize) -> Option<usize> {
     candidate
         .iter()
         .enumerate()
-        .min_by(|(_, a), (_, b)| {
-            (a[0].abs() + a[1].abs()).total_cmp(&(b[0].abs() + b[1].abs()))
-        })
+        .min_by(|(_, a), (_, b)| (a[0].abs() + a[1].abs()).total_cmp(&(b[0].abs() + b[1].abs())))
         .map(|(i, _)| start + i)
 }
 

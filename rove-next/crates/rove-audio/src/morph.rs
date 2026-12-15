@@ -21,7 +21,14 @@ impl Control {
     /// Mode 0 crossfade, 1 ring, 2 AM, 3 fold, 4 vocoder.
     /// Fractional modes interpolate adjacent algorithms.
     /// Attack/release are one-pole coefficients, not milliseconds.
-    pub fn new(mode: f32, depth: f32, mix: f32, gain: f32, attack: f32, release: f32) -> Option<Self> {
+    pub fn new(
+        mode: f32,
+        depth: f32,
+        mix: f32,
+        gain: f32,
+        attack: f32,
+        release: f32,
+    ) -> Option<Self> {
         if !(0.0..=4.0).contains(&mode)
             || [depth, mix, gain, attack, release]
                 .iter()

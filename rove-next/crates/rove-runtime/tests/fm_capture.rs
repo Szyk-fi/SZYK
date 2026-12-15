@@ -1,6 +1,4 @@
-use rove_runtime::{
-    builtins, cartridge::Cartridge, cartridge_store::Store, fm_app, fm_store,
-};
+use rove_runtime::{builtins, cartridge::Cartridge, cartridge_store::Store, fm_app, fm_store};
 use std::{
     fs,
     io::Write,
@@ -17,10 +15,7 @@ impl Drop for Fixture {
 
 #[test]
 fn live_capture_resolves_focused_voice_without_overwrite_or_state_changes() {
-    let dir = Fixture(std::env::temp_dir().join(format!(
-        "rove-fm-capture-{}",
-        std::process::id()
-    )));
+    let dir = Fixture(std::env::temp_dir().join(format!("rove-fm-capture-{}", std::process::id())));
     fs::create_dir(&dir.0).expect("directory");
     let registry = builtins::registry().expect("registry");
     let root = dir.0.join("cartridges");

@@ -16,10 +16,7 @@ impl Drop for Fixture {
 
 #[test]
 fn suspended_load_is_scoped_exact_and_non_destructive() {
-    let dir = Fixture(std::env::temp_dir().join(format!(
-        "rove-fm-load-{}",
-        std::process::id()
-    )));
+    let dir = Fixture(std::env::temp_dir().join(format!("rove-fm-load-{}", std::process::id())));
     fs::create_dir(&dir.0).expect("directory");
     let registry = builtins::registry().expect("registry");
     let root = dir.0.join("cartridges");
@@ -78,7 +75,10 @@ fn suspended_load_is_scoped_exact_and_non_destructive() {
     assert!(rows[15].contains("gain=0.25"));
     assert!(rows[15].contains("op6_rate1=0"));
     assert!(rows[19].starts_with("ok peak "));
-    for (name, expected) in [("loaded", patch), ("clean", factory::patch(2).expect("factory"))] {
+    for (name, expected) in [
+        ("loaded", patch),
+        ("clean", factory::patch(2).expect("factory")),
+    ] {
         let entry = library
             .list()
             .expect("list")
@@ -89,7 +89,9 @@ fn suspended_load_is_scoped_exact_and_non_destructive() {
         assert_eq!(&captured.bytes()[..145], &expected.bytes()[..145]);
     }
     assert_eq!(
-        library.resolve("original", bank.checksum, 0).expect("original"),
+        library
+            .resolve("original", bank.checksum, 0)
+            .expect("original"),
         patch
     );
 }

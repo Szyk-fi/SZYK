@@ -9,7 +9,12 @@ use rove_sdk::{
     Processor,
 };
 
-const fn control(local_id: u32, id: &'static str, name: &'static str, unit: &'static str) -> Control {
+const fn control(
+    local_id: u32,
+    id: &'static str,
+    name: &'static str,
+    unit: &'static str,
+) -> Control {
     let (min, max, default) = BOUNDS[local_id as usize];
     Control {
         local_id,

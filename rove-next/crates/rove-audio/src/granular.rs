@@ -178,10 +178,13 @@ impl Granular {
         let position_offset = 2.0 * f64::from(self.random.unit()) - 1.0;
         let speed_offset = 2.0 * f64::from(self.random.unit()) - 1.0;
         let pan_offset = 2.0 * self.random.unit() - 1.0;
-        spec.position = wrap(spec.position + position_offset * cloud.position_jitter, length);
+        spec.position = wrap(
+            spec.position + position_offset * cloud.position_jitter,
+            length,
+        );
         let magnitude = (spec.speed.abs() + speed_offset * cloud.speed_jitter).clamp(0.125, 4.0);
-        let reverse = cloud.reverse_probability == 1.0
-            || self.random.unit() < cloud.reverse_probability;
+        let reverse =
+            cloud.reverse_probability == 1.0 || self.random.unit() < cloud.reverse_probability;
         spec.speed = magnitude.copysign(if reverse { -spec.speed } else { spec.speed });
         spec.pan = (spec.pan + pan_offset * cloud.stereo_spread).clamp(-1.0, 1.0);
         // Full pool is counted in spawn; no queue or voice stealing.

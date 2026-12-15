@@ -66,7 +66,9 @@ impl TextureEffect {
     }
 
     pub fn counts(&self) -> Counts {
-        self.engine.as_ref().map_or_else(Counts::default, Texture::counts)
+        self.engine
+            .as_ref()
+            .map_or_else(Counts::default, Texture::counts)
     }
 
     pub fn frozen(&self) -> bool {

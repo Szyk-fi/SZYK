@@ -39,8 +39,8 @@ fn compensated_delay_matches_fundamental_phase() {
                     let n = delay.floor();
                     let f = f64::from((delay - n) as f32);
                     let d = f64::from(damping);
-                    let mut phase = n * w + (f * s).atan2(1.0 - f + f * c)
-                        + (d * s).atan2(1.0 - d + d * c);
+                    let mut phase =
+                        n * w + (f * s).atan2(1.0 - f + f * c) + (d * s).atan2(1.0 - d + d * c);
                     if let Some(a) = dispersion {
                         let a = f64::from(a);
                         phase += s.atan2(a + c) - (a * s).atan2(1.0 + a * c);

@@ -16,12 +16,7 @@ impl StringControl {
     /// Delay in samples; feedback is the per-round-trip gain.
     /// Damping blends the previous tap (0..=0.5). Some(a) enables a
     /// first-order allpass with coefficient a; None bypasses it.
-    pub fn new(
-        delay: f64,
-        feedback: f32,
-        damping: f32,
-        dispersion: Option<f32>,
-    ) -> Option<Self> {
+    pub fn new(delay: f64, feedback: f32, damping: f32, dispersion: Option<f32>) -> Option<Self> {
         if !delay.is_finite()
             || delay < 2.0
             || !(0.0..1.0).contains(&feedback)

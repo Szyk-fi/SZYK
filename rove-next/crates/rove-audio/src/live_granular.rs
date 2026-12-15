@@ -181,15 +181,13 @@ impl LiveGranular {
         let mut wet = [0.0; 2];
         let mut weight_sum = 0.0_f32;
         for grain in self.grains.iter_mut().filter(|grain| grain.active) {
-            let frame = grain
-                .coordinate(grain.age)
-                .and_then(|(seq, frac)| {
-                    if self.cubic {
-                        self.capture.interpolate_cubic(seq, frac)
-                    } else {
-                        self.capture.interpolate(seq, frac)
-                    }
-                });
+            let frame = grain.coordinate(grain.age).and_then(|(seq, frac)| {
+                if self.cubic {
+                    self.capture.interpolate_cubic(seq, frac)
+                } else {
+                    self.capture.interpolate(seq, frac)
+                }
+            });
             let (Some([l, r]), Some(spec)) = (frame, grain.spec) else {
                 grain.active = false;
                 self.dropped = self.dropped.saturating_add(1);

@@ -161,7 +161,13 @@ impl SuperSynth {
             host.monitor(id, false, Hear::Processed)?;
         }
         for route in MODS {
-            host.connect_modulation(route.from, route.output, route.to, route.control, route.depth)?;
+            host.connect_modulation(
+                route.from,
+                route.output,
+                route.to,
+                route.control,
+                route.depth,
+            )?;
         }
         // Start with a neutral serial FX chain; spectral latency is retained.
         for id in [3, 4] {
@@ -277,7 +283,11 @@ impl SuperSynth {
             self.host.signal(6, "gate", 0.0)?;
             return Err(Error::Host(error));
         }
-        self.host.signal(6, "gate", f32::from(u8::from(notes.iter().any(|&v| v != 0))))?;
+        self.host.signal(
+            6,
+            "gate",
+            f32::from(u8::from(notes.iter().any(|&v| v != 0))),
+        )?;
         Ok(())
     }
 
@@ -316,7 +326,9 @@ impl SuperSynth {
             )
             || !host.audio_patches().eq(PATCHES)
             || host.modulations() != MODS
-            || !host.monitors().all(|(id, direct, hear)| direct == (id == 5) && hear == Hear::Processed)
+            || !host
+                .monitors()
+                .all(|(id, direct, hear)| direct == (id == 5) && hear == Hear::Processed)
             || host.rhythm_status().is_some()
             || host.master_level() > 1.0
         {

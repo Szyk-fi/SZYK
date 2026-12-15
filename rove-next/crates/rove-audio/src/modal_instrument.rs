@@ -292,7 +292,9 @@ impl Processor for ModalInstrument {
         let mut plans = Vec::with_capacity(3 * 128);
         for preset in PRESETS {
             for key in 0..128 {
-                plans.push(plan(preset, key, config.sample_rate).ok_or(PrepareError::InvalidConfig)?);
+                plans.push(
+                    plan(preset, key, config.sample_rate).ok_or(PrepareError::InvalidConfig)?,
+                );
             }
         }
         let empty = ModalPlan::new(&[]).ok_or(PrepareError::InvalidConfig)?;

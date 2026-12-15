@@ -56,7 +56,9 @@ impl SuperSynth {
             layers.push(LayerView {
                 layer,
                 title: package.title().to_owned(),
-                enabled: host.performance_routes().any(|(target, on)| target == id && on),
+                enabled: host
+                    .performance_routes()
+                    .any(|(target, on)| target == id && on),
                 gain: normalized(host, id, "gain")?,
                 peak,
                 controls: controls(state),

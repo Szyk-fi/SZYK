@@ -28,13 +28,25 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
                     input.normalized,
                     input.min,
                     input.max,
-                    if input.logarithmic { "Logarithmic" } else { "Linear" }
+                    if input.logarithmic {
+                        "Logarithmic"
+                    } else {
+                        "Linear"
+                    }
                 );
             }
             for (index, control) in MACROS.into_iter().enumerate() {
                 let key = format!("macro.{index}");
-                let value = session.workspace().macro_value(control).map_err(|e| format!("{e:?}"))?;
-                println!("control\t{key}\t{}\tlinear\t{}\t{}\t0\t1\tLinear", control.name(), value.value, value.value);
+                let value = session
+                    .workspace()
+                    .macro_value(control)
+                    .map_err(|e| format!("{e:?}"))?;
+                println!(
+                    "control\t{key}\t{}\tlinear\t{}\t{}\t0\t1\tLinear",
+                    control.name(),
+                    value.value,
+                    value.value
+                );
                 if control == Macro::Master {
                     println!("macro-target\t{key}\tmaster.level");
                 } else {

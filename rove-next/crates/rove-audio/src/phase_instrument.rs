@@ -45,7 +45,13 @@ struct Voice {
 }
 
 impl Voice {
-    fn tick(&mut self, sine: &Sine, values: &[f32; 8], shaper: &Shaper, fade_frames: u32) -> [f32; 2] {
+    fn tick(
+        &mut self,
+        sine: &Sine,
+        values: &[f32; 8],
+        shaper: &Shaper,
+        fade_frames: u32,
+    ) -> [f32; 2] {
         let level = self.envelope.tick() * self.velocity;
         let increment = (self.increment * f64::from(values[RATIO as usize])).min(0.25);
         let Some(m) = PhaseControl::new(increment, 0.5, 0.0) else {
@@ -125,14 +131,18 @@ impl PhaseInstrument {
         let slot = self
             .voices
             .iter()
-            .position(|v| v.as_ref().is_some_and(|v| v.channel == channel && v.key == key))
+            .position(|v| {
+                v.as_ref()
+                    .is_some_and(|v| v.channel == channel && v.key == key)
+            })
             .or_else(|| self.voices.iter().position(Option::is_none))
             .or_else(|| {
                 self.voices
                     .iter()
                     .enumerate()
                     .filter_map(|(i, v)| {
-                        v.as_ref().map(|v| (i, v.envelope.stage() != Stage::Release, v.serial))
+                        v.as_ref()
+                            .map(|v| (i, v.envelope.stage() != Stage::Release, v.serial))
                     })
                     .min_by_key(|&(_, held, serial)| (held, serial))
                     .map(|(i, _, _)| i)

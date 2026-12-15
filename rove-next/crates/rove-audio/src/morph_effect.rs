@@ -43,9 +43,8 @@ impl Carrier {
 
     fn tick(&mut self, increment: f64, harmonics: f32) -> f32 {
         let phase = (self.phase * 16_777_216.0) as u32;
-        let sample = |multiple| {
-            self.table.lookup(phase.wrapping_mul(multiple)) as f32 / 16_777_216.0
-        };
+        let sample =
+            |multiple| self.table.lookup(phase.wrapping_mul(multiple)) as f32 / 16_777_216.0;
         let fundamental = sample(1);
         let overtone = sample(2) * 0.5 + sample(3) / 3.0 + sample(4) * 0.25;
         let output = (fundamental + harmonics * overtone) / (1.0 + harmonics * (13.0 / 12.0));

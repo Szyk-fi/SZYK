@@ -11,8 +11,7 @@ fn tone(hz: f64, rate: u32, count: usize) -> Vec<[f32; 2]> {
 }
 
 fn rms(frames: &[[f32; 2]]) -> f64 {
-    (frames.iter().map(|x| f64::from(x[0]).powi(2)).sum::<f64>() / frames.len() as f64)
-        .sqrt()
+    (frames.iter().map(|x| f64::from(x[0]).powi(2)).sum::<f64>() / frames.len() as f64).sqrt()
 }
 
 #[test]

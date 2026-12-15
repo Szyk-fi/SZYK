@@ -61,16 +61,24 @@ fn modal_release_discovery_visual_controls_performance_and_recovery() {
     assert_eq!(ui.theme().expect("theme").key(), "amber");
 
     let mut host = Host::new().expect("host");
-    let a = host.launch(&f.registry, &f.store, "rove_modal", 2).expect("a");
-    let b = host.launch(&f.registry, &f.store, "rove_modal", 1).expect("b");
+    let a = host
+        .launch(&f.registry, &f.store, "rove_modal", 2)
+        .expect("a");
+    let b = host
+        .launch(&f.registry, &f.store, "rove_modal", 1)
+        .expect("b");
     let mut shell = Shell::new(Orientation::Landscape);
     shell.show(&mut host, a).expect("focus");
     let view = shell.snapshot(&host).expect("view");
     assert_eq!((view.layout.width, view.layout.height), (1920, 1080));
     assert_eq!(view.visible().len(), 4);
     assert_eq!(view.visible()[0].id, "model");
-    shell.control(&mut host, &f.registry, view.generation, 0, 1.0).expect("air");
-    shell.control(&mut host, &f.registry, view.generation, 1, 0.25).expect("brightness");
+    shell
+        .control(&mut host, &f.registry, view.generation, 0, 1.0)
+        .expect("air");
+    shell
+        .control(&mut host, &f.registry, view.generation, 1, 0.25)
+        .expect("brightness");
     let art = shell.visual(&host).expect("visual");
     assert!(art.contains("model=1"));
     assert!(art.contains("brightness=0.25"));
@@ -81,14 +89,19 @@ fn modal_release_discovery_visual_controls_performance_and_recovery() {
         Err(Error::Stale)
     ));
     let portrait = shell.snapshot(&host).expect("portrait");
-    assert_eq!((portrait.layout.width, portrait.layout.height), (1080, 1920));
+    assert_eq!(
+        (portrait.layout.width, portrait.layout.height),
+        (1080, 1920)
+    );
     assert_eq!(host.state(b).expect("b").get("model"), Some(0.0));
 
     host.performance_target(a, true).expect("route");
     let mut notes = [0; 128];
     notes[60..70].fill(100);
     host.performance_notes(notes).expect("over-capacity chord");
-    assert!(host.performance_routes().any(|(id, enabled)| id == a && enabled));
+    assert!(host
+        .performance_routes()
+        .any(|(id, enabled)| id == a && enabled));
     shell.home(&mut host);
     let mut loudest = 0.0_f32;
     for _ in 0..16 {

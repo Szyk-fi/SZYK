@@ -37,8 +37,5 @@ fn preserves_upstream_fractional_quantization() {
         semitones_to_ratio(1.0 / 256.0),
         Some(f32::from_bits(0x3f80_0765))
     );
-    assert_eq!(
-        semitones_to_ratio(0.5),
-        Some(f32::from_bits(0x3f83_c02d))
-    );
+    assert_eq!(semitones_to_ratio(0.5), Some(f32::from_bits(0x3f83_c02d)));
 }
