@@ -3,13 +3,14 @@
 //! MAIN and AUX use separate output planes; StringMachine is stereo.
 use rove_dsp::{
     envelope::{Adsr, AdsrConfig, Stage},
-    msfa::{Bank as DxBank, BANK_BYTES},
     plaits::virtual_analog::Parameters,
     Ramp,
 };
 use rove_sdk::{midi::NoteEvent, AudioConfig, PrepareError, Processor};
 
+mod asset;
 mod engine;
+use asset::Asset;
 use engine::Engine;
 
 pub const POLYPHONY: usize = 4;
@@ -151,7 +152,7 @@ pub struct Instrument {
     ramps: [Ramp; 4],
     offsets: [f32; 4],
     rate: u32,
-    fm_bank: Option<Box<[u8; BANK_BYTES]>>,
+    asset: Option<Asset>,
 }
 
 impl Default for Instrument {
@@ -165,7 +166,7 @@ impl Default for Instrument {
             ramps: base.map(Ramp::new),
             offsets: [0.0; 4],
             rate: 0,
-            fm_bank: None,
+            asset: None,
         }
     }
 }
@@ -178,32 +179,9 @@ impl Instrument {
         }
     }
 
-    /// Only six-operator models accept a DX7 bulk asset.
-    pub fn accepts_fm_bank(model: Model) -> bool {
-        matches!(model, Model::SixOpBass | Model::SixOpKeys | Model::SixOpTexture)
-    }
-
-    pub fn valid_fm_bank(packet: &[u8]) -> bool {
-        DxBank::parse(packet).is_ok()
-    }
-
-    /// Configure an instance before its first prepare. No live asset mutation.
-    pub fn set_fm_bank(&mut self, packet: &[u8]) -> bool {
-        if self.rate != 0 || !Self::accepts_fm_bank(self.model)
-            || !Self::valid_fm_bank(packet)
-        {
-            return false;
-        }
-        let Ok(bytes) = <&[u8; BANK_BYTES]>::try_from(packet) else {
-            return false;
-        };
-        self.fm_bank = Some(Box::new(*bytes));
-        true
-    }
-
     /// Fixed object plus all prepared heap payloads; excludes allocator metadata.
     pub fn buffer_bytes(model: Model) -> u64 {
-        let asset = if Self::accepts_fm_bank(model) { BANK_BYTES } else { 0 };
+        let asset = Asset::reservation(model);
         (core::mem::size_of::<Self>() + POLYPHONY * model.engine_bytes() + asset) as u64
     }
 
@@ -280,8 +258,8 @@ impl Processor for Instrument {
         for slot in &mut parked {
             let mut engine =
                 Engine::new(self.model, config.sample_rate).ok_or(PrepareError::InvalidConfig)?;
-            if let Some(bank) = &self.fm_bank {
-                engine.import_fm_bank(bank.as_slice()).ok_or(PrepareError::InvalidConfig)?;
+            if let Some(asset) = &self.asset {
+                asset.apply(&mut engine).ok_or(PrepareError::InvalidConfig)?;
             }
             *slot = Some(engine);
         }
