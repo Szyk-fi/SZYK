@@ -5,7 +5,10 @@ use super::{
     voice::{Controls, Voice},
 };
 use crate::{
-    msfa::{editor::{edit, Address}, factory, Error, Patch},
+    msfa::{
+        editor::{edit, Address},
+        factory, Bank as DxBank, Error, Patch,
+    },
     plaits::{fm::valid, virtual_analog::Parameters},
     stmlib::Quantizer,
 };
@@ -48,7 +51,7 @@ impl Bank {
                 (field("level4")?, 0),
             ])?;
         }
-        // Unique fixed-length names; no formatting/allocation on the audio thread.
+        // Unique fixed-length names; no allocation required.
         let prefix: &[u8; 6] = match self {
             Self::Bass => b"BASS  ",
             Self::Keys => b"KEYS  ",
@@ -67,6 +70,7 @@ impl Bank {
 pub struct BankVoice {
     bank: Bank,
     rate: u32,
+    patches: [Patch; PATCHES_PER_BANK],
     select: Quantizer,
     voice: Option<Voice>,
     loaded: Option<u16>,
@@ -77,13 +81,49 @@ impl BankVoice {
         if !(8_000..=192_000).contains(&rate) {
             return None;
         }
+        let mut patches = [bank.patch(0).ok()?; PATCHES_PER_BANK];
+        for (index, patch) in patches.iter_mut().enumerate() {
+            *patch = bank.patch(index).ok()?;
+        }
         Some(Self {
             bank,
             rate,
+            patches,
             select: Quantizer::new(32, 0.005, false)?,
             voice: None,
             loaded: None,
         })
+    }
+
+    /// Replace the selected slot with a caller-provided DX7 bulk bank.
+    /// Call outside audio processing. Invalid packets leave all state intact.
+    pub fn import_bank(&mut self, packet: &[u8]) -> Result<(), Error> {
+        let bank = DxBank::parse(packet)?;
+        let mut patches = [bank.voice(0).ok_or(Error::Parameter)?; PATCHES_PER_BANK];
+        for (index, patch) in patches.iter_mut().enumerate() {
+            *patch = bank.voice(index).ok_or(Error::Parameter)?;
+        }
+        let select = Quantizer::new(32, 0.005, false).ok_or(Error::Parameter)?;
+        self.patches = patches;
+        self.select = select;
+        self.voice = None;
+        self.loaded = None;
+        Ok(())
+    }
+
+    /// Reuse prepared patches on MIDI voice retirement/reassignment.
+    pub fn reset(&mut self, rate: u32) -> Option<()> {
+        if rate != self.rate {
+            return None;
+        }
+        self.select = Quantizer::new(32, 0.005, false)?;
+        self.voice = None;
+        self.loaded = None;
+        Some(())
+    }
+
+    pub fn patch_at(&self, index: usize) -> Option<&Patch> {
+        self.patches.get(index)
     }
 
     pub fn bank(&self) -> Bank {
@@ -112,8 +152,8 @@ impl BankVoice {
         }
         let index = self.select.process(0, (p.harmonics * 1.02).min(1.0))?;
         if self.voice.is_none() || (strike && self.loaded != Some(index)) {
-            let patch = self.bank.patch(usize::from(index)).ok()?;
-            self.voice = Some(Voice::new(&patch, self.rate)?);
+            let patch = self.patches.get(usize::from(index))?;
+            self.voice = Some(Voice::new(patch, self.rate)?);
             self.loaded = Some(index);
         }
         self.voice.as_mut()?.render(Controls {
