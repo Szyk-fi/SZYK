@@ -65,7 +65,11 @@ pub fn replace(
     let mut lines = original.splitn(7, '\n');
     let header: Vec<_> = lines.by_ref().take(6).collect();
     let body = lines.next().ok_or(author::Error::Format)?;
-    let defaults_and_bank = body.split_once("\nui\n").map_or(body, |(a, _)| a);
+    let defaults_and_bank = if body.starts_with("ui\n") {
+        ""
+    } else {
+        body.split_once("\nui\n").map_or(body, |(a, _)| a)
+    };
     let defaults = if defaults_and_bank.starts_with("bank\n") {
         ""
     } else {
