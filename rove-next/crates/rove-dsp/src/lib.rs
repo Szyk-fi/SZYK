@@ -30,6 +30,7 @@ pub mod pitch;
 pub mod plaits;
 pub mod reverb;
 pub mod stmlib;
+pub mod tides;
 pub mod variable_shape;
 pub mod voice;
 pub mod waveguide;
