@@ -26,6 +26,7 @@ pub mod reference_render;
 pub mod reference_synth;
 pub mod resample;
 pub mod reverb;
+pub mod rings_instrument;
 pub mod sample;
 pub mod sample_player;
 pub mod scratch;
