@@ -39,6 +39,10 @@ impl<'a> Session<'a> {
         Ok(Self { registry, host, layers: slots.len() })
     }
 
+    pub fn host(&self) -> &Host {
+        &self.host
+    }
+
     pub fn describe(&self) -> Result<(), Error> {
         println!("domain\taudio");
         for (id, package, _, _, _, _, _) in self.host.instances() {
@@ -61,6 +65,7 @@ impl<'a> Session<'a> {
     }
 }
 
+#[derive(Clone, Copy)]
 enum Change<'a> {
     Enabled(u64, bool),
     Control(u64, &'a str, f32),
@@ -87,10 +92,14 @@ impl Pull for Session<'_> {
                 changes.push(Change::Master(n));
                 continue;
             }
-            let id = id.parse::<u64>().map_err(|_| Error::InvalidCommand)?;
+            let instance = id.parse::<u64>().map_err(|_| Error::InvalidCommand)?;
+            if instance.to_string() != id {
+                return Err(Error::InvalidCommand);
+            }
+            let id = instance;
             let state = self.host.state(id).ok_or(Error::InvalidCommand)?;
             if control == "enabled" {
-                if id >= self.layers as u64 || !matches!(n, 0.0 | 1.0) {
+                if id >= self.layers as u64 || (n != 0.0 && n != 1.0) {
                     return Err(Error::InvalidCommand);
                 }
                 changes.push(Change::Enabled(id, n == 1.0));
