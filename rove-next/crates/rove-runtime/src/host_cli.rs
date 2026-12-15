@@ -174,6 +174,18 @@ fn command(
             .map_err(error)?,
         ["master", level] => host.master(number(level)?).map_err(error)?,
         ["master-level"] => return Ok(format!("master {}", host.master_level())),
+        ["resource-detail"] => {
+            let usage = host.resource_usage().map_err(error)?;
+            return Ok(format!(
+                "resource-detail {} {} {} {} {} {}",
+                usage.ram_bytes,
+                rove_core::device::RAM_BYTES,
+                usage.gpu_bytes,
+                rove_core::device::GPU_LAB_BYTES,
+                usage.instructions_per_frame,
+                MAX_PROGRAM_INSTRUCTIONS
+            ));
+        }
         ["resources"] => {
             return Ok(format!(
                 "resources {} {}",
