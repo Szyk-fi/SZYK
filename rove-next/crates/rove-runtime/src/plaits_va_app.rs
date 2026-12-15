@@ -278,6 +278,12 @@ pub(crate) fn model_for_id(id: &str) -> Option<Model> {
 
 fn factory(state: &State) -> Option<Box<dyn Processor>> {
     let mut synth = Instrument::with_model(model_for_id(state.descriptor().id)?);
+    if let Some(bank) = state.bank_source() {
+        let packet = crate::fm_bank::decode(bank)?;
+        if !synth.set_fm_bank(&packet) {
+            return None;
+        }
+    }
     for control in state.descriptor().controls {
         if !synth.set_parameter(control.local_id, state.get(control.parameter.id)?) {
             return None;
