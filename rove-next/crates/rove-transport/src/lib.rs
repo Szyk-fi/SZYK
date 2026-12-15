@@ -1,5 +1,6 @@
 #![no_std]
 //! Integer sample position; tempo changes preserve the current beat.
+pub mod external_clock;
 pub mod rhythm;
 pub mod rhythm_clock;
 pub mod rhythm_scene;
