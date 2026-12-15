@@ -41,3 +41,15 @@ The Mac preview schedules 1024-frame packets, so do not equate its latency with 
 2026-12-14: User reports bare executable repeatedly running without a visible window, then disappearing. Replace SwiftUI implicit application lifecycle with explicit AppKit window and Launch Services bundle launch, preserve the existing SwiftUI root and all runtime contracts. Add startup-stage logging and runtime Dock icon; extend launch-path regression to check the bundle and log path. Exact failure cause and actual window visibility remain unverified. Shared build caching is deferred.
 
 2026-12-14: Owner confirmed native bundle opens. This is partial A01 evidence, not a pass of all A01 conditions or audio. Next batch caches native binaries by source/toolchain identity, retains independent lab copies and corrects release-specific launcher/Session picker identity. Regression checks cover cache reuse and compiler-key invalidation with stand-ins; Mac listening and full GUI acceptance remain open.
+
+## Phase 1B synthesis additions — unexecuted acceptance cases
+
+| ID | Action | Required observation |
+|---|---|---|
+| B01 | Open selectable Super Synth; choose two copies of Analog and one Wave Atlas; start LIVE | Independent controls and note subscriptions; layer 1 initially plays, enabling layer 2 while a note is held plays the current chord. Switch bottom pages without losing notes. |
+| B02 | Change layer harmonics independently, adjust shared effects, release all and stop | Audible output changes; no stale notes; waveform and spectrum remain finite. Reopen with one different layer; previous configuration is not implicitly restored. |
+| B03 | Open App Maker Phonemes, add two valid caller-owned LPC words, set gap, reorder and APPLY PHRASE; CHECK/AUDITION | Correct word order and nominal gap; separate audition; malformed or oversized assets rejected by Rust. |
+| B04 | Save source, reopen, export under a unique release, explicitly install and audition | Phrase payload and control/UI state retained; no implicit change to installed releases or running instances. |
+
+These are required observations, not claimed passes. Record actual
+results against the exact revision and isolated lab root.
