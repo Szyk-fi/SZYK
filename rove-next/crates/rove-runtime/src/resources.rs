@@ -41,16 +41,26 @@ pub fn admit<'a>(states: impl IntoIterator<Item = &'a State>) -> Result<usize, E
 }
 
 /// Account for active interpreted engines using the common reservation policy.
-/// Native engine memory and GPU allocations are not yet tracked here.
+/// Includes logical active state payload, not native engine heap or GPU memory.
 pub fn account<'a>(states: impl IntoIterator<Item = &'a State>) -> Result<Reservation, Error> {
     let mut total = Reservation::default();
     for state in states {
         total.reserve(Reservation {
+            ram_bytes: state_payload_bytes(state),
             instructions_per_frame: instructions(state)?,
             ..Reservation::default()
         })?;
     }
     Ok(total)
+}
+
+/// Logical bytes of owned state payload, excluding allocator overhead,
+/// spare capacity, package copies and processor allocations.
+pub fn state_payload_bytes(state: &State) -> u64 {
+    let controls = state.descriptor().controls.len() * std::mem::size_of::<f32>();
+    let program = state.program_source().map_or(0, str::len);
+    let bank = state.bank_source().map_or(0, str::len);
+    (controls + program + bank) as u64
 }
 
 /// Derived from the validated engine and UI; a package cannot self-grant
@@ -117,6 +127,17 @@ mod tests {
     fn empty_account_has_no_reservations() {
         assert_eq!(account(std::iter::empty()), Ok(Reservation::default()));
         assert_eq!(admit(std::iter::empty()), Ok(0));
+    }
+
+    #[test]
+    fn active_state_payload_is_accounted() {
+        let registry = crate::builtins::registry().expect("registry");
+        let state = registry.defaults("program_stereo").expect("program");
+        let expected = state.descriptor().controls.len() * std::mem::size_of::<f32>()
+            + state.program_source().expect("source").len();
+        let usage = account([&state, &state]).expect("budget");
+        assert_eq!(usage.ram_bytes, 2 * expected as u64);
+        assert_eq!(usage.gpu_bytes, 0);
     }
 
     #[test]
