@@ -17,6 +17,7 @@ final class StreamPipe {
         process.executableURL = URL(fileURLWithPath: runtime)
         process.environment = runtimeEnvironment(store: store)
         switch tile.engine {
+        case "super": process.arguments = ["super", "stream", store]
         case "rack": process.arguments = ["preview", "rack-stream", store]
         case "arrangement": process.arguments = ["arrangement", "stream", store, tile.id]
         default: process.arguments = ["preview", "stream", store, tile.id, tile.release]

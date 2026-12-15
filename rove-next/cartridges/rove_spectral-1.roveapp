@@ -1,0 +1,53 @@
+ROVE-CARTRIDGE 2
+id rove_spectral
+release 1
+host 1
+title ROVE Spectral
+icon delay
+layout both
+mode builtin
+ROVE-PRESET 1
+spectral_effect 1
+mix=1
+freeze=0
+cutoff=1
+blur=0
+comb=0
+spacing=8
+feedback=0
+tilt=0
+ui
+ROVE-UI 4
+theme ice
+widget mix knob
+widget freeze slider
+widget cutoff slider
+widget blur knob
+widget comb knob
+widget spacing knob
+widget feedback knob
+widget tilt knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 610 101820
+art line 80 350 920 350 324b61
+art meter 90 100 90 500 85ceff fft:5
+art meter 210 100 90 500 85ceff fft:15
+art meter 330 100 90 500 85ceff fft:30
+art meter 450 100 90 500 85ceff fft:60
+art meter 570 100 90 500 85ceff fft:120
+art meter 690 100 90 500 85ceff fft:240
+art meter 810 100 90 500 85ceff fft:400
+art bar 80 750 250 140 85ceff cutoff
+art bar 375 750 250 140 85ceff freeze
+art meter 670 750 250 140 c7eaff peak
+page spectral Spectral
+control freeze
+control cutoff
+control tilt
+control blur
+control comb
+control spacing
+control feedback
+control mix
+end
+end-ui

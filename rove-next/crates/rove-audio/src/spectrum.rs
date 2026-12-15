@@ -1,4 +1,6 @@
-//! Control-side radix-2 FFT. No FFT execution belongs in the audio callback.
+//! Control-side amplitude spectrum using the shared prepared FFT.
+
+use crate::fft::{Complex, FftPlan};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Window {
@@ -6,26 +8,11 @@ pub enum Window {
     Hann,
 }
 
-#[derive(Clone, Copy, Default)]
-struct Complex {
-    re: f64,
-    im: f64,
-}
-
-impl Complex {
-    fn multiply(self, rhs: Self) -> Self {
-        Self {
-            re: self.re * rhs.re - self.im * rhs.im,
-            im: self.re * rhs.im + self.im * rhs.re,
-        }
-    }
-}
-
 /// Single-sided, coherent-gain-corrected amplitude spectrum.
 /// DC and Nyquist bins are not doubled. Not a calibrated power spectral density.
 pub struct Spectrum {
     window: Vec<f64>,
-    twiddles: Vec<Complex>,
+    plan: FftPlan,
     work: Vec<Complex>,
     amplitude: Vec<f64>,
     normalization: f64,
@@ -46,18 +33,10 @@ impl Spectrum {
             })
             .collect();
         let normalization = 1.0 / window.iter().sum::<f64>();
-        let twiddles = (0..size / 2)
-            .map(|i| {
-                let phase = -core::f64::consts::TAU * i as f64 / size as f64;
-                Complex {
-                    re: phase.cos(),
-                    im: phase.sin(),
-                }
-            })
-            .collect();
+        let plan = FftPlan::new(size)?;
         Some(Self {
             window,
-            twiddles,
+            plan,
             work: vec![Complex::default(); size],
             amplitude: vec![0.0; size / 2 + 1],
             normalization,
@@ -83,33 +62,8 @@ impl Spectrum {
                 im: 0.0,
             };
         }
-        let shift = usize::BITS - n.trailing_zeros();
-        for i in 0..n {
-            let reversed = i.reverse_bits() >> shift;
-            if i < reversed {
-                self.work.swap(i, reversed);
-            }
-        }
-        let mut width = 2;
-        while width <= n {
-            let half = width / 2;
-            let stride = n / width;
-            for chunk in self.work.chunks_exact_mut(width) {
-                let (left, right) = chunk.split_at_mut(half);
-                for (i, (a, b)) in left.iter_mut().zip(right).enumerate() {
-                    let t = b.multiply(self.twiddles[i * stride]);
-                    let u = *a;
-                    *a = Complex {
-                        re: u.re + t.re,
-                        im: u.im + t.im,
-                    };
-                    *b = Complex {
-                        re: u.re - t.re,
-                        im: u.im - t.im,
-                    };
-                }
-            }
-            width *= 2;
+        if !self.plan.forward(&mut self.work) {
+            return None;
         }
         for (i, (out, value)) in self.amplitude.iter_mut().zip(&self.work).enumerate() {
             let scale = if i == 0 || i == n / 2 { 1.0 } else { 2.0 };

@@ -27,7 +27,10 @@ fn causal_cubic_impulse_and_wrap() {
     let expected = [0.0, -0.0625, 0.5625, 0.5625, -0.0625, 0.0];
     for (frame, value) in expected.into_iter().enumerate() {
         let input = if frame == 0 { 1.0 } else { 0.0 };
-        assert_eq!(cursor.tick_hermite(&mut storage, input, 2.5, 0.0), Some(value));
+        assert_eq!(
+            cursor.tick_hermite(&mut storage, input, 2.5, 0.0),
+            Some(value)
+        );
     }
     for _ in 0..24 {
         assert_eq!(cursor.tick_hermite(&mut storage, 0.0, 2.5, 0.0), Some(0.0));

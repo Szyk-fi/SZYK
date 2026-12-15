@@ -20,11 +20,9 @@ fn shared_svf_tracks_upstream_scalar_equations() {
             panic!("invalid reference row");
         };
         if previous != Some(*case) {
-            let coefficients = SvfCoefficients::new(
-                f64::from(number(g)),
-                f64::from(number(damping)),
-            )
-            .expect("coefficients");
+            let coefficients =
+                SvfCoefficients::new(f64::from(number(g)), f64::from(number(damping)))
+                    .expect("coefficients");
             filter = Some(StateVariable::new(coefficients));
             previous = Some(*case);
         }

@@ -1,0 +1,23 @@
+ROVE-CARTRIDGE 2
+id rove_modal
+release 1
+host 1
+title ROVE Modal
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+modal_instrument 1
+gain=0.5
+brightness=0.7
+spread=0.5
+model=0
+ui
+ROVE-UI 1
+page instrument Resonator
+control model
+control brightness
+control spread
+control gain
+end
+end-ui

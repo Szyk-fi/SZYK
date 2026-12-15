@@ -30,5 +30,8 @@ fn envelope_views_resolve_inherited_and_explicit_targets_for_all_seven_envelopes
     assert_eq!(pitch.inherited, 189);
     assert!(EnvelopeView::from_state(&state, "op7").is_none());
     assert!(EnvelopeView::from_state(&state, "play").is_none());
-    assert!(EnvelopeView::from_state(&registry.defaults("reference_poly").expect("other"), "op6").is_none());
+    assert!(
+        EnvelopeView::from_state(&registry.defaults("reference_poly").expect("other"), "op6")
+            .is_none()
+    );
 }

@@ -1,0 +1,23 @@
+ROVE-CARTRIDGE 2
+id rove_super_envelope
+release 1
+host 1
+title Super Synth Envelope
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+adsr 1
+attack=0.3
+decay=0.55
+sustain=0.7
+release=0.55
+ui
+ROVE-UI 1
+page envelope Envelope
+control attack
+control decay
+control sustain
+control release
+end
+end-ui

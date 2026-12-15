@@ -71,8 +71,7 @@ fn pluck_is_deterministic_and_invalid_requests_are_atomic() {
     let mut b_storage = [0.0; 64];
     let mut a = Waveguide::new(&mut a_storage, 21).expect("voice");
     let mut b = Waveguide::new(&mut b_storage, 21).expect("voice");
-    let control = StringControl::from_frequency(48_000, 1500.0, 0.9, 0.2, None)
-        .expect("control");
+    let control = StringControl::from_frequency(48_000, 1500.0, 0.9, 0.2, None).expect("control");
     let too_long = StringControl::new(64.0, 0.9, 0.2, None).expect("control");
     assert!(a.pluck(32, 0.5));
     assert!(b.pluck(32, 0.5));

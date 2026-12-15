@@ -40,13 +40,11 @@ fn split_outputs_and_state_isolation() {
 
 #[test]
 fn layout_stretch_damping_and_capacity() {
-    let harmonic = ModalPlan::stretched(0.125, 0.0, 100.0, 0.0, &[1.0; 8])
-        .expect("harmonic");
+    let harmonic = ModalPlan::stretched(0.125, 0.0, 100.0, 0.0, &[1.0; 8]).expect("harmonic");
     assert_eq!(harmonic.len(), 3);
     assert_eq!(harmonic.mode(1).expect("second").frequency(), 0.25);
     assert!(harmonic.mode(1).expect("second").q() < harmonic.mode(0).expect("first").q());
-    let stretched = ModalPlan::stretched(0.01, 0.1, 100.0, 1.0, &[1.0; 8])
-        .expect("stretched");
+    let stretched = ModalPlan::stretched(0.01, 0.1, 100.0, 1.0, &[1.0; 8]).expect("stretched");
     assert!(stretched.mode(1).expect("second").frequency() > 0.02);
     let mode = Mode::new(0.01, 2.0, 1.0).expect("mode");
     assert!(ModalPlan::new(&[mode; MAX_MODES + 1]).is_none());

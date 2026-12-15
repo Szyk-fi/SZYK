@@ -30,7 +30,11 @@ const fn control(
         name,
         parameter: Parameter {
             id,
-            unit: if local_id == GAIN_ID { "linear" } else { "index" },
+            unit: if local_id == GAIN_ID {
+                "linear"
+            } else {
+                "index"
+            },
             min,
             max,
             default,
@@ -248,16 +252,16 @@ pub fn source_for_patch(id: &str, patch: &FmPatch) -> Option<String> {
     let name = crate::fm_store::name(patch);
     let name = name.trim();
     let title = if name.is_empty() { "Imported FM" } else { name };
-    let mut source = format!(
-        "ROVE-AUTHOR 1\nid {id}\nrelease 1\ntitle {title}\nicon synth\nengine {ID}\n"
-    );
+    let mut source =
+        format!("ROVE-AUTHOR 1\nid {id}\nrelease 1\ntitle {title}\nicon synth\nengine {ID}\n");
     for (index, control) in DESCRIPTOR.controls.iter().skip(2).enumerate() {
         let value = f32::from(patch_controls::address(index)?.read(patch)?);
         let normalized = control.parameter.normalized(value).ok()?;
         writeln!(source, "default {}={normalized}", control.parameter.id).ok()?;
     }
     // Same exact UI contract as the bundled editable instrument.
-    let (_, ui) = include_str!("../../../app-maker/examples/fm_six.rovesrc").split_once("\nui\n")?;
+    let (_, ui) =
+        include_str!("../../../app-maker/examples/fm_six.rovesrc").split_once("\nui\n")?;
     source.push_str("ui\n");
     source.push_str(ui);
     Some(source)

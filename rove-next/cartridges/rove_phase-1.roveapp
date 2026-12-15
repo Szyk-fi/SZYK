@@ -1,0 +1,53 @@
+ROVE-CARTRIDGE 2
+id rove_phase
+release 1
+host 1
+title ROVE Phase
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+phase_instrument 1
+gain=0.6
+shape=0.5
+pm=0.15
+ratio=1
+fold=0.2
+attack=10
+release=200
+spread=0.5
+ui
+ROVE-UI 4
+theme magenta
+widget gain knob
+widget shape knob
+widget pm knob
+widget ratio knob
+widget fold knob
+widget attack knob
+widget release knob
+widget spread knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 610 180f1c
+art line 80 350 920 350 543058
+art meter 90 100 90 500 f49bff fft:5
+art meter 210 100 90 500 f49bff fft:15
+art meter 330 100 90 500 f49bff fft:30
+art meter 450 100 90 500 f49bff fft:60
+art meter 570 100 90 500 f49bff fft:120
+art meter 690 100 90 500 f49bff fft:240
+art meter 810 100 90 500 f49bff fft:400
+art bar 80 750 250 140 f49bff shape
+art bar 375 750 250 140 f49bff fold
+art meter 670 750 250 140 ffd8ff peak
+page phase Phase
+control shape
+control pm
+control ratio
+control fold
+control attack
+control release
+control spread
+control gain
+end
+end-ui

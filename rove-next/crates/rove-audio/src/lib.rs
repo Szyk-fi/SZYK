@@ -1,24 +1,40 @@
 //! Bounded stereo processing chain and prepared sample-domain graph.
 pub mod analysis;
+pub mod capture;
 pub mod compressor;
+pub mod diffusion;
 pub mod eq;
 pub mod exchange;
+pub mod fft;
 pub mod fm_instrument;
 pub mod foundry;
+pub mod granular;
 pub mod graph;
 pub mod legacy_adsr;
+pub mod live_granular;
+pub mod modal_instrument;
+pub mod morph;
+pub mod morph_effect;
 pub mod output;
+pub mod oversample;
+pub mod phase_instrument;
 pub mod program;
 pub mod reference_render;
 pub mod reference_synth;
+pub mod resample;
 pub mod reverb;
 pub mod sample;
 pub mod sample_player;
 pub mod scratch;
 pub mod signal_graph;
+pub mod spectral_effect;
 pub mod spectrum;
 pub mod stereo_delay;
+pub mod stft;
+pub mod string_instrument;
 pub mod telemetry;
+pub mod texture;
+pub mod texture_effect;
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
 pub struct Chain {

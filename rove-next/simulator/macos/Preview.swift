@@ -101,14 +101,62 @@ final class PreviewModel: ObservableObject {
     @Published var rackModule = "0"
     @Published var rackModules: [RackModule] = []
     @Published var rackRoutes: [String] = []
-    var rackMode: Bool { selected?.engine == "rack" || selected?.engine == "arrangement" }
+    var superMode: Bool { selected?.engine == "super" }
+    var rackMode: Bool { selected?.engine == "rack" || selected?.engine == "arrangement" || superMode }
+    private var superTargets: [String: [String]] = [:]
+    private var controlGeneration = UUID()
+
+    func controlBinding(_ index: Int) -> Binding<Double> {
+        guard controls.indices.contains(index) else { return .constant(0) }
+        let key = controls[index].id
+        let generation = controlGeneration
+        return Binding(get: {
+            guard self.controlGeneration == generation else { return 0 }
+            return self.controls.first(where: { $0.id == key })?.normalized ?? 0
+        }, set: { value in
+            guard self.controlGeneration == generation, value.isFinite,
+                  (0...1).contains(value),
+                  let slot = self.controls.firstIndex(where: { $0.id == key }) else { return }
+            self.controls[slot].normalized = value
+            if self.superMode {
+                for target in self.superTargets[key] ?? [] {
+                    if let slot = self.controls.firstIndex(where: { $0.id == target }) {
+                        self.controls[slot].normalized = value
+                    }
+                }
+                // Readback reflects the first destination; mixed macros are
+                // indicated separately. Only real targets enter the wire.
+                for (macro, targets) in self.superTargets {
+                    if let first = targets.first,
+                       let value = self.controls.first(where: { $0.id == first })?.normalized,
+                       let slot = self.controls.firstIndex(where: { $0.id == macro }) {
+                        self.controls[slot].normalized = value
+                    }
+                }
+            }
+        })
+    }
+
+    func controlDisplay(_ index: Int) -> String {
+        guard controls.indices.contains(index) else { return "—" }
+        let control = controls[index]
+        if superMode, let targets = superTargets[control.id],
+           targets.contains(where: { key in
+               controls.first(where: { $0.id == key }).map {
+                   abs($0.normalized - control.normalized) > 0.00001
+               } ?? true
+           }) {
+            return "MIXED"
+        }
+        return control.display
+    }
     @Published var controls: [Control] = []
     @Published var cartridgePages = CartridgePages()
     @Published var activePage = ""
     @Published var actionBusy = false
     private var actionToken: UUID?
     var visibleControls: [String] {
-        if rackMode { return controls.filter { $0.id.hasPrefix("\(rackModule).") }.map(\.id) }
+        if rackMode && !superMode { return controls.filter { $0.id.hasPrefix("\(rackModule).") }.map(\.id) }
         if let page = cartridgePages.pages.first(where: { $0.id == activePage }) {
             return page.controls
         }
@@ -184,6 +232,7 @@ final class PreviewModel: ObservableObject {
         do {
             let args: [String]
             switch tile.engine {
+            case "super": args = ["super", "describe", store]
             case "rack": args = ["preview", "rack-describe", store]
             case "arrangement": args = ["arrangement", "describe", store, tile.id]
             default: args = ["preview", "describe", store, tile.id, tile.release]
@@ -200,7 +249,43 @@ final class PreviewModel: ObservableObject {
                 throw HostError(message: "Invalid preview descriptor")
             }
             var layout = CartridgePages()
-            if tile.engine != "rack" && tile.engine != "arrangement" {
+            var targets: [String: [String]] = [:]
+            if tile.engine == "super" {
+                let keys = Set(nextControls.map(\.id))
+                for row in rows where row.first == "macro-target" {
+                    guard row.count == 3, row[1].hasPrefix("macro."),
+                          keys.contains(row[1]), keys.contains(row[2]),
+                          !row[2].hasPrefix("macro."),
+                          !(targets[row[1]] ?? []).contains(row[2]) else {
+                        throw HostError(message: "Invalid Super Synth macro mapping")
+                    }
+                    targets[row[1], default: []].append(row[2])
+                }
+                let expectedMacros = Set((0..<8).map { "macro.\($0)" })
+                guard keys.count == nextControls.count,
+                      Set(targets.keys) == expectedMacros,
+                      targets["macro.7"] == ["master.level"],
+                      nextControls.allSatisfy({ control in
+                          control.normalized.isFinite && (0...1).contains(control.normalized)
+                              && control.low.isFinite && control.high.isFinite
+                              && control.low < control.high
+                              && (!control.logScale || control.low > 0)
+                      }) else {
+                    throw HostError(message: "Incomplete Super Synth descriptor")
+                }
+                layout.theme = "mint"
+                let groups = [("macro", "Macros"), ("0", "Modal"), ("1", "Phase"),
+                              ("2", "String"), ("3", "Texture"), ("4", "Morph"),
+                              ("5", "Spectral"), ("6", "Envelope")]
+                for (prefix, title) in groups {
+                    let members = nextControls.filter { $0.id.hasPrefix(prefix + ".") }.map(\.id)
+                    guard !members.isEmpty else { throw HostError(message: "Missing Super Synth page") }
+                    layout.pages.append(CartridgePage(id: prefix, title: title, controls: members))
+                    for key in members where !key.hasSuffix(".enabled") {
+                        layout.widgets[key] = "knob"
+                    }
+                }
+            } else if tile.engine != "rack" && tile.engine != "arrangement" {
                 let uiRows = try run(["preview", "ui", store, tile.id, tile.release])
                 guard let parsed = CartridgePages.parse(uiRows, keys: nextControls.map(\.id)) else {
                     throw HostError(message: "Invalid cartridge UI contract")
@@ -208,8 +293,10 @@ final class PreviewModel: ObservableObject {
                 layout = parsed
             }
             stop()
+            controlGeneration = UUID()
             selected = tile
             cartridgePages = layout
+            superTargets = targets
             activePage = layout.pages.first?.id ?? ""
             if tile.engine == "rack" {
                 rackModules = ["Synth", "ADSR", "Delay", "Reverb"].enumerated().map {
@@ -248,6 +335,10 @@ final class PreviewModel: ObservableObject {
             rms = "—"
             status = "Ready — adjust controls and audition"
         } catch { status = error.localizedDescription }
+    }
+
+    func openSuperSynth() {
+        select(Tile(id: "super", release: "1", title: "ROVE Super Synth", icon: "Synth", engine: "super"))
     }
 
     func openRack() {
@@ -303,7 +394,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func saveArrangement() {
-        guard rackMode, let tile = selected else { return }
+        guard rackMode, !superMode, let tile = selected else { return }
         stop()
         do {
             let folder = URL(fileURLWithPath: store).deletingLastPathComponent()
@@ -368,7 +459,8 @@ final class PreviewModel: ObservableObject {
                 command: { [weak self] in
                     guard let self else { return "block2 -" }
                     let keys = self.performance.snapshot
-                    let values = self.controls.map { "\($0.id)=\($0.normalized)" }.joined(separator: " ")
+                    let values = self.controls.filter { !self.superMode || !$0.id.hasPrefix("macro.") }
+                        .map { "\($0.id)=\($0.normalized)" }.joined(separator: " ")
                     return "block2 " + keys + " " + values
                 },
                 report: { [weak self] points, peak, rms, spectrum in
@@ -682,6 +774,14 @@ struct Root: View {
                         controlPanel
                     }
                 } else {
+                    Button { model.openSuperSynth() } label: {
+                        HStack {
+                            Image(systemName: "waveform.path.ecg")
+                            Text("SUPER SYNTH").font(.system(.headline, design: .monospaced))
+                            Spacer()
+                            Image(systemName: "arrow.right")
+                        }.padding(14).background(Color(white: 0.1))
+                    }.buttonStyle(.plain)
                     Button { model.openRack() } label: {
                         HStack {
                             Image(systemName: "square.grid.2x2")
@@ -822,7 +922,12 @@ struct Root: View {
     var controlPanel: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if model.rackMode {
+                if model.superMode {
+                    Text("MODAL + PHASE + STRING  →  TEXTURE  →  MORPH  →  SPECTRAL")
+                        .font(.system(size: 10, design: .monospaced)).foregroundStyle(accent)
+                    Text("Use the bottom pages to edit layers, effects and the shared envelope while audio continues.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if model.rackMode {
                     Button("SAVE ARRANGEMENT") { model.saveArrangement() }
                     ForEach(Array(model.rackRoutes.enumerated()), id: \.offset) { _, route in
                         Text(route).font(.system(size: 10, design: .monospaced))
@@ -847,26 +952,26 @@ struct Root: View {
                             HStack {
                                 Text(model.controls[index].label)
                                 Spacer()
-                                Text(model.controls[index].display).font(.system(size: 11, design: .monospaced))
+                                Text(model.controlDisplay(index)).font(.system(size: 11, design: .monospaced))
                             }
                             if let range = model.controls[index].integerRange {
                                 HStack {
                                     Button("−") {
-                                        model.controls[index].normalized = range.adjust(model.controls[index].normalized, by: -1)
+                                        model.controlBinding(index).wrappedValue = range.adjust(model.controls[index].normalized, by: -1)
                                     }
-                                    Slider(value: $model.controls[index].normalized, in: 0...1, step: range.step).tint(accent)
+                                    Slider(value: model.controlBinding(index), in: 0...1, step: range.step).tint(accent)
                                     Button("+") {
-                                        model.controls[index].normalized = range.adjust(model.controls[index].normalized, by: 1)
+                                        model.controlBinding(index).wrappedValue = range.adjust(model.controls[index].normalized, by: 1)
                                     }
                                     if range.low == -1 {
-                                        Button("INHERIT") { model.controls[index].normalized = 0 }
+                                        Button("INHERIT") { model.controlBinding(index).wrappedValue = 0 }
                                     }
                                 }
                             } else if model.cartridgePages.widgets[key] == "knob" {
-                                CartridgeKnob(value: $model.controls[index].normalized,
+                                CartridgeKnob(value: model.controlBinding(index),
                                               label: model.controls[index].label, accent: accent)
                             } else {
-                                Slider(value: $model.controls[index].normalized, in: 0...1).tint(accent)
+                                Slider(value: model.controlBinding(index), in: 0...1).tint(accent)
                             }
                         }
                     }

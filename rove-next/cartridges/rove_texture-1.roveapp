@@ -1,0 +1,53 @@
+ROVE-CARTRIDGE 2
+id rove_texture
+release 1
+host 1
+title ROVE Texture
+icon delay
+layout both
+mode builtin
+ROVE-PRESET 1
+texture_effect 1
+mix=0.5
+size=80
+density=20
+position=0.75
+speed=1
+feedback=0.2
+diffusion=0.25
+freeze=0
+ui
+ROVE-UI 4
+theme ice
+widget mix knob
+widget size knob
+widget density knob
+widget position slider
+widget speed knob
+widget feedback knob
+widget diffusion knob
+widget freeze slider
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 640 101820
+art line 80 350 920 350 324b61
+art meter 90 100 90 500 85ceff fft:5
+art meter 210 100 90 500 85ceff fft:15
+art meter 330 100 90 500 85ceff fft:30
+art meter 450 100 90 500 85ceff fft:60
+art meter 570 100 90 500 85ceff fft:120
+art meter 690 100 90 500 85ceff fft:240
+art meter 810 100 90 500 85ceff fft:400
+art bar 80 760 250 140 85ceff position
+art bar 375 760 250 140 85ceff freeze
+art meter 670 760 250 140 c7eaff peak
+page texture Live Texture
+control position
+control size
+control density
+control speed
+control feedback
+control diffusion
+control freeze
+control mix
+end
+end-ui

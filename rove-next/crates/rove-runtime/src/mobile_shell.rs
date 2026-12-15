@@ -254,9 +254,9 @@ impl Shell {
                 .map(|a| (a.id.clone(), a.title.clone()))
                 .collect()
         });
-        let envelope = pages.get(self.page).and_then(|page| {
-            crate::fm_app::envelope::EnvelopeView::from_state(state, &page.id)
-        });
+        let envelope = pages
+            .get(self.page)
+            .and_then(|page| crate::fm_app::envelope::EnvelopeView::from_state(state, &page.id));
         Ok(View {
             instance: id,
             tile: Tile::from(package),

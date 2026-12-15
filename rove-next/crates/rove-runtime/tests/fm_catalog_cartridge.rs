@@ -12,10 +12,9 @@ impl Drop for Fixture {
 
 #[test]
 fn catalog_and_factory_publish_exact_independent_cartridges() {
-    let dir = Fixture(std::env::temp_dir().join(format!(
-        "rove-fm-catalog-cartridge-{}",
-        std::process::id()
-    )));
+    let dir = Fixture(
+        std::env::temp_dir().join(format!("rove-fm-catalog-cartridge-{}", std::process::id())),
+    );
     fs::create_dir(&dir.0).expect("directory");
     let root = dir.0.join("library");
     let store = Store::open(&root).expect("store");

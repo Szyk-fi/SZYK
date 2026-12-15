@@ -1,0 +1,53 @@
+ROVE-CARTRIDGE 2
+id rove_string
+release 1
+host 1
+title ROVE String
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+string_instrument 1
+gain=0.6
+decay=2
+damping=0.3
+dispersion=0.2
+pluck=0.5
+noise=0.8
+release=200
+spread=0.5
+ui
+ROVE-UI 4
+theme mint
+widget gain knob
+widget decay knob
+widget damping knob
+widget dispersion knob
+widget pluck knob
+widget noise knob
+widget release knob
+widget spread knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 610 101b18
+art line 80 350 920 350 32594b
+art meter 90 100 90 500 9eeac6 fft:5
+art meter 210 100 90 500 9eeac6 fft:15
+art meter 330 100 90 500 9eeac6 fft:30
+art meter 450 100 90 500 9eeac6 fft:60
+art meter 570 100 90 500 9eeac6 fft:120
+art meter 690 100 90 500 9eeac6 fft:240
+art meter 810 100 90 500 9eeac6 fft:400
+art bar 80 750 250 140 9eeac6 decay
+art bar 375 750 250 140 9eeac6 dispersion
+art meter 670 750 250 140 e0ffe9 peak
+page string String
+control decay
+control damping
+control dispersion
+control pluck
+control noise
+control release
+control spread
+control gain
+end
+end-ui
