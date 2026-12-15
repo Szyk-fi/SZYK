@@ -27,6 +27,7 @@ mod modal_app;
 pub mod patch;
 pub mod pcm_queue;
 pub mod preset;
+mod phase_app;
 mod preview_engine;
 mod program_app;
 pub mod project;
