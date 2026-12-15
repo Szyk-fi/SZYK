@@ -551,3 +551,37 @@ registry. Native harness, callback timing and listening tests remain
 unexecuted. FFT work is now scheduled in hop-boundary bursts; target
 deadline compliance must be measured before promotion. No dependency
 or harness changes.
+
+## Dual-input morphing and vocoder (review candidate)
+
+Morph provides independent stereo A/B input pairs with continuously
+interpolated algorithms: crossfade, ring modulation, unipolar AM,
+B-amplitude-controlled wavefolding and twelve-band vocoding. A drives
+the analysis envelopes; B is the synthesis carrier. Each channel has
+separate filter and envelope states, with logarithmically spaced
+120 Hz–10 kHz bands and Q=2. All filter states advance across algorithm
+changes. Outputs are bounded, and extreme vocoder levels can clip.
+Ring modulation and folding are not oversampled in this version.
+
+The existing stereo graph sums incoming edges into a single stereo
+bus. ROVE Morph release 1 therefore uses the native single-bus
+adapter with an explicit internal mono harmonic carrier, not an
+external sidechain. The carrier spans 0.1–2000 Hz and has four
+harmonic components; external stereo B is available only through the
+concrete DSP core. The cartridge exposes eight persistent controls
+and uses the standard reactive amber UI. Mode, depth, carrier
+frequency, harmonic blend, mix and gain use 10 ms ramps. Vocoder
+attack/release are approximate one-pole time constants. Four controls
+support signed modulation offsets. No new graph routing, dependencies
+or harness policy changes.
+
+An independent scalar filter-bank model at 48 kHz measured RMS
+0.822867 for a 440 Hz modulator and matching carrier (clipped at
+unity), versus 0.111917 with an 8 kHz carrier: -17.33 dB relative.
+This is one selected-tone check, not an intelligibility or frequency
+response benchmark. Four native regression tests cover independent
+inputs, algorithm blending, vocoder response, callback allocator
+instrumentation, block partitioning and cartridge restoration.
+Native compilation, listening tests and hardware timing remain
+unverified. External sidechain routing requires a separately
+validated multi-port audio graph.
