@@ -7,6 +7,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
     let expected = [
         "adsr",
         "braids_fold",
+        "elements_body",
         "fm_six",
         "foundry_lanes",
         "foundry_sources",
