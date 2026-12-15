@@ -2,7 +2,7 @@
 use crate::{author, cartridge::{Cartridge, Icon}, registry::Registry};
 use std::fmt::Write as _;
 
-const UI: &str = "ROVE-UI 4\ntheme magenta\nwidget gain knob\nwidget harmonics knob\nwidget timbre knob\nwidget morph knob\npage synth Synth\ncontrol harmonics\ncontrol timbre\ncontrol morph\ncontrol gain\nend\n";
+const UI: &str = "ROVE-UI 2\ntheme magenta\nwidget gain knob\nwidget harmonics knob\nwidget timbre knob\nwidget morph knob\npage synth Synth\ncontrol harmonics\ncontrol timbre\ncontrol morph\ncontrol gain\nend\nend-ui\n";
 
 /// Produce a validated source with the custom asset selected on launch.
 /// The existing compiler and installer own all validation.
