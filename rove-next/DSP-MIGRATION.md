@@ -55,7 +55,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
-| 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; modal DSP/cartridge implementation; string pending |
+| 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; modal DSP/cartridge implementation; physical string DSP subset |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
 
 The sine batch preserves all 641 explicit binary32 samples from
@@ -247,3 +247,13 @@ instrument. MIDI note-on/retrigger schedules mallet excitation at the next
 external excitation remain DSP APIs. Prepared voice memory is included in
 admission. Added deterministic retrigger and partition regression coverage.
 CI and upstream reference verification remain required.
+
+### Physical string modelling
+
+Pinned physical_modelling/string.cc, string_voice.cc, delay_line.h and
+engine/string_engine.cc: 1024-sample waveguide, 256-sample dispersion allpass,
+curved bridge, fractional Hermite delay, low-pitch linear resampling, original
+257-value SVF tuning compensation table, damping/freeze morph, dust/noise
+excitation, three rotating string voices and 16-entry pitch history.
+Safe delay bounds and startup pitch handling are explicit adaptations; no
+upstream parity claim. Runtime registration and harness execution pending.

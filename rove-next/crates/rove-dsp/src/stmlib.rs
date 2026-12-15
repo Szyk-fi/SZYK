@@ -26,6 +26,7 @@
 //! Upstream revision: e3bd7c9cc00e4364166f9905c0509b6ffd0535ec.
 //! Each instance owns its state. Invalid control values never mutate state.
 
+pub mod delay_line;
 pub mod filter;
 pub mod units;
 pub mod util;
