@@ -6,6 +6,7 @@ use crate::{
     registry::Registry,
 };
 
+pub mod plaits;
 pub mod stream;
 pub mod view;
 
