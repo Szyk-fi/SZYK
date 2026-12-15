@@ -6,8 +6,8 @@ use crate::sample::Sample;
 use rove_dsp::{finite_sample, stmlib::Random};
 
 pub const MAX_GRAINS: usize = 64;
-const WINDOW_STEPS: usize = 1024;
-const MAX_DURATION: u32 = 768_000;
+pub(crate) const WINDOW_STEPS: usize = 1024;
+pub(crate) const MAX_DURATION: u32 = 768_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Envelope {
@@ -100,10 +100,7 @@ impl Granular {
             return None;
         }
         let rate_ratio = f64::from(sample.rate()) / f64::from(host_rate);
-        let hann = std::array::from_fn(|i| {
-            let phase = core::f64::consts::TAU * i as f64 / WINDOW_STEPS as f64;
-            (0.5 - 0.5 * phase.cos()) as f32
-        });
+        let hann = prepare_hann();
         Some(Self {
             sample,
             rate_ratio,
@@ -231,7 +228,7 @@ fn wrap(position: f64, length: f64) -> f64 {
     }
 }
 
-fn envelope(hann: &[f32; WINDOW_STEPS + 1], shape: Envelope, phase: f64) -> f32 {
+pub(crate) fn envelope(hann: &[f32; WINDOW_STEPS + 1], shape: Envelope, phase: f64) -> f32 {
     match shape {
         Envelope::Triangle => (1.0 - (2.0 * phase - 1.0).abs()) as f32,
         Envelope::Parabolic => (4.0 * phase * (1.0 - phase)) as f32,
@@ -242,4 +239,11 @@ fn envelope(hann: &[f32; WINDOW_STEPS + 1], shape: Envelope, phase: f64) -> f32 
             hann[index] + (hann[index + 1] - hann[index]) * fraction
         }
     }
+}
+
+pub(crate) fn prepare_hann() -> [f32; WINDOW_STEPS + 1] {
+    std::array::from_fn(|i| {
+        let phase = core::f64::consts::TAU * i as f64 / WINDOW_STEPS as f64;
+        (0.5 - 0.5 * phase.cos()) as f32
+    })
 }

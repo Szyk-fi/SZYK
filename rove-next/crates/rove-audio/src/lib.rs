@@ -1,14 +1,16 @@
 //! Bounded stereo processing chain and prepared sample-domain graph.
 pub mod analysis;
+pub mod capture;
 pub mod compressor;
 pub mod eq;
 pub mod exchange;
 pub mod fft;
 pub mod fm_instrument;
-pub mod granular;
 pub mod foundry;
+pub mod granular;
 pub mod graph;
 pub mod legacy_adsr;
+pub mod live_granular;
 pub mod output;
 pub mod program;
 pub mod reference_render;

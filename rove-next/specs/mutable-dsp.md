@@ -292,3 +292,20 @@ normalization, quality tiers and Clouds/Beads reference comparison
 remain unimplemented. Tests cover envelopes, direction/wrap, fractional
 speed, state isolation, capacity, validation and deterministic scheduling.
 No native Rust execution or callback instrumentation has been performed.
+
+## Live granular capture (review candidate)
+
+A prepared stereo ring uses absolute u64 frame identities, rejecting
+unwritten and overwritten samples. Live grains share prepared envelope
+functions with immutable playback. Endpoint trajectory checks protect
+both interpolation taps and account for recording-head advancement.
+No future data is promised. Freeze stops recording, not playback;
+unfreeze rejects a transition that would invalidate active grains.
+Reads precede writes. Up to 64 grains, forward/reverse speed, explicit
+triggers, gain/pan, optional summed-envelope normalization and delayed
+wet feedback bounded to 0.95 with capture clipping are implemented.
+Independent endpoint checks covered 521640 cases with 0
+unsafe acceptances in a discrete model. This is not native execution.
+Automatic live density scheduling, de-clicked transitions, band-limited
+pitch shifting and upstream reference parity remain open. No callback
+allocation instrumentation or hardware timing is claimed.
