@@ -1,0 +1,109 @@
+ROVE-CARTRIDGE 2
+id rove_segment_lab
+release 1
+host 1
+title ROVE Segment Lab
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+stages_segment 1
+count=4
+loop=0
+sustain=3
+level1=1
+time1=0.1
+curve1=0.5
+kind1=0
+level2=0.7
+time2=0.2
+curve2=0.5
+kind2=0
+level3=0.7
+time3=0.1
+curve3=0.5
+kind3=1
+level4=0
+time4=0.5
+curve4=0.5
+kind4=0
+level5=0
+time5=0.1
+curve5=0.5
+kind5=0
+level6=0
+time6=0.1
+curve6=0.5
+kind6=0
+ui
+ROVE-UI 2
+theme mint
+widget count slider
+widget loop slider
+widget sustain slider
+widget level1 knob
+widget time1 knob
+widget curve1 knob
+widget kind1 slider
+widget level2 knob
+widget time2 knob
+widget curve2 knob
+widget kind2 slider
+widget level3 knob
+widget time3 knob
+widget curve3 knob
+widget kind3 slider
+widget level4 knob
+widget time4 knob
+widget curve4 knob
+widget kind4 slider
+widget level5 knob
+widget time5 knob
+widget curve5 knob
+widget kind5 slider
+widget level6 knob
+widget time6 knob
+widget curve6 knob
+widget kind6 slider
+page program Program
+control count
+control loop
+control sustain
+end
+page stage1 Stage 1
+control level1
+control time1
+control curve1
+control kind1
+end
+page stage2 Stage 2
+control level2
+control time2
+control curve2
+control kind2
+end
+page stage3 Stage 3
+control level3
+control time3
+control curve3
+control kind3
+end
+page stage4 Stage 4
+control level4
+control time4
+control curve4
+control kind4
+end
+page stage5 Stage 5
+control level5
+control time5
+control curve5
+control kind5
+end
+page stage6 Stage 6
+control level6
+control time6
+control curve6
+control kind6
+end
+end-ui
