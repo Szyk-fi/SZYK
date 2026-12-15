@@ -1,0 +1,54 @@
+ROVE-CARTRIDGE 2
+id rove_cross_mod
+release 1
+host 1
+title ROVE Cross Mod
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+warps_cross 1
+algorithm=3
+timbre=0.5
+carrier=0
+frequency=220
+drive_a=0.5
+drive_b=0.5
+mix=1
+aux=0.5
+ui
+ROVE-UI 4
+theme magenta
+widget algorithm slider
+widget timbre knob
+widget carrier slider
+widget frequency knob
+widget drive_a knob
+widget drive_b knob
+widget mix knob
+widget aux knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 610 180f1c
+art line 80 350 920 350 543058
+art meter 90 100 90 500 f49bff fft:5
+art meter 230 100 90 500 f49bff fft:15
+art meter 370 100 90 500 f49bff fft:30
+art meter 510 100 90 500 f49bff fft:60
+art meter 650 100 90 500 f49bff fft:120
+art meter 790 100 90 500 f49bff fft:240
+art bar 80 750 250 140 f49bff algorithm
+art bar 375 750 250 140 f49bff timbre
+art meter 670 750 250 140 ffd8ff peak
+page modulation Modulation
+control algorithm
+control timbre
+control carrier
+control frequency
+end
+page levels Levels
+control drive_a
+control drive_b
+control mix
+control aux
+end
+end-ui
