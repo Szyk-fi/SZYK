@@ -1,20 +1,20 @@
 //! Model-specific prepared engine storage and dispatch.
 use super::Model;
 use rove_dsp::plaits::{
-        additive::Additive,
-        chiptune::Chiptune,
-        chord::Chord,
-        fm::Fm,
-        grain::Grain,
-        noise::Noise,
-        particle::Particles,
-        phase_distortion::PhaseDistortion,
-        string_machine::StringMachine,
-        swarm::Swarm,
-        virtual_analog::{Parameters, VirtualAnalog},
-        waveshaping::Waveshaping,
-        wavetable::Wavetable,
-    };
+    additive::Additive,
+    chiptune::Chiptune,
+    chord::Chord,
+    fm::Fm,
+    grain::Grain,
+    noise::Noise,
+    particle::Particles,
+    phase_distortion::PhaseDistortion,
+    string_machine::StringMachine,
+    swarm::Swarm,
+    virtual_analog::{Parameters, VirtualAnalog},
+    wavetable::Wavetable,
+    waveshaping::Waveshaping,
+};
 
 // Engines are allocated exclusively during prepare, then moved between active
 // and parked slots. Note handling and audio callbacks do not allocate or free.
@@ -74,7 +74,12 @@ impl Engine {
         Some(())
     }
 
-    pub(super) fn render(&mut self, p: Parameters, main: &mut [f32], aux: &mut [f32]) -> Option<()> {
+    pub(super) fn render(
+        &mut self,
+        p: Parameters,
+        main: &mut [f32],
+        aux: &mut [f32],
+    ) -> Option<()> {
         match self {
             Self::Analog(engine) => engine.render(p, main, aux),
             Self::FeedbackFm(engine) => engine.render(p, main, aux),

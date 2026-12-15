@@ -207,7 +207,8 @@ impl Swarm {
             voice.saw.render(frequency, gain, out)?;
             let mut sine = voice.sine.begin_block(frequency, gain, frames)?;
             for sample in aux.iter_mut() {
-                *sample += sine.tick()?.1.0;
+                let (_, (x, _)) = sine.tick()?;
+                *sample += x;
             }
             size *= 0.97;
         }

@@ -123,7 +123,9 @@ impl Particles {
         self.post.set_g_q(dirty_tan_extended(f0.min(0.49))?, 0.5);
         for sample in out {
             let low = self.post.tick(*sample)?.low;
-            *sample = self.diffuser.tick(low, 0.8 * diffusion * diffusion, 0.25 + 0.5 * diffusion)?;
+            *sample = self
+                .diffuser
+                .tick(low, 0.8 * diffusion * diffusion, 0.25 + 0.5 * diffusion)?;
         }
         Some(())
     }

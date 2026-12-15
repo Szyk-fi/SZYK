@@ -18,14 +18,18 @@ fn swarm_and_noise_deterministic_outputs() {
     for i in 0..512 {
         let trigger = i % 64 == 0;
         p.morph = (i % 101) as f32 / 100.0;
-        swarm.render_triggered(p, true, trigger, &mut l, &mut r).expect("swarm");
-        s2.render_triggered(p, true, trigger, &mut x, &mut y).expect("swarm copy");
+        swarm.render_triggered(p, true, trigger, &mut l, &mut r)
+            .expect("swarm");
+        s2.render_triggered(p, true, trigger, &mut x, &mut y)
+            .expect("swarm copy");
         assert_eq!((l, r), (x, y));
         assert!(l.iter().chain(&r).all(|s| s.is_finite()));
         energy[0] += l.iter().map(|s| s * s).sum::<f32>();
         energy[1] += r.iter().map(|s| s * s).sum::<f32>();
-        noise.render_triggered(p, true, trigger, &mut l, &mut r).expect("noise");
-        n2.render_triggered(p, true, trigger, &mut x, &mut y).expect("noise copy");
+        noise.render_triggered(p, true, trigger, &mut l, &mut r)
+            .expect("noise");
+        n2.render_triggered(p, true, trigger, &mut x, &mut y)
+            .expect("noise copy");
         assert_eq!((l, r), (x, y));
         assert!(l.iter().chain(&r).all(|s| s.is_finite()));
         energy[2] += l.iter().map(|s| s * s).sum::<f32>();

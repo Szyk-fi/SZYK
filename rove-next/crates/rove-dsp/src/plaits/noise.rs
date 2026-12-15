@@ -21,7 +21,10 @@
 // THE SOFTWARE.
 //
 //! Pinned noise_engine.cc and noise/clocked_noise.h (f4cfa7697095a28d292bff758beb51deb49b5a86).
-use super::{fm::{note_frequency, valid}, virtual_analog::Parameters};
+use super::{
+    fm::{note_frequency, valid},
+    virtual_analog::Parameters,
+};
 use crate::stmlib::{
     blep,
     filter::{accurate_tan, Svf},
@@ -53,7 +56,11 @@ impl ClockedNoise {
         if !frequency.is_finite() || out.is_empty() || out.len() > 128 {
             return None;
         }
-        let mut f = Interpolator::new(self.frequency, frequency.clamp(0.0, 1.0), out.len() as u32)?;
+        let mut f = Interpolator::new(
+            self.frequency,
+            frequency.clamp(0.0, 1.0),
+            out.len() as u32,
+        )?;
         if sync {
             self.phase = 1.0;
         }
