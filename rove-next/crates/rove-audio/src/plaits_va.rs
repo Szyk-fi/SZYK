@@ -103,7 +103,7 @@ impl Voice {
         if matches!(
             self.engine,
             Engine::Additive(_)
-                | Engine::Wavetable(_)
+                | Engine::Wavetable(..)
                 | Engine::Chord(_)
                 | Engine::StringMachine(_)
                 | Engine::Swarm(_)
@@ -114,7 +114,7 @@ impl Voice {
                 | Engine::BassDrum(_)
                 | Engine::SnareDrum(_)
                 | Engine::HiHat(_)
-                | Engine::WaveTerrain(_)
+                | Engine::WaveTerrain(..)
                 | Engine::Speech(_)
                 | Engine::SixOp(_)
         ) {
