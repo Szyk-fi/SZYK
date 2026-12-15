@@ -99,7 +99,11 @@ struct IntegerControlRange {
     }
 
     func adjust(_ normalized: Double, by delta: Int) -> Double {
-        Double(min(high, max(low, raw(normalized) + delta)) - low) * step
+        // Divide rather than multiply by a rounded reciprocal: both endpoints
+        // must be exact, including the 49-step transpose range.
+        let boundedDelta = min(high - low, max(low - high, delta))
+        let target = min(high, max(low, raw(normalized) + boundedDelta))
+        return Double(target - low) / Double(high - low)
     }
 }
 

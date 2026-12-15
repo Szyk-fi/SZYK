@@ -49,7 +49,7 @@ fn command(
     if line.starts_with("rhythm-") {
         return rhythm_cli::command(host, line);
     }
-    if line.starts_with("fm-load ") {
+    if line.split_ascii_whitespace().next() == Some("fm-load") {
         return fm_load::command(host, shell, checkpoints, line);
     }
     let fields: Vec<_> = line.split_ascii_whitespace().collect();
@@ -249,7 +249,7 @@ fn command(
         }
         ["view" | "view-detail"] => {
             let view = shell.snapshot(host).map_err(error)?;
-            return Ok(view.wire(line == "view-detail"));
+            return Ok(view.wire(fields[0] == "view-detail"));
         }
         ["view-info"] => {
             use std::fmt::Write as _;

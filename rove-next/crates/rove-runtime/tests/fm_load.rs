@@ -51,7 +51,7 @@ fn suspended_load_is_scoped_exact_and_non_destructive() {
          fm-load 0 library original {hash} 0\n\
          fm-load 1 library original {wrong} 0\nstate 0\n\
          fm-load 1 library original {hash} 0\nstate 0\nfm-capture 1 loaded\n\
-         fm-load 1 factory 99\nstate 0\nfm-load 1 factory 2\nstate 0\n\
+         fm-load 1 factory 99\nstate 0\n  fm-load\t1 factory 2\nstate 0\n\
          fm-capture 1 clean\nresume 0\nnote 0 69 100\nrender\n\
          launch reference_poly 1\nsuspend 1\nfm-load 2 factory 0\nquit\n"
     );

@@ -105,6 +105,12 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
     assert!(rows[4].contains("@eg=6:255:"));
     assert!(rows[6].contains("@eg=6:254:0:"));
     assert!(rows[6].contains("op6_rate1=0.01:-1:99"));
+    let padded = run(b"launch fm_six 1\nview-detail\n  view-detail \t\nview\n view \t\nquit\n");
+    let rows: Vec<_> = padded.lines().collect();
+    assert_eq!(rows[1], rows[2]);
+    assert!(rows[1].contains("@fm="));
+    assert_eq!(rows[3], rows[4]);
+    assert!(!rows[3].contains("@fm="));
     let routing = run(b"launch fm_six 1\nview-detail\nfm-algorithm 1 31\nview-detail\nfm-algorithm 0 0\nfm-algorithm 1 32\nview-detail\nfm-algorithm 1 -1\nview-detail\nquit\n");
     let rows: Vec<_> = routing.lines().collect();
     assert!(rows[1].contains("@fm="));
