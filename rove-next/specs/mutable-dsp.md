@@ -519,3 +519,35 @@ phase compensation, saturation, partition invariance, allocation
 instrumentation and factory serialization. Native execution and
 hardware audio testing remain outstanding; no harness or dependency
 changes. This is not a full bowed-string or upstream Rings model.
+
+## Streaming spectral effect (review candidate)
+
+ROVE Spectral uses two independent prepared 1024-point periodic Hann
+STFTs, 256-frame hops and weighted overlap-add reconstruction. The
+streaming wrapper has 1024 host frames of latency, including its dry
+path. Initial incomplete overlap output is suppressed. A captured
+complex spectrum advances using measured inter-frame phase differences
+with bin-center rotation as a fallback; a four-hop transition blends
+freeze and live spectra. This is a phase-evolving freeze, not a full
+phase vocoder or a pitch-tracking harmonizer. The editor preserves
+conjugate symmetry and real DC/Nyquist. Cutoff, tilt, three-bin magnitude
+blur and periodic integer-bin comb masking modify the spectrum.
+Spectral feedback is a bounded convex blend with rotated prior output,
+not a time-domain feedback loop; prior feedback is not re-masked.
+Mix ramps over 10 ms; remaining non-freeze settings apply at hop
+boundaries. Spectral output can overshoot; host output protection and
+graph latency compensation remain separate. Capture and feedback state
+are not persisted; a restored freeze setting initially captures silence.
+
+An independent NumPy streaming model reconstructed neutral input with
+maximum absolute residual 3.33e-16 at the 1024-frame delay and preserved
+a frozen 750 Hz, 0.2-amplitude tone at RMS 0.141421 during silent input.
+These results verify the model, not compiled Rust. Four DSP regression
+tests plus a runtime cartridge test cover reconstruction, matched
+dry latency, freeze release, masking, stereo independence, partition
+invariance and allocation instrumentation. ROVE Spectral release 1
+uses an eight-control reactive ice presentation and the native effect
+registry. Native harness, callback timing and listening tests remain
+unexecuted. FFT work is now scheduled in hop-boundary bursts; target
+deadline compliance must be measured before promotion. No dependency
+or harness changes.
