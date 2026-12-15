@@ -107,7 +107,7 @@ impl Engine {
             Self::HiHat(engine) => **engine = HiHat::new(rate)?,
             Self::SnareDrum(engine) => **engine = SnareDrum::new(rate)?,
             Self::Speech(engine) => **engine = Speech::new(rate)?,
-            Self::SixOp(engine) => **engine = BankVoice::new(engine.bank(), rate)?,
+            Self::SixOp(engine) => engine.reset(rate)?,
         }
         Some(())
     }
