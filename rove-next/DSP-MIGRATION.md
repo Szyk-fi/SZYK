@@ -53,7 +53,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 2–4 | Six-op FM (three banks) | MSFA exists; Plaits engine parity not established |
 | 5–7 | Wave terrain, string machine, chiptune | Pending |
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
-| 9–12 | Waveshaping, FM, grain, additive | Two-operator FM DSP subset added; other engines pending |
+| 9–12 | Waveshaping, FM, grain, additive | FM cartridge; waveshaping and additive DSP subsets; grain pending |
 | 13–15 | Wavetable, chord, speech | Pending |
 | 16–20 | Swarm, noise, particle, string, modal | Existing generic models are not proof of upstream ports |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
@@ -116,3 +116,17 @@ phase wrapping and zero-initialized FIR memory. Runtime registration and release
 cartridges now reuse the four-voice ROVE adapter and fixed instance memory
 admission. They are required in the catalogue audition gate. Allocator checks
 and independent C++ reference comparisons remain pending. No full voice or original firmware parity is claimed.
+
+### Waveshaping and additive batch
+
+Pinned waveshaping and additive engines now expose dual-output DSP paths.
+Waveshaping preserves five original 257-entry signed transfer curves and two
+516-entry guarded fold curves, with Hermite lookup and spectral attenuation.
+Additive preserves the three 12-slot Chebyshev oscillator banks, 24 integer
+partials on MAIN and eight selected organ harmonics on AUX, including the
+original block-rate amplitude normalization and per-partial Nyquist taper.
+Zero-initialized state, actual sample rate, bounded lookup indices and existing
+oscillator control limits are intentional adaptations. Additive normalization
+is block-dependent; its SDK adapter must define a fixed internal update cadence
+before claiming partition independence. Runtime registration and independent
+upstream reference renders are pending.
