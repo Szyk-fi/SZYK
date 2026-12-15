@@ -41,7 +41,8 @@ pub fn admit<'a>(states: impl IntoIterator<Item = &'a State>) -> Result<usize, E
 }
 
 /// Account for active interpreted engines using the common reservation policy.
-/// Includes logical active state and interpreter payload, not builtin heap or GPU memory.
+/// Includes logical active state, interpreter and selected native buffers.
+/// Sample banks reserve their maximum decoded payload, not measured usage.
 pub fn account<'a>(states: impl IntoIterator<Item = &'a State>) -> Result<Reservation, Error> {
     let mut total = Reservation::default();
     for state in states {
@@ -71,11 +72,21 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
         "spectral_effect" => rove_audio::spectral_effect::buffer_bytes(),
         "string_instrument" => rove_audio::string_instrument::buffer_bytes(rate),
         "modal_instrument" => rove_audio::modal_instrument::buffer_bytes(),
+        crate::sample_app::ID => sample_bank_reservation_bytes(),
         _ => 0,
     }
 }
 
-/// Known interpreter machine storage. Native builtin heap remains untracked.
+/// Conservative reservation before media resolution; independent of asset paths.
+pub fn sample_bank_reservation_bytes() -> u64 {
+    use rove_audio::sample::Sample;
+    use rove_audio::sample_player::{SamplePlayer, Zone, MAX_BANK_FRAMES, MAX_ZONES};
+    (MAX_BANK_FRAMES * std::mem::size_of::<[f32; 2]>()
+        + MAX_ZONES * (std::mem::size_of::<Sample>() + std::mem::size_of::<Zone>())
+        + std::mem::size_of::<SamplePlayer>()) as u64
+}
+
+/// Known interpreter machine storage, excluding allocator overhead.
 pub fn interpreter_payload_bytes(state: &State) -> Result<u64, Error> {
     state.program_source().map_or(Ok(0), |source| {
         Program::decode(source)
@@ -178,12 +189,17 @@ mod tests {
         let delay = registry.defaults("stereo_delay").expect("delay");
         let texture = registry.defaults("texture_effect").expect("texture");
         assert_eq!(native_buffer_bytes(&delay), 768_000);
-        assert_eq!(native_buffer_bytes(&texture), 1_536_000 + rove_audio::diffusion::buffer_bytes(48_000));
+        assert_eq!(
+            native_buffer_bytes(&texture),
+            1_536_000 + rove_audio::diffusion::buffer_bytes(48_000)
+        );
         let usage = account([&delay, &texture]).expect("budget");
         assert_eq!(
             usage.ram_bytes,
-            2_304_000 + rove_audio::diffusion::buffer_bytes(48_000)
-                + state_payload_bytes(&delay) + state_payload_bytes(&texture)
+            2_304_000
+                + rove_audio::diffusion::buffer_bytes(48_000)
+                + state_payload_bytes(&delay)
+                + state_payload_bytes(&texture)
         );
     }
 
@@ -206,9 +222,18 @@ mod tests {
         let usage = account([&string, &modal]).expect("budget");
         assert_eq!(
             usage.ram_bytes,
-            native_buffer_bytes(&string) + native_buffer_bytes(&modal)
-                + state_payload_bytes(&string) + state_payload_bytes(&modal)
+            native_buffer_bytes(&string)
+                + native_buffer_bytes(&modal)
+                + state_payload_bytes(&string)
+                + state_payload_bytes(&modal)
         );
+    }
+
+    #[test]
+    fn sample_bank_reserves_decoded_stereo_capacity() {
+        let bytes = sample_bank_reservation_bytes();
+        assert!(bytes > 32 * 1024 * 1024);
+        assert!(bytes < 33 * 1024 * 1024);
     }
 
     #[test]
