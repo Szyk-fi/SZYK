@@ -33,8 +33,15 @@ printf 'Building Rust runtime...\n' >&2
 cargo build --release --locked -p rove-runtime --target-dir "$build/rust"
 runtime="$build/rust/release/rove-runtime"
 for package in "$workspace"/cartridges/*.roveapp; do
-    id="$(basename "$package" .roveapp)"
-    if [[ ! -e "$store/$id-1.roveapp" && ! -L "$store/$id-1.roveapp" ]]; then
+    # Source names may include release suffixes. Installed identity is
+    # defined by the manifest, not by the source filename.
+    id="$(awk 'NR == 2 && $1 == "id" && NF == 2 { print $2 }' "$package")"
+    release="$(awk 'NR == 3 && $1 == "release" && NF == 2 { print $2 }' "$package")"
+    if [[ ! "$id" =~ ^[a-zA-Z0-9_-]+$ || ! "$release" =~ ^[1-9][0-9]*$ ]]; then
+        printf 'Invalid cartridge identity: %s\n' "$package" >&2
+        exit 1
+    fi
+    if [[ ! -e "$store/$id-$release.roveapp" && ! -L "$store/$id-$release.roveapp" ]]; then
         ROVE_MEDIA_STORE="$root/media" "$runtime" cartridge install "$store" "$package"
     fi
 done
