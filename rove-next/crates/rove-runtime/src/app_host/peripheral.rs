@@ -12,6 +12,10 @@ fn proximity(distance: Option<u16>) -> f32 {
 }
 
 impl Host {
+    pub fn hand_modulations(&self) -> &[Modulation] {
+        &self.hand.routes
+    }
+
     pub fn hand_distance(&mut self, distance: Option<u16>) -> Result<(), Error> {
         if distance == Some(0) {
             return Err(Error::InvalidControl);

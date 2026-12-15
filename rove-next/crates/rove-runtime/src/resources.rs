@@ -63,6 +63,7 @@ pub fn account<'a>(states: impl IntoIterator<Item = &'a State>) -> Result<Reserv
 pub fn native_buffer_bytes(state: &State) -> u64 {
     let rate = rove_core::device::AUDIO_RATE;
     match state.descriptor().id {
+        "adsr" => rove_audio::legacy_adsr::buffer_bytes(),
         "stereo_delay" => rove_audio::stereo_delay::buffer_bytes(rate),
         crate::texture_app::ID => {
             rove_audio::texture_effect::capture_bytes(rate)

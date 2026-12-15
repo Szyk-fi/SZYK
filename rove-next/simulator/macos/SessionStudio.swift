@@ -16,6 +16,7 @@ final class SessionStudioModel: ObservableObject {
     @Published private(set) var timing: SessionTiming?
     @Published private(set) var device: SessionDevice?
     @Published private(set) var resources: SessionResources?
+    @Published private(set) var peripheralRoutes: SessionPeripheralRoutes?
     @Published var visual: SessionVisual?
     @Published var telemetry = ArtTelemetry()
     @Published private(set) var performanceRoutes: [UInt64: Bool] = [:]
@@ -394,12 +395,13 @@ final class SessionStudioModel: ObservableObject {
         if queued >= 2 && batchesSinceMeters >= 12 {
             outstanding = true
             batchesSinceMeters = 0
-            pipe.request(["list", "rhythm-status", "audio-timing", "device status", "resource-detail"]) { [weak self] result in
+            pipe.request(["list", "rhythm-status", "audio-timing", "device status", "resource-detail", "device routes"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 5, let resources = SessionResources.parse(rows[4]),
+                    guard rows.count == 6, let routes = SessionPeripheralRoutes.parse(rows[5]),
+                          let resources = SessionResources.parse(rows[4]),
                           let timing = SessionTiming.parse(rows[2]),
                           let device = SessionDevice.parse(rows[3]),
                           let list = SessionProtocol.list(rows[0]),
@@ -410,6 +412,7 @@ final class SessionStudioModel: ObservableObject {
                     self.timing = timing
                     self.device = device
                     self.resources = resources
+                    self.peripheralRoutes = routes
                     self.pump()
                 } catch { self.stop(); self.status = error.localizedDescription }
             }
@@ -497,6 +500,7 @@ final class SessionStudioModel: ObservableObject {
         timing = nil
         device = nil
         resources = nil
+        peripheralRoutes = nil
         visual = nil
         telemetry = ArtTelemetry()
         peak = 0
@@ -527,6 +531,10 @@ struct SessionStudio: View {
     @State private var search = ""
     @State private var checkpoint = "session"
     @State private var handDistance = 250.0
+    @State private var handTarget: ModPort?
+    @State private var handDepth = 0.5
+    @State private var expansionSlot = 0
+    @State private var expansionGate: ModPort?
     @State private var confirmRestart = false
     @State private var restoreOnRestart = false
 
@@ -1101,9 +1109,81 @@ struct SessionStudio: View {
             } else {
                 Text("Waiting for device status").foregroundStyle(.secondary)
             }
+            peripheralRoutePanel
             Text("Synthetic peripheral state; hand and slot signal routing use the trusted host protocol, not an electrical bus.")
                 .font(.caption).foregroundStyle(.secondary)
         }.disabled(!model.running || model.busy)
+    }
+
+    @ViewBuilder
+    private var peripheralRoutePanel: some View {
+        if let mods = model.modulations, let routes = model.peripheralRoutes, let device = model.device {
+            Divider()
+            Text("HAND MODULATION").font(.headline)
+            Picker("Destination", selection: $handTarget) {
+                Text("Select live control").tag(nil as ModPort?)
+                ForEach(mods.targets, id: \.self) { port in
+                    Text(endpointTitle(port.instance) + " / " + port.name).tag(Optional(port))
+                }
+            }
+            HStack {
+                Slider(value: $handDepth, in: -1...1)
+                Text(handDepth, format: .number.precision(.fractionLength(2))).monospacedDigit()
+                Button("CONNECT") {
+                    if let target = handTarget {
+                        model.send("device hand-connect \(target.command) \(handDepth)")
+                    }
+                }.disabled(!mods.targets.contains(where: { Optional($0) == handTarget })
+                            || routes.hand.contains(where: { Optional($0.target) == handTarget })
+                            || mods.routes.contains(where: { Optional($0.to) == handTarget })
+                            || routes.hand.count + mods.routes.count >= 32)
+            }
+            ForEach(routes.hand, id: \.self) { route in
+                HStack {
+                    Text(endpointTitle(route.target.instance) + " / " + route.target.name)
+                    Text(route.depth, format: .number.precision(.fractionLength(2)))
+                    Spacer()
+                    Button("REMOVE") { model.send("device hand-disconnect \(route.target.command)") }
+                }
+            }
+            Divider()
+            Text("EXPANSION SIGNAL TEST").font(.headline)
+            Picker("Slot", selection: $expansionSlot) {
+                ForEach(device.slots.indices, id: \.self) { slot in
+                    Text("Slot \(slot + 1)" + (device.slots[slot] == nil ? " / empty" : " / connected")).tag(slot)
+                }
+            }
+            Picker("Gate input", selection: $expansionGate) {
+                Text("Select gate").tag(nil as ModPort?)
+                ForEach(mods.gates, id: \.self) { port in
+                    Text(endpointTitle(port.instance) + " / " + port.name).tag(Optional(port))
+                }
+            }
+            HStack {
+                Button("GATE ON") { expansionSignal(1, device: device) }
+                Button("GATE OFF") { expansionSignal(0, device: device) }
+            }.disabled(!device.slots.indices.contains(expansionSlot)
+                        || device.slots[expansionSlot] == nil
+                        || !mods.gates.contains(where: { Optional($0) == expansionGate })
+                        || routes.slots.contains(where: { Optional($0.target) == expansionGate && $0.slot != expansionSlot }))
+            ForEach(routes.slots, id: \.self) { route in
+                HStack {
+                    Text("Slot \(route.slot + 1) → " + endpointTitle(route.target.instance) + " / " + route.target.name)
+                    Spacer()
+                    Button("DISCONNECT") {
+                        if device.slots.indices.contains(route.slot), let id = device.slots[route.slot] {
+                            model.send("device slot-disconnect \(route.slot) \(id) \(route.target.command)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func expansionSignal(_ value: Int, device: SessionDevice) {
+        guard device.slots.indices.contains(expansionSlot), let id = device.slots[expansionSlot],
+              let target = expansionGate else { return }
+        model.send("device slot-signal \(expansionSlot) \(id) \(target.command) \(value)")
     }
 
     private func title(_ strip: SessionStrip) -> String {

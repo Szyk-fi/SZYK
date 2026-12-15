@@ -72,6 +72,8 @@ Trusted operator commands (not arbitrary cartridge permissions):
 - `device attach 0 42` / `device detach 0`: synthetic card identity lifecycle.
 - `device slot-signal 0 42 1 gate 1`: validate identity and own a target signal input until removal.
 - `device status`: sensor reading and four slot identities.
+- `device routes`: active hand and expansion routes; `device slot-disconnect 0 42 1 gate` resets and releases an individual input.
+- The SESSION screen provides hand routing, signed depth, expansion gate injection and explicit route removal.
 - `device gpu-allocate 1 1920 1080 3`: allocate three CPU-backed RGBA8 surfaces (24,883,200 bytes).
 - `device gpu-clear 1 0` / `device gpu-release 1`: fill and release a surface handle.
 - `resource-detail`: logical DSP RAM plus active virtual surface bytes, graphics budget and interpreted instruction budget.

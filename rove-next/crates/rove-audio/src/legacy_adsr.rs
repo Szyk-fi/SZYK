@@ -39,6 +39,11 @@ pub const OUTPUTS: [Port; 1] = [Port {
 }];
 const TABLE_STEPS: usize = 16384;
 
+/// Prepared coefficient table payload for three envelope stages.
+pub fn buffer_bytes() -> u64 {
+    (3 * (TABLE_STEPS + 1) * std::mem::size_of::<f32>()) as u64
+}
+
 pub struct LegacyAdsr {
     dials: [f32; 4],
     tables: [Vec<f32>; 3],

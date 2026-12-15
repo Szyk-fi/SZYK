@@ -576,3 +576,52 @@ struct SessionResources {
         return SessionResources(ram: v[0], ramLimit: v[1], gpu: v[2], gpuLimit: v[3])
     }
 }
+
+
+struct SessionHandRoute: Hashable {
+    let target: ModPort
+    let depth: Double
+}
+
+struct SessionSlotRoute: Hashable {
+    let slot: Int
+    let target: ModPort
+}
+
+struct SessionPeripheralRoutes {
+    let hand: [SessionHandRoute]
+    let slots: [SessionSlotRoute]
+
+    static func parse(_ line: String) -> SessionPeripheralRoutes? {
+        let sections = line.split(separator: "|", omittingEmptySubsequences: false)
+        guard sections.count == 2 else { return nil }
+        let header = sections[0].split(separator: " ")
+        guard header.count >= 2, header[0] == "ok", header[1] == "device-routes" else { return nil }
+        func port(_ id: Substring, _ name: Substring) -> ModPort? {
+            guard let instance = UInt64(id), !name.isEmpty, name.utf8.count <= 64,
+                  name.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 95 })
+            else { return nil }
+            return ModPort(instance: instance, name: String(name))
+        }
+        let handRows = header.dropFirst(2)
+        let slotRows = sections[1].split(separator: " ")
+        guard handRows.count <= 32, slotRows.count <= 32 else { return nil }
+        var hand: [SessionHandRoute] = []
+        var slots: [SessionSlotRoute] = []
+        for row in handRows {
+            let p = row.split(separator: ":", omittingEmptySubsequences: false)
+            guard p.count == 3, let target = port(p[0], p[1]),
+                  let depth = Double(p[2]), (-1...1).contains(depth),
+                  !hand.contains(where: { $0.target == target }) else { return nil }
+            hand.append(SessionHandRoute(target: target, depth: depth))
+        }
+        for row in slotRows {
+            let p = row.split(separator: ":", omittingEmptySubsequences: false)
+            guard p.count == 3, let slot = Int(p[0]), (0..<4).contains(slot),
+                  let target = port(p[1], p[2]),
+                  !slots.contains(where: { $0.target == target }) else { return nil }
+            slots.append(SessionSlotRoute(slot: slot, target: target))
+        }
+        return SessionPeripheralRoutes(hand: hand, slots: slots)
+    }
+}

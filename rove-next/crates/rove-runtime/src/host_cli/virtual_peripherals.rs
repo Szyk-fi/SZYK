@@ -82,6 +82,34 @@ pub fn command(peripherals: &mut Peripherals, host: &mut Host, line: &str) -> Re
                 });
             }
         }
+        ["device", "slot-disconnect", slot, identity, target, port] => {
+            let slot: usize = number(slot)?;
+            let identity: u32 = number(identity)?;
+            let target: u64 = number(target)?;
+            if identity == 0 || device.slots().get(slot) != Some(&Some(identity)) {
+                return Err("expansion identity mismatch".into());
+            }
+            let index = routes
+                .iter()
+                .position(|r| r.slot == slot && r.target == target && r.port == *port)
+                .ok_or("unknown expansion route")?;
+            if host.instances().any(|(id, _, running, ..)| id == target && running) {
+                host.signal(target, port, 0.0).map_err(error)?;
+            }
+            routes.remove(index);
+        }
+        ["device", "routes"] => {
+            routes.retain(|route| host.state(route.target).is_some());
+            let mut reply = String::from("device-routes");
+            for route in host.hand_modulations() {
+                let _ = write!(reply, " {}:{}:{}", route.to, route.control, route.depth);
+            }
+            reply.push_str(" |");
+            for route in routes.iter() {
+                let _ = write!(reply, " {}:{}:{}", route.slot, route.target, route.port);
+            }
+            return Ok(reply);
+        }
         ["device", "gpu-allocate", id, width, height, buffers] => host
             .gpu_allocate(number(id)?, number(width)?, number(height)?, number(buffers)?)
             .map_err(error)?,
