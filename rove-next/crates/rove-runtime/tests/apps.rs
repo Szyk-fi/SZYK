@@ -18,6 +18,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "plaits_grain",
         "plaits_pd",
         "plaits_va",
+        "plaits_wavetable",
         "plaits_ws",
         "program_stereo",
         "reference_poly",

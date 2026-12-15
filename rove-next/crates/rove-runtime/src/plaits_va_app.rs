@@ -13,6 +13,7 @@ pub const PD_ID: &str = "plaits_pd";
 pub const WS_ID: &str = "plaits_ws";
 pub const ADD_ID: &str = "plaits_additive";
 pub const GRAIN_ID: &str = "plaits_grain";
+pub const WT_ID: &str = "plaits_wavetable";
 
 const fn control(local_id: u32, id: &'static str, name: &'static str) -> Control {
     let (min, max, default) = BOUNDS[local_id as usize];
@@ -122,6 +123,21 @@ static GRAIN: Descriptor = Descriptor {
     ],
 };
 
+static WT: Descriptor = Descriptor {
+    id: WT_ID,
+    name: "ROVE Wave Atlas",
+    version: 1,
+    category: Category::Instrument,
+    note_input: true,
+    audio_input: false,
+    controls: &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Bank Z"),
+        control(TIMBRE, "timbre", "Wave X"),
+        control(MORPH, "morph", "Wave Y"),
+    ],
+};
+
 fn factory(state: &State) -> Option<Box<dyn Processor>> {
     let model = match state.descriptor().id {
         ID => Model::Analog,
@@ -130,6 +146,7 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
         WS_ID => Model::Waveshaping,
         ADD_ID => Model::Additive,
         GRAIN_ID => Model::Grain,
+        WT_ID => Model::Wavetable,
         _ => return None,
     };
     let mut synth = Instrument::with_model(model);
@@ -142,7 +159,7 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 }
 
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
-    for descriptor in [&DESCRIPTOR, &FM, &PD, &WS, &ADD, &GRAIN] {
+    for descriptor in [&DESCRIPTOR, &FM, &PD, &WS, &ADD, &GRAIN, &WT] {
         registry.register(Entry {
             descriptor,
             factory,

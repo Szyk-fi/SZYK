@@ -54,7 +54,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 5–7 | Wave terrain, string machine, chiptune | Pending |
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
-| 13–15 | Wavetable, chord, speech | Factory wavetable DSP subset; chord and speech pending |
+| 13–15 | Wavetable, chord, speech | Factory wavetable DSP/cartridge; chord and speech pending |
 | 16–20 | Swarm, noise, particle, string, modal | Existing generic models are not proof of upstream ports |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
 
@@ -152,4 +152,7 @@ Hermite interpolation, eight-corner terrain interpolation, mirrored bank
 selection, the fourth factory bank permutation, two-stage coordinate smoothing,
 quantization, differentiation and quantized AUX output. Actual sample rate,
 bounded frequency and explicit safe indexing are adaptations. User-uploaded
-wave maps, runtime publication and independent reference renders remain pending.
+wave maps and independent reference renders remain pending. ROVE Wave Atlas
+release 1 is registered and mandatory in catalogue tests. Wavetable control
+prefiltering uses the fixed 12-frame internal cadence, independent of host
+block sizes, with at most 11 samples of control latency.

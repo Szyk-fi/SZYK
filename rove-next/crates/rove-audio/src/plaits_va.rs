@@ -10,6 +10,7 @@ use rove_dsp::{
         phase_distortion::PhaseDistortion,
         virtual_analog::{Parameters, VirtualAnalog},
         waveshaping::Waveshaping,
+        wavetable::Wavetable,
     },
     Ramp,
 };
@@ -37,6 +38,7 @@ pub enum Model {
     Waveshaping,
     Additive,
     Grain,
+    Wavetable,
 }
 
 enum Engine {
@@ -46,6 +48,7 @@ enum Engine {
     Waveshaping(Waveshaping),
     Additive(Additive),
     Grain(Grain),
+    Wavetable(Wavetable),
 }
 
 impl Engine {
@@ -57,6 +60,7 @@ impl Engine {
             Model::Waveshaping => Waveshaping::new(rate).map(Self::Waveshaping),
             Model::Additive => Additive::new(rate).map(Self::Additive),
             Model::Grain => Grain::new(rate).map(Self::Grain),
+            Model::Wavetable => Wavetable::new(rate).map(Self::Wavetable),
         }
     }
 
@@ -68,6 +72,7 @@ impl Engine {
             Self::Waveshaping(engine) => engine.render(p, main, aux),
             Self::Additive(engine) => engine.render(p, main, aux),
             Self::Grain(engine) => engine.render(p, main, aux),
+            Self::Wavetable(engine) => engine.render(p, main, aux),
         }
     }
 }
@@ -85,7 +90,7 @@ struct Voice {
 
 impl Voice {
     fn tick(&mut self, p: Parameters) -> Option<(f32, f32)> {
-        if matches!(self.engine, Engine::Additive(_)) {
+        if matches!(self.engine, Engine::Additive(_) | Engine::Wavetable(_)) {
             // Fixed internal 12-frame cadence for block-rate spectral updates.
             // New parameters take effect at the next internal block boundary.
             if self.cursor == ADDITIVE_BLOCK {
