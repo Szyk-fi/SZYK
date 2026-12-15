@@ -23,8 +23,9 @@ cat > "$target/release/rove-runtime" <<'RUNTIME'
 #!/bin/bash
 set -eu
 [[ "$1" == cartridge && "$2" == install ]]
-id="$(basename "$4" .roveapp)"
-cp "$4" "$3/$id-1.roveapp"
+id="$(awk 'NR == 2 && $1 == "id" { print $2 }' "$4")"
+release="$(awk 'NR == 3 && $1 == "release" { print $2 }' "$4")"
+cp "$4" "$3/$id-$release.roveapp"
 RUNTIME
 chmod +x "$target/release/rove-runtime"
 STUB

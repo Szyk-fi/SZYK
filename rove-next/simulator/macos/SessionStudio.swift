@@ -1062,13 +1062,20 @@ struct SessionStudio: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("VIRTUAL HARDWARE").font(.headline)
             if let resources = model.resources {
-                Text("ACTIVE STATE PAYLOAD / \(resources.ram) of \(resources.ramLimit) bytes")
+                Text("ACCOUNTED RAM / \(resources.ram) of \(resources.ramLimit) bytes")
                     .font(.caption).monospacedDigit()
-                Text("GPU RESERVED / \(resources.gpu) of \(resources.gpuLimit) bytes")
+                Text("VIRTUAL SURFACES / \(resources.gpu) of \(resources.gpuLimit) bytes")
                     .font(.caption).monospacedDigit()
-                Text("Native DSP heap and GPU allocations are not fully tracked.")
+                Text("Logical reservations and CPU-backed virtual surfaces; not measured process or native GPU usage.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            HStack {
+                Button("ALLOCATE 1080p × 3") { model.send("device gpu-allocate 1 1920 1080 3") }
+                Button("CLEAR") { model.send("device gpu-clear 1 0") }
+                Button("RELEASE") { model.send("device gpu-release 1") }
+            }
+            Text("Virtual graphics test surface; duplicate handles and over-budget requests are rejected.")
+                .font(.caption).foregroundStyle(.secondary)
             if let device = model.device {
                 Text(device.hand.map { "HAND / \($0) mm" } ?? "HAND / NO TARGET")
                     .monospacedDigit()
@@ -1094,7 +1101,7 @@ struct SessionStudio: View {
             } else {
                 Text("Waiting for device status").foregroundStyle(.secondary)
             }
-            Text("Synthetic peripheral state only; no electrical bus or modulation routing.")
+            Text("Synthetic peripheral state; hand and slot signal routing use the trusted host protocol, not an electrical bus.")
                 .font(.caption).foregroundStyle(.secondary)
         }.disabled(!model.running || model.busy)
     }

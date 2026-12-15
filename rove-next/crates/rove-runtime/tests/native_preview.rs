@@ -15,6 +15,7 @@ fn native_preview_typechecks_against_macos_sdk() {
         .arg(source.with_file_name("CartridgePages.swift"))
         .arg(source.with_file_name("AuthorDraft.swift"))
         .arg(source.with_file_name("AuthorRunner.swift"))
+        .arg(source.with_file_name("AuthorWorker.swift"))
         .arg(source.with_file_name("AuthorEditor.swift"))
         .arg(source.with_file_name("AuthorSource.swift"))
         .arg(source.with_file_name("CartridgeVisuals.swift"))
@@ -201,6 +202,40 @@ fn native_rhythm_status_parser_checks_scene_and_targets() {
         .args(["swiftc", "-parse-as-library"])
         .arg(source.join("RhythmDraft.swift"))
         .arg(source.join("RhythmDraftTests.swift"))
+        .arg("-o")
+        .arg(&binary)
+        .output()
+        .expect("Swift compiler");
+    let result = if output.status.success() {
+        Some(std::process::Command::new(&binary).output().expect("tests"))
+    } else {
+        None
+    };
+    std::fs::remove_dir_all(dir).expect("cleanup");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result = result.expect("test result");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn native_author_worker_contains_failed_auditions() {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../simulator/macos");
+    let dir = std::env::temp_dir().join(format!("rove-worker-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).expect("temporary directory");
+    let binary = dir.join("worker-tests");
+    let output = std::process::Command::new("xcrun")
+        .args(["swiftc", "-parse-as-library"])
+        .arg(source.join("AuthorWorker.swift"))
+        .arg(source.join("AuthorWorkerTests.swift"))
         .arg("-o")
         .arg(&binary)
         .output()

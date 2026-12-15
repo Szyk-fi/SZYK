@@ -7,20 +7,17 @@ struct AuthorResult {
 
 enum AuthorRunner {
     static func invoke(runtime: String, args: [String]) throws -> [[String]] {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: runtime)
-        process.arguments = ["author"] + args
-        process.environment = runtimeEnvironment()
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        try process.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let text = String(decoding: data, as: UTF8.self)
-        guard process.terminationStatus == 0 else {
-            throw HostError(message: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rove-worker-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                 attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let media = args.first == "catalog" ? nil : runtimeEnvironment()["ROVE_MEDIA_STORE"].map {
+            URL(fileURLWithPath: $0)
         }
+        try AuthorWorker.stageMedia(from: media, into: folder)
+        let data = try AuthorWorker.run(executable: runtime, arguments: ["author"] + args,
+                                        folder: folder, timeout: 120)
+        let text = String(decoding: data, as: UTF8.self)
         return text.split(separator: "\n").map {
             $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
         }
