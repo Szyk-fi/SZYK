@@ -29,6 +29,7 @@ pub mod stereo_delay;
 pub mod stft;
 pub mod telemetry;
 pub mod texture;
+pub mod texture_effect;
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
 pub struct Chain {
