@@ -24,6 +24,18 @@ pub fn command(device: &mut Device, host: &mut Host, line: &str) -> Result<Strin
             .attach(number(slot)?, number(identity)?)
             .map_err(error)?,
         ["device", "detach", slot] => device.detach(number(slot)?).map_err(error)?,
+        ["device", "slot-signal", slot, identity, target, port, value] => {
+            let slot: usize = number(slot)?;
+            let identity: u32 = number(identity)?;
+            if identity == 0 || device.slots().get(slot) != Some(&Some(identity)) {
+                return Err("expansion identity mismatch".into());
+            }
+            let value: f32 = number(value)?;
+            if !(-1.0..=1.0).contains(&value) {
+                return Err("invalid normalized expansion signal".into());
+            }
+            host.signal(number(target)?, port, value).map_err(error)?;
+        }
         ["device", "status"] => {
             let hand = device
                 .hand_mm()
