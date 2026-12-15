@@ -126,6 +126,10 @@ impl Engine {
         }
     }
 
+    pub(super) fn word_complete(&self) -> bool {
+        matches!(self, Self::Speech(engine) if engine.word_complete())
+    }
+
     pub(super) fn native_release_complete(&self) -> bool {
         matches!(self, Self::SixOp(engine) if engine.release_complete())
     }
