@@ -1,4 +1,5 @@
 mod arrangement_cli;
+mod asset_cli;
 mod audio_probe_cli;
 mod author_cli;
 mod cartridge_cli;
@@ -60,6 +61,7 @@ fn main() -> ExitCode {
         let result = match command.as_str() {
             "audio-probe" => audio_probe_cli::run(&registry, rest),
             "author" => author_cli::run(&registry, rest),
+            "asset" => asset_cli::run(&registry, rest),
             "cartridge" => cartridge_cli::run(&registry, rest),
             "arrangement" => arrangement_cli::run(&registry, rest),
             "dsp" => dsp_cli::run(rest),
@@ -70,7 +72,7 @@ fn main() -> ExitCode {
             "media" => media_cli::run(rest),
             "super" => super_cli::run(&registry, rest),
             _ => Err(format!(
-                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                 cartridge_cli::USAGE,
                 preview_cli::USAGE,
                 arrangement_cli::USAGE,
@@ -81,7 +83,8 @@ fn main() -> ExitCode {
                 sample_cli::USAGE,
                 media_cli::USAGE,
                 fm_cli::USAGE,
-                super_cli::USAGE
+                super_cli::USAGE,
+                asset_cli::USAGE
             )),
         };
         return match result {
