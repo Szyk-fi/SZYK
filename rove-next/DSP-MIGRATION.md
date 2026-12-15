@@ -257,3 +257,14 @@ curved bridge, fractional Hermite delay, low-pitch linear resampling, original
 excitation, three rotating string voices and 16-entry pitch history.
 Safe delay bounds and startup pitch handling are explicit adaptations; no
 upstream parity claim. Runtime registration and harness execution pending.
+
+### Bass drum synthesis
+
+Pinned bass_drum_engine.cc, analog_bass_drum.h, synthetic_bass_drum.h and
+fx/overdrive.h: analog pulse/diode resonator, attack and feedback FM, tone
+filter and original overdrive; synthetic distorted sine, transistor VCA,
+body and transient envelopes, click and attack noise, independent MAIN/AUX.
+Explicit trigger/accent, actual sample rate, bounded SVF Q and phase,
+initialized transient state and per-instance RNG are adaptations. Source
+pulse durations are sample-rate scaled; coefficient bounds protect low-rate
+operation. Runtime registration and independent reference checks pending.

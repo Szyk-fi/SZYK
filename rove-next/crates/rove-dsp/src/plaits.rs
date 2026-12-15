@@ -1,6 +1,7 @@
 //! Source-pinned Plaits DSP building blocks, not a complete voice firmware.
 pub mod additive;
 pub mod arpeggiator;
+pub mod bass_drum;
 mod chip_oscillators;
 pub mod chiptune;
 pub mod chord;
@@ -15,6 +16,7 @@ mod grain_oscillators;
 pub mod modal;
 pub mod noise;
 pub mod oscillator;
+pub mod overdrive;
 pub mod particle;
 pub mod particle_diffuser;
 pub mod phase_distortion;
@@ -26,6 +28,7 @@ pub mod string_engine;
 pub mod string_machine;
 mod string_shift;
 pub mod swarm;
+mod synthetic_bass_drum;
 pub mod variable_saw;
 pub mod virtual_analog;
 pub mod wave_data;
