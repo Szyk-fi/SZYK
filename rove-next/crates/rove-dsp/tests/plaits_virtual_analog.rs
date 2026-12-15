@@ -39,3 +39,25 @@ fn main_and_aux_render_and_reject_invalid_controls() {
     assert_eq!(out, reference);
     assert_eq!(aux, reference_aux);
 }
+
+#[test]
+fn rapid_parameter_transitions_stay_finite() {
+    let mut engine = VirtualAnalog::new(48_000).expect("engine");
+    let mut out = [0.0; 128];
+    let mut aux = [0.0; 128];
+    for frames in [1, 12, 24, 128] {
+        for step in 0..64 {
+            let v = if step % 2 == 0 { 0.0 } else { 1.0 };
+            let p = Parameters {
+                note: if v == 0.0 { -119.0 } else { 120.0 },
+                harmonics: v,
+                timbre: 1.0 - v,
+                morph: v,
+            };
+            engine
+                .render(p, &mut out[..frames], &mut aux[..frames])
+                .expect("render");
+            assert!(out.iter().chain(&aux).all(|x| x.is_finite()));
+        }
+    }
+}

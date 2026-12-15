@@ -85,7 +85,9 @@ intervals, two synchronized auxiliary oscillators, notch-saw and synchronized
 square main output, and gain ramps are implemented in a shared DSP engine.
 The original variable-saw recurrence is separately reusable. ROVE uses the
 actual configured sample rate instead of the original 47872.34 Hz hardware
-clock correction. Oscillator parameter transitions still use the existing
-per-sample adaptation rather than the upstream oscillator block ramps.
+clock correction. Oscillator parameters now interpolate from upstream initial values across
+blocks alongside the gain ramps, using bounded per-sample controls. ROVE
+permits 1–128 frames per call instead of the firmware's usual 12-frame block;
+exact reference behavior at matching block sizes still requires comparison.
 No full Plaits voice/LPG, runtime registration or independent reference
 comparison is claimed.

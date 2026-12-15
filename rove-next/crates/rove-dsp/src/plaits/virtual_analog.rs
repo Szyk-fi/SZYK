@@ -21,8 +21,7 @@
 // THE SOFTWARE.
 //
 //! Pinned Plaits virtual_analog_engine.cc, VA_VARIANT 2 (f4cfa7697095a28d292bff758beb51deb49b5a86).
-//! Dual-output engine subset with explicit sample-rate adaptation. Uses the
-//! existing per-sample variable-shape port, not original block-rate ramps.
+//! Dual-output engine subset with sample-rate adaptation and oscillator ramps.
 use super::variable_saw::VariableSaw;
 use crate::{
     stmlib::{units::semitones_to_ratio, util::smooth_step, Interpolator},
@@ -56,12 +55,58 @@ pub struct Parameters {
     pub morph: f32,
 }
 
+// Upstream parameter-interpolator initial state: master frequency, slave
+// frequency, pulse width, waveform. The saw ignores master frequency.
+const INITIAL: [f32; 4] = [0.0, 0.01, 0.5, 0.0];
+
+struct ControlRamp {
+    master: Interpolator,
+    slave: Interpolator,
+    width: Interpolator,
+    shape: Interpolator,
+}
+
+impl ControlRamp {
+    fn new(start: [f32; 4], target: [f32; 4], frames: u32) -> Option<Self> {
+        let [m0, f0, w0, s0] = start;
+        let [m1, f1, w1, s1] = target;
+        Some(Self {
+            master: Interpolator::new(m0, m1, frames)?,
+            slave: Interpolator::new(f0, f1, frames)?,
+            width: Interpolator::new(w0, w1, frames)?,
+            shape: Interpolator::new(s0, s1, frames)?,
+        })
+    }
+
+    fn next(&mut self) -> Option<ShapeControl> {
+        ShapeControl::new(
+            self.master.advance()?.clamp(0.0, 0.25),
+            self.slave.advance()?.clamp(0.0, 0.25),
+            self.width.advance()?.clamp(0.0, 1.0),
+            self.shape.advance()?.clamp(0.0, 1.0),
+        )
+    }
+
+    fn values(&self) -> [f32; 4] {
+        [
+            self.master.value(),
+            self.slave.value(),
+            self.width.value(),
+            self.shape.value(),
+        ]
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct VirtualAnalog {
     primary: VariableShape,
     auxiliary: VariableShape,
     sync: VariableShape,
     saw: VariableSaw,
+    primary_controls: [f32; 4],
+    auxiliary_controls: [f32; 4],
+    sync_controls: [f32; 4],
+    saw_controls: [f32; 4],
     square_gain: f32,
     saw_gain: f32,
     rate: u32,
@@ -79,6 +124,10 @@ impl VirtualAnalog {
             auxiliary,
             sync: VariableShape::default(),
             saw: VariableSaw::default(),
+            primary_controls: INITIAL,
+            auxiliary_controls: INITIAL,
+            sync_controls: INITIAL,
+            saw_controls: INITIAL,
             square_gain: 0.0,
             saw_gain: 0.0,
             rate,
@@ -86,7 +135,7 @@ impl VirtualAnalog {
     }
 
     /// Main and auxiliary outputs. Parameters are fixed within this block.
-    /// Preserves upstream gain ramps; oscillator controls are per-sample.
+    /// Interpolates oscillator controls and gains over the block.
     pub fn render(&mut self, p: Parameters, out: &mut [f32], aux: &mut [f32]) -> Option<()> {
         if out.len() != aux.len()
             || out.is_empty()
@@ -122,18 +171,32 @@ impl VirtualAnalog {
         let saw_gain = (8.0 * (1.0 - p.morph)).clamp(0.02, 1.0);
         let norm = 1.0 / square_gain.max(saw_gain);
         let frames = out.len() as u32;
+        let saw_control = ShapeControl::new(0.0, auxiliary, saw_width, saw_shape)?;
+        let mut primary_ramp =
+            ControlRamp::new(self.primary_controls, primary_control.values(), frames)?;
+        let mut auxiliary_ramp =
+            ControlRamp::new(self.auxiliary_controls, aux_control.values(), frames)?;
+        let mut sync_ramp =
+            ControlRamp::new(self.sync_controls, square_control.values(), frames)?;
+        let mut saw_controls =
+            ControlRamp::new(self.saw_controls, saw_control.values(), frames)?;
         let mut square_ramp = Interpolator::new(self.square_gain, square_gain * 0.3 * norm, frames)?;
         let mut saw_ramp = Interpolator::new(self.saw_gain, saw_gain * 0.5 * norm, frames)?;
         for (main, secondary) in out.iter_mut().zip(aux.iter_mut()) {
-            let a = self.primary.tick(primary_control);
-            let b = self.auxiliary.tick(aux_control);
+            let a = self.primary.tick(primary_ramp.next()?);
+            let b = self.auxiliary.tick(auxiliary_ramp.next()?);
             *secondary = (b - a) * 0.5;
-            let square = self.sync.tick(square_control);
-            let saw = self.saw.tick(auxiliary, saw_width, saw_shape)?;
+            let square = self.sync.tick(sync_ramp.next()?);
+            let [_, frequency, width, shape] = saw_controls.next()?.values();
+            let saw = self.saw.tick(frequency, width, shape)?;
             self.saw_gain = saw_ramp.advance()?;
             self.square_gain = square_ramp.advance()?;
             *main = saw * self.saw_gain + self.square_gain * square;
         }
+        self.primary_controls = primary_ramp.values();
+        self.auxiliary_controls = auxiliary_ramp.values();
+        self.sync_controls = sync_ramp.values();
+        self.saw_controls = saw_controls.values();
         Some(())
     }
 }

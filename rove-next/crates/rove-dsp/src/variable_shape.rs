@@ -38,6 +38,10 @@ pub struct ShapeControl {
 }
 
 impl ShapeControl {
+    pub fn values(&self) -> [f32; 4] {
+        [self.master, self.slave, self.width, self.shape]
+    }
+
     pub fn new(master: f32, slave: f32, width: f32, shape: f32) -> Option<Self> {
         if !(0.0..=0.25).contains(&master)
             || !(0.0..=0.25).contains(&slave)
