@@ -177,3 +177,21 @@ Non-f32 persistent state belongs to separately typed engine fields.
 There is no cartridge-facing pointer or new dependency. Full engine
 integration, actual allocator instrumentation and reference renders
 remain open. Run the existing full quality harness before acceptance.
+
+## Variable-shape audio oscillator slice
+
+Ported the audio-output path of pinned Plaits
+`dsp/oscillator/variable_shape_oscillator.h` (2016 Emilie Gillet, MIT).
+Preserves triangle/saw/square morph, frequency-dependent width constraint,
+two-sample BLEP/BLAMP and master/slave reset correction. This is a new
+shared primitive, not a replacement for existing oscillator users.
+The host supplies validated per-sample controls rather than implicitly
+interpolating a block. Frequency range is 0..=0.25 cycles/sample;
+zero master disables sync. Width is guarded by a minimum 0.001 margin
+at zero/near-zero frequency, edge times are clamped for abrupt modulation,
+and the wrap/crossing work is bounded. The delayed output starts at -1
+as in the source initialization. The phasor/phase-distortion output
+template is not ported. Full upstream C++ render comparisons, spectral
+alias measurements, modulation smoothing and integration are outstanding.
+The tests cover an analytic saw vector, reset timing, validation,
+frequency-dependent width, partitioning and deterministic state.

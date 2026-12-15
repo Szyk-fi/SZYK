@@ -24,6 +24,7 @@ pub mod output;
 pub mod pitch;
 pub mod reverb;
 pub mod stmlib;
+pub mod variable_shape;
 pub mod voice;
 
 /// A one-sample feedback delay, independent of host block size.
