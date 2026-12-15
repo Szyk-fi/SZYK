@@ -112,6 +112,13 @@ impl Engine {
         Some(())
     }
 
+    pub(super) fn import_fm_bank(&mut self, packet: &[u8]) -> Option<()> {
+        match self {
+            Self::SixOp(engine) => engine.import_bank(packet).ok(),
+            _ => None,
+        }
+    }
+
     pub(super) fn native_release_complete(&self) -> bool {
         matches!(self, Self::SixOp(engine) if engine.release_complete())
     }
