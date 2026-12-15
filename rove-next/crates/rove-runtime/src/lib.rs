@@ -46,3 +46,4 @@ pub mod stream_analysis;
 mod string_app;
 pub mod super_synth;
 mod texture_app;
+pub mod virtual_input;

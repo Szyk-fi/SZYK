@@ -18,6 +18,7 @@ mod fm_capture;
 mod fm_load;
 mod modulation_catalog;
 mod rhythm_cli;
+mod virtual_pads;
 use modulation_catalog::modulation_catalog;
 
 pub const USAGE: &str = "host STORE CHECKPOINT_DIR";
@@ -46,6 +47,9 @@ fn command(
     meter: &mut VisualMeter,
     line: &str,
 ) -> Result<String, String> {
+    if line.split_ascii_whitespace().next() == Some("pads") {
+        return virtual_pads::command(host, line);
+    }
     if line.starts_with("rhythm-") {
         return rhythm_cli::command(host, line);
     }
