@@ -15,6 +15,7 @@ final class SessionStudioModel: ObservableObject {
     @Published var system: SessionSystem?
     @Published private(set) var timing: SessionTiming?
     @Published private(set) var device: SessionDevice?
+    @Published private(set) var resources: SessionResources?
     @Published var visual: SessionVisual?
     @Published var telemetry = ArtTelemetry()
     @Published private(set) var performanceRoutes: [UInt64: Bool] = [:]
@@ -393,12 +394,13 @@ final class SessionStudioModel: ObservableObject {
         if queued >= 2 && batchesSinceMeters >= 12 {
             outstanding = true
             batchesSinceMeters = 0
-            pipe.request(["list", "rhythm-status", "audio-timing", "device status"]) { [weak self] result in
+            pipe.request(["list", "rhythm-status", "audio-timing", "device status", "resource-detail"]) { [weak self] result in
                 guard let self, self.token == request else { return }
                 self.outstanding = false
                 do {
                     let rows = try result.get()
-                    guard rows.count == 4, let timing = SessionTiming.parse(rows[2]),
+                    guard rows.count == 5, let resources = SessionResources.parse(rows[4]),
+                          let timing = SessionTiming.parse(rows[2]),
                           let device = SessionDevice.parse(rows[3]),
                           let list = SessionProtocol.list(rows[0]),
                           list.0 == self.focus, let rhythm = SessionRhythm.parse(rows[1]),
@@ -407,6 +409,7 @@ final class SessionStudioModel: ObservableObject {
                     self.rhythm = rhythm
                     self.timing = timing
                     self.device = device
+                    self.resources = resources
                     self.pump()
                 } catch { self.stop(); self.status = error.localizedDescription }
             }
@@ -493,6 +496,7 @@ final class SessionStudioModel: ObservableObject {
         system = nil
         timing = nil
         device = nil
+        resources = nil
         visual = nil
         telemetry = ArtTelemetry()
         peak = 0
@@ -1057,6 +1061,14 @@ struct SessionStudio: View {
     private var virtualHardwarePanel: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("VIRTUAL HARDWARE").font(.headline)
+            if let resources = model.resources {
+                Text("ACTIVE STATE PAYLOAD / \(resources.ram) of \(resources.ramLimit) bytes")
+                    .font(.caption).monospacedDigit()
+                Text("GPU RESERVED / \(resources.gpu) of \(resources.gpuLimit) bytes")
+                    .font(.caption).monospacedDigit()
+                Text("Native DSP heap and GPU allocations are not fully tracked.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if let device = model.device {
                 Text(device.hand.map { "HAND / \($0) mm" } ?? "HAND / NO TARGET")
                     .monospacedDigit()

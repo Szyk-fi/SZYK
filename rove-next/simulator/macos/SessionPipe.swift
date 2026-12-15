@@ -560,3 +560,19 @@ struct SessionDevice {
         return SessionDevice(hand: hand, slots: slots)
     }
 }
+
+struct SessionResources {
+    let ram: UInt64
+    let ramLimit: UInt64
+    let gpu: UInt64
+    let gpuLimit: UInt64
+
+    static func parse(_ line: String) -> SessionResources? {
+        let f = line.split(separator: " ")
+        guard f.count == 8, f[0] == "ok", f[1] == "resource-detail" else { return nil }
+        let v = f.dropFirst(2).compactMap { UInt64($0) }
+        guard v.count == 6, v[1] > 0, v[3] > 0, v[5] > 0,
+              v[0] <= v[1], v[2] <= v[3], v[2] <= v[0], v[4] <= v[5] else { return nil }
+        return SessionResources(ram: v[0], ramLimit: v[1], gpu: v[2], gpuLimit: v[3])
+    }
+}
