@@ -344,3 +344,23 @@ checked 65537 positive/negative pairs across the drive range, with
 maximum symmetry error 0 and peak 1. Native tests are
 not yet executed. Tests cover phase endpoints, quadrature, state
 partitioning, transfer symmetry, bounds and invalid controls.
+
+## Prepared nonlinear oversampling (review candidate)
+
+Original streaming 2x and 4x stereo FIR oversampler around the shared
+memoryless Shaper. Blackman-windowed sinc interpolation uses polyphase
+evaluation; the decimator uses the same normalized low-pass filter.
+There are 129 or 257 high-rate taps with cutoff 0.85 of host Nyquist.
+Both filters together have fixed 64-host-frame group delay. Dry mix
+inside Shaper also traverses the filters; a zero-latency bypass is
+not provided. Separate stereo histories are preallocated, coefficients
+are shared, and the factor is fixed for the prepared instance.
+No allocation or transcendental calls in tick by design. Overshoot,
+latency compensation and abrupt parameter changes require host handling.
+An independent numerical model of 7 kHz hard-clipped input at 48 kHz
+reduced its 13 kHz spur by approximately 65.1 dB at 2x and 43.2 dB at 4x,
+relative to the non-oversampled shaper. These are selected-tone results,
+not a broadband ranking or guarantee. Native tests, callback allocation
+instrumentation and target CPU timing remain pending. The tests cover
+impulse latency, DC, stereo isolation, reset, partitioning and alias
+reduction. This is not arbitrary-ratio streaming conversion.
