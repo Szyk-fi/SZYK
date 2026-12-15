@@ -14,6 +14,7 @@ const MAGIC_PROGRAM: &str = "ROVE-CARTRIDGE 3";
 const MAGIC_BANK: &str = "ROVE-CARTRIDGE 4";
 const MAGIC_FM_BANK: &str = "ROVE-CARTRIDGE 5";
 const MAGIC_WORD: &str = "ROVE-CARTRIDGE 6";
+const MAGIC_WAVE: &str = "ROVE-CARTRIDGE 7";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -84,8 +85,9 @@ impl Cartridge {
         let sample = defaults.descriptor().id == crate::sample_app::ID;
         let fm = crate::fm_bank::supports(defaults.descriptor().id);
         let word = crate::speech_word::supports(defaults.descriptor().id);
+        let wave = crate::wave_asset::Kind::for_engine(defaults.descriptor().id).is_some();
         if (sample && defaults.bank_source().is_none())
-            || (defaults.bank_source().is_some() && !sample && !fm && !word)
+            || (defaults.bank_source().is_some() && !sample && !fm && !word && !wave)
         {
             return Err(Error::Format);
         }
@@ -141,7 +143,10 @@ impl Cartridge {
         let bank = self.defaults.bank_source().is_some();
         let fm = bank && crate::fm_bank::supports(self.engine());
         let word = bank && crate::speech_word::supports(self.engine());
-        let magic = if word {
+        let wave = bank && crate::wave_asset::Kind::for_engine(self.engine()).is_some();
+        let magic = if wave {
+            MAGIC_WAVE
+        } else if word {
             MAGIC_WORD
         } else if fm {
             MAGIC_FM_BANK
@@ -154,7 +159,9 @@ impl Cartridge {
         } else {
             MAGIC
         };
-        let mode = if word {
+        let mode = if wave {
+            "wave-asset"
+        } else if word {
             "speech-word"
         } else if fm {
             "fm-bank"
@@ -193,6 +200,7 @@ impl Cartridge {
             Some(MAGIC_BANK) => 4,
             Some(MAGIC_FM_BANK) => 5,
             Some(MAGIC_WORD) => 6,
+            Some(MAGIC_WAVE) => 7,
             _ => return Err(Error::Format),
         };
         let mut field = |key| {
@@ -214,6 +222,7 @@ impl Cartridge {
             4 => "sample",
             5 => "fm-bank",
             6 => "speech-word",
+            7 => "wave-asset",
             _ => "builtin",
         };
         if field("layout ")? != "both" || field("mode ")? != mode {
@@ -234,10 +243,12 @@ impl Cartridge {
         let has_bank = defaults.bank_source().is_some();
         let fm = crate::fm_bank::supports(defaults.descriptor().id);
         let word = crate::speech_word::supports(defaults.descriptor().id);
+        let wave = crate::wave_asset::Kind::for_engine(defaults.descriptor().id).is_some();
         if defaults.program_source().is_some() != (version == 3)
-            || has_bank != matches!(version, 4..=6)
+            || has_bank != matches!(version, 4..=7)
             || (has_bank && fm != (version == 5))
             || (has_bank && word != (version == 6))
+            || (has_bank && wave != (version == 7))
         {
             return Err(Error::Format);
         }
