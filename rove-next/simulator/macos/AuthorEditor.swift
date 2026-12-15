@@ -39,6 +39,7 @@ struct AuthorEditor: View {
                     case 2: actions
                     case 4: artwork
                     case 5: dspProgram
+                    case 6: AuthorAssetEditor(runtime: runtime, draft: $draft, busy: $busy, message: $message)
                     default: review
                     }
                 }.frame(width: 496, alignment: .leading)
@@ -52,6 +53,7 @@ struct AuthorEditor: View {
                     Text("ACTIONS").tag(2)
                     Text("ARTWORK").tag(4)
                     if draft.engine.id == "program_stereo" { Text("DSP").tag(5) }
+                    if !AuthorAsset.headers(draft.engine.id).isEmpty { Text("ASSETS").tag(6) }
                     Text("TEST & EXPORT").tag(3)
                 }.pickerStyle(.segmented).fixedSize(horizontal: true, vertical: false)
             }.disabled(busy)
@@ -92,7 +94,7 @@ struct AuthorEditor: View {
                     if let engine = engines.first(where: { $0.id == id }) {
                         draft.select(engine)
                         points = []
-                        message = "Engine changed. Pages, defaults and actions reset."
+                        message = "Engine changed. Pages, defaults, assets and actions reset."
                     }
                 }
             )) {
