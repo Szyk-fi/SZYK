@@ -3,6 +3,8 @@ pub mod additive;
 pub mod fm;
 mod fm_tables;
 mod fold_tables;
+pub mod grain;
+mod grain_oscillators;
 pub mod oscillator;
 pub mod phase_distortion;
 mod shape_tables;

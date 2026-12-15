@@ -132,3 +132,13 @@ Spectral control changes take effect at the next internal boundary (up to
 11 samples); envelope and gain remain sample-rate. ROVE Wavefold and ROVE
 Partials release-1 cartridges are registered and required by catalogue tests.
 Independent upstream reference renders and SDK test execution remain pending.
+
+### Grain synthesis batch
+
+Pinned grain_engine.cc, grainlet_oscillator.h and z_oscillator.h are ported
+as a dual-output DSP subset. MAIN combines two windowed-sine Grainlets;
+AUX uses the synchronized Z oscillator. Both use the upstream reset BLEP,
+subsampled control interpolation and pitch-dependent one-pole high pass.
+The high-pass dirty tangent is bounded, FIR/phase state is initialized,
+and the actual configured sample rate is used. Runtime integration and
+independent reference comparison remain pending.

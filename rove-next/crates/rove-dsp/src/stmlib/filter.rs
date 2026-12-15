@@ -78,6 +78,16 @@ impl OnePole {
         })
     }
 
+    /// Change the coefficient without discarding the integrator state.
+    pub fn set_g(&mut self, g: f32) -> bool {
+        if !(0.0..=100.0).contains(&g) {
+            return false;
+        }
+        self.g = g;
+        self.gi = 1.0 / (1.0 + g);
+        true
+    }
+
     /// Returns (low pass, high pass).
     pub fn tick(&mut self, input: f32) -> Option<(f32, f32)> {
         let lp = (self.g * input + self.state) * self.gi;
