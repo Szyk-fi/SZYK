@@ -12,6 +12,7 @@ pub mod granular;
 pub mod graph;
 pub mod legacy_adsr;
 pub mod live_granular;
+pub mod modal_instrument;
 pub mod output;
 pub mod oversample;
 pub mod program;
