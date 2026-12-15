@@ -88,8 +88,8 @@ impl SignalProcessor for QuadRamp {
         if outputs.len() != 4 || self.rate == 0 { return; }
         let Some(&ratios) = CONTROL.get(self.ratio) else { return; };
         let gate = self.gate.tick(*gate == 1.0);
-        // Original ROVE modulation scaling: ±1 octave-equivalent linear
-        // multiplier over the normalized CV range, clamped to valid rates.
+        // Original ROVE rate modulation: a linear 0.5–1.5 multiplier
+        // across the normalized CV range.
         let multiplier = 1.0 + 0.5 * Kind::Cv.sanitize(*modulation);
         let frequency = (self.hz * multiplier / self.rate as f32).min(0.25);
         let Some(phases) = self.ramps.step(Controls {
