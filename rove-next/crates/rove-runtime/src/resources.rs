@@ -41,17 +41,28 @@ pub fn admit<'a>(states: impl IntoIterator<Item = &'a State>) -> Result<usize, E
 }
 
 /// Account for active interpreted engines using the common reservation policy.
-/// Includes logical active state payload, not native engine heap or GPU memory.
+/// Includes logical active state and interpreter payload, not builtin heap or GPU memory.
 pub fn account<'a>(states: impl IntoIterator<Item = &'a State>) -> Result<Reservation, Error> {
     let mut total = Reservation::default();
     for state in states {
         total.reserve(Reservation {
-            ram_bytes: state_payload_bytes(state),
+            ram_bytes: state_payload_bytes(state)
+                .checked_add(interpreter_payload_bytes(state)?)
+                .ok_or(Error::Budget)?,
             instructions_per_frame: instructions(state)?,
             ..Reservation::default()
         })?;
     }
     Ok(total)
+}
+
+/// Known interpreter machine storage. Native builtin heap remains untracked.
+pub fn interpreter_payload_bytes(state: &State) -> Result<u64, Error> {
+    state.program_source().map_or(Ok(0), |source| {
+        Program::decode(source)
+            .map(|program| program.machine_payload_bytes())
+            .map_err(|_| Error::InvalidProgram)
+    })
 }
 
 /// Logical bytes of owned state payload, excluding allocator overhead,
@@ -136,7 +147,9 @@ mod tests {
         let expected = state.descriptor().controls.len() * std::mem::size_of::<f32>()
             + state.program_source().expect("source").len();
         let usage = account([&state, &state]).expect("budget");
-        assert_eq!(usage.ram_bytes, 2 * expected as u64);
+        let machine = interpreter_payload_bytes(&state).expect("machine");
+        assert!(machine > 0);
+        assert_eq!(usage.ram_bytes, 2 * (expected as u64 + machine));
         assert_eq!(usage.gpu_bytes, 0);
     }
 
