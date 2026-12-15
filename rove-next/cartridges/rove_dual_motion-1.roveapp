@@ -1,0 +1,48 @@
+ROVE-CARTRIDGE 2
+id rove_dual_motion
+release 1
+host 1
+title ROVE Dual Motion
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+peaks_dual_lfo 1
+rate_a=0.5
+shape_a=0
+parameter_a=0
+phase_a=0
+level_a=1
+rate_b=0.35
+shape_b=1
+parameter_b=0
+phase_b=0
+level_b=1
+ui
+ROVE-UI 2
+theme mint
+widget rate_a knob
+widget shape_a slider
+widget parameter_a knob
+widget phase_a knob
+widget level_a knob
+widget rate_b knob
+widget shape_b slider
+widget parameter_b knob
+widget phase_b knob
+widget level_b knob
+page channel_a Channel A
+control rate_a
+control shape_a
+control parameter_a
+control phase_a
+control level_a
+end
+page channel_b Channel B
+control rate_b
+control shape_b
+control parameter_b
+control phase_b
+control level_b
+end
+end-ui
