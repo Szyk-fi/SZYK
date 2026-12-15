@@ -1,14 +1,16 @@
 //! Shared ROVE instrument adapter for pinned Plaits synthesis signal paths.
 //! ROVE-specific polyphony, ADSR, and sample-counted control smoothing.
-//! MAIN and AUX are exposed on separate stereo planes, not a stereo image.
+//! MAIN and AUX use separate output planes; StringMachine is stereo.
 use rove_dsp::{
     envelope::{Adsr, AdsrConfig, Stage},
     plaits::{
         additive::Additive,
+        chiptune::Chiptune,
         chord::Chord,
         fm::Fm,
         grain::Grain,
         phase_distortion::PhaseDistortion,
+        string_machine::StringMachine,
         virtual_analog::{Parameters, VirtualAnalog},
         waveshaping::Waveshaping,
         wavetable::Wavetable,
@@ -41,31 +43,55 @@ pub enum Model {
     Grain,
     Wavetable,
     Chord,
+    StringMachine,
+    Chiptune,
 }
 
+// Engines are allocated exclusively during prepare, then moved between active
+// and parked slots. Note handling and audio callbacks do not allocate or free.
 enum Engine {
-    Analog(VirtualAnalog),
-    FeedbackFm(Fm),
-    PhaseDistortion(PhaseDistortion),
-    Waveshaping(Waveshaping),
-    Additive(Additive),
-    Grain(Grain),
-    Wavetable(Wavetable),
-    Chord(Chord),
+    Analog(Box<VirtualAnalog>),
+    FeedbackFm(Box<Fm>),
+    PhaseDistortion(Box<PhaseDistortion>),
+    Waveshaping(Box<Waveshaping>),
+    Additive(Box<Additive>),
+    Grain(Box<Grain>),
+    Wavetable(Box<Wavetable>),
+    Chord(Box<Chord>),
+    StringMachine(Box<StringMachine>),
+    Chiptune(Box<Chiptune>),
 }
 
 impl Engine {
     fn new(model: Model, rate: u32) -> Option<Self> {
         match model {
-            Model::Analog => VirtualAnalog::new(rate).map(Self::Analog),
-            Model::FeedbackFm => Fm::new(rate).map(Self::FeedbackFm),
-            Model::PhaseDistortion => PhaseDistortion::new(rate).map(Self::PhaseDistortion),
-            Model::Waveshaping => Waveshaping::new(rate).map(Self::Waveshaping),
-            Model::Additive => Additive::new(rate).map(Self::Additive),
-            Model::Grain => Grain::new(rate).map(Self::Grain),
-            Model::Wavetable => Wavetable::new(rate).map(Self::Wavetable),
-            Model::Chord => Chord::new(rate).map(Self::Chord),
+            Model::Analog => VirtualAnalog::new(rate).map(Box::new).map(Self::Analog),
+            Model::FeedbackFm => Fm::new(rate).map(Box::new).map(Self::FeedbackFm),
+            Model::PhaseDistortion => PhaseDistortion::new(rate).map(Box::new).map(Self::PhaseDistortion),
+            Model::Waveshaping => Waveshaping::new(rate).map(Box::new).map(Self::Waveshaping),
+            Model::Additive => Additive::new(rate).map(Box::new).map(Self::Additive),
+            Model::Grain => Grain::new(rate).map(Box::new).map(Self::Grain),
+            Model::Wavetable => Wavetable::new(rate).map(Box::new).map(Self::Wavetable),
+            Model::Chord => Chord::new(rate).map(Box::new).map(Self::Chord),
+            Model::StringMachine => StringMachine::new(rate).map(Box::new).map(Self::StringMachine),
+            Model::Chiptune => Chiptune::new(rate).map(Box::new).map(Self::Chiptune),
         }
+    }
+
+    fn reset(&mut self, rate: u32) -> Option<()> {
+        match self {
+            Self::Analog(engine) => **engine = VirtualAnalog::new(rate)?,
+            Self::FeedbackFm(engine) => **engine = Fm::new(rate)?,
+            Self::PhaseDistortion(engine) => **engine = PhaseDistortion::new(rate)?,
+            Self::Waveshaping(engine) => **engine = Waveshaping::new(rate)?,
+            Self::Additive(engine) => **engine = Additive::new(rate)?,
+            Self::Grain(engine) => **engine = Grain::new(rate)?,
+            Self::Wavetable(engine) => **engine = Wavetable::new(rate)?,
+            Self::Chord(engine) => **engine = Chord::new(rate)?,
+            Self::StringMachine(engine) => **engine = StringMachine::new(rate)?,
+            Self::Chiptune(engine) => **engine = Chiptune::new(rate)?,
+        }
+        Some(())
     }
 
     fn render(&mut self, p: Parameters, main: &mut [f32], aux: &mut [f32]) -> Option<()> {
@@ -78,6 +104,25 @@ impl Engine {
             Self::Grain(engine) => engine.render(p, main, aux),
             Self::Wavetable(engine) => engine.render(p, main, aux),
             Self::Chord(engine) => engine.render(p, main, aux),
+            Self::StringMachine(engine) => engine.render(p, main, aux),
+            Self::Chiptune(engine) => engine.render(p, main, aux),
+        }
+    }
+}
+
+impl Model {
+    fn engine_bytes(self) -> usize {
+        match self {
+            Self::Analog => core::mem::size_of::<VirtualAnalog>(),
+            Self::FeedbackFm => core::mem::size_of::<Fm>(),
+            Self::PhaseDistortion => core::mem::size_of::<PhaseDistortion>(),
+            Self::Waveshaping => core::mem::size_of::<Waveshaping>(),
+            Self::Additive => core::mem::size_of::<Additive>(),
+            Self::Grain => core::mem::size_of::<Grain>(),
+            Self::Wavetable => core::mem::size_of::<Wavetable>(),
+            Self::Chord => core::mem::size_of::<Chord>(),
+            Self::StringMachine => core::mem::size_of::<StringMachine>(),
+            Self::Chiptune => core::mem::size_of::<Chiptune>(),
         }
     }
 }
@@ -97,7 +142,10 @@ impl Voice {
     fn tick(&mut self, p: Parameters) -> Option<(f32, f32)> {
         if matches!(
             self.engine,
-            Engine::Additive(_) | Engine::Wavetable(_) | Engine::Chord(_)
+            Engine::Additive(_)
+                | Engine::Wavetable(_)
+                | Engine::Chord(_)
+                | Engine::StringMachine(_)
         ) {
             // Fixed internal 12-frame cadence for block-rate spectral updates.
             // New parameters take effect at the next internal block boundary.
@@ -119,6 +167,7 @@ impl Voice {
 pub struct Instrument {
     model: Model,
     voices: [Option<Voice>; POLYPHONY],
+    parked: [Option<Engine>; POLYPHONY],
     base: [f32; 4],
     ramps: [Ramp; 4],
     offsets: [f32; 4],
@@ -131,6 +180,7 @@ impl Default for Instrument {
         Self {
             model: Model::Analog,
             voices: core::array::from_fn(|_| None),
+            parked: core::array::from_fn(|_| None),
             base,
             ramps: base.map(Ramp::new),
             offsets: [0.0; 4],
@@ -145,6 +195,11 @@ impl Instrument {
             model,
             ..Self::default()
         }
+    }
+
+    /// Fixed object plus all prepared heap payloads; excludes allocator metadata.
+    pub fn buffer_bytes(model: Model) -> u64 {
+        (core::mem::size_of::<Self>() + POLYPHONY * model.engine_bytes()) as u64
     }
 
     pub fn active_voices(&self) -> usize {
@@ -164,11 +219,8 @@ impl Instrument {
         }
         // Do not steal a held voice or introduce an abrupt output discontinuity.
         // Over-capacity notes are consumed without creating another voice.
-        let Some(slot) = self.voices.iter_mut().find(|v| v.is_none()) else {
+        let Some(index) = self.voices.iter().position(Option::is_none) else {
             return true;
-        };
-        let Some(engine) = Engine::new(self.model, self.rate) else {
-            return false;
         };
         let Some(mut envelope) = Adsr::new(AdsrConfig {
             attack: self.rate / 200,
@@ -178,8 +230,15 @@ impl Instrument {
         }) else {
             return false;
         };
+        let Some(mut engine) = self.parked[index].take() else {
+            return false;
+        };
+        if engine.reset(self.rate).is_none() {
+            self.parked[index] = Some(engine);
+            return false;
+        }
         envelope.note_on();
-        *slot = Some(Voice {
+        self.voices[index] = Some(Voice {
             engine,
             envelope,
             channel,
@@ -206,8 +265,16 @@ impl Processor for Instrument {
         if !(8_000..=192_000).contains(&config.sample_rate) || config.max_frames == 0 {
             return Err(PrepareError::InvalidConfig);
         }
+        let mut parked = core::array::from_fn(|_| None);
+        for slot in &mut parked {
+            *slot = Engine::new(self.model, config.sample_rate);
+            if slot.is_none() {
+                return Err(PrepareError::InvalidConfig);
+            }
+        }
         self.rate = config.sample_rate;
         self.voices = core::array::from_fn(|_| None);
+        self.parked = parked;
         self.ramps = self.base.map(Ramp::new);
         self.offsets.fill(0.0);
         Ok(())
@@ -265,7 +332,7 @@ impl Processor for Instrument {
             let [gain, harmonics, timbre, morph] = core::array::from_fn(|i| {
                 (self.ramps[i].tick() + self.offsets[i]).clamp(0.0, 1.0)
             });
-            for slot in &mut self.voices {
+            for (slot, parked) in self.voices.iter_mut().zip(&mut self.parked) {
                 if let Some(voice) = slot {
                     let level = voice.envelope.tick() * voice.velocity * gain / POLYPHONY as f32;
                     let p = Parameters {
@@ -279,7 +346,9 @@ impl Processor for Instrument {
                         *r += aux * level;
                     }
                     if voice.envelope.stage() == Stage::Idle {
-                        *slot = None;
+                        if let Some(released) = slot.take() {
+                            *parked = Some(released.engine);
+                        }
                     }
                 }
             }

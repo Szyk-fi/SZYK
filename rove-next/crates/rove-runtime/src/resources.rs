@@ -79,8 +79,11 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
         | crate::plaits_va_app::ADD_ID
         | crate::plaits_va_app::GRAIN_ID
         | crate::plaits_va_app::WT_ID
-        | crate::plaits_va_app::CHORD_ID => {
-            std::mem::size_of::<rove_audio::plaits_va::Instrument>() as u64
+        | crate::plaits_va_app::CHORD_ID
+        | crate::plaits_va_app::STRINGS_ID
+        | crate::plaits_va_app::CHIP_ID => {
+            crate::plaits_va_app::model_for_id(state.descriptor().id)
+                .map_or(0, rove_audio::plaits_va::Instrument::buffer_bytes)
         }
         crate::sample_app::ID => sample_bank_reservation_bytes(),
         _ => 0,

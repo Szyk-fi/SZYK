@@ -101,6 +101,8 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
         ("rove_grainlets", 1),
         ("rove_wave_atlas", 1),
         ("rove_chord", 1),
+        ("rove_string_machine", 1),
+        ("rove_chiptune", 1),
         ("rove_string", 1),
         ("rove_texture", 1),
         ("rove_morph", 1),

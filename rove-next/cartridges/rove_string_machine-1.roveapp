@@ -1,0 +1,41 @@
+ROVE-CARTRIDGE 2
+id rove_string_machine
+release 1
+host 1
+title ROVE String Machine
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+plaits_string_machine 1
+gain=0.6
+harmonics=0.95
+timbre=0.4
+morph=0.5
+ui
+ROVE-UI 4
+theme magenta
+widget gain knob
+widget harmonics knob
+widget timbre knob
+widget morph knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 610 221b13
+art line 80 350 920 350 665035
+art meter 90 100 90 500 ffd28d fft:5
+art meter 210 100 90 500 ffd28d fft:15
+art meter 330 100 90 500 ffd28d fft:30
+art meter 450 100 90 500 ffd28d fft:60
+art meter 570 100 90 500 ffd28d fft:120
+art meter 690 100 90 500 ffd28d fft:240
+art meter 810 100 90 500 ffd28d fft:400
+art bar 80 750 250 140 ffd28d harmonics
+art bar 375 750 250 140 ffd28d morph
+art meter 670 750 250 140 ffd28d peak
+page strings Strings
+control harmonics
+control timbre
+control morph
+control gain
+end
+end-ui

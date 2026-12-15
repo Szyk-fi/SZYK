@@ -51,7 +51,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | --- | --- | --- |
 | 0–1 | Virtual analog VCF, phase distortion | VCF pending; phase distortion dual-output DSP subset added |
 | 2–4 | Six-op FM (three banks) | MSFA exists; Plaits engine parity not established |
-| 5–7 | Wave terrain, string machine, chiptune | Terrain pending; string machine and chiptune DSP subsets |
+| 5–7 | Wave terrain, string machine, chiptune | Terrain pending; string machine and chiptune DSP/cartridge implementations |
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
@@ -181,6 +181,11 @@ and nes_triangle_oscillator.h: five hard-sync pulse voices, 32-step triangle
 bass with high-frequency crossfade, chord inversion, twelve clocked patterns
 and optional decay envelope. Explicit trigger API replaces firmware flags.
 Arpeggiator range changes clamp the flattened index, and random retry is
-bounded with per-instance state. These are intentional adaptations. Runtime
-registration and clock routing are pending; no independent C++ reference
-or Rust harness pass is claimed.
+bounded with per-instance state. These are intentional adaptations. ROVE String Machine and ROVE Chiptune release 1 are registered. String
+Machine uses the 12-frame internal control cadence. The chiptune cartridge
+currently exposes the unpatched chord path; external clock routing and decay
+controls are not yet exposed. All shared Plaits voice engines are now boxed
+and allocated in prepare, moved between parked and active slots without
+allocation or deallocation during note/render callbacks. Admission counts the
+fixed adapter and four model-specific heap payloads, excluding allocator
+metadata. No independent C++ reference or Rust harness pass is claimed.
