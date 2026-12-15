@@ -406,3 +406,20 @@ or hardware MIDI adapter is included yet. Tests cover voice lifecycle,
 model identity, rates, deterministic partitions and allocation-counter
 instrumentation. The native harness and hardware benchmarks have not
 been executed; the implementation remains a review candidate.
+
+## Modal cartridge registration (review candidate)
+
+The trusted runtime registers modal_instrument version 1 as a MIDI
+instrument. ROVE Modal release 1 has a synth icon and a single generic
+UI page for model, brightness, stereo spread and gain. Model local ID 3
+accepts the full index range 0..=2, with thresholds 0.5 and 1.5 selecting
+Wood, Metal and Air for future notes. It does not accept modulation.
+IDs 0/1/2 retain their normalized ranges and 5 ms smoothing. The factory
+restores settings before preparation. Existing active notes survive
+live model selection; a checkpoint does not serialize sounding voices.
+The package is data-only and can use the existing trusted installer.
+Tests cover schema, capabilities, settings roundtrip, instance
+independence and factory MIDI rendering. No custom visualizer, host
+launch test, device audio or hardware MIDI validation is claimed.
+Native quality gates remain unexecuted; no manifest dependency or
+harness changes.
