@@ -51,7 +51,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | --- | --- | --- |
 | 0–1 | Virtual analog VCF, phase distortion | VCF pending; phase distortion dual-output DSP subset added |
 | 2–4 | Six-op FM (three banks) | MSFA exists; Plaits engine parity not established |
-| 5–7 | Wave terrain, string machine, chiptune | Pending |
+| 5–7 | Wave terrain, string machine, chiptune | Terrain pending; string machine and chiptune DSP subsets |
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
@@ -168,3 +168,19 @@ reusable. The alternate compile-time chord bank and independent upstream
 reference renders are pending. ROVE Chord release 1 is registered, with
 four root-note instances (five internal chord voices each), fixed 12-frame
 control cadence, instance memory admission and mandatory catalogue coverage.
+
+### String machine and chiptune batch
+
+Pinned engine2/string_machine_engine.cc and fx/ensemble.h: eleven registrations,
+four divide-down chord voices, two dirty NaiveSvf low-pass filters, stereo
+crossmix, original six chorus taps and 1024-float delay memory. Chorus delay
+lengths retain source sample counts; LFO increments are sample-rate adjusted.
+
+Pinned engine2/chiptune_engine.cc, arpeggiator.h, super_square_oscillator.h
+and nes_triangle_oscillator.h: five hard-sync pulse voices, 32-step triangle
+bass with high-frequency crossfade, chord inversion, twelve clocked patterns
+and optional decay envelope. Explicit trigger API replaces firmware flags.
+Arpeggiator range changes clamp the flattened index, and random retry is
+bounded with per-instance state. These are intentional adaptations. Runtime
+registration and clock routing are pending; no independent C++ reference
+or Rust harness pass is claimed.
