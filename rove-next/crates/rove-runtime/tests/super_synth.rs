@@ -238,3 +238,37 @@ fn preview_layer_switch_does_not_replay_stale_chord() {
         .expect("string");
     assert!(string.6 > 0.0);
 }
+
+#[test]
+fn recovery_rejects_hidden_mixer_state() {
+    let f = Fixture::new(7);
+    for (id, level, mute, solo) in [
+        (5, 0.5, false, false),
+        (5, 1.0, true, false),
+        (0, 1.0, false, true),
+    ] {
+        let synth = SuperSynth::new(&f.registry, &f.store).expect("workspace");
+        let mut host = synth.into_host();
+        host.strip(id, level, mute, solo).expect("strip");
+        let altered = snapshot::encode(&host).expect("snapshot");
+        assert!(matches!(
+            SuperSynth::restore(&f.registry, &f.store, &altered),
+            Err(Error::InvalidWorkspace)
+        ));
+    }
+    // A real workspace uses the master and engine gain, not hidden strips.
+    let mut synth = SuperSynth::new(&f.registry, &f.store).expect("workspace");
+    synth
+        .set_layer_gain(&f.registry, Layer::Modal, 0.3)
+        .expect("layer gain");
+    synth
+        .set_macro(&f.registry, Macro::Master, 0.4)
+        .expect("master");
+    let saved = synth.snapshot().expect("snapshot");
+    let restored = SuperSynth::restore(&f.registry, &f.store, &saved).expect("restore");
+    assert_eq!(restored.host().master_level(), 0.4);
+    assert_eq!(
+        restored.host().state(0).expect("modal").get("gain"),
+        Some(0.3)
+    );
+}

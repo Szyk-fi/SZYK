@@ -298,21 +298,26 @@ impl SuperSynth {
 
     /// Restore exact releases and the fixed workspace topology. As with
     /// ordinary host recovery, subscriptions and sounding notes are off.
+    /// Reject hidden mixer state which this workspace cannot display or edit.
     pub fn restore(registry: &Registry, store: &Store, text: &str) -> Result<Self, Error> {
         let host = snapshot::decode(registry, store, text).map_err(Error::Snapshot)?;
         if host.instances().count() != PACKAGES.len()
             || !host.instances().zip(PACKAGES).enumerate().all(
-                |(index, ((id, p, running, ..), (name, release, engine)))| {
+                |(index, ((id, p, running, level, mute, solo, _), (name, release, engine)))| {
                     id == index as Id
                         && p.id() == name
                         && p.release() == release
                         && p.engine() == engine
                         && running
+                        && level == 1.0
+                        && !mute
+                        && !solo
                 },
             )
             || !host.audio_patches().eq(PATCHES)
             || host.modulations() != MODS
             || !host.monitors().all(|(id, direct, hear)| direct == (id == 5) && hear == Hear::Processed)
+            || host.rhythm_status().is_some()
             || host.master_level() > 1.0
         {
             return Err(Error::InvalidWorkspace);
