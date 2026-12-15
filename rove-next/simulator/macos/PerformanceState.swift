@@ -30,9 +30,9 @@ struct PerformanceState {
         }.joined(separator: ",")
     }
 
-    mutating func togglePad(_ key: Int) {
-        guard (0...127).contains(key) else { return }
-        if pads[key] != nil { pads.removeValue(forKey: key) } else { pads[key] = 110 }
+    mutating func togglePad(_ key: Int, velocity: UInt8 = 110) {
+        guard (0...127).contains(key), (1...127).contains(velocity) else { return }
+        if pads[key] != nil { pads.removeValue(forKey: key) } else { pads[key] = velocity }
     }
 
     /// Replace only the pad owner; keyboard and MIDI notes remain independent.

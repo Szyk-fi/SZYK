@@ -213,9 +213,14 @@ final class SessionStudioModel: ObservableObject {
         } catch { status = error.localizedDescription }
     }
 
-    func togglePad(_ key: Int) {
+    func togglePad(_ key: Int, velocity: UInt8 = 110) {
         guard running else { return }
-        performance.togglePad(key)
+        performance.togglePad(key, velocity: velocity)
+        publishNotes()
+    }
+
+    func setPad(_ key: Int, velocity: UInt8) {
+        guard running, performance.setPad(key, velocity: velocity) else { return }
         publishNotes()
     }
 
@@ -504,6 +509,8 @@ struct SessionStudio: View {
     @State private var fmCaptureName = ""
     @Environment(\.dismiss) private var dismiss
     @State private var surface = Surface.home
+    @State private var padVelocity = 110.0
+    @State private var latchedPads = true
     @State private var patchFrom = UInt64.max
     @State private var patchTo = UInt64.max
     @State private var modFrom: ModPort?
@@ -810,16 +817,34 @@ struct SessionStudio: View {
                     }.padding(10).background(Color(white: 0.09))
                 }.buttonStyle(.plain).disabled(!model.running || model.busy)
             }
+            HStack {
+                Toggle("LATCH", isOn: $latchedPads)
+                    .onChange(of: latchedPads) { _ in
+                        for key in 60..<76 { model.setPad(key, velocity: 0) }
+                    }
+                Text("VELOCITY \(Int(padVelocity))").monospacedDigit()
+                Slider(value: $padVelocity, in: 1...127, step: 1)
+            }.disabled(!model.running)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                 ForEach(60..<76, id: \.self) { key in
-                    Button { model.togglePad(key) } label: {
+                    if latchedPads {
+                        Button { model.togglePad(key, velocity: UInt8(padVelocity)) } label: {
                         Text("\(key)").font(.system(.headline, design: .monospaced))
                             .frame(maxWidth: .infinity, minHeight: 64)
                             .background(model.heldNotes[key] != nil ? Color.cyan.opacity(0.35) : Color(white: 0.12))
-                    }.buttonStyle(.plain)
+                        }.buttonStyle(.plain)
+                    } else {
+                        Text("\(key)").font(.system(.headline, design: .monospaced))
+                            .frame(maxWidth: .infinity, minHeight: 64)
+                            .background(model.heldNotes[key] != nil ? Color.cyan.opacity(0.35) : Color(white: 0.12))
+                            .gesture(DragGesture(minimumDistance: 0)
+                                .onChanged { _ in model.setPad(key, velocity: UInt8(padVelocity)) }
+                                .onEnded { _ in model.setPad(key, velocity: 0) })
+                            .onDisappear { model.setPad(key, velocity: 0) }
+                    }
                 }
             }.disabled(!model.running)
-            Text("Pads latch until tapped again. MIDI disconnect clears only MIDI notes. Suspend, restart or engine rebuild requires re-routing.")
+            Text("Latch mode holds pads until tapped again; momentary mode releases on pointer up. MIDI disconnect clears only MIDI notes. Suspend, restart or engine rebuild requires re-routing.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
