@@ -40,3 +40,4 @@ pub mod session;
 pub mod signal_apps;
 pub mod stream;
 pub mod stream_analysis;
+mod texture_app;
