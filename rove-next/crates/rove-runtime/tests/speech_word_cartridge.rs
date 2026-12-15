@@ -66,3 +66,36 @@ fn speech_word_cartridge_roundtrips_and_renders_in_isolation() {
     assert_eq!(l, [0.0; 128]);
     author::test(&registry, &restored).expect("isolated audition");
 }
+
+#[test]
+fn phrase_cartridge_roundtrips_with_its_own_version_and_asset_identity() {
+    let registry = builtins::registry().expect("registry");
+    let a = packet();
+    let phrase = speech_word::encode_phrase(&[(&a, 8), (&a, 0)]).expect("phrase");
+    let bytes = speech_word::decode_phrase(&phrase).expect("decode");
+    assert_eq!(bytes.first(), Some(&2));
+    assert!(speech_word::decode(&phrase).is_none());
+    assert!(speech_word::encode_phrase(&[(&a, 1)]).is_none());
+    assert!(speech_word::encode_phrase(&[(&a, 0); 17]).is_none());
+    let source = format!(
+        "ROVE-AUTHOR 1\nid phrase_test\nrelease 1\ntitle Phrase Test\nicon synth\nengine plaits_speech\ndefault harmonics=0.75\ndefault morph=0.2\nbank\n{phrase}"
+    );
+    let package = author::compile(&registry, &source).expect("compile");
+    let text = package.encode();
+    assert!(text.starts_with("ROVE-CARTRIDGE 8\n"));
+    assert!(text.contains("\nmode speech-phrase\n"));
+    let restored = Cartridge::decode(&registry, &text).expect("restore");
+    assert_eq!(restored.encode(), text);
+    let state = restored.launch();
+    let saved = preset::encode(&state);
+    assert!(saved.starts_with("ROVE-PRESET 7\n"));
+    let decoded = preset::decode(&registry, &saved).expect("preset");
+    assert_eq!(decoded.bank_source(), Some(phrase.as_str()));
+    assert!(preset::decode(&registry, &saved.replace("ROVE-PRESET 7", "ROVE-PRESET 5")).is_err());
+    let downgraded = text.replace("ROVE-CARTRIDGE 8", "ROVE-CARTRIDGE 6")
+        .replace("mode speech-phrase", "mode speech-word");
+    assert!(Cartridge::decode(&registry, &downgraded).is_err());
+    assert!(registry.defaults("plaits_wavetable").and_then(|s| s.with_bank(&phrase)).is_err());
+    let report = author::test(&registry, &restored).expect("isolated audition");
+    assert!(report.peak > 0.0);
+}
