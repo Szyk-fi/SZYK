@@ -1,0 +1,53 @@
+ROVE-CARTRIDGE 2
+id rove_morph
+release 1
+host 1
+title ROVE Morph
+icon delay
+layout both
+mode builtin
+ROVE-PRESET 1
+morph_effect 1
+mode=1
+depth=1
+frequency=110
+harmonics=0.7
+attack=5
+release=80
+mix=0.5
+gain=0.8
+ui
+ROVE-UI 4
+theme amber
+widget mode slider
+widget depth knob
+widget frequency knob
+widget harmonics knob
+widget attack knob
+widget release knob
+widget mix knob
+widget gain knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 610 19140f
+art line 80 350 920 350 60482e
+art meter 90 100 90 500 ffb45c fft:5
+art meter 210 100 90 500 ffb45c fft:15
+art meter 330 100 90 500 ffb45c fft:30
+art meter 450 100 90 500 ffb45c fft:60
+art meter 570 100 90 500 ffb45c fft:120
+art meter 690 100 90 500 ffb45c fft:240
+art meter 810 100 90 500 ffb45c fft:400
+art bar 80 750 250 140 ffb45c mode
+art bar 375 750 250 140 ffb45c depth
+art meter 670 750 250 140 ffe6bf peak
+page morph Morph
+control mode
+control depth
+control frequency
+control harmonics
+control attack
+control release
+control mix
+control gain
+end
+end-ui
