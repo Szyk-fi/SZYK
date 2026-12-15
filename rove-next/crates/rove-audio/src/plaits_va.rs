@@ -345,7 +345,10 @@ impl Processor for Instrument {
                         *l += main * level * tail;
                         *r += aux * level * tail;
                     }
-                    if finished {
+                    let word_finished = voice.cursor == ADDITIVE_BLOCK
+                        && !voice.pending_strike
+                        && voice.engine.word_complete();
+                    if finished || word_finished {
                         if let Some(released) = slot.take() {
                             *parked = Some(released.engine);
                         }
