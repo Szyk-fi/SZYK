@@ -18,6 +18,7 @@ pub mod fm_store;
 mod foundry_app;
 mod foundry_lanes_app;
 mod foundry_spatial_app;
+pub mod gpu_budget;
 pub mod host_transport;
 pub mod launcher;
 pub mod launcher_view;
@@ -46,7 +47,6 @@ pub mod stream_analysis;
 mod string_app;
 pub mod super_synth;
 mod texture_app;
-pub mod virtual_input;
 pub mod virtual_device;
+pub mod virtual_input;
 
-pub mod gpu_budget;

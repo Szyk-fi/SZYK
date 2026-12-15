@@ -18,8 +18,9 @@ use std::{
 
 mod fm;
 mod modulation;
-mod peripheral;
 mod monitor;
+mod peripheral;
+mod virtual_gpu;
 mod performance;
 pub mod rhythm;
 mod routing;
@@ -73,6 +74,7 @@ pub struct Host {
     audio_patches: BTreeSet<(Id, Id)>,
     modulations: Vec<Modulation>,
     hand: peripheral::HandRoutes,
+    gpu: crate::gpu_budget::SurfacePool,
     render_order: Vec<Id>,
     rhythm: Option<rhythm::Binding>,
 }
@@ -93,6 +95,7 @@ impl Host {
             audio_patches: BTreeSet::new(),
             modulations: Vec::new(),
             hand: peripheral::HandRoutes::default(),
+            gpu: crate::gpu_budget::SurfacePool::default(),
             render_order: Vec::new(),
             rhythm: None,
         })
@@ -122,33 +125,6 @@ impl Host {
 
     pub fn state(&self, id: Id) -> Option<&State> {
         self.instances.get(&id).map(|i| &i.state)
-    }
-
-    pub fn program_usage(&self) -> Result<usize, Error> {
-        Ok(self.resource_usage()?.instructions_per_frame)
-    }
-
-    /// Active interpreted workload; suspended instances do not consume it.
-    pub fn resource_usage(&self) -> Result<resources::Reservation, Error> {
-        resources::account(
-            self.instances
-                .values()
-                .filter(|i| i.engine.is_some())
-                .map(|i| &i.state),
-        )
-        .map_err(Error::Resources)
-    }
-
-    fn admit(&self, candidate: &State) -> Result<(), Error> {
-        resources::admit(
-            self.instances
-                .values()
-                .filter(|i| i.engine.is_some())
-                .map(|i| &i.state)
-                .chain(std::iter::once(candidate)),
-        )
-        .map(|_| ())
-        .map_err(Error::Resources)
     }
 
     fn insert(

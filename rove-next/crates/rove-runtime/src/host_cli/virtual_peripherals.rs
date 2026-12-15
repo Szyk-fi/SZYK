@@ -41,13 +41,16 @@ pub fn command(peripherals: &mut Peripherals, host: &mut Host, line: &str) -> Re
             .map_err(error)?,
         ["device", "detach", slot] => {
             let slot: usize = number(slot)?;
-            device.detach(slot).map_err(error)?;
+            // Retain identity and ownership if any live reset is rejected.
+            let mut candidate = device.clone();
+            candidate.detach(slot).map_err(error)?;
             for route in routes.iter().filter(|r| r.slot == slot) {
                 // A closed or suspended target has no live signal to reset.
                 if host.instances().any(|(id, _, running, ..)| id == route.target && running) {
                     host.signal(route.target, &route.port, 0.0).map_err(error)?;
                 }
             }
+            *device = candidate;
             routes.retain(|r| r.slot != slot);
         }
         ["device", "slot-signal", slot, identity, target, port, value] => {
@@ -72,9 +75,20 @@ pub fn command(peripherals: &mut Peripherals, host: &mut Host, line: &str) -> Re
             }
             host.signal(target, port, value).map_err(error)?;
             if new_route {
-                routes.push(Route { slot, target, port: (*port).into() });
+                routes.push(Route {
+                    slot,
+                    target,
+                    port: (*port).into(),
+                });
             }
         }
+        ["device", "gpu-allocate", id, width, height, buffers] => host
+            .gpu_allocate(number(id)?, number(width)?, number(height)?, number(buffers)?)
+            .map_err(error)?,
+        ["device", "gpu-clear", id, byte] => host
+            .gpu_clear(number(id)?, number(byte)?)
+            .map_err(error)?,
+        ["device", "gpu-release", id] => host.gpu_release(number(id)?).map_err(error)?,
         ["device", "status"] => {
             let hand = device
                 .hand_mm()

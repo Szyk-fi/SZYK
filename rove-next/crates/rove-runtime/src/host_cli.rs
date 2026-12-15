@@ -6,14 +6,14 @@ use rove_runtime::{
     launcher_view::Orientation,
     mobile_shell::Shell,
     registry::Registry,
-    resources::MAX_PROGRAM_INSTRUCTIONS,
 };
-use rove_sdk::{app::valid_id, midi::NoteEvent, TARGET};
+use rove_sdk::{app::valid_id, midi::NoteEvent};
 use std::{
     io::{self, BufRead, Read, Write},
     path::Path,
 };
 
+mod diagnostics;
 mod fm_capture;
 mod fm_load;
 mod modulation_catalog;
@@ -174,24 +174,8 @@ fn command(
             .map_err(error)?,
         ["master", level] => host.master(number(level)?).map_err(error)?,
         ["master-level"] => return Ok(format!("master {}", host.master_level())),
-        ["resource-detail"] => {
-            let usage = host.resource_usage().map_err(error)?;
-            return Ok(format!(
-                "resource-detail {} {} {} {} {} {}",
-                usage.ram_bytes,
-                rove_core::device::RAM_BYTES,
-                usage.gpu_bytes,
-                rove_core::device::GPU_LAB_BYTES,
-                usage.instructions_per_frame,
-                MAX_PROGRAM_INSTRUCTIONS
-            ));
-        }
-        ["resources"] => {
-            return Ok(format!(
-                "resources {} {}",
-                host.program_usage().map_err(error)?,
-                MAX_PROGRAM_INSTRUCTIONS
-            ))
+        ["resource-detail" | "resources"] => {
+            return diagnostics::command(host, meter, &fields);
         }
         ["checkpoint", id, label] if valid_id(label) => {
             host.checkpoint(
@@ -311,46 +295,8 @@ fn command(
             .action(host, registry, number(generation)?, action)
             .map_err(error)?,
         ["visual"] => return shell.visual(host).map_err(error),
-        ["audio-timing"] => return Ok(meter.timing_reply()),
-        ["telemetry"] => return meter.reply().ok_or_else(|| "analysis unavailable".into()),
-        ["render-pcm"] => {
-            return rove_runtime::host_transport::pcm_with_meter(host, meter).map_err(error)
-        }
-        ["render"] => {
-            let mut l = [0.0; TARGET.max_frames];
-            let mut r = [0.0; TARGET.max_frames];
-            host.render(&mut l, &mut r).map_err(error)?;
-            let peak = l.iter().chain(&r).fold(0.0_f32, |p, v| p.max(v.abs()));
-            return Ok(format!("peak {peak}"));
-        }
-        ["state", id] => {
-            use std::fmt::Write as _;
-            let state = host.state(number(id)?).ok_or("unknown instance")?;
-            let mut result = String::from("state");
-            for control in rove_runtime::launcher_view::controls(state) {
-                let _ = write!(result, " {}={}", control.id, control.normalized);
-            }
-            return Ok(result);
-        }
-        ["list"] => {
-            use std::fmt::Write as _;
-            let mut result = String::new();
-            for (id, package, running, level, mute, solo, peak) in host.instances() {
-                let _ = write!(
-                    result,
-                    " {id}:{}:{}:{}:{level}:{}:{}:{peak}",
-                    package.id(),
-                    package.release(),
-                    u8::from(running),
-                    u8::from(mute),
-                    u8::from(solo)
-                );
-            }
-            return Ok(format!(
-                "focus {}{result}",
-                host.focus()
-                    .map_or_else(|| "-".to_owned(), |id| id.to_string())
-            ));
+        ["audio-timing" | "telemetry" | "render-pcm" | "render" | "list"] | ["state", _] => {
+            return diagnostics::command(host, meter, &fields);
         }
         _ => return Err("invalid command".into()),
     }
@@ -409,6 +355,11 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
                 line,
             )
         };
+        if reply.is_ok()
+            && matches!(line.split_ascii_whitespace().next(), Some("load-session" | "load-recovery"))
+        {
+            device = virtual_peripherals::Peripherals::default();
+        }
         match reply {
             Ok(reply) => writeln!(output, "ok {reply}"),
             Err(e) => writeln!(output, "error {}", e.replace(['\n', '\r'], " ")),
