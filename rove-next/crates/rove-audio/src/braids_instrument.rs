@@ -82,29 +82,18 @@ impl Instrument {
     fn start(&mut self, channel: u8, key: u8, velocity: u8) -> bool {
         let selected = self
             .voices
-            .iter_mut()
-            .find(|v| v.active && v.channel == channel && v.key == key);
-        let voice = if let Some(voice) = selected {
-            voice
-        } else {
-            let Some(index) = self
-                .voices
-                .iter()
-                .position(|v| !v.active)
-                .or_else(|| {
-                    self.voices
-                        .iter()
-                        .enumerate()
-                        .min_by_key(|(_, v)| (v.held, v.age))
-                        .map(|(i, _)| i)
-                })
-            else {
-                return false;
-            };
-            let Some(voice) = self.voices.get_mut(index) else {
-                return false;
-            };
-            voice
+            .iter()
+            .position(|v| v.active && v.channel == channel && v.key == key)
+            .or_else(|| self.voices.iter().position(|v| !v.active))
+            .or_else(|| {
+                self.voices
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, v)| (v.held, v.age))
+                    .map(|(index, _)| index)
+            });
+        let Some(voice) = selected.and_then(|i| self.voices.get_mut(i)) else {
+            return false;
         };
         self.age = self.age.saturating_add(1);
         *voice = Voice {
