@@ -79,6 +79,7 @@ struct AuthorDraft {
     var order: [String] = []
     var artworkText = ""
     var programText = ""
+    var bankText = ""
     private var nextPage = 1
     private var nextAction = 1
 
@@ -96,6 +97,7 @@ struct AuthorDraft {
         theme = nil
         widgets = [:]
         artworkText = ""
+        bankText = ""
         programText = engine.id == "program_stereo" ? "ROVE-DSP 1\ncopy 0 0\nout 0 1" : ""
         order = engine.parameters.map(\.id)
         nextPage = 1
@@ -159,6 +161,10 @@ struct AuthorDraft {
                   !code.contains(where: { $0 == "ui" || $0 == "dsp" || $0.isEmpty }) else { return nil }
             lines += ["dsp"] + code
         } else if !programText.isEmpty { return nil }
+        if !bankText.isEmpty {
+            guard programText.isEmpty, let bank = AuthorAsset.decode(bankText, engine: engine.id) else { return nil }
+            lines += ["bank", bank.header, bank.hex]
+        }
         let validKeys = Set(engine.parameters.map(\.id))
         guard Set(order) == validKeys, order.count == validKeys.count,
               Set(pages.map(\.id)).count == pages.count,
@@ -200,4 +206,63 @@ struct AuthorDraft {
         let result = lines.joined(separator: "\n") + "\n"
         return result.utf8.count <= 65536 ? result : nil
     }
+}
+
+struct AuthorAsset {
+    let header: String
+    var bytes: [UInt8]
+
+    static func headers(_ engine: String) -> [String] {
+        switch engine {
+        case "plaits_wavetable": return ["ROVE-WAVETABLE 1"]
+        case "plaits_terrain": return ["ROVE-TERRAIN 1"]
+        case "plaits_speech": return ["ROVE-LPC-WORD 1", "ROVE-LPC-PHRASE 1"]
+        case "plaits_six_bass", "plaits_six_keys", "plaits_six_texture": return ["ROVE-FM-BANK 1"]
+        default: return []
+        }
+    }
+
+    static func decode(_ text: String, engine: String) -> AuthorAsset? {
+        guard text.utf8.count <= 16416 else { return nil }
+        var lines = text.components(separatedBy: "\n")
+        if lines.last == "" { lines.removeLast() }
+        guard lines.count == 2, headers(engine).contains(lines[0]) else { return nil }
+        let hex = Array(lines[1].utf8)
+        guard !hex.isEmpty, hex.count.isMultiple(of: 2) else { return nil }
+        let count = hex.count / 2
+        switch lines[0] {
+        case "ROVE-WAVETABLE 1": guard count == 8192 else { return nil }
+        case "ROVE-TERRAIN 1": guard count == 4096 else { return nil }
+        case "ROVE-FM-BANK 1": guard count == 4104 else { return nil }
+        default: guard count <= 2048 else { return nil }
+        }
+        func nibble(_ byte: UInt8) -> UInt8? {
+            switch byte {
+            case 48...57: return byte - 48
+            case 65...70: return byte - 55
+            case 97...102: return byte - 87
+            default: return nil
+            }
+        }
+        var data: [UInt8] = []
+        data.reserveCapacity(count)
+        for i in stride(from: 0, to: hex.count, by: 2) {
+            guard let a = nibble(hex[i]), let b = nibble(hex[i + 1]) else { return nil }
+            data.append(a * 16 + b)
+        }
+        return AuthorAsset(header: lines[0], bytes: data)
+    }
+
+    var hex: String {
+        let digits = Array("0123456789abcdef".utf8)
+        var result: [UInt8] = []
+        result.reserveCapacity(bytes.count * 2)
+        for byte in bytes {
+            result.append(digits[Int(byte >> 4)])
+            result.append(digits[Int(byte & 15)])
+        }
+        return String(decoding: result, as: UTF8.self)
+    }
+
+    var text: String { header + "\n" + hex + "\n" }
 }
