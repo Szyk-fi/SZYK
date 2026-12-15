@@ -37,6 +37,7 @@ mod modal_app;
 mod morph_app;
 pub mod patch;
 pub mod pcm_queue;
+mod peaks_app;
 mod phase_app;
 mod plaits_va_app;
 pub mod preset;
