@@ -1,0 +1,114 @@
+//! Model-specific prepared engine storage and dispatch.
+use super::Model;
+use rove_dsp::plaits::{
+        additive::Additive,
+        chiptune::Chiptune,
+        chord::Chord,
+        fm::Fm,
+        grain::Grain,
+        noise::Noise,
+        particle::Particles,
+        phase_distortion::PhaseDistortion,
+        string_machine::StringMachine,
+        swarm::Swarm,
+        virtual_analog::{Parameters, VirtualAnalog},
+        waveshaping::Waveshaping,
+        wavetable::Wavetable,
+    };
+
+// Engines are allocated exclusively during prepare, then moved between active
+// and parked slots. Note handling and audio callbacks do not allocate or free.
+pub(super) enum Engine {
+    Analog(Box<VirtualAnalog>),
+    FeedbackFm(Box<Fm>),
+    PhaseDistortion(Box<PhaseDistortion>),
+    Waveshaping(Box<Waveshaping>),
+    Additive(Box<Additive>),
+    Grain(Box<Grain>),
+    Wavetable(Box<Wavetable>),
+    Chord(Box<Chord>),
+    StringMachine(Box<StringMachine>),
+    Chiptune(Box<Chiptune>),
+    Particles(Box<Particles>),
+    Noise(Box<Noise>),
+    Swarm(Box<Swarm>),
+}
+
+impl Engine {
+    pub(super) fn new(model: Model, rate: u32) -> Option<Self> {
+        match model {
+            Model::Analog => VirtualAnalog::new(rate).map(Box::new).map(Self::Analog),
+            Model::FeedbackFm => Fm::new(rate).map(Box::new).map(Self::FeedbackFm),
+            Model::PhaseDistortion => PhaseDistortion::new(rate)
+                .map(Box::new)
+                .map(Self::PhaseDistortion),
+            Model::Waveshaping => Waveshaping::new(rate).map(Box::new).map(Self::Waveshaping),
+            Model::Additive => Additive::new(rate).map(Box::new).map(Self::Additive),
+            Model::Grain => Grain::new(rate).map(Box::new).map(Self::Grain),
+            Model::Wavetable => Wavetable::new(rate).map(Box::new).map(Self::Wavetable),
+            Model::Chord => Chord::new(rate).map(Box::new).map(Self::Chord),
+            Model::StringMachine => StringMachine::new(rate).map(Box::new).map(Self::StringMachine),
+            Model::Chiptune => Chiptune::new(rate).map(Box::new).map(Self::Chiptune),
+            Model::Particles => Particles::new(rate).map(Box::new).map(Self::Particles),
+            Model::Noise => Noise::new(rate).map(Box::new).map(Self::Noise),
+            Model::Swarm => Swarm::new(rate).map(Box::new).map(Self::Swarm),
+        }
+    }
+
+    pub(super) fn reset(&mut self, rate: u32) -> Option<()> {
+        match self {
+            Self::Analog(engine) => **engine = VirtualAnalog::new(rate)?,
+            Self::FeedbackFm(engine) => **engine = Fm::new(rate)?,
+            Self::PhaseDistortion(engine) => **engine = PhaseDistortion::new(rate)?,
+            Self::Waveshaping(engine) => **engine = Waveshaping::new(rate)?,
+            Self::Additive(engine) => **engine = Additive::new(rate)?,
+            Self::Grain(engine) => **engine = Grain::new(rate)?,
+            Self::Wavetable(engine) => **engine = Wavetable::new(rate)?,
+            Self::Chord(engine) => **engine = Chord::new(rate)?,
+            Self::StringMachine(engine) => **engine = StringMachine::new(rate)?,
+            Self::Chiptune(engine) => **engine = Chiptune::new(rate)?,
+            Self::Particles(engine) => **engine = Particles::new(rate)?,
+            Self::Noise(engine) => **engine = Noise::new(rate)?,
+            Self::Swarm(engine) => **engine = Swarm::new(rate)?,
+        }
+        Some(())
+    }
+
+    pub(super) fn render(&mut self, p: Parameters, main: &mut [f32], aux: &mut [f32]) -> Option<()> {
+        match self {
+            Self::Analog(engine) => engine.render(p, main, aux),
+            Self::FeedbackFm(engine) => engine.render(p, main, aux),
+            Self::PhaseDistortion(engine) => engine.render(p, main, aux),
+            Self::Waveshaping(engine) => engine.render(p, main, aux),
+            Self::Additive(engine) => engine.render(p, main, aux),
+            Self::Grain(engine) => engine.render(p, main, aux),
+            Self::Wavetable(engine) => engine.render(p, main, aux),
+            Self::Chord(engine) => engine.render(p, main, aux),
+            Self::StringMachine(engine) => engine.render(p, main, aux),
+            Self::Chiptune(engine) => engine.render(p, main, aux),
+            Self::Particles(engine) => engine.render(p, main, aux),
+            Self::Noise(engine) => engine.render(p, main, aux),
+            Self::Swarm(engine) => engine.render(p, main, aux),
+        }
+    }
+}
+
+impl Model {
+    pub(super) fn engine_bytes(self) -> usize {
+        match self {
+            Self::Analog => core::mem::size_of::<VirtualAnalog>(),
+            Self::FeedbackFm => core::mem::size_of::<Fm>(),
+            Self::PhaseDistortion => core::mem::size_of::<PhaseDistortion>(),
+            Self::Waveshaping => core::mem::size_of::<Waveshaping>(),
+            Self::Additive => core::mem::size_of::<Additive>(),
+            Self::Grain => core::mem::size_of::<Grain>(),
+            Self::Wavetable => core::mem::size_of::<Wavetable>(),
+            Self::Chord => core::mem::size_of::<Chord>(),
+            Self::StringMachine => core::mem::size_of::<StringMachine>(),
+            Self::Chiptune => core::mem::size_of::<Chiptune>(),
+            Self::Particles => core::mem::size_of::<Particles>(),
+            Self::Noise => core::mem::size_of::<Noise>(),
+            Self::Swarm => core::mem::size_of::<Swarm>(),
+        }
+    }
+}

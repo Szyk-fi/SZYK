@@ -3,21 +3,13 @@
 //! MAIN and AUX use separate output planes; StringMachine is stereo.
 use rove_dsp::{
     envelope::{Adsr, AdsrConfig, Stage},
-    plaits::{
-        additive::Additive,
-        chiptune::Chiptune,
-        chord::Chord,
-        fm::Fm,
-        grain::Grain,
-        phase_distortion::PhaseDistortion,
-        string_machine::StringMachine,
-        virtual_analog::{Parameters, VirtualAnalog},
-        waveshaping::Waveshaping,
-        wavetable::Wavetable,
-    },
+    plaits::virtual_analog::Parameters,
     Ramp,
 };
 use rove_sdk::{midi::NoteEvent, AudioConfig, PrepareError, Processor};
+
+mod engine;
+use engine::Engine;
 
 pub const POLYPHONY: usize = 4;
 const ADDITIVE_BLOCK: usize = 12;
@@ -45,86 +37,9 @@ pub enum Model {
     Chord,
     StringMachine,
     Chiptune,
-}
-
-// Engines are allocated exclusively during prepare, then moved between active
-// and parked slots. Note handling and audio callbacks do not allocate or free.
-enum Engine {
-    Analog(Box<VirtualAnalog>),
-    FeedbackFm(Box<Fm>),
-    PhaseDistortion(Box<PhaseDistortion>),
-    Waveshaping(Box<Waveshaping>),
-    Additive(Box<Additive>),
-    Grain(Box<Grain>),
-    Wavetable(Box<Wavetable>),
-    Chord(Box<Chord>),
-    StringMachine(Box<StringMachine>),
-    Chiptune(Box<Chiptune>),
-}
-
-impl Engine {
-    fn new(model: Model, rate: u32) -> Option<Self> {
-        match model {
-            Model::Analog => VirtualAnalog::new(rate).map(Box::new).map(Self::Analog),
-            Model::FeedbackFm => Fm::new(rate).map(Box::new).map(Self::FeedbackFm),
-            Model::PhaseDistortion => PhaseDistortion::new(rate).map(Box::new).map(Self::PhaseDistortion),
-            Model::Waveshaping => Waveshaping::new(rate).map(Box::new).map(Self::Waveshaping),
-            Model::Additive => Additive::new(rate).map(Box::new).map(Self::Additive),
-            Model::Grain => Grain::new(rate).map(Box::new).map(Self::Grain),
-            Model::Wavetable => Wavetable::new(rate).map(Box::new).map(Self::Wavetable),
-            Model::Chord => Chord::new(rate).map(Box::new).map(Self::Chord),
-            Model::StringMachine => StringMachine::new(rate).map(Box::new).map(Self::StringMachine),
-            Model::Chiptune => Chiptune::new(rate).map(Box::new).map(Self::Chiptune),
-        }
-    }
-
-    fn reset(&mut self, rate: u32) -> Option<()> {
-        match self {
-            Self::Analog(engine) => **engine = VirtualAnalog::new(rate)?,
-            Self::FeedbackFm(engine) => **engine = Fm::new(rate)?,
-            Self::PhaseDistortion(engine) => **engine = PhaseDistortion::new(rate)?,
-            Self::Waveshaping(engine) => **engine = Waveshaping::new(rate)?,
-            Self::Additive(engine) => **engine = Additive::new(rate)?,
-            Self::Grain(engine) => **engine = Grain::new(rate)?,
-            Self::Wavetable(engine) => **engine = Wavetable::new(rate)?,
-            Self::Chord(engine) => **engine = Chord::new(rate)?,
-            Self::StringMachine(engine) => **engine = StringMachine::new(rate)?,
-            Self::Chiptune(engine) => **engine = Chiptune::new(rate)?,
-        }
-        Some(())
-    }
-
-    fn render(&mut self, p: Parameters, main: &mut [f32], aux: &mut [f32]) -> Option<()> {
-        match self {
-            Self::Analog(engine) => engine.render(p, main, aux),
-            Self::FeedbackFm(engine) => engine.render(p, main, aux),
-            Self::PhaseDistortion(engine) => engine.render(p, main, aux),
-            Self::Waveshaping(engine) => engine.render(p, main, aux),
-            Self::Additive(engine) => engine.render(p, main, aux),
-            Self::Grain(engine) => engine.render(p, main, aux),
-            Self::Wavetable(engine) => engine.render(p, main, aux),
-            Self::Chord(engine) => engine.render(p, main, aux),
-            Self::StringMachine(engine) => engine.render(p, main, aux),
-            Self::Chiptune(engine) => engine.render(p, main, aux),
-        }
-    }
-}
-
-impl Model {
-    fn engine_bytes(self) -> usize {
-        match self {
-            Self::Analog => core::mem::size_of::<VirtualAnalog>(),
-            Self::FeedbackFm => core::mem::size_of::<Fm>(),
-            Self::PhaseDistortion => core::mem::size_of::<PhaseDistortion>(),
-            Self::Waveshaping => core::mem::size_of::<Waveshaping>(),
-            Self::Additive => core::mem::size_of::<Additive>(),
-            Self::Grain => core::mem::size_of::<Grain>(),
-            Self::Wavetable => core::mem::size_of::<Wavetable>(),
-            Self::Chord => core::mem::size_of::<Chord>(),
-            Self::StringMachine => core::mem::size_of::<StringMachine>(),
-            Self::Chiptune => core::mem::size_of::<Chiptune>(),
-        }
-    }
+    Swarm,
+    Noise,
+    Particles,
 }
 
 struct Voice {
@@ -146,6 +61,9 @@ impl Voice {
                 | Engine::Wavetable(_)
                 | Engine::Chord(_)
                 | Engine::StringMachine(_)
+                | Engine::Swarm(_)
+                | Engine::Noise(_)
+                | Engine::Particles(_)
         ) {
             // Fixed internal 12-frame cadence for block-rate spectral updates.
             // New parameters take effect at the next internal block boundary.

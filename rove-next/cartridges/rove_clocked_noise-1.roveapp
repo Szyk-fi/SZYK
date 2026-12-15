@@ -1,0 +1,41 @@
+ROVE-CARTRIDGE 2
+id rove_clocked_noise
+release 1
+host 1
+title ROVE Noise
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+plaits_noise 1
+gain=0.6
+harmonics=0.5
+timbre=0.85
+morph=0.4
+ui
+ROVE-UI 4
+theme magenta
+widget gain knob
+widget harmonics knob
+widget timbre knob
+widget morph knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 610 242014
+art line 80 350 920 350 665a32
+art meter 90 100 90 500 f8ecaa fft:5
+art meter 210 100 90 500 f8ecaa fft:15
+art meter 330 100 90 500 f8ecaa fft:30
+art meter 450 100 90 500 f8ecaa fft:60
+art meter 570 100 90 500 f8ecaa fft:120
+art meter 690 100 90 500 f8ecaa fft:240
+art meter 810 100 90 500 f8ecaa fft:400
+art bar 80 750 250 140 f8ecaa harmonics
+art bar 375 750 250 140 f8ecaa morph
+art meter 670 750 250 140 f8ecaa peak
+page noise Noise
+control harmonics
+control timbre
+control morph
+control gain
+end
+end-ui

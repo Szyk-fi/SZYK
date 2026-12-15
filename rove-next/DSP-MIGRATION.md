@@ -55,7 +55,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
-| 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP subsets; string and modal pending |
+| 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; string and modal pending |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
 
 The sine batch preserves all 641 explicit binary32 samples from
@@ -208,3 +208,13 @@ and diffuser.h. The diffuser keeps 8192 signed 12-bit-scaled storage samples,
 source delay lengths and the 32-sample cosine control cadence; LFO rate is
 adapted to configured sample rate. Random state is local and density/cutoff
 are bounded. Runtime integration and reference comparisons remain pending.
+
+### Stochastic cartridge integration
+
+ROVE Swarm, ROVE Noise and ROVE Particles release 1 are registered and included
+in catalogue qualification. All three render on the fixed 12-frame internal
+cadence, use prepared model-specific storage, and count the complete particle
+diffuser payload in admission. The adapter dispatch is split into its own
+module to preserve the source-size ratchet. The cartridges expose continuous
+(unpatched) synthesis; burst, sync and clock routing remain DSP-level APIs.
+Determinism/partition and output-energy regression tests are added but not run.
