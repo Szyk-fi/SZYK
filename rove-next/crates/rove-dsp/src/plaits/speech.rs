@@ -41,6 +41,7 @@ pub struct Speech {
     naive: Naive,
     sam: Sam,
     lpc: Controller,
+    word: Option<word::Player>,
 }
 
 impl Speech {
@@ -53,7 +54,28 @@ impl Speech {
             naive: Naive::new(rate)?,
             sam: Sam::new(rate),
             lpc: Controller::default(),
+            word: None,
         })
+    }
+
+    /// Install already-decoded speech data outside audio processing.
+    pub fn set_word(&mut self, data: word::Word) -> Option<()> {
+        self.word = Some(word::Player::new(self.rate, data)?);
+        Some(())
+    }
+
+    /// Reset oscillator state but keep the prepared word asset.
+    pub fn reset(&mut self, rate: u32) -> Option<()> {
+        if rate != self.rate {
+            return None;
+        }
+        self.naive = Naive::new(rate)?;
+        self.sam = Sam::new(rate);
+        self.lpc = Controller::default();
+        if let Some(player) = &mut self.word {
+            player.stop();
+        }
+        Some(())
     }
 
     pub fn render_triggered(
@@ -65,6 +87,21 @@ impl Speech {
     ) -> Option<()> {
         if !valid(p) || out.len() != aux.len() || out.is_empty() || out.len() > 128 {
             return None;
+        }
+        if let Some(player) = &mut self.word {
+            if trigger {
+                player.trigger();
+            }
+            return player.render(
+                word::Controls {
+                    pitch: (p.note - 43.349_957).clamp(-48.0, 48.0),
+                    formant: (p.timbre - 0.5) * 36.0,
+                    speed: 0.25 + 3.75 * p.morph,
+                    prosody: p.harmonics,
+                },
+                out,
+                aux,
+            );
         }
         let f = note_frequency(p.note, self.rate)?;
         let group = p.harmonics * 2.0;
