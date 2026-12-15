@@ -17,6 +17,8 @@ use rove_dsp::plaits::{
     string_machine::StringMachine,
     swarm::Swarm,
     virtual_analog::{Parameters, VirtualAnalog},
+    virtual_analog_vcf::VirtualAnalogVcf,
+    wave_terrain::WaveTerrain,
     waveshaping::Waveshaping,
     wavetable::Wavetable,
 };
@@ -40,6 +42,8 @@ pub(super) enum Engine {
     Modal(Box<Modal>),
     PhysicalString(Box<StringEngine>),
     BassDrum(Box<BassDrum>),
+    WaveTerrain(Box<WaveTerrain>),
+    AnalogVcf(Box<VirtualAnalogVcf>),
     HiHat(Box<HiHat>),
     SnareDrum(Box<SnareDrum>),
 }
@@ -65,6 +69,8 @@ impl Engine {
             Model::Modal => Modal::new(rate).map(Box::new).map(Self::Modal),
             Model::PhysicalString => StringEngine::new(rate).map(Box::new).map(Self::PhysicalString),
             Model::BassDrum => BassDrum::new(rate).map(Box::new).map(Self::BassDrum),
+            Model::WaveTerrain => WaveTerrain::new(rate).map(Box::new).map(Self::WaveTerrain),
+            Model::AnalogVcf => VirtualAnalogVcf::new(rate).map(Box::new).map(Self::AnalogVcf),
             Model::HiHat => HiHat::new(rate).map(Box::new).map(Self::HiHat),
             Model::SnareDrum => SnareDrum::new(rate).map(Box::new).map(Self::SnareDrum),
         }
@@ -88,6 +94,8 @@ impl Engine {
             Self::Modal(engine) => **engine = Modal::new(rate)?,
             Self::PhysicalString(engine) => **engine = StringEngine::new(rate)?,
             Self::BassDrum(engine) => **engine = BassDrum::new(rate)?,
+            Self::WaveTerrain(engine) => **engine = WaveTerrain::new(rate)?,
+            Self::AnalogVcf(engine) => **engine = VirtualAnalogVcf::new(rate)?,
             Self::HiHat(engine) => **engine = HiHat::new(rate)?,
             Self::SnareDrum(engine) => **engine = SnareDrum::new(rate)?,
         }
@@ -119,6 +127,8 @@ impl Engine {
             Self::Modal(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
             Self::PhysicalString(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
             Self::BassDrum(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
+            Self::WaveTerrain(engine) => engine.render(p, main, aux),
+            Self::AnalogVcf(engine) => engine.render(p, main, aux),
             Self::HiHat(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
             Self::SnareDrum(engine) => engine.render_triggered(p, false, strike, accent, main, aux),
         }
@@ -144,6 +154,8 @@ impl Model {
             Self::Modal => core::mem::size_of::<Modal>(),
             Self::PhysicalString => core::mem::size_of::<StringEngine>(),
             Self::BassDrum => core::mem::size_of::<BassDrum>(),
+            Self::WaveTerrain => core::mem::size_of::<WaveTerrain>(),
+            Self::AnalogVcf => core::mem::size_of::<VirtualAnalogVcf>(),
             Self::HiHat => core::mem::size_of::<HiHat>(),
             Self::SnareDrum => core::mem::size_of::<SnareDrum>(),
         }

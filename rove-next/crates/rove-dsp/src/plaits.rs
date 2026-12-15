@@ -34,6 +34,8 @@ mod synthetic_bass_drum;
 mod synthetic_snare_drum;
 pub mod variable_saw;
 pub mod virtual_analog;
+pub mod virtual_analog_vcf;
 pub mod wave_data;
+pub mod wave_terrain;
 pub mod waveshaping;
 pub mod wavetable;

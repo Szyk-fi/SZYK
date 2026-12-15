@@ -49,10 +49,10 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 
 | Slots (zero-based) | Upstream engine | ROVE source-port status |
 | --- | --- | --- |
-| 0–1 | Virtual analog VCF, phase distortion | VCF pending; phase distortion dual-output DSP subset added |
+| 0–1 | Virtual analog VCF, phase distortion | VCF and phase distortion DSP/cartridge implementations |
 | 2–4 | Six-op FM (three banks) | MSFA exists; Plaits engine parity not established |
-| 5–7 | Wave terrain, string machine, chiptune | Terrain pending; string machine and chiptune DSP/cartridge implementations |
-| 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
+| 5–7 | Wave terrain, string machine, chiptune | Terrain, string machine and chiptune DSP/cartridge implementations |
+| 8 | Virtual analog | VA_VARIANT 2 DSP/cartridge implementation; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
 | 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP/cartridge implementations; modal DSP/cartridge implementation; physical string DSP/cartridge implementation |
@@ -294,3 +294,18 @@ adaptations. Synthetic snare's alternating low-level decay uses persistent
 sample parity; ring-mod controls use the existing per-sample oscillator.
 Sustain is a DSP-only path. Added regression tests, not executed. Previous
 CI failed on Linux and macOS; log retrieval returned 404. No harness change.
+
+### Virtual analog VCF and wave terrain
+
+Pinned engine2/virtual_analog_vcf_engine.cc: variable-shape saw/pulse and
+sub oscillator, two cascaded SVFs, resonance and filter slope morph, soft
+clipping, LP MAIN and HP AUX. Pinned engine2/wave_terrain_engine.cc: five
+analytic terrains and three differentiated factory wavetable terrains,
+magic-circle trajectory, radius and offset, two-times oversampling, sine AUX.
+A ninth 64x64 signed-byte terrain can be supplied as borrowed DSP data;
+cartridge asset import is not implemented. Endpoints are bounded and actual
+configured sample rate is used. ROVE Analog VCF and ROVE Wave Terrain are
+registered, with prepared voice memory and mandatory catalogue coverage.
+The descriptor constructor consolidates repeated metadata without changing
+existing IDs or controls. Added regression tests; compilation and reference
+comparison remain pending. CI 49592502495 failed and its logs returned 404.

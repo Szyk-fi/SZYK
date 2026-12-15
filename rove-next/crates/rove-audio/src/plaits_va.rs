@@ -45,6 +45,8 @@ pub enum Model {
     BassDrum,
     SnareDrum,
     HiHat,
+    AnalogVcf,
+    WaveTerrain,
 }
 
 struct Voice {
@@ -75,6 +77,7 @@ impl Voice {
                 | Engine::BassDrum(_)
                 | Engine::SnareDrum(_)
                 | Engine::HiHat(_)
+                | Engine::WaveTerrain(_)
         ) {
             // Fixed internal 12-frame cadence for block-rate spectral updates.
             // New parameters take effect at the next internal block boundary.
