@@ -511,3 +511,33 @@ of the internal sequencer, desktop controls and persistent route
 configuration are not implemented by this batch. The Rust compiler
 is not available in the execution environment; the unchanged full
 quality harness and audio regressions remain to be run.
+
+### LPC phrase sequencing
+
+A phrase contains up to 16 ordered caller-owned LPC words, with a
+configurable trailing gap of 0–32 nominal 25-ms frames per word
+(the last gap must be zero). All words decode independently into the
+existing 256-frame timeline; gaps consume the same frame budget.
+This limits the nominal phrase to 6.4 seconds, before the existing
+terminal fade and speed adjustment. Gap frames provide zero-energy
+excitation, with the LPC filter's natural tail and interpolation.
+No extra per-voice frame storage, dependency or callback allocation
+is required by the design.
+
+The bounded ROVE-LPC-PHRASE 1 asset uses a count byte, then one gap
+byte and a little-endian 16-bit byte length for each LPC word, followed
+by that word's data. Maximum encoded binary payload is 2048 bytes.
+The runtime authoring helper accepts ordered word/gap pairs and
+validates before canonical hex serialization. Cartridge V8
+(mode speech-phrase) and preset V7 distinguish the new asset from
+single-word cartridges and older preset versions. Playback uses the
+existing MIDI-triggered speech player, pitch/formant/speed/prosody
+controls and automatic completed voice retirement.
+
+Added tests for ordering, capacity, malformed input, gap playback,
+arbitrary blocks, version rejection, independent audition, and
+allocation-free retrigger. These are committed tests, not measured
+results. This is a fixed authored phrase, not a random-access speech
+bank, graphical sequencer or text-to-speech system. Existing single
+word and phoneme-only behavior is preserved by the format design.
+Full build and qualification are still pending.
