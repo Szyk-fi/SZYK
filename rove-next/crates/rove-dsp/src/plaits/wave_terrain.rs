@@ -58,18 +58,21 @@ fn wavetable_terrain(x: f32, y: f32, bank: usize) -> Option<f32> {
 }
 
 fn user_terrain(x: f32, y: f32, table: &[i8; USER_TERRAIN_SIZE]) -> Option<f32> {
-    let x = (x + 1.0) * 31.0;
-    let y = (y + 1.0) * 31.0;
+    // ROVE assets contain all 64 rows and columns, without guard cells.
+    let x = (x + 1.0) * 31.5;
+    let y = (y + 1.0) * 31.5;
     let (i, j) = (x as usize, y as usize);
+    let next_i = (i + 1).min(63);
+    let next_j = (j + 1).min(63);
     let row = |j| {
-        let start = j * 64 + i;
+        let start = j * 64;
         Some(mix(
-            f32::from(*table.get(start)?),
-            f32::from(*table.get(start + 1)?),
+            f32::from(*table.get(start + i)?),
+            f32::from(*table.get(start + next_i)?),
             x - i as f32,
         ))
     };
-    Some(mix(row(j)?, row(j + 1)?, y - j as f32) / 128.0)
+    Some(mix(row(j)?, row(next_j)?, y - j as f32) / 128.0)
 }
 
 /// Evaluate one terrain at normalized coordinates. The optional ninth
