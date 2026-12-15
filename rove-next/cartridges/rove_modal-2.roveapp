@@ -1,0 +1,45 @@
+ROVE-CARTRIDGE 2
+id rove_modal
+release 2
+host 1
+title ROVE Modal
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+modal_instrument 1
+gain=0.5
+brightness=0.7
+spread=0.5
+model=0
+ui
+ROVE-UI 4
+theme amber
+widget model slider
+widget brightness knob
+widget spread knob
+widget gain knob
+art rect 0 0 1000 1000 080808
+art rect 40 60 920 660 141414
+art line 80 590 920 590 66513b
+art line 80 420 920 420 332c25
+art line 80 250 920 250 332c25
+art meter 110 110 76 480 ffb45c fft:5
+art meter 210 110 76 480 ffb45c fft:10
+art meter 310 110 76 480 ffb45c fft:20
+art meter 410 110 76 480 ffb45c fft:40
+art meter 510 110 76 480 ffb45c fft:80
+art meter 610 110 76 480 ffb45c fft:160
+art meter 710 110 76 480 ffb45c fft:240
+art meter 810 110 76 480 ffb45c fft:320
+art rect 40 756 920 202 141414
+art bar 80 786 250 118 ffb45c brightness
+art bar 375 786 250 118 ffb45c spread
+art meter 670 786 250 118 ffe6bf peak
+page instrument Resonator
+control model
+control brightness
+control spread
+control gain
+end
+end-ui
