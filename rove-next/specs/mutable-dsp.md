@@ -328,3 +328,19 @@ reads, impulse energy, deterministic scheduling, resume and controls.
 The independent 48000-frame static-coefficient impulse model retained
 energy 1.000000000 left and 1.000000000 right.
 No native Rust execution or callback instrumentation is claimed.
+
+## Phase distortion and nonlinear transfer primitives (review candidate)
+
+An original continuous piecewise-linear phase warp with a movable
+half-cycle breakpoint, phase modulation in cycles, independent phase
+state and quadrature sine output reuses the prepared MSFA sine lookup.
+The table can be shared immutably across voices. This is not the
+upstream variable-shape phasor output template or a complete model.
+Hard clipping, cubic soft clipping, triangular folding, bias, drive,
+dry/wet and ring modulation are original bounded memoryless processors.
+Neither distortion nor nonlinear processing is band-limited; smoothing
+and oversampling are separate requirements. The numerical fold model
+checked 65537 positive/negative pairs across the drive range, with
+maximum symmetry error 0 and peak 1. Native tests are
+not yet executed. Tests cover phase endpoints, quadrature, state
+partitioning, transfer symmetry, bounds and invalid controls.

@@ -21,6 +21,7 @@ pub mod mixer;
 pub mod modal;
 pub mod modulation;
 pub mod msfa;
+pub mod nonlinear;
 pub mod oscillator;
 pub mod output;
 pub mod phase_distortion;
