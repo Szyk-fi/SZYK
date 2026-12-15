@@ -1,4 +1,38 @@
-//! Shared validated parameter contract.
+//! Shared validated parameter contract and virtual device target.
+
+/// Fixed ROVE BB simulator target. These are design limits, not measured speed.
+pub mod device {
+    pub const SOC: &str = "RK3588S2";
+    pub const ARCH: &str = "aarch64";
+    pub const PERFORMANCE_CORES: u32 = 4;
+    pub const EFFICIENCY_CORES: u32 = 4;
+    pub const PERFORMANCE_MAX_MHZ: u32 = 2400;
+    pub const EFFICIENCY_MAX_MHZ: u32 = 1800;
+    pub const GPU: &str = "Mali-G610 MC4";
+    pub const RAM_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+    pub const WIDTH: u32 = 1920;
+    pub const HEIGHT: u32 = 1080;
+    pub const FPS: u32 = 60;
+    pub const AUDIO_RATE: u32 = 48_000;
+    pub const AUDIO_FRAMES: usize = 128;
+    pub const PADS: usize = 16;
+    pub const EXPANSION_SLOTS: usize = 4;
+    pub const GPU_LAB_BYTES: u64 = 64 * 1024 * 1024;
+    pub const AUDIO_DEADLINE_NS: u64 = AUDIO_FRAMES as u64 * 1_000_000_000 / AUDIO_RATE as u64;
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn fixed_device_deadline_and_capacity() {
+            assert_eq!(AUDIO_DEADLINE_NS, 2_666_666);
+            assert_eq!(RAM_BYTES, 8_589_934_592);
+            assert_eq!(WIDTH * HEIGHT, 2_073_600);
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scale {
     Linear,
