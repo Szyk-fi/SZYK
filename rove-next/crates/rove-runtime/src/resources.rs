@@ -64,6 +64,9 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
     let rate = rove_core::device::AUDIO_RATE;
     match state.descriptor().id {
         "adsr" => rove_audio::legacy_adsr::buffer_bytes(),
+        crate::stages_app::ID => {
+            std::mem::size_of::<rove_audio::segment_envelope::SegmentEnvelope>() as u64
+        }
         crate::braids_app::ID => {
             std::mem::size_of::<rove_audio::braids_instrument::Instrument>() as u64
         }
