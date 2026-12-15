@@ -13,6 +13,8 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "modal_instrument",
         "morph_effect",
         "phase_instrument",
+        "plaits_fm",
+        "plaits_pd",
         "plaits_va",
         "program_stereo",
         "reference_poly",

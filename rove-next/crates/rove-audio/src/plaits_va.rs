@@ -1,9 +1,13 @@
-//! ROVE instrument adapter for the pinned Plaits VA variant 2 signal paths.
+//! Shared ROVE instrument adapter for pinned Plaits VA, FM and PD signal paths.
 //! ROVE-specific polyphony, ADSR, and sample-counted control smoothing.
 //! MAIN and AUX are exposed on separate stereo planes, not a stereo image.
 use rove_dsp::{
     envelope::{Adsr, AdsrConfig, Stage},
-    plaits::virtual_analog::{Parameters, VirtualAnalog},
+    plaits::{
+        fm::Fm,
+        phase_distortion::PhaseDistortion,
+        virtual_analog::{Parameters, VirtualAnalog},
+    },
     Ramp,
 };
 use rove_sdk::{midi::NoteEvent, AudioConfig, PrepareError, Processor};
@@ -20,8 +24,40 @@ pub const BOUNDS: [(f32, f32, f32); 4] = [
     (0.0, 1.0, 0.5),
 ];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Model {
+    #[default]
+    Analog,
+    FeedbackFm,
+    PhaseDistortion,
+}
+
+enum Engine {
+    Analog(VirtualAnalog),
+    FeedbackFm(Fm),
+    PhaseDistortion(PhaseDistortion),
+}
+
+impl Engine {
+    fn new(model: Model, rate: u32) -> Option<Self> {
+        match model {
+            Model::Analog => VirtualAnalog::new(rate).map(Self::Analog),
+            Model::FeedbackFm => Fm::new(rate).map(Self::FeedbackFm),
+            Model::PhaseDistortion => PhaseDistortion::new(rate).map(Self::PhaseDistortion),
+        }
+    }
+
+    fn render(&mut self, p: Parameters, main: &mut [f32], aux: &mut [f32]) -> Option<()> {
+        match self {
+            Self::Analog(engine) => engine.render(p, main, aux),
+            Self::FeedbackFm(engine) => engine.render(p, main, aux),
+            Self::PhaseDistortion(engine) => engine.render(p, main, aux),
+        }
+    }
+}
+
 struct Voice {
-    engine: VirtualAnalog,
+    engine: Engine,
     envelope: Adsr,
     channel: u8,
     key: u8,
@@ -29,6 +65,7 @@ struct Voice {
 }
 
 pub struct Instrument {
+    model: Model,
     voices: [Option<Voice>; POLYPHONY],
     base: [f32; 4],
     ramps: [Ramp; 4],
@@ -40,6 +77,7 @@ impl Default for Instrument {
     fn default() -> Self {
         let base = BOUNDS.map(|(_, _, v)| v);
         Self {
+            model: Model::Analog,
             voices: core::array::from_fn(|_| None),
             base,
             ramps: base.map(Ramp::new),
@@ -50,6 +88,13 @@ impl Default for Instrument {
 }
 
 impl Instrument {
+    pub fn with_model(model: Model) -> Self {
+        Self {
+            model,
+            ..Self::default()
+        }
+    }
+
     pub fn active_voices(&self) -> usize {
         self.voices.iter().flatten().count()
     }
@@ -70,7 +115,7 @@ impl Instrument {
         let Some(slot) = self.voices.iter_mut().find(|v| v.is_none()) else {
             return true;
         };
-        let Some(engine) = VirtualAnalog::new(self.rate) else {
+        let Some(engine) = Engine::new(self.model, self.rate) else {
             return false;
         };
         let Some(mut envelope) = Adsr::new(AdsrConfig {

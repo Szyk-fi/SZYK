@@ -1,4 +1,4 @@
-// Copyright 2016 Emilie Gillet.
+// Copyright 2016, 2021 Emilie Gillet.
 //
 // Author: Emilie Gillet (emilie.o.gillet@gmail.com)
 //
@@ -98,7 +98,8 @@ impl Fm {
         let carrier = note_frequency(note, self.rate)?;
         let modulator = note_frequency(mod_note, self.rate)?.min(0.5);
         let tame = (1.0 - (mod_note - 72.0) * 0.025).clamp(0.0, 1.0);
-        let amount = 2.0 * p.timbre * p.timbre * tame * tame;
+        let tame = tame * tame;
+        let amount = 2.0 * p.timbre * p.timbre * tame;
         let feedback = 2.0 * p.morph - 1.0;
         let [c, m, a, f] = self.controls;
         let n = out.len() as u32;
@@ -119,7 +120,13 @@ impl Fm {
         Some(())
     }
 
-    fn tick(&mut self, carrier: f32, modulator: f32, amount: f32, feedback: f32) -> Option<(f32, f32)> {
+    fn tick(
+        &mut self,
+        carrier: f32,
+        modulator: f32,
+        amount: f32,
+        feedback: f32,
+    ) -> Option<(f32, f32)> {
         let phase_feedback = if feedback < 0.0 {
             0.5 * feedback * feedback
         } else {

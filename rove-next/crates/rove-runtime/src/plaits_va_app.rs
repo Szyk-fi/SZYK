@@ -1,6 +1,6 @@
 //! Trusted runtime registration of the Plaits VA-derived instrument.
 use crate::registry::{Entry, Registry, RegistryError, State};
-use rove_audio::plaits_va::{Instrument, BOUNDS, GAIN, HARMONICS, MORPH, TIMBRE};
+use rove_audio::plaits_va::{Instrument, Model, BOUNDS, GAIN, HARMONICS, MORPH, TIMBRE};
 use rove_core::{Parameter, Scale};
 use rove_sdk::{
     app::{Category, Control, Descriptor, Update},
@@ -8,6 +8,8 @@ use rove_sdk::{
 };
 
 pub const ID: &str = "plaits_va";
+pub const FM_ID: &str = "plaits_fm";
+pub const PD_ID: &str = "plaits_pd";
 
 const fn control(local_id: u32, id: &'static str, name: &'static str) -> Control {
     let (min, max, default) = BOUNDS[local_id as usize];
@@ -42,9 +44,45 @@ static DESCRIPTOR: Descriptor = Descriptor {
     ],
 };
 
+static FM: Descriptor = Descriptor {
+    id: FM_ID,
+    name: "ROVE Feedback FM",
+    version: 1,
+    category: Category::Instrument,
+    note_input: true,
+    audio_input: false,
+    controls: &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Ratio"),
+        control(TIMBRE, "timbre", "FM Amount"),
+        control(MORPH, "morph", "Feedback"),
+    ],
+};
+
+static PD: Descriptor = Descriptor {
+    id: PD_ID,
+    name: "ROVE Phase Warp",
+    version: 1,
+    category: Category::Instrument,
+    note_input: true,
+    audio_input: false,
+    controls: &[
+        control(GAIN, "gain", "Gain"),
+        control(HARMONICS, "harmonics", "Ratio"),
+        control(TIMBRE, "timbre", "Distortion"),
+        control(MORPH, "morph", "Asymmetry"),
+    ],
+};
+
 fn factory(state: &State) -> Option<Box<dyn Processor>> {
-    let mut synth = Instrument::default();
-    for control in DESCRIPTOR.controls {
+    let model = match state.descriptor().id {
+        ID => Model::Analog,
+        FM_ID => Model::FeedbackFm,
+        PD_ID => Model::PhaseDistortion,
+        _ => return None,
+    };
+    let mut synth = Instrument::with_model(model);
+    for control in state.descriptor().controls {
         if !synth.set_parameter(control.local_id, state.get(control.parameter.id)?) {
             return None;
         }
@@ -53,8 +91,11 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 }
 
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
-    registry.register(Entry {
-        descriptor: &DESCRIPTOR,
-        factory,
-    })
+    for descriptor in [&DESCRIPTOR, &FM, &PD] {
+        registry.register(Entry {
+            descriptor,
+            factory,
+        })?;
+    }
+    Ok(())
 }

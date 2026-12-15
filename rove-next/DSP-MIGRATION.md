@@ -112,6 +112,7 @@ feedback modes and 4x oversampling. Phase distortion adds phase output to the
 existing variable-shape oscillator and uses synced/free-running paths with
 2x oversampling and the upstream two-sample average. Intentional adaptations:
 actual configured sample rate, bounded phase/PWM handling, explicit signed
-phase wrapping and zero-initialized FIR memory. Runtime registration,
-cartridges, allocator checks and independent C++ reference comparisons remain
-pending. No full voice or original firmware parity is claimed.
+phase wrapping and zero-initialized FIR memory. Runtime registration and release-1 ROVE Feedback FM and ROVE Phase Warp
+cartridges now reuse the four-voice ROVE adapter and fixed instance memory
+admission. They are required in the catalogue audition gate. Allocator checks
+and independent C++ reference comparisons remain pending. No full voice or original firmware parity is claimed.
