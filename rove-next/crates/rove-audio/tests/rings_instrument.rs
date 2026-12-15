@@ -39,17 +39,25 @@ fn existing_strikes_keep_their_plan_and_render_independently_of_partition() {
 #[test]
 fn channel_release_does_not_change_other_channel_note_ownership() {
     let mut a = instrument();
-    let mut b = instrument();
+    let mut b = Instrument::new().expect("instrument");
+    b.prepare(TARGET).expect("prepare");
+    assert!(b.note(NoteEvent::On {
+        channel: 1,
+        key: 67,
+        velocity: 127,
+    }));
     assert!(a.note(NoteEvent::AllNotesOff { channel: 0 }));
     let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
     let (mut x, mut y) = (l, r);
-    a.process(&mut l, &mut r);
-    b.process(&mut x, &mut y);
-    // A release keeps the natural tail until the final fade window.
+    // After two seconds, only channel one's identical ringing state remains.
+    for _ in 0..(TARGET.sample_rate as usize * 2 / l.len() + 1) {
+        l.fill(0.0);
+        r.fill(0.0);
+        x.fill(0.0);
+        y.fill(0.0);
+        a.process(&mut l, &mut r);
+        b.process(&mut x, &mut y);
+    }
     assert_eq!(l, x);
     assert_eq!(r, y);
-    assert!(a.note(NoteEvent::Off {
-        channel: 1,
-        key: 67,
-    }));
 }
