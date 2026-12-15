@@ -309,3 +309,22 @@ unsafe acceptances in a discrete model. This is not native execution.
 Automatic live density scheduling, de-clicked transitions, band-limited
 pitch shifting and upstream reference parity remain open. No callback
 allocation instrumentation or hardware timing is claimed.
+
+## Live texture scheduling and diffusion (review candidate)
+
+A prepared Texture wrapper adds fixed-period live grain attempts with
+seeded delay/pan/direction jitter, explicit rejection counters and
+automatic deferred unfreeze. It stops new triggers while an unsafe
+remaining trajectory blocks recording resume. Existing grains finish
+naturally. Dry/wet mix and diffusion controls are sample-ramped;
+recording itself is not crossfaded. Optional four-point cubic capture
+reads reuse stmlib Hermite and fall back to linear interpolation when
+guard samples are outside history; overshoot is clamped. Neither mode
+is band-limited. Eight prepared allpass stages (four per channel)
+reuse the shared DelayCursor; this original diffusion topology is
+not the upstream Clouds diffuser or a complete reverb. Feedback remains
+inside the granular capture loop, before diffusion. Tests cover guarded
+reads, impulse energy, deterministic scheduling, resume and controls.
+The independent 48000-frame static-coefficient impulse model retained
+energy 1.000000000 left and 1.000000000 right.
+No native Rust execution or callback instrumentation is claimed.
