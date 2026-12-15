@@ -383,3 +383,26 @@ tail 3.957751e-7 after frame 4096. Tests include contact duration,
 independent noise streams, friction validation and integration with the
 existing modal bank. Native execution and callback measurement remain
 pending.
+
+## Polyphonic modal instrument (review candidate)
+
+The new trusted rove-audio Processor combines the shared modal bank
+and physical exciter in eight fixed voices, with Wood, Metal and Air
+presets. Each model prepares eight or fewer partials for every MIDI
+key off-thread at 32–192 kHz; unsupported high partials are omitted.
+Modal coefficient approximations affect high-note tuning. Wood/Metal
+use finite contact events; Air adds sustained filtered breath noise.
+This is an original playable DSP candidate, not an upstream instrument
+port or a coupled bowed-string solver. Held voices remain allocated
+until note-off, then fade over 200 ms. New notes are rejected and
+counted at capacity rather than cutting an active note. Preset changes
+affect subsequent notes only. MIDI channel-specific note-off and
+all-notes-off, normalized gain/brightness/spread IDs 0/1/2, smoothed
+base values and signed modulation are included. Stereo processing
+cross-mixes the independent modal sums; tick_ports exposes them before
+stereo spread. Direct port rendering does not advance the spread ramp.
+No runtime factory, UI, cartridge manifest, persisted preset selection
+or hardware MIDI adapter is included yet. Tests cover voice lifecycle,
+model identity, rates, deterministic partitions and allocation-counter
+instrumentation. The native harness and hardware benchmarks have not
+been executed; the implementation remains a review candidate.
