@@ -55,7 +55,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
 | 13–15 | Wavetable, chord, speech | Factory wavetable and chord DSP/cartridge; speech pending |
-| 16–20 | Swarm, noise, particle, string, modal | Swarm and noise DSP subsets; particle, string and modal pending |
+| 16–20 | Swarm, noise, particle, string, modal | Swarm, noise and particle DSP subsets; string and modal pending |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
 
 The sine batch preserves all 641 explicit binary32 samples from
@@ -199,3 +199,12 @@ LP/BP/inverted-HP morph and dual-band auxiliary. Local random streams replace
 the upstream global generator. Accurate tangent coefficients retain the source
 binary32 values; resonance up to 2048 is supported, and cutoff is bounded.
 Runtime cartridge registration and independent reference checks remain pending.
+
+### Particle synthesis
+
+Six random impulse/resonator paths, raw pulse AUX, post low-pass and original
+seven-line modulated diffuser are ported from particle_engine.cc, particle.h,
+and diffuser.h. The diffuser keeps 8192 signed 12-bit-scaled storage samples,
+source delay lengths and the 32-sample cosine control cadence; LFO rate is
+adapted to configured sample rate. Random state is local and density/cutoff
+are bounded. Runtime integration and reference comparisons remain pending.

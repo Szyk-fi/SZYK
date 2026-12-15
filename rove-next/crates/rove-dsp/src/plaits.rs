@@ -14,6 +14,8 @@ pub mod grain;
 mod grain_oscillators;
 pub mod noise;
 pub mod oscillator;
+pub mod particle;
+pub mod particle_diffuser;
 pub mod phase_distortion;
 mod shape_tables;
 pub mod sine;
