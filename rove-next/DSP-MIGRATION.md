@@ -377,3 +377,32 @@ The API is not yet exposed to the runtime cartridge asset loader or UI.
 Added import/rollback/reassignment tests. Compilation, lint, actual callback
 allocation and timing, native FM release, and independent reference checks
 remain unverified. No harness or dependency policy changed.
+
+### Native release and cartridge FM assets
+
+The three six-operator cartridges now use their native operator envelope
+amplitude instead of the generic ROVE ADSR and extra linear velocity gain.
+The generic envelope still tracks note state for gate routing. After note-off,
+the prepared voice is retained until its six operator release segments finish,
+then faded over 5 ms before returning to the parked pool. ROVE caps a released
+voice at 30 seconds plus that fade to guarantee bounded retirement even for
+nonzero DX release levels or pathological release rates. Held voices remain
+unaffected. This is a ROVE lifecycle policy, not exact Plaits voice scheduling.
+
+Caller-supplied 4,104-byte DX7 bulk packets can be embedded as canonical hex
+in `ROVE-FM-BANK 1` payloads. The author source uses the existing bank section;
+the runtime serializes them as `ROVE-PRESET 4` and `ROVE-CARTRIDGE 5`
+(`mode fm-bank`). The three FM model IDs alone accept these banks, while
+sample-bank and ordinary builtin formats retain their previous versions.
+No path, media-store permission, or executable code is accepted. The runtime
+factory sets an immutable bank before preparing the independent processor;
+all four prepared voices receive the validated bank. Logical admission
+conservatively reserves one extra 4,104-byte packet for FM models, alongside
+their prepared patch caches and state text. No external preset data shipped.
+
+Added tests for the author/installer/preset round trip, checksum rejection,
+factory rendering, isolated audition, release past 200 ms, bounded retirement,
+and host partition independence. The tests have not executed in this session;
+Rust formatting, compilation, Clippy, callback allocation, timing, and full
+upstream numerical parity still require the unchanged harness. GUI file
+selection and named patch browsing are not yet exposed.
