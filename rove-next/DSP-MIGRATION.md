@@ -360,3 +360,20 @@ Patch setup is allocation-free but not yet timing-qualified. DX patch asset
 import, native long-release retirement, Super Synth integration and full
 Rust/independent reference qualification are pending. Added 96-patch codec
 and render regression coverage, not executed.
+
+### Prepared FM banks and caller-supplied imports
+
+Starter recipes are now expanded during preparation into 32 validated patches
+per prepared MIDI voice. Rendering selects a cached patch rather than running
+the editor and codec repeatedly in a note callback. Voice reassignment resets
+the selection and synthesis state without rebuilding the bank. Resource
+admission includes the inline bank storage through the existing
+`size_of::<BankVoice>()` accounting (4,992 bytes of patch payload per voice).
+The DSP API accepts caller-provided DX7 bulk SysEx using the existing strict
+checksum and parameter validation; a rejected packet preserves the previous
+bank and active selection. Accepted imports reset synthesis state and must
+be applied outside audio processing. No external preset data is shipped.
+The API is not yet exposed to the runtime cartridge asset loader or UI.
+Added import/rollback/reassignment tests. Compilation, lint, actual callback
+allocation and timing, native FM release, and independent reference checks
+remain unverified. No harness or dependency policy changed.
