@@ -31,7 +31,7 @@ struct AuthorEditor: View {
                 Spacer()
                 Text("V2").foregroundStyle(.secondary)
             }
-            ScrollView {
+            ScrollView([.horizontal, .vertical]) {
                 VStack(alignment: .leading, spacing: 14) {
                     switch page {
                     case 0: identity
@@ -41,11 +41,12 @@ struct AuthorEditor: View {
                     case 5: dspProgram
                     default: review
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(width: 600, alignment: .leading)
             }.disabled(busy)
             Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             if busy { ProgressView().controlSize(.small) }
             ScrollView(.horizontal, showsIndicators: true) {
+                ScrollView(.horizontal, showsIndicators: true) {
                 Picker("Page", selection: $page) {
                 Text("IDENTITY").tag(0)
                 Text("PAGES & CONTROLS").tag(1)
@@ -56,7 +57,8 @@ struct AuthorEditor: View {
                 }.pickerStyle(.segmented).fixedSize(horizontal: true, vertical: false).disabled(busy)
             }
             ScrollView(.horizontal, showsIndicators: true) {
-            HStack {
+            ScrollView(.horizontal, showsIndicators: true) {
+                HStack {
                 Button("CLOSE") { player?.stop(); dismiss() }.disabled(busy)
                 Button("OPEN SOURCE") { openSource() }.disabled(busy)
                 Spacer()
@@ -65,7 +67,8 @@ struct AuthorEditor: View {
                 Button("AUDITION") { run("audition") }.disabled(busy || draft.source() == nil)
                 Button("EXPORT") { export() }
                     .buttonStyle(.borderedProminent).disabled(busy || draft.source() == nil)
-            }.font(.system(size: 12, design: .monospaced))
+                }.font(.system(size: 12, design: .monospaced)).fixedSize(horizontal: true, vertical: false)
+            }
                 .fixedSize(horizontal: true, vertical: false)
             }
         }
