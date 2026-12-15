@@ -28,6 +28,7 @@ pub mod msfa;
 pub mod nonlinear;
 pub mod oscillator;
 pub mod output;
+pub mod peaks;
 pub mod phase_distortion;
 pub mod physical_excitation;
 pub mod pitch;
