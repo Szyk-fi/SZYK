@@ -34,4 +34,15 @@ jobs:
       - name: Install Rust tools
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
       - name: Shared quality gate
-        run: python3 harness/check.py
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 harness/check.py 2>&1 | tee quality-gate.log
+      - name: Preserve quality diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rove-quality-${{ matrix.os }}
+          path: rove-next/quality-gate.log
+          if-no-files-found: warn
+          retention-days: 7
