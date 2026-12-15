@@ -54,7 +54,7 @@ The pinned `plaits/dsp/voice.cc` registers 24 slots. The three six-operator slot
 | 5–7 | Wave terrain, string machine, chiptune | Pending |
 | 8 | Virtual analog | VA_VARIANT 2 dual-output engine subset; reference and runtime gates pending |
 | 9–12 | Waveshaping, FM, grain, additive | FM, waveshaping, grain and additive DSP/cartridge implementations |
-| 13–15 | Wavetable, chord, speech | Pending |
+| 13–15 | Wavetable, chord, speech | Factory wavetable DSP subset; chord and speech pending |
 | 16–20 | Swarm, noise, particle, string, modal | Existing generic models are not proof of upstream ports |
 | 21–23 | Bass drum, snare drum, hi-hat | Pending |
 
@@ -143,3 +143,13 @@ The high-pass dirty tangent is bounded, FIR/phase state is initialized,
 and the actual configured sample rate is used. ROVE Grainlets release 1 is registered using the shared four-voice adapter,
 with fixed instance admission and mandatory catalogue coverage. Independent
 reference comparison and execution of the Rust harness remain pending.
+
+### Factory wavetable batch
+
+All 25,344 signed values from pinned wav_integrated_waves are imported as
+192 immutable 132-entry waves (128 plus four guards). The engine implements
+Hermite interpolation, eight-corner terrain interpolation, mirrored bank
+selection, the fourth factory bank permutation, two-stage coordinate smoothing,
+quantization, differentiation and quantized AUX output. Actual sample rate,
+bounded frequency and explicit safe indexing are adaptations. User-uploaded
+wave maps, runtime publication and independent reference renders remain pending.

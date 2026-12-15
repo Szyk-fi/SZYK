@@ -11,4 +11,6 @@ mod shape_tables;
 pub mod sine;
 pub mod variable_saw;
 pub mod virtual_analog;
+pub mod wave_data;
 pub mod waveshaping;
+pub mod wavetable;
