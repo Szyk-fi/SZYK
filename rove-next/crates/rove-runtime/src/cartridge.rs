@@ -12,6 +12,7 @@ const MAGIC: &str = "ROVE-CARTRIDGE 1";
 const MAGIC_UI: &str = "ROVE-CARTRIDGE 2";
 const MAGIC_PROGRAM: &str = "ROVE-CARTRIDGE 3";
 const MAGIC_BANK: &str = "ROVE-CARTRIDGE 4";
+const MAGIC_FM_BANK: &str = "ROVE-CARTRIDGE 5";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -79,7 +80,11 @@ impl Cartridge {
         {
             return Err(Error::InvalidIdentity);
         }
-        if (defaults.descriptor().id == crate::sample_app::ID) != defaults.bank_source().is_some() {
+        let sample = defaults.descriptor().id == crate::sample_app::ID;
+        let fm = crate::fm_bank::supports(defaults.descriptor().id);
+        if (sample && defaults.bank_source().is_none())
+            || (defaults.bank_source().is_some() && !sample && !fm)
+        {
             return Err(Error::Format);
         }
         Ok(Self {
@@ -132,7 +137,10 @@ impl Cartridge {
     pub fn encode(&self) -> String {
         let program = self.defaults.program_source().is_some();
         let bank = self.defaults.bank_source().is_some();
-        let magic = if bank {
+        let fm = bank && crate::fm_bank::supports(self.engine());
+        let magic = if fm {
+            MAGIC_FM_BANK
+        } else if bank {
             MAGIC_BANK
         } else if program {
             MAGIC_PROGRAM
@@ -141,7 +149,9 @@ impl Cartridge {
         } else {
             MAGIC
         };
-        let mode = if bank {
+        let mode = if fm {
+            "fm-bank"
+        } else if bank {
             "sample"
         } else if program {
             "program"
@@ -174,6 +184,7 @@ impl Cartridge {
             Some(MAGIC_UI) => 2,
             Some(MAGIC_PROGRAM) => 3,
             Some(MAGIC_BANK) => 4,
+            Some(MAGIC_FM_BANK) => 5,
             _ => return Err(Error::Format),
         };
         let mut field = |key| {
@@ -193,6 +204,7 @@ impl Cartridge {
         let mode = match version {
             3 => "program",
             4 => "sample",
+            5 => "fm-bank",
             _ => "builtin",
         };
         if field("layout ")? != "both" || field("mode ")? != mode {
@@ -210,8 +222,11 @@ impl Cartridge {
                 .map_or((body, None), |(preset, ui)| (preset, Some(ui))),
         };
         let defaults = preset::decode(registry, preset).map_err(Error::Preset)?;
+        let has_bank = defaults.bank_source().is_some();
+        let fm = crate::fm_bank::supports(defaults.descriptor().id);
         if defaults.program_source().is_some() != (version == 3)
-            || defaults.bank_source().is_some() != (version == 4)
+            || has_bank != matches!(version, 4 | 5)
+            || (has_bank && fm != (version == 5))
         {
             return Err(Error::Format);
         }
