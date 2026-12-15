@@ -444,3 +444,34 @@ Added word decoder/playback, cartridge round-trip and slot/workspace
 regression tests. No dependency or harness policy changes. Rust
 compilation, formatting, Clippy, complete audition, allocation/timing,
 and reference comparison remain unverified in this session.
+
+### Custom wavetable and terrain assets
+
+ROVE Wave Atlas now accepts 64 periodic signed 8-bit PCM waveforms, each
+128 samples (8,192 bytes total). Preparation removes per-wave DC,
+integrates each cycle into floating-point storage, and centers the
+integral for the existing differentiated wavetable renderer. The user
+bank replaces the fourth, permuted factory bank; the other three banks,
+mirroring, three-dimensional interpolation and quantized AUX output
+remain available. This is a ROVE PCM import format, not a byte-compatible
+Plaits firmware wave upload protocol.
+
+ROVE Wave Terrain accepts a row-major 64-by-64 signed 8-bit height map
+(4,096 bytes), adding the ninth terrain to the existing interpolation
+path. Both assets are immutable and shared across prepared voices using
+control-plane Arc ownership. Resetting/reassigning a voice retains its
+asset without cloning or dropping that ownership in the render callback.
+Logical admission reserves one prepared asset per instrument, including
+32,768 bytes of integrated wave data or 4,096 bytes of terrain data,
+excluding allocator overhead.
+
+Typed path-free hex payloads ROVE-WAVETABLE 1 and ROVE-TERRAIN 1 are
+supported by the author bank section, preset V6 and cartridge V7
+(mode wave-asset). Exact length, valid hex and engine identity are
+checked; legacy cartridges retain existing version and factory behavior.
+There is no WAV parser, image importer, graphical editor or arbitrary
+file access in this path. Added regression coverage for type rejection,
+canonical round trips, isolated audition, distinct custom sounds and host
+partition independence. No changes to dependencies or harness policies.
+Formatting, compilation, Clippy, allocation/timing and numerical parity
+remain unverified in this session.
