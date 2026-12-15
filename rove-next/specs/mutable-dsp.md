@@ -423,3 +423,25 @@ independence and factory MIDI rendering. No custom visualizer, host
 launch test, device audio or hardware MIDI validation is claimed.
 Native quality gates remain unexecuted; no manifest dependency or
 harness changes.
+
+## Modal reactive presentation (review candidate)
+
+ROVE Modal release 2 preserves release 1 and engine schema version 1.
+The data-only UI uses the existing amber theme, one page with four
+physical encoder/touch controls, eight output FFT-bin bars, peak
+meter and two control-bound bars. Artwork fits the bounded 1000-unit
+scene. These are output-spectrum measurements, not isolated physical
+modal amplitudes; the renderer supplies existing preview telemetry.
+Portrait and landscape use the shared mobile shell. No dedicated
+performance-pad graphics or custom native renderer is added. Existing
+performance bus routes supply notes independently of focus. At eight
+active voices, note rejection can unsubscribe the bus destination;
+voice stealing remains a separate design requirement.
+
+The host regression installs both immutable releases, verifies newest
+release discovery, changes controls through the generation-scoped
+shell, rotates, exercises a three-note performance chord, verifies
+independent instances and release tails, and restores a whole-host
+snapshot without resurrecting held notes or bus subscriptions.
+The test is authored but unexecuted; native Rust and hardware validation
+remain required. No quality policy or dependency change.
