@@ -70,6 +70,8 @@
 //! Pinned DaisySP effects/utility subset: decimator, wavefolder, overdrive
 //! and sample/track-and-hold. Additional copyright: Nick Donaldson (2020).
 //! Explicit range validation and initialized state are host adaptations.
+pub mod drip;
+
 use crate::finite_sample;
 
 #[derive(Clone, Copy, Debug)]
