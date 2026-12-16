@@ -1,0 +1,18 @@
+[package]
+name = "rove-external-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+rove-audio = { path = @AUDIO@ }
+rove-sdk = { path = @SDK@ }
+
+[dev-dependencies]
+criterion = "=0.5.1"
+
+[[bench]]
+name = "effects"
+harness = false

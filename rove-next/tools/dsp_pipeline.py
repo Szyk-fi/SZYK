@@ -15,6 +15,7 @@ def main():
     args = parser.parse_args()
     commands = [
         ["tools/test_dsp_codegen.py"],
+        ["tools/test_dsp_accelerator.py"],
     ]
     if args.write:
         commands.append(["tools/dsp_codegen.py", "--write"])

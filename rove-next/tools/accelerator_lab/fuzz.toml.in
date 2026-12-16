@@ -1,0 +1,22 @@
+[package]
+name = "rove-external-fuzz"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rove-audio = { path = @AUDIO@ }
+rove-sdk = { path = @SDK@ }
+
+[[bin]]
+name = "effects"
+path = "fuzz_targets/effects.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,41 @@
+use criterion::{criterion_group, criterion_main, BatchSize, Criterion, Throughput};
+use rove_audio::effect_adapter::{Adapter, Effect};
+use rove_sdk::{AudioConfig, Processor};
+use std::hint::black_box;
+
+fn effects(c: &mut Criterion) {
+    for rate in [48_000, 96_000] {
+        let mut group = c.benchmark_group(format!("native_effects_{rate}"));
+        group.throughput(Throughput::Elements(128));
+        for effect in Effect::ALL.iter().copied() {
+            let config = AudioConfig {
+                sample_rate: rate,
+                max_frames: 128,
+            };
+            let mut adapter = Adapter::new(effect);
+            for (index, control) in effect.specs().iter().enumerate() {
+                let value = control.min + (control.max - control.min) * 0.65;
+                assert!(adapter.set_parameter(index as u32, value));
+            }
+            adapter.prepare(config).expect("prepare effect");
+            group.bench_function(effect.id(), |b| {
+                b.iter_batched(
+                    || {
+                        let l = core::array::from_fn::<_, 128, _>(|i| (i % 23) as f32 / 23.0 - 0.5);
+                        let r = core::array::from_fn::<_, 128, _>(|i| (i % 31) as f32 / 31.0 - 0.5);
+                        (l, r)
+                    },
+                    |(mut l, mut r)| {
+                        adapter.process(black_box(&mut l), black_box(&mut r));
+                        black_box((l, r));
+                    },
+                    BatchSize::SmallInput,
+                );
+            });
+        }
+        group.finish();
+    }
+}
+
+criterion_group!(benches, effects);
+criterion_main!(benches);

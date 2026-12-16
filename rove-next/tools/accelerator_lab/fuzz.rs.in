@@ -1,0 +1,42 @@
+#![no_main]
+use libfuzzer_sys::fuzz_target;
+use rove_audio::effect_adapter::{Adapter, Effect};
+use rove_sdk::{AudioConfig, Processor};
+
+fuzz_target!(|data: &[u8]| {
+    let Some((&selector, bytes)) = data.split_first() else {
+        return;
+    };
+    let Some(effect) = Effect::ALL.get(usize::from(selector) % Effect::ALL.len()).copied() else {
+        return;
+    };
+    let mut a = Adapter::new(effect);
+    let mut b = Adapter::new(effect);
+    let rate = [8000, 48000, 192000][usize::from(selector) % 3];
+    let config = AudioConfig { sample_rate: rate, max_frames: 128 };
+    a.prepare(config).expect("prepare");
+    b.prepare(config).expect("prepare");
+    for (index, control) in effect.specs().iter().enumerate() {
+        let fraction = f32::from(bytes.get(index).copied().unwrap_or(0)) / 255.0;
+        let value = control.min + (control.max - control.min) * fraction;
+        for processor in [&mut a, &mut b] {
+            assert!(processor.set_parameter(index as u32, value.clamp(control.min, control.max)));
+            assert!(processor.set_modulation(index as u32, fraction * 2.0 - 1.0));
+            assert!(!processor.set_parameter(index as u32, f32::NAN));
+        }
+    }
+    let mut left = [0.0; 128];
+    let mut right = [0.0; 128];
+    for ((l, r), pair) in left.iter_mut().zip(&mut right).zip(bytes.chunks(2)) {
+        *l = f32::from(pair[0]) / 127.5 - 1.0;
+        *r = f32::from(pair.get(1).copied().unwrap_or(128)) / 127.5 - 1.0;
+    }
+    let (mut al, mut ar) = (left, right);
+    let (mut bl, mut br) = (left, right);
+    a.process(&mut al, &mut ar);
+    for (l, r) in bl.chunks_mut(7).zip(br.chunks_mut(7)) {
+        b.process(l, r);
+    }
+    assert!(al.iter().chain(&ar).all(|value| value.is_finite()));
+    assert_eq!((al, ar), (bl, br));
+});
