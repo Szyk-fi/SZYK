@@ -2,8 +2,9 @@
 use rove_runtime::{
     audition, cartridge_preset,
     cartridge_store::Store,
-    launcher_view, resources,
+    launcher_view,
     registry::{Registry, State},
+    resources,
 };
 use std::{fs::OpenOptions, io::Write, path::Path};
 
