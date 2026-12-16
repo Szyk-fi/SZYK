@@ -46,7 +46,12 @@ macro_rules! define_effects {
             }
 
             pub const fn specs(self) -> &'static [Spec] {
-                match self { $(Self::$variant => &[$($spec,)+],)+ }
+                match self {
+                    $(Self::$variant => {
+                        const SPECS: &[Spec] = &[$($spec,)+];
+                        SPECS
+                    },)+
+                }
             }
 
             pub fn from_id(id: &str) -> Option<Self> {

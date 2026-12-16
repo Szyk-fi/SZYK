@@ -82,14 +82,13 @@ def render(rows, swift):
     for row in rows:
         v = row["variant"]
         metadata += f"    {v}, {string(row['id'])}, {string(row['name'])}, [\n"
-        descriptors += f"    descriptor(\n        Effect::{v},\n        &[\n"
-        for index, c in enumerate(row["controls"]):
+        indices = ", ".join(str(i) for i in range(len(row["controls"])))
+        descriptors += f"    descriptor_for!({v}, {indices}),\n"
+        for c in row["controls"]:
             args = [string(c["id"]), string(c["name"]), c["min"], c["max"],
                     c["default"], string(c["unit"])]
             metadata += "        spec(" + ", ".join(args) + "),\n"
-            descriptors += f"            control(Effect::{v}, {index}),\n"
         metadata += "    ];\n"
-        descriptors += "        ],\n    ),\n"
         categories.setdefault(row["category"], []).append(row["id"])
     metadata += "}\n"
     descriptors += "];\n"

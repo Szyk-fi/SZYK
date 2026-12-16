@@ -1107,3 +1107,12 @@ qualification. Run python3 tools/test_dsp_codegen.py, then
 python3 tools/dsp_codegen.py --write and the unchanged harness.
 Generated output is checked in; no generation runs in the audio callback.
 Compiled and Python execution verification pending on the actual checkout.
+
+The convenience entry point is python3 tools/dsp_pipeline.py. It runs
+manifest tests, generated output drift checks and the existing diagnostic
+runner, reporting a nonzero exit if any stage fails. --write explicitly
+regenerates owned files; --metadata-only omits workspace diagnostics.
+No protected harness code is changed, and the pipeline does not commit,
+push or promote qualification. The runtime descriptor macro reduces
+one generated registry entry to one line; the generator still rejects
+any Rust output exceeding the existing source-size ratchet.

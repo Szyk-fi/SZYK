@@ -25,10 +25,7 @@ const fn control(effect: Effect, index: usize) -> Control {
     }
 }
 
-const fn descriptor(
-    effect: Effect,
-    controls: &'static [Control],
-) -> Descriptor {
+const fn descriptor(effect: Effect, controls: &'static [Control]) -> Descriptor {
     Descriptor {
         id: effect.id(),
         name: effect.name(),
@@ -38,6 +35,12 @@ const fn descriptor(
         audio_input: true,
         controls,
     }
+}
+
+macro_rules! descriptor_for {
+    ($variant:ident, $($index:literal),+ $(,)?) => {
+        descriptor(Effect::$variant, &[$(control(Effect::$variant, $index)),+])
+    };
 }
 
 mod descriptors_generated;
