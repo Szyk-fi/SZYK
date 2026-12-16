@@ -651,7 +651,8 @@ struct SessionStudio: View {
             LibraryBrowser(choices: model.tiles.map { tile in
                 LibraryChoice(value: tile.releaseKey, title: tile.title,
                               path: LibraryIndex.engine(tile.engine), detail: "v" + tile.release,
-                              historyKey: "cartridge:" + tile.releaseKey)
+                              historyKey: "cartridge:" + tile.releaseKey,
+                              preview: .cartridge(engine: tile.engine, symbol: tile.symbol, release: tile.release))
             }) { key in
                 if let tile = model.tiles.first(where: { $0.releaseKey == key }) {
                     model.send("launch \(tile.id) \(tile.release)")
