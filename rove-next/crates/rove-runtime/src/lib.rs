@@ -15,6 +15,7 @@ pub mod cartridge_store;
 pub mod cartridge_ui;
 pub mod cartridge;
 mod classic_tide_app;
+mod clock_lens_app;
 pub mod clock_route;
 pub mod combined_session;
 mod cross_mod_app;
