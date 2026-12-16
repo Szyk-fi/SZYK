@@ -89,7 +89,7 @@ def generate(source, output, trusted):
     # Compile a staged copy. Installed Faust libraries may still be resolved;
     # neither this directory nor the compiler is an OS security sandbox.
     command = ["faust", "-lang", "rust", "-json", "-O", str(target),
-               "-o", str(target / "candidate.rs"), str(staged)]
+               "-o", "candidate.rs", str(staged)]
     result = subprocess.run(command, cwd=target, capture_output=True, text=True,
                             timeout=120, check=False)
     (target / "compiler.log").write_text(result.stdout + result.stderr)

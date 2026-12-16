@@ -58,6 +58,7 @@ class FaustCandidateTests(unittest.TestCase):
             output = root / "output"
 
             def compile_fixture(command, **kwargs):
+                self.assertEqual(command[command.index("-o") + 1], "candidate.rs")
                 import json
                 import subprocess
                 (output / "candidate.rs").write_text("// fixture")
