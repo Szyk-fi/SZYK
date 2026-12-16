@@ -81,3 +81,34 @@ Validated 163-byte single-voice SysEx and 4104-byte bulk-bank interchange, exact
 ## FM editable patch catalog
 
 Added stable operator/global field names, 145 numeric addresses, atomic validated edits and printable 10-byte rename. Packed operator index 0 means physical operator 6; algorithm, transpose and other values use the raw Yamaha encoding. Eight original ROVE parameter recipes provide starter material (not yet auditioned or acoustically accepted). Immutable FM store accepts validated single voices or banks, 512 files / at most 2,101,248 bytes, strict IDs, create-only atomic publication, FNV-1a identity (noncryptographic), deterministic case-insensitive name/ID search and algorithm metadata. Single trusted writer; no hostile concurrent-filesystem guarantee. Offline commands `fm library import/list/search/audition`, `fm factory list/export`, `fm edit` provide control-side access. No live engine registration, UI or patch overwrite. Test additions cover every field maximum, roundtrip, name validation, search and identity. CI remains blocked by inaccessible job logs and local Rust toolchain absence.
+
+## sndkit timing and trigger utilities
+
+Extended the existing MIT-noticed sndkit module using dsp/metro.org,
+dsp/tdiv.org and dsp/thresh.org at upstream revision
+f85a5437de51a6f142e4e0c637e7b28aa770c11a:
+
+- Metro: immediate initial/reset impulse, normalized phase-wrap timing
+  with f64 state, phase-preserving frequency changes, validated
+  8–192 kHz sample rate and 0 or 1 microhertz through sample-rate
+  frequency. Zero frequency emits only the initial impulse.
+- TriggerDivider: integer phase/offset selection, atomic configuration,
+  invalid division/offset rejection and deterministic reset. Sustained
+  true inputs count on every sample, as in the source trigger algorithm.
+  Shrinking below the current counter restarts the division.
+- Threshold: rising/falling/either strict crossings, original -1
+  initial sample, exact threshold equality does not trigger, rejection
+  of nonfinite controls/inputs without state mutation.
+
+The existing stmlib DcBlocker covers the same first-order DC removal
+recurrence as sndkit dcblocker.org; retain that shared implementation
+instead of adding a duplicate. All three new primitives have fixed
+instance-local state and require no dependency or allocator. They are
+DSP APIs, not yet registered cartridges or graph nodes.
+
+Three Rust regression tests are authored. An independent Python model
+checked 30 metronome rate/frequency cases over one second (within one
+pulse and one sample of ideal timing) and 2080 division/offset pairs
+against integer phase. These checks are not execution of the Rust
+implementation or device performance measurements. Cargo is unavailable
+in the current environment; exact-revision full harness remains open.
