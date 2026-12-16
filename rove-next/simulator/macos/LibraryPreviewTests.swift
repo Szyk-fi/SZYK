@@ -29,6 +29,20 @@ struct LibraryPreviewTests {
         precondition(LibraryRender.parse(Array(audio.dropLast()), audio: Data([1])) == nil)
         let cv = [["result", "cv", "0", "0"]] + points
         precondition(LibraryRender.parse(cv, audio: Data([1]))?.audio == nil)
+        let resource = ["resources", "1", "1024", "512", "0", "0", "1", "1", "0", "0", "1", "0"]
+        let parsed = LibraryResources.parse([resource])!
+        precondition(parsed.reservedBytes == 1024 && parsed.knownNativeBytes == 512)
+        precondition(parsed.noteInput && parsed.audioOutput && !parsed.audioInput)
+        var bad = resource
+        bad[3] = "2048"
+        precondition(LibraryResources.parse([bad]) == nil)
+        bad = resource
+        bad[4] = "257"
+        precondition(LibraryResources.parse([bad]) == nil)
+        bad = resource
+        bad[1] = "2"
+        precondition(LibraryResources.parse([bad]) == nil)
+        precondition(LibraryResources.parse([resource, resource]) == nil)
         try isolatedInspection(release)
         print("Library preview identity, descriptor, artwork, render validation and copied-release worker checks passed")
     }
@@ -60,6 +74,8 @@ struct LibraryPreviewTests {
             printf 'changed staging only' > "$3/rove_test-2.roveapp"
         elif [ "$2" = ui ]; then
             printf 'theme\\tmint\\npage\\tmain\\tMain\\nmember\\tmain\\tgain\\n'
+        elif [ "$2" = resources ]; then
+            printf 'resources\\t1\\t1024\\t512\\t0\\t0\\t1\\t1\\t0\\t0\\t1\\t0\\n'
         else
             exit 1
         fi
@@ -68,6 +84,7 @@ struct LibraryPreviewTests {
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
         let result = try LibraryPreviewWorker.inspect(runtime: executable.path, store: store.path, release: release)
         precondition(result.labels["gain"] == "Gain")
+        precondition(result.resources?.reservedBytes == 1024)
         let remaining = try Data(contentsOf: package)
         precondition(remaining == original)
         try fm.removeItem(at: package)
