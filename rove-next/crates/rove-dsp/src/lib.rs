@@ -8,6 +8,7 @@
 
 //! Pure sample-domain DSP without an allocator or platform services.
 
+pub mod bastl;
 pub mod beads;
 pub mod biquad;
 pub mod braids;
