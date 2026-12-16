@@ -42,6 +42,7 @@ pub mod media_store;
 pub mod mobile_shell;
 mod modal_app;
 mod morph_app;
+mod noise_percussion_app;
 pub mod patch;
 pub mod pcm_queue;
 mod peaks_app;
