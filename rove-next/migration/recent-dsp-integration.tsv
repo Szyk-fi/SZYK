@@ -36,12 +36,15 @@ modulation	envelope	triggered-ahr	soundpipe/envelopes	Ahr	sample	none	unqualifie
 modulation	mapping	exponential-map	sndkit/control	ExponentialMap	sample	inline	unqualified
 modulation	quantization	quantized-glide	sndkit/control	QuantizedGlide	sample	borrowed	unqualified
 modulation	random	jitter	sndkit/modulators	Jitter	sample	none	unqualified
+modulation	random	kastle-rungler	bastl/rungler	Rungler	sample	none	unqualified
 modulation	random	probability-gate	soundpipe	ProbabilityGate	sample	none	unqualified
 modulation	random	random-line	sndkit/modulators	RandomLine	sample	none	unqualified
 modulation	random	trigger-random	soundpipe	TriggerRandom	sample	none	unqualified
 modulation	rhythm	euclid	sndkit/euclid	Euclid	sample	none	unqualified
 modulation	rhythm	kastle-pattern	bastl	Pattern	prepare	none	unqualified
 modulation	sequencer	kastle-sequencer	bastl	Sequencer	sample	none	unqualified
+modulation	sequencer	plinky-loop-traversal	plinky	Traversal	sample	none	unqualified
+modulation	sequencer	plinky-random-arp	plinky	RandomArp	sample	none	unqualified
 modulation	sequencer	table-sequence	soundpipe/sequence	TableSequence	sample	borrowed	unqualified
 modulation	trigger	threshold	sndkit	Threshold	sample	none	unqualified
 modulation	trigger	timed-gate	soundpipe	TimedGate	sample	none	unqualified
