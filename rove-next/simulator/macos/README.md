@@ -150,3 +150,37 @@ recents at 32. Persistence is best-effort; metadata and UI tests still
 require exact-revision macOS qualification. Future work: render the
 actual cartridge artwork, sandbox audio audition, explicit engine-authored
 metadata and hardware navigation.
+
+
+### Rich cartridge preview and independent audition
+
+For installed cartridge releases, the confirmation sheet now requests
+the existing preview describe and ui protocols using a private copy of
+the exact versioned package. The existing artwork parser and canvas
+render its actual factory artwork, when present, with normalized
+factory controls. The first page shows up to eight control indicators
+and the sheet lists the remaining page names and control count.
+This is a read-only miniature, not a screenshot or interactive editor.
+
+Audition is opt-in. A selectable note triggers the existing deterministic
+two-second preview render in a fresh trusted worker. The worker stages
+bounded copies of lab WAV media and the selected immutable release, uses
+a private HOME/TMPDIR and limits its runtime and protocol output. The
+original store and active session pipe are not passed to the subprocess.
+The sheet displays the resulting waveform and protected peak/RMS metrics;
+signal-only cartridges display a control trace without playback. Audio
+uses a separate low-volume AVAudioPlayer, stopped on dismissal or load.
+Closing the sheet discards pending worker results; an already-running
+detached worker may finish privately within its timeout. This is process
+and data isolation for trusted runtime code, not an OS security sandbox.
+No package is installed, routed or loaded by an inspect/audition action.
+Missing artwork or unsupported inspection leaves catalog information
+available; errors are displayed rather than fabricated.
+
+LibraryPreviewTests adds exact-release validation, malformed descriptor
+and waveform rejection, and a mock worker fixture that deliberately
+changes its staged package and verifies that the installed source stays
+unchanged. The native qualification test builds these Foundation files
+and runs the regressions on macOS. Full exact-revision compilation and
+interactive playback verification are still pending. CPU measurements and
+per-cartridge resource estimates are not yet shown by this sheet.
