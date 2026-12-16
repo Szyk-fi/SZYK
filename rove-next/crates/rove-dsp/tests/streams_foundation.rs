@@ -12,6 +12,8 @@ fn response_endpoints_and_peak_detector() {
     }
     assert_eq!(follower.tick(0.5, 1.0, 1.0), Some(1.0));
     assert_eq!(follower.tick(0.0, 1.0, 1.0), Some(1.0));
+    // The detector recognizes the zero plateau after two prior zero samples.
+    assert_eq!(follower.tick(0.0, 1.0, 1.0), Some(1.0));
     assert_eq!(follower.tick(0.0, 1.0, 1.0), Some(0.0));
 }
 
