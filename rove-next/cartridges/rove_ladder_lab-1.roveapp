@@ -1,0 +1,36 @@
+ROVE-CARTRIDGE 2
+id rove_ladder_lab
+release 1
+host 1
+title ROVE Ladder Lab
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+daisy_ladder 1
+cutoff=2000
+resonance=0.7
+passband=0.3
+drive=1.5
+mode=0
+mix=1
+ui
+ROVE-UI 2
+theme amber
+widget cutoff knob
+widget resonance knob
+widget passband knob
+widget drive knob
+widget mode slider
+widget mix knob
+page filter Filter
+control cutoff
+control resonance
+control mode
+end
+page levels Levels
+control passband
+control drive
+control mix
+end
+end-ui
