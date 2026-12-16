@@ -331,3 +331,40 @@ registered in a runtime graph or exposed in cartridge UI. Cargo,
 rustc and rustfmt are unavailable in the current environment; full
 formatting, compilation, Clippy, harness and target acceptance remain
 pending.
+
+## Spectral processing foundation
+
+Added and exported original ROVE modules `spectral.rs`,
+`spectral/stft.rs` and `spectral/effects.rs`. No new dependencies or
+third-party FFT implementation.
+
+- Complex radix-2 in-place FFT/IFFT, 2–4096 power-of-two points,
+  forward unnormalized and inverse scaled by 1/N. Real analysis and
+  conjugate symmetry utilities. Taylor stage twiddles and complex
+  recurrence avoid platform math. Invalid input is rejected before
+  modification; large forward outputs can exceed the allowed inverse
+  input domain, so arbitrary extreme-amplitude round trips are not
+  guaranteed.
+- Fixed-size half-overlap real STFT, 16–4096 points, sine analysis and
+  synthesis windows. Identity reconstruction has N/2 samples latency.
+  Positive-frequency editing callback, real-output reconstruction
+  and reset. The host must budget synchronous per-hop FFT bursts and
+  preallocate the state off the real-time stack. Arrays occupy about
+  36 bytes per FFT point plus padding; no heap allocation in the core.
+- Spectral gate with raw FFT magnitude threshold and attenuation.
+- Complex spectrum crossfade, including possible phase cancellation.
+- Magnitude freeze with live phase and captured-phase fallback for
+  near-silent bins. No autonomous phase propagation or phase-vocoder
+  time stretching. Extreme magnitudes are component-limited.
+
+Independent JavaScript numerical models passed all 12 power-of-two
+FFT sizes, direct DFT comparisons through 128 points, 49056 overlap-add
+samples and 2944 magnitude calculations. Maximum FFT round-trip error
+1.17e-13, relative Parseval error 4.29e-14, direct DFT error 8.28e-13,
+identity overlap-add sample error 6.70e-15, window complement error
+1.12e-15 and relative magnitude error 4.45e-16. Eight Rust regression
+tests added. These reference checks are not compiled Rust execution.
+Cargo/rustc/rustfmt are unavailable in the current environment.
+Full formatting, compilation, Clippy, harness, callback scheduling,
+device CPU/latency measurements, listening tests and cartridge/UI
+registration remain unverified. No harness rules were changed.
