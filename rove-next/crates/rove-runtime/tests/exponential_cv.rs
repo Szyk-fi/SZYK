@@ -9,7 +9,7 @@ fn exponential_map_is_monotonic_bipolar_and_neutral_at_zero() {
     for curve in [-1.0, 0.0, 1.0] {
         assert!(engine.set_control(0, curve));
         let mut previous = -1.0;
-        for i in -100..=100 {
+        for i in -100_i32..=100 {
             let input = i as f32 / 100.0;
             let mut out = [0.0];
             engine.tick(&[input, 0.0], &mut out);
