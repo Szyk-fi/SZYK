@@ -1,6 +1,7 @@
 //! Original bounded nonlinear transfer functions and optional ADAA effects.
 
 pub mod adaa;
+pub mod exciter;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
