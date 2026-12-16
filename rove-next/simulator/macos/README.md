@@ -211,3 +211,35 @@ checks the resource command against the runtime's existing accounting.
 Full macOS and Rust qualification remains pending. Semantic sound tags,
 preset audition, complete target resource accounting and measured CPU
 profiling remain open.
+
+
+### Saved sound audition and snapshot confirmation
+
+The compatible-preset browser now attaches a transient exact-release
+identity and user-selected file URL to each choice. Opening its preview
+captures a bounded regular-file snapshot (maximum 64 KiB, no symbolic
+links). The private worker copies the snapshot and validates it using
+the existing full runtime preset decoder, then displays its saved
+normalized control values with the cartridge's artwork and resources.
+
+Audition renders the saved controls rather than factory defaults.
+A fresh worker validates its own snapshot copy and passes the emitted
+normalized f32 values to the existing deterministic render command.
+The same protected audio/CV preview, note selector and independent
+player are used. No new runtime command or dependency is required.
+Back discards the snapshot, and audition does not stop the active patch.
+Confirmation checks whether the selected file changed; on a mismatch
+it requires reopening the preview. The confirmed snapshot itself is
+then copied into a private temporary directory and passed to the existing
+validated preset loader, so a later source-file change cannot substitute
+different bytes. Playback stops only after successful full validation.
+External presets loaded through the explicit file picker retain the
+existing direct validation path.
+
+Native fixture regressions verify the normalized saved control reaches
+the render command, 250 waveform points are returned, original preset
+and cartridge bytes survive deliberate staged-copy mutations, and linked
+preset files are rejected. A local Linux Swift smoke test of the worker
+logic with stand-in layout/process helpers passed. It is not a full
+exact-revision native suite, real DSP render or macOS playback test.
+Full Rust and macOS qualification remains open.
