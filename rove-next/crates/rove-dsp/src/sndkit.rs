@@ -51,7 +51,7 @@ pub fn increment(rate: f32, sample_rate: u32) -> Option<u32> {
     {
         return None;
     }
-    Some((rate * (PHASE_MAX as f32 / sample_rate as f32)) as u32)
+    Some(((rate * (PHASE_MAX as f32 / sample_rate as f32)) as u32).min(PHASE_MAX))
 }
 
 pub struct BitNoise {
