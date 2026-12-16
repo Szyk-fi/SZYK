@@ -610,3 +610,36 @@ Numerical models are not compiled Rust validation. The full harness,
 real-time scheduling, listening tests and cartridge integration
 remain outstanding. Shimmer and composed pitch shifting remain
 future work.
+
+## Creative real-time pitch shifting and feedforward shimmer
+
+Added and exported original ROVE modules `pitch_shift.rs` and
+`reverb/shimmer.rs`.
+
+- PitchShift: two linearly interpolated read heads sharing one
+  borrowed 16..8192-sample delay buffer. Fixed pitch ratio 0.5..2,
+  complementary triangular windows, phase wrapping at zero head
+  weight and exact fixed-delay behavior at unity ratio. Input is
+  normalized and output remains bounded by the interpolation and
+  crossfade. The read sweep produces modulation sidebands and
+  combing for some inputs; linear interpolation is not bandlimited.
+  No transparent music pitch-shift or formant preservation claim.
+- Shimmer: combines a fully wet plate-inspired reverb and an upward
+  pitch-shifted mono version of its tail, with prepared intensity
+  and wet/dry controls. Feedforward, not octave-shifted feedback;
+  no regenerative shimmer or phase alignment between tail paths.
+
+Independent JavaScript numerical models passed 30 pitch
+configurations (348720 sample steps), with exact steady-state
+DC reconstruction and bounded output. Fifteen specially aligned
+sinusoidal cases also showed the expected shifted tone; these
+do not establish broadband pitch-shift quality. Fifty-four
+shimmer impulse configurations (884736 samples) remained finite
+and decayed, with maximum late-tail magnitude 2.46e-11.
+Three Rust unit regressions added. No additional dependencies
+or harness policy changes. Local Rust tools remain unavailable;
+no Rust workflow result was found. The reported Vercel deployment
+status is unrelated to DSP validation. Compiled harness, audio
+quality, CPU profiling, runtime and cartridge integration remain
+outstanding. Prioritize a compiled validation pass before further
+large-scale expansion.
