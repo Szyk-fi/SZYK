@@ -48,7 +48,7 @@ impl<'a, const N: usize> Partitioned<'a, N> {
             return None;
         }
 
-        for (partition, source) in kernels.chunks_exact_mut(N).zip(impulse.chunks(N / 2)) {
+        for (partition, source) in kernels.as_chunks_mut::<N>().0.iter_mut().zip(impulse.chunks(N / 2)) {
             partition.fill(Complex::ZERO);
             for (bin, sample) in partition.iter_mut().zip(source) {
                 bin.re = f64::from(*sample);
@@ -100,7 +100,7 @@ impl<'a, const N: usize> Partitioned<'a, N> {
             .copy_from_slice(&self.scratch);
 
         self.scratch.fill(Complex::ZERO);
-        for (index, kernel) in self.kernels.chunks_exact(N).enumerate() {
+        for (index, kernel) in self.kernels.as_chunks::<N>().0.iter().enumerate() {
             let frame = (self.write + self.partitions - index) % self.partitions;
             let source = self.history.get(frame * N..(frame + 1) * N)?;
             for ((sum, sample), coefficient) in self.scratch.iter_mut().zip(source).zip(kernel) {
