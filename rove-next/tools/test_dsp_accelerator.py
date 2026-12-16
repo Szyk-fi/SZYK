@@ -41,6 +41,20 @@ class AcceleratorTests(unittest.TestCase):
             self.assertEqual(accelerator.main(["validate"]), 7)
             self.assertEqual(run.call_args.args[0][1:], ["tools/dsp_pipeline.py"])
 
+    def test_fuzz_uses_explicit_external_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            lab = pathlib.Path(directory) / "lab"
+            accelerator.prepare_lab(lab)
+            target = lab / "fuzz"
+            (target / "Cargo.lock").touch()
+            with patch.object(accelerator, "new_report_dir", return_value=lab):
+                with patch.object(accelerator, "report_run", return_value=0) as report:
+                    self.assertEqual(accelerator.main(["fuzz", str(lab), "--seconds", "60"]), 0)
+                    self.assertEqual(report.call_args.args[0],
+                                     ["cargo", "+nightly", "fuzz", "run", "--fuzz-dir",
+                                      target.resolve(), "effects", "--", "-max_total_time=60"])
+                    self.assertEqual(report.call_args.kwargs["cwd"], accelerator.ROOT)
+
     def test_fast_is_supplementary(self):
         with patch.object(accelerator, "run", return_value=(0, "")) as run:
             self.assertEqual(accelerator.main(["fast"]), 0)

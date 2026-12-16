@@ -243,9 +243,9 @@ def main(argv=None):
             if not (target / "Cargo.lock").is_file():
                 raise ValueError("run lab-lock first")
             # cargo-fuzz owns its external manifest and artifact directories.
-            return report_run(["cargo", "+nightly", "fuzz", "run", "effects",
+            return report_run(["cargo", "+nightly", "fuzz", "run", "--fuzz-dir", target, "effects",
                                "--", f"-max_total_time={args.seconds}"],
-                              directory, "fuzz", cwd=target.parent)
+                              directory, "fuzz", cwd=ROOT)
     except (OSError, ValueError) as exc:
         print(f"Accelerator: {exc}", file=sys.stderr)
         return 1
