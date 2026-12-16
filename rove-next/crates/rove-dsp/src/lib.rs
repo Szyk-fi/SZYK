@@ -40,6 +40,7 @@ pub mod physical_excitation;
 pub mod pitch;
 pub mod pitch_shift;
 pub mod plaits;
+pub mod plinky;
 pub mod resample;
 pub mod reverb;
 pub mod rings;
