@@ -62,7 +62,7 @@ fn dust_is_repeatable_and_tremolo_preserves_endpoints() {
         let x = a.tick(1.0).expect("dust");
         assert_eq!(Some(x), b.tick(1.0));
         assert!((0.0..=1.0).contains(&x));
-        count += usize::from(x > 0.0);
+        count += usize::from(u8::from(x > 0.0));
     }
     assert!((2500..3500).contains(&count));
     assert_eq!(a.tick(0.0), Some(0.0));
@@ -70,4 +70,25 @@ fn dust_is_repeatable_and_tremolo_preserves_endpoints() {
     assert_eq!(tremolo_gain(-1.0, 1.0), Some(0.0));
     assert_eq!(tremolo_gain(1.0, 1.0), Some(1.0));
     assert_eq!(tremolo_gain(-1.0, 0.0), Some(1.0));
+}
+
+#[test]
+fn faster_external_clock_spillover_reports_wrap_with_new_phase() {
+    let mut clock = ClockPhase::default();
+    clock.tick(true, 64);
+    for _ in 0..7 {
+        clock.tick(false, 64);
+    }
+    clock.tick(true, 64);
+    for _ in 0..3 {
+        clock.tick(false, 64);
+    }
+    let faster = clock.tick(true, 64);
+    assert_eq!(clock.period(), Some(4));
+    assert_eq!(faster.phase, 0.5);
+    assert!(!faster.wrap);
+    let wrapped = clock.tick(false, 64);
+    assert!(wrapped.wrap);
+    assert_eq!(wrapped.phase, 0.0);
+    assert!(!clock.tick(false, 64).wrap);
 }
