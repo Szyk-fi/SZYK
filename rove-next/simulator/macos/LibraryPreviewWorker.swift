@@ -140,10 +140,38 @@ enum LibraryPreviewWorker {
         }
     }
 
-    static func inspect(runtime: String, store: String, release: LibraryRelease) throws -> LibraryInspection {
+    /// Capture the chosen file once. Only the private copy is supplied to
+    /// the runtime decoder; the original path never enters the worker.
+    static func snapshotPreset(_ url: URL) throws -> Data {
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard url.pathExtension == "rovepreset", info.isRegularFile == true,
+              info.isSymbolicLink != true, let count = info.fileSize,
+              (1...65536).contains(count) else { throw AuthorWorkerError.limits }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        guard let data = try handle.read(upToCount: 65537), data.count == count else {
+            throw AuthorWorkerError.limits
+        }
+        return data
+    }
+
+    private static func descriptor(runtime: String, identity: [String], folder: URL,
+                                   preset: Data?) throws -> [[String]] {
+        if let preset {
+            guard (1...65536).contains(preset.count) else { throw AuthorWorkerError.limits }
+            let copy = folder.appendingPathComponent("selected.rovepreset")
+            try preset.write(to: copy, options: .withoutOverwriting)
+            return try rows(runtime: runtime, args: ["preview", "load-preset"] + identity + [copy.path],
+                            folder: folder)
+        }
+        return try rows(runtime: runtime, args: ["preview", "describe"] + identity, folder: folder)
+    }
+
+    static func inspect(runtime: String, store: String, release: LibraryRelease,
+                        preset: Data? = nil) throws -> LibraryInspection {
         try withRelease(runtime: runtime, store: store, release: release, media: false) { folder, staged in
             let identity = [staged.path, release.id, release.release]
-            let descriptor = try rows(runtime: runtime, args: ["preview", "describe"] + identity, folder: folder)
+            let descriptor = try descriptor(runtime: runtime, identity: identity, folder: folder, preset: preset)
             let ui = try rows(runtime: runtime, args: ["preview", "ui"] + identity, folder: folder)
             guard var inspection = LibraryInspection.parse(descriptor: descriptor, ui: ui) else {
                 throw AuthorWorkerError.failed("Invalid cartridge preview descriptor")
@@ -160,12 +188,28 @@ enum LibraryPreviewWorker {
         }
     }
 
-    static func render(runtime: String, store: String, release: LibraryRelease, note: Int) throws -> LibraryRender {
+    static func render(runtime: String, store: String, release: LibraryRelease, note: Int,
+                       preset: Data? = nil) throws -> LibraryRender {
         guard (0...127).contains(note) else { throw AuthorWorkerError.limits }
         return try withRelease(runtime: runtime, store: store, release: release, media: true) { folder, staged in
             let wav = folder.appendingPathComponent("audition.wav")
-            let output = try rows(runtime: runtime, args: ["preview", "render", staged.path,
-                release.id, release.release, String(note), wav.path], folder: folder)
+            let identity = [staged.path, release.id, release.release]
+            var overrides: [String] = []
+            if let preset {
+                let description = try descriptor(runtime: runtime, identity: identity, folder: folder,
+                                                 preset: preset)
+                guard let inspection = LibraryInspection.parse(descriptor: description, ui: []) else {
+                    throw AuthorWorkerError.failed("Invalid saved sound controls")
+                }
+                // Preserve the normalized f32 text emitted by the runtime.
+                // All controls were validated above, including uniqueness.
+                overrides = description.dropFirst().map { $0[1] + "=" + $0[5] }
+                guard overrides.count == inspection.values.count else {
+                    throw AuthorWorkerError.failed("Incomplete saved sound controls")
+                }
+            }
+            let output = try rows(runtime: runtime, args: ["preview", "render"] + identity +
+                [String(note), wav.path] + overrides, folder: folder)
             let info = try wav.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             guard info.isRegularFile == true, info.isSymbolicLink != true,
                   let count = info.fileSize, (44...1048576).contains(count) else { throw AuthorWorkerError.limits }
