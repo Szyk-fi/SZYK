@@ -48,4 +48,7 @@ pub(super) static DESCRIPTORS: &[Descriptor] = &[
     descriptor_for!(CaptureLoop, 0, 1, 2, 3),
     descriptor_for!(Lookahead, 0, 1, 2),
     descriptor_for!(PartitionedConv, 0),
+    descriptor_for!(CrossSpectrum, 0, 1, 2, 3),
+    descriptor_for!(MorphSpectrum, 0, 1),
+    descriptor_for!(OnsetGate, 0, 1, 2, 3),
 ];

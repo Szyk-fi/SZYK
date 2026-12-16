@@ -1360,6 +1360,110 @@
           "unit": "linear"
         }
       ]
+    },
+    {
+      "variant": "CrossSpectrum",
+      "id": "spectral_cross_synthesis",
+      "name": "Spectral Cross Synthesis",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "radius",
+          "name": "Envelope radius (bins)",
+          "min": "0.0",
+          "max": "16.0",
+          "default": "4.0",
+          "unit": "index"
+        },
+        {
+          "id": "amount",
+          "name": "Envelope transfer",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "1.0",
+          "unit": "linear"
+        },
+        {
+          "id": "max_gain",
+          "name": "Maximum gain",
+          "min": "1.0",
+          "max": "16.0",
+          "default": "4.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "MorphSpectrum",
+      "id": "spectral_morph",
+      "name": "Spectral Morph",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "amount",
+          "name": "Left / right spectrum",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "OnsetGate",
+      "id": "spectral_onset_gate",
+      "name": "Spectral Onset Gate",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "sensitivity",
+          "name": "Flux sensitivity",
+          "min": "1.0",
+          "max": "16.0",
+          "default": "3.0",
+          "unit": "linear"
+        },
+        {
+          "id": "floor",
+          "name": "Flux floor",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.08",
+          "unit": "linear"
+        },
+        {
+          "id": "hold_ms",
+          "name": "Gate decay (ms)",
+          "min": "10.0",
+          "max": "500.0",
+          "default": "100.0",
+          "unit": "ms"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
     }
   ]
 }

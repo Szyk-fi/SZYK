@@ -1266,3 +1266,15 @@ and phase CV with a fixed table. All use bounded state, reset and
 validated typed inputs/outputs. New regression tests cover multiport
 values, random bags and increment edge detection. No new dependencies
 or protected harness changes. Compiled verification pending.
+
+### Stereo-pair spectral and onset effects
+
+Three new effects use existing cross-synthesis, complex morph and flux
+analysis kernels. Left is carrier, right is modulator; wet output is
+mono duplicated to both channels. The dry path preserves stereo and
+is unaligned with the 256-sample spectral buffering. The onset gate
+uses mono flux and a linear gain decay applied to the live stereo
+input; detection has hop-dependent delay and does not provide beat
+tracking. Variable-hop phase vocoder is not forced into a fixed-rate
+callback. Added endpoint and neutral regression coverage. Compiled
+verification and real-time cost remain pending.

@@ -185,6 +185,12 @@ enum LibraryIndex {
             return ["Effects", "Granular & spectral"]
         case "capture_loop":
             return ["Effects", "Granular & spectral"]
+        case "spectral_cross_synthesis":
+            return ["Effects", "Granular & spectral"]
+        case "spectral_morph":
+            return ["Effects", "Granular & spectral"]
+        case "spectral_onset_gate":
+            return ["Effects", "Granular & spectral"]
         // END GENERATED NATIVE EFFECT CATEGORIES
         case "stereo_delay", "stereo_reverb":
             return ["Effects", "Delay & reverb"]

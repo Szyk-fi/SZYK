@@ -216,4 +216,20 @@ define_effects! {
     PartitionedConv, "partitioned_convolution", "Partitioned Convolution", [
         spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
     ];
+    CrossSpectrum, "spectral_cross_synthesis", "Spectral Cross Synthesis", [
+        spec("radius", "Envelope radius (bins)", 0.0, 16.0, 4.0, "index"),
+        spec("amount", "Envelope transfer", 0.0, 1.0, 1.0, "linear"),
+        spec("max_gain", "Maximum gain", 1.0, 16.0, 4.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    MorphSpectrum, "spectral_morph", "Spectral Morph", [
+        spec("amount", "Left / right spectrum", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    OnsetGate, "spectral_onset_gate", "Spectral Onset Gate", [
+        spec("sensitivity", "Flux sensitivity", 1.0, 16.0, 3.0, "linear"),
+        spec("floor", "Flux floor", 0.0, 1.0, 0.08, "linear"),
+        spec("hold_ms", "Gate decay (ms)", 10.0, 500.0, 100.0, "ms"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
 }
