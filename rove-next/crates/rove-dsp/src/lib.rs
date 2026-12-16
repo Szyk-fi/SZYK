@@ -8,8 +8,8 @@
 
 //! Pure sample-domain DSP without an allocator or platform services.
 
-pub mod biquad;
 pub mod beads;
+pub mod biquad;
 pub mod braids;
 pub mod clouds;
 pub mod delay;
