@@ -75,6 +75,7 @@ struct LibraryPreviewTests {
         elif [ "$2" = load-preset ]; then
             test "$6" = "$HOME/selected.rovepreset"
             test "$(cat "$6")" = 'preset fixture'
+            printf 'changed private preset only' > "$6"
             printf 'domain\\taudio\\ncontrol\\tgain\\tGain\\tlinear\\t0.25\\t0.25\\t0\\t1\\tLinear\\n'
         elif [ "$2" = render ]; then
             test "$6" = 60
