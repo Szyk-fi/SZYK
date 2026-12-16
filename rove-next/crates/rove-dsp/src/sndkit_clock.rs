@@ -41,6 +41,7 @@ pub struct ClockPhase {
     correction: f64,
     spillover: bool,
     waiting: bool,
+    pending_wrap: bool,
 }
 
 impl ClockPhase {
@@ -59,7 +60,7 @@ impl ClockPhase {
                 self.reset();
             }
         }
-        let mut wrap = false;
+        let mut wrap = core::mem::take(&mut self.pending_wrap);
         if pulse {
             if !self.seen {
                 self.seen = true;
@@ -94,7 +95,7 @@ impl ClockPhase {
                     self.phase = (self.phase - 1.0).clamp(0.0, 1.0);
                     self.spillover = false;
                     self.correction = 1.0;
-                    wrap = true;
+                    self.pending_wrap = true;
                 } else {
                     self.phase = 1.0;
                     self.waiting = true;
