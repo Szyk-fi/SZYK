@@ -19,6 +19,8 @@ use rove_sdk::{
 
 mod catalog;
 mod extra;
+mod utility;
+use utility::Utility;
 use extra::Extra;
 pub use catalog::{ControlKind, Spec};
 
@@ -35,7 +37,9 @@ const CV: [Port; 1] = [Port { id: "cv", kind: Kind::Cv }];
 
 impl ControlKind {
     pub fn inputs(self) -> &'static [Port] {
-        if let Some(ports) = extra::inputs(self) { return ports; }
+        if let Some(ports) = utility::inputs(self).or_else(|| extra::inputs(self)) {
+            return ports;
+        }
         match self {
             Self::Metro | Self::Line | Self::Jitter => &FREE,
             _ => &CLOCKED,
@@ -43,7 +47,9 @@ impl ControlKind {
     }
 
     pub fn outputs(self) -> &'static [Port] {
-        if let Some(ports) = extra::outputs(self) { return ports; }
+        if let Some(ports) = utility::outputs(self).or_else(|| extra::outputs(self)) {
+            return ports;
+        }
         match self {
             Self::Metro | Self::Divider | Self::Euclid | Self::Probability => &PULSE,
             Self::Timed => &GATE,
@@ -67,6 +73,7 @@ enum Kernel {
     Ahr(Ahr),
     Exponential(ExponentialAhr),
     Extra(Extra),
+    Utility(Utility),
 }
 
 fn pulse(value: bool) -> f32 {
@@ -107,6 +114,11 @@ impl Kernel {
             ControlKind::ExpAhr => Self::Exponential(ExponentialAhr::new(
                 ExponentialControl::new(duration(b, rate), coefficient(a, rate), coefficient(c, rate))?,
             )),
+            ControlKind::Quantize
+            | ControlKind::Deadband
+            | ControlKind::DualHold
+            | ControlKind::GateEdges
+            | ControlKind::DustPulse => Self::Utility(Utility::new(kind, p)?),
             _ => Self::Extra(Extra::new(kind, p)?),
         })
     }
@@ -190,7 +202,7 @@ impl Kernel {
                 }
                 engine.tick(clock)
             }
-            Self::Extra(_) => 0.0,
+            Self::Extra(_) | Self::Utility(_) => 0.0,
         }
     }
 }
@@ -272,6 +284,9 @@ impl SignalProcessor for Adapter {
             return;
         }
         match &mut self.kernel {
+            Some(Kernel::Utility(engine)) => {
+                engine.tick(self.values, self.rate, inputs, outputs);
+            }
             Some(Kernel::Extra(engine)) => {
                 engine.tick(self.values, self.rate, trigger, inputs, outputs);
             }

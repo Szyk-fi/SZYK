@@ -137,4 +137,23 @@ define! {
         spec("half_time", "Half time (ms)", 0.0, 2000.0, 50.0, "ms"),
         spec("amount", "Output scale", 0.0, 1.0, 1.0, "linear"),
     ];
+    Quantize, "cv_step_quantizer", "CV Step Quantizer", [
+        spec("steps", "Steps", 2.0, 64.0, 8.0, "index"),
+        spec("hysteresis", "Hysteresis", 0.0, 0.49, 0.1, "linear"),
+        spec("amount", "Output scale", 0.0, 1.0, 1.0, "linear"),
+    ];
+    Deadband, "cv_deadband", "CV Deadband", [
+        spec("threshold", "Deadband", 0.0, 0.5, 0.05, "linear"),
+        spec("amount", "Output scale", 0.0, 1.0, 1.0, "linear"),
+    ];
+    DualHold, "cv_dual_hold", "CV Sample and Track Hold", [
+        spec("amount", "Output scale", 0.0, 1.0, 1.0, "linear"),
+    ];
+    GateEdges, "gate_edge_detector", "Gate Edge Detector", [
+        spec("invert", "Invert gate", 0.0, 1.0, 0.0, "index"),
+    ];
+    DustPulse, "daisy_dust_trigger", "Daisy Dust Trigger", [
+        spec("rate", "Expected rate (Hz)", 0.1, 100.0, 4.0, "Hz"),
+        spec("amount", "Amplitude scale", 0.0, 1.0, 1.0, "linear"),
+    ];
 }

@@ -160,6 +160,15 @@ impl HysteresisFilter {
         })
     }
 
+    /// Update the deadband while retaining its current output value.
+    pub fn set_threshold(&mut self, threshold: f32) -> bool {
+        if !threshold.is_finite() || threshold < 0.0 {
+            return false;
+        }
+        self.threshold = threshold;
+        true
+    }
+
     pub fn value(&self) -> f32 {
         self.value
     }
@@ -288,4 +297,24 @@ pub fn hermite_lut(table: &[f32], position: f32) -> Option<f32> {
         ],
         fraction,
     )
+}
+
+#[cfg(test)]
+mod threshold_tests {
+    use super::HysteresisFilter;
+
+    #[test]
+    fn live_threshold_preserves_state_and_rejects_invalid_values() -> Result<(), &'static str> {
+        let mut filter = HysteresisFilter::new(0.125).ok_or("filter")?;
+        assert_eq!(filter.process(0.5), Some(0.375));
+        assert!(!filter.set_threshold(f32::NAN));
+        assert!(!filter.set_threshold(-1.0));
+        assert_eq!(filter.process(0.5), Some(0.375));
+        assert!(filter.set_threshold(0.25));
+        assert_eq!(filter.value(), 0.375);
+        assert_eq!(filter.process(0.5), Some(0.375));
+        assert!(filter.set_threshold(0.0));
+        assert_eq!(filter.process(0.5), Some(0.5));
+        Ok(())
+    }
 }

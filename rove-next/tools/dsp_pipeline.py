@@ -15,6 +15,7 @@ def main():
     args = parser.parse_args()
     commands = [
         ["tools/test_dsp_codegen.py"],
+        ["tools/test_dsp_catalog_coverage.py"],
         ["tools/test_dsp_validation.py"],
         ["tools/test_dsp_accelerator.py"],
         ["tools/test_dsp_intake.py"],
