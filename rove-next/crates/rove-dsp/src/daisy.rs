@@ -202,3 +202,42 @@ impl SampleHold {
         [self.sample, self.track]
     }
 }
+
+
+/// DaisySP Dust, ported by Ben Sergentanis from Emilie Gillet's Plaits.
+/// Copyright (c) 2020 Electrosmith, Corp, Emilie Gillet; MIT.
+/// Uses an instance-local stmlib random stream instead of libc rand().
+pub struct Dust {
+    random: crate::stmlib::Random,
+}
+
+impl Dust {
+    pub fn new(seed: u32) -> Self {
+        Self {
+            random: crate::stmlib::Random::new(seed),
+        }
+    }
+
+    pub fn tick(&mut self, density: f32) -> Option<f32> {
+        if !(0.0..=1.0).contains(&density) {
+            return None;
+        }
+        let density = density * 0.3;
+        let random = self.random.unit();
+        Some(if density > 0.0 && random < density {
+            random / density
+        } else {
+            0.0
+        })
+    }
+}
+
+/// DaisySP Tremolo gain law (Electrosmith, 2020; MIT).
+/// The caller supplies its normalized bipolar oscillator sample.
+pub fn tremolo_gain(oscillator: f32, depth: f32) -> Option<f32> {
+    if !(-1.0..=1.0).contains(&oscillator) || !(0.0..=1.0).contains(&depth) {
+        return None;
+    }
+    let depth = depth * 0.5;
+    Some(1.0 - depth + oscillator * depth)
+}
