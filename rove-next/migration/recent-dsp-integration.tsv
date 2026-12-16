@@ -21,14 +21,17 @@ effects	reverb	spring-inspired	reverb/diffusion	Spring	sample	borrowed	unqualifi
 effects	stereo	crossfeed	stereo	Crossfeed	sample	none	unqualified
 effects	stereo	decorrelator	stereo	Decorrelator	sample	borrowed	unqualified
 effects	stereo	stereo-width	stereo	Width	sample	none	unqualified
+filter	comb	comb-filter	filter/morph	Comb	sample	borrowed	unqualified
 filter	equalizer	peak-eq	sndkit/filters	peak_eq	prepare	none	unqualified
 filter	formant	vowel-filter	sndkit/filters	VowelFilter	sample	none	unqualified
+filter	multimode	morph-filter	filter/morph	MorphFilter	sample	none	unqualified
 modulation	clock	metro	sndkit	Metro	sample	none	unqualified
 modulation	clock	trigger-divider	sndkit	TriggerDivider	sample	none	unqualified
 modulation	random	jitter	sndkit/modulators	Jitter	sample	none	unqualified
 modulation	random	probability-gate	soundpipe	ProbabilityGate	sample	none	unqualified
 modulation	random	random-line	sndkit/modulators	RandomLine	sample	none	unqualified
 modulation	random	trigger-random	soundpipe	TriggerRandom	sample	none	unqualified
+modulation	rhythm	euclid	sndkit/euclid	Euclid	sample	none	unqualified
 modulation	trigger	threshold	sndkit	Threshold	sample	none	unqualified
 modulation	trigger	timed-gate	soundpipe	TimedGate	sample	none	unqualified
 modulation	trigger	trigger-counter	soundpipe	TriggerCounter	sample	none	unqualified
@@ -48,6 +51,7 @@ spectral	texture	phase-freeze	spectral/texture	PhaseFreeze	frame	inline	unqualif
 spectral	texture	spectral-blur	spectral/texture	blur	frame	borrowed	unqualified
 spectral	texture	spectral-morph	spectral/effects	morph	frame	borrowed	unqualified
 spectral	time	phase-vocoder	spectral/vocoder	Vocoder	hop	inline	unqualified
+synthesis	additive	additive-oscillator	oscillator/additive	Additive	sample	inline	unqualified
 synthesis	fm	wavetable-fm	sndkit/modulators	FmPair	sample	borrowed	unqualified
 synthesis	granular	grain-pool	granular	GrainPool	sample	borrowed	unqualified
 synthesis	physical	water-drop	daisy/drip	Drip	sample	none	unqualified
