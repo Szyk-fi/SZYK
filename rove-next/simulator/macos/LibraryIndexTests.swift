@@ -82,6 +82,16 @@ struct LibraryIndexTests {
         try valid.write(to: root.appendingPathComponent("Wrong.txt"))
         try fm.createSymbolicLink(at: root.appendingPathComponent("Link.rovepreset"),
                                   withDestinationURL: bass.appendingPathComponent("Warm.rovepreset"))
+        let warm = bass.appendingPathComponent("Warm.rovepreset")
+        let dry = root.appendingPathComponent("Dry.rovepreset")
+        let sidecar = warm.appendingPathExtension("tags.json")
+        let tagData = Data(#"{"version":1,"id":"rove_test","release":"2","tags":[" Ambient ","dark","AMBIENT","Béll","bell"]}"#.utf8)
+        try tagData.write(to: sidecar)
+        try fm.createSymbolicLink(at: dry.appendingPathExtension("tags.json"),
+                                  withDestinationURL: sidecar)
+        precondition(LibraryPresets.tags(for: warm, id: "rove_test", release: "2") == ["Ambient", "dark", "Béll"])
+        precondition(LibraryPresets.tags(for: warm, id: "rove_test", release: "1").isEmpty)
+        precondition(LibraryPresets.tags(for: dry, id: "rove_test", release: "2").isEmpty)
         let choices = try LibraryPresets.choices(directory: root, id: "rove_test", release: "2")
         precondition(Set(choices.map(\.title)) == ["Warm", "Dry"])
         precondition(choices.first { $0.title == "Warm" }?.path == ["Saved sounds", "Bass"])
@@ -89,5 +99,25 @@ struct LibraryIndexTests {
         precondition(choices.allSatisfy { $0.presetSource?.releaseKey == "cartridge:rove_test@2" && $0.presetSource?.url == $0.value })
         precondition(!LibraryPresets.compatible(Data(header.utf8), id: "rove_test", release: "2"))
         precondition(!LibraryPresets.compatible(valid, id: "rove_test", release: "1"))
+        precondition(LibraryIndex.visible(choices, path: [], query: "ambient DARK").map(\.title) == ["Warm"])
+        precondition(choices.first { $0.title == "Warm" }?.preview?.facts.contains("Tags: Ambient, dark, Béll") == true)
+        for invalid in [
+            Data("not json".utf8),
+            Data(#"{"version":2,"id":"rove_test","release":"2","tags":["dark"]}"#.utf8),
+            Data(#"{"version":1,"id":"other","release":"2","tags":["dark"]}"#.utf8),
+            Data(#"{"version":1,"id":"rove_test","release":"2","tags":[""]}"#.utf8),
+            Data(#"{"version":1,"id":"rove_test","release":"2","tags":["a\nb"]}"#.utf8),
+            Data(repeating: 65, count: 4097),
+            try JSONSerialization.data(withJSONObject: ["version": 1, "id": "rove_test", "release": "2",
+                                                        "tags": Array(repeating: "dark", count: 13)]),
+            try JSONSerialization.data(withJSONObject: ["version": 1, "id": "rove_test", "release": "2",
+                                                        "tags": [String(repeating: "x", count: 65)]])
+        ] {
+            try invalid.write(to: sidecar)
+            precondition(LibraryPresets.tags(for: warm, id: "rove_test", release: "2").isEmpty)
+        }
+        let untagged = try LibraryPresets.choices(directory: root, id: "rove_test", release: "2")
+        precondition(Set(untagged.map(\.title)) == ["Warm", "Dry"])
+        precondition(LibraryIndex.visible(untagged, path: [], query: "ambient").isEmpty)
     }
 }
