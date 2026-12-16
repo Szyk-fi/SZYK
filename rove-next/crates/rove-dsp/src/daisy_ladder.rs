@@ -109,7 +109,7 @@ struct Stage {
 
 impl Stage {
     fn tick(&mut self, input: f32, alpha: f32) -> f32 {
-        let delta = input * 0.76923077 + 0.23076923 * self.input - self.output;
+        let delta = input * 0.769_230_8 + 0.23076923 * self.input - self.output;
         self.output = finite_sample(delta * alpha + self.output);
         self.input = input;
         self.output
