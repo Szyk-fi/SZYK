@@ -156,7 +156,7 @@ pub struct SpectralDelay<'a> {
 
 impl<'a> SpectralDelay<'a> {
     pub fn new(memory: &'a mut [Complex], bins: usize) -> Option<Self> {
-        if !(2..=MAX_FFT / 2 + 1).contains(&bins) || memory.len() % bins != 0 {
+        if !(2..=MAX_FFT / 2 + 1).contains(&bins) || !memory.len().is_multiple_of(bins) {
             return None;
         }
         let frames = memory.len() / bins;
