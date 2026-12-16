@@ -180,3 +180,38 @@ Two Rust regressions cover deterministic rendering, decay, invalid input,
 zero duration and reset. No dependency or harness changes. Cargo is
 unavailable in this environment; full harness, cartridge registration,
 listening tests and device CPU/latency acceptance remain pending.
+
+## sndkit formant and peaking filters
+
+Added `rove-dsp/src/sndkit/filters.rs` with adaptations of
+`dsp/vowel.org` and `dsp/peakeq.org` at revision
+f85a5437de51a6f142e4e0c637e7b28aa770c11a, retaining the existing
+MIT notice. Both use the shared stable, f64-state Biquad implementation
+with coefficient preparation outside the sample loop.
+
+- VowelFilter: five parallel formant bands with user-specified center
+  frequency, nominal analog bandwidth and normalized linear peak gain.
+  Parameter morphing prepares new shapes; it does not crossfade running
+  state. Unlike upstream, this uses peak-normalized bandpasses and does
+  not redistribute measured voice-part tables. No bundled vowel presets.
+- peak_eq: dry/allpass blend algebraically folded into a single
+  biquad, with linear gain 0–4 and frequency/bandwidth validation.
+  Half-angle sine identity avoids rounding the low-frequency cosine
+  to unity. This deliberately improves low-frequency numerical accuracy
+  while reusing the existing Plaits sine lookup.
+
+Independent JavaScript numerical checks loaded the actual 641-entry
+repository sine table and emulated its f32 interpolation. Across 718
+tested coefficient configurations at 8, 44.1, 48, 96 and 192 kHz, all
+passed the strict second-order stability conditions. The initial EQ
+sweep exposed a maximum absolute center-gain error of 2.97794; the
+half-angle correction reduced it to 0.00003678. The formant center-gain
+error was at most 4.55e-8, and neutral EQ was unity in the tested cases.
+The independent time-domain model's 20 Hz / 192 kHz / gain 4 squared
+amplitude error was 1.10e-8. These are reference-model checks, not Rust
+execution. Four Rust regressions cover neutral EQ, gain response,
+low-frequency precision, shape interpolation, decay and invalid inputs.
+No new dependencies, heap allocation, harness changes or cartridge
+registration. Full Rust compilation, formatting, Clippy, listening tests
+and target timing remain unverified; no Cargo executable in this
+environment.
