@@ -666,9 +666,15 @@ final class PreviewModel: ObservableObject {
         } catch { status = error.localizedDescription }
     }
 
+    func presetChoices() -> [LibraryChoice<URL>] {
+        guard !rackMode, let tile = selected else { return [] }
+        do {
+            return try LibraryPresets.choices(directory: presetDirectory(), id: tile.id, release: tile.release)
+        } catch { status = error.localizedDescription; return [] }
+    }
+
     func loadPreset() {
         guard !rackMode, let tile = selected else { return }
-        stop()
         do {
             let panel = NSOpenPanel()
             panel.directoryURL = try presetDirectory()
@@ -676,6 +682,13 @@ final class PreviewModel: ObservableObject {
             panel.allowsMultipleSelection = false
             panel.message = "Load a compatible .rovepreset file"
             guard panel.runModal() == .OK, let url = panel.url else { return }
+            applyPreset(url, releaseKey: tile.releaseKey)
+        } catch { status = error.localizedDescription }
+    }
+
+    func applyPreset(_ url: URL, releaseKey: String) {
+        guard !rackMode, let tile = selected, tile.releaseKey == releaseKey else { return }
+        do {
             guard url.pathExtension == "rovepreset" else {
                 throw HostError(message: "Choose a .rovepreset file")
             }
@@ -694,6 +707,7 @@ final class PreviewModel: ObservableObject {
                 }
                 candidate[index].normalized = value
             }
+            stop()
             controls = candidate
             points = []
             spectrum = []
@@ -794,6 +808,9 @@ struct Waveform: View {
 
 struct Root: View {
     @ObservedObject var model: PreviewModel
+    @State private var presetsOpen = false
+    @State private var presetChoices: [LibraryChoice<URL>] = []
+    @State private var presetRelease = ""
     var accent: Color { CartridgePalette.accent(model.cartridgePages.theme) }
 
     var body: some View {
@@ -996,7 +1013,32 @@ struct Root: View {
                 } else {
                     HStack {
                         Button("SAVE PRESET") { model.savePreset() }
-                        Button("LOAD PRESET") { model.loadPreset() }
+                        Button("LOAD PRESET") {
+                            presetRelease = model.selected?.releaseKey ?? ""
+                            presetChoices = model.presetChoices()
+                            presetsOpen = true
+                        }
+                        .sheet(isPresented: $presetsOpen) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack {
+                                    Text("Preset library").font(.headline)
+                                    Spacer()
+                                    Button("Browse files…") {
+                                        presetsOpen = false
+                                        model.loadPreset()
+                                    }
+                                    Button("Back") { presetsOpen = false }
+                                }
+                                Text("Compatible saved sounds for the selected release.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                ScrollView {
+                                    LibraryBrowser(choices: presetChoices) { url in
+                                        presetsOpen = false
+                                        model.applyPreset(url, releaseKey: presetRelease)
+                                    }
+                                }
+                            }.padding(16).frame(width: 440, height: 480)
+                        }
                     }.font(.system(size: 11, weight: .medium, design: .monospaced))
                 }
                 ForEach(model.visibleControls, id: \.self) { key in
