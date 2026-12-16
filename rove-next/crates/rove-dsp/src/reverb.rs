@@ -2,6 +2,7 @@
 
 pub mod diffusion;
 pub mod plate;
+pub mod shimmer;
 
 pub struct Fdn {
     positions: [usize; 4],
