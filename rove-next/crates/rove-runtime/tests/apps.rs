@@ -53,6 +53,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "stages_segment",
         "stereo_delay",
         "stereo_reverb",
+        "streams_flux",
         "string_instrument",
         "texture_effect",
         "tides_classic",
