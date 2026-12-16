@@ -457,3 +457,44 @@ reference checks, not compiled Rust or audio listening evidence.
 No new dependencies, heap allocation in the processing cores or
 harness policy changes. Compiled harness, formatting, Clippy,
 runtime graph registration and target performance remain unverified.
+
+## Fixed-hop phase vocoder, spectral flux and harmonic masking
+
+Added and exported original ROVE modules `spectral/vocoder.rs` and
+`spectral/transient.rs`. Shared phase rotation, argument and magnitude
+helpers have module-scoped visibility instead of duplication.
+
+- Vocoder: 16–4096-point FFT, separate fixed integer analysis and
+  synthesis hops in 1..=N/2, instantaneous-frequency phase propagation
+  and normalized weighted overlap-add. Duration ratio is synthesis
+  hop / analysis hop. Unity-ratio processing preserves original phases
+  and reconstructs input with N-analysis_hop samples of delay. Host
+  supplies complete input hops, accepts variable-sized output hops,
+  handles initial/final zero-padding and schedules FFT work. Optional
+  explicit phase reset at a transient; no automatic detector connection,
+  phase locking, formant preservation, or pitch-resampling stage.
+  Unequal-hop startup/flush and transient resets may cause amplitude
+  or phase artifacts. Output is finite-sanitized, not gain-limited.
+- FluxDetector: half-wave spectral magnitude change normalized by
+  current magnitude sum, adaptive baseline and sensitivity, minimum
+  threshold and frame-counted holdoff. First frame and falling levels
+  alone do not trigger. Not a complete beat tracker.
+- harmonic_mask: triangular spectral gain around positive harmonics
+  of an externally supplied fractional fundamental, adjustable
+  half-width and mix; no automatic pitch detection or source separation.
+
+Independent JavaScript numerical models passed 15 unity-hop
+configurations (90186 output samples, maximum absolute reconstruction
+error 2.18e-13), including non-divisor hops and FFT sizes up to 4096.
+Nine unequal-hop off-bin sinusoid cases covered compression and
+expansion (duration ratios 0.5, 1.5 and approximately 1.67), with
+maximum steady-state relative frequency error 2.81e-5 using
+zero-crossing estimates. This is a narrow tonal test, not evidence
+of artifact-free time stretching on music. Twelve flux/holdoff
+configurations passed; 36 harmonic mask configurations (6660 bins)
+matched a brute-force nearest-harmonic reference exactly.
+Five Rust unit regressions added. No new dependencies, allocator
+requirements or harness changes. Cargo/rustc/rustfmt are unavailable
+in the current environment. Compiled harness, UI/runtime integration,
+transient listening tests, independent pitch shifting and device
+performance remain outstanding.
