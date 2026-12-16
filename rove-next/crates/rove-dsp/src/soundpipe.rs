@@ -193,9 +193,82 @@ impl TriggerRandom {
     }
 }
 
+/// Soundpipe switch: toggle between two inputs on each true trigger.
+/// Pass discrete pulses for edge-triggered use. No automatic crossfade.
+#[derive(Default)]
+pub struct TriggerSwitch {
+    second: bool,
+}
+
+impl TriggerSwitch {
+    pub fn reset(&mut self) {
+        self.second = false;
+    }
+
+    pub fn tick(&mut self, trigger: bool, first: f32, second: f32) -> f32 {
+        if trigger {
+            self.second = !self.second;
+        }
+        finite_sample(if self.second { second } else { first })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProbabilityMode {
+    Pulse,
+    Hold,
+}
+
+/// Soundpipe maygate: randomly accept or reject triggers, optionally holding
+/// the result between triggers. Uses an instance-local random stream.
+pub struct ProbabilityGate {
+    random: crate::stmlib::Random,
+    probability: f32,
+    mode: ProbabilityMode,
+    held: bool,
+}
+
+impl ProbabilityGate {
+    pub fn new(seed: u32) -> Self {
+        Self {
+            random: crate::stmlib::Random::new(seed),
+            probability: 0.0,
+            mode: ProbabilityMode::Hold,
+            held: false,
+        }
+    }
+
+    pub fn configure(&mut self, probability: f32, mode: ProbabilityMode) -> bool {
+        if !(0.0..=1.0).contains(&probability) {
+            return false;
+        }
+        self.probability = probability;
+        self.mode = mode;
+        true
+    }
+
+    pub fn reset(&mut self, seed: u32) {
+        self.random = crate::stmlib::Random::new(seed);
+        self.held = false;
+    }
+
+    pub fn tick(&mut self, trigger: bool) -> bool {
+        if trigger {
+            let draw = f64::from(self.random.word()) / 4_294_967_296.0;
+            self.held = draw < f64::from(self.probability);
+            self.held
+        } else {
+            self.mode == ProbabilityMode::Hold && self.held
+        }
+    }
+}
+
 #[cfg(test)]
 mod trigger_tests {
-    use super::{CountMode, TimedGate, TriggerCounter, TriggerRandom};
+    use super::{
+        CountMode, ProbabilityGate, ProbabilityMode, TimedGate, TriggerCounter, TriggerRandom,
+        TriggerSwitch,
+    };
 
     #[test]
     fn timed_gate_retrigger_and_zero_length() {
@@ -262,5 +335,44 @@ mod trigger_tests {
         assert!(a.configure(-2.0, 3.0));
         b.reset(7);
         assert_eq!(a.tick(true), b.tick(true));
+    }
+
+    #[test]
+    fn switch_toggles_and_sanitizes_selected_input() {
+        let mut switch = TriggerSwitch::default();
+        assert_eq!(switch.tick(false, 0.25, 0.75), 0.25);
+        assert_eq!(switch.tick(true, 0.25, 0.75), 0.75);
+        assert_eq!(switch.tick(false, 0.5, 1.0), 1.0);
+        assert_eq!(switch.tick(true, 0.5, 1.0), 0.5);
+        assert_eq!(switch.tick(true, 0.5, f32::NAN), 0.0);
+        switch.reset();
+        assert_eq!(switch.tick(false, 0.25, 0.75), 0.25);
+    }
+
+    #[test]
+    fn probability_endpoints_hold_and_seed() {
+        let mut gate = ProbabilityGate::new(123);
+        assert!((0..100).all(|_| !gate.tick(true)));
+        assert!(gate.configure(1.0, ProbabilityMode::Hold));
+        assert!(gate.tick(true));
+        assert!(gate.tick(false));
+        assert!(!gate.configure(f32::NAN, ProbabilityMode::Pulse));
+        assert!(gate.tick(false));
+        assert!(gate.configure(1.0, ProbabilityMode::Pulse));
+        assert!(gate.tick(true));
+        assert!(!gate.tick(false));
+
+        let mut other = ProbabilityGate::new(123);
+        gate.reset(123);
+        assert!(gate.configure(0.25, ProbabilityMode::Pulse));
+        assert!(other.configure(0.25, ProbabilityMode::Pulse));
+        let mut hits = 0;
+        for _ in 0..4096 {
+            let hit = gate.tick(true);
+            assert_eq!(hit, other.tick(true));
+            assert!(!gate.tick(false));
+            hits += i32::from(hit);
+        }
+        assert!((850..=1200).contains(&hits));
     }
 }
