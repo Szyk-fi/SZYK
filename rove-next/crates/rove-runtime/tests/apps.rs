@@ -9,6 +9,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "bead_grains",
         "braids_fold",
         "cloud_grains",
+        "daisy_ladder",
         "daisy_texture",
         "dsp_hold_lab",
         "elements_body",
