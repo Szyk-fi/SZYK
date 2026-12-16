@@ -64,6 +64,12 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
     let rate = rove_core::device::AUDIO_RATE;
     match state.descriptor().id {
         "adsr" => rove_audio::legacy_adsr::buffer_bytes(),
+        crate::clock_lens_app::ID => {
+            std::mem::size_of::<rove_audio::clock_lens::ClockLens>() as u64
+        }
+        crate::noise_percussion_app::ID => {
+            std::mem::size_of::<rove_audio::noise_percussion::NoisePercussion>() as u64
+        }
         crate::ladder_app::ID => {
             std::mem::size_of::<rove_audio::ladder_effect::LadderEffect>() as u64
         }
