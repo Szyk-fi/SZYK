@@ -29,6 +29,52 @@ struct LibraryPreviewTests {
         precondition(LibraryRender.parse(Array(audio.dropLast()), audio: Data([1])) == nil)
         let cv = [["result", "cv", "0", "0"]] + points
         precondition(LibraryRender.parse(cv, audio: Data([1]))?.audio == nil)
-        print("Library preview identity, descriptor, artwork and render validation passed")
+        try isolatedInspection(release)
+        print("Library preview identity, descriptor, artwork, render validation and copied-release worker checks passed")
+    }
+
+    static func isolatedInspection(_ release: LibraryRelease) throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("rove-preview-test-" + UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: root) }
+        let store = root.appendingPathComponent("cartridges")
+        try fm.createDirectory(at: store, withIntermediateDirectories: false)
+        let package = store.appendingPathComponent(release.filename)
+        let original = Data("immutable fixture".utf8)
+        try original.write(to: package)
+        let executable = root.appendingPathComponent("runtime")
+        // A protocol fixture, not a DSP runtime. It mutates the staged copy
+        // deliberately so this regression detects accidental use of the live store.
+        let script = """
+        #!/bin/sh
+        set -eu
+        test "$1" = preview
+        test "$3" = "$HOME/cartridges"
+        test "$4" = rove_test
+        test "$5" = 2
+        test -f "$3/rove_test-2.roveapp"
+        test -d "$ROVE_MEDIA_STORE"
+        if [ "$2" = describe ]; then
+            printf 'domain\\taudio\\ncontrol\\tgain\\tGain\\tlinear\\t0.5\\t0.5\\t0\\t1\\tLinear\\n'
+            printf 'changed staging only' > "$3/rove_test-2.roveapp"
+        elif [ "$2" = ui ]; then
+            printf 'theme\\tmint\\npage\\tmain\\tMain\\nmember\\tmain\\tgain\\n'
+        else
+            exit 1
+        fi
+        """
+        try Data(script.utf8).write(to: executable)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        let result = try LibraryPreviewWorker.inspect(runtime: executable.path, store: store.path, release: release)
+        precondition(result.labels["gain"] == "Gain")
+        let remaining = try Data(contentsOf: package)
+        precondition(remaining == original)
+        try fm.removeItem(at: package)
+        try fm.createSymbolicLink(at: package, withDestinationURL: executable)
+        do {
+            _ = try LibraryPreviewWorker.inspect(runtime: executable.path, store: store.path, release: release)
+            preconditionFailure("Symbolic link accepted")
+        } catch { }
     }
 }
