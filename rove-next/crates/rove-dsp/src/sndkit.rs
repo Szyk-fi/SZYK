@@ -25,6 +25,7 @@
 //! MIT option selected for the tangled code. This is the sndkit bit
 //! extraction algorithm, not cycle-accurate NES hardware emulation.
 pub mod delays;
+pub mod euclid;
 pub mod filters;
 pub mod modulators;
 pub mod vocal;
