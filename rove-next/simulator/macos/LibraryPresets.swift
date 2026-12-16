@@ -53,6 +53,9 @@ enum LibraryPresets {
         guard root.isDirectory == true, root.isSymbolicLink != true,
               let entries = fm.enumerator(at: directory, includingPropertiesForKeys: Array(fields),
                                           options: [.skipsHiddenFiles]) else { return [] }
+        // macOS may enumerate /private/var while the supplied root uses /var.
+        // Normalize ancestor aliases only after rejecting a symlink root.
+        let rootComponents = directory.resolvingSymlinksInPath().standardizedFileURL.pathComponents
         var result: [LibraryChoice<URL>] = []
         var scanned = 0
         for case let file as URL in entries {
@@ -69,7 +72,9 @@ enum LibraryPresets {
             let data = try? handle.read(upToCount: 512)
             try? handle.close()
             guard let data, compatible(data, id: id, release: release) else { continue }
-            let relative = Array(file.pathComponents.dropFirst(directory.pathComponents.count))
+            let components = file.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+            guard components.starts(with: rootComponents), components.count > rootComponents.count else { continue }
+            let relative = Array(components.dropFirst(rootComponents.count))
             let folders = Array(relative.dropLast())
             let title = file.deletingPathExtension().lastPathComponent
             let soundTags = tags(for: file, id: id, release: release)
