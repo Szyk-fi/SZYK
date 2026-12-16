@@ -886,3 +886,37 @@ integration inventory. No new dependencies, runtime registration,
 or harness changes. Compiled validation and listening tests
 remain pending. DaisySP OnePole was not duplicated because
 the existing stmlib port implements the same recurrence.
+
+## sndkit quantized glide, exponential mapping and floating wavetable
+
+Three bounded adaptations of sndkit at pinned revision
+f85a5437de51a6f142e4e0c637e7b28aa770c11a, retaining the existing
+MIT notice.
+
+- QuantizedGlide (dsp/qgliss.org): borrowed finite table, normalized
+  input and rising phasor, phase-wrap-latched target and cubic glide.
+  Defined zero and unity glide settings. At unity glide the previous
+  target is held until the next wrap. Phase decreases are treated as
+  wraps; reverse phasors and abrupt phase resets are not distinguished.
+- ExponentialMap (dsp/expmap.org): 257-point prepared lookup table
+  for slopes -8..8, with the zero-slope linear limit and direct
+  exp-minus-one series. No exponentiation in the sample path.
+- FloatingOscillator (dsp/oscf.org): arbitrary-length borrowed
+  periodic table (2..65536 samples), signed phase increment,
+  fractional linear interpolation, reset and validated controls.
+  Unlike the existing fixed-point power-of-two table oscillator,
+  supports non-power-of-two waveforms; not bandlimited.
+
+Independent JavaScript numerical models checked 161 exponential
+mapping slopes (659617 samples; maximum absolute mapping error
+0.000120221, monotonic in the tested cases), 60 glide configurations
+(26560 steps; maximum blend error 3.34e-16), and 90 oscillator
+configurations (368640 steps, exact phase agreement for the tested
+binary-fraction increments and bounded sample values).
+Four Rust regressions added but not executed. The three public
+declarations were located and added to the 77-entry unqualified
+integration inventory. No new dependencies, runtime registration
+or harness changes. Compiled validation and listening tests remain
+pending. Phazerville remains a candidate for separate source-level
+licensing and compatibility review; no Phazerville code was added
+in this batch.
