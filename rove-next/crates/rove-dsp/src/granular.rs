@@ -1,5 +1,9 @@
 //! Original ROVE sample-based granular playback, not a port of Clouds/Beads.
-//! Borrowed immutable sample data; fixed voice count; no heap or I/O.
+//! Borrowed sample data; fixed voice count; no heap or I/O.
+
+pub mod cloud;
+pub mod live;
+pub mod loop_player;
 
 use crate::finite_sample;
 use crate::plaits::sine::sine_no_wrap;
