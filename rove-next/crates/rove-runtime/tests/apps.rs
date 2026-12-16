@@ -14,6 +14,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "foundry_lanes",
         "foundry_sources",
         "foundry_spatial",
+        "frames_morph",
         "modal_instrument",
         "morph_effect",
         "peaks_dual_lfo",
