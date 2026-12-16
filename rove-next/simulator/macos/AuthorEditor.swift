@@ -90,7 +90,8 @@ struct AuthorEditor: View {
             }
             LibraryPicker(label: "Trusted engine", choices: engines.map { e in
                 LibraryChoice(value: e.id, title: e.title, path: LibraryIndex.engine(e.id),
-                              detail: e.id + " / schema " + e.version)
+                              detail: e.id + " / schema " + e.version,
+                              historyKey: "engine:" + e.id + "@" + e.version)
             }, selection: Binding<String?>(
                 get: { draft.engine.id },
                 set: { id in
