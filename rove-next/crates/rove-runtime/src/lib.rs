@@ -71,3 +71,4 @@ pub mod virtual_device;
 pub mod virtual_input;
 pub mod wave_asset;
 pub mod wave_editor;
+mod yarns_app;
