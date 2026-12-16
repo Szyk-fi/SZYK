@@ -103,36 +103,11 @@ struct LibraryBrowser<Value: Hashable>: View {
         }
         .sheet(item: $pending) { choice in
             if let preview = choice.preview {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .top, spacing: 16) {
-                        Image(systemName: preview.symbol)
-                            .font(.system(size: 42, weight: .light))
-                            .foregroundStyle(.cyan)
-                            .frame(width: 92, height: 92)
-                            .background(Color(white: 0.12))
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(choice.title).font(.title2.bold())
-                            Text(choice.path.joined(separator: " / "))
-                                .font(.caption).foregroundStyle(.secondary)
-                            Text(preview.summary).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Divider()
-                    ForEach(preview.facts, id: \.self) { fact in
-                        Text(fact).font(.caption.monospaced()).foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Button("Back") { pending = nil }.keyboardShortcut(.cancelAction)
-                        Spacer()
-                        Button(preview.action) {
-                            pending = nil
-                            confirm(choice)
-                        }.buttonStyle(.borderedProminent)
-                            .keyboardShortcut(.defaultAction)
-                            .disabled(!choices.contains(where: { $0.value == choice.value }))
-                    }
-                }.padding(24).frame(width: 440)
-                    .preferredColorScheme(.dark)
+                LibraryPreviewSheet(title: choice.title, path: choice.path, preview: preview,
+                                    historyKey: choice.historyKey,
+                                    canConfirm: choices.contains(where: { $0.value == choice.value }),
+                                    back: { pending = nil },
+                                    confirm: { pending = nil; confirm(choice) })
             }
         }
         .onAppear { history = LibraryHistory.load(at: historyURL) }
