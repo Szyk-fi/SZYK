@@ -54,6 +54,10 @@ spectral	time	phase-vocoder	spectral/vocoder	Vocoder	hop	inline	unqualified
 synthesis	additive	additive-oscillator	oscillator/additive	Additive	sample	inline	unqualified
 synthesis	fm	wavetable-fm	sndkit/modulators	FmPair	sample	borrowed	unqualified
 synthesis	granular	grain-pool	granular	GrainPool	sample	borrowed	unqualified
+synthesis	percussion	collision-shaker	physical_excitation/shaker	Shaker	sample	inline	unqualified
+synthesis	percussion	struck-modal-body	modal/struck	StruckBody	sample	inline	unqualified
+synthesis	physical	bowed-string	physical_excitation/coupled	BowedString	sample	borrowed	unqualified
+synthesis	physical	reed-pipe	physical_excitation/coupled	ReedPipe	sample	borrowed	unqualified
 synthesis	physical	water-drop	daisy/drip	Drip	sample	none	unqualified
 synthesis	voice	glottal-source	sndkit/vocal	Glottis	sample	none	unqualified
 synthesis	voice	oral-tract	sndkit/vocal	OralTract	sample	inline	unqualified
