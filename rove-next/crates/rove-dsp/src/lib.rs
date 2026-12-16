@@ -21,6 +21,7 @@ pub mod exponential_envelope;
 pub mod filter;
 pub mod frames;
 pub mod lfo;
+pub mod marbles;
 pub mod meter;
 pub mod mixer;
 pub mod modal;
