@@ -809,3 +809,38 @@ registration or harness changes. Mac compiled validation remains
 pending. Stereo capture, streaming IO, boundary de-clicking,
 bandlimited variable-speed playback, and host-level routing and
 audition remain future work.
+
+## Soundpipe triggered envelopes and sequencer utilities
+
+Adapted four Soundpipe units from the pinned revision
+3efb43bdabd0ed23b17c694292b5a79f1692a3ea, retaining the upstream
+MIT copyright notice in both new source files.
+
+- Ahr (modules/tenv.c): finite sample-counted linear attack,
+  hold and release; retrigger starts from the current level.
+  Checked total duration and defined zero-length stages avoid
+  division by zero. Not bit-exact upstream accumulation.
+- ExponentialAhr (modules/tenvx.c): triggered rising phase
+  for a specified sample count, then exponential decay.
+  Prepared update fractions replace callback exponentiation;
+  starts silent, retriggers from current level, and clears
+  near-zero state.
+- TableSequence (modules/tseq.c): borrowed finite table,
+  sequential wrap or seeded random selection with replacement,
+  held output between triggers. Uses instance-local stmlib RNG
+  rather than Soundpipe global RNG; shuffle is not a permutation.
+- Increment (modules/incr.c): signed trigger step with finite
+  validated bounds and initial value; f64 intermediate state
+  avoids overflow for finite f32 endpoints. Invalid triggers hold.
+
+Independent JavaScript numerical models checked 2601 linear
+envelope configurations (59823 steps; maximum absolute error
+1.12e-16), 80 exponential envelope configurations (327680 steps;
+maximum absolute error 9.97e-13 against the closed form),
+18 table sequencer configurations (73728 steps, integer-reference
+LCG agreement) and 16 increment configurations (65536 steps).
+Six Rust unit regressions added but not executed. The four
+source declarations were located and added to the 70-entry
+unqualified integration inventory. No new dependencies, runtime
+registration or harness policy changes. Compiled Mac validation,
+audio tests and runtime qualification remain outstanding.
