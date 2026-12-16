@@ -52,6 +52,8 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "quad_slope",
         "reference_poly",
         "rings_body",
+        "sndkit_clock",
+        "sndkit_noise_percussion",
         "spectral_effect",
         "stages_segment",
         "stereo_delay",
