@@ -13,6 +13,7 @@ pub mod biquad;
 pub mod braids;
 pub mod clouds;
 pub mod daisy;
+pub mod daisy_ladder;
 pub mod delay;
 pub mod dynamics;
 pub mod elements;
