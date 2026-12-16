@@ -31,6 +31,7 @@ mod foundry_spatial_app;
 mod frames_app;
 pub mod gpu_budget;
 mod grain_app;
+mod hold_lab_app;
 pub mod host_transport;
 pub mod launcher_view;
 pub mod launcher;
