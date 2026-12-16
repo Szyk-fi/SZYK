@@ -112,7 +112,7 @@ impl SignalProcessor for ChordMotion {
         *slot = value;
         if id >= 6 {
             self.rebuild();
-        } else if matches!(id, 1 | 2 | 3 | 4) {
+        } else if matches!(id, 1..=4) {
             self.arp.reset();
             self.remaining = 0;
             self.phase = 1.0;
