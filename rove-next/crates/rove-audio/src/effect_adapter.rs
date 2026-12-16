@@ -11,6 +11,9 @@ use rove_dsp::{
 };
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
+mod multiband;
+use multiband::Bands;
+
 #[derive(Clone, Copy)]
 pub struct Spec {
     pub id: &'static str,
@@ -39,6 +42,9 @@ pub enum Effect {
     MorphFilter,
     Gate,
     Expander,
+    ThreeBand,
+    MultibandCompressor,
+    MultibandExpander,
 }
 
 const WIDTH_SPECS: [Spec; 1] = [spec("width", "Stereo width", 0.0, 2.0, 1.0)];
@@ -76,6 +82,25 @@ const EXPANDER_SPECS: [Spec; 4] = [
     spec("release_ms", "Gain recovery (ms)", 1.0, 500.0, 20.0),
 ];
 
+const THREE_BAND_SPECS: [Spec; 4] = [
+    spec("low_gain", "Low gain", 0.0, 2.0, 1.0),
+    spec("mid_gain", "Mid gain", 0.0, 2.0, 1.0),
+    spec("high_gain", "High gain", 0.0, 2.0, 1.0),
+    spec("mix", "Dry / wet", 0.0, 1.0, 1.0),
+];
+const MULTIBAND_COMP_SPECS: [Spec; 4] = [
+    spec("threshold", "Band threshold", 0.0001, 1.0, 0.25),
+    spec("ratio", "Linear ratio", 1.0, 20.0, 1.0),
+    spec("makeup", "Makeup gain", 0.0, 2.0, 1.0),
+    spec("mix", "Dry / wet", 0.0, 1.0, 1.0),
+];
+const MULTIBAND_EXP_SPECS: [Spec; 4] = [
+    spec("threshold", "Band threshold", 0.0001, 1.0, 0.1),
+    spec("strength", "Expansion strength", 0.0, 1.0, 0.0),
+    spec("floor", "Minimum gain", 0.0, 1.0, 0.1),
+    spec("mix", "Dry / wet", 0.0, 1.0, 1.0),
+];
+
 impl Effect {
     pub const fn specs(self) -> &'static [Spec] {
         match self {
@@ -86,6 +111,9 @@ impl Effect {
             Self::MorphFilter => &MORPH_SPECS,
             Self::Gate => &GATE_SPECS,
             Self::Expander => &EXPANDER_SPECS,
+            Self::ThreeBand => &THREE_BAND_SPECS,
+            Self::MultibandCompressor => &MULTIBAND_COMP_SPECS,
+            Self::MultibandExpander => &MULTIBAND_EXP_SPECS,
         }
     }
 }
@@ -98,10 +126,11 @@ enum Kernel {
     MorphFilter(Option<[MorphFilter; 2]>),
     Gate(Option<Gate>),
     Expander(Option<Expander>),
+    Bands(Option<Bands>),
 }
 
 impl Kernel {
-    fn new(effect: Effect) -> Self {
+    fn new(effect: Effect, rate: u32) -> Self {
         match effect {
             Effect::Width => Self::Width(Width::default()),
             Effect::Crossfeed => Self::Crossfeed(Crossfeed::default()),
@@ -118,6 +147,9 @@ impl Kernel {
             Effect::Expander => Self::Expander(
                 Expansion::new(0.1, 0.0, 0.1, 0.01, 0.01).map(Expander::new),
             ),
+            Effect::ThreeBand | Effect::MultibandCompressor | Effect::MultibandExpander => {
+                Self::Bands(Bands::new(effect, rate.max(8000)))
+            }
         }
     }
 
@@ -191,6 +223,7 @@ impl Kernel {
                 expander.configure(control);
                 expander.tick(input)
             }
+            Self::Bands(kernel) => kernel.as_mut().map_or(input, |bands| bands.tick(input, p, rate)),
         }
     }
 }
@@ -214,7 +247,7 @@ impl Adapter {
         }
         Self {
             effect,
-            kernel: Kernel::new(effect),
+            kernel: Kernel::new(effect, 48000),
             base,
             ramps: base.map(Ramp::new),
             offsets: [0.0; 4],
@@ -229,7 +262,7 @@ impl Processor for Adapter {
             return Err(PrepareError::InvalidConfig);
         }
         self.rate = config.sample_rate;
-        self.kernel = Kernel::new(self.effect);
+        self.kernel = Kernel::new(self.effect, self.rate);
         self.ramps = self.base.map(Ramp::new);
         self.offsets.fill(0.0);
         Ok(())

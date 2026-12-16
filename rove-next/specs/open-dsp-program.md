@@ -1074,3 +1074,18 @@ changed. All three expose bounded live controls, independent normalized
 modulation and neutral defaults. Extended the registry regression tests and
 added a quiet-signal attenuation/channel isolation test. No new dependencies,
 harness changes or qualification promotion. Compiled verification pending.
+
+### Native effect adapter batch 3
+
+Added three_band_eq, multiband_compressor and multiband_expander using
+the existing complementary crossover and linked stereo dynamics. The
+crossover coefficients are sample-rate-adjusted backward-Euler one-poles
+at nominal 200 and 2000 Hz, with shallow overlapping bands. EQ has three
+independent gains; dynamics share threshold and strength/ratio settings
+across the three independently detected bands. They are linear-amplitude
+controls, not dB-ratio or steep mastering crossovers. All have a parallel
+dry/wet control, neutral defaults, 5 ms ramps and normalized modulation.
+Band history is retained during control changes; fixed state is included
+in the existing native reservation. Extended the registry test matrix to
+ten engines and added neutral reconstruction coverage. No qualification
+promotion or harness changes. Compiled verification pending.

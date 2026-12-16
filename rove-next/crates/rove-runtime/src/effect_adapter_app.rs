@@ -104,6 +104,39 @@ static EXPANDER: Descriptor = descriptor(
     ],
 );
 
+static THREE_BAND: Descriptor = descriptor(
+    "three_band_eq",
+    "Three-band EQ",
+    &[
+        control(Effect::ThreeBand, 0, "linear"),
+        control(Effect::ThreeBand, 1, "linear"),
+        control(Effect::ThreeBand, 2, "linear"),
+        control(Effect::ThreeBand, 3, "linear"),
+    ],
+);
+
+static MULTIBAND_COMP: Descriptor = descriptor(
+    "multiband_compressor",
+    "Multiband Compressor",
+    &[
+        control(Effect::MultibandCompressor, 0, "linear"),
+        control(Effect::MultibandCompressor, 1, "linear"),
+        control(Effect::MultibandCompressor, 2, "linear"),
+        control(Effect::MultibandCompressor, 3, "linear"),
+    ],
+);
+
+static MULTIBAND_EXP: Descriptor = descriptor(
+    "multiband_expander",
+    "Multiband Expander",
+    &[
+        control(Effect::MultibandExpander, 0, "linear"),
+        control(Effect::MultibandExpander, 1, "linear"),
+        control(Effect::MultibandExpander, 2, "linear"),
+        control(Effect::MultibandExpander, 3, "linear"),
+    ],
+);
+
 fn factory(state: &State) -> Option<Box<dyn Processor>> {
     let effect = match state.descriptor().id {
         "stereo_width" => Effect::Width,
@@ -113,6 +146,9 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
         "morph_filter" => Effect::MorphFilter,
         "noise_gate" => Effect::Gate,
         "downward_expander" => Effect::Expander,
+        "three_band_eq" => Effect::ThreeBand,
+        "multiband_compressor" => Effect::MultibandCompressor,
+        "multiband_expander" => Effect::MultibandExpander,
         _ => return None,
     };
     let mut adapter = Adapter::new(effect);
@@ -126,7 +162,16 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     for descriptor in [
-        &WIDTH, &CROSSFEED, &TRANSIENT, &EXCITER, &MORPH, &GATE, &EXPANDER,
+        &WIDTH,
+        &CROSSFEED,
+        &TRANSIENT,
+        &EXCITER,
+        &MORPH,
+        &GATE,
+        &EXPANDER,
+        &THREE_BAND,
+        &MULTIBAND_COMP,
+        &MULTIBAND_EXP,
     ] {
         registry.register(Entry {
             descriptor,

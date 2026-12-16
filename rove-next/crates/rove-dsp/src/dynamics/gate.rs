@@ -203,6 +203,10 @@ impl MultibandExpander {
         }
     }
 
+    pub fn set_bands(&mut self, controls: [Expansion; 3]) {
+        self.controls = controls;
+    }
+
     pub fn reset(&mut self) {
         self.crossover.reset();
         self.gains = [1.0; 3];

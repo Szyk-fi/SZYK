@@ -1,7 +1,7 @@
 use rove_runtime::{builtins, resources};
 use rove_sdk::AudioConfig;
 
-const IDS: [&str; 7] = [
+const IDS: [&str; 10] = [
     "stereo_width",
     "stereo_crossfeed",
     "transient_shaper",
@@ -9,6 +9,9 @@ const IDS: [&str; 7] = [
     "morph_filter",
     "noise_gate",
     "downward_expander",
+    "three_band_eq",
+    "multiband_compressor",
+    "multiband_expander",
 ];
 
 #[test]
@@ -109,5 +112,22 @@ fn gate_and_expander_reduce_quiet_signals_without_cross_channel_leakage() {
         processor.process(&mut l, &mut r);
         assert!(l[0] < 0.03, "{id}");
         assert_eq!(r, [0.0]);
+    }
+}
+
+#[test]
+fn multiband_neutral_defaults_reconstruct_normalized_stereo() {
+    let registry = builtins::registry().expect("registry");
+    for id in ["three_band_eq", "multiband_compressor", "multiband_expander"] {
+        let state = registry.defaults(id).expect("state");
+        let mut processor = registry.instantiate(&state).expect("processor");
+        processor.prepare(rove_sdk::TARGET).expect("prepare");
+        for i in 0..1024 {
+            let input = [(i % 23) as f32 / 23.0 - 0.5, (i % 31) as f32 / 31.0 - 0.5];
+            let (mut l, mut r) = ([input[0]], [input[1]]);
+            processor.process(&mut l, &mut r);
+            assert!((l[0] - input[0]).abs() < 1e-6);
+            assert!((r[0] - input[1]).abs() < 1e-6);
+        }
     }
 }
