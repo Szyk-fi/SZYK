@@ -854,7 +854,7 @@ struct Root: View {
                         LibraryBrowser(choices: model.tiles.map { tile in
                             LibraryChoice(value: tile.releaseKey, title: tile.title,
                                           path: LibraryIndex.engine(tile.engine),
-                                          detail: "v" + tile.release)
+                                          detail: "v" + tile.release, historyKey: "cartridge:" + tile.releaseKey)
                         }) { key in
                             if let tile = model.tiles.first(where: { $0.releaseKey == key }) {
                                 model.select(tile)
