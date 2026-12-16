@@ -1,0 +1,28 @@
+ROVE-CARTRIDGE 2
+id rove_classic_tide
+release 1
+host 1
+title ROVE Classic Tide
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+tides_classic 1
+rate=1
+width=0.5
+shape=0.5
+mode=1
+ui
+ROVE-UI 2
+theme mint
+widget rate knob
+widget width knob
+widget shape knob
+widget mode slider
+page tide Tide
+control rate
+control width
+control shape
+control mode
+end
+end-ui
