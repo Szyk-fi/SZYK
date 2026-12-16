@@ -18,6 +18,7 @@ mod classic_tide_app;
 mod clock_lens_app;
 pub mod clock_route;
 pub mod combined_session;
+mod control_adapter_app;
 mod cross_mod_app;
 mod digital_texture_app;
 mod effect_adapter_app;

@@ -68,6 +68,9 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
             rove_audio::effect_adapter::Effect::from_id(id)
                 .map_or(0, rove_audio::effect_adapter::Adapter::native_buffer_bytes)
         }
+        id if rove_audio::control_adapter::ControlKind::from_id(id).is_some() => {
+            std::mem::size_of::<rove_audio::control_adapter::Adapter>() as u64
+        }
         crate::clock_lens_app::ID => {
             std::mem::size_of::<rove_audio::clock_lens::ClockLens>() as u64
         }

@@ -1205,3 +1205,20 @@ Partitioned convolution uses an original sparse 1024-sample IR with
 Generic owned-buffer engines retain the existing borrowed aliases.
 Added registry, resource, capture, limiter and convolution tests.
 No dependency or protected harness changes. Compiled verification pending.
+
+### Native signal adapter batch 9
+
+Thirteen sample-domain signal cartridges: sndkit_metro, trigger_divider,
+euclidean_rhythm, timed_gate, probability_gate, trigger_random,
+random_line, random_jitter, trigger_counter, kastle_rungler,
+table_sequence, triggered_ahr and exponential_ahr. Reuses existing
+sndkit/Soundpipe/Bastl kernels and registers typed trigger/gate/CV ports
+through the existing SignalProcessor path. All have independent fixed
+state, deterministic reset, finite parameter checks and live controls.
+Clocked processors detect rising edges; free-running processors expose
+reset only. Euclidean patterns update on the next clock; envelope
+settings latch on retrigger. Table sequence uses an original fixed
+eight-step table, not a user-editable note sequencer. Random seed is
+fixed for reproducibility. Resource accounting, library hierarchy and
+registry/behavior regression coverage included. No dependencies,
+protected harness edits or qualification promotion. Compiled verification pending.

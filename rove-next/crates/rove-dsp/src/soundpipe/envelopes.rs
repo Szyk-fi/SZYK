@@ -63,6 +63,11 @@ impl Ahr {
         }
     }
 
+    /// Change the settings for the next trigger while retaining current level.
+    pub fn configure(&mut self, control: AhrControl) {
+        self.control = control;
+    }
+
     pub fn reset(&mut self) {
         *self = Self::new(self.control);
     }
@@ -134,6 +139,11 @@ impl ExponentialAhr {
             remaining: 0,
             level: 0.0,
         }
+    }
+
+    /// Change the settings for the next trigger while retaining current level.
+    pub fn configure(&mut self, control: ExponentialControl) {
+        self.control = control;
     }
 
     pub fn reset(&mut self) {

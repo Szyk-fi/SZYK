@@ -178,6 +178,32 @@ enum LibraryIndex {
             return ["Modulation", "LFOs & function generators"]
         case "frames_morph", "marbles_motion", "streams_flux", "dsp_hold_lab":
             return ["Modulation", "Random, CV & utilities"]
+        case "sndkit_metro":
+            return ["Sequencing", "Clock & arpeggiation"]
+        case "trigger_divider":
+            return ["Sequencing", "Clock & arpeggiation"]
+        case "euclidean_rhythm":
+            return ["Sequencing", "Clock & arpeggiation"]
+        case "timed_gate":
+            return ["Sequencing", "Clock & arpeggiation"]
+        case "probability_gate":
+            return ["Modulation", "Random, CV & utilities"]
+        case "trigger_random":
+            return ["Modulation", "Random, CV & utilities"]
+        case "random_line":
+            return ["Modulation", "Random, CV & utilities"]
+        case "random_jitter":
+            return ["Modulation", "Random, CV & utilities"]
+        case "trigger_counter":
+            return ["Sequencing", "Clock & arpeggiation"]
+        case "kastle_rungler":
+            return ["Modulation", "Random, CV & utilities"]
+        case "table_sequence":
+            return ["Sequencing", "Clock & arpeggiation"]
+        case "triggered_ahr":
+            return ["Modulation", "Envelopes"]
+        case "exponential_ahr":
+            return ["Modulation", "Envelopes"]
         case "sndkit_clock", "yarns_chord":
             return ["Sequencing", "Clock & arpeggiation"]
         case "foundry_lanes", "foundry_sources", "foundry_spatial", "program_stereo":
