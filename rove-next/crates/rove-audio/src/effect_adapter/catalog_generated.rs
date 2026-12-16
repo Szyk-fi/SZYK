@@ -155,4 +155,39 @@ define_effects! {
     ShortConvolution, "short_convolution", "Short Convolution", [
         spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
     ];
+    SpectralGate, "spectral_gate", "Spectral Gate", [
+        spec("threshold", "Normalized FFT threshold", 0.0, 1.0, 0.05, "linear"),
+        spec("attenuation", "Quiet bin gain", 0.0, 1.0, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    SpectralBlur, "spectral_blur", "Spectral Blur", [
+        spec("amount", "Amount", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    MagnitudeHold, "magnitude_freeze", "Magnitude Freeze", [
+        spec("hold", "Capture / hold", 0.0, 1.0, 0.0, "linear"),
+        spec("amount", "Amount", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    PhaseHold, "phase_freeze", "Phase Freeze", [
+        spec("hold", "Capture / hold", 0.0, 1.0, 0.0, "linear"),
+        spec("amount", "Amount", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    SpectralComp, "spectral_dynamics", "Spectral Dynamics", [
+        spec("threshold", "Normalized FFT threshold", 0.0, 1.0, 0.05, "linear"),
+        spec("ratio", "Linear ratio", 1.0, 16.0, 4.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    HarmonicMask, "harmonic_mask", "Harmonic Mask", [
+        spec("fundamental", "Fundamental (Hz)", 100.0, 2000.0, 440.0, "Hz"),
+        spec("width", "Half-width (bins)", 0.125, 4.0, 0.5, "index"),
+        spec("amount", "Amount", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    SpectralEcho, "spectral_delay", "Spectral Delay", [
+        spec("spread", "Delay spread (hops)", 1.0, 32.0, 16.0, "index"),
+        spec("feedback", "Feedback", 0.0, 0.85, 0.35, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
 }

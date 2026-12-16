@@ -147,23 +147,23 @@ impl<const B: usize> PhaseFreeze<B> {
 /// Memory is borrowed exclusively and cleared at construction. Delay
 /// values are in STFT hops, not samples. Feedback is complex and bounded;
 /// changing delays abruptly may cause phase discontinuities.
-pub struct SpectralDelay<'a> {
-    memory: &'a mut [Complex],
+pub struct SpectralDelayEngine<M> {
+    memory: M,
     bins: usize,
     frames: usize,
     write: usize,
 }
 
-impl<'a> SpectralDelay<'a> {
-    pub fn new(memory: &'a mut [Complex], bins: usize) -> Option<Self> {
-        if !(2..=MAX_FFT / 2 + 1).contains(&bins) || !memory.len().is_multiple_of(bins) {
+impl<M: AsRef<[Complex]> + AsMut<[Complex]>> SpectralDelayEngine<M> {
+    pub fn new(mut memory: M, bins: usize) -> Option<Self> {
+        if !(2..=MAX_FFT / 2 + 1).contains(&bins) || !memory.as_ref().len().is_multiple_of(bins) {
             return None;
         }
-        let frames = memory.len() / bins;
+        let frames = memory.as_ref().len() / bins;
         if !(1..=256).contains(&frames) {
             return None;
         }
-        memory.fill(Complex::ZERO);
+        memory.as_mut().fill(Complex::ZERO);
         Some(Self {
             memory,
             bins,
@@ -173,7 +173,7 @@ impl<'a> SpectralDelay<'a> {
     }
 
     pub fn reset(&mut self) {
-        self.memory.fill(Complex::ZERO);
+        self.memory.as_mut().fill(Complex::ZERO);
         self.write = 0;
     }
 
@@ -199,9 +199,9 @@ impl<'a> SpectralDelay<'a> {
         }
         for (index, (bin, delay)) in bins.iter_mut().zip(delays).enumerate() {
             let frame = (self.write + self.frames - *delay) % self.frames;
-            let wet = *self.memory.get(frame * self.bins + index)?;
+            let wet = *self.memory.as_ref().get(frame * self.bins + index)?;
             let dry = *bin;
-            *self.memory.get_mut(self.write * self.bins + index)? = Complex {
+            *self.memory.as_mut().get_mut(self.write * self.bins + index)? = Complex {
                 re: (dry.re + feedback * wet.re).clamp(-MAX_COMPONENT, MAX_COMPONENT),
                 im: (dry.im + feedback * wet.im).clamp(-MAX_COMPONENT, MAX_COMPONENT),
             };
@@ -214,6 +214,9 @@ impl<'a> SpectralDelay<'a> {
         Some(())
     }
 }
+
+/// Borrowed-storage compatibility alias.
+pub type SpectralDelay<'a> = SpectralDelayEngine<&'a mut [Complex]>;
 
 #[cfg(test)]
 mod tests {

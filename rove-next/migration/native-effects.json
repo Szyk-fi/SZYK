@@ -968,6 +968,230 @@
           "unit": "linear"
         }
       ]
+    },
+    {
+      "variant": "SpectralGate",
+      "id": "spectral_gate",
+      "name": "Spectral Gate",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "threshold",
+          "name": "Normalized FFT threshold",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.05",
+          "unit": "linear"
+        },
+        {
+          "id": "attenuation",
+          "name": "Quiet bin gain",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "SpectralBlur",
+      "id": "spectral_blur",
+      "name": "Spectral Blur",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "amount",
+          "name": "Amount",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "MagnitudeHold",
+      "id": "magnitude_freeze",
+      "name": "Magnitude Freeze",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "hold",
+          "name": "Capture / hold",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "amount",
+          "name": "Amount",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "PhaseHold",
+      "id": "phase_freeze",
+      "name": "Phase Freeze",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "hold",
+          "name": "Capture / hold",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "amount",
+          "name": "Amount",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "SpectralComp",
+      "id": "spectral_dynamics",
+      "name": "Spectral Dynamics",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "threshold",
+          "name": "Normalized FFT threshold",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.05",
+          "unit": "linear"
+        },
+        {
+          "id": "ratio",
+          "name": "Linear ratio",
+          "min": "1.0",
+          "max": "16.0",
+          "default": "4.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "HarmonicMask",
+      "id": "harmonic_mask",
+      "name": "Harmonic Mask",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "fundamental",
+          "name": "Fundamental (Hz)",
+          "min": "100.0",
+          "max": "2000.0",
+          "default": "440.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "width",
+          "name": "Half-width (bins)",
+          "min": "0.125",
+          "max": "4.0",
+          "default": "0.5",
+          "unit": "index"
+        },
+        {
+          "id": "amount",
+          "name": "Amount",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "SpectralEcho",
+      "id": "spectral_delay",
+      "name": "Spectral Delay",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "spread",
+          "name": "Delay spread (hops)",
+          "min": "1.0",
+          "max": "32.0",
+          "default": "16.0",
+          "unit": "index"
+        },
+        {
+          "id": "feedback",
+          "name": "Feedback",
+          "min": "0.0",
+          "max": "0.85",
+          "default": "0.35",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
     }
   ]
 }

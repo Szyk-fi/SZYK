@@ -36,4 +36,11 @@ pub(super) static DESCRIPTORS: &[Descriptor] = &[
     descriptor_for!(PitchDown, 0),
     descriptor_for!(PitchFifth, 0),
     descriptor_for!(ShortConvolution, 0),
+    descriptor_for!(SpectralGate, 0, 1, 2),
+    descriptor_for!(SpectralBlur, 0, 1),
+    descriptor_for!(MagnitudeHold, 0, 1, 2),
+    descriptor_for!(PhaseHold, 0, 1, 2),
+    descriptor_for!(SpectralComp, 0, 1, 2),
+    descriptor_for!(HarmonicMask, 0, 1, 2, 3),
+    descriptor_for!(SpectralEcho, 0, 1, 2),
 ];

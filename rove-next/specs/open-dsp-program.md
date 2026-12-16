@@ -1172,3 +1172,19 @@ Memory is reserved conservatively at the maximum supported rate.
 Added registry, category and wet-response tests. No new dependencies,
 external source imports or protected harness changes. Compiled
 verification and qualification remain pending.
+
+### Native effect adapter batch 7
+
+Seven streaming spectral cartridges: spectral_gate, spectral_blur,
+magnitude_freeze, phase_freeze, spectral_dynamics, harmonic_mask,
+spectral_delay. Uses the existing 256-point half-overlap STFT and
+original ROVE frame kernels with independent stereo state. Capture
+controls act at hop boundaries; phase freeze uses adjacent frames.
+Spectral delay owns a prepared 32-hop complex history with increasing
+bin delays, and retains the borrowed-storage API. Wet latency is 256
+samples before additional delay; the direct dry path is unaligned.
+Harmonic masking requires a supplied fundamental; no pitch detection.
+Controls are frame-sampled except for the per-sample wet blend.
+Added memory accounting, registry metadata and streaming regression
+tests. No new dependencies, protected edits or qualification promotion.
+Compiled verification and synchronous FFT peak-cost tests remain pending.

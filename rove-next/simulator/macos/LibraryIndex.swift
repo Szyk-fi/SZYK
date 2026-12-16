@@ -139,6 +139,20 @@ enum LibraryIndex {
             return ["Effects", "Granular & spectral"]
         case "pitch_fifth_up":
             return ["Effects", "Granular & spectral"]
+        case "spectral_gate":
+            return ["Effects", "Granular & spectral"]
+        case "spectral_blur":
+            return ["Effects", "Granular & spectral"]
+        case "magnitude_freeze":
+            return ["Effects", "Granular & spectral"]
+        case "phase_freeze":
+            return ["Effects", "Granular & spectral"]
+        case "spectral_dynamics":
+            return ["Effects", "Granular & spectral"]
+        case "harmonic_mask":
+            return ["Effects", "Granular & spectral"]
+        case "spectral_delay":
+            return ["Effects", "Granular & spectral"]
         // END GENERATED NATIVE EFFECT CATEGORIES
         case "stereo_delay", "stereo_reverb":
             return ["Effects", "Delay & reverb"]

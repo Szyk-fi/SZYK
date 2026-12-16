@@ -240,3 +240,45 @@ fn space_effects_produce_prepared_wet_responses() {
         assert!(energy > 0.000001, "{id} missing wet energy");
     }
 }
+
+#[test]
+fn spectral_cartridges_stream_and_capture_without_nonfinite_output() {
+    let registry = builtins::registry().expect("registry");
+    for id in [
+        "spectral_gate",
+        "spectral_blur",
+        "magnitude_freeze",
+        "phase_freeze",
+        "spectral_dynamics",
+        "harmonic_mask",
+        "spectral_delay",
+    ] {
+        let state = registry.defaults(id).expect("state");
+        let mut processor = registry.instantiate(&state).expect("processor");
+        processor.prepare(rove_sdk::TARGET).expect("prepare");
+        let original = core::array::from_fn::<_, 128, _>(|i| {
+            if i % 17 < 8 { 0.25 } else { -0.25 }
+        });
+        for _ in 0..8 {
+            let (mut l, mut r) = (original, original);
+            processor.process(&mut l, &mut r);
+            assert_eq!((l, r), (original, original), "{id} dry");
+        }
+        for control in state.descriptor().controls {
+            let value = match control.parameter.id {
+                "attenuation" => 0.0,
+                "threshold" => if id == "spectral_gate" { 0.9 } else { 0.001 },
+                _ => control.parameter.max,
+            };
+            assert!(processor.set_parameter(control.local_id, value));
+        }
+        let mut changed = false;
+        for _ in 0..64 {
+            let (mut l, mut r) = (original, original);
+            processor.process(&mut l, &mut r);
+            assert!(l.iter().chain(&r).all(|x| x.is_finite()), "{id}");
+            changed |= l.iter().zip(original).any(|(x, y)| (*x - y).abs() > 0.001);
+        }
+        assert!(changed, "{id} active");
+    }
+}
