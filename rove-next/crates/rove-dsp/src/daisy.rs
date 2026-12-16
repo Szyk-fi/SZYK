@@ -71,6 +71,9 @@
 //! and sample/track-and-hold. Additional copyright: Nick Donaldson (2020).
 //! Explicit range validation and initialized state are host adaptations.
 pub mod drip;
+pub mod modulated_delay;
+pub mod particle;
+pub mod phaser;
 
 use crate::finite_sample;
 
