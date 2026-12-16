@@ -6,6 +6,8 @@ fn native_preview_typechecks_against_macos_sdk() {
     let output = std::process::Command::new("xcrun")
         .args(["swiftc", "-typecheck", "-parse-as-library"])
         .arg(&source)
+        .arg(source.with_file_name("LibraryIndex.swift"))
+        .arg(source.with_file_name("LibraryBrowser.swift"))
         .arg(source.with_file_name("LiveAudio.swift"))
         .arg(source.with_file_name("PerformanceState.swift"))
         .arg(source.with_file_name("MidiInput.swift"))
