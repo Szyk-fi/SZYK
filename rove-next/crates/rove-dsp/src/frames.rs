@@ -110,13 +110,11 @@ impl Keyframes {
     /// Sorted insertion or replacement, including an existing full bank.
     pub fn insert(&mut self, frame: Frame) -> bool {
         let index = self.frames().partition_point(|f| f.timestamp < frame.timestamp);
-        if index < self.count {
-            if let Some(existing) = self.frames.get_mut(index) {
-                if existing.timestamp == frame.timestamp {
-                    *existing = frame;
-                    return true;
-                }
-            }
+        if let Some(existing) = self.frames.get_mut(index).filter(|existing| {
+            index < self.count && existing.timestamp == frame.timestamp
+        }) {
+            *existing = frame;
+            return true;
         }
         if self.count == CAPACITY {
             return false;
