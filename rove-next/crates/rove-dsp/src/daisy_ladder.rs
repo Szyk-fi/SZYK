@@ -56,6 +56,7 @@ pub enum Mode {
 pub struct Settings {
     alpha: f32,
     feedback: f32,
+    q_adjust: f32,
     passband: f32,
     drive: f32,
     mode: Mode,
@@ -79,7 +80,8 @@ impl Settings {
             return None;
         }
         let freq = cutoff.min(sample_rate as f32 * 0.425);
-        let wc = freq * 2.0 * core::f32::consts::PI / (sample_rate as f32 * 4.0);
+        let reciprocal = 1.0 / (sample_rate as f32 * 4.0);
+        let wc = freq * 2.0 * core::f32::consts::PI * reciprocal;
         let wc2 = wc * wc;
         let alpha = 0.9892 * wc - 0.4324 * wc2 + 0.1381 * wc * wc2 - 0.0202 * wc2 * wc2;
         let q = 1.006 + 0.0536 * wc - 0.095 * wc2 - 0.05 * wc2 * wc2;
@@ -90,7 +92,8 @@ impl Settings {
         };
         Some(Self {
             alpha,
-            feedback: 4.0 * resonance * q,
+            feedback: 4.0 * resonance,
+            q_adjust: q,
             passband,
             drive,
             mode,
@@ -154,7 +157,7 @@ impl Ladder {
         for i in 0..4 {
             let t = i as f32 * 0.25;
             let x = t * self.previous + (1.0 - t) * input;
-            let u = saturate(x - (d.output - settings.passband * x) * settings.feedback);
+            let u = saturate(x - (d.output - settings.passband * x) * settings.feedback * settings.q_adjust);
             let one = a.tick(u, settings.alpha);
             let two = b.tick(one, settings.alpha);
             let three = c.tick(two, settings.alpha);
