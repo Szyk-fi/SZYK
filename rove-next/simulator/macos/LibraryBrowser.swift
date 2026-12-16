@@ -6,26 +6,46 @@ struct LibraryBrowser<Value: Hashable>: View {
     let choose: (Value) -> Void
     @State private var path: [String] = []
     @State private var query = ""
+    @State private var history = LibraryHistory()
+    @State private var tab = "Browse"
+
+    private var historyURL: URL? {
+        let args = CommandLine.arguments
+        return LibraryHistory.location(store: args.count > 2 ? args[2] : "")
+    }
+
+    private func editHistory(_ edit: (inout LibraryHistory) -> Void) {
+        history = LibraryHistory.change(at: historyURL, fallback: history, edit)
+    }
 
     var body: some View {
         let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let visible = LibraryIndex.visible(choices, path: path, query: query)
+        let browsing = tab == "Browse" || searching
+        let visible = browsing ? LibraryIndex.visible(choices, path: path, query: query)
+            : history.available(choices, recent: tab == "Recent")
         VStack(alignment: .leading, spacing: 8) {
             TextField("Search all categories", text: $query)
                 .textFieldStyle(.roundedBorder)
+            if choices.contains(where: { $0.historyKey != nil }) {
+                Picker("Library", selection: $tab) {
+                    Text("Browse").tag("Browse")
+                    Text("Favorites").tag("Favorites")
+                    Text("Recent").tag("Recent")
+                }.pickerStyle(.segmented)
+            }
             HStack {
-                if !path.isEmpty {
+                if browsing && !path.isEmpty {
                     Button { path.removeLast(); query = "" } label: {
                         Label("Back", systemImage: "chevron.left")
                     }
                     Button("All") { path = []; query = "" }
                 }
-                Text(searching ? "Search results" : (path.isEmpty ? "Categories" : path.joined(separator: " / ")))
+                Text(searching ? "Search results" : (!browsing ? tab : (path.isEmpty ? "Categories" : path.joined(separator: " / "))))
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Text("\(visible.count)").font(.caption.monospacedDigit())
             }
-            if !searching {
+            if browsing && !searching {
                 ForEach(LibraryIndex.branches(visible, path: path), id: \.self) { branch in
                     Button { path.append(branch) } label: {
                         HStack {
@@ -39,9 +59,13 @@ struct LibraryBrowser<Value: Hashable>: View {
                     }.buttonStyle(.plain)
                 }
             }
-            let leaves = searching ? visible : visible.filter { $0.path == path }
+            let leaves = searching || !browsing ? visible : visible.filter { $0.path == path }
             ForEach(leaves) { choice in
-                Button { choose(choice.value) } label: {
+                HStack(spacing: 6) {
+                Button {
+                    if let key = choice.historyKey { editHistory { $0.record(key) } }
+                    choose(choice.value)
+                } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(choice.title).font(.body)
@@ -57,11 +81,20 @@ struct LibraryBrowser<Value: Hashable>: View {
                         }
                     }.padding(9).background(Color(white: 0.08))
                 }.buttonStyle(.plain)
+                if let key = choice.historyKey {
+                    Button { editHistory { $0.toggle(key) } } label: {
+                        Image(systemName: history.favorites.contains(key) ? "star.fill" : "star")
+                            .foregroundStyle(history.favorites.contains(key) ? Color.yellow : Color.secondary)
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel(history.favorites.contains(key) ? "Remove favorite" : "Add favorite")
+                }
+                }
             }
             if visible.isEmpty {
                 Text("No matching options.").font(.caption).foregroundStyle(.secondary)
             }
         }
+        .onAppear { history = LibraryHistory.load(at: historyURL) }
         .onChange(of: choices.map(\.value)) { _ in
             while !path.isEmpty && !choices.contains(where: { $0.path.starts(with: path) }) {
                 path.removeLast()
