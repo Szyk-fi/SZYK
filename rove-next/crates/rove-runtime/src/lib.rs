@@ -33,6 +33,7 @@ pub mod gpu_budget;
 mod grain_app;
 mod hold_lab_app;
 pub mod host_transport;
+mod ladder_app;
 pub mod launcher_view;
 pub mod launcher;
 mod marbles_app;
