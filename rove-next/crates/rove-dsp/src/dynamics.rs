@@ -1,5 +1,6 @@
 //! Stereo-linked dynamics processing.
 
+pub mod multiband;
 pub mod transient;
 pub const CURVE_POINTS: usize = 1025;
 pub const CURVE_PEAK: f32 = 4.0;
