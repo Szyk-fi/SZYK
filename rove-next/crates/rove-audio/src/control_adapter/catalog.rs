@@ -92,4 +92,38 @@ define! {
         spec("hold", "Rise duration (ms)", 1.0, 2000.0, 100.0, "ms"),
         spec("release", "Decay time (ms)", 1.0, 4000.0, 200.0, "ms"),
     ];
+    Swing, "kastle_swing", "Kastle Swing", [
+        spec("position", "Humanize / swing", 0.0, 1.0, 0.75, "linear"),
+        spec("rate", "Expected clock (Hz)", 0.1, 50.0, 4.0, "Hz"),
+    ];
+    Pattern, "kastle_pattern", "Kastle Pattern", [
+        spec("length", "Length", 2.0, 64.0, 16.0, "index"),
+        spec("pulses", "Pulses", 0.0, 64.0, 5.0, "index"),
+    ];
+    KastleSeq, "kastle_sequencer", "Kastle Sequencer", [
+        spec("trigger_feed", "Trigger feed", 0.0, 2.0, 0.0, "index"),
+        spec("cv_feed", "CV feed", 0.0, 2.0, 0.0, "index"),
+    ];
+    Traversal, "plinky_traversal", "Plinky Traversal", [
+        spec("start", "Start step", 0.0, 63.0, 0.0, "index"),
+        spec("length", "Loop length", 1.0, 64.0, 8.0, "index"),
+        spec("direction", "Direction", 0.0, 5.0, 0.0, "index"),
+    ];
+    RandomArp, "plinky_random_arp", "Plinky Random Slots", [
+        spec("mask", "Enabled slot bitmask", 1.0, 255.0, 255.0, "index"),
+    ];
+    Threshold, "cv_threshold", "CV Threshold", [
+        spec("threshold", "Threshold", -1.0, 1.0, 0.0, "linear"),
+        spec("mode", "Rising / falling / either", 0.0, 2.0, 0.0, "index"),
+    ];
+    Switch, "trigger_switch", "Trigger Switch", [
+        spec("amount", "Output scale", 0.0, 1.0, 1.0, "linear"),
+    ];
+    Increment, "signed_increment", "Signed Increment", [
+        spec("step", "Step size", 0.01, 1.0, 0.125, "linear"),
+    ];
+    Glide, "quantized_glide", "Quantized Glide", [
+        spec("glide", "Hold fraction", 0.0, 1.0, 0.5, "linear"),
+        spec("amount", "Output scale", 0.0, 1.0, 1.0, "linear"),
+    ];
 }

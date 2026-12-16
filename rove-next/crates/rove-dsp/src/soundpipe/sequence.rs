@@ -103,6 +103,15 @@ impl Increment {
         })
     }
 
+    /// Change the increment while preserving the accumulated value.
+    pub fn set_step(&mut self, step: f32) -> bool {
+        if !step.is_finite() || step < 0.0 {
+            return false;
+        }
+        self.step = f64::from(step);
+        true
+    }
+
     pub fn reset(&mut self) {
         self.value = self.initial;
     }

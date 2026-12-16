@@ -1250,3 +1250,19 @@ tuning approximate, especially at extreme MIDI pitches. Output DC
 blocking and seeded excitation variation are included. Monophonic with
 note-latched controls; not calibrated acoustic models. The existing
 instrument regression sweep now covers both voices. Compilation pending.
+
+### Extended control cartridges
+
+Nine multiport clock/CV cartridges: kastle_swing, kastle_pattern,
+kastle_sequencer, plinky_traversal, plinky_random_arp, cv_threshold,
+trigger_switch, signed_increment and quantized_glide. Reuses Bastl,
+Plinky, sndkit and Soundpipe code already present in the library.
+Swing uses an explicit expected clock frequency; early pulses replace
+pending events. Kastle sequencer exposes held CV, trigger and preview
+CV from a fixed 16-step starting pattern. Plinky traversal exposes
+normalized step index and boundary; Random Slots uses a configurable
+8-bit mask, not MIDI held-note routing. Quantized Glide accepts value
+and phase CV with a fixed table. All use bounded state, reset and
+validated typed inputs/outputs. New regression tests cover multiport
+values, random bags and increment edge detection. No new dependencies
+or protected harness changes. Compiled verification pending.

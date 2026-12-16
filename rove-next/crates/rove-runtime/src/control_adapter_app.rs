@@ -57,6 +57,15 @@ static ENTRIES: &[(ControlKind, &Descriptor)] = &[
     entry!(Sequence, 0, 1),
     entry!(Ahr, 0, 1, 2),
     entry!(ExpAhr, 0, 1, 2),
+    entry!(Swing, 0, 1),
+    entry!(Pattern, 0, 1),
+    entry!(KastleSeq, 0, 1),
+    entry!(Traversal, 0, 1, 2),
+    entry!(RandomArp, 0),
+    entry!(Threshold, 0, 1),
+    entry!(Switch, 0),
+    entry!(Increment, 0),
+    entry!(Glide, 0, 1),
 ];
 
 fn factory(state: &State) -> Option<Box<dyn SignalProcessor>> {

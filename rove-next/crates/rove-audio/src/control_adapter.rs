@@ -18,6 +18,8 @@ use rove_sdk::{
 };
 
 mod catalog;
+mod extra;
+use extra::Extra;
 pub use catalog::{ControlKind, Spec};
 
 const SEED: u32 = 0x524f_5645;
@@ -32,14 +34,16 @@ const GATE: [Port; 1] = [Port { id: "gate", kind: Kind::Gate }];
 const CV: [Port; 1] = [Port { id: "cv", kind: Kind::Cv }];
 
 impl ControlKind {
-    pub const fn inputs(self) -> &'static [Port] {
+    pub fn inputs(self) -> &'static [Port] {
+        if let Some(ports) = extra::inputs(self) { return ports; }
         match self {
             Self::Metro | Self::Line | Self::Jitter => &FREE,
             _ => &CLOCKED,
         }
     }
 
-    pub const fn outputs(self) -> &'static [Port] {
+    pub fn outputs(self) -> &'static [Port] {
+        if let Some(ports) = extra::outputs(self) { return ports; }
         match self {
             Self::Metro | Self::Divider | Self::Euclid | Self::Probability => &PULSE,
             Self::Timed => &GATE,
@@ -62,6 +66,7 @@ enum Kernel {
     Sequence(TableSequence<'static>),
     Ahr(Ahr),
     Exponential(ExponentialAhr),
+    Extra(Extra),
 }
 
 fn pulse(value: bool) -> f32 {
@@ -102,6 +107,7 @@ impl Kernel {
             ControlKind::ExpAhr => Self::Exponential(ExponentialAhr::new(
                 ExponentialControl::new(duration(b, rate), coefficient(a, rate), coefficient(c, rate))?,
             )),
+            _ => Self::Extra(Extra::new(kind, p)?),
         })
     }
 
@@ -184,6 +190,7 @@ impl Kernel {
                 }
                 engine.tick(clock)
             }
+            Self::Extra(_) => 0.0,
         }
     }
 }
@@ -239,15 +246,13 @@ impl SignalProcessor for Adapter {
 
     fn tick(&mut self, inputs: &[f32], outputs: &mut [f32]) {
         outputs.fill(0.0);
-        let [output] = outputs else { return; };
-        if self.rate == 0 || inputs.len() != self.kind.inputs().len() {
+        let ports = self.kind.inputs();
+        if self.rate == 0 || inputs.len() != ports.len() || outputs.len() != self.kind.outputs().len() {
             return;
         }
-        let (clock, reset) = match inputs {
-            [reset] => (false, *reset == 1.0),
-            [clock, reset] => (*clock == 1.0, *reset == 1.0),
-            _ => return,
-        };
+        let clock = ports.first().is_some_and(|p| p.id == "clock" || p.id == "up")
+            && inputs.first() == Some(&1.0);
+        let reset = inputs.last() == Some(&1.0);
         let trigger = clock && !self.clock_high;
         let restart = reset && !self.reset_high;
         self.clock_high = clock;
@@ -256,8 +261,19 @@ impl SignalProcessor for Adapter {
             self.kernel = Kernel::new(self.kind, self.rate, self.values);
             return;
         }
-        if let Some(kernel) = &mut self.kernel {
-            *output = self.kind.outputs()[0].kind.sanitize(kernel.tick(self.values, self.rate, trigger));
+        match &mut self.kernel {
+            Some(Kernel::Extra(engine)) => {
+                engine.tick(self.values, self.rate, trigger, inputs, outputs);
+            }
+            Some(kernel) => {
+                if let [output] = outputs {
+                    *output = kernel.tick(self.values, self.rate, trigger);
+                }
+            }
+            None => {}
+        }
+        for (port, output) in self.kind.outputs().iter().zip(outputs) {
+            *output = port.kind.sanitize(*output);
         }
     }
 }

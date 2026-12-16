@@ -226,6 +226,24 @@ enum LibraryIndex {
             return ["Modulation", "Envelopes"]
         case "exponential_ahr":
             return ["Modulation", "Envelopes"]
+        case "kastle_swing":
+            return ["Sequencing", "Clock & arpeggiation"]
+        case "kastle_pattern":
+            return ["Sequencing", "Clock & arpeggiation"]
+        case "kastle_sequencer":
+            return ["Sequencing", "Clock & arpeggiation"]
+        case "plinky_traversal":
+            return ["Sequencing", "Clock & arpeggiation"]
+        case "plinky_random_arp":
+            return ["Sequencing", "Clock & arpeggiation"]
+        case "cv_threshold":
+            return ["Modulation", "Random, CV & utilities"]
+        case "trigger_switch":
+            return ["Modulation", "Random, CV & utilities"]
+        case "signed_increment":
+            return ["Modulation", "Random, CV & utilities"]
+        case "quantized_glide":
+            return ["Modulation", "Random, CV & utilities"]
         case "sndkit_clock", "yarns_chord":
             return ["Sequencing", "Clock & arpeggiation"]
         case "foundry_lanes", "foundry_sources", "foundry_spatial", "program_stereo":
