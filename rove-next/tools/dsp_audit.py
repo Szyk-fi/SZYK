@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 import dsp_intake
+import scancode_backend
 
 FAMILIES = {
     "filter": ("filter", "biquad", "equalizer", "crossover", "svf"),
@@ -93,8 +94,8 @@ def audit(source, output):
         target.mkdir()
         snapshot(source, manifest, target)
         raw = output / "scancode.json"
-        command = ["scancode", "--license", "--copyright", "--strip-root",
-                   "--json-pp", str(raw), str(target)]
+        command = scancode_backend.scan_command(target, raw, strip_root=True)
+        (output / "scanner-command.json").write_text(json.dumps(command, indent=2) + "\n")
         result = subprocess.run(command, capture_output=True, text=True,
                                 timeout=1800, check=False)
         (output / "scancode.log").write_text(result.stdout + result.stderr)

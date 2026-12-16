@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import dsp_audit
+import scancode_backend
 
 
 class AuditTests(unittest.TestCase):
@@ -42,6 +43,27 @@ class AuditTests(unittest.TestCase):
             dsp_audit.combine(manifest, {"files": [item, item]})
         self.assertEqual(dsp_audit.combine(manifest, {"files": []})[
             "missing_scan_records"], ["filter/biquad.c"])
+
+    def test_container_mounts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory).resolve()
+            source = root / "snapshot"
+            source.mkdir()
+            with patch.object(scancode_backend, "prefix", return_value=(["docker", "run"], "sha256:fixture")):
+                command = scancode_backend.scan_command(source, root / "scan.json", True)
+            self.assertIn(f"type=bind,source={source},target=/input,readonly", command)
+            self.assertIn(f"type=bind,source={root},target=/reports", command)
+            self.assertIn("/reports/scan.json", command)
+            self.assertIn("--strip-root", command)
+            self.assertEqual(command[-1], "/input")
+
+    def test_native_scan_command(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory).resolve()
+            with patch.object(scancode_backend, "prefix", return_value=(["scancode"], None)):
+                command = scancode_backend.scan_command(root, root / "scan.json")
+            self.assertEqual(command, ["scancode", "--license", "--copyright",
+                                      "--json-pp", str(root / "scan.json"), str(root)])
 
     def test_snapshot_hash_and_traversal(self):
         with tempfile.TemporaryDirectory() as directory:

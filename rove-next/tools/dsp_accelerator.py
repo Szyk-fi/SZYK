@@ -11,6 +11,8 @@ import sys
 import tempfile
 import time
 
+import scancode_backend
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TOOLS = {
     "faust": ["faust", "--version"],
@@ -47,7 +49,12 @@ def run(command, cwd=ROOT, env=None, capture=False, timeout=None):
 def doctor():
     results = {}
     for key, command in TOOLS.items():
-        status, output = run(command, capture=True, timeout=30)
+        try:
+            if key == "scancode":
+                command = scancode_backend.version_command()
+            status, output = run(command, capture=True, timeout=120 if key == "scancode" else 30)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            status, output = 1, str(exc)
         results[key] = {"status": status, "version": output.strip()[:4000]}
     print(json.dumps(results, indent=2))
     print("Criterion is a dev dependency in the separate benchmark lab, not a CLI.")
@@ -225,8 +232,8 @@ def main(argv=None):
                               directory, "faust", cwd=source.parent)
         if action == "scan":
             source = existing_source(args.source)
-            return report_run(["scancode", "--license", "--copyright", "--json-pp",
-                               directory / "licenses.json", source], directory, "scancode")
+            return report_run(scancode_backend.scan_command(source, directory / "licenses.json"),
+                              directory, "scancode")
         if action == "parse":
             sources = [existing_source(path) for path in args.sources]
             if any(not source.is_file() for source in sources):
@@ -249,7 +256,7 @@ def main(argv=None):
             return report_run(["cargo", "+nightly", "fuzz", "run", "--fuzz-dir", target, "effects",
                                "--", f"-max_total_time={args.seconds}"],
                               directory, "fuzz", cwd=ROOT)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"Accelerator: {exc}", file=sys.stderr)
         return 1
     return 1
