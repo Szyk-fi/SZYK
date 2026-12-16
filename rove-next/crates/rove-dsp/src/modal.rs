@@ -26,6 +26,8 @@
 //! Upstream: eurorack f4cfa769 and stmlib e3bd7c9. No heap or platform services.
 //! Host-prepared mode plans preserve index identity; the caller smooths changes.
 
+pub mod struck;
+
 pub const MAX_MODES: usize = 64;
 
 #[derive(Clone, Copy, Debug)]
