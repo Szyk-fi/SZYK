@@ -20,6 +20,7 @@ pub mod frame_morph;
 pub mod grain_effect;
 pub mod granular;
 pub mod graph;
+pub mod hold_lab;
 pub mod legacy_adsr;
 pub mod live_granular;
 pub mod modal_instrument;
