@@ -62,6 +62,10 @@ impl<'a> Plate<'a> {
         Some(plate)
     }
 
+    pub(super) fn is_wet_only(&self) -> bool {
+        self.control.mix == 1.0
+    }
+
     pub fn reset(&mut self) {
         self.diffusion.reset();
         for (cursor, line) in self.cursors.iter_mut().zip(&mut self.memory) {
