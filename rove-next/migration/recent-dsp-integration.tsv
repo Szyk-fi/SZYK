@@ -28,6 +28,7 @@ filter	comb	comb-filter	filter/morph	Comb	sample	borrowed	unqualified
 filter	equalizer	peak-eq	sndkit/filters	peak_eq	prepare	none	unqualified
 filter	formant	vowel-filter	sndkit/filters	VowelFilter	sample	none	unqualified
 filter	multimode	morph-filter	filter/morph	MorphFilter	sample	none	unqualified
+modulation	clock	kastle-swing	bastl/swing	Swing	sample	none	unqualified
 modulation	clock	metro	sndkit	Metro	sample	none	unqualified
 modulation	clock	trigger-divider	sndkit	TriggerDivider	sample	none	unqualified
 modulation	envelope	exponential-ahr	soundpipe/envelopes	ExponentialAhr	sample	none	unqualified
@@ -39,6 +40,8 @@ modulation	random	probability-gate	soundpipe	ProbabilityGate	sample	none	unquali
 modulation	random	random-line	sndkit/modulators	RandomLine	sample	none	unqualified
 modulation	random	trigger-random	soundpipe	TriggerRandom	sample	none	unqualified
 modulation	rhythm	euclid	sndkit/euclid	Euclid	sample	none	unqualified
+modulation	rhythm	kastle-pattern	bastl	Pattern	prepare	none	unqualified
+modulation	sequencer	kastle-sequencer	bastl	Sequencer	sample	none	unqualified
 modulation	sequencer	table-sequence	soundpipe/sequence	TableSequence	sample	borrowed	unqualified
 modulation	trigger	threshold	sndkit	Threshold	sample	none	unqualified
 modulation	trigger	timed-gate	soundpipe	TimedGate	sample	none	unqualified
