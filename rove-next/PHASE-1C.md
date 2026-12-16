@@ -14,13 +14,13 @@ is required for simulator functional acceptance.
 | 5 | Clouds | Granular, pitch/time, spectral and looping modes | Cloud Field candidate: original size LUT and overlap law, live grain engine; WSOLA, looping, spectral modes and parity pending |
 | 6 | Beads | Grain capture and texture instrument | Grain Scatter candidate: source regular/random seed law, live grains; external clock divider, media and delay modes pending |
 | 7 | Warps | Cross-modulator/vocoder | Cross Mod candidate: six source cross-modulation kernels and raw transition; vocoder, quadrature and original SRC pending |
-| 8 | Tides 1 | Original function generator | Distinguish original modes from Tides 2 |
+| 8 | Tides 1 | Original function generator | Classic Tide candidate: seven original control waves, slope LUT, AD/loop/AR, freeze and end outputs; original fixed-point audio range and PLL pending |
 | 9 | Stages | Segment envelopes, LFO and sequence | Segment Lab candidate: source phase-warp law and six programmable segments; remaining upstream single-segment, clock and patch modes pending |
 | 10 | Peaks | LFO, envelope, percussion | Dual Motion candidate: five fixed-point free-running LFO kernels and independent resets; synced modes, envelopes and percussion pending |
 | 11 | Marbles | Generative gates and CV | Random Motion candidate: original random-loop mutation and three gate masks; complete X distributions, timing and other gate models pending |
 | 12 | Frames | Keyframe modulation and mixing | Frame Morph candidate: 64-keyframe DSP, eight editable cartridge slots and all six easing curves; full editor, mixer and DAC response pending |
-| 13 | Streams | Dynamics and analog control modeling | Port detector/response modes |
-| 14 | Yarns | MIDI/CV, arpeggiation and sequencing | Port state and timing into shared transport |
+| 13 | Streams | Dynamics and analog control modeling | Control Flux candidate: local peak detector, Gompertz optical response and Lorenz recurrence; original VCA/VCF, compressor, envelope and three-band follower pending |
+| 14 | Yarns | MIDI/CV, arpeggiation and sequencing | Chord Motion candidate: original rhythm masks and five single-note arpeggio directions; MIDI ingress/egress, chord mode, tuning, voice allocation and sequencer integration pending |
 | Review | Branches, Edges, Grids | Gate routing, chiptune, percussion patterns | GPL source distribution review before incorporation |
 
 Analog-only modules and non-Mutable libraries remain separate candidates.
@@ -134,3 +134,31 @@ models, jitter or ramp extraction. Both new candidates have native schema,
 resource accounting and regression tests; compilation and acceptance remain
 pending. Previous CI 49656342830 failed on both platforms; no logs or artifacts
 were retrievable through the available GitHub interface.
+
+## Classic Tide, Control Flux and Chord Motion candidates
+
+Classic Tide retains all seven 2049-sample Tides 1 control waveforms and the
+257-entry slope compression table. It uses floating-point interpolation of
+original samples, with a ROVE sample-counted phase adapter, AD/loop/AR modes,
+freeze, unipolar/bipolar CV and attack/release end ports. The original fixed-point
+phase operation order, audio/wavetable modes, PLL, smoothing and flag timing
+are not yet matched. A release-end event is one sample in this host adapter.
+
+Control Flux adapts the Streams Lorenz recurrence and 257-entry time-step
+resource, the 1025-entry Gompertz response resource, and the local peak
+tracker. It exposes gain/color CV, peak and optical modes with host one-pole
+smoothing, and chaos mode with a fixed 8 kHz host update cadence. It is not
+a complete analog VCA/VCF emulation or the original compressor, three-band
+follower, vactrol memory model or hardware calibration.
+
+Chord Motion retains the 22 source rhythm masks and a bounded 12-note
+arpeggiator with up, down, up/down, random and as-played ordering. The native
+cartridge provides eight editable chord slots, internal/external clock,
+normalized MIDI-key and velocity CV, gate duration and trigger outputs.
+The host uses a programmed chord, not incoming MIDI; direct routing, actual
+CV calibration, chord mode, sequencer/ties/slides, original clock divisions
+and allocation/tuning remain open. No SDK or transport dependencies changed.
+
+All fourteen listed families now have initial native cartridge candidates.
+This is source coverage only, not a finished Phase 1C. Compile, harness,
+interactive simulator and upstream render acceptance are still required.
