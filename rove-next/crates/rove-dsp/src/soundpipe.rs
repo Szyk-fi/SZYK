@@ -22,6 +22,9 @@
 //
 //! Pinned Soundpipe modules/samphold.c and modules/port.c.
 //! Coefficient preparation stays outside the sample-domain no_std library.
+pub mod envelopes;
+pub mod sequence;
+
 use crate::finite_sample;
 
 /// Unlike edge-triggered sample-and-hold, this updates on every nonzero trigger.
