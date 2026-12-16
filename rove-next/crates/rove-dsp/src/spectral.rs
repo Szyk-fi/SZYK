@@ -8,6 +8,8 @@ pub mod partitioned;
 pub mod phase;
 pub mod stft;
 pub mod texture;
+pub mod transient;
+pub mod vocoder;
 
 pub const MAX_FFT: usize = 4096;
 const MAX_COMPONENT: f64 = 1.0e12;
