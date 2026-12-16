@@ -968,7 +968,7 @@ struct SessionStudio: View {
             let tile = strip.flatMap { instance in
                 model.tiles.first { $0.id == instance.package && $0.release == instance.release }
             }
-            let category = LibraryIndex.engine(tile?.engine ?? "")
+            let category = Array(LibraryIndex.engine(tile?.engine ?? "").prefix(1))
             let instance = endpointTitle(port.instance)
             let path = category + [instance] + (parameters ? [LibraryIndex.parameter(port.name)] : [])
             return LibraryChoice(value: port, title: port.name.replacingOccurrences(of: "_", with: " "),
