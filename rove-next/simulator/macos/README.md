@@ -243,3 +243,28 @@ preset files are rejected. A local Linux Swift smoke test of the worker
 logic with stand-in layout/process helpers passed. It is not a full
 exact-revision native suite, real DSP render or macOS playback test.
 Full Rust and macOS qualification remains open.
+
+### User-authored saved sound tags
+
+An optional sibling `Warm.rovepreset.tags.json` associates searchable
+descriptors with `Warm.rovepreset`, for example:
+
+```json
+{"version":1,"id":"rove_test","release":"2","tags":["Ambient","Dark","Bass"]}
+```
+
+Discovery accepts regular non-linked sidecars of at most 4096 bytes,
+with exact cartridge ID and release, up to 12 nonempty tags of at most
+64 UTF-8 bytes each, no control characters, and case/diacritic-insensitive
+deduplication. Malformed or missing metadata is ignored without hiding
+the preset. Tags appear in the existing browser row and preview facts;
+global search matches tag text along with existing folder/name metadata.
+Tags are display-only and never change preset bytes, routing, audition
+or the validated load path. Move a sidecar together with its preset.
+The initial format is manually authored; automatic sound classification,
+tag editing and dedicated tag facets are not implemented.
+
+LibraryIndexTests now includes discovery/search and malformed metadata
+regressions. A standalone Linux Swift smoke executable using the new tag
+reader passed 11 parser checks; the complete exact-revision macOS
+suite and Rust harness still require qualification.
