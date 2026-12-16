@@ -1038,3 +1038,23 @@ Do not count these builds as passing. Owner Mac diagnostic output
 is needed if CI diagnostics remain inaccessible. No new processors,
 dependencies, runtime registrations or protected harness changes in
 this qualification-focused batch.
+
+### Native effect adapter batch 1
+
+The shared `rove_audio::effect_adapter::Adapter` now maps four inventory
+components to trusted native registry engines: stereo-width to stereo_width,
+crossfeed to stereo_crossfeed, transient-shaper to transient_shaper, and
+harmonic-exciter to harmonic_exciter. All four have neutral defaults,
+independently owned fixed-size state, 5 ms sample-counted base ramps, and
+separate signed normalized modulation offsets. Registry descriptors share the
+adapter's control specifications; the macOS library categorizes the engines.
+Fixed native state is included in resource accounting. The transient detector
+uses fixed 1 ms and 50 ms follower time constants, and filter coefficients use
+backward-Euler approximations. The exciter is not oversampled. Audio input is
+normalized by the underlying kernels and output is not necessarily peak-limited.
+
+Regression tests cover registry creation, invalid controls, block partitioning,
+prepare/reset, separate modulation and instance isolation at 8, 48 and 192 kHz.
+These are source-level integrations awaiting compiled workspace validation.
+No inventory qualification status is promoted; bundled cartridge releases,
+end-to-end audition and measured target CPU/latency remain separate work.
