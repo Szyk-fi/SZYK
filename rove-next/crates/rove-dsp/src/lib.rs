@@ -37,6 +37,7 @@ pub mod peaks;
 pub mod phase_distortion;
 pub mod physical_excitation;
 pub mod pitch;
+pub mod pitch_shift;
 pub mod plaits;
 pub mod resample;
 pub mod reverb;
