@@ -15,7 +15,10 @@ From the rove-next directory:
 The first command prints the installation plan without running it. The second
 explicitly uses existing Homebrew and rustup, with ScanCode isolated via pipx.
 If pipx's executable directory is not on PATH, use pipx ensurepath and restart
-the shell. Setup downloads packages and is not pinned to specific tool
+the shell. A native executable in `~/.venvs/scancode/bin/scancode` is also
+recognized without shell activation when ScanCode is absent from PATH.
+Set `ROVE_SCANCODE_BACKEND=native` and `ROVE_SCANCODE_EXECUTABLE` to an
+absolute executable path for a different isolated installation. Setup downloads packages and is not pinned to specific tool
 releases; doctor records installed versions. Review package source and
 versions before using in a release qualification environment. Linux users
 install equivalent tools with their preferred package manager; no automatic

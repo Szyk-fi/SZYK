@@ -13,6 +13,14 @@ class AcceleratorTests(unittest.TestCase):
             self.assertEqual(accelerator.main(["install"]), 0)
             run.assert_not_called()
 
+    def test_setup_reuses_native_scancode(self):
+        with patch.object(accelerator.sys, "platform", "darwin"), \
+                patch.object(accelerator.shutil, "which", return_value="/bin/tool"), \
+                patch.object(accelerator.scancode_backend, "native_executable", return_value="/isolated/scancode"), \
+                patch.object(accelerator, "run", return_value=(0, "")) as run:
+            self.assertEqual(accelerator.install(True), 0)
+            self.assertFalse(any(call.args[0][0] == "pipx" for call in run.call_args_list))
+
     def test_cache_refuses_existing_wrapper(self):
         with patch.dict(accelerator.os.environ, {"RUSTC_WRAPPER": "other"}):
             with patch.object(accelerator.shutil, "which", return_value="/bin/sccache"):

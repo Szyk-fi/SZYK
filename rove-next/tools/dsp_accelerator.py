@@ -81,7 +81,7 @@ def install(apply):
         raise ValueError("Mac setup requires existing Homebrew and rustup; see accelerator guide")
     for command in commands:
         # Existing isolated ScanCode installations should not be overwritten.
-        if command[0] == "pipx" and shutil.which("scancode"):
+        if command[0] == "pipx" and scancode_backend.native_executable():
             continue
         status, _ = run(command)
         if status:

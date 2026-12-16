@@ -1314,3 +1314,18 @@ Warps inputs; wet is duplicated mono. These are scalar effects,
 not full oversampled Warps ports. All use bounded inline state,
 shared ramps and modulation, and exact zero-wet bypass. No new
 third-party imports or protected changes. Compiled verification pending.
+
+### Accelerator checkpoint: public borrowed aliases and native ScanCode
+
+The supplemental inventory reader now accepts a public storage-specializing
+alias only if it resolves to a locally declared public struct or enum.
+The 12 aliases introduced by prepared storage refactors no longer produce
+false missing-declaration findings. All 83 current inventory entries pass
+source inspection; qualification stays unqualified. Added positive and
+negative inventory regressions to the supplemental Python pipeline. Native
+ScanCode discovery also supports an explicit executable path and the existing
+isolated ~/.venvs/scancode installation; automatic Docker inspection failure
+falls back to native, while forced Docker remains strict. Regression tests
+exercise discovery and fallback without pretending to execute ScanCode.
+No production DSP source, dependency, qualification or harness-policy edits.
+Compiled and real external-tool verification remain pending.

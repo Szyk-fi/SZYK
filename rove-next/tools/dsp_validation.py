@@ -18,6 +18,19 @@ IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
+def public_kernel(text, symbol):
+    """Recognize a direct declaration or a local public storage-specializing alias."""
+    name = re.escape(symbol)
+    if re.search(r"(?m)^\s*pub\s+(?:struct|fn|enum)\s+" + name + r"\b", text):
+        return True
+    # Borrowed aliases preserve the API of generic storage engines. Require a
+    # local public struct/enum target, not an arbitrary type or unresolved name.
+    alias = re.search(r"(?m)^\s*pub\s+type\s+" + name +
+                      r"\b[^;=]*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:<|;)", text)
+    return bool(alias and re.search(r"(?m)^\s*pub\s+(?:struct|enum)\s+" +
+                                   re.escape(alias.group(1)) + r"\b", text))
+
+
 def inventory(root):
     """Check inventory structure, declarations and reachable public modules."""
     manifest = root / "migration/recent-dsp-integration.tsv"
@@ -66,7 +79,7 @@ def inventory(root):
                 if not re.search(r"(?m)^\s*pub\s+mod\s+" + re.escape(part) + r"\s*;", read(parent)):
                     failures.append(prefix + f"missing public module {part} in {parent.name}")
                 parent = source.joinpath(*parts[:index + 1]).with_suffix(".rs")
-            if not re.search(r"(?m)^\s*pub\s+(?:struct|fn|enum)\s+" + re.escape(symbol) + r"\b", read(parent)):
+            if not public_kernel(read(parent), symbol):
                 failures.append(prefix + f"missing public declaration {symbol}")
     if count == 0:
         failures.append("DSP inventory is empty")

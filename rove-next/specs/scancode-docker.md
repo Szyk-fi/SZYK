@@ -6,7 +6,11 @@ image implicitly, disables networking and drops capabilities. The pinned
 source snapshot is mounted read-only and the external report directory is
 mounted writable. The scanner command records the image ID for audit evidence.
 Native ScanCode remains supported. Set ROVE_SCANCODE_BACKEND=docker to require
-the container or =native to require the native executable.
+the container or =native to require the native executable. Native lookup
+uses an explicit `ROVE_SCANCODE_EXECUTABLE` absolute executable path, then
+PATH, then `~/.venvs/scancode/bin/scancode`. In auto mode an unavailable or
+timed-out Docker inspection falls back to native; forcing Docker instead
+reports the inspection failure. No image is pulled.
 
 Run from rove-next:
 

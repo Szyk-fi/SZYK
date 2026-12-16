@@ -1,5 +1,6 @@
 import hashlib
 import pathlib
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -64,6 +65,39 @@ class AuditTests(unittest.TestCase):
                 command = scancode_backend.scan_command(root, root / "scan.json")
             self.assertEqual(command, ["scancode", "--license", "--copyright",
                                       "--json-pp", str(root / "scan.json"), str(root)])
+
+    def test_isolated_native_installation_without_path_activation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = pathlib.Path(directory)
+            executable = home / ".venvs/scancode/bin/scancode"
+            executable.parent.mkdir(parents=True)
+            executable.touch(mode=0o700)
+            with patch.dict(scancode_backend.os.environ, {"ROVE_SCANCODE_BACKEND": "native"}, clear=True), \
+                    patch.object(scancode_backend.shutil, "which", return_value=None), \
+                    patch.object(scancode_backend.pathlib.Path, "home", return_value=home):
+                self.assertEqual(scancode_backend.version_command(), [str(executable), "--version"])
+                self.assertEqual(scancode_backend.scan_command(home, home / "scan.json")[0], str(executable))
+
+    def test_explicit_native_path_precedes_path_lookup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = pathlib.Path(directory) / "custom scancode"
+            executable.touch(mode=0o700)
+            with patch.dict(scancode_backend.os.environ, {
+                "ROVE_SCANCODE_BACKEND": "native", "ROVE_SCANCODE_EXECUTABLE": str(executable)
+            }, clear=True), patch.object(scancode_backend.shutil, "which", return_value="/bin/scancode"):
+                self.assertEqual(scancode_backend.version_command(), [str(executable), "--version"])
+                executable.chmod(0o600)
+                with self.assertRaises(ValueError):
+                    scancode_backend.version_command()
+
+    def test_auto_fallback_does_not_hide_required_docker_failure(self):
+        with patch.dict(scancode_backend.os.environ, {"ROVE_SCANCODE_BACKEND": "auto"}, clear=True), \
+                patch.object(scancode_backend.shutil, "which", side_effect=lambda name: f"/bin/{name}"), \
+                patch.object(scancode_backend.subprocess, "run", side_effect=subprocess.TimeoutExpired("docker", 15)):
+            self.assertEqual(scancode_backend.version_command(), ["/bin/scancode", "--version"])
+            with patch.dict(scancode_backend.os.environ, {"ROVE_SCANCODE_BACKEND": "docker"}):
+                with self.assertRaises(ValueError):
+                    scancode_backend.version_command()
 
     def test_snapshot_hash_and_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
