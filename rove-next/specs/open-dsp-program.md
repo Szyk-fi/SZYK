@@ -409,3 +409,51 @@ These are independent reference-model checks, not Rust execution or
 audio listening results. No dependencies or harness policy changes.
 Compiled harness, runtime integration, target performance and audio
 quality remain unverified.
+
+## Partitioned convolution, cross-synthesis and phase analysis
+
+Added and exported original ROVE modules `spectral/partitioned.rs`,
+`spectral/cross.rs` and `spectral/phase.rs`.
+
+- Uniform partitioned convolution with 16–4096-point FFTs and up to
+  256 partitions. The maximum supported IR length is 524288 samples
+  (10.92 seconds at 48 kHz), not a demonstrated real-time limit.
+  Caller-owned kernel and history buffers each hold P*N complex f64
+  pairs; maximum storage is 32 MiB for those two buffers together.
+  Fixed half-FFT hop, frequency-domain delay line, prepared kernels,
+  linear overlap-add, no implicit gain normalization or output clipping.
+  CPU cost scales with the number of partitions; host scheduling,
+  nonuniform partitions and stereo processing remain future work.
+- CrossSynthesis: box-smoothed modulator magnitude envelope applied
+  to carrier magnitude, preserving carrier phase and relative fine
+  structure. O(B) sliding envelope, radius up to 64 bins, bounded gain
+  compensation. Both frames must have matching FFT normalization.
+  Silent carrier bins cannot be excited by the modulator alone;
+  DC/Nyquist are constrained to real values during active processing.
+  This is a spectral vocoder building block, not a complete voice effect.
+- SpectralDynamics: independent linear-magnitude per-bin compression,
+  attack/release smoothing in frame units and phase preservation.
+  The ratio is not a dB-domain compression slope; no stereo linking.
+- PhaseTracker: fixed-hop inter-frame phase residual estimates
+  instantaneous frequency in FFT-bin units. Range-reduced arctangent
+  and prepared expected phase rotations require no math dependency.
+  First-frame, silent, DC and Nyquist bins return nominal frequency
+  with reliable=false. Other estimates are ambiguous by integer
+  multiples of FFT_size/hop; the reliable flag only indicates
+  non-silent adjacent frames. No complete phase-vocoder synthesis,
+  variable-hop time stretching, phase locking or pitch shifting yet.
+
+Independent JavaScript numerical models passed 26 partitioned
+convolution configurations (30480 output samples, including 256
+partitions and ring wrap), maximum absolute direct-FIR comparison
+error 5.93e-8 with f32 output rounding. Principal-angle checks:
+16384 points, maximum wrapped error 1.34e-15 radians. Off-bin
+frequency estimation: 240 configurations, 30720 phase steps,
+maximum absolute error 2.33e-11 bins. Sliding-envelope checks:
+18 configurations, maximum absolute error 1.25e-14. Dynamics:
+80 configurations, maximum gain smoothing error 6.11e-16 against
+the closed form. Eight Rust regressions added. These are numerical
+reference checks, not compiled Rust or audio listening evidence.
+No new dependencies, heap allocation in the processing cores or
+harness policy changes. Compiled harness, formatting, Clippy,
+runtime graph registration and target performance remain unverified.
