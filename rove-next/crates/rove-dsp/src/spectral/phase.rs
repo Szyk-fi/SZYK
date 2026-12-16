@@ -46,7 +46,11 @@ pub(super) fn argument(value: Complex) -> f64 {
         PI * 0.5 - atan_unit(x / y)
     };
     let angle = if value.re < 0.0 { PI - angle } else { angle };
-    if value.im < 0.0 { -angle } else { angle }
+    if value.im < 0.0 {
+        -angle
+    } else {
+        angle
+    }
 }
 
 /// Frequency expressed in FFT bin units. Convert to Hz by multiplying
@@ -163,7 +167,9 @@ mod tests {
             assert!(!estimates.get(4).ok_or("silent")?.reliable);
         }
         tracker.reset();
-        tracker.process(&[Complex::ZERO; 33], &mut estimates).ok_or("reset")?;
+        tracker
+            .process(&[Complex::ZERO; 33], &mut estimates)
+            .ok_or("reset")?;
         assert!(estimates.iter().all(|e| !e.reliable));
         assert!(PhaseTracker::<32>::new(16).is_none());
         Ok(())

@@ -1,27 +1,39 @@
 //! Eight editable keyframe slots mapped to four independent CV outputs.
 use rove_dsp::frames::{Curve, Frame, Keyframes};
-use rove_sdk::{signal::{Kind, Port, SignalProcessor}, AudioConfig, PrepareError};
+use rove_sdk::{
+    signal::{Kind, Port, SignalProcessor},
+    AudioConfig, PrepareError,
+};
 
 pub const SLOTS: usize = 8;
 pub const COUNT: usize = 46;
-pub const INPUTS: [Port; 1] = [Port { id: "position_mod", kind: Kind::Cv }];
+pub const INPUTS: [Port; 1] = [Port {
+    id: "position_mod",
+    kind: Kind::Cv,
+}];
 pub const OUTPUTS: [Port; 4] = [
-    Port { id: "out_a", kind: Kind::Cv },
-    Port { id: "out_b", kind: Kind::Cv },
-    Port { id: "out_c", kind: Kind::Cv },
-    Port { id: "out_d", kind: Kind::Cv },
+    Port {
+        id: "out_a",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "out_b",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "out_c",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "out_d",
+        kind: Kind::Cv,
+    },
 ];
 
 pub const DEFAULTS: [f32; COUNT] = [
-    0.0, 4.0, 1.0, 1.0, 1.0, 1.0,
-    0.0, 1.0, 0.0, 0.0, 0.0,
-    0.33333334, 0.0, 1.0, 0.0, 0.0,
-    0.6666667, 0.0, 0.0, 1.0, 0.0,
-    1.0, 0.0, 0.0, 0.0, 1.0,
-    0.5, 0.5, 0.5, 0.5, 0.5,
-    0.625, 0.5, 0.5, 0.5, 0.5,
-    0.75, 0.5, 0.5, 0.5, 0.5,
-    0.875, 0.5, 0.5, 0.5, 0.5,
+    0.0, 4.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.33333334, 0.0, 1.0, 0.0, 0.0,
+    0.6666667, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.625, 0.5,
+    0.5, 0.5, 0.5, 0.75, 0.5, 0.5, 0.5, 0.5, 0.875, 0.5, 0.5, 0.5, 0.5,
 ];
 
 fn curve(value: f32) -> Curve {

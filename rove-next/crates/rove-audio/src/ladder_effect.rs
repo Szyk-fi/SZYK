@@ -79,7 +79,12 @@ impl Processor for LadderEffect {
                 _ => Mode::High12,
             };
             let settings = Settings::new(
-                self.sample_rate, cutoff.tick(), resonance.tick(), passband.tick(), drive.tick(), mode,
+                self.sample_rate,
+                cutoff.tick(),
+                resonance.tick(),
+                passband.tick(),
+                drive.tick(),
+                mode,
             );
             let mix = mix.tick();
             let Some(settings) = settings else {

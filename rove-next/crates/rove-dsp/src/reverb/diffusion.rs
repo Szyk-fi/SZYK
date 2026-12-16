@@ -14,7 +14,9 @@ pub struct Diffuser<'a> {
 
 impl<'a> Diffuser<'a> {
     pub fn new(mut memory: [&'a mut [f32]; 4], coefficients: [f32; 4]) -> Option<Self> {
-        if memory.iter().any(|line| line.is_empty() || line.len() > 1_000_000)
+        if memory
+            .iter()
+            .any(|line| line.is_empty() || line.len() > 1_000_000)
             || coefficients.iter().any(|v| !(-0.9..=0.9).contains(v))
         {
             return None;
@@ -61,12 +63,7 @@ pub struct SpringControl {
 impl SpringControl {
     /// Feedback and damping are retained fractions. Three first-order
     /// allpass coefficients control frequency-dependent group delay.
-    pub fn new(
-        feedback: f32,
-        damping: f32,
-        dispersion: [f32; 3],
-        mix: f32,
-    ) -> Option<Self> {
+    pub fn new(feedback: f32, damping: f32, dispersion: [f32; 3], mix: f32) -> Option<Self> {
         if !(-0.95..=0.95).contains(&feedback)
             || !(0.0..=0.999).contains(&damping)
             || dispersion.iter().any(|v| !(-0.95..=0.95).contains(v))
@@ -130,7 +127,9 @@ impl<'a> Spring<'a> {
             self.memory,
             finite_sample((dry + self.control.feedback * dispersed) as f32),
         )?;
-        Some(finite_sample(((1.0 - self.control.mix) * dry + self.control.mix * wet) as f32))
+        Some(finite_sample(
+            ((1.0 - self.control.mix) * dry + self.control.mix * wet) as f32,
+        ))
     }
 }
 
@@ -145,7 +144,11 @@ mod tests {
             .ok_or("diffuser")?;
         let mut energy = 0.0_f64;
         for n in 0..16384 {
-            let sample = f64::from(diffuser.tick(if n == 0 { 1.0 } else { 0.0 }).ok_or("tick")?);
+            let sample = f64::from(
+                diffuser
+                    .tick(if n == 0 { 1.0 } else { 0.0 })
+                    .ok_or("tick")?,
+            );
             energy += sample * sample;
         }
         assert!((energy - 1.0).abs() < 1e-5);

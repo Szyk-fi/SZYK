@@ -16,7 +16,11 @@ impl<'a> Capture<'a> {
             return None;
         }
         memory.fill(0.0);
-        Some(Self { memory, write: 0, valid: 0 })
+        Some(Self {
+            memory,
+            write: 0,
+            valid: 0,
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -211,8 +215,7 @@ mod tests {
             assert_eq!(pool.tick(0.5), Some([0.0; 2]));
         }
         pool.set_frozen(true);
-        let c = GrainControl::new(4.0, 1.0, 5, 1.0, -1.0, Window::Triangle)
-            .ok_or("control")?;
+        let c = GrainControl::new(4.0, 1.0, 5, 1.0, -1.0, Window::Triangle).ok_or("control")?;
         assert!(pool.spawn(c));
         assert_eq!(pool.tick(-1.0), Some([0.0; 2]));
         assert_eq!(pool.tick(-1.0), Some([0.25, 0.0]));

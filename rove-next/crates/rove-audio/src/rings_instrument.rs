@@ -112,8 +112,7 @@ impl Instrument {
         voice.remaining = self.rate * 20;
         // ROVE's bounded internal exciter, not the upstream part-level filter.
         voice.pulse = f32::from(velocity) / 127.0 * 0.125;
-        voice.coefficient = (0.03 + 0.8 * brightness * brightness)
-            * (48_000.0 / self.rate as f32);
+        voice.coefficient = (0.03 + 0.8 * brightness * brightness) * (48_000.0 / self.rate as f32);
         voice.coefficient = voice.coefficient.clamp(0.01, 1.0);
         Some(())
     }
@@ -137,8 +136,7 @@ impl Processor for Instrument {
         self.voices = core::array::from_fn(|_| Voice::new(empty));
         self.rate = config.sample_rate;
         self.frequencies = core::array::from_fn(|key| {
-            (440.0 * 2.0_f64.powf((key as f64 - 69.0) / 12.0) / f64::from(self.rate))
-                as f32
+            (440.0 * 2.0_f64.powf((key as f64 - 69.0) / 12.0) / f64::from(self.rate)) as f32
         });
         self.age = 0;
         self.gain = Ramp::new(self.values[GAIN as usize]);

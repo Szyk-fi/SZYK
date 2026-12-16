@@ -28,7 +28,9 @@ pub struct Width {
 
 impl Default for Width {
     fn default() -> Self {
-        Self { width: Ramp::new(1.0) }
+        Self {
+            width: Ramp::new(1.0),
+        }
     }
 }
 
@@ -87,13 +89,7 @@ impl Crossfeed {
     }
 
     /// Pole is the retained lowpass state, amount is cross-channel mix.
-    pub fn tick(
-        &mut self,
-        left: f32,
-        right: f32,
-        pole: f32,
-        amount: f32,
-    ) -> Option<[f32; 2]> {
+    pub fn tick(&mut self, left: f32, right: f32, pole: f32, amount: f32) -> Option<[f32; 2]> {
         if !(0.0..1.0).contains(&pole) || !(0.0..=0.5).contains(&amount) {
             return None;
         }
@@ -132,7 +128,9 @@ mod tests {
         let mut memory = [0.0; 16];
         for n in 0..64 {
             let input = if n == 0 { 0.5 } else { 0.0 };
-            let [l, r] = effect.tick(&mut memory, input, input, 5.0, 1.0).ok_or("tick")?;
+            let [l, r] = effect
+                .tick(&mut memory, input, input, 5.0, 1.0)
+                .ok_or("tick")?;
             assert!((l + r - 2.0 * input).abs() < 1e-6);
             if n == 5 {
                 assert_eq!([l, r], [0.5, -0.5]);

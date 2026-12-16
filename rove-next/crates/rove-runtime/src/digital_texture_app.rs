@@ -2,7 +2,10 @@
 use crate::registry::{Entry, Registry, RegistryError, State};
 use rove_audio::digital_texture::{DigitalTexture, BOUNDS, DEFAULTS};
 use rove_core::{Parameter, Scale};
-use rove_sdk::{app::{Category, Control, Descriptor, Update}, Processor};
+use rove_sdk::{
+    app::{Category, Control, Descriptor, Update},
+    Processor,
+};
 
 pub const ID: &str = "daisy_texture";
 
@@ -12,16 +15,25 @@ const fn control(local_id: u32, id: &'static str, name: &'static str) -> Control
         local_id,
         name,
         parameter: Parameter {
-            id, unit: "linear", min, max, default: DEFAULTS[local_id as usize],
-            scale: Scale::Linear, smoothing_ms: 5.0,
+            id,
+            unit: "linear",
+            min,
+            max,
+            default: DEFAULTS[local_id as usize],
+            scale: Scale::Linear,
+            smoothing_ms: 5.0,
         },
         update: Update::Live,
     }
 }
 
 static DESCRIPTOR: Descriptor = Descriptor {
-    id: ID, name: "ROVE Digital Texture", version: 1, category: Category::Effect,
-    note_input: false, audio_input: true,
+    id: ID,
+    name: "ROVE Digital Texture",
+    version: 1,
+    category: Category::Effect,
+    note_input: false,
+    audio_input: true,
     controls: &[
         control(0, "downsample", "Downsample"),
         control(1, "crush", "Bit reduction"),
@@ -44,5 +56,8 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 }
 
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
-    registry.register(Entry { descriptor: &DESCRIPTOR, factory })
+    registry.register(Entry {
+        descriptor: &DESCRIPTOR,
+        factory,
+    })
 }

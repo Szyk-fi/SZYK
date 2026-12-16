@@ -58,20 +58,22 @@ impl<'a> Shimmer<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Plate, PitchShift, Shimmer};
+    use super::{PitchShift, Plate, Shimmer};
     use crate::reverb::{diffusion::Diffuser, plate::Control};
 
     #[test]
     fn shifted_tail_is_finite_and_resettable() -> Result<(), &'static str> {
         let (mut a, mut b, mut c, mut d) = ([0.0; 3], [0.0; 5], [0.0; 7], [0.0; 11]);
-        let diffuser = Diffuser::new([&mut a, &mut b, &mut c, &mut d], [0.5; 4])
-            .ok_or("diffuser")?;
+        let diffuser =
+            Diffuser::new([&mut a, &mut b, &mut c, &mut d], [0.5; 4]).ok_or("diffuser")?;
         let (mut e, mut f, mut g, mut h) = ([0.0; 13], [0.0; 17], [0.0; 19], [0.0; 23]);
         let (mut i, mut j, mut k, mut l) = ([0.0; 29], [0.0; 31], [0.0; 37], [0.0; 41]);
         let control = Control::new(0.8, 0.2, 1.0).ok_or("control")?;
         let plate = Plate::new(
             diffuser,
-            [&mut e, &mut f, &mut g, &mut h, &mut i, &mut j, &mut k, &mut l],
+            [
+                &mut e, &mut f, &mut g, &mut h, &mut i, &mut j, &mut k, &mut l,
+            ],
             control,
         )
         .ok_or("plate")?;
@@ -80,7 +82,8 @@ mod tests {
         let mut shimmer = Shimmer::new(plate, pitch, 1.0, 1.0).ok_or("shimmer")?;
         let mut energy = 0.0_f64;
         for n in 0..16384 {
-            let [left, right] = shimmer.tick(if n == 0 { [1.0; 2] } else { [0.0; 2] })
+            let [left, right] = shimmer
+                .tick(if n == 0 { [1.0; 2] } else { [0.0; 2] })
                 .ok_or("tick")?;
             assert_eq!(left, right);
             assert!(left.is_finite());

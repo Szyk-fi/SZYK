@@ -57,7 +57,14 @@ impl GrainControl {
         {
             return None;
         }
-        Some(Self { position, increment, duration, level, pan, window })
+        Some(Self {
+            position,
+            increment,
+            duration,
+            level,
+            pan,
+            window,
+        })
     }
 }
 
@@ -115,7 +122,10 @@ impl<'a, const N: usize> GrainPool<'a, N> {
         if N == 0 || N > 64 || !(2..=16_777_216).contains(&source.len()) {
             return None;
         }
-        Some(Self { source, grains: [None; N] })
+        Some(Self {
+            source,
+            grains: [None; N],
+        })
     }
 
     /// Reject a full pool or out-of-range start without disturbing voices.
@@ -185,8 +195,8 @@ mod tests {
     #[test]
     fn reverse_fractional_wrapping_and_pan() -> Result<(), &'static str> {
         let mut pool = GrainPool::<1>::new(&[0.0, 1.0, 0.0, -1.0]).ok_or("pool")?;
-        let control = GrainControl::new(0.0, -0.5, 3, 1.0, 1.0, Window::Triangle)
-            .ok_or("control")?;
+        let control =
+            GrainControl::new(0.0, -0.5, 3, 1.0, 1.0, Window::Triangle).ok_or("control")?;
         assert!(pool.spawn(control));
         assert_eq!(pool.tick(), [0.0; 2]);
         assert_eq!(pool.tick(), [0.0, -0.5]);

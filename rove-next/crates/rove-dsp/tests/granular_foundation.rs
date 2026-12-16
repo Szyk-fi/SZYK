@@ -1,4 +1,7 @@
-use rove_dsp::{beads::{density, Density, PulseTrain}, clouds};
+use rove_dsp::{
+    beads::{density, Density, PulseTrain},
+    clouds,
+};
 
 #[test]
 fn cloud_size_table_endpoints_and_overlap() {

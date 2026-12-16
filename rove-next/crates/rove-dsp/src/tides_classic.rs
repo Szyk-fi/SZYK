@@ -34,8 +34,13 @@ mod spiky;
 mod spiky_exp;
 
 const WAVES: [&[i16; 2049]; 7] = [
-    &reversed::DATA, &spiky_exp::DATA, &spiky::DATA, &linear::DATA,
-    &bump::DATA, &bump_exp::DATA, &normal::DATA,
+    &reversed::DATA,
+    &spiky_exp::DATA,
+    &spiky::DATA,
+    &linear::DATA,
+    &bump::DATA,
+    &bump_exp::DATA,
+    &normal::DATA,
 ];
 
 pub fn breakpoint(width: f32) -> Option<f32> {

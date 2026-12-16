@@ -102,7 +102,11 @@ impl ClockPhase {
                 }
             }
         }
-        Output { phase, locked: true, wrap }
+        Output {
+            phase,
+            locked: true,
+            wrap,
+        }
     }
 
     pub fn period(&self) -> Option<u32> {

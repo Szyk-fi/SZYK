@@ -1,6 +1,6 @@
 //! Native ROVE Noise Percussion schema.
 use crate::registry::{Entry, Registry, RegistryError, State};
-use rove_audio::noise_percussion::{NoisePercussion};
+use rove_audio::noise_percussion::NoisePercussion;
 use rove_core::{Parameter, Scale};
 use rove_sdk::{
     app::{Category, Control, Descriptor, Update},

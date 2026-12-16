@@ -19,7 +19,11 @@ impl<const N: usize> Additive<N> {
         {
             return None;
         }
-        Some(Self { amplitudes, phase: 0.0, increment })
+        Some(Self {
+            amplitudes,
+            phase: 0.0,
+            increment,
+        })
     }
 
     pub fn set_increment(&mut self, increment: f64) -> bool {

@@ -27,7 +27,10 @@
 use crate::stmlib::Random;
 
 pub const MAX_NOTES: usize = 12;
-pub const PATTERNS: [u16; 22] = [21845, 62965, 46517, 54741, 43861, 22869, 38293, 2313, 37449, 21065, 18761, 54553, 27499, 23387, 30583, 28087, 22359, 28527, 30431, 43281, 28609, 53505];
+pub const PATTERNS: [u16; 22] = [
+    21845, 62965, 46517, 54741, 43861, 22869, 38293, 2313, 37449, 21065, 18761, 54553, 27499,
+    23387, 30583, 28087, 22359, 28527, 30431, 43281, 28609, 53505,
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Note {
@@ -94,7 +97,11 @@ impl Arpeggiator {
     }
 
     pub fn note_off(&mut self, key: u8) -> bool {
-        let Some(index) = self.notes.get(..self.count).and_then(|notes| notes.iter().position(|n| n.key == key)) else {
+        let Some(index) = self
+            .notes
+            .get(..self.count)
+            .and_then(|notes| notes.iter().position(|n| n.key == key))
+        else {
             return false;
         };
         self.notes.copy_within(index + 1..self.count, index);
@@ -123,7 +130,11 @@ impl Arpeggiator {
             Direction::UpDown => {
                 let period = (2 * length).saturating_sub(2).max(1);
                 let p = self.position % period;
-                if p < length { p } else { period - p }
+                if p < length {
+                    p
+                } else {
+                    period - p
+                }
             }
             Direction::Random => {
                 let word = self.random.word() >> 16;

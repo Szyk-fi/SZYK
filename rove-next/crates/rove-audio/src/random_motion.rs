@@ -1,23 +1,61 @@
 //! Clocked random gates and three held CV channels.
-use rove_dsp::{marbles::{self, GateModel, Sequence}, stmlib::Gate};
-use rove_sdk::{signal::{Kind, Port, SignalProcessor}, AudioConfig, PrepareError};
+use rove_dsp::{
+    marbles::{self, GateModel, Sequence},
+    stmlib::Gate,
+};
+use rove_sdk::{
+    signal::{Kind, Port, SignalProcessor},
+    AudioConfig, PrepareError,
+};
 
 pub const INPUTS: [Port; 2] = [
-    Port { id: "clock", kind: Kind::Gate },
-    Port { id: "reset", kind: Kind::Trigger },
+    Port {
+        id: "clock",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "reset",
+        kind: Kind::Trigger,
+    },
 ];
 pub const OUTPUTS: [Port; 6] = [
-    Port { id: "t1", kind: Kind::Trigger },
-    Port { id: "t2", kind: Kind::Trigger },
-    Port { id: "t3", kind: Kind::Trigger },
-    Port { id: "x1", kind: Kind::Cv },
-    Port { id: "x2", kind: Kind::Cv },
-    Port { id: "x3", kind: Kind::Cv },
+    Port {
+        id: "t1",
+        kind: Kind::Trigger,
+    },
+    Port {
+        id: "t2",
+        kind: Kind::Trigger,
+    },
+    Port {
+        id: "t3",
+        kind: Kind::Trigger,
+    },
+    Port {
+        id: "x1",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "x2",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "x3",
+        kind: Kind::Cv,
+    },
 ];
 pub const DEFAULTS: [f32; 10] = [2.0, 0.0, 0.0, 0.5, 0.0, 8.0, 0.5, 1.0, 0.0, 0.0];
 pub const BOUNDS: [(f32, f32); 10] = [
-    (0.1, 100.0), (0.0, 1.0), (0.0, 2.0), (0.0, 1.0), (0.0, 1.0),
-    (1.0, 16.0), (0.0, 1.0), (0.0, 1.0), (0.0, 48.0), (0.0, 1.0),
+    (0.1, 100.0),
+    (0.0, 1.0),
+    (0.0, 2.0),
+    (0.0, 1.0),
+    (0.0, 1.0),
+    (1.0, 16.0),
+    (0.0, 1.0),
+    (0.0, 1.0),
+    (0.0, 48.0),
+    (0.0, 1.0),
 ];
 
 pub struct RandomMotion {
@@ -60,7 +98,11 @@ impl SignalProcessor for RandomMotion {
             return Err(PrepareError::InvalidConfig);
         }
         let values = self.values;
-        *self = Self { values, rate: config.sample_rate, ..Self::default() };
+        *self = Self {
+            values,
+            rate: config.sample_rate,
+            ..Self::default()
+        };
         Ok(())
     }
 
@@ -86,7 +128,8 @@ impl SignalProcessor for RandomMotion {
         if self.rate == 0 {
             return;
         }
-        let [hz, external, model, bias, deja, length, center, spread, steps, correlation] = self.values;
+        let [hz, external, model, bias, deja, length, center, spread, steps, correlation] =
+            self.values;
         let clock = self.clock.tick(*clock == 1.0);
         let reset = self.reset.tick(*reset == 1.0);
         if reset == Gate::Rising {
@@ -113,7 +156,9 @@ impl SignalProcessor for RandomMotion {
                 1 => GateModel::Independent,
                 _ => GateModel::ThreeStates,
             };
-            if let Some([a, b]) = self.gates.vector::<2>(length, deja)
+            if let Some([a, b]) = self
+                .gates
+                .vector::<2>(length, deja)
                 .and_then(|random| marbles::gates(model, random, bias))
             {
                 *t1 = f32::from(u8::from(a));
@@ -122,7 +167,8 @@ impl SignalProcessor for RandomMotion {
             }
             if let Some([a, b, c]) = self.cv.vector::<3>(length, deja) {
                 let values = [a + (b - a) * correlation, b, c + (b - c) * correlation];
-                self.held = values.map(|u| marbles::cv(u, center, spread, steps.round() as u32).unwrap_or(0.0));
+                self.held = values
+                    .map(|u| marbles::cv(u, center, spread, steps.round() as u32).unwrap_or(0.0));
             }
         }
         [*x1, *x2, *x3] = self.held;

@@ -21,7 +21,12 @@ impl<'a> LoopPlayer<'a> {
         {
             return None;
         }
-        Some(Self { source, fade, position: fade as f64, increment })
+        Some(Self {
+            source,
+            fade,
+            position: fade as f64,
+            increment,
+        })
     }
 
     pub fn period(&self) -> usize {
@@ -48,10 +53,12 @@ impl<'a> LoopPlayer<'a> {
         } else {
             index + 1
         };
-        let a = f64::from(finite_sample(self.source.get(index).copied().unwrap_or(0.0))
-            .clamp(-1.0, 1.0));
-        let b = f64::from(finite_sample(self.source.get(next).copied().unwrap_or(0.0))
-            .clamp(-1.0, 1.0));
+        let a = f64::from(
+            finite_sample(self.source.get(index).copied().unwrap_or(0.0)).clamp(-1.0, 1.0),
+        );
+        let b = f64::from(
+            finite_sample(self.source.get(next).copied().unwrap_or(0.0)).clamp(-1.0, 1.0),
+        );
         a + (b - a) * fraction
     }
 
@@ -68,8 +75,7 @@ impl<'a> LoopPlayer<'a> {
         };
         self.position += self.increment;
         if self.position >= self.source.len() as f64 {
-            self.position = self.fade as f64
-                + (self.position - self.fade as f64) % seam;
+            self.position = self.fade as f64 + (self.position - self.fade as f64) % seam;
         }
         finite_sample(output as f32).clamp(-1.0, 1.0)
     }
@@ -81,8 +87,7 @@ mod tests {
 
     #[test]
     fn integer_loop_without_fade() -> Result<(), &'static str> {
-        let mut player = LoopPlayer::new(&[0.0, 0.25, 0.5, 0.75], 0, 1.0)
-            .ok_or("loop")?;
+        let mut player = LoopPlayer::new(&[0.0, 0.25, 0.5, 0.75], 0, 1.0).ok_or("loop")?;
         for _ in 0..8 {
             for expected in [0.0, 0.25, 0.5, 0.75] {
                 assert_eq!(player.tick(), expected);
@@ -112,8 +117,7 @@ mod tests {
     fn fractional_wrap_and_constant_input() -> Result<(), &'static str> {
         for fade in [0, 1, 2] {
             for increment in [0.0, 0.125, 1.0, 3.75, 4.0] {
-                let mut player = LoopPlayer::new(&[0.5; 6], fade, increment)
-                    .ok_or("loop")?;
+                let mut player = LoopPlayer::new(&[0.5; 6], fade, increment).ok_or("loop")?;
                 for _ in 0..4096 {
                     assert_eq!(player.tick(), 0.5);
                 }

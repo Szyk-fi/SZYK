@@ -7,7 +7,8 @@ fn control_flux_has_independent_state_and_optical_memory() {
     let package = Cartridge::decode(
         &registry,
         include_str!("../../../cartridges/rove_control_flux-1.roveapp"),
-    ).expect("package");
+    )
+    .expect("package");
     let caps = resources::capabilities(&package).expect("caps");
     assert_eq!(caps.signal_inputs, 2);
     assert_eq!(caps.signal_outputs, 2);

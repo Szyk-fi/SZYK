@@ -1,21 +1,44 @@
 //! Clocked CV arpeggiator with an editable chord bank.
 //! Incoming MIDI routing is not provided by the signal-processor interface.
-use rove_dsp::{stmlib::Gate, yarns::{Arpeggiator, Direction, Note}};
-use rove_sdk::{signal::{Kind, Port, SignalProcessor}, AudioConfig, PrepareError};
+use rove_dsp::{
+    stmlib::Gate,
+    yarns::{Arpeggiator, Direction, Note},
+};
+use rove_sdk::{
+    signal::{Kind, Port, SignalProcessor},
+    AudioConfig, PrepareError,
+};
 
 pub const INPUTS: [Port; 2] = [
-    Port { id: "clock", kind: Kind::Gate },
-    Port { id: "reset", kind: Kind::Trigger },
+    Port {
+        id: "clock",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "reset",
+        kind: Kind::Trigger,
+    },
 ];
 pub const OUTPUTS: [Port; 4] = [
-    Port { id: "pitch", kind: Kind::Cv },
-    Port { id: "velocity", kind: Kind::Cv },
-    Port { id: "gate", kind: Kind::Gate },
-    Port { id: "trigger", kind: Kind::Trigger },
+    Port {
+        id: "pitch",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "velocity",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "gate",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "trigger",
+        kind: Kind::Trigger,
+    },
 ];
 pub const DEFAULTS: [f32; 16] = [
-    4.0, 0.0, 0.0, 2.0, 0.0, 100.0, 3.0, 100.0,
-    60.0, 64.0, 67.0, 72.0, 76.0, 79.0, 84.0, 88.0,
+    4.0, 0.0, 0.0, 2.0, 0.0, 100.0, 3.0, 100.0, 60.0, 64.0, 67.0, 72.0, 76.0, 79.0, 84.0, 88.0,
 ];
 
 pub const fn bounds(id: u32) -> Option<(f32, f32)> {
@@ -67,7 +90,10 @@ impl ChordMotion {
         let count = self.values[6].round() as usize;
         let velocity = self.values[7].round() as u8;
         for key in self.values.iter().skip(8).take(count) {
-            self.arp.note_on(Note { key: key.round() as u8, velocity });
+            self.arp.note_on(Note {
+                key: key.round() as u8,
+                velocity,
+            });
         }
         self.remaining = 0;
     }
@@ -156,10 +182,14 @@ impl SignalProcessor for ChordMotion {
                 _ => Direction::AsPlayed,
             };
             if let Some(note) = self.arp.clock(
-                direction, self.values[3].round() as u8, self.values[4].round() as usize,
+                direction,
+                self.values[3].round() as u8,
+                self.values[4].round() as usize,
             ) {
                 self.held = note;
-                self.remaining = (self.values[5] * self.rate as f32 / 1000.0).round().max(1.0) as u32;
+                self.remaining = (self.values[5] * self.rate as f32 / 1000.0)
+                    .round()
+                    .max(1.0) as u32;
                 *trigger = 1.0;
             }
         }

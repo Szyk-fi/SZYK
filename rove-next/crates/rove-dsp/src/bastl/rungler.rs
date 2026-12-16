@@ -65,9 +65,7 @@ impl Rungler {
 
     pub fn output(&self) -> f32 {
         const MAP: [u8; 8] = [0, 80, 120, 150, 180, 200, 220, 255];
-        let index = (self.register & 1)
-            | ((self.register >> 2) & 2)
-            | ((self.register >> 3) & 4);
+        let index = (self.register & 1) | ((self.register >> 2) & 2) | ((self.register >> 3) & 4);
         f32::from(MAP.get(usize::from(index)).copied().unwrap_or(0)) / 255.0
     }
 

@@ -80,7 +80,11 @@ impl<const B: usize> FluxDetector<B> {
         }
         self.baseline += adaptation * (flux - self.baseline);
         self.ready = true;
-        Some(Onset { flux, threshold, triggered })
+        Some(Onset {
+            flux,
+            threshold,
+            triggered,
+        })
     }
 }
 
@@ -139,14 +143,39 @@ mod tests {
         let silent = [Complex::ZERO; 2];
         let loud = [Complex { re: 2.0, im: 0.0 }; 2];
         detector.process(&silent, 0.0, 1.0, 0.1, 2).ok_or("first")?;
-        assert!(detector.process(&loud, 0.0, 1.0, 0.1, 2).ok_or("rise")?.triggered);
+        assert!(
+            detector
+                .process(&loud, 0.0, 1.0, 0.1, 2)
+                .ok_or("rise")?
+                .triggered
+        );
         assert!(detector.process(&silent, f64::NAN, 1.0, 0.1, 2).is_none());
-        assert!(!detector.process(&silent, 0.0, 1.0, 0.1, 2).ok_or("fall")?.triggered);
-        assert!(!detector.process(&loud, 0.0, 1.0, 0.1, 2).ok_or("held")?.triggered);
+        assert!(
+            !detector
+                .process(&silent, 0.0, 1.0, 0.1, 2)
+                .ok_or("fall")?
+                .triggered
+        );
+        assert!(
+            !detector
+                .process(&loud, 0.0, 1.0, 0.1, 2)
+                .ok_or("held")?
+                .triggered
+        );
         detector.process(&silent, 0.0, 1.0, 0.1, 2).ok_or("fall")?;
-        assert!(detector.process(&loud, 0.0, 1.0, 0.1, 2).ok_or("rise")?.triggered);
+        assert!(
+            detector
+                .process(&loud, 0.0, 1.0, 0.1, 2)
+                .ok_or("rise")?
+                .triggered
+        );
         detector.reset();
-        assert!(!detector.process(&loud, 0.0, 1.0, 0.1, 2).ok_or("reset")?.triggered);
+        assert!(
+            !detector
+                .process(&loud, 0.0, 1.0, 0.1, 2)
+                .ok_or("reset")?
+                .triggered
+        );
         Ok(())
     }
 

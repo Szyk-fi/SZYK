@@ -9,15 +9,33 @@ use rove_sdk::{
 };
 
 pub const INPUTS: [Port; 2] = [
-    Port { id: "gate", kind: Kind::Gate },
-    Port { id: "reset", kind: Kind::Trigger },
+    Port {
+        id: "gate",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "reset",
+        kind: Kind::Trigger,
+    },
 ];
 
 pub const OUTPUTS: [Port; 4] = [
-    Port { id: "value", kind: Kind::Cv },
-    Port { id: "phase", kind: Kind::Cv },
-    Port { id: "segment", kind: Kind::Cv },
-    Port { id: "complete", kind: Kind::Trigger },
+    Port {
+        id: "value",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "phase",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "segment",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "complete",
+        kind: Kind::Trigger,
+    },
 ];
 
 pub const COUNT: u32 = 0;
@@ -26,13 +44,8 @@ pub const SUSTAIN: u32 = 2;
 pub const FIRST: u32 = 3;
 pub const CONTROL_COUNT: usize = 3 + SEGMENTS * 4;
 pub const DEFAULTS: [f32; CONTROL_COUNT] = [
-    4.0, 0.0, 3.0,
-    1.0, 0.1, 0.5, 0.0,
-    0.7, 0.2, 0.5, 0.0,
-    0.7, 0.1, 0.5, 1.0,
-    0.0, 0.5, 0.5, 0.0,
-    0.0, 0.1, 0.5, 0.0,
-    0.0, 0.1, 0.5, 0.0,
+    4.0, 0.0, 3.0, 1.0, 0.1, 0.5, 0.0, 0.7, 0.2, 0.5, 0.0, 0.7, 0.1, 0.5, 1.0, 0.0, 0.5, 0.5, 0.0,
+    0.0, 0.1, 0.5, 0.0, 0.0, 0.1, 0.5, 0.0,
 ];
 
 pub const fn bounds(id: u32) -> Option<(f32, f32, f32)> {
@@ -55,14 +68,22 @@ pub const fn bounds(id: u32) -> Option<(f32, f32, f32)> {
 
 fn program(values: &[f32; CONTROL_COUNT], rate: u32) -> Option<Program> {
     let mut segments = [Segment::new(SegmentKind::Ramp, 0.0, 1, 0.5)?; SEGMENTS];
-    for (segment, values) in segments.iter_mut().zip(values[FIRST as usize..].as_chunks::<4>().0) {
+    for (segment, values) in segments
+        .iter_mut()
+        .zip(values[FIRST as usize..].as_chunks::<4>().0)
+    {
         let [target, seconds, curve, mode] = *values;
         let kind = match mode.round() as u8 {
             0 => SegmentKind::Ramp,
             1 => SegmentKind::Hold,
             _ => SegmentKind::Step,
         };
-        *segment = Segment::new(kind, target, (seconds * rate as f32).round().max(1.0) as u32, curve)?;
+        *segment = Segment::new(
+            kind,
+            target,
+            (seconds * rate as f32).round().max(1.0) as u32,
+            curve,
+        )?;
     }
     let count = values[COUNT as usize].round() as usize;
     let sustain = values[SUSTAIN as usize].round() as usize;
@@ -105,7 +126,8 @@ impl SignalProcessor for SegmentEnvelope {
         if !(8000..=192000).contains(&config.sample_rate) || config.max_frames == 0 {
             return Err(PrepareError::InvalidConfig);
         }
-        self.program = Some(program(&self.values, config.sample_rate).ok_or(PrepareError::InvalidConfig)?);
+        self.program =
+            Some(program(&self.values, config.sample_rate).ok_or(PrepareError::InvalidConfig)?);
         self.rate = config.sample_rate;
         self.generator.reset();
         self.gate = Gate::Low;

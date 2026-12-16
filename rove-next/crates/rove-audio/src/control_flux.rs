@@ -1,15 +1,30 @@
 //! Streams-inspired CV utility with peak, optical and chaotic modes.
 //! Host-normalized controls, not an emulation of the analog VCA/VCF.
 use rove_dsp::streams::{self, Lorenz, PeakFollower};
-use rove_sdk::{signal::{Kind, Port, SignalProcessor}, AudioConfig, PrepareError};
+use rove_sdk::{
+    signal::{Kind, Port, SignalProcessor},
+    AudioConfig, PrepareError,
+};
 
 pub const INPUTS: [Port; 2] = [
-    Port { id: "excite", kind: Kind::Cv },
-    Port { id: "reset", kind: Kind::Trigger },
+    Port {
+        id: "excite",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "reset",
+        kind: Kind::Trigger,
+    },
 ];
 pub const OUTPUTS: [Port; 2] = [
-    Port { id: "gain", kind: Kind::Cv },
-    Port { id: "color", kind: Kind::Cv },
+    Port {
+        id: "gain",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "color",
+        kind: Kind::Cv,
+    },
 ];
 
 pub struct ControlFlux {
@@ -112,8 +127,12 @@ impl SignalProcessor for ControlFlux {
             }
             1 => {
                 let error = x.max(0.0) - self.optical;
-                self.optical = rove_dsp::finite_sample(self.optical + error * if error > 0.0 { a } else { r });
-                (streams::gompertz(self.optical.clamp(0.0, 1.0)).unwrap_or(0.0), self.optical * self.optical)
+                self.optical =
+                    rove_dsp::finite_sample(self.optical + error * if error > 0.0 { a } else { r });
+                (
+                    streams::gompertz(self.optical.clamp(0.0, 1.0)).unwrap_or(0.0),
+                    self.optical * self.optical,
+                )
             }
             _ => {
                 // A fixed 8 kHz host control clock; independent of audio block size.
@@ -121,7 +140,9 @@ impl SignalProcessor for ControlFlux {
                 if self.clock >= self.rate {
                     self.clock -= self.rate;
                     let index = ((speed + 0.5 * x).clamp(0.0, 1.0) * 256.0).round() as usize;
-                    if let Some(value) = streams::lorenz_increment(index).and_then(|dt| self.lorenz.tick(dt)) {
+                    if let Some(value) =
+                        streams::lorenz_increment(index).and_then(|dt| self.lorenz.tick(dt))
+                    {
                         self.chaotic = value;
                     }
                 }

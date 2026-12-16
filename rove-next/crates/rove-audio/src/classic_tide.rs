@@ -1,17 +1,44 @@
 //! Original Tides 1 control waves with explicit host gate and freeze inputs.
-use rove_dsp::{stmlib::Gate, tides_classic::{breakpoint, waveform}};
-use rove_sdk::{signal::{Kind, Port, SignalProcessor}, AudioConfig, PrepareError};
+use rove_dsp::{
+    stmlib::Gate,
+    tides_classic::{breakpoint, waveform},
+};
+use rove_sdk::{
+    signal::{Kind, Port, SignalProcessor},
+    AudioConfig, PrepareError,
+};
 
 pub const INPUTS: [Port; 3] = [
-    Port { id: "gate", kind: Kind::Gate },
-    Port { id: "freeze", kind: Kind::Gate },
-    Port { id: "rate_mod", kind: Kind::Cv },
+    Port {
+        id: "gate",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "freeze",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "rate_mod",
+        kind: Kind::Cv,
+    },
 ];
 pub const OUTPUTS: [Port; 4] = [
-    Port { id: "unipolar", kind: Kind::Cv },
-    Port { id: "bipolar", kind: Kind::Cv },
-    Port { id: "attack_end", kind: Kind::Gate },
-    Port { id: "release_end", kind: Kind::Trigger },
+    Port {
+        id: "unipolar",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "bipolar",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "attack_end",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "release_end",
+        kind: Kind::Trigger,
+    },
 ];
 
 pub struct ClassicTide {
@@ -109,7 +136,8 @@ impl SignalProcessor for ClassicTide {
             *release = 1.0;
             self.completed = false;
         }
-        let increment = f64::from(hz * (1.0 + 0.5 * Kind::Cv.sanitize(*modulation))) / f64::from(self.rate);
+        let increment =
+            f64::from(hz * (1.0 + 0.5 * Kind::Cv.sanitize(*modulation))) / f64::from(self.rate);
         let edge = increment.clamp(0.000001, 0.49);
         let split = f64::from(breakpoint(width).unwrap_or(0.5)).clamp(edge, 1.0 - edge);
         let sustain = mode == 2 && matches!(gate, Gate::High | Gate::Rising) && self.phase >= split;

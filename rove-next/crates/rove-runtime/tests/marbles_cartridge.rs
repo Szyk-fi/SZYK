@@ -7,9 +7,15 @@ fn random_motion_outputs_clocked_gates_and_held_cv() {
     let package = Cartridge::decode(
         &registry,
         include_str!("../../../cartridges/rove_random_motion-1.roveapp"),
-    ).expect("package");
+    )
+    .expect("package");
     let encoded = package.encode();
-    assert_eq!(Cartridge::decode(&registry, &encoded).expect("roundtrip").encode(), encoded);
+    assert_eq!(
+        Cartridge::decode(&registry, &encoded)
+            .expect("roundtrip")
+            .encode(),
+        encoded
+    );
     let caps = resources::capabilities(&package).expect("caps");
     assert_eq!(caps.signal_inputs, 2);
     assert_eq!(caps.signal_outputs, 6);
@@ -35,5 +41,9 @@ fn random_motion_outputs_clocked_gates_and_held_cv() {
         assert_eq!(out, frame);
         engine.tick(&[0.0, 0.0], &mut out);
     }
-    assert!(author::test(&registry, &package).expect("audition").signal_only);
+    assert!(
+        author::test(&registry, &package)
+            .expect("audition")
+            .signal_only
+    );
 }

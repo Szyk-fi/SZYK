@@ -52,7 +52,11 @@ pub struct Lorenz {
 
 impl Default for Lorenz {
     fn default() -> Self {
-        Self { x: Q / 10, y: 0, z: 0 }
+        Self {
+            x: Q / 10,
+            y: 0,
+            z: 0,
+        }
     }
 }
 
@@ -64,7 +68,8 @@ impl Lorenz {
         let dt = i64::from(dt);
         let x = self.x + ((dt * (10 * (self.y - self.x))) >> 24);
         let y = self.y + ((dt * (((self.x * (28 * Q - self.z)) >> 24) - self.y)) >> 24);
-        let z = self.z + ((dt * (((self.x * self.y) >> 24) - (((8 * Q / 3) * self.z) >> 24))) >> 24);
+        let z =
+            self.z + ((dt * (((self.x * self.y) >> 24) - (((8 * Q / 3) * self.z) >> 24))) >> 24);
         // Bound state explicitly if a future adapter supplies a bad step sequence.
         if [x, y, z].iter().any(|v| v.abs() > 64 * Q) {
             *self = Self::default();
@@ -73,8 +78,10 @@ impl Lorenz {
         self.x = x;
         self.y = y;
         self.z = z;
-        Some([(z as f32 / (64 * Q) as f32).clamp(0.0, 1.0),
-              (0.5 + x as f32 / (64 * Q) as f32).clamp(0.0, 1.0)])
+        Some([
+            (z as f32 / (64 * Q) as f32).clamp(0.0, 1.0),
+            (0.5 + x as f32 / (64 * Q) as f32).clamp(0.0, 1.0),
+        ])
     }
 }
 
@@ -105,7 +112,8 @@ impl PeakFollower {
         self.older = self.previous;
         self.previous = energy;
         let error = self.peak - self.smooth;
-        self.smooth = crate::finite_sample(self.smooth + error * if error > 0.0 { attack } else { release });
+        self.smooth =
+            crate::finite_sample(self.smooth + error * if error > 0.0 { attack } else { release });
         Some(self.smooth.clamp(0.0, 1.0))
     }
 }

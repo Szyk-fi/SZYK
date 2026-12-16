@@ -16,8 +16,14 @@ fn source_gate_masks_and_quantized_cv() {
         let [a, b] = gates(GateModel::Complementary, [value, 0.0], 0.5).expect("gates");
         assert_ne!(a, b);
     }
-    assert_eq!(gates(GateModel::Independent, [0.75, 0.25], 0.5), Some([true, true]));
-    assert_eq!(gates(GateModel::ThreeStates, [0.0, 0.0], 0.5), Some([false, false]));
+    assert_eq!(
+        gates(GateModel::Independent, [0.75, 0.25], 0.5),
+        Some([true, true])
+    );
+    assert_eq!(
+        gates(GateModel::ThreeStates, [0.0, 0.0], 0.5),
+        Some([false, false])
+    );
     assert_eq!(cv(0.9, 0.5, 0.0, 0), Some(0.5));
     assert_eq!(cv(0.3, 0.5, 0.5, 4), Some(0.25));
 }

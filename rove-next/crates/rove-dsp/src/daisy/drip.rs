@@ -175,8 +175,7 @@ mod tests {
     #[test]
     fn seeded_drips_are_bounded_and_decay() -> Result<(), &'static str> {
         for rate in [8000, 44100, 48000, 96000, 192000] {
-            let config = DripConfig::new(rate, 600.0, rate / 4, 100.0, 0.7, 1.0)
-                .ok_or("config")?;
+            let config = DripConfig::new(rate, 600.0, rate / 4, 100.0, 0.7, 1.0).ok_or("config")?;
             let mut first = Drip::new(config, 7);
             let mut second = Drip::new(config, 7);
             assert_eq!(first.tick(), 0.0);
@@ -203,8 +202,7 @@ mod tests {
         assert!(DripConfig::new(0, 600.0, 20, 1.0, 0.5, 0.5).is_none());
         assert!(DripConfig::new(8000, 900.0, 20, 1.0, 0.5, 0.5).is_none());
         assert!(DripConfig::new(48000, 600.0, 20, f32::NAN, 0.5, 0.5).is_none());
-        let config = DripConfig::new(48000, 600.0, 1000, 1.0, 0.5, 0.5)
-            .ok_or("config")?;
+        let config = DripConfig::new(48000, 600.0, 1000, 1.0, 0.5, 0.5).ok_or("config")?;
         let mut a = Drip::new(config, 1);
         let mut b = Drip::new(config, 1);
         assert!(a.trigger(0.6));
@@ -218,8 +216,7 @@ mod tests {
         }
         a.reset(1);
         assert_eq!(a.tick(), 0.0);
-        let zero = DripConfig::new(48000, 600.0, 0, 100.0, 0.5, 0.5)
-            .ok_or("zero config")?;
+        let zero = DripConfig::new(48000, 600.0, 0, 100.0, 0.5, 0.5).ok_or("zero config")?;
         let mut silent = Drip::new(zero, 9);
         assert!(silent.trigger(1.0));
         assert!((0..1000).all(|_| silent.tick() == 0.0));

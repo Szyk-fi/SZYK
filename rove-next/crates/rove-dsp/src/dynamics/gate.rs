@@ -116,7 +116,13 @@ impl Expansion {
     /// Below threshold, blend unity with a linear gain ramp reaching
     /// floor at zero level. Strength 0 is neutral, 1 is full expansion.
     /// Attack reduces gain, release restores it.
-    pub fn new(threshold: f32, strength: f32, floor: f32, attack: f32, release: f32) -> Option<Self> {
+    pub fn new(
+        threshold: f32,
+        strength: f32,
+        floor: f32,
+        attack: f32,
+        release: f32,
+    ) -> Option<Self> {
         if !(0.0001..=1.0).contains(&threshold)
             || !(0.0..=1.0).contains(&strength)
             || !(0.0..=1.0).contains(&floor)
@@ -137,7 +143,11 @@ impl Expansion {
     fn update(self, gain: &mut f64, peak: f64) {
         let fraction = (peak / self.threshold).clamp(0.0, 1.0);
         let target = 1.0 - self.strength * (1.0 - self.floor) * (1.0 - fraction);
-        let coefficient = if target < *gain { self.attack } else { self.release };
+        let coefficient = if target < *gain {
+            self.attack
+        } else {
+            self.release
+        };
         *gain += coefficient * (target - *gain);
     }
 }
@@ -159,7 +169,8 @@ impl Expander {
 
     pub fn tick(&mut self, input: [f32; 2]) -> [f32; 2] {
         let [l, r] = input.map(finite_sample);
-        self.control.update(&mut self.gain, f64::from(l.abs().max(r.abs())));
+        self.control
+            .update(&mut self.gain, f64::from(l.abs().max(r.abs())));
         [l, r].map(|v| finite_sample((f64::from(v) * self.gain) as f32))
     }
 }
@@ -174,7 +185,11 @@ pub struct MultibandExpander {
 
 impl MultibandExpander {
     pub fn new(crossover: Crossover, controls: [Expansion; 3]) -> Self {
-        Self { crossover, controls, gains: [1.0; 3] }
+        Self {
+            crossover,
+            controls,
+            gains: [1.0; 3],
+        }
     }
 
     pub fn reset(&mut self) {
@@ -230,10 +245,8 @@ mod tests {
     #[test]
     fn neutral_multiband_reconstructs() -> Result<(), &'static str> {
         let control = Expansion::new(0.5, 0.0, 0.0, 0.01, 0.01).ok_or("expansion")?;
-        let mut processor = MultibandExpander::new(
-            Crossover::new(0.02, 0.3).ok_or("crossover")?,
-            [control; 3],
-        );
+        let mut processor =
+            MultibandExpander::new(Crossover::new(0.02, 0.3).ok_or("crossover")?, [control; 3]);
         for n in 0..4096 {
             let input = [(n % 23) as f32 / 23.0 - 0.5, (n % 31) as f32 / 31.0 - 0.5];
             for (a, b) in processor.tick(input).into_iter().zip(input) {

@@ -45,7 +45,10 @@ impl<'a> Plate<'a> {
         mut memory: [&'a mut [f32]; 8],
         control: Control,
     ) -> Option<Self> {
-        if memory.iter().any(|line| !(2..=1_000_000).contains(&line.len())) {
+        if memory
+            .iter()
+            .any(|line| !(2..=1_000_000).contains(&line.len()))
+        {
             return None;
         }
         for line in &mut memory {
@@ -147,20 +150,23 @@ mod tests {
     #[test]
     fn plate_tail_decays_and_reset_clears_state() -> Result<(), &'static str> {
         let (mut a, mut b, mut c, mut d) = ([0.0; 3], [0.0; 5], [0.0; 7], [0.0; 11]);
-        let diffuser = Diffuser::new([&mut a, &mut b, &mut c, &mut d], [0.5; 4])
-            .ok_or("diffuser")?;
+        let diffuser =
+            Diffuser::new([&mut a, &mut b, &mut c, &mut d], [0.5; 4]).ok_or("diffuser")?;
         let (mut e, mut f, mut g, mut h) = ([0.0; 13], [0.0; 17], [0.0; 19], [0.0; 23]);
         let (mut i, mut j, mut k, mut l) = ([0.0; 29], [0.0; 31], [0.0; 37], [0.0; 41]);
         let control = Control::new(0.9, 0.2, 1.0).ok_or("control")?;
         let mut plate = Plate::new(
             diffuser,
-            [&mut e, &mut f, &mut g, &mut h, &mut i, &mut j, &mut k, &mut l],
+            [
+                &mut e, &mut f, &mut g, &mut h, &mut i, &mut j, &mut k, &mut l,
+            ],
             control,
         )
         .ok_or("plate")?;
         let mut energy = 0.0_f64;
         for n in 0..32768 {
-            let [left, right] = plate.tick(if n == 0 { [1.0; 2] } else { [0.0; 2] })
+            let [left, right] = plate
+                .tick(if n == 0 { [1.0; 2] } else { [0.0; 2] })
                 .ok_or("tick")?;
             assert!(left.is_finite() && right.is_finite());
             energy += f64::from(left) * f64::from(left) + f64::from(right) * f64::from(right);

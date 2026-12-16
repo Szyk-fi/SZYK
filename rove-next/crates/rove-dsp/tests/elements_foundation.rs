@@ -32,5 +32,12 @@ fn modal_plan_retains_elements_damping_scaling() {
     assert_eq!(p.len(), MODES);
     let q = p.mode(0).expect("mode").q();
     assert!((1500.0..1700.0).contains(&q));
-    assert!(plan(0.002, Patch { damping: 1.1, ..patch }).is_none());
+    assert!(plan(
+        0.002,
+        Patch {
+            damping: 1.1,
+            ..patch
+        }
+    )
+    .is_none());
 }

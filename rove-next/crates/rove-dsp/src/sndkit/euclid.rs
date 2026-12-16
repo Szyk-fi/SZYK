@@ -71,7 +71,10 @@ pub struct Euclid {
 
 impl Euclid {
     pub fn new(pattern: Pattern) -> Self {
-        Self { pattern, position: 0 }
+        Self {
+            pattern,
+            position: 0,
+        }
     }
 
     /// Retains position modulo the new length, including mid-phrase edits.

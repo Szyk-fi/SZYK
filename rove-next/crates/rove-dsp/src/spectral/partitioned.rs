@@ -48,7 +48,12 @@ impl<'a, const N: usize> Partitioned<'a, N> {
             return None;
         }
 
-        for (partition, source) in kernels.as_chunks_mut::<N>().0.iter_mut().zip(impulse.chunks(N / 2)) {
+        for (partition, source) in kernels
+            .as_chunks_mut::<N>()
+            .0
+            .iter_mut()
+            .zip(impulse.chunks(N / 2))
+        {
             partition.fill(Complex::ZERO);
             for (bin, sample) in partition.iter_mut().zip(source) {
                 bin.re = f64::from(*sample);
@@ -195,7 +200,9 @@ mod tests {
             Partitioned::<16>::new(&[1.0], &mut kernel, &mut history).ok_or("kernel")?;
         let mut output = [0.0; 8];
         assert!(convolver.process(&[1.0; 7], &mut output).is_none());
-        convolver.process(&[0.5; 8], &mut output).ok_or("identity")?;
+        convolver
+            .process(&[0.5; 8], &mut output)
+            .ok_or("identity")?;
         assert!(output.iter().all(|v| (*v - 0.5).abs() < 1e-6));
         Ok(())
     }

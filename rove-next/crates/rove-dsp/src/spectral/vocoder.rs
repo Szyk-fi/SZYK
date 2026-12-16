@@ -2,7 +2,11 @@
 //! Separate analysis and synthesis hops; normalized weighted overlap-add.
 //! No phase locking, automatic transient detector, or pitch resampling.
 
-use super::{mirror_real, phase::{Estimate, PhaseTracker}, sin_cos, transform, valid_size, Complex};
+use super::{
+    mirror_real,
+    phase::{Estimate, PhaseTracker},
+    sin_cos, transform, valid_size, Complex,
+};
 
 pub struct Vocoder<const N: usize, const B: usize> {
     tracker: PhaseTracker<B>,
@@ -69,21 +73,29 @@ impl<const N: usize, const B: usize> Vocoder<N, B> {
     /// At unity hop ratio, original analysis phases are retained.
     /// Startup and flush need zero-padding by the host. Output is finite
     /// but is not clipped; overlapping modified frames may amplify audio.
-    pub fn process(
-        &mut self,
-        input: &[f32],
-        output: &mut [f32],
-        reset_phase: bool,
-    ) -> Option<()> {
+    pub fn process(&mut self, input: &[f32], output: &mut [f32], reset_phase: bool) -> Option<()> {
         if input.len() != self.analysis_hop || output.len() != self.synthesis_hop {
             return None;
         }
         self.history.rotate_left(self.analysis_hop);
-        for (sample, value) in self.history.iter_mut().skip(N - self.analysis_hop).zip(input) {
+        for (sample, value) in self
+            .history
+            .iter_mut()
+            .skip(N - self.analysis_hop)
+            .zip(input)
+        {
             *sample = crate::finite_sample(*value).clamp(-1.0, 1.0);
         }
-        for ((bin, sample), weight) in self.spectrum.iter_mut().zip(&self.history).zip(&self.window) {
-            *bin = Complex { re: f64::from(*sample) * weight, im: 0.0 };
+        for ((bin, sample), weight) in self
+            .spectrum
+            .iter_mut()
+            .zip(&self.history)
+            .zip(&self.window)
+        {
+            *bin = Complex {
+                re: f64::from(*sample) * weight,
+                im: 0.0,
+            };
         }
         transform(&mut self.spectrum, false)?;
         let positive = self.spectrum.get_mut(..B)?;
@@ -109,7 +121,10 @@ impl<const N: usize, const B: usize> Vocoder<N, B> {
             if !unity && index > 0 && index + 1 < B {
                 let mag = super::effects::magnitude(*bin);
                 let rot = super::phase::rotation(*phase);
-                *bin = Complex { re: mag * rot.re, im: mag * rot.im };
+                *bin = Complex {
+                    re: mag * rot.re,
+                    im: mag * rot.im,
+                };
             }
         }
         self.ready = true;
@@ -135,8 +150,14 @@ impl<const N: usize, const B: usize> Vocoder<N, B> {
         }
         self.overlap.rotate_left(self.synthesis_hop);
         self.weights.rotate_left(self.synthesis_hop);
-        self.overlap.iter_mut().skip(N - self.synthesis_hop).for_each(|v| *v = 0.0);
-        self.weights.iter_mut().skip(N - self.synthesis_hop).for_each(|v| *v = 0.0);
+        self.overlap
+            .iter_mut()
+            .skip(N - self.synthesis_hop)
+            .for_each(|v| *v = 0.0);
+        self.weights
+            .iter_mut()
+            .skip(N - self.synthesis_hop)
+            .for_each(|v| *v = 0.0);
         Some(())
     }
 }
@@ -176,11 +197,15 @@ mod tests {
                     .unwrap_or(0.0)
                     * 0.25
             });
-            vocoder.process(&input, &mut output, hop == 24).ok_or("hop")?;
+            vocoder
+                .process(&input, &mut output, hop == 24)
+                .ok_or("hop")?;
             assert!(output.iter().all(|v| v.is_finite()));
         }
         vocoder.reset();
-        vocoder.process(&[0.0; 16], &mut output, false).ok_or("reset")?;
+        vocoder
+            .process(&[0.0; 16], &mut output, false)
+            .ok_or("reset")?;
         assert!(output.iter().all(|v| v.abs() < 1e-7));
         assert!(Vocoder::<64, 32>::new(16, 16).is_none());
         assert!(Vocoder::<64, 33>::new(0, 16).is_none());

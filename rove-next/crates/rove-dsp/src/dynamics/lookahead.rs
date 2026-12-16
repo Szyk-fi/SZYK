@@ -105,13 +105,15 @@ impl<const N: usize> Lookahead<N> {
             self.count -= 1;
         }
         let back = (self.front + self.count) % N;
-        *self.peaks.get_mut(back)? = Peak { value: incoming, time: self.time };
+        *self.peaks.get_mut(back)? = Peak {
+            value: incoming,
+            time: self.time,
+        };
         self.count += 1;
         self.time = self.time.wrapping_add(1);
 
         Some(delayed.map(|sample| {
-            finite_sample((f64::from(sample) * self.gain) as f32)
-                .clamp(-self.ceiling, self.ceiling)
+            finite_sample((f64::from(sample) * self.gain) as f32).clamp(-self.ceiling, self.ceiling)
         }))
     }
 }
@@ -141,8 +143,17 @@ mod tests {
         for (n, input) in source.iter().enumerate() {
             let [l, r] = limiter.tick([*input, -*input * 0.5]).ok_or("tick")?;
             let start = n.saturating_sub(17);
-            let peak = source.get(start..=n).ok_or("window")?.iter().copied().fold(0.0_f32, f32::max);
-            let delayed = n.checked_sub(17).and_then(|i| source.get(i)).copied().unwrap_or(0.0);
+            let peak = source
+                .get(start..=n)
+                .ok_or("window")?
+                .iter()
+                .copied()
+                .fold(0.0_f32, f32::max);
+            let delayed = n
+                .checked_sub(17)
+                .and_then(|i| source.get(i))
+                .copied()
+                .unwrap_or(0.0);
             let expected = delayed * (0.7 / peak.max(0.7));
             assert!((l - expected).abs() < 1e-6);
             assert!((r + l * 0.5).abs() < 1e-6);

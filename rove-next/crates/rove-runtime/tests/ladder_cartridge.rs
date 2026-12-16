@@ -7,9 +7,15 @@ fn ladder_native_roundtrip_partition_and_stereo_isolation() {
     let package = Cartridge::decode(
         &registry,
         include_str!("../../../cartridges/rove_ladder_lab-1.roveapp"),
-    ).expect("package");
+    )
+    .expect("package");
     let encoded = package.encode();
-    assert_eq!(Cartridge::decode(&registry, &encoded).expect("roundtrip").encode(), encoded);
+    assert_eq!(
+        Cartridge::decode(&registry, &encoded)
+            .expect("roundtrip")
+            .encode(),
+        encoded
+    );
     let caps = resources::capabilities(&package).expect("caps");
     assert!(caps.audio_input && caps.audio_output);
     assert_eq!(caps.controls, 6);
@@ -24,7 +30,12 @@ fn ladder_native_roundtrip_partition_and_stereo_isolation() {
     let (mut l, mut r) = ([0.5; 128], [0.0; 128]);
     let (mut x, mut y) = (l, r);
     a.process(&mut l, &mut r);
-    for (left, right) in x.as_chunks_mut::<32>().0.iter_mut().zip(y.as_chunks_mut::<32>().0) {
+    for (left, right) in x
+        .as_chunks_mut::<32>()
+        .0
+        .iter_mut()
+        .zip(y.as_chunks_mut::<32>().0)
+    {
         b.process(left, right);
     }
     assert_eq!(l, x);

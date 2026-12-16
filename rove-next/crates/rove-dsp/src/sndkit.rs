@@ -134,7 +134,6 @@ impl ChaosNoise {
     }
 }
 
-
 /// sndkit metro.org: a one-sample pulse immediately after construction/reset,
 /// followed by phase-wrap pulses. Double precision reduces clock drift.
 /// Zero frequency allows the initial pulse but disables subsequent pulses.

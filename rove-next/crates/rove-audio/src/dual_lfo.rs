@@ -1,14 +1,32 @@
 //! Two independently resettable Peaks-derived LFO channels.
-use rove_dsp::{peaks::{self, Lfo, Shape}, stmlib::Gate};
-use rove_sdk::{signal::{Kind, Port, SignalProcessor}, AudioConfig, PrepareError};
+use rove_dsp::{
+    peaks::{self, Lfo, Shape},
+    stmlib::Gate,
+};
+use rove_sdk::{
+    signal::{Kind, Port, SignalProcessor},
+    AudioConfig, PrepareError,
+};
 
 pub const INPUTS: [Port; 2] = [
-    Port { id: "reset_a", kind: Kind::Gate },
-    Port { id: "reset_b", kind: Kind::Gate },
+    Port {
+        id: "reset_a",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "reset_b",
+        kind: Kind::Gate,
+    },
 ];
 pub const OUTPUTS: [Port; 2] = [
-    Port { id: "out_a", kind: Kind::Cv },
-    Port { id: "out_b", kind: Kind::Cv },
+    Port {
+        id: "out_a",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "out_b",
+        kind: Kind::Cv,
+    },
 ];
 pub const DEFAULTS: [f32; 10] = [0.5, 0.0, 0.0, 0.0, 1.0, 0.35, 1.0, 0.0, 0.0, 1.0];
 
@@ -82,7 +100,8 @@ impl SignalProcessor for DualLfo {
         if !(8000..=192000).contains(&config.sample_rate) || config.max_frames == 0 {
             return Err(PrepareError::InvalidConfig);
         }
-        self.settings = Some(settings(&self.values, config.sample_rate).ok_or(PrepareError::InvalidConfig)?);
+        self.settings =
+            Some(settings(&self.values, config.sample_rate).ok_or(PrepareError::InvalidConfig)?);
         self.rate = config.sample_rate;
         self.channels = [Lfo::new(0x5045_414b), Lfo::new(0x4c46_4f42)];
         self.gates = [Gate::Low; 2];
@@ -121,12 +140,17 @@ impl SignalProcessor for DualLfo {
         if inputs.len() != 2 || outputs.len() != 2 {
             return;
         }
-        for ((((out, input), channel), gate), setting) in outputs.iter_mut().zip(inputs)
-            .zip(&mut self.channels).zip(&mut self.gates).zip(settings)
+        for ((((out, input), channel), gate), setting) in outputs
+            .iter_mut()
+            .zip(inputs)
+            .zip(&mut self.channels)
+            .zip(&mut self.gates)
+            .zip(settings)
         {
             let reset = (gate.tick(*input == 1.0) == Gate::Rising).then_some(setting.phase);
-            *out = f32::from(channel.tick(setting.increment, setting.shape, setting.parameter, reset))
-                * (setting.level / 32768.0);
+            *out =
+                f32::from(channel.tick(setting.increment, setting.shape, setting.parameter, reset))
+                    * (setting.level / 32768.0);
         }
     }
 }

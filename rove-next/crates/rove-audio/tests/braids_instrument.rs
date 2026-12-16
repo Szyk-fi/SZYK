@@ -27,7 +27,12 @@ fn fold_is_partition_invariant_and_controls_are_bounded() {
     let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
     let (mut x, mut y) = (l, r);
     a.process(&mut l, &mut r);
-    for (left, right) in x.as_chunks_mut::<32>().0.iter_mut().zip(y.as_chunks_mut::<32>().0) {
+    for (left, right) in x
+        .as_chunks_mut::<32>()
+        .0
+        .iter_mut()
+        .zip(y.as_chunks_mut::<32>().0)
+    {
         b.process(left, right);
     }
     assert_eq!(l, x);

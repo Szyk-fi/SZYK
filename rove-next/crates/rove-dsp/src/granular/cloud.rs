@@ -27,12 +27,7 @@ impl Schedule {
     /// Build from a valid grain template. Position is a source frame;
     /// spread is maximum random displacement in source frames.
     /// Rate is events/sample, limited to at most one event per sample.
-    pub fn new(
-        template: GrainControl,
-        rate: f64,
-        timing: Timing,
-        spread: f64,
-    ) -> Option<Self> {
+    pub fn new(template: GrainControl, rate: f64, timing: Timing, spread: f64) -> Option<Self> {
         if !(0.0..=1.0).contains(&rate) || !(0.0..=16_777_216.0).contains(&spread) {
             return None;
         }
@@ -100,9 +95,7 @@ impl<'a, const N: usize> Cloud<'a, N> {
                     false
                 }
             }
-            Timing::Random => {
-                f64::from(self.timing.word()) / 4_294_967_296.0 < schedule.rate
-            }
+            Timing::Random => f64::from(self.timing.word()) / 4_294_967_296.0 < schedule.rate,
         };
         if trigger || clock {
             let random = f64::from(self.placement.word()) / 4_294_967_296.0;
@@ -137,8 +130,8 @@ mod tests {
 
     #[test]
     fn regular_scheduler_and_capacity() -> Result<(), &'static str> {
-        let template = GrainControl::new(0.0, 0.0, 5, 1.0, -1.0, Window::Triangle)
-            .ok_or("template")?;
+        let template =
+            GrainControl::new(0.0, 0.0, 5, 1.0, -1.0, Window::Triangle).ok_or("template")?;
         let schedule = Schedule::new(template, 1.0, Timing::Regular, 0.0).ok_or("schedule")?;
         let mut cloud = Cloud::<1>::new(&[1.0; 8], 7).ok_or("cloud")?;
         for _ in 0..10 {
@@ -153,8 +146,7 @@ mod tests {
 
     #[test]
     fn seeded_random_schedule_is_reproducible() -> Result<(), &'static str> {
-        let template = GrainControl::new(1.0, -0.5, 9, 0.8, 0.0, Window::Hann)
-            .ok_or("template")?;
+        let template = GrainControl::new(1.0, -0.5, 9, 0.8, 0.0, Window::Hann).ok_or("template")?;
         let schedule = Schedule::new(template, 0.2, Timing::Random, 9.0).ok_or("schedule")?;
         let source = [0.0, 0.5, 1.0, -0.5];
         let mut a = Cloud::<4>::new(&source, 42).ok_or("cloud")?;

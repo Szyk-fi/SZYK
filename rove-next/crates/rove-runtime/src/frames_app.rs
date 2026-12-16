@@ -2,16 +2,32 @@
 use crate::registry::{Registry, RegistryError, SignalEntry, SignalPorts, State};
 use rove_audio::frame_morph::{FrameMorph, INPUTS, OUTPUTS};
 use rove_core::{Parameter, Scale};
-use rove_sdk::{app::{Category, Control, Descriptor, Update}, signal::SignalProcessor};
+use rove_sdk::{
+    app::{Category, Control, Descriptor, Update},
+    signal::SignalProcessor,
+};
 
 pub const ID: &str = "frames_morph";
 
-const fn control(local_id: u32, id: &'static str, name: &'static str, range: (f32, f32, f32)) -> Control {
+const fn control(
+    local_id: u32,
+    id: &'static str,
+    name: &'static str,
+    range: (f32, f32, f32),
+) -> Control {
     let (min, max, default) = range;
     Control {
         local_id,
         name,
-        parameter: Parameter { id, unit: "linear", min, max, default, scale: Scale::Linear, smoothing_ms: 0.0 },
+        parameter: Parameter {
+            id,
+            unit: "linear",
+            min,
+            max,
+            default,
+            scale: Scale::Linear,
+            smoothing_ms: 0.0,
+        },
         update: Update::Live,
     }
 }
@@ -86,7 +102,10 @@ fn factory(state: &State) -> Option<Box<dyn SignalProcessor>> {
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register_signal(SignalEntry {
         descriptor: &DESCRIPTOR,
-        ports: SignalPorts { inputs: &INPUTS, outputs: &OUTPUTS },
+        ports: SignalPorts {
+            inputs: &INPUTS,
+            outputs: &OUTPUTS,
+        },
         factory,
     })
 }

@@ -50,7 +50,9 @@ pub struct Port {
 
 impl Port {
     pub fn new(pole: f32) -> Option<Self> {
-        (0.0..1.0).contains(&pole).then_some(Self { pole, value: 0.0 })
+        (0.0..1.0)
+            .contains(&pole)
+            .then_some(Self { pole, value: 0.0 })
     }
 
     pub fn set_pole(&mut self, pole: f32) -> bool {
@@ -66,12 +68,12 @@ impl Port {
     }
 
     pub fn tick(&mut self, input: f32) -> f32 {
-        self.value = finite_sample((1.0 - self.pole) * finite_sample(input) + self.pole * self.value);
+        self.value =
+            finite_sample((1.0 - self.pole) * finite_sample(input) + self.pole * self.value);
         self.value
     }
 }
 
- 
 /// Soundpipe tgate: a retriggerable gate whose duration is prepared in samples.
 /// A true trigger restarts the timer even while the gate is active.
 #[derive(Default)]

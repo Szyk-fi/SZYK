@@ -41,7 +41,13 @@ impl Sequence {
     pub fn new(seed: u32) -> Self {
         let mut random = Random::new(seed);
         let values = core::array::from_fn(|_| random.unit());
-        Self { random, values, head: 0, step: 0, length: 8 }
+        Self {
+            random,
+            values,
+            head: 0,
+            step: 0,
+            length: 8,
+        }
     }
 
     pub fn reset(&mut self) {
@@ -108,11 +114,17 @@ pub fn gates(model: GateModel, random: [f32; 2], bias: f32) -> Option<[bool; 2]>
 
 /// ROVE normalized CV mapping, not the original beta-distribution/scale engine.
 pub fn cv(uniform: f32, bias: f32, spread: f32, steps: u32) -> Option<f32> {
-    if ![uniform, bias, spread].iter().all(|x| (0.0..=1.0).contains(x)) || steps > 48 {
+    if ![uniform, bias, spread]
+        .iter()
+        .all(|x| (0.0..=1.0).contains(x))
+        || steps > 48
+    {
         return None;
     }
     let value = (bias + spread * (uniform - 0.5) * 2.0).clamp(0.0, 1.0);
-    Some(if steps == 0 { value } else {
+    Some(if steps == 0 {
+        value
+    } else {
         ((value * steps as f32 + 0.5) as u32) as f32 / steps as f32
     })
 }

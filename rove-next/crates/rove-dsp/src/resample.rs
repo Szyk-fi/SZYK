@@ -60,7 +60,8 @@ impl SincTable {
             for (tap, weight) in row.iter_mut().enumerate() {
                 let x = tap as f64 - (HALF - 1) as f64 - frac;
                 let angle = core::f64::consts::PI * x / HALF as f64;
-                let window = 0.42 + 0.5 * sine(angle + core::f64::consts::FRAC_PI_2)
+                let window = 0.42
+                    + 0.5 * sine(angle + core::f64::consts::FRAC_PI_2)
                     + 0.08 * sine(2.0 * angle + core::f64::consts::FRAC_PI_2);
                 *weight = cutoff * sinc(cutoff * x) * window.max(0.0);
                 sum += *weight;
@@ -72,7 +73,11 @@ impl SincTable {
                 *weight /= sum;
             }
         }
-        Some(Self { weights, input_rate, output_rate })
+        Some(Self {
+            weights,
+            input_rate,
+            output_rate,
+        })
     }
 
     /// Output sample count for a finite input, rounded upward.

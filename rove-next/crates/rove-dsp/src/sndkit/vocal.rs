@@ -239,8 +239,7 @@ mod tests {
 
     #[test]
     fn source_is_bounded_seeded_and_silent_at_zero_level() -> Result<(), &'static str> {
-        let control = GlottalControl::new(48000, 120.0, 0.6, 0.7, 1.0, 0.4)
-            .ok_or("control")?;
+        let control = GlottalControl::new(48000, 120.0, 0.6, 0.7, 1.0, 0.4).ok_or("control")?;
         let mut a = Glottis::new(7);
         let mut b = Glottis::new(7);
         let mut peak = 0.0_f32;
@@ -251,8 +250,7 @@ mod tests {
             peak = peak.max(sample.abs());
         }
         assert!(peak > 0.2);
-        let silent = GlottalControl::new(48000, 120.0, 0.6, 0.7, 0.0, 1.0)
-            .ok_or("silent")?;
+        let silent = GlottalControl::new(48000, 120.0, 0.6, 0.7, 0.0, 1.0).ok_or("silent")?;
         assert_eq!(a.tick(silent), 0.0);
         a.reset(7);
         b.reset(7);
@@ -281,14 +279,8 @@ mod tests {
 
     #[test]
     fn extreme_geometry_has_finite_decaying_response() -> Result<(), &'static str> {
-        let shape = TractShape::new(core::array::from_fn(|i| {
-            if i % 2 == 0 {
-                0.1
-            } else {
-                4.0
-            }
-        }))
-        .ok_or("shape")?;
+        let shape = TractShape::new(core::array::from_fn(|i| if i % 2 == 0 { 0.1 } else { 4.0 }))
+            .ok_or("shape")?;
         let mut tract = OralTract::new(shape);
         let mut peak = 0.0_f32;
         for n in 0..48000 {

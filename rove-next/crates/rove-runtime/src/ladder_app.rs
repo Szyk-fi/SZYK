@@ -9,7 +9,12 @@ use rove_sdk::{
 
 pub const ID: &str = "daisy_ladder";
 
-const fn control(local_id: u32, id: &'static str, name: &'static str, unit: &'static str) -> Control {
+const fn control(
+    local_id: u32,
+    id: &'static str,
+    name: &'static str,
+    unit: &'static str,
+) -> Control {
     let (min, max) = BOUNDS[local_id as usize];
     Control {
         local_id,
@@ -20,7 +25,11 @@ const fn control(local_id: u32, id: &'static str, name: &'static str, unit: &'st
             min,
             max,
             default: DEFAULTS[local_id as usize],
-            scale: if local_id == 0 { Scale::Logarithmic } else { Scale::Linear },
+            scale: if local_id == 0 {
+                Scale::Logarithmic
+            } else {
+                Scale::Linear
+            },
             smoothing_ms: if local_id == 4 { 0.0 } else { 5.0 },
         },
         update: Update::Live,
@@ -39,7 +48,12 @@ static DESCRIPTOR: Descriptor = Descriptor {
         control(1, "resonance", "Resonance", "linear"),
         control(2, "passband", "Passband compensation", "linear"),
         control(3, "drive", "Input drive", "linear"),
-        control(4, "mode", "LP24 / LP12 / BP24 / BP12 / HP24 / HP12", "index"),
+        control(
+            4,
+            "mode",
+            "LP24 / LP12 / BP24 / BP12 / HP24 / HP12",
+            "index",
+        ),
         control(5, "mix", "Dry / wet", "linear"),
     ],
 };
@@ -55,5 +69,8 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 }
 
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
-    registry.register(Entry { descriptor: &DESCRIPTOR, factory })
+    registry.register(Entry {
+        descriptor: &DESCRIPTOR,
+        factory,
+    })
 }

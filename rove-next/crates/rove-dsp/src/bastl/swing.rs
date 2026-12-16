@@ -52,7 +52,10 @@ impl Control {
         } else {
             (Mode::Straight, 0.0)
         };
-        Some(Self { mode, amount: amount.clamp(0.0, 1.0) })
+        Some(Self {
+            mode,
+            amount: amount.clamp(0.0, 1.0),
+        })
     }
 
     pub fn mode(self) -> Mode {

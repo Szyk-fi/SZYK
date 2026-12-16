@@ -1,17 +1,17 @@
 // The MIT License (MIT)
-// 
+//
 // Copyright (c) 2020 Paul Batchelor
-// 
+//
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
 // in the Software without restriction, including without limitation the rights
 // to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 // copies of the Software, and to permit persons to whom the Software is
 // furnished to do so, subject to the following conditions:
-// 
+//
 // The above copyright notice and this permission notice shall be included in
 // all copies or substantial portions of the Software.
-// 
+//
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
@@ -34,7 +34,11 @@ pub struct AhrControl {
 impl AhrControl {
     pub fn new(attack: u32, hold: u32, release: u32) -> Option<Self> {
         attack.checked_add(hold)?.checked_add(release)?;
-        Some(Self { attack, hold, release })
+        Some(Self {
+            attack,
+            hold,
+            release,
+        })
     }
 }
 
@@ -50,7 +54,13 @@ pub struct Ahr {
 
 impl Ahr {
     pub fn new(control: AhrControl) -> Self {
-        Self { control, age: 0, level: 0.0, start: 0.0, active: false }
+        Self {
+            control,
+            age: 0,
+            level: 0.0,
+            start: 0.0,
+            active: false,
+        }
     }
 
     pub fn reset(&mut self) {
@@ -98,9 +108,7 @@ impl ExponentialControl {
     /// Coefficients are one-pole update fractions in (0,1].
     /// Hold specifies the complete rising phase, as in tenvx.
     pub fn new(hold: u32, attack: f32, release: f32) -> Option<Self> {
-        if !(0.000001..=1.0).contains(&attack)
-            || !(0.000001..=1.0).contains(&release)
-        {
+        if !(0.000001..=1.0).contains(&attack) || !(0.000001..=1.0).contains(&release) {
             return None;
         }
         Some(Self {
@@ -121,7 +129,11 @@ pub struct ExponentialAhr {
 
 impl ExponentialAhr {
     pub fn new(control: ExponentialControl) -> Self {
-        Self { control, remaining: 0, level: 0.0 }
+        Self {
+            control,
+            remaining: 0,
+            level: 0.0,
+        }
     }
 
     pub fn reset(&mut self) {

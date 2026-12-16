@@ -41,7 +41,11 @@ impl Curve {
             }
             Self::FullWave => {
                 let magnitude = if a <= 1.0 { 0.5 * a * a } else { a - 0.5 };
-                if x < 0.0 { -magnitude } else { magnitude }
+                if x < 0.0 {
+                    -magnitude
+                } else {
+                    magnitude
+                }
             }
         }
     }

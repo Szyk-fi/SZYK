@@ -94,8 +94,7 @@ mod tests {
 
     #[test]
     fn seeded_shakes_repeat_and_decay() -> Result<(), &'static str> {
-        let control = ShakerControl::new(48000, 1000.0, 2000, 0.3, 0.8)
-            .ok_or("control")?;
+        let control = ShakerControl::new(48000, 1000.0, 2000, 0.3, 0.8).ok_or("control")?;
         let mut a = Shaker::new(control, 17);
         let mut b = Shaker::new(control, 17);
         assert!(a.shake(1.0) && b.shake(1.0));
@@ -119,8 +118,7 @@ mod tests {
 
     #[test]
     fn zero_collision_rate_stays_silent() -> Result<(), &'static str> {
-        let control = ShakerControl::new(8000, 0.0, 100, 0.1, 1.0)
-            .ok_or("control")?;
+        let control = ShakerControl::new(8000, 0.0, 100, 0.1, 1.0).ok_or("control")?;
         let mut shaker = Shaker::new(control, 1);
         assert!(shaker.shake(1.0));
         for _ in 0..1024 {

@@ -86,7 +86,10 @@ mod tests {
         let mut shaper = TransientShaper::default();
         for n in 0..1024 {
             let input = (n % 17) as f32 / 17.0 - 0.5;
-            assert_eq!(shaper.tick(input, input * 0.5, control), [input, input * 0.5]);
+            assert_eq!(
+                shaper.tick(input, input * 0.5, control),
+                [input, input * 0.5]
+            );
         }
         assert!(Control::new(0.01, 0.5, 0.0, 0.0).is_none());
         assert!(Control::new(0.5, 0.01, f32::NAN, 0.0).is_none());

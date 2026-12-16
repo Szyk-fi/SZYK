@@ -40,9 +40,13 @@ static DESCRIPTOR: Descriptor = Descriptor {
     category: Category::Utility,
     note_input: false,
     audio_input: false,
-    controls: &[
-        control(0, "timeout", "Clock timeout", (0.1, 10.0, 2.0), "s"),
-    ],
+    controls: &[control(
+        0,
+        "timeout",
+        "Clock timeout",
+        (0.1, 10.0, 2.0),
+        "s",
+    )],
 };
 
 fn factory(state: &State) -> Option<Box<dyn SignalProcessor>> {
@@ -58,7 +62,10 @@ fn factory(state: &State) -> Option<Box<dyn SignalProcessor>> {
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register_signal(SignalEntry {
         descriptor: &DESCRIPTOR,
-        ports: SignalPorts { inputs: &INPUTS, outputs: &OUTPUTS },
+        ports: SignalPorts {
+            inputs: &INPUTS,
+            outputs: &OUTPUTS,
+        },
         factory,
     })
 }

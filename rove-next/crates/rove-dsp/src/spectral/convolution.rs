@@ -130,7 +130,9 @@ mod tests {
         let mut convolution = Convolver::<16>::new(&[1.0]).ok_or("kernel")?;
         let mut output = [0.0; 8];
         assert!(convolution.process(&[1.0; 7], &mut output).is_none());
-        convolution.process(&[0.25; 8], &mut output).ok_or("identity")?;
+        convolution
+            .process(&[0.25; 8], &mut output)
+            .ok_or("identity")?;
         assert!(output.iter().all(|v| (*v - 0.25).abs() < 1e-6));
         Ok(())
     }

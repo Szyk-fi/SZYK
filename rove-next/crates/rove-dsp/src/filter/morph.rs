@@ -26,7 +26,8 @@ impl MorphFilter {
 
     /// Retains integrator state; smooth parameter changes externally.
     pub fn configure(&mut self, g: f64, damping: f64) -> Option<()> {
-        self.filter.set_coefficients(SvfCoefficients::new(g, damping)?);
+        self.filter
+            .set_coefficients(SvfCoefficients::new(g, damping)?);
         self.damping = damping;
         Some(())
     }

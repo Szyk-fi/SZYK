@@ -171,7 +171,8 @@ impl GrainEffect {
                     }
                 } else {
                     self.phase = 0.0;
-                    manual || ((active as f32) < settings.overlap && self.random.unit() < probability)
+                    manual
+                        || ((active as f32) < settings.overlap && self.random.unit() < probability)
                 }
             }
         }
@@ -179,8 +180,8 @@ impl GrainEffect {
 
     fn grain(&mut self, settings: Settings, history: usize, frozen: bool) -> Option<LiveSpec> {
         let random = self.values[RANDOM as usize];
-        let position = (self.values[POSITION as usize] + random * (self.random.unit() - 0.5))
-            .clamp(0.0, 1.0);
+        let position =
+            (self.values[POSITION as usize] + random * (self.random.unit() - 0.5)).clamp(0.0, 1.0);
         let speed = if self.random.unit() < self.values[REVERSE as usize]
             || self.values[REVERSE as usize] == 1.0
         {
@@ -207,7 +208,12 @@ impl GrainEffect {
         let Some(settings) = self.settings else {
             return input;
         };
-        if self.resume && self.live.as_mut().is_some_and(|live| live.set_frozen(false)) {
+        if self.resume
+            && self
+                .live
+                .as_mut()
+                .is_some_and(|live| live.set_frozen(false))
+        {
             self.resume = false;
         }
         let Some(live) = &self.live else {
@@ -216,9 +222,9 @@ impl GrainEffect {
         let (history, frozen, active) = (live.captured(), live.frozen(), live.active());
         if !self.resume && self.schedule(settings, active) {
             let grain = self.grain(settings, history, frozen);
-            let result = grain.ok_or(LiveError::History).and_then(|spec| {
-                self.live.as_mut().ok_or(LiveError::History)?.spawn(spec)
-            });
+            let result = grain
+                .ok_or(LiveError::History)
+                .and_then(|spec| self.live.as_mut().ok_or(LiveError::History)?.spawn(spec));
             match result {
                 Ok(()) => self.counts.spawned = self.counts.spawned.saturating_add(1),
                 Err(LiveError::Full) => self.counts.full = self.counts.full.saturating_add(1),
@@ -235,7 +241,10 @@ impl GrainEffect {
         let wet = live.tick(dry);
         let wet = self.diffuser.as_mut().map_or(wet, |d| d.tick(wet));
         let mix = self.mix.tick();
-        [dry[0] * (1.0 - mix) + wet[0] * mix, dry[1] * (1.0 - mix) + wet[1] * mix]
+        [
+            dry[0] * (1.0 - mix) + wet[0] * mix,
+            dry[1] * (1.0 - mix) + wet[1] * mix,
+        ]
     }
 }
 
@@ -248,8 +257,8 @@ impl Processor for GrainEffect {
         let mut live = LiveGranular::new(rate as usize * CAPTURE_SECONDS)
             .ok_or(PrepareError::InvalidConfig)?;
         let mut diffuser = Diffuser::new(rate).ok_or(PrepareError::InvalidConfig)?;
-        let settings = Settings::new(self.family, &self.values, rate)
-            .ok_or(PrepareError::InvalidConfig)?;
+        let settings =
+            Settings::new(self.family, &self.values, rate).ok_or(PrepareError::InvalidConfig)?;
         live.set_cubic(true);
         live.set_frozen(self.values[FREEZE as usize] >= 0.5);
         diffuser.set(0.5, self.values[DIFFUSION as usize], 0);
@@ -290,8 +299,12 @@ impl Processor for GrainEffect {
             self.settings = Some(settings);
             let smoothing = self.rate / 100;
             match id {
-                MIX => { self.mix.set(value, smoothing); }
-                FEEDBACK => { self.feedback.set(value, smoothing); }
+                MIX => {
+                    self.mix.set(value, smoothing);
+                }
+                FEEDBACK => {
+                    self.feedback.set(value, smoothing);
+                }
                 DIFFUSION => {
                     if let Some(diffuser) = &mut self.diffuser {
                         diffuser.set(0.5, value, smoothing);

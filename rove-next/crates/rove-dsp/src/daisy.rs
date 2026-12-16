@@ -208,7 +208,6 @@ impl SampleHold {
     }
 }
 
-
 /// DaisySP Dust, ported by Ben Sergentanis from Emilie Gillet's Plaits.
 /// Copyright (c) 2020 Electrosmith, Corp, Emilie Gillet; MIT.
 /// Uses an instance-local stmlib random stream instead of libc rand().

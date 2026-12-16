@@ -69,7 +69,12 @@ impl Segment {
         {
             return None;
         }
-        Some(Self { kind, target, frames, curve })
+        Some(Self {
+            kind,
+            target,
+            frames,
+            curve,
+        })
     }
 }
 
@@ -91,7 +96,12 @@ impl Program {
         if !(1..=SEGMENTS).contains(&count) || sustain.is_some_and(|s| s >= count) {
             return None;
         }
-        Some(Self { segments, count, looping, sustain })
+        Some(Self {
+            segments,
+            count,
+            looping,
+            sustain,
+        })
     }
 }
 
@@ -129,7 +139,10 @@ impl Generator {
             self.start = self.value;
         }
         if !self.active {
-            return Output { value: self.value, ..Output::default() };
+            return Output {
+                value: self.value,
+                ..Output::default()
+            };
         }
         if self.index >= program.count {
             self.index = 0;
@@ -140,7 +153,11 @@ impl Generator {
             self.reset();
             return Output::default();
         };
-        let duration = if segment.kind == Kind::Step { 1 } else { segment.frames };
+        let duration = if segment.kind == Kind::Step {
+            1
+        } else {
+            segment.frames
+        };
         self.elapsed = self.elapsed.saturating_add(1).min(duration);
         let phase = self.elapsed as f32 / duration as f32;
         self.value = match segment.kind {
@@ -150,8 +167,8 @@ impl Generator {
             }
             Kind::Hold | Kind::Step => segment.target,
         };
-        let sustain = program.sustain == Some(self.index)
-            && matches!(gate, Gate::High | Gate::Rising);
+        let sustain =
+            program.sustain == Some(self.index) && matches!(gate, Gate::High | Gate::Rising);
         let mut output = Output {
             value: self.value,
             phase,

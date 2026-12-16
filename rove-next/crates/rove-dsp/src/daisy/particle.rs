@@ -1,17 +1,17 @@
 // DaisySP, copyright (c) 2020 Electrosmith, Corp.
-// 
+//
 // Published under the MIT license:
-// 
+//
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
 // in the Software without restriction, including without limitation the rights
 // to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 // copies of the Software, and to permit persons to whom the Software is
 // furnished to do so, subject to the following conditions:
-// 
+//
 // The above copyright notice and this permission notice shall be included in all
 // copies or substantial portions of the Software.
-// 
+//
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
@@ -19,21 +19,21 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-// 
+//
 // Plaits, copyright 2016 Emilie Gillet (emilie.o.gillet@gmail.com)
-// 
+//
 // Published under the MIT license:
-// 
+//
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
 // in the Software without restriction, including without limitation the rights
 // to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 // copies of the Software, and to permit persons to whom the Software is
 // furnished to do so, subject to the following conditions:
-// 
+//
 // The above copyright notice and this permission notice shall be included in
 // all copies or substantial portions of the Software.
-// 
+//
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
@@ -92,7 +92,12 @@ impl ParticleControl {
             let f = (frequency * ratio).clamp(0.00001, 0.25);
             *slot = SvfCoefficients::new(f64::from(accurate_tan(f)?), damping)?;
         }
-        Some(Self { bank, density: 0.3 * f64::from(density), gain, retune })
+        Some(Self {
+            bank,
+            density: 0.3 * f64::from(density),
+            gain,
+            retune,
+        })
     }
 }
 
@@ -131,7 +136,11 @@ impl Particle {
     pub fn tick(&mut self, sync: bool) -> f32 {
         let u = f64::from(self.random.word()) / 4_294_967_296.0;
         let hit = u < self.control.density;
-        self.noise = if hit { u as f32 * self.control.gain } else { 0.0 };
+        self.noise = if hit {
+            u as f32 * self.control.gain
+        } else {
+            0.0
+        };
         if hit {
             self.phase += self.control.retune;
         }
@@ -155,8 +164,7 @@ mod tests {
 
     #[test]
     fn seeded_particles_are_deterministic() -> Result<(), &'static str> {
-        let control = ParticleControl::new(0.03, 24.0, 0.5, 1.0, 1.0, 0.1)
-            .ok_or("control")?;
+        let control = ParticleControl::new(0.03, 24.0, 0.5, 1.0, 1.0, 0.1).ok_or("control")?;
         let mut a = Particle::new(control, 42).ok_or("particle")?;
         let mut b = Particle::new(control, 42).ok_or("particle")?;
         let mut peak = 0.0_f32;
@@ -176,8 +184,7 @@ mod tests {
 
     #[test]
     fn zero_density_and_rejected_controls() -> Result<(), &'static str> {
-        let control = ParticleControl::new(0.03, 48.0, 0.25, 0.0, 1.0, 1.0)
-            .ok_or("control")?;
+        let control = ParticleControl::new(0.03, 48.0, 0.25, 0.0, 1.0, 1.0).ok_or("control")?;
         let mut p = Particle::new(control, 7).ok_or("particle")?;
         for n in 0..4096 {
             assert_eq!(p.tick(n % 7 == 0), 0.0);

@@ -7,9 +7,15 @@ fn clock_lens_roundtrip_and_external_lock() {
     let package = Cartridge::decode(
         &registry,
         include_str!("../../../cartridges/rove_clock_lens-1.roveapp"),
-    ).expect("package");
+    )
+    .expect("package");
     let encoded = package.encode();
-    assert_eq!(Cartridge::decode(&registry, &encoded).expect("roundtrip").encode(), encoded);
+    assert_eq!(
+        Cartridge::decode(&registry, &encoded)
+            .expect("roundtrip")
+            .encode(),
+        encoded
+    );
     let caps = resources::capabilities(&package).expect("caps");
     assert_eq!(caps.signal_inputs, 2);
     assert_eq!(caps.signal_outputs, 4);
@@ -36,9 +42,15 @@ fn noise_percussion_all_sources_and_bounded_tail() {
     let package = Cartridge::decode(
         &registry,
         include_str!("../../../cartridges/rove_noise_percussion-1.roveapp"),
-    ).expect("package");
+    )
+    .expect("package");
     let encoded = package.encode();
-    assert_eq!(Cartridge::decode(&registry, &encoded).expect("roundtrip").encode(), encoded);
+    assert_eq!(
+        Cartridge::decode(&registry, &encoded)
+            .expect("roundtrip")
+            .encode(),
+        encoded
+    );
     let caps = resources::capabilities(&package).expect("caps");
     assert!(caps.note_input && caps.audio_output);
     let mut state = package.launch();
@@ -48,7 +60,11 @@ fn noise_percussion_all_sources_and_bounded_tail() {
         state.set("color", color).expect("color");
         let mut engine = registry.instantiate(&state).expect("engine");
         engine.prepare(TARGET).expect("prepare");
-        assert!(engine.note(NoteEvent::On { channel: 0, key: 60, velocity: 127 }));
+        assert!(engine.note(NoteEvent::On {
+            channel: 0,
+            key: 60,
+            velocity: 127
+        }));
         let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
         engine.process(&mut l, &mut r);
         assert!(l.iter().chain(&r).all(|s| s.is_finite()));

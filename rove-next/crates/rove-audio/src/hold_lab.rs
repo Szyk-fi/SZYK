@@ -1,17 +1,44 @@
 //! Native hold and glide utility using DaisySP and Soundpipe recurrences.
-use rove_dsp::{daisy::SampleHold, soundpipe::{Port as Glide, TrackHold}};
-use rove_sdk::{signal::{Kind, Port, SignalProcessor}, AudioConfig, PrepareError};
+use rove_dsp::{
+    daisy::SampleHold,
+    soundpipe::{Port as Glide, TrackHold},
+};
+use rove_sdk::{
+    signal::{Kind, Port, SignalProcessor},
+    AudioConfig, PrepareError,
+};
 
 pub const INPUTS: [Port; 3] = [
-    Port { id: "input", kind: Kind::Cv },
-    Port { id: "gate", kind: Kind::Gate },
-    Port { id: "reset", kind: Kind::Trigger },
+    Port {
+        id: "input",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "gate",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "reset",
+        kind: Kind::Trigger,
+    },
 ];
 pub const OUTPUTS: [Port; 4] = [
-    Port { id: "sample", kind: Kind::Cv },
-    Port { id: "track", kind: Kind::Cv },
-    Port { id: "glide", kind: Kind::Cv },
-    Port { id: "level_hold", kind: Kind::Cv },
+    Port {
+        id: "sample",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "track",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "glide",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "level_hold",
+        kind: Kind::Cv,
+    },
 ];
 
 pub struct HoldLab {
@@ -68,7 +95,11 @@ impl SignalProcessor for HoldLab {
     fn set_control(&mut self, id: u32, value: f32) -> bool {
         match id {
             0 if (0.001..=5.0).contains(&value) => {
-                if self.glide.as_mut().is_some_and(|glide| !glide.set_pole(pole(value, self.rate))) {
+                if self
+                    .glide
+                    .as_mut()
+                    .is_some_and(|glide| !glide.set_pole(pole(value, self.rate)))
+                {
                     return false;
                 }
                 self.seconds = value;

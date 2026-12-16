@@ -71,13 +71,12 @@ impl Processor for CrossMod {
         if self.rate == 0 {
             return;
         }
-        let [algorithm, timbre, carrier, frequency, drive_a, drive_b, mix, aux] =
-            &mut self.ramps;
+        let [algorithm, timbre, carrier, frequency, drive_a, drive_b, mix, aux] = &mut self.ramps;
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             let dry_l = finite_sample(*l).clamp(-1.0, 1.0);
             let dry_r = finite_sample(*r).clamp(-1.0, 1.0);
-            let step = (f64::from(frequency.tick()) * 4_294_967_296.0
-                / f64::from(self.rate)) as u32;
+            let step =
+                (f64::from(frequency.tick()) * 4_294_967_296.0 / f64::from(self.rate)) as u32;
             self.phase = self.phase.wrapping_add(step);
             let sine = f32::from(braids::sine(self.phase)) / 32768.0;
             let triangle = f32::from(braids::triangle(self.phase)) / 32768.0;

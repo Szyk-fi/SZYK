@@ -62,10 +62,8 @@ impl<'a> PitchShift<'a> {
         let a = self.read(self.phase)?;
         let b = self.read(second)?;
         let wet = a * weight + b * (1.0 - weight);
-        self.cursor.write_sample(
-            self.memory,
-            finite_sample(input).clamp(-1.0, 1.0),
-        )?;
+        self.cursor
+            .write_sample(self.memory, finite_sample(input).clamp(-1.0, 1.0))?;
         self.phase += self.increment;
         if self.phase < 0.0 {
             self.phase += 1.0;

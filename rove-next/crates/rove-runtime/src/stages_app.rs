@@ -9,7 +9,13 @@ use rove_sdk::{
 
 pub const ID: &str = "stages_segment";
 
-const fn control(local_id: u32, id: &'static str, name: &'static str, range: (f32, f32, f32), unit: &'static str) -> Control {
+const fn control(
+    local_id: u32,
+    id: &'static str,
+    name: &'static str,
+    range: (f32, f32, f32),
+    unit: &'static str,
+) -> Control {
     let (min, max, default) = range;
     Control {
         local_id,
@@ -78,7 +84,10 @@ fn factory(state: &State) -> Option<Box<dyn SignalProcessor>> {
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register_signal(SignalEntry {
         descriptor: &DESCRIPTOR,
-        ports: SignalPorts { inputs: &INPUTS, outputs: &OUTPUTS },
+        ports: SignalPorts {
+            inputs: &INPUTS,
+            outputs: &OUTPUTS,
+        },
         factory,
     })
 }

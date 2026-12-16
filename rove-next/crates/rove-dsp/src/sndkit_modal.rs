@@ -55,7 +55,12 @@ impl Coefficients {
         {
             return None;
         }
-        Some(Self { b1, a1, a2, scale: d })
+        Some(Self {
+            b1,
+            a1,
+            a2,
+            scale: d,
+        })
     }
 }
 

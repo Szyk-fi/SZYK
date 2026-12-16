@@ -1,8 +1,7 @@
 //! Trusted native Elements-derived physical instrument descriptor.
 use crate::registry::{Entry, Registry, RegistryError, State};
 use rove_audio::elements_instrument::{
-    Instrument, BLOW, BOW, BRIGHTNESS, DAMPING, DEFAULTS, GAIN, GEOMETRY, POSITION, SPREAD,
-    STRIKE,
+    Instrument, BLOW, BOW, BRIGHTNESS, DAMPING, DEFAULTS, GAIN, GEOMETRY, POSITION, SPREAD, STRIKE,
 };
 use rove_core::{Parameter, Scale};
 use rove_sdk::{

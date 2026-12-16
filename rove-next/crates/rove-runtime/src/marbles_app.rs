@@ -2,18 +2,31 @@
 use crate::registry::{Registry, RegistryError, SignalEntry, SignalPorts, State};
 use rove_audio::random_motion::{RandomMotion, BOUNDS, DEFAULTS, INPUTS, OUTPUTS};
 use rove_core::{Parameter, Scale};
-use rove_sdk::{app::{Category, Control, Descriptor, Update}, signal::SignalProcessor};
+use rove_sdk::{
+    app::{Category, Control, Descriptor, Update},
+    signal::SignalProcessor,
+};
 
 pub const ID: &str = "marbles_motion";
 
-const fn control(local_id: u32, id: &'static str, name: &'static str, unit: &'static str) -> Control {
+const fn control(
+    local_id: u32,
+    id: &'static str,
+    name: &'static str,
+    unit: &'static str,
+) -> Control {
     let (min, max) = BOUNDS[local_id as usize];
     Control {
         local_id,
         name,
         parameter: Parameter {
-            id, unit, min, max, default: DEFAULTS[local_id as usize],
-            scale: Scale::Linear, smoothing_ms: 0.0,
+            id,
+            unit,
+            min,
+            max,
+            default: DEFAULTS[local_id as usize],
+            scale: Scale::Linear,
+            smoothing_ms: 0.0,
         },
         update: Update::Live,
     }
@@ -53,7 +66,10 @@ fn factory(state: &State) -> Option<Box<dyn SignalProcessor>> {
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register_signal(SignalEntry {
         descriptor: &DESCRIPTOR,
-        ports: SignalPorts { inputs: &INPUTS, outputs: &OUTPUTS },
+        ports: SignalPorts {
+            inputs: &INPUTS,
+            outputs: &OUTPUTS,
+        },
         factory,
     })
 }

@@ -44,7 +44,13 @@ impl ChorusControl {
         {
             return None;
         }
-        Some(Self { base, depth, increment, pole, mix })
+        Some(Self {
+            base,
+            depth,
+            increment,
+            pole,
+            mix,
+        })
     }
 }
 
@@ -65,12 +71,7 @@ impl Chorus {
         self.low = 0.0;
     }
 
-    pub fn tick(
-        &mut self,
-        storage: &mut [f32],
-        input: f32,
-        control: ChorusControl,
-    ) -> Option<f32> {
+    pub fn tick(&mut self, storage: &mut [f32], input: f32, control: ChorusControl) -> Option<f32> {
         if control.base + control.depth > storage.len() as f64 {
             return None;
         }
@@ -148,7 +149,12 @@ impl ClockDelay {
             self.elapsed = 0;
         }
         self.delay += (self.target - self.delay).clamp(-slew, slew);
-        self.cursor.tick(storage, finite_sample(input).clamp(-1.0, 1.0), self.delay, feedback)
+        self.cursor.tick(
+            storage,
+            finite_sample(input).clamp(-1.0, 1.0),
+            self.delay,
+            feedback,
+        )
     }
 }
 
@@ -183,7 +189,11 @@ impl<const N: usize> MultiTap<N> {
             return None;
         }
         storage.fill(0.0);
-        Some(Self { cursor: DelayCursor::default(), capacity: storage.len(), taps })
+        Some(Self {
+            cursor: DelayCursor::default(),
+            capacity: storage.len(),
+            taps,
+        })
     }
 
     pub fn tick(&mut self, storage: &mut [f32], input: f32) -> Option<[f32; 2]> {
@@ -197,7 +207,8 @@ impl<const N: usize> MultiTap<N> {
             l += wet * f64::from(tap.left);
             r += wet * f64::from(tap.right);
         }
-        self.cursor.write_sample(storage, finite_sample(input).clamp(-1.0, 1.0))?;
+        self.cursor
+            .write_sample(storage, finite_sample(input).clamp(-1.0, 1.0))?;
         Some([(l / N as f64) as f32, (r / N as f64) as f32])
     }
 }
@@ -224,11 +235,14 @@ mod tests {
         let mut memory = [0.0; 128];
         let mut delay = ClockDelay::new(&mut memory, 16).ok_or("delay")?;
         for n in 0..100 {
-            delay.tick(&mut memory, 0.0, n == 0 || n == 40, 0.5, 1.0, 0.0)
+            delay
+                .tick(&mut memory, 0.0, n == 0 || n == 40, 0.5, 1.0, 0.0)
                 .ok_or("tick")?;
             assert_eq!(delay.target(), if n < 40 { 16.0 } else { 20.0 });
         }
-        assert!(delay.tick(&mut memory, 1.0, true, f64::NAN, 1.0, 0.0).is_none());
+        assert!(delay
+            .tick(&mut memory, 1.0, true, f64::NAN, 1.0, 0.0)
+            .is_none());
         assert_eq!(delay.target(), 20.0);
         Ok(())
     }
@@ -236,7 +250,10 @@ mod tests {
     #[test]
     fn stereo_taps_preserve_timing_and_pan() -> Result<(), &'static str> {
         let mut memory = [0.0; 16];
-        let taps = [Tap::new(3, 1.0, 0.0).ok_or("tap")?, Tap::new(7, 0.0, -1.0).ok_or("tap")?];
+        let taps = [
+            Tap::new(3, 1.0, 0.0).ok_or("tap")?,
+            Tap::new(7, 0.0, -1.0).ok_or("tap")?,
+        ];
         let mut delay = MultiTap::new(&mut memory, taps).ok_or("delay")?;
         for n in 0..32 {
             let output = delay.tick(&mut memory, if n == 0 { 1.0 } else { 0.0 });

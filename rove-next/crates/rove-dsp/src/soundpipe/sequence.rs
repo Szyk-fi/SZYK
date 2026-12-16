@@ -1,17 +1,17 @@
 // The MIT License (MIT)
-// 
+//
 // Copyright (c) 2020 Paul Batchelor
-// 
+//
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
 // in the Software without restriction, including without limitation the rights
 // to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 // copies of the Software, and to permit persons to whom the Software is
 // furnished to do so, subject to the following conditions:
-// 
+//
 // The above copyright notice and this permission notice shall be included in
 // all copies or substantial portions of the Software.
-// 
+//
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
@@ -43,9 +43,7 @@ pub struct TableSequence<'a> {
 
 impl<'a> TableSequence<'a> {
     pub fn new(table: &'a [f32], seed: u32) -> Option<Self> {
-        if !(1..=65536).contains(&table.len())
-            || table.iter().any(|v| !v.is_finite())
-        {
+        if !(1..=65536).contains(&table.len()) || table.iter().any(|v| !v.is_finite()) {
             return None;
         }
         Some(Self {
@@ -156,14 +154,20 @@ mod tests {
     #[test]
     fn increment_clamps_and_resets() -> Result<(), &'static str> {
         let mut inc = Increment::new(-1.0, 1.0, 0.75, 0.0).ok_or("increment")?;
-        for (trigger, expected) in [(1.0, 0.75), (1.0, 1.0), (0.0, 1.0),
-            (-1.0, 0.25), (-1.0, -0.5), (-1.0, -1.0), (f32::NAN, -1.0)] {
+        for (trigger, expected) in [
+            (1.0, 0.75),
+            (1.0, 1.0),
+            (0.0, 1.0),
+            (-1.0, 0.25),
+            (-1.0, -0.5),
+            (-1.0, -1.0),
+            (f32::NAN, -1.0),
+        ] {
             assert_eq!(inc.tick(trigger), expected);
         }
         inc.reset();
         assert_eq!(inc.tick(0.0), 0.0);
-        let mut wide = Increment::new(-f32::MAX, f32::MAX, f32::MAX, f32::MAX)
-            .ok_or("wide")?;
+        let mut wide = Increment::new(-f32::MAX, f32::MAX, f32::MAX, f32::MAX).ok_or("wide")?;
         assert_eq!(wide.tick(1.0), f32::MAX);
         assert_eq!(wide.tick(-1.0), 0.0);
         assert_eq!(wide.tick(-1.0), -f32::MAX);

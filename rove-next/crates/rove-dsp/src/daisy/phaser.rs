@@ -1,17 +1,17 @@
 // DaisySP, copyright (c) 2020 Electrosmith, Corp.
-// 
+//
 // Published under the MIT license:
-// 
+//
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
 // in the Software without restriction, including without limitation the rights
 // to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 // copies of the Software, and to permit persons to whom the Software is
 // furnished to do so, subject to the following conditions:
-// 
+//
 // The above copyright notice and this permission notice shall be included in all
 // copies or substantial portions of the Software.
-// 
+//
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
@@ -59,7 +59,15 @@ impl PhaserControl {
             return None;
         }
         let rate = f64::from(sample_rate);
-        Some(Self { rate, frequency, depth, step: 4.0 * lfo_hz / rate, feedback, slew, mix })
+        Some(Self {
+            rate,
+            frequency,
+            depth,
+            step: 4.0 * lfo_hz / rate,
+            feedback,
+            slew,
+            mix,
+        })
     }
 
     fn delay(self, phase: f64) -> f64 {
@@ -133,8 +141,7 @@ mod tests {
 
     #[test]
     fn static_allpass_impulse_energy() -> Result<(), &'static str> {
-        let c = PhaserControl::new(48000, 2970.0, 0.0, 0.0, 0.0, 1.0, 1.0)
-            .ok_or("control")?;
+        let c = PhaserControl::new(48000, 2970.0, 0.0, 0.0, 0.0, 1.0, 1.0).ok_or("control")?;
         let mut memory = [0.0; 32];
         let mut phaser = Phaser::new(&mut memory, c).ok_or("phaser")?;
         let mut energy = 0.0;
@@ -156,8 +163,7 @@ mod tests {
 
     #[test]
     fn sweep_remains_finite_and_rejects_small_memory() -> Result<(), &'static str> {
-        let c = PhaserControl::new(48000, 1000.0, 0.9, 20.0, 0.75, 0.1, 0.5)
-            .ok_or("control")?;
+        let c = PhaserControl::new(48000, 1000.0, 0.9, 20.0, 0.75, 0.1, 0.5).ok_or("control")?;
         assert!(Phaser::new(&mut [0.0; 4], c).is_none());
         let mut memory = [0.0; 512];
         let mut phaser = Phaser::new(&mut memory, c).ok_or("phaser")?;

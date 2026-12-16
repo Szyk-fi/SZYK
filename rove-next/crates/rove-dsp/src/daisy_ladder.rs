@@ -157,7 +157,9 @@ impl Ladder {
         for i in 0..4 {
             let t = i as f32 * 0.25;
             let x = t * self.previous + (1.0 - t) * input;
-            let u = saturate(x - (d.output - settings.passband * x) * settings.feedback * settings.q_adjust);
+            let u = saturate(
+                x - (d.output - settings.passband * x) * settings.feedback * settings.q_adjust,
+            );
             let one = a.tick(u, settings.alpha);
             let two = b.tick(one, settings.alpha);
             let three = c.tick(two, settings.alpha);

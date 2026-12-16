@@ -38,7 +38,9 @@ fn sample_fold(index: usize) -> Option<f32> {
         3 | 4 => &fold3::DATA,
         _ => return None,
     };
-    Some(f32::from_bits(*table.get(index - (index / 1024).min(3) * 1024)?))
+    Some(f32::from_bits(
+        *table.get(index - (index / 1024).min(3) * 1024)?,
+    ))
 }
 
 fn fade(table: &[u32; 257], parameter: f32) -> Option<f32> {

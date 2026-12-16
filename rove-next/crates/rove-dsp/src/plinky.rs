@@ -146,7 +146,10 @@ impl Traversal {
             Direction::Pause => {}
         }
         self.used |= 1_u64 << self.relative;
-        Step { index: self.current(), boundary }
+        Step {
+            index: self.current(),
+            boundary,
+        }
     }
 }
 

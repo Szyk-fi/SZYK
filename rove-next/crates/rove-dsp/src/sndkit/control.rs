@@ -36,9 +36,7 @@ pub struct QuantizedGlide<'a> {
 
 impl<'a> QuantizedGlide<'a> {
     pub fn new(table: &'a [f32]) -> Option<Self> {
-        if !(1..=65536).contains(&table.len())
-            || table.iter().any(|v| !v.is_finite())
-        {
+        if !(1..=65536).contains(&table.len()) || table.iter().any(|v| !v.is_finite()) {
             return None;
         }
         Some(Self {

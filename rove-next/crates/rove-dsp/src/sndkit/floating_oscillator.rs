@@ -41,7 +41,11 @@ impl<'a> FloatingOscillator<'a> {
         {
             return None;
         }
-        Some(Self { table, phase, increment })
+        Some(Self {
+            table,
+            phase,
+            increment,
+        })
     }
 
     pub fn set_increment(&mut self, increment: f64) -> bool {
@@ -94,8 +98,7 @@ mod tests {
     #[test]
     fn non_power_of_two_table_and_reverse() -> Result<(), &'static str> {
         let table = [0.0, 0.75, -0.75];
-        let mut oscillator = FloatingOscillator::new(&table, 0.0, 1.0 / 3.0)
-            .ok_or("oscillator")?;
+        let mut oscillator = FloatingOscillator::new(&table, 0.0, 1.0 / 3.0).ok_or("oscillator")?;
         for _ in 0..8 {
             for expected in [0.0, 0.75, -0.75] {
                 assert!((oscillator.tick().ok_or("tick")? - expected).abs() < 1e-6);
@@ -111,8 +114,8 @@ mod tests {
 
     #[test]
     fn fractional_wrap_and_invalid_inputs() -> Result<(), &'static str> {
-        let mut oscillator = FloatingOscillator::new(&[0.0, 1.0, 0.0, -1.0, -0.5], 0.9, 0.0)
-            .ok_or("oscillator")?;
+        let mut oscillator =
+            FloatingOscillator::new(&[0.0, 1.0, 0.0, -1.0, -0.5], 0.9, 0.0).ok_or("oscillator")?;
         assert!((oscillator.tick().ok_or("tick")? + 0.25).abs() < 1e-6);
         assert!(oscillator.set_increment(0.49));
         for _ in 0..8192 {

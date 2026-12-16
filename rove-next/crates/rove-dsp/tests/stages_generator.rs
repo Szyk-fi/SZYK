@@ -1,4 +1,7 @@
-use rove_dsp::{stages::{warp_phase, Generator, Kind, Program, Segment, SEGMENTS}, stmlib::Gate};
+use rove_dsp::{
+    stages::{warp_phase, Generator, Kind, Program, Segment, SEGMENTS},
+    stmlib::Gate,
+};
 
 #[test]
 fn warp_has_exact_endpoints_and_correct_curvature() {

@@ -94,7 +94,9 @@ fn triangle_sample(phase: u32, parameter: i16) -> i32 {
     let skewed = if phase < end {
         (phase >> 12).wrapping_mul(decay)
     } else {
-        ((phase - end) >> 12).wrapping_mul(attack).wrapping_add(0x8000_0000)
+        ((phase - end) >> 12)
+            .wrapping_mul(attack)
+            .wrapping_add(0x8000_0000)
     };
     if skewed < 0x8000_0000 {
         -32768 + (skewed >> 15) as i32
@@ -105,9 +107,12 @@ fn triangle_sample(phase: u32, parameter: i16) -> i32 {
 
 fn square_sample(phase: u32, increment: u32, parameter: i16) -> i32 {
     let guard = increment.saturating_mul(2).min(0x7fff_ffff);
-    let threshold = (((i32::from(parameter) + 32768) as u32) << 16)
-        .clamp(guard, !guard);
-    if phase < threshold { 32767 } else { -32767 }
+    let threshold = (((i32::from(parameter) + 32768) as u32) << 16).clamp(guard, !guard);
+    if phase < threshold {
+        32767
+    } else {
+        -32767
+    }
 }
 
 fn steps_sample(phase: u32, parameter: i16) -> i32 {
@@ -135,7 +140,12 @@ impl Lfo {
         let mut random = Random::new(seed);
         let value = i32::from(random.sample());
         let next = i32::from(random.sample());
-        Self { phase: 0, random, value, next }
+        Self {
+            phase: 0,
+            random,
+            value,
+            next,
+        }
     }
 
     pub fn tick(

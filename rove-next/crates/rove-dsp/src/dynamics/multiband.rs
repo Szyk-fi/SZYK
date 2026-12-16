@@ -53,10 +53,7 @@ pub struct Crossover {
 impl Crossover {
     /// Prepared one-pole update fractions; low coefficient < upper.
     pub fn new(low: f32, upper: f32) -> Option<Self> {
-        if !(0.000001..=1.0).contains(&low)
-            || !(0.000001..=1.0).contains(&upper)
-            || low >= upper
-        {
+        if !(0.000001..=1.0).contains(&low) || !(0.000001..=1.0).contains(&upper) || low >= upper {
             return None;
         }
         Some(Self {
@@ -94,7 +91,11 @@ pub struct Multiband {
 
 impl Multiband {
     pub fn new(crossover: Crossover, settings: [Band; 3]) -> Self {
-        Self { crossover, settings, gains: [1.0; 3] }
+        Self {
+            crossover,
+            settings,
+            gains: [1.0; 3],
+        }
     }
 
     pub fn reset(&mut self) {
@@ -116,14 +117,19 @@ impl Multiband {
         let bands = self.crossover.tick(input);
         let mut left = 0.0;
         let mut right = 0.0;
-        for (([l, r], setting), gain) in bands.into_iter().zip(&self.settings).zip(&mut self.gains) {
+        for (([l, r], setting), gain) in bands.into_iter().zip(&self.settings).zip(&mut self.gains)
+        {
             let peak = l.abs().max(r.abs());
             let target = if peak > setting.threshold {
                 (setting.threshold + (peak - setting.threshold) / setting.ratio) / peak
             } else {
                 1.0
             };
-            let coefficient = if target < *gain { setting.attack } else { setting.release };
+            let coefficient = if target < *gain {
+                setting.attack
+            } else {
+                setting.release
+            };
             *gain += coefficient * (target - *gain);
             left += l * *gain * setting.makeup;
             right += r * *gain * setting.makeup;
@@ -138,7 +144,10 @@ mod tests {
 
     #[test]
     fn complementary_bands_reconstruct_input() -> Result<(), &'static str> {
-        let mut effect = Multiband::new(Crossover::new(0.01, 0.3).ok_or("crossover")?, [Band::UNITY; 3]);
+        let mut effect = Multiband::new(
+            Crossover::new(0.01, 0.3).ok_or("crossover")?,
+            [Band::UNITY; 3],
+        );
         for n in 0..8192 {
             let input = [(n % 23) as f32 / 23.0 - 0.5, (n % 31) as f32 / 31.0 - 0.5];
             let out = effect.tick(input);

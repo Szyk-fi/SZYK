@@ -89,7 +89,11 @@ impl<const B: usize> CrossSynthesis<B> {
 
 /// Sliding box average, O(B), with shortened windows at spectrum edges.
 fn smooth(input: &[Complex], output: &mut [f64], radius: usize) -> Option<()> {
-    let mut sum = input.iter().take(radius + 1).map(|bin| magnitude(*bin)).sum::<f64>();
+    let mut sum = input
+        .iter()
+        .take(radius + 1)
+        .map(|bin| magnitude(*bin))
+        .sum::<f64>();
     for (i, out) in output.iter_mut().enumerate() {
         let start = i.saturating_sub(radius);
         let end = (i + radius + 1).min(input.len());
@@ -177,11 +181,15 @@ mod tests {
         let mut cross = CrossSynthesis::<3>::new().ok_or("cross")?;
         let mut carrier = [Complex::ZERO, Complex { re: 0.0, im: -2.0 }, Complex::ZERO];
         let modulator = [Complex::ZERO, Complex { re: 5.0, im: 0.0 }, Complex::ZERO];
-        cross.process(&mut carrier, &modulator, 0, 1.0, 4.0).ok_or("frame")?;
+        cross
+            .process(&mut carrier, &modulator, 0, 1.0, 4.0)
+            .ok_or("frame")?;
         assert!((carrier.get(1).ok_or("bin")?.im + 5.0).abs() < 1e-12);
         assert_eq!(carrier.first().copied(), Some(Complex::ZERO));
         let saved = carrier;
-        assert!(cross.process(&mut carrier, &modulator, 3, 1.0, 4.0).is_none());
+        assert!(cross
+            .process(&mut carrier, &modulator, 3, 1.0, 4.0)
+            .is_none());
         assert_eq!(carrier, saved);
         Ok(())
     }
@@ -191,17 +199,23 @@ mod tests {
         let mut dynamics = SpectralDynamics::<2>::new().ok_or("dynamics")?;
         let loud = [Complex { re: 3.0, im: 4.0 }; 2];
         let mut bins = loud;
-        dynamics.process(&mut bins, 1.0, 4.0, 1.0, 0.5).ok_or("compress")?;
+        dynamics
+            .process(&mut bins, 1.0, 4.0, 1.0, 0.5)
+            .ok_or("compress")?;
         for bin in bins {
             assert!((bin.re - 1.2).abs() < 1e-12);
             assert!((bin.im - 1.6).abs() < 1e-12);
         }
         let mut quiet = [Complex { re: 1.0, im: 0.0 }; 2];
-        dynamics.process(&mut quiet, 1.0, 4.0, 1.0, 0.5).ok_or("release")?;
+        dynamics
+            .process(&mut quiet, 1.0, 4.0, 1.0, 0.5)
+            .ok_or("release")?;
         assert!(quiet.iter().all(|v| (v.re - 0.7).abs() < 1e-12));
         dynamics.reset();
         let mut bins = loud;
-        dynamics.process(&mut bins, 1.0, 1.0, 1.0, 1.0).ok_or("neutral")?;
+        dynamics
+            .process(&mut bins, 1.0, 1.0, 1.0, 1.0)
+            .ok_or("neutral")?;
         assert_eq!(bins, loud);
         Ok(())
     }

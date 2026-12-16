@@ -118,9 +118,8 @@ impl VowelFilter {
         amount: f32,
     ) -> Option<[Formant; 5]> {
         let mut pairs = first.into_iter().zip(second);
-        let [a, b, c, d, e] = core::array::from_fn::<_, 5, _>(|_| {
-            pairs.next().and_then(|(a, b)| a.morph(b, amount))
-        });
+        let [a, b, c, d, e] =
+            core::array::from_fn::<_, 5, _>(|_| pairs.next().and_then(|(a, b)| a.morph(b, amount)));
         Some([a?, b?, c?, d?, e?])
     }
 
@@ -143,7 +142,12 @@ impl VowelFilter {
 
 /// sndkit peakeq: fold the dry/allpass blend into one stable biquad.
 /// Gain is a linear multiplier (1 = neutral), not decibels.
-pub fn peak_eq(sample_rate: u32, frequency: f32, bandwidth: f32, gain: f32) -> Option<Coefficients> {
+pub fn peak_eq(
+    sample_rate: u32,
+    frequency: f32,
+    bandwidth: f32,
+    gain: f32,
+) -> Option<Coefficients> {
     if !valid_rate(sample_rate)
         || !(20.0..=0.45 * sample_rate as f32).contains(&frequency)
         || !(10.0..=0.45 * sample_rate as f32).contains(&bandwidth)

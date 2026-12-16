@@ -8,10 +8,7 @@ fn preview_reports_exact_release_resource_reservation_without_mutating_package()
         include_str!("../../../cartridges/rove_ladder_lab-1.roveapp"),
     )
     .expect("package");
-    let root = std::env::temp_dir().join(format!(
-        "rove-preview-resources-{}",
-        std::process::id()
-    ));
+    let root = std::env::temp_dir().join(format!("rove-preview-resources-{}", std::process::id()));
     std::fs::create_dir(&root).expect("temporary directory");
     let store = Store::open(&root).expect("store");
     store.install(&registry, &package).expect("install");

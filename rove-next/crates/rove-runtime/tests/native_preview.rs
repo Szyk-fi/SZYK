@@ -306,7 +306,8 @@ fn native_library_index_preserves_endpoint_and_release_identity() {
 #[test]
 fn native_library_preview_validates_untrusted_rows() {
     let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../simulator/macos");
-    let dir = std::env::temp_dir().join(format!("rove-library-preview-test-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("rove-library-preview-test-{}", std::process::id()));
     std::fs::create_dir(&dir).expect("temporary directory");
     let binary = dir.join("preview-tests");
     let output = std::process::Command::new("xcrun")

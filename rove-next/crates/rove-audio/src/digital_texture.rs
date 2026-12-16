@@ -1,11 +1,19 @@
 //! Native stereo adapter for pinned DaisySP decimator, fold and drive.
-use rove_dsp::{daisy::{wavefold, Decimator, Overdrive}, finite_sample, Ramp};
+use rove_dsp::{
+    daisy::{wavefold, Decimator, Overdrive},
+    finite_sample, Ramp,
+};
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
 pub const DEFAULTS: [f32; 7] = [0.2, 0.25, 0.0, 1.0, 0.0, 0.5, 1.0];
 pub const BOUNDS: [(f32, f32); 7] = [
-    (0.0, 1.0), (0.0, 1.0), (0.0, 1.0), (-16.0, 16.0),
-    (-1.0, 1.0), (0.0, 1.0), (0.0, 1.0),
+    (0.0, 1.0),
+    (0.0, 1.0),
+    (0.0, 1.0),
+    (-16.0, 16.0),
+    (-1.0, 1.0),
+    (0.0, 1.0),
+    (0.0, 1.0),
 ];
 
 pub struct DigitalTexture {

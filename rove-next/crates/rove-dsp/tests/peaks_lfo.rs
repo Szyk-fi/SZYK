@@ -10,7 +10,13 @@ fn increments_retain_source_limits_and_interpolation() {
 
 #[test]
 fn fixed_point_waveforms_and_noise_are_deterministic() {
-    for shape in [Shape::Sine, Shape::Triangle, Shape::Square, Shape::Steps, Shape::Noise] {
+    for shape in [
+        Shape::Sine,
+        Shape::Triangle,
+        Shape::Square,
+        Shape::Steps,
+        Shape::Noise,
+    ] {
         let mut a = Lfo::new(42);
         let mut b = Lfo::new(42);
         for parameter in [i16::MIN, 0, i16::MAX] {

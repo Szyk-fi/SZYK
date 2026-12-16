@@ -6,15 +6,33 @@ use rove_sdk::{
 };
 
 pub const INPUTS: [Port; 2] = [
-    Port { id: "clock", kind: Kind::Gate },
-    Port { id: "reset", kind: Kind::Trigger },
+    Port {
+        id: "clock",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "reset",
+        kind: Kind::Trigger,
+    },
 ];
 
 pub const OUTPUTS: [Port; 4] = [
-    Port { id: "phase", kind: Kind::Cv },
-    Port { id: "locked", kind: Kind::Gate },
-    Port { id: "wrap", kind: Kind::Trigger },
-    Port { id: "rate", kind: Kind::Cv },
+    Port {
+        id: "phase",
+        kind: Kind::Cv,
+    },
+    Port {
+        id: "locked",
+        kind: Kind::Gate,
+    },
+    Port {
+        id: "wrap",
+        kind: Kind::Trigger,
+    },
+    Port {
+        id: "rate",
+        kind: Kind::Cv,
+    },
 ];
 
 pub struct ClockLens {
@@ -51,7 +69,11 @@ impl SignalProcessor for ClockLens {
             return Err(PrepareError::InvalidConfig);
         }
         let timeout = self.timeout;
-        *self = Self { timeout, sample_rate: config.sample_rate, ..Self::default() };
+        *self = Self {
+            timeout,
+            sample_rate: config.sample_rate,
+            ..Self::default()
+        };
         Ok(())
     }
 

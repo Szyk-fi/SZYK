@@ -37,9 +37,8 @@ pub fn density(value: f32) -> Option<Density> {
     if !(0.0..=1.0).contains(&value) {
         return None;
     }
-    let rate = |distance: f32| -> Option<f32> {
-        Some(130.81278 * semitones_to_ratio(-distance * 192.0)?)
-    };
+    let rate =
+        |distance: f32| -> Option<f32> { Some(130.81278 * semitones_to_ratio(-distance * 192.0)?) };
     Some(if value < 0.48 {
         Density::Regular(rate(value)?)
     } else if value > 0.52 {

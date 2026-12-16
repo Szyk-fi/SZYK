@@ -1,8 +1,8 @@
 //! Native granular effect descriptors; shared controls, distinct seed laws.
 use crate::registry::{Entry, Registry, RegistryError, State};
 use rove_audio::grain_effect::{
-    Family, GrainEffect, BOUNDS, DENSITY, DIFFUSION, FEEDBACK, FREEZE, MIX, PITCH,
-    POSITION, RANDOM, REVERSE, SEED, SHAPE, SIZE, SPREAD,
+    Family, GrainEffect, BOUNDS, DENSITY, DIFFUSION, FEEDBACK, FREEZE, MIX, PITCH, POSITION,
+    RANDOM, REVERSE, SEED, SHAPE, SIZE, SPREAD,
 };
 use rove_core::{Parameter, Scale};
 use rove_sdk::{
@@ -13,7 +13,12 @@ use rove_sdk::{
 pub const CLOUD_ID: &str = "cloud_grains";
 pub const BEAD_ID: &str = "bead_grains";
 
-const fn control(local_id: u32, id: &'static str, name: &'static str, unit: &'static str) -> Control {
+const fn control(
+    local_id: u32,
+    id: &'static str,
+    name: &'static str,
+    unit: &'static str,
+) -> Control {
     let (min, max, default) = BOUNDS[local_id as usize];
     Control {
         local_id,
@@ -88,7 +93,10 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     for descriptor in [&CLOUD, &BEAD] {
-        registry.register(Entry { descriptor, factory })?;
+        registry.register(Entry {
+            descriptor,
+            factory,
+        })?;
     }
     Ok(())
 }

@@ -164,7 +164,12 @@ impl<'a> SpectralDelay<'a> {
             return None;
         }
         memory.fill(Complex::ZERO);
-        Some(Self { memory, bins, frames, write: 0 })
+        Some(Self {
+            memory,
+            bins,
+            frames,
+            write: 0,
+        })
     }
 
     pub fn reset(&mut self) {
@@ -184,7 +189,9 @@ impl<'a> SpectralDelay<'a> {
         if bins.len() != self.bins
             || delays.len() != self.bins
             || !valid(bins)
-            || delays.iter().any(|delay| !(1..=self.frames).contains(delay))
+            || delays
+                .iter()
+                .any(|delay| !(1..=self.frames).contains(delay))
             || !(-0.95..=0.95).contains(&feedback)
             || !(0.0..=1.0).contains(&mix)
         {
@@ -255,12 +262,24 @@ mod tests {
         let mut memory = [Complex::ZERO; 8];
         let mut delay = SpectralDelay::new(&mut memory, 2).ok_or("delay")?;
         for n in 0..16 {
-            let impulse = if n == 0 { Complex { re: 1.0, im: 0.0 } } else { Complex::ZERO };
+            let impulse = if n == 0 {
+                Complex { re: 1.0, im: 0.0 }
+            } else {
+                Complex::ZERO
+            };
             let mut bins = [impulse; 2];
             delay.process(&mut bins, &[1, 4], 0.5, 1.0).ok_or("frame")?;
             let [a, b] = bins;
-            let expected_a = if n == 0 { 0.0 } else { 1.0 / f64::from(1_u32 << (n - 1)) };
-            let expected_b = if n == 0 || n % 4 != 0 { 0.0 } else { 1.0 / f64::from(1_u32 << (n / 4 - 1)) };
+            let expected_a = if n == 0 {
+                0.0
+            } else {
+                1.0 / f64::from(1_u32 << (n - 1))
+            };
+            let expected_b = if n == 0 || n % 4 != 0 {
+                0.0
+            } else {
+                1.0 / f64::from(1_u32 << (n / 4 - 1))
+            };
             assert!((a.re - expected_a).abs() < 1e-12);
             assert!((b.re - expected_b).abs() < 1e-12);
         }

@@ -7,7 +7,8 @@ fn chord_motion_clock_gate_duration_and_reset() {
     let package = Cartridge::decode(
         &registry,
         include_str!("../../../cartridges/rove_chord_motion-1.roveapp"),
-    ).expect("package");
+    )
+    .expect("package");
     let caps = resources::capabilities(&package).expect("caps");
     assert_eq!(caps.signal_inputs, 2);
     assert_eq!(caps.signal_outputs, 4);

@@ -80,11 +80,7 @@ impl<const B: usize> MagnitudeFreeze<B> {
         if bins.len() != B || !valid_bins(bins) {
             return None;
         }
-        for ((target, mag), source) in self
-            .captured
-            .iter_mut()
-            .zip(&mut self.magnitudes)
-            .zip(bins)
+        for ((target, mag), source) in self.captured.iter_mut().zip(&mut self.magnitudes).zip(bins)
         {
             *target = *source;
             *mag = magnitude(*source);
@@ -98,21 +94,13 @@ impl<const B: usize> MagnitudeFreeze<B> {
     }
 
     pub fn apply(&self, bins: &mut [Complex], amount: f64) -> Option<()> {
-        if !self.ready
-            || bins.len() != B
-            || !valid_bins(bins)
-            || !(0.0..=1.0).contains(&amount)
-        {
+        if !self.ready || bins.len() != B || !valid_bins(bins) || !(0.0..=1.0).contains(&amount) {
             return None;
         }
         if amount == 0.0 {
             return Some(());
         }
-        for ((bin, captured), frozen) in bins
-            .iter_mut()
-            .zip(&self.captured)
-            .zip(&self.magnitudes)
-        {
+        for ((bin, captured), frozen) in bins.iter_mut().zip(&self.captured).zip(&self.magnitudes) {
             let live = magnitude(*bin);
             if live > 0.0 {
                 let target = (1.0 - amount) * live + amount * frozen;
@@ -135,15 +123,18 @@ mod tests {
 
     #[test]
     fn gate_and_morph_preserve_expected_components() -> Result<(), &'static str> {
-        let mut bins = [
-            Complex { re: 1.0, im: 0.0 },
-            Complex { re: 3.0, im: 4.0 },
-        ];
+        let mut bins = [Complex { re: 1.0, im: 0.0 }, Complex { re: 3.0, im: 4.0 }];
         gate(&mut bins, 2.0, 0.25).ok_or("gate")?;
-        assert_eq!(bins, [Complex { re: 0.25, im: 0.0 }, Complex { re: 3.0, im: 4.0 }]);
+        assert_eq!(
+            bins,
+            [Complex { re: 0.25, im: 0.0 }, Complex { re: 3.0, im: 4.0 }]
+        );
         let target = [Complex::ZERO; 2];
         morph(&mut bins, &target, 0.5).ok_or("morph")?;
-        assert_eq!(bins, [Complex { re: 0.125, im: 0.0 }, Complex { re: 1.5, im: 2.0 }]);
+        assert_eq!(
+            bins,
+            [Complex { re: 0.125, im: 0.0 }, Complex { re: 1.5, im: 2.0 }]
+        );
         let saved = bins;
         assert!(morph(&mut bins, &target, f64::NAN).is_none());
         assert_eq!(bins, saved);
@@ -171,7 +162,10 @@ mod tests {
     #[test]
     fn magnitude_matches_known_lengths() {
         for scale in [1e-9, 0.01, 1.0, 1000.0, 1e9] {
-            let bin = Complex { re: 3.0 * scale, im: 4.0 * scale };
+            let bin = Complex {
+                re: 3.0 * scale,
+                im: 4.0 * scale,
+            };
             assert!((magnitude(bin) / scale - 5.0).abs() < 1e-12);
         }
     }

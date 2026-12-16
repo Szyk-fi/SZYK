@@ -7,7 +7,8 @@ fn classic_tide_ad_freeze_and_release() {
     let package = Cartridge::decode(
         &registry,
         include_str!("../../../cartridges/rove_classic_tide-1.roveapp"),
-    ).expect("package");
+    )
+    .expect("package");
     let caps = resources::capabilities(&package).expect("caps");
     assert_eq!(caps.signal_inputs, 3);
     assert_eq!(caps.signal_outputs, 4);

@@ -11,7 +11,12 @@ use rove_sdk::{
 
 pub const ID: &str = "warps_cross";
 
-const fn control(local_id: u32, id: &'static str, name: &'static str, unit: &'static str) -> Control {
+const fn control(
+    local_id: u32,
+    id: &'static str,
+    name: &'static str,
+    unit: &'static str,
+) -> Control {
     let (min, max, default) = BOUNDS[local_id as usize];
     Control {
         local_id,
@@ -43,7 +48,12 @@ static DESCRIPTOR: Descriptor = Descriptor {
     controls: &[
         control(ALGORITHM, "algorithm", "Algorithm morph", "index"),
         control(TIMBRE, "timbre", "Timbre", "linear"),
-        control(CARRIER, "carrier", "Carrier (external / sine / triangle)", "index"),
+        control(
+            CARRIER,
+            "carrier",
+            "Carrier (external / sine / triangle)",
+            "index",
+        ),
         control(FREQUENCY, "frequency", "Carrier frequency", "Hz"),
         control(DRIVE_A, "drive_a", "Carrier drive", "linear"),
         control(DRIVE_B, "drive_b", "Modulator drive", "linear"),

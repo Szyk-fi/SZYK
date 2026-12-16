@@ -11,7 +11,9 @@ fn new_open_dsp_cartridges_roundtrip_and_expose_real_ports() {
         let package = Cartridge::decode(&registry, source).expect("package");
         let text = package.encode();
         assert_eq!(
-            Cartridge::decode(&registry, &text).expect("roundtrip").encode(),
+            Cartridge::decode(&registry, &text)
+                .expect("roundtrip")
+                .encode(),
             text
         );
         let state = package.launch();

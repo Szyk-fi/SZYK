@@ -28,7 +28,10 @@ impl Complex {
     }
 
     pub fn conjugate(self) -> Self {
-        Self { re: self.re, im: -self.im }
+        Self {
+            re: self.re,
+            im: -self.im,
+        }
     }
 
     fn product(self, other: Self) -> Self {
@@ -43,7 +46,11 @@ impl Complex {
     }
 
     fn sanitized(self) -> Self {
-        if self.valid() { self } else { Self::ZERO }
+        if self.valid() {
+            self
+        } else {
+            Self::ZERO
+        }
     }
 }
 
@@ -95,15 +102,24 @@ pub fn transform(data: &mut [Complex], inverse: bool) -> Option<()> {
     while width <= size {
         let half = width / 2;
         let (sin, cos) = sin_cos(2.0 * core::f64::consts::PI / width as f64);
-        let step = Complex { re: cos, im: if inverse { sin } else { -sin } };
+        let step = Complex {
+            re: cos,
+            im: if inverse { sin } else { -sin },
+        };
         for group in data.chunks_exact_mut(width) {
             let (left, right) = group.split_at_mut(half);
             let mut twiddle = Complex { re: 1.0, im: 0.0 };
             for (a, b) in left.iter_mut().zip(right) {
                 let t = b.product(twiddle);
                 let old = *a;
-                *a = Complex { re: old.re + t.re, im: old.im + t.im };
-                *b = Complex { re: old.re - t.re, im: old.im - t.im };
+                *a = Complex {
+                    re: old.re + t.re,
+                    im: old.im + t.im,
+                };
+                *b = Complex {
+                    re: old.re - t.re,
+                    im: old.im - t.im,
+                };
                 twiddle = twiddle.product(step);
             }
         }
@@ -127,7 +143,10 @@ pub fn analyze(input: &[f32], spectrum: &mut [Complex]) -> Option<()> {
         return None;
     }
     for (sample, bin) in input.iter().zip(spectrum.iter_mut()) {
-        *bin = Complex { re: f64::from(crate::finite_sample(*sample).clamp(-1.0, 1.0)), im: 0.0 };
+        *bin = Complex {
+            re: f64::from(crate::finite_sample(*sample).clamp(-1.0, 1.0)),
+            im: 0.0,
+        };
     }
     transform(spectrum, false)
 }

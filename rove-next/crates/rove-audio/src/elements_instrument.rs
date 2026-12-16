@@ -173,8 +173,7 @@ impl Processor for Instrument {
         self.rate = config.sample_rate;
         self.age = 0;
         self.frequencies = core::array::from_fn(|key| {
-            (440.0 * 2.0_f64.powf((key as f64 - 69.0) / 12.0) / f64::from(self.rate))
-                as f32
+            (440.0 * 2.0_f64.powf((key as f64 - 69.0) / 12.0) / f64::from(self.rate)) as f32
         });
         let [gain, bow, blow, _, _, _, _, _, spread] = self.values;
         self.ramps = [gain, bow, blow, spread].map(Ramp::new);

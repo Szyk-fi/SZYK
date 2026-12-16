@@ -65,13 +65,16 @@ pub fn ease(from: u16, to: u16, scale: u16, curve: Curve) -> u16 {
         let fraction = i64::from((u32::from(scale) << 10) & 65535);
         a + ((((b - a) >> 1) * fraction) >> 15)
     } else if curve == Curve::Step {
-        if scale < 32768 { 0 } else { 65535 }
+        if scale < 32768 {
+            0
+        } else {
+            65535
+        }
     } else {
         i64::from(scale)
     };
     let from = i64::from(from);
-    (from + (((i64::from(to) - from) * (shaped >> 1)) >> 15))
-        .clamp(0, 65535) as u16
+    (from + (((i64::from(to) - from) * (shaped >> 1)) >> 15)).clamp(0, 65535) as u16
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -109,10 +112,14 @@ impl Keyframes {
 
     /// Sorted insertion or replacement, including an existing full bank.
     pub fn insert(&mut self, frame: Frame) -> bool {
-        let index = self.frames().partition_point(|f| f.timestamp < frame.timestamp);
-        if let Some(existing) = self.frames.get_mut(index).filter(|existing| {
-            index < self.count && existing.timestamp == frame.timestamp
-        }) {
+        let index = self
+            .frames()
+            .partition_point(|f| f.timestamp < frame.timestamp);
+        if let Some(existing) = self
+            .frames
+            .get_mut(index)
+            .filter(|existing| index < self.count && existing.timestamp == frame.timestamp)
+        {
             *existing = frame;
             return true;
         }
@@ -131,7 +138,11 @@ impl Keyframes {
 
     pub fn remove(&mut self, timestamp: u16) -> bool {
         let index = self.frames().partition_point(|f| f.timestamp < timestamp);
-        if !self.frames().get(index).is_some_and(|f| f.timestamp == timestamp) {
+        if !self
+            .frames()
+            .get(index)
+            .is_some_and(|f| f.timestamp == timestamp)
+        {
             return false;
         }
         self.frames.copy_within(index + 1..self.count, index);
@@ -140,10 +151,18 @@ impl Keyframes {
     }
 
     /// Clamp outside the first/last frame and preserve exact keyframe values.
-    pub fn evaluate(&self, timestamp: u16, curves: [Curve; CHANNELS], immediate: [u16; CHANNELS]) -> [u16; CHANNELS] {
+    pub fn evaluate(
+        &self,
+        timestamp: u16,
+        curves: [Curve; CHANNELS],
+        immediate: [u16; CHANNELS],
+    ) -> [u16; CHANNELS] {
         let frames = self.frames();
         let index = frames.partition_point(|f| f.timestamp < timestamp);
-        match (index.checked_sub(1).and_then(|i| frames.get(i)), frames.get(index)) {
+        match (
+            index.checked_sub(1).and_then(|i| frames.get(i)),
+            frames.get(index),
+        ) {
             (None, None) => immediate,
             (Some(a), None) => a.levels,
             (None, Some(b)) => b.levels,
@@ -154,7 +173,9 @@ impl Keyframes {
                 let span = u32::from(b.timestamp - a.timestamp);
                 let scale = ((u32::from(timestamp - a.timestamp) << 16) / span) as u16;
                 let mut out = [0; CHANNELS];
-                for (((slot, from), to), curve) in out.iter_mut().zip(a.levels).zip(b.levels).zip(curves) {
+                for (((slot, from), to), curve) in
+                    out.iter_mut().zip(a.levels).zip(b.levels).zip(curves)
+                {
                     *slot = ease(from, to, scale, curve);
                 }
                 out

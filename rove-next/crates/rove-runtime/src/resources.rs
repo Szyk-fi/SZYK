@@ -77,9 +77,7 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
             std::mem::size_of::<rove_audio::digital_texture::DigitalTexture>() as u64
         }
         crate::hold_lab_app::ID => std::mem::size_of::<rove_audio::hold_lab::HoldLab>() as u64,
-        crate::yarns_app::ID => {
-            std::mem::size_of::<rove_audio::chord_motion::ChordMotion>() as u64
-        }
+        crate::yarns_app::ID => std::mem::size_of::<rove_audio::chord_motion::ChordMotion>() as u64,
         crate::streams_app::ID => {
             std::mem::size_of::<rove_audio::control_flux::ControlFlux>() as u64
         }
@@ -89,12 +87,8 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
         crate::marbles_app::ID => {
             std::mem::size_of::<rove_audio::random_motion::RandomMotion>() as u64
         }
-        crate::frames_app::ID => {
-            std::mem::size_of::<rove_audio::frame_morph::FrameMorph>() as u64
-        }
-        crate::peaks_app::ID => {
-            std::mem::size_of::<rove_audio::dual_lfo::DualLfo>() as u64
-        }
+        crate::frames_app::ID => std::mem::size_of::<rove_audio::frame_morph::FrameMorph>() as u64,
+        crate::peaks_app::ID => std::mem::size_of::<rove_audio::dual_lfo::DualLfo>() as u64,
         crate::stages_app::ID => {
             std::mem::size_of::<rove_audio::segment_envelope::SegmentEnvelope>() as u64
         }
@@ -113,9 +107,7 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
         "spectral_effect" => rove_audio::spectral_effect::buffer_bytes(),
         "string_instrument" => rove_audio::string_instrument::buffer_bytes(rate),
         "modal_instrument" => rove_audio::modal_instrument::buffer_bytes(),
-        crate::cross_mod_app::ID => {
-            std::mem::size_of::<rove_audio::cross_mod::CrossMod>() as u64
-        }
+        crate::cross_mod_app::ID => std::mem::size_of::<rove_audio::cross_mod::CrossMod>() as u64,
         crate::grain_app::CLOUD_ID | crate::grain_app::BEAD_ID => {
             rove_audio::grain_effect::buffer_bytes(rate)
         }

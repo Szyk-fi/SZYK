@@ -182,7 +182,14 @@ impl Sequencer {
         match feed {
             Feed::Same => bits,
             Feed::Invert => bits ^ bit,
-            Feed::Random => (bits & !bit) | if self.random.word() >> 31 != 0 { bit } else { 0 },
+            Feed::Random => {
+                (bits & !bit)
+                    | if self.random.word() >> 31 != 0 {
+                        bit
+                    } else {
+                        0
+                    }
+            }
         }
     }
 
@@ -232,9 +239,21 @@ mod tests {
         }
         assert!(Pattern::new(0, 0).is_none());
         assert!(Pattern::new(2, 4).is_none());
-        assert_eq!(Pattern::repeated(32, 0x8000).ok_or("repeat")?.bits(), 0x0001_0001);
-        assert_eq!(Pattern::random(64, 1.0, 7, false).ok_or("random")?.bits(), u64::MAX);
-        assert_eq!(Pattern::random(64, 0.0, 7, true).ok_or("random")?.bits().count_ones(), 1);
+        assert_eq!(
+            Pattern::repeated(32, 0x8000).ok_or("repeat")?.bits(),
+            0x0001_0001
+        );
+        assert_eq!(
+            Pattern::random(64, 1.0, 7, false).ok_or("random")?.bits(),
+            u64::MAX
+        );
+        assert_eq!(
+            Pattern::random(64, 0.0, 7, true)
+                .ok_or("random")?
+                .bits()
+                .count_ones(),
+            1
+        );
         Ok(())
     }
 
@@ -259,7 +278,10 @@ mod tests {
         let mut a = Sequencer::new(pattern, pattern, 42).ok_or("sequencer")?;
         let mut b = Sequencer::new(pattern, pattern, 42).ok_or("sequencer")?;
         for _ in 0..8192 {
-            assert_eq!(a.advance(Feed::Random, Feed::Random), b.advance(Feed::Random, Feed::Random));
+            assert_eq!(
+                a.advance(Feed::Random, Feed::Random),
+                b.advance(Feed::Random, Feed::Random)
+            );
         }
         Ok(())
     }
