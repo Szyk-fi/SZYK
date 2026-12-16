@@ -28,6 +28,7 @@ pub mod live_granular;
 pub mod modal_instrument;
 pub mod morph_effect;
 pub mod morph;
+pub mod noise_percussion;
 pub mod output;
 pub mod oversample;
 pub mod phase_instrument;
