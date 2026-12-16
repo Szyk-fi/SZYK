@@ -27,6 +27,7 @@ pub mod phase_instrument;
 pub mod plaits_va;
 pub mod program;
 pub mod quad_ramp;
+pub mod random_motion;
 pub mod reference_render;
 pub mod reference_synth;
 pub mod resample;
