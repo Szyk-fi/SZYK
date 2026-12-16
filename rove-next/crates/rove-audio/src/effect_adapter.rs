@@ -34,24 +34,29 @@ pub enum Effect {
     Exciter,
 }
 
+const WIDTH_SPECS: [Spec; 1] = [spec("width", "Stereo width", 0.0, 2.0, 1.0)];
+const CROSSFEED_SPECS: [Spec; 2] = [
+    spec("cutoff", "Crossfeed cutoff (Hz)", 100.0, 3000.0, 700.0),
+    spec("mix", "Crossfeed mix", 0.0, 0.5, 0.0),
+];
+const TRANSIENT_SPECS: [Spec; 2] = [
+    spec("attack", "Attack gain", -1.0, 1.0, 0.0),
+    spec("sustain", "Sustain gain", -1.0, 1.0, 0.0),
+];
+const EXCITER_SPECS: [Spec; 4] = [
+    spec("cutoff", "Exciter cutoff (Hz)", 200.0, 3500.0, 1500.0),
+    spec("drive", "Drive", 0.0, 1.0, 0.5),
+    spec("asymmetry", "Asymmetry", -1.0, 1.0, 0.0),
+    spec("mix", "Residual amount", 0.0, 1.0, 0.0),
+];
+
 impl Effect {
     pub const fn specs(self) -> &'static [Spec] {
         match self {
-            Self::Width => &[spec("width", "Stereo width", 0.0, 2.0, 1.0)],
-            Self::Crossfeed => &[
-                spec("cutoff", "Crossfeed cutoff (Hz)", 100.0, 3000.0, 700.0),
-                spec("mix", "Crossfeed mix", 0.0, 0.5, 0.0),
-            ],
-            Self::Transient => &[
-                spec("attack", "Attack gain", -1.0, 1.0, 0.0),
-                spec("sustain", "Sustain gain", -1.0, 1.0, 0.0),
-            ],
-            Self::Exciter => &[
-                spec("cutoff", "Exciter cutoff (Hz)", 200.0, 3500.0, 1500.0),
-                spec("drive", "Drive", 0.0, 1.0, 0.5),
-                spec("asymmetry", "Asymmetry", -1.0, 1.0, 0.0),
-                spec("mix", "Residual amount", 0.0, 1.0, 0.0),
-            ],
+            Self::Width => &WIDTH_SPECS,
+            Self::Crossfeed => &CROSSFEED_SPECS,
+            Self::Transient => &TRANSIENT_SPECS,
+            Self::Exciter => &EXCITER_SPECS,
         }
     }
 }
