@@ -8,6 +8,7 @@ struct LibraryPreviewSheet: View {
     let path: [String]
     let preview: LibraryPreview
     let historyKey: String?
+    let presetSource: LibraryPresetSource?
     let canConfirm: Bool
     let back: () -> Void
     let confirm: () -> Void
@@ -20,8 +21,12 @@ struct LibraryPreviewSheet: View {
     @State private var auditioning = false
     @State private var request = 0
     @State private var note = 60
+    @State private var presetSnapshot: Data?
 
-    private var release: LibraryRelease? { LibraryRelease(historyKey) }
+    private var release: LibraryRelease? { LibraryRelease(presetSource?.releaseKey ?? historyKey) }
+    private var readyToConfirm: Bool {
+        canConfirm && (presetSource == nil || (presetSnapshot != nil && inspection != nil))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -86,15 +91,16 @@ struct LibraryPreviewSheet: View {
                     Button("Stop") { player?.stop(); player = nil }
                         .disabled(player == nil)
                 }
-                Text("Two-second factory-state test. Does not change the active patch.")
+                Text(presetSource == nil ? "Two-second factory-state test. Does not change the active patch."
+                    : "Two-second saved-sound test. Does not change the active patch.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack {
                 Button("Back") { player?.stop(); back() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(preview.action) { player?.stop(); confirm() }
+                Button(preview.action) { confirmSelection() }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                    .disabled(!canConfirm)
+                    .disabled(!readyToConfirm)
             }
         }
         .padding(22).frame(width: 480, height: 620)
@@ -112,7 +118,7 @@ struct LibraryPreviewSheet: View {
         let keys = first?.controls ?? inspection.labels.keys.sorted()
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("FACTORY INTERFACE").font(.caption.bold())
+                Text(presetSource == nil ? "FACTORY INTERFACE" : "SAVED SOUND INTERFACE").font(.caption.bold())
                 Spacer()
                 Text("\(inspection.labels.count) controls • \(max(1, layout.pages.count)) pages")
                     .font(.caption).foregroundStyle(.secondary)
@@ -172,6 +178,26 @@ struct LibraryPreviewSheet: View {
             .background(Color(white: 0.09))
     }
 
+    @MainActor private func confirmSelection() {
+        guard readyToConfirm else { return }
+        if let source = presetSource {
+            do {
+                guard try LibraryPreviewWorker.snapshotPreset(source.url) == presetSnapshot else {
+                    throw AuthorWorkerError.failed("Saved sound changed. Reopen its preview before loading.")
+                }
+            } catch {
+                status = error.localizedDescription
+                presetSnapshot = nil
+                inspection = nil
+                player?.stop()
+                player = nil
+                return
+            }
+        }
+        player?.stop()
+        confirm()
+    }
+
     @MainActor private func inspect() async {
         guard let release else { return }
         let args = CommandLine.arguments
@@ -180,11 +206,16 @@ struct LibraryPreviewSheet: View {
         defer { inspecting = false }
         let runtime = args[1], store = args[2]
         do {
-            let result = try await Task.detached(priority: .utility) {
-                try LibraryPreviewWorker.inspect(runtime: runtime, store: store, release: release)
+            let source = presetSource
+            let (result, snapshot) = try await Task.detached(priority: .utility) {
+                let snapshot = try source.map { try LibraryPreviewWorker.snapshotPreset($0.url) }
+                let result = try LibraryPreviewWorker.inspect(runtime: runtime, store: store,
+                                                              release: release, preset: snapshot)
+                return (result, snapshot)
             }.value
             guard !Task.isCancelled else { return }
             inspection = result
+            presetSnapshot = snapshot
         } catch {
             if !Task.isCancelled { status = error.localizedDescription }
         }
@@ -194,13 +225,14 @@ struct LibraryPreviewSheet: View {
         guard let release, inspection != nil else { return }
         let args = CommandLine.arguments
         guard args.count > 2 else { return }
-        let runtime = args[1], store = args[2], key = note
+        let runtime = args[1], store = args[2], key = note, snapshot = presetSnapshot
         auditioning = true
         status = ""
         defer { auditioning = false }
         do {
             let result = try await Task.detached(priority: .utility) {
-                try LibraryPreviewWorker.render(runtime: runtime, store: store, release: release, note: key)
+                try LibraryPreviewWorker.render(runtime: runtime, store: store, release: release,
+                                                note: key, preset: snapshot)
             }.value
             guard !Task.isCancelled else { return }
             rendered = result
