@@ -8,6 +8,42 @@ enum LibraryPresets {
         return data.count > header.utf8.count && data.starts(with: header.utf8)
     }
 
+    // Optional user-authored metadata, not inferred DSP characteristics.
+    // The full preset decoder remains authoritative and tags cannot affect it.
+    private struct TagFile: Decodable {
+        let version: Int
+        let id: String
+        let release: String
+        let tags: [String]
+    }
+
+    static func tags(for preset: URL, id: String, release: String) -> [String] {
+        let sidecar = preset.appendingPathExtension("tags.json")
+        let fields: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
+        guard let info = try? sidecar.resourceValues(forKeys: fields),
+              info.isRegularFile == true, info.isSymbolicLink != true,
+              let count = info.fileSize, (1...4096).contains(count),
+              let handle = try? FileHandle(forReadingFrom: sidecar) else { return [] }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 4097), data.count <= 4096,
+              let metadata = try? JSONDecoder().decode(TagFile.self, from: data),
+              metadata.version == 1, metadata.id == id, metadata.release == release,
+              metadata.tags.count <= 12 else { return [] }
+        var result: [String] = []
+        var seen = Set<String>()
+        for raw in metadata.tags {
+            guard !raw.unicodeScalars.contains(where: {
+                CharacterSet.controlCharacters.contains($0)
+            }) else { return [] }
+            let tag = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !tag.isEmpty, tag.utf8.count <= 64 else { return [] }
+            let key = tag.folding(options: [.caseInsensitive, .diacriticInsensitive],
+                                  locale: Locale(identifier: "en_US_POSIX"))
+            if seen.insert(key).inserted { result.append(tag) }
+        }
+        return result
+    }
+
     /// The lab's preset directory is user-owned. Never follow symlinks, and
     /// bound discovery work even when it contains unrelated files.
     static func choices(directory: URL, id: String, release: String) throws -> [LibraryChoice<URL>] {
@@ -36,11 +72,13 @@ enum LibraryPresets {
             let relative = Array(file.pathComponents.dropFirst(directory.pathComponents.count))
             let folders = Array(relative.dropLast())
             let title = file.deletingPathExtension().lastPathComponent
+            let soundTags = tags(for: file, id: id, release: release)
+            let tagLine = soundTags.isEmpty ? [] : ["Tags: " + soundTags.joined(separator: ", ")]
             result.append(LibraryChoice(value: file, title: title,
                 path: folders.isEmpty ? ["Saved sounds"] : ["Saved sounds"] + folders,
-                detail: relative.joined(separator: " / "),
+                detail: ([relative.joined(separator: " / ")] + tagLine).joined(separator: " · "),
                 preview: LibraryPreview(symbol: "waveform", summary: "Saved sound for this cartridge release.",
-                                        facts: ["Cartridge: " + id, "Release " + release],
+                                        facts: ["Cartridge: " + id, "Release " + release] + tagLine,
                                         action: "Load preset"),
                 presetSource: LibraryPresetSource(url: file, releaseKey: "cartridge:" + id + "@" + release)))
         }
