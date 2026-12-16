@@ -574,3 +574,39 @@ the connector does not expose a workflow dispatch operation.
 Full harness, CPU profiling, runtime registration and cartridge
 integration remain outstanding. Plate and shimmer reverbs remain
 future work.
+
+## Lookahead limiting and plate-inspired reverberation
+
+Added and exported original ROVE modules `dynamics/lookahead.rs`
+and `reverb/plate.rs`.
+
+- Lookahead: stereo-linked sample-peak limiter with a fixed N-sample
+  audio delay, 1..8192 samples, and a monotonic sliding peak queue.
+  Instantaneous gain reduction and smoothed gain recovery. The
+  queue is amortized O(1), with worst-case O(N) work for one sample.
+  The output ceiling applies to discrete samples, not intersample
+  peaks. This is not a true-peak or mastering-grade limiter.
+- Plate: four-stage allpass input diffusion feeding an eight-line
+  orthogonal Hadamard feedback delay network, with lowpass damping,
+  mono excitation, decorrelated stereo wet outputs and wet/dry mix.
+  Caller-owned buffers and static coefficients. This is an original
+  plate-inspired algorithm, not a physical or measured plate model.
+  Delay lengths and decay calibration, modulation, listening tests
+  and target profiling remain host responsibilities.
+
+Independent JavaScript numerical models passed 112 limiter
+configurations (340608 stereo-frame steps), including an 8192-entry
+queue, rising/falling peaks, repeated impulses and release changes.
+The queue peak and gain matched a direct sliding-window reference
+exactly in these cases. Orthogonal matrix energy was checked on
+4096 vectors (maximum absolute error 3.56e-15). Twenty-four plate
+impulse configurations (1572864 samples) remained finite and decayed;
+worst peak in the final 5536 samples was 2.47e-7.
+Four Rust unit regressions added. No additional dependencies,
+heap allocation in either processing core or harness policy changes.
+The Rust toolchain is unavailable in the present container, and
+the connected GitHub tools do not expose workflow dispatch.
+Numerical models are not compiled Rust validation. The full harness,
+real-time scheduling, listening tests and cartridge integration
+remain outstanding. Shimmer and composed pitch shifting remain
+future work.
