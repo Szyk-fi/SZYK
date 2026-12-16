@@ -1,0 +1,39 @@
+ROVE-CARTRIDGE 2
+id rove_digital_texture
+release 1
+host 1
+title ROVE Digital Texture
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+daisy_texture 1
+downsample=0.2
+crush=0.25
+smooth=0
+fold=1
+offset=0
+drive=0.5
+mix=1
+ui
+ROVE-UI 2
+theme amber
+widget downsample knob
+widget crush knob
+widget smooth slider
+widget fold knob
+widget offset knob
+widget drive knob
+widget mix knob
+page crush Digital
+control downsample
+control crush
+control smooth
+end
+page fold Shape
+control fold
+control offset
+control drive
+control mix
+end
+end-ui
