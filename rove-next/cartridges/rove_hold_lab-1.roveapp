@@ -1,0 +1,22 @@
+ROVE-CARTRIDGE 2
+id rove_hold_lab
+release 1
+host 1
+title ROVE Hold Lab
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+dsp_hold_lab 1
+half_time=0.1
+source=0
+ui
+ROVE-UI 2
+theme mint
+widget half_time knob
+widget source slider
+page hold Hold and Glide
+control half_time
+control source
+end
+end-ui
