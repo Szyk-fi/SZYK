@@ -70,6 +70,12 @@ enum LibraryIndex {
             return ["Instruments", "Noise & texture"]
         case "sample_player", "sample_bank", "sampler":
             return ["Instruments", "Sampling"]
+        case "stereo_width", "stereo_crossfeed":
+            return ["Effects", "Stereo imaging"]
+        case "transient_shaper":
+            return ["Effects", "Dynamics"]
+        case "harmonic_exciter":
+            return ["Effects", "Distortion & modulation"]
         case "stereo_delay", "stereo_reverb":
             return ["Effects", "Delay & reverb"]
         case "cloud_grains", "bead_grains", "texture_effect", "spectral_effect":
