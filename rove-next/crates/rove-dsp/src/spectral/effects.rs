@@ -2,7 +2,7 @@
 //! These operate on frame bins, not sample-domain audio.
 use super::{Complex, MAX_FFT};
 
-fn magnitude(bin: Complex) -> f64 {
+pub(super) fn magnitude(bin: Complex) -> f64 {
     let power = bin.power();
     if power < 1e-24 {
         return 0.0;
