@@ -998,3 +998,43 @@ cargo, rustc and rustfmt are not installed; the Rust distribution
 host could not be resolved. Mac compiled validation remains the next
 qualification gate. Phazerville source search did not return usable
 candidate files; no Phazerville code was added.
+
+## Bulk qualification diagnostics
+
+Added `tools/dsp_validation.py` outside the protected harness.
+Run from the rove-next workspace:
+
+    python3 tools/dsp_validation.py 2>&1 | tee "$HOME/Desktop/rove-dsp-validation.log"
+
+The diagnostic runner checks the recent DSP inventory's structure,
+unique IDs, classification values, unqualified status, public module
+paths and public declarations. It loads the protected check.py task
+lists unchanged and executes every task separately, recording each
+exit status even if a preceding task fails. Missing executables
+are reported instead of terminating the entire collection. The
+runner returns nonzero on any failed diagnostic. An optional
+--inventory-only flag performs source checks only. Neither mode
+replaces the full shared gate or authorizes runtime promotion.
+The script does not change sources or protected rules.
+
+Independent source inspection of commit d6562ac found all 83
+unique inventory declarations and their public module paths across
+58 module files plus lib.rs; no invalid classifications or promoted
+entries found. This was a connector-side inspection, not execution
+of the new Python runner against a local checkout.
+
+Removed unnecessary by-value array iteration over STFT history and
+window in spectral/stft.rs, borrowing both arrays instead. At N=4096
+this avoids expressing 49152 bytes of array copies per hop in the
+source; actual generated-code and performance effects require profiling.
+No change to the window, frame math or processing contract.
+
+GitHub Actions quality run 49778523917 at 9fa7ca5 and run
+49779963223 at d6562ac report failure on both macOS and Ubuntu.
+The connector returned unavailable logs (BlobNotFound); the earlier
+run had no artifacts. Root cause is not established. Local cargo,
+rustc and rustfmt are absent and static.rust-lang.org cannot resolve.
+Do not count these builds as passing. Owner Mac diagnostic output
+is needed if CI diagnostics remain inaccessible. No new processors,
+dependencies, runtime registrations or protected harness changes in
+this qualification-focused batch.
