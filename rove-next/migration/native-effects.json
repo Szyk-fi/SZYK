@@ -1,0 +1,349 @@
+{
+  "version": 1,
+  "effects": [
+    {
+      "variant": "Width",
+      "id": "stereo_width",
+      "name": "Stereo Width",
+      "category": "Stereo imaging",
+      "controls": [
+        {
+          "id": "width",
+          "name": "Stereo width",
+          "min": "0.0",
+          "max": "2.0",
+          "default": "1.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "Crossfeed",
+      "id": "stereo_crossfeed",
+      "name": "Stereo Crossfeed",
+      "category": "Stereo imaging",
+      "controls": [
+        {
+          "id": "cutoff",
+          "name": "Crossfeed cutoff (Hz)",
+          "min": "100.0",
+          "max": "3000.0",
+          "default": "700.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "mix",
+          "name": "Crossfeed mix",
+          "min": "0.0",
+          "max": "0.5",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "Transient",
+      "id": "transient_shaper",
+      "name": "Transient Shaper",
+      "category": "Dynamics",
+      "controls": [
+        {
+          "id": "attack",
+          "name": "Attack gain",
+          "min": "-1.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "sustain",
+          "name": "Sustain gain",
+          "min": "-1.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "Exciter",
+      "id": "harmonic_exciter",
+      "name": "Harmonic Exciter",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "cutoff",
+          "name": "Exciter cutoff (Hz)",
+          "min": "200.0",
+          "max": "3500.0",
+          "default": "1500.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "drive",
+          "name": "Drive",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "asymmetry",
+          "name": "Asymmetry",
+          "min": "-1.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Residual amount",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "MorphFilter",
+      "id": "morph_filter",
+      "name": "Morph Filter",
+      "category": "Filters",
+      "controls": [
+        {
+          "id": "cutoff",
+          "name": "Cutoff (Hz)",
+          "min": "20.0",
+          "max": "18000.0",
+          "default": "1000.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "damping",
+          "name": "Damping (1/Q)",
+          "min": "0.1",
+          "max": "4.0",
+          "default": "1.0",
+          "unit": "linear"
+        },
+        {
+          "id": "morph",
+          "name": "Low / band / high",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "Gate",
+      "id": "noise_gate",
+      "name": "Noise Gate",
+      "category": "Dynamics",
+      "controls": [
+        {
+          "id": "threshold",
+          "name": "Open threshold",
+          "min": "0.0001",
+          "max": "1.0",
+          "default": "0.05",
+          "unit": "linear"
+        },
+        {
+          "id": "hysteresis",
+          "name": "Close threshold fraction",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "hold_ms",
+          "name": "Hold (ms)",
+          "min": "0.0",
+          "max": "500.0",
+          "default": "20.0",
+          "unit": "ms"
+        },
+        {
+          "id": "floor",
+          "name": "Closed gain",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "1.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "Expander",
+      "id": "downward_expander",
+      "name": "Downward Expander",
+      "category": "Dynamics",
+      "controls": [
+        {
+          "id": "threshold",
+          "name": "Threshold",
+          "min": "0.0001",
+          "max": "1.0",
+          "default": "0.1",
+          "unit": "linear"
+        },
+        {
+          "id": "strength",
+          "name": "Expansion strength",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "floor",
+          "name": "Minimum gain",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.1",
+          "unit": "linear"
+        },
+        {
+          "id": "release_ms",
+          "name": "Gain recovery (ms)",
+          "min": "1.0",
+          "max": "500.0",
+          "default": "20.0",
+          "unit": "ms"
+        }
+      ]
+    },
+    {
+      "variant": "ThreeBand",
+      "id": "three_band_eq",
+      "name": "Three-band EQ",
+      "category": "Filters",
+      "controls": [
+        {
+          "id": "low_gain",
+          "name": "Low gain",
+          "min": "0.0",
+          "max": "2.0",
+          "default": "1.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mid_gain",
+          "name": "Mid gain",
+          "min": "0.0",
+          "max": "2.0",
+          "default": "1.0",
+          "unit": "linear"
+        },
+        {
+          "id": "high_gain",
+          "name": "High gain",
+          "min": "0.0",
+          "max": "2.0",
+          "default": "1.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "1.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "MultibandCompressor",
+      "id": "multiband_compressor",
+      "name": "Multiband Compressor",
+      "category": "Dynamics",
+      "controls": [
+        {
+          "id": "threshold",
+          "name": "Band threshold",
+          "min": "0.0001",
+          "max": "1.0",
+          "default": "0.25",
+          "unit": "linear"
+        },
+        {
+          "id": "ratio",
+          "name": "Linear ratio",
+          "min": "1.0",
+          "max": "20.0",
+          "default": "1.0",
+          "unit": "linear"
+        },
+        {
+          "id": "makeup",
+          "name": "Makeup gain",
+          "min": "0.0",
+          "max": "2.0",
+          "default": "1.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "1.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "MultibandExpander",
+      "id": "multiband_expander",
+      "name": "Multiband Expander",
+      "category": "Dynamics",
+      "controls": [
+        {
+          "id": "threshold",
+          "name": "Band threshold",
+          "min": "0.0001",
+          "max": "1.0",
+          "default": "0.1",
+          "unit": "linear"
+        },
+        {
+          "id": "strength",
+          "name": "Expansion strength",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "floor",
+          "name": "Minimum gain",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.1",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "1.0",
+          "unit": "linear"
+        }
+      ]
+    }
+  ]
+}

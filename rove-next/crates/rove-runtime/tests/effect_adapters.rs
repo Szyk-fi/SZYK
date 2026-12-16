@@ -1,23 +1,13 @@
 use rove_runtime::{builtins, resources};
 use rove_sdk::AudioConfig;
 
-const IDS: [&str; 10] = [
-    "stereo_width",
-    "stereo_crossfeed",
-    "transient_shaper",
-    "harmonic_exciter",
-    "morph_filter",
-    "noise_gate",
-    "downward_expander",
-    "three_band_eq",
-    "multiband_compressor",
-    "multiband_expander",
-];
+use rove_audio::effect_adapter::Effect;
 
 #[test]
 fn registered_effects_partition_and_reset_identically() {
     let registry = builtins::registry().expect("registry");
-    for id in IDS {
+    for effect in Effect::ALL {
+        let id = effect.id();
         let state = registry.defaults(id).expect("state");
         assert!(resources::native_buffer_bytes(&state) > 0);
         let mut a = registry.instantiate(&state).expect("first instance");

@@ -1089,3 +1089,21 @@ Band history is retained during control changes; fixed state is included
 in the existing native reservation. Extended the registry test matrix to
 ten engines and added neutral reconstruction coverage. No qualification
 promotion or harness changes. Compiled verification pending.
+
+### Declarative native DSP integration toolkit (v1)
+
+migration/native-effects.json is the reviewed source for the ten existing
+small stereo adapter identities, parameter order, ranges, defaults, units
+and browser categories. tools/dsp_codegen.py validates the manifest and
+regenerates Rust catalog and descriptor modules plus the marked Swift
+category region. Default mode checks drift; --write writes only these
+three outputs. Rustfmt is required; generated Rust must stay under the
+existing 400-line limit. The registry factory, resource accounting and
+shared regression matrix now enumerate the generated Effect catalog.
+Kernel implementations remain handwritten and compiler exhaustiveness
+checks require a real implementation for each new variant. No automatic
+upstream license approval, benchmark, cartridge publication or DSP
+qualification. Run python3 tools/test_dsp_codegen.py, then
+python3 tools/dsp_codegen.py --write and the unchanged harness.
+Generated output is checked in; no generation runs in the audio callback.
+Compiled and Python execution verification pending on the actual checkout.

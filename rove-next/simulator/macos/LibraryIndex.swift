@@ -70,18 +70,33 @@ enum LibraryIndex {
             return ["Instruments", "Noise & texture"]
         case "sample_player", "sample_bank", "sampler":
             return ["Instruments", "Sampling"]
-        case "stereo_width", "stereo_crossfeed":
+        // BEGIN GENERATED NATIVE EFFECT CATEGORIES
+        case "stereo_width":
             return ["Effects", "Stereo imaging"]
-        case "transient_shaper", "noise_gate", "downward_expander",
-             "multiband_compressor", "multiband_expander":
+        case "stereo_crossfeed":
+            return ["Effects", "Stereo imaging"]
+        case "transient_shaper":
+            return ["Effects", "Dynamics"]
+        case "noise_gate":
+            return ["Effects", "Dynamics"]
+        case "downward_expander":
+            return ["Effects", "Dynamics"]
+        case "multiband_compressor":
+            return ["Effects", "Dynamics"]
+        case "multiband_expander":
             return ["Effects", "Dynamics"]
         case "harmonic_exciter":
             return ["Effects", "Distortion & modulation"]
+        case "morph_filter":
+            return ["Effects", "Filters"]
+        case "three_band_eq":
+            return ["Effects", "Filters"]
+        // END GENERATED NATIVE EFFECT CATEGORIES
         case "stereo_delay", "stereo_reverb":
             return ["Effects", "Delay & reverb"]
         case "cloud_grains", "bead_grains", "texture_effect", "spectral_effect":
             return ["Effects", "Granular & spectral"]
-        case "daisy_ladder", "morph_filter", "three_band_eq":
+        case "daisy_ladder":
             return ["Effects", "Filters"]
         case "warps_cross", "morph_effect", "daisy_texture":
             return ["Effects", "Distortion & modulation"]
