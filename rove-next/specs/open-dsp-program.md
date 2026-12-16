@@ -1058,3 +1058,19 @@ prepare/reset, separate modulation and instance isolation at 8, 48 and 192 kHz.
 These are source-level integrations awaiting compiled workspace validation.
 No inventory qualification status is promoted; bundled cartridge releases,
 end-to-end audition and measured target CPU/latency remain separate work.
+
+### Native effect adapter batch 2
+
+Added morph_filter, noise_gate and downward_expander to the shared adapter,
+registry, resource accounting and macOS library hierarchy. Morph filter uses
+independent channel integrators and clamps normalized cutoff at 0.45 before
+the upstream tangent approximation. Noise gate uses the linked peak of its
+own stereo input (not an external sidechain); its fixed opening and closing
+time constants are 2 and 30 ms, and hysteresis is a fraction of the open
+threshold. Expansion is the existing linear-domain gain law, with fixed
+5 ms attenuation time constant and adjustable recovery. Both retain gain and
+detector state while applying validated controls; gate hold is capped when
+changed. All three expose bounded live controls, independent normalized
+modulation and neutral defaults. Extended the registry regression tests and
+added a quiet-signal attenuation/channel isolation test. No new dependencies,
+harness changes or qualification promotion. Compiled verification pending.

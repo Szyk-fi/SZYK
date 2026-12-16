@@ -67,6 +67,12 @@ impl Gate {
         *self = Self::new(self.control);
     }
 
+    /// Update validated controls without clearing the detector or gain history.
+    pub fn configure(&mut self, control: GateControl) {
+        self.control = control;
+        self.remaining = self.remaining.min(control.hold);
+    }
+
     pub fn is_open(&self) -> bool {
         self.opened
     }
@@ -165,6 +171,11 @@ impl Expander {
 
     pub fn reset(&mut self) {
         self.gain = 1.0;
+    }
+
+    /// Update validated controls while retaining the current gain.
+    pub fn configure(&mut self, control: Expansion) {
+        self.control = control;
     }
 
     pub fn tick(&mut self, input: [f32; 2]) -> [f32; 2] {

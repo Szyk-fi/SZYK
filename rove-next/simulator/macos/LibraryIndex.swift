@@ -72,7 +72,7 @@ enum LibraryIndex {
             return ["Instruments", "Sampling"]
         case "stereo_width", "stereo_crossfeed":
             return ["Effects", "Stereo imaging"]
-        case "transient_shaper":
+        case "transient_shaper", "noise_gate", "downward_expander":
             return ["Effects", "Dynamics"]
         case "harmonic_exciter":
             return ["Effects", "Distortion & modulation"]
@@ -80,7 +80,7 @@ enum LibraryIndex {
             return ["Effects", "Delay & reverb"]
         case "cloud_grains", "bead_grains", "texture_effect", "spectral_effect":
             return ["Effects", "Granular & spectral"]
-        case "daisy_ladder":
+        case "daisy_ladder", "morph_filter":
             return ["Effects", "Filters"]
         case "warps_cross", "morph_effect", "daisy_texture":
             return ["Effects", "Distortion & modulation"]

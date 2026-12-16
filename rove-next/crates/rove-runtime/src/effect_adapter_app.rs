@@ -73,12 +73,46 @@ static EXCITER: Descriptor = descriptor(
     ],
 );
 
+static MORPH: Descriptor = descriptor(
+    "morph_filter",
+    "Morph Filter",
+    &[
+        control(Effect::MorphFilter, 0, "Hz"),
+        control(Effect::MorphFilter, 1, "linear"),
+        control(Effect::MorphFilter, 2, "linear"),
+        control(Effect::MorphFilter, 3, "linear"),
+    ],
+);
+static GATE: Descriptor = descriptor(
+    "noise_gate",
+    "Noise Gate",
+    &[
+        control(Effect::Gate, 0, "linear"),
+        control(Effect::Gate, 1, "linear"),
+        control(Effect::Gate, 2, "ms"),
+        control(Effect::Gate, 3, "linear"),
+    ],
+);
+static EXPANDER: Descriptor = descriptor(
+    "downward_expander",
+    "Downward Expander",
+    &[
+        control(Effect::Expander, 0, "linear"),
+        control(Effect::Expander, 1, "linear"),
+        control(Effect::Expander, 2, "linear"),
+        control(Effect::Expander, 3, "ms"),
+    ],
+);
+
 fn factory(state: &State) -> Option<Box<dyn Processor>> {
     let effect = match state.descriptor().id {
         "stereo_width" => Effect::Width,
         "stereo_crossfeed" => Effect::Crossfeed,
         "transient_shaper" => Effect::Transient,
         "harmonic_exciter" => Effect::Exciter,
+        "morph_filter" => Effect::MorphFilter,
+        "noise_gate" => Effect::Gate,
+        "downward_expander" => Effect::Expander,
         _ => return None,
     };
     let mut adapter = Adapter::new(effect);
@@ -91,7 +125,9 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 }
 
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
-    for descriptor in [&WIDTH, &CROSSFEED, &TRANSIENT, &EXCITER] {
+    for descriptor in [
+        &WIDTH, &CROSSFEED, &TRANSIENT, &EXCITER, &MORPH, &GATE, &EXPANDER,
+    ] {
         registry.register(Entry {
             descriptor,
             factory,

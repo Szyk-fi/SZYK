@@ -64,7 +64,8 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
     let rate = rove_core::device::AUDIO_RATE;
     match state.descriptor().id {
         "adsr" => rove_audio::legacy_adsr::buffer_bytes(),
-        "stereo_width" | "stereo_crossfeed" | "transient_shaper" | "harmonic_exciter" => {
+        "stereo_width" | "stereo_crossfeed" | "transient_shaper" | "harmonic_exciter"
+        | "morph_filter" | "noise_gate" | "downward_expander" => {
             std::mem::size_of::<rove_audio::effect_adapter::Adapter>() as u64
         }
         crate::clock_lens_app::ID => {

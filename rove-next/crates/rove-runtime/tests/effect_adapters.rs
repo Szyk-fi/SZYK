@@ -1,11 +1,14 @@
 use rove_runtime::{builtins, resources};
 use rove_sdk::AudioConfig;
 
-const IDS: [&str; 4] = [
+const IDS: [&str; 7] = [
     "stereo_width",
     "stereo_crossfeed",
     "transient_shaper",
     "harmonic_exciter",
+    "morph_filter",
+    "noise_gate",
+    "downward_expander",
 ];
 
 #[test]
@@ -78,4 +81,33 @@ fn width_modulation_is_separate_from_saved_base_and_instance_state() {
     a.process(&mut l, &mut r);
     assert_eq!((l, r), ([0.75], [-0.25]));
     assert_eq!(state.get("width"), Some(1.0));
+}
+
+#[test]
+fn gate_and_expander_reduce_quiet_signals_without_cross_channel_leakage() {
+    let registry = builtins::registry().expect("registry");
+    for id in ["noise_gate", "downward_expander"] {
+        let state = registry.defaults(id).expect("state");
+        let mut processor = registry.instantiate(&state).expect("processor");
+        for control in state.descriptor().controls {
+            let value = match control.parameter.id {
+                "threshold" => 0.5,
+                "floor" | "hold_ms" => 0.0,
+                "strength" => 1.0,
+                _ => continue,
+            };
+            assert!(processor.set_parameter(control.local_id, value));
+        }
+        processor.prepare(rove_sdk::TARGET).expect("prepare");
+        for _ in 0..400 {
+            let (mut l, mut r) = ([0.1; 64], [0.0; 64]);
+            processor.process(&mut l, &mut r);
+            assert!(l.iter().all(|x| x.is_finite()));
+            assert_eq!(r, [0.0; 64]);
+        }
+        let (mut l, mut r) = ([0.1], [0.0]);
+        processor.process(&mut l, &mut r);
+        assert!(l[0] < 0.03, "{id}");
+        assert_eq!(r, [0.0]);
+    }
 }
