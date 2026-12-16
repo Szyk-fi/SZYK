@@ -193,6 +193,7 @@ pub fn registry() -> Result<Registry, RegistryError> {
     crate::braids_app::register(&mut registry)?;
     crate::quad_ramp_app::register(&mut registry)?;
     crate::classic_tide_app::register(&mut registry)?;
+    crate::streams_app::register(&mut registry)?;
     crate::stages_app::register(&mut registry)?;
     crate::peaks_app::register(&mut registry)?;
     crate::frames_app::register(&mut registry)?;
