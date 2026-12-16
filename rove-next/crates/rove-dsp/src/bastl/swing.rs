@@ -46,7 +46,7 @@ impl Control {
             return None;
         }
         let (mode, amount) = if position > 0.55 {
-            (Mode::Swing, (position - 0.55) / 0.45)
+            (Mode::Swing, (position - 0.55) / (1.0 - 0.55))
         } else if position < 0.45 {
             (Mode::Humanize, (0.45 - position) / 0.45)
         } else {
@@ -91,7 +91,7 @@ impl Swing {
         }
         let fraction = match control.mode {
             Mode::Straight => 0.0,
-            Mode::Swing if step % 2 == 0 => 0.5,
+            Mode::Swing if step & 1 == 0 => 0.5,
             Mode::Swing => 0.0,
             Mode::Humanize => {
                 const PATTERN: [f64; 8] = [0.4, 0.2, 0.32, 0.08, 0.4, 0.2, 0.12, 0.36];
