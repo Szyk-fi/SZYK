@@ -24,7 +24,7 @@ https://github.com/Signalsmith-Audio/signalsmith-stretch	MIT; dependency audit	c
 https://github.com/sfztools/sfizz	BSD-2-Clause; bundled dependencies review	candidate	SFZ multisample playback and streaming	Sampler
 https://github.com/FluidSynth/fluidsynth	LGPL-2.1 family; exact version/dependency review	review	SoundFont playback	Sampler
 https://github.com/PaulBatchelor/Soundpipe	MIT; file-level review	partial-port	small audio DSP units	DSP, App Maker
-https://github.com/PaulBatchelor/sndkit	MIT or Unlicense tangled output	candidate	portable modular DSP	DSP, App Maker
+https://github.com/PaulBatchelor/sndkit	MIT or Unlicense tangled output	partial-port	portable modular DSP	DSP, App Maker
 https://github.com/thestk/stk	custom permissive terms; notices/assets review	review	physical instrument models	Super Synth
 https://github.com/Chowdhury-DSP/chowdsp_utils	mixed per module	review	virtual analog, effects and utilities	DSP
 https://github.com/SynthstromAudible/DelugeFirmware	GPL-3.0	review	groovebox arrangement and sequencer	Sequencer
