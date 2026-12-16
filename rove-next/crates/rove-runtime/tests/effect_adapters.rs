@@ -121,3 +121,38 @@ fn multiband_neutral_defaults_reconstruct_normalized_stereo() {
         }
     }
 }
+
+#[test]
+fn color_effects_neutral_and_active() {
+    let registry = builtins::registry().expect("registry");
+    for id in [
+        "peak_eq_bank",
+        "vowel_morph",
+        "adaa_hard_clip",
+        "adaa_soft_clip",
+        "adaa_rectifier",
+        "sine_tremolo",
+        "sine_ring_mod",
+        "sine_auto_pan",
+    ] {
+        let state = registry.defaults(id).expect("state");
+        let mut processor = registry.instantiate(&state).expect("processor");
+        processor.prepare(rove_sdk::TARGET).expect("prepare");
+        let original = [0.25; 128];
+        let (mut l, mut r) = (original, original);
+        processor.process(&mut l, &mut r);
+        assert_eq!((l, r), (original, original), "{id} neutral");
+        for control in state.descriptor().controls {
+            assert!(processor.set_parameter(control.local_id, control.parameter.max));
+        }
+        processor.prepare(rove_sdk::TARGET).expect("prepare active");
+        let mut changed = false;
+        for _ in 0..32 {
+            let (mut l, mut r) = (original, original);
+            processor.process(&mut l, &mut r);
+            assert!(l.iter().chain(&r).all(|x| x.is_finite()));
+            changed |= l.iter().chain(&r).any(|x| (*x - 0.25).abs() > 0.001);
+        }
+        assert!(changed, "{id} active");
+    }
+}

@@ -11,6 +11,9 @@ use rove_dsp::{
 };
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
+mod color;
+use color::Color;
+
 mod multiband;
 use multiband::Bands;
 
@@ -26,6 +29,7 @@ enum Kernel {
     Gate(Option<Gate>),
     Expander(Option<Expander>),
     Bands(Option<Bands>),
+    Color(Option<Color>),
 }
 
 impl Kernel {
@@ -49,6 +53,14 @@ impl Kernel {
             Effect::ThreeBand | Effect::MultibandCompressor | Effect::MultibandExpander => {
                 Self::Bands(Bands::new(effect, rate.max(8000)))
             }
+            Effect::PeakBank
+            | Effect::VowelMorph
+            | Effect::AdaaHard
+            | Effect::AdaaSoft
+            | Effect::AdaaRectify
+            | Effect::Tremolo
+            | Effect::RingMod
+            | Effect::AutoPan => Self::Color(Color::new(effect, rate)),
         }
     }
 
@@ -123,12 +135,13 @@ impl Kernel {
                 expander.tick(input)
             }
             Self::Bands(kernel) => kernel.as_mut().map_or(input, |bands| bands.tick(input, p, rate)),
+            Self::Color(kernel) => kernel.as_mut().map_or(input, |color| color.tick(input, p, rate)),
         }
     }
 }
 
 /// Controls use physical values; modulation is a separate signed normalized offset.
-/// All kernels use fixed-size state and sample-counted 5 ms base ramps.
+/// All kernels use prepared, bounded state and sample-counted 5 ms base ramps.
 pub struct Adapter {
     effect: Effect,
     kernel: Kernel,
@@ -139,6 +152,10 @@ pub struct Adapter {
 }
 
 impl Adapter {
+    pub fn native_buffer_bytes(effect: Effect) -> u64 {
+        (core::mem::size_of::<Self>() + Color::heap_bytes(effect)) as u64
+    }
+
     pub fn new(effect: Effect) -> Self {
         let mut base = [0.0; 4];
         for (value, spec) in base.iter_mut().zip(effect.specs()) {

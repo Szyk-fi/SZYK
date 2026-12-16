@@ -53,4 +53,38 @@ define_effects! {
         spec("floor", "Minimum gain", 0.0, 1.0, 0.1, "linear"),
         spec("mix", "Dry / wet", 0.0, 1.0, 1.0, "linear"),
     ];
+    PeakBank, "peak_eq_bank", "Peak EQ Bank", [
+        spec("low", "250 Hz gain", 0.0, 2.0, 1.0, "linear"),
+        spec("mid", "1000 Hz gain", 0.0, 2.0, 1.0, "linear"),
+        spec("high", "3000 Hz gain", 0.0, 2.0, 1.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    VowelMorph, "vowel_morph", "Vowel Morph", [
+        spec("shape", "Vowel shape", 0.0, 1.0, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    AdaaHard, "adaa_hard_clip", "ADAA Hard Clip", [
+        spec("drive", "Input drive fraction", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    AdaaSoft, "adaa_soft_clip", "ADAA Soft Clip", [
+        spec("drive", "Input drive fraction", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    AdaaRectify, "adaa_rectifier", "ADAA Rectifier", [
+        spec("drive", "Input drive fraction", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    Tremolo, "sine_tremolo", "Sine Tremolo", [
+        spec("rate", "Modulation rate (Hz)", 0.05, 20.0, 2.0, "Hz"),
+        spec("depth", "Depth", 0.0, 1.0, 0.0, "linear"),
+    ];
+    RingMod, "sine_ring_mod", "Sine Ring Modulator", [
+        spec("rate", "Carrier frequency (Hz)", 0.1, 3000.0, 440.0, "Hz"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    AutoPan, "sine_auto_pan", "Sine Auto Pan", [
+        spec("rate", "Modulation rate (Hz)", 0.05, 20.0, 2.0, "Hz"),
+        spec("depth", "Depth", 0.0, 1.0, 0.0, "linear"),
+    ];
 }

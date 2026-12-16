@@ -12,4 +12,12 @@ pub(super) static DESCRIPTORS: &[Descriptor] = &[
     descriptor_for!(ThreeBand, 0, 1, 2, 3),
     descriptor_for!(MultibandCompressor, 0, 1, 2, 3),
     descriptor_for!(MultibandExpander, 0, 1, 2, 3),
+    descriptor_for!(PeakBank, 0, 1, 2, 3),
+    descriptor_for!(VowelMorph, 0, 1),
+    descriptor_for!(AdaaHard, 0, 1),
+    descriptor_for!(AdaaSoft, 0, 1),
+    descriptor_for!(AdaaRectify, 0, 1),
+    descriptor_for!(Tremolo, 0, 1),
+    descriptor_for!(RingMod, 0, 1),
+    descriptor_for!(AutoPan, 0, 1),
 ];

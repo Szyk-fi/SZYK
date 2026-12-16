@@ -1116,3 +1116,22 @@ No protected harness code is changed, and the pipeline does not commit,
 push or promote qualification. The runtime descriptor macro reduces
 one generated registry entry to one line; the generator still rejects
 any Rust output exceeding the existing source-size ratchet.
+
+### Native effect adapter batch 4
+
+Eight additional cartridges: peak_eq_bank, vowel_morph, adaa_hard_clip,
+adaa_soft_clip, adaa_rectifier, sine_tremolo, sine_ring_mod, sine_auto_pan.
+The peak bank uses three fixed overlapping sndkit peak sections at
+250/1000/3000 Hz; independent residual gains are parallel, not cascaded
+parametric EQ. Vowel morph crossfades two original prepared five-formant
+banks, avoiding live coefficient replacement. ADAA uses fixed curves and
+drive 8, with bounded input gain before the shaper and a direct dry/wet
+blend; partial wet settings are not latency-aligned. The three sine
+effects use the existing Plaits sine lookup. All controls are live,
+sample-ramped and modulatable; defaults are dry or zero depth. Filter
+banks allocate only at construction/prepare, and their heap payload is
+included in native resource accounting. Registry and category metadata,
+shared partition/reset coverage, and neutral/active regression tests
+are updated. Existing source licenses remain intact; no new dependencies
+or protected harness changes. Compiled verification and qualification
+remain pending.

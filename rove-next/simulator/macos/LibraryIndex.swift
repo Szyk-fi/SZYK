@@ -75,6 +75,8 @@ enum LibraryIndex {
             return ["Effects", "Stereo imaging"]
         case "stereo_crossfeed":
             return ["Effects", "Stereo imaging"]
+        case "sine_auto_pan":
+            return ["Effects", "Stereo imaging"]
         case "transient_shaper":
             return ["Effects", "Dynamics"]
         case "noise_gate":
@@ -87,9 +89,23 @@ enum LibraryIndex {
             return ["Effects", "Dynamics"]
         case "harmonic_exciter":
             return ["Effects", "Distortion & modulation"]
+        case "adaa_hard_clip":
+            return ["Effects", "Distortion & modulation"]
+        case "adaa_soft_clip":
+            return ["Effects", "Distortion & modulation"]
+        case "adaa_rectifier":
+            return ["Effects", "Distortion & modulation"]
+        case "sine_tremolo":
+            return ["Effects", "Distortion & modulation"]
+        case "sine_ring_mod":
+            return ["Effects", "Distortion & modulation"]
         case "morph_filter":
             return ["Effects", "Filters"]
         case "three_band_eq":
+            return ["Effects", "Filters"]
+        case "peak_eq_bank":
+            return ["Effects", "Filters"]
+        case "vowel_morph":
             return ["Effects", "Filters"]
         // END GENERATED NATIVE EFFECT CATEGORIES
         case "stereo_delay", "stereo_reverb":

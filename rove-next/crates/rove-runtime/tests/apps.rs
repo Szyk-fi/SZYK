@@ -5,6 +5,9 @@ use rove_sdk::{app::Update, midi::NoteEvent};
 fn registered_apps_have_valid_unique_controls_and_independent_state() {
     let registry = builtins::registry().expect("registry");
     let expected = [
+        "adaa_hard_clip",
+        "adaa_rectifier",
+        "adaa_soft_clip",
         "adsr",
         "bead_grains",
         "braids_fold",
@@ -27,6 +30,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "multiband_compressor",
         "multiband_expander",
         "noise_gate",
+        "peak_eq_bank",
         "peaks_dual_lfo",
         "phase_instrument",
         "plaits_additive",
@@ -58,6 +62,9 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "quad_slope",
         "reference_poly",
         "rings_body",
+        "sine_auto_pan",
+        "sine_ring_mod",
+        "sine_tremolo",
         "sndkit_clock",
         "sndkit_noise_percussion",
         "spectral_effect",
@@ -72,6 +79,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "three_band_eq",
         "tides_classic",
         "transient_shaper",
+        "vowel_morph",
         "warps_cross",
         "yarns_chord",
     ];
