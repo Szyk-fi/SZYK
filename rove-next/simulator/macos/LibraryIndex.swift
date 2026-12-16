@@ -7,6 +7,8 @@ struct LibraryChoice<Value: Hashable>: Identifiable {
     let title: String
     let path: [String]
     var detail: String = ""
+    // Only durable identities opt into disk-backed browsing history.
+    var historyKey: String? = nil
     var id: Value { value }
 }
 
@@ -85,7 +87,9 @@ enum LibraryIndex {
 
     static func parameter(_ id: String) -> String {
         let key = id.lowercased()
-        let tokens = Set(key.split(separator: "_").map(String.init))
+        let tokens = Set(key.split(separator: "_").map { token in
+            String(token.drop(while: { $0.isNumber }).reversed().drop(while: { $0.isNumber }).reversed())
+        })
         func has(_ terms: [String]) -> Bool {
             !tokens.isDisjoint(with: terms)
         }
@@ -124,7 +128,7 @@ enum LibraryIndex {
     }
 
     static func matches<Value>(_ choice: LibraryChoice<Value>, query: String) -> Bool {
-        let haystack = ([choice.title, choice.detail] + choice.path).joined(separator: " ")
+        let haystack = ([choice.title, choice.detail, choice.historyKey ?? ""] + choice.path).joined(separator: " ")
         return query.split(whereSeparator: { $0.isWhitespace }).allSatisfy {
             haystack.localizedCaseInsensitiveContains(String($0))
         }
@@ -146,5 +150,74 @@ enum LibraryIndex {
             guard choice.path.starts(with: path), choice.path.count > path.count else { return nil as String? }
             return choice.path[path.count]
         })).sorted()
+    }
+}
+
+
+/// UI-only preferences, scoped to the cartridge store's sibling lab directory.
+/// Live instance IDs must never be written as durable history keys.
+struct LibraryHistory: Codable {
+    private(set) var favorites: [String] = []
+    private(set) var recents: [String] = []
+    static let favoriteLimit = 256
+    static let recentLimit = 32
+    static let byteLimit = 262_144
+
+    static func valid(_ key: String) -> Bool {
+        !key.isEmpty && key.utf8.count <= 256 && !key.contains(where: { $0.isNewline })
+    }
+
+    mutating func toggle(_ key: String) {
+        guard Self.valid(key) else { return }
+        if favorites.contains(key) {
+            favorites.removeAll { $0 == key }
+        } else if favorites.count < Self.favoriteLimit {
+            favorites.append(key)
+        }
+    }
+
+    mutating func record(_ key: String) {
+        guard Self.valid(key) else { return }
+        recents.removeAll { $0 == key }
+        recents.insert(key, at: 0)
+        recents = Array(recents.prefix(Self.recentLimit))
+    }
+
+    func available<Value>(_ choices: [LibraryChoice<Value>], recent: Bool) -> [LibraryChoice<Value>] {
+        let keys = recent ? recents : favorites
+        return keys.compactMap { key in choices.first { $0.historyKey == key } }
+    }
+
+    static func decode(_ data: Data) -> Self {
+        guard data.count <= byteLimit,
+              let value = try? JSONDecoder().decode(Self.self, from: data),
+              value.favorites.count <= favoriteLimit, value.recents.count <= recentLimit,
+              Set(value.favorites).count == value.favorites.count,
+              Set(value.recents).count == value.recents.count,
+              (value.favorites + value.recents).allSatisfy(valid) else { return Self() }
+        return value
+    }
+
+    static func location(store: String) -> URL? {
+        guard !store.isEmpty else { return nil }
+        return URL(fileURLWithPath: store, isDirectory: true)
+            .deletingLastPathComponent().appendingPathComponent("library-history.json")
+    }
+
+    static func load(at url: URL?) -> Self {
+        guard let url,
+              let handle = try? FileHandle(forReadingFrom: url) else { return Self() }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: byteLimit + 1) else { return Self() }
+        return decode(data)
+    }
+
+    static func change(at url: URL?, fallback: Self, _ edit: (inout Self) -> Void) -> Self {
+        var value = url == nil ? fallback : load(at: url)
+        edit(&value)
+        if let url, let data = try? JSONEncoder().encode(value) {
+            try? data.write(to: url, options: .atomic)
+        }
+        return value
     }
 }
