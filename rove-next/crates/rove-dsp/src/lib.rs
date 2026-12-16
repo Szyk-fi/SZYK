@@ -46,6 +46,7 @@ pub mod variable_shape;
 pub mod voice;
 pub mod warps;
 pub mod waveguide;
+pub mod yarns;
 
 /// A one-sample feedback delay, independent of host block size.
 #[derive(Default)]
