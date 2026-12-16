@@ -17,7 +17,8 @@ struct PlaitsLayerPicker: View {
                 LibraryPicker(label: "Layer \(i + 1)", choices: slots.map { slot in
                     LibraryChoice(value: slot.id, title: slot.title,
                                   path: Array(LibraryIndex.engine(slot.engine ?? "").dropFirst()),
-                                  detail: "Slot " + slot.id)
+                                  detail: "Slot " + slot.id,
+                                  historyKey: slot.engine.map { "plaits:" + $0 })
                 }, selection: $choices[i].librarySelection, allowsClear: false)
             }
             Text("LAYERS → TEXTURE → MORPH → SPECTRAL → MASTER")
