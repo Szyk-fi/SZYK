@@ -104,7 +104,7 @@ struct LibraryBrowser<Value: Hashable>: View {
         .sheet(item: $pending) { choice in
             if let preview = choice.preview {
                 LibraryPreviewSheet(title: choice.title, path: choice.path, preview: preview,
-                                    historyKey: choice.historyKey,
+                                    historyKey: choice.historyKey, presetSource: choice.presetSource,
                                     canConfirm: choices.contains(where: { $0.value == choice.value }),
                                     back: { pending = nil },
                                     confirm: { pending = nil; confirm(choice) })
