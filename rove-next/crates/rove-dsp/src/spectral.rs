@@ -2,7 +2,10 @@
 //! No allocator, platform math dependency, or third-party FFT implementation.
 
 pub mod convolution;
+pub mod cross;
 pub mod effects;
+pub mod partitioned;
+pub mod phase;
 pub mod stft;
 pub mod texture;
 
