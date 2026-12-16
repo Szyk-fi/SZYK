@@ -43,3 +43,31 @@ memory and CPU behavior, exact-revision build and simulator acceptance.
 The registry and shared primitives should be used by Foundry, Super Synth,
 Modular, the sampler, DJ and App Maker as appropriate. Physical hardware
 is not a prerequisite for simulator functional testing.
+
+## Second 2A batch: ladder filtering and clocked noise
+
+DaisySP at 2c72eaf9eac5fc0dca1919d65d606da907832618,
+Source/Filters/ladder.cpp and ladder.h: four cascaded nonlinear stages,
+the original cutoff and Q polynomials, drive and passband compensation,
+four interpolation steps per sample, and six LP/BP/HP responses at 12 and
+24 dB/octave. The original source notice is retained. ROVE Ladder Lab
+provides independent stereo states, six controls and a native cartridge.
+A standalone C++ transcription of the pinned recurrence was compiled and
+executed to generate eight impulse samples for each of the six modes.
+The 48 reference samples are embedded in Rust regression tests, which
+still require execution. This is not a full upstream build or parity pass.
+
+sndkit at f85a5437de51a6f142e4e0c637e7b28aa770c11a:
+dsp/bitnoise.org and dsp/chaosnoise.org. COPYING and LICENSE.MIT inspected;
+MIT option selected for tangled code. Implemented the 24-bit sample
+clock, 15-bit register bit-extraction sequence and two-state crackle
+recurrence. Rate validation and a 64-unit chaos state escape guard are
+explicit adaptations. The bitnoise port is not a cycle-accurate NES
+emulator. Both primitives are reusable; cartridge integration is pending.
+
+The Beads density range was reviewed: the manual dead zone restricts
+the exponent to the valid shared pitch table range. Added a 1001-point
+regression test rather than altering the working mapping.
+
+Full Rust formatting, tests, Clippy, harness and simulator acceptance
+remain open. No dependency or harness changes.
