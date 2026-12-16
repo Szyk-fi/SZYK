@@ -95,7 +95,7 @@ pub(crate) fn plan_inner(
     let mut loss = brightness * (2.0 - brightness) * 0.85 + 0.15;
     let loss_rate = patch.structure * (2.0 - patch.structure) * 0.1;
     let coefficient = pickup_coefficient(patch.position);
-    let mut y0 = 0.5;
+    let mut y0: f32 = 0.5;
     let mut y1 = coefficient * 0.25;
     let mut harmonic = fundamental;
     let mut stretch = 1.0;
