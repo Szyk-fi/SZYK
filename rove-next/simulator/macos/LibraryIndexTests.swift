@@ -86,6 +86,7 @@ struct LibraryIndexTests {
         precondition(Set(choices.map(\.title)) == ["Warm", "Dry"])
         precondition(choices.first { $0.title == "Warm" }?.path == ["Saved sounds", "Bass"])
         precondition(choices.allSatisfy { $0.historyKey == nil && $0.preview?.action == "Load preset" })
+        precondition(choices.allSatisfy { $0.presetSource?.releaseKey == "cartridge:rove_test@2" && $0.presetSource?.url == $0.value })
         precondition(!LibraryPresets.compatible(Data(header.utf8), id: "rove_test", release: "2"))
         precondition(!LibraryPresets.compatible(valid, id: "rove_test", release: "1"))
     }
