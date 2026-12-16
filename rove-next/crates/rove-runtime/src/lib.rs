@@ -61,6 +61,7 @@ mod spectral_app;
 pub mod speech_word;
 mod stages_app;
 pub mod stream_analysis;
+mod streams_app;
 pub mod stream;
 mod string_app;
 pub mod super_synth;
