@@ -368,3 +368,44 @@ Cargo/rustc/rustfmt are unavailable in the current environment.
 Full formatting, compilation, Clippy, harness, callback scheduling,
 device CPU/latency measurements, listening tests and cartridge/UI
 registration remain unverified. No harness rules were changed.
+
+## Spectral texture, autonomous freeze and convolution
+
+Added and exported original ROVE modules `spectral/texture.rs` and
+`spectral/convolution.rs`.
+
+- Three-bin magnitude blur: weighted neighboring magnitudes with
+  original nonzero-bin phase and neighboring-phase fallback for silent
+  bins. DC/Nyquist are constrained to real values when processing is
+  active, so edge magnitude is not necessarily preserved.
+- PhaseFreeze: captures two adjacent real-analysis spectra, computes
+  normalized complex phase ratios, and advances the newer captured
+  phase on each render while retaining captured magnitude. Silent bins
+  use a stationary phase fallback; no unwrapping, transient detection,
+  phase locking or variable-hop resynthesis. Capture and playback must
+  use the same FFT size and hop. This supports autonomous frozen
+  textures but is not a complete phase vocoder or time stretcher.
+- SpectralDelay: caller-owned frame ring with up to 256 frames and
+  independent delay for each positive-frequency bin. Complex feedback
+  is bounded to ±0.95 and components are bounded. Abrupt delay changes
+  can cause phase discontinuities; delay is measured in STFT hops.
+- Convolver: unpartitioned FFT overlap-add linear convolution,
+  power-of-two sizes 16–4096, half-size input blocks, impulse response
+  up to N/2+1 coefficients (2049 maximum). Prepares the kernel once.
+  No implicit IR normalization or output clipping. Long reverb IRs
+  require partitioned convolution and runtime scheduling; this is a
+  short-IR foundation rather than a full convolution reverb.
+
+Independent JavaScript numerical models compared 27 convolution
+configurations (73584 output samples) against direct FIR, including
+block boundaries and zero-input tails. Maximum absolute error
+5.96e-8 with f32 output rounding. Across 28 phase configurations
+(458752 phase steps), maximum unit-phase component error was
+3.42e-12 and maximum unit-magnitude error 2.23e-16. Twenty spectral
+delay configurations (102400 bin samples) matched analytic impulse
+echoes within 1.67e-16. Twenty blur configurations matched interior
+bin magnitude targets within 8.89e-16. Six Rust unit regressions added.
+These are independent reference-model checks, not Rust execution or
+audio listening results. No dependencies or harness policy changes.
+Compiled harness, runtime integration, target performance and audio
+quality remain unverified.
