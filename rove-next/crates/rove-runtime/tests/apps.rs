@@ -58,6 +58,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "texture_effect",
         "tides_classic",
         "warps_cross",
+        "yarns_chord",
     ];
     let mut actual: Vec<_> = registry.descriptors().map(|d| d.id).collect();
     actual.sort_unstable();
