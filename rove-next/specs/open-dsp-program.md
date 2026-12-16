@@ -690,3 +690,37 @@ coherent batches, preserve isolated simulator testing, and do not
 promote entries until the compiled harness and appropriate runtime,
 resource and sonic checks pass. No claim of background work or
 compiled validation is made.
+
+## Rhythm, multimode filtering, comb and additive synthesis
+
+Added and exported `sndkit/euclid.rs`, `filter/morph.rs` and
+`oscillator/additive.rs`.
+
+- Euclid and Pattern adapt the simple bucket-based bitmask algorithm
+  from sndkit dsp/euclid.org at f85a5437de51a6f142e4e0c637e7b28aa770c11a,
+  retaining the MIT notice. Supports 1–32 steps, zero through all
+  pulses, positive rotation, and trigger-driven sequencing. This is
+  the simple accumulator variant, not the recursive Bjorklund port.
+  Rotation is explicit; patterns do not necessarily start with a hit.
+- MorphFilter: lowpass, damping-scaled bandpass, highpass blending
+  through the existing state-variable filter. Not constant loudness;
+  rapid retuning needs smoothing and audible testing.
+- Comb: caller-owned integer delay with independent feedforward and
+  stable fixed feedback. Output is not normalized or peak-limited.
+- Additive: 1–64 signed harmonic amplitudes with shared fundamental
+  phase, normalized sum and partial fade between 0.4 and 0.49
+  cycles/sample. Uses existing sine lookup. No claim of alias-free
+  rapid modulation; table approximation and CPU costs need profiling.
+
+Independent JavaScript numerical models checked 11968 Euclidean
+patterns (290224 step comparisons) against floor-difference
+references; 100 comb configurations (409600 samples) against
+geometric impulse responses, maximum absolute error 1.43e-7;
+100 multimode impulse configurations remained finite; 72 additive
+configurations (294912 samples) remained bounded using ideal sine.
+Seven Rust unit regressions added but not executed. The integration
+inventory now has 58 entries, all unqualified. The four added public
+symbols were located by text inspection. No dependencies or harness
+policy changes. The owner's Mac validation remains pending; these
+reference checks do not substitute for Rust compilation, full
+harness, listening tests or runtime qualification.
