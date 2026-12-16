@@ -91,4 +91,14 @@ define! {
         spec("color", "Color (next note)", 0.0, 1.0, 0.5, "linear"),
         spec("shape", "Shape (next note)", 0.0, 1.0, 0.5, "linear"),
     ];
+    Bow, "bowed_string", "Bowed String", [
+        spec("gain", "Gain", 0.0, 1.0, 0.6, "linear"),
+        spec("speed", "Bow speed (next note)", 0.0, 1.0, 0.5, "linear"),
+        spec("pressure", "Pressure / sustain (next note)", 0.0, 1.0, 0.5, "linear"),
+    ];
+    Reed, "reed_pipe", "Reed Pipe", [
+        spec("gain", "Gain", 0.0, 1.0, 0.6, "linear"),
+        spec("breath", "Breath (next note)", 0.0, 1.0, 0.5, "linear"),
+        spec("stiffness", "Stiffness / sustain (next note)", 0.0, 1.0, 0.5, "linear"),
+    ];
 }

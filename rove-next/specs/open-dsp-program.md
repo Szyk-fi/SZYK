@@ -1239,3 +1239,14 @@ reset work are bounded but not yet timing-qualified. No new external
 source imports, dependencies, protected changes or production
 qualification. Registry, hierarchy, resource accounting and MIDI
 render/prepare regression tests included. Compile validation pending.
+
+### Native waveguide instruments
+
+Bowed String and Reed Pipe reuse the coupled physical excitation kernels.
+The generic storage engines retain their original borrowed aliases and
+allow note-on retuning within a preallocated 8192-sample ring. Reset
+clears that ring without allocation; damping and integer delay make
+tuning approximate, especially at extreme MIDI pitches. Output DC
+blocking and seeded excitation variation are included. Monophonic with
+note-latched controls; not calibrated acoustic models. The existing
+instrument regression sweep now covers both voices. Compilation pending.

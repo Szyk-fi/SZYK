@@ -73,6 +73,8 @@ enum LibraryIndex {
             return ["Instruments", "Percussion"]
         case "particle_cloud":
             return ["Instruments", "Noise & texture"]
+        case "bowed_string", "reed_pipe":
+            return ["Instruments", "Physical modelling"]
         case "reference_poly", "plaits_va", "plaits_ws", "braids_fold", "plaits_pd",
              "phase_instrument", "plaits_chiptune", "plaits_swarm":
             return ["Instruments", "Oscillators & analog"]
