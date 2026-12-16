@@ -2,12 +2,12 @@
 use rove_runtime::{
     audition, cartridge_preset,
     cartridge_store::Store,
-    launcher_view,
+    launcher_view, resources,
     registry::{Registry, State},
 };
 use std::{fs::OpenOptions, io::Write, path::Path};
 
-pub const USAGE: &str = "preview <catalog STORE | catalog-all STORE | describe STORE ID RELEASE | ui STORE ID RELEASE | action STORE ID RELEASE ACTION [KEY=NORMALIZED ...] | save-preset STORE ID RELEASE PATH [KEY=NORMALIZED ...] | load-preset STORE ID RELEASE PATH | rack-describe STORE | rack-stream STORE | stream STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
+pub const USAGE: &str = "preview <catalog STORE | catalog-all STORE | describe STORE ID RELEASE | resources STORE ID RELEASE | ui STORE ID RELEASE | action STORE ID RELEASE ACTION [KEY=NORMALIZED ...] | save-preset STORE ID RELEASE PATH [KEY=NORMALIZED ...] | load-preset STORE ID RELEASE PATH | rack-describe STORE | rack-stream STORE | stream STORE ID RELEASE | render STORE ID RELEASE NOTE OUTPUT [KEY=NORMALIZED ...]>";
 
 pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
     let [command, root, rest @ ..] = args else {
@@ -39,6 +39,27 @@ pub fn run(registry: &Registry, args: &[String]) -> Result<(), String> {
                 .map_err(|e| format!("{e:?}"))?;
             let state = cartridge.launch();
             describe(&state);
+        }
+        ("resources", [id, release]) => {
+            let cartridge = store
+                .get(registry, id, release.parse().map_err(|_| USAGE.to_owned())?)
+                .map_err(|e| format!("{e:?}"))?;
+            let state = cartridge.launch();
+            let caps = resources::capabilities(&cartridge).map_err(|e| format!("{e:?}"))?;
+            let reservation = resources::account([&state]).map_err(|e| format!("{e:?}"))?;
+            println!(
+                "resources\t1\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                reservation.ram_bytes,
+                resources::native_buffer_bytes(&state),
+                reservation.instructions_per_frame,
+                u8::from(caps.audio_input),
+                u8::from(caps.audio_output),
+                u8::from(caps.note_input),
+                caps.signal_inputs,
+                caps.signal_outputs,
+                caps.controls,
+                caps.actions,
+            );
         }
         ("ui", [id, release]) => {
             let cartridge = store
