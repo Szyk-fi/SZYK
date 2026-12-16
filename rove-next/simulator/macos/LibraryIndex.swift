@@ -123,6 +123,22 @@ enum LibraryIndex {
             return ["Effects", "Delay & reverb"]
         case "multi_tap_delay":
             return ["Effects", "Delay & reverb"]
+        case "allpass_diffuser":
+            return ["Effects", "Delay & reverb"]
+        case "spring_reverb":
+            return ["Effects", "Delay & reverb"]
+        case "plate_reverb":
+            return ["Effects", "Delay & reverb"]
+        case "shimmer_reverb":
+            return ["Effects", "Delay & reverb"]
+        case "short_convolution":
+            return ["Effects", "Delay & reverb"]
+        case "pitch_octave_up":
+            return ["Effects", "Granular & spectral"]
+        case "pitch_octave_down":
+            return ["Effects", "Granular & spectral"]
+        case "pitch_fifth_up":
+            return ["Effects", "Granular & spectral"]
         // END GENERATED NATIVE EFFECT CATEGORIES
         case "stereo_delay", "stereo_reverb":
             return ["Effects", "Delay & reverb"]

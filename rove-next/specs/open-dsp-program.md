@@ -1155,3 +1155,20 @@ no buffer allocation occurs in the sample path. Added neutral and
 impulse-tail regression tests, registry and category metadata.
 No new dependencies, protected harness changes or license imports.
 Compiled verification and target qualification remain pending.
+
+### Native effect adapter batch 6
+
+Eight space and pitch cartridges: allpass_diffuser, spring_reverb,
+plate_reverb, shimmer_reverb, pitch_octave_up, pitch_octave_down,
+pitch_fifth_up and short_convolution. Existing diffuser, spring, plate
+and pitch engines support owned storage while retaining borrowed aliases.
+Static tank/diffusion settings and pitch ratios avoid abrupt changes to
+prepared feedback networks; dry/wet and shimmer amount remain live.
+Shimmer combines a wet plate tail with a feedforward octave component.
+The short convolution uses an original sparse 64-sample IR and a
+128-point overlap-add engine with 64 samples of buffering latency.
+Its dry path is not latency aligned; no external IR loading yet.
+Memory is reserved conservatively at the maximum supported rate.
+Added registry, category and wet-response tests. No new dependencies,
+external source imports or protected harness changes. Compiled
+verification and qualification remain pending.

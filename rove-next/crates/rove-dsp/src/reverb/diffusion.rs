@@ -6,23 +6,23 @@ use crate::{delay::DelayCursor, finite_sample};
 /// Four serial allpass delay stages. With static coefficients, the
 /// cascade has unity magnitude response (apart from rounding).
 /// Caller-owned buffers are cleared by construction.
-pub struct Diffuser<'a> {
-    memory: [&'a mut [f32]; 4],
+pub struct DiffuserEngine<M> {
+    memory: [M; 4],
     cursors: [DelayCursor; 4],
     coefficients: [f32; 4],
 }
 
-impl<'a> Diffuser<'a> {
-    pub fn new(mut memory: [&'a mut [f32]; 4], coefficients: [f32; 4]) -> Option<Self> {
+impl<M: AsRef<[f32]> + AsMut<[f32]>> DiffuserEngine<M> {
+    pub fn new(mut memory: [M; 4], coefficients: [f32; 4]) -> Option<Self> {
         if memory
             .iter()
-            .any(|line| line.is_empty() || line.len() > 1_000_000)
+            .any(|line| line.as_ref().is_empty() || line.as_ref().len() > 1_000_000)
             || coefficients.iter().any(|v| !(-0.9..=0.9).contains(v))
         {
             return None;
         }
         for line in &mut memory {
-            line.fill(0.0);
+            line.as_mut().fill(0.0);
         }
         Some(Self {
             memory,
@@ -33,7 +33,7 @@ impl<'a> Diffuser<'a> {
 
     pub fn reset(&mut self) {
         for (cursor, line) in self.cursors.iter_mut().zip(&mut self.memory) {
-            cursor.reset(line);
+            cursor.reset(line.as_mut());
         }
     }
 
@@ -45,12 +45,15 @@ impl<'a> Diffuser<'a> {
             .zip(&mut self.memory)
             .zip(self.coefficients)
         {
-            let delay = line.len();
-            sample = cursor.tick_allpass(line, sample, delay, coefficient)?;
+            let delay = line.as_ref().len();
+            sample = cursor.tick_allpass(line.as_mut(), sample, delay, coefficient)?;
         }
         Some(sample)
     }
 }
+
+/// Borrowed-storage compatibility alias.
+pub type Diffuser<'a> = DiffuserEngine<&'a mut [f32]>;
 
 #[derive(Clone, Copy, Debug)]
 pub struct SpringControl {
@@ -84,20 +87,20 @@ impl SpringControl {
 /// sections inside the loop. Produces spring-like echoes but does
 /// not reproduce a measured spring's dispersion or modal density.
 /// Static prepared control; parameter changes need a crossfade.
-pub struct Spring<'a> {
-    memory: &'a mut [f32],
+pub struct SpringEngine<M> {
+    memory: M,
     cursor: DelayCursor,
     low: f64,
     states: [f64; 3],
     control: SpringControl,
 }
 
-impl<'a> Spring<'a> {
-    pub fn new(memory: &'a mut [f32], control: SpringControl) -> Option<Self> {
-        if !(2..=1_000_000).contains(&memory.len()) {
+impl<M: AsRef<[f32]> + AsMut<[f32]>> SpringEngine<M> {
+    pub fn new(mut memory: M, control: SpringControl) -> Option<Self> {
+        if !(2..=1_000_000).contains(&memory.as_ref().len()) {
             return None;
         }
-        memory.fill(0.0);
+        memory.as_mut().fill(0.0);
         Some(Self {
             memory,
             cursor: DelayCursor::default(),
@@ -108,14 +111,14 @@ impl<'a> Spring<'a> {
     }
 
     pub fn reset(&mut self) {
-        self.cursor.reset(self.memory);
+        self.cursor.reset(self.memory.as_mut());
         self.low = 0.0;
         self.states = [0.0; 3];
     }
 
     pub fn tick(&mut self, input: f32) -> Option<f32> {
         let dry = f64::from(finite_sample(input).clamp(-1.0, 1.0));
-        let wet = f64::from(self.cursor.read(self.memory, self.memory.len())?);
+        let wet = f64::from(self.cursor.read(self.memory.as_ref(), self.memory.as_ref().len())?);
         self.low += (1.0 - self.control.damping) * (wet - self.low);
         let mut dispersed = self.low;
         for (state, coefficient) in self.states.iter_mut().zip(self.control.dispersion) {
@@ -124,7 +127,7 @@ impl<'a> Spring<'a> {
             dispersed = y;
         }
         self.cursor.write_sample(
-            self.memory,
+            self.memory.as_mut(),
             finite_sample((dry + self.control.feedback * dispersed) as f32),
         )?;
         Some(finite_sample(
@@ -132,6 +135,9 @@ impl<'a> Spring<'a> {
         ))
     }
 }
+
+/// Borrowed-storage compatibility alias.
+pub type Spring<'a> = SpringEngine<&'a mut [f32]>;
 
 #[cfg(test)]
 mod tests {

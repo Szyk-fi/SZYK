@@ -2,7 +2,7 @@
 //! A diffused eight-line orthogonal feedback network, not a measured
 //! plate model or a port of a specific reverb design.
 
-use super::diffusion::Diffuser;
+use super::diffusion::DiffuserEngine;
 use crate::{delay::DelayCursor, finite_sample};
 
 #[derive(Clone, Copy, Debug)]
@@ -31,28 +31,28 @@ impl Control {
 /// Caller chooses delay lengths for the desired sample rate and room
 /// size. Prefer distinct, non-commensurate lengths for a dense tail.
 /// All buffers are cleared at construction; no allocation.
-pub struct Plate<'a> {
-    diffusion: Diffuser<'a>,
-    memory: [&'a mut [f32]; 8],
+pub struct PlateEngine<M> {
+    diffusion: DiffuserEngine<M>,
+    memory: [M; 8],
     cursors: [DelayCursor; 8],
     low: [f64; 8],
     control: Control,
 }
 
-impl<'a> Plate<'a> {
+impl<M: AsRef<[f32]> + AsMut<[f32]>> PlateEngine<M> {
     pub fn new(
-        diffusion: Diffuser<'a>,
-        mut memory: [&'a mut [f32]; 8],
+        diffusion: DiffuserEngine<M>,
+        mut memory: [M; 8],
         control: Control,
     ) -> Option<Self> {
         if memory
             .iter()
-            .any(|line| !(2..=1_000_000).contains(&line.len()))
+            .any(|line| !(2..=1_000_000).contains(&line.as_ref().len()))
         {
             return None;
         }
         for line in &mut memory {
-            line.fill(0.0);
+            line.as_mut().fill(0.0);
         }
         let mut plate = Self {
             diffusion,
@@ -72,7 +72,7 @@ impl<'a> Plate<'a> {
     pub fn reset(&mut self) {
         self.diffusion.reset();
         for (cursor, line) in self.cursors.iter_mut().zip(&mut self.memory) {
-            cursor.reset(line);
+            cursor.reset(line.as_mut());
         }
         self.low.fill(0.0);
     }
@@ -86,7 +86,7 @@ impl<'a> Plate<'a> {
         let excitation = f64::from(self.diffusion.tick((l + r) * 0.5)?);
         let mut delayed = [0.0_f64; 8];
         for ((value, line), cursor) in delayed.iter_mut().zip(&self.memory).zip(&self.cursors) {
-            *value = f64::from(cursor.read(line, line.len())?);
+            *value = f64::from(cursor.read(line.as_ref(), line.as_ref().len())?);
         }
         for (low, value) in self.low.iter_mut().zip(delayed) {
             *low += (1.0 - self.control.damping) * (value - *low);
@@ -102,7 +102,7 @@ impl<'a> Plate<'a> {
             .zip(injection)
         {
             cursor.write_sample(
-                line,
+                line.as_mut(),
                 finite_sample((excitation * norm * sign + value * self.control.feedback) as f32),
             )?;
         }
@@ -116,6 +116,9 @@ impl<'a> Plate<'a> {
         ])
     }
 }
+
+/// Borrowed-storage compatibility alias.
+pub type Plate<'a> = PlateEngine<&'a mut [f32]>;
 
 fn hadamard(mut data: [f64; 8]) -> [f64; 8] {
     for width in [1, 2, 4] {

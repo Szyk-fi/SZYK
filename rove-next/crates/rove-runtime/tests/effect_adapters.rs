@@ -197,3 +197,46 @@ fn delay_effects_have_neutral_defaults_and_active_impulse_response() {
         assert!(tail, "{id} missing impulse tail");
     }
 }
+
+#[test]
+fn space_effects_produce_prepared_wet_responses() {
+    let registry = builtins::registry().expect("registry");
+    for id in [
+        "allpass_diffuser",
+        "spring_reverb",
+        "plate_reverb",
+        "shimmer_reverb",
+        "pitch_octave_up",
+        "pitch_octave_down",
+        "pitch_fifth_up",
+        "short_convolution",
+    ] {
+        let state = registry.defaults(id).expect("state");
+        let mut processor = registry.instantiate(&state).expect("processor");
+        processor.prepare(rove_sdk::TARGET).expect("prepare");
+        let (mut l, mut r) = ([0.25; 128], [-0.125; 128]);
+        processor.process(&mut l, &mut r);
+        assert_eq!((l, r), ([0.25; 128], [-0.125; 128]), "{id}");
+        for control in state.descriptor().controls {
+            assert!(processor.set_parameter(control.local_id, control.parameter.max));
+        }
+        processor.prepare(rove_sdk::TARGET).expect("active");
+        let mut energy = 0.0_f64;
+        for block in 0..400 {
+            let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
+            if block < 4 {
+                for (i, (left, right)) in l.iter_mut().zip(&mut r).enumerate() {
+                    let v = if i % 13 < 6 { 0.25 } else { -0.25 };
+                    *left = v;
+                    *right = v;
+                }
+            }
+            processor.process(&mut l, &mut r);
+            assert!(l.iter().chain(&r).all(|x| x.is_finite()), "{id}");
+            if block >= 4 {
+                energy += l.iter().chain(&r).map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            }
+        }
+        assert!(energy > 0.000001, "{id} missing wet energy");
+    }
+}

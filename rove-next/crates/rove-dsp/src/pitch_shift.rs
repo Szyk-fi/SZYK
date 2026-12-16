@@ -4,24 +4,24 @@
 
 use crate::{delay::DelayCursor, finite_sample};
 
-pub struct PitchShift<'a> {
-    memory: &'a mut [f32],
+pub struct PitchShiftEngine<M> {
+    memory: M,
     cursor: DelayCursor,
     phase: f64,
     increment: f64,
     ratio: f64,
 }
 
-impl<'a> PitchShift<'a> {
+impl<M: AsRef<[f32]> + AsMut<[f32]>> PitchShiftEngine<M> {
     /// Storage length determines the sweep range and latency.
     /// Ratio is output pitch / input pitch; 1 is an unmodulated delay.
     /// The fixed ratio avoids discontinuities from abrupt parameter changes.
-    pub fn new(memory: &'a mut [f32], ratio: f64) -> Option<Self> {
-        if !(16..=8192).contains(&memory.len()) || !(0.5..=2.0).contains(&ratio) {
+    pub fn new(mut memory: M, ratio: f64) -> Option<Self> {
+        if !(16..=8192).contains(&memory.as_ref().len()) || !(0.5..=2.0).contains(&ratio) {
             return None;
         }
-        let increment = (1.0 - ratio) / (memory.len() - 2) as f64;
-        memory.fill(0.0);
+        let increment = (1.0 - ratio) / (memory.as_ref().len() - 2) as f64;
+        memory.as_mut().fill(0.0);
         Some(Self {
             memory,
             cursor: DelayCursor::default(),
@@ -36,16 +36,16 @@ impl<'a> PitchShift<'a> {
     }
 
     pub fn reset(&mut self) {
-        self.cursor.reset(self.memory);
+        self.cursor.reset(self.memory.as_mut());
         self.phase = 0.0;
     }
 
     fn read(&self, phase: f64) -> Option<f64> {
-        let delay = 1.0 + phase * (self.memory.len() - 2) as f64;
+        let delay = 1.0 + phase * (self.memory.as_ref().len() - 2) as f64;
         let whole = delay as usize;
         let fraction = delay - whole as f64;
-        let a = f64::from(self.cursor.read(self.memory, whole)?);
-        let b = f64::from(self.cursor.read(self.memory, whole + 1)?);
+        let a = f64::from(self.cursor.read(self.memory.as_ref(), whole)?);
+        let b = f64::from(self.cursor.read(self.memory.as_ref(), whole + 1)?);
         Some(a + (b - a) * fraction)
     }
 
@@ -63,7 +63,7 @@ impl<'a> PitchShift<'a> {
         let b = self.read(second)?;
         let wet = a * weight + b * (1.0 - weight);
         self.cursor
-            .write_sample(self.memory, finite_sample(input).clamp(-1.0, 1.0))?;
+            .write_sample(self.memory.as_mut(), finite_sample(input).clamp(-1.0, 1.0))?;
         self.phase += self.increment;
         if self.phase < 0.0 {
             self.phase += 1.0;
@@ -73,6 +73,9 @@ impl<'a> PitchShift<'a> {
         Some(finite_sample(wet as f32))
     }
 }
+
+/// Borrowed-storage compatibility alias.
+pub type PitchShift<'a> = PitchShiftEngine<&'a mut [f32]>;
 
 #[cfg(test)]
 mod tests {

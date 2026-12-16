@@ -130,4 +130,29 @@ define_effects! {
         spec("time_ms", "Delay (ms)", 1.0, 30.0, 12.0, "ms"),
         spec("amount", "Side amount", 0.0, 1.0, 0.0, "linear"),
     ];
+    Diffusion, "allpass_diffuser", "Allpass Diffuser", [
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    SpringReverb, "spring_reverb", "Spring-inspired Reverb", [
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    PlateReverb, "plate_reverb", "Plate-inspired Reverb", [
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    ShimmerReverb, "shimmer_reverb", "Shimmer Reverb", [
+        spec("amount", "Octave tail amount", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    PitchUp, "pitch_octave_up", "Octave Up", [
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    PitchDown, "pitch_octave_down", "Octave Down", [
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    PitchFifth, "pitch_fifth_up", "Fifth Up", [
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    ShortConvolution, "short_convolution", "Short Convolution", [
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
 }

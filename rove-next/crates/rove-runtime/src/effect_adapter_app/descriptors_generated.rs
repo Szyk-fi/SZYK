@@ -28,4 +28,12 @@ pub(super) static DESCRIPTORS: &[Descriptor] = &[
     descriptor_for!(MultiEcho, 0),
     descriptor_for!(CombDelay, 0, 1, 2, 3),
     descriptor_for!(Decorrelate, 0, 1),
+    descriptor_for!(Diffusion, 0),
+    descriptor_for!(SpringReverb, 0),
+    descriptor_for!(PlateReverb, 0),
+    descriptor_for!(ShimmerReverb, 0, 1),
+    descriptor_for!(PitchUp, 0),
+    descriptor_for!(PitchDown, 0),
+    descriptor_for!(PitchFifth, 0),
+    descriptor_for!(ShortConvolution, 0),
 ];

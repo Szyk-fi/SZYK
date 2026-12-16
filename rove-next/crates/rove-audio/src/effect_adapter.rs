@@ -17,6 +17,9 @@ use color::Color;
 mod delays;
 use delays::Delays;
 
+mod space;
+use space::Space;
+
 mod multiband;
 use multiband::Bands;
 
@@ -34,6 +37,7 @@ enum Kernel {
     Bands(Option<Bands>),
     Color(Option<Color>),
     Delay(Option<Box<Delays>>),
+    Space(Option<Box<Space>>),
 }
 
 impl Kernel {
@@ -73,6 +77,14 @@ impl Kernel {
             | Effect::MultiEcho
             | Effect::CombDelay
             | Effect::Decorrelate => Self::Delay(Delays::new(effect, rate).map(Box::new)),
+            Effect::Diffusion
+            | Effect::SpringReverb
+            | Effect::PlateReverb
+            | Effect::ShimmerReverb
+            | Effect::PitchUp
+            | Effect::PitchDown
+            | Effect::PitchFifth
+            | Effect::ShortConvolution => Self::Space(Space::new(effect, rate).map(Box::new)),
         }
     }
 
@@ -149,6 +161,7 @@ impl Kernel {
             Self::Bands(kernel) => kernel.as_mut().map_or(input, |bands| bands.tick(input, p, rate)),
             Self::Color(kernel) => kernel.as_mut().map_or(input, |color| color.tick(input, p, rate)),
             Self::Delay(kernel) => kernel.as_mut().map_or(input, |delay| delay.tick(input, p, rate)),
+            Self::Space(kernel) => kernel.as_mut().map_or(input, |space| space.tick(input, p)),
         }
     }
 }
@@ -166,7 +179,7 @@ pub struct Adapter {
 
 impl Adapter {
     pub fn native_buffer_bytes(effect: Effect) -> u64 {
-        (core::mem::size_of::<Self>() + Color::heap_bytes(effect) + Delays::heap_bytes(effect))
+        (core::mem::size_of::<Self>() + Color::heap_bytes(effect) + Delays::heap_bytes(effect) + Space::heap_bytes(effect))
             as u64
     }
 

@@ -832,6 +832,142 @@
           "unit": "linear"
         }
       ]
+    },
+    {
+      "variant": "Diffusion",
+      "id": "allpass_diffuser",
+      "name": "Allpass Diffuser",
+      "category": "Delay & reverb",
+      "controls": [
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "SpringReverb",
+      "id": "spring_reverb",
+      "name": "Spring-inspired Reverb",
+      "category": "Delay & reverb",
+      "controls": [
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "PlateReverb",
+      "id": "plate_reverb",
+      "name": "Plate-inspired Reverb",
+      "category": "Delay & reverb",
+      "controls": [
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "ShimmerReverb",
+      "id": "shimmer_reverb",
+      "name": "Shimmer Reverb",
+      "category": "Delay & reverb",
+      "controls": [
+        {
+          "id": "amount",
+          "name": "Octave tail amount",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "PitchUp",
+      "id": "pitch_octave_up",
+      "name": "Octave Up",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "PitchDown",
+      "id": "pitch_octave_down",
+      "name": "Octave Down",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "PitchFifth",
+      "id": "pitch_fifth_up",
+      "name": "Fifth Up",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "ShortConvolution",
+      "id": "short_convolution",
+      "name": "Short Convolution",
+      "category": "Delay & reverb",
+      "controls": [
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
     }
   ]
 }
