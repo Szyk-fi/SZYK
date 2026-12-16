@@ -20,6 +20,7 @@ pub mod clock_route;
 pub mod combined_session;
 mod cross_mod_app;
 mod digital_texture_app;
+mod effect_adapter_app;
 mod elements_app;
 pub mod external_sequence;
 pub mod fm_app;
