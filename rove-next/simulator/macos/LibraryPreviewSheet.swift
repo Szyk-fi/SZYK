@@ -1,0 +1,186 @@
+import SwiftUI
+import AVFoundation
+
+/// Read-only preview sheet. Only its explicit confirm closure can load a
+/// cartridge; inspection and audition run on independent copied releases.
+struct LibraryPreviewSheet: View {
+    let title: String
+    let path: [String]
+    let preview: LibraryPreview
+    let historyKey: String?
+    let canConfirm: Bool
+    let back: () -> Void
+    let confirm: () -> Void
+
+    @State private var inspection: LibraryInspection?
+    @State private var rendered: LibraryRender?
+    @State private var player: AVAudioPlayer?
+    @State private var status = ""
+    @State private var inspecting = false
+    @State private var auditioning = false
+    @State private var request = 0
+    @State private var note = 60
+
+    private var release: LibraryRelease? { LibraryRelease(historyKey) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 16) {
+                Image(systemName: preview.symbol)
+                    .font(.system(size: 38, weight: .light))
+                    .foregroundStyle(.cyan)
+                    .frame(width: 76, height: 76)
+                    .background(Color(white: 0.12))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).font(.title2.bold())
+                    Text(path.joined(separator: " / "))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text(preview.summary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(preview.facts, id: \.self) { fact in
+                        Text(fact).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    }
+                    if inspecting {
+                        ProgressView("Inspecting installed release…")
+                    }
+                    if let inspection {
+                        interfacePreview(inspection)
+                    }
+                    if let rendered {
+                        Waveform(points: rendered.points.map { Point(low: $0.0, high: $0.1) },
+                                 cv: rendered.domain == "cv")
+                            .frame(height: 140)
+                        if rendered.domain == "audio" {
+                            Text(String(format: "Protected render • peak %.3f • RMS %.3f", rendered.peak, rendered.rms))
+                                .font(.caption.monospaced())
+                        } else {
+                            Text("Control-signal preview • no audio playback").font(.caption)
+                        }
+                    }
+                    if !status.isEmpty {
+                        Text(status).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Divider()
+            if release != nil {
+                HStack {
+                    Picker("Note", selection: $note) {
+                        ForEach([48, 60, 69, 72], id: \.self) { key in
+                            Text([48: "C3", 60: "C4", 69: "A4", 72: "C5"][key] ?? String(key)).tag(key)
+                        }
+                    }.frame(width: 140)
+                    Button(auditioning ? "Rendering…" : "Audition") {
+                        player?.stop()
+                        player = nil
+                        request += 1
+                    }.disabled(auditioning || inspecting || inspection == nil || !canConfirm)
+                    Button("Stop") { player?.stop(); player = nil }
+                        .disabled(player == nil)
+                }
+                Text("Two-second factory-state test. Does not change the active patch.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Back") { player?.stop(); back() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button(preview.action) { player?.stop(); confirm() }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    .disabled(!canConfirm)
+            }
+        }
+        .padding(22).frame(width: 480, height: 620)
+        .preferredColorScheme(.dark)
+        .task { await inspect() }
+        .task(id: request) {
+            if request != 0 { await audition() }
+        }
+        .onDisappear { player?.stop(); player = nil }
+    }
+
+    private func interfacePreview(_ inspection: LibraryInspection) -> some View {
+        let layout = inspection.layout
+        let first = layout.pages.first
+        let keys = first?.controls ?? inspection.labels.keys.sorted()
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("FACTORY INTERFACE").font(.caption.bold())
+                Spacer()
+                Text("\(inspection.labels.count) controls • \(max(1, layout.pages.count)) pages")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !layout.artwork.isEmpty {
+                ArtworkCanvas(shapes: layout.artwork, values: inspection.values)
+                    .frame(height: 150)
+            }
+            Text(first?.title ?? "Controls")
+                .font(.caption).foregroundStyle(CartridgePalette.accent(layout.theme))
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                ForEach(Array(keys.prefix(8)), id: \.self) { key in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(inspection.labels[key] ?? key).font(.caption).lineLimit(1)
+                        ProgressView(value: inspection.values[key] ?? 0)
+                            .tint(CartridgePalette.accent(layout.theme))
+                    }
+                }
+            }
+            if keys.count > 8 {
+                Text("+ \(keys.count - 8) more on this page").font(.caption).foregroundStyle(.secondary)
+            }
+            if layout.pages.count > 1 {
+                Text(layout.pages.map(\.title).joined(separator: " / "))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }.padding(12).background(Color(white: 0.09))
+    }
+
+    @MainActor private func inspect() async {
+        guard let release else { return }
+        let args = CommandLine.arguments
+        guard args.count > 2 else { return }
+        inspecting = true
+        defer { inspecting = false }
+        let runtime = args[1], store = args[2]
+        do {
+            let result = try await Task.detached(priority: .utility) {
+                try LibraryPreviewWorker.inspect(runtime: runtime, store: store, release: release)
+            }.value
+            guard !Task.isCancelled else { return }
+            inspection = result
+        } catch {
+            if !Task.isCancelled { status = error.localizedDescription }
+        }
+    }
+
+    @MainActor private func audition() async {
+        guard let release, inspection != nil else { return }
+        let args = CommandLine.arguments
+        guard args.count > 2 else { return }
+        let runtime = args[1], store = args[2], key = note
+        auditioning = true
+        status = ""
+        defer { auditioning = false }
+        do {
+            let result = try await Task.detached(priority: .utility) {
+                try LibraryPreviewWorker.render(runtime: runtime, store: store, release: release, note: key)
+            }.value
+            guard !Task.isCancelled else { return }
+            rendered = result
+            if let data = result.audio {
+                let audio = try AVAudioPlayer(data: data)
+                audio.volume = 0.35
+                guard audio.prepareToPlay(), audio.play() else {
+                    throw AuthorWorkerError.failed("Preview audio could not start")
+                }
+                player = audio
+            }
+        } catch {
+            if !Task.isCancelled { status = error.localizedDescription }
+        }
+    }
+}
