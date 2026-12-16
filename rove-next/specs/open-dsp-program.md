@@ -144,3 +144,39 @@ A seeded 4096-draw probability model accepted 1048 draws at p=0.25.
 These results do not compile or exercise the Rust implementation.
 Rust tooling is unavailable in the current environment. Full harness,
 runtime graph/cartridge exposure and device timing remain pending.
+
+## DaisySP water-drop physical percussion
+
+Added `rove-dsp/src/daisy/drip.rs`, a bounded adaptation of DaisySP
+`Source/PhysicalModeling/drip.cpp` and `drip.h` at revision
+2c72eaf9eac5fc0dca1919d65d606da907832618. The inspected header identifies
+the MIT-licensed DaisySP/Soundpipe port and Perry Cook's original
+water-drop model. The existing DaisySP module retains the full source
+license notices.
+
+Three independent complex resonators retain the stochastic excitation,
+frequency jitter, upward frequency sweep, decaying system energy and
+two-sample output difference of the source concept. Complex rotation
+replaces the original time-varying direct-form resonators; frequency is
+bounded to 0.24 cycles/sample, with the shared Plaits interpolated sine
+table and per-instance stmlib RNG. Frequency, collision rate, excitation
+duration, damping and sweep are validated when preparing the configuration.
+Decay and sweep rates scale relative to 48 kHz. Accent is validated before
+retriggering, which clears prior resonance; zero duration produces no
+excitation. Tail resonance continues after the excitation duration.
+Output is sanitized and clipped to unity; this is not sample parity or
+a full DaisySP Drip port. Existing Plaits drums and waveguide engines
+are retained rather than duplicated.
+
+Independent double-precision Python model checks (using exact trigonometry
+instead of the Rust lookup table): at 8, 44.1, 48, 96 and 192 kHz, a 600 Hz
+root, 250 ms excitation, 100 collisions/s, damping 0.7, full sweep and
+seed 7 produced peaks 0.107657, 0.079240, 0.050612, 0.088186 and 0.057167,
+respectively. All five tails were below 1e-5 during the last 125 ms of a
+one-second simulation. Another 24 extreme-parameter combinations across
+three sample rates completed with finite bounded output. These results
+are numerical model checks, not compiled Rust or audio listening evidence.
+Two Rust regressions cover deterministic rendering, decay, invalid input,
+zero duration and reset. No dependency or harness changes. Cargo is
+unavailable in this environment; full harness, cartridge registration,
+listening tests and device CPU/latency acceptance remain pending.
