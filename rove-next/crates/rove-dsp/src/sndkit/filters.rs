@@ -153,15 +153,15 @@ pub fn peak_eq(sample_rate: u32, frequency: f32, bandwidth: f32, gain: f32) -> O
     }
     let c = tangent_half_angle(bandwidth / sample_rate as f32)?;
     let alpha = (1.0 - c) / (1.0 + c);
-    let beta = -f64::from(sine_no_wrap(frequency / sample_rate as f32 + 0.25)?);
+    // Use the half-angle identity to avoid rounding cos(omega) to
+    // unity at low frequencies in the f32 lookup.
+    let half_sine = f64::from(sine_no_wrap(frequency / sample_rate as f32 * 0.5)?);
+    let beta = 2.0 * half_sine * half_sine - 1.0;
     let a1 = beta * (1.0 + alpha);
     let gain = f64::from(gain);
     let dry = (1.0 + gain) * 0.5;
     let wet = (1.0 - gain) * 0.5;
-    Coefficients::new(
-        [dry + wet * alpha, a1, dry * alpha + wet],
-        [a1, alpha],
-    )
+    Coefficients::new([dry + wet * alpha, a1, dry * alpha + wet], [a1, alpha])
 }
 
 #[cfg(test)]
@@ -199,6 +199,23 @@ mod tests {
             }
             assert!((filtered / source - f64::from(gain) * f64::from(gain)).abs() < 0.01);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn low_frequency_eq_retains_center_gain() -> Result<(), &'static str> {
+        let mut eq = Biquad::new(peak_eq(192000, 20.0, 10.0, 4.0).ok_or("eq")?);
+        let mut source = 0.0_f64;
+        let mut filtered = 0.0_f64;
+        for n in 0..192000 {
+            let input = sine_no_wrap((n % 9600) as f32 / 9600.0).ok_or("sine")? * 0.125;
+            let output = eq.tick(input);
+            if n >= 96000 {
+                source += f64::from(input) * f64::from(input);
+                filtered += f64::from(output) * f64::from(output);
+            }
+        }
+        assert!((filtered / source - 16.0).abs() < 0.01);
         Ok(())
     }
 
