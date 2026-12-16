@@ -4,6 +4,7 @@ pub mod braids_instrument;
 pub mod capture;
 pub mod chord_motion;
 pub mod classic_tide;
+pub mod clock_lens;
 pub mod compressor;
 pub mod control_flux;
 pub mod cross_mod;
