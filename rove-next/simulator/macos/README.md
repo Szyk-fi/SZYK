@@ -95,3 +95,37 @@ SLOTS and super plaits-stream STORE SLOTS, where SLOTS is a comma-separated
 list of one to three zero-based catalog indices. The native picker uses
 these exact runtime identities. Full Rust tests, macOS SDK typechecking,
 manual playback and UI acceptance remain pending.
+
+
+## Hierarchical library navigation
+
+The native preview uses a shared LibraryIndex and LibraryBrowser for
+installed cartridges, Super Synth engine selection, App Maker engine
+and action-control selection, Arrangement cartridge and destination
+selection, and persistent-session CV, hand modulation and expansion
+gate destinations. The browsing hierarchy is display-only:
+engine family/category, exact installed release or active instance,
+parameter group and individual control. Search spans all choices
+available to that particular selector, including paths and stable IDs.
+
+Compatibility filtering is still supplied by each existing caller.
+The browser never creates a route or changes a selection until the
+user chooses a leaf. Unknown engines and controls remain selectable
+through Other/Unclassified or Other controls. Instance IDs, package
+release keys, control IDs, existing routes and saved projects are
+unchanged. No Rust runtime protocol or cartridge format change.
+
+The initial catalog classification is a shared Swift lookup and the
+parameter grouping is based on control-ID tokens. This is a migration
+stage, not an authoritative engine-authored semantic catalog. Future
+production navigation should consume explicit engine category, tags,
+parameter group, display order and compatibility metadata from the
+shared runtime catalog. Favorites, recents and encoder/D-pad navigation
+should use the same stable identities. Keep search available at every
+level, and avoid requiring users to browse the upstream library name.
+
+LibraryIndexTests exercises 240 distinct endpoints, repeated labels,
+version-pinned release IDs, global search, category traversal and unknown
+fallbacks. The macOS qualification suite includes the test and the
+SwiftUI source files. Production Slint navigation, actual macOS UI
+behavior and full harness qualification are still pending.
