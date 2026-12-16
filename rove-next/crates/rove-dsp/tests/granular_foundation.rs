@@ -26,3 +26,16 @@ fn bead_density_modes_and_seed_train() {
         );
     }
 }
+
+#[test]
+fn bead_density_accepts_complete_normalized_control_domain() {
+    for step in 0..=1000 {
+        let mode = density(step as f32 / 1000.0).expect("density");
+        match mode {
+            Density::Manual => {}
+            Density::Regular(hz) | Density::Random(hz) => {
+                assert!(hz.is_finite() && hz > 0.0);
+            }
+        }
+    }
+}
