@@ -38,6 +38,7 @@ struct Tile {
 struct RackModule: Identifiable {
     let id: String
     let title: String
+    var engine: String? = nil
 }
 
 struct Control: Identifiable {
@@ -371,7 +372,7 @@ final class PreviewModel: ObservableObject {
             let rows = try run(["super", "slots"])
             let slots = rows.compactMap { row -> RackModule? in
                 guard row.count == 4, row[0] == "slot" else { return nil }
-                return RackModule(id: row[1], title: row[3])
+                return RackModule(id: row[1], title: row[3], engine: row[2])
             }
             guard slots.count == 24, Set(slots.map(\.id)) == Set((0..<24).map(String.init)) else {
                 throw HostError(message: "Invalid Plaits slot catalog")
