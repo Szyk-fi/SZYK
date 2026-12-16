@@ -15,3 +15,20 @@ file-specific licenses, dependencies, attribution, and redistribution obligation
 separately. ScanCode's working-tree report may include ignored files and is
 not proof that all dependencies are licensed. Only reviewed candidates may
 proceed to adapter development and qualification.
+
+## Combined evidence report
+
+    python3 tools/dsp_audit.py /path/to/upstream /tmp/new-dsp-audit
+
+The combined command builds a temporary snapshot of the selected committed blobs,
+verifies their SHA-256 hashes, invokes ScanCode on the snapshot, and writes
+inventory.json, scancode.json, scancode.log and review.json outside both repositories.
+The output directory must be new. Candidate family tags are filename heuristics,
+not proof of DSP functionality. Missing or failed scans are explicit errors;
+undetected licenses remain pending, as do all detected license expressions.
+See ScanCode's documented --strip-root and detected_license_expression_spdx fields:
+https://scancode-toolkit.readthedocs.io/en/stable/reference/scancode-cli/cli-output-control-and-filter-options.html
+https://scancode-toolkit.readthedocs.io/en/latest/tutorials/configuring-scan-detection.html
+
+This is evidence collection, not a legal clearance or complete dependency audit.
+The supplemental DSP pipeline now includes both intake and audit unit tests.
