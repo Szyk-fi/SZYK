@@ -250,3 +250,40 @@ Three Rust unit regressions added. No dependency or harness changes.
 Cargo/rustc/rustfmt are absent in the current environment; full compiled
 validation, audio quality, hardware timing and cartridge exposure remain
 unverified.
+
+## sndkit random modulation and true frequency modulation
+
+Added `rove-dsp/src/sndkit/modulators.rs` with adaptations of
+`dsp/rline.org` and `dsp/fmpair.org` at revision
+f85a5437de51a6f142e4e0c637e7b28aa770c11a, retaining the existing
+MIT notice.
+
+- RandomLine: original wrapping 32-bit LCG, 24-bit phase accumulator,
+  normalized linear interpolation between independent random endpoints.
+  Rate is a prepared validated increment; sub-LSB rates quantize to
+  zero. This output is unipolar; external modulation scaling is needed.
+- Jitter: two independent random lines, one modulating the other's
+  segment rate between ordered prepared bounds. Rejects reversed bounds
+  without advancing either state.
+- FmPair: true frequency modulation, unlike a phase-offset FM operator.
+  Uses separately borrowed normalized periodic carrier and modulator
+  tables (power-of-two lengths 2–65536). Linear interpolation wraps the
+  last sample to the first; no allocation or guard sample. Recursive
+  feedback is limited to ±0.75; modulation index is limited to 0–8.
+  Signed instantaneous frequency is supported via explicit floor and
+  modular arithmetic. No oversampling or bandlimiting; aliasing remains
+  possible, especially with high pitches, indices or bright waveforms.
+  Borrowed waveform storage must outlive the processor. This is not
+  a replacement for the existing Plaits or MSFA FM implementations.
+
+Independent JavaScript numerical models passed 65 signed phase-wrap
+checks against mathematical modulo, 196608 seeded random-line samples,
+32768 jitter samples and 331776 FM samples across 81 parameter
+combinations. Maximum tested feedback magnitude was 3.961995
+(the analytic bound is 4), and maximum output magnitude was 1.
+Four Rust unit regressions added for endpoint interpolation,
+reproducibility, invalid parameters, reverse frequency and bounded
+feedback. The numerical results are not compiled Rust execution.
+No new dependencies, heap allocation, harness policy changes, graph
+registration or UI controls. Compiled harness, audio listening and
+target timing remain unverified.
