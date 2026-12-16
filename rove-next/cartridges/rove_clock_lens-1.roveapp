@@ -1,0 +1,19 @@
+ROVE-CARTRIDGE 2
+id rove_clock_lens
+release 1
+host 1
+title ROVE Clock Lens
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+sndkit_clock 1
+timeout=2
+ui
+ROVE-UI 2
+theme mint
+widget timeout knob
+page clock Recovery
+control timeout
+end
+end-ui
