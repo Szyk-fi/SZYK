@@ -1,0 +1,172 @@
+ROVE-CARTRIDGE 2
+id rove_frame_morph
+release 1
+host 1
+title ROVE Frame Morph
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+frames_morph 1
+position=0
+count=4
+curve_a=1
+curve_b=1
+curve_c=1
+curve_d=1
+time1=0
+a1=1
+b1=0
+c1=0
+d1=0
+time2=0.33333334
+a2=0
+b2=1
+c2=0
+d2=0
+time3=0.6666667
+a3=0
+b3=0
+c3=1
+d3=0
+time4=1
+a4=0
+b4=0
+c4=0
+d4=1
+time5=0.5
+a5=0.5
+b5=0.5
+c5=0.5
+d5=0.5
+time6=0.625
+a6=0.5
+b6=0.5
+c6=0.5
+d6=0.5
+time7=0.75
+a7=0.5
+b7=0.5
+c7=0.5
+d7=0.5
+time8=0.875
+a8=0.5
+b8=0.5
+c8=0.5
+d8=0.5
+ui
+ROVE-UI 2
+theme mint
+widget position slider
+widget count slider
+widget curve_a slider
+widget curve_b slider
+widget curve_c slider
+widget curve_d slider
+widget time1 knob
+widget a1 knob
+widget b1 knob
+widget c1 knob
+widget d1 knob
+widget time2 knob
+widget a2 knob
+widget b2 knob
+widget c2 knob
+widget d2 knob
+widget time3 knob
+widget a3 knob
+widget b3 knob
+widget c3 knob
+widget d3 knob
+widget time4 knob
+widget a4 knob
+widget b4 knob
+widget c4 knob
+widget d4 knob
+widget time5 knob
+widget a5 knob
+widget b5 knob
+widget c5 knob
+widget d5 knob
+widget time6 knob
+widget a6 knob
+widget b6 knob
+widget c6 knob
+widget d6 knob
+widget time7 knob
+widget a7 knob
+widget b7 knob
+widget c7 knob
+widget d7 knob
+widget time8 knob
+widget a8 knob
+widget b8 knob
+widget c8 knob
+widget d8 knob
+page morph Morph
+control position
+control count
+end
+page curves Easing
+control curve_a
+control curve_b
+control curve_c
+control curve_d
+end
+page frame1 Frame 1
+control time1
+control a1
+control b1
+control c1
+control d1
+end
+page frame2 Frame 2
+control time2
+control a2
+control b2
+control c2
+control d2
+end
+page frame3 Frame 3
+control time3
+control a3
+control b3
+control c3
+control d3
+end
+page frame4 Frame 4
+control time4
+control a4
+control b4
+control c4
+control d4
+end
+page frame5 Frame 5
+control time5
+control a5
+control b5
+control c5
+control d5
+end
+page frame6 Frame 6
+control time6
+control a6
+control b6
+control c6
+control d6
+end
+page frame7 Frame 7
+control time7
+control a7
+control b7
+control c7
+control d7
+end
+page frame8 Frame 8
+control time8
+control a8
+control b8
+control c8
+control d8
+end
+end-ui
