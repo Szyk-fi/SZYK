@@ -40,6 +40,8 @@ pub mod plaits;
 pub mod reverb;
 pub mod rings;
 pub mod sndkit;
+pub mod sndkit_clock;
+pub mod sndkit_modal;
 pub mod soundpipe;
 pub mod stages;
 pub mod stmlib;
