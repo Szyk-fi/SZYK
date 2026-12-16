@@ -39,6 +39,7 @@ pub mod pitch;
 pub mod plaits;
 pub mod reverb;
 pub mod rings;
+pub mod sndkit;
 pub mod soundpipe;
 pub mod stages;
 pub mod stmlib;
