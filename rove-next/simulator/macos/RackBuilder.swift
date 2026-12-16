@@ -54,12 +54,11 @@ struct RackBuilder: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Picker("Installed release", selection: $packageID) {
-                            Text("Choose cartridge").tag("")
-                            ForEach(packages) { p in
-                                Text("\(p.title) / v\(p.release)").tag(p.id)
-                            }
-                        }
+                        LibraryPicker(label: "Installed release", choices: packages.map { p in
+                            let domain = p.audioIn ? "Effects" : p.audioOut ? "Instruments" : "Modulation & utilities"
+                            return LibraryChoice(value: p.id, title: p.title, path: [domain],
+                                                 detail: "v" + p.release + " / " + p.package)
+                        }, selection: $packageID.librarySelection)
                         Button("ADD") {
                             if let p = packages.first(where: { $0.id == packageID }), draft.add(p) {
                                 message = "Added \(p.title)"
@@ -107,10 +106,11 @@ struct RackBuilder: View {
                         ForEach(destinations) { m in Text(m.label).tag(Optional(m.id)) }
                     }
                     if kind != .audio {
-                        Picker("Destination port / control", selection: $target) {
-                            Text("Choose destination").tag("")
-                            ForEach(targetPorts, id: \.self) { p in Text(p).tag(p) }
-                        }
+                        LibraryPicker(label: "Destination port / control", choices: targetPorts.map { p in
+                            LibraryChoice(value: p, title: p.replacingOccurrences(of: "_", with: " "),
+                                          path: [kind == .modulation ? LibraryIndex.parameter(p) : "Compatible inputs"],
+                                          detail: p)
+                        }, selection: $target.librarySelection)
                     }
                     if kind == .modulation {
                         HStack {
