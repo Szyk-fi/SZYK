@@ -1278,3 +1278,16 @@ input; detection has hop-dependent delay and does not provide beat
 tracking. Variable-hop phase vocoder is not forced into a fixed-rate
 callback. Added endpoint and neutral regression coverage. Compiled
 verification and real-time cost remain pending.
+
+### Built-in sample voices and exponential CV map
+
+Sample Grain Bank uses the existing immutable Cloud and GrainPool with
+original built-in analytic waveform tables; Sample Loop Bank uses the
+existing seam-overlap LoopPlayer. Neither loads user audio files yet.
+Both are monophonic with note-latched controls, bounded memory and
+pitch limits from the underlying sample increments. Exponential CV Map
+uses a prepared sndkit exponential table with mirrored concave response,
+linear-to-shaped blending, bipolar symmetry and live output scaling.
+Reset does not rebuild or allocate the stateless table. Existing generic
+MIDI and signal regression sweeps include the three new cartridges;
+curve endpoint and monotonicity tests added. Compile verification pending.

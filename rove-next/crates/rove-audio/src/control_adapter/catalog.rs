@@ -126,4 +126,8 @@ define! {
         spec("glide", "Hold fraction", 0.0, 1.0, 0.5, "linear"),
         spec("amount", "Output scale", 0.0, 1.0, 1.0, "linear"),
     ];
+    Curve, "exponential_cv_map", "Exponential CV Map", [
+        spec("curve", "Concave / convex blend", -1.0, 1.0, 0.0, "linear"),
+        spec("amount", "Output scale", 0.0, 1.0, 1.0, "linear"),
+    ];
 }

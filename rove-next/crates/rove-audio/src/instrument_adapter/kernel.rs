@@ -14,6 +14,8 @@ use rove_dsp::{
 
 mod waveguide;
 use waveguide::Waveguide;
+mod samples;
+use samples::SampleVoice;
 
 const SEED: u32 = 0x524f_5645;
 
@@ -28,6 +30,7 @@ pub(super) enum Kernel {
     Drip(Drip),
     Particle(Box<Particle>),
     Waveguide(Box<Waveguide>),
+    Sample(Box<SampleVoice>),
 }
 
 fn additive(rate: u32, hz: f32, p: [f32; 3]) -> Option<Additive<16>> {
@@ -111,6 +114,7 @@ impl Kernel {
             InstrumentKind::Drip => Self::Drip(drip(rate, hz, p, SEED)?),
             InstrumentKind::Particle => Self::Particle(Box::new(particle(rate, hz, p, SEED)?)),
             InstrumentKind::Bow | InstrumentKind::Reed => Self::Waveguide(Box::new(Waveguide::new(kind, rate, p)?)),
+            InstrumentKind::GrainBank | InstrumentKind::LoopBank => Self::Sample(Box::new(SampleVoice::new(kind, rate, hz, p, SEED)?)),
         })
     }
 
@@ -120,6 +124,7 @@ impl Kernel {
             InstrumentKind::Membrane | InstrumentKind::Metal => core::mem::size_of::<StruckBody>(),
             InstrumentKind::Particle => core::mem::size_of::<Particle>(),
             InstrumentKind::Bow | InstrumentKind::Reed => Waveguide::heap_bytes(),
+            InstrumentKind::GrainBank | InstrumentKind::LoopBank => core::mem::size_of::<SampleVoice>(),
             _ => 0,
         }
     }
@@ -153,6 +158,7 @@ impl Kernel {
             }
             Self::Particle(engine) => **engine = particle(rate, hz, p, seed)?,
             Self::Waveguide(engine) => engine.start(rate, hz, p, seed)?,
+            Self::Sample(engine) => **engine = SampleVoice::new(kind, rate, hz, p, seed)?,
         }
         Some(())
     }
@@ -169,6 +175,7 @@ impl Kernel {
             Self::Drip(engine) => engine.tick(),
             Self::Particle(engine) => engine.tick(false),
             Self::Waveguide(engine) => engine.tick(),
+            Self::Sample(engine) => return engine.tick(),
         };
         [value; 2]
     }

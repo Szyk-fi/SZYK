@@ -48,6 +48,8 @@ static ENTRIES: &[&Descriptor] = &[
     entry!(Particle),
     entry!(Bow),
     entry!(Reed),
+    entry!(GrainBank),
+    entry!(LoopBank),
 ];
 
 fn factory(state: &State) -> Option<Box<dyn Processor>> {

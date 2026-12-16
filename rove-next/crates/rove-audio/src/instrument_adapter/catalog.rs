@@ -101,4 +101,14 @@ define! {
         spec("breath", "Breath (next note)", 0.0, 1.0, 0.5, "linear"),
         spec("stiffness", "Stiffness / sustain (next note)", 0.0, 1.0, 0.5, "linear"),
     ];
+    GrainBank, "sample_grain_bank", "Sample Grain Bank", [
+        spec("gain", "Gain", 0.0, 1.0, 0.6, "linear"),
+        spec("color", "Source / timing (next note)", 0.0, 1.0, 0.5, "linear"),
+        spec("shape", "Grain density / duration (next note)", 0.0, 1.0, 0.5, "linear"),
+    ];
+    LoopBank, "sample_loop_bank", "Sample Loop Bank", [
+        spec("gain", "Gain", 0.0, 1.0, 0.6, "linear"),
+        spec("color", "Source (next note)", 0.0, 1.0, 0.5, "linear"),
+        spec("shape", "Seam overlap (next note)", 0.0, 1.0, 0.5, "linear"),
+    ];
 }

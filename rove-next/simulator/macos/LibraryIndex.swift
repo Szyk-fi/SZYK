@@ -90,7 +90,7 @@ enum LibraryIndex {
             return ["Instruments", "Percussion"]
         case "plaits_noise", "plaits_particle":
             return ["Instruments", "Noise & texture"]
-        case "sample_player", "sample_bank", "sampler":
+        case "sample_player", "sample_bank", "sampler", "sample_grain_bank", "sample_loop_bank":
             return ["Instruments", "Sampling"]
         // BEGIN GENERATED NATIVE EFFECT CATEGORIES
         case "stereo_width":
@@ -249,6 +249,8 @@ enum LibraryIndex {
         case "signed_increment":
             return ["Modulation", "Random, CV & utilities"]
         case "quantized_glide":
+            return ["Modulation", "Random, CV & utilities"]
+        case "exponential_cv_map":
             return ["Modulation", "Random, CV & utilities"]
         case "sndkit_clock", "yarns_chord":
             return ["Sequencing", "Clock & arpeggiation"]

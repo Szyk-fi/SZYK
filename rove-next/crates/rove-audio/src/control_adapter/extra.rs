@@ -3,7 +3,7 @@ use super::{ControlKind, CLOCK, RESET, CLOCKED, PULSE, CV, SEED, STEPS};
 use rove_dsp::{
     bastl::{self, swing::{Control as SwingControl, Swing}, Feed, Sequencer},
     plinky::{Direction, RandomArp, Traversal},
-    sndkit::{control::QuantizedGlide, Crossing, Threshold},
+    sndkit::{control::{ExponentialMap, QuantizedGlide}, Crossing, Threshold},
     soundpipe::{sequence::Increment, TriggerSwitch},
 };
 use rove_sdk::signal::{Kind, Port};
@@ -29,7 +29,7 @@ pub(super) fn inputs(kind: ControlKind) -> Option<&'static [Port]> {
     Some(match kind {
         ControlKind::Swing | ControlKind::Pattern | ControlKind::KastleSeq
         | ControlKind::Traversal | ControlKind::RandomArp => &CLOCKED,
-        ControlKind::Threshold => &VALUE_INPUTS,
+        ControlKind::Threshold | ControlKind::Curve => &VALUE_INPUTS,
         ControlKind::Switch => &SWITCH_INPUTS,
         ControlKind::Increment => &INCREMENT_INPUTS,
         ControlKind::Glide => &GLIDE_INPUTS,
@@ -43,7 +43,7 @@ pub(super) fn outputs(kind: ControlKind) -> Option<&'static [Port]> {
         ControlKind::KastleSeq => &SEQ_OUTPUTS,
         ControlKind::Traversal => &TRAVERSE_OUTPUTS,
         ControlKind::RandomArp => &ARP_OUTPUTS,
-        ControlKind::Switch | ControlKind::Increment | ControlKind::Glide => &CV,
+        ControlKind::Switch | ControlKind::Increment | ControlKind::Glide | ControlKind::Curve => &CV,
         _ => return None,
     })
 }
@@ -58,6 +58,7 @@ pub(super) enum Extra {
     Switch(TriggerSwitch),
     Increment(Increment, bool),
     Glide(QuantizedGlide<'static>),
+    Curve(Box<ExponentialMap>),
 }
 
 fn feed(value: f32) -> Feed {
@@ -104,6 +105,7 @@ impl Extra {
             ControlKind::Switch => Self::Switch(TriggerSwitch::default()),
             ControlKind::Increment => Self::Increment(Increment::new(-1.0, 1.0, a, 0.0)?, false),
             ControlKind::Glide => Self::Glide(QuantizedGlide::new(&STEPS)?),
+            ControlKind::Curve => Self::Curve(Box::new(ExponentialMap::new(4.0)?)),
             _ => return None,
         })
     }
@@ -180,6 +182,16 @@ impl Extra {
                 *down_high = high;
                 engine.set_step(a);
                 *out = engine.tick(if clock == falling_step { 0.0 } else if clock { 1.0 } else { -1.0 });
+            }
+            (Self::Curve(engine), [value, _], [out]) => {
+                let value = Kind::Cv.sanitize(*value);
+                let magnitude = f64::from(value.abs());
+                let curved = if a >= 0.0 {
+                    engine.map(magnitude).unwrap_or(0.0)
+                } else {
+                    1.0 - engine.map(1.0 - magnitude).unwrap_or(0.0)
+                };
+                *out = value.signum() * (value.abs() + (curved - value.abs()) * a.abs()) * b;
             }
             (Self::Glide(engine), [value, phase, _], [out]) => {
                 let value = Kind::Cv.sanitize(*value).clamp(0.0, 1.0);

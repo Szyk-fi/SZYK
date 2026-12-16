@@ -205,6 +205,13 @@ pub struct Adapter {
 }
 
 impl Adapter {
+    pub fn native_buffer_bytes(kind: ControlKind) -> u64 {
+        let extra = if kind == ControlKind::Curve {
+            core::mem::size_of::<rove_dsp::sndkit::control::ExponentialMap>()
+        } else { 0 };
+        (core::mem::size_of::<Self>() + extra) as u64
+    }
+
     pub fn new(kind: ControlKind) -> Self {
         let mut values = [0.0; 3];
         for (value, spec) in values.iter_mut().zip(kind.specs()) {
@@ -258,7 +265,10 @@ impl SignalProcessor for Adapter {
         self.clock_high = clock;
         self.reset_high = reset;
         if restart {
-            self.kernel = Kernel::new(self.kind, self.rate, self.values);
+            // Stateless prepared curve needs no reset or allocation.
+            if self.kind != ControlKind::Curve {
+                self.kernel = Kernel::new(self.kind, self.rate, self.values);
+            }
             return;
         }
         match &mut self.kernel {
