@@ -88,18 +88,19 @@ struct AuthorEditor: View {
                 TextField("Version", value: $draft.release, format: .number.grouping(.never))
                     .frame(width: 100)
             }
-            Picker("Trusted engine", selection: Binding(
+            LibraryPicker(label: "Trusted engine", choices: engines.map { e in
+                LibraryChoice(value: e.id, title: e.title, path: LibraryIndex.engine(e.id),
+                              detail: e.id + " / schema " + e.version)
+            }, selection: Binding<String?>(
                 get: { draft.engine.id },
                 set: { id in
-                    if let engine = engines.first(where: { $0.id == id }) {
+                    if let id, id != draft.engine.id, let engine = engines.first(where: { $0.id == id }) {
                         draft.select(engine)
                         points = []
                         message = "Engine changed. Pages, defaults, assets and actions reset."
                     }
                 }
-            )) {
-                ForEach(engines) { e in Text(e.title + " / schema " + e.version).tag(e.id) }
-            }
+            ), allowsClear: false)
             Picker("Launcher icon", selection: $draft.icon) {
                 Label("Synth", systemImage: "waveform").tag("synth")
                 Label("Envelope", systemImage: "waveform.path").tag("envelope")
@@ -259,9 +260,10 @@ struct AuthorEditor: View {
                                 )) {
                                     ForEach(AuthorOperation.allCases) { op in Text(op.rawValue).tag(op) }
                                 }
-                                Picker("Control", selection: $step.control) {
-                                    ForEach(draft.engine.parameters.filter { $0.live }) { p in Text(p.label).tag(p.id) }
-                                }
+                                LibraryPicker(label: "Control", choices: draft.engine.parameters.filter { $0.live }.map { p in
+                                    LibraryChoice(value: p.id, title: p.label, path: [LibraryIndex.parameter(p.id)],
+                                                  detail: p.id)
+                                }, selection: $step.control.librarySelection, allowsClear: false)
                                 Button("−") { action.steps.removeAll { $0.id == step.id } }
                                     .disabled(action.steps.count <= 1)
                             }
