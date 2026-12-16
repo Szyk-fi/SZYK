@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RackBuilder: View {
     let packages: [RackPackage]
+    let engineByRelease: [String: String]
     let publish: ([String]) -> String?
     @Environment(\.dismiss) private var dismiss
     @State private var draft = RackDraft()
@@ -56,7 +57,8 @@ struct RackBuilder: View {
                     HStack {
                         LibraryPicker(label: "Installed release", choices: packages.map { p in
                             let domain = p.audioIn ? "Effects" : p.audioOut ? "Instruments" : "Modulation & utilities"
-                            return LibraryChoice(value: p.id, title: p.title, path: [domain],
+                            let path = engineByRelease[p.id].map(LibraryIndex.engine) ?? [domain, "Other"]
+                            return LibraryChoice(value: p.id, title: p.title, path: path,
                                                  detail: "v" + p.release + " / " + p.package)
                         }, selection: $packageID.librarySelection)
                         Button("ADD") {
