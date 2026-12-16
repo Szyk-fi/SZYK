@@ -28,12 +28,19 @@ filter	comb	comb-filter	filter/morph	Comb	sample	borrowed	unqualified
 filter	equalizer	peak-eq	sndkit/filters	peak_eq	prepare	none	unqualified
 filter	formant	vowel-filter	sndkit/filters	VowelFilter	sample	none	unqualified
 filter	multimode	morph-filter	filter/morph	MorphFilter	sample	none	unqualified
+modulation	clock	interval-clock	soundpipe/timing	IntervalClock	sample	inline	unqualified
 modulation	clock	kastle-swing	bastl/swing	Swing	sample	none	unqualified
 modulation	clock	metro	sndkit	Metro	sample	none	unqualified
 modulation	clock	trigger-divider	sndkit	TriggerDivider	sample	none	unqualified
+modulation	clock	trigger-timer	soundpipe/timing	TriggerTimer	sample	inline	unqualified
+modulation	envelope	curved-segment	soundpipe/segments	CurvedSegment	sample	borrowed	unqualified
 modulation	envelope	exponential-ahr	soundpipe/envelopes	ExponentialAhr	sample	none	unqualified
+modulation	envelope	toggle-envelope	soundpipe/segments	ToggleEnvelope	sample	inline	unqualified
 modulation	envelope	triggered-ahr	soundpipe/envelopes	Ahr	sample	none	unqualified
+modulation	envelope	triggered-line	soundpipe/segments	TriggeredLine	sample	inline	unqualified
 modulation	mapping	exponential-map	sndkit/control	ExponentialMap	sample	inline	unqualified
+modulation	mapping	signal-range	soundpipe/signal_math	SignalRange	sample	inline	unqualified
+modulation	oscillator	control-phasor	soundpipe/timing	Phasor	sample	inline	unqualified
 modulation	quantization	quantized-glide	sndkit/control	QuantizedGlide	sample	borrowed	unqualified
 modulation	random	jitter	sndkit/modulators	Jitter	sample	none	unqualified
 modulation	random	kastle-rungler	bastl/rungler	Rungler	sample	none	unqualified
@@ -42,6 +49,7 @@ modulation	random	random-line	sndkit/modulators	RandomLine	sample	none	unqualifi
 modulation	random	trigger-random	soundpipe	TriggerRandom	sample	none	unqualified
 modulation	rhythm	euclid	sndkit/euclid	Euclid	sample	none	unqualified
 modulation	rhythm	kastle-pattern	bastl	Pattern	prepare	none	unqualified
+modulation	rhythm	trigger-pattern	soundpipe/timing	TriggerPattern	sample	borrowed	unqualified
 modulation	sequencer	kastle-sequencer	bastl	Sequencer	sample	none	unqualified
 modulation	sequencer	plinky-loop-traversal	plinky	Traversal	sample	none	unqualified
 modulation	sequencer	plinky-random-arp	plinky	RandomArp	sample	none	unqualified
@@ -50,6 +58,8 @@ modulation	trigger	threshold	sndkit	Threshold	sample	none	unqualified
 modulation	trigger	timed-gate	soundpipe	TimedGate	sample	none	unqualified
 modulation	trigger	trigger-counter	soundpipe	TriggerCounter	sample	none	unqualified
 modulation	trigger	trigger-switch	soundpipe	TriggerSwitch	sample	none	unqualified
+modulation	utility	linear-crossfade	soundpipe/signal_math	crossfade	sample	none	unqualified
+modulation	utility	signal-clamp	soundpipe/signal_math	clamp_signal	sample	none	unqualified
 modulation	utility	signed-increment	soundpipe/sequence	Increment	sample	none	unqualified
 sampling	capture	rolling-capture	granular/live	Capture	sample	borrowed	unqualified
 sampling	conversion	sinc-resampler	resample	SincTable	offline	inline	unqualified
