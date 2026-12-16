@@ -11,8 +11,37 @@ struct LibraryChoice<Value: Hashable>: Identifiable {
 }
 
 enum LibraryIndex {
+    // The existing super slots protocol exposes package IDs, not engine IDs.
+    private static let plaitsPackages: [String: String] = [
+        "rove_analog_vcf": "plaits_vcf",
+        "rove_phase_warp": "plaits_pd",
+        "rove_fm_bass": "plaits_six_bass",
+        "rove_fm_keys": "plaits_six_keys",
+        "rove_fm_texture": "plaits_six_texture",
+        "rove_wave_terrain": "plaits_terrain",
+        "rove_string_machine": "plaits_string_machine",
+        "rove_chiptune": "plaits_chiptune",
+        "rove_analog": "plaits_va",
+        "rove_wavefold": "plaits_ws",
+        "rove_feedback_fm": "plaits_fm",
+        "rove_grainlets": "plaits_grain",
+        "rove_partials": "plaits_additive",
+        "rove_wave_atlas": "plaits_wavetable",
+        "rove_chord": "plaits_chord",
+        "rove_phonemes": "plaits_speech",
+        "rove_swarm": "plaits_swarm",
+        "rove_clocked_noise": "plaits_noise",
+        "rove_particles": "plaits_particle",
+        "rove_string_resonator": "plaits_string",
+        "rove_resonator": "plaits_modal",
+        "rove_bass_drum": "plaits_bass_drum",
+        "rove_snare_drum": "plaits_snare_drum",
+        "rove_hi_hat": "plaits_hi_hat",
+    ]
+
     static func engine(_ id: String) -> [String] {
-        let key = id.lowercased()
+        let lower = id.lowercased()
+        let key = plaitsPackages[lower] ?? lower
         switch key {
         case "reference_poly", "plaits_va", "plaits_ws", "braids_fold", "plaits_pd",
              "phase_instrument", "plaits_chiptune", "plaits_swarm":
