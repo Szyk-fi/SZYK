@@ -263,3 +263,37 @@ fn native_author_worker_contains_failed_auditions() {
         String::from_utf8_lossy(&result.stderr)
     );
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn native_library_index_preserves_endpoint_and_release_identity() {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../simulator/macos");
+    let dir = std::env::temp_dir().join(format!("rove-library-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).expect("temporary directory");
+    let binary = dir.join("library-tests");
+    let output = std::process::Command::new("xcrun")
+        .args(["swiftc", "-parse-as-library"])
+        .arg(source.join("LibraryIndex.swift"))
+        .arg(source.join("LibraryIndexTests.swift"))
+        .arg("-o")
+        .arg(&binary)
+        .output()
+        .expect("Swift compiler");
+    let result = if output.status.success() {
+        Some(std::process::Command::new(&binary).output().expect("tests"))
+    } else {
+        None
+    };
+    std::fs::remove_dir_all(dir).expect("cleanup");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result = result.expect("test result");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
