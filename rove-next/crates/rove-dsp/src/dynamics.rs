@@ -1,5 +1,6 @@
 //! Stereo-linked dynamics processing.
 
+pub mod lookahead;
 pub mod multiband;
 pub mod transient;
 pub const CURVE_POINTS: usize = 1025;
