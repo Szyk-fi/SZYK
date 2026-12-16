@@ -643,3 +643,50 @@ status is unrelated to DSP validation. Compiled harness, audio
 quality, CPU profiling, runtime and cartridge integration remain
 outstanding. Prioritize a compiled validation pass before further
 large-scale expansion.
+
+## Gate, expansion, harmonic excitation and integration inventory
+
+Added and exported original ROVE modules `dynamics/gate.rs` and
+`nonlinear/exciter.rs`.
+
+- Gate: independent sidechain amplitude, open/close hysteresis,
+  sample-counted hold, configurable closed floor and smoothed
+  stereo-linked opening/closing gain.
+- Expander: downward linear-domain expansion with a bounded gain
+  ramp below threshold, strength, floor and attack/release.
+  Not a calibrated dB-ratio expander.
+- MultibandExpander: three overlapping complementary crossover
+  bands, independently prepared expansion and linked stereo gain.
+- Exciter: high-band quadratic/cubic nonlinear residual with
+  tracked DC removal and parallel mixing; independent stereo
+  wrapper available. Not oversampled or peak-limited. Additional
+  harmonics may alias; gain staging and listening tests required.
+
+Independent JavaScript numerical models checked 45 gate control
+configurations (92160 steps), 65 hold durations, 108 expansion
+configurations, 36864 complementary crossover frames, and 81
+exciter configurations. Neutral expansion gain and f32 crossover
+reconstruction errors were zero in the tested cases; the largest
+late constant-input exciter error was 3.38e-6 and observed peak
+output was 1.139. Five Rust regression tests added, not executed.
+No new dependencies or harness changes.
+
+The new `migration/recent-dsp-integration.tsv` inventories 54
+recent DSP additions in six categories, with stable descriptive IDs,
+subcategory, Rust source module and public symbol, processing
+granularity, and storage classification. All 54 source declarations
+were located across 30 files by text inspection. Storage classes
+are preliminary integration hints: none means no separate large
+storage requirement, not stateless; inline means substantial
+embedded storage or prepared tables; borrowed means external
+buffers or source/target slices are involved. The manifest is not
+a complete inventory of all historical DSP and is NOT an executable
+registry, parameter schema or runtime qualification. Every entry
+is explicitly unqualified. Existing architecture boundaries and
+trusted registration rules remain intact.
+
+The owner's Mac validation is pending. Group future work into
+coherent batches, preserve isolated simulator testing, and do not
+promote entries until the compiled harness and appropriate runtime,
+resource and sonic checks pass. No claim of background work or
+compiled validation is made.
