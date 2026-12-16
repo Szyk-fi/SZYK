@@ -10,7 +10,14 @@ struct LibraryChoice<Value: Hashable>: Identifiable {
     // Only durable identities opt into disk-backed browsing history.
     var historyKey: String? = nil
     var preview: LibraryPreview? = nil
+    var presetSource: LibraryPresetSource? = nil
     var id: Value { value }
+}
+
+/// User-selected preset identity, separate from persisted browsing history.
+struct LibraryPresetSource: Equatable {
+    let url: URL
+    let releaseKey: String
 }
 
 enum LibraryIndex {
