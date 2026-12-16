@@ -184,3 +184,30 @@ unchanged. The native qualification test builds these Foundation files
 and runs the regressions on macOS. Full exact-revision compilation and
 interactive playback verification are still pending. CPU measurements and
 per-cartridge resource estimates are not yet shown by this sheet.
+
+
+### Resource inspection and saved sound library
+
+The versioned preview resources command reports existing runtime resource
+reservations and validated capabilities without creating a live processor.
+The sheet cross-checks these against the descriptor and artwork/action
+layout. Accounted RAM includes known state, interpreter storage and selected
+native buffers; unknown allocations remain unaccounted. Neither native
+storage nor interpreter instruction counts represent measured CPU usage.
+
+Load Preset now opens the shared category/search browser for saved sounds
+in the lab's preset directory. Subfolders define groups; discovery checks
+the exact cartridge ID and release in a bounded header read, skips symbolic
+links, and limits the scan to 4096 entries, four levels and 1024 choices.
+The existing full runtime preset decoder remains authoritative. Opening
+the browser or cancelling does not stop audio. Only a successfully validated
+load stops playback and applies the complete candidate control state.
+The original file-picker path remains available for external presets.
+Preset paths are not persisted to cartridge history.
+
+Native regression sources cover resource row validation, exact release
+matching, folder grouping and link rejection. A Rust integration test
+checks the resource command against the runtime's existing accounting.
+Full macOS and Rust qualification remains pending. Semantic sound tags,
+preset audition, complete target resource accounting and measured CPU
+profiling remain open.
