@@ -960,3 +960,41 @@ and Plinky revision ee4a340fe66fd2705299b4c15381acec44008f42
 were identified for subsequent file-level review; no code from
 either was incorporated here. Compiled validation and host
 integration remain outstanding.
+
+## Kastle Rungler and Plinky sequencing utilities
+
+Added three bounded hardware-independent adaptations.
+
+- Rungler: Bastl Kastle 2 KastleRungler.cpp/.hpp, revision
+  a4a7a0451038bc4ed4719f46573c3eff92e7c7ce, retaining the 2024
+  Vaclav Mach (Bastl Instruments) MIT notice. Eight-bit rotating
+  register, same/invert/random feedback and original three-tap
+  voltage map normalized by 255. Explicit seed and initial register;
+  reset restores both, and realign retains mutations. These reset
+  semantics differ from the upstream fake reset.
+- Traversal and RandomArp: adapted Plinky sw/Core/Src/arp.h,
+  revision ee4a340fe66fd2705299b4c15381acec44008f42. Repository
+  LICENSE.md states that software excluding identified third-party
+  elements is MIT-licensed. Reviewed arp.h and the repository notice;
+  retained attribution and MIT terms. No graphics, sample assets,
+  hardware or third-party library code copied. Traversal uses relative
+  loop indices to support loops crossing the 64-step bank boundary,
+  forward/backward, ping-pong, repeated endpoints, pause and
+  random-without-replacement. RandomArp selects from eight held slots
+  without replacement until each eligible slot has been played;
+  host supplies note mapping, octave range, clock and gates.
+  These are not full Plinky firmware or synthesis engine ports.
+  Attribution completeness remains a release review item.
+
+Independent JavaScript numerical models checked 256 register
+states (4096 steps), 16384 directional traversal configurations
+(1581184 steps), 512 random step bags (16640 selections), and
+2040 arpeggiator bags (8192 selections covering all 255 nonempty
+held-note masks). Five Rust regression tests added but not executed.
+All three declarations located and added to the 83-entry unqualified
+integration inventory. No new dependencies, runtime registration or
+harness policy changes. Local toolchain availability was rechecked:
+cargo, rustc and rustfmt are not installed; the Rust distribution
+host could not be resolved. Mac compiled validation remains the next
+qualification gate. Phazerville source search did not return usable
+candidate files; no Phazerville code was added.
