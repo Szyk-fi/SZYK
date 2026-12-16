@@ -112,3 +112,35 @@ pulse and one sample of ideal timing) and 2080 division/offset pairs
 against integer phase. These checks are not execution of the Rust
 implementation or device performance measurements. Cargo is unavailable
 in the current environment; exact-revision full harness remains open.
+
+## Soundpipe trigger and sequencing primitives
+
+Extended the existing MIT-noticed Soundpipe module using modules/tgate.c,
+count.c, trand.c, switch.c and maygate.c from upstream revision
+3efb43bdabd0ed23b17c694292b5a79f1692a3ea. The upstream root LICENSE
+was inspected and matches the existing Paul Batchelor 2020 MIT notice.
+
+- TimedGate: retriggerable integer-sample duration, zero duration
+  cancels the gate. A duration change affects the next trigger only.
+- TriggerCounter: looping or one-shot sequences, original -1 initial
+  and -2 finished sentinels. Nonpositive lengths are rejected.
+  Reconfiguration deliberately resets the sequence.
+- TriggerRandom: held random value with validated finite bounds.
+  Uses the existing instance-local stmlib LCG rather than the upstream
+  shared RNG. Double-precision interpolation avoids f32 overflow.
+- TriggerSwitch: toggles between two input signals; sanitizes the
+  selected sample. Abrupt switching is intentional, not crossfaded.
+- ProbabilityGate: pulse or held-output mode, deterministic local RNG,
+  exact zero/one probability endpoints (strict less-than comparison
+  with a half-open random interval, a deliberate upstream adaptation).
+
+These APIs accept boolean discrete triggers: a held true input counts
+or retriggers on every sample. No new dependencies, heap allocation,
+native code or quality-policy change. Five unit regressions added.
+Independent Python reference models passed 87,380 timed-gate event
+sequences against absolute expiry, 384 counter cases against trigger
+counts, and 100,000 finite extreme-range random interpolations.
+A seeded 4096-draw probability model accepted 1048 draws at p=0.25.
+These results do not compile or exercise the Rust implementation.
+Rust tooling is unavailable in the current environment. Full harness,
+runtime graph/cartridge exposure and device timing remain pending.
