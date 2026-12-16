@@ -1,4 +1,6 @@
-//! Four-line feedback delay network using an orthonormal Hadamard matrix.
+//! Reverb and diffusion processors.
+
+pub mod diffusion;
 
 pub struct Fdn {
     positions: [usize; 4],
