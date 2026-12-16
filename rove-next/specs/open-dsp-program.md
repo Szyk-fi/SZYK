@@ -215,3 +215,38 @@ No new dependencies, heap allocation, harness changes or cartridge
 registration. Full Rust compilation, formatting, Clippy, listening tests
 and target timing remain unverified; no Cargo executable in this
 environment.
+
+## Vocal excitation and oral waveguide
+
+Added `rove-dsp/src/sndkit/vocal.rs`. The oral tract adapts sndkit
+`dsp/tract.org` at f85a5437de51a6f142e4e0c637e7b28aa770c11a
+(Pink Trombone lineage). The glottal source is an independent polynomial
+flow derivative, not a port of sndkit's Liljencrants-Fant implementation.
+It provides pitch, open fraction, opening/closing skew, level and seeded
+aspiration noise. The two polynomial lobes have equal continuous-time
+area; sampled signals can have residual DC and aliasing, particularly
+at high pitch. No bandlimited or LF-model parity is claimed.
+
+The 44-section oral pressure waveguide uses positive validated diameters,
+area-ratio scattering, glottal/lip reflection, per-step damping and two
+propagation steps per host sample. Tract resonances scale with host rate;
+there is no sample-rate-independent anatomical calibration. Geometry
+replacement explicitly clears the wave history; continuous tongue
+articulation requires a future transition design. No nasal branch,
+turbulence, fricative generator or complete speech engine yet.
+Output clipping bounds the returned sample but can distort extreme
+geometry; the internal propagation is not clipped.
+
+Independent JavaScript numerical models checked 16 open-fraction/skew
+combinations using 100,000 integration points each: maximum absolute
+pulse peak 0.99999999923 and mean residual 7.82e-10. Six tract impulse
+geometries over 48,000 samples each had finite output and decaying tails,
+including alternating 0.1/4.0 diameters and expanding/contracting tubes.
+The uniform tube first responded at host sample index 21; its peak
+was 0.119617. Extreme expanding geometry reached 3.177346 before
+the output clamp, demonstrating why gain management is still needed.
+These are mathematical model checks, not Rust or listening-test evidence.
+Three Rust unit regressions added. No dependency or harness changes.
+Cargo/rustc/rustfmt are absent in the current environment; full compiled
+validation, audio quality, hardware timing and cartridge exposure remain
+unverified.
