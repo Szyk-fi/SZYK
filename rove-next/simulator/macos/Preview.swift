@@ -926,7 +926,10 @@ struct Root: View {
             PlaitsLayerPicker(slots: model.plaitsSlots, launch: { model.openPlaits($0) })
         }
         .sheet(isPresented: $model.builderOpen) {
-            RackBuilder(packages: model.builderPackages, publish: { model.publishArrangement($0) })
+            RackBuilder(packages: model.builderPackages,
+                        engineByRelease: Dictionary(model.tiles.map { ($0.releaseKey, $0.engine) },
+                                                    uniquingKeysWith: { first, _ in first }),
+                        publish: { model.publishArrangement($0) })
         }
         .sheet(isPresented: $model.authorOpen) {
             if let initial = model.authorEngines.first {
