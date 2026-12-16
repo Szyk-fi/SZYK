@@ -12,6 +12,7 @@ pub mod exchange;
 pub mod fft;
 pub mod fm_instrument;
 pub mod foundry;
+pub mod frame_morph;
 pub mod granular;
 pub mod grain_effect;
 pub mod graph;
