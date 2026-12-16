@@ -1,4 +1,6 @@
-//! Topology-preserving state variable filter, with control-prepared coefficients.
+//! Topology-preserving state variable filter and related effects.
+
+pub mod morph;
 
 #[derive(Clone, Copy)]
 pub struct SvfCoefficients {
