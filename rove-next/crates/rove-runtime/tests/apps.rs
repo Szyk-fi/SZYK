@@ -55,6 +55,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "stereo_reverb",
         "string_instrument",
         "texture_effect",
+        "tides_classic",
         "warps_cross",
     ];
     let mut actual: Vec<_> = registry.descriptors().map(|d| d.id).collect();
