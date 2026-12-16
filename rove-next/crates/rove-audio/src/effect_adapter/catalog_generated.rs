@@ -190,4 +190,30 @@ define_effects! {
         spec("feedback", "Feedback", 0.0, 0.85, 0.35, "linear"),
         spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
     ];
+    LiveGrains, "live_grain_cloud", "Live Grain Cloud", [
+        spec("density", "Grains per second", 2.0, 40.0, 18.0, "Hz"),
+        spec("duration", "Grain duration (ms)", 20.0, 120.0, 80.0, "ms"),
+        spec("hold", "Freeze capture", 0.0, 1.0, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    ReverseGrains, "reverse_grain_cloud", "Reverse Grain Cloud", [
+        spec("density", "Grains per second", 2.0, 40.0, 18.0, "Hz"),
+        spec("duration", "Grain duration (ms)", 20.0, 120.0, 80.0, "ms"),
+        spec("hold", "Freeze capture", 0.0, 1.0, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    CaptureLoop, "capture_loop", "Capture Loop", [
+        spec("length_ms", "Loop length (ms)", 40.0, 500.0, 250.0, "ms"),
+        spec("speed", "Playback speed", 0.5, 2.0, 1.0, "linear"),
+        spec("hold", "Freeze capture", 0.0, 1.0, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    Lookahead, "lookahead_limiter", "Lookahead Limiter", [
+        spec("ceiling", "Sample peak ceiling", 0.05, 1.0, 1.0, "linear"),
+        spec("release_ms", "Release (ms)", 5.0, 500.0, 80.0, "ms"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    PartitionedConv, "partitioned_convolution", "Partitioned Convolution", [
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
 }

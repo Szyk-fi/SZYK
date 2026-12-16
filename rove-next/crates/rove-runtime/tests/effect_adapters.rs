@@ -282,3 +282,63 @@ fn spectral_cartridges_stream_and_capture_without_nonfinite_output() {
         assert!(changed, "{id} active");
     }
 }
+
+#[test]
+fn captured_audio_survives_freeze_and_limiter_bounds_peaks() {
+    let registry = builtins::registry().expect("registry");
+    for id in ["live_grain_cloud", "reverse_grain_cloud", "capture_loop"] {
+        let state = registry.defaults(id).expect("state");
+        let mut processor = registry.instantiate(&state).expect("processor");
+        processor.prepare(rove_sdk::TARGET).expect("prepare");
+        for _ in 0..300 {
+            let (mut l, mut r) = ([0.5; 128], [0.5; 128]);
+            processor.process(&mut l, &mut r);
+            assert_eq!((l, r), ([0.5; 128], [0.5; 128]));
+        }
+        for control in state.descriptor().controls {
+            if matches!(control.parameter.id, "mix" | "hold") {
+                assert!(processor.set_parameter(control.local_id, 1.0));
+            }
+        }
+        let mut energy = 0.0_f64;
+        for block in 0..200 {
+            let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
+            processor.process(&mut l, &mut r);
+            assert!(l.iter().chain(&r).all(|x| x.is_finite()));
+            if block > 10 {
+                energy += l.iter().chain(&r).map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            }
+        }
+        assert!(energy > 0.001, "{id} missing captured audio");
+    }
+    let state = registry.defaults("lookahead_limiter").expect("state");
+    let mut limiter = registry.instantiate(&state).expect("limiter");
+    assert!(limiter.set_parameter(0, 0.25));
+    assert!(limiter.set_parameter(2, 1.0));
+    limiter.prepare(rove_sdk::TARGET).expect("prepare");
+    for _ in 0..8 {
+        let (mut l, mut r) = ([2.0; 128], [-1.0; 128]);
+        limiter.process(&mut l, &mut r);
+        assert!(l.iter().chain(&r).all(|x| x.abs() <= 0.25));
+    }
+}
+
+#[test]
+fn partitioned_cartridge_renders_later_ir_partitions() {
+    let registry = builtins::registry().expect("registry");
+    let state = registry.defaults("partitioned_convolution").expect("state");
+    let mut processor = registry.instantiate(&state).expect("processor");
+    assert!(processor.set_parameter(0, 1.0));
+    processor.prepare(rove_sdk::TARGET).expect("prepare");
+    let mut response = [0.0; 1024];
+    for (i, block) in response.chunks_mut(128).enumerate() {
+        let mut right = [0.0; 128];
+        if i == 0 {
+            block[0] = 1.0;
+        }
+        processor.process(block, &mut right);
+        assert!(right.iter().all(|x| x.abs() < 0.000001));
+    }
+    assert!((response[64] - 0.5).abs() < 0.000001);
+    assert!((response[965] - 0.06).abs() < 0.000001);
+}

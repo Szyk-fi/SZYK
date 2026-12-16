@@ -4,18 +4,18 @@
 use super::GrainControl;
 use crate::finite_sample;
 
-pub struct Capture<'a> {
-    memory: &'a mut [f32],
+pub struct CaptureEngine<M> {
+    memory: M,
     write: usize,
     valid: usize,
 }
 
-impl<'a> Capture<'a> {
-    pub fn new(memory: &'a mut [f32]) -> Option<Self> {
-        if !(2..=16_777_216).contains(&memory.len()) {
+impl<M: AsRef<[f32]> + AsMut<[f32]>> CaptureEngine<M> {
+    pub fn new(mut memory: M) -> Option<Self> {
+        if !(2..=16_777_216).contains(&memory.as_ref().len()) {
             return None;
         }
-        memory.fill(0.0);
+        memory.as_mut().fill(0.0);
         Some(Self {
             memory,
             write: 0,
@@ -32,7 +32,7 @@ impl<'a> Capture<'a> {
     }
 
     pub fn capacity(&self) -> usize {
-        self.memory.len()
+        self.memory.as_ref().len()
     }
 
     /// Constant-time logical reset; old samples cannot be read.
@@ -42,9 +42,9 @@ impl<'a> Capture<'a> {
     }
 
     pub fn push(&mut self, input: f32) -> Option<()> {
-        *self.memory.get_mut(self.write)? = finite_sample(input).clamp(-1.0, 1.0);
-        self.write = (self.write + 1) % self.memory.len();
-        self.valid = (self.valid + 1).min(self.memory.len());
+        *self.memory.as_mut().get_mut(self.write)? = finite_sample(input).clamp(-1.0, 1.0);
+        self.write = (self.write + 1) % self.memory.as_ref().len();
+        self.valid = (self.valid + 1).min(self.memory.as_ref().len());
         Some(())
     }
 
@@ -52,8 +52,8 @@ impl<'a> Capture<'a> {
         if age >= self.valid {
             return None;
         }
-        let index = (self.write + self.memory.len() - 1 - age) % self.memory.len();
-        self.memory.get(index).copied()
+        let index = (self.write + self.memory.as_ref().len() - 1 - age) % self.memory.as_ref().len();
+        self.memory.as_ref().get(index).copied()
     }
 
     /// Age zero is the most recently recorded sample. No wrapping
@@ -95,25 +95,25 @@ struct LiveGrain {
 /// GrainControl position is interpreted as age in captured frames,
 /// rather than an absolute source position. Positive increment moves
 /// forward in recorded time. Capture can be frozen independently.
-pub struct LivePool<'a, const N: usize> {
-    capture: Capture<'a>,
+pub struct LivePoolEngine<M, const N: usize> {
+    capture: CaptureEngine<M>,
     grains: [Option<LiveGrain>; N],
     frozen: bool,
 }
 
-impl<'a, const N: usize> LivePool<'a, N> {
-    pub fn new(memory: &'a mut [f32]) -> Option<Self> {
+impl<M: AsRef<[f32]> + AsMut<[f32]>, const N: usize> LivePoolEngine<M, N> {
+    pub fn new(memory: M) -> Option<Self> {
         if !(1..=64).contains(&N) {
             return None;
         }
         Some(Self {
-            capture: Capture::new(memory)?,
+            capture: CaptureEngine::new(memory)?,
             grains: [None; N],
             frozen: false,
         })
     }
 
-    pub fn capture(&self) -> &Capture<'_> {
+    pub fn capture(&self) -> &CaptureEngine<M> {
         &self.capture
     }
 
@@ -181,6 +181,10 @@ impl<'a, const N: usize> LivePool<'a, N> {
         Some([(left / N as f64) as f32, (right / N as f64) as f32])
     }
 }
+
+/// Borrowed-storage compatibility aliases for existing callers.
+pub type Capture<'a> = CaptureEngine<&'a mut [f32]>;
+pub type LivePool<'a, const N: usize> = LivePoolEngine<&'a mut [f32], N>;
 
 #[cfg(test)]
 mod tests {

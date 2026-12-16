@@ -1188,3 +1188,20 @@ Controls are frame-sampled except for the per-sample wet blend.
 Added memory accounting, registry metadata and streaming regression
 tests. No new dependencies, protected edits or qualification promotion.
 Compiled verification and synchronous FFT peak-cost tests remain pending.
+
+### Native effect adapter batch 8
+
+Five additional cartridges: live_grain_cloud, reverse_grain_cloud,
+capture_loop, lookahead_limiter and partitioned_convolution.
+Live grains use an eight-voice pool and a bounded mono recording history;
+forward/reverse selection is fixed by cartridge, with live density,
+duration, capture freeze and wet blend. Capture loop latches its length
+on freeze and uses an overlapping seam; it is not a file-backed sampler.
+The lookahead limiter retains its stereo-linked peak queue, with live
+ceiling/release and 128 samples of wet latency. Only fully wet operation
+enforces the sample-peak ceiling; no true-peak or aligned dry-path claim.
+Partitioned convolution uses an original sparse 1024-sample IR with
+64-sample buffering; external IR selection remains separate.
+Generic owned-buffer engines retain the existing borrowed aliases.
+Added registry, resource, capture, limiter and convolution tests.
+No dependency or protected harness changes. Compiled verification pending.

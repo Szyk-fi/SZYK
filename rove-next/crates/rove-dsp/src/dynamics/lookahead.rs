@@ -45,6 +45,16 @@ impl<const N: usize> Lookahead<N> {
         })
     }
 
+    /// Retain the peak queue and delay history during live control changes.
+    pub fn configure(&mut self, ceiling: f32, release: f32) -> bool {
+        if !(0.0001..=1.0).contains(&ceiling) || !(0.000001..=1.0).contains(&release) {
+            return false;
+        }
+        self.ceiling = ceiling;
+        self.release = f64::from(release);
+        true
+    }
+
     pub const fn latency(&self) -> usize {
         N
     }

@@ -1192,6 +1192,174 @@
           "unit": "linear"
         }
       ]
+    },
+    {
+      "variant": "LiveGrains",
+      "id": "live_grain_cloud",
+      "name": "Live Grain Cloud",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "density",
+          "name": "Grains per second",
+          "min": "2.0",
+          "max": "40.0",
+          "default": "18.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "duration",
+          "name": "Grain duration (ms)",
+          "min": "20.0",
+          "max": "120.0",
+          "default": "80.0",
+          "unit": "ms"
+        },
+        {
+          "id": "hold",
+          "name": "Freeze capture",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "ReverseGrains",
+      "id": "reverse_grain_cloud",
+      "name": "Reverse Grain Cloud",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "density",
+          "name": "Grains per second",
+          "min": "2.0",
+          "max": "40.0",
+          "default": "18.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "duration",
+          "name": "Grain duration (ms)",
+          "min": "20.0",
+          "max": "120.0",
+          "default": "80.0",
+          "unit": "ms"
+        },
+        {
+          "id": "hold",
+          "name": "Freeze capture",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "CaptureLoop",
+      "id": "capture_loop",
+      "name": "Capture Loop",
+      "category": "Granular & spectral",
+      "controls": [
+        {
+          "id": "length_ms",
+          "name": "Loop length (ms)",
+          "min": "40.0",
+          "max": "500.0",
+          "default": "250.0",
+          "unit": "ms"
+        },
+        {
+          "id": "speed",
+          "name": "Playback speed",
+          "min": "0.5",
+          "max": "2.0",
+          "default": "1.0",
+          "unit": "linear"
+        },
+        {
+          "id": "hold",
+          "name": "Freeze capture",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "Lookahead",
+      "id": "lookahead_limiter",
+      "name": "Lookahead Limiter",
+      "category": "Dynamics",
+      "controls": [
+        {
+          "id": "ceiling",
+          "name": "Sample peak ceiling",
+          "min": "0.05",
+          "max": "1.0",
+          "default": "1.0",
+          "unit": "linear"
+        },
+        {
+          "id": "release_ms",
+          "name": "Release (ms)",
+          "min": "5.0",
+          "max": "500.0",
+          "default": "80.0",
+          "unit": "ms"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "PartitionedConv",
+      "id": "partitioned_convolution",
+      "name": "Partitioned Convolution",
+      "category": "Delay & reverb",
+      "controls": [
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
     }
   ]
 }

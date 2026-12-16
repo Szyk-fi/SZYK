@@ -8,16 +8,16 @@ pub const MAX_PARTITIONS: usize = 256;
 
 /// Two equally sized spectral buffers: one for kernel partitions, one
 /// for the input spectrum history. Scratch and overlap are owned by the core.
-pub struct Partitioned<'a, const N: usize> {
-    kernels: &'a mut [Complex],
-    history: &'a mut [Complex],
+pub struct PartitionedEngine<M, const N: usize> {
+    kernels: M,
+    history: M,
     scratch: [Complex; N],
     tail: [f64; N],
     partitions: usize,
     write: usize,
 }
 
-impl<'a, const N: usize> Partitioned<'a, N> {
+impl<M: AsRef<[Complex]> + AsMut<[Complex]>, const N: usize> PartitionedEngine<M, N> {
     /// Returns the required length of EACH spectral storage buffer.
     /// A partition represents N/2 impulse-response coefficients.
     pub fn storage_len(impulse_len: usize) -> Option<usize> {
@@ -37,18 +37,19 @@ impl<'a, const N: usize> Partitioned<'a, N> {
     /// borrowed for the processor lifetime.
     pub fn new(
         impulse: &[f32],
-        kernels: &'a mut [Complex],
-        history: &'a mut [Complex],
+        mut kernels: M,
+        mut history: M,
     ) -> Option<Self> {
         let needed = Self::storage_len(impulse.len())?;
-        if kernels.len() != needed
-            || history.len() != needed
+        if kernels.as_ref().len() != needed
+            || history.as_ref().len() != needed
             || impulse.iter().any(|v| !(-1.0..=1.0).contains(v))
         {
             return None;
         }
 
         for (partition, source) in kernels
+            .as_mut()
             .as_chunks_mut::<N>()
             .0
             .iter_mut()
@@ -60,7 +61,7 @@ impl<'a, const N: usize> Partitioned<'a, N> {
             }
             transform(partition, false)?;
         }
-        history.fill(Complex::ZERO);
+        history.as_mut().fill(Complex::ZERO);
         Some(Self {
             kernels,
             history,
@@ -81,7 +82,7 @@ impl<'a, const N: usize> Partitioned<'a, N> {
 
     /// Preserve the impulse response while clearing all audio history.
     pub fn reset(&mut self) {
-        self.history.fill(Complex::ZERO);
+        self.history.as_mut().fill(Complex::ZERO);
         self.scratch.fill(Complex::ZERO);
         self.tail.fill(0.0);
         self.write = 0;
@@ -101,13 +102,14 @@ impl<'a, const N: usize> Partitioned<'a, N> {
         }
         transform(&mut self.scratch, false)?;
         self.history
+            .as_mut()
             .get_mut(self.write * N..(self.write + 1) * N)?
             .copy_from_slice(&self.scratch);
 
         self.scratch.fill(Complex::ZERO);
-        for (index, kernel) in self.kernels.as_chunks::<N>().0.iter().enumerate() {
+        for (index, kernel) in self.kernels.as_ref().as_chunks::<N>().0.iter().enumerate() {
             let frame = (self.write + self.partitions - index) % self.partitions;
-            let source = self.history.get(frame * N..(frame + 1) * N)?;
+            let source = self.history.as_ref().get(frame * N..(frame + 1) * N)?;
             for ((sum, sample), coefficient) in self.scratch.iter_mut().zip(source).zip(kernel) {
                 let product = sample.product(*coefficient);
                 sum.re += product.re;
@@ -129,6 +131,9 @@ impl<'a, const N: usize> Partitioned<'a, N> {
         Some(())
     }
 }
+
+/// Borrowed-storage compatibility alias.
+pub type Partitioned<'a, const N: usize> = PartitionedEngine<&'a mut [Complex], N>;
 
 #[cfg(test)]
 mod tests {

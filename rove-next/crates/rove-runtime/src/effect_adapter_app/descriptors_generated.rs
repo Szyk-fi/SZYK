@@ -43,4 +43,9 @@ pub(super) static DESCRIPTORS: &[Descriptor] = &[
     descriptor_for!(SpectralComp, 0, 1, 2),
     descriptor_for!(HarmonicMask, 0, 1, 2, 3),
     descriptor_for!(SpectralEcho, 0, 1, 2),
+    descriptor_for!(LiveGrains, 0, 1, 2, 3),
+    descriptor_for!(ReverseGrains, 0, 1, 2, 3),
+    descriptor_for!(CaptureLoop, 0, 1, 2, 3),
+    descriptor_for!(Lookahead, 0, 1, 2),
+    descriptor_for!(PartitionedConv, 0),
 ];

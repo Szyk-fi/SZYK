@@ -89,6 +89,8 @@ enum LibraryIndex {
             return ["Effects", "Dynamics"]
         case "multiband_expander":
             return ["Effects", "Dynamics"]
+        case "lookahead_limiter":
+            return ["Effects", "Dynamics"]
         case "harmonic_exciter":
             return ["Effects", "Distortion & modulation"]
         case "adaa_hard_clip":
@@ -133,6 +135,8 @@ enum LibraryIndex {
             return ["Effects", "Delay & reverb"]
         case "short_convolution":
             return ["Effects", "Delay & reverb"]
+        case "partitioned_convolution":
+            return ["Effects", "Delay & reverb"]
         case "pitch_octave_up":
             return ["Effects", "Granular & spectral"]
         case "pitch_octave_down":
@@ -152,6 +156,12 @@ enum LibraryIndex {
         case "harmonic_mask":
             return ["Effects", "Granular & spectral"]
         case "spectral_delay":
+            return ["Effects", "Granular & spectral"]
+        case "live_grain_cloud":
+            return ["Effects", "Granular & spectral"]
+        case "reverse_grain_cloud":
+            return ["Effects", "Granular & spectral"]
+        case "capture_loop":
             return ["Effects", "Granular & spectral"]
         // END GENERATED NATIVE EFFECT CATEGORIES
         case "stereo_delay", "stereo_reverb":

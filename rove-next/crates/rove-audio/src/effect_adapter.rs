@@ -23,6 +23,9 @@ use space::Space;
 mod frames;
 use frames::Frames;
 
+mod capture_effects;
+use capture_effects::CaptureEffects;
+
 mod multiband;
 use multiband::Bands;
 
@@ -42,6 +45,7 @@ enum Kernel {
     Delay(Option<Box<Delays>>),
     Space(Option<Box<Space>>),
     Frames(Option<Box<Frames>>),
+    Capture(Option<CaptureEffects>),
 }
 
 impl Kernel {
@@ -96,6 +100,11 @@ impl Kernel {
             | Effect::SpectralComp
             | Effect::HarmonicMask
             | Effect::SpectralEcho => Self::Frames(Frames::new(effect).map(Box::new)),
+            Effect::LiveGrains
+            | Effect::ReverseGrains
+            | Effect::CaptureLoop
+            | Effect::Lookahead
+            | Effect::PartitionedConv => Self::Capture(CaptureEffects::new(effect)),
         }
     }
 
@@ -174,6 +183,7 @@ impl Kernel {
             Self::Delay(kernel) => kernel.as_mut().map_or(input, |delay| delay.tick(input, p, rate)),
             Self::Space(kernel) => kernel.as_mut().map_or(input, |space| space.tick(input, p)),
             Self::Frames(kernel) => kernel.as_mut().map_or(input, |frames| frames.tick(input, p, rate)),
+            Self::Capture(kernel) => kernel.as_mut().map_or(input, |effect| effect.tick(input, p, rate)),
         }
     }
 }
@@ -191,7 +201,7 @@ pub struct Adapter {
 
 impl Adapter {
     pub fn native_buffer_bytes(effect: Effect) -> u64 {
-        (core::mem::size_of::<Self>() + Color::heap_bytes(effect) + Delays::heap_bytes(effect) + Space::heap_bytes(effect) + Frames::heap_bytes(effect))
+        (core::mem::size_of::<Self>() + Color::heap_bytes(effect) + Delays::heap_bytes(effect) + Space::heap_bytes(effect) + Frames::heap_bytes(effect) + CaptureEffects::heap_bytes(effect))
             as u64
     }
 
