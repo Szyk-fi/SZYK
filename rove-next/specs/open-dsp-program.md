@@ -538,3 +538,39 @@ environment, and numerical models are not compiled validation.
 Full harness, frequency-response sweeps, listening tests, streaming
 pitch-shift composition, runtime and cartridge registration remain
 outstanding.
+
+## Three-band dynamics, diffusion and spring-inspired reverb
+
+Added and exported original ROVE modules `dynamics/multiband.rs`
+and `reverb/diffusion.rs`.
+
+- Complementary three-band crossover: two parallel first-order
+  lowpass filters and difference bands, low/mid/high summing to
+  the sanitized original signal. Prepared coefficients, shallow
+  overlapping bands; not a fourth-order Linkwitz-Riley crossover.
+- Multiband: independent stereo-linked peak detection, compression,
+  attack/release smoothing and makeup gain for the three bands.
+  Compression ratios are linear-amplitude ratios, not dB slopes.
+  Output is not clipped and makeup gain requires headroom.
+- Diffuser: four serial integer-delay allpass stages with static
+  coefficients and caller-owned buffers. Near-unity impulse
+  energy; useful as a reverb input diffuser.
+- Spring: feedback echo with lowpass damping and three first-order
+  dispersive allpass stages. Bounded static feedback and prepared
+  controls; no measured spring impulse response, calibrated spring
+  dispersion or full modal model. This is a spring-inspired effect.
+
+Independent JavaScript numerical models passed 15 crossover
+configurations (122880 stereo frames, zero f32 reconstruction
+error in these cases), 48 dynamics configurations (maximum
+gain error 5.56e-15 versus closed form), nine diffusion impulse
+configurations (maximum energy deviation 4.78e-8), and 144
+spring feedback configurations (65536 samples each, worst peak
+in final 5536 samples 2.75e-9). Five Rust regressions added.
+These are independent reference-model results, not compiled
+Rust or listening evidence. No additional dependencies or
+harness policy changes. Local Rust tools remain unavailable;
+the connector does not expose a workflow dispatch operation.
+Full harness, CPU profiling, runtime registration and cartridge
+integration remain outstanding. Plate and shimmer reverbs remain
+future work.
