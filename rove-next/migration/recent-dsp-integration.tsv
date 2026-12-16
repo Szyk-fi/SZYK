@@ -32,6 +32,8 @@ modulation	clock	metro	sndkit	Metro	sample	none	unqualified
 modulation	clock	trigger-divider	sndkit	TriggerDivider	sample	none	unqualified
 modulation	envelope	exponential-ahr	soundpipe/envelopes	ExponentialAhr	sample	none	unqualified
 modulation	envelope	triggered-ahr	soundpipe/envelopes	Ahr	sample	none	unqualified
+modulation	mapping	exponential-map	sndkit/control	ExponentialMap	sample	inline	unqualified
+modulation	quantization	quantized-glide	sndkit/control	QuantizedGlide	sample	borrowed	unqualified
 modulation	random	jitter	sndkit/modulators	Jitter	sample	none	unqualified
 modulation	random	probability-gate	soundpipe	ProbabilityGate	sample	none	unqualified
 modulation	random	random-line	sndkit/modulators	RandomLine	sample	none	unqualified
@@ -73,3 +75,4 @@ synthesis	physical	reed-pipe	physical_excitation/coupled	ReedPipe	sample	borrowe
 synthesis	physical	water-drop	daisy/drip	Drip	sample	none	unqualified
 synthesis	voice	glottal-source	sndkit/vocal	Glottis	sample	none	unqualified
 synthesis	voice	oral-tract	sndkit/vocal	OralTract	sample	inline	unqualified
+synthesis	wavetable	floating-oscillator	sndkit/floating_oscillator	FloatingOscillator	sample	borrowed	unqualified
