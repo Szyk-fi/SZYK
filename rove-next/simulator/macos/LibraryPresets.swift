@@ -41,7 +41,8 @@ enum LibraryPresets {
                 detail: relative.joined(separator: " / "),
                 preview: LibraryPreview(symbol: "waveform", summary: "Saved sound for this cartridge release.",
                                         facts: ["Cartridge: " + id, "Release " + release],
-                                        action: "Load preset")))
+                                        action: "Load preset"),
+                presetSource: LibraryPresetSource(url: file, releaseKey: "cartridge:" + id + "@" + release)))
         }
         return result
     }
