@@ -20,11 +20,46 @@ struct LibraryRelease: Equatable {
     var filename: String { id + "-" + release + ".roveapp" }
 }
 
+/// Static runtime accounting. Zero known native bytes does not mean
+/// zero native allocation; the existing accounting is intentionally partial.
+struct LibraryResources: Equatable {
+    let reservedBytes: UInt64
+    let knownNativeBytes: UInt64
+    let instructionsPerFrame: Int
+    let audioInput: Bool
+    let audioOutput: Bool
+    let noteInput: Bool
+    let signalInputs: Int
+    let signalOutputs: Int
+    let controls: Int
+    let actions: Int
+
+    static func parse(_ rows: [[String]]) -> Self? {
+        guard rows.count == 1, let row = rows.first, row.count == 12,
+              row[0] == "resources", row[1] == "1",
+              let reserved = UInt64(row[2]), let native = UInt64(row[3]),
+              native <= reserved,
+              let instructions = Int(row[4]), (0...256).contains(instructions),
+              ["0", "1"].contains(row[5]), ["0", "1"].contains(row[6]),
+              ["0", "1"].contains(row[7]),
+              let inputs = Int(row[8]), (0...256).contains(inputs),
+              let outputs = Int(row[9]), (0...256).contains(outputs),
+              let controls = Int(row[10]), (0...256).contains(controls),
+              let actions = Int(row[11]), (0...32).contains(actions) else { return nil }
+        return Self(reservedBytes: reserved, knownNativeBytes: native,
+                    instructionsPerFrame: instructions, audioInput: row[5] == "1",
+                    audioOutput: row[6] == "1", noteInput: row[7] == "1",
+                    signalInputs: inputs, signalOutputs: outputs, controls: controls,
+                    actions: actions)
+    }
+}
+
 struct LibraryInspection {
     let domain: String
     let labels: [String: String]
     let values: [String: Double]
     let layout: CartridgePages
+    var resources: LibraryResources? = nil
 
     static func parse(descriptor: [[String]], ui: [[String]]) -> Self? {
         guard let first = descriptor.first, first.count == 2, first[0] == "domain",
@@ -110,9 +145,17 @@ enum LibraryPreviewWorker {
             let identity = [staged.path, release.id, release.release]
             let descriptor = try rows(runtime: runtime, args: ["preview", "describe"] + identity, folder: folder)
             let ui = try rows(runtime: runtime, args: ["preview", "ui"] + identity, folder: folder)
-            guard let inspection = LibraryInspection.parse(descriptor: descriptor, ui: ui) else {
+            guard var inspection = LibraryInspection.parse(descriptor: descriptor, ui: ui) else {
                 throw AuthorWorkerError.failed("Invalid cartridge preview descriptor")
             }
+            let resourceRows = try rows(runtime: runtime, args: ["preview", "resources"] + identity, folder: folder)
+            guard let resources = LibraryResources.parse(resourceRows),
+                  resources.controls == inspection.labels.count,
+                  resources.actions == inspection.layout.actions.count,
+                  resources.audioOutput == (inspection.domain == "audio") else {
+                throw AuthorWorkerError.failed("Invalid cartridge resource response")
+            }
+            inspection.resources = resources
             return inspection
         }
     }
