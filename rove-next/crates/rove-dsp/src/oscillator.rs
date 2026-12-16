@@ -1,4 +1,6 @@
-//! Phase-continuous, alias-reduced oscillators using polynomial BLEP correction.
+//! Phase-continuous oscillators, including polynomial BLEP and additive synthesis.
+
+pub mod additive;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Waveform {
