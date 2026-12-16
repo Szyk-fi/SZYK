@@ -1135,3 +1135,23 @@ shared partition/reset coverage, and neutral/active regression tests
 are updated. Existing source licenses remain intact; no new dependencies
 or protected harness changes. Compiled verification and qualification
 remain pending.
+
+### Native effect adapter batch 5
+
+Eight delay-family cartridges: sndkit_chorus, daisy_flanger,
+daisy_stereo_chorus, daisy_phaser, clock_delay, multi_tap_delay,
+comb_filter and stereo_decorrelator. Existing Daisy delay engines now
+accept generic mutable storage with borrowed compatibility aliases,
+allowing owned preallocated buffers without self-references or unsafe
+code. Phaser retains its single integer allpass stage, not a multistage
+analog emulation. Stereo chorus uses two independently swept mono-input
+engines with a stereo dry path. Clock delay uses an internal BPM pulse
+and continuous beat ratio, not transport or external clock sync.
+Multi-tap uses fixed 60/120/180 ms mono-fed stereo taps; the comb is
+a fractional-delay adaptation using the shared DelayCursor.
+All controls use bounded ranges, shared ramps and normalized modulation.
+Memory is conservatively sized for 192 kHz and accounted per effect;
+no buffer allocation occurs in the sample path. Added neutral and
+impulse-tail regression tests, registry and category metadata.
+No new dependencies, protected harness changes or license imports.
+Compiled verification and target qualification remain pending.

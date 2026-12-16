@@ -78,8 +78,8 @@ impl PhaserControl {
 /// A single swept allpass stage, with a damped delay target and
 /// delayed feedback. Feedback excitation and state writes are
 /// bounded by explicit saturation at the stage boundary.
-pub struct Phaser<'a> {
-    memory: &'a mut [f32],
+pub struct PhaserEngine<M> {
+    memory: M,
     cursor: DelayCursor,
     control: PhaserControl,
     phase: f64,
@@ -88,12 +88,12 @@ pub struct Phaser<'a> {
     previous: f32,
 }
 
-impl<'a> Phaser<'a> {
-    pub fn new(memory: &'a mut [f32], control: PhaserControl) -> Option<Self> {
-        if !(2..=16384).contains(&memory.len()) || control.delay(-1.0) > memory.len() as f64 {
+impl<M: AsRef<[f32]> + AsMut<[f32]>> PhaserEngine<M> {
+    pub fn new(mut memory: M, control: PhaserControl) -> Option<Self> {
+        if !(2..=16384).contains(&memory.as_ref().len()) || control.delay(-1.0) > memory.as_ref().len() as f64 {
             return None;
         }
-        memory.fill(0.0);
+        memory.as_mut().fill(0.0);
         Some(Self {
             memory,
             cursor: DelayCursor::default(),
@@ -106,11 +106,20 @@ impl<'a> Phaser<'a> {
     }
 
     pub fn reset(&mut self) {
-        self.cursor.reset(self.memory);
+        self.cursor.reset(self.memory.as_mut());
         self.phase = 0.0;
         self.direction = 1.0;
         self.delay = self.control.delay(0.0);
         self.previous = 0.0;
+    }
+
+    /// Retain the allpass state and LFO phase across validated changes.
+    pub fn configure(&mut self, control: PhaserControl) -> bool {
+        if control.delay(-1.0) > self.memory.as_ref().len() as f64 {
+            return false;
+        }
+        self.control = control;
+        true
     }
 
     pub fn tick(&mut self, input: f32) -> Option<f32> {
@@ -124,16 +133,19 @@ impl<'a> Phaser<'a> {
             self.direction = 1.0;
         }
         self.delay += c.slew * (c.delay(self.phase) - self.delay);
-        let tap = (self.delay as usize).clamp(1, self.memory.len());
+        let tap = (self.delay as usize).clamp(1, self.memory.as_ref().len());
         let dry = finite_sample(input).clamp(-1.0, 1.0);
         let excitation = (dry + c.feedback * self.previous).clamp(-1.0, 1.0);
-        let delayed = self.cursor.read(self.memory, tap)?;
+        let delayed = self.cursor.read(self.memory.as_ref(), tap)?;
         let write = (excitation + 0.3 * delayed).clamp(-2.0, 2.0);
-        self.cursor.write_sample(self.memory, write)?;
+        self.cursor.write_sample(self.memory.as_mut(), write)?;
         self.previous = finite_sample(delayed - 0.3 * write);
         Some(finite_sample((1.0 - c.mix) * dry + c.mix * self.previous))
     }
 }
+
+/// Borrowed-storage compatibility alias for existing callers.
+pub type Phaser<'a> = PhaserEngine<&'a mut [f32]>;
 
 #[cfg(test)]
 mod tests {

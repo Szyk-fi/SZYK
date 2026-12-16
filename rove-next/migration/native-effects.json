@@ -552,6 +552,286 @@
           "unit": "linear"
         }
       ]
+    },
+    {
+      "variant": "SndChorus",
+      "id": "sndkit_chorus",
+      "name": "Sndkit Chorus",
+      "category": "Delay & reverb",
+      "controls": [
+        {
+          "id": "rate",
+          "name": "Modulation rate (Hz)",
+          "min": "0.05",
+          "max": "8.0",
+          "default": "0.5",
+          "unit": "Hz"
+        },
+        {
+          "id": "depth",
+          "name": "Sweep depth",
+          "min": "0.0",
+          "max": "0.9",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "tone",
+          "name": "Wet damping",
+          "min": "0.0",
+          "max": "0.95",
+          "default": "0.2",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "DaisyFlanger",
+      "id": "daisy_flanger",
+      "name": "Daisy Flanger",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "rate",
+          "name": "Modulation rate (Hz)",
+          "min": "0.05",
+          "max": "8.0",
+          "default": "0.5",
+          "unit": "Hz"
+        },
+        {
+          "id": "depth",
+          "name": "Sweep depth",
+          "min": "0.0",
+          "max": "0.9",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "feedback",
+          "name": "Feedback",
+          "min": "-0.8",
+          "max": "0.8",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "DaisyChorus",
+      "id": "daisy_stereo_chorus",
+      "name": "Daisy Stereo Chorus",
+      "category": "Delay & reverb",
+      "controls": [
+        {
+          "id": "rate",
+          "name": "Modulation rate (Hz)",
+          "min": "0.05",
+          "max": "8.0",
+          "default": "0.5",
+          "unit": "Hz"
+        },
+        {
+          "id": "depth",
+          "name": "Sweep depth",
+          "min": "0.0",
+          "max": "0.9",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "feedback",
+          "name": "Feedback",
+          "min": "-0.8",
+          "max": "0.8",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "DaisyPhaser",
+      "id": "daisy_phaser",
+      "name": "Daisy Phaser",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "rate",
+          "name": "Modulation rate (Hz)",
+          "min": "0.05",
+          "max": "8.0",
+          "default": "0.5",
+          "unit": "Hz"
+        },
+        {
+          "id": "depth",
+          "name": "Sweep depth",
+          "min": "0.0",
+          "max": "0.9",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "feedback",
+          "name": "Feedback",
+          "min": "-0.7",
+          "max": "0.7",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "ClockEcho",
+      "id": "clock_delay",
+      "name": "Clock Delay",
+      "category": "Delay & reverb",
+      "controls": [
+        {
+          "id": "tempo",
+          "name": "Internal tempo (BPM)",
+          "min": "60.0",
+          "max": "180.0",
+          "default": "120.0",
+          "unit": "index"
+        },
+        {
+          "id": "ratio",
+          "name": "Beat fraction",
+          "min": "0.125",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "feedback",
+          "name": "Feedback",
+          "min": "-0.8",
+          "max": "0.8",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "MultiEcho",
+      "id": "multi_tap_delay",
+      "name": "Multi-tap Delay",
+      "category": "Delay & reverb",
+      "controls": [
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "CombDelay",
+      "id": "comb_filter",
+      "name": "Comb Filter",
+      "category": "Filters",
+      "controls": [
+        {
+          "id": "time_ms",
+          "name": "Delay (ms)",
+          "min": "0.1",
+          "max": "20.0",
+          "default": "4.0",
+          "unit": "ms"
+        },
+        {
+          "id": "feedforward",
+          "name": "Feedforward",
+          "min": "-1.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "feedback",
+          "name": "Feedback",
+          "min": "-0.8",
+          "max": "0.8",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "Decorrelate",
+      "id": "stereo_decorrelator",
+      "name": "Stereo Decorrelator",
+      "category": "Stereo imaging",
+      "controls": [
+        {
+          "id": "time_ms",
+          "name": "Delay (ms)",
+          "min": "1.0",
+          "max": "30.0",
+          "default": "12.0",
+          "unit": "ms"
+        },
+        {
+          "id": "amount",
+          "name": "Side amount",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
     }
   ]
 }

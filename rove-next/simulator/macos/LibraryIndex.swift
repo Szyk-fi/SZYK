@@ -77,6 +77,8 @@ enum LibraryIndex {
             return ["Effects", "Stereo imaging"]
         case "sine_auto_pan":
             return ["Effects", "Stereo imaging"]
+        case "stereo_decorrelator":
+            return ["Effects", "Stereo imaging"]
         case "transient_shaper":
             return ["Effects", "Dynamics"]
         case "noise_gate":
@@ -99,6 +101,10 @@ enum LibraryIndex {
             return ["Effects", "Distortion & modulation"]
         case "sine_ring_mod":
             return ["Effects", "Distortion & modulation"]
+        case "daisy_flanger":
+            return ["Effects", "Distortion & modulation"]
+        case "daisy_phaser":
+            return ["Effects", "Distortion & modulation"]
         case "morph_filter":
             return ["Effects", "Filters"]
         case "three_band_eq":
@@ -107,6 +113,16 @@ enum LibraryIndex {
             return ["Effects", "Filters"]
         case "vowel_morph":
             return ["Effects", "Filters"]
+        case "comb_filter":
+            return ["Effects", "Filters"]
+        case "sndkit_chorus":
+            return ["Effects", "Delay & reverb"]
+        case "daisy_stereo_chorus":
+            return ["Effects", "Delay & reverb"]
+        case "clock_delay":
+            return ["Effects", "Delay & reverb"]
+        case "multi_tap_delay":
+            return ["Effects", "Delay & reverb"]
         // END GENERATED NATIVE EFFECT CATEGORIES
         case "stereo_delay", "stereo_reverb":
             return ["Effects", "Delay & reverb"]

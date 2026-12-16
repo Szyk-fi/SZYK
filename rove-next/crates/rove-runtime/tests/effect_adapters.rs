@@ -156,3 +156,44 @@ fn color_effects_neutral_and_active() {
         assert!(changed, "{id} active");
     }
 }
+
+#[test]
+fn delay_effects_have_neutral_defaults_and_active_impulse_response() {
+    let registry = builtins::registry().expect("registry");
+    for id in [
+        "sndkit_chorus",
+        "daisy_flanger",
+        "daisy_stereo_chorus",
+        "daisy_phaser",
+        "clock_delay",
+        "multi_tap_delay",
+        "comb_filter",
+        "stereo_decorrelator",
+    ] {
+        let state = registry.defaults(id).expect("state");
+        let mut processor = registry.instantiate(&state).expect("processor");
+        processor.prepare(rove_sdk::TARGET).expect("prepare");
+        let (mut l, mut r) = ([0.25; 128], [-0.125; 128]);
+        processor.process(&mut l, &mut r);
+        assert_eq!((l, r), ([0.25; 128], [-0.125; 128]), "{id}");
+        for control in state.descriptor().controls {
+            assert!(processor.set_parameter(control.local_id, control.parameter.max));
+        }
+        processor.prepare(rove_sdk::TARGET).expect("active");
+        let mut tail = false;
+        for block in 0..800 {
+            let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
+            if block == 0 {
+                l[0] = 0.5;
+                r[0] = 0.5;
+            }
+            processor.process(&mut l, &mut r);
+            assert!(l.iter().chain(&r).all(|x| x.is_finite()), "{id}");
+            tail |= l.iter().skip(1).chain(r.iter().skip(1)).any(|x| x.abs() > 0.00001);
+            if block > 0 {
+                tail |= l[0].abs() > 0.00001 || r[0].abs() > 0.00001;
+            }
+        }
+        assert!(tail, "{id} missing impulse tail");
+    }
+}

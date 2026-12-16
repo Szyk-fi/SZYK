@@ -14,6 +14,9 @@ use rove_sdk::{AudioConfig, PrepareError, Processor};
 mod color;
 use color::Color;
 
+mod delays;
+use delays::Delays;
+
 mod multiband;
 use multiband::Bands;
 
@@ -30,6 +33,7 @@ enum Kernel {
     Expander(Option<Expander>),
     Bands(Option<Bands>),
     Color(Option<Color>),
+    Delay(Option<Box<Delays>>),
 }
 
 impl Kernel {
@@ -61,6 +65,14 @@ impl Kernel {
             | Effect::Tremolo
             | Effect::RingMod
             | Effect::AutoPan => Self::Color(Color::new(effect, rate)),
+            Effect::SndChorus
+            | Effect::DaisyFlanger
+            | Effect::DaisyChorus
+            | Effect::DaisyPhaser
+            | Effect::ClockEcho
+            | Effect::MultiEcho
+            | Effect::CombDelay
+            | Effect::Decorrelate => Self::Delay(Delays::new(effect, rate).map(Box::new)),
         }
     }
 
@@ -136,6 +148,7 @@ impl Kernel {
             }
             Self::Bands(kernel) => kernel.as_mut().map_or(input, |bands| bands.tick(input, p, rate)),
             Self::Color(kernel) => kernel.as_mut().map_or(input, |color| color.tick(input, p, rate)),
+            Self::Delay(kernel) => kernel.as_mut().map_or(input, |delay| delay.tick(input, p, rate)),
         }
     }
 }
@@ -153,7 +166,8 @@ pub struct Adapter {
 
 impl Adapter {
     pub fn native_buffer_bytes(effect: Effect) -> u64 {
-        (core::mem::size_of::<Self>() + Color::heap_bytes(effect)) as u64
+        (core::mem::size_of::<Self>() + Color::heap_bytes(effect) + Delays::heap_bytes(effect))
+            as u64
     }
 
     pub fn new(effect: Effect) -> Self {

@@ -20,4 +20,12 @@ pub(super) static DESCRIPTORS: &[Descriptor] = &[
     descriptor_for!(Tremolo, 0, 1),
     descriptor_for!(RingMod, 0, 1),
     descriptor_for!(AutoPan, 0, 1),
+    descriptor_for!(SndChorus, 0, 1, 2, 3),
+    descriptor_for!(DaisyFlanger, 0, 1, 2, 3),
+    descriptor_for!(DaisyChorus, 0, 1, 2, 3),
+    descriptor_for!(DaisyPhaser, 0, 1, 2, 3),
+    descriptor_for!(ClockEcho, 0, 1, 2, 3),
+    descriptor_for!(MultiEcho, 0),
+    descriptor_for!(CombDelay, 0, 1, 2, 3),
+    descriptor_for!(Decorrelate, 0, 1),
 ];

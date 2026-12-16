@@ -87,4 +87,47 @@ define_effects! {
         spec("rate", "Modulation rate (Hz)", 0.05, 20.0, 2.0, "Hz"),
         spec("depth", "Depth", 0.0, 1.0, 0.0, "linear"),
     ];
+    SndChorus, "sndkit_chorus", "Sndkit Chorus", [
+        spec("rate", "Modulation rate (Hz)", 0.05, 8.0, 0.5, "Hz"),
+        spec("depth", "Sweep depth", 0.0, 0.9, 0.5, "linear"),
+        spec("tone", "Wet damping", 0.0, 0.95, 0.2, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    DaisyFlanger, "daisy_flanger", "Daisy Flanger", [
+        spec("rate", "Modulation rate (Hz)", 0.05, 8.0, 0.5, "Hz"),
+        spec("depth", "Sweep depth", 0.0, 0.9, 0.5, "linear"),
+        spec("feedback", "Feedback", -0.8, 0.8, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    DaisyChorus, "daisy_stereo_chorus", "Daisy Stereo Chorus", [
+        spec("rate", "Modulation rate (Hz)", 0.05, 8.0, 0.5, "Hz"),
+        spec("depth", "Sweep depth", 0.0, 0.9, 0.5, "linear"),
+        spec("feedback", "Feedback", -0.8, 0.8, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    DaisyPhaser, "daisy_phaser", "Daisy Phaser", [
+        spec("rate", "Modulation rate (Hz)", 0.05, 8.0, 0.5, "Hz"),
+        spec("depth", "Sweep depth", 0.0, 0.9, 0.5, "linear"),
+        spec("feedback", "Feedback", -0.7, 0.7, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    ClockEcho, "clock_delay", "Clock Delay", [
+        spec("tempo", "Internal tempo (BPM)", 60.0, 180.0, 120.0, "index"),
+        spec("ratio", "Beat fraction", 0.125, 1.0, 0.5, "linear"),
+        spec("feedback", "Feedback", -0.8, 0.8, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    MultiEcho, "multi_tap_delay", "Multi-tap Delay", [
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    CombDelay, "comb_filter", "Comb Filter", [
+        spec("time_ms", "Delay (ms)", 0.1, 20.0, 4.0, "ms"),
+        spec("feedforward", "Feedforward", -1.0, 1.0, 0.5, "linear"),
+        spec("feedback", "Feedback", -0.8, 0.8, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    Decorrelate, "stereo_decorrelator", "Stereo Decorrelator", [
+        spec("time_ms", "Delay (ms)", 1.0, 30.0, 12.0, "ms"),
+        spec("amount", "Side amount", 0.0, 1.0, 0.0, "linear"),
+    ];
 }

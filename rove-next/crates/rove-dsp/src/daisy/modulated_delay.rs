@@ -63,20 +63,20 @@ impl Sweep {
 
 /// Caller-owned modulated delay. The original positive feedback
 /// recurrence is extended to allow negative feedback.
-pub struct Flanger<'a> {
-    memory: &'a mut [f32],
+pub struct FlangerEngine<M> {
+    memory: M,
     cursor: DelayCursor,
     control: Sweep,
     phase: f64,
     direction: f64,
 }
 
-impl<'a> Flanger<'a> {
-    pub fn new(memory: &'a mut [f32], control: Sweep) -> Option<Self> {
-        if !(2..=16384).contains(&memory.len()) || !control.fits(memory.len()) {
+impl<M: AsRef<[f32]> + AsMut<[f32]>> FlangerEngine<M> {
+    pub fn new(mut memory: M, control: Sweep) -> Option<Self> {
+        if !(2..=16384).contains(&memory.as_ref().len()) || !control.fits(memory.as_ref().len()) {
             return None;
         }
-        memory.fill(0.0);
+        memory.as_mut().fill(0.0);
         Some(Self {
             memory,
             cursor: DelayCursor::default(),
@@ -87,14 +87,14 @@ impl<'a> Flanger<'a> {
     }
 
     pub fn reset(&mut self) {
-        self.cursor.reset(self.memory);
+        self.cursor.reset(self.memory.as_mut());
         self.phase = 0.0;
         self.direction = 1.0;
     }
 
     /// Retains LFO phase. Smooth delay changes at the host boundary.
     pub fn configure(&mut self, control: Sweep) -> bool {
-        if !control.fits(self.memory.len()) {
+        if !control.fits(self.memory.as_ref().len()) {
             return false;
         }
         self.control = control;
@@ -113,10 +113,13 @@ impl<'a> Flanger<'a> {
         }
         let delay = 1.0 + c.base + self.phase * c.depth;
         let dry = finite_sample(input).clamp(-1.0, 1.0);
-        let wet = self.cursor.tick(self.memory, dry, delay, c.feedback)?;
+        let wet = self.cursor.tick(self.memory.as_mut(), dry, delay, c.feedback)?;
         Some(finite_sample((1.0 - c.mix) * dry + c.mix * wet))
     }
 }
+
+/// Borrowed-storage compatibility alias for existing callers.
+pub type Flanger<'a> = FlangerEngine<&'a mut [f32]>;
 
 /// Two independent modulated-delay engines and linear stereo panning.
 /// Uses the DaisySP chorus mixing convention with a factor of one half.
