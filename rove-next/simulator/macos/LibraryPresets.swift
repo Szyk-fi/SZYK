@@ -4,10 +4,8 @@ import Foundation
 /// existing runtime decoder still validates the complete file on Load.
 enum LibraryPresets {
     static func compatible(_ data: Data, id: String, release: String) -> Bool {
-        guard let text = String(data: data, encoding: .utf8) else { return false }
-        let lines = text.split(separator: "\n", maxSplits: 3, omittingEmptySubsequences: false)
-        return lines.count == 4 && lines[0] == "ROVE-CARTRIDGE-PRESET 1"
-            && lines[1] == "id " + id && lines[2] == "release " + release
+        let header = "ROVE-CARTRIDGE-PRESET 1\nid " + id + "\nrelease " + release + "\n"
+        return data.count > header.utf8.count && data.starts(with: header.utf8)
     }
 
     /// The lab's preset directory is user-owned. Never follow symlinks, and
