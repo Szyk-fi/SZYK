@@ -14,9 +14,11 @@ struct PlaitsLayerPicker: View {
                 .font(.caption).foregroundStyle(.secondary)
             Stepper("Layers: \(count)", value: $count, in: 1...3)
             ForEach(0..<count, id: \.self) { i in
-                Picker("Layer \(i + 1)", selection: $choices[i]) {
-                    ForEach(slots) { slot in Text(slot.title).tag(slot.id) }
-                }
+                LibraryPicker(label: "Layer \(i + 1)", choices: slots.map { slot in
+                    LibraryChoice(value: slot.id, title: slot.title,
+                                  path: Array(LibraryIndex.engine(slot.engine ?? "").dropFirst()),
+                                  detail: "Slot " + slot.id)
+                }, selection: $choices[i].librarySelection, allowsClear: false)
             }
             Text("LAYERS → TEXTURE → MORPH → SPECTRAL → MASTER")
                 .font(.system(size: 11, design: .monospaced))
