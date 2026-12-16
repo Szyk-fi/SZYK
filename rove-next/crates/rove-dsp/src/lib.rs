@@ -12,6 +12,7 @@ pub mod beads;
 pub mod biquad;
 pub mod braids;
 pub mod clouds;
+pub mod daisy;
 pub mod delay;
 pub mod dynamics;
 pub mod elements;
