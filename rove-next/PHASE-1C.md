@@ -17,8 +17,8 @@ is required for simulator functional acceptance.
 | 8 | Tides 1 | Original function generator | Distinguish original modes from Tides 2 |
 | 9 | Stages | Segment envelopes, LFO and sequence | Segment Lab candidate: source phase-warp law and six programmable segments; remaining upstream single-segment, clock and patch modes pending |
 | 10 | Peaks | LFO, envelope, percussion | Dual Motion candidate: five fixed-point free-running LFO kernels and independent resets; synced modes, envelopes and percussion pending |
-| 11 | Marbles | Generative gates and CV | Port correlated randomness, clock and quantization |
-| 12 | Frames | Keyframe modulation and mixing | Port interpolation and modulation |
+| 11 | Marbles | Generative gates and CV | Random Motion candidate: original random-loop mutation and three gate masks; complete X distributions, timing and other gate models pending |
+| 12 | Frames | Keyframe modulation and mixing | Frame Morph candidate: 64-keyframe DSP, eight editable cartridge slots and all six easing curves; full editor, mixer and DAC response pending |
 | 13 | Streams | Dynamics and analog control modeling | Port detector/response modes |
 | 14 | Yarns | MIDI/CV, arpeggiation and sequencing | Port state and timing into shared transport |
 | Review | Branches, Edges, Grids | Gate routing, chiptune, percussion patterns | GPL source distribution review before incorporation |
@@ -114,3 +114,23 @@ level. Original clock predictor, envelope and percussion modes remain.
 
 All five are registered native cartridge candidates with regression tests;
 none is certified by an exact-revision build or simulator acceptance yet.
+
+## Frame Morph and Random Motion candidates
+
+Frame Morph retains the four original 1025-entry Frames easing tables,
+with six interpolation modes and a bounded sorted 64-keyframe DSP bank.
+The first native cartridge exposes eight editable slots, four CV outputs,
+position modulation and per-channel curve selection. Duplicate timestamps
+replace earlier slots; the exact endpoints are preserved. Expanded bank
+editing, audio mixing, hardware VCA/DAC response and full parity remain.
+
+Random Motion adapts the Marbles 16-value random loop mutation rule and
+three source Bernoulli gate masks, with independent deterministic gate and
+CV streams. It exposes internal/external clock, reset, three trigger outputs,
+three held CV outputs, loop length, bias, scatter, CV correlation and uniform
+quantization. CV mapping and clock scheduling are ROVE choices, not the
+original X beta distributions, musical scales, divider/cluster/drum/Markov
+models, jitter or ramp extraction. Both new candidates have native schema,
+resource accounting and regression tests; compilation and acceptance remain
+pending. Previous CI 49656342830 failed on both platforms; no logs or artifacts
+were retrievable through the available GitHub interface.
