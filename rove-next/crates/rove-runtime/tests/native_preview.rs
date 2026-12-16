@@ -10,6 +10,7 @@ fn native_preview_typechecks_against_macos_sdk() {
         .arg(source.with_file_name("LibraryBrowser.swift"))
         .arg(source.with_file_name("LibraryPreviewWorker.swift"))
         .arg(source.with_file_name("LibraryPreviewSheet.swift"))
+        .arg(source.with_file_name("LibraryPresets.swift"))
         .arg(source.with_file_name("LiveAudio.swift"))
         .arg(source.with_file_name("PerformanceState.swift"))
         .arg(source.with_file_name("MidiInput.swift"))
@@ -277,6 +278,7 @@ fn native_library_index_preserves_endpoint_and_release_identity() {
         .args(["swiftc", "-parse-as-library"])
         .arg(source.join("LibraryIndex.swift"))
         .arg(source.join("LibraryIndexTests.swift"))
+        .arg(source.join("LibraryPresets.swift"))
         .arg("-o")
         .arg(&binary)
         .output()
@@ -299,7 +301,6 @@ fn native_library_index_preserves_endpoint_and_release_identity() {
         String::from_utf8_lossy(&result.stderr)
     );
 }
-
 
 #[cfg(target_os = "macos")]
 #[test]
