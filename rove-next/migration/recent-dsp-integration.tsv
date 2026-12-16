@@ -36,7 +36,9 @@ modulation	trigger	threshold	sndkit	Threshold	sample	none	unqualified
 modulation	trigger	timed-gate	soundpipe	TimedGate	sample	none	unqualified
 modulation	trigger	trigger-counter	soundpipe	TriggerCounter	sample	none	unqualified
 modulation	trigger	trigger-switch	soundpipe	TriggerSwitch	sample	none	unqualified
+sampling	capture	rolling-capture	granular/live	Capture	sample	borrowed	unqualified
 sampling	conversion	sinc-resampler	resample	SincTable	offline	inline	unqualified
+sampling	loop	loop-player	granular/loop_player	LoopPlayer	sample	borrowed	unqualified
 spectral	analysis	flux-detector	spectral/transient	FluxDetector	frame	inline	unqualified
 spectral	analysis	phase-tracker	spectral/phase	PhaseTracker	frame	inline	unqualified
 spectral	delay	spectral-delay	spectral/texture	SpectralDelay	frame	borrowed	unqualified
@@ -53,7 +55,9 @@ spectral	texture	spectral-morph	spectral/effects	morph	frame	borrowed	unqualifie
 spectral	time	phase-vocoder	spectral/vocoder	Vocoder	hop	inline	unqualified
 synthesis	additive	additive-oscillator	oscillator/additive	Additive	sample	inline	unqualified
 synthesis	fm	wavetable-fm	sndkit/modulators	FmPair	sample	borrowed	unqualified
+synthesis	granular	grain-cloud	granular/cloud	Cloud	sample	borrowed	unqualified
 synthesis	granular	grain-pool	granular	GrainPool	sample	borrowed	unqualified
+synthesis	granular	live-grain-pool	granular/live	LivePool	sample	borrowed	unqualified
 synthesis	percussion	collision-shaker	physical_excitation/shaker	Shaker	sample	inline	unqualified
 synthesis	percussion	struck-modal-body	modal/struck	StruckBody	sample	inline	unqualified
 synthesis	physical	bowed-string	physical_excitation/coupled	BowedString	sample	borrowed	unqualified
