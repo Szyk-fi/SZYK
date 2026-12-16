@@ -2,6 +2,7 @@
 pub mod analysis;
 pub mod braids_instrument;
 pub mod capture;
+pub mod classic_tide;
 pub mod compressor;
 pub mod cross_mod;
 pub mod diffusion;
