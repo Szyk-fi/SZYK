@@ -130,4 +130,11 @@ define! {
         spec("curve", "Concave / convex blend", -1.0, 1.0, 0.0, "linear"),
         spec("amount", "Output scale", 0.0, 1.0, 1.0, "linear"),
     ];
+    Track, "cv_track_hold", "CV Track and Hold", [
+        spec("amount", "Output scale", 0.0, 1.0, 1.0, "linear"),
+    ];
+    Smooth, "cv_portamento", "CV Portamento", [
+        spec("half_time", "Half time (ms)", 0.0, 2000.0, 50.0, "ms"),
+        spec("amount", "Output scale", 0.0, 1.0, 1.0, "linear"),
+    ];
 }

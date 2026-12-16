@@ -1291,3 +1291,16 @@ linear-to-shaped blending, bipolar symmetry and live output scaling.
 Reset does not rebuild or allocate the stateless table. Existing generic
 MIDI and signal regression sweeps include the three new cartridges;
 curve endpoint and monotonicity tests added. Compile verification pending.
+
+### CV conditioning and preparation audit
+
+Two Soundpipe-backed control cartridges, CV Track and Hold and CV
+Portamento, add gated tracking and half-time smoothing. The pole is
+recomputed only when the time control or sample rate changes. Tests
+cover tracking, reset, instantaneous response and three-rate half-time.
+The effect adapter now rejects failed kernel initialization instead of
+reporting success with a silent dry fallback. Fixed the plate test's
+borrowed diffuser import and exact zero-wet bypass for delay effects
+with finite above-unity input. These are source-level corrections;
+compiled validation remains pending. No new dependencies or harness
+policy changes.

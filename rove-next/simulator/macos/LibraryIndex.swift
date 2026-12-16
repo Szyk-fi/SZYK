@@ -250,7 +250,7 @@ enum LibraryIndex {
             return ["Modulation", "Random, CV & utilities"]
         case "quantized_glide":
             return ["Modulation", "Random, CV & utilities"]
-        case "exponential_cv_map":
+        case "exponential_cv_map", "cv_track_hold", "cv_portamento":
             return ["Modulation", "Random, CV & utilities"]
         case "sndkit_clock", "yarns_chord":
             return ["Sequencing", "Clock & arpeggiation"]

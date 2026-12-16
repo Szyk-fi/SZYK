@@ -130,7 +130,8 @@ impl Delays {
 
     pub(super) fn tick(&mut self, input: [f32; 2], p: [f32; 4], rate: f32) -> [f32; 2] {
         let [a, b, c, d] = p;
-        let mut output = input.map(|v| finite_sample(v).clamp(-1.0, 1.0));
+        let dry_input = input.map(finite_sample);
+        let mut output = dry_input.map(|v| v.clamp(-1.0, 1.0));
         match self {
             Self::Chorus(channels) => {
                 let base = f64::from(rate) * 0.015;
@@ -203,6 +204,16 @@ impl Delays {
                 output = engine.tick(buffer, l, r, delay, b).unwrap_or(output);
             }
         }
-        output.map(finite_sample)
+        // A zero wet setting is transparent even for finite signals above unity.
+        let mix = match self {
+            Self::Multi(_) => a,
+            Self::Decor(_) => b,
+            _ => d,
+        };
+        if mix == 0.0 {
+            dry_input
+        } else {
+            output.map(finite_sample)
+        }
     }
 }

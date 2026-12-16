@@ -137,7 +137,8 @@ fn hadamard(mut data: [f64; 8]) -> [f64; 8] {
 
 #[cfg(test)]
 mod tests {
-    use super::{hadamard, Control, Diffuser, Plate};
+    use super::{hadamard, Control, Plate};
+    use crate::reverb::diffusion::Diffuser;
 
     #[test]
     fn orthogonal_feedback_preserves_energy() {

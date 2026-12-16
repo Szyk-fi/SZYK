@@ -4,7 +4,7 @@ use rove_dsp::{
     bastl::{self, swing::{Control as SwingControl, Swing}, Feed, Sequencer},
     plinky::{Direction, RandomArp, Traversal},
     sndkit::{control::{ExponentialMap, QuantizedGlide}, Crossing, Threshold},
-    soundpipe::{sequence::Increment, TriggerSwitch},
+    soundpipe::{sequence::Increment, Port as Smoother, TrackHold, TriggerSwitch},
 };
 use rove_sdk::signal::{Kind, Port};
 
@@ -18,6 +18,7 @@ const BOUNDARY: Port = Port { id: "boundary", kind: Kind::Trigger };
 const NEXT: Port = Port { id: "next_cv", kind: Kind::Cv };
 
 const VALUE_INPUTS: [Port; 2] = [VALUE, RESET];
+const TRACK_INPUTS: [Port; 3] = [VALUE, Port { id: "track", kind: Kind::Gate }, RESET];
 const GLIDE_INPUTS: [Port; 3] = [VALUE, PHASE, RESET];
 const SWITCH_INPUTS: [Port; 4] = [CLOCK, FIRST, SECOND, RESET];
 const INCREMENT_INPUTS: [Port; 3] = [UP, DOWN, RESET];
@@ -29,7 +30,8 @@ pub(super) fn inputs(kind: ControlKind) -> Option<&'static [Port]> {
     Some(match kind {
         ControlKind::Swing | ControlKind::Pattern | ControlKind::KastleSeq
         | ControlKind::Traversal | ControlKind::RandomArp => &CLOCKED,
-        ControlKind::Threshold | ControlKind::Curve => &VALUE_INPUTS,
+        ControlKind::Threshold | ControlKind::Curve | ControlKind::Smooth => &VALUE_INPUTS,
+        ControlKind::Track => &TRACK_INPUTS,
         ControlKind::Switch => &SWITCH_INPUTS,
         ControlKind::Increment => &INCREMENT_INPUTS,
         ControlKind::Glide => &GLIDE_INPUTS,
@@ -43,7 +45,8 @@ pub(super) fn outputs(kind: ControlKind) -> Option<&'static [Port]> {
         ControlKind::KastleSeq => &SEQ_OUTPUTS,
         ControlKind::Traversal => &TRAVERSE_OUTPUTS,
         ControlKind::RandomArp => &ARP_OUTPUTS,
-        ControlKind::Switch | ControlKind::Increment | ControlKind::Glide | ControlKind::Curve => &CV,
+        ControlKind::Switch | ControlKind::Increment | ControlKind::Glide | ControlKind::Curve
+        | ControlKind::Track | ControlKind::Smooth => &CV,
         _ => return None,
     })
 }
@@ -59,6 +62,8 @@ pub(super) enum Extra {
     Increment(Increment, bool),
     Glide(QuantizedGlide<'static>),
     Curve(Box<ExponentialMap>),
+    Track(TrackHold),
+    Smooth(Smoother, f32, u32),
 }
 
 fn feed(value: f32) -> Feed {
@@ -106,6 +111,8 @@ impl Extra {
             ControlKind::Increment => Self::Increment(Increment::new(-1.0, 1.0, a, 0.0)?, false),
             ControlKind::Glide => Self::Glide(QuantizedGlide::new(&STEPS)?),
             ControlKind::Curve => Self::Curve(Box::new(ExponentialMap::new(4.0)?)),
+            ControlKind::Track => Self::Track(TrackHold::default()),
+            ControlKind::Smooth => Self::Smooth(Smoother::new(0.0)?, -1.0, 0),
             _ => return None,
         })
     }
@@ -182,6 +189,23 @@ impl Extra {
                 *down_high = high;
                 engine.set_step(a);
                 *out = engine.tick(if clock == falling_step { 0.0 } else if clock { 1.0 } else { -1.0 });
+            }
+            (Self::Track(engine), [value, gate, _], [out]) => {
+                *out = engine.tick(Kind::Gate.sanitize(*gate), Kind::Cv.sanitize(*value)) * a;
+            }
+            (Self::Smooth(engine, previous, previous_rate), [value, _], [out]) => {
+                if a != *previous || rate != *previous_rate {
+                    let samples = f64::from(a) * f64::from(rate) / 1000.0;
+                    let pole = if samples == 0.0 {
+                        0.0
+                    } else {
+                        (0.5_f64.powf(1.0 / samples) as f32).min(1.0 - f32::EPSILON)
+                    };
+                    engine.set_pole(pole);
+                    *previous = a;
+                    *previous_rate = rate;
+                }
+                *out = engine.tick(Kind::Cv.sanitize(*value)) * b;
             }
             (Self::Curve(engine), [value, _], [out]) => {
                 let value = Kind::Cv.sanitize(*value);

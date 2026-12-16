@@ -114,6 +114,22 @@ impl Kernel {
         }
     }
 
+    fn ready(&self) -> bool {
+        match self {
+            Self::MorphFilter(kernel) => kernel.is_some(),
+            Self::Gate(kernel) => kernel.is_some(),
+            Self::Expander(kernel) => kernel.is_some(),
+            Self::Bands(kernel) => kernel.is_some(),
+            Self::Color(kernel) => kernel.is_some(),
+            Self::Delay(kernel) => kernel.is_some(),
+            Self::Space(kernel) => kernel.is_some(),
+            Self::Frames(kernel) => kernel.is_some(),
+            Self::SpectralPair(kernel) => kernel.is_some(),
+            Self::Capture(kernel) => kernel.is_some(),
+            _ => true,
+        }
+    }
+
     fn tick(&mut self, input: [f32; 2], p: [f32; 4], rate: f32) -> [f32; 2] {
         let [l, r] = input;
         let [a, b, c, d] = p;
@@ -233,8 +249,12 @@ impl Processor for Adapter {
         if !(8000..=192000).contains(&config.sample_rate) || config.max_frames == 0 {
             return Err(PrepareError::InvalidConfig);
         }
+        let kernel = Kernel::new(self.effect, config.sample_rate);
+        if !kernel.ready() {
+            return Err(PrepareError::InvalidConfig);
+        }
         self.rate = config.sample_rate;
-        self.kernel = Kernel::new(self.effect, self.rate);
+        self.kernel = kernel;
         self.ramps = self.base.map(Ramp::new);
         self.offsets.fill(0.0);
         Ok(())
