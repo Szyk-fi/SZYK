@@ -1,8 +1,10 @@
 //! Original ROVE radix-2 FFT and spectral frame utilities.
 //! No allocator, platform math dependency, or third-party FFT implementation.
 
+pub mod convolution;
 pub mod effects;
 pub mod stft;
+pub mod texture;
 
 pub const MAX_FFT: usize = 4096;
 const MAX_COMPONENT: f64 = 1.0e12;
