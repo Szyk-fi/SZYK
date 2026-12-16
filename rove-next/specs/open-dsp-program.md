@@ -498,3 +498,43 @@ requirements or harness changes. Cargo/rustc/rustfmt are unavailable
 in the current environment. Compiled harness, UI/runtime integration,
 transient listening tests, independent pitch shifting and device
 performance remain outstanding.
+
+## Rational resampling, stereo imaging and transient shaping
+
+Added and exported original ROVE modules `resample.rs`, `stereo.rs`
+and `dynamics/transient.rs`.
+
+- SincTable: prepared 32-tap Blackman-windowed sinc filter, 129 phase
+  rows and linear phase-table interpolation. Rates 8–192 kHz, with
+  conversion ratios limited to 1:4 through 4:1. Integer-rational
+  positioning ensures independent output chunks agree, and downsampling
+  lowers the cutoff. Finite borrowed source, zero-padded boundaries,
+  no streaming FIFO. No unity-rate bypass; even equal-rate conversion
+  has a lowpass response. Output can overshoot and requires headroom.
+  This is the resampling stage for eventual independent pitch shifting,
+  not a fully connected pitch-shift effect.
+- Width: smoothed mid-side width in 0–2 with unchanged mono sum.
+- Decorrelator: opposite-polarity delayed mid added to the side signal,
+  preserving the mono sum up to output rounding; not binaural audio.
+- Crossfeed: symmetric one-pole filtered opposite-channel headphone
+  crossfeed, not HRTF processing. No localization claim.
+- TransientShaper: linked stereo rectified fast/slow envelope
+  followers with separate signed onset/body gain, bounded common gain
+  in 0–2. Sample-domain heuristic, not a compressor or true-peak limiter.
+
+Independent JavaScript numerical models passed ten conversion
+ratios, 1290 phase-row DC normalization checks (maximum error
+1.12e-15), exact chunk independence, low-frequency sinusoidal
+gain error at most 0.000372 and worst tested input-Nyquist
+stopband peak 0.000383 on downsampling. These are isolated tone
+checks, not a full passband/stopband characterization. Mid-side
+mono compatibility checked 20480 frames (maximum sum error
+1.50e-7); crossfeed symmetry and bounds checked 49152 frames;
+81 transient control combinations maintained gain bounds.
+Eight Rust regression tests added, including decorrelation
+impulse and stereo linking. No new dependencies or harness policy
+changes. Rust toolchain remains unavailable in the current
+environment, and numerical models are not compiled validation.
+Full harness, frequency-response sweeps, listening tests, streaming
+pitch-shift composition, runtime and cartridge registration remain
+outstanding.
