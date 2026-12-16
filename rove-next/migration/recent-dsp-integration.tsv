@@ -13,6 +13,9 @@ effects	dynamics	multiband-expander	dynamics/gate	MultibandExpander	sample	none	
 effects	dynamics	sidechain-gate	dynamics/gate	Gate	sample	none	unqualified
 effects	dynamics	three-band-crossover	dynamics/multiband	Crossover	sample	none	unqualified
 effects	dynamics	transient-shaper	dynamics/transient	TransientShaper	sample	none	unqualified
+effects	modulation	daisy-flanger	daisy/modulated_delay	Flanger	sample	borrowed	unqualified
+effects	modulation	daisy-phaser	daisy/phaser	Phaser	sample	borrowed	unqualified
+effects	modulation	daisy-stereo-chorus	daisy/modulated_delay	StereoChorus	sample	borrowed	unqualified
 effects	pitch	pitch-shifter	pitch_shift	PitchShift	sample	borrowed	unqualified
 effects	reverb	diffuser	reverb/diffusion	Diffuser	sample	borrowed	unqualified
 effects	reverb	plate-inspired	reverb/plate	Plate	sample	borrowed	unqualified
@@ -62,6 +65,7 @@ synthesis	fm	wavetable-fm	sndkit/modulators	FmPair	sample	borrowed	unqualified
 synthesis	granular	grain-cloud	granular/cloud	Cloud	sample	borrowed	unqualified
 synthesis	granular	grain-pool	granular	GrainPool	sample	borrowed	unqualified
 synthesis	granular	live-grain-pool	granular/live	LivePool	sample	borrowed	unqualified
+synthesis	noise	daisy-particle	daisy/particle	Particle	sample	inline	unqualified
 synthesis	percussion	collision-shaker	physical_excitation/shaker	Shaker	sample	inline	unqualified
 synthesis	percussion	struck-modal-body	modal/struck	StruckBody	sample	inline	unqualified
 synthesis	physical	bowed-string	physical_excitation/coupled	BowedString	sample	borrowed	unqualified
