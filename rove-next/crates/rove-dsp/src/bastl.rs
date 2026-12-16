@@ -26,6 +26,7 @@ SOFTWARE.
 //! revision a4a7a0451038bc4ed4719f46573c3eff92e7c7ce.
 //! Hardware-independent trigger and CV sequencing; no PWM or IO.
 
+pub mod rungler;
 pub mod swing;
 
 use crate::stmlib::Random;
