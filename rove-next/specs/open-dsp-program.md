@@ -724,3 +724,47 @@ symbols were located by text inspection. No dependencies or harness
 policy changes. The owner's Mac validation remains pending; these
 reference checks do not substitute for Rust compilation, full
 harness, listening tests or runtime qualification.
+
+## Coupled waveguide and struck/collision percussion
+
+Added original ROVE modules `physical_excitation/coupled.rs`,
+`physical_excitation/shaker.rs` and `modal/struck.rs`. Reuse
+the existing bow friction approximation, delay cursor, modal
+bank, state-variable filter and deterministic random generator.
+
+- BowedString: a causal, single-round-trip delay with friction
+  driven by relative bow speed and a normalized velocity proxy.
+  Pressure, reflection loss and damping; bounded write amplitude.
+  Not a two-directional string solver, and sustained periodic
+  oscillation, pitch calibration and bow-position behavior are
+  not established.
+- ReedPipe: negative reflection and a closing-reed pressure-flow
+  approximation with breath, stiffness and externally supplied
+  noise. The half-round-trip-clock fundamental is nominal;
+  musical self-oscillation and tuning require further validation.
+- StruckBody: reusable modal percussion voice with membrane-
+  inspired and metal-bar-inspired inharmonic mode layouts,
+  brightness and Q controls, high-partial omission, additive
+  retriggering and separate modal group outputs. Uses approximate
+  frequency ratios and existing modal filter tuning. No calibrated
+  membrane or bar geometry, nor measured impulse response.
+- Shaker: seeded stochastic collision impulses into an SVF body,
+  with bounded additive excitation energy and adjustable expected
+  event rate and decay. Not a particle trajectory simulation.
+
+Independent JavaScript numerical models checked 108 bowed-string
+and 108 reed-pipe configurations (3538944 sample steps each);
+both remained finite and within unity. High-reflection and
+long-delay settings retained significant late energy within the
+32768-sample observation window, so short release is not claimed.
+72 modal configurations (2359296 samples) remained finite and
+produced nonzero strikes; low-frequency high-Q cases retained
+long tails. 54 shaker configurations (3538944 steps) were bounded
+and deterministic, with zero late-tail output in the tested cases.
+These are model checks, not Rust execution or evidence of acoustic
+realism. Six Rust regressions added. All four public source
+declarations located and entered in the 62-entry unqualified
+integration inventory. No new dependencies or harness changes.
+The owner's isolated Mac validation is pending; no local Rust
+toolchain was found. Runtime registration and sonic qualification
+remain gated on compiled validation.
