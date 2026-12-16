@@ -26,6 +26,7 @@ pub mod fm_store;
 mod foundry_app;
 mod foundry_lanes_app;
 mod foundry_spatial_app;
+mod frames_app;
 pub mod gpu_budget;
 mod grain_app;
 pub mod host_transport;
