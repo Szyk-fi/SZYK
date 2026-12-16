@@ -528,7 +528,6 @@ struct SessionStudio: View {
     @State private var modFrom: ModPort?
     @State private var modTo: ModPort?
     @State private var modDepth = 1.0
-    @State private var search = ""
     @State private var checkpoint = "session"
     @State private var handDistance = 250.0
     @State private var handTarget: ModPort?
@@ -649,22 +648,13 @@ struct SessionStudio: View {
             if !model.deploymentStatus.isEmpty {
                 Text(model.deploymentStatus).font(.caption).foregroundStyle(.secondary)
             }
-            TextField("Search cartridges", text: $search)
-            LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(model.tiles.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)
-                    || $0.id.localizedCaseInsensitiveContains(search) }, id: \.releaseKey) { tile in
-                    Button {
-                        model.send("launch \(tile.id) \(tile.release)")
-                        surface = .controls
-                    } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Image(systemName: tile.symbol).font(.system(size: 28)).foregroundStyle(.cyan)
-                            Text(tile.title).font(.headline)
-                            Text("v\(tile.release)").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
-                        .padding(10).background(Color(white: 0.09))
-                    }.buttonStyle(.plain)
+            LibraryBrowser(choices: model.tiles.map { tile in
+                LibraryChoice(value: tile.releaseKey, title: tile.title,
+                              path: LibraryIndex.engine(tile.engine), detail: "v" + tile.release)
+            }) { key in
+                if let tile = model.tiles.first(where: { $0.releaseKey == key }) {
+                    model.send("launch \(tile.id) \(tile.release)")
+                    surface = .controls
                 }
             }.disabled(!model.running || model.busy || (model.system.map { $0.open >= $0.instanceLimit } ?? false))
         }
@@ -933,18 +923,10 @@ struct SessionStudio: View {
         if let mods = model.modulations {
             Divider()
             Text("CV / MODULATION").font(.headline)
-            Picker("CV source", selection: $modFrom) {
-                Text("Select CV output").tag(nil as ModPort?)
-                ForEach(mods.sources, id: \.self) { p in
-                    Text(endpointTitle(p.instance) + " / " + p.name).tag(Optional(p))
-                }
-            }
-            Picker("Parameter", selection: $modTo) {
-                Text("Select live control").tag(nil as ModPort?)
-                ForEach(mods.targets, id: \.self) { p in
-                    Text(endpointTitle(p.instance) + " / " + p.name).tag(Optional(p))
-                }
-            }
+            LibraryPicker(label: "CV source", choices: portChoices(mods.sources, parameters: false),
+                          selection: $modFrom)
+            LibraryPicker(label: "Parameter", choices: portChoices(mods.targets, parameters: true),
+                          selection: $modTo)
             HStack {
                 Slider(value: $modDepth, in: -1...1)
                 Text(modDepth, format: .number.precision(.fractionLength(2))).monospacedDigit()
@@ -977,6 +959,20 @@ struct SessionStudio: View {
             }
             Text("Preview block-rate CV. Base parameters stay unchanged. Gate controls latch until released.")
                 .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func portChoices(_ ports: [ModPort], parameters: Bool) -> [LibraryChoice<ModPort>] {
+        ports.map { port in
+            let strip = model.strips.first { $0.id == port.instance }
+            let tile = strip.flatMap { instance in
+                model.tiles.first { $0.id == instance.package && $0.release == instance.release }
+            }
+            let category = LibraryIndex.engine(tile?.engine ?? "")
+            let instance = endpointTitle(port.instance)
+            let path = category + [instance] + (parameters ? [LibraryIndex.parameter(port.name)] : [])
+            return LibraryChoice(value: port, title: port.name.replacingOccurrences(of: "_", with: " "),
+                                 path: path, detail: instance + " / " + port.name)
         }
     }
 
@@ -1120,12 +1116,8 @@ struct SessionStudio: View {
         if let mods = model.modulations, let routes = model.peripheralRoutes, let device = model.device {
             Divider()
             Text("HAND MODULATION").font(.headline)
-            Picker("Destination", selection: $handTarget) {
-                Text("Select live control").tag(nil as ModPort?)
-                ForEach(mods.targets, id: \.self) { port in
-                    Text(endpointTitle(port.instance) + " / " + port.name).tag(Optional(port))
-                }
-            }
+            LibraryPicker(label: "Destination", choices: portChoices(mods.targets, parameters: true),
+                          selection: $handTarget)
             HStack {
                 Slider(value: $handDepth, in: -1...1)
                 Text(handDepth, format: .number.precision(.fractionLength(2))).monospacedDigit()
@@ -1153,12 +1145,8 @@ struct SessionStudio: View {
                     Text("Slot \(slot + 1)" + (device.slots[slot] == nil ? " / empty" : " / connected")).tag(slot)
                 }
             }
-            Picker("Gate input", selection: $expansionGate) {
-                Text("Select gate").tag(nil as ModPort?)
-                ForEach(mods.gates, id: \.self) { port in
-                    Text(endpointTitle(port.instance) + " / " + port.name).tag(Optional(port))
-                }
-            }
+            LibraryPicker(label: "Gate input", choices: portChoices(mods.gates, parameters: false),
+                          selection: $expansionGate)
             HStack {
                 Button("GATE ON") { expansionSignal(1, device: device) }
                 Button("GATE OFF") { expansionSignal(0, device: device) }
