@@ -74,8 +74,8 @@ impl ClockPhase {
                 self.phase = 0.0;
                 self.spillover = false;
                 wrap = true;
-            } else if self.phase >= 1.0 {
-                self.phase -= 1.0;
+            } else if self.phase >= 1.0 - 1e-12 {
+                self.phase = (self.phase - 1.0).max(0.0);
                 wrap = true;
             } else {
                 self.spillover = true;
