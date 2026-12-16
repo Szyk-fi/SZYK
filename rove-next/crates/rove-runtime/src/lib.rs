@@ -32,6 +32,7 @@ mod grain_app;
 pub mod host_transport;
 pub mod launcher;
 pub mod launcher_view;
+mod marbles_app;
 pub mod media_store;
 pub mod mobile_shell;
 mod modal_app;
