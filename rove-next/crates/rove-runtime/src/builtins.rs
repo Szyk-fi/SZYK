@@ -197,6 +197,7 @@ pub fn registry() -> Result<Registry, RegistryError> {
     crate::yarns_app::register(&mut registry)?;
     crate::digital_texture_app::register(&mut registry)?;
     crate::ladder_app::register(&mut registry)?;
+    crate::effect_adapter_app::register(&mut registry)?;
     crate::hold_lab_app::register(&mut registry)?;
     crate::clock_lens_app::register(&mut registry)?;
     crate::noise_percussion_app::register(&mut registry)?;
