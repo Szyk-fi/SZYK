@@ -11,7 +11,7 @@ struct LibraryPreviewSheet: View {
     let presetSource: LibraryPresetSource?
     let canConfirm: Bool
     let back: () -> Void
-    let confirm: () -> Void
+    let confirm: (Data?) -> Void
 
     @State private var inspection: LibraryInspection?
     @State private var rendered: LibraryRender?
@@ -195,7 +195,7 @@ struct LibraryPreviewSheet: View {
             }
         }
         player?.stop()
-        confirm()
+        confirm(presetSnapshot)
     }
 
     @MainActor private func inspect() async {
