@@ -35,6 +35,7 @@ mod frames_app;
 pub mod gpu_budget;
 mod grain_app;
 mod hold_lab_app;
+mod instrument_adapter_app;
 pub mod host_transport;
 mod ladder_app;
 pub mod launcher;

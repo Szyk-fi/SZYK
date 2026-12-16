@@ -53,6 +53,26 @@ enum LibraryIndex {
         let lower = id.lowercased()
         let key = plaitsPackages[lower] ?? lower
         switch key {
+        case "harmonic_bank":
+            return ["Instruments", "Digital synthesis"]
+        case "sndkit_fm_pair":
+            return ["Instruments", "FM"]
+        case "floating_wavetable":
+            return ["Instruments", "Digital synthesis"]
+        case "glottal_voice":
+            return ["Instruments", "Digital synthesis"]
+        case "oral_voice":
+            return ["Instruments", "Physical modelling"]
+        case "collision_shaker":
+            return ["Instruments", "Percussion"]
+        case "struck_membrane":
+            return ["Instruments", "Percussion"]
+        case "struck_metal_bar":
+            return ["Instruments", "Percussion"]
+        case "water_drop":
+            return ["Instruments", "Percussion"]
+        case "particle_cloud":
+            return ["Instruments", "Noise & texture"]
         case "reference_poly", "plaits_va", "plaits_ws", "braids_fold", "plaits_pd",
              "phase_instrument", "plaits_chiptune", "plaits_swarm":
             return ["Instruments", "Oscillators & analog"]

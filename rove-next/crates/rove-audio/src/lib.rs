@@ -24,6 +24,7 @@ pub mod grain_effect;
 pub mod granular;
 pub mod graph;
 pub mod hold_lab;
+pub mod instrument_adapter;
 pub mod ladder_effect;
 pub mod legacy_adsr;
 pub mod live_granular;

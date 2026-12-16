@@ -1222,3 +1222,20 @@ eight-step table, not a user-editable note sequencer. Random seed is
 fixed for reproducibility. Resource accounting, library hierarchy and
 registry/behavior regression coverage included. No dependencies,
 protected harness edits or qualification promotion. Compiled verification pending.
+
+### Native instrument adapter batch 10
+
+Ten MIDI instrument cartridges: harmonic_bank, sndkit_fm_pair,
+floating_wavetable, glottal_voice, oral_voice, collision_shaker,
+struck_membrane, struck_metal_bar, water_drop and particle_cloud.
+Existing DSP kernels are reused with original analytic wavetable
+data. First version is monophonic, last-note priority without
+held-note fallback. Gain is live and smoothed; two timbre controls
+latch at note-on. Percussion has a bounded two-second tail and
+ordinary note-off does not truncate it. Sustained engines have a
+short attack/release. All-notes-off releases the matching channel.
+Prepared memory is reused at note-on; coefficient preparation and
+reset work are bounded but not yet timing-qualified. No new external
+source imports, dependencies, protected changes or production
+qualification. Registry, hierarchy, resource accounting and MIDI
+render/prepare regression tests included. Compile validation pending.

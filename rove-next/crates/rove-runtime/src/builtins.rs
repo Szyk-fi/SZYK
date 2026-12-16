@@ -202,6 +202,7 @@ pub fn registry() -> Result<Registry, RegistryError> {
     crate::clock_lens_app::register(&mut registry)?;
     crate::control_adapter_app::register(&mut registry)?;
     crate::noise_percussion_app::register(&mut registry)?;
+    crate::instrument_adapter_app::register(&mut registry)?;
     crate::stages_app::register(&mut registry)?;
     crate::peaks_app::register(&mut registry)?;
     crate::frames_app::register(&mut registry)?;
