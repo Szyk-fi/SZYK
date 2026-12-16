@@ -850,20 +850,13 @@ struct Root: View {
                     Button("OPEN SAVED ARRANGEMENT") { model.openArrangement() }
                         .font(.system(.headline, design: .monospaced))
                     ScrollView {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
-                                                count: geo.size.width > geo.size.height ? 4 : 2), spacing: 12) {
-                            ForEach(model.tiles, id: \.releaseKey) { tile in
-                                Button { model.select(tile) } label: {
-                                    VStack(alignment: .leading, spacing: 14) {
-                                        Image(systemName: tile.symbol).font(.system(size: 34)).foregroundStyle(accent)
-                                        Text(tile.title).font(.headline)
-                                        Text("CARTRIDGE / \(tile.release)").font(.system(size: 10, design: .monospaced))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .frame(maxWidth: .infinity, minHeight: 110, alignment: .leading)
-                                    .padding(14)
-                                    .background(Color(white: 0.08))
-                                }.buttonStyle(.plain)
+                        LibraryBrowser(choices: model.tiles.map { tile in
+                            LibraryChoice(value: tile.releaseKey, title: tile.title,
+                                          path: LibraryIndex.engine(tile.engine),
+                                          detail: "v" + tile.release)
+                        }) { key in
+                            if let tile = model.tiles.first(where: { $0.releaseKey == key }) {
+                                model.select(tile)
                             }
                         }
                     }
