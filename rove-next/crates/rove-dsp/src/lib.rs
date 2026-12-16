@@ -40,6 +40,7 @@ pub mod rings;
 pub mod stages;
 pub mod stmlib;
 pub mod tides;
+pub mod tides_classic;
 pub mod variable_shape;
 pub mod voice;
 pub mod warps;
