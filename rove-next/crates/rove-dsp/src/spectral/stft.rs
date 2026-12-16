@@ -53,9 +53,9 @@ impl<const N: usize> Stft<N> {
         for (target, sample) in self.history.iter_mut().skip(half).zip(input) {
             *target = crate::finite_sample(*sample).clamp(-1.0, 1.0);
         }
-        for ((bin, sample), weight) in self.spectrum.iter_mut().zip(self.history).zip(self.window) {
+        for ((bin, sample), weight) in self.spectrum.iter_mut().zip(&self.history).zip(&self.window) {
             *bin = Complex {
-                re: f64::from(sample) * weight,
+                re: f64::from(*sample) * *weight,
                 im: 0.0,
             };
         }
