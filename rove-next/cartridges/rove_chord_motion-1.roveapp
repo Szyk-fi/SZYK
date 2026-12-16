@@ -1,0 +1,68 @@
+ROVE-CARTRIDGE 2
+id rove_chord_motion
+release 1
+host 1
+title ROVE Chord Motion
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+yarns_chord 1
+rate=4
+external=0
+direction=0
+octaves=2
+pattern=0
+gate_ms=100
+count=3
+velocity=100
+note1=60
+note2=64
+note3=67
+note4=72
+note5=76
+note6=79
+note7=84
+note8=88
+ui
+ROVE-UI 2
+theme mint
+widget rate knob
+widget external slider
+widget direction slider
+widget octaves slider
+widget pattern slider
+widget gate_ms knob
+widget count slider
+widget velocity knob
+widget note1 knob
+widget note2 knob
+widget note3 knob
+widget note4 knob
+widget note5 knob
+widget note6 knob
+widget note7 knob
+widget note8 knob
+page clock Clock
+control rate
+control external
+control direction
+control octaves
+control pattern
+control gate_ms
+end
+page chord Chord
+control count
+control velocity
+control note1
+control note2
+control note3
+control note4
+end
+page upper Chord extended
+control note5
+control note6
+control note7
+control note8
+end
+end-ui
