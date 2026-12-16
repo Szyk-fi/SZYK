@@ -1,4 +1,7 @@
-//! Original bounded excitation utilities, not a coupled physical solver.
+//! Original bounded excitation utilities and creative coupled instrument cores.
+
+pub mod coupled;
+pub mod shaker;
 use crate::{finite_sample, stmlib::Random};
 
 #[derive(Clone, Copy, Debug)]
