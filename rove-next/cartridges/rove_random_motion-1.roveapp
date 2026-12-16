@@ -1,0 +1,50 @@
+ROVE-CARTRIDGE 2
+id rove_random_motion
+release 1
+host 1
+title ROVE Random Motion
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+marbles_motion 1
+rate=2
+external=0
+model=0
+bias=0.5
+deja=0
+length=8
+center=0.5
+spread=1
+steps=0
+correlation=0
+ui
+ROVE-UI 2
+theme mint
+widget rate knob
+widget external slider
+widget model slider
+widget bias knob
+widget deja knob
+widget length slider
+widget center knob
+widget spread knob
+widget steps slider
+widget correlation knob
+page clock Clock and Gates
+control rate
+control external
+control model
+control bias
+end
+page loop Random Loop
+control deja
+control length
+end
+page cv CV
+control center
+control spread
+control steps
+control correlation
+end
+end-ui
