@@ -1,4 +1,6 @@
-//! Original bounded nonlinear transfer functions, not antialiased effects.
+//! Original bounded nonlinear transfer functions and optional ADAA effects.
+
+pub mod adaa;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
