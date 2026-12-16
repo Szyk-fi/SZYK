@@ -1,0 +1,31 @@
+ROVE-CARTRIDGE 2
+id rove_control_flux
+release 1
+host 1
+title ROVE Control Flux
+icon envelope
+layout both
+mode builtin
+ROVE-PRESET 1
+streams_flux 1
+mode=0
+attack=0.01
+release=0.25
+speed=0.5
+depth=1
+ui
+ROVE-UI 2
+theme mint
+widget mode slider
+widget attack knob
+widget release knob
+widget speed knob
+widget depth knob
+page flux Flux
+control mode
+control attack
+control release
+control speed
+control depth
+end
+end-ui
