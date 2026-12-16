@@ -8,6 +8,8 @@ fn native_preview_typechecks_against_macos_sdk() {
         .arg(&source)
         .arg(source.with_file_name("LibraryIndex.swift"))
         .arg(source.with_file_name("LibraryBrowser.swift"))
+        .arg(source.with_file_name("LibraryPreviewWorker.swift"))
+        .arg(source.with_file_name("LibraryPreviewSheet.swift"))
         .arg(source.with_file_name("LiveAudio.swift"))
         .arg(source.with_file_name("PerformanceState.swift"))
         .arg(source.with_file_name("MidiInput.swift"))
