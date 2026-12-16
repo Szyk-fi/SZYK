@@ -1,0 +1,101 @@
+//! Trusted registry entries for the shared native stereo effect adapter.
+use crate::registry::{Entry, Registry, RegistryError, State};
+use rove_audio::effect_adapter::{Adapter, Effect};
+use rove_core::{Parameter, Scale};
+use rove_sdk::{
+    app::{Category, Control, Descriptor, Update},
+    Processor,
+};
+
+const fn control(effect: Effect, index: usize, unit: &'static str) -> Control {
+    let spec = effect.specs()[index];
+    Control {
+        local_id: index as u32,
+        name: spec.name,
+        parameter: Parameter {
+            id: spec.id,
+            unit,
+            min: spec.min,
+            max: spec.max,
+            default: spec.default,
+            scale: Scale::Linear,
+            smoothing_ms: 5.0,
+        },
+        update: Update::Live,
+    }
+}
+
+const fn descriptor(
+    id: &'static str,
+    name: &'static str,
+    controls: &'static [Control],
+) -> Descriptor {
+    Descriptor {
+        id,
+        name,
+        version: 1,
+        category: Category::Effect,
+        note_input: false,
+        audio_input: true,
+        controls,
+    }
+}
+
+static WIDTH: Descriptor = descriptor(
+    "stereo_width",
+    "Stereo Width",
+    &[control(Effect::Width, 0, "linear")],
+);
+static CROSSFEED: Descriptor = descriptor(
+    "stereo_crossfeed",
+    "Stereo Crossfeed",
+    &[
+        control(Effect::Crossfeed, 0, "Hz"),
+        control(Effect::Crossfeed, 1, "linear"),
+    ],
+);
+static TRANSIENT: Descriptor = descriptor(
+    "transient_shaper",
+    "Transient Shaper",
+    &[
+        control(Effect::Transient, 0, "linear"),
+        control(Effect::Transient, 1, "linear"),
+    ],
+);
+static EXCITER: Descriptor = descriptor(
+    "harmonic_exciter",
+    "Harmonic Exciter",
+    &[
+        control(Effect::Exciter, 0, "Hz"),
+        control(Effect::Exciter, 1, "linear"),
+        control(Effect::Exciter, 2, "linear"),
+        control(Effect::Exciter, 3, "linear"),
+    ],
+);
+
+fn factory(state: &State) -> Option<Box<dyn Processor>> {
+    let effect = match state.descriptor().id {
+        "stereo_width" => Effect::Width,
+        "stereo_crossfeed" => Effect::Crossfeed,
+        "transient_shaper" => Effect::Transient,
+        "harmonic_exciter" => Effect::Exciter,
+        _ => return None,
+    };
+    let mut adapter = Adapter::new(effect);
+    for control in state.descriptor().controls {
+        if !adapter.set_parameter(control.local_id, state.get(control.parameter.id)?) {
+            return None;
+        }
+    }
+    Some(Box::new(adapter))
+}
+
+pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
+    for descriptor in [&WIDTH, &CROSSFEED, &TRANSIENT, &EXCITER] {
+        registry.register(Entry {
+            descriptor,
+            factory,
+        })?;
+    }
+    Ok(())
+}
