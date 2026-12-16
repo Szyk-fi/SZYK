@@ -8,6 +8,13 @@ struct LibraryBrowser<Value: Hashable>: View {
     @State private var query = ""
     @State private var history = LibraryHistory()
     @State private var tab = "Browse"
+    @State private var pending: LibraryChoice<Value>?
+
+    private func confirm(_ choice: LibraryChoice<Value>) {
+        guard choices.contains(where: { $0.value == choice.value }) else { return }
+        if let key = choice.historyKey { editHistory { $0.record(key) } }
+        choose(choice.value)
+    }
 
     private var historyURL: URL? {
         let args = CommandLine.arguments
@@ -63,8 +70,8 @@ struct LibraryBrowser<Value: Hashable>: View {
             ForEach(leaves) { choice in
                 HStack(spacing: 6) {
                 Button {
-                    if let key = choice.historyKey { editHistory { $0.record(key) } }
-                    choose(choice.value)
+                    if choice.preview != nil { pending = choice }
+                    else { confirm(choice) }
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
@@ -92,6 +99,40 @@ struct LibraryBrowser<Value: Hashable>: View {
             }
             if visible.isEmpty {
                 Text("No matching options.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .sheet(item: $pending) { choice in
+            if let preview = choice.preview {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(alignment: .top, spacing: 16) {
+                        Image(systemName: preview.symbol)
+                            .font(.system(size: 42, weight: .light))
+                            .foregroundStyle(.cyan)
+                            .frame(width: 92, height: 92)
+                            .background(Color(white: 0.12))
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(choice.title).font(.title2.bold())
+                            Text(choice.path.joined(separator: " / "))
+                                .font(.caption).foregroundStyle(.secondary)
+                            Text(preview.summary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Divider()
+                    ForEach(preview.facts, id: \.self) { fact in
+                        Text(fact).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Button("Back") { pending = nil }.keyboardShortcut(.cancelAction)
+                        Spacer()
+                        Button(preview.action) {
+                            pending = nil
+                            confirm(choice)
+                        }.buttonStyle(.borderedProminent)
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(!choices.contains(where: { $0.value == choice.value }))
+                    }
+                }.padding(24).frame(width: 440)
+                    .preferredColorScheme(.dark)
             }
         }
         .onAppear { history = LibraryHistory.load(at: historyURL) }
