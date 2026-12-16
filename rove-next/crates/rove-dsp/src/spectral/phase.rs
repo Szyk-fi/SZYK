@@ -6,7 +6,7 @@ use super::{sin_cos, Complex, MAX_FFT};
 const PI: f64 = core::f64::consts::PI;
 const TAU: f64 = core::f64::consts::TAU;
 
-fn rotation(cycles: f64) -> Complex {
+pub(super) fn rotation(cycles: f64) -> Complex {
     let angle = cycles * TAU;
     let (sin, cos) = if angle <= PI {
         sin_cos(angle)
@@ -34,7 +34,7 @@ fn atan_unit(x: f64) -> f64 {
     offset + sum
 }
 
-fn argument(value: Complex) -> f64 {
+pub(super) fn argument(value: Complex) -> f64 {
     let x = value.re.abs();
     let y = value.im.abs();
     if x == 0.0 && y == 0.0 {
