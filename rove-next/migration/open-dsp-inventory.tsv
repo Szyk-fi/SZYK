@@ -18,12 +18,12 @@ https://github.com/VCVRack/Fundamental	GPL-3.0-or-later	review	basic modular voi
 https://github.com/VCVRack/AudibleInstruments	GPL-3.0 wrapper; upstream DSP separate	review	module adapters and reference	Modular
 https://github.com/DISTRHO/Cardinal	GPL-3.0; plugin licenses vary	review	modular plugin host	Modular
 https://github.com/4ms/metamodule	mixed; GPL and other notices	review	embedded modular patch loader	Modular
-https://github.com/daisyaudio/DaisySP	MIT core; file-level and LGPL additions review	candidate	drums, oscillators, filters, physical models	DSP, Foundry
+https://github.com/daisyaudio/DaisySP	MIT core; file-level and LGPL additions review	partial-port	drums, oscillators, filters, physical models	DSP, Foundry
 https://github.com/Signalsmith-Audio/dsp	MIT	candidate	spectral, filtering, delay and resampling	DSP
 https://github.com/Signalsmith-Audio/signalsmith-stretch	MIT; dependency audit	candidate	pitch and time stretching	Sampler, DJ
 https://github.com/sfztools/sfizz	BSD-2-Clause; bundled dependencies review	candidate	SFZ multisample playback and streaming	Sampler
 https://github.com/FluidSynth/fluidsynth	LGPL-2.1 family; exact version/dependency review	review	SoundFont playback	Sampler
-https://github.com/PaulBatchelor/Soundpipe	MIT; file-level review	candidate	small audio DSP units	DSP, App Maker
+https://github.com/PaulBatchelor/Soundpipe	MIT; file-level review	partial-port	small audio DSP units	DSP, App Maker
 https://github.com/PaulBatchelor/sndkit	MIT or Unlicense tangled output	candidate	portable modular DSP	DSP, App Maker
 https://github.com/thestk/stk	custom permissive terms; notices/assets review	review	physical instrument models	Super Synth
 https://github.com/Chowdhury-DSP/chowdsp_utils	mixed per module	review	virtual analog, effects and utilities	DSP
