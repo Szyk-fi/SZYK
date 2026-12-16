@@ -8,6 +8,7 @@ pub mod compressor;
 pub mod control_flux;
 pub mod cross_mod;
 pub mod diffusion;
+pub mod digital_texture;
 pub mod dual_lfo;
 pub mod elements_instrument;
 pub mod eq;
