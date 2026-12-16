@@ -282,7 +282,11 @@ mod tests {
     #[test]
     fn extreme_geometry_has_finite_decaying_response() -> Result<(), &'static str> {
         let shape = TractShape::new(core::array::from_fn(|i| {
-            if i % 2 == 0 { 0.1 } else { 4.0 }
+            if i % 2 == 0 {
+                0.1
+            } else {
+                4.0
+            }
         }))
         .ok_or("shape")?;
         let mut tract = OralTract::new(shape);
@@ -295,7 +299,7 @@ mod tests {
                 assert!(sample.abs() < 0.00001);
             }
         }
-        assert!(peak.is_finite());
+        assert!(peak > 0.00001);
         Ok(())
     }
 }
