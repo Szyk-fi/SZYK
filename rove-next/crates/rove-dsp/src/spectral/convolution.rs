@@ -106,7 +106,7 @@ mod tests {
         let source: [f32; 256] = core::array::from_fn(|i| (i % 13) as f32 * 0.07 - 0.4);
         let mut convolution = Convolver::<64>::new(&kernel).ok_or("kernel")?;
         let mut output = [0.0; 32];
-        for (block, input) in source.chunks_exact(32).enumerate() {
+        for (block, input) in source.as_chunks::<32>().0.iter().enumerate() {
             convolution.process(input, &mut output).ok_or("block")?;
             for (index, actual) in output.iter().enumerate() {
                 let position = block * 32 + index;
