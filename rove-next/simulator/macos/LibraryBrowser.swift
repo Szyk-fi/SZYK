@@ -3,6 +3,7 @@ import SwiftUI
 struct LibraryBrowser<Value: Hashable>: View {
     let choices: [LibraryChoice<Value>]
     var selected: Value? = nil
+    var choosePreset: ((Value, Data) -> Void)? = nil
     let choose: (Value) -> Void
     @State private var path: [String] = []
     @State private var query = ""
@@ -10,8 +11,13 @@ struct LibraryBrowser<Value: Hashable>: View {
     @State private var tab = "Browse"
     @State private var pending: LibraryChoice<Value>?
 
-    private func confirm(_ choice: LibraryChoice<Value>) {
+    private func confirm(_ choice: LibraryChoice<Value>, snapshot: Data? = nil) {
         guard choices.contains(where: { $0.value == choice.value }) else { return }
+        if choice.presetSource != nil {
+            guard let snapshot, let choosePreset else { return }
+            choosePreset(choice.value, snapshot)
+            return
+        }
         if let key = choice.historyKey { editHistory { $0.record(key) } }
         choose(choice.value)
     }
@@ -105,9 +111,10 @@ struct LibraryBrowser<Value: Hashable>: View {
             if let preview = choice.preview {
                 LibraryPreviewSheet(title: choice.title, path: choice.path, preview: preview,
                                     historyKey: choice.historyKey, presetSource: choice.presetSource,
-                                    canConfirm: choices.contains(where: { $0.value == choice.value }),
+                                    canConfirm: choices.contains(where: { $0.value == choice.value }) &&
+                                        (choice.presetSource == nil || choosePreset != nil),
                                     back: { pending = nil },
-                                    confirm: { pending = nil; confirm(choice) })
+                                    confirm: { snapshot in pending = nil; confirm(choice, snapshot: snapshot) })
             }
         }
         .onAppear { history = LibraryHistory.load(at: historyURL) }
