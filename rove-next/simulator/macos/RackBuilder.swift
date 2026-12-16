@@ -59,7 +59,8 @@ struct RackBuilder: View {
                             let domain = p.audioIn ? "Effects" : p.audioOut ? "Instruments" : "Modulation & utilities"
                             let path = engineByRelease[p.id].map(LibraryIndex.engine) ?? [domain, "Other"]
                             return LibraryChoice(value: p.id, title: p.title, path: path,
-                                                 detail: "v" + p.release + " / " + p.package)
+                                                 detail: "v" + p.release + " / " + p.package,
+                                                 historyKey: "cartridge:" + p.id)
                         }, selection: $packageID.librarySelection)
                         Button("ADD") {
                             if let p = packages.first(where: { $0.id == packageID }), draft.add(p) {
