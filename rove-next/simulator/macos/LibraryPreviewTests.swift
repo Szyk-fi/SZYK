@@ -72,6 +72,21 @@ struct LibraryPreviewTests {
         if [ "$2" = describe ]; then
             printf 'domain\\taudio\\ncontrol\\tgain\\tGain\\tlinear\\t0.5\\t0.5\\t0\\t1\\tLinear\\n'
             printf 'changed staging only' > "$3/rove_test-2.roveapp"
+        elif [ "$2" = load-preset ]; then
+            test "$6" = "$HOME/selected.rovepreset"
+            test "$(cat "$6")" = 'preset fixture'
+            printf 'domain\\taudio\\ncontrol\\tgain\\tGain\\tlinear\\t0.25\\t0.25\\t0\\t1\\tLinear\\n'
+        elif [ "$2" = render ]; then
+            test "$6" = 60
+            test "$7" = "$HOME/audition.wav"
+            test "$8" = gain=0.25
+            dd if=/dev/zero of="$7" bs=44 count=1 2>/dev/null
+            printf 'result\\taudio\\t0.25\\t0.1\\n'
+            i=0
+            while [ "$i" -lt 250 ]; do
+                printf 'point\\t-0.1\\t0.2\\n'
+                i=$((i + 1))
+            done
         elif [ "$2" = ui ]; then
             printf 'theme\\tmint\\npage\\tmain\\tMain\\nmember\\tmain\\tgain\\n'
         elif [ "$2" = resources ]; then
@@ -85,6 +100,26 @@ struct LibraryPreviewTests {
         let result = try LibraryPreviewWorker.inspect(runtime: executable.path, store: store.path, release: release)
         precondition(result.labels["gain"] == "Gain")
         precondition(result.resources?.reservedBytes == 1024)
+        let preset = root.appendingPathComponent("saved.rovepreset")
+        let bytes = Data("preset fixture".utf8)
+        try bytes.write(to: preset)
+        let snapshot = try LibraryPreviewWorker.snapshotPreset(preset)
+        precondition(snapshot == bytes)
+        let saved = try LibraryPreviewWorker.inspect(runtime: executable.path, store: store.path,
+                                                     release: release, preset: snapshot)
+        precondition(saved.values["gain"] == 0.25)
+        let rendered = try LibraryPreviewWorker.render(runtime: executable.path, store: store.path,
+                                                       release: release, note: 60, preset: snapshot)
+        precondition(rendered.points.count == 250 && rendered.audio?.count == 44)
+        precondition(rendered.peak == 0.25)
+        let unchanged = try Data(contentsOf: preset)
+        precondition(unchanged == bytes)
+        try fm.removeItem(at: preset)
+        try fm.createSymbolicLink(at: preset, withDestinationURL: executable)
+        do {
+            _ = try LibraryPreviewWorker.snapshotPreset(preset)
+            preconditionFailure("Preset symbolic link accepted")
+        } catch { }
         let remaining = try Data(contentsOf: package)
         precondition(remaining == original)
         try fm.removeItem(at: package)
