@@ -129,3 +129,24 @@ version-pinned release IDs, global search, category traversal and unknown
 fallbacks. The macOS qualification suite includes the test and the
 SwiftUI source files. Production Slint navigation, actual macOS UI
 behavior and full harness qualification are still pending.
+
+
+### Inspect before loading
+
+Cartridge choices open a read-only preview sheet with icon, description,
+category and exact release/engine information. Arrangement choices also
+show available audio and signal ports and the modulation-target count.
+Back dismisses without launching; Load or Select revalidates the exact
+choice before calling the existing handler. Parameter selections remain
+direct. The preview is catalog metadata, not a running processor, audio
+audition or screenshot of the cartridge UI.
+
+Favorites and recent confirmed selections use durable release/schema
+keys and a bounded JSON file beside the cartridge store, so isolated labs
+retain separate history. Active instance endpoint IDs are intentionally
+excluded from persistent history. Missing releases remain unavailable
+rather than silently resolving to another version. Favorites cap at 256,
+recents at 32. Persistence is best-effort; metadata and UI tests still
+require exact-revision macOS qualification. Future work: render the
+actual cartridge artwork, sandbox audio audition, explicit engine-authored
+metadata and hardware navigation.
