@@ -1,5 +1,6 @@
 //! Stereo-linked dynamics processing.
 
+pub mod gate;
 pub mod lookahead;
 pub mod multiband;
 pub mod transient;
