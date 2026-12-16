@@ -44,6 +44,7 @@ pub mod sndkit;
 pub mod sndkit_clock;
 pub mod sndkit_modal;
 pub mod soundpipe;
+pub mod spectral;
 pub mod stages;
 pub mod stmlib;
 pub mod streams;
