@@ -686,7 +686,24 @@ final class PreviewModel: ObservableObject {
         } catch { status = error.localizedDescription }
     }
 
-    func applyPreset(_ url: URL, releaseKey: String) {
+    /// Apply exactly the bytes inspected and auditioned, not a second read
+    /// of the mutable source file. Full runtime validation remains mandatory.
+    func applyPresetSnapshot(_ snapshot: Data, title: String, releaseKey: String) {
+        guard !rackMode, selected?.releaseKey == releaseKey,
+              (1...65536).contains(snapshot.count) else { return }
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rove-preset-load-" + UUID().uuidString)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let copy = folder.appendingPathComponent("selected.rovepreset")
+            try snapshot.write(to: copy, options: .withoutOverwriting)
+            applyPreset(copy, releaseKey: releaseKey, displayName: title)
+        } catch { status = error.localizedDescription }
+    }
+
+    func applyPreset(_ url: URL, releaseKey: String, displayName: String? = nil) {
         guard !rackMode, let tile = selected, tile.releaseKey == releaseKey else { return }
         do {
             guard url.pathExtension == "rovepreset" else {
@@ -711,7 +728,7 @@ final class PreviewModel: ObservableObject {
             controls = candidate
             points = []
             spectrum = []
-            status = "Preset loaded: \(url.lastPathComponent) — press LIVE to play"
+            status = "Preset loaded: \(displayName ?? url.lastPathComponent) — press LIVE to play"
         } catch { status = error.localizedDescription }
     }
 
@@ -1032,10 +1049,11 @@ struct Root: View {
                                 Text("Compatible saved sounds for the selected release.")
                                     .font(.caption).foregroundStyle(.secondary)
                                 ScrollView {
-                                    LibraryBrowser(choices: presetChoices) { url in
+                                    LibraryBrowser(choices: presetChoices, choosePreset: { url, snapshot in
                                         presetsOpen = false
-                                        model.applyPreset(url, releaseKey: presetRelease)
-                                    }
+                                        model.applyPresetSnapshot(snapshot, title: url.lastPathComponent,
+                                                                  releaseKey: presetRelease)
+                                    }) { _ in }
                                 }
                             }.padding(16).frame(width: 440, height: 480)
                         }
