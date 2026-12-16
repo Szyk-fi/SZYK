@@ -1304,3 +1304,13 @@ borrowed diffuser import and exact zero-wet bypass for delay effects
 with finite above-unity input. These are source-level corrections;
 compiled validation remains pending. No new dependencies or harness
 policy changes.
+
+### Standalone DaisySP and Warps character effects
+
+Nine cartridges reuse already-pinned kernels: Daisy Decimator,
+Wavefolder and Overdrive, plus Warps Cross Fold, Analog Ring,
+Digital Ring, XOR, Comparator and Crossfade. Left/right are the two
+Warps inputs; wet is duplicated mono. These are scalar effects,
+not full oversampled Warps ports. All use bounded inline state,
+shared ramps and modulation, and exact zero-wet bypass. No new
+third-party imports or protected changes. Compiled verification pending.

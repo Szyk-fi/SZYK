@@ -1464,6 +1464,246 @@
           "unit": "linear"
         }
       ]
+    },
+    {
+      "variant": "DaisyDecimate",
+      "id": "daisy_decimator",
+      "name": "Daisy Decimator",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "rate",
+          "name": "Rate reduction",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "crush",
+          "name": "Bit reduction",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "smooth",
+          "name": "Smooth quantization",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "DaisyFold",
+      "id": "daisy_wavefolder",
+      "name": "Daisy Wavefolder",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "drive",
+          "name": "Fold gain",
+          "min": "-8.0",
+          "max": "8.0",
+          "default": "2.0",
+          "unit": "linear"
+        },
+        {
+          "id": "bias",
+          "name": "Bias",
+          "min": "-1.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "DaisyDrive",
+      "id": "daisy_overdrive",
+      "name": "Daisy Overdrive",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "drive",
+          "name": "Drive",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "WarpsFold",
+      "id": "warps_wavefold",
+      "name": "Warps Cross Fold",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "shape",
+          "name": "Shape",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "WarpsAnalog",
+      "id": "warps_analog_ring",
+      "name": "Warps Analog Ring",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "shape",
+          "name": "Shape",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "WarpsDigital",
+      "id": "warps_digital_ring",
+      "name": "Warps Digital Ring",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "shape",
+          "name": "Shape",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "WarpsXor",
+      "id": "warps_xor",
+      "name": "Warps XOR",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "shape",
+          "name": "Shape",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "WarpsCompare",
+      "id": "warps_comparator",
+      "name": "Warps Comparator",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "shape",
+          "name": "Shape",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "WarpsFade",
+      "id": "warps_crossfade",
+      "name": "Warps Crossfade",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "shape",
+          "name": "Shape",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.5",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
     }
   ]
 }

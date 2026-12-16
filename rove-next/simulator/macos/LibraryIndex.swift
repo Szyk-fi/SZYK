@@ -129,6 +129,24 @@ enum LibraryIndex {
             return ["Effects", "Distortion & modulation"]
         case "daisy_phaser":
             return ["Effects", "Distortion & modulation"]
+        case "daisy_decimator":
+            return ["Effects", "Distortion & modulation"]
+        case "daisy_wavefolder":
+            return ["Effects", "Distortion & modulation"]
+        case "daisy_overdrive":
+            return ["Effects", "Distortion & modulation"]
+        case "warps_wavefold":
+            return ["Effects", "Distortion & modulation"]
+        case "warps_analog_ring":
+            return ["Effects", "Distortion & modulation"]
+        case "warps_digital_ring":
+            return ["Effects", "Distortion & modulation"]
+        case "warps_xor":
+            return ["Effects", "Distortion & modulation"]
+        case "warps_comparator":
+            return ["Effects", "Distortion & modulation"]
+        case "warps_crossfade":
+            return ["Effects", "Distortion & modulation"]
         case "morph_filter":
             return ["Effects", "Filters"]
         case "three_band_eq":

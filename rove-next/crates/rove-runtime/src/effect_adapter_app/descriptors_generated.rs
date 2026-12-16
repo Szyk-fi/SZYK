@@ -51,4 +51,13 @@ pub(super) static DESCRIPTORS: &[Descriptor] = &[
     descriptor_for!(CrossSpectrum, 0, 1, 2, 3),
     descriptor_for!(MorphSpectrum, 0, 1),
     descriptor_for!(OnsetGate, 0, 1, 2, 3),
+    descriptor_for!(DaisyDecimate, 0, 1, 2, 3),
+    descriptor_for!(DaisyFold, 0, 1, 2),
+    descriptor_for!(DaisyDrive, 0, 1),
+    descriptor_for!(WarpsFold, 0, 1),
+    descriptor_for!(WarpsAnalog, 0, 1),
+    descriptor_for!(WarpsDigital, 0, 1),
+    descriptor_for!(WarpsXor, 0, 1),
+    descriptor_for!(WarpsCompare, 0, 1),
+    descriptor_for!(WarpsFade, 0, 1),
 ];

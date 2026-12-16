@@ -232,4 +232,43 @@ define_effects! {
         spec("hold_ms", "Gate decay (ms)", 10.0, 500.0, 100.0, "ms"),
         spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
     ];
+    DaisyDecimate, "daisy_decimator", "Daisy Decimator", [
+        spec("rate", "Rate reduction", 0.0, 1.0, 0.5, "linear"),
+        spec("crush", "Bit reduction", 0.0, 1.0, 0.5, "linear"),
+        spec("smooth", "Smooth quantization", 0.0, 1.0, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    DaisyFold, "daisy_wavefolder", "Daisy Wavefolder", [
+        spec("drive", "Fold gain", -8.0, 8.0, 2.0, "linear"),
+        spec("bias", "Bias", -1.0, 1.0, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    DaisyDrive, "daisy_overdrive", "Daisy Overdrive", [
+        spec("drive", "Drive", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    WarpsFold, "warps_wavefold", "Warps Cross Fold", [
+        spec("shape", "Shape", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    WarpsAnalog, "warps_analog_ring", "Warps Analog Ring", [
+        spec("shape", "Shape", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    WarpsDigital, "warps_digital_ring", "Warps Digital Ring", [
+        spec("shape", "Shape", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    WarpsXor, "warps_xor", "Warps XOR", [
+        spec("shape", "Shape", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    WarpsCompare, "warps_comparator", "Warps Comparator", [
+        spec("shape", "Shape", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    WarpsFade, "warps_crossfade", "Warps Crossfade", [
+        spec("shape", "Shape", 0.0, 1.0, 0.5, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
 }

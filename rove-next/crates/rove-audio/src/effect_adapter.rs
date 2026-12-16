@@ -11,6 +11,9 @@ use rove_dsp::{
 };
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
+mod character;
+use character::Character;
+
 mod color;
 use color::Color;
 
@@ -44,6 +47,7 @@ enum Kernel {
     Expander(Option<Expander>),
     Bands(Option<Bands>),
     Color(Option<Color>),
+    Character(Character),
     Delay(Option<Box<Delays>>),
     Space(Option<Box<Space>>),
     Frames(Option<Box<Frames>>),
@@ -80,6 +84,15 @@ impl Kernel {
             | Effect::Tremolo
             | Effect::RingMod
             | Effect::AutoPan => Self::Color(Color::new(effect, rate)),
+            Effect::DaisyDecimate
+            | Effect::DaisyFold
+            | Effect::DaisyDrive
+            | Effect::WarpsFold
+            | Effect::WarpsAnalog
+            | Effect::WarpsDigital
+            | Effect::WarpsXor
+            | Effect::WarpsCompare
+            | Effect::WarpsFade => Self::Character(Character::new(effect)),
             Effect::SndChorus
             | Effect::DaisyFlanger
             | Effect::DaisyChorus
@@ -202,6 +215,7 @@ impl Kernel {
             }
             Self::Bands(kernel) => kernel.as_mut().map_or(input, |bands| bands.tick(input, p, rate)),
             Self::Color(kernel) => kernel.as_mut().map_or(input, |color| color.tick(input, p, rate)),
+            Self::Character(kernel) => kernel.tick(input, p),
             Self::Delay(kernel) => kernel.as_mut().map_or(input, |delay| delay.tick(input, p, rate)),
             Self::Space(kernel) => kernel.as_mut().map_or(input, |space| space.tick(input, p)),
             Self::Frames(kernel) => kernel.as_mut().map_or(input, |frames| frames.tick(input, p, rate)),
