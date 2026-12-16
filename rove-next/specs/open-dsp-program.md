@@ -768,3 +768,44 @@ integration inventory. No new dependencies or harness changes.
 The owner's isolated Mac validation is pending; no local Rust
 toolchain was found. Runtime registration and sonic qualification
 remain gated on compiled validation.
+
+## Live capture, granular scheduling and crossfaded loops
+
+Added original ROVE modules `granular/live.rs`, `granular/cloud.rs`
+and `granular/loop_player.rs`, exported through the existing granular
+module.
+
+- Capture: caller-owned rolling mono sample buffer, valid-history
+  tracking, fractional age reads, chronological snapshot, and
+  constant-time logical reset. Snapshot copying belongs outside
+  the audio callback.
+- LivePool: up to 64 fixed grain slots reading captured history
+  before the current input is recorded. Freeze stops recording;
+  grain positions advance relative to the moving capture head.
+  Invalid/overwritten positions retire voices, which can click;
+  no edge fade or lookahead guard for those cases yet.
+- Cloud: regular or seeded Bernoulli event timing, manual triggers,
+  position scatter, signed playback rate, existing grain windows,
+  and saturating dropped-event accounting. Full pools reject new
+  events rather than steal active grains. Immutable mono source.
+- LoopPlayer: forward fractional playback of a borrowed selected
+  mono region, optional overlapping seam crossfade. Loop period
+  is shortened by the overlap; not pitch-preserving, reverse
+  crossfaded, or bandlimited resampling. No automatic loop search.
+
+Independent JavaScript numerical models checked five capture
+capacities (30720 fractional read comparisons, maximum absolute
+error 2.99e-8), 64 regular scheduler/capacity configurations
+(262144 steps), 42 live age-motion configurations (21504 steps),
+and 42 loop configurations (172032 steps). Loop phase matched
+the direct modular reference for the tested binary-fraction rates;
+maximum near-seam difference was 3.27e-9 in the floating-point
+model. Seven Rust regressions added but not executed, including
+seeded random scheduling and frozen capture tests. These models
+do not establish compiled correctness or sonic quality. All four
+public declarations were located and added to the 66-entry
+unqualified integration inventory. No new dependencies, runtime
+registration or harness changes. Mac compiled validation remains
+pending. Stereo capture, streaming IO, boundary de-clicking,
+bandlimited variable-speed playback, and host-level routing and
+audition remain future work.
