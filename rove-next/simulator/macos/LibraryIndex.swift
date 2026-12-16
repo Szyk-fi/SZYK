@@ -9,6 +9,7 @@ struct LibraryChoice<Value: Hashable>: Identifiable {
     var detail: String = ""
     // Only durable identities opt into disk-backed browsing history.
     var historyKey: String? = nil
+    var preview: LibraryPreview? = nil
     var id: Value { value }
 }
 
@@ -128,7 +129,7 @@ enum LibraryIndex {
     }
 
     static func matches<Value>(_ choice: LibraryChoice<Value>, query: String) -> Bool {
-        let haystack = ([choice.title, choice.detail, choice.historyKey ?? ""] + choice.path).joined(separator: " ")
+        let haystack = ([choice.title, choice.detail, choice.historyKey ?? "", choice.preview?.summary ?? ""] + choice.path).joined(separator: " ")
         return query.split(whereSeparator: { $0.isWhitespace }).allSatisfy {
             haystack.localizedCaseInsensitiveContains(String($0))
         }
@@ -219,5 +220,41 @@ struct LibraryHistory: Codable {
             try? data.write(to: url, options: .atomic)
         }
         return value
+    }
+}
+
+
+/// Catalog-only preview. Creating this value never starts a processor.
+struct LibraryPreview: Equatable {
+    let symbol: String
+    let summary: String
+    let facts: [String]
+    var action: String = "Load"
+
+    static func cartridge(engine: String, symbol: String, release: String,
+                          action: String = "Load", facts: [String] = []) -> Self {
+        let path = LibraryIndex.engine(engine)
+        let descriptions: [String: String] = [
+            "cloud_grains": "Live granular effect with stereo capture, freeze, pitch and reverse grains.",
+            "bead_grains": "Granular texture effect with regular, random and manual grain triggering.",
+            "rings_body": "Struck modal physical modelling instrument.",
+            "elements_body": "Physical resonator with bow, breath and strike excitation.",
+            "daisy_ladder": "Nonlinear ladder filter with six selectable responses.",
+            "daisy_texture": "Stereo decimation, wavefolding and overdrive effect.",
+            "sndkit_noise_percussion": "Eight-voice modal percussion with three noise excitation types.",
+            "sndkit_clock": "External clock recovery with phase, lock, wrap and rate outputs.",
+            "frames_morph": "Four-channel keyframe modulation with selectable easing curves.",
+            "marbles_motion": "Repeatable random gates and held CV modulation.",
+            "stages_segment": "Six-stage programmable ramp, hold and step generator.",
+            "peaks_dual_lfo": "Two independently resettable LFOs with five waveform modes.",
+            "yarns_chord": "Clocked chord arpeggiation with pitch, velocity, gate and trigger outputs.",
+            "warps_cross": "Cross-modulation effect with ring modulation, folding and XOR.",
+            "super": "Multi-engine synthesis workspace.",
+            "rack": "Modular processing workspace.",
+            "arrangement": "Saved arrangement of connected cartridges."
+        ]
+        let summary = descriptions[engine] ?? (path.last ?? "Cartridge") + " cartridge."
+        return Self(symbol: symbol, summary: summary,
+                    facts: ["Release " + release, "Engine: " + engine] + facts, action: action)
     }
 }
