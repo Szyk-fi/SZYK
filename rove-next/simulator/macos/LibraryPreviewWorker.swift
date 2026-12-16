@@ -1,0 +1,138 @@
+import Foundation
+
+/// A version-pinned identity from the library catalog, never a path supplied
+/// by a cartridge. Match the runtime's valid_id and nonzero u32 release rules.
+struct LibraryRelease: Equatable {
+    let id: String
+    let release: String
+
+    init?(_ key: String?) {
+        guard let key, key.hasPrefix("cartridge:") else { return nil }
+        let fields = key.dropFirst("cartridge:".count).split(separator: "@", omittingEmptySubsequences: false)
+        guard fields.count == 2, let first = fields[0].utf8.first,
+              (97...122).contains(first), fields[0].utf8.count <= 64,
+              fields[0].utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 95 }),
+              let version = UInt32(fields[1]), version > 0, String(version) == fields[1] else { return nil }
+        id = String(fields[0])
+        release = String(version)
+    }
+
+    var filename: String { id + "-" + release + ".roveapp" }
+}
+
+struct LibraryInspection {
+    let domain: String
+    let labels: [String: String]
+    let values: [String: Double]
+    let layout: CartridgePages
+
+    static func parse(descriptor: [[String]], ui: [[String]]) -> Self? {
+        guard let first = descriptor.first, first.count == 2, first[0] == "domain",
+              ["audio", "cv"].contains(first[1]), descriptor.count <= 257 else { return nil }
+        var keys: [String] = []
+        var labels: [String: String] = [:]
+        var values: [String: Double] = [:]
+        for row in descriptor.dropFirst() {
+            guard row.count == 9, row[0] == "control", !row[1].isEmpty,
+                  labels[row[1]] == nil, let normalized = Double(row[5]),
+                  normalized.isFinite, (0...1).contains(normalized) else { return nil }
+            keys.append(row[1])
+            labels[row[1]] = row[2]
+            values[row[1]] = normalized
+        }
+        guard let layout = CartridgePages.parse(ui, keys: keys) else { return nil }
+        return Self(domain: first[1], labels: labels, values: values, layout: layout)
+    }
+}
+
+struct LibraryRender {
+    let domain: String
+    let peak: Double
+    let rms: Double
+    let points: [(Double, Double)]
+    let audio: Data?
+
+    static func parse(_ rows: [[String]], audio: Data?) -> Self? {
+        guard let header = rows.first, header.count == 4, header[0] == "result",
+              ["audio", "cv"].contains(header[1]), let peak = Double(header[2]),
+              let rms = Double(header[3]), peak.isFinite, rms.isFinite,
+              (0...1).contains(peak), (0...1).contains(rms), rows.count == 251 else { return nil }
+        var points: [(Double, Double)] = []
+        for row in rows.dropFirst() {
+            guard row.count == 3, row[0] == "point", let low = Double(row[1]),
+                  let high = Double(row[2]), low.isFinite, high.isFinite, low <= high else { return nil }
+            points.append((low, high))
+        }
+        guard header[1] == "cv" || audio != nil else { return nil }
+        return Self(domain: header[1], peak: peak, rms: rms, points: points,
+                    audio: header[1] == "audio" ? audio : nil)
+    }
+}
+
+/// Uses the trusted preview CLI on a copied immutable release. No active
+/// session pipe, preset, installation or main audio engine is touched.
+enum LibraryPreviewWorker {
+    private static func withRelease<T>(runtime: String, store: String, release: LibraryRelease,
+                                       media: Bool, operation: (URL, URL) throws -> T) throws -> T {
+        guard !runtime.isEmpty, !store.isEmpty else { throw AuthorWorkerError.limits }
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("rove-library-" + UUID().uuidString)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false,
+                               attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: folder) }
+        let installed = URL(fileURLWithPath: store, isDirectory: true)
+        let source = installed.appendingPathComponent(release.filename)
+        let info = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true,
+              let count = info.fileSize, (1...65536).contains(count) else { throw AuthorWorkerError.limits }
+        let handle = try FileHandle(forReadingFrom: source)
+        defer { try? handle.close() }
+        guard let bytes = try handle.read(upToCount: 65537), bytes.count == count else {
+            throw AuthorWorkerError.limits
+        }
+        let staged = folder.appendingPathComponent("cartridges", isDirectory: true)
+        try fm.createDirectory(at: staged, withIntermediateDirectories: false)
+        try bytes.write(to: staged.appendingPathComponent(release.filename), options: .withoutOverwriting)
+        try AuthorWorker.stageMedia(from: media ? installed.deletingLastPathComponent().appendingPathComponent("media") : nil,
+                                    into: folder)
+        return try operation(folder, staged)
+    }
+
+    private static func rows(runtime: String, args: [String], folder: URL) throws -> [[String]] {
+        let data = try AuthorWorker.run(executable: runtime, arguments: args, folder: folder, timeout: 30)
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").map {
+            $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        }
+    }
+
+    static func inspect(runtime: String, store: String, release: LibraryRelease) throws -> LibraryInspection {
+        try withRelease(runtime: runtime, store: store, release: release, media: false) { folder, staged in
+            let identity = [staged.path, release.id, release.release]
+            let descriptor = try rows(runtime: runtime, args: ["preview", "describe"] + identity, folder: folder)
+            let ui = try rows(runtime: runtime, args: ["preview", "ui"] + identity, folder: folder)
+            guard let inspection = LibraryInspection.parse(descriptor: descriptor, ui: ui) else {
+                throw AuthorWorkerError.failed("Invalid cartridge preview descriptor")
+            }
+            return inspection
+        }
+    }
+
+    static func render(runtime: String, store: String, release: LibraryRelease, note: Int) throws -> LibraryRender {
+        guard (0...127).contains(note) else { throw AuthorWorkerError.limits }
+        return try withRelease(runtime: runtime, store: store, release: release, media: true) { folder, staged in
+            let wav = folder.appendingPathComponent("audition.wav")
+            let output = try rows(runtime: runtime, args: ["preview", "render", staged.path,
+                release.id, release.release, String(note), wav.path], folder: folder)
+            let info = try wav.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard info.isRegularFile == true, info.isSymbolicLink != true,
+                  let count = info.fileSize, (44...1048576).contains(count) else { throw AuthorWorkerError.limits }
+            let handle = try FileHandle(forReadingFrom: wav)
+            defer { try? handle.close() }
+            guard let bytes = try handle.read(upToCount: 1048577), bytes.count == count,
+                  let result = LibraryRender.parse(output, audio: bytes) else {
+                throw AuthorWorkerError.failed("Invalid audition response")
+            }
+            return result
+        }
+    }
+}
