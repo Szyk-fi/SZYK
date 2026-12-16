@@ -70,10 +70,19 @@
 //! Pinned DaisySP effects/utility subset: decimator, wavefolder, overdrive
 //! and sample/track-and-hold. Additional copyright: Nick Donaldson (2020).
 //! Explicit range validation and initialized state are host adaptations.
+pub mod autowah;
 pub mod drip;
+pub mod fade;
+pub mod filters;
+pub mod formants;
+pub mod fractal;
 pub mod modulated_delay;
 pub mod particle;
 pub mod phaser;
+pub mod rate_reducer;
+
+#[cfg(test)]
+mod reference_tests;
 
 use crate::finite_sample;
 

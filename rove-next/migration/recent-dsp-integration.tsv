@@ -5,6 +5,7 @@ effects	delay	chorus	sndkit/delays	Chorus	sample	borrowed	unqualified
 effects	delay	clock-delay	sndkit/delays	ClockDelay	sample	borrowed	unqualified
 effects	delay	multi-tap	sndkit/delays	MultiTap	sample	borrowed	unqualified
 effects	distortion	adaa-shaper	nonlinear/adaa	Shaper	sample	none	unqualified
+effects	distortion	blep-rate-reducer	daisy/rate_reducer	SampleRateReducer	sample	inline	unqualified
 effects	distortion	harmonic-exciter	nonlinear/exciter	Exciter	sample	none	unqualified
 effects	dynamics	downward-expander	dynamics/gate	Expander	sample	none	unqualified
 effects	dynamics	lookahead-limiter	dynamics/lookahead	Lookahead	sample	inline	unqualified
@@ -13,6 +14,7 @@ effects	dynamics	multiband-expander	dynamics/gate	MultibandExpander	sample	none	
 effects	dynamics	sidechain-gate	dynamics/gate	Gate	sample	none	unqualified
 effects	dynamics	three-band-crossover	dynamics/multiband	Crossover	sample	none	unqualified
 effects	dynamics	transient-shaper	dynamics/transient	TransientShaper	sample	none	unqualified
+effects	modulation	daisy-autowah	daisy/autowah	AutoWah	sample	inline	unqualified
 effects	modulation	daisy-flanger	daisy/modulated_delay	Flanger	sample	borrowed	unqualified
 effects	modulation	daisy-phaser	daisy/phaser	Phaser	sample	borrowed	unqualified
 effects	modulation	daisy-stereo-chorus	daisy/modulated_delay	StereoChorus	sample	borrowed	unqualified
@@ -22,11 +24,14 @@ effects	reverb	plate-inspired	reverb/plate	Plate	sample	borrowed	unqualified
 effects	reverb	shimmer-style	reverb/shimmer	Shimmer	sample	borrowed	unqualified
 effects	reverb	spring-inspired	reverb/diffusion	Spring	sample	borrowed	unqualified
 effects	stereo	crossfeed	stereo	Crossfeed	sample	none	unqualified
+effects	stereo	daisy-crossfade-laws	daisy/fade	FadeLaw	prepare	none	unqualified
 effects	stereo	decorrelator	stereo	Decorrelator	sample	borrowed	unqualified
 effects	stereo	stereo-width	stereo	Width	sample	none	unqualified
 filter	comb	comb-filter	filter/morph	Comb	sample	borrowed	unqualified
 filter	equalizer	peak-eq	sndkit/filters	peak_eq	prepare	none	unqualified
+filter	fir	direct-fir	daisy/filters	DirectFir	sample	borrowed	unqualified
 filter	formant	vowel-filter	sndkit/filters	VowelFilter	sample	none	unqualified
+filter	multimode	daisy-soap	daisy/filters	SoapFilter	sample	inline	unqualified
 filter	multimode	morph-filter	filter/morph	MorphFilter	sample	none	unqualified
 modulation	clock	kastle-swing	bastl/swing	Swing	sample	none	unqualified
 modulation	clock	metro	sndkit	Metro	sample	none	unqualified
@@ -73,12 +78,15 @@ synthesis	fm	wavetable-fm	sndkit/modulators	FmPair	sample	borrowed	unqualified
 synthesis	granular	grain-cloud	granular/cloud	Cloud	sample	borrowed	unqualified
 synthesis	granular	grain-pool	granular	GrainPool	sample	borrowed	unqualified
 synthesis	granular	live-grain-pool	granular/live	LivePool	sample	borrowed	unqualified
+synthesis	noise	daisy-fractal-noise	daisy/fractal	FractalNoise	sample	inline	unqualified
 synthesis	noise	daisy-particle	daisy/particle	Particle	sample	inline	unqualified
 synthesis	percussion	collision-shaker	physical_excitation/shaker	Shaker	sample	inline	unqualified
 synthesis	percussion	struck-modal-body	modal/struck	StruckBody	sample	inline	unqualified
 synthesis	physical	bowed-string	physical_excitation/coupled	BowedString	sample	borrowed	unqualified
 synthesis	physical	reed-pipe	physical_excitation/coupled	ReedPipe	sample	borrowed	unqualified
 synthesis	physical	water-drop	daisy/drip	Drip	sample	none	unqualified
+synthesis	voice	daisy-formant-oscillator	daisy/formants	FormantOscillator	sample	inline	unqualified
+synthesis	voice	daisy-vosim	daisy/formants	VosimOscillator	sample	inline	unqualified
 synthesis	voice	glottal-source	sndkit/vocal	Glottis	sample	none	unqualified
 synthesis	voice	oral-tract	sndkit/vocal	OralTract	sample	inline	unqualified
 synthesis	wavetable	floating-oscillator	sndkit/floating_oscillator	FloatingOscillator	sample	borrowed	unqualified
