@@ -844,3 +844,45 @@ source declarations were located and added to the 70-entry
 unqualified integration inventory. No new dependencies, runtime
 registration or harness policy changes. Compiled Mac validation,
 audio tests and runtime qualification remain outstanding.
+
+## DaisySP modulated delay, phaser and resonant particles
+
+Four bounded adaptations of DaisySP at pinned revision
+2c72eaf9eac5fc0dca1919d65d606da907832618, with upstream MIT
+notices retained. Particle additionally retains the Plaits notice.
+
+- Flanger (Source/Effects/flanger.cpp): triangle-modulated
+  fractional feedback delay with caller-owned storage, depth,
+  rate, signed feedback, and adjustable wet/dry mix. Negative
+  feedback and variable mix are ROVE extensions. At high feedback
+  substantial gain is possible; downstream gain staging is required.
+- StereoChorus (Source/Effects/chorus.cpp): two independently
+  prepared modulated delay engines, mono excitation, linear pan
+  and half-scale stereo summing. The existing mono sndkit chorus
+  remains available. No claimed sample parity.
+- Phaser (Source/Effects/phaser.cpp): single swept allpass delay
+  with triangle LFO, smoothed integer delay target, bounded
+  feedback excitation and write saturation. Does not reproduce
+  the parallel multi-engine wrapper; changing integer taps can
+  cause audible artifacts.
+- Particle (Source/Noise/particle.cpp): sparse random impulses
+  into a prepared 17-entry resonant frequency bank. Density,
+  spread, gain, event-clocked retuning and explicit synchronization.
+  Uses local RNG, resets filter state on retune, omits the original
+  density-dependent gain compensation and limits output. Not an
+  exact Plaits or DaisySP particle engine.
+
+Independent JavaScript numerical models checked 108 flanger
+configurations (884736 samples), 16384 stereo mixing comparisons,
+81 phaser configurations (663552 samples), and 81 particle
+configurations (663552 samples using ideal tangent rather than
+the Rust approximation). The static phaser impulse energy
+was 0.999999948. Flanger output was finite but reached 8.279
+in the tested high-feedback cases: unity output is NOT guaranteed.
+Particle noise was deterministic and zero density was silent.
+Six Rust unit regressions added but not executed. Four public
+declarations located and entered in the 74-entry unqualified
+integration inventory. No new dependencies, runtime registration,
+or harness changes. Compiled validation and listening tests
+remain pending. DaisySP OnePole was not duplicated because
+the existing stmlib port implements the same recurrence.
