@@ -234,8 +234,11 @@ def main(argv=None):
             return report_run(["tree-sitter", "parse", "--quiet", "--stat", *sources],
                               directory, "tree-sitter")
         if action == "bench":
+            env = os.environ.copy()
+            env["CRITERION_HOME"] = str(directory / "criterion-data")
             return report_run(["cargo", "bench", "--locked", "--bench", "effects"],
-                              directory, "criterion", cwd=lab_path(args.lab, "benchmark"))
+                              directory, "criterion", cwd=lab_path(args.lab, "benchmark"),
+                              env=env)
         if action == "fuzz":
             if not 1 <= args.seconds <= 3600:
                 raise ValueError("fuzz duration must be 1..3600 seconds")
