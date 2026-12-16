@@ -18,6 +18,7 @@ def main():
         ["tools/test_dsp_accelerator.py"],
         ["tools/test_dsp_intake.py"],
         ["tools/test_dsp_audit.py"],
+        ["tools/test_faust_candidate.py"],
     ]
     if args.write:
         commands.append(["tools/dsp_codegen.py", "--write"])
