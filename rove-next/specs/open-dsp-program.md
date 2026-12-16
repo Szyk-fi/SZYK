@@ -287,3 +287,47 @@ feedback. The numerical results are not compiled Rust execution.
 No new dependencies, heap allocation, harness policy changes, graph
 registration or UI controls. Compiled harness, audio listening and
 target timing remain unverified.
+
+## Modulated delay, granular playback and ADAA effects
+
+Added and exposed three modules in `rove-dsp`:
+
+- `sndkit/delays.rs`: Chorus and ClockDelay are bounded adaptations of
+  sndkit `dsp/chorus.org` and `dsp/vardelay.org` at revision
+  f85a5437de51a6f142e4e0c637e7b28aa770c11a, retaining the MIT notice.
+  Both reuse the shared causal DelayCursor. Chorus uses a sine lookup,
+  linear interpolation and a prepared lowpass pole instead of the
+  upstream magic-circle LFO and allpass interpolation. ClockDelay measures
+  discrete pulse intervals, clamps targets to storage capacity, holds the
+  last target during clock loss, and slews the read delay rather than
+  immediately changing it. The original ROVE stereo MultiTap adds up to
+  64 fixed feedforward integer-delay taps, normalized by tap count.
+  Caller-owned initialized delay storage must remain consistent.
+- `granular.rs`: original ROVE fixed-capacity sample grain pool, not a
+  port of Clouds or Beads. Up to 64 grains play a borrowed mono loop with
+  signed fractional playback increments, per-grain duration, level,
+  stereo pan and triangle/parabolic/Hann windows. Exact zero window
+  endpoints; full-pool spawns are rejected rather than stealing voices.
+  Output is normalized by configured capacity. No capture, scheduler,
+  stereo source, time-stretch analysis or bandlimited resampling.
+- `nonlinear/adaa.rs`: original first-order antiderivative antialiasing
+  implementation with hard clip, cubic soft clip and saturated full-wave
+  rectifier. Analytic piecewise antiderivatives, midpoint fallback for
+  tiny differences and aligned two-sample dry averaging. Fixed controls
+  per instance. The dry path is therefore not a transparent unity
+  bypass; crossfade or explicit bypass externally as needed. ADAA is
+  not alias-free and its frequency response and audio quality still
+  require spectral and listening tests.
+
+Independent JavaScript numerical models passed 48 fractional-delay
+impulse cases, 25 clock/ratio/slew configurations, 252 granular
+configurations (22260 samples), 12003 numerical antiderivative checks
+(maximum derivative error 5e-6), and 56307 bounded ADAA transitions.
+The models are not compiled Rust execution and do not establish sonic
+parity or target CPU performance. Nine Rust regression tests added.
+No new dependencies, heap allocation in the new DSP cores, or harness
+policy changes. The modules are exported by rove-dsp, but are not yet
+registered in a runtime graph or exposed in cartridge UI. Cargo,
+rustc and rustfmt are unavailable in the current environment; full
+formatting, compilation, Clippy, harness and target acceptance remain
+pending.
