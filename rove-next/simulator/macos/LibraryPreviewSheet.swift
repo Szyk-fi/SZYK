@@ -49,6 +49,9 @@ struct LibraryPreviewSheet: View {
                     }
                     if let inspection {
                         interfacePreview(inspection)
+                        if let resources = inspection.resources {
+                            resourcePreview(resources)
+                        }
                     }
                     if let rendered {
                         Waveform(points: rendered.points.map { Point(low: $0.0, high: $0.1) },
@@ -137,6 +140,36 @@ struct LibraryPreviewSheet: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }.padding(12).background(Color(white: 0.09))
+    }
+
+    private func resourcePreview(_ resources: LibraryResources) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("CAPABILITIES & RESOURCE RESERVATION").font(.caption.bold())
+            HStack {
+                Label(resources.audioInput ? "Audio input" : "No audio input",
+                      systemImage: resources.audioInput ? "checkmark.circle" : "minus.circle")
+                Spacer()
+                Label(resources.noteInput ? "Note input" : "No note input",
+                      systemImage: resources.noteInput ? "checkmark.circle" : "minus.circle")
+            }.font(.caption)
+            Text("Audio output: " + (resources.audioOutput ? "Yes" : "No"))
+            Text("Signal ports: \(resources.signalInputs) in / \(resources.signalOutputs) out")
+            Text("\(resources.controls) controls • \(resources.actions) actions")
+            Divider()
+            Text("Accounted RAM: " + ByteCountFormatter.string(
+                fromByteCount: Int64(clamping: resources.reservedBytes), countStyle: .memory))
+            if resources.knownNativeBytes > 0 {
+                Text("Known native storage: " + ByteCountFormatter.string(
+                    fromByteCount: Int64(clamping: resources.knownNativeBytes), countStyle: .memory))
+            } else {
+                Text("Native storage: not separately accounted")
+            }
+            Text("Interpreter instructions/frame: \(resources.instructionsPerFrame)")
+            Text("Partial reservation at the target configuration, not measured RAM or CPU load.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }.font(.caption).padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(white: 0.09))
     }
 
     @MainActor private func inspect() async {
