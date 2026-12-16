@@ -1,6 +1,7 @@
 //! Reverb and diffusion processors.
 
 pub mod diffusion;
+pub mod plate;
 
 pub struct Fdn {
     positions: [usize; 4],
