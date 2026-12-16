@@ -71,3 +71,38 @@ regression test rather than altering the working mapping.
 
 Full Rust formatting, tests, Clippy, harness and simulator acceptance
 remain open. No dependency or harness changes.
+
+
+## Third 2A batch: modal percussion and clock recovery
+
+Pinned sndkit revision f85a5437de51a6f142e4e0c637e7b28aa770c11a:
+dsp/modalres.org and dsp/clkphs.org, with the MIT notice retained.
+The modal resonator keeps the source one-sample-delayed excitation and
+coefficient/recurrence equations. Its input, frequency and Q limits and
+rounded-coefficient Jury stability check are ROVE safety boundaries.
+Clock recovery adapts the source measured-period and spillover concepts
+with exact sample counts, bounded correction, aligned wrap pulses and
+a configurable clock-loss timeout. It is not exact source timing parity.
+
+DaisySP revision 2c72eaf9eac5fc0dca1919d65d606da907832618:
+Source/Noise/dust.h and Source/Effects/tremolo.cpp/.h. Added the Dust
+probability/amplitude law (instance-owned random stream) and tremolo
+gain law (caller-supplied bipolar oscillator). Dust retains Plaits lineage.
+
+New native cartridges:
+- Noise Percussion: eight bounded one-shot voices, each with three
+  modal resonators; Dust, bit-extraction and chaotic noise exciters;
+  note pitch, velocity, stereo spread, Q, body blend and timed retirement.
+  This is an original ROVE combination, not a port of a specific drum.
+- Clock Lens: external gate and reset inputs, phase, lock, wrap and
+  normalized clock-rate outputs. Rate CV saturates at 100 Hz.
+
+Independently executed standalone C/C++ transcriptions: all 48 prior
+ladder reference samples reproduced; 24 new modal impulse samples
+generated at 48 kHz (110/440/1760 Hz). Embedded reference and functional
+regressions are not yet executed in Rust. Prior CI 49726461459 failed on
+both platforms; job log retrieval again returned BlobNotFound.
+No manifest, lockfile, workflow or harness modifications. Full Rust
+formatting, compilation, Clippy, harness and simulator acceptance remain
+open. Avoid duplicating DaisySP percussion kernels already represented
+by our Plaits lineage without a documented capability or fidelity gain.
