@@ -263,7 +263,7 @@ struct AuthorEditor: View {
                                 }
                                 LibraryPicker(label: "Control", choices: draft.engine.parameters.filter { $0.live }.map { p in
                                     LibraryChoice(value: p.id, title: p.label, path: [LibraryIndex.parameter(p.id)],
-                                                  detail: p.id)
+                                                  detail: p.id, historyKey: "control:" + draft.engine.id + "@" + draft.engine.version + ":" + p.id)
                                 }, selection: $step.control.librarySelection, allowsClear: false)
                                 Button("−") { action.steps.removeAll { $0.id == step.id } }
                                     .disabled(action.steps.count <= 1)
