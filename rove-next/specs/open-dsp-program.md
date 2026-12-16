@@ -920,3 +920,43 @@ or harness changes. Compiled validation and listening tests remain
 pending. Phazerville remains a candidate for separate source-level
 licensing and compatibility review; no Phazerville code was added
 in this batch.
+
+## Kastle 2 sequencing, pattern generation and swing
+
+Three bounded hardware-independent adaptations of Bastl Instruments
+Kastle 2, pinned revision a4a7a0451038bc4ed4719f46573c3eff92e7c7ce.
+Source files code/src/common/dsp/utility/Sequencer.cpp,
+Sequencer.hpp and TriggerGenerator.hpp were reviewed; all carry
+the MIT notice of Vaclav Mach (Bastl Instruments), copyright 2024.
+That notice is retained in both new Rust source files.
+
+- Pattern: 2–64 step bitmask, end-aligned power-of-two divider,
+  evenly spaced exact pulse counts, repeated 16-bit MSB-first
+  pattern input and seeded probability-based pattern generation
+  with optional minimum one hit. Internally bit zero is step zero.
+  Explicit lengths, pulses and exponents replace Q15 pot mappings.
+- Sequencer: mutable trigger and CV bit patterns with independent
+  keep, invert and random feed modes. Advance then mutate; CV
+  combines taps at offsets 0, 3 and 5 using the upstream eight-value
+  map, normalized by 1023. Next-step CV preview does not predict
+  future feed mutation. Reset retains pattern and RNG.
+- Swing: straight/swing/humanize modes with the upstream central
+  pot dead zone, current-step parity, repeating humanize table,
+  and one replaceable pending event. Host clock tick countdown
+  and explicit cancellation, no hardware timer or PWM integration.
+
+Independent JavaScript numerical models checked 2142 spaced
+patterns, 441 divider patterns, 378 repeated patterns, 504
+random patterns, 258048 CV tap comparisons and 864 swing timing
+configurations (17988 countdown steps). Five Rust regressions
+added but not executed. All three public source declarations
+located and added to the 80-entry unqualified integration
+inventory. No dependencies, runtime registration or harness
+policy changes. These are bounded adaptations, not exact
+firmware ports or claims of sonic parity. No hardware graphics,
+sample content or product branding was incorporated.
+Phazerville revision 7024f9d8b0647d18e93b62495781c020f0d16d7a
+and Plinky revision ee4a340fe66fd2705299b4c15381acec44008f42
+were identified for subsequent file-level review; no code from
+either was incorporated here. Compiled validation and host
+integration remain outstanding.
