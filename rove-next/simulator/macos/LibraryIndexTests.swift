@@ -2,7 +2,7 @@ import Foundation
 
 @main
 struct LibraryIndexTests {
-    static func main() {
+    static func main() throws {
         let categories = ["cutoff", "attack", "pitch", "waveform", "rate", "density", "gain", "feedback", "phase", "unknown"]
         let choices = (0..<24).flatMap { instance in
             categories.map { key in
@@ -61,6 +61,32 @@ struct LibraryIndexTests {
         precondition(LibraryHistory.decode(Data("invalid".utf8)).favorites.isEmpty)
         precondition(LibraryIndex.parameter("level6") == "Levels & output")
         precondition(LibraryHistory.location(store: "/tmp/lab/cartridges")?.path == "/tmp/lab/library-history.json")
-        print("Library index: 240 endpoints, exact identity, preview, bounded favorites and recents passed")
+        try presetDiscovery()
+        print("Library index: 240 endpoints, exact identity, preview, bounded history and preset discovery passed")
+    }
+
+    static func presetDiscovery() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("rove-preset-test-" + UUID().uuidString)
+        let bass = root.appendingPathComponent("Bass")
+        try fm.createDirectory(at: bass, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let header = "ROVE-CARTRIDGE-PRESET 1\nid rove_test\nrelease 2\n"
+        let valid = Data((header + "ROVE-PRESET 1\n").utf8)
+        try valid.write(to: bass.appendingPathComponent("Warm.rovepreset"))
+        try valid.write(to: root.appendingPathComponent("Dry.rovepreset"))
+        try Data((header.replacingOccurrences(of: "release 2", with: "release 1") + "body").utf8)
+            .write(to: root.appendingPathComponent("Old.rovepreset"))
+        try Data((header.replacingOccurrences(of: "rove_test", with: "other") + "body").utf8)
+            .write(to: root.appendingPathComponent("Other.rovepreset"))
+        try valid.write(to: root.appendingPathComponent("Wrong.txt"))
+        try fm.createSymbolicLink(at: root.appendingPathComponent("Link.rovepreset"),
+                                  withDestinationURL: bass.appendingPathComponent("Warm.rovepreset"))
+        let choices = try LibraryPresets.choices(directory: root, id: "rove_test", release: "2")
+        precondition(Set(choices.map(\.title)) == ["Warm", "Dry"])
+        precondition(choices.first { $0.title == "Warm" }?.path == ["Saved sounds", "Bass"])
+        precondition(choices.allSatisfy { $0.historyKey == nil && $0.preview?.action == "Load preset" })
+        precondition(!LibraryPresets.compatible(Data(header.utf8), id: "rove_test", release: "2"))
+        precondition(!LibraryPresets.compatible(valid, id: "rove_test", release: "1"))
     }
 }
