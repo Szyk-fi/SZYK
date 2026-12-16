@@ -60,7 +60,13 @@ struct RackBuilder: View {
                             let path = engineByRelease[p.id].map(LibraryIndex.engine) ?? [domain, "Other"]
                             return LibraryChoice(value: p.id, title: p.title, path: path,
                                                  detail: "v" + p.release + " / " + p.package,
-                                                 historyKey: "cartridge:" + p.id)
+                                                 historyKey: "cartridge:" + p.id,
+                                                 preview: .cartridge(engine: engineByRelease[p.id] ?? p.package,
+                                                     symbol: "waveform", release: p.release, action: "Select",
+                                                     facts: ["Audio input: " + (p.audioIn ? "Yes" : "No"),
+                                                             "Audio output: " + (p.audioOut ? "Yes" : "No"),
+                                                             "\(p.inputs.count) signal inputs · \(p.outputs.count) signal outputs",
+                                                             "\(p.targets.count) modulation targets"]))
                         }, selection: $packageID.librarySelection)
                         Button("ADD") {
                             if let p = packages.first(where: { $0.id == packageID }), draft.add(p) {
