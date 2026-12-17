@@ -42,11 +42,7 @@ impl SparseNoise {
     }
 
     fn unit(&mut self) -> f64 {
-        self.state = self
-            .state
-            .wrapping_mul(1_103_515_245)
-            .wrapping_add(12_345)
-            & 0x7fff_ffff;
+        self.state = self.state.wrapping_mul(1_103_515_245).wrapping_add(12_345) & 0x7fff_ffff;
         f64::from(self.state) / 2_147_483_648.0
     }
 

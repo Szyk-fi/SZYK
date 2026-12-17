@@ -10,7 +10,10 @@ use kernel::Kernel;
 
 impl InstrumentKind {
     fn one_shot(self) -> bool {
-        matches!(self, Self::Shaker | Self::Membrane | Self::Metal | Self::Drip)
+        matches!(
+            self,
+            Self::Shaker | Self::Membrane | Self::Metal | Self::Drip
+        )
     }
 }
 
@@ -34,9 +37,16 @@ impl Adapter {
             *value = spec.default;
         }
         Self {
-            kind, kernel: None, values, gain: Ramp::new(values[0]),
-            level: Ramp::new(0.0), rate: 0, frequencies: [0.0; 128],
-            active: None, remaining: 0, seed: 0x524f_5645,
+            kind,
+            kernel: None,
+            values,
+            gain: Ramp::new(values[0]),
+            level: Ramp::new(0.0),
+            rate: 0,
+            frequencies: [0.0; 128],
+            active: None,
+            remaining: 0,
+            seed: 0x524f_5645,
         }
     }
 
@@ -60,9 +70,8 @@ impl Processor for Adapter {
             .ok_or(PrepareError::InvalidConfig)?;
         self.kernel = Some(kernel);
         self.rate = config.sample_rate;
-        self.frequencies = core::array::from_fn(|key| {
-            (440.0 * 2.0_f64.powf((key as f64 - 69.0) / 12.0)) as f32
-        });
+        self.frequencies =
+            core::array::from_fn(|key| (440.0 * 2.0_f64.powf((key as f64 - 69.0) / 12.0)) as f32);
         self.gain = Ramp::new(self.values[0]);
         self.level = Ramp::new(0.0);
         self.active = None;
@@ -72,7 +81,9 @@ impl Processor for Adapter {
     }
 
     fn set_parameter(&mut self, id: u32, value: f32) -> bool {
-        let Some(spec) = self.kind.specs().get(id as usize) else { return false; };
+        let Some(spec) = self.kind.specs().get(id as usize) else {
+            return false;
+        };
         if !(spec.min..=spec.max).contains(&value) {
             return false;
         }
@@ -88,21 +99,35 @@ impl Processor for Adapter {
             return false;
         }
         match event {
-            NoteEvent::On { channel, key, velocity } => {
-                let Some(kernel) = &mut self.kernel else { return false; };
+            NoteEvent::On {
+                channel,
+                key,
+                velocity,
+            } => {
+                let Some(kernel) = &mut self.kernel else {
+                    return false;
+                };
                 let hz = self.frequencies[usize::from(key)];
                 self.seed = self.seed.wrapping_add(1);
-                if kernel.start(self.kind, self.rate, hz, self.values, self.seed).is_none() {
+                if kernel
+                    .start(self.kind, self.rate, hz, self.values, self.seed)
+                    .is_none()
+                {
                     return false;
                 }
                 self.active = Some((channel, key));
-                self.remaining = if self.kind.one_shot() { self.rate * 2 } else { 0 };
+                self.remaining = if self.kind.one_shot() {
+                    self.rate * 2
+                } else {
+                    0
+                };
                 self.level = Ramp::new(0.0);
                 if self.kind.one_shot() {
                     // Preserve the initial modal impulse and velocity.
                     self.level = Ramp::new(f32::from(velocity) / 127.0);
                 } else {
-                    self.level.set(f32::from(velocity) / 127.0, (self.rate / 200).max(1));
+                    self.level
+                        .set(f32::from(velocity) / 127.0, (self.rate / 200).max(1));
                 }
             }
             NoteEvent::Off { channel, key } => {
@@ -120,7 +145,9 @@ impl Processor for Adapter {
     }
 
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        if self.rate == 0 { return; }
+        if self.rate == 0 {
+            return;
+        }
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             if self.remaining > 0 {
                 self.remaining -= 1;

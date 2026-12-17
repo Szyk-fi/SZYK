@@ -13,7 +13,10 @@ fn all_control_cartridges_prepare_reset_and_emit_typed_values() {
         assert_eq!(a.inputs(), kind.inputs());
         assert_eq!(a.outputs(), kind.outputs());
         for rate in [8000, 48000, 192000] {
-            let config = AudioConfig { sample_rate: rate, max_frames: 128 };
+            let config = AudioConfig {
+                sample_rate: rate,
+                max_frames: 128,
+            };
             a.prepare(config).expect("prepare");
             b.prepare(config).expect("prepare");
             for control in state.descriptor().controls {
@@ -24,19 +27,33 @@ fn all_control_cartridges_prepare_reset_and_emit_typed_values() {
             for n in 0..2048 {
                 let clock = if n % 23 < 3 { 1.0 } else { 0.0 };
                 let reset = if n == 1024 { 1.0 } else { 0.0 };
-                let inputs: Vec<_> = kind.inputs().iter().map(|port| match port.id {
-                    "reset" => reset,
-                    "clock" | "up" => clock,
-                    "down" => if n % 31 == 0 { 1.0 } else { 0.0 },
-                    "phase" => (n % 64) as f32 / 64.0,
-                    _ => (n % 17) as f32 / 8.0 - 1.0,
-                }).collect();
+                let inputs: Vec<_> = kind
+                    .inputs()
+                    .iter()
+                    .map(|port| match port.id {
+                        "reset" => reset,
+                        "clock" | "up" => clock,
+                        "down" => {
+                            if n % 31 == 0 {
+                                1.0
+                            } else {
+                                0.0
+                            }
+                        }
+                        "phase" => (n % 64) as f32 / 64.0,
+                        _ => (n % 17) as f32 / 8.0 - 1.0,
+                    })
+                    .collect();
                 let mut x = vec![0.0; kind.outputs().len()];
                 let mut y = x.clone();
                 a.tick(&inputs, &mut x);
                 b.tick(&inputs, &mut y);
                 assert_eq!(x, y, "{}", kind.id());
-                assert!(kind.outputs().iter().zip(x).all(|(port, value)| port.kind.accepts(value)));
+                assert!(kind
+                    .outputs()
+                    .iter()
+                    .zip(x)
+                    .all(|(port, value)| port.kind.accepts(value)));
             }
         }
     }

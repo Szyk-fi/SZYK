@@ -137,8 +137,7 @@ impl Space {
             Effect::ShimmerReverb => diff + tank + SHIFT,
             Effect::PitchUp | Effect::PitchDown | Effect::PitchFifth => SHIFT * 2,
             Effect::ShortConvolution => {
-                return core::mem::size_of::<Self>()
-                    + core::mem::size_of::<[Convolution; 2]>();
+                return core::mem::size_of::<Self>() + core::mem::size_of::<[Convolution; 2]>();
             }
             _ => return 0,
         };

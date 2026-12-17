@@ -155,7 +155,10 @@ pub fn bit_oscillator(phase: f64, table: u32, bits: u32) -> Option<f32> {
 /// the cancellation and division-by-zero cases of the source quadratic
 /// formula. Intended for control-rate mapping; no transcendental calls.
 pub fn bezier(input: f64, cx: f64, cy: f64) -> Option<f32> {
-    if ![input, cx, cy].iter().all(|value| (0.0..=1.0).contains(value)) {
+    if ![input, cx, cy]
+        .iter()
+        .all(|value| (0.0..=1.0).contains(value))
+    {
         return None;
     }
     if input == 0.0 || input == 1.0 || cx == cy {

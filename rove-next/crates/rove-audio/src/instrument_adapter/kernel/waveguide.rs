@@ -54,7 +54,9 @@ impl Waveguide {
         let damping = 0.03 + 0.25 * (1.0 - shape);
         let feedback = 0.90 + 0.09 * shape;
         let length = |divisor: f32| {
-            (rate as f32 / (divisor * hz)).round().clamp(4.0, CAPACITY as f32) as usize
+            (rate as f32 / (divisor * hz))
+                .round()
+                .clamp(4.0, CAPACITY as f32) as usize
         };
         let accepted = match &mut self.engine {
             Engine::Bow(engine) => engine.retune(length(1.0), feedback, damping),
@@ -82,7 +84,8 @@ impl Waveguide {
             Engine::Reed(engine) => {
                 engine.tick(0.2 + 0.5 * self.color, 0.5 + 2.0 * self.shape, noise)
             }
-        }.unwrap_or(0.0);
+        }
+        .unwrap_or(0.0);
         // Reject static pressure offsets rather than sending DC to the output.
         self.dc = finite_sample(value - self.previous + self.pole * self.dc);
         self.previous = value;

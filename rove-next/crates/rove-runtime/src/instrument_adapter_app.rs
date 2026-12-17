@@ -2,7 +2,10 @@
 use crate::registry::{Entry, Registry, RegistryError, State};
 use rove_audio::instrument_adapter::{Adapter, InstrumentKind};
 use rove_core::{Parameter, Scale};
-use rove_sdk::{app::{Category, Control, Descriptor, Update}, Processor};
+use rove_sdk::{
+    app::{Category, Control, Descriptor, Update},
+    Processor,
+};
 
 const fn control(kind: InstrumentKind, index: usize) -> Control {
     let spec = kind.specs()[index];
@@ -10,8 +13,12 @@ const fn control(kind: InstrumentKind, index: usize) -> Control {
         local_id: index as u32,
         name: spec.name,
         parameter: Parameter {
-            id: spec.id, unit: spec.unit, min: spec.min, max: spec.max,
-            default: spec.default, scale: Scale::Linear,
+            id: spec.id,
+            unit: spec.unit,
+            min: spec.min,
+            max: spec.max,
+            default: spec.default,
+            scale: Scale::Linear,
             smoothing_ms: if index == 0 { 5.0 } else { 0.0 },
         },
         update: Update::Live,
@@ -20,18 +27,26 @@ const fn control(kind: InstrumentKind, index: usize) -> Control {
 
 const fn descriptor(kind: InstrumentKind, controls: &'static [Control]) -> Descriptor {
     Descriptor {
-        id: kind.id(), name: kind.name(), version: 1,
-        category: Category::Instrument, note_input: true, audio_input: false, controls,
+        id: kind.id(),
+        name: kind.name(),
+        version: 1,
+        category: Category::Instrument,
+        note_input: true,
+        audio_input: false,
+        controls,
     }
 }
 
 macro_rules! entry {
     ($kind:ident) => {
-        &descriptor(InstrumentKind::$kind, &[
-            control(InstrumentKind::$kind, 0),
-            control(InstrumentKind::$kind, 1),
-            control(InstrumentKind::$kind, 2),
-        ])
+        &descriptor(
+            InstrumentKind::$kind,
+            &[
+                control(InstrumentKind::$kind, 0),
+                control(InstrumentKind::$kind, 1),
+                control(InstrumentKind::$kind, 2),
+            ],
+        )
     };
 }
 
@@ -65,7 +80,10 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
 
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     for &descriptor in ENTRIES {
-        registry.register(Entry { descriptor, factory })?;
+        registry.register(Entry {
+            descriptor,
+            factory,
+        })?;
     }
     Ok(())
 }

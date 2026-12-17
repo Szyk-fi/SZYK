@@ -108,7 +108,11 @@ fn gate_and_expander_reduce_quiet_signals_without_cross_channel_leakage() {
 #[test]
 fn multiband_neutral_defaults_reconstruct_normalized_stereo() {
     let registry = builtins::registry().expect("registry");
-    for id in ["three_band_eq", "multiband_compressor", "multiband_expander"] {
+    for id in [
+        "three_band_eq",
+        "multiband_compressor",
+        "multiband_expander",
+    ] {
         let state = registry.defaults(id).expect("state");
         let mut processor = registry.instantiate(&state).expect("processor");
         processor.prepare(rove_sdk::TARGET).expect("prepare");
@@ -189,7 +193,11 @@ fn delay_effects_have_neutral_defaults_and_active_impulse_response() {
             }
             processor.process(&mut l, &mut r);
             assert!(l.iter().chain(&r).all(|x| x.is_finite()), "{id}");
-            tail |= l.iter().skip(1).chain(r.iter().skip(1)).any(|x| x.abs() > 0.00001);
+            tail |= l
+                .iter()
+                .skip(1)
+                .chain(r.iter().skip(1))
+                .any(|x| x.abs() > 0.00001);
             if block > 0 {
                 tail |= l[0].abs() > 0.00001 || r[0].abs() > 0.00001;
             }
@@ -234,7 +242,11 @@ fn space_effects_produce_prepared_wet_responses() {
             processor.process(&mut l, &mut r);
             assert!(l.iter().chain(&r).all(|x| x.is_finite()), "{id}");
             if block >= 4 {
-                energy += l.iter().chain(&r).map(|x| f64::from(*x).powi(2)).sum::<f64>();
+                energy += l
+                    .iter()
+                    .chain(&r)
+                    .map(|x| f64::from(*x).powi(2))
+                    .sum::<f64>();
             }
         }
         assert!(energy > 0.000001, "{id} missing wet energy");
@@ -256,9 +268,7 @@ fn spectral_cartridges_stream_and_capture_without_nonfinite_output() {
         let state = registry.defaults(id).expect("state");
         let mut processor = registry.instantiate(&state).expect("processor");
         processor.prepare(rove_sdk::TARGET).expect("prepare");
-        let original = core::array::from_fn::<_, 128, _>(|i| {
-            if i % 17 < 8 { 0.25 } else { -0.25 }
-        });
+        let original = core::array::from_fn::<_, 128, _>(|i| if i % 17 < 8 { 0.25 } else { -0.25 });
         for _ in 0..8 {
             let (mut l, mut r) = (original, original);
             processor.process(&mut l, &mut r);
@@ -267,7 +277,13 @@ fn spectral_cartridges_stream_and_capture_without_nonfinite_output() {
         for control in state.descriptor().controls {
             let value = match control.parameter.id {
                 "attenuation" => 0.0,
-                "threshold" => if id == "spectral_gate" { 0.9 } else { 0.001 },
+                "threshold" => {
+                    if id == "spectral_gate" {
+                        0.9
+                    } else {
+                        0.001
+                    }
+                }
                 _ => control.parameter.max,
             };
             assert!(processor.set_parameter(control.local_id, value));
@@ -306,7 +322,11 @@ fn captured_audio_survives_freeze_and_limiter_bounds_peaks() {
             processor.process(&mut l, &mut r);
             assert!(l.iter().chain(&r).all(|x| x.is_finite()));
             if block > 10 {
-                energy += l.iter().chain(&r).map(|x| f64::from(*x).powi(2)).sum::<f64>();
+                energy += l
+                    .iter()
+                    .chain(&r)
+                    .map(|x| f64::from(*x).powi(2))
+                    .sum::<f64>();
             }
         }
         assert!(energy > 0.001, "{id} missing captured audio");

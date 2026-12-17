@@ -66,7 +66,9 @@ impl<'a> TriggerSample<'a> {
         let index = position as usize;
         let fraction = position - index as f64;
         let a = f64::from(crate::finite_sample(*self.table.get(index)?));
-        let b = f64::from(crate::finite_sample(*self.table.get(index.checked_add(1)?)?));
+        let b = f64::from(crate::finite_sample(
+            *self.table.get(index.checked_add(1)?)?,
+        ));
         let output = a + (b - a) * fraction;
         let next = position + speed;
         self.position = (next < (self.table.len() - 1) as f64).then_some(next);

@@ -118,7 +118,10 @@ impl<M: AsRef<[f32]> + AsMut<[f32]>> SpringEngine<M> {
 
     pub fn tick(&mut self, input: f32) -> Option<f32> {
         let dry = f64::from(finite_sample(input).clamp(-1.0, 1.0));
-        let wet = f64::from(self.cursor.read(self.memory.as_ref(), self.memory.as_ref().len())?);
+        let wet = f64::from(
+            self.cursor
+                .read(self.memory.as_ref(), self.memory.as_ref().len())?,
+        );
         self.low += (1.0 - self.control.damping) * (wet - self.low);
         let mut dispersed = self.low;
         for (state, coefficient) in self.states.iter_mut().zip(self.control.dispersion) {
