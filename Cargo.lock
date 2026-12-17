@@ -4583,7 +4583,7 @@ dependencies = [
 [[package]]
 name = "rboy"
 version = "0.2.0"
-source = "git+https://github.com/mvdnes/rboy#4aa8f62b720a17c7a134b9e8d3c19390f1dd117d"
+source = "git+https://github.com/mvdnes/rboy#94abf5e6426f6dc2cadbeec529e2f743ce019658"
 dependencies = [
  "blip_buf",
  "ciborium",
