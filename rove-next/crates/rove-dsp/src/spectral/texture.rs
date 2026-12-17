@@ -201,7 +201,10 @@ impl<M: AsRef<[Complex]> + AsMut<[Complex]>> SpectralDelayEngine<M> {
             let frame = (self.write + self.frames - *delay) % self.frames;
             let wet = *self.memory.as_ref().get(frame * self.bins + index)?;
             let dry = *bin;
-            *self.memory.as_mut().get_mut(self.write * self.bins + index)? = Complex {
+            *self
+                .memory
+                .as_mut()
+                .get_mut(self.write * self.bins + index)? = Complex {
                 re: (dry.re + feedback * wet.re).clamp(-MAX_COMPONENT, MAX_COMPONENT),
                 im: (dry.im + feedback * wet.im).clamp(-MAX_COMPONENT, MAX_COMPONENT),
             };

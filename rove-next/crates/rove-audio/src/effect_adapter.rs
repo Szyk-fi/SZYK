@@ -67,12 +67,12 @@ impl Kernel {
                     .zip(MorphFilter::new(0.1, 1.0))
                     .map(|(left, right)| [left, right]),
             ),
-            Effect::Gate => Self::Gate(
-                GateControl::new(0.05, 0.025, 1.0, 0.01, 0.01, 0).map(Gate::new),
-            ),
-            Effect::Expander => Self::Expander(
-                Expansion::new(0.1, 0.0, 0.1, 0.01, 0.01).map(Expander::new),
-            ),
+            Effect::Gate => {
+                Self::Gate(GateControl::new(0.05, 0.025, 1.0, 0.01, 0.01, 0).map(Gate::new))
+            }
+            Effect::Expander => {
+                Self::Expander(Expansion::new(0.1, 0.0, 0.1, 0.01, 0.01).map(Expander::new))
+            }
             Effect::ThreeBand | Effect::MultibandCompressor | Effect::MultibandExpander => {
                 Self::Bands(Bands::new(effect, rate.max(8000)))
             }
@@ -156,17 +156,17 @@ impl Kernel {
                 kernel.set(a, 0);
                 kernel.tick(l, r)
             }
-            Self::Crossfeed(kernel) => kernel
-                .tick(l, r, 1.0 - coefficient(a), b)
-                .unwrap_or(input),
+            Self::Crossfeed(kernel) => kernel.tick(l, r, 1.0 - coefficient(a), b).unwrap_or(input),
             Self::Transient(kernel) => {
                 let fast = 1.0 / (0.001 * rate);
                 let slow = 1.0 / (0.05 * rate);
                 TransientControl::new(fast, slow, a, b)
                     .map_or(input, |control| kernel.tick(l, r, control))
             }
-            Self::Exciter(kernel) => ExciterControl::new(coefficient(a), coefficient(10.0), b, c, d)
-                .map_or(input, |control| kernel.tick(input, control)),
+            Self::Exciter(kernel) => {
+                ExciterControl::new(coefficient(a), coefficient(10.0), b, c, d)
+                    .map_or(input, |control| kernel.tick(input, control))
+            }
             Self::MorphFilter(kernel) => {
                 let Some(filters) = kernel else {
                     return input;
@@ -213,14 +213,26 @@ impl Kernel {
                 expander.configure(control);
                 expander.tick(input)
             }
-            Self::Bands(kernel) => kernel.as_mut().map_or(input, |bands| bands.tick(input, p, rate)),
-            Self::Color(kernel) => kernel.as_mut().map_or(input, |color| color.tick(input, p, rate)),
+            Self::Bands(kernel) => kernel
+                .as_mut()
+                .map_or(input, |bands| bands.tick(input, p, rate)),
+            Self::Color(kernel) => kernel
+                .as_mut()
+                .map_or(input, |color| color.tick(input, p, rate)),
             Self::Character(kernel) => kernel.tick(input, p),
-            Self::Delay(kernel) => kernel.as_mut().map_or(input, |delay| delay.tick(input, p, rate)),
+            Self::Delay(kernel) => kernel
+                .as_mut()
+                .map_or(input, |delay| delay.tick(input, p, rate)),
             Self::Space(kernel) => kernel.as_mut().map_or(input, |space| space.tick(input, p)),
-            Self::Frames(kernel) => kernel.as_mut().map_or(input, |frames| frames.tick(input, p, rate)),
-            Self::SpectralPair(kernel) => kernel.as_mut().map_or(input, |engine| engine.tick(input, p, rate)),
-            Self::Capture(kernel) => kernel.as_mut().map_or(input, |effect| effect.tick(input, p, rate)),
+            Self::Frames(kernel) => kernel
+                .as_mut()
+                .map_or(input, |frames| frames.tick(input, p, rate)),
+            Self::SpectralPair(kernel) => kernel
+                .as_mut()
+                .map_or(input, |engine| engine.tick(input, p, rate)),
+            Self::Capture(kernel) => kernel
+                .as_mut()
+                .map_or(input, |effect| effect.tick(input, p, rate)),
         }
     }
 }
@@ -238,8 +250,13 @@ pub struct Adapter {
 
 impl Adapter {
     pub fn native_buffer_bytes(effect: Effect) -> u64 {
-        (core::mem::size_of::<Self>() + Color::heap_bytes(effect) + Delays::heap_bytes(effect) + Space::heap_bytes(effect) + Frames::heap_bytes(effect) + CaptureEffects::heap_bytes(effect) + SpectralPair::heap_bytes(effect))
-            as u64
+        (core::mem::size_of::<Self>()
+            + Color::heap_bytes(effect)
+            + Delays::heap_bytes(effect)
+            + Space::heap_bytes(effect)
+            + Frames::heap_bytes(effect)
+            + CaptureEffects::heap_bytes(effect)
+            + SpectralPair::heap_bytes(effect)) as u64
     }
 
     pub fn new(effect: Effect) -> Self {
@@ -308,8 +325,7 @@ impl Processor for Adapter {
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             let mut effective = [0.0; 4];
             for (i, spec) in self.effect.specs().iter().enumerate() {
-                effective[i] = (self.ramps[i].tick()
-                    + self.offsets[i] * (spec.max - spec.min))
+                effective[i] = (self.ramps[i].tick() + self.offsets[i] * (spec.max - spec.min))
                     .clamp(spec.min, spec.max);
             }
             [*l, *r] = self.kernel.tick([*l, *r], effective, self.rate as f32);

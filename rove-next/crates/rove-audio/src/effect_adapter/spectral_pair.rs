@@ -3,8 +3,7 @@ use super::Effect;
 use rove_dsp::{
     finite_sample,
     spectral::{
-        cross::CrossSynthesis, effects::morph, stft::Stft,
-        transient::FluxDetector, Complex,
+        cross::CrossSynthesis, effects::morph, stft::Stft, transient::FluxDetector, Complex,
     },
 };
 
@@ -29,7 +28,11 @@ impl Pair {
             carrier: Stft::new()?,
             modulator: Stft::new()?,
             spectrum: [Complex::ZERO; BINS],
-            cross: if cross { Some(CrossSynthesis::new()?) } else { None },
+            cross: if cross {
+                Some(CrossSynthesis::new()?)
+            } else {
+                None
+            },
             input: [[0.0; HOP]; 2],
             output: [0.0; HOP],
             scratch: [0.0; HOP],
@@ -40,21 +43,29 @@ impl Pair {
     fn advance(&mut self, p: [f32; 4]) {
         let [left, right] = &self.input;
         let target = &mut self.spectrum;
-        if self.modulator.process(right, &mut self.scratch, |bins| {
-            target.copy_from_slice(bins);
-        }).is_none() {
+        if self
+            .modulator
+            .process(right, &mut self.scratch, |bins| {
+                target.copy_from_slice(bins);
+            })
+            .is_none()
+        {
             self.output.fill(0.0);
             return;
         }
         let cross = &mut self.cross;
         let [a, b, c, _] = p.map(f64::from);
-        if self.carrier.process(left, &mut self.output, |bins| {
-            if let Some(engine) = cross {
-                let _ = engine.process(bins, target, a.round() as usize, b, c);
-            } else {
-                let _ = morph(bins, target, a);
-            }
-        }).is_none() {
+        if self
+            .carrier
+            .process(left, &mut self.output, |bins| {
+                if let Some(engine) = cross {
+                    let _ = engine.process(bins, target, a.round() as usize, b, c);
+                } else {
+                    let _ = morph(bins, target, a);
+                }
+            })
+            .is_none()
+        {
             self.output.fill(0.0);
         }
     }
@@ -105,8 +116,9 @@ impl Onset {
             let flux = &mut self.flux;
             let mut onset = false;
             let _ = self.stft.process(&self.input, &mut self.scratch, |bins| {
-                onset = flux.process(bins, 0.1, f64::from(sensitivity),
-                    f64::from(floor), 2).is_some_and(|event| event.triggered);
+                onset = flux
+                    .process(bins, 0.1, f64::from(sensitivity), f64::from(floor), 2)
+                    .is_some_and(|event| event.triggered);
             });
             if onset {
                 self.gain = 1.0;

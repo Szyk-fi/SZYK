@@ -40,11 +40,7 @@ pub struct PlateEngine<M> {
 }
 
 impl<M: AsRef<[f32]> + AsMut<[f32]>> PlateEngine<M> {
-    pub fn new(
-        diffusion: DiffuserEngine<M>,
-        mut memory: [M; 8],
-        control: Control,
-    ) -> Option<Self> {
+    pub fn new(diffusion: DiffuserEngine<M>, mut memory: [M; 8], control: Control) -> Option<Self> {
         if memory
             .iter()
             .any(|line| !(2..=1_000_000).contains(&line.as_ref().len()))

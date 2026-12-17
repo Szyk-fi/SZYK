@@ -23,12 +23,16 @@ impl Bands {
         let crossover = Crossover::new(coefficient(200.0), coefficient(2000.0))?;
         match effect {
             Effect::ThreeBand => Some(Self::Eq(crossover)),
-            Effect::MultibandCompressor => {
-                Some(Self::Compressor(Multiband::new(crossover, [Band::UNITY; 3])))
-            }
+            Effect::MultibandCompressor => Some(Self::Compressor(Multiband::new(
+                crossover,
+                [Band::UNITY; 3],
+            ))),
             Effect::MultibandExpander => {
                 let control = Expansion::new(0.1, 0.0, 0.1, 0.01, 0.01)?;
-                Some(Self::Expander(MultibandExpander::new(crossover, [control; 3])))
+                Some(Self::Expander(MultibandExpander::new(
+                    crossover,
+                    [control; 3],
+                )))
             }
             _ => None,
         }

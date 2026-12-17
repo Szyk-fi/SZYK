@@ -1,24 +1,62 @@
 //! Multiport clock and CV processors using the existing DSP kernels.
-use super::{ControlKind, CLOCK, RESET, CLOCKED, PULSE, CV, SEED, STEPS};
+use super::{ControlKind, CLOCK, CLOCKED, CV, PULSE, RESET, SEED, STEPS};
 use rove_dsp::{
-    bastl::{self, swing::{Control as SwingControl, Swing}, Feed, Sequencer},
+    bastl::{
+        self,
+        swing::{Control as SwingControl, Swing},
+        Feed, Sequencer,
+    },
     plinky::{Direction, RandomArp, Traversal},
-    sndkit::{control::{ExponentialMap, QuantizedGlide}, Crossing, Threshold},
+    sndkit::{
+        control::{ExponentialMap, QuantizedGlide},
+        Crossing, Threshold,
+    },
     soundpipe::{sequence::Increment, Port as Smoother, TrackHold, TriggerSwitch},
 };
 use rove_sdk::signal::{Kind, Port};
 
-const VALUE: Port = Port { id: "value", kind: Kind::Cv };
-const PHASE: Port = Port { id: "phase", kind: Kind::Cv };
-const FIRST: Port = Port { id: "first", kind: Kind::Cv };
-const SECOND: Port = Port { id: "second", kind: Kind::Cv };
-const DOWN: Port = Port { id: "down", kind: Kind::Trigger };
-const UP: Port = Port { id: "up", kind: Kind::Trigger };
-const BOUNDARY: Port = Port { id: "boundary", kind: Kind::Trigger };
-const NEXT: Port = Port { id: "next_cv", kind: Kind::Cv };
+const VALUE: Port = Port {
+    id: "value",
+    kind: Kind::Cv,
+};
+const PHASE: Port = Port {
+    id: "phase",
+    kind: Kind::Cv,
+};
+const FIRST: Port = Port {
+    id: "first",
+    kind: Kind::Cv,
+};
+const SECOND: Port = Port {
+    id: "second",
+    kind: Kind::Cv,
+};
+const DOWN: Port = Port {
+    id: "down",
+    kind: Kind::Trigger,
+};
+const UP: Port = Port {
+    id: "up",
+    kind: Kind::Trigger,
+};
+const BOUNDARY: Port = Port {
+    id: "boundary",
+    kind: Kind::Trigger,
+};
+const NEXT: Port = Port {
+    id: "next_cv",
+    kind: Kind::Cv,
+};
 
 const VALUE_INPUTS: [Port; 2] = [VALUE, RESET];
-const TRACK_INPUTS: [Port; 3] = [VALUE, Port { id: "track", kind: Kind::Gate }, RESET];
+const TRACK_INPUTS: [Port; 3] = [
+    VALUE,
+    Port {
+        id: "track",
+        kind: Kind::Gate,
+    },
+    RESET,
+];
 const GLIDE_INPUTS: [Port; 3] = [VALUE, PHASE, RESET];
 const SWITCH_INPUTS: [Port; 4] = [CLOCK, FIRST, SECOND, RESET];
 const INCREMENT_INPUTS: [Port; 3] = [UP, DOWN, RESET];
@@ -28,8 +66,11 @@ const ARP_OUTPUTS: [Port; 2] = [CV[0], PULSE[0]];
 
 pub(super) fn inputs(kind: ControlKind) -> Option<&'static [Port]> {
     Some(match kind {
-        ControlKind::Swing | ControlKind::Pattern | ControlKind::KastleSeq
-        | ControlKind::Traversal | ControlKind::RandomArp => &CLOCKED,
+        ControlKind::Swing
+        | ControlKind::Pattern
+        | ControlKind::KastleSeq
+        | ControlKind::Traversal
+        | ControlKind::RandomArp => &CLOCKED,
         ControlKind::Threshold | ControlKind::Curve | ControlKind::Smooth => &VALUE_INPUTS,
         ControlKind::Track => &TRACK_INPUTS,
         ControlKind::Switch => &SWITCH_INPUTS,
@@ -45,8 +86,12 @@ pub(super) fn outputs(kind: ControlKind) -> Option<&'static [Port]> {
         ControlKind::KastleSeq => &SEQ_OUTPUTS,
         ControlKind::Traversal => &TRAVERSE_OUTPUTS,
         ControlKind::RandomArp => &ARP_OUTPUTS,
-        ControlKind::Switch | ControlKind::Increment | ControlKind::Glide | ControlKind::Curve
-        | ControlKind::Track | ControlKind::Smooth => &CV,
+        ControlKind::Switch
+        | ControlKind::Increment
+        | ControlKind::Glide
+        | ControlKind::Curve
+        | ControlKind::Track
+        | ControlKind::Smooth => &CV,
         _ => return None,
     })
 }
@@ -117,7 +162,14 @@ impl Extra {
         })
     }
 
-    pub(super) fn tick(&mut self, p: [f32; 3], rate: u32, clock: bool, input: &[f32], output: &mut [f32]) {
+    pub(super) fn tick(
+        &mut self,
+        p: [f32; 3],
+        rate: u32,
+        clock: bool,
+        input: &[f32],
+        output: &mut [f32],
+    ) {
         let [a, b, c] = p;
         match (self, input, output) {
             (Self::Swing(engine, step), [_, _], [out]) => {
@@ -134,14 +186,20 @@ impl Extra {
                 if clock {
                     let length = a.round() as u8;
                     *position %= length;
-                    if let Some(pattern) = bastl::Pattern::spaced(length, (b.round() as u8).min(length)) {
+                    if let Some(pattern) =
+                        bastl::Pattern::spaced(length, (b.round() as u8).min(length))
+                    {
                         *out = bit(pattern.hit(*position));
                     }
                     *position = (*position + 1) % length;
                 }
             }
             (Self::Sequencer(engine), [_, _], [cv, trigger, next]) => {
-                let value = if clock { engine.advance(feed(a), feed(b)) } else { engine.output() };
+                let value = if clock {
+                    engine.advance(feed(a), feed(b))
+                } else {
+                    engine.output()
+                };
                 *cv = value.cv;
                 *trigger = bit(clock && value.gate);
                 *next = engine.preview_cv();
@@ -181,14 +239,21 @@ impl Extra {
                 *out = bit(engine.tick(Kind::Cv.sanitize(*value)).unwrap_or(false));
             }
             (Self::Switch(engine), [_, first, second, _], [out]) => {
-                *out = engine.tick(clock, Kind::Cv.sanitize(*first), Kind::Cv.sanitize(*second)) * a;
+                *out =
+                    engine.tick(clock, Kind::Cv.sanitize(*first), Kind::Cv.sanitize(*second)) * a;
             }
             (Self::Increment(engine, down_high), [_, down, _], [out]) => {
                 let high = *down == 1.0;
                 let falling_step = high && !*down_high;
                 *down_high = high;
                 engine.set_step(a);
-                *out = engine.tick(if clock == falling_step { 0.0 } else if clock { 1.0 } else { -1.0 });
+                *out = engine.tick(if clock == falling_step {
+                    0.0
+                } else if clock {
+                    1.0
+                } else {
+                    -1.0
+                });
             }
             (Self::Track(engine), [value, gate, _], [out]) => {
                 *out = engine.tick(Kind::Gate.sanitize(*gate), Kind::Cv.sanitize(*value)) * a;
@@ -220,7 +285,10 @@ impl Extra {
             (Self::Glide(engine), [value, phase, _], [out]) => {
                 let value = Kind::Cv.sanitize(*value).clamp(0.0, 1.0);
                 let phase = Kind::Cv.sanitize(*phase).clamp(0.0, 1.0);
-                *out = engine.tick(f64::from(value), f64::from(phase), f64::from(a)).unwrap_or(0.0) * b;
+                *out = engine
+                    .tick(f64::from(value), f64::from(phase), f64::from(a))
+                    .unwrap_or(0.0)
+                    * b;
             }
             _ => {}
         }
