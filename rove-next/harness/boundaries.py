@@ -28,7 +28,7 @@ if actual_packages != set(allowed) | set(test_only):
 for p in data["packages"]:
     name = p["name"]
     if name == "rtrb":
-        if p["version"] != "0.3.2" or not p["source"] or any(d["kind"] != "dev" for d in p["dependencies"]):
+        if p["version"] != "0.3.5" or not p["source"] or any(d["kind"] != "dev" for d in p["dependencies"]):
             raise SystemExit("Unreviewed routing queue dependency")
         continue
     if name in test_only:
