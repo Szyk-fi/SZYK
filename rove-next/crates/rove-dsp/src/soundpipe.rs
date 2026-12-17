@@ -22,8 +22,13 @@
 //
 //! Pinned Soundpipe modules/samphold.c and modules/port.c.
 //! Coefficient preparation stays outside the sample-domain no_std library.
+pub mod buffer_fx;
 pub mod envelopes;
+pub mod morph_bank;
+pub mod oversampled;
 pub mod sequence;
+pub mod slice_tools;
+pub mod stereo_pan;
 
 use crate::finite_sample;
 

@@ -30,6 +30,10 @@ pub mod euclid;
 pub mod filters;
 pub mod floating_oscillator;
 pub mod modulators;
+pub mod shelf;
+pub mod slew;
+pub mod table_gen;
+pub mod tract_profile;
 pub mod vocal;
 
 const PHASE_MAX: u32 = 0x0100_0000;
