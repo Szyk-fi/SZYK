@@ -143,7 +143,7 @@ ymfm-sys = "0.2"
 # source (MIT), so nothing needs installing on the host.
 # .vgz (gzipped VGM) files are unpacked before Game_Music_Emu sees them.
 flate2 = "1"
-mlua = { version = "0.10", features = ["lua53", "vendored"] }
+mlua = { version = "0.12", features = ["lua53", "vendored"] }
 # image: used by the pedalboard picture tests. (The camera apps and their tract-onnx engine moved to attic/.)
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # Remote play (src/remote.rs): a pure-Rust JPEG encoder with no dependencies of
