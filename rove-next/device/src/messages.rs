@@ -76,6 +76,8 @@ pub struct Tile {
     pub kind: String,
     /// Picker group, see `category::of`.
     pub category: String,
+    /// One line on what it is for, see `about::describe`.
+    pub about: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

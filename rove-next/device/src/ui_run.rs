@@ -46,6 +46,7 @@ fn refresh_picker(window: &ShellWindow, catalog: &[Tile]) {
                 icon: t.icon.as_str().into(),
                 kind: t.kind.as_str().into(),
                 category: t.category.as_str().into(),
+                about: t.about.as_str().into(),
             })
             .collect(),
     ));

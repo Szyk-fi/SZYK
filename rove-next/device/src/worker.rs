@@ -95,6 +95,7 @@ impl Worker {
                 icon: format!("{:?}", p.icon()).to_lowercase(),
                 kind: kind.into(),
                 category: crate::category::of(p.engine(), kind).into(),
+                about: crate::about::describe(p.id()).into(),
             };
             match tiles.iter_mut().find(|t| t.id == tile.id) {
                 Some(old) if old.release < tile.release => *old = tile,

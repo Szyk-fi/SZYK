@@ -15,6 +15,7 @@
 //! The ring depth is the added output latency: `RING_BLOCKS` blocks of 128
 //! frames at 48 kHz. It is a development default, not a measured target
 //! figure; RK3588 tuning has to be done on the board.
+pub mod about;
 pub mod catalog;
 pub mod category;
 mod handle;

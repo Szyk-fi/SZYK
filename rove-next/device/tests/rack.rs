@@ -297,3 +297,15 @@ fn the_picker_lists_each_sound_once_by_function_in_named_groups() {
         .collect();
     assert!(ranks.windows(2).all(|w| w[0] <= w[1]), "grouped in order");
 }
+
+#[test]
+fn every_bundled_cartridge_says_what_it_is_for() {
+    let snap = worker("about").snapshot();
+    let missing: Vec<_> = snap
+        .catalog
+        .iter()
+        .filter(|t| t.about.is_empty())
+        .map(|t| t.id.clone())
+        .collect();
+    assert!(missing.is_empty(), "no description: {missing:?}");
+}

@@ -3,7 +3,7 @@
 slint::slint! {
 import { ScrollView } from "std-widgets.slint";
 
-export struct TileItem { id: string, release: int, title: string, icon: string, kind: string, category: string }
+export struct TileItem { id: string, release: int, title: string, icon: string, kind: string, category: string, about: string }
 export struct ControlItem { label: string, value: string, normalized: float }
 export struct InsertItem { id: int, title: string }
 export struct SlotItem { title: string, macros: [ControlItem], inserts: [InsertItem], level: float, mute: bool, linked: bool, selected: bool, peak: float }
@@ -48,11 +48,12 @@ component Button inherits Rectangle {
 // the pointer or the keyboard cursor so it reads as something to pick.
 component ListRow inherits Rectangle {
     in property <string> title;
+    in property <string> about;
     in property <string> detail;
     in property <string> hint;
     in property <bool> current;
     callback clicked;
-    height: 60px;
+    height: 72px;
     border-radius: Theme.radius;
     background: t.pressed ? Theme.line : (current ? Theme.chosen : (t.has-hover ? Theme.hover : Theme.panel));
     border-width: current || t.has-hover ? 2px : 1px;
@@ -61,25 +62,31 @@ component ListRow inherits Rectangle {
         padding-left: 18px;
         padding-right: 18px;
         spacing: 12px;
-        Text { text: title; color: Theme.text; font-size: 20px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: title; color: Theme.text; font-size: 20px; overflow: elide; }
+            if about != "": Text { text: about; color: Theme.dim; font-size: 14px; overflow: elide; }
+        }
         Text { text: detail; color: Theme.dim; font-size: 14px; vertical-alignment: center; }
         Text { text: hint; color: current || t.has-hover ? Theme.accent : Theme.dim; font-size: 16px; vertical-alignment: center; width: 70px; horizontal-alignment: right; }
     }
     t := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// One encoder slot. Drag up/right to raise, down/left to lower; the hardware
+// One encoder slot. With a mouse or a finger it is a slider: press anywhere
+// on it to jump there, drag to follow, scroll to nudge. The hardware
 // encoders will drive the same slot index.
 component Encoder inherits Rectangle {
     in property <ControlItem> item;
     in property <bool> compact;
     callback changed(float);
-    property <float> start;
     min-height: compact ? 64px : 120px;
     border-radius: Theme.radius;
-    background: Theme.panel;
-    border-width: 1px;
-    border-color: ta.pressed ? Theme.accent : Theme.line;
+    background: ta.has-hover ? Theme.hover : Theme.panel;
+    border-width: ta.pressed || ta.has-hover ? 2px : 1px;
+    border-color: ta.pressed || ta.has-hover ? Theme.accent : Theme.line;
     VerticalLayout {
         padding: compact ? 8px : 12px;
         spacing: compact ? 3px : 6px;
@@ -98,13 +105,16 @@ component Encoder inherits Rectangle {
         }
     }
     ta := TouchArea {
+        mouse-cursor: ew-resize;
         pointer-event(e) => {
-            if (e.kind == PointerEventKind.down) { start = item.normalized; }
+            if (e.kind == PointerEventKind.down) { changed(clamp(self.mouse-x / self.width, 0, 1)); }
         }
         moved => {
-            if (self.pressed) {
-                changed(clamp(start + ((self.mouse-x - self.pressed-x) - (self.mouse-y - self.pressed-y)) / 300px, 0, 1));
-            }
+            if (self.pressed) { changed(clamp(self.mouse-x / self.width, 0, 1)); }
+        }
+        scroll-event(e) => {
+            changed(clamp(item.normalized + (e.delta-y - e.delta-x) / 1000px, 0, 1));
+            accept
         }
     }
 }
@@ -452,6 +462,7 @@ export component ShellWindow inherits Window {
                                     if choices.length == 0: Text { text: "Nothing in this group yet."; color: Theme.dim; font-size: 18px; }
                                     for c[i] in choices: ListRow {
                                         title: c.title;
+                                        about: c.about;
                                         detail: picker-category == 0 ? c.category : "";
                                         hint: "Add ›";
                                         current: i == picker-index;
