@@ -1,7 +1,7 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{
-    ActionItem, CableItem, CardItem, ChainItem, ControlItem, FootItem, LoopItem, ModuleItem,
-    PadItem, PedalItem, RingItem, ScopeItem, ShellWindow, TargetItem, TileItem,
+    ActionItem, CableItem, CardItem, ChainItem, ControlItem, DeckItem, FootItem, LoopItem,
+    ModuleItem, PadItem, PedalItem, RingItem, ScopeItem, ShellWindow, TargetItem, TileItem,
 };
 use rove_device::busker::LoopAction;
 use rove_device::messages::{CableView, ModuleView};
@@ -41,6 +41,7 @@ impl Merge for ActionItem {}
 impl Merge for TargetItem {}
 impl Merge for ScopeItem {}
 impl Merge for RingItem {}
+impl Merge for DeckItem {}
 impl Merge for CardItem {}
 impl Merge for FootItem {}
 impl Merge for ModuleItem {
@@ -481,8 +482,104 @@ fn refresh_pads(window: &ShellWindow, s: &Snapshot) {
 /// Pedals show their first three controls: the knobs on a stompbox.
 const PEDAL_KNOBS: usize = 3;
 
+fn clock(seconds: f32) -> String {
+    let s = seconds.max(0.0);
+    format!("{}:{:04.1}", (s / 60.0) as u32, s % 60.0)
+}
+
+/// A waveform mirrored about the middle of a `width` x 100 box.
+fn mirrored(peaks: &[f32], width: f32) -> String {
+    if peaks.is_empty() {
+        return String::new();
+    }
+    let step = width / (peaks.len().max(2) - 1) as f32;
+    let mut path = String::with_capacity(peaks.len() * 24);
+    for (i, p) in peaks.iter().enumerate() {
+        let op = if i == 0 { 'M' } else { 'L' };
+        path.push_str(&format!(
+            "{op}{:.1} {:.1} ",
+            i as f32 * step,
+            50.0 - p.clamp(0.0, 1.0) * 48.0
+        ));
+    }
+    for (i, p) in peaks.iter().enumerate().rev() {
+        path.push_str(&format!(
+            "L{:.1} {:.1} ",
+            i as f32 * step,
+            50.0 + p.clamp(0.0, 1.0) * 48.0
+        ));
+    }
+    path.push('Z');
+    path
+}
+
+fn deck(d: &rove_device::messages::DeckView) -> DeckItem {
+    let at = |t: f32| {
+        if d.duration > 0.0 {
+            (t / d.duration).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    DeckItem {
+        title: d.title.as_str().into(),
+        loaded: d.loaded,
+        loading: d.loading,
+        playing: d.playing,
+        time: if d.loaded {
+            clock(d.position)
+        } else {
+            String::new()
+        }
+        .into(),
+        remain: if d.loaded {
+            format!("-{}", clock(d.duration - d.position))
+        } else {
+            String::new()
+        }
+        .into(),
+        at: at(d.position),
+        cue_at: at(d.cue),
+        cue_zoom: 0.5 + (d.cue - d.position) / rove_device::dj::ZOOM_SECONDS,
+        looping: d.looping,
+        peak: d.peak,
+        tempo: d.tempo,
+        tempo_label: format!("Tempo {:+.1}%", d.tempo).into(),
+        high: d.eq[0],
+        mid: d.eq[1],
+        low: d.eq[2],
+        filter: d.filter,
+        fader: d.fader,
+        overview: mirrored(&d.overview, 240.0).into(),
+        zoom: mirrored(&d.zoom, 200.0).into(),
+    }
+}
+
 fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
     refresh_pads(window, s);
+    sync!(
+        window,
+        get_decks,
+        set_decks,
+        s.decks.iter().map(deck).collect()
+    );
+    window.set_crossfader(s.crossfader);
+    window.set_music_dir(s.music_dir.as_str().into());
+    if window.get_library().row_count() != s.library.len() {
+        sync!(
+            window,
+            get_library,
+            set_library,
+            s.library
+                .iter()
+                .enumerate()
+                .map(|(i, (title, _))| TargetItem {
+                    key: i.to_string().into(),
+                    label: title.as_str().into(),
+                })
+                .collect(),
+        );
+    }
     sync!(
         window,
         get_pedal_items,
@@ -926,6 +1023,39 @@ pub fn run(setup: Setup) -> Result<(), String> {
     {
         let w = Rc::clone(&worker);
         window.on_open_busker(move || w.send(Command::OpenBusker));
+    }
+    {
+        let w = Rc::clone(&worker);
+        window.on_open_dj(move || w.send(Command::OpenDj));
+    }
+    {
+        let w = Rc::clone(&worker);
+        window.on_dj_rescan(move || w.send(Command::DjRescan));
+    }
+    send!(on_dj_cmd, |deck: i32, what: i32, value: f32| {
+        Command::DjCommand {
+            deck: index(deck),
+            what: u32::try_from(what).unwrap_or(u32::MAX),
+            value,
+        }
+    });
+    send!(on_dj_set, |key: SharedString, value: f32| {
+        Command::DjControl {
+            key: key.to_string(),
+            value,
+        }
+    });
+    {
+        let w = Rc::clone(&worker);
+        window.on_dj_load(move |deck, item| {
+            let library = w.snapshot().library;
+            if let Some((_, path)) = library.get(index(item)) {
+                w.send(Command::DjLoad {
+                    deck: index(deck),
+                    path: path.clone(),
+                });
+            }
+        });
     }
     send!(on_loop_press, |t: i32| Command::Loop {
         track: index(t),

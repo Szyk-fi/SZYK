@@ -20,6 +20,7 @@ pub mod busker;
 pub mod catalog;
 pub mod category;
 pub mod control;
+pub mod dj;
 pub mod footswitch;
 mod handle;
 pub mod messages;

@@ -95,6 +95,28 @@ pub enum Command {
         index: usize,
         value: f32,
     },
+    /// Make sure the set has the DJ app (two decks and a mixer).
+    OpenDj,
+    /// Read a file into a deck, in the background.
+    DjLoad {
+        deck: usize,
+        path: std::path::PathBuf,
+    },
+    /// A momentary deck command (rove-audio dj PLAY, CUE, NUDGE, SEEK,
+    /// LOOP) with its value.
+    DjCommand {
+        deck: usize,
+        what: u32,
+        value: f32,
+    },
+    /// A saved DJ control by key (tempo_a, low_b, crossfader...), in its
+    /// own units.
+    DjControl {
+        key: String,
+        value: f32,
+    },
+    /// Read the music folder again.
+    DjRescan,
     SaveSet(String),
     LoadSet(String),
     /// Close every app and start an empty set.
@@ -181,6 +203,30 @@ pub struct ModuleView {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+pub struct DeckView {
+    pub title: String,
+    pub loaded: bool,
+    pub loading: bool,
+    pub playing: bool,
+    /// Seconds into the track, its length, and the cue point.
+    pub position: f32,
+    pub duration: f32,
+    pub cue: f32,
+    pub looping: bool,
+    /// The channel's post-fader level.
+    pub peak: f32,
+    /// Tempo offset in percent.
+    pub tempo: f32,
+    /// High, mid, low in dB.
+    pub eq: [f32; 3],
+    pub filter: f32,
+    pub fader: f32,
+    /// Whole-track peaks (0..1), and peaks around the play head.
+    pub overview: Vec<f32>,
+    pub zoom: Vec<f32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct LoopView {
     /// "empty", "recording", "playing", "overdubbing" or "stopped".
     pub status: String,
@@ -255,6 +301,12 @@ pub struct Snapshot {
     pub loops: Vec<LoopView>,
     /// The first loop's length in seconds: later loops are whole multiples.
     pub loop_base: f32,
+    /// The DJ app in the set, its decks, crossfader and the music library.
+    pub dj: Option<Id>,
+    pub decks: Vec<DeckView>,
+    pub crossfader: f32,
+    pub library: Vec<(String, std::path::PathBuf)>,
+    pub music_dir: String,
     pub sets: Vec<String>,
     pub master: f32,
     pub app: Option<AppView>,

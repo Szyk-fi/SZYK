@@ -1,0 +1,158 @@
+//! The DJ screen: library, loading in the background, two decks playing.
+use rove_device::{
+    catalog,
+    worker::{Command, Options, Snapshot, Worker},
+    BLOCK,
+};
+use std::path::PathBuf;
+
+fn worker(name: &str) -> Worker {
+    let store: PathBuf =
+        std::env::temp_dir().join(format!("rove-dj-test-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&store);
+    let _ = std::fs::remove_dir_all(rove_device::sets::dir(&store));
+    Worker::new(&Options {
+        store,
+        seed_from: Some(catalog::bundled_dir()),
+        start_apps: vec![("rove_analog".into(), 1)],
+    })
+    .expect("worker")
+}
+
+fn peak(worker: &mut Worker, blocks: usize) -> f32 {
+    let (mut l, mut r) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
+    let mut peak = 0.0f32;
+    for _ in 0..blocks {
+        worker.render(&mut l, &mut r);
+        for s in l.iter().chain(&r) {
+            assert!(s.is_finite());
+            peak = peak.max(s.abs());
+        }
+    }
+    peak
+}
+
+fn ok(worker: &mut Worker, command: Command) -> Snapshot {
+    worker.apply(command);
+    let snap = worker.snapshot();
+    assert!(snap.error.is_none(), "{:?}", snap.error);
+    snap
+}
+
+fn wav(seconds: f32, hz: f32) -> Vec<u8> {
+    let rate = 44_100u32;
+    let frames = (seconds * rate as f32) as usize;
+    let data: Vec<u8> = (0..frames)
+        .flat_map(|i| {
+            let s = (0.5 * (std::f32::consts::TAU * hz * i as f32 / rate as f32).sin() * 32767.0)
+                as i16;
+            let [a, b] = s.to_le_bytes();
+            [a, b, a, b]
+        })
+        .collect();
+    let mut out = Vec::new();
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&(rate * 4).to_le_bytes());
+    out.extend_from_slice(&4u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(&data);
+    out
+}
+
+#[test]
+fn the_dj_loads_a_track_from_the_music_folder_and_plays_it() {
+    let music = std::env::temp_dir().join(format!("rove-dj-music-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&music);
+    std::fs::create_dir_all(music.join("house")).expect("music");
+    std::fs::write(music.join("house").join("Tone A.wav"), wav(6.0, 110.0)).expect("wav");
+    std::fs::write(music.join("notes.txt"), b"not music").expect("txt");
+    // The only test in this binary that sets it, so no other test races.
+    std::env::set_var("ROVE_MUSIC", &music);
+    let mut w = worker("dj");
+    let snap = ok(&mut w, Command::OpenDj);
+    let dj = snap.dj.expect("a DJ app joined the set");
+    assert_eq!(snap.library.len(), 1, "{:?}", snap.library);
+    assert_eq!(snap.library[0].0, "Tone A");
+    ok(
+        &mut w,
+        Command::DjLoad {
+            deck: 0,
+            path: snap.library[0].1.clone(),
+        },
+    );
+    let mut loaded = false;
+    for _ in 0..500 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let snap = w.snapshot();
+        if snap.decks.first().is_some_and(|d| d.loaded) {
+            loaded = true;
+            break;
+        }
+    }
+    assert!(loaded, "the track arrives");
+    let snap = w.snapshot();
+    let deck = &snap.decks[0];
+    assert_eq!(deck.title, "Tone A");
+    assert!((deck.duration - 6.0).abs() < 0.01);
+    assert_eq!(deck.overview.len(), rove_device::dj::OVERVIEW);
+    assert_eq!(deck.zoom.len(), rove_device::dj::ZOOM);
+    assert!(
+        deck.overview.iter().all(|&p| p > 0.4),
+        "the tone fills the overview"
+    );
+    ok(
+        &mut w,
+        Command::DjControl {
+            key: "crossfader".into(),
+            value: -1.0,
+        },
+    );
+    ok(
+        &mut w,
+        Command::DjCommand {
+            deck: 0,
+            what: rove_runtime::dj_app::dj::PLAY,
+            value: 1.0,
+        },
+    );
+    assert!(peak(&mut w, 375) > 0.3, "deck A plays");
+    let snap = w.snapshot();
+    assert!(
+        (snap.decks[0].position - 1.0).abs() < 0.01,
+        "{}",
+        snap.decks[0].position
+    );
+    assert!(snap.decks[0].playing);
+    // The zoom is centred on the play head: half before, half after, and
+    // a second in, the first part is still before the track starts.
+    let zoom = &snap.decks[0].zoom;
+    assert!(zoom[0] == 0.0 && zoom[rove_device::dj::ZOOM / 2] > 0.4);
+    ok(
+        &mut w,
+        Command::DjControl {
+            key: "low_a".into(),
+            value: -26.0,
+        },
+    );
+    peak(&mut w, 40);
+    assert!(
+        peak(&mut w, 40) < 0.1,
+        "the low kill takes out the 110 Hz tone"
+    );
+    assert_eq!(w.snapshot().decks[0].eq[2], -26.0);
+    w.apply(Command::DjControl {
+        key: "nonsense".into(),
+        value: 1.0,
+    });
+    assert!(w.snapshot().error.is_some());
+    let _ = dj;
+    let _ = std::fs::remove_dir_all(&music);
+}

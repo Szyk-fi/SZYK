@@ -48,6 +48,7 @@ pub struct Worker {
     last_loop: usize,
     snapshot: Snapshot,
     scopes: crate::scope::Scopes,
+    decks: crate::dj::Decks,
     error: Option<String>,
 }
 
@@ -81,6 +82,7 @@ impl Worker {
             last_loop: 0,
             snapshot: Snapshot::default(),
             scopes: crate::scope::Scopes::default(),
+            decks: crate::dj::Decks::default(),
             error,
         };
         worker.snapshot.catalog = worker.catalog();
@@ -283,6 +285,37 @@ impl Worker {
                     }
                     return Err(format!("{id} cannot be a pedal: {e}"));
                 }
+            }
+            Command::OpenDj => {
+                if crate::dj::app(host, &self.space).is_none() {
+                    let id = self.space.add(host, r, store, crate::dj::APP, 1)?;
+                    // The decks play by themselves; the pads stay where
+                    // they were.
+                    self.space.set_pads(id, false)?;
+                }
+                self.snapshot.library = crate::dj::library(&crate::dj::music_dir());
+            }
+            Command::DjRescan => {
+                self.snapshot.library = crate::dj::library(&crate::dj::music_dir());
+            }
+            Command::DjLoad { deck, path } => {
+                crate::dj::app(host, &self.space).ok_or("no DJ app in this set")?;
+                self.decks.request(deck, path);
+            }
+            Command::DjCommand { deck, what, value } => {
+                let app = crate::dj::app(host, &self.space).ok_or("no DJ app in this set")?;
+                host.command(app, rove_runtime::dj_app::command(deck as u32, what), value)
+                    .map_err(|e| format!("deck: {e:?}"))?;
+            }
+            Command::DjControl { key, value } => {
+                let app = crate::dj::app(host, &self.space).ok_or("no DJ app in this set")?;
+                let normalized = host
+                    .state(app)
+                    .and_then(|s| s.descriptor().control(&key))
+                    .and_then(|c| c.parameter.normalized(value).ok())
+                    .ok_or("unknown DJ control")?;
+                host.set(r, app, &key, normalized)
+                    .map_err(|e| format!("{key}: {e:?}"))?;
             }
             Command::OpenBusker => {
                 if busker::looper(&self.space).is_none() {
@@ -519,6 +552,21 @@ impl Worker {
             .snapshot
             .looper
             .map_or(0.0, |id| busker::base_seconds(&self.host, id));
+        self.snapshot.dj = crate::dj::app(&self.host, &self.space);
+        if let Some(app) = self.snapshot.dj {
+            if let Some(e) = self.decks.poll(&mut self.host, Some(app)) {
+                self.error = Some(e);
+            }
+            self.snapshot.decks = self.decks.view(&self.host, app);
+            self.snapshot.crossfader = self
+                .host
+                .state(app)
+                .and_then(|s| s.get("crossfader"))
+                .unwrap_or(0.0);
+        } else {
+            self.snapshot.decks.clear();
+        }
+        self.snapshot.music_dir = crate::dj::music_dir().display().to_string();
         self.snapshot.set_name = self.set_name.clone();
         let mut held: Vec<u8> = self.held.iter().map(|h| h.0).collect();
         held.sort_unstable();

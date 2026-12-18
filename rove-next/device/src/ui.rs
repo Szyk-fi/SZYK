@@ -16,6 +16,7 @@ export struct TileItem { id: string, release: int, title: string, icon: string, 
 export struct ControlItem { label: string, value: string, normalized: float, live: float, modulated: bool, lo: float, hi: float }
 export struct ActionItem { id: string, title: string }
 export struct ScopeItem { label: string, path: string, now: float }
+export struct DeckItem { title: string, loaded: bool, loading: bool, playing: bool, time: string, remain: string, at: float, cue-at: float, cue-zoom: float, looping: bool, peak: float, tempo: float, tempo-label: string, high: float, mid: float, low: float, filter: float, fader: float, overview: string, zoom: string }
 export struct RingItem { status: string, arc: string }
 export struct ModuleItem { id: int, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool, scopes: [ScopeItem], visual: string, wave: string, spectrum: string, cutoff: float, cutoff-label: string, level-in: string, level-out: string, rings: [RingItem] }
 export struct CableItem { from: int, to: int, kind: string, control: string, label: string, depth: float, signal: float, output: string, path: string, bx: float, by: float, bw: float, bh: float, other: string, outgoing: bool }
@@ -240,6 +241,145 @@ component Scope inherits Rectangle {
         background: Theme.trace-color(i);
     }
     for t[i] in traces: Text { visible: lanes; x: 6px; y: i * lane + 2px; text: t.label; color: Theme.trace-color(i); font-size: 12px; }
+}
+
+// A button that acts while held (cue preview, nudge).
+component HoldButton inherits Rectangle {
+    in property <string> label;
+    in property <color> tint: Theme.text;
+    in property <bool> lit;
+    in property <length> font: 15px;
+    callback down;
+    callback up;
+    min-height: Theme.touch;
+    border-radius: 10px;
+    background: ta.pressed || lit ? tint.with-alpha(0.35) : (ta.has-hover ? Theme.hover : Theme.raised);
+    border-width: 2px;
+    border-color: ta.pressed || lit ? tint : Theme.line;
+    Text { text: label; color: lit || ta.pressed ? Theme.text : tint; font-size: font; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; width: parent.width; height: parent.height; }
+    ta := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.down(); }
+            if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { root.up(); }
+        }
+    }
+}
+
+// A vertical fader: drag or tap anywhere along it.
+component VFader inherits Rectangle {
+    in property <float> value;
+    in property <color> tint: Theme.text;
+    callback changed(float);
+    width: Theme.touch;
+    border-radius: 8px;
+    background: Theme.line;
+    Rectangle { y: parent.height * (1 - clamp(value, 0, 1)); height: parent.height * clamp(value, 0, 1); border-radius: 8px; background: tint.with-alpha(0.35); }
+    Rectangle { y: (parent.height - 10px) * (1 - clamp(value, 0, 1)); height: 10px; border-radius: 4px; background: tint; }
+    TouchArea {
+        mouse-cursor: ns-resize;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { changed(clamp(1 - self.mouse-y / self.height, 0, 1)); } }
+        moved => { if (self.pressed) { changed(clamp(1 - self.mouse-y / self.height, 0, 1)); } }
+    }
+}
+
+// One DJ deck: the zoomed waveform around the play head, the whole track
+// (tap to jump), big cue and play, loops, nudge and tempo. No platter:
+// the screen is for seeing the music; hands go on the buttons.
+component DeckPanel inherits Rectangle {
+    in property <DeckItem> item;
+    in property <string> letter;
+    in property <color> tint;
+    callback cmd(int, float);
+    callback set(string, float);
+    callback load;
+    border-radius: 12px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: item.playing ? tint : Theme.line;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        HorizontalLayout {
+            height: Theme.touch;
+            spacing: 8px;
+            Text { text: letter; color: tint; font-size: 26px; font-weight: 800; vertical-alignment: center; width: 24px; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                for t in [item.loading ? "Loading..." : (item.loaded ? item.title : "No track")]: Text { text: t; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                for t in [item.time + "   " + item.remain]: Text { text: t; color: Theme.dim; font-size: 13px; font-family: "JetBrains Mono"; }
+            }
+            Button { label: "Load"; tight: true; clicked => { root.load(); } }
+        }
+        // Zoomed waveform, play head fixed in the middle.
+        Rectangle {
+            height: 120px;
+            border-radius: 8px;
+            background: Theme.bg;
+            clip: true;
+            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.zoom; fill: tint.with-alpha(0.55); stroke: tint; stroke-width: 1px; }
+            if item.cue-zoom >= 0 && item.cue-zoom <= 1: Rectangle { x: parent.width * item.cue-zoom - 1px; width: 2px; background: Theme.sand; }
+            Rectangle { x: parent.width / 2 - 1px; width: 2px; background: Theme.text; }
+            if item.looping: Text { x: 8px; y: 6px; text: "LOOP"; color: Theme.play; font-size: 12px; font-weight: 700; }
+        }
+        // Whole track: where we are, where the cue is; tap to jump.
+        Rectangle {
+            height: 40px;
+            border-radius: 6px;
+            background: Theme.bg;
+            clip: true;
+            Path { width: parent.width; height: parent.height; viewbox-width: 240; viewbox-height: 100; fit: fill; commands: item.overview; fill: Theme.dim.with-alpha(0.45); }
+            Rectangle { width: parent.width * item.at; x: 0; background: tint.with-alpha(0.18); }
+            Rectangle { x: parent.width * item.cue-at - 1px; width: 2px; background: Theme.sand; }
+            Rectangle { x: parent.width * item.at - 1px; width: 2px; background: Theme.text; }
+            TouchArea { mouse-cursor: pointer; clicked => { if (item.loaded) { root.cmd(4, clamp(self.mouse-x / self.width, 0, 1)); } } }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            height: 76px;
+            HoldButton { label: "CUE"; tint: Theme.sand; font: 20px; horizontal-stretch: 1; preferred-width: 10px; down => { root.cmd(1, 1); } up => { root.cmd(1, 0); } }
+            HoldButton { label: item.playing ? "PAUSE" : "PLAY"; tint: Theme.play; lit: item.playing; font: 20px; horizontal-stretch: 1; preferred-width: 10px; down => { root.cmd(0, item.playing ? 0 : 1); } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            height: Theme.touch;
+            HoldButton { label: "IN"; tint: Theme.play; horizontal-stretch: 1; down => { root.cmd(5, 1); } }
+            HoldButton { label: "OUT"; tint: Theme.play; horizontal-stretch: 1; down => { root.cmd(5, 2); } }
+            HoldButton { label: item.looping ? "EXIT" : "RELOOP"; tint: Theme.play; lit: item.looping; horizontal-stretch: 1; down => { root.cmd(5, item.looping ? 3 : 4); } }
+            HoldButton { label: "-"; width: 52px; down => { root.cmd(3, -1); } up => { root.cmd(3, 0); } }
+            HoldButton { label: "+"; width: 52px; down => { root.cmd(3, 1); } up => { root.cmd(3, 0); } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            height: Theme.touch;
+            Fader { horizontal-stretch: 1; max: 1; value: (item.tempo + 8) / 16; tint: tint; label: item.tempo-label; changed(v) => { root.set("tempo", v * 16 - 8); } }
+            Button { label: "0"; tight: true; clicked => { root.set("tempo", 0); } }
+        }
+    }
+}
+
+// One mixer channel: EQ, filter, level meter and fader.
+component Strip inherits VerticalLayout {
+    in property <DeckItem> item;
+    in property <color> tint;
+    callback set(string, float);
+    spacing: 6px;
+    Fader { max: 1; value: (item.high + 26) / 32; tint: tint; label: "HI " + Math.round(item.high); changed(v) => { root.set("high", v * 32 - 26); } }
+    Fader { max: 1; value: (item.mid + 26) / 32; tint: tint; label: "MID " + Math.round(item.mid); changed(v) => { root.set("mid", v * 32 - 26); } }
+    Fader { max: 1; value: (item.low + 26) / 32; tint: tint; label: "LOW " + Math.round(item.low); changed(v) => { root.set("low", v * 32 - 26); } }
+    Fader { max: 1; value: (item.filter + 1) / 2; tint: Theme.accent; label: item.filter < -0.02 ? "LP" : (item.filter > 0.02 ? "HP" : "FILTER"); changed(v) => { root.set("filter", abs(v * 2 - 1) < 0.04 ? 0 : v * 2 - 1); } }
+    HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: 6px;
+        alignment: center;
+        Rectangle {
+            width: 10px;
+            border-radius: 5px;
+            background: Theme.line;
+            Rectangle { y: parent.height * (1 - clamp(item.peak, 0, 1)); height: parent.height * clamp(item.peak, 0, 1); border-radius: 5px; background: item.peak > 0.9 ? Theme.rec : tint; }
+        }
+        VFader { value: item.fader; tint: tint; changed(v) => { root.set("fader", v); } }
+    }
 }
 
 // What a module's signal looks like, drawn from the real audio: a sound's
@@ -638,7 +778,7 @@ export component ShellWindow inherits Window {
     in property <int> sound-count;
     in property <string> pads-play;
     in property <string> status;
-    in-out property <int> screen: 0;   // 0 home, 1 set, 2 app, 3 pedalboard, 4 busker, 5 settings
+    in-out property <int> screen: 0;   // 0 home, 1 set, 2 app, 3 pedalboard, 4 busker, 5 settings, 6 dj
     in-out property <int> octave: 0;
     in property <int> base-note: 48;
 
@@ -675,6 +815,16 @@ export component ShellWindow inherits Window {
     callback bypass(int, bool);
     callback live-input(int, bool);
     callback open-busker();
+    callback open-dj();
+    callback dj-cmd(int, int, float);
+    callback dj-set(string, float);
+    callback dj-load(int, int);
+    callback dj-rescan();
+    in property <[DeckItem]> decks;
+    in property <float> crossfader;
+    in property <[TargetItem]> library;
+    in property <string> music-dir;
+    property <int> load-deck: -1;
     callback open-settings();
     callback pick-output(string);
     callback pick-input(string);
@@ -765,6 +915,7 @@ export component ShellWindow inherits Window {
                         Button { label: "Home"; active: screen == 0; clicked => { screen = 0; } }
                         if screen == 3 || pedal-items.length > 0: Button { label: "Pedals"; active: screen == 3; clicked => { screen = 3; } }
                         if screen == 4 || loops.length > 0: Button { label: "Busker"; active: screen == 4; clicked => { root.open-busker(); screen = 4; } }
+                        if screen == 6 || decks.length > 0: Button { label: "DJ"; active: screen == 6; clicked => { root.open-dj(); screen = 6; } }
                         Button { label: set-name; width: 140px; active: screen == 1; clicked => { screen = 1; } }
                         if app-open: Button { label: app-title; width: 130px; active: screen == 2; clicked => { screen = 2; } }
                         Rectangle { horizontal-stretch: 1; min-width: 6px; }
@@ -797,10 +948,13 @@ export component ShellWindow inherits Window {
                             for door[n] in [
                                 { title: "Pedalboard", about: "Guitar, mic or line through a row of pedals. Stomp to switch.", foot: input-device == "" ? "No audio input found" : input-device, tint: Theme.cool },
                                 { title: "Busker", about: "Your pedals into four loops. Record, overdub, play on top.", foot: "4 loops, always in time", tint: Theme.rec },
+                                { title: "DJ", about: "Two decks and a mixer. Load tracks, cue, loop, blend.", foot: "Music from " + music-dir, tint: Theme.play },
                                 { title: "Keys", about: "Pick a sound and play it from the pads. No cables, no setup.", foot: sound-count + " sounds", tint: Theme.sand },
                                 { title: "Build", about: "Sets, cables and every app: stack sounds, modulate, go deep.", foot: sets.length + " saved sets", tint: Theme.accent },
                             ]: Rectangle {
-                                horizontal-stretch: 1;
+                                // Five equal doors, whatever their drawings want.
+                                width: (parent.width - 4 * 10px) / 5;
+                                clip: true;
                                 border-radius: 16px;
                                 background: door-ta.pressed ? Theme.line : (door-ta.has-hover ? Theme.hover : Theme.panel);
                                 border-width: 1px;
@@ -816,13 +970,13 @@ export component ShellWindow inherits Window {
                                             spacing: 10px;
                                             alignment: start;
                                             for k in 3: Rectangle {
-                                                width: 52px;
+                                                width: 38px;
                                                 border-radius: 8px;
                                                 background: Theme.raised;
                                                 border-width: 2px;
                                                 border-color: k == 1 ? Theme.line : door.tint;
                                                 Rectangle { y: 14px; width: 12px; height: 12px; border-radius: 6px; background: k == 1 ? Theme.line : Theme.accent; }
-                                                Rectangle { y: parent.height - 40px; width: 36px; height: 28px; border-radius: 6px; background: Theme.line; }
+                                                Rectangle { y: parent.height - 40px; width: 28px; height: 28px; border-radius: 6px; background: Theme.line; }
                                             }
                                         }
                                         if n == 1: HorizontalLayout {
@@ -830,19 +984,33 @@ export component ShellWindow inherits Window {
                                             alignment: start;
                                             for k in 4: VerticalLayout {
                                                 spacing: 8px;
+                                                width: 28px;
                                                 alignment: center;
-                                                Rectangle { width: 36px; height: 6px; border-radius: 3px; background: Theme.line; Rectangle { x: 0; width: parent.width * (k == 0 ? 0.7 : k == 1 ? 0.35 : 0); border-radius: 3px; background: k == 0 ? Theme.play : door.tint; } }
+                                                Rectangle { width: 28px; height: 6px; border-radius: 3px; background: Theme.line; Rectangle { x: 0; width: parent.width * (k == 0 ? 0.7 : k == 1 ? 0.35 : 0); border-radius: 3px; background: k == 0 ? Theme.play : door.tint; } }
                                                 Rectangle {
-                                                    width: 36px;
-                                                    height: 36px;
-                                                    border-radius: 18px;
+                                                    width: 28px;
+                                                    height: 28px;
+                                                    border-radius: 14px;
                                                     background: Theme.raised;
                                                     border-width: 3px;
                                                     border-color: k == 0 ? Theme.play : k == 1 ? door.tint : Theme.line;
                                                 }
                                             }
                                         }
-                                        if n == 2: GridLayout {
+                                        if n == 2: VerticalLayout {
+                                            spacing: 10px;
+                                            alignment: center;
+                                            for k in 2: Path {
+                                                height: 44px;
+                                                viewbox-width: 100;
+                                                viewbox-height: 40;
+                                                fit: fill;
+                                                commands: k == 0 ? "M0 20 L10 8 L20 30 L30 4 L40 34 L50 12 L60 26 L70 6 L80 32 L90 14 L100 20" : "M0 20 L12 14 L22 28 L34 10 L44 30 L56 16 L66 24 L78 8 L88 28 L100 20";
+                                                stroke: k == 0 ? door.tint : Theme.cool;
+                                                stroke-width: 2px;
+                                            }
+                                        }
+                                        if n == 3: GridLayout {
                                             spacing: 6px;
                                             width: 130px;
                                             for r in 4: Row {
@@ -852,7 +1020,7 @@ export component ShellWindow inherits Window {
                                                 }
                                             }
                                         }
-                                        if n == 3: Rectangle {
+                                        if n == 4: Rectangle {
                                             Path {
                                                 width: 180px;
                                                 height: 130px;
@@ -867,7 +1035,7 @@ export component ShellWindow inherits Window {
                                             Rectangle { x: 150px; y: 20px; width: 60px; height: 36px; border-radius: 8px; background: Theme.raised; border-width: 2px; border-color: door.tint; }
                                         }
                                     }
-                                    Text { text: door.title; color: Theme.text; font-size: 28px; font-weight: 700; }
+                                    Text { text: door.title; color: Theme.text; font-size: 24px; font-weight: 700; overflow: elide; }
                                     Text { text: door.about; color: Theme.dim; font-size: 15px; wrap: word-wrap; }
                                     Rectangle { vertical-stretch: 1; }
                                     Text { text: door.foot; color: door.tint; font-size: 13px; overflow: elide; }
@@ -877,8 +1045,9 @@ export component ShellWindow inherits Window {
                                     clicked => {
                                         if (n == 0) { screen = 3; }
                                         if (n == 1) { root.open-busker(); screen = 4; }
-                                        if (n == 2) { open-picker(3, -1); }
-                                        if (n == 3) { home-tab = 1; }
+                                        if (n == 2) { root.open-dj(); screen = 6; }
+                                        if (n == 3) { open-picker(3, -1); }
+                                        if (n == 4) { home-tab = 1; }
                                     }
                                 }
                             }
@@ -1157,6 +1326,79 @@ export component ShellWindow inherits Window {
                     }
 
                     // SETTINGS: audio devices, MIDI devices and footswitches.
+                    // DJ: deck A, the mixer, deck B.
+                    if screen == 6: HorizontalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        if decks.length > 0: DeckPanel {
+                            horizontal-stretch: 1;
+                            item: decks[0];
+                            letter: "A";
+                            tint: Theme.play;
+                            cmd(what, v) => { root.dj-cmd(0, what, v); }
+                            set(key, v) => { root.dj-set(key + "_a", v); }
+                            load => { load-deck = 0; root.dj-rescan(); }
+                        }
+                        if decks.length > 1: Rectangle {
+                            width: 212px;
+                            border-radius: 12px;
+                            background: Theme.panel;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    vertical-stretch: 1;
+                                    Strip { item: decks[0]; tint: Theme.play; set(key, v) => { root.dj-set(key + "_a", v); } }
+                                    Strip { item: decks[1]; tint: Theme.cool; set(key, v) => { root.dj-set(key + "_b", v); } }
+                                }
+                                Fader { max: 1; value: (crossfader + 1) / 2; tint: Theme.text; label: "A    X-FADE    B"; changed(v) => { root.dj-set("crossfader", abs(v * 2 - 1) < 0.04 ? 0 : v * 2 - 1); } }
+                            }
+                        }
+                        if decks.length > 1: DeckPanel {
+                            horizontal-stretch: 1;
+                            item: decks[1];
+                            letter: "B";
+                            tint: Theme.cool;
+                            cmd(what, v) => { root.dj-cmd(1, what, v); }
+                            set(key, v) => { root.dj-set(key + "_b", v); }
+                            load => { load-deck = 1; root.dj-rescan(); }
+                        }
+                    }
+                    // Load a track into a deck.
+                    if screen == 6 && load-deck >= 0: Rectangle {
+                        background: #000000c0;
+                        TouchArea { clicked => { load-deck = -1; } }
+                        Rectangle {
+                            width: 560px;
+                            height: parent.height - 30px;
+                            border-radius: 14px;
+                            background: Theme.panel;
+                            border-width: 1px;
+                            border-color: Theme.accent;
+                            TouchArea { }
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    height: Theme.touch;
+                                    Text { text: "Load deck " + (load-deck == 0 ? "A" : "B"); color: Theme.text; font-size: 18px; vertical-alignment: center; horizontal-stretch: 1; }
+                                    Button { label: "Close"; clicked => { load-deck = -1; } }
+                                }
+                                if library.length == 0: Text { text: "No WAV files in " + music-dir + ". Put tracks there, or set ROVE_MUSIC to your music folder."; color: Theme.dim; font-size: 14px; wrap: word-wrap; }
+                                ScrollView {
+                                    vertical-stretch: 1;
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        for t in library: ListRow { title: t.label; hint: "Load"; clicked => { root.dj-load(load-deck, t.key.to-float()); load-deck = -1; } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if screen == 5: HorizontalLayout {
                         padding: 12px;
                         spacing: 14px;
