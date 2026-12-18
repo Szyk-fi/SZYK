@@ -91,10 +91,7 @@ fn an_effect_sits_in_series_and_removing_it_restores_the_dry_path() {
     assert_eq!(snap.slots[0].inserts.len(), 1);
     assert_eq!(snap.slots[0].inserts[0].title, "Stereo Delay");
     // The app screen stays on the slot's source, not the new effect.
-    assert_eq!(
-        snap.app.as_ref().map(|a| a.title.as_str()),
-        Some("Analog")
-    );
+    assert_eq!(snap.app.as_ref().map(|a| a.title.as_str()), Some("Analog"));
     w.apply(Command::NoteOn {
         key: 60,
         velocity: 110,
