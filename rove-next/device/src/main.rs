@@ -21,6 +21,8 @@ struct Args {
     screen_only: bool,
     seconds: u64,
     no_audio: bool,
+    /// Input channels for live input ("1", "1-2"), or "off".
+    input: String,
 }
 
 fn parse() -> Result<Args, String> {
@@ -31,6 +33,7 @@ fn parse() -> Result<Args, String> {
         screen_only: false,
         seconds: 0,
         no_audio: !cfg!(feature = "hardware"),
+        input: "1".into(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -48,6 +51,7 @@ fn parse() -> Result<Args, String> {
             }
             "--headless" => args.headless = true,
             "--screen-only" => args.screen_only = true,
+            "--input" => args.input = it.next().ok_or("--input needs 1, 1-2 or off")?,
             "--no-audio" => args.no_audio = true,
             "--seconds" => {
                 args.seconds = it
@@ -57,7 +61,7 @@ fn parse() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "rove-device [--app ID[:RELEASE][,ID...]|none] [--store DIR] [--no-audio] [--screen-only] [--headless [--seconds N]]\n\
+                    "rove-device [--app ID[:RELEASE][,ID...]|none] [--store DIR] [--no-audio] [--input 1|1-2|off] [--screen-only] [--headless [--seconds N]]\n\
                      Default Rack: rove_analog, rove_fm_keys. Store: {}",
                     catalog::default_store().display()
                 );
@@ -91,6 +95,32 @@ fn run() -> Result<(), String> {
     let args = parse()?;
     let (producer, consumer) = rtrb::RingBuffer::new(RING_SAMPLES);
     let counters = Arc::new(DeviceCounters::default());
+    // Live input (guitar, mic, line) when there is a device to take it from.
+    // No input is not an error: the OS runs, apps just hear no input.
+    #[allow(unused_mut)]
+    let mut input_ring = None;
+    #[allow(unused_mut)]
+    let mut input_name = String::new();
+    #[cfg(feature = "hardware")]
+    let _input = if args.no_audio || args.input == "off" {
+        None
+    } else {
+        let channels = rove_device::audio::InputChannels::parse(&args.input)
+            .ok_or("--input needs 1, 1-2 (a channel or a pair) or off")?;
+        let (input_producer, input_consumer) =
+            rtrb::RingBuffer::new(rove_device::INPUT_RING_SAMPLES);
+        match rove_device::audio::open_input(input_producer, channels, Arc::clone(&counters)) {
+            Ok(input) => {
+                input_name = format!("{} (input {})", input.device, args.input);
+                input_ring = Some(input_consumer);
+                Some(input)
+            }
+            Err(e) => {
+                eprintln!("rove-device: no live input: {e}");
+                None
+            }
+        }
+    };
     let worker = Worker::spawn(
         Options {
             store: args.store.clone(),
@@ -98,8 +128,10 @@ fn run() -> Result<(), String> {
             start_apps: args.apps.clone(),
         },
         producer,
+        input_ring,
         Arc::clone(&counters),
     )?;
+    worker.send(Command::InputDevice(input_name));
 
     // Either the real device, or a stand-in that keeps real-time pace.
     let mut _null = None;

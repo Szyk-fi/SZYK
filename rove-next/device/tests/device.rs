@@ -144,7 +144,8 @@ fn an_encoder_moves_the_focused_apps_control() {
 fn the_worker_thread_feeds_a_real_time_consumer_without_underruns_once_running() {
     let (producer, consumer) = rtrb::RingBuffer::new(RING_SAMPLES);
     let counters = Arc::new(DeviceCounters::default());
-    let handle = Worker::spawn(options("ring"), producer, Arc::clone(&counters)).expect("spawn");
+    let handle =
+        Worker::spawn(options("ring"), producer, None, Arc::clone(&counters)).expect("spawn");
     let output = NullOutput::start(consumer, Arc::clone(&counters));
     // Let it settle, then measure underruns and sound over a held note.
     std::thread::sleep(Duration::from_millis(200));

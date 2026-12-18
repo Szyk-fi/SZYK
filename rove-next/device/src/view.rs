@@ -111,6 +111,8 @@ pub fn modules(host: &Host, space: &Space) -> Vec<ModuleView> {
                     .map(|(_, key)| (key.to_string(), control_label(host, m.id, key)))
                     .collect(),
                 audio_in: host.state(m.id).is_some_and(|s| s.descriptor().audio_input),
+                live_input: host.live_inputs().any(|id| id == m.id),
+                bypass: host.bypassed(m.id),
             }
         })
         .collect()
@@ -173,5 +175,29 @@ pub fn format_value(value: f32, unit: &str) -> String {
     match unit {
         "" | "normalized" | "ratio" | "linear" => number,
         unit => format!("{number} {unit}"),
+    }
+}
+
+/// The pedalboard: the first app in the set that hears the input, then
+/// along its first outgoing audio cable to the end. Empty with no input.
+pub fn pedals(host: &Host, space: &Space) -> Vec<Id> {
+    let mut out = Vec::new();
+    let Some(mut at) = space
+        .modules()
+        .iter()
+        .map(|m| m.id)
+        .find(|id| host.live_inputs().any(|l| l == *id))
+    else {
+        return out;
+    };
+    loop {
+        out.push(at);
+        match host
+            .audio_patches()
+            .find(|(from, to)| *from == at && !out.contains(to))
+        {
+            Some((_, next)) => at = next,
+            None => return out,
+        }
     }
 }

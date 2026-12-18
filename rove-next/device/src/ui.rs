@@ -15,12 +15,13 @@ import { ScrollView } from "std-widgets.slint";
 export struct TileItem { id: string, release: int, title: string, icon: string, kind: string, category: string, about: string }
 export struct ControlItem { label: string, value: string, normalized: float }
 export struct ActionItem { id: string, title: string }
-export struct ModuleItem { id: int, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool }
+export struct ModuleItem { id: int, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool }
 export struct CableItem { from: int, to: int, kind: string, control: string, label: string, depth: float, path: string, other: string, outgoing: bool }
 export struct TargetItem { key: string, label: string }
 export struct CardItem { id: int, title: string, kind: string, selected: bool }
 export struct ChainItem { cards: [CardItem], tail: int }
 export struct PadItem { note: int, label: string, color: color, held: bool }
+export struct PedalItem { id: int, title: string, bypass: bool, macros: [ControlItem] }
 
 global Theme {
     out property <color> bg: #0b0c0e;
@@ -344,6 +345,55 @@ component Pad inherits Rectangle {
     }
 }
 
+// One stompbox: name, three knobs, and a footswitch that fills its foot.
+component Pedal inherits Rectangle {
+    in property <PedalItem> item;
+    callback switched;
+    callback knob(int, float);
+    callback open;
+    callback remove;
+    width: 196px;
+    border-radius: 14px;
+    background: Theme.panel;
+    border-width: item.bypass ? 1px : 2px;
+    border-color: item.bypass ? Theme.line : Theme.cool;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 4px;
+            height: Theme.touch;
+            Rectangle {
+                horizontal-stretch: 1;
+                Text { width: parent.width; height: parent.height; text: item.title; color: Theme.text; font-size: 16px; font-weight: 600; overflow: elide; vertical-alignment: center; }
+                TouchArea { clicked => { root.open(); } }
+            }
+            Button { label: "×"; clicked => { root.remove(); } }
+        }
+        for c[n] in item.macros: Encoder { compact: true; item: c; tint: Theme.cool; changed(v) => { root.knob(n, v); } }
+        Rectangle { vertical-stretch: 1; }
+        // The footswitch: big enough for a shoe on a real board.
+        Rectangle {
+            height: 92px;
+            border-radius: 12px;
+            background: fs-ta.pressed ? Theme.line : Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line;
+            Rectangle {
+                y: 12px;
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                background: item.bypass ? #3a1f14 : Theme.accent;
+                drop-shadow-blur: item.bypass ? 0px : 12px;
+                drop-shadow-color: Theme.accent;
+            }
+            Text { y: 40px; text: item.bypass ? "OFF" : "ON"; color: item.bypass ? Theme.dim : Theme.text; font-size: 18px; font-weight: 700; letter-spacing: 2px; horizontal-alignment: center; width: parent.width; }
+            fs-ta := TouchArea { clicked => { root.switched(); } }
+        }
+    }
+}
+
 export component ShellWindow inherits Window {
     title: "ROVE";
     // The device screen at its exact size, plus the pads on the desktop.
@@ -393,9 +443,15 @@ export component ShellWindow inherits Window {
     in property <[ActionItem]> actions;
     // Pads
     in property <[PadItem]> pad-lights;
+    // Play
+    in-out property <int> home-tab: 0;   // 0 play, 1 build
+    in property <[PedalItem]> pedal-items;
+    in property <string> input-device;
+    in property <float> input-peak;
+    in property <int> sound-count;
     in property <string> pads-play;
     in property <string> status;
-    in-out property <int> screen: 0;   // 0 home, 1 set, 2 app
+    in-out property <int> screen: 0;   // 0 home, 1 set, 2 app, 3 pedalboard
     in-out property <int> octave: 0;
     in property <int> base-note: 48;
 
@@ -427,6 +483,10 @@ export component ShellWindow inherits Window {
     callback pad-up(int);
     callback octave-changed();
     callback all-off;
+    callback add-pedal(string, int);
+    callback remove-pedal(int);
+    callback bypass(int, bool);
+    callback live-input(int, bool);
 
     function open-picker(mode: int, after: int) {
         picker-mode = mode;
@@ -437,6 +497,8 @@ export component ShellWindow inherits Window {
     function pick(c: TileItem) {
         if (picker-mode == 1) { root.add(c.id, c.release); }
         if (picker-mode == 2) { root.add-after(c.id, c.release, picker-after); }
+        if (picker-mode == 3) { root.add(c.id, c.release); screen = 2; }
+        if (picker-mode == 4) { root.add-pedal(c.id, c.release); }
         picker-mode = 0;
         fs.focus();
     }
@@ -504,12 +566,14 @@ export component ShellWindow inherits Window {
                             TouchArea { mouse-cursor: pointer; clicked => { screen = 0; } }
                         }
                         Button { label: "Home"; active: screen == 0; clicked => { screen = 0; } }
+                        if screen == 3 || pedal-items.length > 0: Button { label: "Pedals"; active: screen == 3; clicked => { screen = 3; } }
                         Button { label: set-name; width: 140px; active: screen == 1; clicked => { screen = 1; } }
                         if app-open: Button { label: app-title; width: 130px; active: screen == 2; clicked => { screen = 2; } }
                         Rectangle { horizontal-stretch: 1; min-width: 6px; }
                         if screen == 1: Button { label: "Patch"; active: view-mode == 0; clicked => { view-mode = 0; } }
                         if screen == 1: Button { label: "Chains"; active: view-mode == 1; clicked => { view-mode = 1; } }
-                        if screen != 2: Button { label: "+ Add"; primary: true; clicked => { open-picker(1, -1); } }
+                        if screen == 1 || (screen == 0 && home-tab == 1): Button { label: "+ Add"; primary: true; clicked => { open-picker(1, -1); } }
+                        if screen == 3: Button { label: "+ Pedal"; primary: true; clicked => { open-picker(4, -1); } }
                         if screen != 2: Button { label: "Save"; clicked => { save-name = set-name; saving = true; } }
                     }
                 }
@@ -517,10 +581,103 @@ export component ShellWindow inherits Window {
                 Rectangle {
                     vertical-stretch: 1;
 
-                    // HOME: saved sets on top, every installed app below.
-                    if screen == 0: VerticalLayout {
+                    // HOME, Play: big doors to apps you just play.
+                    if screen == 0 && home-tab == 0: VerticalLayout {
                         padding: 12px;
                         spacing: 10px;
+                        HorizontalLayout {
+                            height: Theme.touch;
+                            spacing: 6px;
+                            Button { label: "Play"; active: true; }
+                            Button { label: "Build"; clicked => { home-tab = 1; } }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            vertical-stretch: 1;
+                            for door[n] in [
+                                { title: "Pedalboard", about: "Guitar, mic or line through a row of pedals. Stomp to switch.", foot: input-device == "" ? "No audio input found" : input-device, tint: Theme.cool },
+                                { title: "Keys", about: "Pick a sound and play it from the pads. No cables, no setup.", foot: sound-count + " sounds", tint: Theme.sand },
+                                { title: "Build", about: "Sets, cables and every app: stack sounds, modulate, go deep.", foot: sets.length + " saved sets", tint: Theme.accent },
+                            ]: Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 16px;
+                                background: door-ta.pressed ? Theme.line : (door-ta.has-hover ? Theme.hover : Theme.panel);
+                                border-width: 1px;
+                                border-color: door-ta.has-hover ? door.tint : Theme.line;
+                                Rectangle { x: 0; y: 0; width: parent.width; height: 6px; border-radius: 3px; background: door.tint; }
+                                VerticalLayout {
+                                    padding: 18px;
+                                    spacing: 10px;
+                                    // A small drawing of what is behind the door.
+                                    Rectangle {
+                                        height: 130px;
+                                        if n == 0: HorizontalLayout {
+                                            spacing: 10px;
+                                            alignment: start;
+                                            for k in 3: Rectangle {
+                                                width: 52px;
+                                                border-radius: 8px;
+                                                background: Theme.raised;
+                                                border-width: 2px;
+                                                border-color: k == 1 ? Theme.line : door.tint;
+                                                Rectangle { y: 14px; width: 12px; height: 12px; border-radius: 6px; background: k == 1 ? Theme.line : Theme.accent; }
+                                                Rectangle { y: parent.height - 40px; width: 36px; height: 28px; border-radius: 6px; background: Theme.line; }
+                                            }
+                                        }
+                                        if n == 1: GridLayout {
+                                            spacing: 6px;
+                                            width: 130px;
+                                            for r in 4: Row {
+                                                for c in 4: Rectangle {
+                                                    border-radius: 5px;
+                                                    background: (r == 3 && c == 0) || (r == 1 && c == 2) ? door.tint : door.tint.with-alpha(0.3);
+                                                }
+                                            }
+                                        }
+                                        if n == 2: Rectangle {
+                                            Path {
+                                                width: 220px;
+                                                height: 130px;
+                                                viewbox-width: 220;
+                                                viewbox-height: 130;
+                                                commands: "M 70 30 C 110 30 100 95 140 95 M 70 30 C 110 30 110 40 150 40";
+                                                stroke: door.tint;
+                                                stroke-width: 2px;
+                                            }
+                                            Rectangle { x: 0; y: 10px; width: 70px; height: 40px; border-radius: 8px; background: Theme.raised; border-width: 2px; border-color: Theme.text; }
+                                            Rectangle { x: 140px; y: 75px; width: 70px; height: 40px; border-radius: 8px; background: Theme.raised; border-width: 2px; border-color: Theme.cool; }
+                                            Rectangle { x: 150px; y: 20px; width: 60px; height: 36px; border-radius: 8px; background: Theme.raised; border-width: 2px; border-color: door.tint; }
+                                        }
+                                    }
+                                    Text { text: door.title; color: Theme.text; font-size: 28px; font-weight: 700; }
+                                    Text { text: door.about; color: Theme.dim; font-size: 15px; wrap: word-wrap; }
+                                    Rectangle { vertical-stretch: 1; }
+                                    Text { text: door.foot; color: door.tint; font-size: 13px; overflow: elide; }
+                                }
+                                door-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if (n == 0) { screen = 3; }
+                                        if (n == 1) { open-picker(3, -1); }
+                                        if (n == 2) { home-tab = 1; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // HOME, Build: saved sets on top, every installed app below.
+                    if screen == 0 && home-tab == 1: VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            height: Theme.touch;
+                            spacing: 6px;
+                            Button { label: "Play"; clicked => { home-tab = 0; } }
+                            Button { label: "Build"; active: true; }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
                         HorizontalLayout {
                             height: 60px;
                             spacing: 8px;
@@ -724,6 +881,11 @@ export component ShellWindow inherits Window {
                                         active: sel.pads;
                                         clicked => { root.pads(sel.id, !sel.pads); }
                                     }
+                                    if sel.audio-in: HorizontalLayout {
+                                        spacing: 6px;
+                                        Button { label: sel.live-input ? "Hears input ✓" : "Hear the input"; active: sel.live-input; clicked => { root.live-input(sel.id, !sel.live-input); } }
+                                        Button { label: sel.bypass ? "Off" : "On"; active: !sel.bypass; clicked => { root.bypass(sel.id, !sel.bypass); } }
+                                    }
                                     if sel.kind != "modulator": HorizontalLayout {
                                         spacing: 6px;
                                         Fader { horizontal-stretch: 1; value: sel.level; label: "Level"; changed(v) => { root.mix(sel.id, v, sel.mute); } }
@@ -750,6 +912,81 @@ export component ShellWindow inherits Window {
                                 }
                             }
                         }
+                    }
+
+                    // PEDALBOARD: the input through a row of stompboxes.
+                    if screen == 3: VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            height: Theme.touch;
+                            spacing: 10px;
+                            Text { text: "Pedalboard"; color: Theme.text; font-size: 22px; font-weight: 700; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            if pedal-items.length > 0: Button { label: "Look inside"; clicked => { view-mode = 1; screen = 1; } }
+                        }
+                        HorizontalLayout {
+                            vertical-stretch: 1;
+                            spacing: 8px;
+                            // The input, with its level.
+                            Rectangle {
+                                width: 64px;
+                                border-radius: 12px;
+                                background: Theme.panel;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                Text { y: 12px; width: parent.width; text: "IN"; color: Theme.text; font-size: 15px; font-weight: 700; horizontal-alignment: center; }
+                                Rectangle {
+                                    x: (parent.width - 14px) / 2;
+                                    y: 44px;
+                                    width: 14px;
+                                    height: parent.height - 60px;
+                                    border-radius: 7px;
+                                    background: Theme.line;
+                                    Rectangle {
+                                        y: parent.height * (1 - clamp(input-peak, 0, 1));
+                                        height: parent.height * clamp(input-peak, 0, 1);
+                                        border-radius: 7px;
+                                        background: input-peak > 0.9 ? #ff4040 : Theme.cool;
+                                    }
+                                }
+                            }
+                            Flickable {
+                                horizontal-stretch: 1;
+                                content-width: pedal-items.length * 222px + 140px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+                                    for p in pedal-items: HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { text: "→"; color: Theme.dim; font-size: 18px; vertical-alignment: center; }
+                                        Pedal {
+                                            item: p;
+                                            switched => { root.bypass(p.id, !p.bypass); }
+                                            knob(n, v) => { root.macro(p.id, n, v); }
+                                            open => { root.select(p.id); screen = 2; }
+                                            remove => { root.remove-pedal(p.id); }
+                                        }
+                                    }
+                                    Text { text: "→"; color: Theme.dim; font-size: 18px; vertical-alignment: center; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 8px;
+                                        Rectangle {
+                                            width: 64px;
+                                            height: 64px;
+                                            border-radius: 12px;
+                                            background: Theme.panel;
+                                            border-width: 1px;
+                                            border-color: Theme.line;
+                                            Text { text: "OUT"; color: Theme.text; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if input-device == "": Text { text: "No audio input found. Plug in an interface and restart ROVE."; color: Theme.accent; font-size: 14px; }
+                        if pedal-items.length == 0: Text { text: "No pedals yet. Tap + Pedal for a delay, reverb, grains and more."; color: Theme.dim; font-size: 15px; }
                     }
 
                     // APP: one app's full controls.
@@ -789,7 +1026,7 @@ export component ShellWindow inherits Window {
                             HorizontalLayout {
                                 height: Theme.touch;
                                 spacing: 10px;
-                                Text { text: picker-mode == 1 ? "Add to the set" : "Add an effect to the chain"; color: Theme.text; font-size: 20px; vertical-alignment: center; }
+                                Text { text: picker-mode == 1 ? "Add to the set" : picker-mode == 3 ? "Pick a sound to play" : picker-mode == 4 ? "Add a pedal" : "Add an effect to the chain"; color: Theme.text; font-size: 20px; vertical-alignment: center; }
                                 Rectangle { horizontal-stretch: 1; }
                                 Button { label: "Close"; width: 96px; clicked => { picker-mode = 0; fs.focus(); } }
                             }

@@ -17,6 +17,7 @@ use std::{
 };
 
 mod fm;
+mod live_input;
 mod modulation;
 mod monitor;
 mod performance;
@@ -64,6 +65,10 @@ struct Instance {
     modulation_controls: Vec<&'static str>,
     direct: bool,
     hear: Hear,
+    /// Hears the device's audio input (guitar, mic, line) on its own input.
+    live_input: bool,
+    /// A footswitch: the app's input passes through untouched.
+    bypass: bool,
 }
 
 pub struct Host {
@@ -79,6 +84,10 @@ pub struct Host {
     gpu: crate::gpu_budget::SurfacePool,
     render_order: Vec<Id>,
     rhythm: Option<rhythm::Binding>,
+    /// One block of the device's audio input, owned here so the render loop
+    /// never allocates; `input_frames` is 0 outside `render_with_input`.
+    input: Box<[[f32; TARGET.max_frames]; 2]>,
+    input_frames: usize,
 }
 
 impl Host {
@@ -100,6 +109,8 @@ impl Host {
             gpu: crate::gpu_budget::SurfacePool::default(),
             render_order: Vec::new(),
             rhythm: None,
+            input: Box::new([[0.0; TARGET.max_frames]; 2]),
+            input_frames: 0,
         })
     }
 
@@ -157,6 +168,8 @@ impl Host {
                 modulation_controls,
                 direct: true,
                 hear: Hear::Processed,
+                live_input: false,
+                bypass: false,
             },
         );
         self.render_order.push(id);

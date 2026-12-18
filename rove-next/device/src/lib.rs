@@ -40,3 +40,6 @@ pub const BLOCK: usize = 128;
 /// 4 blocks = 512 frames = 10.7 ms of buffered audio ahead of the device.
 pub const RING_BLOCKS: usize = 4;
 pub const RING_SAMPLES: usize = RING_BLOCKS * BLOCK * 2;
+/// Room for eight blocks of stereo input; the render thread keeps at most
+/// three queued (see `handle::take_input`), the rest absorbs callback bursts.
+pub const INPUT_RING_SAMPLES: usize = 8 * BLOCK * 2;

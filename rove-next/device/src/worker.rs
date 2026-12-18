@@ -232,6 +232,37 @@ impl Worker {
             Command::Depth { to, control, depth } => {
                 self.space.depth(host, to, &control, depth)?;
             }
+            Command::LiveInput { id, on } => {
+                host.live_input(id, on).map_err(|e| format!("{e:?}"))?
+            }
+            Command::InputDevice(name) => self.snapshot.input_device = name,
+            Command::RemovePedal(id) => {
+                let pedals = crate::view::pedals(host, &self.space);
+                let at = pedals.iter().position(|p| *p == id).ok_or("not a pedal")?;
+                let (before, after) = (
+                    at.checked_sub(1).and_then(|i| pedals.get(i)).copied(),
+                    pedals.get(at + 1).copied(),
+                );
+                self.space.remove(host, id)?;
+                match (before, after) {
+                    (Some(a), Some(b)) => self.space.link(host, a, b, None)?,
+                    (None, Some(b)) => host.live_input(b, true).map_err(|e| format!("{e:?}"))?,
+                    _ => {}
+                }
+            }
+            Command::Bypass { id, on } => host.bypass(id, on).map_err(|e| format!("{e:?}"))?,
+            Command::AddPedal { id, release } => {
+                let tail = crate::view::pedals(host, &self.space).last().copied();
+                let pedal = self.space.add(host, r, store, &id, release)?;
+                let wired = match tail {
+                    Some(tail) => self.space.link(host, tail, pedal, None),
+                    None => host.live_input(pedal, true).map_err(|e| format!("{e:?}")),
+                };
+                if let Err(e) = wired {
+                    let _ = self.space.remove(host, pedal);
+                    return Err(format!("{id} cannot be a pedal: {e}"));
+                }
+            }
             Command::Pads { id, on } => {
                 if !on {
                     self.release_held(Some(id));
@@ -346,8 +377,28 @@ impl Worker {
 
     /// One block from every running app, mixed and protected by the host.
     pub fn render(&mut self, left: &mut [f32; BLOCK], right: &mut [f32; BLOCK]) -> Duration {
+        self.render_input(left, right, None)
+    }
+
+    /// Render one block, feeding `input` (one block of the device's audio
+    /// input, left and right) to the apps switched to live input.
+    pub fn render_input(
+        &mut self,
+        left: &mut [f32; BLOCK],
+        right: &mut [f32; BLOCK],
+        input: Option<(&[f32; BLOCK], &[f32; BLOCK])>,
+    ) -> Duration {
         let started = Instant::now();
-        if let Err(e) = self.host.render(left, right) {
+        let result = match input {
+            Some((l, r)) => {
+                let peak = l.iter().chain(r).fold(0.0f32, |p, s| p.max(s.abs()));
+                // A meter that falls slowly reads better than the raw block.
+                self.snapshot.input_peak = peak.max(self.snapshot.input_peak * 0.9);
+                self.host.render_with_input(left, right, l, r)
+            }
+            None => self.host.render(left, right),
+        };
+        if let Err(e) = result {
             left.fill(0.0);
             right.fill(0.0);
             self.error = Some(format!("render: {e:?}"));
@@ -366,6 +417,7 @@ impl Worker {
         self.snapshot.modules = crate::view::modules(&self.host, &self.space);
         self.snapshot.cables = crate::view::cables(&self.host);
         self.snapshot.chains = crate::view::chains(&self.host, &self.space);
+        self.snapshot.pedals = crate::view::pedals(&self.host, &self.space);
         self.snapshot.set_name = self.set_name.clone();
         let mut held: Vec<u8> = self.held.iter().map(|h| h.0).collect();
         held.sort_unstable();

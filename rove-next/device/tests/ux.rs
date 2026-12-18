@@ -150,3 +150,17 @@ fn a_new_set_fits_three_columns_beside_the_inspector() {
         assert!(m.x >= 0.0 && m.y >= 0.0);
     }
 }
+
+#[test]
+fn a_footswitch_is_big_enough_to_stomp() {
+    // Played standing up, often by foot on a stand: far above the 7 mm minimum.
+    let pedal = &UI[UI.find("component Pedal inherits").expect("pedal")..];
+    let switch = &pedal[pedal.find("The footswitch").expect("footswitch")..];
+    let height: u32 = switch[switch.find("height: ").expect("height") + 8..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect::<String>()
+        .parse()
+        .expect("px");
+    assert!(height >= 88, "footswitch is {height} px");
+}

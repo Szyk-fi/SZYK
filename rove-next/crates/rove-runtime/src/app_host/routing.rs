@@ -224,13 +224,31 @@ impl Host {
             }
             // The processor always runs and its output is always the cable
             // signal. Only the master contribution uses the monitor choice.
+            if i.live_input && self.input_frames == l.len() {
+                let [in_l, in_r] = &*self.input;
+                for ((a, b), (&x, &y)) in l
+                    .iter_mut()
+                    .zip(r.iter_mut())
+                    .zip(in_l.iter().zip(in_r.iter()))
+                {
+                    *a += x;
+                    *b += y;
+                }
+            }
             let mut dry_l = [0.0; TARGET.max_frames];
             let mut dry_r = [0.0; TARGET.max_frames];
             if i.hear != Hear::Processed {
                 dry_l[..l.len()].copy_from_slice(l);
                 dry_r[..r.len()].copy_from_slice(r);
             }
-            if let Some((_, events)) = scheduled.filter(|(target, _)| *target == id) {
+            if i.bypass {
+                // True bypass for the signal; the engine still runs on
+                // silence so its tail drains instead of waiting, frozen, to
+                // come back when the switch is pressed again.
+                let mut idle_l = [0.0; TARGET.max_frames];
+                let mut idle_r = [0.0; TARGET.max_frames];
+                engine.process(&mut idle_l[..l.len()], &mut idle_r[..r.len()]);
+            } else if let Some((_, events)) = scheduled.filter(|(target, _)| *target == id) {
                 let mut start = 0;
                 for e in events {
                     if e.offset > start {

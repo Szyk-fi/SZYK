@@ -1,7 +1,7 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{
-    ActionItem, CableItem, CardItem, ChainItem, ControlItem, ModuleItem, PadItem, ShellWindow,
-    TargetItem, TileItem,
+    ActionItem, CableItem, CardItem, ChainItem, ControlItem, ModuleItem, PadItem, PedalItem,
+    ShellWindow, TargetItem, TileItem,
 };
 use rove_device::messages::{CableView, ModuleView};
 use rove_device::worker::{Command, ControlSlot, Snapshot, Tile, WorkerHandle};
@@ -98,10 +98,10 @@ fn refresh_shelf(window: &ShellWindow, catalog: &[Tile]) {
 /// Fill the picker from the catalog: "Add app" offers every kind, sounds
 /// first; "+ Effect" on a chain offers effects only.
 fn refresh_picker(window: &ShellWindow, catalog: &[Tile]) {
-    let kinds: &[&str] = if window.get_picker_mode() == 2 {
-        &["effect"]
-    } else {
-        &["synth", "effect", "modulator"]
+    let kinds: &[&str] = match window.get_picker_mode() {
+        2 | 4 => &["effect"],
+        3 => &["synth"],
+        _ => &["synth", "effect", "modulator"],
     };
     let groups: Vec<&str> = kinds
         .iter()
@@ -163,6 +163,8 @@ fn module(m: &ModuleView) -> ModuleItem {
         peak: m.peak,
         macros: controls(&m.macros),
         audio_in: m.audio_in,
+        live_input: m.live_input,
+        bypass: m.bypass,
     }
 }
 
@@ -238,8 +240,28 @@ fn refresh_pads(window: &ShellWindow, s: &Snapshot) {
     });
 }
 
+/// Pedals show their first three controls: the knobs on a stompbox.
+const PEDAL_KNOBS: usize = 3;
+
 fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
     refresh_pads(window, s);
+    window.set_pedal_items(model(
+        s.pedals
+            .iter()
+            .filter_map(|id| s.modules.iter().find(|m| m.id == *id))
+            .map(|m| PedalItem {
+                id: int(m.id),
+                title: m.title.as_str().into(),
+                bypass: m.bypass,
+                macros: controls(&m.macros[..m.macros.len().min(PEDAL_KNOBS)]),
+            })
+            .collect(),
+    ));
+    window.set_input_device(s.input_device.as_str().into());
+    window.set_input_peak(s.input_peak);
+    window.set_sound_count(
+        i32::try_from(s.catalog.iter().filter(|t| t.kind == "synth").count()).unwrap_or(0),
+    );
     refresh_shelf(window, &s.catalog);
     if window.get_picker_mode() != 0 {
         refresh_picker(window, &s.catalog);
@@ -371,6 +393,17 @@ pub fn run(worker: WorkerHandle, device: String, show_pads: bool) -> Result<(), 
         }
     });
     send!(on_select, |i: i32| Command::Select(id(i)));
+    send!(on_add_pedal, |app: SharedString, r: i32| {
+        Command::AddPedal {
+            id: app.to_string(),
+            release: release(r),
+        }
+    });
+    send!(on_remove_pedal, |i: i32| Command::RemovePedal(id(i)));
+    send!(on_bypass, |i: i32, on: bool| Command::Bypass {
+        id: id(i),
+        on
+    });
     send!(on_remove, |i: i32| Command::Remove(id(i)));
     send!(on_move, |i: i32, x: f32, y: f32| Command::Move {
         id: id(i),

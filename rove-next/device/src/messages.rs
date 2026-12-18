@@ -44,6 +44,26 @@ pub enum Command {
         control: String,
         depth: f32,
     },
+    /// Whether this app hears the device's audio input (guitar, mic, line).
+    LiveInput {
+        id: Id,
+        on: bool,
+    },
+    /// The input device's name, for the screen.
+    InputDevice(String),
+    /// A pedal's footswitch: bypassed passes its input through untouched.
+    Bypass {
+        id: Id,
+        on: bool,
+    },
+    /// Add an effect to the end of the pedalboard (input -> pedals -> out);
+    /// the first pedal is the one that hears the input.
+    AddPedal {
+        id: String,
+        release: u32,
+    },
+    /// Take a pedal off the board; its neighbours are cabled together.
+    RemovePedal(Id),
     /// Whether the pads and MIDI play this app.
     Pads {
         id: Id,
@@ -122,6 +142,9 @@ pub struct ModuleView {
     /// Controls a modulation cable can drive: (key, label).
     pub targets: Vec<(String, String)>,
     pub audio_in: bool,
+    /// Hears the device's audio input.
+    pub live_input: bool,
+    pub bypass: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -167,6 +190,11 @@ pub struct Snapshot {
     /// Keys held right now from the pads, MIDI or the computer keyboard:
     /// the pads light these.
     pub held: Vec<u8>,
+    /// The audio input: its device ("" when there is none) and its level.
+    pub input_device: String,
+    pub input_peak: f32,
+    /// The pedalboard: from the app that hears the input along its cables.
+    pub pedals: Vec<Id>,
     pub sets: Vec<String>,
     pub master: f32,
     pub app: Option<AppView>,
@@ -183,5 +211,9 @@ pub struct Snapshot {
 #[derive(Default)]
 pub struct DeviceCounters {
     pub underruns: AtomicU64,
+    /// Blocks rendered without a full block of audio input.
+    pub input_dropouts: AtomicU64,
+    /// Input frames lost because the render thread fell behind.
+    pub input_overruns: AtomicU64,
     pub running: AtomicBool,
 }

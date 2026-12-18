@@ -9,6 +9,7 @@
 //! value 0 brightness 0.55
 //! audio 0 1
 //! mod 2 0 timbre 0.5
+//! input 1
 //! ```
 //! Module lines are `index app release x y pads level mute`; cables name
 //! modules by index. Settings are normalized control values.
@@ -32,6 +33,10 @@ pub struct SetFile {
     pub values: Vec<(usize, String, f32)>,
     pub audio: Vec<(usize, usize)>,
     pub mods: Vec<(usize, usize, String, f32)>,
+    /// Modules that hear the device's audio input.
+    pub inputs: Vec<usize>,
+    /// Pedals switched off.
+    pub bypassed: Vec<usize>,
 }
 
 /// Where sets live: beside the cartridge store (`.../store` keeps its sets
@@ -91,6 +96,14 @@ pub fn capture(space: &Space, host: &Host, name: &str) -> SetFile {
         .iter()
         .filter_map(|r| Some((index(r.from)?, index(r.to)?, r.control.to_string(), r.depth)))
         .collect();
+    file.inputs = host.live_inputs().filter_map(index).collect();
+    file.bypassed = space
+        .modules()
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| host.bypassed(m.id))
+        .map(|(i, _)| i)
+        .collect();
     file
 }
 
@@ -116,6 +129,12 @@ pub fn encode(file: &SetFile) -> String {
     }
     for (a, b, control, depth) in &file.mods {
         out += &format!("mod {a} {b} {control} {depth:.3}\n");
+    }
+    for i in &file.inputs {
+        out += &format!("input {i}\n");
+    }
+    for i in &file.bypassed {
+        out += &format!("bypass {i}\n");
     }
     out
 }
@@ -157,6 +176,8 @@ pub fn decode(text: &str) -> Result<SetFile, String> {
                 file.mods
                     .push((idx(1)?, idx(2)?, f[3].to_string(), num(4)?))
             }
+            Some("input") if f.len() == 2 => file.inputs.push(idx(1)?),
+            Some("bypass") if f.len() == 2 => file.bypassed.push(idx(1)?),
             None => {}
             _ => return Err(bad(line)),
         }
@@ -240,6 +261,16 @@ pub fn load(
             if space.link(host, a, b, Some(control)).is_ok() {
                 let _ = space.depth(host, b, control, *depth);
             }
+        }
+    }
+    for &i in &file.inputs {
+        if let Some(id) = id(i) {
+            let _ = host.live_input(id, true);
+        }
+    }
+    for &i in &file.bypassed {
+        if let Some(id) = id(i) {
+            let _ = host.bypass(id, true);
         }
     }
     Ok((!missing.is_empty()).then(|| format!("not installed: {}", missing.join(", "))))
