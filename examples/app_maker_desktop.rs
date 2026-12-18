@@ -8,6 +8,8 @@ use std::{cell::RefCell, rc::Rc, sync::{Arc, mpsc}, time::Duration};
 mod workspace;
 #[path = "app_maker_desktop/reference.rs"]
 mod reference;
+#[path = "app_maker_desktop/midi.rs"]
+mod midi;
 
 slint::slint! {
     import { Button, LineEdit, TextEdit, ScrollView, ComboBox, Slider, Switch } from "std-widgets.slint";
@@ -42,6 +44,7 @@ slint::slint! {
         in property <string> skill-note;
         in property <string> research-status;
         in property <string> audio-status;
+        in property <string> midi-status: "MIDI: none";
         in property <string> validation-report: "Generate an instrument to run its offline checks.";
         in property <bool> validating;
         in property <bool> scanning-models;
@@ -381,7 +384,8 @@ slint::slint! {
                                 }
                             }
                         }
-                        Text { text: "Hold a pad to audition the current instrument."; color: #8998ac; wrap: word-wrap; font-size: 12px; }
+                        Text { text: "Hold a pad, or play the lit 4x4 pads on a Push 2 (a MIDI keyboard plays from C2 up)."; color: #8998ac; wrap: word-wrap; font-size: 12px; }
+                        Text { text: root.midi-status; color: #aab5c5; wrap: word-wrap; font-size: 11px; }
                     }
                 }
             }
@@ -1207,9 +1211,15 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(ui) = weak.upgrade() { sync_lists(&mut app, &ui); ui.set_skill_note(app.desktop_skill_preview().into()); }
         });
     }
+    let midi = Rc::new(RefCell::new(midi::Midi::start()));
+    {
+        let m = midi.borrow();
+        println!("MIDI inputs: {:?}", m.ports);
+        ui.set_midi_status(if m.ports.is_empty() { "MIDI: no inputs found (connect the Push, then reopen)".into() } else { format!("MIDI: {}", m.ports.join(", ")).into() });
+    }
     let timer = Timer::default();
     {
-        let app = app.clone(); let weak = ui.as_weak(); let held = held.clone(); let worker = worker.clone();
+        let app = app.clone(); let weak = ui.as_weak(); let held = held.clone(); let worker = worker.clone(); let midi = midi.clone();
         let mut last_skill = String::new();
         let mut last_status = String::new();
         let mut last_name = String::new();
@@ -1361,7 +1371,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_audition_peak(audition_slot.peak().clamp(0.,1.));
             }
             let mut app = app.borrow_mut();
-            app.tick(&input(None, 0, false, if ui.get_template_mode(){[false;16]}else{*held.borrow()}));
+            let pads = { let screen = *held.borrow(); let midi_pads = midi.borrow().pads(); std::array::from_fn(|i| screen[i] || midi_pads[i]) };
+            midi.borrow_mut().show(pads);
+            app.tick(&input(None, 0, false, if ui.get_template_mode(){[false;16]}else{pads}));
             for (i, row) in make_rows(&app).into_iter().enumerate() {
                 if model.row_data(i).is_some_and(|old| old.label != row.label || old.setting != row.setting) { model.set_row_data(i, row); }
             }
