@@ -16,7 +16,7 @@ export struct TileItem { id: string, release: int, title: string, icon: string, 
 export struct ControlItem { label: string, value: string, normalized: float, live: float, modulated: bool, lo: float, hi: float }
 export struct ActionItem { id: string, title: string }
 export struct ScopeItem { label: string, path: string, now: float }
-export struct DeckItem { title: string, loaded: bool, loading: bool, playing: bool, time: string, remain: string, at: float, cue-at: float, cue-zoom: float, looping: bool, peak: float, tempo: float, tempo-label: string, high: float, mid: float, low: float, filter: float, fader: float, overview: string, zoom: string }
+export struct DeckItem { title: string, loaded: bool, loading: bool, playing: bool, time: string, remain: string, at: float, cue-at: float, cue-zoom: float, looping: bool, peak: float, tempo: float, tempo-label: string, high: float, mid: float, low: float, filter: float, fader: float, bpm: string, key: string, grid: bool, synced: bool, loop-beats: float, counter: string, beat-in-bar: int, zoom-low: string, zoom-mid: string, zoom-high: string, beats: string, bars: string, overview-low: string, overview-mid: string, overview-high: string }
 export struct RingItem { status: string, arc: string }
 export struct ModuleItem { id: int, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool, scopes: [ScopeItem], visual: string, wave: string, spectrum: string, cutoff: float, cutoff-label: string, level-in: string, level-out: string, rings: [RingItem] }
 export struct CableItem { from: int, to: int, kind: string, control: string, label: string, depth: float, signal: float, output: string, path: string, bx: float, by: float, bw: float, bh: float, other: string, outgoing: bool }
@@ -282,9 +282,77 @@ component VFader inherits Rectangle {
     }
 }
 
-// One DJ deck: the zoomed waveform around the play head, the whole track
-// (tap to jump), big cue and play, loops, nudge and tempo. No platter:
-// the screen is for seeing the music; hands go on the buttons.
+// The DJ screen's waveform colours: energy below 250 Hz, 250 Hz-4 kHz and
+// above 4 kHz, so kicks, vocals and hats read apart at a glance.
+global Bands {
+    out property <color> low: rgb(255, 106, 26);
+    out property <color> mid: rgb(255, 196, 120);
+    out property <color> high: rgb(168, 226, 255);
+    out property <color> black: rgb(0, 0, 0);
+    out property <color> card: rgb(13, 14, 17);
+}
+
+// One deck's scrolling waveform across the top: the play head fixed in the
+// middle, beat lines (bar lines brighter), the cue, and at the left the
+// deck letter, BPM, key and where we are in the bar.
+component DeckWave inherits Rectangle {
+    in property <DeckItem> item;
+    in property <string> letter;
+    in property <color> tint;
+    border-radius: 10px;
+    background: Bands.black;
+    border-width: 1px;
+    border-color: item.playing ? tint.with-alpha(0.7) : Theme.line;
+    clip: true;
+    HorizontalLayout {
+        Rectangle {
+            width: 112px;
+            background: Bands.card;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 2px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: letter; color: tint; font-size: 22px; font-weight: 800; vertical-alignment: center; }
+                    if item.synced: Rectangle {
+                        height: 18px; width: 40px; y: 4px; border-radius: 4px; background: tint;
+                        Text { text: "SYNC"; color: Bands.black; font-size: 12px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+                for t in [item.bpm]: Text { text: t; color: Theme.text; font-size: 20px; font-weight: 700; font-family: "JetBrains Mono"; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    for t in [item.key]: Text { text: t; color: Bands.mid; font-size: 13px; font-weight: 700; font-family: "JetBrains Mono"; }
+                    for t in [item.counter]: Text { text: t; color: Theme.dim; font-size: 13px; font-family: "JetBrains Mono"; }
+                }
+                HorizontalLayout {
+                    spacing: 3px;
+                    height: 6px;
+                    for i in 4: Rectangle { border-radius: 2px; background: item.beat-in-bar == i ? (i == 0 ? tint : Theme.text) : Theme.line; }
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.zoom-low; fill: Bands.low; }
+            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.zoom-mid; fill: Bands.mid.with-alpha(0.9); }
+            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.zoom-high; fill: Bands.high.with-alpha(0.9); }
+            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.beats; stroke: Theme.text.with-alpha(0.35); stroke-width: 1px; }
+            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.bars; stroke: tint; stroke-width: 2px; }
+            if item.cue-zoom >= 0 && item.cue-zoom <= 1: Rectangle { x: parent.width * item.cue-zoom - 1px; width: 2px; background: Theme.sand; }
+            Rectangle { x: parent.width / 2 - 1px; width: 2px; background: Theme.text; }
+            if item.looping: Rectangle {
+                x: 8px; y: 6px; width: 64px; height: 18px; border-radius: 4px; background: Theme.play;
+                Text { text: item.loop-beats > 0 ? "LOOP " + (item.loop-beats >= 1 ? Math.round(item.loop-beats) : "1/" + Math.round(1 / item.loop-beats)) : "LOOP"; color: Bands.black; font-size: 12px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            if !item.loaded: Text { text: item.loading ? "Analysing..." : "Load a track"; color: Theme.dim; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; width: parent.width; height: parent.height; }
+        }
+    }
+}
+
+// One deck's controls: title and time, the whole track in colour (tap to
+// jump), cue / play / sync, beat loops with beat jump either side, and
+// tempo with nudge. No platter: hands go on the buttons and pads.
 component DeckPanel inherits Rectangle {
     in property <DeckItem> item;
     in property <string> letter;
@@ -293,66 +361,69 @@ component DeckPanel inherits Rectangle {
     callback set(string, float);
     callback load;
     border-radius: 12px;
-    background: Theme.panel;
+    background: Bands.card;
     border-width: 1px;
-    border-color: item.playing ? tint : Theme.line;
+    border-color: Theme.line;
     VerticalLayout {
-        padding: 10px;
-        spacing: 8px;
+        padding: 8px;
+        spacing: 6px;
         HorizontalLayout {
             height: Theme.touch;
             spacing: 8px;
-            Text { text: letter; color: tint; font-size: 26px; font-weight: 800; vertical-alignment: center; width: 24px; }
+            Text { text: letter; color: tint; font-size: 22px; font-weight: 800; vertical-alignment: center; width: 18px; }
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
                 for t in [item.loading ? "Loading..." : (item.loaded ? item.title : "No track")]: Text { text: t; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
-                for t in [item.time + "   " + item.remain]: Text { text: t; color: Theme.dim; font-size: 13px; font-family: "JetBrains Mono"; }
+                for t in [item.time + "   " + item.remain]: Text { text: t; color: Theme.dim; font-size: 12px; font-family: "JetBrains Mono"; }
             }
             Button { label: "Load"; tight: true; clicked => { root.load(); } }
         }
-        // Zoomed waveform, play head fixed in the middle.
         Rectangle {
-            height: 120px;
-            border-radius: 8px;
-            background: Theme.bg;
-            clip: true;
-            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.zoom; fill: tint.with-alpha(0.55); stroke: tint; stroke-width: 1px; }
-            if item.cue-zoom >= 0 && item.cue-zoom <= 1: Rectangle { x: parent.width * item.cue-zoom - 1px; width: 2px; background: Theme.sand; }
-            Rectangle { x: parent.width / 2 - 1px; width: 2px; background: Theme.text; }
-            if item.looping: Text { x: 8px; y: 6px; text: "LOOP"; color: Theme.play; font-size: 12px; font-weight: 700; }
-        }
-        // Whole track: where we are, where the cue is; tap to jump.
-        Rectangle {
-            height: 40px;
+            height: 30px;
             border-radius: 6px;
-            background: Theme.bg;
+            background: Bands.black;
             clip: true;
-            Path { width: parent.width; height: parent.height; viewbox-width: 240; viewbox-height: 100; fit: fill; commands: item.overview; fill: Theme.dim.with-alpha(0.45); }
-            Rectangle { width: parent.width * item.at; x: 0; background: tint.with-alpha(0.18); }
+            Path { width: parent.width; height: parent.height; viewbox-width: 240; viewbox-height: 100; fit: fill; commands: item.overview-low; fill: Bands.low.with-alpha(0.85); }
+            Path { width: parent.width; height: parent.height; viewbox-width: 240; viewbox-height: 100; fit: fill; commands: item.overview-mid; fill: Bands.mid.with-alpha(0.8); }
+            Path { width: parent.width; height: parent.height; viewbox-width: 240; viewbox-height: 100; fit: fill; commands: item.overview-high; fill: Bands.high.with-alpha(0.8); }
+            Rectangle { width: parent.width * item.at; x: 0; background: Bands.black.with-alpha(0.55); }
             Rectangle { x: parent.width * item.cue-at - 1px; width: 2px; background: Theme.sand; }
             Rectangle { x: parent.width * item.at - 1px; width: 2px; background: Theme.text; }
             TouchArea { mouse-cursor: pointer; clicked => { if (item.loaded) { root.cmd(4, clamp(self.mouse-x / self.width, 0, 1)); } } }
         }
         HorizontalLayout {
-            spacing: 8px;
-            height: 76px;
-            HoldButton { label: "CUE"; tint: Theme.sand; font: 20px; horizontal-stretch: 1; preferred-width: 10px; down => { root.cmd(1, 1); } up => { root.cmd(1, 0); } }
-            HoldButton { label: item.playing ? "PAUSE" : "PLAY"; tint: Theme.play; lit: item.playing; font: 20px; horizontal-stretch: 1; preferred-width: 10px; down => { root.cmd(0, item.playing ? 0 : 1); } }
+            spacing: 6px;
+            height: 58px;
+            HoldButton { label: "CUE"; tint: Theme.sand; font: 18px; horizontal-stretch: 1; preferred-width: 10px; down => { root.cmd(1, 1); } up => { root.cmd(1, 0); } }
+            HoldButton { label: item.playing ? "PAUSE" : "PLAY"; tint: Theme.play; lit: item.playing; font: 18px; horizontal-stretch: 1; preferred-width: 10px; down => { root.cmd(0, item.playing ? 0 : 1); } }
+            HoldButton { label: "SYNC"; tint: tint; lit: item.synced; font: 15px; width: 76px; down => { if (item.grid) { root.cmd(16, item.synced ? 0 : 1); } } }
         }
-        HorizontalLayout {
+        // Beat loops on the grid; the manual loop when there is no grid.
+        if item.grid: HorizontalLayout {
+            spacing: 4px;
+            height: Theme.touch;
+            HoldButton { label: "<4"; font: 13px; horizontal-stretch: 1; preferred-width: 10px; down => { root.cmd(15, -4); } }
+            for n in [1, 2, 4, 8, 16]: HoldButton {
+                label: n; font: 14px; tint: Theme.play; horizontal-stretch: 1; preferred-width: 10px;
+                lit: item.looping && Math.round(item.loop-beats) == n;
+                down => { if (item.looping && Math.round(item.loop-beats) == n) { root.cmd(5, 3); } else { root.cmd(14, n); } }
+            }
+            HoldButton { label: "4>"; font: 13px; horizontal-stretch: 1; preferred-width: 10px; down => { root.cmd(15, 4); } }
+        }
+        if !item.grid: HorizontalLayout {
             spacing: 6px;
             height: Theme.touch;
-            HoldButton { label: "IN"; tint: Theme.play; horizontal-stretch: 1; down => { root.cmd(5, 1); } }
-            HoldButton { label: "OUT"; tint: Theme.play; horizontal-stretch: 1; down => { root.cmd(5, 2); } }
-            HoldButton { label: item.looping ? "EXIT" : "RELOOP"; tint: Theme.play; lit: item.looping; horizontal-stretch: 1; down => { root.cmd(5, item.looping ? 3 : 4); } }
-            HoldButton { label: "-"; width: 52px; down => { root.cmd(3, -1); } up => { root.cmd(3, 0); } }
-            HoldButton { label: "+"; width: 52px; down => { root.cmd(3, 1); } up => { root.cmd(3, 0); } }
+            HoldButton { label: "IN"; tint: Theme.play; horizontal-stretch: 1; preferred-width: 10px; down => { root.cmd(5, 1); } }
+            HoldButton { label: "OUT"; tint: Theme.play; horizontal-stretch: 1; preferred-width: 10px; down => { root.cmd(5, 2); } }
+            HoldButton { label: item.looping ? "EXIT" : "RELOOP"; tint: Theme.play; lit: item.looping; horizontal-stretch: 1; preferred-width: 10px; down => { root.cmd(5, item.looping ? 3 : 4); } }
         }
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 4px;
             height: Theme.touch;
+            HoldButton { label: "-"; width: 44px; down => { root.cmd(3, -1); } up => { root.cmd(3, 0); } }
             Fader { horizontal-stretch: 1; max: 1; value: (item.tempo + 8) / 16; tint: tint; label: item.tempo-label; changed(v) => { root.set("tempo", v * 16 - 8); } }
+            HoldButton { label: "+"; width: 44px; down => { root.cmd(3, 1); } up => { root.cmd(3, 0); } }
             Button { label: "0"; tight: true; clicked => { root.set("tempo", 0); } }
         }
     }
@@ -1326,45 +1397,60 @@ export component ShellWindow inherits Window {
                     }
 
                     // SETTINGS: audio devices, MIDI devices and footswitches.
-                    // DJ: deck A, the mixer, deck B.
-                    if screen == 6: HorizontalLayout {
-                        padding: 10px;
-                        spacing: 8px;
-                        if decks.length > 0: DeckPanel {
-                            horizontal-stretch: 1;
-                            item: decks[0];
-                            letter: "A";
-                            tint: Theme.play;
-                            cmd(what, v) => { root.dj-cmd(0, what, v); }
-                            set(key, v) => { root.dj-set(key + "_a", v); }
-                            load => { load-deck = 0; root.dj-rescan(); }
-                        }
-                        if decks.length > 1: Rectangle {
-                            width: 212px;
-                            border-radius: 12px;
-                            background: Theme.panel;
-                            border-width: 1px;
-                            border-color: Theme.line;
+                    // DJ: both waveforms and decks on the left, the mixer down the right.
+                    if screen == 6: Rectangle {
+                        background: Bands.black;
+                        HorizontalLayout {
+                            padding: 8px;
+                            spacing: 8px;
                             VerticalLayout {
-                                padding: 8px;
-                                spacing: 8px;
+                                horizontal-stretch: 1;
+                                spacing: 6px;
+                                if decks.length > 0: DeckWave { height: 92px; item: decks[0]; letter: "A"; tint: Theme.play; }
+                                if decks.length > 1: DeckWave { height: 92px; item: decks[1]; letter: "B"; tint: Theme.cool; }
                                 HorizontalLayout {
                                     spacing: 8px;
                                     vertical-stretch: 1;
-                                    Strip { item: decks[0]; tint: Theme.play; set(key, v) => { root.dj-set(key + "_a", v); } }
-                                    Strip { item: decks[1]; tint: Theme.cool; set(key, v) => { root.dj-set(key + "_b", v); } }
+                                    if decks.length > 0: DeckPanel {
+                                        horizontal-stretch: 1;
+                                        preferred-width: 10px;
+                                        item: decks[0];
+                                        letter: "A";
+                                        tint: Theme.play;
+                                        cmd(what, v) => { root.dj-cmd(0, what, v); }
+                                        set(key, v) => { root.dj-set(key + "_a", v); }
+                                        load => { load-deck = 0; root.dj-rescan(); }
+                                    }
+                                    if decks.length > 1: DeckPanel {
+                                        horizontal-stretch: 1;
+                                        preferred-width: 10px;
+                                        item: decks[1];
+                                        letter: "B";
+                                        tint: Theme.cool;
+                                        cmd(what, v) => { root.dj-cmd(1, what, v); }
+                                        set(key, v) => { root.dj-set(key + "_b", v); }
+                                        load => { load-deck = 1; root.dj-rescan(); }
+                                    }
                                 }
-                                Fader { max: 1; value: (crossfader + 1) / 2; tint: Theme.text; label: "A    X-FADE    B"; changed(v) => { root.dj-set("crossfader", abs(v * 2 - 1) < 0.04 ? 0 : v * 2 - 1); } }
                             }
-                        }
-                        if decks.length > 1: DeckPanel {
-                            horizontal-stretch: 1;
-                            item: decks[1];
-                            letter: "B";
-                            tint: Theme.cool;
-                            cmd(what, v) => { root.dj-cmd(1, what, v); }
-                            set(key, v) => { root.dj-set(key + "_b", v); }
-                            load => { load-deck = 1; root.dj-rescan(); }
+                            if decks.length > 1: Rectangle {
+                                width: 196px;
+                                border-radius: 12px;
+                                background: Bands.card;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 8px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        vertical-stretch: 1;
+                                        Strip { item: decks[0]; tint: Theme.play; set(key, v) => { root.dj-set(key + "_a", v); } }
+                                        Strip { item: decks[1]; tint: Theme.cool; set(key, v) => { root.dj-set(key + "_b", v); } }
+                                    }
+                                    Fader { max: 1; value: (crossfader + 1) / 2; tint: Theme.text; label: "A   X-FADE   B"; changed(v) => { root.dj-set("crossfader", abs(v * 2 - 1) < 0.04 ? 0 : v * 2 - 1); } }
+                                }
+                            }
                         }
                     }
                     // Load a track into a deck.

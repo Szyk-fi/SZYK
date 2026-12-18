@@ -215,15 +215,26 @@ pub struct DeckView {
     pub looping: bool,
     /// The channel's post-fader level.
     pub peak: f32,
-    /// Tempo offset in percent.
+    /// Tempo offset in percent, as playing (sync moves it).
     pub tempo: f32,
+    /// BPM as playing; 0 when the track has no beat grid.
+    pub bpm: f32,
+    /// Camelot key ("8A"), empty when not detected.
+    pub key: String,
+    pub synced: bool,
+    /// Running beat loop in beats, 0 when none.
+    pub loop_beats: f32,
+    /// Beats since the first downbeat, when there is a grid.
+    pub beat: Option<f32>,
+    /// Beat lines in the zoomed view: (0..1 across, bar line).
+    pub beat_lines: Vec<(f32, bool)>,
     /// High, mid, low in dB.
     pub eq: [f32; 3],
     pub filter: f32,
     pub fader: f32,
-    /// Whole-track peaks (0..1), and peaks around the play head.
-    pub overview: Vec<f32>,
-    pub zoom: Vec<f32>,
+    /// Low, mid, high energy (0..1): the whole track, and around the head.
+    pub overview: [Vec<f32>; 3],
+    pub zoom: [Vec<f32>; 3],
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

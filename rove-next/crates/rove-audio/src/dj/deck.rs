@@ -1,6 +1,8 @@
 //! One DJ deck: a play head over a loaded track with tempo, nudge, cue,
 //! seek and a manual loop. Pure DSP: no allocation; the track arrives by
 //! `load` between blocks.
+mod grid;
+
 use rove_sdk::media::{Shared, Track};
 
 /// Fade length for starts, stops and jumps: 2 ms at 48 kHz, short enough
@@ -36,6 +38,12 @@ pub struct Deck {
     gain: f32,
     target: f32,
     pending: Pending,
+    /// Beat grid from the loader's analysis: BPM at tempo 0 (0 = none)
+    /// and the frame of a downbeat.
+    bpm: f64,
+    anchor: f64,
+    /// Sync's small speed correction that holds the phase.
+    bias: f64,
 }
 
 impl Deck {
@@ -55,6 +63,9 @@ impl Deck {
             gain: 0.0,
             target: 0.0,
             pending: Pending::None,
+            bpm: 0.0,
+            anchor: 0.0,
+            bias: 0.0,
         }
     }
 
@@ -74,6 +85,9 @@ impl Deck {
         self.gain = 0.0;
         self.target = 0.0;
         self.pending = Pending::None;
+        self.bpm = 0.0;
+        self.anchor = 0.0;
+        self.bias = 0.0;
         self.track.replace(track)
     }
 
@@ -112,7 +126,10 @@ impl Deck {
     /// The speed the play head moves, in track frames per output frame.
     pub fn speed(&self) -> f64 {
         self.track.as_ref().map_or(0.0, |t| {
-            f64::from(t.rate()) / self.output_rate * (1.0 + self.tempo) * (1.0 + self.nudge)
+            f64::from(t.rate()) / self.output_rate
+                * (1.0 + self.tempo)
+                * (1.0 + self.nudge)
+                * (1.0 + self.bias)
         })
     }
 
@@ -168,12 +185,7 @@ impl Deck {
     pub fn seek(&mut self, fraction: f64) {
         let Some(track) = &self.track else { return };
         let to = fraction.clamp(0.0, 1.0) * track.len() as f64;
-        if self.playing {
-            self.pending = Pending::Jump(to);
-            self.target = 0.0;
-        } else {
-            self.position = to;
-        }
+        self.jump(to);
     }
 
     pub fn loop_in(&mut self) {

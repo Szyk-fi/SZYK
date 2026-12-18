@@ -2,13 +2,16 @@
 //! own channel (trim, three-band EQ, filter, fader), and a constant-power
 //! crossfader blends the two. Tracks arrive by `Processor::load`, slot 0
 //! for deck A and 1 for deck B.
+pub mod analysis;
 mod channel;
 mod deck;
+mod sync;
 
 use channel::Channel;
 pub use channel::{EQ_MAX_DB, EQ_MIN_DB};
 pub use deck::Deck;
 use rove_sdk::{media::Shared, AudioConfig, PrepareError, Processor};
+use sync::Sync;
 
 pub const DECKS: usize = 2;
 /// Parameter ids: deck d's controls are `d * STRIDE + one of these`.
@@ -31,6 +34,15 @@ pub const HIGH: u32 = 9;
 /// -1 low-pass .. 0 off .. 1 high-pass.
 pub const FILTER: u32 = 10;
 pub const FADER: u32 = 11;
+/// The grid from analysis: BPM at tempo 0 (0 clears) and the first
+/// downbeat in seconds. Send ANCHOR before BPM.
+pub const BPM: u32 = 12;
+pub const ANCHOR: u32 = 13;
+/// Commands: loop this many beats (1/32..64), jump this many (+-1..64).
+pub const BEAT_LOOP: u32 = 14;
+pub const BEAT_JUMP: u32 = 15;
+/// 1 = follow the other deck's tempo and beat, 0 = off.
+pub const SYNC: u32 = 16;
 /// -1 all A .. 1 all B.
 pub const CROSSFADER: u32 = 64;
 pub const MASTER: u32 = 65;
@@ -43,6 +55,15 @@ pub const CUE_POINT: u32 = 3;
 pub const LOOPING: u32 = 4;
 pub const PEAK: u32 = 5;
 pub const LOADED: u32 = 6;
+/// BPM as playing (tempo and nudge applied); absent without a grid.
+pub const BPM_NOW: u32 = 7;
+/// Beats since the anchor; absent without a grid.
+pub const BEAT: u32 = 8;
+pub const SYNCED: u32 = 9;
+/// The tempo in percent as it is now (sync moves it).
+pub const TEMPO_NOW: u32 = 10;
+/// Running loop length in beats, 0 when not looping on the grid.
+pub const LOOP_BEATS: u32 = 11;
 
 pub struct Dj {
     decks: [Deck; DECKS],
@@ -50,6 +71,7 @@ pub struct Dj {
     crossfader: f32,
     master: f32,
     scratch: [[Vec<f32>; 2]; DECKS],
+    sync: Sync,
 }
 
 impl Default for Dj {
@@ -61,6 +83,7 @@ impl Default for Dj {
             crossfader: 0.0,
             master: 1.0,
             scratch: std::array::from_fn(|_| [Vec::new(), Vec::new()]),
+            sync: Sync::default(),
         }
     }
 }
@@ -93,6 +116,7 @@ impl Processor for Dj {
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
         let n = left.len().min(right.len());
         let sides = self.sides();
+        sync::follow(&mut self.decks, &self.sync);
         left.fill(0.0);
         right.fill(0.0);
         for (((deck, channel), [l, r]), side) in self
@@ -134,7 +158,33 @@ impl Processor for Dj {
                     return false;
                 };
                 match control {
-                    PLAY if value == 0.0 || value == 1.0 => deck.play(value == 1.0),
+                    PLAY if value == 0.0 || value == 1.0 => {
+                        deck.play(value == 1.0);
+                        if value == 1.0 && self.sync.follower() == Some(d) {
+                            sync::align(&mut self.decks, &self.sync);
+                        }
+                    }
+                    BPM if value == 0.0 || (40.0..=250.0).contains(&value) => {
+                        deck.set_bpm(f64::from(value));
+                    }
+                    ANCHOR if value >= 0.0 => {
+                        let bpm = deck.bpm().unwrap_or(0.0);
+                        deck.set_grid(bpm, f64::from(value));
+                    }
+                    BEAT_LOOP if (1.0 / 32.0..=64.0).contains(&value) => {
+                        return deck.beat_loop(f64::from(value));
+                    }
+                    BEAT_JUMP if value != 0.0 && (-64.0..=64.0).contains(&value) => {
+                        return deck.beat_jump(f64::from(value));
+                    }
+                    SYNC if value == 0.0 || value == 1.0 => {
+                        self.sync.engage(d, value == 1.0);
+                        if value == 0.0 {
+                            deck.set_bias(0.0);
+                        } else {
+                            sync::align(&mut self.decks, &self.sync);
+                        }
+                    }
                     CUE if value == 0.0 || value == 1.0 => deck.cue(value == 1.0),
                     TEMPO if (-50.0..=50.0).contains(&value) => {
                         deck.set_tempo(f64::from(value) / 100.0)
@@ -174,6 +224,11 @@ impl Processor for Dj {
             LOOPING => f32::from(u8::from(deck.looping())),
             PEAK => self.channels[d].peak,
             LOADED => f32::from(u8::from(track.is_some())),
+            BPM_NOW => deck.bpm_now()? as f32,
+            BEAT => deck.beat()? as f32,
+            SYNCED => f32::from(u8::from(self.sync.on[d])),
+            TEMPO_NOW => (deck.tempo() * 100.0) as f32,
+            LOOP_BEATS => deck.loop_beats().unwrap_or(0.0) as f32,
             _ => return None,
         })
     }

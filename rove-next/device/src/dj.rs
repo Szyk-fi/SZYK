@@ -4,7 +4,13 @@
 use crate::{decode, messages::DeckView, space::Space};
 use rove_runtime::{
     app_host::{Host, Id},
-    dj_app::{self, dj},
+    dj_app::{
+        self,
+        dj::{
+            self,
+            analysis::{self, Analysis},
+        },
+    },
 };
 use rove_sdk::media::Track;
 use std::{
@@ -13,9 +19,6 @@ use std::{
 };
 
 pub const APP: &str = dj_app::ID;
-/// Frames per fine peak: 256 at 44.1 kHz is 5.8 ms, finer than a 1/16
-/// note at any tempo, so the zoomed waveform still shows each kick.
-const FINE: usize = 256;
 /// Points in the whole-track overview strip.
 pub const OVERVIEW: usize = 240;
 /// Points and seconds in the zoomed waveform around the play head.
@@ -71,16 +74,18 @@ pub fn library(dir: &Path) -> Vec<(String, PathBuf)> {
 struct Loaded {
     deck: usize,
     title: String,
-    result: Result<(Arc<Track>, Vec<f32>), String>,
+    result: Result<(Arc<Track>, Analysis), String>,
 }
 
 #[derive(Default)]
 struct Info {
     title: String,
     track: Option<Arc<Track>>,
-    /// Peak per FINE frames, the whole track.
-    fine: Vec<f32>,
-    overview: Vec<f32>,
+    /// Low, mid and high energy per analysis hop, the whole track.
+    bands: [Vec<f32>; 3],
+    hop: f32,
+    overview: [Vec<f32>; 3],
+    key: String,
 }
 
 pub struct Decks {
@@ -117,9 +122,10 @@ impl Decks {
         std::thread::spawn(move || {
             let result = decode::read(&path)
                 .map_err(|e| format!("{title}: {e}"))
-                .map(|track| {
-                    let fine = peaks(&track);
-                    (Arc::new(track), fine)
+                .and_then(|track| {
+                    let analysis = analysis::analyze(&track)
+                        .ok_or_else(|| format!("{title}: too short to play"))?;
+                    Ok((Arc::new(track), analysis))
                 });
             let _ = sender.send(Loaded {
                 deck,
@@ -135,13 +141,24 @@ impl Decks {
         while let Ok(done) = self.loaded.try_recv() {
             self.loading[done.deck] = false;
             match (done.result, app) {
-                (Ok((track, fine)), Some(id)) => {
+                (Ok((track, analysis)), Some(id)) => {
                     match host.load(id, done.deck as u32, Arc::clone(&track)) {
                         Ok(_old) => {
+                            if let Some(grid) = &analysis.grid {
+                                let at = |what| dj_app::command(done.deck as u32, what);
+                                let _ = host.command(id, at(dj::ANCHOR), grid.anchor as f32);
+                                let _ = host.command(id, at(dj::BPM), grid.bpm as f32);
+                            }
                             self.info[done.deck] = Info {
                                 title: done.title,
-                                overview: overview(&fine),
-                                fine,
+                                overview: analysis.bands.clone().map(|b| overview(&b)),
+                                bands: analysis.bands,
+                                hop: analysis.hop_seconds as f32,
+                                key: analysis
+                                    .key
+                                    .as_ref()
+                                    .map(analysis::camelot)
+                                    .unwrap_or_default(),
                                 track: Some(track),
                             };
                         }
@@ -167,6 +184,10 @@ impl Decks {
                     |key: String| host.state(app).and_then(|s| s.get(&key)).unwrap_or(0.0);
                 let side = if d == 0 { "a" } else { "b" };
                 let position = report(dj::POSITION);
+                let beat = host.report(app, dj_app::command(d as u32, dj::BEAT));
+                let bpm = host
+                    .report(app, dj_app::command(d as u32, dj::BPM_NOW))
+                    .unwrap_or(0.0);
                 DeckView {
                     title: info.title.clone(),
                     loaded: report(dj::LOADED) > 0.5,
@@ -177,7 +198,20 @@ impl Decks {
                     cue: report(dj::CUE_POINT),
                     looping: report(dj::LOOPING) > 0.5,
                     peak: report(dj::PEAK),
-                    tempo: control(format!("tempo_{side}")),
+                    tempo: report(dj::TEMPO_NOW),
+                    bpm,
+                    key: info.key.clone(),
+                    synced: report(dj::SYNCED) > 0.5,
+                    loop_beats: report(dj::LOOP_BEATS),
+                    beat,
+                    beat_lines: match (beat, info.track.as_ref()) {
+                        (Some(beat), Some(_)) if bpm > 0.0 => {
+                            // Beat length in track seconds at the track's own tempo.
+                            let base = bpm / (1.0 + report(dj::TEMPO_NOW) / 100.0);
+                            beat_lines(beat, 60.0 / base)
+                        }
+                        _ => Vec::new(),
+                    },
                     eq: [
                         control(format!("high_{side}")),
                         control(format!("mid_{side}")),
@@ -186,29 +220,11 @@ impl Decks {
                     filter: control(format!("filter_{side}")),
                     fader: control(format!("fader_{side}")),
                     overview: info.overview.clone(),
-                    zoom: info
-                        .track
-                        .as_ref()
-                        .map_or_else(Vec::new, |t| zoom(&info.fine, t.rate(), position)),
+                    zoom: info.bands.each_ref().map(|b| zoom(b, info.hop, position)),
                 }
             })
             .collect()
     }
-}
-
-/// The loudest sample in every FINE frames.
-fn peaks(track: &Track) -> Vec<f32> {
-    let n = track.len();
-    (0..n.div_ceil(FINE))
-        .map(|b| {
-            (b * FINE..((b + 1) * FINE).min(n))
-                .map(|i| {
-                    let [l, r] = track.frame(i as isize);
-                    l.abs().max(r.abs())
-                })
-                .fold(0.0f32, f32::max)
-        })
-        .collect()
 }
 
 fn overview(fine: &[f32]) -> Vec<f32> {
@@ -224,10 +240,13 @@ fn overview(fine: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-/// ZOOM points over ZOOM_SECONDS centred on the play head; before the
-/// start and after the end is silence.
-fn zoom(fine: &[f32], rate: u32, position: f32) -> Vec<f32> {
-    let per_second = rate as f32 / FINE as f32;
+/// ZOOM points over ZOOM_SECONDS centred on the play head, from values
+/// `hop` seconds apart; before the start and after the end is silence.
+fn zoom(values: &[f32], hop: f32, position: f32) -> Vec<f32> {
+    if hop <= 0.0 {
+        return Vec::new();
+    }
+    let per_second = 1.0 / hop;
     let first = (position - ZOOM_SECONDS / 2.0) * per_second;
     let step = ZOOM_SECONDS * per_second / ZOOM as f32;
     (0..ZOOM)
@@ -239,9 +258,26 @@ fn zoom(fine: &[f32], rate: u32, position: f32) -> Vec<f32> {
                 (b.ceil() as isize).max(a.floor() as isize + 1),
             );
             (a..b)
-                .filter_map(|i| usize::try_from(i).ok().and_then(|i| fine.get(i)))
+                .filter_map(|i| usize::try_from(i).ok().and_then(|i| values.get(i)))
                 .copied()
                 .fold(0.0, f32::max)
+        })
+        .collect()
+}
+
+/// Beat lines in the zoomed view: (0..1 across, is a bar line), from the
+/// head's beat position and the beat length in track seconds.
+fn beat_lines(beat: f32, period: f32) -> Vec<(f32, bool)> {
+    if period <= 0.0 {
+        return Vec::new();
+    }
+    let half = ZOOM_SECONDS / 2.0 / period;
+    let first = (beat - half).ceil() as i64;
+    let last = (beat + half).floor() as i64;
+    (first..=last)
+        .map(|b| {
+            let x = 0.5 + (b as f32 - beat) * period / ZOOM_SECONDS;
+            (x, b.rem_euclid(4) == 0)
         })
         .collect()
 }

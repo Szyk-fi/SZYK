@@ -488,7 +488,18 @@ fn clock(seconds: f32) -> String {
 }
 
 /// A waveform mirrored about the middle of a `width` x 100 box.
-fn mirrored(peaks: &[f32], width: f32) -> String {
+/// Vertical lines across a 0..1-wide view, as a path in a `width` x 100 box.
+fn verticals(xs: impl Iterator<Item = f32>, width: f32) -> String {
+    let mut path = String::new();
+    for x in xs.filter(|x| (0.0..=1.0).contains(x)) {
+        path.push_str(&format!("M{:.1} 0 L{:.1} 100 ", x * width, x * width));
+    }
+    path
+}
+
+/// A mirrored envelope `scale` of the full height: the coloured waveform
+/// layers low (full), mid and high (shorter) on top of each other.
+fn mirrored_scaled(peaks: &[f32], width: f32, scale: f32) -> String {
     if peaks.is_empty() {
         return String::new();
     }
@@ -499,14 +510,14 @@ fn mirrored(peaks: &[f32], width: f32) -> String {
         path.push_str(&format!(
             "{op}{:.1} {:.1} ",
             i as f32 * step,
-            50.0 - p.clamp(0.0, 1.0) * 48.0
+            50.0 - p.clamp(0.0, 1.0) * 48.0 * scale
         ));
     }
     for (i, p) in peaks.iter().enumerate().rev() {
         path.push_str(&format!(
             "L{:.1} {:.1} ",
             i as f32 * step,
-            50.0 + p.clamp(0.0, 1.0) * 48.0
+            50.0 + p.clamp(0.0, 1.0) * 48.0 * scale
         ));
     }
     path.push('Z');
@@ -550,8 +561,37 @@ fn deck(d: &rove_device::messages::DeckView) -> DeckItem {
         low: d.eq[2],
         filter: d.filter,
         fader: d.fader,
-        overview: mirrored(&d.overview, 240.0).into(),
-        zoom: mirrored(&d.zoom, 200.0).into(),
+        bpm: if d.bpm > 0.0 {
+            format!("{:.1}", d.bpm)
+        } else if d.loaded {
+            "--".into()
+        } else {
+            String::new()
+        }
+        .into(),
+        key: d.key.as_str().into(),
+        grid: d.bpm > 0.0,
+        synced: d.synced,
+        loop_beats: d.loop_beats,
+        counter: d
+            .beat
+            .map(|b| {
+                let b = b.floor() as i64;
+                format!("{}.{}", b.div_euclid(4) + 1, b.rem_euclid(4) + 1)
+            })
+            .unwrap_or_default()
+            .into(),
+        beat_in_bar: d
+            .beat
+            .map_or(-1, |b| (b.floor() as i64).rem_euclid(4) as i32),
+        zoom_low: mirrored_scaled(&d.zoom[0], 200.0, 1.0).into(),
+        zoom_mid: mirrored_scaled(&d.zoom[1], 200.0, 0.7).into(),
+        zoom_high: mirrored_scaled(&d.zoom[2], 200.0, 0.42).into(),
+        beats: verticals(d.beat_lines.iter().filter(|l| !l.1).map(|l| l.0), 200.0).into(),
+        bars: verticals(d.beat_lines.iter().filter(|l| l.1).map(|l| l.0), 200.0).into(),
+        overview_low: mirrored_scaled(&d.overview[0], 240.0, 1.0).into(),
+        overview_mid: mirrored_scaled(&d.overview[1], 240.0, 0.7).into(),
+        overview_high: mirrored_scaled(&d.overview[2], 240.0, 0.42).into(),
     }
 }
 
