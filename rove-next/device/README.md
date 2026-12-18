@@ -23,7 +23,7 @@ The Rack is the home screen and the mixer. It holds up to 8 slots. Each slot is 
 - `Engine` swaps the source for another sound and keeps the slot's effects, level, mute and link.
 - Level and Mute act on the end of the chain. Master is at the bottom.
 
-- Pads: the 4x4 grid on the right, lowest note bottom-left, Oct -/+ above.
+- Pads: the device has hardware pads, so the screen has none. Oct -/+ sits on the app screen.
 - Computer keyboard: `A W S E D F T G Y H U J K` play an octave, `Z`/`X` change octave.
 - MIDI: every input present at start plays the selected and linked slots (note on/off, all-notes-off).
 - Encoders: drag a control tile up or right to raise it. The eight tiles are the hardware encoder bank.

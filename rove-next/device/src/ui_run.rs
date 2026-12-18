@@ -109,16 +109,6 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
 pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
     let window = ShellWindow::new().map_err(|e| e.to_string())?;
     let worker = Rc::new(worker);
-    let note_for = {
-        let weak = window.as_weak();
-        move |index: i32| -> Option<u8> {
-            let w = weak.upgrade()?;
-            u8::try_from(w.get_base_note() + w.get_octave() * 12 + index)
-                .ok()
-                .filter(|n| *n < 128)
-        }
-    };
-    let note_for = Rc::new(note_for);
 
     macro_rules! send {
         ($name:ident, |$($arg:ident: $ty:ty),*| $cmd:expr) => {{
@@ -190,35 +180,6 @@ pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
     {
         let w = Rc::clone(&worker);
         window.on_all_off(move || w.send(Command::AllNotesOff));
-    }
-    // Pads remember the note they started, so an octave change while a pad
-    // is held still releases the right note.
-    let held_pads = Rc::new(RefCell::new([None::<u8>; 16]));
-    {
-        let (w, notes, held) = (
-            Rc::clone(&worker),
-            Rc::clone(&note_for),
-            Rc::clone(&held_pads),
-        );
-        window.on_pad_down(move |index| {
-            if let (Some(key), Some(slot)) = (notes(index), usize::try_from(index).ok()) {
-                if let Some(cell) = held.borrow_mut().get_mut(slot) {
-                    *cell = Some(key);
-                }
-                w.send(Command::NoteOn { key, velocity: 100 });
-            }
-        });
-    }
-    {
-        let (w, held) = (Rc::clone(&worker), Rc::clone(&held_pads));
-        window.on_pad_up(move |index| {
-            let key = usize::try_from(index)
-                .ok()
-                .and_then(|i| held.borrow_mut().get_mut(i).and_then(Option::take));
-            if let Some(key) = key {
-                w.send(Command::NoteOff { key });
-            }
-        });
     }
     let held_keys = Rc::new(RefCell::new([None::<u8>; 13]));
     {

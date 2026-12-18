@@ -83,25 +83,6 @@ component Encoder inherits Rectangle {
     }
 }
 
-component Pad inherits Rectangle {
-    in property <string> label;
-    in property <bool> root-note;
-    callback down;
-    callback up;
-    border-radius: Theme.radius;
-    background: ta.pressed ? Theme.warm : (root-note ? rgb(26, 20, 7) : Theme.panel);
-    border-width: 1px;
-    border-color: root-note ? rgb(90, 68, 22) : Theme.line;
-    Text { text: label; color: ta.pressed ? Theme.bg : Theme.dim; font-size: 14px;
-           x: 10px; y: parent.height - self.height - 8px; }
-    ta := TouchArea {
-        pointer-event(e) => {
-            if (e.kind == PointerEventKind.down) { root.down(); }
-            if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { root.up(); }
-        }
-    }
-}
-
 // One Rack slot: tap the name to open the full app, the dot to play it from
 // the pads without opening, and the knobs for its four macros.
 component SlotRow inherits Rectangle {
@@ -229,17 +210,10 @@ export component ShellWindow inherits Window {
     callback page-selected(int);
     callback bank-selected(int);
     callback action(string);
-    callback pad-down(int);
-    callback pad-up(int);
     callback key-down(string);
     callback key-up(string);
     callback master-level(float);
     callback all-off;
-
-    function note-name(n: int) -> string {
-        ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][Math.mod(n, 12)]
-            + (Math.floor(n / 12) - 1);
-    }
 
     fs := FocusScope {
         key-pressed(e) => { if (!e.repeat) { root.key-down(e.text); } accept }
@@ -321,7 +295,7 @@ export component ShellWindow inherits Window {
                     spacing: 16px;
                     // Left: the app's pages and its encoder bank.
                     VerticalLayout {
-                        horizontal-stretch: 3;
+                        horizontal-stretch: 1;
                         spacing: 12px;
                         if !app-open: Text { text: "Add a sound on the Rack."; color: Theme.dim; font-size: 20px; }
                         if app-open: HorizontalLayout {
@@ -352,39 +326,19 @@ export component ShellWindow inherits Window {
                         }
                         Rectangle { vertical-stretch: 1; }
                     }
-                    // Right: the 4x4 pads, lowest note bottom-left.
+                    // The device has hardware pads; the keyboard and MIDI stand in here.
                     VerticalLayout {
-                        horizontal-stretch: 2;
+                        width: 220px;
                         spacing: 10px;
                         HorizontalLayout {
                             spacing: 8px;
                             height: 56px;
                             Button { label: "Oct -"; clicked => { root.all-off(); octave = max(-3, octave - 1); } }
-                            Text { text: "Octave " + octave; color: Theme.dim; font-size: 16px; vertical-alignment: center; horizontal-alignment: center; horizontal-stretch: 1; }
                             Button { label: "Oct +"; clicked => { root.all-off(); octave = min(3, octave + 1); } }
                         }
-                        for row in 4: HorizontalLayout {
-                            spacing: 10px;
-                            vertical-stretch: 1;
-                            for col in 4: Pad {
-                                property <int> index: (3 - row) * 4 + col;
-                                horizontal-stretch: 1;
-                                label: root.note-name(base-note + octave * 12 + index);
-                                root-note: Math.mod(index, 12) == 0;
-                                down => { root.pad-down(index); }
-                                up => { root.pad-up(index); }
-                            }
-                        }
+                        Text { text: "Octave " + octave + " · keys A–K, Z/X"; color: Theme.dim; font-size: 14px; horizontal-alignment: center; }
+                        Rectangle { vertical-stretch: 1; }
                     }
-                }
-
-                if screen == 3: VerticalLayout {
-                    padding: 16px;
-                    spacing: 12px;
-                    Text { text: "Engine: 48 kHz, 128-frame blocks."; color: Theme.text; font-size: 20px; }
-                    Text { text: status; color: Theme.dim; font-size: 16px; wrap: word-wrap; }
-                    Text { text: "Keyboard: A W S E D F T G Y H U J K play notes, Z and X change octave."; color: Theme.dim; font-size: 16px; wrap: word-wrap; }
-                    Rectangle { vertical-stretch: 1; }
                 }
 
                 // Picker: sounds for a new slot or a new engine, effects for inserts.
