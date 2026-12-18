@@ -37,6 +37,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "direct_hard_clip",
         "direct_soft_clip",
         "direct_wavefold",
+        "dj",
         "downward_expander",
         "dsp_hold_lab",
         "elements_body",

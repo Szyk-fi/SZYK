@@ -5,7 +5,7 @@
 //! nobody listed here lands in a catch-all group rather than vanishing.
 
 /// Sound groups in the order the picker shows them.
-pub const SOUNDS: [&str; 7] = [
+pub const SOUNDS: [&str; 8] = [
     "Analog",
     "FM",
     "Wavetable & Chords",
@@ -13,6 +13,7 @@ pub const SOUNDS: [&str; 7] = [
     "Strings & Bodies",
     "Noise & Texture",
     "Block patches",
+    "Players",
 ];
 pub const EFFECTS: [&str; 2] = ["Delay & Space", "Granular & Spectral"];
 pub const MODULATORS: [&str; 2] = ["Envelopes", "Motion"];
@@ -41,6 +42,7 @@ pub fn of(engine: &str, kind: &str) -> &'static str {
         "plaits_noise" | "plaits_particle" | "plaits_grain" | "plaits_swarm" | "plaits_speech"
         | "plaits_chiptune" | "daisy_texture" | "warps_cross" => "Noise & Texture",
         "voice_patch" => "Block patches",
+        "dj" => "Players",
         "stereo_delay" | "stereo_reverb" | "program_stereo" | "looper" => "Delay & Space",
         "cloud_grains" | "bead_grains" | "spectral_effect" | "texture_effect" | "morph_effect" => {
             "Granular & Spectral"

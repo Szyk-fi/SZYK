@@ -39,6 +39,45 @@ impl Host {
         self.instances.get(&id)?.engine.as_ref()?.report(report)
     }
 
+    /// Give an app a track for one of its slots (a DJ deck). The track the
+    /// slot held comes back, to be dropped here rather than on audio.
+    pub fn load(
+        &mut self,
+        id: Id,
+        slot: u32,
+        track: rove_sdk::media::Shared,
+    ) -> Result<Option<rove_sdk::media::Shared>, Error> {
+        let engine = self
+            .instances
+            .get_mut(&id)
+            .ok_or(Error::UnknownInstance)?
+            .engine
+            .as_mut()
+            .ok_or(Error::UnknownInstance)?;
+        engine.load(slot, track).map_err(Error::Engine)
+    }
+
+    /// A momentary command to a processor (a deck's play or cue button):
+    /// a parameter id the app does not declare as a saved control, so it
+    /// changes what the engine does without touching the saved state.
+    /// Declared controls go through `set`, which saves them.
+    pub fn command(&mut self, id: Id, local_id: u32, value: f32) -> Result<(), Error> {
+        let i = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
+        if i.state
+            .descriptor()
+            .controls
+            .iter()
+            .any(|c| c.local_id == local_id)
+        {
+            return Err(Error::InvalidControl);
+        }
+        i.engine
+            .as_mut()
+            .ok_or(Error::UnknownInstance)?
+            .control(local_id, value)
+            .map_err(Error::Engine)
+    }
+
     pub fn bypassed(&self, id: Id) -> bool {
         self.instances.get(&id).is_some_and(|i| i.bypass)
     }

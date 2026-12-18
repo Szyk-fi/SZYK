@@ -11,6 +11,7 @@ pub mod control_flux;
 pub mod cross_mod;
 pub mod diffusion;
 pub mod digital_texture;
+pub mod dj;
 pub mod dual_lfo;
 pub mod effect_adapter;
 pub mod elements_instrument;

@@ -1,5 +1,6 @@
 //! Trusted processor interface. Preparation is outside the callback.
 pub mod app;
+pub mod media;
 pub mod midi;
 pub mod percussion;
 pub mod signal;
@@ -66,6 +67,19 @@ pub trait Processor: Send {
     /// allocate, block or change state.
     fn report(&self, _id: u32) -> Option<f32> {
         None
+    }
+
+    /// Hand the processor a long track for one of its slots (a DJ deck).
+    /// Called from the owning thread between blocks, never inside process.
+    /// Returns the track the slot held before, so the caller drops it off
+    /// the audio path; refuses (giving the track back) when the processor
+    /// has no such slot.
+    fn load(
+        &mut self,
+        _slot: u32,
+        track: media::Shared,
+    ) -> Result<Option<media::Shared>, media::Shared> {
+        Err(track)
     }
 }
 

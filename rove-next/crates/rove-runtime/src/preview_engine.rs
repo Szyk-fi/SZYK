@@ -139,6 +139,20 @@ impl Engine {
         Ok(())
     }
 
+    /// Hand a track to a processor slot (see Processor::load).
+    pub(crate) fn load(
+        &mut self,
+        slot: u32,
+        track: rove_sdk::media::Shared,
+    ) -> Result<Option<rove_sdk::media::Shared>, Error> {
+        match self {
+            Self::Audio { processor, .. } => {
+                processor.load(slot, track).map_err(|_| Error::Rejected)
+            }
+            Self::Signal { .. } => Err(Error::Rejected),
+        }
+    }
+
     /// A processor's own status report; signal cartridges have none.
     pub(crate) fn report(&self, id: u32) -> Option<f32> {
         match self {
