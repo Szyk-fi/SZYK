@@ -60,24 +60,27 @@ class PatchMakerTest(unittest.TestCase):
         self.assertIn("ollama unavailable", stderr)
         self.assertTrue(os.path.exists(os.path.join(out, "made-1.roveapp")))
 
-    def test_ollama_patch_is_checked_and_a_broken_one_gets_the_error_back(self):
+    def test_ollama_fills_the_design_and_bad_answers_fall_back_per_item(self):
         server = http.server.HTTPServer(("127.0.0.1", 0), FakeOllama)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         os.environ["ROVE_OLLAMA_HOST"] = f"http://127.0.0.1:{server.server_port}"
-        good = patch_maker.random_patch(random.Random(5), "")
-        broken = dict(good, end="nope")
-        FakeOllama.answers = [broken, good]
+        answer = {"source": "two_oscillators", "wave_a": "saw", "wave_b": "pulse",
+                  "filter": "low24", "filter_lfo": "laser", "attack": "instant",
+                  "length": "pluck", "release": "short", "voices": 6, "drive": 9}
+        FakeOllama.answers = [answer]
         FakeOllama.prompts = []
-        out, stdout, _ = make("--ollama", "--brief", "bright bass")
+        out, stdout, _ = make("--ollama", "--brief", "bright acid bass", "--seed", "4")
         server.shutdown()
         self.assertIn("ollama:", stdout)
-        self.assertEqual(len(FakeOllama.prompts), 2)
-        self.assertIn("bright bass", FakeOllama.prompts[0]["prompt"])
-        self.assertIn("failed with", FakeOllama.prompts[1]["prompt"])
-        self.assertIn("format", FakeOllama.prompts[0])
+        self.assertIn("bright acid bass", FakeOllama.prompts[0]["prompt"])
+        self.assertEqual(FakeOllama.prompts[0]["format"], patch_maker.schema())
+        design = patch_maker.clean_design(answer, random.Random(4), "bright acid bass")
+        self.assertEqual(design["source"], "two_oscillators")
+        self.assertEqual(design["filter"], "low24")
+        self.assertIn(design["filter_lfo"], patch_maker.DESIGN["filter_lfo"])
+        self.assertTrue(0.8 <= design["drive"] <= 1.6)
         with open(os.path.join(out, "made.patch"), encoding="utf-8") as f:
-            self.assertEqual(f.read(), patch_maker.to_text(good))
-
+            self.assertEqual(f.read(), patch_maker.to_text(patch_maker.build(design)))
 
 if __name__ == "__main__":
     unittest.main()

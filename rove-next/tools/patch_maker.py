@@ -7,9 +7,11 @@
 Without --ollama (or when Ollama is unreachable or keeps answering with a
 patch that fails the check), a random patch is built from templates, so one
 press always gives a working instrument. With --ollama the local model
-(ROVE_OLLAMA_HOST / ROVE_OLLAMA_MODEL, default qwen2.5-coder:7b) writes the
-patch as JSON constrained by a schema built from `patch blocks`; check
-errors are fed back to it twice before falling back to random.
+(ROVE_OLLAMA_HOST / ROVE_OLLAMA_MODEL, default qwen2.5-coder:7b) fills in the
+design checklist (source, waves, filter, envelope...) as schema-constrained
+JSON, like the App Maker; anything it leaves out or gets wrong is filled at
+random. A 7B model asked to wire raw block graphs loops and repeats wires,
+so it only ever picks options here; the graph is built from them.
 
 Every result is run through `rove-runtime patch check` (plays, stays finite,
 voices end) and wrapped with `rove-runtime patch cartridge`. Writes
@@ -87,110 +89,131 @@ class Builder:
         return f"macro.{ident}"
 
 
-def random_patch(rng, brief=""):
-    slow = any(w in brief.lower() for w in ("pad", "slow", "ambient", "drone", "soft"))
-    short = any(w in brief.lower() for w in ("pluck", "perc", "stab", "short", "drum"))
+# A design is a checklist of choices; the graph is built from it, so a
+# small local model only has to pick options, never wire blocks.
+DESIGN = {
+    "source": ["plaits", "two_oscillators", "oscillator_and_noise"],
+    "wave_a": ["saw", "pulse", "triangle"],
+    "wave_b": ["saw", "pulse", "triangle"],
+    "filter": ["none", "low24", "low12", "band12", "high12"],
+    "filter_lfo": ["off", "slow", "fast"],
+    "attack": ["instant", "short", "medium", "slow"],
+    "length": ["pluck", "medium", "long"],
+    "release": ["short", "medium", "long"],
+    "voices": [4, 6, 8],
+}
+NUMBERS = {"morph": (0.0, 1.0), "drive": (0.8, 1.6), "filter_decay_ms": (50, 1500),
+           "lfo_depth": (1.0, 12.0), "spread": (0.05, 0.5)}
+WAVES = {"saw": 0, "pulse": 1, "triangle": 2}
+MODES = {"low24": 0, "low12": 1, "band12": 3, "high12": 5}
+ATTACK = {"instant": 1, "short": 8, "medium": 120, "slow": 900}
+RELEASE = {"short": 120, "medium": 400, "long": 1800}
+LENGTH = {"pluck": (150, 0.0), "medium": (400, 0.6), "long": (1200, 0.85)}
+
+
+def random_design(rng, brief=""):
+    d = {k: rng.choice(v) for k, v in DESIGN.items()}
+    d.update({k: round(rng.uniform(*r), 2) for k, r in NUMBERS.items()})
+    words = brief.lower()
+    if any(w in words for w in ("pad", "slow", "ambient", "drone", "soft")):
+        d.update(attack=rng.choice(["medium", "slow"]), length="long", release="long")
+    if any(w in words for w in ("pluck", "perc", "stab", "short", "drum")):
+        d.update(attack="instant", length="pluck", release="short")
+    if "bass" in words:
+        d.update(filter=rng.choice(["low24", "low12"]))
+    return d
+
+
+def clean_design(answer, rng, brief):
+    """Keep the model's valid picks; anything missing or invalid is random."""
+    d = random_design(rng, brief)
+    for k, options in DESIGN.items():
+        if isinstance(answer, dict) and answer.get(k) in options:
+            d[k] = answer[k]
+    for k, (lo, hi) in NUMBERS.items():
+        v = answer.get(k) if isinstance(answer, dict) else None
+        if isinstance(v, (int, float)) and lo <= v <= hi:
+            d[k] = round(float(v), 2)
+    return d
+
+
+def build(d):
     b = Builder()
-    source = rng.choice(["va", "dual", "noise_osc"])
-    if source == "va":
+    if d["source"] == "plaits":
         osc = b.block("plaits.va")
         b.wire("voice.note", f"{osc}.note")
         b.wire(b.macro("harmonics", "Harmonics"), f"{osc}.harmonics")
         b.wire(b.macro("timbre", "Timbre"), f"{osc}.timbre")
-        b.wire(round(rng.uniform(0.2, 0.8), 2), f"{osc}.morph")
+        b.wire(d["morph"], f"{osc}.morph")
         sound = b.op("add", f"{osc}.main", f"{osc}.aux")
     else:
-        detune = b.op("mul", b.macro("detune", "Detune"), round(rng.uniform(0.1, 0.5), 2))
-        a = b.block("osc", wave=rng.choice([0, 1, 2]))
+        detune = b.op("mul", b.macro("detune", "Detune"), d["spread"])
+        a = b.block("osc", wave=WAVES[d["wave_a"]])
         b.wire("voice.note", f"{a}.note")
         b.wire(0.5, f"{a}.width")
-        if source == "dual":
-            c = b.block("osc", wave=rng.choice([0, 1]))
+        if d["source"] == "two_oscillators":
+            c = b.block("osc", wave=WAVES[d["wave_b"]])
             b.wire(b.op("add", "voice.note", detune), f"{c}.note")
-            b.wire(round(rng.uniform(0.2, 0.8), 2), f"{c}.width")
+            b.wire(d["morph"], f"{c}.width")
             sound = b.op("add", f"{a}.out", f"{c}.out")
         else:
-            n = b.block("noise", seed=rng.randint(1, 9999))
+            n = b.block("noise", seed=7)
             sound = b.op("add", f"{a}.out", b.op("mul", f"{n}.out", detune))
-    if rng.random() < 0.85:
+    if d["filter"] != "none":
         cutoff = b.op("add", b.op("mul", b.macro("cutoff", "Cutoff"), 96), 24)
-        fenv = b.block("adsr", attack=rng.choice([1, 5, 40]), decay=rng.choice([120, 300, 800]),
-                       sustain=round(rng.uniform(0, 0.5), 2), release=300)
+        fenv = b.block("adsr", attack=1, decay=d["filter_decay_ms"], sustain=0.2, release=300)
         b.wire("voice.gate", f"{fenv}.gate")
         sweep = b.op("mul", b.op("mul", f"{fenv}.env", b.macro("sweep", "Env Amount")), 60)
         cut = b.op("add", cutoff, sweep)
-        if rng.random() < 0.4:
-            lfo = b.block("lfo", shape=rng.choice([0, 1, 3]), seed=rng.randint(1, 999))
-            b.wire(round(rng.uniform(0.2, 6), 2), f"{lfo}.rate")
-            cut = b.op("add", cut, b.op("mul", f"{lfo}.out", round(rng.uniform(2, 12), 1)))
-        f = b.block("ladder", mode=rng.choice([0, 0, 1, 3]), drive=round(rng.uniform(0.8, 1.6), 2))
+        if d["filter_lfo"] != "off":
+            lfo = b.block("lfo", shape=0, seed=3)
+            b.wire(0.4 if d["filter_lfo"] == "slow" else 5.0, f"{lfo}.rate")
+            cut = b.op("add", cut, b.op("mul", f"{lfo}.out", d["lfo_depth"]))
+        f = b.block("ladder", mode=MODES[d["filter"]], drive=d["drive"])
         b.wire(sound, f"{f}.in")
         b.wire(cut, f"{f}.cutoff")
-        b.wire(b.macro("resonance", "Resonance") if len(b.macros) < 8 else 0.3, f"{f}.resonance")
+        b.wire(b.macro("resonance", "Resonance"), f"{f}.resonance")
         sound = f"{f}.out"
-    attack = rng.choice([400, 900, 1500]) if slow else rng.choice([1, 3, 8, 20])
-    decay = rng.choice([60, 120, 250]) if short else rng.choice([200, 500, 1200])
-    sustain = 0.0 if short else round(rng.uniform(0.4, 0.9), 2)
-    release = rng.choice([800, 1500, 2500]) if slow else rng.choice([80, 200, 400])
-    env = b.block("adsr", attack=attack, decay=decay, sustain=sustain, release=release)
+    decay, sustain = LENGTH[d["length"]]
+    env = b.block("adsr", attack=ATTACK[d["attack"]], decay=decay, sustain=sustain,
+                  release=RELEASE[d["release"]])
     b.wire("voice.gate", f"{env}.gate")
     level = b.op("mul", b.op("mul", f"{env}.env", "voice.velocity"), 0.15)
     out = b.op("mul", sound, level)
-    return {"voices": rng.choice([4, 6, 8]), "macros": b.macros, "blocks": b.blocks,
+    return {"voices": d["voices"], "macros": b.macros, "blocks": b.blocks,
             "wires": b.wires, "out": [out, out], "end": env}
+
+
+def random_patch(rng, brief=""):
+    return build(random_design(rng, brief))
 
 
 # --- Ollama -------------------------------------------------------------
 
-def schema(library):
-    kinds = [b["kind"] for b in library["blocks"]]
-    name = {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$"}
-    return {
-        "type": "object",
-        "required": ["voices", "macros", "blocks", "wires", "out", "end"],
-        "properties": {
-            "voices": {"type": "integer", "minimum": 1, "maximum": library["limits"]["voices"]},
-            "macros": {"type": "array", "maxItems": library["limits"]["macros"], "items": {
-                "type": "object", "required": ["slot", "id", "label"],
-                "properties": {"slot": {"type": "integer", "minimum": 0, "maximum": 7},
-                               "id": name, "label": {"type": "string"}}}},
-            "blocks": {"type": "array", "maxItems": library["limits"]["blocks"], "items": {
-                "type": "object", "required": ["name", "kind"],
-                "properties": {"name": name, "kind": {"enum": kinds},
-                               "settings": {"type": "object", "maxProperties": 4,
-                                            "additionalProperties": {"type": "number"}}}}},
-            "wires": {"type": "array", "maxItems": 64, "items": {
-                "type": "object", "required": ["from", "to"],
-                "properties": {"from": {"type": ["string", "number"]}, "to": {"type": "string"}}}},
-            "out": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string"}},
-            "end": name,
-        },
-    }
+def schema():
+    props = {k: {"enum": v} for k, v in DESIGN.items()}
+    props.update({k: {"type": "number", "minimum": lo, "maximum": hi}
+                  for k, (lo, hi) in NUMBERS.items()})
+    return {"type": "object", "required": list(props), "properties": props}
 
 
-def ask_ollama(library, brief, feedback, example):
+def ask_ollama(brief):
     host = os.environ.get("ROVE_OLLAMA_HOST", DEFAULT_HOST).rstrip("/")
     model = os.environ.get("ROVE_OLLAMA_MODEL", DEFAULT_MODEL)
     prompt = (
-        "Design a playable synthesizer voice as a patch of DSP blocks.\n"
+        "You design a synthesizer voice by filling in a checklist. "
+        "Pick the options that best match the sound described.\n"
         f"Sound wanted: {brief or 'surprise me'}\n"
-        f"Block library (JSON): {json.dumps(library)}\n"
-        "Rules: sources are voice.note (MIDI semitones), voice.gate, voice.velocity, "
-        "macro.<id>, a number, or <block>.<output>; each input is wired at most once; "
-        "no cycles except through a z1 block; 'end' names the adsr whose gate is "
-        "voice.gate and that shapes the output level; keep the output peak near 0.2.\n"
-        f"A valid example: {json.dumps(example)}\n"
+        "plaits = rich virtual-analog oscillator; two_oscillators = detuned pair; "
+        "oscillator_and_noise = breathy. filter_decay_ms shapes the filter sweep; "
+        "morph also sets the second oscillator's pulse width.\n"
     )
-    if feedback:
-        prompt += f"Your previous patch failed with: {feedback}. Fix it.\n"
     body = json.dumps({"model": model, "prompt": prompt, "stream": False,
-                       "format": schema(library),
-                       # A bound on the answer: a runaway list of wires would
-                       # otherwise run until the timeout.
-                       "options": {"temperature": 0, "num_predict": 3000}}).encode()
+                       "format": schema(),
+                       "options": {"temperature": 0, "num_predict": 400}}).encode()
     req = urllib.request.Request(f"{host}/api/generate", data=body,
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=240) as resp:
+    with urllib.request.urlopen(req, timeout=120) as resp:
         return json.loads(json.loads(resp.read())["response"])
 
 
@@ -211,23 +234,17 @@ def make(args):
     rng = random.Random(args.seed)
     text, how = None, "random"
     if args.ollama:
-        ok, blocks, err = runtime(args.runtime, "patch", "blocks")
-        if not ok:
-            sys.exit(f"patch blocks failed: {err}")
-        library = json.loads(blocks)
-        example = random_patch(random.Random(1), "")
-        feedback = ""
-        for _ in range(3):
-            try:
-                candidate = to_text(ask_ollama(library, args.brief, feedback, example))
-            except (urllib.error.URLError, OSError, KeyError, ValueError, TypeError) as e:
-                print(f"ollama unavailable or answered badly ({e}); using random fill", file=sys.stderr)
-                break
-            ok, feedback = check(args.runtime, candidate)
+        try:
+            design = clean_design(ask_ollama(args.brief), rng, args.brief)
+            candidate = to_text(build(design))
+            ok, why = check(args.runtime, candidate)
             if ok:
                 text, how = candidate, "ollama"
-                break
-            print(f"ollama patch failed the check: {feedback}", file=sys.stderr)
+            else:
+                print(f"ollama design failed the check: {why}", file=sys.stderr)
+        except (urllib.error.URLError, OSError, KeyError, ValueError, TypeError) as e:
+            print(f"ollama unavailable or answered badly ({e}); using random fill",
+                  file=sys.stderr)
     for _ in range(20):
         if text:
             break
