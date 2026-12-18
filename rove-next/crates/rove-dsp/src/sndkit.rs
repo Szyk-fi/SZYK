@@ -24,13 +24,20 @@
 //! Pinned revision f85a5437de51a6f142e4e0c637e7b28aa770c11a.
 //! MIT option selected for the tangled code. This is the sndkit bit
 //! extraction algorithm, not cycle-accurate NES hardware emulation.
+pub mod bezier;
 pub mod control;
 pub mod delays;
 pub mod euclid;
 pub mod filters;
 pub mod floating_oscillator;
 pub mod modulators;
+pub mod phase;
+pub mod phase_sync;
+pub mod sources;
 pub mod vocal;
+
+#[cfg(test)]
+mod phase_reference_tests;
 
 const PHASE_MAX: u32 = 0x0100_0000;
 const PHASE_MASK: u32 = PHASE_MAX - 1;
