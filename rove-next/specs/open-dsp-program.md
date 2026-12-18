@@ -1329,3 +1329,34 @@ falls back to native, while forced Docker remains strict. Regression tests
 exercise discovery and fallback without pretending to execute ScanCode.
 No production DSP source, dependency, qualification or harness-policy edits.
 Compiled and real external-tool verification remain pending.
+
+### Candidate tone and control utility batch
+
+Ten additional audio effect cartridges expose existing kernels: two stmlib
+one-pole responses, SVF notch and all-pass, a tunable sndkit peak EQ and
+single formant, fixed 10 Hz DC rejection, and three direct waveshaping curves.
+All default to exact finite dry bypass; stereo state is independent. The
+one-pole and SVF cutoff is limited to 0.4 times the live sample rate; sndkit
+center/bandwidth to 0.425. The tunable biquad recomputes coefficients only
+when settings change, so modulation still needs target CPU and stability
+measurements. The direct shapes do not use ADAA or oversampling.
+
+Five typed control cartridges expose Daisy dual sample/track hold, seeded
+Dust triggers with amplitude CV, stmlib bipolar step quantization, live
+deadband and gate-edge splitting. Quantizer configuration changes reset its
+bin memory; deadband changes retain state. Dust has an expected rate in Hz
+and a low sample between emitted events. Added a public validated deadband
+threshold setter to the pinned kernel; this is a host adaptation, not a
+new upstream import. Resource accounting uses existing inline adapter
+reservations. The library taxonomy and expected registry now contain 171
+IDs, including 68 generated native effects. The 93 tracked kernel
+inventory entries remain unqualified. Added frequency response, exact bypass,
+transfer, typed port/reset, deterministic dust and threshold regression tests,
+plus supplemental static catalog/registry/UI consistency tests.
+
+Validation here: 41 Python tests and all 93 source inventory records pass;
+the generated artifacts are source-render consistent. Rust compilation,
+formatting, Clippy, realtime measurements, audio audition and UI execution
+remain unverified, so this batch stays on its own development branch until
+the unchanged quality gate can be run. No dependencies or protected policy
+files are modified.

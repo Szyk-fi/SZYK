@@ -271,4 +271,52 @@ define_effects! {
         spec("shape", "Shape", 0.0, 1.0, 0.5, "linear"),
         spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
     ];
+    PoleLow, "one_pole_lowpass", "One-pole Low Pass", [
+        spec("cutoff", "Cutoff", 20.0, 20000.0, 1000.0, "Hz"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    PoleHigh, "one_pole_highpass", "One-pole High Pass", [
+        spec("cutoff", "Cutoff", 20.0, 20000.0, 1000.0, "Hz"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    SvfNotch, "svf_notch", "SVF Notch", [
+        spec("cutoff", "Cutoff", 20.0, 20000.0, 1000.0, "Hz"),
+        spec("resonance", "Q", 0.25, 8.0, 0.707, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    SvfAllpass, "svf_allpass", "SVF All Pass", [
+        spec("cutoff", "Cutoff", 20.0, 20000.0, 1000.0, "Hz"),
+        spec("resonance", "Q", 0.25, 8.0, 0.707, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    SndPeak, "sndkit_parametric_eq", "Parametric Peak EQ", [
+        spec("center", "Center", 20.0, 20000.0, 1000.0, "Hz"),
+        spec("bandwidth", "Bandwidth", 10.0, 10000.0, 250.0, "Hz"),
+        spec("gain", "Peak gain", 0.0, 4.0, 1.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    SndFormant, "sndkit_formant", "Single Formant Filter", [
+        spec("center", "Center", 20.0, 20000.0, 1000.0, "Hz"),
+        spec("bandwidth", "Bandwidth", 10.0, 10000.0, 250.0, "Hz"),
+        spec("gain", "Peak gain", 0.0, 1.0, 1.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    DcReject, "dc_reject", "DC Reject 10 Hz", [
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    DirectHard, "direct_hard_clip", "Direct Hard Clip", [
+        spec("drive", "Drive", 0.0, 16.0, 2.0, "linear"),
+        spec("bias", "Bias", -1.0, 1.0, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    DirectSoft, "direct_soft_clip", "Direct Soft Clip", [
+        spec("drive", "Drive", 0.0, 16.0, 2.0, "linear"),
+        spec("bias", "Bias", -1.0, 1.0, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
+    DirectFold, "direct_wavefold", "Direct Wavefold", [
+        spec("drive", "Drive", 0.0, 16.0, 2.0, "linear"),
+        spec("bias", "Bias", -1.0, 1.0, 0.0, "linear"),
+        spec("mix", "Dry / wet", 0.0, 1.0, 0.0, "linear"),
+    ];
 }

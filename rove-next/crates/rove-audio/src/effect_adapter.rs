@@ -11,6 +11,9 @@ use rove_dsp::{
 };
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
+mod tone;
+use tone::Tone;
+
 mod character;
 use character::Character;
 
@@ -48,6 +51,7 @@ enum Kernel {
     Bands(Option<Bands>),
     Color(Option<Color>),
     Character(Character),
+    Tone(Option<Tone>),
     Delay(Option<Box<Delays>>),
     Space(Option<Box<Space>>),
     Frames(Option<Box<Frames>>),
@@ -84,6 +88,16 @@ impl Kernel {
             | Effect::Tremolo
             | Effect::RingMod
             | Effect::AutoPan => Self::Color(Color::new(effect, rate)),
+            Effect::PoleLow
+            | Effect::PoleHigh
+            | Effect::SvfNotch
+            | Effect::SvfAllpass
+            | Effect::SndPeak
+            | Effect::SndFormant
+            | Effect::DcReject
+            | Effect::DirectHard
+            | Effect::DirectSoft
+            | Effect::DirectFold => Self::Tone(Tone::new(effect, rate)),
             Effect::DaisyDecimate
             | Effect::DaisyFold
             | Effect::DaisyDrive
@@ -134,6 +148,7 @@ impl Kernel {
             Self::Expander(kernel) => kernel.is_some(),
             Self::Bands(kernel) => kernel.is_some(),
             Self::Color(kernel) => kernel.is_some(),
+            Self::Tone(kernel) => kernel.is_some(),
             Self::Delay(kernel) => kernel.is_some(),
             Self::Space(kernel) => kernel.is_some(),
             Self::Frames(kernel) => kernel.is_some(),
@@ -220,6 +235,9 @@ impl Kernel {
                 .as_mut()
                 .map_or(input, |color| color.tick(input, p, rate)),
             Self::Character(kernel) => kernel.tick(input, p),
+            Self::Tone(kernel) => kernel
+                .as_mut()
+                .map_or(input, |tone| tone.tick(input, p, rate)),
             Self::Delay(kernel) => kernel
                 .as_mut()
                 .map_or(input, |delay| delay.tick(input, p, rate)),
