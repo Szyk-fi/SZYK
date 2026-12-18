@@ -21,7 +21,10 @@ pub enum ChopMode {
 /// Loop state saved while a roll borrows the loop.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Held {
+    /// The pad held (1..16), 0 for a roll from the roll pads.
     pub slice: u8,
+    /// The loop is borrowed and goes back on release.
+    roll: bool,
     loop_in: Option<f64>,
     loop_out: Option<f64>,
     looping: bool,
@@ -90,6 +93,7 @@ impl Deck {
         // point and the saved loop stay those of the first press.
         let saved = self.held.unwrap_or(Held {
             slice,
+            roll: false,
             loop_in: self.loop_in,
             loop_out: self.loop_out,
             looping: self.looping,
@@ -103,7 +107,12 @@ impl Deck {
             self.loop_out = Some(at + period);
             self.looping = true;
         }
-        self.held = Some(Held { slice, ..saved });
+        let roll = saved.roll || self.chop_mode == ChopMode::Roll;
+        self.held = Some(Held {
+            slice,
+            roll,
+            ..saved
+        });
         if self.playing {
             self.jump(at);
         } else {
@@ -113,11 +122,50 @@ impl Deck {
         true
     }
 
+    /// Hold a roll: repeat `beats` from the beat at or before the head
+    /// while the track runs on underneath; `release_slice` lets go.
+    pub fn press_roll(&mut self, beats: f64) -> bool {
+        let Some(period) = self.period() else {
+            return false;
+        };
+        if !self.playing() || !(1.0 / 32.0..=4.0).contains(&beats) {
+            return false;
+        }
+        let saved = self.held.unwrap_or(Held {
+            slice: 0,
+            roll: true,
+            loop_in: self.loop_in,
+            loop_out: self.loop_out,
+            looping: self.looping,
+        });
+        if self.slip.is_none() {
+            self.slip = Some(self.position);
+        }
+        // Start on the grid at or before the head, in steps of the roll.
+        let step = beats * period;
+        let start = match (self.held, self.loop_in) {
+            (Some(_), Some(start)) => start,
+            _ => self.anchor + ((self.position - self.anchor) / step).floor() * step,
+        };
+        self.loop_in = Some(start);
+        self.loop_out = Some(start + step);
+        self.looping = true;
+        self.held = Some(Held {
+            slice: 0,
+            roll: true,
+            ..saved
+        });
+        if self.position >= start + step {
+            self.jump(start + (self.position - start) % step);
+        }
+        true
+    }
+
     /// Let go of the pad: a roll gives the loop back, and a slipping deck
     /// jumps to where the track ran on to.
     pub fn release_slice(&mut self) {
         let Some(held) = self.held.take() else { return };
-        if self.chop_mode == ChopMode::Roll {
+        if held.roll {
             self.loop_in = held.loop_in;
             self.loop_out = held.loop_out;
             self.looping = held.looping;

@@ -9,7 +9,7 @@ mod sync;
 
 use channel::Channel;
 pub use channel::{EQ_MAX_DB, EQ_MIN_DB};
-pub use deck::{ChopMode, Deck, SLICES};
+pub use deck::{ChopMode, Deck, HOT_CUES, SLICES};
 use rove_sdk::{media::Shared, AudioConfig, PrepareError, Processor};
 use sync::Sync;
 
@@ -50,6 +50,10 @@ pub const CHOP: u32 = 17;
 pub const SLICE: u32 = 18;
 /// 0 trigger, 1 roll (repeat while held, slip back), 2 slip (play on, slip back).
 pub const CHOP_MODE: u32 = 19;
+/// Hot cue pads: 1..8 presses (store if empty, else jump), -1..-8 clears.
+pub const HOT_CUE: u32 = 20;
+/// Roll pads: hold a roll of this many beats (1/32..4), 0 releases.
+pub const ROLL: u32 = 21;
 /// -1 all A .. 1 all B.
 pub const CROSSFADER: u32 = 64;
 pub const MASTER: u32 = 65;
@@ -77,6 +81,8 @@ pub const CHOP_START: u32 = 12;
 pub const SLICE_NOW: u32 = 13;
 /// The pad held now, 0 for none.
 pub const SLICE_HELD: u32 = 14;
+/// Hot cue n (1..8) in seconds at `HOT_CUE_AT + n - 1`; absent when empty.
+pub const HOT_CUE_AT: u32 = 15;
 
 pub struct Dj {
     decks: [Deck; DECKS],
@@ -204,6 +210,14 @@ impl Processor for Dj {
                     SLICE if value.fract() == 0.0 && (1.0..=f32::from(SLICES)).contains(&value) => {
                         return deck.press_slice(value as u8);
                     }
+                    HOT_CUE if value.fract() == 0.0 && value >= 1.0 => {
+                        return deck.hot_cue(value as usize);
+                    }
+                    HOT_CUE if value.fract() == 0.0 && value <= -1.0 => {
+                        return deck.clear_hot_cue((-value) as usize);
+                    }
+                    ROLL if value == 0.0 => deck.release_slice(),
+                    ROLL if value > 0.0 => return deck.press_roll(f64::from(value)),
                     CHOP_MODE => deck.set_chop_mode(match value {
                         0.0 => ChopMode::Trigger,
                         1.0 => ChopMode::Roll,
@@ -257,6 +271,9 @@ impl Processor for Dj {
             CHOP_START => deck.chop_seconds()? as f32,
             SLICE_NOW => f32::from(deck.slice_now()),
             SLICE_HELD => f32::from(deck.slice_held()),
+            n if (HOT_CUE_AT..HOT_CUE_AT + HOT_CUES as u32).contains(&n) => {
+                deck.hot_cue_seconds((n - HOT_CUE_AT) as usize + 1)? as f32
+            }
             _ => return None,
         })
     }

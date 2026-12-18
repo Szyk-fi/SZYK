@@ -3,8 +3,10 @@
 //! `load` between blocks.
 mod chop;
 mod grid;
+mod hot;
 
 pub use chop::{ChopMode, SLICES};
+pub use hot::HOT_CUES;
 
 use rove_sdk::media::{Shared, Track};
 
@@ -55,6 +57,8 @@ pub struct Deck {
     held: Option<chop::Held>,
     chop_mode: ChopMode,
     slip: Option<f64>,
+    /// Hot cue frames.
+    hot: [Option<f64>; hot::HOT_CUES],
 }
 
 impl Deck {
@@ -81,6 +85,7 @@ impl Deck {
             held: None,
             chop_mode: ChopMode::Trigger,
             slip: None,
+            hot: [None; hot::HOT_CUES],
         }
     }
 
@@ -106,6 +111,7 @@ impl Deck {
         self.chop = None;
         self.held = None;
         self.slip = None;
+        self.hot = [None; hot::HOT_CUES];
         self.track.replace(track)
     }
 

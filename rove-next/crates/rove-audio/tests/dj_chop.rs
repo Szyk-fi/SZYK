@@ -152,3 +152,37 @@ fn a_pad_starts_a_stopped_deck_and_making_sound() {
     assert!(peak > 0.1, "{peak}");
     assert!((position(&dj) - 3.5).abs() < 0.12);
 }
+
+#[test]
+fn hot_cues_store_then_jump_and_clear() {
+    let mut dj = playing(0.0);
+    seconds(&mut dj, 0.08);
+    assert!(report(&dj, dj::HOT_CUE_AT).is_none());
+    assert!(set(&mut dj, dj::HOT_CUE, 1.0));
+    let stored = report(&dj, dj::HOT_CUE_AT).expect("cue 1");
+    assert!((stored - 2.38).abs() < 0.01, "{stored}");
+    seconds(&mut dj, 0.8);
+    assert!(set(&mut dj, dj::HOT_CUE, 1.0));
+    seconds(&mut dj, 0.08);
+    assert!((position(&dj) - 2.46).abs() < 0.01, "{}", position(&dj));
+    assert!(!set(&mut dj, dj::HOT_CUE, 9.0));
+    assert!(set(&mut dj, dj::HOT_CUE, -1.0));
+    assert!(report(&dj, dj::HOT_CUE_AT).is_none());
+}
+
+#[test]
+fn a_roll_pad_repeats_from_the_grid_and_slips_back() {
+    let mut dj = playing(0.0);
+    assert!(!set(&mut dj, dj::ROLL, 8.0));
+    // 2.3 s is beat 4.6; a quarter-beat roll starts on 4.5 = 2.25 s.
+    assert!(set(&mut dj, dj::ROLL, 0.25));
+    for _ in 0..10 {
+        seconds(&mut dj, 0.08);
+        let p = position(&dj);
+        assert!((2.24..2.376).contains(&p), "roll left: {p}");
+    }
+    assert!(set(&mut dj, dj::ROLL, 0.0));
+    seconds(&mut dj, 0.08);
+    assert!((position(&dj) - 3.18).abs() < 0.01, "{}", position(&dj));
+    assert_eq!(report(&dj, dj::LOOPING), Some(0.0));
+}
