@@ -97,7 +97,23 @@ def main():
             gate = subprocess.run(
                 [sys.executable, "harness/check.py", args.mode],
                 cwd=tree / "rove-next", stdout=log, stderr=subprocess.STDOUT)
-        code = gate.returncode
+            code = gate.returncode
+            # The device layer is its own workspace (audio, MIDI and UI
+            # crates the core allow-list does not admit). Same bar: format,
+            # tests, clippy with warnings as errors, plus the headless build.
+            device = tree / "rove-next" / "device"
+            if code == 0 and device.is_dir():
+                for cmd in (["cargo", "fmt", "--check"],
+                            ["cargo", "test", "--locked"],
+                            ["cargo", "clippy", "--locked", "--all-targets", "--", "-D", "warnings"],
+                            ["cargo", "clippy", "--locked", "--no-default-features",
+                             "--all-targets", "--", "-D", "warnings"]):
+                    log.write("+ (device) " + " ".join(cmd) + "\n")
+                    log.flush()
+                    code = subprocess.run(cmd, cwd=device, stdout=log,
+                                          stderr=subprocess.STDOUT).returncode
+                    if code:
+                        break
     finally:
         subprocess.run(["git", "worktree", "remove", "--force", str(tree)],
                        cwd=REPO, capture_output=True)
@@ -105,7 +121,7 @@ def main():
 
     minutes = (datetime.datetime.now() - started).total_seconds() / 60
     state = "success" if code == 0 else "failure"
-    description = (f"harness/check.py {args.mode} "
+    description = (f"harness/check.py {args.mode} + device "
                    f"{'passed' if code == 0 else f'failed (exit {code})'} "
                    f"in {minutes:.0f} min on {platform.node() or system}")
     print(f"{state}: {description}\nlog: {log_path}")

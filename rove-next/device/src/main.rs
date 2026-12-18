@@ -1,0 +1,160 @@
+//! `rove-device`: the persistent host on a real audio device, with MIDI in and
+//! the Slint shell. On a Mac this is the development target; on the RK3588
+//! board the same binary runs on ALSA.
+use rove_device::{
+    catalog,
+    worker::{Command, DeviceCounters, Options, Worker},
+    RING_SAMPLES,
+};
+use std::{path::PathBuf, process::ExitCode, sync::Arc};
+
+#[cfg(feature = "ui")]
+mod ui;
+#[cfg(feature = "ui")]
+mod ui_run;
+
+struct Args {
+    store: PathBuf,
+    app: Option<(String, u32)>,
+    headless: bool,
+    seconds: u64,
+    no_audio: bool,
+}
+
+fn parse() -> Result<Args, String> {
+    let mut args = Args {
+        store: catalog::default_store(),
+        app: Some(("rove_analog".into(), 1)),
+        headless: !cfg!(feature = "ui"),
+        seconds: 0,
+        no_audio: !cfg!(feature = "hardware"),
+    };
+    let mut it = std::env::args().skip(1);
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--store" => args.store = it.next().ok_or("--store needs a folder")?.into(),
+            "--app" => {
+                let value = it.next().ok_or("--app needs ID or ID:RELEASE")?;
+                args.app = match value.split_once(':') {
+                    _ if value == "none" => None,
+                    Some((id, r)) => Some((id.into(), r.parse().map_err(|_| "bad release")?)),
+                    None => Some((value, 1)),
+                };
+            }
+            "--headless" => args.headless = true,
+            "--no-audio" => args.no_audio = true,
+            "--seconds" => {
+                args.seconds = it
+                    .next()
+                    .and_then(|s| s.parse().ok())
+                    .ok_or("--seconds needs a number")?;
+            }
+            "--help" | "-h" => {
+                println!(
+                    "rove-device [--app ID[:RELEASE]|none] [--store DIR] [--no-audio] [--headless [--seconds N]]\n\
+                     Default app: rove_analog. Store: {}",
+                    catalog::default_store().display()
+                );
+                std::process::exit(0);
+            }
+            other => return Err(format!("unknown argument {other}")),
+        }
+    }
+    Ok(args)
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("rove-device: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), String> {
+    let args = parse()?;
+    let (producer, consumer) = rtrb::RingBuffer::new(RING_SAMPLES);
+    let counters = Arc::new(DeviceCounters::default());
+    let worker = Worker::spawn(
+        Options {
+            store: args.store.clone(),
+            seed_from: Some(catalog::bundled_dir()),
+            start_app: args.app.clone(),
+        },
+        producer,
+        Arc::clone(&counters),
+    )?;
+
+    // Either the real device, or a stand-in that keeps real-time pace.
+    let mut _null = None;
+    let mut device = String::new();
+    #[cfg(feature = "hardware")]
+    let mut _output = None;
+    if args.no_audio {
+        _null = Some(rove_device::null_output::NullOutput::start(
+            consumer,
+            Arc::clone(&counters),
+        ));
+        device.push_str("no audio device (timed stand-in)");
+    } else {
+        #[cfg(feature = "hardware")]
+        {
+            let output = rove_device::audio::open(consumer, Arc::clone(&counters))
+                .map_err(|e| format!("{e} (run with --no-audio to test without a device)"))?;
+            device = format!("{} ({} ch)", output.device, output.channels);
+            _output = Some(output);
+        }
+    }
+    #[cfg(feature = "hardware")]
+    let _midi = {
+        let midi = rove_device::midi::connect_all(&worker.sender());
+        device.push_str(&format!(
+            " · MIDI: {}",
+            if midi.names.is_empty() {
+                "none".to_string()
+            } else {
+                midi.names.join(", ")
+            }
+        ));
+        midi
+    };
+    eprintln!("rove-device: {device}; store {}", args.store.display());
+
+    if args.headless {
+        // Headless: hold middle C for a moment so a board bring-up can hear
+        // that audio works, then report the counters.
+        worker.send(Command::NoteOn {
+            key: 60,
+            velocity: 100,
+        });
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        worker.send(Command::NoteOff { key: 60 });
+        std::thread::sleep(std::time::Duration::from_secs(args.seconds.max(1)));
+        let s = worker.snapshot();
+        eprintln!(
+            "blocks {} · underruns {} · late renders {} · worst render {} us{}",
+            s.blocks,
+            s.underruns,
+            s.late_blocks,
+            s.worst_render_us,
+            s.error
+                .map(|e| format!(" · last error: {e}"))
+                .unwrap_or_default()
+        );
+        worker.stop();
+        return Ok(());
+    }
+
+    #[cfg(feature = "ui")]
+    {
+        ui_run::run(worker, device)
+    }
+    #[cfg(not(feature = "ui"))]
+    {
+        let _ = device;
+        worker.stop();
+        Ok(())
+    }
+}
