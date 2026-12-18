@@ -1,7 +1,14 @@
 //! Render worker: the only owner of the persistent host on the device.
 pub use crate::handle::WorkerHandle;
 pub use crate::messages::*;
-use crate::{busker, catalog, sets, space::Space, BLOCK};
+use crate::{
+    busker::{self, LoopAction},
+    catalog,
+    footswitch::FootAction,
+    sets,
+    space::Space,
+    BLOCK,
+};
 use rove_runtime::{
     app_host::{Host, Id},
     builtins,
@@ -37,6 +44,8 @@ pub struct Worker {
     set_name: String,
     /// (key, instance) for every note a pad or MIDI key is holding.
     held: Vec<(u8, Id)>,
+    /// The loop a button or footswitch touched last: footswitch Undo's loop.
+    last_loop: usize,
     snapshot: Snapshot,
     error: Option<String>,
 }
@@ -68,6 +77,7 @@ impl Worker {
             store_dir: options.store.clone(),
             set_name: "New set".into(),
             held: Vec::with_capacity(64),
+            last_loop: 0,
             snapshot: Snapshot::default(),
             error,
         };
@@ -279,7 +289,9 @@ impl Worker {
             Command::Loop { track, action } => {
                 let looper = busker::looper(&self.space).ok_or("no looper in this set")?;
                 busker::act(host, r, looper, track, action)?;
+                self.last_loop = track;
             }
+            Command::Foot(action) => self.foot(action)?,
             Command::LoopLevel { track, level } => {
                 let looper = busker::looper(&self.space).ok_or("no looper in this set")?;
                 busker::set_level(host, r, looper, track, level)?;
@@ -333,6 +345,35 @@ impl Worker {
             _ => {}
         }
         Ok(())
+    }
+
+    /// A footswitch press: the same as the button on screen.
+    fn foot(&mut self, action: FootAction) -> Result<(), String> {
+        let (host, r) = (&mut self.host, &self.registry);
+        match action {
+            FootAction::Pedal(n) => {
+                let pedals = crate::view::pedals(host, &self.space);
+                let id = *pedals.get(n).ok_or("no pedal there")?;
+                let on = !host.bypassed(id);
+                host.bypass(id, on).map_err(|e| format!("{e:?}"))
+            }
+            FootAction::Loop(track) => {
+                let looper = busker::looper(&self.space).ok_or("no looper in this set")?;
+                self.last_loop = track;
+                busker::act(host, r, looper, track, LoopAction::Press)
+            }
+            FootAction::Undo => {
+                let looper = busker::looper(&self.space).ok_or("no looper in this set")?;
+                busker::act(host, r, looper, self.last_loop, LoopAction::Undo)
+            }
+            FootAction::StopAll => {
+                let looper = busker::looper(&self.space).ok_or("no looper in this set")?;
+                for track in 0..busker::view(host, looper).len() {
+                    busker::act(host, r, looper, track, LoopAction::Stop)?;
+                }
+                Ok(())
+            }
+        }
     }
 
     /// Put `app` on the board after `tail` (or on the input when it is

@@ -9,17 +9,57 @@ pub struct Output {
     pub channels: u16,
 }
 
-/// Open the default output at the fixed 48 kHz engine rate. There is no
-/// resampler: a device that cannot run at 48 kHz is reported, not silently
-/// pitch-shifted.
+/// Names of the audio devices that can play (`output`) or record.
+pub fn device_names(output: bool) -> Vec<String> {
+    let host = cpal::default_host();
+    let devices = if output {
+        host.output_devices()
+    } else {
+        host.input_devices()
+    };
+    let mut names: Vec<String> = devices
+        .map(|d| d.filter_map(|d| d.name().ok()).collect())
+        .unwrap_or_default();
+    names.dedup();
+    names
+}
+
+/// The device called `name`, or the system default when `name` is empty.
+fn find(output: bool, name: &str) -> Result<cpal::Device, String> {
+    let host = cpal::default_host();
+    if name.is_empty() {
+        let device = if output {
+            host.default_output_device()
+        } else {
+            host.default_input_device()
+        };
+        return device.ok_or_else(|| {
+            format!(
+                "no default audio {} device",
+                if output { "output" } else { "input" }
+            )
+        });
+    }
+    let mut devices = if output {
+        host.output_devices()
+    } else {
+        host.input_devices()
+    }
+    .map_err(|e| e.to_string())?;
+    devices
+        .find(|d| d.name().is_ok_and(|n| n == name))
+        .ok_or_else(|| format!("{name} is not connected"))
+}
+
+/// Open an output (`name`, or the default when empty) at the fixed 48 kHz
+/// engine rate. There is no resampler: a device that cannot run at 48 kHz
+/// is reported, not silently pitch-shifted.
 pub fn open(
+    name: &str,
     mut ring: rtrb::Consumer<f32>,
     counters: Arc<DeviceCounters>,
 ) -> Result<Output, String> {
-    let host = cpal::default_host();
-    let device = host
-        .default_output_device()
-        .ok_or("no default audio output device")?;
+    let device = find(true, name)?;
     let name = device.name().unwrap_or_else(|_| "unknown".into());
     let config = device
         .supported_output_configs()
@@ -114,18 +154,16 @@ pub struct Input {
     pub device: String,
 }
 
-/// Open the default input at 48 kHz and push stereo frames into `ring`.
-/// The callback never blocks: when the ring is full the frame is dropped
-/// and counted.
+/// Open an input (`name`, or the default when empty) at 48 kHz and push
+/// stereo frames into `ring`. The callback never blocks: when the ring is
+/// full the frame is dropped and counted.
 pub fn open_input(
+    name: &str,
     mut ring: rtrb::Producer<f32>,
     channels: InputChannels,
     counters: Arc<DeviceCounters>,
 ) -> Result<Input, String> {
-    let host = cpal::default_host();
-    let device = host
-        .default_input_device()
-        .ok_or("no default audio input device")?;
+    let device = find(false, name)?;
     let name = device.name().unwrap_or_else(|_| "unknown".into());
     let config = device
         .supported_input_configs()

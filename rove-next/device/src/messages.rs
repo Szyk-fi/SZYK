@@ -75,6 +75,8 @@ pub enum Command {
         track: usize,
         level: f32,
     },
+    /// A footswitch was pressed.
+    Foot(crate::footswitch::FootAction),
     /// Whether the pads and MIDI play this app.
     Pads {
         id: Id,

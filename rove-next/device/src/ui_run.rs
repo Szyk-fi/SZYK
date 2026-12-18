@@ -1,14 +1,15 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{
-    ActionItem, CableItem, CardItem, ChainItem, ControlItem, LoopItem, ModuleItem, PadItem,
-    PedalItem, ShellWindow, TargetItem, TileItem,
+    ActionItem, CableItem, CardItem, ChainItem, ControlItem, FootItem, LoopItem, ModuleItem,
+    PadItem, PedalItem, ShellWindow, TargetItem, TileItem,
 };
 use rove_device::busker::LoopAction;
 use rove_device::messages::{CableView, ModuleView};
 use rove_device::worker::{Command, ControlSlot, Snapshot, Tile, WorkerHandle};
+use rove_device::{control::DeviceControl, footswitch, settings::Settings};
 use rove_runtime::app_host::Id;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 /// Computer-keyboard piano for development on the Mac, one octave from C.
 const KEYS: [&str; 13] = [
@@ -39,6 +40,7 @@ impl Merge for ControlItem {}
 impl Merge for ActionItem {}
 impl Merge for TargetItem {}
 impl Merge for CardItem {}
+impl Merge for FootItem {}
 impl Merge for ModuleItem {
     fn merge(&mut self, old: &Self) {
         self.macros = keep(&old.macros, &self.macros);
@@ -511,10 +513,233 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
     window.set_status(status.into());
 }
 
-pub fn run(worker: WorkerHandle, device: String, show_pads: bool) -> Result<(), String> {
+/// Everything the shell needs from `main`.
+pub struct Setup {
+    pub worker: WorkerHandle,
+    /// The output device, for the status line.
+    pub device: String,
+    pub show_pads: bool,
+    pub devices: Box<dyn DeviceControl>,
+    pub switches: footswitch::Shared,
+    pub settings: Settings,
+    pub store: PathBuf,
+}
+
+const DEFAULT_DEVICE: &str = "System default";
+
+/// The Settings screen's lists, read fresh from the machine.
+fn refresh_settings(window: &ShellWindow, prefs: &Prefs) {
+    let p = prefs.borrow();
+    let with_default = |names: Vec<String>| {
+        std::iter::once(SharedString::from(DEFAULT_DEVICE))
+            .chain(names.into_iter().map(SharedString::from))
+            .collect::<Vec<_>>()
+    };
+    sync!(
+        window,
+        get_out_devices,
+        set_out_devices,
+        with_default(p.devices.outputs())
+    );
+    sync!(
+        window,
+        get_in_devices,
+        set_in_devices,
+        with_default(p.devices.inputs())
+    );
+    let shown = |name: &str| {
+        SharedString::from(if name.is_empty() {
+            DEFAULT_DEVICE
+        } else {
+            name
+        })
+    };
+    window.set_cur_output(shown(&p.settings.output));
+    window.set_cur_input(shown(&p.settings.input));
+    window.set_cur_channels(p.settings.channels.as_str().into());
+}
+
+/// Ports and footswitches change on their own (a pedal pairs, a switch is
+/// learned on the MIDI thread), so the open Settings screen follows them.
+fn refresh_switches(window: &ShellWindow, prefs: &Prefs) {
+    let mut p = prefs.borrow_mut();
+    sync!(
+        window,
+        get_midi_ports,
+        set_midi_ports,
+        p.devices
+            .midi_ports()
+            .into_iter()
+            .map(SharedString::from)
+            .collect::<Vec<_>>()
+    );
+    let now = p.switches.lock().map(|f| f.clone()).unwrap_or_default();
+    sync!(
+        window,
+        get_foot_items,
+        set_foot_items,
+        footswitch::ACTIONS
+            .iter()
+            .map(|a| FootItem {
+                label: a.label().into(),
+                bound: now
+                    .trigger(*a)
+                    .map(|t| t.describe())
+                    .unwrap_or_default()
+                    .into(),
+                learning: now.learning == Some(*a),
+            })
+            .collect::<Vec<_>>()
+    );
+    if now.bindings != p.settings.switches.bindings {
+        p.settings.switches.bindings = now.bindings;
+        p.save();
+    }
+}
+
+struct PrefsInner {
+    devices: Box<dyn DeviceControl>,
+    switches: footswitch::Shared,
+    settings: Settings,
+    store: PathBuf,
+}
+
+impl PrefsInner {
+    fn save(&self) {
+        let mut s = self.settings.clone();
+        s.switches.learning = None;
+        if let Err(e) = s.save(&self.store) {
+            eprintln!("rove-device: {e}");
+        }
+    }
+}
+
+type Prefs = Rc<RefCell<PrefsInner>>;
+
+pub fn run(setup: Setup) -> Result<(), String> {
+    let Setup {
+        worker,
+        device,
+        show_pads,
+        devices,
+        switches,
+        settings,
+        store,
+    } = setup;
     let window = ShellWindow::new().map_err(|e| e.to_string())?;
     window.set_show_pads(show_pads);
     let worker = Rc::new(worker);
+    let device = Rc::new(RefCell::new(device));
+    let prefs: Prefs = Rc::new(RefCell::new(PrefsInner {
+        devices,
+        switches,
+        settings,
+        store,
+    }));
+    {
+        let (weak, prefs) = (window.as_weak(), Rc::clone(&prefs));
+        window.on_open_settings(move || {
+            if let Some(win) = weak.upgrade() {
+                win.set_settings_note("".into());
+                refresh_settings(&win, &prefs);
+                refresh_switches(&win, &prefs);
+            }
+        });
+    }
+    {
+        let (weak, prefs, device) = (window.as_weak(), Rc::clone(&prefs), Rc::clone(&device));
+        window.on_pick_output(move |name| {
+            let Some(win) = weak.upgrade() else { return };
+            let name = if name == DEFAULT_DEVICE {
+                ""
+            } else {
+                name.as_str()
+            };
+            let mut p = prefs.borrow_mut();
+            let result = p.devices.set_output(name);
+            match result {
+                Ok(label) => {
+                    *device.borrow_mut() = label.clone();
+                    p.settings.output = name.to_string();
+                    p.save();
+                    win.set_settings_note(format!("Playing through {label}").into());
+                }
+                Err(e) => win.set_settings_note(e.into()),
+            }
+            drop(p);
+            refresh_settings(&win, &prefs);
+        });
+    }
+    {
+        let (weak, prefs) = (window.as_weak(), Rc::clone(&prefs));
+        let set_input = move |name: Option<String>, channels: Option<String>| {
+            let Some(win) = weak.upgrade() else { return };
+            let mut p = prefs.borrow_mut();
+            let name = name.unwrap_or_else(|| p.settings.input.clone());
+            let channels = channels.unwrap_or_else(|| p.settings.channels.clone());
+            // Picking a device while the input is off turns it on.
+            let channels = if channels == "off" && name != p.settings.input {
+                "1".to_string()
+            } else {
+                channels
+            };
+            let result = p.devices.set_input(&name, &channels);
+            match result {
+                Ok(label) => {
+                    p.settings.input = name;
+                    p.settings.channels = channels;
+                    p.save();
+                    win.set_settings_note(label.into());
+                }
+                Err(e) => win.set_settings_note(e.into()),
+            }
+            drop(p);
+            refresh_settings(&win, &prefs);
+        };
+        let set_input = Rc::new(set_input);
+        let by_name = Rc::clone(&set_input);
+        window.on_pick_input(move |name| {
+            let name = if name == DEFAULT_DEVICE {
+                ""
+            } else {
+                name.as_str()
+            };
+            by_name(Some(name.to_string()), None);
+        });
+        window.on_pick_channels(move |channels| set_input(None, Some(channels.to_string())));
+    }
+    {
+        let (weak, prefs) = (window.as_weak(), Rc::clone(&prefs));
+        window.on_learn(move |n| {
+            if let Ok(mut f) = prefs.borrow().switches.lock() {
+                f.learning = usize::try_from(n)
+                    .ok()
+                    .and_then(|n| footswitch::ACTIONS.get(n).copied());
+            }
+            if let Some(win) = weak.upgrade() {
+                refresh_switches(&win, &prefs);
+            }
+        });
+    }
+    {
+        let (weak, prefs) = (window.as_weak(), Rc::clone(&prefs));
+        window.on_unlearn(move |n| {
+            if let (Ok(mut f), Some(action)) = (
+                prefs.borrow().switches.lock(),
+                usize::try_from(n)
+                    .ok()
+                    .and_then(|n| footswitch::ACTIONS.get(n).copied()),
+            ) {
+                f.clear(action);
+                if f.learning == Some(action) {
+                    f.learning = None;
+                }
+            }
+            if let Some(win) = weak.upgrade() {
+                refresh_switches(&win, &prefs);
+            }
+        });
+    }
 
     macro_rules! send {
         ($name:ident, |$($arg:ident: $ty:ty),*| $cmd:expr) => {{
@@ -732,18 +957,20 @@ pub fn run(worker: WorkerHandle, device: String, show_pads: bool) -> Result<(), 
 
     let timer = slint::Timer::default();
     {
-        let (w, weak) = (Rc::clone(&worker), window.as_weak());
+        let (w, weak, prefs) = (Rc::clone(&worker), window.as_weak(), Rc::clone(&prefs));
         let last = RefCell::new(Snapshot::default());
         timer.start(
             slint::TimerMode::Repeated,
             Duration::from_millis(33),
             move || {
                 let snap = w.snapshot();
+                let Some(win) = weak.upgrade() else { return };
                 if *last.borrow() != snap {
-                    if let Some(win) = weak.upgrade() {
-                        apply(&win, &snap, &device);
-                    }
+                    apply(&win, &snap, &device.borrow());
                     *last.borrow_mut() = snap;
+                }
+                if win.get_screen() == 5 {
+                    refresh_switches(&win, &prefs);
                 }
             },
         );

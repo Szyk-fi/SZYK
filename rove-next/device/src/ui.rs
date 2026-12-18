@@ -22,6 +22,7 @@ export struct CardItem { id: int, title: string, kind: string, selected: bool }
 export struct ChainItem { cards: [CardItem], tail: int }
 export struct PadItem { note: int, label: string, color: color, held: bool }
 export struct PedalItem { id: int, title: string, bypass: bool, macros: [ControlItem] }
+export struct FootItem { label: string, bound: string, learning: bool }
 export struct LoopItem { status: string, position: float, length: string, can-undo: bool, level: float }
 
 global Theme {
@@ -528,13 +529,21 @@ export component ShellWindow inherits Window {
     in-out property <int> home-tab: 0;   // 0 play, 1 build
     in property <[PedalItem]> pedal-items;
     in property <[LoopItem]> loops;
+    in property <[string]> out-devices;
+    in property <[string]> in-devices;
+    in property <string> cur-output;
+    in property <string> cur-input;
+    in property <string> cur-channels;
+    in property <[string]> midi-ports;
+    in property <[FootItem]> foot-items;
+    in property <string> settings-note;
     in property <string> loop-base;
     in property <string> input-device;
     in property <float> input-peak;
     in property <int> sound-count;
     in property <string> pads-play;
     in property <string> status;
-    in-out property <int> screen: 0;   // 0 home, 1 set, 2 app, 3 pedalboard, 4 busker
+    in-out property <int> screen: 0;   // 0 home, 1 set, 2 app, 3 pedalboard, 4 busker, 5 settings
     in-out property <int> octave: 0;
     in property <int> base-note: 48;
 
@@ -571,6 +580,12 @@ export component ShellWindow inherits Window {
     callback bypass(int, bool);
     callback live-input(int, bool);
     callback open-busker();
+    callback open-settings();
+    callback pick-output(string);
+    callback pick-input(string);
+    callback pick-channels(string);
+    callback learn(int);
+    callback unlearn(int);
     callback loop-press(int);
     callback loop-act(int, string);
     callback loop-level(int, float);
@@ -679,6 +694,7 @@ export component ShellWindow inherits Window {
                             Button { label: "Play"; active: true; }
                             Button { label: "Build"; clicked => { home-tab = 1; } }
                             Rectangle { horizontal-stretch: 1; }
+                            Button { label: "Settings"; clicked => { root.open-settings(); screen = 5; } }
                         }
                         HorizontalLayout {
                             spacing: 10px;
@@ -784,6 +800,7 @@ export component ShellWindow inherits Window {
                             Button { label: "Play"; clicked => { home-tab = 0; } }
                             Button { label: "Build"; active: true; }
                             Rectangle { horizontal-stretch: 1; }
+                            Button { label: "Settings"; clicked => { root.open-settings(); screen = 5; } }
                         }
                         HorizontalLayout {
                             height: 60px;
@@ -1039,6 +1056,80 @@ export component ShellWindow inherits Window {
                         }
                     }
 
+                    // SETTINGS: audio devices, MIDI devices and footswitches.
+                    if screen == 5: HorizontalLayout {
+                        padding: 12px;
+                        spacing: 14px;
+                        VerticalLayout {
+                            width: 440px;
+                            spacing: 6px;
+                            Text { text: "Audio out"; color: Theme.dim; font-size: 13px; letter-spacing: 1px; }
+                            Flickable {
+                                height: 150px;
+                                content-height: out-devices.length * 50px;
+                                VerticalLayout {
+                                    alignment: start;
+                                    spacing: 6px;
+                                    for d in out-devices: Button { label: d; active: d == cur-output; clicked => { root.pick-output(d); } }
+                                }
+                            }
+                            Text { text: "Audio in"; color: Theme.dim; font-size: 13px; letter-spacing: 1px; }
+                            Flickable {
+                                vertical-stretch: 1;
+                                content-height: in-devices.length * 50px;
+                                VerticalLayout {
+                                    alignment: start;
+                                    spacing: 6px;
+                                    for d in in-devices: Button { label: d; active: d == cur-input; clicked => { root.pick-input(d); } }
+                                }
+                            }
+                            Text { text: "Input channels"; color: Theme.dim; font-size: 13px; letter-spacing: 1px; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                height: Theme.touch;
+                                for c in ["off", "1", "2", "1-2", "3", "4", "3-4"]: Button { label: c == "off" ? "Off" : c; tight: true; horizontal-stretch: 1; active: c == cur-channels; clicked => { root.pick-channels(c); } }
+                            }
+                            Rectangle {
+                                height: 18px;
+                                for t in [settings-note]: Text { width: parent.width; height: parent.height; text: t; color: Theme.accent; font-size: 13px; overflow: elide; }
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 6px;
+                            Text { text: "MIDI in"; color: Theme.dim; font-size: 13px; letter-spacing: 1px; }
+                            Rectangle {
+                                height: 64px;
+                                border-radius: Theme.radius;
+                                background: Theme.panel;
+                                for t in [midi-ports.length == 0 ? "No MIDI devices. Bluetooth ones (an AIRSTEP) show up here once paired." : ""]: Text { x: 12px; width: parent.width - 24px; height: parent.height; text: t; color: Theme.dim; font-size: 13px; wrap: word-wrap; vertical-alignment: center; }
+                                VerticalLayout {
+                                    padding: 8px;
+                                    padding-left: 12px;
+                                    alignment: center;
+                                    for p in midi-ports: Text { text: p; color: Theme.text; font-size: 14px; overflow: elide; }
+                                }
+                            }
+                            Text { text: "Footswitches"; color: Theme.dim; font-size: 13px; letter-spacing: 1px; }
+                            Text { text: "Tap Learn, then press a switch on your AIRSTEP or any MIDI pedal."; color: Theme.dim; font-size: 13px; wrap: word-wrap; }
+                            Flickable {
+                                vertical-stretch: 1;
+                                content-height: foot-items.length * 50px;
+                                VerticalLayout {
+                                    alignment: start;
+                                    spacing: 6px;
+                                    for f[n] in foot-items: HorizontalLayout {
+                                        spacing: 6px;
+                                        height: Theme.touch;
+                                        Text { width: 130px; text: f.label; color: Theme.text; font-size: 14px; vertical-alignment: center; overflow: elide; }
+                                        Text { horizontal-stretch: 1; text: f.learning ? "Press a switch..." : (f.bound == "" ? "Not set" : f.bound); color: f.learning ? Theme.accent : (f.bound == "" ? Theme.dim : Theme.text); font-size: 14px; vertical-alignment: center; overflow: elide; }
+                                        Button { label: f.learning ? "Cancel" : "Learn"; primary: f.learning; width: 84px; clicked => { root.learn(f.learning ? -1 : n); } }
+                                        Button { label: "×"; clicked => { root.unlearn(n); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // BUSKER: the pedalboard into four loops.
                     if screen == 4: VerticalLayout {
                         padding: 12px;
@@ -1057,6 +1148,7 @@ export component ShellWindow inherits Window {
                             Rectangle { horizontal-stretch: 1; }
                             Button { label: pedal-items.length == 0 ? "No pedals" : pedal-items.length == 1 ? "1 pedal" : pedal-items.length + " pedals"; clicked => { screen = 3; } }
                             Button { label: "Look inside"; clicked => { view-mode = 1; screen = 1; } }
+                            Button { label: "Settings"; clicked => { root.open-settings(); screen = 5; } }
                         }
                         HorizontalLayout {
                             vertical-stretch: 1;
@@ -1105,6 +1197,7 @@ export component ShellWindow inherits Window {
                             Text { text: "Pedalboard"; color: Theme.text; font-size: 22px; font-weight: 700; vertical-alignment: center; }
                             Rectangle { horizontal-stretch: 1; }
                             if pedal-items.length > 0: Button { label: "Look inside"; clicked => { view-mode = 1; screen = 1; } }
+                            Button { label: "Settings"; clicked => { root.open-settings(); screen = 5; } }
                         }
                         HorizontalLayout {
                             vertical-stretch: 1;

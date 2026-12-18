@@ -19,11 +19,14 @@ pub mod about;
 pub mod busker;
 pub mod catalog;
 pub mod category;
+pub mod control;
+pub mod footswitch;
 mod handle;
 pub mod messages;
 pub mod null_output;
 pub mod pads;
 pub mod sets;
+pub mod settings;
 pub mod space;
 pub mod view;
 pub mod worker;
@@ -31,8 +34,11 @@ pub mod worker;
 #[cfg(feature = "hardware")]
 pub mod audio;
 #[cfg(feature = "hardware")]
+pub mod hardware;
+#[cfg(feature = "hardware")]
 pub mod midi;
 
+pub use handle::Swap;
 pub use worker::{Command, ModuleView, Snapshot, Worker, WorkerHandle};
 
 /// Fixed engine contract from ARCHITECTURE.md.

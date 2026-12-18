@@ -1,12 +1,19 @@
-//! Hardware MIDI in. Notes on any channel play the selected slots, the same as
-//! the pads. Running on midir's own thread; it only forwards commands.
-use crate::worker::Command;
-use std::sync::mpsc::Sender;
-
-pub struct Inputs {
-    _connections: Vec<midir::MidiInputConnection<()>>,
-    pub names: Vec<String>,
-}
+//! Hardware MIDI in. Notes on any channel play the pads' apps, the same as
+//! the pads; learned footswitches become footswitch commands. Running on
+//! midir's own threads; they only forward commands.
+use crate::{
+    footswitch::{Heard, Shared},
+    worker::Command,
+};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::Sender,
+        Arc, Mutex,
+    },
+    thread,
+    time::Duration,
+};
 
 /// Decode one channel-voice message into a worker command.
 pub fn decode(message: &[u8]) -> Option<Command> {
@@ -25,41 +32,109 @@ pub fn decode(message: &[u8]) -> Option<Command> {
     }
 }
 
-/// Connect to every input port present now. Hot-plug is not handled yet:
-/// a port that appears later needs a restart.
-pub fn connect_all(commands: &Sender<Command>) -> Inputs {
-    let mut connections = Vec::new();
-    let mut names = Vec::new();
-    let Ok(probe) = midir::MidiInput::new("rove-device-probe") else {
-        return Inputs {
-            _connections: connections,
-            names,
-        };
-    };
-    for port in probe.ports() {
-        let Ok(input) = midir::MidiInput::new("rove-device") else {
-            continue;
-        };
-        let name = input.port_name(&port).unwrap_or_else(|_| "MIDI".into());
-        let tx = commands.clone();
-        let connected = input.connect(
-            &port,
-            "rove-device-in",
-            move |_, message, _| {
-                if let Some(command) = decode(message) {
-                    let _ = tx.send(command);
-                }
-            },
-            (),
-        );
-        if let Ok(connection) = connected {
-            names.push(name);
-            connections.push(connection);
+/// How often to look for MIDI devices that appeared or went away: a
+/// Bluetooth footswitch (an AIRSTEP) often connects after ROVE starts.
+const RESCAN: Duration = Duration::from_secs(2);
+
+/// MIDI input from every connected port, kept up to date on its own thread.
+pub struct Inputs {
+    names: Arc<Mutex<Vec<String>>>,
+    stop: Arc<AtomicBool>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Inputs {
+    /// Ports connected right now.
+    pub fn names(&self) -> Vec<String> {
+        self.names.lock().map(|n| n.clone()).unwrap_or_default()
+    }
+}
+
+impl Drop for Inputs {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
         }
     }
+}
+
+/// Route one message: a learned footswitch, or notes for the pads' apps.
+fn route(message: &[u8], switches: &Shared, commands: &Sender<Command>) {
+    let heard = switches
+        .lock()
+        .map(|mut f| f.hear(message))
+        .unwrap_or(Heard::Pass);
+    let command = match heard {
+        Heard::Action(action) => Some(Command::Foot(action)),
+        Heard::Swallowed => None,
+        Heard::Pass => decode(message),
+    };
+    if let Some(command) = command {
+        let _ = commands.send(command);
+    }
+}
+
+/// Connect to every input port, and keep connecting ports that appear.
+pub fn start(commands: Sender<Command>, switches: Shared) -> Inputs {
+    let names = Arc::new(Mutex::new(Vec::new()));
+    let stop = Arc::new(AtomicBool::new(false));
+    let (shown, stopping) = (Arc::clone(&names), Arc::clone(&stop));
+    let thread = thread::Builder::new()
+        .name("rove-midi".into())
+        .spawn(move || {
+            let mut open: Vec<(String, midir::MidiInputConnection<()>)> = Vec::new();
+            while !stopping.load(Ordering::Relaxed) {
+                let present: Vec<String> = midir::MidiInput::new("rove-device-probe")
+                    .map(|probe| {
+                        probe
+                            .ports()
+                            .iter()
+                            .filter_map(|p| probe.port_name(p).ok())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                open.retain(|(name, _)| present.contains(name));
+                for name in present {
+                    if open.iter().any(|(n, _)| *n == name) {
+                        continue;
+                    }
+                    let Ok(input) = midir::MidiInput::new("rove-device") else {
+                        continue;
+                    };
+                    let Some(port) = input
+                        .ports()
+                        .into_iter()
+                        .find(|p| input.port_name(p).is_ok_and(|n| n == name))
+                    else {
+                        continue;
+                    };
+                    let (tx, sw) = (commands.clone(), Arc::clone(&switches));
+                    let connected = input.connect(
+                        &port,
+                        "rove-device-in",
+                        move |_, message, _| route(message, &sw, &tx),
+                        (),
+                    );
+                    if let Ok(connection) = connected {
+                        open.push((name, connection));
+                    }
+                }
+                if let Ok(mut list) = shown.lock() {
+                    *list = open.iter().map(|(n, _)| n.clone()).collect();
+                }
+                let mut waited = Duration::ZERO;
+                while waited < RESCAN && !stopping.load(Ordering::Relaxed) {
+                    thread::sleep(Duration::from_millis(100));
+                    waited += Duration::from_millis(100);
+                }
+            }
+        })
+        .ok();
     Inputs {
-        _connections: connections,
         names,
+        stop,
+        thread,
     }
 }
 

@@ -3,10 +3,17 @@
 //! board the same binary runs on ALSA.
 use rove_device::{
     catalog,
+    control::{DeviceControl, NoDevices},
+    footswitch,
+    settings::Settings,
     worker::{Command, DeviceCounters, Options, Worker},
     RING_SAMPLES,
 };
-use std::{path::PathBuf, process::ExitCode, sync::Arc};
+use std::{
+    path::PathBuf,
+    process::ExitCode,
+    sync::{Arc, Mutex},
+};
 
 #[cfg(feature = "ui")]
 mod ui;
@@ -22,7 +29,8 @@ struct Args {
     seconds: u64,
     no_audio: bool,
     /// Input channels for live input ("1", "1-2"), or "off".
-    input: String,
+    /// Input channels from the command line; None = the saved setting.
+    input: Option<String>,
 }
 
 fn parse() -> Result<Args, String> {
@@ -33,7 +41,7 @@ fn parse() -> Result<Args, String> {
         screen_only: false,
         seconds: 0,
         no_audio: !cfg!(feature = "hardware"),
-        input: "1".into(),
+        input: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -51,7 +59,10 @@ fn parse() -> Result<Args, String> {
             }
             "--headless" => args.headless = true,
             "--screen-only" => args.screen_only = true,
-            "--input" => args.input = it.next().ok_or("--input needs 1, 1-2 or off")?,
+            "--input" => {
+                let value = it.next().ok_or("--input needs 1, 1-2 or off")?;
+                args.input = Some(value);
+            }
             "--no-audio" => args.no_audio = true,
             "--seconds" => {
                 args.seconds = it
@@ -95,32 +106,11 @@ fn run() -> Result<(), String> {
     let args = parse()?;
     let (producer, consumer) = rtrb::RingBuffer::new(RING_SAMPLES);
     let counters = Arc::new(DeviceCounters::default());
-    // Live input (guitar, mic, line) when there is a device to take it from.
-    // No input is not an error: the OS runs, apps just hear no input.
-    #[allow(unused_mut)]
-    let mut input_ring = None;
-    #[allow(unused_mut)]
-    let mut input_name = String::new();
-    #[cfg(feature = "hardware")]
-    let _input = if args.no_audio || args.input == "off" {
-        None
-    } else {
-        let channels = rove_device::audio::InputChannels::parse(&args.input)
-            .ok_or("--input needs 1, 1-2 (a channel or a pair) or off")?;
-        let (input_producer, input_consumer) =
-            rtrb::RingBuffer::new(rove_device::INPUT_RING_SAMPLES);
-        match rove_device::audio::open_input(input_producer, channels, Arc::clone(&counters)) {
-            Ok(input) => {
-                input_name = format!("{} (input {})", input.device, args.input);
-                input_ring = Some(input_consumer);
-                Some(input)
-            }
-            Err(e) => {
-                eprintln!("rove-device: no live input: {e}");
-                None
-            }
-        }
-    };
+    let mut settings = Settings::load(&args.store);
+    if let Some(channels) = &args.input {
+        settings.channels = channels.clone();
+    }
+    let switches: footswitch::Shared = Arc::new(Mutex::new(settings.switches.clone()));
     let worker = Worker::spawn(
         Options {
             store: args.store.clone(),
@@ -128,16 +118,15 @@ fn run() -> Result<(), String> {
             start_apps: args.apps.clone(),
         },
         producer,
-        input_ring,
+        None,
         Arc::clone(&counters),
     )?;
-    worker.send(Command::InputDevice(input_name));
 
-    // Either the real device, or a stand-in that keeps real-time pace.
+    // Either the real devices, or a stand-in that keeps real-time pace.
     let mut _null = None;
     let mut device = String::new();
-    #[cfg(feature = "hardware")]
-    let mut _output = None;
+    #[allow(unused_mut)]
+    let mut devices: Box<dyn DeviceControl> = Box::new(NoDevices);
     if args.no_audio {
         _null = Some(rove_device::null_output::NullOutput::start(
             consumer,
@@ -147,25 +136,34 @@ fn run() -> Result<(), String> {
     } else {
         #[cfg(feature = "hardware")]
         {
-            let output = rove_device::audio::open(consumer, Arc::clone(&counters))
+            drop(consumer);
+            let mut hw = rove_device::hardware::Devices::new(
+                Arc::clone(&counters),
+                worker.swaps(),
+                worker.sender(),
+            );
+            // The saved device first; if it is gone, the system default.
+            device = hw
+                .set_output(&settings.output)
+                .or_else(|e| {
+                    eprintln!("rove-device: {e}; using the default output");
+                    hw.set_output("")
+                })
                 .map_err(|e| format!("{e} (run with --no-audio to test without a device)"))?;
-            device = format!("{} ({} ch)", output.device, output.channels);
-            _output = Some(output);
+            // No input is not an error: the OS runs, apps just hear none.
+            if let Err(e) = hw
+                .set_input(&settings.input, &settings.channels)
+                .or_else(|_| hw.set_input("", &settings.channels))
+            {
+                eprintln!("rove-device: no live input: {e}");
+            }
+            hw.midi = Some(rove_device::midi::start(
+                worker.sender(),
+                Arc::clone(&switches),
+            ));
+            devices = Box::new(hw);
         }
     }
-    #[cfg(feature = "hardware")]
-    let _midi = {
-        let midi = rove_device::midi::connect_all(&worker.sender());
-        device.push_str(&format!(
-            " · MIDI: {}",
-            if midi.names.is_empty() {
-                "none".to_string()
-            } else {
-                midi.names.join(", ")
-            }
-        ));
-        midi
-    };
     eprintln!("rove-device: {device}; store {}", args.store.display());
 
     if args.headless {
@@ -195,11 +193,19 @@ fn run() -> Result<(), String> {
 
     #[cfg(feature = "ui")]
     {
-        ui_run::run(worker, device, !args.screen_only)
+        ui_run::run(ui_run::Setup {
+            worker,
+            device,
+            show_pads: !args.screen_only,
+            devices,
+            switches,
+            settings,
+            store: args.store.clone(),
+        })
     }
     #[cfg(not(feature = "ui"))]
     {
-        let _ = device;
+        let _ = (device, devices, settings, switches);
         worker.stop();
         Ok(())
     }

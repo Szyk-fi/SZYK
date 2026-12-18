@@ -234,3 +234,41 @@ fn the_screen_knows_the_base_loop_length() {
     let snap = press(&mut w, 1);
     assert!((snap.loop_base - 1.0).abs() < 1e-3, "{}", snap.loop_base);
 }
+
+#[test]
+fn footswitches_do_what_the_buttons_do() {
+    use rove_device::footswitch::FootAction;
+    let mut w = worker("feet");
+    ok(&mut w, Command::OpenBusker);
+    let delay = ok(
+        &mut w,
+        Command::AddPedal {
+            id: "stereo_delay".into(),
+            release: 1,
+        },
+    )
+    .pedals[0];
+    let snap = ok(&mut w, Command::Foot(FootAction::Pedal(0)));
+    assert!(snap.modules.iter().any(|m| m.id == delay && m.bypass));
+    let snap = ok(&mut w, Command::Foot(FootAction::Pedal(0)));
+    assert!(snap.modules.iter().any(|m| m.id == delay && !m.bypass));
+
+    assert_eq!(
+        ok(&mut w, Command::Foot(FootAction::Loop(1))).loops[1].status,
+        "recording"
+    );
+    play(&mut w, 100, true);
+    ok(&mut w, Command::Foot(FootAction::Loop(1)));
+    ok(&mut w, Command::Foot(FootAction::Loop(1)));
+    play(&mut w, 20, true);
+    let snap = ok(&mut w, Command::Foot(FootAction::Undo));
+    assert_eq!(
+        snap.loops[1].status, "playing",
+        "undo hit the loop pressed last"
+    );
+    let snap = ok(&mut w, Command::Foot(FootAction::StopAll));
+    assert_eq!(snap.loops[1].status, "stopped");
+
+    w.apply(Command::Foot(FootAction::Pedal(3)));
+    assert!(w.snapshot().error.is_some(), "no fourth pedal");
+}
