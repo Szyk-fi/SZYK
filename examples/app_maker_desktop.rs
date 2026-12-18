@@ -10,14 +10,33 @@ mod workspace;
 mod reference;
 
 slint::slint! {
-    import { Button, LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
+    import { Button, LineEdit, TextEdit, ScrollView, ComboBox, Slider, Switch } from "std-widgets.slint";
 
     export struct MakerRow { label: string, setting: string }
+    export struct ItemRow { label: string, help: string, options: [string], current: int }
+    export struct SavedRow { header: bool, text: string, about: string, index: int }
+    export struct DetailRow { label: string, min: float, max: float, on: bool, value: float, text: string }
     export component MakerWindow inherits Window {
         title: "ROVE / App Maker — Sandbox";
         min-width: 860px; min-height: 640px;
         background: #080b10;
         in property <[MakerRow]> rows;
+        in property <[ItemRow]> items;
+        in property <[DetailRow]> details;
+        in property <int> ticked;
+        in-out property <string> app-name;
+        in property <[string]> test-names;
+        in property <[SavedRow]> saved;
+        in-out property <int> test-index;
+        in property <[string]> skill-names;
+        in-out property <int> skill-index;
+        in-out property <bool> skill-on;
+        callback set-choice(int, int);
+        callback set-detail(int, bool, float);
+        callback set-name(string);
+        callback random-name();
+        callback pick-test(int);
+        callback pick-skill(int);
         in property <string> status;
         in property <string> summary;
         in property <string> skill-note;
@@ -96,10 +115,14 @@ slint::slint! {
                 Text { text: root.busy ? "MODEL WORKING" : "WORKSPACE READY"; color: #e0b65a; horizontal-alignment: right; vertical-alignment: center; }
             }
             HorizontalLayout {
-                Button { text: "INSTRUMENT WORKSHOP"; enabled: !root.template-busy && !root.library-busy; clicked => { root.audition-stop(); root.template-mode = false; } }
-                Button { text: "CARTRIDGE WORKSHOP"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.template-mode = true; } }
+                spacing: 8px;
+                Button { text: "INSTRUMENT WORKSHOP"; primary: !root.template-mode; enabled: !root.template-busy && !root.library-busy; clicked => { root.audition-stop(); root.template-mode = false; } }
+                Button { text: "CARTRIDGE WORKSHOP"; primary: root.template-mode; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.template-mode = true; } }
+                Text { text: root.template-mode ? "Effects, FX chains, sequencers, samplers and visualizers, described as data." : "Synth instruments: pick what you care about, leave the rest on Auto, press MAKE APP."; color: #aab5c5; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
             }
             HorizontalLayout {
+                spacing: 6px;
+                Text { text: "APP LIBRARY"; color: #e0b65a; font-weight: 700; vertical-alignment: center; }
                 Button { text: "SAVE TO APP LIBRARY"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.save-library(); } }
                 Button { text: root.catalog-open ? "CLOSE CATALOG" : "APP CATALOG"; enabled: !root.library-busy; clicked => { root.catalog-open = !root.catalog-open; if root.catalog-open { root.search-library(); } } }
                 Button { text: "SAVE AS REVISION"; enabled: !root.busy && !root.researching && !root.validating && !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.save-revision(); } }
@@ -127,15 +150,15 @@ slint::slint! {
                         padding: 14px; spacing: 10px;
                         Text { text: "TYPED CARTRIDGE / " + root.template-category; color: #e0b65a; font-size: 18px; font-weight: 700; }
                         HorizontalLayout {
-                            Button { text: "EFFECT"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("effect"); } }
-                            Button { text: "FX CHAIN"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("effect_chain"); } }
-                            Button { text: "SEQUENCER"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("sequencer"); } }
-                            Button { text: "SAMPLER"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("sampler"); } }
-                            Button { text: "VISUALIZER"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("visualizer"); } }
+                            Button { text: "EFFECT"; primary: root.template-category == "effect"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("effect"); } }
+                            Button { text: "FX CHAIN"; primary: root.template-category == "effect_chain"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("effect_chain"); } }
+                            Button { text: "SEQUENCER"; primary: root.template-category == "sequencer"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("sequencer"); } }
+                            Button { text: "SAMPLER"; primary: root.template-category == "sampler"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("sampler"); } }
+                            Button { text: "VISUALIZER"; primary: root.template-category == "visualizer"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.choose-template("visualizer"); } }
                         }
                         if root.template-category == "effect": HorizontalLayout {
-                            Button { text: "PREVIOUS FX"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.next-effect(-1); } }
-                            Button { text: "NEXT FX"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.next-effect(1); } }
+                            Button { text: "‹ PREVIOUS EFFECT"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.next-effect(-1); } }
+                            Button { text: "NEXT EFFECT ›"; enabled: !root.template-busy && !root.audition-active && !root.library-busy; clicked => { root.next-effect(1); } }
                         }
                         Text { text: "Creative brief"; color: #aab5c5; }
                         TextEdit { text <=> root.brief; read-only: root.audition-active; vertical-stretch: 1; }
@@ -220,20 +243,75 @@ slint::slint! {
                     background: #121820; border-radius: 8px; horizontal-stretch: 1;
                     VerticalLayout {
                         padding: 12px; spacing: 8px;
-                        Text { text: "01   INSTRUMENT CHECKLIST"; color: #e0b65a; font-weight: 700; }
-                        Text { text: "AUTO = generated choice. Use − / + to choose or tap to toggle."; color: #aab5c5; wrap: word-wrap; font-size: 12px; }
+                        Text { text: "01   MAKE AN INSTRUMENT"; color: #e0b65a; font-weight: 700; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Button { text: "MAKE APP"; primary: true; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.edit-row(0, 0, true); } }
+                            Button { text: root.busy ? "OLLAMA THINKING..." : "ASK OLLAMA"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.edit-row(1, 0, true); } }
+                            Button { text: "SAVE TO SANDBOX"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.edit-row(2, 0, true); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Button { text: "SHOW RUN COMMANDS"; enabled: !root.busy && !root.library-busy; clicked => { root.edit-row(4, 0, true); } }
+                            Button { text: "RESET ALL TO AUTO"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.edit-row(5, 0, true); } }
+                        }
+                        Text { text: "MAKE APP fills every Auto choice at random and puts the result on the pads. ASK OLLAMA fills them from your brief instead. SAVE TO SANDBOX keeps it. " + root.ticked + " set by you, the rest random."; color: #aab5c5; wrap: word-wrap; font-size: 12px; }
+                        Text { text: "SAVED INSTRUMENTS  (click one to load it on the pads)"; color: #e0b65a; font-size: 12px; font-weight: 700; }
+                        Rectangle {
+                            height: root.saved.length == 0 ? 44px : 140px; background: #0d1218; border-radius: 4px;
+                            if root.saved.length == 0: Text { text: "Nothing saved yet. MAKE APP, then SAVE TO SANDBOX."; color: #8998ac; font-size: 12px; }
+                            ScrollView {
+                                VerticalLayout {
+                                    padding: 4px; spacing: 2px;
+                                    for row in root.saved: Rectangle {
+                                        height: row.header ? 22px : 30px; border-radius: 3px;
+                                        background: row.header ? transparent : row.index == root.test-index ? #3a4b2a : pick.has-hover ? #24323f : #18212a;
+                                        HorizontalLayout {
+                                            padding-left: row.header ? 2px : 10px; padding-right: 6px; spacing: 8px;
+                                            Text { text: row.text; color: row.header ? #e0b65a : #e1e6ee; font-size: row.header ? 11px : 13px; font-weight: row.header ? 700 : 400; vertical-alignment: center; }
+                                            Text { text: row.about; color: #8998ac; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; }
+                                        }
+                                        pick := TouchArea { enabled: !row.header && !root.busy && !root.library-busy; clicked => { root.pick-test(row.index); root.test-index = row.index; root.edit-row(3, 0, true); } }
+                                    }
+                                }
+                            }
+                        }
+                        Text { text: "Loading one also loads its checklist: change a choice, MAKE APP, and SAVE TO SANDBOX saves over it while the name stays the same."; color: #8998ac; wrap: word-wrap; font-size: 11px; }
                         ScrollView {
                             vertical-stretch: 1;
                             VerticalLayout {
                                 spacing: 4px;
-                                for row[i] in root.rows: Rectangle {
-                                    height: 38px; background: i < 9 ? #202c37 : #18212a; border-radius: 4px;
+                                Text { text: "CHECKLIST"; color: #e0b65a; font-size: 12px; font-weight: 700; }
+                                Rectangle {
+                                    height: 40px; background: #202c37; border-radius: 4px;
                                     HorizontalLayout {
-                                        padding: 4px; spacing: 4px;
-                                        Text { text: row.label; color: #e1e6ee; font-size: 13px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
-                                        Button { text: "−"; width: 30px; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.edit-row(i, -1, false); } }
-                                        Button { text: row.setting; horizontal-stretch: 1; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.edit-row(i, 0, true); } }
-                                        Button { text: "+"; width: 30px; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.edit-row(i, 1, false); } }
+                                        padding: 4px; spacing: 6px;
+                                        Text { text: "Name"; color: #e1e6ee; font-size: 13px; width: 120px; vertical-alignment: center; }
+                                        LineEdit { text <=> root.app-name; placeholder-text: "Auto (a random name)"; horizontal-stretch: 1; enabled: !root.busy; edited(t) => { root.set-name(t); } }
+                                        Button { text: "RANDOM"; enabled: !root.busy; clicked => { root.random-name(); } }
+                                    }
+                                }
+                                for item[i] in root.items: Rectangle {
+                                    height: 46px; background: item.current > 0 ? #24323f : #18212a; border-radius: 4px;
+                                    HorizontalLayout {
+                                        padding: 4px; spacing: 6px;
+                                        VerticalLayout {
+                                            width: 170px; alignment: center;
+                                            Text { text: item.label; color: item.current > 0 ? #e0b65a : #e1e6ee; font-size: 13px; overflow: elide; }
+                                            Text { text: item.help; color: #8998ac; font-size: 10px; overflow: elide; }
+                                        }
+                                        ComboBox { horizontal-stretch: 1; model: item.options; current-index <=> item.current; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; selected => { root.set-choice(i, self.current-index); } }
+                                    }
+                                }
+                                Text { text: "FINE DETAILS  (switch one on to set it yourself)"; color: #e0b65a; font-size: 12px; font-weight: 700; }
+                                for d[i] in root.details: Rectangle {
+                                    height: 40px; background: d.on ? #24323f : #18212a; border-radius: 4px;
+                                    HorizontalLayout {
+                                        padding: 4px; spacing: 6px;
+                                        Text { text: d.label; color: d.on ? #e0b65a : #e1e6ee; font-size: 13px; width: 120px; vertical-alignment: center; }
+                                        Switch { checked <=> d.on; enabled: !root.busy; toggled => { root.set-detail(i, self.checked, d.value); } }
+                                        Slider { horizontal-stretch: 1; minimum: d.min; maximum: d.max; value <=> d.value; enabled: d.on && !root.busy; changed(v) => { root.set-detail(i, true, v); } }
+                                        Text { text: d.text; color: #aab5c5; font-size: 12px; width: 70px; horizontal-alignment: right; vertical-alignment: center; }
                                     }
                                 }
                             }
@@ -245,22 +323,37 @@ slint::slint! {
                     VerticalLayout {
                         padding: 12px; spacing: 8px;
                         Text { text: "02   CREATIVE BRIEF"; color: #e0b65a; font-weight: 700; }
-                        TextEdit { text <=> root.brief; vertical-stretch: 1; }
-                        Text { text: "OLLAMA CONNECTION"; color: #aab5c5; font-size: 12px; }
-                        LineEdit { text <=> root.host; placeholder-text: "http://127.0.0.1:11434"; }
-                        LineEdit { text <=> root.model; placeholder-text: "Ollama model name"; }
+                        Text { text: "Describe the instrument in your own words. ASK OLLAMA reads this; MAKE APP does not need it."; color: #aab5c5; wrap: word-wrap; font-size: 12px; }
+                        TextEdit { text <=> root.brief; vertical-stretch: 1; min-height: 70px; placeholder-text: "e.g. a dark, slowly evolving pad for film scenes"; }
+                        Text { text: "OLLAMA  (address and model; FIND MODELS lists what is installed, SAVE keeps brief and model)"; color: #aab5c5; font-size: 12px; wrap: word-wrap; }
                         HorizontalLayout {
+                            spacing: 6px;
+                            LineEdit { text <=> root.host; placeholder-text: "http://127.0.0.1:11434"; horizontal-stretch: 1; }
+                            LineEdit { text <=> root.model; placeholder-text: "Ollama model name"; horizontal-stretch: 1; }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
                             Button { text: root.scanning-models ? "SCANNING..." : "FIND MODELS"; enabled: !root.scanning-models; clicked => { root.scan-models(); } }
                             Button { text: "NEXT MODEL"; enabled: !root.scanning-models && !root.busy; clicked => { root.next-model(); } }
+                            Button { text: "SAVE"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.save-settings(); } }
                         }
                         Text { text: root.model-status; color: #aab5c5; wrap: word-wrap; font-size: 11px; }
-                        Button { text: "SAVE BRIEF / APPLY MODEL"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.save-settings(); } }
-                        Text { text: "03   RESEARCH & SKILLS"; color: #e0b65a; font-weight: 700; }
-                        LineEdit { text <=> root.topic; placeholder-text: "e.g. granular synthesis"; }
-                        Button { text: root.researching ? "COLLECTING SOURCES..." : "COLLECT PUBLIC REFERENCES"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.research(); } }
+                        Text { text: "03   SKILLS"; color: #e0b65a; font-weight: 700; }
+                        Text { text: "A skill is a note about a topic that ASK OLLAMA reads; skills with votes also steer MAKE APP. Learn one in two steps:"; color: #aab5c5; wrap: word-wrap; font-size: 12px; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            LineEdit { text <=> root.topic; placeholder-text: "Topic, e.g. granular synthesis"; horizontal-stretch: 1; }
+                            Button { text: root.researching ? "COLLECTING..." : "1  COLLECT"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.research(); } }
+                            Button { text: "2  LEARN"; enabled: !root.busy && !root.researching && !root.validating && !root.library-busy; clicked => { root.edit-row(6, 0, true); } }
+                        }
                         Text { text: root.research-status; color: #aab5c5; wrap: word-wrap; font-size: 12px; }
-                        Text { text: "Selected skill / preview"; color: #8998ac; font-size: 12px; }
-                        TextEdit { text: root.skill-note; read-only: true; vertical-stretch: 1; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ComboBox { horizontal-stretch: 1; model: root.skill-names.length > 0 ? root.skill-names : ["(no skills yet)"]; current-index <=> root.skill-index; enabled: root.skill-names.length > 0 && !root.busy; selected => { root.pick-skill(self.current-index); } }
+                            Switch { text: root.skill-on ? "In use" : "Off"; checked <=> root.skill-on; enabled: root.skill-names.length > 0 && !root.busy; toggled => { root.edit-row(8, 0, true); } }
+                        }
+                        Text { text: "For bigger skills from many sources, use tools/app_maker_skills/skills.py (see the manual)."; color: #8998ac; wrap: word-wrap; font-size: 11px; }
+                        TextEdit { text: root.skill-note; read-only: true; vertical-stretch: 1; min-height: 60px; }
                     }
                 }
                 Rectangle {
@@ -390,6 +483,44 @@ fn refresh_layout_preview(ui:&MakerWindow)->Result<(),String>{
     let pixels=slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&frame.frame_rgba,frame.width,frame.height);
     ui.set_layout_preview(slint::Image::from_rgba8(pixels));Ok(())
 }
+fn make_items(app: &AppMakerApp) -> Vec<ItemRow> {
+    app.desktop_items().into_iter().map(|(label, help, options, current)| ItemRow {
+        label: label.into(), help: help.into(),
+        options: Rc::new(VecModel::from(options.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into(),
+        current: current as i32,
+    }).collect()
+}
+fn make_details(app: &AppMakerApp) -> Vec<DetailRow> {
+    app.desktop_details().into_iter().map(|(label, min, max, start, value, text)| DetailRow {
+        label: label.into(), min, max, on: value.is_some(), value: value.unwrap_or(start), text: text.into(),
+    }).collect()
+}
+fn string_model(v: Vec<String>) -> slint::ModelRc<slint::SharedString> {
+    Rc::new(VecModel::from(v.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())).into()
+}
+/// The saved-app and skill dropdowns read folders, so they refresh after actions, not every frame.
+fn sync_lists(app: &mut AppMakerApp, ui: &MakerWindow) {
+    let mut rows = Vec::new();
+    let mut last = String::new();
+    for (category, name, about, index) in app.desktop_saved() {
+        if category != last { rows.push(SavedRow { header: true, text: category.to_uppercase().into(), about: "".into(), index: -1 }); last = category; }
+        rows.push(SavedRow { header: false, text: name.into(), about: about.into(), index: index as i32 });
+    }
+    let current = ui.get_saved();
+    if current.row_count() != rows.len() || rows.iter().enumerate().any(|(i, r)| current.row_data(i).as_ref() != Some(r)) {
+        ui.set_saved(Rc::new(VecModel::from(rows)).into());
+    }
+    let (tests, ti) = app.desktop_tests();
+    if ui.get_test_names().row_count() != tests.len() || (0..tests.len()).any(|i| ui.get_test_names().row_data(i).map(|s| s.to_string()) != Some(tests[i].clone())) {
+        ui.set_test_names(string_model(tests));
+    }
+    ui.set_test_index(ti as i32);
+    let (skills, si, on) = app.desktop_skills();
+    if ui.get_skill_names().row_count() != skills.len() || (0..skills.len()).any(|i| ui.get_skill_names().row_data(i).map(|s| s.to_string()) != Some(skills[i].clone())) {
+        ui.set_skill_names(string_model(skills));
+    }
+    ui.set_skill_index(si as i32); ui.set_skill_on(on);
+}
 fn make_rows(app: &AppMakerApp) -> Vec<MakerRow> {
     app.slint_rows().into_iter().map(|(label, setting, _)| MakerRow { label: if label=="INSTALL"{"SAVE TO SANDBOX".into()}else{label.into()}, setting: setting.into() }).collect()
 }
@@ -424,13 +555,20 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_topic(maker.desktop_text(true).into());
     let (host, model) = maker.desktop_endpoint();
     ui.set_host(host.into()); ui.set_model(model.into());
-    ui.set_research_status("Collect a topic, then select LEARN SKILL in the checklist. Discovery uses Wikipedia.".into());
+    ui.set_research_status("Type a topic, press 1 COLLECT (reads a few Wikipedia pages), then 2 LEARN (Ollama turns them into a skill note).".into());
     ui.set_skill_note(maker.desktop_skill_preview().into());
     if let Ok(t) = Template::example("effect") { ui.set_template_json(serde_json::to_string_pretty(&t).unwrap_or_default().into()); }
     if let Ok(d)=UiDesign::example("effect"){ui.set_layout_json(serde_json::to_string_pretty(&d).unwrap_or_default().into());}
     let _=refresh_layout_preview(&ui);
     let model = Rc::new(VecModel::from(make_rows(&maker)));
     ui.set_rows(model.clone().into());
+    let items_model = Rc::new(VecModel::from(make_items(&maker)));
+    ui.set_items(items_model.clone().into());
+    let details_model = Rc::new(VecModel::from(make_details(&maker)));
+    ui.set_details(details_model.clone().into());
+    ui.set_app_name(maker.desktop_name().into());
+    ui.set_ticked(maker.desktop_ticked() as i32);
+    sync_lists(&mut maker, &ui);
     let app = Rc::new(RefCell::new(maker));
     let held = Rc::new(RefCell::new([false;16]));
     let worker: Rc<RefCell<Option<mpsc::Receiver<ResearchResult>>>> = Rc::default();
@@ -1038,11 +1176,45 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_library_status("Use tools/app_maker_deploy.py transactions / recover. See APP_MAKER_SANDBOX.md.".into());
         });
     }
+    {
+        let app = app.clone();
+        ui.on_set_choice(move |item, index| { if item >= 0 && index >= 0 { app.borrow_mut().desktop_set_choice(item as usize, index as usize); } });
+    }
+    {
+        let app = app.clone();
+        ui.on_set_detail(move |i, on, v| { if i >= 0 { app.borrow_mut().desktop_set_detail(i as usize, on.then_some(v)); } });
+    }
+    {
+        let app = app.clone();
+        ui.on_set_name(move |t| app.borrow_mut().desktop_set_name(t.as_str()));
+    }
+    {
+        let app = app.clone(); let weak = ui.as_weak();
+        ui.on_random_name(move || {
+            let mut app = app.borrow_mut(); app.desktop_random_name();
+            if let Some(ui) = weak.upgrade() { ui.set_app_name(app.desktop_name().into()); }
+        });
+    }
+    {
+        let app = app.clone();
+        ui.on_pick_test(move |i| { if i >= 0 { app.borrow_mut().desktop_pick_test(i as usize); } });
+    }
+    {
+        let app = app.clone(); let weak = ui.as_weak();
+        ui.on_pick_skill(move |i| {
+            if i < 0 { return; }
+            let mut app = app.borrow_mut(); app.desktop_pick_skill(i as usize);
+            if let Some(ui) = weak.upgrade() { sync_lists(&mut app, &ui); ui.set_skill_note(app.desktop_skill_preview().into()); }
+        });
+    }
     let timer = Timer::default();
     {
         let app = app.clone(); let weak = ui.as_weak(); let held = held.clone(); let worker = worker.clone();
         let mut last_skill = String::new();
         let mut last_status = String::new();
+        let mut last_name = String::new();
+        let mut frame: u32 = 0;
+        let items_model = items_model.clone(); let details_model = details_model.clone();
         timer.start(TimerMode::Repeated, Duration::from_millis(33), move || {
             let Some(ui) = weak.upgrade() else { return };
             if let Ok(output) = audio_rx.try_recv() { ui.set_audio_status(format!("Output: {output}").into()); }
@@ -1193,7 +1365,19 @@ fn main() -> Result<(), slint::PlatformError> {
             for (i, row) in make_rows(&app).into_iter().enumerate() {
                 if model.row_data(i).is_some_and(|old| old.label != row.label || old.setting != row.setting) { model.set_row_data(i, row); }
             }
+            // RESET, LOAD ON PADS and ASK OLLAMA change choices behind the dropdowns: mirror them back.
+            for (i, row) in make_items(&app).into_iter().enumerate() {
+                if items_model.row_data(i).is_some_and(|old| old.current != row.current) { items_model.set_row_data(i, row); }
+            }
+            for (i, row) in make_details(&app).into_iter().enumerate() {
+                if details_model.row_data(i).is_some_and(|old| old.on != row.on || old.text != row.text || (row.on && (old.value - row.value).abs() > 1e-6)) { details_model.set_row_data(i, row); }
+            }
+            let name = app.desktop_name();
+            if name != last_name { if name != ui.get_app_name().as_str() { ui.set_app_name(name.clone().into()); } last_name = name; }
+            ui.set_ticked(app.desktop_ticked() as i32);
+            frame = frame.wrapping_add(1);
             let status = app.hint();
+            if status != last_status || frame % 90 == 0 { sync_lists(&mut app, &ui); }
             // The chosen skill and any completed learning/toggle operation change the preview.
             let skill = app.slint_rows().get(7).map(|row| row.1.clone()).unwrap_or_default();
             if last_skill != skill || last_status != status {

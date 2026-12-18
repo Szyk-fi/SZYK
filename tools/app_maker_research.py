@@ -85,7 +85,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "research.txt").write_text("\n\n".join(sections), encoding="utf-8")
     (args.output / "topic.txt").write_text(args.topic, encoding="utf-8")
-    print("Research collected. Select LEARN SKILL in ROVE App Maker.")
+    print("Research collected. Press 2 LEARN in App Maker.")
 
 if __name__ == "__main__":
     main()
