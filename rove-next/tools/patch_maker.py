@@ -157,8 +157,9 @@ def schema(library):
             "blocks": {"type": "array", "maxItems": library["limits"]["blocks"], "items": {
                 "type": "object", "required": ["name", "kind"],
                 "properties": {"name": name, "kind": {"enum": kinds},
-                               "settings": {"type": "object"}}}},
-            "wires": {"type": "array", "items": {
+                               "settings": {"type": "object", "maxProperties": 4,
+                                            "additionalProperties": {"type": "number"}}}}},
+            "wires": {"type": "array", "maxItems": 64, "items": {
                 "type": "object", "required": ["from", "to"],
                 "properties": {"from": {"type": ["string", "number"]}, "to": {"type": "string"}}}},
             "out": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string"}},
@@ -183,10 +184,13 @@ def ask_ollama(library, brief, feedback, example):
     if feedback:
         prompt += f"Your previous patch failed with: {feedback}. Fix it.\n"
     body = json.dumps({"model": model, "prompt": prompt, "stream": False,
-                       "format": schema(library), "options": {"temperature": 0}}).encode()
+                       "format": schema(library),
+                       # A bound on the answer: a runaway list of wires would
+                       # otherwise run until the timeout.
+                       "options": {"temperature": 0, "num_predict": 3000}}).encode()
     req = urllib.request.Request(f"{host}/api/generate", data=body,
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=300) as resp:
+    with urllib.request.urlopen(req, timeout=240) as resp:
         return json.loads(json.loads(resp.read())["response"])
 
 
