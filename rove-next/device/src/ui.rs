@@ -218,8 +218,10 @@ component Module inherits Rectangle {
         mouse-cursor: linking ? pointer : move;
         moved => {
             if (self.pressed && !linking) {
-                dx = self.mouse-x - self.pressed-x;
-                dy = self.mouse-y - self.pressed-y;
+                // The box follows the finger, so the pointer's position
+                // inside it only ever holds the newest step: add steps up.
+                dx += self.mouse-x - self.pressed-x;
+                dy += self.mouse-y - self.pressed-y;
                 // A finger wobbles; only a real move is a drag.
                 dragging = dragging || abs(dx) > 8px || abs(dy) > 8px;
             }
@@ -867,14 +869,32 @@ export component ShellWindow inherits Window {
                         Rectangle {
                             horizontal-stretch: 1;
                             clip: true;
-                            if view-mode == 0: Flickable {
+                            // Not flicked by the Flickable itself: it would take
+                            // a drag that starts on a module. Drag empty space
+                            // (or scroll) to move around instead.
+                            if view-mode == 0: patch-view := Flickable {
                                 content-width: 2400px;
                                 content-height: 1600px;
+                                interactive: false;
                                 Rectangle {
                                     width: 2400px;
                                     height: 1600px;
                                     background: Theme.bg;
-                                    TouchArea { clicked => { link-from = -1; fs.focus(); } }
+                                    TouchArea {
+                                        mouse-cursor: self.pressed ? grabbing : default;
+                                        clicked => { link-from = -1; fs.focus(); }
+                                        moved => {
+                                            if (self.pressed) {
+                                                patch-view.content-x = clamp(patch-view.content-x + self.mouse-x - self.pressed-x, patch-view.width - 2400px, 0);
+                                                patch-view.content-y = clamp(patch-view.content-y + self.mouse-y - self.pressed-y, patch-view.height - 1600px, 0);
+                                            }
+                                        }
+                                        scroll-event(e) => {
+                                            patch-view.content-x = clamp(patch-view.content-x + e.delta-x, patch-view.width - 2400px, 0);
+                                            patch-view.content-y = clamp(patch-view.content-y + e.delta-y, patch-view.height - 1600px, 0);
+                                            accept
+                                        }
+                                    }
                                     for c in cables: Path {
                                         width: 2400px;
                                         height: 1600px;
