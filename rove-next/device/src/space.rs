@@ -23,6 +23,10 @@ pub const DEFAULT_DEPTH: f32 = 0.5;
 /// Three columns of modules fit beside the inspector on the 960 px screen.
 pub const MODULE_W: f32 = 180.0;
 pub const MODULE_H: f32 = 120.0;
+/// The patch space: room for a large patch (the host runs up to 64 apps),
+/// panned by dragging empty space. Kept in step with ui.rs.
+pub const SPACE_W: f32 = 6000.0;
+pub const SPACE_H: f32 = 4000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -75,6 +79,16 @@ pub fn kind(host: &Host, id: Id) -> Option<Kind> {
 }
 
 /// A modulator's first control-voltage output, which its cables carry.
+/// Every control output of a modulator, in its declared order (a Quad
+/// Slope has four).
+pub fn mod_outputs(host: &Host, id: Id) -> Vec<&'static str> {
+    host.modulation_sources()
+        .filter(|&(from, _)| from == id)
+        .map(|(_, output)| output)
+        .collect()
+}
+
+/// A modulator's first output: where a cable goes when none is picked.
 pub fn mod_output(host: &Host, id: Id) -> Option<&'static str> {
     host.modulation_sources()
         .find(|&(from, _)| from == id)
@@ -204,8 +218,8 @@ impl Space {
 
     pub fn move_to(&mut self, id: Id, x: f32, y: f32) -> Result<(), String> {
         let m = self.module_mut(id)?;
-        m.x = x.clamp(0.0, 4000.0);
-        m.y = y.clamp(0.0, 4000.0);
+        m.x = x.clamp(0.0, SPACE_W - MODULE_W);
+        m.y = y.clamp(0.0, SPACE_H - MODULE_H);
         Ok(())
     }
 
@@ -227,18 +241,26 @@ impl Space {
     }
 
     /// One cable from `from` to `to`. Audio when `from` makes sound;
-    /// modulation into `control` when `from` is a modulator.
+    /// modulation from `output` (the first when None) into `control` when
+    /// `from` is a modulator.
     pub fn link(
         &mut self,
         host: &mut Host,
         from: Id,
         to: Id,
         control: Option<&str>,
+        output: Option<&str>,
     ) -> Result<(), String> {
         self.module(from)?;
         self.module(to)?;
         if kind(host, from) == Some(Kind::Modulator) {
-            let output = mod_output(host, from).ok_or("this modulator has no output")?;
+            let output = match output {
+                Some(o) => mod_outputs(host, from)
+                    .into_iter()
+                    .find(|p| *p == o)
+                    .ok_or("this modulator has no such output")?,
+                None => mod_output(host, from).ok_or("this modulator has no output")?,
+            };
             let control = control.ok_or("choose which control to modulate")?;
             host.connect_modulation(from, output, to, control, DEFAULT_DEPTH)
                 .map_err(|e| err("modulation", e))?;

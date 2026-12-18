@@ -30,6 +30,8 @@ pub enum Command {
         from: Id,
         to: Id,
         control: Option<String>,
+        /// The modulator output to use; the first when None.
+        output: Option<String>,
     },
     UnlinkAudio {
         from: Id,
@@ -154,6 +156,8 @@ pub struct ModuleView {
     pub macros: Vec<ControlSlot>,
     /// Controls a modulation cable can drive: (key, label).
     pub targets: Vec<(String, String)>,
+    /// A modulator's control outputs, in order (a Quad Slope has four).
+    pub outputs: Vec<String>,
     pub audio_in: bool,
     /// Hears the device's audio input.
     pub live_input: bool,
@@ -182,6 +186,11 @@ pub struct CableView {
     pub control: String,
     pub label: String,
     pub depth: f32,
+    /// The modulator output the cable leaves from; empty for audio.
+    pub output: String,
+    /// The cable's signal right now (depth times the output), for drawing
+    /// it alive; 0 for audio.
+    pub signal: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -189,6 +198,9 @@ pub struct ControlSlot {
     pub label: String,
     pub value: String,
     pub normalized: f32,
+    /// Where a modulation cable is moving the control right now (0..1),
+    /// or None when nothing modulates it.
+    pub live: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

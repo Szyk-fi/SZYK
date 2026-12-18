@@ -218,7 +218,7 @@ impl Worker {
             }
             Command::AddAfter { id, release, after } => {
                 let new = self.space.add(host, r, store, &id, release)?;
-                if let Err(e) = self.space.link(host, after, new, None) {
+                if let Err(e) = self.space.link(host, after, new, None, None) {
                     let _ = self.space.remove(host, new);
                     return Err(e);
                 }
@@ -234,8 +234,14 @@ impl Worker {
                 self.show_selected();
             }
             Command::Move { id, x, y } => self.space.move_to(id, x, y)?,
-            Command::Link { from, to, control } => {
-                self.space.link(host, from, to, control.as_deref())?;
+            Command::Link {
+                from,
+                to,
+                control,
+                output,
+            } => {
+                self.space
+                    .link(host, from, to, control.as_deref(), output.as_deref())?;
             }
             Command::UnlinkAudio { from, to } => self.space.unlink_audio(host, from, to)?,
             Command::UnlinkMod { to, control } => self.space.unlink_mod(host, to, &control)?,
@@ -258,7 +264,7 @@ impl Worker {
                 );
                 self.space.remove(host, id)?;
                 match (before, after) {
-                    (Some(a), Some(b)) => self.space.link(host, a, b, None)?,
+                    (Some(a), Some(b)) => self.space.link(host, a, b, None, None)?,
                     (None, Some(b)) => host.live_input(b, true).map_err(|e| format!("{e:?}"))?,
                     _ => {}
                 }
@@ -387,11 +393,11 @@ impl Worker {
             }
         }
         match tail {
-            Some(tail) => self.space.link(host, tail, app, None)?,
+            Some(tail) => self.space.link(host, tail, app, None, None)?,
             None => host.live_input(app, true).map_err(|e| format!("{e:?}"))?,
         }
         if let Some(next) = next {
-            self.space.link(&mut self.host, app, next, None)?;
+            self.space.link(&mut self.host, app, next, None, None)?;
         }
         Ok(())
     }
@@ -532,6 +538,7 @@ impl Worker {
                         label: crate::view::label(&self.host, v.instance, c.id, c.label),
                         value: crate::view::format_value(c.value, c.unit),
                         normalized: c.normalized,
+                        live: crate::view::live(&self.host, v.instance, c.id, c.normalized),
                     })
                     .collect(),
                 actions: v.actions.clone(),

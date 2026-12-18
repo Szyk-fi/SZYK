@@ -13,10 +13,10 @@ slint::slint! {
 import { ScrollView } from "std-widgets.slint";
 
 export struct TileItem { id: string, release: int, title: string, icon: string, kind: string, category: string, about: string }
-export struct ControlItem { label: string, value: string, normalized: float }
+export struct ControlItem { label: string, value: string, normalized: float, live: float, modulated: bool }
 export struct ActionItem { id: string, title: string }
 export struct ModuleItem { id: int, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool }
-export struct CableItem { from: int, to: int, kind: string, control: string, label: string, depth: float, path: string, other: string, outgoing: bool }
+export struct CableItem { from: int, to: int, kind: string, control: string, label: string, depth: float, signal: float, output: string, path: string, bx: float, by: float, bw: float, bh: float, other: string, outgoing: bool }
 export struct TargetItem { key: string, label: string }
 export struct CardItem { id: int, title: string, kind: string, selected: bool }
 export struct ChainItem { cards: [CardItem], tail: int }
@@ -94,13 +94,17 @@ component Encoder inherits Rectangle {
     VerticalLayout {
         padding: compact ? 8px : 12px;
         spacing: compact ? 3px : 6px;
-        Text { text: item.label; color: Theme.dim; font-size: compact ? 12px : 14px; overflow: elide; }
+        Text { text: item.modulated ? "~ " + item.label : item.label; color: item.modulated ? Theme.accent : Theme.dim; font-size: compact ? 12px : 14px; overflow: elide; }
         Text { text: item.value; color: Theme.text; font-size: compact ? 15px : 28px; overflow: elide; }
         Rectangle {
             height: 6px;
             border-radius: 3px;
             background: Theme.line;
             Rectangle { x: 0; width: parent.width * clamp(item.normalized, 0, 1); border-radius: 3px; background: tint; }
+            // Where modulation moves it right now: a band from the set
+            // value to the live one, and a bright marker riding on it.
+            if item.modulated: Rectangle { x: parent.width * min(item.normalized, item.live); width: parent.width * abs(item.live - item.normalized); border-radius: 3px; background: Theme.accent.with-alpha(0.45); }
+            if item.modulated: Rectangle { x: parent.width * item.live - 3px; y: -4px; width: 6px; height: 14px; border-radius: 3px; background: Theme.accent; }
         }
     }
     ta := TouchArea {
@@ -253,10 +257,12 @@ component Module inherits Rectangle {
         for c in item.macros: HorizontalLayout {
             spacing: 6px;
             height: 13px;
-            Text { text: c.label; color: Theme.dim; font-size: 12px; width: 64px; overflow: elide; vertical-alignment: center; }
+            Text { text: c.label; color: c.modulated ? Theme.accent : Theme.dim; font-size: 12px; width: 64px; overflow: elide; vertical-alignment: center; }
             Rectangle {
                 horizontal-stretch: 1; height: 4px; y: 5px; border-radius: 2px; background: Theme.line;
                 Rectangle { x: 0; width: parent.width * clamp(c.normalized, 0, 1); border-radius: 2px; background: Theme.kind-color(item.kind); }
+                if c.modulated: Rectangle { x: parent.width * min(c.normalized, c.live); width: parent.width * abs(c.live - c.normalized); border-radius: 2px; background: Theme.accent.with-alpha(0.5); }
+                if c.modulated: Rectangle { x: parent.width * c.live - 2px; y: -3px; width: 4px; height: 10px; border-radius: 2px; background: Theme.accent; }
             }
         }
         Rectangle { vertical-stretch: 1; }
@@ -502,6 +508,9 @@ export component ShellWindow inherits Window {
     in property <bool> has-sel;
     in property <[CableItem]> sel-cables;
     in property <[TargetItem]> targets;
+    // The outputs of the linking modulator (key, label), when it has several.
+    in property <[TargetItem]> link-outputs;
+    in-out property <string> link-output;
     in-out property <int> view-mode;    // 0 patch, 1 chains
     in-out property <int> link-from: -1;
     in-out property <string> link-from-kind;
@@ -549,13 +558,13 @@ export component ShellWindow inherits Window {
 
     callback filter();
     callback refresh-picker();
-    callback load-targets(int);
+    callback load-targets(int, int);
     callback add(string, int);
     callback add-after(string, int, int);
     callback select(int);
     callback remove(int);
     callback move(int, length, length);
-    callback link(int, int, string);
+    callback link(int, int, string, string);
     callback unlink-audio(int, int);
     callback unlink-mod(int, string);
     callback depth(int, string, float);
@@ -608,9 +617,9 @@ export component ShellWindow inherits Window {
         if (link-from >= 0 && link-from != m.id) {
             if (link-from-kind == "modulator") {
                 target-to = m.id;
-                root.load-targets(m.id);
+                root.load-targets(link-from, m.id);
             } else {
-                root.link(link-from, m.id, "");
+                root.link(link-from, m.id, "", "");
                 link-from = -1;
             }
         } else {
@@ -890,38 +899,41 @@ export component ShellWindow inherits Window {
                             // a drag that starts on a module. Drag empty space
                             // (or scroll) to move around instead.
                             if view-mode == 0: patch-view := Flickable {
-                                content-width: 2400px;
-                                content-height: 1600px;
+                                content-width: 6000px;
+                                content-height: 4000px;
                                 interactive: false;
                                 Rectangle {
-                                    width: 2400px;
-                                    height: 1600px;
+                                    width: 6000px;
+                                    height: 4000px;
                                     background: Theme.bg;
                                     TouchArea {
                                         mouse-cursor: self.pressed ? grabbing : default;
                                         clicked => { link-from = -1; fs.focus(); }
                                         moved => {
                                             if (self.pressed) {
-                                                patch-view.content-x = clamp(patch-view.content-x + self.mouse-x - self.pressed-x, patch-view.width - 2400px, 0);
-                                                patch-view.content-y = clamp(patch-view.content-y + self.mouse-y - self.pressed-y, patch-view.height - 1600px, 0);
+                                                patch-view.content-x = clamp(patch-view.content-x + self.mouse-x - self.pressed-x, patch-view.width - 6000px, 0);
+                                                patch-view.content-y = clamp(patch-view.content-y + self.mouse-y - self.pressed-y, patch-view.height - 4000px, 0);
                                             }
                                         }
                                         scroll-event(e) => {
-                                            patch-view.content-x = clamp(patch-view.content-x + e.delta-x, patch-view.width - 2400px, 0);
-                                            patch-view.content-y = clamp(patch-view.content-y + e.delta-y, patch-view.height - 1600px, 0);
+                                            patch-view.content-x = clamp(patch-view.content-x + e.delta-x, patch-view.width - 6000px, 0);
+                                            patch-view.content-y = clamp(patch-view.content-y + e.delta-y, patch-view.height - 4000px, 0);
                                             accept
                                         }
                                     }
                                     for c in cables: Path {
-                                        width: 2400px;
-                                        height: 1600px;
+                                        x: c.bx * 1px;
+                                        y: c.by * 1px;
+                                        width: c.bw * 1px;
+                                        height: c.bh * 1px;
                                         viewbox-x: 0;
                                         viewbox-y: 0;
-                                        viewbox-width: 2400;
-                                        viewbox-height: 1600;
+                                        viewbox-width: c.bw;
+                                        viewbox-height: c.bh;
                                         commands: c.path;
-                                        stroke: c.kind == "mod" ? Theme.accent : Theme.text.with-alpha(0.75);
-                                        stroke-width: c.kind == "mod" ? 2px : 2.5px;
+                                        // A modulation cable glows with its signal.
+                                        stroke: c.kind == "mod" ? Theme.accent.with-alpha(0.3 + 0.7 * min(1, abs(c.signal) * 2)) : Theme.text.with-alpha(0.75);
+                                        stroke-width: c.kind == "mod" ? 2px + 2px * min(1, abs(c.signal) * 2) : 2.5px;
                                     }
                                     for m in modules: Module {
                                         item: m;
@@ -1040,7 +1052,7 @@ export component ShellWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 6px;
                                             Text {
-                                                text: c.kind == "mod" ? (c.outgoing ? "→ " + c.other + " · " + c.label : "← " + c.other + " → " + c.label) : (c.outgoing ? "Sound → " + c.other : "Sound ← " + c.other);
+                                                text: c.kind == "mod" ? (c.outgoing ? c.output + "→ " + c.other + " · " + c.label : "← " + c.other + " " + c.output + "→ " + c.label) : (c.outgoing ? "Sound → " + c.other : "Sound ← " + c.other);
                                                 color: c.kind == "mod" ? Theme.accent : Theme.text; font-size: 13px; horizontal-stretch: 1; overflow: elide; vertical-alignment: center;
                                             }
                                             Button { label: "×"; clicked => { if (c.kind == "mod") { root.unlink-mod(c.to, c.control); } else { root.unlink-audio(c.from, c.to); } } }
@@ -1333,7 +1345,7 @@ export component ShellWindow inherits Window {
                         TouchArea { clicked => { target-to = -1; link-from = -1; } }
                         Rectangle {
                             width: 420px;
-                            height: min(parent.height - 24px, 120px + targets.length * 64px);
+                            height: min(parent.height - 24px, 120px + targets.length * 64px + (link-outputs.length > 1 ? 80px : 0px));
                             border-radius: 14px;
                             background: Theme.panel;
                             border-width: 1px;
@@ -1347,12 +1359,18 @@ export component ShellWindow inherits Window {
                                     Text { text: "Which control should it move?"; color: Theme.text; font-size: 18px; vertical-alignment: center; horizontal-stretch: 1; }
                                     Button { label: "Close"; clicked => { target-to = -1; link-from = -1; } }
                                 }
+                                if link-outputs.length > 1: Text { text: "From which output?"; color: Theme.dim; font-size: 13px; }
+                                if link-outputs.length > 1: HorizontalLayout {
+                                    spacing: 6px;
+                                    height: Theme.touch;
+                                    for o in link-outputs: Button { label: o.label; tight: true; active: link-output == o.key; clicked => { link-output = o.key; } }
+                                }
                                 if targets.length == 0: Text { text: "This app has no controls a modulator can move."; color: Theme.dim; font-size: 14px; }
                                 ScrollView {
                                     vertical-stretch: 1;
                                     VerticalLayout {
                                         spacing: 6px;
-                                        for t in targets: ListRow { title: t.label; hint: "Link"; clicked => { root.link(link-from, target-to, t.key); target-to = -1; link-from = -1; } }
+                                        for t in targets: ListRow { title: t.label; hint: "Link"; clicked => { root.link(link-from, target-to, t.key, link-output); target-to = -1; link-from = -1; } }
                                     }
                                 }
                             }

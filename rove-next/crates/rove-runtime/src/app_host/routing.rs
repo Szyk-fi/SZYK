@@ -3,7 +3,7 @@ use super::{Error, Hear, Host, Id, MAX_INSTANCES, TARGET};
 use rove_sdk::{midi::NoteEvent, percussion::Strike, Processor};
 use std::collections::BTreeSet;
 
-pub const MAX_AUDIO_PATCHES: usize = 64;
+pub const MAX_AUDIO_PATCHES: usize = 256;
 pub const MAX_PERCUSSION_STRIKES: usize = 64;
 pub const MAX_TIMED_NOTES: usize = 64;
 

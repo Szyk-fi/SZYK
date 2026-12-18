@@ -125,6 +125,7 @@ fn an_audio_cable_sends_a_sound_through_an_effect_and_back() {
             from: analog,
             to: delay,
             control: None,
+            output: None,
         },
     );
     assert_eq!(snap.cables.len(), 1);
@@ -161,6 +162,7 @@ fn removing_an_effect_drops_its_cables_and_the_sound_is_heard_directly() {
             from: analog,
             to: delay,
             control: None,
+            output: None,
         },
     );
     let snap = ok(&mut w, Command::Remove(delay));
@@ -196,6 +198,7 @@ fn a_modulator_cable_drives_a_control_of_another_app() {
             from: lfo,
             to: analog,
             control: Some(target.0.clone()),
+            output: None,
         },
     );
     let cable = snap
@@ -243,6 +246,7 @@ fn a_saved_set_comes_back_with_its_apps_places_settings_and_cables() {
             from: analog,
             to: delay,
             control: None,
+            output: None,
         },
     );
     ok(

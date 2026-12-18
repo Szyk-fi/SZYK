@@ -227,6 +227,8 @@ fn controls(items: &[ControlSlot]) -> ModelRc<ControlItem> {
                 label: c.label.as_str().into(),
                 value: c.value.as_str().into(),
                 normalized: c.normalized,
+                live: c.live.unwrap_or(c.normalized),
+                modulated: c.live.is_some(),
             })
             .collect(),
     )
@@ -252,27 +254,48 @@ fn module(m: &ModuleView) -> ModuleItem {
     }
 }
 
-/// A cable as an SVG path in the patch space's 2400x1600 viewbox: out of
-/// the source's right port, into the target's left port, as a soft S so
-/// cables that cross stay readable.
-fn cable_path(from: &ModuleView, to: &ModuleView) -> String {
+/// A cable as an SVG path: out of the source's right port, into the
+/// target's left port, as a soft S so cables that cross stay readable.
+/// Drawn in its own box (x, y, width, height on the patch space) rather
+/// than across the whole space: a path is rasterised over its element's
+/// area, and the space is 6000x4000.
+fn cable_path(from: &ModuleView, to: &ModuleView) -> (String, [f32; 4]) {
     let (x0, y0) = (from.x + MODULE_W, from.y + PORT_Y);
     let (x1, y1) = (to.x, to.y + PORT_Y);
     let bend = ((x1 - x0).abs() * 0.5).max(80.0);
-    format!(
-        "M {x0} {y0} C {} {y0} {} {y1} {x1} {y1}",
-        x0 + bend,
-        x1 - bend
-    )
+    let (c0, c1) = (x0 + bend, x1 - bend);
+    // The curve stays inside its control points; pad for the stroke.
+    let pad = 4.0;
+    let left = x0.min(x1).min(c0).min(c1) - pad;
+    let top = y0.min(y1) - pad;
+    let right = x0.max(x1).max(c0).max(c1) + pad;
+    let bottom = y0.max(y1) + pad;
+    let path = format!(
+        "M {} {} C {} {} {} {} {} {}",
+        x0 - left,
+        y0 - top,
+        c0 - left,
+        y0 - top,
+        c1 - left,
+        y1 - top,
+        x1 - left,
+        y1 - top
+    );
+    (path, [left, top, right - left, bottom - top])
 }
 
 fn cable(c: &CableView, modules: &[ModuleView], selected: Option<Id>) -> CableItem {
     let find = |id: Id| modules.iter().find(|m| m.id == id);
-    let path = match (find(c.from), find(c.to)) {
+    let (path, [bx, by, bw, bh]) = match (find(c.from), find(c.to)) {
         (Some(a), Some(b)) => cable_path(a, b),
-        _ => String::new(),
+        _ => (String::new(), [0.0, 0.0, 1.0, 1.0]),
     };
     let outgoing = selected == Some(c.from);
+    // Name the output only when the modulator has more than one.
+    let output = match find(c.from) {
+        Some(m) if m.outputs.len() > 1 => format!("{} ", rove_device::view::port_label(&c.output)),
+        _ => String::new(),
+    };
     let other = find(if outgoing { c.to } else { c.from }).map_or("", |m| m.title.as_str());
     CableItem {
         from: int(c.from),
@@ -281,7 +304,13 @@ fn cable(c: &CableView, modules: &[ModuleView], selected: Option<Id>) -> CableIt
         control: c.control.as_str().into(),
         label: c.label.as_str().into(),
         depth: c.depth,
+        signal: c.signal,
+        output: output.into(),
         path: path.into(),
+        bx,
+        by,
+        bw,
+        bh,
         other: other.into(),
         outgoing,
     }
@@ -802,11 +831,15 @@ pub fn run(setup: Setup) -> Result<(), String> {
         x,
         y
     });
-    send!(on_link, |from: i32, to: i32, control: SharedString| {
+    send!(on_link, |from: i32,
+                    to: i32,
+                    control: SharedString,
+                    output: SharedString| {
         Command::Link {
             from: id(from),
             to: id(to),
             control: (!control.is_empty()).then(|| control.to_string()),
+            output: (!output.is_empty()).then(|| output.to_string()),
         }
     });
     send!(on_unlink_audio, |from: i32, to: i32| Command::UnlinkAudio {
@@ -904,9 +937,25 @@ pub fn run(setup: Setup) -> Result<(), String> {
     }
     {
         let (w, weak) = (Rc::clone(&worker), window.as_weak());
-        window.on_load_targets(move |to| {
+        window.on_load_targets(move |from, to| {
             let Some(win) = weak.upgrade() else { return };
             let snap = w.snapshot();
+            let outputs: Vec<TargetItem> = snap
+                .modules
+                .iter()
+                .find(|m| m.id == id(from))
+                .map(|m| {
+                    m.outputs
+                        .iter()
+                        .map(|o| TargetItem {
+                            key: o.as_str().into(),
+                            label: rove_device::view::port_label(o).into(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            win.set_link_output(outputs.first().map(|o| o.key.clone()).unwrap_or_default());
+            sync!(win, get_link_outputs, set_link_outputs, outputs);
             let targets = snap
                 .modules
                 .iter()

@@ -8,11 +8,12 @@
 //! module 0 rove_fm_keys 1 340 40 1 1 0
 //! value 0 brightness 0.55
 //! audio 0 1
-//! mod 2 0 timbre 0.5
+//! mod 2 0 timbre 0.5 out2
 //! input 1
 //! ```
 //! Module lines are `index app release x y pads level mute`; cables name
-//! modules by index. Settings are normalized control values.
+//! modules by index; a mod cable may end with the modulator's output (the
+//! first output when it is left out). Settings are normalized control values.
 use crate::space::{Module, Space};
 use rove_runtime::{
     app_host::{Host, Id},
@@ -32,7 +33,8 @@ pub struct SetFile {
     pub modules: Vec<Module>,
     pub values: Vec<(usize, String, f32)>,
     pub audio: Vec<(usize, usize)>,
-    pub mods: Vec<(usize, usize, String, f32)>,
+    /// (from, to, control, depth, output); an empty output is the first.
+    pub mods: Vec<(usize, usize, String, f32, String)>,
     /// Modules that hear the device's audio input.
     pub inputs: Vec<usize>,
     /// Pedals switched off.
@@ -94,7 +96,15 @@ pub fn capture(space: &Space, host: &Host, name: &str) -> SetFile {
     file.mods = host
         .modulations()
         .iter()
-        .filter_map(|r| Some((index(r.from)?, index(r.to)?, r.control.to_string(), r.depth)))
+        .filter_map(|r| {
+            Some((
+                index(r.from)?,
+                index(r.to)?,
+                r.control.to_string(),
+                r.depth,
+                r.output.to_string(),
+            ))
+        })
         .collect();
     file.inputs = host.live_inputs().filter_map(index).collect();
     file.bypassed = space
@@ -127,8 +137,8 @@ pub fn encode(file: &SetFile) -> String {
     for (a, b) in &file.audio {
         out += &format!("audio {a} {b}\n");
     }
-    for (a, b, control, depth) in &file.mods {
-        out += &format!("mod {a} {b} {control} {depth:.3}\n");
+    for (a, b, control, depth, output) in &file.mods {
+        out += &format!("mod {a} {b} {control} {depth:.3} {output}\n");
     }
     for i in &file.inputs {
         out += &format!("input {i}\n");
@@ -172,10 +182,13 @@ pub fn decode(text: &str) -> Result<SetFile, String> {
             }),
             Some("value") if f.len() == 4 => file.values.push((idx(1)?, f[2].to_string(), num(3)?)),
             Some("audio") if f.len() == 3 => file.audio.push((idx(1)?, idx(2)?)),
-            Some("mod") if f.len() == 5 => {
-                file.mods
-                    .push((idx(1)?, idx(2)?, f[3].to_string(), num(4)?))
-            }
+            Some("mod") if f.len() == 5 || f.len() == 6 => file.mods.push((
+                idx(1)?,
+                idx(2)?,
+                f[3].to_string(),
+                num(4)?,
+                f.get(5).map_or(String::new(), |o| (*o).to_string()),
+            )),
             Some("input") if f.len() == 2 => file.inputs.push(idx(1)?),
             Some("bypass") if f.len() == 2 => file.bypassed.push(idx(1)?),
             None => {}
@@ -253,12 +266,13 @@ pub fn load(
     }
     for &(a, b) in &file.audio {
         if let (Some(a), Some(b)) = (id(a), id(b)) {
-            let _ = space.link(host, a, b, None);
+            let _ = space.link(host, a, b, None, None);
         }
     }
-    for (a, b, control, depth) in &file.mods {
+    for (a, b, control, depth, output) in &file.mods {
         if let (Some(a), Some(b)) = (id(*a), id(*b)) {
-            if space.link(host, a, b, Some(control)).is_ok() {
+            let output = (!output.is_empty()).then_some(output.as_str());
+            if space.link(host, a, b, Some(control), output).is_ok() {
                 let _ = space.depth(host, b, control, *depth);
             }
         }

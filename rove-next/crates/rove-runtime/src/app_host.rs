@@ -32,7 +32,7 @@ pub use routing::{
     TimedNote, TimedStrike, MAX_AUDIO_PATCHES, MAX_PERCUSSION_STRIKES, MAX_TIMED_NOTES,
 };
 
-pub const MAX_INSTANCES: usize = 16;
+pub const MAX_INSTANCES: usize = 64;
 pub type Id = u64;
 
 #[derive(Debug)]

@@ -103,6 +103,7 @@ pub fn modules(host: &Host, space: &Space) -> Vec<ModuleView> {
                         label: label(host, m.id, c.id, c.label),
                         value: format_value(c.value, c.unit),
                         normalized: c.normalized,
+                        live: live(host, m.id, c.id, c.normalized),
                     })
                     .collect(),
                 targets: host
@@ -110,12 +111,48 @@ pub fn modules(host: &Host, space: &Space) -> Vec<ModuleView> {
                     .filter(|&(to, _)| to == m.id)
                     .map(|(_, key)| (key.to_string(), control_label(host, m.id, key)))
                     .collect(),
+                outputs: space::mod_outputs(host, m.id)
+                    .into_iter()
+                    .map(String::from)
+                    .collect(),
                 audio_in: host.state(m.id).is_some_and(|s| s.descriptor().audio_input),
                 live_input: host.live_inputs().any(|id| id == m.id),
                 bypass: host.bypassed(m.id),
             }
         })
         .collect()
+}
+
+/// Where modulation is moving a control right now: the stored value plus
+/// the cable's offset, as the processor applies it (normalized, clamped to
+/// 0..1; see set_modulation in rove-audio). The value is the offset of the
+/// last rendered block, which is what the listener hears.
+pub fn live(host: &Host, id: Id, control: &str, normalized: f32) -> Option<f32> {
+    let route = host
+        .modulations()
+        .iter()
+        .find(|r| r.to == id && r.control == control)?;
+    let cv = host
+        .modulation_value(route.from, route.output)
+        .unwrap_or(0.0);
+    Some((normalized + route.depth * cv).clamp(0.0, 1.0))
+}
+
+/// A port name as people read it: "out3" is "Out 3".
+pub fn port_label(port: &str) -> String {
+    let digits = port.trim_start_matches(|c: char| !c.is_ascii_digit());
+    let word = &port[..port.len() - digits.len()];
+    let word = word.trim_end_matches(['_', '-']).replace('_', " ");
+    let mut chars = word.chars();
+    let word = match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    };
+    match (word.is_empty(), digits.is_empty()) {
+        (_, true) => word,
+        (true, false) => digits.to_string(),
+        (false, false) => format!("{word} {digits}"),
+    }
 }
 
 pub fn chains(host: &Host, space: &Space) -> Vec<Vec<Id>> {
@@ -160,6 +197,8 @@ pub fn cables(host: &Host) -> Vec<CableView> {
         control: r.control.to_string(),
         label: control_label(host, r.to, r.control),
         depth: r.depth,
+        output: r.output.to_string(),
+        signal: r.depth * host.modulation_value(r.from, r.output).unwrap_or(0.0),
     });
     audio.chain(modulation).collect()
 }
