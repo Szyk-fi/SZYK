@@ -1,28 +1,63 @@
-# ROVE
+# ROVE by SZYK
 
-ROVE is a self-contained groovebox/instrument simulator: <!--n:total-->153<!--/n--> installed
-apps (synths, effects, sequencers, recorders) sharing one real-time audio
-engine, one modulation bus, and one control surface (4x4 pad grid, D-pad,
-four knobs/encoders, F1-F4). It's a software simulation of a piece of
-hardware that doesn't exist yet — an STM32N6-based device — built so the
-architecture (buffer sizing, control-rate/audio-rate bridging, routing,
-where an NPU inference call would sit in the signal chain) can be validated
-entirely on a Mac before any hardware is built.
+**A portable, modular music workstation — instruments, sampling, sequencing, effects and performance in one device.**
 
-Several apps are ports of real, well-known DSP rather than approximations
-of it — Plaits, Clouds, Braids, and Beads (built on open-source eurorack firmware
-by Emilie Gillet, MIT) all run the original C++ engines via FFI, not
-reimplementations. See
-[docs/USER_MANUAL.md](docs/USER_MANUAL.md) for the full app list and what
-each one actually does today.
+ROVE is a hardware and software project building a dedicated creative environment for musicians, producers and live performers. Rather than a fixed-function groovebox, ROVE is designed around interchangeable software cartridges that share a real-time audio engine, modulation, routing and a consistent physical control surface.
 
-The proposed screen target is **800 × 480 landscape (5:3)**. The Slint
-preview and the enclosure view (the Rove body drawn to scale, see [docs/ROVE_BODY.md](docs/ROVE_BODY.md)) use that geometry; existing pixel artwork and
-console video retain their own proportions. See [display conventions and
-verification](docs/DISPLAY_800_480.md), including the current hardware
-multitouch limitations.
+> **Development status:** Active development. Desktop simulation and cartridge development are underway; production hardware and target-device acceptance are not yet complete.
 
-## Quickstart
+## ROVE Next — current development
+
+The next-generation architecture is developed in [the ROVE Next workspace](https://github.com/Szyk-fi/SZYK/tree/gpt/rove-next/rove-next). The default branch retains the earlier simulator as a reference and feature-migration baseline.
+
+| Target | Design specification |
+| --- | --- |
+| Processor | Rockchip RK3588S2, ARM64 |
+| Memory | 8 GiB LPDDR5 |
+| Operating system | Dedicated Linux-based environment |
+| Display | 1920 × 1080 at 60 Hz; AMOLED preferred |
+| Audio | Initial engine contract: 48 kHz, 128 frames |
+| Controls | 4 × 4 performance pad grid and dedicated physical controls |
+| Expansion | Modular accessory ecosystem |
+
+These are design targets, not verified production specifications.
+
+### Creative environment
+
+- Synthesizers, drum machines, samplers, recorders and sequencers.
+- Shared audio routing, effects and modulation across cartridges.
+- Cartridge Studio and desktop development tools for building and testing instruments independently of the main environment.
+- Live performance, DJ workflows and visual synthesis.
+- Integration of established open-source DSP engines, with upstream attribution and license tracking.
+
+### Engineering approach
+
+ROVE Next uses a harness-first Rust architecture with explicit subsystem boundaries, real-time audio safety checks, regression tests and controlled dependency approvals. Existing instruments and presets are migrated behind adapters rather than discarded. Desktop testing supports development before prototypes arrive; it does not replace hardware performance and acceptance testing.
+
+| Area | Status |
+| --- | --- |
+| Rust runtime and cartridge architecture | In development |
+| macOS development lab | Available for development and testing |
+| DSP and legacy feature migration | Ongoing |
+| Dependency security and automated quality gates | Ongoing |
+| Production Linux device service and compositor | Planned / not complete |
+| Hardware prototypes and device acceptance | Pending |
+
+### Start developing ROVE Next
+
+```sh
+git clone --branch gpt/rove-next --recurse-submodules https://github.com/Szyk-fi/SZYK.git
+cd SZYK/rove-next
+python3 harness/check.py full
+```
+
+See the [architecture](https://github.com/Szyk-fi/SZYK/blob/gpt/rove-next/rove-next/ARCHITECTURE.md), [roadmap](https://github.com/Szyk-fi/SZYK/blob/gpt/rove-next/rove-next/ROADMAP.md), [macOS lab guide](https://github.com/Szyk-fi/SZYK/blob/gpt/rove-next/rove-next/simulator/macos/README.md) and [acceptance criteria](https://github.com/Szyk-fi/SZYK/blob/gpt/rove-next/rove-next/simulator/macos/ACCEPTANCE.md).
+
+## Legacy simulator — reference implementation
+
+The following documentation describes the earlier simulator on the default branch, not the current hardware target. It remains useful for feature parity, DSP reference and migration testing.
+
+### Quickstart
 
 ```sh
 git clone --recurse-submodules https://github.com/Szyk-fi/SZYK.git portamax-sim
@@ -50,13 +85,13 @@ The first `cargo run` will take a while — it's building the whole DSP
 engine plus several vendored C++ libraries via `cxx`. Subsequent builds are
 incremental.
 
-### Running the tests
+#### Running the tests
 
 ```sh
 cargo test
 ```
 
-## Controls
+### Controls
 
 - **Keyboard**: arrow keys navigate, `[`/`]` and `,`/`.` are the two
   encoders, `\` and `/` are their clicks, number/letter keys `1234 QWER
@@ -81,7 +116,7 @@ cargo test
 Full navigation semantics (what each button does in which context) are in
 [docs/USER_MANUAL.md](docs/USER_MANUAL.md#1-navigation-basics).
 
-## Platform support
+### Platform support
 
 Developed and tested on macOS (Apple Silicon) only.
 
@@ -104,7 +139,7 @@ friction on other platforms. In short: nothing but the gamepad is *known* to
 be macOS-only, but nothing except the gamepad is *verified* elsewhere either.
 If you try another platform, please report what breaks (or what works).
 
-## The Retro app and ROMs
+### The Retro app and ROMs
 
 One app, **Retro**, is a multi-console emulator front end (NES, SNES, Game
 Boy/Color, a fixed set of classic arcade boards, and an in-progress Neo Geo
@@ -123,7 +158,7 @@ visible video (documented in detail in `Console::NeoGeo`'s own doc comment
 in [src/apps/retro.rs](src/apps/retro.rs)). Every other console in Retro
 runs real games end-to-end.
 
-## Known issues / what's still in progress
+### Known issues / what's still in progress
 
 This is a testing build, not a finished product. Notable rough edges:
 
@@ -136,31 +171,31 @@ This is a testing build, not a finished product. Notable rough edges:
 If you hit something that looks broken and isn't listed here, it probably
 is a bug — please report it (see below).
 
-## Reporting issues
+### Reporting issues
 
 Open an issue on this repo: <https://github.com/Szyk-fi/SZYK/issues>.
 Include what you were doing, what you expected, and — if it's a crash —
 whatever the terminal printed.
 
-## License
+### License
 
 MIT — see [LICENSE](LICENSE). This covers ROVE's own code only; bundled
 third-party DSP sources (the `vendor/eurorack` submodule, vendored crates)
 keep their own original licenses.
 
 
-### PSYCHE visual synthesis (experimental desktop companion)
+#### PSYCHE visual synthesis (experimental desktop companion)
 
 See [PSYCHE setup and testing](apps/psyche/README.md). Open PSYCHE in Utilities to monitor a playing app and launch the bundled browser workstation or Canvas2D lab.
 
 
-### Unified ROVE BB simulator (1080p)
+#### Unified ROVE BB simulator (1080p)
 
 The current `main` contains the 960 × 540 logical / 1920 × 1080 physical panel viewer. Launch `cargo run --release --example slint_home_live -- --view pixel-perfect` (also the default when no arguments are passed). Other modes: `--view compact`, `--view large`, `--view fullscreen`, `--view device`; add `--software` for diagnosis without WGPU. See [target profile](docs/ROVE_SIM_TARGET.md) and [1080p migration](docs/ROVE_NATIVE_1080P.md).
 
 Build the native helpers for MILK and LIQUID LIGHT before entering those apps. PSYCHE remains a desktop browser companion launched by its ROVE app. Prism 3D uses Slint's shared WGPU device. See [integration notes](docs/ROVE_UNIFIED_VIEWER.md).
 
 
-### DJ native performance panel
+#### DJ native performance panel
 
 Open Utilities → DJ for the [native four-deck performance surface](apps/dj/README.md). Load audio from the local media library, use the fixed bottom slider bank and switch TALL/WIDE directly. The previous browser suite remains a reference, not the normal launch path.

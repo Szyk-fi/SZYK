@@ -1,0 +1,60 @@
+name: Rust dependency audit
+
+'on':
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '35 14 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Audit tracked Cargo lockfiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Install the audited version outside the checkout; Cargo will not read
+      # project configuration or compile untrusted PR source in this step.
+      - name: Install cargo-audit
+        working-directory: ${{ runner.temp }}
+        run: cargo install cargo-audit --version 0.22.2 --locked --root "$RUNNER_TEMP/audit-tool"
+
+      - name: Audit every tracked lockfile without building project code
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/audit-tool/bin:$PATH"
+          git -C "$GITHUB_WORKSPACE" ls-files -z -- Cargo.lock ':(glob)**/Cargo.lock' > "$RUNNER_TEMP/rove-lockfiles"
+          result=0
+          count=0
+          while IFS= read -r -d '' lock; do
+            file="$GITHUB_WORKSPACE/$lock"
+            count=$((count + 1))
+            printf '\n===== Auditing %s =====\n' "$lock"
+            if [[ ! -f "$file" || -L "$file" ]]; then
+              echo "Not a regular lockfile"
+              result=1
+            elif ! cargo audit --file "$file"; then
+              result=1
+            fi
+          done < "$RUNNER_TEMP/rove-lockfiles"
+          echo "Audited $count tracked lockfiles"
+          if [[ "$count" -eq 0 ]]; then
+            exit 1
+          fi
+          exit "$result"
