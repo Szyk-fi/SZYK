@@ -9,7 +9,7 @@ mod sync;
 
 use channel::Channel;
 pub use channel::{EQ_MAX_DB, EQ_MIN_DB};
-pub use deck::Deck;
+pub use deck::{ChopMode, Deck, SLICES};
 use rove_sdk::{media::Shared, AudioConfig, PrepareError, Processor};
 use sync::Sync;
 
@@ -43,6 +43,13 @@ pub const BEAT_LOOP: u32 = 14;
 pub const BEAT_JUMP: u32 = 15;
 /// 1 = follow the other deck's tempo and beat, 0 = off.
 pub const SYNC: u32 = 16;
+/// Beat chop commands: 1 cuts the four bars under the head into 16
+/// one-beat slices, 0 clears them.
+pub const CHOP: u32 = 17;
+/// Pads: 1..16 presses that slice (cutting first if needed), 0 releases.
+pub const SLICE: u32 = 18;
+/// 0 trigger, 1 roll (repeat while held, slip back), 2 slip (play on, slip back).
+pub const CHOP_MODE: u32 = 19;
 /// -1 all A .. 1 all B.
 pub const CROSSFADER: u32 = 64;
 pub const MASTER: u32 = 65;
@@ -64,6 +71,12 @@ pub const SYNCED: u32 = 9;
 pub const TEMPO_NOW: u32 = 10;
 /// Running loop length in beats, 0 when not looping on the grid.
 pub const LOOP_BEATS: u32 = 11;
+/// Start of the chopped region in seconds; absent when nothing is cut.
+pub const CHOP_START: u32 = 12;
+/// The slice under the head (1..16), 0 outside the region.
+pub const SLICE_NOW: u32 = 13;
+/// The pad held now, 0 for none.
+pub const SLICE_HELD: u32 = 14;
 
 pub struct Dj {
     decks: [Deck; DECKS],
@@ -185,6 +198,18 @@ impl Processor for Dj {
                             sync::align(&mut self.decks, &self.sync);
                         }
                     }
+                    CHOP if value == 1.0 => return deck.chop_here(),
+                    CHOP if value == 0.0 => deck.chop_clear(),
+                    SLICE if value == 0.0 => deck.release_slice(),
+                    SLICE if value.fract() == 0.0 && (1.0..=f32::from(SLICES)).contains(&value) => {
+                        return deck.press_slice(value as u8);
+                    }
+                    CHOP_MODE => deck.set_chop_mode(match value {
+                        0.0 => ChopMode::Trigger,
+                        1.0 => ChopMode::Roll,
+                        2.0 => ChopMode::Slip,
+                        _ => return false,
+                    }),
                     CUE if value == 0.0 || value == 1.0 => deck.cue(value == 1.0),
                     TEMPO if (-50.0..=50.0).contains(&value) => {
                         deck.set_tempo(f64::from(value) / 100.0)
@@ -229,6 +254,9 @@ impl Processor for Dj {
             SYNCED => f32::from(u8::from(self.sync.on[d])),
             TEMPO_NOW => (deck.tempo() * 100.0) as f32,
             LOOP_BEATS => deck.loop_beats().unwrap_or(0.0) as f32,
+            CHOP_START => deck.chop_seconds()? as f32,
+            SLICE_NOW => f32::from(deck.slice_now()),
+            SLICE_HELD => f32::from(deck.slice_held()),
             _ => return None,
         })
     }

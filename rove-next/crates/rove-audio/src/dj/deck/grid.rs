@@ -34,7 +34,7 @@ impl Deck {
     }
 
     /// Beat length in track frames, when the track has a grid.
-    fn period(&self) -> Option<f64> {
+    pub(super) fn period(&self) -> Option<f64> {
         let track = self.track.as_ref()?;
         (self.bpm > 0.0).then(|| 60.0 * f64::from(track.rate()) / self.bpm)
     }

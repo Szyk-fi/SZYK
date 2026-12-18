@@ -1,7 +1,10 @@
 //! One DJ deck: a play head over a loaded track with tempo, nudge, cue,
 //! seek and a manual loop. Pure DSP: no allocation; the track arrives by
 //! `load` between blocks.
+mod chop;
 mod grid;
+
+pub use chop::{ChopMode, SLICES};
 
 use rove_sdk::media::{Shared, Track};
 
@@ -17,6 +20,8 @@ enum Pending {
     Stop,
     Jump(f64),
     JumpStop(f64),
+    /// Jump to the slip head once silent (a released slip or roll).
+    Slip,
 }
 
 pub struct Deck {
@@ -44,6 +49,12 @@ pub struct Deck {
     anchor: f64,
     /// Sync's small speed correction that holds the phase.
     bias: f64,
+    /// Beat chop: the frame where the 16 slices start, the pad held, the
+    /// pad mode, and the head that runs on underneath while slipping.
+    chop: Option<f64>,
+    held: Option<chop::Held>,
+    chop_mode: ChopMode,
+    slip: Option<f64>,
 }
 
 impl Deck {
@@ -66,6 +77,10 @@ impl Deck {
             bpm: 0.0,
             anchor: 0.0,
             bias: 0.0,
+            chop: None,
+            held: None,
+            chop_mode: ChopMode::Trigger,
+            slip: None,
         }
     }
 
@@ -88,6 +103,9 @@ impl Deck {
         self.bpm = 0.0;
         self.anchor = 0.0;
         self.bias = 0.0;
+        self.chop = None;
+        self.held = None;
+        self.slip = None;
         self.track.replace(track)
     }
 
@@ -250,6 +268,12 @@ impl Deck {
                         self.position = to;
                         self.target = 1.0;
                     }
+                    Pending::Slip => {
+                        if let Some(to) = self.slip.take() {
+                            self.position = to;
+                        }
+                        self.target = 1.0;
+                    }
                     Pending::None => {}
                 }
             }
@@ -257,6 +281,9 @@ impl Deck {
             *l += a * self.gain;
             *r += b * self.gain;
             self.position += speed;
+            if let Some(shadow) = &mut self.slip {
+                *shadow += speed;
+            }
             if let (true, Some(start), Some(end)) = (self.looping, self.loop_in, self.loop_out) {
                 if self.position >= end {
                     // Loops wrap exactly, without a fade: the material at
