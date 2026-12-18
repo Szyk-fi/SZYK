@@ -30,6 +30,7 @@ pub mod sets;
 pub mod settings;
 pub mod space;
 pub mod view;
+pub mod visual;
 pub mod worker;
 
 #[cfg(feature = "hardware")]

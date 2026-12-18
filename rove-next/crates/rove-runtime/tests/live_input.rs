@@ -208,3 +208,28 @@ fn the_looper_records_the_input_and_reports_what_it_is_doing() {
     assert_eq!(host.report(id, 999), None);
     assert_eq!(host.report(id + 100, STATUS), None);
 }
+
+#[test]
+fn an_apps_input_level_and_recent_output_can_be_read_for_meters_and_scopes() {
+    let f = Fixture::new("view");
+    let mut host = Host::new().expect("host");
+    let delay = host
+        .launch(&f.registry, &f.store, "stereo_delay", 1)
+        .expect("delay");
+    assert_eq!(host.input_peak(delay), Some(0.0));
+    host.live_input(delay, true).expect("live input");
+    peak(&mut host, 20);
+    let level = host.input_peak(delay).expect("level");
+    assert!(
+        (level - 0.25).abs() < 0.01,
+        "the -12 dB tone arrives: {level}"
+    );
+    let wave: Vec<f32> = host.wave(delay).expect("wave").collect();
+    assert_eq!(wave.len(), rove_runtime::app_host::WAVE);
+    // The delay's output (dry tone plus repeats) swings both ways.
+    let (lo, hi) = wave
+        .iter()
+        .fold((0.0f32, 0.0f32), |(lo, hi), &s| (lo.min(s), hi.max(s)));
+    assert!(lo < -0.1 && hi > 0.1, "a real wave: {lo}..{hi}");
+    assert!(host.input_peak(99).is_none() && host.wave(99).is_none());
+}

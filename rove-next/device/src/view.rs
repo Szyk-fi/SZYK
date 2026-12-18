@@ -4,6 +4,7 @@ use crate::{
     messages::{CableView, ControlSlot, ModuleView},
     scope::Scopes,
     space::{self, Space},
+    visual,
 };
 use rove_runtime::{
     app_host::{Host, Id},
@@ -105,6 +106,7 @@ pub fn modules(host: &Host, space: &Space, scopes: &Scopes) -> Vec<ModuleView> {
                         value: format_value(c.value, c.unit),
                         normalized: c.normalized,
                         live: live(host, m.id, c.id, c.normalized),
+                        range: range(host, m.id, c.id, c.normalized),
                     })
                     .collect(),
                 targets: host
@@ -120,6 +122,21 @@ pub fn modules(host: &Host, space: &Space, scopes: &Scopes) -> Vec<ModuleView> {
                     .into_iter()
                     .map(|o| scopes.trace(m.id, o))
                     .collect(),
+                visual: visual_kind(host, m.id).into(),
+                wave: visual::wave(host, m.id),
+                spectrum: match visual_kind(host, m.id) {
+                    "filter" => visual::spectrum(host, m.id),
+                    _ => Vec::new(),
+                },
+                cutoff: visual::cutoff_hz(host, m.id).map(|hz| (visual::position(hz), hz)),
+                levels: scopes.levels(m.id),
+                loops: match app.as_deref() {
+                    Some(crate::busker::APP) => crate::busker::view(host, m.id)
+                        .into_iter()
+                        .map(|l| (l.status, l.position))
+                        .collect(),
+                    _ => Vec::new(),
+                },
                 audio_in: host.state(m.id).is_some_and(|s| s.descriptor().audio_input),
                 live_input: host.live_inputs().any(|id| id == m.id),
                 bypass: host.bypassed(m.id),
@@ -141,6 +158,35 @@ pub fn live(host: &Host, id: Id, control: &str, normalized: f32) -> Option<f32> 
         .modulation_value(route.from, route.output)
         .unwrap_or(0.0);
     Some((normalized + route.depth * cv).clamp(0.0, 1.0))
+}
+
+/// The span a modulation cable can move a control across: its set value
+/// plus and minus the depth, clamped, as the processor applies it.
+pub fn range(host: &Host, id: Id, control: &str, normalized: f32) -> Option<(f32, f32)> {
+    let route = host
+        .modulations()
+        .iter()
+        .find(|r| r.to == id && r.control == control)?;
+    let d = route.depth.abs();
+    Some((
+        (normalized - d).clamp(0.0, 1.0),
+        (normalized + d).clamp(0.0, 1.0),
+    ))
+}
+
+/// Which picture a module draws (see ModuleView::visual).
+pub fn visual_kind(host: &Host, id: Id) -> &'static str {
+    let app = host
+        .instances()
+        .find(|i| i.0 == id)
+        .map(|(_, p, ..)| p.id());
+    match space::kind(host, id) {
+        Some(space::Kind::Modulator) => "scope",
+        _ if app == Some(crate::busker::APP) => "loops",
+        _ if visual::cutoff_hz(host, id).is_some() => "filter",
+        Some(space::Kind::Effect) => "levels",
+        _ => "wave",
+    }
 }
 
 /// A port name as people read it: "out3" is "Out 3".

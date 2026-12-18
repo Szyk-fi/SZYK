@@ -542,6 +542,7 @@ impl Worker {
                         value: crate::view::format_value(c.value, c.unit),
                         normalized: c.normalized,
                         live: crate::view::live(&self.host, v.instance, c.id, c.normalized),
+                        range: crate::view::range(&self.host, v.instance, c.id, c.normalized),
                     })
                     .collect(),
                 actions: v.actions.clone(),

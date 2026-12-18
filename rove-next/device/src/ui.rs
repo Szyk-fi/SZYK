@@ -13,10 +13,11 @@ slint::slint! {
 import { ScrollView } from "std-widgets.slint";
 
 export struct TileItem { id: string, release: int, title: string, icon: string, kind: string, category: string, about: string }
-export struct ControlItem { label: string, value: string, normalized: float, live: float, modulated: bool }
+export struct ControlItem { label: string, value: string, normalized: float, live: float, modulated: bool, lo: float, hi: float }
 export struct ActionItem { id: string, title: string }
-export struct ScopeItem { label: string, path: string }
-export struct ModuleItem { id: int, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool, scopes: [ScopeItem] }
+export struct ScopeItem { label: string, path: string, now: float }
+export struct RingItem { status: string, arc: string }
+export struct ModuleItem { id: int, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool, scopes: [ScopeItem], visual: string, wave: string, spectrum: string, cutoff: float, cutoff-label: string, level-in: string, level-out: string, rings: [RingItem] }
 export struct CableItem { from: int, to: int, kind: string, control: string, label: string, depth: float, signal: float, output: string, path: string, bx: float, by: float, bw: float, bh: float, other: string, outgoing: bool }
 export struct TargetItem { key: string, label: string }
 export struct CardItem { id: int, title: string, kind: string, selected: bool }
@@ -108,6 +109,8 @@ component Encoder inherits Rectangle {
             Rectangle { x: 0; width: parent.width * clamp(item.normalized, 0, 1); border-radius: 3px; background: tint; }
             // Where modulation moves it right now: a band from the set
             // value to the live one, and a bright marker riding on it.
+            // The whole span the cable can reach, faint, behind the rest.
+            if item.modulated: Rectangle { x: parent.width * item.lo; width: parent.width * (item.hi - item.lo); y: -2px; height: 10px; border-radius: 3px; border-width: 1px; border-color: Theme.accent.with-alpha(0.5); background: Theme.accent.with-alpha(0.08); }
             if item.modulated: Rectangle { x: parent.width * min(item.normalized, item.live); width: parent.width * abs(item.live - item.normalized); border-radius: 3px; background: Theme.accent.with-alpha(0.45); }
             if item.modulated: Rectangle { x: parent.width * item.live - 3px; y: -4px; width: 6px; height: 14px; border-radius: 3px; background: Theme.accent; }
         }
@@ -228,7 +231,53 @@ component Scope inherits Rectangle {
         stroke: Theme.trace-color(i);
         stroke-width: 1.5px;
     }
+    // Where each output is right now: a dot on the newest point, the
+    // playhead of an envelope or LFO.
+    for t[i] in traces: Rectangle {
+        x: parent.width - 7px;
+        y: (lanes ? i * lane : 0px) + lane / 2 - t.now * lane * 0.44 - 3px;
+        width: 6px; height: 6px; border-radius: 3px;
+        background: Theme.trace-color(i);
+    }
     for t[i] in traces: Text { visible: lanes; x: 6px; y: i * lane + 2px; text: t.label; color: Theme.trace-color(i); font-size: 12px; }
+}
+
+// What a module's signal looks like, drawn from the real audio: a sound's
+// waveform, a filter's spectrum with its cutoff, an effect's in (line) and
+// out (filled) levels over 2.5 s, a looper's four rings, a modulator's
+// shapes.
+component Signal inherits Rectangle {
+    in property <ModuleItem> item;
+    in property <bool> big;
+    border-radius: 6px;
+    background: Theme.bg;
+    clip: true;
+    if item.visual == "scope": Scope { traces: item.scopes; lanes: big; }
+    if item.visual == "wave": Rectangle {
+        Rectangle { y: parent.height / 2; height: 1px; background: Theme.line; }
+        Path { width: parent.width; height: parent.height; viewbox-width: 96; viewbox-height: 100; fit: fill; commands: item.wave; stroke: Theme.kind-color(item.kind); stroke-width: 1.5px; }
+    }
+    if item.visual == "filter": Rectangle {
+        Path { width: parent.width; height: parent.height; viewbox-width: 48; viewbox-height: 100; fit: fill; commands: item.spectrum; fill: Theme.kind-color(item.kind).with-alpha(0.35); stroke: Theme.kind-color(item.kind); stroke-width: 1px; }
+        Rectangle { x: parent.width * item.cutoff - 1px; width: 2px; background: Theme.accent; }
+        if big: Text { x: min(parent.width * item.cutoff + 6px, parent.width - 70px); y: 4px; text: item.cutoff-label; color: Theme.accent; font-size: 12px; }
+    }
+    if item.visual == "levels": Rectangle {
+        Path { width: parent.width; height: parent.height; viewbox-width: 120; viewbox-height: 100; fit: fill; commands: item.level-out; fill: Theme.kind-color(item.kind).with-alpha(0.4); stroke: Theme.kind-color(item.kind); stroke-width: 1px; }
+        Path { width: parent.width; height: parent.height; viewbox-width: 120; viewbox-height: 100; fit: fill; commands: item.level-in; stroke: Theme.text.with-alpha(0.7); stroke-width: 1px; }
+        if big: Text { x: 6px; y: 4px; text: "in"; color: Theme.text.with-alpha(0.7); font-size: 12px; }
+        if big: Text { x: 26px; y: 4px; text: "out"; color: Theme.kind-color(item.kind); font-size: 12px; }
+    }
+    if item.visual == "loops": HorizontalLayout {
+        padding: 2px;
+        spacing: 4px;
+        alignment: center;
+        for r in item.rings: Rectangle {
+            width: self.height;
+            Rectangle { border-radius: self.width / 2; border-width: 2px; border-color: Theme.line; }
+            Path { width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100; commands: r.arc; stroke: r.status == "recording" || r.status == "overdubbing" ? Theme.rec : (r.status == "playing" ? Theme.play : Theme.dim); stroke-width: 3px; }
+        }
+    }
 }
 
 // A module on the patch space. Drag to move, tap to select (or to finish a
@@ -246,7 +295,7 @@ component Module inherits Rectangle {
     x: item.x + dx;
     y: item.y + dy;
     width: 180px;
-    height: 120px;
+    height: 160px;
     border-radius: Theme.radius;
     background: item.selected ? Theme.raised : (body.has-hover ? Theme.hover : Theme.panel);
     border-width: item.selected || link-source || (linking && body.has-hover) ? 2px : 1px;
@@ -288,7 +337,8 @@ component Module inherits Rectangle {
             }
         }
         Text { text: item.title; color: Theme.text; font-size: 17px; font-weight: 600; overflow: elide; }
-        if item.kind == "modulator": Scope { traces: item.scopes; vertical-stretch: 1; }
+        if item.kind == "modulator": Signal { item: item; vertical-stretch: 1; }
+        if item.kind != "modulator": Signal { item: item; height: 30px; }
         if item.kind != "modulator": VerticalLayout { spacing: 3px; for c in item.macros: HorizontalLayout {
             spacing: 6px;
             height: 13px;
@@ -296,6 +346,7 @@ component Module inherits Rectangle {
             Rectangle {
                 horizontal-stretch: 1; height: 4px; y: 5px; border-radius: 2px; background: Theme.line;
                 Rectangle { x: 0; width: parent.width * clamp(c.normalized, 0, 1); border-radius: 2px; background: Theme.kind-color(item.kind); }
+                if c.modulated: Rectangle { x: parent.width * c.lo; width: parent.width * (c.hi - c.lo); y: -2px; height: 8px; border-radius: 2px; background: Theme.accent.with-alpha(0.15); }
                 if c.modulated: Rectangle { x: parent.width * min(c.normalized, c.live); width: parent.width * abs(c.live - c.normalized); border-radius: 2px; background: Theme.accent.with-alpha(0.5); }
                 if c.modulated: Rectangle { x: parent.width * c.live - 2px; y: -3px; width: 4px; height: 10px; border-radius: 2px; background: Theme.accent; }
             }
@@ -1059,7 +1110,7 @@ export component ShellWindow inherits Window {
                                     Text { text: Theme.kind-name(sel.kind); color: Theme.kind-color(sel.kind); font-size: 12px; letter-spacing: 1px; }
                                     Text { text: sel.title; color: Theme.text; font-size: 21px; font-weight: 600; overflow: elide; }
                                     if sel.about != "": Text { text: sel.about; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
-                                    if sel.kind == "modulator": Scope { traces: sel.scopes; lanes: true; height: 120px; }
+                                    Signal { item: sel; big: true; height: sel.kind == "modulator" ? 120px : 96px; }
                                     HorizontalLayout {
                                         spacing: 6px;
                                         Button { label: "Open"; primary: true; clicked => { root.select(sel.id); screen = 2; } }

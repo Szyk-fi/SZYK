@@ -22,7 +22,7 @@ pub const DEFAULT_DEPTH: f32 = 0.5;
 /// Size of one module on the patch space, in screen pixels.
 /// Three columns of modules fit beside the inspector on the 960 px screen.
 pub const MODULE_W: f32 = 180.0;
-pub const MODULE_H: f32 = 120.0;
+pub const MODULE_H: f32 = 160.0;
 /// The patch space: room for a large patch (the host runs up to 64 apps),
 /// panned by dragging empty space. Kept in step with ui.rs.
 pub const SPACE_W: f32 = 6000.0;

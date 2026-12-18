@@ -160,6 +160,20 @@ pub struct ModuleView {
     pub outputs: Vec<String>,
     /// Each output's recent shape, oldest first (-1..1), in output order.
     pub scopes: Vec<Vec<f32>>,
+    /// What the box draws from its signal: "scope" (modulator outputs),
+    /// "filter" (spectrum and cutoff), "levels" (effect in/out history),
+    /// "loops" (looper rings) or "wave" (a sound's waveform).
+    pub visual: String,
+    /// The output waveform, trigger-aligned (-1..1).
+    pub wave: Vec<f32>,
+    /// Output spectrum, log bands 0..1, for filters.
+    pub spectrum: Vec<f32>,
+    /// A filter's live cutoff on the spectrum's axis (0..1) and in Hz.
+    pub cutoff: Option<(f32, f32)>,
+    /// (input, output) peak history, oldest first.
+    pub levels: Vec<(f32, f32)>,
+    /// The looper's tracks: (status, position 0..1).
+    pub loops: Vec<(String, f32)>,
     pub audio_in: bool,
     /// Hears the device's audio input.
     pub live_input: bool,
@@ -203,6 +217,8 @@ pub struct ControlSlot {
     /// Where a modulation cable is moving the control right now (0..1),
     /// or None when nothing modulates it.
     pub live: Option<f32>,
+    /// The span the cable can move it across (0..1), depth either side.
+    pub range: Option<(f32, f32)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

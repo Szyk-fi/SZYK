@@ -282,6 +282,7 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
                 hear: Hear::Processed,
                 live_input: false,
                 bypass: false,
+                view: Box::default(),
             },
         );
     }

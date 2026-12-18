@@ -1,7 +1,7 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{
     ActionItem, CableItem, CardItem, ChainItem, ControlItem, FootItem, LoopItem, ModuleItem,
-    PadItem, PedalItem, ScopeItem, ShellWindow, TargetItem, TileItem,
+    PadItem, PedalItem, RingItem, ScopeItem, ShellWindow, TargetItem, TileItem,
 };
 use rove_device::busker::LoopAction;
 use rove_device::messages::{CableView, ModuleView};
@@ -19,7 +19,7 @@ const KEYS: [&str; 13] = [
 /// Module card size on the patch space; matches `space::MODULE_W/H` and
 /// the `Module` component in ui.rs, so cables meet the ports.
 const MODULE_W: f32 = rove_device::space::MODULE_W;
-const PORT_Y: f32 = 60.0;
+const PORT_Y: f32 = rove_device::space::MODULE_H / 2.0;
 
 fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
@@ -40,12 +40,14 @@ impl Merge for ControlItem {}
 impl Merge for ActionItem {}
 impl Merge for TargetItem {}
 impl Merge for ScopeItem {}
+impl Merge for RingItem {}
 impl Merge for CardItem {}
 impl Merge for FootItem {}
 impl Merge for ModuleItem {
     fn merge(&mut self, old: &Self) {
         self.macros = keep(&old.macros, &self.macros);
         self.scopes = keep(&old.scopes, &self.scopes);
+        self.rings = keep(&old.rings, &self.rings);
     }
 }
 impl Merge for PedalItem {
@@ -231,6 +233,8 @@ fn controls(items: &[ControlSlot]) -> ModelRc<ControlItem> {
                 normalized: c.normalized,
                 live: c.live.unwrap_or(c.normalized),
                 modulated: c.live.is_some(),
+                lo: c.range.map_or(c.normalized, |r| r.0),
+                hi: c.range.map_or(c.normalized, |r| r.1),
             })
             .collect(),
     )
@@ -257,13 +261,82 @@ fn scopes(m: &ModuleView) -> ModelRc<ScopeItem> {
             ScopeItem {
                 label: rove_device::view::port_label(output).into(),
                 path: path.into(),
+                now: points.last().copied().unwrap_or(0.0),
             }
         })
         .collect();
     model(items)
 }
 
+/// A polyline in a `width` x 100 box with room for `slots` points; the
+/// newest point sits on the right edge, so a history fills in from the
+/// right.
+fn line(values: &[f32], slots: usize, width: f32, y: impl Fn(f32) -> f32) -> String {
+    let last = slots.saturating_sub(1).max(1) as f32;
+    let start = slots.saturating_sub(values.len());
+    let mut path = String::with_capacity(values.len() * 14);
+    for (i, v) in values.iter().enumerate() {
+        let x = (start + i) as f32 * width / last;
+        let op = if i == 0 { 'M' } else { 'L' };
+        path.push_str(&format!("{op}{x:.1} {:.1} ", y(*v)));
+    }
+    path
+}
+
+/// The same line closed down to the floor (y = 100), to fill.
+fn fill(values: &[f32], slots: usize, width: f32, y: impl Fn(f32) -> f32) -> String {
+    let line = line(values, slots, width, y);
+    if line.is_empty() {
+        return line;
+    }
+    let last = slots.saturating_sub(1).max(1) as f32;
+    let x0 = slots.saturating_sub(values.len()) as f32 * width / last;
+    format!("M{x0:.1} 100 L{} L{width} 100 Z", &line[1..])
+}
+
+/// Spectrum bands as an area, each band's value at its centre.
+fn bars(values: &[f32], width: f32, y: impl Fn(f32) -> f32) -> String {
+    if values.is_empty() {
+        return String::new();
+    }
+    let step = width / values.len() as f32;
+    let mut path = String::from("M0 100 ");
+    for (i, v) in values.iter().enumerate() {
+        path.push_str(&format!("L{:.1} {:.1} ", (i as f32 + 0.5) * step, y(*v)));
+    }
+    path.push_str(&format!("L{width} 100 Z"));
+    path
+}
+
+/// Level on a square-root scale: quiet tails stay visible without a dB
+/// axis, and full scale reaches the top.
+fn level_y(v: f32) -> f32 {
+    100.0 - v.clamp(0.0, 1.0).sqrt() * 96.0
+}
+
+fn format_hz(hz: f32) -> String {
+    if hz >= 1000.0 {
+        format!("{:.1} kHz", hz / 1000.0)
+    } else {
+        format!("{hz:.0} Hz")
+    }
+}
+
+/// A looper ring: an arc clockwise from 12 o'clock to the loop position.
+fn ring(position: f32) -> String {
+    let p = position.clamp(0.0, 0.999);
+    if p <= 0.0 {
+        return String::new();
+    }
+    let a = p * std::f32::consts::TAU;
+    let (x, y) = (50.0 + 44.0 * a.sin(), 50.0 - 44.0 * a.cos());
+    let large = u8::from(p > 0.5);
+    format!("M50 6 A44 44 0 {large} 1 {x:.1} {y:.1}")
+}
+
 fn module(m: &ModuleView) -> ModuleItem {
+    use rove_device::scope::POINTS;
+    let levels: (Vec<f32>, Vec<f32>) = m.levels.iter().copied().unzip();
     ModuleItem {
         id: int(m.id),
         title: m.title.as_str().into(),
@@ -278,6 +351,25 @@ fn module(m: &ModuleView) -> ModuleItem {
         peak: m.peak,
         macros: controls(&m.macros),
         scopes: scopes(m),
+        visual: m.visual.as_str().into(),
+        wave: line(&m.wave, m.wave.len(), 96.0, |v| {
+            50.0 - v.clamp(-1.0, 1.0) * 46.0
+        })
+        .into(),
+        spectrum: bars(&m.spectrum, 48.0, |v| 100.0 - v * 96.0).into(),
+        cutoff: m.cutoff.map_or(0.0, |c| c.0),
+        cutoff_label: m.cutoff.map_or(String::new(), |c| format_hz(c.1)).into(),
+        level_in: line(&levels.0, POINTS, 120.0, level_y).into(),
+        level_out: fill(&levels.1, POINTS, 120.0, level_y).into(),
+        rings: model(
+            m.loops
+                .iter()
+                .map(|(status, position)| RingItem {
+                    status: status.as_str().into(),
+                    arc: ring(*position).into(),
+                })
+                .collect(),
+        ),
         audio_in: m.audio_in,
         live_input: m.live_input,
         bypass: m.bypass,

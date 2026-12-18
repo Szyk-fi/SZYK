@@ -24,6 +24,8 @@ mod performance;
 mod peripheral;
 pub mod rhythm;
 mod routing;
+mod signal_view;
+pub use signal_view::WAVE;
 pub mod snapshot;
 mod virtual_gpu;
 pub use modulation::{Modulation, MAX_MODULATIONS};
@@ -69,6 +71,8 @@ struct Instance {
     live_input: bool,
     /// A footswitch: the app's input passes through untouched.
     bypass: bool,
+    /// Input level and recent output, for meters and scopes.
+    view: Box<signal_view::SignalView>,
 }
 
 pub struct Host {
@@ -170,6 +174,7 @@ impl Host {
                 hear: Hear::Processed,
                 live_input: false,
                 bypass: false,
+                view: Box::default(),
             },
         );
         self.render_order.push(id);

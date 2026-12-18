@@ -235,6 +235,7 @@ impl Host {
                     *b += y;
                 }
             }
+            i.view.input(l, r);
             let mut dry_l = [0.0; TARGET.max_frames];
             let mut dry_r = [0.0; TARGET.max_frames];
             if i.hear != Hear::Processed {
@@ -287,6 +288,7 @@ impl Host {
                 let sample_l = i.hear.mix(wet_l, dry_l[frame]);
                 let sample_r = i.hear.mix(wet_r, dry_r[frame]);
                 i.peak = i.peak.max(sample_l.abs()).max(sample_r.abs());
+                i.view.output(sample_l, sample_r);
                 *out_l += sample_l * gain;
                 *out_r += sample_r * gain;
             }

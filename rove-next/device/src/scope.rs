@@ -24,7 +24,17 @@ pub fn seconds() -> f32 {
 #[derive(Default)]
 pub struct Scopes {
     traces: Vec<Trace>,
+    levels: Vec<Levels>,
     count: u32,
+}
+
+/// An app's input and output level over the same window: an effect's
+/// repeats and tails show as bumps that outlast what went in.
+struct Levels {
+    id: Id,
+    /// The loudest (input, output) since the last point.
+    pending: (f32, f32),
+    points: VecDeque<(f32, f32)>,
 }
 
 struct Trace {
@@ -37,6 +47,30 @@ impl Scopes {
     /// Call once per rendered block.
     pub fn record(&mut self, host: &Host) {
         self.count = self.count.wrapping_add(1);
+        self.levels
+            .retain(|l| host.instances().any(|i| i.0 == l.id));
+        for (id, .., peak) in host.instances() {
+            let input = host.input_peak(id).unwrap_or(0.0);
+            let level = match self.levels.iter().position(|l| l.id == id) {
+                Some(i) => &mut self.levels[i],
+                None => {
+                    self.levels.push(Levels {
+                        id,
+                        pending: (0.0, 0.0),
+                        points: VecDeque::with_capacity(POINTS + 1),
+                    });
+                    self.levels.last_mut().expect("just pushed")
+                }
+            };
+            level.pending = (level.pending.0.max(input), level.pending.1.max(peak));
+            if self.count.is_multiple_of(EVERY) {
+                level.points.push_back(level.pending);
+                level.pending = (0.0, 0.0);
+                if level.points.len() > POINTS {
+                    level.points.pop_front();
+                }
+            }
+        }
         if !self.count.is_multiple_of(EVERY) {
             return;
         }
@@ -65,6 +99,15 @@ impl Scopes {
                 trace.points.pop_front();
             }
         }
+    }
+
+    /// An app's (input, output) peak history, oldest first.
+    pub fn levels(&self, id: Id) -> Vec<(f32, f32)> {
+        self.levels
+            .iter()
+            .find(|l| l.id == id)
+            .map(|l| l.points.iter().copied().collect())
+            .unwrap_or_default()
     }
 
     /// The trace of one output, oldest first (-1..1).
