@@ -405,11 +405,21 @@ fn main() -> Result<(), slint::PlatformError> {
     if let Some(processor) = maker.audio_processor() { engine.add(processor); }
     let audition_slot=Rc::new(AuditionSlot::default());
     engine.add(audition_slot.audio_processor());
-    let (_audio_host, audio_state) = AudioHost::open_resilient(engine);
+    // Open the output on its own thread and keep it there. A hung audio device (seen with a Scarlett
+    // 18i20 when coreaudiod stopped answering) blocks inside CoreAudio forever; on the main thread that
+    // froze the app before its window appeared. Now the window opens and shows "opening" meanwhile.
+    let (audio_tx, audio_rx) = mpsc::channel::<String>();
+    let _ = std::thread::Builder::new().name("app-maker-audio".into()).spawn(move || {
+        let (host, state) = AudioHost::open_resilient(engine);
+        let _ = audio_tx.send(state.current_output());
+        // The stream lives as long as the host, so this thread holds it for the life of the app.
+        let _keep = host;
+        loop { std::thread::park(); }
+    });
     let ui = MakerWindow::new()?;
     ui.window().set_size(slint::LogicalSize::new(1180.,800.));
     ui.set_library_status(format!("Sandbox only | Library: {}",workspace.library.display()).into());
-    ui.set_audio_status(format!("Output: {}", audio_state.current_output()).into());
+    ui.set_audio_status("Output: opening the audio device...".into());
     ui.set_brief(maker.desktop_text(false).into());
     ui.set_topic(maker.desktop_text(true).into());
     let (host, model) = maker.desktop_endpoint();
@@ -1035,6 +1045,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut last_status = String::new();
         timer.start(TimerMode::Repeated, Duration::from_millis(33), move || {
             let Some(ui) = weak.upgrade() else { return };
+            if let Ok(output) = audio_rx.try_recv() { ui.set_audio_status(format!("Output: {output}").into()); }
             let result = worker.borrow().as_ref().map(|r| r.try_recv());
             if let Some(result) = result {
                 match result {
