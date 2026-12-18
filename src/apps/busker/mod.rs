@@ -13,6 +13,7 @@
 //! docs/BUSKER.md says what each part does, what it does not, every control and its range, and what was measured.
 
 pub mod analysis;
+pub mod dials;
 pub mod drums;
 pub mod engine;
 pub mod fx;
@@ -167,6 +168,10 @@ pub struct BuskerApp {
     pub notes: Option<Arc<crate::note_bus::NoteBus>>,
     /// The rack each scene A/B/C brings back (None: never edited, the rack stays as it is).
     pub rack_scenes: [Option<crate::rack::RackState>; NSCENE],
+    /// Each scene's dial places for the apps in the rack, and the dials being walked back to them now.
+    pub dial_scenes: [dials::SceneDials; NSCENE],
+    chases: Vec<(String, Vec<dials::Chase>, u32)>,
+    dial_tick: u32,
     bus: Option<Arc<AudioBus>>,
     own: usize,
     input_sel: InputSel,
@@ -232,6 +237,9 @@ impl BuskerApp {
             rack_ui: rackui::RackUi::default(),
             notes: None,
             rack_scenes: std::array::from_fn(|_| None),
+            dial_scenes: std::array::from_fn(|_| dials::SceneDials::default()),
+            chases: Vec::new(),
+            dial_tick: 0,
             bus,
             own,
             input_sel: InputSel::Auto,
@@ -471,6 +479,60 @@ impl BuskerApp {
             let missing = rack.apply(&st);
             if !missing.is_empty() {
                 self.say(format!("MISSING: {}", missing.join(", ").to_uppercase()));
+            }
+        }
+        self.start_dial_chases(k);
+    }
+
+    /// Queues the walk of every rack app's dials back to the places scene `k` stored for them.
+    fn start_dial_chases(&mut self, k: usize) {
+        self.chases.clear();
+        let Some(rack) = self.rack.as_ref() else { return };
+        for s in 0..crate::rack::MAX_SLOTS {
+            if let Some((app, _)) = rack.app(s) {
+                if let Some(places) = self.dial_scenes[k].get(app) {
+                    // the tolerance is filled in from the published shape once the app has published
+                    let c = places.iter().map(|p| dials::Chase::new(*p, 0.0)).collect();
+                    self.chases.push((app.to_string(), c, 0));
+                }
+            }
+        }
+    }
+
+    /// Each tick: remembers the dials the Focus screen shows in the scene in use, and clicks any dial that is
+    /// being walked back to its stored place one step closer.
+    fn dial_upkeep(&mut self) {
+        let Some(n) = self.notes.clone() else { return };
+        self.dial_tick = self.dial_tick.wrapping_add(1);
+        let mut chases = std::mem::take(&mut self.chases);
+        chases.retain_mut(|(app, list, age)| {
+            *age += 1;
+            let Some(slot) = n.slots_of(app).into_iter().next() else { return false };
+            let rows = n.instrument_settings(slot);
+            let shapes = n.instrument_shapes(slot);
+            if rows.is_empty() || shapes.len() < list.len() {
+                return *age < 240;
+            }
+            for (i, c) in list.iter_mut().enumerate() {
+                let (pos, tol) = place_of(shapes.get(i));
+                let Some(pos) = pos else { c.done = true; continue };
+                if c.tol == 0.0 {
+                    c.tol = tol;
+                }
+                let d = c.step(pos);
+                if d != 0 {
+                    n.adjust_instrument_setting(slot, i, d);
+                }
+            }
+            !list.iter().all(|c| c.done) && *age < 1200
+        });
+        self.chases = chases;
+        // While Focus shows an app's dials (and nothing is being walked), keep what they say in the scene.
+        if self.rack_ui.focus && self.chases.is_empty() && self.dial_tick % 8 == 0 {
+            if let (Some(slot), Some((app, _))) = (self.dial_slot(), self.rack.as_ref().and_then(|r| r.app(self.rack_ui.selected))) {
+                let places: Vec<f32> = n.instrument_shapes(slot).iter().map(|sh| place_of(Some(sh)).0.unwrap_or(dials::NONE)).collect();
+                let app = app.to_string();
+                self.dial_scenes[self.cur_scene].put(&app, places);
             }
         }
     }
@@ -970,6 +1032,7 @@ impl App for BuskerApp {
             }
         }
         self.upkeep();
+        self.dial_upkeep();
         if let Some(mut s) = self.slide.take() {
             s.tick(self, input);
             self.slide = Some(s);
@@ -1155,6 +1218,13 @@ impl App for BuskerApp {
         for (k, sc) in self.scenes.iter().enumerate() {
             v.push(Param { label: format!("Busker scene {}", SCENES[k]), value: sc.iter().map(|x| format!("{x}")).collect::<Vec<_>>().join(" "), norm: None });
         }
+        for (k, d) in self.dial_scenes.iter().enumerate() {
+            if !d.0.is_empty() {
+                if let Ok(json) = serde_json::to_string(d) {
+                    v.push(Param { label: format!("Busker dials scene {}", SCENES[k]), value: json, norm: None });
+                }
+            }
+        }
         for (k, st) in self.rack_scenes.iter().enumerate() {
             if let Some(json) = st.as_ref().and_then(|s| serde_json::to_string(s).ok()) {
                 v.push(Param { label: format!("Busker rack scene {}", SCENES[k]), value: json, norm: None });
@@ -1171,6 +1241,9 @@ impl App for BuskerApp {
                 if let (Some(s), true) = (Song::from_text(&p.value), (1..=NSONG).contains(&k)) {
                     self.songs[k - 1] = s;
                 }
+            }
+            if let Some(k) = p.label.strip_prefix("Busker dials scene ").and_then(|k| SCENES.iter().position(|s| *s == k)) {
+                self.dial_scenes[k] = serde_json::from_str(&p.value).unwrap_or_default();
             }
             if let Some(k) = p.label.strip_prefix("Busker rack scene ").and_then(|k| SCENES.iter().position(|s| *s == k)) {
                 self.rack_scenes[k] = serde_json::from_str(&p.value).ok();
@@ -1200,4 +1273,15 @@ pub fn create(ctx: &crate::app::AppContext, _id: &str) -> Box<dyn App> {
 #[cfg(test)]
 pub fn slide_test_app() -> BuskerApp {
     BuskerApp::bare().with_slide()
+}
+
+/// Where a published row sits on its own range (None for a name or readout) and how close counts as there.
+fn place_of(shape: Option<&crate::app::RowShape>) -> (Option<f32>, f32) {
+    use crate::app::RowShape::*;
+    match shape {
+        Some(Slider(p)) => (Some(*p), 0.02),
+        Some(Toggle(on)) => (Some(*on as u8 as f32), 0.5),
+        Some(Choice(k, c)) => (Some(*k as f32 / (*c).max(2).saturating_sub(1) as f32), 0.5 / (*c).max(2).saturating_sub(1) as f32),
+        _ => (None, 0.0),
+    }
 }
