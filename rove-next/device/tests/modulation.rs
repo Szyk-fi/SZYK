@@ -185,3 +185,26 @@ fn a_saved_set_keeps_which_modulator_output_a_cable_uses() {
     let cable = snap.cables.iter().find(|c| c.kind == "mod").expect("cable");
     assert_eq!(cable.output, fourth);
 }
+
+#[test]
+fn a_modulator_shows_the_shape_of_each_output() {
+    let mut w = worker("scope");
+    let slope = add(&mut w, "rove_quad_slope");
+    peak(&mut w, 8 * rove_device::scope::POINTS + 8);
+    let snap = w.snapshot();
+    let m = snap.modules.iter().find(|m| m.id == slope).expect("slope");
+    assert_eq!(m.scopes.len(), m.outputs.len());
+    for trace in &m.scopes {
+        assert_eq!(trace.len(), rove_device::scope::POINTS, "a full window");
+        let lo = trace.iter().copied().fold(1.0f32, f32::min);
+        let hi = trace.iter().copied().fold(-1.0f32, f32::max);
+        assert!(hi - lo > 0.2, "the trace shows movement: {lo}..{hi}");
+    }
+    let analog = id_of(&snap, "Analog");
+    let a = snap
+        .modules
+        .iter()
+        .find(|m| m.id == analog)
+        .expect("analog");
+    assert!(a.scopes.is_empty(), "a sound has no modulator scope");
+}

@@ -47,6 +47,7 @@ pub struct Worker {
     /// The loop a button or footswitch touched last: footswitch Undo's loop.
     last_loop: usize,
     snapshot: Snapshot,
+    scopes: crate::scope::Scopes,
     error: Option<String>,
 }
 
@@ -79,6 +80,7 @@ impl Worker {
             held: Vec::with_capacity(64),
             last_loop: 0,
             snapshot: Snapshot::default(),
+            scopes: crate::scope::Scopes::default(),
             error,
         };
         worker.snapshot.catalog = worker.catalog();
@@ -492,6 +494,7 @@ impl Worker {
             self.error = Some(format!("render: {e:?}"));
         }
         let took = started.elapsed();
+        self.scopes.record(&self.host);
         self.snapshot.blocks += 1;
         if took > DEADLINE {
             self.snapshot.late_blocks += 1;
@@ -502,7 +505,7 @@ impl Worker {
     }
 
     pub fn snapshot(&mut self) -> Snapshot {
-        self.snapshot.modules = crate::view::modules(&self.host, &self.space);
+        self.snapshot.modules = crate::view::modules(&self.host, &self.space, &self.scopes);
         self.snapshot.cables = crate::view::cables(&self.host);
         self.snapshot.chains = crate::view::chains(&self.host, &self.space);
         self.snapshot.pedals = crate::view::pedals(&self.host, &self.space);

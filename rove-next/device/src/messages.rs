@@ -158,6 +158,8 @@ pub struct ModuleView {
     pub targets: Vec<(String, String)>,
     /// A modulator's control outputs, in order (a Quad Slope has four).
     pub outputs: Vec<String>,
+    /// Each output's recent shape, oldest first (-1..1), in output order.
+    pub scopes: Vec<Vec<f32>>,
     pub audio_in: bool,
     /// Hears the device's audio input.
     pub live_input: bool,
@@ -188,8 +190,8 @@ pub struct CableView {
     pub depth: f32,
     /// The modulator output the cable leaves from; empty for audio.
     pub output: String,
-    /// The cable's signal right now (depth times the output), for drawing
-    /// it alive; 0 for audio.
+    /// The cable's signal right now, for drawing it alive: depth times the
+    /// output for modulation, the source's peak level for audio.
     pub signal: f32,
 }
 

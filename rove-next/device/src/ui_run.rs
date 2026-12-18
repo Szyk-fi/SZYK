@@ -1,7 +1,7 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{
     ActionItem, CableItem, CardItem, ChainItem, ControlItem, FootItem, LoopItem, ModuleItem,
-    PadItem, PedalItem, ShellWindow, TargetItem, TileItem,
+    PadItem, PedalItem, ScopeItem, ShellWindow, TargetItem, TileItem,
 };
 use rove_device::busker::LoopAction;
 use rove_device::messages::{CableView, ModuleView};
@@ -39,11 +39,13 @@ impl Merge for CableItem {}
 impl Merge for ControlItem {}
 impl Merge for ActionItem {}
 impl Merge for TargetItem {}
+impl Merge for ScopeItem {}
 impl Merge for CardItem {}
 impl Merge for FootItem {}
 impl Merge for ModuleItem {
     fn merge(&mut self, old: &Self) {
         self.macros = keep(&old.macros, &self.macros);
+        self.scopes = keep(&old.scopes, &self.scopes);
     }
 }
 impl Merge for PedalItem {
@@ -234,6 +236,33 @@ fn controls(items: &[ControlSlot]) -> ModelRc<ControlItem> {
     )
 }
 
+/// Each modulator output's trace as a path in a 120 x 100 box: x is the
+/// point's age (oldest at 0), y runs -1 (bottom) to 1 (top) with a little
+/// headroom. The newest point sits on the right edge however many there
+/// are yet, so a trace grows in from the right.
+fn scopes(m: &ModuleView) -> ModelRc<ScopeItem> {
+    let items = m
+        .scopes
+        .iter()
+        .zip(&m.outputs)
+        .map(|(points, output)| {
+            let start = rove_device::scope::POINTS.saturating_sub(points.len());
+            let mut path = String::with_capacity(points.len() * 14);
+            for (i, v) in points.iter().enumerate() {
+                let x = (start + i) as f32 * 120.0 / (rove_device::scope::POINTS - 1) as f32;
+                let y = 50.0 - v.clamp(-1.0, 1.0) * 44.0;
+                let op = if i == 0 { 'M' } else { 'L' };
+                path.push_str(&format!("{op}{x:.1} {y:.1} "));
+            }
+            ScopeItem {
+                label: rove_device::view::port_label(output).into(),
+                path: path.into(),
+            }
+        })
+        .collect();
+    model(items)
+}
+
 fn module(m: &ModuleView) -> ModuleItem {
     ModuleItem {
         id: int(m.id),
@@ -248,6 +277,7 @@ fn module(m: &ModuleView) -> ModuleItem {
         selected: m.selected,
         peak: m.peak,
         macros: controls(&m.macros),
+        scopes: scopes(m),
         audio_in: m.audio_in,
         live_input: m.live_input,
         bypass: m.bypass,

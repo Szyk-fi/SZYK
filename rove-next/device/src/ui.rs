@@ -15,7 +15,8 @@ import { ScrollView } from "std-widgets.slint";
 export struct TileItem { id: string, release: int, title: string, icon: string, kind: string, category: string, about: string }
 export struct ControlItem { label: string, value: string, normalized: float, live: float, modulated: bool }
 export struct ActionItem { id: string, title: string }
-export struct ModuleItem { id: int, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool }
+export struct ScopeItem { label: string, path: string }
+export struct ModuleItem { id: int, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool, scopes: [ScopeItem] }
 export struct CableItem { from: int, to: int, kind: string, control: string, label: string, depth: float, signal: float, output: string, path: string, bx: float, by: float, bw: float, bh: float, other: string, outgoing: bool }
 export struct TargetItem { key: string, label: string }
 export struct CardItem { id: int, title: string, kind: string, selected: bool }
@@ -42,6 +43,10 @@ global Theme {
     out property <length> radius: 10px;
     // The smallest thing a finger can hit reliably: 7 mm on the panel.
     out property <length> touch: 44px;
+    // One colour per modulator output, in order.
+    public pure function trace-color(i: int) -> color {
+        return mod(i, 4) == 0 ? accent : (mod(i, 4) == 1 ? play : (mod(i, 4) == 2 ? cool : sand));
+    }
     public pure function kind-color(kind: string) -> color {
         return kind == "modulator" ? accent : kind == "effect" ? cool : text;
     }
@@ -197,6 +202,35 @@ component AppTile inherits Rectangle {
     }
 }
 
+// The shapes a modulator is making: each output's last 2.5 s, newest on
+// the right, one colour per output, centre line at zero.
+component Scope inherits Rectangle {
+    in property <[ScopeItem]> traces;
+    // One lane per output instead of overlaid: outputs that move together
+    // (a 1:1:1:1 ratio bank) would otherwise hide behind each other.
+    in property <bool> lanes;
+    property <length> lane: lanes && traces.length > 0 ? self.height / traces.length : self.height;
+    border-radius: 6px;
+    background: Theme.bg;
+    clip: true;
+    for t[i] in traces: Rectangle { y: (lanes ? i * lane : 0px) + lane / 2; height: 1px; background: Theme.line; }
+    for t[i] in traces: Path {
+        y: lanes ? i * lane : 0px;
+        width: parent.width;
+        height: lane;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 120;
+        viewbox-height: 100;
+        commands: t.path;
+        // Stretch to the box: a trace is a graph, not a drawing.
+        fit: fill;
+        stroke: Theme.trace-color(i);
+        stroke-width: 1.5px;
+    }
+    for t[i] in traces: Text { visible: lanes; x: 6px; y: i * lane + 2px; text: t.label; color: Theme.trace-color(i); font-size: 12px; }
+}
+
 // A module on the patch space. Drag to move, tap to select (or to finish a
 // cable), tap the port on the right to start a cable from it.
 component Module inherits Rectangle {
@@ -254,7 +288,8 @@ component Module inherits Rectangle {
             }
         }
         Text { text: item.title; color: Theme.text; font-size: 17px; font-weight: 600; overflow: elide; }
-        for c in item.macros: HorizontalLayout {
+        if item.kind == "modulator": Scope { traces: item.scopes; vertical-stretch: 1; }
+        if item.kind != "modulator": VerticalLayout { spacing: 3px; for c in item.macros: HorizontalLayout {
             spacing: 6px;
             height: 13px;
             Text { text: c.label; color: c.modulated ? Theme.accent : Theme.dim; font-size: 12px; width: 64px; overflow: elide; vertical-alignment: center; }
@@ -264,8 +299,8 @@ component Module inherits Rectangle {
                 if c.modulated: Rectangle { x: parent.width * min(c.normalized, c.live); width: parent.width * abs(c.live - c.normalized); border-radius: 2px; background: Theme.accent.with-alpha(0.5); }
                 if c.modulated: Rectangle { x: parent.width * c.live - 2px; y: -3px; width: 4px; height: 10px; border-radius: 2px; background: Theme.accent; }
             }
-        }
-        Rectangle { vertical-stretch: 1; }
+        } }
+        if item.kind != "modulator": Rectangle { vertical-stretch: 1; }
     }
     // Peak meter along the bottom edge.
     Rectangle { x: 12px; y: parent.height - 5px; height: 3px; width: (parent.width - 24px) * clamp(item.peak, 0, 1); background: Theme.sand; }
@@ -932,8 +967,9 @@ export component ShellWindow inherits Window {
                                         viewbox-height: c.bh;
                                         commands: c.path;
                                         // A modulation cable glows with its signal.
-                                        stroke: c.kind == "mod" ? Theme.accent.with-alpha(0.3 + 0.7 * min(1, abs(c.signal) * 2)) : Theme.text.with-alpha(0.75);
-                                        stroke-width: c.kind == "mod" ? 2px + 2px * min(1, abs(c.signal) * 2) : 2.5px;
+                                        stroke: c.kind == "mod" ? Theme.accent.with-alpha(0.3 + 0.7 * min(1, abs(c.signal) * 2)) : Theme.text.with-alpha(0.35 + 0.6 * min(1, c.signal * 2));
+                                        // Audio cables brighten and thicken with the level passing through.
+                                        stroke-width: c.kind == "mod" ? 2px + 2px * min(1, abs(c.signal) * 2) : 2px + 2px * min(1, c.signal * 2);
                                     }
                                     for m in modules: Module {
                                         item: m;
@@ -1023,6 +1059,7 @@ export component ShellWindow inherits Window {
                                     Text { text: Theme.kind-name(sel.kind); color: Theme.kind-color(sel.kind); font-size: 12px; letter-spacing: 1px; }
                                     Text { text: sel.title; color: Theme.text; font-size: 21px; font-weight: 600; overflow: elide; }
                                     if sel.about != "": Text { text: sel.about; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
+                                    if sel.kind == "modulator": Scope { traces: sel.scopes; lanes: true; height: 120px; }
                                     HorizontalLayout {
                                         spacing: 6px;
                                         Button { label: "Open"; primary: true; clicked => { root.select(sel.id); screen = 2; } }

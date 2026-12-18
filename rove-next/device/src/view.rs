@@ -2,6 +2,7 @@
 use crate::{
     about,
     messages::{CableView, ControlSlot, ModuleView},
+    scope::Scopes,
     space::{self, Space},
 };
 use rove_runtime::{
@@ -71,7 +72,7 @@ fn control_label(host: &Host, id: Id, key: &str) -> String {
     label(host, id, key, fallback)
 }
 
-pub fn modules(host: &Host, space: &Space) -> Vec<ModuleView> {
+pub fn modules(host: &Host, space: &Space, scopes: &Scopes) -> Vec<ModuleView> {
     space
         .modules()
         .iter()
@@ -114,6 +115,10 @@ pub fn modules(host: &Host, space: &Space) -> Vec<ModuleView> {
                 outputs: space::mod_outputs(host, m.id)
                     .into_iter()
                     .map(String::from)
+                    .collect(),
+                scopes: space::mod_outputs(host, m.id)
+                    .into_iter()
+                    .map(|o| scopes.trace(m.id, o))
                     .collect(),
                 audio_in: host.state(m.id).is_some_and(|s| s.descriptor().audio_input),
                 live_input: host.live_inputs().any(|id| id == m.id),
@@ -188,6 +193,10 @@ pub fn cables(host: &Host) -> Vec<CableView> {
         from,
         to,
         kind: "audio".into(),
+        signal: host
+            .instances()
+            .find(|i| i.0 == from)
+            .map_or(0.0, |(.., peak)| peak),
         ..CableView::default()
     });
     let modulation = host.modulations().iter().map(|r| CableView {
