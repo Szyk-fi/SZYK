@@ -23,7 +23,7 @@ fn options(name: &str) -> Options {
     Options {
         store: store(name),
         seed_from: Some(catalog::bundled_dir()),
-        start_app: Some(("rove_analog".into(), 1)),
+        start_apps: vec![("rove_analog".into(), 1)],
     }
 }
 
@@ -67,8 +67,9 @@ fn the_default_synth_opens_focused_and_its_controls_are_on_screen() {
     let app = snap.app.expect("rove_analog should be focused at start");
     assert_eq!(app.title, "ROVE Analog");
     assert!(!app.controls.is_empty() && app.controls.len() <= 8);
-    assert_eq!(snap.strips.len(), 1);
-    assert!(snap.strips[0].focused);
+    assert_eq!(snap.slots.len(), 1);
+    assert!(snap.slots[0].selected);
+    assert_eq!(snap.slots[0].macros.len(), 4);
 }
 
 #[test]
@@ -100,13 +101,13 @@ fn a_released_pad_reaches_the_app_that_started_the_note() {
     });
     let held = peak_of(&mut worker, 40);
     assert!(held > 0.01);
-    // Open a second app while the pad is down; focus moves to it.
-    worker.apply(Command::Launch {
+    // Add a second slot while the pad is down; selection moves to it.
+    worker.apply(Command::AddSlot {
         id: "rove_fm_keys".into(),
         release: 1,
     });
     let snap = worker.snapshot();
-    assert_eq!(snap.strips.len(), 2, "{:?}", snap.error);
+    assert_eq!(snap.slots.len(), 2, "{:?}", snap.error);
     worker.apply(Command::NoteOff { key: 64 });
     peak_of(&mut worker, 750);
     assert!(

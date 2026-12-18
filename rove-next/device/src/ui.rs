@@ -3,9 +3,10 @@
 slint::slint! {
 import { ScrollView } from "std-widgets.slint";
 
-export struct TileItem { id: string, release: int, title: string, icon: string }
-export struct StripItem { id: int, title: string, level: float, mute: bool, solo: bool, peak: float, focused: bool }
+export struct TileItem { id: string, release: int, title: string, icon: string, kind: string }
 export struct ControlItem { label: string, value: string, normalized: float }
+export struct InsertItem { id: int, title: string }
+export struct SlotItem { title: string, macros: [ControlItem], inserts: [InsertItem], level: float, mute: bool, linked: bool, selected: bool, peak: float }
 export struct ActionItem { id: string, title: string }
 
 global Theme {
@@ -22,9 +23,10 @@ global Theme {
 component Button inherits Rectangle {
     in property <string> label;
     in property <bool> active;
+    in property <bool> small;
     callback clicked;
-    min-height: 56px;
-    min-width: 72px;
+    min-height: small ? 36px : 56px;
+    min-width: small ? 44px : 72px;
     border-radius: Theme.radius;
     background: active ? Theme.accent : (ta.pressed ? Theme.line : Theme.panel);
     border-width: 1px;
@@ -32,7 +34,8 @@ component Button inherits Rectangle {
     Text {
         text: label;
         color: active ? Theme.bg : Theme.text;
-        font-size: 18px;
+        font-size: small ? 14px : 18px;
+        overflow: elide;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -43,18 +46,19 @@ component Button inherits Rectangle {
 // encoders will drive the same slot index.
 component Encoder inherits Rectangle {
     in property <ControlItem> item;
+    in property <bool> compact;
     callback changed(float);
     property <float> start;
-    min-height: 120px;
+    min-height: compact ? 64px : 120px;
     border-radius: Theme.radius;
     background: Theme.panel;
     border-width: 1px;
     border-color: ta.pressed ? Theme.accent : Theme.line;
     VerticalLayout {
-        padding: 12px;
-        spacing: 6px;
-        Text { text: item.label; color: Theme.dim; font-size: 16px; overflow: elide; }
-        Text { text: item.value; color: Theme.text; font-size: 26px; }
+        padding: compact ? 8px : 12px;
+        spacing: compact ? 3px : 6px;
+        Text { text: item.label; color: Theme.dim; font-size: compact ? 13px : 16px; overflow: elide; }
+        Text { text: item.value; color: Theme.text; font-size: compact ? 17px : 26px; overflow: elide; }
         Rectangle {
             height: 8px;
             border-radius: 4px;
@@ -98,14 +102,101 @@ component Pad inherits Rectangle {
     }
 }
 
+// One Rack slot: tap the name to open the full app, the dot to play it from
+// the pads without opening, and the knobs for its four macros.
+component SlotRow inherits Rectangle {
+    in property <SlotItem> item;
+    callback select;
+    callback open;
+    callback macro(int, float);
+    callback mix(float, bool);
+    callback link(bool);
+    callback swap;
+    callback add-fx;
+    callback open-fx(int);
+    callback remove-fx(int);
+    callback remove;
+    height: 92px;
+    border-radius: Theme.radius;
+    background: Theme.panel;
+    border-width: item.selected ? 2px : 1px;
+    border-color: item.selected ? Theme.accent : (item.linked ? Theme.warm : Theme.line);
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 8px;
+        Rectangle {
+            width: 40px;
+            height: 40px;
+            y: (parent.height - 40px) / 2;
+            border-radius: 20px;
+            background: item.selected ? Theme.accent : (item.linked ? Theme.warm : Theme.line);
+            TouchArea { clicked => { root.select(); } }
+        }
+        Rectangle {
+            width: 190px;
+            border-radius: Theme.radius;
+            background: head.pressed ? Theme.line : transparent;
+            VerticalLayout {
+                padding: 6px;
+                alignment: center;
+                Text { text: item.title; color: Theme.text; font-size: 20px; overflow: elide; }
+                Text { text: "Open ›"; color: Theme.dim; font-size: 13px; }
+            }
+            head := TouchArea { clicked => { root.open(); } }
+        }
+        for m[n] in item.macros: Encoder {
+            compact: true;
+            horizontal-stretch: 1;
+            item: m;
+            changed(v) => { root.macro(n, v); }
+        }
+        VerticalLayout {
+            width: 170px;
+            spacing: 4px;
+            for fx[n] in item.inserts: HorizontalLayout {
+                spacing: 4px;
+                Button { small: true; label: fx.title; horizontal-stretch: 1; clicked => { root.open-fx(fx.id); } }
+                Button { small: true; label: "×"; width: 44px; clicked => { root.remove-fx(n); } }
+            }
+            if item.inserts.length < 2: Button { small: true; label: "+ FX"; clicked => { root.add-fx(); } }
+        }
+        Rectangle {
+            width: 130px;
+            border-radius: 6px;
+            background: Theme.line;
+            Rectangle { x: 0; width: parent.width * clamp(item.level / 1.5, 0, 1); border-radius: 6px;
+                        background: item.mute ? Theme.dim : rgb(30, 110, 116); }
+            Rectangle { x: 0; y: parent.height - 6px; height: 6px; width: parent.width * clamp(item.peak, 0, 1); background: Theme.warm; }
+            Text { text: "Level"; color: Theme.text; font-size: 13px; x: 8px; y: 6px; }
+            lt := TouchArea {
+                moved => { if (self.pressed) { root.mix(clamp(self.mouse-x / self.width * 1.5, 0, 1.5), item.mute); } }
+                clicked => { root.mix(clamp(self.mouse-x / self.width * 1.5, 0, 1.5), item.mute); }
+            }
+        }
+        GridLayout {
+            width: 150px;
+            spacing: 4px;
+            Row {
+                Button { small: true; label: "Mute"; active: item.mute; clicked => { root.mix(item.level, !item.mute); } }
+                Button { small: true; label: "Link"; active: item.linked; clicked => { root.link(!item.linked); } }
+            }
+            Row {
+                Button { small: true; label: "Engine"; clicked => { root.swap(); } }
+                Button { small: true; label: "Remove"; clicked => { root.remove(); } }
+            }
+        }
+    }
+}
+
 export component ShellWindow inherits Window {
     title: "ROVE Next";
     preferred-width: 1280px;
     preferred-height: 720px;
     background: Theme.bg;
 
-    in property <[TileItem]> catalog;
-    in property <[StripItem]> strips;
+    in property <[TileItem]> synths;
+    in property <[TileItem]> effects;
+    in property <[SlotItem]> slots;
     in property <float> master: 1.0;
     in property <bool> app-open;
     in property <string> app-title;
@@ -116,14 +207,24 @@ export component ShellWindow inherits Window {
     in property <[ControlItem]> controls;
     in property <[ActionItem]> actions;
     in property <string> status;
-    in-out property <int> screen: 1;   // 0 home, 1 app, 2 mixer, 3 settings
+    in-out property <int> screen: 0;   // 0 rack, 1 app, 3 settings
+    // 0 closed, 1 add a slot, 2 change a slot's engine, 3 add an effect.
+    in-out property <int> picker-mode;
+    in-out property <int> picker-slot;
     in-out property <bool> menu-open;
     in-out property <int> octave: 0;
     in property <int> base-note: 48;
 
-    callback launch(string, int);
+    callback add-slot(string, int);
+    callback select-slot(int);
+    callback remove-slot(int);
+    callback swap(int, string, int);
+    callback add-insert(int, string, int);
+    callback remove-insert(int, int);
+    callback slot-macro(int, int, float);
+    callback slot-mix(int, float, bool);
+    callback link(int, bool);
     callback show(int);
-    callback close-app(int);
     callback control(int, float);
     callback page-selected(int);
     callback bank-selected(int);
@@ -132,10 +233,8 @@ export component ShellWindow inherits Window {
     callback pad-up(int);
     callback key-down(string);
     callback key-up(string);
-    callback strip(int, float, bool, bool);
     callback master-level(float);
     callback all-off;
-    callback home;
 
     function note-name(n: int) -> string {
         ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][Math.mod(n, 12)]
@@ -155,8 +254,9 @@ export component ShellWindow inherits Window {
                     padding: 12px;
                     spacing: 16px;
                     Button { label: "ROVE"; width: 110px; active: menu-open; clicked => { menu-open = !menu-open; } }
+                    if screen != 0: Button { label: "‹ Rack"; width: 120px; clicked => { screen = 0; } }
                     Text {
-                        text: screen == 0 ? "Home" : screen == 2 ? "Mixer" : screen == 3 ? "Settings"
+                        text: screen == 0 ? "Rack" : screen == 3 ? "Settings"
                             : (app-open ? app-title : "No app open");
                         color: Theme.text; font-size: 28px; vertical-alignment: center;
                     }
@@ -169,29 +269,47 @@ export component ShellWindow inherits Window {
             Rectangle {
                 vertical-stretch: 1;
 
-                if screen == 0: ScrollView {
-                    VerticalLayout {
-                        padding: 16px;
-                        spacing: 12px;
-                        Text { text: "Installed apps (tap to open)"; color: Theme.dim; font-size: 16px; }
-                        for row in Math.ceil(catalog.length / 4): HorizontalLayout {
+                if screen == 0: VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 10px;
+                            if slots.length == 0: Text { text: "The Rack is empty. Add a sound to start."; color: Theme.dim; font-size: 20px; }
+                            for s[i] in slots: SlotRow {
+                                item: s;
+                                select => { root.select-slot(i); }
+                                open => { root.select-slot(i); screen = 1; }
+                                macro(n, v) => { root.slot-macro(i, n, v); }
+                                mix(level, mute) => { root.slot-mix(i, level, mute); }
+                                link(on) => { root.link(i, on); }
+                                swap => { picker-slot = i; picker-mode = 2; }
+                                add-fx => { picker-slot = i; picker-mode = 3; }
+                                open-fx(id) => { root.show(id); screen = 1; }
+                                remove-fx(n) => { root.remove-insert(i, n); }
+                                remove => { root.remove-slot(i); }
+                            }
+                            if slots.length < 8: Button { height: 64px; label: "+ Add sound"; clicked => { picker-mode = 1; } }
+                            Rectangle { vertical-stretch: 1; }
+                        }
+                    }
+                    Rectangle {
+                        height: 56px;
+                        border-radius: Theme.radius;
+                        background: Theme.panel;
+                        HorizontalLayout {
+                            padding: 10px;
                             spacing: 12px;
-                            for col in 4: Rectangle {
-                                property <int> i: row * 4 + col;
-                                height: 96px;
+                            Text { text: "Master"; color: Theme.text; font-size: 18px; width: 240px; vertical-alignment: center; }
+                            Rectangle {
                                 horizontal-stretch: 1;
-                                border-radius: Theme.radius;
-                                background: i < catalog.length ? (t.pressed ? Theme.line : Theme.panel) : transparent;
-                                border-width: i < catalog.length ? 1px : 0px;
-                                border-color: Theme.line;
-                                if i < catalog.length: VerticalLayout {
-                                    padding: 14px;
-                                    Text { text: catalog[i].title; color: Theme.text; font-size: 20px; overflow: elide; }
-                                    Text { text: catalog[i].icon + "  ·  r" + catalog[i].release; color: Theme.dim; font-size: 14px; }
-                                }
-                                t := TouchArea {
-                                    enabled: i < catalog.length;
-                                    clicked => { root.launch(catalog[i].id, catalog[i].release); screen = 1; }
+                                border-radius: 6px;
+                                background: Theme.line;
+                                Rectangle { x: 0; width: parent.width * clamp(master / 1.5, 0, 1); border-radius: 6px; background: Theme.warm; }
+                                mt := TouchArea {
+                                    moved => { if (self.pressed) { root.master-level(clamp(self.mouse-x / self.width * 1.5, 0, 1.5)); } }
+                                    clicked => { root.master-level(clamp(self.mouse-x / self.width * 1.5, 0, 1.5)); }
                                 }
                             }
                         }
@@ -205,7 +323,7 @@ export component ShellWindow inherits Window {
                     VerticalLayout {
                         horizontal-stretch: 3;
                         spacing: 12px;
-                        if !app-open: Text { text: "Open an app from Home."; color: Theme.dim; font-size: 20px; }
+                        if !app-open: Text { text: "Add a sound on the Rack."; color: Theme.dim; font-size: 20px; }
                         if app-open: HorizontalLayout {
                             spacing: 8px;
                             height: 56px;
@@ -260,60 +378,6 @@ export component ShellWindow inherits Window {
                     }
                 }
 
-                if screen == 2: VerticalLayout {
-                    padding: 16px;
-                    spacing: 12px;
-                    if strips.length == 0: Text { text: "Nothing is running."; color: Theme.dim; font-size: 20px; }
-                    for s in strips: Rectangle {
-                        height: 84px;
-                        border-radius: Theme.radius;
-                        background: Theme.panel;
-                        border-width: 1px;
-                        border-color: s.focused ? Theme.accent : Theme.line;
-                        HorizontalLayout {
-                            padding: 12px;
-                            spacing: 12px;
-                            Text { text: s.title; color: Theme.text; font-size: 20px; width: 240px; vertical-alignment: center; overflow: elide; }
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                border-radius: 6px;
-                                background: Theme.line;
-                                Rectangle { x: 0; width: parent.width * clamp(s.level / 1.5, 0, 1); border-radius: 6px; background: s.mute ? Theme.dim : Theme.accent; }
-                                Rectangle { x: 0; y: parent.height - 6px; height: 6px; width: parent.width * clamp(s.peak, 0, 1); background: Theme.warm; }
-                                lt := TouchArea {
-                                    moved => { if (self.pressed) { root.strip(s.id, clamp(self.mouse-x / self.width * 1.5, 0, 1.5), s.mute, s.solo); } }
-                                    clicked => { root.strip(s.id, clamp(self.mouse-x / self.width * 1.5, 0, 1.5), s.mute, s.solo); }
-                                }
-                            }
-                            Button { label: "M"; active: s.mute; clicked => { root.strip(s.id, s.level, !s.mute, s.solo); } }
-                            Button { label: "S"; active: s.solo; clicked => { root.strip(s.id, s.level, s.mute, !s.solo); } }
-                            Button { label: "Open"; clicked => { root.show(s.id); screen = 1; } }
-                            Button { label: "Close"; clicked => { root.close-app(s.id); } }
-                        }
-                    }
-                    Rectangle {
-                        height: 64px;
-                        border-radius: Theme.radius;
-                        background: Theme.panel;
-                        HorizontalLayout {
-                            padding: 12px;
-                            spacing: 12px;
-                            Text { text: "Master"; color: Theme.text; font-size: 20px; width: 240px; vertical-alignment: center; }
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                border-radius: 6px;
-                                background: Theme.line;
-                                Rectangle { x: 0; width: parent.width * clamp(master / 1.5, 0, 1); border-radius: 6px; background: Theme.warm; }
-                                mt := TouchArea {
-                                    moved => { if (self.pressed) { root.master-level(clamp(self.mouse-x / self.width * 1.5, 0, 1.5)); } }
-                                    clicked => { root.master-level(clamp(self.mouse-x / self.width * 1.5, 0, 1.5)); }
-                                }
-                            }
-                        }
-                    }
-                    Rectangle { vertical-stretch: 1; }
-                }
-
                 if screen == 3: VerticalLayout {
                     padding: 16px;
                     spacing: 12px;
@@ -321,6 +385,59 @@ export component ShellWindow inherits Window {
                     Text { text: status; color: Theme.dim; font-size: 16px; wrap: word-wrap; }
                     Text { text: "Keyboard: A W S E D F T G Y H U J K play notes, Z and X change octave."; color: Theme.dim; font-size: 16px; wrap: word-wrap; }
                     Rectangle { vertical-stretch: 1; }
+                }
+
+                // Picker: sounds for a new slot or a new engine, effects for inserts.
+                if picker-mode != 0: Rectangle {
+                    background: Theme.bg;
+                    property <[TileItem]> choices: picker-mode == 3 ? effects : synths;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+                        HorizontalLayout {
+                            height: 56px;
+                            spacing: 12px;
+                            Text {
+                                text: picker-mode == 1 ? "Add a sound" : picker-mode == 2 ? "Choose an engine" : "Add an effect";
+                                color: Theme.text; font-size: 24px; vertical-alignment: center;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Button { label: "Cancel"; width: 120px; clicked => { picker-mode = 0; } }
+                        }
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                spacing: 10px;
+                                for row in Math.ceil(choices.length / 4): HorizontalLayout {
+                                    spacing: 10px;
+                                    for col in 4: Rectangle {
+                                        property <int> i: row * 4 + col;
+                                        height: 72px;
+                                        horizontal-stretch: 1;
+                                        border-radius: Theme.radius;
+                                        background: i < choices.length ? (t.pressed ? Theme.line : Theme.panel) : transparent;
+                                        border-width: i < choices.length ? 1px : 0px;
+                                        border-color: Theme.line;
+                                        if i < choices.length: Text {
+                                            x: 14px;
+                                            width: parent.width - 28px;
+                                            text: choices[i].title; color: Theme.text; font-size: 18px;
+                                            vertical-alignment: center; overflow: elide;
+                                        }
+                                        t := TouchArea {
+                                            enabled: i < choices.length;
+                                            clicked => {
+                                                if (picker-mode == 1) { root.add-slot(choices[i].id, choices[i].release); }
+                                                if (picker-mode == 2) { root.swap(picker-slot, choices[i].id, choices[i].release); }
+                                                if (picker-mode == 3) { root.add-insert(picker-slot, choices[i].id, choices[i].release); }
+                                                picker-mode = 0;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Corner menu replaces the old bottom soft-key bar.
@@ -336,9 +453,8 @@ export component ShellWindow inherits Window {
                     menu := VerticalLayout {
                         padding: 10px;
                         spacing: 8px;
-                        Button { label: "Home"; active: screen == 0; clicked => { screen = 0; menu-open = false; root.home(); } }
+                        Button { label: "Rack"; active: screen == 0; clicked => { screen = 0; menu-open = false; } }
                         Button { label: app-open ? app-title : "App"; active: screen == 1; clicked => { screen = 1; menu-open = false; } }
-                        Button { label: "Mixer"; active: screen == 2; clicked => { screen = 2; menu-open = false; } }
                         Button { label: "Settings"; active: screen == 3; clicked => { screen = 3; menu-open = false; } }
                         Button { label: "All notes off"; clicked => { root.all-off(); menu-open = false; } }
                     }

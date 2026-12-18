@@ -1,4 +1,4 @@
-//! Hardware MIDI in. Notes on any channel play the focused app, the same as
+//! Hardware MIDI in. Notes on any channel play the selected slots, the same as
 //! the pads. Running on midir's own thread; it only forwards commands.
 use crate::worker::Command;
 use std::sync::mpsc::Sender;

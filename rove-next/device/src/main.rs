@@ -15,7 +15,7 @@ mod ui_run;
 
 struct Args {
     store: PathBuf,
-    app: Option<(String, u32)>,
+    apps: Vec<(String, u32)>,
     headless: bool,
     seconds: u64,
     no_audio: bool,
@@ -24,7 +24,7 @@ struct Args {
 fn parse() -> Result<Args, String> {
     let mut args = Args {
         store: catalog::default_store(),
-        app: Some(("rove_analog".into(), 1)),
+        apps: vec![("rove_analog".into(), 1), ("rove_fm_keys".into(), 1)],
         headless: !cfg!(feature = "ui"),
         seconds: 0,
         no_audio: !cfg!(feature = "hardware"),
@@ -34,12 +34,14 @@ fn parse() -> Result<Args, String> {
         match arg.as_str() {
             "--store" => args.store = it.next().ok_or("--store needs a folder")?.into(),
             "--app" => {
-                let value = it.next().ok_or("--app needs ID or ID:RELEASE")?;
-                args.app = match value.split_once(':') {
-                    _ if value == "none" => None,
-                    Some((id, r)) => Some((id.into(), r.parse().map_err(|_| "bad release")?)),
-                    None => Some((value, 1)),
-                };
+                let value = it.next().ok_or("--app needs ID[:RELEASE][,ID...]")?;
+                args.apps.clear();
+                for item in value.split(',').filter(|v| *v != "none" && !v.is_empty()) {
+                    args.apps.push(match item.split_once(':') {
+                        Some((id, r)) => (id.into(), r.parse().map_err(|_| "bad release")?),
+                        None => (item.into(), 1),
+                    });
+                }
             }
             "--headless" => args.headless = true,
             "--no-audio" => args.no_audio = true,
@@ -51,8 +53,8 @@ fn parse() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "rove-device [--app ID[:RELEASE]|none] [--store DIR] [--no-audio] [--headless [--seconds N]]\n\
-                     Default app: rove_analog. Store: {}",
+                    "rove-device [--app ID[:RELEASE][,ID...]|none] [--store DIR] [--no-audio] [--headless [--seconds N]]\n\
+                     Default Rack: rove_analog, rove_fm_keys. Store: {}",
                     catalog::default_store().display()
                 );
                 std::process::exit(0);
@@ -81,7 +83,7 @@ fn run() -> Result<(), String> {
         Options {
             store: args.store.clone(),
             seed_from: Some(catalog::bundled_dir()),
-            start_app: args.app.clone(),
+            start_apps: args.apps.clone(),
         },
         producer,
         Arc::clone(&counters),

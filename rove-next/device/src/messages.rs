@@ -4,13 +4,46 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 
 #[derive(Clone, Debug)]
 pub enum Command {
-    Launch {
+    /// Add a sound source to a new Rack slot and select it.
+    AddSlot {
         id: String,
         release: u32,
     },
+    /// Select a slot: the pads play it and the app screen shows it.
+    Select(usize),
+    RemoveSlot(usize),
+    /// Replace a slot's engine, keeping its effects and mix.
+    Swap {
+        slot: usize,
+        id: String,
+        release: u32,
+    },
+    AddInsert {
+        slot: usize,
+        id: String,
+        release: u32,
+    },
+    RemoveInsert {
+        slot: usize,
+        position: usize,
+    },
+    /// One of a slot's Rack macros, normalized 0..1.
+    Macro {
+        slot: usize,
+        index: usize,
+        value: f32,
+    },
+    SlotMix {
+        slot: usize,
+        level: f32,
+        mute: bool,
+    },
+    Link {
+        slot: usize,
+        linked: bool,
+    },
+    /// Show any instance (a slot's effect, say) on the full-app screen.
     Show(Id),
-    Home,
-    Close(Id),
     /// Slot in the visible encoder bank of the focused app, normalized 0..1.
     Control {
         slot: usize,
@@ -19,7 +52,7 @@ pub enum Command {
     Page(usize),
     Bank(usize),
     Action(String),
-    /// Pads and MIDI play the focused app.
+    /// Pads and MIDI play the selected slot and every linked slot.
     NoteOn {
         key: u8,
         velocity: u8,
@@ -28,12 +61,6 @@ pub enum Command {
         key: u8,
     },
     AllNotesOff,
-    Strip {
-        id: Id,
-        level: f32,
-        mute: bool,
-        solo: bool,
-    },
     Master(f32),
     Quit,
 }
@@ -44,18 +71,28 @@ pub struct Tile {
     pub release: u32,
     pub title: String,
     pub icon: String,
+    /// "synth" sources fill slots, "effect" goes into a slot's inserts and
+    /// "modulator" makes control signals only.
+    pub kind: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct StripView {
+pub struct InsertView {
     pub id: Id,
     pub title: String,
-    pub running: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SlotView {
+    pub source: Id,
+    pub title: String,
+    pub macros: Vec<ControlSlot>,
+    pub inserts: Vec<InsertView>,
     pub level: f32,
     pub mute: bool,
-    pub solo: bool,
+    pub linked: bool,
+    pub selected: bool,
     pub peak: f32,
-    pub focused: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -80,7 +117,7 @@ pub struct AppView {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Snapshot {
     pub catalog: Vec<Tile>,
-    pub strips: Vec<StripView>,
+    pub slots: Vec<SlotView>,
     pub master: f32,
     pub app: Option<AppView>,
     pub blocks: u64,

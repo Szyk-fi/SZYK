@@ -1,7 +1,7 @@
 //! Render worker: the only owner of the persistent host on the device.
 pub use crate::handle::WorkerHandle;
 pub use crate::messages::*;
-use crate::{catalog, BLOCK};
+use crate::{catalog, rack::Rack, BLOCK};
 use rove_runtime::{
     app_host::{Host, Id},
     builtins,
@@ -22,8 +22,9 @@ const DEADLINE: Duration = Duration::from_micros(2_667);
 pub struct Options {
     pub store: PathBuf,
     pub seed_from: Option<PathBuf>,
-    /// Launched and focused at start, e.g. ("rove_analog", 1).
-    pub start_app: Option<(String, u32)>,
+    /// Rack slots added at start, e.g. ("rove_analog", 1). The first is
+    /// selected.
+    pub start_apps: Vec<(String, u32)>,
 }
 
 pub struct Worker {
@@ -31,7 +32,9 @@ pub struct Worker {
     store: Store,
     host: Host,
     shell: Shell,
-    held: [Option<Id>; 128],
+    rack: Rack,
+    /// (key, instance) for every note a pad or MIDI key is holding.
+    held: Vec<(u8, Id)>,
     snapshot: Snapshot,
     error: Option<String>,
 }
@@ -59,16 +62,20 @@ impl Worker {
             store,
             host,
             shell: Shell::new(Orientation::Landscape),
-            held: [None; 128],
+            rack: Rack::default(),
+            held: Vec::with_capacity(64),
             snapshot: Snapshot::default(),
             error,
         };
         worker.snapshot.catalog = worker.catalog();
-        if let Some((id, release)) = &options.start_app {
-            worker.apply(Command::Launch {
+        for (id, release) in &options.start_apps {
+            worker.apply(Command::AddSlot {
                 id: id.clone(),
                 release: *release,
             });
+        }
+        if !options.start_apps.is_empty() {
+            worker.apply(Command::Select(0));
         }
         Ok(worker)
     }
@@ -84,6 +91,7 @@ impl Worker {
                         release: p.release(),
                         title: p.title().to_string(),
                         icon: format!("{:?}", p.icon()).to_lowercase(),
+                        kind: crate::view::kind(p.icon()).into(),
                     })
                     .collect()
             })
@@ -91,15 +99,102 @@ impl Worker {
     }
 
     fn release_held(&mut self, only: Option<Id>) {
-        for key in 0..128u8 {
-            let slot = &mut self.held[usize::from(key)];
-            if let Some(id) = *slot {
-                if only.is_none_or(|o| o == id) {
-                    let _ = self.host.note(id, NoteEvent::Off { channel: 0, key });
-                    *slot = None;
-                }
+        let host = &mut self.host;
+        self.held.retain(|&(key, id)| {
+            if only.is_none_or(|o| o == id) {
+                let _ = host.note(id, NoteEvent::Off { channel: 0, key });
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    fn release_closed(&mut self, closed: &[Id]) {
+        for &id in closed {
+            self.release_held(Some(id));
+        }
+    }
+
+    /// The full-app screen follows the selected slot.
+    fn show_selected(&mut self) {
+        if let Some(id) = self.rack.selected_source() {
+            let _ = self.shell.show(&mut self.host, id);
+        } else {
+            self.shell.home(&mut self.host);
+        }
+    }
+
+    fn note_on(&mut self, key: u8, velocity: u8) -> Result<(), String> {
+        if key >= 128 || velocity == 0 {
+            return Ok(());
+        }
+        // A retrigger releases the key's previous owners first.
+        let stale: Vec<Id> = self
+            .held
+            .iter()
+            .filter(|h| h.0 == key)
+            .map(|h| h.1)
+            .collect();
+        for id in stale {
+            let _ = self.host.note(id, NoteEvent::Off { channel: 0, key });
+        }
+        self.held.retain(|h| h.0 != key);
+        let event = NoteEvent::On {
+            channel: 0,
+            key,
+            velocity: velocity.min(127),
+        };
+        let players: Vec<Id> = self.rack.players().collect();
+        let mut result = Ok(());
+        for id in players {
+            match self.host.note(id, event) {
+                Ok(()) => self.held.push((key, id)),
+                Err(e) => result = Err(format!("note: {e:?}")),
             }
         }
+        result
+    }
+
+    fn rack_command(&mut self, command: Command) -> Result<(), String> {
+        let (host, r, store) = (&mut self.host, &self.registry, &self.store);
+        match command {
+            Command::AddSlot { id, release } => {
+                self.rack.add(host, r, store, &id, release)?;
+                self.show_selected();
+            }
+            Command::Select(slot) => {
+                self.rack.select(slot)?;
+                self.show_selected();
+            }
+            Command::RemoveSlot(slot) => {
+                let closed = self.rack.remove(host, slot)?;
+                self.release_closed(&closed);
+                self.show_selected();
+            }
+            Command::Swap { slot, id, release } => {
+                let old = self.rack.swap(host, r, store, slot, &id, release)?;
+                self.release_closed(&[old]);
+                self.show_selected();
+            }
+            Command::AddInsert { slot, id, release } => {
+                let result = self.rack.insert(host, r, store, slot, &id, release);
+                // Launching moves focus; keep the screen on the slot.
+                self.show_selected();
+                result?;
+            }
+            Command::RemoveInsert { slot, position } => {
+                self.rack.remove_insert(host, slot, position)?;
+                self.show_selected();
+            }
+            Command::Macro { slot, index, value } => {
+                self.rack.set_macro(host, r, slot, index, value)?;
+            }
+            Command::SlotMix { slot, level, mute } => self.rack.mix(host, slot, level, mute)?,
+            Command::Link { slot, linked } => self.rack.link(slot, linked)?,
+            _ => {}
+        }
+        Ok(())
     }
 
     /// Apply one command. Errors are kept for the UI rather than stopping audio.
@@ -107,23 +202,10 @@ impl Worker {
         let r = &self.registry;
         let result: Result<(), String> = match command {
             Command::Quit => return false,
-            Command::Launch { id, release } => self
-                .host
-                .launch(r, &self.store, &id, release)
-                .map(|_| ())
-                .map_err(|e| format!("launch {id}: {e:?}")),
             Command::Show(id) => self
                 .shell
                 .show(&mut self.host, id)
                 .map_err(|e| format!("{e:?}")),
-            Command::Home => {
-                self.shell.home(&mut self.host);
-                Ok(())
-            }
-            Command::Close(id) => {
-                self.release_held(Some(id));
-                self.host.close(id).map_err(|e| format!("{e:?}"))
-            }
             Command::Control { slot, value } => self
                 .shell
                 .snapshot(&self.host)
@@ -147,50 +229,29 @@ impl Worker {
                 .snapshot(&self.host)
                 .and_then(|v| self.shell.action(&mut self.host, r, v.generation, &action))
                 .map_err(|e| format!("{e:?}")),
-            Command::NoteOn { key, velocity } => match self.host.focus() {
-                Some(id) if key < 128 && velocity > 0 => {
-                    // A retrigger on another app releases the old owner first.
-                    if let Some(old) = self.held[usize::from(key)].take() {
-                        let _ = self.host.note(old, NoteEvent::Off { channel: 0, key });
-                    }
-                    let event = NoteEvent::On {
-                        channel: 0,
-                        key,
-                        velocity: velocity.min(127),
-                    };
-                    let outcome = self.host.note(id, event);
-                    if outcome.is_ok() {
-                        self.held[usize::from(key)] = Some(id);
-                    }
-                    outcome.map_err(|e| format!("note: {e:?}"))
-                }
-                _ => Ok(()),
-            },
+            Command::NoteOn { key, velocity } => self.note_on(key, velocity),
             Command::NoteOff { key } => {
-                // Release goes to whichever app took the note on, even if
-                // focus moved while the pad was held.
-                if let Some(id) = self.held.get_mut(usize::from(key)).and_then(Option::take) {
-                    let _ = self.host.note(id, NoteEvent::Off { channel: 0, key });
-                }
+                // Release goes to whichever apps took the note on, even if
+                // the selection moved while the pad was held.
+                let host = &mut self.host;
+                self.held.retain(|&(k, id)| {
+                    if k == key {
+                        let _ = host.note(id, NoteEvent::Off { channel: 0, key });
+                    }
+                    k != key
+                });
                 Ok(())
             }
             Command::AllNotesOff => {
                 self.release_held(None);
                 Ok(())
             }
-            Command::Strip {
-                id,
-                level,
-                mute,
-                solo,
-            } => self
-                .host
-                .strip(id, level, mute, solo)
-                .map_err(|e| format!("{e:?}")),
             Command::Master(level) => self.host.master(level).map_err(|e| format!("{e:?}")),
+            rack => self.rack_command(rack),
         };
-        if let Err(message) = result {
-            self.error = Some(message);
+        match result {
+            Err(message) => self.error = Some(message),
+            Ok(()) => self.error = None,
         }
         true
     }
@@ -214,23 +275,7 @@ impl Worker {
     }
 
     pub fn snapshot(&mut self) -> Snapshot {
-        let focus = self.host.focus();
-        self.snapshot.strips = self
-            .host
-            .instances()
-            .map(
-                |(id, package, running, level, mute, solo, peak)| StripView {
-                    id,
-                    title: package.title().to_string(),
-                    running,
-                    level,
-                    mute,
-                    solo,
-                    peak,
-                    focused: focus == Some(id),
-                },
-            )
-            .collect();
+        self.snapshot.slots = crate::view::slots(&self.host, &self.rack);
         self.snapshot.master = self.host.master_level();
         self.snapshot.app = self.shell.snapshot(&self.host).ok().map(|v| {
             let banks = v.bank_count();
@@ -246,7 +291,7 @@ impl Worker {
                     .iter()
                     .map(|c| ControlSlot {
                         label: c.label.to_string(),
-                        value: format_value(c.value, c.unit),
+                        value: crate::view::format_value(c.value, c.unit),
                         normalized: c.normalized,
                     })
                     .collect(),
@@ -255,19 +300,5 @@ impl Worker {
         });
         self.snapshot.error = self.error.clone();
         self.snapshot.clone()
-    }
-}
-
-fn format_value(value: f32, unit: &str) -> String {
-    let number = if value.abs() >= 100.0 {
-        format!("{value:.0}")
-    } else if value.abs() >= 10.0 {
-        format!("{value:.1}")
-    } else {
-        format!("{value:.2}")
-    };
-    match unit {
-        "" | "normalized" | "ratio" | "linear" => number,
-        unit => format!("{number} {unit}"),
     }
 }

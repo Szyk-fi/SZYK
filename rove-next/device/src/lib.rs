@@ -19,6 +19,8 @@ pub mod catalog;
 mod handle;
 pub mod messages;
 pub mod null_output;
+pub mod rack;
+mod view;
 pub mod worker;
 
 #[cfg(feature = "hardware")]
@@ -26,7 +28,7 @@ pub mod audio;
 #[cfg(feature = "hardware")]
 pub mod midi;
 
-pub use worker::{Command, Snapshot, StripView, Worker, WorkerHandle};
+pub use worker::{Command, SlotView, Snapshot, Worker, WorkerHandle};
 
 /// Fixed engine contract from ARCHITECTURE.md.
 pub const SAMPLE_RATE: u32 = 48_000;
