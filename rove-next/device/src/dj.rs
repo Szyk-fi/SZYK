@@ -1,11 +1,10 @@
 //! The DJ screen's side of the worker: the music library, loading tracks
 //! off the render thread, and what each deck shows (waveforms, times).
 //! The audio itself is the `dj` app in the open set (rove-audio dj).
-use crate::{messages::DeckView, space::Space};
+use crate::{decode, messages::DeckView, space::Space};
 use rove_runtime::{
     app_host::{Host, Id},
     dj_app::{self, dj},
-    track_file,
 };
 use rove_sdk::media::Track;
 use std::{
@@ -41,7 +40,7 @@ pub fn music_dir() -> PathBuf {
 }
 
 /// Playable files under `dir`, two folders deep, sorted by name: (title,
-/// path). WAV only until a decoder for compressed formats is added.
+/// path). Every type `decode` reads: WAV, MP3, AAC/M4A, ALAC, FLAC, AIFF, Ogg.
 pub fn library(dir: &Path) -> Vec<(String, PathBuf)> {
     fn walk(dir: &Path, depth: u8, out: &mut Vec<(String, PathBuf)>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -51,10 +50,7 @@ pub fn library(dir: &Path) -> Vec<(String, PathBuf)> {
             let path = entry.path();
             if path.is_dir() && depth > 0 {
                 walk(&path, depth - 1, out);
-            } else if path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
-            {
+            } else if decode::playable(&path) {
                 let title = path
                     .file_stem()
                     .map(|s| s.to_string_lossy().into_owned())
@@ -119,8 +115,8 @@ impl Decks {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
         std::thread::spawn(move || {
-            let result = track_file::read(&path)
-                .map_err(|e| format!("{title}: {e:?}"))
+            let result = decode::read(&path)
+                .map_err(|e| format!("{title}: {e}"))
                 .map(|track| {
                     let fine = peaks(&track);
                     (Arc::new(track), fine)

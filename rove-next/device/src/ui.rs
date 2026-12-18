@@ -1387,7 +1387,7 @@ export component ShellWindow inherits Window {
                                     Text { text: "Load deck " + (load-deck == 0 ? "A" : "B"); color: Theme.text; font-size: 18px; vertical-alignment: center; horizontal-stretch: 1; }
                                     Button { label: "Close"; clicked => { load-deck = -1; } }
                                 }
-                                if library.length == 0: Text { text: "No WAV files in " + music-dir + ". Put tracks there, or set ROVE_MUSIC to your music folder."; color: Theme.dim; font-size: 14px; wrap: word-wrap; }
+                                if library.length == 0: Text { text: "No music files (MP3, M4A, FLAC, WAV, AIFF, OGG) in " + music-dir + ". Put tracks there, or set ROVE_MUSIC to your music folder."; color: Theme.dim; font-size: 14px; wrap: word-wrap; }
                                 ScrollView {
                                     vertical-stretch: 1;
                                     VerticalLayout {
