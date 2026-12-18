@@ -33,7 +33,11 @@ pub mod floating_oscillator;
 pub mod modulators;
 pub mod phase;
 pub mod phase_sync;
+pub mod shelf;
+pub mod slew;
 pub mod sources;
+pub mod table_gen;
+pub mod tract_profile;
 pub mod vocal;
 
 #[cfg(test)]
