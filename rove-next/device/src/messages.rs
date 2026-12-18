@@ -74,6 +74,8 @@ pub struct Tile {
     /// "synth" sources fill slots, "effect" goes into a slot's inserts and
     /// "modulator" makes control signals only.
     pub kind: String,
+    /// Picker group, see `category::of`.
+    pub category: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

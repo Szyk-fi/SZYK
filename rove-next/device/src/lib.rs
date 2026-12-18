@@ -16,6 +16,7 @@
 //! frames at 48 kHz. It is a development default, not a measured target
 //! figure; RK3588 tuning has to be done on the board.
 pub mod catalog;
+pub mod category;
 mod handle;
 pub mod messages;
 pub mod null_output;

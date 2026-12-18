@@ -93,7 +93,7 @@ fn an_effect_sits_in_series_and_removing_it_restores_the_dry_path() {
     // The app screen stays on the slot's source, not the new effect.
     assert_eq!(
         snap.app.as_ref().map(|a| a.title.as_str()),
-        Some("ROVE Analog")
+        Some("Analog")
     );
     w.apply(Command::NoteOn {
         key: 60,
@@ -172,7 +172,7 @@ fn changing_the_engine_keeps_the_slots_effects_and_mix() {
         },
     );
     let slot = &snap.slots[0];
-    assert_ne!(slot.title, "ROVE Analog");
+    assert_ne!(slot.title, "Analog");
     assert_eq!(slot.inserts.len(), 1);
     assert!((slot.level - 0.7).abs() < 1e-6);
     w.apply(Command::NoteOn {
@@ -235,7 +235,7 @@ fn removing_a_slot_releases_its_notes_and_keeps_a_selection() {
     let snap = ok(&mut w, Command::RemoveSlot(1));
     assert_eq!(snap.slots.len(), 1);
     assert!(snap.slots[0].selected);
-    assert_eq!(snap.app.map(|a| a.title), Some("ROVE Analog".into()));
+    assert_eq!(snap.app.map(|a| a.title), Some("Analog".into()));
     let snap = ok(&mut w, Command::RemoveSlot(0));
     assert!(snap.slots.is_empty() && snap.app.is_none());
 }
@@ -260,7 +260,7 @@ fn a_slot_built_from_blocks_plays_and_shows_the_patchs_macro_names() {
     let mut w = worker("blocks");
     let snap = add(&mut w, "rove_analog_blocks");
     let slot = &snap.slots[1];
-    assert_eq!(slot.title, "ROVE Analog Blocks");
+    assert_eq!(slot.title, "Analog Blocks");
     let labels: Vec<&str> = slot.macros.iter().map(|m| m.label.as_str()).collect();
     assert_eq!(labels, ["Harmonics", "Timbre", "Morph", "Gain"]);
     w.apply(Command::NoteOn {
@@ -268,4 +268,35 @@ fn a_slot_built_from_blocks_plays_and_shows_the_patchs_macro_names() {
         velocity: 110,
     });
     assert!(peak(&mut w, 40) > 0.01);
+}
+
+#[test]
+fn the_picker_lists_each_sound_once_by_function_in_named_groups() {
+    let snap = worker("groups").snapshot();
+    let sounds: Vec<_> = snap.catalog.iter().filter(|t| t.kind == "synth").collect();
+    assert!(sounds.iter().all(|t| !t.title.starts_with("ROVE")));
+    assert!(
+        sounds.iter().all(|t| t.category != "Other"),
+        "ungrouped sound"
+    );
+    let modal = sounds.iter().filter(|t| t.id == "rove_modal").count();
+    assert_eq!(modal, 1, "only the newest release is listed");
+    let group = |id: &str| {
+        snap.catalog
+            .iter()
+            .find(|t| t.id == id)
+            .map(|t| t.category.clone())
+    };
+    assert_eq!(group("rove_bass_drum").as_deref(), Some("Drums"));
+    assert_eq!(group("classic_sub").as_deref(), Some("Block patches"));
+    assert_eq!(group("stereo_delay").as_deref(), Some("Delay & Space"));
+    let ranks: Vec<_> = sounds
+        .iter()
+        .map(|t| {
+            rove_device::category::groups("synth")
+                .iter()
+                .position(|g| *g == t.category)
+        })
+        .collect();
+    assert!(ranks.windows(2).all(|w| w[0] <= w[1]), "grouped in order");
 }

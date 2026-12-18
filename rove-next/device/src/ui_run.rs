@@ -13,20 +13,42 @@ fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
 }
 
-fn tiles(catalog: &[Tile], kind: &str) -> ModelRc<TileItem> {
-    model(
+/// Fill the picker from the catalog: groups that have something for the
+/// picker's kind (with "All" first) and the rows of the chosen group.
+fn refresh_picker(window: &ShellWindow, catalog: &[Tile]) {
+    let kind = if window.get_picker_mode() == 3 {
+        "effect"
+    } else {
+        "synth"
+    };
+    let groups: Vec<&str> = rove_device::category::groups(kind)
+        .into_iter()
+        .filter(|g| catalog.iter().any(|t| t.kind == kind && t.category == *g))
+        .collect();
+    let chosen = usize::try_from(window.get_picker_category())
+        .ok()
+        .and_then(|n| n.checked_sub(1))
+        .and_then(|n| groups.get(n).copied());
+    window.set_categories(model(
+        std::iter::once("All")
+            .chain(groups.iter().copied())
+            .map(SharedString::from)
+            .collect(),
+    ));
+    window.set_choices(model(
         catalog
             .iter()
-            .filter(|t| t.kind == kind)
+            .filter(|t| t.kind == kind && chosen.is_none_or(|g| t.category == g))
             .map(|t| TileItem {
                 id: t.id.as_str().into(),
                 release: i32::try_from(t.release).unwrap_or(i32::MAX),
                 title: t.title.as_str().into(),
                 icon: t.icon.as_str().into(),
                 kind: t.kind.as_str().into(),
+                category: t.category.as_str().into(),
             })
             .collect(),
-    )
+    ));
 }
 
 fn controls(items: &[ControlSlot]) -> ModelRc<ControlItem> {
@@ -43,8 +65,7 @@ fn controls(items: &[ControlSlot]) -> ModelRc<ControlItem> {
 }
 
 fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
-    window.set_synths(tiles(&s.catalog, "synth"));
-    window.set_effects(tiles(&s.catalog, "effect"));
+    refresh_picker(window, &s.catalog);
     window.set_slots(model(
         s.slots
             .iter()
@@ -68,6 +89,9 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
             })
             .collect(),
     ));
+    if let Some(i) = s.slots.iter().position(|x| x.selected) {
+        window.set_rack_index(i32::try_from(i).unwrap_or(0));
+    }
     window.set_master(s.master);
     match &s.app {
         Some(app) => {
@@ -180,6 +204,14 @@ pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
     {
         let w = Rc::clone(&worker);
         window.on_all_off(move || w.send(Command::AllNotesOff));
+    }
+    {
+        let (w, weak) = (Rc::clone(&worker), window.as_weak());
+        window.on_filter(move || {
+            if let Some(win) = weak.upgrade() {
+                refresh_picker(&win, &w.snapshot().catalog);
+            }
+        });
     }
     let held_keys = Rc::new(RefCell::new([None::<u8>; 13]));
     {

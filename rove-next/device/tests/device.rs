@@ -45,14 +45,24 @@ fn first_start_installs_every_bundled_cartridge_once() {
     let opts = options("seed");
     let mut worker = Worker::new(&opts).expect("worker");
     let snap = worker.snapshot();
-    let bundled = std::fs::read_dir(catalog::bundled_dir())
+    // Every bundled cartridge is installed and offered; a cartridge shipped
+    // in two releases is listed once, as its newest.
+    let mut bundled: Vec<String> = std::fs::read_dir(catalog::bundled_dir())
         .expect("bundled")
-        .filter(|e| {
-            e.as_ref()
-                .is_ok_and(|e| e.path().extension().is_some_and(|x| x == "roveapp"))
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "roveapp"))
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .filter_map(|text| {
+            text.lines()
+                .find_map(|l| l.strip_prefix("id ").map(str::to_string))
         })
-        .count();
-    assert_eq!(snap.catalog.len(), bundled);
+        .collect();
+    bundled.sort();
+    bundled.dedup();
+    let mut listed: Vec<String> = snap.catalog.iter().map(|t| t.id.clone()).collect();
+    listed.sort();
+    assert_eq!(listed, bundled);
     assert!(snap.error.is_none(), "{:?}", snap.error);
     // A second start finds everything already installed and changes nothing.
     drop(worker);
@@ -65,7 +75,7 @@ fn the_default_synth_opens_focused_and_its_controls_are_on_screen() {
     let mut worker = Worker::new(&options("focus")).expect("worker");
     let snap = worker.snapshot();
     let app = snap.app.expect("rove_analog should be focused at start");
-    assert_eq!(app.title, "ROVE Analog");
+    assert_eq!(app.title, "Analog");
     assert!(!app.controls.is_empty() && app.controls.len() <= 8);
     assert_eq!(snap.slots.len(), 1);
     assert!(snap.slots[0].selected);

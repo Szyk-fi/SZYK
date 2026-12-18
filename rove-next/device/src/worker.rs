@@ -80,22 +80,42 @@ impl Worker {
         Ok(worker)
     }
 
+    /// Newest release of each installed cartridge, grouped for the picker.
     fn catalog(&self) -> Vec<Tile> {
-        self.store
-            .list(&self.registry)
-            .map(|packages| {
-                packages
-                    .iter()
-                    .map(|p| Tile {
-                        id: p.id().to_string(),
-                        release: p.release(),
-                        title: p.title().to_string(),
-                        icon: format!("{:?}", p.icon()).to_lowercase(),
-                        kind: crate::view::kind(p.icon()).into(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+        let Ok(packages) = self.store.list(&self.registry) else {
+            return Vec::new();
+        };
+        let mut tiles: Vec<Tile> = Vec::new();
+        for p in &packages {
+            let kind = crate::view::kind(p.icon());
+            let tile = Tile {
+                id: p.id().to_string(),
+                release: p.release(),
+                title: crate::category::display_title(p.title()),
+                icon: format!("{:?}", p.icon()).to_lowercase(),
+                kind: kind.into(),
+                category: crate::category::of(p.engine(), kind).into(),
+            };
+            match tiles.iter_mut().find(|t| t.id == tile.id) {
+                Some(old) if old.release < tile.release => *old = tile,
+                Some(_) => {}
+                None => tiles.push(tile),
+            }
+        }
+        let rank = |t: &Tile| {
+            crate::category::groups(&t.kind)
+                .iter()
+                .position(|g| *g == t.category)
+                .unwrap_or(usize::MAX)
+        };
+        tiles.sort_by(|a, b| {
+            (a.kind.as_str(), rank(a), a.title.as_str()).cmp(&(
+                b.kind.as_str(),
+                rank(b),
+                b.title.as_str(),
+            ))
+        });
+        tiles
     }
 
     fn release_held(&mut self, only: Option<Id>) {
@@ -281,7 +301,7 @@ impl Worker {
             let banks = v.bank_count();
             AppView {
                 instance: v.instance,
-                title: v.tile.title.clone(),
+                title: crate::category::display_title(&v.tile.title),
                 pages: v.pages.iter().map(|p| p.title.clone()).collect(),
                 page: v.page,
                 bank: v.bank,

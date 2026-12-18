@@ -29,7 +29,7 @@ pub fn label(host: &Host, id: Id, key: &str, fallback: &str) -> String {
 fn title(host: &Host, id: Id) -> String {
     host.instances()
         .find(|i| i.0 == id)
-        .map(|(_, package, ..)| package.title().to_string())
+        .map(|(_, package, ..)| crate::category::display_title(package.title()))
         .unwrap_or_default()
 }
 
