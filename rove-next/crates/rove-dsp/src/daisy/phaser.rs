@@ -90,7 +90,9 @@ pub struct PhaserEngine<M> {
 
 impl<M: AsRef<[f32]> + AsMut<[f32]>> PhaserEngine<M> {
     pub fn new(mut memory: M, control: PhaserControl) -> Option<Self> {
-        if !(2..=16384).contains(&memory.as_ref().len()) || control.delay(-1.0) > memory.as_ref().len() as f64 {
+        if !(2..=16384).contains(&memory.as_ref().len())
+            || control.delay(-1.0) > memory.as_ref().len() as f64
+        {
             return None;
         }
         memory.as_mut().fill(0.0);

@@ -9,8 +9,22 @@ pub struct Spec {
     pub unit: &'static str,
 }
 
-const fn spec(id: &'static str, name: &'static str, min: f32, max: f32, default: f32, unit: &'static str) -> Spec {
-    Spec { id, name, min, max, default, unit }
+const fn spec(
+    id: &'static str,
+    name: &'static str,
+    min: f32,
+    max: f32,
+    default: f32,
+    unit: &'static str,
+) -> Spec {
+    Spec {
+        id,
+        name,
+        min,
+        max,
+        default,
+        unit,
+    }
 }
 
 macro_rules! define {

@@ -113,7 +113,9 @@ impl<M: AsRef<[f32]> + AsMut<[f32]>> FlangerEngine<M> {
         }
         let delay = 1.0 + c.base + self.phase * c.depth;
         let dry = finite_sample(input).clamp(-1.0, 1.0);
-        let wet = self.cursor.tick(self.memory.as_mut(), dry, delay, c.feedback)?;
+        let wet = self
+            .cursor
+            .tick(self.memory.as_mut(), dry, delay, c.feedback)?;
         Some(finite_sample((1.0 - c.mix) * dry + c.mix * wet))
     }
 }

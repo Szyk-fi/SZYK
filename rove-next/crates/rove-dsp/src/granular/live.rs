@@ -52,7 +52,8 @@ impl<M: AsRef<[f32]> + AsMut<[f32]>> CaptureEngine<M> {
         if age >= self.valid {
             return None;
         }
-        let index = (self.write + self.memory.as_ref().len() - 1 - age) % self.memory.as_ref().len();
+        let index =
+            (self.write + self.memory.as_ref().len() - 1 - age) % self.memory.as_ref().len();
         self.memory.as_ref().get(index).copied()
     }
 

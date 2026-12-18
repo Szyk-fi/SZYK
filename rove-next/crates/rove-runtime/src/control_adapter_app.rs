@@ -86,7 +86,10 @@ pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     for &(kind, descriptor) in ENTRIES {
         registry.register_signal(SignalEntry {
             descriptor,
-            ports: SignalPorts { inputs: kind.inputs(), outputs: kind.outputs() },
+            ports: SignalPorts {
+                inputs: kind.inputs(),
+                outputs: kind.outputs(),
+            },
             factory,
         })?;
     }

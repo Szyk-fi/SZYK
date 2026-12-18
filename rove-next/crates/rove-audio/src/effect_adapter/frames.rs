@@ -126,8 +126,7 @@ impl Editor {
             }
             Self::Delay(engine) => {
                 let spread = a.round() as usize;
-                let delays: [usize; BINS] =
-                    core::array::from_fn(|i| 1 + (spread - 1) * i / HOP);
+                let delays: [usize; BINS] = core::array::from_fn(|i| 1 + (spread - 1) * i / HOP);
                 let _ = engine.process(bins, &delays, b, 1.0);
             }
         }
@@ -155,7 +154,9 @@ impl Channel {
         let editor = &mut self.editor;
         if self
             .stft
-            .process(&self.input, &mut self.output, |bins| editor.edit(bins, p, rate))
+            .process(&self.input, &mut self.output, |bins| {
+                editor.edit(bins, p, rate)
+            })
             .is_none()
         {
             self.output.fill(0.0);
@@ -186,9 +187,7 @@ impl Frames {
             | Effect::PhaseHold
             | Effect::SpectralComp
             | Effect::HarmonicMask
-            | Effect::SpectralEcho => {
-                core::mem::size_of::<Self>() + 2 * Editor::heap_bytes(effect)
-            }
+            | Effect::SpectralEcho => core::mem::size_of::<Self>() + 2 * Editor::heap_bytes(effect),
             _ => 0,
         }
     }
