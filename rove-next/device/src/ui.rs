@@ -203,7 +203,7 @@ component SlotRow inherits Rectangle {
 }
 
 export component ShellWindow inherits Window {
-    title: "Device";
+    title: "ROVE";
     preferred-width: 1280px;
     preferred-height: 720px;
     background: Theme.bg;
