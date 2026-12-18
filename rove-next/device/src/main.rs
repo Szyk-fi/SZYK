@@ -70,6 +70,14 @@ fn parse() -> Result<Args, String> {
 }
 
 fn main() -> ExitCode {
+    // The shell is laid out in 960x540 logical px: at scale 2 that is the
+    // 7 inch panel's 1920x1080, pixel for pixel, on the device and on any
+    // desktop monitor. Set here, before any thread starts; an explicit
+    // SLINT_SCALE_FACTOR still wins (1.5 fits a 2560 px wide monitor).
+    #[cfg(feature = "ui")]
+    if std::env::var_os("SLINT_SCALE_FACTOR").is_none() {
+        std::env::set_var("SLINT_SCALE_FACTOR", "2");
+    }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

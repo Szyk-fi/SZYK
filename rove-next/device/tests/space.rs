@@ -390,7 +390,7 @@ fn every_bundled_app_says_what_it_is_for() {
 #[test]
 fn the_pads_take_the_colour_of_the_app_they_play_and_light_held_notes() {
     use rove_device::pads::{grid, DARK};
-    let mut w = worker("pads");
+    let mut w = worker("pad-lights");
     let analog = grid(&w.snapshot(), 48);
     // Analog is orange: red leads, blue trails; the root C is brighter.
     let c = analog[12];
