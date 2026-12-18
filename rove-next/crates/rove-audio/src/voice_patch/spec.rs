@@ -22,8 +22,8 @@
 //! ```
 //!
 //! A `wire` source is `voice.note|gate|velocity`, `macro.<id>`, a number, or
-//! `<block>.<output>`. Unwired inputs read 0. Wires may not form cycles; a
-//! feedback path needs an explicit delay block, which v1 does not offer yet.
+//! `<block>.<output>`. Unwired inputs read 0. Wires may not form cycles
+//! except through a `z1` block, which delays its input by one sample.
 use super::blocks::{Kind, MAX_INPUTS, MAX_OUTPUTS};
 use rove_graph::{compile, Edge};
 
@@ -69,6 +69,8 @@ pub struct Spec {
     pub out: [Source; 2],
     /// The envelope whose end frees the voice.
     pub end: usize,
+    /// One-sample delay blocks, run before and after the ordered blocks.
+    pub delays: Vec<usize>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -239,7 +241,13 @@ impl Spec {
                 return Err(Error::Duplicate(n));
             }
             *slot = from;
+            // A one-sample delay's output is known before the sample starts
+            // and its input is stored after, so neither side orders blocks.
+            let delayed = |b: usize| blocks.get(b).is_some_and(|b| b.kind == Kind::Z1);
             if let Source::Block { block: from, .. } = from {
+                if delayed(from) || delayed(block) {
+                    continue;
+                }
                 edges.push(Edge {
                     from,
                     to: block,
@@ -254,7 +262,11 @@ impl Spec {
             return Err(Error::Cycle);
         }
         debug_assert!(blocks.iter().all(|b| b.kind.outputs().len() <= MAX_OUTPUTS));
+        let delays = (0..blocks.len())
+            .filter(|&b| blocks[b].kind == Kind::Z1)
+            .collect();
         Ok(Self {
+            delays,
             voices,
             macros,
             blocks,

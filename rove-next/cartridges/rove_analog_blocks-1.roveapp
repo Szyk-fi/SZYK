@@ -58,10 +58,4 @@ control m2
 control m3
 control m0
 end
-page spare Spare
-control m4
-control m5
-control m6
-control m7
-end
 end-ui

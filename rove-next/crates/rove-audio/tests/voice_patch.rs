@@ -121,17 +121,63 @@ fn patches_with_mistakes_are_refused_before_they_reach_audio() {
 
 #[test]
 fn notes_and_rendering_do_not_allocate() {
-    let mut patch = VoicePatch::new(Spec::decode(ANALOG).expect("patch"));
-    patch.prepare(CONFIG).expect("prepare");
-    let (mut l, mut r) = ([0.0f32; 128], [0.0f32; 128]);
-    let measured = allocation_counter::measure(|| {
-        for key in 40..50 {
-            patch.note(on(key, 100));
+    for text in [ANALOG].into_iter().chain(EXAMPLES) {
+        let mut patch = VoicePatch::new(Spec::decode(text).expect("patch"));
+        patch.prepare(CONFIG).expect("prepare");
+        let (mut l, mut r) = ([0.0f32; 128], [0.0f32; 128]);
+        let measured = allocation_counter::measure(|| {
+            for key in 40..50 {
+                patch.note(on(key, 100));
+                patch.process(&mut l, &mut r);
+                patch.note(off(key));
+            }
+            patch.set_parameter(1, 0.2);
             patch.process(&mut l, &mut r);
-            patch.note(off(key));
+        });
+        assert_eq!(measured.count_total, 0);
+    }
+}
+
+const EXAMPLES: [&str; 2] = [
+    include_str!("../../../patches/classic_sub.patch"),
+    include_str!("../../../patches/feedback_va.patch"),
+];
+
+#[test]
+fn every_example_patch_plays_stays_finite_and_goes_quiet() {
+    for text in EXAMPLES {
+        let mut patch = VoicePatch::new(Spec::decode(text).expect("patch"));
+        for id in 0..4 {
+            assert!(patch.set_parameter(id, 0.6));
         }
-        patch.set_parameter(1, 0.2);
-        patch.process(&mut l, &mut r);
-    });
-    assert_eq!(measured.count_total, 0);
+        patch.prepare(CONFIG).expect("prepare");
+        patch.note(on(45, 110));
+        patch.note(on(57, 90));
+        let held = render(&mut patch, 60);
+        assert!(held.iter().all(|s| s.is_finite()));
+        let peak = held.iter().fold(0.0f32, |p, s| p.max(s.abs()));
+        assert!(peak > 0.01 && peak < 2.0, "peak {peak}");
+        patch.note(NoteEvent::AllNotesOff { channel: 0 });
+        render(&mut patch, 400);
+        assert_eq!(patch.active_voices(), 0);
+    }
+}
+
+#[test]
+fn a_one_sample_delay_closes_a_loop_that_is_otherwise_refused() {
+    let looped = "ROVE-PATCH 1\nvoices 1\nblock env adsr\nblock a add\nblock b mul\n\
+        wire voice.gate env.gate\nwire b.out a.a\nwire a.out b.a\nwire 0.5 b.b\n\
+        out a.out a.out\nend env\n";
+    assert_eq!(Spec::decode(looped), Err(Error::Cycle));
+    // With z1 in the loop, the output lags its input by exactly one sample.
+    let delayed = "ROVE-PATCH 1\nvoices 1\nblock env adsr\nblock d z1\n\
+        wire voice.gate env.gate\nwire voice.gate d.in\n\
+        out d.out voice.gate\nend env\n";
+    let mut patch = VoicePatch::new(Spec::decode(delayed).expect("z1"));
+    patch.prepare(CONFIG).expect("prepare");
+    patch.note(on(60, 100));
+    let (mut l, mut r) = ([0.0f32; 4], [0.0f32; 4]);
+    patch.process(&mut l, &mut r);
+    assert_eq!(r, [1.0; 4]);
+    assert_eq!(l, [0.0, 1.0, 1.0, 1.0]);
 }

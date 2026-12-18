@@ -17,12 +17,37 @@ fn setup(name: &str) -> (Registry, Store) {
     (registry, store)
 }
 
+const ALL: [&str; 3] = [
+    CARTRIDGE,
+    include_str!("../../../cartridges/classic_sub-1.roveapp"),
+    include_str!("../../../cartridges/feedback_va-1.roveapp"),
+];
+
 #[test]
-fn the_blocks_cartridge_decodes_and_reencodes_identically() {
+fn patch_cartridges_decode_reencode_and_show_only_the_macros_they_wire() {
     let registry = builtins::registry().expect("registry");
-    let package = rove_runtime::cartridge::Cartridge::decode(&registry, CARTRIDGE).expect("decode");
-    assert_eq!(package.encode(), CARTRIDGE);
-    assert_eq!(package.engine(), patch_app::ID);
+    for text in ALL {
+        let package = rove_runtime::cartridge::Cartridge::decode(&registry, text).expect("decode");
+        assert_eq!(package.encode(), text);
+        assert_eq!(package.engine(), patch_app::ID);
+        let mut shown: Vec<String> = package
+            .ui()
+            .expect("ui")
+            .pages()
+            .iter()
+            .flat_map(|p| p.controls.clone())
+            .collect();
+        let mut used: Vec<String> = patch_app::macro_labels(&package.launch())
+            .into_iter()
+            .map(|(k, _)| k.to_owned())
+            .collect();
+        shown.sort();
+        used.sort();
+        assert_eq!(shown, used, "{}", package.id());
+    }
+    // A page listing a slot the patch does not wire is refused.
+    let extra = CARTRIDGE.replace("control m0\nend", "control m0\ncontrol m5\nend");
+    assert!(rove_runtime::cartridge::Cartridge::decode(&registry, &extra).is_err());
 }
 
 #[test]

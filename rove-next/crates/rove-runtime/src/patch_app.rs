@@ -82,6 +82,17 @@ pub fn macro_labels(state: &State) -> Vec<(&'static str, String)> {
         .collect()
 }
 
+/// The control keys a patch actually wires, which are the ones its
+/// cartridge UI must show. `None` for any other engine.
+pub fn used_controls(state: &State) -> Option<std::collections::BTreeSet<String>> {
+    (state.descriptor().id == ID).then(|| {
+        macro_labels(state)
+            .into_iter()
+            .map(|(key, _)| key.to_owned())
+            .collect()
+    })
+}
+
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(Entry {
         descriptor: &DESCRIPTOR,

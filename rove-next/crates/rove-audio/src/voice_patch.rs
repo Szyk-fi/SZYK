@@ -192,6 +192,14 @@ impl Processor for VoicePatch {
             let macros: [f32; MAX_MACROS] =
                 core::array::from_fn(|i| (self.ramps[i].tick() + self.offsets[i]).clamp(0.0, 1.0));
             for voice in self.voices.iter_mut().filter(|v| v.active) {
+                for &index in &spec.delays {
+                    let value = voice.blocks.get(index).and_then(Block::delayed);
+                    if let (Some(value), Some(slot)) =
+                        (value, voice.signals.get_mut(index * MAX_OUTPUTS))
+                    {
+                        *slot = value;
+                    }
+                }
                 for &index in &spec.order {
                     let Some(def) = spec.blocks.get(index) else {
                         continue;
@@ -200,11 +208,20 @@ impl Processor for VoicePatch {
                         core::array::from_fn(|i| read(def.inputs[i], voice, &macros));
                     let mut out = [0.0; MAX_OUTPUTS];
                     if let Some(block) = voice.blocks.get_mut(index) {
-                        block.tick(&input, voice.strike, &mut out);
+                        block.tick(&input, voice.strike, self.rate, &mut out);
                     }
                     let base = index * MAX_OUTPUTS;
                     if let Some(slots) = voice.signals.get_mut(base..base + MAX_OUTPUTS) {
                         slots.copy_from_slice(&out);
+                    }
+                }
+                for &index in &spec.delays {
+                    let Some(def) = spec.blocks.get(index) else {
+                        continue;
+                    };
+                    let value = read(def.inputs[0], voice, &macros);
+                    if let Some(block) = voice.blocks.get_mut(index) {
+                        block.store(value);
                     }
                 }
                 voice.strike = false;
