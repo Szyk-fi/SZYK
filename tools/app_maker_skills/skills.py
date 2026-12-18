@@ -329,6 +329,9 @@ def notes(skill: dict, limit: int = 3500) -> str:
 
 
 def status(path: str, **kw):
+    # The terminal shows the same progress, so a long run never looks stuck.
+    step = f" {kw['done']}/{kw['total']}" if kw.get("total") else ""
+    print(f"{kw.get('phrase', '')}: {kw.get('stage', '')}{step}", file=sys.stderr, flush=True)
     with open(os.path.join(path, "status.json"), "w") as fh:
         json.dump({"updated": _dt.datetime.now().isoformat(timespec="seconds"), **kw}, fh)
 
