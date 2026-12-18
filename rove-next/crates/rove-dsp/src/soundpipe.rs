@@ -23,7 +23,10 @@
 //! Pinned Soundpipe modules/samphold.c and modules/port.c.
 //! Coefficient preparation stays outside the sample-domain no_std library.
 pub mod envelopes;
+pub mod segments;
 pub mod sequence;
+pub mod signal_math;
+pub mod timing;
 
 use crate::finite_sample;
 
