@@ -12,11 +12,36 @@ like `cartridges/rove_analog_blocks-1.roveapp`. The patch names up to eight
 macros; the descriptor's slots `m0`..`m7` take those names on screen, and
 the cartridge UI shows exactly the slots the patch wires.
 
-Make a cartridge from a patch:
+Tools (`cargo run -p rove-runtime -- patch ...`):
 
 ```sh
-python3 tools/patch_cartridge.py patches/classic_sub.patch classic_sub "Classic Sub" ice 0=0.45 > cartridges/classic_sub-1.roveapp
+cargo run -p rove-runtime -- patch blocks
+cargo run -p rove-runtime -- patch check patches/classic_sub.patch
+cargo run -p rove-runtime -- patch audition patches/classic_sub.patch /tmp/classic_sub.wav
+cargo run -p rove-runtime -- patch cartridge patches/classic_sub.patch classic_sub "Classic Sub" ice 0=0.45 1=0.35 2=0.6 3=0.15
 ```
+
+- `blocks` prints the block library as JSON, for prompts and generators.
+- `check` plays a chord for a second, releases it, and fails if the patch is
+  silent, produces non-finite samples or its voices never end.
+- `audition` does the same and writes a WAV.
+- `cartridge` prints a cartridge validated exactly as an install would.
+
+## Making patches automatically
+
+`tools/patch_maker.py` makes a checked patch and its cartridge in one go.
+Without Ollama it fills a random patch from templates (the brief nudges it:
+"pad" gives slow envelopes, "pluck" short ones). With `--ollama` the local
+model writes the patch as JSON constrained by a schema built from `patch
+blocks`; a failed check is fed back to it twice before falling back to
+random, so one press always gives a working instrument.
+
+```sh
+python3 tools/patch_maker.py --id night_pad --title "Night Pad" --brief "slow dark pad" --ollama --out cartridges/made
+```
+
+Tests: `ROVE_RUNTIME=target/debug/rove-runtime python3 -m unittest tools/test_patch_maker.py`
+(a fake Ollama checks the retry and fallback paths).
 
 ## Contract
 
