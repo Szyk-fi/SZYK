@@ -7,7 +7,7 @@ use rove_device::busker::LoopAction;
 use rove_device::messages::{CableView, ModuleView};
 use rove_device::worker::{Command, ControlSlot, Snapshot, Tile, WorkerHandle};
 use rove_runtime::app_host::Id;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 /// Computer-keyboard piano for development on the Mac, one octave from C.
@@ -22,6 +22,79 @@ const PORT_Y: f32 = 60.0;
 
 fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
+}
+
+/// Rows that hold models of their own keep them, updated in place, so the
+/// widgets those draw are not rebuilt either.
+trait Merge {
+    fn merge(&mut self, _old: &Self) {}
+}
+
+impl Merge for TileItem {}
+impl Merge for SharedString {}
+impl Merge for PadItem {}
+impl Merge for LoopItem {}
+impl Merge for CableItem {}
+impl Merge for ControlItem {}
+impl Merge for ActionItem {}
+impl Merge for TargetItem {}
+impl Merge for CardItem {}
+impl Merge for ModuleItem {
+    fn merge(&mut self, old: &Self) {
+        self.macros = keep(&old.macros, &self.macros);
+    }
+}
+impl Merge for PedalItem {
+    fn merge(&mut self, old: &Self) {
+        self.macros = keep(&old.macros, &self.macros);
+    }
+}
+impl Merge for ChainItem {
+    fn merge(&mut self, old: &Self) {
+        self.cards = keep(&old.cards, &self.cards);
+    }
+}
+
+fn keep<T: Clone + PartialEq + Merge + 'static>(old: &ModelRc<T>, new: &ModelRc<T>) -> ModelRc<T> {
+    let items: Vec<T> = new.iter().collect();
+    update(old.clone(), items).unwrap_or_else(|| old.clone())
+}
+
+/// Bring a shown list up to date without replacing it. The screen refreshes
+/// 30 times a second while anything moves (a meter, a loop's position), and
+/// a replaced model rebuilds every row: a button rebuilt between press and
+/// release never sees the click. Changed rows are set in place instead, and
+/// only a change of length rebuilds. Returns a model only when the shown
+/// one is not a VecModel and has to be replaced.
+fn update<T: Clone + PartialEq + Merge + 'static>(
+    current: ModelRc<T>,
+    items: Vec<T>,
+) -> Option<ModelRc<T>> {
+    let Some(rows) = current.as_any().downcast_ref::<VecModel<T>>() else {
+        return Some(model(items));
+    };
+    if rows.row_count() != items.len() {
+        rows.set_vec(items);
+        return None;
+    }
+    for (i, mut item) in items.into_iter().enumerate() {
+        if let Some(old) = rows.row_data(i) {
+            item.merge(&old);
+            if old != item {
+                rows.set_row_data(i, item);
+            }
+        }
+    }
+    None
+}
+
+macro_rules! sync {
+    ($window:expr, $get:ident, $set:ident, $items:expr $(,)?) => {{
+        let items = $items;
+        if let Some(fresh) = update($window.$get(), items) {
+            $window.$set(fresh);
+        }
+    }};
 }
 
 fn int(id: Id) -> i32 {
@@ -93,7 +166,7 @@ fn refresh_shelf(window: &ShellWindow, catalog: &[Tile]) {
         .map(tile)
         .collect();
     window.set_app_count(i32::try_from(apps.len()).unwrap_or(i32::MAX));
-    window.set_apps(model(apps));
+    sync!(window, get_apps, set_apps, apps);
 }
 
 /// Fill the picker from the catalog: "Add app" offers every kind, sounds
@@ -122,18 +195,26 @@ fn refresh_picker(window: &ShellWindow, catalog: &[Tile]) {
         .ok()
         .and_then(|n| n.checked_sub(1))
         .and_then(|n| groups.get(n).copied());
-    window.set_categories(model(
+    sync!(
+        window,
+        get_categories,
+        set_categories,
         std::iter::once("All")
             .chain(groups.iter().copied())
             .map(SharedString::from)
             .collect(),
-    ));
+    );
     let mut choices: Vec<&Tile> = catalog
         .iter()
         .filter(|t| kinds.contains(&t.kind.as_str()) && chosen.is_none_or(|g| t.category == g))
         .collect();
     choices.sort_by_key(|t| kinds.iter().position(|k| *k == t.kind));
-    window.set_choices(model(choices.into_iter().map(tile).collect()));
+    sync!(
+        window,
+        get_choices,
+        set_choices,
+        choices.into_iter().map(tile).collect()
+    );
 }
 
 fn controls(items: &[ControlSlot]) -> ModelRc<ControlItem> {
@@ -218,7 +299,10 @@ fn note_name(note: u8) -> String {
 fn refresh_pads(window: &ShellWindow, s: &Snapshot) {
     let base = window.get_base_note() + window.get_octave() * 12;
     let pads = rove_device::pads::grid(s, base);
-    window.set_pad_lights(model(
+    sync!(
+        window,
+        get_pad_lights,
+        set_pad_lights,
         pads.iter()
             .map(|p| PadItem {
                 note: p.note.map_or(-1, i32::from),
@@ -227,7 +311,7 @@ fn refresh_pads(window: &ShellWindow, s: &Snapshot) {
                 held: p.held,
             })
             .collect(),
-    ));
+    );
     let playing: Vec<&str> = s
         .modules
         .iter()
@@ -246,7 +330,10 @@ const PEDAL_KNOBS: usize = 3;
 
 fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
     refresh_pads(window, s);
-    window.set_pedal_items(model(
+    sync!(
+        window,
+        get_pedal_items,
+        set_pedal_items,
         s.pedals
             .iter()
             .filter_map(|id| s.modules.iter().find(|m| m.id == *id))
@@ -257,8 +344,11 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
                 macros: controls(&m.macros[..m.macros.len().min(PEDAL_KNOBS)]),
             })
             .collect(),
-    ));
-    window.set_loops(model(
+    );
+    sync!(
+        window,
+        get_loops,
+        set_loops,
         s.loops
             .iter()
             .map(|l| LoopItem {
@@ -273,7 +363,7 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
                 level: l.level,
             })
             .collect(),
-    ));
+    );
     window.set_loop_base(if s.loop_base > 0.0 {
         format!("Loop {:.1} s. New loops line up with it.", s.loop_base).into()
     } else if s.looper.is_some() {
@@ -290,43 +380,65 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
     if window.get_picker_mode() != 0 {
         refresh_picker(window, &s.catalog);
     }
-    window.set_sets(model(
+    sync!(
+        window,
+        get_sets,
+        set_sets,
         s.sets
             .iter()
             .map(|x| SharedString::from(x.as_str()))
             .collect(),
-    ));
+    );
     window.set_set_name(s.set_name.as_str().into());
-    window.set_modules(model(s.modules.iter().map(module).collect()));
+    sync!(
+        window,
+        get_modules,
+        set_modules,
+        s.modules.iter().map(module).collect()
+    );
     let selected = s.modules.iter().find(|m| m.selected);
     let sel_id = selected.map(|m| m.id);
-    window.set_cables(model(
+    sync!(
+        window,
+        get_cables,
+        set_cables,
         s.cables
             .iter()
             .map(|c| cable(c, &s.modules, sel_id))
             .collect(),
-    ));
+    );
     window.set_has_sel(selected.is_some());
     if let Some(m) = selected {
-        window.set_sel(module(m));
-        window.set_sel_cables(model(
+        let mut sel = module(m);
+        sel.merge(&window.get_sel());
+        window.set_sel(sel);
+        sync!(
+            window,
+            get_sel_cables,
+            set_sel_cables,
             s.cables
                 .iter()
                 .filter(|c| c.from == m.id || c.to == m.id)
                 .map(|c| cable(c, &s.modules, sel_id))
                 .collect(),
-        ));
+        );
     } else {
-        window.set_sel_cables(model(Vec::new()));
+        sync!(window, get_sel_cables, set_sel_cables, Vec::new());
     }
-    window.set_modulators(model(
+    sync!(
+        window,
+        get_modulators,
+        set_modulators,
         s.modules
             .iter()
             .filter(|m| m.kind == "modulator")
             .map(module)
             .collect(),
-    ));
-    window.set_chains(model(
+    );
+    sync!(
+        window,
+        get_chains,
+        set_chains,
         s.chains
             .iter()
             .map(|chain| ChainItem {
@@ -345,22 +457,33 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
                 tail: chain.last().map_or(-1, |id| int(*id)),
             })
             .collect(),
-    ));
+    );
     match &s.app {
         Some(app) => {
             window.set_app_open(true);
             window.set_app_title(app.title.as_str().into());
-            window.set_pages(model(
+            sync!(
+                window,
+                get_pages,
+                set_pages,
                 app.pages
                     .iter()
                     .map(|p| SharedString::from(p.as_str()))
                     .collect(),
-            ));
+            );
             window.set_page(i32::try_from(app.page).unwrap_or(0));
             window.set_bank(i32::try_from(app.bank).unwrap_or(0));
             window.set_banks(i32::try_from(app.banks).unwrap_or(1));
-            window.set_controls(controls(&app.controls));
-            window.set_actions(model(
+            sync!(
+                window,
+                get_controls,
+                set_controls,
+                controls(&app.controls).iter().collect::<Vec<_>>()
+            );
+            sync!(
+                window,
+                get_actions,
+                set_actions,
                 app.actions
                     .iter()
                     .map(|(id, title)| ActionItem {
@@ -368,7 +491,7 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
                         title: title.as_str().into(),
                     })
                     .collect(),
-            ));
+            );
         }
         None => {
             window.set_app_open(false);
@@ -573,7 +696,7 @@ pub fn run(worker: WorkerHandle, device: String, show_pads: bool) -> Result<(), 
                         .collect()
                 })
                 .unwrap_or_default();
-            win.set_targets(model(targets));
+            sync!(win, get_targets, set_targets, targets);
         });
     }
     let held_keys = Rc::new(RefCell::new([None::<u8>; 13]));
@@ -629,4 +752,51 @@ pub fn run(worker: WorkerHandle, device: String, show_pads: bool) -> Result<(), 
     drop(timer);
     worker.send(Command::AllNotesOff);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(status: &str) -> LoopItem {
+        LoopItem {
+            status: status.into(),
+            ..LoopItem::default()
+        }
+    }
+
+    #[test]
+    fn a_refresh_changes_rows_in_place_instead_of_replacing_the_list() {
+        let shown = model(vec![row("empty"), row("empty")]);
+        assert!(update(shown.clone(), vec![row("recording"), row("empty")]).is_none());
+        assert_eq!(
+            shown.row_data(0).map(|r| r.status),
+            Some("recording".into())
+        );
+        // A new length still updates the same model.
+        assert!(update(shown.clone(), vec![row("empty")]).is_none());
+        assert_eq!(shown.row_count(), 1);
+    }
+
+    #[test]
+    fn rows_keep_their_own_lists() {
+        let macros = model(vec![ControlItem::default()]);
+        let shown = model(vec![PedalItem {
+            macros: macros.clone(),
+            ..PedalItem::default()
+        }]);
+        let fresh = PedalItem {
+            bypass: true,
+            macros: model(vec![ControlItem {
+                normalized: 0.5,
+                ..ControlItem::default()
+            }]),
+            ..PedalItem::default()
+        };
+        assert!(update(shown.clone(), vec![fresh]).is_none());
+        let row = shown.row_data(0).expect("row");
+        assert!(row.bypass);
+        assert!(row.macros == macros, "the knob list is the same model");
+        assert_eq!(macros.row_data(0).map(|c| c.normalized), Some(0.5));
+    }
 }
