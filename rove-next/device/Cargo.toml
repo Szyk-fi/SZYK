@@ -1,0 +1,47 @@
+# Separate workspace on purpose. The core workspace (crates/) is held to a
+# reviewed dependency allow-list by harness/boundaries.py; the device layer
+# needs audio, MIDI and UI crates, so it lives here with its own lockfile and
+# the core never depends on it. See device/README.md.
+[workspace]
+
+[package]
+name = "rove-device"
+description = "Device service: real audio output, MIDI input and the Slint shell around the persistent host"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "rove-device"
+path = "src/main.rs"
+
+[features]
+default = ["ui", "hardware"]
+# The Slint shell. Off for headless runs and the audio-only service.
+ui = ["dep:slint"]
+# Real audio and MIDI devices (CoreAudio/ALSA via cpal, CoreMIDI/ALSA via midir).
+hardware = ["dep:cpal", "dep:midir"]
+
+[dependencies]
+rove-runtime = { path = "../crates/rove-runtime" }
+rove-sdk = { path = "../crates/rove-sdk" }
+# Same pinned SPSC ring the audio crate already uses: lock-free, no allocation on pop.
+rtrb = "=0.3.2"
+# Same versions the legacy simulator already ships with on macOS and Linux.
+cpal = { version = "0.15", optional = true }
+midir = { version = "0.10", optional = true }
+slint = { version = "~1.18.0", optional = true }
+
+# Same rules as the workspace, except `unsafe_code` is `deny` instead of
+# `forbid`: Slint's generated component code carries its own
+# `#[allow(unsafe_code)]`, which `forbid` rejects. This crate's own code
+# contains no unsafe; `deny` still fails the build if any is added.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
