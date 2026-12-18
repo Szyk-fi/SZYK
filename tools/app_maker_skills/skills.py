@@ -250,11 +250,26 @@ def chunk_schema(checklist: dict) -> dict:
     }
 
 
+def loaded_context(host: str, model: str) -> int | None:
+    """The context size the model is loaded with now, if it is (Ollama's /api/ps)."""
+    try:
+        with urllib.request.urlopen(host.rstrip("/") + "/api/ps", timeout=10) as r:
+            for m in json.loads(r.read()).get("models", []):
+                if m.get("name") == model or m.get("model") == model:
+                    return int(m["context_length"]) if m.get("context_length") else None
+    except (OSError, ValueError, KeyError):
+        pass
+    return None
+
+
 def generate_json(prompt: str, schema: dict, system: str, host: str = DEFAULT_HOST, model: str = DEFAULT_MODEL, post=None):
+    # Ollama reloads the model whenever a request asks for a different context size than it is loaded
+    # with. Other tools on the Mac use the same model at 32768, so a fixed size here made the two
+    # take turns reloading it, and one reload hung for 10 minutes. Ask for whatever is loaded; when
+    # nothing is, 8192 holds a 6000-character chunk, the schema and the answer.
+    ctx = (loaded_context(host, model) if post is None else None) or 8192
     body = {"model": model, "prompt": prompt, "system": system, "stream": False, "format": schema, "keep_alive": "10m",
-            "options": {"temperature": 0}}
-    # No num_ctx: a size other than the one the model is loaded with makes Ollama unload and reload it
-    # for every chunk, which on a 16 GB Mac under load stalls in "Stopping..." until the request times out.
+            "options": {"temperature": 0, "num_ctx": ctx, "num_predict": 1500}}
     if post is None:
         req = urllib.request.Request(host.rstrip("/") + "/api/generate", data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json"})
