@@ -19,23 +19,40 @@ use rove_sdk::{
 
 mod catalog;
 mod extra;
-use extra::Extra;
 pub use catalog::{ControlKind, Spec};
+use extra::Extra;
 
 const SEED: u32 = 0x524f_5645;
 const STEPS: [f32; 8] = [0.0, 0.25, 0.5, 0.75, 0.5, 0.875, 0.375, 1.0];
 
-const RESET: Port = Port { id: "reset", kind: Kind::Trigger };
-const CLOCK: Port = Port { id: "clock", kind: Kind::Trigger };
+const RESET: Port = Port {
+    id: "reset",
+    kind: Kind::Trigger,
+};
+const CLOCK: Port = Port {
+    id: "clock",
+    kind: Kind::Trigger,
+};
 const CLOCKED: [Port; 2] = [CLOCK, RESET];
 const FREE: [Port; 1] = [RESET];
-const PULSE: [Port; 1] = [Port { id: "pulse", kind: Kind::Trigger }];
-const GATE: [Port; 1] = [Port { id: "gate", kind: Kind::Gate }];
-const CV: [Port; 1] = [Port { id: "cv", kind: Kind::Cv }];
+const PULSE: [Port; 1] = [Port {
+    id: "pulse",
+    kind: Kind::Trigger,
+}];
+const GATE: [Port; 1] = [Port {
+    id: "gate",
+    kind: Kind::Gate,
+}];
+const CV: [Port; 1] = [Port {
+    id: "cv",
+    kind: Kind::Cv,
+}];
 
 impl ControlKind {
     pub fn inputs(self) -> &'static [Port] {
-        if let Some(ports) = extra::inputs(self) { return ports; }
+        if let Some(ports) = extra::inputs(self) {
+            return ports;
+        }
         match self {
             Self::Metro | Self::Line | Self::Jitter => &FREE,
             _ => &CLOCKED,
@@ -43,7 +60,9 @@ impl ControlKind {
     }
 
     pub fn outputs(self) -> &'static [Port] {
-        if let Some(ports) = extra::outputs(self) { return ports; }
+        if let Some(ports) = extra::outputs(self) {
+            return ports;
+        }
         match self {
             Self::Metro | Self::Divider | Self::Euclid | Self::Probability => &PULSE,
             Self::Timed => &GATE,
@@ -104,9 +123,11 @@ impl Kernel {
                 duration(b, rate),
                 duration(c, rate),
             )?)),
-            ControlKind::ExpAhr => Self::Exponential(ExponentialAhr::new(
-                ExponentialControl::new(duration(b, rate), coefficient(a, rate), coefficient(c, rate))?,
-            )),
+            ControlKind::ExpAhr => Self::Exponential(ExponentialAhr::new(ExponentialControl::new(
+                duration(b, rate),
+                coefficient(a, rate),
+                coefficient(c, rate),
+            )?)),
             _ => Self::Extra(Extra::new(kind, p)?),
         })
     }
@@ -126,7 +147,9 @@ impl Kernel {
             Self::Euclid(engine) => {
                 if clock {
                     let steps = a.round() as u8;
-                    if let Some(pattern) = Pattern::new((b.round() as u8).min(steps), steps, c.round() as u8) {
+                    if let Some(pattern) =
+                        Pattern::new((b.round() as u8).min(steps), steps, c.round() as u8)
+                    {
                         engine.set_pattern(pattern);
                     }
                 }
@@ -141,13 +164,20 @@ impl Kernel {
                 engine.configure(0.0, a);
                 engine.tick(clock)
             }
-            Self::Line(engine) => Rate::new(f64::from(a) / f64::from(rate))
-                .map_or(0.0, |step| engine.tick(step) * b),
+            Self::Line(engine) => {
+                Rate::new(f64::from(a) / f64::from(rate)).map_or(0.0, |step| engine.tick(step) * b)
+            }
             Self::Jitter(engine) => {
                 let scale = 1.0 / f64::from(rate);
-                let Some(minimum) = Rate::new(f64::from(a) * scale * 0.1) else { return 0.0; };
-                let Some(maximum) = Rate::new(f64::from(a) * scale) else { return 0.0; };
-                let Some(change) = Rate::new(f64::from(b) * scale) else { return 0.0; };
+                let Some(minimum) = Rate::new(f64::from(a) * scale * 0.1) else {
+                    return 0.0;
+                };
+                let Some(maximum) = Rate::new(f64::from(a) * scale) else {
+                    return 0.0;
+                };
+                let Some(change) = Rate::new(f64::from(b) * scale) else {
+                    return 0.0;
+                };
                 engine.tick(minimum, maximum, change).unwrap_or(0.0) * c
             }
             Self::Counter(engine, previous) => {
@@ -171,12 +201,18 @@ impl Kernel {
                 }
             }
             Self::Sequence(engine) => {
-                let order = if a >= 0.5 { Order::Shuffle } else { Order::Sequential };
+                let order = if a >= 0.5 {
+                    Order::Shuffle
+                } else {
+                    Order::Sequential
+                };
                 engine.tick(clock, order) * b
             }
             Self::Ahr(engine) => {
                 if clock {
-                    if let Some(control) = AhrControl::new(duration(a, rate), duration(b, rate), duration(c, rate)) {
+                    if let Some(control) =
+                        AhrControl::new(duration(a, rate), duration(b, rate), duration(c, rate))
+                    {
                         engine.configure(control);
                     }
                 }
@@ -184,7 +220,11 @@ impl Kernel {
             }
             Self::Exponential(engine) => {
                 if clock {
-                    if let Some(control) = ExponentialControl::new(duration(b, rate), coefficient(a, rate), coefficient(c, rate)) {
+                    if let Some(control) = ExponentialControl::new(
+                        duration(b, rate),
+                        coefficient(a, rate),
+                        coefficient(c, rate),
+                    ) {
                         engine.configure(control);
                     }
                 }
@@ -208,7 +248,9 @@ impl Adapter {
     pub fn native_buffer_bytes(kind: ControlKind) -> u64 {
         let extra = if kind == ControlKind::Curve {
             core::mem::size_of::<rove_dsp::sndkit::control::ExponentialMap>()
-        } else { 0 };
+        } else {
+            0
+        };
         (core::mem::size_of::<Self>() + extra) as u64
     }
 
@@ -217,7 +259,14 @@ impl Adapter {
         for (value, spec) in values.iter_mut().zip(kind.specs()) {
             *value = spec.default;
         }
-        Self { kind, kernel: None, values, rate: 0, clock_high: false, reset_high: false }
+        Self {
+            kind,
+            kernel: None,
+            values,
+            rate: 0,
+            clock_high: false,
+            reset_high: false,
+        }
     }
 }
 
@@ -234,8 +283,10 @@ impl SignalProcessor for Adapter {
         if !(8000..=192000).contains(&config.sample_rate) || config.max_frames == 0 {
             return Err(PrepareError::InvalidConfig);
         }
-        self.kernel = Some(Kernel::new(self.kind, config.sample_rate, self.values)
-            .ok_or(PrepareError::InvalidConfig)?);
+        self.kernel = Some(
+            Kernel::new(self.kind, config.sample_rate, self.values)
+                .ok_or(PrepareError::InvalidConfig)?,
+        );
         self.rate = config.sample_rate;
         self.clock_high = false;
         self.reset_high = false;
@@ -243,7 +294,9 @@ impl SignalProcessor for Adapter {
     }
 
     fn set_control(&mut self, id: u32, value: f32) -> bool {
-        let Some(spec) = self.kind.specs().get(id as usize) else { return false; };
+        let Some(spec) = self.kind.specs().get(id as usize) else {
+            return false;
+        };
         if !(spec.min..=spec.max).contains(&value) {
             return false;
         }
@@ -254,10 +307,15 @@ impl SignalProcessor for Adapter {
     fn tick(&mut self, inputs: &[f32], outputs: &mut [f32]) {
         outputs.fill(0.0);
         let ports = self.kind.inputs();
-        if self.rate == 0 || inputs.len() != ports.len() || outputs.len() != self.kind.outputs().len() {
+        if self.rate == 0
+            || inputs.len() != ports.len()
+            || outputs.len() != self.kind.outputs().len()
+        {
             return;
         }
-        let clock = ports.first().is_some_and(|p| p.id == "clock" || p.id == "up")
+        let clock = ports
+            .first()
+            .is_some_and(|p| p.id == "clock" || p.id == "up")
             && inputs.first() == Some(&1.0);
         let reset = inputs.last() == Some(&1.0);
         let trigger = clock && !self.clock_high;

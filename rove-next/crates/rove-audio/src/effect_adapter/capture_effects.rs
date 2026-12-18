@@ -113,7 +113,9 @@ impl Loop {
         let length = self.length as f64;
         let period = length - fade;
         let read = |position: f64| {
-            self.capture.read((length - 1.0 - position).max(0.0)).unwrap_or(0.0)
+            self.capture
+                .read((length - 1.0 - position).max(0.0))
+                .unwrap_or(0.0)
         };
         let position = self.phase + fade;
         let wet = if position >= period {

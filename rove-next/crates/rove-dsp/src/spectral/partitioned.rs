@@ -35,11 +35,7 @@ impl<M: AsRef<[Complex]> + AsMut<[Complex]>, const N: usize> PartitionedEngine<M
     /// Kernel coefficients must be finite and normalized to [-1,1].
     /// No implicit gain normalization. Both buffers are exclusively
     /// borrowed for the processor lifetime.
-    pub fn new(
-        impulse: &[f32],
-        mut kernels: M,
-        mut history: M,
-    ) -> Option<Self> {
+    pub fn new(impulse: &[f32], mut kernels: M, mut history: M) -> Option<Self> {
         let needed = Self::storage_len(impulse.len())?;
         if kernels.as_ref().len() != needed
             || history.as_ref().len() != needed

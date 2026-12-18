@@ -22,7 +22,12 @@ fn portamento_reaches_half_amplitude_at_requested_half_time() {
     let state = registry.defaults("cv_portamento").expect("state");
     let mut engine = registry.instantiate_signal(&state).expect("engine");
     for rate in [8000, 48000, 192000] {
-        engine.prepare(AudioConfig { sample_rate: rate, max_frames: 128 }).expect("prepare");
+        engine
+            .prepare(AudioConfig {
+                sample_rate: rate,
+                max_frames: 128,
+            })
+            .expect("prepare");
         assert!(engine.set_control(0, 50.0));
         let mut out = [0.0];
         for _ in 0..rate / 20 {

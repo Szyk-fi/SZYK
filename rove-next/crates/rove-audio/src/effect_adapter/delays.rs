@@ -26,9 +26,15 @@ const DECOR: usize = 8192;
 
 pub(super) enum Delays {
     Chorus([Channel<Chorus>; 2]),
-    Flange { channels: [Flanger; 2], stereo: bool },
+    Flange {
+        channels: [Flanger; 2],
+        stereo: bool,
+    },
     Phaser([Phaser; 2]),
-    Clock { channels: [Channel<ClockDelay>; 2], phase: f64 },
+    Clock {
+        channels: [Channel<ClockDelay>; 2],
+        phase: f64,
+    },
     Multi(Channel<MultiTap<3>>),
     Comb([Channel<DelayCursor>; 2]),
     Decor(Channel<Decorrelator>),
@@ -57,7 +63,15 @@ fn sweep(rate: f32, stereo: bool, channel: usize, p: [f32; 4]) -> Option<Sweep> 
 
 fn phaser_control(rate: u32, p: [f32; 4]) -> Option<PhaserControl> {
     let [hz, depth, feedback, mix] = p;
-    PhaserControl::new(rate, 800.0, f64::from(depth), f64::from(hz), feedback, 0.01, mix)
+    PhaserControl::new(
+        rate,
+        800.0,
+        f64::from(depth),
+        f64::from(hz),
+        feedback,
+        0.01,
+        mix,
+    )
 }
 
 fn clock(rate: u32) -> Option<Channel<ClockDelay>> {
@@ -77,8 +91,14 @@ impl Delays {
                 let stereo = effect == Effect::DaisyChorus;
                 Some(Self::Flange {
                     channels: [
-                        Flanger::new(memory(FLANGER * if stereo { 2 } else { 1 }), sweep(rate as f32, stereo, 0, initial)?)?,
-                        Flanger::new(memory(FLANGER * if stereo { 2 } else { 1 }), sweep(rate as f32, stereo, 1, initial)?)?,
+                        Flanger::new(
+                            memory(FLANGER * if stereo { 2 } else { 1 }),
+                            sweep(rate as f32, stereo, 0, initial)?,
+                        )?,
+                        Flanger::new(
+                            memory(FLANGER * if stereo { 2 } else { 1 }),
+                            sweep(rate as f32, stereo, 1, initial)?,
+                        )?,
                     ],
                     stereo,
                 })
@@ -180,7 +200,9 @@ impl Delays {
                 *phase += f64::from(a) / (60.0 * f64::from(rate));
                 for (sample, (engine, buffer)) in output.iter_mut().zip(channels) {
                     let dry = *sample;
-                    let wet = engine.tick(buffer, dry, pulse, f64::from(b), 0.25, c).unwrap_or(dry);
+                    let wet = engine
+                        .tick(buffer, dry, pulse, f64::from(b), 0.25, c)
+                        .unwrap_or(dry);
                     *sample = blend(dry, wet, d);
                 }
             }
