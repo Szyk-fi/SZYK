@@ -252,11 +252,13 @@ def chunk_schema(checklist: dict) -> dict:
 
 def generate_json(prompt: str, schema: dict, system: str, host: str = DEFAULT_HOST, model: str = DEFAULT_MODEL, post=None):
     body = {"model": model, "prompt": prompt, "system": system, "stream": False, "format": schema, "keep_alive": "10m",
-            "options": {"temperature": 0, "num_ctx": 8192}}
+            "options": {"temperature": 0}}
+    # No num_ctx: a size other than the one the model is loaded with makes Ollama unload and reload it
+    # for every chunk, which on a 16 GB Mac under load stalls in "Stopping..." until the request times out.
     if post is None:
         req = urllib.request.Request(host.rstrip("/") + "/api/generate", data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=600) as r:
+        with urllib.request.urlopen(req, timeout=300) as r:
             reply = json.loads(r.read())
     else:
         reply = post(body)
