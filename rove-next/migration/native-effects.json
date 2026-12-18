@@ -1704,6 +1704,310 @@
           "unit": "linear"
         }
       ]
+    },
+    {
+      "variant": "PoleLow",
+      "id": "one_pole_lowpass",
+      "name": "One-pole Low Pass",
+      "category": "Filters",
+      "controls": [
+        {
+          "id": "cutoff",
+          "name": "Cutoff",
+          "min": "20.0",
+          "max": "20000.0",
+          "default": "1000.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "PoleHigh",
+      "id": "one_pole_highpass",
+      "name": "One-pole High Pass",
+      "category": "Filters",
+      "controls": [
+        {
+          "id": "cutoff",
+          "name": "Cutoff",
+          "min": "20.0",
+          "max": "20000.0",
+          "default": "1000.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "SvfNotch",
+      "id": "svf_notch",
+      "name": "SVF Notch",
+      "category": "Filters",
+      "controls": [
+        {
+          "id": "cutoff",
+          "name": "Cutoff",
+          "min": "20.0",
+          "max": "20000.0",
+          "default": "1000.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "resonance",
+          "name": "Q",
+          "min": "0.25",
+          "max": "8.0",
+          "default": "0.707",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "SvfAllpass",
+      "id": "svf_allpass",
+      "name": "SVF All Pass",
+      "category": "Filters",
+      "controls": [
+        {
+          "id": "cutoff",
+          "name": "Cutoff",
+          "min": "20.0",
+          "max": "20000.0",
+          "default": "1000.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "resonance",
+          "name": "Q",
+          "min": "0.25",
+          "max": "8.0",
+          "default": "0.707",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "SndPeak",
+      "id": "sndkit_parametric_eq",
+      "name": "Parametric Peak EQ",
+      "category": "Filters",
+      "controls": [
+        {
+          "id": "center",
+          "name": "Center",
+          "min": "20.0",
+          "max": "20000.0",
+          "default": "1000.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "bandwidth",
+          "name": "Bandwidth",
+          "min": "10.0",
+          "max": "10000.0",
+          "default": "250.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "gain",
+          "name": "Peak gain",
+          "min": "0.0",
+          "max": "4.0",
+          "default": "1.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "SndFormant",
+      "id": "sndkit_formant",
+      "name": "Single Formant Filter",
+      "category": "Filters",
+      "controls": [
+        {
+          "id": "center",
+          "name": "Center",
+          "min": "20.0",
+          "max": "20000.0",
+          "default": "1000.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "bandwidth",
+          "name": "Bandwidth",
+          "min": "10.0",
+          "max": "10000.0",
+          "default": "250.0",
+          "unit": "Hz"
+        },
+        {
+          "id": "gain",
+          "name": "Peak gain",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "1.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "DcReject",
+      "id": "dc_reject",
+      "name": "DC Reject 10 Hz",
+      "category": "Filters",
+      "controls": [
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "DirectHard",
+      "id": "direct_hard_clip",
+      "name": "Direct Hard Clip",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "drive",
+          "name": "Drive",
+          "min": "0.0",
+          "max": "16.0",
+          "default": "2.0",
+          "unit": "linear"
+        },
+        {
+          "id": "bias",
+          "name": "Bias",
+          "min": "-1.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "DirectSoft",
+      "id": "direct_soft_clip",
+      "name": "Direct Soft Clip",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "drive",
+          "name": "Drive",
+          "min": "0.0",
+          "max": "16.0",
+          "default": "2.0",
+          "unit": "linear"
+        },
+        {
+          "id": "bias",
+          "name": "Bias",
+          "min": "-1.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
+    },
+    {
+      "variant": "DirectFold",
+      "id": "direct_wavefold",
+      "name": "Direct Wavefold",
+      "category": "Distortion & modulation",
+      "controls": [
+        {
+          "id": "drive",
+          "name": "Drive",
+          "min": "0.0",
+          "max": "16.0",
+          "default": "2.0",
+          "unit": "linear"
+        },
+        {
+          "id": "bias",
+          "name": "Bias",
+          "min": "-1.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        },
+        {
+          "id": "mix",
+          "name": "Dry / wet",
+          "min": "0.0",
+          "max": "1.0",
+          "default": "0.0",
+          "unit": "linear"
+        }
+      ]
     }
   ]
 }

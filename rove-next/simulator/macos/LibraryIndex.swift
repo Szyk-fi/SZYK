@@ -147,6 +147,12 @@ enum LibraryIndex {
             return ["Effects", "Distortion & modulation"]
         case "warps_crossfade":
             return ["Effects", "Distortion & modulation"]
+        case "direct_hard_clip":
+            return ["Effects", "Distortion & modulation"]
+        case "direct_soft_clip":
+            return ["Effects", "Distortion & modulation"]
+        case "direct_wavefold":
+            return ["Effects", "Distortion & modulation"]
         case "morph_filter":
             return ["Effects", "Filters"]
         case "three_band_eq":
@@ -156,6 +162,20 @@ enum LibraryIndex {
         case "vowel_morph":
             return ["Effects", "Filters"]
         case "comb_filter":
+            return ["Effects", "Filters"]
+        case "one_pole_lowpass":
+            return ["Effects", "Filters"]
+        case "one_pole_highpass":
+            return ["Effects", "Filters"]
+        case "svf_notch":
+            return ["Effects", "Filters"]
+        case "svf_allpass":
+            return ["Effects", "Filters"]
+        case "sndkit_parametric_eq":
+            return ["Effects", "Filters"]
+        case "sndkit_formant":
+            return ["Effects", "Filters"]
+        case "dc_reject":
             return ["Effects", "Filters"]
         case "sndkit_chorus":
             return ["Effects", "Delay & reverb"]
@@ -268,6 +288,10 @@ enum LibraryIndex {
             return ["Modulation", "Random, CV & utilities"]
         case "quantized_glide":
             return ["Modulation", "Random, CV & utilities"]
+        case "cv_step_quantizer", "cv_deadband", "cv_dual_hold", "daisy_dust_trigger":
+            return ["Modulation", "Random, CV & utilities"]
+        case "gate_edge_detector":
+            return ["Sequencing", "Clock & arpeggiation"]
         case "exponential_cv_map", "cv_track_hold", "cv_portamento":
             return ["Modulation", "Random, CV & utilities"]
         case "sndkit_clock", "yarns_chord":
