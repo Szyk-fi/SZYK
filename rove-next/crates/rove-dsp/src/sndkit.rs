@@ -33,10 +33,14 @@ pub mod floating_oscillator;
 pub mod modulators;
 pub mod phase;
 pub mod phase_sync;
+pub mod phase_tools;
+pub mod sample_trigger;
 pub mod shelf;
 pub mod slew;
 pub mod sources;
+pub mod sparse_noise;
 pub mod table_gen;
+pub mod tone_filters;
 pub mod tract_profile;
 pub mod vocal;
 

@@ -38,12 +38,15 @@ effects	stereo	stereo-pan-laws	soundpipe/stereo_pan	StereoPan	sample	inline	unqu
 effects	stereo	stereo-width	stereo	Width	sample	none	unqualified
 filter	cleanup	dc-blocker	stmlib/filter	DcBlocker	sample	inline	unqualified
 filter	comb	comb-filter	filter/morph	Comb	sample	borrowed	unqualified
+filter	equalizer	high-shelf	sndkit/tone_filters	high_shelf	prepare	none	unqualified
+filter	equalizer	low-shelf	sndkit/tone_filters	low_shelf	prepare	none	unqualified
 filter	equalizer	peak-eq	sndkit/filters	peak_eq	prepare	none	unqualified
 filter	equalizer	shelf-coefficients	sndkit/shelf	shelf_coefficients	prepare	none	unqualified
 filter	fir	direct-fir	daisy/filters	DirectFir	sample	borrowed	unqualified
 filter	first-order	one-pole	stmlib/filter	OnePole	sample	inline	unqualified
 filter	formant	single-formant	sndkit/filters	Formant	sample	inline	unqualified
 filter	formant	vowel-filter	sndkit/filters	VowelFilter	sample	none	unqualified
+filter	lowpass	tpt-one-pole	sndkit/tone_filters	OnePole	sample	none	unqualified
 filter	multimode	daisy-soap	daisy/filters	SoapFilter	sample	inline	unqualified
 filter	multimode	morph-filter	filter/morph	MorphFilter	sample	none	unqualified
 filter	multimode	stmlib-svf	stmlib/filter	Svf	sample	inline	unqualified
@@ -53,6 +56,7 @@ modulation	clock	kastle-swing	bastl/swing	Swing	sample	none	unqualified
 modulation	clock	metro	sndkit	Metro	sample	none	unqualified
 modulation	clock	phase-subdivision-clock	sndkit/phase	PhaseClock	sample	inline	unqualified
 modulation	clock	rephasor	sndkit/phase_sync	Rephasor	sample	inline	unqualified
+modulation	clock	signed-phasor	sndkit/phase_tools	Phasor	sample	none	unqualified
 modulation	clock	trigger-divider	sndkit	TriggerDivider	sample	none	unqualified
 modulation	clock	trigger-timer	soundpipe/timing	TriggerTimer	sample	inline	unqualified
 modulation	envelope	analog-gate-ar	sndkit/slew	GateAr	sample	inline	unqualified
@@ -62,7 +66,11 @@ modulation	envelope	exponential-ahr	soundpipe/envelopes	ExponentialAhr	sample	no
 modulation	envelope	toggle-envelope	soundpipe/segments	ToggleEnvelope	sample	inline	unqualified
 modulation	envelope	triggered-ahr	soundpipe/envelopes	Ahr	sample	none	unqualified
 modulation	envelope	triggered-line	soundpipe/segments	TriggeredLine	sample	inline	unqualified
+modulation	mapping	bezier-map	sndkit/phase_tools	bezier	sample	none	unqualified
+modulation	mapping	biramp	sndkit/phase_tools	biramp	sample	none	unqualified
 modulation	mapping	exponential-map	sndkit/control	ExponentialMap	sample	inline	unqualified
+modulation	mapping	latched-biramp	sndkit/phase_tools	LatchedBiramp	sample	none	unqualified
+modulation	mapping	phase-flipper	sndkit/phase_tools	PhaseFlipper	sample	none	unqualified
 modulation	mapping	quadratic-bezier-map	sndkit/bezier	BezierMap	sample	inline	unqualified
 modulation	mapping	signal-range	soundpipe/signal_math	SignalRange	sample	inline	unqualified
 modulation	oscillator	control-phasor	soundpipe/timing	Phasor	sample	inline	unqualified
@@ -102,6 +110,7 @@ sampling	capture	toggle-table-recorder	soundpipe/slice_tools	TableRecorder	sampl
 sampling	conversion	sinc-resampler	resample	SincTable	offline	inline	unqualified
 sampling	loop	beat-repeat	soundpipe/buffer_fx	BeatRepeat	sample	borrowed	unqualified
 sampling	loop	loop-player	granular/loop_player	LoopPlayer	sample	borrowed	unqualified
+sampling	one-shot	trigger-sample	sndkit/sample_trigger	TriggerSample	sample	borrowed	unqualified
 sampling	playback	indexed-slice-player	soundpipe/slice_tools	SlicePlayer	sample	borrowed	unqualified
 spectral	analysis	flux-detector	spectral/transient	FluxDetector	frame	inline	unqualified
 spectral	analysis	phase-tracker	spectral/phase	PhaseTracker	frame	inline	unqualified
@@ -118,11 +127,13 @@ spectral	texture	spectral-blur	spectral/texture	blur	frame	borrowed	unqualified
 spectral	texture	spectral-morph	spectral/effects	morph	frame	borrowed	unqualified
 spectral	time	phase-vocoder	spectral/vocoder	Vocoder	hop	inline	unqualified
 synthesis	additive	additive-oscillator	oscillator/additive	Additive	sample	inline	unqualified
+synthesis	digital	bit-table-oscillator	sndkit/phase_tools	bit_oscillator	sample	none	unqualified
 synthesis	fm	wavetable-fm	sndkit/modulators	FmPair	sample	borrowed	unqualified
 synthesis	granular	grain-cloud	granular/cloud	Cloud	sample	borrowed	unqualified
 synthesis	granular	grain-pool	granular	GrainPool	sample	borrowed	unqualified
 synthesis	granular	live-grain-pool	granular/live	LivePool	sample	borrowed	unqualified
 synthesis	noise	bipolar-sparse-impulse	sndkit/sources	SparseImpulse	sample	inline	unqualified
+synthesis	noise	bipolar-sparse-noise	sndkit/sparse_noise	SparseNoise	sample	none	unqualified
 synthesis	noise	daisy-fractal-noise	daisy/fractal	FractalNoise	sample	inline	unqualified
 synthesis	noise	daisy-particle	daisy/particle	Particle	sample	inline	unqualified
 synthesis	oscillator	packed-bit-oscillator	sndkit/sources	bit_oscillator	sample	none	unqualified
