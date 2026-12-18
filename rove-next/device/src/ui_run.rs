@@ -1,7 +1,7 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{
-    ActionItem, CableItem, CardItem, ChainItem, ControlItem, ModuleItem, ShellWindow, TargetItem,
-    TileItem,
+    ActionItem, CableItem, CardItem, ChainItem, ControlItem, ModuleItem, PadItem, ShellWindow,
+    TargetItem, TileItem,
 };
 use rove_device::messages::{CableView, ModuleView};
 use rove_device::worker::{Command, ControlSlot, Snapshot, Tile, WorkerHandle};
@@ -16,7 +16,7 @@ const KEYS: [&str; 13] = [
 
 /// Module card size on the patch space; matches `space::MODULE_W/H` and
 /// the `Module` component in ui.rs, so cables meet the ports.
-const MODULE_W: f32 = 220.0;
+const MODULE_W: f32 = rove_device::space::MODULE_W;
 const PORT_Y: f32 = 60.0;
 
 fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
@@ -201,7 +201,45 @@ fn cable(c: &CableView, modules: &[ModuleView], selected: Option<Id>) -> CableIt
     }
 }
 
+const NOTE_NAMES: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
+
+/// MIDI 48 is C3, the convention most hardware prints on its pads.
+fn note_name(note: u8) -> String {
+    let octave = i32::from(note / 12) - 1;
+    format!("{}{octave}", NOTE_NAMES[usize::from(note % 12)])
+}
+
+/// Light the on-screen pads from the snapshot at the window's octave.
+fn refresh_pads(window: &ShellWindow, s: &Snapshot) {
+    let base = window.get_base_note() + window.get_octave() * 12;
+    let pads = rove_device::pads::grid(s, base);
+    window.set_pad_lights(model(
+        pads.iter()
+            .map(|p| PadItem {
+                note: p.note.map_or(-1, i32::from),
+                label: p.note.map(note_name).unwrap_or_default().into(),
+                color: slint::Color::from_rgb_u8(p.rgb[0], p.rgb[1], p.rgb[2]),
+                held: p.held,
+            })
+            .collect(),
+    ));
+    let playing: Vec<&str> = s
+        .modules
+        .iter()
+        .filter(|m| m.pads && m.kind != "effect")
+        .map(|m| m.title.as_str())
+        .collect();
+    window.set_pads_play(if playing.is_empty() {
+        "nothing (pick an app, then Play from pads)".into()
+    } else {
+        playing.join(" + ").into()
+    });
+}
+
 fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
+    refresh_pads(window, s);
     refresh_shelf(window, &s.catalog);
     if window.get_picker_mode() != 0 {
         refresh_picker(window, &s.catalog);
@@ -304,8 +342,9 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
     window.set_status(status.into());
 }
 
-pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
+pub fn run(worker: WorkerHandle, device: String, show_pads: bool) -> Result<(), String> {
     let window = ShellWindow::new().map_err(|e| e.to_string())?;
+    window.set_show_pads(show_pads);
     let worker = Rc::new(worker);
 
     macro_rules! send {
@@ -399,6 +438,30 @@ pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
         window.on_all_off(move || w.send(Command::AllNotesOff));
     }
     {
+        let w = Rc::clone(&worker);
+        window.on_pad_down(move |note| {
+            if let Ok(key) = u8::try_from(note) {
+                w.send(Command::NoteOn { key, velocity: 100 });
+            }
+        });
+    }
+    {
+        let w = Rc::clone(&worker);
+        window.on_pad_up(move |note| {
+            if let Ok(key) = u8::try_from(note) {
+                w.send(Command::NoteOff { key });
+            }
+        });
+    }
+    {
+        let (w, weak) = (Rc::clone(&worker), window.as_weak());
+        window.on_octave_changed(move || {
+            if let Some(win) = weak.upgrade() {
+                refresh_pads(&win, &w.snapshot());
+            }
+        });
+    }
+    {
         let (w, weak) = (Rc::clone(&worker), window.as_weak());
         window.on_filter(move || {
             if let Some(win) = weak.upgrade() {
@@ -442,27 +505,15 @@ pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
         window.on_key_down(move |text| {
             let text = text.to_lowercase();
             let Some(win) = weak.upgrade() else { return };
-            match text.as_str() {
-                "z" => {
-                    w.send(Command::AllNotesOff);
-                    win.set_octave((win.get_octave() - 1).max(-3));
-                }
-                "x" => {
-                    w.send(Command::AllNotesOff);
-                    win.set_octave((win.get_octave() + 1).min(3));
-                }
-                _ => {
-                    if let Some(i) = KEYS.iter().position(|k| *k == text) {
-                        let note = win.get_base_note()
-                            + win.get_octave() * 12
-                            + i32::try_from(i).unwrap_or(0);
-                        if let Ok(key) = u8::try_from(note) {
-                            if let Some(cell) = held.borrow_mut().get_mut(i) {
-                                *cell = Some(key);
-                            }
-                            w.send(Command::NoteOn { key, velocity: 100 });
-                        }
+            // Z and X (octave) are handled by the shell before this.
+            if let Some(i) = KEYS.iter().position(|k| *k == text) {
+                let note =
+                    win.get_base_note() + win.get_octave() * 12 + i32::try_from(i).unwrap_or(0);
+                if let Ok(key) = u8::try_from(note) {
+                    if let Some(cell) = held.borrow_mut().get_mut(i) {
+                        *cell = Some(key);
                     }
+                    w.send(Command::NoteOn { key, velocity: 100 });
                 }
             }
         });

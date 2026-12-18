@@ -105,6 +105,8 @@ pub struct Tile {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModuleView {
     pub id: Id,
+    /// The installed app's id, for its catalog entry (group, colour).
+    pub app: String,
     pub title: String,
     /// "sound", "effect" or "modulator".
     pub kind: String,
@@ -162,6 +164,9 @@ pub struct Snapshot {
     /// The set read as chains: each starts at an app no audio cable feeds
     /// and follows its first outgoing cable. Modulators are not in chains.
     pub chains: Vec<Vec<Id>>,
+    /// Keys held right now from the pads, MIDI or the computer keyboard:
+    /// the pads light these.
+    pub held: Vec<u8>,
     pub sets: Vec<String>,
     pub master: f32,
     pub app: Option<AppView>,

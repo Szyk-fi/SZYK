@@ -21,6 +21,7 @@ pub mod category;
 mod handle;
 pub mod messages;
 pub mod null_output;
+pub mod pads;
 pub mod sets;
 pub mod space;
 pub mod view;

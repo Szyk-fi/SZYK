@@ -86,6 +86,7 @@ pub fn modules(host: &Host, space: &Space) -> Vec<ModuleView> {
                 .map(|(_, p, ..)| p.id().to_string());
             ModuleView {
                 id: m.id,
+                app: app.clone().unwrap_or_default(),
                 title: title(host, m.id),
                 kind: space::kind(host, m.id).map_or("sound", |k| k.key()).into(),
                 about: app.as_deref().map(about::describe).unwrap_or("").into(),

@@ -4,6 +4,11 @@
 //! Screens: Home (the shelf: saved sets and every installed app), Set (the
 //! open set, drawn either as a patch space of modules and cables or as
 //! chains), and App (one app's full controls).
+//!
+//! Sized for the device: a 7 inch 1920x1080 panel driven at scale 2, so the
+//! screen is 960x540 logical px and one px is 0.16 mm. Touch targets are at
+//! least 44 px (7 mm) and text at least 12 px; tests/ux.rs holds the file
+//! to that. On the desktop the window adds the 4x4 pads beside the screen.
 slint::slint! {
 import { ScrollView } from "std-widgets.slint";
 
@@ -15,6 +20,7 @@ export struct CableItem { from: int, to: int, kind: string, control: string, lab
 export struct TargetItem { key: string, label: string }
 export struct CardItem { id: int, title: string, kind: string, selected: bool }
 export struct ChainItem { cards: [CardItem], tail: int }
+export struct PadItem { note: int, label: string, color: color, held: bool }
 
 global Theme {
     out property <color> bg: #0b0c0e;
@@ -27,31 +33,35 @@ global Theme {
     out property <color> cool: #6f8fb0;
     out property <color> sand: #c9b28f;
     out property <color> hover: #1b1f25;
-    out property <length> radius: 12px;
+    out property <length> radius: 10px;
+    // The smallest thing a finger can hit reliably: 7 mm on the panel.
+    out property <length> touch: 44px;
     public pure function kind-color(kind: string) -> color {
         return kind == "modulator" ? accent : kind == "effect" ? cool : text;
+    }
+    public pure function kind-name(kind: string) -> string {
+        return kind == "modulator" ? "MOD" : kind == "effect" ? "EFFECT" : "SOUND";
     }
 }
 
 component Button inherits Rectangle {
     in property <string> label;
     in property <bool> active;
-    in property <bool> small;
     in property <bool> primary;
     callback clicked;
-    min-height: small ? 36px : 44px;
-    min-width: small ? 40px : 64px;
-    border-radius: small ? 8px : 10px;
+    min-height: Theme.touch;
+    min-width: Theme.touch;
+    border-radius: 8px;
     background: active || primary ? (primary ? Theme.accent : Theme.text) : (ta.pressed ? Theme.line : (ta.has-hover ? Theme.hover : Theme.panel));
     border-width: 1px;
     border-color: ta.has-hover && !active && !primary ? Theme.accent : Theme.line;
     HorizontalLayout {
-        padding-left: small ? 10px : 14px;
-        padding-right: self.padding-left;
+        padding-left: 12px;
+        padding-right: 12px;
         Text {
             text: label;
             color: active || primary ? Theme.bg : Theme.text;
-            font-size: small ? 13px : 15px;
+            font-size: 15px;
             font-weight: primary ? 600 : 400;
             overflow: elide;
             horizontal-alignment: center;
@@ -68,7 +78,7 @@ component Encoder inherits Rectangle {
     in property <bool> compact;
     in property <color> tint: Theme.accent;
     callback changed(float);
-    min-height: compact ? 58px : 112px;
+    min-height: compact ? 56px : 150px;
     border-radius: Theme.radius;
     background: ta.has-hover ? Theme.hover : Theme.panel;
     border-width: ta.pressed || ta.has-hover ? 2px : 1px;
@@ -76,8 +86,8 @@ component Encoder inherits Rectangle {
     VerticalLayout {
         padding: compact ? 8px : 12px;
         spacing: compact ? 3px : 6px;
-        Text { text: item.label; color: Theme.dim; font-size: compact ? 12px : 15px; overflow: elide; }
-        Text { text: item.value; color: Theme.text; font-size: compact ? 15px : 24px; overflow: elide; }
+        Text { text: item.label; color: Theme.dim; font-size: compact ? 12px : 14px; overflow: elide; }
+        Text { text: item.value; color: Theme.text; font-size: compact ? 15px : 28px; overflow: elide; }
         Rectangle {
             height: 6px;
             border-radius: 3px;
@@ -99,7 +109,7 @@ component Fader inherits Rectangle {
     in property <string> label;
     in property <color> tint: Theme.text;
     callback changed(float);
-    height: 36px;
+    height: Theme.touch;
     border-radius: 8px;
     background: Theme.line;
     Rectangle { x: 0; width: parent.width * clamp(value / max, 0, 1); border-radius: 8px; background: tint.with-alpha(0.35); }
@@ -117,26 +127,25 @@ component ListRow inherits Rectangle {
     in property <string> about;
     in property <string> detail;
     in property <string> hint;
-    in property <bool> current;
     callback clicked;
-    height: 68px;
+    height: 58px;
     border-radius: Theme.radius;
-    background: t.pressed ? Theme.line : (current ? Theme.raised : (t.has-hover ? Theme.hover : Theme.panel));
-    border-width: current || t.has-hover ? 2px : 1px;
-    border-color: current || t.has-hover ? Theme.accent : Theme.line;
+    background: t.pressed ? Theme.line : (t.has-hover ? Theme.hover : Theme.panel);
+    border-width: t.has-hover ? 2px : 1px;
+    border-color: t.has-hover ? Theme.accent : Theme.line;
     HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
-        spacing: 12px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 10px;
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
-            Text { text: title; color: Theme.text; font-size: 18px; overflow: elide; }
-            if about != "": Text { text: about; color: Theme.dim; font-size: 13px; overflow: elide; }
+            Text { text: title; color: Theme.text; font-size: 16px; overflow: elide; }
+            if about != "": Text { text: about; color: Theme.dim; font-size: 12px; overflow: elide; }
         }
-        Text { text: detail; color: Theme.dim; font-size: 13px; vertical-alignment: center; }
-        Text { text: hint; color: current || t.has-hover ? Theme.accent : Theme.dim; font-size: 15px; vertical-alignment: center; }
+        Text { text: detail; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+        Text { text: hint; color: Theme.accent; font-size: 15px; vertical-alignment: center; }
     }
     t := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -146,32 +155,33 @@ component AppTile inherits Rectangle {
     in property <TileItem> item;
     callback open;
     callback add;
-    height: 92px;
+    height: 68px;
     border-radius: Theme.radius;
     background: t.pressed ? Theme.line : (t.has-hover ? Theme.hover : Theme.panel);
     border-width: t.has-hover ? 2px : 1px;
     border-color: t.has-hover ? Theme.accent : Theme.line;
     t := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
     HorizontalLayout {
-        padding: 12px;
-        spacing: 12px;
+        padding: 10px;
+        padding-right: 6px;
+        spacing: 10px;
         Rectangle {
-            width: 44px;
-            height: 44px;
-            y: (parent.height - 44px) / 2 - 12px;
-            border-radius: 10px;
+            width: 36px;
+            height: 36px;
+            y: (parent.height - 36px) / 2 - 10px;
+            border-radius: 8px;
             background: Theme.kind-color(item.kind == "synth" ? "sound" : item.kind);
-            Text { text: item.icon; color: Theme.bg; font-size: 16px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            Text { text: item.icon; color: Theme.bg; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
         }
         VerticalLayout {
             horizontal-stretch: 1;
-            spacing: 2px;
+            spacing: 1px;
             alignment: center;
-            Text { text: item.title; color: Theme.text; font-size: 16px; font-weight: 600; overflow: elide; }
+            Text { text: item.title; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
             Text { text: item.category; color: Theme.dim; font-size: 12px; overflow: elide; }
             Text { text: item.about; color: Theme.dim; font-size: 12px; overflow: elide; }
         }
-        Button { small: true; label: "+"; width: 40px; y: (parent.height - 36px) / 2 - 12px; height: 36px; clicked => { root.add(); } }
+        Button { label: "+"; width: Theme.touch; height: Theme.touch; y: (parent.height - Theme.touch) / 2 - 10px; clicked => { root.add(); } }
     }
 }
 
@@ -189,7 +199,7 @@ component Module inherits Rectangle {
     property <bool> dragging;
     x: item.x + dx;
     y: item.y + dy;
-    width: 220px;
+    width: 180px;
     height: 120px;
     border-radius: Theme.radius;
     background: item.selected ? Theme.raised : (body.has-hover ? Theme.hover : Theme.panel);
@@ -203,7 +213,8 @@ component Module inherits Rectangle {
             if (self.pressed && !linking) {
                 dx = self.mouse-x - self.pressed-x;
                 dy = self.mouse-y - self.pressed-y;
-                dragging = dragging || abs(dx) > 4px || abs(dy) > 4px;
+                // A finger wobbles; only a real move is a drag.
+                dragging = dragging || abs(dx) > 8px || abs(dy) > 8px;
             }
         }
         pointer-event(e) => {
@@ -216,23 +227,25 @@ component Module inherits Rectangle {
     }
     VerticalLayout {
         padding: 12px;
-        spacing: 4px;
+        padding-right: 22px;
+        spacing: 3px;
         HorizontalLayout {
             spacing: 6px;
-            Text { text: item.kind == "modulator" ? "MOD" : item.kind == "effect" ? "EFFECT" : "SOUND"; color: Theme.kind-color(item.kind); font-size: 10px; letter-spacing: 1.5px; vertical-alignment: center; }
+            height: 16px;
+            Text { text: Theme.kind-name(item.kind); color: Theme.kind-color(item.kind); font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
             Rectangle { horizontal-stretch: 1; }
             if item.pads: Rectangle {
-                width: 44px; height: 18px; border-radius: 9px; background: Theme.sand;
-                Text { text: "PADS"; color: Theme.bg; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                width: 44px; height: 16px; border-radius: 8px; background: Theme.sand;
+                Text { text: "PADS"; color: Theme.bg; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
             }
         }
-        Text { text: item.title; color: Theme.text; font-size: 18px; font-weight: 600; overflow: elide; }
+        Text { text: item.title; color: Theme.text; font-size: 17px; font-weight: 600; overflow: elide; }
         for c in item.macros: HorizontalLayout {
             spacing: 6px;
-            height: 12px;
-            Text { text: c.label; color: Theme.dim; font-size: 10px; width: 70px; overflow: elide; vertical-alignment: center; }
+            height: 13px;
+            Text { text: c.label; color: Theme.dim; font-size: 12px; width: 64px; overflow: elide; vertical-alignment: center; }
             Rectangle {
-                horizontal-stretch: 1; height: 4px; y: 4px; border-radius: 2px; background: Theme.line;
+                horizontal-stretch: 1; height: 4px; y: 5px; border-radius: 2px; background: Theme.line;
                 Rectangle { x: 0; width: parent.width * clamp(c.normalized, 0, 1); border-radius: 2px; background: Theme.kind-color(item.kind); }
             }
         }
@@ -241,15 +254,20 @@ component Module inherits Rectangle {
     // Peak meter along the bottom edge.
     Rectangle { x: 12px; y: parent.height - 5px; height: 3px; width: (parent.width - 24px) * clamp(item.peak, 0, 1); background: Theme.sand; }
     if item.audio-in: Rectangle { x: -7px; y: (parent.height - 14px) / 2; width: 14px; height: 14px; border-radius: 7px; background: Theme.bg; border-width: 2px; border-color: Theme.dim; }
-    out := Rectangle {
-        x: parent.width - 11px;
-        y: (parent.height - 22px) / 2;
-        width: 22px;
-        height: 22px;
-        border-radius: 11px;
-        background: link-source ? Theme.accent : (pt.has-hover ? Theme.kind-color(item.kind) : Theme.bg);
-        border-width: 2px;
-        border-color: Theme.kind-color(item.kind);
+    // The out port: a 24 px ring inside a finger-sized target.
+    Rectangle {
+        x: parent.width - Theme.touch / 2;
+        y: (parent.height - Theme.touch) / 2;
+        width: Theme.touch;
+        height: Theme.touch;
+        Rectangle {
+            width: 24px;
+            height: 24px;
+            border-radius: 12px;
+            background: link-source ? Theme.accent : (pt.has-hover ? Theme.kind-color(item.kind) : Theme.bg);
+            border-width: 2px;
+            border-color: Theme.kind-color(item.kind);
+        }
         pt := TouchArea { mouse-cursor: crosshair; clicked => { root.port(); } }
     }
 }
@@ -257,21 +275,20 @@ component Module inherits Rectangle {
 component ChainCard inherits Rectangle {
     in property <CardItem> item;
     callback clicked;
-    width: 200px;
-    height: 84px;
+    width: 150px;
+    height: 64px;
     border-radius: Theme.radius;
     background: item.selected ? Theme.raised : (t.has-hover ? Theme.hover : Theme.panel);
     border-width: item.selected || t.has-hover ? 2px : 1px;
     border-color: item.selected || t.has-hover ? Theme.accent : Theme.line;
     VerticalLayout {
-        padding: 12px;
-        spacing: 4px;
-        Text { text: item.kind == "modulator" ? "MOD" : item.kind == "effect" ? "EFFECT" : "SOUND"; color: Theme.kind-color(item.kind); font-size: 10px; letter-spacing: 1.5px; }
-        Text { text: item.title; color: Theme.text; font-size: 17px; font-weight: 600; overflow: elide; }
+        padding: 10px;
+        spacing: 2px;
+        Text { text: Theme.kind-name(item.kind); color: Theme.kind-color(item.kind); font-size: 12px; letter-spacing: 1px; }
+        Text { text: item.title; color: Theme.text; font-size: 16px; font-weight: 600; overflow: elide; }
     }
     t := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
-
 
 // A dark text field in the house look (the stock LineEdit is light).
 component Field inherits Rectangle {
@@ -280,13 +297,13 @@ component Field inherits Rectangle {
     callback edited(string);
     callback accepted(string);
     public function focus-input() { input.focus(); }
-    height: 40px;
-    border-radius: 10px;
+    height: Theme.touch;
+    border-radius: 8px;
     background: Theme.raised;
     border-width: 1px;
     border-color: input.has-focus ? Theme.accent : Theme.line;
     Text {
-        x: 14px;
+        x: 12px;
         visible: input.text == "";
         text: placeholder;
         color: Theme.dim;
@@ -295,11 +312,11 @@ component Field inherits Rectangle {
         height: parent.height;
     }
     input := TextInput {
-        x: 14px;
-        width: parent.width - 28px;
+        x: 12px;
+        width: parent.width - 24px;
         height: parent.height;
         color: Theme.text;
-        font-size: 14px;
+        font-size: 15px;
         vertical-alignment: center;
         single-line: true;
         edited => { root.edited(self.text); }
@@ -307,11 +324,35 @@ component Field inherits Rectangle {
     }
 }
 
+// One hardware pad as the desktop shows it: lit by the app it plays.
+component Pad inherits Rectangle {
+    in property <PadItem> item;
+    callback down(int);
+    callback up(int);
+    border-radius: 10px;
+    background: item.color;
+    border-width: item.held ? 2px : 1px;
+    border-color: item.held ? #ffffff : item.color.brighter(0.25);
+    drop-shadow-blur: item.held ? 22px : 8px;
+    drop-shadow-color: item.color.with-alpha(item.held ? 0.8 : 0.35);
+    Text { x: 8px; y: parent.height - 22px; text: item.label; color: #ffffff; opacity: 0.75; font-size: 12px; }
+    TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.down(item.note); }
+            if (e.kind == PointerEventKind.up) { root.up(item.note); }
+        }
+    }
+}
+
 export component ShellWindow inherits Window {
     title: "ROVE";
-    preferred-width: 1280px;
-    preferred-height: 760px;
-    background: Theme.bg;
+    // The device screen at its exact size, plus the pads on the desktop.
+    in property <bool> show-pads: true;
+    out property <length> screen-width: 960px;
+    out property <length> screen-height: 540px;
+    width: show-pads ? screen-width + 440px : screen-width;
+    height: screen-height;
+    background: #050506;
 
     // Shelf
     in property <[TileItem]> apps;
@@ -340,6 +381,7 @@ export component ShellWindow inherits Window {
     in-out property <int> picker-after;
     in-out property <int> picker-category;
     in-out property <bool> saving;
+    in-out property <string> save-name;
     // App
     in property <bool> app-open;
     in property <string> app-title;
@@ -349,6 +391,9 @@ export component ShellWindow inherits Window {
     in property <int> banks: 1;
     in property <[ControlItem]> controls;
     in property <[ActionItem]> actions;
+    // Pads
+    in property <[PadItem]> pad-lights;
+    in property <string> pads-play;
     in property <string> status;
     in-out property <int> screen: 0;   // 0 home, 1 set, 2 app
     in-out property <int> octave: 0;
@@ -378,6 +423,9 @@ export component ShellWindow inherits Window {
     callback action(string);
     callback key-down(string);
     callback key-up(string);
+    callback pad-down(int);
+    callback pad-up(int);
+    callback octave-changed();
     callback all-off;
 
     function open-picker(mode: int, after: int) {
@@ -406,6 +454,11 @@ export component ShellWindow inherits Window {
             root.select(m.id);
         }
     }
+    function shift-octave(by: int) {
+        root.all-off();
+        octave = clamp(octave + by, -3, 3);
+        root.octave-changed();
+    }
 
     fs := FocusScope {
         key-pressed(e) => {
@@ -418,410 +471,452 @@ export component ShellWindow inherits Window {
                 else { screen = 0; }
                 return accept;
             }
+            if (e.text == "z" || e.text == "x") { shift-octave(e.text == "z" ? -1 : 1); return accept; }
             if (!e.repeat) { root.key-down(e.text); }
             accept
         }
         key-released(e) => { root.key-up(e.text); accept }
 
-        VerticalLayout {
-            // Header
-            Rectangle {
-                height: 64px;
-                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
-                HorizontalLayout {
-                    padding-left: 18px;
-                    padding-right: 18px;
-                    spacing: 8px;
-                    alignment: start;
-                    Rectangle {
-                        width: 92px;
-                        Text { text: "ROVE"; color: Theme.text; font-size: 22px; font-weight: 700; letter-spacing: 3px; vertical-alignment: center; height: parent.height; }
-                        TouchArea { mouse-cursor: pointer; clicked => { screen = 0; } }
-                    }
-                    Button { label: "Home"; active: screen == 0; y: 10px; height: 44px; clicked => { screen = 0; } }
-                    Button { label: "Set: " + set-name; active: screen == 1; y: 10px; height: 44px; clicked => { screen = 1; } }
-                    if app-open: Button { label: app-title; active: screen == 2; y: 10px; height: 44px; clicked => { screen = 2; } }
-                    Rectangle { horizontal-stretch: 1; min-width: 20px; }
-                    if screen == 1: Button { label: "Patch"; active: view-mode == 0; y: 10px; height: 44px; clicked => { view-mode = 0; } }
-                    if screen == 1: Button { label: "Chains"; active: view-mode == 1; y: 10px; height: 44px; clicked => { view-mode = 1; } }
-                    if screen == 1: Rectangle { width: 10px; }
-                    if screen != 2: Button { label: "+ Add app"; primary: true; y: 10px; height: 44px; clicked => { open-picker(1, -1); } }
-                    if screen != 2: Button { label: "Save set"; y: 10px; height: 44px; clicked => { saving = true; } }
-                }
-            }
+        // THE SCREEN: exactly the panel's size.
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: screen-width;
+            height: screen-height;
+            background: Theme.bg;
+            clip: true;
 
-            Rectangle {
-                vertical-stretch: 1;
-
-                // HOME: saved sets on top, every installed app below.
-                if screen == 0: VerticalLayout {
-                    padding: 22px;
-                    spacing: 14px;
+            VerticalLayout {
+                // Header
+                Rectangle {
+                    height: 56px;
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
                     HorizontalLayout {
-                        spacing: 12px;
-                        Text { text: "Sets"; color: Theme.text; font-size: 20px; font-weight: 600; vertical-alignment: center; }
-                        Text { text: "Linked apps saved together. Open one and it is wired as you left it."; color: Theme.dim; font-size: 13px; vertical-alignment: center; }
-                    }
-                    HorizontalLayout {
-                        height: 84px;
-                        spacing: 10px;
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        padding-top: 6px;
+                        padding-bottom: 6px;
+                        spacing: 6px;
                         alignment: start;
                         Rectangle {
-                            width: 220px;
-                            border-radius: Theme.radius;
-                            background: cur.has-hover ? Theme.hover : Theme.raised;
-                            border-width: 2px;
-                            border-color: Theme.accent;
-                            VerticalLayout {
-                                padding: 12px;
-                                spacing: 2px;
-                                Text { text: "OPEN NOW"; color: Theme.accent; font-size: 10px; letter-spacing: 1.5px; }
-                                Text { text: set-name; color: Theme.text; font-size: 17px; font-weight: 600; overflow: elide; }
-                                Text { text: modules.length + " apps · " + cables.length + " cables"; color: Theme.dim; font-size: 12px; }
-                            }
-                            cur := TouchArea { mouse-cursor: pointer; clicked => { screen = 1; } }
+                            width: 70px;
+                            Text { text: "ROVE"; color: Theme.text; font-size: 19px; font-weight: 700; letter-spacing: 3px; vertical-alignment: center; height: parent.height; }
+                            TouchArea { mouse-cursor: pointer; clicked => { screen = 0; } }
                         }
-                        for s in sets: Rectangle {
-                            width: 180px;
-                            border-radius: Theme.radius;
-                            background: st.has-hover ? Theme.hover : Theme.panel;
-                            border-width: st.has-hover ? 2px : 1px;
-                            border-color: st.has-hover ? Theme.accent : Theme.line;
-                            VerticalLayout {
-                                padding: 12px;
-                                spacing: 2px;
-                                Text { text: "SAVED"; color: Theme.dim; font-size: 10px; letter-spacing: 1.5px; }
-                                Text { text: s; color: Theme.text; font-size: 17px; font-weight: 600; overflow: elide; }
-                                Text { text: "Tap to open"; color: Theme.dim; font-size: 12px; }
-                            }
-                            st := TouchArea { mouse-cursor: pointer; clicked => { root.load-set(s); screen = 1; } }
-                        }
-                        Button { label: "+ New set"; width: 140px; clicked => { root.new-set(); screen = 1; } }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        height: 44px;
-                        Text { text: "All apps"; color: Theme.text; font-size: 20px; font-weight: 600; vertical-alignment: center; }
-                        Text { text: app-count + " installed"; color: Theme.dim; font-size: 13px; vertical-alignment: center; }
-                        Rectangle { width: 12px; }
-                        Button { small: true; label: "All"; active: shelf-kind == 0; y: 4px; clicked => { shelf-kind = 0; root.filter(); } }
-                        Button { small: true; label: "Sounds"; active: shelf-kind == 1; y: 4px; clicked => { shelf-kind = 1; root.filter(); } }
-                        Button { small: true; label: "Effects"; active: shelf-kind == 2; y: 4px; clicked => { shelf-kind = 2; root.filter(); } }
-                        Button { small: true; label: "Modulators"; active: shelf-kind == 3; y: 4px; clicked => { shelf-kind = 3; root.filter(); } }
-                        Rectangle { horizontal-stretch: 1; }
-                        Field { width: 280px; placeholder: "Search apps"; edited(t) => { search = t; root.filter(); } }
-                    }
-                    ScrollView {
-                        vertical-stretch: 1;
-                        VerticalLayout {
-                            spacing: 10px;
-                            for row in Math.ceil(apps.length / 4): HorizontalLayout {
-                                spacing: 10px;
-                                for col in 4: Rectangle {
-                                    property <int> i: row * 4 + col;
-                                    horizontal-stretch: 1;
-                                    height: 92px;
-                                    if i < apps.length: AppTile {
-                                        width: parent.width;
-                                        item: apps[i];
-                                        open => { root.add(apps[i].id, apps[i].release); screen = 2; fs.focus(); }
-                                        add => { root.add(apps[i].id, apps[i].release); fs.focus(); }
-                                    }
-                                }
-                            }
-                            if apps.length == 0: Text { text: "No app matches."; color: Theme.dim; font-size: 16px; }
-                        }
+                        Button { label: "Home"; active: screen == 0; clicked => { screen = 0; } }
+                        Button { label: set-name; width: 140px; active: screen == 1; clicked => { screen = 1; } }
+                        if app-open: Button { label: app-title; width: 130px; active: screen == 2; clicked => { screen = 2; } }
+                        Rectangle { horizontal-stretch: 1; min-width: 6px; }
+                        if screen == 1: Button { label: "Patch"; active: view-mode == 0; clicked => { view-mode = 0; } }
+                        if screen == 1: Button { label: "Chains"; active: view-mode == 1; clicked => { view-mode = 1; } }
+                        if screen != 2: Button { label: "+ Add"; primary: true; clicked => { open-picker(1, -1); } }
+                        if screen != 2: Button { label: "Save"; clicked => { save-name = set-name; saving = true; } }
                     }
                 }
 
-                // SET: patch space or chains, with the inspector on the right.
-                if screen == 1: HorizontalLayout {
-                    Rectangle {
-                        horizontal-stretch: 1;
-                        clip: true;
-                        if view-mode == 0: Flickable {
-                            content-width: 2400px;
-                            content-height: 1600px;
+                Rectangle {
+                    vertical-stretch: 1;
+
+                    // HOME: saved sets on top, every installed app below.
+                    if screen == 0: VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            height: 60px;
+                            spacing: 8px;
                             Rectangle {
-                                width: 2400px;
-                                height: 1600px;
-                                background: Theme.bg;
-                                TouchArea { clicked => { link-from = -1; fs.focus(); } }
-                                for c in cables: Path {
+                                width: 176px;
+                                border-radius: Theme.radius;
+                                background: cur.has-hover ? Theme.hover : Theme.raised;
+                                border-width: 2px;
+                                border-color: Theme.accent;
+                                VerticalLayout {
+                                    padding-left: 12px;
+                                    alignment: center;
+                                    spacing: 1px;
+                                    Text { text: "OPEN SET"; color: Theme.accent; font-size: 12px; letter-spacing: 1px; }
+                                    Text { text: set-name; color: Theme.text; font-size: 16px; font-weight: 600; overflow: elide; }
+                                }
+                                cur := TouchArea { mouse-cursor: pointer; clicked => { screen = 1; } }
+                            }
+                            Flickable {
+                                horizontal-stretch: 1;
+                                content-width: sets.length * 156px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+                                    for s in sets: Rectangle {
+                                        width: 148px;
+                                        border-radius: Theme.radius;
+                                        background: st.has-hover ? Theme.hover : Theme.panel;
+                                        border-width: st.has-hover ? 2px : 1px;
+                                        border-color: st.has-hover ? Theme.accent : Theme.line;
+                                        VerticalLayout {
+                                            padding-left: 12px;
+                                            alignment: center;
+                                            spacing: 1px;
+                                            Text { text: "SAVED"; color: Theme.dim; font-size: 12px; letter-spacing: 1px; }
+                                            Text { text: s; color: Theme.text; font-size: 16px; font-weight: 600; overflow: elide; }
+                                        }
+                                        st := TouchArea { mouse-cursor: pointer; clicked => { root.load-set(s); screen = 1; } }
+                                    }
+                                }
+                            }
+                            Button { label: "+ New set"; width: 110px; clicked => { root.new-set(); screen = 1; } }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            height: Theme.touch;
+                            Text { text: "Apps"; color: Theme.text; font-size: 18px; font-weight: 600; vertical-alignment: center; }
+                            Text { text: app-count; color: Theme.dim; font-size: 13px; vertical-alignment: center; width: 32px; }
+                            Button { label: "All"; active: shelf-kind == 0; clicked => { shelf-kind = 0; root.filter(); } }
+                            Button { label: "Sounds"; active: shelf-kind == 1; clicked => { shelf-kind = 1; root.filter(); } }
+                            Button { label: "Effects"; active: shelf-kind == 2; clicked => { shelf-kind = 2; root.filter(); } }
+                            Button { label: "Modulators"; active: shelf-kind == 3; clicked => { shelf-kind = 3; root.filter(); } }
+                            Rectangle { horizontal-stretch: 1; }
+                            Field { width: 200px; placeholder: "Search"; edited(t) => { search = t; root.filter(); } }
+                        }
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                spacing: 8px;
+                                padding-right: 12px;
+                                for row in Math.ceil(apps.length / 3): HorizontalLayout {
+                                    spacing: 8px;
+                                    for col in 3: Rectangle {
+                                        property <int> i: row * 3 + col;
+                                        horizontal-stretch: 1;
+                                        height: 68px;
+                                        if i < apps.length: AppTile {
+                                            width: parent.width;
+                                            item: apps[i];
+                                            open => { root.add(apps[i].id, apps[i].release); screen = 2; fs.focus(); }
+                                            add => { root.add(apps[i].id, apps[i].release); fs.focus(); }
+                                        }
+                                    }
+                                }
+                                if apps.length == 0: Text { text: "No app matches."; color: Theme.dim; font-size: 16px; }
+                            }
+                        }
+                    }
+
+                    // SET: patch space or chains, with the inspector on the right.
+                    if screen == 1: HorizontalLayout {
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            clip: true;
+                            if view-mode == 0: Flickable {
+                                content-width: 2400px;
+                                content-height: 1600px;
+                                Rectangle {
                                     width: 2400px;
                                     height: 1600px;
-                                    viewbox-x: 0;
-                                    viewbox-y: 0;
-                                    viewbox-width: 2400;
-                                    viewbox-height: 1600;
-                                    commands: c.path;
-                                    stroke: c.kind == "mod" ? Theme.accent : Theme.text.with-alpha(0.75);
-                                    stroke-width: c.kind == "mod" ? 2px : 2.5px;
-                                }
-                                for m in modules: Module {
-                                    item: m;
-                                    linking: link-from >= 0;
-                                    link-source: link-from == m.id;
-                                    tapped => { tap-module(m); }
-                                    moved-to(x, y) => { root.move(m.id, x, y); }
-                                    port => {
-                                        if (link-from == m.id) { link-from = -1; }
-                                        else { link-from = m.id; link-from-kind = m.kind; root.select(m.id); }
+                                    background: Theme.bg;
+                                    TouchArea { clicked => { link-from = -1; fs.focus(); } }
+                                    for c in cables: Path {
+                                        width: 2400px;
+                                        height: 1600px;
+                                        viewbox-x: 0;
+                                        viewbox-y: 0;
+                                        viewbox-width: 2400;
+                                        viewbox-height: 1600;
+                                        commands: c.path;
+                                        stroke: c.kind == "mod" ? Theme.accent : Theme.text.with-alpha(0.75);
+                                        stroke-width: c.kind == "mod" ? 2px : 2.5px;
+                                    }
+                                    for m in modules: Module {
+                                        item: m;
+                                        linking: link-from >= 0;
+                                        link-source: link-from == m.id;
+                                        tapped => { tap-module(m); }
+                                        moved-to(x, y) => { root.move(m.id, x, y); }
+                                        port => {
+                                            if (link-from == m.id) { link-from = -1; }
+                                            else { link-from = m.id; link-from-kind = m.kind; root.select(m.id); }
+                                        }
                                     }
                                 }
                             }
-                        }
-                        if view-mode == 0 && modules.length == 0: Text {
-                            text: "An empty set. Use + Add app, or open an app from Home.";
-                            color: Theme.dim; font-size: 18px; horizontal-alignment: center; vertical-alignment: center;
-                        }
-                        if view-mode == 0: Rectangle {
-                            x: 16px;
-                            y: parent.height - 52px;
-                            width: hint.preferred-width + 28px;
-                            height: 36px;
-                            border-radius: 18px;
-                            background: Theme.panel;
-                            border-width: 1px;
-                            border-color: link-from >= 0 ? Theme.accent : Theme.line;
-                            hint := Text {
-                                text: link-from >= 0
-                                    ? (link-from-kind == "modulator" ? "Tap the app to modulate · Esc cancels" : "Tap the app to send audio into · Esc cancels")
-                                    : "Drag to arrange · tap the round port on the right to start a cable · tap an app to select it";
-                                color: link-from >= 0 ? Theme.accent : Theme.dim; font-size: 13px;
-                                x: 14px; height: parent.height; vertical-alignment: center;
+                            if view-mode == 0 && modules.length == 0: Text {
+                                text: "An empty set. Tap + Add.";
+                                color: Theme.dim; font-size: 18px; horizontal-alignment: center; vertical-alignment: center;
                             }
-                        }
-
-                        if view-mode == 1: ScrollView {
-                            VerticalLayout {
-                                padding: 20px;
-                                spacing: 14px;
-                                for ch[n] in chains: HorizontalLayout {
-                                    spacing: 10px;
-                                    alignment: start;
-                                    height: 84px;
-                                    Text { text: "Chain " + (n + 1); color: Theme.dim; font-size: 12px; width: 70px; vertical-alignment: center; }
-                                    for card[k] in ch.cards: HorizontalLayout {
-                                        spacing: 10px;
-                                        if k > 0: Text { text: "→"; color: Theme.dim; font-size: 20px; vertical-alignment: center; }
-                                        ChainCard { item: card; clicked => { root.select(card.id); } }
-                                    }
-                                    Text { text: "→"; color: Theme.dim; font-size: 20px; vertical-alignment: center; }
-                                    Button { label: "+ Effect"; width: 110px; y: 20px; height: 44px; clicked => { open-picker(2, ch.tail); } }
-                                }
-                                if chains.length == 0: Text { text: "No chains yet. Add a sound with + Add app."; color: Theme.dim; font-size: 16px; }
-                                Rectangle { height: 1px; background: Theme.line; }
-                                Text { text: "MODULATORS · select one, then tap Cable in the inspector and tap the app it should move"; color: Theme.accent; font-size: 11px; letter-spacing: 1px; }
+                            if view-mode == 0: Rectangle {
+                                x: 10px;
+                                y: parent.height - Theme.touch - 10px;
+                                width: parent.width - 20px;
+                                height: Theme.touch;
+                                border-radius: 22px;
+                                background: Theme.panel;
+                                border-width: 1px;
+                                border-color: link-from >= 0 ? Theme.accent : Theme.line;
                                 HorizontalLayout {
-                                    spacing: 10px;
-                                    alignment: start;
-                                    height: 84px;
-                                    for m in modulators: ChainCard {
-                                        item: { id: m.id, title: m.title, kind: "modulator", selected: m.selected };
-                                        clicked => { root.select(m.id); }
+                                    padding-left: 16px;
+                                    spacing: 8px;
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: link-from >= 0
+                                            ? (link-from-kind == "modulator" ? "Tap the app it should move" : "Tap the app to send sound into")
+                                            : "Drag to move · tap ○ to cable";
+                                        color: link-from >= 0 ? Theme.accent : Theme.dim; font-size: 14px;
+                                        vertical-alignment: center; overflow: elide;
                                     }
-                                    if modulators.length == 0: Text { text: "None in this set. Add Peaks, Tides, Marbles and more from + Add app."; color: Theme.dim; font-size: 14px; vertical-alignment: center; }
+                                    if link-from >= 0: Button { label: "Cancel"; clicked => { link-from = -1; } }
                                 }
-                                Rectangle { vertical-stretch: 1; }
                             }
-                        }
-                    }
 
-                    // Inspector
-                    Rectangle {
-                        width: 330px;
-                        background: Theme.panel;
-                        Rectangle { x: 0; width: 1px; background: Theme.line; }
-                        if !has-sel: Text { x: 20px; y: 24px; text: "Select an app to see it here."; color: Theme.dim; font-size: 15px; }
-                        if has-sel: ScrollView {
-                            VerticalLayout {
-                                padding: 18px;
-                                spacing: 10px;
-                                Text { text: sel.kind == "modulator" ? "MODULATOR" : sel.kind == "effect" ? "EFFECT" : "SOUND"; color: Theme.kind-color(sel.kind); font-size: 11px; letter-spacing: 1.5px; }
-                                Text { text: sel.title; color: Theme.text; font-size: 26px; font-weight: 600; overflow: elide; }
-                                if sel.about != "": Text { text: sel.about; color: Theme.dim; font-size: 13px; wrap: word-wrap; }
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    Button { label: "Open ›"; primary: true; clicked => { root.select(sel.id); screen = 2; } }
-                                    Button { label: link-from == sel.id ? "Cabling…" : "Cable"; active: link-from == sel.id; clicked => { link-from = sel.id; link-from-kind = sel.kind; view-mode = 0; } }
-                                    Button { label: "Remove"; clicked => { root.remove(sel.id); } }
-                                }
-                                for c[n] in sel.macros: Encoder { compact: true; item: c; tint: Theme.kind-color(sel.kind); changed(v) => { root.macro(sel.id, n, v); } }
-                                if sel.kind != "effect": Button {
-                                    label: sel.pads ? "Pads play this ✓" : "Play from pads";
-                                    active: sel.pads;
-                                    clicked => { root.pads(sel.id, !sel.pads); }
-                                }
-                                if sel.kind != "modulator": HorizontalLayout {
-                                    spacing: 8px;
-                                    Fader { horizontal-stretch: 1; value: sel.level; label: "Level"; changed(v) => { root.mix(sel.id, v, sel.mute); } }
-                                    Button { small: true; label: "Mute"; active: sel.mute; width: 64px; clicked => { root.mix(sel.id, sel.level, !sel.mute); } }
-                                }
-                                Text { text: "CABLES"; color: Theme.dim; font-size: 11px; letter-spacing: 1.5px; }
-                                if sel-cables.length == 0: Text { text: "None. Tap the port on the right of a module, then tap another app."; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
-                                for c in sel-cables: VerticalLayout {
-                                    spacing: 4px;
+                            if view-mode == 1: ScrollView {
+                                VerticalLayout {
+                                    padding: 12px;
+                                    spacing: 10px;
+                                    for ch[n] in chains: HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        height: 64px;
+                                        for card[k] in ch.cards: HorizontalLayout {
+                                            spacing: 8px;
+                                            if k > 0: Text { text: "→"; color: Theme.dim; font-size: 18px; vertical-alignment: center; }
+                                            ChainCard { item: card; clicked => { root.select(card.id); } }
+                                        }
+                                        Text { text: "→"; color: Theme.dim; font-size: 18px; vertical-alignment: center; }
+                                        Button { label: "+ Effect"; y: 10px; height: Theme.touch; clicked => { open-picker(2, ch.tail); } }
+                                    }
+                                    if chains.length == 0: Text { text: "No chains yet. Tap + Add for a sound."; color: Theme.dim; font-size: 16px; }
+                                    Rectangle { height: 1px; background: Theme.line; }
+                                    Text { text: "MODULATORS · select one, then tap Cable"; color: Theme.accent; font-size: 12px; letter-spacing: 1px; }
                                     HorizontalLayout {
                                         spacing: 8px;
-                                        Text {
-                                            text: c.kind == "mod" ? (c.outgoing ? "→ " + c.other + " · " + c.label : "← " + c.other + " → " + c.label) : (c.outgoing ? "Audio → " + c.other : "Audio ← " + c.other);
-                                            color: c.kind == "mod" ? Theme.accent : Theme.text; font-size: 13px; horizontal-stretch: 1; overflow: elide; vertical-alignment: center;
+                                        alignment: start;
+                                        height: 64px;
+                                        for m in modulators: ChainCard {
+                                            item: { id: m.id, title: m.title, kind: "modulator", selected: m.selected };
+                                            clicked => { root.select(m.id); }
                                         }
-                                        Button { small: true; label: "×"; width: 36px; clicked => { if (c.kind == "mod") { root.unlink-mod(c.to, c.control); } else { root.unlink-audio(c.from, c.to); } } }
+                                        if modulators.length == 0: Text { text: "None yet. Tap + Add for an LFO or envelope."; color: Theme.dim; font-size: 14px; vertical-alignment: center; }
                                     }
-                                    if c.kind == "mod": Fader {
-                                        value: (c.depth + 1) / 2; max: 1; tint: Theme.accent;
-                                        label: "Depth " + Math.round(c.depth * 100) + "%";
-                                        changed(v) => { root.depth(c.to, c.control, v * 2 - 1); }
+                                    Rectangle { vertical-stretch: 1; }
+                                }
+                            }
+                        }
+
+                        // Inspector
+                        Rectangle {
+                            width: 290px;
+                            background: Theme.panel;
+                            Rectangle { x: 0; width: 1px; background: Theme.line; }
+                            if !has-sel: Text { x: 16px; y: 18px; text: "Tap an app to see it here."; color: Theme.dim; font-size: 15px; }
+                            if has-sel: ScrollView {
+                                VerticalLayout {
+                                    padding: 12px;
+                                    spacing: 8px;
+                                    Text { text: Theme.kind-name(sel.kind); color: Theme.kind-color(sel.kind); font-size: 12px; letter-spacing: 1px; }
+                                    Text { text: sel.title; color: Theme.text; font-size: 21px; font-weight: 600; overflow: elide; }
+                                    if sel.about != "": Text { text: sel.about; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Button { label: "Open"; primary: true; clicked => { root.select(sel.id); screen = 2; } }
+                                        Button { label: "Cable"; active: link-from == sel.id; clicked => { link-from = sel.id; link-from-kind = sel.kind; view-mode = 0; } }
+                                        Button { label: "Remove"; clicked => { root.remove(sel.id); } }
+                                    }
+                                    for c[n] in sel.macros: Encoder { compact: true; item: c; tint: Theme.kind-color(sel.kind); changed(v) => { root.macro(sel.id, n, v); } }
+                                    if sel.kind != "effect": Button {
+                                        label: sel.pads ? "Pads play this ✓" : "Play from pads";
+                                        active: sel.pads;
+                                        clicked => { root.pads(sel.id, !sel.pads); }
+                                    }
+                                    if sel.kind != "modulator": HorizontalLayout {
+                                        spacing: 6px;
+                                        Fader { horizontal-stretch: 1; value: sel.level; label: "Level"; changed(v) => { root.mix(sel.id, v, sel.mute); } }
+                                        Button { label: "Mute"; active: sel.mute; clicked => { root.mix(sel.id, sel.level, !sel.mute); } }
+                                    }
+                                    Text { text: "CABLES"; color: Theme.dim; font-size: 12px; letter-spacing: 1px; }
+                                    if sel-cables.length == 0: Text { text: "None yet. Tap Cable, then tap another app."; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
+                                    for c in sel-cables: VerticalLayout {
+                                        spacing: 4px;
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            Text {
+                                                text: c.kind == "mod" ? (c.outgoing ? "→ " + c.other + " · " + c.label : "← " + c.other + " → " + c.label) : (c.outgoing ? "Sound → " + c.other : "Sound ← " + c.other);
+                                                color: c.kind == "mod" ? Theme.accent : Theme.text; font-size: 13px; horizontal-stretch: 1; overflow: elide; vertical-alignment: center;
+                                            }
+                                            Button { label: "×"; clicked => { if (c.kind == "mod") { root.unlink-mod(c.to, c.control); } else { root.unlink-audio(c.from, c.to); } } }
+                                        }
+                                        if c.kind == "mod": Fader {
+                                            value: (c.depth + 1) / 2; max: 1; tint: Theme.accent;
+                                            label: "Depth " + Math.round(c.depth * 100) + "%";
+                                            changed(v) => { root.depth(c.to, c.control, v * 2 - 1); }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                // APP: one app's full controls.
-                if screen == 2: HorizontalLayout {
-                    padding: 18px;
-                    spacing: 16px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 12px;
-                        if !app-open: Text { text: "Open an app from Home or the set."; color: Theme.dim; font-size: 20px; }
+                    // APP: one app's full controls.
+                    if screen == 2: VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+                        if !app-open: Text { text: "Open an app from Home or the set."; color: Theme.dim; font-size: 18px; }
                         if app-open: HorizontalLayout {
-                            spacing: 8px;
-                            height: 48px;
+                            spacing: 6px;
+                            height: Theme.touch;
                             Button { label: "‹ Set"; clicked => { screen = 1; } }
                             for p[i] in pages: Button { label: p; active: i == page; clicked => { root.page-selected(i); } }
                             Rectangle { horizontal-stretch: 1; }
                             if banks > 1: Button { label: "Bank " + (bank + 1) + "/" + banks; clicked => { root.bank-selected(Math.mod(bank + 1, banks)); } }
                         }
                         if app-open: GridLayout {
-                            spacing: 12px;
+                            spacing: 10px;
                             Row { for c[i] in [0, 1, 2, 3]: Rectangle { if i < controls.length: Encoder { item: controls[i]; changed(v) => { root.control(i, v); } } } }
                             Row { for c[i] in [4, 5, 6, 7]: Rectangle { if i + 4 < controls.length: Encoder { item: controls[i + 4]; changed(v) => { root.control(i + 4, v); } } } }
                         }
                         if app-open && actions.length > 0: HorizontalLayout {
-                            spacing: 8px;
-                            height: 48px;
+                            spacing: 6px;
+                            height: Theme.touch;
                             for a in actions: Button { label: a.title; clicked => { root.action(a.id); } }
                             Rectangle { horizontal-stretch: 1; }
                         }
                         Rectangle { vertical-stretch: 1; }
                     }
-                    VerticalLayout {
-                        width: 220px;
-                        spacing: 10px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            height: 48px;
-                            Button { label: "Oct -"; clicked => { root.all-off(); octave = max(-3, octave - 1); } }
-                            Button { label: "Oct +"; clicked => { root.all-off(); octave = min(3, octave + 1); } }
-                        }
-                        Text { text: "Octave " + octave + " · keys A–K, Z/X"; color: Theme.dim; font-size: 13px; horizontal-alignment: center; }
-                        Rectangle { vertical-stretch: 1; }
-                    }
-                }
 
-                // Picker: groups on the left, one row per app on the right.
-                if picker-mode != 0: Rectangle {
-                    background: Theme.bg;
-                    TouchArea { }
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 12px;
-                        HorizontalLayout {
-                            height: 48px;
-                            spacing: 12px;
-                            Text { text: picker-mode == 1 ? "Add an app to the set" : "Add an effect to the end of the chain"; color: Theme.text; font-size: 24px; vertical-alignment: center; }
-                            Rectangle { horizontal-stretch: 1; }
-                            Button { label: "Cancel"; width: 120px; clicked => { picker-mode = 0; fs.focus(); } }
-                        }
-                        HorizontalLayout {
-                            vertical-stretch: 1;
-                            spacing: 16px;
-                            ScrollView {
-                                width: 260px;
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    for c[n] in categories: Button { label: c; active: n == picker-category; clicked => { picker-category = n; root.refresh-picker(); } }
-                                    Rectangle { vertical-stretch: 1; }
-                                }
-                            }
-                            ScrollView {
-                                horizontal-stretch: 1;
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    for c in choices: ListRow { title: c.title; about: c.about; detail: c.category; hint: "Add ›"; clicked => { pick(c); } }
-                                    Rectangle { vertical-stretch: 1; }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Which control a modulation cable drives.
-                if target-to >= 0: Rectangle {
-                    background: #000000c0;
-                    TouchArea { clicked => { target-to = -1; link-from = -1; } }
-                    Rectangle {
-                        width: 460px;
-                        height: min(parent.height - 80px, 120px + targets.length * 64px);
-                        border-radius: 16px;
-                        background: Theme.panel;
-                        border-width: 1px;
-                        border-color: Theme.accent;
+                    // Picker: groups on the left, one row per app on the right.
+                    if picker-mode != 0: Rectangle {
+                        background: Theme.bg;
                         TouchArea { }
                         VerticalLayout {
-                            padding: 18px;
-                            spacing: 8px;
-                            Text { text: "Which control should it move?"; color: Theme.text; font-size: 20px; }
-                            if targets.length == 0: Text { text: "This app has no controls a modulator can move."; color: Theme.dim; font-size: 14px; }
-                            ScrollView {
-                                vertical-stretch: 1;
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    for t in targets: ListRow { title: t.label; hint: "Link ›"; clicked => { root.link(link-from, target-to, t.key); target-to = -1; link-from = -1; } }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Save the set under a name.
-                if saving: Rectangle {
-                    background: #000000c0;
-                    TouchArea { clicked => { saving = false; } }
-                    Rectangle {
-                        width: 460px;
-                        height: 200px;
-                        border-radius: 16px;
-                        background: Theme.panel;
-                        border-width: 1px;
-                        border-color: Theme.accent;
-                        TouchArea { }
-                        VerticalLayout {
-                            padding: 20px;
-                            spacing: 12px;
-                            Text { text: "Save this set"; color: Theme.text; font-size: 20px; }
-                            name := Field { text: set-name; placeholder: "Set name"; init => { self.focus-input(); } accepted(t) => { root.save-set(t); saving = false; fs.focus(); } }
+                            padding: 12px;
+                            spacing: 10px;
                             HorizontalLayout {
+                                height: Theme.touch;
+                                spacing: 10px;
+                                Text { text: picker-mode == 1 ? "Add to the set" : "Add an effect to the chain"; color: Theme.text; font-size: 20px; vertical-alignment: center; }
+                                Rectangle { horizontal-stretch: 1; }
+                                Button { label: "Close"; width: 96px; clicked => { picker-mode = 0; fs.focus(); } }
+                            }
+                            HorizontalLayout {
+                                vertical-stretch: 1;
+                                spacing: 12px;
+                                ScrollView {
+                                    width: 190px;
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        for c[n] in categories: Button { label: c; active: n == picker-category; clicked => { picker-category = n; root.refresh-picker(); } }
+                                        Rectangle { vertical-stretch: 1; }
+                                    }
+                                }
+                                ScrollView {
+                                    horizontal-stretch: 1;
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        for c in choices: ListRow { title: c.title; about: c.about; detail: c.category; hint: "Add"; clicked => { pick(c); } }
+                                        Rectangle { vertical-stretch: 1; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Which control a modulation cable drives.
+                    if target-to >= 0: Rectangle {
+                        background: #000000c0;
+                        TouchArea { clicked => { target-to = -1; link-from = -1; } }
+                        Rectangle {
+                            width: 420px;
+                            height: min(parent.height - 24px, 120px + targets.length * 64px);
+                            border-radius: 14px;
+                            background: Theme.panel;
+                            border-width: 1px;
+                            border-color: Theme.accent;
+                            TouchArea { }
+                            VerticalLayout {
+                                padding: 14px;
                                 spacing: 8px;
-                                alignment: end;
-                                Button { label: "Cancel"; clicked => { saving = false; fs.focus(); } }
-                                Button { label: "Save"; primary: true; clicked => { root.save-set(name.text); saving = false; fs.focus(); } }
+                                HorizontalLayout {
+                                    height: Theme.touch;
+                                    Text { text: "Which control should it move?"; color: Theme.text; font-size: 18px; vertical-alignment: center; horizontal-stretch: 1; }
+                                    Button { label: "Close"; clicked => { target-to = -1; link-from = -1; } }
+                                }
+                                if targets.length == 0: Text { text: "This app has no controls a modulator can move."; color: Theme.dim; font-size: 14px; }
+                                ScrollView {
+                                    vertical-stretch: 1;
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        for t in targets: ListRow { title: t.label; hint: "Link"; clicked => { root.link(link-from, target-to, t.key); target-to = -1; link-from = -1; } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Save the set under a name.
+                    if saving: Rectangle {
+                        background: #000000c0;
+                        TouchArea { clicked => { saving = false; } }
+                        Rectangle {
+                            y: 20px;
+                            width: 420px;
+                            height: 170px;
+                            border-radius: 14px;
+                            background: Theme.panel;
+                            border-width: 1px;
+                            border-color: Theme.accent;
+                            TouchArea { }
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 10px;
+                                Text { text: "Save this set"; color: Theme.text; font-size: 18px; }
+                                Field { text <=> save-name; placeholder: "Set name"; init => { self.focus-input(); } accepted(t) => { root.save-set(t); saving = false; fs.focus(); } }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: end;
+                                    Button { label: "Cancel"; clicked => { saving = false; fs.focus(); } }
+                                    Button { label: "Save"; primary: true; clicked => { root.save-set(save-name); saving = false; fs.focus(); } }
+                                }
                             }
                         }
                     }
                 }
             }
+        }
 
-            // Status line
-            Rectangle {
-                height: 28px;
-                Rectangle { height: 1px; background: Theme.line; }
-                Text { x: 18px; text: status; color: Theme.dim; font-size: 12px; vertical-alignment: center; height: parent.height; overflow: elide; width: parent.width - 36px; }
+        // THE PADS: the hardware grid, lit by what it plays (desktop only).
+        if show-pads: Rectangle {
+            x: screen-width;
+            y: 0;
+            width: root.width - screen-width;
+            height: screen-height;
+            background: #08090b;
+            Rectangle { x: 0; width: 1px; background: Theme.line; }
+            VerticalLayout {
+                padding: 14px;
+                padding-left: 20px;
+                spacing: 8px;
+                Text { text: "PADS PLAY"; color: Theme.dim; font-size: 12px; letter-spacing: 2px; }
+                Rectangle {
+                    height: 20px;
+                    Text { x: 0; width: parent.width; height: parent.height; text: pads-play; color: Theme.text; font-size: 15px; overflow: elide; vertical-alignment: center; }
+                }
+                GridLayout {
+                    spacing: 10px;
+                    for row in 4: Row {
+                        for col in 4: Pad {
+                            width: 86px;
+                            height: 86px;
+                            item: pad-lights[row * 4 + col];
+                            down(n) => { root.pad-down(n); }
+                            up(n) => { root.pad-up(n); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: Theme.touch;
+                    Button { label: "Oct −"; clicked => { shift-octave(-1); } }
+                    Text { text: "Octave " + octave; color: Theme.dim; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
+                    Button { label: "Oct +"; clicked => { shift-octave(1); } }
+                }
+                Text { text: status; color: Theme.dim; font-size: 12px; overflow: elide; }
+                Rectangle { vertical-stretch: 1; }
             }
         }
     }

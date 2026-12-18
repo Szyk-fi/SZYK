@@ -20,7 +20,8 @@ use rove_runtime::{
 /// Default depth of a new modulation cable; the cable's own control sets it.
 pub const DEFAULT_DEPTH: f32 = 0.5;
 /// Size of one module on the patch space, in screen pixels.
-pub const MODULE_W: f32 = 220.0;
+/// Three columns of modules fit beside the inspector on the 960 px screen.
+pub const MODULE_W: f32 = 180.0;
 pub const MODULE_H: f32 = 120.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,11 +124,11 @@ impl Space {
     /// middle, effects right, so a fresh set already reads left to right.
     fn place(&self, kind: Kind) -> (f32, f32) {
         let x = match kind {
-            Kind::Modulator => 40.0,
-            Kind::Sound => 340.0,
-            Kind::Effect => 640.0,
+            Kind::Modulator => 16.0,
+            Kind::Sound => 240.0,
+            Kind::Effect => 464.0,
         };
-        let mut y = 40.0;
+        let mut y = 16.0;
         while self
             .modules
             .iter()

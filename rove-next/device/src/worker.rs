@@ -367,6 +367,10 @@ impl Worker {
         self.snapshot.cables = crate::view::cables(&self.host);
         self.snapshot.chains = crate::view::chains(&self.host, &self.space);
         self.snapshot.set_name = self.set_name.clone();
+        let mut held: Vec<u8> = self.held.iter().map(|h| h.0).collect();
+        held.sort_unstable();
+        held.dedup();
+        self.snapshot.held = held;
         self.snapshot.master = self.host.master_level();
         self.snapshot.app = self.shell.snapshot(&self.host).ok().map(|v| {
             let banks = v.bank_count();

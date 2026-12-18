@@ -386,3 +386,50 @@ fn every_bundled_app_says_what_it_is_for() {
         .collect();
     assert!(missing.is_empty(), "no description: {missing:?}");
 }
+
+#[test]
+fn the_pads_take_the_colour_of_the_app_they_play_and_light_held_notes() {
+    use rove_device::pads::{grid, DARK};
+    let mut w = worker("pads");
+    let analog = grid(&w.snapshot(), 48);
+    // Analog is orange: red leads, blue trails; the root C is brighter.
+    let c = analog[12];
+    assert_eq!(c.note, Some(48));
+    assert!(c.rgb[0] > c.rgb[2] && !c.held);
+    assert!(analog[12].rgb[0] > analog[13].rgb[0], "root pad stands out");
+
+    w.apply(Command::NoteOn {
+        key: 50,
+        velocity: 100,
+    });
+    let lit = grid(&w.snapshot(), 48);
+    assert!(lit[14].held, "D3 is the third pad on the bottom row");
+    assert!(
+        lit[14].rgb.iter().all(|v| *v > 150),
+        "held pads flash bright"
+    );
+    w.apply(Command::NoteOff { key: 50 });
+    assert!(!grid(&w.snapshot(), 48)[14].held);
+
+    // Move the pads to a drum kit: each pad gets its own colour.
+    let drums = add(&mut w, "rove_bass_drum");
+    let snap = w.snapshot();
+    assert!(snap
+        .modules
+        .iter()
+        .find(|m| m.id == drums)
+        .is_some_and(|m| m.pads));
+    let kit = grid(&snap, 48);
+    assert_ne!(kit[0].rgb, kit[1].rgb);
+    assert_ne!(kit[0].rgb, analog[0].rgb);
+
+    // Nothing on the pads: they go dark.
+    ok(
+        &mut w,
+        Command::Pads {
+            id: drums,
+            on: false,
+        },
+    );
+    assert!(grid(&w.snapshot(), 48).iter().all(|p| p.rgb == DARK));
+}

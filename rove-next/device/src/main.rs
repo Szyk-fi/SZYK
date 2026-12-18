@@ -17,6 +17,8 @@ struct Args {
     store: PathBuf,
     apps: Vec<(String, u32)>,
     headless: bool,
+    /// The device itself: the screen only, full size; the pads are real.
+    screen_only: bool,
     seconds: u64,
     no_audio: bool,
 }
@@ -26,6 +28,7 @@ fn parse() -> Result<Args, String> {
         store: catalog::default_store(),
         apps: vec![("rove_analog".into(), 1), ("rove_fm_keys".into(), 1)],
         headless: !cfg!(feature = "ui"),
+        screen_only: false,
         seconds: 0,
         no_audio: !cfg!(feature = "hardware"),
     };
@@ -44,6 +47,7 @@ fn parse() -> Result<Args, String> {
                 }
             }
             "--headless" => args.headless = true,
+            "--screen-only" => args.screen_only = true,
             "--no-audio" => args.no_audio = true,
             "--seconds" => {
                 args.seconds = it
@@ -53,7 +57,7 @@ fn parse() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "rove-device [--app ID[:RELEASE][,ID...]|none] [--store DIR] [--no-audio] [--headless [--seconds N]]\n\
+                    "rove-device [--app ID[:RELEASE][,ID...]|none] [--store DIR] [--no-audio] [--screen-only] [--headless [--seconds N]]\n\
                      Default Rack: rove_analog, rove_fm_keys. Store: {}",
                     catalog::default_store().display()
                 );
@@ -151,7 +155,7 @@ fn run() -> Result<(), String> {
 
     #[cfg(feature = "ui")]
     {
-        ui_run::run(worker, device)
+        ui_run::run(worker, device, !args.screen_only)
     }
     #[cfg(not(feature = "ui"))]
     {
