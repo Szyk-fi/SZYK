@@ -54,15 +54,26 @@ def fake_ollama(calls):
     return post
 
 
+def read(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
 class SkillsTest(unittest.TestCase):
-    def test_learn_gathers_stores_and_distils(self):
+    def test_relearning_a_disabled_skill_keeps_it_disabled(self):
         root = tempfile.mkdtemp()
+        open(os.path.join(root, "reverb.disabled"), "w").close()
+        self.assertEqual(skills.note_path(root, "reverb"), os.path.join(root, "reverb.disabled"))
+        self.assertEqual(skills.note_path(root, "chorus"), os.path.join(root, "chorus.md"))
+
+    def test_learn_gathers_stores_and_distils(self):
+        root, store = tempfile.mkdtemp(), tempfile.mkdtemp()
         schema = os.path.join(skills.HERE, "checklist_schema.json")
         web, calls = [], []
         f = skills.Fetcher(delay=0, opener=fake_web(web))
-        skill = skills.learn("Granular synthesis", root, ["https://seed.site/"], 5, 3, 3, 10, schema, fetcher=f, post=fake_ollama(calls))
-        home = os.path.join(root, "granular_synthesis")
-        sources = json.load(open(os.path.join(home, "sources.json")))
+        skill = skills.learn("Granular synthesis", root, ["https://seed.site/"], 5, 3, 3, 10, schema, fetcher=f, post=fake_ollama(calls), store=store)
+        home = os.path.join(store, "granular_synthesis")
+        sources = json.loads(read(os.path.join(home, "sources.json")))
         # Wikipedia, arXiv, the seed page and the same-site page it links to (no <title>, so named by URL);
         # the off-site link is not followed.
         self.assertEqual({s["title"] for s in sources}, {"Granular synthesis", "Grains", "Grain notes", "https://seed.site/two"})
@@ -70,18 +81,25 @@ class SkillsTest(unittest.TestCase):
         self.assertTrue(any(u.endswith("/robots.txt") for u in web), "robots.txt is read before a page")
         raw = os.listdir(os.path.join(home, "raw"))
         self.assertEqual(len(raw), len(sources))
-        self.assertNotIn("evil()", open(os.path.join(home, "raw", sorted(raw)[-1])).read(), "scripts are not text")
+        self.assertNotIn("evil()", read(os.path.join(home, "raw", sorted(raw)[-1])), "scripts are not text")
         self.assertGreater(len(calls), 0)
         self.assertEqual(skill["checklist_votes"]["space"][0], {"option": "Cloud", "votes": len(calls)})
-        self.assertIn("buffer -> grain scheduler", open(os.path.join(home, "notes.md")).read())
-        self.assertEqual(json.load(open(os.path.join(home, "status.json")))["stage"], "done")
+        # App Maker's skills folder gets a note in its own format, and the votes beside it.
+        note = read(os.path.join(root, "granular_synthesis.md"))
+        self.assertTrue(note.startswith("# Granular synthesis\n"))
+        self.assertIn("buffer -> grain scheduler", note)
+        self.assertIn("Source: https://en.wikipedia.org/wiki/Granular_synthesis", note)
+        votes = json.loads(read(os.path.join(root, "granular_synthesis.votes.json")))
+        self.assertEqual(votes["checklist_votes"]["space"][0]["option"], "Cloud")
+        self.assertEqual(sorted(os.listdir(root)), ["granular_synthesis.md", "granular_synthesis.votes.json"], "bulk stays in the store")
+        self.assertEqual(json.loads(read(os.path.join(home, "status.json")))["stage"], "done")
 
     def test_robots_txt_is_obeyed(self):
         f = skills.Fetcher(delay=0, opener=fake_web([]))
         self.assertIsNone(f.get("https://seed.site/private/page"))
 
     def test_the_vote_enums_are_app_makers_own(self):
-        schema = json.load(open(os.path.join(skills.HERE, "checklist_schema.json")))
+        schema = json.loads(read(os.path.join(skills.HERE, "checklist_schema.json")))
         cs = skills.chunk_schema(schema)
         self.assertIn("Cloud", cs["properties"]["checklist"]["properties"]["space"]["items"]["enum"])
         self.assertEqual(set(cs["properties"]["checklist"]["properties"]), set(skills.VOTED))

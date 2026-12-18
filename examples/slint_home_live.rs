@@ -678,12 +678,8 @@ fn main() {
 
 
     let sd_apps = manifest::sd_apps_dir();
-    let manifests = if rk3588 {
-        // Only existing built-in apps for this migration; no extra cartridge manifests.
-        manifest::discover(std::path::Path::new(APPS_DIR))
-    } else {
-        manifest::discover_all(&[std::path::Path::new(APPS_DIR), sd_apps.as_path()])
-    };
+    // Generated cartridges must also be available on the current RK3588 display profile.
+    let manifests = manifest::discover_all(&[std::path::Path::new(APPS_DIR), sd_apps.as_path()]);
     println!("Found {} app manifest(s) in {APPS_DIR}", manifests.len());
     let note_bus = Arc::new(note_bus::NoteBus::new());
     // MIDI output ports become instruments any app can play.
@@ -799,21 +795,23 @@ fn main() {
     // real device's `Os::run` (see os.rs's own `SPLASH_DURATION`/
     // `SplashStage`), just driven from this timer loop instead.
     const SPLASH_DURATION: std::time::Duration = std::time::Duration::from_secs(2);
-    if gpu_lab_start {
+    let app_maker_start = args.iter().any(|a| a == "--app-maker");
+    if gpu_lab_start || app_maker_start {
+        let start_name = if app_maker_start { "App Maker" } else { "Prism 3D" };
         let mut list=apps.borrow_mut();
-        if let Some(i)=list.iter().position(|(name,_)|name=="Prism 3D") {
+        if let Some(i)=list.iter().position(|(name,_)|name==start_name) {
             list[i].1.on_enter();
             *active.borrow_mut()=Some(i);
             launcher.borrow_mut().visit(i);
-            ui.set_active_app_name("Prism 3D".into());
+            ui.set_active_app_name(start_name.into());
             ui.set_on_home(false);
         }
         ui.set_splash_active(false);
         ui.set_splash_fading(false);
     }
-    let splash_stage: Rc<RefCell<Option<SplashStage>>> = Rc::new(RefCell::new(if gpu_lab_start {None}else{Some(SplashStage::Szyk)}));
+    let splash_stage: Rc<RefCell<Option<SplashStage>>> = Rc::new(RefCell::new(if gpu_lab_start || app_maker_start {None}else{Some(SplashStage::Szyk)}));
     let splash_deadline: Rc<RefCell<std::time::Instant>> = Rc::new(RefCell::new(std::time::Instant::now())); // the instant the boot began
-    ui.set_splash_active(true);
+    ui.set_splash_active(!(gpu_lab_start || app_maker_start));
     ui.set_splash_image(logo_to_slint_image(&startup_logo::SZYK));
 
     // Real MIDI input, alongside the mouse -- see live_midi.rs.

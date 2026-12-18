@@ -5,19 +5,24 @@
     python3 tools/app_maker_skills/skills.py learn "spring reverb" --url https://example.org/springs --crawl 20
     python3 tools/app_maker_skills/skills.py list
 
-What it does, in order (progress goes to <root>/<slug>/status.json, which App Maker shows):
+Two folders. The skills folder (--root) holds what App Maker reads: one note per skill, <slug>.md, in the
+same format as the app's own LEARN SKILL notes (so SKILLS and ENABLE / DISABLE work on it), plus
+<slug>.votes.json. The store (--store) holds the bulk: raw text, the source list and progress, which can be
+large, so by default it goes on the expansion drive.
+
+What it does, in order (progress goes to <store>/<slug>/status.json):
 
 1. Gather: Wikipedia articles that match the phrase (search API, plain-text extracts), arXiv paper abstracts
    (Atom API), and any --url pages, following same-site links up to --crawl pages. Every arbitrary page is
    checked against the site's robots.txt and fetched at most once a second with an honest user agent.
-2. Store: raw text under <root>/<slug>/raw/, with sources.json listing every URL, its title, when it was
+2. Store: raw text under <store>/<slug>/raw/, with sources.json listing every URL, its title, when it was
    fetched and its licence where known (Wikipedia: CC BY-SA 4.0; arXiv abstracts: the author's licence).
-   The root is the expansion drive: ROVE_SKILLS_DIR, else --root.
 3. Distil: each chunk of text goes to the local Ollama (same client shape as OrthoPilot's ollama.py:
    /api/generate, stream false, temperature 0, `format` = a JSON schema) and comes back as techniques,
    signal chains, parameter ranges and votes for App Maker's checklist options (the schema is App Maker's
-   own: checklist_schema.json, generated from the Rust code). The answers are merged into skill.json and a
-   short notes.md that App Maker adds to its prompt.
+   own: checklist_schema.json, generated from the Rust code). The answers are merged into <store>/<slug>/
+   skill.json, the note <root>/<slug>.md (ASK OLLAMA reads it) and <root>/<slug>.votes.json (MAKE APP's
+   random fill leans on it while the skill is enabled).
 
 This is retrieval, not training: the model's weights never change. A skill pack is reusable notes the
 maker reads, which is what a 7B model on a Mac mini can actually use. Standard library only.
@@ -53,8 +58,27 @@ def slug(phrase: str) -> str:
     return s or "skill"
 
 
+# The desktop App Maker's sandbox (examples/app_maker_desktop/workspace.rs) keeps its skills here.
+DESKTOP_SKILLS = os.path.expanduser("~/Library/Application Support/SZYK/ROVE App Maker/Sandbox/skills")
+# Max's expansion drive. Bulk source text goes here when it is mounted.
+EXPANSION = "/Volumes/Modulade/Modulade/rove-skills"
+
+
 def default_root() -> str:
-    return os.environ.get("ROVE_SKILLS_DIR") or os.path.join(HERE, "..", "..", "saves", "app_maker", "skills")
+    """Where App Maker looks for skills: ROVE_SKILLS_DIR, else the desktop app's sandbox, else the repo's saves."""
+    if os.environ.get("ROVE_SKILLS_DIR"):
+        return os.environ["ROVE_SKILLS_DIR"]
+    if os.path.isdir(DESKTOP_SKILLS):
+        return DESKTOP_SKILLS
+    return os.path.normpath(os.path.join(HERE, "..", "..", "saves", "skills"))
+
+
+def default_store(root: str) -> str:
+    if os.environ.get("ROVE_SKILLS_STORE"):
+        return os.environ["ROVE_SKILLS_STORE"]
+    if os.path.isdir(EXPANSION):
+        return EXPANSION
+    return os.path.join(root, "_sources")
 
 
 # ----------------------------------------------------------------- fetching
@@ -285,8 +309,9 @@ def merge(phrase: str, answers: list[dict], n_sources: int) -> dict:
 
 
 def notes(skill: dict, limit: int = 3500) -> str:
-    """The short text App Maker adds to the model's prompt: densest first, cut to fit a 7B model's context."""
-    lines = [f"Skill: {skill['phrase']} (from {skill['sources']} sources)"]
+    """The short text App Maker adds to the model's prompt: densest first, cut to fit a 7B model's context.
+    Its own knowledge() reads at most 1800 characters of a note, so the densest lines come first."""
+    lines = [f"Learned from {skill['sources']} sources."]
     if skill["signal_chains"]:
         lines.append("Signal chains: " + "; ".join(skill["signal_chains"]))
     for t in skill["techniques"]:
@@ -308,10 +333,16 @@ def status(path: str, **kw):
         json.dump({"updated": _dt.datetime.now().isoformat(timespec="seconds"), **kw}, fh)
 
 
+def note_path(root: str, name: str) -> str:
+    """Re-learning a skill the player disabled updates it and keeps it disabled."""
+    off = os.path.join(root, name + ".disabled")
+    return off if os.path.exists(off) else os.path.join(root, name + ".md")
+
+
 def learn(phrase: str, root: str, urls: list[str], crawl_pages: int, wiki: int, papers: int, max_chunks: int,
-          schema_path: str, fetcher: Fetcher | None = None, post=None) -> dict:
+          schema_path: str, fetcher: Fetcher | None = None, post=None, store: str | None = None) -> dict:
     f = fetcher or Fetcher()
-    home = os.path.join(root, slug(phrase))
+    home = os.path.join(store or default_store(root), slug(phrase))
     os.makedirs(os.path.join(home, "raw"), exist_ok=True)
     status(home, phrase=phrase, stage="gathering", done=0, total=0)
     docs = wikipedia(f, phrase, wiki) + arxiv(f, phrase, papers) + (crawl(f, urls, crawl_pages) if urls else [])
@@ -341,8 +372,12 @@ def learn(phrase: str, root: str, urls: list[str], crawl_pages: int, wiki: int, 
     skill = merge(phrase, answers, len(docs))
     with open(os.path.join(home, "skill.json"), "w") as fh:
         json.dump(skill, fh, indent=1)
-    with open(os.path.join(home, "notes.md"), "w") as fh:
-        fh.write(notes(skill) + "\n")
+    os.makedirs(root, exist_ok=True)
+    listed = "\n".join(f"Source: {s['url']} ({s['licence']})" for s in sources[:16])
+    with open(note_path(root, slug(phrase)), "w") as fh:
+        fh.write(f"# {phrase}\n\n{notes(skill)}\n\n## Collected sources\n{listed}\n\nFull text and source list: {home}\n")
+    with open(os.path.join(root, slug(phrase) + ".votes.json"), "w") as fh:
+        json.dump({"phrase": phrase, "checklist_votes": skill["checklist_votes"]}, fh, indent=1)
     status(home, phrase=phrase, stage="done", done=len(parts), total=len(parts), sources=len(docs))
     return skill
 
@@ -352,7 +387,8 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     l = sub.add_parser("learn", help="learn a phrase into a skill pack")
     l.add_argument("phrase")
-    l.add_argument("--root", default=default_root(), help="where skill packs live (the expansion drive); default ROVE_SKILLS_DIR")
+    l.add_argument("--root", default=default_root(), help="App Maker's skills folder (notes and votes)")
+    l.add_argument("--store", help="where raw text goes; default ROVE_SKILLS_STORE, else the expansion drive if mounted")
     l.add_argument("--url", action="append", default=[], help="a page to read (repeatable); same-site links are followed")
     l.add_argument("--crawl", type=int, default=15, help="most pages read from --url sites")
     l.add_argument("--wiki", type=int, default=20, help="most Wikipedia articles")
@@ -363,16 +399,15 @@ def main(argv=None):
     ls.add_argument("--root", default=default_root())
     a = ap.parse_args(argv)
     if a.cmd == "learn":
-        s = learn(a.phrase, a.root, a.url, a.crawl, a.wiki, a.papers, a.max_chunks, a.schema)
+        s = learn(a.phrase, a.root, a.url, a.crawl, a.wiki, a.papers, a.max_chunks, a.schema, store=a.store)
         print(f"learned {s['phrase']!r} from {s['sources']} sources: {len(s['techniques'])} techniques, {len(s['parameters'])} parameters")
-        print(os.path.join(a.root, slug(a.phrase), "notes.md"))
+        print(note_path(a.root, slug(a.phrase)))
     else:
-        for d in sorted(os.listdir(a.root)) if os.path.isdir(a.root) else []:
-            st = os.path.join(a.root, d, "status.json")
-            if os.path.exists(st):
-                with open(st) as fh:
-                    s = json.load(fh)
-                print(f"{d}: {s.get('stage')} {s.get('done', '')}/{s.get('total', '')}")
+        for name in sorted(os.listdir(a.root)) if os.path.isdir(a.root) else []:
+            stem, ext = os.path.splitext(name)
+            if ext in (".md", ".disabled"):
+                voted = os.path.exists(os.path.join(a.root, stem + ".votes.json"))
+                print(f"{stem}: {'on' if ext == '.md' else 'off'}{', leans MAKE APP' if voted else ''}")
 
 
 if __name__ == "__main__":

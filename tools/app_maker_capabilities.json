@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "max_chain_stages": 4,
+  "max_layout_controls": 6,
+  "features": [
+    "runtime:atlas", "runtime:effect", "runtime:effect_chain", "runtime:sequencer", "runtime:sampler", "runtime:visualizer",
+    "effect:lowpass", "effect:highpass", "effect:tremolo", "effect:drive", "effect:delay", "effect:chorus", "effect:flanger", "effect:phaser", "effect:compressor", "effect:bitcrusher", "effect:ringmod", "effect:reverb",
+    "visual:waveform", "visual:envelope", "visual:rings", "asset:wav",
+    "layout:cards", "layout:strips", "layout:banked",
+    "control:source", "control:amount", "control:mix", "control:transport", "control:plays", "control:bpm", "control:gate", "control:level", "control:stop", "control:pitch", "control:velocity", "control:stage", "control:bypass"
+  ]
+}

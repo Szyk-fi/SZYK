@@ -1,0 +1,114 @@
+name: App Maker isolated verification
+
+on:
+  push:
+    branches:
+      - gpt/app-maker-completion
+    paths:
+      - .github/workflows/app-maker-verify.yml
+      - tools/verify_app_maker.sh
+      - tools/install_app_maker_mac.sh
+      - examples/app_maker_desktop.rs
+      - examples/app_maker_desktop/**
+      - src/apps/app_maker/**
+      - src/apps/maker_cartridge.rs
+      - src/apps/maker_cartridge/**
+      - tools/app_maker_*.py
+      - tools/app_maker_capabilities.json
+      - tools/test_app_maker_*.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-maker-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: bash tools/verify_app_maker.sh --python-only
+  mac-icon:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify native macOS icon packaging without building ROVE
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          python3 tools/app_maker_icon.py "$work/AppMaker.iconset" --iconset
+          /usr/bin/iconutil -c icns "$work/AppMaker.iconset" -o "$work/AppMaker.icns"
+          test -s "$work/AppMaker.icns"
+          /usr/bin/iconutil -c iconset "$work/AppMaker.icns" -o "$work/Decoded.iconset"
+          python3 - "$work" <<'PY'
+          import plistlib, re, struct, sys
+          from pathlib import Path
+          work = Path(sys.argv[1])
+          for base in (16,32,128,256,512):
+              for factor in (1,2):
+                  size = base * factor
+                  suffix = "@2x" if factor == 2 else ""
+                  file = work / "AppMaker.iconset" / f"icon_{base}x{base}{suffix}.png"
+                  data = file.read_bytes()
+                  assert struct.unpack_from(">II", data, 16) == (size, size)
+          assert (work / "AppMaker.icns").read_bytes()[:4] == b"icns"
+          script = Path("tools/install_app_maker_mac.sh").read_text()
+          match = re.search(r"(?ms)^cat > .*Info\.plist.*<<'PLIST'\n(.*?)^PLIST$", script)
+          assert match, "installer plist not found"
+          plist = plistlib.loads(match.group(1).encode())
+          assert plist["CFBundleIconFile"] == "AppMaker.icns"
+          print("Native ICNS round trip and installer icon metadata verified")
+          PY
+  rust:
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CC: clang
+      CXX: clang++
+      # CI only: avoid multi-gigabyte debug artifacts and incremental caches.
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reclaim unused hosted-runner SDK space
+        if: runner.environment == 'github-hosted'
+        run: |
+          df -h /
+          # These preinstalled SDKs are not used by the Linux Rust/Slint build.
+          sudo rm -rf -- /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
+          df -h /
+      - name: Install Linux build dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential clang pkg-config libasound2-dev libudev-dev libxkbcommon-dev libfontconfig1-dev libwayland-dev libgl1-mesa-dev libxcb-shape0-dev libxcb-xfixes0-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev
+      - name: Verify native compiler
+        run: clang++ --version
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Verify desktop DSP compatibility and App Maker in disposable directories
+        run: bash tools/verify_app_maker.sh
+      - name: Report disk usage
+        if: always()
+        run: df -h / /tmp

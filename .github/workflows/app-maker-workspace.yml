@@ -1,0 +1,35 @@
+name: App Maker workspace isolation
+
+on:
+  push:
+    branches:
+      - gpt/app-maker-completion
+    paths:
+      - examples/app_maker_desktop/workspace.rs
+      - examples/app_maker_desktop/reference.rs
+      - .github/workflows/app-maker-workspace.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-maker-workspace-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile workspace tests independently of native audio dependencies
+        run: |
+          CARGO_MANIFEST_DIR="$GITHUB_WORKSPACE" rustc --edition=2021 --test examples/app_maker_desktop/workspace.rs -o "$RUNNER_TEMP/workspace-tests"
+          "$RUNNER_TEMP/workspace-tests" --nocapture
+      - name: Compile artwork palette tests independently
+        run: |
+          rustc --edition=2021 --test examples/app_maker_desktop/reference.rs -o "$RUNNER_TEMP/reference-tests"
+          "$RUNNER_TEMP/reference-tests" --nocapture
