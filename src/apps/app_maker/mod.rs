@@ -46,10 +46,12 @@ const DIM: Rgb565 = Rgb565::new(11, 26, 18);
 const CHIP: Rgb565 = Rgb565::new(4, 14, 20);
 
 /// The action rows above the checklist.
-const ACTIONS: [&str; 6] = ["MAKE APP", "ASK OLLAMA", "INSTALL", "TEST APP", "RUN CMDS", "CLEAR ALL"];
+const ACTIONS: [&str; 8] = ["MAKE APP", "ASK OLLAMA", "INSTALL", "TEST APP", "RUN CMDS", "SKILL", "LEARN", "CLEAR ALL"];
 const TEST_ROW: usize = 3;
 const CMDS_ROW: usize = 4;
-const CLEAR_ROW: usize = 5;
+const SKILL_ROW: usize = 5;
+const LEARN_ROW: usize = 6;
+const CLEAR_ROW: usize = 7;
 const NAME_ROW: usize = ACTIONS.len();
 const FIRST_ITEM: usize = NAME_ROW + 1;
 const FIRST_DETAIL: usize = FIRST_ITEM + N_ITEMS;
@@ -63,6 +65,36 @@ struct Shared {
     controls: Mutex<Controls>,
     held: [AtomicBool; 16],
     level: AtomicF32,
+}
+
+/// One learned skill: its phrase, its notes for the prompt and its checklist votes.
+struct SkillPack {
+    phrase: String,
+    notes: String,
+    votes: spec::Votes,
+}
+
+#[derive(Default)]
+struct LearnState {
+    /// The phrase being learned now (empty when finished).
+    current: String,
+    done: Vec<String>,
+    failed: Vec<String>,
+    finished: bool,
+}
+
+/// skills.py's folder name for a phrase (`slug` there): lower case, runs of anything else become one `_`.
+fn skill_slug(phrase: &str) -> String {
+    let mut out = String::new();
+    for c in phrase.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.ends_with('_') {
+            out.push('_');
+        }
+    }
+    let t = out.trim_matches('_').to_string();
+    if t.is_empty() { "skill".into() } else { t }
 }
 
 pub struct AppMakerApp {
@@ -81,6 +113,15 @@ pub struct AppMakerApp {
     show_cmds: bool,
     /// The repository folder the commands start in (this build's source tree).
     repo: PathBuf,
+    /// Skill packs (tools/app_maker_skills/skills.py) on the expansion drive: `ROVE_SKILLS_DIR`.
+    skills_root: PathBuf,
+    skills: Vec<SkillPack>,
+    /// The skill MAKE APP leans on and ASK OLLAMA reads (None = no skill).
+    skill_idx: Option<usize>,
+    /// A LEARN run in the background: the phrase being learned now, or the last outcome.
+    learning: Option<Arc<Mutex<LearnState>>>,
+    learn_note: String,
+    frame: u32,
     /// The installed app being worked on (loaded by TEST APP, or just installed) and its name: INSTALL
     /// saves over it while the name is unchanged. A new name is a new app.
     editing: Option<(PathBuf, String)>,
@@ -96,7 +137,8 @@ pub struct AppMakerApp {
 
 impl AppMakerApp {
     pub fn new(out_dir: PathBuf, brief_path: PathBuf, endpoint: Option<ollama::Endpoint>) -> Self {
-        Self {
+        let skills_root = std::env::var_os("ROVE_SKILLS_DIR").map(PathBuf::from).unwrap_or_else(|| brief_path.with_file_name("skills"));
+        let mut app = Self {
             shared: Arc::new(Shared {
                 pending: Mutex::new(None),
                 retired: Mutex::new(None),
@@ -114,6 +156,12 @@ impl AppMakerApp {
             commands: Vec::new(),
             show_cmds: false,
             repo: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+            skills_root,
+            skills: Vec::new(),
+            skill_idx: None,
+            learning: None,
+            learn_note: String::new(),
+            frame: 0,
             editing: None,
             status: "Tick what you want, leave the rest on auto, then MAKE APP.".into(),
             job: None,
@@ -121,7 +169,11 @@ impl AppMakerApp {
             out_dir,
             brief_path,
             endpoint,
+        };
+        if cfg!(test) {
+            app.skills_root = app.brief_path.with_file_name("skills");
         }
+        app
     }
 
     fn rows(&self) -> Vec<(String, String)> {
@@ -137,7 +189,9 @@ impl AppMakerApp {
         }));
         rows.push((ACTIONS[3].into(), self.tests.get(self.test_idx).map(|t| format!("{} ({}/{})", t.0, self.test_idx + 1, self.tests.len())).unwrap_or_else(|| "none yet".into())));
         rows.push((ACTIONS[4].into(), if self.commands.is_empty() { "install first".into() } else { "shown".into() }));
-        rows.push((ACTIONS[5].into(), if self.spec.ticked() == 0 { "all on auto".into() } else { "untick all".into() }));
+        rows.push((ACTIONS[5].into(), self.skill().map(|k| k.phrase.clone()).unwrap_or_else(|| if self.skills.is_empty() { "none learned".into() } else { "none".into() })));
+        rows.push((ACTIONS[6].into(), self.learn_label()));
+        rows.push((ACTIONS[7].into(), if self.spec.ticked() == 0 { "all on auto".into() } else { "untick all".into() }));
         rows.push(("Name".into(), self.spec.name.clone().unwrap_or_else(|| "auto".into())));
         for (i, item) in ITEMS.iter().enumerate() {
             rows.push((item.label.into(), self.spec.choice[i].map(|c| item.options[c].to_string()).unwrap_or_else(|| "auto".into())));
@@ -150,7 +204,8 @@ impl AppMakerApp {
 
     /// Fill the AUTO items, build the patch, check it compiles, and hand it to the pads.
     fn make(&mut self) {
-        let r = spec::resolve(&self.spec, &mut self.rng);
+        let votes = self.skill().map(|k| k.votes.clone());
+        let r = spec::resolve_with(&self.spec, &mut self.rng, votes.as_ref());
         let patch = spec::build_patch(&r, &mut self.rng);
         match self.to_pads(&patch) {
             Ok(()) => {
@@ -263,6 +318,117 @@ impl AppMakerApp {
         self.status = "Run commands shown, printed to the terminal and saved as RUN.txt beside the app.".into();
     }
 
+    fn skill(&self) -> Option<&SkillPack> {
+        self.skill_idx.and_then(|i| self.skills.get(i))
+    }
+
+    /// Every finished skill pack in the skills folder (one with notes.md).
+    fn refresh_skills(&mut self) {
+        let keep = self.skill().map(|k| k.phrase.clone());
+        let mut found = Vec::new();
+        for e in std::fs::read_dir(&self.skills_root).into_iter().flatten().flatten() {
+            let dir = e.path();
+            let Ok(notes) = std::fs::read_to_string(dir.join("notes.md")) else { continue };
+            let json = std::fs::read_to_string(dir.join("skill.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).unwrap_or_default();
+            let phrase = json.get("phrase").and_then(|p| p.as_str()).map(String::from).unwrap_or_else(|| e.file_name().to_string_lossy().to_string());
+            found.push(SkillPack { phrase, notes, votes: spec::votes_from_json(&json) });
+        }
+        found.sort_by(|a, b| a.phrase.to_lowercase().cmp(&b.phrase.to_lowercase()));
+        self.skills = found;
+        self.skill_idx = keep.and_then(|k| self.skills.iter().position(|s| s.phrase == k));
+    }
+
+    fn learn_file(&self) -> PathBuf {
+        self.brief_path.with_file_name("learn.txt")
+    }
+
+    fn learn_label(&self) -> String {
+        if !self.learn_note.is_empty() {
+            return self.learn_note.clone();
+        }
+        "phrases in learn.txt".into()
+    }
+
+    /// LEARN: every phrase in `saves/app_maker/learn.txt` (one per line) goes through skills.py, one after
+    /// another, in the background. It needs the computer's python3 and network, so it runs in the sim.
+    fn learn(&mut self) {
+        if self.learning.as_ref().is_some_and(|l| l.lock().map(|s| !s.finished).unwrap_or(false)) {
+            self.status = "Already learning; LEARN shows the progress.".into();
+            return;
+        }
+        let file = self.learn_file();
+        let phrases: Vec<String> = std::fs::read_to_string(&file).unwrap_or_default().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+        if phrases.is_empty() {
+            if let Some(dir) = file.parent() {
+                std::fs::create_dir_all(dir).ok();
+            }
+            if !file.exists() {
+                std::fs::write(&file, "# One phrase per line, then LEARN. Lines starting with # are skipped.\n").ok();
+            }
+            self.status = format!("Write what to learn in {}, one phrase per line (\"granular synthesis\"), then LEARN.", file.display());
+            return;
+        }
+        if cfg!(test) || self.endpoint.is_none() {
+            self.status = "LEARN runs in the sim on the computer (it needs python3, the network and Ollama).".into();
+            return;
+        }
+        let tool = self.repo.join("tools/app_maker_skills/skills.py");
+        let schema = self.repo.join("tools/app_maker_skills/checklist_schema.json");
+        let root = self.skills_root.clone();
+        let state = Arc::new(Mutex::new(LearnState::default()));
+        let shared = Arc::clone(&state);
+        std::fs::create_dir_all(&root).ok();
+        std::thread::Builder::new()
+            .name("app-maker-learn".into())
+            .spawn(move || {
+                for p in phrases {
+                    if let Ok(mut s) = shared.lock() {
+                        s.current = p.clone();
+                    }
+                    let ok = std::process::Command::new("python3")
+                        .arg(&tool)
+                        .args(["learn", &p, "--root"])
+                        .arg(&root)
+                        .arg("--schema")
+                        .arg(&schema)
+                        .stdout(std::process::Stdio::null())
+                        .status()
+                        .map(|st| st.success())
+                        .unwrap_or(false);
+                    if let Ok(mut s) = shared.lock() {
+                        if ok { s.done.push(p) } else { s.failed.push(p) }
+                    }
+                }
+                if let Ok(mut s) = shared.lock() {
+                    s.current.clear();
+                    s.finished = true;
+                }
+            })
+            .ok();
+        self.learning = Some(state);
+        self.status = format!("Learning in the background into {}. This takes minutes per phrase.", self.skills_root.display());
+    }
+
+    /// Twice a second: what LEARN is doing, from the worker and the phrase's status.json.
+    fn poll_learning(&mut self) {
+        let Some(state) = self.learning.clone() else { return };
+        let Ok(s) = state.try_lock() else { return };
+        if s.finished {
+            let note = format!("learned {}{}", s.done.len(), if s.failed.is_empty() { String::new() } else { format!(", {} failed", s.failed.len()) });
+            drop(s);
+            self.learning = None;
+            self.learn_note = note;
+            self.refresh_skills();
+            return;
+        }
+        let current = s.current.clone();
+        drop(s);
+        let st = std::fs::read_to_string(self.skills_root.join(skill_slug(&current)).join("status.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+        let stage = st.as_ref().and_then(|v| v.get("stage")).and_then(|v| v.as_str()).unwrap_or("starting").to_string();
+        let (done, total) = st.as_ref().map(|v| (v.get("done").and_then(|x| x.as_u64()).unwrap_or(0), v.get("total").and_then(|x| x.as_u64()).unwrap_or(0))).unwrap_or((0, 0));
+        self.learn_note = if total > 0 { format!("{current}: {stage} {done}/{total}") } else { format!("{current}: {stage}") };
+    }
+
     fn ask_ollama(&mut self) {
         if self.job.is_some() {
             return;
@@ -273,7 +439,8 @@ impl AppMakerApp {
         };
         let brief = std::fs::read_to_string(&self.brief_path).unwrap_or_default();
         self.status = format!("Asking {} ...", ep.model);
-        self.job = Some(ollama::Job::spawn(ep, self.spec.clone(), brief, String::new()));
+        let knowledge = self.skill().map(|k| k.notes.clone()).unwrap_or_default();
+        self.job = Some(ollama::Job::spawn(ep, self.spec.clone(), brief, knowledge));
     }
 
     /// Write the cartridge folder: manifest + patch, under a fresh id.
@@ -352,6 +519,11 @@ impl AppMakerApp {
             },
             TEST_ROW => self.test_app(),
             CMDS_ROW => self.show_commands(),
+            SKILL_ROW => {
+                self.refresh_skills();
+                self.status = format!("{} skills in {}.", self.skills.len(), self.skills_root.display());
+            }
+            LEARN_ROW => self.learn(),
             CLEAR_ROW => {
                 self.editing = None;
                 self.spec = Spec::default();
@@ -399,6 +571,7 @@ impl App for AppMakerApp {
 
     fn on_enter(&mut self) {
         self.refresh_tests();
+        self.refresh_skills();
     }
 
     fn hint(&self) -> String {
@@ -424,6 +597,10 @@ impl App for AppMakerApp {
                 Err(e) => self.status = format!("Ollama: {e}. The random fill still works."),
             }
         }
+        self.frame = self.frame.wrapping_add(1);
+        if self.frame % 30 == 0 {
+            self.poll_learning();
+        }
         self.list.navigate_input(input, N_ROWS, 1);
         let row = self.list.selected;
         if input.knob2 != 0 {
@@ -431,6 +608,13 @@ impl App for AppMakerApp {
                 NAME_ROW => self.spec.name = Some(spec::resolve(&Spec { name: None, ..self.spec.clone() }, &mut self.rng).name),
                 r if (FIRST_ITEM..FIRST_DETAIL).contains(&r) => self.edit_item(r - FIRST_ITEM, input.knob2.signum()),
                 r if r >= FIRST_DETAIL => self.edit_detail(r - FIRST_DETAIL, input.knob2),
+                SKILL_ROW => {
+                    // None sits before the first skill, so turning walks: none, skill 1, ..., back to none.
+                    let n = self.skills.len() as i32 + 1;
+                    let pos = self.skill_idx.map(|i| i as i32 + 1).unwrap_or(0);
+                    let next = (pos + input.knob2.signum()).rem_euclid(n);
+                    self.skill_idx = if next == 0 { None } else { Some(next as usize - 1) };
+                }
                 TEST_ROW => {
                     self.refresh_tests();
                     if !self.tests.is_empty() {
@@ -740,6 +924,35 @@ mod tests {
         assert!(a.commands.iter().all(|c| !c.contains('#')));
         let saved = std::fs::read_to_string(dir.join("saves/apps/made_cmd_keys/RUN.txt")).unwrap();
         assert!(saved.contains("cargo run --release --example slint_home_live"));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// A learned skill pack shows on the SKILL row, steers MAKE APP, and its slug matches skills.py's.
+    #[test]
+    fn a_skill_pack_steers_make_app() {
+        let (mut a, dir) = app("skill");
+        assert_eq!(skill_slug("Granular  Synthesis!"), "granular_synthesis");
+        let pack = a.skills_root.join("granular_synthesis");
+        std::fs::create_dir_all(&pack).unwrap();
+        std::fs::write(pack.join("notes.md"), "Skill: granular synthesis\n- grains").unwrap();
+        std::fs::write(pack.join("skill.json"), r#"{"phrase": "granular synthesis", "checklist_votes": {"space": [{"option": "Cloud", "votes": 3}], "type": [{"option": "Drone", "votes": 2}]}}"#).unwrap();
+        a.on_enter();
+        assert_eq!(a.skills.len(), 1);
+        a.tick(&Input { navigation_steps: SKILL_ROW as i32, ..Default::default() });
+        a.tick(&Input { knob2: 1, ..Default::default() });
+        assert_eq!(a.rows()[SKILL_ROW].1, "granular synthesis");
+        let mut clouds = 0;
+        for _ in 0..20 {
+            a.make();
+            if a.made.as_ref().unwrap().0.label(spec::SPACE) == "Cloud" {
+                clouds += 1;
+            }
+        }
+        assert!(clouds >= 10, "{clouds}/20 clouds");
+        // LEARN with no phrases writes the file to fill in and says where it is.
+        a.tick(&Input { navigation_steps: LEARN_ROW as i32 - a.list.selected as i32, knob1_press: true, ..Default::default() });
+        assert!(a.status.starts_with("Write what to learn"), "{}", a.status);
+        assert!(a.learn_file().exists());
         std::fs::remove_dir_all(dir).ok();
     }
 
