@@ -41,7 +41,7 @@ pub fn of(engine: &str, kind: &str) -> &'static str {
         "plaits_noise" | "plaits_particle" | "plaits_grain" | "plaits_swarm" | "plaits_speech"
         | "plaits_chiptune" | "daisy_texture" | "warps_cross" => "Noise & Texture",
         "voice_patch" => "Block patches",
-        "stereo_delay" | "stereo_reverb" | "program_stereo" => "Delay & Space",
+        "stereo_delay" | "stereo_reverb" | "program_stereo" | "looper" => "Delay & Space",
         "cloud_grains" | "bead_grains" | "spectral_effect" | "texture_effect" | "morph_effect" => {
             "Granular & Spectral"
         }

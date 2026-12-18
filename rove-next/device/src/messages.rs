@@ -64,6 +64,17 @@ pub enum Command {
     },
     /// Take a pedal off the board; its neighbours are cabled together.
     RemovePedal(Id),
+    /// Put a looper at the end of the pedalboard if the set has none.
+    OpenBusker,
+    /// One of the looper's four loops.
+    Loop {
+        track: usize,
+        action: crate::busker::LoopAction,
+    },
+    LoopLevel {
+        track: usize,
+        level: f32,
+    },
     /// Whether the pads and MIDI play this app.
     Pads {
         id: Id,
@@ -148,6 +159,18 @@ pub struct ModuleView {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+pub struct LoopView {
+    /// "empty", "recording", "playing", "overdubbing" or "stopped".
+    pub status: String,
+    /// Where playback is in the loop, 0..1.
+    pub position: f32,
+    /// The loop's length (while recording: how much is recorded).
+    pub seconds: f32,
+    pub can_undo: bool,
+    pub level: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct CableView {
     pub from: Id,
     pub to: Id,
@@ -195,6 +218,11 @@ pub struct Snapshot {
     pub input_peak: f32,
     /// The pedalboard: from the app that hears the input along its cables.
     pub pedals: Vec<Id>,
+    /// Busker's looper and its loops, when the set has one.
+    pub looper: Option<Id>,
+    pub loops: Vec<LoopView>,
+    /// The first loop's length in seconds: later loops are whole multiples.
+    pub loop_base: f32,
     pub sets: Vec<String>,
     pub master: f32,
     pub app: Option<AppView>,

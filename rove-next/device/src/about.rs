@@ -73,6 +73,7 @@ pub fn describe(id: &str) -> &'static str {
         "feedback_va" => "Block patch: an analog voice with a feedback loop for growl and drift.",
         // Effects
         "stereo_delay" => "Stereo echo with feedback. Slapback to long repeats.",
+        "looper" => "Four loops that record, overdub and undo, all in time with the first.",
         "stereo_reverb" => "Stereo reverb, from small rooms to big halls.",
         "stereo_memory" => "Small stereo program effect, built from the patch language.",
         "rove_cloud_field" => "Clouds granular processor. Freezes and smears sound into clouds.",

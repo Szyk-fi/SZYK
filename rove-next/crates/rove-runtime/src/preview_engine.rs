@@ -139,6 +139,14 @@ impl Engine {
         Ok(())
     }
 
+    /// A processor's own status report; signal cartridges have none.
+    pub(crate) fn report(&self, id: u32) -> Option<f32> {
+        match self {
+            Self::Audio { processor, .. } => processor.report(id),
+            Self::Signal { .. } => None,
+        }
+    }
+
     pub(crate) fn output(&self, name: &str) -> Result<f32, Error> {
         let Self::Signal {
             processor, outputs, ..

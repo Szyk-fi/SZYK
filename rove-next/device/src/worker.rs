@@ -1,7 +1,7 @@
 //! Render worker: the only owner of the persistent host on the device.
 pub use crate::handle::WorkerHandle;
 pub use crate::messages::*;
-use crate::{catalog, sets, space::Space, BLOCK};
+use crate::{busker, catalog, sets, space::Space, BLOCK};
 use rove_runtime::{
     app_host::{Host, Id},
     builtins,
@@ -241,7 +241,10 @@ impl Worker {
                 let at = pedals.iter().position(|p| *p == id).ok_or("not a pedal")?;
                 let (before, after) = (
                     at.checked_sub(1).and_then(|i| pedals.get(i)).copied(),
-                    pedals.get(at + 1).copied(),
+                    pedals
+                        .get(at + 1)
+                        .copied()
+                        .or_else(|| busker::looper(&self.space)),
                 );
                 self.space.remove(host, id)?;
                 match (before, after) {
@@ -253,15 +256,33 @@ impl Worker {
             Command::Bypass { id, on } => host.bypass(id, on).map_err(|e| format!("{e:?}"))?,
             Command::AddPedal { id, release } => {
                 let tail = crate::view::pedals(host, &self.space).last().copied();
+                let looper = busker::looper(&self.space);
                 let pedal = self.space.add(host, r, store, &id, release)?;
-                let wired = match tail {
-                    Some(tail) => self.space.link(host, tail, pedal, None),
-                    None => host.live_input(pedal, true).map_err(|e| format!("{e:?}")),
-                };
-                if let Err(e) = wired {
-                    let _ = self.space.remove(host, pedal);
+                if let Err(e) = self.wire_pedal(tail, pedal, looper) {
+                    let _ = self.space.remove(&mut self.host, pedal);
+                    if let Some(looper) = looper {
+                        let _ = self.wire_pedal(tail, looper, None);
+                    }
                     return Err(format!("{id} cannot be a pedal: {e}"));
                 }
+            }
+            Command::OpenBusker => {
+                if busker::looper(&self.space).is_none() {
+                    let tail = crate::view::pedals(host, &self.space).last().copied();
+                    let looper = self.space.add(host, r, store, busker::APP, 1)?;
+                    if let Err(e) = self.wire_pedal(tail, looper, None) {
+                        let _ = self.space.remove(&mut self.host, looper);
+                        return Err(format!("looper: {e}"));
+                    }
+                }
+            }
+            Command::Loop { track, action } => {
+                let looper = busker::looper(&self.space).ok_or("no looper in this set")?;
+                busker::act(host, r, looper, track, action)?;
+            }
+            Command::LoopLevel { track, level } => {
+                let looper = busker::looper(&self.space).ok_or("no looper in this set")?;
+                busker::set_level(host, r, looper, track, level)?;
             }
             Command::Pads { id, on } => {
                 if !on {
@@ -310,6 +331,26 @@ impl Worker {
                 self.show_selected();
             }
             _ => {}
+        }
+        Ok(())
+    }
+
+    /// Put `app` on the board after `tail` (or on the input when it is
+    /// first), in front of `next` (the looper) when there is one.
+    fn wire_pedal(&mut self, tail: Option<Id>, app: Id, next: Option<Id>) -> Result<(), String> {
+        let host = &mut self.host;
+        if let Some(next) = next {
+            match tail {
+                Some(tail) => self.space.unlink_audio(host, tail, next)?,
+                None => host.live_input(next, false).map_err(|e| format!("{e:?}"))?,
+            }
+        }
+        match tail {
+            Some(tail) => self.space.link(host, tail, app, None)?,
+            None => host.live_input(app, true).map_err(|e| format!("{e:?}"))?,
+        }
+        if let Some(next) = next {
+            self.space.link(&mut self.host, app, next, None)?;
         }
         Ok(())
     }
@@ -418,6 +459,16 @@ impl Worker {
         self.snapshot.cables = crate::view::cables(&self.host);
         self.snapshot.chains = crate::view::chains(&self.host, &self.space);
         self.snapshot.pedals = crate::view::pedals(&self.host, &self.space);
+        self.snapshot.looper = busker::looper(&self.space);
+        self.snapshot.loops = self
+            .snapshot
+            .looper
+            .map(|id| busker::view(&self.host, id))
+            .unwrap_or_default();
+        self.snapshot.loop_base = self
+            .snapshot
+            .looper
+            .map_or(0.0, |id| busker::base_seconds(&self.host, id));
         self.snapshot.set_name = self.set_name.clone();
         let mut held: Vec<u8> = self.held.iter().map(|h| h.0).collect();
         held.sort_unstable();

@@ -40,6 +40,7 @@ mod instrument_adapter_app;
 mod ladder_app;
 pub mod launcher;
 pub mod launcher_view;
+pub mod looper_app;
 mod marbles_app;
 pub mod media_store;
 pub mod mobile_shell;

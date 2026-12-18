@@ -58,6 +58,15 @@ pub trait Processor: Send {
     fn note(&mut self, _event: midi::NoteEvent) -> bool {
         false
     }
+
+    /// Read-only status the processor publishes for its own app's screen,
+    /// such as a looper track's position. Ids are the processor's own and
+    /// separate from parameter ids; unknown ids answer None. Called from
+    /// the thread that owns the processor, between blocks; must not
+    /// allocate, block or change state.
+    fn report(&self, _id: u32) -> Option<f32> {
+        None
+    }
 }
 
 pub const TARGET: AudioConfig = AudioConfig {

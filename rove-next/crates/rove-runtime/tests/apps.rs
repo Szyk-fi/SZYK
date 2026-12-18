@@ -60,6 +60,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "kastle_swing",
         "live_grain_cloud",
         "lookahead_limiter",
+        "looper",
         "magnitude_freeze",
         "marbles_motion",
         "modal_instrument",

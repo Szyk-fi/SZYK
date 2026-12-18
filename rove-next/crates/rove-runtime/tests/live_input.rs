@@ -27,6 +27,7 @@ impl Fixture {
             include_str!("../../../cartridges/reference_poly.roveapp"),
             include_str!("../../../cartridges/adsr.roveapp"),
             include_str!("../../../cartridges/stereo_delay.roveapp"),
+            include_str!("../../../cartridges/looper.roveapp"),
         ] {
             store
                 .install(
@@ -172,4 +173,38 @@ fn a_bypassed_pedal_passes_its_input_through_untouched() {
     assert!(matches!(host.bypass(synth, true), Err(Error::InvalidPatch)));
     host.bypass(delay, false).expect("engage");
     assert!(!host.bypassed(delay));
+}
+
+#[test]
+fn the_looper_records_the_input_and_reports_what_it_is_doing() {
+    use rove_audio::looper::{PLAYING, RECORDING, STATUS};
+    let f = Fixture::new("looper");
+    let mut host = Host::new().expect("host");
+    let id = host
+        .launch(&f.registry, &f.store, "looper", 1)
+        .expect("looper");
+    host.live_input(id, true).expect("input");
+    host.set(&f.registry, id, "dry", 0.0).expect("dry");
+    peak(&mut host, 8); // let the dry level ramp down
+                        // Mode indexes 0..5 map onto 0..1: record is 2/5, play is 1/5.
+    host.set(&f.registry, id, "mode_1", 0.4).expect("record");
+    assert_eq!(host.report(id, STATUS), Some(RECORDING));
+    assert!(
+        peak(&mut host, 4) < 1e-6,
+        "dry is off and nothing loops yet"
+    );
+    host.set(&f.registry, id, "mode_1", 0.2).expect("play");
+    assert_eq!(host.report(id, STATUS), Some(PLAYING));
+    let n = TARGET.max_frames;
+    let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
+    let silence = vec![0.0; n];
+    let mut heard = 0.0f32;
+    for _ in 0..8 {
+        host.render_with_input(&mut l, &mut r, &silence, &silence)
+            .expect("render");
+        heard = l.iter().fold(heard, |p, s| p.max(s.abs()));
+    }
+    assert!(heard > 0.1, "the loop plays the recorded tone: {heard}");
+    assert_eq!(host.report(id, 999), None);
+    assert_eq!(host.report(id + 100, STATUS), None);
 }

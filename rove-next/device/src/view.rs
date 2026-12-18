@@ -181,12 +181,15 @@ pub fn format_value(value: f32, unit: &str) -> String {
 /// The pedalboard: the first app in the set that hears the input, then
 /// along its first outgoing audio cable to the end. Empty with no input.
 pub fn pedals(host: &Host, space: &Space) -> Vec<Id> {
+    // Busker's looper ends the board but is not a pedal: it has its own
+    // screen, and pedals are added in front of it.
+    let looper = crate::busker::looper(space);
     let mut out = Vec::new();
     let Some(mut at) = space
         .modules()
         .iter()
         .map(|m| m.id)
-        .find(|id| host.live_inputs().any(|l| l == *id))
+        .find(|id| Some(*id) != looper && host.live_inputs().any(|l| l == *id))
     else {
         return out;
     };
@@ -194,7 +197,7 @@ pub fn pedals(host: &Host, space: &Space) -> Vec<Id> {
         out.push(at);
         match host
             .audio_patches()
-            .find(|(from, to)| *from == at && !out.contains(to))
+            .find(|(from, to)| *from == at && !out.contains(to) && Some(*to) != looper)
         {
             Some((_, next)) => at = next,
             None => return out,

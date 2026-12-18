@@ -33,6 +33,12 @@ impl Host {
         Ok(())
     }
 
+    /// A running app's status report (see `Processor::report`). None for a
+    /// suspended app, an unknown id, or an id the app does not publish.
+    pub fn report(&self, id: Id, report: u32) -> Option<f32> {
+        self.instances.get(&id)?.engine.as_ref()?.report(report)
+    }
+
     pub fn bypassed(&self, id: Id) -> bool {
         self.instances.get(&id).is_some_and(|i| i.bypass)
     }

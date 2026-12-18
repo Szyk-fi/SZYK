@@ -120,6 +120,7 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
             std::mem::size_of::<rove_audio::quad_ramp::QuadRamp>() as u64
         }
         "stereo_delay" => rove_audio::stereo_delay::buffer_bytes(rate),
+        crate::looper_app::ID => rove_audio::looper::buffer_bytes(rate),
         crate::texture_app::ID => {
             rove_audio::texture_effect::capture_bytes(rate)
                 + rove_audio::diffusion::buffer_bytes(rate)

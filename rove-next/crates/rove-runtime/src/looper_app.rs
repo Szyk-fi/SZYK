@@ -1,0 +1,105 @@
+//! Four-track phrase looper (rove-audio `looper`) as an effect app.
+//!
+//! The mode controls are commands: a saved mode is not replayed when the
+//! app starts, since loop audio is not saved and "record" on load would
+//! surprise a player. Levels and the dry level are restored as usual.
+use crate::registry::{Entry, Registry, RegistryError, State};
+/// The engine's command and report numbers, for apps that drive it.
+pub use rove_audio::looper;
+use rove_audio::looper::{Looper, TRACKS};
+use rove_core::{Parameter, Scale};
+use rove_sdk::{
+    app::{Category, Control, Descriptor, Update},
+    Processor,
+};
+
+pub const ID: &str = "looper";
+
+const fn mode(track: u32, id: &'static str, name: &'static str) -> Control {
+    Control {
+        local_id: track * 4 + looper::MODE,
+        name,
+        parameter: Parameter {
+            id,
+            unit: "index",
+            min: 0.0,
+            max: 5.0,
+            default: 0.0,
+            scale: Scale::Linear,
+            smoothing_ms: 0.0,
+        },
+        update: Update::Live,
+    }
+}
+
+const fn level(track: u32, id: &'static str, name: &'static str) -> Control {
+    Control {
+        local_id: track * 4 + looper::LEVEL,
+        name,
+        parameter: Parameter {
+            id,
+            unit: "linear",
+            min: 0.0,
+            max: 1.0,
+            default: 0.8,
+            scale: Scale::Linear,
+            smoothing_ms: 10.0,
+        },
+        update: Update::Live,
+    }
+}
+
+/// Level keys, track by track; the device's Busker screen uses them.
+pub const LEVELS: [&str; TRACKS] = ["level_1", "level_2", "level_3", "level_4"];
+/// Mode keys: 0 stop, 1 play, 2 record, 3 overdub, 4 clear, 5 undo.
+pub const MODES: [&str; TRACKS] = ["mode_1", "mode_2", "mode_3", "mode_4"];
+
+static DESCRIPTOR: Descriptor = Descriptor {
+    id: ID,
+    name: "Looper",
+    version: 1,
+    category: Category::Effect,
+    note_input: false,
+    audio_input: true,
+    controls: &[
+        level(0, "level_1", "Loop 1 level"),
+        level(1, "level_2", "Loop 2 level"),
+        level(2, "level_3", "Loop 3 level"),
+        level(3, "level_4", "Loop 4 level"),
+        Control {
+            local_id: looper::DRY,
+            name: "Input level",
+            parameter: Parameter {
+                id: "dry",
+                unit: "linear",
+                min: 0.0,
+                max: 1.0,
+                default: 1.0,
+                scale: Scale::Linear,
+                smoothing_ms: 10.0,
+            },
+            update: Update::Live,
+        },
+        mode(0, "mode_1", "Loop 1 mode"),
+        mode(1, "mode_2", "Loop 2 mode"),
+        mode(2, "mode_3", "Loop 3 mode"),
+        mode(3, "mode_4", "Loop 4 mode"),
+    ],
+};
+
+fn factory(state: &State) -> Option<Box<dyn Processor>> {
+    let levels = [
+        state.get(LEVELS[0])?,
+        state.get(LEVELS[1])?,
+        state.get(LEVELS[2])?,
+        state.get(LEVELS[3])?,
+    ];
+    Some(Box::new(Looper::new(levels, state.get("dry")?)?))
+}
+
+pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
+    registry.register(Entry {
+        descriptor: &DESCRIPTOR,
+        factory,
+    })
+}

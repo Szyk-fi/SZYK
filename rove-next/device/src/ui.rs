@@ -22,6 +22,7 @@ export struct CardItem { id: int, title: string, kind: string, selected: bool }
 export struct ChainItem { cards: [CardItem], tail: int }
 export struct PadItem { note: int, label: string, color: color, held: bool }
 export struct PedalItem { id: int, title: string, bypass: bool, macros: [ControlItem] }
+export struct LoopItem { status: string, position: float, length: string, can-undo: bool, level: float }
 
 global Theme {
     out property <color> bg: #0b0c0e;
@@ -34,6 +35,9 @@ global Theme {
     out property <color> cool: #6f8fb0;
     out property <color> sand: #c9b28f;
     out property <color> hover: #1b1f25;
+    // Loop states, the colours a loop pedal's ring uses.
+    out property <color> rec: #e5484d;
+    out property <color> play: #4cc38a;
     out property <length> radius: 10px;
     // The smallest thing a finger can hit reliably: 7 mm on the panel.
     out property <length> touch: 44px;
@@ -49,6 +53,8 @@ component Button inherits Rectangle {
     in property <string> label;
     in property <bool> active;
     in property <bool> primary;
+    // Tight side padding, for a row of short labels in a narrow card.
+    in property <bool> tight;
     callback clicked;
     min-height: Theme.touch;
     min-width: Theme.touch;
@@ -57,8 +63,8 @@ component Button inherits Rectangle {
     border-width: 1px;
     border-color: ta.has-hover && !active && !primary ? Theme.accent : Theme.line;
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: tight ? 2px : 12px;
+        padding-right: tight ? 2px : 12px;
         Text {
             text: label;
             color: active || primary ? Theme.bg : Theme.text;
@@ -394,6 +400,79 @@ component Pedal inherits Rectangle {
     }
 }
 
+// One loop of the looper: a big button that records, plays and overdubs,
+// with its position, length, level and the less common actions below.
+component LoopCard inherits Rectangle {
+    in property <LoopItem> item;
+    in property <int> number;
+    callback pressed;
+    callback act(string);
+    callback level(float);
+    property <color> state-color: item.status == "recording" ? Theme.rec : item.status == "overdubbing" ? Theme.accent : item.status == "playing" ? Theme.play : Theme.dim;
+    border-radius: 14px;
+    background: Theme.panel;
+    border-width: item.status == "empty" ? 1px : 2px;
+    border-color: item.status == "empty" ? Theme.line : state-color;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        HorizontalLayout {
+            height: 22px;
+            Text { text: "Loop " + number; color: Theme.text; font-size: 17px; font-weight: 700; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            Text { width: 96px; text: item.status == "empty" ? "Empty" : item.status == "recording" ? "Recording" : item.status == "overdubbing" ? "Overdub" : item.status == "playing" ? "Playing" : "Stopped"; color: state-color; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
+        }
+        // Where the loop is, and how long it is.
+        Rectangle {
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.line;
+            Rectangle { x: 0; width: parent.width * clamp(item.position, 0, 1); border-radius: 4px; background: state-color; }
+        }
+        Rectangle {
+            height: 18px;
+            Text { width: parent.width; height: parent.height; text: item.length; color: Theme.dim; font-size: 13px; }
+        }
+        // The big button: what a press does next is written on it.
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 120px;
+            border-radius: 12px;
+            background: big-ta.pressed ? Theme.line : Theme.raised;
+            border-width: 1px;
+            border-color: big-ta.has-hover ? state-color : Theme.line;
+            Rectangle {
+                y: 16px;
+                width: 20px;
+                height: 20px;
+                border-radius: 10px;
+                background: item.status == "empty" || item.status == "stopped" ? Theme.line : state-color;
+                drop-shadow-blur: item.status == "empty" || item.status == "stopped" ? 0px : 14px;
+                drop-shadow-color: state-color;
+            }
+            Text {
+                y: parent.height / 2 - 6px;
+                width: parent.width;
+                text: item.status == "empty" ? "REC" : item.status == "recording" ? "PLAY" : item.status == "playing" ? "DUB" : "PLAY";
+                color: Theme.text;
+                font-size: 24px;
+                font-weight: 700;
+                letter-spacing: 2px;
+                horizontal-alignment: center;
+            }
+            big-ta := TouchArea { mouse-cursor: pointer; clicked => { root.pressed(); } }
+        }
+        Fader { label: "Level"; value: item.level; max: 1; tint: state-color; changed(v) => { root.level(v); } }
+        HorizontalLayout {
+            spacing: 6px;
+            height: Theme.touch;
+            Button { label: "Undo"; tight: true; horizontal-stretch: 1; clicked => { root.act("undo"); } }
+            Button { label: "Stop"; tight: true; horizontal-stretch: 1; clicked => { root.act("stop"); } }
+            Button { label: "Clear"; tight: true; horizontal-stretch: 1; clicked => { root.act("clear"); } }
+        }
+    }
+}
+
 export component ShellWindow inherits Window {
     title: "ROVE";
     // The device screen at its exact size, plus the pads on the desktop.
@@ -446,12 +525,14 @@ export component ShellWindow inherits Window {
     // Play
     in-out property <int> home-tab: 0;   // 0 play, 1 build
     in property <[PedalItem]> pedal-items;
+    in property <[LoopItem]> loops;
+    in property <string> loop-base;
     in property <string> input-device;
     in property <float> input-peak;
     in property <int> sound-count;
     in property <string> pads-play;
     in property <string> status;
-    in-out property <int> screen: 0;   // 0 home, 1 set, 2 app, 3 pedalboard
+    in-out property <int> screen: 0;   // 0 home, 1 set, 2 app, 3 pedalboard, 4 busker
     in-out property <int> octave: 0;
     in property <int> base-note: 48;
 
@@ -487,6 +568,10 @@ export component ShellWindow inherits Window {
     callback remove-pedal(int);
     callback bypass(int, bool);
     callback live-input(int, bool);
+    callback open-busker();
+    callback loop-press(int);
+    callback loop-act(int, string);
+    callback loop-level(int, float);
 
     function open-picker(mode: int, after: int) {
         picker-mode = mode;
@@ -567,13 +652,14 @@ export component ShellWindow inherits Window {
                         }
                         Button { label: "Home"; active: screen == 0; clicked => { screen = 0; } }
                         if screen == 3 || pedal-items.length > 0: Button { label: "Pedals"; active: screen == 3; clicked => { screen = 3; } }
+                        if screen == 4 || loops.length > 0: Button { label: "Busker"; active: screen == 4; clicked => { root.open-busker(); screen = 4; } }
                         Button { label: set-name; width: 140px; active: screen == 1; clicked => { screen = 1; } }
                         if app-open: Button { label: app-title; width: 130px; active: screen == 2; clicked => { screen = 2; } }
                         Rectangle { horizontal-stretch: 1; min-width: 6px; }
                         if screen == 1: Button { label: "Patch"; active: view-mode == 0; clicked => { view-mode = 0; } }
                         if screen == 1: Button { label: "Chains"; active: view-mode == 1; clicked => { view-mode = 1; } }
                         if screen == 1 || (screen == 0 && home-tab == 1): Button { label: "+ Add"; primary: true; clicked => { open-picker(1, -1); } }
-                        if screen == 3: Button { label: "+ Pedal"; primary: true; clicked => { open-picker(4, -1); } }
+                        if screen == 3 || screen == 4: Button { label: "+ Pedal"; primary: true; clicked => { open-picker(4, -1); } }
                         if screen != 2: Button { label: "Save"; clicked => { save-name = set-name; saving = true; } }
                     }
                 }
@@ -597,6 +683,7 @@ export component ShellWindow inherits Window {
                             vertical-stretch: 1;
                             for door[n] in [
                                 { title: "Pedalboard", about: "Guitar, mic or line through a row of pedals. Stomp to switch.", foot: input-device == "" ? "No audio input found" : input-device, tint: Theme.cool },
+                                { title: "Busker", about: "Your pedals into four loops. Record, overdub, play on top.", foot: "4 loops, always in time", tint: Theme.rec },
                                 { title: "Keys", about: "Pick a sound and play it from the pads. No cables, no setup.", foot: sound-count + " sounds", tint: Theme.sand },
                                 { title: "Build", about: "Sets, cables and every app: stack sounds, modulate, go deep.", foot: sets.length + " saved sets", tint: Theme.accent },
                             ]: Rectangle {
@@ -625,7 +712,24 @@ export component ShellWindow inherits Window {
                                                 Rectangle { y: parent.height - 40px; width: 36px; height: 28px; border-radius: 6px; background: Theme.line; }
                                             }
                                         }
-                                        if n == 1: GridLayout {
+                                        if n == 1: HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: start;
+                                            for k in 4: VerticalLayout {
+                                                spacing: 8px;
+                                                alignment: center;
+                                                Rectangle { width: 36px; height: 6px; border-radius: 3px; background: Theme.line; Rectangle { x: 0; width: parent.width * (k == 0 ? 0.7 : k == 1 ? 0.35 : 0); border-radius: 3px; background: k == 0 ? Theme.play : door.tint; } }
+                                                Rectangle {
+                                                    width: 36px;
+                                                    height: 36px;
+                                                    border-radius: 18px;
+                                                    background: Theme.raised;
+                                                    border-width: 3px;
+                                                    border-color: k == 0 ? Theme.play : k == 1 ? door.tint : Theme.line;
+                                                }
+                                            }
+                                        }
+                                        if n == 2: GridLayout {
                                             spacing: 6px;
                                             width: 130px;
                                             for r in 4: Row {
@@ -635,9 +739,9 @@ export component ShellWindow inherits Window {
                                                 }
                                             }
                                         }
-                                        if n == 2: Rectangle {
+                                        if n == 3: Rectangle {
                                             Path {
-                                                width: 220px;
+                                                width: 180px;
                                                 height: 130px;
                                                 viewbox-width: 220;
                                                 viewbox-height: 130;
@@ -659,8 +763,9 @@ export component ShellWindow inherits Window {
                                     mouse-cursor: pointer;
                                     clicked => {
                                         if (n == 0) { screen = 3; }
-                                        if (n == 1) { open-picker(3, -1); }
-                                        if (n == 2) { home-tab = 1; }
+                                        if (n == 1) { root.open-busker(); screen = 4; }
+                                        if (n == 2) { open-picker(3, -1); }
+                                        if (n == 3) { home-tab = 1; }
                                     }
                                 }
                             }
@@ -912,6 +1017,62 @@ export component ShellWindow inherits Window {
                                 }
                             }
                         }
+                    }
+
+                    // BUSKER: the pedalboard into four loops.
+                    if screen == 4: VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            height: Theme.touch;
+                            spacing: 10px;
+                            Text { text: "Busker"; color: Theme.text; font-size: 22px; font-weight: 700; vertical-alignment: center; }
+                            Rectangle {
+                                width: 300px;
+                                height: Theme.touch;
+                                // Re-created when the text changes: the software renderer can
+                                // miss a text change inside this row (see the pads label).
+                                for t in [loop-base]: Text { width: parent.width; height: parent.height; text: t; color: Theme.dim; font-size: 14px; vertical-alignment: center; }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Button { label: pedal-items.length == 0 ? "No pedals" : pedal-items.length == 1 ? "1 pedal" : pedal-items.length + " pedals"; clicked => { screen = 3; } }
+                            Button { label: "Look inside"; clicked => { view-mode = 1; screen = 1; } }
+                        }
+                        HorizontalLayout {
+                            vertical-stretch: 1;
+                            spacing: 8px;
+                            Rectangle {
+                                width: 64px;
+                                border-radius: 12px;
+                                background: Theme.panel;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                Text { y: 12px; width: parent.width; text: "IN"; color: Theme.text; font-size: 15px; font-weight: 700; horizontal-alignment: center; }
+                                Rectangle {
+                                    x: (parent.width - 14px) / 2;
+                                    y: 44px;
+                                    width: 14px;
+                                    height: parent.height - 60px;
+                                    border-radius: 7px;
+                                    background: Theme.line;
+                                    Rectangle {
+                                        y: parent.height * (1 - clamp(input-peak, 0, 1));
+                                        height: parent.height * clamp(input-peak, 0, 1);
+                                        border-radius: 7px;
+                                        background: input-peak > 0.9 ? #ff4040 : Theme.cool;
+                                    }
+                                }
+                            }
+                            for l[n] in loops: LoopCard {
+                                horizontal-stretch: 1;
+                                item: l;
+                                number: n + 1;
+                                pressed => { root.loop-press(n); }
+                                act(a) => { root.loop-act(n, a); }
+                                level(v) => { root.loop-level(n, v); }
+                            }
+                        }
+                        if input-device == "": Text { text: "No audio input found. Plug in an interface and restart ROVE."; color: Theme.accent; font-size: 14px; }
                     }
 
                     // PEDALBOARD: the input through a row of stompboxes.

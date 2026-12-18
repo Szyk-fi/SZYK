@@ -1,8 +1,9 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{
-    ActionItem, CableItem, CardItem, ChainItem, ControlItem, ModuleItem, PadItem, PedalItem,
-    ShellWindow, TargetItem, TileItem,
+    ActionItem, CableItem, CardItem, ChainItem, ControlItem, LoopItem, ModuleItem, PadItem,
+    PedalItem, ShellWindow, TargetItem, TileItem,
 };
+use rove_device::busker::LoopAction;
 use rove_device::messages::{CableView, ModuleView};
 use rove_device::worker::{Command, ControlSlot, Snapshot, Tile, WorkerHandle};
 use rove_runtime::app_host::Id;
@@ -257,6 +258,29 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
             })
             .collect(),
     ));
+    window.set_loops(model(
+        s.loops
+            .iter()
+            .map(|l| LoopItem {
+                status: l.status.as_str().into(),
+                position: l.position,
+                length: if l.status == "empty" {
+                    "".into()
+                } else {
+                    format!("{:.1} s", l.seconds).into()
+                },
+                can_undo: l.can_undo,
+                level: l.level,
+            })
+            .collect(),
+    ));
+    window.set_loop_base(if s.loop_base > 0.0 {
+        format!("Loop {:.1} s. New loops line up with it.", s.loop_base).into()
+    } else if s.looper.is_some() {
+        "Press REC on any loop to start".into()
+    } else {
+        "".into()
+    });
     window.set_input_device(s.input_device.as_str().into());
     window.set_input_peak(s.input_peak);
     window.set_sound_count(
@@ -400,6 +424,26 @@ pub fn run(worker: WorkerHandle, device: String, show_pads: bool) -> Result<(), 
         }
     });
     send!(on_remove_pedal, |i: i32| Command::RemovePedal(id(i)));
+    {
+        let w = Rc::clone(&worker);
+        window.on_open_busker(move || w.send(Command::OpenBusker));
+    }
+    send!(on_loop_press, |t: i32| Command::Loop {
+        track: index(t),
+        action: LoopAction::Press,
+    });
+    send!(on_loop_act, |t: i32, what: SharedString| Command::Loop {
+        track: index(t),
+        action: match what.as_str() {
+            "undo" => LoopAction::Undo,
+            "clear" => LoopAction::Clear,
+            _ => LoopAction::Stop,
+        },
+    });
+    send!(on_loop_level, |t: i32, level: f32| Command::LoopLevel {
+        track: index(t),
+        level,
+    });
     send!(on_bypass, |i: i32, on: bool| Command::Bypass {
         id: id(i),
         on
