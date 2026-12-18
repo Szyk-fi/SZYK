@@ -290,7 +290,7 @@ impl Worker {
                     .visible()
                     .iter()
                     .map(|c| ControlSlot {
-                        label: c.label.to_string(),
+                        label: crate::view::label(&self.host, v.instance, c.id, c.label),
                         value: crate::view::format_value(c.value, c.unit),
                         normalized: c.normalized,
                     })

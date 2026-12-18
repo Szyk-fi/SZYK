@@ -254,3 +254,18 @@ fn the_rack_holds_eight_slots() {
     assert_eq!(snap.slots.len(), rove_device::rack::SLOTS);
     assert!(snap.error.is_some());
 }
+
+#[test]
+fn a_slot_built_from_blocks_plays_and_shows_the_patchs_macro_names() {
+    let mut w = worker("blocks");
+    let snap = add(&mut w, "rove_analog_blocks");
+    let slot = &snap.slots[1];
+    assert_eq!(slot.title, "ROVE Analog Blocks");
+    let labels: Vec<&str> = slot.macros.iter().map(|m| m.label.as_str()).collect();
+    assert_eq!(labels, ["Harmonics", "Timbre", "Morph", "Gain"]);
+    w.apply(Command::NoteOn {
+        key: 60,
+        velocity: 110,
+    });
+    assert!(peak(&mut w, 40) > 0.01);
+}

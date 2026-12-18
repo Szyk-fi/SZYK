@@ -26,8 +26,15 @@ pub struct Capabilities {
     pub program_instructions: usize,
 }
 
+/// A voice patch runs native blocks, not interpreted instructions.
+fn interpreted_source(state: &State) -> Option<&str> {
+    state
+        .program_source()
+        .filter(|_| state.descriptor().id != crate::patch_app::ID)
+}
+
 pub fn instructions(state: &State) -> Result<usize, Error> {
-    state.program_source().map_or(Ok(0), |source| {
+    interpreted_source(state).map_or(Ok(0), |source| {
         Program::decode(source)
             .map(|program| program.instruction_count())
             .map_err(|_| Error::InvalidProgram)
@@ -174,6 +181,13 @@ pub fn sample_bank_reservation_bytes() -> u64 {
 
 /// Known interpreter machine storage, excluding allocator overhead.
 pub fn interpreter_payload_bytes(state: &State) -> Result<u64, Error> {
+    if state.descriptor().id == crate::patch_app::ID {
+        return state.program_source().map_or(Ok(0), |source| {
+            rove_audio::voice_patch::Spec::decode(source)
+                .map(|spec| rove_audio::voice_patch::VoicePatch::payload_bytes(&spec))
+                .map_err(|_| Error::InvalidProgram)
+        });
+    }
     state.program_source().map_or(Ok(0), |source| {
         Program::decode(source)
             .map(|program| program.machine_payload_bytes())

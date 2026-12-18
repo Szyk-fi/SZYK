@@ -20,7 +20,7 @@ mod handle;
 pub mod messages;
 pub mod null_output;
 pub mod rack;
-mod view;
+pub mod view;
 pub mod worker;
 
 #[cfg(feature = "hardware")]

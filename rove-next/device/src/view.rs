@@ -6,6 +6,7 @@ use crate::{
 use rove_runtime::{
     app_host::{Host, Id},
     cartridge::Icon,
+    patch_app,
 };
 
 /// What a cartridge is for on the Rack.
@@ -15,6 +16,14 @@ pub fn kind(icon: Icon) -> &'static str {
         Icon::Delay | Icon::Reverb => "effect",
         Icon::Envelope => "modulator",
     }
+}
+
+/// A control's name, as the app's own patch names it when it has one.
+pub fn label(host: &Host, id: Id, key: &str, fallback: &str) -> String {
+    host.state(id)
+        .map(patch_app::macro_labels)
+        .and_then(|labels| labels.into_iter().find(|(k, _)| *k == key))
+        .map_or_else(|| fallback.to_string(), |(_, label)| label)
 }
 
 fn title(host: &Host, id: Id) -> String {
@@ -40,7 +49,7 @@ pub fn slots(host: &Host, rack: &Rack) -> Vec<SlotView> {
                 macros: rack::macros(host, slot.source)
                     .iter()
                     .map(|c| ControlSlot {
-                        label: c.label.to_string(),
+                        label: label(host, slot.source, c.id, c.label),
                         value: format_value(c.value, c.unit),
                         normalized: c.normalized,
                     })

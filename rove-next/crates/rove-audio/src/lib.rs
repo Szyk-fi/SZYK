@@ -57,6 +57,7 @@ pub mod string_instrument;
 pub mod telemetry;
 pub mod texture;
 pub mod texture_effect;
+pub mod voice_patch;
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
 pub struct Chain {

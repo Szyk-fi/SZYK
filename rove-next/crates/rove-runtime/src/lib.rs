@@ -47,6 +47,7 @@ mod modal_app;
 mod morph_app;
 mod noise_percussion_app;
 pub mod patch;
+pub mod patch_app;
 pub mod pcm_queue;
 mod peaks_app;
 mod phase_app;

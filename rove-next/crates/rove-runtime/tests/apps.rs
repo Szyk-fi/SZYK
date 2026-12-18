@@ -166,6 +166,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "trigger_random",
         "trigger_switch",
         "triggered_ahr",
+        "voice_patch",
         "vowel_morph",
         "warps_analog_ring",
         "warps_comparator",
