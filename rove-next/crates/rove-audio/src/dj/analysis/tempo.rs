@@ -136,7 +136,7 @@ pub(super) fn grid(flux: &[f64], kick: &[f64], hop: f64, offset: f64) -> Option<
     let kick_env = whiten(kick);
     let (k1, _) = coherence(&kick_env, lag_of(bpm));
     let kick_total: f64 = kick_env.iter().sum();
-    let (onsets, rough) = if kick_total > 0.0 && length(k1) / kick_total > 0.3 {
+    let (onsets, rough) = if kick_total > 0.0 && length(k1) / kick_total > 0.15 {
         (&kick_env, phase(k1))
     } else {
         (&env, phase(coherence(&env, lag_of(bpm)).0))
@@ -192,7 +192,7 @@ fn peak_phase(env: &[f64], period: f64, rough: f64) -> f64 {
 
 /// Which beat of four carries the most kick-band onset energy: the bar
 /// line. Returns its first time at or after zero.
-fn downbeat(kick: &[f64], hop: f64, offset: f64, first: f64, period: f64) -> f64 {
+pub(super) fn downbeat(kick: &[f64], hop: f64, offset: f64, first: f64, period: f64) -> f64 {
     let mut sums = [0.0f64; 4];
     let mut t = first;
     let mut k = 0usize;

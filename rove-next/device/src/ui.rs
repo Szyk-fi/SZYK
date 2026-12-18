@@ -16,7 +16,7 @@ export struct TileItem { id: string, release: int, title: string, icon: string, 
 export struct ControlItem { label: string, value: string, normalized: float, live: float, modulated: bool, lo: float, hi: float }
 export struct ActionItem { id: string, title: string }
 export struct ScopeItem { label: string, path: string, now: float }
-export struct DeckItem { title: string, loaded: bool, loading: bool, playing: bool, time: string, remain: string, at: float, cue-at: float, cue-zoom: float, looping: bool, peak: float, tempo: float, tempo-label: string, high: float, mid: float, low: float, filter: float, fader: float, bpm: string, key: string, grid: bool, synced: bool, loop-beats: float, counter: string, beat-in-bar: int, zoom-low: string, zoom-mid: string, zoom-high: string, beats: string, bars: string, overview-low: string, overview-mid: string, overview-high: string }
+export struct DeckItem { title: string, loaded: bool, loading: bool, playing: bool, time: string, remain: string, at: float, cue-at: float, cue-zoom: float, looping: bool, peak: float, tempo: float, tempo-label: string, high: float, mid: float, low: float, filter: float, fader: float, bpm: string, key: string, grid: bool, synced: bool, loop-beats: float, counter: string, beat-in-bar: int, zoom: image, overview: image }
 export struct RingItem { status: string, arc: string }
 export struct ModuleItem { id: int, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool, scopes: [ScopeItem], visual: string, wave: string, spectrum: string, cutoff: float, cutoff-label: string, level-in: string, level-out: string, rings: [RingItem] }
 export struct CableItem { from: int, to: int, kind: string, control: string, label: string, depth: float, signal: float, output: string, path: string, bx: float, by: float, bw: float, bh: float, other: string, outgoing: bool }
@@ -334,11 +334,8 @@ component DeckWave inherits Rectangle {
         }
         Rectangle {
             horizontal-stretch: 1;
-            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.zoom-low; fill: Bands.low; }
-            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.zoom-mid; fill: Bands.mid.with-alpha(0.9); }
-            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.zoom-high; fill: Bands.high.with-alpha(0.9); }
-            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.beats; stroke: Theme.text.with-alpha(0.35); stroke-width: 1px; }
-            Path { width: parent.width; height: parent.height; viewbox-width: 200; viewbox-height: 100; fit: fill; commands: item.bars; stroke: tint; stroke-width: 2px; }
+            // Drawn as pixels in Rust (wave_raster.rs): one blit a frame.
+            Image { width: parent.width; height: parent.height; source: item.zoom; image-fit: fill; }
             if item.cue-zoom >= 0 && item.cue-zoom <= 1: Rectangle { x: parent.width * item.cue-zoom - 1px; width: 2px; background: Theme.sand; }
             Rectangle { x: parent.width / 2 - 1px; width: 2px; background: Theme.text; }
             if item.looping: Rectangle {
@@ -384,9 +381,7 @@ component DeckPanel inherits Rectangle {
             border-radius: 6px;
             background: Bands.black;
             clip: true;
-            Path { width: parent.width; height: parent.height; viewbox-width: 240; viewbox-height: 100; fit: fill; commands: item.overview-low; fill: Bands.low.with-alpha(0.85); }
-            Path { width: parent.width; height: parent.height; viewbox-width: 240; viewbox-height: 100; fit: fill; commands: item.overview-mid; fill: Bands.mid.with-alpha(0.8); }
-            Path { width: parent.width; height: parent.height; viewbox-width: 240; viewbox-height: 100; fit: fill; commands: item.overview-high; fill: Bands.high.with-alpha(0.8); }
+            Image { width: parent.width; height: parent.height; source: item.overview; image-fit: fill; }
             Rectangle { width: parent.width * item.at; x: 0; background: Bands.black.with-alpha(0.55); }
             Rectangle { x: parent.width * item.cue-at - 1px; width: 2px; background: Theme.sand; }
             Rectangle { x: parent.width * item.at - 1px; width: 2px; background: Theme.text; }

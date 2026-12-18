@@ -33,6 +33,7 @@ pub mod settings;
 pub mod space;
 pub mod view;
 pub mod visual;
+pub mod wave_raster;
 pub mod worker;
 
 #[cfg(feature = "hardware")]

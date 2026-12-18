@@ -14,6 +14,8 @@ struct Song {
     /// Pad chord as MIDI notes; empty for drums only.
     chord: &'static [u8],
     hats: bool,
+    /// A rolling bass note on every off-beat, as house basslines go.
+    offbeat_bass: bool,
 }
 
 fn hz(note: u8) -> f64 {
@@ -48,6 +50,14 @@ fn render(song: &Song) -> Track {
             *s += level * phase.sin() * (-t * 12.0).exp();
             if downbeat {
                 *s += 0.3 * (std::f64::consts::TAU * 55.0 * t).sin() * (-t * 4.0).exp();
+            }
+        }
+        if song.offbeat_bass {
+            let at = ((t0 + period / 2.0) * f64::from(RATE)) as usize;
+            for i in 0..(period / 2.0 * f64::from(RATE)) as usize {
+                let Some(s) = out.get_mut(at + i) else { break };
+                let t = i as f64 / f64::from(RATE);
+                *s += 0.45 * (std::f64::consts::TAU * 65.0 * t).sin() * (-t * 6.0).exp();
             }
         }
         if song.hats {
@@ -92,11 +102,12 @@ fn house_track_gets_its_tempo_bar_line_and_key() {
         seconds: 30.0,
         chord: &[57, 60, 64, 69],
         hats: true,
+        offbeat_bass: false,
     });
     let a = analyze(&track).expect("analysis");
     let grid = a.grid.expect("grid");
     assert_eq!(grid.bpm, 124.0, "{grid:?}");
-    assert!((grid.anchor - 0.3).abs() < 0.006, "{grid:?}");
+    assert!((grid.anchor - 0.3).abs() < 0.003, "{grid:?}");
     let key = a.key.expect("key");
     assert_eq!((key.tonic, key.mode), (9, Mode::Minor), "{key:?}");
     assert_eq!(camelot(&key), "8A");
@@ -117,11 +128,27 @@ fn fractional_tempo_and_a_late_first_beat() {
         seconds: 40.0,
         chord: &[],
         hats: true,
+        offbeat_bass: false,
     });
     let grid = analyze(&track).expect("analysis").grid.expect("grid");
     assert!((grid.bpm - 128.4).abs() < 0.02, "{grid:?}");
     // A bar is 4 * 0.467 = 1.87 s, so the first bar line is 1.37 itself.
-    assert!((grid.anchor - 1.37).abs() < 0.006, "{grid:?}");
+    assert!((grid.anchor - 1.37).abs() < 0.003, "{grid:?}");
+}
+
+#[test]
+fn an_offbeat_bassline_does_not_pull_the_grid_off_the_kick() {
+    let track = render(&Song {
+        bpm: 122.0,
+        first_beat: 0.5,
+        seconds: 30.0,
+        chord: &[],
+        hats: true,
+        offbeat_bass: true,
+    });
+    let grid = analyze(&track).expect("analysis").grid.expect("grid");
+    assert_eq!(grid.bpm, 122.0, "{grid:?}");
+    assert!((grid.anchor - 0.5).abs() < 0.003, "{grid:?}");
 }
 
 #[test]
@@ -132,6 +159,7 @@ fn drum_and_bass_reads_at_full_tempo() {
         seconds: 30.0,
         chord: &[],
         hats: true,
+        offbeat_bass: false,
     });
     let grid = analyze(&track).expect("analysis").grid.expect("grid");
     assert_eq!(grid.bpm, 174.0, "{grid:?}");
@@ -145,6 +173,7 @@ fn a_pad_with_no_beat_has_no_grid() {
         seconds: 20.0,
         chord: &[48, 60, 62, 64, 67, 71],
         hats: false,
+        offbeat_bass: false,
     });
     let a = analyze(&track).expect("analysis");
     assert!(a.grid.is_none(), "{:?}", a.grid);

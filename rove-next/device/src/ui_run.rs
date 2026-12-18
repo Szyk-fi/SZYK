@@ -488,43 +488,41 @@ fn clock(seconds: f32) -> String {
 }
 
 /// A waveform mirrored about the middle of a `width` x 100 box.
-/// Vertical lines across a 0..1-wide view, as a path in a `width` x 100 box.
-fn verticals(xs: impl Iterator<Item = f32>, width: f32) -> String {
-    let mut path = String::new();
-    for x in xs.filter(|x| (0.0..=1.0).contains(x)) {
-        path.push_str(&format!("M{:.1} 0 L{:.1} 100 ", x * width, x * width));
-    }
-    path
+use rove_device::wave_raster as raster;
+
+/// Pixel sizes of the deck waveforms: about the panel's own pixels at
+/// scale 2, so nothing is resampled much.
+const ZOOM_PX: (usize, usize) = (960, 132);
+const OVERVIEW_PX: (usize, usize) = (720, 56);
+/// Bar-line colours: deck A green, deck B blue (Theme.play, Theme.cool).
+const BAR: [[u8; 4]; 2] = [[76, 195, 138, 230], [111, 143, 176, 230]];
+
+type Overview = ([Vec<f32>; 3], slint::Image);
+thread_local! {
+    /// The overview changes only when a track loads; draw it once.
+    static OVERVIEWS: RefCell<Vec<Overview>> = const { RefCell::new(Vec::new()) };
 }
 
-/// A mirrored envelope `scale` of the full height: the coloured waveform
-/// layers low (full), mid and high (shorter) on top of each other.
-fn mirrored_scaled(peaks: &[f32], width: f32, scale: f32) -> String {
-    if peaks.is_empty() {
-        return String::new();
+fn wave_image(
+    bands: &[Vec<f32>; 3],
+    (w, h): (usize, usize),
+    lines: &[raster::Line],
+) -> slint::Image {
+    let px = raster::draw(bands, w, h, lines);
+    let mut buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w as u32, h as u32);
+    for (dst, src) in buffer.make_mut_slice().iter_mut().zip(px) {
+        *dst = slint::Rgba8Pixel {
+            r: src[0],
+            g: src[1],
+            b: src[2],
+            a: src[3],
+        };
     }
-    let step = width / (peaks.len().max(2) - 1) as f32;
-    let mut path = String::with_capacity(peaks.len() * 24);
-    for (i, p) in peaks.iter().enumerate() {
-        let op = if i == 0 { 'M' } else { 'L' };
-        path.push_str(&format!(
-            "{op}{:.1} {:.1} ",
-            i as f32 * step,
-            50.0 - p.clamp(0.0, 1.0) * 48.0 * scale
-        ));
-    }
-    for (i, p) in peaks.iter().enumerate().rev() {
-        path.push_str(&format!(
-            "L{:.1} {:.1} ",
-            i as f32 * step,
-            50.0 + p.clamp(0.0, 1.0) * 48.0 * scale
-        ));
-    }
-    path.push('Z');
-    path
+    slint::Image::from_rgba8(buffer)
 }
 
-fn deck(d: &rove_device::messages::DeckView) -> DeckItem {
+fn deck(index: usize, d: &rove_device::messages::DeckView) -> DeckItem {
+    let index = index.min(BAR.len() - 1);
     let at = |t: f32| {
         if d.duration > 0.0 {
             (t / d.duration).clamp(0.0, 1.0)
@@ -584,14 +582,25 @@ fn deck(d: &rove_device::messages::DeckView) -> DeckItem {
         beat_in_bar: d
             .beat
             .map_or(-1, |b| (b.floor() as i64).rem_euclid(4) as i32),
-        zoom_low: mirrored_scaled(&d.zoom[0], 200.0, 1.0).into(),
-        zoom_mid: mirrored_scaled(&d.zoom[1], 200.0, 0.7).into(),
-        zoom_high: mirrored_scaled(&d.zoom[2], 200.0, 0.42).into(),
-        beats: verticals(d.beat_lines.iter().filter(|l| !l.1).map(|l| l.0), 200.0).into(),
-        bars: verticals(d.beat_lines.iter().filter(|l| l.1).map(|l| l.0), 200.0).into(),
-        overview_low: mirrored_scaled(&d.overview[0], 240.0, 1.0).into(),
-        overview_mid: mirrored_scaled(&d.overview[1], 240.0, 0.7).into(),
-        overview_high: mirrored_scaled(&d.overview[2], 240.0, 0.42).into(),
+        zoom: wave_image(
+            &d.zoom,
+            ZOOM_PX,
+            &raster::beat_lines(&d.beat_lines, BAR[index]),
+        ),
+        overview: OVERVIEWS.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            match cache.get(index) {
+                Some((key, image)) if *key == d.overview => image.clone(),
+                _ => {
+                    let image = wave_image(&d.overview, OVERVIEW_PX, &[]);
+                    if cache.len() <= index {
+                        cache.resize(index + 1, Default::default());
+                    }
+                    cache[index] = (d.overview.clone(), image.clone());
+                    image
+                }
+            }
+        }),
     }
 }
 
@@ -601,7 +610,11 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
         window,
         get_decks,
         set_decks,
-        s.decks.iter().map(deck).collect()
+        s.decks
+            .iter()
+            .enumerate()
+            .map(|(i, d)| deck(i, d))
+            .collect()
     );
     window.set_crossfader(s.crossfader);
     window.set_music_dir(s.music_dir.as_str().into());

@@ -131,6 +131,7 @@ pub fn analyze(track: &Track) -> Option<Analysis> {
     let mut flux = Vec::with_capacity(hops);
     let mut kick_flux = Vec::with_capacity(hops);
     let mut previous = vec![0.0f64; bins];
+    let mut previous_linear = vec![0.0f64; bins];
     let mut block = vec![0.0f32; WINDOW];
     for h in 0..hops {
         mono(track, h * HOP, &mut block);
@@ -141,32 +142,110 @@ pub fn analyze(track: &Track) -> Option<Analysis> {
         bands[0].push(energy(0..low));
         bands[1].push(energy(low..high));
         bands[2].push(energy(high..bins));
-        // Log-compressed spectral flux: rises in energy, bin by bin.
+        // Log-compressed spectral flux finds every hit, quiet hats too, for
+        // the tempo. The kick band's rise stays linear, so the loudest low
+        // hit counts most when placing the grid.
         let (mut all, mut lows) = (0.0, 0.0);
-        for (b, (&m, p)) in mags.iter().zip(previous.iter_mut()).enumerate() {
+        for (b, ((&m, p), q)) in mags
+            .iter()
+            .zip(previous.iter_mut())
+            .zip(previous_linear.iter_mut())
+            .enumerate()
+        {
             let now = (1.0 + 100.0 * m).ln();
-            let rise = (now - *p).max(0.0);
-            all += rise;
+            all += (now - *p).max(0.0);
             if b < kick {
-                lows += rise;
+                lows += (m - *q).max(0.0);
             }
             *p = now;
+            *q = m;
         }
         flux.push(if h == 0 { 0.0 } else { all });
-        kick_flux.push(if h == 0 { 0.0 } else { lows });
+        // A kick hits low and broadband at once; an off-beat bass note is
+        // low only, a hat broadband only. The product favours the kick.
+        kick_flux.push(if h == 0 { 0.0 } else { lows * all });
     }
     normalize(&mut bands);
     let hop_seconds = HOP as f64 / f64::from(rate);
     // Flux at hop h compares windows h-1 and h, so a hit lands about half
     // a window past the hop start.
     let offset = (WINDOW / 2) as f64 / f64::from(rate);
-    let grid = tempo::grid(&flux, &kick_flux, hop_seconds, offset);
+    let grid = tempo::grid(&flux, &kick_flux, hop_seconds, offset).map(|g| {
+        let mut g = attack(track, g);
+        // The attack step can move the grid half a beat, so choose the
+        // bar line again from the corrected beats.
+        g.anchor = tempo::downbeat(&kick_flux, hop_seconds, offset, g.anchor, g.period());
+        g
+    });
     Some(Analysis {
         grid,
         key: key_of(track),
         hop_seconds,
         bands,
     })
+}
+
+/// Near each line of a grid starting at `anchor`: (the steepest jump in
+/// the waveform's 1 ms peak level, how far from the line it starts).
+fn attacks(track: &Track, anchor: f64, period: f64) -> Vec<(f32, f64)> {
+    let rate = f64::from(track.rate());
+    let block = ((rate / 1000.0) as isize).max(1);
+    let (before, after) = (60isize, 40isize);
+    let mut out = Vec::new();
+    let mut levels = Vec::new();
+    let mut t = anchor;
+    while out.len() < 256 && ((t * rate) as usize) < track.len() {
+        let centre = (t * rate) as isize;
+        levels.clear();
+        levels.extend((-before..after).map(|k| {
+            let start = centre + k * block;
+            (start..start + block)
+                .map(|i| {
+                    let [l, r] = track.frame(i);
+                    (0.5 * (l + r)).abs()
+                })
+                .fold(0.0f32, f32::max)
+        }));
+        // The rise over 3 ms into each block.
+        let (i, jump) = (3..levels.len())
+            .map(|i| {
+                (
+                    i,
+                    levels[i] - levels[i - 3..i].iter().copied().fold(0.0, f32::max),
+                )
+            })
+            .fold((0, 0.0f32), |b, c| if c.1 > b.1 { c } else { b });
+        // The jump shows in block i; the attack starts a block before.
+        out.push((jump, ((i as isize - before - 1) * block) as f64 / rate));
+        t += period;
+    }
+    out
+}
+
+fn median(mut values: Vec<f64>) -> f64 {
+    values.sort_by(f64::total_cmp);
+    values.get(values.len() / 2).copied().unwrap_or(0.0)
+}
+
+/// Spectral frames blur a hit over a window, and a loud off-beat bass or
+/// hat can draw the grid half a beat off. Kicks are the biggest jumps in
+/// the waveform: keep whichever of the grid and its off-beat has the
+/// bigger typical jump, then move it to where those attacks start.
+fn attack(track: &Track, mut grid: Grid) -> Grid {
+    let period = grid.period();
+    let on = attacks(track, grid.anchor, period);
+    let off = attacks(track, grid.anchor + period / 2.0, period);
+    let size = |a: &[(f32, f64)]| median(a.iter().map(|x| f64::from(x.0)).collect());
+    let (chosen, base) = if size(&off) > size(&on) {
+        (off, grid.anchor + period / 2.0)
+    } else {
+        (on, grid.anchor)
+    };
+    let starts: Vec<f64> = chosen.iter().filter(|x| x.0 > 0.02).map(|x| x.1).collect();
+    if starts.len() >= 8 {
+        grid.anchor = (base + median(starts)).rem_euclid(4.0 * period);
+    }
+    grid
 }
 
 /// Camelot wheel name (8A = A minor), what DJs read for harmonic mixing.

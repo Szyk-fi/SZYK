@@ -22,7 +22,7 @@ pub const APP: &str = dj_app::ID;
 /// Points in the whole-track overview strip.
 pub const OVERVIEW: usize = 240;
 /// Points and seconds in the zoomed waveform around the play head.
-pub const ZOOM: usize = 200;
+pub const ZOOM: usize = 400;
 pub const ZOOM_SECONDS: f32 = 8.0;
 
 /// The DJ app in the set, when there is one.
