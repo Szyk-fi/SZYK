@@ -1,13 +1,18 @@
 //! Snapshot views built on the render worker for the UI.
 use crate::{
-    messages::{ControlSlot, InsertView, SlotView},
-    rack::{self, Rack},
+    about,
+    messages::{CableView, ControlSlot, ModuleView},
+    space::{self, Space},
 };
 use rove_runtime::{
     app_host::{Host, Id},
     cartridge::Icon,
+    launcher_view::{self, ControlView},
     patch_app,
 };
+
+/// Quick controls shown on a module and in the inspector.
+pub const MACROS: usize = 4;
 
 /// What a cartridge is for on the Rack.
 pub fn kind(icon: Icon) -> &'static str {
@@ -33,43 +38,127 @@ fn title(host: &Host, id: Id) -> String {
         .unwrap_or_default()
 }
 
-pub fn slots(host: &Host, rack: &Rack) -> Vec<SlotView> {
-    rack.slots()
+/// An app's quick controls: the first controls of its first page, which is
+/// where every cartridge puts its most important ones. Apps without a page
+/// layout use their first controls in declaration order.
+pub fn macros(host: &Host, id: Id) -> Vec<ControlView> {
+    let Some(state) = host.state(id) else {
+        return Vec::new();
+    };
+    let all = launcher_view::controls(state);
+    let first_page = host
+        .instances()
+        .find(|i| i.0 == id)
+        .and_then(|(_, package, ..)| package.ui())
+        .and_then(|ui| ui.pages().first());
+    match first_page {
+        Some(page) => page
+            .controls
+            .iter()
+            .filter_map(|cid| all.iter().find(|c| c.id == cid).copied())
+            .take(MACROS)
+            .collect(),
+        None => all.into_iter().take(MACROS).collect(),
+    }
+}
+
+fn control_label(host: &Host, id: Id, key: &str) -> String {
+    let fallback = host
+        .state(id)
+        .map(launcher_view::controls)
+        .and_then(|all| all.into_iter().find(|c| c.id == key).map(|c| c.label))
+        .unwrap_or(key);
+    label(host, id, key, fallback)
+}
+
+pub fn modules(host: &Host, space: &Space) -> Vec<ModuleView> {
+    space
+        .modules()
         .iter()
-        .enumerate()
-        .map(|(index, slot)| {
-            let tail = slot.tail();
+        .map(|m| {
             let peak = host
                 .instances()
-                .find(|i| i.0 == tail)
+                .find(|i| i.0 == m.id)
                 .map_or(0.0, |(.., peak)| peak);
-            SlotView {
-                source: slot.source,
-                title: title(host, slot.source),
-                macros: rack::macros(host, slot.source)
+            let app = host
+                .instances()
+                .find(|i| i.0 == m.id)
+                .map(|(_, p, ..)| p.id().to_string());
+            ModuleView {
+                id: m.id,
+                title: title(host, m.id),
+                kind: space::kind(host, m.id).map_or("sound", |k| k.key()).into(),
+                about: app.as_deref().map(about::describe).unwrap_or("").into(),
+                x: m.x,
+                y: m.y,
+                pads: m.pads,
+                level: m.level,
+                mute: m.mute,
+                selected: space.selected() == Some(m.id),
+                peak,
+                macros: macros(host, m.id)
                     .iter()
                     .map(|c| ControlSlot {
-                        label: label(host, slot.source, c.id, c.label),
+                        label: label(host, m.id, c.id, c.label),
                         value: format_value(c.value, c.unit),
                         normalized: c.normalized,
                     })
                     .collect(),
-                inserts: slot
-                    .inserts
-                    .iter()
-                    .map(|&id| InsertView {
-                        id,
-                        title: title(host, id),
-                    })
+                targets: host
+                    .modulation_targets()
+                    .filter(|&(to, _)| to == m.id)
+                    .map(|(_, key)| (key.to_string(), control_label(host, m.id, key)))
                     .collect(),
-                level: slot.level,
-                mute: slot.mute,
-                linked: slot.linked,
-                selected: rack.selected() == Some(index),
-                peak,
+                audio_in: host.state(m.id).is_some_and(|s| s.descriptor().audio_input),
             }
         })
         .collect()
+}
+
+pub fn chains(host: &Host, space: &Space) -> Vec<Vec<Id>> {
+    let patches: Vec<(Id, Id)> = host.audio_patches().collect();
+    let audio: Vec<Id> = space
+        .modules()
+        .iter()
+        .map(|m| m.id)
+        .filter(|&id| space::kind(host, id) != Some(space::Kind::Modulator))
+        .collect();
+    audio
+        .iter()
+        .filter(|&&id| !patches.iter().any(|&(_, to)| to == id))
+        .map(|&head| {
+            let mut chain = vec![head];
+            // Patches are acyclic (the host refuses cycles), so this ends.
+            while let Some(&(_, next)) = patches
+                .iter()
+                .find(|&&(from, _)| Some(from) == chain.last().copied())
+            {
+                if chain.contains(&next) {
+                    break;
+                }
+                chain.push(next);
+            }
+            chain
+        })
+        .collect()
+}
+
+pub fn cables(host: &Host) -> Vec<CableView> {
+    let audio = host.audio_patches().map(|(from, to)| CableView {
+        from,
+        to,
+        kind: "audio".into(),
+        ..CableView::default()
+    });
+    let modulation = host.modulations().iter().map(|r| CableView {
+        from: r.from,
+        to: r.to,
+        kind: "mod".into(),
+        control: r.control.to_string(),
+        label: control_label(host, r.to, r.control),
+        depth: r.depth,
+    });
+    audio.chain(modulation).collect()
 }
 
 pub fn format_value(value: f32, unit: &str) -> String {

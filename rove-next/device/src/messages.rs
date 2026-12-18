@@ -4,44 +4,66 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 
 #[derive(Clone, Debug)]
 pub enum Command {
-    /// Add a sound source to a new Rack slot and select it.
-    AddSlot {
+    /// Launch an app into the open set and select it.
+    Add {
         id: String,
         release: u32,
     },
-    /// Select a slot: the pads play it and the app screen shows it.
-    Select(usize),
-    RemoveSlot(usize),
-    /// Replace a slot's engine, keeping its effects and mix.
-    Swap {
-        slot: usize,
+    /// Launch an effect and cable `after` into it: the end of a chain.
+    AddAfter {
         id: String,
         release: u32,
+        after: Id,
     },
-    AddInsert {
-        slot: usize,
-        id: String,
-        release: u32,
+    /// Select an app in the set: the inspector and the app screen follow it.
+    Select(Id),
+    Remove(Id),
+    /// Where a module sits on the patch space.
+    Move {
+        id: Id,
+        x: f32,
+        y: f32,
     },
-    RemoveInsert {
-        slot: usize,
-        position: usize,
+    /// A cable: audio when `from` makes sound, modulation into `control`
+    /// when `from` is a modulator.
+    Link {
+        from: Id,
+        to: Id,
+        control: Option<String>,
     },
-    /// One of a slot's Rack macros, normalized 0..1.
-    Macro {
-        slot: usize,
-        index: usize,
-        value: f32,
+    UnlinkAudio {
+        from: Id,
+        to: Id,
     },
-    SlotMix {
-        slot: usize,
+    UnlinkMod {
+        to: Id,
+        control: String,
+    },
+    Depth {
+        to: Id,
+        control: String,
+        depth: f32,
+    },
+    /// Whether the pads and MIDI play this app.
+    Pads {
+        id: Id,
+        on: bool,
+    },
+    Mix {
+        id: Id,
         level: f32,
         mute: bool,
     },
-    Link {
-        slot: usize,
-        linked: bool,
+    /// One of an app's four quick controls, normalized 0..1.
+    Macro {
+        id: Id,
+        index: usize,
+        value: f32,
     },
+    SaveSet(String),
+    LoadSet(String),
+    /// Close every app and start an empty set.
+    NewSet,
     /// Show any instance (a slot's effect, say) on the full-app screen.
     Show(Id),
     /// Slot in the visible encoder bank of the focused app, normalized 0..1.
@@ -81,22 +103,35 @@ pub struct Tile {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct InsertView {
+pub struct ModuleView {
     pub id: Id,
     pub title: String,
+    /// "sound", "effect" or "modulator".
+    pub kind: String,
+    pub about: String,
+    pub x: f32,
+    pub y: f32,
+    pub pads: bool,
+    pub level: f32,
+    pub mute: bool,
+    pub selected: bool,
+    pub peak: f32,
+    pub macros: Vec<ControlSlot>,
+    /// Controls a modulation cable can drive: (key, label).
+    pub targets: Vec<(String, String)>,
+    pub audio_in: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct SlotView {
-    pub source: Id,
-    pub title: String,
-    pub macros: Vec<ControlSlot>,
-    pub inserts: Vec<InsertView>,
-    pub level: f32,
-    pub mute: bool,
-    pub linked: bool,
-    pub selected: bool,
-    pub peak: f32,
+pub struct CableView {
+    pub from: Id,
+    pub to: Id,
+    /// "audio" or "mod".
+    pub kind: String,
+    /// The modulated control's key and label; empty for audio.
+    pub control: String,
+    pub label: String,
+    pub depth: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -121,7 +156,13 @@ pub struct AppView {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Snapshot {
     pub catalog: Vec<Tile>,
-    pub slots: Vec<SlotView>,
+    pub modules: Vec<ModuleView>,
+    pub cables: Vec<CableView>,
+    pub set_name: String,
+    /// The set read as chains: each starts at an app no audio cable feeds
+    /// and follows its first outgoing cable. Modulators are not in chains.
+    pub chains: Vec<Vec<Id>>,
+    pub sets: Vec<String>,
     pub master: f32,
     pub app: Option<AppView>,
     pub blocks: u64,

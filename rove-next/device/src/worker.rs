@@ -1,7 +1,7 @@
 //! Render worker: the only owner of the persistent host on the device.
 pub use crate::handle::WorkerHandle;
 pub use crate::messages::*;
-use crate::{catalog, rack::Rack, BLOCK};
+use crate::{catalog, sets, space::Space, BLOCK};
 use rove_runtime::{
     app_host::{Host, Id},
     builtins,
@@ -22,7 +22,7 @@ const DEADLINE: Duration = Duration::from_micros(2_667);
 pub struct Options {
     pub store: PathBuf,
     pub seed_from: Option<PathBuf>,
-    /// Rack slots added at start, e.g. ("rove_analog", 1). The first is
+    /// Apps put in the set at start, e.g. ("rove_analog", 1). The first is
     /// selected.
     pub start_apps: Vec<(String, u32)>,
 }
@@ -32,7 +32,9 @@ pub struct Worker {
     store: Store,
     host: Host,
     shell: Shell,
-    rack: Rack,
+    space: Space,
+    store_dir: PathBuf,
+    set_name: String,
     /// (key, instance) for every note a pad or MIDI key is holding.
     held: Vec<(u8, Id)>,
     snapshot: Snapshot,
@@ -62,20 +64,25 @@ impl Worker {
             store,
             host,
             shell: Shell::new(Orientation::Landscape),
-            rack: Rack::default(),
+            space: Space::default(),
+            store_dir: options.store.clone(),
+            set_name: "New set".into(),
             held: Vec::with_capacity(64),
             snapshot: Snapshot::default(),
             error,
         };
         worker.snapshot.catalog = worker.catalog();
+        worker.snapshot.sets = sets::list(&worker.store_dir);
+        let mut first = None;
         for (id, release) in &options.start_apps {
-            worker.apply(Command::AddSlot {
+            worker.apply(Command::Add {
                 id: id.clone(),
                 release: *release,
             });
+            first = first.or(worker.space.selected());
         }
-        if !options.start_apps.is_empty() {
-            worker.apply(Command::Select(0));
+        if let Some(first) = first {
+            worker.apply(Command::Select(first));
         }
         Ok(worker)
     }
@@ -123,7 +130,9 @@ impl Worker {
         let host = &mut self.host;
         self.held.retain(|&(key, id)| {
             if only.is_none_or(|o| o == id) {
-                let _ = host.note(id, NoteEvent::Off { channel: 0, key });
+                if id != Id::MAX {
+                    let _ = host.note(id, NoteEvent::Off { channel: 0, key });
+                }
                 false
             } else {
                 true
@@ -131,18 +140,20 @@ impl Worker {
         });
     }
 
-    fn release_closed(&mut self, closed: &[Id]) {
-        for &id in closed {
-            self.release_held(Some(id));
-        }
-    }
-
-    /// The full-app screen follows the selected slot.
+    /// The full-app screen follows the selected app.
     fn show_selected(&mut self) {
-        if let Some(id) = self.rack.selected_source() {
+        if let Some(id) = self.space.selected() {
             let _ = self.shell.show(&mut self.host, id);
         } else {
             self.shell.home(&mut self.host);
+        }
+    }
+
+    /// Modulators on the pads open their gate while any pad is held.
+    fn gates(&mut self) {
+        let open = if self.held.is_empty() { 0.0 } else { 1.0 };
+        for (id, port) in self.space.gated(&self.host) {
+            let _ = self.host.signal(id, port, open);
         }
     }
 
@@ -166,53 +177,107 @@ impl Worker {
             key,
             velocity: velocity.min(127),
         };
-        let players: Vec<Id> = self.rack.players().collect();
+        let players: Vec<Id> = self.space.players().collect();
         let mut result = Ok(());
         for id in players {
+            if crate::space::kind(&self.host, id) == Some(crate::space::Kind::Modulator) {
+                continue;
+            }
             match self.host.note(id, event) {
                 Ok(()) => self.held.push((key, id)),
                 Err(e) => result = Err(format!("note: {e:?}")),
             }
         }
+        if self.held.is_empty() {
+            // Keep the gate open even when the pads only drive modulators.
+            self.held.push((key, Id::MAX));
+        }
+        self.gates();
         result
     }
 
-    fn rack_command(&mut self, command: Command) -> Result<(), String> {
+    fn set_command(&mut self, command: Command) -> Result<(), String> {
+        if matches!(command, Command::LoadSet(_)) {
+            self.release_held(None);
+        }
         let (host, r, store) = (&mut self.host, &self.registry, &self.store);
         match command {
-            Command::AddSlot { id, release } => {
-                self.rack.add(host, r, store, &id, release)?;
+            Command::Add { id, release } => {
+                self.space.add(host, r, store, &id, release)?;
                 self.show_selected();
             }
-            Command::Select(slot) => {
-                self.rack.select(slot)?;
+            Command::AddAfter { id, release, after } => {
+                let new = self.space.add(host, r, store, &id, release)?;
+                if let Err(e) = self.space.link(host, after, new, None) {
+                    let _ = self.space.remove(host, new);
+                    return Err(e);
+                }
                 self.show_selected();
             }
-            Command::RemoveSlot(slot) => {
-                let closed = self.rack.remove(host, slot)?;
-                self.release_closed(&closed);
+            Command::Select(id) => {
+                self.space.select(id)?;
                 self.show_selected();
             }
-            Command::Swap { slot, id, release } => {
-                let old = self.rack.swap(host, r, store, slot, &id, release)?;
-                self.release_closed(&[old]);
+            Command::Remove(id) => {
+                self.release_held(Some(id));
+                self.space.remove(&mut self.host, id)?;
                 self.show_selected();
             }
-            Command::AddInsert { slot, id, release } => {
-                let result = self.rack.insert(host, r, store, slot, &id, release);
-                // Launching moves focus; keep the screen on the slot.
+            Command::Move { id, x, y } => self.space.move_to(id, x, y)?,
+            Command::Link { from, to, control } => {
+                self.space.link(host, from, to, control.as_deref())?;
+            }
+            Command::UnlinkAudio { from, to } => self.space.unlink_audio(host, from, to)?,
+            Command::UnlinkMod { to, control } => self.space.unlink_mod(host, to, &control)?,
+            Command::Depth { to, control, depth } => {
+                self.space.depth(host, to, &control, depth)?;
+            }
+            Command::Pads { id, on } => {
+                if !on {
+                    self.release_held(Some(id));
+                }
+                self.space.set_pads(id, on)?;
+            }
+            Command::Mix { id, level, mute } => self.space.mix(host, id, level, mute)?,
+            Command::Macro { id, index, value } => {
+                let control = crate::view::macros(host, id)
+                    .get(index)
+                    .map(|c| c.id)
+                    .ok_or("no such control")?;
+                host.set(r, id, control, value.clamp(0.0, 1.0))
+                    .map_err(|e| format!("control: {e:?}"))?;
+            }
+            Command::SaveSet(name) => {
+                let name = if name.trim().is_empty() {
+                    self.set_name.clone()
+                } else {
+                    name.trim().to_string()
+                };
+                sets::save(&self.store_dir, &sets::capture(&self.space, host, &name))?;
+                self.set_name = name;
+                self.snapshot.sets = sets::list(&self.store_dir);
+            }
+            Command::LoadSet(name) => {
+                let warning = sets::load(
+                    &mut self.space,
+                    &mut self.host,
+                    r,
+                    store,
+                    &self.store_dir,
+                    &name,
+                )?;
+                self.set_name = name;
                 self.show_selected();
-                result?;
+                if let Some(w) = warning {
+                    return Err(w);
+                }
             }
-            Command::RemoveInsert { slot, position } => {
-                self.rack.remove_insert(host, slot, position)?;
+            Command::NewSet => {
+                self.release_held(None);
+                self.space.clear(&mut self.host);
+                self.set_name = "New set".into();
                 self.show_selected();
             }
-            Command::Macro { slot, index, value } => {
-                self.rack.set_macro(host, r, slot, index, value)?;
-            }
-            Command::SlotMix { slot, level, mute } => self.rack.mix(host, slot, level, mute)?,
-            Command::Link { slot, linked } => self.rack.link(slot, linked)?,
             _ => {}
         }
         Ok(())
@@ -253,22 +318,24 @@ impl Worker {
             Command::NoteOn { key, velocity } => self.note_on(key, velocity),
             Command::NoteOff { key } => {
                 // Release goes to whichever apps took the note on, even if
-                // the selection moved while the pad was held.
+                // the pads were re-routed while the pad was held.
                 let host = &mut self.host;
                 self.held.retain(|&(k, id)| {
-                    if k == key {
+                    if k == key && id != Id::MAX {
                         let _ = host.note(id, NoteEvent::Off { channel: 0, key });
                     }
                     k != key
                 });
+                self.gates();
                 Ok(())
             }
             Command::AllNotesOff => {
                 self.release_held(None);
+                self.gates();
                 Ok(())
             }
             Command::Master(level) => self.host.master(level).map_err(|e| format!("{e:?}")),
-            rack => self.rack_command(rack),
+            other => self.set_command(other),
         };
         match result {
             Err(message) => self.error = Some(message),
@@ -296,7 +363,10 @@ impl Worker {
     }
 
     pub fn snapshot(&mut self) -> Snapshot {
-        self.snapshot.slots = crate::view::slots(&self.host, &self.rack);
+        self.snapshot.modules = crate::view::modules(&self.host, &self.space);
+        self.snapshot.cables = crate::view::cables(&self.host);
+        self.snapshot.chains = crate::view::chains(&self.host, &self.space);
+        self.snapshot.set_name = self.set_name.clone();
         self.snapshot.master = self.host.master_level();
         self.snapshot.app = self.shell.snapshot(&self.host).ok().map(|v| {
             let banks = v.bank_count();

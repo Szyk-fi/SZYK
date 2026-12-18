@@ -1,6 +1,11 @@
 //! Wiring between the Slint shell and the render worker.
-use crate::ui::{ActionItem, ControlItem, InsertItem, ShellWindow, SlotItem, TileItem};
+use crate::ui::{
+    ActionItem, CableItem, CardItem, ChainItem, ControlItem, ModuleItem, ShellWindow, TargetItem,
+    TileItem,
+};
+use rove_device::messages::{CableView, ModuleView};
 use rove_device::worker::{Command, ControlSlot, Snapshot, Tile, WorkerHandle};
+use rove_runtime::app_host::Id;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -9,22 +14,109 @@ const KEYS: [&str; 13] = [
     "a", "w", "s", "e", "d", "f", "t", "g", "y", "h", "u", "j", "k",
 ];
 
+/// Module card size on the patch space; matches `space::MODULE_W/H` and
+/// the `Module` component in ui.rs, so cables meet the ports.
+const MODULE_W: f32 = 220.0;
+const PORT_Y: f32 = 60.0;
+
 fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
 }
 
-/// Fill the picker from the catalog: groups that have something for the
-/// picker's kind (with "All" first) and the rows of the chosen group.
-fn refresh_picker(window: &ShellWindow, catalog: &[Tile]) {
-    let kind = if window.get_picker_mode() == 3 {
-        "effect"
+fn int(id: Id) -> i32 {
+    i32::try_from(id).unwrap_or(i32::MAX)
+}
+
+fn id(i: i32) -> Id {
+    Id::try_from(i).unwrap_or(Id::MAX)
+}
+
+/// Two letters that stand in for an icon on a tile: the initials of the
+/// first two words, or the first two letters of a one-word name.
+fn mark(title: &str) -> String {
+    let words: Vec<&str> = title.split_whitespace().collect();
+    let mark: String = if words.len() >= 2 {
+        words
+            .iter()
+            .take(2)
+            .filter_map(|w| w.chars().next())
+            .collect()
     } else {
-        "synth"
+        title.chars().take(2).collect()
     };
-    let groups: Vec<&str> = rove_device::category::groups(kind)
-        .into_iter()
-        .filter(|g| catalog.iter().any(|t| t.kind == kind && t.category == *g))
+    mark.to_uppercase()
+}
+
+fn tile(t: &Tile) -> TileItem {
+    TileItem {
+        id: t.id.as_str().into(),
+        release: i32::try_from(t.release).unwrap_or(i32::MAX),
+        title: t.title.as_str().into(),
+        icon: mark(&t.title).into(),
+        kind: t.kind.as_str().into(),
+        category: t.category.as_str().into(),
+        about: t.about.as_str().into(),
+    }
+}
+
+/// The All apps shelf: every installed app of the chosen kind whose name,
+/// group or description holds the search text.
+fn refresh_shelf(window: &ShellWindow, catalog: &[Tile]) {
+    let kind = match window.get_shelf_kind() {
+        1 => Some("synth"),
+        2 => Some("effect"),
+        3 => Some("modulator"),
+        _ => None,
+    };
+    let search = window.get_search().to_lowercase();
+    // Sounds first: they are what a set is built around; then the effects
+    // and modulators that shape them. The catalog's own order holds within.
+    let rank = |t: &&Tile| match t.kind.as_str() {
+        "synth" => 0,
+        "effect" => 1,
+        _ => 2,
+    };
+    let mut shown: Vec<&Tile> = catalog
+        .iter()
+        .filter(|t| kind.is_none_or(|k| t.kind == k))
         .collect();
+    shown.sort_by_key(rank);
+    let apps: Vec<TileItem> = shown
+        .into_iter()
+        .filter(|t| {
+            search.is_empty()
+                || t.title.to_lowercase().contains(&search)
+                || t.category.to_lowercase().contains(&search)
+                || t.about.to_lowercase().contains(&search)
+        })
+        .map(tile)
+        .collect();
+    window.set_app_count(i32::try_from(apps.len()).unwrap_or(i32::MAX));
+    window.set_apps(model(apps));
+}
+
+/// Fill the picker from the catalog: "Add app" offers every kind, sounds
+/// first; "+ Effect" on a chain offers effects only.
+fn refresh_picker(window: &ShellWindow, catalog: &[Tile]) {
+    let kinds: &[&str] = if window.get_picker_mode() == 2 {
+        &["effect"]
+    } else {
+        &["synth", "effect", "modulator"]
+    };
+    let groups: Vec<&str> = kinds
+        .iter()
+        .flat_map(|k| {
+            let k = *k;
+            rove_device::category::groups(k)
+                .into_iter()
+                .filter(move |g| catalog.iter().any(|t| t.kind == k && t.category == *g))
+        })
+        .fold(Vec::new(), |mut v, g| {
+            if !v.contains(&g) {
+                v.push(g);
+            }
+            v
+        });
     let chosen = usize::try_from(window.get_picker_category())
         .ok()
         .and_then(|n| n.checked_sub(1))
@@ -35,21 +127,12 @@ fn refresh_picker(window: &ShellWindow, catalog: &[Tile]) {
             .map(SharedString::from)
             .collect(),
     ));
-    window.set_choices(model(
-        catalog
-            .iter()
-            .filter(|t| t.kind == kind && chosen.is_none_or(|g| t.category == g))
-            .map(|t| TileItem {
-                id: t.id.as_str().into(),
-                release: i32::try_from(t.release).unwrap_or(i32::MAX),
-                title: t.title.as_str().into(),
-                icon: t.icon.as_str().into(),
-                kind: t.kind.as_str().into(),
-                category: t.category.as_str().into(),
-                about: t.about.as_str().into(),
-            })
-            .collect(),
-    ));
+    let mut choices: Vec<&Tile> = catalog
+        .iter()
+        .filter(|t| kinds.contains(&t.kind.as_str()) && chosen.is_none_or(|g| t.category == g))
+        .collect();
+    choices.sort_by_key(|t| kinds.iter().position(|k| *k == t.kind));
+    window.set_choices(model(choices.into_iter().map(tile).collect()));
 }
 
 fn controls(items: &[ControlSlot]) -> ModelRc<ControlItem> {
@@ -65,35 +148,120 @@ fn controls(items: &[ControlSlot]) -> ModelRc<ControlItem> {
     )
 }
 
+fn module(m: &ModuleView) -> ModuleItem {
+    ModuleItem {
+        id: int(m.id),
+        title: m.title.as_str().into(),
+        kind: m.kind.as_str().into(),
+        about: m.about.as_str().into(),
+        x: m.x,
+        y: m.y,
+        pads: m.pads,
+        level: m.level,
+        mute: m.mute,
+        selected: m.selected,
+        peak: m.peak,
+        macros: controls(&m.macros),
+        audio_in: m.audio_in,
+    }
+}
+
+/// A cable as an SVG path in the patch space's 2400x1600 viewbox: out of
+/// the source's right port, into the target's left port, as a soft S so
+/// cables that cross stay readable.
+fn cable_path(from: &ModuleView, to: &ModuleView) -> String {
+    let (x0, y0) = (from.x + MODULE_W, from.y + PORT_Y);
+    let (x1, y1) = (to.x, to.y + PORT_Y);
+    let bend = ((x1 - x0).abs() * 0.5).max(80.0);
+    format!(
+        "M {x0} {y0} C {} {y0} {} {y1} {x1} {y1}",
+        x0 + bend,
+        x1 - bend
+    )
+}
+
+fn cable(c: &CableView, modules: &[ModuleView], selected: Option<Id>) -> CableItem {
+    let find = |id: Id| modules.iter().find(|m| m.id == id);
+    let path = match (find(c.from), find(c.to)) {
+        (Some(a), Some(b)) => cable_path(a, b),
+        _ => String::new(),
+    };
+    let outgoing = selected == Some(c.from);
+    let other = find(if outgoing { c.to } else { c.from }).map_or("", |m| m.title.as_str());
+    CableItem {
+        from: int(c.from),
+        to: int(c.to),
+        kind: c.kind.as_str().into(),
+        control: c.control.as_str().into(),
+        label: c.label.as_str().into(),
+        depth: c.depth,
+        path: path.into(),
+        other: other.into(),
+        outgoing,
+    }
+}
+
 fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
-    refresh_picker(window, &s.catalog);
-    window.set_slots(model(
-        s.slots
+    refresh_shelf(window, &s.catalog);
+    if window.get_picker_mode() != 0 {
+        refresh_picker(window, &s.catalog);
+    }
+    window.set_sets(model(
+        s.sets
             .iter()
-            .map(|x| SlotItem {
-                title: x.title.as_str().into(),
-                macros: controls(&x.macros),
-                inserts: model(
-                    x.inserts
+            .map(|x| SharedString::from(x.as_str()))
+            .collect(),
+    ));
+    window.set_set_name(s.set_name.as_str().into());
+    window.set_modules(model(s.modules.iter().map(module).collect()));
+    let selected = s.modules.iter().find(|m| m.selected);
+    let sel_id = selected.map(|m| m.id);
+    window.set_cables(model(
+        s.cables
+            .iter()
+            .map(|c| cable(c, &s.modules, sel_id))
+            .collect(),
+    ));
+    window.set_has_sel(selected.is_some());
+    if let Some(m) = selected {
+        window.set_sel(module(m));
+        window.set_sel_cables(model(
+            s.cables
+                .iter()
+                .filter(|c| c.from == m.id || c.to == m.id)
+                .map(|c| cable(c, &s.modules, sel_id))
+                .collect(),
+        ));
+    } else {
+        window.set_sel_cables(model(Vec::new()));
+    }
+    window.set_modulators(model(
+        s.modules
+            .iter()
+            .filter(|m| m.kind == "modulator")
+            .map(module)
+            .collect(),
+    ));
+    window.set_chains(model(
+        s.chains
+            .iter()
+            .map(|chain| ChainItem {
+                cards: model(
+                    chain
                         .iter()
-                        .map(|i| InsertItem {
-                            id: i32::try_from(i.id).unwrap_or(i32::MAX),
-                            title: i.title.as_str().into(),
+                        .filter_map(|id| s.modules.iter().find(|m| m.id == *id))
+                        .map(|m| CardItem {
+                            id: int(m.id),
+                            title: m.title.as_str().into(),
+                            kind: m.kind.as_str().into(),
+                            selected: m.selected,
                         })
                         .collect(),
                 ),
-                level: x.level,
-                mute: x.mute,
-                linked: x.linked,
-                selected: x.selected,
-                peak: x.peak,
+                tail: chain.last().map_or(-1, |id| int(*id)),
             })
             .collect(),
     ));
-    if let Some(i) = s.slots.iter().position(|x| x.selected) {
-        window.set_rack_index(i32::try_from(i).unwrap_or(0));
-    }
-    window.set_master(s.master);
     match &s.app {
         Some(app) => {
             window.set_app_open(true);
@@ -118,7 +286,12 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
                     .collect(),
             ));
         }
-        None => window.set_app_open(false),
+        None => {
+            window.set_app_open(false);
+            if window.get_screen() == 2 {
+                window.set_screen(1);
+            }
+        }
     }
     let mut status = format!(
         "{device} · underruns {} · late {} · worst {} us",
@@ -141,55 +314,77 @@ pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
             window.$name(move |$($arg: $ty),*| w.send($cmd));
         }};
     }
-    fn index(i: i32) -> usize {
-        usize::try_from(i).unwrap_or(usize::MAX)
-    }
     fn release(r: i32) -> u32 {
         u32::try_from(r).unwrap_or(1)
     }
-    send!(on_add_slot, |id: SharedString, r: i32| Command::AddSlot {
-        id: id.to_string(),
+    fn index(i: i32) -> usize {
+        usize::try_from(i).unwrap_or(usize::MAX)
+    }
+    send!(on_add, |app: SharedString, r: i32| Command::Add {
+        id: app.to_string(),
         release: release(r),
     });
-    send!(on_select_slot, |i: i32| Command::Select(index(i)));
-    send!(on_remove_slot, |i: i32| Command::RemoveSlot(index(i)));
-    send!(on_swap, |i: i32, id: SharedString, r: i32| Command::Swap {
-        slot: index(i),
-        id: id.to_string(),
-        release: release(r),
-    });
-    send!(on_add_insert, |i: i32, id: SharedString, r: i32| {
-        Command::AddInsert {
-            slot: index(i),
-            id: id.to_string(),
+    send!(on_add_after, |app: SharedString, r: i32, after: i32| {
+        Command::AddAfter {
+            id: app.to_string(),
             release: release(r),
+            after: id(after),
         }
     });
-    send!(on_remove_insert, |i: i32, n: i32| Command::RemoveInsert {
-        slot: index(i),
-        position: index(n),
+    send!(on_select, |i: i32| Command::Select(id(i)));
+    send!(on_remove, |i: i32| Command::Remove(id(i)));
+    send!(on_move, |i: i32, x: f32, y: f32| Command::Move {
+        id: id(i),
+        x,
+        y
     });
-    send!(on_slot_macro, |i: i32, n: i32, value: f32| Command::Macro {
-        slot: index(i),
+    send!(on_link, |from: i32, to: i32, control: SharedString| {
+        Command::Link {
+            from: id(from),
+            to: id(to),
+            control: (!control.is_empty()).then(|| control.to_string()),
+        }
+    });
+    send!(on_unlink_audio, |from: i32, to: i32| Command::UnlinkAudio {
+        from: id(from),
+        to: id(to),
+    });
+    send!(on_unlink_mod, |to: i32, control: SharedString| {
+        Command::UnlinkMod {
+            to: id(to),
+            control: control.to_string(),
+        }
+    });
+    send!(on_depth, |to: i32, control: SharedString, depth: f32| {
+        Command::Depth {
+            to: id(to),
+            control: control.to_string(),
+            depth,
+        }
+    });
+    send!(on_pads, |i: i32, on: bool| Command::Pads { id: id(i), on });
+    send!(on_mix, |i: i32, level: f32, mute: bool| Command::Mix {
+        id: id(i),
+        level,
+        mute
+    });
+    send!(on_macro, |i: i32, n: i32, value: f32| Command::Macro {
+        id: id(i),
         index: index(n),
         value,
     });
-    send!(on_slot_mix, |i: i32, level: f32, mute: bool| {
-        Command::SlotMix {
-            slot: index(i),
-            level,
-            mute,
-        }
-    });
-    send!(on_link, |i: i32, linked: bool| Command::Link {
-        slot: index(i),
-        linked,
-    });
-    send!(on_show, |id: i32| Command::Show(
-        u64::try_from(id).unwrap_or(u64::MAX)
+    send!(on_save_set, |name: SharedString| Command::SaveSet(
+        name.to_string()
     ));
+    send!(on_load_set, |name: SharedString| Command::LoadSet(
+        name.to_string()
+    ));
+    {
+        let w = Rc::clone(&worker);
+        window.on_new_set(move || w.send(Command::NewSet));
+    }
     send!(on_control, |slot: i32, value: f32| Command::Control {
-        slot: usize::try_from(slot).unwrap_or(usize::MAX),
+        slot: index(slot),
         value,
     });
     send!(on_page_selected, |i: i32| Command::Page(
@@ -198,10 +393,7 @@ pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
     send!(on_bank_selected, |i: i32| Command::Bank(
         usize::try_from(i).unwrap_or(0)
     ));
-    send!(on_action, |id: SharedString| Command::Action(
-        id.to_string()
-    ));
-    send!(on_master_level, |level: f32| Command::Master(level));
+    send!(on_action, |a: SharedString| Command::Action(a.to_string()));
     {
         let w = Rc::clone(&worker);
         window.on_all_off(move || w.send(Command::AllNotesOff));
@@ -210,8 +402,38 @@ pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
         let (w, weak) = (Rc::clone(&worker), window.as_weak());
         window.on_filter(move || {
             if let Some(win) = weak.upgrade() {
+                refresh_shelf(&win, &w.snapshot().catalog);
+            }
+        });
+    }
+    {
+        let (w, weak) = (Rc::clone(&worker), window.as_weak());
+        window.on_refresh_picker(move || {
+            if let Some(win) = weak.upgrade() {
                 refresh_picker(&win, &w.snapshot().catalog);
             }
+        });
+    }
+    {
+        let (w, weak) = (Rc::clone(&worker), window.as_weak());
+        window.on_load_targets(move |to| {
+            let Some(win) = weak.upgrade() else { return };
+            let snap = w.snapshot();
+            let targets = snap
+                .modules
+                .iter()
+                .find(|m| m.id == id(to))
+                .map(|m| {
+                    m.targets
+                        .iter()
+                        .map(|(key, label)| TargetItem {
+                            key: key.as_str().into(),
+                            label: label.as_str().into(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            win.set_targets(model(targets));
         });
     }
     let held_keys = Rc::new(RefCell::new([None::<u8>; 13]));

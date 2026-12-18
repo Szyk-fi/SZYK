@@ -77,9 +77,9 @@ fn the_default_synth_opens_focused_and_its_controls_are_on_screen() {
     let app = snap.app.expect("rove_analog should be focused at start");
     assert_eq!(app.title, "Analog");
     assert!(!app.controls.is_empty() && app.controls.len() <= 8);
-    assert_eq!(snap.slots.len(), 1);
-    assert!(snap.slots[0].selected);
-    assert_eq!(snap.slots[0].macros.len(), 4);
+    assert_eq!(snap.modules.len(), 1);
+    assert!(snap.modules[0].selected && snap.modules[0].pads);
+    assert_eq!(snap.modules[0].macros.len(), 4);
 }
 
 #[test]
@@ -111,13 +111,13 @@ fn a_released_pad_reaches_the_app_that_started_the_note() {
     });
     let held = peak_of(&mut worker, 40);
     assert!(held > 0.01);
-    // Add a second slot while the pad is down; selection moves to it.
-    worker.apply(Command::AddSlot {
+    // Add a second sound while the pad is down; selection and pads move to it.
+    worker.apply(Command::Add {
         id: "rove_fm_keys".into(),
         release: 1,
     });
     let snap = worker.snapshot();
-    assert_eq!(snap.slots.len(), 2, "{:?}", snap.error);
+    assert_eq!(snap.modules.len(), 2, "{:?}", snap.error);
     worker.apply(Command::NoteOff { key: 64 });
     peak_of(&mut worker, 750);
     assert!(
