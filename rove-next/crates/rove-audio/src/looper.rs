@@ -25,6 +25,7 @@ use track::{finish, Region, State, Track};
 mod track;
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
+mod media;
 mod numbers;
 pub use numbers::*;
 
@@ -161,6 +162,11 @@ impl Looper {
                 if track.state == State::Overdubbing && wanted != State::Overdubbing {
                     track.end_take();
                 }
+                // Synced (studio) clips start from their beginning when
+                // launched, as clips do in a session view.
+                if synced && track.state == State::Stopped && wanted == State::Playing {
+                    track.origin = now;
+                }
                 track.state = wanted;
             }
         }
@@ -204,6 +210,22 @@ impl Looper {
 }
 
 impl Processor for Looper {
+    fn export(&self, slot: u32) -> Option<rove_sdk::media::Track> {
+        self.export_track(slot as usize)
+    }
+
+    fn load(
+        &mut self,
+        slot: u32,
+        track: rove_sdk::media::Shared,
+    ) -> Result<Option<rove_sdk::media::Shared>, rove_sdk::media::Shared> {
+        if self.import_track(slot as usize, &track) {
+            Ok(Some(track))
+        } else {
+            Err(track)
+        }
+    }
+
     fn prepare(&mut self, config: AudioConfig) -> Result<(), PrepareError> {
         if !(8000..=192000).contains(&config.sample_rate) || config.max_frames == 0 {
             return Err(PrepareError::InvalidConfig);

@@ -57,6 +57,12 @@ impl Host {
         engine.load(slot, track).map_err(Error::Engine)
     }
 
+    /// A copy of what one of an app's slots holds (a recorded clip), for
+    /// saving with the set.
+    pub fn export(&self, id: Id, slot: u32) -> Option<rove_sdk::media::Track> {
+        self.instances.get(&id)?.engine.as_ref()?.export(slot)
+    }
+
     /// A momentary command to a processor (a deck's play or cue button):
     /// a parameter id the app does not declare as a saved control, so it
     /// changes what the engine does without touching the saved state.

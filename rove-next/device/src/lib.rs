@@ -20,6 +20,7 @@ pub mod arp;
 pub mod busker;
 pub mod catalog;
 pub mod category;
+pub mod clip_audio;
 pub mod control;
 pub mod decode;
 pub mod dj;

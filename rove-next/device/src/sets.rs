@@ -336,6 +336,14 @@ pub fn load(
             let _ = host.bypass(id, true);
         }
     }
+    let skipped = crate::clip_audio::load(host, &crate::clip_audio::folder(store_dir, name), id);
     space.enter_rig(None)?;
-    Ok((!missing.is_empty()).then(|| format!("not installed: {}", missing.join(", "))))
+    let mut warnings = Vec::new();
+    if !missing.is_empty() {
+        warnings.push(format!("not installed: {}", missing.join(", ")));
+    }
+    if !skipped.is_empty() {
+        warnings.push(format!("clips not loaded: {}", skipped.join(", ")));
+    }
+    Ok((!warnings.is_empty()).then(|| warnings.join("; ")))
 }

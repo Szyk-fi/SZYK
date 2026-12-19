@@ -140,6 +140,14 @@ impl Engine {
     }
 
     /// Hand a track to a processor slot (see Processor::load).
+    /// A copy of one of the processor's slots, for saving.
+    pub(crate) fn export(&self, slot: u32) -> Option<rove_sdk::media::Track> {
+        match self {
+            Self::Audio { processor, .. } => processor.export(slot),
+            Self::Signal { .. } => None,
+        }
+    }
+
     pub(crate) fn load(
         &mut self,
         slot: u32,

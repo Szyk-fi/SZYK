@@ -75,6 +75,14 @@ pub trait Processor: Send {
     /// Returns the track the slot held before, so the caller drops it off
     /// the audio path; refuses (giving the track back) when the processor
     /// has no such slot.
+    /// A copy of what one of the processor's slots holds (a recorded
+    /// loop), for saving. Called from the owning thread between blocks,
+    /// never inside process; it may allocate the copy. None when the slot
+    /// is empty or unknown.
+    fn export(&self, _slot: u32) -> Option<media::Track> {
+        None
+    }
+
     fn load(
         &mut self,
         _slot: u32,

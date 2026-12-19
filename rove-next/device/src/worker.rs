@@ -586,6 +586,8 @@ impl Worker {
                     name.trim().to_string()
                 };
                 sets::save(&self.store_dir, &sets::capture(&self.space, host, &name))?;
+                let clips = crate::clip_audio::folder(&self.store_dir, &name);
+                crate::clip_audio::save(host, &self.space, &clips)?;
                 self.set_name = name;
                 self.snapshot.sets = sets::list(&self.store_dir);
             }
